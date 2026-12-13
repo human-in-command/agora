@@ -79,7 +79,11 @@ func UnknownFillings(accounts []ToolAccount, quotas []QuotaWindow, now time.Time
 	}
 	for _, acc := range accounts {
 		prov := strings.ToLower(strings.TrimSpace(acc.Provider))
-		if FillingKnown(acc, quotas, now) || (len(owned) == 1 && !perUse) {
+		tier := NormalizeBillingTier(acc.BillingTier, acc.Type)
+		if tier == BillingTierLocal ||
+			(tier == BillingTierFree && acc.AutoPick) ||
+			FillingKnown(acc, quotas, now) ||
+			(len(owned) == 1 && !perUse) {
 			delete(out, prov)
 		}
 	}

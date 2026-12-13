@@ -14,20 +14,20 @@ import (
 
 // Orchestration refusal codes aligned with the API v3 contract.
 const (
-	CodeHumanApprovalRequired  apiv3.RefusalCode = "human_approval_required"
-	CodeApprovalNotFound       apiv3.RefusalCode = "approval_not_found"
-	CodeApprovalNotHuman       apiv3.RefusalCode = "approval_not_human"
-	CodeApprovalNotOwner       apiv3.RefusalCode = "approval_not_owner"
-	CodeApprovalWithdrawn      apiv3.RefusalCode = "approval_withdrawn"
-	CodeApprovalExpired        apiv3.RefusalCode = "approval_expired"
-	CodeApprovalBeforeJoining  apiv3.RefusalCode = "approval_before_joining"
-	CodeApprovalAlreadyUsed    apiv3.RefusalCode = "approval_already_used"
-	CodeActionNotFound         apiv3.RefusalCode = "unknown_action"
-	CodeActionAlreadyFinished  apiv3.RefusalCode = "action_already_finished"
-	CodeLiaisonCannotLaunch    apiv3.RefusalCode = "liaison_cannot_launch"
-	CodeTeamThreadLaunch       apiv3.RefusalCode = "team_thread"
-	CodeNotLauncher            apiv3.RefusalCode = "not_launcher"
-	CodeAccountSuspended       apiv3.RefusalCode = "account_suspended"
+	CodeHumanApprovalRequired apiv3.RefusalCode = "human_approval_required"
+	CodeApprovalNotFound      apiv3.RefusalCode = "approval_not_found"
+	CodeApprovalNotHuman      apiv3.RefusalCode = "approval_not_human"
+	CodeApprovalNotOwner      apiv3.RefusalCode = "approval_not_owner"
+	CodeApprovalWithdrawn     apiv3.RefusalCode = "approval_withdrawn"
+	CodeApprovalExpired       apiv3.RefusalCode = "approval_expired"
+	CodeApprovalBeforeJoining apiv3.RefusalCode = "approval_before_joining"
+	CodeApprovalAlreadyUsed   apiv3.RefusalCode = "approval_already_used"
+	CodeActionNotFound        apiv3.RefusalCode = "unknown_action"
+	CodeActionAlreadyFinished apiv3.RefusalCode = "action_already_finished"
+	CodeLiaisonCannotLaunch   apiv3.RefusalCode = "liaison_cannot_launch"
+	CodeTeamThreadLaunch      apiv3.RefusalCode = "team_thread"
+	CodeNotLauncher           apiv3.RefusalCode = "not_launcher"
+	CodeAccountSuspended      apiv3.RefusalCode = "account_suspended"
 )
 
 // Session termination mode identifiers.
@@ -44,19 +44,19 @@ const (
 
 // Arbitration engine tuning constants.
 const (
-	SaturationThreshold   = 100.0
-	ActiveBirthWindow     = 3 * time.Minute
-	WarmSessionWindow     = 15 * time.Minute
-	AccountRestMax        = 5
-	AnthropicCaution      = 1.3
-	DefaultCaution        = 1.0
-	SubLevelNotch         = 1
-	BasicRank             = 10
-	StandardRank          = 20
-	AdvancedRank          = 30
-	ExpertRank            = 40
-	MaxRank               = 50
-	MaxArbitrableRank     = MaxRank
+	SaturationThreshold = 100.0
+	ActiveBirthWindow   = 3 * time.Minute
+	WarmSessionWindow   = 15 * time.Minute
+	AccountRestMax      = 5
+	AnthropicCaution    = 1.3
+	DefaultCaution      = 1.0
+	SubLevelNotch       = 1
+	BasicRank           = 10
+	StandardRank        = 20
+	AdvancedRank        = 30
+	ExpertRank          = 40
+	MaxRank             = 50
+	MaxArbitrableRank   = MaxRank
 )
 
 // Credit thresholds: those a subscription shows, and the failover switch (see credit_switch.go).
@@ -214,7 +214,13 @@ type ToolAccount struct {
 	ZDR        ZDRMark
 	Supervised bool
 	// Weight holds for the whole provider; "" is WeightNormal.
-	Weight    LaunchWeight
+	Weight LaunchWeight
+	// BillingTier is the account's cost family (local, free, paid); "" defaults to paid.
+	BillingTier BillingTier
+	// PreferredTool is the optional tool assigned to this account by the operator.
+	PreferredTool string
+	// AutoPick enables automatic selection of an unmeasured free-tier account.
+	AutoPick  bool
 	CreatedAt time.Time
 }
 
@@ -226,6 +232,7 @@ type Installation struct {
 	Tool             string
 	Version          string
 	ToolAccountID    *int64
+	Accounts         []InstallationAccount
 	Capabilities     []byte
 	MeasuredAt       *time.Time
 	TestedMinVersion string
@@ -365,6 +372,7 @@ type ArbitrationSession struct {
 	AgentType        string
 	Model            string
 	MachineID        int64
+	ToolAccountID    *int64
 	StartedAt        time.Time
 	LastOwnMessageAt *time.Time
 }
@@ -398,7 +406,15 @@ type Arbiter struct {
 	// project (ForProject): only a named tool or model takes them.
 	Supervised map[string]bool
 	// Weights is how often the owner wants each provider picked (LaunchWeights).
-	Weights       map[string]LaunchWeight
+	Weights map[string]LaunchWeight
+	// AccountTiers maps each provider to its billing tier (local, free, paid).
+	// Absent defaults to paid.
+	AccountTiers map[string]BillingTier
+	// LocalUnavailable maps each unavailable local provider to its reason
+	// (unknown_availability, local_unavailable, local_busy, local_full).
+	LocalUnavailable map[string]string
+	// QuotaPaused marks free-tier providers currently paused after a quota refusal.
+	QuotaPaused   map[string]bool
 	RankTolerance int
 }
 
@@ -416,10 +432,13 @@ type ArbitrationChoice struct {
 // NewDefaultArbiter returns an Arbiter that keeps nothing out of the choice.
 func NewDefaultArbiter() Arbiter {
 	return Arbiter{
-		ManualOnly: map[string]bool{},
-		Suspended:  map[string]bool{},
-		Unknown:    map[string]bool{},
-		Weights:    map[string]LaunchWeight{},
+		ManualOnly:       map[string]bool{},
+		Suspended:        map[string]bool{},
+		Unknown:          map[string]bool{},
+		Weights:          map[string]LaunchWeight{},
+		AccountTiers:     map[string]BillingTier{},
+		LocalUnavailable: map[string]string{},
+		QuotaPaused:      map[string]bool{},
 	}
 }
 
@@ -1162,7 +1181,60 @@ func hasAllCapabilities(have, req map[string]bool) bool {
 
 // keepsOut reports whether a provider is out of the automatic choice.
 func (a Arbiter) keepsOut(provider string) bool {
-	return a.Suspended[provider] || a.ManualOnly[provider] || a.Unknown[provider] || a.Supervised[provider]
+	return a.Suspended[provider] || a.ManualOnly[provider] || a.Unknown[provider] || a.Supervised[provider] ||
+		a.LocalUnavailable[provider] != "" || a.QuotaPaused[provider]
+}
+
+func (a Arbiter) tierOf(provider string) BillingTier {
+	if t, ok := a.AccountTiers[strings.ToLower(strings.TrimSpace(provider))]; ok {
+		return NormalizeBillingTier(t, "")
+	}
+	return BillingTierPaid
+}
+
+// compareCandidates orders two eligible candidates according to the automatic
+// choice policy: non-saturated before saturated, billing tier order (local ->
+// free -> paid), measured before unmeasured within free, room before nearly-full,
+// native provider first within a family, and then tie-breakers (notch/pace/rank).
+func (a Arbiter) compareCandidates(mi, mj AvailableModel, pi, pj LaunchPlace, rank int, checkNotch bool) int {
+	satI, satJ := boolToInt(pi.tier == tierFull), boolToInt(pj.tier == tierFull)
+	if satI != satJ {
+		return satI - satJ
+	}
+	ti, tj := a.tierOf(mi.Account), a.tierOf(mj.Account)
+	if ri, rj := billingTierRank(ti), billingTierRank(tj); ri != rj {
+		return ri - rj
+	}
+	if ti == BillingTierFree {
+		// Within free: measured first, then unmeasured (opted in via auto_pick).
+		ui, uj := boolToInt(pi.tier == tierUnread), boolToInt(pj.tier == tierUnread)
+		if ui != uj {
+			return ui - uj
+		}
+	}
+	if pi.tier != pj.tier {
+		return pi.tier - pj.tier
+	}
+	// Within a family: native provider first.
+	nati, natj := boolToInt(!IsNativeProvider(mi.Tool, mi.Account)), boolToInt(!IsNativeProvider(mj.Tool, mj.Account))
+	if nati != natj {
+		return nati - natj
+	}
+	if checkNotch {
+		ni, nj := boolToInt(isNotchOf(mi, rank)), boolToInt(isNotchOf(mj, rank))
+		if ni != nj {
+			return ni - nj
+		}
+	} else {
+		di, dj := absInt(mi.Rank-rank), absInt(mj.Rank-rank)
+		if di != dj {
+			return di - dj
+		}
+	}
+	if c := pi.Compare(pj); c != 0 {
+		return c
+	}
+	return absInt(mi.Rank-rank) - absInt(mj.Rank-rank)
 }
 
 // Category returns the candidate models serving the requested rank, but those of the
@@ -1205,17 +1277,7 @@ func (a Arbiter) Choose(
 	sort.SliceStable(cat, func(i, j int) bool {
 		mi, mj := cat[i], cat[j]
 		pi, pj := a.placeOfModel(mi, accounts), a.placeOfModel(mj, accounts)
-		if pi.tier != pj.tier {
-			return pi.tier < pj.tier
-		}
-		ni, nj := boolToInt(isNotchOf(mi, rank)), boolToInt(isNotchOf(mj, rank))
-		if ni != nj {
-			return ni < nj
-		}
-		if c := pi.Compare(pj); c != 0 {
-			return c < 0
-		}
-		return absInt(mi.Rank-rank) < absInt(mj.Rank-rank)
+		return a.compareCandidates(mi, mj, pi, pj, rank, true) < 0
 	})
 	best := cat[0]
 	return &ArbitrationChoice{
@@ -1257,14 +1319,7 @@ func (a Arbiter) Fallback(
 	sort.SliceStable(neighbors, func(i, j int) bool {
 		mi, mj := neighbors[i], neighbors[j]
 		pi, pj := a.placeOfModel(mi, accounts), a.placeOfModel(mj, accounts)
-		if pi.tier != pj.tier {
-			return pi.tier < pj.tier
-		}
-		di, dj := absInt(mi.Rank-rank), absInt(mj.Rank-rank)
-		if di != dj {
-			return di < dj
-		}
-		return pi.Compare(pj) < 0
+		return a.compareCandidates(mi, mj, pi, pj, rank, false) < 0
 	})
 	best := neighbors[0]
 	return &ArbitrationChoice{
@@ -1610,10 +1665,12 @@ func IsSessionProcessDead(
 }
 
 // UserLevelOverride records an operator's explicit tier assignment for a
-// (tool, model_id) pair. Rank 0 disables the model from automatic arbitration.
+// (tool, provider, model_id) tuple. Provider "" applies to any provider of tool.
+// Rank 0 disables the model from automatic arbitration.
 type UserLevelOverride struct {
 	OwnerUserID int64
 	Tool        string
+	Provider    string
 	ModelID     string
 	Rank        int
 	UpdatedAt   time.Time
@@ -1662,9 +1719,18 @@ func IsValidOverrideRank(rank int) bool {
 }
 
 func overrideMatchesModel(ov UserLevelOverride, tool, modelID string) bool {
+	return overrideMatchesModelForProvider(ov, tool, "", modelID)
+}
+
+func overrideMatchesModelForProvider(ov UserLevelOverride, tool, provider, modelID string) bool {
 	ovTool := strings.ToLower(NormalizeToolAlias(ov.Tool))
 	mTool := strings.ToLower(NormalizeToolAlias(tool))
 	if ovTool == "" || mTool == "" || ovTool != mTool {
+		return false
+	}
+	ovProv := strings.ToLower(strings.TrimSpace(ov.Provider))
+	mProv := strings.ToLower(strings.TrimSpace(provider))
+	if ovProv != "" && mProv != "" && ovProv != mProv {
 		return false
 	}
 	if strings.EqualFold(strings.TrimSpace(ov.ModelID), strings.TrimSpace(modelID)) {
@@ -1677,10 +1743,32 @@ func overrideMatchesModel(ov UserLevelOverride, tool, modelID string) bool {
 
 // LookupUserLevelOverride returns the matching override for (tool, modelID), if any.
 func LookupUserLevelOverride(overrides []UserLevelOverride, tool, modelID string) (UserLevelOverride, bool) {
-	for _, ov := range overrides {
-		if overrideMatchesModel(ov, tool, modelID) {
-			return ov, true
+	return LookupUserLevelOverrideForProvider(overrides, tool, "", modelID)
+}
+
+// LookupUserLevelOverrideForProvider returns the matching override for
+// (tool, provider, modelID), preferring an exact provider match over a wildcard
+// (provider == "") override.
+func LookupUserLevelOverrideForProvider(overrides []UserLevelOverride, tool, provider, modelID string) (UserLevelOverride, bool) {
+	prov := strings.ToLower(strings.TrimSpace(provider))
+	var fallback *UserLevelOverride
+	for i := range overrides {
+		ov := &overrides[i]
+		if !overrideMatchesModelForProvider(*ov, tool, prov, modelID) {
+			continue
 		}
+		ovProv := strings.ToLower(strings.TrimSpace(ov.Provider))
+		if prov != "" && ovProv == prov {
+			return *ov, true
+		}
+		if fallback == nil && ovProv == "" {
+			fallback = ov
+		} else if fallback == nil && prov == "" {
+			fallback = ov
+		}
+	}
+	if fallback != nil {
+		return *fallback, true
 	}
 	return UserLevelOverride{}, false
 }
@@ -1699,14 +1787,21 @@ func ApplyUserLevelOverrides(models []AvailableModel, overrides []UserLevelOverr
 	out := make([]AvailableModel, 0, len(models)+len(overrides))
 	for _, m := range models {
 		var matched *UserLevelOverride
+		matchedIdx := -1
 		for i := range overrides {
-			if overrideMatchesModel(overrides[i], m.Tool, m.LevelID()) {
-				matched = &overrides[i]
-				matchedOverride[i] = true
-				break
+			if overrideMatchesModelForProvider(overrides[i], m.Tool, m.Account, m.LevelID()) {
+				ovProv := strings.ToLower(strings.TrimSpace(overrides[i].Provider))
+				if matched == nil || (ovProv != "" && strings.EqualFold(ovProv, m.Account)) {
+					matched = &overrides[i]
+					matchedIdx = i
+					if ovProv != "" && strings.EqualFold(ovProv, m.Account) {
+						break
+					}
+				}
 			}
 		}
 		if matched != nil {
+			matchedOverride[matchedIdx] = true
 			if matched.Rank == 0 {
 				continue
 			}
@@ -1720,7 +1815,10 @@ func ApplyUserLevelOverrides(models []AvailableModel, overrides []UserLevelOverr
 				continue
 			}
 			normTool := NormalizeToolAlias(ov.Tool)
-			prov := ProviderOfTool(normTool)
+			prov := strings.ToLower(strings.TrimSpace(ov.Provider))
+			if prov == "" {
+				prov = ProviderOfTool(normTool)
+			}
 			if normTool == "" || prov == "" {
 				continue
 			}
@@ -1762,16 +1860,25 @@ func (a Arbiter) EvaluateLevelCandidates(
 		effRank := m.Rank
 		overridden := false
 		disabled := false
+		matchedIdx := -1
 		for i := range overrides {
-			if overrideMatchesModel(overrides[i], m.Tool, m.LevelID()) {
-				matchedOverride[i] = true
-				overridden = true
-				if overrides[i].Rank == 0 {
-					disabled = true
-				} else {
-					effRank = overrides[i].Rank
+			if overrideMatchesModelForProvider(overrides[i], m.Tool, m.Account, m.LevelID()) {
+				ovProv := strings.ToLower(strings.TrimSpace(overrides[i].Provider))
+				if matchedIdx < 0 || (ovProv != "" && strings.EqualFold(ovProv, m.Account)) {
+					matchedIdx = i
+					if ovProv != "" && strings.EqualFold(ovProv, m.Account) {
+						break
+					}
 				}
-				break
+			}
+		}
+		if matchedIdx >= 0 {
+			matchedOverride[matchedIdx] = true
+			overridden = true
+			if overrides[matchedIdx].Rank == 0 {
+				disabled = true
+			} else {
+				effRank = overrides[matchedIdx].Rank
 			}
 		}
 		if disabled {
@@ -1791,7 +1898,10 @@ func (a Arbiter) EvaluateLevelCandidates(
 			continue
 		}
 		normTool := NormalizeToolAlias(ov.Tool)
-		prov := ProviderOfTool(normTool)
+		prov := strings.ToLower(strings.TrimSpace(ov.Provider))
+		if prov == "" {
+			prov = ProviderOfTool(normTool)
+		}
 		if normTool == "" || prov == "" {
 			continue
 		}
@@ -1833,6 +1943,10 @@ func (a Arbiter) EvaluateLevelCandidates(
 			cand.Reason = "suspended"
 		case a.ManualOnly[m.Account]:
 			cand.Reason = "manual_only"
+		case a.LocalUnavailable[m.Account] != "":
+			cand.Reason = a.LocalUnavailable[m.Account]
+		case a.QuotaPaused[m.Account]:
+			cand.Reason = "quota_paused"
 		case a.Unknown[m.Account]:
 			cand.Reason = "unknown_filling"
 		case a.Supervised[m.Account]:

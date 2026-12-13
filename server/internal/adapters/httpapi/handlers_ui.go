@@ -958,14 +958,17 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 	}
 
 	accRows, err := rt.deps.DB.Query(r.Context(), `
-		SELECT ta.id, ta.provider, ta.label, ta.type, ta.key, ta.capabilities,
+		SELECT ta.id, ta.provider, ta.label, ta.type, ta.billing_tier, COALESCE(ta.preferred_tool, ''), ta.key, ta.capabilities,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
-		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended
+		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
+		       COALESCE(taap.state = 'confirmed', FALSE) AS auto_pick
 		FROM tool_accounts ta
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
 		LEFT JOIN tool_account_choices tas
 		       ON tas.tool_account_id = ta.id AND tas.kind = 'suspended'
+		LEFT JOIN tool_account_choices taap
+		       ON taap.tool_account_id = ta.id AND taap.kind = 'auto_pick'
 		WHERE ta.owner_user_id = $1
 		ORDER BY ta.provider ASC, ta.label ASC, ta.id ASC
 	`, actor.UserID)
@@ -980,12 +983,12 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 	order := make([]int64, 0)
 	for accRows.Next() {
 		var (
-			id                       int64
-			provider, label, typ, ky string
-			capsRaw                  []byte
-			manualOnly, suspended    bool
+			id                                          int64
+			provider, label, typ, billingTier, pref, ky string
+			capsRaw                                     []byte
+			manualOnly, suspended, autoPick             bool
 		)
-		if err := accRows.Scan(&id, &provider, &label, &typ, &ky, &capsRaw, &manualOnly, &suspended); err != nil {
+		if err := accRows.Scan(&id, &provider, &label, &typ, &billingTier, &pref, &ky, &capsRaw, &manualOnly, &suspended, &autoPick); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan tool account: %w", err))
 			return
 		}
@@ -1010,10 +1013,13 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 			"provider_label": provLabel,
 			"label":          label,
 			"type":           typ,
+			"billing_tier":   billingTier,
+			"preferred_tool": nullableString(pref),
 			"key":            ky,
 			"plan":           planVal,
 			"manual_only":    manualOnly,
 			"suspended":      suspended,
+			"auto_pick":      autoPick,
 			"machines":       extractAccountMachinesJSON(caps),
 			"quotas":         make([]map[string]any, 0),
 			"windows":        make([]map[string]any, 0),
@@ -1894,11 +1900,11 @@ func (rt *Router) handleUIRecentLegacyUnused(w http.ResponseWriter, r *http.Requ
 		defer rows.Close()
 		for rows.Next() {
 			var (
-				id, tid                   int64
-				kind, authorName, author  string
-				sessCode                  string
-				external                  bool
-				createdAt                 time.Time
+				id, tid                  int64
+				kind, authorName, author string
+				sessCode                 string
+				external                 bool
+				createdAt                time.Time
 			)
 			if err := rows.Scan(&id, &tid, &kind, &authorName, &author, &sessCode, &external, &createdAt); err != nil {
 				WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan ui recent message: %w", err))
@@ -2784,9 +2790,9 @@ func (rt *Router) loadPeopleOrganizations(ctx context.Context, userID int64, pla
 		}
 		for oRows.Next() {
 			var (
-				id                       int64
-				name, state              string
-				memberCount, teamCount   int64
+				id                     int64
+				name, state            string
+				memberCount, teamCount int64
 			)
 			if err := oRows.Scan(&id, &name, &state, &memberCount, &teamCount); err != nil {
 				oRows.Close()

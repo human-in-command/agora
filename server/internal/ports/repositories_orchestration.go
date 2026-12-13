@@ -135,8 +135,16 @@ type LaunchApprovalRepository interface {
 type OrchestrationLevelRepository interface {
 	ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error)
 	ListUserLevelOverridesByOwners(ctx context.Context, ownerUserIDs []int64) (map[int64][]domain.UserLevelOverride, error)
-	UpsertUserLevelOverrides(ctx context.Context, ownerUserID int64, overrides []domain.UserLevelOverride, resetKeys [][2]string, now time.Time) error
+	UpsertUserLevelOverrides(ctx context.Context, ownerUserID int64, overrides []domain.UserLevelOverride, resetKeys [][3]string, now time.Time) error
 	RecordArbitrationDecision(ctx context.Context, entry domain.ArbitrationAuditEntry) error
+}
+
+// InstallationAccountsRepository manages N:M bindings between machine tool
+// installations and tool accounts (installation_accounts).
+type InstallationAccountsRepository interface {
+	UpsertInstallationAccount(ctx context.Context, ia domain.InstallationAccount) error
+	SyncInstallationAccounts(ctx context.Context, installationID int64, accounts []domain.InstallationAccount) error
+	ListInstallationAccountsByInstallationIDs(ctx context.Context, installationIDs []int64) (map[int64][]domain.InstallationAccount, error)
 }
 
 // LevelsPanelRepository reads what the levels panel of the web interface shows

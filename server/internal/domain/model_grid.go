@@ -35,7 +35,8 @@ var (
 	modelGrid    = gridOf(shippedFiles, nil)
 )
 
-// ModelFile is the grid of one tool (server/models/<tool>.json).
+// ModelFile is the grid of one (tool, provider) pair
+// (server/models/<tool>.json or server/models/<tool>__<provider>.json).
 type ModelFile struct {
 	Provider string          `json:"provider"`
 	Models   []ModelFileLine `json:"models"`
@@ -48,10 +49,23 @@ type ModelFileLine struct {
 	Level  string `json:"level"`
 }
 
-// toolModels is the file of a tool.
+// toolModels is the file of one (tool, provider) pair.
 type toolModels struct {
 	tool string
 	file ModelFile
+}
+
+func (f toolModels) gridKey() string {
+	return f.tool + "|" + f.file.Provider
+}
+
+// splitModelFileStem parses a grid filename stem into (tool, providerSuffix, hasSuffix).
+// Multi-provider grid files use the "<tool>__<provider>" convention.
+func splitModelFileStem(stem string) (tool, providerSuffix string, hasSuffix bool) {
+	if t, p, ok := strings.Cut(stem, "__"); ok {
+		return t, p, true
+	}
+	return stem, "", false
 }
 
 func mustReadModelFiles(fsys fs.FS) []toolModels {
@@ -70,14 +84,15 @@ func readModelFiles(fsys fs.FS) (files []toolModels, problems []error) {
 		return nil, []error{err}
 	}
 	for _, e := range entries {
-		tool, isModels := strings.CutSuffix(e.Name(), ".json")
+		stem, isModels := strings.CutSuffix(e.Name(), ".json")
 		if !isModels {
 			continue
 		}
 		raw, err := fs.ReadFile(fsys, e.Name())
 		if err == nil {
 			var file ModelFile
-			if file, err = parseModelFile(tool, raw); err == nil {
+			if file, err = parseModelFile(stem, raw); err == nil {
+				tool, _, _ := splitModelFileStem(stem)
 				files = append(files, toolModels{tool: tool, file: file})
 				continue
 			}
@@ -103,16 +118,17 @@ func LoadInstanceModels(fsys fs.FS) (tools []string, problems []error) {
 func gridOf(shipped, instance []toolModels) []modelLine {
 	own := make(map[string][]ModelFileLine)
 	for _, f := range instance {
-		own[f.tool] = f.file.Models
+		own[f.gridKey()] = f.file.Models
 	}
 	var out []modelLine
 	done := make(map[string]bool)
 	for _, f := range append(append([]toolModels(nil), shipped...), instance...) {
-		if done[f.tool] {
+		k := f.gridKey()
+		if done[k] {
 			continue
 		}
-		done[f.tool] = true
-		if lines := own[f.tool]; len(lines) > 0 {
+		done[k] = true
+		if lines := own[k]; len(lines) > 0 {
 			f.file.Models = append([]ModelFileLine(nil), f.file.Models...)
 			merged := len(f.file.Models)
 			at := make(map[string]int)
@@ -173,9 +189,19 @@ func rankOfLevel(level string) (int, bool) {
 	return 0, false
 }
 
-// knownGridProvider reports whether prov is a provider a tool draws on natively
+// extraGridProviders are providers that are valid in grid files even when not
+// the sole default value in providerOfTool (e.g. multi-provider tools and local endpoints).
+var extraGridProviders = map[string]bool{
+	"opencode": true,
+	"local":    true,
+}
+
+// knownGridProvider reports whether prov is a provider a tool draws on
 // — the providers a grid line's account may name.
 func knownGridProvider(prov string) bool {
+	if extraGridProviders[prov] {
+		return true
+	}
 	for _, p := range providerOfTool {
 		if p == prov {
 			return true
@@ -184,8 +210,9 @@ func knownGridProvider(prov string) bool {
 	return false
 }
 
-// parseModelFile reads the grid of one tool, and refuses what it does not understand.
-func parseModelFile(tool string, raw []byte) (ModelFile, error) {
+// parseModelFile reads the grid of one (tool, provider) pair, and refuses what it does not understand.
+// stem is either "<tool>" or "<tool>__<provider>" (in which case suffix must match file.Provider).
+func parseModelFile(stem string, raw []byte) (ModelFile, error) {
 	var file ModelFile
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -195,6 +222,7 @@ func parseModelFile(tool string, raw []byte) (ModelFile, error) {
 	if _, err := dec.Token(); err != io.EOF {
 		return ModelFile{}, fmt.Errorf("something follows the file's object")
 	}
+	tool, suffix, hasSuffix := splitModelFileStem(stem)
 	// A grid file names a (tool, provider) pair: the provider is the account the
 	// lines draw on, which need not be the tool's native provider — a tool can
 	// be served by another provider's account. Both sides must be known.
@@ -204,6 +232,9 @@ func parseModelFile(tool string, raw []byte) (ModelFile, error) {
 	prov := strings.ToLower(strings.TrimSpace(file.Provider))
 	if !knownGridProvider(prov) {
 		return ModelFile{}, fmt.Errorf("unknown provider %q", file.Provider)
+	}
+	if hasSuffix && (suffix == "" || suffix != prov) {
+		return ModelFile{}, fmt.Errorf("filename provider suffix %q does not match provider %q", suffix, prov)
 	}
 	file.Provider = prov
 	seen := make(map[string]bool)
@@ -250,12 +281,20 @@ func ModelsFor(insts []Installation) []AvailableModel {
 	declared := make(map[string]map[string]string)
 	for _, inst := range insts {
 		tool := strings.ToLower(NormalizeToolAlias(inst.Tool))
-		for _, m := range declaredModels(inst.Capabilities) {
-			if declared[tool] == nil {
-				declared[tool] = make(map[string]string)
+		addDeclared := func(list []declaredModel) {
+			for _, m := range list {
+				if declared[tool] == nil {
+					declared[tool] = make(map[string]string)
+				}
+				if id := normalizeModelID(m.id); declared[tool][id] == "" {
+					declared[tool][id] = m.id
+				}
 			}
-			if id := normalizeModelID(m.id); declared[tool][id] == "" {
-				declared[tool][id] = m.id
+		}
+		addDeclared(declaredModels(inst.Capabilities))
+		for _, ia := range inst.Accounts {
+			if len(ia.Models) > 0 {
+				addDeclared(declaredModelsFromArray(ia.Models))
 			}
 		}
 	}
@@ -297,7 +336,7 @@ func ModelsFor(insts []Installation) []AvailableModel {
 // this family outright, among the declared ones (which may carry an effort).
 func (l modelLine) namedOutright(declared map[string]string) bool {
 	for _, o := range modelGrid {
-		if o.versioned || o.model.Tool != l.model.Tool || o.model.Rank != l.model.Rank || o.model.Effort != l.model.Effort {
+		if o.versioned || o.model.Tool != l.model.Tool || o.model.Account != l.model.Account || o.model.Rank != l.model.Rank || o.model.Effort != l.model.Effort {
 			continue
 		}
 		id := normalizeModelID(o.model.ID)
@@ -389,7 +428,7 @@ func bestGridLine(tool, name, effort string) (AvailableModel, bool) {
 	out := best.model
 	for _, l := range modelGrid {
 		need := effortOrder[l.model.Effort]
-		if l.model.Tool == out.Tool && l.model.ID == best.model.ID &&
+		if l.model.Tool == out.Tool && l.model.Account == out.Account && l.model.ID == best.model.ID &&
 			need <= effortOrder[effort] && need > effortOrder[out.Effort] {
 			out = l.model
 		}

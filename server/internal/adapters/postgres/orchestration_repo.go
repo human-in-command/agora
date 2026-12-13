@@ -61,29 +61,42 @@ func nullableJSON(b []byte) []byte {
 
 func (r *OrchestrationRepo) UpsertToolAccount(ctx context.Context, acc domain.ToolAccount) (domain.ToolAccount, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	accType := strings.TrimSpace(acc.Type)
-	if accType == "" {
-		accType = "subscription"
+	accType := strings.ToLower(strings.TrimSpace(acc.Type))
+	if !domain.IsValidAccountType(accType) {
+		accType = domain.AccountTypeSubscription
 	}
-	var out domain.ToolAccount
+	tier := domain.NormalizeBillingTier(acc.BillingTier, accType)
+	var (
+		out           domain.ToolAccount
+		billingTier   string
+		preferredTool *string
+	)
 	err := q.QueryRow(ctx, `
-		INSERT INTO tool_accounts (owner_user_id, provider, label, type, capabilities, key)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, billing_tier, preferred_tool, capabilities, key)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (owner_user_id, key) DO UPDATE
 		SET provider = EXCLUDED.provider,
 		    label = EXCLUDED.label,
 		    type = EXCLUDED.type,
+		    billing_tier = CASE WHEN $9 THEN EXCLUDED.billing_tier ELSE tool_accounts.billing_tier END,
+		    preferred_tool = COALESCE(EXCLUDED.preferred_tool, tool_accounts.preferred_tool),
 		    capabilities = COALESCE(EXCLUDED.capabilities, tool_accounts.capabilities)
-		RETURNING id, owner_user_id, provider, label, type, capabilities, key, created_at
-	`, acc.OwnerUserID, acc.Provider, acc.Label, accType, nullableJSON(acc.Capabilities), acc.Key).Scan(
+		RETURNING id, owner_user_id, provider, label, type, billing_tier, preferred_tool, capabilities, key, created_at
+	`, acc.OwnerUserID, acc.Provider, acc.Label, accType, string(tier), nullableText(acc.PreferredTool),
+		nullableJSON(acc.Capabilities), acc.Key, strings.TrimSpace(string(acc.BillingTier)) != "").Scan(
 		&out.ID, &out.OwnerUserID, &out.Provider, &out.Label, &out.Type,
-		&out.Capabilities, &out.Key, &out.CreatedAt,
+		&billingTier, &preferredTool, &out.Capabilities, &out.Key, &out.CreatedAt,
 	)
 	if err != nil {
 		return domain.ToolAccount{}, fmt.Errorf("upsert tool account %q: %w", acc.Key, err)
 	}
+	out.BillingTier = domain.NormalizeBillingTier(domain.BillingTier(billingTier), out.Type)
+	if preferredTool != nil {
+		out.PreferredTool = *preferredTool
+	}
 	out.ManualOnly = acc.ManualOnly
 	out.Suspended = acc.Suspended
+	out.AutoPick = acc.AutoPick
 	return out, nil
 }
 
@@ -91,11 +104,13 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
+		       ta.billing_tier, COALESCE(ta.preferred_tool, ''),
 		       ta.capabilities, ta.key, ta.created_at,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
 		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised,
+		       COALESCE(taap.state = 'confirmed', FALSE) AS auto_pick,
 		       COALESCE(lw.weight, 'normal')
 		FROM tool_accounts ta
 		LEFT JOIN launch_weights lw
@@ -108,6 +123,8 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 		       ON tazdr.tool_account_id = ta.id AND tazdr.kind = 'zdr'
 		LEFT JOIN tool_account_choices tasup
 		       ON tasup.tool_account_id = ta.id AND tasup.kind = 'supervised'
+		LEFT JOIN tool_account_choices taap
+		       ON taap.tool_account_id = ta.id AND taap.kind = 'auto_pick'
 		WHERE ta.owner_user_id = $1
 		ORDER BY ta.id ASC
 	`, ownerUserID)
@@ -118,13 +135,18 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 
 	out := make([]domain.ToolAccount, 0)
 	for rows.Next() {
-		var ta domain.ToolAccount
+		var (
+			ta          domain.ToolAccount
+			billingTier string
+		)
 		if err := rows.Scan(
 			&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &ta.Weight,
+			&billingTier, &ta.PreferredTool,
+			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &ta.AutoPick, &ta.Weight,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}
+		ta.BillingTier = domain.NormalizeBillingTier(domain.BillingTier(billingTier), ta.Type)
 		out = append(out, ta)
 	}
 	if err := rows.Err(); err != nil {
@@ -135,14 +157,19 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 
 func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context, ownerUserID int64, provider string) (domain.ToolAccount, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	var ta domain.ToolAccount
+	var (
+		ta          domain.ToolAccount
+		billingTier string
+	)
 	err := q.QueryRow(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
+		       ta.billing_tier, COALESCE(ta.preferred_tool, ''),
 		       ta.capabilities, ta.key, ta.created_at,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
 		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised,
+		       COALESCE(taap.state = 'confirmed', FALSE) AS auto_pick,
 		       COALESCE(lw.weight, 'normal')
 		FROM tool_accounts ta
 		LEFT JOIN launch_weights lw
@@ -155,12 +182,15 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 		       ON tazdr.tool_account_id = ta.id AND tazdr.kind = 'zdr'
 		LEFT JOIN tool_account_choices tasup
 		       ON tasup.tool_account_id = ta.id AND tasup.kind = 'supervised'
+		LEFT JOIN tool_account_choices taap
+		       ON taap.tool_account_id = ta.id AND taap.kind = 'auto_pick'
 		WHERE ta.owner_user_id = $1 AND lower(ta.provider) = lower($2)
 		ORDER BY ta.id ASC
 		LIMIT 1
 	`, ownerUserID, provider).Scan(
 		&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
-		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &ta.Weight,
+		&billingTier, &ta.PreferredTool,
+		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &ta.AutoPick, &ta.Weight,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -168,6 +198,7 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 		}
 		return domain.ToolAccount{}, fmt.Errorf("get tool account for owner %d provider %q: %w", ownerUserID, provider, err)
 	}
+	ta.BillingTier = domain.NormalizeBillingTier(domain.BillingTier(billingTier), ta.Type)
 	return ta, nil
 }
 
@@ -280,7 +311,8 @@ func (r *OrchestrationRepo) ListOpenSessionsForArbitration(ctx context.Context, 
 		        WHERE msg.author_session = s.id
 		          AND msg.deleted_at IS NULL
 		          AND msg.kind <> 'system'),
-		       m.id
+		       m.id,
+		       s.tool_account_id
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
@@ -300,7 +332,7 @@ func (r *OrchestrationRepo) ListOpenSessionsForArbitration(ctx context.Context, 
 		var s domain.ArbitrationSession
 		if err := rows.Scan(
 			&s.SessionID, &s.Adapter, &s.AgentType,
-			&s.Model, &s.StartedAt, &s.LastOwnMessageAt, &s.MachineID,
+			&s.Model, &s.StartedAt, &s.LastOwnMessageAt, &s.MachineID, &s.ToolAccountID,
 		); err != nil {
 			return nil, fmt.Errorf("scan arbitration session: %w", err)
 		}
@@ -406,6 +438,9 @@ func (r *OrchestrationRepo) ListInstallationsByMachine(ctx context.Context, mach
 			out = append(out, inst)
 		}
 	}
+	if err := r.hydrateInstallationAccounts(ctx, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -428,7 +463,125 @@ func (r *OrchestrationRepo) ListInstallationsByOwner(ctx context.Context, ownerU
 	if err != nil {
 		return nil, err
 	}
-	return domain.ShareSubscriptionModels(all), nil
+	shared := domain.ShareSubscriptionModels(all)
+	if err := r.hydrateInstallationAccounts(ctx, shared); err != nil {
+		return nil, err
+	}
+	return shared, nil
+}
+
+func (r *OrchestrationRepo) hydrateInstallationAccounts(ctx context.Context, insts []domain.Installation) error {
+	if len(insts) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(insts))
+	for _, inst := range insts {
+		ids = append(ids, inst.ID)
+	}
+	byInst, err := r.ListInstallationAccountsByInstallationIDs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range insts {
+		if accs := byInst[insts[i].ID]; len(accs) > 0 {
+			insts[i].Accounts = accs
+		}
+	}
+	return nil
+}
+
+func (r *OrchestrationRepo) UpsertInstallationAccount(ctx context.Context, ia domain.InstallationAccount) error {
+	q := QuerierFromContext(ctx, r.pool)
+	_, err := q.Exec(ctx, `
+		INSERT INTO installation_accounts (
+			installation_id, tool_account_id, models, max_slots, available_slots, available, status, warm, measured_at
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT (installation_id, tool_account_id) DO UPDATE
+		SET models = COALESCE(EXCLUDED.models, installation_accounts.models),
+		    max_slots = COALESCE(EXCLUDED.max_slots, installation_accounts.max_slots),
+		    available_slots = COALESCE(EXCLUDED.available_slots, installation_accounts.available_slots),
+		    available = COALESCE(EXCLUDED.available, installation_accounts.available),
+		    status = COALESCE(EXCLUDED.status, installation_accounts.status),
+		    warm = COALESCE(EXCLUDED.warm, installation_accounts.warm),
+		    measured_at = COALESCE(EXCLUDED.measured_at, installation_accounts.measured_at)
+	`, ia.InstallationID, ia.ToolAccountID, nullableJSON(ia.Models), ia.MaxSlots, ia.AvailableSlots, ia.Available, nullableText(ia.Status), ia.Warm, ia.MeasuredAt)
+	if err != nil {
+		return fmt.Errorf("upsert installation account (%d, %d): %w", ia.InstallationID, ia.ToolAccountID, err)
+	}
+	return nil
+}
+
+func (r *OrchestrationRepo) SyncInstallationAccounts(ctx context.Context, installationID int64, accounts []domain.InstallationAccount) error {
+	q := QuerierFromContext(ctx, r.pool)
+	keepIDs := make([]int64, 0, len(accounts))
+	for _, ia := range accounts {
+		ia.InstallationID = installationID
+		if _, err := q.Exec(ctx, `
+			INSERT INTO installation_accounts (
+				installation_id, tool_account_id, models, max_slots, available_slots, available, status, warm, measured_at
+			)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			ON CONFLICT (installation_id, tool_account_id) DO UPDATE
+			SET models = COALESCE(EXCLUDED.models, installation_accounts.models),
+			    max_slots = EXCLUDED.max_slots,
+			    available_slots = EXCLUDED.available_slots,
+			    available = EXCLUDED.available,
+			    status = EXCLUDED.status,
+			    warm = EXCLUDED.warm,
+			    measured_at = EXCLUDED.measured_at
+		`, ia.InstallationID, ia.ToolAccountID, nullableJSON(ia.Models), ia.MaxSlots, ia.AvailableSlots, ia.Available, nullableText(ia.Status), ia.Warm, ia.MeasuredAt); err != nil {
+			return fmt.Errorf("sync installation account (%d, %d): %w", ia.InstallationID, ia.ToolAccountID, err)
+		}
+		keepIDs = append(keepIDs, ia.ToolAccountID)
+	}
+	if len(keepIDs) > 0 {
+		if _, err := q.Exec(ctx, `
+			DELETE FROM installation_accounts
+			WHERE installation_id = $1 AND NOT (tool_account_id = ANY($2::bigint[]))
+		`, installationID, keepIDs); err != nil {
+			return fmt.Errorf("prune installation accounts for installation %d: %w", installationID, err)
+		}
+	}
+	return nil
+}
+
+func (r *OrchestrationRepo) ListInstallationAccountsByInstallationIDs(ctx context.Context, installationIDs []int64) (map[int64][]domain.InstallationAccount, error) {
+	out := make(map[int64][]domain.InstallationAccount)
+	if len(installationIDs) == 0 {
+		return out, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT installation_id, tool_account_id, models, max_slots, available_slots, available, status, warm, measured_at
+		FROM installation_accounts
+		WHERE installation_id = ANY($1::bigint[])
+		ORDER BY installation_id ASC, tool_account_id ASC
+	`, installationIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list installation accounts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			ia     domain.InstallationAccount
+			status *string
+		)
+		if err := rows.Scan(
+			&ia.InstallationID, &ia.ToolAccountID, &ia.Models,
+			&ia.MaxSlots, &ia.AvailableSlots, &ia.Available, &status, &ia.Warm, &ia.MeasuredAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan installation account: %w", err)
+		}
+		if status != nil {
+			ia.Status = *status
+		}
+		out[ia.InstallationID] = append(out[ia.InstallationID], ia)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate installation accounts: %w", err)
+	}
+	return out, nil
 }
 
 func (r *OrchestrationRepo) FindInstallationByMachineAndTool(ctx context.Context, machineID int64, tool string) (domain.Installation, error) {
@@ -1037,18 +1190,32 @@ func (r *OrchestrationRepo) FindSpawnActionForSession(ctx context.Context, sessi
 
 func (r *OrchestrationRepo) AttachSessionToSpawnAction(ctx context.Context, actionID, sessionID int64) (bool, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	tag, err := q.Exec(ctx, `
+	var targetAccountID *int64
+	err := q.QueryRow(ctx, `
 		UPDATE actions
 		SET target_session_id = $2,
 		    result = COALESCE(result, '{}'::jsonb) || jsonb_build_object('session_id', $2::bigint)
 		WHERE id = $1
 		  AND target_session_id IS NULL
 		  AND (result IS NULL OR (result->>'session_id') IS NULL)
-	`, actionID, sessionID)
+		RETURNING target_tool_account_id
+	`, actionID, sessionID).Scan(&targetAccountID)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
 		return false, fmt.Errorf("attach session %d to spawn action %d: %w", sessionID, actionID, err)
 	}
-	return tag.RowsAffected() > 0, nil
+	if targetAccountID != nil && *targetAccountID > 0 {
+		if _, err := q.Exec(ctx, `
+			UPDATE sessions
+			SET tool_account_id = COALESCE(tool_account_id, $2)
+			WHERE id = $1
+		`, sessionID, *targetAccountID); err != nil {
+			return false, fmt.Errorf("record tool account %d on session %d: %w", *targetAccountID, sessionID, err)
+		}
+	}
+	return true, nil
 }
 
 func (r *OrchestrationRepo) LinkAvailabilityLiaison(ctx context.Context, availabilityID, sessionID int64) error {
@@ -1792,10 +1959,10 @@ func (r *OrchestrationRepo) ListUserLevelOverrides(ctx context.Context, ownerUse
 	}
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
-		SELECT owner_user_id, tool, model_id, rank, updated_at
+		SELECT owner_user_id, tool, provider, model_id, rank, updated_at
 		FROM user_level_overrides
 		WHERE owner_user_id = $1
-		ORDER BY tool ASC, model_id ASC
+		ORDER BY tool ASC, provider ASC, model_id ASC
 	`, ownerUserID)
 	if err != nil {
 		return nil, fmt.Errorf("list user level overrides for owner %d: %w", ownerUserID, err)
@@ -1805,7 +1972,7 @@ func (r *OrchestrationRepo) ListUserLevelOverrides(ctx context.Context, ownerUse
 	out := make([]domain.UserLevelOverride, 0)
 	for rows.Next() {
 		var ov domain.UserLevelOverride
-		if err := rows.Scan(&ov.OwnerUserID, &ov.Tool, &ov.ModelID, &ov.Rank, &ov.UpdatedAt); err != nil {
+		if err := rows.Scan(&ov.OwnerUserID, &ov.Tool, &ov.Provider, &ov.ModelID, &ov.Rank, &ov.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan user level override: %w", err)
 		}
 		out = append(out, ov)
@@ -1838,10 +2005,10 @@ func (r *OrchestrationRepo) ListUserLevelOverridesByOwners(ctx context.Context, 
 	}
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
-		SELECT owner_user_id, tool, model_id, rank, updated_at
+		SELECT owner_user_id, tool, provider, model_id, rank, updated_at
 		FROM user_level_overrides
 		WHERE owner_user_id = ANY($1::bigint[])
-		ORDER BY owner_user_id ASC, tool ASC, model_id ASC
+		ORDER BY owner_user_id ASC, tool ASC, provider ASC, model_id ASC
 	`, uniq)
 	if err != nil {
 		return nil, fmt.Errorf("list user level overrides by owners: %w", err)
@@ -1850,7 +2017,7 @@ func (r *OrchestrationRepo) ListUserLevelOverridesByOwners(ctx context.Context, 
 
 	for rows.Next() {
 		var ov domain.UserLevelOverride
-		if err := rows.Scan(&ov.OwnerUserID, &ov.Tool, &ov.ModelID, &ov.Rank, &ov.UpdatedAt); err != nil {
+		if err := rows.Scan(&ov.OwnerUserID, &ov.Tool, &ov.Provider, &ov.ModelID, &ov.Rank, &ov.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan user level override: %w", err)
 		}
 		out[ov.OwnerUserID] = append(out[ov.OwnerUserID], ov)
@@ -1861,7 +2028,7 @@ func (r *OrchestrationRepo) ListUserLevelOverridesByOwners(ctx context.Context, 
 	return out, nil
 }
 
-func (r *OrchestrationRepo) UpsertUserLevelOverrides(ctx context.Context, ownerUserID int64, overrides []domain.UserLevelOverride, resetKeys [][2]string, now time.Time) error {
+func (r *OrchestrationRepo) UpsertUserLevelOverrides(ctx context.Context, ownerUserID int64, overrides []domain.UserLevelOverride, resetKeys [][3]string, now time.Time) error {
 	if ownerUserID <= 0 {
 		return nil
 	}
@@ -1869,20 +2036,21 @@ func (r *OrchestrationRepo) UpsertUserLevelOverrides(ctx context.Context, ownerU
 	for _, key := range resetKeys {
 		if _, err := q.Exec(ctx, `
 			DELETE FROM user_level_overrides
-			WHERE owner_user_id = $1 AND tool = $2 AND model_id = $3
-		`, ownerUserID, key[0], key[1]); err != nil {
-			return fmt.Errorf("delete user level override (%s, %s): %w", key[0], key[1], err)
+			WHERE owner_user_id = $1 AND tool = $2 AND provider = $3 AND model_id = $4
+		`, ownerUserID, key[0], key[1], key[2]); err != nil {
+			return fmt.Errorf("delete user level override (%s, %s, %s): %w", key[0], key[1], key[2], err)
 		}
 	}
 	for _, ov := range overrides {
+		prov := strings.ToLower(strings.TrimSpace(ov.Provider))
 		if _, err := q.Exec(ctx, `
-			INSERT INTO user_level_overrides (owner_user_id, tool, model_id, rank, updated_at)
-			VALUES ($1, $2, $3, $4, $5)
-			ON CONFLICT (owner_user_id, tool, model_id) DO UPDATE
+			INSERT INTO user_level_overrides (owner_user_id, tool, provider, model_id, rank, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6)
+			ON CONFLICT (owner_user_id, tool, provider, model_id) DO UPDATE
 			SET rank = EXCLUDED.rank,
 			    updated_at = EXCLUDED.updated_at
-		`, ownerUserID, ov.Tool, ov.ModelID, ov.Rank, now.UTC()); err != nil {
-			return fmt.Errorf("upsert user level override (%s, %s, %d): %w", ov.Tool, ov.ModelID, ov.Rank, err)
+		`, ownerUserID, ov.Tool, prov, ov.ModelID, ov.Rank, now.UTC()); err != nil {
+			return fmt.Errorf("upsert user level override (%s, %s, %s, %d): %w", ov.Tool, prov, ov.ModelID, ov.Rank, err)
 		}
 	}
 	return nil
