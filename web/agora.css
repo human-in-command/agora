@@ -1275,6 +1275,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .ra-expl { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .ra-day { margin: 8px 0 0; font-size: 12px; color: var(--text); }
 .ra-err { margin: 8px 0 0; font-size: 12px; color: var(--warn); }
+.ra-inter.ra-inter-warn.on .ra-swipe { background: var(--warn); }
+.wk-pause-ind { border-color: rgba(var(--warn-rgb),.55); color: var(--warn); }
+.wk-pause-ind:hover { border-color: var(--warn); color: var(--text); }
+.wk-pause-ind[hidden] { display: none; }
+.wk-pause-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn);
+  box-shadow: 0 0 0 3px rgba(var(--warn-rgb),.18); flex: none; }
 @media (max-width: 1280px) {
   .ra-long { display: none; }
   .ra-btn { gap: 6px; padding: 0 10px; }
@@ -1290,6 +1296,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 @media (max-width: 640px) {
   .auto-handoff { position: absolute; width: 0; height: 0; }
   .ra-btn { display: none; }
+  .wk-pause-ind:not([hidden]) { display: inline-flex; }
   .ra-pop { top: calc(66px + env(safe-area-inset-top)); }
   .ra-seuils .chip { min-height: 44px; padding: 0 14px; }
   .ra-inter { min-height: 44px; }

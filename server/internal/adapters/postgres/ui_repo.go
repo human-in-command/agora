@@ -37,7 +37,8 @@ func (r *UIRepo) GetUserProfile(ctx context.Context, userID int64) (ports.UIUser
 	)
 	err := r.q(ctx).QueryRow(ctx, `
 		SELECT id, login, display_name, email, platform_admin, state, created_at,
-		       display, auto_successor, auto_successor_threshold, auto_switch_on_unavailable
+		       display, auto_successor, auto_successor_threshold, auto_switch_on_unavailable,
+		       wakeups_paused
 		FROM users
 		WHERE id = $1
 	`, userID).Scan(
@@ -52,6 +53,7 @@ func (r *UIRepo) GetUserProfile(ctx context.Context, userID int64) (ports.UIUser
 		&profile.AutoSuccessor,
 		&profile.AutoSuccessorThreshold,
 		&profile.AutoSwitchOnUnavailable,
+		&profile.WakeupsPaused,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

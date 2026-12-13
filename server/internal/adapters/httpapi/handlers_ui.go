@@ -288,15 +288,16 @@ func (rt *Router) buildAutoHandoffPayload(ctx context.Context, userID int64) (ma
 	active := false
 	threshold := autoHandoffDefaultThreshold
 	onUnavailable := false
+	wakeupsPaused := domain.DefaultWakeupsPaused
 	var todayCount int64
 
 	if rt.deps.DB != nil && userID > 0 {
 		var dbThreshold *int
 		err := rt.deps.DB.QueryRow(ctx, `
-			SELECT auto_successor, auto_successor_threshold, auto_switch_on_unavailable
+			SELECT auto_successor, auto_successor_threshold, auto_switch_on_unavailable, wakeups_paused
 			FROM users
 			WHERE id = $1
-		`, userID).Scan(&active, &dbThreshold, &onUnavailable)
+		`, userID).Scan(&active, &dbThreshold, &onUnavailable, &wakeupsPaused)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("read auto-handoff settings: %w", err)
 		}
@@ -315,6 +316,7 @@ func (rt *Router) buildAutoHandoffPayload(ctx context.Context, userID int64) (ma
 		"active":         active,
 		"threshold":      threshold,
 		"on_unavailable": onUnavailable,
+		"wakeups_paused": wakeupsPaused,
 		"default":        autoHandoffDefaultThreshold,
 		"min":            autoHandoffMinThreshold,
 		"max":            autoHandoffMaxThreshold,
@@ -334,12 +336,14 @@ func (rt *Router) handleUIAutoHandoffSettings(w http.ResponseWriter, r *http.Req
 		enabled := false
 		threshold := autoHandoffDefaultThreshold
 		onUnavailable := false
+		wakeupsPaused := domain.DefaultWakeupsPaused
 		if profile, err := rt.deps.UI.GetMe(r.Context(), actor); err == nil {
 			enabled = profile.AutoSuccessor
 			if profile.AutoSuccessorThreshold != nil && *profile.AutoSuccessorThreshold > 0 {
 				threshold = *profile.AutoSuccessorThreshold
 			}
 			onUnavailable = profile.AutoSwitchOnUnavailable
+			wakeupsPaused = profile.WakeupsPaused
 		}
 		WriteJSON(w, http.StatusOK, map[string]any{
 			"active":         enabled,
@@ -352,6 +356,7 @@ func (rt *Router) handleUIAutoHandoffSettings(w http.ResponseWriter, r *http.Req
 			"tools":          []string{"claude-code", "codex", "gemini"},
 			"today":          0,
 			"on_unavailable": onUnavailable,
+			"wakeups_paused": wakeupsPaused,
 		})
 		return
 	}
@@ -374,6 +379,7 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 		Enabled       *bool `json:"enabled"`
 		Threshold     *int  `json:"threshold"`
 		OnUnavailable *bool `json:"on_unavailable"`
+		WakeupsPaused *bool `json:"wakeups_paused"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -383,11 +389,11 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 	if activeVal == nil {
 		activeVal = body.Enabled
 	}
-	if activeVal == nil && body.Threshold == nil && body.OnUnavailable == nil {
+	if activeVal == nil && body.Threshold == nil && body.OnUnavailable == nil && body.WakeupsPaused == nil {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
 			apiv3.CodeInvalidField,
 			"At least one setting field must be provided.",
-			"Send active, threshold, or on_unavailable.",
+			"Send active, threshold, on_unavailable, or wakeups_paused.",
 		))
 		return
 	}
@@ -415,11 +421,23 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 			args = append(args, *body.OnUnavailable)
 			sets = append(sets, fmt.Sprintf("auto_switch_on_unavailable = $%d", len(args)))
 		}
+		if body.WakeupsPaused != nil {
+			args = append(args, *body.WakeupsPaused)
+			sets = append(sets, fmt.Sprintf("wakeups_paused = $%d", len(args)))
+		}
 		args = append(args, actor.UserID)
 		query := fmt.Sprintf("UPDATE users SET %s WHERE id = $%d", strings.Join(sets, ", "), len(args))
-		if _, err := rt.deps.DB.Exec(r.Context(), query, args...); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("update auto-handoff settings: %w", err))
-			return
+
+		if body.WakeupsPaused == nil {
+			if _, err := rt.deps.DB.Exec(r.Context(), query, args...); err != nil {
+				WriteError(w, r, rt.deps.Logger, fmt.Errorf("update auto-handoff settings: %w", err))
+				return
+			}
+		} else {
+			if err := rt.updateSettingsWithWakeupPauseTransition(r.Context(), actor.UserID, *body.WakeupsPaused, query, args); err != nil {
+				WriteError(w, r, rt.deps.Logger, err)
+				return
+			}
 		}
 	}
 	payload, err := rt.buildAutoHandoffPayload(r.Context(), actor.UserID)
@@ -428,6 +446,107 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 		return
 	}
 	WriteJSON(w, http.StatusOK, payload)
+}
+
+// updateSettingsWithWakeupPauseTransition atomically updates the owner's settings
+// and, when wakeups_paused transitions from true to false, reschedules or stops
+// overdue active wake-ups in the same transaction so leaving pause causes no burst.
+func (rt *Router) updateSettingsWithWakeupPauseTransition(
+	ctx context.Context,
+	userID int64,
+	nextPaused bool,
+	updateQuery string,
+	updateArgs []any,
+) error {
+	tx, err := rt.deps.DB.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin wakeups pause update tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var wasPaused bool
+	if err := tx.QueryRow(ctx, `SELECT wakeups_paused FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&wasPaused); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrNotFound
+		}
+		return fmt.Errorf("lock user wakeups_paused %d: %w", userID, err)
+	}
+
+	if _, err := tx.Exec(ctx, updateQuery, updateArgs...); err != nil {
+		return fmt.Errorf("update auto-handoff settings: %w", err)
+	}
+
+	if wasPaused && !nextPaused {
+		now := rt.deps.Clock.Now().UTC()
+		rows, err := tx.Query(ctx, `
+			SELECT w.id, w.first_fire_at, w.interval_seconds, COALESCE(w.days, ''), w.ends_at, w.next_fire_at
+			FROM wakeups w
+			JOIN threads t ON t.id = w.thread_id
+			JOIN agents a ON a.id = w.set_by_agent
+			JOIN machines m ON m.id = a.machine_id
+			WHERE m.owner_user_id = $1
+			  AND w.state = 'active'
+			  AND t.state = 'open'
+			  AND w.next_fire_at IS NOT NULL
+			  AND w.next_fire_at <= $2
+			ORDER BY w.next_fire_at ASC, w.id ASC
+			FOR UPDATE OF w
+		`, userID, now)
+		if err != nil {
+			return fmt.Errorf("list overdue wakeups on pause exit: %w", err)
+		}
+		var overdue []domain.PausedWakeup
+		for rows.Next() {
+			var item domain.PausedWakeup
+			if err := rows.Scan(
+				&item.ID,
+				&item.FirstFireAt,
+				&item.IntervalSeconds,
+				&item.Days,
+				&item.EndsAt,
+				&item.NextFireAt,
+			); err != nil {
+				rows.Close()
+				return fmt.Errorf("scan overdue wakeup on pause exit: %w", err)
+			}
+			overdue = append(overdue, item)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return fmt.Errorf("iterate overdue wakeups on pause exit: %w", err)
+		}
+		rows.Close()
+
+		actions := domain.PlanWakeupsResume(overdue, now, rt.deps.Location)
+		for _, act := range actions {
+			switch act.Kind {
+			case domain.WakeupResumeReschedule:
+				if _, err := tx.Exec(ctx, `
+					UPDATE wakeups
+					SET next_fire_at = $1
+					WHERE id = $2 AND state = 'active'
+				`, *act.NextFireAt, act.ID); err != nil {
+					return fmt.Errorf("reschedule wakeup %d on pause exit: %w", act.ID, err)
+				}
+			case domain.WakeupResumeStop:
+				if _, err := tx.Exec(ctx, `
+					UPDATE wakeups
+					SET state = $1,
+					    end_reason = $2,
+					    next_fire_at = NULL,
+					    finished_at = $3
+					WHERE id = $4 AND state = 'active'
+				`, domain.WakeupStateStopped, act.EndReason, now, act.ID); err != nil {
+					return fmt.Errorf("stop wakeup %d on pause exit: %w", act.ID, err)
+				}
+			}
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit wakeups pause update tx: %w", err)
+	}
+	return nil
 }
 
 func (rt *Router) handleSetSessionAutoHandoff(w http.ResponseWriter, r *http.Request) {
@@ -3127,6 +3246,7 @@ func (rt *Router) handleUIMe(w http.ResponseWriter, r *http.Request) {
 			"auto_successor":             profile.AutoSuccessor,
 			"auto_successor_threshold":   autoThreshold,
 			"auto_switch_on_unavailable": profile.AutoSwitchOnUnavailable,
+			"wakeups_paused":             profile.WakeupsPaused,
 		},
 	})
 }

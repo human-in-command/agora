@@ -14218,6 +14218,7 @@ components:
         threshold: {}
         today: {}
         tools: {}
+        wakeups_paused: {}
     AvailabilityActivityPayload:
       type: object
       properties:
@@ -20306,6 +20307,8 @@ components:
           title: Threshold
         on_unavailable:
           title: On Unavailable
+        wakeups_paused:
+          title: Wakeups Paused
       additionalProperties: false
       type: object
       title: SettingBody

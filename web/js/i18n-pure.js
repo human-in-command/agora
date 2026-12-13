@@ -4129,6 +4129,10 @@ export const DICT = {
     'ra.threshold': 'Seuil de contexte',
     'ra.unavailable_title': 'Relais automatique si l’abonnement est indisponible',
     'ra.unavailable_explain': 'Quand un abonnement est épuisé ou échoue de façon répétée, une session qu’un message attend passe, une seule fois, sur un autre outil du même niveau. Les abonnements que vous suspendez relancent toujours leurs sessions ; les relais demandés à la main marchent toujours.',
+    'ra.wakeups_pause_title': 'Pause des réveils',
+    'ra.wakeups_pause_explain': 'Suspend tous vos réveils automatiques sans les annuler. Les échanges directs continuent ; à la reprise, les récurrents repartent à leur prochaine occurrence et les ponctuels sont étalés.',
+    'ra.wakeups_paused_badge': 'Réveils en pause',
+    'ra.wakeups_paused_tip': 'Vos réveils automatiques sont en pause. Clic : reprendre.',
 
     'time.never': 'jamais',
     'time.just_now': 'à l’instant',
@@ -8647,6 +8651,10 @@ export const DICT = {
     'ra.threshold': 'Context threshold',
     'ra.unavailable_title': 'Auto handoff when subscription unavailable',
     'ra.unavailable_explain': 'When a subscription runs out of credit or fails launches repeatedly, a session with a message waiting moves, once, to another tool of the same level. Subscriptions you suspend always hand off their sessions; handoffs requested by hand still work.',
+    'ra.wakeups_pause_title': 'Pause wake-ups',
+    'ra.wakeups_pause_explain': 'Pauses all your automatic wake-ups without cancelling them. Direct exchanges continue; on resume, recurring ones move to their next occurrence and one-shots are staggered.',
+    'ra.wakeups_paused_badge': 'Wake-ups paused',
+    'ra.wakeups_paused_tip': 'Your automatic wake-ups are paused. Click to resume.',
 
     'time.never': 'never',
     'time.just_now': 'just now',
