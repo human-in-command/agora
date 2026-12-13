@@ -214,9 +214,10 @@ test('decks-screen.js and documents-screen.js wire reopen banner, read-only foot
   assert.match(docsSrc, /threadReopenPath\(tid\)/);
 });
 
-test('only the three exits that send to the agent carry its sign', () => {
+test('only the main send-and-file button is primary sends-agent; secondary exits stay in the menu', () => {
   const src = fs.readFileSync(STATIC_ROOT + 'decks-screen.js', 'utf8');
-  const signed = [...src.matchAll(/class: 'btn primary sends-agent (trv-review-\w+)'/g)].map((m) => m[1]).sort();
-  assert.deepEqual(signed, ['trv-review-discuss', 'trv-review-finish', 'trv-review-send']);
-  assert.equal(src.match(/sends-agent/g).length, 3);
+  const primarySigned = [...src.matchAll(/class: 'btn primary sends-agent (trv-review-\w+)'/g)].map((m) => m[1]);
+  assert.deepEqual(primarySigned, ['trv-review-finish']);
+  assert.match(src, /class: `btn sends-agent trv-review-menu-item \$\{item\.className\}`/);
+  assert.equal(src.match(/sends-agent/g).length, 2);
 });

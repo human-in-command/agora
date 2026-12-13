@@ -129,7 +129,7 @@ import { textPreview, documentFeedbackPath, gridColumns, keptBoardColumns, keepB
 import { anchorOf, quoteTooLong, readOffset, remarkThreads, messagesLabel, readingMarkers,
   tooLongLabel, remarksByTitle, squeeze, agentView,
   threadReopenPath, isReadOnlyKind, readOnlyCause, readOnlyReason, threadBannerState,
-  blockCommentButtonState, verdictButtonTitle, reviewBarLabels, passageMarks, nodeSlice, selectionOffsets, remarkBody } from './decks-pure.js';
+  blockCommentButtonState, verdictButtonTitle, reviewBarLabels, reviewBarPrimaryLabel, reviewBarEndActions, passageMarks, nodeSlice, selectionOffsets, remarkBody } from './decks-pure.js';
 import { mountMargin } from './decks-margin.js';
 
 const REREAD_MS = 8000;
@@ -314,6 +314,12 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     draw();
   };
   document.addEventListener('click', onClickMenuBlock);
+  const onClickReviewMore = (ev) => {
+    if (!reviewMore) return;
+    if (ev.target && ev.target.closest && ev.target.closest('.trv-review-bar')) return;
+    setReviewMore(false);
+  };
+  document.addEventListener('click', onClickReviewMore);
   const corner = h('div', { class: 'trv-menu-corner' }, helpB, bMenu, menu, help);
   // the action expected of the human returns to the top bar, next to the menu: "✓ File" and
   // "Next ›" for a document for them, "I've decided — tell the author" and "File without
@@ -672,12 +678,14 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   }
 
   let reviewGenInput = null;
-  let reviewMore = false; // phones: the other exits and the overall remark, unfolded
+  let reviewMore = false; // secondary end-of-review menu (and general remark on phones), unfolded
   function setReviewMore(open) {
     reviewMore = open;
     reviewBarEl.classList.toggle('is-open', open);
     const b = reviewBarEl.querySelector('.trv-review-more');
     if (b) b.setAttribute('aria-expanded', String(open));
+    const m = reviewBarEl.querySelector('.trv-review-menu');
+    if (m) m.hidden = !open;
     syncBack();
   }
   function pendingFeedbackCount() {
@@ -717,15 +725,18 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   function drawReviewBar() {
     const d = state.doc;
     if (!d) {
+      reviewMore = false;
       reviewBarEl.hidden = true;
-      reviewBarEl.classList.remove('is-readonly');
+      reviewBarEl.classList.remove('is-readonly', 'is-open');
       clear(reviewBarEl);
       reviewGenInput = null;
       return;
     }
     if (!canWrite()) {
+      reviewMore = false;
       reviewBarEl.hidden = false;
       reviewBarEl.classList.add('is-readonly');
+      reviewBarEl.classList.remove('is-open');
       reviewGenInput = null;
       const reason = readOnlyReasonFor(null);
       const filed = !!(state.humain && state.humain.state === 'filed');
@@ -801,57 +812,71 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     });
     reviewGenInput = genInput;
     const pendingN = pendingFeedbackCount();
-    const sendLabel = (n) => (n > 0 ? `${tp('te.send_feedback_btn')} · ${n}` : tp('te.send_feedback_btn'));
-    const sendBtn = h('button', {
-      class: 'btn primary sends-agent trv-review-send',
+    const endBar = reviewBarEndActions(d, { pendingCount: pendingN, layout: state.mode });
+    const finishBtn = h('button', {
+      class: 'btn primary sends-agent trv-review-finish',
       type: 'button',
-      text: sendLabel(pendingN),
-      title: barLabels.sendTip,
+      text: endBar.primary.label,
+      title: endBar.primary.title,
     });
     genInput.addEventListener('input', () => {
       brs.garderDocument(docId, genInput.value);
-      sendBtn.textContent = sendLabel(pendingFeedbackCount());
+      finishBtn.textContent = reviewBarPrimaryLabel(endBar.primary.baseLabel, pendingFeedbackCount());
     });
     genInput.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' && !ev.shiftKey) {
         ev.preventDefault();
-        exitPast('send');
+        setReviewMore(false);
+        exitPast(endBar.primary.action);
       }
     });
-    sendBtn.addEventListener('click', () => exitPast('send'));
-
-    const finishBtn = h('button', {
-      class: 'btn primary sends-agent trv-review-finish',
-      type: 'button',
-      text: barLabels.finishLabel,
-      title: barLabels.finishTip,
+    finishBtn.addEventListener('click', () => {
+      setReviewMore(false);
+      exitPast(endBar.primary.action);
     });
-    finishBtn.addEventListener('click', () => exitPast('validate'));
 
-    const discussBtn = h('button', {
-      class: 'btn primary sends-agent trv-review-discuss',
-      type: 'button',
-      text: barLabels.discussLabel,
-      title: barLabels.discussTip,
+    const secondaryBtns = endBar.secondaryMenu.items.map((item) => {
+      const btn = h('button', {
+        class: `btn sends-agent trv-review-menu-item ${item.className}`,
+        type: 'button',
+        role: 'menuitem',
+        text: item.label,
+        title: item.title,
+      });
+      btn.addEventListener('click', () => {
+        setReviewMore(false);
+        exitPast(item.action);
+      });
+      return btn;
     });
-    discussBtn.addEventListener('click', () => exitPast('discuss'));
+    const secondaryMenuEl = h('div', {
+      class: 'trv-review-menu',
+      role: 'menu',
+      hidden: !reviewMore,
+    }, ...secondaryBtns);
 
-    // phones: only this button and "Send" stay on the line
+    // wide and phone: the line keeps the secondary menu trigger and the main "Send and file away" button
     const moreBtn = h('button', {
       class: 'btn trv-review-more',
       type: 'button',
-      text: tp('te.review_more_btn'),
-      title: tp('te.review_more_tip'),
+      text: endBar.secondaryMenu.label,
+      title: endBar.secondaryMenu.title,
+      'aria-haspopup': 'menu',
       'aria-expanded': String(reviewMore),
     });
-    moreBtn.addEventListener('click', () => setReviewMore(!reviewMore));
+    moreBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      setReviewMore(!reviewMore);
+    });
 
+    reviewBarEl.classList.toggle('is-open', reviewMore);
     clear(reviewBarEl).append(
       h('div', { class: 'trv-review-meta' },
         h('span', { class: 'trv-review-count', text: countText }),
         progBar),
       genInput,
-      h('div', { class: 'trv-review-actions' }, discussBtn, finishBtn, moreBtn, sendBtn),
+      secondaryMenuEl,
+      h('div', { class: 'trv-review-actions' }, moreBtn, finishBtn),
     );
     if (prevFocused) genInput.focus({ preventScroll: true });
   }
@@ -4379,6 +4404,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     // Escape in an input leaves it, without closing the document
     if (ev.key === 'Escape' && input && hostName.contains(input)) { ev.preventDefault(); input.blur(); return true; }
     if (state.menu && ev.key === 'Escape') { ev.preventDefault(); state.menu = false; drawMenu(); return true; }
+    if (reviewMore && ev.key === 'Escape') { ev.preventDefault(); setReviewMore(false); return true; }
     if (state.feuille && ev.key === 'Escape') { ev.preventDefault(); openSheet(false); return true; }
     // Escape removes "Comment", then the empty input of a passage, then the choice of a card
     if (ev.key === 'Escape' && !flow.hidden) {
@@ -4576,6 +4602,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       document.removeEventListener('paste', onPaste);
       document.removeEventListener('click', onClickHelp);
       document.removeEventListener('click', onClickMenuBlock);
+      document.removeEventListener('click', onClickReviewMore);
       document.removeEventListener('mousedown', onPress);
       document.removeEventListener('selectionchange', onSelection);
       document.removeEventListener('mousedown', onCardPress);
