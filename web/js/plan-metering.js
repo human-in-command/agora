@@ -16,6 +16,7 @@
 
 import { OUTILS as SHEETS } from './outils.js';
 import { tp } from './i18n-pure.js';
+import { formatDecimal, formatInteger, formatPercent } from './formats-pure.js';
 
 // A measure older than 60 min is old (30 min before): same threshold as the server
 // (`services/capabilities/accounts.py`).
@@ -110,6 +111,13 @@ export function accountCause(c, stale = false) {
   return recent.error;
 }
 
+function quotaOrderValue(q) {
+  if (!q) return -1;
+  if (q.unit === 'amount') return Number(q.utilization ?? -1);
+  const pct = quotaPercent(q);
+  return pct != null ? pct : -1;
+}
+
 /**
  * Whether measure `q` prevails over `cur` for the same window: the more recent reading wins;
  * read at the same time (one provider reports several quota scopes, e.g. Gemini models and
@@ -119,7 +127,7 @@ export function prevails(q, cur) {
   if (!cur) return true;
   const a = String(q.measured_at || ''), b = String(cur.measured_at || '');
   if (a !== b) return a > b;
-  return Number(q.utilization ?? -1) > Number(cur.utilization ?? -1);
+  return quotaOrderValue(q) > quotaOrderValue(cur);
 }
 
 /**
@@ -496,7 +504,8 @@ export function abbreviateName(name) {
 // -- ribbon ordering, level tier, longest window & fold persistence ---------------
 
 export const PLANS_FOLDED_KEY = 'agora.plans.folded';
-export const OPENROUTER_DAILY_LIMIT = 1000;
+export const DEFAULT_DAILY_REQUEST_LIMIT = 1000;
+export const OPENROUTER_DAILY_LIMIT = DEFAULT_DAILY_REQUEST_LIMIT;
 const WINDOW_LENGTH_RANK = { '5h': 1, jour: 2, day: 2, week: 3, semaine: 3, cycle: 4, month: 4 };
 const TIER_SEVERITY = { stale: 0, open: 1, warm: 2, warn: 3, crit: 4, blocked: 5 };
 const BACKUP_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;
@@ -613,11 +622,52 @@ export function bareUnmeasuredEntry(cs, name, manualOnlyProviders) {
 }
 
 /**
- * Daily free-request usage for OpenRouter, derived from its `jour` percentage against the
- * daily allowance (1,000 requests). Returns `{ used, limit }` or null.
+ * Whether a quota window is counted in requests rather than opaque credit:
+ * explicitly marked (`unit === 'requests'` or carrying a positive `limit`), or a
+ * daily allowance window (`day` / `jour`, not an amount).
  */
-export function openRouterRequests(q, limit = OPENROUTER_DAILY_LIMIT) {
+export function isRequestQuota(q) {
+  if (!q || q.unit === 'amount') return false;
+  if (q.unit === 'requests') return true;
+  if (q.limit != null && Number.isFinite(Number(q.limit)) && Number(q.limit) > 0) return true;
+  const w = String(q.window || '').trim().toLowerCase();
+  return w === 'day' || w === 'jour';
+}
+
+/**
+ * Percentage utilization [0, 100] of a quota window, rounded to one decimal, or null
+ * for an amount or unreadable reading. Prefers `q.utilization` when finite, otherwise
+ * derives it from `used / limit`.
+ */
+export function quotaPercent(q) {
   if (!q || q.unit === 'amount') return null;
+  if (q.utilization != null && Number.isFinite(Number(q.utilization))) {
+    return Math.round(Number(q.utilization) * 10) / 10;
+  }
+  const used = Number(q.used);
+  const limit = Number(q.limit);
+  if (Number.isFinite(used) && Number.isFinite(limit) && limit > 0) {
+    return Math.round(Math.max(0, Math.min(100, (used / limit) * 100)) * 10) / 10;
+  }
+  return null;
+}
+
+/**
+ * Raw request count `{ used, limit }` of a request-counted quota, or null when the quota
+ * is not counted in requests or has no known limit. Uses explicit `used`/`limit` when
+ * present, otherwise derives `used` from `utilization` against the limit (defaulting to
+ * `defaultLimit` for `day`/`jour` windows).
+ */
+export function quotaRequestCount(q, defaultLimit = DEFAULT_DAILY_REQUEST_LIMIT) {
+  if (!isRequestQuota(q)) return null;
+  const explicitLimit = q.limit != null && Number.isFinite(Number(q.limit)) && Number(q.limit) > 0
+    ? Number(q.limit) : null;
+  const w = String(q.window || '').trim().toLowerCase();
+  const limit = explicitLimit ?? ((w === 'day' || w === 'jour') && defaultLimit > 0 ? defaultLimit : null);
+  if (limit == null) return null;
+  if (q.used != null && Number.isFinite(Number(q.used))) {
+    return { used: Math.max(0, Math.round(Number(q.used))), limit };
+  }
   const pct = Number(q.utilization);
   if (!Number.isFinite(pct)) return null;
   const used = Math.max(0, Math.min(limit, Math.round((pct * limit) / 100)));
@@ -625,14 +675,84 @@ export function openRouterRequests(q, limit = OPENROUTER_DAILY_LIMIT) {
 }
 
 /**
- * Today's used free requests for OpenRouter, from the quota history: the
- * readings of the UTC day in progress, oldest to newest, simultaneous ones
- * merged by keeping the highest use. The window is named `jour` in the
- * legacy UI vocabulary and `day` by the server — both spellings match.
- * Returns `{ points: [{ t, used }], limit, start }`, or null when no reading
- * falls today: nothing draws a counter that was never measured.
+ * Formats a quota's display figures for cards, chips, detail sheets and tooltips:
+ * - `main`: main figure — always the percentage for percentage and request-counted quotas,
+ *   using the same format; decimal for amounts; '—' when unreadable.
+ *   `style`: 'tight' ("12%" / "4,5%" for header cards & chips), 'compact' ("12 %" / "4,5 %"
+ *   for detail sheet rows), or 'full' ("12,4 %" for Subscriptions tiles & tooltips).
+ * - `count`: raw `"used / limit"` string when counted in requests, else null.
+ * - `detail`: localized discreet detail (`"124 / 1 000 requêtes"` / `"124 / 1,000 requests"`)
+ *   when counted in requests, else null.
+ * - `pct`: numeric percentage [0, 100] or null.
  */
-export function openRouterDaySeries(accountIds, hist, nowMs, limit = OPENROUTER_DAILY_LIMIT) {
+export function quotaDisplay(q, { style = 'compact', defaultLimit = DEFAULT_DAILY_REQUEST_LIMIT } = {}) {
+  if (!q) return { main: '—', count: null, detail: null, pct: null };
+  if (q.unit === 'amount') {
+    const v = Number(q.utilization);
+    return { main: Number.isFinite(v) ? formatDecimal(v, 1) : '—', count: null, detail: null, pct: null };
+  }
+  const pct = quotaPercent(q);
+  const req = quotaRequestCount(q, defaultLimit);
+  const count = req ? `${formatInteger(req.used)} / ${formatInteger(req.limit)}` : null;
+  const detail = count ? tp('forfaits.requests_count_detail', { count }) : null;
+  if (pct == null) return { main: '—', count, detail, pct: null };
+  let main;
+  if (style === 'full') {
+    main = formatPercent(pct, 1);
+  } else {
+    const rounded = pct >= 10 || Math.abs(pct - Math.round(pct)) < 0.05
+      ? Math.round(pct) : Math.round(pct * 10) / 10;
+    main = style === 'tight' ? `${formatDecimal(rounded, 1)}%` : formatPercent(rounded, 1);
+  }
+  return { main, count, detail, pct };
+}
+
+/**
+ * Heading and aria label for a daily request progression curve: the percentage is the
+ * main figure, with the raw request count kept as a discreet detail.
+ */
+export function dayCurveHeading(series) {
+  if (!series || !Array.isArray(series.points) || !series.points.length || !(series.limit > 0)) return null;
+  const last = series.points[series.points.length - 1];
+  const pct = Math.round(Math.max(0, Math.min(100, (last.used / series.limit) * 100)) * 10) / 10;
+  const pctText = formatPercent(pct, 1);
+  const count = `${formatInteger(last.used)} / ${formatInteger(series.limit)}`;
+  return {
+    title: tp('forfaits.activity_today'),
+    right: `${pctText} · ${count}`,
+    pct,
+    pctText,
+    count,
+    aria: tp('forfaits.day_curve_aria', {
+      pct: pctText,
+      used: formatInteger(last.used),
+      limit: formatInteger(series.limit),
+    }),
+  };
+}
+
+/**
+ * Daily request usage derived from a quota reading against a daily allowance.
+ * Returns `{ used, limit }` or null.
+ */
+export function openRouterRequests(q, limit = OPENROUTER_DAILY_LIMIT) {
+  if (!q || q.unit === 'amount') return null;
+  const direct = quotaRequestCount(q, limit);
+  if (direct) return direct;
+  const pct = Number(q.utilization);
+  if (!Number.isFinite(pct) || !(limit > 0)) return null;
+  const used = Math.max(0, Math.min(limit, Math.round((pct * limit) / 100)));
+  return { used, limit };
+}
+
+/**
+ * Today's used requests for a daily request-counted quota, from the quota history: the
+ * readings of the UTC day in progress, oldest to newest, simultaneous ones merged by
+ * keeping the highest use. Matches both `jour` (legacy) and `day` window names.
+ * Returns `{ points: [{ t, used }], limit, start }`, or null when no reading falls today:
+ * nothing draws a counter that was never measured.
+ */
+export function dailyRequestSeries(accountIds, hist, nowMs, limit = DEFAULT_DAILY_REQUEST_LIMIT) {
   if (!hist || nowMs == null || !(limit > 0)) return null;
   const ids = new Set(accountIds || []);
   const day = new Date(nowMs);
@@ -640,18 +760,23 @@ export function openRouterDaySeries(accountIds, hist, nowMs, limit = OPENROUTER_
   const byTime = new Map();
   for (const m of hist.measurements || []) {
     if (!ids.has(m.tool_account_id) || (m.window !== 'jour' && m.window !== 'day')) continue;
-    if (m.utilization == null || !Number.isFinite(Number(m.utilization))) continue;
+    const req = quotaRequestCount(m, limit);
+    if (!req) continue;
     const t = time(m.measured_at);
     if (t == null || t < start || t > nowMs) continue;
-    const used = openRouterRequests(m, limit).used;
     const prev = byTime.get(t);
-    if (prev == null || used > prev) byTime.set(t, used);
+    if (prev == null || req.used > prev) byTime.set(t, req.used);
   }
   if (!byTime.size) return null;
   const points = [...byTime.entries()]
     .sort((a, b) => a[0] - b[0])
     .map(([t, used]) => ({ t, used }));
   return { points, limit, start };
+}
+
+/** Alias of `dailyRequestSeries` kept for existing callers and tests. */
+export function openRouterDaySeries(accountIds, hist, nowMs, limit = OPENROUTER_DAILY_LIMIT) {
+  return dailyRequestSeries(accountIds, hist, nowMs, limit);
 }
 
 /**
@@ -664,8 +789,8 @@ export function bindingQuota(shown) {
   const pool = pctQuotas.length ? pctQuotas : shown;
   return pool.reduce((best, q) => {
     if (!best) return q;
-    const bu = Number(best.utilization ?? -1);
-    const qu = Number(q.utilization ?? -1);
+    const bu = quotaOrderValue(best);
+    const qu = quotaOrderValue(q);
     if (qu !== bu) return qu > bu ? q : best;
     const bt = best.resets_at ? Date.parse(best.resets_at) : Infinity;
     const qt = q.resets_at ? Date.parse(q.resets_at) : Infinity;
@@ -693,7 +818,7 @@ export function quotaTier(pct, stale = false, threshold = LEVEL_THRESHOLDS) {
 export function levelTier(q, stale = false) {
   if (stale) return 'stale';
   if (!q || q.unit === 'amount') return 'open';
-  return quotaTier(Number(q.utilization), false);
+  return quotaTier(quotaPercent(q), false);
 }
 
 /**
@@ -709,8 +834,8 @@ export function longestQuota(shown) {
   const longest = pool.filter((q) => (WINDOW_LENGTH_RANK[String(q.window || '')] || 0) === maxRank);
   return longest.reduce((best, q) => {
     if (!best) return q;
-    const bu = Number(best.utilization ?? -1);
-    const qu = Number(q.utilization ?? -1);
+    const bu = quotaOrderValue(best);
+    const qu = quotaOrderValue(q);
     if (qu !== bu) return qu > bu ? q : best;
     const bt = time(best.resets_at) ?? Infinity;
     const qt = time(q.resets_at) ?? Infinity;
@@ -732,8 +857,8 @@ export function mostCriticalQuota(shown, nowMs = null, stale = false) {
     const bs = TIER_SEVERITY[levelTier(best, stale)] ?? 0;
     const qs = TIER_SEVERITY[levelTier(q, stale)] ?? 0;
     if (qs !== bs) return qs > bs ? q : best;
-    const bu = Number(best.utilization ?? -1);
-    const qu = Number(q.utilization ?? -1);
+    const bu = quotaOrderValue(best);
+    const qu = quotaOrderValue(q);
     if (qu !== bu) return qu > bu ? q : best;
     const bt = time(best.resets_at) ?? Infinity;
     const qt = time(q.resets_at) ?? Infinity;

@@ -13,7 +13,7 @@
  * subscription, last 24 h highlighted; since the start of the period for a limit longer than
  * a week), the server's forecast in words, 30 min / 1 h / 24 h trend deltas, measurement age, source and reliability. Colors follow the consumed
  * level alone (green, orange from 70 %, dark orange from 85 %, red when blocked).
- * Free OpenRouter requests draw today's progression against their daily limit instead.
+ * Daily request-counted quotas draw today's progression against their daily limit instead.
  *
  * A connected account whose quota nothing measures (a provider Agora cannot fill) keeps its
  * place, sober: its name and "not measured", no gauge nor percentage. Its entry is a link to
@@ -41,13 +41,14 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES
          windowBurn, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
-         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, bareUnmeasuredEntry, openRouterRequests, openRouterDaySeries, longestQuota, mostCriticalQuota,
+         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, bareUnmeasuredEntry,
+         isRequestQuota, quotaPercent, quotaDisplay, dayCurveHeading, dailyRequestSeries, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
 import { byPressure, forecastOf, forecastSentence, periodBurn } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
 import { renderLevelsPanel } from './levels-panel.js';
 import { tn, tp } from './i18n-pure.js';
-import { formatDecimal, formatInteger, formatTokensShort, formatPercent } from './formats-pure.js';
+import { formatDecimal, formatTokensShort, formatPercent } from './formats-pure.js';
 
 const POLL_MS = 60000;
 const WINDOW_KEY = {
@@ -136,22 +137,10 @@ function burnPill(v, period) {
   return h('span', { class: 'f-delta', text: tn('forfaits.burned', n, { n: formatDecimal(n, 1), periode: period }) });
 }
 
-function fmtPctCompact(v) {
-  if (v == null) return '—';
-  const rounded = v >= 10 || Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : Math.round(v * 10) / 10;
-  return formatPercent(rounded, 1);
-}
-
 function fmtPctTight(v) {
   if (v == null) return '—';
   const rounded = v >= 10 || Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : Math.round(v * 10) / 10;
   return `${formatDecimal(rounded, 1)}%`;
-}
-
-function fmtFreeRequests(q) {
-  const r = openRouterRequests(q);
-  if (!r) return '—';
-  return `${formatInteger(r.used)} / ${formatInteger(r.limit)}`;
 }
 
 function tierBadgeLabel(tier) {
@@ -272,15 +261,15 @@ function weekCurve(points, { step = AGG_WEEK, days = DAYS_WEEK } = {}) {
 }
 
 /**
- * Today's free-request progression for OpenRouter: the day's real readings
- * only (strict ground truth — no synthetic point at the UTC reset, so a
- * single reading draws its dot alone). Like `weekCurve`, the scale is the
- * day's own peak (a stand-in of 1 when nothing was used yet): on the fixed
- * 0..limit scale a small count would hug the baseline unreadably. The
- * absolute figure stays in the aria label and beside the heading.
+ * Today's request progression for a daily request-counted quota: the day's real readings
+ * only (strict ground truth — no synthetic point at the UTC reset, so a single reading
+ * draws its dot alone). Like `weekCurve`, the scale is the day's own peak (a stand-in of
+ * 1 when nothing was used yet): on the fixed 0..limit scale a small count would hug the
+ * baseline unreadably. The percentage and raw count stay in the heading and aria label.
  */
 function dayRequestsCurve(series, nowMs) {
-  if (!series || !series.points.length) return null;
+  const head = dayCurveHeading(series);
+  if (!head) return null;
   const width = SLICES_WEEK;
   const points = series.points;
   const last = points[points.length - 1];
@@ -291,7 +280,7 @@ function dayRequestsCurve(series, nowMs) {
   svg.setAttribute('height', String(HISTO_H));
   svg.setAttribute('class', 'f-curve');
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', tp('forfaits.day_curve_aria', { used: last.used, limit: series.limit }));
+  svg.setAttribute('aria-label', head.aria);
   const base = document.createElementNS(SVG_NS, 'line');
   base.setAttribute('x1', '0');
   base.setAttribute('x2', String(width));
@@ -397,7 +386,6 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
   const { qs, montrees: shown, groupes: groups, fraiche: fresh } = shownWindows(cs);
   if (!qs.length) return null;
   const prov = cs[0].provider;
-  const isFreeRequests = prov === 'openrouter';
   const name = displayName(cs[0]);
   const { ageS, perimee: stale, cause, degrade } = blockState(cs, nowMs);
   // Headline figures (collapsed chip, expanded card number, color, reset) follow the
@@ -405,19 +393,19 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
   // in the card bars, subtitle, and detail sheet.
   const primaryQuotas = groups.length ? groups[0].quotas : shown;
   const binding = mostCriticalQuota(primaryQuotas, nowMs, degrade);
-  const bindingPct = binding && binding.unit !== 'amount' ? Math.round(binding.utilization * 10) / 10 : null;
+  const bindingPct = quotaPercent(binding);
   const state = levelTier(binding, degrade);
   const bindingResetShort = binding ? compactDue(binding.resets_at, nowMs) : null;
   const bindingWindow = binding ? tagLabel(binding.window) : '';
 
   const longest = longestQuota(primaryQuotas) || binding;
-  const longestPct = longest && longest.unit !== 'amount' ? Math.round(longest.utilization * 10) / 10 : null;
+  const longestPct = quotaPercent(longest);
   const longestState = levelTier(longest, degrade);
   const longestResetShort = longest ? compactDue(longest.resets_at, nowMs) : null;
 
   const scopesSummary = groups.map((g) => {
     const worst = mostCriticalQuota(g.quotas, nowMs, degrade) || g.quotas[0];
-    const pct = worst.unit === 'amount' ? null : Math.round(worst.utilization * 10) / 10;
+    const pct = quotaPercent(worst);
     return {
       scope: g.scope,
       label: g.scope ? scopeLabel(g.scope, { short: true }) : tp('forfaits.scope_general_short'),
@@ -440,15 +428,16 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
 
   const tokens = usage && usage.get(prov);
   const tokens7d = weeklyTokenTotal(tokens);
-  // The 7-day curve reads the credit burned on the longest window (no percentage for the free
-  // OpenRouter requests: no curve there).
+  // The 7-day curve reads the credit burned on the longest window; a daily request-counted
+  // quota draws today's progression against its daily limit instead.
   const accountIds = cs.map((c) => c.id);
   // That of a limit longer than a week goes from the start of its period, once the forecasts
   // are read.
   const longestAccount = longest && cs.find((c) => (c.quotas || []).includes(longest));
   const longestEntry = longestAccount && forecastOf(forecastLast, longestAccount.id, longest.scope, longest.window);
   const monthly = longestEntry ? longestEntry.starts_at != null : !!longest && MONTH_WINDOWS.has(longest.window);
-  const curved = !isFreeRequests && longest && longest.unit !== 'amount';
+  const isDailyRequests = !!(longest && isRequestQuota(longest) && (longest.window === 'day' || longest.window === 'jour'));
+  const curved = !isDailyRequests && longest && longest.unit !== 'amount';
   const period = curved && monthly ? periodBurn(longestEntry, longest, nowMs) : null;
   const credit = !curved ? null
     : monthly ? period && period.points : weekCreditBurn(accountIds, hist, longest.window, nowMs);
@@ -457,10 +446,8 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
   const creditScopes = credit && !monthly && groups.length > 1
     ? scopeCreditCurves(groups.map((g) => g.scope ?? ''), accountIds, hist, longest.window, nowMs)
     : null;
-  // Free OpenRouter requests have no 7-day credit curve (above): their detail sheet
-  // draws today's progression against the daily limit instead, from the same history.
-  const dayRequests = isFreeRequests && !degrade
-    ? openRouterDaySeries(accountIds, hist, nowMs)
+  const dayRequests = isDailyRequests && !degrade
+    ? dailyRequestSeries(accountIds, hist, nowMs, longest.limit || undefined)
     : null;
   // Where each scope is heading before its reset (the server's forecast).
   const forecasts = degrade ? [] : scopeForecasts(groups, cs, nowMs);
@@ -472,7 +459,6 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
 
   return {
     provider: prov,
-    isFreeRequests,
     name,
     plan,
     fullLabel,
@@ -531,9 +517,6 @@ function cardSubtitle(item) {
     const head = item.cause || tp('forfaits.stale_short');
     return item.ageS != null ? `${head} · ${span(item.ageS)}` : head;
   }
-  if (item.isFreeRequests) {
-    return tp('forfaits.free_requests_sub');
-  }
   if (item.scopesSummary.length > 1) {
     const compactScope = (lbl) => (lbl === 'Cl·GPT' ? 'Cl·G' : lbl === 'Fable' ? 'Fab' : lbl.replace(/\.$/, ''));
     return item.scopesSummary.map((s) => {
@@ -542,21 +525,19 @@ function cardSubtitle(item) {
     }).join(' · ');
   }
   if (item.shown.length > 1) {
-    return item.shown.map((q) => `${tagLabel(q.window)} ${fmtPctTight(q.utilization)}`).join(' · ');
+    return item.shown.map((q) => `${tagLabel(q.window)} ${fmtPctTight(quotaPercent(q))}`).join(' · ');
   }
-  return item.bindingWindow;
+  const count = quotaDisplay(item.binding).count;
+  return count ? `${item.bindingWindow} · ${count}` : item.bindingWindow;
 }
 
 /** Native hover summary so a quick mouseover shows exact reset times without even clicking. */
 function cardTitle(item) {
   const lines = [
-    item.isFreeRequests
-      ? `${item.name} · ${tp('forfaits.free_tag')}`
-      : item.cs.map((c) => `${c.provider_label || c.provider} · ${c.label}`).join(' + '),
+    item.cs.map((c) => `${c.provider_label || c.provider} · ${c.label}`).join(' + '),
     ...item.qs.map((q) => {
-      const val = item.isFreeRequests
-        ? tp('forfaits.free_requests_detail', { count: fmtFreeRequests(q) })
-        : (q.unit === 'amount' ? formatDecimal(q.utilization, 1) : formatPercent(q.utilization, 1));
+      const d = quotaDisplay(q, { style: 'full' });
+      const val = d.detail ? `${d.main} (${d.detail})` : d.main;
       const sc = normalizeScope(q.scope);
       const label = sc ? `${scopeLabel(sc)} · ${windowName(q.window)}` : windowName(q.window);
       return `${label} : ${val}`
@@ -576,9 +557,7 @@ function renderDetailPopover(item, nowMs, onClose) {
     role: 'dialog',
     'aria-label': tp('forfaits.detail_aria', { nom: item.name }),
   });
-  const sub = item.isFreeRequests
-    ? tp('forfaits.free_tag')
-    : (item.fullLabel !== item.name ? item.fullLabel : (item.plan || ''));
+  const sub = item.fullLabel !== item.name ? item.fullLabel : (item.plan || '');
   pop.appendChild(h('div', { class: 'pl-pop-head' },
     h('div', { class: 'pl-pop-title' },
       h('b', { text: item.name }),
@@ -597,19 +576,18 @@ function renderDetailPopover(item, nowMs, onClose) {
     if (g.scope) grp.appendChild(h('div', { class: 'pl-pop-scope', text: scopeLabel(g.scope) }));
     for (const q of g.quotas) {
       const amount = q.unit === 'amount';
-      const pct = amount ? null : Math.round(q.utilization * 10) / 10;
+      const d = quotaDisplay(q, { style: 'compact' });
+      const pct = d.pct;
       const tier = levelTier(q, item.degrade);
       const reset = shortDueDate(q.resets_at, nowMs);
-      const valText = item.isFreeRequests
-        ? fmtFreeRequests(q)
-        : amount ? formatDecimal(q.utilization, 1)
-          : `${q.reliability === 'assumed' ? '≈ ' : ''}${fmtPctCompact(pct)}`;
+      const valText = amount ? d.main : `${q.reliability === 'assumed' ? '≈ ' : ''}${d.main}`;
       const resetTitle = q.resets_at ? `${tp('forfaits.resets_at', { quand: when(q.resets_at) })} (${dueDate(q.resets_at)})` : null;
       grp.appendChild(h('div', { class: 'pl-pop-win' },
         h('span', { class: 'pl-pop-tag', text: tagLabel(q.window) }),
         amount ? h('span') : h('span', { class: 'pl-gauge-bar', 'aria-hidden': 'true' },
           h('span', { class: `pl-gauge-fill is-${tier}`, style: `width:${Math.max(0, Math.min(100, pct ?? 0))}%` })),
-        h('span', { class: `pl-pop-pct is-${tier}` }, valText,
+        h('span', { class: `pl-pop-pct is-${tier}`, title: d.detail || null }, valText,
+          d.count ? h('small', { class: 'pl-pop-count', text: d.count }) : null,
           q.measured_at ? h('small', { class: 'pl-pop-age', text: ago(q.measured_at) }) : null),
         reset ? h('span', {
           class: `pl-pop-reset${tier === 'blocked' ? ' is-blocked' : tier === 'crit' ? ' is-crit' : tier === 'warn' ? ' is-warn' : ''}`,
@@ -626,10 +604,9 @@ function renderDetailPopover(item, nowMs, onClose) {
   const scopesDraw = curve && item.creditScopes
     ? weekCurveScopes(item.creditScopes, { step: curve.step, days: curve.days })
     : null;
-  const dayCurve = !curve && item.dayRequests ? dayRequestsCurve(item.dayRequests, nowMs) : null;
-  const dayHeadRight = dayCurve
-    ? `${formatInteger(item.dayRequests.points[item.dayRequests.points.length - 1].used)} / ${formatInteger(item.dayRequests.limit)}`
-    : null;
+  const dayHead = !curve && item.dayRequests ? dayCurveHeading(item.dayRequests) : null;
+  const dayCurve = dayHead ? dayRequestsCurve(item.dayRequests, nowMs) : null;
+  const dayHeadRight = dayHead ? dayHead.right : null;
   if (curve || dayCurve || item.deltas.length || item.forecasts.length) {
     const trend = h('div', { class: 'pl-pop-trend' });
     const headRight = curve
@@ -637,7 +614,7 @@ function renderDetailPopover(item, nowMs, onClose) {
       : tp('forfaits.recent_deltas');
     const tokensTip = item.tokens7d > 0 ? tp('forfaits.tokens_7d_tip', { total: formatTokensShort(item.tokens7d) }) : null;
     trend.appendChild(h('div', { class: 'pl-pop-trend-head', title: scopesDraw ? tokensTip : null },
-      h('strong', { text: curve ? tp('forfaits.activity_days', { n: curve.days }) : dayCurve ? tp('forfaits.requests_today') : tp('forfaits.recent_deltas') }),
+      h('strong', { text: curve ? tp('forfaits.activity_days', { n: curve.days }) : dayHead ? dayHead.title : tp('forfaits.recent_deltas') }),
       curve && !scopesDraw ? h('span', { text: headRight, title: tokensTip })
         : dayHeadRight ? h('span', { text: dayHeadRight }) : null));
     if (scopesDraw) {
@@ -728,7 +705,7 @@ function positionPopover(pop, host, anchor) {
 
 function renderCard(item, expanded, onToggle) {
   const card = h('button', {
-    class: `pl-card is-${item.state}${item.isFreeRequests ? ' is-free' : ''}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
+    class: `pl-card is-${item.state}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
     type: 'button',
     dataset: { provider: item.provider },
     title: cardTitle(item),
@@ -736,7 +713,7 @@ function renderCard(item, expanded, onToggle) {
     'aria-expanded': expanded ? 'true' : 'false',
     onclick: onToggle,
   });
-  const topVal = item.isFreeRequests ? fmtFreeRequests(item.binding) : fmtPctTight(item.bindingPct);
+  const topVal = quotaDisplay(item.binding, { style: 'tight' }).main;
   const top = h('div', { class: 'pl-top' },
     h('span', { class: 'pl-name', text: item.name }),
     h('span', { class: 'pl-pct', text: topVal }));
@@ -767,9 +744,8 @@ function renderChip(item, expanded, onToggle) {
   const showUrgentReset = (chipState === 'blocked' || chipState === 'crit' || chipState === 'warn')
     && item.longestResetShort;
   const extra = item.degrade ? (item.cause || (item.ageS != null ? span(item.ageS) : null))
-    : showUrgentReset ? `↻${item.longestResetShort}`
-      : item.isFreeRequests ? tp('forfaits.free_tag') : null;
-  const chipVal = item.isFreeRequests ? fmtFreeRequests(item.longest) : fmtPctTight(item.longestPct);
+    : showUrgentReset ? `↻${item.longestResetShort}` : null;
+  const chipVal = quotaDisplay(item.longest, { style: 'tight' }).main;
   return h('button', {
     class: `pl-chip is-${chipState}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
     type: 'button',
