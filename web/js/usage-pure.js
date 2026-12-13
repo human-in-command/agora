@@ -14,7 +14,7 @@
 // geometry, not the drawing) and the formats. Pie charts are the user's choice.
 
 import { currentAppLanguage, tp, translate } from './i18n-pure.js';
-import { formatPercent, formatShare, formatUsage, formatUsd, parisParts } from './formats-pure.js';
+import { formatDecimal, formatPercent, formatShare, formatUsage, formatUsd, parisParts } from './formats-pure.js';
 import { sessionLevelInfo } from './model-pure.js';
 import { API_PRICES } from './api-prices.js';
 
@@ -383,6 +383,21 @@ export function splittingDims(rows, dims) {
   return dims.filter((d) => groupRows(d.expanded ? expandByReasoning(rows) : rows, d.of).length > 1);
 }
 
+/**
+ * Split dimensions offered on the Usage screen. Starts from `splittingDims`, and whenever
+ * a provider or launch level filter is active, keeps `thread` and `session` selectable as
+ * soon as at least one row carries a value so operators can immediately drill down.
+ */
+export function drilldownDims(rows, dims, opts = {}) {
+  const drill = Boolean(opts && opts.provider) || (Array.isArray(opts && opts.level) && opts.level.length > 0);
+  if (!drill) return splittingDims(rows, dims);
+  const keep = new Set(['thread', 'session']);
+  return (dims || []).filter((d) => {
+    const groups = groupRows(d.expanded ? expandByReasoning(rows) : rows, d.of);
+    return groups.length > 1 || (keep.has(d.key) && groups.length >= 1);
+  });
+}
+
 /** The rows that consumed something in the bar `index`, with what they consumed in it. */
 export function rowsInBar(rows, index) {
   return (rows || []).map((row) => {
@@ -586,29 +601,56 @@ export function cachedShares(x) {
 }
 
 /**
- * The API price equivalent of a session, in $; null if its model has no rate.
+ * Active vs cache-read API price equivalent of a session, in $:
+ * `{ totalUsd, activeUsd, cacheReadUsd, activeShare, cacheReadShare }`, or null when the
+ * model has no rate (never forced to 0).
  */
-export function apiPrice(s, prices = API_PRICES) {
+export function apiPriceSplit(s, prices = API_PRICES) {
   const t = priceOf(s && s.model, prices);
   if (!t) return null;
-  return (((s.input || 0) * t[0]) + ((s.output || 0) * t[1])
-    + ((s.cache_write || 0) * t[2]) + ((s.cache_read || 0) * t[3])) / 1e6;
+  const activeUsd = (((s.input || 0) * t[0]) + ((s.output || 0) * t[1])
+    + ((s.cache_write || 0) * t[2])) / 1e6;
+  const cacheReadUsd = ((s.cache_read || 0) * t[3]) / 1e6;
+  const totalUsd = activeUsd + cacheReadUsd;
+  return {
+    totalUsd,
+    activeUsd,
+    cacheReadUsd,
+    activeShare: totalUsd > 0 ? activeUsd / totalUsd : null,
+    cacheReadShare: totalUsd > 0 ? cacheReadUsd / totalUsd : null,
+  };
 }
 
 /**
- * The price summary of a set of sessions: `usd` (the sessions with a rate), `jetonsPrices`
- * (their tokens), `moyenParM` ($ per million priced tokens, null when nothing is priced),
- * `pricedShare` (fraction of tokens with a rate, in `[0, 1]`, or null when empty), `partial`
- * (true when both priced and unpriced tokens are present) and `sansPrix`: the tokens and the
- * (base) models without a rate. A session with zero tokens does not count there.
+ * The API price equivalent of a session, in $; null if its model has no rate.
+ */
+export function apiPrice(s, prices = API_PRICES) {
+  const split = apiPriceSplit(s, prices);
+  return split ? split.totalUsd : null;
+}
+
+/**
+ * The price summary of a set of sessions: `usd` (the sessions with a rate), `activeUsd`
+ * (`input + output + cache_write`), `cacheReadUsd` (`cache_read`), `activeShare` and
+ * `cacheReadShare` (fractions of `usd` in `[0, 1]`, or null when `usd === 0`),
+ * `jetonsPrices` (their tokens), `moyenParM` ($ per million priced tokens, null when nothing
+ * is priced), `pricedShare` (fraction of tokens with a rate, in `[0, 1]`, or null when empty),
+ * `partial` (true when both priced and unpriced tokens are present) and `sansPrix`: the
+ * tokens and the (base) models without a rate. A session with zero tokens does not count there.
  */
 export function priceSummary(sessions, prices = API_PRICES) {
-  let usd = 0, pricedTokens = 0, tokensWithout = 0;
+  let usd = 0, activeUsd = 0, cacheReadUsd = 0, pricedTokens = 0, tokensWithout = 0;
   const modelsWithout = new Map();
   for (const s of sessions || []) {
     const tokens = cachedShares(s).brut;
-    const p = apiPrice(s, prices);
-    if (p != null) { usd += p; pricedTokens += tokens; continue; }
+    const split = apiPriceSplit(s, prices);
+    if (split != null) {
+      usd += split.totalUsd;
+      activeUsd += split.activeUsd;
+      cacheReadUsd += split.cacheReadUsd;
+      pricedTokens += tokens;
+      continue;
+    }
     if (!tokens) continue;
     tokensWithout += tokens;
     const name = baseModel(s.model) || '?';
@@ -617,6 +659,10 @@ export function priceSummary(sessions, prices = API_PRICES) {
   const totalTokens = pricedTokens + tokensWithout;
   return {
     usd,
+    activeUsd,
+    cacheReadUsd,
+    activeShare: usd > 0 ? activeUsd / usd : null,
+    cacheReadShare: usd > 0 ? cacheReadUsd / usd : null,
     jetonsPrices: pricedTokens,
     moyenParM: pricedTokens ? usd / pricedTokens * 1e6 : null,
     pricedShare: totalTokens ? pricedTokens / totalTokens : null,
@@ -626,6 +672,91 @@ export function priceSummary(sessions, prices = API_PRICES) {
       modeles: [...modelsWithout.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name),
     },
   };
+}
+
+/** Minimum cache-write tokens before a session can be flagged for heavy cache rewrites. */
+export const CACHE_REWRITE_MIN_TOKENS = 100_000;
+/** Minimum `cache_write / context_used` multiple to flag heavy cache rewrites. */
+export const CACHE_REWRITE_MIN_RATIO = 2;
+/** Fallback cache-write floor when `context_used` is absent (2x a typical 200k context). */
+export const CACHE_REWRITE_FALLBACK_MIN_TOKENS = 400_000;
+/** Fallback minimum `cache_write / total` share when `context_used` is absent. */
+export const CACHE_REWRITE_FALLBACK_MIN_SHARE = 0.2;
+
+/**
+ * Detects sessions with heavy cache rewrites (e.g. repeated 1-hour cache expirations).
+ * Uses `cache_write / context_used` when `context_used` is positive, guarded by a minimum
+ * token floor (`>= 100k`) and multiple (`>= 2x`). Falls back to a volume + share guard
+ * (`>= 400k` and `>= 20%` of tokens) when `context_used` is absent. Returns null when the
+ * session is not flagged.
+ */
+export function cacheRewriteSignal(row) {
+  if (!row) return null;
+  const cacheWrite = Number(row.cache_write) || 0;
+  if (cacheWrite < CACHE_REWRITE_MIN_TOKENS) return null;
+  const total = cachedShares(row).brut;
+  const share = total > 0 ? cacheWrite / total : null;
+  const contextUsed = Number(row.context_used);
+  if (Number.isFinite(contextUsed) && contextUsed > 0) {
+    const ratio = cacheWrite / contextUsed;
+    if (ratio < CACHE_REWRITE_MIN_RATIO) return null;
+    return {
+      flagged: true,
+      mode: 'ratio',
+      cacheWrite,
+      contextUsed,
+      ratio,
+      share,
+    };
+  }
+  if (cacheWrite >= CACHE_REWRITE_FALLBACK_MIN_TOKENS && share != null && share >= CACHE_REWRITE_FALLBACK_MIN_SHARE) {
+    return {
+      flagged: true,
+      mode: 'fallback',
+      cacheWrite,
+      contextUsed: null,
+      ratio: null,
+      share,
+    };
+  }
+  return null;
+}
+
+/** Localized discreet badge label and tooltip for a cache-rewrite signal, or null. */
+export function cacheRewriteBadge(signal, languageCode) {
+  if (!signal || !signal.flagged) return null;
+  const lang = languageCode || currentAppLanguage();
+  if (signal.mode === 'ratio') {
+    const mult = formatDecimal(signal.ratio, signal.ratio >= 10 ? 0 : 1, lang);
+    return {
+      label: translate(lang, 'usage.cache_rewrite_badge_ratio', { mult }),
+      tip: translate(lang, 'usage.cache_rewrite_tip_ratio', {
+        write: formatUsage(signal.cacheWrite, lang),
+        ctx: formatUsage(signal.contextUsed, lang),
+        mult,
+      }),
+    };
+  }
+  const pct = formatShare(signal.share, lang);
+  return {
+    label: translate(lang, 'usage.cache_rewrite_badge_fallback', { pct }),
+    tip: translate(lang, 'usage.cache_rewrite_tip_fallback', {
+      write: formatUsage(signal.cacheWrite, lang),
+      pct,
+    }),
+  };
+}
+
+/** Counts sessions flagged for heavy cache rewrites and sums their cache-write tokens. */
+export function countCacheRewrites(rows) {
+  let count = 0, cacheWrite = 0;
+  for (const row of rows || []) {
+    const sig = cacheRewriteSignal(row);
+    if (!sig) continue;
+    count += 1;
+    cacheWrite += sig.cacheWrite;
+  }
+  return { count, cacheWrite };
 }
 
 /**

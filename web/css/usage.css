@@ -39,7 +39,7 @@ button.co-plan { cursor: pointer; }
 button.co-plan:hover { border-color: var(--muted); }
 .co-plan.on { background: var(--panel-2); border-color: var(--line); box-shadow: inset 3px 0 0 var(--text); }
 .co-plan-all { padding: 10px 16px; }
-:is(.co-plan, .co-r, .co-go, .co-x, .co-detail-b):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:is(.co-plan, .co-r, .co-go, .co-x, .co-detail-b, .co-drill-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .co-plan-head { display: flex; align-items: baseline; gap: 8px; }
 .co-plan-head b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-plan-head small { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -71,9 +71,19 @@ button.co-plan:hover { border-color: var(--muted); }
 .co-ch { font-size: 12.5px; color: var(--muted); min-width: 0; }
 .co-ch b { display: block; font: 600 22px var(--sans); font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.15; }
 .co-ch-v { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
-.co-partial { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--line);
+.co-partial, .co-share { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--line);
   border-radius: 999px; background: var(--panel-2); color: var(--muted); font: 500 11px/1.35 var(--mono);
   font-variant-numeric: tabular-nums; white-space: nowrap; }
+.co-price-split { font: 500 12px/1.35 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.co-rewrite-badge, .co-rewrite-count { display: inline-flex; align-items: center; padding: 1px 6px;
+  border: 1px solid var(--warn-strong); border-radius: 999px; background: var(--panel-2); color: var(--warn-strong);
+  font: 500 11px/1.35 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
+.co-drill { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.co-drill-label { color: var(--muted); }
+.co-drill-btn { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
+  color: var(--text); font: 500 12px/1.4 var(--sans); cursor: pointer; }
+.co-drill-btn:hover { border-color: var(--muted); }
+.co-drill-btn.on { background: var(--panel-2); border-color: var(--accent); color: var(--text); font-weight: 600; }
 
 /* ---- The chart, and who consumed: same height, side by side. */
 .co-two { display: grid; grid-template-columns: minmax(0, 1fr) clamp(360px, 34%, 460px); gap: 16px; }
@@ -164,9 +174,10 @@ button.co-plan:hover { border-color: var(--muted); }
 .co-l:last-child { border-bottom: none; }
 .co-name:hover { text-decoration: underline; }
 .co-l.fermee .co-name, .co-l.fermee .co-sub { color: var(--muted); }
-.co-who { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.co-who { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.co-who-meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .co-name { font-weight: 600; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.co-sub { font-family: var(--mono); font-size: 10.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-sub { min-width: 0; font-family: var(--mono); font-size: 10.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-repo, .co-lanceur { font-family: var(--mono); font-size: 12px; color: var(--muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .co-model { min-width: 0; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

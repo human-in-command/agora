@@ -23,12 +23,12 @@ import { formatHourMinute, formatInteger, formatPercent, formatShortDay, formatS
 import { $, ago, api, afterAction, appendAll, modelBadge, clear, errorBox, h, modelLabel, doSessionName } from './core.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
-import { CHART_SLOTS, USAGE_WINDOWS, apiPrice, assignSlots, axisTimes, axisTop, baseModel, cachedShares,
-  effectiveReasoning, expandByReasoning, filterUsageRows, fmtPart, fmtUsage, fmtUsd, groupRows,
-  launchLevelLabel, modelReasoningKey, modelReasoningLabel, partialPriceBadge, pieArcs, pieShares, priceSummary,
-  providerSlots, reasoningAboveValues, reasoningFilterLabel, rowsInBar, sessionLaunchLevel,
-  sessionModelReasoningKeys, sessionReasoningLevels, sessionReasoningSummary, splittingDims, streamLayers,
-  sumRows, usageBars } from './usage-pure.js';
+import { CHART_SLOTS, USAGE_WINDOWS, apiPriceSplit, assignSlots, axisTimes, axisTop, baseModel, cacheRewriteBadge,
+  cacheRewriteSignal, cachedShares, countCacheRewrites, drilldownDims, effectiveReasoning, expandByReasoning,
+  filterUsageRows, fmtPart, fmtUsage, fmtUsd, groupRows, launchLevelLabel, modelReasoningKey, modelReasoningLabel,
+  partialPriceBadge, pieArcs, pieShares, priceSummary, providerSlots, reasoningAboveValues, reasoningFilterLabel,
+  rowsInBar, sessionLaunchLevel, sessionModelReasoningKeys, sessionReasoningLevels, sessionReasoningSummary,
+  streamLayers, sumRows, usageBars } from './usage-pure.js';
 import { applyFilters, hasFilters, pruneFilters, toggleValue } from './filter-bar-pure.js';
 import { choiceChips, createFilterBar } from './filter-bar.js';
 import { forecastSentence, quotaCards, quotaCurve, recentPace, resetMoment } from './quota-forecast-pure.js';
@@ -139,11 +139,17 @@ const sessionTitle = (s) => s.role || s.agent || tp('ss.session_n', { id: s.id }
 
 function rowOf(id) { return (usage.sessions || []).find((s) => s.id === id); }
 
+function threadTitle(id) {
+  const s = (usage.sessions || []).find((r) => r.thread_id === id && r.thread_subject);
+  return s ? s.thread_subject : `#${id}`;
+}
+
 /** What splits the chart and the list, in the order offered. */
 function dims() {
   return [
     { key: 'session', label: tr('usage.session'), of: (s) => s.id,
       name: (id) => { const s = rowOf(id); return s ? sessionTitle(s) : tp('ss.session_n', { id }); } },
+    { key: 'thread', label: tr('usage.thread'), of: (s) => s.thread_id, name: threadTitle },
     { key: 'agent', label: tr('usage.agent'), of: (s) => s.agent, name: String },
     { key: 'level', label: tr('usage.level'),
       of: sessionLaunchLevel,
@@ -208,7 +214,7 @@ function render() {
   const all = ofChosen();
   const fDims = filterDims();
   const sDims = splitDims();
-  const offered = splittingDims(all, sDims);
+  const offered = drilldownDims(all, sDims, { provider: chosen, level: filters.level });
   const dim = offered.find((d) => d.key === split) || offered.find((d) => d.key === 'agent') || offered[0] || sDims[0];
   frame.bar.update({
     lead: h('div', { class: 'co-lead' },
@@ -219,9 +225,25 @@ function render() {
   });
   const rows = filterUsageRows(applyFilters(all, fDims, filters), filters).sort((a, b) => b.tokens - a.tokens);
   frame.body.classList.toggle('is-waiting', usage.window !== window);
-  appendAll(clear(frame.body), rows.length ? [whoAndWhen(rows, dim), more(rows, dim)]
+  appendAll(clear(frame.body), rows.length ? [drilldown(dim, offered), whoAndWhen(rows, dim), more(rows, dim)]
     : [h('div', { class: 'co-nothing' }, h('p', { text: hasFilters(filters) ? tr('usage.empty_filtered') : tr('usage.empty_ring') }))]);
   appendAll(clear(frame.dock), [stripEl ? h('div', { class: 'co-dock' }, stripEl) : null]);
+}
+
+function drilldown(dim, offered) {
+  const active = Boolean(chosen) || (filters.level && filters.level.length > 0);
+  if (!active) return null;
+  const targets = ['thread', 'session'].map((k) => offered.find((d) => d.key === k)).filter(Boolean);
+  if (!targets.length) return null;
+  return h('div', { class: 'co-drill', role: 'group', 'aria-label': tr('usage.drilldown_label') },
+    h('span', { class: 'co-drill-label', text: tr('usage.drilldown_label') }),
+    targets.map((t) => h('button', {
+      class: `co-drill-btn${dim.key === t.key ? ' on' : ''}`,
+      type: 'button',
+      'aria-pressed': dim.key === t.key ? 'true' : 'false',
+      onclick: () => chooseSplit(t.key),
+      text: t.label,
+    })));
 }
 
 function chooseSplit(key) {
@@ -356,6 +378,12 @@ function figures(rows) {
     figure(price.jetonsPrices ? `≈ ${fmtUsd(price.usd)}` : '—', tr('usage.api_equiv'),
       [tp('usage.api_rate_tip', { date: DATE_PRICES }), without].filter(Boolean).join(' · '),
       partialBadge(price)),
+    figure(price.jetonsPrices ? `≈ ${fmtUsd(price.activeUsd)}` : '—', tr('usage.cost_active'),
+      tr('usage.cost_active_tip'),
+      price.activeShare != null ? h('span', { class: 'co-share', text: fmtPart(price.activeShare) }) : null),
+    figure(price.jetonsPrices ? `≈ ${fmtUsd(price.cacheReadUsd)}` : '—', tr('usage.cost_cache_read'),
+      tr('usage.cost_cache_read_tip'),
+      price.cacheReadShare != null ? h('span', { class: 'co-share', text: fmtPart(price.cacheReadShare) }) : null),
     figure(rows.length, rows.length > 1 ? tr('usage.sessions_many') : tr('usage.sessions_one')));
 }
 
@@ -451,7 +479,9 @@ function ranking(rows, dim, slots, bar, index) {
         h('span', { class: 'co-r-val', text: fmtUsage(g.tokens) }),
         h('span', { class: 'co-r-part', text: fmtPart(g.tokens / total) })),
         dim.key === 'session' ? h('a', { class: 'co-go', href: `/sessions#s${g.key}`, title: tr('usage.open_session'),
-          'aria-label': `${tr('usage.open_session')} : ${name}`, text: '→' }) : null);
+          'aria-label': `${tr('usage.open_session')} : ${name}`, text: '→' }) : null,
+        dim.key === 'thread' ? h('a', { class: 'co-go', href: `/threads/${g.key}`, title: tp('usage.open_thread', { sujet: name }),
+          'aria-label': tp('usage.open_thread', { sujet: name }), text: '→' }) : null);
     })),
     groups.length > FIRST ? h('button', { class: 'fb-link', type: 'button', 'aria-expanded': wholeList ? 'true' : 'false',
       text: wholeList ? tr('usage.less') : `${tp('usage.more', { n: groups.length - FIRST })} · ${restOf(groups.slice(FIRST), total)}`,
@@ -475,6 +505,7 @@ function keep(dim, key) {
 
 function more(rows, dim) {
   const price = priceSummary(rows);
+  const rewrites = countCacheRewrites(rows);
   // Those that used nothing are in no list: their number says so.
   const idle = applyFilters((usage.sessions || []).filter((s) => !s.tokens && (!chosen || s.provider === chosen)), filterDims(), filters).length;
   return h('section', { class: 'co-detail' },
@@ -482,8 +513,23 @@ function more(rows, dim) {
       onclick: () => { detail = !detail; render(); } },
     h('b', { text: tn('ss.n_sessions', rows.length) }),
     price.jetonsPrices
-      ? h('span', { class: 'co-detail-price' }, `≈ ${fmtUsd(price.usd)} ${tr('usage.api_equiv')}`, partialBadge(price))
+      ? h('span', { class: 'co-detail-price' },
+        `≈ ${fmtUsd(price.usd)} ${tr('usage.api_equiv')}`,
+        price.activeShare != null
+          ? h('span', { class: 'co-price-split', text: tp('usage.cost_split_inline', {
+            active: fmtUsd(price.activeUsd),
+            active_pct: fmtPart(price.activeShare),
+            cache: fmtUsd(price.cacheReadUsd),
+            cache_pct: fmtPart(price.cacheReadShare),
+          }) }) : null,
+        partialBadge(price))
       : null,
+    rewrites.count
+      ? h('span', {
+        class: 'co-rewrite-count',
+        title: tp('usage.cache_rewrite_count_tip', { write: fmtUsage(rewrites.cacheWrite) }),
+        text: tn('usage.cache_rewrite_count', rewrites.count),
+      }) : null,
     idle ? h('span', { class: 'co-idle', text: tn('usage.idle', idle) }) : null,
     h('i', { class: 'fb-caret', 'aria-hidden': 'true' })),
     detail ? [figures(rows), rings(rows), table(rows, dim), h('p', { class: 'co-note', text: tr('usage.note') })] : null);
@@ -495,7 +541,6 @@ function more(rows, dim) {
 function rings(rows) {
   const total = sumRows(rows).tokens;
   const byKey = new Map(dims().map((d) => [d.key, d]));
-  const subjects = new Map(rows.filter((s) => s.thread_id).map((s) => [s.thread_id, s.thread_subject]));
   const priceOf = (g) => {
     const p = priceSummary(g.rows);
     if (!p.jetonsPrices) return '—';
@@ -505,8 +550,7 @@ function rings(rows) {
   return h('div', { class: 'co-pies' },
     ring(tr('usage.by_repo'), rows, byKey.get('project'), total, { priceOf }),
     ring(tr('usage.by_model'), expandByReasoning(rows), byKey.get('model'), total),
-    ring(tr('usage.by_thread'), rows, { key: 'thread', of: (s) => s.thread_id, name: (id) => subjects.get(id) || `#${id}` }, total,
-      { hrefOf: (id) => `/threads/${id}` }),
+    ring(tr('usage.by_thread'), rows, byKey.get('thread'), total),
     ring(tr('usage.by_launcher'), rows, { key: 'launcher', of: (s) => s.launcher, name: String }, total, { inert: true }));
 }
 
@@ -542,11 +586,18 @@ function ring(title, rows, dim, windowTotal, { priceOf, hrefOf, inert } = {}) {
 
 function table(rows, dim) {
   const lines = openOnly ? rows.filter((s) => s.open) : rows;
+  const rewrites = countCacheRewrites(lines);
   const maxJ = Math.max(1, ...lines.map((s) => s.tokens));
   const slots = slotsFor(dim, dim.expanded ? expandByReasoning(rows) : rows);
   return h('section', { class: 'panel co-table' },
     h('div', { class: 'co-rh-head' },
-      h('h2', null, tr('nav.sessions'), h('span', { class: 'sub', text: String(lines.length) })),
+      h('h2', null, tr('nav.sessions'), h('span', { class: 'sub', text: String(lines.length) }),
+        rewrites.count
+          ? h('span', {
+            class: 'co-rewrite-count',
+            title: tp('usage.cache_rewrite_count_tip', { write: fmtUsage(rewrites.cacheWrite) }),
+            text: tn('usage.cache_rewrite_count', rewrites.count),
+          }) : null),
       choiceChips([['all', tr('usage.show_all')], ['open', tr('usage.show_open')]], openOnly ? 'open' : 'all',
         (v) => { openOnly = v === 'open'; render(); }, tr('usage.show'))),
     h('div', { class: 'panel-body co-body' },
@@ -568,7 +619,20 @@ function line(s, maxJ, slot) {
   const part = Math.max(2, Math.round(s.tokens / maxJ * 100));
   const name = sessionTitle(s);
   const pc = cachedShares(s);
-  const price = apiPrice(s);
+  const split = apiPriceSplit(s);
+  const price = split ? split.totalUsd : null;
+  const priceTip = split == null
+    ? tp('usage.no_rate_for', { modele: s.model || tp('usage.this_model') })
+    : [
+      split.activeShare != null ? tp('usage.cost_split_inline', {
+        active: fmtUsd(split.activeUsd),
+        active_pct: fmtPart(split.activeShare),
+        cache: fmtUsd(split.cacheReadUsd),
+        cache_pct: fmtPart(split.cacheReadShare),
+      }) : null,
+      tp('usage.api_rate_tip', { date: DATE_PRICES }),
+    ].filter(Boolean).join(' · ');
+  const rewrite = cacheRewriteBadge(cacheRewriteSignal(s));
   const modelTag = modelBadge(baseModel(s.model),
     sessionReasoningSummary(s) ? { level: sessionReasoningSummary(s), source: 'metric' } : null, null);
   const levelLabel = launchLevelLabel(sessionLaunchLevel(s));
@@ -578,7 +642,9 @@ function line(s, maxJ, slot) {
   return h('div', { class: 'co-l' + (s.open ? '' : ' fermee'), role: 'row' },
     h('div', { class: 'co-who' },
       h('a', { class: 'co-name', href: `/sessions#s${s.id}`, title: name, text: name }),
-      h('span', { class: 'co-sub', text: `${tp('usage.num', { id: s.id })}${s.agent ? ` · ${s.agent}` : ''}` })),
+      h('span', { class: 'co-who-meta' },
+        h('span', { class: 'co-sub', text: `${tp('usage.num', { id: s.id })}${s.agent ? ` · ${s.agent}` : ''}` }),
+        rewrite ? h('span', { class: 'co-rewrite-badge', title: rewrite.tip, text: rewrite.label }) : null)),
     h('span', { class: 'co-repo', title: s.repository, text: s.repository }),
     h('span', { class: 'co-model' }, modelTag || levelTag ? [modelTag, levelTag] : h('span', { class: 'co-nc', text: '—' })),
     h('span', { class: 'co-lanceur', text: s.launcher || '—', title: s.launcher ? tp('usage.launched_by', { qui: s.launcher }) : tp('usage.external_launch') }),
@@ -588,9 +654,8 @@ function line(s, maxJ, slot) {
     h('span', { class: 'co-tokens', title: tp('usage.cache_tip', { lu: fmtUsage(pc.cacheLu), hors: fmtUsage(pc.horsCache) }) },
       h('span', { class: 'vbar co-vbar' }, h('i', { class: `cs-${slot}`, style: `width:${part}%` })),
       h('b', { text: fmtUsage(s.tokens) })),
-    h('span', { class: 'co-price' + (price == null ? ' sp' : ''), title: price == null
-      ? tp('usage.no_rate_for', { modele: s.model || tp('usage.this_model') }) : tp('usage.api_rate_tip', { date: DATE_PRICES }),
-    text: price == null ? tr('usage.unpriced') : `≈ ${fmtUsd(price)}` }),
+    h('span', { class: 'co-price' + (price == null ? ' sp' : ''), title: priceTip,
+      text: price == null ? tr('usage.unpriced') : `≈ ${fmtUsd(price)}` }),
     // Some tools do not report their calls: unknown is not zero.
     h('span', { class: 'co-req', text: s.requests ? formatInteger(s.requests) : '—' }),
     h('span', { class: 'co-state' }, s.open
