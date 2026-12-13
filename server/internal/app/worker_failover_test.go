@@ -805,8 +805,8 @@ func TestCreditFailoverTargetCooldownAndResetWake(t *testing.T) {
 		if len(repo.actions) != 0 || len(repo.handoffs) != 0 {
 			t.Fatalf("expected 0 switches while target is in cooldown, got %d actions / %d handoffs", len(repo.actions), len(repo.handoffs))
 		}
-		if repo.sysMsgs != 1 {
-			t.Fatalf("expected 1 pause system message, got %d", repo.sysMsgs)
+		if repo.sysMsgs != len(repo.creditSess[1][0].WaitingThreadIDs) {
+			t.Fatalf("expected %d pause system messages (1 per waiting thread), got %d", len(repo.creditSess[1][0].WaitingThreadIDs), repo.sysMsgs)
 		}
 	})
 
@@ -833,8 +833,8 @@ func TestCreditFailoverTargetCooldownAndResetWake(t *testing.T) {
 		if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
 			t.Fatalf("RunCreditFailoverTick (+30s): %v", err)
 		}
-		if len(bus.events) != 1 || bus.events[0].Channel != machineDeliveryChannel(1) || bus.events[0].Type != "credit.resumed" {
-			t.Fatalf("events at resets_at+30s = %+v, want 1 credit.resumed on %s", bus.events, machineDeliveryChannel(1))
+		if len(bus.events) != 1 || bus.events[0].Channel != machineDeliveryChannel(5) || bus.events[0].Type != "credit.resumed" {
+			t.Fatalf("events at resets_at+30s = %+v, want 1 credit.resumed on %s", bus.events, machineDeliveryChannel(5))
 		}
 
 		// Second tick for the same reset cycle must not duplicate the wake.

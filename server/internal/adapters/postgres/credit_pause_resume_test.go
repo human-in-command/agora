@@ -86,7 +86,7 @@ func TestCreditPauseResumeAndAntiCascadePG17(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create machine: %v", err)
 	}
-	deliveryCh := fmt.Sprintf("machine_delivery_%d", mach.ID)
+	deliveryCh := fmt.Sprintf("machine_%d", mach.ID)
 
 	machineActor := domain.Actor{
 		Kind: domain.ActorMachine, UserID: user.ID, MachineID: mach.ID, MachineName: mach.Name,
