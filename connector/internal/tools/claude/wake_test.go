@@ -218,3 +218,134 @@ func TestForgottenAfterSevenDays(t *testing.T) {
 		t.Error("conversation récente oubliée")
 	}
 }
+
+func TestWakeFailureBackoff(t *testing.T) {
+	wantSeq := []struct {
+		failures int
+		want     time.Duration
+	}{
+		{0, 30 * time.Second},
+		{1, 30 * time.Second},
+		{2, time.Minute},
+		{3, 2 * time.Minute},
+		{4, 4 * time.Minute},
+		{5, 8 * time.Minute},
+		{6, 10 * time.Minute},
+		{7, 10 * time.Minute},
+		{20, 10 * time.Minute},
+	}
+	for _, tc := range wantSeq {
+		if got := nextFailurePause(tc.failures); got != tc.want {
+			t.Errorf("nextFailurePause(%d) = %s, want %s", tc.failures, got, tc.want)
+		}
+	}
+
+	b := newBench(t)
+	key := "cse_backoff"
+	b.known("job1", key, t.TempDir())
+	l := b.delivery(key, filepath.Join(t.TempDir(), "morte.sock"))
+	if err := l.Deliver("msg 1", map[string]any{"id": 1}); err != nil {
+		t.Fatal(err)
+	}
+	expected := []time.Duration{
+		30 * time.Second,
+		time.Minute,
+		2 * time.Minute,
+		4 * time.Minute,
+		8 * time.Minute,
+		10 * time.Minute,
+		10 * time.Minute,
+	}
+	for i, want := range expected {
+		b.c.drive(l)
+		b.finish(b.last(), false)
+		b.c.drive(l)
+		b.c.lmu.Lock()
+		r := b.c.byKey(key)
+		d := time.Until(r.nextTry)
+		r.nextTry = time.Time{}
+		b.c.lmu.Unlock()
+		if d < want-2*time.Second || d > want+2*time.Second {
+			t.Fatalf("failure %d: pause %s, want ~%s", i+1, d, want)
+		}
+	}
+
+	// A successful wake resets the backoff to the first step (30s).
+	b.c.drive(l)
+	b.finish(b.last(), true)
+	b.c.drive(l)
+	b.c.lmu.Lock()
+	wf := b.c.byKey(key).wakeFailures
+	b.c.lmu.Unlock()
+	if wf != 0 {
+		t.Fatalf("after success: wakeFailures = %d, want 0", wf)
+	}
+	if err := l.Deliver("msg 2", map[string]any{"id": 2}); err != nil {
+		t.Fatal(err)
+	}
+	b.c.drive(l)
+	b.finish(b.last(), false)
+	b.c.drive(l)
+	b.c.lmu.Lock()
+	d := time.Until(b.c.byKey(key).nextTry)
+	b.c.lmu.Unlock()
+	if d < 28*time.Second || d > 32*time.Second {
+		t.Fatalf("first failure after success: pause %s, want ~30s", d)
+	}
+}
+
+func TestResumeTurnReportsExhaustedPlan(t *testing.T) {
+	b := newBench(t)
+	key := "cse_plan"
+	b.known("job1", key, t.TempDir())
+
+	var calls int
+	var gotProvider, gotWindow, gotDetail string
+	b.c.OnPlanExhausted(func(provider, window string, _ time.Time, detail string) {
+		calls++
+		gotProvider, gotWindow, gotDetail = provider, window, detail
+	})
+	var turnFailures int
+	b.c.OnTurn(func(r contract.TurnResult) {
+		if r.Cause != "" {
+			turnFailures++
+		}
+	})
+
+	l := b.delivery(key, filepath.Join(t.TempDir(), "morte.sock"))
+	if err := l.Deliver("msg 1", map[string]any{"id": 10}); err != nil {
+		t.Fatal(err)
+	}
+	b.c.drive(l)
+	turn := b.last()
+	body := `{"type":"result","subtype":"error_during_execution","result":"You've hit your limit · resets 2pm"}`
+	if err := os.WriteFile(turn.output, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.m.put(turn.pid, false)
+	b.c.drive(l)
+	if calls != 1 || gotProvider != "anthropic" || gotWindow != "5h" || !strings.Contains(strings.ToLower(gotDetail), "hit your limit") {
+		t.Fatalf("OnPlanExhausted: calls=%d provider=%q window=%q detail=%q", calls, gotProvider, gotWindow, gotDetail)
+	}
+	if turnFailures != 0 {
+		t.Fatalf("quota refusal should not report a turn failure, got %d", turnFailures)
+	}
+
+	// Non-quota failure: does not trigger OnPlanExhausted, reports TurnFailed.
+	b.c.lmu.Lock()
+	b.c.byKey(key).nextTry = time.Time{}
+	b.c.lmu.Unlock()
+	b.c.drive(l)
+	turn = b.last()
+	if err := os.WriteFile(turn.output, []byte(`{"type":"result","subtype":"error_during_execution","result":"generic error"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b.m.put(turn.pid, false)
+	b.c.drive(l)
+	if calls != 1 {
+		t.Fatalf("non-quota failure triggered OnPlanExhausted: calls=%d", calls)
+	}
+	if turnFailures != 1 {
+		t.Fatalf("non-quota failure should report TurnFailed once, got %d", turnFailures)
+	}
+}

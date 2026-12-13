@@ -181,7 +181,7 @@ func (c *Claude) wakeBlockedOnLogin(r *launchedConversation, detail string) {
 	c.holdForLogout(r, LoggedOutReason+" ("+cause+")", time.Now())
 	c.TurnFailed(r.Key, false, LoggedOutReason+" ("+detail+")")
 	c.lmu.Lock()
-	r.nextTry = time.Now().Add(failurePause)
+	r.nextTry = time.Now().Add(failurePauseMin)
 	c.lmu.Unlock()
 	c.journal("conversation %s: wake-up blocked on login (%s); messages requeued until connection returns",
 		r.Key, cause)

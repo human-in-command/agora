@@ -290,10 +290,32 @@ func (r Result) Err() error {
 	return nil
 }
 
-// RateLimited: the turn failed on a refusal of the provider for quota or rate
-// (HTTP 429, or the words of one).
+// RateLimited: the turn failed on a refusal of the provider for quota, credit
+// or rate (HTTP 429 / 402, or the words of one).
 func (r Result) RateLimited() bool {
-	return r.ErrStatus == 429 || (r.ErrMessage != "" && OutOfCreditSign(r.ErrMessage))
+	return r.ErrStatus == 429 || r.ErrStatus == 402 || (r.ErrMessage != "" && OutOfCreditSign(r.ErrMessage))
+}
+
+// isBusyModel (pure): whether a lowercased error message describes a
+// transiently busy or rate-limited upstream model rather than an exhausted
+// account quota/credit.
+func isBusyModel(s string) bool {
+	for _, m := range []string{
+		"upstream",
+		"temporarily rate-limited",
+		"temporarily rate limited",
+		"temporarily unavailable",
+		"model is busy",
+		"model busy",
+		"overloaded",
+		"try again shortly",
+		"retry shortly",
+	} {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // DailyQuotaSpent: the refusal is the account's daily quota of free requests
@@ -303,18 +325,48 @@ func (r Result) DailyQuotaSpent() bool {
 		return false
 	}
 	s := strings.ToLower(r.ErrMessage)
-	if strings.Contains(s, "upstream") {
+	if isBusyModel(s) {
 		return false
 	}
 	return strings.Contains(s, "per-day") || strings.Contains(s, "per day") || strings.Contains(s, "daily")
 }
 
-// OutOfCreditSign (pure): does an error carry a sign of an exhausted quota or a
-// rate limit?
+// QuotaWindow (pure): maps a quota or credit refusal to the Agora
+// (window, resumed, report) reported via OnPlanExhausted. A busy model upstream
+// is still excluded.
+func (r Result) QuotaWindow(now time.Time) (window string, resumed time.Time, report bool) {
+	if !r.RateLimited() {
+		return "", time.Time{}, false
+	}
+	s := strings.ToLower(r.ErrMessage)
+	if isBusyModel(s) {
+		return "", time.Time{}, false
+	}
+	switch {
+	case strings.Contains(s, "per-day") || strings.Contains(s, "per day") || strings.Contains(s, "daily"):
+		return "jour", NextUTCMidnight(now), true
+	case strings.Contains(s, "month") || strings.Contains(s, "budget") || strings.Contains(s, "credit") ||
+		strings.Contains(s, "billing") || strings.Contains(s, "balance") || strings.Contains(s, "insufficient") ||
+		strings.Contains(s, "key limit") || strings.Contains(s, "spending limit"):
+		return "cycle", time.Time{}, true
+	default:
+		return "5h", time.Time{}, true
+	}
+}
+
+// OutOfCreditSign (pure): does an error carry a sign of an exhausted quota,
+// credit, or rate limit?
 func OutOfCreditSign(s string) bool {
 	s = strings.ToLower(s)
-	for _, m := range []string{"rate-limited", "rate limit", "ratelimit", "quota exceeded", "too many requests",
-		"http 429", "status 429", "code 429", "free-models-per-day"} {
+	for _, m := range []string{
+		"rate-limited", "rate limit", "ratelimit",
+		"quota exceeded", "insufficient_quota", "insufficient quota",
+		"exceeded your current quota", "exceeded your quota",
+		"insufficient credits", "insufficient credit", "out of credit", "credit balance",
+		"key limit exceeded", "spending limit", "usage limit", "monthly limit",
+		"too many requests", "http 429", "status 429", "status: 429", "code 429", "error 429",
+		"free-models-per-day",
+	} {
 		if strings.Contains(s, m) {
 			return true
 		}

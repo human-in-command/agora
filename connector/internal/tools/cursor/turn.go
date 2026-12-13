@@ -259,6 +259,38 @@ func readResult(output string) (key, text string, err error) {
 	return "", "", fmt.Errorf("cursor-agent: no JSON result (%s)", summary(output, "empty output"))
 }
 
+// OutOfCreditSign (pure): does a cursor-agent error or output carry a sign of
+// an exhausted Cursor plan, quota, or rate limit?
+func OutOfCreditSign(s string) bool {
+	s = strings.ToLower(s)
+	for _, m := range []string{
+		"hit your limit",
+		"usage limit",
+		"spending limit",
+		"monthly limit",
+		"plan limit",
+		"quota exceeded",
+		"insufficient_quota",
+		"insufficient quota",
+		"out of credit",
+		"credit balance",
+		"rate_limit_error",
+		"rate limit exceeded",
+		"rate-limited",
+		"too many requests",
+		"resource_exhausted",
+		"http 429",
+		"status 429",
+		"code 429",
+		"error 429",
+	} {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
+}
+
 // summary: a short line, for a log or an action detail.
 func summary(s, fallback string) string {
 	s = strings.Join(strings.Fields(s), " ")
