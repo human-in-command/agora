@@ -31,22 +31,43 @@ test('le catalogue mesure tient : 256 entrées, libellé long, un seul défaut',
   assert.equal(l[0].id, 'auto');
 });
 
-test('libellé trop long coupé à 60 ; doublon, chaîne et second défaut écartés', () => {
+test('overlong label truncated to 60; plain strings accepted; duplicates, blanks and second default discarded', () => {
   const long = 'x'.repeat(80);
   const l = P.modelCatalog([
     { id: 'a', label: long, default: true },
     { id: 'a', label: 'bis', default: true },
+    'a',
     'm-1',
+    '  ',
+    42,
     null,
     { id: '  ', label: 'vide' },
     { id: 'b', default: true },
   ]);
-  assert.equal(l.length, 2);
+  assert.equal(l.length, 3);
+  assert.equal(l[0].id, 'a');
   assert.equal(l[0].label.length, P.MODEL_LABEL_MAX);
   assert.equal(l[0].default, true);
-  assert.equal(l[1].id, 'b');
-  assert.equal(l[1].default, false);
-  assert.equal(l[1].label, 'b');
+  assert.deepEqual(l[1], { id: 'm-1', label: 'm-1', default: false });
+  assert.equal(l[2].id, 'b');
+  assert.equal(l[2].default, false);
+  assert.equal(l[2].label, 'b');
+});
+
+test('modelCatalog accepts plain model strings alongside {id, label} objects', () => {
+  const raw = [
+    'claude-opus-5-5',
+    'provider/gemini-4-neon-medium',
+    { id: 'gpt-6', label: 'GPT-6', default: true },
+    'gpt-6',
+  ];
+  const cat = P.modelCatalog(raw);
+  assert.deepEqual(cat, [
+    { id: 'claude-opus-5-5', label: 'claude-opus-5-5', default: false },
+    { id: 'provider/gemini-4-neon-medium', label: 'gemini-4-neon-medium', default: false },
+    { id: 'gpt-6', label: 'GPT-6', default: true },
+  ]);
+  assert.deepEqual(P.launchFields('claude-opus-5-5', raw), { model: 'claude-opus-5-5' });
 });
 
 test('sans choix, le bouton nomme le défaut de l’outil', () => {

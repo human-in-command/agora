@@ -107,18 +107,56 @@ export function handoffEffect(s, choice = null) {
   return tp('rl.effect', { machine: s.machine || '?', details: details.join(', '), apres: after });
 }
 
+function normalizePath(p) {
+  let c = String(p || '').trim().replace(/\\/g, '/').toLowerCase();
+  while (c.length > 1 && c.endsWith('/') && !/^[a-z]:\/$/.test(c)) c = c.slice(0, -1);
+  return c;
+}
+
+function pathMatchesRepo(pathNorm, repoNorm) {
+  if (!pathNorm || !repoNorm) return false;
+  return pathNorm === repoNorm || pathNorm.endsWith(`/${repoNorm}`);
+}
+
+function pathContainsCwd(pathNorm, cwdNorm) {
+  if (!pathNorm || !cwdNorm) return false;
+  if (cwdNorm === pathNorm) return true;
+  const prefix = pathNorm.endsWith('/') ? pathNorm : `${pathNorm}/`;
+  return cwdNorm.startsWith(prefix);
+}
+
+function offerRepoMatches(entry, repoNorm, cwdNorm) {
+  if (typeof entry === 'string') {
+    const rawNorm = normalizePath(entry);
+    if (!rawNorm) return false;
+    return pathMatchesRepo(rawNorm, repoNorm) || pathContainsCwd(rawNorm, cwdNorm);
+  }
+  if (!entry || typeof entry !== 'object') return false;
+  const nameNorm = typeof entry.name === 'string' ? normalizePath(entry.name) : '';
+  const pathNorm = typeof entry.path === 'string' ? normalizePath(entry.path) : '';
+  if (repoNorm && (nameNorm === repoNorm || pathMatchesRepo(pathNorm, repoNorm))) return true;
+  if (pathContainsCwd(pathNorm, cwdNorm)) return true;
+  return false;
+}
+
 /**
- * The spawn offers of the session's machine that can take over from it (its repository is
- * allowed, or the machine spawns in a folder when the session has a `cwd`). Pure.
+ * The spawn offers of the session's machine that can take over from it (its repository or
+ * `cwd` matches an offer repository entry — string or `{name, path}`, including nested
+ * repository slugs by path-segment suffix and worktree/subfolder `cwd` — or the offer allows
+ * folder-spawn when the session has a folder). Pure.
  */
 export function sessionHandoffOffers(offers, s) {
   if (!s || !s.machine) return [];
-  const repo = s.repo && s.repo !== 'aucun' ? s.repo : null;
-  const hasFolder = !!(s.has_folder || (s.cwd && String(s.cwd).trim()));
+  const repoRaw = typeof s.repo === 'string' ? s.repo.trim() : '';
+  const repoNorm = repoRaw && repoRaw !== 'aucun' ? normalizePath(repoRaw) : '';
+  const cwd = typeof s.cwd === 'string' ? s.cwd.trim() : '';
+  const cwdNorm = normalizePath(cwd);
+  const hasFolder = !!(s.has_folder || cwd);
   return (offers || []).filter((o) => {
     if (!o || o.machine !== s.machine || !o.tool) return false;
-    if (hasFolder && o.browse) return true;
-    return !!(repo && Array.isArray(o.repositories) && o.repositories.includes(repo));
+    if (hasFolder && (o.browse || o.capabilities?.browse)) return true;
+    if (!Array.isArray(o.repositories)) return false;
+    return o.repositories.some((entry) => offerRepoMatches(entry, repoNorm, cwdNorm));
   });
 }
 
