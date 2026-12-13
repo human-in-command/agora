@@ -50,7 +50,7 @@ func TestPutConnectorSessionMetricsConfigDriftPostgres(t *testing.T) {
 	}
 
 	// 1. Escalation to max: asked (claude-opus-5-5, medium), applied (claude-opus-5-5, max).
-	sessEscID, sessEscCode, actEscID := newLaunchedSession("esc", "claude-code", map[string]any{
+	sessEscID, sessEscCode, actEscID := newLaunchedSession("e", "claude-code", map[string]any{
 		"tool":      "claude-code",
 		"model":     "claude-opus-5-5",
 		"reasoning": "medium",
@@ -58,7 +58,7 @@ func TestPutConnectorSessionMetricsConfigDriftPostgres(t *testing.T) {
 	})
 
 	// 2. Delayed effort report: tick 1 reports model only, tick 2 reports mismatched effort.
-	sessDelayedID, sessDelayedCode, actDelayedID := newLaunchedSession("dly", "claude-code", map[string]any{
+	sessDelayedID, sessDelayedCode, actDelayedID := newLaunchedSession("d", "claude-code", map[string]any{
 		"tool":      "claude-code",
 		"model":     "claude-opus-5-5",
 		"reasoning": "medium",
@@ -66,7 +66,7 @@ func TestPutConnectorSessionMetricsConfigDriftPostgres(t *testing.T) {
 	})
 
 	// 3. Equivalent model spelling (account prefix + case): zero drift.
-	sessNormID, sessNormCode, _ := newLaunchedSession("nrm", "zcode", map[string]any{
+	sessNormID, sessNormCode, _ := newLaunchedSession("n", "zcode", map[string]any{
 		"tool":      "zcode",
 		"model":     "account:zai-plan/GLM-5.4",
 		"reasoning": "high",
@@ -74,7 +74,7 @@ func TestPutConnectorSessionMetricsConfigDriftPostgres(t *testing.T) {
 	})
 
 	// 4. Effort suffix in requested model matching separate applied effort: zero drift.
-	sessSuffixID, sessSuffixCode, _ := newLaunchedSession("sfx", "gemini", map[string]any{
+	sessSuffixID, sessSuffixCode, _ := newLaunchedSession("s", "gemini", map[string]any{
 		"tool":  "gemini",
 		"model": "gemini-4-neon-high",
 		"level": "advanced",

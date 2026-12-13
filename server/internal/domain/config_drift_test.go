@@ -116,6 +116,30 @@ func TestDetectLaunchConfigDriftNoFalsePositives(t *testing.T) {
 			appModel:  "mistral-medium-3.5",
 			appEffort: "",
 		},
+		{
+			name:      "dated snapshot suffix stripped",
+			tool:      "claude-code",
+			reqModel:  "claude-haiku-5-5",
+			reqEffort: "low",
+			appModel:  "claude-haiku-5-5-20251001",
+			appEffort: "low",
+		},
+		{
+			name:      "bracketed context marker stripped",
+			tool:      "claude-code",
+			reqModel:  "claude-opus-5-5",
+			reqEffort: "medium",
+			appModel:  "claude-opus-5-5[1m]",
+			appEffort: "medium",
+		},
+		{
+			name:      "dated snapshot and bracketed marker both stripped",
+			tool:      "claude-code",
+			reqModel:  "claude-opus-5-5",
+			reqEffort: "high",
+			appModel:  "claude-opus-5-5-20251001[1m]",
+			appEffort: "high",
+		},
 	}
 
 	for _, tc := range cases {
