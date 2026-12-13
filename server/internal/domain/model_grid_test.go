@@ -287,27 +287,29 @@ func TestZCodeGridEffortsMatchToolCatalog(t *testing.T) {
 	}
 }
 
-// claudeCodeKnownEfforts pins the reasoning effort levels Claude Code is known
-// to offer for each model family. Asking an effort outside this set (or omitting
-// it on a line that must state one) makes Claude Code fall back to its default.
-var claudeCodeKnownEfforts = map[string][]string{
-	"claude-haiku-5-5":       {"low"},
-	"claude-haiku-{version}": {"low"},
-	"claude-sonnet-5-5":      {"medium"},
-	"claude-sonnet-{version}": {"medium"},
+// claudeCodeKnownEfforts is the set of reasoning efforts Claude Code is known
+// to offer. Asking an effort outside this set (or omitting it on a line that
+// must state one) makes Claude Code fall back to its own default.
+var claudeCodeKnownEfforts = []string{"low", "medium", "high", "xhigh", "max"}
+
+// claudeCodeEffortLines are the claude-code.json lines that must state an effort.
+var claudeCodeEffortLines = map[string]bool{
+	"claude-haiku-5-5":        true,
+	"claude-haiku-{version}":  true,
+	"claude-sonnet-5-5":       true,
+	"claude-sonnet-{version}": true,
 }
 
 func checkClaudeCodeGridEfforts(file ModelFile) error {
 	for i, l := range file.Models {
-		allowed, ok := claudeCodeKnownEfforts[l.Model]
-		if !ok {
+		if !claudeCodeEffortLines[l.Model] {
 			continue // Only the modified lines are checked here.
 		}
 		if l.Effort == "" {
-			return fmt.Errorf("line %d: %q omits effort (allowed: %v)", i+1, l.Model, allowed)
+			return fmt.Errorf("line %d: %q omits effort (allowed: %v)", i+1, l.Model, claudeCodeKnownEfforts)
 		}
-		if !slices.Contains(allowed, l.Effort) {
-			return fmt.Errorf("line %d: %q asks effort %q, not offered by Claude Code (allowed: %v)", i+1, l.Model, l.Effort, allowed)
+		if !slices.Contains(claudeCodeKnownEfforts, l.Effort) {
+			return fmt.Errorf("line %d: %q asks effort %q, not offered by Claude Code (allowed: %v)", i+1, l.Model, l.Effort, claudeCodeKnownEfforts)
 		}
 	}
 	return nil
@@ -332,20 +334,36 @@ func TestClaudeCodeGridEffortsMatchToolCatalog(t *testing.T) {
 		"claude-sonnet-5-5":       "medium",
 		"claude-sonnet-{version}": "medium",
 	}
+	seen := map[string]bool{}
 	for _, l := range file.Models {
-		if want, ok := wantEfforts[l.Model]; ok && l.Effort != want {
-			t.Errorf("claude-code.json %s effort = %q, want %q", l.Model, l.Effort, want)
+		if want, ok := wantEfforts[l.Model]; ok {
+			seen[l.Model] = true
+			if l.Effort != want {
+				t.Errorf("claude-code.json %s effort = %q, want %q", l.Model, l.Effort, want)
+			}
+		}
+	}
+	for model := range wantEfforts {
+		if !seen[model] {
+			t.Errorf("claude-code.json has no line for %q", model)
+		}
+	}
+	// The Fable lines state no effort and must stay that way.
+	for _, l := range file.Models {
+		if (l.Model == "claude-fable-5-2" || l.Model == "claude-fable-{version}") && l.Effort != "" {
+			t.Errorf("claude-code.json %s effort = %q, want empty", l.Model, l.Effort)
 		}
 	}
 
-	// Guard against regressions: unsupported or omitted efforts must be refused.
+	// Guard against regressions: an effort Claude Code does not offer (or an omitted one) must be refused.
 	for name, line := range map[string]ModelFileLine{
-		"claude-haiku-5-5 medium":        {Model: "claude-haiku-5-5", Effort: "medium", Level: "basic"},
-		"claude-haiku-5-5 omitted":       {Model: "claude-haiku-5-5", Effort: "", Level: "basic"},
-		"claude-haiku-{version} high":    {Model: "claude-haiku-{version}", Effort: "high", Level: "basic"},
-		"claude-sonnet-5-5 low":          {Model: "claude-sonnet-5-5", Effort: "low", Level: "standard"},
-		"claude-sonnet-5-5 omitted":      {Model: "claude-sonnet-5-5", Effort: "", Level: "standard"},
-		"claude-sonnet-{version} xhigh":  {Model: "claude-sonnet-{version}", Effort: "xhigh", Level: "standard"},
+		"claude-haiku-5-5 disabled":       {Model: "claude-haiku-5-5", Effort: "disabled", Level: "basic"},
+		"claude-haiku-5-5 enabled":        {Model: "claude-haiku-5-5", Effort: "enabled", Level: "basic"},
+		"claude-haiku-5-5 omitted":        {Model: "claude-haiku-5-5", Effort: "", Level: "basic"},
+		"claude-haiku-{version} disabled": {Model: "claude-haiku-{version}", Effort: "disabled", Level: "basic"},
+		"claude-sonnet-5-5 enabled":       {Model: "claude-sonnet-5-5", Effort: "enabled", Level: "standard"},
+		"claude-sonnet-5-5 omitted":       {Model: "claude-sonnet-5-5", Effort: "", Level: "standard"},
+		"claude-sonnet-{version} huge":    {Model: "claude-sonnet-{version}", Effort: "huge", Level: "standard"},
 	} {
 		if err := checkClaudeCodeGridEfforts(ModelFile{Provider: "anthropic", Models: []ModelFileLine{line}}); err == nil {
 			t.Errorf("%s: accepted, want rejection", name)

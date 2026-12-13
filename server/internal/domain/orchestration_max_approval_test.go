@@ -99,7 +99,7 @@ func TestGuardModelRank(t *testing.T) {
 		}
 	}
 	// Connectors declare unranked defaults outside the Anthropic family.
-	for tool, model := range map[string]string{"cursor": "auto", "grok": "grok-build", "vibe": "mistral-large-4-0", "opencode": "some-unranked-model"} {
+	for tool, model := range map[string]string{"cursor": "auto", "grok": "grok-build", "vibe": "some-unranked-vibe-model", "opencode": "some-unranked-model"} {
 		if r := GuardModelRank(tool, model, nil); r != 0 {
 			t.Fatalf("an unranked non-Anthropic model must pass, %s/%s got %d", tool, model, r)
 		}
