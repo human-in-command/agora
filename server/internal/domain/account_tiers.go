@@ -101,6 +101,22 @@ func EffectiveAccountBillingTier(acc ToolAccount) BillingTier {
 	return EffectiveBillingTier(NormalizeBillingTier(acc.BillingTier, acc.Type), acc.BillingTierOverride)
 }
 
+// EffectiveAutoPick resolves whether an unmeasured account is eligible for
+// automatic selection from its persisted tool_account_choices(kind='auto_pick')
+// state ('confirmed', 'excluded', or empty when absent) and its effective
+// billing tier. Confirmed returns true, excluded returns false, and an absent
+// row defaults to true on free accounts (and false otherwise).
+func EffectiveAutoPick(choiceState string, effectiveTier BillingTier) bool {
+	switch strings.ToLower(strings.TrimSpace(choiceState)) {
+	case "confirmed":
+		return true
+	case "excluded":
+		return false
+	default:
+		return effectiveTier == BillingTierFree
+	}
+}
+
 // CheckBillingTierOverride validates an operator override change on a tool account.
 // Local accounts are protected with a deterministic 409 Conflict refusal; invalid
 // override values return a 422 invalid_field refusal.

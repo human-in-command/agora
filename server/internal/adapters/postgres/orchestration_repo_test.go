@@ -435,3 +435,124 @@ func TestOrchestrationIntegrationEndToEnd(t *testing.T) {
 		t.Fatalf("expected no overrides for unknown owner, got %+v", byOwner[999999999])
 	}
 }
+
+// TestToolAccountAutoPickDefaultByEffectiveTier verifies #504:
+// - absent auto_pick row defaults to true when effective_billing_tier == 'free', false otherwise;
+// - explicit 'excluded' opts out free accounts;
+// - explicit 'confirmed' remains true;
+// - billing_tier_override changes effective_billing_tier and therefore the absent-row default;
+// - ListToolAccountsByOwner, GetToolAccountByOwnerAndProvider, and WorkerRepo.ListOwnerToolAccounts agree.
+func TestToolAccountAutoPickDefaultByEffectiveTier(t *testing.T) {
+	pool, _ := startTestPostgres(t)
+	ctx := context.Background()
+
+	if err := postgres.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	var userID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users (login, display_name, email)
+		VALUES ('autopick-owner', 'AutoPick Owner', 'autopick-owner@example.test')
+		RETURNING id
+	`).Scan(&userID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+
+	var freeDefaultID, freeExcludedID, paidDefaultID, paidOverriddenFreeID, freeOverriddenPaidID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, billing_tier, key)
+		VALUES ($1, 'opencode', 'OpenCode Zen', 'subscription', 'free', 'opencode:zen')
+		RETURNING id
+	`, userID).Scan(&freeDefaultID); err != nil {
+		t.Fatalf("seed free default account: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, billing_tier, key)
+		VALUES ($1, 'openrouter', 'OpenRouter Free', 'subscription', 'free', 'openrouter:free')
+		RETURNING id
+	`, userID).Scan(&freeExcludedID); err != nil {
+		t.Fatalf("seed free excluded account: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_by)
+		VALUES ($1, 'auto_pick', 'excluded', 'autopick-owner')
+	`, freeExcludedID); err != nil {
+		t.Fatalf("seed excluded choice: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, billing_tier, key)
+		VALUES ($1, 'anthropic', 'Claude Pro', 'subscription', 'paid', 'anthropic:pro')
+		RETURNING id
+	`, userID).Scan(&paidDefaultID); err != nil {
+		t.Fatalf("seed paid default account: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, billing_tier, billing_tier_override, key)
+		VALUES ($1, 'cursor', 'Cursor Overridden Free', 'subscription', 'paid', 'free', 'cursor:ov-free')
+		RETURNING id
+	`, userID).Scan(&paidOverriddenFreeID); err != nil {
+		t.Fatalf("seed paid->free account: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, billing_tier, billing_tier_override, key)
+		VALUES ($1, 'mistral', 'Mistral Overridden Paid', 'subscription', 'free', 'paid', 'mistral:ov-paid')
+		RETURNING id
+	`, userID).Scan(&freeOverriddenPaidID); err != nil {
+		t.Fatalf("seed free->paid account: %v", err)
+	}
+
+	want := map[int64]bool{
+		freeDefaultID:        true,
+		freeExcludedID:       false,
+		paidDefaultID:        false,
+		paidOverriddenFreeID: true,
+		freeOverriddenPaidID: false,
+	}
+
+	orch := postgres.NewOrchestrationRepo(pool)
+	accs, err := orch.ListToolAccountsByOwner(ctx, userID)
+	if err != nil {
+		t.Fatalf("ListToolAccountsByOwner: %v", err)
+	}
+	if len(accs) != len(want) {
+		t.Fatalf("ListToolAccountsByOwner len = %d, want %d", len(accs), len(want))
+	}
+	for _, a := range accs {
+		if a.AutoPick != want[a.ID] {
+			t.Errorf("ListToolAccountsByOwner account %s (id=%d): AutoPick = %v, want %v", a.Provider, a.ID, a.AutoPick, want[a.ID])
+		}
+	}
+
+	// Verify GetToolAccountByOwnerAndProvider matches for each provider.
+	for _, tc := range []struct {
+		provider string
+		want     bool
+	}{
+		{"opencode", true},
+		{"openrouter", false},
+		{"anthropic", false},
+		{"cursor", true},
+		{"mistral", false},
+	} {
+		got, err := orch.GetToolAccountByOwnerAndProvider(ctx, userID, tc.provider)
+		if err != nil {
+			t.Fatalf("GetToolAccountByOwnerAndProvider(%q): %v", tc.provider, err)
+		}
+		if got.AutoPick != tc.want {
+			t.Errorf("GetToolAccountByOwnerAndProvider(%q): AutoPick = %v, want %v", tc.provider, got.AutoPick, tc.want)
+		}
+	}
+
+	// Verify WorkerRepo.ListOwnerToolAccounts matches.
+	worker := postgres.NewWorkerRepo(pool)
+	wAccs, err := worker.ListOwnerToolAccounts(ctx, userID)
+	if err != nil {
+		t.Fatalf("ListOwnerToolAccounts: %v", err)
+	}
+	for _, a := range wAccs {
+		if a.AutoPick != want[a.ID] {
+			t.Errorf("ListOwnerToolAccounts account %s (id=%d): AutoPick = %v, want %v", a.Provider, a.ID, a.AutoPick, want[a.ID])
+		}
+	}
+}

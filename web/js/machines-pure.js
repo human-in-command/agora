@@ -178,11 +178,15 @@ export function repoZdrToggle(d) {
 }
 
 /**
- * Per-account opt-in toggle for automatic selection on unmeasured non-local accounts:
- * wired to POST /api/v3/ui/tool-accounts/{id}/auto-pick.
+ * Per-account toggle for automatic selection on unmeasured free accounts:
+ * wired to POST /api/v3/ui/tool-accounts/{id}/auto-pick. Paid accounts never
+ * use auto_pick (they require measured quotas), so the toggle is hidden on paid
+ * and local accounts while remaining visible on unmeasured free accounts to
+ * allow opting out (`excluded`).
  */
 export function accountAutoPickToggle(c) {
-  const visible = !isLocalAccount(c) && quotaUnmeasured(c);
+  const effectiveTier = String(c?.effective_billing_tier || c?.billing_tier || '').trim().toLowerCase();
+  const visible = !isLocalAccount(c) && quotaUnmeasured(c) && effectiveTier === 'free';
   const autoPick = c?.auto_pick === true;
   const compte = c?.label || c?.provider_label || c?.provider || '';
   return {

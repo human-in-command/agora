@@ -1,6 +1,6 @@
 # Models and Levels
 
-Agora picks a model by level: `basic`, `standard`, `advanced`, `expert` or `max`. One JSON file per tool says which models serve which level. This guide explains how to change them. How a model is then chosen is in [architecture.md](architecture.md).
+Agora picks a model by level: `basic` (monitoring, triage, simple checks, fixing an identified bug, implementing a clear and bounded spec in 1–3 files, docs, targeted tests, read-only audits), `standard`, `advanced`, `expert` or `max`. One JSON file per tool says which models serve which level. This guide explains how to change them. How a model is then chosen is in [architecture.md](architecture.md).
 
 Three sources, line by line, the first one winning:
 
@@ -36,8 +36,8 @@ Its name is the tool's (`claude-code.json`, `codex.json`, `cursor-agent.json`, `
 When a launch asks for a cognitive level without naming a tool or model, Agora evaluates eligible accounts across three billing families in strict order, preferring each tool's native provider first within a family:
 
 1. **`local`** — local inference endpoints (`type: "local"` / `billing_tier: "local"`) that are reachable and have free capacity: the connector reports `available: true` (`status` neither `"offline"` nor `"busy"`), `available_slots > 0` when reported, and server-side active sessions (`ended_at IS NULL`) are strictly below `max_slots`. Endpoints with unknown availability are never picked automatically.
-2. **`free`** — free-tier accounts (`billing_tier: "free"`). Measured accounts are considered first; unmeasured free accounts participate only when the owner enables **Allow in automatic selection** (`POST /api/v3/ui/tool-accounts/{id}/auto-pick`). A free provider that returns a quota refusal is paused automatically until its backoff expires.
-3. **`paid`** — paid subscriptions (`billing_tier: "paid"`), ordered by remaining quota pace and owner weight (`Less` / `Normal` / `More`).
+2. **`free`** — free-tier accounts (`effective_billing_tier: "free"`). Measured accounts are considered first; unmeasured free accounts participate by default (`auto_pick = true` when no choice row is stored) unless the owner opts out via **Allow in automatic selection** (`POST /api/v3/ui/tool-accounts/{id}/auto-pick`, writing `excluded`). A free provider that returns a quota refusal is paused automatically until its backoff expires.
+3. **`paid`** — paid subscriptions (`effective_billing_tier: "paid"`), ordered by remaining quota pace and owner weight (`Less` / `Normal` / `More`). Unmeasured paid accounts never participate in automatic selection (`auto_pick` defaults to `false` and the toggle is hidden in the Subscriptions UI).
 
 Within each family, a tool's native provider (for example `opencode` for OpenCode, `anthropic` for Claude Code) is preferred before third-party routers (such as `openrouter`).
 

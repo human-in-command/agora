@@ -1045,7 +1045,7 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(ta.preferred_tool, ''), ta.key, ta.capabilities,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
-		       COALESCE(taap.state = 'confirmed', FALSE) AS auto_pick
+		       COALESCE(taap.state, '') AS auto_pick_state
 		FROM tool_accounts ta
 		LEFT JOIN tool_account_choices tac
 		       ON tac.tool_account_id = ta.id AND tac.kind = 'manual_only'
@@ -1071,9 +1071,10 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 			provider, label, typ, billingTier, billingTierOverride, pref, ky string
 			billingTierOverrideAt                                            *time.Time
 			capsRaw                                                          []byte
-			manualOnly, suspended, autoPick                                  bool
+			manualOnly, suspended                                            bool
+			autoPickState                                                    string
 		)
-		if err := accRows.Scan(&id, &provider, &label, &typ, &billingTier, &billingTierOverride, &billingTierOverrideAt, &pref, &ky, &capsRaw, &manualOnly, &suspended, &autoPick); err != nil {
+		if err := accRows.Scan(&id, &provider, &label, &typ, &billingTier, &billingTierOverride, &billingTierOverrideAt, &pref, &ky, &capsRaw, &manualOnly, &suspended, &autoPickState); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan tool account: %w", err))
 			return
 		}
@@ -1094,6 +1095,7 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 		}
 		detectedTier := domain.NormalizeBillingTier(domain.BillingTier(billingTier), typ)
 		effectiveTier := domain.EffectiveBillingTier(detectedTier, domain.BillingTier(billingTierOverride))
+		autoPick := domain.EffectiveAutoPick(autoPickState, effectiveTier)
 		entry := map[string]any{
 			"id":                       id,
 			"provider":                 provider,

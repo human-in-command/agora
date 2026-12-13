@@ -46,12 +46,12 @@ test('tier labels and descriptions read in FR then EN', () => {
   try {
     setAppLanguage('fr');
     assert.deepEqual(COGNITIVE_TIERS.map((t) => t.label), ['Basique', 'Standard', 'Avancé', 'Expert', 'Ultime']);
-    assert.equal(COGNITIVE_TIERS[0].help, 'veille, triage, vérifications simples');
+    assert.equal(COGNITIVE_TIERS[0].help, 'veille, triage, vérifications simples, correction d’un bug identifié, implémentation d’une spec claire et bornée (1–3 fichiers), docs, tests ciblés, audits lecture seule');
     assert.equal(COGNITIVE_TIERS[4].help, 'hors-catégorie');
 
     setAppLanguage('en');
     assert.deepEqual(COGNITIVE_TIERS.map((t) => t.label), ['Basic', 'Standard', 'Advanced', 'Expert', 'Max']);
-    assert.equal(COGNITIVE_TIERS[0].help, 'monitoring, triage, simple checks');
+    assert.equal(COGNITIVE_TIERS[0].help, 'monitoring, triage, simple checks, fixing an identified bug, implementing a clear and bounded spec (1–3 files), docs, targeted tests, read-only audits');
     assert.equal(COGNITIVE_TIERS[2].help, 'steering, design, UX/UI, demanding creation, complex problems');
     assert.equal(COGNITIVE_TIERS[4].help, 'out-of-category');
   } finally {
