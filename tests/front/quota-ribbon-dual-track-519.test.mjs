@@ -154,7 +154,8 @@ test('plans.js and plans-ribbon.css wire dual-track ribbon, compact chip alert, 
   assert.match(css, /\.pl-sec-pill\s*\{/);
   assert.match(css, /\.pl-chip-short\s*\{/);
   assert.match(css, /\.pl-pop-secondary\s*\{[^}]*border-top:\s*1px dashed var\(--ligne-forte\)/);
-  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/i);
+  const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(cssNoComments, /#[0-9a-f]{3,8}\b/i);
 });
 
 test('FR and EN i18n keys for Primary/Secondary pools exist and differ by language', () => {
