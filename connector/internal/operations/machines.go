@@ -388,6 +388,14 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	if text != nil && strings.TrimFunc(*text, pyjson.PySpace) != "" {
 		body.Set("brief", *text)
 	}
+	hasOutputSchema := a.b("output_schema")
+	if hasOutputSchema {
+		schemaObj, _, err := ResolveOutputSchema(a.s("output_schema"), "")
+		if err != nil {
+			return Output{}, err
+		}
+		body.Set("output_schema", schemaObj)
+	}
 	path := "/api/v3/threads/" + a.s("thread") + "/sessions"
 	if fresh {
 		nf := pyjson.O("subject", a.v("new_thread"))
@@ -395,7 +403,14 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 			nf.Set("goal", a.v("goal"))
 		}
 		body.Set("new_thread", nf)
-		path = "/api/v3/sessions/launch"
+		if hasOutputSchema {
+			path = "/api/v3/sessions/spawn"
+		} else {
+			path = "/api/v3/sessions/launch"
+		}
+	} else if hasOutputSchema {
+		body.Set("thread_id", a.v("thread"))
+		path = "/api/v3/sessions/spawn"
 	}
 	r, raw, err := g.sending("POST", path, body)
 	if err != nil {
@@ -437,6 +452,9 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	}
 	end := "next: once its lot is delivered, keep it idle while feedback or follow-up is possible; " +
 		"once the subject is closed, terminate it (agora terminate --action " + n + ") and close the thread"
+	if hasOutputSchema {
+		end = "next: ephemeral task worker — once done, it will deliver structured JSON via agora deliver and terminate automatically"
+	}
 	displayedTool := a.s("tool")
 	if displayedTool == "" || strings.EqualFold(displayedTool, "auto") {
 		switch {

@@ -121,7 +121,25 @@ func (g *Grammar) Help(name string) (string, error) {
 				lines = append(lines, "  <"+a.Name+">: "+d)
 			}
 		}
-		opts := append(append([]Opt(nil), cmd.Opts...), g.Global...)
+		cmdFlags := map[string]bool{}
+		for i := range cmd.Opts {
+			for _, f := range cmd.Opts[i].Flags {
+				cmdFlags[f] = true
+			}
+		}
+		opts := append([]Opt(nil), cmd.Opts...)
+		for i := range g.Global {
+			overridden := false
+			for _, f := range g.Global[i].Flags {
+				if cmdFlags[f] {
+					overridden = true
+					break
+				}
+			}
+			if !overridden {
+				opts = append(opts, g.Global[i])
+			}
+		}
 		for i := range opts {
 			o := &opts[i]
 			detail := o.Help
