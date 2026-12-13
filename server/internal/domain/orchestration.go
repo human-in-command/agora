@@ -1049,7 +1049,10 @@ func filterWindowsByScopes(windows []QuotaWindow, scopes []string) []QuotaWindow
 	if len(general) > 0 {
 		return general
 	}
-	return windows
+	// Every window carries a scope, and none is applicable: applying them
+	// would let one scope's quota block models of another scope. Unscoped
+	// accounts never reach this point (their windows are general above).
+	return nil
 }
 
 func windowOrder(name string) int {
