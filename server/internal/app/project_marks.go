@@ -90,7 +90,8 @@ func (s *OrchestrationService) pickForClient(ctx context.Context, p clientPick) 
 		return nil, err
 	}
 	usable := domain.WithoutSuspendedInstallations(p.Installations, board.toolAccounts)
-	board.models = domain.ModelsOffered(board.models, usable, true)
+	usable = domain.InstallationsForProject(usable, board.toolAccounts, p.Project)
+	board.models = domain.ModelsOffered(board.models, usable, board.toolAccounts, p.Project, true)
 	if p.ToolNamed {
 		board.arb = board.arb.ToolNamed()
 	}
@@ -147,7 +148,7 @@ func (p handoffProject) check(tool, model string) error {
 	if ref := domain.CheckProjectTool(p.marks, tool, p.machine, p.accounts); ref != nil {
 		return ref
 	}
-	if ref := domain.CheckProjectModel(p.marks, tool, model, p.machine); ref != nil {
+	if ref := domain.CheckProjectModel(p.marks, tool, model, p.machine, p.accounts); ref != nil {
 		return ref
 	}
 	return nil

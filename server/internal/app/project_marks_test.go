@@ -12,7 +12,8 @@ import (
 
 type markedOrchRepo struct {
 	*lot1aOrchRepo
-	projects []domain.ProjectIndexRepo
+	projects    []domain.ProjectIndexRepo
+	sessionCWDs map[int64]string
 }
 
 func (r *markedOrchRepo) LoadMarkedProjects(_ context.Context, _ int64) (*domain.ProjectIndex, error) {
@@ -24,7 +25,11 @@ func (r *markedOrchRepo) LoadMarkedProjects(_ context.Context, _ int64) (*domain
 }
 
 func (r *markedOrchRepo) LoadSessionProjectInput(_ context.Context, sessionID int64) (domain.SessionProjectInput, error) {
-	return domain.SessionProjectInput{CWD: "/home/dev/client-site", MachineID: 10}, nil
+	cwd := "/home/dev/client-site"
+	if r.sessionCWDs != nil && r.sessionCWDs[sessionID] != "" {
+		cwd = r.sessionCWDs[sessionID]
+	}
+	return domain.SessionProjectInput{CWD: cwd, MachineID: 10}, nil
 }
 
 func TestLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
@@ -157,5 +162,136 @@ func TestLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 	repo.projects[0].ClientZDR = false
 	if _, err := launch(LaunchSessionInput{Repo: "client-folder", Tool: "claude-code"}); err != nil {
 		t.Fatalf("unmarked project: %v", err)
+	}
+}
+
+func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)
+	const repos = `"repositories":[
+		{"name":"client-folder","path":"/home/dev/client-site"},
+		{"name":"home-site","path":"/home/dev/home-site"}]`
+	primaryID := int64(10)
+	primaryUtil, secondaryUtil := 20.0, 5.0
+	base := &lot1aOrchRepo{
+		installations: []domain.Installation{
+			{
+				ID:            3,
+				MachineID:     10,
+				MachineName:   "devbox",
+				Tool:          "opencode",
+				ToolAccountID: &primaryID,
+				Capabilities:  []byte(`{` + repos + `,"models":[{"id":"auto","label":"Auto","default":true},"opencode/big-pickle","` + domain.OpenRouterFreeRouter + `"]}`),
+				Accounts: []domain.InstallationAccount{
+					{InstallationID: 3, ToolAccountID: 10, Models: []byte(`["opencode/big-pickle"]`)},
+					{InstallationID: 3, ToolAccountID: 11, Models: []byte(`["` + domain.OpenRouterFreeRouter + `"]`)},
+				},
+			},
+		},
+		choices: []domain.InventoryChoice{
+			{MachineID: 10, Kind: "repository", Key: "/home/dev/client-site", State: "confirmed"},
+			{MachineID: 10, Kind: "repository", Key: "/home/dev/home-site", State: "confirmed"},
+		},
+		toolAccounts: []domain.ToolAccount{
+			{ID: 10, OwnerUserID: 1, Provider: "opencode", ZDR: domain.ZDRMarkYes, Supervised: false},
+			{ID: 11, OwnerUserID: 1, Provider: "openrouter", ZDR: domain.ZDRMarkNo, Supervised: true},
+		},
+		quotas: []domain.QuotaWindow{
+			{ToolAccountID: 10, WindowName: "day", Utilization: &primaryUtil, MeasuredAt: now},
+			{ToolAccountID: 11, WindowName: "day", Utilization: &secondaryUtil, MeasuredAt: now},
+		},
+	}
+	repo := &markedOrchRepo{
+		lot1aOrchRepo: base,
+		projects: []domain.ProjectIndexRepo{
+			{ID: 1, CanonicalKey: "k1", DisplayName: "Client site", ClientZDR: true},
+			{ID: 2, CanonicalKey: "k2", DisplayName: "home-site", NoSupervised: true},
+		},
+		sessionCWDs: map[int64]string{
+			501: "/home/dev/client-site",
+			502: "/home/dev/home-site",
+		},
+	}
+	machines := &lot1aMachineRepo{machines: map[string]domain.Machine{"devbox": {ID: 10, OwnerUserID: 1, Name: "devbox"}}}
+	sessions := &lot1aSessionRepo{sessions: map[int64]domain.SessionDetail{
+		501: {
+			Session:   domain.Session{ID: 501, AgentID: 11, Code: "s501m", Adapter: "opencode", CWD: "/home/dev/client-site", LastSeenAt: now},
+			AgentName: "dev", AgentType: "opencode", Repo: "client-folder", MachineID: 10, MachineName: "devbox", OwnerUserID: 1,
+		},
+		502: {
+			Session:   domain.Session{ID: 502, AgentID: 12, Code: "s502m", Adapter: "opencode", CWD: "/home/dev/home-site", LastSeenAt: now},
+			AgentName: "dev", AgentType: "opencode", Repo: "home-site", MachineID: 10, MachineName: "devbox", OwnerUserID: 1,
+		},
+	}}
+	svc := NewOrchestrationService(stubTxManager{}, repo, machines, sessions, nil, &recordingEventBus{}, &stubClock{now: now})
+	op := domain.Actor{Kind: domain.ActorOperator, UserID: 1, UserLogin: "owner"}
+	launch := func(in LaunchSessionInput) (LaunchSessionResult, error) {
+		in.Machine, in.Role = "devbox", "worker"
+		return svc.LaunchSession(ctx, op, in)
+	}
+
+	// ClientZDR: secondary non-ZDR account model and tool-own-pick are refused;
+	// automatic and named-tool selection pick the ZDR primary account model.
+	for _, in := range []LaunchSessionInput{
+		{Repo: "client-folder", Tool: "opencode", Model: domain.OpenRouterFreeRouter},
+		{Repo: "client-folder", Model: domain.OpenRouterFreeRouter},
+		{Repo: "client-folder", Tool: "opencode", Model: "auto"},
+	} {
+		_, err := launch(in)
+		assertRefusal(t, err, 409, domain.CodeClientZDRRequired)
+	}
+	for name, in := range map[string]LaunchSessionInput{
+		"automatic standard": {Repo: "client-folder", Level: "standard"},
+		"named tool":         {Repo: "client-folder", Tool: "opencode"},
+	} {
+		res, err := launch(in)
+		if err != nil || res.ChosenTool != "opencode" || res.ChosenModel != "opencode/big-pickle" {
+			t.Fatalf("ClientZDR %s: res=%+v err=%v, want opencode opencode/big-pickle", name, res, err)
+		}
+	}
+
+	// NoSupervised: secondary supervised account model is refused; automatic and
+	// named-tool selection never pick OpenRouterFreeRouter despite its lower utilization.
+	for _, in := range []LaunchSessionInput{
+		{Repo: "home-site", Tool: "opencode", Model: domain.OpenRouterFreeRouter},
+		{Repo: "home-site", Model: domain.OpenRouterFreeRouter},
+	} {
+		_, err := launch(in)
+		assertRefusal(t, err, 409, domain.CodeSupervisedRefused)
+	}
+	for name, in := range map[string]LaunchSessionInput{
+		"automatic standard": {Repo: "home-site", Level: "standard"},
+		"named tool":         {Repo: "home-site", Tool: "opencode"},
+	} {
+		res, err := launch(in)
+		if err != nil || res.ChosenTool != "opencode" || res.ChosenModel != "opencode/big-pickle" {
+			t.Fatalf("NoSupervised %s: res=%+v err=%v, want opencode opencode/big-pickle", name, res, err)
+		}
+	}
+
+	// Handoffs: explicit secondary account model is refused; automatic/named-tool
+	// handoff resolves to the compliant primary account model.
+	_, err := svc.RequestHandoff(ctx, op, 501, RequestHandoffInput{Tool: "opencode", Model: domain.OpenRouterFreeRouter, Reason: "relay"})
+	assertRefusal(t, err, 409, domain.CodeClientZDRRequired)
+	handoff, err := svc.RequestHandoff(ctx, op, 501, RequestHandoffInput{Tool: "opencode", Reason: "relay"})
+	if err != nil {
+		t.Fatalf("ClientZDR handoff to opencode: %v", err)
+	}
+	var params map[string]any
+	if err := json.Unmarshal(handoff.Parameters, &params); err != nil || params["model"] != "opencode/big-pickle" {
+		t.Fatalf("ClientZDR handoff parameters = %v (err=%v), want opencode/big-pickle", params, err)
+	}
+
+	_, err = svc.RequestHandoff(ctx, op, 502, RequestHandoffInput{Tool: "opencode", Model: domain.OpenRouterFreeRouter, Reason: "relay"})
+	assertRefusal(t, err, 409, domain.CodeSupervisedRefused)
+	_, err = svc.RequestHandoff(ctx, op, 502, RequestHandoffInput{Tool: "opencode", Model: "auto", Reason: "relay"})
+	assertRefusal(t, err, 409, domain.CodeSupervisedRefused)
+	handoff, err = svc.RequestHandoff(ctx, op, 502, RequestHandoffInput{Tool: "opencode", Level: "standard", Reason: "relay"})
+	if err != nil {
+		t.Fatalf("NoSupervised handoff to opencode: %v", err)
+	}
+	params = nil
+	if err := json.Unmarshal(handoff.Parameters, &params); err != nil || params["model"] != "opencode/big-pickle" {
+		t.Fatalf("NoSupervised handoff parameters = %v (err=%v), want opencode/big-pickle", params, err)
 	}
 }

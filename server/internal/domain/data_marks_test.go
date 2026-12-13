@@ -37,7 +37,7 @@ func TestProjectWithoutMarkAcceptsEverything(t *testing.T) {
 			if ref := CheckProjectTool(p, tool, markInsts, markAccounts); ref != nil {
 				t.Fatalf("%+v: %s refused: %s", p, tool, ref.Why)
 			}
-			if ref := CheckProjectModel(p, tool, "claude-fable-5-2-high", markInsts); ref != nil {
+			if ref := CheckProjectModel(p, tool, "claude-fable-5-2-high", markInsts, markAccounts); ref != nil {
 				t.Fatalf("%+v: model refused on %s: %s", p, tool, ref.Why)
 			}
 		}
@@ -116,19 +116,19 @@ func TestClientProjectRefusesModelsDeclaredNotZDR(t *testing.T) {
 		"auto":                     true, // the tool may pick one
 		"":                         true,
 	} {
-		ref := CheckProjectModel(clientProject, "cursor-agent", model, markInsts)
+		ref := CheckProjectModel(clientProject, "cursor-agent", model, markInsts, markAccounts)
 		if (ref != nil) != refused {
 			t.Fatalf("model %q: refusal %+v, want refused=%v", model, ref, refused)
 		}
 	}
-	if NeedsZDRModel(clientProject, "claude-code", "", markInsts) {
+	if NeedsZDRModel(clientProject, "claude-code", "", markInsts, markAccounts) {
 		t.Fatal("a tool that declares no model as not ZDR may pick its own")
 	}
 }
 
 func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 	insts := InstallationsForProject(markInsts, markAccounts, clientProject)
-	models := ModelsOffered(ModelsFor(insts), insts, true)
+	models := ModelsOffered(ModelsFor(insts), insts, markAccounts, clientProject, true)
 	for _, m := range models {
 		if m.Tool != "cursor-agent" || m.Account != "cursor" {
 			t.Fatalf("unexpected model %+v", m)
@@ -152,8 +152,137 @@ func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 	if choice := arb.Choose(models, nil, MaxRank, nil); choice != nil {
 		t.Fatalf("max level picked %+v, want none", choice)
 	}
-	if got := ModelsOffered(ModelsFor(nil), nil, true); len(got) != 0 {
+	if got := ModelsOffered(ModelsFor(nil), nil, markAccounts, clientProject, true); len(got) != 0 {
 		t.Fatalf("no installation, yet %d models", len(got))
+	}
+}
+
+func TestMultiAccountInstallationFiltering(t *testing.T) {
+	primaryID := int64(10)
+	accounts := []ToolAccount{
+		{ID: 10, Provider: "opencode", ZDR: ZDRMarkYes, Supervised: false},
+		{ID: 11, Provider: "openrouter", ZDR: ZDRMarkNo, Supervised: false},
+		{ID: 12, Provider: "openai", ZDR: ZDRMarkYes, Supervised: true},
+	}
+	insts := []Installation{
+		{
+			ID:            100,
+			MachineID:     10,
+			Tool:          "opencode",
+			ToolAccountID: &primaryID,
+			Capabilities:  []byte(`{"models":[{"id":"opencode/big-pickle"},{"id":"opencode/deepseek-v4.1-flash-free","zdr":false},{"id":"` + OpenRouterFreeRouter + `"}]}`),
+			Accounts: []InstallationAccount{
+				{InstallationID: 100, ToolAccountID: 10, Models: []byte(`["opencode/big-pickle","opencode/deepseek-v4.1-flash-free"]`)},
+				{InstallationID: 100, ToolAccountID: 11, Models: []byte(`["` + OpenRouterFreeRouter + `"]`)},
+				{InstallationID: 100, ToolAccountID: 12, Models: []byte(`["openai/gpt-5.3"]`)},
+			},
+		},
+	}
+
+	// InstallationsForProject filters inst.Accounts for ClientZDR, NoSupervised, and both.
+	keptZDR := InstallationsForProject(insts, accounts, clientProject)
+	if len(keptZDR) != 1 || len(keptZDR[0].Accounts) != 2 {
+		t.Fatalf("ClientZDR kept %+v, want 1 installation with 2 ZDR accounts", keptZDR)
+	}
+	for _, ia := range keptZDR[0].Accounts {
+		if ia.ToolAccountID == 11 {
+			t.Fatalf("ClientZDR kept non-ZDR secondary account %d", ia.ToolAccountID)
+		}
+	}
+
+	closed := ProjectMarks{Name: "Home", NoSupervised: true}
+	keptUnsup := InstallationsForProject(insts, accounts, closed)
+	if len(keptUnsup) != 1 || len(keptUnsup[0].Accounts) != 2 {
+		t.Fatalf("NoSupervised kept %+v, want 1 installation with 2 unsupervised accounts", keptUnsup)
+	}
+	for _, ia := range keptUnsup[0].Accounts {
+		if ia.ToolAccountID == 12 {
+			t.Fatalf("NoSupervised kept supervised secondary account %d", ia.ToolAccountID)
+		}
+	}
+
+	both := ProjectMarks{Name: "Strict", ClientZDR: true, NoSupervised: true}
+	keptBoth := InstallationsForProject(insts, accounts, both)
+	if len(keptBoth) != 1 || len(keptBoth[0].Accounts) != 1 || keptBoth[0].Accounts[0].ToolAccountID != 10 {
+		t.Fatalf("ClientZDR+NoSupervised kept %+v, want only primary account 10", keptBoth)
+	}
+
+	// An installation whose bound accounts are all non-ZDR is dropped even if ToolAccountID points elsewhere.
+	onlyNonZDR := []Installation{{
+		ID:            101,
+		MachineID:     10,
+		Tool:          "opencode",
+		ToolAccountID: &primaryID,
+		Accounts:      []InstallationAccount{{InstallationID: 101, ToolAccountID: 11, Models: []byte(`["` + OpenRouterFreeRouter + `"]`)}},
+	}}
+	if got := InstallationsForProject(onlyNonZDR, accounts, clientProject); len(got) != 0 {
+		t.Fatalf("all-non-ZDR installation kept: %+v", got)
+	}
+	if ref := CheckProjectTool(clientProject, "opencode", onlyNonZDR, accounts); ref == nil || ref.Code != CodeClientZDRRequired {
+		t.Fatalf("CheckProjectTool(onlyNonZDR) = %+v, want 409 client_zdr_required", ref)
+	}
+
+	// ModelsOffered enforces p.accepts(m.Account, accounts) and capabilities.models[].zdr == false
+	// even when the primary account of the installation is ZDR.
+	offeredZDR := ModelsOffered(ModelsFor(keptZDR), keptZDR, accounts, clientProject, true)
+	for _, m := range offeredZDR {
+		if m.Account == "openrouter" {
+			t.Fatalf("ModelsOffered(ClientZDR) leaked non-ZDR secondary account model: %+v", m)
+		}
+		if m.ID == "deepseek-v4.1-flash-free" {
+			t.Fatalf("ModelsOffered(ClientZDR) leaked zdr=false model: %+v", m)
+		}
+	}
+
+	// Supervised secondary account model must be excluded from ModelsOffered under NoSupervised.
+	baseWithSupervised := append(ModelsFor(keptUnsup), AvailableModel{
+		ID: "openai/gpt-5.3", Rank: StandardRank, Account: "openai", Tool: "opencode",
+	})
+	for _, m := range ModelsOffered(baseWithSupervised, keptUnsup, accounts, closed, false) {
+		if m.Account == "openai" {
+			t.Fatalf("ModelsOffered(NoSupervised) leaked supervised secondary account model: %+v", m)
+		}
+	}
+
+	// CheckProjectTool / CheckProjectModel coherence on multi-account installations.
+	if ref := CheckProjectTool(clientProject, "opencode", insts, accounts); ref != nil {
+		t.Fatalf("CheckProjectTool(ClientZDR, opencode) refused tool with ZDR primary: %+v", ref)
+	}
+	if ref := CheckProjectModel(clientProject, "opencode", "opencode/big-pickle", insts, accounts); ref != nil {
+		t.Fatalf("CheckProjectModel(ClientZDR, opencode/big-pickle) = %+v, want nil", ref)
+	}
+	if ref := CheckProjectModel(clientProject, "opencode", "opencode/deepseek-v4.1-flash-free", insts, accounts); ref == nil || ref.Code != CodeClientZDRRequired {
+		t.Fatalf("CheckProjectModel(ClientZDR, zdr=false model) = %+v, want 409 client_zdr_required", ref)
+	}
+	if ref := CheckProjectModel(clientProject, "opencode", OpenRouterFreeRouter, insts, accounts); ref == nil || ref.Code != CodeClientZDRRequired {
+		t.Fatalf("CheckProjectModel(ClientZDR, %s) = %+v, want 409 client_zdr_required", OpenRouterFreeRouter, ref)
+	}
+	// Explicit provider-prefixed out-of-grid model on an installation without hydrated Accounts.
+	unhydrated := []Installation{{ID: 102, MachineID: 10, Tool: "opencode", ToolAccountID: &primaryID}}
+	if ref := CheckProjectModel(clientProject, "opencode", "openrouter/meta/muse-ember-1.1:free", unhydrated, accounts); ref == nil || ref.Code != CodeClientZDRRequired {
+		t.Fatalf("CheckProjectModel(ClientZDR, unhydrated prefixed model) = %+v, want 409 client_zdr_required", ref)
+	}
+	if ref := CheckProjectModel(closed, "opencode", "openai/gpt-5.3", unhydrated, accounts); ref == nil || ref.Code != CodeSupervisedRefused {
+		t.Fatalf("CheckProjectModel(NoSupervised, unhydrated prefixed model) = %+v, want 409 supervised_refused", ref)
+	}
+	if !NeedsZDRModel(clientProject, "opencode", "", insts, accounts) {
+		t.Fatal("NeedsZDRModel must require explicit model when installation has a non-ZDR secondary account")
+	}
+	if ref := CheckProjectModel(clientProject, "opencode", "auto", insts, accounts); ref == nil || ref.Code != CodeClientZDRRequired {
+		t.Fatalf("CheckProjectModel(ClientZDR, auto) = %+v, want 409 client_zdr_required", ref)
+	}
+
+	if ref := CheckProjectTool(closed, "opencode", insts, accounts); ref != nil {
+		t.Fatalf("CheckProjectTool(NoSupervised, opencode) refused tool with unsupervised primary: %+v", ref)
+	}
+	if ref := CheckProjectModel(closed, "opencode", "opencode/big-pickle", insts, accounts); ref != nil {
+		t.Fatalf("CheckProjectModel(NoSupervised, opencode/big-pickle) = %+v, want nil", ref)
+	}
+	if ref := CheckProjectModel(closed, "opencode", "openai/gpt-5.3", insts, accounts); ref == nil || ref.Code != CodeSupervisedRefused {
+		t.Fatalf("CheckProjectModel(NoSupervised, openai/gpt-5.3) = %+v, want 409 supervised_refused", ref)
+	}
+	if ref := CheckProjectModel(closed, "opencode", "auto", insts, accounts); ref == nil || ref.Code != CodeSupervisedRefused {
+		t.Fatalf("CheckProjectModel(NoSupervised, auto) = %+v, want 409 supervised_refused", ref)
 	}
 }
 

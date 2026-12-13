@@ -156,3 +156,116 @@ func TestCreditFailoverUsesDeclaredModelIDs(t *testing.T) {
 		})
 	}
 }
+
+type failoverMarkedProjectRepo struct {
+	*failoverStubWorkerRepo
+	project domain.ProjectIndexRepo
+}
+
+func (r *failoverMarkedProjectRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
+	return domain.NewProjectIndex(
+		[]domain.ProjectIndexRepo{r.project},
+		nil, nil,
+		[]domain.ProjectIndexPresence{{RepositoryID: r.project.ID, MachineID: 5, Path: "/srv/repo"}},
+	), nil
+}
+
+func (r *failoverMarkedProjectRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
+	return domain.SessionProjectInput{CWD: "/srv/repo", MachineID: 5}, nil
+}
+
+func (r *failoverMarkedProjectRepo) ListInventoryChoicesByMachine(context.Context, int64) ([]domain.InventoryChoice, error) {
+	return []domain.InventoryChoice{
+		{
+			MachineID: 5,
+			Kind:      domain.ChoiceKindRepository,
+			Key:       "/srv/repo",
+			State:     domain.ChoiceStateConfirmed,
+		},
+		{
+			MachineID: 5,
+			Kind:      domain.ChoiceKindRepositoryZDR,
+			Key:       "/srv/repo",
+			State:     domain.ChoiceStateExcluded,
+		},
+	}, nil
+}
+
+func TestCreditFailoverMultiAccountRespectsProjectMarks(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	primaryID := int64(10)
+
+	for _, tc := range []struct {
+		name       string
+		project    domain.ProjectIndexRepo
+		wantTool   string
+		wantModel  string
+		wantAlerts int
+	}{
+		{
+			name:      "unmarked project switches to secondary account OpenRouterFreeRouter",
+			project:   domain.ProjectIndexRepo{ID: 3, CanonicalKey: "plain/site", DisplayName: "Plain site"},
+			wantTool:  "opencode",
+			wantModel: domain.OpenRouterFreeRouter,
+		},
+		{
+			name:       "ClientZDR rejects non-ZDR secondary account on ZDR-primary installation",
+			project:    domain.ProjectIndexRepo{ID: 1, CanonicalKey: "client/site", DisplayName: "Client site", ClientZDR: true},
+			wantAlerts: 2,
+		},
+		{
+			name:       "NoSupervised rejects supervised secondary account on unsupervised-primary installation",
+			project:    domain.ProjectIndexRepo{ID: 2, CanonicalKey: "home/site", DisplayName: "Home site", NoSupervised: true},
+			wantAlerts: 2,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, eph := failoverScenario(now)
+			repo.creditSess[1][0].Model = "claude-sonnet-5-5"
+			full, room := 100.0, 5.0
+			repo.accounts[1] = []domain.ToolAccount{
+				{ID: 1, OwnerUserID: 1, Provider: "anthropic", Type: "subscription", Key: "a1", ZDR: domain.ZDRMarkYes},
+				{ID: 10, OwnerUserID: 1, Provider: "opencode", Type: "subscription", Key: "oc1", ZDR: domain.ZDRMarkYes, Supervised: false},
+				{ID: 11, OwnerUserID: 1, Provider: "openrouter", Type: "subscription", Key: "or1", ZDR: domain.ZDRMarkNo, Supervised: true},
+			}
+			repo.quotas[1] = []domain.QuotaWindow{
+				{ToolAccountID: 1, WindowName: "5h", Utilization: &full, MeasuredAt: now},
+				{ToolAccountID: 10, WindowName: "5h", Utilization: &full, MeasuredAt: now},
+				{ToolAccountID: 11, WindowName: "5h", Utilization: &room, MeasuredAt: now},
+			}
+			repo.installations[1] = []domain.Installation{{
+				ID:            11,
+				MachineID:     5,
+				Tool:          "opencode",
+				ToolAccountID: &primaryID,
+				Capabilities:  json.RawMessage(`{"state":"confirmed","repositories":[{"name":"repo","path":"/srv/repo"}],"models":["opencode/big-pickle","` + domain.OpenRouterFreeRouter + `"]}`),
+				Accounts: []domain.InstallationAccount{
+					{InstallationID: 11, ToolAccountID: 10, Models: []byte(`["opencode/big-pickle"]`)},
+					{InstallationID: 11, ToolAccountID: 11, Models: []byte(`["` + domain.OpenRouterFreeRouter + `"]`)},
+				},
+			}}
+			worker := &failoverMarkedProjectRepo{failoverStubWorkerRepo: repo, project: tc.project}
+			svc := NewWorkerService(failoverStubTx{}, worker, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+			if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+				t.Fatalf("RunCreditFailoverTick: %v", err)
+			}
+			var params map[string]any
+			if len(repo.actions) > 0 {
+				if err := json.Unmarshal(repo.actions[0].Parameters, &params); err != nil {
+					t.Fatalf("unmarshal spawn params: %v", err)
+				}
+			}
+			gotTool, _ := params["tool"].(string)
+			gotModel, _ := params["model"].(string)
+			if gotTool != tc.wantTool || gotModel != tc.wantModel || len(repo.handoffs) != len(repo.actions) {
+				t.Fatalf("successor %q/%q with %d actions and %d handoffs, want %q/%q",
+					gotTool, gotModel, len(repo.actions), len(repo.handoffs), tc.wantTool, tc.wantModel)
+			}
+			if repo.sysMsgs != tc.wantAlerts {
+				t.Fatalf("alerts = %d, want %d", repo.sysMsgs, tc.wantAlerts)
+			}
+		})
+	}
+}
