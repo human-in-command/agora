@@ -67,6 +67,43 @@ test('shownAccounts: a bare account of a measured provider stays, it is the one 
   assert.deepEqual(shown.map((c) => c.id), ['anthropic', 'anthropic-local']);
 });
 
+test('shownAccounts: hides unbound orphan duplicates when provider has an active machine-bound account (#515)', () => {
+  // Even when the orphan carries a quota and belongs to a known provider, the active
+  // machine-bound account wins and the duplicate ghost card is hidden.
+  const orphanWithQuota = account('xai', {
+    id: 'xai-legacy',
+    filling_known: true,
+    quotas: [{ window: '5h', utilization: 100, source: 'out_of_credit' }],
+  });
+  const active = onMachine('xai', { id: 'xai-active', filling_known: true });
+  const other = onMachine('anthropic', { id: 'anthropic-active', filling_known: true });
+  assert.deepEqual(
+    shownAccounts([orphanWithQuota, active, other]).map((c) => c.id),
+    ['xai-active', 'anthropic-active'],
+  );
+
+  // Single-provider owner: duplicate orphan is still hidden beside the active machine-bound card.
+  assert.deepEqual(
+    shownAccounts([orphanWithQuota, active]).map((c) => c.id),
+    ['xai-active'],
+  );
+
+  // A suspended unbound account stays visible so the owner can inspect or resume it.
+  const suspendedOrphan = account('xai', { id: 'xai-suspended', suspended: true });
+  assert.deepEqual(
+    shownAccounts([orphanWithQuota, suspendedOrphan, active]).map((c) => c.id),
+    ['xai-suspended', 'xai-active'],
+  );
+
+  // When the only machine-bound account is suspended, there is no active machine-bound
+  // account for that provider, so an unbound row with a quota is not dropped.
+  const suspendedActive = onMachine('xai', { id: 'xai-bound-suspended', suspended: true });
+  assert.deepEqual(
+    shownAccounts([orphanWithQuota, suspendedActive, other]).map((c) => c.id),
+    ['xai-legacy', 'xai-bound-suspended', 'anthropic-active'],
+  );
+});
+
 test('quotaUnmeasured: an unknown filling that nothing ever measured, nothing else', () => {
   assert.equal(quotaUnmeasured(onMachine('xai')), true);
   // a reading came: the card shows it, and a failing read warns

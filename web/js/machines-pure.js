@@ -44,15 +44,24 @@ export function isLocalAccount(c) {
  * server knows how to read (`filling_known`), every local provider account, and every
  * account that is really there even though nothing measures it — declared on a machine, read
  * once, or suspended: its owner sets its marks, its levels and its suspension on its card.
+ * When a provider already has an active machine-bound account, unbound non-suspended orphan
+ * rows for that provider are omitted even if they carry a quota or belong to a known provider,
+ * so duplicate ghost cards do not appear while keeping database history intact.
  * Only a bare row stays out: declared on no machine, never read, not suspended (a provider
  * Agora never picks by itself and that has nothing to show). The only subscription of its
  * owner always shows.
  */
 export function shownAccounts(accounts) {
   const all = accounts || [];
-  if (new Set(all.map((c) => c.provider)).size <= 1) return all;
-  const known = new Set(all.filter((c) => c.filling_known !== false).map((c) => c.provider));
-  return all.filter((c) => known.has(c.provider) || isLocalAccount(c)
+  const boundProviders = new Set(
+    all.filter((c) => c && c.suspended !== true && (c.machines || []).length > 0)
+      .map((c) => c.provider),
+  );
+  const deduped = all.filter((c) => !(c && boundProviders.has(c.provider)
+    && (c.machines || []).length === 0 && c.suspended !== true));
+  if (new Set(deduped.map((c) => c.provider)).size <= 1) return deduped;
+  const known = new Set(deduped.filter((c) => c.filling_known !== false).map((c) => c.provider));
+  return deduped.filter((c) => known.has(c.provider) || isLocalAccount(c)
     || (c.machines || []).length > 0 || (c.quotas || []).length > 0 || c.suspended === true);
 }
 

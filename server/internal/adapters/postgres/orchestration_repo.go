@@ -197,7 +197,23 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 		LEFT JOIN tool_account_choices taap
 		       ON taap.tool_account_id = ta.id AND taap.kind = 'auto_pick'
 		WHERE ta.owner_user_id = $1 AND lower(ta.provider) = lower($2)
-		ORDER BY ta.id ASC
+		ORDER BY
+			CASE WHEN EXISTS (
+				SELECT 1
+				FROM installations i
+				JOIN machines m ON m.id = i.machine_id
+				WHERE m.retired_at IS NULL
+				  AND (
+					  i.tool_account_id = ta.id
+					  OR EXISTS (
+						  SELECT 1
+						  FROM installation_accounts ia
+						  WHERE ia.installation_id = i.id
+						    AND ia.tool_account_id = ta.id
+					  )
+				  )
+			) THEN 0 ELSE 1 END ASC,
+			ta.id ASC
 		LIMIT 1
 	`, ownerUserID, provider).Scan(
 		&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,

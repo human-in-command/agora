@@ -3202,16 +3202,7 @@ func (s *OrchestrationService) ReportOutOfCredit(ctx context.Context, actor doma
 	resetsAt := domain.OutOfCreditResetsAt(in.ResetsAt, now)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		acc, err := s.repo.GetToolAccountByOwnerAndProvider(txCtx, actor.UserID, prov)
-		if errors.Is(err, domain.ErrNotFound) {
-			acc, err = s.repo.UpsertToolAccount(txCtx, domain.ToolAccount{
-				OwnerUserID: actor.UserID,
-				Provider:    prov,
-				Label:       prov,
-				Type:        "subscription",
-				Key:         prov + ":default",
-			})
-		}
+		acc, err := s.resolveOutOfCreditToolAccount(txCtx, actor, prov, in.Tool)
 		if err != nil {
 			return err
 		}
@@ -3254,6 +3245,83 @@ func (s *OrchestrationService) ReportOutOfCredit(ctx context.Context, actor doma
 		AutoSwitchEnabled: autoSwitch,
 		FailoverEligible:  autoSwitch && eligible,
 	}, nil
+}
+
+// resolveOutOfCreditToolAccount resolves the target tool account for an
+// out-of-credit event with strict precedence:
+//  1. An account bound to the reporting active (non-retired) machine's
+//     installations (preferring an installation matching tool, if supplied);
+//  2. Otherwise, an account for the same provider bound to at least one active
+//     machine (via GetToolAccountByOwnerAndProvider);
+//  3. Otherwise, an unbound legacy/orphan account for that provider, or a newly
+//     created default account when none exists.
+func (s *OrchestrationService) resolveOutOfCreditToolAccount(ctx context.Context, actor domain.Actor, prov, tool string) (domain.ToolAccount, error) {
+	if _, retired, err := s.repo.GetMachineOwnership(ctx, actor.MachineID); err == nil && !retired {
+		if insts, instErr := s.repo.ListInstallationsByMachine(ctx, actor.MachineID); instErr == nil && len(insts) > 0 {
+			if accounts, accErr := s.repo.ListToolAccountsByOwner(ctx, actor.UserID); accErr == nil && len(accounts) > 0 {
+				if acc, ok := pickMachineBoundToolAccount(insts, accounts, prov, tool); ok {
+					return acc, nil
+				}
+			}
+		}
+	}
+	acc, err := s.repo.GetToolAccountByOwnerAndProvider(ctx, actor.UserID, prov)
+	if errors.Is(err, domain.ErrNotFound) {
+		return s.repo.UpsertToolAccount(ctx, domain.ToolAccount{
+			OwnerUserID: actor.UserID,
+			Provider:    prov,
+			Label:       prov,
+			Type:        "subscription",
+			Key:         prov + ":default",
+		})
+	}
+	return acc, err
+}
+
+func pickMachineBoundToolAccount(insts []domain.Installation, accounts []domain.ToolAccount, prov, tool string) (domain.ToolAccount, bool) {
+	byID := make(map[int64]domain.ToolAccount, len(accounts))
+	for _, a := range accounts {
+		if strings.EqualFold(strings.TrimSpace(a.Provider), prov) {
+			byID[a.ID] = a
+		}
+	}
+	if len(byID) == 0 {
+		return domain.ToolAccount{}, false
+	}
+
+	matchInstallation := func(inst domain.Installation) (domain.ToolAccount, bool) {
+		if inst.ToolAccountID != nil && *inst.ToolAccountID > 0 {
+			if acc, ok := byID[*inst.ToolAccountID]; ok {
+				return acc, true
+			}
+		}
+		for _, ia := range inst.Accounts {
+			if ia.ToolAccountID > 0 {
+				if acc, ok := byID[ia.ToolAccountID]; ok {
+					return acc, true
+				}
+			}
+		}
+		return domain.ToolAccount{}, false
+	}
+
+	normTool := domain.NormalizeToolAlias(strings.TrimSpace(tool))
+	if normTool != "" {
+		for _, inst := range insts {
+			if !strings.EqualFold(domain.NormalizeToolAlias(inst.Tool), normTool) {
+				continue
+			}
+			if acc, ok := matchInstallation(inst); ok {
+				return acc, true
+			}
+		}
+	}
+	for _, inst := range insts {
+		if acc, ok := matchInstallation(inst); ok {
+			return acc, true
+		}
+	}
+	return domain.ToolAccount{}, false
 }
 
 // GetUIModelSelection builds the arbitration preview for GET /api/v3/ui/model-selection.
