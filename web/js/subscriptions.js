@@ -431,24 +431,43 @@ function scrollToCard(cardId) {
   target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
 }
 
-/** Summary table at the top of Subscriptions: levels (rows) × active subscriptions (columns). */
+/** Summary table at the top of Subscriptions: levels (rows) × subscriptions (columns). */
 function levelSummaryTable(accounts, view) {
   if (!view || !Array.isArray(view.models)) return null;
   const matrix = levelMatrix(accounts, view.models);
   if (!matrix.columns.length) return null;
+  const colStatus = (col) => (col.suspended
+    ? { tag: tp('forfaits.suspended_tag'), cls: 'is-suspended' }
+    : col.manualOnly
+      ? { tag: tp('forfaits.manual_tag'), cls: 'is-manual' }
+      : null);
+  const colStateClass = (col) => (col.suspended
+    ? ' is-suspended is-inactive'
+    : col.manualOnly ? ' is-manual is-inactive' : '');
   const colBtn = (col) => {
     const titleText = col.displayLabel || col.label;
-    const label = tp('abonnements.matrix_goto', { nom: titleText });
-    const b = h('button', { type: 'button', class: 'sp-matrix-head-btn', title: label, 'aria-label': label, text: titleText });
+    const st = colStatus(col);
+    const gotoLabel = tp('abonnements.matrix_goto', { nom: titleText });
+    const ariaLabel = st ? `${titleText} (${st.tag}) — ${gotoLabel}` : gotoLabel;
+    const b = h('button', {
+      type: 'button',
+      class: `sp-matrix-head-btn${colStateClass(col)}`,
+      title: ariaLabel,
+      'aria-label': ariaLabel,
+    },
+    h('span', { class: 'sp-matrix-col-name', text: titleText }),
+    st ? h('span', { class: `sp-matrix-badge ${st.cls}`, text: st.tag }) : null);
     b.addEventListener('click', () => scrollToCard(col.cardId));
     return b;
   };
   const cellBtn = (cell, col, row) => {
     const detail = cell.empty ? tp('abonnements.no_model') : cell.text;
-    const label = `${col.label} · ${row.label}: ${detail} — ${tp('abonnements.matrix_goto', { nom: col.label })}`;
+    const st = colStatus(col);
+    const colDesc = st ? `${col.label} (${st.tag})` : col.label;
+    const label = `${colDesc} · ${row.label}: ${detail} — ${tp('abonnements.matrix_goto', { nom: col.label })}`;
     const b = h('button', {
       type: 'button',
-      class: `sp-matrix-cell-btn${cell.empty ? ' is-empty' : ''}${cell.own ? ' is-own' : ''}`,
+      class: `sp-matrix-cell-btn${cell.empty ? ' is-empty' : ''}${cell.own ? ' is-own' : ''}${colStateClass(col)}`,
       title: tp('abonnements.matrix_goto', { nom: col.label }),
       'aria-label': label,
       text: cell.text,
@@ -464,12 +483,15 @@ function levelSummaryTable(accounts, view) {
         h('thead', null,
           h('tr', null,
             h('th', { scope: 'col', class: 'sp-matrix-lv-h', text: tp('abonnements.matrix_level') }),
-            matrix.columns.map((col) => h('th', { scope: 'col', class: 'sp-matrix-col' }, colBtn(col))))),
+            matrix.columns.map((col) => h('th', { scope: 'col', class: `sp-matrix-col${colStateClass(col)}` }, colBtn(col))))),
         h('tbody', null,
           matrix.rows.map((row) => h('tr', null,
             h('th', { scope: 'row', class: 'sp-matrix-lv', text: row.label }),
-            row.cells.map((cell, i) => h('td', { class: `sp-matrix-cell${cell.empty ? ' is-empty' : ''}` },
-              cellBtn(cell, matrix.columns[i], row)))))))));
+            row.cells.map((cell, i) => {
+              const col = matrix.columns[i];
+              return h('td', { class: `sp-matrix-cell${cell.empty ? ' is-empty' : ''}${colStateClass(col)}` },
+                cellBtn(cell, col, row));
+            })))))));
 }
 
 /** "Next launch: Google": what the weights lead to, right now, at the standard level. */
