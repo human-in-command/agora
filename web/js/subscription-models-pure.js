@@ -160,7 +160,15 @@ export function localAccountStatus(account) {
     slotsUsed = Math.min(slotsMax, anyReportedAvail ? Math.max(slotsUsed, activeSessions) : activeSessions);
   }
 
-  const online = bindings.filter((ia) => ia.available === true && String(ia.status || '').toLowerCase() !== 'offline');
+  // A saturated local endpoint reports available: false alongside status: 'busy' (or status: 'ready'
+  // with 0 available slots); keep it online so it renders as Busy instead of Offline.
+  const online = bindings.filter((ia) => {
+    const st = String(ia.status || '').toLowerCase();
+    if (st === 'offline') return false;
+    if (st === 'busy' || ia.available === true) return true;
+    return st === 'ready' && ia.available_slots != null
+      && Number.isFinite(Number(ia.available_slots)) && Number(ia.available_slots) <= 0;
+  });
   let state = 'offline';
   if (online.length > 0) {
     const free = online.filter((ia) => {
