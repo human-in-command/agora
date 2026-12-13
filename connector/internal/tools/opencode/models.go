@@ -5,16 +5,17 @@ package opencode
 // The OpenRouter account of this machine is a key capped at $0: a paid model is
 // refused by OpenRouter itself (HTTP 403, "Key limit exceeded"). The connector
 // adds its own guard so that a spawn never even asks for one: an `openrouter/…`
-// identifier must be a `:free` variant, at spawn and on each turn. The guard is
-// keyed by the model's provider, whatever account this installation draws on.
+// identifier must be a `:free` variant or the Free Models Router (FreeRouter),
+// at spawn and on each turn. The guard is keyed by the model's provider,
+// whatever account this installation draws on.
 //
 // The catalog is read from `opencode models <provider> --verbose` (measured on
 // 1.19.6), the provider wired by the connector from the account this
 // installation draws on (default: openrouter): for each model, a line
 // `provider/<id>` followed by its JSON object (`cost`, `limit.context`,
-// `capabilities.toolcall`). For the zero-cost provider only `:free` models at
-// zero announced cost are offered. The machine configuration (`modeles`)
-// replaces the CLI catalogue when it is set.
+// `capabilities.toolcall`). For the zero-cost provider only the `:free` models
+// and the router, all at zero announced cost, are offered. The machine
+// configuration (`modeles`) replaces the CLI catalogue when it is set.
 
 import (
 	"encoding/json"
@@ -30,28 +31,39 @@ import (
 )
 
 const (
-	// FreeProvider: the provider whose models must be `:free`.
+	// FreeProvider: the provider whose models must be free (see freeModel).
 	FreeProvider = "openrouter"
 	freeSuffix   = ":free"
+	// FreeRouter: OpenRouter's Free Models Router, an exact identifier (it ends
+	// with "/free", not with the suffix). Each request goes to a free model
+	// available at call time, so a level given to it does not go stale as one
+	// given to a `:free` model does when that model leaves the free tier.
+	FreeRouter = FreeProvider + "/" + FreeProvider + "/free"
 
 	modelsFreshness = 6 * time.Hour
 	modelsRetry     = 5 * time.Minute
 )
+
+// freeModel reports whether id is what the zero-cost account may ask of
+// OpenRouter: a `:free` variant, or the Free Models Router.
+func freeModel(id string) bool {
+	return strings.HasSuffix(id, freeSuffix) || id == FreeRouter
+}
 
 // modelRe: `provider/model`, as `--model` takes it (the model may itself carry
 // slashes and a `:variant`).
 var modelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,39}/[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,98}$`)
 
 // ModelAllowed (pure): nil if the model can be asked of OpenCode — readable,
-// and a `:free` variant when it is served by OpenRouter.
+// and free (a `:free` variant or the router) when it is served by OpenRouter.
 func ModelAllowed(model string) error {
 	if !modelRe.MatchString(model) || len(model) > 100 {
 		return fmt.Errorf("unreadable model %q for opencode (expected provider/model)", model)
 	}
-	provider, rest, _ := strings.Cut(model, "/")
-	if provider == FreeProvider && !strings.HasSuffix(rest, freeSuffix) {
-		return fmt.Errorf("model %q refused: only OpenRouter %s models are allowed (key capped at $0)",
-			model, freeSuffix)
+	provider, _, _ := strings.Cut(model, "/")
+	if provider == FreeProvider && !freeModel(model) {
+		return fmt.Errorf("model %q refused: only OpenRouter %s models and %s are allowed (key capped at $0)",
+			model, freeSuffix, FreeRouter)
 	}
 	return nil
 }
@@ -73,9 +85,9 @@ type verboseModel struct {
 }
 
 // VerboseModels (pure): the free OpenRouter models of `opencode models
-// openrouter --verbose` — `:free`, zero cost, able to call tools — in a stable
-// order (the largest window first, then the identifier), contract.MaxModels at
-// most. The default is the first one.
+// openrouter --verbose` — `:free` or the router, zero cost, able to call tools
+// — in a stable order (the largest window first, then the identifier),
+// contract.MaxModels at most. The default is the first one.
 func VerboseModels(output string) []contract.CatalogModel {
 	return VerboseModelsFor(FreeProvider, output)
 }
@@ -84,8 +96,9 @@ func VerboseModels(output string) []contract.CatalogModel {
 // `opencode models <provider> --verbose`, able to call tools, in the same
 // stable order, contract.MaxModels at most; the default is the first. The
 // account's own rules stay keyed by the provider: for the zero-cost account
-// (FreeProvider) only `:free` variants at zero announced cost are offered;
-// another provider's catalogue is what the tool's own configuration serves.
+// (FreeProvider) only the `:free` variants and the router, at zero announced
+// cost, are offered; another provider's catalogue is what the tool's own
+// configuration serves.
 func VerboseModelsFor(provider, output string) []contract.CatalogModel {
 	if provider == "" {
 		provider = FreeProvider
@@ -120,7 +133,7 @@ func VerboseModelsFor(provider, output string) []contract.CatalogModel {
 		if !v.Capabilities.ToolCall {
 			continue
 		}
-		if freeOnly && (!strings.HasSuffix(id, freeSuffix) || v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0) {
+		if freeOnly && (!freeModel(id) || v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0) {
 			continue
 		}
 		seen[id] = true
