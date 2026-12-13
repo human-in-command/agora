@@ -31,6 +31,7 @@ import { shortAge, cutBound, heatAt, liveHeat, pulsePath, classifyThreads, cutOf
   lastSlice, live, livelinessState, mainThread, initials, barLevel, heatLevel,
   actorOrder, readingStep, longPeriod, recency, recencyAt, shrinkWindow, replayByStroke, axisMarkers, queryTokens, actorSeries, timelineSeries,
   withoutClosedThreads, withoutTerminated, listedSessions, drawnText, openClosedText, tokensTitle, tokensBySlice, replaySlice, liveliness,
+  sessionSubscriptionTool,
   } from './network-pure.js';
 import { waveDrawing } from './network-waves-pure.js';
 import { createRereadGate } from './change-pure.js';
@@ -1436,7 +1437,7 @@ function sheetSession(s) {
     kv(tp('net.kv_state'), statePill(state)),
     // a guard of the connector refuses to deliver to it.
     blockedText(s) ? kv(tp('net.kv_delivery'), blockedText(s).replace(/^(livraison |delivery )/i, ''), 'bloque') : null,
-    kv(tp('net.kv_host'), `${s.machine || '—'} · ${toolName(s.agent_type)}`),
+    kv(tp('net.kv_host'), [s.machine || '—', sessionSubscriptionTool(s) || toolName(s.agent_type)].filter(Boolean).join(' · ')),
     (s.liaisons || []).length ? kv(tp('net.kv_liaison'), s.liaisons.map((t) => teamLabel({ team: t })).join(', ')) : null,
     (s.model || s.level || (ui && ui.level))
       ? kv(tp('net.kv_model'), modelBadge(s.model, s.effort, s.level || (ui && ui.level)))

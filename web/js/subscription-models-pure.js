@@ -8,11 +8,15 @@
  * tested under node --test (tests/front/subscription-models.test.mjs).
  */
 
+import { tp } from './i18n-pure.js';
 import { modelName } from './levels-panel-pure.js';
 import { COGNITIVE_TIERS } from './model-selection-pure.js';
+import { OUTILS, subscriptionToolPair, toolDisplayName } from './outils.js';
+
+export { subscriptionToolPair, toolDisplayName };
 
 const keyOf = (m) => `${m.tool}|${m.model}`;
-const override = (m, rank) => ({ tool: m.tool, model_id: m.model, rank });
+const override = (m, rank) => ({ tool: m.tool, provider: m.provider || '', model_id: m.model, rank });
 const SHORT_NAME = { anthropic: 'Claude', zai: 'GLM' };
 const EM_DASH = '—';
 
@@ -27,9 +31,170 @@ export function subscriptionShortName(account, all) {
   return sameProvider && account.label ? `${name} · ${account.label}` : name;
 }
 
-/** The models of a provider, each with its key and its name, told apart from the others. */
-function modelsOf(models, provider) {
-  const mine = (models || []).filter((m) => m.provider === provider);
+/**
+ * Merges live details from GET /api/v3/ui/tool-accounts (`detailAccounts`) onto the accounts
+ * returned by GET /api/v3/machines (`accounts`). On multi-account installations (such as
+ * OpenCode carrying a primary account and a secondary local account), the server attaches the
+ * installation only under its primary account while `inst.accounts[]` names every bound
+ * `tool_account_id`: each installation is indexed under both its owning account AND every
+ * `ia.tool_account_id` in `inst.accounts`, deduplicated by `inst.id`.
+ */
+export function mergeAccountDetails(accounts, detailAccounts) {
+  const base = Array.isArray(accounts) ? accounts : [];
+  const details = Array.isArray(detailAccounts) ? detailAccounts : [];
+  if (!details.length) return base;
+
+  const byId = new Map();
+  const instsByAccId = new Map();
+  const addInst = (accId, inst) => {
+    if (accId == null || !inst) return;
+    let bucket = instsByAccId.get(accId);
+    if (!bucket) {
+      bucket = { seen: new Set(), list: [] };
+      instsByAccId.set(accId, bucket);
+    }
+    const dedupKey = inst.id != null ? `id:${inst.id}` : inst;
+    if (bucket.seen.has(dedupKey)) return;
+    bucket.seen.add(dedupKey);
+    bucket.list.push(inst);
+  };
+
+  for (const d of details) {
+    if (!d) continue;
+    if (d.id != null) byId.set(d.id, d);
+    for (const inst of d.installations || []) {
+      if (!inst) continue;
+      if (d.id != null) addInst(d.id, inst);
+      if (inst.tool_account_id != null) addInst(inst.tool_account_id, inst);
+      for (const ia of inst.accounts || []) {
+        if (ia && ia.tool_account_id != null) addInst(ia.tool_account_id, inst);
+      }
+    }
+  }
+
+  return base.map((c) => {
+    if (!c) return c;
+    const extra = byId.get(c.id);
+    const indexed = instsByAccId.get(c.id);
+    const installations = indexed && indexed.list.length
+      ? indexed.list
+      : (extra && extra.installations) || c.installations;
+    if (!extra && !installations) return c;
+    return {
+      ...c,
+      installations,
+      active_sessions: extra && extra.active_sessions !== undefined ? extra.active_sessions : c.active_sessions,
+      idle_sessions: extra && extra.idle_sessions !== undefined ? extra.idle_sessions : c.idle_sessions,
+      billing_tier: (extra && extra.billing_tier) || c.billing_tier,
+      preferred_tool: extra && extra.preferred_tool !== undefined ? extra.preferred_tool : c.preferred_tool,
+      auto_pick: extra && extra.auto_pick !== undefined ? extra.auto_pick : c.auto_pick,
+    };
+  });
+}
+
+/**
+ * Options for the "Tool used" selector on a subscription card: Automatic first, then tools
+ * observed on the account's machines/installations, then all remaining connectable CLI tools.
+ */
+export function accountToolOptions(account) {
+  const seen = new Set();
+  const ordered = [];
+  const push = (t) => {
+    const key = String(t || '').trim();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    ordered.push(key);
+  };
+  if (account) {
+    if (account.preferred_tool) push(account.preferred_tool);
+    for (const m of account.machines || []) {
+      for (const t of m.tools || []) push(t);
+    }
+    for (const inst of account.installations || []) {
+      if (inst && inst.tool) push(inst.tool);
+    }
+  }
+  for (const [key, meta] of Object.entries(OUTILS)) {
+    if (meta && meta.fournisseur && key !== 'cursor-ide') push(key);
+  }
+  return [
+    { value: '', label: tp('abonnements.tool_default') },
+    ...ordered.map((value) => ({ value, label: toolDisplayName(value) })),
+  ];
+}
+
+/**
+ * Live readiness state (`ready` | `cold` | `busy` | `offline`) and slot occupancy
+ * (`X/Y slots`) for a local inference provider account. Returns null for non-local accounts.
+ */
+export function localAccountStatus(account) {
+  if (!account || (account.type !== 'local' && account.billing_tier !== 'local')) return null;
+  const bindings = [];
+  if (Array.isArray(account.local_bindings)) {
+    for (const b of account.local_bindings) if (b) bindings.push(b);
+  } else {
+    for (const inst of account.installations || []) {
+      for (const ia of (inst && inst.accounts) || []) {
+        if (!ia) continue;
+        if (account.id == null || ia.tool_account_id === account.id) bindings.push(ia);
+      }
+    }
+  }
+  let slotsMax = 0;
+  let slotsUsed = 0;
+  let anyReportedAvail = false;
+  for (const ia of bindings) {
+    const max = ia.max_slots != null ? Number(ia.max_slots) : 0;
+    if (!Number.isFinite(max) || max <= 0) continue;
+    slotsMax += max;
+    if (ia.available_slots != null && Number.isFinite(Number(ia.available_slots))) {
+      anyReportedAvail = true;
+      const avail = Math.max(0, Math.min(max, Number(ia.available_slots)));
+      slotsUsed += max - avail;
+    }
+  }
+  const activeSessions = account.active_sessions != null && Number.isFinite(Number(account.active_sessions))
+    ? Math.max(0, Number(account.active_sessions))
+    : 0;
+  if (slotsMax > 0) {
+    slotsUsed = Math.min(slotsMax, anyReportedAvail ? Math.max(slotsUsed, activeSessions) : activeSessions);
+  }
+
+  const online = bindings.filter((ia) => ia.available === true && String(ia.status || '').toLowerCase() !== 'offline');
+  let state = 'offline';
+  if (online.length > 0) {
+    const free = online.filter((ia) => {
+      const st = String(ia.status || '').toLowerCase();
+      if (st === 'busy') return false;
+      if (ia.available_slots != null && Number(ia.available_slots) <= 0) return false;
+      if (slotsMax > 0 && slotsUsed >= slotsMax) return false;
+      return true;
+    });
+    if (free.length === 0) state = 'busy';
+    else if (free.some((ia) => ia.warm !== false)) state = 'ready';
+    else state = 'cold';
+  }
+  return {
+    state,
+    label: tp(`abonnements.local_${state}`),
+    slotsUsed,
+    slotsMax,
+    slotsText: slotsMax > 0 ? tp('abonnements.local_slots', { used: slotsUsed, max: slotsMax }) : '',
+    slotsAria: slotsMax > 0 ? tp('abonnements.local_slots_aria', { used: slotsUsed, max: slotsMax }) : '',
+  };
+}
+
+/** Filters models to a `(provider, tool)` pair, falling back to all tools of `provider`. */
+function scopedModels(models, provider, tool = '') {
+  const allProv = (models || []).filter((m) => m.provider === provider);
+  if (!tool) return allProv;
+  const byTool = allProv.filter((m) => m.tool === tool);
+  return byTool.length ? byTool : allProv;
+}
+
+/** The models of a provider (optionally scoped to one tool), each with its key and name. */
+function modelsOf(models, provider, tool = '') {
+  const mine = scopedModels(models, provider, tool);
   const tools = new Set(mine.map((m) => m.tool));
   const names = mine.map((m) => `${modelName(m.model, m.effort)}${tools.size > 1 ? ` (${m.tool})` : ''}`);
   return mine.map((m, i) => ({ ...m, key: keyOf(m),
@@ -42,8 +207,8 @@ function modelsOf(models, provider) {
  * (`{rank, label, own}`); `options`, the models to choose from (`{key, name}`), those a level
  * takes first; `others`, how many run only when named.
  */
-export function levelRows(models, provider) {
-  const mine = modelsOf(models, provider);
+export function levelRows(models, provider, tool = '') {
+  const mine = modelsOf(models, provider, tool);
   const rows = [];
   const missing = [];
   for (const { rank, label } of COGNITIVE_TIERS) {
@@ -67,9 +232,9 @@ export function levelRows(models, provider) {
  * What to send so that the model `key` alone serves the level `rank` of a subscription; ''
  * for no model. A model serves one level: it leaves the one it served.
  */
-export function chooseModel(models, provider, rank, key) {
+export function chooseModel(models, provider, rank, key, tool = '') {
   const out = [];
-  for (const m of (models || []).filter((x) => x.provider === provider)) {
+  for (const m of scopedModels(models, provider, tool)) {
     if (keyOf(m) === key) out.push(override(m, m.default_rank === rank ? null : rank));
     else if (m.rank === rank) out.push(override(m, m.default_rank === rank || !m.default_rank ? 0 : null));
   }
@@ -77,9 +242,9 @@ export function chooseModel(models, provider, rank, key) {
 }
 
 /** What to send to give a level of a subscription back the models Agora ships for it. */
-export function restoreLevel(models, provider, rank) {
-  return (models || [])
-    .filter((m) => m.provider === provider && m.rank !== m.default_rank && (m.rank === rank || m.default_rank === rank))
+export function restoreLevel(models, provider, rank, tool = '') {
+  return scopedModels(models, provider, tool)
+    .filter((m) => m.rank !== m.default_rank && (m.rank === rank || m.default_rank === rank))
     .map((m) => override(m, null));
 }
 
@@ -93,22 +258,29 @@ export function levelMatrix(accounts, models) {
   const all = Array.isArray(accounts) ? accounts : [];
   const active = all.filter((c) => c && c.suspended !== true);
   if (!active.length) return { columns: [], rows: [] };
-  const columns = active.map((c) => ({
-    id: c.id,
-    provider: c.provider,
-    label: subscriptionShortName(c, all),
-    cardId: subscriptionCardId(c.id),
-  }));
-  const byProvider = new Map();
-  for (const c of active) {
-    if (!byProvider.has(c.provider)) byProvider.set(c.provider, modelsOf(models, c.provider));
+  const columns = active.map((c) => {
+    const label = subscriptionShortName(c, all);
+    const tool = c.preferred_tool || '';
+    return {
+      id: c.id,
+      provider: c.provider,
+      tool,
+      label,
+      displayLabel: subscriptionToolPair(label, tool),
+      cardId: subscriptionCardId(c.id),
+    };
+  });
+  const byScope = new Map();
+  for (const col of columns) {
+    const k = `${col.provider}|${col.tool}`;
+    if (!byScope.has(k)) byScope.set(k, modelsOf(models, col.provider, col.tool));
   }
   const rows = COGNITIVE_TIERS.map(({ rank, key, label }) => ({
     rank,
     key,
     label,
     cells: columns.map((col) => {
-      const mine = byProvider.get(col.provider) || [];
+      const mine = byScope.get(`${col.provider}|${col.tool}`) || [];
       const at = mine.filter((m) => m.rank === rank);
       const shown = at.find((m) => m.current) || at[0];
       if (!shown) {
