@@ -13,9 +13,10 @@ package providers
 // The plan (`free`, `plus`, `pro`…) is read from the claims of the login's ID
 // token when present; it is not a secret and is only an indication.
 //
-// Quotas are not read: Codex only reports rate limits inside a running
-// session, and nothing is measured without logging in. They are reported as
-// unknown, with the reason.
+// Quotas are read from the latest recent `account/rateLimits/updated`
+// notification reported by Codex in session (wired by the connector through
+// `SessionQuotas`). Without a recent measurement, the read reports that
+// nothing was measured rather than returning stale figures.
 
 import (
 	"crypto/sha256"
@@ -33,9 +34,10 @@ import (
 
 // OpenAI: the machine's ChatGPT account (Codex).
 type OpenAI struct {
-	conf   *pyjson.Object
-	home   string
-	getenv func(string) string
+	conf          *pyjson.Object
+	home          string
+	getenv        func(string) string
+	SessionQuotas func() *contract.Quotas
 }
 
 func newOpenAI(conf *pyjson.Object) *OpenAI {
@@ -47,12 +49,18 @@ func (*OpenAI) Label() string { return "OpenAI" }
 
 func (*OpenAI) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/account.quota.read":  "Codex reports rate limits only inside a running session; quota unknown without one",
 		"agora/account.models.list": "models are read by the codex tool adapter",
 	}
 }
 
-func (*OpenAI) AllMeans() map[string]contract.Means { return nil }
+func (*OpenAI) AllMeans() map[string]contract.Means {
+	return map[string]contract.Means{
+		"agora/account.quota.read": {
+			Via:         "Codex daemon (account/rateLimits/updated)",
+			Reliability: contract.Observed,
+		},
+	}
+}
 
 // authPath: Codex's login file (the section's `identifiants`, `$CODEX_HOME/auth.json`
 // or `~/.codex/auth.json`).
@@ -178,4 +186,38 @@ func (*OpenAI) Identifier(c contract.LocalAccount) string {
 	return s
 }
 
+// ReadQuotasCondition: contract.ReadsQuotas — ready only when the Codex
+// adapter holds a recent `account/rateLimits/updated` measurement.
+func (o *OpenAI) ReadQuotasCondition(contract.LocalAccount) string {
+	if o.SessionQuotas == nil {
+		return "no Codex session quota source"
+	}
+	if q := o.SessionQuotas(); q == nil || len(q.Windows) == 0 {
+		return "no recent Codex session rate limit reported"
+	}
+	return ""
+}
+
+// ReadQuotas: contract.ReadsQuotas — returns the rolling windows from the
+// latest recent Codex session rate-limit notification, or a Failure when
+// nothing recent was measured.
+func (o *OpenAI) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, error) {
+	if o.SessionQuotas == nil {
+		return nil, &contract.Failure{Reason: "no Codex session quota source"}
+	}
+	q := o.SessionQuotas()
+	if q == nil || len(q.Windows) == 0 {
+		return nil, &contract.Failure{Reason: "no recent Codex session rate limit reported"}
+	}
+	out := *q
+	if out.Plan == "" {
+		out.Plan, _ = c.Conf["plan"].(string)
+	}
+	if out.Reliability == "" {
+		out.Reliability = contract.Observed
+	}
+	return &out, nil
+}
+
 var _ contract.Provider = (*OpenAI)(nil)
+var _ contract.ReadsQuotas = (*OpenAI)(nil)

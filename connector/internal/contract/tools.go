@@ -302,6 +302,15 @@ type CredentialsPath interface {
 	CredentialsPath() string
 }
 
+// SessionQuotas: optional, plan quotas observed by a tool adapter in session
+// (Codex daemon `account/rateLimits/updated`), read by its provider adapter
+// (`OpenAI`). Resolved by the connector so `internal/providers` does not
+// import a tool adapter directly.
+type SessionQuotas interface {
+	Providers() []string
+	ReadSessionQuotas() *Quotas
+}
+
 // ToolFields: the fields a tool adds to the declaration body (POST
 // /api/v3/sessions, outside pause), named rather than set by side effect on a
 // JSON object. `Shell` is already formatted by the tool (base name,
