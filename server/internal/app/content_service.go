@@ -3580,7 +3580,9 @@ func (s *ContentService) WarnAgent(
 
 // WarnDeckEnd notifies the deck owner then each live block author, once per
 // agent, that the human finished the deck (decision tally included for decide
-// decks). It returns the names of the notified agents.
+// decks). For a multi-thread attached deck (!deck.IsOrigin), authors absent
+// from threadID are notified in deck.OriginThreadID. It returns the names of
+// the notified agents.
 func (s *ContentService) WarnDeckEnd(ctx context.Context, actor domain.Actor, threadID, deckID int64) ([]string, error) {
 	deck, err := s.repo.GetDeck(ctx, threadID, deckID, false)
 	if err != nil {
@@ -3596,6 +3598,53 @@ func (s *ContentService) WarnDeckEnd(ctx context.Context, actor domain.Actor, th
 		name, werr := s.WarnAgent(ctx, actor, threadID, rcp.AgentID, rcp.SessionID, func(who, subject string) string {
 			return domain.LineDeckDone(who, deck.ID, deck.Title, threadID, subject, tally)
 		})
+		if (werr != nil || name == "") && !deck.IsOrigin && deck.OriginThreadID > 0 && deck.OriginThreadID != threadID {
+			name, werr = s.WarnAgent(ctx, actor, deck.OriginThreadID, rcp.AgentID, rcp.SessionID, func(who, subject string) string {
+				return domain.LineDeckDone(who, deck.ID, deck.Title, deck.OriginThreadID, subject, tally)
+			})
+		}
+		if werr == nil && name != "" {
+			warned = append(warned, name)
+		}
+	}
+	return warned, nil
+}
+
+// WarnDeckFeedback notifies the deck owner then each live block author, once
+// per agent, that the human sent feedback on the deck. When
+// onlyAbsentFromThread is true, authors who already participate in threadID
+// (and therefore receive the thread wakeup) are skipped, while authors absent
+// from an attached thread (!deck.IsOrigin) are notified in deck.OriginThreadID.
+func (s *ContentService) WarnDeckFeedback(ctx context.Context, actor domain.Actor, threadID, deckID int64, onlyAbsentFromThread bool) ([]string, error) {
+	deck, err := s.repo.GetDeck(ctx, threadID, deckID, false)
+	if err != nil {
+		return nil, err
+	}
+	var warned []string
+	for _, rcp := range domain.ToWarnOfEnd(deck.OwnerAgent, deck.CreatedSession, deck.Blocks) {
+		var name string
+		var werr error
+		if onlyAbsentFromThread {
+			if deck.IsOrigin || deck.OriginThreadID <= 0 || deck.OriginThreadID == threadID {
+				continue
+			}
+			lines, lerr := s.repo.ListAgentThreadSessions(ctx, threadID, rcp.AgentID)
+			if lerr == nil && len(lines) > 0 {
+				continue
+			}
+			name, werr = s.WarnAgent(ctx, actor, deck.OriginThreadID, rcp.AgentID, rcp.SessionID, func(who, subject string) string {
+				return domain.LineDeckFeedback(who, deck.ID, deck.OriginThreadID, subject)
+			})
+		} else {
+			name, werr = s.WarnAgent(ctx, actor, threadID, rcp.AgentID, rcp.SessionID, func(who, subject string) string {
+				return domain.LineDeckFeedback(who, deck.ID, threadID, subject)
+			})
+			if (werr != nil || name == "") && !deck.IsOrigin && deck.OriginThreadID > 0 && deck.OriginThreadID != threadID {
+				name, werr = s.WarnAgent(ctx, actor, deck.OriginThreadID, rcp.AgentID, rcp.SessionID, func(who, subject string) string {
+					return domain.LineDeckFeedback(who, deck.ID, deck.OriginThreadID, subject)
+				})
+			}
+		}
 		if werr == nil && name != "" {
 			warned = append(warned, name)
 		}

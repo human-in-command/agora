@@ -521,7 +521,7 @@ func TestDeckUIActionsIntegration(t *testing.T) {
 		t.Fatalf("expected open human_state after send, got %v", hs)
 	}
 
-	// 4. Validate action resolves open human remarks.
+	// 4. Validate action keeps open human remarks unresolved and posts a system message with summary.
 	recValidate := call(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/decks/%d/feedback", threadID, deckID), opActor, map[string]any{
 		"action": "validate",
 	})
@@ -530,8 +530,13 @@ func TestDeckUIActionsIntegration(t *testing.T) {
 	}
 	var resolvedAt *time.Time
 	_ = pool.QueryRow(ctx, `SELECT resolved_at FROM block_remarks WHERE id = $1`, remID).Scan(&resolvedAt)
-	if resolvedAt == nil {
-		t.Fatalf("expected validate action to resolve open human remark %d", remID)
+	if resolvedAt != nil {
+		t.Fatalf("expected validate action to preserve open human remark %d (resolved_at IS NULL), got %v", remID, *resolvedAt)
+	}
+	var valResp map[string]any
+	_ = json.Unmarshal(recValidate.Body.Bytes(), &valResp)
+	if valResp["message_id"] == nil {
+		t.Fatalf("expected validate action with open remark to emit a system message, got %v", valResp)
 	}
 
 	// 5. Operator immediate correction on block + agent proposal GET/accept/reject.
