@@ -557,3 +557,51 @@ func TestEvaluateHandoffReturnAndCooldown(t *testing.T) {
 		t.Fatal("expected immediate end when idle")
 	}
 }
+
+func TestTruncateBreadcrumbLineMultiByteBoundaries(t *testing.T) {
+	// Each multi-byte character sits at rune 197, where a raw byte cut at
+	// 197 bytes (the former "line[:197] + ..." rule) would split it.
+	cases := []struct {
+		name string
+		char string
+	}{
+		{"accented letter", "é"},
+		{"em dash", "—"},
+		{"typographic apostrophe", "’"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			line := strings.Repeat("a", 196) + tc.char + strings.Repeat("b", 50)
+			got := TruncateBreadcrumbLine(line)
+			if !utf8.ValidString(got) {
+				t.Fatalf("truncated line is not valid UTF-8: %q", got)
+			}
+			if n := utf8.RuneCountInString(got); n != HandoffBreadcrumbMax {
+				t.Fatalf("truncated line has %d runes, want %d: %q", n, HandoffBreadcrumbMax, got)
+			}
+			if !strings.HasSuffix(got, "...") {
+				t.Fatalf("truncated line missing ellipsis: %q", got)
+			}
+			if !strings.Contains(got, tc.char) {
+				t.Fatalf("truncated line lost the boundary character %q: %q", tc.char, got)
+			}
+		})
+	}
+
+	// Short and exactly-at-limit lines are returned unchanged.
+	short := "Handoff requested by owner"
+	if got := TruncateBreadcrumbLine(short); got != short {
+		t.Fatalf("short line changed: %q", got)
+	}
+	exact := strings.Repeat("é", HandoffBreadcrumbMax)
+	if got := TruncateBreadcrumbLine(exact); got != exact {
+		t.Fatalf("at-limit line changed: %d runes", utf8.RuneCountInString(got))
+	}
+
+	// A line of multi-byte runes only (more bytes than the limit, runes at
+	// the limit plus more) keeps 197 runes plus the ellipsis.
+	long := TruncateBreadcrumbLine(strings.Repeat("é", 300))
+	if !utf8.ValidString(long) || utf8.RuneCountInString(long) != HandoffBreadcrumbMax || !strings.HasSuffix(long, "...") {
+		t.Fatalf("all-multi-byte truncation wrong: %q", long)
+	}
+}

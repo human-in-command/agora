@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
@@ -418,7 +419,8 @@ func providerDisplayLabel(provider string) string {
 		if provider == "" {
 			return ""
 		}
-		return strings.ToUpper(provider[:1]) + provider[1:]
+		first, size := utf8.DecodeRuneInString(provider)
+		return strings.ToUpper(string(first)) + provider[size:]
 	}
 }
 

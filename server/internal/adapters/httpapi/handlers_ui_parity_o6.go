@@ -4178,13 +4178,9 @@ func (rt *Router) handleUIAcceptInvitation(w http.ResponseWriter, r *http.Reques
 		if clientIP == "" {
 			clientIP = "127.0.0.1"
 		}
-		if len(clientIP) > 64 {
-			clientIP = clientIP[:64]
-		}
+		clientIP = domain.TruncateRunes(clientIP, 64)
 		ua := strings.TrimSpace(r.UserAgent())
-		if len(ua) > 200 {
-			ua = ua[:200]
-		}
+		ua = domain.TruncateRunes(ua, 200)
 		if _, err := tx.Exec(r.Context(), `
 			INSERT INTO ui_logins (at, ok, user_id, ip, origin, browser, new_ip, method)
 			VALUES ($1, TRUE, $2, $3, $4, $5, FALSE, 'code')

@@ -1567,9 +1567,7 @@ func (r *OrchestrationRepo) SetSessionAutoSuccessorExcluded(ctx context.Context,
 
 func (r *OrchestrationRepo) InsertSessionBreadcrumb(ctx context.Context, toAgent int64, toSession *int64, kind, line string, now time.Time) (int64, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	if len(line) > 200 {
-		line = line[:197] + "..."
-	}
+	line = domain.TruncateBreadcrumbLine(line)
 	var id int64
 	err := q.QueryRow(ctx, `
 		INSERT INTO breadcrumbs (to_agent, to_session, kind, line, created_at)

@@ -219,9 +219,7 @@ func (r *ContentRepo) EnsureHumanAgent(ctx context.Context, userID int64, login 
 	if len(name) < 2 {
 		name = fmt.Sprintf("user-%d", userID)
 	}
-	if len(name) > 63 {
-		name = name[:63]
-	}
+	name = domain.TruncateRunes(name, 63)
 
 	err = q.QueryRow(ctx, `
 		INSERT INTO agents (machine_id, agent_type, name, repo, user_id, created_at, last_seen_at)
@@ -244,9 +242,7 @@ func (r *ContentRepo) EnsureGuestAgent(ctx context.Context, ownerUserID int64, u
 	if len(uniqueName) < 2 {
 		uniqueName = "guest-user"
 	}
-	if len(uniqueName) > 63 {
-		uniqueName = uniqueName[:63]
-	}
+	uniqueName = domain.TruncateRunes(uniqueName, 63)
 	var agentID int64
 	err = q.QueryRow(ctx, `
 		INSERT INTO agents (machine_id, agent_type, name, repo, user_id, created_at, last_seen_at)
