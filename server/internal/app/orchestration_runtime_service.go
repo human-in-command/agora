@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"sort"
 	"strconv"
@@ -1736,10 +1737,11 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 		}
 
 		autoTriggered := false
-		if autoCfg.Enabled && autoCfg.Threshold > 0 &&
-			it.ContextUsed != nil && *it.ContextUsed >= autoCfg.Threshold &&
+		effectiveThreshold := domain.AutoHandoffEffectiveThreshold(autoCfg.Threshold, it.ContextMax)
+		if autoCfg.Enabled && effectiveThreshold > 0 &&
+			it.ContextUsed != nil && *it.ContextUsed >= effectiveThreshold &&
 			nature != "cumulative" && (mState == "" || mState == "ok") {
-			aboveCap := it.InTurn == nil || !*it.InTurn || float64(*it.ContextUsed) > float64(autoCfg.Threshold)*1.3
+			aboveCap := it.InTurn == nil || !*it.InTurn || float64(*it.ContextUsed) > float64(effectiveThreshold)*1.3
 			if aboveCap {
 				guard, gErr := s.repo.GetSessionAutoHandoffGuard(ctx, it.SessionID)
 				recentAbandon := guard.LastAbandonedAt != nil && now.Before(guard.LastAbandonedAt.Add(time.Hour))
@@ -1770,7 +1772,7 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 						continue
 					}
 					ctxUsed := *it.ContextUsed
-					thresh := autoCfg.Threshold
+					thresh := effectiveThreshold
 					handoffTool := ""
 					handoffModel := ""
 					handoffEffort := ""
@@ -1830,6 +1832,7 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 							}
 							s.recordAutoHandoffGlobalTrigger(ctx, now)
 						} else {
+							s.logAutoHandoffFailure(sess, ctxUsed, thresh, it.ContextMax, hErr)
 							s.recordAutoHandoffRefusal(ctx, it.SessionID, now)
 						}
 					}
@@ -1857,6 +1860,35 @@ const (
 	autoHandoffGlobalInterval  = time.Minute
 	autoHandoffGlobalKVKey     = "auto_handoff_global_last"
 )
+
+func (s *OrchestrationService) logAutoHandoffFailure(sess domain.Session, ctxUsed, threshold int, contextMax *int, err error) {
+	if err == nil {
+		return
+	}
+	logger := s.logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	attrs := []any{
+		slog.Int64("session_id", sess.ID),
+		slog.String("session_code", sess.Code),
+		slog.String("agent", sess.AgentName),
+		slog.String("machine", sess.MachineName),
+		slog.Int("context_used", ctxUsed),
+		slog.Int("threshold", threshold),
+		slog.String("error", err.Error()),
+	}
+	if contextMax != nil && *contextMax > 0 {
+		attrs = append(attrs, slog.Int("context_max", *contextMax))
+	}
+	var refusal *domain.Refusal
+	if errors.As(err, &refusal) {
+		attrs = append(attrs, slog.String("code", refusal.Code))
+		logger.Warn("automatic handoff refused", attrs...)
+		return
+	}
+	logger.Error("automatic handoff failed", attrs...)
+}
 
 func (s *OrchestrationService) isAutoHandoffRefusalOnCooldown(ctx context.Context, sessionID int64, now time.Time) bool {
 	if s.ephemeral != nil {
