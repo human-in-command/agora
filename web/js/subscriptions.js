@@ -25,7 +25,7 @@ import { accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accoun
 import { refreshPlans } from './plans.js';
 import { quotaDisplay } from './plan-metering.js';
 import { accountFilling, handoffLines, launchLines, trendPaths } from './levels-panel-pure.js';
-import { chooseModel, levelRows, restoreLevel } from './subscription-models-pure.js';
+import { chooseModel, levelMatrix, levelRows, restoreLevel, subscriptionCardId, subscriptionShortName } from './subscription-models-pure.js';
 import { missedTick } from './core-pure.js';
 
 // -- the accounts (the tool accounts of the owner; their quotas)
@@ -92,11 +92,7 @@ function accountName(c) {
 }
 
 /** The short name of a subscription, with its label when its provider has several. */
-const SHORT_NAME = { anthropic: 'Claude', zai: 'GLM' };
-function cardName(c, all) {
-  const name = SHORT_NAME[c.provider] || c.provider_label;
-  return all.filter((x) => x.provider === c.provider).length > 1 ? `${name} · ${c.label}` : name;
-}
+const cardName = (c, all) => subscriptionShortName(c, all);
 
 /**
  * Attach a local account to another account of the same provider, or undo an attachment.
@@ -145,7 +141,7 @@ function manualOnlyButton(c, msg) {
 
 /** Suspend or resume the account's provider ("Suspend Claude" / "Claude suspended"). */
 function suspendButton(c, msg) {
-  const m = accountSuspendToggle({ ...c, provider_label: SHORT_NAME[c.provider] || c.provider_label });
+  const m = accountSuspendToggle({ ...c, provider_label: subscriptionShortName(c) });
   const b = h('button', {
     class: m.cssClass,
     type: 'button',
@@ -330,7 +326,7 @@ function cardAccount(c, all, view) {
       : h('div', { class: 'cp-scopes' }, scopeGroups.map((g) => h('div', { class: 'cp-scope-group' },
         h('div', { class: 'cp-scope-h', text: g.label }),
         h('div', { class: 'cp-fens' }, g.quotas.map(tileQuota)))));
-  return h('article', { class: `card cp${c.suspended === true ? ' is-suspended' : ''}` },
+  return h('article', { id: subscriptionCardId(c.id), class: `card cp${c.suspended === true ? ' is-suspended' : ''}` },
     h('div', { class: 'cp-t' },
       h('span', { class: 'cp-logo', 'aria-hidden': 'true', text: (cardName(c, all) || '?').slice(0, 1).toLocaleUpperCase('fr') }),
       h('b', { class: 'cp-name', title: `${c.provider_label} · ${c.label}`, text: cardName(c, all) }),
@@ -357,6 +353,54 @@ function cardAccount(c, all, view) {
       text: ` · ${tp('machines.measured', { ago: ago(marker.measured_at) })}` }) : null)
       : h('div', { class: 'cp-by faint', text: tp('machines.account_unused') }),
     attachment(c, all));
+}
+
+/** Smoothly scrolls to a subscription card on the screen. */
+function scrollToCard(cardId) {
+  const target = document.getElementById(cardId);
+  if (!target) return;
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+}
+
+/** Summary table at the top of Subscriptions: levels (rows) × active subscriptions (columns). */
+function levelSummaryTable(accounts, view) {
+  if (!view || !Array.isArray(view.models)) return null;
+  const matrix = levelMatrix(accounts, view.models);
+  if (!matrix.columns.length) return null;
+  const colBtn = (col) => {
+    const label = tp('abonnements.matrix_goto', { nom: col.label });
+    const b = h('button', { type: 'button', class: 'sp-matrix-head-btn', title: label, 'aria-label': label, text: col.label });
+    b.addEventListener('click', () => scrollToCard(col.cardId));
+    return b;
+  };
+  const cellBtn = (cell, col, row) => {
+    const detail = cell.empty ? tp('abonnements.no_model') : cell.text;
+    const label = `${col.label} · ${row.label}: ${detail} — ${tp('abonnements.matrix_goto', { nom: col.label })}`;
+    const b = h('button', {
+      type: 'button',
+      class: `sp-matrix-cell-btn${cell.empty ? ' is-empty' : ''}${cell.own ? ' is-own' : ''}`,
+      title: tp('abonnements.matrix_goto', { nom: col.label }),
+      'aria-label': label,
+      text: cell.text,
+    });
+    b.addEventListener('click', () => scrollToCard(cell.cardId));
+    return b;
+  };
+  return h('section', { class: 'card sp-matrix', 'aria-label': tp('abonnements.matrix_title') },
+    h('div', { class: 'sp-matrix-head' },
+      h('h2', { class: 'sp-h', text: tp('abonnements.matrix_title') })),
+    h('div', { class: 'sp-matrix-scroll' },
+      h('table', { class: 'sp-matrix-table' },
+        h('thead', null,
+          h('tr', null,
+            h('th', { scope: 'col', class: 'sp-matrix-lv-h', text: tp('abonnements.matrix_level') }),
+            matrix.columns.map((col) => h('th', { scope: 'col', class: 'sp-matrix-col' }, colBtn(col))))),
+        h('tbody', null,
+          matrix.rows.map((row) => h('tr', null,
+            h('th', { scope: 'row', class: 'sp-matrix-lv', text: row.label }),
+            row.cells.map((cell, i) => h('td', { class: `sp-matrix-cell${cell.empty ? ' is-empty' : ''}` },
+              cellBtn(cell, matrix.columns[i], row)))))))));
 }
 
 /** "Next launch: Google": what the weights lead to, right now, at the standard level. */
@@ -397,6 +441,7 @@ export async function loadSubscriptions(opts) {
           fournisseurs: new Set(accounts.map((c) => c.provider)).size }) }),
         nextLaunch(accounts, view)),
       h('span', { class: 'machines-update', text: stamp() })),
+    levelSummaryTable(accounts, view),
     accounts.length ? h('div', { class: 'accounts-cards' }, accounts.map((c) => cardAccount(c, accounts, view)))
       : h('div', { class: 'empty', text: tp('abonnements.none') }),
     recent(view, unfolded)));

@@ -7,8 +7,8 @@ import { beforeEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { levelRows, chooseModel, restoreLevel } from '../../web/js/subscription-models-pure.js';
-import { setAppLanguage } from '../../web/js/i18n-pure.js';
+import { levelRows, levelMatrix, chooseModel, restoreLevel, subscriptionShortName, subscriptionCardId } from '../../web/js/subscription-models-pure.js';
+import { setAppLanguage, tp } from '../../web/js/i18n-pure.js';
 
 const m = (model, rank, default_rank, current = false, effort = '') =>
   ({ provider: 'anthropic', tool: 'claude-code', model, effort, rank, default_rank, current });
@@ -60,4 +60,87 @@ test('restoring a level forgets every setting that touches it', () => {
 test('the module is in the offline shell', () => {
   const sw = readFileSync(fileURLToPath(new URL('../../web/pwa/sw.js', import.meta.url)), 'utf8');
   assert.ok(sw.includes("'subscription-models-pure.js'"));
+});
+
+const ACCOUNTS = [
+  { id: 1, provider: 'anthropic', provider_label: 'Anthropic', label: 'Max', suspended: false },
+  { id: 2, provider: 'google', provider_label: 'Google', label: 'Pro', suspended: false },
+  { id: 3, provider: 'openai', provider_label: 'OpenAI', label: 'Plus', suspended: true },
+  { id: 4, provider: 'zai', provider_label: 'Z.ai', label: 'Coding', suspended: false },
+];
+
+test('levelMatrix builds the 5 tiers × active subscriptions in English, with model+effort and em dashes', () => {
+  setAppLanguage('en');
+  const mx = levelMatrix(ACCOUNTS, MODELS);
+  assert.deepEqual(
+    mx.columns.map((c) => [c.id, c.provider, c.label, c.cardId]),
+    [
+      [1, 'anthropic', 'Claude', 'sp-account-1'],
+      [2, 'google', 'Google', 'sp-account-2'],
+      [4, 'zai', 'GLM', 'sp-account-4'],
+    ],
+  );
+  assert.deepEqual(
+    mx.rows.map((r) => [r.key, r.label]),
+    [
+      ['basic', 'Basic'],
+      ['standard', 'Standard'],
+      ['advanced', 'Advanced'],
+      ['expert', 'Expert'],
+      ['max', 'Max'],
+    ],
+  );
+  assert.deepEqual(
+    mx.rows.map((r) => r.cells.map((c) => [c.text, c.empty, c.cardId])),
+    [
+      [['Haiku 5.5', false, 'sp-account-1'], ['Hydrogen 4', false, 'sp-account-2'], ['—', true, 'sp-account-4']],
+      [['Opus 5.5 · medium', false, 'sp-account-1'], ['—', true, 'sp-account-2'], ['—', true, 'sp-account-4']],
+      [['—', true, 'sp-account-1'], ['—', true, 'sp-account-2'], ['—', true, 'sp-account-4']],
+      [['Opus 5.5 · high', false, 'sp-account-1'], ['—', true, 'sp-account-2'], ['—', true, 'sp-account-4']],
+      [['—', true, 'sp-account-1'], ['—', true, 'sp-account-2'], ['—', true, 'sp-account-4']],
+    ],
+  );
+  assert.equal(mx.rows[1].cells[0].own, true);
+  assert.equal(mx.rows[0].cells[0].own, false);
+  assert.equal(tp('abonnements.matrix_title'), 'Models by level and subscription');
+  assert.equal(tp('abonnements.matrix_level'), 'Level');
+  assert.equal(tp('abonnements.matrix_goto', { nom: 'Claude' }), 'Go to Claude card');
+});
+
+test('levelMatrix localizes tier labels and matrix strings in French', () => {
+  setAppLanguage('fr');
+  const mx = levelMatrix(ACCOUNTS, MODELS);
+  assert.deepEqual(
+    mx.rows.map((r) => [r.key, r.label]),
+    [
+      ['basic', 'Basique'],
+      ['standard', 'Standard'],
+      ['advanced', 'Avancé'],
+      ['expert', 'Expert'],
+      ['max', 'Ultime'],
+    ],
+  );
+  assert.equal(mx.rows[1].cells[0].text, 'Opus 5.5 · medium');
+  assert.equal(mx.rows[2].cells[0].text, '—');
+  assert.equal(mx.rows[2].cells[0].empty, true);
+  assert.equal(tp('abonnements.matrix_title'), 'Modèles par niveau et abonnement');
+  assert.equal(tp('abonnements.matrix_level'), 'Niveau');
+  assert.equal(tp('abonnements.matrix_goto', { nom: 'Claude' }), 'Aller à la carte Claude');
+});
+
+test('levelMatrix handles empty or all-suspended accounts and disambiguates multi-account providers', () => {
+  setAppLanguage('en');
+  assert.deepEqual(levelMatrix([], MODELS), { columns: [], rows: [] });
+  assert.deepEqual(levelMatrix(null, MODELS), { columns: [], rows: [] });
+  assert.deepEqual(levelMatrix([{ id: 9, provider: 'openai', provider_label: 'OpenAI', suspended: true }], MODELS),
+    { columns: [], rows: [] });
+
+  const multi = [
+    { id: 10, provider: 'anthropic', provider_label: 'Anthropic', label: 'Team A', suspended: false },
+    { id: 11, provider: 'anthropic', provider_label: 'Anthropic', label: 'Team B', suspended: false },
+  ];
+  const mx = levelMatrix(multi, MODELS);
+  assert.deepEqual(mx.columns.map((c) => c.label), ['Claude · Team A', 'Claude · Team B']);
+  assert.equal(subscriptionShortName(multi[0], multi), 'Claude · Team A');
+  assert.equal(subscriptionCardId(10), 'sp-account-10');
 });

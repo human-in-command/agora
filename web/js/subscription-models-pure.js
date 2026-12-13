@@ -13,6 +13,19 @@ import { COGNITIVE_TIERS } from './model-selection-pure.js';
 
 const keyOf = (m) => `${m.tool}|${m.model}`;
 const override = (m, rank) => ({ tool: m.tool, model_id: m.model, rank });
+const SHORT_NAME = { anthropic: 'Claude', zai: 'GLM' };
+const EM_DASH = '—';
+
+/** DOM id of an account card on the Subscriptions screen. */
+export const subscriptionCardId = (id) => `sp-account-${id}`;
+
+/** Short display name of a subscription, disambiguated with its label when its provider has several. */
+export function subscriptionShortName(account, all) {
+  if (!account) return '';
+  const name = SHORT_NAME[account.provider] || account.provider_label || account.provider || '';
+  const sameProvider = (all || []).filter((x) => x && x.provider === account.provider).length > 1;
+  return sameProvider && account.label ? `${name} · ${account.label}` : name;
+}
 
 /** The models of a provider, each with its key and its name, told apart from the others. */
 function modelsOf(models, provider) {
@@ -68,4 +81,60 @@ export function restoreLevel(models, provider, rank) {
   return (models || [])
     .filter((m) => m.provider === provider && m.rank !== m.default_rank && (m.rank === rank || m.default_rank === rank))
     .map((m) => override(m, null));
+}
+
+/**
+ * Level × active-subscription summary matrix shown at the top of the Subscriptions screen.
+ * Rows follow `COGNITIVE_TIERS` (basic, standard, advanced, expert, max); columns are the
+ * non-suspended accounts in display order. Each cell holds the model + effective effort
+ * provided at that level, or an em dash (`—`) when none is assigned.
+ */
+export function levelMatrix(accounts, models) {
+  const all = Array.isArray(accounts) ? accounts : [];
+  const active = all.filter((c) => c && c.suspended !== true);
+  if (!active.length) return { columns: [], rows: [] };
+  const columns = active.map((c) => ({
+    id: c.id,
+    provider: c.provider,
+    label: subscriptionShortName(c, all),
+    cardId: subscriptionCardId(c.id),
+  }));
+  const byProvider = new Map();
+  for (const c of active) {
+    if (!byProvider.has(c.provider)) byProvider.set(c.provider, modelsOf(models, c.provider));
+  }
+  const rows = COGNITIVE_TIERS.map(({ rank, key, label }) => ({
+    rank,
+    key,
+    label,
+    cells: columns.map((col) => {
+      const mine = byProvider.get(col.provider) || [];
+      const at = mine.filter((m) => m.rank === rank);
+      const shown = at.find((m) => m.current) || at[0];
+      if (!shown) {
+        return {
+          accountId: col.id,
+          cardId: col.cardId,
+          provider: col.provider,
+          empty: true,
+          text: EM_DASH,
+          model: '',
+          effort: '',
+          own: false,
+        };
+      }
+      const own = mine.some((m) => m.rank !== m.default_rank && (m.rank === rank || m.default_rank === rank));
+      return {
+        accountId: col.id,
+        cardId: col.cardId,
+        provider: col.provider,
+        empty: false,
+        text: shown.name,
+        model: shown.model,
+        effort: shown.effort || '',
+        own,
+      };
+    }),
+  }));
+  return { columns, rows };
 }
