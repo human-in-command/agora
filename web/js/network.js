@@ -1440,7 +1440,7 @@ function sheetSession(s) {
     kv(tp('net.kv_host'), [s.machine || '—', sessionSubscriptionTool(s) || toolName(s.agent_type)].filter(Boolean).join(' · ')),
     (s.liaisons || []).length ? kv(tp('net.kv_liaison'), s.liaisons.map((t) => teamLabel({ team: t })).join(', ')) : null,
     (s.model || s.level || (ui && ui.level))
-      ? kv(tp('net.kv_model'), modelBadge(s.model, s.effort, s.level || (ui && ui.level)))
+      ? kv(tp('net.kv_model'), modelBadge(s.model, s.effort, { requested_level: s.requested_level, level: s.level || (ui && ui.level) }))
       : (s.session_id ? kv(tp('net.kv_model'), tp('net.unknown')) : null),
     s.handed_off ? kv(tp('net.kv_handoff'), h('span', {
       title: (s.handoff_codes || []).length

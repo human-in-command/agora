@@ -66,7 +66,7 @@ func (r *OrchestrationRepo) ListRecentLaunches(ctx context.Context, ownerUserID 
 		       COALESCE(p.level, ''),
 		       COALESCE(NULLIF(p.model, ''), s.model, ''),
 		       COALESCE(NULLIF(p.reasoning, ''), s.reasoning, ''),
-		       COALESCE(jsonb_typeof(p.level_fallback) = 'object', FALSE),
+		COALESCE(jsonb_typeof(p.level_fallback) = 'object', FALSE),
 		       l.origin_thread_id, s.id
 		FROM latest l
 		CROSS JOIN LATERAL jsonb_to_record(l.parameters) AS p(
@@ -86,6 +86,7 @@ func (r *OrchestrationRepo) ListRecentLaunches(ctx context.Context, ownerUserID 
 		var l domain.LevelsPanelLaunch
 		err := row.Scan(&l.ActionID, &l.At, &l.Name, &l.Level, &l.Model, &l.Effort,
 			&l.Fallback, &l.ThreadID, &l.SessionID)
+		l.RequestedLevel = l.Level
 		return l, err
 	})
 }
@@ -135,7 +136,13 @@ func (r *OrchestrationRepo) ListOpenSessionModels(ctx context.Context, ownerUser
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
 		SELECT s.id, s.code, COALESCE(s.role, ''), a.agent_type,
-		       COALESCE(s.model, ''), COALESCE(s.reasoning, '')
+		       COALESCE(s.model, ''), COALESCE(s.reasoning, ''),
+	       COALESCE((SELECT CASE
+	         WHEN jsonb_typeof(act.parameters->'level') = 'string' THEN act.parameters->>'level'
+	         WHEN jsonb_typeof(act.parameters->'rank') = 'number' THEN act.parameters->>'rank'
+	         ELSE '' END
+	        FROM actions act WHERE act.type IN ('agora/host.session.spawn', 'spawn')
+	          AND act.result->>'session_id' = s.id::text ORDER BY act.id DESC LIMIT 1), '')
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
@@ -147,7 +154,7 @@ func (r *OrchestrationRepo) ListOpenSessionModels(ctx context.Context, ownerUser
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.LevelsPanelSession, error) {
 		var s domain.LevelsPanelSession
-		err := row.Scan(&s.ID, &s.Code, &s.Name, &s.Tool, &s.Model, &s.Effort)
+		err := row.Scan(&s.ID, &s.Code, &s.Name, &s.Tool, &s.Model, &s.Effort, &s.RequestedLevel)
 		return s, err
 	})
 }

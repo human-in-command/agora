@@ -93,7 +93,9 @@ function cognitiveTierTooltip(model, effort) {
 export function cognitiveTierForSession(session, modelSelection) {
   if (!session) return null;
   const model = typeof session.model === 'string' ? session.model.trim() : '';
-  const explicit = cognitiveTierRank(session.level != null ? session.level : session.rank);
+  const requested = cognitiveTierRank(session.requested_level);
+  const explicit = requested != null ? requested
+    : cognitiveTierRank(session.level != null ? session.level : session.rank);
   if (explicit != null) {
     const tier = cognitiveTierOfRank(explicit);
     return { ...tier, tooltip: cognitiveTierTooltip(model, session.effort) };

@@ -113,15 +113,16 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 			continue
 		}
 		launches = append(launches, map[string]any{
-			"id":         l.ActionID,
-			"at":         l.At.UTC().Format(time.RFC3339Nano),
-			"name":       l.Name,
-			"level":      l.Level,
-			"model":      l.Model,
-			"effort":     l.Effort,
-			"fallback":   l.Fallback,
-			"thread_id":  l.ThreadID,
-			"session_id": l.SessionID,
+			"id":              l.ActionID,
+			"at":              l.At.UTC().Format(time.RFC3339Nano),
+			"name":            l.Name,
+			"level":           l.Level,
+			"requested_level": l.RequestedLevel,
+			"model":           l.Model,
+			"effort":          l.Effort,
+			"fallback":        l.Fallback,
+			"thread_id":       l.ThreadID,
+			"session_id":      l.SessionID,
 		})
 	}
 
@@ -148,12 +149,13 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 			continue
 		}
 		sessions = append(sessions, map[string]any{
-			"id":     s.ID,
-			"code":   s.Code,
-			"name":   s.Name,
-			"model":  s.Model,
-			"effort": s.Effort,
-			"level":  resolvedSessionLevelVal(s.Tool, &s.Model, s.Effort, view.Overrides),
+			"id":              s.ID,
+			"code":            s.Code,
+			"name":            s.Name,
+			"model":           s.Model,
+			"effort":          s.Effort,
+			"level":           resolvedSessionLevelVal(s.Tool, &s.Model, s.Effort, view.Overrides),
+			"requested_level": nullableString(s.RequestedLevel),
 		})
 	}
 

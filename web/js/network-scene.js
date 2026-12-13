@@ -1302,7 +1302,7 @@ function setWaves(v, t) {
   const shown = shownOf(v.n.id);
   if (shown <= 0) return;
   const working = !!v.travaille;
-  graph.waves.add(v.n.x, v.n.z, waveCount(v.n.sess && v.n.sess.level), waveStrength({
+  graph.waves.add(v.n.x, v.n.z, waveCount(v.n.sess), waveStrength({
     working, dimmed: !!v.dim, unreachable: sessionSceneState(v.n) === 'injoignable',
     birth: shown * (v.ne === undefined ? 1 : (t - v.ne) / FADE_MS),   // `melt` has just run
   }), working && !REDUCED, wavePhase(v.n.id));
@@ -4188,7 +4188,7 @@ function sessionTag(el, s) {
   const job = sinceJob === null ? null : sinceJob ? duration(Math.max(0, (Date.now() - Date.parse(sinceJob)) / 1000)) : '';
   // Resolved Agora tier label ("Avancé" / "Advanced"), with exact model + effort on hover;
   // falls back to "Opus 5.5 · high" (model-pure.js) when no level is resolved.
-  const pm = modelPill(s.model || (m && m.model), s.effort, s.level);
+  const pm = modelPill(s.model || (m && m.model), s.effort, s);
   const model = pm ? pm.texte : '';
   const machineName = machineOf(s.agent_handle);
   const account = accountOf(s.agent_type, s.model || (m && m.model));

@@ -40,6 +40,12 @@ const LEVEL_KEY_TO_RANK = {
 export function sessionLevelInfo(level) {
   if (level == null) return null;
   if (typeof level === 'object') {
+    const requested = sessionLevelInfo(level.requested_level);
+    if (requested) return requested;
+    if (level.rank == null && level.key == null && Object.hasOwn(level, 'level')) {
+      const derived = sessionLevelInfo(level.level);
+      if (derived) return derived;
+    }
     const ref = level.rank != null ? level.rank : (level.key != null ? level.key : level.role);
     return sessionLevelInfo(ref);
   }

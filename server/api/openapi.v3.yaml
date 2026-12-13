@@ -20104,6 +20104,7 @@ components:
               at: {type: string, format: date-time}
               name: {type: string}
               level: {type: string, description: Empty when a model was imposed.}
+              requested_level: {type: string, nullable: true, description: Cognitive level explicitly requested when this session was spawned.}
               model: {type: string}
               effort: {type: string}
               fallback: {type: boolean}
@@ -20142,6 +20143,7 @@ components:
               model: {type: string}
               effort: {type: string}
               level: {type: string, nullable: true}
+              requested_level: {type: string, nullable: true, description: Cognitive level explicitly requested when this session was spawned.}
     SelectionPayload:
       type: object
       properties:
@@ -21763,6 +21765,10 @@ components:
         repo: {}
         requested_effort:
           $ref: '#/components/schemas/SessionActionPayload'
+        requested_level:
+          type: string
+          nullable: true
+          description: Cognitive level explicitly requested when this session was spawned; absent or null when no level was requested.
         requested_end:
           $ref: '#/components/schemas/SessionActionPayload'
         resume:

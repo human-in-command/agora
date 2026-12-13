@@ -182,7 +182,8 @@ function applyCognitiveTiers() {
     const badge = $('.ppl-l2 .tag.modele', chip);
     if (!badge || badge.classList.contains('ppl-niveau')) return;
     const t = cognitiveTierForSession(
-      { model: chip.dataset.tierModel, effort: chip.dataset.tierEffort || null }, arbitration.view);
+      { model: chip.dataset.tierModel, effort: chip.dataset.tierEffort || null,
+        requested_level: chip.dataset.requestedLevel || null }, arbitration.view);
     if (!t) return;
     badge.classList.add('ppl-niveau');
     badge.textContent = t.label;
@@ -343,13 +344,14 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
   const tier = cognitiveBadge(p);
   if (!tier && p.model) {
     attrs.dataset.tierModel = p.model;
+    if (p.requested_level != null) attrs.dataset.requestedLevel = String(p.requested_level);
     const eff = effortLevel(p.effort);
     if (eff) attrs.dataset.tierEffort = eff;
   }
   const meta = [
     hibBadge ? h('span', { class: 'ppl-hib', title: hibBadge.tip, text: hibBadge.text }) : null,
     owner ? h('span', { class: 'ppl-lent', text: tp('disp.lent_by', { qui: owner }) }) : null,
-    tier || modelBadge(p.model, p.effort, p.level),
+    tier || modelBadge(p.model, p.effort, p),
     !hibernated && p.metrics && (p.metrics.context_used != null || p.metrics.state === 'failed')
       ? gauge(p.metrics, true, { sansAgeFrais: true }) : null,
   ].filter(Boolean);

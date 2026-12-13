@@ -362,6 +362,7 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 		Launches []struct {
 			Name      string `json:"name"`
 			Level     string `json:"level"`
+			RequestedLevel string `json:"requested_level"`
 			Fallback  bool   `json:"fallback"`
 			ThreadID  int64  `json:"thread_id"`
 			SessionID int64  `json:"session_id"`
@@ -374,8 +375,9 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 			ThreadID int64      `json:"thread_id"`
 		} `json:"handoffs"`
 		Sessions []struct {
-			Code  string `json:"code"`
-			Level string `json:"level"`
+			Code           string `json:"code"`
+			Level          string `json:"level"`
+			RequestedLevel string `json:"requested_level"`
 		} `json:"sessions"`
 	}
 	panelResp, panelBody := rtJSON(t, srv, http.MethodGet, "/api/v3/ui/model-selection/panel", nil, opHeaders)
@@ -391,7 +393,7 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	if len(panel.Accounts) != 2 {
 		t.Fatalf("panel accounts = %+v, want the 2 measured ones", panel.Accounts)
 	}
-	if len(panel.Launches) != 1 || panel.Launches[0].Name != "After" || panel.Launches[0].Level != "standard" ||
+	if len(panel.Launches) != 1 || panel.Launches[0].Name != "After" || panel.Launches[0].Level != "standard" || panel.Launches[0].RequestedLevel != "standard" ||
 		!panel.Launches[0].Fallback || panel.Launches[0].ThreadID != threadID || panel.Launches[0].SessionID != succID {
 		t.Fatalf("panel launches = %+v", panel.Launches)
 	}
@@ -402,6 +404,9 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	levels := map[string]string{}
 	for _, s := range panel.Sessions {
 		levels[s.Code] = s.Level
+		if s.Code == "pan02" && s.RequestedLevel != "standard" {
+			t.Errorf("session requested_level = %q, want standard", s.RequestedLevel)
+		}
 	}
 	if levels["pan01"] != "advanced" || levels["pan02"] != "expert" {
 		t.Fatalf("panel session levels = %v, want pan01 advanced and pan02 expert", levels)
