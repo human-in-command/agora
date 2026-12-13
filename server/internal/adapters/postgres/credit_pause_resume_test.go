@@ -15,12 +15,12 @@ import (
 	"agora/server/internal/ports"
 )
 
-type recordingEventBus struct {
+type creditPauseEventBus struct {
 	mu     sync.Mutex
 	events []ports.Event
 }
 
-func (b *recordingEventBus) Publish(_ context.Context, channel string, ev ports.Event) error {
+func (b *creditPauseEventBus) Publish(_ context.Context, channel string, ev ports.Event) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	ev.Channel = channel
@@ -28,11 +28,11 @@ func (b *recordingEventBus) Publish(_ context.Context, channel string, ev ports.
 	return nil
 }
 
-func (b *recordingEventBus) Subscribe(_ context.Context, _ ...string) (ports.Subscription, error) {
+func (b *creditPauseEventBus) Subscribe(_ context.Context, _ ...string) (ports.Subscription, error) {
 	return nil, nil
 }
 
-func (b *recordingEventBus) count(channel, evType string) int {
+func (b *creditPauseEventBus) count(channel, evType string) int {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	n := 0
@@ -44,7 +44,7 @@ func (b *recordingEventBus) count(channel, evType string) int {
 	return n
 }
 
-func (b *recordingEventBus) reset() {
+func (b *creditPauseEventBus) reset() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.events = nil
@@ -68,7 +68,7 @@ func TestCreditPauseResumeAndAntiCascadePG17(t *testing.T) {
 	msgRepo := postgres.NewMessagingRepo(pool)
 	orchRepo := postgres.NewOrchestrationRepo(pool).WithClock(clk)
 	workerRepo := postgres.NewWorkerRepo(pool)
-	bus := &recordingEventBus{}
+	bus := &creditPauseEventBus{}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	msgSvc := app.NewMessagingService(txMgr, msgRepo, authRepo, bus, clk)
