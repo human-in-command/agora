@@ -1041,7 +1041,8 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 	}
 
 	accRows, err := rt.deps.DB.Query(r.Context(), `
-		SELECT ta.id, ta.provider, ta.label, ta.type, ta.billing_tier, COALESCE(ta.preferred_tool, ''), ta.key, ta.capabilities,
+		SELECT ta.id, ta.provider, ta.label, ta.type, ta.billing_tier, COALESCE(ta.billing_tier_override, ''), ta.billing_tier_override_at,
+		       COALESCE(ta.preferred_tool, ''), ta.key, ta.capabilities,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       COALESCE(taap.state = 'confirmed', FALSE) AS auto_pick
@@ -1066,12 +1067,13 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 	order := make([]int64, 0)
 	for accRows.Next() {
 		var (
-			id                                          int64
-			provider, label, typ, billingTier, pref, ky string
-			capsRaw                                     []byte
-			manualOnly, suspended, autoPick             bool
+			id                                                               int64
+			provider, label, typ, billingTier, billingTierOverride, pref, ky string
+			billingTierOverrideAt                                            *time.Time
+			capsRaw                                                          []byte
+			manualOnly, suspended, autoPick                                  bool
 		)
-		if err := accRows.Scan(&id, &provider, &label, &typ, &billingTier, &pref, &ky, &capsRaw, &manualOnly, &suspended, &autoPick); err != nil {
+		if err := accRows.Scan(&id, &provider, &label, &typ, &billingTier, &billingTierOverride, &billingTierOverrideAt, &pref, &ky, &capsRaw, &manualOnly, &suspended, &autoPick); err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan tool account: %w", err))
 			return
 		}
@@ -1090,14 +1092,20 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 		if p, _ := caps["plan"].(string); strings.TrimSpace(p) != "" {
 			planVal = p
 		}
+		detectedTier := domain.NormalizeBillingTier(domain.BillingTier(billingTier), typ)
+		effectiveTier := domain.EffectiveBillingTier(detectedTier, domain.BillingTier(billingTierOverride))
 		entry := map[string]any{
-			"id":             id,
-			"provider":       provider,
-			"provider_label": provLabel,
-			"label":          label,
-			"type":           typ,
-			"billing_tier":   billingTier,
-			"preferred_tool": nullableString(pref),
+			"id":                       id,
+			"provider":                 provider,
+			"provider_label":           provLabel,
+			"label":                    label,
+			"type":                     typ,
+			"billing_tier":             string(effectiveTier),
+			"detected_billing_tier":    string(detectedTier),
+			"billing_tier_override":    nullableString(billingTierOverride),
+			"effective_billing_tier":   string(effectiveTier),
+			"billing_tier_override_at": nullableTime(billingTierOverrideAt),
+			"preferred_tool":           nullableString(pref),
 			"key":            ky,
 			"plan":           planVal,
 			"manual_only":    manualOnly,

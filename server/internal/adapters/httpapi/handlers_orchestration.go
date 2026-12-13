@@ -2691,13 +2691,19 @@ func toolAccountViewToJSON(v app.ToolAccountView) map[string]any {
 			"saturated": sv.Saturated,
 		}
 	}
+	detectedTier := domain.NormalizeBillingTier(v.Account.BillingTier, v.Account.Type)
+	effectiveTier := domain.EffectiveBillingTier(detectedTier, v.Account.BillingTierOverride)
 	return map[string]any{
-		"id":              v.Account.ID,
-		"provider":        v.Account.Provider,
-		"label":           v.Account.Label,
-		"type":            v.Account.Type,
-		"billing_tier":    string(domain.NormalizeBillingTier(v.Account.BillingTier, v.Account.Type)),
-		"preferred_tool":  nullableString(v.Account.PreferredTool),
+		"id":                       v.Account.ID,
+		"provider":                 v.Account.Provider,
+		"label":                    v.Account.Label,
+		"type":                     v.Account.Type,
+		"billing_tier":             string(effectiveTier),
+		"detected_billing_tier":    string(detectedTier),
+		"billing_tier_override":    nullableString(string(v.Account.BillingTierOverride)),
+		"effective_billing_tier":   string(effectiveTier),
+		"billing_tier_override_at": nullableTime(v.Account.BillingTierOverrideAt),
+		"preferred_tool":           nullableString(v.Account.PreferredTool),
 		"key":             v.Account.Key,
 		"manual_only":     v.Account.ManualOnly,
 		"suspended":       v.Account.Suspended,

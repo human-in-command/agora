@@ -565,7 +565,8 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
-		       ta.billing_tier, COALESCE(ta.preferred_tool, ''),
+		       ta.billing_tier, COALESCE(ta.billing_tier_override, ''), ta.billing_tier_override_at,
+		       COALESCE(ta.preferred_tool, ''),
 		       ta.capabilities, ta.key, ta.created_at,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
@@ -597,18 +598,20 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 	var out []domain.ToolAccount
 	for rows.Next() {
 		var (
-			a           domain.ToolAccount
-			billingTier string
+			a                   domain.ToolAccount
+			billingTier         string
+			billingTierOverride string
 		)
 		if err := rows.Scan(
 			&a.ID, &a.OwnerUserID, &a.Provider, &a.Label, &a.Type,
-			&billingTier, &a.PreferredTool,
+			&billingTier, &billingTierOverride, &a.BillingTierOverrideAt, &a.PreferredTool,
 			&a.Capabilities, &a.Key, &a.CreatedAt, &a.ManualOnly, &a.Suspended,
 			&a.SwitchesSessionsSince, &a.ZDR, &a.Supervised, &a.AutoPick, &a.Weight,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}
 		a.BillingTier = domain.NormalizeBillingTier(domain.BillingTier(billingTier), a.Type)
+		a.BillingTierOverride = domain.BillingTier(strings.ToLower(strings.TrimSpace(billingTierOverride)))
 		out = append(out, a)
 	}
 	return out, rows.Err()

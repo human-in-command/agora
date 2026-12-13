@@ -223,8 +223,12 @@ type ToolAccount struct {
 	Supervised bool
 	// Weight holds for the whole provider; "" is WeightNormal.
 	Weight LaunchWeight
-	// BillingTier is the account's cost family (local, free, paid); "" defaults to paid.
+	// BillingTier is the connector-detected cost family (local, free, paid); "" defaults to paid.
 	BillingTier BillingTier
+	// BillingTierOverride is the optional operator override (free, paid); "" means Auto.
+	BillingTierOverride BillingTier
+	// BillingTierOverrideAt records when BillingTierOverride was last updated by an operator.
+	BillingTierOverrideAt *time.Time
 	// PreferredTool is the optional tool assigned to this account by the operator.
 	PreferredTool string
 	// AutoPick enables automatic selection of an unmeasured free-tier account.

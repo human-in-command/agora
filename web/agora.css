@@ -6586,6 +6586,8 @@ button.fp-chip-b { cursor: pointer; }
 #view-abonnements .sp-link:hover { color: var(--text); }
 #view-abonnements .cp.is-suspended .sp-levels { opacity: .55; }
 #view-abonnements .sp-weight { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#view-abonnements .sp-tier { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#view-abonnements .sp-tier-note { font-size: 12.5px; color: var(--muted); }
 #view-abonnements .sp-seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 #view-abonnements .sp-seg button { min-height: 32px; padding: 0 16px; border: 0; border-right: 1px solid var(--line); background: transparent;
   color: var(--muted); font: 500 13px var(--sans); cursor: pointer; }
@@ -6614,6 +6616,7 @@ button.fp-chip-b { cursor: pointer; }
   :is(#view-postes, #view-abonnements) .cp { padding: 16px; gap: 14px; }
   :is(#view-postes, #view-abonnements) .cp-fens { gap: 10px; }
   #view-abonnements :is(.sp-model, .sp-link, .sp-seg button) { min-height: 44px; }
+  #view-abonnements .sp-seg button { padding: 0 12px; }
   #view-abonnements .cp-tool-sel { flex: 1 1 100%; width: 100%; }
   #view-abonnements .sp-matrix { padding: 14px 16px; }
   #view-abonnements :is(.sp-matrix-head-btn, .sp-matrix-cell-btn) { min-height: 40px; padding: 8px 10px; }

@@ -3589,7 +3589,7 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	var activeByAccount map[int64]int
 	hasLocal := false
 	for _, acc := range accounts {
-		if domain.NormalizeBillingTier(acc.BillingTier, acc.Type) == domain.BillingTierLocal {
+		if domain.EffectiveAccountBillingTier(acc) == domain.BillingTierLocal {
 			hasLocal = true
 			break
 		}
