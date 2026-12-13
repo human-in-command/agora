@@ -2,10 +2,13 @@ package codex
 
 // Spawning and ending sessions through the shared daemon (no screen needed):
 //
-//   - thread/start {cwd, model?} creates the thread and returns its id, which
-//     is the session key (the same id the SessionStart hook reports);
+//   - thread/start {cwd, model?, reasoningEffort?} creates the thread and
+//     returns its id, which is the session key (the same id the SessionStart
+//     hook reports); the reasoning effort is the thread's default, served by
+//     every turn;
 //   - turn/start {threadId, input, model?, effort?} runs the first turn with
-//     the brief;
+//     the brief (the model and effort asked at spawn are also kept in the
+//     launch record, to repeat them on the following turns, daemon.go);
 //   - thread/archive {threadId} ends the session.
 //
 // The daemon passes its own environment on to its hooks, so nothing about the
@@ -55,12 +58,15 @@ var authRefusedRe = regexp.MustCompile(`(?i)\b401\b|\bunauthorized\b`)
 // authRefused: the daemon's answer says it does not accept the login it runs with.
 func authRefused(rpc *RPCError) bool { return authRefusedRe.MatchString(rpc.Message) }
 
-// launchRecord: what the SessionStart hook needs to declare a spawned session.
+// launchRecord: what the SessionStart hook needs to declare a spawned session,
+// and what a following turn repeats (Model, Effort: models.go, daemon.go).
 type launchRecord struct {
 	Role       string `json:"role,omitempty"`
 	Repository string `json:"repository,omitempty"`
 	Action     int64  `json:"action,omitempty"`
 	Folder     string `json:"folder,omitempty"`
+	Model      string `json:"model,omitempty"`
+	Effort     string `json:"effort,omitempty"`
 }
 
 func launchFile(root, thread string) string {
@@ -210,6 +216,13 @@ func (c *Codex) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if model != "" {
 		start["model"] = model
 	}
+	effort := ""
+	if e := strings.ToLower(strings.TrimSpace(l.Reasoning)); e != "" && effortRe.MatchString(e) {
+		effort = e
+		// The thread's default effort: every turn of the thread serves it,
+		// the queued ones included (the first turn repeats it below).
+		start["reasoningEffort"] = e
+	}
 	raw, err := d.Do(ThreadStartMethod, start, launchTimeout)
 	if err != nil {
 		return nil, c.spawnRefused(ThreadStartMethod, err)
@@ -225,6 +238,7 @@ func (c *Codex) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	thread := started.Thread.ID
 	if err := writeLaunchRecord(c.mailboxes, thread, launchRecord{
 		Role: l.Role, Repository: strings.TrimSpace(l.Repository), Action: l.Action, Folder: folder,
+		Model: model, Effort: effort,
 	}); err != nil {
 		c.archiveQuietly(d, thread)
 		return nil, contract.NewFailure("spawn record not written, Codex session not started: %v", err)
@@ -234,8 +248,8 @@ func (c *Codex) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if model != "" {
 		turn["model"] = model
 	}
-	if e := strings.ToLower(strings.TrimSpace(l.Reasoning)); e != "" && effortRe.MatchString(e) {
-		turn["effort"] = e
+	if effort != "" {
+		turn["effort"] = effort
 	}
 	c.firstTurns.Store(thread, true)
 	if _, err := d.Do(TurnStartMethod, turn, launchTimeout); err != nil {

@@ -504,7 +504,13 @@ const (
 // model request); at rest, or if steering fails (the turn has just ended):
 // thread/queue/add (at rest, a turn starts at once; during a turn, the message
 // waits for its end). Returns the path taken.
-func (d *Daemon) Deposit(thread, client, text string) (string, error) {
+//
+// `model`/`effort`: the model and reasoning effort asked at the spawn of the
+// thread (its launch record, models.go `spawnModelEffort`); when known, the
+// queued turn that follows carries them, so each turn of the session serves
+// the spawn's choice — a daemon that refuses them (an older protocol) gets
+// the message again without them: the thread's own settings serve the turn.
+func (d *Daemon) Deposit(thread, client, text, model, effort string) (string, error) {
 	ready, complete, reason := d.State()
 	if !ready {
 		return "", ErrDaemonMissing
@@ -532,8 +538,19 @@ func (d *Daemon) Deposit(thread, client, text string) (string, error) {
 			// the turn ended in the meantime: the queue
 		}
 	}
-	_, err = d.Do(QueueAddMethod, map[string]any{"threadId": thread, "clientUserMessageId": client,
-		"input": inputText(text)}, requestTimeout)
+	queue := map[string]any{"threadId": thread, "clientUserMessageId": client, "input": inputText(text)}
+	if model != "" {
+		queue["model"] = model
+	}
+	if effort != "" {
+		queue["effort"] = effort
+	}
+	_, err = d.Do(QueueAddMethod, queue, requestTimeout)
+	if err != nil && (model != "" || effort != "") && !errors.Is(err, ErrDaemonMissing) {
+		// The overrides refused: the message still goes, without them.
+		_, err = d.Do(QueueAddMethod, map[string]any{"threadId": thread, "clientUserMessageId": client,
+			"input": inputText(text)}, requestTimeout)
+	}
 	if err != nil {
 		return "", err
 	}

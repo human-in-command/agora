@@ -3,8 +3,10 @@ package codex
 // What the daemon's notifications say about a spawned or delivered session,
 // read without any request (they arrive for every thread of the daemon):
 //
-//   - thread/tokenUsage/updated {threadId, tokenUsage{last, modelContextWindow}}:
-//     the fill of the context window, as of the last model request;
+//   - thread/tokenUsage/updated {threadId, tokenUsage{last, total, modelContextWindow}}:
+//     the fill of the context window, as of the last model request, and the
+//     cumulated token counters of the thread (`total`: input outside cache,
+//     output, cache read, cache written);
 //   - account/rateLimits/updated {rateLimits{primary, secondary}}: the rolling
 //     windows of the plan (`usedPercent`, `windowDurationMins`, `resetsAt`),
 //     kept to date a refusal and to report the OpenAI plan quotas;
@@ -47,6 +49,7 @@ type rateWindow struct {
 type usageTracker struct {
 	mu        sync.Mutex
 	fills     map[string]contextFill
+	tokens    map[string]contract.Tokens // cumulated counters per thread (ReadTokens)
 	windows   []rateWindow
 	windowsAt time.Time
 	plan      string
@@ -55,7 +58,28 @@ type usageTracker struct {
 }
 
 func newUsageTracker() *usageTracker {
-	return &usageTracker{fills: map[string]contextFill{}, now: time.Now}
+	return &usageTracker{fills: map[string]contextFill{}, tokens: map[string]contract.Tokens{}, now: time.Now}
+}
+
+// usageCounts: one `tokenUsage` counters object of the notification (`total`,
+// cumulated, or `last`, the last model request).
+type usageCounts struct {
+	TotalTokens           int64 `json:"totalTokens"`
+	InputTokens           int64 `json:"inputTokens"`
+	CachedInputTokens     int64 `json:"cachedInputTokens"`
+	CacheWriteInputTokens int64 `json:"cacheWriteInputTokens"`
+	OutputTokens          int64 `json:"outputTokens"`
+}
+
+// tokensOf (pure): a counters object in contract terms — `inputTokens` counts
+// every input token, cached included, so the input outside cache is what
+// remains; a cached part larger than the input read clamps it at zero.
+func tokensOf(u usageCounts) contract.Tokens {
+	out := u.InputTokens - u.CachedInputTokens
+	if out < 0 {
+		out = 0
+	}
+	return contract.Tokens{Input: out, Output: u.OutputTokens, CacheRead: u.CachedInputTokens, CacheWrite: u.CacheWriteInputTokens}
 }
 
 // OnPlanExhausted: contract.ReportsExhaustedPlan.
@@ -72,18 +96,31 @@ func (u *usageTracker) Handle(m Message) {
 		var p struct {
 			ThreadID   string `json:"threadId"`
 			TokenUsage struct {
-				Last struct {
-					TotalTokens int64 `json:"totalTokens"`
-				} `json:"last"`
-				Window *int64 `json:"modelContextWindow"`
+				Total  usageCounts `json:"total"`
+				Last   usageCounts `json:"last"`
+				Window *int64      `json:"modelContextWindow"`
 			} `json:"tokenUsage"`
 		}
-		if json.Unmarshal(m.Params, &p) != nil || p.ThreadID == "" || p.TokenUsage.Window == nil || *p.TokenUsage.Window <= 0 {
+		if json.Unmarshal(m.Params, &p) != nil || p.ThreadID == "" {
 			return
 		}
 		u.mu.Lock()
-		u.fills[p.ThreadID] = contextFill{used: p.TokenUsage.Last.TotalTokens, max: *p.TokenUsage.Window,
-			at: u.now().UTC().Format(time.RFC3339)}
+		// The counters count even when the daemon states no window (the fill
+		// below is the only reading that needs one).
+		if t := tokensOf(p.TokenUsage.Total); t.Input+t.Output+t.CacheRead+t.CacheWrite > 0 {
+			u.tokens[p.ThreadID] = t
+		} else if t := tokensOf(p.TokenUsage.Last); t.Input+t.Output+t.CacheRead+t.CacheWrite > 0 {
+			cur := u.tokens[p.ThreadID]
+			cur.Input += t.Input
+			cur.Output += t.Output
+			cur.CacheRead += t.CacheRead
+			cur.CacheWrite += t.CacheWrite
+			u.tokens[p.ThreadID] = cur
+		}
+		if p.TokenUsage.Window != nil && *p.TokenUsage.Window > 0 {
+			u.fills[p.ThreadID] = contextFill{used: p.TokenUsage.Last.TotalTokens, max: *p.TokenUsage.Window,
+				at: u.now().UTC().Format(time.RFC3339)}
+		}
 		u.mu.Unlock()
 	case "account/rateLimits/updated":
 		var p struct {
@@ -276,6 +313,24 @@ func (c *Codex) ReadContext(s *contract.LocalSession) (*contract.Context, error)
 // ReadContextCondition: contract.ReadsContext.
 func (c *Codex) ReadContextCondition(*contract.LocalSession) string { return "" }
 
+// ReadTokens: contract.ReadsTokens — the counters the daemon reports for the
+// thread (`thread/tokenUsage/updated`, its cumulated `total`; `last` is added
+// up when a daemon states no total). Nil while the daemon has said nothing
+// about this thread. The daemon does not count the model requests.
+func (c *Codex) ReadTokens(s *contract.LocalSession) (*contract.Tokens, error) {
+	c.usage.mu.Lock()
+	defer c.usage.mu.Unlock()
+	t, ok := c.usage.tokens[s.Key]
+	if !ok {
+		return nil, nil
+	}
+	return &t, nil
+}
+
+// ReadTokensCondition: contract.ReadsTokens.
+func (c *Codex) ReadTokensCondition(*contract.LocalSession) string { return "" }
+
 var _ contract.ReadsContext = (*Codex)(nil)
+var _ contract.ReadsTokens = (*Codex)(nil)
 var _ contract.ReportsExhaustedPlan = (*Codex)(nil)
 var _ contract.SessionQuotas = (*Codex)(nil)
