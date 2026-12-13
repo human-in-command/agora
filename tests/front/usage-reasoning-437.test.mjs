@@ -152,7 +152,7 @@ test('above-level filter keeps only usage strictly above the given reasoning lev
 
   const state = { reasoning_above: ['>medium'] };
   const kept = P.filterUsageRows(applyFilters(SESSIONS, dims, state), state);
-  assert.deepEqual(kept.map((s) => [s.id, s.tokens, s.reasoning]), [
+  assert.deepEqual(kept.map((s) => [s.id, s.tokens, P.effectiveReasoning(s)]), [
     [1, 2500, 'high'],
     [3, 800, 'xhigh'],
   ]);

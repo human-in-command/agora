@@ -216,7 +216,7 @@ func (r *OrchestrationRepo) UpsertActivityMinute(ctx context.Context, rec domain
 		    cache_read_tokens = activity_minutes.cache_read_tokens + EXCLUDED.cache_read_tokens,
 		    cache_write_tokens = activity_minutes.cache_write_tokens + EXCLUDED.cache_write_tokens,
 		    requests = activity_minutes.requests + EXCLUDED.requests,
-		    reasoning = COALESCE(EXCLUDED.reasoning, activity_minutes.reasoning)
+		    reasoning = COALESCE(activity_minutes.reasoning, EXCLUDED.reasoning)
 	`,
 		rec.SessionID, rec.Minute.UTC().Truncate(time.Minute),
 		rec.WorkingSeconds, rec.InputTokens, rec.OutputTokens,

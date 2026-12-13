@@ -205,7 +205,7 @@ func (r *OrchestrationRepo) UpsertActivityMinutesBatch(ctx context.Context, recs
 		    cache_read_tokens = activity_minutes.cache_read_tokens + EXCLUDED.cache_read_tokens,
 		    cache_write_tokens = activity_minutes.cache_write_tokens + EXCLUDED.cache_write_tokens,
 		    requests = activity_minutes.requests + EXCLUDED.requests,
-		    reasoning = COALESCE(EXCLUDED.reasoning, activity_minutes.reasoning)
+		    reasoning = COALESCE(activity_minutes.reasoning, EXCLUDED.reasoning)
 	`, ids, minutes, work, in, out, cr, cw, req, reasonings); err != nil {
 		return fmt.Errorf("batch upsert activity minutes (%d rows): %w", n, err)
 	}
