@@ -53,7 +53,10 @@ type LevelsPanelAccount struct {
 	Label    string
 	Order    int
 	State    string
-	Weight   domain.LaunchWeight
+	// BillingTier is the effective billing tier of the account ("local", "free",
+	// "paid"): the tier the ordered automatic choice sees.
+	BillingTier domain.BillingTier
+	Weight      domain.LaunchWeight
 	// Filling is nil without a reading.
 	Filling *float64
 	// Pace is the longest-window pace rounded to 2 decimals, nil without a reading.
@@ -231,6 +234,9 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 	for _, m := range b.models {
 		arbitrable[m.Account] = true
 	}
+	// The panel shows the tier arbitration orders on: the best tier of a provider,
+	// not that of the first account found for it.
+	tiers := domain.BillingTiersOf(b.toolAccounts)
 
 	type ranked struct {
 		LevelsPanelAccount
@@ -256,14 +262,15 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 		scopes := b.panelScopes(prov)
 		row := ranked{
 			LevelsPanelAccount: LevelsPanelAccount{
-				ID:       acc.ID,
-				Provider: prov,
-				Label:    acc.Label,
-				State:    state,
-				Weight:   acc.Weight,
-				Filling:  shownFilling(b.accounts[prov].FillingFor(scopes)),
-				Pace:     shownPace(b.accounts[prov].PaceFor(scopes)),
-				History:  fillingHistory(prov, scopes, measures[prov], b.now),
+				ID:          acc.ID,
+				Provider:    prov,
+				Label:       acc.Label,
+				State:       state,
+				BillingTier: panelBillingTier(tiers, acc, prov),
+				Weight:      acc.Weight,
+				Filling:     shownFilling(b.accounts[prov].FillingFor(scopes)),
+				Pace:        shownPace(b.accounts[prov].PaceFor(scopes)),
+				History:     fillingHistory(prov, scopes, measures[prov], b.now),
 			},
 			place: b.arb.PlaceOf(prov, scopes, b.accounts),
 		}
@@ -290,6 +297,16 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 		out = append(out, row.LevelsPanelAccount)
 	}
 	return out
+}
+
+// panelBillingTier is the tier the panel shows for a provider: the best tier of
+// the provider among the owner's accounts — what arbitration orders on — falling
+// back to the effective tier of the shown account.
+func panelBillingTier(tiers map[string]domain.BillingTier, acc domain.ToolAccount, provider string) domain.BillingTier {
+	if tier, ok := tiers[strings.ToLower(strings.TrimSpace(provider))]; ok {
+		return tier
+	}
+	return domain.EffectiveAccountBillingTier(acc)
 }
 
 // panelScopes are the quota scopes of the model that places a provider best,

@@ -170,3 +170,85 @@ test('levelLines displays subscription · tool when chosen carries a tool', () =
   assert.equal(lines[2].note, 'Claude · Claude Code, because Google is suspended');
   assert.equal(lines[3].note, 'Cursor');
 });
+
+// A blocked provider that also has a healthy candidate on the level could have served it:
+// its own saturation does not explain the choice, so the note blames no one.
+test('levelNote does not blame a provider that has a healthy candidate on the level', () => {
+  const v = {
+    levels: [
+      { rank: 30, reason: 'best_quota', chosen: { tool: 'claude-code', model: 'claude-opus-5-5', effort: 'medium', provider: 'anthropic', rank: 30 },
+        candidates: [
+          { provider: 'google', reason: 'saturated', filling: 100 },
+          { provider: 'google', reason: 'runner_up', filling: 40 },
+        ] },
+    ],
+    accounts: [
+      { provider: 'anthropic', label: 'Claude Max', billing_tier: 'paid' },
+      { provider: 'google', label: 'Google', billing_tier: 'paid' },
+    ],
+  };
+  assert.equal(levelLines(v, NAMES)[2].note, 'Claude · Claude Code');
+});
+
+// A blocked provider is skipped, not the whole note: the first blocked candidate (a provider with a healthy
+// sibling) is ignored, and the next truly blocked one is blamed.
+test('levelNote skips a blocked provider with a healthy sibling and blames the next blocked one', () => {
+  const v = {
+    levels: [
+      { rank: 30, reason: 'best_quota', chosen: { tool: 'claude-code', model: 'claude-opus-5-5', effort: 'medium', provider: 'openrouter', rank: 30 },
+        candidates: [
+          { provider: 'google', reason: 'saturated', filling: 100 },
+          { provider: 'google', reason: 'runner_up', filling: 40 },
+          { provider: 'anthropic', reason: 'suspended' },
+        ] },
+    ],
+    accounts: [
+      { provider: 'openrouter', label: 'OpenRouter', billing_tier: 'paid' },
+      { provider: 'google', label: 'Google', billing_tier: 'paid' },
+      { provider: 'anthropic', label: 'Claude Max', billing_tier: 'paid' },
+    ],
+  };
+  assert.equal(levelLines(v, NAMES)[2].note, 'OpenRouter · Claude Code, because Claude is suspended');
+});
+
+// A free or local winner was picked regardless of a saturated or suspended paid provider:
+// the paid provider's state did not decide the level, so there is no "because".
+test('levelNote does not blame a lower-tier provider when the winner sits on a better tier', () => {
+  const v = {
+    levels: [
+      { rank: 20, reason: 'best_quota', chosen: { tool: 'claude-code', model: 'claude-opus-5-5', effort: 'medium', provider: 'openrouter', rank: 20 },
+        candidates: [{ provider: 'anthropic', reason: 'saturated' }] },
+      { rank: 30, reason: 'best_quota', chosen: { tool: 'claude-code', model: 'claude-opus-5-5', effort: 'medium', provider: 'ollama', rank: 30 },
+        candidates: [{ provider: 'anthropic', reason: 'suspended' }] },
+    ],
+    accounts: [
+      { provider: 'openrouter', label: 'OpenRouter', billing_tier: 'free' },
+      { provider: 'ollama', label: 'Ollama', billing_tier: 'local' },
+      { provider: 'anthropic', label: 'Claude Max', billing_tier: 'paid' },
+    ],
+  };
+  const lines = levelLines(v, NAMES);
+  assert.equal(lines[1].note, 'OpenRouter · Claude Code');
+  assert.equal(lines[2].note, 'Ollama · Claude Code');
+});
+
+// A genuinely blocked provider on the same or a more prioritary tier, with no healthy candidate,
+// still explains the choice: the "because" clause stays.
+test('levelNote keeps blaming a provider on the same or a more prioritary tier', () => {
+  const v = {
+    levels: [
+      { rank: 20, reason: 'best_quota', chosen: { tool: 'claude-code', model: 'claude-opus-5-5', effort: 'medium', provider: 'anthropic', rank: 20 },
+        candidates: [{ provider: 'google', reason: 'saturated' }] },
+      { rank: 30, reason: 'best_quota', chosen: { tool: 'claude-code', model: 'claude-opus-5-5', effort: 'medium', provider: 'anthropic', rank: 30 },
+        candidates: [{ provider: 'ollama', reason: 'suspended' }] },
+    ],
+    accounts: [
+      { provider: 'anthropic', label: 'Claude Max', billing_tier: 'paid' },
+      { provider: 'google', label: 'Google', billing_tier: 'paid' },
+      { provider: 'ollama', label: 'Ollama', billing_tier: 'local' },
+    ],
+  };
+  const lines = levelLines(v, NAMES);
+  assert.equal(lines[1].note, 'Claude · Claude Code, because Google is almost full');
+  assert.equal(lines[2].note, 'Claude · Claude Code, because Ollama is suspended');
+});

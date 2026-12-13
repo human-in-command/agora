@@ -134,6 +134,42 @@ func TestLevelsPanelAccountsOrder(t *testing.T) {
 	}
 }
 
+// The panel exposes each subscription's effective billing tier, as the ordered
+// automatic choice sees it: a local endpoint, an operator override, or the paid default.
+func TestLevelsPanelAccountBillingTier(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 10, "google": 10, "zai": 10})
+	// anthropic: no tier recorded, defaults to paid. google: a local endpoint. zai: paid
+	// overridden to free by the operator.
+	b.toolAccounts[1].Type = domain.AccountTypeLocal
+	b.toolAccounts[1].BillingTier = domain.BillingTierLocal
+	b.toolAccounts[2].BillingTier = domain.BillingTierPaid
+	b.toolAccounts[2].BillingTierOverride = domain.BillingTierFree
+	// Two accounts of one provider, an old paid one first: the panel shows the tier
+	// arbitration orders on, the provider's best, not the first account found.
+	b.toolAccounts = append(b.toolAccounts,
+		domain.ToolAccount{ID: 31, Provider: "duo", Label: "Duo old"},
+		domain.ToolAccount{ID: 32, Provider: "duo", Label: "Duo free", BillingTier: domain.BillingTierFree},
+	)
+	b.models = append(b.models, domain.AvailableModel{ID: "m-duo", Rank: domain.StandardRank, Account: "duo", Tool: "opencode"})
+
+	tiers := map[string]domain.BillingTier{}
+	for _, a := range b.panelAccounts(nil) {
+		tiers[a.Provider] = a.BillingTier
+	}
+	want := map[string]domain.BillingTier{
+		"anthropic": domain.BillingTierPaid,  // no tier recorded
+		"google":    domain.BillingTierLocal, // local endpoints stay local
+		"zai":       domain.BillingTierFree,  // the override wins over the detected paid tier
+		"duo":       domain.BillingTierFree,  // the provider's best account tier
+	}
+	for prov, w := range want {
+		if tiers[prov] != w {
+			t.Fatalf("account %s billing tier = %q, want %q", prov, tiers[prov], w)
+		}
+	}
+}
+
 // The panel follows the weights, and a subscription without a reading keeps its line.
 func TestLevelsPanelAccountsFollowWeights(t *testing.T) {
 	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)

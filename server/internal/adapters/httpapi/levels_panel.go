@@ -91,18 +91,19 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 			order = a.Order
 		}
 		accounts = append(accounts, map[string]any{
-			"id":        a.ID,
-			"provider":  a.Provider,
-			"label":     a.Label,
-			"order":     order,
-			"state":     a.State,
-			"weight":    a.Weight,
-			"filling":   a.Filling,
-			"pace":      a.Pace,
-			"trend_24h": a.Trend24h,
-			"history":   a.History,
-			"used":      a.Used,
-			"resets_at": formatTimePtr(a.ResetsAt),
+			"id":           a.ID,
+			"provider":     a.Provider,
+			"label":        a.Label,
+			"order":        order,
+			"state":        a.State,
+			"billing_tier": string(a.BillingTier),
+			"weight":       a.Weight,
+			"filling":      a.Filling,
+			"pace":         a.Pace,
+			"trend_24h":    a.Trend24h,
+			"history":      a.History,
+			"used":         a.Used,
+			"resets_at":    formatTimePtr(a.ResetsAt),
 		})
 	}
 
