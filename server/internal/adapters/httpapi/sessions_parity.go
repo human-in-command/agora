@@ -2568,7 +2568,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					}
 					cleanDecl := make(map[string]any)
 					for k, v := range decl {
-						if k == "identifiant" || k == "postes" || k == "recul" {
+						if k == "identifiant" || k == "identifier" || k == "postes" || k == "machines" || k == "recul" || k == "backoff" {
 							continue
 						}
 						cleanDecl[k] = v

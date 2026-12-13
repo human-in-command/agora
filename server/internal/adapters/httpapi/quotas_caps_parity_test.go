@@ -358,3 +358,293 @@ func TestQuotasCadenceDedupAndSessionCapabilitiesParity(t *testing.T) {
 		t.Fatalf("unknown session capabilities status=%d, want 404", rec.Code)
 	}
 }
+
+func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
+	pool := startParityPG(t)
+	ctx := context.Background()
+
+	clk := &quotasTestClock{now: time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	txMgr := postgres.NewTxManager(pool)
+	authRepo := postgres.NewAuthRepo(pool)
+	machineRepo := postgres.NewMachineRepo(pool)
+	sessionRepo := postgres.NewSessionRepo(pool)
+	gatewayRepo := postgres.NewGatewayRepo(pool)
+	msgRepo := postgres.NewMessagingRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	contentRepo := postgres.NewContentRepo(pool)
+	uiRepo := postgres.NewUIRepo(pool)
+	ephemeral := postgres.NewEphemeralStore(pool, clk)
+	objStore := s3.NewMemoryObjectStore()
+
+	secretKeys, err := domain.NewEphemeralSecretKeyRing("v1")
+	if err != nil {
+		t.Fatalf("secret key ring: %v", err)
+	}
+
+	authSvc := app.NewAuthService(txMgr, authRepo, machineRepo, sessionRepo, gatewayRepo, clk)
+	enrollSvc := app.NewEnrollmentService(txMgr, authRepo, machineRepo, clk)
+	machineSvc := app.NewMachineService(machineRepo)
+	sessionSvc := app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, "test")
+	msgSvc := app.NewMessagingService(txMgr, msgRepo, authRepo, nil, clk)
+	orchSvc := app.NewOrchestrationService(txMgr, orchRepo, machineRepo, sessionRepo, msgSvc, nil, clk)
+	orchSvc.SetEphemeralStore(ephemeral)
+	contentSvc := app.NewContentService(txMgr, contentRepo, objStore, clk, secretKeys)
+	uiSvc := app.NewUIService(uiRepo, clk, "test")
+
+	router := httpapi.NewRouter(httpapi.Dependencies{
+		Version:       "test",
+		Auth:          authSvc,
+		Enrollment:    enrollSvc,
+		Machines:      machineSvc,
+		Sessions:      sessionSvc,
+		Messaging:     msgSvc,
+		Orchestration: orchSvc,
+		Content:       contentSvc,
+		UI:            uiSvc,
+		DB:            pool,
+		Clock:         clk,
+		Logger:        logger,
+	})
+
+	u1, err := authRepo.CreateUser(ctx, domain.User{Login: "decl_owner", Email: "decl@example.com", DisplayName: "Decl Owner"})
+	if err != nil {
+		t.Fatalf("create u1: %v", err)
+	}
+	m1, err := machineRepo.CreateMachine(ctx, domain.Machine{OwnerUserID: u1.ID, Name: "host-a"})
+	if err != nil {
+		t.Fatalf("create m1: %v", err)
+	}
+	m2, err := machineRepo.CreateMachine(ctx, domain.Machine{OwnerUserID: u1.ID, Name: "host-b"})
+	if err != nil {
+		t.Fatalf("create m2: %v", err)
+	}
+	tok1 := "tok-decl-host-a"
+	tok2 := "tok-decl-host-b"
+	for _, tc := range []struct {
+		mid int64
+		tok string
+	}{{m1.ID, tok1}, {m2.ID, tok2}} {
+		if _, err := machineRepo.CreateMachineToken(ctx, domain.MachineToken{
+			MachineID: tc.mid,
+			TokenHash: app.SHA256Hex(tc.tok),
+		}); err != nil {
+			t.Fatalf("create machine token: %v", err)
+		}
+	}
+	uiTok := "ui-session-decl-owner"
+	if err := authRepo.CreateUISession(ctx, domain.UISession{
+		UserID:    u1.ID,
+		TokenHash: app.SHA256Hex(uiTok),
+		ExpiresAt: clk.Now().Add(24 * time.Hour),
+	}); err != nil {
+		t.Fatalf("create ui session: %v", err)
+	}
+
+	doJSON := func(method, path string, body any, headers map[string]string, cookie string) (*httptest.ResponseRecorder, map[string]any) {
+		t.Helper()
+		var buf bytes.Buffer
+		if body != nil {
+			if err := json.NewEncoder(&buf).Encode(body); err != nil {
+				t.Fatalf("encode body: %v", err)
+			}
+		}
+		req := httptest.NewRequest(method, path, &buf)
+		req.RemoteAddr = "127.0.0.1:1234"
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+			req.Header.Set("X-Agora-Interface", "1")
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec, out
+	}
+
+	findAccount := func(body map[string]any, provider string) map[string]any {
+		t.Helper()
+		for _, raw := range body["tool_accounts"].([]any) {
+			m := raw.(map[string]any)
+			if m["provider"] == provider {
+				return m
+			}
+		}
+		return nil
+	}
+
+	// Pre-seed a bare account row created before the fix (capabilities = NULL).
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key, capabilities)
+		VALUES ($1, 'legacyprov', 'Legacy Account', 'subscription', 'legacyprov:org1:acc1', NULL)
+	`, u1.ID); err != nil {
+		t.Fatalf("seed legacy account: %v", err)
+	}
+
+	// 1. host-a pushes a new unmeasured account and repairs the pre-existing NULL-capabilities account.
+	rec, _ := doJSON(http.MethodPut, "/api/v3/connector/tool-accounts", map[string]any{
+		"tool_accounts": []map[string]any{
+			{
+				"provider":       "xai",
+				"provider_label": "xAI",
+				"label":          "xAI Personal",
+				"type":           "subscription",
+				"tools":          []string{"grok-build"},
+				"identifier":     "xai:org1:acc1",
+				"state":          "confirmed",
+				"contract":       "agora/capabilities/v1",
+				"present":        map[string]any{},
+				"missing":        map[string]any{"agora/account.quota.read": "not supported"},
+				"error":          "not supported",
+			},
+			{
+				"provider":       "legacyprov",
+				"provider_label": "Legacy Provider",
+				"label":          "Legacy Account",
+				"type":           "subscription",
+				"tools":          []string{"codex"},
+				"identifier":     "legacyprov:org1:acc1",
+				"state":          "detected",
+				"contract":       "agora/capabilities/v1",
+				"present":        map[string]any{},
+				"missing":        map[string]any{},
+			},
+		},
+	}, map[string]string{"X-Agora-Token": tok1}, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("host-a PUT tool-accounts status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 2. GET /api/v3/machines exposes host-a for both accounts and hides internal keys from declaration.
+	rec, machBody := doJSON(http.MethodGet, "/api/v3/machines", nil, nil, uiTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v3/machines status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	xaiAcc := findAccount(machBody, "xai")
+	if xaiAcc == nil {
+		t.Fatalf("xai account missing from GET /api/v3/machines: %v", machBody)
+	}
+	if xaiAcc["provider_label"] != "xAI" {
+		t.Fatalf("xai provider_label = %v, want xAI", xaiAcc["provider_label"])
+	}
+	xaiMachines := xaiAcc["machines"].([]any)
+	if len(xaiMachines) != 1 {
+		t.Fatalf("xai machines = %v, want 1 entry", xaiMachines)
+	}
+	hmA := xaiMachines[0].(map[string]any)
+	if hmA["machine"] != "host-a" || hmA["state"] != "confirmed" || hmA["error"] != "not supported" {
+		t.Fatalf("unexpected host-a entry: %v", hmA)
+	}
+	if tools := hmA["tools"].([]any); len(tools) != 1 || tools[0] != "grok-build" {
+		t.Fatalf("host-a tools = %v, want [grok-build]", tools)
+	}
+	if hmA["seen_at"] == nil || hmA["seen_at"] == "" {
+		t.Fatalf("expected host-a seen_at to be set, got %v", hmA["seen_at"])
+	}
+	qr := xaiAcc["quota_readable"].(map[string]any)
+	if qr["state"] != "no" || qr["reason"] != "not supported" {
+		t.Fatalf("xai quota_readable = %v, want state=no reason='not supported'", qr)
+	}
+	decl := xaiAcc["declaration"].(map[string]any)
+	for _, forbidden := range []string{"machines", "postes", "backoff", "recul", "identifier", "identifiant"} {
+		if _, leaked := decl[forbidden]; leaked {
+			t.Fatalf("declaration leaked internal key %q: %v", forbidden, decl)
+		}
+	}
+	if decl["contract"] != "agora/capabilities/v1" {
+		t.Fatalf("declaration.contract = %v, want agora/capabilities/v1", decl["contract"])
+	}
+
+	legacyAcc := findAccount(machBody, "legacyprov")
+	if legacyAcc == nil {
+		t.Fatalf("legacyprov account missing from GET /api/v3/machines")
+	}
+	if lm := legacyAcc["machines"].([]any); len(lm) != 1 || lm[0].(map[string]any)["machine"] != "host-a" {
+		t.Fatalf("legacy account not repaired on first push: machines = %v", lm)
+	}
+
+	// 3. GET /api/v3/ui/quotas also lists host-a in machines.
+	rec, uiQuotas := doJSON(http.MethodGet, "/api/v3/ui/quotas", nil, nil, uiTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v3/ui/quotas status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	xaiUI := findAccount(uiQuotas, "xai")
+	if xaiUI == nil {
+		t.Fatalf("xai account missing from GET /api/v3/ui/quotas")
+	}
+	if um := xaiUI["machines"].([]any); len(um) != 1 || um[0].(map[string]any)["machine"] != "host-a" {
+		t.Fatalf("GET /api/v3/ui/quotas machines = %v, want [host-a]", um)
+	}
+
+	// 4. host-b pushes the same xai account with plan and rate-limit error -> preserves host-a and records backoff.
+	clk.now = clk.now.Add(2 * time.Minute)
+	rec, _ = doJSON(http.MethodPut, "/api/v3/connector/tool-accounts", map[string]any{
+		"tool_accounts": []map[string]any{
+			{
+				"provider":       "xai",
+				"provider_label": "xAI",
+				"label":          "xAI Personal",
+				"type":           "subscription",
+				"tools":          []string{"grok-build"},
+				"identifier":     "xai:org1:acc1",
+				"state":          "confirmed",
+				"plan":           "pro",
+				"error":          "too many requests (429)",
+			},
+		},
+	}, map[string]string{"X-Agora-Token": tok2}, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("host-b PUT tool-accounts status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 5. host-a sends a deferred push -> keeps both machines, plan, and backoff.
+	clk.now = clk.now.Add(1 * time.Minute)
+	rec, deferBody := doJSON(http.MethodPut, "/api/v3/connector/tool-accounts", map[string]any{
+		"tool_accounts": []map[string]any{
+			{
+				"provider":   "xai",
+				"label":      "xAI Personal",
+				"type":       "subscription",
+				"tools":      []string{"grok-build"},
+				"identifier": "xai:org1:acc1",
+				"state":      "confirmed",
+				"deferred":   true,
+			},
+		},
+	}, map[string]string{"X-Agora-Token": tok1}, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("host-a deferred PUT status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if deferBody["tool_accounts"].([]any)[0].(map[string]any)["next_read_at"] == nil {
+		t.Fatalf("expected backoff next_read_at to be preserved after deferred push, got %v", deferBody)
+	}
+
+	rec, machBody = doJSON(http.MethodGet, "/api/v3/machines", nil, nil, uiTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v3/machines status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	xaiAcc = findAccount(machBody, "xai")
+	if xaiAcc["plan"] != "pro" {
+		t.Fatalf("xai plan = %v, want pro", xaiAcc["plan"])
+	}
+	xaiMachines = xaiAcc["machines"].([]any)
+	if len(xaiMachines) != 2 {
+		t.Fatalf("expected 2 machines after host-b push, got %v", xaiMachines)
+	}
+	if xaiMachines[0].(map[string]any)["machine"] != "host-a" || xaiMachines[1].(map[string]any)["machine"] != "host-b" {
+		t.Fatalf("unexpected machines order/names: %v", xaiMachines)
+	}
+	decl = xaiAcc["declaration"].(map[string]any)
+	if _, leaked := decl["backoff"]; leaked {
+		t.Fatalf("declaration leaked backoff: %v", decl)
+	}
+	if _, leaked := decl["machines"]; leaked {
+		t.Fatalf("declaration leaked machines: %v", decl)
+	}
+}
