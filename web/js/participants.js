@@ -18,6 +18,7 @@ import { unfilteredPath } from './context-filter-pure.js';
 import { presenceLine, guestsSig, isGatewayParticipant } from './guest-presence-pure.js';
 import { humanPresenceLine, humanLastMessageText } from './human-presence-pure.js';
 import { GAUGE_THRESHOLD } from './sessions-pure.js';
+import { hibernatedBadge, isHibernatedSession } from './warm-hibernate-pure.js';
 import { notePulseClock, getCurrentUser } from './state.js';
 import { authorName } from './messages.js';
 import { cognitiveTierForSession } from './model-selection-pure.js';
@@ -302,10 +303,19 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
   if (!p.session_code && codes && codes.get(p.handle))
     title.push(tp('ppl.sessions_spoke', { codes: [...codes.get(p.handle)].map((c) => tp('ev.quoted', { texte: c })).join(', ') }));
   if (p.metrics) title.push(measuresText(p.metrics));
+  const hibernated = !human && isHibernatedSession(p);
+  const hibBadge = hibernated ? hibernatedBadge(p) : null;
+  if (hibBadge) title.push(hibBadge.tip);
   // In a team thread, an agent is not named by its machine.
-  const text = team && !human ? teamParticipantTitle(p) : title.filter(Boolean).join('\n');
-  const attrs = { class: 'ppl' + (human ? ' humain' : '') + (team && !human ? ' lent' : ''), title: text,
-    dataset: { h: p.handle, titre: text } };
+  const text = team && !human
+    ? [teamParticipantTitle(p), hibBadge ? hibBadge.tip : null].filter(Boolean).join('\n')
+    : title.filter(Boolean).join('\n');
+  const attrs = {
+    class: 'ppl' + (human ? ' humain' : '') + (team && !human ? ' lent' : '') + (hibernated ? ' hibernated' : ''),
+    title: text,
+    dataset: { h: p.handle, titre: text },
+  };
+  if (hibernated) attrs.dataset.hibernated = '1';
   if (p.session_id != null) attrs.dataset.s = String(p.session_id);
   if (team && !human) {
     const bare = String(p.name || (p.handle || '').split('@')[0] || '').toLowerCase();
@@ -337,17 +347,18 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
     if (eff) attrs.dataset.tierEffort = eff;
   }
   const meta = [
+    hibBadge ? h('span', { class: 'ppl-hib', title: hibBadge.tip, text: hibBadge.text }) : null,
     owner ? h('span', { class: 'ppl-lent', text: tp('disp.lent_by', { qui: owner }) }) : null,
     tier || modelBadge(p.model, p.effort, p.level),
-    p.metrics && (p.metrics.context_used != null || p.metrics.state === 'failed')
+    !hibernated && p.metrics && (p.metrics.context_used != null || p.metrics.state === 'failed')
       ? gauge(p.metrics, true, { sansAgeFrais: true }) : null,
   ].filter(Boolean);
   return h('div', attrs,
     h('div', { class: 'ppl-l1' },
-      h('span', { class: 'lm', 'aria-hidden': 'true' }),
+      h('span', { class: hibernated ? 'lm hibernated' : 'lm', 'aria-hidden': 'true' }),
       toolIcon(p.agent_type),
       h('span', { class: 'ppl-name' + (p.session_role ? ' role' : ''), text: doSessionName(p) }),
-      participantMarkEl(p.session_id, p.handle),
+      hibernated ? null : participantMarkEl(p.session_id, p.handle),
       actionsList ? menuButton(doSessionName(p), () => actionsList(p)) : null),
     meta.length ? h('div', { class: 'ppl-l2' }, ...meta) : null);
 }
@@ -750,6 +761,11 @@ export function updateMarksListening() {
   $$('.ppl[data-h]', card).forEach((chip) => {
     const point = $('.lm', chip);
     if (!point) return;                     // the human: their ring says it
+    if (chip.dataset.hibernated === '1') {
+      point.className = 'lm hibernated';
+      chip.title = chip.dataset.titre;
+      return;
+    }
     const line = listeningLine(chip.dataset.h, chip.dataset.s ? Number(chip.dataset.s) : null);
     point.className = line ? `lm ${line.etat}` : 'lm';
     chip.title = chip.dataset.titre + (line ? `\n${line.texte}` : '');

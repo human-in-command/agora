@@ -22,6 +22,7 @@
 import { tn, tp } from './i18n-pure.js';
 import { decimalMark } from './formats-pure.js';
 import { working } from './activity-pure.js';
+import { isHibernatedSession } from './warm-hibernate-pure.js';
 
 /**
  * THE rule of context thresholds, a single source: neutral under `moyen` (50%), orange from
@@ -68,7 +69,7 @@ export function contextAlerts(list, threshold = ALERT_THRESHOLD) {
  * of core.js, on the Sessions view fields).
  */
 export function lineState(s) {
-  if (!s || s.ended_at) return 'injoignable';
+  if (!s || s.ended_at || isHibernatedSession(s)) return 'injoignable';
   if (s.state === 'listening') return 'ecoute';
   if (s.state === 'busy') return 'occupee';
   return 'injoignable';
@@ -103,7 +104,7 @@ export function groupOpen(lines) {
  * pourcentage}` or null).
  */
 export function openSummary(lines) {
-  const openOnes = (lines || []).filter((s) => !s.ended_at);
+  const openOnes = (lines || []).filter((s) => !s.ended_at && !isHibernatedSession(s));
   let highest = null;
   for (const s of openOnes) {
     if (lineState(s) === 'injoignable' || pct(s) == null) continue;
@@ -315,7 +316,7 @@ const REASON_ORDER = { injoignable: 0, sans_fil: 1 };
 export function arrangeSessions(lines, now, workingOnes = null, states = null) {
   const clean = []; const deck = []; const eve = [];
   for (const s of lines || []) {
-    if (s.ended_at) continue;
+    if (s.ended_at || isHibernatedSession(s)) continue;
     const atWork = workingOnes ? workingOnes.has(s.id) : workingLine(s, now);
     const waits = !!states && states.get(s.id) === 'waiting';
     const cause = atWork || waits ? null : cleanCause(s);

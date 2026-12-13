@@ -47,6 +47,7 @@ import { threadAAddStrip, handoffNoteStrip, handoffStrip, batchHandoffStrip, ren
   openThreads, sessionItems, readSessions, readScreenSessions, menuIsOpen, forgetSessions, openThreadWith, endText } from './session-actions.js';
 import { handoffTag, noHandoffCause, handoffBatch, successorOf } from './handoff-pure.js';
 import { counter as autoCounter, tags as autoTags } from './auto-handoff-pure.js';
+import { hibernatedBadge, isHibernatedSession, splitSessionTabs } from './warm-hibernate-pure.js';
 import { sessionsSilent } from './for-you.js';
 import { openNewThread } from './participants.js';
 import { sessionInitials } from './machines-pure.js';
@@ -184,7 +185,7 @@ function showLinkedSession() {
     // brings it out.
     const s = last && last.parId.get(Number(m[1]));
     if (!s || linkedShown === m[0]) return;
-    tab = s.ended_at ? 'terminees' : 'ouvertes';
+    tab = isHibernatedSession(s) ? 'hibernees' : s.ended_at ? 'terminees' : 'ouvertes';
     for (const id of ['nettoyer', 'veille']) expanded.add(id);
     eraseFilters();
     line = $(`[data-id="${m[1]}"]`, view());
@@ -265,21 +266,24 @@ function render() {
   // The Work / Personal filter applies on the server: the sessions come filtered.
   const everyOne = last.data.sessions || [];
   setTints(everyOne);
-  const openOnes = everyOne.filter((s) => !s.ended_at);
+  const { open: openOnes, hibernated: hibernatedOnes, ended: endedOnes } = splitSessionTabs(everyOne);
   const inTerminated = tab === 'terminees';
-  const inTab = inTerminated ? everyOne.filter((s) => s.ended_at) : openOnes;
+  const inHibernated = tab === 'hibernees';
+  const inOpen = !inTerminated && !inHibernated;
+  const inTab = inHibernated ? hibernatedOnes : inTerminated ? endedOnes : openOnes;
   manyMachines = countMachines(openOnes).length > 1;
   // the single "working" rule, that of the header.
   const now = Date.now();
   const file = (l) => arrangeSessions(l, now, workingOnes(), knownStates());
   const only = (l) => {
-    if (inTerminated || !oneColumn) return l;
+    if (!inOpen || !oneColumn) return l;
     const ids = new Set(file(l)[oneColumn].map((x) => (x.s || x).id));
     return l.filter((s) => ids.has(s.id));
   };
   const found = searchSessions(inTab, search);
   const filtered = applyFilters(found, dims(), filters);
-  const lines = inTerminated ? filtered.sort((a, b) => Date.parse(b.ended_at) - Date.parse(a.ended_at))
+  const lines = !inOpen
+    ? filtered.sort((a, b) => Date.parse(b.ended_at || b.last_seen_at || 0) - Date.parse(a.ended_at || a.last_seen_at || 0))
     : only(sortSessions(filtered, sortBy));
 
   // nothing above the bar depends on it.
@@ -291,25 +295,30 @@ function render() {
         title: tp('ss.new_thread_tip'),
         onclick: () => openNewThread({ machineInitiale: (filters.machine || []).length === 1 ? filters.machine[0] : '' }),
       })),
-    choiceChips([['ouvertes', tp('ss.tab_open'), String(openOnes.length)],
-      ['terminees', tp('ss.tab_ended'), String(everyOne.length - openOnes.length)]], tab,
-    (v) => { tab = v; render(); }, tp('ss.tab_aria')),
+    choiceChips([
+      ['ouvertes', tp('ss.tab_open'), String(openOnes.length)],
+      ['hibernees', tp('wh.tab'), String(hibernatedOnes.length)],
+      ['terminees', tp('ss.tab_ended'), String(endedOnes.length)],
+    ], tab, (v) => { tab = v; render(); }, tp('ss.tab_aria')),
   ]);
 
-  const counts = inTerminated ? null : filedCounts(file(filtered));
+  const counts = inOpen ? filedCounts(file(filtered)) : null;
   zones.bar.update({
     find: search,
     lead: counts ? choiceChips(STATES.map(([id, k]) => [id, tp(k), String(counts[id])]), oneColumn,
       (id) => { oneColumn = id; render(); }, tp('ss.states_aria')) : null,
     dims: dims(), every: inTab, rows: only(found), state: filters,
-    narrowed: !!search.trim() || (!inTerminated && !!oneColumn),
+    narrowed: !!search.trim() || (inOpen && !!oneColumn),
   });
 
-  drawSort(lines, inTerminated);
+  drawSort(lines, !inOpen);
   appendAll(clear(zones.alert), last.data.active === false ? [tp('ss.actions_off')] : []);
-  appendAll(clear(zones.body), [inTerminated ? terminatedTable(lines)
-    : !lines.length ? nothing(tp(narrowed() ? 'ss.empty_open_filtered' : 'ss.empty_open'))
-      : openView === 'colonnes' ? columns(file(lines)) : openList(lines)]);
+  appendAll(clear(zones.body), [
+    inHibernated ? hibernatedTable(lines)
+      : inTerminated ? terminatedTable(lines)
+        : !lines.length ? nothing(tp(narrowed() ? 'ss.empty_open_filtered' : 'ss.empty_open'))
+          : openView === 'colonnes' ? columns(file(lines)) : openList(lines),
+  ]);
   const d = dock();
   zones.page.classList.toggle('with-dock', !!d);
   appendAll(clear(zones.dock), [d]);
@@ -596,13 +605,14 @@ function setTints(sessions) {
  * the session color, state as a dot.
  */
 function ring(s) {
-  const p = s.ended_at ? null : pct(s);
-  const e = s.ended_at ? 'terminee' : shownState(s);
+  const hib = isHibernatedSession(s);
+  const p = (s.ended_at || hib) ? null : pct(s);
+  const e = hib ? 'hibernee' : s.ended_at ? 'terminee' : shownState(s);
   const base = repoBaseValue(s.repo);
   const c = base && s.code
     ? `--c:${base};--sess:${tints.couleur(s.code, s.repo)};--sess-light:${lightTints.couleur(s.code, s.repo)}`
     : null;
-  const state = s.ended_at ? tp('ss.fin_ended') : V2_STATE[e];
+  const state = hib ? tp('wh.badge') : s.ended_at ? tp('ss.fin_ended') : V2_STATE[e];
   return h('span', { class: `ss-o ${ringLevel(p)}${c ? ' teinte' : ''}`, style: `--p:${p ?? 0}${c ? `;${c}` : ''}`,
     role: 'img', 'aria-label': p != null ? `${state}, ${tp('ss.ctx_pct', { p })}` : state,
     title: p != null ? `${state} · ${tp('ss.ctx_pct', { p })}` : `${state} · ${tp('ss.ctx_unmeasured_tip')}` },
@@ -807,6 +817,34 @@ function openLine(s) {
     unreachable || !fo.length ? null : h('div', { class: 'ss-c-threads' }, ...linksThreads(fo, 1))));
 }
 
+function hibernatedTable(lines) {
+  if (!lines.length) return nothing(tp(narrowed() ? 'wh.empty_search' : 'wh.empty'));
+  const cols = ['', tp('ss.col_session'), tp('wh.col_hibernated_at'), tp('ss.col_repo_model'), ''];
+  return h('div', { class: 'ss-list surface terminees hibernees', role: 'table', 'aria-label': tp('wh.table_aria') },
+    h('div', { class: 'ss-l ss-head', role: 'row' }, cols.map((c) => h('span', { role: 'columnheader', text: c }))),
+    lines.map(hibernatedLine));
+}
+
+function hibernatedLine(s) {
+  const badge = hibernatedBadge(s);
+  const fo = openThreads(s);
+  const hibAt = s.ended_at || s.last_seen_at;
+  return h('div', { class: 'ss-l terminee hibernee st-hibernee', role: 'row', dataset: { id: String(s.id) } },
+    h('span', { class: 'ss-c-slot' }),
+    h('div', { class: 'ss-who' }, ring(s),
+      h('div', { class: 'ss-who-t' },
+        h('div', { class: 'ss-hib-head' },
+          h('b', { class: 'ss-name', title: `${s.handle}#${s.code} · ${tp('ss.session_n', { id: s.id })}`, text: doSessionName(s) }),
+          badge ? h('span', { class: 'ss-hib-badge', title: badge.tip, text: badge.text }) : null),
+        h('small', { class: 'ss-neutral', title: originTitle(s), text: greyedMeta(s, null) }),
+        badge ? h('small', { class: 'ss-hib-wake', text: badge.wakeNote }) : null,
+        fo.length ? h('div', { class: 'ss-c-threads ss-hib-threads' }, ...linksThreads(fo, 3)) : null,
+        h('small', { class: 'ss-neutral-m', text: [repo(s), hibAt ? tp('wh.since', { quand: when(hibAt) }) : null].filter(Boolean).join(' · ') }))),
+    h('div', { class: 'ss-c-act' }, hibAt ? when(hibAt) : '—', h('small', { text: tp('wh.col_wake') })),
+    h('div', { class: 'ss-c-repo' }, h('b', { text: repo(s) }), modelBadge(s.model, s.effort, s.level)),
+    h('span', { class: 'ss-c-menu' }, menuButton(doSessionName(s), () => actionsList(s))));
+}
+
 function terminatedTable(lines) {
   if (!lines.length) return nothing(tp(narrowed() ? 'ss.empty_ended_search' : 'ss.empty_ended'));
   return h('div', { class: 'ss-list surface terminees', role: 'table', 'aria-label': tp('ss.ended_table_aria') },
@@ -837,7 +875,8 @@ async function actionsList(s0) {
   let s = s0;
   try { s = (await readSessions()).parId.get(s0.id) || s0; } catch (e) { s = s0; }
   return {
-    titre: s.ended_at ? tp('ss.menu_ended', { nom: doSessionName(s) }) : tp('ss.menu_open', { nom: doSessionName(s) }),
+    titre: isHibernatedSession(s) ? tp('wh.menu_title', { nom: doSessionName(s) })
+      : s.ended_at ? tp('ss.menu_ended', { nom: doSessionName(s) }) : tp('ss.menu_open', { nom: doSessionName(s) }),
     items: sessionItems(s, {
       // the same full menu as the card of a thread and the Network sheet; "Remove from this
       // thread" greyed here (outside a thread).
@@ -865,7 +904,7 @@ function dock() {
 }
 
 function selectionBar() {
-  if (!selected.size || !last || tab === 'terminees') return null;
+  if (!selected.size || !last || tab !== 'ouvertes') return null;
   const chosenOnes = [...selected].map((id) => last.parId.get(id)).filter(Boolean);
   if (!chosenOnes.length) return null;
   // the batch handoff: 10 at most, the button says so.
