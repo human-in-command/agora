@@ -14,6 +14,7 @@ const (
 	IncidentKindWakeFailure  = "wake_failure"
 	IncidentKindSessionStuck = "session_stuck"
 	IncidentKindHealthAlert  = "health_alert"
+	IncidentKindConfigDrift  = "config_drift"
 	IncidentKindOther        = "other"
 
 	IncidentSeverityInfo     = "info"
@@ -84,6 +85,8 @@ func NormalizeIncidentKind(raw string) string {
 		return IncidentKindSessionStuck
 	case IncidentKindHealthAlert:
 		return IncidentKindHealthAlert
+	case IncidentKindConfigDrift:
+		return IncidentKindConfigDrift
 	default:
 		return IncidentKindOther
 	}

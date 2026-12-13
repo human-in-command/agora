@@ -515,6 +515,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		})
 
 		incidentSvc := app.NewIncidentService(incidentRepo, clk, logger, metrics)
+		orchestrationSvc.SetIncidentService(incidentSvc)
 		stuckDetector := app.NewStuckSessionDetector(
 			workerRepo,
 			incidentRepo,

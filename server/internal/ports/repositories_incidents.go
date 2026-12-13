@@ -15,6 +15,12 @@ type IncidentRepository interface {
 	HasRecentStuckAlert(ctx context.Context, sessionCode, reason string, since time.Time) (bool, error)
 }
 
+// SessionScopedIncidentRepository is an optional extension of IncidentRepository
+// that atomically enforces at-most-one incident per (session_code, kind).
+type SessionScopedIncidentRepository interface {
+	InsertIncidentIfAbsentForSession(ctx context.Context, inc domain.ConnectorIncident) (*domain.ConnectorIncident, bool, error)
+}
+
 // IncidentMetrics records Prometheus counters for connector incidents and stuck sessions.
 type IncidentMetrics interface {
 	IncConnectorIncident(kind, severity string)

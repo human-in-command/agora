@@ -22,7 +22,8 @@ func (r *OrchestrationRepo) GetConnectorSessionGuards(ctx context.Context, sessi
 	}
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
-		SELECT s.id, a.machine_id, s.ended_at IS NOT NULL, sm.context_used
+		SELECT s.id, a.machine_id, s.ended_at IS NOT NULL, sm.context_used,
+		       COALESCE(s.model, ''), COALESCE(s.reasoning, '')
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		LEFT JOIN session_metrics sm ON sm.session_id = s.id
@@ -34,7 +35,7 @@ func (r *OrchestrationRepo) GetConnectorSessionGuards(ctx context.Context, sessi
 	defer rows.Close()
 	for rows.Next() {
 		var g ports.ConnectorSessionGuard
-		if err := rows.Scan(&g.SessionID, &g.MachineID, &g.Ended, &g.ContextUsed); err != nil {
+		if err := rows.Scan(&g.SessionID, &g.MachineID, &g.Ended, &g.ContextUsed, &g.Model, &g.Reasoning); err != nil {
 			return nil, fmt.Errorf("scan connector session guard: %w", err)
 		}
 		out[g.SessionID] = g
