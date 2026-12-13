@@ -227,6 +227,15 @@ func readStdoutViaTempFile(tempDir string, run func(stdout *os.File) error) (str
 	return string(out), nil
 }
 
+// providerCatalogCache holds the cached CLI catalog for a single provider so
+// multiple accounts on different providers never clobber each other.
+type providerCatalogCache struct {
+	models  []contract.CatalogModel
+	binary  string
+	modTime time.Time
+	triedAt time.Time
+}
+
 // WireAccountProvider (contract.AccountProvider): the provider of the account
 // this installation draws on, wired by the connector before the catalogue is
 // read. "" (no unique account known) reads the default provider's catalogue.
@@ -252,7 +261,7 @@ func (a *Agent) catalogProvider() string {
 
 // CatalogModels: contract.ModelCatalog. The machine configuration first (its
 // entries held to ModelAllowed), then the CLI catalogue of the wired
-// provider (cached; a provider change re-reads).
+// provider (cached per provider).
 func (a *Agent) CatalogModels() []contract.CatalogModel {
 	if l := contract.ConfModels(a.conf); l != nil {
 		var kept []contract.CatalogModel
@@ -263,7 +272,26 @@ func (a *Agent) CatalogModels() []contract.CatalogModel {
 		}
 		return kept
 	}
-	provider := a.catalogProvider()
+	return a.CatalogModelsFor(a.catalogProvider())
+}
+
+// CatalogModelsFor: contract.MultiAccountCatalog. Returns the model catalog
+// for a specific provider without mutating a shared provider slot on the
+// adapter. Each provider maintains its own cache entry.
+func (a *Agent) CatalogModelsFor(provider string) []contract.CatalogModel {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	if provider == "" {
+		provider = FreeProvider
+	}
+	if l := contract.ConfModels(a.conf); l != nil {
+		var kept []contract.CatalogModel
+		for _, m := range l {
+			if ModelAllowed(m.ID) == nil && strings.HasPrefix(m.ID, provider+"/") {
+				kept = append(kept, m)
+			}
+		}
+		return kept
+	}
 	bin := a.binary("")
 	var modTime time.Time
 	if st, err := os.Stat(bin); bin != "" && err == nil {
@@ -271,12 +299,22 @@ func (a *Agent) CatalogModels() []contract.CatalogModel {
 	}
 	a.mmu.Lock()
 	defer a.mmu.Unlock()
-	changed := bin != a.binaryModels || !modTime.Equal(a.modelsModTime) || provider != a.modelsProvider
-	if provider != a.modelsProvider {
-		a.modelsRead = nil // another provider's catalogue must not serve as this one's
+	if a.modelsByProvider == nil {
+		a.modelsByProvider = map[string]*providerCatalogCache{}
 	}
-	freshEnough := len(a.modelsRead) > 0 && !changed && time.Since(a.modelsTriedAt) < modelsFreshness
-	if bin != "" && !freshEnough && (changed || time.Since(a.modelsTriedAt) >= modelsRetry) && a.readModels != nil {
+	entry := a.modelsByProvider[provider]
+	if entry == nil {
+		entry = &providerCatalogCache{}
+		a.modelsByProvider[provider] = entry
+	}
+	// Honor tests that adjust a.modelsTriedAt directly for the active provider.
+	triedAt := entry.triedAt
+	if provider == a.modelsProvider && !a.modelsTriedAt.IsZero() && (triedAt.IsZero() || a.modelsTriedAt.Before(triedAt)) {
+		triedAt = a.modelsTriedAt
+	}
+	changed := bin != entry.binary || !modTime.Equal(entry.modTime)
+	freshEnough := len(entry.models) > 0 && !changed && time.Since(triedAt) < modelsFreshness
+	if bin != "" && !freshEnough && (changed || time.Since(triedAt) >= modelsRetry) && a.readModels != nil {
 		output, err := a.readModels(bin, provider)
 		var l []contract.CatalogModel
 		var parseErr error
@@ -284,22 +322,34 @@ func (a *Agent) CatalogModels() []contract.CatalogModel {
 			l, parseErr = VerboseModelsFor(provider, output)
 		}
 		if err == nil && parseErr == nil && len(l) > 0 {
-			a.modelsRead = l
+			entry.models = l
 		} else if parseErr != nil {
 			a.journal("models not re-read (opencode models: %v, for %s)", parseErr, provider)
 		} else {
 			a.journal("models not re-read (opencode models: %s, %d readable model(s) for %s)", exitCode(err), len(l), provider)
 		}
-		a.binaryModels, a.modelsModTime, a.modelsTriedAt, a.modelsProvider = bin, modTime, time.Now(), provider
+		now := time.Now()
+		entry.binary, entry.modTime, entry.triedAt = bin, modTime, now
+		a.binaryModels, a.modelsModTime, a.modelsTriedAt, a.modelsProvider, a.modelsRead = bin, modTime, now, provider, entry.models
 	}
-	return append([]contract.CatalogModel(nil), a.modelsRead...)
+	return append([]contract.CatalogModel(nil), entry.models...)
 }
 
 // defaultModel: the model of a spawn that asks for none — the catalog's
 // default ("": none known, the spawn is refused rather than left to OpenCode's
 // own default, which may be a paid model).
 func (a *Agent) defaultModel() string {
-	l := a.CatalogModels()
+	return a.defaultModelFor(a.catalogProvider())
+}
+
+// defaultModelFor returns the default model for a specific provider.
+func (a *Agent) defaultModelFor(provider string) string {
+	var l []contract.CatalogModel
+	if provider == "" {
+		l = a.CatalogModels()
+	} else {
+		l = a.CatalogModelsFor(provider)
+	}
 	for _, m := range l {
 		if m.Default {
 			return m.ID
@@ -316,13 +366,32 @@ func (a *Agent) windowOf(model string) int {
 	if model == "" {
 		return 0
 	}
-	a.mmu.Lock()
-	l := append([]contract.CatalogModel(nil), a.modelsRead...)
-	a.mmu.Unlock()
 	if c := contract.ConfModels(a.conf); c != nil {
-		l = c
+		for _, m := range c {
+			if m.ID == model {
+				return m.Window
+			}
+		}
 	}
-	for _, m := range l {
+	a.mmu.Lock()
+	defer a.mmu.Unlock()
+	if prov, _, ok := strings.Cut(model, "/"); ok {
+		if entry := a.modelsByProvider[prov]; entry != nil {
+			for _, m := range entry.models {
+				if m.ID == model {
+					return m.Window
+				}
+			}
+		}
+	}
+	for _, entry := range a.modelsByProvider {
+		for _, m := range entry.models {
+			if m.ID == model {
+				return m.Window
+			}
+		}
+	}
+	for _, m := range a.modelsRead {
 		if m.ID == model {
 			return m.Window
 		}

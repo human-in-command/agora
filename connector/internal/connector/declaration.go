@@ -89,17 +89,27 @@ func (c *Connector) toolSubscriptions() map[string]string {
 	return subs
 }
 
+type resolvedToolAccount struct {
+	provider contract.Provider
+	account  contract.LocalAccount
+	key      string
+}
+
 // toolSubscriptionData: the fingerprints above, and tool -> the provider of
 // the account it runs on when every account serving it agrees on the provider
 // (several accounts of one provider still name it). The provider is declared
 // with the installation so Agora binds it to that provider's account, even
 // when it is not the tool's native provider.
 func (c *Connector) toolSubscriptionData() (map[string]string, map[string]string) {
+	return c.toolSubscriptionDataFrom(c.accounts())
+}
+
+func (c *Connector) toolSubscriptionDataFrom(accounts []machineAccount) (map[string]string, map[string]string) {
 	keys := map[string]string{}
 	several := map[string]bool{}
 	providers := map[string]string{}
 	severalProviders := map[string]bool{}
-	for _, x := range c.accounts() {
+	for _, x := range accounts {
 		key := c.AccountKey(x.f, x.c)
 		if key == "" || c.accountState(x.f, x.c) == "exclu" {
 			continue
@@ -130,6 +140,109 @@ func (c *Connector) toolSubscriptionData() (map[string]string, map[string]string
 	return out, providers
 }
 
+// toolAccountsMap groups non-excluded machine accounts with stable identifiers
+// by the tool names they serve.
+func (c *Connector) toolAccountsMap(accounts []machineAccount) map[string][]resolvedToolAccount {
+	out := map[string][]resolvedToolAccount{}
+	for _, x := range accounts {
+		key := c.AccountKey(x.f, x.c)
+		if key == "" || c.accountState(x.f, x.c) == "exclu" {
+			continue
+		}
+		for _, tool := range x.c.Tools {
+			out[tool] = append(out[tool], resolvedToolAccount{
+				provider: x.f,
+				account:  x.c,
+				key:      key,
+			})
+		}
+	}
+	return out
+}
+
+// mergeCatalogModels merges per-account model lists into a single deduplicated
+// installation catalog capped at contract.MaxModels.
+func mergeCatalogModels(lists [][]contract.CatalogModel) []contract.CatalogModel {
+	var out []contract.CatalogModel
+	seen := map[string]bool{}
+	for _, l := range lists {
+		for _, m := range l {
+			if m.ID == "" || seen[m.ID] {
+				continue
+			}
+			seen[m.ID] = true
+			out = append(out, m)
+			if len(out) >= contract.MaxModels {
+				return out
+			}
+		}
+	}
+	return out
+}
+
+// buildInstallationAccounts builds the `accounts[]` payload expected by
+// PUT /api/v3/connector/installations (#462), including per-account model
+// catalogs and local capacity/readiness metadata.
+func buildInstallationAccounts(tool contract.Tool, toolAccounts []resolvedToolAccount, fallbackModels []contract.CatalogModel) ([]any, [][]contract.CatalogModel) {
+	if len(toolAccounts) == 0 {
+		return nil, nil
+	}
+	multiCat, hasMultiCat := tool.(contract.MultiAccountCatalog)
+	out := make([]any, 0, len(toolAccounts))
+	perAccountModels := make([][]contract.CatalogModel, 0, len(toolAccounts))
+	for _, ra := range toolAccounts {
+		prov := strings.TrimSpace(ra.account.Provider)
+		if prov == "" {
+			prov = strings.TrimSpace(ra.provider.Name())
+		}
+		accType := strings.TrimSpace(ra.account.Type)
+		if accType == "" {
+			accType = "subscription"
+		}
+		entry := pyjson.O(
+			"provider", prov,
+			"account_key", ra.key,
+			"account_label", ra.account.Label,
+			"account_type", accType,
+		)
+		if tier := strings.TrimSpace(ra.account.BillingTier); tier != "" {
+			entry.Set("billing_tier", tier)
+		}
+
+		var accModels []contract.CatalogModel
+		switch {
+		case len(ra.account.Models) > 0:
+			accModels = ra.account.Models
+		case hasMultiCat:
+			accModels = multiCat.CatalogModelsFor(prov)
+		case len(toolAccounts) == 1 && len(fallbackModels) > 0:
+			accModels = fallbackModels
+		}
+		if len(accModels) > 0 {
+			entry.Set("models", modelsView(accModels))
+			perAccountModels = append(perAccountModels, accModels)
+		}
+
+		if st := ra.account.LocalStatus; st != nil {
+			entry.Set("available", st.Available)
+			if st.Status != "" {
+				entry.Set("status", st.Status)
+			}
+			if st.Warm != nil {
+				entry.Set("warm", *st.Warm)
+			}
+			if st.MaxSlots != nil && *st.MaxSlots > 0 {
+				entry.Set("max_slots", *st.MaxSlots)
+			}
+			if st.AvailableSlots != nil && *st.AvailableSlots >= 0 {
+				entry.Set("available_slots", *st.AvailableSlots)
+			}
+		}
+		out = append(out, entry)
+	}
+	return out, perAccountModels
+}
+
 // DeclarationBody follows `corps_declaration`.
 func (c *Connector) DeclarationBody() *pyjson.Object {
 	inst := []any{}
@@ -142,7 +255,9 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 	}
 	names := append(c.servedLocked(), excludedList...)
 	c.mu.Unlock()
-	subscriptions, providers := c.toolSubscriptionData()
+	allAccounts := c.accounts()
+	subscriptions, providers := c.toolSubscriptionDataFrom(allAccounts)
+	accountsByTool := c.toolAccountsMap(allAccounts)
 	for _, name := range names {
 		c.mu.Lock()
 		i := c.installations[name]
@@ -159,6 +274,7 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 		modelList := []any{}
 		staleList := []any{}
 		gapList := []any{}
+		var accountsList []any
 		if !contract.Contains(excludedList, name) {
 			for k, l := range dep {
 				if k >= 500 {
@@ -167,20 +283,33 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 				depL = append(depL, pyjson.O("name", l.Name, "path", l.Path,
 					"source", words.Wire(words.RepositorySource, l.Source), "to_approve", l.ToApprove))
 			}
+			t := c.tool(name)
+			toolAccounts := accountsByTool[name]
+			var fallbackCatalog []contract.CatalogModel
 			// the tool's model catalogue, what the server validates at each
 			// choice of model at spawn.
-			if aware, ok := c.tool(name).(contract.AccountProvider); ok {
+			if aware, ok := t.(contract.AccountProvider); ok {
 				aware.WireAccountProvider(providers[name])
 			}
-			if cat, ok := c.tool(name).(contract.ModelCatalog); ok {
-				modelList = modelsView(cat.CatalogModels())
+			if _, isMulti := t.(contract.MultiAccountCatalog); isMulti && len(toolAccounts) > 0 {
+				var perAcc [][]contract.CatalogModel
+				accountsList, perAcc = buildInstallationAccounts(t, toolAccounts, nil)
+				modelList = modelsView(mergeCatalogModels(perAcc))
+			} else {
+				if cat, ok := t.(contract.ModelCatalog); ok {
+					fallbackCatalog = cat.CatalogModels()
+					modelList = modelsView(fallbackCatalog)
+				}
+				if len(toolAccounts) > 0 {
+					accountsList, _ = buildInstallationAccounts(t, toolAccounts, fallbackCatalog)
+				}
 			}
 			// the files of the old Agora the tool reads, for the welcome
 			// sheet (path, lines, patterns; never the content).
 			staleList = staleViewOf(c.Stale(name))
 			// what the tool says differently from Agora, which the welcome
 			// sheet of one of its sessions shows (texts of the adapter).
-			gapList = gapsView(c.tool(name))
+			gapList = gapsView(t)
 		}
 		perm := pyjson.Or(oc.Get("permission"), "bypassPermissions")
 		entry := pyjson.O("tool", name, "version", v, "state", words.Wire(words.Inventory, textOrNone(currentState)),
@@ -193,6 +322,9 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 		}
 		if p := providers[name]; p != "" {
 			entry.Set("provider", p)
+		}
+		if len(accountsList) > 0 {
+			entry.Set("accounts", accountsList)
 		}
 		inst = append(inst, entry)
 	}

@@ -313,18 +313,21 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 		// read it as an omission), checked again against the catalogue of
 		// the moment: Agora validated it at the request, the catalogue may
 		// have changed since (like the roots: at both ends).
+		provider := strings.TrimSpace(strOr(p.Get("provider")))
+		accountKey := strings.TrimSpace(strOr(p.Get("account_key")))
+		accountType := strings.TrimSpace(strOr(p.Get("account_type")))
 		model := strings.TrimSpace(strOr(p.Get("model")))
 		if model != "" {
 			if _, ok := o.(contract.ModelCatalog); !ok {
 				return result("rejected", "model "+model+" not in "+name+" catalog on this machine"), nil
 			}
-			if !catalogModel(o, model) {
+			if !catalogModelFor(o, provider, model) {
 				// Agora knows it from another machine of the same subscription, or this
 				// list is old: it is read again, then the tool has the last word.
 				if r, ok := o.(contract.ModelsRefresher); ok {
 					r.RefreshModels()
 				}
-				if !catalogModel(o, model) {
+				if !catalogModelFor(o, provider, model) {
 					c.Journal(fmt.Sprintf("action %s: model %s not in the %s list read on this machine, the tool decides",
 						pyjson.Str(a.Get("id")), model, name))
 				}
@@ -341,10 +344,14 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 			Repository: strings.TrimSpace(strOr(p.Get("repository"))),
 			Permission: c.LaunchPermission(name), RemoteControl: rc,
 			Env: env, Args: args, Binary: bin, Model: model,
-			Reasoning: requestedReasoning(p),
-			Isolation: requestedIsolation(p),
-			Thread:    positiveInt(p.Get("thread_id")),
-			BriefMsg:  positiveInt(p.Get("brief_message_id")),
+			Reasoning:       requestedReasoning(p),
+			Isolation:       requestedIsolation(p),
+			Thread:          positiveInt(p.Get("thread_id")),
+			BriefMsg:        positiveInt(p.Get("brief_message_id")),
+			Provider:        provider,
+			AccountKey:      accountKey,
+			AccountType:     accountType,
+			ColdStartMargin: c.coldStartMarginFor(accountKey, provider, accountType),
 		}
 		// the action number, which the session carries at its declaration.
 		if id, ok := pyjson.Int(a.Get("id")); ok && id > 0 {
@@ -490,6 +497,48 @@ func ignoredMode(p *pyjson.Object) string {
 
 // strOr: `str(v or "")`.
 func strOr(v any) string { return pyjson.Str(pyjson.Or(v, "")) }
+
+// catalogModelFor checks whether model is in the tool's catalog, preferring
+// MultiAccountCatalog when provider is set and falling back to ModelCatalog.
+func catalogModelFor(o contract.Tool, provider, model string) bool {
+	if provider != "" {
+		if multi, ok := o.(contract.MultiAccountCatalog); ok {
+			for _, m := range multi.CatalogModelsFor(provider) {
+				if m.ID == model {
+					return true
+				}
+			}
+		}
+	}
+	return catalogModel(o, model)
+}
+
+// coldStartMarginFor returns the cold-start margin for a local launch when the
+// target local account reports warm == false. Returns 0 for non-local accounts.
+func (c *Connector) coldStartMarginFor(accountKey, provider, accountType string) time.Duration {
+	if !strings.EqualFold(accountType, "local") {
+		return 0
+	}
+	for _, x := range c.accounts() {
+		if !strings.EqualFold(x.c.Type, "local") {
+			continue
+		}
+		key := c.AccountKey(x.f, x.c)
+		if accountKey != "" && key != accountKey {
+			continue
+		}
+		if accountKey == "" && provider != "" && !strings.EqualFold(x.c.Provider, provider) {
+			continue
+		}
+		if x.c.ColdStartMargin > 0 {
+			return x.c.ColdStartMargin
+		}
+		if x.c.LocalStatus != nil && x.c.LocalStatus.Warm != nil && !*x.c.LocalStatus.Warm {
+			return 60 * time.Second
+		}
+	}
+	return 0
+}
 
 // catalogModel: is the model in the catalogue the tool declares now? A
 // tool without a catalogue accepts no choice — Agora already knows it (it

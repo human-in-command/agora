@@ -140,7 +140,7 @@ func (o *OpenRouter) MachineAccounts() ([]contract.LocalAccount, error) {
 	}
 	sum := sha256.Sum256([]byte(k))
 	return []contract.LocalAccount{{
-		Provider: "openrouter", Label: "OpenRouter (OpenCode)", Type: "subscription",
+		Provider: "openrouter", Label: "OpenRouter (OpenCode)", Type: "subscription", BillingTier: "free",
 		Tools: []string{"opencode"},
 		Conf:  map[string]any{"cle": "openrouter:key:" + hex.EncodeToString(sum[:8])},
 	}}, nil

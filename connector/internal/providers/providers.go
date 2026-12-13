@@ -57,7 +57,9 @@ func All(conf *pyjson.Object, zcodeCredentials string) []contract.Provider {
 		&Zai{conf: section(conf, "zai"), zcodeCredentials: zcodeCredentials},
 		newCursor(section(conf, "cursor")),
 		newGoogle(section(conf, "google")),
+		newOpenCodeZen(section(conf, "opencode")),
 		newOpenRouter(section(conf, "openrouter")),
+		newLocalOpenAI(conf.Get("local")),
 		newMistral(section(conf, "mistral")),
 		newXAI(section(conf, "xai")),
 		newOpenAI(section(conf, "openai")),
@@ -170,6 +172,10 @@ func getJSON(address string, headers map[string]string) (any, error) {
 		return nil, &contract.Failure{Reason: "provider: balance exhausted (402)"}
 	case statut == 429:
 		return nil, &contract.Failure{Reason: Reason429, RetryAfter: ReadRetryAfter(respHeaders.Get("Retry-After"), time.Now())}
+	case statut == 502:
+		return nil, &contract.Failure{Reason: Reason502, RetryAfter: ReadRetryAfter(respHeaders.Get("Retry-After"), time.Now())}
+	case statut == 503:
+		return nil, &contract.Failure{Reason: Reason503, RetryAfter: ReadRetryAfter(respHeaders.Get("Retry-After"), time.Now())}
 	case statut >= 400:
 		return nil, contract.NewFailure("provider: HTTP %d", statut)
 	}

@@ -12,6 +12,13 @@ func (*Claude) ShortName() string   { return "claude" }
 func (*Claude) Label() string       { return "Claude Code" }
 func (*Claude) Providers() []string { return []string{"anthropic"} }
 
+// SupportsParallelAccounts: contract.ParallelAccounts — Claude Code uses a
+// single global credentials file in V1 and does not support multiple accounts
+// in parallel on one installation.
+func (*Claude) SupportsParallelAccounts() bool { return false }
+
+var _ contract.ParallelAccounts = (*Claude)(nil)
+
 // TestedRange declares the inclusive SemVer range of Claude Code CLI versions
 // tested with this adapter.
 func (*Claude) TestedRange() toolcompat.VersionRange {
