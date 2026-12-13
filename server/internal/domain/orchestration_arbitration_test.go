@@ -14,7 +14,7 @@ func TestModelRankLongestExactMatch(t *testing.T) {
 		modelID string
 		want    int
 	}{
-		{"gemini", "gemini-4-hydrogen", 0},
+		{"gemini", "gemini-4-hydrogen", domain.StandardRank},
 		{"gemini", "gemini-4-hydrogen-low", domain.BasicRank},
 		{"gemini", "gemini-4-hydrogen-medium", domain.StandardRank},
 		{"gemini", "gemini-4-hydrogen-xhigh", domain.AdvancedRank},
