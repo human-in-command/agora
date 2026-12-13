@@ -56,12 +56,31 @@ const WHY = {
   manual_only: 'levels.why_manual',
 };
 
-/** "Claude · Claude Code, because Google is almost full": the subscription · tool of a level, and why that one. */
-function levelNote(level, nameOf) {
+/** Billing-tier priority, the ordered automatic choice's: local before free before paid. */
+const TIER_RANK = { local: 0, free: 1, paid: 2 };
+
+/** The tier rank of a provider, paid when the panel says nothing about it (the server's default). */
+function tierRankOf(tiers, provider) {
+  const t = String((tiers && tiers.get(provider)) || '').trim().toLowerCase();
+  return Object.hasOwn(TIER_RANK, t) ? TIER_RANK[t] : TIER_RANK.paid;
+}
+
+/**
+ * "Claude · Claude Code, because Google is almost full": the subscription · tool of a level, and why that one.
+ * The "because" clause blames a blocked provider only when it truly explains the choice: the provider has no
+ * healthy candidate on this level (it could have served it), and it sits on a billing tier at least as
+ * prioritary as the winner's (a free or local winner was picked regardless of a paid provider's state).
+ */
+function levelNote(level, nameOf, tiers) {
   const account = subscriptionToolPair(nameOf(level.chosen.provider), level.chosen.tool);
   if (level.reason === 'saturated_best_quota') return tp('levels.at_wall', { nom: account });
-  const blocked = (level.candidates || []).find((c) => WHY[c.reason] && c.provider !== level.chosen.provider);
-  return blocked ? tp(WHY[blocked.reason], { nom: account, autre: nameOf(blocked.provider) }) : account;
+  const candidates = level.candidates || [];
+  const blocked = candidates.find((c) => WHY[c.reason] && c.provider !== level.chosen.provider);
+  if (!blocked) return account;
+  const healthy = candidates.some((c) => c.provider === blocked.provider && (c.reason === 'runner_up' || c.reason === 'best_quota'));
+  if (healthy) return account;
+  if (tierRankOf(tiers, blocked.provider) > tierRankOf(tiers, level.chosen.provider)) return account;
+  return tp(WHY[blocked.reason], { nom: account, autre: nameOf(blocked.provider) });
 }
 
 /** The name of each account served by the view: `provider → name`. */
@@ -77,6 +96,7 @@ function nameResolver(view, names) {
  */
 export function levelLines(view, names) {
   const nameOf = nameResolver(view, names);
+  const tiers = new Map(((view && view.accounts) || []).map((a) => [a.provider, a.billing_tier]));
   const byRank = new Map(((view && view.levels) || []).map((l) => [l.rank, l]));
   return COGNITIVE_TIERS.map((tier) => {
     const level = byRank.get(tier.rank);
@@ -85,7 +105,7 @@ export function levelLines(view, names) {
     return {
       ...line,
       model: modelName(level.chosen.model, level.chosen.effort),
-      note: [levelNote(level, nameOf),
+      note: [levelNote(level, nameOf, tiers),
         level.reason === 'fallback' ? tp('levels.fallback', { niveau: levelLabel(level.chosen.rank) }) : '',
         tier.rank === 50 ? tp('levels.on_approval') : ''].filter(Boolean).join(', '),
       warn: level.reason === 'fallback' || level.reason === 'saturated_best_quota',

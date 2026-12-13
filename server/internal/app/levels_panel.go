@@ -53,7 +53,10 @@ type LevelsPanelAccount struct {
 	Label    string
 	Order    int
 	State    string
-	Weight   domain.LaunchWeight
+	// BillingTier is the effective billing tier of the account ("local", "free",
+	// "paid"): the tier the ordered automatic choice sees.
+	BillingTier domain.BillingTier
+	Weight      domain.LaunchWeight
 	// Filling is nil without a reading.
 	Filling *float64
 	// Pace is the longest-window pace rounded to 2 decimals, nil without a reading.
@@ -256,14 +259,15 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 		scopes := b.panelScopes(prov)
 		row := ranked{
 			LevelsPanelAccount: LevelsPanelAccount{
-				ID:       acc.ID,
-				Provider: prov,
-				Label:    acc.Label,
-				State:    state,
-				Weight:   acc.Weight,
-				Filling:  shownFilling(b.accounts[prov].FillingFor(scopes)),
-				Pace:     shownPace(b.accounts[prov].PaceFor(scopes)),
-				History:  fillingHistory(prov, scopes, measures[prov], b.now),
+				ID:          acc.ID,
+				Provider:    prov,
+				Label:       acc.Label,
+				State:       state,
+				BillingTier: domain.EffectiveAccountBillingTier(acc),
+				Weight:      acc.Weight,
+				Filling:     shownFilling(b.accounts[prov].FillingFor(scopes)),
+				Pace:        shownPace(b.accounts[prov].PaceFor(scopes)),
+				History:     fillingHistory(prov, scopes, measures[prov], b.now),
 			},
 			place: b.arb.PlaceOf(prov, scopes, b.accounts),
 		}
