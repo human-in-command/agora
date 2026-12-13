@@ -71,9 +71,12 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 		       ) AS request_for_me,
 		       COALESCE(m.caused_by_agent, 0),
 		       COALESCE(m.event, ''),
-		       m.event_data
+		       m.event_data,
+		       CASE WHEN m.reply_to IS NOT NULL AND NOT m.reply_to_defaulted THEN m.reply_to ELSE 0 END,
+		       COALESCE(NOT m.reply_to_defaulted AND parent.kind = 'request' AND parent.answered_at IS NOT NULL, FALSE)
 		FROM messages m
 		JOIN threads th ON th.id = m.thread_id
+		LEFT JOIN messages parent ON parent.id = m.reply_to
 		LEFT JOIN agents aa ON aa.id = m.author_agent
 		LEFT JOIN machines am ON am.id = aa.machine_id
 		LEFT JOIN users au ON au.id = COALESCE(aa.user_id, am.owner_user_id)
@@ -126,6 +129,7 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 			&it.AuthorType, &it.AuthorRepo, &it.AuthorRole, &it.AuthorCode,
 			&it.AuthorOwnerUserID, &it.AuthorOwnerName, &it.RequestForMe,
 			&causedByAgent, &event, &eventData,
+			&it.ReplyTo, &it.AnsweredRequest,
 		); err != nil {
 			msgRows.Close()
 			return nil, fmt.Errorf("scan undelivered message: %w", err)
