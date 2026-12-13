@@ -295,8 +295,8 @@ func TestLevelsPanelModelsNoMultiAccountLeakage(t *testing.T) {
 	for _, m := range models {
 		byProv[m.Provider] = append(byProv[m.Provider], m.Model)
 	}
-	if !slices.Equal(byProv["opencode"], []string{"opencode/big-pickle"}) {
-		t.Fatalf("opencode models = %v, want only [opencode/big-pickle] (no leakage from secondary accounts)", byProv["opencode"])
+	if !slices.Equal(byProv["opencode"], []string{"big-pickle"}) {
+		t.Fatalf("opencode models = %v, want only [big-pickle] (no leakage from secondary accounts)", byProv["opencode"])
 	}
 	if !slices.Equal(byProv["openrouter"], []string{"openrouter/qwen-free"}) {
 		t.Fatalf("openrouter models = %v, want [openrouter/qwen-free]", byProv["openrouter"])

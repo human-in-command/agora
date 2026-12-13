@@ -201,12 +201,15 @@ func TestAccountsBillingTier(t *testing.T) {
 			if len(items) != 1 {
 				t.Fatalf("got %d items, want 1", len(items))
 			}
+			if tc.wantTier == "" {
+				if items[0].Has("billing_tier") {
+					t.Fatalf("billing_tier should be omitted when unclassified, got %v", items[0].Get("billing_tier"))
+				}
+				return
+			}
 			got := pyjson.Str(items[0].Get("billing_tier"))
 			if got != tc.wantTier {
 				t.Fatalf("billing_tier = %q, want %q (item=%s)", got, tc.wantTier, pyjson.Dumps(items[0], -1))
-			}
-			if tc.wantTier == "" && items[0].Has("billing_tier") {
-				t.Fatalf("billing_tier should be omitted when unclassified, got %v", items[0].Get("billing_tier"))
 			}
 		})
 	}
