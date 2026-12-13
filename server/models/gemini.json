@@ -2,7 +2,6 @@
   "provider": "google",
   "models": [
     {"model": "gemini-4-hydrogen-low", "level": "basic"},
-    {"model": "gemini-4-hydrogen", "level": "basic"},
     {"model": "gemini-4-hydrogen-medium", "level": "standard"},
     {"model": "gemini-4-neon-high", "level": "advanced"},
     {"model": "gemini-4-neon-medium", "level": "advanced"},

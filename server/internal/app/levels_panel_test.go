@@ -400,6 +400,39 @@ func TestLevelsPanelUpToServesLevelsWithoutFallbackBadge(t *testing.T) {
 	if rm, ok := gotModels["claude-range-1"]; !ok || !rm.Current || rm.Rank != domain.BasicRank || rm.DefaultRank != domain.BasicRank {
 		t.Fatalf("claude-range-1 = %+v (listed=%v), want Current=true Rank=BasicRank", rm, ok)
 	}
+	if gotModels["claude-range-1"].UpToRank != domain.StandardRank {
+		t.Fatalf("claude-range-1 up_to_rank = %d, want StandardRank", gotModels["claude-range-1"].UpToRank)
+	}
+	b.overrides = []domain.UserLevelOverride{{Tool: "claude-code", Provider: "anthropic", ModelID: "claude-range-1", Rank: domain.AdvancedRank}}
+	for _, m := range b.panelModels([]domain.Installation{{
+		Tool: "claude-code", Capabilities: []byte(`{"models":["claude-first-1","claude-range-1"]}`),
+	}}) {
+		if m.Model == "claude-range-1" && (m.Rank != domain.AdvancedRank || m.UpToRank != 0) {
+			t.Fatalf("overridden claude-range-1 = %+v, want advanced and no up_to", m)
+		}
+	}
+}
+
+func TestLevelsPanelModelsSuffixOnlyDeclarationKeepsHydrogenMediumStandard(t *testing.T) {
+	t.Cleanup(func() { domain.LoadInstanceModels(fstest.MapFS{}) })
+	if _, problems := domain.LoadInstanceModels(fstest.MapFS{
+		"gemini.json": &fstest.MapFile{Data: []byte(`{"provider":"google","models":[
+			{"model":"gemini-4-hydrogen-low","level":"basic"},
+			{"model":"gemini-4-hydrogen-medium","level":"standard"}
+		]}`)},
+	}); len(problems) != 0 {
+		t.Fatalf("LoadInstanceModels problems: %v", problems)
+	}
+	b := levelsPanelBoard(time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC), map[string]float64{"google": 10})
+	models := b.panelModels([]domain.Installation{{
+		Tool: "gemini", Capabilities: []byte(`{"models":["gemini-4-hydrogen-medium"]}`),
+	}})
+	for _, m := range models {
+		if m.Model == "gemini-4-hydrogen-medium" && m.Rank == domain.StandardRank && m.DefaultRank == domain.StandardRank {
+			return
+		}
+	}
+	t.Fatalf("panelModels did not expose gemini-4-hydrogen-medium at standard: %+v", models)
 }
 
 func TestLevelsPanelLocalGridBasicFirstAndLocalUnavailable(t *testing.T) {

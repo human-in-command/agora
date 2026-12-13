@@ -1797,6 +1797,12 @@ func overrideMatchesModelForProvider(ov UserLevelOverride, tool, provider, model
 	return ovBare != "" && ovBare == mBare
 }
 
+// OverrideMatchesModelForProvider reports whether an existing override addresses the
+// same tool, provider, and model, including legacy provider-less and bare IDs.
+func OverrideMatchesModelForProvider(ov UserLevelOverride, tool, provider, modelID string) bool {
+	return overrideMatchesModelForProvider(ov, tool, provider, modelID)
+}
+
 // LookupUserLevelOverride returns the matching override for (tool, modelID), if any.
 func LookupUserLevelOverride(overrides []UserLevelOverride, tool, modelID string) (UserLevelOverride, bool) {
 	return LookupUserLevelOverrideForProvider(overrides, tool, "", modelID)

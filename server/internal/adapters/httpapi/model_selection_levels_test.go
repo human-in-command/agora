@@ -281,6 +281,26 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	if len(ms.Overrides) != 0 || ms.Levels["20"].Model != "claude-haiku-5-5-high" {
 		t.Fatalf("after reset: overrides=%d model=%q, want 0 and claude-haiku-5-5-high", len(ms.Overrides), ms.Levels["20"].Model)
 	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO user_level_overrides (owner_user_id, tool, provider, model_id, rank, updated_at)
+		VALUES (1, 'gemini', '', 'gemini-4-hydrogen-medium', 10, $1),
+		       (1, 'gemini', '', 'google/gemini-4-hydrogen-medium', 10, $1)
+	`, clk.now); err != nil {
+		t.Fatalf("seed legacy overrides: %v", err)
+	}
+	legacyResetResp, legacyResetBody := rtJSON(t, srv, http.MethodPut, "/api/v3/ui/model-selection/levels", map[string]any{
+		"overrides": []map[string]any{{"tool": "gemini", "provider": "google", "model_id": "gemini-4-hydrogen-medium", "rank": nil}},
+	}, opHeaders)
+	if legacyResetResp.StatusCode != http.StatusOK {
+		t.Fatalf("legacy reset PUT status=%d body=%s", legacyResetResp.StatusCode, string(legacyResetBody))
+	}
+	var legacyRows int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM user_level_overrides WHERE owner_user_id = 1 AND provider = ''`).Scan(&legacyRows); err != nil {
+		t.Fatalf("count legacy overrides: %v", err)
+	}
+	if legacyRows != 0 {
+		t.Fatalf("legacy override rows remaining = %d, want 0", legacyRows)
+	}
 
 	// 7. GET /api/v3/ui/model-selection/panel: operators only, the model really picked,
 	// the launches really started and the completed handoffs.

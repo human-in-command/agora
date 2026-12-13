@@ -166,6 +166,7 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 			"effort":       m.Effort,
 			"rank":         m.Rank,
 			"default_rank": m.DefaultRank,
+			"up_to_rank":   m.UpToRank,
 			"current":      m.Current,
 		})
 	}

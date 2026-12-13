@@ -17,6 +17,7 @@ type LevelsPanelModel struct {
 	// when named.
 	Rank        int
 	DefaultRank int
+	UpToRank    int
 	// Current: at its level, the one its subscription gives now.
 	Current bool
 }
@@ -59,12 +60,15 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 		seen[k] = true
 		ids[key(m.Tool, m.Account, resolvedID, "")] = true
 		rank := m.Rank
+		upToRank := m.UpToRank
 		if ov, ok := domain.LookupUserLevelOverrideForProvider(b.overrides, m.Tool, m.Account, levelID); ok {
 			rank = ov.Rank
+			upToRank = 0
 		}
 		out = append(out, LevelsPanelModel{
 			Provider: m.Account, Tool: m.Tool, Model: levelID, Effort: m.Effort,
-			Rank: domain.LevelOfRank(rank), DefaultRank: domain.LevelOfRank(m.Rank), Current: rank > 0 && current[k],
+			Rank: domain.LevelOfRank(rank), DefaultRank: domain.LevelOfRank(m.Rank),
+			UpToRank: domain.LevelOfRank(upToRank), Current: rank > 0 && current[k],
 		})
 	}
 
