@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as P from '../../web/js/usage-pure.js';
 import { API_PRICES, DATE_PRICES } from '../../web/js/api-prices.js';
+import { currentAppLanguage, setAppLanguage } from '../../web/js/i18n-pure.js';
 
 const M = 1e6;
 
@@ -57,4 +58,86 @@ test('format des dollars', () => {
   assert.equal(P.fmtUsd(3.456), '3,46 $');
   assert.equal(P.fmtUsd(12.44), '12 $');
   assert.equal(P.fmtUsd(6012.3), '6 012 $');
+});
+
+test('GLM tariffs: glm-5.4 and glm-5.3-flash resolve directly, case-insensitively and with prefixes', () => {
+  assert.deepEqual(API_PRICES['glm-5.4'], [1.40, 4.40, 1.40, 0.28]);
+  assert.deepEqual(API_PRICES['glm-5.3-flash'], [0.15, 0.50, 0.15, 0.03]);
+  assert.deepEqual(P.priceOf('glm-5.4'), API_PRICES['glm-5.4']);
+  assert.deepEqual(P.priceOf('GLM-5.4'), API_PRICES['glm-5.4']);
+  assert.deepEqual(P.priceOf('account:zai-individual-coding-plan/GLM-5.4'), API_PRICES['glm-5.4']);
+  assert.deepEqual(P.priceOf('GLM-5.3-Flash'), API_PRICES['glm-5.3-flash']);
+  assert.deepEqual(P.priceOf('account:zai-individual-coding-plan/GLM-5.3-Flash'), API_PRICES['glm-5.3-flash']);
+
+  const cost54 = P.apiPrice({ model: 'glm-5.4', input: M, output: M, cache_write: M, cache_read: 10 * M });
+  assert.ok(Math.abs(cost54 - (1.40 + 4.40 + 1.40 + 2.80)) < 1e-9);
+  const costFlash = P.apiPrice({ model: 'glm-5.3-flash', input: 2 * M, output: M, cache_write: 0, cache_read: 10 * M });
+  assert.ok(Math.abs(costFlash - (0.30 + 0.50 + 0.30)) < 1e-9);
+});
+
+test('free variants are never forced to 0: priced models keep their saved API value, unknown stay unpriced', () => {
+  assert.deepEqual(P.priceOf('gemini-2.5-flash:free'), API_PRICES['gemini-2.5-flash']);
+  assert.deepEqual(P.priceOf('openrouter/google/gemini-2.5-flash:free'), API_PRICES['gemini-2.5-flash']);
+  assert.deepEqual(P.priceOf('glm-5.3-flash:free'), API_PRICES['glm-5.3-flash']);
+  const saved = P.apiPrice({ model: 'openrouter/google/gemini-2.5-flash:free', input: M, output: M });
+  assert.ok(saved > 0);
+  assert.ok(Math.abs(saved - (0.30 + 2.50)) < 1e-9);
+
+  assert.equal(P.priceOf('openrouter/google/gemma-4-31b-it:free'), null);
+  assert.equal(P.apiPrice({ model: 'openrouter/google/gemma-4-31b-it:free', input: M }), null);
+  assert.equal(P.priceOf('openrouter/free'), null);
+  assert.equal(P.apiPrice({ model: 'openrouter/free', input: M }), null);
+});
+
+test('priced share and partial badge in FR and EN', () => {
+  const full = P.priceSummary([{ model: 'glm-5.4', input: M }]);
+  assert.equal(full.pricedShare, 1);
+  assert.equal(full.partial, false);
+  assert.equal(P.partialPriceBadge(full, 'fr'), null);
+  assert.equal(P.partialPriceBadge(full, 'en'), null);
+
+  const none = P.priceSummary([{ model: 'unknown-model', input: M }]);
+  assert.equal(none.pricedShare, 0);
+  assert.equal(none.partial, false);
+  assert.equal(P.partialPriceBadge(none, 'fr'), null);
+
+  const empty = P.priceSummary([]);
+  assert.equal(empty.pricedShare, null);
+  assert.equal(empty.partial, false);
+  assert.equal(P.partialPriceBadge(empty, 'fr'), null);
+
+  const quarter = P.priceSummary([
+    { model: 'glm-5.4', input: M },
+    { model: 'unknown-model', input: 3 * M },
+  ]);
+  assert.equal(quarter.pricedShare, 0.25);
+  assert.equal(quarter.partial, true);
+  assert.equal(P.partialPriceBadge(quarter, 'fr'), 'Partiel (25 %)');
+  assert.equal(P.partialPriceBadge(quarter, 'en'), 'Partial (25%)');
+
+  const tiny = P.priceSummary([
+    { model: 'glm-5.4', input: 1000 },
+    { model: 'unknown-model', input: M },
+  ]);
+  assert.equal(tiny.partial, true);
+  assert.equal(P.partialPriceBadge(tiny, 'fr'), 'Partiel (< 1 %)');
+  assert.equal(P.partialPriceBadge(tiny, 'en'), 'Partial (< 1%)');
+
+  const almostAll = P.priceSummary([
+    { model: 'glm-5.4', input: 999 * M },
+    { model: 'unknown-model', input: M },
+  ]);
+  assert.equal(almostAll.partial, true);
+  assert.equal(P.partialPriceBadge(almostAll, 'fr'), 'Partiel (99 %)');
+  assert.equal(P.partialPriceBadge(almostAll, 'en'), 'Partial (99%)');
+
+  const prev = currentAppLanguage();
+  try {
+    setAppLanguage('en');
+    assert.equal(P.partialPriceBadge(quarter), 'Partial (25%)');
+    setAppLanguage('fr');
+    assert.equal(P.partialPriceBadge(quarter), 'Partiel (25 %)');
+  } finally {
+    setAppLanguage(prev);
+  }
 });
