@@ -3436,7 +3436,7 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		}
 	}
 
-	catalog := domain.ModelsFor(installations)
+	catalog := domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts)
 	effectiveCatalog := domain.ApplyUserLevelOverrides(catalog, overrides, true)
 
 	// Build declared catalog lookup from owner installations for out_of_catalog reason reporting.
@@ -3683,7 +3683,7 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 		}
 	}
 	b.arb.LocalUnavailable = domain.LocalUnavailableOf(installations, accounts, activeByAccount)
-	b.catalog = domain.ModelsFor(installations)
+	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts)
 	installations = domain.WithoutSuspendedInstallations(installations, accounts)
 	if zdrRequired {
 		filtered := domain.ZDRInstallations(installations, accounts)
@@ -4144,7 +4144,24 @@ func resolveArbitrableModelsForAccounts(installations []domain.Installation, acc
 		return matchDeclaredModel(declared, modelID)
 	}
 
-	catalog := domain.ApplyUserLevelOverrides(domain.ModelsFor(installations), overrides, true)
+	localProvs := map[string]bool{"local": true}
+	for _, acc := range accounts {
+		if domain.EffectiveAccountBillingTier(acc) == domain.BillingTierLocal {
+			if prov := strings.ToLower(strings.TrimSpace(acc.Provider)); prov != "" {
+				localProvs[prov] = true
+			}
+		}
+	}
+	offerAllowed := func(provider, modelID string) bool {
+		provLower := strings.ToLower(strings.TrimSpace(provider))
+		if localProvs[provLower] {
+			return domain.OfferModelAllowed("local", modelID) &&
+				strings.HasPrefix(strings.ToLower(strings.TrimSpace(modelID)), provLower+"/")
+		}
+		return domain.OfferModelAllowed(provider, modelID)
+	}
+
+	catalog := domain.ApplyUserLevelOverrides(domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts), overrides, true)
 
 	models := make([]domain.AvailableModel, 0, len(catalog))
 	for _, m := range catalog {
@@ -4162,7 +4179,7 @@ func resolveArbitrableModelsForAccounts(installations []domain.Installation, acc
 		// A launch sends this identifier: the provider's own rule must allow it, the
 		// connector refuses the rest. The bare "free" of the grid — OpenRouter's
 		// router, completed by what the machine declares — is held out that way.
-		if !domain.OfferModelAllowed(m.Account, resolvedID) {
+		if !offerAllowed(m.Account, resolvedID) {
 			continue
 		}
 		m.ID = resolvedID
@@ -4173,7 +4190,7 @@ func resolveArbitrableModelsForAccounts(installations []domain.Installation, acc
 			if zdrRequired && !domain.ModelGuaranteesZDR(m) {
 				continue
 			}
-			if !domain.OfferModelAllowed(m.Account, m.ID) {
+			if !offerAllowed(m.Account, m.ID) {
 				continue
 			}
 			models = append(models, m)

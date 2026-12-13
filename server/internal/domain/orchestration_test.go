@@ -389,3 +389,104 @@ func TestEvaluateCompatStatus(t *testing.T) {
 		t.Fatalf("got %s, want %s", got, CompatStatusUnknown)
 	}
 }
+
+func TestUpToRangeArbitrationAndOverrides(t *testing.T) {
+	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+
+	// ServesRank invariants.
+	ranged := AvailableModel{ID: "model-range", Rank: BasicRank, UpToRank: AdvancedRank, Account: "anthropic", Tool: "claude-code"}
+	for _, rank := range []int{BasicRank, StandardRank, AdvancedRank} {
+		if !ranged.ServesRank(rank) {
+			t.Errorf("ServesRank(%d) = false, want true", rank)
+		}
+	}
+	for _, rank := range []int{0, ExpertRank, MaxRank} {
+		if ranged.ServesRank(rank) {
+			t.Errorf("ServesRank(%d) = true, want false", rank)
+		}
+	}
+	// Defensive: even if UpToRank were set to MaxRank directly, MaxRank is never served via up_to.
+	badMax := AvailableModel{ID: "bad-max", Rank: BasicRank, UpToRank: MaxRank, Account: "anthropic", Tool: "claude-code"}
+	if badMax.ServesRank(MaxRank) || badMax.ServesRank(StandardRank) {
+		t.Errorf("invalid UpToRank=MaxRank must not serve higher tiers")
+	}
+	// Sub-level notch still serves its level.
+	notch := AvailableModel{ID: "notch", Rank: StandardRank - SubLevelNotch, Account: "anthropic", Tool: "claude-code"}
+	if !notch.ServesRank(StandardRank) {
+		t.Errorf("notch must serve StandardRank")
+	}
+
+	// compareCandidates treats rank distance as 0 whenever ServesRank(rank), so JSON order wins.
+	singleStd := AvailableModel{ID: "model-std", Rank: StandardRank, Account: "anthropic", Tool: "claude-code"}
+	expertOnly := AvailableModel{ID: "model-exp", Rank: ExpertRank, Account: "google", Tool: "gemini"}
+	catalog := []AvailableModel{ranged, singleStd, expertOnly}
+	accounts := map[string]QuotaAccount{
+		"anthropic": {Provider: "anthropic", Quotas: map[string]float64{"5h": 20}, Now: now},
+		"google":    {Provider: "google", Quotas: map[string]float64{"5h": 20}, Now: now},
+	}
+	arb := NewDefaultArbiter()
+
+	if cat := arb.Category(catalog, StandardRank, nil); len(cat) != 2 {
+		t.Fatalf("Category(standard) = %+v, want 2 models", cat)
+	}
+	if choice := arb.Choose(catalog, accounts, StandardRank, nil); choice == nil || choice.Model.ID != "model-range" {
+		t.Fatalf("Choose(standard) = %+v, want model-range (declaration order)", choice)
+	}
+	if choice := arb.Choose(catalog, accounts, AdvancedRank, nil); choice == nil || choice.Model.ID != "model-range" {
+		t.Fatalf("Choose(advanced) = %+v, want model-range", choice)
+	}
+
+	// Fallback must not re-suggest a model that already serves rank via up_to.
+	saturatedAccounts := map[string]QuotaAccount{
+		"anthropic": {Provider: "anthropic", Quotas: map[string]float64{"5h": 100}, Now: now},
+		"google":    {Provider: "google", Quotas: map[string]float64{"5h": 10}, Now: now},
+	}
+	fb := arb.Fallback(catalog, saturatedAccounts, StandardRank, nil)
+	if fb == nil || fb.Model.ID != "model-exp" {
+		t.Fatalf("Fallback(standard) = %+v, want model-exp (not ranged model that already serves standard)", fb)
+	}
+
+	// EvaluateLevelCandidates includes the up_to model on every rank it serves.
+	stdChoice := arb.Choose(catalog, accounts, StandardRank, nil)
+	cands := arb.EvaluateLevelCandidates(catalog, nil, accounts, StandardRank, stdChoice, false, nil)
+	foundSelected := false
+	for _, c := range cands {
+		if c.ModelID == "model-range" && c.Selected && c.Reason == "best_quota" {
+			foundSelected = true
+		}
+	}
+	if !foundSelected {
+		t.Fatalf("EvaluateLevelCandidates(standard) must show model-range as selected: %+v", cands)
+	}
+
+	// ApplyUserLevelOverrides clears UpToRank = 0 when moved, and excludes on disable (Rank = 0).
+	movedOv := []UserLevelOverride{{Tool: "claude-code", ModelID: "model-range", Rank: BasicRank}}
+	moved := ApplyUserLevelOverrides(catalog, movedOv, false)
+	if moved[0].Rank != BasicRank || moved[0].UpToRank != 0 {
+		t.Fatalf("moved model = %+v, want Rank=BasicRank UpToRank=0", moved[0])
+	}
+	if moved[0].ServesRank(StandardRank) {
+		t.Fatal("overridden model must no longer serve StandardRank")
+	}
+	if cat := arb.Category(moved, AdvancedRank, nil); len(cat) != 0 {
+		t.Fatalf("Category(advanced) after move override = %+v, want empty", cat)
+	}
+
+	disabledOv := []UserLevelOverride{{Tool: "claude-code", ModelID: "model-range", Rank: 0}}
+	disabled := ApplyUserLevelOverrides(catalog, disabledOv, false)
+	for _, m := range disabled {
+		if m.ID == "model-range" {
+			t.Fatalf("disabled up_to model must be excluded from effective catalog")
+		}
+	}
+	disabledCands := arb.EvaluateLevelCandidates(catalog, disabledOv, accounts, StandardRank, nil, false, nil)
+	foundDisabled := false
+	for _, c := range disabledCands {
+		if c.ModelID == "model-range" && c.Reason == "disabled" {
+			foundDisabled = true
+		}
+	}
+	if !foundDisabled {
+		t.Fatalf("EvaluateLevelCandidates(standard) must report disabled for up_to model: %+v", disabledCands)
+	}
+}

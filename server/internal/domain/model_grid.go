@@ -42,11 +42,13 @@ type ModelFile struct {
 	Models   []ModelFileLine `json:"models"`
 }
 
-// ModelFileLine gives a model, started at an effort when there is one, its level.
+// ModelFileLine gives a model, started at an effort when there is one, its level
+// and optional upper level bound (up_to).
 type ModelFileLine struct {
 	Model  string `json:"model"`
 	Effort string `json:"effort,omitempty"`
 	Level  string `json:"level"`
+	UpTo   string `json:"up_to,omitempty"`
 }
 
 // toolModels is the file of one (tool, provider) pair.
@@ -164,8 +166,12 @@ func (f toolModels) lines() []modelLine {
 		id := normalizeModelID(l.Model)
 		expr := strings.Replace(regexp.QuoteMeta(id), regexp.QuoteMeta(versionMark), versionPattern, 1)
 		rank, _ := rankOfLevel(l.Level)
+		upToRank := 0
+		if l.UpTo != "" {
+			upToRank, _ = rankOfLevel(l.UpTo)
+		}
 		line := modelLine{
-			model:     AvailableModel{ID: l.Model, Rank: rank, Account: f.file.Provider, Tool: f.tool, Effort: l.Effort},
+			model:     AvailableModel{ID: l.Model, Rank: rank, UpToRank: upToRank, Account: f.file.Provider, Tool: f.tool, Effort: l.Effort},
 			versioned: strings.Contains(id, versionMark),
 			full:      regexp.MustCompile(`^` + expr + `$`),
 			prefix:    regexp.MustCompile(`^(` + expr + `)(?:-.*)?$`),
@@ -240,7 +246,7 @@ func parseModelFile(stem string, raw []byte) (ModelFile, error) {
 	seen := make(map[string]bool)
 	for i, l := range file.Models {
 		id := normalizeModelID(l.Model)
-		_, known := rankOfLevel(l.Level)
+		rank, known := rankOfLevel(l.Level)
 		switch {
 		case id == "" || id != strings.ReplaceAll(l.Model, ".", "-") || strings.Count(id, versionMark) > 1:
 			return ModelFile{}, fmt.Errorf("line %d: invalid model %q (lowercase, without a path)", i+1, l.Model)
@@ -250,6 +256,15 @@ func parseModelFile(stem string, raw []byte) (ModelFile, error) {
 			return ModelFile{}, fmt.Errorf("line %d: unknown effort %q", i+1, l.Effort)
 		case seen[l.key()]:
 			return ModelFile{}, fmt.Errorf("line %d: %s is listed twice", i+1, l.Model)
+		}
+		if l.UpTo != "" {
+			upToRank, ok := rankOfLevel(l.UpTo)
+			if !ok {
+				return ModelFile{}, fmt.Errorf("line %d: unknown up_to level %q", i+1, l.UpTo)
+			}
+			if upToRank <= rank || upToRank >= MaxRank {
+				return ModelFile{}, fmt.Errorf("line %d: invalid up_to %q for level %q (must be strictly above level and below max)", i+1, l.UpTo, l.Level)
+			}
 		}
 		seen[l.key()] = true
 	}
@@ -446,4 +461,40 @@ func bestGridLine(tool, name, effort string) (AvailableModel, bool) {
 func ToolOfModel(modelID string) string {
 	line, _ := gridLine("", modelID, "")
 	return line.Tool
+}
+
+// ExpandLocalGridModels duplicates every grid line whose Account is "local" onto
+// each distinct provider in accounts whose effective billing tier is BillingTierLocal.
+// When accounts is empty, catalog is returned unchanged; when accounts is non-empty
+// and contains no local account, "local" lines are filtered out.
+func ExpandLocalGridModels(catalog []AvailableModel, accounts []ToolAccount) []AvailableModel {
+	if len(accounts) == 0 {
+		return catalog
+	}
+	var localProviders []string
+	seen := make(map[string]bool)
+	for _, acc := range accounts {
+		if EffectiveAccountBillingTier(acc) != BillingTierLocal {
+			continue
+		}
+		prov := strings.ToLower(strings.TrimSpace(acc.Provider))
+		if prov == "" || seen[prov] {
+			continue
+		}
+		seen[prov] = true
+		localProviders = append(localProviders, prov)
+	}
+	out := make([]AvailableModel, 0, len(catalog))
+	for _, m := range catalog {
+		if strings.EqualFold(strings.TrimSpace(m.Account), "local") {
+			for _, prov := range localProviders {
+				dup := m
+				dup.Account = prov
+				out = append(out, dup)
+			}
+			continue
+		}
+		out = append(out, m)
+	}
+	return out
 }

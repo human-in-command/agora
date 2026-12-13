@@ -42,7 +42,7 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 	for _, models := range byProvider {
 		for _, rank := range domain.AllLevelRanks {
 			c := arb.Choose(models, b.accounts, rank, nil)
-			if c != nil && domain.LevelOfRank(c.Model.Rank) == rank {
+			if c != nil && c.Model.ServesRank(rank) {
 				current[key(c.Model.Tool, c.Model.Account, c.Model.ID, c.Model.SettingsID)] = true
 			}
 		}
@@ -71,7 +71,7 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 	// The resolved models are those of the grid, in its order, less those no machine
 	// offers; the identifier of the settings is the grid's.
 	resolved := resolveArbitrableModelsForAccounts(installations, b.toolAccounts, false, nil)
-	for _, m := range domain.ModelsFor(installations) {
+	for _, m := range domain.ExpandLocalGridModels(domain.ModelsFor(installations), b.toolAccounts) {
 		if len(resolved) == 0 {
 			break
 		}

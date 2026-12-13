@@ -138,3 +138,43 @@ func TestLevelFallbackIsStated(t *testing.T) {
 		}
 	}
 }
+
+func TestNewLevelFallbackHonorsUpToAndOverrides(t *testing.T) {
+	_, problems := instanceModels(t, map[string]string{
+		"cursor-agent.json": `{"provider":"cursor","models":[
+			{"model":"range-model","level":"basic","up_to":"advanced"}
+		]}`,
+	})
+	if len(problems) != 0 {
+		t.Fatalf("instanceModels problems: %v", problems)
+	}
+
+	// Covered by up_to without override: no false fallback warning.
+	for _, rank := range []int{BasicRank, StandardRank, AdvancedRank} {
+		if f := NewLevelFallback(rank, "cursor-agent", "range-model", "", nil, "x"); f != nil {
+			t.Errorf("rank %d covered by up_to: got unexpected fallback %+v", rank, f)
+		}
+	}
+	// Above up_to (expert, max): genuine fallback warning.
+	for _, rank := range []int{ExpertRank, MaxRank} {
+		f := NewLevelFallback(rank, "cursor-agent", "range-model", "", nil, "no higher model")
+		if f == nil || f.Requested != LevelRoles[rank] || f.Obtained != "basic" {
+			t.Errorf("rank %d above up_to: got %+v, want fallback from %s to basic", rank, f, LevelRoles[rank])
+		}
+	}
+
+	// An explicit user override clears up_to: pinning to basic makes standard a fallback.
+	pinnedBasic := []UserLevelOverride{{Tool: "cursor-agent", ModelID: "range-model", Rank: BasicRank}}
+	if f := NewLevelFallback(BasicRank, "cursor-agent", "range-model", "", pinnedBasic, "x"); f != nil {
+		t.Errorf("pinned basic on basic: unexpected fallback %+v", f)
+	}
+	if f := NewLevelFallback(StandardRank, "cursor-agent", "range-model", "", pinnedBasic, "x"); f == nil || f.Obtained != "basic" {
+		t.Errorf("pinned basic on standard: got %+v, want fallback to basic", f)
+	}
+
+	// Disabling the model clears up_to as well.
+	disabled := []UserLevelOverride{{Tool: "cursor-agent", ModelID: "range-model", Rank: 0}}
+	if f := NewLevelFallback(BasicRank, "cursor-agent", "range-model", "", disabled, "x"); f == nil || f.Obtained != "" {
+		t.Errorf("disabled on basic: got %+v, want unranked fallback", f)
+	}
+}
