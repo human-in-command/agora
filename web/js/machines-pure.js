@@ -34,19 +34,25 @@ export function accountQuotaScopes(quotas) {
   }));
 }
 
+/** True when an account is a local inference provider (type or billing_tier === 'local'). */
+export function isLocalAccount(c) {
+  return !!c && (c.type === 'local' || c.billing_tier === 'local');
+}
+
 /**
  * The accounts of the Subscriptions screen: every account of a provider whose filling the
- * server knows how to read (`filling_known`), and every account that is really there even
- * though nothing measures it — declared on a machine, read once, or suspended: its owner
- * sets its marks, its levels and its suspension on its card. Only a bare row stays out:
- * declared on no machine, never read, not suspended (a provider Agora never picks by itself
- * and that has nothing to show). The only subscription of its owner always shows.
+ * server knows how to read (`filling_known`), every local provider account, and every
+ * account that is really there even though nothing measures it — declared on a machine, read
+ * once, or suspended: its owner sets its marks, its levels and its suspension on its card.
+ * Only a bare row stays out: declared on no machine, never read, not suspended (a provider
+ * Agora never picks by itself and that has nothing to show). The only subscription of its
+ * owner always shows.
  */
 export function shownAccounts(accounts) {
   const all = accounts || [];
   if (new Set(all.map((c) => c.provider)).size <= 1) return all;
   const known = new Set(all.filter((c) => c.filling_known !== false).map((c) => c.provider));
-  return all.filter((c) => known.has(c.provider)
+  return all.filter((c) => known.has(c.provider) || isLocalAccount(c)
     || (c.machines || []).length > 0 || (c.quotas || []).length > 0 || c.suspended === true);
 }
 
@@ -168,6 +174,25 @@ export function repoZdrToggle(d) {
     ariaLabel: tp(required ? 'machines.zdr_relax_aria' : 'machines.zdr_require_aria', { depot }),
     tip: tp(required ? 'machines.zdr_required_tip' : 'machines.zdr_not_required_tip'),
     cssClass: required ? 'dp-zdr required' : 'dp-zdr exempt',
+  };
+}
+
+/**
+ * Per-account opt-in toggle for automatic selection on unmeasured non-local accounts:
+ * wired to POST /api/v3/ui/tool-accounts/{id}/auto-pick.
+ */
+export function accountAutoPickToggle(c) {
+  const visible = !isLocalAccount(c) && quotaUnmeasured(c);
+  const autoPick = c?.auto_pick === true;
+  const compte = c?.label || c?.provider_label || c?.provider || '';
+  return {
+    visible,
+    autoPick,
+    next: !autoPick,
+    label: `${autoPick ? '✓' : '+'} ${tp('abonnements.auto_pick')}`,
+    ariaLabel: tp('abonnements.auto_pick_aria', { compte }),
+    tip: tp(autoPick ? 'abonnements.auto_pick_on_tip' : 'abonnements.auto_pick_off_tip'),
+    cssClass: autoPick ? 'cp-mark cp-autopick on' : 'cp-mark cp-autopick',
   };
 }
 

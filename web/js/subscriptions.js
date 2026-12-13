@@ -20,12 +20,12 @@ import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
 import { GAUGE_THRESHOLD } from './participants.js';
 import { action } from './machines.js';
-import { accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, gaugeLevel, machineState, quotaUnmeasured,
+import { accountAutoPickToggle, accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, gaugeLevel, isLocalAccount, machineState, quotaUnmeasured,
   reliability, shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
 import { refreshPlans } from './plans.js';
 import { quotaDisplay } from './plan-metering.js';
 import { accountFilling, handoffLines, launchLines, trendPaths } from './levels-panel-pure.js';
-import { chooseModel, levelMatrix, levelRows, restoreLevel, subscriptionCardId, subscriptionShortName } from './subscription-models-pure.js';
+import { accountToolOptions, chooseModel, levelMatrix, levelRows, localAccountStatus, mergeAccountDetails, restoreLevel, subscriptionCardId, subscriptionShortName } from './subscription-models-pure.js';
 import { missedTick } from './core-pure.js';
 
 // -- the accounts (the tool accounts of the owner; their quotas)
@@ -157,7 +157,66 @@ function suspendButton(c, msg) {
   return b;
 }
 
-/** The owner's marks on an account: "ZDR yes / no", "supervised" and what it entails. */
+/** Toggle opt-in automatic selection on an unmeasured account. */
+function autoPickButton(c, msg) {
+  const m = accountAutoPickToggle(c);
+  if (!m.visible) return null;
+  const b = h('button', {
+    class: m.cssClass,
+    type: 'button',
+    'aria-pressed': String(m.autoPick),
+    'aria-label': m.ariaLabel,
+    title: m.tip,
+    text: m.label,
+  });
+  b.addEventListener('click', () => action([b], msg, async () => {
+    await api('POST', `/api/v3/ui/tool-accounts/${c.id}/auto-pick`, { auto_pick: m.next });
+    refreshPlans();
+  }, loadSubscriptions));
+  return b;
+}
+
+/** Selector for the preferred CLI tool bound to a subscription card; surfaces 409 conflicts. */
+function preferredToolSelector(c, all, msg) {
+  const id = `sp-tool-${c.id}`;
+  const opts = accountToolOptions(c);
+  const sel = h('select', {
+    id,
+    class: `sp-model cp-tool-sel${c.preferred_tool ? '' : ' none'}`,
+    'aria-label': tp('abonnements.tool_used_aria', { compte: cardName(c, all) }),
+  }, opts.map((o) => h('option', { value: o.value, text: o.label })));
+  sel.value = c.preferred_tool || '';
+  sel.addEventListener('change', async () => {
+    const prev = c.preferred_tool || '';
+    sel.disabled = true;
+    clear(msg);
+    try {
+      await api('POST', `/api/v3/ui/tool-accounts/${c.id}/preferred-tool`, { preferred_tool: sel.value });
+      refreshPlans();
+      await loadSubscriptions();
+    } catch (e) {
+      sel.value = prev;
+      sel.disabled = false;
+      if (e.status !== 401) msg.appendChild(errorBox(e));
+    }
+  });
+  return h('div', { class: 'cp-tool-row' },
+    h('label', { for: id, class: 'sp-h', text: tp('abonnements.tool_used') }),
+    sel);
+}
+
+/** Live readiness badge and slot occupancy (`X/Y slots`) for a local inference provider card. */
+function localStatusBlock(c) {
+  const st = localAccountStatus(c);
+  if (!st) return null;
+  return h('div', { class: `cp-local is-${st.state}` },
+    h('span', { class: 'cp-local-state' },
+      h('span', { class: 'cp-local-dot', 'aria-hidden': 'true' }),
+      h('b', { text: st.label })),
+    st.slotsText ? h('span', { class: 'cp-local-slots', 'aria-label': st.slotsAria, text: st.slotsText }) : null);
+}
+
+/** The owner's marks on an account: "ZDR yes / no", "supervised", auto-pick and manual-only. */
 function accountMarks(c, msg) {
   const marks = accountMarkToggles(c);
   const button = (m) => {
@@ -178,16 +237,19 @@ function accountMarks(c, msg) {
       h('span', { class: 'cp-mark-name', text: 'ZDR' }), marks.zdr.map(button)),
     button(marks.supervised),
     marks.supervised.on ? h('span', { class: 'cp-mark-name', text: tp('abonnements.supervised_note') }) : null,
+    autoPickButton(c, msg),
     manualOnlyButton(c, msg));
 }
 
-// The levels a card is asked to add a model to, by provider: kept across the redraws.
+// The levels a card is asked to add a model to, by `(provider, tool)`: kept across redraws.
 const adding = new Set();
 
-/** The model a subscription gives at each level, each to choose in a list. */
+/** The model a subscription gives at each level, scoped to `(provider, tool)`. */
 function levelModels(c, view, msg) {
   if (!view) return h('div', { class: 'sp-levels faint', text: tp('abonnements.models_failed') });
-  const { rows, missing, options, more, others } = levelRows(view.models, c.provider);
+  const tool = c.preferred_tool || '';
+  const scopeKey = `${c.provider}|${tool}`;
+  const { rows, missing, options, more, others } = levelRows(view.models, c.provider, tool);
   if (!options.length && !more.length) return null;
   const send = (control, overrides) => action([control], msg, async () => {
     await api('PUT', '/api/v3/ui/model-selection/levels', { overrides });
@@ -201,20 +263,20 @@ function levelModels(c, view, msg) {
       more.length ? h('optgroup', { label: tp('abonnements.other_models') }, more.map(option)) : null);
     sel.value = current;
     sel.addEventListener('change', () => {
-      adding.delete(c.provider);
+      adding.delete(scopeKey);
       sel.blur();
-      send(sel, chooseModel(view.models, c.provider, r.rank, sel.value));
+      send(sel, chooseModel(view.models, c.provider, r.rank, sel.value, tool));
     });
     const restore = r.own ? h('button', { class: 'sp-link', type: 'button', text: tp('abonnements.restore') }) : null;
-    if (restore) restore.addEventListener('click', () => send(restore, restoreLevel(view.models, c.provider, r.rank)));
+    if (restore) restore.addEventListener('click', () => send(restore, restoreLevel(view.models, c.provider, r.rank, tool)));
     return h('div', { class: 'sp-l' }, h('label', { for: id, class: 'sp-lv', text: r.label }), sel,
       restore ? h('span', { class: 'sp-own' }, `${tp('abonnements.own')} · `, restore) : null);
   };
   // A level the owner emptied keeps its line, to be given back.
   const shown = [...rows.map((r) => ({ ...r, value: r.current })),
-    ...missing.filter((r) => r.own || adding.has(c.provider)).map((r) => ({ ...r, value: '' }))]
+    ...missing.filter((r) => r.own || adding.has(scopeKey)).map((r) => ({ ...r, value: '' }))]
     .sort((a, b) => a.rank - b.rank);
-  const addable = adding.has(c.provider) ? [] : missing.filter((r) => !r.own);
+  const addable = adding.has(scopeKey) ? [] : missing.filter((r) => !r.own);
   const add = addable.length ? h('button', { class: 'sp-link', type: 'button',
     text: tp('abonnements.add_model', { niveaux: addable.map((r) => r.label.toLocaleLowerCase()).join(', ') }) }) : null;
   const box = h('div', { class: 'sp-levels' },
@@ -223,7 +285,7 @@ function levelModels(c, view, msg) {
     add,
     others ? h('span', { class: 'sp-o', text: tn('abonnements.others', others) }) : null);
   if (add) add.addEventListener('click', () => {
-    adding.add(c.provider);
+    adding.add(scopeKey);
     const next = levelModels(c, view, msg);
     box.replaceWith(next);
     const first = next.querySelector('.sp-model.none');
@@ -307,6 +369,9 @@ function cardAccount(c, all, view) {
   const marker = c.quotas.reduce((m, q) => (!m || q.measured_at < m.measured_at ? q : m), null);
   const readable = c.quota_readable && c.quota_readable.state === 'yes';
   const unmeasured = quotaUnmeasured(c);
+  const local = isLocalAccount(c);
+  const typeLabel = c.type === 'local' ? tp('abonnements.type_local')
+    : c.type === 'api' ? 'API' : tp('machines.subscription');
   const machineEntry = (p, i) => [i ? ', ' : '', h('b', { text: p.machine }),
     p.tools.length ? h('span', { class: 'faint', text: ` (${p.tools.map(toolName).join(', ')})` }) : null,
     p.state !== 'confirmed' ? h('span', { class: 'faint', text: ` — ${machineState(p.state)}` }) : null,
@@ -331,21 +396,24 @@ function cardAccount(c, all, view) {
       h('span', { class: 'cp-logo', 'aria-hidden': 'true', text: (cardName(c, all) || '?').slice(0, 1).toLocaleUpperCase('fr') }),
       h('b', { class: 'cp-name', title: `${c.provider_label} · ${c.label}`, text: cardName(c, all) }),
       h('span', { class: 'cp-tags' },
-        tag(`${c.plan ? `${c.plan} · ` : ''}${c.type === 'api' ? 'API' : tp('machines.subscription')}`),
-        c.stable_identifier ? null : tag(c.local_to ? tp('machines.account_local_to', { machine: c.local_to }) : 'local', 'faint',
+        tag(`${c.plan ? `${c.plan} · ` : ''}${typeLabel}`),
+        c.billing_tier === 'free' && !local ? tag(tp('abonnements.tier_free'), 'faint') : null,
+        c.stable_identifier || local ? null : tag(c.local_to ? tp('machines.account_local_to', { machine: c.local_to }) : 'local', 'faint',
           tp('machines.account_local_tip')),
         suspendButton(c, manualMsg))),
     manualMsg,
     quotasView,
     fillingLine(c, view),
-    // Nothing measures this account and nobody failed: its card states the fact where the
-    // gauges of the others stand. The warning stays for a reading that fails.
-    unmeasured
+    // Local providers show live readiness & slots; unmeasured accounts state the fact where
+    // gauges stand; a failing reading keeps its warning.
+    local ? localStatusBlock(c) : unmeasured
       ? h('div', { class: 'cp-unmeasured', title: tp('machines.quota_unmeasured_tip'), text: tp('machines.quota_unmeasured') })
       : !readable ? h('div', { class: 'agent-meta warn-line', text: tp('machines.quota_unreadable', {
       raison: (c.quota_readable && c.quota_readable.reason) || tp('machines.reason_unknown'),
       suite: marker ? tp('machines.quota_last_real', { quand: when(marker.measured_at) }) : '' }) }) : null,
-    all.find((x) => x.provider === c.provider) === c ? levelModels(c, view, manualMsg) : null,
+    preferredToolSelector(c, all, manualMsg),
+    all.find((x) => x.provider === c.provider && (x.preferred_tool || '') === (c.preferred_tool || '')) === c
+      ? levelModels(c, view, manualMsg) : null,
     all.find((x) => x.provider === c.provider) === c ? weightChoice(c, all, view, manualMsg) : null,
     accountMarks(c, manualMsg),
     c.machines.length ? h('div', { class: 'cp-by' }, ...consumers, marker ? h('span', { class: 'faint',
@@ -369,8 +437,9 @@ function levelSummaryTable(accounts, view) {
   const matrix = levelMatrix(accounts, view.models);
   if (!matrix.columns.length) return null;
   const colBtn = (col) => {
-    const label = tp('abonnements.matrix_goto', { nom: col.label });
-    const b = h('button', { type: 'button', class: 'sp-matrix-head-btn', title: label, 'aria-label': label, text: col.label });
+    const titleText = col.displayLabel || col.label;
+    const label = tp('abonnements.matrix_goto', { nom: titleText });
+    const b = h('button', { type: 'button', class: 'sp-matrix-head-btn', title: label, 'aria-label': label, text: titleText });
     b.addEventListener('click', () => scrollToCard(col.cardId));
     return b;
   };
@@ -418,11 +487,14 @@ export async function loadSubscriptions(opts) {
   const el = $('#view-abonnements');
   let data;
   let view;
+  let details;
   try {
-    [data, view] = await Promise.all([
+    [data, view, details] = await Promise.all([
       api('GET', '/api/v3/machines', undefined, opts),
       // Without it, the cards only lack the models and the curve.
       api('GET', '/api/v3/ui/model-selection/panel', undefined, opts).catch((e) => { if (missedTick(e)) throw e; return null; }),
+      // Carries live installation_accounts bindings (local readiness and slot occupancy).
+      api('GET', '/api/v3/ui/tool-accounts', undefined, opts).catch((e) => { if (missedTick(e)) throw e; return null; }),
     ]);
   } catch (e) {
     if (missedTick(e)) return; // a missed tick: the view stays, the next one starts again
@@ -432,7 +504,9 @@ export async function loadSubscriptions(opts) {
   // A list being used, or a level waiting for its model: the tick must not close it.
   const busy = el.contains(document.activeElement) && document.activeElement.matches('select');
   if (opts && busy) return;
-  const accounts = shownAccounts(data.tool_accounts);
+  const detailAccounts = (details && (details.tool_accounts || details.items)) || [];
+  const mergedAccounts = mergeAccountDetails(data.tool_accounts, detailAccounts);
+  const accounts = shownAccounts(mergedAccounts);
   const unfolded = !!$('.sp-recent[open]', el);
   el.replaceChildren(h('div', { class: 'machines-page' },
     h('div', { class: 'machines-title' },

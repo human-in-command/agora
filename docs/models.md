@@ -4,13 +4,13 @@ Agora picks a model by level: `basic`, `standard`, `advanced`, `expert` or `max`
 
 Three sources, line by line, the first one winning:
 
-1. the owner's level settings, in the web app;
+1. the owner's level settings, in the web app (scoped per `(tool, provider)`);
 2. the files of your instance (`AGORA_MODELS_DIR`);
-3. the files shipped with Agora (`server/models/<tool>.json`).
+3. the files shipped with Agora (`server/models/<tool>.json` or `server/models/<tool>__<provider>.json`).
 
 ## A file
 
-Its name is the tool's: `claude-code.json`, `codex.json`, `cursor-agent.json`, `gemini.json`, `opencode.json`, `zcode.json`…
+Its name is the tool's (`claude-code.json`, `codex.json`, `cursor-agent.json`, `gemini.json`, `zcode.json`…) or `<tool>__<provider>.json` when one tool serves multiple providers (`opencode__opencode.json`, `opencode__openrouter.json` — the suffix after `__` must match the file's `provider` field).
 
 ```json
 {"provider": "cursor", "models": [
@@ -29,7 +29,41 @@ Its name is the tool's: `claude-code.json`, `codex.json`, `cursor-agent.json`, `
 - `{version}` stands for a version number only, and takes the newest one your machines offer. It never matches `-fast`, `-thinking` or an effort.
 - Between subscriptions equally full, the first line is picked first.
 - A model no line matches is never picked automatically; it runs when someone names it.
-- A line names a model without its path, and a machine's declaration completes it: when a tool declares its models, the line is offered there only as one of them. `opencode.json` ranks OpenRouter's Free Models Router as `{"model": "free", "level": "standard"}`; a machine offers it as `openrouter/openrouter/free`, which OpenCode takes as `--model`.
+- A line names a model without its path, and a machine's declaration completes it: when a tool declares its models, the line is offered there only as one of them. `opencode__openrouter.json` ranks OpenRouter's Free Models Router as `{"model": "free", "level": "standard"}`; a machine offers it as `openrouter/openrouter/free`, which OpenCode takes as `--model`.
+
+## Automatic selection order
+
+When a launch asks for a cognitive level without naming a tool or model, Agora evaluates eligible accounts across three billing families in strict order, preferring each tool's native provider first within a family:
+
+1. **`local`** — local inference endpoints (`type: "local"` / `billing_tier: "local"`) that are reachable and have free capacity: the connector reports `available: true` (`status` neither `"offline"` nor `"busy"`), `available_slots > 0` when reported, and server-side active sessions (`ended_at IS NULL`) are strictly below `max_slots`. Endpoints with unknown availability are never picked automatically.
+2. **`free`** — free-tier accounts (`billing_tier: "free"`). Measured accounts are considered first; unmeasured free accounts participate only when the owner enables **Allow in automatic selection** (`POST /api/v3/ui/tool-accounts/{id}/auto-pick`). A free provider that returns a quota refusal is paused automatically until its backoff expires.
+3. **`paid`** — paid subscriptions (`billing_tier: "paid"`), ordered by remaining quota pace and owner weight (`Less` / `Normal` / `More`).
+
+Within each family, a tool's native provider (for example `opencode` for OpenCode, `anthropic` for Claude Code) is preferred before third-party routers (such as `openrouter`).
+
+## Local OpenAI-compatible server contract (`GET /v1/status`)
+
+To let Agora monitor readiness and slot occupancy on a local OpenAI-compatible inference server (such as llama.cpp, vLLM, or a local proxy), expose a lightweight `GET /v1/status` endpoint returning `200 OK` with JSON:
+
+```json
+{
+  "status": "ready",
+  "warm": true,
+  "max_slots": 4,
+  "available_slots": 3,
+  "models": ["qwen2.5-coder-32b"]
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `status` | `"ready"` \| `"busy"` \| `"offline"` | Current server state. Any HTTP error, timeout, or unreachable host maps to `offline` (`available: false`). |
+| `warm` | `boolean` (optional) | Whether model weights are already loaded in memory. `status: "ready"` with `warm: false` displays as **Cold** in the Subscriptions UI. |
+| `max_slots` | `integer > 0` | Maximum concurrent inference slots served by this endpoint. |
+| `available_slots` | `integer >= 0` | Currently free slots. When `0` (or when server-side active sessions reach `max_slots`), the endpoint displays as **Busy** and is skipped by automatic selection. |
+| `models` | `string[]` (optional) | Model identifiers currently served by the endpoint. |
+
+The host connector polls `GET /v1/status` and reports the resulting binding (`available`, `status`, `warm`, `max_slots`, `available_slots`, `models`) in `PUT /api/v3/connector/installations` under `accounts[]`. The Subscriptions screen displays the live state (**Ready** / **Cold** / **Busy** / **Offline**) and slot occupancy (`X/Y slots`).
 
 ## On your instance
 

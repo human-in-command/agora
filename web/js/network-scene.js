@@ -32,7 +32,7 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
   mustReread, ELECTRONS, electronLook, LIGHT, rebuildState, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages,
   humanParticipations, schedule, takeBack, retain, volumeUpTo,
   sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, drawnThreadSessions, drawnSessionThreadCount, drawnHumanThreads, drawnHumanThreadCount, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos,
-  relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity,
+  relativeSize, accountOf, sessionSubscriptionTool, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity,
   tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS,
   framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins,
 
@@ -4257,7 +4257,7 @@ function humanDrawnThreads(x) {
 
 /** What `detailsSession` reads, for the card signature. */
 function detailSig(s) {
-  return [sessionAddress(s), toolLabel(s), textPresence(s), agoView(s), s.waiting, s.warning,
+  return [sessionAddress(s), sessionSubscriptionTool(s) || toolLabel(s), textPresence(s), agoView(s), s.waiting, s.warning,
     (s.liaisons || []).join(','), s.handed_off ? relayedText(s) : '', s.messages, s.recent,
     sessionDrawnThreads(s), s.state, periodLabel(), recentMin()].join('~');
 }
@@ -5568,7 +5568,7 @@ function detailsSession(s) {
   const view = agoView(s);
   const state = sessionState(s);
   return [
-    h('div', { class: 'tt-ident', text: `${sessionAddress(s)} · ${toolLabel(s)}` }),
+    h('div', { class: 'tt-ident', text: [sessionAddress(s), sessionSubscriptionTool(s) || toolLabel(s)].filter(Boolean).join(' · ') }),
     // the session holds an availability.
     (s.liaisons || []).length ? h('div', { class: 'tt-ident',
       text: tp('net.liaison_prefix', { eq: s.liaisons.map((t) => teamLabel({ team: t })).join(', ') }) }) : null,

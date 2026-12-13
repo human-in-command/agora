@@ -12,7 +12,7 @@
 import { tp } from './i18n-pure.js';
 import { briefLabel, sessionLevelInfo } from './model-pure.js';
 import { COGNITIVE_TIERS } from './model-selection-pure.js';
-import { COMPTES } from './outils.js';
+import { COMPTES, subscriptionToolPair } from './outils.js';
 
 const RE_EFFORT_SUFFIX = /-(low|medium|high|xhigh|max)$/i;
 
@@ -56,9 +56,9 @@ const WHY = {
   manual_only: 'levels.why_manual',
 };
 
-/** "Claude, because Google is almost full": the subscription of a level, and why that one. */
+/** "Claude · Claude Code, because Google is almost full": the subscription · tool of a level, and why that one. */
 function levelNote(level, nameOf) {
-  const account = nameOf(level.chosen.provider);
+  const account = subscriptionToolPair(nameOf(level.chosen.provider), level.chosen.tool);
   if (level.reason === 'saturated_best_quota') return tp('levels.at_wall', { nom: account });
   const blocked = (level.candidates || []).find((c) => WHY[c.reason] && c.provider !== level.chosen.provider);
   return blocked ? tp(WHY[blocked.reason], { nom: account, autre: nameOf(blocked.provider) }) : account;

@@ -65,3 +65,23 @@ const PROVIDERS = {
 export function providerName(provider) {
   return PROVIDERS[provider] || String(provider || '');
 }
+
+/** Display name of a CLI tool identifier ("claude-code" -> "Claude Code"). */
+export function toolDisplayName(tool) {
+  const key = String(tool || '').trim();
+  if (!key) return '';
+  return (Object.hasOwn(OUTILS, key) && OUTILS[key].nom) || key;
+}
+
+/**
+ * Formats a `subscription · tool` pair cleanly, avoiding duplication when both sides share
+ * the exact same display name (e.g. Cursor).
+ */
+export function subscriptionToolPair(subscription, tool) {
+  const sub = String(subscription || '').trim();
+  const tl = toolDisplayName(tool);
+  if (sub && tl) {
+    return sub.toLowerCase() === tl.toLowerCase() ? sub : `${sub} · ${tl}`;
+  }
+  return sub || tl || '';
+}

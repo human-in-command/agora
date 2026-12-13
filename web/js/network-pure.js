@@ -3,7 +3,7 @@
 
 import { tn, tp } from './i18n-pure.js';
 import { initials as baseInitials, parisDayKey, parisParts } from './formats-pure.js';
-import { ICONES as ICONS, OUTILS as TOOLS } from './outils.js';
+import { COMPTES as ACCOUNTS, ICONES as ICONS, OUTILS as TOOLS, providerName, subscriptionToolPair } from './outils.js';
 
 /**
  * The state of the graph rebuild: the signature of links/nodes built, that of the node ids
@@ -1623,6 +1623,23 @@ export function accountOf(agentKind, model) {
   if (/^glm/i.test(String(model || ''))) return 'glm';
   const f = Object.hasOwn(TOOLS, agentKind) ? TOOLS[agentKind] : null;
   return (f && f.compte) || ICONS[toolOf(agentKind)].compte;
+}
+
+/**
+ * Formats a session's `subscription · tool` pair for the 3D Network view (cards, tooltips,
+ * detail sheets): prefers an explicit account label or provider when present, else falls back
+ * to the inferred subscription of `(agent_type, model)`.
+ */
+export function sessionSubscriptionTool(s) {
+  if (!s) return '';
+  const model = s.model || (s.metrics && s.metrics.model);
+  const explicitLabel = String(s.account_label || s.tool_account_label || '').trim();
+  const prov = String(s.provider || '').trim();
+  const inferred = accountOf(s.agent_type, model);
+  const subscription = explicitLabel
+    || (prov ? providerName(prov) : '')
+    || (inferred && inferred !== 'autre' ? ACCOUNTS[inferred] : '');
+  return subscriptionToolPair(subscription, s.agent_type);
 }
 
 /** The machine of a session: the part after the last `@` of its handle. */

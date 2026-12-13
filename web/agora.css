@@ -6486,6 +6486,25 @@ button.fp-chip-b { cursor: pointer; }
    a warning color — nobody failed */
 :is(#view-postes, #view-abonnements) .cp-unmeasured { padding: 14px; border-radius: 14px; border: 1px dashed var(--line);
   font-size: 13px; color: var(--muted); }
+/* Local inference provider card: live readiness state and slot occupancy (`X/Y slots`). */
+:is(#view-postes, #view-abonnements) .cp-local { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 12px; padding: 12px 14px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--edging);
+  min-width: 0; max-width: 100%; }
+:is(#view-postes, #view-abonnements) .cp-local-state { display: inline-flex; align-items: center; gap: 8px;
+  font: 600 13px var(--sans); color: var(--text-strong); min-width: 0; }
+:is(#view-postes, #view-abonnements) .cp-local-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--faint); }
+:is(#view-postes, #view-abonnements) .cp-local.is-ready { border-color: rgba(var(--live-rgb), .45); background: rgba(var(--live-rgb), .08); }
+:is(#view-postes, #view-abonnements) .cp-local.is-ready .cp-local-dot { background: var(--live); }
+:is(#view-postes, #view-abonnements) .cp-local.is-cold { border-color: rgba(var(--accent-rgb), .45); background: rgba(var(--accent-rgb), .08); }
+:is(#view-postes, #view-abonnements) .cp-local.is-cold .cp-local-dot { background: var(--accent); }
+:is(#view-postes, #view-abonnements) .cp-local.is-busy { border-color: rgba(var(--warn-rgb), .52); background: rgba(var(--warn-rgb), .1); }
+:is(#view-postes, #view-abonnements) .cp-local.is-busy .cp-local-dot { background: var(--warn); }
+:is(#view-postes, #view-abonnements) .cp-local.is-offline { border-style: dashed; border-color: var(--line); }
+:is(#view-postes, #view-abonnements) .cp-local.is-offline .cp-local-dot { background: var(--bad); }
+:is(#view-postes, #view-abonnements) .cp-local-slots { font: 600 12.5px var(--mono); color: var(--muted); white-space: nowrap; }
+#view-abonnements .cp-tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; max-width: 100%; }
+#view-abonnements .cp-tool-sel { width: auto; min-width: 0; max-width: 100%; flex: 0 1 220px; }
+#view-abonnements .cp-autopick.on { border-color: rgba(var(--live-rgb), .52); background: rgba(var(--live-rgb), .12); }
 #view-abonnements .accounts-cards { align-items: start; }
 #view-abonnements .cp { scroll-margin-top: 20px; }
 #view-abonnements .sp-matrix { margin: 0; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -6554,6 +6573,7 @@ button.fp-chip-b { cursor: pointer; }
   :is(#view-postes, #view-abonnements) .cp { padding: 16px; gap: 14px; }
   :is(#view-postes, #view-abonnements) .cp-fens { gap: 10px; }
   #view-abonnements :is(.sp-model, .sp-link, .sp-seg button) { min-height: 44px; }
+  #view-abonnements .cp-tool-sel { flex: 1 1 100%; width: 100%; }
   #view-abonnements .sp-matrix { padding: 14px 16px; }
   #view-abonnements :is(.sp-matrix-head-btn, .sp-matrix-cell-btn) { min-height: 40px; padding: 8px 10px; }
   #view-abonnements .sp-l { grid-template-columns: 76px minmax(0, 1fr); }

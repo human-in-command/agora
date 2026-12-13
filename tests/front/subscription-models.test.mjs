@@ -7,7 +7,8 @@ import { beforeEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { levelRows, levelMatrix, chooseModel, restoreLevel, subscriptionShortName, subscriptionCardId } from '../../web/js/subscription-models-pure.js';
+import { levelRows, levelMatrix, chooseModel, restoreLevel, subscriptionShortName, subscriptionCardId,
+  subscriptionToolPair, accountToolOptions, localAccountStatus, mergeAccountDetails } from '../../web/js/subscription-models-pure.js';
 import { setAppLanguage, tp } from '../../web/js/i18n-pure.js';
 
 const m = (model, rank, default_rank, current = false, effort = '') =>
@@ -39,16 +40,16 @@ test('the model shown is the one given now, not the first of its level', () => {
 
 test('a choice: the model chosen takes the level, the others leave it', () => {
   assert.deepEqual(chooseModel(MODELS, 'anthropic', 10, 'claude-code|claude-extra-1'), [
-    { tool: 'claude-code', model_id: 'claude-haiku-5-5', rank: 0 },
-    { tool: 'claude-code', model_id: 'claude-extra-1', rank: 10 },
+    { tool: 'claude-code', provider: 'anthropic', model_id: 'claude-haiku-5-5', rank: 0 },
+    { tool: 'claude-code', provider: 'anthropic', model_id: 'claude-extra-1', rank: 10 },
   ]);
   // Back to the shipped one: no setting is kept, the other goes back to its own level.
   assert.deepEqual(chooseModel(MODELS, 'anthropic', 20, 'claude-code|claude-sonnet-5-5'), [
-    { tool: 'claude-code', model_id: 'claude-sonnet-5-5', rank: null },
-    { tool: 'claude-code', model_id: 'claude-opus-5-5', rank: null },
+    { tool: 'claude-code', provider: 'anthropic', model_id: 'claude-sonnet-5-5', rank: null },
+    { tool: 'claude-code', provider: 'anthropic', model_id: 'claude-opus-5-5', rank: null },
   ]);
   // No model at all.
-  assert.deepEqual(chooseModel(MODELS, 'anthropic', 40, ''), [{ tool: 'claude-code', model_id: 'claude-opus-5-5-high', rank: 0 }]);
+  assert.deepEqual(chooseModel(MODELS, 'anthropic', 40, ''), [{ tool: 'claude-code', provider: 'anthropic', model_id: 'claude-opus-5-5-high', rank: 0 }]);
 });
 
 test('restoring a level forgets every setting that touches it', () => {
@@ -143,4 +144,124 @@ test('levelMatrix handles empty or all-suspended accounts and disambiguates mult
   assert.deepEqual(mx.columns.map((c) => c.label), ['Claude · Team A', 'Claude · Team B']);
   assert.equal(subscriptionShortName(multi[0], multi), 'Claude · Team A');
   assert.equal(subscriptionCardId(10), 'sp-account-10');
+});
+
+test('per-level overrides and levelMatrix scope cleanly by (provider, tool)', () => {
+  setAppLanguage('en');
+  const scoped = [
+    { provider: 'anthropic', tool: 'claude-code', model: 'claude-sonnet-5-5', effort: '', rank: 20, default_rank: 20, current: true },
+    { provider: 'anthropic', tool: 'opencode', model: 'anthropic/claude-sonnet-5-5', effort: '', rank: 20, default_rank: 20, current: true },
+    { provider: 'anthropic', tool: 'opencode', model: 'anthropic/claude-haiku-5-5', effort: '', rank: 10, default_rank: 10, current: true },
+  ];
+  const ocRows = levelRows(scoped, 'anthropic', 'opencode');
+  assert.deepEqual(ocRows.rows.map((r) => [r.rank, r.current]), [
+    [10, 'opencode|anthropic/claude-haiku-5-5'],
+    [20, 'opencode|anthropic/claude-sonnet-5-5'],
+  ]);
+  assert.deepEqual(chooseModel(scoped, 'anthropic', 20, '', 'opencode'), [
+    { tool: 'opencode', provider: 'anthropic', model_id: 'anthropic/claude-sonnet-5-5', rank: 0 },
+  ]);
+
+  const accs = [
+    { id: 20, provider: 'anthropic', provider_label: 'Anthropic', label: 'Native', preferred_tool: 'claude-code', suspended: false },
+    { id: 21, provider: 'anthropic', provider_label: 'Anthropic', label: 'Via OC', preferred_tool: 'opencode', suspended: false },
+  ];
+  const mx = levelMatrix(accs, scoped);
+  assert.deepEqual(mx.columns.map((c) => c.displayLabel), [
+    'Claude · Native · Claude Code',
+    'Claude · Via OC · OpenCode',
+  ]);
+  assert.equal(mx.rows[0].cells[0].empty, true);
+  assert.equal(mx.rows[0].cells[1].empty, false);
+});
+
+test('subscriptionToolPair formats subscription · tool and avoids duplicate Cursor · Cursor', () => {
+  assert.equal(subscriptionToolPair('OpenRouter', 'opencode'), 'OpenRouter · OpenCode');
+  assert.equal(subscriptionToolPair('Claude', 'claude-code'), 'Claude · Claude Code');
+  assert.equal(subscriptionToolPair('Cursor', 'cursor-agent'), 'Cursor');
+  assert.equal(subscriptionToolPair('Claude', ''), 'Claude');
+  assert.equal(subscriptionToolPair('', 'opencode'), 'OpenCode');
+});
+
+test('accountToolOptions puts Automatic first, observed tools next, then remaining CLI tools', () => {
+  setAppLanguage('en');
+  const opts = accountToolOptions({
+    preferred_tool: 'opencode',
+    machines: [{ machine: 'host-a', tools: ['gemini'] }],
+    installations: [{ tool: 'claude-code' }],
+  });
+  assert.deepEqual(opts[0], { value: '', label: 'Automatic' });
+  assert.deepEqual(opts.slice(1, 4).map((o) => o.value), ['opencode', 'gemini', 'claude-code']);
+  assert.equal(new Set(opts.map((o) => o.value)).size, opts.length);
+  setAppLanguage('fr');
+  assert.deepEqual(accountToolOptions(null)[0], { value: '', label: 'Automatique' });
+});
+
+test('localAccountStatus computes Ready, Cold, Busy, Offline and X/Y slots in EN and FR', () => {
+  assert.equal(localAccountStatus({ id: 1, type: 'subscription', billing_tier: 'paid' }), null);
+
+  const mkLocal = (binding, activeSessions = 0) => ({
+    id: 7,
+    type: 'local',
+    billing_tier: 'local',
+    active_sessions: activeSessions,
+    installations: [{ tool: 'opencode', accounts: [{ tool_account_id: 7, ...binding }] }],
+  });
+
+  setAppLanguage('en');
+  const ready = localAccountStatus(mkLocal({ available: true, status: 'ready', warm: true, max_slots: 4, available_slots: 3 }));
+  assert.deepEqual([ready.state, ready.label, ready.slotsText], ['ready', 'Ready', '1/4 slots']);
+
+  const cold = localAccountStatus(mkLocal({ available: true, status: 'ready', warm: false, max_slots: 2, available_slots: 2 }));
+  assert.deepEqual([cold.state, cold.label, cold.slotsText], ['cold', 'Cold', '0/2 slots']);
+
+  const busy = localAccountStatus(mkLocal({ available: true, status: 'busy', warm: true, max_slots: 4, available_slots: 0 }));
+  assert.deepEqual([busy.state, busy.label, busy.slotsText], ['busy', 'Busy', '4/4 slots']);
+
+  const offline = localAccountStatus(mkLocal({ available: false, status: 'offline', max_slots: 4, available_slots: 0 }));
+  assert.deepEqual([offline.state, offline.label], ['offline', 'Offline']);
+
+  // Server active_sessions count marks full slots as busy even if connector omitted available_slots.
+  const fullBySessions = localAccountStatus(mkLocal({ available: true, status: 'ready', warm: true, max_slots: 2 }, 2));
+  assert.deepEqual([fullBySessions.state, fullBySessions.slotsText], ['busy', '2/2 slots']);
+
+  setAppLanguage('fr');
+  assert.equal(localAccountStatus(mkLocal({ available: true, status: 'ready', warm: true, max_slots: 4, available_slots: 3 })).label, 'Prêt');
+  assert.equal(localAccountStatus(mkLocal({ available: true, status: 'ready', warm: false, max_slots: 2, available_slots: 2 })).label, 'À froid');
+  assert.equal(localAccountStatus(mkLocal({ available: true, status: 'busy', max_slots: 4, available_slots: 0 })).label, 'Occupé');
+  assert.equal(localAccountStatus(mkLocal({ available: false, status: 'offline' })).label, 'Hors ligne');
+});
+
+test('mergeAccountDetails attaches multi-account opencode installation to secondary local account', () => {
+  setAppLanguage('en');
+  const machinesAccounts = [
+    { id: 1, provider: 'opencode', label: 'OpenCode Zen', type: 'subscription', billing_tier: 'free', machines: [] },
+    { id: 2, provider: 'local-llm', label: 'Local GPU', type: 'local', billing_tier: 'local', machines: [] },
+  ];
+  const sharedInst = {
+    id: 100,
+    tool: 'opencode',
+    tool_account_id: 1,
+    accounts: [
+      { tool_account_id: 1 },
+      { tool_account_id: 2, available: true, status: 'ready', warm: true, max_slots: 4, available_slots: 3 },
+    ],
+  };
+  // Server GetUIModelSelection attaches the installation only under the primary account (id: 1);
+  // the secondary local account (id: 2) arrives with installations: [].
+  const detailAccounts = [
+    { id: 1, active_sessions: 0, installations: [sharedInst, { ...sharedInst }] },
+    { id: 2, active_sessions: 1, installations: [] },
+  ];
+
+  const merged = mergeAccountDetails(machinesAccounts, detailAccounts);
+  assert.equal(merged[0].installations.length, 1);
+  assert.equal(merged[1].installations.length, 1);
+  assert.equal(merged[1].installations[0].id, 100);
+
+  const st = localAccountStatus(merged[1]);
+  assert.deepEqual([st.state, st.label, st.slotsText], ['ready', 'Ready', '1/4 slots']);
+
+  const toolOpts = accountToolOptions(merged[1]);
+  assert.equal(toolOpts[1].value, 'opencode');
 });

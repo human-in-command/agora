@@ -150,3 +150,23 @@ test('the panel modules are in the offline shell', () => {
   assert.ok(sw.includes("'levels-panel.js'"));
   assert.ok(sw.includes("'levels-panel-pure.js'"));
 });
+
+test('levelLines displays subscription · tool when chosen carries a tool', () => {
+  const v = {
+    levels: [
+      { rank: 20, reason: 'best_quota', chosen: { tool: 'opencode', model: 'openrouter/free', effort: '', provider: 'openrouter', rank: 20 }, candidates: [] },
+      { rank: 30, reason: 'best_quota', chosen: { tool: 'claude-code', model: 'claude-opus-5-5', effort: 'medium', provider: 'anthropic', rank: 30 },
+        candidates: [{ provider: 'google', reason: 'suspended' }] },
+      { rank: 40, reason: 'best_quota', chosen: { tool: 'cursor-agent', model: 'claude-opus-5-5-high', effort: 'high', provider: 'cursor', rank: 40 }, candidates: [] },
+    ],
+    accounts: [
+      { provider: 'openrouter', label: 'OpenRouter' },
+      { provider: 'anthropic', label: 'Claude Max' },
+      { provider: 'cursor', label: 'Cursor' },
+    ],
+  };
+  const lines = levelLines(v, NAMES);
+  assert.equal(lines[1].note, 'OpenRouter · OpenCode');
+  assert.equal(lines[2].note, 'Claude · Claude Code, because Google is suspended');
+  assert.equal(lines[3].note, 'Cursor');
+});
