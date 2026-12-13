@@ -59,8 +59,8 @@ func TestShippedGridRanksTheFreeRouterAtStandard(t *testing.T) {
 		t.Fatalf("opencode at standard = %q, want the router alone", got)
 	}
 	for _, m := range ShippedModels() {
-		if m.Tool == "opencode" && m.ID != "free" {
-			t.Errorf("another OpenCode line in the grid: %+v", m)
+		if m.Tool == "opencode" && m.Account == "openrouter" && m.ID != "free" {
+			t.Errorf("another OpenRouter OpenCode line in the grid: %+v", m)
 		}
 	}
 	for tool, want := range map[string]string{"opencode": "standard", "open-code": "standard", "open_code": "standard"} {
@@ -154,7 +154,7 @@ func TestFreeRouterStaysOutOfAProjectThatRequiresZDR(t *testing.T) {
 	offered := func(usable []Installation) []AvailableModel {
 		var out []AvailableModel
 		for _, m := range ModelsOffered(ModelsFor(usable), usable, true) {
-			if m.Tool == "opencode" {
+			if m.Tool == "opencode" && m.Account == "openrouter" {
 				out = append(out, m)
 			}
 		}

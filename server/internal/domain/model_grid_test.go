@@ -476,3 +476,79 @@ func TestVibeGridLines(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenCodeZenGridBasicSelection(t *testing.T) {
+	raw, err := fs.ReadFile(models.FS, "opencode__opencode.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := parseModelFile("opencode__opencode", raw)
+	if err != nil {
+		t.Fatalf("parse opencode__opencode.json: %v", err)
+	}
+	if file.Provider != "opencode" {
+		t.Errorf("opencode__opencode.json provider = %q, want opencode", file.Provider)
+	}
+	if len(file.Models) == 0 {
+		t.Fatal("opencode__opencode.json must rank standard free OpenCode Zen models")
+	}
+	hasBigPickle := false
+	for _, l := range file.Models {
+		if l.Level != "basic" {
+			t.Errorf("opencode__opencode.json %s level = %q, want basic", l.Model, l.Level)
+		}
+		if l.Effort != "" {
+			t.Errorf("opencode__opencode.json %s effort = %q, want empty", l.Model, l.Effort)
+		}
+		if l.Model == "big-pickle" {
+			hasBigPickle = true
+		}
+	}
+	if !hasBigPickle {
+		t.Fatal("opencode__opencode.json must include big-pickle at basic")
+	}
+
+	// Declared OpenCode Zen models resolve to basic (outright and via {version} families).
+	for _, id := range []string{
+		"opencode/big-pickle",
+		"opencode/deepseek-v4.1-flash-free",
+		"opencode/deepseek-v4.2-flash-free",
+		"opencode/mimo-v2.6-flash-free",
+		"opencode/nemotron-3.5-super-vl-free",
+		"opencode/nemotron-3.5-lightning-free",
+	} {
+		if got := ResolveSessionLevel("opencode", id, "", nil); got != "basic" {
+			t.Errorf("ResolveSessionLevel(opencode, %q) = %q, want basic", id, got)
+		}
+	}
+
+	// OfferModelAllowed requires the connector's opencode/<model> identifier, never a bare grid name.
+	if !OfferModelAllowed("opencode", "opencode/big-pickle") {
+		t.Error("OfferModelAllowed must accept opencode/big-pickle")
+	}
+	if OfferModelAllowed("opencode", "big-pickle") {
+		t.Error("OfferModelAllowed must reject bare big-pickle without opencode/ prefix")
+	}
+
+	// --level basic natively picks OpenCode Zen free tier over paid accounts without manual overrides.
+	inst := declaring("opencode", "opencode/big-pickle", "opencode/deepseek-v4.1-flash-free")
+	list := ModelsFor([]Installation{inst, declaring("claude-code", "claude-haiku-5-5")})
+	var candidates []AvailableModel
+	for _, m := range list {
+		if (m.Tool == "opencode" && m.Account == "opencode") || m.Tool == "claude-code" {
+			candidates = append(candidates, m)
+		}
+	}
+	arb := NewDefaultArbiter()
+	arb.AccountTiers = map[string]BillingTier{
+		"opencode":  BillingTierFree,
+		"anthropic": BillingTierPaid,
+	}
+	accounts := map[string]QuotaAccount{
+		"anthropic": filled(10),
+	}
+	choice := arb.Choose(candidates, accounts, BasicRank, nil)
+	if choice == nil || choice.Model.Tool != "opencode" || choice.Model.Account != "opencode" || choice.Model.ID != "big-pickle" {
+		t.Fatalf("basic choice = %+v, want opencode/big-pickle from opencode account", choice)
+	}
+}

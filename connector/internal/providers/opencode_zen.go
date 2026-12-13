@@ -9,6 +9,8 @@ package providers
 //     `$XDG_DATA_HOME/opencode/auth.json`) containing an `"opencode"` entry.
 //  3. OpenCode's config (`~/.config/opencode/opencode.json` or `.jsonc`)
 //     referencing `provider.opencode` or an `opencode/*` model.
+//  4. Native CLI auto-detection when the `opencode` binary is installed and
+//     `opencode models opencode` lists at least one free OpenCode Zen model.
 //
 // OpenCode Zen Free does not always expose a quota API: when an optional
 // `quota_url` is configured, ReadQuotas polls it with separate 429 and
@@ -34,21 +36,30 @@ import (
 )
 
 const (
-	openCodeZenProvider  = "opencode"
-	openCodeZenCacheTTL  = 5 * time.Minute
-	openCodeZenMaxKeyLen = 512
+	openCodeZenProvider    = "opencode"
+	openCodeZenCacheTTL    = 5 * time.Minute
+	openCodeZenCLICacheTTL = 5 * time.Minute
+	openCodeZenCLITimeout  = 15 * time.Second
+	openCodeZenMaxKeyLen   = 512
 )
 
 // OpenCodeZen detects and optionally reads quotas for OpenCode Zen Free accounts.
 type OpenCodeZen struct {
-	conf     *pyjson.Object
-	home     string
-	dataHome string
-	now      func() time.Time
-	fetch    func(endpoint, token string) (int, []byte, http.Header, error)
+	conf          *pyjson.Object
+	home          string
+	dataHome      string
+	now           func() time.Time
+	fetch         func(endpoint, token string) (int, []byte, http.Header, error)
+	findBin       func(name string) string
+	listCLIModels func(bin string) (string, error)
+	cliCacheTTL   time.Duration
 
 	backoff   Backoff
 	transient TransientBackoff
+
+	cliMu      sync.Mutex
+	cliCached  time.Time
+	cliHasFree bool
 
 	mu     sync.Mutex
 	cached time.Time
@@ -58,11 +69,14 @@ type OpenCodeZen struct {
 
 func newOpenCodeZen(conf *pyjson.Object) *OpenCodeZen {
 	return &OpenCodeZen{
-		conf:     conf,
-		home:     machine.PersonalFolder(),
-		dataHome: os.Getenv("XDG_DATA_HOME"),
-		now:      time.Now,
-		fetch:    fetchOpenCodeZenQuota,
+		conf:          conf,
+		home:          machine.PersonalFolder(),
+		dataHome:      os.Getenv("XDG_DATA_HOME"),
+		now:           time.Now,
+		fetch:         fetchOpenCodeZenQuota,
+		findBin:       machine.FindExecutable,
+		listCLIModels: runOpenCodeZenModels,
+		cliCacheTTL:   openCodeZenCLICacheTTL,
 	}
 }
 
@@ -235,15 +249,60 @@ func (o *OpenCodeZen) authMentionsZen() bool {
 	return false
 }
 
+// cliHasFreeModels probes `opencode models opencode` when the `opencode` binary
+// is installed, caching the result for cliCacheTTL so inventory refreshes do
+// not spawn a subprocess on every tick.
+func (o *OpenCodeZen) cliHasFreeModels() bool {
+	if o.findBin == nil || o.listCLIModels == nil {
+		return false
+	}
+	ttl := o.cliCacheTTL
+	if ttl <= 0 {
+		ttl = openCodeZenCLICacheTTL
+	}
+	now := o.clock()
+	o.cliMu.Lock()
+	if !o.cliCached.IsZero() && now.Sub(o.cliCached) < ttl {
+		hasFree := o.cliHasFree
+		o.cliMu.Unlock()
+		return hasFree
+	}
+	o.cliMu.Unlock()
+
+	hasFree := false
+	if bin := o.findBin("opencode"); bin != "" {
+		if out, err := o.listCLIModels(bin); err == nil {
+			hasFree = OpenCodeCLIHasFreeModels(out)
+		}
+	}
+
+	o.cliMu.Lock()
+	o.cliCached = now
+	o.cliHasFree = hasFree
+	o.cliMu.Unlock()
+	return hasFree
+}
+
+func runOpenCodeZenModels(bin string) (string, error) {
+	cmd, end := machine.CommandWithTimeout(openCodeZenCLITimeout, bin, "models", openCodeZenProvider)
+	defer end()
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
+}
+
 // MachineAccounts detects OpenCode Zen Free when explicitly configured, present
-// in OpenCode's auth.json, or referenced in OpenCode's configuration.
+// in OpenCode's auth.json, referenced in OpenCode's configuration, or exposed
+// as free models by an installed `opencode` CLI.
 func (o *OpenCodeZen) MachineAccounts() ([]contract.LocalAccount, error) {
 	if o.disabled() {
 		return nil, nil
 	}
 	token := o.readToken()
 	configured := o.conf != nil
-	detected := configured || token != "" || o.authMentionsZen() || o.configMentionsZen()
+	detected := configured || token != "" || o.authMentionsZen() || o.configMentionsZen() || o.cliHasFreeModels()
 	if !detected {
 		return nil, nil
 	}
@@ -476,6 +535,26 @@ func OpenCodeConfigHasZen(config string) bool {
 		return true
 	}
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(doc.Model)), "opencode/")
+}
+
+// OpenCodeCLIHasFreeModels (pure) reports whether `opencode models opencode`
+// output lists at least one free OpenCode Zen model (either a `-free` / `:free`
+// variant or the permanent free `big-pickle` model).
+func OpenCodeCLIHasFreeModels(output string) bool {
+	for _, raw := range strings.Split(output, "\n") {
+		line := strings.ToLower(strings.TrimSpace(raw))
+		if !strings.HasPrefix(line, "opencode/") || strings.ContainsAny(line, " \t{") {
+			continue
+		}
+		id := strings.TrimPrefix(line, "opencode/")
+		if id == "" {
+			continue
+		}
+		if id == "big-pickle" || strings.HasSuffix(id, "-free") || strings.HasSuffix(id, ":free") {
+			return true
+		}
+	}
+	return false
 }
 
 // OpenCodeAuthHasZen (pure) reports whether OpenCode's auth.json contains an
