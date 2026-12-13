@@ -40,6 +40,15 @@ test('parité stricte des clés entre DICT.fr et DICT.en', () => {
   for (const k of fr) assert.equal(vars(I.DICT.en[k]), vars(I.DICT.fr[k]), `variables différentes : ${k}`);
 });
 
+test('quota ribbon technical cause labels exist in French and English', () => {
+  for (const key of ['forfaits.cause_quota_endpoint', 'forfaits.cause_quota_endpoint_short',
+    'forfaits.cause_unknown', 'forfaits.cause_unknown_short']) {
+    assert.ok(I.DICT.fr[key]);
+    assert.ok(I.DICT.en[key]);
+    assert.notEqual(I.DICT.fr[key], I.DICT.en[key]);
+  }
+});
+
 test('traduire interpole les variables et retombe proprement', () => {
   assert.equal(I.translate('en', 'nav.pourtoi'), 'For you');
   assert.equal(I.translate('fr', 'nav.pourtoi'), 'Pour toi');
