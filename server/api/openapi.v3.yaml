@@ -3746,6 +3746,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/sessions/spawn:
+    post:
+      operationId: post_sessions_spawn
+      summary: Spawn a new session (optionally an ephemeral task worker via output_schema)
+      tags:
+      - agents
+      security:
+      - MachineToken: []
+        SessionHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LaunchThreadNewIn'
+      responses:
+        '201':
+          description: Launch action queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionViewPayload'
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/sessions/me/deliver:
+    post:
+      operationId: post_sessions_me_deliver
+      summary: Deliver a structured output or explicit blockage for an ephemeral task worker and immediately terminate the session
+      tags:
+      - agents
+      security:
+      - MachineToken: []
+        SessionHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionDeliverIn'
+      responses:
+        '200':
+          description: Structured result or blockage posted and termination triggered immediately
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionDeliverOut'
+        '409':
+          description: Output does not match task_contract output_schema or session has no task contract (session stays alive)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/sessions/{session_id}:
     patch:
       operationId: patch_sessions_session_id
@@ -17150,6 +17212,12 @@ components:
           type: boolean
           title: Confirm
           default: false
+        output_schema:
+          anyOf:
+          - type: object
+          - type: 'null'
+          title: Output Schema
+          description: Lightweight JSON Schema (object with required properties and scalar/array/object types) activating ephemeral task worker mode. Accepted strictly for agent sessions; UI endpoints reject it with 403.
         new_thread:
           $ref: '#/components/schemas/NewThreadIn'
       additionalProperties: false
@@ -17159,6 +17227,46 @@ components:
       - role
       - new_thread
       title: LaunchThreadNewIn
+    SessionDeliverIn:
+      type: object
+      title: SessionDeliverIn
+      properties:
+        output:
+          type: object
+          description: Structured JSON object validated against the session's task_contract.output_schema. Mutually exclusive with blocked.
+        blocked:
+          type: string
+          description: Explicit blockage reason or question when the worker cannot fulfill the contract. Mutually exclusive with output.
+        summary:
+          type: string
+          maxLength: 200
+          description: Optional one-line summary for the posted thread message.
+        thread_id:
+          type: integer
+          description: Optional target thread ID; defaults to the session's spawn target thread.
+    SessionDeliverOut:
+      type: object
+      title: SessionDeliverOut
+      required:
+      - status
+      - thread_id
+      - message_id
+      properties:
+        status:
+          type: string
+          enum:
+          - delivered
+          - blocked
+        thread_id:
+          type: integer
+        message_id:
+          type: integer
+        message:
+          type: object
+        termination_action_id:
+          type: integer
+        termination:
+          type: object
     LaunchedPayload:
       type: object
       properties:

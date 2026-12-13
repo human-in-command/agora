@@ -772,6 +772,7 @@ func allTableSpecs() []tableSpec {
 				col("repo_root", kindText),
 				col("repository_id", kindInt64),
 				col("end_prompt_at", kindTimestamp),
+				constCol("task_contract", nil),
 			},
 		},
 		{

@@ -152,6 +152,8 @@ type LaunchSessionInput struct {
 	// Because is the agent's sentence saying why it imposes a tool, a model or an effort
 	// (--because); not verified, shown on the line announcing the session.
 	Because string
+	// OutputSchema activates ephemeral task worker mode when non-empty (agents only).
+	OutputSchema json.RawMessage
 }
 
 // LaunchSessionResult holds the created launch action and optional newly opened thread.
@@ -168,6 +170,7 @@ type LaunchSessionResult struct {
 	// Warning is what the data marks say of the thread the session joins, "" for nothing.
 	Warning      string
 	AttachedDocs []domain.AttachedDocSummary
+	TaskContract *domain.TaskContract
 }
 
 // ActionResultInput holds a connector's execution result for an action.
@@ -471,6 +474,22 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			"External gateways cannot launch sessions.",
 			"Authenticate as an agent session or human operator.",
 		)
+	}
+
+	var taskContract *domain.TaskContract
+	if domain.HasJSONValue(in.OutputSchema) {
+		if actor.Kind != domain.ActorSession {
+			return LaunchSessionResult{}, domain.Forbidden(
+				domain.CodeTaskContractAgentOnly,
+				"Ephemeral task contracts (output_schema) can only be requested by an agent session.",
+				"Authenticate as an active agent session (X-Agora-Session) on POST /api/v3/sessions/spawn.",
+			)
+		}
+		tc, ref := domain.ParseTaskContractFromOutputSchema(in.OutputSchema)
+		if ref != nil {
+			return LaunchSessionResult{}, ref
+		}
+		taskContract = &tc
 	}
 
 	originThreadID := in.OriginThreadID
@@ -1224,6 +1243,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if because := domain.OneLine(in.Because, domain.BecauseMaxRunes); because != "" && actor.Kind == domain.ActorSession {
 			paramsMap["because"] = because
 		}
+		if taskContract != nil {
+			paramsMap["task_contract"] = taskContract
+		}
 		paramsJSON, err := json.Marshal(paramsMap)
 		if err != nil {
 			return fmt.Errorf("marshal launch parameters: %w", err)
@@ -1306,6 +1328,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		LevelFallback:  levelFallback,
 		Warning:        warning,
 		AttachedDocs:   attachedDocs,
+		TaskContract:   taskContract,
 	}, nil
 }
 
@@ -2309,13 +2332,14 @@ func (s *OrchestrationService) AttachDeclaredSession(
 
 func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act domain.Action, sess domain.SessionDetail) error {
 	var params struct {
-		ThreadID       int64  `json:"thread_id"`
-		Role           string `json:"role"`
-		HandoffID      int64  `json:"handoff_id"`
-		BriefMessageID int64  `json:"brief_message_id"`
-		ApprovedBy     int64  `json:"approved_by"`
-		Because        string `json:"because"`
-		TeamThread     bool   `json:"team_thread"`
+		ThreadID       int64           `json:"thread_id"`
+		Role           string          `json:"role"`
+		HandoffID      int64           `json:"handoff_id"`
+		BriefMessageID int64           `json:"brief_message_id"`
+		ApprovedBy     int64           `json:"approved_by"`
+		Because        string          `json:"because"`
+		TeamThread     bool            `json:"team_thread"`
+		TaskContract   json.RawMessage `json:"task_contract"`
 	}
 	var availabilityID int64
 	if len(act.Parameters) > 0 {
@@ -2365,6 +2389,11 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 		spawnRole := strings.TrimSpace(params.Role)
 		if !handoffCompleted && sess.Role == "" && spawnRole != "" && !strings.ContainsAny(spawnRole, "\r\n") && len([]rune(spawnRole)) <= 60 && s.sessions != nil {
 			_, _ = s.sessions.PatchSession(txCtx, sess.ID, &spawnRole, false, now)
+		}
+		if domain.HasJSONValue(params.TaskContract) && s.sessions != nil {
+			if txErr = s.sessions.SetSessionTaskContract(txCtx, sess.ID, params.TaskContract); txErr != nil {
+				return txErr
+			}
 		}
 
 		// Only a session launched into a team thread, or its liaison, joins it here: a

@@ -2913,6 +2913,17 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 					item["event_data"] = rawEvtData
 				}
 			}
+		} else if ex.eventData != nil || len(m.EventData) > 0 {
+			rawEvtData := ex.eventData
+			if rawEvtData == nil && len(m.EventData) > 0 {
+				var parsed any
+				if json.Unmarshal(m.EventData, &parsed) == nil {
+					rawEvtData = parsed
+				}
+			}
+			if rawEvtData != nil {
+				item["event_data"] = rawEvtData
+			}
 		}
 		if m.Kind == domain.MessageKindSystem {
 			item["content"] = domain.SanitizeSystemText(m.Content, sysMasks)

@@ -63,7 +63,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 
 	data := domain.WelcomeData{
 		Location: s.location,
-		Lang: "en",
+		Lang:     "en",
 		Identity: domain.WelcomeIdentity{
 			Handle:      detail.Handle(),
 			Name:        detail.AgentName,
@@ -84,7 +84,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 			StartedAt:     detail.StartedAt,
 			RelaunchState: detail.RelaunchState,
 		},
-		Birth: domain.WelcomeBirth{Kind: "manual"},
+		Birth:       domain.WelcomeBirth{Kind: "manual"},
 		Invitations: []domain.WelcomeInvitation{},
 		Threads: domain.WelcomeThreads{
 			Items:  []domain.WelcomeFreshThread{},
@@ -106,6 +106,11 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 		Short:                 opts.Short,
 		Access:                access,
 		BaseURL:               baseURL,
+	}
+	if len(detail.TaskContract) > 0 {
+		if tc, tcErr := domain.ParseTaskContractJSON(detail.TaskContract); tcErr == nil {
+			data.TaskContract = &tc
+		}
 	}
 	if !opts.Short && access == "command" {
 		data.Commands = domain.WelcomeMainCommands()
@@ -159,6 +164,16 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 		return WelcomeSheet{}, err
 	}
 	data.Birth = buildWelcomeBirth(launchAct, extras, detail.RelaunchState)
+	if data.TaskContract == nil && launchAct != nil && len(launchAct.Parameters) > 0 {
+		var lp struct {
+			TaskContract json.RawMessage `json:"task_contract"`
+		}
+		if json.Unmarshal(launchAct.Parameters, &lp) == nil && len(lp.TaskContract) > 0 {
+			if tc, tcErr := domain.ParseTaskContractJSON(lp.TaskContract); tcErr == nil {
+				data.TaskContract = &tc
+			}
+		}
+	}
 
 	// Tool & installation capabilities (gaps & stale files).
 	tool := resolveSessionTool(extras.SessionCapabilities, detail.AgentType)
