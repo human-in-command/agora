@@ -120,5 +120,10 @@ test('all session pill surfaces pass the resolved Agora level to modelBadge / mo
 
 test('requested session level takes precedence over model-derived level and falls back when absent', () => {
   assert.equal(modelPill('claude-opus-5-5', null, { requested_level: 'standard', level: 'basic' }).niveau.key, 'standard');
-  assert.equal(modelPill('claude-opus-5-5', null, { requested_level: null, level: 'advanced' }).niveau.key, 'advanced');
+  assert.equal(modelPill('claude-opus-5-5', null, {
+    requested_level: null, level: 'basic', role: 'Ordonnanceur',
+  }).niveau.key, 'basic');
+  assert.equal(modelPill('claude-opus-5-5', null, {
+    requested_level: 'standard', level: 'basic', role: 'Ouvrier',
+  }).niveau.key, 'standard');
 });

@@ -182,7 +182,8 @@ function applyCognitiveTiers() {
     const badge = $('.ppl-l2 .tag.modele', chip);
     if (!badge || badge.classList.contains('ppl-niveau')) return;
     const t = cognitiveTierForSession(
-      { model: chip.dataset.tierModel, effort: chip.dataset.tierEffort || null }, arbitration.view);
+      { model: chip.dataset.tierModel, effort: chip.dataset.tierEffort || null,
+        requested_level: chip.dataset.requestedLevel || null }, arbitration.view);
     if (!t) return;
     badge.classList.add('ppl-niveau');
     badge.textContent = t.label;
@@ -343,6 +344,7 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
   const tier = cognitiveBadge(p);
   if (!tier && p.model) {
     attrs.dataset.tierModel = p.model;
+    if (p.requested_level != null) attrs.dataset.requestedLevel = String(p.requested_level);
     const eff = effortLevel(p.effort);
     if (eff) attrs.dataset.tierEffort = eff;
   }

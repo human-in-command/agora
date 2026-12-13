@@ -97,6 +97,11 @@ test('a session explicit level wins, with the exact model + effort on hover', ()
   assert.equal(byKey.rank, 10);
   assert.equal(byKey.tooltip, 'gemini-4-hydrogen-low · low');
 
+  const requestedWins = cognitiveTierForSession({ requested_level: 'standard', level: 'basic', model: 'x' }, null);
+  assert.equal(requestedWins.rank, 20);
+  const derivedFallback = cognitiveTierForSession({ requested_level: null, level: 'basic', role: 'Ordonnanceur' }, null);
+  assert.equal(derivedFallback.rank, 10);
+
   // current backend key, no effort: the model alone; no model: no tooltip, the rank stays
   assert.equal(cognitiveTierForSession({ level: 'no-one-else', model: 'claude-fable-5-2' }, null).tooltip, 'claude-fable-5-2');
   const withoutModel = cognitiveTierForSession({ level: 'expert' }, null);
@@ -165,9 +170,11 @@ test('the participant card wires the tier badge and its hover tooltip', () => {
   // the badge replaces the raw model slug, its title and aria-label say model + effort
   assert.match(src, /class: 'tag modele ppl-niveau'/);
   assert.match(src, /title: t\.tooltip \|\| t\.label, 'aria-label': t\.tooltip \|\| t\.label/);
-  // a card built before the view arrives is patched in place from model + effort
+  // a card built before the view arrives is patched in place from requested level, model + effort
   assert.match(src, /data-tier-model/);
-  assert.match(src, /cognitiveTierForSession\(\s*\{ model: chip\.dataset\.tierModel, effort: chip\.dataset\.tierEffort \|\| null \}, arbitration\.view\)/);
+  assert.match(src, /requested_level: chip\.dataset\.requestedLevel \|\| null/);
+  assert.match(src, /attrs\.dataset\.requestedLevel = String\(p\.requested_level\)/);
+  assert.match(src, /cognitiveTierForSession\(\s*\{ model: chip\.dataset\.tierModel, effort: chip\.dataset\.tierEffort \|\| null,\s*requested_level: chip\.dataset\.requestedLevel \|\| null \}, arbitration\.view\)/);
 });
 
 test('the plans ribbon opens the levels panel', () => {
