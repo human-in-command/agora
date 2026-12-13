@@ -24,8 +24,10 @@ import { $, ago, api, afterAction, appendAll, modelBadge, clear, errorBox, h, mo
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
 import { CHART_SLOTS, USAGE_WINDOWS, apiPrice, assignSlots, axisTimes, axisTop, baseModel, cachedShares,
-  fmtPart, fmtUsage, fmtUsd, groupRows, modelEffort, partialPriceBadge, pieArcs, pieShares, priceSummary, providerSlots, rowsInBar,
-  splittingDims, streamLayers, sumRows, usageBars } from './usage-pure.js';
+  effectiveReasoning, expandByReasoning, filterUsageRows, fmtPart, fmtUsage, fmtUsd, groupRows,
+  modelReasoningKey, modelReasoningLabel, partialPriceBadge, pieArcs, pieShares, priceSummary,
+  providerSlots, reasoningAboveValues, reasoningFilterLabel, rowsInBar, sessionModelReasoningKeys,
+  sessionReasoningLevels, sessionReasoningSummary, splittingDims, streamLayers, sumRows, usageBars } from './usage-pure.js';
 import { applyFilters, hasFilters, pruneFilters, toggleValue } from './filter-bar-pure.js';
 import { choiceChips, createFilterBar } from './filter-bar.js';
 import { forecastSentence, quotaCards, quotaCurve, recentPace, resetMoment } from './quota-forecast-pure.js';
@@ -123,7 +125,7 @@ afterAction('consommation', () => { forgetSessions(); loadUsage(true); });
 globalThis.addEventListener('agora:context-filter', async () => {
   if (!usage || !view()) return;
   await loadUsage(true);
-  filters = pruneFilters(usage.sessions, dims(), filters);
+  filters = pruneFilters(usage.sessions, filterDims(), filters);
   if (!subscriptions().some((s) => s.key === chosen)) chosen = null;
   render();
 });
@@ -142,11 +144,35 @@ function dims() {
     { key: 'session', label: tr('usage.session'), of: (s) => s.id,
       name: (id) => { const s = rowOf(id); return s ? sessionTitle(s) : tp('ss.session_n', { id }); } },
     { key: 'agent', label: tr('usage.agent'), of: (s) => s.agent, name: String },
-    { key: 'model', label: tr('usage.model'), of: (s) => baseModel(s.model), name: modelLabel },
+    { key: 'model', label: tr('usage.model'),
+      of: (s) => modelReasoningKey(s.model, effectiveReasoning(s)),
+      filterOf: sessionModelReasoningKeys,
+      name: (k) => modelReasoningLabel(k, modelLabel),
+      expanded: true },
+    { key: 'reasoning', label: tr('usage.reasoning'),
+      of: (s) => effectiveReasoning(s),
+      filterOf: sessionReasoningLevels,
+      name: String,
+      expanded: true },
+    { key: 'reasoning_above', label: tr('usage.reasoning_above'),
+      of: reasoningAboveValues,
+      filterOf: reasoningAboveValues,
+      name: (v) => reasoningFilterLabel(v),
+      filterOnly: true },
     { key: 'machine', label: tr('usage.machine'), of: (s) => s.machine, name: String },
     { key: 'project', label: tr('usage.repo'), of: (s) => s.repository, name: String },
     { key: 'provider', label: tr('usage.provider'), of: (s) => s.provider, name: providerName },
   ];
+}
+
+/** Dimensions adapted for the filter bar (multi-value `of` for sessions with level changes). */
+function filterDims() {
+  return dims().filter((d) => d.key !== 'provider').map((d) => (d.filterOf ? { ...d, of: d.filterOf } : d));
+}
+
+/** Dimensions offered to split the chart and ranking list. */
+function splitDims() {
+  return dims().filter((d) => !d.filterOnly);
 }
 
 /** The sessions that consumed something in the window; the others have no place here. */
@@ -176,16 +202,18 @@ function render() {
   if (!frame || !el.contains(frame.body)) layOut(el);
   renderSide();
   const all = ofChosen();
-  const offered = splittingDims(all, dims());
-  const dim = offered.find((d) => d.key === split) || offered.find((d) => d.key === 'agent') || offered[0] || dims()[0];
+  const fDims = filterDims();
+  const sDims = splitDims();
+  const offered = splittingDims(all, sDims);
+  const dim = offered.find((d) => d.key === split) || offered.find((d) => d.key === 'agent') || offered[0] || sDims[0];
   frame.bar.update({
     lead: h('div', { class: 'co-lead' },
       choiceChips(USAGE_WINDOWS.map((w) => [w, tr(`usage.win_${w}`)]), window, chooseWindow, tr('usage.window')),
       offered.length > 1 ? choiceChips(offered.map((d) => [d.key, d.label]), dim.key, chooseSplit, tr('usage.split')) : null),
-    dims: dims().filter((d) => d.key !== 'provider'), rows: all, state: filters,
+    dims: fDims, rows: all, state: filters,
     weight: (s) => s.tokens, figure: (o) => fmtUsage(o.weight),
   });
-  const rows = applyFilters(all, dims(), filters).sort((a, b) => b.tokens - a.tokens);
+  const rows = filterUsageRows(applyFilters(all, fDims, filters), filters).sort((a, b) => b.tokens - a.tokens);
   frame.body.classList.toggle('is-waiting', usage.window !== window);
   appendAll(clear(frame.body), rows.length ? [whoAndWhen(rows, dim), more(rows, dim)]
     : [h('div', { class: 'co-nothing' }, h('p', { text: hasFilters(filters) ? tr('usage.empty_filtered') : tr('usage.empty_ring') }))]);
@@ -221,7 +249,7 @@ function subscriptions() {
 
 function choose(key) {
   chosen = key; picked = null; wholeList = false;
-  filters = pruneFilters(ofChosen(), dims(), filters);
+  filters = pruneFilters(ofChosen(), filterDims(), filters);
   const inSide = frame.side.contains(document.activeElement);
   render();
   if (inSide) frame.side.querySelector('.co-plan.on')?.focus({ preventScroll: true });
@@ -346,10 +374,11 @@ function barTime(bar) {
 
 /** The chart and the list of who consumed, side by side, split alike. */
 function whoAndWhen(rows, dim) {
-  const slots = slotsFor(dim, rows);
-  const bars = usageBars(usage, rows, dim.of, slots);
+  const counted = dim.expanded ? expandByReasoning(rows) : rows;
+  const slots = slotsFor(dim, counted);
+  const bars = usageBars(usage, counted, dim.of, slots);
   const index = picked == null ? -1 : bars.findIndex((b) => b.from === picked);
-  return h('div', { class: 'co-two' }, rhythm(bars, dim, slots, index), ranking(rows, dim, slots, bars[index], index));
+  return h('div', { class: 'co-two' }, rhythm(bars, dim, slots, index), ranking(counted, dim, slots, bars[index], index));
 }
 
 function rhythm(bars, dim, slots, index) {
@@ -403,8 +432,11 @@ function ranking(rows, dim, slots, bar, index) {
     groups.length ? null : h('p', { class: 'co-empty', text: tr('usage.nothing') }),
     h('ol', null, shown.map((g) => {
       const name = dim.name(g.key), on = (filters[dim.key] || []).includes(g.key), [s] = g.rows;
+      const modelText = dim.key === 'session'
+        ? [modelLabel(baseModel(s.model)), sessionReasoningSummary(s)].filter(Boolean).join(' · ')
+        : null;
       const sub = dim.key === 'session'
-        ? [names.get(name) > 1 ? tp('usage.num', { id: s.id }) : null, s.repository, modelLabel(baseModel(s.model))].filter(Boolean).join(' · ')
+        ? [names.get(name) > 1 ? tp('usage.num', { id: s.id }) : null, s.repository, modelText].filter(Boolean).join(' · ')
         : tn('ss.n_sessions', g.sessions);
       return h('li', { class: on ? 'on' : null },
         h('button', { class: 'co-r', type: 'button', 'aria-pressed': on ? 'true' : 'false',
@@ -439,7 +471,7 @@ function keep(dim, key) {
 function more(rows, dim) {
   const price = priceSummary(rows);
   // Those that used nothing are in no list: their number says so.
-  const idle = applyFilters((usage.sessions || []).filter((s) => !s.tokens && (!chosen || s.provider === chosen)), dims(), filters).length;
+  const idle = applyFilters((usage.sessions || []).filter((s) => !s.tokens && (!chosen || s.provider === chosen)), filterDims(), filters).length;
   return h('section', { class: 'co-detail' },
     h('button', { class: 'co-detail-b', type: 'button', 'aria-expanded': detail ? 'true' : 'false',
       onclick: () => { detail = !detail; render(); } },
@@ -467,7 +499,7 @@ function rings(rows) {
   };
   return h('div', { class: 'co-pies' },
     ring(tr('usage.by_repo'), rows, byKey.get('project'), total, { priceOf }),
-    ring(tr('usage.by_model'), rows, byKey.get('model'), total),
+    ring(tr('usage.by_model'), expandByReasoning(rows), byKey.get('model'), total),
     ring(tr('usage.by_thread'), rows, { key: 'thread', of: (s) => s.thread_id, name: (id) => subjects.get(id) || `#${id}` }, total,
       { hrefOf: (id) => `/threads/${id}` }),
     ring(tr('usage.by_launcher'), rows, { key: 'launcher', of: (s) => s.launcher, name: String }, total, { inert: true }));
@@ -506,7 +538,7 @@ function ring(title, rows, dim, windowTotal, { priceOf, hrefOf, inert } = {}) {
 function table(rows, dim) {
   const lines = openOnly ? rows.filter((s) => s.open) : rows;
   const maxJ = Math.max(1, ...lines.map((s) => s.tokens));
-  const slots = slotsFor(dim, rows);
+  const slots = slotsFor(dim, dim.expanded ? expandByReasoning(rows) : rows);
   return h('section', { class: 'panel co-table' },
     h('div', { class: 'co-rh-head' },
       h('h2', null, tr('nav.sessions'), h('span', { class: 'sub', text: String(lines.length) })),
@@ -537,7 +569,9 @@ function line(s, maxJ, slot) {
       h('a', { class: 'co-name', href: `/sessions#s${s.id}`, title: name, text: name }),
       h('span', { class: 'co-sub', text: `${tp('usage.num', { id: s.id })}${s.agent ? ` · ${s.agent}` : ''}` })),
     h('span', { class: 'co-repo', title: s.repository, text: s.repository }),
-    h('span', { class: 'co-model' }, modelBadge(baseModel(s.model), modelEffort(s.model), s.level) || h('span', { class: 'co-nc', text: '—' })),
+    h('span', { class: 'co-model' }, modelBadge(baseModel(s.model),
+      sessionReasoningSummary(s) ? { level: sessionReasoningSummary(s), source: 'metric' } : null, null)
+      || h('span', { class: 'co-nc', text: '—' })),
     h('span', { class: 'co-lanceur', text: s.launcher || '—', title: s.launcher ? tp('usage.launched_by', { qui: s.launcher }) : tp('usage.external_launch') }),
     s.thread_subject
       ? h('a', { class: 'co-thread', href: `/threads/${s.thread_id}`, title: tp('usage.open_thread', { sujet: s.thread_subject }) }, s.thread_subject)

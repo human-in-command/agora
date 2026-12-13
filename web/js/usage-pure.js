@@ -26,6 +26,20 @@ export const CHART_SLOTS = 6;
 // A provider keeps its color whatever is on the screen.
 const PROVIDER_SLOTS = { google: 1, openai: 2, anthropic: 3, zai: 4, cursor: 5 };
 
+/** The reasoning effort levels ordered from lightest to heaviest. */
+export const REASONING_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/** Normalizes a reasoning effort string to lowercase, or '' when empty. */
+export function normalizeReasoning(raw) {
+  return String(raw || '').trim().toLowerCase();
+}
+
+/** Rank of a reasoning effort (1..5), or 0 when unknown. */
+export function reasoningRank(level) {
+  const idx = REASONING_ORDER.indexOf(normalizeReasoning(level));
+  return idx >= 0 ? idx + 1 : 0;
+}
+
 /**
  * The identifier of a model without its effort level: the connector sometimes returns
  * `claude-sonnet-5-5-medium` for the same session as `claude-sonnet-5-5`. Effort does not
@@ -44,6 +58,248 @@ export function baseModel(model) {
 export function modelEffort(model) {
   const m = /-(low|medium|high|xhigh|max)$/i.exec(String(model || ''));
   return m ? { level: m[1].toLowerCase(), source: 'metric' } : null;
+}
+
+/**
+ * The effective reasoning level of a session row: its reported `reasoning` field first,
+ * falling back to any effort suffix on `model`, or '' when unknown.
+ */
+export function effectiveReasoning(row) {
+  const r = normalizeReasoning(row && row.reasoning);
+  if (r) return r;
+  const eff = modelEffort(row && row.model);
+  return eff ? eff.level : '';
+}
+
+/**
+ * Per-reasoning usage slices of a session row. Uses `row.by_reasoning` when the server
+ * provides per-minute splits, otherwise falls back to a single slice carrying the row's
+ * effective reasoning level.
+ */
+export function sessionReasoningSlices(row) {
+  if (!row) return [];
+  const fallback = effectiveReasoning(row);
+  if (Array.isArray(row.by_reasoning) && row.by_reasoning.length) {
+    return row.by_reasoning.map((sl) => ({
+      reasoning: normalizeReasoning(sl && sl.reasoning) || fallback,
+      tokens: (sl && sl.tokens) || 0,
+      input: (sl && sl.input) || 0,
+      output: (sl && sl.output) || 0,
+      cache_read: (sl && sl.cache_read) || 0,
+      cache_write: (sl && sl.cache_write) || 0,
+      requests: (sl && sl.requests) || 0,
+      bars: Array.isArray(sl && sl.bars) ? sl.bars : [],
+    }));
+  }
+  return [{
+    reasoning: fallback,
+    tokens: row.tokens || 0,
+    input: row.input || 0,
+    output: row.output || 0,
+    cache_read: row.cache_read || 0,
+    cache_write: row.cache_write || 0,
+    requests: row.requests || 0,
+    bars: Array.isArray(row.bars) ? row.bars : [],
+  }];
+}
+
+/** Distinct non-empty reasoning levels a session ran at in the window. */
+export function sessionReasoningLevels(row) {
+  const seen = new Set();
+  const out = [];
+  for (const sl of sessionReasoningSlices(row)) {
+    if (!sl.reasoning || seen.has(sl.reasoning)) continue;
+    seen.add(sl.reasoning);
+    out.push(sl.reasoning);
+  }
+  return out;
+}
+
+/** Short display of a session's reasoning level(s) beside its model, or null if unknown. */
+export function sessionReasoningSummary(row) {
+  const levels = sessionReasoningLevels(row);
+  return levels.length ? levels.join(', ') : null;
+}
+
+/** Composite key for the model x reasoning breakdown (`baseModel\0reasoning`). */
+export function modelReasoningKey(model, reasoning) {
+  const base = baseModel(model);
+  if (!base) return '';
+  const r = normalizeReasoning(reasoning);
+  return r ? `${base}\0${r}` : base;
+}
+
+/** Splits a composite model x reasoning key back into `{ model, reasoning }`. */
+export function parseModelReasoningKey(key) {
+  const s = String(key || '');
+  const idx = s.indexOf('\0');
+  if (idx < 0) return { model: s, reasoning: '' };
+  return { model: s.slice(0, idx), reasoning: s.slice(idx + 1) };
+}
+
+/** Human-readable label for a model x reasoning key ("Opus 4.6 · high" or "Opus 4.6"). */
+export function modelReasoningLabel(key, labelFn) {
+  const { model, reasoning } = parseModelReasoningKey(key);
+  const name = labelFn ? labelFn(model) : model;
+  return reasoning ? `${name} · ${reasoning}` : name;
+}
+
+/** All distinct composite model x reasoning keys present on a session row. */
+export function sessionModelReasoningKeys(row) {
+  const seen = new Set();
+  const out = [];
+  for (const sl of sessionReasoningSlices(row)) {
+    const k = modelReasoningKey(row && row.model, sl.reasoning);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(k);
+  }
+  return out;
+}
+
+/**
+ * Expands each session row into one virtual row per reasoning slice so breakdowns by
+ * model x reasoning or by reasoning count each minute's tokens on the right line.
+ */
+export function expandByReasoning(rows) {
+  const out = [];
+  for (const row of rows || []) {
+    const hasSlices = Array.isArray(row && row.by_reasoning) && row.by_reasoning.length > 0;
+    for (const sl of sessionReasoningSlices(row)) {
+      if (hasSlices && !(sl.tokens > 0)) continue;
+      out.push({
+        ...row,
+        reasoning: sl.reasoning || null,
+        tokens: sl.tokens,
+        input: sl.input,
+        output: sl.output,
+        cache_read: sl.cache_read,
+        cache_write: sl.cache_write,
+        requests: sl.requests,
+        bars: sl.bars,
+        by_reasoning: [sl],
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Reports whether `level` matches `filter`: exact match ('high'), strictly above ('>medium'),
+ * at least ('>=high'), or any element of an array of filters.
+ */
+export function matchesReasoningFilter(level, filter) {
+  if (Array.isArray(filter)) {
+    return !filter.length || filter.some((f) => matchesReasoningFilter(level, f));
+  }
+  const f = normalizeReasoning(filter);
+  if (!f) return true;
+  if (f.startsWith('>=')) {
+    const min = reasoningRank(f.slice(2));
+    const rank = reasoningRank(level);
+    return min > 0 && rank >= min;
+  }
+  if (f.startsWith('>')) {
+    const min = reasoningRank(f.slice(1));
+    const rank = reasoningRank(level);
+    return min > 0 && rank > min;
+  }
+  return normalizeReasoning(level) === f;
+}
+
+/**
+ * Returns every "above level" filter token (`>low`, `>medium`, …) satisfied by at least one
+ * reasoning level on `row`.
+ */
+export function reasoningAboveValues(row) {
+  const maxRank = Math.max(0, ...sessionReasoningLevels(row).map(reasoningRank));
+  if (maxRank <= 1) return [];
+  const out = [];
+  for (let i = 0; i < REASONING_ORDER.length - 1; i++) {
+    if (maxRank > i + 1) out.push(`>${REASONING_ORDER[i]}`);
+  }
+  return out;
+}
+
+/** Localized label for a reasoning filter value (exact level or threshold). */
+export function reasoningFilterLabel(value, languageCode) {
+  const s = normalizeReasoning(value);
+  const lang = languageCode || currentAppLanguage();
+  if (s.startsWith('>=')) return translate(lang, 'usage.reasoning_at_least', { level: s.slice(2) });
+  if (s.startsWith('>')) return translate(lang, 'usage.reasoning_above_val', { level: s.slice(1) });
+  return s;
+}
+
+function mergeSliceBars(slices) {
+  const byBar = new Map();
+  for (const sl of slices) {
+    for (const bar of sl.bars || []) {
+      const idx = bar[0];
+      const cur = byBar.get(idx) || [idx, 0, 0, 0, 0];
+      cur[1] += bar[1] || 0;
+      cur[2] += bar[2] || 0;
+      cur[3] += bar[3] || 0;
+      cur[4] += bar[4] || 0;
+      byBar.set(idx, cur);
+    }
+  }
+  return [...byBar.values()].sort((a, b) => a[0] - b[0]);
+}
+
+/**
+ * Projects a session row onto the reasoning slices matching active `reasoning`,
+ * `reasoning_above`, and `model` (model x reasoning) filters. Returns null when nothing matches.
+ */
+export function projectSessionByFilters(row, state) {
+  const reas = (state && state.reasoning) || [];
+  const above = (state && state.reasoning_above) || [];
+  const models = (state && state.model) || [];
+  if (!reas.length && !above.length && !models.length) return row;
+
+  const slices = sessionReasoningSlices(row);
+  const kept = slices.filter((sl) => {
+    if (reas.length && !matchesReasoningFilter(sl.reasoning, reas)) return false;
+    if (above.length && !matchesReasoningFilter(sl.reasoning, above)) return false;
+    if (models.length && !models.includes(modelReasoningKey(row.model, sl.reasoning))) return false;
+    return true;
+  });
+  if (!kept.length) return null;
+  if (!Array.isArray(row.by_reasoning) || !row.by_reasoning.length || kept.length === slices.length) {
+    return row;
+  }
+  let tokens = 0, input = 0, output = 0, cache_read = 0, cache_write = 0, requests = 0;
+  for (const sl of kept) {
+    tokens += sl.tokens;
+    input += sl.input;
+    output += sl.output;
+    cache_read += sl.cache_read;
+    cache_write += sl.cache_write;
+    requests += sl.requests;
+  }
+  return {
+    ...row,
+    reasoning: kept[0].reasoning || row.reasoning,
+    tokens,
+    input,
+    output,
+    cache_read,
+    cache_write,
+    requests,
+    bars: mergeSliceBars(kept),
+    by_reasoning: kept,
+  };
+}
+
+/** Applies slice-level projection for active reasoning/model filters across usage rows. */
+export function filterUsageRows(rows, state) {
+  const out = [];
+  for (const row of rows || []) {
+    const projected = projectSessionByFilters(row, state);
+    if (!projected) continue;
+    if ((row.tokens || 0) > 0 && !(projected.tokens > 0)) continue;
+    out.push(projected);
+  }
+  return out;
 }
 
 /** The rows added up by `keyOf(row)`: `{ key, tokens, sessions, rows }`, the biggest first. */
@@ -93,7 +349,7 @@ export function providerSlots(keys) {
 
 /** The dimensions that tell the rows apart: one with a single value would split nothing. */
 export function splittingDims(rows, dims) {
-  return dims.filter((d) => groupRows(rows, d.of).length > 1);
+  return dims.filter((d) => groupRows(d.expanded ? expandByReasoning(rows) : rows, d.of).length > 1);
 }
 
 /** The rows that consumed something in the bar `index`, with what they consumed in it. */

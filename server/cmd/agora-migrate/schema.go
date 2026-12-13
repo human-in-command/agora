@@ -835,6 +835,7 @@ func allTableSpecs() []tableSpec {
 				col("cache_read_tokens", kindInt64, "cache_read", "cache_read_tokens", "cache_lu"),
 				col("cache_write_tokens", kindInt64, "cache_write", "cache_write_tokens", "cache_ecrit"),
 				col("requests", kindInt32, "requests", "requetes"),
+				col("reasoning", kindText, "reasoning", "raisonnement"),
 			},
 		},
 		{

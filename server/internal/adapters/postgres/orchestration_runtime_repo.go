@@ -206,20 +206,22 @@ func (r *OrchestrationRepo) UpsertActivityMinute(ctx context.Context, rec domain
 	_, err := q.Exec(ctx, `
 		INSERT INTO activity_minutes (
 			session_id, minute, working_seconds,
-			input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, requests
+			input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, requests, reasoning
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''))
 		ON CONFLICT (session_id, minute) DO UPDATE
 		SET working_seconds = activity_minutes.working_seconds + EXCLUDED.working_seconds,
 		    input_tokens = activity_minutes.input_tokens + EXCLUDED.input_tokens,
 		    output_tokens = activity_minutes.output_tokens + EXCLUDED.output_tokens,
 		    cache_read_tokens = activity_minutes.cache_read_tokens + EXCLUDED.cache_read_tokens,
 		    cache_write_tokens = activity_minutes.cache_write_tokens + EXCLUDED.cache_write_tokens,
-		    requests = activity_minutes.requests + EXCLUDED.requests
+		    requests = activity_minutes.requests + EXCLUDED.requests,
+		    reasoning = COALESCE(activity_minutes.reasoning, EXCLUDED.reasoning)
 	`,
 		rec.SessionID, rec.Minute.UTC().Truncate(time.Minute),
 		rec.WorkingSeconds, rec.InputTokens, rec.OutputTokens,
 		rec.CacheReadTokens, rec.CacheWriteTokens, rec.Requests,
+		domain.NormalizeUsageReasoning(rec.Reasoning),
 	)
 	if err != nil {
 		return fmt.Errorf("upsert activity minute for session %d: %w", rec.SessionID, err)
