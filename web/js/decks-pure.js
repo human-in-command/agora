@@ -2356,10 +2356,78 @@ export function reviewBarLabels(doc) {
   return {
     placeholder: tp(isDoc ? 'te.review_gen_ph_doc' : 'te.review_gen_ph_deck'),
     ariaLabel: tp(isDoc ? 'te.review_gen_aria_doc' : 'te.review_gen_aria_deck'),
+    sendLabel: tp('te.review_send_btn'),
     sendTip: tp(isDoc ? 'te.review_send_tip_doc' : 'te.review_send_tip_deck'),
     finishLabel: tp('te.review_finish_btn'),
     finishTip: tp(isDoc ? 'te.review_finish_tip_doc' : 'te.review_finish_tip_deck'),
     discussLabel: tp('te.review_discuss_btn'),
     discussTip: tp(isDoc ? 'te.review_discuss_tip_doc' : 'te.review_discuss_tip_deck'),
+    moreLabel: tp('te.review_more_btn'),
+    moreTip: tp('te.review_more_tip'),
+  };
+}
+
+/**
+ * Formats the primary end-of-review button label with the count of pending remarks/verdicts.
+ */
+export function reviewBarPrimaryLabel(baseLabel, pendingCount = 0) {
+  const n = Number(pendingCount) > 0 ? Math.floor(Number(pendingCount)) : 0;
+  return n > 0 ? `${baseLabel} · ${n}` : baseLabel;
+}
+
+/**
+ * Pure layout and action model of the deck end-of-review bar, for both wide (desktop, >= 900 px)
+ * and narrow (phone, < 900 px) layouts:
+ * - Main button: "Send and file away" (`validate`), carrying the pending count.
+ * - Secondary menu: "Send (wait for a round)" (`send`), then "Send and discuss" (`discuss`).
+ * Only `validate` files the deck/document; both secondary ways keep it open.
+ */
+export function reviewBarEndActions(doc, { pendingCount = 0, layout = 'wide' } = {}) {
+  const labels = reviewBarLabels(doc);
+  const isNarrow = layout === 'narrow' || layout === 'mobile' || (typeof layout === 'number' && layout < 900);
+  const primary = {
+    action: 'validate',
+    id: 'finish',
+    className: 'trv-review-finish',
+    baseLabel: labels.finishLabel,
+    label: reviewBarPrimaryLabel(labels.finishLabel, pendingCount),
+    title: labels.finishTip,
+    files: true,
+    staysOpen: false,
+    sendsToAgent: true,
+  };
+  const secondaryItems = [
+    {
+      action: 'send',
+      id: 'send',
+      className: 'trv-review-send',
+      label: labels.sendLabel,
+      title: labels.sendTip,
+      files: false,
+      staysOpen: true,
+      sendsToAgent: true,
+    },
+    {
+      action: 'discuss',
+      id: 'discuss',
+      className: 'trv-review-discuss',
+      label: labels.discussLabel,
+      title: labels.discussTip,
+      files: false,
+      staysOpen: true,
+      sendsToAgent: true,
+    },
+  ];
+  return {
+    layout: isNarrow ? 'narrow' : 'wide',
+    primary,
+    secondaryMenu: {
+      label: labels.moreLabel,
+      title: labels.moreTip,
+      includesGeneralRemark: isNarrow,
+      items: secondaryItems,
+    },
+    ways: [primary, ...secondaryItems],
+    barControls: isNarrow ? ['more', 'primary'] : ['meta', 'general_remark', 'more', 'primary'],
   };
 }

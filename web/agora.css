@@ -8945,7 +8945,8 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-palette="editorial"] .docs-r-file,
 :root[data-palette="editorial"] .trv-round-tab,
 :root[data-palette="editorial"] .trv-review-doc-rem,
-:root[data-palette="editorial"] .trv-review-send,
+:root[data-palette="editorial"] .trv-review-finish,
+:root[data-palette="editorial"] .trv-review-more,
 :root[data-palette="editorial"] .thread-item { border-radius: 4px; }
 :root[data-palette="editorial"] .tab.on {
   background: transparent; border-color: transparent;
@@ -9238,24 +9239,39 @@ a.docs-g-t:hover { color: var(--accent-2); }
 }
 .trv-review-gen:focus { outline: 2px solid var(--accent-2); outline-offset: 1px; }
 .trv-review-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
-.trv-review-discuss, .trv-review-finish, .trv-review-send { border-radius: 999px; padding: 7px 14px; font-size: 13px; }
-/* phone: one line at the bottom, "Finish…" and "Send"; the other exits and the
-   overall remark unfold above it. The rounds scroll sideways on one line. */
-.trv-review-more { display: none; }
-.trv[data-mode="mobile"] .trv-review-bar { position: static; flex: none; gap: 8px;
+.trv-review-finish, .trv-review-more { border-radius: 999px; padding: 7px 14px; font-size: 13px; }
+.trv-review-menu {
+  position: absolute; bottom: calc(100% + 8px); right: 18px; z-index: 6;
+  display: flex; flex-direction: column; gap: 6px;
+  min-width: min(260px, calc(100vw - 24px)); max-width: calc(100vw - 24px);
+  padding: 8px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--panel); box-shadow: 0 12px 32px rgba(var(--shadow-rgb), .35);
+}
+.trv-review-menu[hidden] { display: none; }
+.trv-review-menu-item {
+  width: 100%; justify-content: flex-start; text-align: left;
+  border-radius: 8px; padding: 8px 12px; font-size: 13px;
+}
+/* phone: one line at the bottom, "More…" and "Send and file away"; the secondary
+   exits and the overall remark unfold above it. The rounds scroll sideways on one line. */
+.trv[data-mode="mobile"] .trv-review-bar { position: relative; flex: none; gap: 8px;
   padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
 .trv[data-mode="mobile"] .trv-actions { padding-bottom: 8px; }
 .trv[data-mode="mobile"] .trv-actions:empty { display: none; }
 .trv[data-mode="mobile"] .trv-review-bar:not(.is-readonly) .trv-review-actions { flex: 1 1 100%; display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.trv[data-mode="mobile"] .trv-review-more { display: block; }
 .trv[data-mode="mobile"] .trv-review-meta,
-.trv[data-mode="mobile"] .trv-review-bar:not(.is-open) :is(.trv-review-gen, .trv-review-discuss, .trv-review-finish) { display: none; }
+.trv[data-mode="mobile"] .trv-review-bar:not(.is-open) .trv-review-gen { display: none; }
+.trv[data-mode="mobile"] .trv-review-menu {
+  position: static; flex: 1 1 100%; min-width: 0; max-width: none;
+  padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+}
+.trv[data-mode="mobile"] .trv-review-menu-item { min-height: 40px; justify-content: center; text-align: center; border-radius: 999px; }
 .trv[data-mode="mobile"] .trv-review-gen { flex: 1 1 100%; min-height: 44px; font-size: 16px; }
 .trv[data-mode="mobile"] .trv-rounds { flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 6px 12px; }
 .trv[data-mode="mobile"] .trv-round-tab { flex: none; }
 .trv[data-mode="mobile"] .trv-round-hint { display: none; }
-:root[data-theme="sombre"][data-palette="editorial"] .trv-review-send.primary {
+:root[data-theme="sombre"][data-palette="editorial"] .trv-review-finish.primary {
   border: 1.5px solid transparent;
   background: linear-gradient(var(--ed-ring-bg), var(--ed-ring-bg)) padding-box, var(--or-anneau) border-box;
   color: var(--or-1);
@@ -9474,13 +9490,13 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-palette="editorial"] .chip.on,
 :root[data-palette="editorial"] .pt-pill.on,
 :root[data-palette="editorial"] .btn.primary:not(.nf-button),
-:root[data-palette="editorial"] .trv-review-send {
+:root[data-palette="editorial"] .trv-review-finish {
   border: 1px solid var(--line); color: var(--text-strong); box-shadow: none;
   background: var(--metal-filet) bottom / 100% 1px no-repeat, var(--panel-2);
 }
 :root[data-palette="editorial"] .tab.on { border-color: transparent; background: var(--metal-filet) bottom / 100% 1px no-repeat; }
 :root[data-palette="editorial"] .btn.primary:not(.nf-button):hover,
-:root[data-palette="editorial"] .trv-review-send:hover {
+:root[data-palette="editorial"] .trv-review-finish:hover {
   background: var(--metal-filet) bottom / 100% 2px no-repeat, var(--panel-2);
   border-color: var(--ligne-forte);
 }
@@ -9656,7 +9672,7 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-theme="sombre"][data-palette="editorial"] #app :is(.btn, .chip, .pt-pill, .seg):not(.on):not(.primary):hover {
   border-color: var(--ed-btn-border-h);
 }
-:root[data-theme="sombre"][data-palette="editorial"] #app :is(.chip.on, .pt-pill.on, .btn.primary:not(.nf-button), .trv-review-send) {
+:root[data-theme="sombre"][data-palette="editorial"] #app :is(.chip.on, .pt-pill.on, .btn.primary:not(.nf-button), .trv-review-finish) {
   border-color: var(--ed-btn-border-on);
   background: var(--metal-filet) bottom / 100% 1px no-repeat, var(--ed-btn-bg-on);
   box-shadow: var(--ed-btn-shadow-on);
