@@ -43,7 +43,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
          providerBillingTier, ribbonDisplayName, ribbonTierLabel,
-         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareLocalEntry, bareSuspendedEntry, bareUnmeasuredEntry,
+         isManualOnlyProvider, isSuspendedProvider, ribbonAccounts, ribbonKeepsAccount, bareLocalEntry, bareSuspendedEntry, bareUnmeasuredEntry,
          isRequestQuota, quotaPercent, quotaDisplay, dayCurveHeading, dailyRequestSeries, longestQuota,
          levelTier, isShortWindowTension, windowLengthRank, partitionProviderQuotas,
          orderProvidersByImportance } from './plan-metering.js';
@@ -1096,7 +1096,9 @@ function drawRibbon() {
   const el = $('#forfaits');
   if (!el) return;
 
-  const mergedAccounts = mergeAccountDetails(accountsLast, detailAccountsLast);
+  // Unbound orphan rows of a provider with a real machine-bound account are dropped first
+  // (#526, same rule as the Subscriptions screen), so their stale windows never feed a tile.
+  const mergedAccounts = ribbonAccounts(mergeAccountDetails(accountsLast, detailAccountsLast));
   const providers = new Map();
   for (const c of mergedAccounts) {
     if (!ribbonKeepsAccount(c)) continue;
