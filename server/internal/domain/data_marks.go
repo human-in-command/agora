@@ -570,10 +570,19 @@ func modelProviders(normTool, modelID string, insts []Installation, accounts []T
 	if len(fromIA) > 0 {
 		return fromIA
 	}
-	// Check explicit provider prefix (e.g. "openrouter/...") against bound accounts.
-	if prefix, _, ok := strings.Cut(trimmed, "/"); ok && hasMultiAccounts {
-		if p := strings.ToLower(strings.TrimSpace(prefix)); boundProvs[p] {
-			return []string{p}
+	// Check explicit provider prefix (e.g. "openrouter/...") against bound accounts
+	// and all known owner account providers (for installations whose Accounts slice
+	// is not hydrated or for explicit out-of-grid models).
+	if prefix, _, ok := strings.Cut(trimmed, "/"); ok {
+		if p := strings.ToLower(strings.TrimSpace(prefix)); p != "" {
+			if boundProvs[p] {
+				return []string{p}
+			}
+			for _, acc := range accounts {
+				if strings.EqualFold(strings.TrimSpace(acc.Provider), p) {
+					return []string{p}
+				}
+			}
 		}
 	}
 	// Fall back to the model grid for multi-account installations or tools that

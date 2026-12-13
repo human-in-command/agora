@@ -170,10 +170,10 @@ func TestMultiAccountInstallationFiltering(t *testing.T) {
 			MachineID:     10,
 			Tool:          "opencode",
 			ToolAccountID: &primaryID,
-			Capabilities:  []byte(`{"models":[{"id":"opencode/big-pickle"},{"id":"opencode/deepseek-v4.1-flash-free","zdr":false},{"id":"openrouter/free"}]}`),
+			Capabilities:  []byte(`{"models":[{"id":"opencode/big-pickle"},{"id":"opencode/deepseek-v4.1-flash-free","zdr":false},{"id":"` + OpenRouterFreeRouter + `"}]}`),
 			Accounts: []InstallationAccount{
 				{InstallationID: 100, ToolAccountID: 10, Models: []byte(`["opencode/big-pickle","opencode/deepseek-v4.1-flash-free"]`)},
-				{InstallationID: 100, ToolAccountID: 11, Models: []byte(`["openrouter/free"]`)},
+				{InstallationID: 100, ToolAccountID: 11, Models: []byte(`["` + OpenRouterFreeRouter + `"]`)},
 				{InstallationID: 100, ToolAccountID: 12, Models: []byte(`["openai/gpt-5.3"]`)},
 			},
 		},
@@ -213,7 +213,7 @@ func TestMultiAccountInstallationFiltering(t *testing.T) {
 		MachineID:     10,
 		Tool:          "opencode",
 		ToolAccountID: &primaryID,
-		Accounts:      []InstallationAccount{{InstallationID: 101, ToolAccountID: 11, Models: []byte(`["openrouter/free"]`)}},
+		Accounts:      []InstallationAccount{{InstallationID: 101, ToolAccountID: 11, Models: []byte(`["` + OpenRouterFreeRouter + `"]`)}},
 	}}
 	if got := InstallationsForProject(onlyNonZDR, accounts, clientProject); len(got) != 0 {
 		t.Fatalf("all-non-ZDR installation kept: %+v", got)
@@ -254,8 +254,16 @@ func TestMultiAccountInstallationFiltering(t *testing.T) {
 	if ref := CheckProjectModel(clientProject, "opencode", "opencode/deepseek-v4.1-flash-free", insts, accounts); ref == nil || ref.Code != CodeClientZDRRequired {
 		t.Fatalf("CheckProjectModel(ClientZDR, zdr=false model) = %+v, want 409 client_zdr_required", ref)
 	}
-	if ref := CheckProjectModel(clientProject, "opencode", "openrouter/free", insts, accounts); ref == nil || ref.Code != CodeClientZDRRequired {
-		t.Fatalf("CheckProjectModel(ClientZDR, openrouter/free) = %+v, want 409 client_zdr_required", ref)
+	if ref := CheckProjectModel(clientProject, "opencode", OpenRouterFreeRouter, insts, accounts); ref == nil || ref.Code != CodeClientZDRRequired {
+		t.Fatalf("CheckProjectModel(ClientZDR, %s) = %+v, want 409 client_zdr_required", OpenRouterFreeRouter, ref)
+	}
+	// Explicit provider-prefixed out-of-grid model on an installation without hydrated Accounts.
+	unhydrated := []Installation{{ID: 102, MachineID: 10, Tool: "opencode", ToolAccountID: &primaryID}}
+	if ref := CheckProjectModel(clientProject, "opencode", "openrouter/meta/muse-ember-1.1:free", unhydrated, accounts); ref == nil || ref.Code != CodeClientZDRRequired {
+		t.Fatalf("CheckProjectModel(ClientZDR, unhydrated prefixed model) = %+v, want 409 client_zdr_required", ref)
+	}
+	if ref := CheckProjectModel(closed, "opencode", "openai/gpt-5.3", unhydrated, accounts); ref == nil || ref.Code != CodeSupervisedRefused {
+		t.Fatalf("CheckProjectModel(NoSupervised, unhydrated prefixed model) = %+v, want 409 supervised_refused", ref)
 	}
 	if !NeedsZDRModel(clientProject, "opencode", "", insts, accounts) {
 		t.Fatal("NeedsZDRModel must require explicit model when installation has a non-ZDR secondary account")

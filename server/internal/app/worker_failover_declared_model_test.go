@@ -185,16 +185,27 @@ func TestCreditFailoverMultiAccountRespectsProjectMarks(t *testing.T) {
 	primaryID := int64(10)
 
 	for _, tc := range []struct {
-		name    string
-		project domain.ProjectIndexRepo
+		name       string
+		project    domain.ProjectIndexRepo
+		wantTool   string
+		wantModel  string
+		wantAlerts int
 	}{
 		{
-			name:    "ClientZDR rejects non-ZDR secondary account on ZDR-primary installation",
-			project: domain.ProjectIndexRepo{ID: 1, CanonicalKey: "client/site", DisplayName: "Client site", ClientZDR: true},
+			name:      "unmarked project switches to secondary account OpenRouterFreeRouter",
+			project:   domain.ProjectIndexRepo{ID: 3, CanonicalKey: "plain/site", DisplayName: "Plain site"},
+			wantTool:  "opencode",
+			wantModel: domain.OpenRouterFreeRouter,
 		},
 		{
-			name:    "NoSupervised rejects supervised secondary account on unsupervised-primary installation",
-			project: domain.ProjectIndexRepo{ID: 2, CanonicalKey: "home/site", DisplayName: "Home site", NoSupervised: true},
+			name:       "ClientZDR rejects non-ZDR secondary account on ZDR-primary installation",
+			project:    domain.ProjectIndexRepo{ID: 1, CanonicalKey: "client/site", DisplayName: "Client site", ClientZDR: true},
+			wantAlerts: 2,
+		},
+		{
+			name:       "NoSupervised rejects supervised secondary account on unsupervised-primary installation",
+			project:    domain.ProjectIndexRepo{ID: 2, CanonicalKey: "home/site", DisplayName: "Home site", NoSupervised: true},
+			wantAlerts: 2,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -216,10 +227,10 @@ func TestCreditFailoverMultiAccountRespectsProjectMarks(t *testing.T) {
 				MachineID:     5,
 				Tool:          "opencode",
 				ToolAccountID: &primaryID,
-				Capabilities:  json.RawMessage(`{"state":"confirmed","models":["opencode/big-pickle","openrouter/free"]}`),
+				Capabilities:  json.RawMessage(`{"state":"confirmed","models":["opencode/big-pickle","` + domain.OpenRouterFreeRouter + `"]}`),
 				Accounts: []domain.InstallationAccount{
 					{InstallationID: 11, ToolAccountID: 10, Models: []byte(`["opencode/big-pickle"]`)},
-					{InstallationID: 11, ToolAccountID: 11, Models: []byte(`["openrouter/free"]`)},
+					{InstallationID: 11, ToolAccountID: 11, Models: []byte(`["` + domain.OpenRouterFreeRouter + `"]`)},
 				},
 			}}
 			worker := &failoverMarkedProjectRepo{failoverStubWorkerRepo: repo, project: tc.project}
@@ -227,11 +238,20 @@ func TestCreditFailoverMultiAccountRespectsProjectMarks(t *testing.T) {
 			if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
 				t.Fatalf("RunCreditFailoverTick: %v", err)
 			}
-			if len(repo.actions) != 0 || len(repo.handoffs) != 0 {
-				t.Fatalf("failover switched to disallowed secondary account: actions=%+v handoffs=%+v", repo.actions, repo.handoffs)
+			var params map[string]any
+			if len(repo.actions) > 0 {
+				if err := json.Unmarshal(repo.actions[0].Parameters, &params); err != nil {
+					t.Fatalf("unmarshal spawn params: %v", err)
+				}
 			}
-			if repo.sysMsgs != 2 {
-				t.Fatalf("alerts = %d, want 2", repo.sysMsgs)
+			gotTool, _ := params["tool"].(string)
+			gotModel, _ := params["model"].(string)
+			if gotTool != tc.wantTool || gotModel != tc.wantModel || len(repo.handoffs) != len(repo.actions) {
+				t.Fatalf("successor %q/%q with %d actions and %d handoffs, want %q/%q",
+					gotTool, gotModel, len(repo.actions), len(repo.handoffs), tc.wantTool, tc.wantModel)
+			}
+			if repo.sysMsgs != tc.wantAlerts {
+				t.Fatalf("alerts = %d, want %d", repo.sysMsgs, tc.wantAlerts)
 			}
 		})
 	}

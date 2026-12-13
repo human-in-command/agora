@@ -181,10 +181,10 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 				MachineName:   "devbox",
 				Tool:          "opencode",
 				ToolAccountID: &primaryID,
-				Capabilities:  []byte(`{` + repos + `,"models":[{"id":"auto","label":"Auto","default":true},"opencode/big-pickle","openrouter/free"]}`),
+				Capabilities:  []byte(`{` + repos + `,"models":[{"id":"auto","label":"Auto","default":true},"opencode/big-pickle","` + domain.OpenRouterFreeRouter + `"]}`),
 				Accounts: []domain.InstallationAccount{
 					{InstallationID: 3, ToolAccountID: 10, Models: []byte(`["opencode/big-pickle"]`)},
-					{InstallationID: 3, ToolAccountID: 11, Models: []byte(`["openrouter/free"]`)},
+					{InstallationID: 3, ToolAccountID: 11, Models: []byte(`["` + domain.OpenRouterFreeRouter + `"]`)},
 				},
 			},
 		},
@@ -233,8 +233,8 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 	// ClientZDR: secondary non-ZDR account model and tool-own-pick are refused;
 	// automatic and named-tool selection pick the ZDR primary account model.
 	for _, in := range []LaunchSessionInput{
-		{Repo: "client-folder", Tool: "opencode", Model: "openrouter/free"},
-		{Repo: "client-folder", Model: "openrouter/free"},
+		{Repo: "client-folder", Tool: "opencode", Model: domain.OpenRouterFreeRouter},
+		{Repo: "client-folder", Model: domain.OpenRouterFreeRouter},
 		{Repo: "client-folder", Tool: "opencode", Model: "auto"},
 	} {
 		_, err := launch(in)
@@ -251,10 +251,10 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 	}
 
 	// NoSupervised: secondary supervised account model is refused; automatic and
-	// named-tool selection never pick openrouter/free despite its lower utilization.
+	// named-tool selection never pick OpenRouterFreeRouter despite its lower utilization.
 	for _, in := range []LaunchSessionInput{
-		{Repo: "home-site", Tool: "opencode", Model: "openrouter/free"},
-		{Repo: "home-site", Model: "openrouter/free"},
+		{Repo: "home-site", Tool: "opencode", Model: domain.OpenRouterFreeRouter},
+		{Repo: "home-site", Model: domain.OpenRouterFreeRouter},
 	} {
 		_, err := launch(in)
 		assertRefusal(t, err, 409, domain.CodeSupervisedRefused)
@@ -271,7 +271,7 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 
 	// Handoffs: explicit secondary account model is refused; automatic/named-tool
 	// handoff resolves to the compliant primary account model.
-	_, err := svc.RequestHandoff(ctx, op, 501, RequestHandoffInput{Tool: "opencode", Model: "openrouter/free", Reason: "relay"})
+	_, err := svc.RequestHandoff(ctx, op, 501, RequestHandoffInput{Tool: "opencode", Model: domain.OpenRouterFreeRouter, Reason: "relay"})
 	assertRefusal(t, err, 409, domain.CodeClientZDRRequired)
 	handoff, err := svc.RequestHandoff(ctx, op, 501, RequestHandoffInput{Tool: "opencode", Reason: "relay"})
 	if err != nil {
@@ -282,7 +282,7 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 		t.Fatalf("ClientZDR handoff parameters = %v (err=%v), want opencode/big-pickle", params, err)
 	}
 
-	_, err = svc.RequestHandoff(ctx, op, 502, RequestHandoffInput{Tool: "opencode", Model: "openrouter/free", Reason: "relay"})
+	_, err = svc.RequestHandoff(ctx, op, 502, RequestHandoffInput{Tool: "opencode", Model: domain.OpenRouterFreeRouter, Reason: "relay"})
 	assertRefusal(t, err, 409, domain.CodeSupervisedRefused)
 	_, err = svc.RequestHandoff(ctx, op, 502, RequestHandoffInput{Tool: "opencode", Model: "auto", Reason: "relay"})
 	assertRefusal(t, err, 409, domain.CodeSupervisedRefused)
