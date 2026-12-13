@@ -461,8 +461,8 @@ func TestNormalizeAttachAudience(t *testing.T) {
 	} {
 		got, ref := NormalizeAttachAudience(tc.raw)
 		if tc.fail {
-			if ref == nil || ref.Status != 400 || ref.Code != apiv3.CodeInvalidField {
-				t.Errorf("NormalizeAttachAudience(%q): expected 400 invalid_field, got (%q, %v)", tc.raw, got, ref)
+			if ref == nil || ref.Status != 422 || ref.Code != apiv3.CodeInvalidField {
+				t.Errorf("NormalizeAttachAudience(%q): expected 422 invalid_field, got (%q, %v)", tc.raw, got, ref)
 			}
 			continue
 		}

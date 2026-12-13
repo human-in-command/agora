@@ -167,13 +167,20 @@ func TestDocAttachOpenThreadResolutionAndAgentsGuardIntegration(t *testing.T) {
 		t.Fatalf("seed machine token: %v", err)
 	}
 
-	var leadAgentID, humanAgentID int64
+	var leadAgentID, helperAgentID, humanAgentID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at)
 		VALUES ($1, 'claude', 'lead', 'agora', $2, $2) RETURNING id
 	`, ownerMachineID, now).Scan(&leadAgentID); err != nil {
 		t.Fatalf("seed lead agent: %v", err)
 	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo, created_at, last_seen_at)
+		VALUES ($1, 'claude', 'helper', 'agora', $2, $2) RETURNING id
+	`, ownerMachineID, now).Scan(&helperAgentID); err != nil {
+		t.Fatalf("seed helper agent: %v", err)
+	}
+	_ = helperAgentID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO agents (machine_id, agent_type, name, repo, user_id, created_at, last_seen_at)
 		VALUES ($1, 'human', 'guard-owner', 'none', $2, $3, $3) RETURNING id
@@ -195,8 +202,9 @@ func TestDocAttachOpenThreadResolutionAndAgentsGuardIntegration(t *testing.T) {
 	// 1. Create a private invitation-only origin thread without a human, add two
 	//    audience="agents" decks, then close the origin thread.
 	code, originBody, raw := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{
-		"subject": "Closed Private Origin",
-		"access":  "invitation",
+		"subject":      "Closed Private Origin",
+		"access":       "invitation",
+		"participants": []string{"helper@guard-host"},
 	}, leadHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("create origin thread: status=%d body=%s", code, raw)
@@ -236,8 +244,9 @@ func TestDocAttachOpenThreadResolutionAndAgentsGuardIntegration(t *testing.T) {
 
 	// 2. Create an open agent-only thread and an open thread with active human participation.
 	code, agentOpenBody, raw := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{
-		"subject": "Open Agent-Only Thread",
-		"access":  "free",
+		"subject":      "Open Agent-Only Thread",
+		"access":       "free",
+		"participants": []string{"helper@guard-host"},
 	}, leadHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("create open agent-only thread: status=%d body=%s", code, raw)
@@ -245,8 +254,9 @@ func TestDocAttachOpenThreadResolutionAndAgentsGuardIntegration(t *testing.T) {
 	agentOpenThreadID := int64(agentOpenBody["id"].(float64))
 
 	code, humanOpenBody, raw := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{
-		"subject": "Open Human Thread",
-		"access":  "free",
+		"subject":      "Open Human Thread",
+		"access":       "free",
+		"participants": []string{"helper@guard-host"},
 	}, leadHdr)
 	if code != http.StatusCreated {
 		t.Fatalf("create open human thread: status=%d body=%s", code, raw)
