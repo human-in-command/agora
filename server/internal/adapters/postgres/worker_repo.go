@@ -321,14 +321,22 @@ func (r *WorkerRepo) CountWakeupRecipients(ctx context.Context, threadID int64) 
 	q := QuerierFromContext(ctx, r.pool)
 	var total int
 	err := q.QueryRow(ctx, `
-		SELECT COUNT(DISTINCT s.id)
-		FROM thread_participants tp
-		JOIN agents a ON a.id = tp.agent_id
-		JOIN sessions s ON s.agent_id = a.id
-		WHERE tp.thread_id = $1
-		  AND a.agent_type <> 'human'
-		  AND s.ended_at IS NULL
-		  AND (tp.session_id IS NULL OR tp.session_id = s.id)
+		SELECT (
+			SELECT COUNT(DISTINCT s.id)
+			FROM thread_participants tp
+			JOIN agents a ON a.id = tp.agent_id
+			JOIN sessions s ON s.agent_id = a.id
+			WHERE tp.thread_id = $1
+			  AND a.agent_type <> 'human'
+			  AND s.ended_at IS NULL
+			  AND (tp.session_id IS NULL OR tp.session_id = s.id)
+		) + (
+			SELECT COUNT(DISTINCT h.id)
+			FROM thread_participants tp
+			JOIN handoffs h ON h.session_id = tp.session_id
+			WHERE tp.thread_id = $1
+			  AND h.state = 'hibernated'
+		)
 	`, threadID).Scan(&total)
 	if err != nil {
 		return 0, fmt.Errorf("count wakeup recipients in thread %d: %w", threadID, err)

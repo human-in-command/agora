@@ -289,20 +289,37 @@ func (rt *Router) buildAutoHandoffPayload(ctx context.Context, userID int64) (ma
 	threshold := autoHandoffDefaultThreshold
 	onUnavailable := false
 	wakeupsPaused := domain.DefaultWakeupsPaused
+	warmHibernateEnabled := domain.WarmHibernateDefaultEnabled
+	warmHibernateIdleMinutes := domain.WarmHibernateDefaultIdleMinutes
+	warmHibernateContextMin := domain.WarmHibernateDefaultContextMin
+	var warmHibernateFallbackRequests *int
+	var warmHibernateFallbackTokens *int64
 	var todayCount int64
 
 	if rt.deps.DB != nil && userID > 0 {
 		var dbThreshold *int
 		err := rt.deps.DB.QueryRow(ctx, `
-			SELECT auto_successor, auto_successor_threshold, auto_switch_on_unavailable, wakeups_paused
+			SELECT auto_successor, auto_successor_threshold, auto_switch_on_unavailable, wakeups_paused,
+			       warm_hibernate_enabled, warm_hibernate_idle_minutes, warm_hibernate_context_min,
+			       warm_hibernate_fallback_requests, warm_hibernate_fallback_tokens
 			FROM users
 			WHERE id = $1
-		`, userID).Scan(&active, &dbThreshold, &onUnavailable, &wakeupsPaused)
+		`, userID).Scan(
+			&active, &dbThreshold, &onUnavailable, &wakeupsPaused,
+			&warmHibernateEnabled, &warmHibernateIdleMinutes, &warmHibernateContextMin,
+			&warmHibernateFallbackRequests, &warmHibernateFallbackTokens,
+		)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("read auto-handoff settings: %w", err)
 		}
 		if dbThreshold != nil && *dbThreshold > 0 {
 			threshold = *dbThreshold
+		}
+		if warmHibernateIdleMinutes <= 0 {
+			warmHibernateIdleMinutes = domain.WarmHibernateDefaultIdleMinutes
+		}
+		if warmHibernateContextMin <= 0 {
+			warmHibernateContextMin = domain.WarmHibernateDefaultContextMin
 		}
 		dayStart := rt.deps.Clock.Now().UTC().Truncate(24 * time.Hour)
 		_ = rt.deps.DB.QueryRow(ctx, `
@@ -313,16 +330,21 @@ func (rt *Router) buildAutoHandoffPayload(ctx context.Context, userID int64) (ma
 	}
 
 	return map[string]any{
-		"active":         active,
-		"threshold":      threshold,
-		"on_unavailable": onUnavailable,
-		"wakeups_paused": wakeupsPaused,
-		"default":        autoHandoffDefaultThreshold,
-		"min":            autoHandoffMinThreshold,
-		"max":            autoHandoffMaxThreshold,
-		"proposed":       []int{150000, 200000, 250000, 300000, 400000, 500000, 600000},
-		"tools":          []string{"claude-code", "gemini", "opencode", "vibe", "grok", "zcode"},
-		"today":          todayCount,
+		"active":                           active,
+		"threshold":                        threshold,
+		"on_unavailable":                   onUnavailable,
+		"wakeups_paused":                   wakeupsPaused,
+		"warm_hibernate_enabled":           warmHibernateEnabled,
+		"warm_hibernate_idle_minutes":      warmHibernateIdleMinutes,
+		"warm_hibernate_context_min":       warmHibernateContextMin,
+		"warm_hibernate_fallback_requests": warmHibernateFallbackRequests,
+		"warm_hibernate_fallback_tokens":   warmHibernateFallbackTokens,
+		"default":                          autoHandoffDefaultThreshold,
+		"min":                              autoHandoffMinThreshold,
+		"max":                              autoHandoffMaxThreshold,
+		"proposed":                         []int{150000, 200000, 250000, 300000, 400000, 500000, 600000},
+		"tools":                            []string{"claude-code", "gemini", "opencode", "vibe", "grok", "zcode"},
+		"today":                            todayCount,
 	}, nil
 }
 
@@ -337,6 +359,11 @@ func (rt *Router) handleUIAutoHandoffSettings(w http.ResponseWriter, r *http.Req
 		threshold := autoHandoffDefaultThreshold
 		onUnavailable := false
 		wakeupsPaused := domain.DefaultWakeupsPaused
+		warmHibernateEnabled := domain.WarmHibernateDefaultEnabled
+		warmHibernateIdleMinutes := domain.WarmHibernateDefaultIdleMinutes
+		warmHibernateContextMin := domain.WarmHibernateDefaultContextMin
+		var warmHibernateFallbackRequests *int
+		var warmHibernateFallbackTokens *int64
 		if profile, err := rt.deps.UI.GetMe(r.Context(), actor); err == nil {
 			enabled = profile.AutoSuccessor
 			if profile.AutoSuccessorThreshold != nil && *profile.AutoSuccessorThreshold > 0 {
@@ -344,19 +371,33 @@ func (rt *Router) handleUIAutoHandoffSettings(w http.ResponseWriter, r *http.Req
 			}
 			onUnavailable = profile.AutoSwitchOnUnavailable
 			wakeupsPaused = profile.WakeupsPaused
+			warmHibernateEnabled = profile.WarmHibernateEnabled
+			if profile.WarmHibernateIdleMinutes > 0 {
+				warmHibernateIdleMinutes = profile.WarmHibernateIdleMinutes
+			}
+			if profile.WarmHibernateContextMin > 0 {
+				warmHibernateContextMin = profile.WarmHibernateContextMin
+			}
+			warmHibernateFallbackRequests = profile.WarmHibernateFallbackRequests
+			warmHibernateFallbackTokens = profile.WarmHibernateFallbackTokens
 		}
 		WriteJSON(w, http.StatusOK, map[string]any{
-			"active":         enabled,
-			"enabled":        enabled,
-			"threshold":      threshold,
-			"default":        autoHandoffDefaultThreshold,
-			"min":            autoHandoffMinThreshold,
-			"max":            autoHandoffMaxThreshold,
-			"proposed":       []int{200000, 300000, 450000, 600000},
-			"tools":          []string{"claude-code", "codex", "gemini"},
-			"today":          0,
-			"on_unavailable": onUnavailable,
-			"wakeups_paused": wakeupsPaused,
+			"active":                           enabled,
+			"enabled":                          enabled,
+			"threshold":                        threshold,
+			"default":                          autoHandoffDefaultThreshold,
+			"min":                              autoHandoffMinThreshold,
+			"max":                              autoHandoffMaxThreshold,
+			"proposed":                         []int{200000, 300000, 450000, 600000},
+			"tools":                            []string{"claude-code", "codex", "gemini"},
+			"today":                            0,
+			"on_unavailable":                   onUnavailable,
+			"wakeups_paused":                   wakeupsPaused,
+			"warm_hibernate_enabled":           warmHibernateEnabled,
+			"warm_hibernate_idle_minutes":      warmHibernateIdleMinutes,
+			"warm_hibernate_context_min":       warmHibernateContextMin,
+			"warm_hibernate_fallback_requests": warmHibernateFallbackRequests,
+			"warm_hibernate_fallback_tokens":   warmHibernateFallbackTokens,
 		})
 		return
 	}
@@ -375,11 +416,16 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 		return
 	}
 	var body struct {
-		Active        *bool `json:"active"`
-		Enabled       *bool `json:"enabled"`
-		Threshold     *int  `json:"threshold"`
-		OnUnavailable *bool `json:"on_unavailable"`
-		WakeupsPaused *bool `json:"wakeups_paused"`
+		Active                        *bool  `json:"active"`
+		Enabled                       *bool  `json:"enabled"`
+		Threshold                     *int   `json:"threshold"`
+		OnUnavailable                 *bool  `json:"on_unavailable"`
+		WakeupsPaused                 *bool  `json:"wakeups_paused"`
+		WarmHibernateEnabled          *bool  `json:"warm_hibernate_enabled"`
+		WarmHibernateIdleMinutes      *int   `json:"warm_hibernate_idle_minutes"`
+		WarmHibernateContextMin       *int   `json:"warm_hibernate_context_min"`
+		WarmHibernateFallbackRequests *int   `json:"warm_hibernate_fallback_requests"`
+		WarmHibernateFallbackTokens   *int64 `json:"warm_hibernate_fallback_tokens"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -389,11 +435,19 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 	if activeVal == nil {
 		activeVal = body.Enabled
 	}
-	if activeVal == nil && body.Threshold == nil && body.OnUnavailable == nil && body.WakeupsPaused == nil {
+	if activeVal == nil &&
+		body.Threshold == nil &&
+		body.OnUnavailable == nil &&
+		body.WakeupsPaused == nil &&
+		body.WarmHibernateEnabled == nil &&
+		body.WarmHibernateIdleMinutes == nil &&
+		body.WarmHibernateContextMin == nil &&
+		body.WarmHibernateFallbackRequests == nil &&
+		body.WarmHibernateFallbackTokens == nil {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
 			apiv3.CodeInvalidField,
 			"At least one setting field must be provided.",
-			"Send active, threshold, on_unavailable, or wakeups_paused.",
+			"Send active, threshold, on_unavailable, wakeups_paused, or a warm_hibernate_* setting.",
 		))
 		return
 	}
@@ -404,6 +458,15 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 			"Choose a context threshold between 150000 and 900000 tokens.",
 			apiv3.FieldProblem{Name: "threshold", Problem: "out of range"},
 		))
+		return
+	}
+	if err := domain.ValidateWarmHibernateSettingsUpdate(
+		body.WarmHibernateIdleMinutes,
+		body.WarmHibernateContextMin,
+		body.WarmHibernateFallbackRequests,
+		body.WarmHibernateFallbackTokens,
+	); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	if rt.deps.DB != nil {
@@ -424,6 +487,26 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 		if body.WakeupsPaused != nil {
 			args = append(args, *body.WakeupsPaused)
 			sets = append(sets, fmt.Sprintf("wakeups_paused = $%d", len(args)))
+		}
+		if body.WarmHibernateEnabled != nil {
+			args = append(args, *body.WarmHibernateEnabled)
+			sets = append(sets, fmt.Sprintf("warm_hibernate_enabled = $%d", len(args)))
+		}
+		if body.WarmHibernateIdleMinutes != nil {
+			args = append(args, *body.WarmHibernateIdleMinutes)
+			sets = append(sets, fmt.Sprintf("warm_hibernate_idle_minutes = $%d", len(args)))
+		}
+		if body.WarmHibernateContextMin != nil {
+			args = append(args, *body.WarmHibernateContextMin)
+			sets = append(sets, fmt.Sprintf("warm_hibernate_context_min = $%d", len(args)))
+		}
+		if body.WarmHibernateFallbackRequests != nil {
+			args = append(args, *body.WarmHibernateFallbackRequests)
+			sets = append(sets, fmt.Sprintf("warm_hibernate_fallback_requests = $%d", len(args)))
+		}
+		if body.WarmHibernateFallbackTokens != nil {
+			args = append(args, *body.WarmHibernateFallbackTokens)
+			sets = append(sets, fmt.Sprintf("warm_hibernate_fallback_tokens = $%d", len(args)))
 		}
 		args = append(args, actor.UserID)
 		query := fmt.Sprintf("UPDATE users SET %s WHERE id = $%d", strings.Join(sets, ", "), len(args))
@@ -3248,11 +3331,16 @@ func (rt *Router) handleUIMe(w http.ResponseWriter, r *http.Request) {
 		"organizations":  orgs,
 		"platform_admin": profile.User.PlatformAdmin,
 		"preferences": map[string]any{
-			"display":                    profile.Display,
-			"auto_successor":             profile.AutoSuccessor,
-			"auto_successor_threshold":   autoThreshold,
-			"auto_switch_on_unavailable": profile.AutoSwitchOnUnavailable,
-			"wakeups_paused":             profile.WakeupsPaused,
+			"display":                          profile.Display,
+			"auto_successor":                   profile.AutoSuccessor,
+			"auto_successor_threshold":         autoThreshold,
+			"auto_switch_on_unavailable":       profile.AutoSwitchOnUnavailable,
+			"wakeups_paused":                   profile.WakeupsPaused,
+			"warm_hibernate_enabled":           profile.WarmHibernateEnabled,
+			"warm_hibernate_idle_minutes":      profile.WarmHibernateIdleMinutes,
+			"warm_hibernate_context_min":       profile.WarmHibernateContextMin,
+			"warm_hibernate_fallback_requests": profile.WarmHibernateFallbackRequests,
+			"warm_hibernate_fallback_tokens":   profile.WarmHibernateFallbackTokens,
 		},
 	})
 }

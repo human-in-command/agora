@@ -52,7 +52,7 @@ func HandoffEventData(h Handoff, requester string, before, after HandoffSetup, c
 	switch {
 	case creditSwitch:
 		out["account_switch"] = true
-	case h.TriggerKind == "auto":
+	case h.TriggerKind == HandoffTriggerAuto, h.TriggerKind == HandoffTriggerHibernate:
 		if h.TriggerContext != nil && h.TriggerThreshold != nil {
 			out["context"] = *h.TriggerContext
 			out["threshold"] = *h.TriggerThreshold

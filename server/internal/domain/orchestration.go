@@ -116,10 +116,18 @@ const (
 
 // HandoffState enumerates durable handoff lifecycle states.
 const (
-	HandoffStateNote      = "handoff_note"
-	HandoffStateLaunch    = "launch"
-	HandoffStateDone      = "done"
-	HandoffStateAbandoned = "abandoned"
+	HandoffStateNote       = "handoff_note"
+	HandoffStateLaunch     = "launch"
+	HandoffStateHibernated = "hibernated"
+	HandoffStateDone       = "done"
+	HandoffStateAbandoned  = "abandoned"
+)
+
+// HandoffTrigger enumerates durable handoff trigger kinds.
+const (
+	HandoffTriggerManual    = "manual"
+	HandoffTriggerAuto      = "auto"
+	HandoffTriggerHibernate = "hibernate"
 )
 
 // CompatStatus values matching the installations.compat_status schema constraint.

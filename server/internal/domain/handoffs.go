@@ -263,6 +263,18 @@ func HandoffAutoLineRequest(contextUsed, threshold int, delayMin float64) string
 	return truncateRunes(line, HandoffBreadcrumbMax)
 }
 
+// HandoffHibernateLineRequest builds the outgoing breadcrumb line for a warm
+// hibernation handoff, bounded to 200 characters.
+func HandoffHibernateLineRequest(delayMin float64) string {
+	line := fmt.Sprintf(
+		"Warm hibernation: idle session above context floor. "+
+			"Deposit your handoff note so a fresh session wakes on the next message. "+
+			"Within %s: agora help handoff-note.",
+		formatHandoffMinutes(delayMin),
+	)
+	return truncateRunes(line, HandoffBreadcrumbMax)
+}
+
 // HandoffLineRelayed builds the final breadcrumb sent to a predecessor session
 // that Agora cannot terminate directly.
 func HandoffLineRelayed(successor string) string {

@@ -481,6 +481,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		messagingSvc.SetContentService(contentSvc)
 		contentSvc.SetThreadReadChecker(messagingSvc.CanReadThread)
 		orchestrationSvc := app.NewOrchestrationService(txMgr, orchestrationRepo, machineRepo, sessionRepo, messagingSvc, eventBus, clk)
+		messagingSvc.SetHibernatedHandoffWaker(orchestrationSvc)
 		orchestrationSvc.SetContentService(contentSvc)
 		orchestrationSvc.SetEphemeralStore(ephemeral)
 		orchestrationSvc.SetSecretKeys(secretKeys)
@@ -504,6 +505,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 			workerCfg.StuckSessionThreshold = cfg.StuckSessionThreshold
 		}
 		workerSvc = app.NewWorkerService(txMgr, workerRepo, eventBus, ephemeral, clk, logger, workerCfg)
+		workerSvc.SetWarmHibernateOrchestrator(orchestrationSvc)
 
 		metrics := httpapi.NewMetrics(func() httpapi.DBPoolStats {
 			st := pool.Stat()

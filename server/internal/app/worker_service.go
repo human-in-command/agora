@@ -29,6 +29,7 @@ const (
 	lockKeySweeper          int64 = 0x61676f7261000008
 	lockKeyStuckSessions    int64 = 0x61676f7261000009
 	lockKeyThreadZDR        int64 = 0x61676f726100000a
+	lockKeyWarmHibernate    int64 = 0x61676f726100000b
 
 	creditAlertTTL = 90 * 24 * time.Hour
 	creditAlertCap = 4096
@@ -177,15 +178,24 @@ type pendingMachineEvent struct {
 // end-without-thread, silent launches, deck filing breadcrumbs) and the
 // 10-minute periodic sweeper (thread freshness, idle sessions, orphan actions,
 // handoffs, invitations, availabilities, and retention purges).
+// WarmHibernateOrchestrator is the subset of OrchestrationService used by
+// WorkerService to request warm hibernation handoffs and wake hibernated
+// handoffs when scheduled wakeups fire.
+type WarmHibernateOrchestrator interface {
+	RequestHandoff(ctx context.Context, actor domain.Actor, sessionID int64, in RequestHandoffInput) (domain.Handoff, error)
+	WakeHibernatedHandoffsForThread(ctx context.Context, threadID int64) (int, error)
+}
+
 type WorkerService struct {
-	tx        ports.TxManager
-	repo      ports.WorkerRepository
-	bus       ports.EventBus
-	ephemeral ports.EphemeralStore
-	clock     ports.Clock
-	logger    *slog.Logger
-	cfg       WorkerConfig
-	stuck     *StuckSessionDetector
+	tx            ports.TxManager
+	repo          ports.WorkerRepository
+	bus           ports.EventBus
+	ephemeral     ports.EphemeralStore
+	clock         ports.Clock
+	logger        *slog.Logger
+	cfg           WorkerConfig
+	stuck         *StuckSessionDetector
+	warmHibernate WarmHibernateOrchestrator
 
 	mu                   sync.Mutex
 	creditAlertsSent     map[creditAlertKey]time.Time
@@ -199,6 +209,15 @@ func (s *WorkerService) SetStuckDetector(d *StuckSessionDetector) {
 		return
 	}
 	s.stuck = d
+}
+
+// SetWarmHibernateOrchestrator attaches the orchestration service used for
+// warm hibernation triggers and wakeup-driven wakes.
+func (s *WorkerService) SetWarmHibernateOrchestrator(o WarmHibernateOrchestrator) {
+	if s == nil {
+		return
+	}
+	s.warmHibernate = o
 }
 
 // NewWorkerService creates a WorkerService with its required dependencies.
@@ -218,13 +237,13 @@ func NewWorkerService(
 		logger = slog.Default()
 	}
 	return &WorkerService{
-		tx:                tx,
-		repo:              repo,
-		bus:               bus,
-		ephemeral:         ephemeral,
-		clock:            clk,
-		logger:           logger,
-		cfg:              cfg.withDefaults(),
+		tx:                   tx,
+		repo:                 repo,
+		bus:                  bus,
+		ephemeral:            ephemeral,
+		clock:                clk,
+		logger:               logger,
+		cfg:                  cfg.withDefaults(),
 		creditAlertsSent:     make(map[creditAlertKey]time.Time),
 		creditResetWakesSent: make(map[creditResetWakeKey]time.Time),
 		skippedTicks:         make(map[string]int),
@@ -251,6 +270,7 @@ func (s *WorkerService) Run(ctx context.Context) {
 		{name: "credit_failover", interval: s.cfg.FastInterval, fn: s.RunCreditFailoverTick},
 		{name: "stuck_sessions", interval: s.cfg.FastInterval, fn: s.RunStuckSessionsTick},
 		{name: "thread_zdr", interval: s.cfg.FastInterval, fn: s.RunThreadZDRTick},
+		{name: "warm_hibernate", interval: s.cfg.FastInterval, fn: s.RunWarmHibernateTick},
 	}
 
 	if s.cfg.StaggerLoops && len(fastLoops) > 1 {
@@ -384,8 +404,9 @@ func (s *WorkerService) resetSkippedTicks(loop string) {
 // and fires all active wakeups whose next_fire_at <= now.
 func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 	var (
-		total  int
-		events []pendingThreadEvent
+		total          int
+		events         []pendingThreadEvent
+		firedThreadIDs []int64
 	)
 	now := s.clock.Now().UTC()
 
@@ -523,6 +544,7 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 					return err
 				}
 				total++
+				firedThreadIDs = append(firedThreadIDs, w.ThreadID)
 				events = append(events, pendingThreadEvent{
 					ThreadID:  w.ThreadID,
 					EventType: "message.created",
@@ -545,7 +567,110 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 	}
 
 	s.publishThreadEvents(ctx, events, now)
+	if s.warmHibernate != nil && len(firedThreadIDs) > 0 {
+		seenThreads := make(map[int64]struct{}, len(firedThreadIDs))
+		for _, tid := range firedThreadIDs {
+			if _, dup := seenThreads[tid]; dup {
+				continue
+			}
+			seenThreads[tid] = struct{}{}
+			if _, wakeErr := s.warmHibernate.WakeHibernatedHandoffsForThread(ctx, tid); wakeErr != nil {
+				s.logger.Warn("wake hibernated handoffs on scheduled wakeup failed",
+					slog.Int64("thread_id", tid),
+					slog.String("error", wakeErr.Error()),
+				)
+			}
+		}
+	}
 	return total, nil
+}
+
+// RunWarmHibernateTick evaluates open sessions whose owners enabled warm
+// hibernation and triggers a 'hibernate' handoff while the prompt cache is
+// still warm.
+func (s *WorkerService) RunWarmHibernateTick(ctx context.Context) (int, error) {
+	if s.warmHibernate == nil {
+		return 0, nil
+	}
+	whRepo, ok := s.repo.(ports.WarmHibernateWorkerRepository)
+	if !ok {
+		return 0, nil
+	}
+	var triggered int
+	now := s.clock.Now().UTC()
+
+	acquired, err := s.withTickLock(ctx, "warm_hibernate", lockKeyWarmHibernate, func(lockCtx context.Context) error {
+		candidates, err := whRepo.ListWarmHibernateCandidates(lockCtx)
+		if err != nil {
+			return err
+		}
+		for _, row := range candidates {
+			inTurn := false
+			if s.ephemeral != nil {
+				if pres, pErr := s.ephemeral.GetPresence(lockCtx, row.SessionID); pErr == nil && pres != nil {
+					if (pres.InTurn != nil && *pres.InTurn) ||
+						pres.PulseState == "alive_busy" ||
+						pres.ActivityState == "working" {
+						inTurn = true
+					}
+				}
+			}
+			lastActivity := row.StartedAt
+			if row.LastMessageAt != nil && row.LastMessageAt.After(lastActivity) {
+				lastActivity = *row.LastMessageAt
+			}
+			if row.LastActivityMinute != nil && row.LastActivityMinute.After(lastActivity) {
+				lastActivity = *row.LastActivityMinute
+			}
+
+			dec := domain.EvaluateWarmHibernate(row.Settings, domain.WarmHibernateCandidate{
+				SessionID:              row.SessionID,
+				SessionEnded:           row.SessionEnded,
+				AutoSuccessorExcluded:  row.AutoSuccessorExcluded,
+				LaunchedByAgora:        row.LaunchedByAgora,
+				HasActiveHandoff:       row.HasActiveHandoff,
+				AlreadyRelayed:         row.AlreadyRelayed,
+				HasPendingTerminate:    row.HasPendingTerminate,
+				HasOpenThread:          row.HasOpenThread,
+				InTurn:                 inTurn,
+				LastActivityAt:         lastActivity,
+				MetricNature:           row.MetricNature,
+				ContextUsed:            row.ContextUsed,
+				TokensRequestCount:     row.TokensRequestCount,
+				ActivityCumulativeToks: row.ActivityCumulativeToks,
+			}, now)
+			if !dec.Eligible {
+				continue
+			}
+
+			opActor := domain.Actor{
+				Kind:      domain.ActorOperator,
+				UserID:    row.OwnerUserID,
+				UserLogin: row.OwnerLogin,
+			}
+			_, hErr := s.warmHibernate.RequestHandoff(lockCtx, opActor, row.SessionID, RequestHandoffInput{
+				Reason:           dec.Reason,
+				TriggerKind:      domain.HandoffTriggerHibernate,
+				TriggerContext:   dec.TriggerContext,
+				TriggerThreshold: dec.TriggerThreshold,
+			})
+			if hErr != nil {
+				s.logger.Warn("warm hibernate handoff request failed",
+					slog.Int64("session_id", row.SessionID),
+					slog.Int64("owner_user_id", row.OwnerUserID),
+					slog.String("floor_kind", dec.FloorKind),
+					slog.String("error", hErr.Error()),
+				)
+				continue
+			}
+			triggered++
+		}
+		return nil
+	})
+	if err != nil || !acquired {
+		return 0, err
+	}
+	return triggered, nil
 }
 
 func computeNextWakeupFire(w ports.WorkerWakeupRow, now time.Time, loc *time.Location) *time.Time {

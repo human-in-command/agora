@@ -16,19 +16,32 @@ import (
 	"agora/shared/apiv3"
 )
 
+// HibernatedHandoffWaker wakes hibernated handoffs linked to an open thread
+// when a real human or agent message arrives.
+type HibernatedHandoffWaker interface {
+	WakeHibernatedHandoffsForThread(ctx context.Context, threadID int64) (int, error)
+}
+
 // MessagingService implements use cases for threads, participants, messages,
 // requests, reactions, wakeups, and real-time event fan-out.
 type MessagingService struct {
-	tx          ports.TxManager
-	repo        ports.MessagingRepository
-	auth        ports.AuthRepository
-	bus         ports.EventBus
-	clock       ports.Clock
-	conduct     domain.ConductConfig
-	content     *ContentService
-	conductRepo ports.ConductRepository
-	logger      *slog.Logger
-	location    *time.Location
+	tx              ports.TxManager
+	repo            ports.MessagingRepository
+	auth            ports.AuthRepository
+	bus             ports.EventBus
+	clock           ports.Clock
+	conduct         domain.ConductConfig
+	content         *ContentService
+	conductRepo     ports.ConductRepository
+	hibernatedWaker HibernatedHandoffWaker
+	logger          *slog.Logger
+	location        *time.Location
+}
+
+// SetHibernatedHandoffWaker attaches an optional waker notified after a real
+// message commits in an open, non-archived thread.
+func (s *MessagingService) SetHibernatedHandoffWaker(w HibernatedHandoffWaker) {
+	s.hibernatedWaker = w
 }
 
 // SetLocation sets the instance time zone of wake-up times and days (default UTC).
@@ -879,14 +892,14 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 	}
 	now := s.clock.Now().UTC()
 	var (
-		thread        domain.Thread
-		participant   domain.ThreadParticipant
-		added         bool
-		parts         []domain.ThreadParticipant
-		notifyMach    []int64
-		notifyUsers   []int64
-		pendingInvite *domain.PendingAgentInvite
-		pendingNew    bool
+		thread               domain.Thread
+		participant          domain.ThreadParticipant
+		added                bool
+		parts                []domain.ThreadParticipant
+		notifyMach           []int64
+		notifyUsers          []int64
+		pendingInvite        *domain.PendingAgentInvite
+		pendingNew           bool
 		offlineInvID         int64
 		offlineExpiry        time.Time
 		offlineHandle        string
@@ -2372,6 +2385,23 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 		"kind":       created.Kind,
 	}, now)
 
+	if s.hibernatedWaker != nil &&
+		thread.State == domain.ThreadStateOpen &&
+		thread.ArchivedAt == nil &&
+		created.Kind != domain.MessageKindSystem {
+		if _, wakeErr := s.hibernatedWaker.WakeHibernatedHandoffsForThread(ctx, thread.ID); wakeErr != nil {
+			logger := s.logger
+			if logger == nil {
+				logger = slog.Default()
+			}
+			logger.Warn("wake hibernated handoffs after message failed",
+				slog.Int64("thread_id", thread.ID),
+				slog.Int64("message_id", created.ID),
+				slog.String("error", wakeErr.Error()),
+			)
+		}
+	}
+
 	recordPostMessageConduct(ctx, s.conductRepo, s.logger, conductCapture, now)
 
 	return created, nil
@@ -3167,13 +3197,13 @@ func (s *MessagingService) applyThreadGoal(
 
 	now := s.clock.Now().UTC()
 	var (
-		res            domain.ThreadGoalResult
-		th             domain.Thread
-		notifyMach     []int64
-		notifyUsers    []int64
-		goalAgentID    *int64
-		goalSessionID  *int64
-		goalOwnerID    *int64
+		res           domain.ThreadGoalResult
+		th            domain.Thread
+		notifyMach    []int64
+		notifyUsers   []int64
+		goalAgentID   *int64
+		goalSessionID *int64
+		goalOwnerID   *int64
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
