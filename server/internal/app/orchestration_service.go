@@ -3558,8 +3558,17 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	b.arb.AccountTiers = domain.BillingTiersOf(accounts)
 	b.arb.QuotaPaused = domain.QuotaPausedProviders(accounts, b.now)
 	var activeByAccount map[int64]int
-	if openSessions, sessErr := s.repo.ListOpenSessionsForArbitration(ctx, ownerUserID); sessErr == nil {
-		activeByAccount = domain.CountActiveSessionsByAccount(openSessions)
+	hasLocal := false
+	for _, acc := range accounts {
+		if domain.NormalizeBillingTier(acc.BillingTier, acc.Type) == domain.BillingTierLocal {
+			hasLocal = true
+			break
+		}
+	}
+	if hasLocal {
+		if openSessions, sessErr := s.repo.ListOpenSessionsForArbitration(ctx, ownerUserID); sessErr == nil {
+			activeByAccount = domain.CountActiveSessionsByAccount(openSessions)
+		}
 	}
 	b.arb.LocalUnavailable = domain.LocalUnavailableOf(installations, accounts, activeByAccount)
 	b.catalog = domain.ModelsFor(installations)

@@ -33,8 +33,8 @@ func TestInstallationAccountsMigration000047(t *testing.T) {
 		t.Fatalf("seed user: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO machines (owner_user_id, name)
-		VALUES ($1, 'tiers-host')
+		INSERT INTO machines (owner_user_id, name, kind)
+		VALUES ($1, 'tiers-host', 'machine')
 		RETURNING id
 	`, userID).Scan(&machineID); err != nil {
 		t.Fatalf("seed machine: %v", err)
