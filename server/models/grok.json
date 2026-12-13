@@ -1,0 +1,7 @@
+{
+  "provider": "xai",
+  "models": [
+    {"model": "grok-4.7", "level": "standard"},
+    {"model": "grok-{version}", "level": "standard"}
+  ]
+}

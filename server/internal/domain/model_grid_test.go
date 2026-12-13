@@ -286,3 +286,139 @@ func TestZCodeGridEffortsMatchToolCatalog(t *testing.T) {
 		}
 	}
 }
+
+// claudeCodeKnownEfforts pins the reasoning effort levels Claude Code is known
+// to offer for each model family. Asking an effort outside this set (or omitting
+// it on a line that must state one) makes Claude Code fall back to its default.
+var claudeCodeKnownEfforts = map[string][]string{
+	"claude-haiku-5-5":       {"low"},
+	"claude-haiku-{version}": {"low"},
+	"claude-sonnet-5-5":      {"medium"},
+	"claude-sonnet-{version}": {"medium"},
+}
+
+func checkClaudeCodeGridEfforts(file ModelFile) error {
+	for i, l := range file.Models {
+		allowed, ok := claudeCodeKnownEfforts[l.Model]
+		if !ok {
+			continue // Only the modified lines are checked here.
+		}
+		if l.Effort == "" {
+			return fmt.Errorf("line %d: %q omits effort (allowed: %v)", i+1, l.Model, allowed)
+		}
+		if !slices.Contains(allowed, l.Effort) {
+			return fmt.Errorf("line %d: %q asks effort %q, not offered by Claude Code (allowed: %v)", i+1, l.Model, l.Effort, allowed)
+		}
+	}
+	return nil
+}
+
+func TestClaudeCodeGridEffortsMatchToolCatalog(t *testing.T) {
+	raw, err := fs.ReadFile(models.FS, "claude-code.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := parseModelFile("claude-code", raw)
+	if err != nil {
+		t.Fatalf("parse claude-code.json: %v", err)
+	}
+	if err := checkClaudeCodeGridEfforts(file); err != nil {
+		t.Fatalf("shipped claude-code.json rejected: %v", err)
+	}
+
+	wantEfforts := map[string]string{
+		"claude-haiku-5-5":        "low",
+		"claude-haiku-{version}":  "low",
+		"claude-sonnet-5-5":       "medium",
+		"claude-sonnet-{version}": "medium",
+	}
+	for _, l := range file.Models {
+		if want, ok := wantEfforts[l.Model]; ok && l.Effort != want {
+			t.Errorf("claude-code.json %s effort = %q, want %q", l.Model, l.Effort, want)
+		}
+	}
+
+	// Guard against regressions: unsupported or omitted efforts must be refused.
+	for name, line := range map[string]ModelFileLine{
+		"claude-haiku-5-5 medium":        {Model: "claude-haiku-5-5", Effort: "medium", Level: "basic"},
+		"claude-haiku-5-5 omitted":       {Model: "claude-haiku-5-5", Effort: "", Level: "basic"},
+		"claude-haiku-{version} high":    {Model: "claude-haiku-{version}", Effort: "high", Level: "basic"},
+		"claude-sonnet-5-5 low":          {Model: "claude-sonnet-5-5", Effort: "low", Level: "standard"},
+		"claude-sonnet-5-5 omitted":      {Model: "claude-sonnet-5-5", Effort: "", Level: "standard"},
+		"claude-sonnet-{version} xhigh":  {Model: "claude-sonnet-{version}", Effort: "xhigh", Level: "standard"},
+	} {
+		if err := checkClaudeCodeGridEfforts(ModelFile{Provider: "anthropic", Models: []ModelFileLine{line}}); err == nil {
+			t.Errorf("%s: accepted, want rejection", name)
+		}
+	}
+}
+
+func TestGrokGridLines(t *testing.T) {
+	raw, err := fs.ReadFile(models.FS, "grok.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := parseModelFile("grok", raw)
+	if err != nil {
+		t.Fatalf("parse grok.json: %v", err)
+	}
+	if file.Provider != "xai" {
+		t.Errorf("grok.json provider = %q, want xai", file.Provider)
+	}
+	wantLines := map[string]ModelFileLine{
+		"grok-4.7":       {Model: "grok-4.7", Level: "standard"},
+		"grok-{version}": {Model: "grok-{version}", Level: "standard"},
+	}
+	if len(file.Models) != len(wantLines) {
+		t.Fatalf("grok.json has %d lines, want %d", len(file.Models), len(wantLines))
+	}
+	for _, l := range file.Models {
+		want, ok := wantLines[l.Model]
+		if !ok {
+			t.Errorf("grok.json unexpected line %q", l.Model)
+			continue
+		}
+		if l.Level != want.Level {
+			t.Errorf("grok.json %s level = %q, want %q", l.Model, l.Level, want.Level)
+		}
+		if l.Effort != "" {
+			t.Errorf("grok.json %s effort = %q, want empty", l.Model, l.Effort)
+		}
+	}
+}
+
+func TestVibeGridLines(t *testing.T) {
+	raw, err := fs.ReadFile(models.FS, "vibe.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := parseModelFile("vibe", raw)
+	if err != nil {
+		t.Fatalf("parse vibe.json: %v", err)
+	}
+	if file.Provider != "mistral" {
+		t.Errorf("vibe.json provider = %q, want mistral", file.Provider)
+	}
+	wantLines := map[string]ModelFileLine{
+		"mistral-medium-3.5":       {Model: "mistral-medium-3.5", Level: "basic"},
+		"mistral-medium-{version}": {Model: "mistral-medium-{version}", Level: "basic"},
+		"mistral-large-4-0":        {Model: "mistral-large-4-0", Level: "standard"},
+		"mistral-large-{version}":  {Model: "mistral-large-{version}", Level: "standard"},
+	}
+	if len(file.Models) != len(wantLines) {
+		t.Fatalf("vibe.json has %d lines, want %d", len(file.Models), len(wantLines))
+	}
+	for _, l := range file.Models {
+		want, ok := wantLines[l.Model]
+		if !ok {
+			t.Errorf("vibe.json unexpected line %q", l.Model)
+			continue
+		}
+		if l.Level != want.Level {
+			t.Errorf("vibe.json %s level = %q, want %q", l.Model, l.Level, want.Level)
+		}
+		if l.Effort != "" {
+			t.Errorf("vibe.json %s effort = %q, want empty", l.Model, l.Effort)
+		}
+	}
+}
