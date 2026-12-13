@@ -247,8 +247,24 @@ test('localAccountStatus computes Ready, Cold, Busy, Offline and X/Y slots in EN
   const busy = localAccountStatus(mkLocal({ available: true, status: 'busy', warm: true, max_slots: 4, available_slots: 0 }));
   assert.deepEqual([busy.state, busy.label, busy.slotsText], ['busy', 'Busy', '4/4 slots']);
 
-  const offline = localAccountStatus(mkLocal({ available: false, status: 'offline', max_slots: 4, available_slots: 0 }));
+  // Saturated local endpoint reports available: false with status: 'busy' (GH #493).
+  const busyUnavailable = localAccountStatus(mkLocal({ status: 'busy', available: false, available_slots: 0, max_slots: 1 }));
+  assert.deepEqual(
+    [busyUnavailable.state, busyUnavailable.label, busyUnavailable.slotsUsed, busyUnavailable.slotsMax, busyUnavailable.slotsText],
+    ['busy', 'Busy', 1, 1, '1/1 slots'],
+  );
+
+  // Ready binding with 0 available slots and available: false is also saturated, not offline.
+  const readySaturated = localAccountStatus(mkLocal({ status: 'ready', available: false, available_slots: 0, max_slots: 1 }));
+  assert.deepEqual([readySaturated.state, readySaturated.label, readySaturated.slotsText], ['busy', 'Busy', '1/1 slots']);
+
+  // Truly unreachable binding with status: 'offline' stays strictly offline even with 0 available slots.
+  const offline = localAccountStatus(mkLocal({ status: 'offline', available: false, available_slots: 0, max_slots: 1 }));
   assert.deepEqual([offline.state, offline.label], ['offline', 'Offline']);
+
+  // Unavailable ready binding with free slots stays offline.
+  const readyUnavailable = localAccountStatus(mkLocal({ status: 'ready', available: false, available_slots: 1, max_slots: 1 }));
+  assert.deepEqual([readyUnavailable.state, readyUnavailable.label], ['offline', 'Offline']);
 
   // Server active_sessions count marks full slots as busy even if connector omitted available_slots.
   const fullBySessions = localAccountStatus(mkLocal({ available: true, status: 'ready', warm: true, max_slots: 2 }, 2));
@@ -257,8 +273,10 @@ test('localAccountStatus computes Ready, Cold, Busy, Offline and X/Y slots in EN
   setAppLanguage('fr');
   assert.equal(localAccountStatus(mkLocal({ available: true, status: 'ready', warm: true, max_slots: 4, available_slots: 3 })).label, 'Prêt');
   assert.equal(localAccountStatus(mkLocal({ available: true, status: 'ready', warm: false, max_slots: 2, available_slots: 2 })).label, 'À froid');
-  assert.equal(localAccountStatus(mkLocal({ available: true, status: 'busy', max_slots: 4, available_slots: 0 })).label, 'Occupé');
-  assert.equal(localAccountStatus(mkLocal({ available: false, status: 'offline' })).label, 'Hors ligne');
+  const busyFr = localAccountStatus(mkLocal({ status: 'busy', available: false, available_slots: 0, max_slots: 1 }));
+  assert.deepEqual([busyFr.state, busyFr.label, busyFr.slotsText], ['busy', 'Occupé', '1/1 slots']);
+  const offlineFr = localAccountStatus(mkLocal({ status: 'offline', available: false, available_slots: 0, max_slots: 1 }));
+  assert.deepEqual([offlineFr.state, offlineFr.label], ['offline', 'Hors ligne']);
 });
 
 test('mergeAccountDetails attaches multi-account opencode installation to secondary local account', () => {
