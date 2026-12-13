@@ -568,7 +568,7 @@ func TestRecalibratedProviderGrids(t *testing.T) {
 	// gemini.json: basic -> hydrogen-low; standard -> hydrogen-medium;
 	// advanced -> neon-high, neon-medium before carbon-high, opus, sonnet, hydrogen-xhigh;
 	// expert -> neon-xhigh.
-	if got := modelsAt(shipped, "gemini", BasicRank); got != "gemini-4-hydrogen-low gemini-4-hydrogen" {
+	if got := modelsAt(shipped, "gemini", BasicRank); got != "gemini-4-hydrogen-low" {
 		t.Errorf("gemini basic = %q", got)
 	}
 	if got := modelsAt(shipped, "gemini", StandardRank); got != "gemini-4-hydrogen-medium" {
@@ -684,12 +684,12 @@ func TestParseModelFileUpToRanges(t *testing.T) {
 
 	// Invalid ranges: unknown, equal, lower, or reaching/starting at max.
 	for name, raw := range map[string]string{
-		"up_to unknown":        `{"provider":"cursor","models":[{"model":"a","level":"basic","up_to":"huge"}]}`,
-		"up_to max":            `{"provider":"cursor","models":[{"model":"a","level":"basic","up_to":"max"}]}`,
-		"expert up_to max":     `{"provider":"cursor","models":[{"model":"a","level":"expert","up_to":"max"}]}`,
-		"up_to equal level":    `{"provider":"cursor","models":[{"model":"a","level":"standard","up_to":"standard"}]}`,
-		"up_to below level":    `{"provider":"cursor","models":[{"model":"a","level":"advanced","up_to":"standard"}]}`,
-		"max with up_to":       `{"provider":"cursor","models":[{"model":"a","level":"max","up_to":"expert"}]}`,
+		"up_to unknown":     `{"provider":"cursor","models":[{"model":"a","level":"basic","up_to":"huge"}]}`,
+		"up_to max":         `{"provider":"cursor","models":[{"model":"a","level":"basic","up_to":"max"}]}`,
+		"expert up_to max":  `{"provider":"cursor","models":[{"model":"a","level":"expert","up_to":"max"}]}`,
+		"up_to equal level": `{"provider":"cursor","models":[{"model":"a","level":"standard","up_to":"standard"}]}`,
+		"up_to below level": `{"provider":"cursor","models":[{"model":"a","level":"advanced","up_to":"standard"}]}`,
+		"max with up_to":    `{"provider":"cursor","models":[{"model":"a","level":"max","up_to":"expert"}]}`,
 	} {
 		if _, err := parseModelFile("cursor-agent", []byte(raw)); err == nil {
 			t.Errorf("%s: accepted, want rejection", name)

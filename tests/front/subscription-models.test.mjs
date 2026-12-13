@@ -175,6 +175,24 @@ test('levelMatrix keeps suspended and manual-only accounts with their models and
   assert.equal(subscriptionCardId(10), 'sp-account-10');
 });
 
+test('levelMatrix includes up_to ranges with current, native, then via-up_to precedence', () => {
+  const accounts = [{ id: 31, provider: 'anthropic', provider_label: 'Anthropic', label: 'Pro' }];
+  const ranged = [
+    { provider: 'anthropic', tool: 'claude-code', model: 'range-first', effort: '', rank: 10, default_rank: 10, up_to_rank: 30, current: false },
+    { provider: 'anthropic', tool: 'claude-code', model: 'native-second', effort: '', rank: 20, default_rank: 20, up_to_rank: 0, current: false },
+    { provider: 'anthropic', tool: 'claude-code', model: 'current-range', effort: 'high', rank: 10, default_rank: 10, up_to_rank: 30, current: true },
+    { provider: 'anthropic', tool: 'claude-code', model: 'max-range', effort: '', rank: 40, default_rank: 40, up_to_rank: 50, current: false },
+  ];
+  const mx = levelMatrix(accounts, ranged);
+  assert.deepEqual(mx.rows.map((r) => [r.cells[0].model, r.cells[0].viaUpTo]), [
+    ['current-range', false],
+    ['native-second', false],
+    ['range-first', true],
+    ['max-range', false],
+    ['', false],
+  ]);
+});
+
 test('per-level overrides and levelMatrix scope cleanly by (provider, tool)', () => {
   setAppLanguage('en');
   const scoped = [

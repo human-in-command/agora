@@ -3595,7 +3595,27 @@ func (s *OrchestrationService) SetUIModelSelectionLevels(ctx context.Context, ac
 	}
 
 	persist := func(txCtx context.Context) error {
-		return levelRepo.UpsertUserLevelOverrides(txCtx, actor.UserID, upserts, resets, now)
+		stored, err := levelRepo.ListUserLevelOverrides(txCtx, actor.UserID)
+		if err != nil {
+			return err
+		}
+		resetKeys := append([][3]string(nil), resets...)
+		seenReset := make(map[[3]string]bool, len(resetKeys))
+		for _, key := range resetKeys {
+			seenReset[key] = true
+		}
+		for _, reset := range resets {
+			for _, ov := range stored {
+				if domain.OverrideMatchesModelForProvider(ov, reset[0], reset[1], reset[2]) {
+					key := [3]string{ov.Tool, ov.Provider, ov.ModelID}
+					if !seenReset[key] {
+						resetKeys = append(resetKeys, key)
+						seenReset[key] = true
+					}
+				}
+			}
+		}
+		return levelRepo.UpsertUserLevelOverrides(txCtx, actor.UserID, upserts, resetKeys, now)
 	}
 	if s.tx != nil {
 		if err := s.tx.WithinTx(ctx, persist); err != nil {

@@ -295,8 +295,9 @@ export function levelMatrix(accounts, models) {
     label,
     cells: columns.map((col) => {
       const mine = byScope.get(`${col.provider}|${col.tool}`) || [];
-      const at = mine.filter((m) => m.rank === rank);
-      const shown = at.find((m) => m.current) || at[0];
+      const native = mine.filter((m) => m.rank === rank);
+      const viaUpTo = mine.filter((m) => m.rank > 0 && rank > m.rank && m.up_to_rank >= rank && m.up_to_rank < 50);
+      const shown = native.find((m) => m.current) || native[0] || viaUpTo[0];
       if (!shown) {
         return {
           accountId: col.id,
@@ -307,6 +308,7 @@ export function levelMatrix(accounts, models) {
           model: '',
           effort: '',
           own: false,
+          viaUpTo: false,
         };
       }
       const own = mine.some((m) => m.rank !== m.default_rank && (m.rank === rank || m.default_rank === rank));
@@ -319,6 +321,7 @@ export function levelMatrix(accounts, models) {
         model: shown.model,
         effort: shown.effort || '',
         own,
+        viaUpTo: !native.includes(shown),
       };
     }),
   }));

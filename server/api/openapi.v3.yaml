@@ -20065,6 +20065,7 @@ components:
               effort: {type: string}
               rank: {type: integer, description: "0: it only runs when named."}
               default_rank: {type: integer, description: The level the grid gives it; 0 when it gives none.}
+              up_to_rank: {type: integer, description: The inclusive highest level served by an up_to range; 0 when there is none or a user override applies.}
               current: {type: boolean, description: "At its level, the one its subscription gives now."}
         accounts:
           type: array
