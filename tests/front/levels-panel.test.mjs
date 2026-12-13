@@ -85,11 +85,11 @@ test('each level line carries the description the agents read, in FR and EN', ()
     try { return levelLines(VIEW, NAMES).map((x) => x.help); }
     finally { setAppLanguage('en'); }
   };
-  assert.deepEqual(help('en'), ['monitoring, triage, simple checks',
+  assert.deepEqual(help('en'), ['monitoring, triage, simple checks, fixing an identified bug, implementing a clear and bounded spec (1–3 files), docs, targeted tests, read-only audits',
     'well-scoped work, writing or execution from clear instructions',
     'steering, design, UX/UI, demanding creation, complex problems',
     'critical decisions, very hard problems', 'out-of-category']);
-  assert.deepEqual(help('fr'), ['veille, triage, vérifications simples',
+  assert.deepEqual(help('fr'), ['veille, triage, vérifications simples, correction d’un bug identifié, implémentation d’une spec claire et bornée (1–3 fichiers), docs, tests ciblés, audits lecture seule',
     'production cadrée, rédaction ou exécution sur consignes claires',
     'pilotage, conception, UX/UI, création exigeante, problèmes complexes',
     'décisions critiques, problèmes très durs', 'hors-catégorie']);

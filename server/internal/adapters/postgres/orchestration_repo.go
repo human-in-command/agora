@@ -115,7 +115,7 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
 		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised,
-		       COALESCE(taap.state = 'confirmed', FALSE) AS auto_pick,
+		       COALESCE(taap.state, '') AS auto_pick_state,
 		       COALESCE(lw.weight, 'normal')
 		FROM tool_accounts ta
 		LEFT JOIN launch_weights lw
@@ -144,16 +144,18 @@ func (r *OrchestrationRepo) ListToolAccountsByOwner(ctx context.Context, ownerUs
 			ta                  domain.ToolAccount
 			billingTier         string
 			billingTierOverride string
+			autoPickState       string
 		)
 		if err := rows.Scan(
 			&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
 			&billingTier, &billingTierOverride, &ta.BillingTierOverrideAt, &ta.PreferredTool,
-			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &ta.AutoPick, &ta.Weight,
+			&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &autoPickState, &ta.Weight,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}
 		ta.BillingTier = domain.NormalizeBillingTier(domain.BillingTier(billingTier), ta.Type)
 		ta.BillingTierOverride = domain.BillingTier(strings.ToLower(strings.TrimSpace(billingTierOverride)))
+		ta.AutoPick = domain.EffectiveAutoPick(autoPickState, domain.EffectiveAccountBillingTier(ta))
 		out = append(out, ta)
 	}
 	if err := rows.Err(); err != nil {
@@ -168,6 +170,7 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 		ta                  domain.ToolAccount
 		billingTier         string
 		billingTierOverride string
+		autoPickState       string
 	)
 	err := q.QueryRow(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
@@ -178,7 +181,7 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
 		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised,
-		       COALESCE(taap.state = 'confirmed', FALSE) AS auto_pick,
+		       COALESCE(taap.state, '') AS auto_pick_state,
 		       COALESCE(lw.weight, 'normal')
 		FROM tool_accounts ta
 		LEFT JOIN launch_weights lw
@@ -199,7 +202,7 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 	`, ownerUserID, provider).Scan(
 		&ta.ID, &ta.OwnerUserID, &ta.Provider, &ta.Label, &ta.Type,
 		&billingTier, &billingTierOverride, &ta.BillingTierOverrideAt, &ta.PreferredTool,
-		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &ta.AutoPick, &ta.Weight,
+		&ta.Capabilities, &ta.Key, &ta.CreatedAt, &ta.ManualOnly, &ta.Suspended, &ta.ZDR, &ta.Supervised, &autoPickState, &ta.Weight,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -209,6 +212,7 @@ func (r *OrchestrationRepo) GetToolAccountByOwnerAndProvider(ctx context.Context
 	}
 	ta.BillingTier = domain.NormalizeBillingTier(domain.BillingTier(billingTier), ta.Type)
 	ta.BillingTierOverride = domain.BillingTier(strings.ToLower(strings.TrimSpace(billingTierOverride)))
+	ta.AutoPick = domain.EffectiveAutoPick(autoPickState, domain.EffectiveAccountBillingTier(ta))
 	return ta, nil
 }
 

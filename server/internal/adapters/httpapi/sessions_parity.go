@@ -2404,25 +2404,29 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 		// Load tool_accounts, quotas, manual_only, suspended, and auto_pick choices, and aliases.
 		manualOnlyIDs := make(map[int64]bool)
 		suspendedIDs := make(map[int64]bool)
-		autoPickIDs := make(map[int64]bool)
+		autoPickStates := make(map[int64]string)
 		if moRows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT tac.tool_account_id, tac.kind
+			SELECT tac.tool_account_id, tac.kind, tac.state
 			FROM tool_account_choices tac
 			JOIN tool_accounts ta ON ta.id = tac.tool_account_id
-			WHERE tac.kind IN ('manual_only', 'suspended', 'auto_pick') AND tac.state = 'confirmed'
+			WHERE tac.kind IN ('manual_only', 'suspended', 'auto_pick')
 			  AND ($1::boolean OR ta.owner_user_id = $2)
 		`, actor.PlatformAdmin, actor.UserID); err == nil {
 			for moRows.Next() {
 				var id int64
-				var kind string
-				if moRows.Scan(&id, &kind) == nil {
+				var kind, state string
+				if moRows.Scan(&id, &kind, &state) == nil {
 					switch kind {
 					case "suspended":
-						suspendedIDs[id] = true
+						if state == "confirmed" {
+							suspendedIDs[id] = true
+						}
 					case "auto_pick":
-						autoPickIDs[id] = true
+						autoPickStates[id] = state
 					default:
-						manualOnlyIDs[id] = true
+						if state == "confirmed" {
+							manualOnlyIDs[id] = true
+						}
 					}
 				}
 			}
@@ -2664,7 +2668,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						"plan":           planVal,
 						"manual_only":    manualOnlyIDs[id],
 						"suspended":      suspendedIDs[id],
-						"auto_pick":      autoPickIDs[id],
+						"auto_pick":      domain.EffectiveAutoPick(autoPickStates[id], effectiveTier),
 						"filling_known": domain.FillingKnown(domain.ToolAccount{ID: id, Provider: prov, Type: typ, Capabilities: capsRaw},
 							quotaWindows, rt.deps.Clock.Now().UTC()),
 						"zdr":               marksByAccount[id].ZDR.Wire(),
