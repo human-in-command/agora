@@ -26,6 +26,47 @@ type geminiTokens struct {
 	ContextAt string `json:"context_at,omitempty"`
 }
 
+// geminiStepTokens: the counters carried by one completed step of a turn,
+// as agy writes them in transcript.jsonl.
+type geminiStepTokens struct {
+	Input     int64
+	CacheRead int64
+	Output    int64
+}
+
+// transcriptStepTokens (pure): reads the tail of transcript.jsonl and returns
+// the counters of each step observed as a PLANNER_RESPONSE (indexed by
+// step_index), plus whether anything could be read at all. Steps without
+// counters contribute nothing.
+func transcriptStepTokens(queue string) (map[int]geminiStepTokens, bool) {
+	type transcriptLine struct {
+		StepIndex       *int   `json:"step_index"`
+		Type            string `json:"type"`
+		InputTokens     int64  `json:"input_tokens"`
+		CacheReadTokens int64  `json:"cache_read_tokens"`
+		OutputTokens    int64  `json:"output_tokens"`
+	}
+	out := map[int]geminiStepTokens{}
+	known := false
+	for _, raw := range strings.Split(queue, "\n") {
+		s := strings.TrimSpace(raw)
+		if !strings.HasPrefix(s, "{") || !strings.HasSuffix(s, "}") {
+			continue
+		}
+		var l transcriptLine
+		if json.Unmarshal([]byte(s), &l) != nil || l.StepIndex == nil || l.Type != "PLANNER_RESPONSE" {
+			continue
+		}
+		known = true
+		out[*l.StepIndex] = geminiStepTokens{
+			Input:     l.InputTokens,
+			CacheRead: l.CacheReadTokens,
+			Output:    l.OutputTokens,
+		}
+	}
+	return out, known
+}
+
 func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000000Z") }
 
 // saidReply: what the log says of a turn's reply.
@@ -314,16 +355,102 @@ func (a *Agent) ReadActivity(s *contract.LocalSession) (contract.Activity, bool,
 
 func (a *Agent) ReadActivityCondition(s *contract.LocalSession) string { return a.followedCondition(s) }
 
-// ReadTokens: contract.ReadsTokens — the total of the finished turns.
+// ReadTokens: contract.ReadsTokens — the confirmed total of finished turns
+// plus the counters of transcript steps still in flight (step_index above the
+// confirmed floor), accumulated across reads: confirmed + inFlight(steps >
+// floor). At the return of session/prompt, confirmed += resp.Usage and the
+// floor jumps to the last step (reconciles thoughtTokens / cache_write, no
+// derivation from usage_update). The per-counter reportedFloor guarantees the
+// result never decreases (rule 5), even if the transcript is truncated or a
+// turn outgrows the 128 KiB read tail. The transcript is read outside a.mu:
+// snapshot under the lock, disk I/O unlocked, reconcile under the lock.
 func (a *Agent) ReadTokens(s *contract.LocalSession) (*contract.Tokens, error) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	c := a.convs[s.Key]
-	if c == nil || c.Tokens == nil {
+	if c == nil {
+		a.mu.Unlock()
 		return nil, nil
 	}
-	t := c.Tokens
-	return &contract.Tokens{Input: t.Input, Output: t.Output, CacheRead: t.CacheRead, CacheWrite: t.CacheWrite}, nil
+	conv := c.Conversation
+	a.mu.Unlock()
+
+	var observed map[int]geminiStepTokens
+	if conv != "" {
+		if path := a.transcriptPath(conv); path != "" {
+			observed, _ = transcriptStepTokens(readQueue(path, 128<<10))
+		}
+	}
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	// Start from the confirmed totals (from finished turns).
+	var t contract.Tokens
+	if c.Tokens != nil {
+		t.Input = c.Tokens.Input
+		t.Output = c.Tokens.Output
+		t.CacheRead = c.Tokens.CacheRead
+		t.CacheWrite = c.Tokens.CacheWrite
+	}
+	// Confirmed floor: the last step already reflected in the totals above.
+	floor := -1
+	switch {
+	case c.LastConfirmedStep != nil:
+		floor = *c.LastConfirmedStep
+	case c.Tokens != nil && c.Tokens.Turns > 0:
+		// Session persisted before incremental reading: the totals already
+		// include every finished turn, so the historical transcript must not
+		// be re-counted as in flight. Floor = end of the last turn if known,
+		// else the last step currently in the transcript (beginACPTurn
+		// persists a stepBefore baseline when the next turn starts).
+		if c.TurnEndStep != nil {
+			floor = *c.TurnEndStep
+		} else if c.Conversation == conv {
+			for step := range observed {
+				if step > floor {
+					floor = step
+				}
+			}
+		}
+	}
+	// Merge the newly observed steps into the accumulator (same conversation
+	// only: a re-attach during the unlocked read discards this round's merge).
+	if c.Conversation == conv && len(observed) > 0 {
+		if c.inFlightSteps == nil {
+			c.inFlightSteps = map[int]geminiStepTokens{}
+		}
+		for step, tk := range observed {
+			if step > floor {
+				c.inFlightSteps[step] = tk
+			}
+		}
+	}
+	for step, tk := range c.inFlightSteps {
+		if step > floor {
+			t.Input += tk.Input
+			t.Output += tk.Output
+			t.CacheRead += tk.CacheRead
+		}
+	}
+	// Monotone floor: never report less than a previous read.
+	if t.Input < c.reportedFloor.Input {
+		t.Input = c.reportedFloor.Input
+	}
+	if t.Output < c.reportedFloor.Output {
+		t.Output = c.reportedFloor.Output
+	}
+	if t.CacheRead < c.reportedFloor.CacheRead {
+		t.CacheRead = c.reportedFloor.CacheRead
+	}
+	if t.CacheWrite < c.reportedFloor.CacheWrite {
+		t.CacheWrite = c.reportedFloor.CacheWrite
+	}
+	c.reportedFloor = t
+	// Nothing counted yet (no confirmed totals, no live step counters): nothing
+	// to report (nil), as before the incremental reading.
+	if c.Tokens == nil && t.Input == 0 && t.Output == 0 && t.CacheRead == 0 && t.CacheWrite == 0 {
+		return nil, nil
+	}
+	return &t, nil
 }
 
 func (a *Agent) ReadTokensCondition(s *contract.LocalSession) string { return a.followedCondition(s) }

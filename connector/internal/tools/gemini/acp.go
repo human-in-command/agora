@@ -1102,8 +1102,18 @@ func (a *Agent) noteACPContext(c *conversation, used int64) {
 }
 
 // noteACPTokens: adds the tokens consumed by a finished `session/prompt`
-// (already a per-turn delta in `agy acp`) and persists the state.
+// (already a per-turn delta in `agy acp`) and persists the state. The last
+// transcript step is read outside a.mu (snapshot, disk I/O, reconcile).
 func (a *Agent) noteACPTokens(c *conversation, u *acpPromptUsage) {
+	a.mu.Lock()
+	conv := c.Conversation
+	a.mu.Unlock()
+
+	lastStep := -1
+	if conv != "" {
+		lastStep = a.lastTranscriptStep(conv)
+	}
+
 	a.mu.Lock()
 	if c.Tokens == nil {
 		c.Tokens = &geminiTokens{}
@@ -1114,6 +1124,23 @@ func (a *Agent) noteACPTokens(c *conversation, u *acpPromptUsage) {
 		c.Tokens.CacheRead += u.CachedReadTokens
 		c.Tokens.CacheWrite += u.CachedWriteTokens
 		c.Tokens.Turns++
+	}
+	// Reconcile: the per-turn usage confirms all steps of the turn already
+	// reported live through transcript.jsonl; accumulated steps at or below
+	// the confirmed floor leave the accumulator (each token counted once).
+	if c.Conversation == conv && lastStep >= 0 {
+		if c.LastConfirmedStep == nil || *c.LastConfirmedStep < lastStep {
+			c.LastConfirmedStep = &lastStep
+		}
+		floor := -1
+		if c.LastConfirmedStep != nil {
+			floor = *c.LastConfirmedStep
+		}
+		for step := range c.inFlightSteps {
+			if step <= floor {
+				delete(c.inFlightSteps, step)
+			}
+		}
 	}
 	if c.acp != nil {
 		if used, at := c.acp.LastContext(); used > 0 {
@@ -1165,6 +1192,14 @@ func (a *Agent) beginACPTurn(c *conversation, promptID int64, first bool, ids []
 		c.lastACPPromptID = promptID
 	}
 	c.acpStepBefore = stepBefore
+	// Pre-upgrade baseline: a session that already has confirmed turns but no
+	// confirmed step floor must not re-count its historical transcript as in
+	// flight; stepBefore (observed just before this prompt) becomes that
+	// floor (persisted below with the turn state).
+	if c.LastConfirmedStep == nil && c.Tokens != nil && c.Tokens.Turns > 0 && stepBefore >= 0 {
+		sb := stepBefore
+		c.LastConfirmedStep = &sb
+	}
 	c.TurnSince = nowISO()
 	c.acpMessages = append([]string(nil), ids...)
 	if c.ACPRelay != nil {
