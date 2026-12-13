@@ -206,13 +206,20 @@ export function shownWindows(cs) {
 }
 
 /**
- * The primary scope of a provider: account-wide (`""`) when present, otherwise the first
+ * The primary scope of a provider: an explicit `primary_scope` declared on an account when
+ * present in `shownWindows`, otherwise account-wide (`""`) when present, otherwise the first
  * scope in canonical `SCOPE_ORDER` (e.g. `gemini` before `claude-gpt`). Secondary scopes
- * remain visible in the card breakdown and detail sheet, without masking the primary quota.
+ * remain visible in the detail sheet, without masking the primary quota.
  */
 export function mainScope(cs) {
   const { groupes } = shownWindows(cs);
-  return groupes.length ? groupes[0].scope : '';
+  if (!groupes.length) return '';
+  const explicit = (cs || []).map((c) => c && c.primary_scope).find((s) => s != null && String(s).trim() !== '');
+  if (explicit != null) {
+    const norm = normalizeScope(explicit);
+    if (groupes.some((g) => normalizeScope(g.scope) === norm)) return norm;
+  }
+  return groupes[0].scope;
 }
 
 /**
@@ -939,6 +946,89 @@ export function levelTier(q, stale = false) {
   if (stale) return 'stale';
   if (!q || q.unit === 'amount') return 'open';
   return quotaTier(quotaPercent(q), false);
+}
+
+/**
+ * Whether a primary short window (`5h`) is in tension (`>= 85%`, i.e. `warn`, `crit`, or
+ * `blocked`) and should trigger its independent rail/footer/chip alert without tinting
+ * the primary long window.
+ */
+export function isShortWindowTension(shortWin, stale = false) {
+  if (!shortWin || stale) return false;
+  const tier = levelTier(shortWin, false);
+  return tier === 'warn' || tier === 'crit' || tier === 'blocked';
+}
+
+/** Numeric rank of a quota window's duration (`5h` < `day` < `week` < `cycle`/`month`). */
+export function windowLengthRank(win) {
+  return WINDOW_LENGTH_RANK[String(win || '').trim().toLowerCase()] || 0;
+}
+
+/**
+ * Partitions a provider's scope-grouped quotas into:
+ * - `primaryScope`: resolved normalized primary scope (`""` first, then canonical `SCOPE_ORDER`,
+ *   or an explicit `primaryScope` when present in `groups`),
+ * - `primaryGroup`: the primary `{ scope, quotas }` group (or null),
+ * - `longWindow`: the longest window of the primary scope (`week`, `cycle`, `month`, `day`, or
+ *   `5h` when it is the only window) — drives the main percentage, primary 6 px bar, tile tint,
+ *   and detail popover global status badge,
+ * - `shortWindow`: the `5h` window of the primary scope when distinct from `longWindow` (else
+ *   null) — drives only the slim 3.5 px rail underneath and its independent alert at >= 85%,
+ * - `secondaryPools`: all other scope groups in canonical order — never merged into the primary
+ *   bar or tile tint, signaled on the tile by a neutral `+N` pill.
+ */
+export function partitionProviderQuotas(groups, primaryScope = null) {
+  if (!Array.isArray(groups) || !groups.length) {
+    return {
+      primaryScope: '',
+      primaryGroup: null,
+      longWindow: null,
+      shortWindow: null,
+      secondaryPools: [],
+    };
+  }
+  const normalized = groups
+    .filter((g) => g && Array.isArray(g.quotas) && g.quotas.length > 0)
+    .map((g) => ({ scope: normalizeScope(g.scope), quotas: g.quotas }));
+  if (!normalized.length) {
+    return {
+      primaryScope: '',
+      primaryGroup: null,
+      longWindow: null,
+      shortWindow: null,
+      secondaryPools: [],
+    };
+  }
+  const ordered = [...normalized].sort((a, b) => {
+    const r = scopeRank(a.scope) - scopeRank(b.scope);
+    return r !== 0 ? r : a.scope.localeCompare(b.scope);
+  });
+
+  let primaryGroup = null;
+  if (primaryScope != null) {
+    const wanted = normalizeScope(primaryScope);
+    primaryGroup = ordered.find((g) => g.scope === wanted) || null;
+  }
+  if (!primaryGroup) {
+    primaryGroup = ordered[0];
+  }
+
+  const primaryQuotas = primaryGroup.quotas;
+  const longWin = longestQuota(primaryQuotas) || primaryQuotas[0] || null;
+  const fiveHour = primaryQuotas.find((q) => q && String(q.window || '').trim().toLowerCase() === '5h') || null;
+  const shortWin = fiveHour && longWin && fiveHour !== longWin
+    && String(longWin.window || '').trim().toLowerCase() !== '5h'
+    ? fiveHour
+    : null;
+  const secondaryPools = ordered.filter((g) => g !== primaryGroup);
+
+  return {
+    primaryScope: primaryGroup.scope,
+    primaryGroup,
+    longWindow: longWin,
+    shortWindow: shortWin,
+    secondaryPools,
+  };
 }
 
 /**

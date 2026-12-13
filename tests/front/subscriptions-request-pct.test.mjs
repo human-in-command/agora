@@ -159,8 +159,7 @@ test('plans.js and subscriptions.js format request quotas generically via quotaD
 
   assert.doesNotMatch(plansSrc, /isFreeRequests/);
   assert.doesNotMatch(plansSrc, /fmtFreeRequests/);
-  assert.match(plansSrc, /quotaDisplay\(item\.binding,\s*\{\s*style:\s*'tight'\s*\}\)\.main/);
-  assert.match(plansSrc, /quotaDisplay\(item\.longest,\s*\{\s*style:\s*'tight'\s*\}\)\.main/);
+  assert.match(plansSrc, /quotaDisplay\(item\.longWindow,\s*\{\s*style:\s*'tight'\s*\}\)\.main/);
   assert.match(plansSrc, /quotaDisplay\(q,\s*\{\s*style:\s*'compact'\s*\}\)/);
   assert.match(plansSrc, /dayCurveHeading\(item\.dayRequests\)/);
 
