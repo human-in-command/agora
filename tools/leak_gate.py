@@ -3,6 +3,7 @@
 
     python3 tools/leak_gate.py check [--rev REV | --range A..B] [--ci] [--terms FILE]
     python3 tools/leak_gate.py pre-push [REMOTE [URL]]
+    python3 tools/leak_gate.py commit-msg FILE [--ci] [--terms FILE]
     python3 tools/leak_gate.py install-hook [--force]
 
 Checks every blob added or modified by pushed commits (plus commit author, committer, and message),
@@ -18,6 +19,8 @@ a full tree (`check --rev`), or a commit range (`check --range`).
    - Secret and LAN patterns (private keys, GitHub tokens, AWS keys, long Bearer secrets,
      every RFC1918 range and IPv6 unique local fc00::/7 addresses, numbered internal
      thread/message references).
+   - Commit-message-only rules: reject `Co-Authored-By:` trailers (case-insensitive) in
+     commit messages without affecting file blobs.
 2. Machine identity (outside `--ci`):
    - Current OS username (len >= 4, checked in paths and files), home directory path, and hostname
      (len >= 4 and not `localhost`), detected at runtime and never stored.
@@ -73,6 +76,15 @@ THREAD_REFS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("thread reference", re.compile(r"\bfils?\s+(?:n°\s*)?[1-9]\d{3,}\b", re.IGNORECASE)),
     ("message reference", re.compile(r"\bmsgs?\s*(?:n°\s*)?[1-9]\d{4,}\b", re.IGNORECASE)),
 )
+
+# Commit-message-only patterns (never applied to file blobs so code, tests, and docs
+# mentioning these rules are not blocked).
+COMMIT_MESSAGE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("co-authored-by-trailer", re.compile(r"^\s*co-authored-by\s*:", re.IGNORECASE | re.MULTILINE)),
+)
+
+# Git scissors line inserted by `git commit -v` (everything from this line onward is ignored).
+COMMIT_MSG_SCISSORS_RE = re.compile(r"^#\s*-+\s*>8\s*-+\s*$")
 
 FORBIDDEN_FILES: tuple[str, ...] = (
     "*.db",
@@ -340,6 +352,32 @@ def check_blob(
     return out
 
 
+def strip_commit_msg_comments(text: str) -> str:
+    """Strip git comment lines (`#...`) and everything from the scissors line (`>8`) onward."""
+    kept: list[str] = []
+    for line in text.splitlines():
+        if COMMIT_MSG_SCISSORS_RE.match(line):
+            break
+        if line.startswith("#"):
+            continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
+def check_commit_message(
+    message: str,
+    bl: Blacklist | None = None,
+) -> list[str]:
+    """Return sorted unique finding categories for a commit message."""
+    found: set[str] = set()
+    for line in (message or "").splitlines() or [""]:
+        found |= check_line(line, bl, metadata=True)
+        for label, rx in COMMIT_MESSAGE_PATTERNS:
+            if rx.search(line):
+                found.add(label)
+    return sorted(found)
+
+
 def check_commit(
     sha: str,
     fields: list[tuple[str, str]],
@@ -349,9 +387,33 @@ def check_commit(
     del sha
     out: list[tuple[str, str]] = []
     for field, value in fields:
-        for line in (value or "").splitlines() or [""]:
-            out += [(field, c) for c in sorted(check_line(line, bl, metadata=True))]
+        if field == "message":
+            out += [(field, c) for c in check_commit_message(value, bl)]
+        else:
+            for line in (value or "").splitlines() or [""]:
+                out += [(field, c) for c in sorted(check_line(line, bl, metadata=True))]
     return sorted(set(out))
+
+
+def run_commit_msg(path: str, say, bl: Blacklist | None = None) -> int:
+    """Check a commit message file (as passed to git's `commit-msg` hook)."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            raw = fh.read()
+    except OSError as err:
+        say(f"leak gate: cannot read commit message file ({path}): {err}")
+        return 2
+    cleaned = strip_commit_msg_comments(raw)
+    findings = check_commit_message(cleaned, bl)
+    if findings:
+        say(f"leak gate: commit message blocked ({len(findings)} finding(s)):")
+        for cat in findings:
+            if cat == "co-authored-by-trailer":
+                say("  commit-msg [co-authored-by-trailer]: remove Co-Authored-By trailers from the commit message")
+            else:
+                say(f"  commit-msg [{cat}]")
+        return 1
+    return 0
 
 
 def read_terms(text: str) -> list[tuple[str, re.Pattern[str], bool]]:
@@ -582,25 +644,45 @@ if command -v python3 >/dev/null 2>&1; then py=python3; else py=python; fi
 exec "$py" "$root/tools/leak_gate.py" pre-push "$@"
 """
 
+COMMIT_MSG_HOOK = """#!/bin/sh
+# Installed by tools/leak_gate.py install-hook: block commits with forbidden trailers or leaks.
+if [ "${AGORA_SKIP_LEAK_GATE:-}" = "1" ]; then
+  echo "commit-msg: leak gate skipped (AGORA_SKIP_LEAK_GATE=1)" >&2
+  exit 0
+fi
+root=$(git rev-parse --show-toplevel) || exit 2
+if command -v python3 >/dev/null 2>&1; then py=python3; else py=python; fi
+exec "$py" "$root/tools/leak_gate.py" commit-msg "$1"
+"""
+
+MANAGED_HOOKS: tuple[tuple[str, str], ...] = (
+    ("pre-push", HOOK),
+    ("commit-msg", COMMIT_MSG_HOOK),
+)
+
 
 def install_hook(root: str, force: bool, say) -> int:
     hooks = git(root, "rev-parse", "--git-path", "hooks").decode().strip()
     hooks = hooks if os.path.isabs(hooks) else os.path.join(root, hooks)
-    path = os.path.join(hooks, "pre-push")
-    if os.path.exists(path):
-        with open(path, encoding="utf-8", errors="replace") as fh:
-            current = fh.read()
-        if current == HOOK:
-            say(f"leak gate: hook already installed ({path})")
-            return 0
-        if not force:
-            say(f"leak gate: {path} exists and is not this hook; pass --force to replace it")
-            return 2
     os.makedirs(hooks, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
-        fh.write(HOOK)
-    os.chmod(path, 0o755)
-    say(f"leak gate: hook installed ({path})")
+    to_write: list[tuple[str, str]] = []
+    for name, content in MANAGED_HOOKS:
+        path = os.path.join(hooks, name)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                current = fh.read()
+            if current == content:
+                say(f"leak gate: hook already installed ({path})")
+                continue
+            if not force:
+                say(f"leak gate: {path} exists and is not this hook; pass --force to replace it")
+                return 2
+        to_write.append((path, content))
+    for path, content in to_write:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.chmod(path, 0o755)
+        say(f"leak gate: hook installed ({path})")
     return 0
 
 
@@ -635,6 +717,20 @@ def main(argv: list[str] | None = None) -> int:
         else:
             sub_parser.add_argument("remote", nargs="?", default=None)
             sub_parser.add_argument("url", nargs="?", default=None)
+    commit_msg_parser = sub.add_parser("commit-msg")
+    commit_msg_parser.add_argument(
+        "file",
+        help="path to the commit message file (as passed by git commit-msg hook)",
+    )
+    commit_msg_parser.add_argument(
+        "--ci",
+        action="store_true",
+        help="generic rules only (no machine identity, no default personal terms)",
+    )
+    commit_msg_parser.add_argument(
+        "--terms",
+        help="personal terms file (default: $AGORA_PERSONAL_TERMS_FILE or ~/.config/agora-publication/personal-terms.txt)",
+    )
     install_parser = sub.add_parser("install-hook")
     install_parser.add_argument("--force", action="store_true")
 
@@ -642,6 +738,10 @@ def main(argv: list[str] | None = None) -> int:
 
     def say(text: str) -> None:
         print(text, file=sys.stderr)
+
+    if args.action == "commit-msg":
+        bl = build_blacklist(ci=True, terms_arg=args.terms, say=say) if args.terms else None
+        return run_commit_msg(args.file, say, bl)
 
     root = subprocess.run(
         ["git", "rev-parse", "--show-toplevel"],
