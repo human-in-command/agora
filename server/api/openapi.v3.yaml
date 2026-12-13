@@ -21875,6 +21875,10 @@ components:
                     tokens: {}
               cache_read: {}
               cache_write: {}
+              context_max:
+                description: Maximum context window size of the session from session_metrics, when known
+              context_used:
+                description: Current context window usage of the session from session_metrics, when known
               ended_at: {}
               engine: {}
               id: {}

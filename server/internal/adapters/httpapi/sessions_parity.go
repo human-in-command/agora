@@ -1086,22 +1086,24 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		requests int64
 	}
 	type usageSessRow struct {
-		id        int64
-		role      string
-		agent     string
-		agentType string
-		machine   string
-		repo      string
-		adapter   string
-		model     *string
-		reasoning *string
-		startedAt time.Time
-		endedAt   *time.Time
-		inTok     int64
-		outTok    int64
-		crTok     int64
-		cwTok     int64
-		requests  int64
+		id          int64
+		role        string
+		agent       string
+		agentType   string
+		machine     string
+		repo        string
+		adapter     string
+		model       *string
+		reasoning   *string
+		startedAt   time.Time
+		endedAt     *time.Time
+		contextUsed *int
+		contextMax  *int
+		inTok       int64
+		outTok      int64
+		crTok       int64
+		cwTok       int64
+		requests    int64
 	}
 	type launchInfo struct {
 		launcher string
@@ -1148,6 +1150,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			       COALESCE(NULLIF(a.repo, ''), '?'),
 			       COALESCE(NULLIF(s.adapter, ''), a.agent_type),
 			       s.model, s.reasoning, s.started_at, s.ended_at,
+			       sm.context_used, sm.context_max,
 			       COALESCE(SUM(am.input_tokens), 0),
 			       COALESCE(SUM(am.output_tokens), 0),
 			       COALESCE(SUM(am.cache_read_tokens), 0),
@@ -1156,17 +1159,19 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			FROM sessions s
 			JOIN agents a ON a.id = s.agent_id
 			JOIN machines m ON m.id = a.machine_id
+			LEFT JOIN session_metrics sm ON sm.session_id = s.id
 			LEFT JOIN activity_minutes am ON am.session_id = s.id AND am.minute >= $2
 			WHERE m.owner_user_id = $1
 			  AND a.agent_type NOT IN ('human', 'humain')
 			  AND (s.ended_at IS NULL OR am.session_id IS NOT NULL)
-			GROUP BY s.id, a.id, m.id
+			GROUP BY s.id, a.id, m.id, sm.context_used, sm.context_max
 		`, actor.UserID, since); err == nil {
 			for rows.Next() {
 				var r usageSessRow
 				if rows.Scan(
 					&r.id, &r.role, &r.agent, &r.agentType, &r.machine, &r.repo, &r.adapter,
 					&r.model, &r.reasoning, &r.startedAt, &r.endedAt,
+					&r.contextUsed, &r.contextMax,
 					&r.inTok, &r.outTok, &r.crTok, &r.cwTok, &r.requests,
 				) == nil {
 					rawList = append(rawList, r)
@@ -1367,6 +1372,8 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				"output":         r.outTok,
 				"cache_read":     r.crTok,
 				"cache_write":    r.cwTok,
+				"context_used":   r.contextUsed,
+				"context_max":    r.contextMax,
 				"requests":       r.requests,
 				"open":           isOpen,
 				"started_at":     r.startedAt.UTC().Format(time.RFC3339Nano),

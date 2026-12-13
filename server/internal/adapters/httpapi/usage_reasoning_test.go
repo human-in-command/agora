@@ -242,6 +242,19 @@ func TestUIUsageReasoningBreakdownIntegration(t *testing.T) {
 		t.Fatalf("seed legacy minute: %v", err)
 	}
 
+	// Seed session_metrics for session 1 only to verify LEFT JOIN exposes
+	// context_used / context_max when present and null when absent (#473).
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO session_metrics (session_id, context_used, context_max, measured_at)
+		VALUES ($1, 120000, 200000, $2)
+		ON CONFLICT (session_id) DO UPDATE
+		SET context_used = EXCLUDED.context_used,
+		    context_max = EXCLUDED.context_max,
+		    measured_at = EXCLUDED.measured_at
+	`, sess1ID, clk.Now().UTC()); err != nil {
+		t.Fatalf("seed session_metrics: %v", err)
+	}
+
 	// Query GET /api/v3/ui/usage?window=1h and check per-session reasoning,
 	// by_reasoning slices, legacy fallback, and model x reasoning breakdown.
 	resp, usageOut := doReq(http.MethodGet, "/api/v3/ui/usage?window=1h", nil, opCookie, nil)
@@ -264,6 +277,12 @@ func TestUIUsageReasoningBreakdownIntegration(t *testing.T) {
 	if s1["reasoning"] != "high" {
 		t.Fatalf("session 1 current reasoning = %v, want high", s1["reasoning"])
 	}
+	if got, ok := s1["context_used"].(float64); !ok || int64(got) != 120000 {
+		t.Fatalf("session 1 context_used = %v, want 120000", s1["context_used"])
+	}
+	if got, ok := s1["context_max"].(float64); !ok || int64(got) != 200000 {
+		t.Fatalf("session 1 context_max = %v, want 200000", s1["context_max"])
+	}
 	s1Slices, _ := s1["by_reasoning"].([]any)
 	if len(s1Slices) != 2 {
 		t.Fatalf("session 1 expected 2 by_reasoning slices, got %v", s1Slices)
@@ -280,6 +299,12 @@ func TestUIUsageReasoningBreakdownIntegration(t *testing.T) {
 	s2 := byID[sess2ID]
 	if s2["reasoning"] != "low" {
 		t.Fatalf("session 2 reasoning = %v, want low", s2["reasoning"])
+	}
+	if s2["context_used"] != nil {
+		t.Fatalf("session 2 context_used = %v, want nil", s2["context_used"])
+	}
+	if s2["context_max"] != nil {
+		t.Fatalf("session 2 context_max = %v, want nil", s2["context_max"])
 	}
 	s2Slices, _ := s2["by_reasoning"].([]any)
 	if len(s2Slices) != 1 {
