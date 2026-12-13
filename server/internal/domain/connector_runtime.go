@@ -61,6 +61,7 @@ type ActivityMinuteRecord struct {
 	CacheReadTokens  int64
 	CacheWriteTokens int64
 	Requests         int
+	Reasoning        string
 }
 
 // ServedWelcome stores the exact welcome sheet rendered and delivered to a session.

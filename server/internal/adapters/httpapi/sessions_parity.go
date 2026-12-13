@@ -1092,8 +1092,8 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 	engines := make(map[string]int64)
 	repoAgg := make(map[string]*usageAgg)
 	threadAgg := make(map[int64]*usageAgg)
-	modelAgg := make(map[string]*usageAgg)
 	launcherAgg := make(map[string]*usageAgg)
+	modelInputs := make([]domain.UsageSessionModelInput, 0)
 	repoSlots := make(map[string]int)
 	threadSubjects := make(map[int64]string)
 
@@ -1102,7 +1102,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		sumTokens, sumIn, sumOut int64
 		sumCR, sumCW, sumReq     int64
 	)
-	bars := make(map[int64][][5]int64)
+	samples := make(map[int64][]domain.UsageMinuteSample)
 	var measuredSince *time.Time
 
 	if rt.deps.DB != nil {
@@ -1217,7 +1217,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		bars, measuredSince = rt.loadUsageBars(r.Context(), sessionIDs, since, win)
+		samples, measuredSince = rt.loadUsageSamples(r.Context(), sessionIDs, since, win)
 		sessionSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, sessionIDs)
 		levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
 		// Space filter: sessions outside the selected space are absent from the rows and
@@ -1299,11 +1299,21 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			}
 
 			addAgg(repoAgg, r.repo, tok, r.requests)
-			modelKey := "?"
-			if r.model != nil && strings.TrimSpace(*r.model) != "" {
-				modelKey = strings.TrimSpace(*r.model)
+			modelStr := ""
+			if r.model != nil {
+				modelStr = strings.TrimSpace(*r.model)
 			}
-			addAgg(modelAgg, modelKey, tok, r.requests)
+			rawReasoning := effortStringFromVal(r.reasoning)
+			sessReasoning := domain.EffectiveMinuteReasoning("", rawReasoning, modelStr)
+			sessSlices := domain.BuildSessionReasoningSlices(samples[r.id], rawReasoning, modelStr)
+			sessBars := domain.MergeUsageBars(samples[r.id])
+			modelInputs = append(modelInputs, domain.UsageSessionModelInput{
+				Model:            modelStr,
+				SessionReasoning: rawReasoning,
+				Slices:           sessSlices,
+				TotalTokens:      tok,
+				TotalRequests:    r.requests,
+			})
 
 			sessionsOut = append(sessionsOut, map[string]any{
 				"id":             r.id,
@@ -1314,7 +1324,9 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				"spaces":         nonNilStrings(sessionSpaces[r.id].Keys),
 				"all_spaces":     sessionSpaces[r.id].AllSpaces,
 				"model":          r.model,
-				"level":          resolvedSessionLevelVal(r.adapter, r.model, effortStringFromVal(r.reasoning), levelOverrides),
+				"reasoning":      nullableString(sessReasoning),
+				"by_reasoning":   sessSlices,
+				"level":          resolvedSessionLevelVal(r.adapter, r.model, rawReasoning, levelOverrides),
 				"engine":         eng,
 				"provider":       usageProvider(r.agentType, r.adapter),
 				"launcher":       launcherVal,
@@ -1329,7 +1341,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 				"open":           isOpen,
 				"started_at":     r.startedAt.UTC().Format(time.RFC3339Nano),
 				"ended_at":       nullableTime(r.endedAt),
-				"bars":           nonNilBars(bars[r.id]),
+				"bars":           sessBars,
 			})
 		}
 	}
@@ -1405,6 +1417,19 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	modelBreakdown := domain.BuildModelReasoningBreakdown(modelInputs, maxUsageGroups)
+	modelsOut := make([]map[string]any, 0, len(modelBreakdown))
+	for _, mb := range modelBreakdown {
+		modelsOut = append(modelsOut, map[string]any{
+			"name":      mb.Name,
+			"reasoning": nullableString(mb.Reasoning),
+			"sessions":  mb.Sessions,
+			"tokens":    mb.Tokens,
+			"requests":  mb.Requests,
+			"color":     nil,
+		})
+	}
+
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"totals": map[string]any{
 			"sessions":    len(sessionsOut),
@@ -1420,7 +1445,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		"sessions":     sessionsOut,
 		"repositories": buildNamedGroups(repoAgg, true),
 		"threads":      threadsOut,
-		"models":       buildNamedGroups(modelAgg, false),
+		"models":       modelsOut,
 		"launchers":    buildNamedGroups(launcherAgg, false),
 		"now":          now.Format(time.RFC3339Nano),
 		"window":       win.Name,
@@ -1441,47 +1466,43 @@ func usageProvider(agentType, adapter string) string {
 	return domain.ProviderOfTool(adapter)
 }
 
-func nonNilBars(b [][5]int64) [][5]int64 {
-	if b == nil {
-		return [][5]int64{}
-	}
-	return b
-}
-
-// loadUsageBars sums each session's tokens per bar of the window's chart:
-// [bar, input, output, cache read, cache write], the empty bars left out. It also returns
-// the oldest minute still kept, for any session.
-func (rt *Router) loadUsageBars(ctx context.Context, sessionIDs []int64, since time.Time, win domain.UsageWindow) (map[int64][][5]int64, *time.Time) {
-	bars := make(map[int64][][5]int64)
+// loadUsageSamples sums each session's tokens and requests per (bar, reasoning)
+// bucket of the window's chart. It also returns the oldest minute still kept,
+// for any session.
+func (rt *Router) loadUsageSamples(ctx context.Context, sessionIDs []int64, since time.Time, win domain.UsageWindow) (map[int64][]domain.UsageMinuteSample, *time.Time) {
+	samples := make(map[int64][]domain.UsageMinuteSample)
 	var oldest *time.Time
 	if err := rt.deps.DB.QueryRow(ctx, `SELECT min(minute) FROM activity_minutes`).Scan(&oldest); err != nil {
 		oldest = nil
 	}
 	if len(sessionIDs) == 0 {
-		return bars, oldest
+		return samples, oldest
 	}
 	rows, err := rt.deps.DB.Query(ctx, `
 		SELECT session_id, LEAST(FLOOR(EXTRACT(EPOCH FROM minute - $2) / $3)::bigint, $4) AS bar,
+		       COALESCE(reasoning, ''),
 		       SUM(input_tokens)::bigint, SUM(output_tokens)::bigint,
-		       SUM(cache_read_tokens)::bigint, SUM(cache_write_tokens)::bigint
+		       SUM(cache_read_tokens)::bigint, SUM(cache_write_tokens)::bigint,
+		       SUM(requests)::bigint
 		FROM activity_minutes
 		WHERE minute >= $2 AND session_id = ANY($1::bigint[])
-		GROUP BY session_id, bar
+		GROUP BY session_id, bar, COALESCE(reasoning, '')
 		HAVING SUM(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens) > 0
-		ORDER BY session_id, bar
+		    OR SUM(requests) > 0
+		ORDER BY session_id, bar, COALESCE(reasoning, '')
 	`, sessionIDs, since, win.Step.Seconds(), int64(win.Bars()-1))
 	if err != nil {
-		return bars, oldest
+		return samples, oldest
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
-		var b [5]int64
-		if rows.Scan(&id, &b[0], &b[1], &b[2], &b[3], &b[4]) == nil {
-			bars[id] = append(bars[id], b)
+		var s domain.UsageMinuteSample
+		if rows.Scan(&id, &s.Bar, &s.Reasoning, &s.Input, &s.Output, &s.CacheRead, &s.CacheWrite, &s.Requests) == nil {
+			samples[id] = append(samples[id], s)
 		}
 	}
-	return bars, oldest
+	return samples, oldest
 }
 
 func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Request) {

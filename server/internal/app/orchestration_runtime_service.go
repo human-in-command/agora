@@ -2128,7 +2128,9 @@ func (s *OrchestrationService) PutConnectorActivity(
 					}
 					delta = computeTokenDelta(base, w.curr)
 				}
-				lines = append(lines, buildActivityMinuteRecords(it.SessionID, minute, w.workByMin, delta)...)
+				g := guards[it.SessionID]
+				minuteReasoning := domain.EffectiveMinuteReasoning("", g.Reasoning, g.Model)
+				lines = append(lines, buildActivityMinuteRecords(it.SessionID, minute, w.workByMin, delta, minuteReasoning)...)
 				if w.hasTokens {
 					tNow := now
 					mrecs = append(mrecs, domain.SessionMetricRecord{
@@ -2276,7 +2278,9 @@ func buildActivityMinuteRecords(
 	nowMinute time.Time,
 	workByMin map[time.Time]int,
 	delta *domain.SessionTokenBaseline,
+	reasoning string,
 ) []domain.ActivityMinuteRecord {
+	normReasoning := domain.NormalizeUsageReasoning(reasoning)
 	byMin := make(map[time.Time]*domain.ActivityMinuteRecord, len(workByMin)+1)
 	for m, sec := range workByMin {
 		if sec <= 0 {
@@ -2287,6 +2291,7 @@ func buildActivityMinuteRecords(
 			SessionID:      sessionID,
 			Minute:         mt,
 			WorkingSeconds: sec,
+			Reasoning:      normReasoning,
 		}
 	}
 	if delta != nil {
@@ -2301,6 +2306,7 @@ func buildActivityMinuteRecords(
 				rec = &domain.ActivityMinuteRecord{
 					SessionID: sessionID,
 					Minute:    mt,
+					Reasoning: normReasoning,
 				}
 				byMin[mt] = rec
 			}

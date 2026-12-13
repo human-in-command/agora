@@ -21714,6 +21714,7 @@ components:
         color: {}
         id: {}
         name: {}
+        reasoning: {}
         requests: {}
         sessions: {}
         subject: {}
@@ -21747,6 +21748,23 @@ components:
                 type: array
                 items:
                   type: array
+              by_reasoning:
+                description: Per-reasoning breakdown of the session usage in the window
+                type: array
+                items:
+                  type: object
+                  properties:
+                    bars:
+                      type: array
+                      items:
+                        type: array
+                    cache_read: {}
+                    cache_write: {}
+                    input: {}
+                    output: {}
+                    reasoning: {}
+                    requests: {}
+                    tokens: {}
               cache_read: {}
               cache_write: {}
               ended_at: {}
@@ -21754,11 +21772,13 @@ components:
               id: {}
               input: {}
               launcher: {}
+              level: {}
               machine: {}
               model: {}
               open: {}
               output: {}
               provider: {}
+              reasoning: {}
               repository: {}
               requests: {}
               role: {}

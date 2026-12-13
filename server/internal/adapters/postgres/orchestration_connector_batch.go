@@ -180,21 +180,23 @@ func (r *OrchestrationRepo) UpsertActivityMinutesBatch(ctx context.Context, recs
 	work := make([]int32, n)
 	in, out, cr, cw := make([]int64, n), make([]int64, n), make([]int64, n), make([]int64, n)
 	req := make([]int32, n)
+	reasonings := make([]*string, n)
 	for i, rec := range recs {
 		ids[i] = rec.SessionID
 		minutes[i] = rec.Minute.UTC().Truncate(time.Minute)
 		work[i] = int32(rec.WorkingSeconds)
 		in[i], out[i], cr[i], cw[i] = rec.InputTokens, rec.OutputTokens, rec.CacheReadTokens, rec.CacheWriteTokens
 		req[i] = int32(rec.Requests)
+		reasonings[i] = textPtr(domain.NormalizeUsageReasoning(rec.Reasoning))
 	}
 	if _, err := q.Exec(ctx, `
 		INSERT INTO activity_minutes (
 			session_id, minute, working_seconds,
-			input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, requests
+			input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, requests, reasoning
 		)
 		SELECT * FROM unnest(
 			$1::bigint[], $2::timestamptz[], $3::int[],
-			$4::bigint[], $5::bigint[], $6::bigint[], $7::bigint[], $8::int[]
+			$4::bigint[], $5::bigint[], $6::bigint[], $7::bigint[], $8::int[], $9::text[]
 		)
 		ON CONFLICT (session_id, minute) DO UPDATE
 		SET working_seconds = activity_minutes.working_seconds + EXCLUDED.working_seconds,
@@ -202,8 +204,9 @@ func (r *OrchestrationRepo) UpsertActivityMinutesBatch(ctx context.Context, recs
 		    output_tokens = activity_minutes.output_tokens + EXCLUDED.output_tokens,
 		    cache_read_tokens = activity_minutes.cache_read_tokens + EXCLUDED.cache_read_tokens,
 		    cache_write_tokens = activity_minutes.cache_write_tokens + EXCLUDED.cache_write_tokens,
-		    requests = activity_minutes.requests + EXCLUDED.requests
-	`, ids, minutes, work, in, out, cr, cw, req); err != nil {
+		    requests = activity_minutes.requests + EXCLUDED.requests,
+		    reasoning = COALESCE(EXCLUDED.reasoning, activity_minutes.reasoning)
+	`, ids, minutes, work, in, out, cr, cw, req, reasonings); err != nil {
 		return fmt.Errorf("batch upsert activity minutes (%d rows): %w", n, err)
 	}
 	return nil

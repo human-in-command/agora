@@ -49,7 +49,8 @@ test('libelleModele (puces, camemberts « Par modèle ») dit comme la pastille'
   const src = readFileSync(new URL('../../web/js/core.js', import.meta.url), 'utf8');
   assert.match(src, /export function modelLabel\(m\) \{ return briefLabel\(m\); \}/);
   const sess = readFileSync(new URL('../../web/js/usage.js', import.meta.url), 'utf8');
-  assert.match(sess, /of: \(s\) => baseModel\(s\.model\), name: modelLabel \}/);
+  assert.match(sess, /of: \(s\) => modelReasoningKey\(s\.model, effectiveReasoning\(s\)\)/);
+  assert.match(sess, /name: \(k\) => modelReasoningLabel\(k, modelLabel\)/);
   // catalog entries keep their declared label
   assert.equal(briefLabel({ id: 'claude-sonnet-5-5', libelle: 'Sonnet maison' }), 'Sonnet maison');
 });
@@ -111,7 +112,8 @@ test('all session pill surfaces pass the resolved Agora level to modelBadge / mo
   assert.match(read('sessions.js'), /modelPill\(s\.model, s\.effort, s\.level\)/);
   assert.match(read('network.js'), /modelBadge\(s\.model, s\.effort, s\.level \|\| \(ui && ui\.level\)\)/);
   assert.match(read('network-scene.js'), /modelPill\(s\.model \|\| \(m && m\.model\), s\.effort, s\.level\)/);
-  assert.match(read('usage.js'), /modelBadge\(baseModel\(s\.model\), modelEffort\(s\.model\), s\.level\)/);
+  // Consumption table intentionally shows model · reasoning instead of masking behind s.level (#437).
+  assert.match(read('usage.js'), /modelBadge\(baseModel\(s\.model\),\s*sessionReasoningSummary\(s\)\s*\?/);
   assert.match(read('participants.js'), /tier \|\| modelBadge\(p\.model, p\.effort, p\.level\)/);
   assert.match(read('thread.js'), /p\.model, p\.effort, p\.level/);
 });

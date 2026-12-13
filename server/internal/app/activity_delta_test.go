@@ -111,7 +111,7 @@ func TestBuildActivityMinuteRecords(t *testing.T) {
 	m1 := time.Date(2026, 12, 2, 15, 1, 0, 0, time.UTC)
 
 	// All zero inputs produce no records.
-	if recs := buildActivityMinuteRecords(42, m1, nil, &domain.SessionTokenBaseline{}); len(recs) != 0 {
+	if recs := buildActivityMinuteRecords(42, m1, nil, &domain.SessionTokenBaseline{}, "high"); len(recs) != 0 {
 		t.Fatalf("expected empty records for zero delta, got %+v", recs)
 	}
 
@@ -120,14 +120,15 @@ func TestBuildActivityMinuteRecords(t *testing.T) {
 		m1,
 		map[time.Time]int{m0: 20, m1: 30},
 		&domain.SessionTokenBaseline{Input: 100, Output: 25, Requests: intPtr(1)},
+		"HIGH",
 	)
 	if len(recs) != 2 {
 		t.Fatalf("expected 2 records, got %d", len(recs))
 	}
-	if !recs[0].Minute.Equal(m0) || recs[0].WorkingSeconds != 20 || recs[0].InputTokens != 0 {
+	if !recs[0].Minute.Equal(m0) || recs[0].WorkingSeconds != 20 || recs[0].InputTokens != 0 || recs[0].Reasoning != "high" {
 		t.Fatalf("unexpected first record: %+v", recs[0])
 	}
-	if !recs[1].Minute.Equal(m1) || recs[1].WorkingSeconds != 30 || recs[1].InputTokens != 100 || recs[1].OutputTokens != 25 || recs[1].Requests != 1 {
+	if !recs[1].Minute.Equal(m1) || recs[1].WorkingSeconds != 30 || recs[1].InputTokens != 100 || recs[1].OutputTokens != 25 || recs[1].Requests != 1 || recs[1].Reasoning != "high" {
 		t.Fatalf("unexpected second record: %+v", recs[1])
 	}
 }
