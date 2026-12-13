@@ -3,7 +3,6 @@ package providers
 import (
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -99,23 +98,20 @@ func TestOpenCodeZenOptionalQuotaAndBackoffDistinction(t *testing.T) {
 	respBody := `{"plan":"zen-free","daily":{"used":25,"limit":100}}`
 	calls := 0
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		if retryAfterHdr != "" {
-			w.Header().Set("Retry-After", retryAfterHdr)
-		}
-		w.WriteHeader(statusCode)
-		_, _ = w.Write([]byte(respBody))
-	}))
-	defer srv.Close()
-
 	home := t.TempDir()
 	p := &OpenCodeZen{
-		conf:     pyjson.O("enabled", true, "quota_url", srv.URL+"/quota"),
+		conf:     pyjson.O("enabled", true, "quota_url", "http://127.0.0.1:8080/quota"),
 		home:     home,
 		dataHome: filepath.Join(home, "xdg"),
 		now:      func() time.Time { return now },
-		fetch:    fetchOpenCodeZenQuota,
+		fetch: func(_, _ string) (int, []byte, http.Header, error) {
+			calls++
+			h := make(http.Header)
+			if retryAfterHdr != "" {
+				h.Set("Retry-After", retryAfterHdr)
+			}
+			return statusCode, []byte(respBody), h, nil
+		},
 	}
 	accs, err := p.MachineAccounts()
 	if err != nil || len(accs) != 1 {

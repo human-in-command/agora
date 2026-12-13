@@ -271,16 +271,16 @@ func ParseLocalEndpoints(raw any) []LocalEndpointConfig {
 
 	var out []LocalEndpointConfig
 	for _, o := range objs {
-		baseURL := strings.TrimRight(strings.TrimSpace(pyjson.Str(o.Get("base_url"))), "/")
+		baseURL := strings.TrimRight(objStr(o, "base_url"), "/")
 		if baseURL == "" {
 			continue
 		}
-		statusURL := strings.TrimSpace(pyjson.Str(o.Get("status_url")))
+		statusURL := objStr(o, "status_url")
 		if statusURL == "" {
 			statusURL = baseURL + "/status"
 		}
-		provID := normalizeLocalProviderID(pyjson.Str(o.Get("provider_id")))
-		label := strings.TrimSpace(pyjson.Str(o.Get("label")))
+		provID := normalizeLocalProviderID(objStr(o, "provider_id"))
+		label := objStr(o, "label")
 		if label == "" {
 			if provID == DefaultLocalProviderID {
 				label = "Local OpenAI"
@@ -299,16 +299,27 @@ func ParseLocalEndpoints(raw any) []LocalEndpointConfig {
 		out = append(out, LocalEndpointConfig{
 			BaseURL:         baseURL,
 			StatusURL:       statusURL,
-			TokenFile:       strings.TrimSpace(pyjson.Str(o.Get("token_file"))),
-			EnvVar:          strings.TrimSpace(pyjson.Str(o.Get("env_var"))),
+			TokenFile:       objStr(o, "token_file"),
+			EnvVar:          objStr(o, "env_var"),
 			Label:           contract.Truncate(label, 100),
 			ProviderID:      provID,
 			Tools:           tools,
-			AccountKey:      strings.TrimSpace(pyjson.Str(o.Get("account_key"))),
+			AccountKey:      objStr(o, "account_key"),
 			ColdStartMargin: margin,
 		})
 	}
 	return out
+}
+
+func objStr(o *pyjson.Object, key string) string {
+	v := o.Get(key)
+	if v == nil {
+		return ""
+	}
+	if s, ok := v.(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return ""
 }
 
 // LocalOpenAI is the generic provider for local OpenAI-compatible servers.

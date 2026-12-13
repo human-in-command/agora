@@ -1,9 +1,10 @@
 package connector
 
 import (
+	"io"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,34 +63,40 @@ func TestToolSupportsParallelAccountsContract(t *testing.T) {
 	}
 }
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func TestDeclarationEmitsAccountsWithCatalogAndLocalMetadata(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path != "/status" {
-			http.NotFound(w, r)
-			return
+			return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
 		}
-		_, _ = w.Write([]byte(`{
-			"available": true,
-			"status": "ready",
-			"warm": false,
-			"max_slots": 2,
-			"used_slots": 0,
-			"available_slots": 2,
-			"models": [
-				{"id": "coder-32b", "context_window": 65536, "tools": true, "streaming": true, "modalities": ["text"]}
-			]
-		}`))
-	}))
-	defer srv.Close()
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body: io.NopCloser(strings.NewReader(`{
+				"available": true,
+				"status": "ready",
+				"warm": false,
+				"max_slots": 2,
+				"used_slots": 0,
+				"available_slots": 2,
+				"models": [
+					{"id": "coder-32b", "context_window": 65536, "tools": true, "streaming": true, "modalities": ["text"]}
+				]
+			}`)),
+		}, nil
+	})}
 
 	localProv := providers.NewLocalOpenAI([]providers.LocalEndpointConfig{{
-		BaseURL:         srv.URL,
-		StatusURL:       srv.URL + "/status",
+		BaseURL:         "http://127.0.0.1:8080",
+		StatusURL:       "http://127.0.0.1:8080/status",
 		Label:           "Local GPU",
 		ProviderID:      "local",
 		Tools:           []string{"opencode"},
 		ColdStartMargin: 45 * time.Second,
-	}}, srv.Client())
+	}}, client)
 
 	zenProv := staticAccountProvider{
 		name: "opencode",
@@ -194,28 +201,31 @@ func TestDeclarationEmitsAccountsWithCatalogAndLocalMetadata(t *testing.T) {
 }
 
 func TestLaunchActionForwardsProviderAccountAndColdStartMargin(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{
-			"available": true,
-			"status": "ready",
-			"warm": false,
-			"max_slots": 2,
-			"used_slots": 0,
-			"available_slots": 2,
-			"models": [{"id": "coder-32b", "context_window": 65536, "tools": true, "streaming": true, "modalities": ["text"]}]
-		}`))
-	}))
-	defer srv.Close()
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body: io.NopCloser(strings.NewReader(`{
+				"available": true,
+				"status": "ready",
+				"warm": false,
+				"max_slots": 2,
+				"used_slots": 0,
+				"available_slots": 2,
+				"models": [{"id": "coder-32b", "context_window": 65536, "tools": true, "streaming": true, "modalities": ["text"]}]
+			}`)),
+		}, nil
+	})}
 
 	localProv := providers.NewLocalOpenAI([]providers.LocalEndpointConfig{{
-		BaseURL:         srv.URL,
-		StatusURL:       srv.URL + "/status",
+		BaseURL:         "http://127.0.0.1:8080",
+		StatusURL:       "http://127.0.0.1:8080/status",
 		Label:           "Local GPU",
 		ProviderID:      "local",
 		Tools:           []string{"opencode"},
 		AccountKey:      "local:gpu0",
 		ColdStartMargin: 45 * time.Second,
-	}}, srv.Client())
+	}}, client)
 
 	ocStub := &stubMultiAccountTool{
 		name:     "opencode",

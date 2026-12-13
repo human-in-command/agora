@@ -2,8 +2,8 @@ package providers
 
 import (
 	"errors"
+	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,25 +15,38 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func fakeHTTPResponse(status int, body string, headers map[string]string) *http.Response {
+	h := make(http.Header)
+	for k, v := range headers {
+		h.Set(k, v)
+	}
+	return &http.Response{
+		StatusCode: status,
+		Header:     h,
+		Body:       io.NopCloser(strings.NewReader(body)),
+	}
+}
+
 func TestLocalOpenAIPollStatusAndZeroInference(t *testing.T) {
 	var statusHits atomic.Int32
 	var inferenceHits atomic.Int32
 	var gotAuth atomic.Value
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path != "/status" {
 			inferenceHits.Add(1)
-			http.NotFound(w, r)
-			return
+			return fakeHTTPResponse(http.StatusNotFound, "", nil), nil
 		}
 		if r.Method != http.MethodGet {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
+			return fakeHTTPResponse(http.StatusMethodNotAllowed, "", nil), nil
 		}
 		statusHits.Add(1)
 		gotAuth.Store(r.Header.Get("Authorization"))
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{
+		return fakeHTTPResponse(http.StatusOK, `{
 			"available": true,
 			"status": "ready",
 			"warm": false,
@@ -56,9 +69,8 @@ func TestLocalOpenAIPollStatusAndZeroInference(t *testing.T) {
 					"modalities": ["text", "image"]
 				}
 			]
-		}`))
-	}))
-	defer srv.Close()
+		}`, map[string]string{"Content-Type": "application/json"}), nil
+	})}
 
 	tokenFile := filepath.Join(t.TempDir(), "local.token")
 	if err := os.WriteFile(tokenFile, []byte("test-local-bearer-token\n"), 0o600); err != nil {
@@ -66,7 +78,7 @@ func TestLocalOpenAIPollStatusAndZeroInference(t *testing.T) {
 	}
 
 	rawConf := pyjson.O(
-		"base_url", srv.URL,
+		"base_url", "http://127.0.0.1:8080",
 		"token_file", tokenFile,
 		"label", "Local Inference",
 		"provider_id", "local-llm",
@@ -74,7 +86,7 @@ func TestLocalOpenAIPollStatusAndZeroInference(t *testing.T) {
 		"cold_start_margin_s", 45,
 	)
 	p := newLocalOpenAI(rawConf)
-	p.client = srv.Client()
+	p.client = client
 
 	accs, err := p.MachineAccounts()
 	if err != nil {
@@ -135,33 +147,33 @@ func TestLocalOpenAIEnvVarAndTransient503Backoff(t *testing.T) {
 	var retryAfter atomic.Value
 	retryAfter.Store("12")
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		hits.Add(1)
 		if r.Header.Get("Authorization") != "Bearer env-token-xyz" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
+			return fakeHTTPResponse(http.StatusUnauthorized, "", nil), nil
 		}
+		hdrs := map[string]string{}
 		if ra, _ := retryAfter.Load().(string); ra != "" {
-			w.Header().Set("Retry-After", ra)
+			hdrs["Retry-After"] = ra
 		}
 		code := int(respCode.Load())
-		w.WriteHeader(code)
+		body := ""
 		if code == http.StatusOK {
-			_, _ = w.Write([]byte(`{"available":true,"status":"ready","warm":true,"max_slots":2,"used_slots":0,"models":[{"id":"m1","context_window":16384,"tools":true,"streaming":true,"modalities":["text"]}]}`))
+			body = `{"available":true,"status":"ready","warm":true,"max_slots":2,"used_slots":0,"models":[{"id":"m1","context_window":16384,"tools":true,"streaming":true,"modalities":["text"]}]}`
 		}
-	}))
-	defer srv.Close()
+		return fakeHTTPResponse(code, body, hdrs), nil
+	})}
 
 	now := time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)
 	ep := LocalEndpointConfig{
-		BaseURL:    srv.URL,
-		StatusURL:  srv.URL + "/custom/status",
+		BaseURL:    "http://127.0.0.1:8081",
+		StatusURL:  "http://127.0.0.1:8081/custom/status",
 		EnvVar:     "TEST_LOCAL_OPENAI_TOKEN",
 		Label:      "Local Server",
 		ProviderID: "local",
 		Tools:      []string{"opencode"},
 	}
-	p := NewLocalOpenAI([]LocalEndpointConfig{ep}, srv.Client())
+	p := NewLocalOpenAI([]LocalEndpointConfig{ep}, client)
 	p.now = func() time.Time { return now }
 
 	// First poll gets 503 with Retry-After: 12 -> short backoff of 12s.
