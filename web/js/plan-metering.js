@@ -659,6 +659,29 @@ export function isSuspendedProvider(cs) {
 }
 
 /**
+ * The accounts feeding the header ribbon, after dropping unbound orphan duplicates — the
+ * same rule the Subscriptions screen applies (`shownAccounts()` in `machines-pure.js`, #515):
+ * when a provider has at least one non-suspended account really there (declared on a machine
+ * or an installation), its unbound, non-suspended rows are excluded even when they carry a
+ * stale quota window (e.g. an old `out_of_credit` week at 100%), so a legacy ghost row never
+ * drives the provider tile beside the real account. An orphan alone keeps its place, and a
+ * suspended account always stays visible.
+ */
+export function ribbonAccounts(accounts) {
+  const all = accounts || [];
+  const boundProviders = new Set(
+    all.filter((c) => c && c.suspended !== true
+      && ((c.machines || []).length > 0 || (c.installations || []).length > 0))
+      .map((c) => c.provider),
+  );
+  if (!boundProviders.size) return all;
+  return all.filter((c) => !(c && boundProviders.has(c.provider)
+    && (c.machines || []).length === 0
+    && (c.installations || []).length === 0
+    && c.suspended !== true));
+}
+
+/**
  * Whether an account belongs in the header ribbon: it has quota windows to show, or it is
  * really there without any — its provider is suspended (a suspended provider is shown
  * everywhere, measured or not) or a machine declares it. A bare row, on no machine and never
