@@ -89,12 +89,11 @@ func (a QuotaAccount) Filling() (float64, bool) {
 
 // FillingFor is Filling over the quota scopes that apply to a model.
 func (a QuotaAccount) FillingFor(applicable []string) (float64, bool) {
-	matched := a.matchedScopes(applicable)
-	if len(matched) == 0 {
+	if len(a.Scopes) == 0 {
 		return a.Filling()
 	}
 	best, known := 0.0, false
-	for _, sub := range matched {
+	for _, sub := range a.matchedScopes(applicable) {
 		if f, ok := sub.Filling(); ok && (!known || f > best) {
 			best, known = f, true
 		}
@@ -218,12 +217,11 @@ func (a QuotaAccount) Pace() (float64, bool) {
 
 // PaceFor is Pace over the quota scopes that apply to a model.
 func (a QuotaAccount) PaceFor(applicable []string) (float64, bool) {
-	matched := a.matchedScopes(applicable)
-	if len(matched) == 0 {
+	if len(a.Scopes) == 0 {
 		return a.Pace()
 	}
 	best, bestRank, known := 0.0, -1, false
-	for _, sub := range matched {
+	for _, sub := range a.matchedScopes(applicable) {
 		if p, r, ok := sub.longestWindowPace(); ok && (!known || r > bestRank || (r == bestRank && p < best)) {
 			best, bestRank, known = p, r, true
 		}

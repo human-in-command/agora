@@ -1902,9 +1902,7 @@ func (rt *Router) handleConnectorRevoke(w http.ResponseWriter, r *http.Request) 
 	if reason == "" {
 		reason = "revoked by connector"
 	}
-	if len(reason) > 300 {
-		reason = reason[:300]
-	}
+	reason = domain.TruncateRunes(reason, 300)
 	now := rt.deps.Clock.Now().UTC()
 	tx, err := rt.deps.DB.Begin(r.Context())
 	if err != nil {

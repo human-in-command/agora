@@ -9,7 +9,9 @@ import {
   nextDelivery,
   resolveModelInCatalog,
   modelSelectionAccountSummary,
+  modelSelectionScopeLabel,
 } from '../../web/js/model-selection-pure.js';
+import { currentAppLanguage, setAppLanguage } from '../../web/js/i18n-pure.js';
 import { eventRendering } from '../../web/js/events-pure.js';
 
 const NOW = Date.parse('2026-11-23T21:00:00Z');
@@ -145,4 +147,92 @@ test('modelSelectionRoleCards carries the effort a model serves its level with',
   const card = modelSelectionRoleCards(view, offers, 'host').find((c) => c.rang === 40);
   assert.equal(card.modeleId, 'claude-opus-5-5');
   assert.equal(card.effort, 'high');
+});
+
+test('modelSelectionAccountSummary shows per-scope detail when partially saturated and only flags sature when all scopes are saturated', () => {
+  const prevLang = currentAppLanguage();
+  try {
+    const view = {
+      tool_accounts: [
+        {
+          provider: 'google',
+          label: 'Google',
+          filling: 100,
+          saturated: true,
+          scopes: {
+            gemini: { filling: 6, saturated: false },
+            'claude-gpt': { filling: 100, saturated: true },
+          },
+          windows: [],
+        },
+        {
+          provider: 'anthropic',
+          label: 'Claude',
+          filling: 100,
+          saturated: true,
+          scopes: {
+            '': { filling: 100, saturated: true },
+            fable: { filling: 100, saturated: true },
+          },
+          windows: [],
+        },
+        {
+          provider: 'zai',
+          label: 'GLM',
+          filling: 30,
+          saturated: false,
+          scopes: {
+            'scope-a': { filling: 30, saturated: false },
+            'scope-b': { filling: 10, saturated: false },
+          },
+          windows: [],
+        },
+        {
+          provider: 'custom',
+          label: 'Account',
+          filling: 100,
+          saturated: true,
+          scopes: {
+            'scope-b': { filling: 6, saturated: false },
+            'scope-a': { filling: 100, saturated: true },
+          },
+          windows: [],
+        },
+      ],
+    };
+
+    setAppLanguage('fr');
+    const fr = modelSelectionAccountSummary(view, NOW);
+    const googleFr = fr.find((a) => a.provider === 'google');
+    assert.equal(googleFr.sature, false);
+    assert.equal(googleFr.partiellement_sature, true);
+    assert.equal(googleFr.detail_scopes, 'Cl·GPT saturé, Gemini 6\u00a0%');
+
+    const anthropicFr = fr.find((a) => a.provider === 'anthropic');
+    assert.equal(anthropicFr.sature, true);
+    assert.equal(anthropicFr.partiellement_sature, false);
+    assert.equal(anthropicFr.detail_scopes, '');
+
+    const zaiFr = fr.find((a) => a.provider === 'zai');
+    assert.equal(zaiFr.sature, false);
+    assert.equal(zaiFr.partiellement_sature, false);
+    assert.equal(zaiFr.detail_scopes, '');
+
+    setAppLanguage('en');
+    const en = modelSelectionAccountSummary(view, NOW);
+    const googleEn = en.find((a) => a.provider === 'google');
+    assert.equal(googleEn.sature, false);
+    assert.equal(googleEn.partiellement_sature, true);
+    assert.equal(googleEn.detail_scopes, 'Cl·GPT saturated, Gemini 6\u00a0%');
+
+    const customEn = en.find((a) => a.provider === 'custom');
+    assert.equal(customEn.sature, false);
+    assert.equal(customEn.partiellement_sature, true);
+    assert.equal(customEn.detail_scopes, 'scope-a saturated, scope-b 6\u00a0%');
+    assert.equal(modelSelectionScopeLabel('claude-gpt'), 'Cl·GPT');
+    assert.equal(modelSelectionScopeLabel('gemini'), 'Gemini');
+    assert.equal(modelSelectionScopeLabel(''), 'All');
+  } finally {
+    setAppLanguage(prevLang);
+  }
 });

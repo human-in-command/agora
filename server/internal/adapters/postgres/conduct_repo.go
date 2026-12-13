@@ -57,9 +57,7 @@ func (r *ConductRepo) RecordConductEvent(ctx context.Context, ev domain.ConductE
 	if rule == "" {
 		return nil
 	}
-	if len(rule) > 64 {
-		rule = rule[:64]
-	}
+	rule = domain.TruncateRunes(rule, 64)
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO conduct_events (
 			at, rule, outcome, ref_event_id,

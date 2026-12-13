@@ -70,6 +70,10 @@ button.co-plan:hover { border-color: var(--muted); }
 .co-figures { display: flex; flex-wrap: wrap; gap: 10px 34px; min-width: 0; }
 .co-ch { font-size: 12.5px; color: var(--muted); min-width: 0; }
 .co-ch b { display: block; font: 600 22px var(--sans); font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.15; }
+.co-ch-v { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+.co-partial { display: inline-flex; align-items: center; padding: 1px 6px; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--panel-2); color: var(--muted); font: 500 11px/1.35 var(--mono);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---- The chart, and who consumed: same height, side by side. */
 .co-two { display: grid; grid-template-columns: minmax(0, 1fr) clamp(360px, 34%, 460px); gap: 16px; }
@@ -102,6 +106,7 @@ button.co-plan:hover { border-color: var(--muted); }
   background: none; color: var(--text); font: 13.5px var(--sans); text-align: left; cursor: pointer; }
 .co-detail-b:hover { border-color: var(--muted); }
 .co-detail-b span { color: var(--muted); }
+.co-detail-price { display: inline-flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
 .co-detail-b .fb-caret { margin-left: auto; }
 .co-detail-b .co-idle { margin-left: auto; }
 .co-idle + .fb-caret { margin-left: 0; }
@@ -210,7 +215,8 @@ button.co-plan:hover { border-color: var(--muted); }
 :is(button, a).co-caption:hover, .co-caption.on { background: var(--panel-2); }
 .co-caption.on em { color: var(--text); font-weight: 600; }
 .co-caption.with-price { grid-template-columns: 8px minmax(0, 1fr) auto auto; }
-.co-usd { font: 11px var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
+.co-usd { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 5px; font: 11px var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
+.co-usd .co-partial { padding: 0 5px; font-size: 10px; }
 .co-caption i { width: 8px; height: 8px; border-radius: 2px; background: var(--cs); }
 .co-caption em { font-style: normal; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-caption b { font: 500 11.5px var(--mono); color: var(--text); white-space: nowrap; text-align: right; }

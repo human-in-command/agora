@@ -297,15 +297,11 @@ func (r *AuthRepo) RecordUILogin(ctx context.Context, userID *int64, ok bool, ip
 	if ip == "" {
 		ip = "127.0.0.1"
 	}
-	if len(ip) > 64 {
-		ip = ip[:64]
-	}
+	ip = domain.TruncateRunes(ip, 64)
 	if origin != "lan" && origin != "public" {
 		origin = "lan"
 	}
-	if len(browser) > 200 {
-		browser = browser[:200]
-	}
+	browser = domain.TruncateRunes(browser, 200)
 	if method != "code" && method != "passkey" {
 		method = "code"
 	}

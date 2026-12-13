@@ -805,9 +805,7 @@ func (s *ProjectsService) CreateProject(ctx context.Context, actor domain.Actor,
 		}
 		canonicalKey = "local:" + m + ":" + strings.ToLower(displayName)
 	}
-	if len(canonicalKey) > domain.ProjectCanonicalKeyMax {
-		canonicalKey = canonicalKey[:domain.ProjectCanonicalKeyMax]
-	}
+	canonicalKey = domain.TruncateRunes(canonicalKey, domain.ProjectCanonicalKeyMax)
 
 	cleanSpaces, ok := domain.NormalizeSpaceKeys(in.Spaces)
 	if !ok {

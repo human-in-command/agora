@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -233,9 +232,7 @@ func (r *WorkerRepo) InsertBreadcrumb(
 	now time.Time,
 ) (int64, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	if utf8.RuneCountInString(line) > 200 {
-		line = domain.TruncateRunes(line, 197) + "..."
-	}
+	line = domain.TruncateBreadcrumbLine(line)
 	var id int64
 	err := q.QueryRow(ctx, `
 		INSERT INTO breadcrumbs (to_agent, to_session, thread_id, kind, line, from_agent, created_at)
@@ -1901,14 +1898,18 @@ func (r *WorkerRepo) maybeExcludeAfterRepeatedAbandons(ctx context.Context, sess
 // suspendAutoHandoffsAfterAbandon applies the automatic handoff circuit
 // breaker once a handoff was abandoned: when the session's abandoned
 // automatic relays reach the domain threshold, the session is excluded from
-// further automatic handoffs and each of its open threads is told. The
-// operator can lift the exclusion; the next abandonment suspends it again,
-// and only then is the thread line repeated.
+// further automatic handoffs, each of its open threads is told, and a visible
+// incident carrying the re-enable action is persisted. The operator can lift
+// the exclusion; the next abandonment suspends it again, and only then are
+// the thread line and incident repeated.
 func suspendAutoHandoffsAfterAbandon(ctx context.Context, q Querier, sessionID int64, now time.Time) error {
 	var (
 		abandoned   int
 		agentID     int64
+		ownerUserID int64
 		agentName   string
+		agentType   string
+		adapter     string
 		machineName string
 		code        string
 		role        *string
@@ -1919,12 +1920,13 @@ func suspendAutoHandoffsAfterAbandon(ctx context.Context, q Querier, sessionID i
 		        WHERE ha.session_id = s.id
 		          AND ha.state = 'abandoned'
 		          AND ha.trigger_kind = 'auto'),
-		       s.agent_id, ag.name, m.name, COALESCE(s.code, ''), s.role
+		       s.agent_id, m.owner_user_id, ag.name, COALESCE(ag.agent_type, ''),
+		       COALESCE(s.adapter, ''), m.name, COALESCE(s.code, ''), s.role
 		FROM sessions s
 		JOIN agents ag ON ag.id = s.agent_id
 		JOIN machines m ON m.id = ag.machine_id
 		WHERE s.id = $1
-	`, sessionID).Scan(&abandoned, &agentID, &agentName, &machineName, &code, &role)
+	`, sessionID).Scan(&abandoned, &agentID, &ownerUserID, &agentName, &agentType, &adapter, &machineName, &code, &role)
 	if err != nil {
 		return fmt.Errorf("load session %d for the auto handoff breaker: %w", sessionID, err)
 	}
@@ -1984,6 +1986,43 @@ func suspendAutoHandoffsAfterAbandon(ctx context.Context, q Querier, sessionID i
 		if _, _, err := insertSystemMessage(ctx, q, threadID, content, "launch_failed", data, &agentID, &sessionID, now); err != nil {
 			return err
 		}
+	}
+
+	var ownerPtr *int64
+	if ownerUserID > 0 {
+		uid := ownerUserID
+		ownerPtr = &uid
+	}
+	inc := domain.BuildAutoHandoffBreakerIncident(
+		sessionID,
+		ownerPtr,
+		machineName,
+		agentName,
+		code,
+		domain.SessionTool(adapter, agentType),
+		label,
+		abandoned,
+		now,
+	)
+	if _, err := q.Exec(ctx, `
+		INSERT INTO connector_incidents (
+			kind, severity, machine, owner_user_id, agent, session_code, tool,
+			message, details, occurred_at, created_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11)
+	`,
+		inc.Kind,
+		inc.Severity,
+		inc.Machine,
+		inc.OwnerUserID,
+		inc.Agent,
+		inc.SessionCode,
+		inc.Tool,
+		inc.Message,
+		string(inc.Details),
+		inc.OccurredAt,
+		inc.CreatedAt,
+	); err != nil {
+		return fmt.Errorf("record auto handoff breaker incident for session %d: %w", sessionID, err)
 	}
 	return nil
 }

@@ -280,21 +280,77 @@ export function modelSelectionRoleCards(view, offers = [], machineName = '') {
   });
 }
 
+const BANNER_SCOPE_ORDER = ['', 'gemini', 'claude-gpt', 'fable', 'opus', 'sonnet'];
+const BANNER_SCOPE_KEYS = {
+  '': 'forfaits.scope_general_short',
+  gemini: 'machines.scope_gemini',
+  'claude-gpt': 'forfaits.scope_claude_gpt_short',
+  fable: 'machines.scope_fable',
+  opus: 'machines.scope_opus',
+  sonnet: 'machines.scope_sonnet',
+};
+
+/** Compact display label of a quota scope in the model picker account banner. */
+export function modelSelectionScopeLabel(scope) {
+  const sc = String(scope || '').trim().toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(BANNER_SCOPE_KEYS, sc)) {
+    return tp(BANNER_SCOPE_KEYS[sc]);
+  }
+  return sc;
+}
+
+function parseAccountScopes(rawScopes) {
+  if (!rawScopes || typeof rawScopes !== 'object') return [];
+  return Object.entries(rawScopes)
+    .map(([key, sv]) => ({
+      scope: String(key || '').trim().toLowerCase(),
+      remplissage: sv && sv.filling != null ? Number(sv.filling) : null,
+      sature: !!(sv && sv.saturated),
+    }))
+    .sort((a, b) => {
+      if (a.sature !== b.sature) return a.sature ? -1 : 1;
+      const ra = BANNER_SCOPE_ORDER.indexOf(a.scope);
+      const rb = BANNER_SCOPE_ORDER.indexOf(b.scope);
+      const oa = ra >= 0 ? ra : BANNER_SCOPE_ORDER.length;
+      const ob = rb >= 0 ? rb : BANNER_SCOPE_ORDER.length;
+      if (oa !== ob) return oa - ob;
+      return a.scope.localeCompare(b.scope);
+    });
+}
+
+function formatScopeState(sc) {
+  const label = modelSelectionScopeLabel(sc.scope);
+  if (sc.sature) return `${label} ${tp('cp.saturated')}`;
+  if (sc.remplissage == null) return `${label} —`;
+  return `${label} ${Math.round(sc.remplissage)}\u00a0%`;
+}
+
 /**
  * Sorted summary of the accounts (filling + next reset) for the arbitration banner: the
  * least full first, those without a reading next, manual-only ones last.
+ * When a multi-scope account is only partially saturated, `sature` stays false and
+ * `detail_scopes` carries the per-scope breakdown (saturated scopes first).
  */
 export function modelSelectionAccountSummary(view, nowMs = Date.now()) {
   const accounts = (view && Array.isArray(view.tool_accounts)) ? view.tool_accounts : [];
   return accounts
-    .map((c) => ({
-      provider: c.provider,
-      libelle: c.label || c.provider,
-      remplissage: c.filling == null ? null : Number(c.filling),
-      sature: !!c.saturated,
-      manuel_seulement: !!c.manual_only,
-      remise: nextDelivery(c.windows || [], nowMs),
-    }))
+    .map((c) => {
+      const scopes = parseAccountScopes(c.scopes);
+      const allSaturated = scopes.length > 0 ? scopes.every((s) => s.sature) : !!c.saturated;
+      const anySaturated = scopes.some((s) => s.sature);
+      const partiallySaturated = scopes.length > 1 && anySaturated && !allSaturated;
+      return {
+        provider: c.provider,
+        libelle: c.label || c.provider,
+        remplissage: c.filling == null ? null : Number(c.filling),
+        sature: allSaturated,
+        partiellement_sature: partiallySaturated,
+        scopes,
+        detail_scopes: partiallySaturated ? scopes.map(formatScopeState).join(', ') : '',
+        manuel_seulement: !!c.manual_only,
+        remise: nextDelivery(c.windows || [], nowMs),
+      };
+    })
     .sort((a, b) => a.manuel_seulement - b.manuel_seulement
       || (a.remplissage ?? 101) - (b.remplissage ?? 101));
 }

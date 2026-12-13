@@ -3247,9 +3247,7 @@ func (rt *Router) handleAdminMergeMachine(w http.ResponseWriter, r *http.Request
 	if reason == "" {
 		reason = fmt.Sprintf("Merged into %s", into)
 	}
-	if len(reason) > 300 {
-		reason = reason[:300]
-	}
+	reason = domain.TruncateRunes(reason, 300)
 	tx, err := rt.deps.DB.Begin(r.Context())
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin merge machine %q into %q: %w", name, into, err))

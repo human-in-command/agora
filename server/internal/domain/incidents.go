@@ -8,14 +8,15 @@ import (
 )
 
 const (
-	IncidentKindShimError    = "shim_error"
-	IncidentKindHookFailure  = "hook_failure"
-	IncidentKindEmptyTurn    = "empty_turn"
-	IncidentKindWakeFailure  = "wake_failure"
-	IncidentKindSessionStuck = "session_stuck"
-	IncidentKindHealthAlert  = "health_alert"
-	IncidentKindConfigDrift  = "config_drift"
-	IncidentKindOther        = "other"
+	IncidentKindShimError            = "shim_error"
+	IncidentKindHookFailure          = "hook_failure"
+	IncidentKindEmptyTurn            = "empty_turn"
+	IncidentKindWakeFailure          = "wake_failure"
+	IncidentKindSessionStuck         = "session_stuck"
+	IncidentKindHealthAlert          = "health_alert"
+	IncidentKindAutoHandoffSuspended = "auto_handoff_suspended"
+	IncidentKindConfigDrift          = "config_drift"
+	IncidentKindOther                = "other"
 
 	IncidentSeverityInfo     = "info"
 	IncidentSeverityWarning  = "warning"
@@ -85,6 +86,8 @@ func NormalizeIncidentKind(raw string) string {
 		return IncidentKindSessionStuck
 	case IncidentKindHealthAlert:
 		return IncidentKindHealthAlert
+	case IncidentKindAutoHandoffSuspended:
+		return IncidentKindAutoHandoffSuspended
 	case IncidentKindConfigDrift:
 		return IncidentKindConfigDrift
 	default:

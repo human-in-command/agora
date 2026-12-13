@@ -13,8 +13,8 @@
 // the screen: the dimensions filters and charts read, the bars, the pie slices (the
 // geometry, not the drawing) and the formats. Pie charts are the user's choice.
 
-import { tp } from './i18n-pure.js';
-import { formatUsage, formatShare, formatUsd, parisParts } from './formats-pure.js';
+import { currentAppLanguage, tp, translate } from './i18n-pure.js';
+import { formatPercent, formatShare, formatUsage, formatUsd, parisParts } from './formats-pure.js';
 import { API_PRICES } from './api-prices.js';
 
 /** The windows served. */
@@ -266,11 +266,26 @@ export function fmtUsage(n) {
 
 /**
  * The rate of a model (`[input, output, cache write, cache read]` in $ per million), or
- * null: an effort suffix does not change the model.
+ * null: an effort suffix or a `:free` suffix does not change the underlying model (free
+ * variants keep their saved API value when a tariff exists, and stay unpriced otherwise —
+ * never forced to 0). A prefixed identifier (`account:…/GLM-5.4`, `openrouter/google/…`)
+ * falls back to its last path segment.
  */
 export function priceOf(model, prices = API_PRICES) {
-  const id = baseModel(String(model || '').toLowerCase());
-  return Object.prototype.hasOwnProperty.call(prices, id) ? prices[id] : null;
+  const raw = String(model || '').trim().toLowerCase();
+  if (!raw) return null;
+  const has = (k) => Object.prototype.hasOwnProperty.call(prices, k);
+  const lookup = (s) => {
+    const id = baseModel(s);
+    if (has(id)) return prices[id];
+    const noFree = baseModel(s.replace(/:free$/i, ''));
+    if (noFree !== id && has(noFree)) return prices[noFree];
+    return null;
+  };
+  const direct = lookup(raw);
+  if (direct) return direct;
+  if (raw.includes('/')) return lookup(raw.split('/').pop());
+  return null;
 }
 
 /**
@@ -295,9 +310,10 @@ export function apiPrice(s, prices = API_PRICES) {
 
 /**
  * The price summary of a set of sessions: `usd` (the sessions with a rate), `jetonsPrices`
- * (their tokens), `moyenParM` ($ per million priced tokens, null when nothing is priced) and
- * `sansPrix`: the tokens and the (base) models without a rate. A session with zero tokens
- * does not count there.
+ * (their tokens), `moyenParM` ($ per million priced tokens, null when nothing is priced),
+ * `pricedShare` (fraction of tokens with a rate, in `[0, 1]`, or null when empty), `partial`
+ * (true when both priced and unpriced tokens are present) and `sansPrix`: the tokens and the
+ * (base) models without a rate. A session with zero tokens does not count there.
  */
 export function priceSummary(sessions, prices = API_PRICES) {
   let usd = 0, pricedTokens = 0, tokensWithout = 0;
@@ -311,9 +327,32 @@ export function priceSummary(sessions, prices = API_PRICES) {
     const name = baseModel(s.model) || '?';
     modelsWithout.set(name, (modelsWithout.get(name) || 0) + tokens);
   }
-  return { usd, jetonsPrices: pricedTokens, moyenParM: pricedTokens ? usd / pricedTokens * 1e6 : null,
-    sansPrix: { jetons: tokensWithout,
-      modeles: [...modelsWithout.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name) } };
+  const totalTokens = pricedTokens + tokensWithout;
+  return {
+    usd,
+    jetonsPrices: pricedTokens,
+    moyenParM: pricedTokens ? usd / pricedTokens * 1e6 : null,
+    pricedShare: totalTokens ? pricedTokens / totalTokens : null,
+    partial: pricedTokens > 0 && tokensWithout > 0,
+    sansPrix: {
+      jetons: tokensWithout,
+      modeles: [...modelsWithout.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name),
+    },
+  };
+}
+
+/**
+ * Discreet badge label when only a fraction of tokens in a price summary has a known rate:
+ * "Partiel (62 %)" (FR) / "Partial (62%)" (EN), or null when everything or nothing is priced.
+ */
+export function partialPriceBadge(summary, languageCode) {
+  if (!summary || !summary.partial) return null;
+  const share = summary.pricedShare;
+  if (!(share > 0 && share < 1)) return null;
+  const pct = share >= 0.995
+    ? formatPercent(99, 0, languageCode)
+    : formatShare(share, languageCode);
+  return translate(languageCode || currentAppLanguage(), 'usage.partial_badge', { pct });
 }
 
 /** Dollars, short: "6 012 $" / "$6,012", null → "sans prix" / "unpriced". */

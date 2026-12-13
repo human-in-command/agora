@@ -1093,15 +1093,25 @@ export function participantsWindow(opts) {
       return String(cp.libelle || cp.provider).trim().split(/\s+/)[0];
     };
     const accountsLine = arbAccounts.length ? h('div', { class: 'fp-arb-accounts' },
-      ...arbAccounts.map((cp) => h('span', {
-        class: 'fp-arb-cp' + (cp.sature ? ' sature' : '') + (cp.manuel_seulement ? ' fallback' : ''),
-        title: cp.manuel_seulement ? tp('cp.manual_only_plan', { compte: cp.libelle })
-          : (cp.remplissage == null ? tp('cp.no_reading', { compte: cp.libelle })
-            : tp('cp.filling', { compte: cp.libelle, n: Math.round(cp.remplissage) })) + (cp.remise ? tp('cp.reset_in', { fenetre: cp.remise.window === 'week' ? tp('machines.week') : cp.remise.window, dans: cp.remise.dans }) : ''),
-      },
-      `${accountShortName(cp)} `,
-      h('b', { text: cp.manuel_seulement ? tp('cp.manual_only') : cp.sature ? tp('cp.saturated') : cp.remplissage == null ? '—' : `${Math.round(cp.remplissage)}\u00a0%` }),
-      cp.remise ? ` ↻\u00a0${cp.remise.dans}` : null))) : null;
+      ...arbAccounts.map((cp) => {
+        const hasScopeDetail = !cp.manuel_seulement && cp.partiellement_sature && cp.detail_scopes;
+        const resetSuffix = cp.remise ? tp('cp.reset_in', { fenetre: cp.remise.window === 'week' ? tp('machines.week') : cp.remise.window, dans: cp.remise.dans }) : '';
+        const title = cp.manuel_seulement ? tp('cp.manual_only_plan', { compte: cp.libelle })
+          : (hasScopeDetail ? tp('cp.filling_scopes', { compte: cp.libelle, detail: cp.detail_scopes })
+            : cp.remplissage == null ? tp('cp.no_reading', { compte: cp.libelle })
+              : tp('cp.filling', { compte: cp.libelle, n: Math.round(cp.remplissage) })) + resetSuffix;
+        const valueText = cp.manuel_seulement ? tp('cp.manual_only')
+          : hasScopeDetail ? cp.detail_scopes
+            : cp.sature ? tp('cp.saturated')
+              : cp.remplissage == null ? '—' : `${Math.round(cp.remplissage)}\u00a0%`;
+        return h('span', {
+          class: 'fp-arb-cp' + (cp.sature ? ' sature' : '') + (cp.manuel_seulement ? ' fallback' : ''),
+          title,
+        },
+        hasScopeDetail ? `${accountShortName(cp)} · ` : `${accountShortName(cp)} `,
+        h('b', { text: valueText }),
+        cp.remise ? ` ↻\u00a0${cp.remise.dans}` : null);
+      })) : null;
     appendAll(arbitrationBlock, [
       h('div', { class: 'fp-field-head' },
         h('b', { text: tp('cp.arbitrage') }),

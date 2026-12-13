@@ -444,9 +444,7 @@ func (rt *Router) handlePasskeyRegisterOptions(w http.ResponseWriter, r *http.Re
 	if label == "" {
 		label = "Passkey"
 	}
-	if len(label) > 60 {
-		label = label[:60]
-	}
+	label = domain.TruncateRunes(label, 60)
 
 	userName := actor.UserLogin
 	displayName := actor.UserLogin
@@ -576,13 +574,9 @@ func (rt *Router) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) 
 
 	ip := clientIP(r)
 	origin := app.ClassifyOrigin(ip)
-	if len(ip) > 64 {
-		ip = ip[:64]
-	}
+	ip = domain.TruncateRunes(ip, 64)
 	ua := r.UserAgent()
-	if len(ua) > 200 {
-		ua = ua[:200]
-	}
+	ua = domain.TruncateRunes(ua, 200)
 	_, _ = rt.deps.DB.Exec(r.Context(), `
 		INSERT INTO ui_factor_alerts (user_id, at, action, kind, label, ip, origin, browser)
 		VALUES ($1, $2, 'added', 'passkey', $3, $4, $5, $6)
@@ -692,13 +686,9 @@ func (rt *Router) handlePasskeyWithdraw(w http.ResponseWriter, r *http.Request) 
 
 	ip := clientIP(r)
 	origin := app.ClassifyOrigin(ip)
-	if len(ip) > 64 {
-		ip = ip[:64]
-	}
+	ip = domain.TruncateRunes(ip, 64)
 	ua := r.UserAgent()
-	if len(ua) > 200 {
-		ua = ua[:200]
-	}
+	ua = domain.TruncateRunes(ua, 200)
 	_, _ = rt.deps.DB.Exec(r.Context(), `
 		INSERT INTO ui_factor_alerts (user_id, at, action, kind, label, ip, origin, browser)
 		VALUES ($1, $2, 'removed', 'passkey', $3, $4, $5, $6)
