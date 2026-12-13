@@ -88,6 +88,9 @@ function localizedKnownCause(reason, short) {
   const endpoint = reason.match(QUOTA_ENDPOINT_MISSING_RE) || reason.match(QUOTA_ENDPOINT_MISSING_FR_RE);
   if (endpoint) return tp(short ? 'forfaits.cause_quota_endpoint_short' : 'forfaits.cause_quota_endpoint',
     short ? undefined : { compte: endpoint[1] });
+  if (/^(?:no machine reads this account|aucune machine ne lit ce compte)$/i.test(reason)) {
+    return tp('srv.no_machine_reads_account');
+  }
   const localized = localizeServerText(reason);
   return localized !== reason ? localized : null;
 }
