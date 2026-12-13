@@ -15,7 +15,7 @@
  */
 
 import { OUTILS as SHEETS, providerName } from './outils.js';
-import { tp } from './i18n-pure.js';
+import { localizeServerText, tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatPercent } from './formats-pure.js';
 import { localAccountStatus } from './subscription-models-pure.js';
 
@@ -81,11 +81,24 @@ function time(iso) {
 }
 
 const CODEX_NO_RECENT_RATE_LIMIT_RE = /^no recent codex session rate limit reported$/i;
+const QUOTA_ENDPOINT_MISSING_RE = /^(.+?) does not expose a quota endpoint(?: \(optional quota_url not configured\))?$/i;
+const QUOTA_ENDPOINT_MISSING_FR_RE = /^(.+?) n['’]expose pas de point de terminaison de quota(?: \(url de quota facultative non configurée\))?$/i;
+
+function localizedKnownCause(reason, short) {
+  const endpoint = reason.match(QUOTA_ENDPOINT_MISSING_RE) || reason.match(QUOTA_ENDPOINT_MISSING_FR_RE);
+  if (endpoint) return tp(short ? 'forfaits.cause_quota_endpoint_short' : 'forfaits.cause_quota_endpoint',
+    short ? undefined : { compte: endpoint[1] });
+  if (/^(?:no machine reads this account|aucune machine ne lit ce compte)$/i.test(reason)) {
+    return tp('srv.no_machine_reads_account');
+  }
+  const localized = localizeServerText(reason);
+  return localized !== reason ? localized : null;
+}
 
 /**
  * Translates known connector quota-reading failure reasons into the active UI language
  * (`short: true` for the compact ribbon card/chip, `short: false` for tooltips and detail
- * popovers). Unknown reasons are returned trimmed as-is, or null when empty.
+ * popovers). Unknown technical reasons use a localized generic sentence, or null when empty.
  */
 export function localizeCause(cause, { short = false } = {}) {
   const r = String(cause || '').trim();
@@ -93,22 +106,28 @@ export function localizeCause(cause, { short = false } = {}) {
   if (CODEX_NO_RECENT_RATE_LIMIT_RE.test(r)) {
     return tp(short ? 'forfaits.cause_codex_no_recent_short' : 'forfaits.cause_codex_no_recent');
   }
-  return short ? shortCause(r) : r;
+  const known = localizedKnownCause(r, short);
+  if (known) return known;
+  if (/\((\d{3})\)/.test(r) || /\bHTTP \d{3}\b/i.test(r)) return short ? shortCause(r) : r;
+  if (/injoignable/i.test(r)) return tp('machines.unreachable');
+  return tp(short ? 'forfaits.cause_unknown_short' : 'forfaits.cause_unknown');
 }
 
 /**
  * The short word of a failure cause, for the header: known localized reasons first, then the
- * HTTP code when there is one ("429", "401"), "unreachable" for the network, otherwise the
- * truncated text. null if nothing is said.
+ * HTTP code when there is one ("429", "401"), or localized generic text for unknown causes.
+ * null if nothing is said.
  */
 export function shortCause(cause) {
   const r = String(cause || '').trim();
   if (!r) return null;
   if (CODEX_NO_RECENT_RATE_LIMIT_RE.test(r)) return tp('forfaits.cause_codex_no_recent_short');
+  const known = localizedKnownCause(r, true);
+  if (known) return known;
   const http = /\((\d{3})\)/.exec(r) || /\bHTTP (\d{3})\b/.exec(r);
   if (http) return http[1];
   if (/injoignable/.test(r)) return tp('machines.unreachable');
-  return r.length <= 24 ? r : `${r.slice(0, 23)}…`;
+  return tp('forfaits.cause_unknown_short');
 }
 
 /**
@@ -238,7 +257,7 @@ export function blockState(cs, now) {
   const rawCause = carrier ? accountCause(carrier, stale) : null;
   const isCodexNoRecent = !!rawCause && CODEX_NO_RECENT_RATE_LIMIT_RE.test(String(rawCause).trim());
   const cause = isCodexNoRecent ? null : shortCause(rawCause);
-  const causeDetail = isCodexNoRecent ? localizeCause(rawCause) : cause;
+  const causeDetail = rawCause ? localizeCause(rawCause) : null;
   return { ageS, perimee: stale, cause, causeDetail, degrade: stale || cause != null || causeDetail != null };
 }
 

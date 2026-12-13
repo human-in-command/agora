@@ -16,7 +16,7 @@
 // plan-metering.js imports nothing (neither DOM nor core.js): it evaluates on its
 // own.
 
-import { REQUEST_HIST_MIN, abbreviateName, aggregateBy, shortCause, accountCause,
+import { REQUEST_HIST_MIN, abbreviateName, aggregateBy, shortCause, localizeCause, accountCause,
          measureLast, shownWindows, mainScope, scopeLabel, windowBurn, blockState, shortWindow,
          tokensByProvider, weekMarkers, windowSerie,
          PLANS_FOLDED_KEY, readPlansFolded, writePlansFolded, weeklyTokenTotal,
@@ -46,11 +46,38 @@ egal('429', shortCause('fournisseur : trop de requêtes (429)'), '429');
 egal('401', shortCause('identifiants refusés (401) : jeton expiré ou révoqué'), '401');
 egal('402', shortCause('fournisseur : solde épuisé (402)'), '402');
 egal('http', shortCause('fournisseur : HTTP 503'), '503');
+egal('http localisé court', localizeCause('fournisseur : HTTP 503', { short: true }), '503');
 egal('réseau', shortCause('fournisseur injoignable (URLError)'), 'injoignable');
-egal('autre court', shortCause('aucun poste ne le lit'), 'aucun poste ne le lit');
+egal('autre court', shortCause('aucun poste ne le lit'), 'lecture impossible');
 egal('autre long', shortCause('x'.repeat(80)).length <= 24, true);
 egal('vide', shortCause(''), null);
 egal('null', shortCause(null), null);
+
+// Technical quota-reading causes are localized in both the compact ribbon and its detail.
+const technicalCauses = [
+  ['adapter xai does not implement lire_quotas()', 'Agora ne sait pas le faire avec cet outil', 'Agora cannot do it with this tool'],
+  ['no machine reads this account', 'aucune machine ne lit ce compte', 'no machine reads this account'],
+  ['OpenCode Zen Free does not expose a quota endpoint (optional quota_url not configured)',
+    'quota indisponible', 'quota unavailable'],
+];
+for (const [reason, shortFr, shortEn] of technicalCauses) {
+  setAppLanguage('fr');
+  egal(`cause courte FR ${reason}`, shortCause(reason), shortFr);
+  egal(`cause complète FR ${reason}`, localizeCause(reason), reason.startsWith('OpenCode')
+    ? 'OpenCode Zen Free ne fournit pas de point de terminaison de quota (URL de quota facultative non configurée)' : shortFr);
+  setAppLanguage('en');
+  egal(`cause courte EN ${reason}`, shortCause(reason), shortEn);
+  egal(`cause complète EN ${reason}`, localizeCause(reason), reason.startsWith('OpenCode')
+    ? 'OpenCode Zen Free does not provide a quota endpoint (optional quota URL not configured)' : shortEn);
+  egal(`pas de troncature ${reason}`, shortCause(reason).includes('…'), false);
+}
+setAppLanguage('fr');
+egal('raison technique inconnue localisée en court', shortCause('raw adapter detail that is not recognized'), 'lecture impossible');
+egal('raison technique inconnue localisée en détail', localizeCause('raw adapter detail that is not recognized'), 'impossible de lire le quota pour une raison technique');
+setAppLanguage('en');
+egal('unknown technical cause localized short', shortCause('raw adapter detail that is not recognized'), 'reading failed');
+egal('unknown technical cause localized detail', localizeCause('raw adapter detail that is not recognized'), 'the quota could not be read for a technical reason');
+setAppLanguage('fr');
 
 // -- causeCompte: where the cause comes from -------------------------------------
 const R429 = 'fournisseur : trop de requêtes (429)';
