@@ -1,9 +1,10 @@
 /*
  * Agora v2 — the user's interface, plans.js:
  * the collapsible AI plan ribbon below the header navigation: one compact card per provider,
- * ordered by importance (primary subscriptions carrying the most 7-day token work first,
- * backup/free/trial accounts last). Urgency is conveyed by color, border emphasis and reset
- * countdown rather than position, keeping every subscription in a stable place.
+ * ordered by billing hierarchy (`Local -> Free -> Paid`, carrying the most 7-day token work
+ * first within each tier, explicit backup and manual-only accounts after). Urgency is conveyed
+ * by color, border emphasis and reset countdown rather than position, keeping every
+ * subscription in a stable place.
  *
  * A fold/unfold toggle at the right collapses the ribbon into a single slim line of compact
  * chips (status dot, name, percentage, and urgent countdown or failure code), persisted per
@@ -41,9 +42,11 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES
          windowBurn, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
-         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, bareUnmeasuredEntry,
+         providerBillingTier, ribbonDisplayName, ribbonTierLabel,
+         isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareLocalEntry, bareSuspendedEntry, bareUnmeasuredEntry,
          isRequestQuota, quotaPercent, quotaDisplay, dayCurveHeading, dailyRequestSeries, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
+import { mergeAccountDetails } from './subscription-models-pure.js';
 import { byPressure, forecastOf, forecastSentence, periodBurn } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
 import { renderLevelsPanel } from './levels-panel.js';
@@ -85,6 +88,7 @@ let actLast = null;
 let selLast = null;
 let forecastLast = null;
 let accountsLast = null;
+let detailAccountsLast = [];
 let panelLast = null;     // the last view of the levels panel
 let panelFailed = false;  // its last read failed, and nothing was read before
 let openProvider = null;
@@ -94,14 +98,10 @@ let wired = false;
 let lastDraw = null;
 
 /**
- * Display name for the header ribbon: "OpenRouter Free" for OpenRouter, the provider label
- * when the account label names an organization (e.g. enterprise Cursor), otherwise the first
- * word of the account label ("Claude", "GLM").
+ * Display name for the header ribbon (delegates to the pure `ribbonDisplayName` helper).
  */
 function displayName(c) {
-  if (c.provider === 'openrouter') return 'OpenRouter Free';
-  if (c.provider === 'cursor' && c.provider_label) return c.provider_label;
-  return String(c.label || c.provider_label || c.provider).trim().split(/\s+/)[0];
+  return ribbonDisplayName(c);
 }
 
 /** "in 2 h" / "past (10 min ago)": human-readable reset deadline for tooltips. */
@@ -387,7 +387,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
   if (!qs.length) return null;
   const prov = cs[0].provider;
   const name = displayName(cs[0]);
-  const { ageS, perimee: stale, cause, degrade } = blockState(cs, nowMs);
+  const { ageS, perimee: stale, cause, causeDetail, degrade } = blockState(cs, nowMs);
   // Headline figures (collapsed chip, expanded card number, color, reset) follow the
   // primary scope (first group in canonical scope order); secondary scopes stay visible
   // in the card bars, subtitle, and detail sheet.
@@ -451,6 +451,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
     : null;
   // Where each scope is heading before its reset (the server's forecast).
   const forecasts = degrade ? [] : scopeForecasts(groups, cs, nowMs);
+  const billingTier = providerBillingTier(cs);
   const backup = isBackupProvider(cs);
   const manualOnly = isManualOnlyProvider(cs, manualOnlyProviders);
   const suspended = isSuspendedProvider(cs);
@@ -462,6 +463,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
     name,
     plan,
     fullLabel,
+    billingTier,
     backup,
     manualOnly,
     suspended,
@@ -484,6 +486,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
     ageS,
     stale,
     cause,
+    causeDetail,
     degrade,
     credit,
     creditScopes,
@@ -546,7 +549,7 @@ function cardTitle(item) {
   ];
   if (item.suspended) lines.push(tp('forfaits.suspended_tip'));
   else if (item.manualOnly) lines.push(tp('forfaits.manual_tip'));
-  if (item.cause) lines.push(tp('forfaits.measure_failing', { cause: item.cause }));
+  if (item.causeDetail || item.cause) lines.push(tp('forfaits.measure_failing', { cause: item.causeDetail || item.cause }));
   return lines.join('\n');
 }
 
@@ -672,8 +675,8 @@ function renderDetailPopover(item, nowMs, onClose) {
       + (item.fresh.reliability === 'assumed' ? tp('forfaits.estimate_note') : '')
     : '';
   body.appendChild(h('div', { class: 'pl-pop-foot' },
-    item.cause
-      ? h('span', { class: 'pl-pop-err', text: tp('forfaits.measure_failing', { cause: item.cause }) })
+    item.causeDetail || item.cause
+      ? h('span', { class: 'pl-pop-err', text: tp('forfaits.measure_failing', { cause: item.causeDetail || item.cause }) })
       : h('span', { text: measuredTxt }),
     relTxt ? h('span', { text: relTxt }) : null));
   // The screen of the subscriptions holds what the sheet sums up: each account, its
@@ -789,6 +792,46 @@ function renderSuspended(item, expanded, onToggle) {
 }
 
 /**
+ * A local inference provider (no quota windows): live readiness dot (`is-open` / `is-warm` /
+ * `is-warn` / `is-stale`) and compact summary (`Ready · X/Y`, `Cold`, `Busy`, `Offline`),
+ * placed in the `Local` billing tier and linking to the Subscriptions screen.
+ */
+function renderLocal(item) {
+  const cls = `${folded ? 'pl-chip' : 'pl-card'} is-${item.state}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`;
+  const onClick = () => {
+    openProvider = null;
+    levelsOpen = false;
+    if (lastDraw) lastDraw();
+  };
+  if (folded) {
+    return h('a', {
+      class: cls,
+      href: '/subscriptions',
+      style: 'text-decoration:none',
+      title: item.tip,
+      dataset: { provider: item.provider },
+      onclick: onClick,
+    },
+    h('span', { class: `pl-dot is-${item.state}`, 'aria-hidden': 'true' }),
+    h('span', { class: 'pl-chip-name', text: item.name }),
+    h('span', { class: 'pl-chip-extra', text: item.summary }));
+  }
+  return h('a', {
+    class: cls,
+    href: '/subscriptions',
+    style: 'text-decoration:none',
+    title: item.tip,
+    dataset: { provider: item.provider },
+    onclick: onClick,
+  },
+  h('div', { class: 'pl-top' },
+    h('span', { class: 'pl-name', text: item.name }),
+    h('span', { class: `pl-dot is-${item.state}`, 'aria-hidden': 'true' })),
+  h('div', { class: 'pl-meta' },
+    h('span', { class: 'pl-sub', text: item.summary })));
+}
+
+/**
  * A connected account no window measures, folded (chip) or unfolded (card): its name and a
  * discreet "not measured", with no status dot, gauge, percentage nor reset — nothing invented.
  * There is no detail to open: the entry is a link to the Subscriptions screen, where its
@@ -835,8 +878,21 @@ function renderRibbon(el, ordered, nowMs) {
   const inGroup = (i) => !i.suspended && !i.unmeasured;
   const hasPrimary = ordered.some((i) => inGroup(i) && !i.backup && !i.manualOnly);
   const hasNonManual = ordered.some((i) => inGroup(i) && !i.manualOnly);
+  const primaryTiers = new Set(
+    ordered.filter((i) => inGroup(i) && !i.backup && !i.manualOnly).map((i) => i.billingTier || 'paid'),
+  );
+  const showTierTags = primaryTiers.size > 1;
+  let currentTier = null;
 
   for (const item of ordered) {
+    if (showTierTags && inGroup(item) && !item.backup && !item.manualOnly) {
+      const tier = item.billingTier || 'paid';
+      if (tier !== currentTier) {
+        if (currentTier !== null) track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
+        currentTier = tier;
+        track.appendChild(h('span', { class: 'pl-group-tag', text: ribbonTierLabel(tier) }));
+      }
+    }
     if (inGroup(item) && !item.manualOnly && item.backup && hasPrimary && !separatedBackup) {
       separatedBackup = true;
       track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
@@ -855,8 +911,9 @@ function renderRibbon(el, ordered, nowMs) {
       if (lastDraw) lastDraw();
     };
     const node = item.suspended ? renderSuspended(item, expanded, onToggle)
-      : item.unmeasured ? renderUnmeasured(item)
-        : folded ? renderChip(item, expanded, onToggle) : renderCard(item, expanded, onToggle);
+      : item.local ? renderLocal(item)
+        : item.unmeasured ? renderUnmeasured(item)
+          : folded ? renderChip(item, expanded, onToggle) : renderCard(item, expanded, onToggle);
     if (expanded && hasSheet(item)) {
       activeAnchor = node;
       activeItem = item;
@@ -961,18 +1018,22 @@ async function refresh() {
   if (levelsOpen) readLevelsPanel();
   // The forecasts take longer and only show in the details: the ribbon does not wait for them.
   const awaited = api('GET', '/api/v3/ui/quotas/forecast').catch(() => null);
-  const [qRes, hRes, aRes, sRes] = await Promise.allSettled([
+  const [qRes, hRes, aRes, sRes, dRes] = await Promise.allSettled([
     api('GET', '/api/v3/ui/quotas'),
     api('GET', `/api/v3/ui/quotas/history?since=${WEEK_MIN}`),
     // Plan metering covers the whole account: never filtered.
     api('GET', unfilteredPath(`/api/v3/activity/history?since=${WEEK_MIN}&step=60`)),
     api('GET', '/api/v3/ui/model-selection'),
+    api('GET', '/api/v3/ui/tool-accounts'),
   ]);
   if (qRes.status !== 'fulfilled') return;
   accountsLast = qRes.value.tool_accounts || [];
   if (hRes.status === 'fulfilled') histLast = hRes.value;
   if (aRes.status === 'fulfilled') actLast = aRes.value;
   if (sRes.status === 'fulfilled') selLast = sRes.value;
+  if (dRes.status === 'fulfilled') {
+    detailAccountsLast = (dRes.value && (dRes.value.tool_accounts || dRes.value.items)) || [];
+  }
   drawRibbon();
   const forecasts = await awaited;
   if (!forecasts) return;
@@ -991,18 +1052,20 @@ function drawRibbon() {
   const el = $('#forfaits');
   if (!el) return;
 
+  const mergedAccounts = mergeAccountDetails(accountsLast, detailAccountsLast);
   const providers = new Map();
-  for (const c of accountsLast) {
+  for (const c of mergedAccounts) {
     if (!ribbonKeepsAccount(c)) continue;
     const list = providers.get(c.provider) || [];
     list.push(c);
     providers.set(c.provider, list);
   }
   const nowMs = Date.now();
-  // No quota window: the struck-through entry of a suspended provider, else the sober entry
-  // of a connected account nothing measures.
+  // No quota window: live local readiness when local, struck-through when suspended, else
+  // the sober entry of a connected account nothing measures.
   const models = [...providers.values()]
     .map((cs) => buildProviderModel(cs, histLast, usage, manualOnlyProviders, nowMs)
+      || bareLocalEntry(cs, displayName(cs[0]), manualOnlyProviders)
       || bareSuspendedEntry(cs, displayName(cs[0]))
       || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyProviders))
     .filter(Boolean);

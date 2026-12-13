@@ -14,9 +14,10 @@
  * Native ES module, no build tool.
  */
 
-import { OUTILS as SHEETS } from './outils.js';
+import { OUTILS as SHEETS, providerName } from './outils.js';
 import { tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatPercent } from './formats-pure.js';
+import { localAccountStatus } from './subscription-models-pure.js';
 
 // A measure older than 60 min is old (30 min before): same threshold as the server
 // (`services/capabilities/accounts.py`).
@@ -79,14 +80,31 @@ function time(iso) {
   return Number.isNaN(t) ? null : t;
 }
 
+const CODEX_NO_RECENT_RATE_LIMIT_RE = /^no recent codex session rate limit reported$/i;
+
 /**
- * The short word of a failure cause, for the header: the HTTP code when there is one ("429",
- * "401"), "unreachable" for the network, otherwise the truncated text. null if nothing is
- * said.
+ * Translates known connector quota-reading failure reasons into the active UI language
+ * (`short: true` for the compact ribbon card/chip, `short: false` for tooltips and detail
+ * popovers). Unknown reasons are returned trimmed as-is, or null when empty.
+ */
+export function localizeCause(cause, { short = false } = {}) {
+  const r = String(cause || '').trim();
+  if (!r) return null;
+  if (CODEX_NO_RECENT_RATE_LIMIT_RE.test(r)) {
+    return tp(short ? 'forfaits.cause_codex_no_recent_short' : 'forfaits.cause_codex_no_recent');
+  }
+  return short ? shortCause(r) : r;
+}
+
+/**
+ * The short word of a failure cause, for the header: known localized reasons first, then the
+ * HTTP code when there is one ("429", "401"), "unreachable" for the network, otherwise the
+ * truncated text. null if nothing is said.
  */
 export function shortCause(cause) {
   const r = String(cause || '').trim();
   if (!r) return null;
+  if (CODEX_NO_RECENT_RATE_LIMIT_RE.test(r)) return tp('forfaits.cause_codex_no_recent_short');
   const http = /\((\d{3})\)/.exec(r) || /\bHTTP (\d{3})\b/.exec(r);
   if (http) return http[1];
   if (/injoignable/.test(r)) return tp('machines.unreachable');
@@ -205,13 +223,16 @@ export function mainScope(cs) {
  */
 export function blockState(cs, now) {
   const { fraiche: fresh } = shownWindows(cs);
-  if (!fresh) return { ageS: null, perimee: false, cause: null, degrade: false };
+  if (!fresh) return { ageS: null, perimee: false, cause: null, causeDetail: null, degrade: false };
   const t = time(fresh.measured_at);
   const ageS = t == null ? null : (now - t) / 1000;
   const stale = ageS != null && ageS > STALE_S;
   const carrier = cs.find((c) => (c.quotas || []).includes(fresh));
-  const cause = carrier ? shortCause(accountCause(carrier, stale)) : null;
-  return { ageS, perimee: stale, cause, degrade: stale || cause != null };
+  const rawCause = carrier ? accountCause(carrier, stale) : null;
+  const cause = shortCause(rawCause);
+  const causeDetail = rawCause && CODEX_NO_RECENT_RATE_LIMIT_RE.test(String(rawCause).trim())
+    ? localizeCause(rawCause) : cause;
+  return { ageS, perimee: stale, cause, causeDetail, degrade: stale || cause != null };
 }
 
 // -- the trend -----------------------------------------------------------------------
@@ -501,6 +522,20 @@ export function abbreviateName(name) {
   return /^[A-Z0-9]{1,4}$/.test(n) ? n : n.slice(0, 2);
 }
 
+/**
+ * Display name for the header ribbon: "OpenRouter Free" for OpenRouter, "OpenCode Zen" for
+ * the OpenCode subscription provider (distinct from the `opencode` CLI tool), the provider
+ * label when the account label names an organization (e.g. enterprise Cursor), otherwise the
+ * first word of the account label ("Claude", "GLM").
+ */
+export function ribbonDisplayName(c) {
+  if (!c) return '';
+  if (c.provider === 'openrouter') return 'OpenRouter Free';
+  if (c.provider === 'opencode') return providerName('opencode');
+  if (c.provider === 'cursor' && c.provider_label) return c.provider_label;
+  return String(c.label || c.provider_label || c.provider || '').trim().split(/\s+/)[0];
+}
+
 // -- ribbon ordering, level tier, longest window & fold persistence ---------------
 
 export const PLANS_FOLDED_KEY = 'agora.plans.folded';
@@ -508,7 +543,14 @@ export const DEFAULT_DAILY_REQUEST_LIMIT = 1000;
 export const OPENROUTER_DAILY_LIMIT = DEFAULT_DAILY_REQUEST_LIMIT;
 const WINDOW_LENGTH_RANK = { '5h': 1, jour: 2, day: 2, week: 3, semaine: 3, cycle: 4, month: 4 };
 const TIER_SEVERITY = { stale: 0, open: 1, warm: 2, warn: 3, crit: 4, blocked: 5 };
-const BACKUP_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;
+const FREE_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;
+export const BILLING_TIER_ORDER = Object.freeze(['local', 'free', 'paid']);
+const BILLING_TIER_GROUP = { local: 0, free: 1, paid: 2 };
+const BILLING_TIER_KEY = {
+  local: 'forfaits.tier_local',
+  free: 'forfaits.tier_free',
+  paid: 'forfaits.tier_paid',
+};
 
 /**
  * Reads the persisted collapsed state of the header quota ribbon from storage.
@@ -547,14 +589,42 @@ export function weeklyTokenTotal(tokens) {
   return sum;
 }
 
+function accountBillingTier(c) {
+  if (!c) return 'paid';
+  const tier = String(c.billing_tier || '').trim().toLowerCase();
+  if (tier === 'local' || String(c.type || '').trim().toLowerCase() === 'local') return 'local';
+  if (tier === 'free') return 'free';
+  if (tier === 'paid') return 'paid';
+  if (FREE_PLAN_RE.test(String(c.plan || '').trim())) return 'free';
+  return 'paid';
+}
+
 /**
- * Whether a provider's accounts are backup, free or trial tiers (placed after primary
- * subscriptions in the header ribbon), by account-level flags or free/trial plan names.
+ * Billing tier of a provider's accounts (`'local'`, `'free'`, or `'paid'`), matching
+ * Agora's automatic choice hierarchy (`Local -> Free -> Paid`).
+ */
+export function providerBillingTier(cs) {
+  if (!Array.isArray(cs) || !cs.length) return 'paid';
+  const tiers = cs.map(accountBillingTier);
+  if (tiers.includes('local')) return 'local';
+  if (tiers.every((t) => t === 'free')) return 'free';
+  return 'paid';
+}
+
+/** Localized header-ribbon group tag for a billing tier (`Local`, `Gratuit`/`Free`, `Payant`/`Paid`). */
+export function ribbonTierLabel(tier) {
+  const key = BILLING_TIER_KEY[String(tier || '').trim().toLowerCase()] || BILLING_TIER_KEY.paid;
+  return tp(key);
+}
+
+/**
+ * Whether a provider's accounts are explicitly flagged as backup (`backup: true`).
+ * Local, free and trial accounts belong to their own billing tiers (`Local -> Free -> Paid`),
+ * never under Backup.
  */
 export function isBackupProvider(cs) {
   if (!Array.isArray(cs) || !cs.length) return false;
-  if (cs.some((c) => c && c.backup === true)) return true;
-  return cs.every((c) => c && BACKUP_PLAN_RE.test(String(c.plan || '').trim()));
+  return cs.some((c) => c && c.backup === true);
 }
 
 /**
@@ -589,7 +659,55 @@ export function isSuspendedProvider(cs) {
  */
 export function ribbonKeepsAccount(c) {
   if (!c) return false;
-  return (c.quotas || []).length > 0 || c.suspended === true || (c.machines || []).length > 0;
+  return (c.quotas || []).length > 0
+    || c.suspended === true
+    || (c.machines || []).length > 0
+    || (c.installations || []).length > 0;
+}
+
+const LOCAL_STATE_TIER = { ready: 'open', cold: 'warm', busy: 'warn', offline: 'stale' };
+const LOCAL_STATE_RANK = { ready: 0, cold: 1, busy: 2, offline: 3 };
+
+/**
+ * Ribbon entry for a local inference provider (no quota windows): live readiness state
+ * (`ready` -> `open`, `cold` -> `warm`, `busy` -> `warn`, `offline` -> `stale`) and slot
+ * occupancy (`X/Y`), placed in the `Local` billing tier rather than `unmeasured`.
+ * Returns null when the provider is not local, is suspended, or already has quota windows.
+ */
+export function bareLocalEntry(cs, name, manualOnlyProviders = null) {
+  if (!Array.isArray(cs) || !cs.length || isSuspendedProvider(cs)) return null;
+  if (cs.some((c) => c && (c.quotas || []).length > 0)) return null;
+  if (providerBillingTier(cs) !== 'local') return null;
+  const statuses = cs.map((c) => localAccountStatus(c)).filter(Boolean);
+  if (!statuses.length) return null;
+  const primary = statuses.reduce((best, s) =>
+    ((LOCAL_STATE_RANK[s.state] ?? 9) < (LOCAL_STATE_RANK[best.state] ?? 9) ? s : best));
+  const slotsUsed = statuses.reduce((sum, s) => sum + (s.slotsUsed || 0), 0);
+  const slotsMax = statuses.reduce((sum, s) => sum + (s.slotsMax || 0), 0);
+  const slotsCompact = slotsMax > 0 ? `${slotsUsed}/${slotsMax}` : '';
+  const summary = slotsCompact ? `${primary.label} · ${slotsCompact}` : primary.label;
+  const tip = slotsMax > 0
+    ? `${name} — ${primary.label} (${tp('abonnements.local_slots', { used: slotsUsed, max: slotsMax })})`
+    : `${name} — ${primary.label}`;
+  return {
+    provider: cs[0].provider,
+    name,
+    local: true,
+    bare: true,
+    billingTier: 'local',
+    backup: isBackupProvider(cs),
+    manualOnly: isManualOnlyProvider(cs, manualOnlyProviders),
+    state: LOCAL_STATE_TIER[primary.state] || 'stale',
+    localState: primary.state,
+    localLabel: primary.label,
+    slotsUsed,
+    slotsMax,
+    slotsCompact,
+    summary,
+    tip,
+    tokens7d: 0,
+    cs,
+  };
 }
 
 /**
@@ -867,17 +985,19 @@ export function mostCriticalQuota(shown, nowMs = null, stale = false) {
 }
 
 function importanceGroup(entry) {
-  if (entry && entry.suspended) return 4;
-  if (entry && entry.unmeasured) return 3;
-  if (entry && entry.manualOnly) return 2;
-  if (entry && entry.backup) return 1;
-  return 0;
+  if (entry && entry.suspended) return 6;
+  if (entry && entry.unmeasured) return 5;
+  if (entry && entry.manualOnly) return 4;
+  if (entry && entry.backup) return 3;
+  const tier = String((entry && entry.billingTier) || 'paid').trim().toLowerCase();
+  return Object.hasOwn(BILLING_TIER_GROUP, tier) ? BILLING_TIER_GROUP[tier] : BILLING_TIER_GROUP.paid;
 }
 
 /**
  * Orders providers by importance rather than urgency:
- * 1. Primary subscriptions first, backup/free/trial accounts next, manual-only accounts, then
- *    the accounts no window measures, then suspended accounts last;
+ * 1. Primary measured accounts following the `Local -> Free -> Paid` billing hierarchy,
+ *    then explicitly flagged backup accounts, then manual-only accounts, then accounts no
+ *    window measures, then suspended accounts last;
  * 2. Within each group, highest 7-day token usage first (the plans carrying the work);
  * 3. Tie-breakers: highest utilization when no usage is tracked, then alphabetical name.
  * Returns a new sorted array without mutating `entries`.

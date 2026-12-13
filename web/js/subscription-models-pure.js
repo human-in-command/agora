@@ -17,7 +17,7 @@ export { subscriptionToolPair, toolDisplayName };
 
 const keyOf = (m) => `${m.tool}|${m.model}`;
 const override = (m, rank) => ({ tool: m.tool, provider: m.provider || '', model_id: m.model, rank });
-const SHORT_NAME = { anthropic: 'Claude', zai: 'GLM' };
+const SHORT_NAME = { anthropic: 'Claude', zai: 'GLM', opencode: 'OpenCode Zen' };
 const EM_DASH = '—';
 
 /** DOM id of an account card on the Subscriptions screen. */
