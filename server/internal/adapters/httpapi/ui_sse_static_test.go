@@ -305,6 +305,7 @@ func newUITestSetup(t *testing.T, staticDir string, heartbeat time.Duration) (ht
 			AutoSuccessor:           true,
 			AutoSuccessorThreshold:  &threshold,
 			AutoSwitchOnUnavailable: false,
+			WakeupsPaused:           false,
 			Organizations: []ports.UIOrganizationMembership{
 				{ID: 1, Name: "Acme", Role: "owner", State: "active"},
 			},
@@ -493,7 +494,7 @@ func TestUIViewsAndSelfDoc(t *testing.T) {
 			t.Fatalf("organization = %v, want Acme", org)
 		}
 		prefs, _ := body["preferences"].(map[string]any)
-		if prefs["display"] != "large" || prefs["auto_successor"] != true {
+		if prefs["display"] != "large" || prefs["auto_successor"] != true || prefs["wakeups_paused"] != false {
 			t.Fatalf("preferences = %v", prefs)
 		}
 	})

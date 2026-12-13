@@ -8,7 +8,6 @@ import (
 	"math"
 	"runtime/debug"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -540,66 +539,7 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 }
 
 func computeNextWakeupFire(w ports.WorkerWakeupRow, now time.Time, loc *time.Location) *time.Time {
-	if w.IntervalSeconds != nil && *w.IntervalSeconds > 0 {
-		step := time.Duration(*w.IntervalSeconds) * time.Second
-		next := w.FirstFireAt.UTC()
-		if !next.After(now) {
-			elapsed := now.Sub(next)
-			jumps := elapsed/step + 1
-			next = next.Add(jumps * step)
-		}
-		if next.After(w.EndsAt.UTC()) {
-			return nil
-		}
-		return &next
-	}
-	if strings.TrimSpace(w.Days) != "" {
-		allowed := parseWakeupDays(w.Days)
-		if len(allowed) == 0 {
-			return nil
-		}
-		loc = domain.LocationOrUTC(loc)
-		nowUTC := now.UTC()
-		nowLocal := nowUTC.In(loc)
-		refLocal := w.FirstFireAt.UTC().In(loc)
-		endsUTC := w.EndsAt.UTC()
-		for offset := 0; offset <= 14; offset++ {
-			candLocal := time.Date(
-				nowLocal.Year(), nowLocal.Month(), nowLocal.Day()+offset,
-				refLocal.Hour(), refLocal.Minute(), refLocal.Second(), 0, loc,
-			)
-			candUTC := candLocal.UTC()
-			if !candUTC.After(nowUTC) {
-				continue
-			}
-			if candUTC.After(endsUTC) {
-				return nil
-			}
-			iso := int(candLocal.Weekday())
-			if iso == 0 {
-				iso = 7
-			}
-			if allowed[iso] {
-				return &candUTC
-			}
-		}
-		return nil
-	}
-	return nil
-}
-
-func parseWakeupDays(csv string) map[int]bool {
-	out := make(map[int]bool)
-	for _, part := range strings.Split(csv, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		if v, err := strconv.Atoi(part); err == nil && v >= 1 && v <= 7 {
-			out[v] = true
-		}
-	}
-	return out
+	return domain.ComputeNextWakeupFire(w.FirstFireAt, w.IntervalSeconds, w.Days, w.EndsAt, now, loc)
 }
 
 // --- 2. Gateways Loop ---

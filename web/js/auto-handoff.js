@@ -18,7 +18,7 @@ import { $, api, appendAll, clear, h } from './core.js';
 import { registerPoll } from './poll.js';
 import { t as tr } from './i18n.js';
 import { tp } from './i18n-pure.js';
-import { button, counter, explanation, k, thresholds } from './auto-handoff-pure.js';
+import { button, counter, explanation, k, thresholds, wakeupsPauseIndicator, wakeupsPauseSwitch } from './auto-handoff-pure.js';
 
 const POLL_MS = 60000;
 const PATH = '/api/v3/ui/settings/auto-handoff';
@@ -44,8 +44,8 @@ async function putDown(body) {
   render();
 }
 
-function toggle(on, label, body) {
-  return h('button', { class: 'ra-inter' + (on ? ' on' : ''), type: 'button', role: 'switch',
+function toggle(on, label, body, cls = '') {
+  return h('button', { class: 'ra-inter' + (cls ? ' ' + cls : '') + (on ? ' on' : ''), type: 'button', role: 'switch',
     'aria-checked': on ? 'true' : 'false', 'aria-label': label,
     onclick: () => putDown(body) },
   h('span', { class: 'ra-swipe', 'aria-hidden': 'true' }),
@@ -55,6 +55,7 @@ function toggle(on, label, body) {
 function fillPop(pop) {
   const r = setting;
   const inter = toggle(r.active, tr('ra.title'), { active: !r.active });
+  const wp = wakeupsPauseSwitch(r);
   const choice = h('div', { class: 'ra-seuils', role: 'radiogroup', 'aria-label': tr('ra.threshold') },
     thresholds(r).map((s) => h('button', { class: 'chip' + (s.choisi ? ' on' : ''), type: 'button', role: 'radio',
       'aria-checked': s.choisi ? 'true' : 'false', title: s.defaut ? tp('ra.default_threshold') : null, 'data-defaut': s.defaut ? '1' : null,
@@ -69,7 +70,24 @@ function fillPop(pop) {
     h('div', { class: 'ra-pop-h ra-quota' }, h('b', { text: tr('ra.unavailable_title') }),
       toggle(r.on_unavailable, tr('ra.unavailable_title'), { on_unavailable: !r.on_unavailable })),
     h('p', { class: 'ra-expl', text: tr('ra.unavailable_explain') }),
+    h('div', { class: 'ra-pop-h ra-quota' }, h('b', { text: wp.label }),
+      toggle(wp.actif, wp.label, wp.prochain, 'ra-inter-warn')),
+    h('p', { class: 'ra-expl', text: wp.aide }),
     error ? h('p', { class: 'ra-err', role: 'alert', text: tp('ra.refused', { erreur: error }) }) : null]);
+}
+
+function renderPauseIndicator() {
+  const ind = $('#wakeups-paused-ind');
+  if (!ind) return;
+  const p = wakeupsPauseIndicator(setting);
+  ind.hidden = !p;
+  if (!p) return;
+  ind.title = p.titre;
+  ind.setAttribute('aria-label', p.titre);
+  appendAll(clear(ind), [
+    h('i', { class: 'wk-pause-dot', 'aria-hidden': 'true' }),
+    h('span', { class: 'wk-pause-txt', text: p.texte }),
+  ]);
 }
 
 function render() {
@@ -77,7 +95,7 @@ function render() {
   if (!wrap) return;
   const b = button(setting);
   wrap.hidden = !b;
-  if (!b) { closePop(); renderEntryMenu(); return; }
+  if (!b) { closePop(); renderPauseIndicator(); renderEntryMenu(); return; }
   const btn = $('#releve-auto-btn'); const pop = $('#releve-auto-pop');
   btn.dataset.etat = b.etat;
   btn.title = b.titre;
@@ -86,6 +104,7 @@ function render() {
     h('i', { class: `ra-p ${b.etat}`, 'aria-hidden': 'true' }),
     h('span', { class: 'ra-t' }, h('span', { class: 'ra-long', text: tr('ra.label') }),
       h('b', { text: setting.active ? ` ${k(setting.threshold)}` : ` ${tr('ra.off')}` }))]);
+  renderPauseIndicator();
   if (!pop.hidden) fillPop(pop);
   renderEntryMenu();
 }
@@ -151,8 +170,16 @@ function arm() {
     if (!pop.hidden) { closePop(); return; }
     openPop();
   });
+  const pauseInd = $('#wakeups-paused-ind');
+  if (pauseInd) {
+    pauseInd.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (!pop.hidden) { closePop(); return; }
+      openPop();
+    });
+  }
   document.addEventListener('click', (ev) => {
-    if (!pop.hidden && !ev.target.closest('#releve-auto')) closePop();
+    if (!pop.hidden && !ev.target.closest('#releve-auto') && !ev.target.closest('#wakeups-paused-ind')) closePop();
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && !pop.hidden) { closePop(); btn.focus(); }

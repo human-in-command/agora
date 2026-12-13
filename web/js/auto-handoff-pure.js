@@ -107,3 +107,29 @@ export function mentionText(d) {
   if (d.contexte && d.seuil) return tp('ra.mention_measured', { contexte: k(d.contexte), seuil: k(d.seuil) });
   return tp('ra.mention');
 }
+
+/**
+ * The discreet header indicator shown while the owner's wake-ups are paused:
+ * `{texte, titre}` when `r.wakeups_paused` is truthy, otherwise null.
+ */
+export function wakeupsPauseIndicator(r) {
+  if (!r || !r.wakeups_paused) return null;
+  return {
+    texte: tp('ra.wakeups_paused_badge'),
+    titre: tp('ra.wakeups_paused_tip'),
+  };
+}
+
+/**
+ * The "Pause wake-ups" switch state in the quick settings menu:
+ * `{actif, label, aide, prochain}`.
+ */
+export function wakeupsPauseSwitch(r) {
+  const on = !!(r && r.wakeups_paused);
+  return {
+    actif: on,
+    label: tp('ra.wakeups_pause_title'),
+    aide: tp('ra.wakeups_pause_explain'),
+    prochain: { wakeups_paused: !on },
+  };
+}

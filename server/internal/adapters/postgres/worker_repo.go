@@ -286,7 +286,10 @@ func (r *WorkerRepo) ClaimDueWakeups(ctx context.Context, now time.Time, limit i
 		JOIN threads t ON t.id = w.thread_id
 		JOIN agents a ON a.id = w.set_by_agent
 		JOIN machines m ON m.id = a.machine_id
-		WHERE w.state = 'active' AND w.next_fire_at <= $1
+		JOIN users u ON u.id = m.owner_user_id
+		WHERE w.state = 'active'
+		  AND w.next_fire_at <= $1
+		  AND NOT u.wakeups_paused
 		ORDER BY w.next_fire_at ASC, w.id ASC
 		LIMIT $2
 		FOR UPDATE OF w SKIP LOCKED
@@ -537,6 +540,19 @@ func (r *WorkerRepo) GetOwnerAutoSwitchOnUnavailable(ctx context.Context, ownerU
 		return false, fmt.Errorf("get auto_switch_on_unavailable for user %d: %w", ownerUserID, err)
 	}
 	return enabled, nil
+}
+
+func (r *WorkerRepo) GetOwnerWakeupsPaused(ctx context.Context, ownerUserID int64) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var paused bool
+	err := q.QueryRow(ctx, `SELECT wakeups_paused FROM users WHERE id = $1`, ownerUserID).Scan(&paused)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.DefaultWakeupsPaused, nil
+		}
+		return false, fmt.Errorf("get wakeups_paused for user %d: %w", ownerUserID, err)
+	}
+	return paused, nil
 }
 
 func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int64) ([]domain.ToolAccount, error) {
