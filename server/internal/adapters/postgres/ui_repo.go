@@ -38,7 +38,9 @@ func (r *UIRepo) GetUserProfile(ctx context.Context, userID int64) (ports.UIUser
 	err := r.q(ctx).QueryRow(ctx, `
 		SELECT id, login, display_name, email, platform_admin, state, created_at,
 		       display, auto_successor, auto_successor_threshold, auto_switch_on_unavailable,
-		       wakeups_paused
+		       wakeups_paused,
+		       warm_hibernate_enabled, warm_hibernate_idle_minutes, warm_hibernate_context_min,
+		       warm_hibernate_fallback_requests, warm_hibernate_fallback_tokens
 		FROM users
 		WHERE id = $1
 	`, userID).Scan(
@@ -54,6 +56,11 @@ func (r *UIRepo) GetUserProfile(ctx context.Context, userID int64) (ports.UIUser
 		&profile.AutoSuccessorThreshold,
 		&profile.AutoSwitchOnUnavailable,
 		&profile.WakeupsPaused,
+		&profile.WarmHibernateEnabled,
+		&profile.WarmHibernateIdleMinutes,
+		&profile.WarmHibernateContextMin,
+		&profile.WarmHibernateFallbackRequests,
+		&profile.WarmHibernateFallbackTokens,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -65,6 +72,12 @@ func (r *UIRepo) GetUserProfile(ctx context.Context, userID int64) (ports.UIUser
 	if profile.AutoSuccessorThreshold == nil || *profile.AutoSuccessorThreshold <= 0 {
 		def := domain.DefaultAutoSuccessorThreshold
 		profile.AutoSuccessorThreshold = &def
+	}
+	if profile.WarmHibernateIdleMinutes <= 0 {
+		profile.WarmHibernateIdleMinutes = domain.WarmHibernateDefaultIdleMinutes
+	}
+	if profile.WarmHibernateContextMin <= 0 {
+		profile.WarmHibernateContextMin = domain.WarmHibernateDefaultContextMin
 	}
 
 	rows, err := r.q(ctx).Query(ctx, `

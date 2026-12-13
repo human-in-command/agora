@@ -1,0 +1,476 @@
+package app_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"sync"
+	"testing"
+	"time"
+
+	"agora/server/internal/adapters/postgres"
+	"agora/server/internal/app"
+	"agora/server/internal/domain"
+	"agora/server/internal/ports"
+)
+
+// TestWarmHibernateLifecycleAndAtomicWakePG17 exercises the full three-step
+// warm hibernation lifecycle on real PostgreSQL 17:
+//  1. RunWarmHibernateTick triggers a 'hibernate' handoff for an idle session
+//     above the fill-gauge floor.
+//  2. DepositHandoffNote transitions it to 'hibernated', preserves the note
+//     and open threads, and terminates the source session without spawning a
+//     successor.
+//  3. CountWakeupRecipients counts the hibernated handoff so scheduled wakeups
+//     do not stop with missing_recipient.
+//  4. Concurrent real messages wake the hibernated handoff atomically with
+//     exactly one session.spawn action (zero double-spawns).
+//  5. A due scheduled wakeup also wakes a hibernated handoff.
+//  6. Suspended-tool, ZDR, and unapproved-repository policy re-checks at wake
+//     time refuse the spawn and leave the handoff in 'hibernated'.
+func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
+	pool := startWorkerTestPostgres(t)
+	ctx := context.Background()
+
+	baseNow := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	clk := ports.NewFakeClock(baseNow)
+	tx := postgres.NewTxManager(pool)
+	bus := &fakeEventBus{}
+	eph := postgres.NewEphemeralStore(pool, clk)
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+
+	authRepo := postgres.NewAuthRepo(pool)
+	machRepo := postgres.NewMachineRepo(pool)
+	sessRepo := postgres.NewSessionRepo(pool)
+	msgRepo := postgres.NewMessagingRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	workerRepo := postgres.NewWorkerRepo(pool)
+
+	msgSvc := app.NewMessagingService(tx, msgRepo, authRepo, bus, clk)
+	orchSvc := app.NewOrchestrationService(tx, orchRepo, machRepo, sessRepo, msgSvc, bus, clk)
+	orchSvc.SetEphemeralStore(eph)
+	orchSvc.SetLogger(logger)
+	msgSvc.SetHibernatedHandoffWaker(orchSvc)
+
+	workerCfg := app.DefaultWorkerConfig()
+	workerCfg.Location = time.UTC
+	workerSvc := app.NewWorkerService(tx, workerRepo, bus, eph, clk, logger, workerCfg)
+	workerSvc.SetWarmHibernateOrchestrator(orchSvc)
+
+	// 1. Seed owner with warm_hibernate_enabled = TRUE, machine, tool account, installation, and approved repo.
+	var ownerID, machineID, humanAgentID, agentID, toolAccountID, instID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users (
+			login, display_name, email, platform_admin,
+			warm_hibernate_enabled, warm_hibernate_idle_minutes, warm_hibernate_context_min
+		) VALUES ('hib_op', 'Hibernate Operator', 'hib_op@example.test', TRUE, TRUE, 45, 50000)
+		RETURNING id
+	`).Scan(&ownerID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO machines (owner_user_id, name, kind, is_operator)
+		VALUES ($1, 'hib-host', 'machine', TRUE)
+		RETURNING id
+	`, ownerID).Scan(&machineID); err != nil {
+		t.Fatalf("seed machine: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo, user_id)
+		VALUES ($1, 'human', 'hib_op', '', $2)
+		RETURNING id
+	`, machineID, ownerID).Scan(&humanAgentID); err != nil {
+		t.Fatalf("seed human agent: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key)
+		VALUES ($1, 'anthropic', 'Claude Sub', 'subscription', 'anthropic:hib-sub')
+		RETURNING id
+	`, ownerID).Scan(&toolAccountID); err != nil {
+		t.Fatalf("seed tool account: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO installations (machine_id, tool, version, tool_account_id, compat_status)
+		VALUES ($1, 'claude-code', '1.0.0', $2, 'supported')
+		RETURNING id
+	`, machineID, toolAccountID).Scan(&instID); err != nil {
+		t.Fatalf("seed installation: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo)
+		VALUES ($1, 'claude-code', 'hib-worker', 'example/repo')
+		RETURNING id
+	`, machineID).Scan(&agentID); err != nil {
+		t.Fatalf("seed worker agent: %v", err)
+	}
+
+	// Helper to seed an Agora-launched session with an open thread.
+	seedLaunchedSession := func(code, sessionKey, cwd string, startedAt time.Time) (sessID, threadID int64) {
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id)
+			VALUES ($1, $2, $3, 'claude-code', 'push', $4, $5, $6, $7, $8)
+			RETURNING id
+		`, agentID, code, sessionKey, startedAt, baseNow, cwd, instID, toolAccountID).Scan(&sessID); err != nil {
+			t.Fatalf("seed session %s: %v", code, err)
+		}
+		resJSON, _ := json.Marshal(map[string]any{"session_id": sessionKey})
+		paramsJSON, _ := json.Marshal(map[string]any{"machine_id": machineID, "tool": "claude-code"})
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO actions (
+				type, target_installation_id, target_tool_account_id,
+				requester_kind, requester_handle, depth, state, parameters, result, requested_at, finished_at
+			) VALUES ('agora/host.session.spawn', $1, $2, 'operator', 'hib_op@agora', 1, 'done', $3, $4, $5, $5)
+		`, instID, toolAccountID, paramsJSON, resJSON, startedAt); err != nil {
+			t.Fatalf("seed spawn action for %s: %v", code, err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO threads (subject, created_by, created_session, created_at, state, last_activity_at, scope, owner_user_id)
+			VALUES ('Hibernate Thread ' || $1, $2, $3, $4, 'open', $4, 'personal', $5)
+			RETURNING id
+		`, code, agentID, sessID, startedAt, ownerID).Scan(&threadID); err != nil {
+			t.Fatalf("seed thread for %s: %v", code, err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
+			VALUES ($1, $2, $3, 'creator', $4), ($1, $5, NULL, 'member', $4)
+		`, threadID, agentID, sessID, startedAt, humanAgentID); err != nil {
+			t.Fatalf("seed thread_participants for %s: %v", code, err)
+		}
+		return sessID, threadID
+	}
+
+	// Session 1: idle for 50m with reliable fill gauge at 80000 >= 50000.
+	sess1ID, thread1ID := seedLaunchedSession("hb001", "sk-hb001", "/work/example-repo", baseNow.Add(-50*time.Minute))
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO session_metrics (session_id, context_used, context_max, nature, metric_state, measured_at)
+		VALUES ($1, 80000, 200000, 'fill', 'ok', $2)
+	`, sess1ID, baseNow.Add(-5*time.Minute)); err != nil {
+		t.Fatalf("seed session_metrics: %v", err)
+	}
+
+	// Step 1: RunWarmHibernateTick triggers a 'hibernate' handoff.
+	triggered, err := workerSvc.RunWarmHibernateTick(ctx)
+	if err != nil {
+		t.Fatalf("RunWarmHibernateTick: %v", err)
+	}
+	if triggered != 1 {
+		t.Fatalf("RunWarmHibernateTick triggered = %d, want 1", triggered)
+	}
+
+	var h1ID int64
+	var h1State, h1Trigger string
+	if err := pool.QueryRow(ctx, `
+		SELECT id, state, trigger_kind
+		FROM handoffs
+		WHERE session_id = $1
+		ORDER BY id DESC LIMIT 1
+	`, sess1ID).Scan(&h1ID, &h1State, &h1Trigger); err != nil {
+		t.Fatalf("query hibernate handoff: %v", err)
+	}
+	if h1State != domain.HandoffStateNote || h1Trigger != domain.HandoffTriggerHibernate {
+		t.Fatalf("handoff = (state=%q, trigger=%q), want (handoff_note, hibernate)", h1State, h1Trigger)
+	}
+
+	// Step 2: DepositHandoffNote transitions to 'hibernated' and terminates source without launching a successor.
+	sess1Actor := domain.Actor{
+		Kind:        domain.ActorSession,
+		UserID:      ownerID,
+		MachineID:   machineID,
+		MachineName: "hib-host",
+		AgentID:     agentID,
+		AgentName:   "hib-worker",
+		SessionID:   sess1ID,
+	}
+	depHandoff, depAct, err := orchSvc.DepositHandoffNote(ctx, sess1Actor, sess1ID, "Preserved warm state for thread 1.")
+	if err != nil {
+		t.Fatalf("DepositHandoffNote: %v", err)
+	}
+	if depHandoff.State != domain.HandoffStateHibernated {
+		t.Fatalf("deposited handoff state = %q, want hibernated", depHandoff.State)
+	}
+	if depHandoff.DueAt != nil {
+		t.Fatalf("hibernated handoff must have nil due_at, got %v", depHandoff.DueAt)
+	}
+	if depHandoff.HandoffNote != "Preserved warm state for thread 1." {
+		t.Fatalf("hibernated handoff note = %q", depHandoff.HandoffNote)
+	}
+	if depAct.Type != domain.ActionTypeSessionTerminate {
+		t.Fatalf("DepositHandoffNote action type = %q, want %q", depAct.Type, domain.ActionTypeSessionTerminate)
+	}
+	var spawnCountAfterDeposit int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM actions
+		WHERE type = 'agora/host.session.spawn'
+		  AND parameters->>'handoff_id' = $1
+	`, fmt.Sprint(h1ID)).Scan(&spawnCountAfterDeposit); err != nil {
+		t.Fatalf("count spawn actions after deposit: %v", err)
+	}
+	if spawnCountAfterDeposit != 0 {
+		t.Fatalf("spawn actions after hibernate deposit = %d, want 0", spawnCountAfterDeposit)
+	}
+
+	// Simulate source session closing after terminate.
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET ended_at = $1, end_reason = 'detached' WHERE id = $2`, baseNow, sess1ID); err != nil {
+		t.Fatalf("end sess1: %v", err)
+	}
+
+	// Step 3a: CountWakeupRecipients must count the hibernated handoff even though sess1 ended.
+	recipients, err := workerRepo.CountWakeupRecipients(ctx, thread1ID)
+	if err != nil {
+		t.Fatalf("CountWakeupRecipients: %v", err)
+	}
+	if recipients != 1 {
+		t.Fatalf("CountWakeupRecipients = %d, want 1 for hibernated handoff", recipients)
+	}
+
+	// Step 3b: Concurrent real messages in thread1 must wake atomically with ZERO double-spawns.
+	opActor := domain.Actor{
+		Kind:      domain.ActorOperator,
+		UserID:    ownerID,
+		UserLogin: "hib_op",
+	}
+	const burst = 5
+	var wg sync.WaitGroup
+	errs := make([]error, burst)
+	for i := 0; i < burst; i++ {
+		i := i
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = msgSvc.PostMessage(ctx, opActor, app.PostMessageInput{
+				ThreadID: thread1ID,
+				Content:  fmt.Sprintf("Wake up burst message #%d", i+1),
+			})
+		}()
+	}
+	wg.Wait()
+	for i, e := range errs {
+		if e != nil {
+			t.Fatalf("concurrent PostMessage #%d failed: %v", i+1, e)
+		}
+	}
+
+	var wokenState string
+	var wokenActionID *int64
+	if err := pool.QueryRow(ctx, `SELECT state, action_id FROM handoffs WHERE id = $1`, h1ID).Scan(&wokenState, &wokenActionID); err != nil {
+		t.Fatalf("query woken handoff: %v", err)
+	}
+	if wokenState != domain.HandoffStateLaunch || wokenActionID == nil || *wokenActionID <= 0 {
+		t.Fatalf("after burst: state=%q action_id=%v, want launch with valid action_id", wokenState, wokenActionID)
+	}
+	var spawnCountAfterBurst int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM actions
+		WHERE type = 'agora/host.session.spawn'
+		  AND parameters->>'handoff_id' = $1
+	`, fmt.Sprint(h1ID)).Scan(&spawnCountAfterBurst); err != nil {
+		t.Fatalf("count spawn actions after burst: %v", err)
+	}
+	if spawnCountAfterBurst != 1 {
+		t.Fatalf("spawn actions after concurrent burst = %d, want exactly 1", spawnCountAfterBurst)
+	}
+
+	// Step 3c: Scheduled agora wake wakes a hibernated handoff instead of stopping with missing_recipient.
+	sess2ID, thread2ID := seedLaunchedSession("hb002", "sk-hb002", "/work/example-repo", baseNow.Add(-60*time.Minute))
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET ended_at = $1, end_reason = 'detached' WHERE id = $2`, baseNow.Add(-10*time.Minute), sess2ID); err != nil {
+		t.Fatalf("end sess2: %v", err)
+	}
+	var h2ID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO handoffs (
+			session_id, agent_id, state, requester_kind, requester_handle,
+			owner_user_id, parameters, handoff_note, trigger_kind, deposited_at
+		) VALUES (
+			$1, $2, 'hibernated', 'operator', 'hib_op@agora',
+			$3, '{"tool":"claude-code","depth":1}'::jsonb, 'Wake me on cron.', 'hibernate', $4
+		) RETURNING id
+	`, sess2ID, agentID, ownerID, baseNow.Add(-10*time.Minute)).Scan(&h2ID); err != nil {
+		t.Fatalf("seed hibernated handoff 2: %v", err)
+	}
+	var wakeupID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO wakeups (
+			thread_id, number, body, first_fire_at, ends_at, next_fire_at,
+			set_by_agent, set_by_session, state
+		) VALUES ($1, 1, 'Check progress', $2, $3, $2, $4, $5, 'active')
+		RETURNING id
+	`, thread2ID, baseNow.Add(-1*time.Minute), baseNow.Add(1*time.Hour), agentID, sess2ID).Scan(&wakeupID); err != nil {
+		t.Fatalf("seed due wakeup: %v", err)
+	}
+
+	wakeEffects, err := workerSvc.RunWakeupsTick(ctx)
+	if err != nil {
+		t.Fatalf("RunWakeupsTick: %v", err)
+	}
+	if wakeEffects != 1 {
+		t.Fatalf("RunWakeupsTick effects = %d, want 1", wakeEffects)
+	}
+	var wkState string
+	var wkEndReason *string
+	if err := pool.QueryRow(ctx, `SELECT state, end_reason FROM wakeups WHERE id = $1`, wakeupID).Scan(&wkState, &wkEndReason); err != nil {
+		t.Fatalf("query wakeup state: %v", err)
+	}
+	if wkState != domain.WakeupStateDone {
+		t.Fatalf("wakeup state = %q (reason=%v), want done (not stopped/missing_recipient)", wkState, wkEndReason)
+	}
+	var h2State string
+	var h2ActionID *int64
+	if err := pool.QueryRow(ctx, `SELECT state, action_id FROM handoffs WHERE id = $1`, h2ID).Scan(&h2State, &h2ActionID); err != nil {
+		t.Fatalf("query h2 after wakeup: %v", err)
+	}
+	if h2State != domain.HandoffStateLaunch || h2ActionID == nil || *h2ActionID <= 0 {
+		t.Fatalf("h2 after scheduled wakeup: state=%q action_id=%v, want launch with action_id", h2State, h2ActionID)
+	}
+
+	// Step 3d: Policy re-checks at wake time refuse spawn and keep handoff 'hibernated'.
+	// (i) Suspended tool account.
+	sess3ID, thread3ID := seedLaunchedSession("hb003", "sk-hb003", "/work/example-repo", baseNow.Add(-60*time.Minute))
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET ended_at = $1, end_reason = 'detached' WHERE id = $2`, baseNow.Add(-5*time.Minute), sess3ID); err != nil {
+		t.Fatalf("end sess3: %v", err)
+	}
+	var h3ID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO handoffs (
+			session_id, agent_id, state, requester_kind, requester_handle,
+			owner_user_id, parameters, handoff_note, trigger_kind, deposited_at
+		) VALUES (
+			$1, $2, 'hibernated', 'operator', 'hib_op@agora',
+			$3, '{"tool":"claude-code","depth":1}'::jsonb, 'Suspended test.', 'hibernate', $4
+		) RETURNING id
+	`, sess3ID, agentID, ownerID, baseNow.Add(-5*time.Minute)).Scan(&h3ID); err != nil {
+		t.Fatalf("seed hibernated handoff 3: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_by)
+		VALUES ($1, 'suspended', 'confirmed', 'hib_op')
+	`, toolAccountID); err != nil {
+		t.Fatalf("suspend tool account: %v", err)
+	}
+	if _, err := msgSvc.PostMessage(ctx, opActor, app.PostMessageInput{
+		ThreadID: thread3ID,
+		Content:  "Message while tool account is suspended.",
+	}); err != nil {
+		t.Fatalf("PostMessage during suspension: %v", err)
+	}
+	var h3State string
+	if err := pool.QueryRow(ctx, `SELECT state FROM handoffs WHERE id = $1`, h3ID).Scan(&h3State); err != nil {
+		t.Fatalf("query h3 state: %v", err)
+	}
+	if h3State != domain.HandoffStateHibernated {
+		t.Fatalf("h3 state with suspended tool = %q, want hibernated", h3State)
+	}
+	// Lift suspension for the remaining checks.
+	if _, err := pool.Exec(ctx, `DELETE FROM tool_account_choices WHERE tool_account_id = $1 AND kind = 'suspended'`, toolAccountID); err != nil {
+		t.Fatalf("unsuspend tool account: %v", err)
+	}
+
+	// (ii) ZDR refusal at wake time: non-ZDR tool (codex) on a ZDR-confirmed repo.
+	var codexAccID, codexInstID, codexAgentID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key)
+		VALUES ($1, 'openai', 'Codex Sub', 'subscription', 'openai:hib-codex')
+		RETURNING id
+	`, ownerID).Scan(&codexAccID); err != nil {
+		t.Fatalf("seed codex account: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO installations (machine_id, tool, version, tool_account_id, compat_status)
+		VALUES ($1, 'codex', '1.0.0', $2, 'supported')
+		RETURNING id
+	`, machineID, codexAccID).Scan(&codexInstID); err != nil {
+		t.Fatalf("seed codex installation: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo)
+		VALUES ($1, 'codex', 'hib-codex', 'private/app')
+		RETURNING id
+	`, machineID).Scan(&codexAgentID); err != nil {
+		t.Fatalf("seed codex agent: %v", err)
+	}
+	var sess4ID, thread4ID, h4ID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, ended_at, end_reason, cwd, installation_id, tool_account_id)
+		VALUES ($1, 'hb004', 'sk-hb004', 'codex', 'push', $2, $2, $3, 'detached', '/work/private-app', $4, $5)
+		RETURNING id
+	`, codexAgentID, baseNow.Add(-60*time.Minute), baseNow.Add(-5*time.Minute), codexInstID, codexAccID).Scan(&sess4ID); err != nil {
+		t.Fatalf("seed sess4: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO threads (subject, created_by, created_session, created_at, state, last_activity_at, scope, owner_user_id)
+		VALUES ('ZDR Thread', $1, $2, $3, 'open', $3, 'personal', $4)
+		RETURNING id
+	`, codexAgentID, sess4ID, baseNow.Add(-60*time.Minute), ownerID).Scan(&thread4ID); err != nil {
+		t.Fatalf("seed thread4: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
+		VALUES ($1, $2, $3, 'creator', $4), ($1, $5, NULL, 'member', $4)
+	`, thread4ID, codexAgentID, sess4ID, baseNow.Add(-60*time.Minute), humanAgentID); err != nil {
+		t.Fatalf("seed thread4 participants: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO handoffs (
+			session_id, agent_id, state, requester_kind, requester_handle,
+			owner_user_id, parameters, handoff_note, trigger_kind, deposited_at
+		) VALUES (
+			$1, $2, 'hibernated', 'operator', 'hib_op@agora',
+			$3, '{"tool":"codex","depth":1}'::jsonb, 'ZDR test.', 'hibernate', $4
+		) RETURNING id
+	`, sess4ID, codexAgentID, ownerID, baseNow.Add(-5*time.Minute)).Scan(&h4ID); err != nil {
+		t.Fatalf("seed h4: %v", err)
+	}
+	if _, err := msgSvc.PostMessage(ctx, opActor, app.PostMessageInput{
+		ThreadID: thread4ID,
+		Content:  "Message on ZDR-protected repo for non-ZDR codex.",
+	}); err != nil {
+		t.Fatalf("PostMessage on ZDR thread: %v", err)
+	}
+	var h4State string
+	if err := pool.QueryRow(ctx, `SELECT state FROM handoffs WHERE id = $1`, h4ID).Scan(&h4State); err != nil {
+		t.Fatalf("query h4 state: %v", err)
+	}
+	if h4State != domain.HandoffStateHibernated {
+		t.Fatalf("h4 state under ZDR refusal = %q, want hibernated", h4State)
+	}
+
+	// (iii) Unapproved repository refusal at wake time: /work/unapproved-repo is explicitly excluded.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO inventory_choices (machine_id, kind, key, state, decided_by)
+		VALUES ($1, 'repository', '/work/unapproved-repo', 'excluded', 'hib_op')
+	`, machineID); err != nil {
+		t.Fatalf("seed repository inventory choice: %v", err)
+	}
+	sess5ID, thread5ID := seedLaunchedSession("hb005", "sk-hb005", "/work/unapproved-repo", baseNow.Add(-60*time.Minute))
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET ended_at = $1, end_reason = 'detached' WHERE id = $2`, baseNow.Add(-5*time.Minute), sess5ID); err != nil {
+		t.Fatalf("end sess5: %v", err)
+	}
+	var h5ID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO handoffs (
+			session_id, agent_id, state, requester_kind, requester_handle,
+			owner_user_id, parameters, handoff_note, trigger_kind, deposited_at
+		) VALUES (
+			$1, $2, 'hibernated', 'operator', 'hib_op@agora',
+			$3, '{"tool":"claude-code","depth":1}'::jsonb, 'Repo approval test.', 'hibernate', $4
+		) RETURNING id
+	`, sess5ID, agentID, ownerID, baseNow.Add(-5*time.Minute)).Scan(&h5ID); err != nil {
+		t.Fatalf("seed h5: %v", err)
+	}
+	if _, err := msgSvc.PostMessage(ctx, opActor, app.PostMessageInput{
+		ThreadID: thread5ID,
+		Content:  "Message on unapproved repo.",
+	}); err != nil {
+		t.Fatalf("PostMessage on unapproved repo thread: %v", err)
+	}
+	var h5State string
+	if err := pool.QueryRow(ctx, `SELECT state FROM handoffs WHERE id = $1`, h5ID).Scan(&h5State); err != nil {
+		t.Fatalf("query h5 state: %v", err)
+	}
+	if h5State != domain.HandoffStateHibernated {
+		t.Fatalf("h5 state with unapproved repository = %q, want hibernated", h5State)
+	}
+}

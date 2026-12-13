@@ -14281,6 +14281,11 @@ components:
         today: {}
         tools: {}
         wakeups_paused: {}
+        warm_hibernate_context_min: {}
+        warm_hibernate_enabled: {}
+        warm_hibernate_fallback_requests: {}
+        warm_hibernate_fallback_tokens: {}
+        warm_hibernate_idle_minutes: {}
     AvailabilityActivityPayload:
       type: object
       properties:
@@ -16565,6 +16570,7 @@ components:
           - abandoned
           - done
           - handoff_note
+          - hibernated
           - launch
         successor:
           $ref: '#/components/schemas/HandoffSessionPayload'
@@ -16576,6 +16582,7 @@ components:
           type: string
           enum:
           - auto
+          - hibernate
           - manual
         triggered_context: {}
         triggered_threshold: {}
@@ -16619,6 +16626,7 @@ components:
           - abandoned
           - done
           - handoff_note
+          - hibernated
           - launch
         successor:
           $ref: '#/components/schemas/HandoffSessionPayload'
@@ -16626,6 +16634,7 @@ components:
           type: string
           enum:
           - auto
+          - hibernate
           - manual
         triggered_context: {}
         triggered_threshold: {}
@@ -20417,6 +20426,16 @@ components:
           title: On Unavailable
         wakeups_paused:
           title: Wakeups Paused
+        warm_hibernate_enabled:
+          title: Warm Hibernate Enabled
+        warm_hibernate_idle_minutes:
+          title: Warm Hibernate Idle Minutes
+        warm_hibernate_context_min:
+          title: Warm Hibernate Context Min
+        warm_hibernate_fallback_requests:
+          title: Warm Hibernate Fallback Requests
+        warm_hibernate_fallback_tokens:
+          title: Warm Hibernate Fallback Tokens
       additionalProperties: false
       type: object
       title: SettingBody

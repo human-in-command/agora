@@ -200,13 +200,14 @@ var (
 		"faite": "done", "echouee": "failed", "annulee": "cancelled",
 	}
 	enumHandoffState = map[string]string{
-		"passation": "handoff_note", "lancement": "launch", "fait": "done", "abandonne": "abandoned",
+		"passation": "handoff_note", "lancement": "launch", "hiberne": "hibernated", "hibernated": "hibernated",
+		"fait": "done", "abandonne": "abandoned",
 	}
 	enumHandoffEndMode = map[string]string{
 		"terminee": "terminated", "fermee": "closed", "marquee": "marked",
 	}
 	enumHandoffTrigger = map[string]string{
-		"manuel": "manual",
+		"manuel": "manual", "hibernate": "hibernate",
 	}
 	enumWakeupState = map[string]string{
 		"actif": "active", "fini": "done", "retire": "withdrawn", "arrete": "stopped",
@@ -263,6 +264,11 @@ func allTableSpecs() []tableSpec {
 				col("auto_switch_on_quota", kindBool),
 				col("auto_switch_on_unavailable", kindBool, "auto_switch_on_unavailable", "auto_switch_on_quota"),
 				constCol("wakeups_paused", false),
+				constCol("warm_hibernate_enabled", false),
+				constCol("warm_hibernate_idle_minutes", int32(45)),
+				constCol("warm_hibernate_context_min", int32(50000)),
+				constCol("warm_hibernate_fallback_requests", nil),
+				constCol("warm_hibernate_fallback_tokens", nil),
 				col("created_at", kindTimestamp),
 			},
 			postRow: func(_ *migrateCtx, raw map[string]any, row []any) error {

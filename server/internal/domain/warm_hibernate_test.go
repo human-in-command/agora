@@ -1,0 +1,181 @@
+package domain
+
+import (
+	"testing"
+	"time"
+)
+
+func TestDefaultWarmHibernateSettings(t *testing.T) {
+	s := DefaultWarmHibernateSettings()
+	if s.Enabled {
+		t.Fatal("WarmHibernate must be disabled by default")
+	}
+	if s.EffectiveIdleMinutes() != WarmHibernateDefaultIdleMinutes {
+		t.Fatalf("default idle minutes = %d, want %d", s.EffectiveIdleMinutes(), WarmHibernateDefaultIdleMinutes)
+	}
+	if s.EffectiveContextMin() != WarmHibernateDefaultContextMin {
+		t.Fatalf("default context min = %d, want %d", s.EffectiveContextMin(), WarmHibernateDefaultContextMin)
+	}
+	if s.EffectiveFallbackRequests() != WarmHibernateDefaultFallbackRequests {
+		t.Fatalf("default fallback requests = %d, want %d", s.EffectiveFallbackRequests(), WarmHibernateDefaultFallbackRequests)
+	}
+	if s.EffectiveFallbackTokens() != WarmHibernateDefaultFallbackTokens {
+		t.Fatalf("default fallback tokens = %d, want %d", s.EffectiveFallbackTokens(), WarmHibernateDefaultFallbackTokens)
+	}
+}
+
+func TestEvaluateWarmHibernate_FillGaugeAndIdleDelay(t *testing.T) {
+	now := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	settings := WarmHibernateSettings{
+		Enabled:     true,
+		IdleMinutes: 45,
+		ContextMin:  50000,
+	}
+	base := WarmHibernateCandidate{
+		SessionID:       10,
+		LaunchedByAgora: true,
+		HasOpenThread:   true,
+		LastActivityAt:  now.Add(-45 * time.Minute),
+		MetricNature:    "fill",
+		ContextUsed:     intPtr(50000),
+	}
+
+	// Exact boundary: idle == 45m and context == 50000 -> eligible.
+	dec := EvaluateWarmHibernate(settings, base, now)
+	if !dec.Eligible || dec.FloorKind != "fill" {
+		t.Fatalf("expected eligible fill decision, got %+v", dec)
+	}
+	if dec.TriggerContext == nil || *dec.TriggerContext != 50000 || dec.TriggerThreshold == nil || *dec.TriggerThreshold != 50000 {
+		t.Fatalf("unexpected trigger values: %+v", dec)
+	}
+
+	// Below idle delay (44m59s) -> skipped.
+	notIdle := base
+	notIdle.LastActivityAt = now.Add(-44*time.Minute - 59*time.Second)
+	if got := EvaluateWarmHibernate(settings, notIdle, now); got.Eligible || got.SkipReason != "not_idle_enough" {
+		t.Fatalf("expected not_idle_enough, got %+v", got)
+	}
+
+	// Reliable fill gauge below floor must NOT fall back to requests or cumulative tokens.
+	belowFill := base
+	belowFill.ContextUsed = intPtr(49999)
+	belowFill.TokensRequestCount = intPtr(500)
+	belowFill.ActivityCumulativeToks = 900000
+	if got := EvaluateWarmHibernate(settings, belowFill, now); got.Eligible || got.SkipReason != "below_floor" {
+		t.Fatalf("reliable fill gauge below floor must skip, got %+v", got)
+	}
+}
+
+func TestEvaluateWarmHibernate_FallbackWithoutReliableFillGauge(t *testing.T) {
+	now := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	settings := WarmHibernateSettings{
+		Enabled:          true,
+		IdleMinutes:      30,
+		ContextMin:       50000,
+		FallbackRequests: intPtr(12),
+		FallbackTokens:   int64Ptr(120000),
+	}
+	base := WarmHibernateCandidate{
+		SessionID:       20,
+		LaunchedByAgora: true,
+		HasOpenThread:   true,
+		LastActivityAt:  now.Add(-35 * time.Minute),
+		MetricNature:    "cumulative", // not a reliable fill gauge (e.g. ZDR tool)
+	}
+
+	// Below both fallback floors -> skip.
+	below := base
+	below.TokensRequestCount = intPtr(11)
+	below.ActivityCumulativeToks = 119999
+	if got := EvaluateWarmHibernate(settings, below, now); got.Eligible || got.SkipReason != "below_floor" {
+		t.Fatalf("expected below_floor, got %+v", got)
+	}
+
+	// Meets fallback_requests floor -> eligible.
+	byReqs := base
+	byReqs.TokensRequestCount = intPtr(12)
+	if got := EvaluateWarmHibernate(settings, byReqs, now); !got.Eligible || got.FloorKind != "fallback_requests" {
+		t.Fatalf("expected fallback_requests eligible, got %+v", got)
+	}
+
+	// Meets fallback_tokens floor (input + output + cache_write in activity_minutes) -> eligible.
+	byToks := base
+	byToks.MetricNature = ""
+	byToks.ActivityCumulativeToks = 120000
+	if got := EvaluateWarmHibernate(settings, byToks, now); !got.Eligible || got.FloorKind != "fallback_tokens" {
+		t.Fatalf("expected fallback_tokens eligible, got %+v", got)
+	}
+}
+
+func TestEvaluateWarmHibernate_Exclusions(t *testing.T) {
+	now := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	settings := WarmHibernateSettings{
+		Enabled:     true,
+		IdleMinutes: 45,
+		ContextMin:  50000,
+	}
+	base := WarmHibernateCandidate{
+		SessionID:       30,
+		LaunchedByAgora: true,
+		HasOpenThread:   true,
+		LastActivityAt:  now.Add(-60 * time.Minute),
+		MetricNature:    "fill",
+		ContextUsed:     intPtr(80000),
+	}
+
+	cases := []struct {
+		name   string
+		mutate func(*WarmHibernateSettings, *WarmHibernateCandidate)
+		want   string
+	}{
+		{"disabled", func(s *WarmHibernateSettings, _ *WarmHibernateCandidate) { s.Enabled = false }, "disabled"},
+		{"ended", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.SessionEnded = true }, "session_ended"},
+		{"excluded", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.AutoSuccessorExcluded = true }, "excluded"},
+		{"not_launched_by_agora", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.LaunchedByAgora = false }, "not_launched_by_agora"},
+		{"active_handoff", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.HasActiveHandoff = true }, "active_handoff"},
+		{"already_relayed", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.AlreadyRelayed = true }, "already_relayed"},
+		{"pending_terminate", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.HasPendingTerminate = true }, "pending_terminate"},
+		{"no_open_thread", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.HasOpenThread = false }, "no_open_thread"},
+		{"in_turn", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.InTurn = true }, "in_turn"},
+		{"zero_activity", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.LastActivityAt = time.Time{} }, "not_idle_enough"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := settings
+			c := base
+			tc.mutate(&s, &c)
+			got := EvaluateWarmHibernate(s, c, now)
+			if got.Eligible || got.SkipReason != tc.want {
+				t.Fatalf("case %s: got %+v, want skip %q", tc.name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateWarmHibernateSettingsUpdate(t *testing.T) {
+	if err := ValidateWarmHibernateSettingsUpdate(intPtr(10), intPtr(10000), intPtr(1), int64Ptr(1000)); err != nil {
+		t.Fatalf("valid lower bounds rejected: %v", err)
+	}
+	if err := ValidateWarmHibernateSettingsUpdate(intPtr(240), intPtr(500000), intPtr(10000), int64Ptr(100000000)); err != nil {
+		t.Fatalf("valid upper bounds rejected: %v", err)
+	}
+	if err := ValidateWarmHibernateSettingsUpdate(intPtr(9), nil, nil, nil); err == nil {
+		t.Fatal("expected error for idle_minutes < 10")
+	}
+	if err := ValidateWarmHibernateSettingsUpdate(intPtr(241), nil, nil, nil); err == nil {
+		t.Fatal("expected error for idle_minutes > 240")
+	}
+	if err := ValidateWarmHibernateSettingsUpdate(nil, intPtr(9999), nil, nil); err == nil {
+		t.Fatal("expected error for context_min < 10000")
+	}
+	if err := ValidateWarmHibernateSettingsUpdate(nil, intPtr(500001), nil, nil); err == nil {
+		t.Fatal("expected error for context_min > 500000")
+	}
+	if err := ValidateWarmHibernateSettingsUpdate(nil, nil, intPtr(0), nil); err == nil {
+		t.Fatal("expected error for fallback_requests < 1")
+	}
+	if err := ValidateWarmHibernateSettingsUpdate(nil, nil, nil, int64Ptr(999)); err == nil {
+		t.Fatal("expected error for fallback_tokens < 1000")
+	}
+}

@@ -1947,6 +1947,11 @@ func (r *OrchestrationRepo) RemoveSessionFromOpenThreads(ctx context.Context, se
 		WHERE tp.thread_id = t.id
 		  AND t.state = 'open'
 		  AND tp.session_id = $1
+		  AND NOT EXISTS (
+		      SELECT 1 FROM handoffs h
+		      WHERE h.session_id = tp.session_id
+		        AND h.state = 'hibernated'
+		  )
 	`, sessionID); err != nil {
 		return fmt.Errorf("remove session %d from open threads: %w", sessionID, err)
 	}

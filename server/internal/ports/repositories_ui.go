@@ -17,13 +17,18 @@ type UIOrganizationMembership struct {
 
 // UIUserProfile contains the signed-in user's identity, organizations, and preferences.
 type UIUserProfile struct {
-	User                    domain.User
-	Display                 string
-	AutoSuccessor           bool
-	AutoSuccessorThreshold  *int
-	AutoSwitchOnUnavailable bool
-	WakeupsPaused           bool
-	Organizations           []UIOrganizationMembership
+	User                          domain.User
+	Display                       string
+	AutoSuccessor                 bool
+	AutoSuccessorThreshold        *int
+	AutoSwitchOnUnavailable       bool
+	WakeupsPaused                 bool
+	WarmHibernateEnabled          bool
+	WarmHibernateIdleMinutes      int
+	WarmHibernateContextMin       int
+	WarmHibernateFallbackRequests *int
+	WarmHibernateFallbackTokens   *int64
+	Organizations                 []UIOrganizationMembership
 }
 
 // UIPendingRequest represents an open request awaiting human attention.
