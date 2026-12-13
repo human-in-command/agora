@@ -247,6 +247,10 @@ func TestUIUsageReasoningBreakdownIntegration(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO session_metrics (session_id, context_used, context_max, measured_at)
 		VALUES ($1, 120000, 200000, $2)
+		ON CONFLICT (session_id) DO UPDATE
+		SET context_used = EXCLUDED.context_used,
+		    context_max = EXCLUDED.context_max,
+		    measured_at = EXCLUDED.measured_at
 	`, sess1ID, clk.Now().UTC()); err != nil {
 		t.Fatalf("seed session_metrics: %v", err)
 	}
