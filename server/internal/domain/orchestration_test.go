@@ -221,8 +221,11 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 		if strings.EqualFold(m.ID, "glm-5.3-high") {
 			t.Fatalf("glm-5.3-high must stay out of the grid")
 		}
-		if strings.EqualFold(m.ID, "glm-5.3") && m.Rank != BasicRank {
-			t.Fatalf("glm-5.3 rank = %d, want BasicRank (%d)", m.Rank, BasicRank)
+		if strings.EqualFold(m.ID, "glm-5.3") && m.Rank != StandardRank {
+			t.Fatalf("glm-5.3 rank = %d, want StandardRank (%d)", m.Rank, StandardRank)
+		}
+		if strings.EqualFold(m.ID, "glm-5.3-flash") && m.Rank != BasicRank {
+			t.Fatalf("glm-5.3-flash rank = %d, want BasicRank (%d)", m.Rank, BasicRank)
 		}
 		if strings.EqualFold(m.ID, "gemini-4-hydrogen-xhigh") && m.Rank != StandardRank {
 			t.Fatalf("gemini-4-hydrogen-xhigh rank = %d, want StandardRank (%d)", m.Rank, StandardRank)
@@ -295,12 +298,12 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 	basicCands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, BasicRank, basicChoice, false, nil)
 	foundManual := false
 	for _, c := range basicCands {
-		if c.Tool == "zcode" && c.ModelID == "glm-5.3" && c.Reason == "manual_only" {
+		if c.Tool == "zcode" && c.ModelID == "glm-5.3-flash" && c.Reason == "manual_only" {
 			foundManual = true
 		}
 	}
 	if !foundManual {
-		t.Fatalf("expected zcode/glm-5.3 to report manual_only in basic candidates: %+v", basicCands)
+		t.Fatalf("expected zcode/glm-5.3-flash to report manual_only in basic candidates: %+v", basicCands)
 	}
 }
 

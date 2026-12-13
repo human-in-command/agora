@@ -174,9 +174,9 @@ func TestChooseCreditSwitchTargetKeepsTheLevel(t *testing.T) {
 	if got := pick(ExpertRank, 5, 5, off); got != "" {
 		t.Errorf("expert target once disabled = %q, want none", got)
 	}
-	ranked := append(off, UserLevelOverride{Tool: "zcode", ModelID: "glm-5.4", Rank: ExpertRank})
-	if got := pick(ExpertRank, 5, 5, ranked); got != "glm-5.4" {
-		t.Errorf("expert target ranked by the owner = %q, want glm-5.4", got)
+	ranked := append(off, UserLevelOverride{Tool: "zcode", ModelID: "glm-5.3", Rank: ExpertRank})
+	if got := pick(ExpertRank, 5, 5, ranked); got != "glm-5.3" {
+		t.Errorf("expert target ranked by the owner = %q, want glm-5.3", got)
 	}
 }
 

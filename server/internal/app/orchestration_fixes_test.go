@@ -255,9 +255,8 @@ func TestResolveArbitrableModelsPrefixedGLMAndHydrogenRanks(t *testing.T) {
 	}
 
 	// Even with zai 0% full and google at 50%, StandardRank selects the
-	// versioned GLM line resolved to the declared GLM-5.3: since the grid
-	// recalibration, an unnamed GLM version inherits standard (medium), so
-	// zai's empty subscription beats google's hydrogen-xhigh on pace.
+	// declared GLM-5.3 (standard at high effort), so zai's empty subscription
+	// beats google's hydrogen-xhigh on pace.
 	accounts["zai"] = domain.QuotaAccount{Provider: "zai", Quotas: map[string]float64{"5h": 0}, Now: now}
 	accounts["google"] = domain.QuotaAccount{Provider: "google", Quotas: map[string]float64{"5h": 50}, Now: now}
 	agentChoice := arb.Choose(models, accounts, domain.StandardRank, nil)

@@ -30,12 +30,12 @@ func (r *failoverClientProjectRepo) LoadSessionProjectInput(context.Context, int
 
 // An emergency switch names the model of the successor under the exact ID its tool
 // declares, as a launch does: the host connector refuses any other. The grid names
-// glm-5.4 outright, so only the catalog of the tool says how the machine spells it.
+// glm-5.3 outright, so only the catalog of the tool says how the machine spells it.
 func TestCreditFailoverUsesDeclaredModelIDs(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	const prefixed = "account:zai-individual-coding-plan/GLM-5.4"
+	const prefixed = "account:zai-individual-coding-plan/GLM-5.3"
 
 	for _, tc := range []struct {
 		name string
@@ -60,9 +60,9 @@ func TestCreditFailoverUsesDeclaredModelIDs(t *testing.T) {
 		{
 			name:      "declared in another case only",
 			tool:      "zcode",
-			caps:      `{"state":"confirmed","models":["GLM-5.4"]}`,
+			caps:      `{"state":"confirmed","models":["GLM-5.3"]}`,
 			wantTool:  "zcode",
-			wantModel: "GLM-5.4",
+			wantModel: "GLM-5.3",
 		},
 		{
 			name:       "a model of the grid the catalog does not declare",
@@ -73,17 +73,17 @@ func TestCreditFailoverUsesDeclaredModelIDs(t *testing.T) {
 		{
 			name:      "a tool that declares no model, next to one that does",
 			tool:      "zcode",
-			caps:      `{"state":"confirmed","models":["GLM-5.4"]}`,
+			caps:      `{"state":"confirmed","models":["GLM-5.3"]}`,
 			neighbor:  true,
 			wantTool:  "zcode",
-			wantModel: "GLM-5.4",
+			wantModel: "GLM-5.3",
 		},
 		{
 			name:      "the IDs of the grid when no tool declares a model",
 			tool:      "zcode",
 			caps:      `{"state":"confirmed"}`,
 			wantTool:  "zcode",
-			wantModel: "glm-5.4",
+			wantModel: "glm-5.3",
 		},
 		{
 			name: "a folder that requires zero data retention: a tool that does not guarantee it",
@@ -108,14 +108,14 @@ func TestCreditFailoverUsesDeclaredModelIDs(t *testing.T) {
 		{
 			name:       "a client project under zero data retention: a model declared as not ZDR",
 			tool:       "zcode",
-			caps:       `{"state":"confirmed","models":[{"id":"` + prefixed + `","label":"GLM-5.4 (no ZDR)"}]}`,
+			caps:       `{"state":"confirmed","models":[{"id":"` + prefixed + `","label":"GLM-5.3 (no ZDR)"}]}`,
 			client:     true,
 			wantAlerts: 2,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo, eph := failoverScenario(now)
-			repo.creditSess[1][0].Model = "claude-sonnet-5-5" // standard, the level of glm-5.4
+			repo.creditSess[1][0].Model = "claude-sonnet-5-5" // standard, the level of glm-5.3
 			neighbor, installed := repo.installations[1][0], repo.installations[1][1]
 			installed.Tool, installed.Capabilities = tc.tool, json.RawMessage(tc.caps)
 			repo.installations[1] = []domain.Installation{installed}
