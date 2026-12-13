@@ -127,6 +127,7 @@ type Agent struct {
 	guard  loginpilot.Guard
 
 	mu         sync.Mutex
+	onPlan     func(provider, window string, resumed time.Time, detail string)
 	convs      map[string]*conversation // by key
 	byJob      map[string]*conversation
 	number     int
@@ -653,6 +654,7 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 		return
 	}
 	err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
+	a.reportPlanExhausted(err.Error(), output, errs)
 	if a.conversationOf(c) != "" {
 		a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, contract.JournalCause(err.Error()))
 		a.TurnFailed(c.Key, true, err.Error())
@@ -1042,10 +1044,14 @@ func (l *agentDelivery) turn(batch []entry) int {
 	a.noteTokens(c, output)
 	_, text, err := readResult(output)
 	if err != nil {
-		err = withErrors(fmt.Errorf("%v (%s)", err, code), t.Errors())
+		errs := t.Errors()
+		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
+		outOfCredit := a.reportPlanExhausted(err.Error(), output, errs)
 		a.journal("conversation %s: resume turn failed (%s, conversation %s), %d message(s) requeued: %v",
 			l.key, code, resumed, len(batch), contract.JournalCause(err.Error()))
-		a.TurnFailed(l.key, false, err.Error())
+		if !outOfCredit {
+			a.TurnFailed(l.key, false, err.Error())
+		}
 		return turnFailed
 	}
 	a.noteModel(c, text)
@@ -1123,3 +1129,36 @@ func (l *agentDelivery) Close() error {
 	l.tool.deliveries.Forget(l.key, l)
 	return nil
 }
+
+// OnPlanExhausted: contract.ReportsExhaustedPlan — callback invoked when a turn
+// fails on an exhausted Cursor plan, quota, or HTTP 429.
+func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Time, detail string)) {
+	a.mu.Lock()
+	a.onPlan = fn
+	a.mu.Unlock()
+}
+
+// reportPlanExhausted: if the turn error or outputs carry a sign of an
+// exhausted Cursor plan or quota, reports it to Agora at once and returns true.
+func (a *Agent) reportPlanExhausted(errMsg, output, errs string) bool {
+	if !OutOfCreditSign(errMsg) && !OutOfCreditSign(output) && !OutOfCreditSign(errs) {
+		return false
+	}
+	a.mu.Lock()
+	cb := a.onPlan
+	a.mu.Unlock()
+	if cb != nil {
+		detail := errMsg
+		if !OutOfCreditSign(detail) {
+			if OutOfCreditSign(errs) {
+				detail = endErrors(errs)
+			} else {
+				detail = summary(output, "429")
+			}
+		}
+		cb(Provider, "cycle", time.Time{}, contract.Prefix(summary(detail, "429"), 120))
+	}
+	return true
+}
+
+var _ contract.ReportsExhaustedPlan = (*Agent)(nil)

@@ -53,10 +53,11 @@ import (
 	"agora/connector/internal/shim"
 )
 
-// The two tools (agent_type).
+// The two tools (agent_type) and their account provider.
 const (
 	IDETool   = "cursor-ide"
 	AgentTool = "cursor-agent"
+	Provider  = "cursor"
 )
 
 var (

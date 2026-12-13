@@ -1,10 +1,12 @@
 package cursor
 
 import (
+	"errors"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"agora/connector/internal/contract"
 )
@@ -201,5 +203,78 @@ func TestShellDeclared(t *testing.T) {
 	}
 	if c := (&Agent{goos: "linux"}).AddFields(contract.Signal{}); c != (contract.ToolFields{}) {
 		t.Errorf("linux : %+v", c)
+	}
+}
+
+func TestOutOfCreditSign(t *testing.T) {
+	for _, pos := range []string{
+		"You've hit your usage limit for this billing cycle",
+		"Monthly spending limit reached",
+		"HTTP 429 Too Many Requests",
+		"Error: quota exceeded",
+		"rate_limit_error: please upgrade your plan",
+		"Insufficient quota on account",
+		"Out of credit",
+	} {
+		if !OutOfCreditSign(pos) {
+			t.Errorf("OutOfCreditSign(%q) = false, want true", pos)
+		}
+	}
+	for _, neg := range []string{
+		"",
+		"Authentication required",
+		"cursor-agent: no JSON result (empty output)",
+		"connection reset by peer",
+	} {
+		if OutOfCreditSign(neg) {
+			t.Errorf("OutOfCreditSign(%q) = true, want false", neg)
+		}
+	}
+}
+
+func TestOnPlanExhaustedReported(t *testing.T) {
+	a := NewAgent(&fakeMachine{name: "linux"}, nil, nil)
+	a.attachments = t.TempDir()
+
+	var calls int
+	var gotProvider, gotWindow, gotDetail string
+	var _ contract.ReportsExhaustedPlan = a
+	a.OnPlanExhausted(func(provider, window string, _ time.Time, detail string) {
+		calls++
+		gotProvider, gotWindow, gotDetail = provider, window, detail
+	})
+	var turnFailures int
+	a.OnTurn(func(r contract.TurnResult) {
+		if r.Cause != "" {
+			turnFailures++
+		}
+	})
+
+	c := &conversation{Key: "cursor-1-1", Job: "cursor-1-1", Conversation: agentKey}
+
+	// First turn fails on an exhausted plan -> OnPlanExhausted is invoked.
+	exhaustedJSON := `{"type":"result","subtype":"error","is_error":true,"result":"You've hit your usage limit","session_id":""}`
+	a.renderFirstTurn(c, exhaustedJSON, errors.New("exit status 1"), "")
+	if calls != 1 || gotProvider != Provider || gotWindow != "cycle" || !strings.Contains(strings.ToLower(gotDetail), "usage limit") {
+		t.Fatalf("first turn exhausted: calls=%d provider=%q window=%q detail=%q", calls, gotProvider, gotWindow, gotDetail)
+	}
+
+	// Resume turn fails on HTTP 429 in stderr -> OnPlanExhausted invoked, TurnFailed suppressed.
+	turnFailures = 0
+	a.renderPersistedResume(c, &persistedTurn{Messages: []string{"1"}}, "", "HTTP 429 Too Many Requests")
+	if calls != 2 || gotProvider != Provider || gotWindow != "cycle" {
+		t.Fatalf("resume turn exhausted: calls=%d provider=%q window=%q detail=%q", calls, gotProvider, gotWindow, gotDetail)
+	}
+	if turnFailures != 0 {
+		t.Fatalf("exhausted resume turn should not call TurnFailed, got %d", turnFailures)
+	}
+
+	// Non-quota failure -> OnPlanExhausted NOT invoked, TurnFailed called.
+	a.renderPersistedResume(c, &persistedTurn{Messages: []string{"2"}}, failureResult, "")
+	if calls != 2 {
+		t.Fatalf("non-quota failure triggered OnPlanExhausted: calls=%d", calls)
+	}
+	if turnFailures != 1 {
+		t.Fatalf("non-quota failure should call TurnFailed once, got %d", turnFailures)
 	}
 }

@@ -343,9 +343,12 @@ func (a *Agent) renderPersistedResume(c *conversation, ev *persistedTurn, output
 	}
 	if err != nil {
 		err = withErrors(fmt.Errorf("%v (readopted)", err), errs)
+		outOfCredit := a.reportPlanExhausted(err.Error(), output, errs)
 		a.journal("conversation %s: readopted resume turn failed, %d message(s) to retry: %v",
 			name, len(ev.Messages), contract.JournalCause(err.Error()))
-		a.TurnFailed(c.Key, false, err.Error())
+		if !outOfCredit {
+			a.TurnFailed(c.Key, false, err.Error())
+		}
 		return
 	}
 	a.noteModel(c, text)

@@ -325,27 +325,40 @@ func (c *Claude) turnEnd(r *launchedConversation) {
 		c.noteFailedLogin()
 	}
 	c.lmu.Lock()
+	var pause time.Duration
 	if !ok {
-		r.nextTry = time.Now().Add(failurePause)
-		switch {
-		case login:
+		if login {
+			pause = failurePauseMin
+			r.nextTry = time.Now().Add(pause)
 			r.wakeReason, r.failingSince, r.seenSince = LoggedOutReason, time.Time{}, time.Now()
-		case output != "":
-			r.fail("claude --resume -p turn failed: " + contract.JournalCause(errs))
+		} else {
+			pause = r.recordFailurePause(time.Now())
+			if output != "" {
+				r.fail("claude --resume -p turn failed: " + contract.JournalCause(errs))
+			}
 		}
 	} else {
 		r.succeed()
 	}
 	r.PID, r.Start, r.turnAt = 0, "", time.Time{}
+	cb := c.onPlan
 	c.persist()
 	c.lmu.Unlock()
 	if !ok {
 		c.journal("resume turn %s for conversation %s failed: %s; messages requeued, retrying in %s",
-			output, r.Key, contract.JournalCause(errs), failurePause)
+			output, r.Key, contract.JournalCause(errs), pause)
+		outOfCredit := output != "" && (OutOfCreditSign(errs) || OutOfCreditSign(string(b)))
+		if cb != nil && outOfCredit {
+			detail := errs
+			if !OutOfCreditSign(detail) {
+				detail = " : " + strings.Join(strings.Fields(string(b)), " ")
+			}
+			cb("anthropic", "5h", time.Time{}, contract.Prefix("claude --resume -p turn failed"+detail, 120))
+		}
 		switch {
 		case login:
 			c.TurnFailed(r.Key, false, LoggedOutReason+errs)
-		case output != "" && !OutOfCreditSign(errs):
+		case output != "" && !outOfCredit:
 			c.TurnFailed(r.Key, false, "claude --resume -p turn failed"+errs)
 		}
 	} else {

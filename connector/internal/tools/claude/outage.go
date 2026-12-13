@@ -51,6 +51,7 @@ func (r *launchedConversation) fail(reason string) {
 // succeed: a wake-up succeeded (lmu held) — the failure streak is closed.
 func (r *launchedConversation) succeed() {
 	r.wakeReason, r.failingSince, r.seenSince = "", time.Time{}, time.Time{}
+	r.wakeFailures = 0
 }
 
 // seeWaiting: this connector sees waiting messages (lmu held) — the starting

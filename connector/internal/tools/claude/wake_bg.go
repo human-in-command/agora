@@ -416,7 +416,7 @@ func (c *Claude) failedWake(r *launchedConversation, reason, said string) {
 	}
 	c.lmu.Lock()
 	r.bgFailures++
-	r.nextTry = time.Now().Add(failurePause)
+	pause := r.recordFailurePause(time.Now())
 	r.fail(logged)
 	fallbackValue := r.bgFailures >= bgWakeMaxFailures
 	if fallbackValue {
@@ -431,7 +431,7 @@ func (c *Claude) failedWake(r *launchedConversation, reason, said string) {
 		c.TurnFailed(r.Key, false, reason)
 	}
 	c.journal("conversation %s: background wake-up failed (%s); messages requeued, retrying in %s",
-		r.Key, logged, failurePause)
+		r.Key, logged, pause)
 	if fallbackValue {
 		c.journal("conversation %s: background wake-up impossible, falling back to -p turn", r.Key)
 	}

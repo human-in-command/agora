@@ -28,17 +28,31 @@ import (
 	"agora/connector/internal/state"
 )
 
-// Wake-up settings — the same guard rails as ZCode: a 15 s pause after a failed
-// turn, an ended conversation is forgotten after 7 days.
+// Wake-up settings — an exponential backoff (30s → 10m) after failed turns,
+// and an ended conversation is forgotten after 7 days.
 const (
 	launchedFile     = "claude-lancees.json"
 	pendingFolder    = "claude-attente" // the messages of a dead conversation
 	inProgressFolder = "claude-encours" // the messages carried by the resume turn
 	outputsFolder    = "claude-sorties" // the output of the resume turn
-	failurePause     = 15 * time.Second
+	failurePauseMin  = 30 * time.Second
+	failurePauseMax  = 10 * time.Minute
 	forgetAfter      = 7 * 24 * time.Hour
 	resumeHeader     = "Agora messages received while you were idle (reply in their thread):"
 )
+
+// nextFailurePause (pure): exponential backoff between failed wake-ups
+// (30s → 1m → 2m → 4m → 8m → 10m cap). failures is 1-based.
+func nextFailurePause(failures int) time.Duration {
+	d := failurePauseMin
+	for i := 1; i < failures && d < failurePauseMax; i++ {
+		d *= 2
+		if d > failurePauseMax {
+			return failurePauseMax
+		}
+	}
+	return d
+}
 
 // promptMax: a command line argument stays under 128 KiB (Linux); on Windows,
 // the whole line holds in 32,767 UTF-16 characters (process_windows.go reduces
@@ -81,6 +95,7 @@ type launchedConversation struct {
 	Isolation string `json:"isolation,omitempty"`
 
 	nextTry       time.Time
+	wakeFailures  int  // failed wake-ups in a row (for exponential backoff)
 	bgFailures    int  // failed background wake-ups in a row
 	printFallback bool // two failures: the wake-up falls back to the -p turn
 	// Why the last wake-up did not succeed (or did not start), and since when
@@ -93,6 +108,15 @@ type launchedConversation struct {
 	// (D): the processes (pid → start) that carried the conversation when Agora
 	// ended it — never taken for a resume.
 	endPIDs map[int]string
+}
+
+// recordFailurePause: advances the consecutive wake-up failure counter and sets
+// nextTry to the exponential backoff delay (lmu held).
+func (r *launchedConversation) recordFailurePause(now time.Time) time.Duration {
+	r.wakeFailures++
+	pause := nextFailurePause(r.wakeFailures)
+	r.nextTry = now.Add(pause)
+	return pause
 }
 
 // newJob: the identifier of a conversation linked by a hook shim (that of a

@@ -45,14 +45,56 @@ func TestParseOutputTwoStepsKeepsLastContext(t *testing.T) {
 }
 
 func TestRateLimits(t *testing.T) {
+	now := time.Date(2026, 11, 30, 14, 0, 0, 0, time.UTC)
+
 	up := ParseOutput(output429)
 	if up.Err() == nil || !up.RateLimited() || up.DailyQuotaSpent() || up.Session == "" {
 		t.Fatalf("upstream: %+v", up)
 	}
+	if _, _, report := up.QuotaWindow(now); report {
+		t.Fatalf("upstream busy model must not be reported: %+v", up)
+	}
+
+	busy := ParseOutput(`{"type":"error","timestamp":1,"sessionID":"ses_ddb8f4e8cffeaC2ufxoX4aMJfp","error":{"name":"APIError","data":{"message":"Model is busy, please try again shortly","statusCode":429}}}` + "\n")
+	if _, _, report := busy.QuotaWindow(now); report {
+		t.Fatalf("busy model must not be reported: %+v", busy)
+	}
+
 	day := ParseOutput(outputDaily)
 	if !day.RateLimited() || !day.DailyQuotaSpent() {
 		t.Fatalf("daily: %+v", day)
 	}
+	if w, resumed, report := day.QuotaWindow(now); !report || w != "jour" || !resumed.Equal(NextUTCMidnight(now)) {
+		t.Fatalf("daily QuotaWindow: w=%q resumed=%v report=%v", w, resumed, report)
+	}
+
+	// Non-daily 429 quota/credit refusals must be reported.
+	quota429 := ParseOutput(`{"type":"error","timestamp":1,"sessionID":"ses_ddb8f4e8cffeaC2ufxoX4aMJfp","error":{"name":"APIError","data":{"message":"Quota exceeded for organization","statusCode":429}}}` + "\n")
+	if w, _, report := quota429.QuotaWindow(now); !report || w != "5h" {
+		t.Fatalf("quota 429: w=%q report=%v", w, report)
+	}
+
+	credit429 := ParseOutput(`{"type":"error","timestamp":1,"sessionID":"ses_ddb8f4e8cffeaC2ufxoX4aMJfp","error":{"name":"APIError","data":{"message":"Key limit exceeded: insufficient credits","statusCode":429}}}` + "\n")
+	if w, _, report := credit429.QuotaWindow(now); !report || w != "cycle" {
+		t.Fatalf("credit 429: w=%q report=%v", w, report)
+	}
+
+	// End-to-end callback check on Agent.reportRateLimit.
+	a := &Agent{}
+	var reports []string
+	a.OnPlanExhausted(func(provider, window string, _ time.Time, _ string) {
+		reports = append(reports, provider+":"+window)
+	})
+	a.reportRateLimit(up)
+	a.reportRateLimit(busy)
+	a.reportRateLimit(day)
+	a.reportRateLimit(quota429)
+	a.reportRateLimit(credit429)
+	wantReports := []string{FreeProvider + ":jour", FreeProvider + ":5h", FreeProvider + ":cycle"}
+	if !slices.Equal(reports, wantReports) {
+		t.Fatalf("reportRateLimit calls = %v, want %v", reports, wantReports)
+	}
+
 	if ParseOutput("").Err() == nil {
 		t.Fatal("an empty output is not a rendered turn")
 	}
