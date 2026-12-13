@@ -678,7 +678,15 @@ func (r *WorkerRepo) ListOwnerInstallations(ctx context.Context, ownerUserID int
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate installations: %w", err)
 	}
-	return domain.ShareSubscriptionModels(out), nil
+	shared := domain.ShareSubscriptionModels(out)
+	if err := NewOrchestrationRepo(r.pool).hydrateInstallationAccounts(ctx, shared); err != nil {
+		return nil, err
+	}
+	return shared, nil
+}
+
+func (r *WorkerRepo) ListOpenSessionsForArbitration(ctx context.Context, ownerUserID int64) ([]domain.ArbitrationSession, error) {
+	return NewOrchestrationRepo(r.pool).ListOpenSessionsForArbitration(ctx, ownerUserID)
 }
 
 func (r *WorkerRepo) ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error) {
@@ -765,7 +773,7 @@ func (r *WorkerRepo) ListRecentCreditSwitches(ctx context.Context, ownerUserID i
 		FROM handoffs h
 		LEFT JOIN actions act ON act.id = h.action_id
 		LEFT JOIN installations inst ON inst.id = act.target_installation_id
-		LEFT JOIN tool_accounts ta ON ta.id = inst.tool_account_id
+		LEFT JOIN tool_accounts ta ON ta.id = COALESCE(act.target_tool_account_id, inst.tool_account_id)
 		WHERE h.owner_user_id = $1
 		  AND h.trigger_kind = 'auto'
 		  AND h.state <> 'abandoned'
