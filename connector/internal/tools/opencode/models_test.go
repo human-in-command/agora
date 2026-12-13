@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,49 +11,6 @@ import (
 
 	"agora/connector/internal/pyjson"
 )
-
-const testModelsHelperEnv = "AGORA_TEST_OPENCODE_MODELS_HELPER"
-
-func TestMain(m *testing.M) {
-	if mode := os.Getenv(testModelsHelperEnv); mode != "" {
-		runModelsHelper(mode)
-		return
-	}
-	os.Exit(m.Run())
-}
-
-func runModelsHelper(mode string) {
-	if len(os.Args) != 4 || os.Args[1] != "models" || os.Args[2] != "openrouter" || os.Args[3] != "--verbose" {
-		fmt.Fprintf(os.Stderr, "unexpected args: %q\n", os.Args)
-		os.Exit(3)
-	}
-	st, err := os.Stdout.Stat()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "stat stdout: %v\n", err)
-		os.Exit(4)
-	}
-	if !st.Mode().IsRegular() {
-		fmt.Fprintf(os.Stderr, "stdout is not a regular file: mode=%v\n", st.Mode())
-		os.Exit(5)
-	}
-	if mode == "fail" {
-		_, _ = fmt.Fprint(os.Stdout, "openrouter/partial/model:free\n{\n")
-		os.Exit(2)
-	}
-	// Emit a listing larger than typical OS pipe buffers (64 KiB) ending with
-	// the Free Models Router so the test verifies full temporary-file capture.
-	var b strings.Builder
-	for i := 0; i < 600; i++ {
-		fmt.Fprintf(&b, "openrouter/paid/model-%03d\n{\n  \"id\": \"paid/model-%03d\",\n  \"name\": \"Paid Model %03d\",\n  \"cost\": {\"input\": 0.5, \"output\": 1.5},\n  \"limit\": {\"context\": 128000},\n  \"capabilities\": {\"toolcall\": true}\n}\n", i, i, i)
-	}
-	b.WriteString(verbose)
-	b.WriteString(routerVerbose)
-	if _, err := fmt.Fprint(os.Stdout, b.String()); err != nil {
-		fmt.Fprintf(os.Stderr, "write stdout: %v\n", err)
-		os.Exit(6)
-	}
-	os.Exit(0)
-}
 
 func TestVerboseModelsRejectsTruncatedOutput(t *testing.T) {
 	cases := map[string]string{
@@ -133,18 +91,35 @@ func TestCatalogModelsRefusesTruncatedOutputAndRetries(t *testing.T) {
 	}
 }
 
-func TestReadCLIModelsThroughTempFile(t *testing.T) {
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-
+func TestReadStdoutViaTempFile(t *testing.T) {
 	t.Run("reads full listing via regular file and removes it", func(t *testing.T) {
-		t.Setenv(testModelsHelperEnv, "ok")
 		tmpDir := t.TempDir()
-		out, err := readCLIModelsIn(self, "openrouter", tmpDir)
+		var createdPath string
+		out, err := readStdoutViaTempFile(tmpDir, func(stdout *os.File) error {
+			createdPath = stdout.Name()
+			st, err := stdout.Stat()
+			if err != nil {
+				return err
+			}
+			if !st.Mode().IsRegular() {
+				return fmt.Errorf("stdout is not a regular file: mode=%v", st.Mode())
+			}
+			// Emit a listing larger than typical OS pipe buffers (64 KiB) ending
+			// with the Free Models Router so full temporary-file capture is covered.
+			var b strings.Builder
+			for i := 0; i < 600; i++ {
+				fmt.Fprintf(&b, "openrouter/paid/model-%03d\n{\n  \"id\": \"paid/model-%03d\",\n  \"name\": \"Paid Model %03d\",\n  \"cost\": {\"input\": 0.5, \"output\": 1.5},\n  \"limit\": {\"context\": 128000},\n  \"capabilities\": {\"toolcall\": true}\n}\n", i, i, i)
+			}
+			b.WriteString(verbose)
+			b.WriteString(routerVerbose)
+			_, err = stdout.WriteString(b.String())
+			return err
+		})
 		if err != nil {
-			t.Fatalf("readCLIModelsIn: %v", err)
+			t.Fatalf("readStdoutViaTempFile: %v", err)
+		}
+		if filepath.Dir(createdPath) != tmpDir {
+			t.Fatalf("temp file created in %q, want %q", filepath.Dir(createdPath), tmpDir)
 		}
 		if len(out) < 64*1024 {
 			t.Fatalf("output too short: %d bytes", len(out))
@@ -172,15 +147,15 @@ func TestReadCLIModelsThroughTempFile(t *testing.T) {
 		}
 	})
 
-	t.Run("removes temporary file on non-zero exit", func(t *testing.T) {
-		t.Setenv(testModelsHelperEnv, "fail")
+	t.Run("removes temporary file on command error", func(t *testing.T) {
 		tmpDir := t.TempDir()
-		_, err := readCLIModelsIn(self, "openrouter", tmpDir)
-		if err == nil {
-			t.Fatal("expected error on non-zero exit")
-		}
-		if got := exitCode(err); got != "code 2" {
-			t.Fatalf("exitCode = %q, want %q", got, "code 2")
+		wantErr := errors.New("exit status 2")
+		_, err := readStdoutViaTempFile(tmpDir, func(stdout *os.File) error {
+			_, _ = stdout.WriteString("openrouter/partial/model:free\n{\n")
+			return wantErr
+		})
+		if !errors.Is(err, wantErr) {
+			t.Fatalf("err = %v, want %v", err, wantErr)
 		}
 		entries, err := os.ReadDir(tmpDir)
 		if err != nil {

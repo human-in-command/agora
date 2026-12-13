@@ -192,13 +192,19 @@ func lastNonBlankLine(lines []string) string {
 // 1.19.6 (Bun), the process can exit 0 before a pipe is drained, truncating
 // the end of the catalog (GH #436).
 func readCLIModels(bin, provider string) (string, error) {
-	return readCLIModelsIn(bin, provider, "")
-}
-
-func readCLIModelsIn(bin, provider, tempDir string) (string, error) {
 	if provider == "" {
 		provider = FreeProvider
 	}
+	return readStdoutViaTempFile("", func(stdout *os.File) error {
+		cmd, end := machine.CommandWithTimeout(60*time.Second, bin, "models", provider, "--verbose")
+		defer end()
+		hideWindow(cmd)
+		cmd.Stdout = stdout
+		return cmd.Run()
+	})
+}
+
+func readStdoutViaTempFile(tempDir string, run func(stdout *os.File) error) (string, error) {
 	f, err := os.CreateTemp(tempDir, "opencode-models-*.out")
 	if err != nil {
 		return "", err
@@ -206,11 +212,7 @@ func readCLIModelsIn(bin, provider, tempDir string) (string, error) {
 	path := f.Name()
 	defer os.Remove(path)
 
-	cmd, end := machine.CommandWithTimeout(60*time.Second, bin, "models", provider, "--verbose")
-	defer end()
-	hideWindow(cmd)
-	cmd.Stdout = f
-	runErr := cmd.Run()
+	runErr := run(f)
 	closeErr := f.Close()
 	if runErr != nil {
 		return "", runErr
