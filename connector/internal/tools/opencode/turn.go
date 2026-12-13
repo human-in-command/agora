@@ -24,10 +24,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -197,8 +199,9 @@ type event struct {
 	Error *struct {
 		Name string `json:"name"`
 		Data struct {
-			Message    string `json:"message"`
-			StatusCode int    `json:"statusCode"`
+			Message         string            `json:"message"`
+			StatusCode      int               `json:"statusCode"`
+			ResponseHeaders map[string]string `json:"responseHeaders"`
 		} `json:"data"`
 	} `json:"error"`
 }
@@ -212,9 +215,10 @@ type Result struct {
 	// context after the last step (its total), 0 if unknown.
 	Usage   turnUsage
 	Context int64
-	// ErrMessage, ErrStatus: the error event, if any.
+	// ErrMessage, ErrStatus, RetryAfter: the error event, if any.
 	ErrMessage string
 	ErrStatus  int
+	RetryAfter time.Duration
 }
 
 // turnUsage: tokens summed over the steps of a turn.
@@ -269,6 +273,7 @@ func ParseOutput(output string) Result {
 					r.ErrMessage = e.Error.Name
 				}
 				r.ErrStatus = e.Error.Data.StatusCode
+				r.RetryAfter = parseRetryAfterHeaders(e.Error.Data.ResponseHeaders, time.Now())
 			}
 		}
 	}
@@ -294,6 +299,82 @@ func (r Result) Err() error {
 // or rate (HTTP 429 / 402, or the words of one).
 func (r Result) RateLimited() bool {
 	return r.ErrStatus == 429 || r.ErrStatus == 402 || (r.ErrMessage != "" && OutOfCreditSign(r.ErrMessage))
+}
+
+const (
+	transientRetryBase       = 5 * time.Second
+	transientRetryCap        = 60 * time.Second
+	transientRetryAfterLimit = 5 * time.Minute
+)
+
+// TransientUnavailable reports whether the turn failed due to a transient
+// HTTP 502/503 gateway or service-unavailable error (for example a local
+// server warming up or temporarily overloaded), distinct from 429 daily pauses.
+func (r Result) TransientUnavailable() bool {
+	if r.RateLimited() {
+		return false
+	}
+	if r.ErrStatus == http.StatusBadGateway || r.ErrStatus == http.StatusServiceUnavailable {
+		return true
+	}
+	s := strings.ToLower(r.ErrMessage)
+	for _, m := range []string{
+		"http 503", "status 503", "status: 503", "code 503", "error 503",
+		"http 502", "status 502", "status: 502", "code 502", "error 502",
+		"service unavailable", "bad gateway", "model is loading", "loading model",
+	} {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// RetryDelay returns the backoff duration before retrying a failed turn.
+// Transient 502/503 responses use a short backoff honoring Retry-After (5s..60s,
+// or Retry-After up to 5 min), distinct from standard failure backoff (30s..10m)
+// and daily 429 pauses.
+func (r Result) RetryDelay(failures int) time.Duration {
+	if failures < 1 {
+		failures = 1
+	}
+	if r.TransientUnavailable() {
+		if r.RetryAfter > 0 {
+			return min(r.RetryAfter, transientRetryAfterLimit)
+		}
+		d := transientRetryBase << min(failures-1, 4)
+		return min(d, transientRetryCap)
+	}
+	d := 30 * time.Second << min(failures-1, 5)
+	return min(d, 10*time.Minute)
+}
+
+func parseRetryAfterHeaders(headers map[string]string, now time.Time) time.Duration {
+	for k, v := range headers {
+		if strings.EqualFold(strings.TrimSpace(k), "retry-after") {
+			return parseRetryAfterValue(v, now)
+		}
+	}
+	return 0
+}
+
+func parseRetryAfterValue(value string, now time.Time) time.Duration {
+	v := strings.TrimSpace(value)
+	if v == "" {
+		return 0
+	}
+	if s, err := strconv.Atoi(v); err == nil {
+		if s > 0 {
+			return time.Duration(s) * time.Second
+		}
+		return 0
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		if d := t.Sub(now); d > 0 {
+			return d
+		}
+	}
+	return 0
 }
 
 // isBusyModel (pure): whether a lowercased error message describes a

@@ -103,6 +103,14 @@ type Launch struct {
 	// Action: the number of the spawn action; the session carries it at its
 	// declaration, Agora attaches it as soon as it is declared. 0: unknown.
 	Action int64
+	// Provider, AccountKey, AccountType: the provider and account selected by
+	// Agora for this launch (empty when not specified by the server).
+	Provider    string
+	AccountKey  string
+	AccountType string
+	// ColdStartMargin: extra startup grace when launching against a cold
+	// endpoint (warm == false); zero when already warm or not applicable.
+	ColdStartMargin time.Duration
 }
 
 // CatalogModel: an entry of a tool's model catalogue. ID in the tool's
@@ -131,14 +139,33 @@ type LaunchedSession struct {
 	Approval string
 }
 
+// LocalAccountStatus holds live capacity and readiness metadata reported by a
+// local OpenAI-compatible inference server (or similar slot-based provider).
+type LocalAccountStatus struct {
+	Available      bool
+	Status         string // "ready", "busy", "offline"
+	Warm           *bool
+	MaxSlots       *int
+	UsedSlots      *int
+	AvailableSlots *int
+}
+
 // LocalAccount: an account of a provider. `Conf` only carries paths or
 // variable names, never a secret value, and does not leave the machine.
 type LocalAccount struct {
-	Provider string
-	Label    string
-	Type     string
-	Tools    []string
-	Conf     map[string]any
+	Provider    string
+	Label       string
+	Type        string
+	BillingTier string
+	Tools       []string
+	Conf        map[string]any
+	// Models: optional per-account model catalog reported directly by the
+	// provider (for example, a local OpenAI-compatible server's /status).
+	Models []CatalogModel
+	// LocalStatus: optional live readiness and slot capacity metadata.
+	LocalStatus *LocalAccountStatus
+	// ColdStartMargin: optional extra startup margin when LocalStatus.Warm is false.
+	ColdStartMargin time.Duration
 }
 
 // Quota window: `5h`, `semaine`, `solde <currency>`, optionally scoped to a

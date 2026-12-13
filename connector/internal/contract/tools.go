@@ -219,6 +219,30 @@ type AccountProvider interface {
 	WireAccountProvider(provider string)
 }
 
+// MultiAccountCatalog: optional, without capability: returns the model catalog
+// for a specific provider (for example "opencode", "openrouter", or a local
+// OpenAI-compatible provider) without mutating a single shared provider slot on
+// the adapter.
+type MultiAccountCatalog interface {
+	CatalogModelsFor(provider string) []CatalogModel
+}
+
+// ParallelAccounts: optional, without capability: declares whether the tool
+// adapter can run sessions against multiple distinct accounts in parallel on
+// the same machine installation without cross-account interference.
+type ParallelAccounts interface {
+	SupportsParallelAccounts() bool
+}
+
+// ToolSupportsParallelAccounts reports whether t declares support for running
+// multiple distinct accounts in parallel on the same machine installation.
+func ToolSupportsParallelAccounts(t Tool) bool {
+	if p, ok := t.(ParallelAccounts); ok {
+		return p.SupportsParallelAccounts()
+	}
+	return false
+}
+
 // MaxModelWindow: the bound of the declared window, the same as the server
 // route (`FENETRE_MODELE_MAX` of `domain/lancement.py`) — beyond it, the
 // whole declaration would be refused with a 422.

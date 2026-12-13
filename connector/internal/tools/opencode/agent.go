@@ -34,11 +34,17 @@ type conversation struct {
 	SID          int64  `json:"session_id,omitempty"`
 	Code         string `json:"code,omitempty"`
 	Terminated   bool   `json:"terminated,omitempty"`
-	// the model and reasoning level of the spawn, reused on each turn, and the
-	// model of the last finished turn.
-	Model     string `json:"model,omitempty"`
-	Variant   string `json:"variant,omitempty"`
-	TurnModel string `json:"turn_model,omitempty"`
+	// the model, provider, account and reasoning level of the spawn, reused on
+	// each turn, and the model of the last finished turn.
+	Provider    string `json:"provider,omitempty"`
+	AccountKey  string `json:"account_key,omitempty"`
+	AccountType string `json:"account_type,omitempty"`
+	Model       string `json:"model,omitempty"`
+	Variant     string `json:"variant,omitempty"`
+	TurnModel   string `json:"turn_model,omitempty"`
+	// coldStartMargin: extra startup grace when launching against a cold
+	// endpoint (warm == false); zero when already warm or not applicable.
+	coldStartMargin time.Duration
 	// the start of the turn in progress, the end of the last one, and the
 	// cumulated tokens of the finished turns.
 	TurnSince string      `json:"turn_since,omitempty"`
@@ -92,17 +98,22 @@ type Agent struct {
 	onPlan func(provider, window string, resumed time.Time, detail string)
 
 	// The model catalog (models.go): its reader (replaceable by tests) and its cache.
-	readModels    func(bin, provider string) (string, error)
-	mmu           sync.Mutex
-	modelsRead    []contract.CatalogModel
-	binaryModels  string
-	modelsModTime time.Time
-	modelsTriedAt time.Time
+	readModels       func(bin, provider string) (string, error)
+	mmu              sync.Mutex
+	modelsRead       []contract.CatalogModel
+	modelsByProvider map[string]*providerCatalogCache
+	binaryModels     string
+	modelsModTime    time.Time
+	modelsTriedAt    time.Time
 	// accountProvider: the provider of the account this installation draws
 	// on, wired by the connector (contract.AccountProvider); "" = not wired,
 	// the catalogue then reads the default provider (FreeProvider).
 	accountProvider string
 	modelsProvider  string
+
+	// Test hooks for deterministic cold-start / transient retry timing.
+	sleep func(time.Duration)
+	now   func() time.Time
 
 	// Journal: the service log, injected (nil: silent).
 	Journal func(string)
@@ -137,6 +148,11 @@ func New(m contract.Machine, conf *pyjson.Object, journal func(string)) *Agent {
 func (*Agent) Name() string      { return Tool }
 func (*Agent) ShortName() string { return Tool }
 func (*Agent) Label() string     { return "OpenCode" }
+
+// SupportsParallelAccounts: contract.ParallelAccounts — OpenCode accepts
+// `--model <provider>/<model>` per turn and runs independent sessions across
+// multiple accounts in parallel without cross-account interference.
+func (*Agent) SupportsParallelAccounts() bool { return true }
 
 // TestedRange declares the inclusive SemVer range of OpenCode CLI versions
 // tested with this adapter.
@@ -436,11 +452,24 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if err := a.approved(mainTree); err != nil {
 		return nil, err
 	}
+	provider := strings.ToLower(strings.TrimSpace(l.Provider))
 	model := strings.TrimSpace(l.Model)
+	if model != "" && !strings.Contains(model, "/") && provider != "" {
+		model = provider + "/" + model
+	}
 	if model == "" {
-		if model = a.defaultModel(); model == "" {
-			return nil, contract.NewRefusal("no free model known for opencode (opencode models %s --verbose "+
-				"returned none): spawn refused rather than falling back to a paid model", FreeProvider)
+		if model = a.defaultModelFor(provider); model == "" {
+			provLabel := provider
+			if provLabel == "" {
+				provLabel = FreeProvider
+			}
+			return nil, contract.NewRefusal("no model known for opencode (opencode models %s --verbose "+
+				"returned none): spawn refused rather than falling back to an unintended model", provLabel)
+		}
+	}
+	if provider == "" {
+		if p, _, ok := strings.Cut(model, "/"); ok {
+			provider = p
 		}
 	}
 	a.mu.Lock()
@@ -460,7 +489,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if _, err := OpenCodeCommand(a.goos, bin, turn); err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}
-	c, d, err := a.declareLaunch(declare, job, root, l, model, turn.Variant)
+	c, d, err := a.declareLaunch(declare, job, root, l, provider, model, turn.Variant)
 	if err != nil {
 		return nil, contract.NewFailure("session not declared to Agora, opencode not started: %v", err)
 	}
@@ -475,7 +504,8 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if len(env) == 0 {
 		env = a.confEnv()
 	}
-	t, detached, err := a.launchProcess(argv, root, a.turnEnv(env, l.Role, sup), turnUnitName(c))
+	launchEnv := a.turnEnv(env, l.Role, sup)
+	t, detached, err := a.launchProcess(argv, root, launchEnv, turnUnitName(c))
 	if err != nil {
 		// Declared, never started: ended, its polling will tell the deliverer.
 		a.mu.Lock()
@@ -485,17 +515,50 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 		return nil, contract.NewFailure("opencode failed to start: %v", err)
 	}
 	a.memorize(c, t, detached, true, nil)
-	a.journal("spawn %s: turn started in %s (session %d, model %s)", job, root, c.SID, model)
-	a.inBackground(func() { a.followFirstTurn(c, t) })
+	if c.coldStartMargin > 0 {
+		a.journal("spawn %s: turn started in %s (session %d, model %s, cold-start margin %s)",
+			job, root, c.SID, model, c.coldStartMargin)
+	} else {
+		a.journal("spawn %s: turn started in %s (session %d, model %s)", job, root, c.SID, model)
+	}
+	spec := firstTurnSpec{argv: argv, folder: root, env: launchEnv}
+	a.inBackground(func() { a.followFirstTurn(c, t, spec) })
 	return &contract.LaunchedSession{Job: job, Name: l.Name, Via: "opencode run", SessionKey: job}, nil
+}
+
+type firstTurnSpec struct {
+	argv   []string
+	folder string
+	env    []string
+}
+
+func (a *Agent) clock() time.Time {
+	if a.now != nil {
+		return a.now()
+	}
+	return time.Now()
+}
+
+func (a *Agent) wait(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	if a.sleep != nil {
+		a.sleep(d)
+		return
+	}
+	time.Sleep(d)
 }
 
 // declareLaunch: the conversation kept under the job (the deliverer looks for it
 // as soon as it is declared), then declared; forgotten if the declaration fails.
 func (a *Agent) declareLaunch(declare func(contract.Signal) (contract.Declared, error), job, root string,
-	l contract.Launch, model, variant string) (*conversation, contract.Declared, error) {
-	c := &conversation{Key: job, Job: job, Folder: root, Repository: strings.TrimSpace(l.Repository), Role: l.Role,
-		Model: model, Variant: variant, awaitsFirst: true}
+	l contract.Launch, provider, model, variant string) (*conversation, contract.Declared, error) {
+	c := &conversation{
+		Key: job, Job: job, Folder: root, Repository: strings.TrimSpace(l.Repository), Role: l.Role,
+		Provider: provider, AccountKey: strings.TrimSpace(l.AccountKey), AccountType: strings.TrimSpace(l.AccountType),
+		Model: model, Variant: variant, coldStartMargin: l.ColdStartMargin, awaitsFirst: true,
+	}
 	a.retain(c)
 	d, err := declare(contract.Signal{Tool: Tool, Key: job, Cwd: root, Repository: c.Repository, Role: c.Role,
 		Source: "startup", Action: l.Action})
@@ -525,30 +588,66 @@ func identity(c *conversation) [][2]string {
 }
 
 // followFirstTurn: the end of the first turn — OpenCode's session attached,
-// then delivery restarted for what was waiting.
-func (a *Agent) followFirstTurn(c *conversation, t currentTurn) {
-	output, errTurn := t.Result()
-	errs := t.Errors()
-	a.mu.Lock()
-	if c.turn == t {
-		c.turn = nil
-	}
-	finished := c.Terminated
-	a.mu.Unlock()
-	defer func() {
-		a.eraseTurn(c, t)
+// then delivery restarted for what was waiting. When launching against a cold
+// endpoint (coldStartMargin > 0) and receiving a transient 502/503, retries
+// with short Retry-After backoff until the cold-start margin is exhausted.
+func (a *Agent) followFirstTurn(c *conversation, t currentTurn, spec firstTurnSpec) {
+	deadline := a.clock().Add(c.coldStartMargin)
+	var spent time.Duration
+	attempt := 0
+	for {
+		output, errTurn := t.Result()
+		errs := t.Errors()
 		a.mu.Lock()
-		c.awaitsFirst = false
-		a.mu.Unlock()
-		if l, ok := a.deliveries.ByKey(c.Key).(*agentDelivery); ok {
-			l.restart()
+		if c.turn == t {
+			c.turn = nil
 		}
-	}()
-	if finished {
-		a.journal("spawn %s: ended during its first turn (%s)", c.Job, exitCode(errTurn))
-		return
+		finished := c.Terminated
+		a.mu.Unlock()
+		a.eraseTurn(c, t)
+		if finished {
+			a.journal("spawn %s: ended during its first turn (%s)", c.Job, exitCode(errTurn))
+			break
+		}
+		r := ParseOutput(output)
+		if r.Err() != nil && r.TransientUnavailable() && c.coldStartMargin > 0 && len(spec.argv) > 0 {
+			attempt++
+			delay := r.RetryDelay(attempt)
+			remaining := deadline.Sub(a.clock())
+			if spent+delay <= c.coldStartMargin && remaining > 0 {
+				if delay > remaining {
+					delay = remaining
+				}
+				spent += delay
+				a.journal("spawn %s: transient HTTP %d during cold start (attempt %d), retrying in %s",
+					c.Job, r.ErrStatus, attempt, delay)
+				a.wait(delay)
+				a.mu.Lock()
+				terminated := c.Terminated
+				a.mu.Unlock()
+				if terminated {
+					break
+				}
+				nextTurn, detached, startErr := a.launchProcess(spec.argv, spec.folder, spec.env, turnUnitName(c))
+				if startErr != nil {
+					a.journal("spawn %s: cold-start retry failed to start: %v", c.Job, startErr)
+					a.TurnGaveUp(c.Key, true, fmt.Sprintf("opencode failed to restart during cold start: %v", startErr))
+					break
+				}
+				a.memorize(c, nextTurn, detached, true, nil)
+				t = nextTurn
+				continue
+			}
+		}
+		a.renderFirstTurn(c, output, errTurn, errs)
+		break
 	}
-	a.renderFirstTurn(c, output, errTurn, errs)
+	a.mu.Lock()
+	c.awaitsFirst = false
+	a.mu.Unlock()
+	if l, ok := a.deliveries.ByKey(c.Key).(*agentDelivery); ok {
+		l.restart()
+	}
 }
 
 // renderFirstTurn: the result of a first turn (pipe or re-read file).
@@ -560,7 +659,7 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 	r := ParseOutput(output)
 	a.noteResult(c, r)
 	if err := r.Err(); err != nil {
-		a.reportRateLimit(r)
+		a.reportRateLimitFor(c, r)
 		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
 		if a.conversationOf(c) != "" {
 			a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, contract.JournalCause(err.Error()))
@@ -805,7 +904,10 @@ func (l *agentDelivery) push() {
 	if note != "" {
 		l.tool.journal("conversation %s : %s", l.key, note)
 	}
-	r := l.turn(batch)
+	l.mu.Lock()
+	attempt := l.failures + 1
+	l.mu.Unlock()
+	r, retryDelay := l.turn(batch, attempt)
 	ok := r != turnFailed && r != turnWaiting
 	l.mu.Lock()
 	l.inProgress = false
@@ -821,8 +923,11 @@ func (l *agentDelivery) push() {
 	} else if !ok && !l.closed {
 		l.file = append(batch, l.file...)
 		l.failures++
-		d := 30 * time.Second << min(l.failures-1, 5)
-		d = min(d, 10*time.Minute)
+		d := retryDelay
+		if d <= 0 {
+			d = 30 * time.Second << min(l.failures-1, 5)
+			d = min(d, 10*time.Minute)
+		}
 		l.next = time.Now().Add(d)
 		time.AfterFunc(d, l.push)
 	} else if r == turnEntered {
@@ -852,17 +957,17 @@ const (
 var resumeWait = 5 * time.Second
 
 // turn: a resume turn with this batch.
-func (l *agentDelivery) turn(batch []entry) int {
+func (l *agentDelivery) turn(batch []entry, attempt int) (int, time.Duration) {
 	a := l.tool
 	a.mu.Lock()
 	c := a.convs[l.key]
 	if c == nil || c.Terminated {
 		a.mu.Unlock()
-		return turnAbandon
+		return turnAbandon, 0
 	}
 	if a.turnBusy(c) {
 		a.mu.Unlock()
-		return turnWaiting
+		return turnWaiting, 0
 	}
 	folder, role := c.Folder, c.Role
 	a.mu.Unlock()
@@ -870,7 +975,7 @@ func (l *agentDelivery) turn(batch []entry) int {
 	if resumed == "" {
 		a.journal("conversation %s: cannot resume, no OpenCode session attached", l.key)
 		a.TurnFailed(l.key, false, "cannot resume, no OpenCode session attached")
-		return turnFailed
+		return turnFailed, 0
 	}
 	a.mu.Lock()
 	id := *c
@@ -882,18 +987,18 @@ func (l *agentDelivery) turn(batch []entry) int {
 	if bin == "" {
 		a.journal("conversation %s: opencode not found, delivery deferred", l.key)
 		a.TurnFailed(l.key, false, "opencode not found, delivery deferred")
-		return turnFailed
+		return turnFailed, 0
 	}
 	mainTree, _, err := a.chosenRepo(folder)
 	if err != nil {
 		a.journal("conversation %s : %v", l.key, err)
 		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
+		return turnFailed, 0
 	}
 	if err := a.approved(mainTree); err != nil {
 		a.journal("conversation %s: resume deferred, %v", l.key, err)
 		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
+		return turnFailed, 0
 	}
 	name := id.Code
 	if name == "" {
@@ -908,13 +1013,13 @@ func (l *agentDelivery) turn(batch []entry) int {
 	if err != nil {
 		a.journal("conversation %s : %v", l.key, err)
 		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
+		return turnFailed, 0
 	}
 	t, detached, err := a.launchProcess(argv, folder, a.turnEnv(a.confEnv(), role, identity(&id)), turnUnitName(c))
 	if err != nil {
 		a.journal("conversation %s: resume failed (%v)", l.key, err)
 		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
+		return turnFailed, 0
 	}
 	a.mu.Lock()
 	if c.turn != nil || c.Terminated {
@@ -922,7 +1027,7 @@ func (l *agentDelivery) turn(batch []entry) int {
 		a.mu.Unlock()
 		_ = t.Stop()
 		abandonFiles(t)
-		return turnWaiting
+		return turnWaiting, 0
 	}
 	a.mu.Unlock()
 	var ids []string
@@ -944,23 +1049,23 @@ func (l *agentDelivery) turn(batch []entry) int {
 	a.mu.Unlock()
 	if finished {
 		a.journal("conversation %s: resume turn finished (%s, session %s)", l.key, code, resumed)
-		return turnAbandon
+		return turnAbandon, 0
 	}
 	r := ParseOutput(output)
 	a.noteResult(c, r)
 	if err := r.Err(); err != nil {
-		a.reportRateLimit(r)
+		a.reportRateLimitFor(c, r)
 		err = withErrors(fmt.Errorf("%v (%s)", err, code), t.Errors())
 		a.journal("conversation %s: resume turn failed (%s, session %s), %d message(s) requeued: %v",
 			l.key, code, resumed, len(batch), contract.JournalCause(err.Error()))
-		if !r.RateLimited() {
+		if !r.RateLimited() && !r.TransientUnavailable() {
 			a.TurnFailed(l.key, false, err.Error())
 		}
-		return turnFailed
+		return turnFailed, r.RetryDelay(attempt)
 	}
 	a.journal("conversation %s: resume turn completed (%s, session %s, %s)", l.key, code, resumed, a.saidReply(c, r.Text))
 	a.TurnSucceeded(l.key)
-	return turnEntered
+	return turnEntered, 0
 }
 
 // Entered: the messages that entered since the last call.
@@ -1032,4 +1137,6 @@ var (
 	_ contract.ReadsTokens          = (*Agent)(nil)
 	_ contract.ReportsExhaustedPlan = (*Agent)(nil)
 	_ contract.ModelCatalog         = (*Agent)(nil)
+	_ contract.MultiAccountCatalog  = (*Agent)(nil)
+	_ contract.ParallelAccounts     = (*Agent)(nil)
 )

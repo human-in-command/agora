@@ -83,9 +83,16 @@ func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Ti
 
 // reportRateLimit: a turn refused for quota or credit goes to Agora at once. A
 // refusal that only says one model is busy upstream ("temporarily rate-limited
-// upstream", overloaded) is not the account's: the batch waits and is retried,
-// nothing is reported.
+// upstream", overloaded) or a transient 502/503 is not an account quota pause:
+// the batch waits and is retried, nothing is reported as out-of-credit.
 func (a *Agent) reportRateLimit(r Result) {
+	a.reportRateLimitFor(nil, r)
+}
+
+func (a *Agent) reportRateLimitFor(c *conversation, r Result) {
+	if r.TransientUnavailable() {
+		return
+	}
 	window, resumed, ok := r.QuotaWindow(time.Now())
 	if !ok {
 		return
@@ -96,11 +103,19 @@ func (a *Agent) reportRateLimit(r Result) {
 	if cb == nil {
 		return
 	}
+	provider := FreeProvider
+	if c != nil {
+		if p := strings.TrimSpace(c.Provider); p != "" {
+			provider = p
+		} else if p, _, hasSlash := strings.Cut(strings.TrimSpace(c.Model), "/"); hasSlash && p != "" {
+			provider = p
+		}
+	}
 	detail := summary(r.ErrMessage, "429")
 	if len(detail) > 120 {
 		detail = detail[:120]
 	}
-	cb(FreeProvider, window, resumed, detail)
+	cb(provider, window, resumed, detail)
 }
 
 // NextUTCMidnight (pure): when OpenRouter's daily free quota comes back.

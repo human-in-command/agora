@@ -74,3 +74,59 @@ func TestBackoffCycle(t *testing.T) {
 		t.Errorf("Retry-After : %v", got)
 	}
 }
+
+func TestShortBackoffDelayAndTransientBackoff(t *testing.T) {
+	cases := []struct {
+		n          int
+		retryAfter time.Duration
+		want       time.Duration
+	}{
+		{1, 0, 5 * time.Second},
+		{2, 0, 10 * time.Second},
+		{3, 0, 20 * time.Second},
+		{4, 0, 40 * time.Second},
+		{5, 0, 60 * time.Second},
+		{10, 0, 60 * time.Second},
+		{1, 12 * time.Second, 12 * time.Second},
+		{2, 90 * time.Second, 90 * time.Second},
+		{1, 15 * time.Minute, 5 * time.Minute},
+	}
+	for _, tc := range cases {
+		if got := ShortBackoffDelay(tc.n, tc.retryAfter); got != tc.want {
+			t.Errorf("ShortBackoffDelay(%d, %v) = %v, want %v", tc.n, tc.retryAfter, got, tc.want)
+		}
+	}
+
+	if !IsTransientHTTPStatus(502) || !IsTransientHTTPStatus(503) {
+		t.Fatal("502 and 503 must be classified as transient HTTP statuses")
+	}
+	if IsTransientHTTPStatus(429) || IsTransientHTTPStatus(500) || IsTransientHTTPStatus(200) {
+		t.Fatal("429, 500, and 200 must not be classified as transient 502/503")
+	}
+
+	var tb TransientBackoff
+	t0 := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	if tb.Waiting(t0) != 0 {
+		t.Fatal("fresh TransientBackoff must not wait")
+	}
+	if d := tb.FailureTransient(t0, 503, 0); d != 5*time.Second {
+		t.Fatalf("first 503 delay = %v, want 5s", d)
+	}
+	if tb.ConsecutiveFailures() != 1 {
+		t.Fatalf("failures = %d, want 1", tb.ConsecutiveFailures())
+	}
+	if got := tb.Waiting(t0.Add(2 * time.Second)); got != 3*time.Second {
+		t.Fatalf("remaining = %v, want 3s", got)
+	}
+	if tb.Waiting(t0.Add(5*time.Second)) != 0 {
+		t.Fatal("backoff must expire at +5s")
+	}
+	t1 := t0.Add(5 * time.Second)
+	if d := tb.FailureTransient(t1, 502, 15*time.Second); d != 15*time.Second {
+		t.Fatalf("502 with Retry-After=15s delay = %v, want 15s", d)
+	}
+	tb.Success()
+	if tb.Waiting(t1) != 0 || tb.ConsecutiveFailures() != 0 {
+		t.Fatal("Success must reset TransientBackoff")
+	}
+}
