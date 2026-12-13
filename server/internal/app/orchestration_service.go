@@ -2771,7 +2771,19 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 			Parameters:         paramsJSON,
 			RequestedAt:        now,
 		})
-		return txErr
+		if txErr != nil {
+			return txErr
+		}
+		// Silently cancel any pending non-hibernated handoff_note handoffs so
+		// the sweeper never emits a "remains in place" alert while the host
+		// connector is terminating the session. Hibernated handoffs are left
+		// untouched.
+		if hr := s.handoffRepo(); hr != nil {
+			if _, txErr = hr.SilentlyCancelPendingHandoffNotes(txCtx, sess.ID, "session terminated", now); txErr != nil {
+				return txErr
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return domain.Action{}, err

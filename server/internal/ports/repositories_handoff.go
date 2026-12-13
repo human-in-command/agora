@@ -20,6 +20,7 @@ type HandoffRepository interface {
 
 	// Handoff lifecycle transitions and predecessor termination tracking.
 	AbandonHandoff(ctx context.Context, handoffID int64, reason string, now time.Time) (bool, error)
+	SilentlyCancelPendingHandoffNotes(ctx context.Context, sessionID int64, reason string, now time.Time) (int64, error)
 	UpdateHandoffParameters(ctx context.Context, handoffID int64, paramsJSON []byte) error
 	SetHandoffEnd(ctx context.Context, handoffID int64, endMode string, endActionID *int64) error
 	SetHandoffPendingEnd(ctx context.Context, handoffID int64, since time.Time) error

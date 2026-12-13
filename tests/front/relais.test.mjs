@@ -10,10 +10,11 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 const dossier = '../../web/js/';
-let P; let C;
+let P; let C; let I;
 try {
   P = await import(fileURLToPath(new URL(dossier + 'handoff-pure.js', import.meta.url)));
   C = await import(fileURLToPath(new URL(dossier + 'change-pure.js', import.meta.url)));
+  I = await import(fileURLToPath(new URL(dossier + 'i18n-pure.js', import.meta.url)));
 } catch (e) { console.error(`ÉCHEC : ${e.message}`); process.exit(1); }
 
 let n = 0; let echecs = 0;
@@ -218,6 +219,36 @@ cas('« Pour toi » : le titre et la ligne d’un relais abandonné', () => {
   assert.equal(P.abandonsTitle(3), 'Relais abandonnés');
   assert.equal(P.abandonLine({ previous: { name: 'a#devops' }, reason: 'pas de passation au bout de 15 min' }),
     'Le relais de a#devops est abandonné : pas de passation au bout de 15 min. Elle reste en place.');
+});
+
+cas('abandonment formatting strips trailing periods in FR and EN (no double period)', () => {
+  const prev = I.currentAppLanguage();
+  const sample = relais({
+    state: 'abandoned',
+    reason: 'Automatic handoff: context reached 85%.',
+  });
+  const emptyPunct = relais({ state: 'abandoned', reason: ' ... ' });
+  try {
+    I.setAppLanguage('fr');
+    const lineFr = P.abandonLine(sample);
+    const tipFr = P.handoffTag(sample).titre;
+    assert.equal(lineFr, 'Le relais de a#devops est abandonné : Automatic handoff: context reached 85%. Elle reste en place.');
+    assert.equal(tipFr, 'Relais abandonné : Automatic handoff: context reached 85%. Elle reste en place.');
+    assert.ok(!lineFr.includes('..'), lineFr);
+    assert.ok(!tipFr.includes('..'), tipFr);
+    assert.equal(P.abandonLine(emptyPunct), 'Le relais de a#devops est abandonné : ?. Elle reste en place.');
+
+    I.setAppLanguage('en');
+    const lineEn = P.abandonLine(sample);
+    const tipEn = P.handoffTag(sample).titre;
+    assert.equal(lineEn, 'The handoff of a#devops is abandoned: Automatic handoff: context reached 85%. It stays in place.');
+    assert.equal(tipEn, 'Handoff abandoned: Automatic handoff: context reached 85%. It stays in place.');
+    assert.ok(!lineEn.includes('..'), lineEn);
+    assert.ok(!tipEn.includes('..'), tipEn);
+    assert.equal(P.abandonLine(emptyPunct), 'The handoff of a#devops is abandoned: ?. It stays in place.');
+  } finally {
+    I.setAppLanguage(prev);
+  }
 });
 
 cas('« Pour toi » : une relève muette se signale à côté des abandons', () => {

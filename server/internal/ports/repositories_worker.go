@@ -352,6 +352,7 @@ type WorkerRepository interface {
 	// 11. Sweeper: handoffs expiration & gentle end.
 	ListActiveHandoffs(ctx context.Context) ([]WorkerActiveHandoff, error)
 	AbandonHandoff(ctx context.Context, handoffID int64, reason string, now time.Time) (bool, error)
+	SilentlyCancelHandoff(ctx context.Context, handoffID int64, reason string, now time.Time) (bool, error)
 	ListPendingHandoffEnds(ctx context.Context) ([]WorkerPendingHandoffEnd, error)
 	CompletePendingHandoffEnd(ctx context.Context, handoffID int64, endMode string, endActionID *int64) (bool, error)
 

@@ -1925,6 +1925,28 @@ func (r *WorkerRepo) AbandonHandoff(ctx context.Context, handoffID int64, reason
 	return true, nil
 }
 
+// SilentlyCancelHandoff transitions a pending handoff_note handoff on an
+// already-ended session to abandoned with seen_at set, without running the
+// automatic handoff circuit breaker or alerting the operator.
+func (r *WorkerRepo) SilentlyCancelHandoff(ctx context.Context, handoffID int64, reason string, now time.Time) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	tag, err := q.Exec(ctx, `
+		UPDATE handoffs
+		SET state = 'abandoned',
+		    abandoned_at = COALESCE(abandoned_at, $1),
+		    seen_at = COALESCE(seen_at, $1),
+		    due_at = NULL,
+		    reason = COALESCE(NULLIF(reason, ''), $2)
+		WHERE id = $3
+		  AND state = 'handoff_note'
+		  AND successor_session_id IS NULL
+	`, now, reason, handoffID)
+	if err != nil {
+		return false, fmt.Errorf("silently cancel handoff %d: %w", handoffID, err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 func (r *WorkerRepo) maybeExcludeAfterRepeatedAbandons(ctx context.Context, sessionID int64, now time.Time) error {
 	return suspendAutoHandoffsAfterAbandon(ctx, QuerierFromContext(ctx, r.pool), sessionID, now)
 }

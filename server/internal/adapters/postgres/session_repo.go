@@ -1067,13 +1067,15 @@ func (r *SessionRepo) CloseSession(ctx context.Context, sessionID int64, reason 
 		if err := r.cleanupEndedSessionThreads(ctx, sessionID, reason, now); err != nil {
 			return domain.SessionDetail{}, err
 		}
-		// Never abort launch-state handoffs: the successor is already being
-		// spawned and will inherit the departing session's state.
+		// Silently cancel pending handoff_note handoffs without notifying the
+		// operator (seen_at is set so "For You" never claims a closed session
+		// "remains in place"). Never touch hibernated or launch-state handoffs.
 		if _, err := q.Exec(ctx, `
 			UPDATE handoffs
 			SET state = 'abandoned',
 			    due_at = NULL,
 			    abandoned_at = COALESCE(abandoned_at, $2),
+			    seen_at = COALESCE(seen_at, $2),
 			    reason = COALESCE(NULLIF(reason, ''), 'session ended')
 			WHERE session_id = $1
 			  AND state = 'handoff_note'
