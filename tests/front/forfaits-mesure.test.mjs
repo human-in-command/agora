@@ -46,6 +46,7 @@ egal('429', shortCause('fournisseur : trop de requêtes (429)'), '429');
 egal('401', shortCause('identifiants refusés (401) : jeton expiré ou révoqué'), '401');
 egal('402', shortCause('fournisseur : solde épuisé (402)'), '402');
 egal('http', shortCause('fournisseur : HTTP 503'), '503');
+egal('http localisé court', localizeCause('fournisseur : HTTP 503', { short: true }), '503');
 egal('réseau', shortCause('fournisseur injoignable (URLError)'), 'injoignable');
 egal('autre court', shortCause('aucun poste ne le lit'), 'lecture impossible');
 egal('autre long', shortCause('x'.repeat(80)).length <= 24, true);

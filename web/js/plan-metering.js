@@ -105,7 +105,7 @@ export function localizeCause(cause, { short = false } = {}) {
   }
   const known = localizedKnownCause(r, short);
   if (known) return known;
-  if (/\((\d{3})\)/.test(r) || /\bHTTP \d{3}\b/i.test(r)) return r;
+  if (/\((\d{3})\)/.test(r) || /\bHTTP \d{3}\b/i.test(r)) return short ? shortCause(r) : r;
   if (/injoignable/i.test(r)) return tp('machines.unreachable');
   return tp(short ? 'forfaits.cause_unknown_short' : 'forfaits.cause_unknown');
 }
