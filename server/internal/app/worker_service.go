@@ -1129,6 +1129,26 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	arbiter.Suspended = domain.SuspendedProviders(accounts)
 	arbiter.Unknown = domain.UnknownFillings(accounts, quotas, now)
 	arbiter.Weights = domain.LaunchWeights(accounts)
+	arbiter.AccountTiers = domain.BillingTiersOf(accounts)
+	arbiter.QuotaPaused = domain.QuotaPausedProviders(accounts, now)
+	var activeByAccount map[int64]int
+	hasLocal := false
+	for _, acc := range accounts {
+		if domain.EffectiveAccountBillingTier(acc) == domain.BillingTierLocal {
+			hasLocal = true
+			break
+		}
+	}
+	if hasLocal {
+		if sessReader, ok := s.repo.(interface {
+			ListOpenSessionsForArbitration(ctx context.Context, ownerUserID int64) ([]domain.ArbitrationSession, error)
+		}); ok {
+			if openSessions, sessErr := sessReader.ListOpenSessionsForArbitration(ctx, ownerID); sessErr == nil {
+				activeByAccount = domain.CountActiveSessionsByAccount(openSessions)
+			}
+		}
+	}
+	arbiter.LocalUnavailable = domain.LocalUnavailableOf(installations, accounts, activeByAccount)
 	// A suspended account is never a failover target.
 	targetInstallations := domain.WithoutSuspendedInstallations(installations, accounts)
 
@@ -1306,10 +1326,12 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			}
 			paramsMap["handoff_id"] = handoffID
 			params, _ := json.Marshal(paramsMap)
+			targetAccountID := resolveTargetAccountID(*targetInst, target.Account, accounts)
 			var txErr error
 			act, txErr = s.repo.CreateWorkerAction(txCtx, domain.Action{
 				Type:                 domain.ActionTypeSessionSpawn,
 				TargetInstallationID: &targetInst.ID,
+				TargetToolAccountID:  targetAccountID,
 				RequesterKind:        "operator",
 				RequesterHandle:      "Agora",
 				OriginThreadID:       c.sess.LaunchOriginThreadID,
@@ -1565,6 +1587,62 @@ func inferSessionTool(adapter, agentType string) string {
 	return domain.SessionTool(adapter, agentType)
 }
 
+func installationHasHealthyProvider(inst domain.Installation, accounts []domain.ToolAccount, failingProviders map[string]time.Time) bool {
+	if len(failingProviders) == 0 {
+		return true
+	}
+	accByID := make(map[int64]string, len(accounts))
+	for _, acc := range accounts {
+		accByID[acc.ID] = strings.ToLower(strings.TrimSpace(acc.Provider))
+	}
+	checked := false
+	for _, ia := range inst.Accounts {
+		prov := accByID[ia.ToolAccountID]
+		if prov == "" {
+			continue
+		}
+		checked = true
+		if _, failing := failingProviders[prov]; !failing {
+			return true
+		}
+	}
+	if inst.ToolAccountID != nil {
+		if prov := accByID[*inst.ToolAccountID]; prov != "" {
+			checked = true
+			if _, failing := failingProviders[prov]; !failing {
+				return true
+			}
+		}
+	}
+	if checked {
+		return false
+	}
+	_, failing := failingProviders[domain.InstallationProvider(inst, accounts)]
+	return !failing
+}
+
+func installationHasZDRProvider(inst domain.Installation, accounts []domain.ToolAccount) bool {
+	if len(inst.Accounts) > 0 {
+		accByID := make(map[int64]string, len(accounts))
+		for _, acc := range accounts {
+			accByID[acc.ID] = strings.ToLower(strings.TrimSpace(acc.Provider))
+		}
+		checked := false
+		for _, ia := range inst.Accounts {
+			if prov := accByID[ia.ToolAccountID]; prov != "" {
+				checked = true
+				if domain.ProviderGuaranteesZDR(prov) {
+					return true
+				}
+			}
+		}
+		if checked {
+			return false
+		}
+	}
+	return domain.InstallationGuaranteesZDR(inst, accounts)
+}
+
 // pickFailoverTarget returns the installation and model a session of this level
 // moves to on its machine, when its own provider is unavailable.
 func pickFailoverTarget(
@@ -1592,21 +1670,26 @@ func pickFailoverTarget(
 		if isSyntheticInstallation(inst) || isInstallationNotSpawnable(inst, nil) {
 			continue
 		}
-		if _, failing := failingProviders[domain.InstallationProvider(inst, accounts)]; failing {
+		if !installationHasHealthyProvider(inst, accounts, failingProviders) {
 			continue
 		}
-		if zdrRequired && !domain.InstallationGuaranteesZDR(inst, accounts) {
+		if zdrRequired && !installationHasZDRProvider(inst, accounts) {
 			continue
 		}
 		instByTool[inst.Tool] = &installations[i]
 	}
 
+	exclProv := strings.ToLower(strings.TrimSpace(excludedProvider))
 	var available []domain.AvailableModel
 	for _, m := range catalog {
-		if m.Account == excludedProvider || strings.EqualFold(m.Tool, currentTool) {
+		modelProv := strings.ToLower(strings.TrimSpace(m.Account))
+		if modelProv == exclProv {
 			continue
 		}
-		if _, failing := failingProviders[strings.ToLower(strings.TrimSpace(m.Account))]; failing {
+		if strings.EqualFold(m.Tool, currentTool) && (!domain.SupportsParallelAccounts(m.Tool) || modelProv == "") {
+			continue
+		}
+		if _, failing := failingProviders[modelProv]; failing {
 			continue
 		}
 		if zdrRequired && !domain.ModelGuaranteesZDR(m) {
