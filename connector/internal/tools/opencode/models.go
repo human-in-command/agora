@@ -87,8 +87,9 @@ type verboseModel struct {
 // VerboseModels (pure): the free OpenRouter models of `opencode models
 // openrouter --verbose` — `:free` or the router, zero cost, able to call tools
 // — in a stable order (the largest window first, then the identifier),
-// contract.MaxModels at most. The default is the first one.
-func VerboseModels(output string) []contract.CatalogModel {
+// contract.MaxModels at most. The default is the first one. An error is
+// returned when the output is truncated (incomplete trailing JSON block).
+func VerboseModels(output string) ([]contract.CatalogModel, error) {
 	return VerboseModelsFor(FreeProvider, output)
 }
 
@@ -98,8 +99,8 @@ func VerboseModels(output string) []contract.CatalogModel {
 // account's own rules stay keyed by the provider: for the zero-cost account
 // (FreeProvider) only the `:free` variants and the router, at zero announced
 // cost, are offered; another provider's catalogue is what the tool's own
-// configuration serves.
-func VerboseModelsFor(provider, output string) []contract.CatalogModel {
+// configuration serves. Returns an error if the output is truncated.
+func VerboseModelsFor(provider, output string) ([]contract.CatalogModel, error) {
 	if provider == "" {
 		provider = FreeProvider
 	}
@@ -114,17 +115,22 @@ func VerboseModelsFor(provider, output string) []contract.CatalogModel {
 		}
 		// The JSON object follows, up to the next closing brace at the start of a line.
 		var obj strings.Builder
+		closed := false
 		m := n + 1
 		for ; m < len(lines); m++ {
 			obj.WriteString(lines[m])
 			obj.WriteByte('\n')
 			if strings.HasPrefix(lines[m], "}") {
+				closed = true
 				break
 			}
 		}
 		n = m
 		var v verboseModel
-		if json.Unmarshal([]byte(obj.String()), &v) != nil {
+		if !closed || json.Unmarshal([]byte(obj.String()), &v) != nil {
+			if !closed || !hasNonBlankLine(lines[m+1:]) {
+				return nil, fmt.Errorf("truncated output: incomplete JSON block for %s", id)
+			}
 			continue
 		}
 		if seen[id] || ModelAllowed(id) != nil {
@@ -145,6 +151,9 @@ func VerboseModelsFor(provider, output string) []contract.CatalogModel {
 			Label:  strings.TrimSpace(contract.Truncate(strings.Join(strings.Fields(v.Name), " "), contract.MaxModelLabel)),
 			Window: w})
 	}
+	if last := lastNonBlankLine(lines); last != "" && last != "}" {
+		return nil, fmt.Errorf("truncated output: listing does not end with a closed JSON block")
+	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Window != out[j].Window {
 			return out[i].Window > out[j].Window
@@ -157,19 +166,65 @@ func VerboseModelsFor(provider, output string) []contract.CatalogModel {
 	if len(out) > 0 {
 		out[0].Default = true
 	}
-	return out
+	return out, nil
+}
+
+func hasNonBlankLine(lines []string) bool {
+	for _, l := range lines {
+		if strings.TrimSpace(l) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func lastNonBlankLine(lines []string) string {
+	for i := len(lines) - 1; i >= 0; i-- {
+		if s := strings.TrimSpace(lines[i]); s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 // readCLIModels: `<binary> models <provider> --verbose`, its standard output.
+// Stdout is written to a temporary file rather than a pipe: with OpenCode
+// 1.19.6 (Bun), the process can exit 0 before a pipe is drained, truncating
+// the end of the catalog (GH #436).
 func readCLIModels(bin, provider string) (string, error) {
 	if provider == "" {
 		provider = FreeProvider
 	}
-	cmd, end := machine.CommandWithTimeout(60*time.Second, bin, "models", provider, "--verbose")
-	defer end()
-	hideWindow(cmd)
-	out, err := cmd.Output()
-	return string(out), err
+	return readStdoutViaTempFile("", func(stdout *os.File) error {
+		cmd, end := machine.CommandWithTimeout(60*time.Second, bin, "models", provider, "--verbose")
+		defer end()
+		hideWindow(cmd)
+		cmd.Stdout = stdout
+		return cmd.Run()
+	})
+}
+
+func readStdoutViaTempFile(tempDir string, run func(stdout *os.File) error) (string, error) {
+	f, err := os.CreateTemp(tempDir, "opencode-models-*.out")
+	if err != nil {
+		return "", err
+	}
+	path := f.Name()
+	defer os.Remove(path)
+
+	runErr := run(f)
+	closeErr := f.Close()
+	if runErr != nil {
+		return "", runErr
+	}
+	if closeErr != nil {
+		return "", closeErr
+	}
+	out, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
 }
 
 // WireAccountProvider (contract.AccountProvider): the provider of the account
@@ -223,8 +278,15 @@ func (a *Agent) CatalogModels() []contract.CatalogModel {
 	freshEnough := len(a.modelsRead) > 0 && !changed && time.Since(a.modelsTriedAt) < modelsFreshness
 	if bin != "" && !freshEnough && (changed || time.Since(a.modelsTriedAt) >= modelsRetry) && a.readModels != nil {
 		output, err := a.readModels(bin, provider)
-		if l := VerboseModelsFor(provider, output); err == nil && len(l) > 0 {
+		var l []contract.CatalogModel
+		var parseErr error
+		if err == nil {
+			l, parseErr = VerboseModelsFor(provider, output)
+		}
+		if err == nil && parseErr == nil && len(l) > 0 {
 			a.modelsRead = l
+		} else if parseErr != nil {
+			a.journal("models not re-read (opencode models: %v, for %s)", parseErr, provider)
 		} else {
 			a.journal("models not re-read (opencode models: %s, %d readable model(s) for %s)", exitCode(err), len(l), provider)
 		}

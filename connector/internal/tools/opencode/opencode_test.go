@@ -208,7 +208,10 @@ openrouter/x/no-tools:free
 `
 
 func TestVerboseModels(t *testing.T) {
-	l := VerboseModels(verbose)
+	l, err := VerboseModels(verbose)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(l) != 2 {
 		t.Fatalf("%+v", l)
 	}
@@ -234,7 +237,10 @@ const routerVerbose = `openrouter/openrouter/free
 `
 
 func TestVerboseModelsKeepTheFreeRouter(t *testing.T) {
-	l := VerboseModels(routerVerbose + verbose)
+	l, err := VerboseModels(routerVerbose + verbose)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(l) != 3 {
 		t.Fatalf("%+v", l)
 	}
@@ -261,12 +267,12 @@ func TestVerboseModelsHoldTheFreeRouterToZeroCostAndToolCalls(t *testing.T) {
 		"no announced cost": entry("", "true"),
 		"no tool call":      entry("  \"cost\": {\"input\": 0, \"output\": 0},\n", "false"),
 	} {
-		if l := VerboseModels(out); len(l) != 0 {
-			t.Errorf("%s: the router is offered: %+v", name, l)
+		if l, err := VerboseModels(out); err != nil || len(l) != 0 {
+			t.Errorf("%s: the router is offered: %+v, err=%v", name, l, err)
 		}
 	}
-	if l := VerboseModels(zeroCost); len(l) != 1 || l[0].ID != FreeRouter || !l[0].Default || l[0].Window != 200000 {
-		t.Fatalf("router = %+v, want the one model, the default", l)
+	if l, err := VerboseModels(zeroCost); err != nil || len(l) != 1 || l[0].ID != FreeRouter || !l[0].Default || l[0].Window != 200000 {
+		t.Fatalf("router = %+v, err=%v, want the one model, the default", l, err)
 	}
 }
 
@@ -305,7 +311,10 @@ openrouter/nvidia/nemotron-3.5-super-vl:free
 `
 
 func TestVerboseModelsForOtherProvider(t *testing.T) {
-	l := VerboseModelsFor("groq", groqVerbose)
+	l, err := VerboseModelsFor("groq", groqVerbose)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(l) != 2 {
 		t.Fatalf("%+v", l)
 	}
@@ -316,9 +325,9 @@ func TestVerboseModelsForOtherProvider(t *testing.T) {
 		t.Fatalf("%+v", l[1])
 	}
 	// The zero-cost provider keeps its own rules on the same output.
-	if got := VerboseModelsFor("openrouter", groqVerbose); len(got) != 1 ||
+	if got, err := VerboseModelsFor("openrouter", groqVerbose); err != nil || len(got) != 1 ||
 		got[0].ID != "openrouter/nvidia/nemotron-3.5-super-vl:free" {
-		t.Fatalf("openrouter over the groq output: %+v", got)
+		t.Fatalf("openrouter over the groq output: %+v, err=%v", got, err)
 	}
 }
 
