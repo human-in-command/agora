@@ -23,6 +23,7 @@ import { action } from './machines.js';
 import { accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, gaugeLevel, machineState, quotaUnmeasured,
   reliability, shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
 import { refreshPlans } from './plans.js';
+import { quotaDisplay } from './plan-metering.js';
 import { accountFilling, handoffLines, launchLines, trendPaths } from './levels-panel-pure.js';
 import { chooseModel, levelRows, restoreLevel } from './subscription-models-pure.js';
 import { missedTick } from './core-pure.js';
@@ -38,8 +39,14 @@ import { missedTick } from './core-pure.js';
 
 // The tables below carry keys, translated at use (`tp`): the interface language can change
 // after module load.
-const WINDOW = { '5h': 'machines.window_5h', week: 'machines.week' };
-const TILE_WINDOW = { '5h': 'machines.window_5h_cap', week: 'machines.week_cap', cycle: 'machines.cycle_cap' };
+const WINDOW = { '5h': 'machines.window_5h', week: 'machines.week', day: 'machines.window_day', jour: 'machines.window_day' };
+const TILE_WINDOW = {
+  '5h': 'machines.window_5h_cap',
+  week: 'machines.week_cap',
+  cycle: 'machines.cycle_cap',
+  day: 'machines.window_day_cap',
+  jour: 'machines.window_day_cap',
+};
 
 /** "in 2 h 10" / "5 min ago": the deadline of a reset. */
 function dueDate(iso) {
@@ -50,24 +57,26 @@ function dueDate(iso) {
 }
 
 /**
- * A quota window as a large gauge: label, large percentage, bar, reset and its deadline.
- * Source and age of the measure are not repeated per window: once per account, in
- * `cardAccount`; the detail stays on hover.
+ * A quota window as a large gauge: label, large percentage, bar, optional discreet request
+ * count, reset and its deadline. Source and age of the measure are not repeated per window:
+ * once per account, in `cardAccount`; the detail stays on hover.
  */
 function tileQuota(q) {
   const amount = q.unit === 'amount';
-  const pct = amount ? null : Math.round(q.utilization * 10) / 10;
-  const tier = amount ? 'inconnue' : gaugeLevel(pct, GAUGE_THRESHOLD);
+  const d = quotaDisplay(q, { style: 'full' });
+  const pct = d.pct;
+  const tier = amount || pct == null ? 'inconnue' : gaugeLevel(pct, GAUGE_THRESHOLD);
   const windowKey = TILE_WINDOW[q.window] || WINDOW[q.window];
   const name = windowKey ? tp(windowKey) : q.window;
-  const title = [tp('machines.quota_source', { source: q.source }), tp('machines.quota_reliability', { fiabilite: reliability(q.reliability) }),
+  const title = [d.detail, tp('machines.quota_source', { source: q.source }), tp('machines.quota_reliability', { fiabilite: reliability(q.reliability) }),
     tp('machines.quota_measured', { ago: ago(q.measured_at), quand: when(q.measured_at), par: q.machine ? tp('machines.quota_by', { machine: q.machine }) : '' }),
     q.resets_at ? tp('machines.quota_reset', { quand: when(q.resets_at) }) : null].filter(Boolean).join('\n');
   return h('div', { class: `cp-fen ${tier}`, title: title },
     h('div', { class: 'cp-fen-h' }, h('span', { text: name }),
-      h('b', { text: amount ? formatDecimal(q.utilization, 1) : formatPercent(pct, 1) })),
-    amount ? null : h('div', { class: 'cp-fen-bar', role: 'img', 'aria-label': tp('machines.quota_used_aria', { nom: name, pct: formatDecimal(pct, 1) }) },
-      h('i', { style: `width:${Math.max(0, Math.min(100, pct))}%` })),
+      h('b', { text: d.main })),
+    amount ? null : h('div', { class: 'cp-fen-bar', role: 'img', 'aria-label': tp('machines.quota_used_aria', { nom: name, pct: formatDecimal(pct ?? 0, 1) }) },
+      h('i', { style: `width:${Math.max(0, Math.min(100, pct ?? 0))}%` })),
+    d.detail ? h('small', { class: 'cp-fen-remise cp-fen-count', text: d.detail }) : null,
     q.resets_at ? h('small', { class: 'cp-fen-remise' }, tp('machines.quota_reset_short', { quand: when(q.resets_at) }),
       h('span', { text: ` · ${dueDate(q.resets_at)}` })) : null);
 }
