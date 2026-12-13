@@ -3294,12 +3294,18 @@ func (r *ContentRepo) GetThreadDeckPolicy(ctx context.Context, threadID int64, n
 				WHERE g.thread_id = t.id
 				  AND g.revoked_at IS NULL
 				  AND g.expires_at > $2
-			) AS has_active_gateway
+			) AS has_active_gateway,
+			EXISTS (
+				SELECT 1 FROM thread_participants tp
+				JOIN agents pa ON pa.id = tp.agent_id
+				WHERE tp.thread_id = t.id
+				  AND pa.agent_type IN ('human', 'humain')
+			) AS has_human_participant
 		FROM threads t
 		WHERE t.id = $1
 	`, threadID, now).Scan(
 		&p.ID, &p.State, &p.Scope, &p.Access, &p.TeamVisibility,
-		&p.OwnerUserID, &p.TeamID, &p.CreatedBy, &p.HasActiveGateway,
+		&p.OwnerUserID, &p.TeamID, &p.CreatedBy, &p.HasActiveGateway, &p.HasHumanParticipant,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -3315,7 +3321,7 @@ func (r *ContentRepo) GetDeckPolicyInfo(ctx context.Context, deckID int64, now t
 	var info ports.DeckPolicyInfo
 	err := q.QueryRow(ctx, `
 		SELECT
-			dk.id, dk.title, dk.archived_at, dk.owner_agent,
+			dk.id, dk.title, COALESCE(NULLIF(dk.audience, ''), 'human'), dk.archived_at, dk.owner_agent,
 			t.id, t.state, t.scope, COALESCE(t.access, 'free'), COALESCE(t.team_visibility, 'team'),
 			t.owner_user_id, t.team_id, t.created_by,
 			EXISTS (
@@ -3328,7 +3334,7 @@ func (r *ContentRepo) GetDeckPolicyInfo(ctx context.Context, deckID int64, now t
 		JOIN threads t ON t.id = dk.thread_id
 		WHERE dk.id = $1
 	`, deckID, now).Scan(
-		&info.DeckID, &info.Title, &info.ArchivedAt, &info.OwnerAgent,
+		&info.DeckID, &info.Title, &info.Audience, &info.ArchivedAt, &info.OwnerAgent,
 		&info.OriginThread.ID, &info.OriginThread.State, &info.OriginThread.Scope,
 		&info.OriginThread.Access, &info.OriginThread.TeamVisibility,
 		&info.OriginThread.OwnerUserID, &info.OriginThread.TeamID,
@@ -3373,6 +3379,19 @@ func (r *ContentRepo) AttachDeckToThread(ctx context.Context, link domain.DeckTh
 	`, link.DeckID, link.ThreadID, mode, link.AttachedAt, link.AttachedByAgent, link.AttachedBySession)
 	if err != nil {
 		return false, fmt.Errorf("attach deck %d to thread %d: %w", link.DeckID, link.ThreadID, err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func (r *ContentRepo) UpdateDeckAudience(ctx context.Context, deckID int64, audience string) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	tag, err := q.Exec(ctx, `
+		UPDATE decks
+		SET audience = $2
+		WHERE id = $1 AND audience <> $2
+	`, deckID, audience)
+	if err != nil {
+		return false, fmt.Errorf("update deck %d audience to %q: %w", deckID, audience, err)
 	}
 	return tag.RowsAffected() > 0, nil
 }

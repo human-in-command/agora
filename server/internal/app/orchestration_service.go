@@ -1038,7 +1038,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				continue
 			}
 			seen[docID] = struct{}{}
-			res, err := s.content.AttachDeckInTx(txCtx, actor, tid, docID, accessMode)
+			res, err := s.content.AttachDeckInTx(txCtx, actor, tid, docID, AttachDeckOptions{AccessMode: accessMode})
 			if err != nil {
 				return err
 			}

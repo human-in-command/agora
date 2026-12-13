@@ -546,7 +546,7 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 					continue
 				}
 				seenDocs[docID] = struct{}{}
-				res, err := s.content.AttachDeckInTx(txCtx, actor, thread.ID, docID, accessMode)
+				res, err := s.content.AttachDeckInTx(txCtx, actor, thread.ID, docID, AttachDeckOptions{AccessMode: accessMode})
 				if err != nil {
 					return err
 				}

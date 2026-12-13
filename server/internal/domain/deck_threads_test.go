@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -442,4 +443,133 @@ func TestFilterDeckRemarksByReadableThreads(t *testing.T) {
 	if failClosedProps := FilterBlockProposalsByReadableThreads(proposals, nil); len(failClosedProps) != 0 {
 		t.Fatalf("nil readable map must fail closed for proposals, got %+v", failClosedProps)
 	}
+}
+
+func TestNormalizeAttachAudience(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want string
+		fail bool
+	}{
+		{"", "", false},
+		{"   ", "", false},
+		{"human", "human", false},
+		{"HUMAN", "human", false},
+		{"agents", "", true},
+		{"agent", "", true},
+		{"everyone", "", true},
+	} {
+		got, ref := NormalizeAttachAudience(tc.raw)
+		if tc.fail {
+			if ref == nil || ref.Status != 422 || ref.Code != apiv3.CodeInvalidField {
+				t.Errorf("NormalizeAttachAudience(%q): expected 422 invalid_field, got (%q, %v)", tc.raw, got, ref)
+			}
+			continue
+		}
+		if ref != nil || got != tc.want {
+			t.Errorf("NormalizeAttachAudience(%q) = (%q, %v), want (%q, nil)", tc.raw, got, ref, tc.want)
+		}
+	}
+}
+
+func TestCanAttachDeck_AgentsDocInHumanThreadGuardrail(t *testing.T) {
+	ownerID := int64(10)
+	humanActor := Actor{Kind: ActorOperator, UserID: ownerID, UserLogin: "owner"}
+	agentActor := Actor{Kind: ActorSession, UserID: ownerID, AgentID: 100, SessionID: 1000}
+
+	origin := ThreadDeckPolicy{ID: 1, State: ThreadStateClosed, Scope: ThreadScopePersonal, Access: ThreadAccessInvitation, OwnerUserID: int64Ptr(ownerID), CreatedBy: 100}
+	humanTarget := ThreadDeckPolicy{ID: 2, State: ThreadStateOpen, Scope: ThreadScopePersonal, Access: ThreadAccessFree, OwnerUserID: int64Ptr(ownerID), CreatedBy: 100, HasHumanParticipant: true}
+	agentOnlyTarget := ThreadDeckPolicy{ID: 3, State: ThreadStateOpen, Scope: ThreadScopePersonal, Access: ThreadAccessFree, OwnerUserID: int64Ptr(ownerID), CreatedBy: 100, HasHumanParticipant: false}
+
+	t.Run("session attaching agents doc to human thread without flag returns 409 pre-flight", func(t *testing.T) {
+		ref := CanAttachDeck(AttachDeckInput{
+			Actor: agentActor, OriginThread: origin, TargetThread: humanTarget,
+			DeckAudience: "agents",
+			ActorInOriginScope: true, ActorInTargetScope: true,
+			ActorInOrigin: true, ActorInTarget: true, ActorIsOriginCreator: true,
+		})
+		if ref == nil {
+			t.Fatal("expected 409 refusal, got nil")
+		}
+		if ref.Status != 409 || ref.Code != apiv3.CodeAgentsDocInHumanThread {
+			t.Fatalf("got %d/%s, want 409/%s", ref.Status, ref.Code, apiv3.CodeAgentsDocInHumanThread)
+		}
+		if !errors.Is(ref, ErrPreFlightRequired) {
+			t.Fatalf("expected ErrPreFlightRequired, got %v", ref.Kind)
+		}
+		if !strings.Contains(ref.WhatToDo, "--for human") || !strings.Contains(ref.WhatToDo, "--confirm") {
+			t.Fatalf("what_to_do must guide caller with --for human and --confirm, got %q", ref.WhatToDo)
+		}
+	})
+
+	t.Run("operator attaching agents doc to human thread without flag also returns 409", func(t *testing.T) {
+		ref := CanAttachDeck(AttachDeckInput{
+			Actor: humanActor, OriginThread: origin, TargetThread: humanTarget,
+			DeckAudience: "agents",
+			ActorInOriginScope: true, ActorInTargetScope: true,
+		})
+		if ref == nil || ref.Status != 409 || ref.Code != apiv3.CodeAgentsDocInHumanThread {
+			t.Fatalf("got %v, want 409/%s", ref, apiv3.CodeAgentsDocInHumanThread)
+		}
+	})
+
+	t.Run("confirm=true allows keeping audience agents", func(t *testing.T) {
+		ref := CanAttachDeck(AttachDeckInput{
+			Actor: agentActor, OriginThread: origin, TargetThread: humanTarget,
+			DeckAudience: "agents", ConfirmAgentsInHumanThread: true,
+			ActorInOriginScope: true, ActorInTargetScope: true,
+			ActorInOrigin: true, ActorInTarget: true, ActorIsOriginCreator: true,
+		})
+		if ref != nil {
+			t.Fatalf("expected nil refusal with confirm=true, got %v", ref)
+		}
+	})
+
+	t.Run("audience=human allows atomic promotion", func(t *testing.T) {
+		ref := CanAttachDeck(AttachDeckInput{
+			Actor: agentActor, OriginThread: origin, TargetThread: humanTarget,
+			DeckAudience: "agents", PromoteAudience: "human",
+			ActorInOriginScope: true, ActorInTargetScope: true,
+			ActorInOrigin: true, ActorInTarget: true, ActorIsOriginCreator: true,
+		})
+		if ref != nil {
+			t.Fatalf("expected nil refusal with audience=human, got %v", ref)
+		}
+	})
+
+	t.Run("agents doc into agent-only thread allowed without flag", func(t *testing.T) {
+		ref := CanAttachDeck(AttachDeckInput{
+			Actor: agentActor, OriginThread: origin, TargetThread: agentOnlyTarget,
+			DeckAudience: "agents",
+			ActorInOriginScope: true, ActorInTargetScope: true,
+			ActorInOrigin: true, ActorInTarget: true, ActorIsOriginCreator: true,
+		})
+		if ref != nil {
+			t.Fatalf("expected nil refusal for agent-only target thread, got %v", ref)
+		}
+	})
+
+	t.Run("human doc into human thread allowed without flag", func(t *testing.T) {
+		ref := CanAttachDeck(AttachDeckInput{
+			Actor: agentActor, OriginThread: origin, TargetThread: humanTarget,
+			DeckAudience: "human",
+			ActorInOriginScope: true, ActorInTargetScope: true,
+			ActorInOrigin: true, ActorInTarget: true, ActorIsOriginCreator: true,
+		})
+		if ref != nil {
+			t.Fatalf("expected nil refusal for human doc, got %v", ref)
+		}
+	})
+
+	t.Run("authorization refusal takes precedence over 409 guardrail", func(t *testing.T) {
+		ref := CanAttachDeck(AttachDeckInput{
+			Actor: agentActor, OriginThread: origin, TargetThread: humanTarget,
+			DeckAudience: "agents",
+			ActorInOriginScope: true, ActorInTargetScope: true,
+			ActorInOrigin: true, ActorInTarget: true, ActorIsOriginCreator: false,
+		})
+		if ref == nil || ref.Status != 403 || ref.Code != apiv3.CodeClosedOriginAttachForbidden {
+			t.Fatalf("expected 403 closed_origin_attach_forbidden before 409 guardrail, got %v", ref)
+		}
+	})
 }

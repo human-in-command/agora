@@ -5527,6 +5527,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/threads/{thread_id}/decks/{document_id}/attach:
+    post:
+      operationId: post_threads_thread_id_decks_document_id_attach
+      summary: Attach an existing document (deck) to a target thread
+      description: |
+        Attaches a live document to another thread. Refuses with 409 Conflict
+        (`agents_doc_in_human_thread`) when attaching an `audience: "agents"`
+        document into a thread with a human participant unless the caller passes
+        `confirm: true` (keep as agents-only note) or `audience: "human"`
+        (atomically promote the document to `audience: "human"`).
+      tags:
+      - agents
+      security:
+      - MachineToken: []
+        SessionHeader: []
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Thread Id
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Document Id
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttachDeckBody'
+      responses:
+        '200':
+          description: Document was already attached (audience promotion applied if requested)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachDeckResponse'
+        '201':
+          description: Document attached to target thread
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachDeckResponse'
+        '409':
+          description: Pre-flight or conflict refusal (including `agents_doc_in_human_thread`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/threads/{thread_id}/decks/{document_id}/blocks:
     post:
       operationId: post_threads_thread_id_decks_document_id_blocks
@@ -11497,6 +11556,60 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeckPayload'
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/threads/{thread_id}/decks/{document_id}/attach:
+    post:
+      operationId: post_ui_threads_thread_id_decks_document_id_attach
+      summary: Attach an existing document (deck) to a target thread (UI)
+      tags:
+      - interface
+      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/attach
+      security:
+      - InterfaceCookie: []
+      - MachineToken: []
+      parameters:
+      - name: thread_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Thread Id
+      - name: document_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Document Id
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AttachDeckBody'
+      responses:
+        '200':
+          description: Document was already attached (audience promotion applied if requested)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachDeckResponse'
+        '201':
+          description: Document attached to target thread
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachDeckResponse'
+        '409':
+          description: Pre-flight or conflict refusal (including `agents_doc_in_human_thread`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         4XX:
           description: Domain or validation refusal
           content:
@@ -22716,3 +22829,62 @@ components:
       required:
       - code
       title: CodeBody
+    AttachDeckBody:
+      type: object
+      title: AttachDeckBody
+      additionalProperties: false
+      properties:
+        target_thread_id:
+          type: integer
+          nullable: true
+          description: Optional alternate target thread ID when resolving document_id from thread_id.
+        access_mode:
+          type: string
+          enum:
+          - edit
+          - read
+          description: Attachment access mode (defaults to edit).
+        readonly:
+          type: boolean
+          description: Shorthand for access_mode="read" when access_mode is omitted.
+        confirm:
+          type: boolean
+          description: Explicitly confirm keeping an agents-only document as audience="agents" when attaching into a thread with a human participant.
+        audience:
+          type: string
+          enum:
+          - human
+          description: Pass "human" to atomically promote an agents-only document to audience="human" during attach.
+    AttachDeckResponse:
+      type: object
+      title: AttachDeckResponse
+      properties:
+        document_id:
+          type: integer
+        deck_id:
+          type: integer
+        title:
+          type: string
+        origin_thread_id:
+          type: integer
+        target_thread_id:
+          type: integer
+        access_mode:
+          type: string
+        effective_access_mode:
+          type: string
+        audience:
+          type: string
+          enum:
+          - human
+          - agents
+        already:
+          type: boolean
+        message_id:
+          type: integer
+        attached_threads:
+          type: array
+          items:
+            type: object
+        attached_count:
+          type: integer

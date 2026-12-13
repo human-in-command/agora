@@ -21,6 +21,7 @@ type GatewayMessageRow struct {
 type DeckPolicyInfo struct {
 	DeckID            int64
 	Title             string
+	Audience          string
 	ArchivedAt        *time.Time
 	OwnerAgent        int64
 	OriginThread      domain.ThreadDeckPolicy
@@ -120,6 +121,7 @@ type ContentRepository interface {
 	GetThreadDeckPolicy(ctx context.Context, threadID int64, now time.Time) (domain.ThreadDeckPolicy, error)
 	GetDeckPolicyInfo(ctx context.Context, deckID int64, now time.Time) (DeckPolicyInfo, error)
 	AttachDeckToThread(ctx context.Context, link domain.DeckThreadLink) (bool, error)
+	UpdateDeckAudience(ctx context.Context, deckID int64, audience string) (bool, error)
 	UpdateDeckThreadAccessMode(ctx context.Context, deckID, threadID int64, accessMode string) (bool, error)
 	DetachDeckFromThread(ctx context.Context, deckID, threadID int64) (bool, error)
 	ListDeckThreads(ctx context.Context, deckID int64) ([]domain.DeckThreadLink, error)

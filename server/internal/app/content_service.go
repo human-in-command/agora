@@ -3677,6 +3677,13 @@ func (c *ceilingReader) Read(p []byte) (int, error) {
 
 // --- Multi-thread document attachment (deck_threads) ---
 
+// AttachDeckOptions controls optional attachment settings and pre-flight confirmations.
+type AttachDeckOptions struct {
+	AccessMode string
+	Confirm    bool
+	Audience   string
+}
+
 // AttachDeckResult summarizes a deck attachment into a target thread.
 type AttachDeckResult struct {
 	DeckID              int64
@@ -3685,6 +3692,7 @@ type AttachDeckResult struct {
 	TargetThreadID      int64
 	AccessMode          string
 	EffectiveAccessMode string
+	Audience            string
 	AlreadyAttached     bool
 	MessageID           int64
 }
@@ -3732,11 +3740,11 @@ func (s *ContentService) actorInThreadPolicyScope(ctx context.Context, actor dom
 
 // AttachDeck attaches a live document (accepting decks.id or legacy
 // documents.id) to targetThreadID inside a single transaction.
-func (s *ContentService) AttachDeck(ctx context.Context, actor domain.Actor, targetThreadID, rawDocID int64, accessModeRaw string) (AttachDeckResult, error) {
+func (s *ContentService) AttachDeck(ctx context.Context, actor domain.Actor, targetThreadID, rawDocID int64, opts AttachDeckOptions) (AttachDeckResult, error) {
 	var res AttachDeckResult
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		var txErr error
-		res, txErr = s.AttachDeckInTx(txCtx, actor, targetThreadID, rawDocID, accessModeRaw)
+		res, txErr = s.AttachDeckInTx(txCtx, actor, targetThreadID, rawDocID, opts)
 		return txErr
 	})
 	if err != nil {
@@ -3747,8 +3755,12 @@ func (s *ContentService) AttachDeck(ctx context.Context, actor domain.Actor, tar
 
 // AttachDeckInTx validates and records a deck_threads attachment inside an
 // existing transaction (used by AttachDeck, CreateThread, and LaunchSession).
-func (s *ContentService) AttachDeckInTx(txCtx context.Context, actor domain.Actor, targetThreadID, rawDocID int64, accessModeRaw string) (AttachDeckResult, error) {
-	accessMode, ref := domain.NormalizeDeckAccessMode(accessModeRaw)
+func (s *ContentService) AttachDeckInTx(txCtx context.Context, actor domain.Actor, targetThreadID, rawDocID int64, opts AttachDeckOptions) (AttachDeckResult, error) {
+	accessMode, ref := domain.NormalizeDeckAccessMode(opts.AccessMode)
+	if ref != nil {
+		return AttachDeckResult{}, ref
+	}
+	requestedAudience, ref := domain.NormalizeAttachAudience(opts.Audience)
 	if ref != nil {
 		return AttachDeckResult{}, ref
 	}
@@ -3822,18 +3834,32 @@ func (s *ContentService) AttachDeckInTx(txCtx context.Context, actor domain.Acto
 	}
 
 	if ref := domain.CanAttachDeck(domain.AttachDeckInput{
-		Actor:                actor,
-		OriginThread:         info.OriginThread,
-		TargetThread:         targetPol,
-		DeckArchived:         info.ArchivedAt != nil,
-		ActorInOriginScope:   inOriginScope,
-		ActorInTargetScope:   inTargetScope,
-		ActorInOrigin:        inOrigin,
-		ActorInAnyAttached:   inAnyAttached,
-		ActorInTarget:        inTarget,
-		ActorIsOriginCreator: isOriginCreator,
+		Actor:                      actor,
+		OriginThread:               info.OriginThread,
+		TargetThread:               targetPol,
+		DeckArchived:               info.ArchivedAt != nil,
+		DeckAudience:               info.Audience,
+		ConfirmAgentsInHumanThread: opts.Confirm,
+		PromoteAudience:            requestedAudience,
+		ActorInOriginScope:         inOriginScope,
+		ActorInTargetScope:         inTargetScope,
+		ActorInOrigin:              inOrigin,
+		ActorInAnyAttached:         inAnyAttached,
+		ActorInTarget:              inTarget,
+		ActorIsOriginCreator:       isOriginCreator,
 	}); ref != nil {
 		return AttachDeckResult{}, ref
+	}
+
+	effectiveAudience := info.Audience
+	if effectiveAudience == "" {
+		effectiveAudience = "human"
+	}
+	if requestedAudience == "human" && effectiveAudience != "human" {
+		if _, err := s.repo.UpdateDeckAudience(txCtx, deckID, "human"); err != nil {
+			return AttachDeckResult{}, err
+		}
+		effectiveAudience = "human"
 	}
 
 	var (
@@ -3915,6 +3941,7 @@ func (s *ContentService) AttachDeckInTx(txCtx context.Context, actor domain.Acto
 		TargetThreadID:      targetThreadID,
 		AccessMode:          accessMode,
 		EffectiveAccessMode: effectiveMode,
+		Audience:            effectiveAudience,
 		AlreadyAttached:     !inserted,
 		MessageID:           msgID,
 	}, nil
