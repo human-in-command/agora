@@ -297,10 +297,7 @@ export function levelMatrix(accounts, models) {
       const mine = byScope.get(`${col.provider}|${col.tool}`) || [];
       const native = mine.filter((m) => m.rank === rank);
       const viaUpTo = mine.filter((m) => m.rank > 0 && rank > m.rank && m.up_to_rank >= rank && m.up_to_rank < 50);
-      const serving = [...native, ...viaUpTo];
-      const shown = serving.find((m) => m.current)
-        || native[0]
-        || viaUpTo[0];
+      const shown = native.find((m) => m.current) || native[0] || viaUpTo[0];
       if (!shown) {
         return {
           accountId: col.id,
