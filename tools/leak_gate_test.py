@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 GATE_PATH = Path(__file__).resolve().parent / "leak_gate.py"
 _spec = importlib.util.spec_from_file_location("leak_gate", GATE_PATH)
@@ -356,6 +357,110 @@ class TestAllowlistCommitAndPrePush(unittest.TestCase):
         self.assertEqual(lg.parse_pre_push(stdin), [("a" * 40, zero), ("c" * 40, "d" * 40)])
         self.assertIn('leak_gate.py" pre-push', lg.HOOK)
         self.assertIn("AGORA_SKIP_LEAK_GATE", lg.HOOK)
+        self.assertIn('leak_gate.py" commit-msg "$1"', lg.COMMIT_MSG_HOOK)
+        self.assertIn("AGORA_SKIP_LEAK_GATE", lg.COMMIT_MSG_HOOK)
+
+    def test_co_authored_by_commit_message_only(self) -> None:
+        variants = (
+            "feat: sample\n\nCo-Authored-By: Alice <alice@example.com>\n",
+            "feat: sample\n\nco-authored-by: Bob <bob@example.com>\n",
+            "feat: sample\n\nCO-AUTHORED-BY: Carol <carol@example.com>\n",
+            "feat: sample\n\n  Co-authored-By : Dave <dave@example.com>\n",
+        )
+        for msg in variants:
+            self.assertIn("co-authored-by-trailer", lg.check_commit_message(msg), msg)
+            self.assertEqual(
+                lg.check_commit("deadbeef", [("message", msg)]),
+                [("message", "co-authored-by-trailer")],
+                msg,
+            )
+
+        # Normal commit messages (including prose mentioning the trailer mid-line) pass.
+        clean_messages = (
+            "feat: add commit-msg hook\n\nReject Co-Authored-By trailers in commit messages.\n",
+            "fix: handle empty trailers cleanly\n",
+        )
+        for msg in clean_messages:
+            self.assertEqual(lg.check_commit_message(msg), [], msg)
+            self.assertEqual(lg.check_commit("deadbeef", [("message", msg)]), [], msg)
+
+        # Blobs and plain line checks are unaffected so code, tests, and docs never self-block.
+        trailer_line = "Co-Authored-By: Alice <alice@example.com>"
+        self.assertEqual(lg.check_line(trailer_line), set())
+        self.assertEqual(lg.check_blob("tools/leak_gate.py", (trailer_line + "\n").encode("utf-8")), [])
+        self.assertEqual(lg.check_blob("docs/guide.md", (trailer_line + "\n").encode("utf-8")), [])
+
+    def test_strip_commit_msg_comments_and_scissors(self) -> None:
+        raw = (
+            "feat: add guardrail\n"
+            "\n"
+            "# Please enter the commit message for your changes.\n"
+            "# Co-Authored-By: Commented <comment@example.com>\n"
+            "Body line kept.\n"
+            "# ------------------------ >8 ------------------------\n"
+            "# Do not modify or remove the line above.\n"
+            "diff --git a/tools/leak_gate_test.py b/tools/leak_gate_test.py\n"
+            "Co-Authored-By: DiffLine <diff@example.com>\n"
+        )
+        cleaned = lg.strip_commit_msg_comments(raw)
+        self.assertEqual(cleaned, "feat: add guardrail\n\nBody line kept.")
+        self.assertEqual(lg.check_commit_message(cleaned), [])
+
+    def test_commit_msg_subcommand_and_file_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_file = os.path.join(tmp, "COMMIT_EDITMSG_BAD")
+            with open(bad_file, "w", encoding="utf-8") as fh:
+                fh.write("fix: sample\n\nCo-authored-by: Bot <bot@example.com>\n")
+            out: list[str] = []
+            self.assertEqual(lg.run_commit_msg(bad_file, out.append), 1)
+            self.assertTrue(any("co-authored-by-trailer" in line for line in out))
+            self.assertEqual(lg.main(["commit-msg", bad_file]), 1)
+
+            ok_file = os.path.join(tmp, "COMMIT_EDITMSG_OK")
+            with open(ok_file, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "chore: document Co-Authored-By policy\n"
+                    "\n"
+                    "# Co-Authored-By: Ignored Comment <a@example.com>\n"
+                    "# ------------------------ >8 ------------------------\n"
+                    "Co-Authored-By: Ignored Diff <b@example.com>\n"
+                )
+            out_ok: list[str] = []
+            self.assertEqual(lg.run_commit_msg(ok_file, out_ok.append), 0)
+            self.assertEqual(out_ok, [])
+            self.assertEqual(lg.main(["commit-msg", ok_file]), 0)
+
+            missing = os.path.join(tmp, "MISSING_MSG")
+            out_missing: list[str] = []
+            self.assertEqual(lg.run_commit_msg(missing, out_missing.append), 2)
+
+    def test_install_hook_installs_pre_push_and_commit_msg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            hooks_dir = os.path.join(tmp, ".git", "hooks")
+            messages: list[str] = []
+            with mock.patch.object(lg, "git", return_value=(hooks_dir + "\n").encode()):
+                self.assertEqual(lg.install_hook(tmp, force=False, say=messages.append), 0)
+                pre_push = os.path.join(hooks_dir, "pre-push")
+                commit_msg = os.path.join(hooks_dir, "commit-msg")
+                self.assertTrue(os.path.exists(pre_push))
+                self.assertTrue(os.path.exists(commit_msg))
+                with open(commit_msg, encoding="utf-8") as fh:
+                    self.assertEqual(fh.read(), lg.COMMIT_MSG_HOOK)
+                # Idempotent second run.
+                self.assertEqual(lg.install_hook(tmp, force=False, say=messages.append), 0)
+                # Foreign commit-msg hook blocks without --force, replaced with --force.
+                with open(commit_msg, "w", encoding="utf-8") as fh:
+                    fh.write("#!/bin/sh\necho custom\n")
+                self.assertEqual(lg.install_hook(tmp, force=False, say=messages.append), 2)
+                self.assertEqual(lg.install_hook(tmp, force=True, say=messages.append), 0)
+                with open(commit_msg, encoding="utf-8") as fh:
+                    self.assertEqual(fh.read(), lg.COMMIT_MSG_HOOK)
+
+        repo_hook = GATE_PATH.parent.parent / ".githooks" / "commit-msg"
+        self.assertTrue(repo_hook.is_file())
+        hook_text = repo_hook.read_text(encoding="utf-8")
+        self.assertIn("AGORA_SKIP_LEAK_GATE", hook_text)
+        self.assertIn('leak_gate.py" commit-msg "$1"', hook_text)
 
 
 if __name__ == "__main__":
