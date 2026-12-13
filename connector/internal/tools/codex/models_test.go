@@ -123,7 +123,14 @@ func recordingCompose(t *testing.T, calls *callLog, answer func(m Message) (json
 // joinRecording: `c`'s daemon client over the recording fake, joined.
 func joinRecording(t *testing.T, c *Codex, calls *callLog, answer func(m Message) (json.RawMessage, *RPCError)) *Daemon {
 	t.Helper()
-	d := NewDaemon(DaemonSocket(c.home), nil)
+	sock := DaemonSocket(c.home)
+	if err := os.MkdirAll(filepath.Dir(sock), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sock, nil, 0o600); err != nil { // the socket is there: any file does
+		t.Fatal(err)
+	}
+	d := NewDaemon(sock, nil)
 	d.compose = recordingCompose(t, calls, answer)
 	joined := onJoined(d)
 	d.Start()
