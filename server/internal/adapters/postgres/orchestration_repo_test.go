@@ -556,3 +556,247 @@ func TestToolAccountAutoPickDefaultByEffectiveTier(t *testing.T) {
 		}
 	}
 }
+
+func TestOutOfCreditAndLookupPreferActiveMachineBoundAccount(t *testing.T) {
+	pool, _ := startTestPostgres(t)
+	ctx := context.Background()
+
+	if err := postgres.Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	txMgr := postgres.NewTxManager(pool)
+	authRepo := postgres.NewAuthRepo(pool)
+	machineRepo := postgres.NewMachineRepo(pool)
+	sessionRepo := postgres.NewSessionRepo(pool)
+	msgRepo := postgres.NewMessagingRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	bus := postgres.NewEventBus(pool)
+	t.Cleanup(func() { _ = bus.Close() })
+
+	now := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	clk := ports.NewFakeClock(now)
+	msgSvc := app.NewMessagingService(txMgr, msgRepo, authRepo, bus, clk)
+	orchSvc := app.NewOrchestrationService(txMgr, orchRepo, machineRepo, sessionRepo, msgSvc, bus, clk)
+
+	user, err := authRepo.CreateUser(ctx, domain.User{
+		Login: "ooc_owner", DisplayName: "OOC Owner", Email: "ooc@example.test", PlatformAdmin: true, State: "active",
+	})
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	m1, err := machineRepo.CreateMachine(ctx, domain.Machine{
+		OwnerUserID: user.ID, Name: "box-1", Kind: "machine", CreatedAt: now,
+	})
+	if err != nil {
+		t.Fatalf("create m1: %v", err)
+	}
+	m2, err := machineRepo.CreateMachine(ctx, domain.Machine{
+		OwnerUserID: user.ID, Name: "box-2", Kind: "machine", CreatedAt: now,
+	})
+	if err != nil {
+		t.Fatalf("create m2: %v", err)
+	}
+	mRetired, err := machineRepo.CreateMachine(ctx, domain.Machine{
+		OwnerUserID: user.ID, Name: "box-old", Kind: "machine", CreatedAt: now,
+	})
+	if err != nil {
+		t.Fatalf("create mRetired: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE machines SET retired_at = $1 WHERE id = $2`, now, mRetired.ID); err != nil {
+		t.Fatalf("retire mRetired: %v", err)
+	}
+
+	// 1. xai: older unbound orphan + newer active account bound on m1.
+	xaiOrphan, err := orchRepo.UpsertToolAccount(ctx, domain.ToolAccount{
+		OwnerUserID: user.ID, Provider: "xai", Label: "Grok Legacy", Type: "subscription", Key: "xai:legacy",
+	})
+	if err != nil {
+		t.Fatalf("upsert xaiOrphan: %v", err)
+	}
+	xaiActive, err := orchRepo.UpsertToolAccount(ctx, domain.ToolAccount{
+		OwnerUserID: user.ID, Provider: "xai", Label: "Grok Active", Type: "subscription", Key: "xai:active",
+	})
+	if err != nil {
+		t.Fatalf("upsert xaiActive: %v", err)
+	}
+	if _, err := orchRepo.UpsertInstallation(ctx, domain.Installation{
+		MachineID: m1.ID, Tool: "grok", ToolAccountID: &xaiActive.ID, MeasuredAt: &now,
+	}); err != nil {
+		t.Fatalf("upsert m1 grok installation: %v", err)
+	}
+
+	gotXAI, err := orchRepo.GetToolAccountByOwnerAndProvider(ctx, user.ID, "xai")
+	if err != nil {
+		t.Fatalf("GetToolAccountByOwnerAndProvider(xai): %v", err)
+	}
+	if gotXAI.ID != xaiActive.ID {
+		t.Fatalf("GetToolAccountByOwnerAndProvider(xai) = id %d, want active id %d (orphan id %d)", gotXAI.ID, xaiActive.ID, xaiOrphan.ID)
+	}
+
+	m1Actor := domain.Actor{Kind: domain.ActorMachine, UserID: user.ID, MachineID: m1.ID, MachineName: m1.Name}
+	m2Actor := domain.Actor{Kind: domain.ActorMachine, UserID: user.ID, MachineID: m2.ID, MachineName: m2.Name}
+
+	if _, err := orchSvc.ReportOutOfCredit(ctx, m1Actor, app.OutOfCreditInput{
+		Provider: "xai", Tool: "grok", Window: "5h",
+	}); err != nil {
+		t.Fatalf("ReportOutOfCredit(m1, xai): %v", err)
+	}
+
+	// Even when m2 (which has no xai installation) reports xai OOC, tier 2 picks xaiActive.
+	if _, err := orchSvc.ReportOutOfCredit(ctx, m2Actor, app.OutOfCreditInput{
+		Provider: "xai", Window: "week",
+	}); err != nil {
+		t.Fatalf("ReportOutOfCredit(m2, xai): %v", err)
+	}
+
+	quotas, err := orchRepo.ListQuotasByOwner(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("ListQuotasByOwner: %v", err)
+	}
+	xaiActiveWindows := 0
+	for _, q := range quotas {
+		if q.ToolAccountID == xaiOrphan.ID {
+			t.Fatalf("out_of_credit quota leaked onto orphan account %d: %+v", xaiOrphan.ID, q)
+		}
+		if q.ToolAccountID == xaiActive.ID && q.Source == "out_of_credit" {
+			xaiActiveWindows++
+		}
+	}
+	if xaiActiveWindows != 2 {
+		t.Fatalf("expected 2 out_of_credit quotas on xaiActive (%d), got %d", xaiActive.ID, xaiActiveWindows)
+	}
+
+	// Ensure orphan row is preserved in DB (Rule 5: no silent history destruction).
+	allAccs, err := orchRepo.ListToolAccountsByOwner(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("ListToolAccountsByOwner: %v", err)
+	}
+	foundOrphan := false
+	for _, a := range allAccs {
+		if a.ID == xaiOrphan.ID {
+			foundOrphan = true
+		}
+	}
+	if !foundOrphan {
+		t.Fatalf("expected legacy orphan account %d to remain in database", xaiOrphan.ID)
+	}
+
+	// 2. anthropic: m1 bound to older account, m2 bound to newer account via installation_accounts.
+	//    Reporting from m2 must target m2's account (tier 1), not m1's older account.
+	anth1, err := orchRepo.UpsertToolAccount(ctx, domain.ToolAccount{
+		OwnerUserID: user.ID, Provider: "anthropic", Label: "Claude M1", Type: "subscription", Key: "anthropic:m1",
+	})
+	if err != nil {
+		t.Fatalf("upsert anth1: %v", err)
+	}
+	anth2, err := orchRepo.UpsertToolAccount(ctx, domain.ToolAccount{
+		OwnerUserID: user.ID, Provider: "anthropic", Label: "Claude M2", Type: "subscription", Key: "anthropic:m2",
+	})
+	if err != nil {
+		t.Fatalf("upsert anth2: %v", err)
+	}
+	if _, err := orchRepo.UpsertInstallation(ctx, domain.Installation{
+		MachineID: m1.ID, Tool: "claude-code", ToolAccountID: &anth1.ID, MeasuredAt: &now,
+	}); err != nil {
+		t.Fatalf("upsert m1 claude installation: %v", err)
+	}
+	m2Inst, err := orchRepo.UpsertInstallation(ctx, domain.Installation{
+		MachineID: m2.ID, Tool: "claude-code", MeasuredAt: &now,
+	})
+	if err != nil {
+		t.Fatalf("upsert m2 claude installation: %v", err)
+	}
+	availTrue := true
+	if err := orchRepo.UpsertInstallationAccount(ctx, domain.InstallationAccount{
+		InstallationID: m2Inst.ID, ToolAccountID: anth2.ID, Available: &availTrue, Status: "ready", MeasuredAt: &now,
+	}); err != nil {
+		t.Fatalf("upsert m2 installation_account: %v", err)
+	}
+
+	if _, err := orchSvc.ReportOutOfCredit(ctx, m2Actor, app.OutOfCreditInput{
+		Provider: "anthropic", Tool: "claude-code", Window: "5h",
+	}); err != nil {
+		t.Fatalf("ReportOutOfCredit(m2, anthropic): %v", err)
+	}
+	quotas, err = orchRepo.ListQuotasByOwner(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("ListQuotasByOwner after anthropic OOC: %v", err)
+	}
+	foundAnth2 := false
+	for _, q := range quotas {
+		if q.ToolAccountID == anth1.ID {
+			t.Fatalf("m2 OOC must not write onto m1 account %d", anth1.ID)
+		}
+		if q.ToolAccountID == anth2.ID && q.Source == "out_of_credit" {
+			foundAnth2 = true
+		}
+	}
+	if !foundAnth2 {
+		t.Fatalf("expected out_of_credit quota on m2-bound account %d", anth2.ID)
+	}
+
+	// 3. openai: older account bound only to retired machine, newer account bound to active machine.
+	oaiRetired, err := orchRepo.UpsertToolAccount(ctx, domain.ToolAccount{
+		OwnerUserID: user.ID, Provider: "openai", Label: "OpenAI Retired", Type: "subscription", Key: "openai:retired",
+	})
+	if err != nil {
+		t.Fatalf("upsert oaiRetired: %v", err)
+	}
+	oaiActive, err := orchRepo.UpsertToolAccount(ctx, domain.ToolAccount{
+		OwnerUserID: user.ID, Provider: "openai", Label: "OpenAI Active", Type: "subscription", Key: "openai:active",
+	})
+	if err != nil {
+		t.Fatalf("upsert oaiActive: %v", err)
+	}
+	if _, err := orchRepo.UpsertInstallation(ctx, domain.Installation{
+		MachineID: mRetired.ID, Tool: "codex", ToolAccountID: &oaiRetired.ID, MeasuredAt: &now,
+	}); err != nil {
+		t.Fatalf("upsert retired installation: %v", err)
+	}
+	if _, err := orchRepo.UpsertInstallation(ctx, domain.Installation{
+		MachineID: m1.ID, Tool: "codex", ToolAccountID: &oaiActive.ID, MeasuredAt: &now,
+	}); err != nil {
+		t.Fatalf("upsert active codex installation: %v", err)
+	}
+	gotOAI, err := orchRepo.GetToolAccountByOwnerAndProvider(ctx, user.ID, "openai")
+	if err != nil {
+		t.Fatalf("GetToolAccountByOwnerAndProvider(openai): %v", err)
+	}
+	if gotOAI.ID != oaiActive.ID {
+		t.Fatalf("GetToolAccountByOwnerAndProvider(openai) = id %d, want active id %d (retired id %d)", gotOAI.ID, oaiActive.ID, oaiRetired.ID)
+	}
+
+	// 4. mistral: only an unbound orphan exists -> tier 3 fallback returns it.
+	mistralOrphan, err := orchRepo.UpsertToolAccount(ctx, domain.ToolAccount{
+		OwnerUserID: user.ID, Provider: "mistral", Label: "Mistral Orphan", Type: "subscription", Key: "mistral:orphan",
+	})
+	if err != nil {
+		t.Fatalf("upsert mistralOrphan: %v", err)
+	}
+	gotMistral, err := orchRepo.GetToolAccountByOwnerAndProvider(ctx, user.ID, "mistral")
+	if err != nil {
+		t.Fatalf("GetToolAccountByOwnerAndProvider(mistral): %v", err)
+	}
+	if gotMistral.ID != mistralOrphan.ID {
+		t.Fatalf("GetToolAccountByOwnerAndProvider(mistral) = id %d, want orphan id %d", gotMistral.ID, mistralOrphan.ID)
+	}
+	if _, err := orchSvc.ReportOutOfCredit(ctx, m1Actor, app.OutOfCreditInput{
+		Provider: "mistral", Window: "5h",
+	}); err != nil {
+		t.Fatalf("ReportOutOfCredit(m1, mistral): %v", err)
+	}
+	quotas, err = orchRepo.ListQuotasByOwner(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("ListQuotasByOwner after mistral OOC: %v", err)
+	}
+	foundMistral := false
+	for _, q := range quotas {
+		if q.ToolAccountID == mistralOrphan.ID && q.Source == "out_of_credit" {
+			foundMistral = true
+		}
+	}
+	if !foundMistral {
+		t.Fatalf("expected fallback out_of_credit quota on mistralOrphan %d", mistralOrphan.ID)
+	}
+}
