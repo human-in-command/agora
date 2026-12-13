@@ -2573,9 +2573,7 @@ func (r *MessagingRepo) ApplyThreadGoal(ctx context.Context, in ports.ApplyThrea
 	q := QuerierFromContext(ctx, r.pool)
 	var reviewedByParam any
 	if rb := strings.TrimSpace(in.ReviewedBy); rb != "" {
-		if len(rb) > 120 {
-			rb = rb[:120]
-		}
+		rb = domain.TruncateRunes(rb, 120)
 		reviewedByParam = rb
 	}
 

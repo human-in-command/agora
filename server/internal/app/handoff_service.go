@@ -472,16 +472,24 @@ func (s *OrchestrationService) completeHandoffInAttachTx(
 				expectedTool,
 			); reason != "" {
 				if hr := s.handoffRepo(); hr != nil {
-					if abandoned, _ := hr.AbandonHandoff(txCtx, handoff.ID, reason, now); abandoned {
-						if oldSess.EndedAt == nil {
-							oid := oldSess.ID
-							_, _ = s.repo.InsertSessionBreadcrumb(txCtx, oldSess.AgentID, &oid, domain.BreadcrumbKindSignal, domain.HandoffLineAbandoned(reason), now)
+					abandoned, abErr := hr.AbandonHandoff(txCtx, handoff.ID, reason, now)
+					if abErr != nil {
+						return false, 0, nil, abErr
+					}
+					if abandoned && oldSess.EndedAt == nil {
+						oid := oldSess.ID
+						if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, oldSess.AgentID, &oid, domain.BreadcrumbKindSignal, domain.HandoffLineAbandoned(reason), now); bErr != nil {
+							return false, 0, nil, bErr
 						}
 					}
 				}
-				_ = s.repo.SetAbandonedHandoffSuccessor(txCtx, handoff.ID, sess.ID)
+				if err := s.repo.SetAbandonedHandoffSuccessor(txCtx, handoff.ID, sess.ID); err != nil {
+					return false, 0, nil, err
+				}
 				sid := sess.ID
-				_, _ = s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, domain.HandoffLineLateSuccessor(predLabel), now)
+				if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, domain.HandoffLineLateSuccessor(predLabel), now); bErr != nil {
+					return false, 0, nil, bErr
+				}
 				return false, 0, nil, nil
 			}
 		}
@@ -503,10 +511,14 @@ func (s *OrchestrationService) completeHandoffInAttachTx(
 			return true, handoff.ID, transferredThreads, nil
 		}
 	case domain.HandoffStateAbandoned:
-		_ = s.repo.SetAbandonedHandoffSuccessor(txCtx, handoff.ID, sess.ID)
+		if err := s.repo.SetAbandonedHandoffSuccessor(txCtx, handoff.ID, sess.ID); err != nil {
+			return false, 0, nil, err
+		}
 		sid := sess.ID
 		line := domain.HandoffLineLateSuccessor(predLabel)
-		_, _ = s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, line, now)
+		if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, line, now); bErr != nil {
+			return false, 0, nil, bErr
+		}
 	}
 	return false, 0, nil, nil
 }
@@ -1062,7 +1074,9 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			if hr := s.handoffRepo(); hr != nil {
 				if inv, invErr := hr.BuildSessionThreadInventory(txCtx, sess.ID, sess.AgentID, now); invErr == nil {
 					for _, aidLine := range domain.HandoffMemoryAidLines(inv) {
-						_, _ = s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, aidLine, now)
+						if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, aidLine, now); bErr != nil {
+							return bErr
+						}
 					}
 				}
 			}

@@ -415,9 +415,7 @@ func (r *OrchestrationRepo) SetAbandonedHandoffSuccessor(ctx context.Context, ha
 func (r *OrchestrationRepo) AbandonHandoff(ctx context.Context, handoffID int64, reason string, now time.Time) (bool, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	trimmed := strings.TrimSpace(reason)
-	if len(trimmed) > 500 {
-		trimmed = trimmed[:500]
-	}
+	trimmed = domain.TruncateRunes(trimmed, 500)
 	var (
 		sessionID   int64
 		triggerKind string

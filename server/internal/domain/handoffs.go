@@ -202,6 +202,15 @@ func truncateRunes(s string, max int) string {
 	return string(r[:max-1]) + "…"
 }
 
+// TruncateBreadcrumbLine bounds a breadcrumb line to HandoffBreadcrumbMax
+// runes, ellipsis included, without splitting a multi-byte UTF-8 sequence.
+func TruncateBreadcrumbLine(line string) string {
+	if utf8.RuneCountInString(line) <= HandoffBreadcrumbMax {
+		return line
+	}
+	return TruncateRunes(line, HandoffBreadcrumbMax-3) + "..."
+}
+
 func handoffName(s string, max int) string {
 	trimmed := strings.TrimSpace(s)
 	if trimmed == "" {

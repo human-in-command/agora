@@ -460,16 +460,12 @@ func (s *AuthService) Setup(ctx context.Context, in SetupInput) (SetupResult, er
 	if displayName == "" {
 		displayName = login
 	}
-	if len(displayName) > 100 {
-		displayName = displayName[:100]
-	}
+	displayName = domain.TruncateRunes(displayName, 100)
 	orgName := strings.TrimSpace(in.OrganizationName)
 	if orgName == "" {
 		orgName = defaultOrgName
 	}
-	if len(orgName) > 100 {
-		orgName = orgName[:100]
-	}
+	orgName = domain.TruncateRunes(orgName, 100)
 
 	codeFactor, err := hashPersonalCode(in.PersonalCode)
 	if err != nil {

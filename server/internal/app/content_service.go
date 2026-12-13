@@ -1692,9 +1692,7 @@ func (s *ContentService) RejectGatewayProposal(ctx context.Context, actor domain
 		return domain.GatewayProposal{}, domain.Forbidden(apiv3.CodeNotOperator, "Only an operator can reject a gateway proposal.", "Authenticate as an operator.")
 	}
 	reason = strings.TrimSpace(reason)
-	if len(reason) > 500 {
-		reason = reason[:500]
-	}
+	reason = domain.TruncateRunes(reason, 500)
 	var out domain.GatewayProposal
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		prop, err := s.lockPendingGatewayProposal(txCtx, actor, proposalID)

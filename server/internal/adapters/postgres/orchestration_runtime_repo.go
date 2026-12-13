@@ -1296,9 +1296,7 @@ func (r *OrchestrationRepo) UpdateDeliveryHeartbeat(ctx context.Context, session
 		var blockedParam *string
 		var blockedAt *time.Time
 		if trimmed != "" {
-			if len(trimmed) > 200 {
-				trimmed = trimmed[:200]
-			}
+			trimmed = domain.TruncateRunes(trimmed, 200)
 			blockedParam = &trimmed
 			t := now
 			blockedAt = &t
@@ -1347,9 +1345,7 @@ func (r *OrchestrationRepo) UpdateDeliveryBlockageOnly(ctx context.Context, sess
 	var blockedParam *string
 	var blockedAt *time.Time
 	if trimmed != "" {
-		if len(trimmed) > 200 {
-			trimmed = trimmed[:200]
-		}
+		trimmed = domain.TruncateRunes(trimmed, 200)
 		blockedParam = &trimmed
 		t := now
 		blockedAt = &t

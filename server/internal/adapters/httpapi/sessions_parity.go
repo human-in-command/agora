@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -104,7 +105,8 @@ func (rt *Router) enrichGuestViewJSON(ctx context.Context, v app.GuestView) map[
 				} else if isHumanAgentType(aType) {
 					gm.kind = "human"
 					if aName != "" {
-						gm.author = strings.ToUpper(aName[:1]) + aName[1:]
+						first, size := utf8.DecodeRuneInString(aName)
+						gm.author = strings.ToUpper(string(first)) + aName[size:]
 					} else {
 						gm.author = uName
 					}

@@ -1221,9 +1221,7 @@ func (s *OrchestrationService) SaveServedWelcome(ctx context.Context, actor doma
 	if source == "" {
 		source = "startup"
 	}
-	if len(in.Body) > 64000 {
-		in.Body = in.Body[:64000]
-	}
+	in.Body = domain.TruncateRunes(in.Body, 64000)
 	now := s.clock.Now().UTC()
 	var saved domain.ServedWelcome
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -3019,9 +3017,7 @@ func (s *OrchestrationService) DecidePermission(ctx context.Context, actor domai
 	dec := strings.ToLower(strings.TrimSpace(decision))
 	sha := strings.TrimSpace(inputSHA256)
 	trimmedReason := strings.TrimSpace(reason)
-	if len(trimmedReason) > 300 {
-		trimmedReason = trimmedReason[:300]
-	}
+	trimmedReason = domain.TruncateRunes(trimmedReason, 300)
 
 	recordRefusal := func(refusalCode string, closeExpired bool) {
 		detailsRaw, _ := json.Marshal(map[string]any{

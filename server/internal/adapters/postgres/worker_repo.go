@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -233,9 +232,7 @@ func (r *WorkerRepo) InsertBreadcrumb(
 	now time.Time,
 ) (int64, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	if utf8.RuneCountInString(line) > 200 {
-		line = domain.TruncateRunes(line, 197) + "..."
-	}
+	line = domain.TruncateBreadcrumbLine(line)
 	var id int64
 	err := q.QueryRow(ctx, `
 		INSERT INTO breadcrumbs (to_agent, to_session, thread_id, kind, line, from_agent, created_at)
