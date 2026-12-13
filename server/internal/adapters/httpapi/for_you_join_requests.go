@@ -38,6 +38,7 @@ func (rt *Router) loadForYouJoinRequests(ctx context.Context, userID int64, now 
 		  AND t.state NOT IN ('archived', 'archive')
 		  AND er.created_at >= $2
 		  AND er.resolved_at IS NULL
+		  AND (er.session_id IS NULL OR s.ended_at IS NULL)
 		  AND NOT EXISTS (
 		    SELECT 1 FROM thread_participants tp
 		    WHERE tp.thread_id = er.thread_id

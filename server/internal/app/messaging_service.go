@@ -4038,11 +4038,14 @@ func (s *MessagingService) resolveTarget(ctx context.Context, actor domain.Actor
 		}
 		if sess.EndedAt != nil {
 			hint := "Pick a live session of this agent with `agora pulse`."
+			if actor.Kind == domain.ActorOperator {
+				hint = "Pick an active session of this agent."
+			}
 			if live, lErr := s.repo.ListLiveSessionsByAgent(ctx, actor.UserID, sess.AgentID); lErr == nil && len(live) > 0 {
 				hint = "Live sessions of this agent: " + formatSessionList(live) + "."
 			}
 			return resolvedTarget{}, domain.Conflict(
-				apiv3.CodeUnknownSession,
+				apiv3.CodeSessionEnded,
 				fmt.Sprintf("Session %s#%s has ended.", sess.Handle(), sess.Code),
 				hint,
 			)

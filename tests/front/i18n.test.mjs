@@ -213,3 +213,66 @@ test('thread goal placeholders, hint, and freshness reminder frame goal as stabl
   assert.doesNotMatch(I.translate('en', 'fil.goal_stale'), /no need to update/i);
   assert.doesNotMatch(I.translate('fr', 'fil.goal_stale'), /inutile de le modifier/i);
 });
+
+test('formatApiError localizes 409 session_ended in FR and EN without leaking CLI hints', async () => {
+  const C = await import(STATIC + 'js/core-pure.js');
+  const structuredErr = {
+    status: 409,
+    body: {
+      error: 'session_ended',
+      why: 'Session helper@host-a#ab12c has ended.',
+      what_to_do: 'Pick a live session of this agent with `agora pulse`.',
+    },
+  };
+  const withLiveSessions = {
+    status: 409,
+    body: {
+      error: 'session_ended',
+      why: 'Session helper@host-a#ab12c has ended.',
+      what_to_do: 'Live sessions of this agent: helper@host-a#zz99x.',
+    },
+  };
+  const legacyErr = {
+    status: 409,
+    body: {
+      error: 'unknown_session',
+      why: 'Session helper@host-a#ab12c has ended.',
+      what_to_do: 'Pick a live session of this agent with `agora pulse`.',
+    },
+  };
+  const genericErr = {
+    status: 400,
+    body: { error: 'invalid_field', why: 'Bad input.', what_to_do: 'Fix field.' },
+  };
+  try {
+    I.setAppLanguage('fr');
+    const fr = C.formatApiError(structuredErr);
+    assert.equal(fr.why, 'Cette session est terminée.');
+    assert.equal(fr.whatToDo, 'Choisissez une session active de cet agent.');
+    assert.doesNotMatch(fr.why + ' ' + fr.whatToDo, /agora pulse/i);
+
+    const frLive = C.formatApiError(withLiveSessions);
+    assert.equal(frLive.why, 'Cette session est terminée.');
+    assert.equal(frLive.whatToDo, 'Sessions actives de cet agent : helper@host-a#zz99x.');
+
+    const frLegacy = C.formatApiError(legacyErr);
+    assert.equal(frLegacy.why, 'Cette session est terminée.');
+    assert.doesNotMatch(frLegacy.whatToDo, /agora pulse/i);
+
+    I.setAppLanguage('en');
+    const en = C.formatApiError(structuredErr);
+    assert.equal(en.why, 'This session has ended.');
+    assert.equal(en.whatToDo, 'Pick an active session of this agent.');
+    assert.doesNotMatch(en.why + ' ' + en.whatToDo, /agora pulse/i);
+
+    const enLive = C.formatApiError(withLiveSessions);
+    assert.equal(enLive.why, 'This session has ended.');
+    assert.equal(enLive.whatToDo, 'Active sessions of this agent: helper@host-a#zz99x.');
+
+    const gen = C.formatApiError(genericErr);
+    assert.equal(gen.why, 'Bad input.');
+    assert.equal(gen.whatToDo, 'Fix field.');
+  } finally {
+    I.setAppLanguage('fr');
+  }
+});
