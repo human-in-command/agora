@@ -1583,6 +1583,12 @@ func deliveryItemToJSON(it domain.DeliveryItem) map[string]any {
 			"for_me": it.RequestForMe,
 		}
 	}
+	if it.ReplyTo > 0 {
+		msgObj["reply_to"] = it.ReplyTo
+	}
+	if it.AnsweredRequest {
+		msgObj["answered_request"] = true
+	}
 	return map[string]any{
 		"kind":    "message",
 		"cursor":  it.Cursor,

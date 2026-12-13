@@ -194,6 +194,8 @@ type DeliveryItem struct {
 	AuthorExternal         bool
 	IsRequest         bool
 	RequestForMe      bool
+	ReplyTo           int64
+	AnsweredRequest   bool
 	BreadcrumbKind    string
 	// Quiet items wait for another one before they are delivered (IsQuietSystemEvent).
 	Quiet bool

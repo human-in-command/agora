@@ -49,6 +49,12 @@ type Message struct {
 	// AuthorType: the author's `agent_type` ("humain", "invite"…); empty
 	// when Agora does not serve it.
 	AuthorType string
+	// ReplyTo: explicit parent message ID when the message replies to another
+	// message (0 for plain free messages).
+	ReplyTo int64
+	// AnsweredRequest: true when ReplyTo points to a question card whose
+	// request has been answered.
+	AnsweredRequest bool
 }
 
 // LineFor follows `ligne_pour`: the "for" of a message.
@@ -103,6 +109,23 @@ func AnnouncementLine(an *pyjson.Object) string {
 		name = pyjson.Str(team.Get("name"))
 	}
 	return " · announcement to the whole team " + name + " — " + pyjson.Str(pyjson.Or(an.Get("line"), "?"))
+}
+
+// ReplyLine formats the reply marker in a delivered message header:
+// " · reply to #<id> (card answered)" when answering a question card,
+// " · reply to #<id>" for an explicit reply, or "" for a plain free message.
+func ReplyLine(replyTo int64, answeredRequest bool) string {
+	if replyTo <= 0 {
+		if answeredRequest {
+			return " · card answered"
+		}
+		return ""
+	}
+	line := " · reply to #" + strconv.FormatInt(replyTo, 10)
+	if answeredRequest {
+		line += " (card answered)"
+	}
+	return line
 }
 
 // UnderPowerShell (like `systeme.sous_powershell` on the Agora side): is the
@@ -204,7 +227,8 @@ func FormatFor(m Message, topic, footer bool, access string, powershell bool) st
 		}
 	}
 	return "[Agora thread " + m.Thread + title + " · msg " + m.ID + "] " + sender +
-		ExternalLine(m.External) + LineFor(m.For) + requested + withFiles(m, access) + response
+		ExternalLine(m.External) + LineFor(m.For) + requested + ReplyLine(m.ReplyTo, m.AnsweredRequest) +
+		withFiles(m, access) + response
 }
 
 // withFiles: the text of a message, then one line per file, with how to read
@@ -377,6 +401,10 @@ func Normalize(item *pyjson.Object) (m Message, err error) {
 	if err != nil {
 		c = pyjson.Str(content)
 	}
+	var replyTo int64
+	if n, ok := pyjson.Int(mo.Get("reply_to")); ok && n > 0 {
+		replyTo = n
+	}
 	m = Message{Kind: "message", Cursor: pyjson.Str(cur), ID: pyjson.Str(id), Thread: pyjson.Str(tid),
 		Subject: pyjson.Str(pyjson.Or(th.Get("subject"), "")),
 		Author:  senderOf(author),
@@ -384,8 +412,10 @@ func Normalize(item *pyjson.Object) (m Message, err error) {
 		Role:    pyjson.Str(pyjson.Or(author.Get("session_role"), "")),
 		Content: c, CreatedAt: pyjson.Str(created),
 		Request: mo.Get("request"), For: mo.Get("for"), External: mo.Get("external"), Files: mo.Get("files"),
-		System:     pyjson.Equal(mo.Get("kind"), "system") || !pyjson.Truthy(mo.Get("author")),
-		AuthorType: pyjson.Str(pyjson.Or(author.Get("agent_type"), "")),
+		System:          pyjson.Equal(mo.Get("kind"), "system") || !pyjson.Truthy(mo.Get("author")),
+		AuthorType:      pyjson.Str(pyjson.Or(author.Get("agent_type"), "")),
+		ReplyTo:         replyTo,
+		AnsweredRequest: pyjson.Truthy(mo.Get("answered_request")),
 	}
 	return m, nil
 }
