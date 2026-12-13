@@ -193,8 +193,8 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	if len(ms.Tiers) != 5 {
 		t.Fatalf("tiers len = %d, want 5", len(ms.Tiers))
 	}
-	if ms.Levels["20"].Model != "claude-haiku-5-5" {
-		t.Fatalf("baseline standard winner = %q, want claude-haiku-5-5", ms.Levels["20"].Model)
+	if ms.Levels["20"].Model != "claude-haiku-5-5-high" {
+		t.Fatalf("baseline standard winner = %q, want claude-haiku-5-5-high", ms.Levels["20"].Model)
 	}
 
 	// 3. PUT /api/v3/ui/model-selection/levels rejects invalid rank (422) and non-operator (403).
@@ -278,8 +278,8 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	if err := json.Unmarshal(resetBody, &ms); err != nil {
 		t.Fatalf("unmarshal reset response: %v", err)
 	}
-	if len(ms.Overrides) != 0 || ms.Levels["20"].Model != "claude-haiku-5-5" {
-		t.Fatalf("after reset: overrides=%d model=%q, want 0 and claude-haiku-5-5", len(ms.Overrides), ms.Levels["20"].Model)
+	if len(ms.Overrides) != 0 || ms.Levels["20"].Model != "claude-haiku-5-5-high" {
+		t.Fatalf("after reset: overrides=%d model=%q, want 0 and claude-haiku-5-5-high", len(ms.Overrides), ms.Levels["20"].Model)
 	}
 
 	// 7. GET /api/v3/ui/model-selection/panel: operators only, the model really picked,

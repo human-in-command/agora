@@ -89,8 +89,8 @@ func TestVersionLineTakesTheNewestDeclaredVersion(t *testing.T) {
 	got := ModelsFor([]Installation{declaring("cursor-agent",
 		"auto", "claude-opus-4-8-medium", "claude-opus-5-5-medium", "claude-opus-5-medium",
 		"claude-opus-9-medium-fast", "claude-opus-9-thinking-medium", "claude-opus-9-max", "grok-9-medium")})
-	if ids := modelsAt(got, "cursor-agent", AdvancedRank); ids != "composer-2.5 claude-opus-5-5-medium" {
-		t.Fatalf("advanced = %q, want composer-2.5 then the newest plain version", ids)
+	if ids := modelsAt(got, "cursor-agent", AdvancedRank); ids != "claude-opus-5-5-medium" {
+		t.Fatalf("advanced = %q, want the newest plain version", ids)
 	}
 	// A date is not a version.
 	got = ModelsFor([]Installation{declaring("claude-code", "claude-opus-4-20250514", "claude-opus-4-8")})

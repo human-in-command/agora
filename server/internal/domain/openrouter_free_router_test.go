@@ -117,6 +117,10 @@ func TestFreeRouterIsOfStandardAndOnlyAFallbackAtBasic(t *testing.T) {
 		}
 	}
 	arb := NewDefaultArbiter()
+	arb.AccountTiers = map[string]BillingTier{
+		"openrouter": BillingTierFree,
+		"anthropic":  BillingTierPaid,
+	}
 	models := []AvailableModel{basic, router}
 
 	if c := arb.Choose(models, accounts(20, 10), StandardRank, nil); c == nil || c.Model.ID != OpenRouterFreeRouter {

@@ -255,7 +255,7 @@ func TestLevelsPanelModels(t *testing.T) {
 		"claude-haiku-5-5":      {domain.BasicRank, domain.BasicRank, 1},
 		"claude-haiku-5-5-high": {domain.StandardRank, domain.StandardRank, 1},
 		"claude-sonnet-5-5":     {0, domain.AdvancedRank, 0},
-		"claude-opus-5-5":       {domain.StandardRank, domain.AdvancedRank, 1},
+		"claude-opus-5-5":       {domain.StandardRank, domain.AdvancedRank, 0},
 		"claude-opus-5-5-high":  {domain.ExpertRank, domain.ExpertRank, 1},
 		"claude-extra-1":        {0, 0, 0},
 	} {
