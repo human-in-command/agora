@@ -67,20 +67,22 @@ function tierRankOf(tiers, provider) {
 
 /**
  * "Claude · Claude Code, because Google is almost full": the subscription · tool of a level, and why that one.
- * The "because" clause blames a blocked provider only when it truly explains the choice: the provider has no
- * healthy candidate on this level (it could have served it), and it sits on a billing tier at least as
- * prioritary as the winner's (a free or local winner was picked regardless of a paid provider's state).
+ * The "because" clause blames the first blocked provider that truly explains the choice: one with no healthy
+ * candidate on this level (it could have served it), sitting on a billing tier at least as prioritary as the
+ * winner's (a free or local winner was picked regardless of a paid provider's state). Blocked providers
+ * failing either rule are skipped, not the whole note.
  */
 function levelNote(level, nameOf, tiers) {
   const account = subscriptionToolPair(nameOf(level.chosen.provider), level.chosen.tool);
   if (level.reason === 'saturated_best_quota') return tp('levels.at_wall', { nom: account });
   const candidates = level.candidates || [];
-  const blocked = candidates.find((c) => WHY[c.reason] && c.provider !== level.chosen.provider);
-  if (!blocked) return account;
-  const healthy = candidates.some((c) => c.provider === blocked.provider && (c.reason === 'runner_up' || c.reason === 'best_quota'));
-  if (healthy) return account;
-  if (tierRankOf(tiers, blocked.provider) > tierRankOf(tiers, level.chosen.provider)) return account;
-  return tp(WHY[blocked.reason], { nom: account, autre: nameOf(blocked.provider) });
+  const healthy = new Set(candidates
+    .filter((c) => c.reason === 'runner_up' || c.reason === 'best_quota')
+    .map((c) => c.provider));
+  const chosenTier = tierRankOf(tiers, level.chosen.provider);
+  const blocked = candidates.find((c) => WHY[c.reason] && c.provider !== level.chosen.provider
+    && !healthy.has(c.provider) && tierRankOf(tiers, c.provider) <= chosenTier);
+  return blocked ? tp(WHY[blocked.reason], { nom: account, autre: nameOf(blocked.provider) }) : account;
 }
 
 /** The name of each account served by the view: `provider → name`. */

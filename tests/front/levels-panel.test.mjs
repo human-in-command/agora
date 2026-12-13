@@ -190,6 +190,27 @@ test('levelNote does not blame a provider that has a healthy candidate on the le
   assert.equal(levelLines(v, NAMES)[1].note, 'Claude · Claude Code');
 });
 
+// A blocked provider is skipped, not the whole note: the first blocked candidate (a provider with a healthy
+// sibling) is ignored, and the next truly blocked one is blamed.
+test('levelNote skips a blocked provider with a healthy sibling and blames the next blocked one', () => {
+  const v = {
+    levels: [
+      { rank: 30, reason: 'best_quota', chosen: { tool: 'claude-code', model: 'claude-opus-5-5', effort: 'medium', provider: 'openrouter', rank: 30 },
+        candidates: [
+          { provider: 'google', reason: 'saturated', filling: 100 },
+          { provider: 'google', reason: 'runner_up', filling: 40 },
+          { provider: 'anthropic', reason: 'suspended' },
+        ] },
+    ],
+    accounts: [
+      { provider: 'openrouter', label: 'OpenRouter', billing_tier: 'paid' },
+      { provider: 'google', label: 'Google', billing_tier: 'paid' },
+      { provider: 'anthropic', label: 'Claude Max', billing_tier: 'paid' },
+    ],
+  };
+  assert.equal(levelLines(v, NAMES)[1].note, 'OpenRouter · Claude Code, because Claude is suspended');
+});
+
 // A free or local winner was picked regardless of a saturated or suspended paid provider:
 // the paid provider's state did not decide the level, so there is no "because".
 test('levelNote does not blame a lower-tier provider when the winner sits on a better tier', () => {
