@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"agora/server/internal/domain"
@@ -303,5 +304,128 @@ func TestLevelsPanelModelsNoMultiAccountLeakage(t *testing.T) {
 	}
 	if !slices.Equal(byProv["local-llm"], []string{"local-llm/qwen-32b"}) {
 		t.Fatalf("local-llm models = %v, want [local-llm/qwen-32b]", byProv["local-llm"])
+	}
+}
+
+func TestLevelsPanelUpToServesLevelsWithoutFallbackBadge(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 10, "google": 10, "zai": 10})
+	ranged := domain.AvailableModel{
+		ID:       "claude-haiku-5-5",
+		Rank:     domain.BasicRank,
+		UpToRank: domain.AdvancedRank,
+		Account:  "anthropic",
+		Tool:     "claude-code",
+	}
+	b.catalog = []domain.AvailableModel{ranged}
+	b.models = []domain.AvailableModel{ranged}
+
+	for _, rank := range []int{domain.BasicRank, domain.StandardRank, domain.AdvancedRank} {
+		lv := b.panelLevel(rank)
+		if lv.Reason != "best_quota" || lv.Chosen == nil || lv.Chosen.Model != "claude-haiku-5-5" || lv.Chosen.Rank != rank {
+			t.Fatalf("rank %d: panelLevel = %+v (reason=%q), want best_quota with chosen.Rank=%d", rank, lv.Chosen, lv.Reason, rank)
+		}
+		if len(lv.Candidates) != 1 || !lv.Candidates[0].Selected || lv.Candidates[0].Reason != "best_quota" {
+			t.Fatalf("rank %d: candidates = %+v, want single selected candidate", rank, lv.Candidates)
+		}
+	}
+
+	// Above up_to (expert): genuine fallback badge with base rank.
+	expert := b.panelLevel(domain.ExpertRank)
+	if expert.Reason != "fallback" || expert.Chosen == nil || expert.Chosen.Rank != domain.BasicRank {
+		t.Fatalf("expert = %+v (reason=%q), want fallback with base rank basic", expert.Chosen, expert.Reason)
+	}
+	for _, c := range expert.Candidates {
+		if c.Selected {
+			t.Fatalf("expert fallback must not mark candidate %s as selected", c.ModelID)
+		}
+	}
+
+	// panelModels marks an up_to model Current=true when it wins on an up_to rank
+	// even if another model wins on its base rank.
+	t.Cleanup(func() { domain.LoadInstanceModels(fstest.MapFS{}) })
+	_, problems := domain.LoadInstanceModels(fstest.MapFS{
+		"claude-code.json": &fstest.MapFile{Data: []byte(`{"provider":"anthropic","models":[
+			{"model":"claude-first-1","level":"basic"},
+			{"model":"claude-range-1","level":"basic","up_to":"standard"}
+		]}`)},
+	})
+	if len(problems) != 0 {
+		t.Fatalf("LoadInstanceModels problems: %v", problems)
+	}
+	gotModels := map[string]LevelsPanelModel{}
+	for _, m := range b.panelModels([]domain.Installation{{
+		Tool:         "claude-code",
+		Capabilities: []byte(`{"models":["claude-first-1","claude-range-1"]}`),
+	}}) {
+		gotModels[m.Model] = m
+	}
+	if rm, ok := gotModels["claude-range-1"]; !ok || !rm.Current || rm.Rank != domain.BasicRank || rm.DefaultRank != domain.BasicRank {
+		t.Fatalf("claude-range-1 = %+v (listed=%v), want Current=true Rank=BasicRank", rm, ok)
+	}
+}
+
+func TestLevelsPanelLocalGridBasicFirstAndLocalUnavailable(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 10, "google": 10, "zai": 10})
+	opencodeID := int64(201)
+	localID := int64(202)
+	b.toolAccounts = append(b.toolAccounts,
+		domain.ToolAccount{ID: opencodeID, Provider: "opencode", Label: "OpenCode Zen", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+		domain.ToolAccount{ID: localID, Provider: "local-llm", Label: "Local GPU", Type: domain.AccountTypeLocal, BillingTier: domain.BillingTierLocal},
+	)
+	b.arb.AccountTiers = domain.BillingTiersOf(b.toolAccounts)
+	insts := []domain.Installation{
+		{
+			Tool:          "opencode",
+			ToolAccountID: &opencodeID,
+			Capabilities:  []byte(`{"models":["opencode/big-pickle","local-llm/qwen4-35b-a3b"]}`),
+			Accounts: []domain.InstallationAccount{
+				{ToolAccountID: opencodeID, Models: []byte(`["opencode/big-pickle"]`)},
+				{ToolAccountID: localID, Models: []byte(`["local-llm/qwen4-35b-a3b"]`)},
+			},
+		},
+		{
+			Tool:         "claude-code",
+			Capabilities: []byte(`{"models":["claude-haiku-5-5"]}`),
+		},
+	}
+	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(insts), b.toolAccounts)
+	b.models = resolveArbitrableModelsForAccounts(insts, b.toolAccounts, false, nil)
+
+	// Local endpoint ranks #1 on basic when healthy.
+	basic := b.panelLevel(domain.BasicRank)
+	if basic.Reason != "best_quota" || basic.Chosen == nil || basic.Chosen.Provider != "local-llm" || basic.Chosen.Model != "local-llm/qwen4-35b-a3b" {
+		t.Fatalf("basic = %+v (reason=%q), want local-llm/qwen4-35b-a3b", basic.Chosen, basic.Reason)
+	}
+
+	// panelModels exposes the expanded local grid model with DefaultRank=BasicRank and Current=true.
+	foundLocalModel := false
+	for _, m := range b.panelModels(insts) {
+		if m.Provider == "local-llm" && m.Model == "qwen4-35b-a3b" {
+			foundLocalModel = true
+			if m.DefaultRank != domain.BasicRank || m.Rank != domain.BasicRank || !m.Current {
+				t.Fatalf("local panelModel = %+v, want rank=basic default=basic current=true", m)
+			}
+		}
+	}
+	if !foundLocalModel {
+		t.Fatalf("local-llm qwen4-35b-a3b missing from panelModels")
+	}
+
+	// When LocalUnavailable is set, local-llm is excluded and OpenCode Zen free takes over.
+	b.arb.LocalUnavailable["local-llm"] = "local_full"
+	basicFull := b.panelLevel(domain.BasicRank)
+	if basicFull.Reason != "best_quota" || basicFull.Chosen == nil || basicFull.Chosen.Provider != "opencode" || basicFull.Chosen.Model != "opencode/big-pickle" {
+		t.Fatalf("basic with local_full = %+v (reason=%q), want opencode/big-pickle", basicFull.Chosen, basicFull.Reason)
+	}
+	foundFullReason := false
+	for _, c := range basicFull.Candidates {
+		if c.Provider == "local-llm" && c.ModelID == "qwen4-35b-a3b" && c.Reason == "local_full" && !c.Eligible && !c.Selected {
+			foundFullReason = true
+		}
+	}
+	if !foundFullReason {
+		t.Fatalf("expected local-llm qwen4-35b-a3b with reason=local_full in candidates: %+v", basicFull.Candidates)
 	}
 }

@@ -552,3 +552,104 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 		t.Fatalf("basic choice = %+v, want opencode/big-pickle from opencode account", choice)
 	}
 }
+
+func TestParseModelFileUpToRanges(t *testing.T) {
+	// Valid ranges: rank < upToRank < MaxRank.
+	for _, tc := range []struct {
+		level, upTo string
+		wantRank    int
+		wantUpTo    int
+	}{
+		{"basic", "standard", BasicRank, StandardRank},
+		{"basic", "advanced", BasicRank, AdvancedRank},
+		{"basic", "expert", BasicRank, ExpertRank},
+		{"standard", "expert", StandardRank, ExpertRank},
+		{"advanced", "expert", AdvancedRank, ExpertRank},
+	} {
+		raw := fmt.Sprintf(`{"provider":"cursor","models":[{"model":"range-model","level":%q,"up_to":%q}]}`, tc.level, tc.upTo)
+		file, err := parseModelFile("cursor-agent", []byte(raw))
+		if err != nil {
+			t.Fatalf("valid range %s..%s rejected: %v", tc.level, tc.upTo, err)
+		}
+		lines := (toolModels{tool: "cursor-agent", file: file}).lines()
+		if len(lines) != 1 || lines[0].model.Rank != tc.wantRank || lines[0].model.UpToRank != tc.wantUpTo {
+			t.Fatalf("range %s..%s lines = %+v, want rank=%d upTo=%d", tc.level, tc.upTo, lines, tc.wantRank, tc.wantUpTo)
+		}
+	}
+
+	// Invalid ranges: unknown, equal, lower, or reaching/starting at max.
+	for name, raw := range map[string]string{
+		"up_to unknown":        `{"provider":"cursor","models":[{"model":"a","level":"basic","up_to":"huge"}]}`,
+		"up_to max":            `{"provider":"cursor","models":[{"model":"a","level":"basic","up_to":"max"}]}`,
+		"expert up_to max":     `{"provider":"cursor","models":[{"model":"a","level":"expert","up_to":"max"}]}`,
+		"up_to equal level":    `{"provider":"cursor","models":[{"model":"a","level":"standard","up_to":"standard"}]}`,
+		"up_to below level":    `{"provider":"cursor","models":[{"model":"a","level":"advanced","up_to":"standard"}]}`,
+		"max with up_to":       `{"provider":"cursor","models":[{"model":"a","level":"max","up_to":"expert"}]}`,
+	} {
+		if _, err := parseModelFile("cursor-agent", []byte(raw)); err == nil {
+			t.Errorf("%s: accepted, want rejection", name)
+		}
+	}
+}
+
+func TestOpenCodeLocalGridAndExpansion(t *testing.T) {
+	raw, err := fs.ReadFile(models.FS, "opencode__local.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := parseModelFile("opencode__local", raw)
+	if err != nil {
+		t.Fatalf("parse opencode__local.json: %v", err)
+	}
+	if file.Provider != "local" {
+		t.Errorf("opencode__local.json provider = %q, want local", file.Provider)
+	}
+	if len(file.Models) != 1 || file.Models[0].Model != "qwen4-35b-a3b" || file.Models[0].Level != "basic" {
+		t.Fatalf("opencode__local.json models = %+v, want single qwen4-35b-a3b at basic", file.Models)
+	}
+	if got := ResolveSessionLevel("opencode", "local-llm/qwen4-35b-a3b", "", nil); got != "basic" {
+		t.Errorf("ResolveSessionLevel(opencode, local-llm/qwen4-35b-a3b) = %q, want basic", got)
+	}
+
+	// OfferModelAllowed("local", ...) requires a provider/model prefix and refuses bare IDs.
+	for _, okID := range []string{"local/qwen4-35b-a3b", "local-llm/qwen4-35b-a3b"} {
+		if !OfferModelAllowed("local", okID) {
+			t.Errorf("OfferModelAllowed(local, %q) = false, want true", okID)
+		}
+	}
+	for _, badID := range []string{"qwen4-35b-a3b", "/qwen4-35b-a3b", "local/", ""} {
+		if OfferModelAllowed("local", badID) {
+			t.Errorf("OfferModelAllowed(local, %q) = true, want false", badID)
+		}
+	}
+
+	base := []AvailableModel{
+		{ID: "qwen4-35b-a3b", Rank: BasicRank, Account: "local", Tool: "opencode"},
+		{ID: "big-pickle", Rank: BasicRank, Account: "opencode", Tool: "opencode"},
+	}
+
+	// Without local accounts, catalog is unchanged.
+	unchanged := ExpandLocalGridModels(base, []ToolAccount{
+		{ID: 1, Provider: "opencode", Type: AccountTypeSubscription, BillingTier: BillingTierFree},
+		{ID: 2, Provider: "anthropic", Type: AccountTypeSubscription, BillingTier: BillingTierPaid},
+	})
+	if len(unchanged) != 2 || unchanged[0].Account != "local" || unchanged[1].Account != "opencode" {
+		t.Fatalf("without local accounts: got %+v", unchanged)
+	}
+
+	// With two distinct local accounts (and one duplicate provider), local lines duplicate onto each.
+	expanded := ExpandLocalGridModels(base, []ToolAccount{
+		{ID: 1, Provider: "local-gpu", Type: AccountTypeLocal, BillingTier: BillingTierLocal},
+		{ID: 2, Provider: "local-cpu", Type: AccountTypeLocal},
+		{ID: 3, Provider: "LOCAL-GPU", Type: AccountTypeLocal, BillingTier: BillingTierLocal},
+		{ID: 4, Provider: "opencode", Type: AccountTypeSubscription, BillingTier: BillingTierFree},
+	})
+	if len(expanded) != 3 {
+		t.Fatalf("expanded len = %d, want 3: %+v", len(expanded), expanded)
+	}
+	if expanded[0].Account != "local-gpu" || expanded[0].ID != "qwen4-35b-a3b" ||
+		expanded[1].Account != "local-cpu" || expanded[1].ID != "qwen4-35b-a3b" ||
+		expanded[2].Account != "opencode" || expanded[2].ID != "big-pickle" {
+		t.Fatalf("expanded = %+v", expanded)
+	}
+}

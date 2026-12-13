@@ -391,8 +391,12 @@ type ArbitrationSession struct {
 
 // AvailableModel is a (tool, model) candidate served by a provider account.
 type AvailableModel struct {
-	ID           string
-	Rank         int
+	ID string
+	// Rank is the base cognitive tier rank the model serves.
+	Rank int
+	// UpToRank is the optional upper cognitive tier rank the model also serves
+	// (strictly greater than Rank and strictly less than MaxRank); 0 means single-tier.
+	UpToRank     int
 	Account      string
 	Capabilities map[string]bool
 	Tool         string
@@ -403,6 +407,23 @@ type AvailableModel struct {
 	// SettingsID names the entry in the level settings when one model serves
 	// several levels by effort (see LevelID); "" when ID is enough.
 	SettingsID string
+}
+
+// ServesRank reports whether m natively serves the requested cognitive tier rank,
+// either at its base level (including sub-level notches) or within its up_to range
+// (which never reaches MaxRank).
+func (m AvailableModel) ServesRank(rank int) bool {
+	if m.Rank <= 0 || rank <= 0 {
+		return false
+	}
+	base := LevelOfRank(m.Rank)
+	if base == 0 {
+		return false
+	}
+	if base == rank {
+		return true
+	}
+	return m.UpToRank > base && m.UpToRank < MaxRank && rank > base && rank <= m.UpToRank
 }
 
 // Arbiter holds configurable model arbitration policies.
@@ -791,9 +812,17 @@ func ResolveSessionLevel(tool, modelID, effort string, overrides []UserLevelOver
 // A model served at several levels by effort follows the entry of its effort,
 // with the settings of that entry only.
 func sessionRank(normTool, modelID, effort string, overrides []UserLevelOverride) (rank int, disabled bool) {
+	rank, _, disabled = sessionModel(normTool, modelID, effort, overrides)
+	return rank, disabled
+}
+
+// sessionModel resolves the effective base rank and optional up_to upper rank
+// of (normTool, modelID, effort). When a user override matches, upToRank is 0
+// so the single-tier override takes precedence.
+func sessionModel(normTool, modelID, effort string, overrides []UserLevelOverride) (rank, upToRank int, disabled bool) {
 	m := strings.TrimSpace(modelID)
 	if m == "" {
-		return 0, false
+		return 0, 0, false
 	}
 	eff := strings.ToLower(strings.TrimSpace(effort))
 	withEffort := ""
@@ -802,20 +831,20 @@ func sessionRank(normTool, modelID, effort string, overrides []UserLevelOverride
 	}
 	if withEffort != "" {
 		if ov, ok := LookupUserLevelOverride(overrides, normTool, withEffort); ok {
-			return ov.Rank, ov.Rank == 0
+			return ov.Rank, 0, ov.Rank == 0
 		}
 	}
 	if entry, ok := effortVariant(normTool, m, eff); ok {
 		if ov, has := LookupUserLevelOverride(overrides, entry.Tool, entry.LevelID()); has {
-			return ov.Rank, ov.Rank == 0
+			return ov.Rank, 0, ov.Rank == 0
 		}
-		return entry.Rank, false
+		return entry.Rank, entry.UpToRank, false
 	}
 	if ov, ok := LookupUserLevelOverride(overrides, normTool, m); ok {
-		return ov.Rank, ov.Rank == 0
+		return ov.Rank, 0, ov.Rank == 0
 	}
 	line, _ := gridLine(normTool, m, eff)
-	return line.Rank, false
+	return line.Rank, line.UpToRank, false
 }
 
 // NormalizeToolAlias maps common CLI tool aliases to their canonical Agora tool name.
@@ -864,6 +893,9 @@ func OfferModelAllowed(provider, modelID string) bool {
 		return strings.HasSuffix(m, ":free") || m == OpenRouterFreeRouter
 	case "opencode":
 		return strings.HasPrefix(m, "opencode/") && len(m) > len("opencode/")
+	case "local":
+		i := strings.IndexByte(m, '/')
+		return i > 0 && !strings.HasSuffix(m, "/")
 	}
 	return true
 }
@@ -1243,7 +1275,7 @@ func (a Arbiter) compareCandidates(mi, mj AvailableModel, pi, pj LaunchPlace, ra
 			return ni - nj
 		}
 	} else {
-		di, dj := absInt(mi.Rank-rank), absInt(mj.Rank-rank)
+		di, dj := rankDistance(mi, rank), rankDistance(mj, rank)
 		if di != dj {
 			return di - dj
 		}
@@ -1251,7 +1283,14 @@ func (a Arbiter) compareCandidates(mi, mj AvailableModel, pi, pj LaunchPlace, ra
 	if c := pi.Compare(pj); c != 0 {
 		return c
 	}
-	return absInt(mi.Rank-rank) - absInt(mj.Rank-rank)
+	return rankDistance(mi, rank) - rankDistance(mj, rank)
+}
+
+func rankDistance(m AvailableModel, rank int) int {
+	if m.ServesRank(rank) {
+		return 0
+	}
+	return absInt(m.Rank - rank)
 }
 
 // Category returns the candidate models serving the requested rank, but those of the
@@ -1267,7 +1306,7 @@ func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[st
 		if m.Rank <= 0 {
 			continue
 		}
-		inRange := (m.Rank >= bottom && m.Rank <= top) || LevelOfRank(m.Rank) == rank
+		inRange := (m.Rank >= bottom && m.Rank <= top) || m.ServesRank(rank)
 		if !inRange {
 			continue
 		}
@@ -1322,7 +1361,7 @@ func (a Arbiter) Fallback(
 			continue
 		}
 		lvl := LevelOfRank(m.Rank)
-		if lvl == 0 || lvl == MaxRank || lvl == rank {
+		if lvl == 0 || lvl == MaxRank || m.ServesRank(rank) {
 			continue
 		}
 		if !hasAllCapabilities(m.Capabilities, requiredCaps) {
@@ -1823,6 +1862,7 @@ func ApplyUserLevelOverrides(models []AvailableModel, overrides []UserLevelOverr
 				continue
 			}
 			m.Rank = matched.Rank
+			m.UpToRank = 0
 		}
 		out = append(out, m)
 	}
@@ -1899,14 +1939,18 @@ func (a Arbiter) EvaluateLevelCandidates(
 			}
 		}
 		if disabled {
-			if LevelOfRank(defRank) == rank {
+			if m.ServesRank(rank) {
 				m.Rank = 0
+				m.UpToRank = 0
 				items = append(items, evalItem{model: m, defaultRank: defRank, overridden: true, disabled: true})
 			}
 			continue
 		}
-		if LevelOfRank(effRank) == rank {
+		if overridden {
 			m.Rank = effRank
+			m.UpToRank = 0
+		}
+		if m.ServesRank(rank) {
 			items = append(items, evalItem{model: m, defaultRank: defRank, overridden: overridden})
 		}
 	}

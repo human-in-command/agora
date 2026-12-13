@@ -71,11 +71,19 @@ type LevelFallback struct {
 }
 
 // NewLevelFallback compares the level requested with the one the resolved
-// (tool, model, effort) gives; nil when they match. reason says why.
+// (tool, model, effort) gives; nil when they match or when the unoverridden
+// grid line covers requestedRank through its up_to range. reason says why.
 func NewLevelFallback(requestedRank int, tool, modelID, effort string, overrides []UserLevelOverride, reason string) *LevelFallback {
 	requested := LevelRoles[requestedRank]
-	obtained := ResolveSessionLevel(tool, modelID, effort, overrides)
-	if requested == "" || obtained == requested {
+	if requested == "" {
+		return nil
+	}
+	rank, upToRank, _ := sessionModel(NormalizeToolAlias(tool), modelID, effort, overrides)
+	if (AvailableModel{Rank: rank, UpToRank: upToRank}).ServesRank(requestedRank) {
+		return nil
+	}
+	obtained := LevelRoles[LevelOfRank(rank)]
+	if obtained == requested {
 		return nil
 	}
 	if reason = strings.TrimSpace(reason); reason == "" {

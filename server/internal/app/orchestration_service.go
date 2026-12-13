@@ -3368,7 +3368,7 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 		}
 	}
 
-	catalog := domain.ModelsFor(installations)
+	catalog := domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts)
 	effectiveCatalog := domain.ApplyUserLevelOverrides(catalog, overrides, true)
 
 	// Build declared catalog lookup from owner installations for out_of_catalog reason reporting.
@@ -3615,7 +3615,7 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 		}
 	}
 	b.arb.LocalUnavailable = domain.LocalUnavailableOf(installations, accounts, activeByAccount)
-	b.catalog = domain.ModelsFor(installations)
+	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts)
 	installations = domain.WithoutSuspendedInstallations(installations, accounts)
 	if zdrRequired {
 		filtered := domain.ZDRInstallations(installations, accounts)
@@ -4076,7 +4076,7 @@ func resolveArbitrableModelsForAccounts(installations []domain.Installation, acc
 		return matchDeclaredModel(declared, modelID)
 	}
 
-	catalog := domain.ApplyUserLevelOverrides(domain.ModelsFor(installations), overrides, true)
+	catalog := domain.ApplyUserLevelOverrides(domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts), overrides, true)
 
 	models := make([]domain.AvailableModel, 0, len(catalog))
 	for _, m := range catalog {

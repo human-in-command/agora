@@ -175,12 +175,16 @@ func (b *arbitrationBoard) panelLevel(rank int) LevelsPanelLevel {
 	won := selected
 	if selected != nil {
 		out.Reason = reason
+		chosenRank := domain.LevelOfRank(selected.Model.Rank)
+		if reason != "fallback" && selected.Model.ServesRank(rank) {
+			chosenRank = rank
+		}
 		out.Chosen = &LevelsPanelChoice{
 			Tool:     selected.Model.Tool,
 			Model:    selected.Model.ID,
 			Effort:   selected.Model.Effort,
 			Provider: selected.Model.Account,
-			Rank:     domain.LevelOfRank(selected.Model.Rank),
+			Rank:     chosenRank,
 		}
 		if reason == "fallback" {
 			won = nil
@@ -293,7 +297,7 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 func (b *arbitrationBoard) panelScopes(provider string) []string {
 	var best []string
 	var bestPlace domain.LaunchPlace
-	for _, m := range domain.ApplyUserLevelOverrides(b.catalog, b.overrides, true) {
+	for _, m := range domain.ApplyUserLevelOverrides(domain.ExpandLocalGridModels(b.catalog, b.toolAccounts), b.overrides, true) {
 		lvl := domain.LevelOfRank(m.Rank)
 		if m.Account != provider || lvl == 0 || lvl == domain.MaxRank {
 			continue
