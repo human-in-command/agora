@@ -135,7 +135,8 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 		t.Fatalf("declare parent status=%d body=%s", parentResp.StatusCode, string(parentBody))
 	}
 	var parentOut struct {
-		SessionID int64 `json:"session_id"`
+		SessionID int64  `json:"session_id"`
+		Code      string `json:"code"`
 	}
 	_ = json.Unmarshal(parentBody, &parentOut)
 	parentHeaders := map[string]string{
@@ -192,8 +193,9 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 	// separate new_thread (#B) with origin_thread_id=#A so deliver without thread_id
 	// proves parameters.thread_id (#B) takes precedence over origin_thread_id (#A).
 	parentThreadResp, parentThreadBody := rtJSON(t, srv, http.MethodPost, "/api/v3/threads", map[string]any{
-		"subject": "Parent origin thread #A",
-	}, parentHeaders)
+		"subject":      "Parent origin thread #A",
+		"participants": []string{"coordinator@worker-host#" + parentOut.Code},
+	}, uiHeaders)
 	if parentThreadResp.StatusCode != http.StatusCreated {
 		t.Fatalf("create parent thread = %d %s", parentThreadResp.StatusCode, string(parentThreadBody))
 	}
