@@ -1470,12 +1470,14 @@ func (s *OrchestrationService) warmHibernateRepo() ports.WarmHibernateHandoffRep
 // WakeHibernatedHandoffsForThread atomically wakes all hibernated handoffs
 // linked to an open, non-archived thread and spawns their fresh successors
 // after re-verifying ZDR, repository approval, and tool suspension policies.
-func (s *OrchestrationService) WakeHibernatedHandoffsForThread(ctx context.Context, threadID int64) (int, error) {
+// When excludeSessionID is non-nil, handoffs owned by that session are skipped
+// so a session posting while shutting down cannot wake its own hibernated handoff.
+func (s *OrchestrationService) WakeHibernatedHandoffsForThread(ctx context.Context, threadID int64, excludeSessionID *int64) (int, error) {
 	whr := s.warmHibernateRepo()
 	if whr == nil || threadID <= 0 {
 		return 0, nil
 	}
-	ids, err := whr.ListHibernatedHandoffIDsForThread(ctx, threadID)
+	ids, err := whr.ListHibernatedHandoffIDsForThread(ctx, threadID, excludeSessionID)
 	if err != nil {
 		return 0, err
 	}

@@ -474,3 +474,324 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 		t.Fatalf("h5 state with unapproved repository = %q, want hibernated", h5State)
 	}
 }
+
+// TestWarmHibernateCloseAndExpiryPreserveParticipationAndPreventSelfWakePG17
+// verifies on real PostgreSQL 17:
+//  1. DepositHandoffNote(hibernate) -> CloseSession(..., "detached") and
+//     WorkerRepo.RemoveExpiredSessionFromThreads are no-ops on open threads:
+//     thread_participants, creator metadata, and fixed mandates stay intact,
+//     and no 'removed'/'left' system messages are posted.
+//  2. A message authored by the hibernating session itself (e.g. during
+//     shutdown) does NOT wake its own hibernated handoff (excludeSessionID).
+//  3. A message from a third party (operator) atomically wakes the hibernated
+//     handoff with exactly one spawn action.
+//  4. Cooldown and circuit-breaker in ListWarmHibernateCandidates +
+//     EvaluateWarmHibernate stop repeated 15-minute retry loops after an
+//     abandoned trigger_kind = 'hibernate' handoff.
+func TestWarmHibernateCloseAndExpiryPreserveParticipationAndPreventSelfWakePG17(t *testing.T) {
+	pool := startWorkerTestPostgres(t)
+	ctx := context.Background()
+
+	baseNow := time.Date(2026, 12, 13, 19, 0, 0, 0, time.UTC)
+	clk := ports.NewFakeClock(baseNow)
+	tx := postgres.NewTxManager(pool)
+	bus := &fakeEventBus{}
+	eph := postgres.NewEphemeralStore(pool, clk)
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+
+	authRepo := postgres.NewAuthRepo(pool)
+	machRepo := postgres.NewMachineRepo(pool)
+	sessRepo := postgres.NewSessionRepo(pool)
+	msgRepo := postgres.NewMessagingRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	workerRepo := postgres.NewWorkerRepo(pool)
+
+	msgSvc := app.NewMessagingService(tx, msgRepo, authRepo, bus, clk)
+	orchSvc := app.NewOrchestrationService(tx, orchRepo, machRepo, sessRepo, msgSvc, bus, clk)
+	orchSvc.SetEphemeralStore(eph)
+	orchSvc.SetLogger(logger)
+	msgSvc.SetHibernatedHandoffWaker(orchSvc)
+
+	workerCfg := app.DefaultWorkerConfig()
+	workerCfg.Location = time.UTC
+	workerSvc := app.NewWorkerService(tx, workerRepo, bus, eph, clk, logger, workerCfg)
+	workerSvc.SetWarmHibernateOrchestrator(orchSvc)
+
+	var ownerID, machineID, humanAgentID, agentID, toolAccountID, instID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users (
+			login, display_name, email, platform_admin,
+			warm_hibernate_enabled, warm_hibernate_idle_minutes, warm_hibernate_context_min
+		) VALUES ('hib_guard', 'Hibernate Guard', 'hib_guard@example.test', TRUE, TRUE, 45, 50000)
+		RETURNING id
+	`).Scan(&ownerID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO machines (owner_user_id, name, kind, is_operator)
+		VALUES ($1, 'hib-guard-host', 'machine', TRUE)
+		RETURNING id
+	`, ownerID).Scan(&machineID); err != nil {
+		t.Fatalf("seed machine: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo, user_id)
+		VALUES ($1, 'human', 'hib_guard', '', $2)
+		RETURNING id
+	`, machineID, ownerID).Scan(&humanAgentID); err != nil {
+		t.Fatalf("seed human agent: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key)
+		VALUES ($1, 'anthropic', 'Claude Sub', 'subscription', 'anthropic:hib-guard-sub')
+		RETURNING id
+	`, ownerID).Scan(&toolAccountID); err != nil {
+		t.Fatalf("seed tool account: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO installations (machine_id, tool, version, tool_account_id, compat_status)
+		VALUES ($1, 'claude-code', '1.0.0', $2, 'supported')
+		RETURNING id
+	`, machineID, toolAccountID).Scan(&instID); err != nil {
+		t.Fatalf("seed installation: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo)
+		VALUES ($1, 'claude-code', 'hib-guard-worker', 'example/repo')
+		RETURNING id
+	`, machineID).Scan(&agentID); err != nil {
+		t.Fatalf("seed worker agent: %v", err)
+	}
+
+	seedSession := func(code, sessionKey string, startedAt time.Time) (sessID, threadID int64) {
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id)
+			VALUES ($1, $2, $3, 'claude-code', 'push', $4, $5, '/work/example-repo', $6, $7)
+			RETURNING id
+		`, agentID, code, sessionKey, startedAt, baseNow, instID, toolAccountID).Scan(&sessID); err != nil {
+			t.Fatalf("seed session %s: %v", code, err)
+		}
+		resJSON, _ := json.Marshal(map[string]any{"session_id": sessionKey})
+		paramsJSON, _ := json.Marshal(map[string]any{"machine_id": machineID, "tool": "claude-code"})
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO actions (
+				type, target_installation_id, target_tool_account_id,
+				requester_kind, requester_handle, depth, state, parameters, result, requested_at, finished_at
+			) VALUES ('agora/host.session.spawn', $1, $2, 'operator', 'hib_guard@agora', 1, 'done', $3, $4, $5, $5)
+		`, instID, toolAccountID, paramsJSON, resJSON, startedAt); err != nil {
+			t.Fatalf("seed spawn action for %s: %v", code, err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO threads (
+				subject, created_by, created_session, created_at, state, last_activity_at,
+				scope, owner_user_id, mandate_mode, mandate_holder, mandate_since, mandate_session
+			) VALUES (
+				'Guard Thread ' || $1, $2, $3, $4, 'open', $4,
+				'personal', $5, 'fixed', $2, $4, $3
+			) RETURNING id
+		`, code, agentID, sessID, startedAt, ownerID).Scan(&threadID); err != nil {
+			t.Fatalf("seed thread for %s: %v", code, err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
+			VALUES ($1, $2, $3, 'creator', $4), ($1, $5, NULL, 'member', $4)
+		`, threadID, agentID, sessID, startedAt, humanAgentID); err != nil {
+			t.Fatalf("seed thread_participants for %s: %v", code, err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO session_metrics (session_id, context_used, context_max, nature, metric_state, measured_at)
+			VALUES ($1, 80000, 200000, 'fill', 'ok', $2)
+		`, sessID, baseNow.Add(-5*time.Minute)); err != nil {
+			t.Fatalf("seed session_metrics for %s: %v", code, err)
+		}
+		return sessID, threadID
+	}
+
+	sessID, threadID := seedSession("hg001", "sk-hg001", baseNow.Add(-60*time.Minute))
+
+	// 1. Trigger warm hibernation and deposit handoff note.
+	triggered, err := workerSvc.RunWarmHibernateTick(ctx)
+	if err != nil {
+		t.Fatalf("RunWarmHibernateTick: %v", err)
+	}
+	if triggered != 1 {
+		t.Fatalf("RunWarmHibernateTick triggered = %d, want 1", triggered)
+	}
+
+	sessActor := domain.Actor{
+		Kind:        domain.ActorSession,
+		UserID:      ownerID,
+		MachineID:   machineID,
+		MachineName: "hib-guard-host",
+		AgentID:     agentID,
+		AgentName:   "hib-guard-worker",
+		SessionID:   sessID,
+	}
+	depHandoff, _, err := orchSvc.DepositHandoffNote(ctx, sessActor, sessID, "Warm handoff note before detach.")
+	if err != nil {
+		t.Fatalf("DepositHandoffNote: %v", err)
+	}
+	if depHandoff.State != domain.HandoffStateHibernated {
+		t.Fatalf("deposited state = %q, want hibernated", depHandoff.State)
+	}
+
+	// 2. Author session posts a parting message while shutting down -> must NOT self-wake.
+	if _, err := msgSvc.PostMessage(ctx, sessActor, app.PostMessageInput{
+		ThreadID: threadID,
+		Content:  "Signing off into warm hibernation.",
+	}); err != nil {
+		t.Fatalf("author PostMessage: %v", err)
+	}
+	var stateAfterSelfMsg string
+	if err := pool.QueryRow(ctx, `SELECT state FROM handoffs WHERE id = $1`, depHandoff.ID).Scan(&stateAfterSelfMsg); err != nil {
+		t.Fatalf("query handoff after self message: %v", err)
+	}
+	if stateAfterSelfMsg != domain.HandoffStateHibernated {
+		t.Fatalf("self-wake occurred: handoff state = %q, want hibernated", stateAfterSelfMsg)
+	}
+	var spawnCountAfterSelfMsg int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM actions
+		WHERE type = 'agora/host.session.spawn'
+		  AND parameters->>'handoff_id' = $1
+	`, fmt.Sprint(depHandoff.ID)).Scan(&spawnCountAfterSelfMsg); err != nil {
+		t.Fatalf("count spawns after self message: %v", err)
+	}
+	if spawnCountAfterSelfMsg != 0 {
+		t.Fatalf("spawn count after self message = %d, want 0", spawnCountAfterSelfMsg)
+	}
+
+	// 3. CloseSession(..., "detached") and RemoveExpiredSessionFromThreads must
+	// preserve thread_participants, creator, and fixed mandate intact.
+	if _, err := sessRepo.CloseSession(ctx, sessID, "detached", baseNow); err != nil {
+		t.Fatalf("CloseSession(detached): %v", err)
+	}
+	expiredRemoved, err := workerRepo.RemoveExpiredSessionFromThreads(ctx, ports.WorkerExpiredSession{
+		SessionID:   sessID,
+		AgentID:     agentID,
+		AgentName:   "hib-guard-worker",
+		MachineName: "hib-guard-host",
+		Code:        "hg001",
+	}, baseNow)
+	if err != nil {
+		t.Fatalf("RemoveExpiredSessionFromThreads: %v", err)
+	}
+	if len(expiredRemoved) != 0 {
+		t.Fatalf("RemoveExpiredSessionFromThreads returned %v, want empty slice", expiredRemoved)
+	}
+
+	var partRole string
+	if err := pool.QueryRow(ctx, `
+		SELECT role FROM thread_participants
+		WHERE thread_id = $1 AND session_id = $2
+	`, threadID, sessID).Scan(&partRole); err != nil {
+		t.Fatalf("hibernated session participant was removed: %v", err)
+	}
+	if partRole != "creator" {
+		t.Fatalf("participant role = %q, want creator", partRole)
+	}
+	var createdSession, mandateSession *int64
+	var mandateMode string
+	if err := pool.QueryRow(ctx, `
+		SELECT created_session, mandate_mode, mandate_session
+		FROM threads WHERE id = $1
+	`, threadID).Scan(&createdSession, &mandateMode, &mandateSession); err != nil {
+		t.Fatalf("query thread metadata: %v", err)
+	}
+	if createdSession == nil || *createdSession != sessID {
+		t.Fatalf("created_session = %v, want %d", createdSession, sessID)
+	}
+	if mandateMode != "fixed" || mandateSession == nil || *mandateSession != sessID {
+		t.Fatalf("mandate = (mode=%q, session=%v), want (fixed, %d)", mandateMode, mandateSession, sessID)
+	}
+	var removedSysMsgs int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM messages
+		WHERE thread_id = $1 AND kind = 'system' AND event IN ('removed', 'left')
+	`, threadID).Scan(&removedSysMsgs); err != nil {
+		t.Fatalf("count removed/left system messages: %v", err)
+	}
+	if removedSysMsgs != 0 {
+		t.Fatalf("removed/left system messages = %d, want 0", removedSysMsgs)
+	}
+
+	// 4. Third-party message from operator wakes the hibernated handoff atomically.
+	opActor := domain.Actor{
+		Kind:      domain.ActorOperator,
+		UserID:    ownerID,
+		UserLogin: "hib_guard",
+	}
+	if _, err := msgSvc.PostMessage(ctx, opActor, app.PostMessageInput{
+		ThreadID: threadID,
+		Content:  "New work arrived — please wake up.",
+	}); err != nil {
+		t.Fatalf("third-party PostMessage: %v", err)
+	}
+	var wokenState string
+	var wokenActionID *int64
+	if err := pool.QueryRow(ctx, `SELECT state, action_id FROM handoffs WHERE id = $1`, depHandoff.ID).Scan(&wokenState, &wokenActionID); err != nil {
+		t.Fatalf("query handoff after third-party message: %v", err)
+	}
+	if wokenState != domain.HandoffStateLaunch || wokenActionID == nil || *wokenActionID <= 0 {
+		t.Fatalf("after third-party message: state=%q action_id=%v, want launch with valid action_id", wokenState, wokenActionID)
+	}
+	var spawnCountAfterThirdParty int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM actions
+		WHERE type = 'agora/host.session.spawn'
+		  AND parameters->>'handoff_id' = $1
+	`, fmt.Sprint(depHandoff.ID)).Scan(&spawnCountAfterThirdParty); err != nil {
+		t.Fatalf("count spawns after third-party message: %v", err)
+	}
+	if spawnCountAfterThirdParty != 1 {
+		t.Fatalf("spawn count after third-party message = %d, want 1", spawnCountAfterThirdParty)
+	}
+
+	// 5. Cooldown and circuit-breaker after abandoned trigger_kind = 'hibernate' handoffs.
+	sess2ID, _ := seedSession("hg002", "sk-hg002", baseNow.Add(-90*time.Minute))
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO handoffs (
+			session_id, agent_id, state, requester_kind, requester_handle,
+			owner_user_id, trigger_kind, requested_at, abandoned_at, reason
+		) VALUES ($1, $2, 'abandoned', 'operator', 'hib_guard@agora', $3, 'hibernate', $4, $5, 'timed out')
+	`, sess2ID, agentID, ownerID, baseNow.Add(-30*time.Minute), baseNow.Add(-15*time.Minute)); err != nil {
+		t.Fatalf("seed abandoned hibernate handoff: %v", err)
+	}
+	// Still inside 1h cooldown (only 15m elapsed) -> 0 triggered.
+	triggered, err = workerSvc.RunWarmHibernateTick(ctx)
+	if err != nil {
+		t.Fatalf("RunWarmHibernateTick during cooldown: %v", err)
+	}
+	if triggered != 0 {
+		t.Fatalf("RunWarmHibernateTick during cooldown triggered = %d, want 0", triggered)
+	}
+
+	// Advance clock by 50m (65m since abandon > 1h) -> 1 retry allowed.
+	clk.Advance(50 * time.Minute)
+	triggered, err = workerSvc.RunWarmHibernateTick(ctx)
+	if err != nil {
+		t.Fatalf("RunWarmHibernateTick after cooldown: %v", err)
+	}
+	if triggered != 1 {
+		t.Fatalf("RunWarmHibernateTick after cooldown triggered = %d, want 1", triggered)
+	}
+
+	// Abandon the second attempt (total = 2) and advance clock by 2h -> circuit-breaker trips.
+	if _, err := pool.Exec(ctx, `
+		UPDATE handoffs
+		SET state = 'abandoned', due_at = NULL, abandoned_at = $2, reason = 'timed out again'
+		WHERE session_id = $1 AND state = 'handoff_note'
+	`, sess2ID, clk.Now().UTC()); err != nil {
+		t.Fatalf("abandon second hibernate handoff: %v", err)
+	}
+	clk.Advance(2 * time.Hour)
+	triggered, err = workerSvc.RunWarmHibernateTick(ctx)
+	if err != nil {
+		t.Fatalf("RunWarmHibernateTick after breaker tripped: %v", err)
+	}
+	if triggered != 0 {
+		t.Fatalf("RunWarmHibernateTick after breaker tripped triggered = %d, want 0", triggered)
+	}
+}

@@ -19,9 +19,11 @@ type WarmHibernateCandidateRow struct {
 	LaunchedByAgora        bool
 	HasActiveHandoff       bool
 	AlreadyRelayed         bool
-	HasPendingTerminate    bool
-	HasOpenThread          bool
-	StartedAt              time.Time
+	HasPendingTerminate      bool
+	HasOpenThread            bool
+	AbandonedHibernateCount  int
+	LastAbandonedHibernateAt *time.Time
+	StartedAt                time.Time
 	LastMessageAt          *time.Time
 	LastActivityMinute     *time.Time
 	MetricNature           string
@@ -42,7 +44,7 @@ type WarmHibernateWorkerRepository interface {
 // on-demand wake transitions.
 type WarmHibernateHandoffRepository interface {
 	UpdateHandoffNoteAndHibernate(ctx context.Context, handoffID int64, noteText string, depositedAt time.Time) (domain.Handoff, error)
-	ListHibernatedHandoffIDsForThread(ctx context.Context, threadID int64) ([]int64, error)
+	ListHibernatedHandoffIDsForThread(ctx context.Context, threadID int64, excludeSessionID *int64) ([]int64, error)
 	ClaimHibernatedHandoffForLaunch(ctx context.Context, handoffID int64, dueAt time.Time) (domain.Handoff, error)
 	SetHandoffLaunchAction(ctx context.Context, handoffID, actionID int64) (domain.Handoff, error)
 }

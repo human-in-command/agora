@@ -183,7 +183,7 @@ type pendingMachineEvent struct {
 // handoffs when scheduled wakeups fire.
 type WarmHibernateOrchestrator interface {
 	RequestHandoff(ctx context.Context, actor domain.Actor, sessionID int64, in RequestHandoffInput) (domain.Handoff, error)
-	WakeHibernatedHandoffsForThread(ctx context.Context, threadID int64) (int, error)
+	WakeHibernatedHandoffsForThread(ctx context.Context, threadID int64, excludeSessionID *int64) (int, error)
 }
 
 type WorkerService struct {
@@ -574,7 +574,7 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 				continue
 			}
 			seenThreads[tid] = struct{}{}
-			if _, wakeErr := s.warmHibernate.WakeHibernatedHandoffsForThread(ctx, tid); wakeErr != nil {
+			if _, wakeErr := s.warmHibernate.WakeHibernatedHandoffsForThread(ctx, tid, nil); wakeErr != nil {
 				s.logger.Warn("wake hibernated handoffs on scheduled wakeup failed",
 					slog.Int64("thread_id", tid),
 					slog.String("error", wakeErr.Error()),
@@ -630,10 +630,12 @@ func (s *WorkerService) RunWarmHibernateTick(ctx context.Context) (int, error) {
 				LaunchedByAgora:        row.LaunchedByAgora,
 				HasActiveHandoff:       row.HasActiveHandoff,
 				AlreadyRelayed:         row.AlreadyRelayed,
-				HasPendingTerminate:    row.HasPendingTerminate,
-				HasOpenThread:          row.HasOpenThread,
-				InTurn:                 inTurn,
-				LastActivityAt:         lastActivity,
+				HasPendingTerminate:      row.HasPendingTerminate,
+				HasOpenThread:            row.HasOpenThread,
+				InTurn:                   inTurn,
+				AbandonedHibernateCount:  row.AbandonedHibernateCount,
+				LastAbandonedHibernateAt: row.LastAbandonedHibernateAt,
+				LastActivityAt:           lastActivity,
 				MetricNature:           row.MetricNature,
 				ContextUsed:            row.ContextUsed,
 				TokensRequestCount:     row.TokensRequestCount,

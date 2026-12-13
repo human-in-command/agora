@@ -73,6 +73,18 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 		             AND t.state = 'open'
 		             AND t.archived_at IS NULL
 		       ) AS has_open_thread,
+		       (
+		           SELECT COUNT(*)::int FROM handoffs ha
+		           WHERE ha.session_id = s.id
+		             AND ha.state = 'abandoned'
+		             AND ha.trigger_kind = 'hibernate'
+		       ) AS abandoned_hibernate_count,
+		       (
+		           SELECT MAX(ha.abandoned_at) FROM handoffs ha
+		           WHERE ha.session_id = s.id
+		             AND ha.state = 'abandoned'
+		             AND ha.trigger_kind = 'hibernate'
+		       ) AS last_abandoned_hibernate_at,
 		       s.started_at,
 		       (
 		           SELECT MAX(m.created_at)
@@ -135,6 +147,8 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 			&row.AlreadyRelayed,
 			&row.HasPendingTerminate,
 			&row.HasOpenThread,
+			&row.AbandonedHibernateCount,
+			&row.LastAbandonedHibernateAt,
 			&row.StartedAt,
 			&row.LastMessageAt,
 			&row.LastActivityMinute,
@@ -204,8 +218,14 @@ func (r *OrchestrationRepo) UpdateHandoffNoteAndHibernate(
 
 // ListHibernatedHandoffIDsForThread returns the IDs of all hibernated handoffs
 // whose predecessor session participates in the given open, non-archived thread.
-func (r *OrchestrationRepo) ListHibernatedHandoffIDsForThread(ctx context.Context, threadID int64) ([]int64, error) {
+// When excludeSessionID is non-nil and positive, handoffs belonging to that
+// session are skipped so a shutting-down session cannot wake itself.
+func (r *OrchestrationRepo) ListHibernatedHandoffIDsForThread(ctx context.Context, threadID int64, excludeSessionID *int64) ([]int64, error) {
 	q := QuerierFromContext(ctx, r.pool)
+	var excludeArg *int64
+	if excludeSessionID != nil && *excludeSessionID > 0 {
+		excludeArg = excludeSessionID
+	}
 	rows, err := q.Query(ctx, `
 		SELECT DISTINCT h.id
 		FROM handoffs h
@@ -215,8 +235,9 @@ func (r *OrchestrationRepo) ListHibernatedHandoffIDsForThread(ctx context.Contex
 		  AND t.state = 'open'
 		  AND t.archived_at IS NULL
 		  AND h.state = 'hibernated'
+		  AND ($2::bigint IS NULL OR h.session_id <> $2)
 		ORDER BY h.id ASC
-	`, threadID)
+	`, threadID, excludeArg)
 	if err != nil {
 		return nil, fmt.Errorf("list hibernated handoffs for thread %d: %w", threadID, err)
 	}
