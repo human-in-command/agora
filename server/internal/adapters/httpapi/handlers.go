@@ -1537,7 +1537,7 @@ func machineToJSON(m domain.Machine) map[string]any {
 }
 
 func sessionToJSON(s domain.SessionDetail) map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"id":             s.ID,
 		"session_id":     s.ID,
 		"code":           s.Code,
@@ -1555,6 +1555,13 @@ func sessionToJSON(s domain.SessionDetail) map[string]any {
 		"started_at":     s.StartedAt.UTC().Format(time.RFC3339Nano),
 		"last_seen_at":   s.LastSeenAt.UTC().Format(time.RFC3339Nano),
 	}
+	if domain.HasJSONValue(s.TaskContract) {
+		var parsed any
+		if json.Unmarshal(s.TaskContract, &parsed) == nil && parsed != nil {
+			out["task_contract"] = parsed
+		}
+	}
+	return out
 }
 
 func sessionsToJSON(list []domain.SessionDetail) []map[string]any {

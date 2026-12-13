@@ -408,3 +408,55 @@ func TestWelcomeSheetRulesReviseSameDeckAfterFeedback(t *testing.T) {
 		t.Errorf("welcome sheet rules still tell agents to open a new deck after feedback")
 	}
 }
+
+func TestWelcomeSheetTaskContractReplacesPersistentListening(t *testing.T) {
+	now := time.Date(2026, 4, 20, 12, 0, 0, 0, time.UTC)
+	contract, ref := ParseTaskContractFromOutputSchema([]byte(`{
+		"type": "object",
+		"required": ["verdict", "issues"],
+		"properties": {
+			"verdict": {"type": "string"},
+			"issues": {"type": "array", "items": {"type": "string"}}
+		}
+	}`))
+	if ref != nil {
+		t.Fatalf("parse contract: %v", ref)
+	}
+
+	d := baseTestWelcomeData(now)
+	d.Access = "command"
+	d.Birth = WelcomeBirth{
+		Kind:   "launched",
+		Signer: "parent@host",
+		Thread: &WelcomeBirthThread{ID: 42, Subject: "Task #474", Participant: true},
+	}
+	d.TaskContract = &contract
+
+	out := RenderWelcomeSheet(d, now)
+	if strings.Contains(out, "then stay listening") {
+		t.Errorf("ephemeral task worker welcome sheet must not instruct persistent listening:\n%s", out)
+	}
+	for _, want := range []string{
+		"Finishing (ephemeral task worker)",
+		"do not stay listening",
+		"immediately terminates this session",
+		"Expected output schema:",
+		`"verdict"`,
+		"agora deliver",
+		"agora deliver --blocked",
+		"thread 42",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q in command-mode task worker welcome sheet:\n%s", want, out)
+		}
+	}
+
+	d.Access = "api"
+	apiOut := RenderWelcomeSheet(d, now)
+	if strings.Contains(apiOut, "then stay listening") || strings.Contains(apiOut, WelcomeWatchLine) {
+		t.Errorf("API-mode task worker welcome sheet must not include persistent listening instructions:\n%s", apiOut)
+	}
+	if !strings.Contains(apiOut, "/api/v3/sessions/me/deliver") {
+		t.Errorf("expected /api/v3/sessions/me/deliver in API-mode task worker welcome sheet:\n%s", apiOut)
+	}
+}

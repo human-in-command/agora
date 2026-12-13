@@ -1930,6 +1930,12 @@ func messageToJSONForViewer(m domain.Message, actor domain.Actor, agentsMap map[
 	if externalMark != nil {
 		out["external"] = externalMark
 	}
+	if len(m.EventData) > 0 {
+		var parsedEventData any
+		if json.Unmarshal(m.EventData, &parsedEventData) == nil && parsedEventData != nil {
+			out["event_data"] = parsedEventData
+		}
+	}
 	if m.Kind == domain.MessageKindRequest {
 		statuses := requestStatusesToJSONForViewer(m.RequestStatuses, actor.UserID, agentsMap)
 		openCount := 0

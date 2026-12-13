@@ -93,6 +93,7 @@ type SessionRepository interface {
 	CloseSession(ctx context.Context, sessionID int64, reason string, now time.Time) (domain.SessionDetail, error)
 	PatchSession(ctx context.Context, sessionID int64, role *string, clearRole bool, now time.Time) (domain.SessionDetail, error)
 	UpdateSessionReasoning(ctx context.Context, sessionID int64, reasoning string, now time.Time) error
+	SetSessionTaskContract(ctx context.Context, sessionID int64, contractJSON []byte) error
 }
 
 // GatewayRepository looks up external guest gateway credentials.

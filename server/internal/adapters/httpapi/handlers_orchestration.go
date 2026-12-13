@@ -55,7 +55,8 @@ func (rt *Router) registerOrchestrationRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/permissions/{id}/answer", rt.handleDecidePermission)
 	rt.mux.HandleFunc("POST /api/v3/ui/reconnect", rt.handleStartReconnect)
 
-	// Session termination, effort, handoff-note, repository end-check, and action termination.
+	// Session termination, effort, handoff-note, repository end-check, delivery, and action termination.
+	rt.mux.HandleFunc("POST /api/v3/sessions/me/deliver", rt.handleDeliverTask)
 	rt.mux.HandleFunc("POST /api/v3/sessions/{session_id}/terminate", rt.handleTerminateSession)
 	rt.mux.HandleFunc("POST /api/v3/ui/sessions/{session_id}/terminate", rt.handleTerminateSession)
 	rt.mux.HandleFunc("POST /api/v3/sessions/{session_id}/effort", rt.handleSetSessionEffort)
@@ -1220,12 +1221,21 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		Confirm        bool    `json:"confirm"`
 		DocIDs         []int64 `json:"doc_ids"`
 		DocReadOnly    bool    `json:"doc_readonly"`
-		ReadOnly       bool    `json:"readonly"`
-		ApprovedBy     int64   `json:"approved_by"`
-		Because        string  `json:"because"`
+		ReadOnly       bool            `json:"readonly"`
+		ApprovedBy     int64           `json:"approved_by"`
+		Because        string          `json:"because"`
+		OutputSchema   json.RawMessage `json:"output_schema"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if domain.HasJSONValue(body.OutputSchema) && strings.HasPrefix(r.URL.Path, "/api/v3/ui/") {
+		WriteError(w, r, rt.deps.Logger, domain.Forbidden(
+			domain.CodeTaskContractAgentOnly,
+			"Ephemeral task contracts (output_schema) are reserved for agent sessions and are not available on UI endpoints.",
+			"Omit output_schema from UI launch requests, or spawn the worker from an agent session via POST /api/v3/sessions/spawn.",
+		))
 		return
 	}
 	// The thread a refusal is said in: one the caller reads.
@@ -1253,6 +1263,7 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		DocReadOnly:    body.DocReadOnly || body.ReadOnly,
 		ApprovedBy:     body.ApprovedBy,
 		Because:        body.Because,
+		OutputSchema:   body.OutputSchema,
 	})
 	if err != nil {
 		rt.recordRepositoryApprovalRefusal(r.Context(), actor, body.Machine, body.Tool, reqRepo, reqCWD, err)
@@ -1287,8 +1298,9 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 		DocIDs         []int64 `json:"doc_ids"`
 		DocReadOnly    bool    `json:"doc_readonly"`
 		ReadOnly       bool    `json:"readonly"`
-		ApprovedBy     int64   `json:"approved_by"`
-		Because        string  `json:"because"`
+		ApprovedBy     int64           `json:"approved_by"`
+		Because        string          `json:"because"`
+		OutputSchema   json.RawMessage `json:"output_schema"`
 		NewThread      *struct {
 			Subject      string   `json:"subject"`
 			Goal         string   `json:"goal"`
@@ -1299,6 +1311,14 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if domain.HasJSONValue(body.OutputSchema) && strings.HasPrefix(r.URL.Path, "/api/v3/ui/") {
+		WriteError(w, r, rt.deps.Logger, domain.Forbidden(
+			domain.CodeTaskContractAgentOnly,
+			"Ephemeral task contracts (output_schema) are reserved for agent sessions and are not available on UI endpoints.",
+			"Omit output_schema from UI launch requests, or spawn the worker from an agent session via POST /api/v3/sessions/spawn.",
+		))
 		return
 	}
 	if body.ThreadID > 0 {
@@ -1343,6 +1363,7 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 		DocReadOnly:    body.DocReadOnly || body.ReadOnly,
 		ApprovedBy:     body.ApprovedBy,
 		Because:        body.Because,
+		OutputSchema:   body.OutputSchema,
 	})
 	if err != nil {
 		rt.recordRepositoryApprovalRefusal(r.Context(), actor, body.Machine, body.Tool, reqRepo, reqCWD, err)
@@ -1350,6 +1371,41 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 		return
 	}
 	WriteJSON(w, http.StatusCreated, launchResultToJSON(res))
+}
+
+func (rt *Router) handleDeliverTask(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	var body struct {
+		ThreadID int64           `json:"thread_id"`
+		Output   json.RawMessage `json:"output"`
+		Blocked  string          `json:"blocked"`
+		Summary  string          `json:"summary"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	res, err := rt.deps.Orchestration.DeliverTask(r.Context(), actor, app.DeliverTaskInput{
+		ThreadID: body.ThreadID,
+		Output:   body.Output,
+		Blocked:  body.Blocked,
+		Summary:  body.Summary,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	resp := map[string]any{
+		"status":     res.Status,
+		"thread_id":  res.ThreadID,
+		"message_id": res.Message.ID,
+		"message":    messageToJSON(res.Message, actor),
+	}
+	if res.Termination.ID > 0 {
+		resp["termination"] = actionToJSON(res.Termination)
+		resp["termination_action_id"] = res.Termination.ID
+	}
+	WriteJSON(w, http.StatusOK, resp)
 }
 
 func (rt *Router) handleConnectorActions(w http.ResponseWriter, r *http.Request) {
@@ -2388,6 +2444,10 @@ func launchResultToJSON(res app.LaunchSessionResult) map[string]any {
 	}
 	if res.LevelFallback != nil {
 		out["level_fallback"] = levelFallbackToJSON(res.LevelFallback)
+	}
+	if res.TaskContract != nil {
+		out["task_contract"] = res.TaskContract
+		actObj["task_contract"] = res.TaskContract
 	}
 	if res.Warning != "" {
 		out["warning"] = res.Warning

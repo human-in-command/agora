@@ -81,11 +81,12 @@ func (r *SessionRepo) GetOrCreateAgent(ctx context.Context, machineID int64, age
 func (r *SessionRepo) CreateSession(ctx context.Context, s domain.Session) (domain.Session, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var (
-		roleParam   any
-		keyParam    any
-		cwdParam    any
-		remoteParam any
-		rootParam   any
+		roleParam     any
+		keyParam      any
+		cwdParam      any
+		remoteParam   any
+		rootParam     any
+		contractParam any
 	)
 	if s.Role != "" {
 		roleParam = s.Role
@@ -101,6 +102,9 @@ func (r *SessionRepo) CreateSession(ctx context.Context, s domain.Session) (doma
 	}
 	if s.RepoRoot != "" {
 		rootParam = s.RepoRoot
+	}
+	if len(s.TaskContract) > 0 {
+		contractParam = s.TaskContract
 	}
 	wakeMode := s.WakeMode
 	if wakeMode != "push" && wakeMode != "poll" {
@@ -120,22 +124,22 @@ func (r *SessionRepo) CreateSession(ctx context.Context, s domain.Session) (doma
 		INSERT INTO sessions (
 			agent_id, code, role, session_key, adapter, wake_mode,
 			started_at, last_seen_at, inbox_msg_cursor, inbox_bc_cursor,
-			pid, cwd, repo_remote, repo_root, news_through
+			pid, cwd, repo_remote, repo_root, news_through, task_contract
 		)
 		VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $7,
 			COALESCE((SELECT max(id) FROM messages), 0),
 			COALESCE((SELECT max(id) FROM breadcrumbs), 0),
-			$8, $9, $10, $11, $12
+			$8, $9, $10, $11, $12, $13
 		)
 		RETURNING id, agent_id, code, role, session_key, adapter, wake_mode,
 		          started_at, last_seen_at, ended_at, end_reason, relaunch_state,
-		          pid, cwd, repo_remote, repo_root
+		          pid, cwd, repo_remote, repo_root, task_contract
 	`, s.AgentID, s.Code, roleParam, keyParam, s.Adapter, wakeMode,
-		s.StartedAt, s.PID, cwdParam, remoteParam, rootParam, s.NewsThrough).Scan(
+		s.StartedAt, s.PID, cwdParam, remoteParam, rootParam, s.NewsThrough, contractParam).Scan(
 		&out.ID, &out.AgentID, &out.Code, &role, &sessKey, &out.Adapter, &out.WakeMode,
 		&out.StartedAt, &out.LastSeenAt, &out.EndedAt, &endRsn, &out.RelaunchState,
-		&out.PID, &cwd, &remote, &repoRoot,
+		&out.PID, &cwd, &remote, &repoRoot, &out.TaskContract,
 	)
 	if err != nil {
 		if isUniqueViolation(err) {
@@ -1334,10 +1338,30 @@ func (r *SessionRepo) UpdateSessionReasoning(ctx context.Context, sessionID int6
 	return nil
 }
 
+func (r *SessionRepo) SetSessionTaskContract(ctx context.Context, sessionID int64, contractJSON []byte) error {
+	q := QuerierFromContext(ctx, r.pool)
+	var param any
+	if len(contractJSON) > 0 {
+		param = contractJSON
+	}
+	tag, err := q.Exec(ctx, `
+		UPDATE sessions
+		SET task_contract = $2
+		WHERE id = $1
+	`, sessionID, param)
+	if err != nil {
+		return fmt.Errorf("set task_contract for session %d: %w", sessionID, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
 const sessionDetailSelect = `
 	SELECT s.id, s.agent_id, s.code, s.role, s.session_key, s.adapter, s.wake_mode,
 	       s.started_at, s.last_seen_at, s.ended_at, s.end_reason, s.relaunch_state,
-	       s.pid, s.cwd, s.repo_remote, s.repo_root,
+	       s.pid, s.cwd, s.repo_remote, s.repo_root, s.task_contract,
 	       a.name, a.agent_type, a.repo,
 	       m.id, m.name, m.owner_user_id
 	FROM sessions s
@@ -1358,7 +1382,7 @@ func scanSessionDetail(row rowScanner) (domain.SessionDetail, error) {
 	err := row.Scan(
 		&out.ID, &out.AgentID, &out.Code, &role, &sessKey, &out.Adapter, &out.WakeMode,
 		&out.StartedAt, &out.LastSeenAt, &out.EndedAt, &endRsn, &out.RelaunchState,
-		&out.PID, &cwd, &remote, &repoRoot,
+		&out.PID, &cwd, &remote, &repoRoot, &out.TaskContract,
 		&out.AgentName, &out.AgentType, &out.Repo,
 		&out.MachineID, &out.MachineName, &out.OwnerUserID,
 	)

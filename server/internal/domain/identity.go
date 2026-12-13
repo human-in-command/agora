@@ -213,6 +213,8 @@ type Session struct {
 	RepoRoot      string
 	// NewsThrough is the last announcement a new session is born with (AgentNews).
 	NewsThrough int
+	// TaskContract is the optional JSONB ephemeral task worker contract.
+	TaskContract []byte
 }
 
 // SessionDetail joins a Session with its parent Agent and Machine metadata.

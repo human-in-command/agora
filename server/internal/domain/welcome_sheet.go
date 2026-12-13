@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
@@ -399,6 +400,7 @@ type WelcomeData struct {
 	Waiting               WelcomeWaiting     `json:"waiting"`
 	QuestionHuman         WelcomeAskHuman    `json:"question_human"`
 	News                  []string           `json:"news"`
+	TaskContract          *TaskContract      `json:"task_contract,omitempty"`
 }
 
 // FilterWelcomeGaps normalizes and filters installation gaps for a session's birth kind.
@@ -1154,12 +1156,16 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 		lines = append(lines, fmt.Sprintf("API: full sheet GET /api/v3/sessions/%d/welcome, API alone GET /api/v3/capabilities.md.", sid))
 	} else {
 		lines = append(lines, WelcomeAPIPointer)
-		lines = append(lines, WelcomeWatchLine)
+		if d.TaskContract == nil {
+			lines = append(lines, WelcomeWatchLine)
+		}
 	}
 
 	// 19. Write examples & Finishing line
 	finish := ""
-	if !d.Short {
+	if d.TaskContract != nil {
+		finish = renderWelcomeTaskContractFinish(d.Birth, d.TaskContract, cmd, tok, code, d.BaseURL)
+	} else if !d.Short {
 		finish = renderWelcomeFinish(d.Birth, humanName)
 	}
 	if cmd {
@@ -1378,6 +1384,51 @@ func renderWelcomeFinish(b WelcomeBirth, humanName string) string {
 	default:
 		return ""
 	}
+}
+
+func renderWelcomeTaskContractFinish(b WelcomeBirth, contract *TaskContract, cmd bool, tok, code, baseURL string) string {
+	var threadID *int64
+	if b.Kind == "launched" && b.Thread != nil {
+		id := b.Thread.ID
+		threadID = &id
+	} else if b.Kind == "successor" && b.FirstThread != nil {
+		threadID = b.FirstThread
+	}
+	whereText := "your target thread"
+	if threadID != nil {
+		whereText = fmt.Sprintf("thread %d", *threadID)
+	}
+	schemaBytes, err := json.Marshal(contract.OutputSchema)
+	schemaStr := "{}"
+	if err == nil && len(schemaBytes) > 0 {
+		schemaStr = string(schemaBytes)
+	}
+	var parts []string
+	parts = append(parts, fmt.Sprintf(
+		"Finishing (ephemeral task worker): do not stay listening. When your task is complete, deliver a JSON object matching the output schema below; delivering posts your structured result in %s and immediately terminates this session.",
+		whereText,
+	))
+	parts = append(parts, "Expected output schema:\n"+schemaStr)
+	if cmd {
+		parts = append(parts, "Deliver (validated against the schema; 409 lets you fix and resubmit):\nagora deliver <<'EOF'\n{...}\nEOF")
+		parts = append(parts, "If you cannot fulfill the contract, report a blockage (also terminates this session):\nagora deliver --blocked \"<reason or question>\"")
+	} else {
+		parts = append(parts, fmt.Sprintf(
+			"Deliver (validated against the schema; 409 lets you fix and resubmit):\n"+
+				"curl -s -X POST -H \"X-Agora-Token: %s\" -H \"X-Agora-Session: %s\" -H 'Content-Type: application/json' \\\n"+
+				"     -d '{\"output\": {...}}' %s/api/v3/sessions/me/deliver",
+			tok, code, baseURL,
+		))
+		parts = append(parts, "If blocked (also terminates this session): POST /api/v3/sessions/me/deliver with {\"blocked\": \"<reason or question>\"}.")
+	}
+	signer := b.Signer
+	if b.Kind == "launched" && signer != "" && signer != "?" {
+		parts = append(parts, fmt.Sprintf(
+			"Your launcher: what is for the human goes through %s, who talks to them: `agora write <origin thread>`; it decides how it reaches them (a document: `agora doc attach <thread> <doc>`). Never invite them nor open a thread for them.",
+			signer,
+		))
+	}
+	return strings.Join(parts, "\n")
 }
 
 func renderWelcomeGaps(g WelcomeGaps) []string {
