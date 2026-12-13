@@ -2340,6 +2340,7 @@ type ConnectorToolAccountInput struct {
 	ProviderLabel string
 	Label         string
 	Type          string
+	BillingTier   string
 	Tools         []string
 	Identifier    string
 	State         string
@@ -2439,8 +2440,8 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 			label = provider
 		}
 		accType := strings.ToLower(strings.TrimSpace(it.Type))
-		if accType != "subscription" && accType != "api" {
-			accType = "subscription"
+		if !domain.IsValidAccountType(accType) {
+			accType = domain.AccountTypeSubscription
 		}
 		key := strings.TrimSpace(it.Identifier)
 		if len(key) < 3 {
@@ -2458,6 +2459,7 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 				Provider:    provider,
 				Label:       label,
 				Type:        accType,
+				BillingTier: domain.BillingTier(strings.TrimSpace(it.BillingTier)),
 				Key:         key,
 			})
 			if txErr != nil {

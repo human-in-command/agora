@@ -26,12 +26,12 @@ type LevelsPanelModel struct {
 // aside: the list says what each subscription gives when it is picked.
 func (b *arbitrationBoard) panelModels(installations []domain.Installation) []LevelsPanelModel {
 	same := func(id string) string { return strings.ReplaceAll(domain.BareModelID(id), ".", "-") }
-	key := func(tool, id, settingsID string) string {
-		return strings.ToLower(domain.NormalizeToolAlias(tool)) + "|" + same(id) + "|" + strings.ToLower(settingsID)
+	key := func(tool, provider, id, settingsID string) string {
+		return strings.ToLower(domain.NormalizeToolAlias(tool)) + "|" + strings.ToLower(strings.TrimSpace(provider)) + "|" + same(id) + "|" + strings.ToLower(settingsID)
 	}
 
 	// The model each subscription gives at each level.
-	offered := resolveArbitrableModelsWithOverrides(installations, false, b.overrides)
+	offered := resolveArbitrableModelsForAccounts(installations, b.toolAccounts, false, b.overrides)
 	byProvider := make(map[string][]domain.AvailableModel)
 	for _, m := range offered {
 		byProvider[m.Account] = append(byProvider[m.Account], m)
@@ -43,7 +43,7 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 		for _, rank := range domain.AllLevelRanks {
 			c := arb.Choose(models, b.accounts, rank, nil)
 			if c != nil && domain.LevelOfRank(c.Model.Rank) == rank {
-				current[key(c.Model.Tool, c.Model.ID, c.Model.SettingsID)] = true
+				current[key(c.Model.Tool, c.Model.Account, c.Model.ID, c.Model.SettingsID)] = true
 			}
 		}
 	}
@@ -52,14 +52,14 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 	seen := make(map[string]bool) // what the list holds, by the identifier a machine declares
 	ids := make(map[string]bool)
 	add := func(m domain.AvailableModel, resolvedID, levelID string) {
-		k := key(m.Tool, resolvedID, m.SettingsID)
+		k := key(m.Tool, m.Account, resolvedID, m.SettingsID)
 		if seen[k] {
 			return
 		}
 		seen[k] = true
-		ids[key(m.Tool, resolvedID, "")] = true
+		ids[key(m.Tool, m.Account, resolvedID, "")] = true
 		rank := m.Rank
-		if ov, ok := domain.LookupUserLevelOverride(b.overrides, m.Tool, levelID); ok {
+		if ov, ok := domain.LookupUserLevelOverrideForProvider(b.overrides, m.Tool, m.Account, levelID); ok {
 			rank = ov.Rank
 		}
 		out = append(out, LevelsPanelModel{
@@ -70,25 +70,46 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 
 	// The resolved models are those of the grid, in its order, less those no machine
 	// offers; the identifier of the settings is the grid's.
-	resolved := resolveArbitrableModels(installations, false)
+	resolved := resolveArbitrableModelsForAccounts(installations, b.toolAccounts, false, nil)
 	for _, m := range domain.ModelsFor(installations) {
 		if len(resolved) == 0 {
 			break
 		}
 		r := resolved[0]
-		if r.Tool == m.Tool && r.SettingsID == m.SettingsID && r.Rank == m.Rank && strings.HasPrefix(same(r.ID), same(m.ID)) {
+		if r.Tool == m.Tool && r.Account == m.Account && r.SettingsID == m.SettingsID && r.Rank == m.Rank && strings.HasPrefix(same(r.ID), same(m.ID)) {
 			add(m, r.ID, m.LevelID())
 			resolved = resolved[1:]
 		}
 	}
+	accProvByID := make(map[int64]string, len(b.toolAccounts))
+	for _, acc := range b.toolAccounts {
+		accProvByID[acc.ID] = strings.ToLower(strings.TrimSpace(acc.Provider))
+	}
 	for _, inst := range installations {
 		tool := domain.NormalizeToolAlias(inst.Tool)
+		if len(inst.Accounts) > 0 {
+			for _, ia := range inst.Accounts {
+				prov := accProvByID[ia.ToolAccountID]
+				if prov == "" {
+					prov = domain.InstallationProvider(inst, b.toolAccounts)
+				}
+				if prov == "" {
+					continue
+				}
+				for _, id := range extractDeclaredModelIDsFromArray(ia.Models) {
+					if domain.IsToolOwnPick(id) || ids[key(tool, prov, id, "")] {
+						continue
+					}
+					add(domain.AvailableModel{Tool: tool, Account: prov}, id, id)
+				}
+			}
+		}
 		prov := domain.InstallationProvider(inst, b.toolAccounts)
 		if prov == "" {
 			continue
 		}
 		for _, id := range extractDeclaredModelIDs(inst.Capabilities) {
-			if domain.IsToolOwnPick(id) || ids[key(tool, id, "")] {
+			if domain.IsToolOwnPick(id) || ids[key(tool, prov, id, "")] {
 				continue
 			}
 			add(domain.AvailableModel{Tool: tool, Account: prov}, id, id)

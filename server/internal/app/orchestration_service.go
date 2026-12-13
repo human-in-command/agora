@@ -22,15 +22,15 @@ import (
 // event-driven action delivery, handoffs, installations, quotas, credit
 // failover reporting, and model selection arbitration.
 type OrchestrationService struct {
-	tx         ports.TxManager
-	repo       ports.OrchestrationRepository
-	machines   ports.MachineRepository
-	sessions   ports.SessionRepository
-	messaging  *MessagingService
-	content    *ContentService
-	bus        ports.EventBus
-	ephemeral  ports.EphemeralStore
-	clock      ports.Clock
+	tx          ports.TxManager
+	repo        ports.OrchestrationRepository
+	machines    ports.MachineRepository
+	sessions    ports.SessionRepository
+	messaging   *MessagingService
+	content     *ContentService
+	bus         ports.EventBus
+	ephemeral   ports.EphemeralStore
+	clock       ports.Clock
 	quotaSlots  *quotaReadSlots
 	secretKeys  *domain.SecretKeyRing
 	conductRepo ports.ConductRepository
@@ -185,6 +185,22 @@ type ConnectorWaitResult struct {
 	ServerTime time.Time
 }
 
+// InstallationAccountInput describes one account bound to an installation
+// in PUT /api/v3/connector/installations (accounts[]).
+type InstallationAccountInput struct {
+	Provider       string
+	AccountKey     string
+	AccountLabel   string
+	AccountType    string
+	BillingTier    string
+	Models         []any
+	MaxSlots       *int
+	AvailableSlots *int
+	Available      *bool
+	Status         string
+	Warm           *bool
+}
+
 // InstallationItemInput describes a single installed tool reported by a connector.
 type InstallationItemInput struct {
 	Tool             string
@@ -193,6 +209,7 @@ type InstallationItemInput struct {
 	AccountKey       string
 	AccountLabel     string
 	AccountType      string
+	Accounts         []InstallationAccountInput
 	Capabilities     map[string]any
 	TestedMinVersion string
 	TestedMaxVersion string
@@ -201,16 +218,16 @@ type InstallationItemInput struct {
 
 // QuotaItemInput describes a single quota window reading reported by a connector.
 type QuotaItemInput struct {
-	Provider    string
-	AccountKey  string
+	Provider     string
+	AccountKey   string
 	AccountLabel string
-	Scope       string
-	WindowName  string
-	Utilization *float64
-	ResetsAt    *time.Time
-	MeasuredAt  *time.Time
-	Source      string
-	Reliability string
+	Scope        string
+	WindowName   string
+	Utilization  *float64
+	ResetsAt     *time.Time
+	MeasuredAt   *time.Time
+	Source       string
+	Reliability  string
 }
 
 // OutOfCreditInput holds a connector's out-of-credit / live 429 report.
@@ -255,11 +272,12 @@ type ModelSelectionLevelView struct {
 
 // LevelOverrideInput carries one operator override item for
 // PUT /api/v3/ui/model-selection/levels. When Rank is nil, any existing
-// override for (Tool, ModelID) is removed (reset to catalog default).
+// override for (Tool, Provider, ModelID) is removed (reset to catalog default).
 type LevelOverrideInput struct {
-	Tool    string
-	ModelID string
-	Rank    *int
+	Tool     string
+	Provider string
+	ModelID  string
+	Rank     *int
 }
 
 // ToolAccountView pairs a tool account with its quotas, installations, and how full it is
@@ -279,10 +297,10 @@ type ToolAccountView struct {
 // ModelSelectionView is the response model for GET /api/v3/ui/model-selection.
 type ModelSelectionView struct {
 	AutoSwitchOnUnavailable bool
-	Accounts          []ToolAccountView
-	Levels            []ModelSelectionLevelView
-	Overrides         []domain.UserLevelOverride
-	EvaluatedAt       time.Time
+	Accounts                []ToolAccountView
+	Levels                  []ModelSelectionLevelView
+	Overrides               []domain.UserLevelOverride
+	EvaluatedAt             time.Time
 }
 
 func actionChannel(machineID int64) string {
@@ -658,6 +676,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 
 	var targetInstID *int64
 	var targetAccountID *int64
+	var chosenProvider string
 
 	if rawTool != "" && len(declaredInstallations) > 0 {
 		matched := matchInstalledTool(rawTool, normalizedTool, unsuspendedInstallations)
@@ -783,6 +802,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if choice != nil {
 			chosenTool = choice.Model.Tool
 			chosenModel = choice.Model.ID
+			chosenProvider = strings.ToLower(strings.TrimSpace(choice.Model.Account))
 			if chosenEffort == "" {
 				chosenEffort = choice.Model.Effort
 			}
@@ -797,9 +817,13 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			if chosenTool != "" && strings.EqualFold(inst.Tool, chosenTool) {
 				id := inst.ID
 				targetInstID = &id
-				targetAccountID = inst.ToolAccountID
+				targetAccountID = resolveTargetAccountID(inst, chosenProvider, ownerAccounts)
 				break
 			}
+		}
+	} else if chosenProvider != "" {
+		if targetInst := findInstallationByIDOrTool(availableInstallations, targetInstID, chosenTool); targetInst != nil {
+			targetAccountID = resolveTargetAccountID(*targetInst, chosenProvider, ownerAccounts)
 		}
 	}
 	if targetInstID == nil && len(usableInstallations) > 0 && chosenTool == "" {
@@ -863,6 +887,12 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			return LaunchSessionResult{}, err
 		}
 		chosenModel = choice.Model.ID
+		if p := strings.ToLower(strings.TrimSpace(choice.Model.Account)); p != "" {
+			chosenProvider = p
+			if targetInst := findInstallationByIDOrTool(availableInstallations, targetInstID, chosenTool); targetInst != nil {
+				targetAccountID = resolveTargetAccountID(*targetInst, chosenProvider, ownerAccounts)
+			}
+		}
 		if choice.Unavailable != "" {
 			levelReason = choice.Unavailable
 		}
@@ -881,6 +911,12 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		// its own choice, and the max-tier guardrail below judges it as before.
 		if choice != nil && (choice.Model.Rank < domain.MaxRank || pickRank >= domain.MaxRank) {
 			chosenModel = choice.Model.ID
+			if p := strings.ToLower(strings.TrimSpace(choice.Model.Account)); p != "" {
+				chosenProvider = p
+				if targetInst := findInstallationByIDOrTool(availableInstallations, targetInstID, chosenTool); targetInst != nil {
+					targetAccountID = resolveTargetAccountID(*targetInst, chosenProvider, ownerAccounts)
+				}
+			}
 			if chosenEffort == "" {
 				chosenEffort = choice.Model.Effort
 			}
@@ -1122,6 +1158,32 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			"repository":  resolvedRepo,
 			"cwd":         resolvedCWD,
 			"folder":      resolvedCWD,
+		}
+		var resolvedAccount *domain.ToolAccount
+		if targetAccountID != nil && *targetAccountID > 0 {
+			for i := range ownerAccounts {
+				if ownerAccounts[i].ID == *targetAccountID {
+					resolvedAccount = &ownerAccounts[i]
+					break
+				}
+			}
+		}
+		if chosenProvider == "" && resolvedAccount != nil {
+			chosenProvider = strings.ToLower(strings.TrimSpace(resolvedAccount.Provider))
+		}
+		if chosenProvider != "" {
+			paramsMap["provider"] = chosenProvider
+		}
+		if targetAccountID != nil && *targetAccountID > 0 {
+			paramsMap["tool_account_id"] = *targetAccountID
+		}
+		if resolvedAccount != nil {
+			if k := strings.TrimSpace(resolvedAccount.Key); k != "" {
+				paramsMap["account_key"] = k
+			}
+			if t := strings.TrimSpace(resolvedAccount.Type); t != "" {
+				paramsMap["account_type"] = t
+			}
 		}
 		if newThreadSubject != "" {
 			paramsMap["thread_subject"] = newThreadSubject
@@ -2742,6 +2804,8 @@ func (s *OrchestrationService) UpsertConnectorInstallations(ctx context.Context,
 	now := s.clock.Now().UTC()
 	out := make([]domain.Installation, 0, len(items))
 
+	iaRepo, hasIARepo := s.repo.(ports.InstallationAccountsRepository)
+
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		for _, item := range items {
 			tool := strings.TrimSpace(item.Tool)
@@ -2755,38 +2819,158 @@ func (s *OrchestrationService) UpsertConnectorInstallations(ctx context.Context,
 			}
 
 			var accID *int64
-			prov := strings.ToLower(strings.TrimSpace(item.Provider))
-			if prov == "" {
-				prov = domain.ProviderOfTool(tool)
-			}
-			if prov != "" && actor.UserID > 0 {
-				key := strings.TrimSpace(item.AccountKey)
-				if key == "" {
-					if existingAcc, lookupErr := s.repo.GetToolAccountByOwnerAndProvider(txCtx, actor.UserID, prov); lookupErr == nil {
-						id := existingAcc.ID
+			var instAccounts []domain.InstallationAccount
+
+			if len(item.Accounts) > 0 && actor.UserID > 0 {
+				var resolvedAccounts []domain.ToolAccount
+				for idx, ai := range item.Accounts {
+					prov := strings.ToLower(strings.TrimSpace(ai.Provider))
+					if prov == "" {
+						prov = domain.ProviderOfTool(tool)
+					}
+					if prov == "" {
+						return domain.InvalidInput(
+							apiv3.CodeInvalidField,
+							fmt.Sprintf("accounts[%d].provider is required for tool %q.", idx, tool),
+							"Provide a non-empty provider for each entry in accounts[].",
+							apiv3.FieldProblem{Name: "accounts", Problem: "provider is required"},
+						)
+					}
+					accType := strings.ToLower(strings.TrimSpace(ai.AccountType))
+					if accType == "" {
+						accType = domain.AccountTypeSubscription
+					}
+					if !domain.IsValidAccountType(accType) {
+						return domain.InvalidInput(
+							apiv3.CodeInvalidField,
+							fmt.Sprintf("accounts[%d].account_type %q is invalid.", idx, ai.AccountType),
+							"Use subscription, api, or local.",
+							apiv3.FieldProblem{Name: "accounts", Problem: "invalid account_type"},
+						)
+					}
+					if strings.TrimSpace(ai.BillingTier) != "" && !domain.IsValidBillingTier(ai.BillingTier) {
+						return domain.InvalidInput(
+							apiv3.CodeInvalidField,
+							fmt.Sprintf("accounts[%d].billing_tier %q is invalid.", idx, ai.BillingTier),
+							"Use local, free, or paid.",
+							apiv3.FieldProblem{Name: "accounts", Problem: "invalid billing_tier"},
+						)
+					}
+					if ai.MaxSlots != nil && *ai.MaxSlots <= 0 {
+						return domain.InvalidInput(
+							apiv3.CodeInvalidField,
+							fmt.Sprintf("accounts[%d].max_slots must be positive.", idx),
+							"Provide a positive integer for max_slots or omit it.",
+							apiv3.FieldProblem{Name: "accounts", Problem: "max_slots must be positive"},
+						)
+					}
+					if ai.AvailableSlots != nil && *ai.AvailableSlots < 0 {
+						return domain.InvalidInput(
+							apiv3.CodeInvalidField,
+							fmt.Sprintf("accounts[%d].available_slots must be non-negative.", idx),
+							"Provide a non-negative integer for available_slots or omit it.",
+							apiv3.FieldProblem{Name: "accounts", Problem: "available_slots must be non-negative"},
+						)
+					}
+					if !domain.IsValidInstallationAccountStatus(ai.Status) {
+						return domain.InvalidInput(
+							apiv3.CodeInvalidField,
+							fmt.Sprintf("accounts[%d].status %q is invalid.", idx, ai.Status),
+							"Use ready, busy, or offline.",
+							apiv3.FieldProblem{Name: "accounts", Problem: "invalid status"},
+						)
+					}
+
+					key := strings.TrimSpace(ai.AccountKey)
+					var acc domain.ToolAccount
+					if key == "" {
+						if existingAcc, lookupErr := s.repo.GetToolAccountByOwnerAndProvider(txCtx, actor.UserID, prov); lookupErr == nil {
+							acc = existingAcc
+						}
+					}
+					if acc.ID == 0 {
+						if key == "" {
+							key = prov + ":default"
+						}
+						label := strings.TrimSpace(ai.AccountLabel)
+						if label == "" {
+							label = prov
+						}
+						var err error
+						acc, err = s.repo.UpsertToolAccount(txCtx, domain.ToolAccount{
+							OwnerUserID: actor.UserID,
+							Provider:    prov,
+							Label:       label,
+							Type:        accType,
+							BillingTier: domain.BillingTier(strings.TrimSpace(ai.BillingTier)),
+							Key:         key,
+						})
+						if err != nil {
+							return err
+						}
+					}
+					if ref := domain.CheckParallelAccountAssignment(tool, resolvedAccounts, acc); ref != nil {
+						return ref
+					}
+					resolvedAccounts = append(resolvedAccounts, acc)
+					if accID == nil {
+						id := acc.ID
 						accID = &id
 					}
-				}
-				if accID == nil {
-					if key == "" {
-						key = prov + ":default"
+					var modelsJSON []byte
+					if len(ai.Models) > 0 {
+						var mErr error
+						modelsJSON, mErr = json.Marshal(ai.Models)
+						if mErr != nil {
+							return fmt.Errorf("marshal installation account models: %w", mErr)
+						}
 					}
-					label := strings.TrimSpace(item.AccountLabel)
-					if label == "" {
-						label = prov
-					}
-					acc, err := s.repo.UpsertToolAccount(txCtx, domain.ToolAccount{
-						OwnerUserID: actor.UserID,
-						Provider:    prov,
-						Label:       label,
-						Type:        item.AccountType,
-						Key:         key,
+					status := strings.ToLower(strings.TrimSpace(ai.Status))
+					instAccounts = append(instAccounts, domain.InstallationAccount{
+						ToolAccountID:  acc.ID,
+						Models:         modelsJSON,
+						MaxSlots:       ai.MaxSlots,
+						AvailableSlots: ai.AvailableSlots,
+						Available:      ai.Available,
+						Status:         status,
+						Warm:           ai.Warm,
+						MeasuredAt:     &now,
 					})
-					if err != nil {
-						return err
+				}
+			} else {
+				prov := strings.ToLower(strings.TrimSpace(item.Provider))
+				if prov == "" {
+					prov = domain.ProviderOfTool(tool)
+				}
+				if prov != "" && actor.UserID > 0 {
+					key := strings.TrimSpace(item.AccountKey)
+					if key == "" {
+						if existingAcc, lookupErr := s.repo.GetToolAccountByOwnerAndProvider(txCtx, actor.UserID, prov); lookupErr == nil {
+							id := existingAcc.ID
+							accID = &id
+						}
 					}
-					id := acc.ID
-					accID = &id
+					if accID == nil {
+						if key == "" {
+							key = prov + ":default"
+						}
+						label := strings.TrimSpace(item.AccountLabel)
+						if label == "" {
+							label = prov
+						}
+						acc, err := s.repo.UpsertToolAccount(txCtx, domain.ToolAccount{
+							OwnerUserID: actor.UserID,
+							Provider:    prov,
+							Label:       label,
+							Type:        item.AccountType,
+							Key:         key,
+						})
+						if err != nil {
+							return err
+						}
+						id := acc.ID
+						accID = &id
+					}
 				}
 			}
 
@@ -2820,6 +3004,34 @@ func (s *OrchestrationService) UpsertConnectorInstallations(ctx context.Context,
 			})
 			if err != nil {
 				return err
+			}
+			if hasIARepo {
+				if len(instAccounts) > 0 {
+					for i := range instAccounts {
+						instAccounts[i].InstallationID = saved.ID
+					}
+					if err := iaRepo.SyncInstallationAccounts(txCtx, saved.ID, instAccounts); err != nil {
+						return err
+					}
+					saved.Accounts = instAccounts
+				} else if accID != nil {
+					var legacyModels []byte
+					if rawModels, ok := item.Capabilities["models"]; ok && rawModels != nil {
+						if b, mErr := json.Marshal(rawModels); mErr == nil {
+							legacyModels = b
+						}
+					}
+					ia := domain.InstallationAccount{
+						InstallationID: saved.ID,
+						ToolAccountID:  *accID,
+						Models:         legacyModels,
+						MeasuredAt:     &now,
+					}
+					if err := iaRepo.UpsertInstallationAccount(txCtx, ia); err != nil {
+						return err
+					}
+					saved.Accounts = []domain.InstallationAccount{ia}
+				}
 			}
 			out = append(out, saved)
 		}
@@ -3191,9 +3403,9 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	return ModelSelectionView{
 		AutoSwitchOnUnavailable: autoSwitch,
 		Accounts:                accViews,
-		Levels:            levels,
-		Overrides:         overrides,
-		EvaluatedAt:       now,
+		Levels:                  levels,
+		Overrides:               overrides,
+		EvaluatedAt:             now,
 	}, nil
 }
 
@@ -3227,9 +3439,10 @@ func (s *OrchestrationService) SetUIModelSelectionLevels(ctx context.Context, ac
 
 	now := s.clock.Now().UTC()
 	var upserts []domain.UserLevelOverride
-	var resets [][2]string
+	var resets [][3]string
 	for i, in := range inputs {
 		tool := domain.NormalizeToolAlias(in.Tool)
+		prov := strings.ToLower(strings.TrimSpace(in.Provider))
 		modelID := strings.TrimSpace(in.ModelID)
 		if tool == "" {
 			return ModelSelectionView{}, domain.InvalidInput(
@@ -3248,7 +3461,7 @@ func (s *OrchestrationService) SetUIModelSelectionLevels(ctx context.Context, ac
 			)
 		}
 		if in.Rank == nil {
-			resets = append(resets, [2]string{tool, modelID})
+			resets = append(resets, [3]string{tool, prov, modelID})
 			continue
 		}
 		if !domain.IsValidOverrideRank(*in.Rank) {
@@ -3262,6 +3475,7 @@ func (s *OrchestrationService) SetUIModelSelectionLevels(ctx context.Context, ac
 		upserts = append(upserts, domain.UserLevelOverride{
 			OwnerUserID: actor.UserID,
 			Tool:        tool,
+			Provider:    prov,
 			ModelID:     modelID,
 			Rank:        *in.Rank,
 			UpdatedAt:   now,
@@ -3341,6 +3555,22 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	b.arb.Suspended = domain.SuspendedProviders(accounts)
 	b.arb.Unknown = domain.UnknownFillings(accounts, quotas, b.now)
 	b.arb.Weights = domain.LaunchWeights(accounts)
+	b.arb.AccountTiers = domain.BillingTiersOf(accounts)
+	b.arb.QuotaPaused = domain.QuotaPausedProviders(accounts, b.now)
+	var activeByAccount map[int64]int
+	hasLocal := false
+	for _, acc := range accounts {
+		if domain.NormalizeBillingTier(acc.BillingTier, acc.Type) == domain.BillingTierLocal {
+			hasLocal = true
+			break
+		}
+	}
+	if hasLocal {
+		if openSessions, sessErr := s.repo.ListOpenSessionsForArbitration(ctx, ownerUserID); sessErr == nil {
+			activeByAccount = domain.CountActiveSessionsByAccount(openSessions)
+		}
+	}
+	b.arb.LocalUnavailable = domain.LocalUnavailableOf(installations, accounts, activeByAccount)
 	b.catalog = domain.ModelsFor(installations)
 	installations = domain.WithoutSuspendedInstallations(installations, accounts)
 	if zdrRequired {
@@ -3350,7 +3580,7 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 		}
 		installations = filtered
 	}
-	b.models = resolveArbitrableModelsWithOverrides(installations, zdrRequired, b.overrides)
+	b.models = resolveArbitrableModelsForAccounts(installations, accounts, zdrRequired, b.overrides)
 	return b, nil
 }
 
@@ -3654,13 +3884,93 @@ func matchInstallationByModel(modelID string, available []domain.Installation, a
 	return nil, ""
 }
 
+func extractDeclaredModelIDsFromArray(rawArray []byte) []string {
+	if len(rawArray) == 0 {
+		return nil
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(rawArray, &list) != nil || len(list) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(list))
+	for _, raw := range list {
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			if id := strings.TrimSpace(s); id != "" {
+				out = append(out, id)
+			}
+			continue
+		}
+		var obj struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(raw, &obj) == nil {
+			if id := strings.TrimSpace(obj.ID); id != "" {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
+}
+
+func resolveTargetAccountID(inst domain.Installation, provider string, accounts []domain.ToolAccount) *int64 {
+	prov := strings.ToLower(strings.TrimSpace(provider))
+	if prov != "" {
+		accByID := make(map[int64]domain.ToolAccount, len(accounts))
+		for _, a := range accounts {
+			accByID[a.ID] = a
+		}
+		for _, ia := range inst.Accounts {
+			if a, ok := accByID[ia.ToolAccountID]; ok && strings.EqualFold(strings.TrimSpace(a.Provider), prov) {
+				id := a.ID
+				return &id
+			}
+		}
+		for _, a := range accounts {
+			if strings.EqualFold(strings.TrimSpace(a.Provider), prov) {
+				id := a.ID
+				return &id
+			}
+		}
+	}
+	return inst.ToolAccountID
+}
+
 func resolveArbitrableModels(installations []domain.Installation, zdrRequired bool) []domain.AvailableModel {
 	return resolveArbitrableModelsWithOverrides(installations, zdrRequired, nil)
 }
 
 func resolveArbitrableModelsWithOverrides(installations []domain.Installation, zdrRequired bool, overrides []domain.UserLevelOverride) []domain.AvailableModel {
+	return resolveArbitrableModelsForAccounts(installations, nil, zdrRequired, overrides)
+}
+
+func resolveArbitrableModelsForAccounts(installations []domain.Installation, accounts []domain.ToolAccount, zdrRequired bool, overrides []domain.UserLevelOverride) []domain.AvailableModel {
+	accProvByID := make(map[int64]string, len(accounts))
+	for _, a := range accounts {
+		accProvByID[a.ID] = strings.ToLower(strings.TrimSpace(a.Provider))
+	}
 	installedTools := make(map[string]bool, len(installations))
 	declaredByTool := make(map[string]map[string]string, len(installations))
+	declaredByToolProv := make(map[string]map[string]string)
+	addDeclaredMap := func(dst map[string]map[string]string, key string, ids []string) {
+		if len(ids) == 0 {
+			return
+		}
+		if dst[key] == nil {
+			dst[key] = make(map[string]string, len(ids))
+		}
+		for _, id := range ids {
+			low := strings.ToLower(id)
+			if _, exists := dst[key][low]; !exists {
+				dst[key][low] = id
+			}
+			if bare := domain.BareModelID(id); bare != "" && bare != low {
+				if _, exists := dst[key][bare]; !exists {
+					dst[key][bare] = id
+				}
+			}
+		}
+	}
 	for _, inst := range installations {
 		tl := strings.ToLower(strings.TrimSpace(inst.Tool))
 		if tl == "" {
@@ -3671,20 +3981,26 @@ func resolveArbitrableModelsWithOverrides(installations []domain.Installation, z
 		if norm != "" {
 			installedTools[norm] = true
 		}
-		if declared := buildDeclaredModelMap(inst.Capabilities); len(declared) > 0 {
-			mergeDeclared := func(key string) {
-				if declaredByTool[key] == nil {
-					declaredByTool[key] = make(map[string]string, len(declared))
-				}
-				for k, v := range declared {
-					if _, exists := declaredByTool[key][k]; !exists {
-						declaredByTool[key][k] = v
-					}
-				}
-			}
-			mergeDeclared(tl)
+		if capIDs := extractDeclaredModelIDs(inst.Capabilities); len(capIDs) > 0 {
+			addDeclaredMap(declaredByTool, tl, capIDs)
 			if norm != "" && norm != tl {
-				mergeDeclared(norm)
+				addDeclaredMap(declaredByTool, norm, capIDs)
+			}
+		}
+		for _, ia := range inst.Accounts {
+			iaIDs := extractDeclaredModelIDsFromArray(ia.Models)
+			if len(iaIDs) == 0 {
+				continue
+			}
+			addDeclaredMap(declaredByTool, tl, iaIDs)
+			if norm != "" && norm != tl {
+				addDeclaredMap(declaredByTool, norm, iaIDs)
+			}
+			if prov := accProvByID[ia.ToolAccountID]; prov != "" {
+				addDeclaredMap(declaredByToolProv, tl+"|"+prov, iaIDs)
+				if norm != "" && norm != tl {
+					addDeclaredMap(declaredByToolProv, norm+"|"+prov, iaIDs)
+				}
 			}
 		}
 	}
@@ -3694,7 +4010,12 @@ func resolveArbitrableModelsWithOverrides(installations []domain.Installation, z
 	// speculative IDs of the grid that the host connector will reject.
 	hasAnyDeclaredCatalog := len(declaredByTool) > 0
 
-	resolveDeclaredModel := func(toolLower, modelID string) (string, bool) {
+	resolveDeclaredModel := func(toolLower, provLower, modelID string) (string, bool) {
+		if provLower != "" {
+			if declared := declaredByToolProv[toolLower+"|"+provLower]; len(declared) > 0 {
+				return matchDeclaredModel(declared, modelID)
+			}
+		}
 		declared := declaredByTool[toolLower]
 		if len(declared) == 0 {
 			if hasAnyDeclaredCatalog {
@@ -3716,7 +4037,7 @@ func resolveArbitrableModelsWithOverrides(installations []domain.Installation, z
 		if len(installedTools) > 0 && !installedTools[tl] {
 			continue
 		}
-		resolvedID, ok := resolveDeclaredModel(tl, m.ID)
+		resolvedID, ok := resolveDeclaredModel(tl, strings.ToLower(strings.TrimSpace(m.Account)), m.ID)
 		if !ok {
 			continue
 		}

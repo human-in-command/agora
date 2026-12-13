@@ -590,6 +590,8 @@ func allTableSpecs() []tableSpec {
 				col("capabilities", kindJSONB, "capabilities", "capacites"),
 				col("key", kindTextNonNull, "key", "cle"),
 				col("created_at", kindTimestamp, "created_at", "cree_le"),
+				constCol("billing_tier", "paid"),
+				constCol("preferred_tool", nil),
 			},
 		},
 		{

@@ -74,6 +74,8 @@ func (rt *Router) registerUIActionRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/suspended", rt.handleUISetToolAccountSuspended)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/marks", rt.handleUISetToolAccountMarks)
 	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/weight", rt.handleUISetToolAccountWeight)
+	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/auto-pick", rt.handleUISetToolAccountAutoPick)
+	rt.mux.HandleFunc("POST /api/v3/ui/tool-accounts/{account_id}/preferred-tool", rt.handleUISetToolAccountPreferredTool)
 
 	// Permissions & reconnects (UI side; POST /ui/permissions/{id}/answer is registered by orchestration)
 	rt.mux.HandleFunc("GET /api/v3/ui/threads/{thread_id}/permissions", rt.handleUIThreadPermissions)
@@ -574,14 +576,14 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 			forAgent = &foundAgent
 			forSession = foundSess
 		} else {
-		parsed, ref := domain.ParseAgentTarget(rawFor)
-		if ref != nil {
-			WriteError(w, r, rt.deps.Logger, ref)
-			return
-		}
-		if parsed.SessionCode != "" {
-			var agID, sessID int64
-			qErr := rt.deps.DB.QueryRow(r.Context(), `
+			parsed, ref := domain.ParseAgentTarget(rawFor)
+			if ref != nil {
+				WriteError(w, r, rt.deps.Logger, ref)
+				return
+			}
+			if parsed.SessionCode != "" {
+				var agID, sessID int64
+				qErr := rt.deps.DB.QueryRow(r.Context(), `
 				SELECT s.agent_id, s.id
 				FROM sessions s
 				JOIN agents a ON a.id = s.agent_id
@@ -590,19 +592,19 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 				  AND ($2::boolean OR m.owner_user_id = $3)
 				LIMIT 1
 			`, parsed.SessionCode, actor.PlatformAdmin, actor.UserID).Scan(&agID, &sessID)
-			if qErr != nil {
-				if errors.Is(qErr, pgx.ErrNoRows) {
-					WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeUnknownSession, fmt.Sprintf("Unknown session code %q.", parsed.SessionCode), "Verify the 'for' recipient."))
+				if qErr != nil {
+					if errors.Is(qErr, pgx.ErrNoRows) {
+						WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeUnknownSession, fmt.Sprintf("Unknown session code %q.", parsed.SessionCode), "Verify the 'for' recipient."))
+						return
+					}
+					WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve 'for' session: %w", qErr))
 					return
 				}
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve 'for' session: %w", qErr))
-				return
-			}
-			forAgent = &agID
-			forSession = &sessID
-		} else {
-			var agID int64
-			qErr := rt.deps.DB.QueryRow(r.Context(), `
+				forAgent = &agID
+				forSession = &sessID
+			} else {
+				var agID int64
+				qErr := rt.deps.DB.QueryRow(r.Context(), `
 				SELECT a.id
 				FROM agents a
 				JOIN machines m ON m.id = a.machine_id
@@ -613,16 +615,16 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 				ORDER BY a.last_seen_at DESC
 				LIMIT 1
 			`, parsed.AgentName, parsed.MachineName, actor.PlatformAdmin, actor.UserID).Scan(&agID)
-			if qErr != nil {
-				if errors.Is(qErr, pgx.ErrNoRows) {
-					WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeUnknownAgent, fmt.Sprintf("Unknown agent %q.", *body.For), "Verify the 'for' recipient."))
+				if qErr != nil {
+					if errors.Is(qErr, pgx.ErrNoRows) {
+						WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeUnknownAgent, fmt.Sprintf("Unknown agent %q.", *body.For), "Verify the 'for' recipient."))
+						return
+					}
+					WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve 'for' agent: %w", qErr))
 					return
 				}
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve 'for' agent: %w", qErr))
-				return
+				forAgent = &agID
 			}
-			forAgent = &agID
-		}
 		}
 	}
 
@@ -3635,6 +3637,167 @@ func (rt *Router) handleUISetToolAccountManualOnly(w http.ResponseWriter, r *htt
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "manual_only": *body.ManualOnly})
+}
+
+func (rt *Router) handleUISetToolAccountAutoPick(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	accountID, err := parsePositiveID(r.PathValue("account_id"), "account_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		AutoPick *bool `json:"auto_pick"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if body.AutoPick == nil {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "auto_pick boolean is required.", "Send {\"auto_pick\": true} or {\"auto_pick\": false}."))
+		return
+	}
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var exists bool
+	_ = rt.deps.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM tool_accounts WHERE id = $1 AND owner_user_id = $2)`, accountID, actor.UserID).Scan(&exists)
+	if !exists {
+		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Tool account not found.", "Verify account_id."))
+		return
+	}
+	state := "excluded"
+	if *body.AutoPick {
+		state = "confirmed"
+	}
+	by := actor.UserLogin
+	if by == "" {
+		by = "operator"
+	}
+	_, err = rt.deps.DB.Exec(r.Context(), `
+		INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_at, decided_by)
+		VALUES ($1, 'auto_pick', $2, $3, $4)
+		ON CONFLICT (tool_account_id, kind)
+		DO UPDATE SET state = EXCLUDED.state, decided_at = EXCLUDED.decided_at, decided_by = EXCLUDED.decided_by
+	`, accountID, state, rt.deps.Clock.Now().UTC(), by)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("set tool account auto_pick: %w", err))
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "auto_pick": *body.AutoPick})
+}
+
+func (rt *Router) handleUISetToolAccountPreferredTool(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	accountID, err := parsePositiveID(r.PathValue("account_id"), "account_id")
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		PreferredTool string `json:"preferred_tool"`
+		Tool          string `json:"tool"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	rawTool := strings.TrimSpace(body.PreferredTool)
+	if rawTool == "" {
+		rawTool = strings.TrimSpace(body.Tool)
+	}
+	normTool := domain.NormalizeToolAlias(rawTool)
+	if normTool != "" && len(normTool) > 40 {
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "preferred_tool must be at most 40 characters.", "Provide a valid tool name."))
+		return
+	}
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var candidate domain.ToolAccount
+	err = rt.deps.DB.QueryRow(r.Context(), `
+		SELECT id, owner_user_id, provider, label, type, key
+		FROM tool_accounts
+		WHERE id = $1 AND owner_user_id = $2
+	`, accountID, actor.UserID).Scan(&candidate.ID, &candidate.OwnerUserID, &candidate.Provider, &candidate.Label, &candidate.Type, &candidate.Key)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Tool account not found.", "Verify account_id."))
+		return
+	}
+	if normTool != "" && !domain.SupportsParallelAccounts(normTool) {
+		rows, qErr := rt.deps.DB.Query(r.Context(), `
+			SELECT DISTINCT ta.id, ta.provider, ta.label, ta.key
+			FROM tool_accounts ta
+			WHERE ta.owner_user_id = $1
+			  AND ta.id <> $2
+			  AND (
+			    lower(COALESCE(ta.preferred_tool, '')) = lower($3)
+			    OR EXISTS (
+			      SELECT 1
+			      FROM installation_accounts ia
+			      JOIN installations i ON i.id = ia.installation_id
+			      JOIN machines m ON m.id = i.machine_id
+			      WHERE ia.tool_account_id = ta.id
+			        AND m.owner_user_id = $1
+			        AND m.retired_at IS NULL
+			        AND lower(i.tool) = lower($3)
+			    )
+			    OR EXISTS (
+			      SELECT 1
+			      FROM installations i
+			      JOIN machines m ON m.id = i.machine_id
+			      WHERE i.tool_account_id = ta.id
+			        AND m.owner_user_id = $1
+			        AND m.retired_at IS NULL
+			        AND lower(i.tool) = lower($3)
+			    )
+			  )
+			ORDER BY ta.id ASC
+		`, actor.UserID, accountID, normTool)
+		if qErr != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("check parallel accounts for tool %q: %w", normTool, qErr))
+			return
+		}
+		var existing []domain.ToolAccount
+		for rows.Next() {
+			var acc domain.ToolAccount
+			if rows.Scan(&acc.ID, &acc.Provider, &acc.Label, &acc.Key) == nil {
+				existing = append(existing, acc)
+			}
+		}
+		rows.Close()
+		if ref := domain.CheckParallelAccountAssignment(normTool, existing, candidate); ref != nil {
+			WriteError(w, r, rt.deps.Logger, ref)
+			return
+		}
+	}
+	var prefParam any
+	if normTool != "" {
+		prefParam = normTool
+	}
+	_, err = rt.deps.DB.Exec(r.Context(), `
+		UPDATE tool_accounts
+		SET preferred_tool = $1
+		WHERE id = $2 AND owner_user_id = $3
+	`, prefParam, accountID, actor.UserID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("set tool account preferred_tool: %w", err))
+		return
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"account_id":     accountID,
+		"preferred_tool": nullableString(normTool),
+	})
 }
 
 // handleUISetToolAccountSuspended suspends or resumes the subscription of an account's

@@ -246,6 +246,23 @@ const ClientZDRWaits = "Its project works for a client under zero data retention
 
 type declaredModel struct{ id, label string }
 
+func declaredModelsFromArray(rawArray []byte) []declaredModel {
+	if len(rawArray) == 0 {
+		return nil
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(rawArray, &list) != nil {
+		return nil
+	}
+	out := make([]declaredModel, 0, len(list))
+	for _, raw := range list {
+		if m, ok := parseDeclaredModel(raw); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
 func declaredModels(capabilities []byte) []declaredModel {
 	var doc struct {
 		Models []json.RawMessage `json:"models"`
@@ -402,5 +419,7 @@ func (a Arbiter) ToolNamed() Arbiter {
 	a.ManualOnly = map[string]bool{}
 	a.Unknown = map[string]bool{}
 	a.Supervised = map[string]bool{}
+	a.LocalUnavailable = map[string]string{}
+	a.QuotaPaused = map[string]bool{}
 	return a
 }

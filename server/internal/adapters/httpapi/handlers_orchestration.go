@@ -157,7 +157,9 @@ func (rt *Router) handleConnectorSessionsMetrics(w http.ResponseWriter, r *http.
 		return
 	}
 	batchSize := 0
-	defer func() { timer.logBatchIfSlow(rt.deps.Logger, "PUT /api/v3/connector/sessions/metrics", actor.MachineID, batchSize) }()
+	defer func() {
+		timer.logBatchIfSlow(rt.deps.Logger, "PUT /api/v3/connector/sessions/metrics", actor.MachineID, batchSize)
+	}()
 	var body struct {
 		Sessions []struct {
 			SessionID int64          `json:"session_id"`
@@ -267,7 +269,9 @@ func (rt *Router) handleConnectorActivity(w http.ResponseWriter, r *http.Request
 		return
 	}
 	batchSize := 0
-	defer func() { timer.logBatchIfSlow(rt.deps.Logger, "PUT /api/v3/connector/activity", actor.MachineID, batchSize) }()
+	defer func() {
+		timer.logBatchIfSlow(rt.deps.Logger, "PUT /api/v3/connector/activity", actor.MachineID, batchSize)
+	}()
 	var body struct {
 		Sessions []struct {
 			SessionID int64 `json:"session_id"`
@@ -379,6 +383,7 @@ func (rt *Router) handleConnectorToolAccounts(w http.ResponseWriter, r *http.Req
 			ProviderLabel string         `json:"provider_label"`
 			Label         string         `json:"label"`
 			Type          string         `json:"type"`
+			BillingTier   string         `json:"billing_tier"`
 			Tools         []string       `json:"tools"`
 			Identifier    string         `json:"identifier"`
 			State         string         `json:"state"`
@@ -428,6 +433,7 @@ func (rt *Router) handleConnectorToolAccounts(w http.ResponseWriter, r *http.Req
 			ProviderLabel: ta.ProviderLabel,
 			Label:         ta.Label,
 			Type:          ta.Type,
+			BillingTier:   ta.BillingTier,
 			Tools:         ta.Tools,
 			Identifier:    ta.Identifier,
 			State:         ta.State,
@@ -1194,22 +1200,22 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var body struct {
-		OriginThreadID int64  `json:"origin_thread_id"`
-		Machine        string `json:"machine"`
-		Tool           string `json:"tool"`
-		Model          string `json:"model"`
-		Level          string `json:"level"`
-		Role           string `json:"role"`
-		Brief          string `json:"brief"`
-		Instruction    string `json:"instruction"`
-		Message        string `json:"message"`
-		Repo           string `json:"repo"`
-		Repository     string `json:"repository"`
-		Project        string `json:"project"`
-		CWD            string `json:"cwd"`
-		Folder         string `json:"folder"`
-		Reasoning      string `json:"reasoning"`
-		Effort         string `json:"effort"`
+		OriginThreadID int64   `json:"origin_thread_id"`
+		Machine        string  `json:"machine"`
+		Tool           string  `json:"tool"`
+		Model          string  `json:"model"`
+		Level          string  `json:"level"`
+		Role           string  `json:"role"`
+		Brief          string  `json:"brief"`
+		Instruction    string  `json:"instruction"`
+		Message        string  `json:"message"`
+		Repo           string  `json:"repo"`
+		Repository     string  `json:"repository"`
+		Project        string  `json:"project"`
+		CWD            string  `json:"cwd"`
+		Folder         string  `json:"folder"`
+		Reasoning      string  `json:"reasoning"`
+		Effort         string  `json:"effort"`
 		Isolation      string  `json:"isolation"`
 		Confirm        bool    `json:"confirm"`
 		DocIDs         []int64 `json:"doc_ids"`
@@ -1259,23 +1265,23 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	var body struct {
-		ThreadID       int64  `json:"thread_id"`
-		OriginThreadID int64  `json:"origin_thread_id"`
-		Machine        string `json:"machine"`
-		Tool           string `json:"tool"`
-		Model          string `json:"model"`
-		Level          string `json:"level"`
-		Role           string `json:"role"`
-		Brief          string `json:"brief"`
-		Instruction    string `json:"instruction"`
-		Message        string `json:"message"`
-		Repo           string `json:"repo"`
-		Repository     string `json:"repository"`
-		Project        string `json:"project"`
-		CWD            string `json:"cwd"`
-		Folder         string `json:"folder"`
-		Reasoning      string `json:"reasoning"`
-		Effort         string `json:"effort"`
+		ThreadID       int64   `json:"thread_id"`
+		OriginThreadID int64   `json:"origin_thread_id"`
+		Machine        string  `json:"machine"`
+		Tool           string  `json:"tool"`
+		Model          string  `json:"model"`
+		Level          string  `json:"level"`
+		Role           string  `json:"role"`
+		Brief          string  `json:"brief"`
+		Instruction    string  `json:"instruction"`
+		Message        string  `json:"message"`
+		Repo           string  `json:"repo"`
+		Repository     string  `json:"repository"`
+		Project        string  `json:"project"`
+		CWD            string  `json:"cwd"`
+		Folder         string  `json:"folder"`
+		Reasoning      string  `json:"reasoning"`
+		Effort         string  `json:"effort"`
 		Isolation      string  `json:"isolation"`
 		Confirm        bool    `json:"confirm"`
 		DocIDs         []int64 `json:"doc_ids"`
@@ -1840,25 +1846,42 @@ func (rt *Router) handleMarkHandoffSeen(w http.ResponseWriter, r *http.Request) 
 
 func (rt *Router) handlePutConnectorInstallations(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
+	type rawInstAccount struct {
+		Provider       string `json:"provider"`
+		AccountKey     string `json:"account_key"`
+		Key            string `json:"key"`
+		AccountLabel   string `json:"account_label"`
+		Label          string `json:"label"`
+		AccountType    string `json:"account_type"`
+		Type           string `json:"type"`
+		BillingTier    string `json:"billing_tier"`
+		Models         []any  `json:"models"`
+		MaxSlots       *int   `json:"max_slots"`
+		AvailableSlots *int   `json:"available_slots"`
+		Available      *bool  `json:"available"`
+		Status         string `json:"status"`
+		Warm           *bool  `json:"warm"`
+	}
 	type rawInst struct {
-		Tool             string         `json:"tool"`
-		Version          string         `json:"version"`
-		Provider         string         `json:"provider"`
-		AccountKey       string         `json:"account_key"`
-		AccountLabel     string         `json:"account_label"`
-		AccountType      string         `json:"account_type"`
-		Capabilities     map[string]any `json:"capabilities"`
-		Present          map[string]any `json:"present"`
-		Missing          map[string]any `json:"missing"`
-		Models           []any          `json:"models"`
-		Subscription     string         `json:"subscription"`
-		Repositories     []any          `json:"repositories"`
-		Permission       string         `json:"permission"`
-		Stale            []any          `json:"stale"`
-		Gaps             []any          `json:"gaps"`
-		TestedMinVersion string         `json:"tested_min_version"`
-		TestedMaxVersion string         `json:"tested_max_version"`
-		CompatStatus     string         `json:"compat_status"`
+		Tool             string           `json:"tool"`
+		Version          string           `json:"version"`
+		Provider         string           `json:"provider"`
+		AccountKey       string           `json:"account_key"`
+		AccountLabel     string           `json:"account_label"`
+		AccountType      string           `json:"account_type"`
+		Accounts         []rawInstAccount `json:"accounts"`
+		Capabilities     map[string]any   `json:"capabilities"`
+		Present          map[string]any   `json:"present"`
+		Missing          map[string]any   `json:"missing"`
+		Models           []any            `json:"models"`
+		Subscription     string           `json:"subscription"`
+		Repositories     []any            `json:"repositories"`
+		Permission       string           `json:"permission"`
+		Stale            []any            `json:"stale"`
+		Gaps             []any            `json:"gaps"`
+		TestedMinVersion string           `json:"tested_min_version"`
+		TestedMaxVersion string           `json:"tested_max_version"`
+		CompatStatus     string           `json:"compat_status"`
 	}
 	var body struct {
 		Contract      any            `json:"contract"`
@@ -1908,6 +1931,34 @@ func (rt *Router) handlePutConnectorInstallations(w http.ResponseWriter, r *http
 				caps["gaps"] = it.Gaps
 			}
 		}
+		var accountsIn []app.InstallationAccountInput
+		for _, a := range it.Accounts {
+			accKey := strings.TrimSpace(a.AccountKey)
+			if accKey == "" {
+				accKey = strings.TrimSpace(a.Key)
+			}
+			accLabel := strings.TrimSpace(a.AccountLabel)
+			if accLabel == "" {
+				accLabel = strings.TrimSpace(a.Label)
+			}
+			accType := strings.TrimSpace(a.AccountType)
+			if accType == "" {
+				accType = strings.TrimSpace(a.Type)
+			}
+			accountsIn = append(accountsIn, app.InstallationAccountInput{
+				Provider:       a.Provider,
+				AccountKey:     accKey,
+				AccountLabel:   accLabel,
+				AccountType:    accType,
+				BillingTier:    a.BillingTier,
+				Models:         a.Models,
+				MaxSlots:       a.MaxSlots,
+				AvailableSlots: a.AvailableSlots,
+				Available:      a.Available,
+				Status:         a.Status,
+				Warm:           a.Warm,
+			})
+		}
 		items = append(items, app.InstallationItemInput{
 			Tool:             it.Tool,
 			Version:          it.Version,
@@ -1915,6 +1966,7 @@ func (rt *Router) handlePutConnectorInstallations(w http.ResponseWriter, r *http
 			AccountKey:       it.AccountKey,
 			AccountLabel:     it.AccountLabel,
 			AccountType:      it.AccountType,
+			Accounts:         accountsIn,
 			Capabilities:     caps,
 			TestedMinVersion: it.TestedMinVersion,
 			TestedMaxVersion: it.TestedMaxVersion,
@@ -2191,6 +2243,7 @@ func renderModelSelectionView(view app.ModelSelectionView) map[string]any {
 	for _, ov := range view.Overrides {
 		overrides = append(overrides, map[string]any{
 			"tool":       ov.Tool,
+			"provider":   ov.Provider,
 			"model_id":   ov.ModelID,
 			"rank":       ov.Rank,
 			"updated_at": ov.UpdatedAt.UTC().Format(time.RFC3339),
@@ -2218,9 +2271,10 @@ func (rt *Router) handlePutUIModelSelectionLevels(w http.ResponseWriter, r *http
 	actor, _ := ActorFromContext(r.Context())
 	var body struct {
 		Overrides []struct {
-			Tool    string `json:"tool"`
-			ModelID string `json:"model_id"`
-			Rank    *int   `json:"rank"`
+			Tool     string `json:"tool"`
+			Provider string `json:"provider"`
+			ModelID  string `json:"model_id"`
+			Rank     *int   `json:"rank"`
 		} `json:"overrides"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
@@ -2230,9 +2284,10 @@ func (rt *Router) handlePutUIModelSelectionLevels(w http.ResponseWriter, r *http
 	inputs := make([]app.LevelOverrideInput, 0, len(body.Overrides))
 	for _, ov := range body.Overrides {
 		inputs = append(inputs, app.LevelOverrideInput{
-			Tool:    ov.Tool,
-			ModelID: ov.ModelID,
-			Rank:    ov.Rank,
+			Tool:     ov.Tool,
+			Provider: ov.Provider,
+			ModelID:  ov.ModelID,
+			Rank:     ov.Rank,
 		})
 	}
 	view, err := rt.deps.Orchestration.SetUIModelSelectionLevels(r.Context(), actor, inputs)
@@ -2508,7 +2563,7 @@ func installationToJSON(inst domain.Installation) map[string]any {
 	if len(inst.Capabilities) > 0 {
 		_ = json.Unmarshal(inst.Capabilities, &caps)
 	}
-	return map[string]any{
+	out := map[string]any{
 		"id":                 inst.ID,
 		"machine_id":         inst.MachineID,
 		"machine":            inst.MachineName,
@@ -2521,6 +2576,27 @@ func installationToJSON(inst domain.Installation) map[string]any {
 		"tested_max_version": nullableString(inst.TestedMaxVersion),
 		"compat_status":      inst.CompatStatus,
 	}
+	if len(inst.Accounts) > 0 {
+		accs := make([]map[string]any, 0, len(inst.Accounts))
+		for _, ia := range inst.Accounts {
+			var models any
+			if len(ia.Models) > 0 {
+				_ = json.Unmarshal(ia.Models, &models)
+			}
+			accs = append(accs, map[string]any{
+				"tool_account_id": ia.ToolAccountID,
+				"models":          models,
+				"max_slots":       ia.MaxSlots,
+				"available_slots": ia.AvailableSlots,
+				"available":       ia.Available,
+				"status":          nullableString(ia.Status),
+				"warm":            ia.Warm,
+				"measured_at":     nullableTime(ia.MeasuredAt),
+			})
+		}
+		out["accounts"] = accs
+	}
+	return out
 }
 
 func quotaWindowToJSON(q domain.QuotaWindow) map[string]any {
@@ -2560,9 +2636,12 @@ func toolAccountViewToJSON(v app.ToolAccountView) map[string]any {
 		"provider":        v.Account.Provider,
 		"label":           v.Account.Label,
 		"type":            v.Account.Type,
+		"billing_tier":    string(domain.NormalizeBillingTier(v.Account.BillingTier, v.Account.Type)),
+		"preferred_tool":  nullableString(v.Account.PreferredTool),
 		"key":             v.Account.Key,
 		"manual_only":     v.Account.ManualOnly,
 		"suspended":       v.Account.Suspended,
+		"auto_pick":       v.Account.AutoPick,
 		"filling":         v.Filling,
 		"saturated":       v.Saturated,
 		"active_sessions": v.ActiveSessions,

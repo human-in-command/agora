@@ -97,14 +97,19 @@ func (f *LevelFallback) Line() string {
 }
 
 var unavailableReasonWords = map[string]string{
-	"saturated":       "subscription saturated",
-	"suspended":       "subscription suspended",
-	"manual_only":     "subscription reserved for manual use",
-	"unknown_filling": "subscription whose usage is unknown",
-	"supervised":      "supervised subscription, for no known project",
-	"disabled":        "disabled in the level settings",
-	"zdr_excluded":    "no zero data retention",
-	"out_of_catalog":  "not offered on this machine",
+	"saturated":            "subscription saturated",
+	"suspended":            "subscription suspended",
+	"manual_only":          "subscription reserved for manual use",
+	"unknown_filling":      "subscription whose usage is unknown",
+	"unknown_availability": "local endpoint availability unknown",
+	"local_unavailable":    "local endpoint unavailable",
+	"local_busy":           "local endpoint busy",
+	"local_full":           "local endpoint has no free slots",
+	"quota_paused":         "free account paused after a quota refusal",
+	"supervised":           "supervised subscription, for no known project",
+	"disabled":             "disabled in the level settings",
+	"zdr_excluded":         "no zero data retention",
+	"out_of_catalog":       "not offered on this machine",
 }
 
 // LevelUnavailableReason says why none of the candidates of a level was taken.

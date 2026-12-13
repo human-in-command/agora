@@ -557,12 +557,14 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
 		SELECT ta.id, ta.owner_user_id, ta.provider, ta.label, ta.type,
+		       ta.billing_tier, COALESCE(ta.preferred_tool, ''),
 		       ta.capabilities, ta.key, ta.created_at,
 		       COALESCE(tac.state = 'confirmed', FALSE) AS manual_only,
 		       COALESCE(tas.state = 'confirmed', FALSE) AS suspended,
 		       CASE WHEN tas.state = 'confirmed' AND tas.switches_sessions THEN tas.decided_at END,
 		       CASE tazdr.state WHEN 'confirmed' THEN 'yes' WHEN 'excluded' THEN 'no' ELSE '' END,
 		       COALESCE(tasup.state = 'confirmed', FALSE) AS supervised,
+		       COALESCE(taap.state = 'confirmed', FALSE) AS auto_pick,
 		       COALESCE(lw.weight, 'normal')
 		FROM tool_accounts ta
 		LEFT JOIN launch_weights lw
@@ -575,6 +577,8 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 		       ON tazdr.tool_account_id = ta.id AND tazdr.kind = 'zdr'
 		LEFT JOIN tool_account_choices tasup
 		       ON tasup.tool_account_id = ta.id AND tasup.kind = 'supervised'
+		LEFT JOIN tool_account_choices taap
+		       ON taap.tool_account_id = ta.id AND taap.kind = 'auto_pick'
 		WHERE ta.owner_user_id = $1
 		ORDER BY ta.id ASC
 	`, ownerUserID)
@@ -584,14 +588,19 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 	defer rows.Close()
 	var out []domain.ToolAccount
 	for rows.Next() {
-		var a domain.ToolAccount
+		var (
+			a           domain.ToolAccount
+			billingTier string
+		)
 		if err := rows.Scan(
 			&a.ID, &a.OwnerUserID, &a.Provider, &a.Label, &a.Type,
+			&billingTier, &a.PreferredTool,
 			&a.Capabilities, &a.Key, &a.CreatedAt, &a.ManualOnly, &a.Suspended,
-			&a.SwitchesSessionsSince, &a.ZDR, &a.Supervised, &a.Weight,
+			&a.SwitchesSessionsSince, &a.ZDR, &a.Supervised, &a.AutoPick, &a.Weight,
 		); err != nil {
 			return nil, fmt.Errorf("scan tool account: %w", err)
 		}
+		a.BillingTier = domain.NormalizeBillingTier(domain.BillingTier(billingTier), a.Type)
 		out = append(out, a)
 	}
 	return out, rows.Err()

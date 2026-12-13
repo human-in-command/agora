@@ -70,11 +70,11 @@ func (rt *Router) enrichGuestViewJSON(ctx context.Context, v app.GuestView) map[
 		mids = append(mids, m.ID)
 	}
 	type gMeta struct {
-		author   string
-		kind     string
-		replyTo  *int64
-		event    *string
-		evtData  map[string]any
+		author  string
+		kind    string
+		replyTo *int64
+		event   *string
+		evtData map[string]any
 	}
 	metaMap := make(map[int64]gMeta, len(mids))
 	rows, err := rt.deps.DB.Query(ctx, `
@@ -567,36 +567,36 @@ func (rt *Router) handleUIListSessionsParity(w http.ResponseWriter, r *http.Requ
 		}
 		{
 			type sRow struct {
-				id           int64
-				agentID      int64
-				machineID    int64
-				code         string
-				role         string
-				agent        string
-				handle       string
-				machine      string
-				agentType    string
-				repo         string
-				cwd          string
-				startedAt    time.Time
-				endedAt      *time.Time
-				endReason    *string
-				lastSeenAt   time.Time
-				model        *string
-				reasoning    *string
-				delivBlocked *string
-				autoExcl     bool
-				deliverer    *string
-				heartbeatAt  *time.Time
-				caps         []byte
-				instCaps     []byte
-				ctxUsed      *int
-				ctxMax       *int
-				mNature      *string
-				mState       *string
-				mReason      *string
-				mMeasuredAt  *time.Time
-				mMeasuredFor *time.Time
+				id             int64
+				agentID        int64
+				machineID      int64
+				code           string
+				role           string
+				agent          string
+				handle         string
+				machine        string
+				agentType      string
+				repo           string
+				cwd            string
+				startedAt      time.Time
+				endedAt        *time.Time
+				endReason      *string
+				lastSeenAt     time.Time
+				model          *string
+				reasoning      *string
+				delivBlocked   *string
+				autoExcl       bool
+				deliverer      *string
+				heartbeatAt    *time.Time
+				caps           []byte
+				instCaps       []byte
+				ctxUsed        *int
+				ctxMax         *int
+				mNature        *string
+				mState         *string
+				mReason        *string
+				mMeasuredAt    *time.Time
+				mMeasuredFor   *time.Time
 				handoffID      *int64
 				handoffState   *string
 				handoffHasNote *bool
@@ -1066,22 +1066,22 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		requests int64
 	}
 	type usageSessRow struct {
-		id         int64
-		role       string
-		agent      string
-		agentType  string
-		machine    string
-		repo       string
-		adapter    string
-		model      *string
-		reasoning  *string
-		startedAt  time.Time
-		endedAt    *time.Time
-		inTok      int64
-		outTok     int64
-		crTok      int64
-		cwTok      int64
-		requests   int64
+		id        int64
+		role      string
+		agent     string
+		agentType string
+		machine   string
+		repo      string
+		adapter   string
+		model     *string
+		reasoning *string
+		startedAt time.Time
+		endedAt   *time.Time
+		inTok     int64
+		outTok    int64
+		crTok     int64
+		cwTok     int64
+		requests  int64
 	}
 	type launchInfo struct {
 		launcher string
@@ -1098,9 +1098,9 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 	threadSubjects := make(map[int64]string)
 
 	var (
-		openCount                         int
-		sumTokens, sumIn, sumOut          int64
-		sumCR, sumCW, sumReq              int64
+		openCount                int
+		sumTokens, sumIn, sumOut int64
+		sumCR, sumCW, sumReq     int64
 	)
 	bars := make(map[int64][][5]int64)
 	var measuredSince *time.Time
@@ -1548,19 +1548,19 @@ func (rt *Router) handleUICandidatesParity(w http.ResponseWriter, r *http.Reques
 					}
 					sessionIDs = append(sessionIDs, sid)
 					sessionsOut = append(sessionsOut, map[string]any{
-						"ref":            handle + "#" + code,
-						"handle":         handle,
-						"name":           name,
-						"machine":        mach,
-						"agent_type":     aType,
-						"repo":           repo,
-						"session_id":     sid,
-						"session_code":   code,
-						"session_role":   nullableString(role),
-						"display_name":   dName,
-						"address":        addr,
-						"model":          model,
-						"warning":        warningVal,
+						"ref":          handle + "#" + code,
+						"handle":       handle,
+						"name":         name,
+						"machine":      mach,
+						"agent_type":   aType,
+						"repo":         repo,
+						"session_id":   sid,
+						"session_code": code,
+						"session_role": nullableString(role),
+						"display_name": dName,
+						"address":      addr,
+						"model":        model,
+						"warning":      warningVal,
 					})
 				}
 			}
@@ -2337,23 +2337,27 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 			return "detected"
 		}
 
-		// Load tool_accounts, quotas, manual_only and suspended choices, and aliases.
+		// Load tool_accounts, quotas, manual_only, suspended, and auto_pick choices, and aliases.
 		manualOnlyIDs := make(map[int64]bool)
 		suspendedIDs := make(map[int64]bool)
+		autoPickIDs := make(map[int64]bool)
 		if moRows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT tac.tool_account_id, tac.kind
 			FROM tool_account_choices tac
 			JOIN tool_accounts ta ON ta.id = tac.tool_account_id
-			WHERE tac.kind IN ('manual_only', 'suspended') AND tac.state = 'confirmed'
+			WHERE tac.kind IN ('manual_only', 'suspended', 'auto_pick') AND tac.state = 'confirmed'
 			  AND ($1::boolean OR ta.owner_user_id = $2)
 		`, actor.PlatformAdmin, actor.UserID); err == nil {
 			for moRows.Next() {
 				var id int64
 				var kind string
 				if moRows.Scan(&id, &kind) == nil {
-					if kind == "suspended" {
+					switch kind {
+					case "suspended":
 						suspendedIDs[id] = true
-					} else {
+					case "auto_pick":
+						autoPickIDs[id] = true
+					default:
 						manualOnlyIDs[id] = true
 					}
 				}
@@ -2443,17 +2447,17 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 		accountCaps := make(map[int64][]byte)
 
 		if taRows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT id, provider, label, type, key, capabilities, created_at
+			SELECT id, provider, label, type, billing_tier, COALESCE(preferred_tool, ''), key, capabilities, created_at
 			FROM tool_accounts
 			WHERE ($1::boolean OR owner_user_id = $2)
 			ORDER BY id ASC
 		`, actor.PlatformAdmin, actor.UserID); err == nil {
 			for taRows.Next() {
 				var id int64
-				var prov, label, typ, key string
+				var prov, label, typ, billingTier, preferredTool, key string
 				var capsRaw []byte
 				var createdAt time.Time
-				if taRows.Scan(&id, &prov, &label, &typ, &key, &capsRaw, &createdAt) == nil {
+				if taRows.Scan(&id, &prov, &label, &typ, &billingTier, &preferredTool, &key, &capsRaw, &createdAt) == nil {
 					accountCaps[id] = capsRaw
 					decl := make(map[string]any)
 					if len(capsRaw) > 0 {
@@ -2577,15 +2581,18 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					}
 
 					allToolAccounts = append(allToolAccounts, map[string]any{
-						"id":                id,
-						"provider":          prov,
-						"provider_label":    provLabel,
-						"label":             label,
-						"type":              typ,
-						"created_at":        createdAt.UTC().Format(time.RFC3339Nano),
-						"plan":              planVal,
-						"manual_only":       manualOnlyIDs[id],
-						"suspended":         suspendedIDs[id],
+						"id":             id,
+						"provider":       prov,
+						"provider_label": provLabel,
+						"label":          label,
+						"type":           typ,
+						"billing_tier":   billingTier,
+						"preferred_tool": nullableString(preferredTool),
+						"created_at":     createdAt.UTC().Format(time.RFC3339Nano),
+						"plan":           planVal,
+						"manual_only":    manualOnlyIDs[id],
+						"suspended":      suspendedIDs[id],
+						"auto_pick":      autoPickIDs[id],
 						"filling_known": domain.FillingKnown(domain.ToolAccount{ID: id, Provider: prov, Type: typ, Capabilities: capsRaw},
 							quotaWindows, rt.deps.Clock.Now().UTC()),
 						"zdr":               marksByAccount[id].ZDR.Wire(),
@@ -3388,29 +3395,29 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 			thCountByAgent := make(map[int64]int, len(agentIDs))
 			endedCountByAgent := make(map[int64]int, len(agentIDs))
 			type psRow struct {
-				agentID      int64
-				sid          int64
-				code         string
-				role         string
-				adapter      string
-				sKey         string
-				startedAt    time.Time
-				lastSeen     time.Time
-				wakeMode     string
-				deliverer    *string
-				heartbeatAt  *time.Time
+				agentID        int64
+				sid            int64
+				code           string
+				role           string
+				adapter        string
+				sKey           string
+				startedAt      time.Time
+				lastSeen       time.Time
+				wakeMode       string
+				deliverer      *string
+				heartbeatAt    *time.Time
 				pid            *int
 				cwd            *string
 				delivBlocked   *string
 				delivBlockedAt *time.Time
 				model          *string
-				ctxUsed      *int
-				ctxMax       *int
-				mNature      *string
-				mState       *string
-				mReason      *string
-				mMeasuredAt  *time.Time
-				mMeasuredFor *time.Time
+				ctxUsed        *int
+				ctxMax         *int
+				mNature        *string
+				mState         *string
+				mReason        *string
+				mMeasuredAt    *time.Time
+				mMeasuredFor   *time.Time
 			}
 			openSessionsByAgent := make(map[int64][]psRow)
 			var allOpenIDs []int64
