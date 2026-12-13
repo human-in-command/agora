@@ -1,9 +1,10 @@
 /*
  * Agora v2 — the user's interface, plans.js:
  * the collapsible AI plan ribbon below the header navigation: one compact card per provider,
- * ordered by importance (primary subscriptions carrying the most 7-day token work first,
- * backup/free/trial accounts last). Urgency is conveyed by color, border emphasis and reset
- * countdown rather than position, keeping every subscription in a stable place.
+ * ordered by billing hierarchy (`Local -> Free -> Paid`, carrying the most 7-day token work
+ * first within each tier, explicit backup and manual-only accounts after). Urgency is conveyed
+ * by color, border emphasis and reset countdown rather than position, keeping every
+ * subscription in a stable place.
  *
  * A fold/unfold toggle at the right collapses the ribbon into a single slim line of compact
  * chips (status dot, name, percentage, and urgent countdown or failure code), persisted per
@@ -41,6 +42,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, AGG_WEEK, DAYS_WEEK, WEEK_MIN, SLICES
          windowBurn, blockState, shownWindows, shortWindow, tokensByProvider,
          weekMarkers, windowSerie, prevails, mainScope, normalizeScope, scopeLabel,
          readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
+         providerBillingTier, ribbonDisplayName, ribbonTierLabel,
          isManualOnlyProvider, isSuspendedProvider, ribbonKeepsAccount, bareSuspendedEntry, bareUnmeasuredEntry,
          isRequestQuota, quotaPercent, quotaDisplay, dayCurveHeading, dailyRequestSeries, longestQuota, mostCriticalQuota,
          levelTier, orderProvidersByImportance } from './plan-metering.js';
@@ -94,14 +96,10 @@ let wired = false;
 let lastDraw = null;
 
 /**
- * Display name for the header ribbon: "OpenRouter Free" for OpenRouter, the provider label
- * when the account label names an organization (e.g. enterprise Cursor), otherwise the first
- * word of the account label ("Claude", "GLM").
+ * Display name for the header ribbon (delegates to the pure `ribbonDisplayName` helper).
  */
 function displayName(c) {
-  if (c.provider === 'openrouter') return 'OpenRouter Free';
-  if (c.provider === 'cursor' && c.provider_label) return c.provider_label;
-  return String(c.label || c.provider_label || c.provider).trim().split(/\s+/)[0];
+  return ribbonDisplayName(c);
 }
 
 /** "in 2 h" / "past (10 min ago)": human-readable reset deadline for tooltips. */
@@ -387,7 +385,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
   if (!qs.length) return null;
   const prov = cs[0].provider;
   const name = displayName(cs[0]);
-  const { ageS, perimee: stale, cause, degrade } = blockState(cs, nowMs);
+  const { ageS, perimee: stale, cause, causeDetail, degrade } = blockState(cs, nowMs);
   // Headline figures (collapsed chip, expanded card number, color, reset) follow the
   // primary scope (first group in canonical scope order); secondary scopes stay visible
   // in the card bars, subtitle, and detail sheet.
@@ -451,6 +449,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
     : null;
   // Where each scope is heading before its reset (the server's forecast).
   const forecasts = degrade ? [] : scopeForecasts(groups, cs, nowMs);
+  const billingTier = providerBillingTier(cs);
   const backup = isBackupProvider(cs);
   const manualOnly = isManualOnlyProvider(cs, manualOnlyProviders);
   const suspended = isSuspendedProvider(cs);
@@ -462,6 +461,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
     name,
     plan,
     fullLabel,
+    billingTier,
     backup,
     manualOnly,
     suspended,
@@ -484,6 +484,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
     ageS,
     stale,
     cause,
+    causeDetail,
     degrade,
     credit,
     creditScopes,
@@ -546,7 +547,7 @@ function cardTitle(item) {
   ];
   if (item.suspended) lines.push(tp('forfaits.suspended_tip'));
   else if (item.manualOnly) lines.push(tp('forfaits.manual_tip'));
-  if (item.cause) lines.push(tp('forfaits.measure_failing', { cause: item.cause }));
+  if (item.causeDetail || item.cause) lines.push(tp('forfaits.measure_failing', { cause: item.causeDetail || item.cause }));
   return lines.join('\n');
 }
 
@@ -672,8 +673,8 @@ function renderDetailPopover(item, nowMs, onClose) {
       + (item.fresh.reliability === 'assumed' ? tp('forfaits.estimate_note') : '')
     : '';
   body.appendChild(h('div', { class: 'pl-pop-foot' },
-    item.cause
-      ? h('span', { class: 'pl-pop-err', text: tp('forfaits.measure_failing', { cause: item.cause }) })
+    item.causeDetail || item.cause
+      ? h('span', { class: 'pl-pop-err', text: tp('forfaits.measure_failing', { cause: item.causeDetail || item.cause }) })
       : h('span', { text: measuredTxt }),
     relTxt ? h('span', { text: relTxt }) : null));
   // The screen of the subscriptions holds what the sheet sums up: each account, its
@@ -835,8 +836,21 @@ function renderRibbon(el, ordered, nowMs) {
   const inGroup = (i) => !i.suspended && !i.unmeasured;
   const hasPrimary = ordered.some((i) => inGroup(i) && !i.backup && !i.manualOnly);
   const hasNonManual = ordered.some((i) => inGroup(i) && !i.manualOnly);
+  const primaryTiers = new Set(
+    ordered.filter((i) => inGroup(i) && !i.backup && !i.manualOnly).map((i) => i.billingTier || 'paid'),
+  );
+  const showTierTags = primaryTiers.size > 1;
+  let currentTier = null;
 
   for (const item of ordered) {
+    if (showTierTags && inGroup(item) && !item.backup && !item.manualOnly) {
+      const tier = item.billingTier || 'paid';
+      if (tier !== currentTier) {
+        if (currentTier !== null) track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
+        currentTier = tier;
+        track.appendChild(h('span', { class: 'pl-group-tag', text: ribbonTierLabel(tier) }));
+      }
+    }
     if (inGroup(item) && !item.manualOnly && item.backup && hasPrimary && !separatedBackup) {
       separatedBackup = true;
       track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));

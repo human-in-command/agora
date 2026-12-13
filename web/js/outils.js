@@ -45,6 +45,7 @@ export const COMPTES = {
   "openai": "OpenAI",
   "google": "Google",
   "openrouter": "OpenRouter",
+  "opencode": "OpenCode Zen",
   "mistral": "Mistral",
   "xai": "xAI",
   "autre": "autre compte"
@@ -57,6 +58,7 @@ const PROVIDERS = {
   "openai": "OpenAI",
   "cursor": "Cursor",
   "openrouter": "OpenRouter",
+  "opencode": "OpenCode Zen",
   "mistral": "Mistral",
   "xai": "xAI"
 };
