@@ -1072,11 +1072,13 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			// Emit open-thread memory aid breadcrumbs so the outgoing session does not
 			// have to recall its threads from memory.
 			if hr := s.handoffRepo(); hr != nil {
-				if inv, invErr := hr.BuildSessionThreadInventory(txCtx, sess.ID, sess.AgentID, now); invErr == nil {
-					for _, aidLine := range domain.HandoffMemoryAidLines(inv) {
-						if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, aidLine, now); bErr != nil {
-							return bErr
-						}
+				inv, invErr := hr.BuildSessionThreadInventory(txCtx, sess.ID, sess.AgentID, now)
+				if invErr != nil {
+					return invErr
+				}
+				for _, aidLine := range domain.HandoffMemoryAidLines(inv) {
+					if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, aidLine, now); bErr != nil {
+						return bErr
 					}
 				}
 			}
