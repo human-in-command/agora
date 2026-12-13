@@ -122,3 +122,74 @@ func TestSetReasoningEngineError(t *testing.T) {
 		t.Fatalf("la cause du moteur remonte : %v", err)
 	}
 }
+
+// When a requested reasoning level is not offered by the selected model, setModel
+// sends the non-escalating fallback level and logs the fallback with its reason.
+func TestSetModelLogsReasoningFallback(t *testing.T) {
+	fake := newFakeEngine()
+	z, _, _ := holdBench(t, fake)
+	j := &testJournal{}
+	z.Journal = j.write
+
+	if err := z.setModel(fake, "sess_fb", fakeSettings(),
+		"account:zai-individual-coding-plan/GLM-5.3", "medium"); err != nil {
+		t.Fatalf("setModel failed: %v", err)
+	}
+	if len(fake.params["session/setModel"]) != 1 {
+		t.Fatalf("expected 1 session/setModel call, got %d", len(fake.params["session/setModel"]))
+	}
+	sel, _ := fake.params["session/setModel"][0]["model"].(map[string]any)
+	opts, _ := sel["options"].(map[string]any)
+	if opts == nil || opts["reasoningLevel"] != "low" {
+		t.Fatalf("expected non-escalating fallback to low, got %v", sel)
+	}
+	if j.with(`reasoning level "medium" not offered`) != 1 ||
+		j.with(`falling back to "low"`) != 1 ||
+		j.with("highest allowed level at or below requested") != 1 {
+		t.Fatalf("expected fallback and reason in journal, got: %v", j.lines)
+	}
+}
+
+// Without an explicit model, an unlisted reasoning level also falls back without
+// escalating and logs the fallback and reason.
+func TestSetModelLevelOnlyLogsReasoningFallback(t *testing.T) {
+	fake := newFakeEngine()
+	z, _, _ := holdBench(t, fake)
+	j := &testJournal{}
+	z.Journal = j.write
+
+	if err := z.setModel(fake, "sess_lvl", fakeSettings(), "", "medium"); err != nil {
+		t.Fatalf("setModel failed: %v", err)
+	}
+	if len(fake.params["session/setThoughtLevel"]) != 1 {
+		t.Fatalf("expected 1 session/setThoughtLevel call, got %d", len(fake.params["session/setThoughtLevel"]))
+	}
+	if got := fake.params["session/setThoughtLevel"][0]["thoughtLevel"]; got != "low" {
+		t.Fatalf("expected non-escalating fallback to low, got %v", got)
+	}
+	if j.with(`reasoning level "medium" not offered`) != 1 ||
+		j.with(`falling back to "low"`) != 1 ||
+		j.with("highest allowed level at or below requested") != 1 {
+		t.Fatalf("expected fallback and reason in journal, got: %v", j.lines)
+	}
+}
+
+// Engine default (empty request) and allowed requests do not log a fallback.
+func TestSetModelNoFallbackLogForDefaultOrAllowed(t *testing.T) {
+	fake := newFakeEngine()
+	z, _, _ := holdBench(t, fake)
+	j := &testJournal{}
+	z.Journal = j.write
+
+	if err := z.setModel(fake, "sess_def", fakeSettings(),
+		"account:zai-individual-coding-plan/GLM-5.3", ""); err != nil {
+		t.Fatalf("setModel default failed: %v", err)
+	}
+	if err := z.setModel(fake, "sess_ok", fakeSettings(),
+		"account:zai-individual-coding-plan/GLM-5.3", "high"); err != nil {
+		t.Fatalf("setModel allowed failed: %v", err)
+	}
+	if j.with("falling back") != 0 {
+		t.Fatalf("unexpected fallback log for default/allowed levels: %v", j.lines)
+	}
+}

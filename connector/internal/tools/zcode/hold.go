@@ -135,7 +135,7 @@ func (z *ZCode) startHold(r *launchedConversation) (*heldEngine, string, error) 
 		if key == "" {
 			return nil, "creation", errors.New("session without ID")
 		}
-		if err := setModel(m, key, object(resp["settings"]), r.Model, r.Reasoning); err != nil {
+		if err := z.setModel(m, key, object(resp["settings"]), r.Model, r.Reasoning); err != nil {
 			_, _ = m.Call(context.Background(), "session/close", map[string]any{"sessionId": key})
 			return nil, "model", err
 		}
@@ -158,18 +158,27 @@ func (z *ZCode) startHold(r *launchedConversation) (*heldEngine, string, error) 
 // setModel: the requested model and its reasoning level, on a session just created.
 // Nothing requested: no call. `persistAsWorkspaceLastUsed` false: the choice of a
 // spawn does not become that of the workspace.
-func setModel(m EngineHold, key string, settings map[string]any, model, reasoning string) error {
+func (z *ZCode) setModel(m EngineHold, key string, settings map[string]any, model, reasoning string) error {
 	if model != "" {
-		sel, err := modelSelection(settings, model, reasoning)
+		sel, fb, err := modelSelection(settings, model, reasoning)
 		if err != nil {
 			return err
+		}
+		if fb != nil {
+			z.journal("conversation %s: reasoning level %q not offered by %s (allowed: %s) — falling back to %q (%s)",
+				key, fb.Requested, model, strings.Join(fb.Allowed, ", "), fb.Chosen, fb.Reason)
 		}
 		_, err = m.Call(context.Background(), "session/setModel", map[string]any{
 			"sessionId": key, "model": sel, "persistAsWorkspaceLastUsed": false})
 		return err
 	}
-	if n := levelOnly(settings, reasoning); n != "" {
-		return setLevel(m, key, n)
+	level, fb := levelOnly(settings, reasoning)
+	if fb != nil {
+		z.journal("conversation %s: reasoning level %q not offered by engine default model (allowed: %s) — falling back to %q (%s)",
+			key, fb.Requested, strings.Join(fb.Allowed, ", "), fb.Chosen, fb.Reason)
+	}
+	if level != "" {
+		return setLevel(m, key, level)
 	}
 	return nil
 }
