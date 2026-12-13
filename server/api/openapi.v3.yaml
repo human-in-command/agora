@@ -21880,7 +21880,8 @@ components:
               id: {}
               input: {}
               launcher: {}
-              level: {}
+              level:
+                description: Launch intelligence level (basic, standard, advanced, expert, max), falling back to the resolved session level
               machine: {}
               model: {}
               open: {}

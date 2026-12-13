@@ -169,7 +169,7 @@ button.co-plan:hover { border-color: var(--muted); }
 .co-sub { font-family: var(--mono); font-size: 10.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .co-repo, .co-lanceur { font-family: var(--mono); font-size: 12px; color: var(--muted);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.co-model { min-width: 0; overflow: hidden; }
+.co-model { min-width: 0; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .co-model .tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: middle; }
 .co-thread { font-size: 12.5px; color: var(--accent); text-decoration: none; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }

@@ -15,6 +15,7 @@
 
 import { currentAppLanguage, tp, translate } from './i18n-pure.js';
 import { formatPercent, formatShare, formatUsage, formatUsd, parisParts } from './formats-pure.js';
+import { sessionLevelInfo } from './model-pure.js';
 import { API_PRICES } from './api-prices.js';
 
 /** The windows served. */
@@ -25,6 +26,36 @@ export const CHART_SLOTS = 6;
 
 // A provider keeps its color whatever is on the screen.
 const PROVIDER_SLOTS = { google: 1, openai: 2, anthropic: 3, zai: 4, cursor: 5 };
+
+/** The launch intelligence levels ordered from lightest to heaviest. */
+export const LAUNCH_LEVEL_ORDER = ['basic', 'standard', 'advanced', 'expert', 'max'];
+
+const LAUNCH_LEVEL_RANKS = { basic: 10, standard: 20, advanced: 30, expert: 40, max: 50 };
+
+/** Normalizes a launch level reference (slug, numeric rank, or object) to its canonical slug, or ''. */
+export function normalizeLaunchLevel(raw) {
+  const info = sessionLevelInfo(raw);
+  return info ? info.key : '';
+}
+
+/** Rank of a launch level (1..5), or 0 when unknown. */
+export function launchLevelRank(level) {
+  const idx = LAUNCH_LEVEL_ORDER.indexOf(normalizeLaunchLevel(level));
+  return idx >= 0 ? idx + 1 : 0;
+}
+
+/** Effective launch level slug of a session row ('basic'..'max'), or '' when unknown. */
+export function sessionLaunchLevel(row) {
+  return normalizeLaunchLevel(row && row.level);
+}
+
+/** Localized label of a launch level ('Basique'..'Ultime' in FR, 'Basic'..'Max' in EN), or ''. */
+export function launchLevelLabel(level, languageCode) {
+  const key = normalizeLaunchLevel(level);
+  if (!key) return '';
+  const rank = LAUNCH_LEVEL_RANKS[key];
+  return translate(languageCode || currentAppLanguage(), `tier.${rank}.label`);
+}
 
 /** The reasoning effort levels ordered from lightest to heaviest. */
 export const REASONING_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'];
