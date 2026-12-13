@@ -766,6 +766,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				if ref := domain.CheckProjectTool(project, inst.Tool, unsuspendedInstallations, ownerAccounts); ref != nil {
 					return refuse(ref)
 				}
+				if ref := domain.CheckProjectModel(project, inst.Tool, chosenModel, unsuspendedInstallations, ownerAccounts); ref != nil {
+					return refuse(ref)
+				}
 			}
 			// The model is only served by a suspended account: refuse rather than
 			// report it as unknown.
@@ -890,7 +893,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		// project refuses them below, as it always did).
 		chosenModel = ""
 	}
-	if chosenModel == "" && domain.NeedsZDRModel(project, chosenTool, chosenModel, availableInstallations) {
+	if chosenModel == "" && domain.NeedsZDRModel(project, chosenTool, chosenModel, availableInstallations, ownerAccounts) {
 		pickRank := rank
 		if pickRank == 0 {
 			pickRank = domain.StandardRank
@@ -922,7 +925,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if pickRank == 0 {
 			pickRank = domain.StandardRank
 		}
-		choice, err := s.arbitrateForTool(ctx, ownerUserID, pickRank, toolInsts, zdrRequired, "spawn")
+		choice, err := s.arbitrateForTool(ctx, ownerUserID, pickRank, toolInsts, project, zdrRequired, "spawn")
 		if err != nil {
 			return LaunchSessionResult{}, err
 		}
@@ -965,7 +968,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		}
 	}
 
-	if ref := domain.CheckProjectModel(project, chosenTool, chosenModel, availableInstallations); ref != nil {
+	if ref := domain.CheckProjectModel(project, chosenTool, chosenModel, availableInstallations, ownerAccounts); ref != nil {
 		return refuse(ref)
 	}
 
@@ -3649,6 +3652,11 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 	if err != nil {
 		return nil, err
 	}
+	if project.ClientZDR || project.NoSupervised {
+		usable := domain.WithoutSuspendedInstallations(installations, board.toolAccounts)
+		usable = domain.InstallationsForProject(usable, board.toolAccounts, project)
+		board.models = domain.ModelsOffered(board.models, usable, board.toolAccounts, project, zdrRequired || project.ClientZDR)
+	}
 	board.arb = board.arb.ForProject(project, board.toolAccounts)
 	selected, reason := board.pick(rank)
 	s.recordArbitration(ctx, ownerUserID, rank, selected, reason, zdrRequired, kind)
@@ -3657,16 +3665,17 @@ func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID
 
 // arbitrateForTool picks the model of a tool that was named without one: among the models of
 // that tool the machine offers, at the level asked, by the usual rule (fallback stated). A max model is never taken unless max was asked.
-func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID int64, rank int, toolInsts []domain.Installation, zdrRequired bool, kind string) (*domain.ArbitrationChoice, error) {
+func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID int64, rank int, toolInsts []domain.Installation, project domain.ProjectMarks, zdrRequired bool, kind string) (*domain.ArbitrationChoice, error) {
 	board, err := s.loadArbitrationBoard(ctx, ownerUserID, toolInsts, zdrRequired)
 	if err != nil {
 		return nil, err
 	}
 	usable := domain.WithoutSuspendedInstallations(toolInsts, board.toolAccounts)
+	usable = domain.InstallationsForProject(usable, board.toolAccounts, project)
 	// The tool was named: whatever keeps its subscription out of the automatic choice no
 	// longer counts.
 	board.arb = board.arb.ToolNamed()
-	board.models = domain.ModelsOffered(board.models, usable, zdrRequired)
+	board.models = domain.ModelsOffered(board.models, usable, board.toolAccounts, project, zdrRequired || project.ClientZDR)
 	if rank < domain.MaxRank {
 		kept := board.models[:0:0]
 		for _, m := range board.models {

@@ -151,16 +151,16 @@ func TestFreeRouterStaysOutOfAProjectThatRequiresZDR(t *testing.T) {
 	// not marked.
 	accounts := []ToolAccount{{ID: 7, Provider: "openrouter"}, {ID: 8, Provider: "anthropic", ZDR: ZDRMarkYes}}
 	// What a launch may pick once the installations a project accepts are chosen.
-	offered := func(usable []Installation) []AvailableModel {
+	offered := func(usable []Installation, p ProjectMarks) []AvailableModel {
 		var out []AvailableModel
-		for _, m := range ModelsOffered(ModelsFor(usable), usable, true) {
+		for _, m := range ModelsOffered(ModelsFor(usable), usable, accounts, p, true) {
 			if m.Tool == "opencode" && m.Account == "openrouter" {
 				out = append(out, m)
 			}
 		}
 		return out
 	}
-	router := offered(insts)
+	router := offered(insts, ProjectMarks{})
 	if len(router) != 1 || router[0].ID != "free" {
 		t.Fatalf("without the requirement the router is offered: %+v", router)
 	}
@@ -172,7 +172,7 @@ func TestFreeRouterStaysOutOfAProjectThatRequiresZDR(t *testing.T) {
 	if kept := ZDRInstallations(insts, accounts); len(kept) != 1 || kept[0].Tool != "claude-code" {
 		t.Fatalf("a folder that requires ZDR keeps %+v, want claude-code alone", kept)
 	}
-	if got := offered(ZDRInstallations(insts, accounts)); len(got) != 0 {
+	if got := offered(ZDRInstallations(insts, accounts), ProjectMarks{}); len(got) != 0 {
 		t.Fatalf("the router is offered on a folder that requires ZDR: %+v", got)
 	}
 	choices := []InventoryChoice{{MachineID: 10, Kind: ChoiceKindRepositoryZDR, Key: "/home/dev/private-app", State: ChoiceStateConfirmed}}
@@ -199,7 +199,7 @@ func TestFreeRouterStaysOutOfAProjectThatRequiresZDR(t *testing.T) {
 	if kept := InstallationsForProject(insts, accounts, client); len(kept) != 1 || kept[0].Tool != "claude-code" {
 		t.Fatalf("a client project keeps %+v, want claude-code alone", kept)
 	}
-	if got := offered(InstallationsForProject(insts, accounts, client)); len(got) != 0 {
+	if got := offered(InstallationsForProject(insts, accounts, client), client); len(got) != 0 {
 		t.Fatalf("the router is offered on a client project: %+v", got)
 	}
 	if ref := CheckProjectTool(client, "opencode", insts, accounts); ref == nil || ref.Code != CodeClientZDRRequired {
@@ -207,7 +207,7 @@ func TestFreeRouterStaysOutOfAProjectThatRequiresZDR(t *testing.T) {
 	}
 	// Without the requirement, nothing changes.
 	for _, p := range []ProjectMarks{{}, {Name: "Site"}} {
-		if got := offered(InstallationsForProject(insts, accounts, p)); len(got) != 1 {
+		if got := offered(InstallationsForProject(insts, accounts, p), p); len(got) != 1 {
 			t.Fatalf("%+v: the router is no longer offered: %+v", p, got)
 		}
 	}

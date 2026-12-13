@@ -156,3 +156,83 @@ func TestCreditFailoverUsesDeclaredModelIDs(t *testing.T) {
 		})
 	}
 }
+
+type failoverMarkedProjectRepo struct {
+	*failoverStubWorkerRepo
+	project domain.ProjectIndexRepo
+}
+
+func (r *failoverMarkedProjectRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
+	return domain.NewProjectIndex(
+		[]domain.ProjectIndexRepo{r.project},
+		nil, nil,
+		[]domain.ProjectIndexPresence{{RepositoryID: r.project.ID, MachineID: 5, Path: "/srv/repo"}},
+	), nil
+}
+
+func (r *failoverMarkedProjectRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
+	return domain.SessionProjectInput{CWD: "/srv/repo", MachineID: 5}, nil
+}
+
+func (r *failoverMarkedProjectRepo) ListInventoryChoicesByMachine(context.Context, int64) ([]domain.InventoryChoice, error) {
+	return nil, nil
+}
+
+func TestCreditFailoverMultiAccountRespectsProjectMarks(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	primaryID := int64(10)
+
+	for _, tc := range []struct {
+		name    string
+		project domain.ProjectIndexRepo
+	}{
+		{
+			name:    "ClientZDR rejects non-ZDR secondary account on ZDR-primary installation",
+			project: domain.ProjectIndexRepo{ID: 1, CanonicalKey: "client/site", DisplayName: "Client site", ClientZDR: true},
+		},
+		{
+			name:    "NoSupervised rejects supervised secondary account on unsupervised-primary installation",
+			project: domain.ProjectIndexRepo{ID: 2, CanonicalKey: "home/site", DisplayName: "Home site", NoSupervised: true},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo, eph := failoverScenario(now)
+			repo.creditSess[1][0].Model = "claude-sonnet-5-5"
+			full, room := 100.0, 5.0
+			repo.accounts[1] = []domain.ToolAccount{
+				{ID: 1, OwnerUserID: 1, Provider: "anthropic", Type: "subscription", Key: "a1", ZDR: domain.ZDRMarkYes},
+				{ID: 10, OwnerUserID: 1, Provider: "opencode", Type: "subscription", Key: "oc1", ZDR: domain.ZDRMarkYes, Supervised: false},
+				{ID: 11, OwnerUserID: 1, Provider: "openrouter", Type: "subscription", Key: "or1", ZDR: domain.ZDRMarkNo, Supervised: true},
+			}
+			repo.quotas[1] = []domain.QuotaWindow{
+				{ToolAccountID: 1, WindowName: "5h", Utilization: &full, MeasuredAt: now},
+				{ToolAccountID: 10, WindowName: "5h", Utilization: &full, MeasuredAt: now},
+				{ToolAccountID: 11, WindowName: "5h", Utilization: &room, MeasuredAt: now},
+			}
+			repo.installations[1] = []domain.Installation{{
+				ID:            11,
+				MachineID:     5,
+				Tool:          "opencode",
+				ToolAccountID: &primaryID,
+				Capabilities:  json.RawMessage(`{"state":"confirmed","models":["opencode/big-pickle","openrouter/free"]}`),
+				Accounts: []domain.InstallationAccount{
+					{InstallationID: 11, ToolAccountID: 10, Models: []byte(`["opencode/big-pickle"]`)},
+					{InstallationID: 11, ToolAccountID: 11, Models: []byte(`["openrouter/free"]`)},
+				},
+			}}
+			worker := &failoverMarkedProjectRepo{failoverStubWorkerRepo: repo, project: tc.project}
+			svc := NewWorkerService(failoverStubTx{}, worker, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+			if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+				t.Fatalf("RunCreditFailoverTick: %v", err)
+			}
+			if len(repo.actions) != 0 || len(repo.handoffs) != 0 {
+				t.Fatalf("failover switched to disallowed secondary account: actions=%+v handoffs=%+v", repo.actions, repo.handoffs)
+			}
+			if repo.sysMsgs != 2 {
+				t.Fatalf("alerts = %d, want 2", repo.sysMsgs)
+			}
+		})
+	}
+}

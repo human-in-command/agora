@@ -1191,11 +1191,13 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			// As for a launch, a model of the grid takes the exact ID its tool declares:
 			// the host connector refuses any other. ZDR is judged in pickFailoverTarget,
 			// once the repository and the owner's marks have been read.
-			sessCatalog := resolveArbitrableModelsWithOverrides(onMachine, false, overrides)
-			if c.project.ClientZDR {
-				// The owner's marks replace the ZDR requirement of the repository.
-				zdrRequired = false
-				sessCatalog = domain.ModelsOffered(sessCatalog, onMachine, true)
+			sessCatalog := resolveArbitrableModelsForAccounts(onMachine, accounts, false, overrides)
+			if c.project.ClientZDR || c.project.NoSupervised {
+				if c.project.ClientZDR {
+					// The owner's marks replace the ZDR requirement of the repository.
+					zdrRequired = false
+				}
+				sessCatalog = domain.ModelsOffered(sessCatalog, onMachine, accounts, c.project, c.project.ClientZDR || zdrRequired)
 			}
 			targetInst, target = pickFailoverTarget(
 				arbiter.ForProject(c.project, accounts), sessCatalog, quotaAccounts, quotasByProv, lastSwitchByProv, sessInstallations, accounts,

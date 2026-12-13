@@ -237,7 +237,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 					}
 				} else {
 					if reqTool != "" {
-						arbChoice, arbErr = s.arbitrateForTool(ctx, sess.OwnerUserID, rankToArbitrate, installations, zdrRequired, "handoff")
+						arbChoice, arbErr = s.arbitrateForTool(ctx, sess.OwnerUserID, rankToArbitrate, installations, project.marks, zdrRequired, "handoff")
 					} else {
 						arbChoice, arbErr = s.arbitrateForRank(ctx, sess.OwnerUserID, rankToArbitrate, installations, project.marks, zdrRequired, "handoff")
 					}
@@ -302,7 +302,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		toolChanged,
 		targetTool,
 	)
-	if reqModel == "" && domain.NeedsZDRModel(project.marks, targetTool, finalModel, project.machine) {
+	if reqModel == "" && domain.NeedsZDRModel(project.marks, targetTool, finalModel, project.machine, project.accounts) {
 		pickRank := targetRank
 		if pickRank == 0 {
 			pickRank = domain.StandardRank
