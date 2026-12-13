@@ -2294,16 +2294,22 @@ type ConnectorToolAccountQuotaInput struct {
 
 // ConnectorToolAccountInput holds a single tool account report from PUT /api/v3/connector/tool-accounts.
 type ConnectorToolAccountInput struct {
-	Provider    string
-	Label       string
-	Type        string
-	Identifier  string
-	Plan        string
-	Reliability string
-	Error       string
-	Deferred    bool
-	Request     bool
-	Quotas      []ConnectorToolAccountQuotaInput
+	Provider      string
+	ProviderLabel string
+	Label         string
+	Type          string
+	Tools         []string
+	Identifier    string
+	State         string
+	Plan          string
+	Reliability   string
+	Error         string
+	Deferred      bool
+	Request       bool
+	Contract      any
+	Present       map[string]any
+	Missing       map[string]any
+	Quotas        []ConnectorToolAccountQuotaInput
 }
 
 // ConnectorToolAccountResult holds the server response for one tool account entry.
@@ -2443,29 +2449,40 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 				}
 			}
 
-			backoff = readQuotaBackoff(acc.Capabilities)
-			backoffChanged := false
+			updatedCaps := domain.MergeToolAccountDeclaration(acc.Capabilities, domain.ToolAccountDeclaration{
+				Machine:       actor.MachineName,
+				Key:           key,
+				ProviderLabel: it.ProviderLabel,
+				Plan:          it.Plan,
+				Tools:         it.Tools,
+				State:         it.State,
+				Error:         errMsg,
+				Deferred:      it.Deferred,
+				Contract:      it.Contract,
+				Present:       it.Present,
+				Missing:       it.Missing,
+			}, now)
+
+			backoff = readQuotaBackoff(updatedCaps)
 			if !it.Deferred && isQuotaRateLimitError(errMsg) {
 				nextB := advanceQuotaBackoff(backoff, now)
 				backoff = &nextB
-				backoffChanged = true
+				updatedCaps = writeQuotaBackoff(updatedCaps, backoff)
 			} else if len(savedQuotas) > 0 && backoff != nil {
 				backoff = nil
-				backoffChanged = true
+				updatedCaps = writeQuotaBackoff(updatedCaps, nil)
 			}
-			if backoffChanged {
-				updatedCaps := writeQuotaBackoff(acc.Capabilities, backoff)
-				acc, txErr = s.repo.UpsertToolAccount(txCtx, domain.ToolAccount{
-					OwnerUserID:  actor.UserID,
-					Provider:     provider,
-					Label:        label,
-					Type:         accType,
-					Capabilities: updatedCaps,
-					Key:          key,
-				})
-				if txErr != nil {
-					return txErr
-				}
+
+			acc, txErr = s.repo.UpsertToolAccount(txCtx, domain.ToolAccount{
+				OwnerUserID:  actor.UserID,
+				Provider:     provider,
+				Label:        label,
+				Type:         accType,
+				Capabilities: updatedCaps,
+				Key:          key,
+			})
+			if txErr != nil {
+				return txErr
 			}
 			return nil
 		})

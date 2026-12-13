@@ -375,16 +375,22 @@ func (rt *Router) handleConnectorToolAccounts(w http.ResponseWriter, r *http.Req
 	}
 	var body struct {
 		ToolAccounts []struct {
-			Provider    string `json:"provider"`
-			Label       string `json:"label"`
-			Type        string `json:"type"`
-			Identifier  string `json:"identifier"`
-			Plan        string `json:"plan"`
-			Reliability string `json:"reliability"`
-			Error       string `json:"error"`
-			Deferred    bool   `json:"deferred"`
-			Request     bool   `json:"request"`
-			Quotas      []struct {
+			Provider      string         `json:"provider"`
+			ProviderLabel string         `json:"provider_label"`
+			Label         string         `json:"label"`
+			Type          string         `json:"type"`
+			Tools         []string       `json:"tools"`
+			Identifier    string         `json:"identifier"`
+			State         string         `json:"state"`
+			Plan          string         `json:"plan"`
+			Reliability   string         `json:"reliability"`
+			Error         string         `json:"error"`
+			Deferred      bool           `json:"deferred"`
+			Request       bool           `json:"request"`
+			Contract      any            `json:"contract"`
+			Present       map[string]any `json:"present"`
+			Missing       map[string]any `json:"missing"`
+			Quotas        []struct {
 				Scope       string   `json:"scope"`
 				Window      string   `json:"window"`
 				WindowName  string   `json:"window_name"`
@@ -418,16 +424,22 @@ func (rt *Router) handleConnectorToolAccounts(w http.ResponseWriter, r *http.Req
 			})
 		}
 		items = append(items, app.ConnectorToolAccountInput{
-			Provider:    ta.Provider,
-			Label:       ta.Label,
-			Type:        ta.Type,
-			Identifier:  ta.Identifier,
-			Plan:        ta.Plan,
-			Reliability: ta.Reliability,
-			Error:       ta.Error,
-			Deferred:    ta.Deferred,
-			Request:     ta.Request,
-			Quotas:      qs,
+			Provider:      ta.Provider,
+			ProviderLabel: ta.ProviderLabel,
+			Label:         ta.Label,
+			Type:          ta.Type,
+			Tools:         ta.Tools,
+			Identifier:    ta.Identifier,
+			State:         ta.State,
+			Plan:          ta.Plan,
+			Reliability:   ta.Reliability,
+			Error:         ta.Error,
+			Deferred:      ta.Deferred,
+			Request:       ta.Request,
+			Contract:      ta.Contract,
+			Present:       ta.Present,
+			Missing:       ta.Missing,
+			Quotas:        qs,
 		})
 	}
 	saved, err := rt.deps.Orchestration.PutConnectorToolAccounts(r.Context(), actor, items)
