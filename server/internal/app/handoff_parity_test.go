@@ -702,7 +702,7 @@ func TestHandoffLevelEffortAndStatedFallbackPostgres(t *testing.T) {
 		{"the effort of the chosen model wins over the old session's",
 			`{"models":["claude-sonnet-5-5","claude-opus-5-5"]}`, "claude-opus-5-5", "high", ""},
 		{"no expert on the machine: the fallback is stated",
-			`{"models":["claude-sonnet-5-5"]}`, "claude-sonnet-5-5", "", "standard"},
+			`{"models":["claude-sonnet-5-5"]}`, "claude-sonnet-5-5", "", "advanced"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := startAuditTestPostgres(t)

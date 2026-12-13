@@ -181,9 +181,9 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 				MachineName:   "devbox",
 				Tool:          "opencode",
 				ToolAccountID: &primaryID,
-				Capabilities:  []byte(`{` + repos + `,"models":[{"id":"auto","label":"Auto","default":true},"opencode/big-pickle","` + domain.OpenRouterFreeRouter + `"]}`),
+				Capabilities:  []byte(`{` + repos + `,"models":[{"id":"auto","label":"Auto","default":true},"opencode/muse-ember-1.1-free","` + domain.OpenRouterFreeRouter + `"]}`),
 				Accounts: []domain.InstallationAccount{
-					{InstallationID: 3, ToolAccountID: 10, Models: []byte(`["opencode/big-pickle"]`)},
+					{InstallationID: 3, ToolAccountID: 10, Models: []byte(`["opencode/muse-ember-1.1-free"]`)},
 					{InstallationID: 3, ToolAccountID: 11, Models: []byte(`["` + domain.OpenRouterFreeRouter + `"]`)},
 				},
 			},
@@ -245,8 +245,8 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 		"named tool":         {Repo: "client-folder", Tool: "opencode"},
 	} {
 		res, err := launch(in)
-		if err != nil || res.ChosenTool != "opencode" || res.ChosenModel != "opencode/big-pickle" {
-			t.Fatalf("ClientZDR %s: res=%+v err=%v, want opencode opencode/big-pickle", name, res, err)
+		if err != nil || res.ChosenTool != "opencode" || res.ChosenModel != "opencode/muse-ember-1.1-free" {
+			t.Fatalf("ClientZDR %s: res=%+v err=%v, want opencode opencode/muse-ember-1.1-free", name, res, err)
 		}
 	}
 
@@ -264,8 +264,8 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 		"named tool":         {Repo: "home-site", Tool: "opencode"},
 	} {
 		res, err := launch(in)
-		if err != nil || res.ChosenTool != "opencode" || res.ChosenModel != "opencode/big-pickle" {
-			t.Fatalf("NoSupervised %s: res=%+v err=%v, want opencode opencode/big-pickle", name, res, err)
+		if err != nil || res.ChosenTool != "opencode" || res.ChosenModel != "opencode/muse-ember-1.1-free" {
+			t.Fatalf("NoSupervised %s: res=%+v err=%v, want opencode opencode/muse-ember-1.1-free", name, res, err)
 		}
 	}
 
@@ -278,8 +278,8 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 		t.Fatalf("ClientZDR handoff to opencode: %v", err)
 	}
 	var params map[string]any
-	if err := json.Unmarshal(handoff.Parameters, &params); err != nil || params["model"] != "opencode/big-pickle" {
-		t.Fatalf("ClientZDR handoff parameters = %v (err=%v), want opencode/big-pickle", params, err)
+	if err := json.Unmarshal(handoff.Parameters, &params); err != nil || params["model"] != "opencode/muse-ember-1.1-free" {
+		t.Fatalf("ClientZDR handoff parameters = %v (err=%v), want opencode/muse-ember-1.1-free", params, err)
 	}
 
 	_, err = svc.RequestHandoff(ctx, op, 502, RequestHandoffInput{Tool: "opencode", Model: domain.OpenRouterFreeRouter, Reason: "relay"})
@@ -291,7 +291,7 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 		t.Fatalf("NoSupervised handoff to opencode: %v", err)
 	}
 	params = nil
-	if err := json.Unmarshal(handoff.Parameters, &params); err != nil || params["model"] != "opencode/big-pickle" {
-		t.Fatalf("NoSupervised handoff parameters = %v (err=%v), want opencode/big-pickle", params, err)
+	if err := json.Unmarshal(handoff.Parameters, &params); err != nil || params["model"] != "opencode/muse-ember-1.1-free" {
+		t.Fatalf("NoSupervised handoff parameters = %v (err=%v), want opencode/muse-ember-1.1-free", params, err)
 	}
 }
