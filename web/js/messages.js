@@ -11,9 +11,9 @@
 import { $$, sessionAddress, api, copyNotice, copyButton, clear, copyText, errorBox, h, HUMAN_TYPE, identText, doSessionName,
   sessionStyle, tag, when, timeDateWhen } from './core.js';
 import { anchorStep } from './anchor-pure.js';
-import { createRefsStore, mergeRefs, renderRefText, splitRefs } from './refs-pure.js';
+import { createRefsStore, mergeRefs, renderRefText, resolveInlineCodeRef, splitRefs } from './refs-pure.js';
 import { slice, EVERYTHING, SLICE } from './mounting-pure.js';
-import { parseBlocks, closingContent, textToCopy } from './markdown-pure.js';
+import { parseBlocks, parseMarkdownChunks, textToCopy } from './markdown-pure.js';
 import { lineEl, attachmentEl, wireMarkdown, enlargeImage, thumbnail, icon as attachmentIcon } from './attachments.js';
 import { secretEl } from './secret.js';
 import { delivery, receivedBy } from './wakeups-pure.js';
@@ -1704,16 +1704,18 @@ function evidenceEl(e) {
  */
 export function renderText(text) {
   const out = [];
-  const lines = String(text || '').split('\n');
-  let textValue = [];            // lines outside a fence, for renderBlocks
-  let language = null, body = null;  // fence open when corps !== null
-  const clearText = () => {
-    if (textValue.length) { renderBlocks(textValue, out); textValue = []; }
-  };
-  const closeClosing = () => {
-    const content = closingContent(body);
-    const tag = language;
-    language = null; body = null;
+  for (const chunk of parseMarkdownChunks(text)) {
+    if (chunk.type === 'blocks') {
+      renderBlocks(chunk.lines, out);
+      continue;
+    }
+    if (chunk.type === 'math') {
+      // $$…$$ block: same rendering as ```math.
+      out.push(mathEl(chunk.content, true) || waitingInMaths(chunk.content, true)
+        || h('pre', null, h('code', { text: chunk.content })));
+      continue;
+    }
+    const { language: tag, content } = chunk;
     if (tag === 'math') {
       // Math block: the formula goes whole into KaTeX, outside the Markdown engine.
       // Rendering refused, or KaTeX not there yet (loaded at the first message with maths):
@@ -1722,7 +1724,7 @@ export function renderText(text) {
       const el = content.trim()
         ? (mathEl(content, true) || waitingInMaths(content, true)) : null;
       out.push(el || h('pre', null, h('code', { text: content })));
-      return;
+      continue;
     }
     if (tag === 'mermaid') {
       // Mermaid block: the source goes whole into a container, outside the Markdown engine.
@@ -1733,36 +1735,13 @@ export function renderText(text) {
         ? h('div', { class: 'mermaid-block', dataset: { mcode: content } },
           h('pre', null, h('code', { text: content })))
         : h('pre', null, h('code', { text: content })));
-      return;
+      continue;
     }
     // A "Copy" button on the block (visible on a phone, discreet on desktop); it copies the
     // exact content, without the fence.
     out.push(h('div', { class: 'code-block' }, h('pre', null, h('code', { text: content })),
       copyButton(() => content, tp('msg.copy_block'))));
-  };
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const dollars = body === null ? dollarsBlock(lines, i) : null;
-    if (dollars) {
-      // $$…$$ block: same rendering as ```math.
-      clearText();
-      out.push(mathEl(dollars.contenu, true) || waitingInMaths(dollars.contenu, true)
-        || h('pre', null, h('code', { text: dollars.contenu })));
-      i = dollars.fin;
-      continue;
-    }
-    const m = /^(\s*)```/.exec(line);
-    if (!m) {
-      if (body === null) textValue.push(line); else body.push(line);
-      continue;
-    }
-    const after = line.slice(m[0].length);
-    if (body === null) { clearText(); language = after.trim(); body = []; }
-    else if (after.trim()) body.push(line);  // false closing: content
-    else closeClosing();                       // closing: marker alone
   }
-  if (body !== null) closeClosing();  // never closed: to the end
-  else clearText();
   return out;
 }
 
@@ -1774,34 +1753,6 @@ export function renderText(text) {
  */
 export function renderInline(text) {
   return inline(String(text || ''));
-}
-
-/**
- * A `$$…$$` math block starting at `lignes[i]`: on one line (`$$x$$`, alone on its line) or
- * several (a line starting with `$$`, up to the first ending with `$$`). Returns { contenu,
- * fin } (fin: index of the closing line), or null. A never-closed `$$` swallows nothing:
- * without a closing before an empty line, a ``` fence or the end of the text, the line stays
- * text. LaTeX itself refuses an empty line in a centered formula.
- */
-function dollarsBlock(lines, i) {
-  const t = lines[i].trim();
-  if (!t.startsWith('$$')) return null;
-  if (t.length > 2 && t.endsWith('$$')) {
-    const content = t.slice(2, -2);
-    return content.trim() && !content.includes('$$') ? { contenu: content, fin: i } : null;
-  }
-  const chunkList = [t.slice(2)];
-  for (let j = i + 1; j < lines.length; j++) {
-    const tj = lines[j].trim();
-    if (!tj || /^\s*```/.test(lines[j])) return null;
-    if (tj.endsWith('$$')) {
-      chunkList.push(tj.slice(0, -2));
-      const content = chunkList.join('\n').replace(/^\n+|\n+$/g, '');
-      return content.trim() ? { contenu: content, fin: j } : null;
-    }
-    chunkList.push(lines[j]);
-  }
-  return null;
 }
 
 // Message math (LaTeX; mermaid comes separately). Three triggers: ```math blocks and $$…$$
@@ -2452,7 +2403,11 @@ function inline(s, withoutLink) {
   while ((m = re.exec(s))) {
     const tok = m[0];
     let node;
-    if (tok[0] === '`') node = h('code', { text: tok.slice(1, -1) });
+    if (tok[0] === '`') {
+      const content = tok.slice(1, -1);
+      const refSeg = !withoutLink ? resolveInlineCodeRef(content, resolvedRefs) : null;
+      node = refSeg ? refLinkEl(refSeg) : h('code', { text: content });
+    }
     else if (tok.slice(0, 2) === '**') node = h('strong', null, inline(tok.slice(2, -2), withoutLink));
     else if (tok[0] === '*') node = h('em', null, inline(tok.slice(1, -1), withoutLink));
     else if (tok[0] === '!') {
@@ -2499,6 +2454,12 @@ function inline(s, withoutLink) {
   return nodes;
 }
 
+function refLinkEl(seg) {
+  const attrs = { class: 'ref-link', href: seg.ref.path, text: seg.text };
+  if (seg.ref.title && seg.ref.title !== seg.text) attrs.title = seg.ref.title;
+  return h('a', attrs);
+}
+
 /**
  * Plain text -> nodes where resolved Agora references (`[[thread:635]]`, `[[msg:635/5913]]`,
  * `msg 5913`…) are links displaying their thread/document title (and author/time for messages).
@@ -2509,9 +2470,7 @@ export function refNodes(text, withoutLink) {
   const out = [];
   for (const seg of splitRefs(text, resolvedRefs)) {
     if (seg.ref && !withoutLink) {
-      const attrs = { class: 'ref-link', href: seg.ref.path, text: seg.text };
-      if (seg.ref.title && seg.ref.title !== seg.text) attrs.title = seg.ref.title;
-      out.push(h('a', attrs));
+      out.push(refLinkEl(seg));
     } else {
       out.push(document.createTextNode(seg.text));
     }

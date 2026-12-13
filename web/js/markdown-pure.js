@@ -187,6 +187,81 @@ export function parseBlocks(lines) {
   return out;
 }
 
+/**
+ * A `$$…$$` math block starting at `lines[i]`: on one line (`$$x$$`, alone on its line) or
+ * several (a line starting with `$$`, up to the first ending with `$$`). Returns { content,
+ * end } (end: index of the closing line), or null. A never-closed `$$` swallows nothing:
+ * without a closing before an empty line, a ``` fence or the end of the text, the line stays
+ * text. LaTeX itself refuses an empty line in a centered formula.
+ */
+function dollarsBlock(lines, i) {
+  const t = lines[i].trim();
+  if (!t.startsWith('$$')) return null;
+  if (t.length > 2 && t.endsWith('$$')) {
+    const content = t.slice(2, -2);
+    return content.trim() && !content.includes('$$') ? { content, end: i } : null;
+  }
+  const chunkList = [t.slice(2)];
+  for (let j = i + 1; j < lines.length; j++) {
+    const tj = lines[j].trim();
+    if (!tj || /^\s*```/.test(lines[j])) return null;
+    if (tj.endsWith('$$')) {
+      chunkList.push(tj.slice(0, -2));
+      const content = chunkList.join('\n').replace(/^\n+|\n+$/g, '');
+      return content.trim() ? { content, end: j } : null;
+    }
+    chunkList.push(lines[j]);
+  }
+  return null;
+}
+
+/**
+ * Splits Markdown text into top-level chunks:
+ *   - `{ type: 'blocks', lines }`           text outside fences and `$$…$$` blocks (for `parseBlocks`)
+ *   - `{ type: 'fence', language, content }` a ``` fenced code block (literal content via `closingContent`)
+ *   - `{ type: 'math', content }`           a `$$…$$` display math block
+ */
+export function parseMarkdownChunks(text) {
+  const out = [];
+  const lines = String(text || '').split('\n');
+  let textLines = [];
+  let language = null;
+  let body = null;
+  const flushText = () => {
+    if (textLines.length) {
+      out.push({ type: 'blocks', lines: textLines });
+      textLines = [];
+    }
+  };
+  const closeFence = () => {
+    out.push({ type: 'fence', language, content: closingContent(body) });
+    language = null;
+    body = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const dollars = body === null ? dollarsBlock(lines, i) : null;
+    if (dollars) {
+      flushText();
+      out.push({ type: 'math', content: dollars.content });
+      i = dollars.end;
+      continue;
+    }
+    const m = /^(\s*)```/.exec(line);
+    if (!m) {
+      if (body === null) textLines.push(line); else body.push(line);
+      continue;
+    }
+    const after = line.slice(m[0].length);
+    if (body === null) { flushText(); language = after.trim(); body = []; }
+    else if (after.trim()) body.push(line);  // false closing: content
+    else closeFence();                       // closing: marker alone
+  }
+  if (body !== null) closeFence();  // never closed: to the end
+  else flushText();
+  return out;
+}
+
 // -- copy ----------------------------------------------------------------------------------
 
 /**
