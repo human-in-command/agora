@@ -59,9 +59,8 @@ func (a *SessionActivity) View() *pyjson.Object {
 }
 
 // ActivityToSend (pure): the activity is worth sending again. A change of
-// activity leaves right away; changing tokens, at most every
-// ActivityTokensS; otherwise nothing before RepeatS (the server thus knows
-// the value is still true).
+// activity leaves right away; changing tokens, at most every ActivityTokensS;
+// otherwise nothing before RepeatS (the server thus knows the value is still true).
 func ActivityToSend(before, fresh *SessionActivity, sinceS float64) bool {
 	if fresh.empty() {
 		return false

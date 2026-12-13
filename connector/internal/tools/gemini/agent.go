@@ -69,6 +69,20 @@ type conversation struct {
 	TurnEnd     string        `json:"turn_end,omitempty"`
 	TurnEndStep *int          `json:"turn_end_step,omitempty"`
 	Tokens      *geminiTokens `json:"tokens,omitempty"`
+	// LastConfirmedStep: the last step_index confirmed by a return of
+	// session/prompt; transcript steps above it are counted live in
+	// ReadTokens (in flight) until then.
+	LastConfirmedStep *int `json:"last_confirmed_step,omitempty"`
+	// inFlightSteps: transcript steps observed above the confirmed floor,
+	// accumulated across reads so a turn longer than the 128 KiB read tail
+	// never loses its early steps. In memory only (unexported: not
+	// persisted); purged at or below the floor at each session/prompt
+	// return. Guarded by Agent.mu.
+	inFlightSteps map[int]geminiStepTokens
+	// reportedFloor: the highest totals ever returned by ReadTokens;
+	// ReadTokens never returns less per counter (monotone, rule 5) even if
+	// the transcript is truncated. In memory only. Guarded by Agent.mu.
+	reportedFloor contract.Tokens
 	// the `agy acp` server held for this conversation, the state of its in-flight
 	// prompt, and its detached relay persisted on disk.
 	acp             acpEngine

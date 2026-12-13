@@ -1480,3 +1480,300 @@ func TestACPHandleUpdateConfirmsEntryOnThoughtChunk(t *testing.T) {
 		t.Fatalf("expected onInput to stay at 1 after agent_message_chunk, got %d", called)
 	}
 }
+
+// Incremental token reading from transcript.jsonl (issue #441): during a turn
+// (in particular while a background task holds session/prompt), ReadTokens
+// reports confirmed + in-flight step counters (step_index > lastConfirmedStep).
+// At the return of session/prompt, the usage confirms the steps already
+// reported and adds only thoughtTokens / cache_write: total is monotone, each
+// token counted once, no derivation from usage_update.
+func TestIncrementalTokensDuringBackgroundTaskAndReconciliation(t *testing.T) {
+	a := trialAgent(t)
+	const (
+		job  = "gemini-1795000010-1"
+		conv = "c0ffee00-1111-2222-3333-444444444444"
+	)
+	path := a.transcriptPath(conv)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTranscript := func(lines ...string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	sid := int64(4410)
+	c := &conversation{
+		Key:          job,
+		Job:          job,
+		Conversation: conv,
+		SID:          sid,
+		Code:         "lat441",
+		Tokens:       &geminiTokens{Input: 1000, Output: 200, CacheRead: 5000, CacheWrite: 10, Turns: 1},
+		inACPTurn:    true,
+	}
+	a.retain(c)
+	loc, no := a.LocalSession(contract.SessionRef{SessionKey: job, SessionID: &sid})
+	if no != nil {
+		t.Fatal(no)
+	}
+
+	// Step 10 was confirmed by the previous turn (lastConfirmedStep = 10).
+	last := 10
+	c.LastConfirmedStep = &last
+
+	// 1. During the turn: steps 11 and 12 have counters in the transcript, but
+	//    session/prompt has not returned (background task in flight).
+	writeTranscript(
+		`{"step_index":10,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-12-13T10:00:00Z","tool_calls":[],"input_tokens":1000,"cache_read_tokens":5000,"output_tokens":200}`,
+		`{"step_index":11,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-12-13T10:00:10Z","tool_calls":[{"name":"run_command"}],"input_tokens":1200,"cache_read_tokens":5200,"output_tokens":30}`,
+		`{"step_index":12,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-12-13T10:00:20Z","tool_calls":[],"input_tokens":1300,"cache_read_tokens":5400,"output_tokens":40}`,
+	)
+	tok, err := a.ReadTokens(loc)
+	if err != nil || tok == nil {
+		t.Fatalf("ReadTokens during background task: %+v %v", tok, err)
+	}
+	// confirmed (turn 1: 1000/200/5000/10) + steps 11+12 (2500/70/10600).
+	if tok.Input != 3500 || tok.Output != 270 || tok.CacheRead != 15600 || tok.CacheWrite != 10 {
+		t.Fatalf("in-flight tokens during background task: %+v", tok)
+	}
+
+	// 2. Monotonicity: a second read with the same transcript yields the same
+	//    totals (no decrease, no accumulation on re-read).
+	tok2, _ := a.ReadTokens(loc)
+	if tok2.Input != tok.Input || tok2.Output != tok.Output || tok2.CacheRead != tok.CacheRead {
+		t.Fatalf("non-monotone / re-accumulation: %+v then %+v", tok, tok2)
+	}
+
+	// 3. Reconciliation at the return of session/prompt: resp.Usage is the
+	//    turn's delta (input 2500 = steps 11+12 input, output 70 = steps output,
+	//    cache_read 10600, plus thoughtTokens 15 and cache_write 5 that the
+	//    transcript does not carry). After noteACPTokens: confirmed includes
+	//    resp.Usage, lastConfirmedStep = 12, and ReadTokens returns exactly
+	//    confirmed (no double count of steps 11/12).
+	a.noteACPTokens(c, &acpPromptUsage{
+		InputTokens:       2500,
+		OutputTokens:      70,
+		ThoughtTokens:     15,
+		CachedReadTokens:  10600,
+		CachedWriteTokens: 5,
+	})
+	a.mu.Lock()
+	confirmedInput := c.Tokens.Input
+	confirmedOutput := c.Tokens.Output
+	confirmedCacheRead := c.Tokens.CacheRead
+	confirmedCacheWrite := c.Tokens.CacheWrite
+	lcs := -1
+	if c.LastConfirmedStep != nil {
+		lcs = *c.LastConfirmedStep
+	}
+	a.mu.Unlock()
+	if lcs != 12 {
+		t.Fatalf("lastConfirmedStep after return: %d, want 12", lcs)
+	}
+	if confirmedInput != 3500 || confirmedOutput != 285 || confirmedCacheRead != 15600 || confirmedCacheWrite != 15 {
+		t.Fatalf("confirmed after return: input=%d output=%d cacheRead=%d cacheWrite=%d", confirmedInput, confirmedOutput, confirmedCacheRead, confirmedCacheWrite)
+	}
+	tok3, _ := a.ReadTokens(loc)
+	// Output = 200 (turn 1) + 70 (steps) + 15 (thought) = 285; CacheWrite = 10 + 5 = 15.
+	// No double count: input still 3500, cacheRead still 15600.
+	if tok3.Input != 3500 || tok3.Output != 285 || tok3.CacheRead != 15600 || tok3.CacheWrite != 15 {
+		t.Fatalf("after reconciliation (double counting?): %+v", tok3)
+	}
+
+	// 4. A following turn starts at step 13: its counters are added live on top
+	//    of the confirmed totals.
+	writeTranscript(
+		`{"step_index":12,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-12-13T10:00:20Z","tool_calls":[],"input_tokens":1300,"cache_read_tokens":5400,"output_tokens":40}`,
+		`{"step_index":13,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-12-13T10:01:00Z","tool_calls":[{"name":"run_command"}],"input_tokens":1400,"cache_read_tokens":5600,"output_tokens":50}`,
+	)
+	tok4, _ := a.ReadTokens(loc)
+	if tok4.Input != 4900 || tok4.Output != 335 || tok4.CacheRead != 21200 || tok4.CacheWrite != 15 {
+		t.Fatalf("next turn in flight: %+v", tok4)
+	}
+}
+
+func TestTranscriptStepTokensPure(t *testing.T) {
+	queue := strings.Join([]string{
+		`{"step_index":1,"type":"PLANNER_RESPONSE","input_tokens":100,"cache_read_tokens":500,"output_tokens":20}`,
+		`{"step_index":2,"type":"SYSTEM_MESSAGE"}`,
+		`{"step_index":3,"type":"PLANNER_RESPONSE","input_tokens":150,"cache_read_tokens":600,"output_tokens":30}`,
+		`not a json line`,
+		`{"step_index":3,"type":"PLANNER_RESPONSE","input_tokens":160,"cache_read_tokens":610,"output_tokens":31}`,
+	}, "\n")
+	steps, known := transcriptStepTokens(queue)
+	if !known || len(steps) != 2 {
+		t.Fatalf("steps=%v known=%v", steps, known)
+	}
+	// Last PLANNER_RESPONSE per step wins.
+	if steps[1].Input != 100 || steps[1].CacheRead != 500 || steps[1].Output != 20 {
+		t.Fatalf("step 1: %+v", steps[1])
+	}
+	if steps[3].Input != 160 || steps[3].CacheRead != 610 || steps[3].Output != 31 {
+		t.Fatalf("step 3 (last wins): %+v", steps[3])
+	}
+	if _, ok := steps[2]; ok {
+		t.Fatalf("step 2 SYSTEM_MESSAGE must not count")
+	}
+}
+
+// Pre-upgrade sessions (confirmed turns persisted, no confirmed step floor):
+// the historical transcript must not be re-counted as in flight. ReadTokens
+// falls back to the end of the last turn / last observed step, and
+// beginACPTurn persists stepBefore as the baseline floor for the next turn.
+func TestPreUpgradeBaselineNotRecounted(t *testing.T) {
+	a := trialAgent(t)
+	const (
+		job  = "gemini-1795000011-1"
+		conv = "c0ffee00-1111-2222-3333-444444444445"
+	)
+	path := a.transcriptPath(conv)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTranscript := func(lines ...string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	historical := []string{
+		`{"step_index":10,"source":"MODEL","type":"PLANNER_RESPONSE","input_tokens":900,"cache_read_tokens":4500,"output_tokens":180}`,
+		`{"step_index":11,"source":"MODEL","type":"PLANNER_RESPONSE","input_tokens":1000,"cache_read_tokens":5000,"output_tokens":200}`,
+	}
+
+	sid := int64(4411)
+	c := &conversation{
+		Key:          job,
+		Job:          job,
+		Conversation: conv,
+		SID:          sid,
+		Code:         "lat441b",
+		Tokens:       &geminiTokens{Input: 1000, Output: 200, CacheRead: 5000, CacheWrite: 10, Turns: 2},
+		// LastConfirmedStep == nil and TurnEndStep == nil: persisted before
+		// incremental reading existed.
+	}
+	a.retain(c)
+	loc, no := a.LocalSession(contract.SessionRef{SessionKey: job, SessionID: &sid})
+	if no != nil {
+		t.Fatal(no)
+	}
+
+	writeTranscript(historical...)
+	tok, err := a.ReadTokens(loc)
+	if err != nil || tok == nil {
+		t.Fatalf("ReadTokens pre-upgrade: %+v %v", tok, err)
+	}
+	if tok.Input != 1000 || tok.Output != 200 || tok.CacheRead != 5000 || tok.CacheWrite != 10 {
+		t.Fatalf("historical transcript re-counted: %+v", tok)
+	}
+
+	// The next turn baselines the floor at stepBefore (11) and persists it.
+	a.beginACPTurn(c, 1, false, nil, 11)
+	a.mu.Lock()
+	lcs := -1
+	if c.LastConfirmedStep != nil {
+		lcs = *c.LastConfirmedStep
+	}
+	a.mu.Unlock()
+	if lcs != 11 {
+		t.Fatalf("lastConfirmedStep after beginACPTurn: %d, want 11", lcs)
+	}
+	if raw, err := os.ReadFile(a.fileState); err != nil || !strings.Contains(string(raw), `"last_confirmed_step": 11`) {
+		t.Fatalf("baseline not persisted: err=%v state=%s", err, raw)
+	}
+
+	// Only the new step counts live on top of the confirmed totals.
+	writeTranscript(append(historical,
+		`{"step_index":12,"source":"MODEL","type":"PLANNER_RESPONSE","input_tokens":300,"cache_read_tokens":600,"output_tokens":30}`)...)
+	tok, _ = a.ReadTokens(loc)
+	if tok.Input != 1300 || tok.Output != 230 || tok.CacheRead != 5600 || tok.CacheWrite != 10 {
+		t.Fatalf("new step after baseline: %+v", tok)
+	}
+
+	// A fresh conversation (no confirmed turn) gets no baseline.
+	fresh := &conversation{Key: "fresh441", Job: "fresh441", Conversation: conv}
+	a.beginACPTurn(fresh, 2, true, nil, 11)
+	a.mu.Lock()
+	freshLCS := fresh.LastConfirmedStep
+	a.mu.Unlock()
+	if freshLCS != nil {
+		t.Fatalf("fresh conversation must not get a baseline, got %d", *freshLCS)
+	}
+}
+
+// ReadTokens is monotone across re-reads and loses nothing when a step falls
+// out of the 128 KiB read tail: steps are accumulated across reads, and
+// reportedFloor holds the totals if the transcript shrinks or a step is
+// rewritten with lower counters.
+func TestReadTokensMonotoneAcrossTruncatedTranscript(t *testing.T) {
+	a := trialAgent(t)
+	const (
+		job  = "gemini-1795000012-1"
+		conv = "c0ffee00-1111-2222-3333-444444444446"
+	)
+	path := a.transcriptPath(conv)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTranscript := func(lines ...string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step11 := `{"step_index":11,"source":"MODEL","type":"PLANNER_RESPONSE","input_tokens":100,"cache_read_tokens":500,"output_tokens":10}`
+	step12 := `{"step_index":12,"source":"MODEL","type":"PLANNER_RESPONSE","input_tokens":200,"cache_read_tokens":700,"output_tokens":20}`
+
+	sid := int64(4412)
+	c := &conversation{
+		Key:          job,
+		Job:          job,
+		Conversation: conv,
+		SID:          sid,
+		Code:         "lat441c",
+		Tokens:       &geminiTokens{Input: 1000, Output: 200, CacheRead: 5000, CacheWrite: 10, Turns: 1},
+		inACPTurn:    true,
+	}
+	a.retain(c)
+	loc, no := a.LocalSession(contract.SessionRef{SessionKey: job, SessionID: &sid})
+	if no != nil {
+		t.Fatal(no)
+	}
+	last := 10
+	c.LastConfirmedStep = &last
+
+	writeTranscript(step11)
+	tok, _ := a.ReadTokens(loc)
+	if tok.Input != 1100 || tok.Output != 210 || tok.CacheRead != 5500 {
+		t.Fatalf("step 11 in flight: %+v", tok)
+	}
+	// Re-reading the same transcript must not accumulate twice.
+	tok, _ = a.ReadTokens(loc)
+	if tok.Input != 1100 || tok.Output != 210 || tok.CacheRead != 5500 {
+		t.Fatalf("re-read accumulated twice: %+v", tok)
+	}
+
+	// Step 11 falls out of the read tail: the accumulator keeps it.
+	writeTranscript(step12)
+	tok, _ = a.ReadTokens(loc)
+	if tok.Input != 1300 || tok.Output != 230 || tok.CacheRead != 6200 {
+		t.Fatalf("step 11 lost when tail moved: %+v", tok)
+	}
+
+	// Truncated transcript: totals never decrease.
+	writeTranscript()
+	tok, _ = a.ReadTokens(loc)
+	if tok.Input != 1300 || tok.Output != 230 || tok.CacheRead != 6200 {
+		t.Fatalf("totals decreased after truncation: %+v", tok)
+	}
+
+	// A step rewritten with lower counters: reportedFloor holds.
+	writeTranscript(`{"step_index":12,"source":"MODEL","type":"PLANNER_RESPONSE","input_tokens":50,"cache_read_tokens":100,"output_tokens":5}`)
+	tok, _ = a.ReadTokens(loc)
+	if tok.Input != 1300 || tok.Output != 230 || tok.CacheRead != 6200 {
+		t.Fatalf("totals decreased after downward rewrite: %+v", tok)
+	}
+}

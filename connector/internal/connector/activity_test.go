@@ -11,6 +11,12 @@ func act(currentState string, tk *contract.Tokens) *SessionActivity {
 	return &SessionActivity{SessionID: int64(7), WithActivity: true, Activity: contract.Activity{State: currentState}, Tokens: tk}
 }
 
+func TestActivityTokensCadenceIs15Seconds(t *testing.T) {
+	if ActivityTokensS != 15.0 {
+		t.Fatalf("ActivityTokensS = %v, want 15.0", ActivityTokensS)
+	}
+}
+
 func TestActivityToSend(t *testing.T) {
 	t1 := &contract.Tokens{Input: 10, Output: 2}
 	t2 := &contract.Tokens{Input: 30, Output: 5}
@@ -25,8 +31,9 @@ func TestActivityToSend(t *testing.T) {
 		{"première fois", nil, act("inactif", nil), 0, true},
 		{"l'activité change : tout de suite", act("inactif", t1), act("travaille", t1), 1, true},
 		{"le détail change", act("attend", nil), &SessionActivity{WithActivity: true, Activity: contract.Activity{State: "attend", Detail: "dialog open"}}, 1, true},
-		{"tokens qui changent : pas avant une minute", act("travaille", t1), act("travaille", t2), 30, false},
-		{"tokens qui changent : après une minute", act("travaille", t1), act("travaille", t2), ActivityTokensS, true},
+		{"changing tokens: not before 15 s", act("travaille", t1), act("travaille", t2), 5, false},
+		{"changing tokens: at 15 s", act("travaille", t1), act("travaille", t2), ActivityTokensS, true},
+		{"changing tokens: just before 15 s", act("travaille", t1), act("travaille", t2), ActivityTokensS - 0.1, false},
 		{"premiers tokens", act("travaille", nil), act("travaille", t1), 1, true},
 		{"rien ne change", act("inactif", t1), act("inactif", &contract.Tokens{Input: 10, Output: 2}), 90, false},
 		{"rien ne change, rappel", act("inactif", t1), act("inactif", t1), RepeatS, true},

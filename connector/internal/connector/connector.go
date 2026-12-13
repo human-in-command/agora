@@ -60,10 +60,12 @@ const (
 	RepeatS         = 120.0
 	RestartS        = 60 * time.Second
 	MetricReminderS = 60.0
-	// changing tokens are sent again at most once a minute (the granularity
-	// of the timeline); a 404 from the activity route (older server)
-	// silences it for SilentActivityS.
-	ActivityTokensS      = 60.0
+	// changing tokens are sent again at most every 15 seconds (the
+	// cadence goal: the tokens reach the activity report at least every
+	// 15 s during long turns and background tasks). Immediate send on a
+	// change of state (idle <-> working) is kept; only the periodic
+	// report is 15 s instead of 60 s.
+	ActivityTokensS      = 15.0
 	SilentActivityS      = 600 * time.Second
 	MetricAbsThreshold   = 10_000.0
 	MetricShareThreshold = 0.02
