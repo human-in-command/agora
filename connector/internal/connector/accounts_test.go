@@ -112,3 +112,105 @@ func TestSharedReading(t *testing.T) {
 		t.Error("null d'Agora : plus rien ne retient")
 	}
 }
+
+type fakeTierProvider struct {
+	name     string
+	account  contract.LocalAccount
+	plan     string
+	quotaErr error
+}
+
+func (f *fakeTierProvider) Name() string  { return f.name }
+func (f *fakeTierProvider) Label() string { return f.name }
+func (f *fakeTierProvider) MachineAccounts() ([]contract.LocalAccount, error) {
+	return []contract.LocalAccount{f.account}, nil
+}
+func (f *fakeTierProvider) Identifier(contract.LocalAccount) string { return f.name + ":acct:1" }
+func (f *fakeTierProvider) ReadQuotas(contract.LocalAccount) (*contract.Quotas, error) {
+	if f.quotaErr != nil {
+		return nil, f.quotaErr
+	}
+	return &contract.Quotas{
+		Windows: []contract.Window{{Window: "5h", Utilization: 10}},
+		Plan:    f.plan,
+	}, nil
+}
+func (f *fakeTierProvider) ReadQuotasCondition(contract.LocalAccount) string { return "" }
+func (f *fakeTierProvider) AllMeans() map[string]contract.Means {
+	return map[string]contract.Means{CapQuota: {Via: "fake", Reliability: contract.Observed}}
+}
+
+func TestAccountsBillingTier(t *testing.T) {
+	cases := []struct {
+		name     string
+		acc      contract.LocalAccount
+		plan     string
+		quotaErr error
+		probe    bool
+		wantTier string
+	}{
+		{
+			name:     "explicit free tier sent even on probe",
+			acc:      contract.LocalAccount{Provider: "opencode", Label: "OpenCode Zen", Type: "subscription", BillingTier: "free"},
+			probe:    true,
+			wantTier: "free",
+		},
+		{
+			name:     "local account type resolves to local",
+			acc:      contract.LocalAccount{Provider: "local-llm", Label: "Local GPU", Type: "local"},
+			probe:    true,
+			wantTier: "local",
+		},
+		{
+			name:     "free plan in account conf auto-detects free even when quota read fails",
+			acc:      contract.LocalAccount{Provider: "openai", Label: "OpenAI (ChatGPT Free)", Type: "subscription", Conf: map[string]any{"plan": "free"}},
+			quotaErr: &contract.Failure{Reason: "no recent Codex session rate limit reported"},
+			wantTier: "free",
+		},
+		{
+			name:     "trial plan from ReadQuotas auto-detects free",
+			acc:      contract.LocalAccount{Provider: "mistral", Label: "Mistral", Type: "subscription"},
+			plan:     "trial",
+			wantTier: "free",
+		},
+		{
+			name:     "free plan from ReadQuotas auto-detects free",
+			acc:      contract.LocalAccount{Provider: "openai", Label: "OpenAI", Type: "subscription"},
+			plan:     "free",
+			wantTier: "free",
+		},
+		{
+			name:     "explicit paid tier takes precedence over free plan",
+			acc:      contract.LocalAccount{Provider: "anthropic", Label: "Claude", Type: "subscription", BillingTier: "paid"},
+			plan:     "free",
+			wantTier: "paid",
+		},
+		{
+			name:     "paid plan without explicit tier omits billing_tier",
+			acc:      contract.LocalAccount{Provider: "openai", Label: "OpenAI (ChatGPT Plus)", Type: "subscription", Conf: map[string]any{"plan": "plus"}},
+			plan:     "plus",
+			wantTier: "",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &fakeTierProvider{name: tc.acc.Provider, account: tc.acc, plan: tc.plan, quotaErr: tc.quotaErr}
+			c := &Connector{QuotasS: 600, Providers: []contract.Provider{p}}
+			items, _, _ := c.itemsAndKeys(true, tc.probe)
+			if len(items) != 1 {
+				t.Fatalf("got %d items, want 1", len(items))
+			}
+			if tc.wantTier == "" {
+				if items[0].Has("billing_tier") {
+					t.Fatalf("billing_tier should be omitted when unclassified, got %v", items[0].Get("billing_tier"))
+				}
+				return
+			}
+			got := pyjson.Str(items[0].Get("billing_tier"))
+			if got != tc.wantTier {
+				t.Fatalf("billing_tier = %q, want %q (item=%s)", got, tc.wantTier, pyjson.Dumps(items[0], -1))
+			}
+		})
+	}
+}

@@ -832,10 +832,10 @@ function renderLocal(item) {
 }
 
 /**
- * A connected account no window measures, folded (chip) or unfolded (card): its name and a
- * discreet "not measured", with no status dot, gauge, percentage nor reset — nothing invented.
- * There is no detail to open: the entry is a link to the Subscriptions screen, where its
- * marks, its levels and its suspension are set. Following the link closes an open sheet.
+ * A connected account no window measures, folded (chip) or unfolded (card): its name alone
+ * under a dashed border, with no status dot, gauge, percentage, reset or repeated "not
+ * measured" label — the full explanation stays in its hover tooltip, screen-reader label and
+ * on the Subscriptions screen. Following the link closes an open sheet.
  */
 function renderUnmeasured(item) {
   return h('a', {
@@ -850,7 +850,7 @@ function renderUnmeasured(item) {
     },
   },
   h('span', { class: folded ? 'pl-chip-name' : 'pl-name', text: item.name }),
-  h('span', { class: folded ? 'pl-chip-extra' : 'pl-unmeasured', text: tp('forfaits.unmeasured_tag') }));
+  h('span', { class: 'pl-sr', text: ` — ${tp('forfaits.unmeasured_tag')}` }));
 }
 
 /**
@@ -873,9 +873,9 @@ function renderRibbon(el, ordered, nowMs) {
   let activeItem = null;
   let separatedBackup = false;
   let separatedManual = false;
-  // The group marks ("Backup", "Manual") share out the measured accounts in play. What
-  // nothing measures takes part in neither, like a suspended provider: it comes after both.
-  const inGroup = (i) => !i.suspended && !i.unmeasured;
+  // Tier ("Local", "Free", "Paid") and group ("Backup", "Manual") marks cover every active
+  // account in play, measured or unmeasured; only suspended providers stay outside, last.
+  const inGroup = (i) => !i.suspended;
   const hasPrimary = ordered.some((i) => inGroup(i) && !i.backup && !i.manualOnly);
   const hasNonManual = ordered.some((i) => inGroup(i) && !i.manualOnly);
   const primaryTiers = new Set(

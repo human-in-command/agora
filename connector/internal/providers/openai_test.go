@@ -73,7 +73,7 @@ func TestOpenAIMachineAccounts(t *testing.T) {
 		t.Fatalf("auth.json: %+v %v", accs, err)
 	}
 	a := accs[0]
-	if a.Provider != "openai" || a.Label != "OpenAI (ChatGPT Free)" || len(a.Tools) != 1 || a.Tools[0] != "codex" {
+	if a.Provider != "openai" || a.Label != "OpenAI (ChatGPT Free)" || a.BillingTier != "free" || len(a.Tools) != 1 || a.Tools[0] != "codex" {
 		t.Fatalf("unexpected account: %+v", a)
 	}
 	if o.Identifier(a) != "openai:account:acct9" {

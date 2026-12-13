@@ -266,3 +266,42 @@ func TestLevelsPanelModels(t *testing.T) {
 		t.Errorf("models = %+v, want 5", got)
 	}
 }
+
+func TestLevelsPanelModelsNoMultiAccountLeakage(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 10, "google": 10, "zai": 10})
+	opencodeID := int64(101)
+	openrouterID := int64(102)
+	localID := int64(103)
+	b.toolAccounts = append(b.toolAccounts,
+		domain.ToolAccount{ID: opencodeID, Provider: "opencode", Label: "OpenCode Zen", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+		domain.ToolAccount{ID: openrouterID, Provider: "openrouter", Label: "OpenRouter", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+		domain.ToolAccount{ID: localID, Provider: "local-llm", Label: "Local GPU", Type: domain.AccountTypeLocal, BillingTier: domain.BillingTierLocal},
+	)
+	inst := domain.Installation{
+		Tool:          "opencode",
+		ToolAccountID: &opencodeID,
+		// Union of all accounts' models as reported on the installation capabilities.
+		Capabilities: []byte(`{"models":["opencode/big-pickle","openrouter/qwen-free","local-llm/qwen-32b"]}`),
+		Accounts: []domain.InstallationAccount{
+			{ToolAccountID: opencodeID, Models: []byte(`["opencode/big-pickle"]`)},
+			{ToolAccountID: openrouterID, Models: []byte(`["openrouter/qwen-free"]`)},
+			{ToolAccountID: localID, Models: []byte(`["local-llm/qwen-32b"]`)},
+		},
+	}
+
+	models := b.panelModels([]domain.Installation{inst})
+	byProv := map[string][]string{}
+	for _, m := range models {
+		byProv[m.Provider] = append(byProv[m.Provider], m.Model)
+	}
+	if !slices.Equal(byProv["opencode"], []string{"big-pickle"}) {
+		t.Fatalf("opencode models = %v, want only [big-pickle] (no leakage from secondary accounts)", byProv["opencode"])
+	}
+	if !slices.Equal(byProv["openrouter"], []string{"openrouter/qwen-free"}) {
+		t.Fatalf("openrouter models = %v, want [openrouter/qwen-free]", byProv["openrouter"])
+	}
+	if !slices.Equal(byProv["local-llm"], []string{"local-llm/qwen-32b"}) {
+		t.Fatalf("local-llm models = %v, want [local-llm/qwen-32b]", byProv["local-llm"])
+	}
+}

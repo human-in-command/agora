@@ -103,6 +103,7 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 					add(domain.AvailableModel{Tool: tool, Account: prov}, id, id)
 				}
 			}
+			continue
 		}
 		prov := domain.InstallationProvider(inst, b.toolAccounts)
 		if prov == "" {

@@ -229,10 +229,10 @@ export function blockState(cs, now) {
   const stale = ageS != null && ageS > STALE_S;
   const carrier = cs.find((c) => (c.quotas || []).includes(fresh));
   const rawCause = carrier ? accountCause(carrier, stale) : null;
-  const cause = shortCause(rawCause);
-  const causeDetail = rawCause && CODEX_NO_RECENT_RATE_LIMIT_RE.test(String(rawCause).trim())
-    ? localizeCause(rawCause) : cause;
-  return { ageS, perimee: stale, cause, causeDetail, degrade: stale || cause != null };
+  const isCodexNoRecent = !!rawCause && CODEX_NO_RECENT_RATE_LIMIT_RE.test(String(rawCause).trim());
+  const cause = isCodexNoRecent ? null : shortCause(rawCause);
+  const causeDetail = isCodexNoRecent ? localizeCause(rawCause) : cause;
+  return { ageS, perimee: stale, cause, causeDetail, degrade: stale || cause != null || causeDetail != null };
 }
 
 // -- the trend -----------------------------------------------------------------------
@@ -720,11 +720,11 @@ export function bareSuspendedEntry(cs, name) {
 }
 
 /**
- * The bare ribbon entry of a provider no window measures: just its name and the fact that
- * nothing measured it — no gauge, no percentage — placed after the measured accounts and
- * before the suspended ones. Returns null when the provider is suspended (the struck-through
- * entry says it instead) or when it has a quota window to show (the measured entry is drawn
- * instead). `manualOnly`: read like the measured entries do.
+ * The bare ribbon entry of a provider no window measures: just its name (with the full
+ * explanation in its tooltip and on Subscriptions) — no gauge, no percentage — placed inside
+ * its actual `Local -> Free -> Paid` billing tier (or explicit backup / manual-only group).
+ * Returns null when the provider is suspended (the struck-through entry says it instead) or
+ * when it has a quota window to show (the measured entry is drawn instead).
  */
 export function bareUnmeasuredEntry(cs, name, manualOnlyProviders) {
   if (!Array.isArray(cs) || !cs.length || isSuspendedProvider(cs)) return null;
@@ -733,6 +733,8 @@ export function bareUnmeasuredEntry(cs, name, manualOnlyProviders) {
     provider: cs[0].provider,
     name,
     unmeasured: true,
+    billingTier: providerBillingTier(cs),
+    backup: isBackupProvider(cs),
     manualOnly: isManualOnlyProvider(cs, manualOnlyProviders),
     tokens7d: 0,
     cs,
@@ -985,8 +987,7 @@ export function mostCriticalQuota(shown, nowMs = null, stale = false) {
 }
 
 function importanceGroup(entry) {
-  if (entry && entry.suspended) return 6;
-  if (entry && entry.unmeasured) return 5;
+  if (entry && entry.suspended) return 5;
   if (entry && entry.manualOnly) return 4;
   if (entry && entry.backup) return 3;
   const tier = String((entry && entry.billingTier) || 'paid').trim().toLowerCase();
@@ -995,10 +996,11 @@ function importanceGroup(entry) {
 
 /**
  * Orders providers by importance rather than urgency:
- * 1. Primary measured accounts following the `Local -> Free -> Paid` billing hierarchy,
- *    then explicitly flagged backup accounts, then manual-only accounts, then accounts no
- *    window measures, then suspended accounts last;
- * 2. Within each group, highest 7-day token usage first (the plans carrying the work);
+ * 1. Primary accounts (measured and unmeasured) following the `Local -> Free -> Paid`
+ *    billing hierarchy, then explicitly flagged backup accounts, then manual-only accounts,
+ *    then suspended accounts last;
+ * 2. Within each group, measured accounts precede unmeasured ones, then highest 7-day token
+ *    usage first (the plans carrying the work);
  * 3. Tie-breakers: highest utilization when no usage is tracked, then alphabetical name.
  * Returns a new sorted array without mutating `entries`.
  */
@@ -1007,6 +1009,9 @@ export function orderProvidersByImportance(entries) {
     const ga = importanceGroup(a);
     const gb = importanceGroup(b);
     if (ga !== gb) return ga - gb;
+    const ua = a.unmeasured ? 1 : 0;
+    const ub = b.unmeasured ? 1 : 0;
+    if (ua !== ub) return ua - ub;
     const ta = Number(a.tokens7d || 0);
     const tb = Number(b.tokens7d || 0);
     if (ta !== tb) return tb - ta;
