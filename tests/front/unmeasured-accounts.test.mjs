@@ -184,13 +184,15 @@ test('orderProvidersByImportance: unmeasured accounts sit in their Free/Paid tie
 
 test('the ribbon draws the unmeasured account as a compact link to Subscriptions without repeating "not measured" inline', () => {
   const plans = readFileSync(STATIC + 'js/plans.js', 'utf8');
+  const plansTiles = readFileSync(STATIC + 'js/plans-tiles.js', 'utf8');
   // a provider without a window: struck through when suspended, else the sober entry
   assert.match(plans, /import \{[^}]*\bbareUnmeasuredEntry\b[^}]*\} from '\.\/plan-metering\.js'/);
   assert.match(plans, /bareSuspendedEntry\(cs, displayName\(cs\[0\]\)\)/);
   assert.match(plans, /bareUnmeasuredEntry\(cs, displayName\(cs\[0\]\), manualOnlyIds\)/);
-  assert.match(plans, /: item\.unmeasured \? renderUnmeasured\(item\)/);
-  const start = plans.indexOf('function renderUnmeasured(');
-  const fn = plans.slice(start, plans.indexOf('\nfunction ', start + 1));
+  assert.match(plans, /: item\.unmeasured \? renderUnmeasured\(item,/);
+  const start = plansTiles.indexOf('export function renderUnmeasured(');
+  const nextFn = plansTiles.indexOf('\nexport function ', start + 1);
+  const fn = plansTiles.slice(start, nextFn === -1 ? undefined : nextFn);
   assert.ok(start > 0 && fn.length < 2000, 'renderUnmeasured found and bounded');
   // folded or unfolded alike; a link, since there is no detail to open
   assert.match(fn, /class: `\$\{folded \? 'pl-chip' : 'pl-card'\} is-unmeasured`/);

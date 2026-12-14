@@ -135,7 +135,8 @@ test('windowLengthRank orders 5h < day < week < cycle/month', () => {
 });
 
 test('plans.js and plans-ribbon.css wire dual-track ribbon, compact chip alert, and Primary/Secondary popover', () => {
-  const plans = readFileSync(new URL('../../web/js/plans.js', import.meta.url), 'utf8');
+  const plans = ['plans.js', 'plans-tiles.js', 'plans-popover.js']
+    .map((f) => readFileSync(new URL(`../../web/js/${f}`, import.meta.url), 'utf8')).join('\n');
   const css = readFileSync(new URL('../../web/css/plans-ribbon.css', import.meta.url), 'utf8');
 
   assert.match(plans, /\bpartitionProviderQuotas\b/);

@@ -150,7 +150,8 @@ test('dayCurveHeading leads with percentage and keeps raw count as detail (FR & 
 });
 
 test('plans.js and subscriptions.js format request quotas generically via quotaDisplay', () => {
-  const plansSrc = readFileSync(new URL('../../web/js/plans.js', import.meta.url), 'utf8');
+  const plansSrc = ['plans.js', 'plans-tiles.js', 'plans-popover.js']
+    .map((f) => readFileSync(new URL(`../../web/js/${f}`, import.meta.url), 'utf8')).join('\n');
   const subsSrc = readFileSync(new URL('../../web/js/subscriptions.js', import.meta.url), 'utf8');
 
   assert.doesNotMatch(plansSrc, /isFreeRequests/);
