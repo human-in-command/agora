@@ -13,24 +13,27 @@ import (
 
 type sessionSupportStubRepo struct {
 	ports.SessionRepository
-	guestMeta      []ports.GuestMessageMetaRow
-	guestMetaErr   error
-	outages        []ports.ActiveToolOutageRow
-	outagesErr     error
-	spawnParams    []ports.SessionLaunchParamsRow
-	spawnParamsErr error
-	openSessions   []ports.CandidateOpenSessionRow
-	openErr        error
-	idleAgents     []ports.CandidateIdleAgentRow
-	idleErr        error
-	ownerUserID    int64
-	ownerErr       error
-	servedWelcome  ports.ServedWelcomeRow
-	servedErr      error
+	guestMeta       []ports.GuestMessageMetaRow
+	guestMetaErr    error
+	outages         []ports.ActiveToolOutageRow
+	outagesErr      error
+	spawnParams     []ports.SessionLaunchParamsRow
+	spawnParamsErr  error
+	openSessions    []ports.CandidateOpenSessionRow
+	openErr         error
+	idleAgents      []ports.CandidateIdleAgentRow
+	idleErr         error
+	ownerUserID     int64
+	ownerErr        error
+	servedWelcome   ports.ServedWelcomeRow
+	servedErr       error
+	userDisplayName string
+	userDisplayErr  error
 
-	guestMetaCalled   bool
-	outagesCalled     bool
-	spawnParamsCalled bool
+	guestMetaCalled       bool
+	outagesCalled         bool
+	spawnParamsCalled     bool
+	userDisplayNameCalled bool
 }
 
 var _ ports.SessionSupportRepository = (*sessionSupportStubRepo)(nil)
@@ -47,6 +50,14 @@ func (r *sessionSupportStubRepo) GetServedWelcome(context.Context, int64) (ports
 		return ports.ServedWelcomeRow{}, r.servedErr
 	}
 	return r.servedWelcome, nil
+}
+
+func (r *sessionSupportStubRepo) GetUserDisplayName(context.Context, int64) (string, error) {
+	r.userDisplayNameCalled = true
+	if r.userDisplayErr != nil {
+		return "", r.userDisplayErr
+	}
+	return r.userDisplayName, nil
 }
 
 func (r *sessionSupportStubRepo) ListGuestMessageMeta(context.Context, []int64) ([]ports.GuestMessageMetaRow, error) {
@@ -244,5 +255,27 @@ func TestGetServedWelcomeAuthzAndSuccess(t *testing.T) {
 	got, err := svc.GetServedWelcome(ctx, domain.Actor{Kind: domain.ActorSession, SessionID: 55}, 55)
 	if err != nil || got.SessionID != 55 || got.Tool != "codex" {
 		t.Fatalf("unexpected GetServedWelcome result: got=%+v err=%v", got, err)
+	}
+}
+
+func TestGetUserDisplayNameGuardsAndPassThrough(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	emptyRepo := &sessionSupportStubRepo{userDisplayName: "Alice"}
+	emptySvc := NewSessionService(nil, emptyRepo, nil, nil, "test")
+	if name, err := emptySvc.GetUserDisplayName(ctx, 0); err != nil || name != "" || emptyRepo.userDisplayNameCalled {
+		t.Fatalf("expected userID<=0 to skip repo, got name=%q err=%v called=%v", name, err, emptyRepo.userDisplayNameCalled)
+	}
+
+	got, err := emptySvc.GetUserDisplayName(ctx, 7)
+	if err != nil || got != "Alice" || !emptyRepo.userDisplayNameCalled {
+		t.Fatalf("expected Alice, got name=%q err=%v called=%v", got, err, emptyRepo.userDisplayNameCalled)
+	}
+
+	errBoom := errors.New("boom")
+	errSvc := NewSessionService(nil, &sessionSupportStubRepo{userDisplayErr: errBoom}, nil, nil, "test")
+	if _, err := errSvc.GetUserDisplayName(ctx, 7); !errors.Is(err, errBoom) {
+		t.Fatalf("expected boom error, got %v", err)
 	}
 }

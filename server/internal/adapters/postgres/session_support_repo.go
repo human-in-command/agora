@@ -233,3 +233,17 @@ func (r *SessionRepo) GetServedWelcome(ctx context.Context, sessionID int64) (po
 	}
 	return row, nil
 }
+
+// GetUserDisplayName returns the user's non-empty display name or login, or "" if absent.
+func (r *SessionRepo) GetUserDisplayName(ctx context.Context, userID int64) (string, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var name string
+	err := q.QueryRow(ctx, `SELECT COALESCE(NULLIF(display_name, ''), login) FROM users WHERE id = $1`, userID).Scan(&name)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", nil
+		}
+		return "", fmt.Errorf("query user %d display name: %w", userID, err)
+	}
+	return name, nil
+}

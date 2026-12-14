@@ -29,3 +29,6 @@ func (r *f1StubSessionRepo) GetSessionOwnerUserID(context.Context, int64) (int64
 func (r *f1StubSessionRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
 	return ports.ServedWelcomeRow{}, nil
 }
+func (r *f1StubSessionRepo) GetUserDisplayName(context.Context, int64) (string, error) {
+	return "", nil
+}

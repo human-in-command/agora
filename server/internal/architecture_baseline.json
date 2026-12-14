@@ -109,7 +109,7 @@
     "server/internal/adapters/httpapi/handlers_orchestration.go": 4,
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": 54,
     "server/internal/adapters/httpapi/handlers_passkeys.go": 11,
-    "server/internal/adapters/httpapi/handlers_projects.go": 1,
+    "server/internal/adapters/httpapi/handlers_projects.go": 0,
     "server/internal/adapters/httpapi/handlers_spaces.go": 0,
     "server/internal/adapters/httpapi/handlers_ui.go": 48,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 55,
@@ -128,7 +128,6 @@
     "server/internal/adapters/httpapi/permission_wait_ui.go": 2,
     "server/internal/adapters/httpapi/permissions_ui.go": 0,
     "server/internal/adapters/httpapi/presence.go": 3,
-    "server/internal/adapters/httpapi/projects_parity.go": 9,
     "server/internal/adapters/httpapi/public_name_cache.go": 0,
     "server/internal/adapters/httpapi/quota_forecast.go": 1,
     "server/internal/adapters/httpapi/refs_resolve.go": 1,
@@ -152,7 +151,7 @@
     "server/internal/adapters/httpapi/ui_overview_sharing.go": 4,
     "server/internal/adapters/httpapi/ui_parity.go": 34
   },
-  "httpapi_sql_total": 497,
+  "httpapi_sql_total": 487,
   "large_files": {
     "connector/cmd/agora/connector.go": 1002,
     "connector/cmd/agora/main.go": 686,
@@ -193,7 +192,7 @@
     "server/internal/adapters/httpapi/handlers_orchestration.go": 2721,
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": 2854,
     "server/internal/adapters/httpapi/handlers_passkeys.go": 1129,
-    "server/internal/adapters/httpapi/handlers_projects.go": 1351,
+    "server/internal/adapters/httpapi/handlers_projects.go": 1348,
     "server/internal/adapters/httpapi/handlers_ui.go": 3589,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 1890,
     "server/internal/adapters/httpapi/handlers_ui_parity_o6.go": 1570,
@@ -241,7 +240,6 @@
     "server/internal/adapters/httpapi/events_parity.go",
     "server/internal/adapters/httpapi/handlers_parity_gaps.go",
     "server/internal/adapters/httpapi/handlers_ui_parity_o6.go",
-    "server/internal/adapters/httpapi/projects_parity.go",
     "server/internal/adapters/httpapi/thread_parity.go",
     "server/internal/adapters/httpapi/ui_parity.go",
     "server/internal/ports/repositories_wave3.go"

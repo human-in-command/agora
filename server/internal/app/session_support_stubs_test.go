@@ -42,6 +42,9 @@ func (m *welcomeMockSessionRepo) GetSessionOwnerUserID(context.Context, int64) (
 func (m *welcomeMockSessionRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
 	return ports.ServedWelcomeRow{}, nil
 }
+func (m *welcomeMockSessionRepo) GetUserDisplayName(context.Context, int64) (string, error) {
+	return "", nil
+}
 
 // --- *lot1aSessionRepo ---
 
@@ -65,6 +68,9 @@ func (r *lot1aSessionRepo) GetSessionOwnerUserID(context.Context, int64) (int64,
 }
 func (r *lot1aSessionRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
 	return ports.ServedWelcomeRow{}, nil
+}
+func (r *lot1aSessionRepo) GetUserDisplayName(context.Context, int64) (string, error) {
+	return "", nil
 }
 
 // --- *sessionRefStubRepo ---
@@ -90,6 +96,9 @@ func (r *sessionRefStubRepo) GetSessionOwnerUserID(context.Context, int64) (int6
 func (r *sessionRefStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
 	return ports.ServedWelcomeRow{}, nil
 }
+func (r *sessionRefStubRepo) GetUserDisplayName(context.Context, int64) (string, error) {
+	return "", nil
+}
 
 // --- *stubSessionRepo ---
 
@@ -113,6 +122,9 @@ func (r *stubSessionRepo) GetSessionOwnerUserID(context.Context, int64) (int64, 
 }
 func (r *stubSessionRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
 	return ports.ServedWelcomeRow{}, nil
+}
+func (r *stubSessionRepo) GetUserDisplayName(context.Context, int64) (string, error) {
+	return "", nil
 }
 
 // --- *turnFailureSessions ---
@@ -138,6 +150,9 @@ func (r *turnFailureSessions) GetSessionOwnerUserID(context.Context, int64) (int
 func (r *turnFailureSessions) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
 	return ports.ServedWelcomeRow{}, nil
 }
+func (r *turnFailureSessions) GetUserDisplayName(context.Context, int64) (string, error) {
+	return "", nil
+}
 
 // --- *sessionCapsStubRepo ---
 
@@ -161,6 +176,9 @@ func (r *sessionCapsStubRepo) GetSessionOwnerUserID(context.Context, int64) (int
 }
 func (r *sessionCapsStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
 	return ports.ServedWelcomeRow{}, nil
+}
+func (r *sessionCapsStubRepo) GetUserDisplayName(context.Context, int64) (string, error) {
+	return "", nil
 }
 
 // --- *sessionActivityStubRepo ---
@@ -186,6 +204,9 @@ func (r *sessionActivityStubRepo) GetSessionOwnerUserID(context.Context, int64) 
 func (r *sessionActivityStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
 	return ports.ServedWelcomeRow{}, nil
 }
+func (r *sessionActivityStubRepo) GetUserDisplayName(context.Context, int64) (string, error) {
+	return "", nil
+}
 
 // --- *sessionUsageStubRepo ---
 
@@ -209,6 +230,9 @@ func (r *sessionUsageStubRepo) GetSessionOwnerUserID(context.Context, int64) (in
 }
 func (r *sessionUsageStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
 	return ports.ServedWelcomeRow{}, nil
+}
+func (r *sessionUsageStubRepo) GetUserDisplayName(context.Context, int64) (string, error) {
+	return "", nil
 }
 
 // --- *sessionPulseStubRepo ---
@@ -234,6 +258,9 @@ func (r *sessionPulseStubRepo) GetSessionOwnerUserID(context.Context, int64) (in
 func (r *sessionPulseStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
 	return ports.ServedWelcomeRow{}, nil
 }
+func (r *sessionPulseStubRepo) GetUserDisplayName(context.Context, int64) (string, error) {
+	return "", nil
+}
 
 // --- *sessionUIListStubRepo ---
 
@@ -257,4 +284,7 @@ func (r *sessionUIListStubRepo) GetSessionOwnerUserID(context.Context, int64) (i
 }
 func (r *sessionUIListStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
 	return ports.ServedWelcomeRow{}, nil
+}
+func (r *sessionUIListStubRepo) GetUserDisplayName(context.Context, int64) (string, error) {
+	return "", nil
 }

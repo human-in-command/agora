@@ -80,4 +80,5 @@ type SessionSupportRepository interface {
 	ListCandidateIdleAgents(ctx context.Context, ownerUserID, threadID int64) ([]CandidateIdleAgentRow, error)
 	GetSessionOwnerUserID(ctx context.Context, sessionID int64) (int64, error)
 	GetServedWelcome(ctx context.Context, sessionID int64) (ServedWelcomeRow, error)
+	GetUserDisplayName(ctx context.Context, userID int64) (string, error)
 }
