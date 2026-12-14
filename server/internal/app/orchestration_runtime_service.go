@@ -3867,13 +3867,15 @@ func (s *OrchestrationService) TerminateLaunchAction(ctx context.Context, actor 
 		)
 	}
 
-	// If the launched session already declared itself, terminate that session directly.
+	// If the launched session already declared itself, terminate the active
+	// session currently holding its handoff lineage (or the original session if
+	// it is still active or nothing remains active in the lineage).
 	if len(act.Result) > 0 {
 		var resMap map[string]any
 		if json.Unmarshal(act.Result, &resMap) == nil {
 			if rawSID, ok := resMap["session_id"]; ok {
 				if f, ok := rawSID.(float64); ok && int64(f) > 0 {
-					sid := int64(f)
+					sid := s.resolveActiveLineageTarget(ctx, int64(f))
 					termAct, err := s.TerminateSession(ctx, actor, sid, reason)
 					return termAct, &sid, err
 				}
@@ -3892,7 +3894,11 @@ func (s *OrchestrationService) TerminateLaunchAction(ctx context.Context, actor 
 			}
 		}
 	}
-	if !domain.CanTerminateSession(actor, 0, ownerMachID, lineage, act.RequesterSessionID) {
+	var launchRequesters []int64
+	if act.RequesterSessionID != nil && *act.RequesterSessionID > 0 {
+		launchRequesters = []int64{*act.RequesterSessionID}
+	}
+	if !domain.CanTerminateSession(actor, 0, ownerMachID, lineage, launchRequesters) {
 		return domain.Action{}, nil, domain.Forbidden(
 			domain.CodeNotLauncher,
 			fmt.Sprintf("Launch action %d can only be terminated by its owner/operator or by the session that initiated it.", act.ID),
@@ -3986,6 +3992,45 @@ func (s *OrchestrationService) TerminateLaunchAction(ctx context.Context, actor 
 		})
 	}
 	return created, nil, nil
+}
+
+// resolveActiveLineageTarget resolves an already-ended session spawned by a
+// launch action to the active successor currently holding its handoff lineage.
+func (s *OrchestrationService) resolveActiveLineageTarget(ctx context.Context, originSID int64) int64 {
+	if s.sessions == nil || originSID <= 0 {
+		return originSID
+	}
+	sess, err := s.sessions.GetSessionByID(ctx, originSID)
+	if err != nil || sess.EndedAt == nil {
+		return originSID
+	}
+	authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository)
+	if !ok {
+		return originSID
+	}
+	lineage, err := authzRepo.GetSessionLineage(ctx, originSID)
+	if err != nil || len(lineage) == 0 {
+		return originSID
+	}
+	members := make([]domain.SessionLineageMember, 0, len(lineage))
+	for _, id := range lineage {
+		if id <= 0 {
+			continue
+		}
+		if id == originSID {
+			members = append(members, domain.SessionLineageMember{ID: id, EndedAt: sess.EndedAt})
+			continue
+		}
+		mSess, mErr := s.sessions.GetSessionByID(ctx, id)
+		if mErr != nil {
+			continue
+		}
+		members = append(members, domain.SessionLineageMember{ID: mSess.ID, EndedAt: mSess.EndedAt})
+	}
+	if activeID, found := domain.ResolveActiveLineageSession(originSID, members); found {
+		return activeID
+	}
+	return originSID
 }
 
 // SetSessionEffort dispatches an effort action to the session's connector. The

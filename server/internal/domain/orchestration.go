@@ -1655,8 +1655,8 @@ type SessionTerminationState struct {
 // targetSessionID, which runs on targetMachineID (ownership is verified
 // separately). Operators are allowed, and a machine on its own sessions; agent
 // sessions may only terminate themselves (or a session in their handoff
-// lineage) or sessions spawned by their lineage.
-func CanTerminateSession(actor Actor, targetSessionID, targetMachineID int64, lineage []int64, launchRequesterSessionID *int64) bool {
+// lineage) or sessions whose handoff lineage was spawned by their lineage.
+func CanTerminateSession(actor Actor, targetSessionID, targetMachineID int64, actorLineage []int64, targetLaunchRequesters []int64) bool {
 	if actor.Kind == ActorOperator {
 		return true
 	}
@@ -1666,9 +1666,9 @@ func CanTerminateSession(actor Actor, targetSessionID, targetMachineID int64, li
 	if actor.Kind != ActorSession || actor.SessionID <= 0 {
 		return false
 	}
-	inLineage := make(map[int64]bool, len(lineage)+1)
+	inLineage := make(map[int64]bool, len(actorLineage)+1)
 	inLineage[actor.SessionID] = true
-	for _, id := range lineage {
+	for _, id := range actorLineage {
 		if id > 0 {
 			inLineage[id] = true
 		}
@@ -1676,10 +1676,49 @@ func CanTerminateSession(actor Actor, targetSessionID, targetMachineID int64, li
 	if inLineage[targetSessionID] {
 		return true
 	}
-	if launchRequesterSessionID != nil && *launchRequesterSessionID > 0 && inLineage[*launchRequesterSessionID] {
-		return true
+	for _, reqID := range targetLaunchRequesters {
+		if reqID > 0 && inLineage[reqID] {
+			return true
+		}
 	}
 	return false
+}
+
+// SessionLineageMember describes a session inside a handoff lineage for
+// resolving the currently active holder of a launch action.
+type SessionLineageMember struct {
+	ID      int64
+	EndedAt *time.Time
+}
+
+// ResolveActiveLineageSession returns the active (non-ended) session currently
+// holding the handoff lineage starting from originSessionID. If originSessionID
+// itself is still active it is returned; otherwise the most recent active
+// successor in the lineage is returned. Returns (0, false) when every session
+// in the lineage has ended.
+func ResolveActiveLineageSession(originSessionID int64, members []SessionLineageMember) (int64, bool) {
+	var bestSuccessor int64
+	var bestOther int64
+	for _, m := range members {
+		if m.ID <= 0 || m.EndedAt != nil {
+			continue
+		}
+		if m.ID == originSessionID {
+			return m.ID, true
+		}
+		if m.ID > originSessionID && m.ID > bestSuccessor {
+			bestSuccessor = m.ID
+		} else if m.ID > bestOther {
+			bestOther = m.ID
+		}
+	}
+	if bestSuccessor > 0 {
+		return bestSuccessor, true
+	}
+	if bestOther > 0 {
+		return bestOther, true
+	}
+	return 0, false
 }
 
 // IsSessionProcessDead reports whether a session's underlying process is dead
