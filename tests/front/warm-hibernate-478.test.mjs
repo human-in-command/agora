@@ -217,7 +217,7 @@ test('service worker, UI controllers, and CSS tokens wire warm hibernation clean
   assert.match(ah, /warm_hibernate_fallback_requests/);
   assert.match(ah, /warm_hibernate_fallback_tokens/);
 
-  const sess = readFileSync(web('js/sessions.js'), 'utf8');
+  const sess = [readFileSync(web('js/sessions.js'), 'utf8'), readFileSync(web('js/sessions-tables.js'), 'utf8')].join('\n');
   assert.match(sess, /splitSessionTabs/);
   assert.match(sess, /hibernatedTable/);
   assert.match(sess, /ss-hib-badge/);
