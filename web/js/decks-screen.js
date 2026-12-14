@@ -114,26 +114,29 @@ import { lengthWarning } from './composer.js';
 import { ACK_MS, filterBanner, summary, currentBlock, readBlock, drafts, hiddenDrafts,
   remarkListPath, remarkPath, documentChoices, blockChoices, asksDecision, statusClass, attachmentKey,
   deckRoundTabs, remarkAuthor, textKey, accounts, conflict, headerBody, depositMove,
-  sendClears, followDraft, isHeader, isCard, isContent, panelContents, withPanels, isSection, isLiveSection, isTouch, filtersOf, usefulFilters, stackBottom, doneForm, focusAfterDecision, mergeConflict,
-  keptBeforeFilter, swiped, readingGroups, filterId, documentImages, summaryLabel, accountLabel,
-  positionLabel, chipLabel, remarksLabel, statusLabel, onBlockLabel, readingLine, readingMeta, leaveQuestion,
+  sendClears, followDraft, isHeader, isCard, isContent, panelContents, withPanels, isSection, isLiveSection, filtersOf, usefulFilters, doneForm, focusAfterDecision, mergeConflict,
+  keptBeforeFilter, readingGroups, filterId, documentImages, accountLabel,
+  remarksLabel, readingLine, readingMeta, leaveQuestion,
   choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders,
   leftToReview, visitOnOpen, sections, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke,
   onlyNew, filteredView, phoneView, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
 import { tn, tp } from './i18n-pure.js';
 import { blockLineDiff, versionsPath, proposalsLabel, versionLine, openOnesOf, proposable, recentVersions } from './decks-pure.js';
-import { textPreview, documentFeedbackPath, gridColumns, keepBoardColumns, keepView, pastLabel, decideRestLabel, maxDocumentVersion, gridNeighbor, keptView } from './decks-pure.js';
+import { documentFeedbackPath, keepBoardColumns, pastLabel, maxDocumentVersion, gridNeighbor, keptView } from './decks-pure.js';
 import { anchorOf, quoteTooLong, readOffset, remarkThreads, messagesLabel, readingMarkers,
   tooLongLabel, remarksByTitle, squeeze,
   threadReopenPath, isReadOnlyKind, readOnlyCause, readOnlyReason, threadBannerState,
-  blockCommentButtonState, verdictButtonTitle, reviewBarLabels, reviewBarPrimaryLabel, reviewBarEndActions, passageMarks, nodeSlice, selectionOffsets, remarkBody } from './decks-pure.js';
+  blockCommentButtonState, verdictButtonTitle, reviewBarLabels, reviewBarPrimaryLabel, reviewBarEndActions, remarkBody } from './decks-pure.js';
 import { mountMargin } from './decks-margin.js';
 import {
-  REREAD_MS, BUREAU_WIDTH, STATUS_ICON, MOBILE_BUTTONS, IDENTITY_HUMAN,
-  abbreviate, byDefault, ic, localStorage, pageDrafts, shortName, windowName, nameIt,
+  REREAD_MS, BUREAU_WIDTH, STATUS_ICON, IDENTITY_HUMAN,
+  abbreviate, ic, localStorage, pageDrafts, shortName, windowName, nameIt,
 } from './decks-screen-shared.js';
 import { createUploadTray } from './decks-screen-upload.js';
 import { createDeckDialogs } from './decks-screen-dialogs.js';
+import { createCardPassages } from './decks-screen-card-passages.js';
+import { createDeckGrid } from './decks-screen-grid.js';
+import { createDeckMobile } from './decks-screen-mobile.js';
 
 /**
  * Mounts the screen of document `docId` of thread `tid` into `hote`. `fil`: the thread read
@@ -192,6 +195,8 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   // add a section and move, only if the server can file (v65)
   const canFile = () => canWrite() && fileable(state.doc);
   const canCorrect = (b) => canWrite() && proposable(b) && !b.archived;
+  /** A verdict can be set on this block. */
+  const decidable = (b) => !!b && !isHeader(b) && blockChoices(b).length > 0;
   const brs = pageDrafts();
 
   // -- the top
@@ -509,7 +514,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     agentDialog, correctDialog, propositionDialog,
   } = createDeckDialogs({
     state, tid, docId, win, canWrite, canFile, canCorrect, block, words, reading,
-    draw, read, showBlock, doSignal,
+    draw, read, showBlock: (id) => showBlock(id), doSignal,
   });
   const {
     chooseFiles, addFiles, closeRepo, canEscapeUpload, placeTray, stopUpload,
@@ -1781,38 +1786,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     if (state.lu === null || !cards.some((b) => b.id === state.lu)) requestAnimationFrame(() => { state.lu = null; followReading(); });
   }
 
-  /** The phone: the contents chips, the page, the discussion behind a button. */
-  function drawMobileReading() {
-    mProg.hidden = true;
-    filterM.hidden = true;
-    mSec.hidden = true;
-    clear(mSec);
-    stack.dataset.bloc = '';
-    const cards = visible().cartes;
-    const scrollS = mSom.scrollLeft;
-    clear(mSom);
-    mSom.hidden = cards.length < 2;
-    if (!mSom.hidden) {
-      for (const x of cards) {
-        const n = (x.remarks || []).length;
-        const p = h('button', { class: `trv-msum-b${isSection(x) ? ' section' : ''}${x.id === state.lu ? ' on' : ''}`, type: 'button', title: shortName(x, true),
-          'aria-current': x.id === state.lu ? 'location' : null, dataset: { f: `q${x.id}`, bloc: x.id } },
-        h('span', { class: 'n', text: shortName(x, true) }), n ? h('span', { class: 't', 'aria-label': remarksLabel(n), text: `· ${n}` }) : null);
-        p.addEventListener('click', () => choose(x.id, true));
-        mSom.appendChild(p);
-      }
-      mSom.scrollLeft = scrollS;
-    }
-    drawPage(stack);
-    const n = (state.remarques || []).length;
-    // "Remarks · N" opens all remarks and the input on the whole document
-    const bDisc = h('button', { class: 'btn trv-m-disc', type: 'button', dataset: { f: 'o-disc' }, hidden: !selBar.hidden,
-      'aria-label': `${tp('te.remarks_of', { du: words().du })} : ${remarksLabel(n)}` },
-    ic('bulle'), h('span', { text: n ? `${tp('docs.remarks_title')} · ${n}` : tp('docs.remarks_title') }));
-    bDisc.addEventListener('click', () => { state.cible = null; openView('tout'); });
-    clear(actionsM).append(bDisc, selBar);
-  }
-
   // The block being read lights up in the contents, without redrawing. After a contents
   // choice, smooth scrolling goes through other blocks: the targeted block stays lit until
   // it stops.
@@ -1858,6 +1831,31 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   // the highlighted passages and the margin cards: decks-margin.js
   const { modeleTexte: textModel, peindrePassages: paintPassages, ordonner: order, montrerRefus: showRefusal, envoyerRemarque: sendRemark, carteFil: threadCard, dessinerMarge: drawMargin, voirRemarqueEnvoyee: viewRemarkSent, placer: place, allumerPassage: lightPassage, choisirPassage: choosePassage, arreterMarge: stopMargin } = mountMargin({
     etat: state, tid, docId, hote: hostName, centre: center, colTexte: textCol, lu: wasRead, margeTete: headMargin, margeCartes: cardsMargin, ic, abreger: abbreviate, nomCourt: shortName, bloc: block, lecture: reading, mots: words, peutEcrire: canWrite, visibles: visible, zoneLecture: readingZone, lire: read, dessiner: draw, dessinerRemarques: drawRemarks, dialogueAgent: agentDialog, dialogueHistorique: historyDialog, fermerSaisie: closeInput, ouvrirVue: openView,
+  });
+  const {
+    drawMobile, openSheet, blockChip, showBlock, blockLink,
+  } = createDeckMobile({
+    state, center, stack, sheet, selBar, mProg, mSom, mSec, filterM, actionsM, mToggle,
+    brs, block, panelOf, choice, words, canWrite, reading, grid, drawPage, openView,
+    drawMobileGrid: (v) => drawMobileGrid(v), banner, draftBanner, readOnlyReasonFor,
+    chooseHeader, blockActions, sectionAttachment, card, decide, doLater, readingNote,
+    decidable, turnCard, aShow, ids, visible, choose, draw, closeInput, drawRemarks,
+    focusInput, syncBack,
+  });
+  const {
+    setView, openInList, gridGroups, viewsColumns, drawMobileGrid,
+  } = createDeckGrid({
+    state, tid, center, stack, mToggle, mProg, mSom, mSec, filterM, actionsM,
+    brs, renders, choice, words, isNatureReading, modeDoc, setCurrent, choose,
+    draw, updateHelp, banner, draftBanner, header, pill, note, decision,
+    propositionsMark, visible, aShow, openSheet,
+  });
+  const {
+    commentPassage, commentCurrentCardSelection, openPassageDiscussion,
+    passageQuote, pendingPassage, paintCardPassages, stopCardPassages,
+  } = createCardPassages({
+    state, center, stack, cardFlow, selBar, canWrite, block, readOnlyReasonFor,
+    reading, textModel, openSheet, choose, draw, openBlockModal, showBar,
   });
 
   /**
@@ -2084,323 +2082,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     state.cible = null;
     openView('neuve');
   });
-
-  // -- the single view (#127): a passage selected in a text block card is commented, the
-  // remark leaves with its anchor and the passage stays highlighted in the card
-  /** The rendered text of a block card, where a passage can be selected. */
-  const cardBody = (art) => art.querySelector(':scope > .trv-text > .msg-body');
-  /** The selection, if it fits within the text of one block card that can receive a remark. */
-  function cardSelection(zone) {
-    const s = getSelection();
-    if (!s || s.isCollapsed || !s.rangeCount || !canWrite()) return null;
-    const r = s.getRangeAt(0);
-    const c = r.commonAncestorContainer;
-    const el = c.nodeType === 1 ? c : c.parentElement;
-    const body = el && el.closest('.msg-body');
-    const art = body && body.closest('.trv-part[data-bloc], .trv-card[data-bloc]');
-    if (!art || !zone.contains(art) || cardBody(art) !== body) return null;
-    const b = block(Number(art.dataset.bloc));
-    if (!b || b.archived || b.type === 'attachment' || isSection(b) || readOnlyReasonFor(b)) return null;
-    const m = textModel(body);
-    const off = selectionOffsets(m.noeuds.map((n, i) => ({
-      debut: m.debuts[i], longueur: n.data.length, touche: r.intersectsNode(n),
-      depart: n === r.startContainer ? r.startOffset : null, fin: n === r.endContainer ? r.endOffset : null,
-    })));
-    if (!off) return null;
-    const anchor = anchorOf(m.texte, off.debut, off.fin);
-    return anchor ? { bloc: b.id, ancre: anchor, range: r.cloneRange() } : null;
-  }
-  let cardSel = null;
-  function hideCardFlow() { cardFlow.hidden = true; cardSel = null; }
-  /** Desktop: "Comment" above the first line of the selection. */
-  function updateCardSelection() {
-    if (state.demonte || reading() || state.mode !== 'bureau') return;
-    const sel = cardSelection(center);
-    const ls = sel ? [...sel.range.getClientRects()].filter((x) => x.width > 1) : [];
-    if (!ls.length) { hideCardFlow(); return; }
-    cardSel = sel;
-    cardFlow.hidden = false;
-    const l = ls[0];
-    cardFlow.style.left = `${Math.round(Math.max(8, l.left + l.width / 2 - cardFlow.offsetWidth / 2))}px`;
-    cardFlow.style.top = `${Math.round(Math.max(8, l.top - cardFlow.offsetHeight - 10))}px`;
-  }
-  center.addEventListener('mouseup', () => setTimeout(updateCardSelection, 0));
-  center.addEventListener('keyup', (ev) => { if (ev.shiftKey) updateCardSelection(); });
-  // the button is fixed to the screen: any scroll (the column or the page) puts it away
-  const onCardScroll = () => { if (!cardFlow.hidden) hideCardFlow(); };
-  document.addEventListener('scroll', onCardScroll, { capture: true, passive: true });
-  cardFlow.addEventListener('mousedown', (ev) => ev.preventDefault());
-  cardFlow.addEventListener('click', () => { if (cardSel) commentPassage(cardSel); });
-  const onCardPress = (ev) => { if (!cardFlow.hidden && !(ev.target.closest && ev.target.closest('.trv-flow'))) hideCardFlow(); };
-  document.addEventListener('mousedown', onCardPress);
-  // phones: the selection shows the "Comment" bar
-  const onCardSelection = () => {
-    if (state.demonte || reading() || state.mode !== 'mobile' || state.feuille) return;
-    clearTimeout(selTimer);
-    const sel = cardSelection(stack);
-    if (sel) { showBar(sel); return; }
-    if (!selBar.hidden) selTimer = setTimeout(() => showBar(null), 400);
-  };
-  document.addEventListener('selectionchange', onCardSelection);
-
-  /** Opens the input of the block on the selected passage, which it quotes. */
-  function commentPassage(sel) {
-    if (!sel || !canWrite()) return;
-    hideCardFlow();
-    const s = getSelection();
-    if (s) s.removeAllRanges();
-    state.passageCarte = { bloc: sel.bloc, ancre: sel.ancre };
-    if (state.mode === 'mobile') {
-      state.cible = sel.bloc;
-      state.sigCompo = '';
-      openSheet(true);
-      return;
-    }
-    state.saisieCarte.add(sel.bloc);
-    choose(sel.bloc, false);
-    draw(true);
-    const ta = center.querySelector(`.trv-inline-ta[data-bloc="${sel.bloc}"]`);
-    if (ta) ta.focus({ preventScroll: true });
-  }
-  /** A highlighted passage opens the discussion of its block. */
-  function openPassageDiscussion(id) {
-    if (state.mode === 'bureau') { openBlockModal(id); return; }
-    state.passageCarte = null;
-    state.cible = id;
-    state.sigCompo = '';
-    openSheet(true);
-  }
-  /** The quote of a passage, above an input or a remark. */
-  const passageQuote = (anchor, n, cls = 'trv-pc-quoted') => (anchor && anchor.quote
-    ? h('div', { class: cls, text: `« ${abbreviate(anchor.quote, n)} »` }) : null);
-  /** The passage awaiting its remark on block `id`, if any. */
-  const pendingPassage = (id) => (state.passageCarte && state.passageCarte.bloc === id ? state.passageCarte : null);
-
-  /**
-   * Highlights, in each block card of `zone`, the passages its open remarks are anchored on
-   * (decks-pure `passageMarks`); a rendering reuses the bodies, so the old marks go first.
-   */
-  function paintCardPassages(zone) {
-    for (const art of zone.querySelectorAll('.trv-card[data-bloc], .trv-part[data-bloc]')) {
-      const body = cardBody(art);
-      if (!body) continue;
-      const old = body.querySelectorAll('mark.trv-pas');
-      if (old.length) {
-        for (const mk of old) mk.replaceWith(...mk.childNodes);
-        body.normalize();
-      }
-      const b = block(Number(art.dataset.bloc));
-      if (!b || b.type === 'attachment' || isSection(b)) continue;
-      const rs = (b.remarks || []).filter((r) => r && r.anchor && r.anchor.quote);
-      if (!rs.length) continue;
-      const m = textModel(body);
-      const marks = passageMarks(m.texte, rs);
-      // from the last passage to the first, and in each from its last node: a cut node keeps
-      // its beginning, earlier offsets stay right
-      for (let k = marks.length - 1; k >= 0; k--) {
-        const p = marks[k];
-        for (let i = m.noeuds.length - 1; i >= 0; i--) {
-          const n = m.noeuds[i];
-          const cut = nodeSlice(m.debuts[i], n.data.length, p.debut, p.fin);
-          if (!cut || !/\S/.test(n.data.slice(cut.de, cut.a))) continue;
-          if (cut.a < n.data.length) n.splitText(cut.a);
-          const mid = cut.de > 0 ? n.splitText(cut.de) : n;
-          const mk = h('mark', { class: 'trv-pas', title: remarksLabel(p.ids.length) });
-          mid.parentNode.insertBefore(mk, mid);
-          mk.appendChild(mid);
-        }
-      }
-    }
-  }
-
-  // -- the grid of a document to decide
-  /**
-   * Change view; `garder`: the person's choice (toggle, G), not opening a block in the list
-   * from its thumbnail.
-   */
-  function setView(view, keep) {
-    if (view === 'page') {
-      state.modeForce = 'page';
-    } else if (view === 'planche' || view === tp('te.sc_list')) {
-      state.modeForce = 'planche';
-      state.vue = tp('te.sc_list');
-      if (keep) keepView(localStorage(), tp('te.sc_list'));
-    } else if (view === tp('te.sc_grid') && !isNatureReading()) {
-      state.modeForce = tp('te.sc_grid');
-      state.vue = tp('te.sc_grid');
-      if (keep) keepView(localStorage(), tp('te.sc_grid'));
-    }
-    if (modeDoc() === tp('te.sc_grid') && state.mode === 'mobile') state.filtre = 'tout';
-    state.fin = false;
-    updateHelp();
-    draw(true);
-    const id = state.courant;
-    const el = id !== null ? (state.mode === 'mobile' ? stack : center).querySelector(`[data-bloc="${id}"]`) : null;
-    if (el && el.scrollIntoView && state.mode === 'bureau') el.scrollIntoView({ block: 'nearest' });
-  }
-
-  /** Open a block in the list from its thumbnail (Enter, double click, tap). */
-  function openInList(id) {
-    setCurrent(id);
-    setView(tp('te.sc_list'), false);
-    choose(id, true);
-  }
-
-  /**
-   * The summary at the head of the grid: decided / total, the bar, and what each choice
-   * says.
-   */
-  function gridSummary() {
-    const ch = choice();
-    const b = summary(state.blocs, ch);
-    const shares = [...ch.map((c) => accountLabel(c.cle, b.par[filterId(c.cle)], ch)), accountLabel('commente', b.par.commente, ch)];
-    return h('div', { class: 'trv-g-summary' },
-      h('b', { class: 'trv-g-summary-n' }, summaryLabel(b), h('small', { text: tp(b.total > 1 ? 'te.blocks_decided_many' : 'te.blocks_decided_one') })),
-      h('div', { class: 'trv-prog', role: 'img', 'aria-label': tn('trv.blocks_decided_of', b.tranches, { total: b.total }) },
-        b.parts.map((p) => h('i', { class: p.classe, style: `width:${p.pct}%` }))),
-      h('span', { class: 'trv-g-summary-d' }, state.mode === 'mobile' ? null : `${shares.join(' · ')} · `,
-        h('b', { text: accountLabel('to_review', b.par.to_review, ch) })),
-      state.mode === 'mobile' ? mToggle : null);
-  }
-
-  /**
-   * The face of a thumbnail: the image (m thumbnail), page 1 of a PDF, the start of a text;
-   * its kind top left.
-   */
-  function thumbnailPreview(b) {
-    const p = b.attachment || {};
-    if (b.type !== 'attachment') {
-      const a = textPreview(b);
-      return h('div', { class: 'trv-v-ap md' }, h('span', { class: 'trv-v-genre', text: tp('te.kind_text') }),
-        a.titre ? h('b', { text: a.titre }) : null, h('p', { text: a.extrait }));
-    }
-    return renders.prendre(`g${attachmentKey(b)}`, () => {
-      const image = /^image\//.test(p.type || '') && !p.deleted;
-      const pdf = p.type === 'application/pdf' && !p.deleted;
-      // a video shows its server thumbnail and the play sign; a sound, its speaker; both
-      // play with the block open
-      const media = p.deleted ? null : rendered(fileOf(p));
-      const video = media === 'video';
-      const kind = p.deleted ? tp('docs.st_deleted') : image ? String(p.type).replace('image/', '').replace('jpeg', 'jpg') : pdf ? 'pdf'
-        : video ? tp('te.kind_video') : media === 'audio' ? 'audio' : p.type === 'application/zip' ? 'zip' : tp('docs.file_noun');
-      const ap = h('div', { class: `trv-v-ap ${image || pdf || video ? 'img' : 'file'}${video ? ' vid' : ''}` }, h('span', { class: 'trv-v-genre', text: kind }));
-      if (image || pdf || video) {
-        const img = h('img', { class: 'trv-v-img', alt: '', draggable: 'false' });
-        ap.appendChild(img);
-        if (video) ap.appendChild(h('span', { class: 'pfc-reading', 'aria-hidden': 'true' }, icon('lecture', '22')));
-        thumbnail(tid, p.id, 'm', 1).then((u) => { img.src = u; ap.classList.add('pret'); }, () => {
-          if (video) { img.remove(); return; }
-          ap.classList.replace('img', 'file');
-          img.remove();
-          ap.appendChild(icon(pdf ? 'pdf' : 'fichier', '28'));
-        });
-      } else {
-        ap.append(icon(kind === 'zip' ? 'archive' : kind === 'audio' ? 'audio' : 'fichier', '28'), h('span', { class: 'trv-v-name', text: p.name || 'fichier' }));
-      }
-      return ap;
-    });
-  }
-
-  /**
-   * A thumbnail: its status as a tag (choice color) and edge, discarded dimmed; the chosen
-   * thumbnail carries the decision buttons of the list and the remark (desktop).
-   */
-  function blockThumbnail(b) {
-    const ch = choice();
-    const s = b.archived ? { cle: 'archive', libelle: tp('te.archived_cap') } : (blockSign(b, ch) || { cle: 'to_review', libelle: tp('trv.st_to_see') });
-    const chosen = b.id === state.courant && state.entete === null;
-    const n = (b.remarks || []).length;
-    const np = openOnesOf(b).length;
-    // a text carries its title at the head of the thumbnail; an attachment, its caption at
-    // the foot
-    const signs = [
-      np && !b.archived ? h('span', { class: 'trv-v-prop', title: proposalsLabel(np), 'aria-label': proposalsLabel(np) }, ic('proposition'), String(np)) : null,
-      n ? h('span', { class: 'trv-v-rq', 'aria-label': remarksLabel(n) }, ic('bulle'), String(n)) : null,
-      brs.a(b.id) ? h('i', { class: 'trv-rq-br', title: tp('te.unsent_remark_tip') }) : null];
-    const sig = h('span', { class: 'trv-v-s', text: `${authorName(b.author)} · ${when(b.modified_at || b.created_at)} · v${b.version}` });
-    const art = h('article', { class: `trv-v st-${s.cle}${chosen ? ' foc' : ''}${b.status === 'discarded' && !b.archived ? ' ecarte' : ''}${b.archived ? ' archive' : ''}`,
-      dataset: { bloc: b.id, f: `c${b.id}` }, tabindex: '-1', 'aria-label': `${tp('te.block_n', { id: b.id })}, ${s.libelle.toLowerCase()}` },
-    h('div', { class: 'trv-v-frame' }, thumbnailPreview(b),
-      h('span', { class: `trv-v-st st-${s.cle}` }, STATUS_ICON[s.cle] ? ic(STATUS_ICON[s.cle]) : pill(s.cle), h('span', { class: 'trv-v-st-l', text: s.libelle })),
-      h('span', { class: 'trv-num trv-v-num', text: `#${b.id}` })),
-    h('div', { class: 'trv-v-p' },
-      b.type === 'attachment' ? [h('div', { class: 'trv-v-t' }, h('b', { text: shortName(b) }), signs), sig]
-        : h('div', { class: 'trv-v-t' }, sig, signs),
-      chosen && state.mode === 'bureau' ? [note(b), decision(b), np ? h('div', { class: 'trv-v-g' }, propositionsMark(b)) : null] : null));
-    art.addEventListener('click', (ev) => {
-      if (ev.target.closest('button, a')) return;
-      if (state.mode === 'mobile') openInList(b.id); else choose(b.id, false);
-    });
-    art.addEventListener('dblclick', (ev) => {
-      if (ev.target.closest('button, a') || state.mode !== 'bureau') return;
-      openInList(b.id);
-    });
-    return art;
-  }
-
-  /**
-   * The grid in `zone`: the summary, then sections as full-width intertitles and their
-   * thumbnails.
-   */
-  function drawGrid(v, zone) {
-    const scroll = zone.scrollTop;
-    clear(zone);
-    zone.appendChild(gridSummary());
-    if (!state.blocs.length) {
-      zone.appendChild(h('p', { class: 'faint trv-empty', text: tp('te.no_blocks_yet', { ce: words().Ce }) }));
-      return;
-    }
-    for (const ban of [banner(v), draftBanner(v)]) if (ban) zone.appendChild(ban);
-    const g = h('div', { class: 'trv-grid', style: `--cols:${gridColumns(state.mode)}` });
-    for (const s of v.sections) {
-      if (s.entete) g.appendChild(h('div', { class: 'trv-g-title' }, header(s.entete, s)));
-      for (const b of s.blocs) g.appendChild(isSection(b) ? h('div', { class: 'trv-g-title' }, header(b)) : blockThumbnail(b));
-    }
-    zone.appendChild(g);
-    zone.scrollTop = scroll;
-    renderMermaid();
-  }
-
-  /** The thumbnail ids of each section, for the arrows. */
-  const gridGroups = () => visible().sections.map((s) => s.blocs.filter((b) => !isSection(b)).map((b) => b.id));
-  /** The columns the grid shows (fewer on a narrow desktop). */
-  function viewsColumns() {
-    const g = (state.mode === 'mobile' ? stack : center).querySelector('.trv-grid');
-    const n = g ? getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length : 0;
-    return n || gridColumns(state.mode);
-  }
-
-  /**
-   * The phone in grid: two columns, status as an icon; at the bottom, the discussion and
-   * "Decide the N to see", which switches to cards.
-   */
-  function drawMobileGrid(v) {
-    mProg.hidden = true;
-    mSom.hidden = true;
-    mSec.hidden = true;
-    clear(mSec);
-    const ban = [banner(v), draftBanner(v)].filter(Boolean);
-    clear(filterM);
-    filterM.hidden = true;
-    stack.dataset.bloc = '';
-    drawGrid({ ...v }, stack);
-    if (ban.length) stack.insertBefore(h('div', { class: 'trv-g-ban' }, ban), stack.children[1] || null);
-    const n = (state.remarques || []).length;
-    const remainder = accounts(aShow(), choice()).to_review;
-    const bDisc = h('button', { class: 'btn trv-m-disc', type: 'button', dataset: { f: 'o-disc' }, 'aria-label': `${tp('te.disc_of', { du: words().du })} : ${remarksLabel(n)}` },
-      ic('bulle'), h('span', { text: n ? `${tp('te.discussion')} · ${n}` : tp('te.discussion') }));
-    bDisc.addEventListener('click', () => { state.cible = null; state.sigCompo = ''; openSheet(true); });
-    const bTr = h('button', { class: 'btn primary trv-m-decide', type: 'button', dataset: { f: 'o-trancher' } },
-      h('span', { text: decideRestLabel(remainder) }));
-    bTr.addEventListener('click', () => {
-      state.filtre = remainder ? 'to_review' : 'tout';
-      const first = filteredView(aShow(), state.filtre, choice()).cartes[0];
-      state.garde = null;
-      state.courant = first ? first.id : null;
-      setView(tp('te.sc_list'), false);
-    });
-    clear(actionsM).append(h('div', { class: 'trv-g-footer' }, bDisc, bTr));
-  }
 
   function closeBlockModal() {
     state.modalBloc = null;
@@ -3197,231 +2878,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     }), rq);
   }
 
-  // -- phones
-  function drawMobile(v) {
-    if (reading()) { drawMobileReading(); return; }
-    if (grid()) { drawMobileGrid(v); return; }
-    mSom.hidden = true;
-    const list = v.cartes.map((b) => b.id);
-    const b = block(state.courant);
-    const ch = blockChoices(b);
-    const bi = summary(state.blocs, choice());
-    const later = stackBottom(state.blocs, state.plusTard, choice()).plusTard.length; // set aside and still to see
-    const toDecide = bi.total > 0;
-    clear(mProg);
-    mProg.hidden = false;
-    mProg.append(
-      h('span', { text: b ? tp('te.block_pos', { pos: positionLabel(list, b.id) }) : tn('docs.blocks', list.length) }),
-      ...(toDecide ? [h('div', { class: 'trv-prog', role: 'img', 'aria-label': tn('trv.blocks_decided_of', bi.tranches, { total: bi.total }) },
-        bi.parts.map((p) => h('i', { class: p.classe, style: `width:${p.pct}%` }))),
-      h('span', { text: later ? tp('te.n_later', { n: later }) : tp('te.bilan_decided', { b: summaryLabel(bi) }) })] : []), mToggle);
-    const ban = banner(v);
-    const banBr = draftBanner(v);
-    clear(filterM);
-    // empty: the banners take the card's place
-    const filterTop = v.cartes.length ? [ban, banBr].filter(Boolean) : [];
-    filterM.hidden = !filterTop.length;
-    filterM.append(...filterTop);
-    const s = b && v.sections.find((x) => x.blocs.includes(b));
-    clear(mSec);
-    mSec.hidden = !(s && s.entete);
-    if (s && s.entete) {
-      const remainder = headerBody(s.entete);
-      const n = (s.entete.remarks || []).length;
-      const secRo = readOnlyReasonFor(s.entete);
-      const secRqState = blockCommentButtonState({ readOnlyReason: secRo, remarkCount: n });
-      // the section title receives remarks too
-      const rq = h('button', { class: 'trv-rq trv-m-sec-rq', type: 'button', disabled: secRqState.disabled,
-        title: secRo ? secRqState.title : tp('te.sec_remarks_tip'),
-        'aria-label': `${tp('te.sec_remarks_tip')} : ${remarksLabel(n)}` },
-        ic('bulle'), n ? String(n) : null, brs.a(s.entete.id) ? h('i', { class: 'trv-rq-br', 'aria-hidden': 'true' }) : null);
-      const id = s.entete.id;
-      rq.addEventListener('click', () => {
-        if (secRqState.mode === 'disabled') return;
-        state.cible = id;
-        state.sigCompo = '';
-        chooseHeader(id);
-      });
-      // the section attachment (the context image) under its text
-      mSec.append(...[h('div', { class: 'trv-m-sec-t' }, h('b', { text: s.titre }), blockActions(s.entete), rq),
-        remainder ? h('div', { class: 'msg-body trv-md' }, renderText(remainder)) : null,
-        sectionAttachment(s.entete)].filter(Boolean));
-    }
-    // the same card redrawn keeps the place where it was being read; another starts at its
-    // top
-    const pScroll = stack.scrollTop;
-    const sameCard = !!b && !state.fin && stack.dataset.bloc === String(b.id);
-    stack.dataset.bloc = b && !state.fin ? String(b.id) : '';
-    clear(stack);
-    if (state.fin) { drawEnd(); return; }
-    if (!b) {
-      if (state.blocs.length && ban) stack.append(...[ban, banBr].filter(Boolean));
-      else stack.appendChild(h('p', { class: 'faint trv-empty', text: state.blocs.length
-        ? tp('te.no_block_show') : tp('te.no_blocks_yet', { ce: words().Ce }) }));
-      clear(actionsM);
-      return;
-    }
-    const c = card(b);
-    c.classList.add('trv-one');
-    withdrawDecision(c);
-    stack.appendChild(c);
-    stack.scrollTop = sameCard ? pScroll : 0;
-    setTimeout(() => { delete stack.dataset.sens; }, 250);
-    const n = (b.remarks || []).length;
-    const roReason = readOnlyReasonFor(b);
-    const rqState = blockCommentButtonState({ readOnlyReason: roReason, remarkCount: n });
-    const frozen = !!roReason || state.envoi.has(b.id);
-    const circle = (cls, icon, label, what, extra = {}) => {
-      const x = h('button', { class: `trv-circle ${cls}`, type: 'button', dataset: { f: `o-${cls.split(' ')[0]}` }, ...extra },
-        h('span', { class: 'trv-circle-c' }, icon), h('span', { class: 'trv-circle-l', text: label }));
-      x.addEventListener('click', what);
-      return x;
-    };
-    const label = (st) => statusLabel(st, ch);
-    const status = (st) => {
-      const on = b.status === st;
-      return circle(`st-${st}${on ? ' on' : ''}`, ic(STATUS_ICON[st]), label(st), () => decide(b.id, st, true),
-        { 'aria-pressed': String(on), disabled: frozen,
-          title: verdictButtonTitle({ choiceLabel: label(st), isActive: on, readOnlyReason: roReason }) });
-    };
-    const bLater = circle('tard', ic('tard'), tp('te.later_cap'), () => doLater(), { title: tp('te.later_tip') });
-    // a short label under the round: "Draft" says a remark awaits sending
-    const rqB = circle(`rq${brs.a(b.id) ? ' brouillon' : ''}`, ic('bulle'), brs.a(b.id) ? tp('te.draft_cap') : n ? `${tp('docs.remarks_title')} ${n}` : tp('docs.remark_title'),
-      () => {
-        if (rqState.mode === 'disabled') return;
-        state.passageCarte = null;
-        state.cible = b.id;
-        state.sigCompo = '';
-        openSheet(true);
-      },
-      { disabled: rqState.disabled, title: rqState.title,
-        'aria-label': tp('te.write_block_aria', { id: b.id, rem: remarksLabel(n) }) + (brs.a(b.id) ? tp('te.a_draft_suffix') : '') });
-    const note = canWrite() ? null : h('div', { class: 'faint trv-dec-note', text: readingNote(b) });
-    // nothing to decide: a panel without choices, or a heading shown as a card
-    if (!decidable(b)) {
-      const bNext = circle('suivant', ic('suivant'), tp('te.next_cap'), () => turnCard(1));
-      clear(actionsM).append(...[h('div', { class: 'trv-circles deux' }, bNext, rqB), note].filter(Boolean));
-      return;
-    }
-    if (byDefault(ch)) {
-      clear(actionsM).append(...[
-        h('div', { class: 'trv-circles' }, bLater, MOBILE_BUTTONS.map(status), rqB, status('kept')),
-        note].filter(Boolean));
-      return;
-    }
-    // the choices set by the agent, written out (40 characters at most), above "Later" and
-    // the remark
-    const mChoice = h('div', { class: `trv-choice-m${ch.length > 4 ? ' n3' : ''}`, role: 'group', 'aria-label': tp('te.decide_aria') },
-      ch.map((c, i) => {
-        const on = b.status === c.cle;
-        const x = h('button', { class: `trv-choice-b st-${statusClass(c.cle)}${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on),
-          disabled: frozen, title: verdictButtonTitle({ choiceLabel: c.libelle, isActive: on, readOnlyReason: roReason }), dataset: { f: `o-st-${c.cle}` } },
-        h('kbd', { class: 'trv-dec-k', 'aria-hidden': 'true', text: choiceShortcut(c, i, ch) }), h('span', { text: c.libelle }));
-        x.addEventListener('click', () => decide(b.id, c.cle, true));
-        return x;
-      }));
-    // "Later" and the remark shrink to one low row, leaving the screen to the card
-    clear(actionsM).append(...[mChoice, h('div', { class: 'trv-circles deux low' }, bLater, rqB), note].filter(Boolean));
-  }
-
-  /**
-   * The end of the pile: "Everything is decided.", or what remains, and the blocks put later
-   * to come back to.
-   */
-  function drawEnd() {
-    const f = stackBottom(aShow(), state.plusTard, choice());
-    mSec.hidden = true;
-    const review = (id) => { state.fin = false; state.filtre = 'tout'; choose(id, false); };
-    const takeBack = h('button', { class: 'btn trv-end-b', type: 'button', text: tp('te.review_start'), dataset: { f: 'fin' } });
-    takeBack.addEventListener('click', () => { state.fin = false; const l = ids(); if (l.length) review(l[0]); else draw(true); });
-    stack.appendChild(h('div', { class: 'trv-end' },
-      h('span', { class: 'trv-end-ic', 'aria-hidden': 'true' }, ic('ok')),
-      h('h3', { text: f.titre }),
-      f.sousTitre ? h('p', { class: 'faint', text: f.sousTitre }) : null,
-      f.plusTard.length ? h('div', { class: 'trv-end-l' },
-        h('div', { class: 'trv-kicker', text: `${tp('te.later_cap')} · ${f.plusTard.length}` }),
-        f.plusTard.map((x) => {
-          const l = h('button', { class: 'trv-end-x', type: 'button' }, h('span', { class: 'trv-num', text: `#${x.id}` }), h('span', { text: shortName(x) }));
-          l.addEventListener('click', () => review(x.id));
-          return l;
-        })) : null,
-      takeBack));
-    clear(actionsM);
-  }
-
-  /** A verdict can be set on this block. */
-  const decidable = (b) => !!b && !isHeader(b) && blockChoices(b).length > 0;
-
-  // On phones, the card buttons are at the bottom of the screen: the card keeps the rest.
-  function withdrawDecision(c) { const d = c.querySelector(':scope > .trv-dec'); if (d) d.remove(); }
-
-  function openSheet(open) {
-    state.feuille = open;
-    if (!open && state.mode === 'mobile') state.entete = null; // the sheet of a heading closes onto the card
-    sheet.hidden = !open;
-    state.sigRem = '';
-    state.sigCompo = '';
-    if (!open) {
-      // the sheet of a passage closes onto the page; an unsent input is erased
-      state.feuilleVue = 'tout';
-      for (const x of stack.querySelectorAll('mark.trv-pas.actif')) x.classList.remove('actif');
-      if (state.neuve && state.mode === 'mobile') closeInput();
-    }
-    if (open) {
-      drawRemarks();
-      // reading a passage does not open the keyboard; writing does
-      if (!reading() || ['tout', 'neuve'].includes(state.feuilleVue)) focusInput();
-    }
-    syncBack();
-  }
-
-  function withdrawChip() {
-    state.cible = null;
-    state.sigCompo = '';
-    drawRemarks();
-    focusInput();
-  }
-
-  /** The "on block #N ✕" chip: removing it brings the input back to the document. */
-  function blockChip(b) {
-    const x = h('button', { class: 'trv-chip', type: 'button',
-      'aria-label': tp('te.chip_remove_aria', { id: b.id }),
-      title: tp('te.chip_remove_tip', { le: words().le }) },
-    h('span', { text: chipLabel(b.id) }),
-    h('span', { class: 'trv-chip-x', 'aria-hidden': 'true', text: '✕' }));
-    x.addEventListener('click', () => withdrawChip());
-    return x;
-  }
-
-  /** Scroll to the block and highlight it. The input does not change. */
-  function showBlock(id) {
-    const b = block(id);
-    if (!b) return;
-    state.fin = false;
-    if (reading()) {
-      if (state.mode === 'mobile') openSheet(false);
-      choose(id, true);
-      return;
-    }
-    const seen = ids().includes(panelOf(id))
-      || (isHeader(b) && visible().sections.some((s) => s.entete && s.entete.id === id));
-    // a block from before the feedback, targeted from the discussion: everything comes back
-    if (!seen) { state.filtre = 'tout'; state.depuisRetour = false; }
-    if (isHeader(b) && !(state.mode === 'mobile' && ids().includes(id))) {
-      state.entete = id;
-      draw();
-      const el = center.querySelector(`[data-bloc="${id}"]`);
-      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    } else choose(id, true);
-  }
-
-  function blockLink(id) {
-    const b = block(id);
-    const btn = h('button', { class: 'trv-on', type: 'button', text: onBlockLabel(id, b ? shortName(b, reading()) : '') });
-    btn.addEventListener('click', () => showBlock(id));
-    return btn;
-  }
-
   // -- document discussion (right on desktop, sheet on phones)
   function drawRemarks() {
     if (state.mode === 'mobile') {
@@ -3879,7 +3335,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     else if (g.remarque) {
       // a selected passage is commented
       if (reading() && state.mode === 'bureau' && state.selection && !flow.hidden) { openInput(state.selection); return true; }
-      if (!reading() && state.mode === 'bureau' && cardSel && !cardFlow.hidden) { commentPassage(cardSel); return true; }
+      if (!reading() && state.mode === 'bureau' && commentCurrentCardSelection()) return true;
       // a document to read: the chosen block, else the one being read
       const id = state.entete != null ? state.entete : (reading() && state.garde === null && state.lu !== null ? state.lu : state.courant);
       if (!canWrite()) {
@@ -3893,47 +3349,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     }
     return true;
   }
-
-  // -- the finger (phones): the card follows the finger, then turns or comes back
-  let departure = null;
-  // a table or a code block wider than the card keeps the finger to scroll sideways
-  const wide = (el) => {
-    for (let x = el; x && x !== stack; x = x.parentElement) {
-      if (x.scrollWidth > x.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(x).overflowX)) return true;
-    }
-    return false;
-  };
-  stack.addEventListener('pointerdown', (ev) => {
-    if (reading() || grid() || ev.pointerType === 'mouse' || state.mode !== 'mobile') return;
-    // the image (viewer button) lets the gesture go: a simple tap enlarges it, a swipe
-    // turns
-    const blocked = ev.target.closest && ev.target.closest('button, a, textarea, input');
-    if ((blocked && !blocked.classList.contains('attachment-frame')) || wide(ev.target)) { departure = null; return; }
-    departure = { x: ev.clientX, y: ev.clientY, id: ev.pointerId, bouge: false };
-  });
-  stack.addEventListener('pointermove', (ev) => {
-    if (!departure || departure.id !== ev.pointerId) return;
-    const c = stack.querySelector('.trv-card');
-    const dx = ev.clientX - departure.x;
-    if (!isTouch(dx, ev.clientY - departure.y)) departure.bouge = true;
-    if (c && Math.abs(dx) > 12) c.style.setProperty('transform', `translateX(${dx}px)`);
-  });
-  const fingerEnd = (ev) => {
-    if (!departure || departure.id !== ev.pointerId) return;
-    const g = ev.type === 'pointercancel' ? null : swiped(ev.clientX - departure.x, ev.clientY - departure.y);
-    const moves = departure.bouge || !isTouch(ev.clientX - departure.x, ev.clientY - departure.y);
-    departure = null;
-    const c = stack.querySelector('.trv-card');
-    if (c) c.style.removeProperty('transform');
-    if (moves) { // a swipe, even too short to turn, does not open the viewer
-      const swallowed = (e) => { e.stopPropagation(); e.preventDefault(); };
-      stack.addEventListener('click', swallowed, { capture: true, once: true });
-      setTimeout(() => stack.removeEventListener('click', swallowed, { capture: true }), 400);
-    }
-    if (g) turnCard(g);
-  };
-  stack.addEventListener('pointerup', fingerEnd);
-  stack.addEventListener('pointercancel', fingerEnd);
 
   function setMode(mode) {
     state.mode = mode;
@@ -4030,9 +3445,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       document.removeEventListener('click', onClickReviewMore);
       document.removeEventListener('mousedown', onPress);
       document.removeEventListener('selectionchange', onSelection);
-      document.removeEventListener('mousedown', onCardPress);
-      document.removeEventListener('scroll', onCardScroll, { capture: true });
-      document.removeEventListener('selectionchange', onCardSelection);
+      stopCardPassages();
       clearTimeout(selTimer);
       stopMargin();
       if (bar) { bar.replaceChildren(); delete bar.dataset.mode; }
