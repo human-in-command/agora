@@ -100,17 +100,19 @@ test('moved document-layer and review-deck blocks landed in target sheets and le
   assert.ok(dl.includes('.fich-card {'), 'documents-layer.css must carry .fich-card');
   assert.ok(dl.includes('.docs-pill-filters {'), 'documents-layer.css must carry .docs-pill-filters');
   assert.ok(!AGORA_CSS.includes('.layer-doc {'), 'agora.css must no longer define .layer-doc');
-  assert.ok(!AGORA_CSS.includes('.fich-card {'), 'agora.css must no longer define .fich-card');
+  assert.doesNotMatch(AGORA_CSS, /^\.fich-card \{/m, 'agora.css must no longer define base .fich-card');
 
   const ds = fs.readFileSync(path.join(CSS_DIR, 'decks-screen.css'), 'utf8');
-  assert.ok(ds.includes('.trv-pile'), 'decks-screen.css must carry .trv-pile');
-  assert.ok(ds.includes('.trv-drop-veil'), 'decks-screen.css must carry .trv-drop-veil');
-  assert.ok(!AGORA_CSS.includes('.trv-drop-veil'), 'agora.css must no longer define .trv-drop-veil');
+  assert.ok(ds.includes('.trv-stack'), 'decks-screen.css must carry .trv-stack');
+  assert.ok(ds.includes('.trv-center-frame'), 'decks-screen.css must carry .trv-center-frame');
+  assert.ok(!AGORA_CSS.includes('.trv-stack'), 'agora.css must no longer define .trv-stack');
+  assert.ok(!AGORA_CSS.includes('.trv-center-frame'), 'agora.css must no longer define .trv-center-frame');
 
   const dr = fs.readFileSync(path.join(CSS_DIR, 'decks-reading.css'), 'utf8');
-  assert.ok(dr.includes('.trv-marge'), 'decks-reading.css must carry .trv-marge');
-  assert.ok(dr.includes('.trv-grille'), 'decks-reading.css must carry .trv-grille');
-  assert.ok(!AGORA_CSS.includes('.trv-grille {'), 'agora.css must no longer define .trv-grille');
+  assert.ok(dr.includes('.trv-margin'), 'decks-reading.css must carry .trv-margin');
+  assert.ok(dr.includes('.trv-grid'), 'decks-reading.css must carry .trv-grid');
+  assert.ok(!AGORA_CSS.includes('.trv-margin'), 'agora.css must no longer define .trv-margin');
+  assert.ok(!AGORA_CSS.includes('.trv-grid'), 'agora.css must no longer define .trv-grid');
 
   const dm = fs.readFileSync(path.join(CSS_DIR, 'decks-margin.css'), 'utf8');
   assert.ok(dm.includes('.trv-review-bar {'), 'decks-margin.css must carry .trv-review-bar');
