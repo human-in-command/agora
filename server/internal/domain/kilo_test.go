@@ -60,9 +60,9 @@ func kiloGridLines(t *testing.T) map[string]AvailableModel {
 	return out
 }
 
-// The shipped Kilo grid: GLM 5.3 and Nemotron 3 Ultra at standard, the rest
-// of the ranked free catalog at basic up to standard — never higher. The
-// GLM line is exact (not a `{version}` family line): a generic GLM family
+// The shipped Kilo grid: every ranked free model at basic only — never
+// higher. The GLM line is exact (not a `{version}` family line): a generic
+// GLM family
 // line would also rank other tools' GLM models in the cross-tool fallback.
 // The Nemotron VL free model carries no line: ranking its family would also
 // rank a retired OpenCode Zen model of the same family. It stays launchable
@@ -73,8 +73,8 @@ func TestKiloGridRanksItsFreeModels(t *testing.T) {
 		t.Fatalf("kilo grid lines = %+v, want 5", lines)
 	}
 	for id, wantRank := range map[string]int{
-		"glm-5.3": StandardRank, // completed to kilo/z-ai/glm-5.3:free by the machine declaration
-		"kilo/nvidia/nemotron-3-ultra-550b-a55b:free": StandardRank,
+		"glm-5.3": BasicRank, // completed to kilo/z-ai/glm-5.3:free by the machine declaration
+		"kilo/nvidia/nemotron-3-ultra-550b-a55b:free": BasicRank,
 		"kilo/meta/muse-ember-1.1:free":               BasicRank,
 		"kilo/recursive/flint-v1.1:free":              BasicRank,
 		"free":                                        BasicRank, // the router, as the grid names it
@@ -94,17 +94,17 @@ func TestKiloGridRanksItsFreeModels(t *testing.T) {
 		"free",
 	} {
 		m := lines[id]
-		if !m.ServesRank(BasicRank) || !m.ServesRank(StandardRank) || m.ServesRank(AdvancedRank) {
-			t.Errorf("%s must serve basic and standard only: %+v", id, m)
+		if !m.ServesRank(BasicRank) || m.ServesRank(StandardRank) || m.ServesRank(AdvancedRank) {
+			t.Errorf("%s must serve basic only: %+v", id, m)
 		}
-		if m.UpToRank != StandardRank {
-			t.Errorf("%s up_to = %d, want standard", id, m.UpToRank)
+		if m.UpToRank != 0 {
+			t.Errorf("%s up_to = %d, want none (basic only)", id, m.UpToRank)
 		}
 	}
 	for _, id := range []string{"glm-5.3", "kilo/nvidia/nemotron-3-ultra-550b-a55b:free"} {
 		m := lines[id]
-		if !m.ServesRank(StandardRank) || m.ServesRank(AdvancedRank) {
-			t.Errorf("%s must serve standard but not advanced: %+v", id, m)
+		if !m.ServesRank(BasicRank) || m.ServesRank(StandardRank) || m.ServesRank(AdvancedRank) {
+			t.Errorf("%s must serve basic only: %+v", id, m)
 		}
 	}
 	// A machine that declares no Kilo model gets no Kilo versioned line: only
@@ -132,8 +132,8 @@ func kiloGridLinesAt(t *testing.T, insts []Installation) map[string]AvailableMod
 
 func TestKiloSessionLevels(t *testing.T) {
 	for id, want := range map[string]string{
-		"kilo/z-ai/glm-5.3:free":                      "standard",
-		"kilo/nvidia/nemotron-3-ultra-550b-a55b:free": "standard",
+		"kilo/z-ai/glm-5.3:free":                      "basic",
+		"kilo/nvidia/nemotron-3-ultra-550b-a55b:free": "basic",
 		"kilo/meta/muse-ember-1.1:free":               "basic",
 		KiloFreeRouter:                                "basic",
 	} {
@@ -196,17 +196,17 @@ func TestKiloFreeAccountNeverZDR(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("without the requirement the Kilo models are offered")
 	}
-	standard := false
+	basic := false
 	for _, m := range got {
-		if m.Rank > StandardRank {
-			t.Errorf("offered kilo model %+v ranks above standard", m)
+		if m.Rank > BasicRank {
+			t.Errorf("offered kilo model %+v ranks above basic", m)
 		}
-		if (m.ID == kiloDeclaredModels[0] || m.ID == "glm-5.3") && m.Rank == StandardRank {
-			standard = true
+		if (m.ID == kiloDeclaredModels[0] || m.ID == "glm-5.3") && m.Rank == BasicRank {
+			basic = true
 		}
 	}
-	if !standard {
-		t.Fatalf("the Kilo GLM model is not offered at standard: %+v", got)
+	if !basic {
+		t.Fatalf("the Kilo GLM model is not offered at basic: %+v", got)
 	}
 	client := ProjectMarks{Name: "Client site", ClientZDR: true}
 	usable := InstallationsForProject(insts, accounts, client)

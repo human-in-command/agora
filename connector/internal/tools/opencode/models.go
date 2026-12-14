@@ -10,7 +10,9 @@ package opencode
 // whatever account this installation draws on. The Kilo Gateway account is
 // held to the same rule: a `kilo/…` identifier must be a `:free` variant or
 // the Kilo free auto-router (KiloFreeRouter), and a paid Kilo model is never
-// offered, whatever cost its `:free` name advertises.
+// offered, whatever cost its `:free` name advertises. Requesty is held to
+// its zero-cost whitelist (RequestyWhitelist): any other `requesty/…`
+// identifier is refused, whatever cost it advertises.
 //
 // The catalog is read from `opencode models <provider> --verbose` (measured on
 // 1.19.6), the provider wired by the connector from the account this
@@ -18,7 +20,7 @@ package opencode
 // `provider/<id>` followed by its JSON object (`cost`, `limit.context`,
 // `capabilities.toolcall`). For the zero-cost and Kilo providers only the
 // `:free` models and the free router, all at zero announced cost, are
-// offered. The machine
+// offered (Requesty: only its whitelist, at zero cost). The machine
 // configuration (`modeles`) replaces the CLI catalogue when it is set.
 
 import (
@@ -49,6 +51,9 @@ const (
 	// KiloFreeRouter: Kilo's free auto-router, an exact identifier like
 	// FreeRouter (`kilo/kilo-auto/free`).
 	KiloFreeRouter = KiloProvider + "/kilo-auto/free"
+	// RequestyProvider: Requesty, served by OpenCode under this provider.
+	// Its account is free-tier only (see requestyWhitelistedModel).
+	RequestyProvider = "requesty"
 
 	modelsFreshness = 6 * time.Hour
 	modelsRetry     = 5 * time.Minute
@@ -66,13 +71,29 @@ func kiloFreeModel(id string) bool {
 	return strings.HasSuffix(id, freeSuffix) || id == KiloFreeRouter
 }
 
+// RequestyWhitelist: the zero-cost models the free Requesty account may
+// ask of Requesty, mirroring `provider.requesty.whitelist` in the machine's
+// OpenCode configuration (see the Requesty provider in
+// internal/providers). Full identifiers, lowercased.
+var RequestyWhitelist = map[string]bool{
+	RequestyProvider + "/google/gemma-4-31b-it":                         true,
+	RequestyProvider + "/nvidia/nemotron-3-ultra-550b-a55b":             true,
+	RequestyProvider + "/nvidia/nemotron-3.5-lightning-30b-a3b":         true,
+	RequestyProvider + "/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning": true,
+}
+
+// requestyWhitelistedModel reports whether id is on the Requesty whitelist.
+func requestyWhitelistedModel(id string) bool {
+	return RequestyWhitelist[strings.ToLower(id)]
+}
+
 // modelRe: `provider/model`, as `--model` takes it (the model may itself carry
 // slashes and a `:variant`).
 var modelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,39}/[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,98}$`)
 
 // ModelAllowed (pure): nil if the model can be asked of OpenCode — readable,
 // and free (a `:free` variant or the router) when it is served by OpenRouter
-// or by Kilo Gateway.
+// or by Kilo Gateway, whitelisted when it is served by Requesty.
 func ModelAllowed(model string) error {
 	if !modelRe.MatchString(model) || len(model) > 100 {
 		return fmt.Errorf("unreadable model %q for opencode (expected provider/model)", model)
@@ -85,6 +106,9 @@ func ModelAllowed(model string) error {
 	if provider == KiloProvider && !kiloFreeModel(model) {
 		return fmt.Errorf("model %q refused: only Kilo %s models and %s are allowed (free tier only)",
 			model, freeSuffix, KiloFreeRouter)
+	}
+	if provider == RequestyProvider && !requestyWhitelistedModel(model) {
+		return fmt.Errorf("model %q refused: only the zero-cost Requesty whitelist models are allowed (free tier only)", model)
 	}
 	return nil
 }
@@ -119,14 +143,15 @@ func VerboseModels(output string) ([]contract.CatalogModel, error) {
 // stable order, contract.MaxModels at most; the default is the first. The
 // account's own rules stay keyed by the provider: for the zero-cost account
 // (FreeProvider) and for Kilo Gateway (KiloProvider) only the `:free`
-// variants and the free router, at zero announced cost, are offered; another
-// provider's catalogue is what the tool's own configuration serves. Returns
-// an error if the output is truncated.
+// variants and the free router, at zero announced cost, are offered; for
+// Requesty (RequestyProvider) only its whitelist, at zero announced cost;
+// another provider's catalogue is what the tool's own configuration serves.
+// Returns an error if the output is truncated.
 func VerboseModelsFor(provider, output string) ([]contract.CatalogModel, error) {
 	if provider == "" {
 		provider = FreeProvider
 	}
-	freeOnly := provider == FreeProvider || provider == KiloProvider
+	freeOnly := provider == FreeProvider || provider == KiloProvider || provider == RequestyProvider
 	var out []contract.CatalogModel
 	seen := map[string]bool{}
 	lines := strings.Split(output, "\n")
@@ -161,7 +186,7 @@ func VerboseModelsFor(provider, output string) ([]contract.CatalogModel, error) 
 		if !v.Capabilities.ToolCall {
 			continue
 		}
-		if freeOnly && (!freeModel(id) && !kiloFreeModel(id) || v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0) {
+		if freeOnly && (!freeModel(id) && !kiloFreeModel(id) && !requestyWhitelistedModel(id) || v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0) {
 			continue
 		}
 		seen[id] = true

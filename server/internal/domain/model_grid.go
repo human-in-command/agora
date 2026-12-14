@@ -201,6 +201,7 @@ var extraGridProviders = map[string]bool{
 	"opencode": true,
 	"local":    true,
 	"kilo":     true,
+	"requesty": true,
 }
 
 // knownGridProvider reports whether prov is a provider a tool draws on

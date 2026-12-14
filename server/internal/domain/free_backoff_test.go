@@ -82,6 +82,7 @@ func TestIsFreeFailureTriggeringBackoff(t *testing.T) {
 		"APIError (429) Rate limit exceeded: free-models-per-day",
 		"usage limit reached for grok",
 		"model overloaded, please retry",
+		"Requesty: limit of concurrent requests reached, please retry",
 	} {
 		if !IsFreeFailureTriggeringBackoff(msg) {
 			t.Fatalf("expected %q to trigger free backoff", msg)

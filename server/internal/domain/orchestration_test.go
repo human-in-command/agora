@@ -221,8 +221,8 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 		if strings.EqualFold(m.ID, "glm-5.3-high") {
 			t.Fatalf("glm-5.3-high must stay out of the grid")
 		}
-		if strings.EqualFold(m.ID, "glm-5.3") && m.Rank != StandardRank {
-			t.Fatalf("glm-5.3 rank = %d, want StandardRank (%d)", m.Rank, StandardRank)
+		if strings.EqualFold(m.ID, "glm-5.3") && m.Tool == "zcode" && m.Rank != StandardRank {
+			t.Fatalf("zcode glm-5.3 rank = %d, want StandardRank (%d)", m.Rank, StandardRank)
 		}
 		if strings.EqualFold(m.ID, "glm-5.3-flash") && m.Rank != BasicRank {
 			t.Fatalf("glm-5.3-flash rank = %d, want BasicRank (%d)", m.Rank, BasicRank)
