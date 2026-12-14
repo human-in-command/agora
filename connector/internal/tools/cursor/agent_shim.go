@@ -44,7 +44,7 @@ func (a *Agent) Run(evt string, stdin []byte, environ []string, svc contract.Shi
 	}
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "odea shim %s %s : %T : %v\n", AgentTool, evt, r, r)
+			_, _ = fmt.Fprintf(errs, "odea shim %s %s : %T : %v\n", AgentTool, evt, r, r)
 			code = 0
 		}
 		if !said {

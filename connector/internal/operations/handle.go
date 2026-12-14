@@ -327,7 +327,7 @@ func (sv *Service) handle(req any, pid int, aPID bool, u *use) (out *pyjson.Obje
 		text = &ts
 	}
 	if cmd.Text == "requis" && (text == nil || local.StripPy(*text) == "") {
-		return sv.rep(grammar.USAGE, "usage: "+cmd.NameText+" expected on standard input → agora "+cmd.Name+" … <<'EOF' … EOF", nil)
+		return sv.rep(grammar.USAGE, "usage: "+cmd.NameText+" expected on standard input → odea "+cmd.Name+" … <<'EOF' … EOF", nil)
 	}
 	hints := map[string]string{}
 	if rawOnes, ok := m["hints"].(map[string]any); ok {

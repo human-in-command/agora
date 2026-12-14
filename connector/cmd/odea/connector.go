@@ -181,7 +181,7 @@ func runConnector(m contract.Machine, argv []string, output io.Writer) int {
 	if handled {
 		return code
 	}
-	c, conf, locks, ch, errConf, log, code, ok := primeConnector(m, o, legacy)
+	c, conf, locks, ch, log, code, ok, errConf := primeConnector(m, o, legacy)
 	if !ok {
 		return code
 	}
@@ -193,7 +193,7 @@ func runConnector(m contract.Machine, argv []string, output io.Writer) int {
 }
 
 // primeConnector prepares config, token, lock and initial detection.
-func primeConnector(m contract.Machine, o connectorOptions, legacy *state.Paths) (c *connector.Connector, conf *pyjson.Object, locks []contract.Lock, ch state.Paths, errConf error, log func(string), code int, ok bool) {
+func primeConnector(m contract.Machine, o connectorOptions, legacy *state.Paths) (c *connector.Connector, conf *pyjson.Object, locks []contract.Lock, ch state.Paths, log func(string), code int, ok bool, errConf error) {
 	log = func(msg string) {
 		fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" odea-connector: "+msg)
 	}
@@ -205,7 +205,7 @@ func primeConnector(m contract.Machine, o connectorOptions, legacy *state.Paths)
 	conf, err = connector.ReadConf(path)
 	if err != nil {
 		log(fmt.Sprintf("unreadable configuration (%s): %T", path, err))
-		return nil, nil, nil, state.Paths{}, nil, log, grammar.USAGE, false
+		return nil, nil, nil, state.Paths{}, log, grammar.USAGE, false, nil
 	}
 	raw, err := os.ReadFile(machine.Expand(tokenPath(conf)))
 	token := ""
@@ -214,14 +214,14 @@ func primeConnector(m contract.Machine, o connectorOptions, legacy *state.Paths)
 	}
 	if token == "" {
 		log("no machine token (token_file): enroll the machine (odea install, or odea enroll)")
-		return nil, nil, nil, state.Paths{}, nil, log, grammar.USAGE, false
+		return nil, nil, nil, state.Paths{}, log, grammar.USAGE, false, nil
 	}
 	// Repair tool binaries that moved (e.g. nvm) before reading tool configs.
 	reparerBinaires(m, path, conf, log)
 	c = connector.New(conf, token, m, log)
 	if c.URL == "" {
 		log("missing Odea address: set \"url\" in ~/.odea/config.json or ODEA_URL")
-		return nil, nil, nil, state.Paths{}, nil, log, grammar.USAGE, false
+		return nil, nil, nil, state.Paths{}, log, grammar.USAGE, false, nil
 	}
 	c.TokenPath = tokenPath(conf)
 	c.ConfigFile = path
@@ -234,13 +234,13 @@ func primeConnector(m contract.Machine, o connectorOptions, legacy *state.Paths)
 			log(fmt.Sprintf("no single-instance lock: %v", err))
 		case err != nil:
 			log(fmt.Sprintf("single-instance lock failed (%v): stopping", err))
-			return nil, nil, nil, state.Paths{}, nil, log, grammar.USAGE, false
+			return nil, nil, nil, state.Paths{}, log, grammar.USAGE, false, nil
 		case lock == nil:
 			if v := takeOver(c.Machine, path, ch, !o.one, log); v != nil {
 				locks = append(locks, v)
 				continue
 			}
-			return nil, nil, nil, state.Paths{}, nil, log, grammar.USAGE, false
+			return nil, nil, nil, state.Paths{}, log, grammar.USAGE, false, nil
 		default:
 			locks = append(locks, lock)
 		}
@@ -273,7 +273,7 @@ func primeConnector(m contract.Machine, o connectorOptions, legacy *state.Paths)
 	}
 	log(fmt.Sprintf("ready (v%s, bundle %s): machine %s; tools %s; session metrics %s; accounts every %.0f s -> %s",
 		version.Version, c.Fingerprint, c.Machine.Name(), o2, my, c.QuotasS, c.URL))
-	return c, conf, locks, ch, errConf, log, grammar.OK, true
+	return c, conf, locks, ch, log, grammar.OK, true, errConf
 }
 
 // runOnce: `odea connecteur --une-fois`.

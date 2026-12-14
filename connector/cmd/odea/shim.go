@@ -133,7 +133,7 @@ func runShim(m contract.Machine, argv []string, entry io.Reader, output, errs io
 	if len(argv) != 2 {
 		// A hook runner treats exit code 2 as "block the tool": a mismatch between
 		// the installed hook line and this binary must never do that.
-		fmt.Fprint(errs, "odea shim: usage: odea shim <tool> <event> (ignored, hook not blocked) → odea shim --help\n")
+		_, _ = fmt.Fprint(errs, "odea shim: usage: odea shim <tool> <event> (ignored, hook not blocked) → odea shim --help\n")
 		reportShimIncident(m, incidents.Incident{
 			Kind:     incidents.KindShimError,
 			Severity: incidents.SeverityWarning,

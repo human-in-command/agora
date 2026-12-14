@@ -256,7 +256,7 @@ func (in *installation) findToken() (string, *pyjson.Object, error) {
 	}
 	var inj *api.Unreachable
 	if errors.As(err, &inj) {
-		return "", nil, fmt.Errorf("Odea unreachable at %s (%v)", in.url, err)
+		return "", nil, fmt.Errorf("Odea unreachable at %s (%w)", in.url, err)
 	}
 	return "", nil, err
 }

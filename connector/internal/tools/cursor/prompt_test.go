@@ -99,7 +99,7 @@ func TestFirstPromptWithoutRoom(t *testing.T) {
 	// The short welcome sheet itself overflows: one line in its place, the brief fits.
 	x, n := firstPrompt("ident\n"+strings.Repeat("f", 130_000), func() string { return strings.Repeat("c", 125_000) },
 		"Brief court.", resendBrief(100, 0), "linux")
-	if len(x) > 120_000 || !strings.HasPrefix(x, "ident\nAgora — welcome sheet too long") || !strings.Contains(x, "Brief court.") ||
+	if len(x) > 120_000 || !strings.HasPrefix(x, "ident\nOdea — welcome sheet too long") || !strings.Contains(x, "Brief court.") ||
 		!strings.Contains(n, "one-line fallback instead of sheet") {
 		t.Fatalf("%d : %q / %s", len(x), x[:80], n)
 	}

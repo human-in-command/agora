@@ -34,7 +34,7 @@ func copyFileAtomic(src, dst string, mode os.FileMode) error {
 	if err != nil {
 		return err
 	}
-	defer in.Close()
+	defer func() { _ = in.Close() }()
 
 	tmp, err := os.CreateTemp(filepath.Dir(dst), ".odea-migrate-*")
 	if err != nil {
@@ -84,42 +84,47 @@ func copyTree(srcDir, dstDir string, skip func(name string) bool) error {
 		return err
 	}
 	return filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		rel, err := filepath.Rel(srcDir, path)
-		if err != nil || rel == "." {
-			return nil
-		}
-		base := d.Name()
-		if skip != nil && skip(base) {
-			if d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if d.Type()&os.ModeSymlink != 0 {
-			return nil
-		}
-		target := filepath.Join(dstDir, rel)
+		return copyWalkEntry(srcDir, dstDir, path, d, walkErr, skip)
+	})
+}
+
+func copyWalkEntry(srcDir, dstDir, path string, d fs.DirEntry, walkErr error, skip func(name string) bool) error {
+	if walkErr != nil {
+		return walkErr
+	}
+	rel, err := filepath.Rel(srcDir, path)
+	if err != nil || rel == "." {
+		return nil
+	}
+	if skip != nil && skip(d.Name()) {
 		if d.IsDir() {
-			return os.MkdirAll(target, 0o700)
-		}
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		mode := os.FileMode(0o600)
-		if info, err := d.Info(); err == nil {
-			if m := info.Mode().Perm(); m != 0 {
-				mode = m & 0o700
-				if mode == 0 {
-					mode = 0o600
-				}
-			}
-		}
-		if err := copyFileAtomic(path, target, mode); err != nil {
-			return fmt.Errorf("copy %s: %w", rel, err)
+			return filepath.SkipDir
 		}
 		return nil
-	})
+	}
+	if d.Type()&os.ModeSymlink != 0 {
+		return nil
+	}
+	target := filepath.Join(dstDir, rel)
+	if d.IsDir() {
+		return os.MkdirAll(target, 0o700)
+	}
+	if !d.Type().IsRegular() {
+		return nil
+	}
+	if err := copyFileAtomic(path, target, fileModeForEntry(d)); err != nil {
+		return fmt.Errorf("copy %s: %w", rel, err)
+	}
+	return nil
+}
+
+func fileModeForEntry(d fs.DirEntry) os.FileMode {
+	info, err := d.Info()
+	if err != nil {
+		return 0o600
+	}
+	if mode := info.Mode().Perm() & 0o700; mode != 0 {
+		return mode
+	}
+	return 0o600
 }

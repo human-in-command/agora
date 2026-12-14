@@ -116,17 +116,17 @@ func readWatchOptions(argv []string) (watchOptions, string) {
 func (z *ZCode) Wait(argv []string, output io.Writer) int {
 	for _, a := range argv {
 		if a == "-h" || a == "--help" {
-			fmt.Fprintln(output, "usage: odea attendre --session sess_… [--odea-session N] [--grace 10] [--boites ~/.zcode/mailbox]")
+			_, _ = fmt.Fprintln(output, "usage: odea attendre --session sess_… [--odea-session N] [--grace 10] [--boites ~/.zcode/mailbox]")
 			return 0
 		}
 	}
 	o, err := readWatchOptions(argv)
 	if err != "" {
-		fmt.Fprintf(output, "odea attendre: %s.\n", err)
+		_, _ = fmt.Fprintf(output, "odea attendre: %s.\n", err)
 		return 2
 	}
 	if !zcodeSessRe.MatchString(o.session) {
-		fmt.Fprintln(output, "odea attendre: --session sess_… required.")
+		_, _ = fmt.Fprintln(output, "odea attendre: --session sess_… required.")
 		return 2
 	}
 	box := filepath.Join(machine.Expand(o.mailboxes), o.session)
@@ -145,17 +145,17 @@ func (z *ZCode) Wait(argv []string, output io.Writer) int {
 	go func() {
 		s := <-shutdown
 		name := map[os.Signal]string{syscall.SIGTERM: "SIGTERM", syscall.SIGHUP: "SIGHUP", os.Interrupt: "SIGINT"}[s]
-		fmt.Fprintf(output, "odea attendre: watch stopped by signal (%s) — you are no longer reachable while idle: %s\n", name, restartLine)
+		_, _ = fmt.Fprintf(output, "odea attendre: watch stopped by signal (%s) — you are no longer reachable while idle: %s\n", name, restartLine)
 		os.Exit(0)
 	}()
 	m := z.machine
 	v, errV := m.Lock(filepath.Join(box, ".attendre.lock"))
 	if errV != nil {
-		fmt.Fprintf(output, "odea attendre: lock failed (%v) — %s\n", errV, restartLine)
+		_, _ = fmt.Fprintf(output, "odea attendre: lock failed (%v) — %s\n", errV, restartLine)
 		return 2
 	}
 	if v == nil {
-		fmt.Fprintln(output, "odea attendre: a watch is already running for this session — nothing to do.")
+		_, _ = fmt.Fprintln(output, "odea attendre: a watch is already running for this session — nothing to do.")
 		return 0
 	}
 	defer v.Release()

@@ -48,7 +48,7 @@ func (a *Agent) Run(evt string, stdin []byte, environ []string, svc contract.Shi
 	env := shim.EnvMap(environ)
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "odea shim gemini %s : %T : %v\n", evt, r, r)
+			_, _ = fmt.Fprintf(errs, "odea shim gemini %s : %T : %v\n", evt, r, r)
 			if evt == "pre-tool" || evt == contract.GeminiBeforeTool {
 				shim.Say(output, defaultDecisionBeforeTool(env))
 			} else {

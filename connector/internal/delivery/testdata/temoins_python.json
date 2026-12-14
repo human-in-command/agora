@@ -4125,7 +4125,7 @@
    },
    "reponse": {
     "code": 0,
-    "output": "Odea — sentinel › ops-control › Claude Code · session \"dalor\" · pilote (#61, handle ops-control-claude)\nAgora — session 61 declared, but welcome sheet refused (inconnue: session close).\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`odea threads`).\nTool permissions: bypassPermissions.",
+    "output": "Odea — sentinel › ops-control › Claude Code · session \"dalor\" · pilote (#61, handle ops-control-claude)\nOdea — session 61 declared, but welcome sheet refused (inconnue: session close).\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`odea threads`).\nTool permissions: bypassPermissions.",
     "env": {
      "ODEA_SESSION_ID": "61",
      "ODEA_SESSION_CODE": "dalor"
@@ -4181,7 +4181,7 @@
    },
    "reponse": {
     "code": 0,
-    "output": "Odea — sentinel › ops-control › Claude Code · session \"dalor\" · pilote (#61, handle ops-control-claude)\nAgora — session 61 declared, but welcome sheet unreachable (TimeoutError : timed out).\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`odea threads`).\nTool permissions: bypassPermissions.",
+    "output": "Odea — sentinel › ops-control › Claude Code · session \"dalor\" · pilote (#61, handle ops-control-claude)\nOdea — session 61 declared, but welcome sheet unreachable (TimeoutError : timed out).\nWake-up: no — delivery disabled on this machine (\"livraison\": false in the connector configuration): read your threads yourself (`odea threads`).\nTool permissions: bypassPermissions.",
     "env": {
      "ODEA_SESSION_ID": "61",
      "ODEA_SESSION_CODE": "dalor"

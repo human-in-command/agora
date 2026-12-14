@@ -116,14 +116,14 @@ func (l *trialDelivererWelcome) ServeSignal(sig contract.Signal, _ int, _ bool, 
 // (which needs a real ZCode database for the "desktop" conversation).
 func TestWatchLine(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	txt := watchLine("/x/agora", "sess_bureau", 80, true)
+	txt := watchLine("/x/odea", "sess_bureau", 80, true)
 	if !strings.Contains(txt, "odea attendre --session sess_bureau --odea-session 80") {
 		t.Fatalf("commande absente : %s", txt)
 	}
 	if b, err := os.ReadFile(ZCodeWatchFile("sess_bureau")); err != nil || !strings.Contains(string(b), "odea attendre") {
 		t.Fatalf("fichier de veille : %v %q", err, b)
 	}
-	if d := watchLine("/x/agora", "sess_degrade", 80, false); !strings.Contains(d, "DEGRADED") {
+	if d := watchLine("/x/odea", "sess_degrade", 80, false); !strings.Contains(d, "DEGRADED") {
 		t.Fatalf("sans boîte : %s", d)
 	}
 }

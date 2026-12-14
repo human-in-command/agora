@@ -821,7 +821,7 @@
      "type": "entier",
      "choix": [],
      "valeur": "id",
-     "aide": "replaces an old open question that became obsolete (repeatable; withdraws it with \"replaced by #…\"; otherwise afterwards: agora withdraw-request <id> --reason …)",
+     "aide": "replaces an old open question that became obsolete (repeatable; withdraws it with \"replaced by #…\"; otherwise afterwards: odea withdraw-request <id> --reason …)",
      "requis": false,
      "multiple": true
     },

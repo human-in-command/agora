@@ -84,7 +84,7 @@ func TestEvenShortOneExceedsOneLine(t *testing.T) {
 	// the connector's identity line precedes the line put in place of the
 	// welcome sheet (the server's one left with it).
 	if !strings.HasPrefix(output, "Odea — sentinel › agora › Claude Code · session \"dalor\" (#61") ||
-		!strings.Contains(output, "\nAgora — welcome sheet too long for Claude Code (") ||
+		!strings.Contains(output, "\nOdea — welcome sheet too long for Claude Code (") ||
 		!strings.Contains(output, " chars): run `odea welcome` to read it\n") {
 		t.Errorf("la ligne : %q", output)
 	}

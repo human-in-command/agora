@@ -116,6 +116,28 @@ func Run(opts Ops) (bool, error) {
 
 	// 1. Validate the update canary first so ExecStopPost / AtStartupLock
 	//    never roll back while we migrate.
+	prepareLegacyCanary(opts, legacy, logf)
+
+	// 2. Copy `~/.agora/` -> `~/.odea/` (never move or modify `~/.agora/`).
+	if err := copyLegacyToOdea(opts.ExePath, legacy, target, opts.GOOS); err != nil {
+		return false, fmt.Errorf("copy ~/.agora to ~/.odea: %w", err)
+	}
+	logf("migrate: copied ~/.agora to ~/.odea (source left intact)")
+
+	// 3-4. Update pointers, start Odea service, and verify live `pong`.
+	if err := configureAndVerifyOdea(opts, target, timeout, logf); err != nil {
+		return false, err
+	}
+
+	// 5. Finalize ONLY after the new service is confirmed live.
+	if err := finalizeMigration(opts, legacy, target, now, logf); err != nil {
+		return false, err
+	}
+	logf("migrate: handover to odea complete")
+	return true, nil
+}
+
+func prepareLegacyCanary(opts Ops, legacy state.Paths, logf func(string)) {
 	if opts.MarkCanaryReady != nil {
 		if err := opts.MarkCanaryReady(legacy); err != nil {
 			logf(fmt.Sprintf("migrate: canary mark warning: %v", err))
@@ -126,14 +148,9 @@ func Run(opts Ops) (bool, error) {
 			logf(fmt.Sprintf("migrate: windows handover ack warning: %v", err))
 		}
 	}
+}
 
-	// 2. Copy `~/.agora/` -> `~/.odea/` (never move or modify `~/.agora/`).
-	if err := copyLegacyToOdea(opts.ExePath, legacy, target, opts.GOOS); err != nil {
-		return false, fmt.Errorf("copy ~/.agora to ~/.odea: %w", err)
-	}
-	logf("migrate: copied ~/.agora to ~/.odea (source left intact)")
-
-	// 3. Update pointers (PATH, hooks, Cursor CLI permission, service).
+func configureAndVerifyOdea(opts Ops, target state.Paths, timeout time.Duration, logf func(string)) error {
 	if opts.InstallOdeaPath != nil {
 		if err := opts.InstallOdeaPath(target.Binary); err != nil {
 			logf(fmt.Sprintf("migrate: PATH pointer warning: %v", err))
@@ -145,23 +162,23 @@ func Run(opts Ops) (bool, error) {
 		}
 	}
 	if opts.InstallOdeaService == nil {
-		return false, errors.New("migrate: InstallOdeaService callback missing")
+		return errors.New("migrate: InstallOdeaService callback missing")
 	}
 	if err := opts.InstallOdeaService(target.Binary, target.Backups); err != nil {
-		return false, fmt.Errorf("install odea service: %w", err)
+		return fmt.Errorf("install odea service: %w", err)
 	}
-
-	// 4. Verify the new Odea service answers `pong` on `~/.odea/run/odea.sock`.
 	if opts.WaitOdeaReady == nil {
-		return false, errors.New("migrate: WaitOdeaReady callback missing")
+		return errors.New("migrate: WaitOdeaReady callback missing")
 	}
 	if err := opts.WaitOdeaReady(target.Socket, opts.Version, timeout); err != nil {
-		return false, fmt.Errorf("odea service did not become ready on %s: %w", target.Socket, err)
+		return fmt.Errorf("odea service did not become ready on %s: %w", target.Socket, err)
 	}
+	return nil
+}
 
-	// 5. Finalize ONLY after the new service is confirmed live.
+func finalizeMigration(opts Ops, legacy, target state.Paths, now func() time.Time, logf func(string)) error {
 	if err := writeMarker(MarkerPath(opts.Home, opts.GOOS), opts.Version, legacy.Folder, now().UTC()); err != nil {
-		return false, fmt.Errorf("write migration marker: %w", err)
+		return fmt.Errorf("write migration marker: %w", err)
 	}
 	if opts.InstallLegacyRefusalStub != nil {
 		if err := opts.InstallLegacyRefusalStub(opts.BinDir, legacy.Bin, target.Bin); err != nil {
@@ -173,8 +190,7 @@ func Run(opts Ops) (bool, error) {
 			logf(fmt.Sprintf("migrate: disable legacy service warning: %v", err))
 		}
 	}
-	logf("migrate: handover to odea complete")
-	return true, nil
+	return nil
 }
 
 func copyLegacyToOdea(exePath string, legacy, target state.Paths, goos string) error {

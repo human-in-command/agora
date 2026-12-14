@@ -95,7 +95,7 @@ func AgoraImage(path, bin string) bool {
 		return false
 	}
 	name := p[i+1:]
-	for _, base := range []string{"odea.exe", "odea"} {
+	for _, base := range []string{"odea.exe", "odea", "agora.exe", "agora"} {
 		if name == base || strings.HasPrefix(name, base+".precedent") || strings.HasPrefix(name, base+".ancien-") {
 			return true
 		}

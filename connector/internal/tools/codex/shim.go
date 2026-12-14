@@ -47,7 +47,7 @@ func (*Codex) Events() []string {
 func (c *Codex) Run(evt string, stdin []byte, environ []string, svc contract.ShimService, output, errs io.Writer) (code int) {
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "odea shim codex %s : %T : %v\n", evt, r, r)
+			_, _ = fmt.Fprintf(errs, "odea shim codex %s : %T : %v\n", evt, r, r)
 			if evt == "stop" {
 				shim.Say(output, "{}")
 			}

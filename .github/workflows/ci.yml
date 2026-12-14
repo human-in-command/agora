@@ -84,7 +84,7 @@ jobs:
           echo "$CHANGED"
 
           match() {
-            printf '%s\n' "$CHANGED" | grep -Eq "$1" && echo "true" || echo "false"
+            grep -Eq "$1" <<< "$CHANGED" && echo "true" || echo "false"
           }
 
           FRONTEND=$(match '^(web/|tests/front/|\.github/workflows/ci\.yml$)')
@@ -441,15 +441,15 @@ jobs:
           done
           docker rm -f odea-ci-upg1
 
-          # 2. Upgrade to 0.2.0 on the SAME /data -> must republish signed 0.2.0
+          # 2. Upgrade to 0.4.0 on the SAME /data -> must republish signed 0.4.0
           #    Then run real E2E host enrollment: operator setup -> installation code ->
           #    downloaded odea binary -> enroll -> live connector -> machine connected.
           docker run -d --name odea-ci-upg2 --network "$NET" -p 127.0.0.1:7820:7820 \
-            -v "$UPG_DATA:/data" -e ODEA_VERSION=0.2.0 -e ODEA_DATABASE_URL="$DB_URL" odea:ci
+            -v "$UPG_DATA:/data" -e ODEA_VERSION=0.4.0 -e ODEA_DATABASE_URL="$DB_URL" odea:ci
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:7820/healthz >/dev/null 2>&1; then
-              curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/versions | grep -q '"version":"0.2.0"'
-              echo "Upgrade Go 0.1.8 -> 0.2.0 manifest republished OK"
+              curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/versions | grep -q '"version":"0.4.0"'
+              echo "Upgrade Go 0.1.8 -> 0.4.0 manifest republished OK"
               break
             fi
             [ "$i" -eq 30 ] && { docker logs odea-ci-upg2; exit 1; }
@@ -468,9 +468,9 @@ jobs:
             http://127.0.0.1:7820/api/v3/ui/setup >/dev/null
           INST_RESP=$(curl -fsS -b "$COOKIES" -X POST -H "X-Agora-Interface: 1" -H "Content-Type: application/json" -d '{}' http://127.0.0.1:7820/api/v3/ui/installations)
           CODE=$(echo "$INST_RESP" | python3 -c "import sys,json,re; d=json.load(sys.stdin); c=d['code']; assert re.match(r'^[23456789ABCDEFGHJKMNPQRSTVWXYZ]{4}-[23456789ABCDEFGHJKMNPQRSTVWXYZ]{4}$', c), c; assert d['expires_in']==600; print(c)")
-          curl -fsS http://127.0.0.1:7820/api/v3/installer | grep -q "VERSION='0.2.0'"
+          curl -fsS http://127.0.0.1:7820/api/v3/installer | grep -q "VERSION='0.4.0'"
           mkdir -p "$TMPHOME/.odea/bin" "$TMPHOME/run"
-          curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/0.2.0/linux-amd64 -o "$TMPHOME/.odea/bin/odea"
+          curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/0.4.0/linux-amd64 -o "$TMPHOME/.odea/bin/odea"
           chmod 755 "$TMPHOME/.odea/bin/odea"
           env -u DBUS_SESSION_BUS_ADDRESS HOME="$TMPHOME" XDG_RUNTIME_DIR="$TMPHOME/run" \
             "$TMPHOME/.odea/bin/odea" install --url http://127.0.0.1:7820 --code "$CODE" --machine ci-box --yes >/dev/null || true
@@ -482,7 +482,7 @@ jobs:
           CONN_PID=$!
           ENROLLED=0
           for i in $(seq 1 20); do
-            if grep -q "odea-connector: ready (v0.2.0" "$TMPHOME/conn.log" 2>/dev/null; then
+            if grep -q "odea-connector: ready (v0.4.0" "$TMPHOME/conn.log" 2>/dev/null; then
               curl -fsS -b "$COOKIES" -H "X-Agora-Interface: 1" http://127.0.0.1:7820/api/v3/ui/machines | \
                 python3 -c "import sys,json; d=json.load(sys.stdin); ms=[m for m in d.get('machines',[]) if m.get('name')=='ci-box' and not m.get('retired')]; assert ms, d"
               ENROLLED=1
@@ -491,17 +491,22 @@ jobs:
             fi
             sleep 1
           done
+          if [ "$ENROLLED" -ne 1 ]; then
+            echo "E2E enrollment failed to connect"
+            cat "$TMPHOME/conn.log" || true
+            cleanup_enroll
+            exit 1
+          fi
           cleanup_enroll
-          [ "$ENROLLED" -eq 1 ] || { echo "E2E enrollment failed to connect"; cat "$TMPHOME/conn.log" || true; exit 1; }
           docker rm -f odea-ci-upg2
 
-          # 3. Downgrade guard: 0.1.9 must NOT clobber published 0.2.0
+          # 3. Downgrade guard: 0.1.9 must NOT clobber published 0.4.0
           docker run -d --name odea-ci-upg3 --network "$NET" -p 127.0.0.1:7820:7820 \
             -v "$UPG_DATA:/data" -e ODEA_VERSION=0.1.9 -e ODEA_DATABASE_URL="$DB_URL" odea:ci
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:7820/healthz >/dev/null 2>&1; then
-              curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/versions | grep -q '"version":"0.2.0"'
-              echo "Downgrade guard Go 0.1.9 kept 0.2.0 OK"
+              curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/versions | grep -q '"version":"0.4.0"'
+              echo "Downgrade guard Go 0.1.9 kept 0.4.0 OK"
               exit 0
             fi
             [ "$i" -eq 30 ] && { docker logs odea-ci-upg3; exit 1; }

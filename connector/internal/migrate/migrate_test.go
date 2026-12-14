@@ -40,7 +40,7 @@ func seedLegacyAgora(t *testing.T, home string) (state.Paths, string) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(legacy.Binary, []byte("#!/bin/sh\necho odea-binary\n"), 0o755); err != nil {
+	if err := os.WriteFile(legacy.Binary, []byte("fake-odea-binary\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(legacy.Config, []byte(`{"url":"https://odea.example.com"}`+"\n"), 0o600); err != nil {
