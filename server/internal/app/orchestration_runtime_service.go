@@ -376,8 +376,6 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 		}
 	}
 
-	parityRepo, _ := s.repo.(ports.ConnectorDeliveryParityRepository)
-
 	type validSession struct {
 		state    domain.DeliverySessionState
 		afterMsg int64
@@ -410,10 +408,8 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 		}
 		if st.EndedAt != nil {
 			var succID *int64
-			if parityRepo != nil {
-				if sid, sErr := parityRepo.GetSessionSuccessorID(ctx, req.SessionID); sErr == nil {
-					succID = sid
-				}
+			if sid, sErr := s.repo.GetSessionSuccessorID(ctx, req.SessionID); sErr == nil {
+				succID = sid
 			}
 			rejected = append(rejected, ConnectorWaitRejection{
 				SessionID: req.SessionID,
@@ -467,10 +463,10 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 					}
 				}
 			})
-		} else if req.Blocked != nil && parityRepo != nil {
+		} else if req.Blocked != nil {
 			// Non-listening stream (e.g. external watch process): never refresh
 			// pulse or heartbeat timestamps, only update delivery blockage if reported.
-			if err := parityRepo.UpdateDeliveryBlockageOnly(ctx, req.SessionID, *req.Blocked, now); err != nil {
+			if err := s.repo.UpdateDeliveryBlockageOnly(ctx, req.SessionID, *req.Blocked, now); err != nil {
 				return ConnectorDeliveryWaitResult{}, err
 			}
 		}
@@ -554,21 +550,19 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 
 	// Re-check after subscribing to close the race window: a session claimed
 	// since this request arrived, then the messages of the listed ones.
-	if parityRepo != nil {
-		claimed, err := parityRepo.HasOtherDeliveryClaimSince(ctx, actor.MachineID, now, validSessionIDList)
-		if err != nil {
-			return ConnectorDeliveryWaitResult{}, err
-		}
-		if claimed {
-			return ConnectorDeliveryWaitResult{
-				Sessions:   []ConnectorWaitSessionPage{},
-				Rejected:   rejected,
-				Actions:    []domain.Action{},
-				Woken:      true,
-				ToReread:   true,
-				ServerTime: s.clock.Now().UTC(),
-			}, nil
-		}
+	claimed, err := s.repo.HasOtherDeliveryClaimSince(ctx, actor.MachineID, now, validSessionIDList)
+	if err != nil {
+		return ConnectorDeliveryWaitResult{}, err
+	}
+	if claimed {
+		return ConnectorDeliveryWaitResult{
+			Sessions:   []ConnectorWaitSessionPage{},
+			Rejected:   rejected,
+			Actions:    []domain.Action{},
+			Woken:      true,
+			ToReread:   true,
+			ServerTime: s.clock.Now().UTC(),
+		}, nil
 	}
 	pages, hasItems, err = collect()
 	if err != nil {
@@ -847,14 +841,9 @@ func (s *OrchestrationService) AckConnectorDelivery(
 		if err != nil {
 			return nil, err
 		}
-		var maxMsgID, maxBCID int64
-		var hasBounds bool
-		if parityRepo, ok := s.repo.(ports.ConnectorDeliveryParityRepository); ok {
-			mID, bID, bErr := parityRepo.GetMaxDeliveryIDs(ctx)
-			if bErr != nil {
-				return nil, bErr
-			}
-			maxMsgID, maxBCID, hasBounds = mID, bID, true
+		maxMsgID, maxBCID, bErr := s.repo.GetMaxDeliveryIDs(ctx)
+		if bErr != nil {
+			return nil, bErr
 		}
 		valid := make([]parsedAck, 0, len(parsed))
 		for _, p := range parsed {
@@ -886,7 +875,7 @@ func (s *OrchestrationService) AckConnectorDelivery(
 				}
 				continue
 			}
-			if hasBounds && (p.msgCur > maxMsgID || p.bcCur > maxBCID) {
+			if p.msgCur > maxMsgID || p.bcCur > maxBCID {
 				results[p.idx] = ConnectorAckResult{
 					SessionID: p.sessionID,
 					Taken:     false,
@@ -912,8 +901,8 @@ func (s *OrchestrationService) AckConnectorDelivery(
 					if txErr != nil {
 						return txErr
 					}
-					if sr, ok := s.repo.(ports.SecretReceiptRepository); ok && p.msgCur > 0 {
-						if _, txErr := sr.MarkSecretsReceivedUpTo(txCtx, p.sessionID, p.msgCur, now); txErr != nil {
+					if p.msgCur > 0 {
+						if _, txErr := s.repo.MarkSecretsReceivedUpTo(txCtx, p.sessionID, p.msgCur, now); txErr != nil {
 							return txErr
 						}
 					}
@@ -1704,7 +1693,6 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 	}
 
 	// Phase 2: one transaction (one commit) for every accepted session.
-	compRepo, hasCompRepo := s.repo.(ports.CompactionLifecycleRepository)
 	observed := make(map[int64][]int64)
 	if len(recs) > 0 {
 		if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -1712,12 +1700,12 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 				return err
 			}
 			for _, w := range work {
-				if w == nil || !hasCompRepo || w.before == nil || *w.before <= 0 ||
+				if w == nil || w.before == nil || *w.before <= 0 ||
 					w.it.ContextUsed == nil || w.nature == "cumulative" ||
 					!(float64(*w.it.ContextUsed) < float64(*w.before)*0.5) {
 					continue
 				}
-				closedIDs, cErr := compRepo.CompleteOpenCompactionsForSession(txCtx, w.it.SessionID, *w.before, *w.it.ContextUsed, now)
+				closedIDs, cErr := s.repo.CompleteOpenCompactionsForSession(txCtx, w.it.SessionID, *w.before, *w.it.ContextUsed, now)
 				if cErr != nil {
 					return cErr
 				}
@@ -2978,9 +2966,7 @@ func (s *OrchestrationService) markPermissionDecisionDelivered(ctx context.Conte
 	if pr.State != "allowed" && pr.State != "denied" {
 		return
 	}
-	if lr, ok := s.repo.(ports.PermissionRequestLifecycleRepository); ok {
-		_, _ = lr.MarkPermissionRequestDelivered(ctx, pr.RequestID, s.clock.Now().UTC())
-	}
+	_, _ = s.repo.MarkPermissionRequestDelivered(ctx, pr.RequestID, s.clock.Now().UTC())
 }
 
 // DecidePermission records an owner decision on an open permission request and wakes waiting connectors.
@@ -3846,10 +3832,8 @@ func (s *OrchestrationService) TerminateLaunchAction(ctx context.Context, actor 
 	// launches initiated by themselves (or by a session in their handoff lineage).
 	var lineage []int64
 	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
-		if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-			if lin, linErr := authzRepo.GetSessionLineage(ctx, actor.SessionID); linErr == nil {
-				lineage = lin
-			}
+		if lin, linErr := s.repo.GetSessionLineage(ctx, actor.SessionID); linErr == nil {
+			lineage = lin
 		}
 	}
 	var launchRequesters []int64
@@ -3962,11 +3946,7 @@ func (s *OrchestrationService) resolveActiveLineageTarget(ctx context.Context, o
 	if err != nil || sess.EndedAt == nil {
 		return originSID
 	}
-	authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository)
-	if !ok {
-		return originSID
-	}
-	lineage, err := authzRepo.GetSessionLineage(ctx, originSID)
+	lineage, err := s.repo.GetSessionLineage(ctx, originSID)
 	if err != nil || len(lineage) == 0 {
 		return originSID
 	}

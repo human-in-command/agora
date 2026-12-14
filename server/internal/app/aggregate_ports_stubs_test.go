@@ -11,6 +11,7 @@ import (
 // Compile-time checks for newly embedded aggregate sub-ports on test stubs.
 var (
 	_ ports.ConnectorBatchRepository             = (*lot1aOrchRepo)(nil)
+	_ ports.ConnectorDeliveryParityRepository    = (*lot1aOrchRepo)(nil)
 	_ ports.CompactionLifecycleRepository        = (*lot1aOrchRepo)(nil)
 	_ ports.LevelsPanelRepository                = (*lot1aOrchRepo)(nil)
 	_ ports.PermissionWaitRepository             = (*lot1aOrchRepo)(nil)
@@ -30,13 +31,16 @@ var (
 	_ ports.OrchestrationLevelRepository         = (*lot1aOrchRepo)(nil)
 	_ ports.InstallationAccountsRepository       = (*lot1aOrchRepo)(nil)
 	_ ports.ProjectMarksRepository               = (*lot1aOrchRepo)(nil)
+	_ ports.SecretReceiptRepository              = (*lot1aOrchRepo)(nil)
 	_ ports.HandoffRepository                    = (*stubOrchRepo)(nil)
+	_ ports.ConnectorDeliveryParityRepository    = (*stubOrchRepo)(nil)
 	_ ports.WarmHibernateHandoffRepository       = (*stubOrchRepo)(nil)
 	_ ports.OrchestrationAuthzRepository         = (*stubOrchRepo)(nil)
 	_ ports.LaunchApprovalRepository             = (*stubOrchRepo)(nil)
 	_ ports.OrchestrationLevelRepository         = (*stubOrchRepo)(nil)
 	_ ports.InstallationAccountsRepository       = (*stubOrchRepo)(nil)
 	_ ports.ProjectMarksRepository               = (*stubOrchRepo)(nil)
+	_ ports.SecretReceiptRepository              = (*stubOrchRepo)(nil)
 	_ ports.PublicAgentNameResolver              = (*lot1aMsgRepo)(nil)
 	_ ports.WarmHibernateWorkerRepository        = (*stubWorkerRepo)(nil)
 	_ ports.CreditAntiCascadeRepository          = (*stubWorkerRepo)(nil)
@@ -261,6 +265,26 @@ func (r *lot1aOrchRepo) LoadMarkedProjects(context.Context, int64) (*domain.Proj
 
 func (r *lot1aOrchRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
 	return domain.SessionProjectInput{}, nil
+}
+
+func (r *lot1aOrchRepo) UpdateDeliveryBlockageOnly(context.Context, int64, string, time.Time) error {
+	return nil
+}
+
+func (r *lot1aOrchRepo) GetMaxDeliveryIDs(context.Context) (int64, int64, error) {
+	return 0, 0, nil
+}
+
+func (r *lot1aOrchRepo) GetSessionSuccessorID(context.Context, int64) (*int64, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) HasOtherDeliveryClaimSince(context.Context, int64, time.Time, []int64) (bool, error) {
+	return false, nil
+}
+
+func (r *lot1aOrchRepo) MarkSecretsReceivedUpTo(context.Context, int64, int64, time.Time) ([]int64, error) {
+	return nil, nil
 }
 
 // --- *lot1aMsgRepo ---
@@ -609,6 +633,26 @@ func (r *stubOrchRepo) LoadMarkedProjects(context.Context, int64) (*domain.Proje
 
 func (r *stubOrchRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
 	return domain.SessionProjectInput{}, nil
+}
+
+func (r *stubOrchRepo) UpdateDeliveryBlockageOnly(context.Context, int64, string, time.Time) error {
+	return nil
+}
+
+func (r *stubOrchRepo) GetMaxDeliveryIDs(context.Context) (int64, int64, error) {
+	return 0, 0, nil
+}
+
+func (r *stubOrchRepo) GetSessionSuccessorID(context.Context, int64) (*int64, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) HasOtherDeliveryClaimSince(context.Context, int64, time.Time, []int64) (bool, error) {
+	return false, nil
+}
+
+func (r *stubOrchRepo) MarkSecretsReceivedUpTo(context.Context, int64, int64, time.Time) ([]int64, error) {
+	return nil, nil
 }
 
 // --- *stubSessionRepo ---
