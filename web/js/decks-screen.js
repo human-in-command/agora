@@ -100,114 +100,40 @@
  * bottom bar. A single-block document has its text titles as contents.
  */
 
-import { api, appendAll, clear, sendFile, errorBox, h, navigate, sessionStyle, when } from './core.js';
+import { api, appendAll, clear, errorBox, h, navigate, sessionStyle, when } from './core.js';
 import { registerPoll } from './poll.js';
 import { authorName, rememberRefs, renderText, renderInline, renderMermaid } from './messages.js';
 import { initials } from './one-to-one-thread-pure.js';
-import { wireRepo, imageFrame, fileCard, icon, thumbnail, videoReader, audioReader } from './attachments.js';
-import { ACCEPT, fileKind, pasteName, rendered, readableSize, SIZE_MAX } from './attachments-pure.js';
-import { pageCategory, archivePath, audiencePath, pinPath, detachPath, isAttachedDocument, originThreadInfo, attachedThreadsList, listPath, isReading, lineState as listState, archiveBannerLabel, filedBannerLabel,
+import { imageFrame, fileCard, icon, thumbnail, videoReader, audioReader } from './attachments.js';
+import { ACCEPT, rendered, readableSize, SIZE_MAX } from './attachments-pure.js';
+import { pageCategory, archivePath, audiencePath, pinPath, detachPath, isAttachedDocument, originThreadInfo, attachedThreadsList, listPath, lineState as listState, archiveBannerLabel, filedBannerLabel,
   whatsNewLabel, archivedDocumentMessage, wordsOf, nextInList } from './documents-pure.js';
 import { recordPinDocument, recordStateDocument, recordVisitDocument, setAffordanceScroll, downloadMarkdown } from './documents.js';
 import { layerPath } from './documents-screen-pure.js';
 import { lengthWarning } from './composer.js';
-import { ACK_MS, afterForSection, filterBanner, summary, currentBlock, readBlock, sectionBlocks, drafts, hiddenDrafts,
-  fileDepositPath, movePath, remarkListPath, remarkPath, sectionsPath, documentChoices, blockChoices, asksDecision, statusClass, attachmentKey,
-  deckRoundTabs,
-  remarkAuthor, textKey, accounts, conflict, sectionContent, moveBody, headerBody, depositMove, SECTION_DESCRIPTION_MAX, targetsList,
+import { ACK_MS, filterBanner, summary, currentBlock, readBlock, drafts, hiddenDrafts,
+  remarkListPath, remarkPath, documentChoices, blockChoices, asksDecision, statusClass, attachmentKey,
+  deckRoundTabs, remarkAuthor, textKey, accounts, conflict, headerBody, depositMove,
   sendClears, followDraft, isHeader, isCard, isContent, panelContents, withPanels, isSection, isLiveSection, isTouch, filtersOf, usefulFilters, stackBottom, doneForm, focusAfterDecision, mergeConflict,
-  keptBeforeFilter, swiped, readingGroups, filterId, documentImages, CAPTION_MAX, addLabel, summaryLabel, accountLabel,
-  positionLabel, chipLabel, remarksLabel, statusLabel, onBlockLabel, readingLine, readingMeta, progression, leaveQuestion,
-  choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, refusalBeforeDeposit, depositRefusal, filingRefusal, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders,
-  leftToReview, visitOnOpen, sections, blockSign, clickStatus, nextAfter, SECTION_TITLE_MAX, cardTitle, headerTitle, readingTitle, keyStroke,
+  keptBeforeFilter, swiped, readingGroups, filterId, documentImages, summaryLabel, accountLabel,
+  positionLabel, chipLabel, remarksLabel, statusLabel, onBlockLabel, readingLine, readingMeta, leaveQuestion,
+  choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders,
+  leftToReview, visitOnOpen, sections, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke,
   onlyNew, filteredView, phoneView, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
 import { tn, tp } from './i18n-pure.js';
-import { staleNotice, diffSummary, blockLineDiff, correctedField, correctPath, decidePath, proposalPath, versionsPath, correctionBody,
-  decidableItem, staleState, proposalsLabel, versionLine, diffLines, REASON_MAX, openOnesOf, proposable, proposalRefusal,
-  textToCorrect, proposalTitle, recentVersions } from './decks-pure.js';
-import { textPreview, documentFeedbackPath, gridColumns, keptBoardColumns, keepBoardColumns, keepView, pastLabel, decideRestLabel, documentDisplayMode, maxDocumentVersion, gridNeighbor, keptView } from './decks-pure.js';
+import { blockLineDiff, versionsPath, proposalsLabel, versionLine, openOnesOf, proposable, recentVersions } from './decks-pure.js';
+import { textPreview, documentFeedbackPath, gridColumns, keepBoardColumns, keepView, pastLabel, decideRestLabel, maxDocumentVersion, gridNeighbor, keptView } from './decks-pure.js';
 import { anchorOf, quoteTooLong, readOffset, remarkThreads, messagesLabel, readingMarkers,
-  tooLongLabel, remarksByTitle, squeeze, agentView,
+  tooLongLabel, remarksByTitle, squeeze,
   threadReopenPath, isReadOnlyKind, readOnlyCause, readOnlyReason, threadBannerState,
   blockCommentButtonState, verdictButtonTitle, reviewBarLabels, reviewBarPrimaryLabel, reviewBarEndActions, passageMarks, nodeSlice, selectionOffsets, remarkBody } from './decks-pure.js';
 import { mountMargin } from './decks-margin.js';
-
-const REREAD_MS = 8000;
-const BUREAU_WIDTH = 900;
-const NS = 'http://www.w3.org/2000/svg';
-// The paths of the small icons (viewBox 0 0 16 16, stroke 1.6).
-const TRACES = {
-  ok: ['M3 8.5l3.2 3L13 4.5'], x: ['M4 4l8 8', 'M12 4l-8 8'],
-  refaire: ['M12.5 6.5A5 5 0 1 0 13 9', 'M13 3v3.5H9.5'],
-  bulle: ['M3 3.5h10v7H7l-3 2.5v-2.5H3z'], tard: ['M8 14a5 5 0 1 0 0-10a5 5 0 1 0 0 10z', 'M8 6.5V9l1.6 1', 'M6.5 1.8h3'],
-  retour: ['M10 3L5 8l5 5'], suivant: ['M6 3l5 5-5 5'], points: ['M3.5 8h.01', 'M8 8h.01', 'M12.5 8h.01'],
-  ajout: ['M8 10.5V2.5', 'M4.8 5.7L8 2.5l3.2 3.2', 'M2.5 10.5v3h11v-3'],
-  deplacer: ['M8 2.5v11', 'M5.2 5.2L8 2.5l2.8 2.7', 'M5.2 10.8L8 13.5l2.8-2.7'],
-  pli: ['M5 6.5l3 3 3-3'], section: ['M3 4h10', 'M3 8h7', 'M3 12h7'],
-  crayon: ['M10.5 2.8l2.7 2.7L6 12.7H3.3V10z', 'M9 4.3l2.7 2.7'], proposition: ['M5 2.5v6', 'M2 5.5h6', 'M8.5 12.5h5.5'],
-  liste: ['M6 4h7.5', 'M6 8h7.5', 'M6 12h7.5', 'M2.6 4h.01', 'M2.6 8h.01', 'M2.6 12h.01'],
-  grille: ['M2.5 2.5h4.3v4.3H2.5z', 'M9.2 2.5h4.3v4.3H9.2z', 'M2.5 9.2h4.3v4.3H2.5z', 'M9.2 9.2h4.3v4.3H9.2z'],
-  commenter: ['M3 3.5h10v7H7l-3 2.5v-2.5H3z', 'M8 5.2v3.6', 'M6.2 7h3.6'],
-  doc: ['M4.5 2h5l2.5 2.5V14h-7.5z', 'M9.5 2v2.5H12', 'M6.5 8h3.5', 'M6.5 10.5h3.5'],
-  terminal: ['M2.5 3.5h11v9h-11z', 'M5 6.5l1.8 1.5L5 9.5', 'M8.5 10h2.5'],
-  epingle: ['M10.2 1.6 14.4 5.8 12.9 6.4 10.6 8.7 10.9 11.6 9.9 12.6 7 9.7 3.1 13.6 2.4 12.9 6.3 9 3.4 6.1 4.4 5.1 7.3 5.4 9.6 3.1Z'],
-};
-// the rendered text of a block: the elements that make it a block (a space separates them),
-// and what is not part of it
-const abbreviate = (s, n) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-// keyed by the status names blocks carry (documentChoices gives the choices those names)
-const STATUS_ICON = { kept: 'ok', to_redo: 'refaire', discarded: 'x' };
-// Phones (the grammar of "For You as cards"): a row of round buttons, a single accent: Kept,
-// on the right under the thumb.
-const MOBILE_BUTTONS = ['discarded', 'to_redo'];
-/** The type of a human author in the identities of the new contract. */
-const IDENTITY_HUMAN = 'human';
-/** The choices are the default ones, in order: the row of rounds on phones. */
-const byDefault = (choice) => choice.length === 3 && ['kept', 'to_redo', 'discarded'].every((s, i) => choice[i].cle === s);
-
-function ic(name, full = false) {
-  const svg = document.createElementNS(NS, 'svg');
-  for (const [k, v] of [['viewBox', '0 0 16 16'], ['aria-hidden', 'true'], ['class', 'trv-ic']]) svg.setAttribute(k, v);
-  for (const d of TRACES[name]) {
-    const p = document.createElementNS(NS, 'path');
-    for (const [k, v] of [['d', d], ['fill', full ? 'currentColor' : 'none'], ['stroke', 'currentColor'],
-      ['stroke-width', name === 'points' ? '2.6' : name === 'epingle' ? '1.3' : '1.6'],
-      ['stroke-linejoin', 'round'], ['stroke-linecap', 'round']]) p.setAttribute(k, v);
-    svg.appendChild(p);
-  }
-  return svg;
-}
-
-/** The browser storage, or null if refused (merely accessing it can raise). */
-function localStorage() { try { return globalThis.localStorage || null; } catch (e) { return null; } }
-
-// Remark drafts live for the life of the page, not of the screen mount: closing then
-// reopening the document finds them again, even when the browser refuses storage.
-let pageDraftsValue = null;
-function pageDrafts() { return pageDraftsValue || (pageDraftsValue = drafts(localStorage())); }
-
-/**
- * The short name of a block in the contents: its caption, else the start of its text;
- * `lire`: of a document to read, its title if it has one.
- */
-function shortName(b, read = false) {
-  const s = isSection(b) ? headerTitle(b) : b.type === 'attachment' ? (b.caption || (b.attachment && b.attachment.name) || 'fichier')
-    : (read && readingTitle(b)) || cardTitle(b) || String(b.content || '').replace(/[#*_`>[\]]/g, '').replace(/\s+/g, ' ').trim();
-  return s.length > 70 ? s.slice(0, 69) + '…' : s;
-}
-
-/**
- * The content of a local file as a `data:` URL (the page CSP admits `img-src data:`, not
- * `blob:`), for the tray thumbnail.
- */
-function readDataUrl(f) {
-  return new Promise((ok, ko) => {
-    const r = new FileReader();
-    r.onload = () => ok(r.result);
-    r.onerror = () => ko(r.error);
-    r.readAsDataURL(f);
-  });
-}
+import {
+  REREAD_MS, BUREAU_WIDTH, STATUS_ICON, MOBILE_BUTTONS, IDENTITY_HUMAN,
+  abbreviate, byDefault, ic, localStorage, pageDrafts, shortName, windowName, nameIt,
+} from './decks-screen-shared.js';
+import { createUploadTray } from './decks-screen-upload.js';
+import { createDeckDialogs } from './decks-screen-dialogs.js';
 
 /**
  * Mounts the screen of document `docId` of thread `tid` into `hote`. `fil`: the thread read
@@ -265,6 +191,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   });
   // add a section and move, only if the server can file (v65)
   const canFile = () => canWrite() && fileable(state.doc);
+  const canCorrect = (b) => canWrite() && proposable(b) && !b.archived;
   const brs = pageDrafts();
 
   // -- the top
@@ -577,6 +504,19 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const boardCols = () => laidOut() ? 1 : (state.imgSize === 's' ? 3 : state.imgSize === 'l' ? 1 : 2);
   // "assemblage" or "document", and their articles
   const words = () => wordsOf(state.doc);
+  const {
+    openWindow, closeWindow, sectionDialog, moveDialog, file,
+    agentDialog, correctDialog, propositionDialog,
+  } = createDeckDialogs({
+    state, tid, docId, win, canWrite, canFile, canCorrect, block, words, reading,
+    draw, read, showBlock, doSignal,
+  });
+  const {
+    chooseFiles, addFiles, closeRepo, canEscapeUpload, placeTray, stopUpload,
+  } = createUploadTray({
+    state, tid, docId, hostName, frameCenter, center, box, tray, veil, entry,
+    canWrite, draw, choose, read,
+  });
   /** The names set at mount, before the document is read. */
   function setNames() {
     const m = words();
@@ -2099,22 +2039,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     if (state.mode === 'bureau') { drawMargin(); place(); }
   }
 
-  /** What the agent receives: the remark as `agora travail lire` shows it to them. */
-  function agentDialog(f) {
-    const b0 = f.bloc != null ? block(f.bloc) : null;
-    const who = b0 ? b0.author : state.doc && state.doc.owner;
-    openWindow(tp('tm.agent_view'), (box) => {
-      box.addEventListener('submit', (ev) => ev.preventDefault());
-      const close = h('button', { class: 'btn', type: 'button', text: tp('common.close') });
-      close.addEventListener('click', () => closeWindow());
-      return [
-        h('p', { class: 'faint trv-agent-p', text: tp('te.agent_view_desc', { auteur: f.bloc != null ? tp('te.block_author_cap') : tp('te.doc_author_cap', { du: words().du }), qui: who ? `, ${authorName(who)},` : '', le: words().le }) }),
-        h('span', { class: 'trv-kicker', text: `agora assemblage lire ${tid} ${docId}` }),
-        h('pre', { class: 'trv-fen-pre trv-agent', text: f.remarques.map((r) => agentView(r).join('\n')).join('\n\n') }),
-        h('div', { class: 'trv-fen-a' }, close)];
-    }, 'large');
-  }
-
   // -- phones: touching a passage or its marker opens the sheet; a selection, the "Comment"
   // bar
   function openView(view) {
@@ -2741,7 +2665,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   }
 
   // -- proposals (v65 server)
-  const canCorrect = (b) => canWrite() && proposable(b) && !b.archived;
 
   /**
    * The actions of a block, beside its signature: its open proposals, and, in a deck to
@@ -2855,168 +2778,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       'aria-label': tp('te.ver_hist_aria', { v: b.version, id: b.id }), text: `version ${b.version}` });
     x.addEventListener('click', (ev) => { ev.stopPropagation(); historyDialog(b.id); });
     return x;
-  }
-
-  const windowName = (b) => (isLiveSection(b) ? tp('trv.the_section', { nom: headerTitle(b) }) : `#${b.id} · ${shortName(b)}`);
-  const nameIt = (a) => {
-    try { return a ? String(authorName(a) || '').trim() : ''; } catch (e) { return ''; }
-  };
-
-  /**
-   * "Correct…": the text (the caption of an attachment) to rework, an optional reason; the
-   * correction applies right away. A 409 keeps the typed text and shows the current text, to
-   * start again.
-   */
-  function correctDialog(id) {
-    const b0 = block(id);
-    if (!b0 || !canCorrect(b0)) return;
-    let base = b0;
-    const caption = correctedField(b0) === 'legende';
-    openWindow(tp('te.edit_dlg_title', { nom: windowName(b0) }), (box, say) => {
-      const input = caption
-        ? h('input', { type: 'text', maxlength: String(CAPTION_MAX), autocomplete: 'off', placeholder: tp('te.caption_ph') })
-        : h('textarea', { rows: isSection(b0) ? '5' : '12', class: 'trv-fen-text' });
-      input.value = textToCorrect(b0);
-      const reason = h('input', { type: 'text', maxlength: String(REASON_MAX), autocomplete: 'off', placeholder: tp('te.reason_ph') });
-      const author = nameIt(b0.owner || b0.author);
-      const current = h('div', { class: 'trv-fen-current', hidden: true });
-      const showCurrent = (b) => {
-        const takeBack = h('button', { class: 'btn small', type: 'button', text: tp('te.reset_current') });
-        takeBack.addEventListener('click', () => { input.value = textToCorrect(b); input.focus(); });
-        clear(current).append(h('div', { class: 'trv-fen-current-h' }, h('span', { text: tp('te.current_text_v', { v: b.version }) }), takeBack),
-          h('pre', { class: 'trv-fen-pre', text: textToCorrect(b) || tp('te.empty_paren') }));
-        current.hidden = false;
-      };
-      const footer = windowFooter(box, tp('te.apply_edit'), async () => {
-        const c = correctionBody(base, input.value, reason.value);
-        if (c.erreur) { input.focus(); return c.erreur; }
-        try {
-          const r = await api('POST', correctPath(tid, id), c.corps);
-          const after = r && r.block;
-          if (after) state.blocs = replaceBlock(state.blocs, mergeConflict(block(id), after));
-          closeWindow();
-          const v = after ? tp('te.block_now_v', { id, v: after.version }) : '';
-          doSignal(tp('te.edit_applied', { v }) + (r && r.woken ? ` ${tp('te.notified', { qui: author || tp('te.block_author_cap') })}` : ''), 'ok');
-          draw(true);
-          read();
-          return null;
-        } catch (e) {
-          const p = staleState(e);
-          if (p) {
-            base = p.bloc;
-            state.blocs = replaceBlock(state.blocs, mergeConflict(block(id), p.bloc));
-            draw();
-            showCurrent(p.bloc);
-            return tp('te.edit_conflict', { qui: nameIt(p.bloc.modified_by) || tp('trv.someone_cap'), v: p.version });
-          }
-          if (archivedDocumentMessage(e)) read();
-          return proposalRefusal(e, words());
-        }
-      }, say);
-      return [h('p', { class: 'trv-fen-notice', text: tp('te.edit_notice', { qui: author || tp('te.block_author_low') }) }),
-        h('label', { class: 'trv-fen-l' }, h('span', { text: caption ? tp('te.lbl_caption') : isSection(b0) ? tp('te.lbl_title_desc') : tp('te.lbl_text_md') }), input),
-        current,
-        h('label', { class: 'trv-fen-l' }, h('span', { text: tp('te.lbl_reason') }), reason), footer];
-    }, 'large');
-  }
-
-  /** A proposal read: who, why, the diff; Accept, Refuse (optional reason). */
-  function propositionCard(p, id) {
-    const lines = diffLines(p.diff);
-    const bd = diffSummary(lines);
-    const signs = { ajout: '+', retrait: '−', contexte: '', saut: '⋯' };
-    const stale = h('p', { class: 'trv-fen-err', role: 'status', hidden: !staleNotice(p), text: staleNotice(p) || '' });
-    const body = p.operation === 'archive'
-      ? h('p', { class: 'trv-prop-arch', text: tp('te.prop_arch_explain') })
-      : lines.length ? h('div', { class: 'trv-diff', role: 'group', 'aria-label': `${tn('te.lines_added', bd.ajouts)}, ${tn('te.lines_removed', bd.retraits)}` },
-        h('div', { class: 'trv-diff-b' }, h('span', { class: 'add-act', text: `+${bd.ajouts}` }), h('span', { class: 're', text: `−${bd.retraits}` }),
-          h('span', { class: 'faint', text: p.caption != null && p.content == null ? tp('te.on_caption') : tp('te.lines_low') })),
-        lines.map((l) => h('div', { class: `trv-diff-l ${l.genre}` }, h('span', { class: 'trv-diff-s', 'aria-hidden': 'true', text: signs[l.genre] }),
-          h('span', { class: 'trv-diff-t', text: l.genre === 'saut' ? '' : l.texte }))))
-        : h('p', { class: 'faint', text: tp('te.no_diff') });
-    const cause = h('input', { type: 'text', maxlength: String(REASON_MAX), autocomplete: 'off', hidden: true,
-      placeholder: tp('te.refuse_reason_ph'), 'aria-label': tp('te.refuse_reason_aria') });
-    const refuse = h('button', { class: 'btn', type: 'button', text: tp('te.refuse') });
-    const accept = h('button', { class: 'btn primary', type: 'button', text: tp('te.accept') });
-    const err = h('p', { class: 'trv-fen-err', role: 'alert', hidden: true });
-    const freeze = () => {
-      const open = decidableItem(p) && canWrite();
-      accept.disabled = !open || !!p.stale;
-      refuse.disabled = !open;
-    };
-    freeze();
-    const author = nameIt(p.author) || tp('te.its_author');
-    async function decide(action) {
-      accept.disabled = true;
-      refuse.disabled = true;
-      err.hidden = true;
-      const r = cause.value.trim();
-      try {
-        const rep = await api('POST', decidePath(tid, p.id, action), action === 'reject' && r ? { reason: r } : {});
-        const x = block(id);
-        if (rep && rep.block) state.blocs = replaceBlock(state.blocs, mergeConflict(x, rep.block));
-        else if (x) state.blocs = replaceBlock(state.blocs, { ...x, open_proposals: openOnesOf(x).filter((n) => n !== p.id) });
-        closeWindow();
-        const what = action === 'accept'
-          ? tp('te.prop_accepted_msg', { pid: p.id, v: rep && rep.block ? tp('te.block_now_v', { id, v: rep.block.version }) : '' })
-          : tp('te.prop_refused_msg', { pid: p.id });
-        doSignal(what + (rep && rep.woken ? ` ${tp('te.notified', { qui: author[0].toUpperCase() + author.slice(1) })}` : ''), 'ok');
-        draw(true);
-        read();
-      } catch (e) {
-        const x = staleState(e);
-        if (x) {
-          state.blocs = replaceBlock(state.blocs, mergeConflict(block(id), x.bloc));
-          p = { ...p, stale: true, block_version: x.version };
-          stale.textContent = staleNotice(p);
-          stale.hidden = false;
-          draw();
-        } else {
-          if (e && e.body && e.body.error === 'proposal_closed') { p = { ...p, state: e.body.state || 'close' }; read(); }
-          err.textContent = proposalRefusal(e, words());
-          err.hidden = false;
-          if (archivedDocumentMessage(e)) read();
-        }
-        freeze();
-      }
-    }
-    accept.addEventListener('click', () => decide('accept'));
-    refuse.addEventListener('click', () => {
-      if (cause.hidden) {
-        cause.hidden = false;
-        refuse.textContent = tp('te.refuse_prop');
-        cause.focus();
-        return;
-      }
-      decide('reject');
-    });
-    cause.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); decide('reject'); } });
-    return h('section', { class: 'trv-prop-c', 'aria-label': `Proposition ${p.id}` },
-      h('div', { class: 'trv-prop-h' }, h('b', { text: proposalTitle(p, nameIt) }), h('span', { class: 'faint', text: `#${p.id} · ${when(p.at)}` })),
-      p.reason ? h('p', { class: 'trv-prop-reason', text: p.reason }) : null,
-      stale, body, cause, err,
-      h('div', { class: 'trv-fen-a' }, refuse, accept));
-  }
-
-  /** The open proposals of a block, read one by one. */
-  function propositionDialog(id) {
-    const b0 = block(id);
-    const ps = openOnesOf(b0);
-    if (!b0 || !ps.length) return;
-    openWindow(tp('te.props_dlg_title', { p: ps.length > 1 ? proposalsLabel(ps.length) : tp('te.one_proposal'), nom: windowName(b0) }), (box) => {
-      box.addEventListener('submit', (ev) => ev.preventDefault());
-      const list = h('div', { class: 'trv-props' }, h('p', { class: 'faint', text: tp('common.loading') }));
-      const close = h('button', { class: 'btn', type: 'button', text: tp('common.close') });
-      close.addEventListener('click', () => closeWindow());
-      Promise.all(ps.map((p) => api('GET', proposalPath(tid, p)).catch((e) => ({ id: p, erreur: e })))).then((items) => {
-        if (!state.fenetre || !list.isConnected) return;
-        clear(list).append(...items.map((x) => (x.erreur
-          ? h('p', { class: 'trv-fen-err', text: `Proposition #${x.id} : ${proposalRefusal(x.erreur, words())}` }) : propositionCard(x, id))));
-        const first = list.querySelector('button:not(:disabled)');
-        if (first) first.focus({ preventScroll: true });
-      });
-      return [list, h('div', { class: 'trv-fen-a' }, close)];
-    }, 'large');
   }
 
   /**
@@ -3891,158 +3652,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     if (ta) ta.focus({ preventScroll: false });
   }
 
-  // -- add files to the document
-  // Each file: { fichier, nom, legende, etat: attente | envoi | ok | refus, erreur, el };
-  // `el`, its tray line, made once (the caption input keeps focus when another's state
-  // changes).
-  const repo = { liste: [], envoi: false, minuteur: null };
-
-  // "Add a file…" and "Add a section…" no longer sit under the blocks: they live in the deck
-  // ⋯ menu (drawMenu); dragging and pasting stay.
-
-  // -- file the document (v65 server): add a section, move a block or a section with its
-  // blocks
-  let windowBack = null;
-
-  /**
-   * Opens the window `titre`; `corps` builds its content and receives `dire(message)` to
-   * show a refusal there. `classe`: `large` for a text to read or rework.
-   */
-  function openWindow(title, body, cssClass = '') {
-    windowBack = document.activeElement;
-    state.fenetre = true;
-    const t = h('h2', { id: `trv-fen-t${docId}`, text: title });
-    const err = h('p', { class: 'trv-fen-err', role: 'alert', hidden: true });
-    const say = (m) => { err.textContent = m || ''; err.hidden = !m; };
-    const f = h('form', { class: `trv-fen-b${cssClass ? ` ${cssClass}` : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': t.id }, t);
-    f.append(...body(f, say));
-    f.insertBefore(err, f.lastChild);
-    clear(win).append(f);
-    win.hidden = false;
-    const first = f.querySelector('input, textarea, select, button');
-    if (first) first.focus();
-  }
-
-  function closeWindow() {
-    state.fenetre = false;
-    win.hidden = true;
-    clear(win);
-    const r = windowBack;
-    windowBack = null;
-    if (r && r.isConnected && r.focus) r.focus({ preventScroll: true });
-  }
-
-  /** The footer buttons of a window; sending goes through the form. */
-  function windowFooter(box, label, act, say) {
-    const ok = h('button', { class: 'btn primary', type: 'submit', text: label });
-    const no = h('button', { class: 'btn', type: 'button', text: tp('common.cancel') });
-    no.addEventListener('click', () => closeWindow());
-    box.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      if (ok.disabled) return;
-      ok.disabled = true;
-      say('');
-      const refusal = await act();
-      if (refusal) { ok.disabled = false; say(refusal); }
-    });
-    return h('div', { class: 'trv-fen-a' }, no, ok);
-  }
-
-  /** The block one is at, to propose a nearby place. */
-  const hereBlock = () => (reading() ? (state.garde === null && state.lu !== null ? state.lu : state.courant)
-    : (state.entete !== null ? state.entete : state.courant));
-
-  /**
-   * "Add a section…": a title, a description, a place (before the block one is at, by
-   * default).
-   */
-  function sectionDialog() {
-    if (!canFile()) return;
-    const aliveList = state.blocs.filter((b) => !b.archived);
-    const here = hereBlock();
-    openWindow(tp('te.add_sec_title'), (box, say) => {
-      const title = h('input', { type: 'text', maxlength: String(SECTION_TITLE_MAX), required: true, autocomplete: 'off',
-        placeholder: tp('te.sec_title_ph') });
-      const desc = h('textarea', { rows: '3', maxlength: String(SECTION_DESCRIPTION_MAX),
-        placeholder: tp('te.sec_desc_ph') });
-      const or = h('select', {}, [...aliveList.map((b) => h('option', { value: String(b.id), text: tp('te.before_block', { id: b.id, nom: shortName(b) }) })),
-        h('option', { value: '', text: tp('te.at_end_of', { du: words().du }) })]);
-      or.value = aliveList.some((b) => b.id === here) ? String(here) : '';
-      const footer = windowFooter(box, tp('te.add_btn'), async () => {
-        const c = sectionContent(title.value, desc.value);
-        if (c.erreur) { title.focus(); return c.erreur; }
-        const after = afterForSection(state.blocs, or.value ? Number(or.value) : null);
-        try {
-          const r = await api('POST', sectionsPath(tid, docId), { content: c.content, after });
-          closeWindow();
-          await read();
-          const id = r && (r.id || (r.block && r.block.id));
-          if (id) showBlock(id);
-          return null;
-        } catch (e) {
-          return filingRefusal(e) || tp('te.sec_add_failed');
-        }
-      }, say);
-      return [h('label', { class: 'trv-fen-l' }, h('span', { text: tp('te.lbl_title') }), title),
-        h('label', { class: 'trv-fen-l' }, h('span', { text: tp('te.lbl_desc') }), desc),
-        h('label', { class: 'trv-fen-l' }, h('span', { text: tp('te.lbl_place') }), or), footer];
-    });
-  }
-
-  /**
-   * "Move…": the place to file the block; a section leaves with its blocks, or its title
-   * alone.
-   */
-  function moveDialog(id) {
-    const b = block(id);
-    if (!b || !canFile() || b.archived) return;
-    const section = isLiveSection(b);
-    const count = section ? sectionBlocks(state.blocs, id).length : 0;
-    openWindow(section ? tp('te.move_sec_title', { titre: headerTitle(b) }) : tp('te.move_block_title', { id, nom: shortName(b) }), (box, say) => {
-      const or = h('select', {});
-      const fill = (withIt) => {
-        clear(or);
-        const positioned = targetsList(state.blocs, id, withIt, (x) => shortName(x));
-        for (const p of positioned) {
-          or.appendChild(h('option', { value: String(p.after), disabled: p.actuelle,
-            text: p.actuelle ? tp('te.current_place', { lib: p.libelle }) : p.libelle }));
-        }
-        const free = positioned.find((p) => !p.actuelle);
-        if (free) or.value = String(free.after);
-      };
-      let withIt = section && count > 0;
-      const withChoice = section && count > 0 ? h('fieldset', { class: 'trv-fen-r' }, h('legend', { text: tp('te.what_moves') }),
-        ...[[true, tn('te.sec_with_blocks', count)], [false, tp('te.title_only')]].map(([v, lib]) => {
-          const r = h('input', { type: 'radio', name: `trv-avec${docId}`, value: String(v), checked: v === withIt });
-          r.addEventListener('change', () => { if (r.checked) { withIt = v; fill(withIt); } });
-          return h('label', {}, r, h('span', { text: lib }));
-        })) : null;
-      fill(withIt);
-      const footer = windowFooter(box, tp('te.move_btn'), async () => {
-        if (!or.value || or.selectedOptions[0].disabled) return tp('te.pick_other_place');
-        const refusal = await file(id, Number(or.value), withIt);
-        if (!refusal) closeWindow();
-        return refusal;
-      }, say);
-      return [withChoice, h('label', { class: 'trv-fen-l' }, h('span', { text: tp('docs.dismiss') }), or), footer].filter(Boolean);
-    });
-  }
-
-  /** Sends the move; returns the readable refusal, or null. */
-  async function file(id, after, withBlocks) {
-    const b = block(id);
-    if (!b || !canFile()) return null;
-    try {
-      await api('POST', movePath(tid, id), moveBody(b, after, withBlocks));
-      await read();
-      showBlock(id);
-      return null;
-    } catch (e) {
-      if (e && e.body && e.body.error === 'stale_version') read();
-      return filingRefusal(e) || tp('te.move_failed');
-    }
-  }
-
   /**
    * A brief status line (a deposit refused in the contents); `ok`: a successful action
    * (correction applied, proposal decided).
@@ -4055,189 +3664,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     signal.hidden = false;
     signalTimer = setTimeout(() => { signal.hidden = true; }, 6000);
   }
-
-  function chooseFiles() { if (canWrite()) entry.click(); }
-  entry.addEventListener('change', () => { addFiles([...entry.files], false); entry.value = ''; });
-
-  /**
-   * Puts files in the tray; what is refused in advance (type, size, empty) is said there,
-   * without leaving.
-   */
-  function addFiles(files, paste) {
-    if (!canWrite() || !files.length) return;
-    clearTimeout(repo.minuteur);
-    // a finished, successful send gives way to new ones
-    if (!repo.envoi && progression(repo.liste).fini) withdrawRepo((x) => x.etat !== 'attente');
-    const date = new Date();
-    for (const f of files) {
-      const name = paste || !f.name ? pasteName(f, date) : f.name;
-      const refusal = refusalBeforeDeposit({ name: name, type: f.type, size: f.size });
-      // `avant`: refused before sending, outside the "n / N sent" count
-      repo.liste.push({ fichier: f, nom: name, legende: '', etat: refusal ? 'refus' : 'attente', erreur: refusal, avant: !!refusal, el: null });
-    }
-    drawRepo();
-    const firstOne = repo.liste.find((x) => x.etat === 'attente' && x.el);
-    if (firstOne && state.mode === 'bureau') firstOne.el.leg.focus({ preventScroll: true });
-  }
-
-  function withdrawRepo(what) {
-    for (const x of repo.liste.filter(what)) if (x.el) x.el.ligne.remove();
-    repo.liste = repo.liste.filter((x) => !what(x));
-  }
-
-  function closeRepo() {
-    if (repo.envoi) return;
-    clearTimeout(repo.minuteur);
-    withdrawRepo(() => true);
-    drawRepo();
-  }
-
-  /**
-   * The line of a tray file: thumbnail, name and size, caption, state (sending, added,
-   * refusal in plain words), remove.
-   */
-  function repoLine(x) {
-    const kind = fileKind(x.fichier);
-    const thumbnail = kind === 'image' ? h('img', { class: 'trv-repo-img', alt: '' })
-      : h('span', { class: 'trv-repo-ic', 'aria-hidden': 'true' }, kind === 'pdf' ? 'PDF' : icon(kind === 'archive' ? 'archive' : 'fichier', '20'));
-    if (kind === 'image' && x.etat !== 'refus') readDataUrl(x.fichier).then((u) => { thumbnail.src = u; }, () => {});
-    const leg = h('input', { class: 'trv-repo-leg', type: 'text', maxlength: String(CAPTION_MAX), placeholder: tp('te.caption_opt_ph'),
-      'aria-label': tp('te.caption_aria', { nom: x.nom }), autocomplete: 'off' });
-    leg.addEventListener('input', () => { x.legende = leg.value; });
-    leg.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') { ev.preventDefault(); sendRepo(); }
-    });
-    const withdraw = h('button', { class: 'cmp-attachment-x', type: 'button', text: '×', 'aria-label': tp('te.remove_file_aria', { nom: x.nom }), title: tp('disp.remove_btn') });
-    withdraw.addEventListener('click', () => { withdrawRepo((y) => y === x); drawRepo(); });
-    const status = h('div', { class: 'trv-repo-st' });
-    const line = h('li', { class: 'trv-repo-l' }, thumbnail,
-      h('div', { class: 'trv-repo-c' },
-        h('div', { class: 'trv-repo-n' }, h('span', { class: 'trv-repo-name', text: x.nom, title: x.nom }),
-          h('span', { class: 'faint', text: readableSize(x.fichier.size || 0) })),
-        leg, status),
-      withdraw);
-    x.el = { ligne: line, leg, statut: status, retirer: withdraw };
-    return line;
-  }
-
-  function updateLineRepo(x) {
-    const { ligne: line, leg, statut: status, retirer: withdraw } = x.el;
-    line.dataset.etat = x.etat;
-    leg.hidden = x.etat === 'refus' && !leg.value;
-    leg.disabled = x.etat !== 'attente' || repo.envoi;
-    withdraw.hidden = x.etat === 'envoi' || x.etat === 'ok' || repo.envoi;
-    clear(status);
-    status.removeAttribute('role');
-    if (x.etat === 'envoi') status.textContent = tp('te.uploading');
-    else if (x.etat === 'ok') status.textContent = x.bloc ? tp('te.added_to_deck_block', { id: x.bloc }) : tp('te.added_to_deck');
-    else if (x.etat === 'refus') { status.setAttribute('role', 'alert'); status.textContent = x.erreur; }
-  }
-
-  let headRepo = null;
-  function drawRepo() {
-    tray.hidden = !repo.liste.length;
-    hostName.classList.toggle('trv-depot-ouvert', !!repo.liste.length);
-    if (!repo.liste.length) { clear(tray); headRepo = null; return; }
-    if (!headRepo) {
-      const close = h('button', { class: 'btn small trv-depot-fermer', type: 'button' });
-      close.addEventListener('click', () => closeRepo());
-      const send = h('button', { class: 'btn small primary trv-depot-envoyer', type: 'button' });
-      send.addEventListener('click', () => sendRepo());
-      headRepo = { titre: h('b', { text: tp('te.tray_title') }), etatEl: h('span', { class: 'faint trv-repo-prog', role: 'status' }),
-        liste: h('ul', { class: 'trv-repo-list' }), fermer: close, envoyer: send };
-      clear(tray).append(h('div', { class: 'trv-repo-h' }, headRepo.titre, headRepo.etatEl), headRepo.liste,
-        h('div', { class: 'trv-repo-b' }, close, send));
-    }
-    for (const x of repo.liste) {
-      if (!x.el) headRepo.liste.appendChild(repoLine(x));
-      updateLineRepo(x);
-    }
-    const p = progression(repo.liste);
-    headRepo.etatEl.textContent = p.texte;
-    headRepo.envoyer.textContent = repo.envoi ? tp('te.uploading') : addLabel(p.attente);
-    headRepo.envoyer.hidden = !p.attente && !repo.envoi;
-    headRepo.envoyer.disabled = repo.envoi || !p.attente;
-    headRepo.fermer.textContent = tp(p.attente ? 'common.cancel' : 'common.close');
-    headRepo.fermer.disabled = repo.envoi;
-  }
-
-  /**
-   * An added block takes its place right away (the following reread restores the server
-   * order).
-   */
-  function setBlock(b) {
-    state.blocs = state.blocs.some((x) => x.id === b.id) ? replaceBlock(state.blocs, b) : withPanels([...state.blocs, b]);
-    draw();
-  }
-
-  /**
-   * Sends, one by one and in order, the waiting files. A closed thread, a vanished document
-   * or an ended session stop the send: the following ones do not leave, and say so.
-   */
-  async function sendRepo() {
-    if (repo.envoi || !canWrite()) return;
-    const batch = repo.liste.filter((x) => x.etat === 'attente');
-    if (!batch.length) return;
-    repo.envoi = true;
-    let first = null;
-    let stop = null;
-    for (const x of batch) {
-      if (state.demonte) return;
-      if (stop) { x.etat = 'refus'; x.erreur = depositRefusal(stop, x.nom); continue; }
-      x.etat = 'envoi';
-      drawRepo();
-      try {
-        const r = await sendFile(fileDepositPath(tid, docId, x.nom, x.legende), x.fichier);
-        x.etat = 'ok';
-        if (r && r.block) {
-          x.bloc = r.block.id;
-          if (first === null) first = r.block.id;
-          if (!state.demonte) setBlock(r.block);
-        }
-      } catch (e) {
-        x.etat = 'refus';
-        x.erreur = depositRefusal(e, x.nom, x.fichier.size);
-        if ([401, 404].includes(e.status) || (e.body && e.body.error === 'thread_closed')) stop = e;
-      }
-    }
-    if (state.demonte) return;
-    repo.envoi = false;
-    drawRepo();
-    if (first !== null) { choose(first, true); read(); }
-    // all gone: the tray withdraws by itself, the count says the result
-    if (progression(repo.liste).fini && !repo.liste.some((x) => x.etat === 'refus')) {
-      repo.minuteur = setTimeout(() => { if (!state.demonte && !repo.envoi) closeRepo(); }, ACK_MS);
-    }
-  }
-
-  /**
-   * The tray: on desktop, at the head of the block column; on phones, a sheet at the bottom.
-   */
-  function placeTray() {
-    if (state.mode === 'bureau') frameCenter.insertBefore(tray, center);
-    else hostName.insertBefore(tray, box);
-  }
-
-  // drag and drop on the block column (desktop): the shared enlarged drop zone: the overlay
-  // says where the file lands, and withdraws cleanly (leave, drop, Escape).
-  wireRepo({
-    hote: frameCenter,
-    voile: veil,
-    accepte: () => canWrite() || null,
-    deposer: (_, files) => addFiles(files, false),
-  });
-  // paste an image (Ctrl+V), outside input: an input keeps its paste
-  const onPaste = (ev) => {
-    if (!canWrite() || state.demonte || !hostName.isConnected) return;
-    const t = ev.target;
-    // the caption of a tray file does not take images: the paste goes to the tray
-    if (t && t.closest && t.closest('input, textarea, select, [contenteditable="true"]') && !tray.contains(t)) return;
-    const files = [...((ev.clipboardData && ev.clipboardData.files) || [])];
-    if (!files.length) return;
-    ev.preventDefault();
-    addFiles(files, true);
-  };
-  document.addEventListener('paste', onPaste);
 
   // -- actions
   function choose(id, scroll) {
@@ -4422,7 +3848,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     }
     if (ev.key === 'Escape' && state.passage && reading() && state.mode === 'bureau' && !input) { ev.preventDefault(); choosePassage(null); return true; }
     // Escape closes the file tray (not during sending) before leaving
-    if (repo.liste.length && !repo.envoi && ev.key === 'Escape') { ev.preventDefault(); closeRepo(); return true; }
+    if (canEscapeUpload() && ev.key === 'Escape') { ev.preventDefault(); closeRepo(); return true; }
     if (state.aide && ev.key === 'Escape') { ev.preventDefault(); closeHelp(); return true; }
     if (ev.key === 'Escape') { ev.preventDefault(); quit(); return true; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
@@ -4596,10 +4022,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       state.demonte = true;
       window.removeEventListener('popstate', onBackGesture, true);
       stopPoll();
-      clearTimeout(repo.minuteur);
+      stopUpload();
       cancelAnimationFrame(tracking);
       removeEventListener('resize', resize);
-      document.removeEventListener('paste', onPaste);
       document.removeEventListener('click', onClickHelp);
       document.removeEventListener('click', onClickMenuBlock);
       document.removeEventListener('click', onClickReviewMore);
