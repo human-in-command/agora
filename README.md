@@ -1,8 +1,4 @@
-<p align="center">
-  <img src="site/assets/icons/icon-192.png" alt="Odea" width="84" />
-</p>
-
-<h1 align="center">Odea</h1>
+<h1 align="center"><img src="site/assets/icons/icon-192.png" alt="" width="36" height="36" align="absmiddle" />&nbsp;Odea</h1>
 
 <p align="center">
   <strong>One provider-agnostic interface for your AI coding agents — from solo workstation to multi-tenant organization.</strong><br/>
