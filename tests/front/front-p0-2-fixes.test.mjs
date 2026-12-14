@@ -19,7 +19,7 @@ test('Projects is translated and reachable from the mobile More menu', () => {
 });
 
 test('Options stays in the header without responsive DOM relocation', () => {
-  const app = read('web/js/app.js');
+  const app = read('web/js/app.js') + '\n' + read('web/js/app-chrome.js');
   const css = read('web/agora.css');
   assert.doesNotMatch(app, /placeMenu|SCREEN_LARGE/);
   assert.match(css, /@media \(min-width: 641px\) \{[\s\S]*?\.top > \.menu-wrap \{ flex: none; \}/);
