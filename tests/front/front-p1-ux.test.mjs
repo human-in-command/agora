@@ -134,7 +134,7 @@ test('the two dedicated stylesheets are linked and speak only in tokens', () => 
 });
 
 test('sessions: Work first, then Idle, then To end — in the columns and in STATES', () => {
-  const src = read('js/sessions.js');
+  const src = [read('js/sessions.js'), read('js/sessions-cards.js')].join('\n');
   assert.match(src, /const STATES = \[\['', 'ss\.all'\], \['travail', 'ss\.col_work'\], \['veille', 'ss\.col_idle'\], \['nettoyer', 'ss\.col_end'\]\];/);
   const columns = src.slice(src.indexOf('function columns(rank)'), src.indexOf('function column('));
   const at = (name) => columns.indexOf(`${name}: ()`);

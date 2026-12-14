@@ -33,7 +33,8 @@ test('header widgets redraw on language changes', () => {
 });
 
 test('sessions prune tab filters, preserve action-strip focus and paginate ended rows', () => {
-  const sessions = read('web/js/sessions.js');
+  const sessions = ['web/js/sessions.js', 'web/js/sessions-cards.js', 'web/js/sessions-tables.js']
+    .map(read).join('\n');
   assert.match(sessions, /tab === 'hibernees' \? dimensions\.filter\(\(d\) => d\.key !== 'context' && d\.key !== 'end'\)/);
   assert.match(sessions, /pruneTabFilters\(v === 'hibernees' \? groups\.hibernated : v === 'terminees' \? groups\.ended : groups\.open\)/);
   assert.match(sessions, /const ENDED_PAGE = 50/);
