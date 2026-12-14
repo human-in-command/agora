@@ -3579,8 +3579,8 @@ func (s *ContentService) WarnAgent(
 }
 
 // WarnDeckEnd notifies the deck owner then each live block author, once per
-// agent, that the human finished the deck (decision tally included for decide
-// decks). For a multi-thread attached deck (!deck.IsOrigin), authors absent
+// agent, that the human finished the deck, with the open remark count and, for
+// decide decks, the decision tally. For a multi-thread attached deck (!deck.IsOrigin), authors absent
 // from threadID are notified in deck.OriginThreadID. It returns the names of
 // the notified agents.
 func (s *ContentService) WarnDeckEnd(ctx context.Context, actor domain.Actor, threadID, deckID int64) ([]string, error) {
@@ -3588,11 +3588,7 @@ func (s *ContentService) WarnDeckEnd(ctx context.Context, actor domain.Actor, th
 	if err != nil {
 		return nil, err
 	}
-	var tally *string
-	if deck.Nature != "read" {
-		t := domain.DecisionTally(deck.Blocks)
-		tally = &t
-	}
+	tally := domain.DeckDoneTally(deck)
 	var warned []string
 	for _, rcp := range domain.ToWarnOfEnd(deck.OwnerAgent, deck.CreatedSession, deck.Blocks) {
 		name, werr := s.WarnAgent(ctx, actor, threadID, rcp.AgentID, rcp.SessionID, func(who, subject string) string {

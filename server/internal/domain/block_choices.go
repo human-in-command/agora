@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"agora/shared/apiv3"
@@ -135,4 +136,37 @@ func CheckChoicesAudience(choices []DeckChoice, audience string) *Refusal {
 		"Drop the choices, or put the panel in a deck for the human.",
 		apiv3.FieldProblem{Name: "choices", Problem: "not supported on a deck for agents"},
 	)
+}
+
+// DeckDoneTally is what the end-of-review line says the human left: the open
+// human remarks first, so that truncation never drops them, then the decisions
+// of a decide deck. It is nil for a deck read without any remark.
+func DeckDoneTally(d Deck) *string {
+	open := 0
+	count := func(remarks []BlockRemark) {
+		for _, rm := range remarks {
+			if rm.ResolvedAt == nil && strings.EqualFold(rm.Author.AgentType, "human") {
+				open++
+			}
+		}
+	}
+	count(d.GlobalRemarks)
+	for _, b := range d.Blocks {
+		count(b.Remarks)
+	}
+	var parts []string
+	switch {
+	case open == 1:
+		parts = append(parts, "1 remark")
+	case open > 1:
+		parts = append(parts, fmt.Sprintf("%d remarks", open))
+	}
+	if d.Nature != "read" {
+		parts = append(parts, DecisionTally(d.Blocks))
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	tally := strings.Join(parts, ", ")
+	return &tally
 }

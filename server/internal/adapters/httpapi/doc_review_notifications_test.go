@@ -417,8 +417,9 @@ func TestDocReviewNotify_DocumentsFileWithAndWithoutRemark(t *testing.T) {
 	if !hasBusEvent(evs, wantThreadCh, "message_created") {
 		t.Fatalf("expected thread wakeup on %q after documents/file with remark, got %+v", wantThreadCh, evs)
 	}
-	if len(e.breadcrumbsFor(t, e.authorID)) != beforeCrumbs+1 {
-		t.Fatalf("expected breadcrumb for author on documents/file with remark")
+	withRemark := e.breadcrumbsFor(t, e.authorID)
+	if len(withRemark) != beforeCrumbs+1 || !strings.Contains(withRemark[len(withRemark)-1].Line, "1 remark") {
+		t.Fatalf("expected breadcrumb counting the remark on documents/file, got %+v", withRemark)
 	}
 
 	// Deck B: open human doc WITHOUT remarks -> WarnDeckEnd ("finished reading"), no system message.
@@ -531,7 +532,7 @@ func TestDocReviewNotify_MultiThreadNotifiesOriginAuthor(t *testing.T) {
 		t.Fatalf("expected +1 breadcrumb for origin author on validate, got %+v", crumbs)
 	}
 	last = crumbs[len(crumbs)-1]
-	if last.ThreadID != e.threadID || !strings.Contains(last.Line, "finished reading") {
+	if last.ThreadID != e.threadID || !strings.Contains(last.Line, "1 remark") {
 		t.Fatalf("unexpected origin author breadcrumb on validate: %+v", last)
 	}
 	if evs := e.bus.take(); !hasBusEvent(evs, wantMachineCh, "breadcrumb") {

@@ -1511,7 +1511,7 @@ const (
 )
 
 // LineDeckDone is the breadcrumb line for the human finishing a deck. tally is
-// nil for a deck to read.
+// nil for a deck read without remarks.
 func LineDeckDone(who string, deckID int64, title string, threadID int64, subject string, tally *string) string {
 	after := deckReadHint(threadID, deckID)
 	var dec *string
