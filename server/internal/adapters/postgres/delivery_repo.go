@@ -192,7 +192,6 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 		  )
 		  AND b.to_agent = $1
 		  AND (b.to_session IS NULL OR b.to_session = $2)
-		  AND b.kind <> 'reaction'
 		  AND b.xmin::text::xid8 < pg_snapshot_xmin(pg_current_snapshot())
 		ORDER BY b.id ASC
 		LIMIT $4

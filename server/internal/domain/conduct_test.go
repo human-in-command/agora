@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func i64ptr(v int64) *int64 { return &v }
@@ -234,6 +235,26 @@ func TestIsSilentSystemEvent(t *testing.T) {
 		if IsSilentSystemEvent(tc.event, []byte(tc.data)) {
 			t.Errorf("IsSilentSystemEvent(%q, %q) = true, want false", tc.event, tc.data)
 		}
+	}
+}
+
+func TestReactionNotificationLineAndExcerpt(t *testing.T) {
+	t.Parallel()
+	md := "# Title\n- **First** item with [link](https://example.test)\n- `code` second"
+	got := ReadableText(md)
+	if strings.Contains(got, "#") || strings.Contains(got, "**") || strings.Contains(got, "https://") {
+		t.Fatalf("ReadableText did not strip markdown: %q", got)
+	}
+	if !strings.Contains(got, "· code second") {
+		t.Fatalf("ReadableText missing bullet separator: %q", got)
+	}
+
+	line := ReactionNotificationLine("owner@agora", "👍", 99, strings.Repeat("word ", 60))
+	if !strings.Contains(line, ReactionNoReplyFooter) {
+		t.Fatalf("ReactionNotificationLine missing footer: %q", line)
+	}
+	if utf8.RuneCountInString(line) > ReactionBreadcrumbMaxLen {
+		t.Fatalf("ReactionNotificationLine length = %d > %d: %q", utf8.RuneCountInString(line), ReactionBreadcrumbMaxLen, line)
 	}
 }
 

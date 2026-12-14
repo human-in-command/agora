@@ -2120,18 +2120,9 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 				poorQ = domain.PoorQuestionReminder(firstHumanHandle, in.Options, content, in.Question)
 			}
 			contentLen := utf8.RuneCountInString(content)
-			// too_long is scoped to threads with a human participant.
-			threadParts, pErr := s.repo.ListParticipants(txCtx, th.ID)
+			longRem, hasHumanParticipant, pErr := s.evaluateLongReminder(txCtx, th.ID, kind, contentLen, summary != "")
 			if pErr != nil {
 				return pErr
-			}
-			hasHumanParticipant := false
-			for _, tp := range threadParts {
-				hasHumanParticipant = hasHumanParticipant || isHumanAgentType(tp.AgentType)
-			}
-			var longRem *domain.ConductReminder
-			if hasHumanParticipant {
-				longRem = domain.LongReminder(kind, contentLen, summary != "", s.conduct.LongOver)
 			}
 			journalRem := domain.JournalReminder(run, s.conduct.JournalThreshold)
 			burstRem := domain.BurstReminder(domain.SecondsForBurst(recent, cAuthor, now, kind, isQuestionForHuman), s.conduct.BurstWindowSec)
@@ -2879,6 +2870,11 @@ func (s *MessagingService) mutateReaction(ctx context.Context, actor domain.Acto
 				return err
 			}
 			changed = wasAdded
+			if wasAdded && msg.AuthorAgent != nil && !isOwnMsg {
+				if err := s.createReactionBreadcrumb(txCtx, th.ID, msg, ident.agentID, ident.handle, emoji, now); err != nil {
+					return err
+				}
+			}
 		} else {
 			removed, err := s.repo.RemoveReaction(txCtx, msg.ID, ident.userID, ident.sessionID, emoji)
 			if err != nil {

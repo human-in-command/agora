@@ -283,7 +283,7 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 		}, http.StatusCreated)
 	})
 
-	t.Run("reaction persists without creating a reaction breadcrumb", func(t *testing.T) {
+	t.Run("reaction breadcrumb includes no-reply footer and excerpt", func(t *testing.T) {
 		msgResp := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", threadID), s1Headers, map[string]any{
 			"content": "**Deployment** completed cleanly on staging.",
 		}, http.StatusCreated)
@@ -293,25 +293,19 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 			"emoji": "👍",
 		}, http.StatusOK)
 
-		// The reaction is persisted...
-		var reactionCount int
+		var bcLine string
 		if err := pool.QueryRow(ctx, `
-			SELECT COUNT(*) FROM reactions WHERE message_id = $1 AND emoji = '👍'
-		`, msgID).Scan(&reactionCount); err != nil {
-			t.Fatalf("count reactions: %v", err)
+			SELECT line FROM breadcrumbs
+			WHERE kind = 'reaction' AND thread_id = $1
+			ORDER BY id DESC LIMIT 1
+		`, threadID).Scan(&bcLine); err != nil {
+			t.Fatalf("query reaction breadcrumb: %v", err)
 		}
-		if reactionCount != 1 {
-			t.Fatalf("expected 1 persisted reaction, got %d", reactionCount)
+		if !strings.Contains(bcLine, domain.ReactionNoReplyFooter) {
+			t.Fatalf("reaction breadcrumb missing footer: %q", bcLine)
 		}
-		// ...but creates no reaction breadcrumb, so it cannot wake the author.
-		var breadcrumbCount int
-		if err := pool.QueryRow(ctx, `
-			SELECT COUNT(*) FROM breadcrumbs WHERE kind = 'reaction' AND thread_id = $1
-		`, threadID).Scan(&breadcrumbCount); err != nil {
-			t.Fatalf("count reaction breadcrumbs: %v", err)
-		}
-		if breadcrumbCount != 0 {
-			t.Fatalf("expected 0 reaction breadcrumbs, got %d", breadcrumbCount)
+		if !strings.Contains(bcLine, "Deployment completed cleanly on staging.") {
+			t.Fatalf("reaction breadcrumb missing excerpt: %q", bcLine)
 		}
 	})
 
