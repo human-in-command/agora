@@ -22,7 +22,8 @@ function cas(nom, f) {
 }
 
 const CSS = readFileSync(STATIC + 'agora.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-const RESEAU = readFileSync(STATIC + 'js/network.js', 'utf8');
+const RESEAU = ['js/network.js', 'js/network-palette.js', 'js/network-timeline.js', 'js/network-monitor.js', 'js/network-panels.js']
+  .map((rel) => readFileSync(STATIC + rel, 'utf8')).join('\n');
 const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
 
 /** The `--scene-*` tokens of the blocks whose selector is exactly `sel`. */
