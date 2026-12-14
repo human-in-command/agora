@@ -1,8 +1,9 @@
 /*
  * Agora v2 — the user's interface, summary-flip-pure.js:
- * Pure eligibility rules, session-scoped flip state store, and keyboard helpers for
- * showing long agent messages with a summary as a flippable summary card: from 2,500
- * characters on desktop (900 px wide or more), from 1,500 below.
+ * Pure eligibility rules, session-scoped expand state store, keyboard helpers, and
+ * scroll-restoration guard for long agent messages with a summary (Hybrid A + C:
+ * inline accordion with sticky bar + Focus reading sheet): from 2,500 characters on
+ * desktop (900 px wide or more), from 1,500 below.
  *
  * DOM-free ES module tested directly with `node --test`.
  */
@@ -117,9 +118,19 @@ export function isSummaryFlipEligible(msg, opts = {}) {
   return charLength(text) > threshold;
 }
 
-/** Reports whether a keyboard event key should trigger a summary card flip. */
+/** Reports whether a keyboard event key should trigger opening a collapsed summary card. */
 export function shouldFlipOnKey(key) {
   return key === 'Enter' || key === ' ';
+}
+
+/**
+ * Reports whether collapsing an expanded summary accordion should smoothly scroll the
+ * message back into view (when the message top has scrolled above its scroll container).
+ */
+export function shouldCollapseRestoreScroll(cardTop, containerTop) {
+  return typeof cardTop === 'number' && typeof containerTop === 'number'
+    && Number.isFinite(cardTop) && Number.isFinite(containerTop)
+    && cardTop < containerTop - 4;
 }
 
 /**

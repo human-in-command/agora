@@ -358,10 +358,13 @@ async function passMermaid() {
 function wireLargeDiagram(block) {
   if (block.dataset.mgrand || !block.closest('.msg-body')) return;
   block.dataset.mgrand = '1';
-  block.addEventListener('click', () => {
-    if (!PHONE.matches) return;
+  block.setAttribute('title', tp('msg.diagram_zoom_tip'));
+  block.addEventListener('click', (ev) => {
+    if (typeof window !== 'undefined' && typeof window.getSelection === 'function'
+      && window.getSelection().toString().trim()) return;
     const svg = block.querySelector(':scope > svg');
     if (!svg) return;
+    ev.stopPropagation();
     const vb = svg.viewBox && svg.viewBox.baseVal;
     const copy = svg.cloneNode(true);
     copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');

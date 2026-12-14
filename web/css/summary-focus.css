@@ -1,0 +1,377 @@
+/* Inline summary accordion controls & sticky bar (paired with css/thread-messages.css). */
+
+.msg-summary-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.msg-summary-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+.msg-summary-focus {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color .14s ease, border-color .14s ease, background-color .14s ease;
+}
+.msg-summary-focus:hover,
+.msg-summary-focus:focus-visible {
+  color: var(--text-strong);
+  border-color: var(--line);
+  background: var(--panel);
+  outline: none;
+}
+.msg-summary-focus:focus-visible,
+.msg-acc-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.msg-acc-open { animation: msg-acc-reveal .16s ease-out; }
+@keyframes msg-acc-reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.msg-acc-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--sess, var(--accent));
+  border-radius: 8px;
+  background: var(--panel-2);
+  box-shadow: 0 4px 12px -8px rgba(var(--shadow-rgb), .55);
+}
+#thread-main .thread-stream .msg-acc-bar {
+  top: -18px;
+}
+.msg-acc-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.msg-acc-summary-one {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 450 12px/1.3 var(--sans);
+  color: var(--muted);
+}
+.msg-acc-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.msg-acc-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font: 500 11.5px/1 var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .14s ease, border-color .14s ease, background-color .14s ease;
+}
+.msg-acc-btn:hover,
+.msg-acc-btn:focus-visible {
+  color: var(--text-strong);
+  border-color: rgba(var(--accent-rgb), .5);
+  background: var(--bg);
+}
+
+/* Editorial Focus reading sheet (Hybrid A + C for summarized long messages: js/summary-focus-sheet.js).
+   All colors come from WCAG-verified theme tokens in agora.css (zero raw colors, zero --chart-*
+   on text `color:`). z-index (95) stays strictly below viewer.css (.video-view z-index: 100) so
+   Mermaid diagrams and images open fullscreen ABOVE the Focus sheet without closing it. */
+
+.sfs-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: rgba(var(--shadow-rgb), .62);
+  backdrop-filter: blur(2px);
+}
+
+.sfs-sheet {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--sess, var(--accent));
+  border-radius: min(12px, var(--da-radius));
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 22px 54px -16px rgba(var(--shadow-rgb), .72);
+  overflow: hidden;
+  animation: sfs-enter .16s ease-out;
+}
+
+@keyframes sfs-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.sfs-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 18px 11px;
+  border-bottom: 1px solid var(--edging);
+  background: var(--panel-2);
+}
+
+.sfs-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sfs-ident {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sfs-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.sfs-author {
+  margin: 0;
+  font: 650 15px/1.25 var(--sans);
+  color: var(--sess, var(--text-strong));
+  overflow-wrap: anywhere;
+}
+
+[data-theme="clair"] .sfs-author {
+  color: var(--sess-light, var(--sess, var(--text-strong)));
+}
+
+.sfs-role {
+  font: 500 12px/1.25 var(--sans);
+  color: var(--muted);
+}
+
+.sfs-time {
+  font: 500 11px/1.2 var(--mono);
+  color: var(--faint);
+}
+
+.sfs-head-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sfs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font: 500 12.5px/1 var(--sans);
+  cursor: pointer;
+  transition: border-color .14s ease, color .14s ease, background-color .14s ease;
+}
+
+.sfs-btn:hover,
+.sfs-btn:focus-visible {
+  border-color: rgba(var(--accent-rgb), .55);
+  color: var(--text-strong);
+  background: var(--bg);
+  outline: none;
+}
+
+.sfs-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color .14s ease, color .14s ease, background-color .14s ease;
+}
+
+.sfs-icon-btn:hover,
+.sfs-icon-btn:focus-visible {
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--text-strong);
+  outline: none;
+}
+
+.sfs-btn:focus-visible,
+.sfs-icon-btn:focus-visible,
+.sfs-quote-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.sfs-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 22px 22px;
+  scrollbar-width: thin;
+}
+
+.sfs-summary {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--edging);
+  border-left: 3px solid var(--sess, var(--accent));
+  background: var(--bg);
+}
+
+.sfs-summary-lbl {
+  display: block;
+  margin-bottom: 3px;
+  font: 600 10.5px/1.2 var(--mono);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sfs-summary-txt {
+  margin: 0;
+  font: 450 13.5px/1.5 var(--sans);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.sfs-body,
+.sfs-body.msg-body {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text);
+}
+
+.sfs-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px 18px;
+  border-top: 1px solid var(--edging);
+  background: var(--panel-2);
+  transition: background-color .15s ease, border-color .15s ease;
+}
+
+.sfs-foot.has-selection {
+  border-top-color: rgba(var(--accent-rgb), .42);
+  background: var(--bg);
+}
+
+.sfs-quote-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 450 12px/1.3 var(--sans);
+  color: var(--faint);
+}
+
+.sfs-quote-preview {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 12.5px/1.3 var(--sans);
+  color: var(--muted);
+}
+
+.sfs-quote-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.sfs-quote-hint[hidden],
+.sfs-quote-preview[hidden],
+.sfs-quote-btn[hidden] {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .sfs-veil { padding: 10px 8px; }
+  .sfs-sheet {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 20px);
+  }
+  .sfs-head { padding: 11px 14px; }
+  .sfs-scroll { padding: 14px 14px 18px; }
+  .sfs-foot { padding: 8px 14px; flex-wrap: wrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-acc-open,
+  .sfs-sheet { animation: none; }
+  .msg-summary-focus,
+  .msg-acc-btn,
+  .sfs-btn,
+  .sfs-icon-btn,
+  .sfs-foot { transition: none; }
+}

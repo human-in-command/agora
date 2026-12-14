@@ -32,7 +32,7 @@ const MODULES = ['app.js', 'app-auth.js', 'app-chrome.js', 'core.js', 'core-dom.
   'network-scene.js', 'thread-list.js', 'thread.js', 'thread-prefs.js', 'thread-rail.js', 'thread-panels.js', 'thread-composer.js', 'thread-live.js', 'participants.js', 'participants-gauge.js', 'participants-actions.js',
   'participant-picker.js', 'participant-picker-models.js', 'participant-picker-catalog.js',
   'participant-picker-launch.js', 'participant-picker-submit.js',
-  'documents.js', 'documents-remarks.js', 'documents-pure.js', 'messages.js', 'messages-markdown.js', 'messages-events.js', 'messages-actions.js', 'messages-card.js', 'messages-stream.js', 'summary-flip-pure.js', 'admin.js', 'admin-logins.js', 'admin-console.js',
+  'documents.js', 'documents-remarks.js', 'documents-pure.js', 'messages.js', 'messages-markdown.js', 'messages-events.js', 'messages-actions.js', 'messages-card.js', 'messages-stream.js', 'summary-flip-pure.js', 'summary-focus-sheet.js', 'admin.js', 'admin-logins.js', 'admin-console.js',
   'admin-console-pure.js', 'admin-conduct-pure.js', 'admin-commands-pure.js',
   'machines.js', 'machines-inventory.js', 'machines-cells.js',
   'session-actions.js', 'session-actions-core.js', 'session-actions-strips.js', 'session-actions-pure.js', 'sessions.js', 'sessions-shared.js', 'sessions-cards.js', 'sessions-tables.js', 'usage.js', 'usage-controls.js', 'usage-panels.js', 'usage-investigation-pure.js', 'usage-pure.js', 'charts.js', 'filter-bar.js', 'filter-bar-pure.js', 'quota-forecast-pure.js', 'api-prices.js', 'plans.js', 'plans-shared.js', 'plans-tiles.js', 'plans-popover.js', 'levels-panel.js', 'levels-cascade-pure.js', 'levels-panel-pure.js', 'subscription-models-pure.js', 'account-quota-pure.js',

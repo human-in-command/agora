@@ -23,6 +23,7 @@ import {
   isAddressedToViewer,
   summaryFlipThreshold,
   isSummaryFlipEligible,
+  shouldCollapseRestoreScroll,
   shouldFlipOnKey,
   createSummaryFlipStore,
 } from '../../web/js/summary-flip-pure.js';
@@ -284,7 +285,7 @@ describe('summary-flip-pure: createSummaryFlipStore', () => {
   });
 });
 
-describe('summary-flip-pure: shouldFlipOnKey', () => {
+describe('summary-flip-pure: shouldFlipOnKey & shouldCollapseRestoreScroll', () => {
   it('accepts Enter and Space only', () => {
     assert.equal(shouldFlipOnKey('Enter'), true);
     assert.equal(shouldFlipOnKey(' '), true);
@@ -292,27 +293,60 @@ describe('summary-flip-pure: shouldFlipOnKey', () => {
     assert.equal(shouldFlipOnKey('Tab'), false);
     assert.equal(shouldFlipOnKey('a'), false);
   });
+
+  it('requests scroll restoration only when card top scrolled above container top', () => {
+    assert.equal(shouldCollapseRestoreScroll(-120, 60), true);
+    assert.equal(shouldCollapseRestoreScroll(55, 60), true);
+    assert.equal(shouldCollapseRestoreScroll(60, 60), false);
+    assert.equal(shouldCollapseRestoreScroll(200, 60), false);
+    assert.equal(shouldCollapseRestoreScroll(null, 60), false);
+  });
 });
 
-describe('summary-flip wiring: SW, CSS, i18n', () => {
-  it('registers summary-flip-pure.js in web/pwa/sw.js', () => {
+describe('summary-flip wiring: SW, CSS, z-index layering, i18n (Hybrid A + C)', () => {
+  it('registers summary-flip-pure.js and summary-focus-sheet.js in web/pwa/sw.js and links summary-focus.css', () => {
     const sw = readFileSync(WEB + 'pwa/sw.js', 'utf8');
     assert.ok(sw.includes("'summary-flip-pure.js'"), 'summary-flip-pure.js must be listed in sw.js MODULES');
+    assert.ok(sw.includes("'summary-focus-sheet.js'"), 'summary-focus-sheet.js must be listed in sw.js MODULES');
+    const html = readFileSync(WEB + 'index.html', 'utf8');
+    assert.ok(html.includes('/static/css/summary-focus.css'), 'index.html must link summary-focus.css');
   });
 
-  it('honours prefers-reduced-motion for .msg-flip in thread-messages.css', () => {
-    const css = readFileSync(WEB + 'css/thread-messages.css', 'utf8');
-    assert.ok(css.includes('.msg-flip-stage'), 'thread-messages.css must style .msg-flip-stage');
-    assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.msg-flip\.flipping-out/s);
+  it('replaces 3D flip with Hybrid A+C accordion/Focus styles, honours reduced-motion, and layers Focus below viewer', () => {
+    const msgCss = readFileSync(WEB + 'css/thread-messages.css', 'utf8');
+    const focusCss = readFileSync(WEB + 'css/summary-focus.css', 'utf8');
+    const viewerCss = readFileSync(WEB + 'css/viewer.css', 'utf8');
+    assert.ok(msgCss.includes('.msg-flip-stage'), 'thread-messages.css must style .msg-flip-stage');
+    assert.doesNotMatch(msgCss, /rotateY\(|perspective:/, '3D flip rules must be removed');
+    assert.match(msgCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.msg-acc-open/s);
+    assert.match(focusCss, /\.msg-acc-bar\s*\{[^}]*position:\s*sticky/s, 'accordion bar must be sticky');
+    assert.match(focusCss, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.sfs-sheet/s);
+    const sfsZ = Number((/\.sfs-veil\s*\{[^}]*z-index:\s*(\d+)/s.exec(focusCss) || [])[1]);
+    const viewerZ = Number((/\.video-view\s*\{[^}]*z-index:\s*(\d+)/s.exec(viewerCss) || [])[1]);
+    assert.ok(sfsZ > 0 && viewerZ > 0 && sfsZ < viewerZ,
+      `Focus sheet z-index (${sfsZ}) must stay strictly below viewer z-index (${viewerZ})`);
+    assert.ok(msgCss.split('\n').length <= 500, 'thread-messages.css must stay <= 500 lines');
+    assert.ok(focusCss.split('\n').length <= 500, 'summary-focus.css must stay <= 500 lines');
   });
 
-  it('provides FR and EN i18n keys for summary flip labels', () => {
+  it('provides FR and EN i18n keys for summary accordion and Focus sheet labels', () => {
     const keys = [
       'msg.summary_label',
       'msg.summary_flip_open',
       'msg.summary_flip_close',
       'msg.summary_flip_open_aria',
       'msg.summary_flip_close_aria',
+      'msg.diagram_zoom_tip',
+      'msg.focus_btn',
+      'msg.focus_open_tip',
+      'msg.focus_dialog_aria',
+      'msg.focus_reply',
+      'msg.focus_reply_tip',
+      'msg.focus_close_aria',
+      'msg.focus_close_tip',
+      'msg.focus_quote_btn',
+      'msg.focus_quote_tip',
+      'msg.focus_quote_hint',
     ];
     for (const lang of ['fr', 'en']) {
       setAppLanguage(lang);
@@ -321,6 +355,7 @@ describe('summary-flip wiring: SW, CSS, i18n', () => {
         assert.ok(val && val !== k, `${lang}: missing translation for ${k}`);
       }
     }
+    setAppLanguage('fr');
   });
 });
 
@@ -578,11 +613,12 @@ class FakeNode {
   }
   removeEventListener(type, fn) { this.listeners.get(type)?.delete(fn); }
   /** An event fired on the node, which goes up to its ancestors as a click does. */
-  bubble(type) {
+  bubble(type, extra = {}) {
     const event = {
       type, target: this, defaultPrevented: false, stopped: false,
       preventDefault() { this.defaultPrevented = true; },
       stopPropagation() { this.stopped = true; },
+      ...extra,
     };
     for (let node = this; node && !event.stopped; node = node.parentNode) {
       // As in a browser: the listeners of a node are taken when the event reaches it. One
@@ -857,7 +893,7 @@ describe('summary-flip hydration: the card unfolded in a fake DOM', () => {
     assert.deepEqual(injections, [], 'nothing is downloaded');
   });
 
-  it('asks for nothing more when folded back, nor when unfolded again', async () => {
+  it('never collapses on body click, collapses via sticky button, and preserves rendered diagram on re-open', async () => {
     const view = await openCard(PROSE + DIAGRAM);
     const { flip } = view;
     flip.bubble('click');
@@ -866,7 +902,13 @@ describe('summary-flip hydration: the card unfolded in a fake DOM', () => {
     await settle();
     assert.equal(renders.length, 1);
 
-    flip.bubble('click');            // folded back
+    // Clicking inside the expanded body MUST NOT collapse the message (no click trap).
+    flip.querySelector('.msg-flip-full').bubble('click');
+    assert.equal(flip.getAttribute('aria-expanded'), 'true', 'body click keeps accordion open');
+    assert.ok(flip.querySelector('.msg-acc-bar'), 'sticky action bar is mounted');
+
+    // Only the explicit Collapse button in the sticky bar collapses it back to summary.
+    flip.querySelector('.msg-acc-collapse').bubble('click');
     assert.equal(flip.getAttribute('aria-expanded'), 'false');
     assert.equal(flip.querySelector('.mermaid-block'), null, 'the summary face is back');
     await settle();
@@ -880,22 +922,28 @@ describe('summary-flip hydration: the card unfolded in a fake DOM', () => {
     assert.deepEqual(view.scripts(), [MERMAID_JS], 'the bundle is not asked for twice');
   });
 
-  it('asks for it as the full face enters when the flip is animated', async () => {
-    const { flip, scripts } = await openCard(PROSE + DIAGRAM, {}, { reducedMotion: false });
-    try {
-      flip.bubble('click');
-      await settle();
-      assert.deepEqual(scripts(), [], 'the summary face is still on its way out');
-      assert.ok(flip.classList.contains('flipping-out'));
-      flip.bubble('animationend');   // the summary face is gone: the full face enters
-      await settle();
-      assert.deepEqual(scripts(), [MERMAID_JS], 'asked for as the full face enters');
-      assert.ok(flip.classList.contains('flipping-in'));
-      flip.bubble('animationend');
-      assert.equal(flip.className, 'msg-flip is-full', 'the animation classes are gone');
-    } finally {
-      host.reducedMotion(true);
-    }
+  it('opens the Focus sheet directly from the resting card, hydrates Mermaid, and honours 2-stage Escape', async () => {
+    const view = await openCard(PROSE + DIAGRAM);
+    const { flip, page, body } = view;
+    const focusBtn = flip.querySelector('.msg-summary-focus');
+    assert.ok(focusBtn, 'resting summary card exposes a 1-click Focus button');
+    focusBtn.bubble('click');
+    await settle();
+    assert.equal(flip.getAttribute('aria-expanded'), 'false', 'inline accordion stays folded');
+    const sheet = body.querySelector('.sfs-veil .sfs-sheet');
+    assert.ok(sheet, 'Focus reading sheet is mounted on document.body');
+    assert.ok(sheet.querySelector('.sfs-body.msg-body .mermaid-block[data-mcode]'), 'Focus sheet hydrates Mermaid');
+    assert.deepEqual(view.scripts(), [MERMAID_JS]);
+
+    // When viewer.js lightbox is open above the Focus sheet, 1st Escape leaves the Focus sheet open.
+    page.documentElement.classList.add('video-open');
+    page.bubble('keydown', { key: 'Escape' });
+    assert.ok(body.querySelector('.sfs-veil'), 'Focus sheet stays open while lightbox handles 1st Escape');
+
+    // Once the lightbox closes, 2nd Escape closes the Focus sheet cleanly.
+    page.documentElement.classList.remove('video-open');
+    page.bubble('keydown', { key: 'Escape' });
+    assert.equal(body.querySelector('.sfs-veil'), null, '2nd Escape closes the Focus sheet');
   });
 
   it('renders the diagrams of a withdrawn question when it is unfolded', async () => {
