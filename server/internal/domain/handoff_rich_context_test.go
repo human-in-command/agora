@@ -82,7 +82,10 @@ func TestBuildThreadDecisionsBlockOrdersChronologically(t *testing.T) {
 			{MessageID: 8, Kind: "mandate", Text: "Second"},
 		},
 	}), "\n")
-	if strings.Index(got, "First") < 0 || strings.Index(got, "First") > strings.Index(got, "Manual") || strings.Index(got, "Manual") > strings.Index(got, "Second") {
+	firstIdx := strings.Index(got, "First")
+	manualIdx := strings.Index(got, "Manual")
+	secondIdx := strings.Index(got, "Second")
+	if firstIdx < 0 || manualIdx < 0 || secondIdx < 0 || firstIdx > manualIdx || manualIdx > secondIdx {
 		t.Fatalf("decisions not preserved in caller order: %s", got)
 	}
 	if strings.Contains(got, "[#0") {
