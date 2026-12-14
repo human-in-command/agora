@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../web/', import.meta.url));
 const read = (p) => readFileSync(root + p, 'utf8');
-const thread = read('js/thread.js');
+const thread = ['js/thread.js', 'js/thread-prefs.js', 'js/thread-rail.js', 'js/thread-panels.js', 'js/thread-composer.js', 'js/thread-live.js']
+  .map(read).join('\n');
 const activity = read('js/activity.js');
 const i18n = read('js/i18n-pure.js');
 const css = read('css/thread-right-column.css');
