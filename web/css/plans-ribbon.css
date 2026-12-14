@@ -255,6 +255,7 @@
 
 /* Collapsed single-line chip: dot + name + longest-window usage (+ urgent reset or free tag). */
 .pl-chip {
+  position: relative;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -326,9 +327,9 @@
   pointer-events: none;
 }
 .pl-bare { cursor: default; }
-/* A connected account no window measures: its name and "not measured", under a dashed edge,
-   with no dot, gauge nor percentage. A link to the Subscriptions screen: it keeps the
-   pointer and the focus ring of a control. No opacity: the theme test measures token colors. */
+/* A connected account no window measures: its name under a dashed edge, with no gauge nor
+   percentage. A link to the Subscriptions screen: it keeps the pointer and the focus ring
+   of a control. No opacity: the theme test measures token colors. */
 .pl-card.is-unmeasured,
 .pl-chip.is-unmeasured {
   flex: none;

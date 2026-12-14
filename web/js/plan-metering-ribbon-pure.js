@@ -200,6 +200,8 @@ export function ribbonGroupSummary(items) {
   let measuredCount = 0;
   let pctSum = 0;
   let saturatedCount = 0;
+  let unmeasuredActiveCount = 0;
+  let unmeasuredRetryCount = 0;
   let tokens24h = 0;
   let requests24h = 0;
   for (const item of list) {
@@ -208,7 +210,16 @@ export function ribbonGroupSummary(items) {
       tokens24h += Number(item.usage24h.tokens) || 0;
       requests24h += Number(item.usage24h.requests) || 0;
     }
-    if (item.unmeasured || item.local || item.longPct == null || !Number.isFinite(item.longPct)) continue;
+    if (item.unmeasured) {
+      if (item.suspended || item.manualOnly) continue;
+      if (item.retry && item.retry.active) {
+        unmeasuredRetryCount += 1;
+      } else {
+        unmeasuredActiveCount += 1;
+      }
+      continue;
+    }
+    if (item.local || item.longPct == null || !Number.isFinite(item.longPct)) continue;
     measuredCount += 1;
     const clamped = Math.max(0, Math.min(100, Number(item.longPct)));
     pctSum += clamped;
@@ -217,9 +228,11 @@ export function ribbonGroupSummary(items) {
   const avgPct = measuredCount > 0 ? Math.round(pctSum / measuredCount) : null;
   let tier = 'open';
   if (measuredCount === 0) {
-    tier = tokens24h > 0 || requests24h > 0 ? 'open' : 'stale';
+    if (unmeasuredActiveCount > 0 || tokens24h > 0 || requests24h > 0) tier = 'open';
+    else if (unmeasuredRetryCount > 0) tier = 'warn';
+    else tier = 'stale';
   } else if (saturatedCount === measuredCount) {
-    tier = 'blocked';
+    tier = unmeasuredActiveCount > 0 ? 'warn' : 'blocked';
   } else if (avgPct >= 85 || saturatedCount > 0) {
     tier = 'warn';
   } else if (avgPct >= 70) {
@@ -230,6 +243,7 @@ export function ribbonGroupSummary(items) {
     measuredCount,
     avgPct,
     saturatedCount,
+    unmeasuredActiveCount,
     tier,
     tokens24h,
     requests24h,
