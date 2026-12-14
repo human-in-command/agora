@@ -206,7 +206,8 @@ test('Codex rate-limit unavailability code is localized in FR and EN without raw
 });
 
 test('plans.js wires ribbonDisplayName, billingTier group tags, live local entry, and localized causeDetail', () => {
-  const plans = readFileSync(new URL('../../web/js/plans.js', import.meta.url), 'utf8');
+  const plans = ['plans.js', 'plans-tiles.js', 'plans-popover.js']
+    .map((f) => readFileSync(new URL(`../../web/js/${f}`, import.meta.url), 'utf8')).join('\n');
   assert.match(plans, /import \{[^}]*\bproviderBillingTier\b[^}]*\bribbonDisplayName\b[^}]*\bribbonTierLabel\b[^}]*\bbareLocalEntry\b[^}]*\} from '\.\/plan-metering\.js'/);
   assert.match(plans, /import \{ mergeAccountDetails \} from '\.\/subscription-models-pure\.js'/);
   assert.match(plans, /api\('GET', '\/api\/v3\/ui\/tool-accounts'\)/);
@@ -215,6 +216,6 @@ test('plans.js wires ribbonDisplayName, billingTier group tags, live local entry
   assert.match(plans, /const billingTier = providerBillingTier\(cs\);/);
   assert.match(plans, /ribbonTierLabel\(tier\)/);
   assert.match(plans, /bareLocalEntry\(cs, displayName\(cs\[0\]\), manualOnlyIds\)/);
-  assert.match(plans, /: item\.local \? renderLocal\(item\)/);
+  assert.match(plans, /: item\.local \? renderLocal\(item,/);
   assert.match(plans, /item\.causeDetail \|\| item\.cause/);
 });

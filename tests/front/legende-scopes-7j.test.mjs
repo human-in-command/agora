@@ -1,12 +1,12 @@
 // The multi-scope 7-day activity view: one stacked curve per scope in canonical order,
 // each scaled to its own peak with its own color dot, short label and peak text, while
 // the global header omits a misleading merged peak and keeps the 7-day token tooltip.
-// plans.js needs a DOM, so this test checks the source of the two functions.
+// plans-popover.js needs a DOM, so this test checks the source of the two functions.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const src = readFileSync(new URL('../../web/js/plans.js', import.meta.url), 'utf8');
+const src = readFileSync(new URL('../../web/js/plans-popover.js', import.meta.url), 'utf8');
 const start = src.indexOf('function weekCurveScopes(');
 const scopesFn = src.slice(start, src.indexOf('\nfunction ', start + 1));
 const headIdx = src.indexOf("'pl-pop-trend-head'");
