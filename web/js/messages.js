@@ -1814,15 +1814,20 @@ function katexWhen() {
   return katexBundle;
 }
 
+const katexPending = new WeakMap();
+
 /**
- * The carrier of a formula while loading: the source waits in data-kmath, displayed raw, the
- * former fallback. The rendering class is only set when the bundle arrives: raw, the carrier
- * behaves exactly like that fallback (the code scrolls, dollars wrap).
+ * The carrier of a formula while loading: the source is held in katexPending while data-kmath
+ * marks the element for the deferred pass, displayed raw like the former fallback. The rendering
+ * class is only set when the bundle arrives: raw, the carrier behaves exactly like that fallback
+ * (the code scrolls, dollars wrap).
  */
 function waitingInMaths(content, display) {
   renderMaths();  // loading and the pass, one promise for the whole burst
-  return h(display ? 'div' : 'span', { dataset: { kmath: content } },
+  const carrier = h(display ? 'div' : 'span', { dataset: { kmath: content } },
     display ? h('pre', null, h('code', { text: content })) : '$' + content + '$');
+  katexPending.set(carrier, content);
+  return carrier;
 }
 
 /**
@@ -1843,10 +1848,13 @@ async function passMaths() {
   try { await katexWhen(); }
   catch (e) { return; }  // failed load: raw, no error, no loop
   for (const carrier of $$('[data-kmath]')) {
-    if (!carrier.isConnected || !carrier.dataset.kmath) continue;
+    if (!carrier.isConnected) continue;
+    const src = katexPending.get(carrier);
+    if (!src) continue;
     const display = carrier.tagName === 'DIV';
-    const rendered = contentMath(carrier.dataset.kmath, display);
+    const rendered = contentMath(src, display);
     if (!rendered) continue;  // rendering refused (invalid formula…): the source stays
+    katexPending.delete(carrier);
     delete carrier.dataset.kmath;
     carrier.classList.add(display ? 'math-block' : 'math-inline');
     clear(carrier).appendChild(rendered);
