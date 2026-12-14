@@ -1,0 +1,193 @@
+package domain
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+)
+
+// Unified failure -> retry_at backoff state persisted in tool_accounts.capabilities
+// for free-tier providers (OpenRouter, OpenCode Zen, etc.). While now < Until,
+// QuotaPausedProviders keeps the provider out of automatic arbitration without
+// background probing; once now >= Until, the next real launch candidate retries it.
+
+const (
+	// AccountBackoffBase is the first cooldown duration after a free provider failure.
+	AccountBackoffBase = 10 * time.Minute
+	// AccountBackoffCap bounds repeated cooldown growth.
+	AccountBackoffCap = time.Hour
+	// AccountBackoffResetWindow resets the exponential attempt counter if no failure
+	// occurred within this window after the previous cooldown expired.
+	AccountBackoffResetWindow = 2 * time.Hour
+	maxBackoffReasonRunes     = 120
+)
+
+// AccountBackoff represents an account's scheduled cooldown retry_at state.
+type AccountBackoff struct {
+	N      int       `json:"n"`
+	Until  time.Time `json:"until"`
+	Reason string    `json:"reason,omitempty"`
+}
+
+// AccountBackoffDelay computes the exponential cooldown delay for attempt n (1-based).
+func AccountBackoffDelay(n int) time.Duration {
+	if n <= 1 {
+		return AccountBackoffBase
+	}
+	d := AccountBackoffBase
+	for i := 1; i < n; i++ {
+		if d >= AccountBackoffCap {
+			return AccountBackoffCap
+		}
+		d *= 2
+	}
+	if d > AccountBackoffCap {
+		return AccountBackoffCap
+	}
+	return d
+}
+
+// ReadAccountBackoff reads the persisted backoff (or legacy French recul) object
+// from a tool account's capabilities JSON.
+func ReadAccountBackoff(caps []byte) *AccountBackoff {
+	if len(caps) == 0 {
+		return nil
+	}
+	var root map[string]any
+	if err := json.Unmarshal(caps, &root); err != nil {
+		return nil
+	}
+	for _, key := range []string{"backoff", "recul"} {
+		raw, ok := root[key].(map[string]any)
+		if !ok {
+			continue
+		}
+		untilStr, _ := raw["until"].(string)
+		if untilStr == "" {
+			untilStr, _ = raw["jusqua"].(string)
+		}
+		untilStr = strings.TrimSpace(untilStr)
+		if untilStr == "" {
+			continue
+		}
+		parsed, err := time.Parse(time.RFC3339Nano, untilStr)
+		if err != nil {
+			parsed, err = time.Parse(time.RFC3339, untilStr)
+			if err != nil {
+				continue
+			}
+		}
+		n := 0
+		if nf, ok := raw["n"].(float64); ok && nf > 0 {
+			n = int(nf)
+		}
+		reason, _ := raw["reason"].(string)
+		return &AccountBackoff{
+			N:      n,
+			Until:  parsed.UTC(),
+			Reason: SanitizeBackoffReason(reason),
+		}
+	}
+	return nil
+}
+
+// ActiveAccountBackoff returns the account's backoff state only when its retry_at
+// timestamp is still in the future relative to now.
+func ActiveAccountBackoff(caps []byte, now time.Time) *AccountBackoff {
+	st := ReadAccountBackoff(caps)
+	if st == nil || !now.Before(st.Until) {
+		return nil
+	}
+	return st
+}
+
+// WriteAccountBackoff updates or removes the backoff object inside capabilities JSON
+// while preserving all unrelated keys.
+func WriteAccountBackoff(caps []byte, st *AccountBackoff) []byte {
+	root := make(map[string]any)
+	if len(caps) > 0 {
+		_ = json.Unmarshal(caps, &root)
+	}
+	delete(root, "recul")
+	if st == nil {
+		delete(root, "backoff")
+	} else {
+		entry := map[string]any{
+			"n":     st.N,
+			"until": st.Until.UTC().Format(time.RFC3339Nano),
+		}
+		if r := SanitizeBackoffReason(st.Reason); r != "" {
+			entry["reason"] = r
+		}
+		root["backoff"] = entry
+	}
+	b, err := json.Marshal(root)
+	if err != nil {
+		return caps
+	}
+	return b
+}
+
+// AdvanceAccountBackoff computes the next retry_at cooldown after a failure.
+// When minUntil is supplied and lies later than the exponential delay (e.g. an
+// official provider resets_at), minUntil wins so Agora does not retry prematurely.
+func AdvanceAccountBackoff(prev *AccountBackoff, reason string, now time.Time, minUntil *time.Time) AccountBackoff {
+	nowUTC := now.UTC()
+	n := 1
+	if prev != nil && prev.N > 0 && nowUTC.Sub(prev.Until) < AccountBackoffResetWindow {
+		n = prev.N + 1
+	}
+	until := nowUTC.Add(AccountBackoffDelay(n))
+	if minUntil != nil && !minUntil.IsZero() && minUntil.UTC().After(until) {
+		until = minUntil.UTC()
+	}
+	return AccountBackoff{
+		N:      n,
+		Until:  until,
+		Reason: SanitizeBackoffReason(reason),
+	}
+}
+
+// IsFreeFailureTriggeringBackoff reports whether a spawn or turn failure message
+// on a free-tier provider reflects quota exhaustion, rate limiting, or upstream
+// unavailability that warrants placing the account in a retry_at cooldown.
+func IsFreeFailureTriggeringBackoff(errText string) bool {
+	s := strings.ToLower(strings.TrimSpace(errText))
+	if s == "" {
+		return false
+	}
+	for _, needle := range []string{
+		"429",
+		"503",
+		"502",
+		"rate limit",
+		"rate_limit",
+		"ratelimit",
+		"too many requests",
+		"trop de requ",
+		"quota",
+		"usage limit",
+		"credit",
+		"insufficient",
+		"overloaded",
+		"service unavailable",
+		"temporarily unavailable",
+	} {
+		if strings.Contains(s, needle) {
+			return true
+		}
+	}
+	return false
+}
+
+// SanitizeBackoffReason trims, flattens whitespace, and bounds a backoff reason.
+func SanitizeBackoffReason(raw string) string {
+	s := strings.Join(strings.Fields(strings.TrimSpace(raw)), " ")
+	if s == "" {
+		return ""
+	}
+	if r := []rune(s); len(r) > maxBackoffReasonRunes {
+		return string(r[:maxBackoffReasonRunes])
+	}
+	return s
+}

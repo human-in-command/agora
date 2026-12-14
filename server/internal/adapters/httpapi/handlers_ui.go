@@ -1064,6 +1064,8 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 
 	accMap := make(map[int64]map[string]any)
 	accCaps := make(map[int64]map[string]any)
+	accCapsRaw := make(map[int64][]byte)
+	accProvider := make(map[int64]string)
 	order := make([]int64, 0)
 	for accRows.Next() {
 		var (
@@ -1083,6 +1085,8 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 			_ = json.Unmarshal(capsRaw, &caps)
 		}
 		accCaps[id] = caps
+		accCapsRaw[id] = capsRaw
+		accProvider[id] = provider
 		provLabel := providerDisplayLabel(provider)
 		if pl, _ := caps["provider_label"].(string); strings.TrimSpace(pl) != "" {
 			provLabel = pl
@@ -1212,6 +1216,12 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var usageSummary ports.OwnerAccountUsageSummary
+	if rt.deps.Sessions != nil {
+		usageSummary = rt.deps.Sessions.GetOwnerAccountUsageSummary(r.Context(), actor.UserID, now)
+	}
+	accountMarksMap, _ := rt.loadAccountMarks(r.Context(), actor.UserID, false)
+
 	for _, id := range order {
 		entry := accMap[id]
 		wins := make([]map[string]any, 0, len(dedupOrder[id]))
@@ -1227,6 +1237,8 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 		entry["quotas"] = wins
 		entry["windows"] = wins
 		entry["quota_readable"] = buildQuotaReadableJSON(accCaps[id], latestMeasured, now)
+		accountMarksMap[id].addTo(entry)
+		enrichQuotaAccountEntry(entry, id, accProvider[id], accCapsRaw[id], usageSummary, now)
 		accounts = append(accounts, entry)
 	}
 	_ = scopesSet

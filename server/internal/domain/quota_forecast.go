@@ -331,6 +331,8 @@ var usageWindows = []UsageWindow{
 	{Name: "6h", Span: 6 * time.Hour, Step: 10 * time.Minute},
 	{Name: "24h", Span: 24 * time.Hour, Step: 30 * time.Minute},
 	{Name: "7d", Span: 7 * 24 * time.Hour, Step: 4 * time.Hour},
+	{Name: "30d", Span: 30 * 24 * time.Hour, Step: 12 * time.Hour},
+	{Name: "90d", Span: 90 * 24 * time.Hour, Step: 24 * time.Hour},
 }
 
 // ParseUsageWindow returns a window by name; an unknown name reads as 24 hours.

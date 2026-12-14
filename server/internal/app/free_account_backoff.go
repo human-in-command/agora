@@ -1,0 +1,241 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"agora/server/internal/domain"
+)
+
+// Unified failure -> retry_at cooldown management for free-tier accounts
+// (OpenRouter, OpenCode Zen, etc.). Failures advance capabilities.backoff;
+// once backoff.until passes, the next real launch candidate tries again and
+// a successful launch clears the backoff counter back to zero.
+
+func (s *OrchestrationService) updateFreeAccountBackoffAfterAction(
+	ctx context.Context,
+	actor domain.Actor,
+	act domain.Action,
+	in ActionResultInput,
+	payload map[string]any,
+	now time.Time,
+) {
+	if !isSpawnActionType(act.Type) || actor.UserID <= 0 {
+		return
+	}
+	switch act.State {
+	case domain.ActionStateFailed:
+		reason := extractActionFailureReason(in, payload)
+		s.recordFreeAccountFailureBackoff(ctx, actor.UserID, actor.MachineID, act, reason, nil, now)
+	case domain.ActionStateDone:
+		s.clearFreeAccountBackoffOnSuccess(ctx, actor.UserID, actor.MachineID, act)
+	}
+}
+
+func (s *OrchestrationService) recordFreeAccountFailureBackoff(
+	ctx context.Context,
+	ownerUserID, machineID int64,
+	act domain.Action,
+	reason string,
+	minUntil *time.Time,
+	now time.Time,
+) {
+	if ownerUserID <= 0 {
+		return
+	}
+	if minUntil == nil && !domain.IsFreeFailureTriggeringBackoff(reason) {
+		return
+	}
+	acc, ok := s.resolveActionFreeAccount(ctx, ownerUserID, machineID, act)
+	if !ok {
+		return
+	}
+	if err := s.recordFreeAccountBackoffInTx(ctx, acc, reason, minUntil, now); err != nil && s.logger != nil {
+		s.logger.Warn("free account backoff update failed", "account_id", acc.ID, "provider", acc.Provider, "error", err)
+	}
+}
+
+func (s *OrchestrationService) clearFreeAccountBackoffOnSuccess(
+	ctx context.Context,
+	ownerUserID, machineID int64,
+	act domain.Action,
+) {
+	if ownerUserID <= 0 {
+		return
+	}
+	acc, ok := s.resolveActionFreeAccount(ctx, ownerUserID, machineID, act)
+	if !ok || domain.ReadAccountBackoff(acc.Capabilities) == nil {
+		return
+	}
+	cleared := domain.WriteAccountBackoff(acc.Capabilities, nil)
+	if _, err := s.repo.UpsertToolAccount(ctx, domain.ToolAccount{
+		OwnerUserID:  acc.OwnerUserID,
+		Provider:     acc.Provider,
+		Label:        acc.Label,
+		Type:         acc.Type,
+		Capabilities: cleared,
+		Key:          acc.Key,
+	}); err != nil && s.logger != nil {
+		s.logger.Warn("free account backoff clear failed", "account_id", acc.ID, "provider", acc.Provider, "error", err)
+	}
+}
+
+// recordFreeAccountBackoffInTx persists an advanced retry_at backoff on a
+// BillingTierFree account. Non-free accounts are left untouched.
+func (s *OrchestrationService) recordFreeAccountBackoffInTx(
+	ctx context.Context,
+	acc domain.ToolAccount,
+	reason string,
+	minUntil *time.Time,
+	now time.Time,
+) error {
+	if domain.EffectiveAccountBillingTier(acc) != domain.BillingTierFree {
+		return nil
+	}
+	prev := domain.ReadAccountBackoff(acc.Capabilities)
+	next := domain.AdvanceAccountBackoff(prev, reason, now, minUntil)
+	updatedCaps := domain.WriteAccountBackoff(acc.Capabilities, &next)
+	_, err := s.repo.UpsertToolAccount(ctx, domain.ToolAccount{
+		OwnerUserID:  acc.OwnerUserID,
+		Provider:     acc.Provider,
+		Label:        acc.Label,
+		Type:         acc.Type,
+		Capabilities: updatedCaps,
+		Key:          acc.Key,
+	})
+	return err
+}
+
+func (s *OrchestrationService) resolveActionFreeAccount(
+	ctx context.Context,
+	ownerUserID, machineID int64,
+	act domain.Action,
+) (domain.ToolAccount, bool) {
+	accounts, err := s.repo.ListToolAccountsByOwner(ctx, ownerUserID)
+	if err != nil || len(accounts) == 0 {
+		return domain.ToolAccount{}, false
+	}
+	byID := make(map[int64]domain.ToolAccount, len(accounts))
+	for _, a := range accounts {
+		byID[a.ID] = a
+	}
+
+	if act.TargetToolAccountID != nil && *act.TargetToolAccountID > 0 {
+		if acc, ok := byID[*act.TargetToolAccountID]; ok {
+			return acc, domain.EffectiveAccountBillingTier(acc) == domain.BillingTierFree
+		}
+	}
+
+	var params struct {
+		Tool     string `json:"tool"`
+		Model    string `json:"model"`
+		Provider string `json:"provider"`
+	}
+	if len(act.Parameters) > 0 {
+		_ = json.Unmarshal(act.Parameters, &params)
+	}
+
+	if act.TargetInstallationID != nil && *act.TargetInstallationID > 0 && machineID > 0 {
+		if insts, iErr := s.repo.ListInstallationsByMachine(ctx, machineID); iErr == nil {
+			for _, inst := range insts {
+				if inst.ID == *act.TargetInstallationID && inst.ToolAccountID != nil {
+					if acc, ok := byID[*inst.ToolAccountID]; ok {
+						return acc, domain.EffectiveAccountBillingTier(acc) == domain.BillingTierFree
+					}
+				}
+			}
+		}
+	}
+
+	prov := domain.ResolveUsageSessionProvider(params.Provider, params.Model, params.Tool, params.Tool)
+	if prov == "" {
+		return domain.ToolAccount{}, false
+	}
+	for _, acc := range accounts {
+		if strings.EqualFold(strings.TrimSpace(acc.Provider), prov) &&
+			domain.EffectiveAccountBillingTier(acc) == domain.BillingTierFree {
+			return acc, true
+		}
+	}
+	return domain.ToolAccount{}, false
+}
+
+// resolveOutOfCreditToolAccount resolves the target tool account for an
+// out-of-credit event with strict precedence:
+//  1. An account bound to the reporting active (non-retired) machine's
+//     installations (preferring an installation matching tool, if supplied);
+//  2. Otherwise, an account for the same provider bound to at least one active
+//     machine (via GetToolAccountByOwnerAndProvider);
+//  3. Otherwise, an unbound legacy/orphan account for that provider, or a newly
+//     created default account when none exists.
+func (s *OrchestrationService) resolveOutOfCreditToolAccount(ctx context.Context, actor domain.Actor, prov, tool string) (domain.ToolAccount, error) {
+	if _, retired, err := s.repo.GetMachineOwnership(ctx, actor.MachineID); err == nil && !retired {
+		if insts, instErr := s.repo.ListInstallationsByMachine(ctx, actor.MachineID); instErr == nil && len(insts) > 0 {
+			if accounts, accErr := s.repo.ListToolAccountsByOwner(ctx, actor.UserID); accErr == nil && len(accounts) > 0 {
+				if acc, ok := pickMachineBoundToolAccount(insts, accounts, prov, tool); ok {
+					return acc, nil
+				}
+			}
+		}
+	}
+	acc, err := s.repo.GetToolAccountByOwnerAndProvider(ctx, actor.UserID, prov)
+	if errors.Is(err, domain.ErrNotFound) {
+		return s.repo.UpsertToolAccount(ctx, domain.ToolAccount{
+			OwnerUserID: actor.UserID,
+			Provider:    prov,
+			Label:       prov,
+			Type:        "subscription",
+			Key:         prov + ":default",
+		})
+	}
+	return acc, err
+}
+
+func pickMachineBoundToolAccount(insts []domain.Installation, accounts []domain.ToolAccount, prov, tool string) (domain.ToolAccount, bool) {
+	byID := make(map[int64]domain.ToolAccount, len(accounts))
+	for _, a := range accounts {
+		if strings.EqualFold(strings.TrimSpace(a.Provider), prov) {
+			byID[a.ID] = a
+		}
+	}
+	if len(byID) == 0 {
+		return domain.ToolAccount{}, false
+	}
+
+	matchInstallation := func(inst domain.Installation) (domain.ToolAccount, bool) {
+		if inst.ToolAccountID != nil && *inst.ToolAccountID > 0 {
+			if acc, ok := byID[*inst.ToolAccountID]; ok {
+				return acc, true
+			}
+		}
+		for _, ia := range inst.Accounts {
+			if ia.ToolAccountID > 0 {
+				if acc, ok := byID[ia.ToolAccountID]; ok {
+					return acc, true
+				}
+			}
+		}
+		return domain.ToolAccount{}, false
+	}
+
+	normTool := domain.NormalizeToolAlias(strings.TrimSpace(tool))
+	if normTool != "" {
+		for _, inst := range insts {
+			if !strings.EqualFold(domain.NormalizeToolAlias(inst.Tool), normTool) {
+				continue
+			}
+			if acc, ok := matchInstallation(inst); ok {
+				return acc, true
+			}
+		}
+	}
+	for _, inst := range insts {
+		if acc, ok := matchInstallation(inst); ok {
+			return acc, true
+		}
+	}
+	return domain.ToolAccount{}, false
+}
