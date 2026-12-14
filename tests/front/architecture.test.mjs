@@ -35,15 +35,22 @@ function lineCount(content) {
   return content.split(/\r?\n/).length - (content.endsWith('\n') ? 1 : 0);
 }
 
+// One-directional ratchet: a count at or below its frozen value (or cap)
+// passes — shrinking never blocks CI — only growth past it fails.
+function withinFrozenCap(actual, frozenOrCap) {
+  return actual <= frozenOrCap;
+}
+
 const REGEX_KEYWORDS = new Set([
   'return', 'typeof', 'case', 'delete', 'void', 'in', 'of',
   'instanceof', 'yield', 'await', 'else', 'do', 'new',
 ]);
 
-// Remove comments (line and block) and string literals (single, double,
-// backtick including template interpolations) and regex literals, so that
-// what remains is executable code. Strings become '""', regexes '/x/'.
-function stripCommentsStrings(src) {
+// Remove comments (line and block). With keepLiterals=false, string
+// literals (single, double, backtick incl. interpolations) become '""'
+// and regex literals become '/x/', leaving executable code only. With
+// keepLiterals=true, literals are copied verbatim.
+function stripCode(src, keepLiterals) {
   let out = '';
   let i = 0;
   const n = src.length;
@@ -102,13 +109,15 @@ function stripCommentsStrings(src) {
       continue;
     }
     if (c === "'" || c === '"' || c === '`') {
+      const start = i;
       skipString(c);
-      out += '""';
+      out += keepLiterals ? src.slice(start, i) : '""';
       prevSig = '"';
       prevWord = '';
       continue;
     }
     if (c === '/' && regexAllowed()) {
+      const start = i;
       i += 1;
       let inClass = false;
       while (i < n) {
@@ -121,7 +130,7 @@ function stripCommentsStrings(src) {
         i += 1;
       }
       while (i < n && /[a-zA-Z]/.test(src[i])) i += 1;
-      out += '/x/';
+      out += keepLiterals ? src.slice(start, i) : '/x/';
       prevSig = '/';
       prevWord = '';
       continue;
@@ -137,10 +146,22 @@ function stripCommentsStrings(src) {
   return out;
 }
 
-// Static import/export specifiers plus literal dynamic imports.
-// Template-literal dynamic imports (vendor loaders) carry no literal
-// specifier and are intentionally not captured.
+// Comments stripped, literals kept verbatim (for import extraction).
+function stripComments(src) {
+  return stripCode(src, true);
+}
+
+// Comments and literals stripped (for browser-global and innerHTML scans).
+function stripCommentsStrings(src) {
+  return stripCode(src, false);
+}
+
+// Static import/export specifiers plus literal dynamic imports, extracted
+// after stripping comments so an import mentioned in a comment never
+// counts. Template-literal dynamic imports (vendor loaders) carry no
+// literal specifier and are intentionally not captured.
 function extractSpecifiers(content) {
+  const cleaned = stripComments(content);
   const specs = [];
   const patterns = [
     /\bimport\s+(?:[^'";]*?\s+from\s*)?['"]([^'"]+)['"]/g,
@@ -149,7 +170,7 @@ function extractSpecifiers(content) {
   ];
   for (const re of patterns) {
     let m;
-    while ((m = re.exec(content)) !== null) specs.push(m[1]);
+    while ((m = re.exec(cleaned)) !== null) specs.push(m[1]);
   }
   return specs;
 }
@@ -240,6 +261,20 @@ test('unit: extractSpecifiers captures static, re-export and literal dynamic imp
   assert.ok(specs.includes('../c.js'), 're-export');
   assert.ok(specs.includes('./d.js'), 'literal dynamic import');
   assert.ok(!specs.some((s) => s.includes('e-')), 'template dynamic import has no literal specifier');
+  const withComments = "// import fake from './fake.js';\n/* import fake2 from './fake2.js'; */\nimport real from './real.js';";
+  assert.deepEqual(
+    extractSpecifiers(withComments),
+    ['./real.js'],
+    'imports mentioned in comments must be ignored',
+  );
+});
+
+test('unit: withinFrozenCap is one-directional (shrinking passes, growing fails)', () => {
+  assert.equal(withinFrozenCap(989, 990), true, 'a file slimmed below its frozen count passes');
+  assert.equal(withinFrozenCap(990, 990), true, 'an unchanged frozen file passes');
+  assert.equal(withinFrozenCap(991, 990), false, 'a file grown past its frozen count fails');
+  assert.equal(withinFrozenCap(600, 600), true, 'a new file at the cap passes');
+  assert.equal(withinFrozenCap(601, 600), false, 'a new file over the cap fails');
 });
 
 // ---- Guardrail 1: Service Worker parity ----
@@ -354,17 +389,21 @@ const FROZEN_INNERHTML = {
   'web/js/network-scene.js': 1,
 };
 
-test('guardrail 5b: .innerHTML/.outerHTML/.insertAdjacentHTML occurrences stay frozen', () => {
-  const counts = {};
+test('guardrail 5b: .innerHTML/.outerHTML/.insertAdjacentHTML never exceed the frozen counts', () => {
+  const violations = [];
   for (const f of JS_FILES) {
+    const rel = `web/js/${f}`;
     const stripped = stripCommentsStrings(readText(path.join(JS_DIR, f)));
     const count = [...stripped.matchAll(/\.(?:innerHTML|outerHTML|insertAdjacentHTML)\b/g)].length;
-    if (count > 0) counts[`web/js/${f}`] = count;
+    const limit = FROZEN_INNERHTML[rel] ?? 0;
+    if (!withinFrozenCap(count, limit)) {
+      violations.push(`${rel}: ${count} > frozen ${limit}`);
+    }
   }
   assert.deepEqual(
-    counts,
-    FROZEN_INNERHTML,
-    `innerHTML-family occurrences must stay frozen at ${JSON.stringify(FROZEN_INNERHTML)}, got ${JSON.stringify(counts)} (use textContent or DOM nodes instead)`,
+    violations,
+    [],
+    `innerHTML-family occurrences must never exceed the frozen counts ${JSON.stringify(FROZEN_INNERHTML)} (shrinking needs no table update): ${violations.join('; ')} (use textContent or DOM nodes instead)`,
   );
 });
 
@@ -375,8 +414,9 @@ const CSS_CAP = 500;
 const FROZEN_AGORA_CSS_LINES = 9954;
 
 // Exact line counts at main 217fbef for every pre-existing file above the cap.
-// Lower an entry only by refactoring the file at or below the cap, in the
-// same change. Keys are sorted.
+// Each entry is a maximum: a file may count at most its frozen entry, so
+// shrinking passes CI with no table update. Lower an entry only by
+// refactoring the file at or below the cap, in the same change. Keys sorted.
 const FROZEN_JS_OVER_CAP = {
   'admin.js': 646,
   'all-documents-pure.js': 703,
@@ -440,32 +480,37 @@ test('guardrail 6: size caps for new files, frozen tables for pre-existing over-
   );
 
   const agoraLines = lineCount(readText(AGORA_CSS_PATH));
-  assert.equal(
-    agoraLines,
-    FROZEN_AGORA_CSS_LINES,
-    `web/agora.css is frozen at ${FROZEN_AGORA_CSS_LINES} lines (got ${agoraLines}); move new styles to web/css/<screen>.css`,
+  assert.ok(
+    withinFrozenCap(agoraLines, FROZEN_AGORA_CSS_LINES),
+    `web/agora.css may count at most ${FROZEN_AGORA_CSS_LINES} lines (got ${agoraLines}); move new styles to web/css/<screen>.css`,
   );
 
-  const jsOverCap = {};
+  const jsViolations = [];
   for (const f of JS_FILES) {
     if (f === 'i18n-pure.js') continue; // bilingual catalogue, explicitly exempt
     const n = lineCount(readText(path.join(JS_DIR, f)));
-    if (n > JS_CAP) jsOverCap[f] = n;
+    const limit = FROZEN_JS_OVER_CAP[f] ?? JS_CAP;
+    if (!withinFrozenCap(n, limit)) {
+      jsViolations.push(`${f}: ${n} lines > ${limit} allowed`);
+    }
   }
   assert.deepEqual(
-    jsOverCap,
-    FROZEN_JS_OVER_CAP,
-    `pre-existing web/js files above ${JS_CAP} lines are frozen; a new or grown file above the cap must be split (got ${JSON.stringify(jsOverCap)})`,
+    jsViolations,
+    [],
+    `web/js files may count at most ${JS_CAP} lines, or their frozen count if pre-existing over-cap (shrinking passes, growing fails): ${jsViolations.join('; ')} - split the file instead of raising a frozen entry`,
   );
 
-  const cssOverCap = {};
+  const cssViolations = [];
   for (const f of CSS_FILES) {
     const n = lineCount(readText(path.join(CSS_DIR, f)));
-    if (n > CSS_CAP) cssOverCap[f] = n;
+    const limit = FROZEN_CSS_OVER_CAP[f] ?? CSS_CAP;
+    if (!withinFrozenCap(n, limit)) {
+      cssViolations.push(`${f}: ${n} lines > ${limit} allowed`);
+    }
   }
   assert.deepEqual(
-    cssOverCap,
-    FROZEN_CSS_OVER_CAP,
-    `pre-existing web/css files above ${CSS_CAP} lines are frozen; a new or grown sheet above the cap must be split (got ${JSON.stringify(cssOverCap)})`,
+    cssViolations,
+    [],
+    `web/css sheets may count at most ${CSS_CAP} lines, or their frozen count if pre-existing over-cap (shrinking passes, growing fails): ${cssViolations.join('; ')} - split the sheet instead of raising a frozen entry`,
   );
 });

@@ -49,8 +49,8 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 
 ## CSS Tokens & Theme Discipline
 
-- **All colors in CSS variables** in `web/agora.css` (frozen at 9954 lines; never edit existing
-  token blocks, never append screen rules there).
+- **All colors in CSS variables** in `web/agora.css` (growth-frozen at 9954 lines; do not append
+  screen rules there).
 - **New styles**: `web/css/<screen>.css`, ≤ **500 lines** each, linked from `index.html` after
   `agora.css` (link order is cascade order).
 - **WCAG AA**: every token passes `tests/front/theme.test.mjs` (contrast ≥ 4.5:1, light and dark,
@@ -70,21 +70,22 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 
 - No inline event handlers (`on*=`), no inline `style=` in `index.html`; the CSP allows no inline
   script either. Wire everything from modules.
-- `.innerHTML` / `.outerHTML` / `.insertAdjacentHTML` are frozen (after stripping comments and
-  strings) at `web/js/messages.js`: 2, `web/js/network-scene.js`: 1 — no new occurrence anywhere.
-  Prefer `textContent` and explicit DOM nodes.
+- `.innerHTML` / `.outerHTML` / `.insertAdjacentHTML` may never exceed (after stripping comments
+  and strings) `web/js/messages.js`: 2, `web/js/network-scene.js`: 1 — 0 allowed everywhere else.
+  Shrinking passes; prefer `textContent` and explicit DOM nodes.
 
-## Cliquet Size Guardrails (`tests/front/architecture.test.mjs`)
+## Size Ratchet Guardrails (`tests/front/architecture.test.mjs`)
 
-- **New JS module** ≤ **600 lines** (`web/js/i18n-pure.js`, the bilingual catalogue, is exempt).
-- **New CSS sheet** ≤ **500 lines**; `web/agora.css` frozen at exactly 9954 lines.
-- **Pre-existing over-cap files frozen** in sorted tables with exact line counts at `217fbef`
-  (40 JS files > 600 excluding `i18n-pure.js`; 4 CSS sheets > 500).
+- **New JS module** at most **600 lines** (`web/js/i18n-pure.js`, the bilingual catalogue, is exempt).
+- **New CSS sheet** at most **500 lines**; `web/agora.css` at most 9954 lines (growth-frozen).
+- **Pre-existing over-cap files** may count **at most** their frozen count in the sorted tables
+  (exact counts at `217fbef`: 40 JS files > 600 excluding `i18n-pure.js`; 4 CSS sheets > 500).
+  Shrinking below the frozen count passes CI as-is; growing past it fails.
 - Line counts use `split(/\r?\n/)` semantics matching Python `splitlines()` — no off-by-one on
   the final newline.
 - **Lowering a cap**: refactor the file to at or below the new threshold (extract a
   `*-pure.js`, split the sheet), then lower its entry in the frozen table in the same PR.
-  Raising a frozen number is never the fix: split the file instead.
+  Raising a frozen entry is never the fix: split the file instead.
 
 ## Checklist Before PR
 
@@ -93,6 +94,6 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 - [ ] All imports relative and resolvable; no bare specifier; no dead module
 - [ ] `*-pure.js` imports only `*-pure.js` or the 3 allow-listed modules; zero browser globals after strip
 - [ ] No `on*=` or `style=` in `index.html`; innerHTML-family counts unchanged
-- [ ] New files respect the 600/500 line caps; frozen tables untouched unless refactored below cap
+- [ ] Every file counts at most its cap (600/500) or its frozen count; shrinking passes, growing fails
 - [ ] `node --check tests/front/architecture.test.mjs` passes
 - [ ] `git diff --check` clean; `python3 tools/leak_gate.py check` passes

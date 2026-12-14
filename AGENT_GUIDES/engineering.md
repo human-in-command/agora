@@ -18,7 +18,7 @@ How code is organized in Agora, where each kind of logic belongs, and what to ru
 ## Where Logic Goes
 
 - **Server business rule** → `server/internal/domain/` (pure: no SQL, no HTTP, no clock read; inject time). Ports in `internal/ports/`, transactions in `internal/app/`, infrastructure in `internal/adapters/{httpapi,postgres,s3,valkey}/`. Dependency direction and error handling: [go-engineering §1 and §5](go-engineering.md).
-- **Non-trivial UI calculation** (sorting, filtering, layout, formatting) → a DOM-free `web/js/<name>-pure.js`, tested in `tests/front/`. The DOM module only renders; it imports its pure counterpart (`*-pure.js`) and nothing else with side effects.
+- **Non-trivial UI calculation** (sorting, filtering, layout, formatting) → a DOM-free `web/js/<name>-pure.js`, tested in `tests/front/`. The DOM module only renders.
 - **Front architecture ratchet**: `tests/front/architecture.test.mjs` freezes SW/CSS parity, the `*-pure.js` boundary and per-file line caps; lower a frozen cap only by refactoring below it — see [web-engineering.md](web-engineering.md).
 - **Connector logic** → clock- and filesystem-injected helpers; OS-specific code behind build tags, with all three OS targets vetted.
 - **Guardrail on a human-facing or high-impact action** → a deterministic `409` in the domain (`why`, `what_to_do`, explicit flag); see [architecture §2.1](../docs/architecture.md). Never a prompt reminder.
