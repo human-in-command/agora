@@ -463,7 +463,6 @@ const FROZEN_JS_OVER_CAP = {
 };
 
 const FROZEN_CSS_OVER_CAP = {
-  'plans-ribbon.css': 1093,
   'repositories.css': 985,
 };
 
