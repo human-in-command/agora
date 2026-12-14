@@ -36,6 +36,12 @@ func (m *welcomeMockSessionRepo) ListCandidateOpenSessions(context.Context, int6
 func (m *welcomeMockSessionRepo) ListCandidateIdleAgents(context.Context, int64, int64) ([]ports.CandidateIdleAgentRow, error) {
 	return nil, nil
 }
+func (m *welcomeMockSessionRepo) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+func (m *welcomeMockSessionRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	return ports.ServedWelcomeRow{}, nil
+}
 
 // --- *lot1aSessionRepo ---
 
@@ -53,6 +59,12 @@ func (r *lot1aSessionRepo) ListCandidateOpenSessions(context.Context, int64, int
 }
 func (r *lot1aSessionRepo) ListCandidateIdleAgents(context.Context, int64, int64) ([]ports.CandidateIdleAgentRow, error) {
 	return nil, nil
+}
+func (r *lot1aSessionRepo) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+func (r *lot1aSessionRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	return ports.ServedWelcomeRow{}, nil
 }
 
 // --- *sessionRefStubRepo ---
@@ -72,6 +84,12 @@ func (r *sessionRefStubRepo) ListCandidateOpenSessions(context.Context, int64, i
 func (r *sessionRefStubRepo) ListCandidateIdleAgents(context.Context, int64, int64) ([]ports.CandidateIdleAgentRow, error) {
 	return nil, nil
 }
+func (r *sessionRefStubRepo) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+func (r *sessionRefStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	return ports.ServedWelcomeRow{}, nil
+}
 
 // --- *stubSessionRepo ---
 
@@ -89,6 +107,12 @@ func (r *stubSessionRepo) ListCandidateOpenSessions(context.Context, int64, int6
 }
 func (r *stubSessionRepo) ListCandidateIdleAgents(context.Context, int64, int64) ([]ports.CandidateIdleAgentRow, error) {
 	return nil, nil
+}
+func (r *stubSessionRepo) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+func (r *stubSessionRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	return ports.ServedWelcomeRow{}, nil
 }
 
 // --- *turnFailureSessions ---
@@ -108,6 +132,12 @@ func (r *turnFailureSessions) ListCandidateOpenSessions(context.Context, int64, 
 func (r *turnFailureSessions) ListCandidateIdleAgents(context.Context, int64, int64) ([]ports.CandidateIdleAgentRow, error) {
 	return nil, nil
 }
+func (r *turnFailureSessions) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+func (r *turnFailureSessions) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	return ports.ServedWelcomeRow{}, nil
+}
 
 // --- *sessionCapsStubRepo ---
 
@@ -125,6 +155,12 @@ func (r *sessionCapsStubRepo) ListCandidateOpenSessions(context.Context, int64, 
 }
 func (r *sessionCapsStubRepo) ListCandidateIdleAgents(context.Context, int64, int64) ([]ports.CandidateIdleAgentRow, error) {
 	return nil, nil
+}
+func (r *sessionCapsStubRepo) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+func (r *sessionCapsStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	return ports.ServedWelcomeRow{}, nil
 }
 
 // --- *sessionActivityStubRepo ---
@@ -144,6 +180,12 @@ func (r *sessionActivityStubRepo) ListCandidateOpenSessions(context.Context, int
 func (r *sessionActivityStubRepo) ListCandidateIdleAgents(context.Context, int64, int64) ([]ports.CandidateIdleAgentRow, error) {
 	return nil, nil
 }
+func (r *sessionActivityStubRepo) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+func (r *sessionActivityStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	return ports.ServedWelcomeRow{}, nil
+}
 
 // --- *sessionUsageStubRepo ---
 
@@ -161,6 +203,12 @@ func (r *sessionUsageStubRepo) ListCandidateOpenSessions(context.Context, int64,
 }
 func (r *sessionUsageStubRepo) ListCandidateIdleAgents(context.Context, int64, int64) ([]ports.CandidateIdleAgentRow, error) {
 	return nil, nil
+}
+func (r *sessionUsageStubRepo) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+func (r *sessionUsageStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	return ports.ServedWelcomeRow{}, nil
 }
 
 // --- *sessionPulseStubRepo ---
@@ -180,6 +228,12 @@ func (r *sessionPulseStubRepo) ListCandidateOpenSessions(context.Context, int64,
 func (r *sessionPulseStubRepo) ListCandidateIdleAgents(context.Context, int64, int64) ([]ports.CandidateIdleAgentRow, error) {
 	return nil, nil
 }
+func (r *sessionPulseStubRepo) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+func (r *sessionPulseStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	return ports.ServedWelcomeRow{}, nil
+}
 
 // --- *sessionUIListStubRepo ---
 
@@ -197,4 +251,10 @@ func (r *sessionUIListStubRepo) ListCandidateOpenSessions(context.Context, int64
 }
 func (r *sessionUIListStubRepo) ListCandidateIdleAgents(context.Context, int64, int64) ([]ports.CandidateIdleAgentRow, error) {
 	return nil, nil
+}
+func (r *sessionUIListStubRepo) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+func (r *sessionUIListStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	return ports.ServedWelcomeRow{}, nil
 }

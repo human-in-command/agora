@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/shared/apiv3"
 )
 
 // ListGuestMessageMeta returns message authorship and event metadata for guest views.
@@ -71,4 +73,48 @@ func (s *SessionService) ListCandidateOpenSessions(ctx context.Context, ownerUse
 // ListCandidateIdleAgents returns idle non-human agents owned by ownerUserID eligible for threadID.
 func (s *SessionService) ListCandidateIdleAgents(ctx context.Context, ownerUserID, threadID int64) ([]ports.CandidateIdleAgentRow, error) {
 	return s.sessions.ListCandidateIdleAgents(ctx, ownerUserID, threadID)
+}
+
+// GetServedWelcome returns the welcome sheet delivered to sessionID after checking caller access.
+func (s *SessionService) GetServedWelcome(ctx context.Context, actor domain.Actor, sessionID int64) (ports.ServedWelcomeRow, error) {
+	if actor.Kind == domain.ActorSession && actor.SessionID != sessionID {
+		return ports.ServedWelcomeRow{}, domain.Forbidden(
+			"other_session",
+			"A session can only read its own served welcome sheet.",
+			"Use your own session ID.",
+		)
+	}
+	if actor.Kind != domain.ActorSession && !actor.CanAdmin() {
+		ownerID, err := s.sessions.GetSessionOwnerUserID(ctx, sessionID)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return ports.ServedWelcomeRow{}, domain.NotFound(
+					apiv3.CodeUnknownSession,
+					"Session was not found.",
+					"Verify the session identifier.",
+				)
+			}
+			return ports.ServedWelcomeRow{}, err
+		}
+		if ownerID != actor.UserID {
+			return ports.ServedWelcomeRow{}, domain.Forbidden(
+				apiv3.CodeAccessDenied,
+				"You do not have access to this session's served welcome sheet.",
+				"Use a session belonging to your account.",
+			)
+		}
+	}
+
+	row, err := s.sessions.GetServedWelcome(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return ports.ServedWelcomeRow{}, domain.NotFound(
+				"welcome_not_served",
+				"No served welcome sheet has been recorded for this session.",
+				"The connector pushes the served welcome sheet at session startup.",
+			)
+		}
+		return ports.ServedWelcomeRow{}, err
+	}
+	return row, nil
 }

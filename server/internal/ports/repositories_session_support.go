@@ -56,12 +56,28 @@ type CandidateIdleAgentRow struct {
 	LastSeenAt  time.Time
 }
 
+// ServedWelcomeRow holds the persisted welcome sheet delivered to a session at startup.
+type ServedWelcomeRow struct {
+	SessionID     int64
+	Tool          string
+	Source        string
+	Body          string
+	Characters    int
+	Bytes         int
+	MaxCharacters int
+	MaxBytes      int
+	IsShort       bool
+	ServedAt      time.Time
+}
+
 // SessionSupportRepository provides read queries supporting guest message enrichment,
-// tool outage banners, requested launch levels, and thread candidate listings.
+// tool outage banners, requested launch levels, thread candidate listings, and served welcomes.
 type SessionSupportRepository interface {
 	ListGuestMessageMeta(ctx context.Context, messageIDs []int64) ([]GuestMessageMetaRow, error)
 	ListActiveToolOutages(ctx context.Context, machineIDs []int64) ([]ActiveToolOutageRow, error)
 	ListSessionSpawnParameters(ctx context.Context, sessionIDs []int64) ([]SessionLaunchParamsRow, error)
 	ListCandidateOpenSessions(ctx context.Context, ownerUserID, threadID int64) ([]CandidateOpenSessionRow, error)
 	ListCandidateIdleAgents(ctx context.Context, ownerUserID, threadID int64) ([]CandidateIdleAgentRow, error)
+	GetSessionOwnerUserID(ctx context.Context, sessionID int64) (int64, error)
+	GetServedWelcome(ctx context.Context, sessionID int64) (ServedWelcomeRow, error)
 }

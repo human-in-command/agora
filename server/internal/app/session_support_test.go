@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/shared/apiv3"
 )
 
 type sessionSupportStubRepo struct {
@@ -21,6 +23,10 @@ type sessionSupportStubRepo struct {
 	openErr        error
 	idleAgents     []ports.CandidateIdleAgentRow
 	idleErr        error
+	ownerUserID    int64
+	ownerErr       error
+	servedWelcome  ports.ServedWelcomeRow
+	servedErr      error
 
 	guestMetaCalled   bool
 	outagesCalled     bool
@@ -28,6 +34,20 @@ type sessionSupportStubRepo struct {
 }
 
 var _ ports.SessionSupportRepository = (*sessionSupportStubRepo)(nil)
+
+func (r *sessionSupportStubRepo) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	if r.ownerErr != nil {
+		return 0, r.ownerErr
+	}
+	return r.ownerUserID, nil
+}
+
+func (r *sessionSupportStubRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	if r.servedErr != nil {
+		return ports.ServedWelcomeRow{}, r.servedErr
+	}
+	return r.servedWelcome, nil
+}
 
 func (r *sessionSupportStubRepo) ListGuestMessageMeta(context.Context, []int64) ([]ports.GuestMessageMetaRow, error) {
 	r.guestMetaCalled = true
@@ -186,5 +206,43 @@ func TestSessionSupportPassThroughAndErrors(t *testing.T) {
 	}
 	if _, err := errSvc.ListCandidateIdleAgents(ctx, 10, 42); !errors.Is(err, errBoom) {
 		t.Fatalf("expected idle agents error, got %v", err)
+	}
+}
+
+func TestGetServedWelcomeAuthzAndSuccess(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	assertRefusal := func(err error, wantStatus int, wantCode apiv3.RefusalCode) {
+		t.Helper()
+		var ref *domain.Refusal
+		if !errors.As(err, &ref) {
+			t.Fatalf("expected *domain.Refusal, got %T (%v)", err, err)
+		}
+		if ref.HTTPStatus() != wantStatus || ref.Code != wantCode {
+			t.Fatalf("got status=%d code=%q, want status=%d code=%q", ref.HTTPStatus(), ref.Code, wantStatus, wantCode)
+		}
+	}
+
+	svc := NewSessionService(nil, &sessionSupportStubRepo{ownerUserID: 10, servedWelcome: ports.ServedWelcomeRow{SessionID: 55, Tool: "codex", ServedAt: now}}, nil, nil, "test")
+
+	_, err := svc.GetServedWelcome(ctx, domain.Actor{Kind: domain.ActorSession, SessionID: 12}, 55)
+	assertRefusal(err, 403, "other_session")
+
+	_, err = svc.GetServedWelcome(ctx, domain.Actor{Kind: domain.ActorOperator, UserID: 99}, 55)
+	assertRefusal(err, 403, apiv3.CodeAccessDenied)
+
+	notFoundOwnerSvc := NewSessionService(nil, &sessionSupportStubRepo{ownerErr: domain.ErrNotFound}, nil, nil, "test")
+	_, err = notFoundOwnerSvc.GetServedWelcome(ctx, domain.Actor{Kind: domain.ActorOperator, UserID: 10}, 55)
+	assertRefusal(err, 404, apiv3.CodeUnknownSession)
+
+	notServedSvc := NewSessionService(nil, &sessionSupportStubRepo{ownerUserID: 10, servedErr: domain.ErrNotFound}, nil, nil, "test")
+	_, err = notServedSvc.GetServedWelcome(ctx, domain.Actor{Kind: domain.ActorOperator, UserID: 10}, 55)
+	assertRefusal(err, 404, "welcome_not_served")
+
+	got, err := svc.GetServedWelcome(ctx, domain.Actor{Kind: domain.ActorSession, SessionID: 55}, 55)
+	if err != nil || got.SessionID != 55 || got.Tool != "codex" {
+		t.Fatalf("unexpected GetServedWelcome result: got=%+v err=%v", got, err)
 	}
 }
