@@ -17,6 +17,8 @@ The links below point to each provider's own terms pages. Odea cannot certify co
 - [Google — Gemini terms of service](https://developers.generativeai.google/terms)
 - [Cursor — terms of service](https://cursor.com/terms-of-service)
 - [Z.ai — terms of service](https://z.ai/terms)
+- [xAI / Grok — terms of service](https://x.ai/legal/terms-of-service)
+- [OpenRouter — terms of service](https://openrouter.ai/terms)
 
 ## Recommended for organizational use
 
