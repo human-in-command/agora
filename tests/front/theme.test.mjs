@@ -35,17 +35,31 @@ const CSS = [STATIC + 'agora.css', ...FEUILLES.map((f) => STATIC + 'css/' + f)]
   .map((f) => readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 const ESTJETONS = /^\s*(?:--[\w-]+\s*:[^;]*;\s*|color-scheme\s*:[^;]*;\s*)*$/;
 
-/** The token blocks: rules whose body only has custom properties (and
- *  `color-scheme`). */
+/** Only theme and palette selectors may exempt hardcoded colors from the scan. */
+function estSelecteurJetonsTheme(sel) {
+  return /^(?::root|\[data-(?:theme|palette)(?:="[^"]+")?\])(?:\[data-(?:theme|palette)="[^"]+"\])*(?:\s+#view-reseau)?$/.test(sel.trim());
+}
+
+/** The token blocks: theme and palette rules whose body only has custom properties. */
 function blocs() {
   const out = [];
   const re = /([^{}]+)\{([^{}]*)\}/g;
   let m;
   while ((m = re.exec(CSS))) {
-    if (ESTJETONS.test(m[2]) && /--[\w-]+\s*:/.test(m[2])) out.push({ sel: m[1].trim(), corps: m[2], debut: m.index, fin: re.lastIndex });
+    const selectors = m[1].split(',').map((sel) => sel.trim());
+    if (selectors.every(estSelecteurJetonsTheme) && ESTJETONS.test(m[2]) && /--[\w-]+\s*:/.test(m[2])) {
+      out.push({ sel: m[1].trim(), corps: m[2], debut: m.index, fin: re.lastIndex });
+    }
   }
   return out;
 }
+
+cas('theme token exemption accepts theme selectors only', () => {
+  assert.equal(estSelecteurJetonsTheme(':root[data-theme="clair"][data-palette="forge"]'), true);
+  assert.equal(estSelecteurJetonsTheme('[data-theme="clair"] #view-reseau'), true);
+  assert.equal(estSelecteurJetonsTheme('.trv'), false);
+  assert.equal(estSelecteurJetonsTheme('.card'), false);
+});
 
 function jetonsDe(motifSel) {
   const j = {};

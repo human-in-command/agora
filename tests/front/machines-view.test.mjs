@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const V = await import(STATIC + 'js/machines-view-pure.js');
+const { underRoot } = await import(STATIC + 'js/machines-pure.js');
 
 // -- the 20 s tick (F4)
 
@@ -202,4 +203,9 @@ test('launchesElsewhere: a box on my machines as soon as I have two', () => {
   assert.equal(V.launchesElsewhere(a, [a]), null, 'nowhere else to launch');
   assert.equal(V.launchesElsewhere(a, [a, theirs]), null, 'not on the machine of someone else');
   assert.equal(V.launchesElsewhere(theirs, [a, theirs]), null, 'the setting of someone else is not mine');
+});
+
+test('repository root matching stays case-sensitive on Linux', () => {
+  assert.equal(underRoot('/Ops/infra', ['/ops']), null);
+  assert.equal(underRoot('/ops/infra', ['/ops']), '/ops');
 });

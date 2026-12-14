@@ -8,11 +8,7 @@
    mark.trv-pas.on/.actif are taken up again higher for a yellow sentence of
    a passage. */
 
-.trv { --edit: rgba(var(--warn-rgb),.16); --edit-strong: rgba(var(--warn-rgb),.32); --edit-stroke: rgba(var(--warn-rgb),.8); }
-/* in light mode, the highlight of remarks is already pale yellow (--surl):
-   the changed one leans toward orange, underlined with the token's amber
-   (--warn rendered in transparency turned grey there) */
-[data-theme="clair"] .trv { --edit: rgba(255,150,0,.30); --edit-strong: rgba(255,140,0,.46); --edit-stroke: var(--warn); }
+.trv { --edit: var(--trv-edit); --edit-strong: var(--trv-edit-strong); --edit-stroke: var(--trv-edit-stroke); }
 
 /* an added or changed sentence */
 mark.trv-mod { padding: 1px 0; border-radius: 2px; border-bottom: 2px solid var(--edit-stroke); background: var(--edit); color: inherit; }

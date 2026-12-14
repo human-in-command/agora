@@ -1,0 +1,41 @@
+// Integration contracts for Front P0.2 fixes that span the static shell and DOM modules.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const read = (path) => readFileSync(`${ROOT}${path}`, 'utf8');
+
+test('Projects is translated and reachable from the mobile More menu', () => {
+  const html = read('web/index.html');
+  const css = read('web/agora.css');
+  const i18n = read('web/js/i18n.js');
+  assert.match(html, /id="plus-pop"[\s\S]*?data-view="depots"/);
+  assert.match(i18n, /depots:\s*'nav\.depots'/);
+  assert.match(css, /:is\(\.top \.nav \.tab, \.more-item\)\[data-view="depots"\]/);
+  assert.match(css, /\.top \.nav \.tab:is\([^)]*\[data-view="depots"\]/);
+});
+
+test('Options stays in the header without responsive DOM relocation', () => {
+  const app = read('web/js/app.js');
+  const css = read('web/agora.css');
+  assert.doesNotMatch(app, /placeMenu|SCREEN_LARGE/);
+  assert.match(css, /@media \(min-width: 641px\) \{ \.top \{ flex-wrap: nowrap; \}/);
+});
+
+test('header widgets redraw on language changes', () => {
+  assert.match(read('web/js/auto-handoff.js'), /addEventListener\('agora:lang',[\s\S]{0,100}render\(true\)/);
+  const activity = read('web/js/activity.js');
+  assert.match(activity, /addEventListener\('agora:lang',[\s\S]{0,100}lastTop = null; renderTop\(\)/);
+  assert.match(activity, /if \(pop && !pop\.hidden\) fillPop\(pop/);
+});
+
+test('sessions prune tab filters, preserve action-strip focus and paginate ended rows', () => {
+  const sessions = read('web/js/sessions.js');
+  assert.match(sessions, /tab === 'hibernees' \? dimensions\.filter\(\(d\) => d\.key !== 'context' && d\.key !== 'end'\)/);
+  assert.match(sessions, /pruneTabFilters\(last\.data\.sessions \|\| \[\]\)/);
+  assert.match(sessions, /const ENDED_PAGE = 50/);
+  assert.match(sessions, /oldSelection\.remove\(\);[\s\S]*?dockEl\.appendChild\(nextSelection\)/);
+  assert.match(sessions, /navigate\(`\/sessions\$\{location\.hash\}`/);
+  assert.match(sessions, /tn\('ss\.plus_more', remainder\)/);
+});

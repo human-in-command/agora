@@ -10,7 +10,7 @@
  * tests in tests/front/machines-view.test.mjs.
  */
 
-import { foldCard } from './machines-pure.js';
+import { foldCard, underRoot } from './machines-pure.js';
 
 // -- the view's beat
 // ---------------------------------------------------------------------------------
@@ -163,7 +163,7 @@ export function pendingActions(machines, accountsById, enrollments) {
       if (!repoWaits(d)) continue;
       out.push({ ...base, id: `repository|${p.machine}|${d.key}`, kind: 'repository', key: d.key, label: d.name || d.key,
         detail: d.path || d.key, tools: d.tools || [], zdr: d.zdr_required !== false,
-        root: deepestRoot(d.key || d.path, roots), body: { kind: 'repository', key: d.key } });
+        root: underRoot(d.key || d.path, roots), body: { kind: 'repository', key: d.key } });
     }
     for (const o of toolStates(p)) {
       if (o.state !== 'detected') continue;
@@ -187,18 +187,6 @@ export function pendingActions(machines, accountsById, enrollments) {
   }
   const rank = (k) => PENDING_KINDS.indexOf(k);
   return out.sort((a, b) => (rank(a.kind) - rank(b.kind)) || byText(a.machine, b.machine) || byText(a.label, b.label));
-}
-
-/** The deepest of `roots` that contains `path` (the separators of both systems), or null. */
-function deepestRoot(path, roots) {
-  const norm = (x) => String(x || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
-  const p = norm(path);
-  let best = null;
-  for (const r of roots || []) {
-    const n = norm(r);
-    if (n && (p === n || p.startsWith(n + '/')) && (!best || n.length > norm(best).length)) best = r;
-  }
-  return best;
 }
 
 /** The rows at the top: the first `n` shown, the count of the others. */

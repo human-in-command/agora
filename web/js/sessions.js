@@ -86,7 +86,9 @@ const VIEW_STORE = 'agora.sessions.vue';      // columns or list, per browser
 // columns).
 const columnMax = () => (window.matchMedia('(max-width: 640px)').matches ? 5 : 8);
 
-let tab = 'ouvertes';         // ouvertes | terminees
+let tab = 'ouvertes';         // ouvertes | hibernees | terminees
+const ENDED_PAGE = 50;
+let endedPage = 1;
 let openView = readStore(VIEW_STORE) === 'liste' ? 'liste' : 'colonnes';
 let sortBy = readStore(SORT_STORE) === 'contexte' ? 'contexte' : 'activite';   // activity (server order) or context; remembered
 let filters = {};              // the choices of the filter bar (filter-bar-pure.js)
@@ -215,7 +217,8 @@ function endRequested(s) { return !!s.requested_end || requested.has(s.id); }
 
 /** The dimensions of the filter bar, for the tab shown. */
 function dims() {
-  return sessionDims(tab === 'terminees', { tool: toolName, model: modelLabel, baseModel: (m) => baseModel(m), end: endLabel });
+  const dimensions = sessionDims(tab === 'terminees', { tool: toolName, model: modelLabel, baseModel: (m) => baseModel(m), end: endLabel });
+  return tab === 'hibernees' ? dimensions.filter((d) => d.key !== 'context' && d.key !== 'end') : dimensions;
 }
 
 /** The machine in the address (a link of the Machines screen) becomes a choice of the bar. */
@@ -227,11 +230,18 @@ function followPath() {
 }
 
 /** The choices change: an address that named a machine no longer says what is shown. */
+function pruneTabFilters(rows) {
+  filters = pruneFilters(rows, dims(), filters);
+  const valid = new Set(dims().map((dimension) => dimension.key));
+  for (const key of Object.keys(filters)) if (!valid.has(key)) filters = withValues(filters, key, []);
+}
+
 function choose(next) {
   filters = next;
+  endedPage = 1;
   if (pathMachine && String(filters.machine || '') !== pathMachine) {
     pathMachine = null;
-    navigate('/sessions', true);
+    navigate(`/sessions${location.hash}`, true);
   }
   render();
 }
@@ -248,7 +258,7 @@ let zones = null;
 
 function mountPage() {
   const zone = (cls) => h('div', { class: cls });
-  const bar = createFilterBar({ onChange: choose, onFind: (q) => { search = q; render(); }, onClear: eraseFilters });
+  const bar = createFilterBar({ onChange: choose, onFind: (q) => { search = q; endedPage = 1; render(); }, onClear: eraseFilters });
   if (!silentOnes) silentOnes = sessionsSilent();
   zones = { bar, head: zone('ss-top'), sort: zone('ss-sort'), alert: zone('ss-off'), body: zone('ss-body'), dock: zone('') };
   zones.page = h('div', { class: 'ss-page' }, zones.head, silentOnes.panneau, bar.el, zones.sort, zones.alert, zones.body,
@@ -299,7 +309,11 @@ function render() {
       ['ouvertes', tp('ss.tab_open'), String(openOnes.length)],
       ['hibernees', tp('wh.tab'), String(hibernatedOnes.length)],
       ['terminees', tp('ss.tab_ended'), String(endedOnes.length)],
-    ], tab, (v) => { tab = v; render(); }, tp('ss.tab_aria')),
+    ], tab, (v) => {
+        tab = v; endedPage = 1;
+        pruneTabFilters(last.data.sessions || []);
+        render();
+      }, tp('ss.tab_aria')),
   ]);
 
   const counts = inOpen ? filedCounts(file(filtered)) : null;
@@ -321,7 +335,16 @@ function render() {
   ]);
   const d = dock();
   zones.page.classList.toggle('with-dock', !!d);
-  appendAll(clear(zones.dock), [d]);
+  if (stripEl && zones.dock.firstElementChild) {
+    const dockEl = zones.dock.firstElementChild;
+    const oldSelection = dockEl.querySelector('.ss-selbar');
+    const nextSelection = selectionBar();
+    if (oldSelection) oldSelection.remove();
+    if (nextSelection) dockEl.appendChild(nextSelection);
+    if (!d) clear(zones.dock);
+  } else {
+    appendAll(clear(zones.dock), [d]);
+  }
   if (focus && !zones.page.contains(document.activeElement)) {
     [...zones.page.querySelectorAll('[data-fb]')].find((n) => n.dataset.fb === focus)?.focus({ preventScroll: true });
   }
@@ -847,8 +870,13 @@ function hibernatedLine(s) {
 
 function terminatedTable(lines) {
   if (!lines.length) return nothing(tp(narrowed() ? 'ss.empty_ended_search' : 'ss.empty_ended'));
-  return h('div', { class: 'ss-list surface terminees', role: 'table', 'aria-label': tp('ss.ended_table_aria') },
-    header(true), lines.map(terminatedLine));
+  const visible = lines.slice(0, endedPage * ENDED_PAGE);
+  const remainder = lines.length - visible.length;
+  return h('div', { class: 'ss-ended-paged' },
+    h('div', { class: 'ss-list surface terminees', role: 'table', 'aria-label': tp('ss.ended_table_aria') },
+      header(true), visible.map(terminatedLine)),
+    remainder > 0 ? h('button', { class: 'ss-more', type: 'button', text: tn('ss.plus_more', remainder),
+      onclick: () => { endedPage += 1; render(); } }) : null);
 }
 
 function terminatedLine(s) {

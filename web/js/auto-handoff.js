@@ -326,6 +326,7 @@ function arm() {
   if (!btn || !pop || btn.__arme) return;
   btn.__arme = true;
   if (PHONE && PHONE.addEventListener) PHONE.addEventListener('change', renderEntryMenu);
+  window.addEventListener('agora:lang', () => { if (setting) render(true); });
   btn.addEventListener('click', (ev) => {
     ev.stopPropagation();
     if (!pop.hidden) { closePop(); return; }
