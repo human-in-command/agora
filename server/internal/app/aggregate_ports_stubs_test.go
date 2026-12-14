@@ -463,6 +463,10 @@ func (r *stubOrchRepo) LoadThreadZDR(context.Context, int64, ports.ThreadZDRScop
 	return nil, nil
 }
 
+func (r *stubOrchRepo) ListInstallationsByMachine(context.Context, int64) ([]domain.Installation, error) {
+	return nil, nil
+}
+
 func (r *stubOrchRepo) ListInventoryChoicesByMachine(context.Context, int64) ([]domain.InventoryChoice, error) {
 	return nil, nil
 }
