@@ -1,0 +1,432 @@
+/* Agora v2 — Teams & Organization drawers, inline management, Members & Access
+   tab, former accounts, platform admin, and mobile polish (#view-personnes).
+   Split from web/css/people.css (linked immediately after it in index.html).
+   Color hygiene: CSS variables only — no raw hex or rgba() literals. */
+
+/* ===== Progressive-Disclosure Drawers ===== */
+#view-personnes .pp-drawer {
+  margin: 0 0 18px;
+  border-top: 2px solid var(--accent);
+  background: var(--panel);
+}
+
+#view-personnes .pp-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+#view-personnes .pp-drawer-head .pp-title {
+  margin-bottom: 0;
+}
+
+#view-personnes .pp-drawer-close {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-drawer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+#view-personnes .pp-drawer-row .pp-field {
+  flex: 1 1 240px;
+  margin-top: 0;
+}
+
+#view-personnes .pp-drawer-row .btn,
+#view-personnes .pp-invite-quick .btn {
+  border-radius: 4px;
+  white-space: nowrap;
+  min-height: 40px;
+}
+
+/* ===== Simplified + Invite drawer (1-click default + collapsed options) ===== */
+#view-personnes .pp-invite-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+}
+
+#view-personnes .pp-invite-team-field {
+  flex: 1 1 220px;
+  max-width: 340px;
+  margin-top: 0;
+}
+
+#view-personnes .pp-invite-hint {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+#view-personnes .pp-invite-need-team {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+#view-personnes .pp-invite-options {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+#view-personnes .pp-invite-options-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--muted);
+  list-style: none;
+  user-select: none;
+}
+
+#view-personnes .pp-invite-options-summary::-webkit-details-marker {
+  display: none;
+}
+
+#view-personnes .pp-invite-options-summary::before {
+  content: "+";
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-invite-options[open] > .pp-invite-options-summary::before {
+  content: "−";
+}
+
+#view-personnes .pp-invite-options-summary:hover {
+  color: var(--text-strong);
+}
+
+#view-personnes .pp-invite-options-body {
+  margin-top: 12px;
+}
+
+/* ===== Level 2: Inline team management panel ===== */
+#view-personnes .pp-team-manage {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#view-personnes .pp-team-default-note {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+#view-personnes .pp-add {
+  margin-top: 0;
+}
+
+#view-personnes .pp-add select,
+#view-personnes .pp-grid select,
+#view-personnes .field select {
+  border-radius: 4px;
+}
+
+#view-personnes .pp-team-manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+#view-personnes .pp-team-manage-actions .btn {
+  border-radius: 4px;
+}
+
+#view-personnes .pp-team-delete-btn {
+  font-size: 12.5px;
+  color: var(--bad);
+}
+
+#view-personnes .pp-team-delete-btn:disabled {
+  color: var(--muted);
+  opacity: .55;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+/* ===== Tab 2: Members & Access ===== */
+#view-personnes .pp-members-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+#view-personnes .pp-members-pane > .card {
+  margin: 0;
+}
+
+#view-personnes .pp-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+
+#view-personnes .pp-line:first-of-type {
+  border-top: none;
+}
+
+#view-personnes .pp-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+#view-personnes .pp-member-primary {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+#view-personnes .pp-who .mono {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+#view-personnes .pp-who .mono.faint {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+#view-personnes .pp-member-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--line);
+}
+
+:root[data-palette="editorial"] #view-personnes .pp-member-dot {
+  background: var(--or-jonc);
+  opacity: .55;
+}
+
+#view-personnes .pp-member-dot.online,
+:root[data-palette="editorial"] #view-personnes .pp-member-dot.online {
+  background: rgb(var(--human-rgb));
+  opacity: 1;
+}
+
+#view-personnes .pp-presence {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+#view-personnes .pp-presence-online {
+  color: rgb(var(--human-rgb));
+  font-weight: 500;
+}
+
+#view-personnes .pp-line-end {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Pending invitations */
+#view-personnes .pp-inv-label {
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+#view-personnes .pp-copy-status {
+  font-size: 12px;
+}
+
+#view-personnes .pp-revoke-link {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-revoke-link:hover {
+  color: var(--bad);
+}
+
+/* ===== Grid for optional invite fields ===== */
+#view-personnes .pp-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px 16px;
+}
+
+@media (min-width: 640px) {
+  #view-personnes .pp-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+#view-personnes .pp-grid .field {
+  margin-top: 0;
+}
+
+#view-personnes .pp-form {
+  margin-top: 14px;
+  padding-top: 12px;
+  gap: 10px;
+}
+
+/* ===== Collapsible former accounts ===== */
+#view-personnes .pp-former {
+  padding: 0;
+}
+
+#view-personnes .pp-former-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  padding: 14px 20px;
+  list-style: none;
+}
+
+#view-personnes .pp-former-summary::-webkit-details-marker {
+  display: none;
+}
+
+#view-personnes .pp-former-summary::after {
+  content: "+";
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-former[open] > .pp-former-summary::after {
+  content: "−";
+}
+
+#view-personnes .pp-former-summary .pp-title {
+  margin-bottom: 0;
+}
+
+#view-personnes .pp-former-body {
+  padding: 0 20px 14px;
+  border-top: 1px solid var(--line);
+}
+
+/* ===== Discreet Leave organization link ===== */
+#view-personnes .pp-leave {
+  margin: 6px 2px 0;
+}
+
+#view-personnes .pp-leave-link {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+#view-personnes .pp-leave-link:hover {
+  color: var(--bad);
+}
+
+/* ===== Platform administration (other organizations) ===== */
+#view-personnes .pp-platform {
+  margin-top: 32px;
+}
+
+#view-personnes .pp-platform .section-title {
+  margin-bottom: 10px;
+}
+
+#view-personnes .pp-platform-line {
+  gap: 10px 16px;
+}
+
+#view-personnes .pp-platform-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 420px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+#view-personnes .pp-platform-actions .pp-field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+#view-personnes .pp-platform-actions .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 4px;
+}
+
+/* ===== Responsive mobile polish (<= 640px) ===== */
+@media (max-width: 640px) {
+  #view-personnes .pp-org-head {
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+  }
+
+  #view-personnes .pp-org-title {
+    font-size: 25px;
+  }
+
+  #view-personnes .pp-org-actions {
+    width: 100%;
+  }
+
+  #view-personnes .pp-org-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  #view-personnes .card {
+    padding: 14px;
+  }
+
+  #view-personnes .pp-team-card {
+    padding: 14px;
+  }
+
+  #view-personnes .pp-invite-quick .btn,
+  #view-personnes .pp-drawer-row .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  #view-personnes .pp-line-end {
+    justify-content: flex-start;
+  }
+
+  #view-personnes .pp-platform-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  #view-personnes .pp-former-summary {
+    padding: 12px 14px;
+  }
+
+  #view-personnes .pp-former-body {
+    padding: 0 14px 12px;
+  }
+}
