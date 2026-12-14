@@ -145,6 +145,7 @@ test('modelSelectionRoleCards carries the effort a model serves its level with',
   const view = { levels: { 40: { model: 'claude-opus-5-5-high', effort: 'high', tool: 'claude-code' } } };
   const offers = [{ machine: 'host', tool: 'claude-code', models: [{ id: 'claude-opus-5-5' }] }];
   const card = modelSelectionRoleCards(view, offers, 'host').find((c) => c.rang === 40);
+  assert.equal(card.slug, 'expert');
   assert.equal(card.modeleId, 'claude-opus-5-5');
   assert.equal(card.effort, 'high');
 });

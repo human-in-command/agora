@@ -32,8 +32,8 @@ import { lengthWarning } from './composer.js';
 import { working } from './activity.js';
 import {
   approvalRequested, folderApproval, completeDraft, inviteCards as cardsGuest, modelCatalog,
-  effortField, launchFields, defaultToolChoice, threadContext, approvalBody,
-  machineRepos, orderedRepos, bodyEffort, extractModelEffort, filterCards,
+  effortField, launchSelectionFields, defaultToolChoice, threadContext, approvalBody,
+  machineRepos, orderedRepos, extractModelEffort, filterCards,
   includeAutoDraft, currentIndex, repoIndex, sessionInitials, chosenModelLabel, toolLabel,
   initialMachine, machineForRepo, machineForTool, connectedMachines, creationModel, initialModel,
   agentName, toApproveNote, toolOrder, offeredTools, launchSentence, toolQuota,
@@ -113,6 +113,7 @@ export function participantsWindow(opts) {
     brief: '',
     modele: '',
     modeleCle: null,
+    niveau: '',
     effort: '',
     effortCle: null,
     touche: false,
@@ -274,6 +275,7 @@ export function participantsWindow(opts) {
     l.erreur = l.erreur || null;
     l.approbation = l.approbation || null;
     l.modele = l.modele || '';
+    l.niveau = l.niveau || '';
     l.effort = l.effort || '';
     l.effortCle = l.effortCle || null;
     l.ouvert = !!(l.erreur || l.approbation);
@@ -301,7 +303,7 @@ export function participantsWindow(opts) {
       setLine({
         ...x, role: x.role || '', brief: x.brief || '',
         depot: x.depot || '', dossier: x.dossier || null, modele: x.modele || '',
-        modeleCle: x.modeleCle || null, effort: x.effort || '', effortCle: x.effortCle || null,
+        modeleCle: x.modeleCle || null, niveau: x.niveau || '', effort: x.effort || '', effortCle: x.effortCle || null,
       });
     }
   }
@@ -315,8 +317,13 @@ export function participantsWindow(opts) {
       ...(l.dossier ? { folder: l.dossier.chemin } : { repository: l.depot }),
       role: roleFinal,
       brief: (l.brief || '').trim() || null,
-      ...launchFields(l.modele, o.models, o.agora_model),
-      ...bodyEffort(l.effort),
+      ...launchSelectionFields({
+        level: l.niveau,
+        model: l.modele,
+        catalogue: o.models,
+        agora: o.agora_model,
+        effort: l.effort,
+      }),
     };
   };
 
@@ -338,6 +345,7 @@ export function participantsWindow(opts) {
       brief: draft.brief,
       modele: draft.modele,
       modeleCle: draft.modeleCle,
+      niveau: draft.niveau,
       effort: draft.effort,
       effortCle: draft.effortCle,
     }];
@@ -369,7 +377,7 @@ export function participantsWindow(opts) {
           reprise: {
             etat: 'nouvelle', machine: l.machine, outil: l.outil, depot: l.depot,
             dossier: l.dossier, role: effectiveRole, brief: l.brief, modele: l.modele,
-            modeleCle: l.modeleCle, effort: l.effort, effortCle: l.effortCle,
+            modeleCle: l.modeleCle, niveau: l.niveau, effort: l.effort, effortCle: l.effortCle,
           },
         });
         continue;
@@ -720,10 +728,12 @@ export function participantsWindow(opts) {
   });
   const briefWarning = lengthWarning(brief);
   const bModelSel = modelPicker(draft, tp('cp.session_model'), () => {
+    draft.niveau = '';
     draft.touche = true;
     updateEffortUi();
     updatePlaceholderRole();
     updateToolsGrid();
+    updateArbitrationUi();
   });
   const qEffort = h('input', {
     type: 'text', class: 'ppl-add-sel cp-effort', maxlength: 40,
@@ -787,12 +797,14 @@ export function participantsWindow(opts) {
       draft.outil = chosen;
       draft.modele = '';
       draft.modeleCle = null;
+      draft.niveau = '';
       draft.effort = '';
       draft.effortCle = null;
     }
   }
 
   function chooseTool(o) {
+    if (o === draft.outil) return;
     const repoMachines = draft.depot
       ? ((byName.depots.find((d) => d.nom === draft.depot) || {}).machines || [])
       : connectedMachines(offers);
@@ -802,6 +814,7 @@ export function participantsWindow(opts) {
     draft.touche = true;
     draft.modele = '';
     draft.modeleCle = null;
+    draft.niveau = '';
     draft.effort = '';
     draft.effortCle = null;
     paintAll();
@@ -961,11 +974,13 @@ export function participantsWindow(opts) {
               text: ef.niveau,
               onclick: () => {
                 draft.modele = ef.id;
+                draft.niveau = '';
                 draft.touche = true;
                 bModelSel.maj();
                 updateEffortUi();
                 updatePlaceholderRole();
                 updateToolsGrid();
+                updateArbitrationUi();
               },
             }))),
         );
@@ -993,7 +1008,7 @@ export function participantsWindow(opts) {
             class: 'fp-effort-btn' + (draft.effort === opt.id ? ' on' : ''),
             'aria-pressed': draft.effort === opt.id ? 'true' : 'false',
             text: opt.txt,
-            onclick: () => { draft.effort = opt.id; draft.touche = true; updateEffortUi(); },
+            onclick: () => { draft.effort = opt.id; draft.niveau = ''; draft.touche = true; updateEffortUi(); updateArbitrationUi(); },
           }))),
       );
     } else {
@@ -1054,9 +1069,11 @@ export function participantsWindow(opts) {
     const rolesGrid = h('div', { class: 'fp-arb-roles', role: 'group', 'aria-label': tp('cp.recommended_level') });
     for (const c of cards) {
       if (!c.entree) continue;
-      const isActive = c.disponible && c.outil === draft.outil
-        && (!c.modeleId || draft.modele === c.modeleId)
-        && (!c.effort || draft.effort === c.effort);
+      const isActive = c.disponible && (draft.niveau
+        ? draft.niveau === c.slug
+        : (c.outil === draft.outil
+          && (!c.modeleId || draft.modele === c.modeleId)
+          && (!c.effort || draft.effort === c.effort)));
       const under = c.sature && c.entree.fallback
         ? tp('cp.saturated_fallback', { role: modelSelectionRoleName(c.entree.fallback) })
         : `${c.cible.model}${c.cible.filling == null ? '' : ` · ${Math.round(c.cible.filling)}\u00a0%`}${c.sature ? tp('cp.saturated_suffix') : ''}`;
@@ -1067,21 +1084,20 @@ export function participantsWindow(opts) {
         title: `${c.libelle} (${c.aide})\n${c.explication}`,
         onclick: () => {
           if (!c.disponible) return;
-          chooseTool(c.outil);
-          if (c.modeleId) {
-            draft.modele = c.modeleId;
-            draft.touche = true;
-            bModelSel.maj();
+          if (c.outil !== draft.outil) chooseTool(c.outil);
+          draft.niveau = c.slug || '';
+          draft.modele = c.modeleId || '';
+          draft.touche = true;
+          bModelSel.maj();
+          updateEffortUi();
+          // The effort this model serves the level with (after the tool's default).
+          if (c.effort) {
+            draft.effort = c.effort;
             updateEffortUi();
-            // The effort this model serves the level with (after the tool's default).
-            if (c.effort) {
-              draft.effort = c.effort;
-              updateEffortUi();
-            }
-            updateDescriptionModel();
-            updatePlaceholderRole();
-            updateToolsGrid();
           }
+          updateDescriptionModel();
+          updatePlaceholderRole();
+          updateToolsGrid();
           updateArbitrationUi();
         },
       },
@@ -1147,6 +1163,7 @@ export function participantsWindow(opts) {
       brief: draft.brief,
       modele: draft.modele,
       modeleCle: draft.modeleCle,
+      niveau: draft.niveau,
       effort: draft.effort,
       effortCle: draft.effortCle,
     });
@@ -1620,6 +1637,7 @@ export function participantsWindow(opts) {
       brief: draft.brief,
       modele: draft.modele,
       modeleCle: draft.modeleCle,
+      niveau: draft.niveau,
       effort: draft.effort,
       effortCle: draft.effortCle,
     });
@@ -1671,7 +1689,7 @@ export function participantsWindow(opts) {
               reprise: {
                 etat: 'nouvelle', machine: l.machine, outil: l.outil, depot: l.depot,
                 dossier: l.dossier, role: draftAutoRole(l), brief: l.brief, modele: l.modele,
-                modeleCle: l.modeleCle, effort: l.effort, effortCle: l.effortCle,
+                modeleCle: l.modeleCle, niveau: l.niveau, effort: l.effort, effortCle: l.effortCle,
               },
             });
             continue;
@@ -1814,7 +1832,7 @@ export function participantsWindow(opts) {
   reposQ.addEventListener('input', () => { repoQ = reposQ.value; updatePlaceUi(); });
   roleIn.addEventListener('input', () => { draft.role = roleIn.value; draft.touche = true; updateNote(); updateSentenceAndFooter(); });
   brief.addEventListener('input', () => { draft.brief = brief.value; draft.touche = true; updateSentenceAndFooter(); });
-  qEffort.addEventListener('input', () => { draft.effort = qEffort.value; draft.touche = true; });
+  qEffort.addEventListener('input', () => { draft.effort = qEffort.value; draft.niveau = ''; draft.touche = true; updateArbitrationUi(); });
 
   const apiFen = {
     ouvrir(on = true) {

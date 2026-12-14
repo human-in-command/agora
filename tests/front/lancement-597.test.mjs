@@ -124,3 +124,23 @@ test('le corps de POST …/lancer omet le défaut, refuse hors catalogue, jamais
   assert.deepEqual(P.launchFields('absent', cat), {});
   assert.equal('mode' in P.launchFields('auto', cat), false);
 });
+
+test('launchSelectionFields sends level alone when a tier is chosen, else model + effort', () => {
+  const cat = catalogue(4);
+  assert.deepEqual(
+    P.launchSelectionFields({ level: 'expert', model: 'claude-opus-5-5', catalogue: cat, effort: 'high' }),
+    { level: 'expert' },
+  );
+  assert.deepEqual(
+    P.launchSelectionFields({ level: '  Advanced ', model: 'claude-fable', catalogue: cat, effort: 'medium' }),
+    { level: 'advanced' },
+  );
+  assert.deepEqual(
+    P.launchSelectionFields({ level: '', model: 'claude-fable', catalogue: cat, effort: 'high' }),
+    { model: 'claude-fable', reasoning: 'high' },
+  );
+  assert.deepEqual(
+    P.launchSelectionFields({ level: '', model: '', catalogue: cat, effort: '' }),
+    {},
+  );
+});

@@ -254,9 +254,11 @@ export function modelSelectionRoleCards(view, offers = [], machineName = '') {
   const levels = (view && view.levels) || {};
   const offerList = Array.isArray(offers) ? offers : [];
   return MODEL_SELECTION_ROLES.map((r) => {
+    const tier = cognitiveTierOfRank(r.rang);
+    const slug = (tier && tier.key) || '';
     const entry = levels[r.rang] || levels[String(r.rang)] || null;
     if (!entry) {
-      return { ...r, entree: null, disponible: false, sature: false, cible: null, outil: '', modeleId: '' };
+      return { ...r, slug, entree: null, disponible: false, sature: false, cible: null, outil: '', modeleId: '' };
     }
     const saturated = !!entry.saturated;
     const target = (saturated && entry.fallback) ? entry.fallback : entry;
@@ -268,6 +270,7 @@ export function modelSelectionRoleCards(view, offers = [], machineName = '') {
     const modelId = offer ? resolveModelInCatalog(target.model, offer.models || []) : '';
     return {
       ...r,
+      slug,
       entree: entry,
       sature: saturated,
       cible: target,

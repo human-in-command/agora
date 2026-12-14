@@ -547,6 +547,22 @@ export function launchFields(model, catalogue, agora = null) {
   return mid !== null ? { model: mid } : {};
 }
 
+/**
+ * The selection fields (`level` OR `model` + `reasoning`) of POST …/launch.
+ * When a cognitive tier (`level`) was chosen from the arbitration cards and not
+ * overridden by a manual model or effort pick, only `level` is sent so the server
+ * picks the tier's model/effort and persists `requested_level` (never rejected by
+ * CheckLevelWithoutExplicitChoice).
+ */
+export function launchSelectionFields({ level = '', model = '', catalogue = [], agora = null, effort = '' } = {}) {
+  const lv = typeof level === 'string' ? level.trim().toLowerCase() : '';
+  if (lv) return { level: lv };
+  return {
+    ...launchFields(model, catalogue, agora),
+    ...bodyEffort(effort),
+  };
+}
+
 // -- the effort at spawn
 // ---------------------------------------------------------------------
 //

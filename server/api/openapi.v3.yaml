@@ -21536,6 +21536,12 @@ components:
             maxLength: 100
           - type: 'null'
           title: Model
+        level:
+          anyOf:
+          - type: string
+            maxLength: 20
+          - type: 'null'
+          title: Level
         mode:
           anyOf:
           - type: string

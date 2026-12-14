@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -410,6 +411,46 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	}
 	if levels["pan01"] != "advanced" || levels["pan02"] != "expert" {
 		t.Fatalf("panel session levels = %v, want pan01 advanced and pan02 expert", levels)
+	}
+
+	// 8. POST /api/v3/ui/threads/{id}/launch accepts `level`, picks the requested
+	// tier model (expert -> gemini-4-neon-xhigh, never downgraded to standard),
+	// persists level in spawn action parameters, and refuses level + explicit model.
+	uiPath := fmt.Sprintf("/api/v3/ui/threads/%d/launch", threadID)
+	uiExpertResp, uiExpertBody := rtJSON(t, srv, http.MethodPost, uiPath, map[string]any{
+		"machine": "workstation-levels",
+		"tool":    "gemini",
+		"level":   "expert",
+		"role":    "ui-expert-check",
+	}, opHeaders)
+	if uiExpertResp.StatusCode != http.StatusCreated {
+		t.Fatalf("UI launch with level=expert status=%d body=%s", uiExpertResp.StatusCode, string(uiExpertBody))
+	}
+	var uiExpertOut struct {
+		ActionID int64 `json:"action_id"`
+	}
+	if err := json.Unmarshal(uiExpertBody, &uiExpertOut); err != nil || uiExpertOut.ActionID == 0 {
+		t.Fatalf("unmarshal UI launch response: err=%v body=%s", err, string(uiExpertBody))
+	}
+	var actLevel, actModel string
+	if err := pool.QueryRow(ctx, `
+		SELECT COALESCE(parameters->>'level', ''), COALESCE(parameters->>'model', '')
+		FROM actions WHERE id = $1
+	`, uiExpertOut.ActionID).Scan(&actLevel, &actModel); err != nil {
+		t.Fatalf("query UI launch action %d: %v", uiExpertOut.ActionID, err)
+	}
+	if actLevel != "expert" || actModel != "gemini-4-neon-xhigh" {
+		t.Fatalf("UI launch action params: level=%q model=%q, want expert / gemini-4-neon-xhigh", actLevel, actModel)
+	}
+	uiConflictResp, uiConflictBody := rtJSON(t, srv, http.MethodPost, uiPath, map[string]any{
+		"machine": "workstation-levels",
+		"tool":    "gemini",
+		"level":   "expert",
+		"model":   "gemini-4-neon-xhigh",
+		"role":    "ui-conflict-check",
+	}, opHeaders)
+	if uiConflictResp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("UI launch with level+model status=%d body=%s, want 422", uiConflictResp.StatusCode, string(uiConflictBody))
 	}
 
 	// Ensure unused import guard.
