@@ -269,3 +269,12 @@ test('usage.js and usage.css wire active cost split, cache-rewrite badge, and th
   // Zero hardcoded hex colors in usage.css (all colors must use CSS tokens).
   assert.equal(/#[0-9a-f]{3,8}\b/i.test(css), false, 'hardcoded hex color found in usage.css');
 });
+
+test('requests KPI pill names the non-cache cost share and explains it on hover', () => {
+  assert.equal(translate('fr', 'usage.kpi_req_active_badge', { pct: '50 %' }), 'coût hors cache 50 %');
+  assert.match(translate('fr', 'usage.kpi_req_active_tip'), /jetons actifs.*relectures de cache/);
+  assert.equal(translate('en', 'usage.kpi_req_active_badge', { pct: '50%' }), 'non-cache cost 50%');
+  assert.match(translate('en', 'usage.kpi_req_active_tip'), /active tokens.*cache reads/);
+  const src = readFileSync(new URL('../../web/js/usage-panels.js', import.meta.url), 'utf8');
+  assert.match(src, /title: tr\('usage\.kpi_req_active_tip'\),\s*text: tp\('usage\.kpi_req_active_badge'/);
+});
