@@ -580,7 +580,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v3/machines after legacy choice status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	legacyAcc = findAccount(machBody, "legacyprov")
+	legacyAcc := findAccount(machBody, "legacyprov")
 	if legacyAcc == nil || len(legacyAcc["machines"].([]any)) != 1 || legacyAcc["machines"].([]any)[0].(map[string]any)["state"] != "excluded" {
 		t.Fatalf("GET /api/v3/machines did not apply legacy numeric tool account choice: %v", legacyAcc)
 	}
