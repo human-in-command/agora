@@ -137,12 +137,7 @@ func (r *OrchestrationRepo) ListOpenSessionModels(ctx context.Context, ownerUser
 	rows, err := q.Query(ctx, `
 		SELECT s.id, s.code, COALESCE(s.role, ''), a.agent_type,
 		       COALESCE(s.model, ''), COALESCE(s.reasoning, ''),
-	       COALESCE((SELECT CASE
-	         WHEN jsonb_typeof(act.parameters->'level') = 'string' THEN act.parameters->>'level'
-	         WHEN jsonb_typeof(act.parameters->'rank') = 'number' THEN act.parameters->>'rank'
-	         ELSE '' END
-	        FROM actions act WHERE act.type IN ('agora/host.session.spawn', 'spawn')
-	          AND act.result->>'session_id' = s.id::text ORDER BY act.id DESC LIMIT 1), '')
+		       COALESCE(s.requested_level, '')
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id

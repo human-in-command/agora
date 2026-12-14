@@ -1218,36 +1218,6 @@ func (r *OrchestrationRepo) FindSpawnActionForSession(ctx context.Context, sessi
 	return out, nil
 }
 
-func (r *OrchestrationRepo) AttachSessionToSpawnAction(ctx context.Context, actionID, sessionID int64) (bool, error) {
-	q := QuerierFromContext(ctx, r.pool)
-	var targetAccountID *int64
-	err := q.QueryRow(ctx, `
-		UPDATE actions
-		SET target_session_id = $2,
-		    result = COALESCE(result, '{}'::jsonb) || jsonb_build_object('session_id', $2::bigint)
-		WHERE id = $1
-		  AND target_session_id IS NULL
-		  AND (result IS NULL OR (result->>'session_id') IS NULL)
-		RETURNING target_tool_account_id
-	`, actionID, sessionID).Scan(&targetAccountID)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil
-		}
-		return false, fmt.Errorf("attach session %d to spawn action %d: %w", sessionID, actionID, err)
-	}
-	if targetAccountID != nil && *targetAccountID > 0 {
-		if _, err := q.Exec(ctx, `
-			UPDATE sessions
-			SET tool_account_id = COALESCE(tool_account_id, $2)
-			WHERE id = $1
-		`, sessionID, *targetAccountID); err != nil {
-			return false, fmt.Errorf("record tool account %d on session %d: %w", *targetAccountID, sessionID, err)
-		}
-	}
-	return true, nil
-}
-
 func (r *OrchestrationRepo) LinkAvailabilityLiaison(ctx context.Context, availabilityID, sessionID int64) error {
 	q := QuerierFromContext(ctx, r.pool)
 	if _, err := q.Exec(ctx, `
