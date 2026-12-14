@@ -1,5 +1,5 @@
 /*
- * Agora v2 — thread-rail.js:
+ * Odea v2 — thread-rail.js:
  * Right column / mobile drawer of an open thread: rail open/close/scroll helpers, phone
  * identity block, goal card, wake-ups banner/pill/card, details & life log (`threadFacts`),
  * business decisions block (`decisionsBlock`), and gateway guests badge.
@@ -29,7 +29,7 @@ export function person(p, extra) {
 }
 
 export function agentInline(a) {
-  return a ? sessionNameEl(a) : 'Agora';
+  return a ? sessionNameEl(a) : 'Odea';
 }
 
 export function openRail(rail) {
@@ -290,7 +290,7 @@ function decisionLine(d, people, human) {
     h('div', { class: 'meta' },
       d.said_by_human ? tag(tp('fil.said_by', { qui: (d.said_by && d.said_by.name) || human || tp('fil.the_human') }),
         tp('fil.human')) : null,
-      who ? sessionNameEl(who) : h('span', { text: d.author ? humanAgent(d.author) : 'Agora', title: d.author || '' }),
+      who ? sessionNameEl(who) : h('span', { text: d.author ? humanAgent(d.author) : 'Odea', title: d.author || '' }),
       h('span', { text: when(d.created_at) }),
       d.message_id ? h('span', { text: `message #${d.message_id}` }) : null));
 }

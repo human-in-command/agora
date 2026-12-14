@@ -1,6 +1,6 @@
 /* Compactions, phone audit/touch fixes, session state dots, quote reply, voluntary
    departure, local-first messages, read-only question options, and desktop thread filter
-   density (extracted from agora.css — Wave 9a). */
+   density (extracted from odea.css — Wave 9a). */
 
 .pt-compactions { margin: 6px 0 18px; }
 .pt-compact { border-left: 3px solid var(--warn); }

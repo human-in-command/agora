@@ -73,7 +73,7 @@ func TestSessionLifecycleDeclarationResumeAndClose(t *testing.T) {
 	setupResp.Body.Close()
 	var opCookie string
 	for _, ck := range setupResp.Cookies() {
-		if ck.Name == "agora_interface" || ck.Name == "__Host-agora_interface" {
+		if ck.Name == "odea_interface" || ck.Name == "__Host-odea_interface" {
 			opCookie = ck.Name + "=" + ck.Value
 		}
 	}

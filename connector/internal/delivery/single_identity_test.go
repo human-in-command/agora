@@ -16,10 +16,10 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-const serverSheet = "Agora — tu es ops-control-claude (Claude Code, dépôt ops-control), " +
-	"session « dalor » · pilote (n° 61), réveil : poussée.\nNaissance : ouverte à la main.\nRègles d'Agora :\n"
+const serverSheet = "Odea — tu es ops-control-claude (Claude Code, dépôt ops-control), " +
+	"session « dalor » · pilote (n° 61), réveil : poussée.\nNaissance : ouverte à la main.\nRègles d'Odea :\n"
 
-// welcomeSheetOf: a welcome for which Agora returns `fiche` (or the error
+// welcomeSheetOf: a welcome for which Odea returns `fiche` (or the error
 // `err`).
 func welcomeSheetOf(t *testing.T, sheet string, err error) *Welcome {
 	t.Helper()
@@ -44,14 +44,14 @@ func welcomeSheetOf(t *testing.T, sheet string, err error) *Welcome {
 	return a
 }
 
-// agoraLines: the identity lines of an output — the server's one ("Agora —
-// tu es"), the connector's one ("Agora — <machine> › ").
+// agoraLines: the identity lines of an output — the server's one ("Odea —
+// tu es"), the connector's one ("Odea — <machine> › ").
 func agoraLines(output string) (server, connector int) {
 	for _, l := range strings.Split(output, "\n") {
 		switch {
-		case strings.HasPrefix(l, "Agora — tu es"):
+		case strings.HasPrefix(l, "Odea — tu es"):
 			server++
-		case strings.HasPrefix(l, "Agora — sentinel ›"):
+		case strings.HasPrefix(l, "Odea — sentinel ›"):
 			connector++
 		}
 	}
@@ -63,7 +63,7 @@ func TestHookSingleIdentityLine(t *testing.T) {
 	if s, c := agoraLines(output); s != 1 || c != 0 {
 		t.Fatalf("serveur %d, connecteur %d :\n%s", s, c, output)
 	}
-	if !strings.HasPrefix(output, "Agora — tu es") || !strings.Contains(output, "\nWake-up: ") {
+	if !strings.HasPrefix(output, "Odea — tu es") || !strings.Contains(output, "\nWake-up: ") {
 		t.Errorf("la fiche ouvre l'accueil, le réveil le ferme :\n%s", output)
 	}
 	// The session spawned by the connector (cursor-agent): likewise.
@@ -88,7 +88,7 @@ func TestHookWithoutSheetKeepsConnectorIdentity(t *testing.T) {
 		if s, c := agoraLines(output); s != 0 || c != 1 {
 			t.Errorf("%s : serveur %d, connecteur %d :\n%s", name, s, c, output)
 		}
-		if !strings.HasPrefix(output, "Agora — sentinel › ops-control › Claude Code · session \"dalor\" · pilote (#61") {
+		if !strings.HasPrefix(output, "Odea — sentinel › ops-control › Claude Code · session \"dalor\" · pilote (#61") {
 			t.Errorf("%s :\n%s", name, output)
 		}
 	}

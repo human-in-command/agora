@@ -19,9 +19,9 @@ func TestMessageFilesAreNamed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := Format(m, false, true, "commande"); !strings.HasPrefix(got, "[Agora thread 230 · msg 12] bob@box\n"+
-		"File #7: plan.txt — to read it: agora file 230 7\n"+
-		"File #8: my shot.png — to read it: agora file 230 8\nAnswer in the thread") {
+	if got := Format(m, false, true, "commande"); !strings.HasPrefix(got, "[Odea thread 230 · msg 12] bob@box\n"+
+		"File #7: plan.txt — to read it: odea file 230 7\n"+
+		"File #8: my shot.png — to read it: odea file 230 8\nAnswer in the thread") {
 		t.Errorf("command: %q", got)
 	}
 	m.Content = "Here."
@@ -29,7 +29,7 @@ func TestMessageFilesAreNamed(t *testing.T) {
 		t.Errorf("api: %q", got)
 	}
 	m.Files = nil
-	if got := Format(m, false, false, "api"); got != "[Agora thread 230 · msg 12] bob@box\nHere." {
+	if got := Format(m, false, false, "api"); got != "[Odea thread 230 · msg 12] bob@box\nHere." {
 		t.Errorf("no file: %q", got)
 	}
 }

@@ -25,7 +25,7 @@ func CheckLaunchScope(actor Actor, targetMachine string) *Refusal {
 	return Forbidden(
 		apiv3.CodeSessionRequired,
 		"A launch is asked by an agent session, or by a person in the interface.",
-		"Launch from a session (`agora spawn`), or from the interface.",
+		"Launch from a session (`odea spawn`), or from the interface.",
 	)
 }
 

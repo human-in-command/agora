@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, logins-pure.js:
+ * Odea v2 — the user's interface, logins-pure.js:
  * the sign-in screen and the connection log: the rule of the code of a new account, the
  * summarized browser, a log line, the text of the "new IP" alert of "For You".
  *

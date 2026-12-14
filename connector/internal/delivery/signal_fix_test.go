@@ -1,7 +1,7 @@
 package delivery
 
 // A tool that corrects a hook shim signal (contract.SignalFix) does so
-// before the declaration — Claude Code replaces there the AGORA_ROLE
+// before the declaration — Claude Code replaces there the ODEA_ROLE
 // inherited from the daemon with the role of the spawn.
 
 import (

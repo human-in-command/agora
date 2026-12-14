@@ -77,7 +77,7 @@ func TestForYouRepoApprovals(t *testing.T) {
 	}
 	var cookieHeader string
 	for _, c := range setupResp.Cookies() {
-		if strings.Contains(c.Name, "agora_interface") {
+		if strings.Contains(c.Name, "odea_interface") {
 			cookieHeader = c.Name + "=" + c.Value
 		}
 	}
@@ -194,8 +194,8 @@ func TestForYouRepoApprovals(t *testing.T) {
 	// Mark /srv/work/ignored-repo as ignored.
 	resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/ui/machines/projects/dismiss", map[string]any{
 		"machine_id": machineID,
-		"key":     "/srv/work/ignored-repo",
-		"ignored": true,
+		"key":        "/srv/work/ignored-repo",
+		"ignored":    true,
 	}, opHeaders)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("dismiss repo status=%d body=%s", resp.StatusCode, string(raw))
@@ -291,9 +291,9 @@ func TestForYouRepoApprovals(t *testing.T) {
 	// 4. Approve /srv/work/alpha via POST /api/v3/ui/machines/choices -> disappears immediately.
 	resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/ui/machines/choices", map[string]any{
 		"machine_id": machineID,
-		"kind":    "repository",
-		"key":     "/srv/work/alpha",
-		"state":   "confirmed",
+		"kind":       "repository",
+		"key":        "/srv/work/alpha",
+		"state":      "confirmed",
 	}, opHeaders)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("approve repo choice status=%d body=%s", resp.StatusCode, string(raw))
@@ -328,9 +328,9 @@ func TestForYouRepoApprovals(t *testing.T) {
 
 	resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/ui/machines/choices", map[string]any{
 		"machine_id": machineID,
-		"kind":    "repository",
-		"key":     "/srv/work/secret",
-		"state":   "excluded",
+		"kind":       "repository",
+		"key":        "/srv/work/secret",
+		"state":      "excluded",
 	}, opHeaders)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("exclude repo choice status=%d body=%s", resp.StatusCode, string(raw))

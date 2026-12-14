@@ -9,7 +9,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// `agora terminer` accepts a role (spaces, accents) besides a number or a
+// `odea terminer` accepts a role (spaces, accents) besides a number or a
 // code — the HTTP path must escape it (`url.PathEscape`), not leave it raw:
 // an unescaped space or accent makes the HTTP request unreadable
 // (`http.NewRequest` fails on the space). Pure unit test: no network, a fake
@@ -39,7 +39,7 @@ func TestTerminateEscapesPath(t *testing.T) {
 	}
 }
 
-// `agora terminer --action <n>` designates a never declared spawn by its
+// `odea terminer --action <n>` designates a never declared spawn by its
 // action; a session and an action at once, or neither, are refused before
 // any call.
 func TestTerminateByAction(t *testing.T) {
@@ -81,7 +81,7 @@ func TestTerminateByAction(t *testing.T) {
 	}
 }
 
-// `agora lancer` carries the model; without it, the body is the previous
+// `odea lancer` carries the model; without it, the body is the previous
 // one. Never a mode, the option no longer exists.
 func TestLaunchModelWithoutMode(t *testing.T) {
 	var body *pyjson.Object
@@ -121,7 +121,7 @@ func TestLaunchQuotesBrief(t *testing.T) {
 		"the session will join thread 3; brief posted at msg 812\n" +
 		// the follow-up command, with the action number.
 		"next: once its lot is delivered, keep it idle while feedback or follow-up is possible; " +
-		"once the subject is closed, terminate it (agora terminate --action 9) and close the thread"
+		"once the subject is closed, terminate it (odea terminate --action 9) and close the thread"
 	if s.Text != want {
 		t.Fatalf("texte :\n%s\nveut :\n%s", s.Text, want)
 	}
@@ -180,7 +180,7 @@ func TestLaunchNewThread(t *testing.T) {
 }
 
 // `agora postes` says, under each installation that spawns, the model that
-// leaves without --modele — Agora's (`modele_agora`, set by the server) and
+// leaves without --modele — Odea's (`modele_agora`, set by the server) and
 // the tool's (`defaut` of the declared catalogue), or the tool's alone. An
 // installation that does not spawn has no such line.
 func TestMachinesModelWithoutModel(t *testing.T) {
@@ -207,7 +207,7 @@ func TestMachinesModelWithoutModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	const want = "sentinel · connector v1.4 alive · tools: zcode 2.0, cursor-agent 1.1, cursor-ide 3.0 · 0 session(s)\n" +
-		"  zcode · model without --model: GLM-5.3-Flash (Agora default); tool default: GLM-5.3\n" +
+		"  zcode · model without --model: GLM-5.3-Flash (Odea default); tool default: GLM-5.3\n" +
 		"  cursor-agent · model without --model: gpt-6 (tool default)"
 	if s.Text != want {
 		t.Errorf("texte :\n%s\nveut :\n%s", s.Text, want)
@@ -245,9 +245,9 @@ func TestMachinesModelCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	const want = "sentinel · connector v1.4 alive · tools: gemini 2.0.19 · 0 session(s)\n" +
-		"  gemini · model without --model: gemini-4-neon-medium (Agora default); tool default: gemini-4-neon-medium\n" +
+		"  gemini · model without --model: gemini-4-neon-medium (Odea default); tool default: gemini-4-neon-medium\n" +
 		"    - gemini-4-hydrogen [≈ Haiku · € · 1 M] — Léger & rapide.\n" +
-		"    - gemini-4-neon-{medium,high} [★ Agora default · ≈ Sonnet · €€ · 1 M] — Polyvalent au milieu.\n" +
+		"    - gemini-4-neon-{medium,high} [★ Odea default · ≈ Sonnet · €€ · 1 M] — Polyvalent au milieu.\n" +
 		"    - gemini-4-carbon-{medium,high} [≈ Opus · €€€ · 1 M] — Poids lourd."
 	if s.Text != want {
 		t.Errorf("texte :\n%s\nveut :\n%s", s.Text, want)
@@ -368,8 +368,8 @@ func TestTargetOf(t *testing.T) {
 	}
 }
 
-// `agora lancer --modele ""` sends `"modele": ""` (the tool's default), not
-// nothing (Agora's default) — from argument parsing to the request body.
+// `odea lancer --modele ""` sends `"modele": ""` (the tool's default), not
+// nothing (Odea's default) — from argument parsing to the request body.
 func TestLaunchEmptyModelIsSent(t *testing.T) {
 	gr, err := grammar.Embedded()
 	if err != nil {

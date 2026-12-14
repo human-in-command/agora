@@ -38,7 +38,7 @@ func TestWhoCanonicalAddress(t *testing.T) {
 		{
 			name:  "nil identity",
 			ident: nil,
-			want:  "Agora",
+			want:  "Odea",
 		},
 	}
 	for _, tc := range cases {
@@ -107,7 +107,7 @@ func TestWhoamiCanonicalAddress(t *testing.T) {
 	}
 	rep := sv.Handle(map[string]any{
 		"v": gr.Protocol, "command": "whoami", "args": map[string]any{},
-		"hints": map[string]any{"AGORA_SESSION_ID": "4971"},
+		"hints": map[string]any{"ODEA_SESSION_ID": "4971"},
 	}, 0, false)
 	got := pyjson.Str(rep.Get("output"))
 	if !strings.Contains(got, "agent@machine#fw2u2 (session #4971, gemini)") {

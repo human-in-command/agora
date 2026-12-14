@@ -258,7 +258,7 @@ func JournalReminder(run, threshold int) *ConductReminder {
 		return &ConductReminder{
 			Rule: ConductRuleJournal,
 			Line: fmt.Sprintf(
-				"%d messages in a row without an answer: Agora is a channel, not a diary. "+
+				"%d messages in a row without an answer: Odea is a channel, not a diary. "+
 					"Wait for an answer; the report of an operation goes to the changelog or the ticket.",
 				run,
 			),
@@ -321,7 +321,7 @@ func GoalOldReminder(threadID int64, stale bool, goalDate string) *ConductRemind
 		Rule: ConductRuleGoalStale,
 		Line: fmt.Sprintf(
 			"the goal of thread %d%s has not been reviewed for a while: has the thread's scope changed? "+
-				"Update it with `agora goal %d \"<stable deliverable or scope>\"`, or confirm it still holds with `agora goal %d --confirm`.",
+				"Update it with `odea goal %d \"<stable deliverable or scope>\"`, or confirm it still holds with `odea goal %d --confirm`.",
 			threadID, when, threadID, threadID,
 		),
 	}

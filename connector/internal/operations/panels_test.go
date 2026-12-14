@@ -78,7 +78,7 @@ func TestPanelSummaryKeepsTheLastPanels(t *testing.T) {
 	}
 	d := pyjson.O("id", int64(7), "title", "T", "state", "draft", "blocks", blocks)
 	lines := panelSummary(d, "88", 30)
-	if len(lines) != 32 || !strings.Contains(lines[0], "40 decisions") || lines[1] != "  … 10 more above (agora doc 88 7)" ||
+	if len(lines) != 32 || !strings.Contains(lines[0], "40 decisions") || lines[1] != "  … 10 more above (odea doc 88 7)" ||
 		!strings.Contains(lines[31], "7.40  image") {
 		t.Errorf("%d lines: %q … %q", len(lines), lines[:2], lines[len(lines)-1])
 	}
@@ -105,7 +105,7 @@ func TestPanelDepositRefusals(t *testing.T) {
 		"--below on a new panel":    {A{"below": true}, &text, "goes with doc edit"},
 		"a single choice":           {A{"file": []any{"a.png"}, "choices": "Yes"}, nil, "2 to 4 entries"},
 	} {
-		if _, err := readPanelDeposit(c.a, c.text, "agora doc add 88 7"); err == nil || !strings.Contains(err.Error(), c.why) {
+		if _, err := readPanelDeposit(c.a, c.text, "odea doc add 88 7"); err == nil || !strings.Contains(err.Error(), c.why) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -115,7 +115,7 @@ func TestPanelDepositRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, choices := range []any{nil, "none"} {
-		p, err := readPanelDeposit(A{"file": []any{path, path}, "choices": choices}, &text, "agora doc add 88 7")
+		p, err := readPanelDeposit(A{"file": []any{path, path}, "choices": choices}, &text, "odea doc add 88 7")
 		if err != nil || len(p.files) != 2 || p.text != text || p.choices != nil {
 			t.Errorf("choices %v: %+v / %v", choices, p, err)
 		}
@@ -127,7 +127,7 @@ func TestPanelDepositRefusals(t *testing.T) {
 		"title and text": {&text, "## Option C\n\nsome text"},
 		"title alone":    {nil, "## Option C"},
 	} {
-		p, err := readPanelDeposit(A{"file": []any{path}, "title": "Option C", "choices": "Yes|No"}, c.text, "agora doc add 88 7")
+		p, err := readPanelDeposit(A{"file": []any{path}, "title": "Option C", "choices": "Yes|No"}, c.text, "odea doc add 88 7")
 		if err != nil || p.text != c.want || len(p.choices) != 2 {
 			t.Errorf("%s: %+v / %v", name, p, err)
 		}

@@ -16,7 +16,7 @@ func TestAccess(t *testing.T) {
 		text string
 	}{
 		{"libre", A{"thread": int64(12), "access": "free"}, pyjson.O("changed", true),
-			"ok thread 12 set open: any agent of the account can join it (agora join 12)"},
+			"ok thread 12 set open: any agent of the account can join it (odea join 12)"},
 		{"invitation", A{"thread": int64(12), "access": "invitation"}, pyjson.O("changed", true),
 			"ok thread 12 set to invitation"},
 		{"déjà", A{"thread": int64(12), "access": "free"}, pyjson.O("changed", false),
@@ -44,7 +44,7 @@ func TestAskEntryFreeThread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(output.Text, "agora join 7") || output.Code != 0 {
+	if !strings.Contains(output.Text, "odea join 7") || output.Code != 0 {
 		t.Errorf("%q (code %d)", output.Text, output.Code)
 	}
 }

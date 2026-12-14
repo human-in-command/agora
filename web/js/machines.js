@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, machines.js:
+ * Odea v2 — the user's interface, machines.js:
  * the "Machines" screen, as one board (GH #3): a column per machine, and in rows what the
  * user decides. At the top, each machine: its sphere (a dot per session, machine-sphere.js),
  * its name, its state, "···"; below, what awaits a decision; then the rights of the machine (launch on the others, accept new projects), its
@@ -52,7 +52,7 @@ export { action, repoLine, sectionIgnores, tagConnector };
 // What is unfolded (a machine's panel), the machine chosen on a phone and
 // the project filter are the user's: kept across rereads and for the browser session.
 
-const VIEW_KEY = 'agora.machines.view';
+const VIEW_KEY = 'odea.machines.view';
 const PHONE = globalThis.matchMedia ? globalThis.matchMedia('(max-width: 760px)') : { matches: false };
 let view = readView();
 let focusedKey = null;      // the key that had the focus before the rebuild under way
@@ -482,7 +482,7 @@ function renderMachineScreen(el, loaded, rendered) {
   placeFocusAfterAction(el);
 }
 
-globalThis.addEventListener('agora:context-filter', () => {
+globalThis.addEventListener('odea:context-filter', () => {
   lastSnapshot = null;
   const el = $('#view-postes');
   // A filter change rereads: the server filters sessions and repositories.

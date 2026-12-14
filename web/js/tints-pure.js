@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, tints-pure.js: the color of a session in a thread. It is
+ * Odea v2 — the user's interface, tints-pure.js: the color of a session in a thread. It is
  * that of its REPOSITORY in the Network view (the same palette slot, `SLOT_COLORS`,
  * `repo_colors` on the server side), or the free color the human chose for it (`color_hex`,
  * which wins over the slot; `repoBase`); several sessions of one repository in the thread
@@ -35,7 +35,7 @@
 export const SLOT_COLORS = ['#79afff', '#fc8c45', '#1acaa4', '#c194ff', '#18c1e8', '#fa7fb3',
   '#90c045', '#ff8482', '#e586de', '#d3a813', '#18c6c6', '#97a7fd', '#5bc971', '#ed990e'];
 /**
- * The backgrounds of each theme (agora.css: --bg, --panel, --panel-2 of `:root` and
+ * The backgrounds of each theme (odea.css: --bg, --panel, --panel-2 of `:root` and
  * `[data-theme="clair"]`; theme.test.mjs checks the agreement).
  */
 export const DARK_BACKGROUNDS = ['#05070f', '#0a1024', '#111a38'];
@@ -56,7 +56,7 @@ export const FALLBACK = ['#7dd0f5', '#c3d94f', '#f27ba9', '#56d0c8', '#d0a9f5',
   '#9fe8b0', '#a78bfa', '#98a93e', '#62a2bf', '#a284bf', '#7cb589', '#2fa8a0'];
 export const CONTRAST_MIN = 4.5;
 const MARGIN = 4.56;      // targeted in computation, so that 8-bit rounding holds 4.5
-export const SCENE_CONTRAST = 5;   // that of the --scene-depot-<slot> tokens (agora.css)
+export const SCENE_CONTRAST = 5;   // that of the --scene-depot-<slot> tokens (odea.css)
 const SCENE_MARGIN = 5.06;
 const L_MAX = 0.84;     // beyond it, the shade blends into the text (--text)
 const L_FLOOR = 0.36; // light background: below it, the shade blends into the text

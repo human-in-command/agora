@@ -30,10 +30,10 @@ type Served struct {
 	toAck       string
 	entries     map[string]string // id → cursor (acknowledged at entry)
 	// acking: the ids whose entry was read (CollectEntries) and whose
-	// acknowledgement Agora has not confirmed yet — Agora serves them again
+	// acknowledgement Odea has not confirmed yet — Odea serves them again
 	// until then, and they must not be written a second time (agora#23).
 	acking map[string]bool
-	// acked: the ids whose acknowledgement Agora took, with the ackSeq of
+	// acked: the ids whose acknowledgement Odea took, with the ackSeq of
 	// that answer; pollSeq: the ackSeq when the stream's last poll for this
 	// session left. A page of a poll that left before the acknowledgement
 	// was taken may still carry the message (agora#23): it is not written
@@ -65,7 +65,7 @@ type Deliverer struct {
 	QuietOutageS float64
 	Clock        func() float64
 	// WatchUp: does the idle watch of a session hold its connection to
-	// the service (ZCode, `agora attendre`)? It then counts as "listening".
+	// the service (ZCode, `odea attendre`)? It then counts as "listening".
 	WatchUp func(tool, key string) bool
 	// OnActivity: notifies SessionsLoop of a handover (`rereadList`
 	// true) or of a delivery / entry of a message (`rereadList` false).
@@ -79,14 +79,14 @@ type Deliverer struct {
 	Stop       *Event
 	outage     *outage
 	backoff    float64
-	// the sessions to be resumed (Agora unreachable at restart), not yet
+	// the sessions to be resumed (Odea unreachable at restart), not yet
 	// validated (ReadSignal does it at each try)
 	toResume  []map[string]any
 	resumedAt float64
 	// suspended: delivery is suspended (the drain of a redeployment) — see
 	// suspension.go.
 	suspended bool
-	// ackSeq: counts the acknowledgements Agora took (Served.acked).
+	// ackSeq: counts the acknowledgements Odea took (Served.acked).
 	ackSeq int64
 }
 
@@ -235,7 +235,7 @@ func (l *Deliverer) serve(sig contract.Signal, peerPID int, aPID bool, resumed b
 		return "", refusal("outil_inconnu", "the connector does not know tool "+name)
 	}
 	if l.toolState(name) == "exclu" {
-		return "", refusal("outil_exclu", name+" is excluded by the owner on this machine (Machines view of Agora): its sessions are not served")
+		return "", refusal("outil_exclu", name+" is excluded by the owner on this machine (Machines view of Odea): its sessions are not served")
 	}
 	delivered, ok := tool.(contract.Delivers)
 	if !ok {
@@ -313,7 +313,7 @@ func (l *Deliverer) serve(sig contract.Signal, peerPID int, aPID bool, resumed b
 		} else if already != nil {
 			l.shut(already, "claim refused", false)
 		}
-		return "", refusal(agoraCode(err), "Agora did not hand the session over to the connector ("+err.Error()+")")
+		return "", refusal(agoraCode(err), "Odea did not hand the session over to the connector ("+err.Error()+")")
 	}
 	l.mu.Lock()
 	if already != nil && already.closed {
@@ -347,7 +347,7 @@ func (l *Deliverer) serve(sig contract.Signal, peerPID int, aPID bool, resumed b
 	}
 	end := ""
 	if !pyjson.Equal(pyjson.Obj(r).Get("deliverer"), "connector") {
-		end = " (Agora response without deliverer)"
+		end = " (Odea response without deliverer)"
 	}
 	l.journal(fmt.Sprintf("session %d (%s) %s by connector%s", sid, name, what, end))
 	p := liv.Detail()
@@ -359,7 +359,7 @@ func (l *Deliverer) serve(sig contract.Signal, peerPID int, aPID bool, resumed b
 
 // -- close -----------------------------------------------------------------
 
-// detachReason: the reason of the detachment, said by Agora in the
+// detachReason: the reason of the detachment, said by Odea in the
 // threads the session leaves — one line, 200 characters at most (the
 // server's bound).
 func detachReason(why string) string {
@@ -406,7 +406,7 @@ func (l *Deliverer) shut(s *Served, why string, detach bool) {
 }
 
 // Drop: the session is no longer served (without detaching it); true if it
-// was. Used by `agora off`.
+// was. Used by `odea off`.
 func (l *Deliverer) Drop(sid int64, why string) bool {
 	s := l.ServedOf(sid)
 	if s == nil {

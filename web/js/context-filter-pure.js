@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, context-filter-pure.js:
+ * Odea v2 — the user's interface, context-filter-pure.js:
  * the pure logic of the dynamic spaces filter (neither DOM nor network).
  *
  * A project (repository) belongs to a set of user-defined spaces (`spaces: [keys]`)
@@ -9,7 +9,7 @@
  * key with every read (`withContextParam`), and a read giving a state or deciding an
  * action asks for everything (`unfilteredPath`). Nothing here filters a list.
  *
- * The active selection lives in `localStorage` under `agora.context_filter` as v2
+ * The active selection lives in `localStorage` under `odea.context_filter` as v2
  * `{mode: 'all' | '<key>'}` (migrated transparently from v1 `{work, personal}`).
  * When the stored key is absent from the server's spaces list, `reconcileFilter`
  * falls back to `'all'` so no screen ever sends a stale key.
@@ -19,7 +19,7 @@
 
 import { currentAppLanguage } from './i18n-pure.js';
 
-export const STORAGE_KEY = 'agora.context_filter';
+export const STORAGE_KEY = 'odea.context_filter';
 export const SPACE_ALL = 'all';
 
 /**

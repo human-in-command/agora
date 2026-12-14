@@ -10,7 +10,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-const agentBin = "/home/clara/.agora/bin/agora"
+const agentBin = "/home/clara/.odea/bin/odea"
 
 // agentInTurn: a spawned conversation whose turn runs, its delivery open.
 func agentInTurn(t *testing.T) (*Agent, *conversation, *agentDelivery) {
@@ -91,7 +91,7 @@ func TestUnknownConversationAttachesNothing(t *testing.T) {
 	}
 	// Its own sessionStart makes it known.
 	var output, errs strings.Builder
-	a.Run("start", []byte(cliSessionStart), []string{"AGORA_CURSOR_JOB=cursor-1-1"}, &fakeService{}, &output, &errs)
+	a.Run("start", []byte(cliSessionStart), []string{"ODEA_CURSOR_JOB=cursor-1-1"}, &fakeService{}, &output, &errs)
 	if text, _ := a.betweenTools("cursor-1-1", agentKey); !strings.Contains(text, "x") || strings.TrimSpace(output.String()) != "{}" {
 		t.Fatalf("text %q, output %q", text, output.String())
 	}
@@ -134,12 +134,12 @@ func TestAgentShim(t *testing.T) {
 		svc.sentOnes[0].Source != agentKey {
 		t.Fatalf("signal %q %+v", svc.commands, svc.sentOnes)
 	}
-	// Not a turn of ours, or Agora off: the service is not even asked.
+	// Not a turn of ours, or Odea off: the service is not even asked.
 	svc = &fakeService{response: map[string]any{"messages": "hello"}}
 	if out := run(svc); out != "{}" {
 		t.Fatalf("outside a turn: %q", out)
 	}
-	if out := run(svc, turnKeyVar+"=cursor-1-1", "AGORA_OFF=1"); out != "{}" || len(svc.commands) != 0 {
+	if out := run(svc, turnKeyVar+"=cursor-1-1", "ODEA_OFF=1"); out != "{}" || len(svc.commands) != 0 {
 		t.Fatalf("off: %q %q", out, svc.commands)
 	}
 	// Connector out of reach: nothing blocks.

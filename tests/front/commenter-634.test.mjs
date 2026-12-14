@@ -22,11 +22,11 @@ test('le texte rendu : les segments bout à bout, une espace entre deux blocs qu
 });
 
 test('l’ancre d’une sélection : la citation aux espaces resserrées, quelques mots autour', () => {
-  const texte = 'Remesuré ce matin.  La base   d’Agora\nn’est copiée nulle part : c’est le seul point.';
+  const texte = 'Remesuré ce matin.  La base   d’Odea\nn’est copiée nulle part : c’est le seul point.';
   const d = texte.indexOf('La base');
   const f = texte.indexOf(' : c’est');
   const a = T.anchorOf(texte, d, f, 12);
-  assert.equal(a.quote, 'La base d’Agora n’est copiée nulle part');
+  assert.equal(a.quote, 'La base d’Odea n’est copiée nulle part');
   assert.equal(a.before, 'é ce matin. ');
   assert.equal(a.after, ' : c’est le ');
   assert.ok(a.before.length <= 12 && a.after.length <= 12);
@@ -43,8 +43,8 @@ test('le contexte suit le contrat : 120 caractères au plus de chaque côté', (
 });
 
 test('le passage retrouvé, espaces ignorées ; l’occurrence que le contexte désigne', () => {
-  const texte = 'Aucune copie ici. Puis Agora :\n  Aucune   copie là-bas.';
-  const p = T.situate(texte, { quote: 'Aucune copie', before: 'Puis Agora : ', after: ' là' });
+  const texte = 'Aucune copie ici. Puis Odea :\n  Aucune   copie là-bas.';
+  const p = T.situate(texte, { quote: 'Aucune copie', before: 'Puis Odea : ', after: ' là' });
   assert.equal(texte.slice(p.debut, p.fin), 'Aucune   copie');
   const q = T.situate(texte, { quote: 'Aucune copie', before: '', after: '' });
   assert.equal(q.debut, 0, 'sans contexte : la première');
@@ -77,15 +77,15 @@ test('une remarque de la liste garde son ancre, son état et sa version (rien de
 
 test('les remarques d’un même passage forment une carte ; globales et remarques de bloc, une chacune', () => {
   const fils = T.remarkThreads([
-    R(1, null, null), R(2, 9, { quote: 'La base  d’Agora', before: 'x', after: 'y' }),
-    R(3, 9, null), R(4, 9, { quote: 'La base d’Agora' }, agent), R(5, 8, { quote: 'La base d’Agora' }),
+    R(1, null, null), R(2, 9, { quote: 'La base  d’Odea', before: 'x', after: 'y' }),
+    R(3, 9, null), R(4, 9, { quote: 'La base d’Odea' }, agent), R(5, 8, { quote: 'La base d’Odea' }),
     R(6, null, null), R(7, 9, { quote: 'autre' }, clara, 'modified'),
   ]);
   assert.deepEqual(fils.map((f) => [f.genre, f.remarques.map((r) => r.id)]),
     [['global', [1]], ['passage', [2, 4]], ['bloc', [3]], ['passage', [5]], ['global', [6]], ['passage', [7]]]);
   const p = fils[1];
   assert.equal(p.bloc, 9);
-  assert.deepEqual(p.ancre, { quote: 'La base  d’Agora', before: 'x', after: 'y' }, 'l’ancre de la première');
+  assert.deepEqual(p.ancre, { quote: 'La base  d’Odea', before: 'x', after: 'y' }, 'l’ancre de la première');
   assert.equal(p.etat, 'intact');
   assert.equal(fils[5].etat, 'modified');
   assert.notEqual(fils[1].cle, fils[3].cle, 'même citation, autre bloc : deux cartes');
@@ -135,10 +135,10 @@ test('le nombre de remarques sous chaque titre du texte', () => {
   assert.deepEqual(T.remarksByTitle([], [{ pos: 5, n: 1 }]), []);
 });
 
-test('ce que l’agent relit : la ligne de agora travail lire, la citation, le texte', () => {
+test('ce que l’agent relit : la ligne de odea travail lire, la citation, le texte', () => {
   const maintenant = new Date('2026-10-10T15:00:00Z');
-  const r = R(12, 9, { quote: 'La base d’Agora' }, clara);
-  assert.deepEqual(T.agentView(r, maintenant), ['── remarque #12 · clara@agora · 14:00', 'sur « La base d’Agora »', 'r12']);
+  const r = R(12, 9, { quote: 'La base d’Odea' }, clara);
+  assert.deepEqual(T.agentView(r, maintenant), ['── remarque #12 · clara@agora · 14:00', 'sur « La base d’Odea »', 'r12']);
   const m = { ...R(13, 9, { quote: 'vieux' }, agent, 'modified'), created_at: '2026-10-09T08:05:00Z' };
   assert.deepEqual(T.agentView(m, maintenant), ['── remarque #13 · sc@sentinel « Lot 634 » · 09/10 10:05', 'sur « vieux » · passage modifié', 'r13']);
   assert.deepEqual(T.agentView(R(14, null, null), maintenant), ['── remarque #14 · clara@agora · 14:00', 'r14']);
@@ -179,6 +179,6 @@ test('« Résolue » : le chemin du geste, la ligne repliée, ce que l’agent r
   assert.equal(T.resolutionPath(98, 41, 'reopen'), '/api/v3/ui/threads/98/remarks/41/reopen');
   assert.equal(T.resolvedLabel('clara', 'il y a 2 min'), 'Résolue par clara · il y a 2 min');
   assert.equal(T.resolvedLabel(null, ''), 'Résolue');
-  const r = { ...R(12, 9, { quote: 'La base d’Agora' }, clara), resolved_at: '2026-10-10T14:00:00Z' };
+  const r = { ...R(12, 9, { quote: 'La base d’Odea' }, clara), resolved_at: '2026-10-10T14:00:00Z' };
   assert.equal(T.agentView(r, new Date('2026-10-10T15:00:00Z'))[0], '── remarque #12 · clara@agora · 14:00 (résolue)');
 });

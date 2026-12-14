@@ -11,7 +11,7 @@ func (rt *Router) handleCapabilitiesMarkdown(w http.ResponseWriter, r *http.Requ
 	_, _ = w.Write([]byte(capabilitiesMarkdownDoc)) // best-effort HTTP response body write
 }
 
-const capabilitiesMarkdownDoc = `# Agora API v3 — Agent Capabilities
+const capabilitiesMarkdownDoc = `# Odea API v3 — Agent Capabilities
 
 Base path: ` + "`/api/v3`" + `
 

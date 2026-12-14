@@ -105,7 +105,7 @@ func (c *Connector) Loop() {
 				c.configToReread = true
 				c.mu.Unlock()
 			}
-			// the served version said by Agora wakes the update loop (once
+			// the served version said by Odea wakes the update loop (once
 			// per version — said_update.go).
 			c.SayServedVersion(pyjson.Str(ro.Get("served_version")))
 			pause = time.Second
@@ -122,7 +122,7 @@ func (c *Connector) Loop() {
 			if code == 404 {
 				lastOne = time.Time{}
 			}
-			c.Journal(fmt.Sprintf("Agora: %s; retrying in %.0f s", err, pause.Seconds()))
+			c.Journal(fmt.Sprintf("Odea: %s; retrying in %.0f s", err, pause.Seconds()))
 		} else {
 			c.Journal(fmt.Sprintf("error %T; retrying in %.0f s", err, pause.Seconds()))
 		}
@@ -134,7 +134,7 @@ func (c *Connector) Loop() {
 		// it.
 		if timeouts >= TimeoutsBeforeClose {
 			api.Transport.CloseIdleConnections()
-			c.Journal(fmt.Sprintf("%d consecutive timeouts: closing Agora connections, next one will be fresh", timeouts))
+			c.Journal(fmt.Sprintf("%d consecutive timeouts: closing Odea connections, next one will be fresh", timeouts))
 			timeouts = 0
 		}
 	}
@@ -175,7 +175,7 @@ func (c *Connector) SessionsLoop() {
 		default:
 			if ok, _ := isAgora(err); ok {
 				if !inError {
-					c.Journal("sessions: Agora " + err.Error())
+					c.Journal("sessions: Odea " + err.Error())
 				}
 				inError = true
 			} else {
@@ -203,21 +203,21 @@ func (c *Connector) SessionsLoop() {
 
 // AccountsLoop follows `boucle_comptes`: every QuotasS, earlier after a
 // choice of the owner, never more than one reading every MinQuotasS. Each
-// push first asks Agora for the slot of the accounts to read again
+// push first asks Odea for the slot of the accounts to read again
 // (PushAccounts); the reading follows, for those it gives.
 func (c *Connector) AccountsLoop() {
 	for {
 		start := time.Now()
 		if err := c.PushAccounts(); err != nil {
 			if ok, _ := isAgora(err); ok {
-				c.Journal("accounts: Agora " + err.Error())
+				c.Journal("accounts: Odea " + err.Error())
 			} else {
 				c.Journal(fmt.Sprintf("accounts: error %T", err))
 			}
 		}
 		select {
 		case <-c.wakeup:
-		// earlier if Agora allows reading an account again before then.
+		// earlier if Odea allows reading an account again before then.
 		case <-time.After(c.accountsWait(time.Now())):
 		}
 		if rest := time.Duration(MinQuotasS*float64(time.Second)) - time.Since(start); rest > 0 {

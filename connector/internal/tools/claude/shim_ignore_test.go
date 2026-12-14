@@ -18,7 +18,7 @@ import (
 type machineWithoutAncestry struct{ contract.Machine }
 
 func (machineWithoutAncestry) Name() string    { return "linux" }
-func (machineWithoutAncestry) LogHint() string { return "journalctl --user -u agora" }
+func (machineWithoutAncestry) LogHint() string { return "journalctl --user -u odea" }
 func (machineWithoutAncestry) CommandLine(int) ([]string, error) {
 	return nil, errors.New("illisible")
 }
@@ -50,9 +50,9 @@ func TestShimStartIgnoreIsLogged(t *testing.T) {
 	}{
 		{"entrée vide", map[string]any{}, pid, &trialService{}, "hook input empty or unreadable"},
 		{"sous-agent", map[string]any{"session_id": "c", "agent_id": "a1"}, pid, &trialService{}, "subagent"},
-		{"AGORA_OFF", entry, map[string]string{"CLAUDE_PID": "4242", "AGORA_OFF": "1"}, &trialService{}, "AGORA_OFF=1"},
+		{"ODEA_OFF", entry, map[string]string{"CLAUDE_PID": "4242", "ODEA_OFF": "1"}, &trialService{}, "ODEA_OFF=1"},
 		{"sans session_id", map[string]any{"cwd": "/d"}, pid, &trialService{}, "missing session_id"},
-		{"désabonnée", entry, pid, &trialService{unsubscribe: true}, "agora off"},
+		{"désabonnée", entry, pid, &trialService{unsubscribe: true}, "odea off"},
 		{"sans CLAUDE_PID", entry, map[string]string{}, &trialService{}, "CLAUDE_PID missing"},
 		{"connecteur arrêté", entry, pid, &trialService{}, "connector unreachable"},
 	}
@@ -69,25 +69,25 @@ func TestShimStartIgnoreIsLogged(t *testing.T) {
 }
 
 func TestShimStartDeclaredWithoutIgnoreLine(t *testing.T) {
-	svc := &trialService{response: map[string]any{"code": 0, "output": "Agora — fiche"}}
+	svc := &trialService{response: map[string]any{"code": 0, "output": "Odea — fiche"}}
 	var output bytes.Buffer
 	shimStart(map[string]any{"session_id": "cle-1", "cwd": "/hors/depot"}, map[string]string{"CLAUDE_PID": "4242"},
 		svc, &output, machineWithoutAncestry{})
 	if len(svc.sentOnes) != 1 || len(svc.journal) != 0 {
 		t.Fatalf("envoyés %d, journal %q", len(svc.sentOnes), svc.journal)
 	}
-	// Outside a repository, without AGORA_REPO: the hook shim leaves the repository
+	// Outside a repository, without ODEA_REPO: the hook shim leaves the repository
 	// empty, the service resolves it (`aucun` by default, machine.EffectiveRepository).
 	if svc.sentOnes[0].Repository != "" || svc.sentOnes[0].Cwd != "/hors/depot" {
 		t.Errorf("signal : %+v", svc.sentOnes[0])
 	}
-	if !strings.Contains(output.String(), "Agora — fiche") {
+	if !strings.Contains(output.String(), "Odea — fiche") {
 		t.Errorf("sortie : %q", output.String())
 	}
 }
 
 func TestShimStartServiceRefusalIsLogged(t *testing.T) {
-	svc := &trialService{response: map[string]any{"code": 0, "refusal": "outil_exclu", "output": "Agora — exclu"}}
+	svc := &trialService{response: map[string]any{"code": 0, "refusal": "outil_exclu", "output": "Odea — exclu"}}
 	var output bytes.Buffer
 	shimStart(map[string]any{"session_id": "cle-1"}, map[string]string{"CLAUDE_PID": "4242"}, svc, &output, machineWithoutAncestry{})
 	if len(svc.journal) != 1 || !strings.Contains(svc.journal[0], "hook ignored: refused by machine service (outil_exclu)") {
@@ -97,11 +97,11 @@ func TestShimStartServiceRefusalIsLogged(t *testing.T) {
 
 func TestShimAgoraOffNoLongerPointsToSkill(t *testing.T) {
 	var output bytes.Buffer
-	shimStart(map[string]any{"session_id": "c"}, map[string]string{"AGORA_OFF": "1"}, &trialService{}, &output, machineWithoutAncestry{})
-	if !strings.Contains(output.String(), "agora help") {
-		t.Errorf("expected agora help reference in output: %q", output.String())
+	shimStart(map[string]any{"session_id": "c"}, map[string]string{"ODEA_OFF": "1"}, &trialService{}, &output, machineWithoutAncestry{})
+	if !strings.Contains(output.String(), "odea help") {
+		t.Errorf("expected odea help reference in output: %q", output.String())
 	}
 	if strings.Contains(output.String(), "skill ") {
-		t.Errorf("AGORA_OFF output must not reference a legacy skill: %q", output.String())
+		t.Errorf("ODEA_OFF output must not reference a legacy skill: %q", output.String())
 	}
 }

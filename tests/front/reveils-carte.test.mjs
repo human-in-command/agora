@@ -1,6 +1,6 @@
 // Pure unit tests: the always visible "Réveils" card, creation from the interface and
 // the list of recently finished ones — wakeups-pure.js (no import, neither DOM nor
-// network). The creation action re-reads the thread (agora:change):
+// network). The creation action re-reads the thread (odea:change):
 // change-pure.js.
 //
 // COMMAND (from the repository root):

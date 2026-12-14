@@ -1,5 +1,5 @@
 /*
- * Agora v2 — app-auth.js:
+ * Odea v2 — app-auth.js:
  * Lock screen, code and passkey sign-in, rate-limit countdown, first-run setup wizard,
  * and logout button wiring.
  *
@@ -13,7 +13,7 @@ import { applyLanguageDom, t } from './i18n.js';
 import { tp } from './i18n-pure.js';
 import { browserMessage, credentialJson, requestOptions } from './passkeys-pure.js';
 
-const LOGIN_KEY = 'agora.login';
+const LOGIN_KEY = 'odea.login';
 
 /**
  * Wires the lock screen, passkey flow, first-run setup wizard, and logout button.
@@ -88,7 +88,7 @@ export function initAuth({ showApp, stopPolling, stopSse, closeMenu }) {
     stopSse();
     setCurrent(null);
     forgetForYou();
-    document.title = 'Agora';
+    document.title = 'Odea';
     appEl.hidden = true;
     lock.hidden = false;
     codeEl.value = '';

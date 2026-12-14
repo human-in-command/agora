@@ -18,7 +18,7 @@ const JS_DIR = path.join(WEB_DIR, 'js');
 const CSS_DIR = path.join(WEB_DIR, 'css');
 const SW_PATH = path.join(WEB_DIR, 'pwa', 'sw.js');
 const INDEX_PATH = path.join(WEB_DIR, 'index.html');
-const AGORA_CSS_PATH = path.join(WEB_DIR, 'agora.css');
+const AGORA_CSS_PATH = path.join(WEB_DIR, 'odea.css');
 
 function readText(filePath) {
   return readFileSync(filePath, 'utf8');
@@ -477,7 +477,7 @@ test('guardrail 6: size caps for new files, frozen tables for pre-existing over-
   const agoraLines = lineCount(readText(AGORA_CSS_PATH));
   assert.ok(
     withinFrozenCap(agoraLines, FROZEN_AGORA_CSS_LINES),
-    `web/agora.css may count at most ${FROZEN_AGORA_CSS_LINES} lines (got ${agoraLines}); move new styles to web/css/<screen>.css`,
+    `web/odea.css may count at most ${FROZEN_AGORA_CSS_LINES} lines (got ${agoraLines}); move new styles to web/css/<screen>.css`,
   );
 
   const jsViolations = [];

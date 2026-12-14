@@ -42,11 +42,11 @@ import (
 // The login timeouts (variables: tests shorten them).
 var (
 	loginLinkTimeout = 30 * time.Second // the link must appear
-	loginTimeout     = 11 * time.Minute // beyond it, give up (Agora expires after 10 min without a code)
+	loginTimeout     = 11 * time.Minute // beyond it, give up (Odea expires after 10 min without a code)
 	loginAfterCode   = 90 * time.Second // the code pasted, the command concludes
 )
 
-// hosts accepted for the login link (Agora checks them too).
+// hosts accepted for the login link (Odea checks them too).
 var loginHosts = []string{"claude.com", "claude.ai", "anthropic.com"}
 
 var (

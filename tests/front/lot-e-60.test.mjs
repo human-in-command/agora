@@ -2,7 +2,7 @@
 // path) already in flight returns the same promise — a single fetch; a POST always
 // goes; a poll skips its tick if the previous read lags; the exceeded delay of a
 // poll counts as a missed tick — never the resume banner (reserved for 502/503 and
-// the outright network error, reconnect-pure.js). The former rules remain: Agora
+// the outright network error, reconnect-pure.js). The former rules remain: Odea
 // unavailable, a read waits for the resume and is replayed, an action fails and
 // never restarts on its own.
 //
@@ -48,7 +48,7 @@ function serveurFaux(reponse) {
   };
 }
 
-/** Agora's call, plugged into the fake server; `attendreReprise` is a spy: the
+/** Odea's call, plugged into the fake server; `attendreReprise` is a spy: the
  *  resume banner must not light up here. */
 function lecteur(serveur, reprise) {
   return N.createReader({
@@ -221,7 +221,7 @@ test('tickManque : reconnaît l’erreur du délai dépassé, elle seule', () =>
   assert.equal(N.missedTick(new Error('autre')), false);
 });
 
-test('Agora indisponible (502) : une lecture attend la reprise et se rejoue (règle intacte)', async () => {
+test('Odea indisponible (502) : une lecture attend la reprise et se rejoue (règle intacte)', async () => {
   let coupure = true;
   const s = serveurFaux(() => (coupure ? COUPURE : OK({ v: 1 })));
   let reprises = 0;

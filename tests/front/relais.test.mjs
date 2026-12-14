@@ -77,7 +77,7 @@ cas('une relève dit de qui elle a pris la suite', () => {
   assert.equal(P.successorOf(session({})), null);
 });
 
-cas('l’effet dit ce qui arrivera à l’ancienne : terminée si Agora l’a lancée', () => {
+cas('l’effet dit ce qui arrivera à l’ancienne : terminée si Odea l’a lancée', () => {
   const e = P.handoffEffect(session({ origin: { agora: true }, end: lancee }));
   assert.match(e, /terminée/);
   assert.match(e, /sentinel/);

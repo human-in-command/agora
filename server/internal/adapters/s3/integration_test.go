@@ -25,10 +25,10 @@ func startTestMinIO(t *testing.T) *s3.ObjectStore {
 		t.Skip("skipping S3 integration test in -short mode")
 	}
 
-	if endpoint := os.Getenv("AGORA_TEST_S3_ENDPOINT"); endpoint != "" {
-		accessKey := envOrDefault("AGORA_TEST_S3_ACCESS_KEY", "minioadmin")
-		secretKey := envOrDefault("AGORA_TEST_S3_SECRET_KEY", "minioadmin")
-		bucket := envOrDefault("AGORA_TEST_S3_BUCKET", "agora-test")
+	if endpoint := os.Getenv("ODEA_TEST_S3_ENDPOINT"); endpoint != "" {
+		accessKey := envOrDefault("ODEA_TEST_S3_ACCESS_KEY", "minioadmin")
+		secretKey := envOrDefault("ODEA_TEST_S3_SECRET_KEY", "minioadmin")
+		bucket := envOrDefault("ODEA_TEST_S3_BUCKET", "agora-test")
 		store, err := s3.NewObjectStore(s3.Config{
 			Endpoint:  endpoint,
 			AccessKey: accessKey,
@@ -48,7 +48,7 @@ func startTestMinIO(t *testing.T) *s3.ObjectStore {
 	}
 
 	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("skipping s3 integration test: AGORA_TEST_S3_ENDPOINT not set and docker not found")
+		t.Skip("skipping s3 integration test: ODEA_TEST_S3_ENDPOINT not set and docker not found")
 	}
 	if err := exec.Command("docker", "info").Run(); err != nil {
 		t.Skipf("skipping s3 integration test: docker daemon unavailable: %v", err)

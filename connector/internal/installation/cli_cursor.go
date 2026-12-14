@@ -4,12 +4,12 @@ package installation
 //
 // An exception to the rule that forbids reading `~/.cursor/cli-config.json`
 // (it carries `authInfo`, a token). The CLI, run with `-p`, approves no
-// command outside `permissions.allow`: without `Shell(agora)`, each turn
-// refuses `agora` ("Rejected", measured on a Linux server). The connector,
+// command outside `permissions.allow`: without `Shell(odea)`, each turn
+// refuses `odea` ("Rejected", measured on a Linux server). The connector,
 // for its part, still does not read this file — neither a turn, nor the
 // `cursor` package. Only the installation does, and only for this:
 //
-//   - at installation, if cursor-agent is selected: merge `Shell(agora)` into `permissions.allow`;
+//   - at installation, if cursor-agent is selected: merge `Shell(odea)` into `permissions.allow`;
 //   - at uninstallation, or if it is not selected: remove this entry;
 //   - nothing else is modified: the other fields (`authInfo` included) are copied over, in their order, and the file's permissions are kept;
 //   - the content is never displayed (a message only carries the path and what was done).
@@ -32,7 +32,7 @@ import (
 
 // agoraShellPermission: the exact entry of `permissions.allow`. Another
 // string (`Shell(agora-autre)`, a different case) is not ours.
-const agoraShellPermission = "Shell(agora)"
+const agoraShellPermission = "Shell(odea)"
 
 var (
 	errPermissionsNotObject = errors.New("`permissions` is not an object, nothing written")
@@ -58,14 +58,14 @@ func machineCLIConfigPath() (string, error) {
 	return CLIConfigPath(h, runtime.GOOS), nil
 }
 
-// MergeCLIPermission adds `Shell(agora)` to `permissions.allow` of
+// MergeCLIPermission adds `Shell(odea)` to `permissions.allow` of
 // `chemin`. Already present: the file is not rewritten. Missing: it is
 // created (0600), with this single entry.
 func MergeCLIPermission(path, backups string) (string, error) {
 	return editCLIPermission(path, backups, true)
 }
 
-// RemoveCLIPermission removes `Shell(agora)` from `permissions.allow`. The
+// RemoveCLIPermission removes `Shell(odea)` from `permissions.allow`. The
 // other entries remain. Missing file: "" (nothing to say). Missing entry:
 // one line, and nothing is written.
 func RemoveCLIPermission(path, backups string) (string, error) {
@@ -121,7 +121,7 @@ func permissionFollowUp(l string, err error) (line string, fatal error) {
 	if errors.Is(err, errWriteAfterBackup) {
 		return "", err
 	}
-	return fmt.Sprintf("permission %s: %s; add `Shell(agora)` manually", cursor.AgentTool, err.Error()), nil
+	return fmt.Sprintf("permission %s: %s; add `Shell(odea)` manually", cursor.AgentTool, err.Error()), nil
 }
 
 // CLIPermissionStateLine: the line of the installation summary.
@@ -178,9 +178,9 @@ func editCLIPermission(path, backups string, put bool) (string, error) {
 	if err := rereadPermission(path, othersBefore, permOthersBefore, existingPerm, put); err != nil {
 		return "", fmt.Errorf("%w : %v", errWriteAfterBackup, err)
 	}
-	what := "Shell(agora) added"
+	what := "Shell(odea) added"
 	if !put {
-		what = "Shell(agora) removed"
+		what = "Shell(odea) removed"
 	}
 	l := fmt.Sprintf("permission %s: %s (%s)", cursor.AgentTool, what, path)
 	if saved != "" {
@@ -295,10 +295,10 @@ func rereadPermission(path, othersBefore, permOthersBefore string, existingPerm,
 		return fmt.Errorf("%s re-read after write: %w", path, err)
 	}
 	if put && !hasPermission(root) {
-		return fmt.Errorf("%s re-read after write: Shell(agora) is missing", path)
+		return fmt.Errorf("%s re-read after write: Shell(odea) is missing", path)
 	}
 	if !put && hasPermission(root) {
-		return fmt.Errorf("%s re-read after write: Shell(agora) is still present", path)
+		return fmt.Errorf("%s re-read after write: Shell(odea) is still present", path)
 	}
 	return nil
 }

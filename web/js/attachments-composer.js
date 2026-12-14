@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, attachments-composer.js:
+ * Odea v2 — the user's interface, attachments-composer.js:
  * default attachment display preference ("Inline" / "Large" in the ⋯ menu and composer),
  * thread composer pending attachment queue/upload (`attachmentsZone`), and page-level
  * drag-and-drop overlay (`filesAttach`, `forbidOpeningFile`, `wireRepo`).
@@ -103,7 +103,7 @@ export function displayGroup() {
     g.hidden = !v;
   });
   // Set before the session opens: the read is retried at navigation.
-  addEventListener('agora:navigation', () => { if (g.hidden) readPreference(); });
+  addEventListener('odea:navigation', () => { if (g.hidden) readPreference(); });
   readPreference();
   return g;
 }

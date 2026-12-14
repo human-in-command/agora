@@ -1,8 +1,8 @@
 package connector
 
-// The files of the old Agora in the machine's declaration (`perimes` of each
+// The files of the old Odea in the machine's declaration (`perimes` of each
 // installation, the EXACT form the `extra=forbid` server route accepts) and
-// in `agora etat`. Throwaway HOME.
+// in `odea etat`. Throwaway HOME.
 
 import (
 	"fmt"
@@ -76,7 +76,7 @@ func TestDeclarationCarriesStale(t *testing.T) {
 	if z := inputOf(t, c, zcode.Tool).Get("perimes"); z == nil || len(pyjson.List(z)) != 0 {
 		t.Errorf("zcode : %s", pyjson.Dumps(z, 0))
 	}
-	// `agora etat`: the service's view, one file per line.
+	// `odea etat`: the service's view, one file per line.
 	lines := StaleLines(ViewFromResponse(c.StaleView()))
 	text := strings.Join(lines, "\n")
 	if len(lines) != 3 || !strings.HasPrefix(lines[0], "Stale on this machine (2)") ||

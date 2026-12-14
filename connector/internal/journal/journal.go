@@ -1,4 +1,4 @@
-// Package journal: the service log in `~/.agora/journal/agora.log` when no
+// Package journal: the service log in `~/.odea/journal/odea.log` when no
 // service manager keeps its error output (Windows: the scheduled task has no
 // journald). Rotating, 5 files of 1 MB at most, at service start.
 package journal
@@ -17,8 +17,8 @@ const (
 	Files   = 5
 )
 
-// Rotate: if `chemin` exceeds MaxSize, `agora.log.3` → `.4`, …,
-// `agora.log` → `.1` (the oldest, `.Files-1`, is overwritten).
+// Rotate: if `chemin` exceeds MaxSize, `odea.log.3` → `.4`, …,
+// `odea.log` → `.1` (the oldest, `.Files-1`, is overwritten).
 func Rotate(path string) error {
 	st, err := os.Stat(path)
 	if err != nil || st.Size() < MaxSize {

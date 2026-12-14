@@ -425,7 +425,7 @@ func TestResume503ReportsTurnFailureAndEscalatesBackoff(t *testing.T) {
 		}
 	}
 	if len(turnEvents) != 3 {
-		t.Fatalf("503 resume turns reported %d TurnFailed events, want 3 so connector alerts Agora", len(turnEvents))
+		t.Fatalf("503 resume turns reported %d TurnFailed events, want 3 so connector alerts Odea", len(turnEvents))
 	}
 	for i, ev := range turnEvents {
 		if ev.Key != "k503" || ev.First || ev.Cause == "" {

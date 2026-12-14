@@ -1,4 +1,4 @@
-// Package httpapi implements the Agora HTTP /api/v3/ transport layer using
+// Package httpapi implements the Odea HTTP /api/v3/ transport layer using
 // Go's standard library net/http router and middleware chain.
 package httpapi
 
@@ -25,6 +25,9 @@ const (
 
 // WriteJSON encodes payload as UTF-8 JSON with the given HTTP status code.
 func WriteJSON(w http.ResponseWriter, status int, payload any) {
+	if isLegacyCLIWriter(w) {
+		payload = adaptLegacyJSONPayload(payload)
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	enc := json.NewEncoder(w)

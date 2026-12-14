@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, subscription-models-pure.js:
+ * Odea v2 — the user's interface, subscription-models-pure.js:
  * pure logic of "the model of each level" on a card of the Subscriptions screen: the line of
  * each level, the models it can take, and what a choice changes in the owner's level settings
  * (PUT /api/v3/ui/model-selection/levels).
@@ -246,7 +246,7 @@ export function chooseModel(models, provider, rank, key, tool = '') {
   return out;
 }
 
-/** What to send to give a level of a subscription back the models Agora ships for it. */
+/** What to send to give a level of a subscription back the models Odea ships for it. */
 export function restoreLevel(models, provider, rank, tool = '') {
   return scopedModels(models, provider, tool)
     .filter((m) => m.rank !== m.default_rank && (m.rank === rank || m.default_rank === rank))

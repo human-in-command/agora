@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, departure-pure.js: leaving a thread with a reason, and the
+ * Odea v2 — the user's interface, departure-pure.js: leaving a thread with a reason, and the
  * visible departure (the user said that when an agent leaves on its own, one must understand
  * why).
  *

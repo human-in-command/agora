@@ -141,7 +141,7 @@ func TestQuotasCadenceDedupAndSessionCapabilitiesParity(t *testing.T) {
 			req.Header.Set(k, v)
 		}
 		if cookie != "" {
-			req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
 			req.Header.Set("X-Agora-Interface", "1")
 		}
 		rec := httptest.NewRecorder()
@@ -458,7 +458,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 			req.Header.Set(k, v)
 		}
 		if cookie != "" {
-			req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
 			req.Header.Set("X-Agora-Interface", "1")
 		}
 		rec := httptest.NewRecorder()
@@ -759,7 +759,7 @@ func TestQuotaReadableStructuredCodesParity(t *testing.T) {
 			req.Header.Set(k, v)
 		}
 		if cookie != "" {
-			req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
 			req.Header.Set("X-Agora-Interface", "1")
 		}
 		rec := httptest.NewRecorder()

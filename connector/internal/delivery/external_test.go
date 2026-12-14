@@ -1,6 +1,6 @@
 package delivery
 
-// The "externe" mark in the header of the dropped text, when Agora serves it
+// The "externe" mark in the header of the dropped text, when Odea serves it
 // (`message.external`); nothing otherwise.
 
 import (
@@ -36,7 +36,7 @@ func header(t *testing.T, item *pyjson.Object) string {
 
 func TestExternalWithTeam(t *testing.T) {
 	got := header(t, externalItem(t, `{"name": "Essai", "team": "Recette"}`))
-	want := "[Agora thread 4 · msg 9] essai@pc · external (Essai, Recette)"
+	want := "[Odea thread 4 · msg 9] essai@pc · external (Essai, Recette)"
 	if got != want {
 		t.Errorf("\n got : %q\nwant : %q", got, want)
 	}
@@ -52,7 +52,7 @@ func TestExternalWithoutTeam(t *testing.T) {
 func TestWithoutMentionNothingChanges(t *testing.T) {
 	for _, ext := range []string{"", "null"} {
 		got := header(t, externalItem(t, ext))
-		if got != "[Agora thread 4 · msg 9] essai@pc" {
+		if got != "[Odea thread 4 · msg 9] essai@pc" {
 			t.Errorf("external=%q : got %q", ext, got)
 		}
 	}

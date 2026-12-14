@@ -140,7 +140,7 @@ func TestPageSecurity(t *testing.T) {
 	}
 }
 
-// No tool on the machine: the list names those Agora connects, each once.
+// No tool on the machine: the list names those Odea connects, each once.
 func TestListNoTool(t *testing.T) {
 	names := knownTools(tools.All(machine.LocalePath(), pyjson.New(), func(string) {}))
 	all := strings.Join(names, ", ")

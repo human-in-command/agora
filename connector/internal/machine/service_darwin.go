@@ -3,7 +3,7 @@
 package machine
 
 // Pointer 1 on macOS: the launchd agent
-// `~/Library/LaunchAgents/org.agora.poste.plist`, loaded by `launchctl
+// `~/Library/LaunchAgents/org.odea.poste.plist`, loaded by `launchctl
 // bootstrap gui/<uid>`.
 //
 // A merge of the former `contrat.Service`, which returned nothing on macOS
@@ -23,13 +23,13 @@ import (
 	"agora/connector/internal/contract"
 )
 
-const tag = "org.agora.poste"
+const tag = "org.odea.poste"
 
-// legacyPlists: detects a possible old `*.agora.plist` plist in
+// legacyPlists: detects a possible old `*.odea.plist` plist in
 // ~/Library/LaunchAgents/ for transparent migration/cleanup.
 func legacyPlists() []string {
 	dir := filepath.Join(PersonalFolder(), "Library", "LaunchAgents")
-	matches, _ := filepath.Glob(filepath.Join(dir, "*.agora.plist"))
+	matches, _ := filepath.Glob(filepath.Join(dir, "*.odea.plist"))
 	var out []string
 	for _, p := range matches {
 		if filepath.Base(p) != tag+".plist" {
@@ -39,8 +39,8 @@ func legacyPlists() []string {
 	return out
 }
 
-// ErrNoSystemctl: AGORA_SANS_SYSTEMCTL=1, launchctl is not called.
-var ErrNoSystemctl = errors.New("launchctl not called (AGORA_SANS_SYSTEMCTL=1)")
+// ErrNoSystemctl: ODEA_SANS_SYSTEMCTL=1, launchctl is not called.
+var ErrNoSystemctl = errors.New("launchctl not called (ODEA_SANS_SYSTEMCTL=1)")
 
 type launchd struct{}
 
@@ -59,7 +59,7 @@ func (launchd) Text(binary string) (string, error) {
 	journal := agoraLogPath()
 	return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Agora: machine service, installed by agora install. -->
+<!-- Odea: machine service, installed by odea install. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>` + tag + `</string>
@@ -98,7 +98,7 @@ func (s launchd) Install(binary, backups string, restart bool) (string, error) {
 		return "", err
 	}
 	if WithoutActivation() {
-		return "service: launchd agent " + s.Path() + " written, not loaded (AGORA_SANS_SYSTEMCTL=1)", nil
+		return "service: launchd agent " + s.Path() + " written, not loaded (ODEA_SANS_SYSTEMCTL=1)", nil
 	}
 	if change || restart {
 		_, _ = launchctl("bootout", domain+"/"+tag)

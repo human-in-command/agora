@@ -1,9 +1,9 @@
 package connector
 
 // The machine's owner account is disabled by an admin of its organization.
-// Agora then refuses the machine's token (403 `account_disabled`) until
+// Odea then refuses the machine's token (403 `account_disabled`) until
 // reactivation, without revoking anything. Rather than every loop hammering
-// Agora with its own back-off, the connector remembers the refusal and
+// Odea with its own back-off, the connector remembers the refusal and
 // returns it itself, without a call, during AccountBackoffS; then a single call
 // tries again. Once reactivated, the first call that is no longer refused
 // this way lifts the cut: everything resumes with the same token.
@@ -26,7 +26,7 @@ type accountOutage struct {
 	trial   bool // a trial call is in flight
 }
 
-// before: the remembered refusal, to be returned without calling Agora; nil
+// before: the remembered refusal, to be returned without calling Odea; nil
 // if the call leaves (no cut, or the time of the trial has come — only one
 // at a time).
 func (k *accountOutage) before(now time.Time) *api.Refusal {
@@ -44,7 +44,7 @@ func (k *accountOutage) before(now time.Time) *api.Refusal {
 
 // after: what the call returned. Returns "coupe" at the first cut, "reprise"
 // when it is lifted, "" otherwise (the log only says it once). An error that
-// is not an Agora refusal (unreachable, timeout) decides nothing.
+// is not an Odea refusal (unreachable, timeout) decides nothing.
 func (k *accountOutage) after(now time.Time, err error) string {
 	var r *api.Refusal
 	isRefusal := errors.As(err, &r)
@@ -69,7 +69,7 @@ func (k *accountOutage) after(now time.Time, err error) string {
 	return ""
 }
 
-// keepAccount wraps a call to Agora with the machine's token.
+// keepAccount wraps a call to Odea with the machine's token.
 func (c *Connector) keepAccount(f func() (any, error)) (any, error) {
 	if r := c.account.before(time.Now()); r != nil {
 		return nil, r

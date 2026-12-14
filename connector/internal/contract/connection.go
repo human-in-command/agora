@@ -11,7 +11,7 @@ import "time"
 const (
 	Connected    = "connected"
 	Disconnected = "disconnected"
-	// Unknown: the tool cannot say (nothing to read, a failed read). Agora
+	// Unknown: the tool cannot say (nothing to read, a failed read). Odea
 	// draws nothing from it: neither alert, nor recovery.
 	Unknown = "unknown"
 )
@@ -21,7 +21,7 @@ const (
 //   - Reason: why the tool says it is disconnected, in plain words;
 //   - Source: how it was learned (file, command);
 //   - ExpiresAt: the expiry of the login, when the tool gives it (zero: not said);
-//   - Pending: the Agora messages held on the machine for lack of connection (-1: the tool does not count them).
+//   - Pending: the Odea messages held on the machine for lack of connection (-1: the tool does not count them).
 type ConnectionState struct {
 	State     string
 	Since     time.Time
@@ -47,7 +47,7 @@ type ModelsRefresher interface {
 
 // Reconnect the tool from the "For You" card (a single "Reconnect" action).
 // The connector runs the tool's login on the machine, returns the link to
-// open (Agora shows it to the human, owner of the machine), passes on the
+// open (Odea shows it to the human, owner of the machine), passes on the
 // pasted code when the tool expects one (Claude), then reads the state
 // again. Never a token: it stays on the machine; the output of the login
 // command does not leave the machine (it can carry the account's e-mail

@@ -1,11 +1,11 @@
 package zcode
 
 // The proof on the REAL engine — never in ordinary runs: guarded by
-// AGORA_TEST_MOTEUR_REEL=1, started by hand. The user: "local estimates are not
+// ODEA_TEST_MOTEUR_REEL=1, started by hand. The user: "local estimates are not
 // good enough for me" — here, everything is measured on the real zcode, throwaway
 // session, a single model call.
 //
-// 	AGORA_TEST_MOTEUR_REEL=1 go test ./internal/tools/zcode/ -run TestRealEngine -v
+// 	ODEA_TEST_MOTEUR_REEL=1 go test ./internal/tools/zcode/ -run TestRealEngine -v
 
 import (
 	"context"
@@ -19,8 +19,8 @@ import (
 )
 
 func TestRealEngineFullChain(t *testing.T) {
-	if os.Getenv("AGORA_TEST_MOTEUR_REEL") == "" {
-		t.Skip("validation manuelle uniquement : AGORA_TEST_MOTEUR_REEL=1")
+	if os.Getenv("ODEA_TEST_MOTEUR_REEL") == "" {
+		t.Skip("validation manuelle uniquement : ODEA_TEST_MOTEUR_REEL=1")
 	}
 	home, _ := os.UserHomeDir()
 	builtin := filepath.Join(home, ".zcode/v2/runtime/provider/linux-x86_64/3.14.4/endpoint-78d7c3bef4024722642626fe3669a799/zcode-builtin.json")
@@ -123,10 +123,10 @@ func realVaultKey(t *testing.T) string {
 // session/resume on a session STILL OPEN in the SAME engine (the engine survived
 // the stream cut). WITHOUT a turn: no model call.
 //
-//	AGORA_TEST_MOTEUR_REEL=1 go test ./internal/tools/zcode/ -run TestRealEngineResumeOnOpenSession -v
+//	ODEA_TEST_MOTEUR_REEL=1 go test ./internal/tools/zcode/ -run TestRealEngineResumeOnOpenSession -v
 func TestRealEngineResumeOnOpenSession(t *testing.T) {
-	if os.Getenv("AGORA_TEST_MOTEUR_REEL") == "" {
-		t.Skip("validation manuelle uniquement : AGORA_TEST_MOTEUR_REEL=1")
+	if os.Getenv("ODEA_TEST_MOTEUR_REEL") == "" {
+		t.Skip("validation manuelle uniquement : ODEA_TEST_MOTEUR_REEL=1")
 	}
 	builtin := defaultBuiltin()
 	if builtin == "" {

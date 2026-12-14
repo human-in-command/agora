@@ -38,7 +38,7 @@ const (
 	minWait        = 1 * time.Second
 	maxWait        = 30 * time.Second
 	clientVersion  = "1"
-	clientName     = "agora-connecteur"
+	clientName     = "odea-connector"
 	maxCacheSize   = 4096
 )
 
@@ -236,7 +236,7 @@ func (d *Daemon) connect() (*wsConn, error) {
 // initialize: initialize + initialized, then the probe of the methods.
 func (d *Daemon) initialize(c *wsConn) error {
 	params := map[string]any{
-		"clientInfo":   map[string]any{"name": clientName, "title": "Agora", "version": clientVersion},
+		"clientInfo":   map[string]any{"name": clientName, "title": "Odea", "version": clientVersion},
 		"capabilities": map[string]any{"experimentalApi": true},
 	}
 	if _, err := d.callOn(c, InitializeMethod, params, requestTimeout); err != nil {

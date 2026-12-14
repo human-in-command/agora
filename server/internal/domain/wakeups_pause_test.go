@@ -125,11 +125,11 @@ func TestPlanWakeupsResumeStaggersOneShotsAndSkipsFuture(t *testing.T) {
 	future := now.Add(15 * time.Minute)
 
 	actions := PlanWakeupsResume([]PausedWakeup{
-		{ID: 101, FirstFireAt: past1, EndsAt: past1, NextFireAt: past1},                                  // one-shot #0
+		{ID: 101, FirstFireAt: past1, EndsAt: past1, NextFireAt: past1},                                          // one-shot #0
 		{ID: 102, FirstFireAt: past2, IntervalSeconds: &interval, EndsAt: now.Add(time.Hour), NextFireAt: past2}, // recurring
-		{ID: 103, FirstFireAt: past2, EndsAt: past2, NextFireAt: past2},                                  // one-shot #1
-		{ID: 104, FirstFireAt: future, EndsAt: future, NextFireAt: future},                               // not overdue -> skipped
-		{ID: 105, FirstFireAt: past3, EndsAt: past3, NextFireAt: past3},                                  // one-shot #2
+		{ID: 103, FirstFireAt: past2, EndsAt: past2, NextFireAt: past2},                                          // one-shot #1
+		{ID: 104, FirstFireAt: future, EndsAt: future, NextFireAt: future},                                       // not overdue -> skipped
+		{ID: 105, FirstFireAt: past3, EndsAt: past3, NextFireAt: past3},                                          // one-shot #2
 	}, now, time.UTC)
 
 	if len(actions) != 4 {

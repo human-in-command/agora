@@ -1,10 +1,10 @@
 package connector
 
-// What, on the machine, still describes the old Agora — the skills each
+// What, on the machine, still describes the old Odea — the skills each
 // served tool reads and the guides of its repositories (package perimes).
 // Detected at the pace of discovery (end of Reread), never at each session;
 // declared with the installation (`stale` of PUT /api/v3/connector/installations),
-// which the welcome sheet reads; served to `agora etat` by the `outils`
+// which the welcome sheet reads; served to `odea etat` by the `outils`
 // signal. Reporting only: nothing is erased or rewritten.
 
 import (
@@ -52,9 +52,9 @@ func (c *Connector) detectStale() bool {
 	c.mu.Unlock()
 	if change {
 		if len(report) == 0 {
-			c.Journal("stale: no legacy Agora files")
+			c.Journal("stale: no legacy Odea files")
 		} else {
-			c.Journal("stale: files from previous Agora: " + strings.Join(report, ", "))
+			c.Journal("stale: files from previous Odea: " + strings.Join(report, ", "))
 		}
 	}
 	return change
@@ -86,7 +86,7 @@ func staleViewOf(l []stale.Finding) []any {
 	return out
 }
 
-// StaleView: for `agora etat`, each file once, with the tools that read it,
+// StaleView: for `odea etat`, each file once, with the tools that read it,
 // sorted by path.
 func (c *Connector) StaleView() []any {
 	type entry struct {
@@ -117,13 +117,13 @@ func (c *Connector) StaleView() []any {
 	return out
 }
 
-// StaleLines: the "Périmés sur cette machine" section of `agora etat`,
+// StaleLines: the "Périmés sur cette machine" section of `odea etat`,
 // one file per line with its lines and patterns.
 func StaleLines(view []any) []string {
 	if len(view) == 0 {
 		return []string{"stale on this machine: none"}
 	}
-	out := []string{fmt.Sprintf("Stale on this machine (%d): they describe the old Agora; the welcome sheet and agora help are authoritative", len(view))}
+	out := []string{fmt.Sprintf("Stale on this machine (%d): they describe the old Odea; the welcome sheet and odea help are authoritative", len(view))}
 	for _, x := range view {
 		o := pyjson.Obj(x)
 		l := "  " + pyjson.Str(o.Get("path"))
@@ -141,7 +141,7 @@ func StaleLines(view []any) []string {
 		for _, m := range pyjson.List(o.Get("tools")) {
 			tools = append(tools, pyjson.Str(m))
 		}
-		what := "Agora skill"
+		what := "Odea skill"
 		if len(patterns) > 0 {
 			what = strings.Join(patterns, ", ")
 		}

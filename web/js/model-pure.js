@@ -2,7 +2,7 @@
 // tests/front/modele-pur-159.test.mjs).
 //
 // ONE writing rule, wherever the human reads the tier/model of a session:
-//   - when the Agora cognitive level is known (basic / standard / advanced / expert / max),
+//   - when the Odea cognitive level is known (basic / standard / advanced / expert / max),
 //     the pill shows the translated level label ("Avancé" / "Advanced"), and keeps the
 //     raw model identifier + reasoning effort on hover;
 //   - when no level is resolved, fallback to the short label of the model, then the effort
@@ -36,7 +36,7 @@ const LEVEL_KEY_TO_RANK = {
 };
 
 /**
- * Resolves an Agora cognitive level reference (slug, numeric rank, or `{rank|key|role}`
+ * Resolves an Odea cognitive level reference (slug, numeric rank, or `{rank|key|role}`
  * object) into `{rank, key, label}` localized in the active UI language, or null.
  */
 export function sessionLevelInfo(level) {
@@ -124,7 +124,7 @@ export function effortLevel(e) {
 
 /**
  * The pill, as data: `{modele, effort, niveau, texte, titre}`, or null when neither a model
- * nor a cognitive level is known (nothing is shown). When `level` resolves to an Agora tier,
+ * nor a cognitive level is known (nothing is shown). When `level` resolves to an Odea tier,
  * `texte` is the translated tier label ("Avancé" / "Advanced") and `titre` carries the raw
  * model identifier + reasoning effort on hover; otherwise `texte` falls back to
  * "Sonnet 5.5 · medium" or "Sonnet 5.5".

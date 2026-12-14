@@ -456,7 +456,7 @@ func TestAutoHandoffGuardsPostgres(t *testing.T) {
 		t.Fatalf("enable auto_successor: %v", err)
 	}
 
-	// Create a second Agora-launched session on the same machine.
+	// Create a second Odea-launched session on the same machine.
 	var sessLaunched2ID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO sessions (agent_id, code, role, session_key, adapter, wake_mode, pid, cwd)
@@ -498,7 +498,7 @@ func TestAutoHandoffGuardsPostgres(t *testing.T) {
 	highCtx := 250000
 	maxCtx := 300000
 
-	// 1. Non-Agora-launched session must NOT trigger auto-handoff.
+	// 1. Non-Odea-launched session must NOT trigger auto-handoff.
 	acksManual, err := orchSvc.PutConnectorSessionMetrics(ctx, machActor, []ConnectorSessionMetricInput{
 		{SessionID: sessManualID, ContextUsed: &highCtx, ContextMax: &maxCtx, Nature: "fill", MetricState: "ok"},
 	})
@@ -506,10 +506,10 @@ func TestAutoHandoffGuardsPostgres(t *testing.T) {
 		t.Fatalf("PutConnectorSessionMetrics manual: %v", err)
 	}
 	if len(acksManual) != 1 || acksManual[0].AutoHandoffTriggered {
-		t.Fatalf("expected non-Agora-launched session not to trigger auto-handoff, got %+v", acksManual)
+		t.Fatalf("expected non-Odea-launched session not to trigger auto-handoff, got %+v", acksManual)
 	}
 
-	// 2. First Agora-launched session triggers auto-handoff.
+	// 2. First Odea-launched session triggers auto-handoff.
 	acks1, err := orchSvc.PutConnectorSessionMetrics(ctx, machActor, []ConnectorSessionMetricInput{
 		{SessionID: sessLaunched1ID, ContextUsed: &highCtx, ContextMax: &maxCtx, Nature: "fill", MetricState: "ok"},
 	})
@@ -517,10 +517,10 @@ func TestAutoHandoffGuardsPostgres(t *testing.T) {
 		t.Fatalf("PutConnectorSessionMetrics launched1: %v", err)
 	}
 	if len(acks1) != 1 || !acks1[0].AutoHandoffTriggered {
-		t.Fatalf("expected first Agora-launched session to trigger auto-handoff, got %+v", acks1)
+		t.Fatalf("expected first Odea-launched session to trigger auto-handoff, got %+v", acks1)
 	}
 
-	// 3. Global 1-minute rate limit blocks second Agora-launched session 10s later.
+	// 3. Global 1-minute rate limit blocks second Odea-launched session 10s later.
 	clk.Advance(10 * time.Second)
 	acks2Blocked, err := orchSvc.PutConnectorSessionMetrics(ctx, machActor, []ConnectorSessionMetricInput{
 		{SessionID: sessLaunched2ID, ContextUsed: &highCtx, ContextMax: &maxCtx, Nature: "fill", MetricState: "ok"},

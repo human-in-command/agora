@@ -15,7 +15,7 @@ func TestBlockProposeRetired(t *testing.T) {
 	if !errors.As(err, &rl) {
 		t.Fatalf("expected LocalRefusal, got %v", err)
 	}
-	if rl.Code != "retired" || !strings.Contains(rl.WhatToDo, "agora doc reply 88") {
+	if rl.Code != "retired" || !strings.Contains(rl.WhatToDo, "odea doc reply 88") {
 		t.Errorf("unexpected refusal: %+v", rl)
 	}
 	if len(*seenSet) != 0 {
@@ -31,7 +31,7 @@ func TestProposalRetired(t *testing.T) {
 		if !errors.As(err, &rl) {
 			t.Fatalf("%s: expected LocalRefusal, got %v", op, err)
 		}
-		if rl.Code != "retired" || !strings.Contains(rl.WhatToDo, "agora doc reply 88") {
+		if rl.Code != "retired" || !strings.Contains(rl.WhatToDo, "odea doc reply 88") {
 			t.Errorf("%s: unexpected refusal: %+v", op, rl)
 		}
 		if len(*seenSet) != 0 {

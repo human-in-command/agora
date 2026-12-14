@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, decks-margin.js: in a document to read, the commented
+ * Odea v2 — the user's interface, decks-margin.js: in a document to read, the commented
  * passages highlighted in the text and the remark cards of the margin, moved out of
  * decks-screen.js as they were. `mountMargin` receives the state and the elements of the
  * screen; pure rules stay in decks-pure.js.

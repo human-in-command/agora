@@ -2519,7 +2519,7 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 			COALESCE(
 				gw.name,
 				CASE
-					WHEN msg.kind IN ('system', 'systeme') OR a.id IS NULL THEN 'Agora'
+					WHEN msg.kind IN ('system', 'systeme') OR a.id IS NULL THEN 'Odea'
 					WHEN a.agent_type IN ('human', 'humain') OR m.is_interface THEN a.name
 					ELSE COALESCE(NULLIF(s.role, ''), a.name)
 				END

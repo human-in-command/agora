@@ -3,7 +3,7 @@ package machine
 import "testing"
 
 // Outside a repository, the session is declared with the repository `aucun`
-// (like AGORA_REPO=aucun), never "nothing" again.
+// (like ODEA_REPO=aucun), never "nothing" again.
 func TestEffectiveRepositoryNoneByDefault(t *testing.T) {
 	outsideRepo := func(string) string { return "" }
 	dansDepot := func(string) string { return "/home/x/ops-control" }
@@ -23,6 +23,6 @@ func TestEffectiveRepositoryNoneByDefault(t *testing.T) {
 		}
 	}
 	if NoRepository != "aucun" {
-		t.Fatal("la valeur de AGORA_REPO pour une session sans dépôt est `aucun`")
+		t.Fatal("la valeur de ODEA_REPO pour une session sans dépôt est `aucun`")
 	}
 }

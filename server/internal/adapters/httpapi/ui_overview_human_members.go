@@ -5,7 +5,7 @@ import "context"
 // The human lines of the Network view (GET /api/v3/ui/overview). The payload tells a
 // human ↔ thread line twice: `threads[].humans[]` (who wrote in a thread) and
 // `humans[].threads[]` (where a human wrote). Both carry `member`, as `threads[].sessions[]`
-// do: whether the human agent still takes part in the thread. Leaving (`agora leave`, the
+// do: whether the human agent still takes part in the thread. Leaving (`odea leave`, the
 // "Leave" action) removes the `thread_participants` row and keeps the messages, so the line
 // stays in the history with member=false, and the Network view draws no live line between
 // the human and the thread they left.

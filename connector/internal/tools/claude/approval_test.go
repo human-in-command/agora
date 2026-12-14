@@ -325,7 +325,7 @@ func newLauncher(t *testing.T) *Claude {
 }
 
 // trialCheckedRepo: each test directory is its own git repository, ticked in
-// Agora (checked_repo_test.go tests the refusal).
+// Odea (checked_repo_test.go tests the refusal).
 func trialCheckedRepo(c *Claude) *Claude {
 	c.gitRoot = func(d string) string { return d }
 	c.checked = func(string) bool { return true }

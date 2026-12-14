@@ -187,7 +187,7 @@ func (g *Operations) breadcrumbs(a A, _ *string) (Output, error) {
 		lines = append(lines, "#"+s(e.Get("id"))+" "+HM(e.Get("created_at"))+" "+OneLine(e.Get("line"), 300))
 	}
 	if pyjson.Truthy(tail) {
-		lines = append(lines, "(more: agora breadcrumbs --since "+s(tail)+")")
+		lines = append(lines, "(more: odea breadcrumbs --since "+s(tail)+")")
 	}
 	t := attached(lines)
 	if t == "" {

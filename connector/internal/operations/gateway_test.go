@@ -11,7 +11,7 @@ import (
 func TestGateway(t *testing.T) {
 	alive := pyjson.O("id", int64(3), "nom", "Jean", "etat", "a_activer",
 		"expire_le", "2026-11-21T10:00:00Z", "code", "agp-abc", "lien", "https://x/passerelle#agp-abc",
-		"doc", "# Passerelle Agora")
+		"doc", "# Passerelle Odea")
 	for _, c := range []struct {
 		name, method, path string
 		a                  A
@@ -28,14 +28,14 @@ func TestGateway(t *testing.T) {
 		{"vide", "GET", "/v2/threads/12/passerelles", A{"thread": int64(12)},
 			pyjson.O("passerelles", []any{}), []string{"no gateway", "--create"}},
 		{"doc", "GET", "/v2/threads/12/passerelles", A{"thread": int64(12), "doc": int64(3)},
-			pyjson.O("passerelles", []any{alive}), []string{"# Passerelle Agora"}},
+			pyjson.O("passerelles", []any{alive}), []string{"# Passerelle Odea"}},
 		{"creer-292", "POST", "/v2/threads/12/passerelles", A{"thread": int64(12), "create": "Jean"},
 			pyjson.O("id", int64(3), "nom", "Jean", "etat", "a_activer", "expire_le", "2026-11-21T10:00:00Z",
-				"code", "agp-abc", "lien", "https://x/passerelle#agp-abc", "doc", "# Passerelle Agora",
+				"code", "agp-abc", "lien", "https://x/passerelle#agp-abc", "doc", "# Passerelle Odea",
 				"a_envoyer", "Code : agp-abc\nhttps://x/passerelle/doc"),
 			[]string{"to send", "https://x/passerelle/doc", "--doc 3"}},
 		{"creer", "POST", "/v2/threads/12/passerelles", A{"thread": int64(12), "create": "Jean", "duration": int64(4)},
-			alive, []string{"ok gateway created", "link: https://x/passerelle#agp-abc", "# Passerelle Agora"}},
+			alive, []string{"ok gateway created", "link: https://x/passerelle#agp-abc", "# Passerelle Odea"}},
 		{"proposition", "POST", "/v2/threads/12/passerelles", A{"thread": int64(12), "create": "Jean", "duration": int64(168)},
 			pyjson.O("id", int64(7), "name", "Jean", "state", "pending_approval", "duration_h", int64(168),
 				"history_scope", "all", "message", "Gateway \"Jean\" is waiting for operator approval."),

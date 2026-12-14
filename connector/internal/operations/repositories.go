@@ -17,11 +17,11 @@ func (g *Operations) projects(a A, text *string) (Output, error) {
 		switch strings.ToLower(op) {
 		case "edit", "corriger":
 			if strings.TrimSpace(a.s("name")) == "" {
-				return Output{}, usage("the new name is empty", "agora projects edit <display_name|id> --name <new name>")
+				return Output{}, usage("the new name is empty", "odea projects edit <display_name|id> --name <new name>")
 			}
 		default:
 			return Output{}, usage("--name renames a project, with edit only",
-				"agora projects edit <display_name|id> --name <new name>")
+				"odea projects edit <display_name|id> --name <new name>")
 		}
 	}
 	switch strings.ToLower(op) {
@@ -30,37 +30,37 @@ func (g *Operations) projects(a A, text *string) (Output, error) {
 	case "show", "voir":
 		if target == "" {
 			return Output{}, usage("project name or id is missing",
-				"agora projects show <display_name|id>")
+				"odea projects show <display_name|id>")
 		}
 		return g.reposShow(target)
 	case "describe", "decrire":
 		if target == "" {
 			return Output{}, usage("project display name is missing",
-				"agora projects describe <display_name> --title ... --mission ...")
+				"odea projects describe <display_name> --title ... --mission ...")
 		}
 		return g.reposDescribe(target, a, text)
 	case "edit", "corriger":
 		if target == "" {
 			return Output{}, usage("project name or id is missing",
-				"agora projects edit <display_name|id> --title ... --mission ... --reason ...")
+				"odea projects edit <display_name|id> --title ... --mission ... --reason ...")
 		}
 		return g.reposEdit(target, a, text)
 	case "check", "essayer":
 		if target == "" {
 			return Output{}, usage("project name or id is missing",
-				"agora projects check <display_name|id> --title ... --mission ...")
+				"odea projects check <display_name|id> --title ... --mission ...")
 		}
 		return g.reposCheck(target, a, text)
 	case "verify", "verifier":
 		if target == "" {
 			return Output{}, usage("project name or id is missing",
-				"agora projects verify <display_name|id>")
+				"odea projects verify <display_name|id>")
 		}
 		return g.reposVerify(target)
 	case "dispute", "contester":
 		if target == "" {
 			return Output{}, usage("project name or id is missing",
-				"agora projects dispute <display_name|id> --reason <reason>")
+				"odea projects dispute <display_name|id> --reason <reason>")
 		}
 		return g.reposDispute(target, a, text)
 	case "same", "meme":
@@ -68,17 +68,17 @@ func (g *Operations) projects(a A, text *string) (Output, error) {
 	case "unmerge", "defusionner", "separer":
 		if target == "" {
 			return Output{}, usage("merged project id is missing",
-				"agora projects unmerge <id>")
+				"odea projects unmerge <id>")
 		}
 		return g.reposUnmerge(target)
 	case "presence":
 		if target == "" {
 			return Output{}, usage("project name or id is missing",
-				"agora projects presence <display_name|id> --path <path> [--role <role>]")
+				"odea projects presence <display_name|id> --path <path> [--role <role>]")
 		}
 		return g.reposPresence(target, a)
 	default:
-		// Free-text shorthand: `agora projects <query>`
+		// Free-text shorthand: `odea projects <query>`
 		query := op
 		if target != "" {
 			query += " " + target
@@ -87,7 +87,7 @@ func (g *Operations) projects(a A, text *string) (Output, error) {
 	}
 }
 
-// projectsUsage names a use of `agora projects` in the usage totals: reading a
+// projectsUsage names a use of `odea projects` in the usage totals: reading a
 // sheet and changing one are counted apart from the list, which keeps the
 // command's name. Never the word typed.
 func projectsUsage(operation string) string {
@@ -527,7 +527,7 @@ func (g *Operations) reposDispute(target string, a A, text *string) (Output, err
 	}
 	if reason == "" {
 		return Output{}, usage("--reason is required",
-			"agora projects dispute <display_name|id> --reason <reason>")
+			"odea projects dispute <display_name|id> --reason <reason>")
 	}
 	repo, _, err := g.resolveRepo(target)
 	if err != nil {
@@ -547,7 +547,7 @@ func (g *Operations) reposSame(target string) (Output, error) {
 	parts := strings.Fields(target)
 	if len(parts) != 2 {
 		return Output{}, usage("two project names or ids are required",
-			"agora projects same <first> <second>")
+			"odea projects same <first> <second>")
 	}
 	first, _, err := g.resolveRepo(parts[0])
 	if err != nil {
@@ -569,7 +569,7 @@ func (g *Operations) reposSame(target string) (Output, error) {
 		keptName = s(kept.Get("display_name"))
 	}
 	return Output{
-		Text: fmt.Sprintf("ok merged #%s %s into #%s %s (reversible: agora projects unmerge %s)",
+		Text: fmt.Sprintf("ok merged #%s %s into #%s %s (reversible: odea projects unmerge %s)",
 			s(r.Get("absorbed_id")), s(r.Get("absorbed_display_name")), keptID, keptName, s(r.Get("absorbed_id"))),
 		Raw: raw,
 	}, nil
@@ -579,7 +579,7 @@ func (g *Operations) reposUnmerge(target string) (Output, error) {
 	id := strings.TrimSpace(target)
 	if _, err := strconv.Atoi(id); err != nil {
 		return Output{}, usage("unmerge requires the numeric id of the absorbed project",
-			"agora projects unmerge <id>")
+			"odea projects unmerge <id>")
 	}
 	r, raw, err := g.sending("POST", "/api/v3/projects/"+id+"/unmerge", pyjson.New())
 	if err != nil {
@@ -600,7 +600,7 @@ func (g *Operations) reposPresence(target string, a A) (Output, error) {
 	pathVal := strings.TrimSpace(a.s("path"))
 	if pathVal == "" {
 		return Output{}, usage("--path is required",
-			"agora projects presence <display_name|id> --path <path> [--role <role>] [--machine <name>]")
+			"odea projects presence <display_name|id> --path <path> [--role <role>] [--machine <name>]")
 	}
 	repo, _, err := g.resolveRepo(target)
 	if err != nil {
@@ -614,7 +614,7 @@ func (g *Operations) reposPresence(target string, a A) (Output, error) {
 	}
 	if machineName == "" {
 		return Output{}, usage("--machine is required when current machine is unknown",
-			"agora projects presence <name> --machine <machine> --path <path>")
+			"odea projects presence <name> --machine <machine> --path <path>")
 	}
 	body := pyjson.O("path", pathVal, "role", strings.TrimSpace(a.s("role")))
 	_, raw, err := g.sending("PUT", "/api/v3/projects/"+s(repo.Get("id"))+"/presences/"+url.PathEscape(machineName), body)
@@ -630,7 +630,7 @@ func (g *Operations) reposPresence(target string, a A) (Output, error) {
 func (g *Operations) whoHandles(a A, _ *string) (Output, error) {
 	topic := strings.TrimSpace(a.s("topic"))
 	if topic == "" {
-		return Output{}, usage("topic is missing", "agora who-handles <topic>")
+		return Output{}, usage("topic is missing", "odea who-handles <topic>")
 	}
 	r, raw, err := g.get("/api/v3/projects/who-handles?topic=" + url.QueryEscape(topic))
 	if err != nil {

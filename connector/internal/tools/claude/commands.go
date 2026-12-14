@@ -15,7 +15,7 @@ func ResumeCommand(binary, key, text, mode string) []string {
 	return []string{binary, "--resume", key, "-p", text, "--permission-mode", mode, "--output-format", "json"}
 }
 
-// BgResumeCommand: the wake-up of a conversation spawned by Agora as a
+// BgResumeCommand: the wake-up of a conversation spawned by Odea as a
 // background session under the same key (`--bg --resume`, CLI 2.1.292:
 // "continues that session in the background under the same ID, or starts a copy
 // and says so when the session is already running"), with its original name,

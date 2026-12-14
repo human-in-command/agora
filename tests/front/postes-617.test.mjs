@@ -31,7 +31,7 @@ cas('niveau de jauge : seuils pile compris, sans mesure inconnue', () => {
 });
 
 cas('initiales : deux premiers mots, chiffres compris ; un mot seul, ses deux lettres', () => {
-  assert.equal(P.sessionInitials('Expert UX UI Agora'), 'EU');
+  assert.equal(P.sessionInitials('Expert UX UI Odea'), 'EU');
   assert.equal(P.sessionInitials('Lot 617'), 'L6');
   assert.equal(P.sessionInitials('Support INC23 — plateforme'), 'SI');
   assert.equal(P.sessionInitials('cupuk'), 'CU');

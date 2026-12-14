@@ -1,5 +1,5 @@
 // Package apiv3 defines shared wire-level constants, canonical refusal codes,
-// and error envelopes for the Agora HTTP API v3.
+// and error envelopes for the Odea HTTP API v3.
 package apiv3
 
 // Shared length, pagination, and size bounds enforced across the server and

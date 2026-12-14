@@ -1,11 +1,11 @@
-// Package installation carries `agora installer`, `agora enroler` and `agora
+// Package installation carries `odea installer`, `odea enroler` and `agora
 // desinstaller`: detection, confirmation (local page or numbered text),
 // sending back the choices, setting up the three pointers (service, tool
 // hooks, link on the PATH) and removing them.
 //
 // The machine's name, its tools and its folders are asked, pre-ticked; the user
 // unticks, then validates. The rest keeps its default and is set later on
-// Agora's Machines screen: accounts are read, Docker environments left out, and
+// Odea's Machines screen: accounts are read, Docker environments left out, and
 // a repository is approved only if Claude Code already trusts it.
 package installation
 
@@ -25,7 +25,7 @@ const (
 	KindRoot        = "racine"        // a folder where to look for repositories
 	KindAccount     = "compte"        // a provider account
 	KindEnvironment = "environnement" // an environment to exclude (Docker…): ticked = excluded
-	// KindLegacy: a recognized leftover of the old installation of Agora:
+	// KindLegacy: a recognized leftover of the old installation of Odea:
 	// ticked = deleted; never ticked by default.
 	KindLegacy = "ancien"
 	// KindRepository: the checkbox of a repository: ticked, Claude Code and
@@ -38,7 +38,7 @@ const (
 	KindTrustedRoot = "racine_confiance"
 )
 
-// Item: a line of the confirmation. `Key` is what goes to Agora (tool
+// Item: a line of the confirmation. `Key` is what goes to Odea (tool
 // name, path, account key): that of an account is never shown (`Secret`),
 // the page and the text only see its label.
 type Item struct {
@@ -63,15 +63,15 @@ type Detection struct {
 	Enrolled    bool     `json:"enrolee"`
 	Items       []Item   `json:"elements"`
 	Notes       []string `json:"notes,omitempty"`
-	// KnownTools: when no tool was found, the names of those Agora connects.
+	// KnownTools: when no tool was found, the names of those Odea connects.
 	KnownTools []string `json:"outils_connus,omitempty"`
-	// Approved: the repositories Agora will approve because Claude Code already
+	// Approved: the repositories Odea will approve because Claude Code already
 	// trusts them. They are not asked, so the page and the text say them.
 	Approved []string `json:"approuves,omitempty"`
 	// legacy: the recognized old installation; element `ancien:<i>` is its
 	// i-th element.
 	legacy *LegacyInstall
-	// Verification: the check of the machine name with Agora before
+	// Verification: the check of the machine name with Odea before
 	// validation; nil: no code.
 	Verification *NameCheck `json:"verification,omitempty"`
 	verify       func(name string) *NameCheck
@@ -105,7 +105,7 @@ func (d *Detection) Item(id string) *Item {
 	return nil
 }
 
-// nameTaken: why this name, asked again to Agora, cannot be enrolled; empty when
+// nameTaken: why this name, asked again to Odea, cannot be enrolled; empty when
 // it can.
 func (d *Detection) nameTaken(name string) string {
 	if d.Enrolled || d.verify == nil {
@@ -217,7 +217,7 @@ func ChoicesBody(d *Detection, dc Decisions) map[string]map[string]string {
 				out["racines"][e.Key] = "exclu"
 			}
 		case KindRepository:
-			// B: only what changes Agora's state — ticked (unless it was by
+			// B: only what changes Odea's state — ticked (unless it was by
 			// its trusted root), or unticked while it was ticked; a never
 			// ticked repository left as is stays without a box (a trusted
 			// root will approve it).
@@ -252,8 +252,8 @@ func choicesRequest(body map[string]map[string]string) map[string]map[string]str
 
 var titles = map[string]string{
 	KindTool:   "Tools to connect",
-	KindRoot:   "Folders where Agora looks for your projects",
-	KindLegacy: "Legacy Agora installation (check to remove)",
+	KindRoot:   "Folders where Odea looks for your projects",
+	KindLegacy: "Legacy Odea installation (check to remove)",
 }
 
 // kindOrder: the kinds asked, on the page (its `ordre`) as in text. The others
@@ -275,7 +275,7 @@ func List(d *Detection, dc Decisions) string {
 		}
 	}
 	if len(d.KnownTools) > 0 {
-		fmt.Fprintf(&b, "  ! no tool found; Agora connects %s: install one, it shows up in Agora within a minute\n", strings.Join(d.KnownTools, ", "))
+		_, _ = fmt.Fprintf(&b, "  ! no tool found; Odea connects %s: install one, it shows up in Odea within a minute\n", strings.Join(d.KnownTools, ", "))
 	}
 	for _, n := range d.Notes {
 		fmt.Fprintf(&b, "  note : %s\n", n)
@@ -304,12 +304,12 @@ func List(d *Detection, dc Decisions) string {
 		}
 	}
 	if n := len(d.Approved); n > 0 {
-		fmt.Fprintf(&b, "\n%d project(s) already approved in Claude Code will be approved in Agora too; you can remove them on the Machines screen:\n", n)
+		_, _ = fmt.Fprintf(&b, "\n%d project(s) already approved in Claude Code will be approved in Odea too; you can remove them on the Machines screen:\n", n)
 		for _, p := range d.Approved {
 			fmt.Fprintf(&b, "  %s\n", p)
 		}
 	}
-	b.WriteString("\nEverything else is set later in Agora, on the Machines screen.\n")
+	b.WriteString("\nEverything else is set later in Odea, on the Machines screen.\n")
 	return b.String()
 }
 
@@ -328,10 +328,10 @@ func Order(d *Detection) []Item {
 
 var reNumbers = regexp.MustCompile(`^[0-9 ,]+$`)
 
-// reMachine: the name of a machine for Agora (the server's `RE_MACHINE`).
+// reMachine: the name of a machine for Odea (the server's `RE_MACHINE`).
 var reMachine = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
-// ValidMachineName: reMachine, and not `agora` — `<name>@agora` is a human's
+// ValidMachineName: reMachine, and not `odea` — `<name>@agora` is a human's
 // address, no machine masks it (the server's `RE_MACHINE` refuses likewise).
 func ValidMachineName(name string) bool { return reMachine.MatchString(name) && name != "agora" }
 

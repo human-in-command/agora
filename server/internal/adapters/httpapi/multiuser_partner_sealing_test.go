@@ -205,7 +205,7 @@ func TestMultiUserPartnerSealingAndSSEIsolationPG17(t *testing.T) {
 		t.Fatalf("insert owner ui session: %v", err)
 	}
 	ownerHeaders := map[string]string{
-		"Cookie":            fmt.Sprintf("agora_interface=%s", ownerToken),
+		"Cookie":            fmt.Sprintf("odea_interface=%s", ownerToken),
 		"X-Agora-Interface": "1",
 	}
 
@@ -381,13 +381,13 @@ func TestMultiUserPartnerSealingAndSSEIsolationPG17(t *testing.T) {
 	}
 	var partnerCookie string
 	for _, c := range accResp.Cookies() {
-		if c.Name == "agora_interface" && c.Value != "" {
+		if c.Name == "odea_interface" && c.Value != "" {
 			partnerCookie = c.Value
 			break
 		}
 	}
 	if partnerCookie == "" {
-		t.Fatalf("expected agora_interface cookie on invitation accept; cookies=%v body=%s", accResp.Cookies(), accRaw)
+		t.Fatalf("expected odea_interface cookie on invitation accept; cookies=%v body=%s", accResp.Cookies(), accRaw)
 	}
 	partnerUserMap, _ := accBody["user"].(map[string]any)
 	partnerUserID := int64(partnerUserMap["id"].(float64))
@@ -395,7 +395,7 @@ func TestMultiUserPartnerSealingAndSSEIsolationPG17(t *testing.T) {
 		t.Fatalf("unexpected partner user id=%d (owner=%d)", partnerUserID, owner.ID)
 	}
 	partnerHeaders := map[string]string{
-		"Cookie":            fmt.Sprintf("agora_interface=%s", partnerCookie),
+		"Cookie":            fmt.Sprintf("odea_interface=%s", partnerCookie),
 		"X-Agora-Interface": "1",
 	}
 
@@ -406,7 +406,7 @@ func TestMultiUserPartnerSealingAndSSEIsolationPG17(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new sse request: %v", err)
 	}
-	sseReq.Header.Set("Cookie", fmt.Sprintf("agora_interface=%s", partnerCookie))
+	sseReq.Header.Set("Cookie", fmt.Sprintf("odea_interface=%s", partnerCookie))
 	sseResp, err := http.DefaultClient.Do(sseReq)
 	if err != nil {
 		t.Fatalf("open sse stream: %v", err)
@@ -503,8 +503,8 @@ func TestMultiUserPartnerSealingAndSSEIsolationPG17(t *testing.T) {
 		if !ok {
 			t.Fatal("SSE stream closed before shared team message frame arrived")
 		}
-		if f.event != "agora.change" {
-			t.Fatalf("SSE event = %q, want agora.change", f.event)
+		if f.event != "odea.change" {
+			t.Fatalf("SSE event = %q, want odea.change", f.event)
 		}
 		var env map[string]any
 		if err := json.Unmarshal([]byte(f.data), &env); err != nil {

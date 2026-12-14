@@ -94,24 +94,24 @@ func setupW3Harness(t *testing.T) *w3Harness {
 	workerSvc := app.NewWorkerService(tx, workerRepo, bus, eph, clk, logger, app.DefaultWorkerConfig())
 
 	handler := httpapi.NewRouter(httpapi.Dependencies{
-		Version:       "test-w3",
-		Clock:         clk,
-		Logger:        logger,
-		DB:            pool,
-		Auth:          authSvc,
-		Enrollment:    enrSvc,
-		Machines:      machSvc,
-		Sessions:      sessSvc,
-		Messaging:     msgSvc,
-		Content:       contentSvc,
-		Orchestration: orchSvc,
+		Version:          "test-w3",
+		Clock:            clk,
+		Logger:           logger,
+		DB:               pool,
+		Auth:             authSvc,
+		Enrollment:       enrSvc,
+		Machines:         machSvc,
+		Sessions:         sessSvc,
+		Messaging:        msgSvc,
+		Content:          contentSvc,
+		Orchestration:    orchSvc,
 		Projects:         app.NewProjectsService(tx, postgres.NewProjectsRepo(pool), clk),
 		UI:               uiSvc,
 		Conduct:          conductRepo,
 		CommandUsage:     postgres.NewCommandUsageRepo(pool),
 		PublicAgentNames: msgRepo,
 		EventBus:         bus,
-		Ephemeral:     eph,
+		Ephemeral:        eph,
 	})
 	srv := httptest.NewServer(handler)
 	t.Cleanup(func() {
@@ -132,7 +132,7 @@ func setupW3Harness(t *testing.T) *w3Harness {
 	}
 	var cookieHeader string
 	for _, c := range setupResp.Cookies() {
-		if strings.Contains(c.Name, "agora_interface") {
+		if strings.Contains(c.Name, "odea_interface") {
 			cookieHeader = c.Name + "=" + c.Value
 		}
 	}

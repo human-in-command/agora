@@ -1,6 +1,6 @@
 /*
- * Agora v2 — the user's interface, network-palette.js:
- * scene color palette read from `--scene-*` CSS tokens in `agora.css` (with Halo dark
+ * Odea v2 — the user's interface, network-palette.js:
+ * scene color palette read from `--scene-*` CSS tokens in `odea.css` (with Halo dark
  * fallbacks in `SCENE_FOLD`), repository/agent/human/guest/thread color resolvers, shared
  * scene constants (`SLOT_COLORS`, `HALO_K`, `STATE_THREAD`, `LINK_OP`, `REDUCED`), and
  * integer formatting (`fmtNum`).
@@ -21,9 +21,9 @@ export const HALO_K = 1.75; // halo radius of a ball, in radii
 // -- the scene palette, read from CSS tokens -----------------------------------------------
 //
 // No more hard-coded scene color: like the rest of the theme, the scene reads its colors in
-// agora.css (`--scene-*`, one set per theme: `:root` for Halo dark, `[data-theme="clair"]`
+// odea.css (`--scene-*`, one set per theme: `:root` for Halo dark, `[data-theme="clair"]`
 // for Halo light). Lazy read, kept until the theme changes (`forgetPalette`, on
-// `agora:theme`). Fallback of each token: the Halo dark value, so that a missing sheet does
+// `odea:theme`). Fallback of each token: the Halo dark value, so that a missing sheet does
 // not leave the scene without color.
 const SCENE_FOLD = {
   fond: '#03050b', brume: '0.0011',

@@ -14,7 +14,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// `agora joindre <fil> <chemin> [--nom <nom>] [+ message]`. Neither server
+// `odea joindre <fil> <chemin> [--nom <nom>] [+ message]`. Neither server
 // nor socket: the deposit and the call are injected functions; the file is
 // read in a test folder. The contract with the server
 // (`testdata/contrat_joindre.json`) is also read by test_joindre_516.py.
@@ -142,7 +142,7 @@ func TestAttachGivenName(t *testing.T) {
 	}
 }
 
-// An Agora refusal on the deposit comes back as is; the text does not leave.
+// An Odea refusal on the deposit comes back as is; the text does not leave.
 func TestAttachDepositRefusal(t *testing.T) {
 	c := attachContract(t)
 	path := testFilePath(t, "notes.png", "du texte")
@@ -169,7 +169,7 @@ func TestAttachTextRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	if s.Code != grammar.REFUSAL || !strings.Contains(s.Text, "ok attachment #13") ||
-		!strings.Contains(s.Text, "refusal not_received") || !strings.Contains(s.Text, "agora read 88 --new") {
+		!strings.Contains(s.Text, "refusal not_received") || !strings.Contains(s.Text, "odea read 88 --new") {
 		t.Errorf("%d %s", s.Code, s.Text)
 	}
 }

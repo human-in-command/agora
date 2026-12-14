@@ -1,13 +1,13 @@
-// The Agora service worker: make the interface installable and keep its shell available
+// The Odea service worker: make the interface installable and keep its shell available
 // offline. It is served at /sw.js, at the root, so that its scope (/) covers every screen
 // path (/, /fils/118…). The old one (/v2/ui/sw.js, scope /v2/ui/) removes itself: see
 // sw-removal.js.
 //
 // Strategies, simple and readable:
-// - the static shell (page, agora.css, the css/ stylesheets, the js/ modules): cache-first;
+// - the static shell (page, odea.css, the css/ stylesheets, the js/ modules): cache-first;
 // - the heavy vendor libraries (3D, KaTeX, Mermaid: frozen, see PROVENANCE.md in the vendor/
 //   folders): a separate cache that does not follow front versions;
-// - invalidation: GET /api/v3/ui/version, which changes when index.html, agora.css or a js/
+// - invalidation: GET /api/v3/ui/version, which changes when index.html, odea.css or a js/
 //   module changes. The version is read once per navigation: the promise is set at
 //   navigation time and shared by all subresources of the load, so there is one round trip,
 //   not one per served file. When it changes, the old cache is dropped and the shell is
@@ -24,7 +24,7 @@
 
 // Prefix distinct from the old SW (agora-shell): its removal empties its own cache without
 // touching this one.
-const PREFIX = 'agora-racine';
+const PREFIX = 'odea-racine';
 const PAGE = '/';  // the page, the same for every screen path
 // The ES modules of the interface: the closed MODULES list of routes/ui.py, copied here. A
 // module added there must be added here, otherwise it is missing offline.
@@ -55,8 +55,8 @@ const MODULES = ['app.js', 'app-auth.js', 'app-chrome.js', 'core.js', 'core-dom.
   'repositories-governance.js', 'repositories-forms.js', 'repositories-pure.js', 'context-filter.js', 'context-filter-pure.js', 'subscriptions.js', 'subscriptions-drawer.js', 'subscriptions-view-pure.js',
   'i18n.js', 'i18n-pure.js', 'formats-pure.js',
   'state.js', 'poll.js', 'poll-pure.js', 'sse.js', 'sse-pure.js'];
-const SHELL = [PAGE, '/static/agora.css', '/static/icons/icon-64.png?v=3', ...MODULES.map((m) => '/static/js/' + m)];
-// The stylesheets split out of agora.css (static/css/) are not copied here: the front
+const SHELL = [PAGE, '/static/odea.css', '/static/icons/icon-64.png?v=3', ...MODULES.map((m) => '/static/js/' + m)];
+// The stylesheets split out of odea.css (static/css/) are not copied here: the front
 // version carries their list (`feuilles`), read at each navigation. An added stylesheet
 // changes the version, and the shell is precached again with it. Every /static/css/*.css
 // goes through the shell.
@@ -68,7 +68,7 @@ let readSheets = [];
 // changes: activation then empties the old cache, and the vendor files are loaded again on
 // first use.
 const VENDOR_VERSION = 1;
-const VENDOR_PREFIX = 'agora-vendor';
+const VENDOR_PREFIX = 'odea-vendor';
 const CACHE_VENDOR = VENDOR_PREFIX + '-' + VENDOR_VERSION;
 const VENDOR = ['/static/vendor/agora-3d.js',
                 '/static/vendor/katex/katex.min.css',
@@ -88,7 +88,7 @@ const under = (filePath, p) => filePath === p || filePath.startsWith(p + '/');
 const STATIC = new Set([...SHELL, ...VENDOR]);
 
 // The name of the current cache, in memory: the browser can stop the SW and restart it,
-// which resets the variable. It then falls back to the only existing agora-racine-* cache
+// which resets the variable. It then falls back to the only existing odea-racine-* cache
 // (the purge leaves just one).
 let myCache = null;
 // The front version, read once per navigation: the promise is set at navigation time (set
@@ -199,7 +199,9 @@ self.addEventListener('activate', (event) => {
     for (const key of await caches.keys())
       if ((key.startsWith(PREFIX) && key !== name)
           || (key.startsWith(VENDOR_PREFIX) && key !== CACHE_VENDOR)
-          || key.startsWith('agora-shell'))
+          || key.startsWith('agora-shell')
+          || key.startsWith('agora-racine')
+          || key.startsWith('agora-vendor'))
         await caches.delete(key);  // agora-shell: the cache of the old SW
     await self.clients.claim();
   })());

@@ -46,7 +46,7 @@ test('isDeckCarrierBubble hides legacy carrier messages whose attachment is in a
   assert.equal(isDeckCarrierBubble(makeCarrier(2, 'b.png', true, { content: '' })), true);
   assert.equal(
     isDeckCarrierBubble(makeCarrier(3, 'c.png', true, {
-      content: '1 pièce jointe : c.png (12 Ko, image/png) — `agora piece 10 30`',
+      content: '1 pièce jointe : c.png (12 Ko, image/png) — `odea piece 10 30`',
     })),
     true,
   );

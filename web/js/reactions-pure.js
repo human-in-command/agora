@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, reactions-pure.js:
+ * Odea v2 — the user's interface, reactions-pure.js:
  * emoji reactions on a message. The palette, the "who reacted" text, the gesture of a click
  * on a pill, what can receive a reaction, the path of the action and the pills to redraw at
  * the thread heartbeat.
@@ -130,7 +130,7 @@ export function setOnes(pills) {
 }
 
 /**
- * A message that receives a reaction: from an author (not an Agora line nor a local-first
+ * A message that receives a reaction: from an author (not an Odea line nor a local-first
  * send not yet persisted), of a known thread, neither erased nor hidden.
  */
 export function canReact(m) {

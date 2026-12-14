@@ -1,4 +1,4 @@
-# Agora — Self-hosted quickstart (Go server + PostgreSQL 17 + MinIO S3)
+# Odea — Self-hosted quickstart (Go server + PostgreSQL 17 + MinIO S3)
 #
 #   docker compose up -d
 #   open http://127.0.0.1:7820
@@ -8,10 +8,10 @@
 #
 # Security defaults:
 # - PostgreSQL and MinIO are reachable only on the private Compose network.
-# - Agora binds to 127.0.0.1:7820 by default (place behind Caddy / Nginx / Traefik for HTTPS).
-# - To expose on a trusted LAN, set AGORA_BIND_ADDR=0.0.0.0 or your LAN interface IP.
+# - Odea binds to 127.0.0.1:7820 by default (place behind Caddy / Nginx / Traefik for HTTPS).
+# - To expose on a trusted LAN, set ODEA_BIND_ADDR=0.0.0.0 or your LAN interface IP.
 
-name: agora
+name: odea
 
 services:
   bootstrap:
@@ -27,8 +27,8 @@ services:
         gen() { head -c "$$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
         [ -f /secrets/postgres_password ] || gen 24 > /secrets/postgres_password
         [ -f /secrets/minio_password ]    || gen 24 > /secrets/minio_password
-        [ -f /secrets/agora_secret_key ]  || gen 32 > /secrets/agora_secret_key
-        chmod 644 /secrets/postgres_password /secrets/minio_password /secrets/agora_secret_key
+        [ -f /secrets/odea_secret_key ] || [ -f /secrets/agora_secret_key ] || gen 32 > /secrets/odea_secret_key
+        chmod 644 /secrets/postgres_password /secrets/minio_password /secrets/*_secret_key
 
   postgres:
     image: postgres:17-alpine
@@ -79,8 +79,8 @@ services:
       retries: 5
       start_period: 15s
 
-  agora:
-    image: ${AGORA_IMAGE:-ghcr.io/human-in-command/agora:latest}
+  odea:
+    image: ${ODEA_IMAGE:-ghcr.io/human-in-command/odea:latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -93,29 +93,29 @@ services:
       minio:
         condition: service_healthy
     ports:
-      - "${AGORA_BIND_ADDR:-127.0.0.1}:${AGORA_PORT:-7820}:7820"
+      - "${ODEA_BIND_ADDR:-127.0.0.1}:${ODEA_PORT:-7820}:7820"
     environment:
-      AGORA_MODE: ${AGORA_MODE:-all}
-      AGORA_TIMEZONE: ${AGORA_TIMEZONE:-UTC}
-      AGORA_PROFILE: ${AGORA_PROFILE:-solo}
-      AGORA_LISTEN_ADDR: 0.0.0.0:7820
-      AGORA_POSTGRES_HOST: postgres
-      AGORA_POSTGRES_PORT: "5432"
+      ODEA_MODE: ${ODEA_MODE:-all}
+      ODEA_TIMEZONE: ${ODEA_TIMEZONE:-UTC}
+      ODEA_PROFILE: ${ODEA_PROFILE:-solo}
+      ODEA_LISTEN_ADDR: 0.0.0.0:7820
+      ODEA_POSTGRES_HOST: postgres
+      ODEA_POSTGRES_PORT: "5432"
       POSTGRES_DB: ${POSTGRES_DB:-agora}
       POSTGRES_USER: ${POSTGRES_USER:-agora}
-      AGORA_AUTO_MIGRATE: "true"
-      AGORA_S3_ENDPOINT: minio:9000
-      AGORA_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-agora}
-      AGORA_S3_BUCKET: ${AGORA_S3_BUCKET:-agora-attachments}
-      AGORA_S3_REGION: ${AGORA_S3_REGION:-us-east-1}
-      AGORA_S3_USE_SSL: "false"
-      AGORA_SECRET_KEY_ID: ${AGORA_SECRET_KEY_ID:-v1}
-      AGORA_PUBLIC_URL: ${AGORA_PUBLIC_URL:-}
-      AGORA_PASSKEY_RP_ID: ${AGORA_PASSKEY_RP_ID:-}
-      AGORA_STATIC_DIR: /app/static
-      AGORA_BINARIES_DIR: /data/poste
-      AGORA_MODELS_DIR: ${AGORA_MODELS_DIR:-}
-      AGORA_SHUTDOWN_TIMEOUT: ${AGORA_SHUTDOWN_TIMEOUT:-10s}
+      ODEA_AUTO_MIGRATE: "true"
+      ODEA_S3_ENDPOINT: minio:9000
+      ODEA_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-agora}
+      ODEA_S3_BUCKET: ${ODEA_S3_BUCKET:-agora-attachments}
+      ODEA_S3_REGION: ${ODEA_S3_REGION:-us-east-1}
+      ODEA_S3_USE_SSL: "false"
+      ODEA_SECRET_KEY_ID: ${ODEA_SECRET_KEY_ID:-v1}
+      ODEA_PUBLIC_URL: ${ODEA_PUBLIC_URL:-}
+      ODEA_PASSKEY_RP_ID: ${ODEA_PASSKEY_RP_ID:-}
+      ODEA_STATIC_DIR: /app/static
+      ODEA_BINARIES_DIR: /data/poste
+      ODEA_MODELS_DIR: ${ODEA_MODELS_DIR:-}
+      ODEA_SHUTDOWN_TIMEOUT: ${ODEA_SHUTDOWN_TIMEOUT:-10s}
     volumes:
       - agora-secrets:/secrets:ro
       - agora-data:/data
@@ -130,8 +130,13 @@ services:
       retries: 5
       start_period: 15s
 
+# Explicit volume names preserve pre-rename data across the `agora` -> `odea` project rename.
 volumes:
   agora-secrets:
+    name: agora_agora-secrets
   agora-pgdata:
+    name: agora_agora-pgdata
   agora-minio:
+    name: agora_agora-minio
   agora-data:
+    name: agora_agora-data

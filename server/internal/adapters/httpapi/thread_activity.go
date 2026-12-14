@@ -612,4 +612,3 @@ func (rt *Router) visibleWorkingThreadsJSON(ctx context.Context, actor domain.Ac
 	}
 	return out
 }
-

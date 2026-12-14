@@ -1,5 +1,5 @@
 // The exchanged objects, field by field with the Python: the types carried
-// by the contract between the connector, the adapters and Agora.
+// by the contract between the connector, the adapters and Odea.
 package contract
 
 import "time"
@@ -13,7 +13,7 @@ type Installation struct {
 	Compatibility Compatibility
 }
 
-// SessionRef: what Agora or the hook shim gives to find a session again
+// SessionRef: what Odea or the hook shim gives to find a session again
 // (`session_id`, `session_key`, `pid`, `agent_type`). SessionID and PID are
 // always integers in all the sites that build a SessionRef (never a string):
 // `*int64`/`*int`, nil standing for absent — no `Avec*` flag, nil already
@@ -66,7 +66,7 @@ const (
 	FailureState     = "failed"
 )
 
-// Launch: what Agora asks to spawn.
+// Launch: what Odea asks to spawn.
 type Launch struct {
 	Folder      string
 	Name        string
@@ -82,7 +82,7 @@ type Launch struct {
 	Args          []string
 	Binary        string
 	// Model: the model requested at spawn, in the tool's dialect — already
-	// validated against its catalogue by Agora and checked again by the
+	// validated against its catalogue by Odea and checked again by the
 	// connector. Empty: the tool's default.
 	Model string
 	// Reasoning: the requested reasoning level (that of the session a
@@ -90,9 +90,9 @@ type Launch struct {
 	// ZCode sets it with the model (its engine requires it); a tool that has
 	// none ignores it.
 	Reasoning string
-	// Isolation: "worktree" when Agora asked for `--isolation worktree`;
+	// Isolation: "worktree" when Odea asked for `--isolation worktree`;
 	// empty: none, the session starts on the repository (the default).
-	// Specific to claude-code; another tool ignores it (Agora refuses the
+	// Specific to claude-code; another tool ignores it (Odea refuses the
 	// option for them).
 	Isolation string
 	// Thread, BriefMsg: the origin thread of the spawn (0: none, a successor)
@@ -101,10 +101,10 @@ type Launch struct {
 	Thread   int64
 	BriefMsg int64
 	// Action: the number of the spawn action; the session carries it at its
-	// declaration, Agora attaches it as soon as it is declared. 0: unknown.
+	// declaration, Odea attaches it as soon as it is declared. 0: unknown.
 	Action int64
 	// Provider, AccountKey, AccountType: the provider and account selected by
-	// Agora for this launch (empty when not specified by the server).
+	// Odea for this launch (empty when not specified by the server).
 	Provider    string
 	AccountKey  string
 	AccountType string
@@ -225,12 +225,12 @@ type Signal struct {
 }
 
 // PermissionRequest: a permission the tool is waiting for, as the hook shim
-// passes it to the machine's service, then the service to Agora (`PUT
+// passes it to the machine's service, then the service to Odea (`PUT
 // /api/v3/connector/permissions`). `Input`: the tool's input (JSON), 64 KiB at most
 // — cut beyond (`InputTruncated`), the fingerprint remaining that of the whole
 // input.
 type PermissionRequest struct {
-	Tool           string // Agora's tool (claude-code)
+	Tool           string // Odea's tool (claude-code)
 	Key            string // the tool's session key
 	RequestID      string
 	ToolName       string // Bash, Edit…
@@ -309,7 +309,7 @@ type Delivery interface {
 	Refresh(sig Signal)
 	// Detail: how it is delivered, one line without secret.
 	Detail() string
-	// SessionID: the Agora number of the session (0: unknown).
+	// SessionID: the Odea number of the session (0: unknown).
 	SessionID() int64
 	Close() error
 }
@@ -328,7 +328,7 @@ type CurrentTurn interface {
 
 // BlockableDelivery: optional, delivery can be blocked by a permanent
 // refusal of a guard. Blockage returns the reason, "" if nothing blocks; the
-// stream says it to Agora (field `bloque`).
+// stream says it to Odea (field `bloque`).
 type BlockableDelivery interface {
 	Blockage() string
 }

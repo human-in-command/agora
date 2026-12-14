@@ -1,12 +1,12 @@
 /*
- * Agora v2 — attachments-pure.js: the attachments of a thread. What the interface checks before
+ * Odea v2 — attachments-pure.js: the attachments of a thread. What the interface checks before
  * sending (type announced by the browser, size), the name of a pasted capture, the readable
  * size, the rendering of an attachment and its routes. The server remains the judge: it
  * reads the type from the content (domain/attachments.py). The ZIP archive, which an Office file
- * also is; Agora never opens it. No imports, neither DOM nor network: testable by node alone
+ * also is; Odea never opens it. No imports, neither DOM nor network: testable by node alone
  * (tests/front/pieces.test.mjs).
  *
- * The line of the carrier message intended for agents ("1 attachment: … — `agora piece F
+ * The line of the carrier message intended for agents ("1 attachment: … — `odea piece F
  * P`", domain/attachments.texte_porteur) is read here, so as not to show it to the human; the
  * screen says "image" or "file".
  *
@@ -61,7 +61,7 @@ function advertisedArchive(type) { return ZIP_ADVERTISED.has(type) || OFFICE_ADV
  * The `accept` attribute of the file selector: empty, any file is offered.
  */
 export const ACCEPT = '';
-/** The cap of an attachment (pieces.taille_max of agora.yaml, 100 MB). */
+/** The cap of an attachment (pieces.taille_max of odea.yaml, 100 MB). */
 export const SIZE_MAX = 100 * 1024 * 1024;
 const SHORT_KEY = {
   'application/zip': 'pieces.type_zip',
@@ -349,10 +349,10 @@ export const SEEN_FILES = 6;
 // -- the agents' line of a carrier message
 // ----------------------------------------------------
 
-// "1 pièce jointe : <name> ([archive ZIP, ]<size>, <type>) — `agora piece <thread>
-// <attachment>`" (legacy FR) or "1 attachment: <name> (<size>, <type>)[ — `agora piece T P`]" (EN).
-const CARRIER = /^(?:1 pièce jointe :|1 attachment:) (.+) \((?:(?:archive ZIP|ZIP archive), )?([^()]+?), ([^,()\s]+)\) — `agora piece (\d+) (\d+)`$/;
-const CARRIER_EN = /^1 attachment:\s+(.+?)\s+\((?:ZIP archive, )?([^()]+?),\s*([^,()\s]+)\)(?:\s+—\s+`agora (?:piece|attachment) (\d+) (\d+)`)?$/;
+// "1 pièce jointe : <name> ([archive ZIP, ]<size>, <type>) — `odea piece <thread>
+// <attachment>`" (legacy FR) or "1 attachment: <name> (<size>, <type>)[ — `odea piece T P`]" (EN).
+const CARRIER = /^(?:1 pièce jointe :|1 attachment:) (.+) \((?:(?:archive ZIP|ZIP archive), )?([^()]+?), ([^,()\s]+)\) — `odea piece (\d+) (\d+)`$/;
+const CARRIER_EN = /^1 attachment:\s+(.+?)\s+\((?:ZIP archive, )?([^()]+?),\s*([^,()\s]+)\)(?:\s+—\s+`(?:odea|agora) (?:piece|attachment) (\d+) (\d+)`)?$/;
 // The same, cut by the limit of an excerpt (For You, 200 characters).
 const CARRIER_CUT = /^(?:1 pièce jointe :|1 attachment:)\s+(.+?)\s+\((?:(?:archive ZIP|ZIP archive), )?([^()]+?),\s*([^,()\s]+)\)(?:\s+— .*)?$/;
 

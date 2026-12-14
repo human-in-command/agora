@@ -40,7 +40,7 @@ func TestDeclareLaunched(t *testing.T) {
 	}
 }
 
-// The number of the spawn action leaves in the declaration — Agora attaches
+// The number of the spawn action leaves in the declaration — Odea attaches
 // the session as soon as it is declared.
 func TestDeclareLaunchedAction(t *testing.T) {
 	a, j := trialWelcome(t, &fakeTool{name: "cursor-agent"})

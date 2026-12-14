@@ -8,7 +8,7 @@ import (
 	"agora/server/internal/domain"
 )
 
-// resolveTextRefs scans rendered texts for candidate Agora references and resolves
+// resolveTextRefs scans rendered texts for candidate Odea references and resolves
 // all visible targets in a single batched SQL query scoped by userSeesThreadSQL on
 // each target's owning thread. Anything unknown or belonging to an invisible thread
 // is omitted — never leaked.

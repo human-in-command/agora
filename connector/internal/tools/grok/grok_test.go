@@ -273,12 +273,12 @@ func TestHardenedEnvOverridesUserAndBase(t *testing.T) {
 
 // fakeTurn implements currentTurn for pure lifecycle tests.
 type fakeTurn struct {
-	done   chan struct{}
-	output string
-	errs   string
-	err    error
+	done    chan struct{}
+	output  string
+	errs    string
+	err     error
 	stopped bool
-	mu     sync.Mutex
+	mu      sync.Mutex
 }
 
 func newFakeTurn(output, errs string, err error) *fakeTurn {
@@ -448,7 +448,7 @@ func TestAgentLifecycleLaunchDeliverRateLimitTerminate(t *testing.T) {
 			return ft, nil
 		},
 		declare: func(sig contract.Signal) (contract.Declared, error) {
-			return contract.Declared{SessionID: 42, Code: "grok1", Welcome: "Welcome to Agora"}, nil
+			return contract.Declared{SessionID: 42, Code: "grok1", Welcome: "Welcome to Odea"}, nil
 		},
 	}
 

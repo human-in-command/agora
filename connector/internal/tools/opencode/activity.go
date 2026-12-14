@@ -130,7 +130,7 @@ func (a *Agent) ReadTokensCondition(s *contract.LocalSession) string { return a.
 
 // ReadContext: contract.ReadsContext — the fill level after the last step,
 // against the window the catalog gives for the served model (0: unknown, the
-// gauge takes the one Agora declares).
+// gauge takes the one Odea declares).
 func (a *Agent) ReadContext(s *contract.LocalSession) (*contract.Context, error) {
 	a.mu.Lock()
 	c := a.convs[s.Key]

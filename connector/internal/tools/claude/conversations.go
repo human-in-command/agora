@@ -38,7 +38,7 @@ const (
 	failurePauseMin  = 30 * time.Second
 	failurePauseMax  = 10 * time.Minute
 	forgetAfter      = 7 * 24 * time.Hour
-	resumeHeader     = "Agora messages received while you were idle (reply in their thread):"
+	resumeHeader     = "Odea messages received while you were idle (reply in their thread):"
 )
 
 // nextFailurePause (pure): exponential backoff between failed wake-ups
@@ -81,7 +81,7 @@ type launchedConversation struct {
 	Output     string            `json:"output,omitempty"`
 	Terminated bool              `json:"terminated,omitempty"`
 	LaunchedAt float64           `json:"launched_at"`
-	// What it takes to wake as a background session a conversation spawned by Agora
+	// What it takes to wake as a background session a conversation spawned by Odea
 	// (set by Start; for an older entry, re-read from
 	// ~/.claude/jobs/<job>/state.json).
 	Name          string `json:"name,omitempty"`
@@ -105,7 +105,7 @@ type launchedConversation struct {
 	failingSince time.Time
 	seenSince    time.Time // messages are waiting, seen by this connector since
 	turnAt       time.Time // the start of the resume turn in progress
-	// (D): the processes (pid → start) that carried the conversation when Agora
+	// (D): the processes (pid → start) that carried the conversation when Odea
 	// ended it — never taken for a resume.
 	endPIDs map[int]string
 }
@@ -183,7 +183,7 @@ func (c *Claude) launchedByKey(key string) *launchedConversation {
 	return c.byKey(key)
 }
 
-// terminateConversation: the session was ended by Agora (claude stop): the
+// terminateConversation: the session was ended by Odea (claude stop): the
 // conversation leaves the wake-ups, its waiting messages are discarded, and it is
 // forgotten after 7 days. Finish has already marked it (markJobEnd) and only
 // calls it for a new end.
@@ -201,7 +201,7 @@ func (c *Claude) terminateConversation(job string) {
 	c.erase(key)
 }
 
-// markJobEnd: the conversation of this job is ended by Agora — marked in the
+// markJobEnd: the conversation of this job is ended by Odea — marked in the
 // table (persisted) even before `claude stop`, which the wake-up re-checks just
 // before starting. Returns the cancel function (a failed stop) and whether the
 // end is new (not already marked).
@@ -225,7 +225,7 @@ func (c *Claude) markJobEnd(job string) (cancel func(), fresh bool) {
 	}, true
 }
 
-// finishedBeforeWake: was the conversation ended by Agora since piloter saw it
+// finishedBeforeWake: was the conversation ended by Odea since piloter saw it
 // alive? Then its current messages are discarded (as effacer does at the end) and
 // the wake-up does not happen.
 func (c *Claude) finishedBeforeWake(r *launchedConversation, step string) bool {
@@ -233,7 +233,7 @@ func (c *Claude) finishedBeforeWake(r *launchedConversation, step string) bool {
 		return false
 	}
 	_ = os.RemoveAll(c.inProgressFolder(r.Key))
-	c.journal("conversation %s ended by Agora during wake-up (%s): no wake-up, messages discarded", r.Key, step)
+	c.journal("conversation %s ended by Odea during wake-up (%s): no wake-up, messages discarded", r.Key, step)
 	return true
 }
 

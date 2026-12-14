@@ -174,7 +174,7 @@ test('localizeServerText translates known server strings in FR and EN and preser
     assert.equal(I.localizeServerText('Custom server message'), 'Custom server message');
     for (const reason of ['adapter gemini does not implement compacter() : no on-demand compaction known',
       'l\'adaptateur google n\'implémente pas lister_modeles()']) {
-      assert.equal(I.localizeServerText(reason), 'Agora ne sait pas le faire avec cet outil');
+      assert.equal(I.localizeServerText(reason), 'Odea ne sait pas le faire avec cet outil');
     }
     assert.equal(I.localizeServerText('not declared'), 'non déclaré par le connecteur');
 
@@ -230,7 +230,7 @@ test('formatApiError localizes 409 session_ended in FR and EN without leaking CL
     body: {
       error: 'session_ended',
       why: 'Session helper@host-a#ab12c has ended.',
-      what_to_do: 'Pick a live session of this agent with `agora pulse`.',
+      what_to_do: 'Pick a live session of this agent with `odea pulse`.',
     },
   };
   const withLiveSessions = {
@@ -246,7 +246,7 @@ test('formatApiError localizes 409 session_ended in FR and EN without leaking CL
     body: {
       error: 'unknown_session',
       why: 'Session helper@host-a#ab12c has ended.',
-      what_to_do: 'Pick a live session of this agent with `agora pulse`.',
+      what_to_do: 'Pick a live session of this agent with `odea pulse`.',
     },
   };
   const genericErr = {
@@ -258,7 +258,7 @@ test('formatApiError localizes 409 session_ended in FR and EN without leaking CL
     const fr = C.formatApiError(structuredErr);
     assert.equal(fr.why, 'Cette session est terminée.');
     assert.equal(fr.whatToDo, 'Choisissez une session active de cet agent.');
-    assert.doesNotMatch(fr.why + ' ' + fr.whatToDo, /agora pulse/i);
+    assert.doesNotMatch(fr.why + ' ' + fr.whatToDo, /odea pulse/i);
 
     const frLive = C.formatApiError(withLiveSessions);
     assert.equal(frLive.why, 'Cette session est terminée.');
@@ -266,13 +266,13 @@ test('formatApiError localizes 409 session_ended in FR and EN without leaking CL
 
     const frLegacy = C.formatApiError(legacyErr);
     assert.equal(frLegacy.why, 'Cette session est terminée.');
-    assert.doesNotMatch(frLegacy.whatToDo, /agora pulse/i);
+    assert.doesNotMatch(frLegacy.whatToDo, /odea pulse/i);
 
     I.setAppLanguage('en');
     const en = C.formatApiError(structuredErr);
     assert.equal(en.why, 'This session has ended.');
     assert.equal(en.whatToDo, 'Pick an active session of this agent.');
-    assert.doesNotMatch(en.why + ' ' + en.whatToDo, /agora pulse/i);
+    assert.doesNotMatch(en.why + ' ' + en.whatToDo, /odea pulse/i);
 
     const enLive = C.formatApiError(withLiveSessions);
     assert.equal(enLive.why, 'This session has ended.');

@@ -65,7 +65,7 @@ func parseGuestMessageMeta(rows []ports.GuestMessageMetaRow) map[int64]guestMess
 		switch {
 		case row.Kind == "system":
 			gm.kind = "system"
-			gm.author = "Agora"
+			gm.author = "Odea"
 		case isHumanAgentType(row.AgentType):
 			gm.kind = "human"
 			if row.AgentName != "" {

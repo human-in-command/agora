@@ -39,16 +39,16 @@ func TestLaunchesGoToTheHighestPaceForItsWeight(t *testing.T) {
 		weights  map[string]LaunchWeight
 		want     string
 	}{
-		"the highest pace without resets":     {map[string]QuotaAccount{"anthropic": filled(58), "google": filled(30)}, nil, "google"},
-		"twice as often":                      {map[string]QuotaAccount{"anthropic": filled(58), "google": filled(30)}, map[string]LaunchWeight{"anthropic": WeightMore}, "anthropic"},
-		"half as often":                       {map[string]QuotaAccount{"anthropic": filled(58), "google": filled(30)}, map[string]LaunchWeight{"google": WeightLess}, "anthropic"},
-		"a month without reset uses share":    {map[string]QuotaAccount{"anthropic": filled(40), "google": {Quotas: map[string]float64{"month": 50}}}, nil, "anthropic"},
-		"nearly full, whatever the weight":    {map[string]QuotaAccount{"anthropic": filled(90), "google": filled(89)}, map[string]LaunchWeight{"anthropic": WeightMore, "google": WeightLess}, "google"},
-		"nearly full rather than full":        {map[string]QuotaAccount{"anthropic": filled(99), "google": filled(100)}, map[string]LaunchWeight{"google": WeightMore}, "anthropic"},
-		"never read: after those read":        {map[string]QuotaAccount{"anthropic": unread, "google": filled(80)}, nil, "google"},
-		"never read rather than nearly full":  {map[string]QuotaAccount{"anthropic": unread, "google": filled(95)}, nil, "anthropic"},
-		"never read, alone":                   {map[string]QuotaAccount{"anthropic": unread}, nil, "anthropic"},
-		"equal pace: the order of the lines":  {map[string]QuotaAccount{"anthropic": filled(40), "google": filled(40)}, nil, "anthropic"},
+		"the highest pace without resets":    {map[string]QuotaAccount{"anthropic": filled(58), "google": filled(30)}, nil, "google"},
+		"twice as often":                     {map[string]QuotaAccount{"anthropic": filled(58), "google": filled(30)}, map[string]LaunchWeight{"anthropic": WeightMore}, "anthropic"},
+		"half as often":                      {map[string]QuotaAccount{"anthropic": filled(58), "google": filled(30)}, map[string]LaunchWeight{"google": WeightLess}, "anthropic"},
+		"a month without reset uses share":   {map[string]QuotaAccount{"anthropic": filled(40), "google": {Quotas: map[string]float64{"month": 50}}}, nil, "anthropic"},
+		"nearly full, whatever the weight":   {map[string]QuotaAccount{"anthropic": filled(90), "google": filled(89)}, map[string]LaunchWeight{"anthropic": WeightMore, "google": WeightLess}, "google"},
+		"nearly full rather than full":       {map[string]QuotaAccount{"anthropic": filled(99), "google": filled(100)}, map[string]LaunchWeight{"google": WeightMore}, "anthropic"},
+		"never read: after those read":       {map[string]QuotaAccount{"anthropic": unread, "google": filled(80)}, nil, "google"},
+		"never read rather than nearly full": {map[string]QuotaAccount{"anthropic": unread, "google": filled(95)}, nil, "anthropic"},
+		"never read, alone":                  {map[string]QuotaAccount{"anthropic": unread}, nil, "anthropic"},
+		"equal pace: the order of the lines": {map[string]QuotaAccount{"anthropic": filled(40), "google": filled(40)}, nil, "anthropic"},
 	} {
 		var models []AvailableModel
 		for _, m := range shareModels {
@@ -186,7 +186,7 @@ func TestPaceExamplesFromSpec(t *testing.T) {
 
 	t.Run("weight more multiplies pace", func(t *testing.T) {
 		now := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
-		reset := now.Add(84 * time.Hour) // mid-week: time_left = 0.5
+		reset := now.Add(84 * time.Hour)        // mid-week: time_left = 0.5
 		claude := paced(now, "week", 70, reset) // pace = 0.3 / 0.5 = 0.6
 		google := paced(now, "week", 50, reset) // pace = 0.5 / 0.5 = 1.0
 

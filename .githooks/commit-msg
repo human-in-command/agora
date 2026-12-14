@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # commit-msg: block commits whose message contains forbidden trailers (e.g. Co-Authored-By) or leaks.
 # Delegates to tools/leak_gate.py commit-msg "$1".
-# Set AGORA_SKIP_LEAK_GATE=1 to bypass in an emergency (do not make it a habit).
+# Set ODEA_SKIP_LEAK_GATE=1 to bypass in an emergency (do not make it a habit).
 set -euo pipefail
 
-if [ "${AGORA_SKIP_LEAK_GATE:-}" = "1" ]; then
-  echo "commit-msg: leak gate skipped (AGORA_SKIP_LEAK_GATE=1)" >&2
+if [ "${ODEA_SKIP_LEAK_GATE:-}" = "1" ]; then
+  echo "commit-msg: leak gate skipped (ODEA_SKIP_LEAK_GATE=1)" >&2
   exit 0
 fi
 

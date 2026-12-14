@@ -1,6 +1,6 @@
 # AGENTS.md — Entry Point for AI Coding Agents
 
-Entry point for any AI coding agent (Claude Code, Codex, Gemini CLI, Cursor, or any CLI-capable agent) contributing to **Agora**, on any machine. It holds the rules that always apply and routes each task to a topic guide in [`AGENT_GUIDES/`](AGENT_GUIDES/). Humans start with [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md); system design lives in [docs/architecture.md](docs/architecture.md).
+Entry point for any AI coding agent (Claude Code, Codex, Gemini CLI, Cursor, or any CLI-capable agent) contributing to **Odea**, on any machine. It holds the rules that always apply and routes each task to a topic guide in [`AGENT_GUIDES/`](AGENT_GUIDES/). Humans start with [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md); system design lives in [docs/architecture.md](docs/architecture.md).
 
 **Local rules**: if an `AGENT.local.md` exists at the root of the main checkout (gitignored), read it too: it holds what is specific to one machine or operator (deployment target, publication hours, local paths). It complements this file and never weakens a rule below. From a worktree: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/AGENT.local.md"`. Template: [AGENT.local.example.md](AGENT.local.example.md).
 
@@ -40,7 +40,7 @@ Before a task, pick the guides that apply and read them first.
 | [engineering.md](AGENT_GUIDES/engineering.md) | always before writing code: layers, where logic goes, tests to run per area |
 | [go-engineering.md](AGENT_GUIDES/go-engineering.md) | Go server conventions: hexagonal layers, errors, concurrency, observability, Definition of Done |
 | [development-workflow.md](AGENT_GUIDES/development-workflow.md) | you create a branch or worktree, commit, merge, push, or open an issue or PR |
-| [deployment.md](AGENT_GUIDES/deployment.md) | you run, upgrade or troubleshoot an Agora instance (Docker Compose or binaries) |
+| [deployment.md](AGENT_GUIDES/deployment.md) | you run, upgrade or troubleshoot an Odea instance (Docker Compose or binaries) |
 | [release.md](AGENT_GUIDES/release.md) | you title a PR, flag a breaking change, cut a version, or publish connector binaries |
 | [security.md](AGENT_GUIDES/security.md) | you touch auth, scope, tokens, signing or attachments, or you find a vulnerability |
 | [web-engineering.md](AGENT_GUIDES/web-engineering.md) | you touch `web/` (zero-bundler, `sw.js`, `index.html`, `*-pure.js` boundary, CSS tokens, refresh) — rules #3, #6 |
@@ -50,7 +50,7 @@ Before a task, pick the guides that apply and read them first.
 | Document | Contents |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Components, package layers, engineering principles, per-screen behavior |
-| [docs/agora-engineering.md](docs/agora-engineering.md) | Field-validated orchestration patterns (French: [`.fr.md`](docs/agora-engineering.fr.md)) |
+| [docs/odea-engineering.md](docs/odea-engineering.md) | Field-validated orchestration patterns (French: [`.fr.md`](docs/odea-engineering.fr.md)) |
 | [docs/themes.md](docs/themes.md) | CSS design tokens and theme validation (French: [`.fr.md`](docs/themes.fr.md)) |
 | [docs/adr/](docs/adr/) | Architecture Decision Records |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Human setup, test suites, adding a coding-agent adapter, pull requests |

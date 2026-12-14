@@ -182,7 +182,7 @@ func (s *WorkerService) buildRescueHandoffInstruction(
 	oldLabel := fmt.Sprintf("%s@%s#%s", sess.AgentName, sess.MachineName, sess.Code)
 	originalRole, originalBrief := resolveRescueOriginalContext(ctx, ctxProv, sess)
 	return domain.BuildSuccessorInstruction(domain.HandoffInstructionInput{
-		Requester:      "Agora",
+		Requester:      "Odea",
 		OldSession:     oldLabel,
 		OriginalRole:   originalRole,
 		OriginalBrief:  originalBrief,

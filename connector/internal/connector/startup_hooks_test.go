@@ -59,7 +59,7 @@ func TestRepairHooksInstallsMissing(t *testing.T) {
 	if zcode.placements != 1 || claude.placements != 0 {
 		t.Fatalf("poses : zcode %d, claude %d", zcode.placements, claude.placements)
 	}
-	if !strings.HasSuffix(zcode.binar, "agora") && !strings.HasSuffix(zcode.binar, "agora.exe") {
+	if !strings.HasSuffix(zcode.binar, "odea") && !strings.HasSuffix(zcode.binar, "odea.exe") {
 		t.Fatalf("binaire posé : %q", zcode.binar)
 	}
 	if len(l) != 1 || !strings.Contains(l[0], "zcode") || !strings.Contains(l[0], "absent") || !strings.Contains(l[0], "posés") {
@@ -81,7 +81,7 @@ func TestRepairHooksIncompleteAndNone(t *testing.T) {
 	}
 }
 
-// The owner's choice is respected: a tool excluded in Agora, still to be
+// The owner's choice is respected: a tool excluded in Odea, still to be
 // confirmed, or not installed on the machine, is not set.
 func TestRepairHooksRespectsChoice(t *testing.T) {
 	excluded := &hooksTool{name: "exclu", currentState: "/h/c.json absent"}

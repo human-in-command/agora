@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, core-pure.js:
+ * Odea v2 — the user's interface, core-pure.js:
  * the network mechanics of `call()` on a weak network. Merging: an identical GET (same path)
  * already in flight returns the same promise, so after an action, which sends up to 16 reads
  * of which several are the same, each leaves only once; a poll skips its tick if the
@@ -11,7 +11,7 @@
  * s, the view recognizes the same object by its signature and does not redraw.
  *
  * Pure logic, no imports: `fetch`, recognizing unavailability and waiting for resumption are
- * injected, since Agora's DOM does not exist here. Unit tests in
+ * injected, since Odea's DOM does not exist here. Unit tests in
  * tests/front/lot-e-60.test.mjs and lot-c-60.test.mjs.
  */
 
@@ -35,7 +35,7 @@ export const MEMORY_MAX = 200;
 // --------------------------------------------------------------------------
 //
 // Ages are displayed with the server clock, not the phone's (which can drift by several
-// seconds). Each Agora response carries the origin's `Date` header (a 200 as well as a 304),
+// seconds). Each Odea response carries the origin's `Date` header (a 200 as well as a 304),
 // and `call()` reads the time from it at each response (`recordServerClock`, wired by
 // core.js): the offset updates even when the read is served from memory. This replaced the
 // `now` of the pulse and of the Network view: it changed at each read, so no 304 was
@@ -110,7 +110,7 @@ export function touchedField(i) {
 
 /**
  * Builds `call` (core.js): reading a response, and merging identical GETs. Three outcomes
- * of a read: the response; Agora unavailable: a read waits for resumption and replays, an
+ * of a read: the response; Odea unavailable: a read waits for resumption and replays, an
  * action fails, says whether it was sent, and is never replayed; poll timeout exceeded: the
  * `delai_poll` error, without banner: `attendreReprise` is not called, the next tick will
  * start again.
@@ -189,7 +189,7 @@ export function createReader(tools) {
     }
     if (status === 304 && retained) return data; // before "!res.ok": a 304 is not an error
     if (unavailable(status, data)) {
-      // Agora is restarting (or not answering). A read waits for resumption and replays: the
+      // Odea is restarting (or not answering). A read waits for resumption and replays: the
       // view keeps its content, without an error box. An action fails, says whether it was
       // sent, and is never replayed.
       const resumption = awaitResume(status);
@@ -299,7 +299,7 @@ export function defaultOrganization(orgs) {
 /**
  * Formats an API error for display in the web UI, translating known structured
  * server error codes (such as 409 `session_ended`) into localized FR/EN copy so
- * raw English CLI hints (e.g. `agora pulse`) are never shown to the human.
+ * raw English CLI hints (e.g. `odea pulse`) are never shown to the human.
  */
 export function formatApiError(e, fallbackWhy) {
   const b = (e && e.body) || {};

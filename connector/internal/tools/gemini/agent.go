@@ -6,15 +6,15 @@ package gemini
 // package never reads). The connector holds one `agy acp` server per conversation
 // (through a detached relay outside the service on Linux) and declares the session
 // itself (`contract.DeclaredByConnector`), BEFORE the first turn, under a
-// provisional key: the spawn job. Each server starts with the session's Agora
-// identity (`AGORA_SESSION_ID`, `AGORA_SESSION_CODE`, `AGORA_GEMINI_JOB`). agy
+// provisional key: the spawn job. Each server starts with the session's Odea
+// identity (`ODEA_SESSION_ID`, `ODEA_SESSION_CODE`, `ODEA_GEMINI_JOB`). agy
 // acp's `sessionId` is attached at `session/new`; delivering means sending
 // `session/prompt` (or injecting in the middle of a turn through the
 // `PostInvocation` hook; `session/resume` if the server had to restart); ending
 // means stopping the `agy acp` server and its tree, and never resuming it again.
 //
 // Guard rails, those of cursor-agent: never outside a git repository, nor in the
-// home directory even if versioned; never outside a root confirmed in Agora, nor
+// home directory even if versioned; never outside a root confirmed in Odea, nor
 // in a repository that is not ticked there (the box counts as the human's
 // consent). Each session carries `--dangerously-skip-permissions` (the human's
 // decision: full bypass, like the other spawned tools). Linux and macOS only: on
@@ -39,13 +39,13 @@ import (
 	"agora/shared/toolcompat"
 )
 
-// discardedEnv: what must not leak from the connector into a turn (another Agora
+// discardedEnv: what must not leak from the connector into a turn (another Odea
 // identity, another Claude Code session, our own variables).
-var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "AGORA_SESSION_", "AGORA_OFF",
-	"AGORA_REPO", "AGORA_ROLE", "AGORA_GEMINI_"}
+var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "ODEA_SESSION_", "ODEA_OFF",
+	"ODEA_REPO", "ODEA_ROLE", "ODEA_GEMINI_"}
 
 // conversation: a conversation spawned by the connector (persisted). Key: its
-// Agora session key — the spawn job. Conversation: agy's `conversation_id`, once
+// Odea session key — the spawn job. Conversation: agy's `conversation_id`, once
 // attached.
 type conversation struct {
 	Key          string `json:"key"`
@@ -121,15 +121,15 @@ type Agent struct {
 	workRoot   func(string) string
 	// buildACP: replaces the real start of `agy acp` in unit tests (nil in
 	// production: `startRealACP` holds the session through ACP).
-	buildACP      func(cfg acpConfig) (acpEngine, error)
-	offService    func(cmd []string, unit string) []string
-	enginesFolder string
-	fileState     string
-	convsFolder   string
-	configFolder  string
-	home          string
-	declare       func(sig contract.Signal) (contract.Declared, error)
-	sheet         func(sid int64, short bool) (string, error) // the short welcome sheet (prompt.go)
+	buildACP           func(cfg acpConfig) (acpEngine, error)
+	offService         func(cmd []string, unit string) []string
+	enginesFolder      string
+	fileState          string
+	convsFolder        string
+	configFolder       string
+	home               string
+	declare            func(sig contract.Signal) (contract.Declared, error)
+	sheet              func(sid int64, short bool) (string, error) // the short welcome sheet (prompt.go)
 	trust              func(folder string) bool
 	checked            func(repo string) bool // the repository's tick box
 	clock              func() time.Time       // nil: time.Now (unit tests)
@@ -256,14 +256,14 @@ func (a *Agent) ApprovalJudge() func(string) bool {
 }
 
 // approved: the repository has the human's trust (confirmed root, and box
-// ticked in Agora), otherwise the refusal, before any spawn or resume.
+// ticked in Odea), otherwise the refusal, before any spawn or resume.
 func (a *Agent) approved(repo string) error {
 	a.mu.Lock()
 	judge, checked := a.trust, a.checked
 	a.mu.Unlock()
 	if judge == nil || !judge(repo) {
 		return contract.NewRefusal("project not approved for gemini: %s is not under any confirmed root on this "+
-			"machine; check its root (agora install --review, or the Machines view)", repo)
+			"machine; check its root (odea install --review, or the Machines view)", repo)
 	}
 	if checked == nil || !checked(repo) {
 		return contract.NewRefusal("%s — %s (gemini)", contract.RefusalRepositoryNotApproved, repo)
@@ -335,7 +335,7 @@ func (a *Agent) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *
 		return nil, &contract.No{Reason: "gemini conversation unknown to this connector (only spawned ones are tracked)"}
 	}
 	if c.Terminated {
-		return nil, &contract.No{Reason: "gemini conversation ended by Agora"}
+		return nil, &contract.No{Reason: "gemini conversation ended by Odea"}
 	}
 	s := &contract.LocalSession{Tool: Tool, Key: key, Folder: c.Folder}
 	if ref.SessionID != nil {
@@ -383,8 +383,8 @@ func (*Agent) AllMeans() map[string]contract.Means {
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger":  "no on-demand compaction known",
-		"agora/host.sessions.list":       "only conversations spawned by the connector are tracked",
+		"agora/session.compact.trigger": "no on-demand compaction known",
+		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}
 }
 
@@ -438,7 +438,7 @@ func (a *Agent) load() {
 	}
 }
 
-// persist: the known conversations (directory, repository, role, Agora number
+// persist: the known conversations (directory, repository, role, Odea number
 // and code: nothing secret), for a restart of the connector.
 func (a *Agent) persist() {
 	a.mu.Lock()
@@ -526,7 +526,7 @@ func (a *Agent) confArgs() []string {
 }
 
 // Launch: contract.Launches — the session declared under the job, then its first
-// turn started in `agy acp` with its Agora identity; returns without waiting for
+// turn started in `agy acp` with its Odea identity; returns without waiting for
 // the end of the turn (`followFirstACPTurn`). Errors: *contract.Refusal,
 // *contract.Failure.
 func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
@@ -578,7 +578,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	c, d, err := a.declareLaunch(declare, job, root, l)
 	if err != nil {
-		return nil, contract.NewFailure("session not declared to Agora, agy not started: %v", err)
+		return nil, contract.NewFailure("session not declared to Odea, agy not started: %v", err)
 	}
 	// the welcome and the instruction within the limit — the short welcome sheet,
 	// then the brief cut with its pointer, if needed (logged).
@@ -630,19 +630,19 @@ func (a *Agent) declareLaunch(declare func(contract.Signal) (contract.Declared, 
 	return c, d, nil
 }
 
-// identity: the Agora identity of a turn of the conversation, and its job for
-// agy's hooks (`AGORA_GEMINI_JOB`, read by `agora cale gemini`).
+// identity: the Odea identity of a turn of the conversation, and its job for
+// agy's hooks (`ODEA_GEMINI_JOB`, read by `odea cale gemini`).
 func identity(c *conversation) [][2]string {
-	out := [][2]string{{"AGORA_SESSION_ID", fmt.Sprint(c.SID)}}
+	out := [][2]string{{"ODEA_SESSION_ID", fmt.Sprint(c.SID)}}
 	if c.Code != "" {
-		out = append(out, [2]string{"AGORA_SESSION_CODE", c.Code})
+		out = append(out, [2]string{"ODEA_SESSION_CODE", c.Code})
 	}
 	job := c.Job
 	if job == "" {
 		job = c.Key
 	}
 	if job != "" {
-		out = append(out, [2]string{"AGORA_GEMINI_JOB", job})
+		out = append(out, [2]string{"ODEA_GEMINI_JOB", job})
 	}
 	return out
 }
@@ -818,7 +818,7 @@ func (l *agentDelivery) addEnteredLocked(ids []string) {
 	}
 }
 
-// takeInTurn: called by `agora cale gemini apres-invocation` during a turn in
+// takeInTurn: called by `odea cale gemini apres-invocation` during a turn in
 // progress — takes off the queue the batch that fits, marks its messages as entered
 // at once and returns the text to inject (`""`: nothing waiting).
 func (l *agentDelivery) takeInTurn(c *conversation) string {
@@ -1235,7 +1235,7 @@ func (l *agentDelivery) Entered() []string {
 	return out
 }
 
-// Pulse: ended by Agora (end decided), or gone from
+// Pulse: ended by Odea (end decided), or gone from
 // `~/.gemini/antigravity-cli/conversations`.
 func (l *agentDelivery) Pulse() (bool, string, bool) {
 	a := l.tool
@@ -1245,7 +1245,7 @@ func (l *agentDelivery) Pulse() (bool, string, bool) {
 	inTurn := !finished && a.turnBusy(c)
 	a.mu.Unlock()
 	if finished {
-		return false, "conversation " + l.key + " ended by Agora", true
+		return false, "conversation " + l.key + " ended by Odea", true
 	}
 	conv := a.conversationOf(c)
 	if conv == "" {

@@ -7,7 +7,7 @@ import "agora/connector/internal/contract"
 // `lien_unix.go`/`lien_windows.go`, outside any interface. `m`: the machine,
 // injected.
 
-// LinkLocation: where pointer 3 lives, for `agora etat`.
+// LinkLocation: where pointer 3 lives, for `odea etat`.
 func LinkLocation(m contract.Machine) string { return m.PointerPath().Location() }
 
 // SetLink: the binary on the PATH.

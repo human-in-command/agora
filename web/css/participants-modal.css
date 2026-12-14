@@ -181,7 +181,7 @@ button.fp-chip-b { cursor: pointer; }
 /* Unified "New thread / Add to this thread" modal pre-filled from the
    context, Project → deduced Machine choice, 3 tabs by intent, tool cards
    with plan gauges, efforts as pills and shortcuts. Strict tokens of
-   agora.css (:root and [data-theme="clair"]). */
+   odea.css (:root and [data-theme="clair"]). */
 
 .fp-fen { width: min(860px, 100%); gap: 12px; }
 .fp-head-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }

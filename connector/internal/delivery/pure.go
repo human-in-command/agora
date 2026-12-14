@@ -144,7 +144,7 @@ func DeclarationBody(sig contract.Signal, repo string, system contract.System, o
 	if r := sig.Role; r != "" {
 		body.Set("role", r)
 	}
-	// the spawn the session is born from — Agora attaches it as soon as it
+	// the spawn the session is born from — Odea attaches it as soon as it
 	// is declared, its welcome sheet says its birth.
 	if sig.Action > 0 {
 		body.Set("action", sig.Action)
@@ -161,7 +161,7 @@ func DeclarationBody(sig contract.Signal, repo string, system contract.System, o
 // IdentityLine follows `ligne_identite`. The displayed label of the tool
 // ("Claude Code", "ZCode"…) comes from its adapter (Label()), looked up in
 // the welcome's registry; "?" or the raw name if unknown locally (for
-// example the identity comes from Agora, not from this machine).
+// example the identity comes from Odea, not from this machine).
 func (a *Welcome) IdentityLine(ident *pyjson.Object, sid int64, code, role string) string {
 	repo := pyjson.Str(pyjson.Or(ident.Get("repo"), "none"))
 	at := ident.Get("agent_type")
@@ -192,7 +192,7 @@ func (a *Welcome) IdentityLine(ident *pyjson.Object, sid int64, code, role strin
 	if repo == "aucun" || repo == "none" {
 		repo = "no repository"
 	}
-	return "Agora — " + machine + " › " + repo + " › " + tool + " · " + sess + end
+	return "Odea — " + machine + " › " + repo + " › " + tool + " · " + sess + end
 }
 
 // WelcomeSheetPath follows `chemin_fiche`: full at startup only, short otherwise.

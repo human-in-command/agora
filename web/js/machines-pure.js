@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, machines-pure.js:
+ * Odea v2 — the user's interface, machines-pure.js:
  * the logic of the "Machines" screen (formerly "Postes") that other screens share: the box
  * of each repository and the approval question at spawn. Its board: machines-board-pure.js.
  * The model choice (search, short list) of a spawn (no more mode).
@@ -13,7 +13,7 @@
  * it (409 `depot_manquant`).
  * The two-door "Participants" window (invite, spawn): cards, filter, repository index,
  * sentence and footer.
- * The effort field of a spawn (select or free field per tool, prefilled with Agora's
+ * The effort field of a spawn (select or free field per tool, prefilled with Odea's
  * default).
  *
  * Pure logic (neither DOM nor network; imports only the translation, `tp` and `tn` of
@@ -46,7 +46,7 @@ export { isLocalAccount };
  * rows for that provider are omitted even if they carry a quota or belong to a known provider,
  * so duplicate ghost cards do not appear while keeping database history intact.
  * Only a bare row stays out: declared on no machine, never read, not suspended (a provider
- * Agora never picks by itself and that has nothing to show). The only subscription of its
+ * Odea never picks by itself and that has nothing to show). The only subscription of its
  * owner always shows.
  */
 export function shownAccounts(accounts) {
@@ -59,7 +59,7 @@ export function shownAccounts(accounts) {
 }
 
 /**
- * An account Agora does not know how to fill (`filling_known` false) and that nothing ever
+ * An account Odea does not know how to fill (`filling_known` false) and that nothing ever
  * measured: its card says "quota not measured", a neutral line. A measured account whose
  * reading fails keeps its warning (`quota_readable`).
  */
@@ -212,7 +212,7 @@ export function accountManualOnlyToggle(c) {
 /**
  * Provider suspension toggle shown on each account card (#121): suspension holds for the
  * whole provider (every card of that provider shows it), and a suspended provider is never
- * used by Agora, neither by arbitration nor by an explicit --tool / --model, until the
+ * used by Odea, neither by arbitration nor by an explicit --tool / --model, until the
  * owner resumes it.
  */
 export function accountSuspendToggle(c) {
@@ -414,7 +414,7 @@ export function modelCatalog(raw) {
 }
 
 /**
- * Agora's default model for the tool of an offer (`agora_model`, set in agora.yaml), if it
+ * Odea's default model for the tool of an offer (`agora_model`, set in odea.yaml), if it
  * is in the catalogue of its machine: the id of a model of this catalogue, or null.
  */
 export function agoraModel(catalogue, agora) {
@@ -424,7 +424,7 @@ export function agoraModel(catalogue, agora) {
 }
 
 /**
- * The model on which an offer's selector opens: Agora's default if it is in the catalogue,
+ * The model on which an offer's selector opens: Odea's default if it is in the catalogue,
  * otherwise '' (the tool's default).
  */
 export function initialModel(offer) {
@@ -433,7 +433,7 @@ export function initialModel(offer) {
 }
 
 /**
- * The label of a catalogue line: "· Agora default" for Agora's default, "· default" for that
+ * The label of a catalogue line: "· Odea default" for Odea's default, "· default" for that
  * of the tool.
  */
 function lineLabel(m, agora) {
@@ -444,7 +444,7 @@ function lineLabel(m, agora) {
 /**
  * The label of the closed button. Without a choice (or a choice gone from the catalogue):
  * the tool's default, named when known. A chosen model that IS the default says "· default";
- * Agora's default (`agora`), "· Agora default".
+ * Odea's default (`odea`), "· Odea default".
  */
 export function chosenModelLabel(catalogue, chosen, agora) {
   const cat = modelCatalog(catalogue);
@@ -512,7 +512,7 @@ export function sentModel(model, catalogue) {
 
 /**
  * The model of a spawn as the server must read it: the chosen id; '' ("Tool default" chosen
- * while Agora has a default for the tool: without it, the server would apply Agora's); or
+ * while Odea has a default for the tool: without it, the server would apply Odea's); or
  * null (no field: nothing to distinguish).
  */
 export function creationModel(model, catalogue, agora) {
@@ -523,7 +523,7 @@ export function creationModel(model, catalogue, agora) {
 
 /**
  * The `model` field of the body of POST …/launch, according to `creationModel`: absent,
- * the server applies Agora's default if it has one, else the tool serves its own. Never a
+ * the server applies Odea's default if it has one, else the tool serves its own. Never a
  * `mode`.
  */
 export function launchFields(model, catalogue, agora = null) {
@@ -554,7 +554,7 @@ export function launchSelectionFields({ level = '', model = '', catalogue = [], 
 // What the offer carries (GET /v3/ui/launch): `efforts`, the closed list of levels
 // (claude-code: `claude --effort`), or null when the tool takes any well-formed level
 // (zcode: a free field), or [] when it takes none at spawn (cursor: no field), and
-// `default_effort`, Agora's default for the tool (set in agora.yaml), which
+// `default_effort`, Odea's default for the tool (set in odea.yaml), which
 // prefills. A server that says nothing keeps the former form (no field).
 // Tests: tests/front/effort-lancement-95.test.mjs.
 
@@ -566,7 +566,7 @@ export const EFFORT_MAX = 40;
 /**
  * The effort field of an offer: `{genre: 'liste', options, defaut}` (a select), `{genre:
  * 'libre', defaut}` (a prefilled text field) or null (no field for this tool). `defaut`: the
- * preset value: Agora's default if allowed, else '' (the tool's default).
+ * preset value: Odea's default if allowed, else '' (the tool's default).
  */
 export function effortField(offer) {
   const o = offer || {};
@@ -584,7 +584,7 @@ export function effortField(offer) {
 
 /**
  * What the body of POST …/launch carries: `{reasoning: v}` as soon as a value is set
- * (chosen or prefilled); nothing otherwise, and the server then applies Agora's default,
+ * (chosen or prefilled); nothing otherwise, and the server then applies Odea's default,
  * else the tool's. A malformed value goes as is: the server refuses it (422), the chip shows
  * it; the front end does not guess.
  */
@@ -840,7 +840,7 @@ export function machineIsLively(p) {
 /**
  * The machines of the screen, from the directory and the administration pages.
  * `cards`: `{host, token, lively}` — the active machines of the directory first, in its
- * order, then the quiet ones that keep a token (they can still call Agora) or whose access
+ * order, then the quiet ones that keep a token (they can still call Odea) or whose access
  * was cut (the card reconnects them), then the
  * machines only the administration knows (a token, nothing declared: `host` is null).
  * `quiet`: the names of the machines of the directory with neither token nor activity;
@@ -898,7 +898,7 @@ export function foldCard(v) {
 
 /**
  * The cards of the "Invite" door, in four groups: live sessions, agents without an open
- * session (Agora spawns them on invitation), agents lent to the team (`prete`) and humans. `brutes`: already labelled cards
+ * session (Odea spawns them on invitation), agents lent to the team (`prete`) and humans. `brutes`: already labelled cards
  * `{ref, titre, sous, depot, outil, machine, humain, session_id, indisponible,
  * avertissement}`; within each group, by repository (those without one last), then by title.
  */

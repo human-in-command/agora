@@ -8,7 +8,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-const bin = "/home/l/.agora/bin/agora"
+const bin = "/home/l/.odea/bin/odea"
 
 func load(t *testing.T, s string) *pyjson.Object {
 	t.Helper()

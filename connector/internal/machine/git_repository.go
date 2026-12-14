@@ -141,13 +141,13 @@ func sameDir(a, b string) bool {
 }
 
 // NoRepository: the repository of a session without a repository
-// (AGORA_REPO=aucun).
+// (ODEA_REPO=aucun).
 const NoRepository = "aucun"
 
 // EffectiveRepository follows `depot_de` (formerly `livraison.DepotDe`): the
 // repository declared by the signal if set, otherwise the name of the git
 // root; outside a repository, NoRepository (the session is declared as with
-// AGORA_REPO=aucun, instead of not being declared — an agent has no way to
+// ODEA_REPO=aucun, instead of not being declared — an agent has no way to
 // set the variable afterwards).
 func EffectiveRepository(cwd, repo string, root func(string) string) string {
 	if d := strings.TrimSpace(repo); d != "" {

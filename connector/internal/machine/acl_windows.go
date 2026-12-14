@@ -2,7 +2,7 @@
 
 package machine
 
-// The ACL of the single folder: `%USERPROFILE%\.agora\` and everything in it
+// The ACL of the single folder: `%USERPROFILE%\.odea\` and everything in it
 // are only accessible to the user. Protected DACL (the profile's inheritance
 // is cut), a single entry: the user's SID, full control, inherited by
 // subfolders and files. It is what protects the local socket (Windows has no

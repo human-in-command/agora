@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, for-you-ops.js:
+ * Odea v2 — the user's interface, for-you-ops.js:
  * operational session/tool cards on "For You" and Sessions: silent-session follow-up panel
  * (`sessionsSilent`), compaction requests, pending tool permissions, tool disconnections
  * with interactive reconnect flow, pending review decks, abandoned handoffs, and context

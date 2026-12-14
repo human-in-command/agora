@@ -57,7 +57,7 @@ func escapeEnvelope(text string) string {
 // Wrap follows `envelopper`: the attestation envelope recognized by
 // Claude Code; the sender is the connector.
 func Wrap(text, mode string) string {
-	return `<` + Envelope + ` from="agora-connecteur" from-name="agora-connecteur" from-mode="` + mode +
+	return `<` + Envelope + ` from="odea-connector" from-name="odea-connector" from-mode="` + mode +
 		`">` + "\n" + escapeEnvelope(text) + "\n</" + Envelope + ">"
 }
 
@@ -214,7 +214,7 @@ func (l *claudeDelivery) Pulse() (bool, string, bool) {
 			end := r.Terminated
 			l.tool.lmu.Unlock()
 			if end {
-				return false, "conversation " + l.key + " ended by Agora", true
+				return false, "conversation " + l.key + " ended by Odea", true
 			}
 			// Wakeable is not woken — messages that wait without a wake-up report the outage
 			// (outage.go).
@@ -232,7 +232,7 @@ func (l *claudeDelivery) Pulse() (bool, string, bool) {
 		}
 		if l.tool.endDecided(l.key) {
 			// stopped by an end outside a spawn, being reported.
-			return false, "conversation " + l.key + " ended by Agora", true
+			return false, "conversation " + l.key + " ended by Odea", true
 		}
 		return false, why, false
 	}
@@ -259,7 +259,7 @@ func (l *claudeDelivery) Pulse() (bool, string, bool) {
 }
 
 func (l *claudeDelivery) Refresh(sig contract.Signal) {
-	// (D): the same key under a new Agora session (a resume declared before the
+	// (D): the same key under a new Odea session (a resume declared before the
 	// former delivery was closed) — not a signal from the served session
 	// (compaction, re-declaration).
 	l.mu.Lock()
@@ -412,7 +412,7 @@ func (c *Claude) OpenDelivery(s *contract.LocalSession, sig contract.Signal) (co
 	if pid > 0 {
 		liv.start = liv.startOf(pid)
 	}
-	// (D): a live resume of a conversation ended by Agora makes it wakeable again.
+	// (D): a live resume of a conversation ended by Odea makes it wakeable again.
 	c.reopenIfResumed(s.Key, pid)
 	go liv.watchOver() // the wake-up, if needed
 	return c.deliveries.Keep(s.Key, liv), nil

@@ -24,8 +24,8 @@ test('doSessionName, sessionAddress, identText, toolLabel, and textPresence neve
     assert.doesNotThrow(() => Core.toolLabel(val));
     assert.doesNotThrow(() => Core.textPresence(val));
   }
-  assert.equal(Core.doSessionName(null), 'Agora');
-  assert.equal(Core.doSessionName(42), 'Agora');
+  assert.equal(Core.doSessionName(null), 'Odea');
+  assert.equal(Core.doSessionName(42), 'Odea');
   assert.equal(Core.sessionAddress(42), '');
   assert.equal(Core.textPresence('alice@workstation'), null);
 });

@@ -12,16 +12,16 @@ test('note_deposited stage renders classic and hibernated lines in FR and EN as 
   setAppLanguage('fr');
   const classicFr = eventRendering(handoffMsg({
     stage: 'note_deposited',
-    ancienne: 'agora-gemini@workstation#PO Agora',
+    ancienne: 'agora-gemini@workstation#PO Odea',
     declencheur: 'auto',
     contexte: 410000,
     seuil: 400000,
   }));
   assert.equal(classicFr.famille, 'fil');
   assert.equal(classicFr.ton, null);
-  assert.equal(classicFr.qui, 'PO Agora');
-  assert.equal(classicFr.texte, 'PO Agora a déposé sa passation · relève automatique, 410 k > 400 k');
-  assert.equal(classifyEvent(handoffMsg({ stage: 'note_deposited', ancienne: 'agora-gemini@workstation#PO Agora' })), null);
+  assert.equal(classicFr.qui, 'PO Odea');
+  assert.equal(classicFr.texte, 'PO Odea a déposé sa passation · relève automatique, 410 k > 400 k');
+  assert.equal(classifyEvent(handoffMsg({ stage: 'note_deposited', ancienne: 'agora-gemini@workstation#PO Odea' })), null);
 
   const hibFr = eventRendering(handoffMsg({
     stage: 'note_deposited',

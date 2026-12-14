@@ -221,7 +221,7 @@ func TestParseAgentTargetSessionCodeSuffix(t *testing.T) {
 	}
 	for _, raw := range []string{"#4935", "worker@box#4935"} {
 		_, ref := ParseAgentTarget(raw)
-		if ref == nil || ref.Code != apiv3.CodeUnreadableAddress || !strings.Contains(ref.WhatToDo, "agora pulse") {
+		if ref == nil || ref.Code != apiv3.CodeUnreadableAddress || !strings.Contains(ref.WhatToDo, "odea pulse") {
 			t.Fatalf("ParseAgentTarget(%q) refusal = %+v", raw, ref)
 		}
 	}

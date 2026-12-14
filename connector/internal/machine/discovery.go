@@ -308,7 +308,7 @@ func Discover(r *contract.Rules, sessionFolders []string, explicitList []Pair, j
 
 // ListDir follows `lister_dossier`: the subfolders of `chemin` (empty:
 // the roots), never outside the roots. Error: *contract.Refusal. Returns a
-// *contract.Tree (typed — neither pyjson nor `any`: the formatting for Agora
+// *contract.Tree (typed — neither pyjson nor `any`: the formatting for Odea
 // lives at the edge, at the caller).
 func ListDir(path string, r *contract.Rules, approved func(string) bool) (*contract.Tree, error) {
 	type entry struct {

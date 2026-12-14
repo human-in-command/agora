@@ -5,7 +5,7 @@ package cursor
 // (contract.DeclaredByConnector), BEFORE the first turn, under a provisional
 // key: the spawn job, returned at once as the session key (the session enters the
 // originating thread when the action returns). Each turn starts with the
-// session's Agora identity (AGORA_SESSION_ID, AGORA_SESSION_CODE): `agora` works
+// session's Odea identity (ODEA_SESSION_ID, ODEA_SESSION_CODE): `odea` works
 // from the first turn. Cursor's `session_id`, which is used for resumes, is
 // attached afterwards (attachment.go). A conversation only has a process for
 // the duration of a turn: delivering to it means slipping the messages between two
@@ -17,7 +17,7 @@ package cursor
 // Guard rails: never outside a git repository (the CLI indexes its directory and
 // syncs it to Cursor's servers — measured on the profile of a Windows machine),
 // nor in the home directory even if versioned; never outside a root confirmed in
-// Agora, nor in a repository that is not ticked there (the box counts as the
+// Odea, nor in a repository that is not ticked there (the box counts as the
 // human's consent, and `--trust`). Each turn carries `--force` and
 // `--approve-mcps` (bypass). `--trust` stays refused in the machine
 // configuration.
@@ -41,13 +41,13 @@ import (
 	"agora/shared/toolcompat"
 )
 
-// discardedEnv: what must not leak from the connector into a turn (another Agora
+// discardedEnv: what must not leak from the connector into a turn (another Odea
 // identity, another Claude Code session, our own variables).
-var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "AGORA_SESSION_", "AGORA_OFF",
-	"AGORA_REPO", "AGORA_ROLE", "AGORA_CURSOR_"}
+var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "ODEA_SESSION_", "ODEA_OFF",
+	"ODEA_REPO", "ODEA_ROLE", "ODEA_CURSOR_"}
 
 // conversation: a conversation spawned by the connector (persisted). Key: its
-// Agora session key — the job now, Cursor's session_id before. Conversation:
+// Odea session key — the job now, Cursor's session_id before. Conversation:
 // Cursor's session_id, once attached.
 type conversation struct {
 	Key          string `json:"key"`
@@ -212,14 +212,14 @@ func (a *Agent) ApprovalJudge() func(string) bool {
 }
 
 // approved: the repository has the human's trust (confirmed root, and box
-// ticked in Agora), otherwise the refusal, before any spawn or resume.
+// ticked in Odea), otherwise the refusal, before any spawn or resume.
 func (a *Agent) approved(repo string) error {
 	a.mu.Lock()
 	judge, checked := a.trust, a.checked
 	a.mu.Unlock()
 	if judge == nil || !judge(repo) {
 		return contract.NewRefusal("project not approved for cursor-agent: %s is not under any confirmed root on this "+
-			"machine; check its root (agora install --review, or the Machines view)", repo)
+			"machine; check its root (odea install --review, or the Machines view)", repo)
 	}
 	if checked == nil || !checked(repo) {
 		return contract.NewRefusal("%s — %s (cursor-agent)", contract.RefusalRepositoryNotApproved, repo)
@@ -304,7 +304,7 @@ func (a *Agent) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *
 		return nil, &contract.No{Reason: "cursor-agent conversation unknown to this connector (only spawned ones are tracked)"}
 	}
 	if c.Terminated {
-		return nil, &contract.No{Reason: "cursor-agent conversation ended by Agora"}
+		return nil, &contract.No{Reason: "cursor-agent conversation ended by Odea"}
 	}
 	s := &contract.LocalSession{Tool: AgentTool, Key: key, Folder: c.Folder}
 	if ref.SessionID != nil {
@@ -407,7 +407,7 @@ func (a *Agent) load() {
 	}
 }
 
-// persist: the known conversations (directory, repository, role, Agora number
+// persist: the known conversations (directory, repository, role, Odea number
 // and code: nothing secret), for a restart of the connector.
 func (a *Agent) persist() {
 	a.mu.Lock()
@@ -496,7 +496,7 @@ func (a *Agent) confArgs() []string {
 }
 
 // Launch: contract.Launches — the session declared under the job, then its first
-// turn started with its Agora identity; returns without waiting for the end of
+// turn started with its Odea identity; returns without waiting for the end of
 // the turn (followFirstTurn). Errors: *contract.Refusal, *contract.Failure.
 func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	bin := a.binary(l.Binary)
@@ -537,7 +537,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	c, d, err := a.declareLaunch(declare, job, root, l)
 	if err != nil {
-		return nil, contract.NewFailure("session not declared to Agora, cursor-agent not started: %v", err)
+		return nil, contract.NewFailure("session not declared to Odea, cursor-agent not started: %v", err)
 	}
 	// the welcome and the instruction within the limit — the short welcome sheet,
 	// then the brief cut with its pointer, if needed (logged).
@@ -548,7 +548,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	turn.Invite = prompt
 	argv, sup, _ := AgentCommand(a.goos, bin, turn)
 	sup = append(sup, identity(c)...)
-	sup = append(sup, [2]string{"AGORA_CURSOR_JOB", job}, [2]string{turnKeyVar, job})
+	sup = append(sup, [2]string{"ODEA_CURSOR_JOB", job}, [2]string{turnKeyVar, job})
 	sup = append(sup, mcpEnv...)
 	a.tightenCursor() // at spawn, before the turn
 	t, detached, err := a.launchProcess(argv, root, a.environment(l.Env, l.Role, sup), turnUnitName(c))
@@ -600,11 +600,11 @@ func (a *Agent) declareLaunch(declare func(contract.Signal) (contract.Declared, 
 	return c, d, nil
 }
 
-// identity: the Agora identity of a turn of the conversation.
+// identity: the Odea identity of a turn of the conversation.
 func identity(c *conversation) [][2]string {
-	out := [][2]string{{"AGORA_SESSION_ID", fmt.Sprint(c.SID)}}
+	out := [][2]string{{"ODEA_SESSION_ID", fmt.Sprint(c.SID)}}
 	if c.Code != "" {
-		out = append(out, [2]string{"AGORA_SESSION_CODE", c.Code})
+		out = append(out, [2]string{"ODEA_SESSION_CODE", c.Code})
 	}
 	return out
 }
@@ -1069,7 +1069,7 @@ func (l *agentDelivery) Entered() []string {
 	return out
 }
 
-// Pulse: ended by Agora (end decided), or gone from `~/.cursor/chats`.
+// Pulse: ended by Odea (end decided), or gone from `~/.cursor/chats`.
 func (l *agentDelivery) Pulse() (bool, string, bool) {
 	a := l.tool
 	a.mu.Lock()
@@ -1078,7 +1078,7 @@ func (l *agentDelivery) Pulse() (bool, string, bool) {
 	inTurn := !finished && a.turnBusy(c)
 	a.mu.Unlock()
 	if finished {
-		return false, "conversation " + l.key + " ended by Agora", true
+		return false, "conversation " + l.key + " ended by Odea", true
 	}
 	conv := a.conversationOf(c)
 	if conv == "" {
@@ -1139,7 +1139,7 @@ func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Ti
 }
 
 // reportPlanExhausted: if the turn error or outputs carry a sign of an
-// exhausted Cursor plan or quota, reports it to Agora at once and returns true.
+// exhausted Cursor plan or quota, reports it to Odea at once and returns true.
 func (a *Agent) reportPlanExhausted(errMsg, output, errs string) bool {
 	if !OutOfCreditSign(errMsg) && !OutOfCreditSign(output) && !OutOfCreditSign(errs) {
 		return false

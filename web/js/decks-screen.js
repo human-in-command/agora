@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, decks-screen.js: a review deck with blocks in the
+ * Odea v2 — the user's interface, decks-screen.js: a review deck with blocks in the
  * full-screen Documents view. The human decides block by block, in one action: Kept, To
  * redo, Discarded (the set button, touched again, puts back "to see"), and leaves a remark
  * that wakes the block's author alone.
@@ -13,7 +13,7 @@
  * A text block starting with a Markdown title is a section heading, without buttons (until
  * sections exist). The status leaves with the version read: a 409 `version_perimee` rereads
  * the block and says why, without losing anything (the remark in progress stays in its
- * input). Pure rules: decks-pure.js. Colors: Halo theme variables (agora.css).
+ * input). Pure rules: decks-pure.js. Colors: Halo theme variables (odea.css).
  *
  * A remark draft per block, kept until a successful send, whatever happens to the view
  * (status, filter leaving no block, other block, reread, refusal); the chosen block
@@ -171,7 +171,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     // an action in progress; the confirmation of "Archive for everyone…"
     humain: null, humainT: 0, liste: null, suivant: null, geste: false, archiverQ: false,
     // unified Document (single view + image size S/M/L, Diff, silent pass)
-    modeForce: null, colsPlanche: null, imgSize: (() => { try { const s = localStorage()?.getItem('agora.deck.imgSize'); return (s === 's' || s === 'm' || s === 'l') ? s : 'm'; } catch (e) { return 'm'; } })(), masquerDiff: true, passeChoix: 0, passeNotes: 0, feedbackSent: false, remarqueIdInitial: null, saisieCarte: new Set(), modalBloc: null,
+    modeForce: null, colsPlanche: null, imgSize: (() => { try { const s = localStorage()?.getItem('odea.deck.imgSize'); return (s === 's' || s === 'm' || s === 'l') ? s : 'm'; } catch (e) { return 'm'; } })(), masquerDiff: true, passeChoix: 0, passeNotes: 0, feedbackSent: false, remarqueIdInitial: null, saisieCarte: new Set(), modalBloc: null,
     // multi-round review tabs: null = latest round, integer < latestRound = read-only historical round
     selectedRound: null, latestRound: 1, allRounds: [] };
   let threadState = thread && thread.state ? thread.state : null;
@@ -290,7 +290,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
         'aria-pressed': String(state.imgSize === key), title: `Taille d'image ${label}` }, h('span', { text: label }));
       b.addEventListener('click', () => {
         state.imgSize = key;
-        try { localStorage()?.setItem('agora.deck.imgSize', key); } catch (e) {}
+        try { localStorage()?.setItem('odea.deck.imgSize', key); } catch (e) {}
         hostName.dataset.imgSize = key;
         for (const x of sizeBar.children) {
           const on = x.dataset.size === key;
@@ -1121,7 +1121,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     if (action === 'discuss') {
       setHuman({ state: 'open' });
       const titleText = (state.doc && state.doc.title) ? state.doc.title : `#${docId}`;
-      try { sessionStorage.setItem(`agora.prefill.${tid}`, `À propos de « ${titleText} » : `); } catch (e) {}
+      try { sessionStorage.setItem(`odea.prefill.${tid}`, `À propos de « ${titleText} » : `); } catch (e) {}
       afterBack(() => navigate(`/threads/${tid}`));
       return;
     }

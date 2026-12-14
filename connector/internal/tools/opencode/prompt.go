@@ -7,7 +7,7 @@ package opencode
 //     the short welcome sheet replaces the welcome sheet; further beyond, the
 //     brief is cut and ends with a pointer ("[… brief coupé : la suite au msg N
 //     du fil F]" when the brief is posted in the thread, otherwise "[… brief
-//     coupé : agora lire F]"). The choice is written to the machine log.
+//     coupé : odea lire F]"). The choice is written to the machine log.
 //   - A batch of messages: whole messages, in order, as long as they fit; the
 //     rest waits for the next turn (the agentDelivery queue). A single message
 //     longer than the limit goes out cut, and the cut states its number and the
@@ -49,9 +49,9 @@ func resendBrief(thread, briefMsg int64) string {
 	case thread > 0 && briefMsg > 0:
 		return fmt.Sprintf("[… brief truncated: rest in msg %d of thread %d]", briefMsg, thread)
 	case thread > 0:
-		return fmt.Sprintf("[… brief truncated: agora read %d]", thread)
+		return fmt.Sprintf("[… brief truncated: odea read %d]", thread)
 	}
-	return "[… brief truncated: agora threads, then agora read <thread>]"
+	return "[… brief truncated: odea threads, then odea read <thread>]"
 }
 
 // joinPrompt: the welcome, then the instruction.
@@ -91,7 +91,7 @@ func firstPrompt(welcome string, short func() string, instruction, resend, goos 
 		return max - promptSize(joinPrompt(welcome, ""), goos) - promptSize(end, goos)
 	}
 	if welcome != "" && room() < max/4 {
-		welcome = joinWelcome(ident, "Agora — welcome sheet too long for the first prompt: run `agora welcome` to read it")
+		welcome = joinWelcome(ident, "Odea — welcome sheet too long for the first prompt: run `odea welcome` to read it")
 		note += ": one-line fallback instead of sheet"
 		if prompt = joinPrompt(welcome, instruction); promptSize(prompt, goos) <= max {
 			return prompt, note
@@ -112,8 +112,8 @@ func joinWelcome(ident, sheet string) string {
 
 // batchHeader: the line that opens the prompt of a batch of messages.
 func batchHeader(name string) string {
-	return fmt.Sprintf("Agora — message(s) for this conversation; your agora commands "+
-		"already target it (AGORA_SESSION_ID), otherwise: agora -s %s <command>.", name)
+	return fmt.Sprintf("Odea — message(s) for this conversation; your odea commands "+
+		"already target it (ODEA_SESSION_ID), otherwise: odea -s %s <command>.", name)
 }
 
 // batchBudget: the room for the messages of a batch in the prompt — the limit,
@@ -170,13 +170,13 @@ func orNotice(id string) string {
 
 // cutMessage (pure): a message held within `budget`, its end replaced by the
 // mark that states its number, what remains of it and the command that re-reads it
-// in full (`agora lire <fil> --depuis <n-1> -n 1`: `--depuis` reads after).
+// in full (`odea lire <fil> --depuis <n-1> -n 1`: `--depuis` reads after).
 func cutMessage(e entry, budget int, goos string) entry {
 	total := len([]rune(e.text))
 	mark := func(n int) string {
-		read := "agora read <thread>"
+		read := "odea read <thread>"
 		if id, err := strconv.ParseInt(e.id, 10, 64); err == nil && id > 0 && e.thread != "" {
-			read = fmt.Sprintf("agora read %s --since %d -n 1", e.thread, id-1)
+			read = fmt.Sprintf("odea read %s --since %d -n 1", e.thread, id-1)
 		}
 		if e.id == "" {
 			return fmt.Sprintf("\n[… notice truncated at %d of %d chars]", n, total)

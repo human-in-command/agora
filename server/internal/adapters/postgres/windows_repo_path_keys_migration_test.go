@@ -69,7 +69,7 @@ func TestWindowsRepoPathKeysMigration000021(t *testing.T) {
 		// Roots keep their stored spelling; POSIX and tools are untouched.
 		{"root", `C:\Sources`, "confirmed", old},
 		{"trusted_root", `C:\Sources`, "confirmed", old},
-		{"repository", `/home/Dev/Agora`, "confirmed", old},
+		{"repository", `/home/Dev/Odea`, "confirmed", old},
 		{"tool", `Claude-Code`, "confirmed", old},
 	}
 	for _, s := range seed {
@@ -106,7 +106,7 @@ func TestWindowsRepoPathKeysMigration000021(t *testing.T) {
 		}
 		rows.Close()
 		want := []string{
-			`repository|/home/Dev/Agora|confirmed`,
+			`repository|/home/Dev/Odea|confirmed`,
 			`repository|c:\users\dev\alien-control|confirmed`,
 			`repository_zdr|c:\sources\cursor-ws|excluded`,
 			`root|C:\Sources|confirmed`,

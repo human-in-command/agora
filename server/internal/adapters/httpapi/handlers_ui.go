@@ -1112,14 +1112,14 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 			"effective_billing_tier":   string(effectiveTier),
 			"billing_tier_override_at": nullableTime(billingTierOverrideAt),
 			"preferred_tool":           nullableString(pref),
-			"key":            ky,
-			"plan":           planVal,
-			"manual_only":    manualOnly,
-			"suspended":      suspended,
-			"auto_pick":      autoPick,
-			"machines":       extractAccountMachinesJSON(caps),
-			"quotas":         make([]map[string]any, 0),
-			"windows":        make([]map[string]any, 0),
+			"key":                      ky,
+			"plan":                     planVal,
+			"manual_only":              manualOnly,
+			"suspended":                suspended,
+			"auto_pick":                autoPick,
+			"machines":                 extractAccountMachinesJSON(caps),
+			"quotas":                   make([]map[string]any, 0),
+			"windows":                  make([]map[string]any, 0),
 		}
 		accMap[id] = entry
 		order = append(order, id)
@@ -3155,7 +3155,7 @@ func (rt *Router) handleUILogout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:     "__Host-agora_interface",
+		Name:     "__Host-odea_interface",
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
@@ -3164,7 +3164,7 @@ func (rt *Router) handleUILogout(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 	http.SetCookie(w, &http.Cookie{
-		Name:     "agora_interface",
+		Name:     "odea_interface",
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,

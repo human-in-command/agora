@@ -1,7 +1,7 @@
 /*
- * Agora v2 — sketch-pure.js:
+ * Odea v2 — sketch-pure.js:
  * pure rules of the quick sketch tool in a thread's composer:
- * - injection and lossless reading back of a standard PNG `iTXt` chunk (`agora:croquis`)
+ * - injection and lossless reading back of a standard PNG `iTXt` chunk (`odea:croquis`)
  *   carrying the JSON scene;
  * - light smoothing of mouse/finger strokes;
  * - hit detection (per-object eraser);
@@ -12,7 +12,7 @@
 
 import { currentAppLanguage, tp } from './i18n-pure.js';
 import { parisParts } from './formats-pure.js';
-export const PNG_KEY = 'agora:croquis';
+export const PNG_KEY = 'odea:croquis';
 export const DEFAULT_CANVAS = [1080, 380];
 
 const loc = (fr, en) => (currentAppLanguage() === 'en' ? en : fr);
@@ -109,7 +109,7 @@ function buildItxtChunk(key, jsonText) {
 }
 
 /**
- * Returns a new PNG `Uint8Array` containing the `iTXt` chunk `agora:croquis` just before
+ * Returns a new PNG `Uint8Array` containing the `iTXt` chunk `odea:croquis` just before
  * `IEND` (replacing any older chunk with the same key). If `pngBytes` is not a valid PNG,
  * returns the bytes as they are.
  */
@@ -154,8 +154,8 @@ export function injectPngChunk(pngBytes, scene) {
 }
 
 /**
- * Reads back the `agora:croquis` JSON scene from a PNG `Uint8Array` / `ArrayBuffer`, or
- * `null` if this PNG is not an Agora sketch.
+ * Reads back the `odea:croquis` JSON scene from a PNG `Uint8Array` / `ArrayBuffer`, or
+ * `null` if this PNG is not an Odea sketch.
  */
 export function extractPngChunk(pngBytes) {
   const u8 = pngBytes instanceof Uint8Array ? pngBytes : new Uint8Array(pngBytes || 0);

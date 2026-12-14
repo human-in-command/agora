@@ -1,7 +1,7 @@
 /* Projects screen detail pane, cards, tone badges, issues, metadata,
    presence/alias lists and edit forms (#view-depots).
    Split from web/css/repositories.css (linked immediately after it in index.html).
-   Uses only agora.css theme tokens. */
+   Uses only odea.css theme tokens. */
 
 .rp-main {
   min-width: 0;

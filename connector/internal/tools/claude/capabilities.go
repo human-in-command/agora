@@ -32,7 +32,7 @@ func (*Claude) WelcomeCap() (int, int) { return 10000, 0 }
 
 // Listening, AckOnInput, ReplyFooter: contract.DeliveryProperties. Dropping a
 // message proves the session is listening (its messaging); and each message
-// carries the footer "Répondre dans le fil : agora ecrire …", as with the other
+// carries the footer "Répondre dans le fil : odea ecrire …", as with the other
 // tools: Claude Code's envelope pushes towards SendMessage. The acknowledgement
 // waits for the real entry (inputs.go) — a message waiting on the machine stays
 // "delivered, not read".
@@ -56,14 +56,14 @@ func (*Claude) AllMeans() map[string]contract.Means {
 		"agora/session.busy.read":         {Via: "registry ~/.claude/sessions/<pid>.json: status busy (in turn), idle/waiting/shell (idle; shell: a background job)", Reliability: o},
 		"agora/session.activity.read":     {Via: "registry ~/.claude/sessions/<pid>.json: status busy → working, waiting → waiting (waitingFor; permission prompt: pending call read from transcript), idle → idle, shell → idle \"background job\"; since statusUpdatedAt", Reliability: o},
 		"agora/session.tokens.read":       {Via: "session transcript: sum of message.usage, one count per message, excluding subagents", Reliability: o},
-		"agora/session.permission.answer": {Via: "PermissionRequest hook: agora cale claude permission (human answer in Agora; without it, terminal dialog stays)", Reliability: o},
+		"agora/session.permission.answer": {Via: "PermissionRequest hook: odea cale claude permission (human answer in Odea; without it, terminal dialog stays)", Reliability: o},
 		"agora/host.session.spawn":        {Via: "claude --bg [--remote-control <name>]: background session (Remote Control only if configured: tools.claude-code.remote_control)", Reliability: o},
 		"agora/session.terminate":         {Via: viaTerminate, Reliability: o},
 		"agora/host.sessions.list":        {Via: "registry ~/.claude/sessions/<pid>.json (alive processes)", Reliability: o},
 	}
 }
 
-// spawned: `claude stop`; not spawned by Agora, its process is found in the
+// spawned: `claude stop`; not spawned by Odea, its process is found in the
 // registry (termination.go).
 const viaTerminate = "claude stop <job>; not spawned: process from ~/.claude/sessions registry " +
 	"(key or pid, start verified), SIGTERM then SIGKILL"

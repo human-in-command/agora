@@ -1,5 +1,5 @@
 /*
- * Agora v2 — core-dom.js:
+ * Odea v2 — core-dom.js:
  * Shared DOM helpers (`$`, `$$`, `h`, clipboard copy, inline SVG icons, append/clear/ifText)
  * and Paris-time formatting / relative age utilities.
  *

@@ -46,7 +46,7 @@ test('les refus du serveur, en clair, par fichier', () => {
   assert.match(T.depositRefusal(erreur(422, { error: 'invalid_field', fields: [{ name: 'name' }] }), 'a.png'), /son nom n’est pas accepté/);
   assert.match(T.depositRefusal(erreur(404, { error: 'not_found' }), 'a.png'), /introuvable ou inaccessible/);
   assert.match(T.depositRefusal(erreur(409, { error: 'thread_closed' }), 'a.png'), /le fil est fermé/);
-  assert.match(T.depositRefusal(erreur(0, { error: 'reseau' }), 'a.png'), /Agora ne répond pas/);
+  assert.match(T.depositRefusal(erreur(0, { error: 'reseau' }), 'a.png'), /Odea ne répond pas/);
   assert.match(T.depositRefusal(erreur(422, { error: 'secret_refuse' }), 'a.png'), /ressemble à un secret/);
   // an unexpected refusal keeps the server's reason
   assert.equal(T.depositRefusal(erreur(500, { error: 'x', why: 'Panne.' }), 'a.png'), 'a.png n’a pas été ajouté : Panne.');

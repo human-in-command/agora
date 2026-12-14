@@ -1,6 +1,6 @@
 /* Usage investigation table, custom date-range popover, collapsible secondary rings,
    and responsive breakpoints for /usage (paired with css/usage.css).
-   All colors come from theme tokens in agora.css (WCAG >= 4.5:1 light & dark). */
+   All colors come from theme tokens in odea.css (WCAG >= 4.5:1 light & dark). */
 
 /* ---- Custom date-range popover ---- */
 .co-range-pop {

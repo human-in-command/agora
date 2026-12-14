@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, access-pure.js:
+ * Odea v2 — the user's interface, access-pure.js:
  * the access of a thread. A thread is "Libre" (an agent of the account joins it on its own)
  * or "Sur invitation" (one only enters when invited). The word "ouvert" is never used here:
  * it already means a thread that is not finished.

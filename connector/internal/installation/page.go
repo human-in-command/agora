@@ -7,7 +7,7 @@ package installation
 //   - the code in the URL (128 bits, crypto/rand) is used ONCE: it is exchanged for an HttpOnly, SameSite=Strict cookie, whose name carries the port; any request without this cookie returns 403;
 //   - the Host header must be exactly 127.0.0.1:<port> (DNS rebinding), and Origin identical on each POST (CSRF);
 //   - open as long as an installation code lives, no longer; stops as soon as the application of the choices is finished and its summary served;
-//   - no secret in the page: neither token, nor Agora installation code, nor account key (accounts: label and masked identifier).
+//   - no secret in the page: neither token, nor Odea installation code, nor account key (accounts: label and masked identifier).
 
 import (
 	"context"
@@ -209,7 +209,7 @@ func (p *Page) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ck, err := r.Cookie(p.cookie)
 	if err != nil || !equal(ck.Value, p.token) {
-		refuse(w, http.StatusForbidden, "access refused: open the URL printed by agora install")
+		refuse(w, http.StatusForbidden, "access refused: open the URL printed by odea install")
 		return
 	}
 	p.mu.Lock()
@@ -334,10 +334,10 @@ func Display(m contract.Machine) bool {
 }
 
 // OpenBrowser: xdg-open, open or rundll32, detached.
-// AGORA_NAVIGATEUR=aucun: nothing (the address is written on the terminal).
+// ODEA_NAVIGATEUR=aucun: nothing (the address is written on the terminal).
 func OpenBrowser(address string) error {
 	if config.Read().Browser == "aucun" {
-		return errors.New("browser not opened (AGORA_NAVIGATEUR=aucun)")
+		return errors.New("browser not opened (ODEA_NAVIGATEUR=aucun)")
 	}
 	cmd := machine.BrowserCommand(address)
 	cmd.Stdout, cmd.Stderr = nil, nil

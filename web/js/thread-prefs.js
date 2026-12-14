@@ -1,5 +1,5 @@
 /*
- * Agora v2 — thread-prefs.js:
+ * Odea v2 — thread-prefs.js:
  * Shared leaf helpers for threads: thread icons (`ic`), header tags/pills (`accessPill`,
  * `scopePill`, `spaceHeadPill`, `threadTagsHead`), participation checks (`iTakePart`,
  * `threadWithoutAgent`), browser-local drafts/read-state/tracked-threads/section-folding,
@@ -131,7 +131,7 @@ export function threadEssence(t) {
 
 // -- drafts, read state, tracked threads & section folding --------------------------------
 
-const CMP_STORE = 'agora.cmp.';
+const CMP_STORE = 'odea.cmp.';
 export function threadDraft(tid) {
   try { return localStorage.getItem(CMP_STORE + tid) || ''; } catch (e) { return ''; }
 }
@@ -146,22 +146,22 @@ function readJson(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key) || 'null') || fallback; } catch (e) { return fallback; }
 }
 function writeJson(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* memory */ } }
-function seenUpTo(tid) { return readJson('agora.vu', {})[tid] || 0; }
+function seenUpTo(tid) { return readJson('odea.vu', {})[tid] || 0; }
 
 export function markSeen(tid, mid) {
   if (!mid) return;
-  const seen = readJson('agora.vu', {});
+  const seen = readJson('odea.vu', {});
   const after = seenAfterReading(seen[tid], mid);
-  if (after !== (seen[tid] || 0)) { seen[tid] = after; writeJson('agora.vu', seen); }
+  if (after !== (seen[tid] || 0)) { seen[tid] = after; writeJson('odea.vu', seen); }
 }
 
 /** Writing in the thread counts as reading up to that message. */
 export function markRead(tid, mid) { markSeen(tid, mid); }
-export function tracked() { return readJson('agora.suivis', []); }
+export function tracked() { return readJson('odea.suivis', []); }
 export function isTracking(tid) { return tracked().includes(tid); }
 export function toggleTracking(tid) {
   const l = tracked();
-  writeJson('agora.suivis', l.includes(tid) ? l.filter((x) => x !== tid) : [...l, tid]);
+  writeJson('odea.suivis', l.includes(tid) ? l.filter((x) => x !== tid) : [...l, tid]);
 }
 
 let handleHuman = null;
@@ -185,7 +185,7 @@ export function newPill(tid, threadOrId, strong) {
     text: strong ? tr('threads.new_badge') : '' });
 }
 
-function prefsSections(screen) { return readJson('agora.sections.' + screen, {}); }
+function prefsSections(screen) { return readJson('odea.sections.' + screen, {}); }
 export function foldedSection(s, screen) { return isFolded(s, prefsSections(screen)); }
 
 const TRACES = {
@@ -236,7 +236,7 @@ export function sectionHeader(s, screen, after) {
   b.addEventListener('click', () => {
     const p = prefsSections(screen);
     p[s.cle] = !folded;
-    writeJson('agora.sections.' + screen, p);
+    writeJson('odea.sections.' + screen, p);
     after();
   });
   return b;

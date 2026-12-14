@@ -1,0 +1,642 @@
+#!/usr/bin/env python3
+"""odea-publier — signs and publishes the Odea host connector binary.
+
+Copies built connector binaries (`odea-linux-amd64`, `odea-darwin-arm64`,
+`odea-windows-amd64.exe`…) into the published binaries directory
+(`ODEA_BINARIES_DIR`, default `~/.local/share/odea/poste`),
+recomputes their sha256 on the copy, signs each with Ed25519, verifies the
+signature, and writes the manifest. Odea serves them immediately without
+restarting (`GET /api/v3/onboarding/agora/versions`).
+
+    odea-publier creer-cle                  # once: create the private key (0600)
+    odea-publier cle-publique               # public key to embed in the Go binary
+    odea-publier publier 0.1.0 --depuis ~/artifacts/run-42 [--machines host1] [--partiel]
+    odea-publier verifier 0.1.0             # re-read and verify sha256 and signatures
+    odea-publier courante 0.1.0             # switch back to an already published version
+    odea-publier machines 0.1.0 host1,host2 # update served `machines` allowlist without re-signing
+    odea-publier ouvrir 0.1.0               # serve the current version to all machines
+    odea-publier prochaine                  # print next patch version from served manifest
+
+Layout:
+    <publies>/manifeste.json                 the current (served) version
+    <publies>/<version>/manifeste.json       manifest for that version
+    <publies>/<version>/odea-<os>-<arch>    its binaries (.exe on Windows)
+
+A published version is never overwritten: publish a new one instead.
+
+Signed payload per target (exact UTF-8 bytes):
+    "agora-poste\\n<version>\\n<target>\\n<hex sha256>\\n"
+The signature (64 bytes, base64) binds version, target, and digest. The
+manifest carries `cle`: the first 16 hex chars of the sha256 of the raw public
+key (32 bytes), so the binary selects the matching embedded key (it embeds two
+keys to allow key rotation without breaking connectors).
+
+Private key: `~/.config/odea-publication/ed25519.pem`, mode 0600 in a 0700
+directory outside the repo, never printed; refused if readable by others.
+Signing uses `openssl` (3.x: `pkeyutl -rawin`), Python stdlib for the rest
+— zero external dependencies.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+ICI = Path(__file__).resolve().parent
+SERVICE = ICI.parent
+CLE_DEFAUT = Path("~/.config/odea-publication/ed25519.pem").expanduser()
+PUBLIES_DEFAUT = Path("~/.local/share/odea/poste").expanduser()
+# SubjectPublicKeyInfo DER of an Ed25519 key: this prefix followed by 32 bytes.
+PREFIXE_DER_PUBLIQUE = bytes.fromhex("302a300506032b6570032100")
+
+# -- publication rules (inlined from legacy installation module) --------------------------
+
+SYSTEMS = ("linux", "darwin", "windows")
+ARCHITECTURES = ("amd64", "arm64")
+TARGETS = tuple(f"{s}-{a}" for s in SYSTEMS for a in ARCHITECTURES)
+# Semantic version, optionally with a prerelease suffix; used as a directory name.
+RE_VERSION = re.compile(r"^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-[0-9A-Za-z][0-9A-Za-z.]{0,30})?\Z")
+RE_SHA256 = re.compile(r"^[0-9a-f]{64}\Z")
+RE_MACHINE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}\Z")
+SIGNED_HEADER = "agora-poste"
+MANIFEST_FORMAT = 1
+MANIFEST = "manifeste.json"
+
+
+class InvalidManifest(ValueError):
+    pass
+
+
+def file_of(target: str) -> str:
+    """Return the binary filename for a given os-arch target."""
+    return f"odea-{target}" + (".exe" if target.startswith("windows-") else "")
+
+
+def legacy_file_of(target: str) -> str:
+    """Return the pre-0.4.0 Agora binary filename accepted in archived manifests."""
+    return f"agora-{target}" + (".exe" if target.startswith("windows-") else "")
+
+
+def signed_message(version: str, target: str, sha256: str) -> bytes:
+    """Return the exact UTF-8 payload signed with Ed25519 for a target."""
+    return f"{SIGNED_HEADER}\n{version}\n{target}\n{sha256}\n".encode("utf-8")
+
+
+def key_id(public_key: bytes) -> str:
+    """Return the short identifier (first 16 hex chars of sha256) of a raw Ed25519 public key."""
+    return hashlib.sha256(public_key).hexdigest()[:16]
+
+
+def validate_manifest(m: Any) -> dict:
+    """Validate the shape of a publication manifest and return it, or raise InvalidManifest."""
+    if not isinstance(m, dict) or m.get("format") != MANIFEST_FORMAT:
+        raise InvalidManifest(f"format {MANIFEST_FORMAT} expected")
+    if not isinstance(m.get("version"), str) or not RE_VERSION.match(m["version"]):
+        raise InvalidManifest(f"unreadable version: {m.get('version')!r}")
+    if not isinstance(m.get("publie_le"), str) or not isinstance(m.get("cle"), str):
+        raise InvalidManifest("publie_le and cle are required")
+    public_key_text = m.get("cle_publique")
+    if public_key_text is not None:
+        if not isinstance(public_key_text, str) or not public_key_text.strip():
+            raise InvalidManifest("cle_publique: non-empty base64 expected")
+        try:
+            if len(base64.b64decode(public_key_text.strip(), validate=True)) != 32:
+                raise InvalidManifest("cle_publique: 32 bytes expected")
+        except InvalidManifest:
+            raise
+        except Exception:
+            raise InvalidManifest("cle_publique: invalid base64") from None
+    machines = m.get("machines")
+    if machines is not None and (not isinstance(machines, list) or not machines or not all(
+            isinstance(x, str) and RE_MACHINE.match(x) for x in machines)):
+        raise InvalidManifest("machines: expected a list of machine names, or omitted")
+    cibles = m.get("cibles")
+    if not isinstance(cibles, dict) or not cibles:
+        raise InvalidManifest("cibles: at least one required")
+    for cible, c in cibles.items():
+        if cible not in TARGETS:
+            raise InvalidManifest(f"unknown target: {cible!r}")
+        if not isinstance(c, dict) or c.get("fichier") not in (file_of(cible), legacy_file_of(cible)) \
+                or not isinstance(c.get("sha256"), str) or not RE_SHA256.match(c["sha256"]) \
+                or isinstance(c.get("taille"), bool) or not isinstance(c.get("taille"), int) \
+                or c["taille"] <= 0 or not isinstance(c.get("signature"), str) \
+                or not c["signature"]:
+            raise InvalidManifest(f"target {cible}: requires fichier, sha256, taille, signature")
+    return m
+
+
+class Refus(Exception):
+    pass
+
+
+def dire(msg: str) -> None:
+    print(msg, flush=True)
+
+
+# -- openssl ------------------------------------------------------------------------------
+
+def _openssl(*args: str, entree: bytes = b"") -> bytes:
+    if shutil.which("openssl") is None:
+        raise Refus("openssl not found (install openssl package)")
+    p = subprocess.run(["openssl", *args], input=entree, capture_output=True)
+    if p.returncode != 0:
+        # openssl stderr: never contains key material, only diagnostic output.
+        raise Refus(f"openssl {args[0]} failed: {p.stderr.decode(errors='replace').strip()[:300]}")
+    return p.stdout
+
+
+def verifier_cle_privee(cle: Path) -> None:
+    if not cle.is_file():
+        raise Refus(f"private key not found: {cle} (run odea-publier creer-cle)")
+    mode = stat.S_IMODE(cle.stat().st_mode)
+    if mode & 0o077:
+        raise Refus(f"{cle} is readable by others (mode {mode:o}): chmod 600")
+
+
+def publique_brute(cle: Path) -> bytes:
+    der = _openssl("pkey", "-in", str(cle), "-pubout", "-outform", "DER")
+    if len(der) != 44 or not der.startswith(PREFIXE_DER_PUBLIQUE):
+        raise Refus(f"{cle} is not an ed25519 key")
+    return der[-32:]
+
+
+def pem_publique(brute: bytes) -> str:
+    b64 = base64.b64encode(PREFIXE_DER_PUBLIQUE + brute).decode()
+    return f"-----BEGIN PUBLIC KEY-----\n{b64}\n-----END PUBLIC KEY-----\n"
+
+
+def signer(cle: Path, message: bytes, tmp: Path) -> str:
+    f = tmp / "message"
+    f.write_bytes(message)
+    sig = _openssl("pkeyutl", "-sign", "-inkey", str(cle), "-rawin", "-in", str(f))
+    if len(sig) != 64:
+        raise Refus("unexpected ed25519 signature (expected 64 bytes)")
+    return base64.b64encode(sig).decode()
+
+
+def verifier_signature(brute: bytes, message: bytes, signature_b64: str, tmp: Path) -> bool:
+    (tmp / "pub.pem").write_text(pem_publique(brute))
+    (tmp / "message").write_bytes(message)
+    (tmp / "sig").write_bytes(base64.b64decode(signature_b64))
+    p = subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(tmp / "pub.pem"),
+                        "-rawin", "-in", str(tmp / "message"), "-sigfile", str(tmp / "sig")],
+                       capture_output=True)
+    return p.returncode == 0
+
+
+# -- files --------------------------------------------------------------------------------
+
+def sha256_de(chemin: Path) -> str:
+    h = hashlib.sha256()
+    with open(chemin, "rb") as f:
+        for bloc in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloc)
+    return h.hexdigest()
+
+
+def ecrire_atomique(chemin: Path, texte: str) -> None:
+    tmp = chemin.with_name(f".{chemin.name}.{os.getpid()}")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(texte)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, chemin)
+
+
+def json_manifeste(m: dict) -> str:
+    return json.dumps(m, ensure_ascii=False, indent=1) + "\n"
+
+
+# -- subcommands --------------------------------------------------------------------------
+
+def creer_cle(args) -> int:
+    cle = Path(args.cle).expanduser()
+    if cle.exists():
+        raise Refus(f"{cle} already exists: never overwrite an existing signing key (machines already "
+                    "trust it). To rotate keys, create a new key at another path and embed it alongside "
+                    "the previous one.")
+    cle.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(cle.parent, 0o700)
+    except PermissionError:
+        pass  # bind-mounted volume root owned by another UID; key file itself is 0600
+    ancien = os.umask(0o077)
+    try:
+        _openssl("genpkey", "-algorithm", "ed25519", "-out", str(cle))
+    finally:
+        os.umask(ancien)
+    os.chmod(cle, 0o600)
+    brute = publique_brute(cle)
+    dire(f"key created: {cle} (0600)")
+    dire(f"public key (base64, to embed): {base64.b64encode(brute).decode()}")
+    dire(f"key id: {key_id(brute)}")
+    return 0
+
+
+def cle_publique(args) -> int:
+    cle = Path(args.cle).expanduser()
+    verifier_cle_privee(cle)
+    brute = publique_brute(cle)
+    dire(f"public key (base64, 32 raw bytes): {base64.b64encode(brute).decode()}")
+    dire(f"key id: {key_id(brute)}")
+    return 0
+
+
+def ldflags_cle(brute: bytes) -> str:
+    """Go `-ldflags` flag injecting the Ed25519 public key into the binary
+    for connectors already enrolled without `cle_publication` (TOFU)."""
+    b64 = base64.b64encode(brute).decode()
+    return f"-X agora/connector/internal/update.ExtraKeys={b64}"
+
+
+def ldflags(args) -> int:
+    cle = Path(args.cle).expanduser()
+    verifier_cle_privee(cle)
+    brute = publique_brute(cle)
+    dire(ldflags_cle(brute))
+    return 0
+
+
+def construire_binaires(version: str, cle: Path, source: Path, sortie: Path,
+                        cibles: list[str] | None = None) -> bytes:
+    """Compile Go targets from `connector/` with the version and the Ed25519
+    public key from `cle` injected via `-ldflags`. Returns the raw key."""
+    if not RE_VERSION.match(version):
+        raise Refus(f"version illisible : {version!r} (ex. 0.1.0, 0.2.0-rc.1)")
+    verifier_cle_privee(cle)
+    brute = publique_brute(cle)
+    poste_dir = source / "connector"
+    if not (poste_dir / "go.mod").is_file():
+        raise Refus(f"pas de module Go dans {poste_dir}")
+    if shutil.which("go") is None:
+        raise Refus("go introuvable dans PATH")
+    liste = list(cibles) if cibles else list(TARGETS)
+    for c in liste:
+        if c not in TARGETS:
+            raise Refus(f"cible inconnue : {c!r}")
+    sortie.mkdir(parents=True, exist_ok=True)
+    drapeaux = f"-s -w -X agora/connector/internal/version.Version={version} {ldflags_cle(brute)}"
+    env = dict(os.environ, CGO_ENABLED="0")
+    for cible in liste:
+        os_name, arch = cible.split("-", 1)
+        out = sortie / file_of(cible)
+        p = subprocess.run(
+            ["go", "build", "-trimpath", "-ldflags", drapeaux, "-o", str(out), "./cmd/odea"],
+            cwd=str(poste_dir), env={**env, "GOOS": os_name, "GOARCH": arch},
+            capture_output=True, text=True,
+        )
+        if p.returncode != 0:
+            raise Refus(f"go build {cible} a echoue : {(p.stderr or p.stdout).strip()[:400]}")
+        dire(f"  compile {cible:<14} {out.stat().st_size:>10} o  (cle {key_id(brute)} injectee)")
+    return brute
+
+
+def construire(args) -> int:
+    cle = Path(args.cle).expanduser()
+    source = Path(args.source).expanduser()
+    sortie = Path(args.sortie).expanduser()
+    cibles = [c.strip() for c in (args.cibles or "").split(",") if c.strip()] or None
+    construire_binaires(args.version, cle, source, sortie, cibles)
+    return 0
+
+
+def cibles_manquantes(dest: Path, nouvelles) -> list:
+    """Sorted list of targets in the served version that are missing from
+    `nouvelles`. No served version (first release): nothing missing. An
+    unreadable served manifest raises Refus so we never blindly publish over
+    a broken state (e.g. a Linux-only build dropping Windows binaries)."""
+    chemin = dest / MANIFEST
+    if not chemin.is_file():
+        return []
+    try:
+        servi = json.loads(chemin.read_text(encoding="utf-8"))
+        cibles = servi["cibles"]
+        if not isinstance(cibles, dict):
+            raise ValueError("cibles")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Refus(f"manifeste servi illisible ({chemin}) : {e}") from e
+    return sorted(set(cibles) - set(nouvelles))
+
+
+def publier(args) -> int:
+    version = args.version
+    if not RE_VERSION.match(version):
+        raise Refus(f"version illisible : {version!r} (ex. 0.1.0, 0.2.0-rc.1)")
+    cle = Path(args.cle).expanduser()
+    verifier_cle_privee(cle)
+    brute = publique_brute(cle)
+    tmp_build = None
+    if getattr(args, "construire", False):
+        tmp_build = tempfile.TemporaryDirectory(prefix="odea-build-")
+        depuis = Path(tmp_build.name)
+        cibles = [c.strip() for c in (getattr(args, "cibles", None) or "").split(",") if c.strip()] or None
+        construire_binaires(version, cle, Path(args.source).expanduser(), depuis, cibles)
+    elif args.depuis:
+        depuis = Path(args.depuis).expanduser()
+        if not depuis.is_dir():
+            raise Refus(f"pas de dossier {depuis}")
+    else:
+        raise Refus("indiquer --depuis <dossier> ou --construire")
+    try:
+        return _publier_depuis(args, version, cle, brute, depuis)
+    finally:
+        if tmp_build is not None:
+            tmp_build.cleanup()
+
+
+def _publier_depuis(args, version: str, cle: Path, brute: bytes, depuis: Path) -> int:
+    machines = [m.strip() for m in (args.machines or "").split(",") if m.strip()]
+    for m in machines:
+        if not RE_MACHINE.match(m):
+            raise Refus(f"nom de machine illisible : {m!r}")
+    trouves = {c: depuis / file_of(c) for c in TARGETS if (depuis / file_of(c)).is_file()}
+    if not trouves:
+        raise Refus(f"aucun binaire dans {depuis} (attendus : "
+                    f"{', '.join(file_of(c) for c in TARGETS)})")
+    dest = Path(args.dest).expanduser()
+    final = dest / version
+    if final.exists():
+        raise Refus(f"{final} existe : une version publiee ne se reecrit pas, publier la suivante")
+    manquantes = cibles_manquantes(dest, trouves)
+    if manquantes:
+        detail = ", ".join(manquantes)
+        if not args.partiel:
+            raise Refus(f"cible(s) de la version servie absente(s) de {depuis} : {detail} — "
+                        "publier depuis un run CI complet, ou --partiel pour forcer sciemment")
+        dire(f"  attention : --partiel, la version servie sera sans {detail}")
+    dest.mkdir(parents=True, exist_ok=True)
+    attente = dest / f".{version}.{os.getpid()}"
+    attente.mkdir(mode=0o755)
+    try:
+        with tempfile.TemporaryDirectory(prefix="odea-publier-") as t:
+            tmp = Path(t)
+            cibles = {}
+            for cible, source in trouves.items():
+                copie = attente / file_of(cible)
+                shutil.copyfile(source, copie)
+                os.chmod(copie, 0o644)
+                sha = sha256_de(copie)          # on the copy that will be served
+                msg = signed_message(version, cible, sha)
+                sig = signer(cle, msg, tmp)
+                if not verifier_signature(brute, msg, sig, tmp):
+                    raise Refus(f"{cible} : la signature ne se verifie pas")
+                cibles[cible] = {"fichier": copie.name, "sha256": sha,
+                                 "taille": copie.stat().st_size, "signature": sig}
+                dire(f"  {cible:<14} {cibles[cible]['taille']:>10} B  sha256 {sha[:16]}...  signed")
+        m = {"format": MANIFEST_FORMAT, "version": version,
+             "publie_le": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+             "cle": key_id(brute),
+             "cle_publique": base64.b64encode(brute).decode(),
+             "cibles": cibles}
+        if machines:
+            m["machines"] = machines
+        validate_manifest(m)
+        ecrire_atomique(attente / MANIFEST, json_manifeste(m))
+        os.replace(attente, final)
+    except BaseException:
+        shutil.rmtree(attente, ignore_errors=True)
+        raise
+    dire(f"published: {final} ({len(cibles)} target(s), key {m['cle']})")
+    if args.pas_courante:
+        dire("current version unchanged (--pas-courante): run odea-publier courante "
+             f"{version} to serve it")
+    else:
+        ecrire_atomique(dest / MANIFEST, json_manifeste(m))
+        dire(f"current version: {version}"
+             + (f", first for {', '.join(machines)}" if machines else ""))
+    return 0
+
+
+def _manifeste_de(dest: Path, version: str) -> dict:
+    if not RE_VERSION.match(version):
+        raise Refus(f"version illisible : {version!r}")
+    chemin = dest / version / MANIFEST
+    if not chemin.is_file():
+        raise Refus(f"version {version} non publiee ({chemin})")
+    return validate_manifest(json.loads(chemin.read_text(encoding="utf-8")))
+
+
+def verifier(args) -> int:
+    dest = Path(args.dest).expanduser()
+    m = _manifeste_de(dest, args.version)
+    if args.publique:
+        brute = base64.b64decode(args.publique)
+    else:
+        cle = Path(args.cle).expanduser()
+        verifier_cle_privee(cle)
+        brute = publique_brute(cle)
+    if len(brute) != 32:
+        raise Refus("cle publique : 32 octets attendus")
+    echecs = 0
+    if m["cle"] != key_id(brute):
+        dire(f"cle : le manifeste dit {m['cle']}, la cle donnee est {key_id(brute)}")
+        echecs += 1
+    with tempfile.TemporaryDirectory(prefix="odea-publier-") as t:
+        for cible, c in m["cibles"].items():
+            f = dest / args.version / c["fichier"]
+            ok_sha = f.is_file() and f.stat().st_size == c["taille"] and sha256_de(f) == c["sha256"]
+            ok_sig = verifier_signature(brute, signed_message(m["version"], cible, c["sha256"]),
+                                        c["signature"], Path(t))
+            dire(f"  {cible:<14} fichier {'ok' if ok_sha else 'DIFFERENT'}, "
+                 f"signature {'ok' if ok_sig else 'FAUSSE'}")
+            echecs += (not ok_sha) + (not ok_sig)
+    dire("verifie" if not echecs else f"{echecs} echec(s)")
+    return 0 if not echecs else 1
+
+
+def courante(args) -> int:
+    dest = Path(args.dest).expanduser()
+    m = _manifeste_de(dest, args.version)
+    ecrire_atomique(dest / MANIFEST, json_manifeste(m))
+    dire(f"current version: {args.version}")
+    return 0
+
+
+def ouvrir_version(dest: Path, version: str) -> str:
+    """Expose the served version to all machines by removing `machines` from
+    the served manifest. Signatures cover version, target, and sha256 only, so
+    no re-signing is needed. The version's archived manifest is untouched (a
+    published version is immutable). Returns "ouverte" or "deja" (nothing
+    written); refuses an unpublished version or one not currently served
+    (use `courante` to switch versions)."""
+    publie = _manifeste_de(dest, version)
+    chemin = dest / MANIFEST
+    if not chemin.is_file():
+        raise Refus(f"aucune version servie ({chemin}) : odea-publier courante {version}")
+    servi = validate_manifest(json.loads(chemin.read_text(encoding="utf-8")))
+    if servi["version"] != version:
+        raise Refus(f"la version servie est {servi['version']}, pas {version} : "
+                    f"odea-publier courante {version} d'abord (ouvrir ne change pas de version)")
+    if "machines" not in servi:
+        return "deja"
+    ouvert = {k: v for k, v in servi.items() if k != "machines"}
+    ecrire_atomique(chemin, json_manifeste(validate_manifest(ouvert)))
+    return "ouverte"
+
+
+def ouvrir(args) -> int:
+    dest = Path(args.dest).expanduser()
+    avant = None
+    chemin = dest / MANIFEST
+    if chemin.is_file():
+        try:
+            avant = json.loads(chemin.read_text(encoding="utf-8")).get("machines")
+        except (OSError, ValueError, AttributeError):
+            avant = None
+    if ouvrir_version(dest, args.version) == "deja":
+        dire(f"{args.version} est deja ouverte a toutes les machines : rien d'ecrit")
+        return 0
+    dire(f"{args.version} ouverte a toutes les machines (etait reservee a "
+         f"{', '.join(avant) if avant else 'une liste'}) : manifeste servi sans `machines`, "
+         "signatures inchangees. Les machines la prennent a leur prochaine boucle horaire.")
+    return 0
+
+
+def set_machines_version(dest: Path, version: str, machines_list: list[str]) -> tuple[list[str] | None, list[str]]:
+    """Update only the `machines` allowlist of the served manifest for `version`.
+
+    Signatures cover version, target, and sha256 only, so no re-signing is
+    required. The archived `<version>/manifeste.json` is never modified.
+    Returns `(previous_machines, new_machines)`.
+    """
+    _manifeste_de(dest, version)
+    cleaned: list[str] = []
+    for raw in machines_list:
+        name = raw.strip()
+        if not name:
+            continue
+        if not RE_MACHINE.match(name):
+            raise Refus(f"invalid machine name: {name!r}")
+        if name not in cleaned:
+            cleaned.append(name)
+    if not cleaned:
+        raise Refus(f"empty machine list: use `odea-publier ouvrir {version}` to serve all machines")
+    chemin = dest / MANIFEST
+    if not chemin.is_file():
+        raise Refus(f"no served version ({chemin}): run `odea-publier courante {version}` first")
+    servi = validate_manifest(json.loads(chemin.read_text(encoding="utf-8")))
+    if servi["version"] != version:
+        raise Refus(f"served version is {servi['version']}, not {version}: "
+                    f"run `odea-publier courante {version}` first")
+    before = servi.get("machines")
+    updated = dict(servi)
+    updated["machines"] = cleaned
+    ecrire_atomique(chemin, json_manifeste(validate_manifest(updated)))
+    return before, cleaned
+
+
+def machines_cmd(args) -> int:
+    dest = Path(args.dest).expanduser()
+    items = args.liste.split(",")
+    before, after = set_machines_version(dest, args.version, items)
+    prev = ", ".join(before) if before else "all machines"
+    dire(f"{args.version} machines updated ({prev} -> {', '.join(after)}): "
+         "served manifest updated, signatures unchanged.")
+    return 0
+
+
+def next_patch_version(version: str) -> str:
+    """Return major.minor.(patch+1) for a valid semantic version string."""
+    v = version.strip()
+    if not RE_VERSION.match(v):
+        raise Refus(f"invalid version: {version!r} (expected e.g. 0.1.0)")
+    core = v.split("-", 1)[0]
+    major, minor, patch = (int(part) for part in core.split("."))
+    return f"{major}.{minor}.{patch + 1}"
+
+
+def prochaine_version(dest: Path, from_version: str | None = None) -> str:
+    """Compute the next patch version from `--from` or from the served manifest
+    (`manifeste.json`, falling back to `manifest.json`) in `dest`."""
+    if from_version is not None:
+        return next_patch_version(from_version)
+    candidates = [dest / MANIFEST, dest / "manifest.json"]
+    manifest_path = next((c for c in candidates if c.is_file()), None)
+    if manifest_path is None:
+        raise Refus(f"no manifest found in {dest} (checked {MANIFEST} and manifest.json)")
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        current = data["version"]
+        if not isinstance(current, str):
+            raise ValueError("version must be a string")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise Refus(f"unreadable manifest ({manifest_path}): {e}") from e
+    return next_patch_version(current)
+
+
+def prochaine(args) -> int:
+    dest = Path(args.dest).expanduser()
+    dire(prochaine_version(dest, args.from_version))
+    return 0
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="odea-publier", description=__doc__.split("\n\n")[0],
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--cle", default=str(CLE_DEFAUT), help=f"cle privee (defaut {CLE_DEFAUT})")
+    p.add_argument("--dest", default=str(PUBLIES_DEFAUT),
+                   help=f"dossier des binaires publies (defaut {PUBLIES_DEFAUT}, "
+                        "ODEA_BINARIES_DIR)")
+    sp = p.add_subparsers(dest="geste", required=True)
+    sp.add_parser("creer-cle", help="cree la cle privee ed25519 (refuse d'en remplacer une)")
+    sp.add_parser("cle-publique", help="la cle publique, a embarquer dans le binaire")
+    sp.add_parser("ldflags", help="affiche le drapeau -X Go injectant la cle publique dans le binaire")
+    pb = sp.add_parser("construire", help="compile les binaires Go avec version et cle publique injectees")
+    pb.add_argument("version")
+    pb.add_argument("--sortie", required=True, help="dossier de sortie des binaires")
+    pb.add_argument("--source", default=str(SERVICE), help=f"racine du depot (defaut {SERVICE})")
+    pb.add_argument("--cibles", help="liste de cibles separees par virgule (defaut : toutes)")
+    pp = sp.add_parser("publier", help="signe et publie une version")
+    pp.add_argument("version")
+    pp.add_argument("--depuis", help="dossier des binaires du run de CI")
+    pp.add_argument("--construire", action="store_true",
+                    help="compile les binaires depuis --source en injectant la cle publique")
+    pp.add_argument("--source", default=str(SERVICE), help=f"racine du depot pour --construire (defaut {SERVICE})")
+    pp.add_argument("--cibles", help="comma-separated list of targets for --construire (default: all)")
+    pp.add_argument("--machines", help="publier d'abord pour ces machines (a,b)")
+    pp.add_argument("--pas-courante", action="store_true",
+                    help="ranger sans en faire la version servie")
+    pp.add_argument("--partiel", action="store_true",
+                    help="forcer une publication incomplete (cible(s) manquante(s) "
+                         "par rapport a la version servie)")
+    pv = sp.add_parser("verifier", help="relit les sha256 et les signatures d'une version")
+    pv.add_argument("version")
+    pv.add_argument("--publique", help="cle publique base64 (sinon : derivee de --cle)")
+    pc = sp.add_parser("courante", help="fait d'une version deja publiee la version servie")
+    pc.add_argument("version")
+    pm = sp.add_parser("machines", help="update the served `machines` allowlist for the current version without re-signing")
+    pm.add_argument("version")
+    pm.add_argument("liste", help="comma-separated list of allowed machine names (e.g. host-a,host-b)")
+    po = sp.add_parser("ouvrir", help="rend la version servie a toutes les machines "
+                                      "(retire la liste `machines` du manifeste servi)")
+    po.add_argument("version")
+    pn = sp.add_parser("prochaine", help="print the next patch version from the served manifest")
+    pn.add_argument("--from", dest="from_version",
+                    help="base version to increment instead of reading the manifest")
+    args = p.parse_args(argv)
+    gestes = {"creer-cle": creer_cle, "cle-publique": cle_publique, "ldflags": ldflags,
+              "construire": construire, "publier": publier,
+              "verifier": verifier, "courante": courante, "machines": machines_cmd,
+              "ouvrir": ouvrir, "prochaine": prochaine}
+    try:
+        return gestes[args.geste](args)
+    except Refus as e:
+        print(f"odea-publier : {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,4 +1,4 @@
-// Panels of a deck: one `agora doc new` or `agora doc add` call writes one
+// Panels of a deck: one `odea doc new` or `odea doc add` call writes one
 // panel, a title, text and files together, with one set of choices or without
 // any, and every write answers with what the human will see.
 package operations
@@ -207,7 +207,7 @@ func (g *Operations) depositPanels(thread, docID string, p panelDeposit) (deposi
 	return d, nil
 }
 
-// rememberOnlyBlock lets `agora doc edit <thread> <n>` find the single panel just
+// rememberOnlyBlock lets `odea doc edit <thread> <n>` find the single panel just
 // written in a new deck, without reading it again.
 func (g *Operations) rememberOnlyBlock(thread, docID string, d depositedPanels) {
 	if g.blockCache != nil && d.lastID != "" {
@@ -220,7 +220,7 @@ func (g *Operations) rememberOnlyBlock(thread, docID string, d depositedPanels) 
 func (g *Operations) seenByHuman(line, thread, docID string, full bool) string {
 	d, _, err := g.get("/api/v3/threads/" + thread + "/decks/" + docID)
 	if err != nil || d == nil || d.Get("blocks") == nil {
-		return line + "\nWhat the human will see: agora doc " + thread + " " + docID
+		return line + "\nWhat the human will see: odea doc " + thread + " " + docID
 	}
 	limit := panelSummaryMax
 	if full {
@@ -297,7 +297,7 @@ func panelSummary(d *pyjson.Object, thread string, limit int) []string {
 	}
 	if limit > 0 && len(lines) > limit {
 		cut := len(lines) - limit
-		lines = append([]string{"  … " + strconv.Itoa(cut) + " more above (agora doc " + thread + " " + docID + ")"}, lines[cut:]...)
+		lines = append([]string{"  … " + strconv.Itoa(cut) + " more above (odea doc " + thread + " " + docID + ")"}, lines[cut:]...)
 	}
 	return append([]string{head}, lines...)
 }

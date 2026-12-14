@@ -1,5 +1,5 @@
 /*
- * Agora v2 — readers-pure.js:
+ * Odea v2 — readers-pure.js:
  * pure rules of the 100% front-end universal viewer:
  * - detection of the suitable reader according to the server type and the name's extension
  *   (PDF, Word .docx, spreadsheets .xlsx/.xls/.ods/.csv/.tsv, PowerPoint .pptx, OpenDocument

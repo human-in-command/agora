@@ -1,4 +1,4 @@
-// Package connector is the machine's service (formerly `agora-connecteur`,
+// Package connector is the machine's service (formerly `odea-connector`,
 // ported as is, function by function). One connector per machine; it carries
 // the adapters (machine, tools, providers) and declares on its own the
 // machine's capabilities, computed by introspection.
@@ -10,7 +10,7 @@
 //  4. sessions (`PUT /api/v3/connector/sessions/metrics`);
 //  5. accounts (`PUT /api/v3/connector/tool-accounts`);
 //  6. restart if the binary changes on disk;
-//  7. the local socket of the `agora` command, the hook shims and the watch;
+//  7. the local socket of the `odea` command, the hook shims and the watch;
 //  8. the delivery of messages and the welcome of the hook shims (package livraison).
 //
 // Split by responsibility: this file only carries the Connector type, its
@@ -88,8 +88,8 @@ const (
 	// the hook shim side) before declaring the session.
 	GitRepositoryS = time.Second
 
-	ToConfirm  = "tool detected on this machine, to be confirmed by the owner in Agora's Machines view"
-	IsExcluded = "tool excluded by the owner in Agora's Machines view"
+	ToConfirm  = "tool detected on this machine, to be confirmed by the owner in Odea's Machines view"
+	IsExcluded = "tool excluded by the owner in Odea's Machines view"
 )
 
 // Operations: the capabilities held back as long as the user has not confirmed
@@ -108,9 +108,9 @@ type Connector struct {
 	token   string
 	tokenMu sync.RWMutex
 	// TokenPath: where the token lives on disk (rotation rewrites it);
-	// set by cmd/agora (tokenPath).
+	// set by cmd/odea (tokenPath).
 	TokenPath string
-	// ConfigFile: path of `~/.agora/config.json` (TOFU pinning of the
+	// ConfigFile: path of `~/.odea/config.json` (TOFU pinning of the
 	// Ed25519 public key when reading `/api/v3/connector/config`).
 	ConfigFile  string
 	Machine     contract.Machine
@@ -122,7 +122,7 @@ type Connector struct {
 	wakeup      chan struct{}
 
 	// a reconnectable tool says it is disconnected (last heartbeat of the
-	// connections): ReconnectionLoop queries Agora.
+	// connections): ReconnectionLoop queries Odea.
 	reconnectableOutage atomic.Bool
 
 	// disabled account, the calls return the remembered refusal
@@ -131,7 +131,7 @@ type Connector struct {
 
 	// Stop: the clean stop of the service (restart after an update).
 	Stop func()
-	// AfterTerminate: injected by cmd/agora (delivery.Deliverer.DropByKey),
+	// AfterTerminate: injected by cmd/odea (delivery.Deliverer.DropByKey),
 	// optional (nil: no delivery in this service). Called right after a tool
 	// has returned `agora/session.terminate`: releases the locally served
 	// session, without detaching it — reporting the action (POST
@@ -148,7 +148,7 @@ type Connector struct {
 	silentActivity time.Time
 
 	// HooksOnConfirm: whether Loop sets the hooks of a tool as soon as the owner
-	// confirms it; set by cmd/agora for the installed binary only (a trial binary
+	// confirms it; set by cmd/odea for the installed binary only (a trial binary
 	// does not write in the settings of the tools).
 	HooksOnConfirm bool
 	// hookedTools: the confirmed tools whose hooks were looked at. hooksMu also
@@ -166,14 +166,14 @@ type Connector struct {
 	states         map[string]string
 	installations  map[string]*contract.Installation
 	repos          map[string]repos
-	// perimes: the files of the old Agora, per tool.
+	// perimes: the files of the old Odea, per tool.
 	perimes      map[string][]stale.Finding
 	discoveredAt time.Time
 	probes       map[string]bool // providers already probed (accounts.go)
 	// missingIdentities: the providers of which an account is not declared
 	// for lack of identity, so as to log it only once.
 	missingIdentities map[string]bool
-	// prochaines: by account key, the time from which Agora allows reading
+	// prochaines: by account key, the time from which Odea allows reading
 	// its quotas again (accounts.go). reportedPlans: by provider, the time
 	// of the last direct 429 report (2 min anti-burst).
 	reportedPlans map[string]time.Time
@@ -189,7 +189,7 @@ type Connector struct {
 }
 
 // WakeSessions: wakes SessionsLoop without waiting for the next
-// periodic step; `rereadList` forces an immediate rereading of Agora's list
+// periodic step; `rereadList` forces an immediate rereading of Odea's list
 // of open sessions (newly declared/spawned session).
 func (c *Connector) WakeSessions(rereadList bool) {
 	if rereadList {
@@ -211,12 +211,12 @@ func (c *Connector) TakeRereadSessions() bool {
 }
 
 // New follows `Connecteur.__init__`. `m`: the machine, injected by the
-// caller — never `nil`: the assembly point (cmd/agora) creates it only once
+// caller — never `nil`: the assembly point (cmd/odea) creates it only once
 // (`machine.LocalePath()`).
 func New(conf *pyjson.Object, token string, m contract.Machine, journal func(string)) *Connector {
 	if journal == nil {
 		journal = func(m string) {
-			fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" agora-connector: "+m)
+			_, _ = fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" odea-connector: "+m)
 		}
 	}
 	url := ""
@@ -396,7 +396,7 @@ func (c *Connector) UnderConfirmedRoot(folder string) bool {
 	return ok
 }
 
-// Call: a call to Agora with the machine's token.
+// Call: a call to Odea with the machine's token.
 func (c *Connector) Call(method, path string, body any, timeout time.Duration, session int64) (any, error) {
 	return c.CallWithAlias("", method, path, body, timeout, session)
 }

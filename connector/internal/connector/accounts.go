@@ -1,5 +1,5 @@
 // Accounts (PUT /api/v3/connector/tool-accounts): the accounts the providers detect on the
-// machine, their stable key, their quotas and their push to Agora.
+// machine, their stable key, their quotas and their push to Odea.
 package connector
 
 import (
@@ -38,7 +38,7 @@ func (c *Connector) AccountItems(read bool) []*pyjson.Object {
 	return items
 }
 
-// postpone: did Agora say to wait before reading this account again?
+// postpone: did Odea say to wait before reading this account again?
 func (c *Connector) postpone(key string, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -46,7 +46,7 @@ func (c *Connector) postpone(key string, now time.Time) bool {
 	return ok && now.Before(t)
 }
 
-// noteNext: the time returned by Agora for this account; absent or
+// noteNext: the time returned by Odea for this account; absent or
 // unreadable: nothing holds back the next reading.
 func (c *Connector) noteNext(key string, v any) {
 	c.mu.Lock()
@@ -76,10 +76,10 @@ func (c *Connector) accountsWait(now time.Time) time.Duration {
 }
 
 // itemsAndKeys: the pushed items and, in the same order, the key of each
-// account (Agora's response follows this order). `sonde`: no account is
+// account (Odea's response follows this order). `sonde`: no account is
 // read, all are pushed `differe`; the response says when to read again. In
 // the probe, an account this machine would read (its time has passed) is
-// pushed `demande`: Agora only gives the slot to one machine at a time;
+// pushed `demande`: Odea only gives the slot to one machine at a time;
 // `demandes` counts them.
 func (c *Connector) itemsAndKeys(read, probe bool) (out []*pyjson.Object, keys []string, requests int) {
 	for _, x := range c.accounts() {
@@ -210,7 +210,7 @@ func readQuotas(f contract.Provider, cpt contract.LocalAccount) (q *contract.Quo
 // PushAccounts follows `pousser_comptes`: ALL the accounts read on the
 // machine. Before reading an account whose time has passed, the machine asks
 // first (a probe: the same push without reading anything); it only reads the
-// accounts whose slot Agora gives it. Before, Agora returned the same time
+// accounts whose slot Odea gives it. Before, Odea returned the same time
 // to all machines and each one read at that time (observed: two machines,
 // two 429 within 11 s). At startup, the machine knows nothing: everything is
 // asked (it used to read right away, despite the shared back-off).
@@ -238,7 +238,7 @@ func (c *Connector) sendAccounts(items []*pyjson.Object, keys []string, probe bo
 	}
 	rep := pyjson.List(pyjson.Obj(r).Get("tool_accounts"))
 	if len(rep) == len(keys) {
-		// when to read each account again (an older Agora: nothing).
+		// when to read each account again (an older Odea: nothing).
 		for i, x := range rep {
 			if keys[i] != "" {
 				c.noteNext(keys[i], pyjson.Obj(x).Get("next_read_at"))
@@ -360,9 +360,9 @@ func (c *Connector) ReportOutOfCredit(provider, window string, resumed time.Time
 	}
 	go func() {
 		if _, err := c.call("POST", "/api/v3/connector/out-of-credit", body); err != nil {
-			c.Journal(fmt.Sprintf("%s credit exhausted: report to Agora refused (%v)", provider, err))
+			c.Journal(fmt.Sprintf("%s credit exhausted: report to Odea refused (%v)", provider, err))
 			return
 		}
-		c.Journal(fmt.Sprintf("%s credit exhausted (%s) reported to Agora", provider, window))
+		c.Journal(fmt.Sprintf("%s credit exhausted (%s) reported to Odea", provider, window))
 	}()
 }

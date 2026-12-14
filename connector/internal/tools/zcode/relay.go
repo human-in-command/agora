@@ -164,7 +164,7 @@ func setRelay(m contract.Machine, o relayOptions, engine []string) (*relay, erro
 	if err != nil {
 		return nil, err
 	}
-	if !m.ACLProtection() { // on Windows, the ACL inherited from the directory (like agora.sock)
+	if !m.ACLProtection() { // on Windows, the ACL inherited from the directory (like odea.sock)
 		if err := os.Chmod(o.socket, 0o600); err != nil {
 			_ = ln.Close()
 			return nil, err

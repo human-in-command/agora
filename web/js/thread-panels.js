@@ -1,5 +1,5 @@
 /*
- * Agora v2 — thread-panels.js:
+ * Odea v2 — thread-panels.js:
  * Open-thread header controls and action panels: back button, `...` actions menu, unusual
  * closing banners, close/reopen/rename/access/open-to-team/join/goal panels.
  *

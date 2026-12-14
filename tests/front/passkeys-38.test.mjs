@@ -36,18 +36,18 @@ cas('base64url : une vue (Uint8Array décalée) se code sur ses seuls octets', (
 });
 
 cas('options de création : défi, user.id et exclusions en ArrayBuffer', () => {
-  const o = P.creationOptions({ challenge: 'AAEC', rp: { id: 'agora.example.com', name: 'Agora' },
+  const o = P.creationOptions({ challenge: 'AAEC', rp: { id: 'odea.example.com', name: 'Odea' },
     user: { id: 'YWdvcmEtdXNlci03', name: 'x', displayName: 'X' },
     excludeCredentials: [{ id: 'AQI', type: 'public-key' }], pubKeyCredParams: [] });
   assert.deepEqual(octets(o.challenge), [0, 1, 2]);
   assert.equal(Buffer.from(o.user.id).toString(), 'agora-user-7');
   assert.equal(o.user.name, 'x');
   assert.deepEqual(octets(o.excludeCredentials[0].id), [1, 2]);
-  assert.equal(o.rp.id, 'agora.example.com');
+  assert.equal(o.rp.id, 'odea.example.com');
 });
 
 cas('options de requête : sans allowCredentials, le navigateur propose (aucun identifiant)', () => {
-  const o = P.requestOptions({ challenge: 'AAEC', rpId: 'agora.example.com', userVerification: 'required' });
+  const o = P.requestOptions({ challenge: 'AAEC', rpId: 'odea.example.com', userVerification: 'required' });
   assert.deepEqual(octets(o.challenge), [0, 1, 2]);
   assert.equal('allowCredentials' in o, false);
   const o2 = P.requestOptions({ challenge: 'AA', allowCredentials: [{ id: 'AQI', type: 'public-key' }] });

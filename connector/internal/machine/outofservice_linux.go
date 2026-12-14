@@ -16,7 +16,7 @@ import (
 // back).
 var probeScope = func(systemdRun string) bool {
 	cmd, end := CommandWithTimeout(10*time.Second, systemdRun, "--user", "--scope", "--collect", "--quiet",
-		fmt.Sprintf("--unit=agora-sonde-%d-%d", os.Getpid(), time.Now().UnixNano()), "--", "true")
+		fmt.Sprintf("--unit=odea-sonde-%d-%d", os.Getpid(), time.Now().UnixNano()), "--", "true")
 	defer end()
 	cmd.Env = userSystemdEnv()
 	return cmd.Run() == nil
@@ -43,7 +43,7 @@ func userSystemdEnv() []string {
 }
 
 // scopeAvailable: systemd-run is there, trials do not forbid systemd
-// (AGORA_SANS_SYSTEMCTL=1), and the probe succeeded; returns its path.
+// (ODEA_SANS_SYSTEMCTL=1), and the probe succeeded; returns its path.
 func scopeAvailable() (string, bool) {
 	if NoSystemctl() {
 		return "", false

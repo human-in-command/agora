@@ -1,10 +1,10 @@
 # Development Workflow: Branches, Pull Requests, CI and Publication
 
-Agora is developed trunk-based: every change travels on a short-lived branch and a pull request, GitHub CI is the gate, and the product owner (PO) reviews and merges on GitHub. `main` is protected: nobody pushes to it directly. External contributors follow the same cycle from a fork ([CONTRIBUTING.md](../CONTRIBUTING.md#pull-request-process)).
+Odea is developed trunk-based: every change travels on a short-lived branch and a pull request, GitHub CI is the gate, and the product owner (PO) reviews and merges on GitHub. `main` is protected: nobody pushes to it directly. External contributors follow the same cycle from a fork ([CONTRIBUTING.md](../CONTRIBUTING.md#pull-request-process)).
 
 ## Source of Truth
 
-- GitHub (`human-in-command/agora`) is the single source of truth. Local `main` tracks the GitHub remote's `main`; any other forge is a mirror.
+- GitHub (`human-in-command/odea`) is the single source of truth. Local `main` tracks the GitHub remote's `main`; any other forge is a mirror.
 - Before starting, sync: `git fetch <remote> && git switch main && git merge --ff-only <remote>/main` (the only local merge allowed: syncing a read-only `main`).
 - Before planning or relaunching work, check it is not already done: `git log --oneline -20` and open or recently merged pull requests.
 
@@ -44,8 +44,8 @@ Anything that leaves the machine — a push, a pull request, an issue, a comment
 - **Describe the code, never the instance.** Issue, PR and commit text says what the code does wrong and what it should do. It carries no measurement of a real deployment: no counts of users, sessions, rows or documents; no call rates, usage patterns, load or observed latencies; no EXPLAIN output or figures from a real database; no mention of production data. Use generic terms ("under load", "one query per item", "dominated by JIT compilation") or numbers from a synthetic benchmark or a test fixture. Code constants (thresholds, timeouts, limits) are fine. Real figures stay on the operator's side.
 - **What becomes an issue**: a confirmed bug, or an enhancement, initiative or study the maintainer has approved. Ideas are not issues: outside ideas go to GitHub Discussions (Ideas); ideas from agents or watchers go to the product owner, who puts each one to the maintainer before anything is published. A study carries the `study` label and opens no branch or pull request until it is decided.
 - **Issues follow the organization's forms**: a new issue reproduces the `###` headings of one of the org forms (`human-in-command/.github`: Bug report, Feature or task, Epic). The `issue-template` workflow enforces it on opened and edited issues: a non-conforming issue gets the `needs-template` label and one comment listing its missing sections; bots and epics are exempt, `Task`-typed and `study`-labeled issues follow the Feature form.
-- **Agora stays generic**: no feature specific to code hosting (branches, pull requests, checks, per-project owner roles). Such workflows are built by users with threads, wake-ups and agents.
-- An issue that enters the product board is added explicitly: `gh issue create … --project Agora`. Nothing joins it automatically.
+- **Odea stays generic**: no feature specific to code hosting (branches, pull requests, checks, per-project owner roles). Such workflows are built by users with threads, wake-ups and agents.
+- An issue that enters the product board is added explicitly: `gh issue create … --project Odea`. Nothing joins it automatically.
 - No unfixed vulnerability in public text: see [security](security.md).
 - **Publication windows**: if `AGENT.local.md` restricts when public actions may happen (for example, no push during working hours), follow it: keep working and committing locally, then push and open the pull request when the window opens. Without such a rule, push when the change is ready.
 - Never push to `main`. Never push on behalf of a human without being asked to.

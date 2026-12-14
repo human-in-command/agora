@@ -7,7 +7,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-const bin = "/home/l/.agora/bin/agora"
+const bin = "/home/l/.odea/bin/odea"
 
 func load(t *testing.T, s string) *pyjson.Object {
 	t.Helper()
@@ -33,7 +33,7 @@ const testSettings = `{
   "cleanupPeriodDays": 7,
   "hooks": {
     "SessionStart": [
-      {"hooks": [{"type": "command", "command": "/home/l/.agora/bin/agora cale claude demarrer", "async": true}]},
+      {"hooks": [{"type": "command", "command": "/home/l/.odea/bin/odea cale claude demarrer", "async": true}]},
       {"hooks": [{"type": "command", "command": "/home/l/ops-control/services/sentinel-mcp/hook-demarrage"}]}
     ],
     "PreToolUse": [
@@ -83,15 +83,15 @@ func TestMergeRoundTrip(t *testing.T) {
 }
 
 func TestQuoteAndRecognize(t *testing.T) {
-	if Quote("/a b/.agora/bin/agora") != "'/a b/.agora/bin/agora'" || Quote(bin) != bin {
+	if Quote("/a b/.odea/bin/odea") != "'/a b/.odea/bin/odea'" || Quote(bin) != bin {
 		t.Fatal("citation")
 	}
-	for _, c := range []string{bin + " cale claude pause", "'/a b/.agora/bin/agora' cale zcode invite"} {
+	for _, c := range []string{bin + " cale claude pause", "'/a b/.odea/bin/odea' cale zcode invite"} {
 		if !IsOurs(c) {
 			t.Fatalf("non reconnu : %s", c)
 		}
 	}
-	if IsOurs("/usr/bin/agora cale claude pause") {
+	if IsOurs("/usr/bin/odea cale claude pause") {
 		t.Fatal("reconnaissance")
 	}
 }

@@ -46,10 +46,10 @@ func zcodeEntry(h hooks.Hook) *pyjson.Object {
 // CLAUDE_CONFIG_DIR).
 func configFolder() string { return filepath.Join(machine.PersonalFolder(), ".zcode", "cli") }
 
-// reZCodeHook: any Agora hook of ZCode, current (`shim`) or legacy (`cale`), whatever
+// reZCodeHook: any Odea hook of ZCode, current (`shim`) or legacy (`cale`), whatever
 // the binary's path. Repairs replace them all by one entry per event; matching only
 // the canonical path let legacy and duplicate entries pile up at each repair.
-var reZCodeHook = regexp.MustCompile(`(^|[/\\\s'"])agora(\.exe)?['"]? (cale|shim) zcode `)
+var reZCodeHook = regexp.MustCompile(`(^|[/\\\s'"])(?:odea|agora)(\.exe)?['"]? (cale|shim) zcode `)
 
 func isZCodeHook(cmd string) bool { return reZCodeHook.MatchString(cmd) || hooks.IsOurs(cmd) }
 
@@ -78,7 +78,7 @@ func (z *ZCode) Install(binary string) (string, error) {
 }
 
 // Verify: contrat.Hooks — "en place", "absent", "incomplets (path)" or
-// "aucun (outil non branché)" (`agora installer`, pointer report).
+// "aucun (outil non branché)" (`odea installer`, pointer report).
 func (z *ZCode) Verify() (string, error) {
 	ch, err := state.Here()
 	if err != nil {

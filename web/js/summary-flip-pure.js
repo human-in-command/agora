@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, summary-flip-pure.js:
+ * Odea v2 — the user's interface, summary-flip-pure.js:
  * Pure eligibility rules, session-scoped expand state store, keyboard helpers, and
  * scroll-restoration guard for long agent messages with a summary (Hybrid A + C:
  * inline accordion with sticky bar + Focus reading sheet): from 2,500 characters on
@@ -14,9 +14,9 @@ export const SUMMARY_FLIP_THRESHOLD = 1500;
  *  a message in full where a narrow one folds it behind a click. */
 export const SUMMARY_FLIP_DESKTOP_THRESHOLD = 2500;
 /** Width of the window, in CSS pixels, from which the desktop threshold applies: the
- *  desktop breakpoint of `agora.css` (`@media (min-width: 900px)`). */
+ *  desktop breakpoint of `odea.css` (`@media (min-width: 900px)`). */
 export const SUMMARY_FLIP_DESKTOP_MIN_WIDTH = 900;
-export const SUMMARY_FLIP_STORAGE_KEY = 'agora.summaryFlipExpanded';
+export const SUMMARY_FLIP_STORAGE_KEY = 'odea.summaryFlipExpanded';
 export const SUMMARY_FLIP_MAX_STORED = 500;
 
 /** Interactive descendants inside a full message whose clicks must not flip the card back. */
@@ -84,7 +84,7 @@ export function isAddressedToViewer(msg, viewer) {
 
 /**
  * The fold threshold for a window `width` CSS pixels wide (GH #406): 2,500 characters from
- * the desktop breakpoint of `agora.css`, 1,500 below. A width that is not a number (no
+ * the desktop breakpoint of `odea.css`, 1,500 below. A width that is not a number (no
  * window to measure) takes the lower one.
  */
 export function summaryFlipThreshold(width) {

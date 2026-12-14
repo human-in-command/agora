@@ -1,6 +1,6 @@
 package operations
 
-// The share of context of the calling session in `agora moi` — the line, and
+// The share of context of the calling session in `odea moi` — the line, and
 // the bounded wait for the measurement.
 
 import (
@@ -46,7 +46,7 @@ func TestContextLine(t *testing.T) {
 			t.Errorf("%s : %q, veut %q", c.name, got, c.want)
 		}
 	}
-	if got := contextLine(nil, errMeasureTimeout); got != "context: unknown (Agora did not answer)" {
+	if got := contextLine(nil, errMeasureTimeout); got != "context: unknown (Odea did not answer)" {
 		t.Errorf("délai : %q", got)
 	}
 }
@@ -87,7 +87,7 @@ func TestMeLaunched(t *testing.T) {
 	}
 	want := "session #61 \"ralab\" (claude-code) — recognized by ancestry (process claude-code 1000)\n" +
 		"context: no measurement (the tool does not give it)\n" +
-		"sessions spawned, still alive (2) — to terminate when their lot is delivered: agora terminate --action <n>\n" +
+		"sessions spawned, still alive (2) — to terminate when their lot is delivered: odea terminate --action <n>\n" +
 		"  #5106 \"Dev lot 2\" (#juteh) · thread 1838 · spawned 1 h 05 ago · active 12 min ago\n" +
 		"  #5110 \"Dev X\" · spawned just now · not declared yet"
 	if s.Text != want {
@@ -104,7 +104,7 @@ func TestAgo(t *testing.T) {
 	}
 }
 
-// A silent Agora is not waited for: the measurement hands back control at
+// A silent Odea is not waited for: the measurement hands back control at
 // the end of the delay, the identity line is still served. Proven by
 // ordering, without a stopwatch: the fake call stays blocked until the test
 // releases it, after selfOf returns — if selfOf waited for the call, the test
@@ -124,7 +124,7 @@ func TestTimingMeasure(t *testing.T) {
 	if err != errMeasureTimeout || m != nil {
 		t.Fatalf("soiDe : (%v, %v), veut (nil, errMesureDelai)", m, err)
 	}
-	if got := contextLine(m, err); got != "context: unknown (Agora did not answer)" {
+	if got := contextLine(m, err); got != "context: unknown (Odea did not answer)" {
 		t.Errorf("ligne : %q", got)
 	}
 }
@@ -194,7 +194,7 @@ func (o trialContextTool) CatalogModels() []contract.CatalogModel {
 }
 
 // At the very start of a session, before the connector's first periodic loop
-// (`mesures: null` on Agora), `agora moi` reads the context directly from
+// (`mesures: null` on Odea), `odea moi` reads the context directly from
 // the local adapter if it already has it, or says "pas encore mesuré" rather
 // than "l'outil ne la donne pas".
 func TestMeLocalMetricOnFirstTurnAndFirstPollWait(t *testing.T) {
@@ -210,7 +210,7 @@ func TestMeLocalMetricOnFirstTurnAndFirstPollWait(t *testing.T) {
 		return object(t, `{"mesures": null}`), nil
 	})
 
-	// 1. The local adapter already has the fill of the first model call (for example agy acp): `agora moi` immediately displays the real percentage and the tokens.
+	// 1. The local adapter already has the fill of the first model call (for example agy acp): `odea moi` immediately displays the real percentage and the tokens.
 	svDirect := &Service{
 		API:     apiWithoutMetric,
 		Machine: fakeMachine{},
@@ -219,15 +219,15 @@ func TestMeLocalMetricOnFirstTurnAndFirstPollWait(t *testing.T) {
 	}
 	rep1 := svDirect.Handle(map[string]any{
 		"v": gr.Protocol, "command": "whoami", "args": map[string]any{},
-		"hints": map[string]any{"AGORA_SESSION_ID": "61"},
+		"hints": map[string]any{"ODEA_SESSION_ID": "61"},
 	}, 0, false)
-	want1 := "session #61 \"ralab\" (claude-code) — recognized by variable (AGORA_SESSION_ID)\n" +
+	want1 := "session #61 \"ralab\" (claude-code) — recognized by variable (ODEA_SESSION_ID)\n" +
 		"context: 2% (18 k / 1 M)"
 	if got := pyjson.Str(rep1.Get("output")); got != want1 {
 		t.Fatalf("lecture locale directe :\nreçu : %q\nattendu : %q", got, want1)
 	}
 
-	// 2. The tool can measure the context, but no step has written any usage yet: `agora moi` says "pas encore mesuré (premier relevé en attente)".
+	// 2. The tool can measure the context, but no step has written any usage yet: `odea moi` says "pas encore mesuré (premier relevé en attente)".
 	svWait := &Service{
 		API:     apiWithoutMetric,
 		Machine: fakeMachine{},
@@ -236,23 +236,23 @@ func TestMeLocalMetricOnFirstTurnAndFirstPollWait(t *testing.T) {
 	}
 	rep2 := svWait.Handle(map[string]any{
 		"v": gr.Protocol, "command": "whoami", "args": map[string]any{},
-		"hints": map[string]any{"AGORA_SESSION_ID": "61"},
+		"hints": map[string]any{"ODEA_SESSION_ID": "61"},
 	}, 0, false)
-	want2 := "session #61 \"ralab\" (claude-code) — recognized by variable (AGORA_SESSION_ID)\n" +
+	want2 := "session #61 \"ralab\" (claude-code) — recognized by variable (ODEA_SESSION_ID)\n" +
 		"context: not measured yet (first reading pending)"
 	if got := pyjson.Str(rep2.Get("output")); got != want2 {
 		t.Fatalf("attente premier relevé :\nreçu : %q\nattendu : %q", got, want2)
 	}
 
-	// 3. Even without a local tool, if the Agora server already declares the capability as "oui" but `mesures` is still null, the message also says "pas encore mesuré".
+	// 3. Even without a local tool, if the Odea server already declares the capability as "oui" but `mesures` is still null, the message also says "pas encore mesuré".
 	gCap := NewOnes(v3fake.Call(t, func(meth, path string, body any) (any, error) {
 		return object(t, `{"mesures": null, "capacites": {"agora/session.context.read": {"etat": "oui"}}}`), nil
-	}), &local.Identification{SessionID: 61, Code: "ralab", AgentType: "zcode", Source: "variable", Detail: "AGORA_SESSION_ID"}, nil)
+	}), &local.Identification{SessionID: 61, Code: "ralab", AgentType: "zcode", Source: "variable", Detail: "ODEA_SESSION_ID"}, nil)
 	sCap, err := gCap.self(A{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want3 := "session #61 \"ralab\" (zcode) — recognized by variable (AGORA_SESSION_ID)\n" +
+	want3 := "session #61 \"ralab\" (zcode) — recognized by variable (ODEA_SESSION_ID)\n" +
 		"context: not measured yet (first reading pending)"
 	if sCap.Text != want3 {
 		t.Fatalf("capacité serveur oui sans mesure :\nreçu : %q\nattendu : %q", sCap.Text, want3)

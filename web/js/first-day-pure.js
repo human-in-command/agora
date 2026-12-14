@@ -1,9 +1,9 @@
 /*
- * Agora v2 — the user's interface, first-day-pure.js:
+ * Odea v2 — the user's interface, first-day-pure.js:
  * a newcomer without a machine does not see the machine-only screens (Consumption,
  * Sessions, Subscriptions) nor "Auto handoff", while keeping Machines (where to connect one)
  * and Network (shared team threads) visible. Pure logic, tested by node tests/front/premier-jour.test.mjs;
- * the drawing lives in app.js (class `without-machine` on #app) and agora.css.
+ * the drawing lives in app.js (class `without-machine` on #app) and odea.css.
  */
 
 /**

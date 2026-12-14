@@ -1,5 +1,5 @@
 /*
- * Agora v2 — participants-actions.js:
+ * Odea v2 — participants-actions.js:
  * Participant add/spawn dialog wiring, inline confirmation strips (remove, end, handoff,
  * rename, leave, orphan-end proposal), and live pulse listening state updates.
  *

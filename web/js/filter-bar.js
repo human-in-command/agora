@@ -1,5 +1,5 @@
 /*
- * Agora — filter-bar.js: the filter bar shared by the Usage, Documents and Sessions screens.
+ * Odea — filter-bar.js: the filter bar shared by the Usage, Documents and Sessions screens.
  * On one line, right above what it filters: a search field if the screen wants one, its own
  * leading control (a period), the chips of an inline dimension, then one pill per other
  * dimension. A control that could not narrow anything does not show. A pill opens a

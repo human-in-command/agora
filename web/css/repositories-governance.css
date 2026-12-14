@@ -1,7 +1,7 @@
 /* Projects screen history, sheetless entries, machine blocks, measured drifts,
    mandate section, and responsive breakpoints (#view-depots).
    Split from web/css/repositories.css (linked after repositories-detail.css).
-   Uses only agora.css theme tokens. */
+   Uses only odea.css theme tokens. */
 
 .rp-hist-wrap {
   display: grid;

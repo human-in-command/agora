@@ -12,7 +12,7 @@ import (
 	"agora/server/internal/domain"
 )
 
-func strPtr(s string) *string     { return &s }
+func strPtr(s string) *string        { return &s }
 func timePtr(t time.Time) *time.Time { return &t }
 
 func TestComputeDeckState(t *testing.T) {

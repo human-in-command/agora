@@ -3,7 +3,7 @@ package claude
 // The reasoning (effort) level a Claude Code session serves, reported with its
 // model (contract.ReadsReasoning). Sources, in priority order:
 //
-//  1. the level Agora asked for when it spawned the conversation (`--effort`);
+//  1. the level Odea asked for when it spawned the conversation (`--effort`);
 //  2. the running process: `--effort <level>` in /proc/<pid>/cmdline, then
 //     CLAUDE_CODE_EFFORT_LEVEL in /proc/<pid>/environ (Linux only; elsewhere the
 //     source is simply skipped);
@@ -11,7 +11,7 @@ package claude
 //  4. the settings: `effortLevel` of <folder>/.claude/settings.local.json,
 //     <folder>/.claude/settings.json, then <config dir>/settings.json.
 //
-// Every value is normalized to a level Agora knows (low, medium, high, xhigh,
+// Every value is normalized to a level Odea knows (low, medium, high, xhigh,
 // max); anything else reads as unknown (""), never as a guess.
 
 import (
@@ -27,7 +27,7 @@ import (
 // procRoot: where process files are read (replaceable by tests).
 var procRoot = "/proc"
 
-// NormalizeEffort: the Agora level for a Claude Code effort value, "" if unknown.
+// NormalizeEffort: the Odea level for a Claude Code effort value, "" if unknown.
 func NormalizeEffort(v string) string {
 	switch e := strings.ToLower(strings.TrimSpace(v)); e {
 	case "low", "medium", "high", "xhigh", "max":

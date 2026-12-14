@@ -156,11 +156,11 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 		}
 	}
 	ownerHeaders := map[string]string{
-		"Cookie":            "agora_interface=" + ownerTok,
+		"Cookie":            "odea_interface=" + ownerTok,
 		"X-Agora-Interface": "1",
 	}
 	teammateHeaders := map[string]string{
-		"Cookie":            "agora_interface=" + teammateTok,
+		"Cookie":            "odea_interface=" + teammateTok,
 		"X-Agora-Interface": "1",
 	}
 
@@ -619,7 +619,7 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 			t.Fatalf("seed third ui_session: %v", err)
 		}
 		thirdHeaders := map[string]string{
-			"Cookie":            "agora_interface=" + thirdTok,
+			"Cookie":            "odea_interface=" + thirdTok,
 			"X-Agora-Interface": "1",
 		}
 

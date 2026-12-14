@@ -1,5 +1,5 @@
 /*
- * Agora v2 — agent-address-pure.js:
+ * Odea v2 — agent-address-pure.js:
  * Single pure source of truth for composing an agent's coherent address:
  * `machine · tool · subscription · model` together with its session identifier.
  *

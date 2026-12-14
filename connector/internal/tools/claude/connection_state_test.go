@@ -1,6 +1,6 @@
 package claude
 
-// (A): Claude's login state, reported to Agora on each heartbeat.
+// (A): Claude's login state, reported to Odea on each heartbeat.
 
 import (
 	"os"

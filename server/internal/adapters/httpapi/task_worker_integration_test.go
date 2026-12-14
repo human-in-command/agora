@@ -73,7 +73,7 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 	}
 	var cookieHeader string
 	for _, c := range setupResp.Cookies() {
-		if strings.Contains(c.Name, "agora_interface") {
+		if strings.Contains(c.Name, "odea_interface") {
 			cookieHeader = c.Name + "=" + c.Value
 		}
 	}
@@ -257,7 +257,7 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 		"X-Agora-Session": fmt.Sprintf("%d", workerOut.SessionID),
 	}
 
-	// 3. Verify welcome sheet replaces persistent listening with output_schema + agora deliver.
+	// 3. Verify welcome sheet replaces persistent listening with output_schema + odea deliver.
 	welResp, welBody := rtJSON(t, srv, http.MethodGet, fmt.Sprintf("/api/v3/sessions/%d/welcome?access=command", workerOut.SessionID), nil, workerHeaders)
 	if welResp.StatusCode != http.StatusOK {
 		t.Fatalf("welcome = %d %s", welResp.StatusCode, string(welBody))
@@ -266,7 +266,7 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 	if strings.Contains(welText, "then stay listening") {
 		t.Fatalf("welcome sheet still instructs persistent listening:\n%s", welText)
 	}
-	for _, want := range []string{"agora deliver", "Expected output schema:", "verdict", "immediately terminates this session"} {
+	for _, want := range []string{"odea deliver", "Expected output schema:", "verdict", "immediately terminates this session"} {
 		if !strings.Contains(welText, want) {
 			t.Fatalf("welcome sheet missing %q:\n%s", want, welText)
 		}

@@ -9,7 +9,7 @@
 // COMMAND (from the repository root):
 //   node --test tests/front/demarrage-60.test.mjs
 //
-// startup-pure.js imports nothing: reads and screen are injected — Agora's DOM does
+// startup-pure.js imports nothing: reads and screen are injected — Odea's DOM does
 // not exist here.
 
 import test from 'node:test';

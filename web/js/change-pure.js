@@ -1,8 +1,8 @@
 /*
- * Agora v2 — the user's interface, change-pure.js:
+ * Odea v2 — the user's interface, change-pure.js:
  * after an action, the page follows (the user reported that leaving threads did not refresh
  * the page and they had to reload). A single mechanism: `api()` (core.js), after a
- * successful call that changes a state, emits the "agora:change" event with the SCOPE of the
+ * successful call that changes a state, emits the "odea:change" event with the SCOPE of the
  * action, read here from the route; each view listens to it and rereads itself if
  * `affectedViews` names it. An action no longer calls the refreshes of other views itself.
  *
@@ -143,7 +143,7 @@ export function affectedViews(p, { vue: view, filOuvert: openThread = null, docF
 }
 
 /**
- * The refresh of a view after a change signal (`agora:change`, fed by the
+ * The refresh of a view after a change signal (`odea:change`, fed by the
  * `ui/events` stream): at most one read in flight, and at least `minGapMs` between the starts
  * of two reads. During a burst of session activity this turns one read per event into one
  * read every few seconds, still showing the latest state.
@@ -162,7 +162,7 @@ export function rereadDecision({ last, now, inFlight, minGapMs = REREAD_MIN_GAP_
 
 
 /**
- * A gate for the rereads a view does after `agora:change`. `request(scope)`: a user's own
+ * A gate for the rereads a view does after `odea:change`. `request(scope)`: a user's own
  * action (no `scope.stream`) reads at once; the stream's signals go through `rereadDecision`
  * (one read in flight, at least `minGapMs` between starts, one read waiting its turn, which
  * fetches the latest state). `run()` returns the promise of the read.

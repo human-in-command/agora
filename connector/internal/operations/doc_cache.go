@@ -9,7 +9,7 @@ import (
 )
 
 // BlockVersionEntry holds the last-read version and text content of a block
-// for a given session, so `agora doc edit` can send the expected version
+// for a given session, so `odea doc edit` can send the expected version
 // automatically and compute a diff on stale_version conflicts.
 type BlockVersionEntry struct {
 	Version int64  `json:"version"`

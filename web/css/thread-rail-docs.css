@@ -2,7 +2,7 @@
    rows, document pin toggle button, footer duo buttons, and full-screen
    `/fils/<id>/docs` view. Split from web/css/thread-right-column.css
    (linked immediately after it in index.html).
-   Colours exclusively through the tokens of agora.css (theme.test.mjs). */
+   Colours exclusively through the tokens of odea.css (theme.test.mjs). */
 
 /* -- 2. "For You" card + "Pinned" section + 2 buttons Documents /
    Attachments -- */

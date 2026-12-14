@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, model-selection-pure.js:
+ * Odea v2 — the user's interface, model-selection-pure.js:
  * pure logic of model arbitration at spawn: the canonical cognitive 5-tier scale (Basic /
  * Standard / Advanced / Expert / Max), read the same way at spawn and from the outside,
  * resolution base key ↔ catalogue identifier, quota reset deadlines and selection of the

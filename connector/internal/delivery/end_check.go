@@ -3,7 +3,7 @@ package delivery
 // End-of-session repository check: records each session's initial main-branch
 // commit at startup (once per session, never overwritten on re-attach) and,
 // when a turn ends or the session detaches after merging work into the main
-// branch, asks Agora's at-most-once `/api/v3/sessions/{id}/repository-end-check`.
+// branch, asks Odea's at-most-once `/api/v3/sessions/{id}/repository-end-check`.
 
 import (
 	"fmt"
@@ -107,7 +107,7 @@ func (a *Welcome) markBaselinePrompted(sid int64) {
 }
 
 // EndCheckForSession checks whether work was merged into the session's main
-// branch since startup and, if so, asks Agora once whether to prompt the agent.
+// branch since startup and, if so, asks Odea once whether to prompt the agent.
 // Returns `(false, "")` immediately without any HTTP call if no baseline exists,
 // the session was already checked, or the main branch has not advanced.
 func (a *Welcome) EndCheckForSession(sid int64, key string) (bool, string) {

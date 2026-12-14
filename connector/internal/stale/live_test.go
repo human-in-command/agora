@@ -27,7 +27,7 @@ var places = map[string]bool{
 	"connector/internal/hooks/old.go":                true,
 	// The help of `agora installer` describes what the installation offers
 	// to remove ("hooks d'agora-hook, relais agora-relay…").
-	"connector/cmd/agora/installation.go": true,
+	"connector/cmd/odea/installation.go": true,
 }
 
 // goCode: the tokens of a Go file, without its comments.

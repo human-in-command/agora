@@ -163,7 +163,7 @@ func TestInvitationWithoutEmailFlow(t *testing.T) {
 		t.Fatalf("insert owner ui session: %v", err)
 	}
 	ownerHeaders := map[string]string{
-		"Cookie":            "agora_interface=" + ownerToken,
+		"Cookie":            "odea_interface=" + ownerToken,
 		"X-Agora-Interface": "1",
 	}
 
@@ -394,7 +394,7 @@ func TestTeamExplicitInvitationAndSafeDeletion(t *testing.T) {
 		t.Fatalf("insert owner session: %v", err)
 	}
 	ownerHeaders := map[string]string{
-		"Cookie":            "agora_interface=" + ownerToken,
+		"Cookie":            "odea_interface=" + ownerToken,
 		"X-Agora-Interface": "1",
 	}
 
@@ -416,7 +416,7 @@ func TestTeamExplicitInvitationAndSafeDeletion(t *testing.T) {
 	memberID := int64(body["user"].(map[string]any)["id"].(float64))
 	var memberCookie string
 	for _, c := range resp.Cookies() {
-		if c.Name == "agora_interface" && c.Value != "" {
+		if c.Name == "odea_interface" && c.Value != "" {
 			memberCookie = c.Value
 		}
 	}
@@ -424,7 +424,7 @@ func TestTeamExplicitInvitationAndSafeDeletion(t *testing.T) {
 		t.Fatalf("expected session cookie for invited member")
 	}
 	memberHeaders := map[string]string{
-		"Cookie":            "agora_interface=" + memberCookie,
+		"Cookie":            "odea_interface=" + memberCookie,
 		"X-Agora-Interface": "1",
 	}
 

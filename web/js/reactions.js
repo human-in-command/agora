@@ -1,11 +1,11 @@
 /*
- * Agora v2 — the user's interface, reactions.js:
+ * Odea v2 — the user's interface, reactions.js:
  * reacting to a message with an emoji. When hovering a message, a button in its header opens
  * the palette of twelve (label under the hovered emoji); on phones, a long press on the
  * message; on the keyboard, "React…" in the message ⋯ menu (messages.js). The set reactions
  * show as pills under the message (emoji + number; one's own in periwinkle); a click sets or
  * removes, hovering says who reacted. Nothing is written in the thread; the author agent is
- * warned by Agora when it is set.
+ * warned by Odea when it is set.
  *
  * Pure logic: reactions-pure.js. Native ES module, no build tool.
  */
@@ -345,7 +345,7 @@ function openPhone(m, el) {
     c.addEventListener('click', (ev) => {
       ev.stopPropagation();
       closePalette();
-      dispatchEvent(new CustomEvent('agora:citer', { detail: { el, passage: chosen.trim() ? chosen : text } }));
+      dispatchEvent(new CustomEvent('odea:citer', { detail: { el, passage: chosen.trim() ? chosen : text } }));
     });
     palette.appendChild(c);
   }

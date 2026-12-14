@@ -2,8 +2,8 @@ package update
 
 // Redeploying the connector without cutting the turns in flight.
 //
-// The finding: the `agora.service` unit is in KillMode=control-group — any
-// restart of the service (`agora mettre-a-jour` by hand, which does
+// The finding: the `odea.service` unit is in KillMode=control-group — any
+// restart of the service (`odea mettre-a-jour` by hand, which does
 // `systemctl --user restart`) kills the `zcode app-server` engines being
 // held; the in-place restart of the hourly update (exec, same PID) cuts
 // their pipes. Resumption is automatic (conversation resumed, message
@@ -79,7 +79,7 @@ func AwaitTurns(inFlight func() []string, max, step time.Duration, sleep func(ti
 }
 
 // WithoutTurnOf: the turns in flight except that of session `cle` — the first
-// defect of the drain: `agora mettre-a-jour` run from the turn of an agent
+// defect of the drain: `odea mettre-a-jour` run from the turn of an agent
 // session is itself among the turns in flight and would wait for itself; the
 // service removes the calling session's turn from the returned list. The
 // designations end with the key: "conversation tenue <key>" (ZCode), "tour
@@ -103,7 +103,7 @@ func WithoutTurnOf(turns []string, key string) ([]string, bool) {
 	return out, yes
 }
 
-// ForceTurns: `agora mettre-a-jour --forcer` — the restart does not wait.
+// ForceTurns: `odea mettre-a-jour --forcer` — the restart does not wait.
 // Says clearly which turns in flight are cut (none: says nothing); returns
 // true if there were any.
 func ForceTurns(inFlight func() []string, journal func(string)) bool {

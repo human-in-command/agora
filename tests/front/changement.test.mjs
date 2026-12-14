@@ -1,5 +1,5 @@
 // Pure unit tests: after a successful action, the page updates without reloading.
-// `api()` (core.js) emits "agora:change" with the scope of the action, read in a
+// `api()` (core.js) emits "odea:change" with the scope of the action, read in a
 // pure table (change-pure.js — no import, neither DOM nor network); each view
 // decides, through the same table, whether it re-reads itself.
 //

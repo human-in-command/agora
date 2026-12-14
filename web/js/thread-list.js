@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, thread-list.js:
+ * Odea v2 — the user's interface, thread-list.js:
  * the list of threads: filters, "New thread", cards.
  *
  * Native ES module, no build tool; entry point and loading rules: app.js.
@@ -158,7 +158,7 @@ export function refreshThreads(opts) {
 // The stream's signals are coalesced (agora#94): at most one read in flight, 5 s between two.
 const threadListGate = createRereadGate({ run: () => loadThreadList() });
 afterAction('liste', (scope) => threadListGate.request(scope));
-addEventListener('agora:context-filter', () => { loadThreadList(); });
+addEventListener('odea:context-filter', () => { loadThreadList(); });
 
 function redrawThreadListSpaces() {
   if (!itemsLast.length) return;
@@ -169,8 +169,8 @@ function redrawThreadListSpaces() {
   const top = scrolls ? scrolls.scrollTop : 0;
   try { drawSections(clear(box), itemsLast); } finally { if (scrolls) scrolls.scrollTop = top; }
 }
-addEventListener('agora:spaces-loaded', redrawThreadListSpaces);
-addEventListener('agora:lang', redrawThreadListSpaces);
+addEventListener('odea:spaces-loaded', redrawThreadListSpaces);
+addEventListener('odea:lang', redrawThreadListSpaces);
 
 /**
  * The sources of the current filter: Open -> state=open; Closed -> closed + archived

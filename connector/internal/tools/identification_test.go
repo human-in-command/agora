@@ -8,7 +8,7 @@ import (
 	"agora/connector/internal/grammar"
 )
 
-// The `agora` command hands the service only the identification variables the
+// The `odea` command hands the service only the identification variables the
 // grammar lists (its hints): a session of a tool can only be designated by its
 // variable if that variable is one of them.
 func TestIdentificationVariablesAreGrammarHints(t *testing.T) {

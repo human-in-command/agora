@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, theme-pure.js: the theme. Appearance (Dark, Light,
+ * Odea v2 — the user's interface, theme-pure.js: the theme. Appearance (Dark, Light,
  * System), dark palette (Sidereal by default, Emerald, Hologram/Cyan, Forge) and 3D style of
  * the Network view (Sidereal `g`, Hologram `i`, Forge `j`). Each preference lives in
  * localStorage and is applied before the first render by theme-boot.js.
@@ -7,7 +7,7 @@
  */
 
 import { tp } from './i18n-pure.js';
-export const KEY = 'agora.theme';
+export const KEY = 'odea.theme';
 export const CHOICES = ['sombre', 'clair', 'systeme'];
 export const LABELS = {
   get sombre() { return tp('menu.theme_sombre'); },
@@ -15,7 +15,7 @@ export const LABELS = {
   get systeme() { return tp('menu.theme_systeme'); },
 };
 
-export const PALETTE_KEY = 'agora.palette';
+export const PALETTE_KEY = 'odea.palette';
 export const PALETTE_DEFAUT = 'editorial';
 export const PALETTES = ['editorial', 'sideral', 'emeraude', 'forge', 'obsidienne', 'nocturne'];
 /** Palettes that define both dark and light tokens (all palettes support both modes). */
@@ -29,7 +29,7 @@ export const PALETTE_LABELS = {
   get editorial() { return tp('theme.pal_editorial'); },
 };
 
-export const STYLE_3D_KEY = 'agora.style3d';
+export const STYLE_3D_KEY = 'odea.style3d';
 export const DEFAULT_STYLE_3D = 'g';
 export const STYLES_3D = ['g', 'i', 'j'];
 export const STYLE_3D_LABELS = {
@@ -38,7 +38,7 @@ export const STYLE_3D_LABELS = {
   get j() { return tp('theme.st_prism'); },
 };
 
-export const FLOOR_KEY = 'agora.sol';
+export const FLOOR_KEY = 'odea.sol';
 export const DEFAULT_FLOOR = 'aucun';
 export const FLOORS = ['radar', 'points', 'grille', 'aucun'];
 export const FLOOR_LABELS = {
@@ -144,7 +144,7 @@ export function writeFloor(storage, sol) {
 }
 
 /**
- * The Mermaid configuration of the theme, read from agora.css tokens (`j`: name without `--`
+ * The Mermaid configuration of the theme, read from odea.css tokens (`j`: name without `--`
  * → value, as `getComputedStyle` returns them). `base` theme and all variables set: the
  * diagram takes the panel backgrounds, discreet lines, full text and the interface accent
  * (activations; notes bordered with warn). Otherwise the `base` theme computes its own task

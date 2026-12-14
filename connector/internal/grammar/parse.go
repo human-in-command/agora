@@ -264,9 +264,9 @@ func (g *Grammar) Parse(argv []string) (*Request, error) {
 
 // clamp applies the length limits of the grammar before sending: a value
 // that is too long is refused — nothing is sent only to be refused wholesale
-// by Agora —, unless the option can be cut (the summary): it is then cut,
+// by Odea —, unless the option can be cut (the summary): it is then cut,
 // and the warning says so. The lengths are those of the text as sent, never
-// shorter than those Agora measures after trimming: the check is never wider
+// shorter than those Odea measures after trimming: the check is never wider
 // than its own.
 func clamp(cmd *Command, args map[string]any) ([]string, error) {
 	excess := func(shows string, max, n int) error {

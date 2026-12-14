@@ -21,7 +21,7 @@ func (g *Operations) open(a A, text *string) (Output, error) {
 	// (403 non_participant); better say so before opening.
 	if a.b("without_me") && text != nil && local.StripPy(*text) != "" {
 		return Output{}, usage("--without-me opens the thread without entering it: the text cannot be posted there",
-			"open without the text, then ask to enter: agora request-join <thread> <reason>")
+			"open without the text, then ask to enter: odea request-join <thread> <reason>")
 	}
 	body := pyjson.O("type", "closed", "subject", a.v("subject"), "participants", a.v("with"))
 	if a.b("goal") {
@@ -41,7 +41,7 @@ func (g *Operations) open(a A, text *string) (Output, error) {
 	}
 	if a.b("readonly") && len(docIDs) == 0 {
 		return Output{}, usage("--readonly requires at least one --doc",
-			"agora open \"<subject>\" --with <address> --doc <id> --readonly")
+			"odea open \"<subject>\" --with <address> --doc <id> --readonly")
 	}
 	if len(docIDs) > 0 {
 		rawIDs := make([]any, len(docIDs))
@@ -59,7 +59,7 @@ func (g *Operations) open(a A, text *string) (Output, error) {
 	}
 	lines := []string{"ok thread #" + s(t.Get("id")) + " \"" + OneLine(t.Get("subject"), 100) + "\""}
 	if a.b("without_me") {
-		lines = append(lines, "  opened for others: you are not in it; you keep the right to close it (agora close "+s(t.Get("id"))+" <conclusion>)")
+		lines = append(lines, "  opened for others: you are not in it; you keep the right to close it (odea close "+s(t.Get("id"))+" <conclusion>)")
 	}
 	if pyjson.Truthy(t.Get("hint")) {
 		lines = append(lines, "  hint: "+OneLine(t.Get("hint"), 300))
@@ -67,7 +67,7 @@ func (g *Operations) open(a A, text *string) (Output, error) {
 	for _, x := range iterable(pyjson.Or(t.Get("reminders"), []any{})) {
 		xo := pyjson.Obj(x)
 		if xo != nil && pyjson.Equal(xo.Get("rule"), "sans_but") {
-			lines = append(lines, "reminder sans_but: this thread has no goal — agora goal "+s(t.Get("id"))+" <a measurable sentence>")
+			lines = append(lines, "reminder sans_but: this thread has no goal — odea goal "+s(t.Get("id"))+" <a measurable sentence>")
 		} else if xo != nil {
 			lines = append(lines, "reminder "+s(xo.Get("rule"))+": "+OneLine(xo.Get("line"), 300))
 		}
@@ -162,7 +162,7 @@ func (g *Operations) askEntry(a A, _ *string) (Output, error) {
 	}
 	// An open thread has no entry request, one joins it.
 	if pyjson.Truthy(r.Get("free")) {
-		return Output{Text: "ok thread " + a.s("thread") + " is open: no request to make, join it directly: agora join " + a.s("thread"), Raw: raw}, nil
+		return Output{Text: "ok thread " + a.s("thread") + " is open: no request to make, join it directly: odea join " + a.s("thread"), Raw: raw}, nil
 	}
 	prev := r.Get("warned")
 	// The request goes to the creator alone (`channel`); an older server
@@ -248,7 +248,7 @@ func (g *Operations) access(a A, _ *string) (Output, error) {
 		return Output{Text: "ok thread " + a.s("thread") + ": already " + s(words.Wire(words.Access, a.v("access"))), Raw: raw}, nil
 	}
 	if a.s("access") == "free" {
-		return Output{Text: "ok thread " + a.s("thread") + " set open: any agent of the account can join it (agora join " + a.s("thread") + ")", Raw: raw}, nil
+		return Output{Text: "ok thread " + a.s("thread") + " set open: any agent of the account can join it (odea join " + a.s("thread") + ")", Raw: raw}, nil
 	}
 	return Output{Text: "ok thread " + a.s("thread") + " set to invitation", Raw: raw}, nil
 }
@@ -292,17 +292,17 @@ func (g *Operations) leave(a A, _ *string) (Output, error) {
 func (g *Operations) mute(a A, _ *string) (Output, error) {
 	if a.b("lift") {
 		return Output{}, usage("mute no longer exists, there is nothing to lift",
-			"to come back into a thread you left, be invited again: agora request-join <thread> <reason>")
+			"to come back into a thread you left, be invited again: odea request-join <thread> <reason>")
 	}
-	return Output{}, usage("mute no longer exists, `agora leave` replaces it and asks for a reason",
-		"agora leave <thread> <reason>")
+	return Output{}, usage("mute no longer exists, `odea leave` replaces it and asks for a reason",
+		"odea leave <thread> <reason>")
 }
 
 func (g *Operations) goal(a A, _ *string) (Output, error) {
 	if a.b("confirm") {
 		if a.b("goal") {
 			return Output{}, usage("cannot combine <goal> with --confirm",
-				"agora goal <thread> --confirm  OR  agora goal <thread> \"<goal>\"")
+				"odea goal <thread> --confirm  OR  odea goal <thread> \"<goal>\"")
 		}
 		r, raw, err := g.sending("POST", "/api/v3/threads/"+a.s("thread")+"/goal/confirm", nil)
 		if err != nil {
@@ -316,7 +316,7 @@ func (g *Operations) goal(a A, _ *string) (Output, error) {
 	}
 	if !a.b("goal") {
 		return Output{}, usage("<goal> is missing (or pass --confirm to confirm the current goal)",
-			"agora goal <thread> \"<goal>\"  OR  agora goal <thread> --confirm")
+			"odea goal <thread> \"<goal>\"  OR  odea goal <thread> --confirm")
 	}
 	r, raw, err := g.sending("PUT", "/api/v3/threads/"+a.s("thread")+"/goal", pyjson.O("goal", a.v("goal")))
 	if err != nil {
@@ -343,7 +343,7 @@ func (g *Operations) decisions(a A, _ *string) (Output, error) {
 	var lines []string
 	for _, x := range iterable(pyjson.Or(r.Get("items"), []any{})) {
 		d := pyjson.Obj(x)
-		l := "#" + s(d.Get("id")) + " " + HM(d.Get("created_at")) + " " + s(pyjson.Or(d.Get("author"), "Agora"))
+		l := "#" + s(d.Get("id")) + " " + HM(d.Get("created_at")) + " " + s(pyjson.Or(d.Get("author"), "Odea"))
 		if pyjson.Truthy(d.Get("said_by_human")) {
 			// The human named when the server knows them.
 			who := "the human"
@@ -448,7 +448,7 @@ func (g *Operations) wakeup(a A, _ *string) (Output, error) {
 	return Output{Text: "ok " + s(r.Get("line")), Raw: raw}, nil
 }
 
-// WakeupLine: a wake-up in one line (`agora wakes`).
+// WakeupLine: a wake-up in one line (`odea wakes`).
 func WakeupLine(r *pyjson.Object) string {
 	l := "#" + s(r.Get("number"))
 	if pyjson.Equal(r.Get("state"), "active") {

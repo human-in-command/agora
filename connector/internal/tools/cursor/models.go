@@ -35,7 +35,7 @@ const (
 // AutoModel: the CLI's default model (Cursor's routing).
 const AutoModel = "auto"
 
-// modelRe: a model identifier as the CLI writes it and as Agora accepts it (the
+// modelRe: a model identifier as the CLI writes it and as Odea accepts it (the
 // server's `RE_MODELE`).
 var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,99}$`)
 
@@ -63,7 +63,7 @@ func outputModels(output string) []contract.CatalogModel {
 		if !ok || !modelRe.MatchString(id) || seenSet[id] {
 			continue
 		}
-		// A list that would be cut at MaxModels loses its `-fast` variants first: Agora never
+		// A list that would be cut at MaxModels loses its `-fast` variants first: Odea never
 		// picks them by itself (they stay when there is room: a launch can still name one).
 		if skipFast && strings.HasSuffix(strings.ToLower(id), "-fast") {
 			continue
@@ -180,7 +180,7 @@ var routeRe = regexp.MustCompile(`(?m)^[ \t]*>?[ \t]*Auto routed to (.+?)[ \t]*$
 var outsideModelRe = regexp.MustCompile(`[^a-z0-9._:/@+-]+`)
 
 // routedModel: the model `auto` routed the turn to ("Auto routed to Claude Opus
-// 5.5" -> "claude-opus-5.5"), as an identifier Agora's measurement accepts; "":
+// 5.5" -> "claude-opus-5.5"), as an identifier Odea's measurement accepts; "":
 // no routing in the result.
 func routedModel(text string) string {
 	m := routeRe.FindStringSubmatch(text)

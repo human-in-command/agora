@@ -1,5 +1,5 @@
 /*
- * Agora v2 — permission-pure.js: answering from "For You" a permission a session is waiting
+ * Odea v2 — permission-pure.js: answering from "For You" a permission a session is waiting
  * for (docs/conception-permissions.md, part 2). Pure: neither DOM nor network, tested by
  * `node --test tests/front/permission-191.test.mjs`.
  *

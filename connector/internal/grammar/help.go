@@ -31,9 +31,9 @@ func optSynopsis(o *Opt) string {
 	return "[" + s + "]"
 }
 
-// Synopsis: `agora write <thread> [--reply <m>] [--summary <line>] + text`.
+// Synopsis: `odea write <thread> [--reply <m>] [--summary <line>] + text`.
 func (c *Command) Synopsis() string {
-	parts := []string{"agora", c.Name}
+	parts := []string{"odea", c.Name}
 	for i := range c.Args {
 		parts = append(parts, argSynopsis(&c.Args[i]))
 	}
@@ -54,7 +54,7 @@ func (c *Command) Synopsis() string {
 
 // ShortSynopsis: the short form (welcome sheet, "Getting started:"), its
 // arguments, its required options and those of its `MainCommand`; like
-// `grammaire.synopsis_court`. `agora ask <thread> [--to <address>…] + text`.
+// `grammaire.synopsis_court`. `odea ask <thread> [--to <address>…] + text`.
 func (c *Command) ShortSynopsis() string {
 	keep := map[string]bool{}
 	if c.MainCommand != nil {
@@ -62,7 +62,7 @@ func (c *Command) ShortSynopsis() string {
 			keep[n] = true
 		}
 	}
-	parts := []string{"agora", c.Name}
+	parts := []string{"odea", c.Name}
 	for i := range c.Args {
 		parts = append(parts, argSynopsis(&c.Args[i]))
 	}
@@ -81,7 +81,7 @@ func (c *Command) ShortSynopsis() string {
 	return strings.Join(parts, " ")
 }
 
-// WhoLabel opens the `qui` line of `agora help <command>`.
+// WhoLabel opens the `qui` line of `odea help <command>`.
 const WhoLabel = "Who can use it: "
 
 // GettingStarted and TopicsLabel head the two lists of the general help.
@@ -94,7 +94,7 @@ const (
 // text ends with a line break, like `agora_commandes.aide()`.
 func (g *Grammar) Help(name string) (string, error) {
 	if su := g.topic(name); su != nil {
-		lines := []string{"agora help " + su.Name + " — " + su.Summary + "."}
+		lines := []string{"odea help " + su.Name + " — " + su.Summary + "."}
 		for _, l := range su.Lines {
 			lines = append(lines, "  "+l)
 		}
@@ -181,7 +181,7 @@ func (g *Grammar) Help(name string) (string, error) {
 	if len(g.Topics) > 0 {
 		lines = append(lines, TopicsLabel)
 		for _, su := range g.Topics {
-			lines = append(lines, "  agora help "+su.Name+" — "+su.Summary)
+			lines = append(lines, "  odea help "+su.Name+" — "+su.Summary)
 		}
 	}
 	lines = append(lines, g.Texts.Heading, g.Texts.StandardInput, g.Texts.Common)

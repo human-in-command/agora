@@ -1,5 +1,5 @@
 /*
- * Agora v2 — usage-controls.js:
+ * Odea v2 — usage-controls.js:
  * Period presets + custom date-range popover, explicit metric selector, Quick Views bar,
  * clickable filter breadcrumb, and metric-reactive streamchart panel for `/usage`.
  *

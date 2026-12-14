@@ -2,7 +2,7 @@
 
 package machine
 
-// Pointer 3 on Windows: no link, the `%USERPROFILE%\.agora\bin` folder added
+// Pointer 3 on Windows: no link, the `%USERPROFILE%\.odea\bin` folder added
 // to the user's Path (HKCU\Environment, value "Path", without
 // administrator), then WM_SETTINGCHANGE broadcast so that Explorer, and the
 // terminals opened afterwards, see it. Terminals already open keep their
@@ -29,7 +29,7 @@ type windowsLink struct{}
 
 const environmentKey = `Environment`
 
-// Location: where pointer 3 lives, for `agora etat`.
+// Location: where pointer 3 lives, for `odea etat`.
 func (windowsLink) Location() string { return `User Path, HKCU\Environment` }
 
 // readPath: the user's "Path" value and its type (REG_SZ or REG_EXPAND_SZ;

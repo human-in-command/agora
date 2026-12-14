@@ -27,7 +27,7 @@ type Hook struct {
 	Timeout int // s; 0: the tool's own
 }
 
-var reOurs = regexp.MustCompile(`\.agora[/\\]bin[/\\]agora(\.exe)?['"]? (cale|shim) `)
+var reOurs = regexp.MustCompile(`(?:\.odea[/\\]bin[/\\]odea|\.agora[/\\]bin[/\\]agora)(\.exe)?['"]? (cale|shim) `)
 
 // IsOurs: does the command call the Go binary's hook shim?
 func IsOurs(cmd string) bool { return reOurs.MatchString(cmd) }
@@ -319,7 +319,7 @@ func (f ToolFile) VerifyHooks(wanted []Hook) string {
 	return ""
 }
 
-// State: the summary line of a hooks file (`agora install`, the pointers):
+// State: the summary line of a hooks file (`odea install`, the pointers):
 // "in place", "<path> missing", "none (tool not wired)", or "incomplete
 // (<path>)".
 func State(f ToolFile, wanted []Hook) string {

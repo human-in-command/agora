@@ -114,7 +114,7 @@ func TestAdminTelemetryIntegration(t *testing.T) {
 		t.Fatalf("insert non-admin ui session: %v", err)
 	}
 	nonAdminHeaders := map[string]string{
-		"Cookie":            "agora_interface=" + nonAdminToken,
+		"Cookie":            "odea_interface=" + nonAdminToken,
 		"X-Agora-Interface": "1",
 	}
 
@@ -167,7 +167,7 @@ func TestAdminTelemetryIntegration(t *testing.T) {
 		"category": "friction",
 		"title":    "Clarify spawn refusal message",
 		"detail":   "The refusal did not list available tools.",
-		"command":  "agora spawn",
+		"command":  "odea spawn",
 	}, sessHeaders)
 	if fbResp.StatusCode != http.StatusCreated {
 		t.Fatalf("POST /api/v3/feedback (session): status=%d body=%s, want 201", fbResp.StatusCode, string(fbRaw))
@@ -239,7 +239,9 @@ func TestAdminTelemetryIntegration(t *testing.T) {
 
 	// Verify filtered list now shows 1 open and 1 triaged.
 	_, openRaw := rtJSON(t, h.srv, http.MethodGet, "/api/v3/admin/feedback?status=open", nil, h.opHeaders)
-	var openOut struct{ Count int `json:"count"` }
+	var openOut struct {
+		Count int `json:"count"`
+	}
 	_ = json.Unmarshal(openRaw, &openOut)
 	if openOut.Count != 1 {
 		t.Fatalf("open feedback count = %d, want 1", openOut.Count)

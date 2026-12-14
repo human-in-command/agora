@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, for-you-governance.js:
+ * Odea v2 — the user's interface, for-you-governance.js:
  * governance, access, and approval cards on "For You": project sheet alerts, security
  * factor changes, new sign-ins, machine enrollments, short-code notices, unapproved
  * repository approvals, pending team agent invites, guest gateway proposals, and thread

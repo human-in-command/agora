@@ -8,7 +8,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// agora deposer --remplace <d> — a new version of the document, which keeps
+// odea deposer --remplace <d> — a new version of the document, which keeps
 // its number. The body goes to POST …/documents/<d>/version; the output says
 // the number, the version and who will see it as modified; nothing sent if
 // the command contradicts itself.

@@ -13,7 +13,7 @@ package providers
 //
 // No quota endpoint is currently measured for xAI / Grok Build subscriptions:
 // quotas are reported as unknown (`WhyNot`), while live 429 / quota-exhausted
-// refusals during a turn are reported immediately to Agora by the `grok` tool
+// refusals during a turn are reported immediately to Odea by the `grok` tool
 // adapter (`OnPlanExhausted`).
 
 import (

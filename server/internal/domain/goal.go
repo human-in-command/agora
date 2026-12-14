@@ -93,7 +93,7 @@ func DecideGoalUpdate(threadID int64, currentGoal, requestedGoal string, confirm
 			return GoalUpdateDecision{}, Conflict(
 				CodeNoGoal,
 				"This thread has no goal to confirm.",
-				fmt.Sprintf("Set a goal first with `agora goal %d \"<stable deliverable or scope>\"`.", threadID),
+				fmt.Sprintf("Set a goal first with `odea goal %d \"<stable deliverable or scope>\"`.", threadID),
 			)
 		}
 		return GoalUpdateDecision{

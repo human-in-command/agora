@@ -1,5 +1,5 @@
 // Proposals on another's block are retired: `block propose` and `proposal *`
-// return a soft retired refusal guiding callers to `agora doc reply`.
+// return a soft retired refusal guiding callers to `odea doc reply`.
 package operations
 
 import (
@@ -14,7 +14,7 @@ func retiredProposalRefusal(thread string) error {
 	return &local.LocalRefusal{
 		Code:     "retired",
 		Why:      "proposals are retired",
-		WhatToDo: "leave a remark instead: agora doc reply " + target + " <n>.<block>",
+		WhatToDo: "leave a remark instead: odea doc reply " + target + " <n>.<block>",
 	}
 }
 

@@ -1,8 +1,8 @@
 package grok
 
 // The Grok Build adapter: spawn, message delivery, termination, and state
-// persistence. Each turn runs with the session's Agora identity
-// (`AGORA_SESSION_ID`, `AGORA_SESSION_CODE`) and hardened privacy environment.
+// persistence. Each turn runs with the session's Odea identity
+// (`ODEA_SESSION_ID`, `ODEA_SESSION_CODE`) and hardened privacy environment.
 
 import (
 	"encoding/json"
@@ -22,29 +22,29 @@ import (
 )
 
 // conversation: a Grok Build conversation spawned by the connector (persisted).
-// Key is the Agora session key (the spawn job); SessionUUID is the UUID fixed
+// Key is the Odea session key (the spawn job); SessionUUID is the UUID fixed
 // by the connector for `-s`; Conversation is the attached UUID once turn 1
 // writes output or finishes (resumed via `--resume`).
 type conversation struct {
-	Key          string `json:"key"`
-	Job          string `json:"job"`
-	SessionUUID  string `json:"session_uuid,omitempty"`
-	Conversation string `json:"conversation,omitempty"`
-	Folder       string `json:"folder"`
-	Repository   string `json:"repository,omitempty"`
-	Role         string `json:"role,omitempty"`
-	SID          int64  `json:"session_id,omitempty"`
-	Code         string `json:"code,omitempty"`
-	Terminated   bool   `json:"terminated,omitempty"`
-	Model        string `json:"model,omitempty"`
-	TurnModel    string `json:"turn_model,omitempty"`
-	TurnSince    string `json:"turn_since,omitempty"`
-	TurnEnd      string `json:"turn_end,omitempty"`
-	Tokens       *tokens `json:"tokens,omitempty"`
-	turn         currentTurn
-	awaitsFirst  bool
-	Persisted    *persistedTurn `json:"persisted_turn,omitempty"`
-	ToAcknowledge []string      `json:"to_acknowledge,omitempty"`
+	Key           string  `json:"key"`
+	Job           string  `json:"job"`
+	SessionUUID   string  `json:"session_uuid,omitempty"`
+	Conversation  string  `json:"conversation,omitempty"`
+	Folder        string  `json:"folder"`
+	Repository    string  `json:"repository,omitempty"`
+	Role          string  `json:"role,omitempty"`
+	SID           int64   `json:"session_id,omitempty"`
+	Code          string  `json:"code,omitempty"`
+	Terminated    bool    `json:"terminated,omitempty"`
+	Model         string  `json:"model,omitempty"`
+	TurnModel     string  `json:"turn_model,omitempty"`
+	TurnSince     string  `json:"turn_since,omitempty"`
+	TurnEnd       string  `json:"turn_end,omitempty"`
+	Tokens        *tokens `json:"tokens,omitempty"`
+	turn          currentTurn
+	awaitsFirst   bool
+	Persisted     *persistedTurn `json:"persisted_turn,omitempty"`
+	ToAcknowledge []string       `json:"to_acknowledge,omitempty"`
 }
 
 // Agent: the Grok Build tool adapter.
@@ -165,7 +165,7 @@ func (a *Agent) approved(repo string) error {
 	a.mu.Unlock()
 	if judge == nil || !judge(repo) {
 		return contract.NewRefusal("project not approved for grok: %s is not under any confirmed root on this "+
-			"machine; check its root (agora install --review, or the Machines view)", repo)
+			"machine; check its root (odea install --review, or the Machines view)", repo)
 	}
 	if checked == nil || !checked(repo) {
 		return contract.NewRefusal("%s — %s (grok)", contract.RefusalRepositoryNotApproved, repo)
@@ -225,7 +225,7 @@ func (a *Agent) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *
 		return nil, &contract.No{Reason: "grok conversation unknown to this connector (only spawned ones are tracked)"}
 	}
 	if c.Terminated {
-		return nil, &contract.No{Reason: "grok conversation ended by Agora"}
+		return nil, &contract.No{Reason: "grok conversation ended by Odea"}
 	}
 	s := &contract.LocalSession{Tool: Tool, Key: key, Folder: c.Folder}
 	if ref.SessionID != nil {
@@ -268,8 +268,8 @@ func (*Agent) AllMeans() map[string]contract.Means {
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger":  "no on-demand compaction in headless grok mode",
-		"agora/host.sessions.list":       "only conversations spawned by the connector are tracked",
+		"agora/session.compact.trigger": "no on-demand compaction in headless grok mode",
+		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}
 }
 
@@ -449,7 +449,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	c, d, err := a.declareLaunch(declare, job, sessionUUID, root, l, model)
 	if err != nil {
-		return nil, contract.NewFailure("session not declared to Agora, grok not started: %v", err)
+		return nil, contract.NewFailure("session not declared to Odea, grok not started: %v", err)
 	}
 	prompt, note := firstPrompt(d.Welcome, func() string { return a.shortSheet(c.SID) }, l.Instruction, resend, a.goos)
 	if note != "" {
@@ -475,7 +475,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 		a.persist()
 		return nil, contract.NewRefusal("%v", err)
 	}
-	sup := append(identity(c), [2]string{"AGORA_GROK_JOB", job})
+	sup := append(identity(c), [2]string{"ODEA_GROK_JOB", job})
 	env := l.Env
 	if len(env) == 0 {
 		env = a.confEnv()
@@ -536,9 +536,9 @@ func (a *Agent) declareLaunch(declare func(contract.Signal) (contract.Declared, 
 }
 
 func identity(c *conversation) [][2]string {
-	out := [][2]string{{"AGORA_SESSION_ID", fmt.Sprint(c.SID)}}
+	out := [][2]string{{"ODEA_SESSION_ID", fmt.Sprint(c.SID)}}
 	if c.Code != "" {
-		out = append(out, [2]string{"AGORA_SESSION_CODE", c.Code})
+		out = append(out, [2]string{"ODEA_SESSION_CODE", c.Code})
 	}
 	return out
 }
@@ -1014,7 +1014,7 @@ func (l *agentDelivery) Pulse() (bool, string, bool) {
 	inTurn := !finished && a.turnBusy(c)
 	a.mu.Unlock()
 	if finished {
-		return false, "conversation " + l.key + " ended by Agora", true
+		return false, "conversation " + l.key + " ended by Odea", true
 	}
 	if a.conversationOf(c) != "" {
 		return true, "conversation resumed by connector on each message", false

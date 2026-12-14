@@ -10,8 +10,8 @@ import (
 
 func TestHandoffLineRequestAndBounds(t *testing.T) {
 	line := HandoffLineRequest("operator", 5)
-	if !strings.Contains(line, "agora help handoff-note") {
-		t.Fatalf("expected agora help handoff-note reference, got %q", line)
+	if !strings.Contains(line, "odea help handoff-note") {
+		t.Fatalf("expected odea help handoff-note reference, got %q", line)
 	}
 	if !strings.Contains(line, "5 min") {
 		t.Fatalf("expected delay in line, got %q", line)
@@ -25,12 +25,12 @@ func TestHandoffLineRequestAndBounds(t *testing.T) {
 	if n := utf8.RuneCountInString(bounded); n > HandoffBreadcrumbMax {
 		t.Fatalf("bounded line length %d exceeds %d: %q", n, HandoffBreadcrumbMax, bounded)
 	}
-	if !strings.Contains(bounded, "agora help handoff-note") {
+	if !strings.Contains(bounded, "odea help handoff-note") {
 		t.Fatalf("bounded line lost help reference: %q", bounded)
 	}
 
 	autoLine := HandoffAutoLineRequest(312000, 300000, 5)
-	if !strings.Contains(autoLine, "312 k") || !strings.Contains(autoLine, "300 k") || !strings.Contains(autoLine, "agora help handoff-note") {
+	if !strings.Contains(autoLine, "312 k") || !strings.Contains(autoLine, "300 k") || !strings.Contains(autoLine, "odea help handoff-note") {
 		t.Fatalf("unexpected auto line: %q", autoLine)
 	}
 	if n := utf8.RuneCountInString(autoLine); n > HandoffBreadcrumbMax {
@@ -138,7 +138,7 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		"post one short sentence in #42, and only there",
 		"It was alone in some threads (#43).",
 		"## 📌 Pinned documents to read before acting",
-		"`agora document 42 7`",
+		"`odea document 42 7`",
 		"## ⏰ Scheduled wake-ups (advisory)",
 		"## System inventory of your taken-over threads (most recent first)",
 		"Goal: Ship full handoff parity",
@@ -161,7 +161,7 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 	}
 
 	emergency := BuildSuccessorInstruction(HandoffInstructionInput{
-		Requester:      "Agora",
+		Requester:      "Odea",
 		OldSession:     "dev@sentinel#abcde",
 		OriginalRole:   "Backend engineer",
 		OriginalBrief:  "Deliver the failover fix.",
@@ -174,15 +174,15 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		"⚠️ EMERGENCY RELAUNCH — there was a cut-off (subscription suspended by the human)",
 		"WARNING — emergency relaunch after cut-off (no handoff note from predecessor)",
 		"Cause: subscription suspended by the human.",
-		"Agora did not summarize or guess what happened before.",
+		"Odea did not summarize or guess what happened before.",
 		"## Original role (verbatim)",
 		"Backend engineer",
 		"## Original brief (verbatim)",
 		"Deliver the failover fix.",
 		"## Attachments on your taken-over threads (verbatim)",
-		`#301 "design-spec.pdf" (application/pdf, 4.0 KB) — ` + "`agora file 42 301`",
-		`#302 "screenshot.png" (image/png, 2.0 KB) — ` + "`agora file 42 302`",
-		"Recent thread history (expanded emergency excerpt provided by Agora)",
+		`#301 "design-spec.pdf" (application/pdf, 4.0 KB) — ` + "`odea file 42 301`",
+		`#302 "screenshot.png" (image/png, 2.0 KB) — ` + "`odea file 42 302`",
+		"Recent thread history (expanded emergency excerpt provided by Odea)",
 		"Up to the 15 latest messages",
 	} {
 		if !strings.Contains(emergency, want) {
@@ -197,7 +197,7 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		UnavailableCauseLaunchFailures: "repeated launch failures",
 	} {
 		got := BuildSuccessorInstruction(HandoffInstructionInput{
-			Requester:      "Agora",
+			Requester:      "Odea",
 			OldSession:     "dev@sentinel#abcde",
 			EmergencyCause: cause,
 			Threads:        threads,
@@ -224,7 +224,7 @@ func TestSuccessorFirstSentenceStaysInside(t *testing.T) {
 		{"most recent read outside", []HandoffThreadInventory{thread(1, time.Hour, true, false), thread(2, 2*time.Hour, false, false)}, "#2", false},
 		{"only alone is inside", []HandoffThreadInventory{thread(1, time.Hour, true, false), thread(2, 2*time.Hour, false, true)}, "#2", false},
 		{"all read outside", []HandoffThreadInventory{thread(1, time.Hour, true, false), thread(2, 2*time.Hour, true, false)}, "#1", true},
-		{"unknown threads", nil, "the last active of your threads (agora threads)", true},
+		{"unknown threads", nil, "the last active of your threads (odea threads)", true},
 	} {
 		for _, emergency := range []bool{false, true} {
 			got := BuildSuccessorInstruction(HandoffInstructionInput{HandoffNote: "Note.", Threads: tc.threads, FallbackCredit: emergency})
@@ -234,7 +234,7 @@ func TestSuccessorFirstSentenceStaysInside(t *testing.T) {
 			if neutral := strings.Contains(got, "one short neutral sentence"); neutral != tc.neutral {
 				t.Errorf("%s (emergency %v): neutral = %v, want %v", tc.name, emergency, neutral, tc.neutral)
 			}
-			for _, want := range []string{"Agora waits for this message", "what it says of one must not reach another"} {
+			for _, want := range []string{"Odea waits for this message", "what it says of one must not reach another"} {
 				if !strings.Contains(got, want) {
 					t.Errorf("%s (emergency %v): missing %q", tc.name, emergency, want)
 				}

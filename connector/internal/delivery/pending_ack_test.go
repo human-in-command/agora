@@ -1,6 +1,6 @@
 package delivery
 
-// agora#23: Agora serves a message again until its acknowledgement is
+// agora#23: Odea serves a message again until its acknowledgement is
 // recorded. A message already written to the session and awaiting that
 // acknowledgement is never written a second time, whatever the tool: the
 // session would see it twice (Claude Code) or the push would wait for a proof
@@ -35,7 +35,7 @@ func (e *enteringDelivery) Entered() []string {
 	return out
 }
 
-// v3Call: a fake Agora answering the stream and the acknowledgements; it
+// v3Call: a fake Odea answering the stream and the acknowledgements; it
 // records the `wait` of each long poll and the acknowledgements sent.
 type v3Call struct {
 	pages    []any
@@ -140,7 +140,7 @@ func TestRefusedAcknowledgementLetsTheMessageGoAgain(t *testing.T) {
 	l.Deposit(s, []any{item(10, 35, "S")})
 	f.entered = []string{"10"}
 	l.CollectEntries()
-	l.SendAcks() // refused by Agora: it will serve the message again
+	l.SendAcks() // refused by Odea: it will serve the message again
 	if len(s.acking) != 0 {
 		t.Fatalf("a refused acknowledgement keeps the message aside forever: %v", s.acking)
 	}
@@ -210,7 +210,7 @@ func TestPollWait(t *testing.T) {
 }
 
 // The entries loop acknowledges the message while the stream's next poll is
-// in flight; Agora answered that poll before the receipt existed, so its page
+// in flight; Odea answered that poll before the receipt existed, so its page
 // still carries the message: it is not written again (seen on the field
 // after #33: the same message queued twice, 1 s apart, around its
 // acknowledgement).

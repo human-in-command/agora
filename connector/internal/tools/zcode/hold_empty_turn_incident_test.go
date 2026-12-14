@@ -33,7 +33,7 @@ func TestEmptyTurnReportsIncident(t *testing.T) {
 	defer incidents.SetDefault(prev)
 
 	gotCh := make(chan incidents.Incident, 1)
-	rep := incidents.New("https://agora.example.test", func() string { return "tok" }, "box-1")
+	rep := incidents.New("https://odea.example.test", func() string { return "tok" }, "box-1")
 	rep.HTTP = &http.Client{
 		Transport: incidentRoundTripFunc(func(req *http.Request) (*http.Response, error) {
 			raw, _ := io.ReadAll(req.Body)

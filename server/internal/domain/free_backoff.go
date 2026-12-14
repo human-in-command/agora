@@ -130,7 +130,7 @@ func WriteAccountBackoff(caps []byte, st *AccountBackoff) []byte {
 
 // AdvanceAccountBackoff computes the next retry_at cooldown after a failure.
 // When minUntil is supplied and lies later than the exponential delay (e.g. an
-// official provider resets_at), minUntil wins so Agora does not retry prematurely.
+// official provider resets_at), minUntil wins so Odea does not retry prematurely.
 func AdvanceAccountBackoff(prev *AccountBackoff, reason string, now time.Time, minUntil *time.Time) AccountBackoff {
 	nowUTC := now.UTC()
 	n := 1

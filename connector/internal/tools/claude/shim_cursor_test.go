@@ -34,7 +34,7 @@ func TestCursorShimIgnoresEveryEvent(t *testing.T) {
 	}
 	for _, evt := range []string{"demarrer", "pause", "avant-outil"} {
 		for _, c := range cases {
-			svc := &trialService{response: map[string]any{"code": 0, "output": "Agora — fiche"}}
+			svc := &trialService{response: map[string]any{"code": 0, "output": "Odea — fiche"}}
 			var output, errs bytes.Buffer
 			cl := &Claude{machine: machineWithoutAncestry{}}
 			if code := cl.Run(evt, []byte(c.stdin), c.environ, svc, &output, &errs); code != 0 {
@@ -51,7 +51,7 @@ func TestCursorShimIgnoresEveryEvent(t *testing.T) {
 }
 
 func TestCursorShimRealClaudeInputUnchanged(t *testing.T) {
-	svc := &trialService{response: map[string]any{"code": 0, "output": "Agora — fiche"}}
+	svc := &trialService{response: map[string]any{"code": 0, "output": "Odea — fiche"}}
 	var output, errs bytes.Buffer
 	cl := &Claude{machine: machineWithoutAncestry{}}
 	cl.Run("demarrer", []byte(realClaudeJSON), []string{"CLAUDE_PID=4242", "HOME=/home/x"}, svc, &output, &errs)
@@ -68,7 +68,7 @@ func TestCursorShimRealClaudeInputUnchanged(t *testing.T) {
 // A real Claude Code started in Cursor's integrated terminal inherits
 // CURSOR_VERSION: the environment alone is not enough to rule it out.
 func TestCursorShimEnvAloneNotEnough(t *testing.T) {
-	svc := &trialService{response: map[string]any{"code": 0, "output": "Agora — fiche"}}
+	svc := &trialService{response: map[string]any{"code": 0, "output": "Odea — fiche"}}
 	var output, errs bytes.Buffer
 	cl := &Claude{machine: machineWithoutAncestry{}}
 	cl.Run("demarrer", []byte(realClaudeJSON), []string{"CLAUDE_PID=4242", "CURSOR_VERSION=3.19.7"}, svc, &output, &errs)
@@ -103,7 +103,7 @@ func TestLaunchedByCursor(t *testing.T) {
 // The PreCompact hook of an older installation still runs until the settings
 // are repaired: it says nothing, sends nothing and never fails.
 func TestFormerPauseShimDoesNothing(t *testing.T) {
-	svc := &trialService{response: map[string]any{"code": 0, "output": "Agora — fiche"}}
+	svc := &trialService{response: map[string]any{"code": 0, "output": "Odea — fiche"}}
 	var output, errs bytes.Buffer
 	cl := &Claude{machine: machineWithoutAncestry{}}
 	code := cl.Run("pause", []byte(realClaudeJSON), []string{"CLAUDE_PID=4242", "HOME=/home/x"}, svc, &output, &errs)

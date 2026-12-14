@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, tool-sheet.js:
+ * Odea v2 — the user's interface, tool-sheet.js:
  * the two views of the tools in the Machines screen. The sheet of a tool
  * (/machines/tools/<tool>): what it cannot do first, its machines with their switch, what it
  * can do by subject; the other tools on the side. The comparison (/machines/tools): every

@@ -1,22 +1,22 @@
 package gemini
 
-// `agora cale gemini <event>`: the hook shim of Antigravity CLI (`agy`) to the
+// `odea cale gemini <event>`: the hook shim of Antigravity CLI (`agy`) to the
 // machine's connector, for delivery in the middle of a turn and the guard of
 // subagents (the human's decision: parity with Claude Code).
 //
 // Two events:
 //   - `apres-invocation` (`PostInvocation`): called by agy after each model step.
-//     For a conversation spawned by Agora (`AGORA_GEMINI_JOB`), asks the
+//     For a conversation spawned by Odea (`ODEA_GEMINI_JOB`), asks the
 //     connector for the messages waiting in its queue and injects them at once
 //     into the current turn (`injectSteps: [{userMessage}]`,
 //     `terminationBehavior: "force_continue"`). A subagent (`conversationId`
 //     different from the main conversation) never consumes the parent's queue.
 //   - `avant-outil` (`PreToolUse`, matcher `run_command`): first checks locally
-//     whether the command contains an `agora` write; if so, asks the connector and
+//     whether the command contains an `odea` write; if so, asks the connector and
 //     refuses (`decision: "deny"`) when it comes from a subagent. In `agy`,
-//     `decision` is mandatory on `PreToolUse` (`{}` means refusal): an Agora
+//     `decision` is mandatory on `PreToolUse` (`{}` means refusal): an Odea
 //     session (spawned in bypass) answers `{"decision": "allow"}`, a manual
-//     session outside Agora answers `{"decision": "ask"}` (respects agy's "Always
+//     session outside Odea answers `{"decision": "ask"}` (respects agy's "Always
 //     Allow" cache).
 //
 // Always a valid JSON object on standard output and exit code 0.
@@ -33,7 +33,7 @@ import (
 	"agora/connector/internal/shim"
 )
 
-// ShimSignal: the local signal sent by `agora cale gemini` to the connector.
+// ShimSignal: the local signal sent by `odea cale gemini` to the connector.
 const ShimSignal = contract.SignalGeminiShim
 
 const shimTimeout = 3 * time.Second
@@ -48,7 +48,7 @@ func (a *Agent) Run(evt string, stdin []byte, environ []string, svc contract.Shi
 	env := shim.EnvMap(environ)
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "agora shim gemini %s : %T : %v\n", evt, r, r)
+			_, _ = fmt.Fprintf(errs, "odea shim gemini %s : %T : %v\n", evt, r, r)
 			if evt == "pre-tool" || evt == contract.GeminiBeforeTool {
 				shim.Say(output, defaultDecisionBeforeTool(env))
 			} else {
@@ -87,10 +87,10 @@ func geminiToolCommand(data map[string]any) string {
 	return shim.String(args["command"])
 }
 
-// firstAgoraWrite: the first writing `agora` subcommand in `cmd`, or "" if
+// firstAgoraWrite: the first writing `odea` subcommand in `cmd`, or "" if
 // none. Fails open if the grammar is unreadable.
 func firstAgoraWrite(cmd string) string {
-	if cmd == "" || !strings.Contains(cmd, "agora") {
+	if cmd == "" || !strings.Contains(cmd, "odea") {
 		return ""
 	}
 	g, _ := grammar.Embedded()
@@ -106,11 +106,11 @@ func firstAgoraWrite(cmd string) string {
 }
 
 // defaultDecisionBeforeTool: in agy 1.5+, `PreToolUse` requires a non-empty
-// `decision` field (`{}` is treated as a refusal). Turns started by Agora go with
-// `--dangerously-skip-permissions` (`"allow"`); outside Agora, `"ask"` keeps the
+// `decision` field (`{}` is treated as a refusal). Turns started by Odea go with
+// `--dangerously-skip-permissions` (`"allow"`); outside Odea, `"ask"` keeps the
 // permission request and the "Always Allow" cache.
 func defaultDecisionBeforeTool(env map[string]string) string {
-	if strings.TrimSpace(env["AGORA_GEMINI_JOB"]) != "" && env["AGORA_OFF"] != "1" {
+	if strings.TrimSpace(env["ODEA_GEMINI_JOB"]) != "" && env["ODEA_OFF"] != "1" {
 		return `{"decision":"allow"}`
 	}
 	return `{"decision":"ask"}`
@@ -118,8 +118,8 @@ func defaultDecisionBeforeTool(env map[string]string) string {
 
 func shimBeforeTool(data map[string]any, env map[string]string, svc contract.ShimService, output io.Writer) int {
 	fallback := defaultDecisionBeforeTool(env)
-	job := strings.TrimSpace(env["AGORA_GEMINI_JOB"])
-	if job == "" || env["AGORA_OFF"] == "1" {
+	job := strings.TrimSpace(env["ODEA_GEMINI_JOB"])
+	if job == "" || env["ODEA_OFF"] == "1" {
 		shim.Say(output, fallback)
 		return 0
 	}
@@ -144,8 +144,8 @@ func shimBeforeTool(data map[string]any, env map[string]string, svc contract.Shi
 }
 
 func shimAfterInvocation(data map[string]any, env map[string]string, svc contract.ShimService, output io.Writer) int {
-	job := strings.TrimSpace(env["AGORA_GEMINI_JOB"])
-	if job == "" || env["AGORA_OFF"] == "1" {
+	job := strings.TrimSpace(env["ODEA_GEMINI_JOB"])
+	if job == "" || env["ODEA_OFF"] == "1" {
 		shim.Say(output, "{}")
 		return 0
 	}

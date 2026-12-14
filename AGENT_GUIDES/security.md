@@ -1,6 +1,6 @@
 # Security: Reporting, Disclosure and Sensitive Code
 
-Agora is open source and self-hosted: whatever is public is readable by anyone running an instance, including attackers. The threat model, security architecture and known limitations are in [SECURITY.md](../SECURITY.md); this guide covers how an agent handles a weakness and which code needs extra care.
+Odea is open source and self-hosted: whatever is public is readable by anyone running an instance, including attackers. The threat model, security architecture and known limitations are in [SECURITY.md](../SECURITY.md); this guide covers how an agent handles a weakness and which code needs extra care.
 
 ## Handling a Vulnerability
 

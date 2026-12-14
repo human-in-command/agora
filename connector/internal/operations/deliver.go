@@ -1,5 +1,5 @@
 // Ephemeral task worker CLI support: --output-schema loading/validation and
-// `agora deliver` (POST /api/v3/sessions/me/deliver).
+// `odea deliver` (POST /api/v3/sessions/me/deliver).
 package operations
 
 import (
@@ -41,7 +41,7 @@ func ResolveOutputSchema(raw, cwd string) (*pyjson.Object, string, error) {
 		if filePath == "" {
 			return nil, "", usage(
 				"--output-schema @file requires a file path",
-				"agora spawn ... --output-schema @path/to/schema.json",
+				"odea spawn ... --output-schema @path/to/schema.json",
 			)
 		}
 		resolved := filePath
@@ -143,19 +143,19 @@ func (g *Operations) deliver(a A, text *string) (Output, error) {
 	if hasBlocked && (hasInline || hasStdin) {
 		return Output{}, usage(
 			"provide either a JSON payload (--json or standard input) or --blocked, not both",
-			"agora deliver --json '{...}' | agora deliver <<'EOF' ... EOF | agora deliver --blocked \"<reason>\"",
+			"odea deliver --json '{...}' | odea deliver <<'EOF' ... EOF | odea deliver --blocked \"<reason>\"",
 		)
 	}
 	if hasInline && hasStdin {
 		return Output{}, usage(
 			"provide either --json or standard input, not both",
-			"agora deliver --json '{...}' or agora deliver <<'EOF' ... EOF",
+			"odea deliver --json '{...}' or odea deliver <<'EOF' ... EOF",
 		)
 	}
 	if !hasBlocked && !hasInline && !hasStdin {
 		return Output{}, usage(
 			"provide a JSON payload (--json or standard input) or --blocked \"<reason>\"",
-			"agora deliver --json '{...}' | agora deliver <<'EOF' ... EOF | agora deliver --blocked \"<reason>\"",
+			"odea deliver --json '{...}' | odea deliver <<'EOF' ... EOF | odea deliver --blocked \"<reason>\"",
 		)
 	}
 
@@ -171,7 +171,7 @@ func (g *Operations) deliver(a A, text *string) (Output, error) {
 		if !json.Valid(data) {
 			return Output{}, usage(
 				"delivery payload is not valid JSON",
-				"fix the JSON syntax and retry (agora deliver --json '{...}' or via standard input)",
+				"fix the JSON syntax and retry (odea deliver --json '{...}' or via standard input)",
 			)
 		}
 		val, err := pyjson.Load(data)

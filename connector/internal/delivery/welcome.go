@@ -23,7 +23,7 @@ import (
 var (
 	Sources         = []string{"startup", "resume", "clear", "compact", "fork"}
 	permissionModes = []string{"default", "plan", "acceptEdits", "auto", "dontAsk", "bypassPermissions"}
-	welcomeWaitMu   = 24 * 3600.0 // a declaration waiting for Agora, at most
+	welcomeWaitMu   = 24 * 3600.0 // a declaration waiting for Odea, at most
 )
 
 // Welcome: what the hook shims send to the service.
@@ -44,9 +44,9 @@ type Welcome struct {
 	Merged    func(cwd, branch, sha string) (bool, string, int)
 	// URL: what the ZCode welcome quotes (its error messages).
 	URL string
-	// Binary: the path of `agora`, for the ZCode watch command.
+	// Binary: the path of `odea`, for the ZCode watch command.
 	Binary string
-	// PushServed: push to Agora the welcome served to each session
+	// PushServed: push to Odea the welcome served to each session
 	// (served.go); the connector sets it, trials do not.
 	PushServed bool
 	// LaunchPermission: the permission mode with which the connector
@@ -91,7 +91,7 @@ func NewWelcome(call Call, m contract.Machine, l *Deliverer) *Welcome {
 		Call: call, Machine: m, Deliverer: l,
 		Root: machine.GitRoot, Remote: machine.PrimaryRemote,
 		Head: machine.MainBranchHead, Merged: machine.MainBranchMerged,
-		Stop: NewEvent(),
+		Stop:  NewEvent(),
 		Clock: func() float64 { return time.Since(start).Seconds() },
 	}
 }
@@ -125,7 +125,7 @@ func (a *Welcome) toolState(n string) string {
 // Root field, named so as not to clash with it).
 func (a *Welcome) RootOf(cwd string) string { return a.Root(cwd) }
 
-// Do: contract.WelcomeContext — a call to Agora (the Call field).
+// Do: contract.WelcomeContext — a call to Odea (the Call field).
 func (a *Welcome) Do(method, path string, body any, timeout time.Duration, session int64) (any, error) {
 	return a.Call(method, path, body, timeout, session)
 }

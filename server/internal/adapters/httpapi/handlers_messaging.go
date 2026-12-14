@@ -981,7 +981,7 @@ func (rt *Router) handleListMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	includeHidden := q.Get("hidden") == "true" || q.Get("hidden") == "1"
 
-	// Sessions without an explicit cursor (e.g. `agora read --new`, which sends only ?limit=N,
+	// Sessions without an explicit cursor (e.g. `odea read --new`, which sends only ?limit=N,
 	// or explicit ?new=1 / ?only_new=1) resume after their last received message in this thread.
 	// Passing ?after=0 explicitly forces reading from the beginning.
 	isNewRequested := q.Get("new") == "1" || q.Get("new") == "true" || q.Get("only_new") == "1" || q.Get("only_new") == "true"

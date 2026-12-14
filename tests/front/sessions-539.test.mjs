@@ -64,9 +64,9 @@ cas('lot : l’effet dit avant d’envoyer (une, plusieurs)', () => {
 
 cas('lot : l’effet par session vient de `fin` (terminée, fermée, marquée)', () => {
   assert.equal(R.shortHandoffEffect(ses(1, 1)), 'relève lancée, puis terminée par sa machine');
-  assert.equal(R.shortHandoffEffect(ses(1, 1, { end: { mode: 'agora_only' } })), 'relève lancée, puis fermée dans Agora');
+  assert.equal(R.shortHandoffEffect(ses(1, 1, { end: { mode: 'agora_only' } })), 'relève lancée, puis fermée dans Odea');
   assert.equal(R.shortHandoffEffect(ses(1, 1, { end: { mode: 'none', code: 'pas_lancee' } })),
-    'relève lancée ; tenue hors d’Agora, marquée « relayée » : à fermer toi-même');
+    'relève lancée ; tenue hors d’Odea, marquée « relayée » : à fermer toi-même');
 });
 
 cas('lot : le compte rendu par session (la ligne du serveur, ou le refus et sa raison)', () => {

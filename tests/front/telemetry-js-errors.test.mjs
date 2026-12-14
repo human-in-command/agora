@@ -29,7 +29,7 @@ test('sanitizeErrorText bounds length and redacts tokens and credentials', () =>
 
 test('sanitizeErrorFilename strips origin credentials, query strings, and hashes', () => {
   assert.equal(
-    sanitizeErrorFilename('https://user:pass@agora.example/static/js/app.js?token=abc#L12'),
+    sanitizeErrorFilename('https://user:pass@odea.example/static/js/app.js?token=abc#L12'),
     '/static/js/app.js',
   );
   assert.equal(

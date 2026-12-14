@@ -1,6 +1,6 @@
 // The served welcome: what the connector serves to a session at startup,
 // measured against its tool's cap (contract.WelcomeCap) — beyond it, the
-// short welcome sheet; beyond it still, a line —, then pushed to Agora (`PUT
+// short welcome sheet; beyond it still, a line —, then pushed to Odea (`PUT
 // /api/v3/connector/sessions/{id}/welcome`) to be read again byte for byte (`agora
 // fiche --servie`). Before, nothing measured what was served to a tool:
 // ZCode received a 55,000-character welcome sheet that its hook cut, and
@@ -23,7 +23,7 @@ const (
 	// servedPushTimeout: the push of the served welcome, at most; it never
 	// delays the hook shim (goroutine).
 	servedPushTimeout = 10 * time.Second
-	// maxServedText: the text kept by Agora, at most (`accueils_servis`).
+	// maxServedText: the text kept by Odea, at most (`accueils_servis`).
 	maxServedText = 64000
 )
 
@@ -51,9 +51,9 @@ func sheetText(sid int64, text string, err error) string {
 	case err == nil:
 		return text
 	case errors.As(err, &rf):
-		return fmt.Sprintf("Agora — session %d declared, but welcome sheet refused (%s).", sid, RefusalText(rf))
+		return fmt.Sprintf("Odea — session %d declared, but welcome sheet refused (%s).", sid, RefusalText(rf))
 	}
-	return fmt.Sprintf("Agora — session %d declared, but welcome sheet unreachable (%s).", sid, err)
+	return fmt.Sprintf("Odea — session %d declared, but welcome sheet unreachable (%s).", sid, err)
 }
 
 // ceiling: the welcome cap of the tool (0, 0: unknown).
@@ -125,11 +125,11 @@ func (a *Welcome) BoundWelcome(tool, source string, sid int64, identity string, 
 	if identity != "" && (len(before) == 0 || before[0] != identity) {
 		before = append([]string{identity}, before...)
 	}
-	line := fmt.Sprintf("Agora — welcome sheet too long for %s (%d chars): run `agora welcome` to read it", name, car)
+	line := fmt.Sprintf("Odea — welcome sheet too long for %s (%d chars): run `odea welcome` to read it", name, car)
 	return joinWelcome(before, line, after), true
 }
 
-// pushServed: the served welcome goes to Agora in a goroutine bounded to
+// pushServed: the served welcome goes to Odea in a goroutine bounded to
 // servedPushTimeout — the hook shim does not wait for it. A failure is
 // written to the log, never in the session. Nothing without PushServed
 // (trials) or session.
@@ -149,7 +149,7 @@ func (a *Welcome) pushServed(tool, source string, sid int64, text string, short 
 		"max_characters", pc, "max_bytes", po, "short", short)
 	go func() {
 		if _, err := a.Call("PUT", fmt.Sprintf("/api/v3/connector/sessions/%d/welcome", sid), body, servedPushTimeout, 0); err != nil {
-			a.journal(fmt.Sprintf("session %d: served welcome not pushed to Agora (%v)", sid, err))
+			a.journal(fmt.Sprintf("session %d: served welcome not pushed to Odea (%v)", sid, err))
 		}
 	}()
 }

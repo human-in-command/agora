@@ -84,7 +84,7 @@ const HM=new T.InstancedMesh(new T.SphereGeometry(1,24,16),gold,hm.length);HM.fr
 // shared threads between teams, then between products: always through a diamond
 for(const j of JOIN){j.t=[strand('#dcd9ea',.03),strand('#dcd9ea',.03)];j.d=dia()}
 const hub={t:PROD.map(()=>strand('#e6e3f2',.09)),d:dia()};
-// roads: the city is laid out like the mark of Agora, rings around a gold centre
+// roads: the city is laid out like the mark of Odea, rings around a gold centre
 const roads=[[19,.16],[56,.22],[84,.26],[112,.3]].map(([R,w])=>{const m=new T.Mesh(new T.RingGeometry(R-w,R+w,220),new T.MeshBasicMaterial({color:0x8d8a9c,transparent:true,opacity:0,side:2,blending:A,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.y=-.03;s.add(m);return m});
 for(const i of[0,8]){const m=new T.Mesh(new T.RingGeometry(12.3,12.6,160),new T.MeshBasicMaterial({color:0x8d8a9c,transparent:true,opacity:0,side:2,blending:A,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(ring1[i].x,-.03,ring1[i].z);s.add(m);roads.push(m);m.own=T5+(i?.6:1.8)}
 const porc=new T.MeshPhysicalMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:.1,metalness:0,roughness:.4,clearcoat:.5,clearcoatRoughness:.3,envMapIntensity:.56,transparent:true,opacity:0,depthTest:false});const mark=[[136.5,13.6],[64.5,11]].map(([R,w])=>{const m=new T.Mesh(new T.TorusGeometry(R,w,40,200),porc.clone());m.rotation.x=-Math.PI/2;m.scale.z=.6;m.position.y=14;m.renderOrder=8;s.add(m);return m});me.renderOrder=9;

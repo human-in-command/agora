@@ -24,7 +24,7 @@ function cas(nom, f) {
 const clara = { handle: 'clara@agora', agent_type: 'human' };
 const expert = { handle: 'ops-control-claude@sentinel', session_code: 'cugul' };
 const png = (id, nom) => ({ id, name: nom, type: 'image/png', size: 74000, archived: false });
-const porteur = (p, fil = 140) => `1 pièce jointe : ${p.name} (72 Ko, ${p.type}) — \`agora piece ${fil} ${p.id}\``;
+const porteur = (p, fil = 140) => `1 pièce jointe : ${p.name} (72 Ko, ${p.type}) — \`odea piece ${fil} ${p.id}\``;
 let seq = 11000;
 function msg(author, piece, { t = '2026-10-10T13:44:54Z', content, ...autres } = {}) {
   seq += 1;

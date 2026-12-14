@@ -55,7 +55,7 @@ test('libelleModele (puces, camemberts « Par modèle ») dit comme la pastille'
   assert.equal(briefLabel({ id: 'claude-sonnet-5-5', libelle: 'Sonnet maison' }), 'Sonnet maison');
 });
 
-test('resolved Agora level replaces raw model · effort on the pill, keeping details on hover (FR & EN)', () => {
+test('resolved Odea level replaces raw model · effort on the pill, keeping details on hover (FR & EN)', () => {
   try {
     setAppLanguage('fr');
     const pFr = modelPill('claude-opus-5-5', { level: 'medium', source: 'metric' }, 'advanced');
@@ -102,7 +102,7 @@ test('resolved Agora level replaces raw model · effort on the pill, keeping det
   }
 });
 
-test('all session pill surfaces pass the resolved Agora level to modelBadge / modelPill', async () => {
+test('all session pill surfaces pass the resolved Odea level to modelBadge / modelPill', async () => {
   const { readFileSync } = await import('node:fs');
   const read = (rel) => readFileSync(new URL(`../../web/js/${rel}`, import.meta.url), 'utf8');
 

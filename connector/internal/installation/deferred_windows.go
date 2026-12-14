@@ -3,7 +3,7 @@
 package installation
 
 // Deferred erasure: a running executable cannot be erased on Windows (the
-// one uninstalling, an `agora attendre` watch, a hook shim). A hidden
+// one uninstalling, an `odea attendre` watch, a hook shim). A hidden
 // `cmd.exe` waits a few seconds for the processes to exit, then erases the
 // folder.
 

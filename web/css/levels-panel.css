@@ -1,6 +1,6 @@
 /* Redesigned "Intelligence levels" popover (js/levels-panel.js, js/levels-cascade-pure.js):
    5-tier scannable resting cards + in-place progressive disclosure of the server arbitration
-   cascade. All colors come from WCAG-verified theme tokens in agora.css (zero raw colors,
+   cascade. All colors come from WCAG-verified theme tokens in odea.css (zero raw colors,
    zero --chart-* on text `color:`). */
 
 .pl-pop.pl-levels-pop {

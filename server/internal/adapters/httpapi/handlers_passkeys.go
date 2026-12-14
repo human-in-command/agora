@@ -22,7 +22,7 @@ import (
 const (
 	passkeyCeremonyTTL       = 5 * time.Minute
 	passkeyMaxCeremonies     = 1000
-	passkeyRPName            = "Agora"
+	passkeyRPName            = "Odea"
 	passkeyCeremonyKeyPrefix = "webauthn:"
 )
 
@@ -212,7 +212,7 @@ func (rt *Router) passkeysAvailable(r *http.Request) bool {
 
 func (rt *Router) handlePasskeyLoginOptions(w http.ResponseWriter, r *http.Request) {
 	if !rt.passkeysAvailable(r) {
-		WriteError(w, r, rt.deps.Logger, domain.Conflict("passkeys_unavailable", "Passkeys are not available on this origin.", "Access Agora over HTTPS."))
+		WriteError(w, r, rt.deps.Logger, domain.Conflict("passkeys_unavailable", "Passkeys are not available on this origin.", "Access Odea over HTTPS."))
 		return
 	}
 	now := rt.deps.Clock.Now().UTC()
@@ -274,7 +274,7 @@ func (rt *Router) verifyStoredPasskeyAssertion(r *http.Request, cred webauthnCre
 
 func (rt *Router) handlePasskeyLoginVerify(w http.ResponseWriter, r *http.Request) {
 	if !rt.passkeysAvailable(r) {
-		WriteError(w, r, rt.deps.Logger, domain.Conflict("passkeys_unavailable", "Passkeys are not available on this origin.", "Access Agora over HTTPS."))
+		WriteError(w, r, rt.deps.Logger, domain.Conflict("passkeys_unavailable", "Passkeys are not available on this origin.", "Access Odea over HTTPS."))
 		return
 	}
 	var body struct {
@@ -343,7 +343,7 @@ func (rt *Router) handlePasskeyRegisterOptions(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if !rt.passkeysAvailable(r) {
-		WriteError(w, r, rt.deps.Logger, domain.Conflict("passkeys_unavailable", "Passkeys are not available on this origin.", "Access Agora over HTTPS."))
+		WriteError(w, r, rt.deps.Logger, domain.Conflict("passkeys_unavailable", "Passkeys are not available on this origin.", "Access Odea over HTTPS."))
 		return
 	}
 	var body struct {
@@ -426,7 +426,7 @@ func (rt *Router) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !rt.passkeysAvailable(r) {
-		WriteError(w, r, rt.deps.Logger, domain.Conflict("passkeys_unavailable", "Passkeys are not available on this origin.", "Access Agora over HTTPS."))
+		WriteError(w, r, rt.deps.Logger, domain.Conflict("passkeys_unavailable", "Passkeys are not available on this origin.", "Access Odea over HTTPS."))
 		return
 	}
 	var body struct {

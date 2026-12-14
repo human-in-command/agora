@@ -1,5 +1,5 @@
 /*
- * Agora — filter-bar-pure.js: the rules of the filter bar shared by the Usage, Documents and
+ * Odea — filter-bar-pure.js: the rules of the filter bar shared by the Usage, Documents and
  * Sessions screens (filter-bar.js draws it). Pure, tested by
  * tests/front/filter-bar.test.mjs.
  *

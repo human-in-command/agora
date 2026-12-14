@@ -1,6 +1,6 @@
 /*
- * Agora v2 — messages-events.js:
- * Agora system events rendered as centered pills (icon, merged sequences, document/deck
+ * Odea v2 — messages-events.js:
+ * Odea system events rendered as centered pills (icon, merged sequences, document/deck
  * state pills, pending invite links, live event merging) and voluntary departure previews.
  *
  * Native ES module, no build tool; wired by messages.js.
@@ -198,7 +198,7 @@ export function createEventPills({ getMsgsById, renderText, renderMessageEl }) {
           onclick: () => window.dispatchEvent(new CustomEvent(
             (isDeckLine(m) || opensRemark || opensBlock
               || ((isArchiveLine(m) || isPinLine(m)) && m.event_data.travail))
-              ? 'agora:travail' : 'agora:document',
+              ? 'odea:travail' : 'odea:document',
             { detail: { tid: m.thread_id, message: m } })) })
         : detailButton;
     const docState = pillDocumentState(m);

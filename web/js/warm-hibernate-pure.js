@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, warm-hibernate-pure.js:
+ * Odea v2 — the user's interface, warm-hibernate-pure.js:
  * pure, DOM-free logic for warm hibernation operator settings and the distinct
  * "Hibernated" session state (strict ground truth: a hibernated handoff has no
  * running process and is never presented as an active session).

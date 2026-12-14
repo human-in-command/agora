@@ -1,5 +1,5 @@
 // The states of a capability: State, Yes, No, and their declaration to
-// Agora.
+// Odea.
 package contract
 
 import (
@@ -72,7 +72,7 @@ func (o Yes) View() map[string]any {
 // HasMode: is sub-capability m held?
 func (o Yes) HasMode(m string) bool { return Contains(o.Modes, m) }
 
-// Declaration: the form sent to Agora, `{present: {id: {via, reliability,
+// Declaration: the form sent to Odea, `{present: {id: {via, reliability,
 // precision?, modes?}}, missing: {id: reason}}`.
 type Declaration struct {
 	Present map[string]map[string]any `json:"present"`

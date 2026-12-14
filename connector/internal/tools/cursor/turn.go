@@ -8,16 +8,16 @@ package cursor
 // On Windows, the CLI is a `cursor-agent.cmd` (not in the PATH, resolved each
 // time — never `versions\<v>\…`, which the automatic update changes) that passes
 // to `powershell -File cursor-agent.ps1`, then to `node`. The text of a turn comes
-// from Agora: it must never go through `cmd.exe` (the command line of a .cmd is
+// from Odea: it must never go through `cmd.exe` (the command line of a .cmd is
 // interpreted there: `%VAR%`, `&`, quotes). The turn therefore goes through the
 // neighboring `cursor-agent.ps1`, called by a FIXED powershell command that reads
-// each argument from an environment variable: no Agora text enters an interpreted
+// each argument from an environment variable: no Odea text enters an interpreted
 // command line. What remains are the straight quotes, which powershell 5.1 passes
 // badly to `node` (the argument would be cut, its pieces read as options): they
 // are replaced by typographic quotes. No option is added beyond these and those of
 // the machine configuration. Each turn carries `--force` and `--approve-mcps`
 // (full bypass, like Claude Code and ZCode). `--trust` only comes from the
-// connector, for a repository under a confirmed root and ticked in Agora
+// connector, for a repository under a confirmed root and ticked in Odea
 // (Tour.Trust), and stays refused in the configuration. Never `--mode`: every
 // spawned session works as a full agent.
 
@@ -44,7 +44,7 @@ type Turn struct {
 	Folder     string
 	Resumption string   // the session_id to resume; "": a new conversation
 	Args       []string // those of the machine configuration (outils.cursor-agent.args)
-	// Trust: the repository is under a confirmed root and ticked in Agora: `--trust`.
+	// Trust: the repository is under a confirmed root and ticked in Odea: `--trust`.
 	Trust bool
 	// Model: that of the spawn, on each turn of the conversation (`--model`);
 	// empty: the CLI default.
@@ -130,7 +130,7 @@ func startThatHolds(text string, n int, goos string) string {
 func cleanPrompt(text, goos string) string {
 	t := strings.ReplaceAll(text, "\x00", "")
 	if strings.TrimSpace(t) == "" {
-		t = "Session opened from Agora."
+		t = "Session opened from Odea."
 	}
 	if strings.HasPrefix(strings.TrimSpace(t), "-") {
 		t = "Consigne : " + t
@@ -187,7 +187,7 @@ func turnArgs(t Turn, goos string) []string {
 func AgentCommand(goos, bin string, t Turn) ([]string, [][2]string, error) {
 	if x := forbiddenOption(t.Args); x != "" {
 		return nil, nil, fmt.Errorf("option %s refused in tools.cursor-agent.args "+
-			"(--trust comes only from confirmed roots in Agora)", x)
+			"(--trust comes only from confirmed roots in Odea)", x)
 	}
 	if t.Model != "" && !modelRe.MatchString(t.Model) {
 		return nil, nil, fmt.Errorf("unreadable model %q for cursor-agent", t.Model)
@@ -204,10 +204,10 @@ func AgentCommand(goos, bin string, t Turn) ([]string, [][2]string, error) {
 	if !strings.EqualFold(ext, ".cmd") {
 		return nil, nil, fmt.Errorf("cursor-agent expected as .cmd on Windows (%s)", bin)
 	}
-	env := [][2]string{{"AGORA_CURSOR_PS1", bin[:len(bin)-len(ext)] + ".ps1"}}
-	call := []string{"&", "$env:AGORA_CURSOR_PS1"}
+	env := [][2]string{{"ODEA_CURSOR_PS1", bin[:len(bin)-len(ext)] + ".ps1"}}
+	call := []string{"&", "$env:ODEA_CURSOR_PS1"}
 	for n, a := range args {
-		k := "AGORA_CURSOR_A" + strconv.Itoa(n)
+		k := "ODEA_CURSOR_A" + strconv.Itoa(n)
 		env = append(env, [2]string{k, a})
 		call = append(call, "$env:"+k)
 	}

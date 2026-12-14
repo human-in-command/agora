@@ -121,7 +121,7 @@ func TestWelcomeServiceFullAssembly(t *testing.T) {
 			MachineSystem: []byte(`{"os":"linux"}`),
 		},
 		instCaps: []byte(`{
-			"gaps": [{"instruction":"Never push","reading":"Follow Agora brief","when":"launched"}],
+			"gaps": [{"instruction":"Never push","reading":"Follow Odea brief","when":"launched"}],
 			"stale": [{"kind":"skill","path":"/home/dev/.claude/skills/legacy.md","reasons":["v1"]}]
 		}`),
 		launchAct: &ports.WelcomeLaunchAction{
@@ -166,7 +166,7 @@ func TestWelcomeServiceFullAssembly(t *testing.T) {
 
 	sheet, err := svc.GetWelcomeWithOptions(context.Background(), actor, 7, WelcomeOptions{
 		Access:  "command",
-		BaseURL: "https://agora.example.test",
+		BaseURL: "https://odea.example.test",
 	})
 	if err != nil {
 		t.Fatalf("GetWelcomeWithOptions error: %v", err)

@@ -25,7 +25,7 @@ func TestRaceEndDuringJobRemoval(t *testing.T) {
 	cli.response = func(cmd []string) (int, string) {
 		c := withoutScope(cmd)
 		if len(c) == 3 && c[1] == "rm" && end == "" {
-			// Agora's end action, served during the `claude rm`
+			// Odea's end action, served during the `claude rm`
 			r, err := b.c.Terminate(map[string]any{"job": bgJob, "binaire": "/x/claude"})
 			if err != nil {
 				t.Errorf("Terminer : %v", err)
@@ -49,7 +49,7 @@ func TestRaceEndDuringJobRemoval(t *testing.T) {
 	if n, e := account(b.c.pendingFolder(bgKey)), account(b.c.inProgressFolder(bgKey)); n != 0 || e != 0 {
 		t.Errorf("messages d'une conversation terminée gardés : %d en attente, %d en cours", n, e)
 	}
-	if !journalContains(b, "ended by Agora during wake-up (before claude --bg --resume)") {
+	if !journalContains(b, "ended by Odea during wake-up (before claude --bg --resume)") {
 		t.Errorf("journal : %q", b.journaled)
 	}
 	// the end is not a wake-up failure: neither pause, nor -p fallback

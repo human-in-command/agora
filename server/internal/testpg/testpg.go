@@ -1,5 +1,5 @@
 // Package testpg manages a single shared PostgreSQL 17 Docker container per
-// test package process. On first use, it applies all embedded Agora SQL
+// test package process. On first use, it applies all embedded Odea SQL
 // migrations once into a template database and clones fresh isolated databases
 // for each test in a few milliseconds.
 package testpg
@@ -58,7 +58,7 @@ func RunTestMain(m *testing.M) {
 
 // Close tears down the shared PostgreSQL container (if one was started) or
 // drops the temporary template database when running against an external
-// AGORA_TEST_POSTGRES_DSN server. It is safe to call multiple times.
+// ODEA_TEST_POSTGRES_DSN server. It is safe to call multiple times.
 func Close() {
 	global.mu.Lock()
 	defer global.mu.Unlock()
@@ -114,8 +114,8 @@ func newDatabase(t *testing.T, migrated bool) (*pgxpool.Pool, string) {
 	if testing.Short() {
 		t.Skip("skipping PostgreSQL integration test in -short mode")
 	}
-	if os.Getenv("AGORA_TEST_PG_SKIP") == "1" {
-		t.Skip("skipping PostgreSQL integration test: AGORA_TEST_PG_SKIP=1")
+	if os.Getenv("ODEA_TEST_PG_SKIP") == "1" {
+		t.Skip("skipping PostgreSQL integration test: ODEA_TEST_PG_SKIP=1")
 	}
 
 	global.ensureStarted()
@@ -151,7 +151,7 @@ func newDatabase(t *testing.T, migrated bool) (*pgxpool.Pool, string) {
 
 func (s *sharedServer) ensureStarted() {
 	s.initOnce.Do(func() {
-		if dsn := strings.TrimSpace(os.Getenv("AGORA_TEST_POSTGRES_DSN")); dsn != "" {
+		if dsn := strings.TrimSpace(os.Getenv("ODEA_TEST_POSTGRES_DSN")); dsn != "" {
 			s.initExternal(dsn)
 			return
 		}
@@ -162,7 +162,7 @@ func (s *sharedServer) ensureStarted() {
 func (s *sharedServer) initExternal(rawDSN string) {
 	u, err := url.Parse(rawDSN)
 	if err != nil {
-		s.initErr = fmt.Errorf("parse AGORA_TEST_POSTGRES_DSN: %w", err)
+		s.initErr = fmt.Errorf("parse ODEA_TEST_POSTGRES_DSN: %w", err)
 		return
 	}
 	s.external = true
@@ -189,7 +189,7 @@ func (s *sharedServer) initDocker() {
 		return
 	}
 
-	image := strings.TrimSpace(os.Getenv("AGORA_TEST_POSTGRES_IMAGE"))
+	image := strings.TrimSpace(os.Getenv("ODEA_TEST_POSTGRES_IMAGE"))
 	if image == "" {
 		image = defaultImage
 	}

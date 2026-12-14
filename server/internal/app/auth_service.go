@@ -20,7 +20,7 @@ import (
 const (
 	uiSessionTTL            = 30 * 24 * time.Hour
 	minCodeLength           = 8
-	defaultOrgName          = "Agora"
+	defaultOrgName          = "Odea"
 	rotatedTokenGracePeriod = 5 * time.Minute
 	sessionTouchDebounce    = 60 * time.Second
 	sessionTouchCacheCap    = 4096

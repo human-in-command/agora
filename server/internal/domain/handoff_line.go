@@ -23,7 +23,7 @@ func CheckHandoffReason(actor Actor, session, tool, model, effort, level string,
 	if actor.Kind != ActorSession || strings.TrimSpace(reason) != "" {
 		return nil
 	}
-	command := "agora handoff " + session
+	command := "odea handoff " + session
 	for _, o := range [][2]string{{"--tool", tool}, {"--model", model}, {"--effort", effort}, {"--level", level}} {
 		if v := strings.TrimSpace(o[1]); v != "" {
 			command += " " + o[0] + " " + v

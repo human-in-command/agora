@@ -1,5 +1,5 @@
 /*
- * Agora v2 — network-style-3d.js:
+ * Odea v2 — network-style-3d.js:
  * Three.js 3D geometries and meshes for Network view units (`buildUnite`), styled islands
  * (`buildIsland`), and curved link vault rotation (`vaultRotation`).
  *

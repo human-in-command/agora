@@ -1,5 +1,5 @@
 /* Open thread shell: layout grid, head, message stream, bottom composer box, right rail,
-   responsive breakpoints, and human-only thread rules (extracted from agora.css — Wave 8a). */
+   responsive breakpoints, and human-only thread rules (extracted from odea.css — Wave 8a). */
 
 /* ===== Desktop and mobile ===== */
 .threads-layout { display: block; }

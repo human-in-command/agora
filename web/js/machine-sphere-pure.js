@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, machine-sphere-pure.js:
+ * Odea v2 — the user's interface, machine-sphere-pure.js:
  * where the dots of a machine's sphere go (machine-sphere.js): one dot per open session, on
  * four rings around the machine, lit while its agent works.
  *

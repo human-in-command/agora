@@ -34,7 +34,7 @@ const (
 	modelsRetry     = 5 * time.Minute
 )
 
-// modelRe: a valid Grok Build model identifier (matches Agora's model regex).
+// modelRe: a valid Grok Build model identifier (matches Odea's model regex).
 var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$`)
 
 // modelWindows: known context windows (in tokens) for xAI Grok Build models.

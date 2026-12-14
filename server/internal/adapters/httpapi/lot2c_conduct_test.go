@@ -74,7 +74,7 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 	setupResp.Body.Close()
 	var opCookie string
 	for _, ck := range setupResp.Cookies() {
-		if ck.Name == "agora_interface" || ck.Name == "__Host-agora_interface" {
+		if ck.Name == "odea_interface" || ck.Name == "__Host-odea_interface" {
 			opCookie = ck.Name + "=" + ck.Value
 		}
 	}
@@ -135,7 +135,7 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 			statesByHandle[entry["handle"].(string)] = entry["state"].(string)
 		}
 		if statesByHandle["owner@agora"] != "interface" {
-			t.Fatalf("owner@agora state = %q, want interface", statesByHandle["owner@agora"])
+			t.Fatalf("owner@odea state = %q, want interface", statesByHandle["owner@agora"])
 		}
 		if statesByHandle["reviewer@workstation"] != "listening" {
 			t.Fatalf("reviewer@workstation state = %q, want listening", statesByHandle["reviewer@workstation"])

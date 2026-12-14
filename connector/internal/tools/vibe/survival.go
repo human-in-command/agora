@@ -561,7 +561,7 @@ func turnUnitName(c *conversation) string {
 	if name == "" {
 		name = c.Key
 	}
-	return fmt.Sprintf("agora-vibe-%s-%d", name, time.Now().UnixNano())
+	return fmt.Sprintf("odea-vibe-%s-%d", name, time.Now().UnixNano())
 }
 
 var (

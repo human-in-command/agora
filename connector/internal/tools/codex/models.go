@@ -41,7 +41,7 @@ const (
 	modelsRetry     = 5 * time.Minute
 )
 
-// modelRe: a model identifier as the tool writes it and as Agora accepts it
+// modelRe: a model identifier as the tool writes it and as Odea accepts it
 // (the server's `RE_MODELE`); the slugs of the local cache (`gpt-6-luna`,
 // `gpt-5.6-luna`…) match it.
 var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,99}$`)

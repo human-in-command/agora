@@ -9,7 +9,7 @@ import (
 )
 
 // The levels the server quotes when it asks an agent for one (apiv3.LevelGuide) are the
-// text of the help of `agora spawn --level`: one source, checked here.
+// text of the help of `odea spawn --level`: one source, checked here.
 func TestSpawnLevelHelpCarriesTheLevelGuide(t *testing.T) {
 	b, err := os.ReadFile("../../grammaire.json")
 	if err != nil {

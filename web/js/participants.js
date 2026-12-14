@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, participants.js:
+ * Odea v2 — the user's interface, participants.js:
  * Thread participants card: participant badges, cognitive tier patching, team owner marks,
  * guest presence rows, and hub re-exports of context gauge (`participants-gauge.js`) and
  * participant actions/strips/listening (`participants-actions.js`).

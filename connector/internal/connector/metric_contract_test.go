@@ -62,7 +62,7 @@ func TestMeasureReportsAdapterFailure(t *testing.T) {
 		t.Fatalf("échec non rendu : %+v", m)
 	}
 	if m.empty() {
-		t.Fatal("une mesure d'échec n'est pas vide : elle part à Agora")
+		t.Fatal("une mesure d'échec n'est pas vide : elle part à Odea")
 	}
 	// It is sent again when the reason changes, even without a value.
 	si := func(currentState, reason string) *Metrics {

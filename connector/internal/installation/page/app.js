@@ -79,7 +79,7 @@
     for (const t of d.notes || []) n.appendChild(el('p', 'note', dit(t)));
   }
 
-  /** The name checked while typing: the rule first (local), then Agora
+  /** The name checked while typing: the rule first (local), then Odea
    *  (free, already enrolled, reinstalled by this code). */
   function nomChange(initial) {
     const nom = $('nom').value.trim();
@@ -190,7 +190,7 @@
 
   async function demarrer() {
     document.documentElement.lang = langue;
-    document.title = 'Agora — ' + T('title');
+    document.title = 'Odea — ' + T('title');
     document.querySelectorAll('[data-texte]').forEach((n) => { n.textContent = T(n.dataset.texte); });
     let r;
     try { r = await fetch('/api/detection'); } catch (e) { msg(T('unreachable'), true); return; }

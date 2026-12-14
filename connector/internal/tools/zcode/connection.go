@@ -139,7 +139,7 @@ var (
 	loginTimeout     = 6 * time.Minute  // the CLI gives up by itself at 5 min
 )
 
-// loginHosts: the accepted hosts of the link (Agora checks them too, HOTES).
+// loginHosts: the accepted hosts of the link (Odea checks them too, HOTES).
 var loginHosts = []string{"z.ai"}
 
 // loginCommand: the command run (replaceable by tests).

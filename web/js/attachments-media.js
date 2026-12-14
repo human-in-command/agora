@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, attachments-media.js:
+ * Odea v2 — the user's interface, attachments-media.js:
  * line icons, pushpin icon, authenticated byte/thumbnail caches, download helper, inline
  * video/audio/text readers, Markdown reader wiring, and image viewer/frame helpers shared
  * across the attachment modules (`attachments.js`, `attachments-cards.js`,
@@ -40,7 +40,7 @@ const TRACES = {
   // The audio: its speaker, and two waves.
   audio: ['M2.5 6.5h2L8 3.8v8.4L4.5 9.5h-2z', 'M10.6 5.7a3.2 3.2 0 0 1 0 4.6',
     'M12.6 3.7a6 6 0 0 1 0 8.6'],
-  // Agora's diagonal pushpin.
+  // Odea's diagonal pushpin.
   epingle: ['M10.2 1.6 14.4 5.8 12.9 6.4 10.6 8.7 10.9 11.6 9.9 12.6 7 9.7 3.1 13.6 2.4 12.9 6.3 9 3.4 6.1 4.4 5.1 7.3 5.4 9.6 3.1Z'],
 };
 
@@ -50,7 +50,7 @@ export function icon(kind, size) {
 }
 
 /**
- * Agora's diagonal pushpin (filled and periwinkle when pinned, discreet outline otherwise;
+ * Odea's diagonal pushpin (filled and periwinkle when pinned, discreet outline otherwise;
  * same shape as pinned threads).
  */
 export function pinIcon(full, size = 13) {

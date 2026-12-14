@@ -252,10 +252,10 @@ func TestEndOfSessionDecideAskFields(t *testing.T) {
 	if !got.Ask || got.RepositoryID != 7 || got.DisplayName != "tools/agora" || got.CurrentVersion != 3 {
 		t.Fatalf("unexpected decision: %+v", got)
 	}
-	if got.Edit != "agora projects edit tools/agora ..." || got.Verify != "agora projects verify tools/agora" {
+	if got.Edit != "odea projects edit tools/agora ..." || got.Verify != "odea projects verify tools/agora" {
 		t.Fatalf("unexpected command hints: %+v", got)
 	}
-	if got.Question == "" || !containsAll(got.Question, "`main`", "agora projects verify tools/agora") {
+	if got.Question == "" || !containsAll(got.Question, "`main`", "odea projects verify tools/agora") {
 		t.Fatalf("question missing branch or verify hint: %q", got.Question)
 	}
 
@@ -265,7 +265,7 @@ func TestEndOfSessionDecideAskFields(t *testing.T) {
 	}
 
 	fresh := EndOfSessionDecide(EndOfSessionInput{MergedOnMain: true, Repo: &EndOfSessionRepoView{ID: 9, DisplayName: "new", CurrentVersion: 0}, CommandAccess: true})
-	if !fresh.Ask || fresh.Describe == "" || !containsAll(fresh.Question, "no directory sheet yet", "agora projects describe new") {
+	if !fresh.Ask || fresh.Describe == "" || !containsAll(fresh.Question, "no directory sheet yet", "odea projects describe new") {
 		t.Fatalf("no-sheet decision mismatch: %+v", fresh)
 	}
 }

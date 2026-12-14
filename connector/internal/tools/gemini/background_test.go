@@ -53,7 +53,7 @@ func TestHasLiveBackgroundChild(t *testing.T) {
 		root := t.TempDir()
 		// MCP server child: no ANTIGRAVITY_* env, no PTY.
 		writeFakeProc(t, root, 5001, "python3", "S", enginePID, 0, map[string]string{
-			"AGORA_SESSION_CODE": "abcde",
+			"ODEA_SESSION_CODE": "abcde",
 		})
 		// Standing daemon run_command (IsDaemon: true).
 		writeFakeProc(t, root, 5002, "bash", "S", enginePID, 34818, map[string]string{
@@ -81,7 +81,7 @@ func TestHasLiveBackgroundChild(t *testing.T) {
 	t.Run("detects live non-daemon run_command child", func(t *testing.T) {
 		root := t.TempDir()
 		writeFakeProc(t, root, 5001, "python3", "S", enginePID, 0, map[string]string{
-			"AGORA_SESSION_CODE": "abcde",
+			"ODEA_SESSION_CODE": "abcde",
 		})
 		writeFakeProc(t, root, 5010, "python3", "R", enginePID, 34819, map[string]string{
 			"ANTIGRAVITY_CONVERSATION_ID": convID,

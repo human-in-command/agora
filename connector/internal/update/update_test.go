@@ -43,7 +43,7 @@ func TestSignature(t *testing.T) {
 	if VerifySignature(nil, KeyID(pub), "0.2.0", "linux-amd64", sha, sig) == nil {
 		t.Fatal("sans clé embarquée : acceptée")
 	}
-	// The signed bytes, identical to those of tools/agora-publier.
+	// The signed bytes, identical to those of tools/odea-publier.
 	if string(SignedMessage("1.0.0", "linux-amd64", "ab")) != "agora-poste\n1.0.0\nlinux-amd64\nab\n" {
 		t.Fatal("octets signés")
 	}
@@ -89,7 +89,7 @@ func TestPick(t *testing.T) {
 	if c, _ := Pick(m, "thinkpad", State{}); c != nil {
 		t.Fatal("publiée pour sentinel seule")
 	}
-	// What Agora answers a machine the version is not published for yet.
+	// What Odea answers a machine the version is not published for yet.
 	m.Machines = []string{"other machines"}
 	if c, _ := Pick(m, "sentinel", State{}); c != nil {
 		t.Fatal("published for other machines")
@@ -161,7 +161,7 @@ func TestPinPublicationKeyTOFU(t *testing.T) {
 }
 
 func TestInjectedKeyWithoutTOFU(t *testing.T) {
-	// Machine already enrolled before TOFU: ~/.agora/config.json exists but
+	// Machine already enrolled before TOFU: ~/.odea/config.json exists but
 	// carries no `cle_publication` field. A binary compiled with `-ldflags
 	// -X agora/connector/internal/update.ExtraKeys=<b64>` must accept an
 	// update signed by this injected key, and refuse any other key.
@@ -180,7 +180,7 @@ func TestInjectedKeyWithoutTOFU(t *testing.T) {
 	cfgSansCle := filepath.Join(t.TempDir(), "config.json")
 	// Simulates a historical machine enrolled before TOFU (config.json
 	// without cle_publication).
-	if err := os.WriteFile(cfgSansCle, []byte("{\"url\":\"https://agora.example.com\",\"token\":\"tok\"}\n"), 0o600); err != nil {
+	if err := os.WriteFile(cfgSansCle, []byte("{\"url\":\"https://odea.example.com\",\"token\":\"tok\"}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	keys := KeysFromConfig(cfgSansCle)

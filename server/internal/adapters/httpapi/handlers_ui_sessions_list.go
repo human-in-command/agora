@@ -297,18 +297,18 @@ func buildUISessionEndPolicy(isSpawned bool, deliverer *string) map[string]any {
 		return map[string]any{
 			"mode":   "process",
 			"via":    "launch",
-			"reason": "session spawned by Agora",
+			"reason": "session spawned by Odea",
 		}
 	}
 	if deliverer != nil && strings.TrimSpace(*deliverer) != "" {
 		return map[string]any{
 			"mode":   "agora_only",
-			"reason": "process started outside Agora: session closes in Agora only",
+			"reason": "process started outside Odea: session closes in Odea only",
 		}
 	}
 	return map[string]any{
 		"mode":   "agora_only",
-		"reason": "process not wakeable: session closes in Agora only",
+		"reason": "process not wakeable: session closes in Odea only",
 	}
 }
 

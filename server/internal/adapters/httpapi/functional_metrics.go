@@ -10,12 +10,12 @@ import (
 )
 
 const (
-	functionalMaxEndpoints          = 512
-	functionalLatencyReservoirSize  = 256
-	functionalMaxRefusalsPerRoute   = 64
-	functionalTopRefusalsLimit      = 5
-	functionalMaxRefusalCodeRunes   = 80
-	functionalMaxErrorSniffBytes    = 1024
+	functionalMaxEndpoints         = 512
+	functionalLatencyReservoirSize = 256
+	functionalMaxRefusalsPerRoute  = 64
+	functionalTopRefusalsLimit     = 5
+	functionalMaxRefusalCodeRunes  = 80
+	functionalMaxErrorSniffBytes   = 1024
 )
 
 type functionalEndpointKey struct {

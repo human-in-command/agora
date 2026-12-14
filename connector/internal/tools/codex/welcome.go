@@ -3,7 +3,7 @@ package codex
 // The welcome of a Codex session, composed by the adapter
 // (contract.CustomWelcome): the generic welcome requires Claude Code's
 // messaging socket to deliver; a Codex session is served through the daemon, with
-// nothing in its environment. The hook shim has already filtered (AGORA_OFF,
+// nothing in its environment. The hook shim has already filtered (ODEA_OFF,
 // unsubscribe); the service has checked that the signal's pid (the daemon, or the
 // TUI) is indeed in the hook shim's ancestry, and that it is a Codex.
 
@@ -58,7 +58,7 @@ func refusalText(rf *api.Refusal) string {
 // StartWelcome: contract.CustomWelcome.
 func (c *Codex) StartWelcome(a contract.WelcomeContext, sig contract.Signal, peerPID int, aPID bool, _ bool) contract.RenderedWelcome {
 	quietTime := func(l string) contract.RenderedWelcome {
-		return contract.RenderedWelcome{Output: "Agora — " + l + " The session continues without Agora."}
+		return contract.RenderedWelcome{Output: "Odea — " + l + " The session continues without Odea."}
 	}
 	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.RootOf)
 	r, err := a.Declare(sig, repo)
@@ -108,7 +108,7 @@ func (c *Codex) StartWelcome(a contract.WelcomeContext, sig contract.Signal, pee
 	deliverer := a.DelivererOf()
 	switch {
 	case name == "":
-		lines = a.WakeupLines(sig, sid, false, "identity name not returned by Agora")
+		lines = a.WakeupLines(sig, sid, false, "identity name not returned by Odea")
 	case deliverer == nil:
 		lines = a.WakeupLines(sig, sid, false, "delivery disabled on this machine")
 	default:

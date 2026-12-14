@@ -10,7 +10,7 @@ import (
 
 // One checkbox per repository at installation. A repository Claude Code
 // already trusts starts ticked; the others wait for the box. With --revoir,
-// Agora's box is authoritative.
+// Odea's box is authoritative.
 func TestRepositoryItems(t *testing.T) {
 	claude := func(p string) bool { return p == "/h/a" }
 	els := RepositoryItems([]string{"/h/a", "/h/b", "/h/a"}, nil, claude)
@@ -24,7 +24,7 @@ func TestRepositoryItems(t *testing.T) {
 	if b.Key != "/h/b" || b.Checked || b.Detail != "" {
 		t.Fatalf("%+v", b)
 	}
-	// --revoir: Agora's choice prevails over Claude Code's trust
+	// --revoir: Odea's choice prevails over Claude Code's trust
 	choices := connector.Choices{"depots": {"/h/a": "exclu", `c:\src\w`: "confirme"}}
 	els = RepositoryItems([]string{"/h/a", "/h/b", `C:\Src\W`}, choices, claude)
 	var checkedList []bool
@@ -53,12 +53,12 @@ func TestRepositoryChoicesBody(t *testing.T) {
 	}
 	already := connector.Choices{"depots": {"/h/a": "confirme"}}
 	if n := newlyApproved(RepositoryItems([]string{"/h/a"}, already, func(string) bool { return true })); n != nil {
-		t.Fatalf("already approved in Agora, nothing new: %v", n)
+		t.Fatalf("already approved in Odea, nothing new: %v", n)
 	}
 }
 
 // B: the "trust new repositories" option of each root, unticked by default
-// (unless Agora's choice says otherwise); a repository it approves without a
+// (unless Odea's choice says otherwise); a repository it approves without a
 // box is shown ticked, and nothing is sent for it as long as it is not
 // touched.
 func TestRootTrustAtInstall(t *testing.T) {

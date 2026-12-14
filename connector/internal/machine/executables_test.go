@@ -34,7 +34,7 @@ func TestExecutableMode(t *testing.T) {
 
 func TestKnownExecutableWindows(t *testing.T) {
 	home := t.TempDir()
-	const name = "agora-test-tool"
+	const name = "odea-test-tool"
 	if p := KnownExecutable(home, name, "windows"); p != "" {
 		t.Fatalf("nothing installed: %q", p)
 	}
@@ -55,7 +55,7 @@ func TestKnownExecutableWindows(t *testing.T) {
 
 func TestKnownExecutableNewestNode(t *testing.T) {
 	home := t.TempDir()
-	const name = "agora-test-tool"
+	const name = "odea-test-tool"
 	writeProgram(t, 0o755, home, ".nvm", "versions", "node", "v9.11.0", "bin", name)
 	newest := writeProgram(t, 0o755, home, ".nvm", "versions", "node", "v22.1.0", "bin", name)
 	if p := KnownExecutable(home, name, "linux"); p != newest {
@@ -65,7 +65,7 @@ func TestKnownExecutableNewestNode(t *testing.T) {
 
 // A tool installed while the service runs is found by the next lookup.
 func TestFindExecutableOutsidePath(t *testing.T) {
-	const name = "agora-test-tool"
+	const name = "odea-test-tool"
 	home := t.TempDir()
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("HOME", home)

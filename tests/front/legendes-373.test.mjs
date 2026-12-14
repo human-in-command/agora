@@ -97,7 +97,7 @@ function mondeNeuf() {
   globalThis.addEventListener = () => {};
   globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, addListener() {} });
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
-  globalThis.location = { hash: '', pathname: '/', href: 'http://agora.test/' };
+  globalThis.location = { hash: '', pathname: '/', href: 'http://odea.test/' };
   globalThis.history = { replaceState() {}, pushState() {} };
   globalThis.fetch = () => new Promise(() => {});
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };

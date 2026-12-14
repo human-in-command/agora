@@ -338,7 +338,7 @@ func (s *OrchestrationService) checkMaxLevelApproval(ctx context.Context, actor 
 	if approvedBy <= 0 {
 		ref := domain.CheckLevelPermission(actor, domain.MaxRank, nil, now)
 		if ref != nil && unknownModel != "" {
-			ref.Why = fmt.Sprintf("Model %s has no known level, so Agora treats it as 'max', which is reserved for an explicit request from the human.", unknownModel)
+			ref.Why = fmt.Sprintf("Model %s has no known level, so Odea treats it as 'max', which is reserved for an explicit request from the human.", unknownModel)
 			ref.WhatToDo = "Launch again with --approved-by <id of the message where the human asks for it>, ask the human to give this model a level in the level settings, or choose a ranked model."
 		}
 		return 0, ref
@@ -839,7 +839,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		return refuse(ref)
 	}
 	if !project.ClientZDR && domain.IsToolOwnPick(chosenModel) {
-		// "auto" and "default" leave the pick to the tool: Agora picks instead (a client
+		// "auto" and "default" leave the pick to the tool: Odea picks instead (a client
 		// project refuses them below, as it always did).
 		chosenModel = ""
 	}
@@ -867,7 +867,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		}
 	} else if toolInsts := installationsOfTool(usableInstallations, chosenTool); chosenModel == "" && toolDeclaresModels(toolInsts) {
 		// A tool named without a model never runs on its own default, which may be a max
-		// model: Agora picks among the models of that tool, at the level asked or standard.
+		// model: Odea picks among the models of that tool, at the level asked or standard.
 		pickRank := rank
 		if pickRank == 0 {
 			pickRank = domain.StandardRank
@@ -876,7 +876,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if err != nil {
 			return LaunchSessionResult{}, err
 		}
-		// No model Agora may pick (none, or only a max one nobody asked for): the tool keeps
+		// No model Odea may pick (none, or only a max one nobody asked for): the tool keeps
 		// its own choice, and the max-tier guardrail below judges it as before.
 		if choice != nil && (choice.Model.Rank < domain.MaxRank || pickRank >= domain.MaxRank) {
 			chosenModel = choice.Model.ID
@@ -2332,7 +2332,7 @@ func (s *OrchestrationService) attachSpawnedSession(ctx context.Context, act dom
 		if threadID > 0 {
 			requester := strings.TrimSpace(act.RequesterHandle)
 			if requester == "" {
-				requester = "Agora"
+				requester = "Odea"
 			}
 			sessionLabel := fmt.Sprintf("%s#%s", sess.Handle(), sess.Code)
 			content := fmt.Sprintf("joined: session spawned by %s (%s)", requester, sessionLabel)
@@ -2586,7 +2586,7 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 	}
 
 	// Dead-session termination mode (agora_seul): if the underlying process is
-	// dead and non-wakeable, close immediately in Agora without dispatching a
+	// dead and non-wakeable, close immediately in Odea without dispatching a
 	// host action.
 	termState := domain.SessionTerminationState{
 		LastSeenAt: sess.LastSeenAt,
@@ -2610,7 +2610,7 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 		}
 	}
 	if domain.IsSessionProcessDead(termState, presenceLastSeen, pulseState, now, domain.DeadSessionInactiveAfter) {
-		deadReason := "dead or non-wakeable process: closed in Agora only"
+		deadReason := "dead or non-wakeable process: closed in Odea only"
 		agoraParams := map[string]any{
 			"mode":       domain.TerminateModeAgoraOnly,
 			"reason":     deadReason,

@@ -226,16 +226,16 @@ func TestContentAndAccessIntegration(t *testing.T) {
 	}
 	var opCookie string
 	for _, c := range setupResp.Cookies() {
-		if c.Name == "agora_interface" {
+		if c.Name == "odea_interface" {
 			opCookie = c.Value
 		}
 	}
 	if opCookie == "" {
-		t.Fatal("missing agora_interface cookie from setup")
+		t.Fatal("missing odea_interface cookie from setup")
 	}
 	opUserID := int64(setupJSON["user"].(map[string]any)["id"].(float64))
 	opHeaders := map[string]string{
-		"Cookie":            "agora_interface=" + opCookie,
+		"Cookie":            "odea_interface=" + opCookie,
 		"X-Agora-Interface": "1",
 	}
 
@@ -442,7 +442,7 @@ func TestContentAndAccessIntegration(t *testing.T) {
 		if signedTok == "" {
 			t.Fatalf("expected non-empty signed attachment token, got %v", tokJSON)
 		}
-		cookieOnlyHdr := map[string]string{"Cookie": "agora_interface=" + opCookie}
+		cookieOnlyHdr := map[string]string{"Cookie": "odea_interface=" + opCookie}
 		respSignedDown, rawSignedDown := doReq(http.MethodGet, fmt.Sprintf("/api/v3/ui/threads/%d/attachments/%d?token=%s", threadAID, attID, url.QueryEscape(signedTok)), nil, "", cookieOnlyHdr)
 		if respSignedDown.StatusCode != http.StatusOK {
 			t.Fatalf("signed download with browser cookie status = %d, body = %s", respSignedDown.StatusCode, string(rawSignedDown))

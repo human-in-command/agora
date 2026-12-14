@@ -1,7 +1,7 @@
 /*
- * Agora v2 — messages-markdown.js:
+ * Odea v2 — messages-markdown.js:
  * Markdown block and inline renderer, GFM tables, safe http(s)/mailto links and images,
- * inline `$...$` math detection, and Agora reference links (`[[thread:N]]`, `[[msg:T/M]]`,
+ * inline `$...$` math detection, and Odea reference links (`[[thread:N]]`, `[[msg:T/M]]`,
  * backtick object refs). Instantiated per `messages.js` module so KaTeX/refs stay isolated.
  *
  * Native ES module, no build tool; wired by messages.js.
@@ -55,12 +55,12 @@ function refLinkEl(seg) {
 }
 
 /**
- * Builds the Markdown and Agora-reference rendering functions bound to a `messages.js`
+ * Builds the Markdown and Odea-reference rendering functions bound to a `messages.js`
  * instance's refs store, KaTeX callbacks, and wide-block ResizeObserver.
  */
 export function createMarkdownEngine({ resolvedRefs, mathEl, waitingInMaths, observeWideBlock }) {
   /**
-   * Plain text -> nodes where resolved Agora references (`[[thread:635]]`, `[[msg:635/5913]]`,
+   * Plain text -> nodes where resolved Odea references (`[[thread:635]]`, `[[msg:635/5913]]`,
    * `msg 5913`...) are links displaying their thread/document title (and author/time for messages).
    * Unresolved, inaccessible or thread-mismatched references stay plain text (refs-pure.js).
    * `withoutLink`: inside a link, text stays text.
@@ -77,7 +77,7 @@ export function createMarkdownEngine({ resolvedRefs, mathEl, waitingInMaths, obs
     return out;
   }
 
-  /** Plain readable text with resolved Agora references expanded to their labels (for aria-label, title). */
+  /** Plain readable text with resolved Odea references expanded to their labels (for aria-label, title). */
   function refPlainText(text) {
     return renderRefText(text, resolvedRefs);
   }

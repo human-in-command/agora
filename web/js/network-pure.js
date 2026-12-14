@@ -1104,7 +1104,7 @@ export function withoutClosedThreads(w, workingOnes = new Set(), slice = null) {
 /**
  * The entries of `thread.sessions` that should have a line drawn to the thread.
  * Live (`isReplay` false): only current participants (`member !== false`, so a session
- * that left via `agora leave` or ended has no line, while legacy fixtures without
+ * that left via `odea leave` or ended has no line, while legacy fixtures without
  * `member` stay linked). In replay (`isReplay` true): all historical speakers stay linked.
  */
 export function drawnThreadSessions(thread, isReplay = false) {

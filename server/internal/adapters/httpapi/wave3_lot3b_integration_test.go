@@ -585,7 +585,9 @@ func TestWave3Lot3B_ReplyToReadsFromAndDefault(t *testing.T) {
 	}, h.sessionHeaders(aCode))
 	mustStatus(t, resp, raw, http.StatusCreated)
 	var m1 struct {
-		Message struct{ ID int64 `json:"id"` } `json:"message"`
+		Message struct {
+			ID int64 `json:"id"`
+		} `json:"message"`
 	}
 	_ = json.Unmarshal(raw, &m1)
 
@@ -594,7 +596,9 @@ func TestWave3Lot3B_ReplyToReadsFromAndDefault(t *testing.T) {
 	}, h.sessionHeaders(aCode))
 	mustStatus(t, resp, raw, http.StatusCreated)
 	var m2 struct {
-		Message struct{ ID int64 `json:"id"` } `json:"message"`
+		Message struct {
+			ID int64 `json:"id"`
+		} `json:"message"`
 	}
 	_ = json.Unmarshal(raw, &m2)
 

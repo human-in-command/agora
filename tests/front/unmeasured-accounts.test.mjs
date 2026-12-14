@@ -108,7 +108,7 @@ test('quotaUnmeasured: an unknown filling that nothing ever measured, nothing el
   assert.equal(quotaUnmeasured(onMachine('xai')), true);
   // a reading came: the card shows it, and a failing read warns
   assert.equal(quotaUnmeasured(onMachine('xai', { quotas: [{ window: '5h', utilization: 40 }] })), false);
-  // a provider Agora knows how to fill, not read yet: another story
+  // a provider Odea knows how to fill, not read yet: another story
   assert.equal(quotaUnmeasured(onMachine('anthropic', { filling_known: true })), false);
   assert.equal(quotaUnmeasured(null), false);
   assert.equal(quotaUnmeasured({}), false);

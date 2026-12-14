@@ -1,5 +1,5 @@
 /*
- * Agora v2 — viewer-pure.js: seeing an attached image full screen. The rules, without
+ * Odea v2 — viewer-pure.js: seeing an attached image full screen. The rules, without
  * DOM or network: the list of images of a thread and navigation, zoom bounds, zoom around a
  * point (wheel, pinch, double tap), panning limited to the image, the decision of a swipe
  * gesture. Point coordinates are relative to the center of the view, except `isInImage`
@@ -214,7 +214,7 @@ export function isInImage(p, e, size, view) {
 
 /**
  * The margin around the fitted image: the image no longer touches the edge of the stage, so
- * a capture of Agora is not confused with the application. With a mouse on a wide screen,
+ * a capture of Odea is not confused with the application. With a mouse on a wide screen,
  * arrows live left and right: the margin makes room for them; with a finger, a short margin.
  */
 export function margins(mouse) {

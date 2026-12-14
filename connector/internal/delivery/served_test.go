@@ -1,7 +1,7 @@
 package delivery
 
 // The served welcome, bounded to the tool's cap (short welcome sheet, then a
-// line), the fallback in the log, and its push to Agora, which the hook shim
+// line), the fallback in the log, and its push to Odea, which the hook shim
 // does not wait for.
 
 import (
@@ -24,7 +24,7 @@ type fakeCapTool struct {
 
 func (o *fakeCapTool) WelcomeCap() (int, int) { return o.car, o.oct }
 
-// servedWelcome: a welcome for which Agora returns a full sheet of `complete`
+// servedWelcome: a welcome for which Odea returns a full sheet of `complete`
 // characters and a short one of `courte`; `put` receives each push (nil: no
 // push).
 func servedWelcome(t *testing.T, complete, short int, put func(path string, body any)) (*Welcome, *[]string) {
@@ -63,7 +63,7 @@ func TestTooLongSheetShortOneServed(t *testing.T) {
 	}
 	// the identity is that of the welcome sheet (here, dummy); the connector
 	// no longer prefixes its own. The wake-up remains.
-	if strings.HasPrefix(output, "Agora — sentinel › agora") || !strings.Contains(output, "\nWake-up: ") {
+	if strings.HasPrefix(output, "Odea — sentinel › agora") || !strings.Contains(output, "\nWake-up: ") {
 		t.Errorf("fiche puis réveil : %.200q", output)
 	}
 	// The log gives the size of the full welcome, the one that exceeded.
@@ -83,9 +83,9 @@ func TestEvenShortOneExceedsOneLine(t *testing.T) {
 	}
 	// the connector's identity line precedes the line put in place of the
 	// welcome sheet (the server's one left with it).
-	if !strings.HasPrefix(output, "Agora — sentinel › agora › Claude Code · session \"dalor\" (#61") ||
-		!strings.Contains(output, "\nAgora — welcome sheet too long for Claude Code (") ||
-		!strings.Contains(output, " chars): run `agora welcome` to read it\n") {
+	if !strings.HasPrefix(output, "Odea — sentinel › agora › Claude Code · session \"dalor\" (#61") ||
+		!strings.Contains(output, "\nOdea — welcome sheet too long for Claude Code (") ||
+		!strings.Contains(output, " chars): run `odea welcome` to read it\n") {
 		t.Errorf("la ligne : %q", output)
 	}
 	if len(*j) != 2 || !strings.HasPrefix((*j)[1], "short sheet ") || !strings.Contains((*j)[1], "one-line fallback served") {
@@ -106,7 +106,7 @@ func TestUnexpectedPush(t *testing.T) {
 	received := make(chan *pyjson.Object, 1)
 	var path string
 	a, _ := servedWelcome(t, 12000, 3000, func(ch string, body any) {
-		<-released // slow Agora: the hook shim must not wait for it
+		<-released // slow Odea: the hook shim must not wait for it
 		path = ch
 		received <- pyjson.Obj(body)
 	})

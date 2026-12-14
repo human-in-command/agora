@@ -85,7 +85,7 @@ func mockService(t *testing.T, handler func(rec recordedHTTP, r *http.Request) *
 		return handler(rec, r), nil
 	})
 	newClient := func(alias string) *api.Client {
-		cl := api.New("https://agora.test", "tok")
+		cl := api.New("https://odea.test", "tok")
 		cl.Ordered = true
 		cl.Alias = alias
 		cl.Http = &http.Client{Transport: transport}
@@ -419,7 +419,7 @@ func TestLegacyAliasHintAndHeader(t *testing.T) {
 	notes := pyjson.List(r.Get("notes"))
 	foundHint := false
 	for _, n := range notes {
-		if strings.Contains(s(n), "→ new name: agora doc") {
+		if strings.Contains(s(n), "→ new name: odea doc") {
 			foundHint = true
 		}
 	}
@@ -479,7 +479,7 @@ func TestPropositionSoftRetiredThroughHandle(t *testing.T) {
 		t.Fatalf("expected refusal, got code=%d out=%s", code, r.Get("output"))
 	}
 	out := s(r.Get("output"))
-	if !strings.Contains(out, "retired") || !strings.Contains(out, "agora doc reply 42") {
+	if !strings.Contains(out, "retired") || !strings.Contains(out, "odea doc reply 42") {
 		t.Errorf("unexpected retired output: %s", out)
 	}
 	if len(*seen) != 0 {

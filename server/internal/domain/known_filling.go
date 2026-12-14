@@ -9,7 +9,7 @@ import (
 	"agora/shared/apiv3"
 )
 
-// Agora spreads launches by how full each subscription is: one whose filling it does not
+// Odea spreads launches by how full each subscription is: one whose filling it does not
 // know how to read is never picked by itself. It runs when someone names its tool or its
 // model. A reading that is only missing for now (new installation, connector restarted,
 // expired login) takes nothing out: a read failure must not stop the launches.
@@ -23,7 +23,7 @@ var readProviders = map[string]bool{
 	"openrouter": true,
 }
 
-// FillingKnown reports whether Agora knows how to read how full an account is: its
+// FillingKnown reports whether Odea knows how to read how full an account is: its
 // provider is read, its connector declares that it reads it, or a reading came. A window
 // read as full says nothing once it was reset: some tools only report the wall.
 func FillingKnown(acc ToolAccount, windows []QuotaWindow, now time.Time) bool {
@@ -91,7 +91,7 @@ func UnknownFillings(accounts []ToolAccount, quotas []QuotaWindow, now time.Time
 }
 
 // FirstPickable is the installation taken when no model of the level can be: the first one
-// Agora may pick by itself; -1 for none. keptOut lists the providers only a named tool takes.
+// Odea may pick by itself; -1 for none. keptOut lists the providers only a named tool takes.
 func FirstPickable(insts []Installation, accounts []ToolAccount, keptOut map[string]bool) int {
 	for i, inst := range insts {
 		if keptOut[InstallationProvider(inst, accounts)] {
@@ -102,11 +102,11 @@ func FirstPickable(insts []Installation, accounts []ToolAccount, keptOut map[str
 	return -1
 }
 
-// NothingPickable refuses a launch that names no tool, where Agora may pick none.
+// NothingPickable refuses a launch that names no tool, where Odea may pick none.
 func NothingPickable(machine string) *Refusal {
 	return InvalidInput(
 		apiv3.CodeInvalidField,
-		fmt.Sprintf("Agora picks none of the subscriptions usable on machine %q by itself: it cannot read how full they are, or a company supervises them and the launch is for no known project.", machine),
+		fmt.Sprintf("Odea picks none of the subscriptions usable on machine %q by itself: it cannot read how full they are, or a company supervises them and the launch is for no known project.", machine),
 		"Name the tool to use ('tool').",
 		apiv3.FieldProblem{Name: "tool", Problem: "required"},
 	)

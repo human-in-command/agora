@@ -22,24 +22,24 @@ import (
 func TestWave1Lot1B_EffectivePasskeyOriginFallback(t *testing.T) {
 	t.Run("configured origin wins over client Origin header", func(t *testing.T) {
 		rt := &Router{deps: Dependencies{
-			PasskeyRPID:   "agora.example.com",
-			PasskeyOrigin: "https://agora.example.com",
+			PasskeyRPID:   "odea.example.com",
+			PasskeyOrigin: "https://odea.example.com",
 		}}
-		req := httptest.NewRequest(http.MethodPost, "https://agora.example.com/api/v3/ui/passkeys/register", nil)
+		req := httptest.NewRequest(http.MethodPost, "https://odea.example.com/api/v3/ui/passkeys/register", nil)
 		req.Header.Set("Origin", "https://evil.example")
-		if got := rt.effectivePasskeyOrigin(req); got != "https://agora.example.com" {
-			t.Fatalf("effectivePasskeyOrigin = %q, want %q", got, "https://agora.example.com")
+		if got := rt.effectivePasskeyOrigin(req); got != "https://odea.example.com" {
+			t.Fatalf("effectivePasskeyOrigin = %q, want %q", got, "https://odea.example.com")
 		}
 	})
 
 	t.Run("empty PasskeyOrigin derives https from RPID and ignores client Origin header", func(t *testing.T) {
 		rt := &Router{deps: Dependencies{
-			PasskeyRPID: "agora.example.com",
+			PasskeyRPID: "odea.example.com",
 		}}
-		req := httptest.NewRequest(http.MethodPost, "http://agora.example.com/api/v3/ui/passkeys/register", nil)
+		req := httptest.NewRequest(http.MethodPost, "http://odea.example.com/api/v3/ui/passkeys/register", nil)
 		req.Header.Set("Origin", "https://attacker.invalid")
-		if got := rt.effectivePasskeyOrigin(req); got != "https://agora.example.com" {
-			t.Fatalf("effectivePasskeyOrigin = %q, want %q", got, "https://agora.example.com")
+		if got := rt.effectivePasskeyOrigin(req); got != "https://odea.example.com" {
+			t.Fatalf("effectivePasskeyOrigin = %q, want %q", got, "https://odea.example.com")
 		}
 	})
 
@@ -125,7 +125,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		UI:            uiSvc,
 		EventBus:      bus,
 		Ephemeral:     ephemeral,
-		PasskeyRPID:   "agora.example.com",
+		PasskeyRPID:   "odea.example.com",
 	})
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
@@ -195,7 +195,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("issue member ui session: %v", err)
 	}
-	memberCookies := []*http.Cookie{{Name: "agora_interface", Value: memberLoginRes.CookieToken}}
+	memberCookies := []*http.Cookie{{Name: "odea_interface", Value: memberLoginRes.CookieToken}}
 
 	// Helper to enroll a machine and return (token, machineID).
 	enrollMachine := func(name, account, kind string, replace bool) (string, int64) {

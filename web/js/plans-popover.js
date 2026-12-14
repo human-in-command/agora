@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, plans-popover.js:
+ * Odea v2 — the user's interface, plans-popover.js:
  * floating detail popover opened from a ribbon card or collapsed chip: primary/secondary
  * scope groups, 7-day / period SVG credit sparklines, daily request progression curves,
  * stacked per-scope curves, recent burn pills, server forecasts, and viewport-clamped

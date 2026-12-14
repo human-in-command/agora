@@ -6,7 +6,7 @@ package providers
 // machine's OpenCode configuration declares `provider.kilo` (its gateway
 // address and a key, usually a `{file:…}` reference), and `opencode models
 // kilo` lists both paid models and `:free` variants of them. Only the free
-// variants are ever offered to Agora (see the OpenCode tool's filter in
+// variants are ever offered to Odea (see the OpenCode tool's filter in
 // `internal/tools/opencode`), and the account is declared as a free-tier
 // subscription, never as ZDR.
 //
@@ -22,7 +22,7 @@ package providers
 //     `opencode models kilo` lists at least one free Kilo model.
 //
 // The raw key never leaves this file: the account identifier carried to
-// Agora is a digest of it (or the stable `kilo:free` when no key is
+// Odea is a digest of it (or the stable `kilo:free` when no key is
 // readable, like OpenCode Zen).
 //
 // Kilo Gateway does not expose a measured quota endpoint here: when an

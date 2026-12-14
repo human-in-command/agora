@@ -1,5 +1,5 @@
 /* The filter bar shared by the Usage, Documents and Sessions screens (js/filter-bar.js).
-   Colors come from the theme tokens defined in agora.css. */
+   Colors come from the theme tokens defined in odea.css. */
 
 .fb { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; min-width: 0; }
 /* The search field, then everything that is redrawn (in the flow of the bar). */
@@ -84,7 +84,7 @@
 }
 @media (pointer: coarse) {
   .fb-chip, .fb-pill, .fb-seg .fb-chip, .fb-opt { min-height: 44px; }
-  /* 16 px like every entry field by finger: iOS zooms in below (agora.css).
+  /* 16 px like every entry field by finger: iOS zooms in below (odea.css).
      The width raise above only covers the phone, not a tablet held wide. */
   .fb-find, .fb-search { font-size: 16px; }
 }

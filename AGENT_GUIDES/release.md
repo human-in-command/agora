@@ -37,17 +37,17 @@ A published tag or release is never moved or rewritten: fix forward with a new p
 
 ## Connector Binaries
 
-Workstations download the `agora` connector from their own Agora instance, never from a third party, and verify it before replacing themselves.
+Workstations download the `odea` connector from their own Odea instance, never from a third party, and verify it before replacing themselves.
 
 - Each instance has its own Ed25519 signing key. On enrollment, the connector pins the instance's public key (trust on first use); every update is checked against the SHA-256 digest and signature, then canary self-tested with automatic rollback. Details: [SECURITY.md](../SECURITY.md#security-architecture).
 - The Docker image signs and publishes the bundled binaries into its binaries directory on first boot.
-- Outside Docker, publish with `tools/agora-publier` (stdlib Python + `openssl`):
+- Outside Docker, publish with `tools/odea-publier` (stdlib Python + `openssl`):
 
   ```bash
-  tools/agora-publier creer-cle                         # once: private key, mode 0600, outside the repo
-  tools/agora-publier publier <version> --depuis <dir>  # copy, hash, sign, verify, write manifest
-  tools/agora-publier verifier <version>
-  tools/agora-publier ouvrir <version>                  # serve it to every machine
+  tools/odea-publier creer-cle                         # once: private key, mode 0600, outside the repo
+  tools/odea-publier publier <version> --depuis <dir>  # copy, hash, sign, verify, write manifest
+  tools/odea-publier verifier <version>
+  tools/odea-publier ouvrir <version>                  # serve it to every machine
   ```
 
   Optional `--machines` publishes to a canary subset first; `courante <version>` switches back to an earlier published version. A published version is never overwritten.

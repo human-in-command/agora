@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, plans-shared.js:
+ * Odea v2 — the user's interface, plans-shared.js:
  * shared key registry, compact labels, deadline formatters and small icons used across the
  * header quota ribbon modules (`plans.js`, `plans-tiles.js`, `plans-popover.js`).
  *

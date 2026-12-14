@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, poll-pure.js:
+ * Odea v2 — the user's interface, poll-pure.js:
  * unified registry for periodic network polls, ready for SSE (/api/v3/ui/events).
  *
  * When SSE is disconnected (default), every registered poller runs at its base interval.

@@ -1,8 +1,8 @@
 /*
- * Agora v2 — the user's interface, theme.js: switching theme, dark palettes and 3D style. In
+ * Odea v2 — the user's interface, theme.js: switching theme, dark palettes and 3D style. In
  * the ⋯ menu: Appearance (Dark, Light, System), Palette (Sidereal, Emerald, Hologram, Forge)
  * and 3D scene (Sidereal, Hologram, Forge), applied on the gesture, stored in the browser
- * (theme-pure.js). Any change emits `agora:theme` (messages.js redraws Mermaid;
+ * (theme-pure.js). Any change emits `odea:theme` (messages.js redraws Mermaid;
  * network-scene.js switches palette and 3D scene live).
  */
 import { tp } from './i18n-pure.js';
@@ -71,7 +71,7 @@ function apply() {
     }
   }
   if (t !== beforeT || (beforeP && colorPalette !== beforeP) || (beforeS && style3d !== beforeS) || (beforeFloor && floor !== beforeFloor)) {
-    dispatchEvent(new CustomEvent('agora:theme', { detail: { theme: t, palette: colorPalette, style3d, sol: floor } }));
+    dispatchEvent(new CustomEvent('odea:theme', { detail: { theme: t, palette: colorPalette, style3d, sol: floor } }));
   }
 }
 
@@ -84,7 +84,7 @@ export function chooseTheme(c) {
 
 /**
  * The palette choice: switches to dark if the active theme was light and the palette is
- * dark-only, keeps the active theme for dual-mode palettes, stores and emits `agora:theme`.
+ * dark-only, keeps the active theme for dual-mode palettes, stores and emits `odea:theme`.
  */
 export function choosePalette(p) {
   colorPalette = normalizePalette(p);
@@ -208,7 +208,7 @@ export function themeGroup() {
   return g;
 }
 
-addEventListener('agora:lang', updateLabelsTheme);
+addEventListener('odea:lang', updateLabelsTheme);
 
 if (media) {
   const follow = () => { if (choice === 'systeme') apply(); };

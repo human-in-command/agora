@@ -2,7 +2,7 @@
 // - Main button is "Send and file away" on wide (1440 px) and narrow (390 px) layouts, keeping pending count
 // - Secondary menu holds "Send (wait for a round)" then "Send and discuss"
 // - Tooltips in FR and EN state whether the deck/document is filed, and "Send and discuss" states it stays open
-// - Wiring in decks-screen.js and agora.css
+// - Wiring in decks-screen.js and odea.css
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -134,9 +134,9 @@ test('review bar tooltips state whether the deck or document is filed and that S
   });
 });
 
-test('decks-screen.js and agora.css wire the main button and secondary menu for wide and narrow layouts', () => {
+test('decks-screen.js and odea.css wire the main button and secondary menu for wide and narrow layouts', () => {
   const screenSrc = fs.readFileSync(WEB_ROOT + 'js/decks-screen.js', 'utf8');
-  const cssSrc = [WEB_ROOT + 'agora.css', WEB_ROOT + 'css/decks-margin.css']
+  const cssSrc = [WEB_ROOT + 'odea.css', WEB_ROOT + 'css/decks-margin.css']
     .map((p) => fs.readFileSync(p, 'utf8')).join('\n');
 
   assert.match(screenSrc, /reviewBarEndActions\(/);

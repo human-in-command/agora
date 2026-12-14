@@ -1,5 +1,5 @@
 /*
- * Agora v2 — viewer-deck-pane.js:
+ * Odea v2 — viewer-deck-pane.js:
  * Review-deck side panel inside the full-screen image viewer: caption, section context,
  * block history, remarks list, choice buttons, multi-line remark composer with draft
  * persistence, and panel collapse/expand toggle.
@@ -16,7 +16,7 @@ import { blockContext, viewerChoiceShortcut } from './viewer-pure.js';
 const remDrafts = new Map();
 
 // The panel of a deck image, folded or not, from one opening to the next.
-const KEY_PANE = 'agora.visio.volet';
+const KEY_PANE = 'odea.visio.volet';
 
 export function foldedPane() {
   try { return localStorage.getItem(KEY_PANE) === 'replie'; } catch (e) { return false; }

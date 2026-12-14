@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, wakeups-display-pure.js:
+ * Odea v2 — the user's interface, wakeups-display-pure.js:
  * what wake-ups show right away, apart from the Wake-ups card of the thread that already
  * lists them (wakeups-pure.js): the active wake-up with the nearest deadline (the thread
  * banner, the clock of the thread list, the "For You" pill), how many others follow ("+ N

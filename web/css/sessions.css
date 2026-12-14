@@ -370,7 +370,7 @@
    button, gathered on one panel. Bar 2: the filter bar (filter-bar.css) with the compact
    count line (.ss-sort) right under it. The state chips only lead the list view, so they
    never duplicate the three columns (Work first, then Idle, then To end).
-   Loaded after agora.css; every color is a theme token. */
+   Loaded after odea.css; every color is a theme token. */
 
 #view-sessions .ss-top {
   background: var(--panel);

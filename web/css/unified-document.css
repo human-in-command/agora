@@ -1,7 +1,7 @@
 /* The unified Document (v1 → vN) — Page mode + Diff, side by side Board
    mode (1 / 2 / 3 col.), remark directly under the card, silent pass and
    history grouping in the Documents tab. Colours exclusively through the
-   tokens of agora.css (theme.test.mjs). */
+   tokens of odea.css (theme.test.mjs). */
 
 /* -- Unified toolbar (Page | Board | Grid, 1/2/3 col., ± Diff, Pass) */
 .breadcrumb-tools { flex-wrap: wrap; gap: 6px 8px; }
@@ -52,7 +52,7 @@
 .trv-inline-ta { width: 100%; min-height: 54px; border: 0; background: none; color: var(--text);
   font: 13.5px/1.45 var(--sans); resize: vertical; }
 .trv-inline-ta:focus { outline: none; }
-/* By finger, iOS zooms in below 16 px (agora.css holds every entry field to
+/* By finger, iOS zooms in below 16 px (odea.css holds every entry field to
    16 px on touch screens). */
 @media (pointer: coarse) {
   .trv-inline-ta { font-size: 16px; }

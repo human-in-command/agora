@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, paths-pure.js:
+ * Odea v2 — the user's interface, paths-pure.js:
  * screens as real paths (`/`, `/threads/118`, `/sessions/machine/x`), plus the `#` fragment.
  * Pure logic, tested by tests/front/chemins.test.mjs: neither DOM nor network. The server
  * returns the page for any path outside the reserved prefixes (chemins.py, RESERVES); this

@@ -1,7 +1,7 @@
 /*
- * Agora v2 — the user's interface, handoff-pure.js: handing off a session: the session writes
- * its handoff, Agora spawns a successor in the same place that takes over its threads, then
- * ends the old one (or marks it "handed off" if it is held outside Agora). The logic of the
+ * Odea v2 — the user's interface, handoff-pure.js: handing off a session: the session writes
+ * its handoff, Odea spawns a successor in the same place that takes over its threads, then
+ * ends the old one (or marks it "handed off" if it is held outside Odea). The logic of the
  * screen, pure (neither DOM nor network), tested by node tests/front/relais.test.mjs: the ⋯
  * menu action, the tag of the row of the Sessions view, the effect said before sending, the
  * "Abandoned handoffs" card of "For You".
@@ -27,7 +27,7 @@ function normalizeAbandonReason(reason) {
 /** The handoff in progress (handoff requested, successor spawned), or null. */
 function isActive(r) { return r && ACTIVE_ONES.includes(r.state) ? r : null; }
 
-/** Handed off and marked: held outside Agora, it is still open. */
+/** Handed off and marked: held outside Odea, it is still open. */
 function marked(r) { return !!(r && r.state === 'done'); }
 
 /**
@@ -100,7 +100,7 @@ export function successorOf(s) {
 
 /**
  * What the action will do, said before sending (confirmation strip). The fate of the old one
- * comes from `end` (the same computation as "end"): ended only if Agora spawned it. Optional
+ * comes from `end` (the same computation as "end"): ended only if Odea spawned it. Optional
  * `choix` (`{outilNom, modele, effort}`) updates the sentence live.
  */
 export function handoffEffect(s, choice = null) {

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, network-waves-pure.js:
+ * Odea v2 — the user's interface, network-waves-pure.js:
  * the waves at the foot of a session in the Network view, which tell its level. The rules,
  * without DOM or three.js (`tests/front/network-waves-107.test.mjs`); network-waves.js draws.
  */

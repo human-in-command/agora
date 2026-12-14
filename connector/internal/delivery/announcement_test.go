@@ -32,15 +32,15 @@ func announcementItem(t *testing.T, currentState, line string) Message {
 func TestAnnouncementToTake(t *testing.T) {
 	text := Format(announcementItem(t, "open", "à prendre"), false, true, "commande")
 	lines := strings.Split(text, "\n")
-	want := "[Agora thread 4 · msg 9] ops-control-claude@sentinel · announcement to the whole team Recette — à prendre"
+	want := "[Odea thread 4 · msg 9] ops-control-claude@sentinel · announcement to the whole team Recette — à prendre"
 	if lines[0] != want {
 		t.Fatalf("en-tête %q, attendu %q", lines[0], want)
 	}
 	footer := lines[len(lines)-1]
-	if !strings.Contains(footer, "agora take 9") || !strings.Contains(footer, "do not answer in the thread") {
+	if !strings.Contains(footer, "odea take 9") || !strings.Contains(footer, "do not answer in the thread") {
 		t.Fatalf("pied %q", footer)
 	}
-	if strings.Contains(text, "agora write") {
+	if strings.Contains(text, "odea write") {
 		t.Fatalf("une annonce à prendre n'invite pas à écrire dans le fil : %q", text)
 	}
 	if api := Format(announcementItem(t, "open", "à prendre"), false, true, "api"); !strings.Contains(api, "POST /api/v3/requests/9/take") {
@@ -50,7 +50,7 @@ func TestAnnouncementToTake(t *testing.T) {
 
 func TestAnnouncementTaken(t *testing.T) {
 	text := Format(announcementItem(t, "taken", "prise par essai"), false, true, "commande")
-	if !strings.HasPrefix(text, "[Agora thread 4 · msg 9] ops-control-claude@sentinel · announcement to the whole team Recette — prise par essai\n") {
+	if !strings.HasPrefix(text, "[Odea thread 4 · msg 9] ops-control-claude@sentinel · announcement to the whole team Recette — prise par essai\n") {
 		t.Fatalf("texte %q", text)
 	}
 	if strings.Contains(text, "agora prendre") {

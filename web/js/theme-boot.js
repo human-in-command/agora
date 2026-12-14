@@ -1,9 +1,9 @@
 /*
- * Agora v2 — the user's interface, theme-boot.js: the theme, dark palette and 3D style set
- * BEFORE the first render. Classic, synchronous script of <head>, after agora.css (the CSP
+ * Odea v2 — the user's interface, theme-boot.js: the theme, dark palette and 3D style set
+ * BEFORE the first render. Classic, synchronous script of <head>, after odea.css (the CSP
  * allows no inline script): an ES module only runs once the page is parsed, too late, and
  * the page would have time to show in the wrong theme. Same keys and rules as theme-pure.js
- * (`agora.theme`, `agora.palette`, `agora.style3d`). theme.js takes over (⋯ menu, system
+ * (`odea.theme`, `odea.palette`, `odea.style3d`). theme.js takes over (⋯ menu, system
  * preference change, other tabs).
  */
 (function () {
@@ -12,13 +12,13 @@
   var style3d = 'g';
   var floor = 'aucun';
   try {
-    var v = window.localStorage.getItem('agora.theme');
+    var v = window.localStorage.getItem('odea.theme');
     if (v === 'sombre' || v === 'clair') choice = v;
-    var p = window.localStorage.getItem('agora.palette');
+    var p = window.localStorage.getItem('odea.palette');
     if (p === 'sideral' || p === 'emeraude' || p === 'forge' || p === 'obsidienne' || p === 'nocturne' || p === 'editorial') colorPalette = p;
-    var s = window.localStorage.getItem('agora.style3d');
+    var s = window.localStorage.getItem('odea.style3d');
     if (s === 'g' || s === 'i' || s === 'j') style3d = s;
-    var sl = window.localStorage.getItem('agora.sol');
+    var sl = window.localStorage.getItem('odea.sol');
     if (sl === 'radar' || sl === 'points' || sl === 'grille' || sl === 'aucun') floor = sl;
   } catch (e) { /* storage refused: default values */ }
   var systemLight = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);

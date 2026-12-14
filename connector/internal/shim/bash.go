@@ -1,10 +1,10 @@
 // Package shim carries what the tools' hook shim decides on its own, without
-// the service: the refusal of `agora` writes by a sub-agent (Claude Code's
+// the service: the refusal of `odea` writes by a sub-agent (Claude Code's
 // PreToolUse hook), taken as is from `agora-hook --avant-outil`.
 //
 // This file (split by responsibility): the structural analysis of a Bash
 // script (heredocs, simple commands, wrappers) — pure, knowing nothing about
-// Agora. The detection of `agora` invocations and the refusal for a
+// Odea. The detection of `odea` invocations and the refusal for a
 // sub-agent: invocations.go. The `shlex`-like tokenizer, generic: shlex.go.
 package shim
 

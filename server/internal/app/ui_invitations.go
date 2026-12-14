@@ -367,12 +367,12 @@ func resolveInvitationDisplayName(requestedName, resolvedEmail, requestedLogin s
 }
 
 func pickFallbackEmail(userLogin string, allEmails map[string]struct{}) string {
-	candidate := userLogin + "@agora.local"
+	candidate := userLogin + "@odea.local"
 	for n := 2; ; n++ {
 		if _, exists := allEmails[candidate]; !exists {
 			return candidate
 		}
-		candidate = fmt.Sprintf("%s-%d@agora.local", userLogin, n)
+		candidate = fmt.Sprintf("%s-%d@odea.local", userLogin, n)
 	}
 }
 

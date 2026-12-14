@@ -34,7 +34,7 @@ func ReadSignal(raw any) (contract.Signal, error) {
 	}
 	sid, ok := pyjson.Int(fields["session_id"])
 	if !ok || sid <= 0 {
-		return zero, refusal("signal_illisible", "missing session_id (Agora number)")
+		return zero, refusal("signal_illisible", "missing session_id (Odea number)")
 	}
 	key, ok := sigText(fields["key"])
 	if !ok || !reKey.MatchString(key) {
@@ -99,7 +99,7 @@ func asMap(v any) map[string]any {
 }
 
 // actionOf: the spawn action number of a signal; 0 if it is absent or
-// unreadable — never a refusal: Agora then attaches by key, as before.
+// unreadable — never a refusal: Odea then attaches by key, as before.
 func actionOf(v any) int64 {
 	if _, b := v.(bool); b {
 		return 0

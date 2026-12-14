@@ -151,7 +151,7 @@ func TestUIOverviewLiaisonsAndSharingParityPG(t *testing.T) {
 			t.Fatalf("seed ui_session: %v", err)
 		}
 		return map[string]string{
-			"Cookie":            "agora_interface=" + tok,
+			"Cookie":            "odea_interface=" + tok,
 			"X-Agora-Interface": "1",
 		}
 	}

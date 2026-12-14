@@ -41,11 +41,11 @@ func TestExecutableWindows(t *testing.T) {
 // is not.
 func TestPermissionHookPlacedWindows(t *testing.T) {
 	for cmd, placed := range map[string]bool{
-		`C:/Users/clara/.agora/bin/agora.exe cale claude permission`:         true,
-		`"C:/Users/Clara M/.agora/bin/agora.exe" cale claude permission`:     true,
-		`/home/alice/.agora/bin/agora cale claude permission`:                true,
-		`C:/Users/clara/.agora/bin/agora.exe cale claude demarrer`:      false,
-		`C:/Users/clara/.agora/bin/autre.exe cale claude permission --essai`: false,
+		`C:/Users/clara/.odea/bin/odea.exe cale claude permission`:          true,
+		`"C:/Users/Clara M/.odea/bin/odea.exe" cale claude permission`:      true,
+		`/home/alice/.odea/bin/odea cale claude permission`:                 true,
+		`C:/Users/clara/.odea/bin/odea.exe cale claude demarrer`:            false,
+		`C:/Users/clara/.odea/bin/autre.exe cale claude permission --essai`: false,
 	} {
 		d := t.TempDir()
 		body := `{"hooks":{"PermissionRequest":[{"hooks":[{"type":"command","command":` + pyjson.Dumps(cmd, -1) + `}]}]}}`

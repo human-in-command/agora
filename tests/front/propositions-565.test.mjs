@@ -111,7 +111,7 @@ test('une proposition lue : ce qu’elle propose, dit en clair', () => {
 
 test('les refus d’une correction ou d’une décision, en clair', () => {
   const e = (status, body) => ({ status, body });
-  assert.match(T.proposalRefusal(e(0, null)), /Agora ne répond pas/);
+  assert.match(T.proposalRefusal(e(0, null)), /Odea ne répond pas/);
   assert.match(T.proposalRefusal(e(422, { error: 'secret_refuse' })), /secret/);
   assert.match(T.proposalRefusal(e(409, { error: 'proposal_closed', state: 'rejected' })), /déjà refusée/);
   assert.match(T.proposalRefusal(e(409, { error: 'proposal_closed', state: 'accepted' })), /déjà acceptée/);

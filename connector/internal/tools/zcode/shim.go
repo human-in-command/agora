@@ -1,6 +1,6 @@
 package zcode
 
-// `agora cale zcode <event>` (formerly `agora-hook-zcode`), ported as is (moved
+// `odea cale zcode <event>` (formerly `agora-hook-zcode`), ported as is (moved
 // from `cmd/agora/cale.go`). ZCode no longer declares itself (former version:
 // `POST /api/v3/sessions` with the token): its hook shim goes through the service,
 // like Claude Code.
@@ -25,11 +25,11 @@ const (
 )
 
 // unavailable: the message when the connector does not answer — the log hint
-// specific to the system ("systemctl --user status agora" was once shown on all
+// specific to the system ("systemctl --user status odea" was once shown on all
 // three systems).
 func unavailable(m contract.Machine) string {
-	return "Agora unavailable: connector stopped (for the machine owner: " + m.LogHint() + "). " +
-		"The session continues without Agora."
+	return "Odea unavailable: connector stopped (for the machine owner: " + m.LogHint() + "). " +
+		"The session continues without Odea."
 }
 
 // Events: contract.Shim.
@@ -39,7 +39,7 @@ func (*ZCode) Events() []string { return []string{"start", "prompt", "stop", "de
 func (z *ZCode) Run(evt string, stdin []byte, environ []string, svc contract.ShimService, output, errs io.Writer) (code int) {
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "agora shim zcode %s : %T : %v\n", evt, r, r)
+			_, _ = fmt.Fprintf(errs, "odea shim zcode %s : %T : %v\n", evt, r, r)
 			code = 0
 		}
 	}()
@@ -59,7 +59,7 @@ func (z *ZCode) Run(evt string, stdin []byte, environ []string, svc contract.Shi
 func chain(v any) string { return shim.String(v) }
 
 // CutLine: the last line of a context cut by sayContext.
-const CutLine = "[… truncated by Agora: agora welcome --full]"
+const CutLine = "[… truncated by Odea: odea welcome --full]"
 
 // sayContext follows `say_context`: the ONLY accepted output, an
 // additionalContext JSON (raw text does not enter ZCode's context). Last guard:
@@ -106,11 +106,11 @@ func sessionZCode(data map[string]any, env map[string]string, withClaude bool) s
 	return ""
 }
 
-// allowedRepos: AGORA_ZCODE_REPOS (commas); EMPTY by default. This is only the
+// allowedRepos: ODEA_ZCODE_REPOS (commas); EMPTY by default. This is only the
 // last fallback of repoAllowed.
 func allowedRepos(env map[string]string) map[string]bool {
 	out := map[string]bool{}
-	for _, r := range strings.Split(env["AGORA_ZCODE_REPOS"], ",") {
+	for _, r := range strings.Split(env["ODEA_ZCODE_REPOS"], ",") {
 		if r = strings.TrimSpace(r); r != "" {
 			out[r] = true
 		}
@@ -121,7 +121,7 @@ func allowedRepos(env map[string]string) map[string]bool {
 // repoAllowed: the connector carries the list of ZCode repositories (those of the
 // roots confirmed by the user in the Machines view, and the conversations it
 // spawned): the hook shim asks it. Without an answer (service stopped or old, or no
-// list yet), last fallback: the local list (AGORA_ZCODE_REPOS), with a line on
+// list yet), last fallback: the local list (ODEA_ZCODE_REPOS), with a line on
 // standard error (the hook's log).
 func repoAllowed(repo, cwd string, pid int, env map[string]string, svc contract.ShimService, errs io.Writer) bool {
 	sig := contract.Signal{Tool: "zcode", Repository: repo, Cwd: cwd}
@@ -137,7 +137,7 @@ func repoAllowed(repo, cwd string, pid int, env map[string]string, svc contract.
 	}
 	a := allowedRepos(env)
 	ok := a["*"] || a[repo]
-	fmt.Fprintf(errs, "agora shim zcode: %s — falling back to local project list (%s: %v)\n", why, repo, ok)
+	_, _ = fmt.Fprintf(errs, "odea shim zcode: %s — falling back to local project list (%s: %v)\n", why, repo, ok)
 	return ok
 }
 
@@ -202,18 +202,18 @@ func welcomeShim(data map[string]any, env map[string]string, liveWatch bool, svc
 	if sess == "" {
 		// one line for the session (0 bytes suggested an empty welcome); the deliberately
 		// silent outputs, below, stay so.
-		sayContext(output, []string{"Agora — the ZCode hook provided no session: " +
-			"session not declared; the session continues without Agora."})
+		sayContext(output, []string{"Odea — the ZCode hook provided no session: " +
+			"session not declared; the session continues without Odea."})
 		return ignore("input missing session_id (and ZCODE_SESSION_ID)")
 	}
 	if strings.HasPrefix(sess, "sess_subagent") {
 		return ignore("ZCode subagent (" + contract.Prefix(sess, 20) + "): reports to its parent agent")
 	}
-	if env["AGORA_OFF"] == "1" {
-		return ignore("AGORA_OFF=1")
+	if env["ODEA_OFF"] == "1" {
+		return ignore("ODEA_OFF=1")
 	}
 	if svc.Unsubscribed(sess) {
-		return ignore("unsubscribed (agora off) for session " + contract.Prefix(sess, 20))
+		return ignore("unsubscribed (odea off) for session " + contract.Prefix(sess, 20))
 	}
 	cwd := chain(data["cwd"])
 	for _, k := range []string{"ZCODE_PROJECT_DIR", "CLAUDE_PROJECT_DIR"} {
@@ -230,20 +230,20 @@ func welcomeShim(data map[string]any, env map[string]string, liveWatch bool, svc
 	}
 	// Outside a repository: `aucun`, subject like any repository to ZCode's repository
 	// list (D5).
-	repo := machine.EffectiveRepository(cwd, env["AGORA_REPO"], machine.GitRoot)
+	repo := machine.EffectiveRepository(cwd, env["ODEA_REPO"], machine.GitRoot)
 	pid := pidZCode(m)
 	if !repoAllowed(repo, cwd, pid, env, svc, errs) {
 		return ignore("project " + repo + " outside ZCode projects on this machine (confirmed roots in the Machines view); " + cwd) // D5: NOTHING for the session
 	}
 	if pid == 0 {
-		sayContext(output, []string{"Agora — ZCode process not found in hook shim ancestry: " +
-			"session not declared. The session continues without Agora."})
+		sayContext(output, []string{"Odea — ZCode process not found in hook shim ancestry: " +
+			"session not declared. The session continues without Odea."})
 		return ignore("ZCode process not found in shim ancestry")
 	}
 	mailbox := env["ZCODE_MESSAGE_ENABLED"] == "1" || env["ZCODE_MESSAGE_ENABLED"] == "true"
 	sig := contract.Signal{Tool: "zcode", Key: sess, PID: pid, WithPID: true, Cwd: cwd, Source: source,
 		Repository: repo, Inbox: mailbox, WithInbox: true}
-	sig.Role = strings.Join(strings.Fields(env["AGORA_ROLE"]), " ")
+	sig.Role = strings.Join(strings.Fields(env["ODEA_ROLE"]), " ")
 	if liveWatch {
 		sig.LiveWatch = true
 	}
@@ -271,7 +271,7 @@ func readWatch(sess string) string {
 // network nor git).
 func promptShim(data map[string]any, env map[string]string, svc contract.ShimService, output, errs io.Writer, m contract.Machine) int {
 	sess := sessionZCode(data, env, false)
-	if sess == "" || strings.HasPrefix(sess, "sess_subagent") || env["AGORA_OFF"] == "1" || svc.Unsubscribed(sess) {
+	if sess == "" || strings.HasPrefix(sess, "sess_subagent") || env["ODEA_OFF"] == "1" || svc.Unsubscribed(sess) {
 		return 0
 	}
 	cmd := readWatch(sess)
@@ -287,14 +287,14 @@ func promptShim(data map[string]any, env map[string]string, svc contract.ShimSer
 		d["source"] = PromptSource
 		return welcomeShim(d, env, watch, svc, output, errs, m)
 	case !watch:
-		sayContext(output, []string{"Agora — your idle watch is not running: you are unreachable between turns. " +
+		sayContext(output, []string{"Odea — your idle watch is not running: you are unreachable between turns. " +
 			"Start it first in the background (Bash tool, run_in_background: true), " +
 			"once:\n  " + cmd})
 	}
 	return 0
 }
 
-// shimStop follows `garde_fin_de_tour`: a session on Agora whose watch is not
+// shimStop follows `garde_fin_de_tour`: a session on Odea whose watch is not
 // running has its turn end blocked once; when the watch is healthy (or absent),
 // checks whether work was merged into the repository's main branch to ask the
 // at-most-once repository question.
@@ -303,13 +303,13 @@ func shimStop(data map[string]any, env map[string]string, svc contract.ShimServi
 		return 0
 	}
 	sess := sessionZCode(data, env, false)
-	if sess == "" || strings.HasPrefix(sess, "sess_subagent") || env["AGORA_OFF"] == "1" {
+	if sess == "" || strings.HasPrefix(sess, "sess_subagent") || env["ODEA_OFF"] == "1" {
 		return 0
 	}
 	cmd := readWatch(sess)
 	if cmd != "" && !machine.LockHeld(ZCodeWatchLock(sess)) {
 		shim.Say(output, pyjson.Dumps(pyjson.O("decision", "block", "reason",
-			"Agora: your idle watch is not running, you are unreachable while idle. Restart it in the "+
+			"Odea: your idle watch is not running, you are unreachable while idle. Restart it in the "+
 				"background (Bash tool, run_in_background: true), then finish your turn:\n  "+cmd), -1))
 		return 0
 	}

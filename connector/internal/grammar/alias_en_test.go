@@ -90,7 +90,7 @@ func TestHelpIsEnglishByDefault(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Help(%q): %v", name, err)
 		}
-		if !strings.HasPrefix(detail, "agora write <thread> ") || strings.Contains(detail, "alias") {
+		if !strings.HasPrefix(detail, "odea write <thread> ") || strings.Contains(detail, "alias") {
 			t.Errorf("help %q is unexpected:\n%s", name, detail)
 		}
 	}
@@ -135,13 +135,13 @@ func TestUsageLinesAreEnglish(t *testing.T) {
 		argv []string
 		want string
 	}{
-		{[]string{"xyz"}, `usage: unknown command "xyz" → agora help`},
-		{[]string{"de"}, `usage: unknown command "de" (did you mean: delete, decisions, decide, deposit?) → agora help`},
-		{[]string{"ecri"}, `usage: unknown command "ecri" (did you mean: ecrire?) → agora help`},
+		{[]string{"xyz"}, `usage: unknown command "xyz" → odea help`},
+		{[]string{"de"}, `usage: unknown command "de" (did you mean: delete, decisions, decide, deposit?) → odea help`},
+		{[]string{"ecri"}, `usage: unknown command "ecri" (did you mean: ecrire?) → odea help`},
 		{[]string{"read", "1", "--nouveaux", "--brol"},
-			`usage: unknown option --brol for "read" (known: --json --new --session --since -n) → agora help read`},
+			`usage: unknown option --brol for "read" (known: --json --new --session --since -n) → odea help read`},
 		{[]string{"statut", "12", "nope"},
-			"usage: <state>: 'nope' is not one of in_progress | done → agora help status"},
+			"usage: <state>: 'nope' is not one of in_progress | done → odea help status"},
 	} {
 		_, err := g.Parse(c.argv)
 		var had *UsageError

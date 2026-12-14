@@ -1,6 +1,6 @@
 package cursor
 
-// `agora cale cursor-ide <event>`: the IDE's hooks (hooks.go).
+// `odea cale cursor-ide <event>`: the IDE's hooks (hooks.go).
 //
 //   - demarrer (sessionStart): the conversation handed to the service, which
 //     declares it and delivers it; its welcome sheet goes into the box, at the
@@ -10,15 +10,15 @@ package cursor
 //   - stop: the box collected as `followup_message`, which restarts a turn.
 //
 // Exception: the sessionStart of a cursor-agent spawned by the connector
-// (AGORA_CURSOR_JOB) declares nothing — the connector did it before the turn —
+// (ODEA_CURSOR_JOB) declares nothing — the connector did it before the turn —
 // and only notes its conversation (attachment.go).
 //
 // Identity comes only from the input's `conversation_id`: never from an inherited
-// AGORA_SESSION_* (a Cursor started from a Claude Code session passes them on to
-// its hooks, measured), nor from an inherited AGORA_REPO or AGORA_ROLE. The
+// ODEA_SESSION_* (a Cursor started from a Claude Code session passes them on to
+// its hooks, measured), nor from an inherited ODEA_REPO or ODEA_ROLE. The
 // working directory comes from `workspace_roots`: the hook's current directory is
 // `~/.cursor`. Always exit code 0 and a JSON object on the output (at worst
-// `{}`): a hook never blocks Cursor on an Agora error.
+// `{}`): a hook never blocks Cursor on an Odea error.
 
 import (
 	"fmt"
@@ -49,7 +49,7 @@ func (i *IDE) Run(evt string, stdin []byte, environ []string, svc contract.ShimS
 	rendered := pyjson.New()
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "agora shim %s %s : %T : %v\n", IDETool, evt, r, r)
+			_, _ = fmt.Fprintf(errs, "odea shim %s %s : %T : %v\n", IDETool, evt, r, r)
 			rendered, code = pyjson.New(), 0
 		}
 		shim.Say(output, pyjson.Dumps(rendered, -1))
@@ -101,13 +101,13 @@ func (i *IDE) shimStart(data map[string]any, env map[string]string, svc contract
 	}
 	conv := conversationOf(data)
 	if conv == "" {
-		ignore("Cursor input missing readable conversation_id: identity comes only from it, never from inherited AGORA_SESSION_*")
+		ignore("Cursor input missing readable conversation_id: identity comes only from it, never from inherited ODEA_SESSION_*")
 		return
 	}
 	if v := shim.String(data["cursor_version"]); IsCLIVersion(v) || env["CURSOR_INVOKED_AS"] != "" {
 		// a turn started by the connector, already declared under its job; its
 		// conversation is noted for resumes.
-		if job := strings.TrimSpace(env["AGORA_CURSOR_JOB"]); jobRe.MatchString(job) {
+		if job := strings.TrimSpace(env["ODEA_CURSOR_JOB"]); jobRe.MatchString(job) {
 			note, err := noteAttachment(i.attachments, job, conv)
 			switch {
 			case err != nil:
@@ -128,12 +128,12 @@ func (i *IDE) shimStart(data map[string]any, env map[string]string, svc contract
 		ignore("Cursor background agent (" + contract.Prefix(conv, 8) + "…)")
 		return
 	}
-	if env["AGORA_OFF"] == "1" {
-		ignore("AGORA_OFF=1")
+	if env["ODEA_OFF"] == "1" {
+		ignore("ODEA_OFF=1")
 		return
 	}
 	if svc.Unsubscribed(conv) {
-		ignore("unsubscribed (agora off) for conversation " + contract.Prefix(conv, 8) + "…")
+		ignore("unsubscribed (odea off) for conversation " + contract.Prefix(conv, 8) + "…")
 		return
 	}
 	root := HookRoot(data, env, i.machine.Name())
@@ -164,11 +164,11 @@ func (i *IDE) shimStart(data map[string]any, env map[string]string, svc contract
 }
 
 // letters: what the conversation's box is waiting for, collected (empty:
-// nothing, or the conversation is not on Agora). Neither network nor service: only
+// nothing, or the conversation is not on Odea). Neither network nor service: only
 // files, a turn hook must be brief.
 func (i *IDE) letters(data map[string]any, env map[string]string, svc contract.ShimService) string {
 	conv := conversationOf(data)
-	if conv == "" || env["AGORA_OFF"] == "1" || svc.Unsubscribed(conv) {
+	if conv == "" || env["ODEA_OFF"] == "1" || svc.Unsubscribed(conv) {
 		return ""
 	}
 	b := mailboxOf(i.mailboxes, conv)
@@ -178,7 +178,7 @@ func (i *IDE) letters(data map[string]any, env map[string]string, svc contract.S
 	}
 	t := strings.Join(l, "\n\n")
 	if name := readSession(b); name != "" {
-		t = "Agora — for this conversation (reply with agora -s " + name + " …):\n\n" + t
+		t = "Odea — for this conversation (reply with odea -s " + name + " …):\n\n" + t
 	}
 	return t
 }

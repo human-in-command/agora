@@ -1,5 +1,5 @@
 /*
- * Agora v2 — decks-screen-dialogs.js: modal window shell, section/move filing dialogs,
+ * Odea v2 — decks-screen-dialogs.js: modal window shell, section/move filing dialogs,
  * agent-view dialog, block correction dialog, and proposal review dialog extracted from
  * decks-screen.js.
  */
@@ -72,7 +72,7 @@ export function createDeckDialogs({
   const hereBlock = () => (reading() ? (state.garde === null && state.lu !== null ? state.lu : state.courant)
     : (state.entete !== null ? state.entete : state.courant));
 
-  /** What the agent receives: the remark as `agora travail lire` shows it to them. */
+  /** What the agent receives: the remark as `odea travail lire` shows it to them. */
   function agentDialog(f) {
     const b0 = f.bloc != null ? block(f.bloc) : null;
     const who = b0 ? b0.author : state.doc && state.doc.owner;
@@ -82,7 +82,7 @@ export function createDeckDialogs({
       close.addEventListener('click', () => closeWindow());
       return [
         h('p', { class: 'faint trv-agent-p', text: tp('te.agent_view_desc', { auteur: f.bloc != null ? tp('te.block_author_cap') : tp('te.doc_author_cap', { du: words().du }), qui: who ? `, ${authorName(who)},` : '', le: words().le }) }),
-        h('span', { class: 'trv-kicker', text: `agora assemblage lire ${tid} ${docId}` }),
+        h('span', { class: 'trv-kicker', text: `odea assemblage lire ${tid} ${docId}` }),
         h('pre', { class: 'trv-fen-pre trv-agent', text: f.remarques.map((r) => agentView(r).join('\n')).join('\n\n') }),
         h('div', { class: 'trv-fen-a' }, close)];
     }, 'large');

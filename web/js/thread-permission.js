@@ -1,5 +1,5 @@
 /*
- * Agora v2 — thread-permission.js: the permission a thread session is waiting for, shown above
+ * Odea v2 — thread-permission.js: the permission a thread session is waiting for, shown above
  * the composer while the blockage lasts (docs/conception-permissions.md § 8).
  *
  * The case: a session stayed 1 h 50 on a permission; the human wrote "I allow you" in the

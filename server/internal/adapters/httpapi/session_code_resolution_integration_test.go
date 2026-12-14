@@ -77,7 +77,7 @@ func TestSessionCodeResolutionAndPayloads(t *testing.T) {
 	setupResp.Body.Close()
 	var opCookie string
 	for _, ck := range setupResp.Cookies() {
-		if ck.Name == "agora_interface" || ck.Name == "__Host-agora_interface" {
+		if ck.Name == "odea_interface" || ck.Name == "__Host-odea_interface" {
 			opCookie = ck.Name + "=" + ck.Value
 		}
 	}
@@ -132,7 +132,7 @@ func TestSessionCodeResolutionAndPayloads(t *testing.T) {
 			"subject": "numeric", "participants": []string{"worker@workstation#4935"},
 		})
 		raw := errText(body)
-		if status < 400 || !strings.Contains(raw, "unreadable_address") || !strings.Contains(raw, "agora pulse") {
+		if status < 400 || !strings.Contains(raw, "unreadable_address") || !strings.Contains(raw, "odea pulse") {
 			t.Fatalf("status=%d body=%s", status, raw)
 		}
 	})

@@ -1,7 +1,7 @@
 package claude
 
 // (C) a message is no longer lost while Claude is logged out on the machine;
-// (D) a live resume of a conversation ended by Agora becomes wakeable again.
+// (D) a live resume of a conversation ended by Odea becomes wakeable again.
 
 import (
 	"encoding/json"
@@ -172,14 +172,14 @@ func (m resumeMachine) ProcessStart(pid int) (string, error) {
 	return "", nil
 }
 
-// (D) A live resume erases the `termine` mark; the process Agora was stopping,
+// (D) A live resume erases the `termine` mark; the process Odea was stopping,
 // or a dead process, does not erase it.
 func TestResumeMakesWakeable(t *testing.T) {
 	b := newBench(t)
 	b.c.machine = resumeMachine{b.m}
 	key := "d064d9bd-9dc1-45aa-9886-71036c1d8313"
 	b.known("d064d9bd", key, t.TempDir())
-	b.m.put(500, true) // the process Agora is stopping
+	b.m.put(500, true) // the process Odea is stopping
 	b.c.lmu.Lock()
 	r := b.c.byKey(key)
 	r.Terminated, r.endPIDs = true, map[int]string{500: "42"}
@@ -191,7 +191,7 @@ func TestResumeMakesWakeable(t *testing.T) {
 		t.Fatal("ni le processus arrêté ni un mort ne rouvrent la conversation")
 	}
 	l := b.delivery(key, filepath.Join(t.TempDir(), "morte.sock"))
-	if _, why, end := l.Pulse(); !end || !strings.Contains(why, "ended by Agora") {
+	if _, why, end := l.Pulse(); !end || !strings.Contains(why, "ended by Odea") {
 		t.Fatalf("terminée : %q %v", why, end)
 	}
 	b.m.put(700, true) // the resume
@@ -209,7 +209,7 @@ func TestResumeMakesWakeable(t *testing.T) {
 	}
 }
 
-// (D) Refresh: only a new Agora session on the key counts (a compaction of
+// (D) Refresh: only a new Odea session on the key counts (a compaction of
 // the served session, same number, reopens nothing).
 func TestResumeByUpdate(t *testing.T) {
 	b := newBench(t)

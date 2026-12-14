@@ -37,7 +37,7 @@ func (l *Deliveries) Forget(key string, liv contract.Delivery) {
 	}
 }
 
-// ByKey: the open delivery for this key, or nil (to know which Agora
+// ByKey: the open delivery for this key, or nil (to know which Odea
 // session it serves).
 func (l *Deliveries) ByKey(key string) contract.Delivery {
 	if key == "" {
@@ -49,7 +49,7 @@ func (l *Deliveries) ByKey(key string) contract.Delivery {
 }
 
 // De follows `livraison_de`: the delivery open for the session (by its key,
-// and its Agora number if known on both sides), or nil.
+// and its Odea number if known on both sides), or nil.
 func (l *Deliveries) De(s *contract.LocalSession) contract.Delivery {
 	if s == nil || s.Key == "" {
 		return nil

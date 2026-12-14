@@ -18,11 +18,11 @@ func browseCondition(r *contract.Rules) string {
 	}
 	if len(r.Roots) == 0 {
 		if len(r.ToConfirm) > 0 {
-			return "no confirmed root: must be confirmed by the owner in Agora's Machines view (" +
+			return "no confirmed root: must be confirmed by the owner in Odea's Machines view (" +
 				strings.Join(r.ToConfirm, ", ") + ")"
 		}
 		if len(r.Excluded) > 0 {
-			return "this machine's roots are excluded by the owner (Agora Machines view)"
+			return "this machine's roots are excluded by the owner (Odea Machines view)"
 		}
 		return "no allowed root on this machine (configured roots do not exist)"
 	}

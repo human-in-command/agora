@@ -8,7 +8,7 @@ import (
 	"agora/shared/apiv3"
 )
 
-// A level only steers Agora's arbitration: with an explicit tool or model it
+// A level only steers Odea's arbitration: with an explicit tool or model it
 // was silently ignored, so the combination is refused (#125). Likewise a
 // worktree isolation the resolved tool cannot honor.
 func TestLaunchRefusesOptionsItWouldIgnore(t *testing.T) {
@@ -20,7 +20,7 @@ func TestLaunchRefusesOptionsItWouldIgnore(t *testing.T) {
 	actor := domain.Actor{Kind: domain.ActorOperator, UserID: 1}
 	ctx := context.Background()
 
-	// A tool with a level is allowed: Agora picks the model among the tool's own.
+	// A tool with a level is allowed: Odea picks the model among the tool's own.
 	res, err := svc.LaunchSession(ctx, actor, LaunchSessionInput{
 		Machine: "workstation", Tool: "claude-code", Level: "standard", Role: "Worker",
 	})

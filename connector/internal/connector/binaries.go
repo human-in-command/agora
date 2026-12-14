@@ -5,7 +5,7 @@ package connector
 // found in the terminal, stays invisible to it (in a beta test:
 // `host.session.spawn = non`, "binaire claude introuvable", without
 // warning). So the installer writes the detected path in
-// `tools.<outil>.binary` of `~/.agora/config.json`; and at startup, if
+// `tools.<outil>.binary` of `~/.odea/config.json`; and at startup, if
 // this path has disappeared (it contains the node version: an `nvm install`
 // makes it wrong without a message), or if nothing is configured and the
 // service's PATH does not find it, the connector looks for it at the known
@@ -130,7 +130,7 @@ func reparerBinaires(conf *pyjson.Object, tools []ExecutableTool, home string, p
 				change = true
 				lines = append(lines, fmt.Sprintf("%s: configured binary %s missing, found in PATH at %s (config.json updated)", o.Tool, configured, p))
 			} else {
-				lines = append(lines, fmt.Sprintf("%s: configured binary %s missing, not found elsewhere (tools.%s.binary in ~/.agora/config.json, or agora install --review)", o.Tool, configured, o.Tool))
+				lines = append(lines, fmt.Sprintf("%s: configured binary %s missing, not found elsewhere (tools.%s.binary in ~/.odea/config.json, or odea install --review)", o.Tool, configured, o.Tool))
 			}
 			continue
 		}

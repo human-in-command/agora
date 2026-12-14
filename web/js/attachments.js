@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, attachments.js:
+ * Odea v2 — the user's interface, attachments.js:
  * the attachments of a thread: carrier message rendering (`attachmentEl`), compact inline
  * thread lines (`lineEl`), and unified public entry point re-exporting media/icon/cache
  * helpers (`attachments-media.js`), preview cards (`attachments-cards.js`), and composer

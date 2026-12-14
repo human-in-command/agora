@@ -1,6 +1,6 @@
 // Detection: the tools installed on the machine (version), the repositories
 // of each spawning tool (discovery under the confirmed roots), and the
-// inventory presented to Agora.
+// inventory presented to Odea.
 package connector
 
 import (
@@ -80,7 +80,7 @@ type machineAccount struct {
 // accounts follows `comptes`: each detected account (excluded ones included).
 // An account whose provider does not give the identity (empty `Identifier`:
 // ZCode vault without plan key, Claude without `oauthAccount`…) is not
-// declared — Agora turned it into an account local to this machine, one more
+// declared — Odea turned it into an account local to this machine, one more
 // fake account (`zai:machine:<name>`). One log line, once as long as it
 // lasts; the tool's sessions do not depend on it.
 func (c *Connector) accounts() []machineAccount {
@@ -217,7 +217,7 @@ func agoraErrorName(err error) string {
 	return "AgoraInjoignable"
 }
 
-// Reread follows `relire`: discovery, then the files of the old Agora; true
+// Reread follows `relire`: discovery, then the files of the old Odea; true
 // if something changed.
 func (c *Connector) Reread(withAgora bool) bool {
 	sessions, readList := []string{}, true
@@ -300,7 +300,7 @@ func (c *Connector) Reread(withAgora bool) bool {
 	} else {
 		c.Journal("discovery: " + strings.Join(report, ", "))
 	}
-	// the files of the old Agora, at the same pace, on the repositories just
+	// the files of the old Odea, at the same pace, on the repositories just
 	// read again.
 	if c.detectStale() {
 		change = true
@@ -331,10 +331,10 @@ func (c *Connector) Installations() map[string]*contract.Installation {
 	return out
 }
 
-// -- agora etat --detecter (extracted from loops.go) --
+// -- odea etat --detecter (extracted from loops.go) --
 
 // DetectionWithAgora: what the connector WOULD declare, with the user's
-// choices and the sessions read from Agora, by GETs only (no write): the
+// choices and the sessions read from Odea, by GETs only (no write): the
 // body of `PUT /api/v3/connector/installations`, the elements of `PUT
 // /api/v3/connector/sessions/metrics` and the accounts (quotas not read): a
 // diagnostic, writing nothing.
@@ -365,7 +365,7 @@ func DetectionWithAgora(c *Connector) (*pyjson.Object, error) {
 // -- --detecter --
 
 // LocalDetection follows `detection_locale`: what the connector knows of
-// this machine, without Agora (so without the owner's choices: everything
+// this machine, without Odea (so without the owner's choices: everything
 // "to be confirmed").
 func LocalDetection(c *Connector) *pyjson.Object {
 	c.Detect()

@@ -93,12 +93,12 @@ test('Projects screen wires inline spaces manager, 409 space_in_use confirmation
 test('Projects manager awaits the selector refresh before reloading, so a deleted active space never reaches the API', () => {
   assert.match(REPOS_JS, /import \{ refreshSpaces \} from '\.\/context-filter\.js';/);
   assert.match(REPOS_JS, /const reloadAfterSpacesChange = async \(\) => \{\s*await refreshSpaces\(\);\s*await loadRepositories\(\);\s*\};/);
-  // One refresh per mutation: the selector is the only subscriber to agora:spaces-changed.
-  assert.doesNotMatch(REPOS_JS, /agora:spaces-changed/);
+  // One refresh per mutation: the selector is the only subscriber to odea:spaces-changed.
+  assert.doesNotMatch(REPOS_JS, /odea:spaces-changed/);
 });
 
-test('header selector reloads on agora:spaces-changed and Machines screen resolves project space badges', () => {
-  assert.match(FILTER_JS, /agora:spaces-changed/);
+test('header selector reloads on odea:spaces-changed and Machines screen resolves project space badges', () => {
+  assert.match(FILTER_JS, /odea:spaces-changed/);
   assert.match(FILTER_JS, /unfilteredPath\('\/api\/v3\/ui\/spaces'\)/);
   assert.match(FILTER_JS, /reconcileFilter/);
   assert.match(MACHINES_JS, /projectSpaceLabel/);

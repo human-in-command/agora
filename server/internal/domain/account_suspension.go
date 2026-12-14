@@ -157,7 +157,7 @@ func WithoutSuspendedInstallations(insts []Installation, accounts []ToolAccount)
 func SuspendedRefusal(provider, tool string) *Refusal {
 	return Conflict(
 		CodeAccountSuspended,
-		fmt.Sprintf("The %s subscription is suspended: Agora does not use it, even with an explicit tool or model (%s).", provider, strings.TrimSpace(tool)),
+		fmt.Sprintf("The %s subscription is suspended: Odea does not use it, even with an explicit tool or model (%s).", provider, strings.TrimSpace(tool)),
 		"Resume it in Subscriptions, or pick another tool or model.",
 	)
 }

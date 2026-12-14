@@ -71,10 +71,10 @@ cas('la ligne du fil dit « vidéo »', () => {
 });
 
 cas('le porteur lu dit « Vidéo : … »', () => {
-  const texte = '1 pièce jointe : clip.mp4 (3,2 Mo, video/mp4) — `agora piece 894 7`';
+  const texte = '1 pièce jointe : clip.mp4 (3,2 Mo, video/mp4) — `odea piece 894 7`';
   assert.equal(P.readCarrier(texte).type, 'video/mp4');
   assert.equal(P.carrierSummary(texte), 'Vidéo : clip.mp4 (3,2 Mo)');
-  assert.equal(P.carrierSummary('1 pièce jointe : p.png (1 Ko, image/png) — `agora piece 1 1`'),
+  assert.equal(P.carrierSummary('1 pièce jointe : p.png (1 Ko, image/png) — `odea piece 1 1`'),
     'Image : p.png (1 Ko)');
 });
 

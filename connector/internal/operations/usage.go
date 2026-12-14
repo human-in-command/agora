@@ -76,7 +76,7 @@ func (sv *Service) count(u *use, rep *pyjson.Object, d time.Duration) {
 	sv.Usage.Record(u.session, u.command, outcome, slug, d)
 }
 
-// UsageSignal is the signal by which the `agora` binary says it refused a
+// UsageSignal is the signal by which the `odea` binary says it refused a
 // command it could not read: those never reach Handle.
 const UsageSignal = "command_usage"
 

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, readers.js:
+ * Odea v2 — the user's interface, readers.js:
  * 100% pure front-end universal viewer entry point for rich attachments (`inlineReaderCard`,
  * `openReaderAttachment`, `wireMarkdownReader`).
  *

@@ -104,7 +104,7 @@ func TestProjectsParity5BPG17(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		if cookie != "" {
-			req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
 			req.Header.Set("X-Agora-Interface", "1")
 		}
 		for k, v := range headers {

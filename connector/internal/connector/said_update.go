@@ -10,7 +10,7 @@ package connector
 // the new one (or as long as a rollback refuses it) — the loop keeps its
 // schedule, its refused versions and all its guard (update.Pick).
 
-// SayServedVersion: Agora says a served version; wake the update loop if it
+// SayServedVersion: Odea says a served version; wake the update loop if it
 // has not been said already. Empty: nothing.
 func (c *Connector) SayServedVersion(v string) {
 	if v == "" {

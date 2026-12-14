@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, composer.js:
+ * Odea v2 — the user's interface, composer.js:
  * writing a message: maximum length, "To" selector, ready-made messages (presets).
  *
  * Native ES module, no build tool; entry point and loading rules: app.js.
@@ -13,7 +13,7 @@ import { insertAtCursor } from './reactions-pure.js';
 import { emojisPickerEl } from './reactions.js';
 import { t as tr } from './i18n.js';
 
-// A human message: the cap comes from the server (messages.content_max of agora.yaml,
+// A human message: the cap comes from the server (messages.content_max of odea.yaml,
 // 32,000: routes/ui/gestes.py, UiMessageBody, then 1 at the cap after `strip` in
 // services/messages.poster_humain; the agent is bounded likewise on PostBody). No more
 // `maxlength` on input areas: it cut a paste without warning. A warning follows typing, and
@@ -39,7 +39,7 @@ export function lengthWarning(ta) {
 // (address `handle#code`), the whole agent as a fallback for a historical participant. The
 // choice is remembered per thread; the For You card does not carry participants, which load
 // at the first click of the selector, once.
-const FOR_STORE = 'agora.pour.';
+const FOR_STORE = 'odea.pour.';
 export const forAgents = new Map(); // thread_id -> promise of the agent participants
 
 function forRead(tid) {

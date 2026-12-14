@@ -104,7 +104,7 @@ func startThatHolds(text string, n int, goos string) string {
 func cleanPrompt(text string) string {
 	t := strings.ReplaceAll(text, "\x00", "")
 	if strings.TrimSpace(t) == "" {
-		t = "Session opened from Agora."
+		t = "Session opened from Odea."
 	}
 	if strings.HasPrefix(strings.TrimSpace(t), "-") {
 		t = "Instruction: " + t
@@ -528,7 +528,7 @@ func (r Result) RateLimited() bool {
 	return r.ErrMessage != "" && OutOfCreditSign(r.ErrMessage)
 }
 
-// QuotaWindow (pure): maps a rate-limited / exhausted turn to the Agora
+// QuotaWindow (pure): maps a rate-limited / exhausted turn to the Odea
 // `(window, resumeAt, report)` reported via `OnPlanExhausted`.
 func (r Result) QuotaWindow(now time.Time) (window string, resumed time.Time, report bool) {
 	if !r.RateLimited() {
@@ -542,7 +542,7 @@ func (r Result) QuotaWindow(now time.Time) (window string, resumed time.Time, re
 	case strings.Contains(s, "per-day") || strings.Contains(s, "per day") || strings.Contains(s, "daily"):
 		return "jour", NextUTCMidnight(now), true
 	default:
-		// Transient Mistral RPS/TPM 429: mark saturated briefly so Agora
+		// Transient Mistral RPS/TPM 429: mark saturated briefly so Odea
 		// steers new work elsewhere and recovers automatically.
 		return "5h", now.Add(5 * time.Minute), true
 	}

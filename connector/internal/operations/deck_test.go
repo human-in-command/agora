@@ -7,7 +7,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// `agora travail <ouvrir|liste|lire>` and `agora bloc
+// `odea travail <ouvrir|liste|lire>` and `odea bloc
 // <ajouter|modifier|deplacer|archiver|lire>` — one call per operation, on
 // the block's route (the thread and its number: never a new deposit of the
 // document); --version mandatory for any write of an existing block, checked
@@ -260,7 +260,7 @@ func TestBlockServerRefusal(t *testing.T) {
 	}
 }
 
-// `agora bloc remarque <fil> <bloc>` + text (standard input), and the
+// `odea bloc remarque <fil> <bloc>` + text (standard input), and the
 // reading of the block with its status and its remarks.
 
 func TestBlockRemark(t *testing.T) {
@@ -346,7 +346,7 @@ func TestDeckReadStatusAndRemarkCount(t *testing.T) {
 	}
 }
 
-// `agora bloc remarque --citation "…"` targets a passage of the block;
+// `odea bloc remarque --citation "…"` targets a passage of the block;
 // reading shows the quote, and "passage modified" if the block changed and
 // the passage is no longer found.
 
@@ -413,7 +413,7 @@ func TestDeckReadArchived(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected := "# Plan (deck #168 · nexus@sentinel · 1 block)\n" +
-		"archived by Clara · 02/10 14:00 — read-only; to reopen: agora restore-file 253 deck 168"
+		"archived by Clara · 02/10 14:00 — read-only; to reopen: odea restore-file 253 deck 168"
 	if !strings.HasPrefix(output.Text, expected) {
 		t.Errorf("attendu en tête :\n%s\nsortie :\n%s", expected, output.Text)
 	}

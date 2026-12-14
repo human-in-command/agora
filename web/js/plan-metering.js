@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, plan-metering.js:
+ * Odea v2 — the user's interface, plan-metering.js:
  * Pure logic of the plan indicator: 24 h trend series, 7-day credit burn and token curves,
  * plus preserved public re-exports from `plan-metering-core-pure.js` and
  * `plan-metering-ribbon-pure.js` (tested alone by `tests/front/forfaits-mesure.test.mjs`).

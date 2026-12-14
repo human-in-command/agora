@@ -1,5 +1,5 @@
 /*
- * Agora v2 — subscriptions-drawer.js:
+ * Odea v2 — subscriptions-drawer.js:
  * Progressive-disclosure side inspector drawer for the Subscriptions screen: opens on
  * clicking any subscription card without deforming neighboring cards. Carries arbitration
  * ("Auto | Manual | Suspended"), weight, primary & secondary quota pools, 7-day history,

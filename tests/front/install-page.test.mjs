@@ -38,7 +38,7 @@ test('the language is the first one of the browser', () => {
 test('what the binary says reads in French, and stays as is when unknown', () => {
   assert.equal(L.go('fr', '1 project(s): agora'), '1 projet : agora');
   assert.equal(L.go('fr', 'no git project found\n/home/me'), 'aucun projet trouvé\n/home/me');
-  assert.match(L.go('fr', 'box already exists in Agora: if it is this machine, …'), /^box existe déjà/);
+  assert.match(L.go('fr', 'box already exists in Odea: if it is this machine, …'), /^box existe déjà/);
   assert.equal(L.go('en', 'no git project found'), 'no git project found');
   assert.equal(L.text('fr', 'time_left', { min: 9, s: '05' }), 'encore 9 min 05');
 });

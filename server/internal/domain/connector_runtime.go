@@ -172,15 +172,15 @@ type DeliverySessionState struct {
 
 // DeliveryItem represents a single undelivered message or breadcrumb item for a session.
 type DeliveryItem struct {
-	Kind           string // "message" or "breadcrumb"
-	Cursor         string // "<msg_id>.<bc_id>"
-	MessageID      int64
-	BreadcrumbID   int64
-	ThreadID       int64
-	ThreadSubject  string
-	MessageKind    string
-	Content        string
-	CreatedAt      time.Time
+	Kind                   string // "message" or "breadcrumb"
+	Cursor                 string // "<msg_id>.<bc_id>"
+	MessageID              int64
+	BreadcrumbID           int64
+	ThreadID               int64
+	ThreadSubject          string
+	MessageKind            string
+	Content                string
+	CreatedAt              time.Time
 	AuthorAgentID          int64
 	AuthorHandle           string
 	AuthorName             string
@@ -193,11 +193,11 @@ type DeliveryItem struct {
 	AuthorCode             string
 	AuthorOwnerUserID      int64
 	AuthorExternal         bool
-	IsRequest         bool
-	RequestForMe      bool
-	ReplyTo           int64
-	AnsweredRequest   bool
-	BreadcrumbKind    string
+	IsRequest              bool
+	RequestForMe           bool
+	ReplyTo                int64
+	AnsweredRequest        bool
+	BreadcrumbKind         string
 	// Quiet items wait for another one before they are delivered (IsQuietSystemEvent).
 	Quiet bool
 
@@ -226,9 +226,9 @@ type AuditLogEntry struct {
 
 // Machine token rotation audit markers.
 const (
-	RotationRevokedBy    = "rotation"
-	RotationReasonPrefix = "rotation:"
-	RotationAbandonedBy  = "rotation-abandonnee"
+	RotationRevokedBy     = "rotation"
+	RotationReasonPrefix  = "rotation:"
+	RotationAbandonedBy   = "rotation-abandonnee"
 	MaxReconnectURLLength = 4096
 )
 

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — session-actions-strips.js:
+ * Odea v2 — session-actions-strips.js:
  * Session action strips (single & batch handoff, handoff note viewer, rename, change
  * reasoning effort, add to an open thread) and 1:1 thread opener (`openThreadWith`).
  *

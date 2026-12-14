@@ -65,16 +65,16 @@ func TestPickAncestry(t *testing.T) {
 		t.Errorf("la plus récente des sessions du pid : %d", i.SessionID)
 	}
 	i, _ = Pick([]int{4242, 1000}, map[int][2]string{1000: {"claude-code", "cle-61"}}, s, testTools,
-		map[string]string{"AGORA_SESSION_ID": "52"}, "dalor")
+		map[string]string{"ODEA_SESSION_ID": "52"}, "dalor")
 	if i.SessionID != 61 || len(i.Notes) != 2 ||
 		i.Notes[0] != "-s dalor ignored: this shell belongs to session \"ralab\"" ||
-		i.Notes[1] != "variable AGORA_SESSION_ID=52 stale, ignored" {
+		i.Notes[1] != "variable ODEA_SESSION_ID=52 stale, ignored" {
 		t.Errorf("%+v", i)
 	}
 	// proof by the negative: an undeclared session does not borrow the
 	// inherited variable
 	_, err = Pick([]int{4242, 3000, 1000}, map[int][2]string{3000: {"claude-code", "cle-off"}, 1000: {"claude-code", "cle-61"}},
-		s, testTools, map[string]string{"AGORA_SESSION_ID": "61", "CLAUDE_CODE_SESSION_ID": "cle-61"}, "")
+		s, testTools, map[string]string{"ODEA_SESSION_ID": "61", "CLAUDE_CODE_SESSION_ID": "cle-61"}, "")
 	var rl *LocalRefusal
 	if !errors.As(err, &rl) || rl.Code != "undeclared_session" || !strings.Contains(rl.Line(), "3000") {
 		t.Errorf("%v", err)
@@ -94,11 +94,11 @@ func TestPickVariables(t *testing.T) {
 		expected int64
 		detail   string
 	}{
-		{map[string]string{"AGORA_SESSION_ID": "52"}, "", 52, "AGORA_SESSION_ID"},
-		{map[string]string{"AGORA_SESSION_CODE": "dalor"}, "", 52, "AGORA_SESSION_CODE"},
-		{map[string]string{"CLAUDE_CODE_SESSION_ID": "cle-61", "AGORA_SESSION_ID": "52"}, "", 61, "CLAUDE_CODE_SESSION_ID"},
+		{map[string]string{"ODEA_SESSION_ID": "52"}, "", 52, "ODEA_SESSION_ID"},
+		{map[string]string{"ODEA_SESSION_CODE": "dalor"}, "", 52, "ODEA_SESSION_CODE"},
+		{map[string]string{"CLAUDE_CODE_SESSION_ID": "cle-61", "ODEA_SESSION_ID": "52"}, "", 61, "CLAUDE_CODE_SESSION_ID"},
 		{map[string]string{"ZCODE_SESSION_ID": "sess_abc"}, "", 9, "ZCODE_SESSION_ID"},
-		{map[string]string{"AGORA_SESSION_ID": "52"}, "bivok", 70, "-s"},
+		{map[string]string{"ODEA_SESSION_ID": "52"}, "bivok", 70, "-s"},
 		{nil, "61", 61, "-s"},
 	}
 	for _, c := range cases {
@@ -110,7 +110,7 @@ func TestPickVariables(t *testing.T) {
 	for _, c := range []struct {
 		indices  map[string]string
 		explicit string
-	}{{nil, ""}, {map[string]string{"AGORA_SESSION_ID": "999"}, ""},
+	}{{nil, ""}, {map[string]string{"ODEA_SESSION_ID": "999"}, ""},
 		{map[string]string{"CLAUDE_CODE_SESSION_ID": "cle-d-ailleurs"}, ""}, {nil, "zzzzz"}} {
 		_, err := Pick([]int{4242}, nil, s, testTools, c.indices, c.explicit)
 		var rl *LocalRefusal
@@ -121,7 +121,7 @@ func TestPickVariables(t *testing.T) {
 }
 
 // The Codex daemon carries every session and sets CODEX_THREAD_ID in the
-// environment of the commands of each, while the AGORA_SESSION_* it was
+// environment of the commands of each, while the ODEA_SESSION_* it was
 // started with reach all of them: the thread is tried first, so a shell speaks
 // for its own session. -s <code> still designates a session explicitly, and a
 // thread nobody declared is refused.
@@ -133,7 +133,7 @@ func TestPickCodexThreadPrevailsOverInheritedSession(t *testing.T) {
 	// the registry order of outils.All: Claude Code, ZCode, then Codex
 	registry := append(append([]contract.Tool{}, testTools...), hintTool{"codex", []string{"CODEX_THREAD_ID"}, true})
 
-	i, err := Pick([]int{4242, 4241}, nil, s, registry, map[string]string{"CODEX_THREAD_ID": one, "AGORA_SESSION_ID": "32"}, "")
+	i, err := Pick([]int{4242, 4241}, nil, s, registry, map[string]string{"CODEX_THREAD_ID": one, "ODEA_SESSION_ID": "32"}, "")
 	if err != nil || i.SessionID != 31 || i.Source != "variable" || i.Detail != "CODEX_THREAD_ID" {
 		t.Fatalf("the thread must prevail over the inherited session: %+v %v", i, err)
 	}

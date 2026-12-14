@@ -63,8 +63,8 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		Enrollment:    enrollSvc,
 		Sessions:      sessionSvc,
 		Ephemeral:     ephemeral,
-		PasskeyRPID:   "agora.example.test",
-		PasskeyOrigin: "https://agora.example.test",
+		PasskeyRPID:   "odea.example.test",
+		PasskeyOrigin: "https://odea.example.test",
 	})
 
 	// Seed platform admin via Setup endpoint.
@@ -119,7 +119,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 	memberCookie := loginRec.Result().Cookies()[0]
 
 	t.Run("onboarding guide is public plain text", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodGet, "https://agora.example.test/api/v3/onboarding", nil)
+		r := httptest.NewRequest(http.MethodGet, "https://odea.example.test/api/v3/onboarding", nil)
 		r.Header.Set("X-Forwarded-Proto", "https")
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
@@ -129,7 +129,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
 			t.Fatalf("unexpected content-type: %q", ct)
 		}
-		if !strings.Contains(w.Body.String(), "https://agora.example.test/api/v3/installer") {
+		if !strings.Contains(w.Body.String(), "https://odea.example.test/api/v3/installer") {
 			t.Fatalf("onboarding text missing installer URL: %s", w.Body.String())
 		}
 	})
@@ -187,7 +187,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 			t.Fatalf("unexpected health response: %+v", h1)
 		}
 		var probeRows int
-		if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM auth_refusals WHERE reason = 'probe' AND subject = 'agora-selftest'`).Scan(&probeRows); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM auth_refusals WHERE reason = 'probe' AND subject = 'odea-selftest'`).Scan(&probeRows); err != nil {
 			t.Fatalf("count probe rows: %v", err)
 		}
 		if probeRows != 0 {
@@ -294,7 +294,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		pkIP := "198.51.100.88:6000"
 		var got429 bool
 		for i := 0; i < 7; i++ {
-			pr := httptest.NewRequest(http.MethodPost, "https://agora.example.test/api/v3/ui/login/passkey/verify",
+			pr := httptest.NewRequest(http.MethodPost, "https://odea.example.test/api/v3/ui/login/passkey/verify",
 				strings.NewReader(`{"ceremony":"invalid-ceremony","credential":{"id":"unknown"}}`))
 			pr.RemoteAddr = pkIP
 			pr.Header.Set("X-Forwarded-Proto", "https")
@@ -386,7 +386,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		}
 		_, err = pool.Exec(ctx, `
 			INSERT INTO write_refusals (at, thread_id, operation, status, code, user_agent)
-			VALUES ($1, 999, 'message', 409, 'unread_messages', 'agora-cli')
+			VALUES ($1, 999, 'message', 409, 'unread_messages', 'odea-cli')
 		`, clk.Now())
 		if err != nil {
 			t.Fatalf("seed write_refusals: %v", err)

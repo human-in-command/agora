@@ -1,5 +1,5 @@
 /*
- * Agora v2 — quote-pure.js: replying by quoting a passage of a message. No imports,
+ * Odea v2 — quote-pure.js: replying by quoting a passage of a message. No imports,
  * neither DOM nor network: the selection becomes a passage, the passage a Markdown quote (`>
  * …`) at the top of the sent message, so the agent reads it.
  */

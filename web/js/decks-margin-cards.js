@@ -1,5 +1,5 @@
 /*
- * Agora v2 — decks-margin-cards.js: margin remark cards, version-change diff
+ * Odea v2 — decks-margin-cards.js: margin remark cards, version-change diff
  * strip, inline reply composer, resolve/reopen controls, and new-passage remark
  * composer extracted from decks-margin.js.
  */

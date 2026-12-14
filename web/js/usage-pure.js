@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, usage-pure.js: the pure part of the Consumption
+ * Odea v2 — the user's interface, usage-pure.js: the pure part of the Consumption
  * screen (a separate menu, no longer a toggle of the Sessions view). ES module without DOM
  * access, tested by tests/front/consommation-149.test.mjs.
  */

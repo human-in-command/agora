@@ -1,10 +1,10 @@
 // Package update carries the autonomous update of the binary: the manifest, the
 // verification of the ed25519 signature (embedded public key), the download,
-// the trial (`agora.nouveau version --verifier`), the atomic replacement
-// (`agora` → `agora.precedent`, `agora.nouveau` → `agora`) and the rollback
+// the trial (`odea.nouveau version --verifier`), the atomic replacement
+// (`odea` → `odea.precedent`, `odea.nouveau` → `odea`) and the rollback
 // if the new version does not start.
 //
-// The signed bytes, identical to those of `tools/agora-publier`:
+// The signed bytes, identical to those of `tools/odea-publier`:
 //
 //	"agora-poste\n<version>\n<cible>\n<sha256>\n"
 package update
@@ -35,7 +35,7 @@ import (
 
 // embeddedKeys: publication public keys embedded in the source (raw
 // ed25519, 32 bytes, base64). Empty in the generic repository: each instance
-// passes its public key at enrollment (TOFU in `~/.agora/config.json`, field
+// passes its public key at enrollment (TOFU in `~/.odea/config.json`, field
 // `cle_publication`), and a dedicated build can always inject keys through
 // `-ldflags -X …/update.ExtraKeys=<b64>`.
 var embeddedKeys = []string{}
@@ -82,7 +82,7 @@ func KeysWith(extraOnes ...string) map[string]ed25519.PublicKey {
 }
 
 // KeysFromConfig: keys known by the binary PLUS `cle_publication` and
-// `cles_publication` pinned in `~/.agora/config.json`.
+// `cles_publication` pinned in `~/.odea/config.json`.
 func KeysFromConfig(configPath string) map[string]ed25519.PublicKey {
 	var extra []string
 	if configPath != "" {
@@ -197,7 +197,7 @@ type Manifest struct {
 // ErrNoVersion: nothing is published (404).
 var ErrNoVersion = errors.New("no machine client version published")
 
-// ReadManifest: Agora's manifest. The machine's token ("": none) tells Agora
+// ReadManifest: Odea's manifest. The machine's token ("": none) tells Odea
 // whether a version published for some machines first is for this one.
 func ReadManifest(agoraURL, token string) (*Manifest, error) {
 	var headers map[string]string
@@ -207,7 +207,7 @@ func ReadManifest(agoraURL, token string) (*Manifest, error) {
 	status, raw, err := api.Request("GET", strings.TrimRight(agoraURL, "/")+"/api/v3/onboarding/agora/versions",
 		nil, headers, 30*time.Second, nil)
 	if err != nil {
-		return nil, fmt.Errorf("Agora unreachable (%v)", err)
+		return nil, fmt.Errorf("odea unreachable (%w)", err)
 	}
 	if status == http.StatusNotFound {
 		return nil, ErrNoVersion
@@ -438,7 +438,7 @@ func download(url, dest string, size int64, sha string) error {
 	return os.Chmod(dest, 0o755)
 }
 
-// RollBack: puts `agora.precedent` back in place of `agora`, and refuses the
+// RollBack: puts `odea.precedent` back in place of `odea`, and refuses the
 // tried version until a later one.
 func RollBack(ch state.Paths) (string, error) {
 	e := Read(ch.Update)
@@ -459,7 +459,7 @@ func RollBack(ch state.Paths) (string, error) {
 	return trial, Write(ch.Update, e)
 }
 
-// MarkReady: the version on trial has started (socket open, Agora
+// MarkReady: the version on trial has started (socket open, Odea
 // reached); the trial is over.
 func MarkReady(ch state.Paths) error {
 	e := Read(ch.Update)

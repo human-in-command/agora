@@ -74,13 +74,13 @@ cas('les anciennes adresses de Projets mènent à /projects', () => {
 });
 
 cas('lien interne : même origine, chemin d’écran seulement', () => {
-  const o = 'https://agora.example.com';
+  const o = 'https://odea.example.com';
   assert.equal(C.innerPath(o + '/threads/3', o), '/threads/3');
   assert.equal(C.innerPath(o + '/', o), '/');
   assert.equal(C.innerPath(o + '/sessions/machine/x?y=1#z', o), '/sessions/machine/x?y=1#z');
   assert.equal(C.innerPath('https://ailleurs.org/fils/3', o), null);
   for (const p of [
-    '/api/threads', '/api', '/v2/threads/3/pieces/1', '/static/agora.css', '/sw.js', '/docs',
+    '/api/threads', '/api', '/v2/threads/3/pieces/1', '/static/odea.css', '/sw.js', '/docs',
     '/guest', '/guest/abc', '/passerelle', '/passerelle/abc', '/gateway', '/gateway/1',
     '/healthz', '/readyz', '/metrics',
   ])

@@ -122,22 +122,22 @@ func ValidateWarmHibernateSettingsUpdate(idleMinutes, contextMin, fallbackReques
 // WarmHibernateCandidate describes the observable state of a live session
 // evaluated for warm hibernation.
 type WarmHibernateCandidate struct {
-	SessionID              int64
-	SessionEnded           bool
-	AutoSuccessorExcluded  bool
-	LaunchedByAgora        bool
-	HasActiveHandoff       bool
-	AlreadyRelayed         bool
+	SessionID                int64
+	SessionEnded             bool
+	AutoSuccessorExcluded    bool
+	LaunchedByAgora          bool
+	HasActiveHandoff         bool
+	AlreadyRelayed           bool
 	HasPendingTerminate      bool
 	HasOpenThread            bool
 	InTurn                   bool
 	AbandonedHibernateCount  int
 	LastAbandonedHibernateAt *time.Time
 	LastActivityAt           time.Time
-	MetricNature           string // "fill", "cumulative", or ""
-	ContextUsed            *int
-	TokensRequestCount     *int
-	ActivityCumulativeToks int64 // SUM(input_tokens + output_tokens + cache_write_tokens) since started_at
+	MetricNature             string // "fill", "cumulative", or ""
+	ContextUsed              *int
+	TokensRequestCount       *int
+	ActivityCumulativeToks   int64 // SUM(input_tokens + output_tokens + cache_write_tokens) since started_at
 }
 
 // WarmHibernateDecision is the pure result of evaluating a session for warm

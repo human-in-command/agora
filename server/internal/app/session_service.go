@@ -635,7 +635,7 @@ type CapabilityDefinition struct {
 var capabilityCatalog = []CapabilityDefinition{
 	{
 		ID:     "agora/session.wake.push",
-		Label:  "be woken while idle by Agora",
+		Label:  "be woken while idle by Odea",
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.livrer",
@@ -677,14 +677,14 @@ var capabilityCatalog = []CapabilityDefinition{
 	},
 	{
 		ID:     "agora/session.permission.answer",
-		Label:  "receive permission answers from Agora",
+		Label:  "receive permission answers from Odea",
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.repondre_permission",
 	},
 	{
 		ID:     "agora/session.compact.trigger",
-		Label:  "compact on request from Agora",
+		Label:  "compact on request from Odea",
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.compacter",
@@ -698,7 +698,7 @@ var capabilityCatalog = []CapabilityDefinition{
 	},
 	{
 		ID:     "agora/session.terminate",
-		Label:  "terminate a session spawned by Agora",
+		Label:  "terminate a session spawned by Odea",
 		Level:  "tool",
 		Scope:  "installation",
 		Method: "AdaptateurOutil.terminer",

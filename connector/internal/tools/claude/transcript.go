@@ -302,7 +302,7 @@ func (c *Claude) transcript(s *contract.LocalSession) string {
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }
 
-// ISODate: an instant in ISO 8601 UTC, the form Agora reads back (the fallback
+// ISODate: an instant in ISO 8601 UTC, the form Odea reads back (the fallback
 // for a transcript without a timestamp: its modification date).
 func ISODate(t time.Time) string {
 	return t.UTC().Format("2006-01-02T15:04:05.000000Z")

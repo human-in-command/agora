@@ -1,5 +1,5 @@
 /* Quick sketch board built into a thread's input. Colours exclusively
-   through the tokens of agora.css (theme.test.mjs). */
+   through the tokens of odea.css (theme.test.mjs). */
 
 .cmp-sketch.actif {
   border-color: rgba(var(--accent-rgb), .6);
@@ -219,7 +219,7 @@
   box-shadow: 0 6px 18px rgba(var(--shadow-rgb), .45);
 }
 
-/* By finger, iOS zooms in below 16 px (agora.css holds every entry field to
+/* By finger, iOS zooms in below 16 px (odea.css holds every entry field to
    16 px on touch screens). */
 @media (pointer: coarse) {
   .sk-input-txt { font-size: 16px; }

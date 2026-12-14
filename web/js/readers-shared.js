@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, readers-shared.js:
+ * Odea v2 — the user's interface, readers-shared.js:
  * vendored library lazy loaders (PDF.js, Mammoth, SheetJS, JSZip, Highlight.js), base64 and
  * MIME helpers, strict DOM HTML sanitizer (`buildDomClean`), and Markdown renderer wiring
  * shared across the attachment reader modules (`readers.js`, `readers-office.js`,

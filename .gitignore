@@ -23,7 +23,7 @@ CLAUDE.local.md
 /*.png
 
 # Local-only artifacts & private config
-agora.yaml
+odea.yaml
 annuaire.yaml
 .worktrees/
 go.work.sum

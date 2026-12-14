@@ -110,7 +110,7 @@ func startThatHolds(text string, n int, goos string) string {
 func cleanPrompt(text string) string {
 	t := strings.ReplaceAll(text, "\x00", "")
 	if strings.TrimSpace(t) == "" {
-		t = "Session opened from Agora."
+		t = "Session opened from Odea."
 	}
 	if strings.HasPrefix(strings.TrimSpace(t), "-") {
 		t = "Instruction: " + t
@@ -412,7 +412,7 @@ func (r Result) DailyQuotaSpent() bool {
 	return strings.Contains(s, "per-day") || strings.Contains(s, "per day") || strings.Contains(s, "daily")
 }
 
-// QuotaWindow (pure): maps a quota or credit refusal to the Agora
+// QuotaWindow (pure): maps a quota or credit refusal to the Odea
 // (window, resumed, report) reported via OnPlanExhausted. A busy model upstream
 // is still excluded.
 func (r Result) QuotaWindow(now time.Time) (window string, resumed time.Time, report bool) {

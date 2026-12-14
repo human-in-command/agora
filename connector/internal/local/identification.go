@@ -101,14 +101,14 @@ func UndeclaredRemedy(tool string, tools []contract.Tool) string {
 		}
 	}
 	return `declare it from this shell by replaying the startup hook: echo "{\"session_id\":\"` + key +
-		`\"}" | agora shim ` + short + ` demarrer (outside a repository, it is declared with AGORA_REPO=aucun, ` +
-		`the default; after agora off, agora on first); a shim that declares nothing says why ` +
-		`in ~/.agora/logs/agora.log ("hook ignored: …")`
+		`\"}" | odea shim ` + short + ` demarrer (outside a repository, it is declared with ODEA_REPO=aucun, ` +
+		`the default; after odea off, odea on first); a shim that declares nothing says why ` +
+		`in ~/.odea/logs/odea.log ("hook ignored: …")`
 }
 
 // NoSession: what to do, without a recognized session.
-const NoSession = "agora -s <code> <command> (the code of your session is at the head of its " +
-	"welcome sheet); without an Agora session, nothing to do"
+const NoSession = "odea -s <code> <command> (the code of your session is at the head of its " +
+	"welcome sheet); without an Odea session, nothing to do"
 
 func multiSessionTool(tool string, tools []contract.Tool) bool {
 	for _, o := range tools {
@@ -191,11 +191,11 @@ func identOf(s *pyjson.Object, source, detail string, notes []string) *Identific
 }
 
 // Pick follows `choisir` (pure): ancestry is authoritative; otherwise
-// `-s`, the tool's key, then AGORA_SESSION_ID and AGORA_SESSION_CODE;
+// `-s`, the tool's key, then ODEA_SESSION_ID and ODEA_SESSION_CODE;
 // otherwise refusal. `explicite`: "" for None. `tools`: for the variables
 // specific to each tool (contract.IdentificationHints —
 // CLAUDE_CODE_SESSION_ID, ZCODE_SESSION_ID…), tried in registry order,
-// between `-s` and AGORA_SESSION_ID/CODE.
+// between `-s` and ODEA_SESSION_ID/CODE.
 func Pick(asc []int, process map[int][2]string, sessions []*pyjson.Object,
 	tools []contract.Tool, indices map[string]string, explicit string) (*Identification, error) {
 	var opened []*pyjson.Object
@@ -248,7 +248,7 @@ func Pick(asc []int, process map[int][2]string, sessions []*pyjson.Object,
 				}
 				return nil, &LocalRefusal{"undeclared_session",
 					fmt.Sprintf("this shell belongs to a session%s (process %d) "+
-						"that is not declared on Agora (AGORA_OFF, agora off, startup hook "+
+						"that is not declared on Odea (ODEA_OFF, odea off, startup hook "+
 						"ignored, or declaration failed)", who, pid),
 					UndeclaredRemedy(tool, tools)}
 			}
@@ -266,7 +266,7 @@ func Pick(asc []int, process map[int][2]string, sessions []*pyjson.Object,
 		if explicit != "" && !designates(found, explicit) {
 			notes = append(notes, "-s "+explicit+" ignored: this shell belongs to session "+nameOf(found))
 		}
-		for _, v := range []string{"AGORA_SESSION_ID", "AGORA_SESSION_CODE"} {
+		for _, v := range []string{"ODEA_SESSION_ID", "ODEA_SESSION_CODE"} {
 			if x := indices[v]; x != "" && !designates(found, x) {
 				notes = append(notes, "variable "+v+"="+x+" stale, ignored")
 				break
@@ -295,11 +295,11 @@ func Pick(asc []int, process map[int][2]string, sessions []*pyjson.Object,
 		}
 	}
 	trials = append(trials,
-		trial{"variable AGORA_SESSION_ID", indices["AGORA_SESSION_ID"], func(s *pyjson.Object) bool {
-			return designates(s, indices["AGORA_SESSION_ID"])
+		trial{"variable ODEA_SESSION_ID", indices["ODEA_SESSION_ID"], func(s *pyjson.Object) bool {
+			return designates(s, indices["ODEA_SESSION_ID"])
 		}},
-		trial{"variable AGORA_SESSION_CODE", indices["AGORA_SESSION_CODE"], func(s *pyjson.Object) bool {
-			return designates(s, indices["AGORA_SESSION_CODE"])
+		trial{"variable ODEA_SESSION_CODE", indices["ODEA_SESSION_CODE"], func(s *pyjson.Object) bool {
+			return designates(s, indices["ODEA_SESSION_CODE"])
 		}},
 	)
 	for _, e := range trials {
@@ -320,7 +320,7 @@ func Pick(asc []int, process map[int][2]string, sessions []*pyjson.Object,
 		}
 	}
 	return nil, &LocalRefusal{"unknown_session",
-		"this shell belongs to no Agora session of this machine (no session " +
+		"this shell belongs to no Odea session of this machine (no session " +
 			"process among its ancestors, no session variable)",
 		NoSession}
 }

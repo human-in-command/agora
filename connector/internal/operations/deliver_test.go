@@ -55,7 +55,7 @@ func TestSpawnOutputSchemaInlineAndFile(t *testing.T) {
 	if !ok || osMap["type"] != "object" {
 		t.Fatalf("expected output_schema object in body, got %#v", rec.Body["output_schema"])
 	}
-	if !strings.Contains(s(r.Get("output")), "agora deliver") {
+	if !strings.Contains(s(r.Get("output")), "odea deliver") {
 		t.Fatalf("expected ephemeral task worker hint in spawn output, got: %s", r.Get("output"))
 	}
 
@@ -279,7 +279,7 @@ func TestHelpDocumentsOutputSchemaAndDeliver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"agora deliver", "--json <payload>", "--blocked <reason>"} {
+	for _, want := range []string{"odea deliver", "--json <payload>", "--blocked <reason>"} {
 		if !strings.Contains(deliverHelp, want) {
 			t.Errorf("deliver help missing %q:\n%s", want, deliverHelp)
 		}
@@ -291,7 +291,7 @@ func TestHelpDocumentsOutputSchemaAndDeliver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(generalHelp, "agora deliver") {
-		t.Errorf("general help missing agora deliver:\n%s", generalHelp)
+	if !strings.Contains(generalHelp, "odea deliver") {
+		t.Errorf("general help missing odea deliver:\n%s", generalHelp)
 	}
 }

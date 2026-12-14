@@ -81,7 +81,7 @@ func TestTooLongMessageCutWithItsNumber(t *testing.T) {
 		t.Fatalf("coupé dans la place : %d", len(x))
 	}
 	guard := len([]rune(x[:strings.LastIndex(x, "\n[…")]))
-	want := fmt.Sprintf("\n[… msg 101 truncated at %d of 150000 chars: `agora read 100 --since 100 -n 1`]", guard)
+	want := fmt.Sprintf("\n[… msg 101 truncated at %d of 150000 chars: `odea read 100 --since 100 -n 1`]", guard)
 	if !strings.HasSuffix(x, want) {
 		t.Fatalf("la marque : %q", x[len(x)-120:])
 	}
@@ -90,7 +90,7 @@ func TestTooLongMessageCutWithItsNumber(t *testing.T) {
 	}
 	// Without a known thread: the generic command, the number always.
 	e := cutMessage(entry{id: "7", text: strings.Repeat("é", 300)}, 200, "linux")
-	if len(e.text) > 200 || !strings.Contains(e.text, "[… msg 7 truncated at ") || !strings.Contains(e.text, "agora read <thread>") {
+	if len(e.text) > 200 || !strings.Contains(e.text, "[… msg 7 truncated at ") || !strings.Contains(e.text, "odea read <thread>") {
 		t.Fatalf("%q", e.text)
 	}
 }
@@ -99,7 +99,7 @@ func TestFirstPromptWithoutRoom(t *testing.T) {
 	// The short welcome sheet itself overflows: one line in its place, the brief fits.
 	x, n := firstPrompt("ident\n"+strings.Repeat("f", 130_000), func() string { return strings.Repeat("c", 125_000) },
 		"Brief court.", resendBrief(100, 0), "linux")
-	if len(x) > 120_000 || !strings.HasPrefix(x, "ident\nAgora — welcome sheet too long") || !strings.Contains(x, "Brief court.") ||
+	if len(x) > 120_000 || !strings.HasPrefix(x, "ident\nOdea — welcome sheet too long") || !strings.Contains(x, "Brief court.") ||
 		!strings.Contains(n, "one-line fallback instead of sheet") {
 		t.Fatalf("%d : %q / %s", len(x), x[:80], n)
 	}

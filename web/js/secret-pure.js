@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, secret-pure.js:
+ * Odea v2 — the user's interface, secret-pure.js:
  * a secret entrusted to the agents of a thread (the user's choice): what sending refuses
  * before leaving, and the state shown under the message ("delivered to N sessions, erased",
  * "waiting for delivery"). The interface never displays the secret: the server returns it

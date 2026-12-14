@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, network-waves.js:
+ * Odea v2 — the user's interface, network-waves.js:
  * the waves at the foot of the sessions of the Network view (their level), all drawn in a
  * single call: one flat square per session, on which the shader traces 0 to 4 waves. Their
  * drawing (shape, stroke, dashes, fill) comes from the theme, `paletteScene().wave`; what

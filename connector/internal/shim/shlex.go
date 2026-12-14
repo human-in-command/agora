@@ -1,7 +1,7 @@
 package shim
 
 // The `shlex`-like tokenizer (extracted from bash.go, generic — neither Bash
-// nor Agora — and already delimited by its own section comment).
+// nor Odea — and already delimited by its own section comment).
 // `AgoraInvocations` (invocations.go) uses it to cut a command line into
 // words.
 

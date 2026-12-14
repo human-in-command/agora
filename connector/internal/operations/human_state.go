@@ -1,5 +1,5 @@
 // The human's reading state: what agents read of their list in `agora
-// documents`, `agora document` and the review decks.
+// documents`, `odea document` and the review decks.
 package operations
 
 import (

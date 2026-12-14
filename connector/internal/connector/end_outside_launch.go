@@ -1,7 +1,7 @@
 package connector
 
 // agora/session.terminate for a session this machine did not spawn —
-// contract in Agora's README (spawn and terminate section, termination
+// contract in Odea's README (spawn and terminate section, termination
 // outside spawn): `parameters` = {mode: "outside_launch", via: key|pid,
 // tool, session_id, code, session_key, pid, cwd}.
 

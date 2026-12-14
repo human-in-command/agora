@@ -1,5 +1,5 @@
 /*
- * Agora v2 — decks-screen-mobile.js: mobile single-card deck rendering, end-of-pile
+ * Odea v2 — decks-screen-mobile.js: mobile single-card deck rendering, end-of-pile
  * screen, discussion bottom sheet, and block chip/navigation helpers extracted from
  * decks-screen.js.
  */

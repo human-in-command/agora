@@ -22,7 +22,7 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		t.Parallel()
 		handler := httpapi.NewRouter(httpapi.Dependencies{})
 
-		req := httptest.NewRequest(http.MethodGet, "https://agora.example.com/api/v3/onboarding/agora/versions", nil)
+		req := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/versions", nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
@@ -46,7 +46,7 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		}
 		handler := httpapi.NewRouter(httpapi.Dependencies{BinariesDir: dir})
 
-		req := httptest.NewRequest(http.MethodGet, "https://agora.example.com/api/v3/onboarding/agora/versions", nil)
+		req := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/versions", nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
@@ -71,17 +71,17 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 			t.Fatalf("mkdir version dir: %v", err)
 		}
 
-		linuxBin := []byte("#!/bin/sh\necho agora-linux-amd64\n")
+		linuxBin := []byte("#!/bin/sh\necho odea-linux-amd64\n")
 		linuxSum := sha256.Sum256(linuxBin)
 		linuxHex := hex.EncodeToString(linuxSum[:])
-		if err := os.WriteFile(filepath.Join(versionDir, "agora-linux-amd64"), linuxBin, 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(versionDir, "odea-linux-amd64"), linuxBin, 0o755); err != nil {
 			t.Fatalf("write linux binary: %v", err)
 		}
 
-		winBin := []byte("MZ-agora-windows-amd64")
+		winBin := []byte("MZ-odea-windows-amd64")
 		winSum := sha256.Sum256(winBin)
 		winHex := hex.EncodeToString(winSum[:])
-		if err := os.WriteFile(filepath.Join(versionDir, "agora-windows-amd64.exe"), winBin, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(versionDir, "odea-windows-amd64.exe"), winBin, 0o644); err != nil {
 			t.Fatalf("write windows binary: %v", err)
 		}
 
@@ -100,13 +100,13 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 			"machines":     []string{"workstation"},
 			"cibles": map[string]any{
 				"linux-amd64": map[string]any{
-					"fichier":   "agora-linux-amd64",
+					"fichier":   "odea-linux-amd64",
 					"sha256":    linuxHex,
 					"taille":    len(linuxBin),
 					"signature": "c2lnbmF0dXJl",
 				},
 				"windows-amd64": map[string]any{
-					"fichier":   "agora-windows-amd64.exe",
+					"fichier":   "odea-windows-amd64.exe",
 					"sha256":    winHex,
 					"taille":    len(winBin),
 					"signature": "d2luc2ln",
@@ -127,7 +127,7 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		handler := httpapi.NewRouter(httpapi.Dependencies{BinariesDir: dir})
 
 		// 1. Public access without any token.
-		req := httptest.NewRequest(http.MethodGet, "https://agora.example.com/api/v3/onboarding/agora/versions", nil)
+		req := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/versions", nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -148,7 +148,7 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 			t.Fatalf("missing targets map: %+v", out)
 		}
 		linuxTarget := targets["linux-amd64"].(map[string]any)
-		wantURL := "https://agora.example.com/api/v3/onboarding/agora/1.4.2/linux-amd64"
+		wantURL := "https://odea.example.com/api/v3/onboarding/agora/1.4.2/linux-amd64"
 		if linuxTarget["url"] != wantURL {
 			t.Fatalf("linux url = %v, want %s", linuxTarget["url"], wantURL)
 		}
@@ -156,8 +156,8 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 			t.Fatalf("linux sha256 = %v, want %s", linuxTarget["sha256"], linuxHex)
 		}
 
-		// 2. Also succeeds when an X-Agora-Token header is attached (as `agora machines` does).
-		reqAuth := httptest.NewRequest(http.MethodGet, "https://agora.example.com/api/v3/onboarding/agora/versions", nil)
+		// 2. Also succeeds when an X-Agora-Token header is attached (as `odea machines` does).
+		reqAuth := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/versions", nil)
 		reqAuth.Header.Set("X-Agora-Token", "some-machine-token")
 		reqAuth.Header.Set("X-Agora-Session", "sess-code")
 		recAuth := httptest.NewRecorder()
@@ -167,7 +167,7 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		}
 
 		// 3. Binary download by {version}/{target}.
-		binReq := httptest.NewRequest(http.MethodGet, "https://agora.example.com/api/v3/onboarding/agora/1.4.2/linux-amd64", nil)
+		binReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/1.4.2/linux-amd64", nil)
 		binRec := httptest.NewRecorder()
 		handler.ServeHTTP(binRec, binReq)
 		if binRec.Code != http.StatusOK {
@@ -181,7 +181,7 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		}
 
 		// 4. Binary download via /downloads/{filename}.
-		dlReq := httptest.NewRequest(http.MethodGet, "https://agora.example.com/api/v3/onboarding/agora/downloads/agora-windows-amd64.exe", nil)
+		dlReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/downloads/odea-windows-amd64.exe", nil)
 		dlRec := httptest.NewRecorder()
 		handler.ServeHTTP(dlRec, dlReq)
 		if dlRec.Code != http.StatusOK {
@@ -192,7 +192,7 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		}
 
 		// 5. Unknown target returns 404 unknown_binary.
-		badReq := httptest.NewRequest(http.MethodGet, "https://agora.example.com/api/v3/onboarding/agora/1.4.2/freebsd-amd64", nil)
+		badReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/1.4.2/freebsd-amd64", nil)
 		badRec := httptest.NewRecorder()
 		handler.ServeHTTP(badRec, badReq)
 		if badRec.Code != http.StatusNotFound {
@@ -200,10 +200,10 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		}
 
 		// 6. Corrupted binary (size mismatch) returns 503 corrupt_binary.
-		if err := os.WriteFile(filepath.Join(versionDir, "agora-linux-amd64"), []byte("truncated"), 0o755); err != nil {
+		if err := os.WriteFile(filepath.Join(versionDir, "odea-linux-amd64"), []byte("truncated"), 0o755); err != nil {
 			t.Fatalf("corrupt binary: %v", err)
 		}
-		corruptReq := httptest.NewRequest(http.MethodGet, "https://agora.example.com/api/v3/onboarding/agora/1.4.2/linux-amd64", nil)
+		corruptReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/1.4.2/linux-amd64", nil)
 		corruptRec := httptest.NewRecorder()
 		handler.ServeHTTP(corruptRec, corruptReq)
 		if corruptRec.Code != http.StatusServiceUnavailable {
@@ -211,7 +211,7 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		}
 
 		// 7. Installer scripts (unix and windows).
-		unixReq := httptest.NewRequest(http.MethodGet, "https://agora.example.com/api/v3/installer", nil)
+		unixReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/installer", nil)
 		unixRec := httptest.NewRecorder()
 		handler.ServeHTTP(unixRec, unixReq)
 		if unixRec.Code != http.StatusOK || !strings.Contains(unixRec.Body.String(), linuxHex) {
@@ -221,14 +221,14 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 			t.Fatalf("installer Cache-Control = %q, want no-store", unixRec.Header().Get("Cache-Control"))
 		}
 
-		winReq := httptest.NewRequest(http.MethodGet, "https://agora.example.com/api/v3/installer?os=windows", nil)
+		winReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/installer?os=windows", nil)
 		winRec := httptest.NewRecorder()
 		handler.ServeHTTP(winRec, winReq)
 		if winRec.Code != http.StatusOK || !strings.Contains(winRec.Body.String(), winHex) {
 			t.Fatalf("windows installer status=%d body=%s", winRec.Code, winRec.Body.String())
 		}
 
-		badOSReq := httptest.NewRequest(http.MethodGet, "https://agora.example.com/api/v3/installer?os=plan9", nil)
+		badOSReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/installer?os=plan9", nil)
 		badOSRec := httptest.NewRecorder()
 		handler.ServeHTTP(badOSRec, badOSReq)
 		if badOSRec.Code != http.StatusUnprocessableEntity {
@@ -247,17 +247,17 @@ func TestSelfUpdateInterfaceNeverBreaks(t *testing.T) {
 	if err := os.MkdirAll(versionDir, 0o755); err != nil {
 		t.Fatalf("mkdir version dir: %v", err)
 	}
-	bin := []byte("agora-linux-amd64")
+	bin := []byte("odea-linux-amd64")
 	sum := sha256.Sum256(bin)
 	sha := hex.EncodeToString(sum[:])
-	if err := os.WriteFile(filepath.Join(versionDir, "agora-linux-amd64"), bin, 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(versionDir, "odea-linux-amd64"), bin, 0o755); err != nil {
 		t.Fatalf("write binary: %v", err)
 	}
 	raw, err := json.Marshal(map[string]any{
 		"format": 1, "version": "1.4.2", "published_at": "2026-12-01T10:00:00Z", "key_id": "0123456789abcdef",
 		"machines": []string{"workstation"},
 		"targets": map[string]any{"linux-amd64": map[string]any{
-			"file": "agora-linux-amd64", "sha256": sha, "size": len(bin), "signature": "c2lnbmF0dXJl"}},
+			"file": "odea-linux-amd64", "sha256": sha, "size": len(bin), "signature": "c2lnbmF0dXJl"}},
 	})
 	if err != nil {
 		t.Fatalf("marshal manifest: %v", err)
@@ -278,7 +278,7 @@ func TestSelfUpdateInterfaceNeverBreaks(t *testing.T) {
 		{"/v2/onboarding/agora/versions", "publie_le", "cle", "cibles", "taille"},
 		{"/api/v3/onboarding/agora/versions", "published_at", "key_id", "targets", "size"},
 	} {
-		rec := get("https://agora.example.com" + c.path)
+		rec := get("https://odea.example.com" + c.path)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d, want 200 (%s)", c.path, rec.Code, rec.Body.String())
 		}
@@ -308,7 +308,7 @@ func TestSelfUpdateInterfaceNeverBreaks(t *testing.T) {
 
 	// Only the update of /v2 is served.
 	for _, path := range []string{"/v2/poste/configuration", "/v2/poste/sessions", "/v2/onboarding", "/v2/health"} {
-		if rec := get("https://agora.example.com" + path); rec.Code != http.StatusNotFound {
+		if rec := get("https://odea.example.com" + path); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s = %d, want 404", path, rec.Code)
 		}
 	}

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — interface, people.js:
+ * Odea v2 — interface, people.js:
  * the Teams & Organization screen (/teams) and public re-exports for guest arrival.
  *
  * Progressive disclosure layout (3 levels):
@@ -471,6 +471,6 @@ function teamCard(o, team, me, membersMap, guests, iAmGuest) {
 }
 
 // A filter change rereads: the server filters the teams.
-addEventListener('agora:context-filter', () => {
+addEventListener('odea:context-filter', () => {
   if (lastPayload && $('#view-personnes')) loadPeople();
 });

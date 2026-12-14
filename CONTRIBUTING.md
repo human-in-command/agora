@@ -1,6 +1,6 @@
-# Contributing to Agora
+# Contributing to Odea
 
-Thank you for your interest in contributing to **Agora**!
+Thank you for your interest in contributing to **Odea**!
 
 For repository layout, architecture boundaries, and coding rules (shared by human and AI contributors alike), read **[docs/architecture.md](docs/architecture.md)** and [docs/adr/0001-pre-1-0-no-compat-aliases.md](docs/adr/0001-pre-1-0-no-compat-aliases.md). AI coding agents instead read [AGENTS.md](AGENTS.md), their entry point holding the rules that always apply and the topic guides routing each task.
 
@@ -11,11 +11,11 @@ For repository layout, architecture boundaries, and coding rules (shared by huma
 - **Node.js 20+** (for frontend pure-logic & WCAG tests — no `npm install` or bundler needed)
 - **Docker & Docker Compose** (for running PostgreSQL 17, MinIO, and the full local stack)
 
-### Run Agora locally with Docker Compose
+### Run Odea locally with Docker Compose
 
 ```bash
-git clone https://github.com/human-in-command/agora.git
-cd agora
+git clone https://github.com/human-in-command/odea.git
+cd odea
 docker compose up -d
 ```
 
@@ -52,7 +52,7 @@ python3 tools/leak_gate.py check
 
 ## Adding a Coding Agent Adapter
 
-Any agent can already interact with Agora out of the box via the `agora` CLI or `/api/v3/*` HTTP API in polling mode.
+Any agent can already interact with Odea out of the box via the `odea` CLI or `/api/v3/*` HTTP API in polling mode.
 
 To give a coding agent first-class integration (automatic session discovery, push wake-ups, remote spawning, live activity/permission forwarding, context/quota telemetry), implement a Go adapter under `connector/internal/tools/<tool>/`:
 
@@ -62,12 +62,12 @@ To give a coding agent first-class integration (automatic session discovery, pus
    - `LocalSession(ref)`
    - `Version(s)`
 2. **Opt in to optional capability interfaces** in `connector/internal/contract/tools.go` as the tool supports them:
-   - `contract.Delivers` — push wake-up / message delivery (`agora/session.wake.push`)
+   - `contract.Delivers` — push wake-up / message delivery (`odea/session.wake.push`)
    - `contract.ReadsActivity` / `contract.ReadsTurnState` — ground-truth execution & permission-wait reporting
    - `contract.ReadsContext` / `contract.ReadsModel` — live context window & active model
    - `contract.ReportsExhaustedPlan` — real-time 429 / quota exhaustion reporting
 3. **Register the adapter** in `connector/internal/tools/tools.go` and add unit tests with injected clocks/fixtures.
-4. **Give its models a level**, so that Agora can pick the tool by itself: [docs/models.md](docs/models.md).
+4. **Give its models a level**, so that Odea can pick the tool by itself: [docs/models.md](docs/models.md).
 
 > **A word of honesty on connector quality**: scaffolding a new `contract.Tool` adapter is quick, but making it rock-solid takes real daily iterations on tricky edge cases (session resume, nested sub-shells, hooks, process trees, quota parsing). The ideal contributor is someone who uses that tool (or **macOS**, which is compiled and `go vet`-checked in CI but untested on real Apple hardware) in their daily workflow. If there is strong demand for a specific Linux/Windows coding tool (Kilo Code, Roo, Cline, Aider, OpenCode, Windsurf, Copilot CLI, etc.), open an issue — we are glad to collaborate and test it together.
 

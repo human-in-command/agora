@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, one-to-one-thread-pure.js:
+ * Odea v2 — the user's interface, one-to-one-thread-pure.js:
  * the 1-1 thread between liaisons: opened when an announcement is taken, hidden from the
  * rest of the team (`team_visibility: participants`), visible to both owners (rule 12). Also
  * the pure logic of the open thread (chronological order, scrolling, initials).
@@ -82,7 +82,7 @@ export function topAfterAppend(top, totalBefore, totalAfter) {
 
 /**
  * The initials of a name, for an author's badge: two letters at most, of its first two words
- * ("Expert UX UI Agora" → "EU"), or the first two of a single word ("nexus" → "NE").
+ * ("Expert UX UI Odea" → "EU"), or the first two of a single word ("nexus" → "NE").
  */
 /**
  * "2 nouveaux messages": the marker of what arrived while reading higher up.

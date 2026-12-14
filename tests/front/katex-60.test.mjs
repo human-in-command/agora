@@ -137,7 +137,7 @@ function mondeNeuf() {
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
   // The start of app.js (start()) waits for /api/ui/session: a fetch that never answers
   // — the boot stops there, without any side effect.
-  globalThis.location = { hash: '', pathname: '/', href: 'http://agora.test/' };
+  globalThis.location = { hash: '', pathname: '/', href: 'http://odea.test/' };
   globalThis.history = { replaceState() {}, pushState() {} };
   globalThis.fetch = () => new Promise(() => {});
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };

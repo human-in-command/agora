@@ -18,7 +18,7 @@
 //     deliberate decision, the simplest first, as close as possible to Claude;
 //     guard rails will come if a problem is proven.
 //   - Finish: the session closed in its engine, the conversation marked ended
-//     (Agora closes it on the "fait" response).
+//     (Odea closes it on the "fait" response).
 //
 // Conversations opened by the user in the desktop application do not change: they
 // are not in the table of spawned ones.
@@ -54,7 +54,7 @@ const (
 	promptMax           = 100 * 1024           // a command line argument stays under 128 KiB
 	failurePause        = 15 * time.Second     // a holding failure: new attempt after this pause
 	forgetAfter         = 7 * 24 * time.Hour
-	resumeHeader        = "Agora messages arrived while you were idle (reply in their thread):"
+	resumeHeader        = "Odea messages arrived while you were idle (reply in their thread):"
 	engineSocketTimeout = 10 * time.Second // the relay socket appears within this delay
 
 	// automatic resume — on a resumable failure (provider stream cut, engine gone in the
@@ -92,7 +92,7 @@ func resumePause(n int) time.Duration {
 var zcodeModes = []string{"build", "edit", "plan", "yolo"}
 
 // discardedEnv: what must not leak from the connector into an engine.
-var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "AGORA_SESSION_", "AGORA_OFF",
+var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "ODEA_SESSION_", "ODEA_OFF",
 	"ZCODE_SESSION_ID", "ZCODE_PROJECT_DIR"}
 
 // journal: the service log, injected (z.Journal; nil: nothing).
@@ -122,7 +122,7 @@ type launchedConversation struct {
 	Action int64 `json:"action,omitempty"`
 
 	// automatic resume abandoned — the conversation is left to the operator, the reason
-	// is given to the deliverer (the polling), which detaches the session with it: Agora
+	// is given to the deliverer (the polling), which detaches the session with it: Odea
 	// says so in the threads. Persisted: a restart must not resurrect an abandoned
 	// conversation.
 	Abandoned     bool   `json:"abandoned,omitempty"`

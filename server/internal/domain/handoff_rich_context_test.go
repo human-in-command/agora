@@ -12,7 +12,7 @@ func TestBuildRecentMessagesBlockKeepsHumanTextComplete(t *testing.T) {
 	got := strings.Join(BuildRecentMessagesBlock(threads, map[int64][]HandoffRecentMessage{
 		73: {{ID: 900, Author: "operator", Text: text, IsHuman: true}},
 	}, false), "\n")
-	if !strings.Contains(got, strings.TrimSpace(text)) || strings.Contains(got, "truncated: `agora read") {
+	if !strings.Contains(got, strings.TrimSpace(text)) || strings.Contains(got, "truncated: `odea read") {
 		t.Fatalf("human message was truncated from recent context")
 	}
 }
@@ -23,7 +23,7 @@ func TestBuildRecentMessagesBlockKeepsAgentTextComplete(t *testing.T) {
 	got := strings.Join(BuildRecentMessagesBlock(threads, map[int64][]HandoffRecentMessage{
 		74: {{ID: 901, Author: "worker", Text: text, IsHuman: false}},
 	}, false), "\n")
-	if !strings.Contains(got, strings.TrimSpace(text)) || strings.Contains(got, "truncated: `agora read") {
+	if !strings.Contains(got, strings.TrimSpace(text)) || strings.Contains(got, "truncated: `odea read") {
 		t.Fatalf("agent message was truncated from recent context")
 	}
 }
@@ -114,7 +114,7 @@ func TestNormalHandoffIncludesOriginalContextAndDecisions(t *testing.T) {
 
 func TestHandoffRequestBreadcrumbContainsDetailedChecklist(t *testing.T) {
 	for _, line := range []string{HandoffLineRequest("operator", 5), HandoffAutoLineRequest(200000, 180000, 5), HandoffHibernateLineRequest(5)} {
-		for _, part := range []string{"durable human instructions", "exact thread/doc/PR/issue/branch/worktree references", "exact next action", "Do not abbreviate", "agora help handoff-note", "min"} {
+		for _, part := range []string{"durable human instructions", "exact thread/doc/PR/issue/branch/worktree references", "exact next action", "Do not abbreviate", "odea help handoff-note", "min"} {
 			if !strings.Contains(line, part) {
 				t.Fatalf("handoff request line missing %q", part)
 			}
@@ -142,8 +142,8 @@ func TestPinnedAndActiveDocsFullTitleDateAndCommands(t *testing.T) {
 		Threads: threads,
 	})
 	for _, want := range []string{
-		"`agora document 42 7`",
-		"`agora doc 42 9`",
+		"`odea document 42 7`",
+		"`odea doc 42 9`",
 		", v2, 13/12 20:28",
 		`"Deck title", 12/12 09:05`,
 		`(11/12 08:00)`,
@@ -155,7 +155,7 @@ func TestPinnedAndActiveDocsFullTitleDateAndCommands(t *testing.T) {
 	if strings.Count(got, longTitle) < 2 {
 		t.Fatalf("long title truncated or missing (found %d times)", strings.Count(got, longTitle))
 	}
-	if strings.Contains(got, "agora deck read") {
+	if strings.Contains(got, "odea deck read") {
 		t.Fatalf("legacy deck read alias still rendered")
 	}
 }

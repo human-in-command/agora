@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- theme-color: one per theme (with the values of --panel in agora.css) for the page without
+<!-- theme-color: one per theme (with the values of --panel in odea.css) for the page without
      script; theme-boot.js and theme.js rewrite them all according to the chosen theme, which
      can contradict the system. -->
 <meta name="theme-color" content="#121315" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#fbf9f4" media="(prefers-color-scheme: light)">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<title>Agora</title>
+<title>Odea</title>
 <!-- Favicon: the Constellation, as SVG (sharp at any size) and as a 32 px PNG for browsers
      without SVG favicons. Without an explicit link, each navigation would request
      /favicon.ico, which would not be an icon (page fallback or 404). -->
@@ -23,8 +23,8 @@
      /static/pwa/enregistrer.js (separate script: the CSP allows no inline). -->
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/icons/icon-180.png?v=3">
-<link rel="stylesheet" href="/static/agora.css">
-<!-- The blocks split out of agora.css (static/css/), always after it. -->
+<link rel="stylesheet" href="/static/odea.css">
+<!-- The blocks split out of odea.css (static/css/), always after it. -->
 <link rel="stylesheet" href="/static/css/header-widgets.css">
 <link rel="stylesheet" href="/static/css/thread-extras.css">
 <link rel="stylesheet" href="/static/css/palette-variants.css">
@@ -97,7 +97,7 @@
      form-action 'none'). No token here. -->
 <div class="lock" id="lock" hidden>
   <form class="lock-box" id="lock-form" autocomplete="on" novalidate>
-    <div class="wordmark"><img class="mark" src="/static/icons/icon-64.png?v=3" alt="" width="40" height="40"><span class="mot">Agora</span></div>
+    <div class="wordmark"><img class="mark" src="/static/icons/icon-64.png?v=3" alt="" width="40" height="40"><span class="mot">Odea</span></div>
     <p class="lock-title">Code d'accès</p>
     <!-- The passkey, with no identifier to type; only over HTTPS under the configured domain
          (`passkeys` of GET /api/v3/ui/session), never on the LAN over HTTP. -->
@@ -114,7 +114,7 @@
   <!-- First-run wizard, shown only when the database does not hold any user yet
        (`setup_required: true`). -->
   <form class="lock-box" id="setup-form" autocomplete="on" hidden novalidate>
-    <div class="wordmark"><img class="mark" src="/static/icons/icon-64.png?v=3" alt="" width="40" height="40"><span class="mot">Agora</span></div>
+    <div class="wordmark"><img class="mark" src="/static/icons/icon-64.png?v=3" alt="" width="40" height="40"><span class="mot">Odea</span></div>
     <p class="lock-title">Premier démarrage — Créer le compte administrateur</p>
     <input class="lock-login" id="setup-name" type="text" autocomplete="name"
            maxlength="100" placeholder="Nom affiché (ex. Clara Moreau)" aria-label="Nom affiché">
@@ -131,13 +131,13 @@
            autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="160"
            placeholder="Confirmer le code d'accès" aria-label="Confirmer le code d'accès">
     <p class="lock-msg" id="setup-msg" role="status" aria-live="polite"></p>
-    <button class="btn primary lock-go" id="setup-go" type="submit">Initialiser Agora</button>
+    <button class="btn primary lock-go" id="setup-go" type="submit">Initialiser Odea</button>
   </form>
 </div>
 
 <div id="app" hidden>
   <header class="top">
-    <div class="wordmark"><img class="mark" src="/static/icons/icon-64.png?v=3" alt="" width="40" height="40"><span class="mot">Agora</span></div>
+    <div class="wordmark"><img class="mark" src="/static/icons/icon-64.png?v=3" alt="" width="40" height="40"><span class="mot">Odea</span></div>
     <!-- The four everyday tabs (the Machines tab, the directory, is added by app.js: a single
          name, everywhere) fit with the logo on one row, mobile included. Administration, which
          is rare, goes to the "⋯" menu. -->
@@ -160,7 +160,7 @@
            (js/app.js then applies the session flag and the stored view mode). -->
       <button class="tab" type="button" data-view="admin" hidden>Admin</button>
       <!-- On a phone, Réseau, Conso., Abonnements and Machines move behind "Plus" (the
-           #plus-pop panel); on desktop this button does not exist (agora.css). -->
+           #plus-pop panel); on desktop this button does not exist (odea.css). -->
       <button class="tab tab-more" id="plus-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="plus-pop">Plus<span class="badge plus-badge" data-plus-badge hidden></span></button>
     </nav>
     <div class="more-pop" id="plus-pop" role="menu" aria-label="Plus d'écrans" hidden>
@@ -192,7 +192,7 @@
          (GET/PUT /api/v3/ui/settings/auto-handoff). -->
     <!-- Dynamic space filter: one pill in the relay's style showing the active space
          (All by default); clicking opens the exclusive space choices loaded from
-         GET /api/v3/ui/spaces. Rendered by js/context-filter.js (localStorage agora.context_filter). -->
+         GET /api/v3/ui/spaces. Rendered by js/context-filter.js (localStorage odea.context_filter). -->
     <div class="context-filter" id="context-filter" hidden>
       <button class="ra-btn cf-btn" id="context-filter-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="context-filter-pop"></button>
       <div class="ra-pop cf-pop" id="context-filter-pop" role="menu" aria-label="Filtre d’espace" hidden></div>
@@ -308,7 +308,7 @@
          /document/<thread>/<doc> redirects there (app.js). -->
 
     <!-- On a phone, the plan gauges leave the header and are read here, at the top of the
-         Consumption screen (a copy rendered by js/plans.js; agora.css only shows it below
+         Consumption screen (a copy rendered by js/plans.js; odea.css only shows it below
          640 px, with Conso on screen). On desktop they stay in the header. -->
     <div class="forfaits-conso" id="forfaits-conso" aria-label="Forfaits" hidden></div>
     <!-- "Consumption" (a separate menu entry): rendered by js/usage.js. -->

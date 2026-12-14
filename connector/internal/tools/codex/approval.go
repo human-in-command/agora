@@ -15,7 +15,7 @@ func (c *Codex) WireApproval(checked func(repo string) bool) {
 	c.checked = checked
 }
 
-// ApprovalJudge: contract.ApprovalJudge, the project's tick box in Agora;
+// ApprovalJudge: contract.ApprovalJudge, the project's tick box in Odea;
 // without a judge, nothing is approved.
 func (c *Codex) ApprovalJudge() func(string) bool {
 	c.cmu.Lock()
@@ -24,7 +24,7 @@ func (c *Codex) ApprovalJudge() func(string) bool {
 	return func(repo string) bool { return checked != nil && checked(repo) }
 }
 
-// checkedRepo: the folder's project is ticked in Agora, otherwise the refusal.
+// checkedRepo: the folder's project is ticked in Odea, otherwise the refusal.
 func (c *Codex) checkedRepo(folder string) error {
 	repo := projectOf(folder)
 	if !c.ApprovalJudge()(repo) {

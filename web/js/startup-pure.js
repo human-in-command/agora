@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, startup-pure.js:
+ * Odea v2 — the user's interface, startup-pure.js:
  * the entry sequence on a weak network: `session` and `pour-toi` start together, without
  * waiting for each other. The old start queued them, a lost round trip (0.3 to 0.5 s on 4G).
  * The "pour-toi" response, even if it arrives first, only reaches the screen once the
@@ -7,7 +7,7 @@
  * screen and nothing from "pour-toi" is displayed. The server refuses "pour-toi" without a
  * session anyway (`require_operator` on the interface routes).
  *
- * Pure logic, no imports: reads and screen are injected, since Agora's DOM does not exist
+ * Pure logic, no imports: reads and screen are injected, since Odea's DOM does not exist
  * here. Unit tests in tests/front/demarrage-60.test.mjs.
  */
 

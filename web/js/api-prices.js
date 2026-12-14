@@ -1,5 +1,5 @@
 /*
- * Agora v2 — api-prices.js: the API price table, the reference of the "API price equivalent"
+ * Odea v2 — api-prices.js: the API price table, the reference of the "API price equivalent"
  * of the Consumption screen.
  *
  * TO BE UPDATED BY HAND: change the date and the lines, nothing else.

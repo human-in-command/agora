@@ -1,4 +1,4 @@
-// Playwright E2E click-through verification for the Agora web UI.
+// Playwright E2E click-through verification for the Odea web UI.
 // Exercises real user DOM gestures across the lock screen, For You question
 // cards, Threads (new thread, composer send, pin, PNG attachment rendering),
 // Projects (cards + detail sheet), all secondary navigation tabs, and logout /

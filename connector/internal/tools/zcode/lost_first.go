@@ -21,7 +21,7 @@ import (
 )
 
 // scopePrefix: the name of the systemd scopes of the ZCode engine relays.
-const scopePrefix = "agora-zcode-"
+const scopePrefix = "odea-zcode-"
 
 // instructionPath: the file of the welcome instruction of a conversation during its
 // first turn.
@@ -76,7 +76,7 @@ func (z *ZCode) noteFirstEngine(r *launchedConversation, mt *heldEngine) {
 // lostFirstMessage: what the conversation receives when its first turn was cut
 // and no instruction was kept (conversations spawned before this fix).
 const lostFirstMessage = "Your first turn was interrupted by a connector restart (update), " +
-	"and your welcome instruction was not saved. Check your threads (agora threads, then agora read <thread>): " +
+	"and your welcome instruction was not saved. Check your threads (odea threads, then odea read <thread>): " +
 	"your brief is there. Resume your task from where it left off, and mention in your thread that you were interrupted."
 
 // liveEngineOf: is the directory's engine in the table and alive?
@@ -170,7 +170,7 @@ func (z *ZCode) recoverLostFirsts() {
 	}
 }
 
-// reportOrphanScopes: one log line for each active agora-zcode-* scope the
+// reportOrphanScopes: one log line for each active odea-zcode-* scope the
 // resume did not adopt — a relay without a known engine, or any process left in an
 // old scope. We see them instead of silently working around them. `adoptes`: the
 // scopes of the re-adopted engines.

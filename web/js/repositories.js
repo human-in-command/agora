@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, repositories.js:
+ * Odea v2 — the user's interface, repositories.js:
  * the "Projects" panel (the directory of repositories): versioned sheets (showable
  * and internal parts), pre-flight check, version history and rollback,
  * computed active agents, declared machine presences, canonical keys and forge host
@@ -572,4 +572,4 @@ function renderDetailView(repo) {
 }
 
 // A filter change rereads: the server filters the projects.
-addEventListener('agora:context-filter', () => { if ($('#view-depots') && overview) loadRepositories(); });
+addEventListener('odea:context-filter', () => { if ($('#view-depots') && overview) loadRepositories(); });

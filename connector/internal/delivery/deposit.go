@@ -38,7 +38,7 @@ func (l *Deliverer) Deposit(s *Served, items []any) {
 			continue
 		}
 		if ack && l.pendingAck(s, msg.ID) {
-			// Already written, its acknowledgement not yet confirmed: Agora
+			// Already written, its acknowledgement not yet confirmed: Odea
 			// serves it again until then. Writing it again would show the
 			// session the same message twice (agora#23).
 			skipped = true
@@ -90,7 +90,7 @@ func (l *Deliverer) Deposit(s *Served, items []any) {
 	if skipped && !delivered && !refused {
 		// Nothing new: only messages awaiting their acknowledgement. The
 		// session waits for the next reading of the entries instead of a long
-		// poll Agora would answer at once with the same page.
+		// poll Odea would answer at once with the same page.
 		s.nextTry = l.Clock() + EntriesS
 	}
 	if delivered {
@@ -101,7 +101,7 @@ func (l *Deliverer) Deposit(s *Served, items []any) {
 // pendingAck: the message `id` was already written to the session and the
 // page in hand may predate its acknowledgement — dropped off and not read
 // (entries), read and not acknowledged (acking), or acknowledged after the
-// poll that brought this page left (acked, agora#23: Agora answered that poll
+// poll that brought this page left (acked, agora#23: Odea answered that poll
 // before the receipt existed).
 func (l *Deliverer) pendingAck(s *Served, id string) bool {
 	l.mu.Lock()

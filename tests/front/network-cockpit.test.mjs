@@ -94,6 +94,6 @@ test('cockpit assets are registered in sw.js, index.html, and comply with theme 
 
   const sceneJs = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
   const netJs = readFileSync(STATIC + 'js/network.js', 'utf8');
-  assert.ok(sceneJs.includes('agora:network-one2one'), 'network-scene.js must signal when 1:1 thread dialog opens');
-  assert.ok(netJs.includes('agora:network-one2one'), 'network.js must collapse the right dock when 1:1 opens');
+  assert.ok(sceneJs.includes('odea:network-one2one'), 'network-scene.js must signal when 1:1 thread dialog opens');
+  assert.ok(netJs.includes('odea:network-one2one'), 'network.js must collapse the right dock when 1:1 opens');
 });

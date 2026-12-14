@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, machine-connect.js:
+ * Odea v2 — the user's interface, machine-connect.js:
  * connecting a machine, on the Machines screen. Two ways in, one panel open at a time:
  *  - "Connect a machine", at the top: the one gesture of the system this browser runs on
  *    (the others one click away), then the machine that arrived;

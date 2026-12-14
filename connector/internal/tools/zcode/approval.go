@@ -9,7 +9,7 @@ func (z *ZCode) WireApproval(checked func(repo string) bool) {
 	z.checked = checked
 }
 
-// ApprovalJudge: contract.ApprovalJudge, the project's tick box in Agora;
+// ApprovalJudge: contract.ApprovalJudge, the project's tick box in Odea;
 // without a judge, nothing is approved.
 func (z *ZCode) ApprovalJudge() func(string) bool {
 	z.mu.Lock()
@@ -18,7 +18,7 @@ func (z *ZCode) ApprovalJudge() func(string) bool {
 	return func(repo string) bool { return checked != nil && checked(repo) }
 }
 
-// checkedRepo: the project is ticked in Agora, otherwise the refusal.
+// checkedRepo: the project is ticked in Odea, otherwise the refusal.
 func (z *ZCode) checkedRepo(repo string) error {
 	if !z.ApprovalJudge()(repo) {
 		return contract.NewRefusal("%s — %s (zcode)", contract.RefusalRepositoryNotApproved, repo)

@@ -53,7 +53,7 @@ function serveurFaux(reponses) {
   return { fetch, appels };
 }
 
-/** Agora's call, plugged into the fake server; `attendreReprise` is a spy: the
+/** Odea's call, plugged into the fake server; `attendreReprise` is a spy: the
  *  resume banner must not light up here. */
 function lecteur(serveur) {
   let reprises = 0;

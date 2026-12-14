@@ -154,12 +154,12 @@ func (c *Codex) readyDaemon() (*Daemon, error) {
 
 // discardedEnv: what must not reach the daemon from the connector's
 // environment. The daemon hands its environment to the hooks and commands of
-// every session it carries: an Agora identity, a role, a repository, a pause,
+// every session it carries: an Odea identity, a role, a repository, a pause,
 // or the identity variable of a tool would then be in all of them. The rest
-// goes as it is (the proxy, the locale, the variables that lead the `agora`
+// goes as it is (the proxy, the locale, the variables that lead the `odea`
 // command of the sessions to this connector).
-var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "AGORA_SESSION_", "AGORA_OFF",
-	"AGORA_REPO", "AGORA_ROLE", "ZCODE_SESSION_ID", "ZCODE_PROJECT_DIR", ThreadVariable}
+var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "ODEA_SESSION_", "ODEA_OFF",
+	"ODEA_REPO", "ODEA_ROLE", "ZCODE_SESSION_ID", "ZCODE_PROJECT_DIR", ThreadVariable}
 
 // daemonEnv: the environment `codex app-server daemon start` runs with — the
 // connector's without what belongs to a session, and CODEX_HOME forced to
@@ -261,7 +261,7 @@ func (c *Codex) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 }
 
 // sandboxPolicy: writing in the workspace WITH network access. Codex's default
-// workspace-write sandbox cuts the network, and the `agora` command reaches the
+// workspace-write sandbox cuts the network, and the `odea` command reaches the
 // connector and the server over the local network: without it the agent could
 // neither read nor write in its thread. A spawn that asked to bypass
 // permissions gets no sandbox at all.
@@ -292,7 +292,7 @@ func launchError(method string, err error) error {
 }
 
 // spawnRefused: the error of a spawn request the daemon refused, as
-// launchError gives it to Agora. The text of a refused login goes to the
+// launchError gives it to Odea. The text of a refused login goes to the
 // machine log alone: an authentication failure may quote account details.
 func (c *Codex) spawnRefused(method string, err error) error {
 	var rpc *RPCError

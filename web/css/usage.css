@@ -2,7 +2,7 @@
    top compact provider ribbon, period/metric row, separated quick views & multi-facet
    filters, 5-card KPI row, streamchart, and side-by-side tier comparison.
    Full-width investigation table & secondary rings live in css/usage-table.css.
-   All colors come from theme tokens in agora.css (WCAG >= 4.5:1 light & dark). */
+   All colors come from theme tokens in odea.css (WCAG >= 4.5:1 light & dark). */
 
 #view-consommation .co-page {
   max-width: 1680px;

@@ -70,7 +70,7 @@ test('menu ⋯ : Cursor jamais, hors lancement et terminée grisés avec leur ra
   assert.match(c.aide, /Cursor/);
   const h = item(session({ origin: { agora: false } }));
   assert.equal(h.desactive, true);
-  assert.match(h.aide, /hors d’Agora/);
+  assert.match(h.aide, /hors d’Odea/);
   const t = item(session({ ended_at: '2026-11-10T10:00:00Z' }));
   assert.equal(t.desactive, true);
   assert.equal(t.aide, 'session terminée');

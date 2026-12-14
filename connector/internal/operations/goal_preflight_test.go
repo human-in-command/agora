@@ -12,7 +12,7 @@ func TestThreadsAndThreadShowGoalAndAge(t *testing.T) {
 	g, _ := responses(
 		object(t, `{
 			"items": [
-				{"id": 2613, "palier": "frais", "subject": "Agora", "state": "ouvert",
+				{"id": 2613, "palier": "frais", "subject": "Odea", "state": "ouvert",
 				 "participants_count": 2, "goal": "Amélioration continue",
 				 "goal_stale": false, "goal_date": "24/11"},
 				{"id": 259, "palier": "frais", "subject": "Assistant", "state": "ouvert",
@@ -36,7 +36,7 @@ func TestThreadsAndThreadShowGoalAndAge(t *testing.T) {
 	if !strings.Contains(sFils.Text, "  goal : Amélioration continue") {
 		t.Errorf("but frais manquant dans fils :\n%s", sFils.Text)
 	}
-	if !strings.Contains(sFils.Text, "  goal (set on 12/10 — scope changed? agora goal 259 \"…\" or --confirm) : But initial") {
+	if !strings.Contains(sFils.Text, "  goal (set on 12/10 — scope changed? odea goal 259 \"…\" or --confirm) : But initial") {
 		t.Errorf("but ancien manquant dans fils :\n%s", sFils.Text)
 	}
 
@@ -44,7 +44,7 @@ func TestThreadsAndThreadShowGoalAndAge(t *testing.T) {
 	if err != nil || sFil.Code != grammar.OK {
 		t.Fatalf("fil : err=%v code=%d sortie=%s", err, sFil.Code, sFil.Text)
 	}
-	if !strings.Contains(sFil.Text, "Goal (set on 12/10 — scope changed? agora goal 259 \"…\" or --confirm) : But initial") {
+	if !strings.Contains(sFil.Text, "Goal (set on 12/10 — scope changed? odea goal 259 \"…\" or --confirm) : But initial") {
 		t.Errorf("but ancien manquant dans fil :\n%s", sFil.Text)
 	}
 }
@@ -52,7 +52,7 @@ func TestThreadsAndThreadShowGoalAndAge(t *testing.T) {
 func TestGoalAndOpenDisplayHintWhenReturned(t *testing.T) {
 	const sampleHint = "The thread goal is meant to be a stable compass, not a running status log."
 
-	t.Run("agora goal displays hint when present", func(t *testing.T) {
+	t.Run("odea goal displays hint when present", func(t *testing.T) {
 		g, _ := responses(pyjson.O(
 			"id", int64(42),
 			"goal", "In progress: ABC-12, ABC-13",
@@ -70,7 +70,7 @@ func TestGoalAndOpenDisplayHintWhenReturned(t *testing.T) {
 		}
 	})
 
-	t.Run("agora goal omits hint when absent", func(t *testing.T) {
+	t.Run("odea goal omits hint when absent", func(t *testing.T) {
 		g, _ := responses(pyjson.O(
 			"id", int64(42),
 			"goal", "Implement login flow",
@@ -84,7 +84,7 @@ func TestGoalAndOpenDisplayHintWhenReturned(t *testing.T) {
 		}
 	})
 
-	t.Run("agora open displays hint when present", func(t *testing.T) {
+	t.Run("odea open displays hint when present", func(t *testing.T) {
 		g, _ := responses(pyjson.O(
 			"id", int64(77),
 			"subject", "Release tracking",

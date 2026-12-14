@@ -15,7 +15,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const SW = readFileSync(fileURLToPath(new URL('../../web/pwa/sw.js', import.meta.url)), 'utf8');
-const ORIGINE = 'https://agora.test';
+const ORIGINE = 'https://odea.test';
 
 // A response sufficient for the SW: body, status, clone, json.
 function reponse(corps, statut = 200) {
@@ -114,18 +114,18 @@ const cachePlein = (suffixe) => new Map(FICHIERS.map((c) => [c, reponse(c + ' ' 
 
 await cas('version nouvelle : des requêtes simultanées, un seul re-préchargement du shell', async () => {
   const env = environnement({ version: 'v2', contenus: corpsNeufs('v2') });
-  env.nomsCaches.set('agora-racine-v1', cachePlein('v1'));
+  env.nomsCaches.set('odea-racine-v1', cachePlein('v1'));
   const ecouteurs = charger(env);
   const reponses = await Promise.all(FICHIERS.map((c) => requete(ecouteurs, c)));
   assert.equal(env.addAllAppels.length, 1, 'addAll parti ' + env.addAllAppels.length + ' fois');
-  assert.deepEqual([...env.nomsCaches.keys()].sort(), ['agora-racine-v2']);  // the old cache purged
+  assert.deepEqual([...env.nomsCaches.keys()].sort(), ['odea-racine-v2']);  // the old cache purged
   for (let i = 0; i < FICHIERS.length; i += 1)
     assert.equal(reponses[i].body, FICHIERS[i] + ' v2');  // served from the new shell, not the old one
 });
 
 await cas('une navigation : dix sous-ressources, une seule lecture de version', async () => {
   const env = environnement({ version: 'v1', contenus: { '/': 'page v1', ...corpsNeufs('v1') } });
-  env.nomsCaches.set('agora-racine-v1', cachePlein('v1'));  // up to date: nothing to re-preload
+  env.nomsCaches.set('odea-racine-v1', cachePlein('v1'));  // up to date: nothing to re-preload
   const ecouteurs = charger(env);
   const navigation = requete(ecouteurs, '/', 'navigate');
   const reponses = await Promise.all(FICHIERS.map((c) => requete(ecouteurs, c)));
@@ -152,14 +152,14 @@ await cas('deux navigations, la version change entre elles : relue à chacune, s
   const r = await requete(ecouteurs, '/static/js/app.js');
   assert.deepEqual(env.versionsLues, ['v1', 'v2']);  // one read per navigation
   assert.equal(env.addAllAppels.length - prechargesAvant, 1);  // a single re-preloading
-  assert.deepEqual([...env.nomsCaches.keys()].sort(), ['agora-racine-v2']);
+  assert.deepEqual([...env.nomsCaches.keys()].sort(), ['odea-racine-v2']);
   assert.equal(r.body, '/static/js/app.js v2');
 });
 
 await cas('lecture de version ratée : la navigation suivante relit bien la version', async () => {
   const contenus = { '/': 'page v1', ...corpsNeufs('v1') };
   const env = environnement({ version: 'v1', contenus });
-  env.nomsCaches.set('agora-racine-v1', cachePlein('v1'));
+  env.nomsCaches.set('odea-racine-v1', cachePlein('v1'));
   const ecouteurs = charger(env);
   env.changerReseau(false);  // offline: the read fails, the shell degrades
   const r = await requete(ecouteurs, '/static/js/app.js');
@@ -171,27 +171,27 @@ await cas('lecture de version ratée : la navigation suivante relit bien la vers
   const apres = await requete(ecouteurs, '/static/js/app.js');
   assert.deepEqual(env.versionsLues, ['v2']);  // the failed promise did not stay stuck
   assert.equal(apres.body, '/static/js/app.js v2');
-  assert.deepEqual([...env.nomsCaches.keys()].sort(), ['agora-racine-v2']);
+  assert.deepEqual([...env.nomsCaches.keys()].sort(), ['odea-racine-v2']);
 });
 
 await cas('version nouvelle : le cache des vendor, à part, n\'est pas vidé', async () => {
   const env = environnement({ version: 'v2', contenus: corpsNeufs('v2') });
-  env.nomsCaches.set('agora-racine-v1', cachePlein('v1'));
-  env.nomsCaches.set('agora-vendor-1', new Map([
+  env.nomsCaches.set('odea-racine-v1', cachePlein('v1'));
+  env.nomsCaches.set('odea-vendor-1', new Map([
     ['/static/vendor/mermaid/mermaid.min.js', reponse('mermaid')],
     ['/static/vendor/katex/katex.min.js', reponse('katex')],
   ]));
   const ecouteurs = charger(env);
   const r = await requete(ecouteurs, '/static/js/app.js');  // the version change goes through here
   assert.equal(r.body, '/static/js/app.js v2');
-  assert.ok(env.nomsCaches.has('agora-vendor-1'), 'le cache vendor a survécu au changement de version');
-  assert.equal(env.nomsCaches.get('agora-vendor-1').get('/static/vendor/mermaid/mermaid.min.js').body, 'mermaid');
-  assert.deepEqual([...env.nomsCaches.keys()].filter((nom) => nom.startsWith('agora-racine')), ['agora-racine-v2']);
+  assert.ok(env.nomsCaches.has('odea-vendor-1'), 'le cache vendor a survécu au changement de version');
+  assert.equal(env.nomsCaches.get('odea-vendor-1').get('/static/vendor/mermaid/mermaid.min.js').body, 'mermaid');
+  assert.deepEqual([...env.nomsCaches.keys()].filter((nom) => nom.startsWith('odea-racine')), ['odea-racine-v2']);
 });
 
 await cas('vendor : servi de son cache à lui, sans lire la version', async () => {
   const env = environnement({ version: 'v1', contenus: {} });
-  env.nomsCaches.set('agora-vendor-1', new Map([['/static/vendor/mermaid/mermaid.min.js', reponse('mermaid')]]));
+  env.nomsCaches.set('odea-vendor-1', new Map([['/static/vendor/mermaid/mermaid.min.js', reponse('mermaid')]]));
   const ecouteurs = charger(env);
   const r = await requete(ecouteurs, '/static/vendor/mermaid/mermaid.min.js');
   assert.equal(r.body, 'mermaid');
@@ -200,7 +200,7 @@ await cas('vendor : servi de son cache à lui, sans lire la version', async () =
 
 await cas('hors ligne : la version illisible, le shell vient du cache en place', async () => {
   const env = environnement({ version: 'v1', contenus: {}, horsLigne: true });
-  env.nomsCaches.set('agora-racine-v1', cachePlein('v1'));
+  env.nomsCaches.set('odea-racine-v1', cachePlein('v1'));
   const ecouteurs = charger(env);
   const r = await requete(ecouteurs, '/static/js/app.js');
   assert.equal(r.body, '/static/js/app.js v1');  // the app degrades, it does not break
@@ -208,7 +208,7 @@ await cas('hors ligne : la version illisible, le shell vient du cache en place',
 
 await cas('hors ligne : la navigation sert la page du cache', async () => {
   const env = environnement({ version: 'v1', contenus: {}, horsLigne: true });
-  env.nomsCaches.set('agora-racine-v1', new Map([['/', reponse('page v1')]]));
+  env.nomsCaches.set('odea-racine-v1', new Map([['/', reponse('page v1')]]));
   const ecouteurs = charger(env);
   const r = await requete(ecouteurs, '/', 'navigate');
   assert.equal(r.body, 'page v1');
@@ -216,21 +216,21 @@ await cas('hors ligne : la navigation sert la page du cache', async () => {
 
 await cas('activation : les vieux caches partent, le cache vendor reste', async () => {
   const env = environnement({ version: 'v1', contenus: {} });
-  env.nomsCaches.set('agora-racine-v1', new Map());
-  env.nomsCaches.set('agora-vendor-1', new Map());
+  env.nomsCaches.set('odea-racine-v1', new Map());
+  env.nomsCaches.set('odea-vendor-1', new Map());
   env.nomsCaches.set('agora-shell-v42', new Map());  // the cache of the former SW
   const ecouteurs = charger(env);
   const tenues = new Set();
   ecouteurs.activate({ waitUntil: (p) => tenues.add(p) });
   await Promise.all(tenues);
-  assert.deepEqual([...env.nomsCaches.keys()].sort(), ['agora-racine-v1', 'agora-vendor-1']);
+  assert.deepEqual([...env.nomsCaches.keys()].sort(), ['odea-racine-v1', 'odea-vendor-1']);
 });
 
 await cas('une feuille de static/css/, connue par la version, entre au shell et se sert du cache', async () => {
   const feuille = '/static/css/essai.css';
   const env = environnement({ version: 'v2', feuilles: [feuille],
                               contenus: { ...corpsNeufs('v2'), [feuille]: 'feuille v2' } });
-  env.nomsCaches.set('agora-racine-v1', cachePlein('v1'));  // former shell, without the stylesheet
+  env.nomsCaches.set('odea-racine-v1', cachePlein('v1'));  // former shell, without the stylesheet
   const ecouteurs = charger(env);
   const tenue = requete(ecouteurs, feuille);
   assert.ok(tenue, 'le SW laisse passer la feuille au réseau');

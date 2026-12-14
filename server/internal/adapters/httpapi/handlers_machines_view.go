@@ -51,7 +51,7 @@ func (rt *Router) buildMachineOverviewJSON(
 
 	instRes := buildMachineInstallationsAndRepos(mr.ID, detail.Installations, idx)
 	// Access cut: the machine had a token and has none left, so it cannot call
-	// Agora until someone reconnects it.
+	// Odea until someone reconnects it.
 	accessCut := detail.TokenActivity.AccessCut
 	instRes.maxMeasuredAt = newestTime(instRes.maxMeasuredAt, detail.TokenActivity.LastUsedAt)
 

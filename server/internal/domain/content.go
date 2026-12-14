@@ -1453,11 +1453,11 @@ func BreadcrumbLine(before string, threadID int64, subject, after string) string
 }
 
 func blockReadHint(threadID, blockID int64) string {
-	return fmt.Sprintf(" — agora block read %d %d", threadID, blockID)
+	return fmt.Sprintf(" — odea block read %d %d", threadID, blockID)
 }
 
 func deckReadHint(threadID, deckID int64) string {
-	return fmt.Sprintf(" — agora deck read %d %d", threadID, deckID)
+	return fmt.Sprintf(" — odea deck read %d %d", threadID, deckID)
 }
 
 // LineBlockRemark is the breadcrumb line for a remark on the author's block.

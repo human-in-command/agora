@@ -52,7 +52,7 @@ func TestClaudeShimStopBlocksOnceWhenMerged(t *testing.T) {
 		t.Fatalf("unexpected stop output: %v", parsed)
 	}
 
-	// stop_hook_active, subagent, AGORA_OFF=1, and unsubscribed must all be silent no-ops.
+	// stop_hook_active, subagent, ODEA_OFF=1, and unsubscribed must all be silent no-ops.
 	for name, tc := range map[string]struct {
 		stdin string
 		env   []string
@@ -60,7 +60,7 @@ func TestClaudeShimStopBlocksOnceWhenMerged(t *testing.T) {
 	}{
 		"stop_hook_active": {`{"session_id":"abc-123","stop_hook_active":true}`, nil, false},
 		"subagent":         {`{"session_id":"abc-123","agent_id":"sub-1"}`, nil, false},
-		"agora_off":        {`{"session_id":"abc-123"}`, []string{"AGORA_OFF=1"}, false},
+		"agora_off":        {`{"session_id":"abc-123"}`, []string{"ODEA_OFF=1"}, false},
 		"unsubscribed":     {`{"session_id":"abc-123"}`, nil, true},
 	} {
 		out.Reset()

@@ -1,8 +1,8 @@
-// `agora installer`: an idempotent pass.
+// `odea installer`: an idempotent pass.
 //
-//  1. machine already enrolled? (token ~/.agora/token or legacy ~/.agora/jeton, which passes GET /api/v3/connector/config);
-//  2. already installed, without --revoir: repair pass, without a page (the choices are in Agora);
-//  3. otherwise: detection, confirmation (local page, text, or --oui), then at validation: folder, enrollment, configuration, choices sent back to Agora, hooks, link, service, summary.
+//  1. machine already enrolled? (token ~/.odea/token or legacy ~/.odea/jeton, which passes GET /api/v3/connector/config);
+//  2. already installed, without --revoir: repair pass, without a page (the choices are in Odea);
+//  3. otherwise: detection, confirmation (local page, text, or --oui), then at validation: folder, enrollment, configuration, choices sent back to Odea, hooks, link, service, summary.
 //
 // Split by responsibility: this file carries the options, the installation
 // type and the Install entry point. See confirmation.go (the confirmation
@@ -29,8 +29,8 @@ import (
 	"agora/connector/internal/version"
 )
 
-// Options: the arguments of `agora installer`. `Computer`: the machine,
-// injected at the assembly point (cmd/agora) — distinct from `Machine`, the
+// Options: the arguments of `odea installer`. `Computer`: the machine,
+// injected at the assembly point (cmd/odea) — distinct from `Machine`, the
 // name given by --machine.
 type Options struct {
 	// `Account`, the account the machine enrolled by short code will belong
@@ -89,7 +89,7 @@ func (in *installation) legacyEnv() *LegacyEnv {
 		},
 		Revoke: func(token string) error {
 			_, err := api.New(in.url, token).Do("POST", "/api/v3/connector/revoke",
-				map[string]any{"reason": "legacy installation removed by agora install"}, "")
+				map[string]any{"reason": "legacy installation removed by odea install"}, "")
 			return err
 		}}
 	for _, o := range theTools(in.o.Computer) {
@@ -116,19 +116,19 @@ func Install(o Options) int {
 	}
 	c, err := state.Here()
 	if err != nil {
-		fmt.Fprintf(o.Output, "agora install: home directory not found (%v)\n", err)
+		_, _ = fmt.Fprintf(o.Output, "odea install: home directory not found (%v)\n", err)
 		return Refusal
 	}
 	if err := c.CheckSocket(o.Computer.Name()); err != nil {
-		fmt.Fprintf(o.Output, "agora install: %v (%s): machine not supported under this directory\n", err, c.Socket)
+		_, _ = fmt.Fprintf(o.Output, "odea install: %v (%s): machine not supported under this directory\n", err, c.Socket)
 		return Refusal
 	}
 	if o.Code != "" {
 		// The pasted code, cleaned (a trailing `~` of a paste); what remains
-		// malformed is said, without a call to Agora.
+		// malformed is said, without a call to Odea.
 		code, err := CleanCode(o.Code)
 		if err != nil {
-			fmt.Fprintf(o.Output, "agora install: %v\n", err)
+			_, _ = fmt.Fprintf(o.Output, "odea install: %v\n", err)
 			return Usage
 		}
 		o.Code = code
@@ -136,14 +136,14 @@ func Install(o Options) int {
 	in := &installation{o: o, c: c}
 	in.url = in.address()
 	if in.url == "" {
-		in.say("agora install: missing Agora URL (--url https://agora.example.com, AGORA_URL, or ~/.agora/config.json)")
+		in.say("odea install: missing Odea URL (--url https://odea.example.com, ODEA_URL, or ~/.odea/config.json)")
 		return Usage
 	}
-	in.say("Agora — installing this machine (%s, %s)", version.Text(), in.url)
+	in.say("Odea — installing this machine (%s, %s)", version.Text(), in.url)
 
 	token, cfg, err := in.findToken()
 	if err != nil {
-		in.say("agora install: %v", err)
+		in.say("odea install: %v", err)
 		return Unreachable
 	}
 	in.token = token
@@ -165,7 +165,7 @@ func Install(o Options) int {
 		}
 	}
 	if in.token == "" && !ValidMachineName(in.name) {
-		in.say("agora install: invalid machine name %q (%s; use --machine to specify)", in.name, NameRule)
+		in.say("odea install: invalid machine name %q (%s; use --machine to specify)", in.name, NameRule)
 		return Usage
 	}
 	in.say("Detecting…")
@@ -212,7 +212,7 @@ func Install(o Options) int {
 // never any output.
 func silent(string) {}
 
-// address: --url, otherwise config.json, otherwise AGORA_URL.
+// address: --url, otherwise config.json, otherwise ODEA_URL.
 func (in *installation) address() string {
 	if in.o.URL != "" {
 		return strings.TrimRight(in.o.URL, "/")
@@ -238,8 +238,8 @@ func (in *installation) account() string {
 	return TokenAccount(in.url, ReadToken(in.c.ExistingToken()))
 }
 
-// findToken: the token of ~/.agora/token (or legacy ~/.agora/jeton) if it is valid, and the
-// configuration Agora serves with it.
+// findToken: the token of ~/.odea/token (or legacy ~/.odea/jeton) if it is valid, and the
+// configuration Odea serves with it.
 func (in *installation) findToken() (string, *pyjson.Object, error) {
 	tokPath := in.c.ExistingToken()
 	j := ReadToken(tokPath)
@@ -251,12 +251,12 @@ func (in *installation) findToken() (string, *pyjson.Object, error) {
 		return j, cfg, nil
 	}
 	if TokenRefused(err) {
-		in.say("  token from %s refused by Agora: ignored", tokPath)
+		in.say("  token from %s refused by Odea: ignored", tokPath)
 		return "", nil, nil
 	}
 	var inj *api.Unreachable
 	if errors.As(err, &inj) {
-		return "", nil, fmt.Errorf("Agora unreachable at %s (%v)", in.url, err)
+		return "", nil, fmt.Errorf("odea unreachable at %s (%w)", in.url, err)
 	}
 	return "", nil, err
 }

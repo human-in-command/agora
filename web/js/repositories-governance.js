@@ -1,5 +1,5 @@
 /*
- * Agora v2 — repositories-governance.js:
+ * Odea v2 — repositories-governance.js:
  * Project mandate (grant/edit/revoke/history) and exposed services (draft/publish/withdraw)
  * detail cards on the Projects screen.
  *

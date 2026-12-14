@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, network-scene.js:
+ * Odea v2 — the user's interface, network-scene.js:
  * the 3D scene of the Network view: bundle loading, graph, renderings, 1:1 thread by double
  * click, tooltips.
  *
@@ -225,7 +225,7 @@ function radiusOf(n) {
 // the `breathe` loop and hover read; what it adds lives in `extras` ({ obj, k }: scaled like
 // the ball, k in radii) and animates in `anime`. `peindre*` sets opacities and colors
 // according to the state (listening, dimmed by hover); `scene` sets background, mist and
-// glow. The choice is kept in the browser (`agora.rendu`).
+// glow. The choice is kept in the browser (`odea.rendu`).
 
 
 function mat(V, o) { return new V.THREE.MeshBasicMaterial({ transparent: true, ...o }); }
@@ -1466,7 +1466,7 @@ function applySieve(t) {
 }
 
 // A click on a filter: what was highlighted or explained may no longer be there.
-addEventListener('agora:network-filter', () => {
+addEventListener('odea:network-filter', () => {
   if (!graph.G) return;
   highlight(null);
   hideTip();
@@ -3392,7 +3392,7 @@ function initGraph() {
   renderedSel.value = nameRendered;
   renderedSel.addEventListener('change', () => applyRendered(renderedSel.value));
   // the graph alone: the full legend folds behind this button, a "?" icon (the heat ramp is
-  // only in it); agora.css masks both below 900 px, where shapes read on hover.
+  // only in it); odea.css masks both below 900 px, where shapes read on hover.
   const bStyle = h('button', {
     class: 'gtool gtool-style',
     type: 'button',
@@ -3475,10 +3475,10 @@ function initGraph() {
   graph.legendEl = $('#graph-wrap').appendChild(graph.legendEl);
   updateCaption();
 
-  // the scene follows theme, palette and 3D style live (`agora:theme`): the palette is
+  // the scene follows theme, palette and 3D style live (`odea:theme`): the palette is
   // reread from tokens, texture, geometry and aura caches are emptied, the rendering redoes
   // background, glow, objects, islands and lines.
-  addEventListener('agora:theme', () => {
+  addEventListener('odea:theme', () => {
     forgetPalette();
     cachedMetalCfg = null;
     graph.legendDepotsSig = null;
@@ -4186,7 +4186,7 @@ function sessionTag(el, s) {
   // says the rest.
   const sinceJob = working ? null : backgroundJob(s);
   const job = sinceJob === null ? null : sinceJob ? duration(Math.max(0, (Date.now() - Date.parse(sinceJob)) / 1000)) : '';
-  // Resolved Agora tier label ("Avancé" / "Advanced"), with exact model + effort on hover;
+  // Resolved Odea tier label ("Avancé" / "Advanced"), with exact model + effort on hover;
   // falls back to "Opus 5.5 · high" (model-pure.js) when no level is resolved.
   const pm = modelPill(s.model || (m && m.model), s.effort, s);
   const model = pm ? pm.texte : '';
@@ -4290,7 +4290,7 @@ function readCurves() {
     .then((hist) => {
       graph.courbes = tokenSeries(hist);
       c.lu = Date.now();
-      dispatchEvent(new Event('agora:activite'));
+      dispatchEvent(new Event('odea:activite'));
     }, () => { c.lu = Date.now(); })
     .finally(() => { c.enVol = false; });
 }
@@ -4308,7 +4308,7 @@ function readCurvesDay() {
       graph.courbesJour = { series: tokenSeries(hist, DAY_CURVE.minutes / DAY_CURVE.pas),
         debutMs: Date.parse(hist.start) };
       c.lu = Date.now();
-      dispatchEvent(new Event('agora:activite'));
+      dispatchEvent(new Event('odea:activite'));
     }, () => { c.lu = Date.now(); })
     .finally(() => { c.enVol = false; });
 }
@@ -4317,7 +4317,7 @@ function readCurvesDay() {
  * the reread activity (every 20 s, activity.js) updates the cards without waiting for the
  * next view read.
  */
-addEventListener('agora:activite', () => {
+addEventListener('odea:activite', () => {
   if (graph.updating) return;
   // who works comes to the front on its island, the plate counts
   if (graph.G && rendered().g5 && current === 'reseau') setG5();
@@ -4516,9 +4516,9 @@ export function updateGraph(rawOv) {
       let el = graph.labels.get(key);
       if (!el) {
         // the transition softens hiding/showing on overlap (resolveTags, without
-        // touching agora.css); the ellipsis cuts a title too long for the frame (max-width
+        // touching odea.css); the ellipsis cuts a title too long for the frame (max-width
         // set each frame by resolveTags according to real width).
-        el = h('span', { class: `glabel ${thread} entree`,   // fade in (agora.css)
+        el = h('span', { class: `glabel ${thread} entree`,   // fade in (odea.css)
           style: 'transition: opacity .12s; overflow: hidden; text-overflow: ellipsis' });
         graph.labelLayer.appendChild(el);
         graph.labels.set(key, el);
@@ -4541,7 +4541,7 @@ export function updateGraph(rawOv) {
       if (peerName) ensure(humKey(x), peerName, 'humain teammate');
       else ensure(humKey(x), humLabel(x), 'humain');
     }
-    // "Jean · INVITÉ", amber (agora.css, `.glabel.humain.invite`)
+    // "Jean · INVITÉ", amber (odea.css, `.glabel.humain.invite`)
     for (const x of guests) {
       ensure(humKey(x), null, 'humain invite');
       guestTag(graph.labels.get(humKey(x)), x);
@@ -5375,7 +5375,7 @@ export async function oneProposeForOne(s) {
  */
 function openDialogOneForOne(s) {
   closeDialogOneForOne();
-  dispatchEvent(new Event('agora:network-one2one'));
+  dispatchEvent(new Event('odea:network-one2one'));
   const name = doSessionName(s);
   const address = sessionAddress(s);
   const terminated = s.state === 'ended';

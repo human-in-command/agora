@@ -9,7 +9,7 @@ package cursor
 // connector's `allowed_global_mcps` allowlist (refusing any unauthorized global
 // server) and translates `<directory>/.mcp.json` into `<directory>/.cursor/mcp.json`
 // with the `agoraMcp` mark, running `headersHelper` locally and passing secret
-// values only in the turn environment (`AGORA_MCP_<SERVER>_<HEADER>`). A
+// values only in the turn environment (`ODEA_MCP_<SERVER>_<HEADER>`). A
 // `.cursor/mcp.json` already present without our mark is left untouched.
 
 import (
@@ -123,10 +123,13 @@ func (a *Agent) prepareMCP(folder string) ([][2]string, error) {
 	return env, nil
 }
 
-// isOurMCP: any non-empty mark is ours, so that files written by an earlier
-// connector, with another value, are still recognized.
+// isOurMCP: any non-empty mark is ours, including legacy pre-0.4.0 "agoraMcp",
+// so that files written by an earlier connector are still recognized.
 func isOurMCP(doc map[string]any) bool {
-	s, _ := doc[mcpMarkKey].(string)
+	if s, _ := doc[mcpMarkKey].(string); s != "" {
+		return true
+	}
+	s, _ := doc["agoraMcp"].(string)
 	return s != ""
 }
 

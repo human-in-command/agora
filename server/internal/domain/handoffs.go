@@ -239,10 +239,10 @@ func formatTokensK(n int) string {
 }
 
 // HandoffLineRelayed builds the final breadcrumb sent to a predecessor session
-// that Agora cannot terminate directly.
+// that Odea cannot terminate directly.
 func HandoffLineRelayed(successor string) string {
 	start := "Handoff done: "
-	end := " took over your threads and requests. You are handed off: stop, do not write in Agora anymore; close the session."
+	end := " took over your threads and requests. You are handed off: stop, do not write in Odea anymore; close the session."
 	budget := HandoffBreadcrumbMax - utf8.RuneCountInString(start) - utf8.RuneCountInString(end)
 	if budget < 1 {
 		budget = 1
@@ -297,7 +297,7 @@ func HandoffLineLaunched(launched []HandoffLaunchedSession) string {
 	}
 	return "Its spawned sessions still alive, to keep idle while follow-up is possible " +
 		"then terminate once the topic is closed " +
-		"(agora terminate --action <n>; agora me lists them): " +
+		"(odea terminate --action <n>; odea me lists them): " +
 		strings.Join(cites, ", ") + "."
 }
 
@@ -387,7 +387,7 @@ func shortThreadSummary(t HandoffThreadInventory) string {
 }
 
 // HandoffMemoryAidLines builds up to 3 breadcrumb lines (each <= HandoffMemoryAidMax characters)
-// reminding the outgoing session of its open threads that Agora hands over
+// reminding the outgoing session of its open threads that Odea hands over
 // automatically. Returns nil when there are no open threads.
 func HandoffMemoryAidLines(threads []HandoffThreadInventory) []string {
 	items := SortHandoffThreads(threads)
@@ -435,9 +435,9 @@ func HandoffMemoryAidLines(threads []HandoffThreadInventory) []string {
 
 func docReadCommand(threadID int64, d HandoffDocSummary) string {
 	if d.Kind == "deck" {
-		return fmt.Sprintf("agora doc %d %d", threadID, d.ID)
+		return fmt.Sprintf("odea doc %d %d", threadID, d.ID)
 	}
-	return fmt.Sprintf("agora document %d %d", threadID, d.ID)
+	return fmt.Sprintf("odea document %d %d", threadID, d.ID)
 }
 
 // docTitle renders a document/deck title in full, never truncated.
@@ -492,7 +492,7 @@ func BuildPinnedDocsBlock(threads []HandoffThreadInventory, budget int) []string
 			chunks = append(chunks, formatPinnedDoc(f.ID, d))
 		}
 		if len(f.PinnedDocs) > 5 {
-			chunks = append(chunks, fmt.Sprintf("+%d (`agora documents %d`)", len(f.PinnedDocs)-5, f.ID))
+			chunks = append(chunks, fmt.Sprintf("+%d (`odea documents %d`)", len(f.PinnedDocs)-5, f.ID))
 		}
 		line := fmt.Sprintf(`- Thread **#%d "%s"**: %s`, f.ID, handoffName(f.Subject, HandoffSubjectMax), strings.Join(chunks, "; "))
 		if budget > 0 && len(lines) > len(header) && size+len(line)+1 > budget-60 {
@@ -501,7 +501,7 @@ func BuildPinnedDocsBlock(threads []HandoffThreadInventory, budget int) []string
 			if rest > 1 {
 				plural = "s"
 			}
-			lines = append(lines, fmt.Sprintf("- … and %d more thread%s with pinned documents (`agora documents <thread>`).", rest, plural))
+			lines = append(lines, fmt.Sprintf("- … and %d more thread%s with pinned documents (`odea documents <thread>`).", rest, plural))
 			break
 		}
 		lines = append(lines, line)
@@ -528,8 +528,8 @@ func BuildAdvisoryWakeupsBlock(threads []HandoffThreadInventory, budget int) []s
 		"These wake-ups are currently scheduled on your threads. **Treat them as advisory " +
 			"information**: some may have been forgotten or left outdated by a previous session. " +
 			"They are listed here so you know what is running — check against current context " +
-			"whether they are still relevant (`agora wakes <thread>`, remove an obsolete wake-up " +
-			"with `agora wake-remove <thread> <n>`):",
+			"whether they are still relevant (`odea wakes <thread>`, remove an obsolete wake-up " +
+			"with `odea wake-remove <thread> <n>`):",
 	}
 	size := 0
 	for _, h := range header {
@@ -554,7 +554,7 @@ func BuildAdvisoryWakeupsBlock(threads []HandoffThreadInventory, budget int) []s
 			chunks = append(chunks, fmt.Sprintf("`#%d` next %s (%s) %q", w.Number, next, handoffName(cadence, 36), handoffName(w.Text, 44)))
 		}
 		if len(f.Wakeups) > 4 {
-			chunks = append(chunks, fmt.Sprintf("+%d (`agora wakes %d`)", len(f.Wakeups)-4, f.ID))
+			chunks = append(chunks, fmt.Sprintf("+%d (`odea wakes %d`)", len(f.Wakeups)-4, f.ID))
 		}
 		line := fmt.Sprintf(`- Thread **#%d "%s"**: %s`, f.ID, handoffName(f.Subject, HandoffSubjectMax), strings.Join(chunks, "; "))
 		if budget > 0 && len(lines) > len(header) && size+len(line)+1 > budget-70 {
@@ -563,7 +563,7 @@ func BuildAdvisoryWakeupsBlock(threads []HandoffThreadInventory, budget int) []s
 			if rest > 1 {
 				plural = "s"
 			}
-			lines = append(lines, fmt.Sprintf("- … and %d more thread%s with scheduled wake-ups (`agora wakes <thread>`).", rest, plural))
+			lines = append(lines, fmt.Sprintf("- … and %d more thread%s with scheduled wake-ups (`odea wakes <thread>`).", rest, plural))
 			break
 		}
 		lines = append(lines, line)
@@ -608,9 +608,9 @@ func formatAttachmentRef(threadID int64, a HandoffAttachment) string {
 		meta = append(meta, formatAttachmentSize(a.SizeBytes))
 	}
 	if len(meta) > 0 {
-		return fmt.Sprintf("#%d %q (%s) — `agora file %d %d`", a.ID, name, strings.Join(meta, ", "), threadID, a.ID)
+		return fmt.Sprintf("#%d %q (%s) — `odea file %d %d`", a.ID, name, strings.Join(meta, ", "), threadID, a.ID)
 	}
-	return fmt.Sprintf("#%d %q — `agora file %d %d`", a.ID, name, threadID, a.ID)
+	return fmt.Sprintf("#%d %q — `odea file %d %d`", a.ID, name, threadID, a.ID)
 }
 
 func formatInventoryThreadLines(f HandoffThreadInventory) []string {
@@ -646,7 +646,7 @@ func formatInventoryThreadLines(f HandoffThreadInventory) []string {
 			if f.GoalDate != "" {
 				when = ", from " + f.GoalDate
 			}
-			out = append(out, fmt.Sprintf(`  - Goal (stale%s — update via `+"`agora goal %d \"…\"`"+` or confirm via `+"`agora goal %d --confirm`"+`): %s`, when, f.ID, f.ID, goalText))
+			out = append(out, fmt.Sprintf(`  - Goal (stale%s — update via `+"`odea goal %d \"…\"`"+` or confirm via `+"`odea goal %d --confirm`"+`): %s`, when, f.ID, f.ID, goalText))
 		} else {
 			out = append(out, fmt.Sprintf("  - Goal: %s", goalText))
 		}
@@ -786,7 +786,7 @@ func BuildThreadAttachmentsBlock(threads []HandoffThreadInventory, budget int) [
 			}
 			line := fmt.Sprintf(`- Thread #%d "%s": %s`, f.ID, handoffName(f.Subject, HandoffSubjectMax), formatAttachmentRef(f.ID, a))
 			if budget > 0 && shown > 0 && size+len(line)+1 > budget-80 {
-				lines = append(lines, "- … more attachments exist (`agora read <thread>`).")
+				lines = append(lines, "- … more attachments exist (`odea read <thread>`).")
 				return lines
 			}
 			lines = append(lines, line)
@@ -837,7 +837,7 @@ func BuildThreadInventoryBlock(threads []HandoffThreadInventory, budget int) []s
 			if rest > 1 {
 				plural = "s"
 			}
-			lines = append(lines, fmt.Sprintf("- … and %d more thread%s taken over (`agora threads`).", rest, plural))
+			lines = append(lines, fmt.Sprintf("- … and %d more thread%s taken over (`odea threads`).", rest, plural))
 			return lines
 		}
 		lines = append(lines, block...)
@@ -850,7 +850,7 @@ func BuildThreadInventoryBlock(threads []HandoffThreadInventory, budget int) []s
 		if rest > 1 {
 			plural = "s"
 		}
-		lines = append(lines, fmt.Sprintf("- … and %d more thread%s taken over (`agora threads`).", rest, plural))
+		lines = append(lines, fmt.Sprintf("- … and %d more thread%s taken over (`odea threads`).", rest, plural))
 	}
 	return lines
 }
@@ -955,7 +955,7 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 	if where != nil {
 		first = fmt.Sprintf("post one short sentence in #%d, and only there, in the language of the thread: what you do next. Do not announce the handoff, a system line already does.", where.ID)
 	} else {
-		whereText := "the last active of your threads (agora threads)"
+		whereText := "the last active of your threads (odea threads)"
 		if len(threads) > 0 {
 			whereText = fmt.Sprintf("#%d", threads[0].ID)
 		}
@@ -964,7 +964,7 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 	lines = append(lines,
 		"",
 		"First, before anything else: "+first,
-		"Agora waits for this message to know you are back.",
+		"Odea waits for this message to know you are back.",
 		"The handoff note covers all your threads: what it says of one must not reach another.",
 	)
 	if len(alone) > 0 {
@@ -984,7 +984,7 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 			"",
 			fmt.Sprintf(
 				"It was alone in some threads (%s%s). "+
-					"Close those that are no longer needed (agora close <thread> <conclusion>), keep those you still need.",
+					"Close those that are no longer needed (odea close <thread> <conclusion>), keep those you still need.",
 				strings.Join(ids, ", "), suffix,
 			),
 		)
@@ -1004,10 +1004,10 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 			"## WARNING — emergency relaunch after cut-off (no handoff note from predecessor)",
 			fmt.Sprintf("- Cause: %s.", cause.Label()),
 			"- There was a cut-off and you were relaunched urgently without a handoff note. "+
-				"Agora did not summarize or guess what happened before.",
-			"- Re-read the thread carefully (`agora read <thread> -n 25` or `agora read <thread> --since <id>`), "+
-				"inspect every attachment (`agora file <thread> <id>`) and document (`agora doc <thread> <id>`), "+
-				"and check local state (`git status`, `git diff`, `git log -n 5`) and your sub-agents (`agora me`) before acting.",
+				"Odea did not summarize or guess what happened before.",
+			"- Re-read the thread carefully (`odea read <thread> -n 25` or `odea read <thread> --since <id>`), "+
+				"inspect every attachment (`odea file <thread> <id>`) and document (`odea doc <thread> <id>`), "+
+				"and check local state (`git status`, `git diff`, `git log -n 5`) and your sub-agents (`odea me`) before acting.",
 			"- Do not redo work already committed or delivered on disk, and never guess a missing instruction — ask in the thread.",
 		)
 		if role := strings.TrimSpace(in.OriginalRole); role != "" {
@@ -1038,7 +1038,7 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 			"",
 			"Next, before resuming: read any pinned documents, "+
 				"the inventory of your threads, the handoff note, and the latest messages below. "+
-				"Answer what awaits you (`agora requests`), "+
+				"Answer what awaits you (`odea requests`), "+
 				`then resume "Next" (or "In progress") from the handoff note. If there is `+
 				"nothing to do, say so in one line in the relevant thread: what you are waiting "+
 				"for, and from whom.",
@@ -1048,11 +1048,11 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 			"",
 			"Next, before resuming: in each of your threads, re-read ONLY the 2 latest "+
 				"messages from the previous session and the 3 latest of the thread — "+
-				"`agora read <thread> -n 3` returns the 3 latest; `read` does not filter by author, "+
+				"`odea read <thread> -n 3` returns the 3 latest; `read` does not filter by author, "+
 				"so if theirs are further up, widen (`-n 6`, then `-n 10`) until you find them, "+
 				"no further. Do not scroll further back unless something is unclear: re-reading an "+
 				"entire long thread fills your context before you start working.",
-			`Answer what awaits you (`+"`agora requests`"+`), then immediately resume the `+
+			`Answer what awaits you (`+"`odea requests`"+`), then immediately resume the `+
 				`"In progress" item from the handoff note. If there is nothing, say so in one line `+
 				"in the relevant thread: what you are waiting for, and from whom.",
 		)
@@ -1289,7 +1289,7 @@ func HandoffReturnCooldownActive(returnedAt, doneAt *time.Time, now time.Time) b
 	return now.Before(ref.Add(HandoffAfterReturn))
 }
 
-// HandoffSoftEndShouldWait reports whether Agora should keep waiting before
+// HandoffSoftEndShouldWait reports whether Odea should keep waiting before
 // terminating a handed-off predecessor that is mid-turn (capped at 5 minutes).
 func HandoffSoftEndShouldWait(inTurn bool, pendingSince *time.Time, now time.Time) bool {
 	if !inTurn {

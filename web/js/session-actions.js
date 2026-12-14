@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, session-actions.js:
+ * Odea v2 — the user's interface, session-actions.js:
  * Shared session action hub: floating `...` menu (`menuButton`, `doOpenMenu`, `closeMenu`),
  * floating effort popover, `sessionItems` wiring, and re-exports of the sessions read cache
  * & termination strips (`session-actions-core.js`) and action strips (`session-actions-strips.js`).

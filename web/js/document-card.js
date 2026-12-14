@@ -1,5 +1,5 @@
 /*
- * Agora v2 — document-card.js: shared unified document card and preview renderer used by
+ * Odea v2 — document-card.js: shared unified document card and preview renderer used by
  * both the global Documents tab (all-documents.js) and the thread Documents layer
  * (documents-screen.js).
  *

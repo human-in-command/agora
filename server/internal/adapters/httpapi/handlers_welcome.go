@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"agora/server/internal/app"
+	"agora/server/internal/domain"
 )
 
 func (rt *Router) handleSessionWelcome(w http.ResponseWriter, r *http.Request) {
@@ -48,10 +49,14 @@ func (rt *Router) handleSessionWelcome(w http.ResponseWriter, r *http.Request) {
 
 	format := strings.ToLower(strings.TrimSpace(q.Get("format")))
 	if format == "text" {
+		text := sheet.Text
+		if IsLegacyAgoraConnector(r) {
+			text = domain.AdaptLegacyCLIText(text)
+		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(sheet.Text))
+		_, _ = w.Write([]byte(text))
 		return
 	}
 

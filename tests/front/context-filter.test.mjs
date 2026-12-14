@@ -94,8 +94,8 @@ test('normalizeFilter repairs invalid state', () => {
   assert.deepEqual(normalizeFilter({ mode: '  Clients  ' }), { mode: 'clients' });
 });
 
-test('load and save round-trip under agora.context_filter', () => {
-  assert.equal(STORAGE_KEY, 'agora.context_filter');
+test('load and save round-trip under odea.context_filter', () => {
+  assert.equal(STORAGE_KEY, 'odea.context_filter');
   const s = memory();
   assert.deepEqual(loadFilter(s), defaultFilter());
   assert.equal(saveFilter(s, { mode: 'work' }), true);
@@ -233,7 +233,7 @@ test('forYouParts tracks spaces and all_spaces changes across scoped For You car
 
 test('nextFilterFromStorage syncs across tabs on STORAGE_KEY or clear, ignores other keys', () => {
   const s = memory({ [STORAGE_KEY]: JSON.stringify({ mode: 'clients' }) });
-  assert.deepEqual(nextFilterFromStorage(defaultFilter(), s, 'agora.theme', SPACES), {
+  assert.deepEqual(nextFilterFromStorage(defaultFilter(), s, 'odea.theme', SPACES), {
     changed: false,
     filter: defaultFilter(),
   });

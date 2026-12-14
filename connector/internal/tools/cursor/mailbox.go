@@ -10,7 +10,7 @@ package cursor
 //
 // 	<etat>/cursor/<conversation>/unread/<ms>-agora-<id>.json  {"id", "text"}
 // 	<etat>/cursor/<conversation>/unread/<ms>-accueil.json     the welcome sheet
-// 	<etat>/cursor/<conversation>/session                      the Agora code
+// 	<etat>/cursor/<conversation>/session                      the Odea code
 
 import (
 	"encoding/json"
@@ -25,7 +25,7 @@ import (
 	"agora/connector/internal/state"
 )
 
-// CursorMailboxes: the root of the boxes (`~/.agora/etat/cursor`).
+// CursorMailboxes: the root of the boxes (`~/.odea/etat/cursor`).
 func CursorMailboxes() string { return filepath.Join(machine.Expand(state.StateDir()), "cursor") }
 
 // mailboxOf: the box of a conversation.
@@ -51,7 +51,7 @@ func prepare(mailbox string) error {
 	return nil
 }
 
-// identOf: the Agora id of a file name (`…-agora-<id>.json`), "" otherwise.
+// identOf: the Odea id of a file name (`…-agora-<id>.json`), "" otherwise.
 func identOf(name string) string {
 	base := strings.TrimSuffix(name, filepath.Ext(name))
 	if i := strings.Index(base, "-agora-"); i >= 0 {
@@ -127,10 +127,10 @@ func collect(mailbox string) []string {
 	return out
 }
 
-// writeSession / readSession: the Agora code of the conversation (or its
+// writeSession / readSession: the Odea code of the conversation (or its
 // number), set by the connector at declaration, which the hook shim recalls on
 // each delivery: the conversation has no environment of its own (all those of a
-// window share its process), and an inherited AGORA_SESSION_* would designate
+// window share its process), and an inherited ODEA_SESSION_* would designate
 // another session.
 func writeSession(mailbox, code string) error {
 	if err := os.MkdirAll(mailbox, 0o700); err != nil {

@@ -171,7 +171,7 @@ func TestCLIAndUIContractParityIntegration(t *testing.T) {
 	}
 	capBytes, _ := io.ReadAll(capResp.Body)
 	capResp.Body.Close()
-	if capResp.StatusCode != http.StatusOK || !strings.Contains(string(capBytes), "Agora API v3") {
+	if capResp.StatusCode != http.StatusOK || !strings.Contains(string(capBytes), "Odea API v3") {
 		t.Fatalf("GET /api/v3/capabilities.md status=%d body=%q", capResp.StatusCode, string(capBytes))
 	}
 
@@ -188,7 +188,7 @@ func TestCLIAndUIContractParityIntegration(t *testing.T) {
 	}
 	uiHeaders := map[string]string{
 		"X-Agora-Interface": "1",
-		"Cookie":            "agora_interface=" + setupRes.CookieToken,
+		"Cookie":            "odea_interface=" + setupRes.CookieToken,
 	}
 
 	enrResp, enrBody := doJSON(http.MethodPost, "/api/v3/enroll", nil, map[string]any{

@@ -1,8 +1,8 @@
 package opencode
 
 // The adapter: spawn, delivery and end of a conversation (see the package
-// documentation). Each turn starts with the session's Agora identity
-// (AGORA_SESSION_ID, AGORA_SESSION_CODE): `agora` works from the first turn.
+// documentation). Each turn starts with the session's Odea identity
+// (ODEA_SESSION_ID, ODEA_SESSION_CODE): `odea` works from the first turn.
 
 import (
 	"encoding/json"
@@ -22,7 +22,7 @@ import (
 )
 
 // conversation: a conversation spawned by the connector (persisted). Key: its
-// Agora session key — the spawn job. Conversation: OpenCode's session, once read
+// Odea session key — the spawn job. Conversation: OpenCode's session, once read
 // from a turn's output.
 type conversation struct {
 	Key          string `json:"key"`
@@ -181,14 +181,14 @@ func (a *Agent) ApprovalJudge() func(string) bool {
 }
 
 // approved: the repository has the human's trust (confirmed root, and box
-// ticked in Agora), otherwise the refusal, before any spawn or resume.
+// ticked in Odea), otherwise the refusal, before any spawn or resume.
 func (a *Agent) approved(repo string) error {
 	a.mu.Lock()
 	judge, checked := a.trust, a.checked
 	a.mu.Unlock()
 	if judge == nil || !judge(repo) {
 		return contract.NewRefusal("project not approved for opencode: %s is not under any confirmed root on this "+
-			"machine; check its root (agora install --review, or the Machines view)", repo)
+			"machine; check its root (odea install --review, or the Machines view)", repo)
 	}
 	if checked == nil || !checked(repo) {
 		return contract.NewRefusal("%s — %s (opencode)", contract.RefusalRepositoryNotApproved, repo)
@@ -251,7 +251,7 @@ func (a *Agent) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *
 		return nil, &contract.No{Reason: "opencode conversation unknown to this connector (only spawned ones are tracked)"}
 	}
 	if c.Terminated {
-		return nil, &contract.No{Reason: "opencode conversation ended by Agora"}
+		return nil, &contract.No{Reason: "opencode conversation ended by Odea"}
 	}
 	s := &contract.LocalSession{Tool: Tool, Key: key, Folder: c.Folder}
 	if ref.SessionID != nil {
@@ -298,8 +298,8 @@ func (*Agent) AllMeans() map[string]contract.Means {
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger":  "no on-demand compaction in opencode run",
-		"agora/host.sessions.list":       "only conversations spawned by the connector are tracked",
+		"agora/session.compact.trigger": "no on-demand compaction in opencode run",
+		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}
 }
 
@@ -353,7 +353,7 @@ func (a *Agent) load() {
 	}
 }
 
-// persist: the known conversations (directory, repository, role, Agora number
+// persist: the known conversations (directory, repository, role, Odea number
 // and code: nothing secret), for a restart of the connector.
 func (a *Agent) persist() {
 	a.mu.Lock()
@@ -438,7 +438,7 @@ func (a *Agent) turnEnv(extra map[string]string, role string, sup [][2]string) [
 }
 
 // Launch: contract.Launches — the session declared under the job, then its first
-// turn started with its Agora identity; returns without waiting for the end of
+// turn started with its Odea identity; returns without waiting for the end of
 // the turn (followFirstTurn). Errors: *contract.Refusal, *contract.Failure.
 func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	bin := a.binary(l.Binary)
@@ -491,7 +491,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	c, d, err := a.declareLaunch(declare, job, root, l, provider, model, turn.Variant)
 	if err != nil {
-		return nil, contract.NewFailure("session not declared to Agora, opencode not started: %v", err)
+		return nil, contract.NewFailure("session not declared to Odea, opencode not started: %v", err)
 	}
 	prompt, note := firstPrompt(d.Welcome, func() string { return a.shortSheet(c.SID) }, l.Instruction, resend, a.goos)
 	if note != "" {
@@ -499,7 +499,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	turn.Invite = prompt
 	argv, _ := OpenCodeCommand(a.goos, bin, turn)
-	sup := append(identity(c), [2]string{"AGORA_OPENCODE_JOB", job})
+	sup := append(identity(c), [2]string{"ODEA_OPENCODE_JOB", job})
 	env := l.Env
 	if len(env) == 0 {
 		env = a.confEnv()
@@ -578,11 +578,11 @@ func (a *Agent) declareLaunch(declare func(contract.Signal) (contract.Declared, 
 	return c, d, nil
 }
 
-// identity: the Agora identity of a turn of the conversation.
+// identity: the Odea identity of a turn of the conversation.
 func identity(c *conversation) [][2]string {
-	out := [][2]string{{"AGORA_SESSION_ID", fmt.Sprint(c.SID)}}
+	out := [][2]string{{"ODEA_SESSION_ID", fmt.Sprint(c.SID)}}
 	if c.Code != "" {
-		out = append(out, [2]string{"AGORA_SESSION_CODE", c.Code})
+		out = append(out, [2]string{"ODEA_SESSION_CODE", c.Code})
 	}
 	return out
 }
@@ -1060,7 +1060,7 @@ func (l *agentDelivery) turn(batch []entry, attempt int) (int, time.Duration) {
 			l.key, code, resumed, len(batch), contract.JournalCause(err.Error()))
 		// Report non-rate-limit failures (including repeated HTTP 502/503) to
 		// TurnReporter; turnTroubles absorbs 1–2 transient wake failures before
-		// alerting Agora once per series, preventing silent infinite 503 loops.
+		// alerting Odea once per series, preventing silent infinite 503 loops.
 		if !r.RateLimited() {
 			a.TurnFailed(l.key, false, err.Error())
 		}
@@ -1080,7 +1080,7 @@ func (l *agentDelivery) Entered() []string {
 	return out
 }
 
-// Pulse: ended by Agora (end decided), or without a session to resume after its
+// Pulse: ended by Odea (end decided), or without a session to resume after its
 // first turn.
 func (l *agentDelivery) Pulse() (bool, string, bool) {
 	a := l.tool
@@ -1090,7 +1090,7 @@ func (l *agentDelivery) Pulse() (bool, string, bool) {
 	inTurn := !finished && a.turnBusy(c)
 	a.mu.Unlock()
 	if finished {
-		return false, "conversation " + l.key + " ended by Agora", true
+		return false, "conversation " + l.key + " ended by Odea", true
 	}
 	if a.conversationOf(c) != "" {
 		return true, "conversation resumed by connector on each message", false

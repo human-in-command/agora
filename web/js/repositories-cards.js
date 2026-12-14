@@ -1,5 +1,5 @@
 /*
- * Agora v2 — repositories-cards.js:
+ * Odea v2 — repositories-cards.js:
  * read-only and presence detail cards of a Project sheet (drifts, active agents, showable
  * sheet, internal metadata, measured machine presences, and sheetless repository pane).
  *

@@ -1,7 +1,7 @@
 // Pure unit tests: the scheduled wake-ups of a thread — the "Réveils" card of the
 // sheet and the line of an occurrence ("livré à N sessions" / "personne à
 // l'écoute"), wakeups-pure.js (no import, neither DOM nor network). Removal from the
-// sheet re-reads the thread (agora:change).
+// sheet re-reads the thread (odea:change).
 //
 // COMMAND (from the repository root):
 //   node tests/front/reveils.test.mjs

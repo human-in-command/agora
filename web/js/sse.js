@@ -1,7 +1,7 @@
 /*
- * Agora v2 — the user's interface, sse.js:
+ * Odea v2 — the user's interface, sse.js:
  * browser singleton wiring optional /api/v3/ui/events SSE into the unified
- * polling registry (`poll.js`) and the `agora:change` signal (`core.js`).
+ * polling registry (`poll.js`) and the `odea:change` signal (`core.js`).
  */
 
 import { signal } from './core.js';

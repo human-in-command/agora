@@ -1,6 +1,6 @@
 package state
 
-// The files of ~/.agora/ used to be written with French keys. They are now
+// The files of ~/.odea/ used to be written with French keys. They are now
 // written in English; every reader goes through Unmarshal, which still reads
 // the former keys (an English key present in the same object wins).
 

@@ -9,10 +9,10 @@ import (
 
 func TestPaths(t *testing.T) {
 	c := For("/home/x", "linux")
-	if c.Binary != filepath.Join("/home/x", ".agora", "bin", "agora") || c.Socket != filepath.Join("/home/x", ".agora", "run", "agora.sock") {
+	if c.Binary != filepath.Join("/home/x", ".odea", "bin", "odea") || c.Socket != filepath.Join("/home/x", ".odea", "run", "odea.sock") {
 		t.Errorf("%+v", c)
 	}
-	if w := For("/home/x", "windows"); !strings.HasSuffix(w.Binary, "agora.exe") || !strings.HasSuffix(w.Previous, "agora.exe.precedent") {
+	if w := For("/home/x", "windows"); !strings.HasSuffix(w.Binary, "odea.exe") || !strings.HasSuffix(w.Previous, "odea.exe.precedent") {
 		t.Errorf("%+v", w)
 	}
 	if err := c.CheckSocket("darwin"); err != nil {
@@ -30,18 +30,18 @@ func TestExistingTokenFallback(t *testing.T) {
 	if err := os.MkdirAll(c.Folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// Neither exists -> canonical ~/.agora/token.
+	// Neither exists -> canonical ~/.odea/token.
 	if got := c.ExistingToken(); got != c.Token || filepath.Base(got) != "token" {
 		t.Fatalf("neither exists: got %q, want %q", got, c.Token)
 	}
-	// Only legacy ~/.agora/jeton exists -> falls back transparently.
+	// Only legacy ~/.odea/jeton exists -> falls back transparently.
 	if err := os.WriteFile(c.LegacyToken, []byte("agora2-legacy\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got := c.ExistingToken(); got != c.LegacyToken {
 		t.Fatalf("legacy only: got %q, want %q", got, c.LegacyToken)
 	}
-	// Both exist -> canonical ~/.agora/token wins.
+	// Both exist -> canonical ~/.odea/token wins.
 	if err := os.WriteFile(c.Token, []byte("agora2-new\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestExistingTokenFallback(t *testing.T) {
 
 func TestLegacyDirFallback(t *testing.T) {
 	home := t.TempDir()
-	base := filepath.Join(home, ".agora")
+	base := filepath.Join(home, ".odea")
 	if err := os.MkdirAll(base, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestLegacyDirFallback(t *testing.T) {
 		fresh.Deliveries != filepath.Join(base, "state", "livraisons.json") ||
 		fresh.Update != filepath.Join(base, "state", "maj.json") ||
 		fresh.Lock != filepath.Join(base, "state", "connecteur.lock") ||
-		fresh.Journal != filepath.Join(base, "logs", "agora.log") ||
+		fresh.Journal != filepath.Join(base, "logs", "odea.log") ||
 		fresh.Backups != filepath.Join(base, "backups") {
 		t.Fatalf("fresh paths = %+v", fresh)
 	}
@@ -79,7 +79,7 @@ func TestLegacyDirFallback(t *testing.T) {
 		migrated.Deliveries != filepath.Join(base, "etat", "livraisons.json") ||
 		migrated.Update != filepath.Join(base, "etat", "maj.json") ||
 		migrated.Lock != filepath.Join(base, "etat", "connecteur.lock") ||
-		migrated.Journal != filepath.Join(base, "journal", "agora.log") ||
+		migrated.Journal != filepath.Join(base, "journal", "odea.log") ||
 		migrated.Backups != filepath.Join(base, "sauvegardes") {
 		t.Fatalf("legacy fallback paths = %+v", migrated)
 	}
@@ -92,7 +92,7 @@ func TestLegacyDirFallback(t *testing.T) {
 	}
 	both := For(home, "linux")
 	if both.State != filepath.Join(base, "state") ||
-		both.Journal != filepath.Join(base, "logs", "agora.log") ||
+		both.Journal != filepath.Join(base, "logs", "odea.log") ||
 		both.Backups != filepath.Join(base, "backups") {
 		t.Fatalf("canonical precedence paths = %+v", both)
 	}

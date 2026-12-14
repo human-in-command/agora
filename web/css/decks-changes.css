@@ -1,9 +1,9 @@
-/* Agora v2 — decks-changes.css: what a new version of a block changed
+/* Odea v2 — decks-changes.css: what a new version of a block changed
    (travail-marge.js). In the text, the added or changed sentences are
    highlighted in yellow, as commented passages are in blue, and a pill says
    the removed sentences; on the passage's card, a "Passage modifié en vN"
    band shows the previous text on demand. The yellow is that of the --warn
-   token, in both themes. Loaded after agora.css (index.html): at equal
+   token, in both themes. Loaded after odea.css (index.html): at equal
    specificity, these rules prevail over those of mark.trv-pas, and those of
    mark.trv-pas.on/.actif are taken up again higher for a yellow sentence of
    a passage. */

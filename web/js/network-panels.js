@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, network-panels.js:
+ * Odea v2 — the user's interface, network-panels.js:
  * right drawer panels, sharing cockpit (Layers / Shared threads), thread and session detail
  * sheets, thread state diamond, and the sessions presence table drawer.
  *

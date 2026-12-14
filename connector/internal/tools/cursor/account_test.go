@@ -88,7 +88,7 @@ func TestReadAccountUnreadable(t *testing.T) {
 	}
 }
 
-// The key must pass Agora's validation (segments [A-Za-z0-9._-]{1,80}).
+// The key must pass Odea's validation (segments [A-Za-z0-9._-]{1,80}).
 func TestKeySegment(t *testing.T) {
 	for _, c := range []struct{ in, out string }{
 		{"Acme Group", "Acme-Group"}, {"  a/b:c  ", "a-b-c"}, {"Équipe é", "quipe"},

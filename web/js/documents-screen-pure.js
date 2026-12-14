@@ -1,5 +1,5 @@
 /*
- * Agora v2 — documents-screen-pure.js: the single layer of a thread's document. Opening a
+ * Odea v2 — documents-screen-pure.js: the single layer of a thread's document. Opening a
  * document, an image or the list of the thread's files replaces the center and the rail: a
  * single layer, its own address (/threads/<id>/doc/t5 for a review deck, /threads/<id>/doc/d73 for
  * Markdown, /threads/<id>/files), and the breadcrumb "← thread › document" leads back to the

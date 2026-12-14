@@ -1,4 +1,4 @@
-/* Projects screen (the directory) — uses only agora.css theme tokens. */
+/* Projects screen (the directory) — uses only odea.css theme tokens. */
 
 :is(.top .nav .tab, .more-item)[data-view="depots"] {
   --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/%3E%3C/svg%3E");
@@ -378,7 +378,7 @@
   line-height: 1.45;
 }
 
-/* By finger, iOS zooms in below 16 px (agora.css holds every entry field to
+/* By finger, iOS zooms in below 16 px (odea.css holds every entry field to
    16 px on touch screens). */
 @media (pointer: coarse) {
   .rp-search, .rp-input, .rp-textarea, .rp-select { font-size: 16px; }

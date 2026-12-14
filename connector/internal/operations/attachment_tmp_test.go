@@ -13,7 +13,7 @@ import (
 	"agora/connector/internal/v3fake"
 )
 
-// Through the service: `agora attachment` receives the temporary folder of
+// Through the service: `odea attachment` receives the temporary folder of
 // the command that called it (its own TMPDIR, never the service's). Handle
 // passes it under the canonical name of the command — the comparison read
 // "piece" once the names went English, and the folder was never passed.
@@ -49,7 +49,7 @@ func TestAttachmentReceivesTheCommandTempFolder(t *testing.T) {
 	if code, _ := pyjson.Int(rep.Get("code")); code != grammar.OK {
 		t.Fatalf("code %d: %s", code, output)
 	}
-	if !strings.Contains(output, tmp+string(os.PathSeparator)+"agora-piece-") {
+	if !strings.Contains(output, tmp+string(os.PathSeparator)+"odea-piece-") {
 		t.Errorf("the attachment is not written in the command's temporary folder (%s):\n%s", tmp, output)
 	}
 }

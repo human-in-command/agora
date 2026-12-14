@@ -39,13 +39,13 @@ func TestCompareVersions(t *testing.T) {
 }
 
 func TestAgoraImage(t *testing.T) {
-	bin := `C:\Users\clara\.agora\bin`
+	bin := `C:\Users\clara\.odea\bin`
 	for _, p := range []string{
-		`C:\Users\clara\.agora\bin\agora.exe`,
-		`c:\users\CLARA\.agora\bin\AGORA.EXE`, // Windows : casse indifférente
-		`C:\Users\clara\.agora\bin\agora.exe.precedent`,
-		`C:\Users\clara\.agora\bin\agora.exe.ancien-ab12`,
-		`C:/Users/clara/.agora/bin/agora.exe`,
+		`C:\Users\clara\.odea\bin\odea.exe`,
+		`c:\users\CLARA\.odea\bin\AGORA.EXE`, // Windows : casse indifférente
+		`C:\Users\clara\.odea\bin\odea.exe.precedent`,
+		`C:\Users\clara\.odea\bin\odea.exe.ancien-ab12`,
+		`C:/Users/clara/.odea/bin/odea.exe`,
 	} {
 		if !AgoraImage(p, bin) {
 			t.Errorf("%s : refusé", p)
@@ -54,22 +54,22 @@ func TestAgoraImage(t *testing.T) {
 	for _, p := range []string{
 		"",
 		`C:\Windows\System32\conhost.exe`,
-		`C:\Users\clara\.agora\bin\autre.exe`,
-		`C:\Users\clara\.agora\bin\agoraX.exe`,
-		`C:\Users\clara\.agora\agora.exe`,             // pas dans bin
-		`C:\Users\clara\.agora\bin\sous\agora.exe`,    // plus profond
-		`C:\Users\clara\.agora\bin-autre\agora.exe`,   // dossier voisin
-		`D:\essai\agora.exe`,                          // une compilation
-		`C:\Users\clara\.agora\bin\..\bin2\agora.exe`, // détour
+		`C:\Users\clara\.odea\bin\autre.exe`,
+		`C:\Users\clara\.odea\bin\agoraX.exe`,
+		`C:\Users\clara\.odea\odea.exe`,             // pas dans bin
+		`C:\Users\clara\.odea\bin\sous\odea.exe`,    // plus profond
+		`C:\Users\clara\.odea\bin-autre\odea.exe`,   // dossier voisin
+		`D:\essai\odea.exe`,                         // une compilation
+		`C:\Users\clara\.odea\bin\..\bin2\odea.exe`, // détour
 	} {
 		if AgoraImage(p, bin) {
 			t.Errorf("%s : accepté", p)
 		}
 	}
-	if !AgoraImage("/home/x/.agora/bin/agora", "/home/x/.agora/bin") || !AgoraImage("/home/x/.agora/bin/agora.precedent", "/home/x/.agora/bin/") {
+	if !AgoraImage("/home/x/.odea/bin/odea", "/home/x/.odea/bin") || !AgoraImage("/home/x/.odea/bin/odea.precedent", "/home/x/.odea/bin/") {
 		t.Error("forme Unix refusée")
 	}
-	if AgoraImage("/home/x/.agora/bin/agora", "") {
+	if AgoraImage("/home/x/.odea/bin/odea", "") {
 		t.Error("dossier vide : accepté")
 	}
 }
@@ -115,7 +115,7 @@ func TestDecideHandover(t *testing.T) {
 			Holder{PID: 38612, Self: 1, ImageInBin: true, Created: t0.Add(time.Second)}, trial, Refuse, "", "unknown"},
 		{"socket muette, heure de création inconnue : refus", "0.1.39",
 			Holder{PID: 38612, Self: 1, ImageInBin: true}, trial, Refuse, "", "unknown"},
-		{"plus ancien mais exécutable hors de ~/.agora/bin : jamais terminé", "0.1.39",
+		{"plus ancien mais exécutable hors de ~/.odea/bin : jamais terminé", "0.1.39",
 			Holder{PID: 38612, Self: 1, SocketVersion: "0.1.36"}, State{}, Refuse, "0.1.36", "never terminated"},
 		{"pid illisible : refus", "0.1.39", Holder{PID: 0, Self: 1, ImageInBin: true, SocketVersion: "0.1.36"}, State{}, Refuse, "", "unreadable"},
 		{"pid 4 (système) : refus", "0.1.39", Holder{PID: 4, Self: 1, ImageInBin: true, SocketVersion: "0.1.36"}, State{}, Refuse, "", "unreadable"},
@@ -133,7 +133,7 @@ func TestDecideHandover(t *testing.T) {
 		}
 	}
 	// After a stop request that had no effect: terminate, if the executable
-	// really is an agora from ~/.agora/bin; otherwise refusal.
+	// really is an agora from ~/.odea/bin; otherwise refusal.
 	after := Holder{PID: 38612, Self: 1, ImageInBin: true, SocketVersion: "0.1.39", ShutdownSignal: true, RequestMade: true}
 	if d := DecideHandover("0.1.40", after, State{}); d.Action != Finish {
 		t.Errorf("demande faite sans effet : %+v", d)

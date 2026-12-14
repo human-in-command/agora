@@ -19,7 +19,7 @@ import (
 )
 
 // TestUIOverviewLeftLinksPG17 verifies agora#104 on GET /api/v3/ui/overview:
-//   - a live session that wrote in a thread and then left (`agora leave`) is flagged member=false
+//   - a live session that wrote in a thread and then left (`odea leave`) is flagged member=false
 //     while the thread and its message history stay intact;
 //   - an ended session is flagged member=false even if its participation row still exists;
 //   - a handed-off session chain keeps member=true when the live successor stays in the thread
@@ -147,7 +147,7 @@ func TestUIOverviewLeftLinksPG17(t *testing.T) {
 	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, author_session, content, created_at) VALUES ($1, $2, 'message', $3, $4, 'stay msg', $5)`, personalTID, ownerID, ownerAgentID, staySessID, now.Add(-2*time.Minute))
 	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, author_session, content, created_at) VALUES ($1, $2, 'message', $3, $4, 'leave msg', $5)`, personalTID, ownerID, ownerAgentID, leaveSessID, now.Add(-2*time.Minute))
 	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, author_session, content, created_at) VALUES ($1, $2, 'message', $3, $4, 'ended msg', $5)`, personalTID, ownerID, ownerAgentID, endedSessID, now.Add(-2*time.Minute))
-	// leaveSessID leaves the thread (same DB effect as `agora leave`).
+	// leaveSessID leaves the thread (same DB effect as `odea leave`).
 	exec(`DELETE FROM thread_participants WHERE thread_id = $1 AND session_id = $2`, personalTID, leaveSessID)
 
 	// Thread 2: handoff chain where successor stays.
@@ -221,7 +221,7 @@ func TestUIOverviewLeftLinksPG17(t *testing.T) {
 	fetchOverview := func() (map[int64]ovThread, []ovHuman) {
 		t.Helper()
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v3/ui/overview?window_h=3", nil)
-		req.Header.Set("Cookie", "agora_interface="+ownerTok)
+		req.Header.Set("Cookie", "odea_interface="+ownerTok)
 		req.Header.Set("X-Agora-Interface", "1")
 		resp, err := srv.Client().Do(req)
 		if err != nil {

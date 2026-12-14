@@ -1,5 +1,5 @@
 /*
- * Agora v2 — thread-composer.js:
+ * Odea v2 — thread-composer.js:
  * Bottom message composer for an open thread: draft persistence, local-first posting with
  * retry/resume recovery, presets shortcuts, emoji/attachment/sketch/secret tools, quick-reply
  * and passage-quote targeting, image-reply wiring, and full-page file drop overlay.
@@ -74,7 +74,7 @@ function messageZone(msg) {
   return null;
 }
 
-addEventListener('agora:citer', (ev) => {
+addEventListener('odea:citer', (ev) => {
   const { el, tid, mid, message, passage: crossing } = ev.detail || {};
   if (tid != null && mid != null && crossing) {
     prepareQuote(Number(tid), Number(mid), crossing, message || null);
@@ -147,11 +147,11 @@ document.addEventListener('selectionchange', followSelection);
 addEventListener('scroll', () => { if (quoteButton && !quoteButton.hidden) placeButtonQuote(); },
   { capture: true, passive: true });
 addEventListener('resize', followSelection);
-addEventListener('agora:reponse-image', (ev) => {
+addEventListener('odea:reponse-image', (ev) => {
   const { tid, piece: attachment } = ev.detail || {};
   if (tid && attachment) prepareAnswerImage(tid, attachment);
 });
-addEventListener('agora:repondre-message', (ev) => {
+addEventListener('odea:repondre-message', (ev) => {
   const { tid, message } = ev.detail || {};
   if (tid && message) prepareReplyMessage(tid, message);
 });
@@ -168,8 +168,8 @@ export function compose(t, { getTrackingThread, goAtBottom }) {
   const ta = h('textarea', { class: 'cmp-text', rows: '1', 'aria-label': tp('fil.message_aria') });
   let prefill = '';
   try {
-    prefill = sessionStorage.getItem(`agora.prefill.${t.id}`) || '';
-    if (prefill) sessionStorage.removeItem(`agora.prefill.${t.id}`);
+    prefill = sessionStorage.getItem(`odea.prefill.${t.id}`) || '';
+    if (prefill) sessionStorage.removeItem(`odea.prefill.${t.id}`);
   } catch (e) {}
   ta.value = prefill || threadDraft(t.id);
   if (prefill) {

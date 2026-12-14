@@ -106,7 +106,7 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 		t.Fatalf("seed worker agent: %v", err)
 	}
 
-	// Helper to seed an Agora-launched session with an open thread.
+	// Helper to seed an Odea-launched session with an open thread.
 	seedLaunchedSession := func(code, sessionKey, cwd string, startedAt time.Time) (sessID, threadID int64) {
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id)
@@ -274,7 +274,7 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 		t.Fatalf("spawn actions after concurrent burst = %d, want exactly 1", spawnCountAfterBurst)
 	}
 
-	// Step 3c: Scheduled agora wake wakes a hibernated handoff instead of stopping with missing_recipient.
+	// Step 3c: Scheduled odea wake wakes a hibernated handoff instead of stopping with missing_recipient.
 	sess2ID, thread2ID := seedLaunchedSession("hb002", "sk-hb002", "/work/example-repo", baseNow.Add(-60*time.Minute))
 	if _, err := pool.Exec(ctx, `UPDATE sessions SET ended_at = $1, end_reason = 'detached' WHERE id = $2`, baseNow.Add(-10*time.Minute), sess2ID); err != nil {
 		t.Fatalf("end sess2: %v", err)

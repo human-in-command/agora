@@ -373,7 +373,7 @@ func TestHandoffFullLifecyclePostgres(t *testing.T) {
 	// Insert an abandoned handoff 10 minutes ago on successor session -> must refuse due to DB cooldown.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, owner_user_id, requested_at, abandoned_at, trigger_kind)
-		VALUES ($1, $2, 'abandoned', 'operator', 'Agora', $3, $4, $4, 'auto')
+		VALUES ($1, $2, 'abandoned', 'operator', 'Odea', $3, $4, $4, 'auto')
 	`, succID, agentID, userID, clk.now.Add(-10*time.Minute)); err != nil {
 		t.Fatalf("insert abandoned handoff: %v", err)
 	}
@@ -444,10 +444,10 @@ func TestWithoutThreadWarnedAtSeparateFromEndPromptAtPostgres(t *testing.T) {
 	`, threadID, agentID, sessionID, t0); err != nil {
 		t.Fatalf("insert participant: %v", err)
 	}
-	// Mark session as spawned by Agora so ListThreadlessSessions selects it.
+	// Mark session as spawned by Odea so ListThreadlessSessions selects it.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, origin_thread_id, depth, state, requested_at)
-		VALUES ('agora/host.session.spawn', $1, 'operator', 'Agora', $2, 1, 'done', $3)
+		VALUES ('agora/host.session.spawn', $1, 'operator', 'Odea', $2, 1, 'done', $3)
 	`, sessionID, threadID, t0); err != nil {
 		t.Fatalf("insert spawn action: %v", err)
 	}

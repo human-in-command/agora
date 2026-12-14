@@ -112,7 +112,7 @@ func (z *ZCode) OnPlanExhausted(fn func(provider, window string, resumed time.Ti
 }
 
 // observePlan: if `sortie` carries an exhausted plan, suspend the wake-ups of
-// all conversations until the resume (logged once per exhaustion) and warn Agora
+// all conversations until the resume (logged once per exhaustion) and warn Odea
 // immediately. Returns true if it is an exhausted plan.
 func (z *ZCode) observePlan(output string) bool {
 	now := time.Now()

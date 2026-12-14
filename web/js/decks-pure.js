@@ -1,5 +1,5 @@
 /*
- * Agora v2 — decks-pure.js: the rules of the screen of a review deck with blocks: section
+ * Odea v2 — decks-pure.js: the rules of the screen of a review deck with blocks: section
  * headings taken from Markdown titles, cards to decide, filter, summary, pairs of
  * attachments, keyboard and finger gestures, status in one action, version conflict, link
  * from the thread line. Neither DOM nor network: testable by node alone
@@ -492,7 +492,7 @@ export function documentDisplayMode(reading, view, forcedMode = null) {
   return view === 'grille' ? 'grille' : 'planche';
 }
 
-export const BOARD_COLUMNS_KEY = 'agora.trv.cols';
+export const BOARD_COLUMNS_KEY = 'odea.trv.cols';
 
 export function keptBoardColumns(storage, blocks = null) {
   try {
@@ -807,13 +807,13 @@ export function stackBottom(blocks, later, choice = DEFAULT_CHOICE) {
  * The key of a block draft in storage (the former one: a draft typed before this version is
  * read back).
  */
-export const blockDraftKey = (id) => `agora.remb.${id}`;
+export const blockDraftKey = (id) => `odea.remb.${id}`;
 
 /**
  * The key of the draft of the document's global remark: one draft per target, the document
  * apart from blocks.
  */
-export const documentDraftKey = (id) => `agora.remd.${id}`;
+export const documentDraftKey = (id) => `odea.remd.${id}`;
 
 /**
  * Remark drafts, one per block: in memory first, copied into `stockage` (localStorage) to
@@ -1701,7 +1701,7 @@ export function recentVersions(versions) {
 
 // -- the grid of a document to decide -------------
 
-export const VIEW_KEY = 'agora.trv.vue';
+export const VIEW_KEY = 'odea.trv.vue';
 
 /** The view chosen last time (List or Grid); list by default. */
 export function keptView(storage) {
@@ -2233,7 +2233,7 @@ export function remarksByTitle(titles, positioned) {
 }
 
 /**
- * What the agent rereads of a remark (`agora travail lire`, connector): "── remarque #id ·
+ * What the agent rereads of a remark (`odea travail lire`, connector): "── remarque #id ·
  * who · HH:MM", the targeted passage ("· passage changed" if it cannot be found), the text.
  */
 export function agentView(r, now = new Date()) {

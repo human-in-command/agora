@@ -1,5 +1,5 @@
 /*
- * Agora v2 — interface, people-ui.js:
+ * Odea v2 — interface, people-ui.js:
  * shared form/confirmation helpers, invitation code card, platform admin block, and the
  * guest arrival screen (#invitation=<code>) split out of people.js.
  *
@@ -14,7 +14,7 @@ import { t } from './i18n.js';
 const roleLabel = (r) => t('people.role_' + r) || r;
 export const ROLE = new Proxy({}, { get: (_, k) => roleLabel(String(k)) });
 export const STATE = new Proxy({}, { get: (_, k) => t('people.state_' + String(k)) || String(k) });
-export const isSyntheticEmail = (e) => typeof e === 'string' && e.endsWith('@agora.local');
+export const isSyntheticEmail = (e) => typeof e === 'string' && e.endsWith('@odea.local');
 
 /** A status message (success or error) under an action. */
 export function state() {
@@ -248,7 +248,7 @@ export function openInvitation(code, connected, done, cancel) {
       p2.input.value = '';
       if (r.new_user) {
         const loginHint = r.user.email && !isSyntheticEmail(r.user.email) ? r.user.email : r.user.login;
-        try { localStorage.setItem('agora.login', loginHint); } catch (e) { /* storage refused */ }
+        try { localStorage.setItem('odea.login', loginHint); } catch (e) { /* storage refused */ }
       }
       screen.hidden = true;
       clear(screen);
@@ -274,7 +274,7 @@ export function openInvitation(code, connected, done, cancel) {
   clear(screen).appendChild(h('form', { class: 'lock-box pp-arrival', onsubmit: doSend, autocomplete: 'on' },
     h('div', { class: 'wordmark' },
       h('img', { class: 'mark', src: '/static/icons/constellation.svg', alt: '', width: 28, height: 28 }),
-      h('span', { class: 'mot', text: 'Agora' })),
+      h('span', { class: 'mot', text: 'Odea' })),
     title,
     c.el, created, msg,
     h('div', { class: 'actions pp-actions' }, send,

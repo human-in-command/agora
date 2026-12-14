@@ -61,7 +61,7 @@ func TestBlockAddSectionRefusal(t *testing.T) {
 
 // The attachment a section carries. With --piece already attached, the body
 // of the addition carries it; with --fichier, it is first dropped in the
-// thread (same route as agora joindre), then the section embeds it.
+// thread (same route as odea joindre), then the section embeds it.
 func TestBlockAddSectionAttachment(t *testing.T) {
 	g, seenSet := fakeOperations(section(415), nil)
 	output, err := g.block(A{"operation": "add", "thread": int64(88), "n": int64(7), "section": "Contexte",

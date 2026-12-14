@@ -2,12 +2,12 @@
 
 package machine
 
-// Pointer 1 on Linux: the systemd user unit `agora.service`. A merge of the
+// Pointer 1 on Linux: the systemd user unit `odea.service`. A merge of the
 // former `contrat.Service` (start, state — here) and `installation.Service`
 // (setting, removal, with backup — formerly in
 // `installation/service_linux.go`): a single implementation.
 //
-// AGORA_SANS_SYSTEMCTL=1: no call to systemctl (trials in a temporary HOME);
+// ODEA_SANS_SYSTEMCTL=1: no call to systemctl (trials in a temporary HOME);
 // each start/restart call returns ErrNoSystemctl, setting/removal only
 // write the file.
 
@@ -25,14 +25,14 @@ import (
 )
 
 // SystemdUnit: the name of the service's user unit.
-const SystemdUnit = "agora.service"
+const SystemdUnit = "odea.service"
 
 type systemdService struct{}
 
 func (linux) Service() contract.Service { return systemdService{} }
 
-// ErrNoSystemctl: AGORA_SANS_SYSTEMCTL=1, systemctl is not called.
-var ErrNoSystemctl = errors.New("systemctl not called (AGORA_SANS_SYSTEMCTL=1)")
+// ErrNoSystemctl: ODEA_SANS_SYSTEMCTL=1, systemctl is not called.
+var ErrNoSystemctl = errors.New("systemctl not called (ODEA_SANS_SYSTEMCTL=1)")
 
 // NoSystemctl: do the trials ask never to call systemctl?
 func NoSystemctl() bool { return WithoutActivation() }
@@ -61,7 +61,7 @@ func systemctl(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// Start: `systemctl --user start agora.service`.
+// Start: `systemctl --user start odea.service`.
 func (systemdService) Start() error {
 	out, err := systemctl("start", SystemdUnit)
 	if err != nil {
@@ -70,7 +70,7 @@ func (systemdService) Start() error {
 	return nil
 }
 
-// Restart: `systemctl --user restart agora.service`.
+// Restart: `systemctl --user restart odea.service`.
 func (systemdService) Restart() error {
 	out, err := systemctl("restart", SystemdUnit)
 	if err != nil {
@@ -114,12 +114,12 @@ func (systemdService) Text(binary string) (string, error) {
 		}
 	}
 	return strings.Join([]string{
-		"# Agora: machine service — USER systemd unit,",
-		"# installed by `agora install`. Log: journalctl --user -u agora -f",
-		"# Stop it: systemctl --user disable --now agora (sessions are no longer served).",
+		"# Odea: machine service — USER systemd unit,",
+		"# installed by `odea install`. Log: journalctl --user -u odea -f",
+		"# Stop it: systemctl --user disable --now odea (sessions are no longer served).",
 		"",
 		"[Unit]",
-		"Description=Agora: machine service (sessions, delivery, capabilities)",
+		"Description=Odea: machine service (sessions, delivery, capabilities)",
 		"After=network-online.target",
 		"",
 		"[Service]",
@@ -150,7 +150,7 @@ func (s systemdService) Install(binary, backups string, restart bool) (string, e
 		currentState = "written"
 	}
 	if WithoutActivation() {
-		return fmt.Sprintf("service: unit %s %s, not enabled (AGORA_SANS_SYSTEMCTL=1)", s.Path(), currentState), nil
+		return fmt.Sprintf("service: unit %s %s, not enabled (ODEA_SANS_SYSTEMCTL=1)", s.Path(), currentState), nil
 	}
 	if change {
 		if out, err := Systemctl("daemon-reload"); err != nil {
@@ -191,7 +191,7 @@ func (s systemdService) Remove(backups string) (string, error) {
 		return "", err
 	}
 	if WithoutActivation() {
-		return fmt.Sprintf("service: unit %s removed, not disabled (AGORA_SANS_SYSTEMCTL=1)", s.Path()), nil
+		return fmt.Sprintf("service: unit %s removed, not disabled (ODEA_SANS_SYSTEMCTL=1)", s.Path()), nil
 	}
 	_, _ = Systemctl("daemon-reload")
 	return fmt.Sprintf("service: stopped, disabled, unit %s removed", s.Path()), nil
@@ -202,13 +202,13 @@ func (s systemdService) State() string {
 		return "service: unit missing (" + s.Path() + ")"
 	}
 	if WithoutActivation() {
-		return "service: unit " + s.Path() + " (status not read: AGORA_SANS_SYSTEMCTL=1)"
+		return "service: unit " + s.Path() + " (status not read: ODEA_SANS_SYSTEMCTL=1)"
 	}
 	a, _ := Systemctl("is-active", SystemdUnit)
 	e, _ := Systemctl("is-enabled", SystemdUnit)
 	return fmt.Sprintf("service: %s, %s (%s)", a, e, s.Path())
 }
 
-// indiceJournal: where to read the service log (agora etat, "connecteur
+// indiceJournal: where to read the service log (odea etat, "connecteur
 // injoignable" messages).
-func (linux) LogHint() string { return "journalctl --user -u agora -n 30" }
+func (linux) LogHint() string { return "journalctl --user -u odea -n 30" }

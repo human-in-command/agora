@@ -1,5 +1,5 @@
 /*
- * Agora v2 — app-chrome.js:
+ * Odea v2 — app-chrome.js:
  * Header secondary `...` menu (appearance, language, attachments display, logins, lock),
  * mobile "Plus" overflow menu + badge relay, and Machines / Teams / Logins tab & container
  * bootstrap.

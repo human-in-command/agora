@@ -16,7 +16,7 @@ import (
 // quoteBinary: the agent binary, quoted for a shell line.
 func quoteBinary(bin string) string { return hooks.Quote(bin) }
 
-// ClaudeHooks: Claude Code's four hooks. PermissionRequest waits for Agora's
+// ClaudeHooks: Claude Code's four hooks. PermissionRequest waits for Odea's
 // answer until its deadline (PermissionDeadline); its `timeout` is longer, so
 // that the hook shim hands back control itself. Stop checks whether work was
 // merged into the main branch to ask the at-most-once repository question.
@@ -56,7 +56,7 @@ func (c *Claude) Install(binary string) (string, error) {
 }
 
 // Verify: contrat.Hooks — "en place", "absent", "incomplets (path)" or
-// "aucun (outil non branché)" (`agora installer`, pointer report).
+// "aucun (outil non branché)" (`odea installer`, pointer report).
 func (c *Claude) Verify() (string, error) {
 	ch, err := state.Here()
 	if err != nil {

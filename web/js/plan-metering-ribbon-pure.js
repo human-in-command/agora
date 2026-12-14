@@ -1,5 +1,5 @@
 /*
- * Agora v2 — plan-metering-ribbon-pure.js:
+ * Odea v2 — plan-metering-ribbon-pure.js:
  * Pure header-ribbon logic: billing tier classification, fold persistence, bare provider
  * entries (local / suspended / unmeasured), daily request series, dual-track quota
  * partitioning (`partitionProviderQuotas`), longest-window selection, and importance ordering.
@@ -21,8 +21,8 @@ import {
   windowLengthRank,
 } from './plan-metering-core-pure.js';
 
-export const PLANS_FOLDED_KEY = 'agora.plans.folded';
-export const PLANS_GROUP_FOLDED_KEY = 'agora.plans.groups.folded';
+export const PLANS_FOLDED_KEY = 'odea.plans.folded';
+export const PLANS_GROUP_FOLDED_KEY = 'odea.plans.groups.folded';
 const FREE_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;
 export const BILLING_TIER_ORDER = Object.freeze(['local', 'free', 'paid']);
 const BILLING_TIER_GROUP = { local: 0, free: 1, paid: 2 };
@@ -273,7 +273,7 @@ function accountBillingTier(c) {
 
 /**
  * Billing tier of a provider's accounts (`'local'`, `'free'`, or `'paid'`), matching
- * Agora's automatic choice hierarchy (`Local -> Free -> Paid`).
+ * Odea's automatic choice hierarchy (`Local -> Free -> Paid`).
  */
 export function providerBillingTier(cs) {
   if (!Array.isArray(cs) || !cs.length) return 'paid';

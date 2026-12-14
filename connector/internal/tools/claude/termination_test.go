@@ -188,9 +188,9 @@ func TestEndRefused(t *testing.T) {
 	b.refused(contract.EndOutsideLaunch{By: "pid", PID: 500, SessionKey: k2}, "another session")
 	b.refused(contract.EndOutsideLaunch{By: "pid", PID: 500, Cwd: "/ailleurs"}, "another folder")
 	b.refused(contract.EndOutsideLaunch{By: "pid", PID: 500}, "neither key nor folder")
-	// the key is served for another Agora session
+	// the key is served for another Odea session
 	b.c.deliveries.Keep(k1, fakeDeliverer{sid: 41})
-	b.refused(contract.EndOutsideLaunch{By: "cle", SessionKey: k1, SessionID: 42}, "Agora session 41")
+	b.refused(contract.EndOutsideLaunch{By: "cle", SessionKey: k1, SessionID: 42}, "Odea session 41")
 	// parameters
 	b.refused(contract.EndOutsideLaunch{By: "cle"}, "without session key")
 	b.refused(contract.EndOutsideLaunch{By: "pid", PID: 1}, "valid pid")

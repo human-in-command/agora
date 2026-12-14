@@ -1,4 +1,4 @@
-// Pure unit tests: clickable references to Agora objects (refs-pure.js).
+// Pure unit tests: clickable references to Odea objects (refs-pure.js).
 // Neither DOM nor network.
 //
 // COMMAND (from the repository root):
@@ -18,22 +18,22 @@ const OTHER_DAY = new Date(2026, 11, 5, 9, 7, 0).toISOString();
 const RAW_REFS = {
   threads: {
     400: { title: 'Thread 400 subject' },
-    635: { title: 'Agora links: titles and full thread-scoped addresses' },
+    635: { title: 'Odea links: titles and full thread-scoped addresses' },
     9: { title: 'Short thread' },
   },
   messages: {
-    12: { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', author: 'agora-claude', created_at: SAME_DAY },
-    5913: { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', author: 'operator', created_at: OTHER_DAY },
-    150705: { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', author: 'agora-claude', created_at: SAME_DAY },
-    150910: { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', author: 'agora-gemini', created_at: SAME_DAY },
+    12: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', author: 'agora-claude', created_at: SAME_DAY },
+    5913: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', author: 'operator', created_at: OTHER_DAY },
+    150705: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', author: 'agora-claude', created_at: SAME_DAY },
+    150910: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', author: 'agora-gemini', created_at: SAME_DAY },
   },
   documents: {
-    7: { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', title: 'Architecture v2' },
-    12: { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', title: 'Link specification' },
+    7: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', title: 'Architecture v2' },
+    12: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', title: 'Link specification' },
   },
   decks: {
-    1729: { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', title: 'Unified spec' },
-    '635/1729': { thread_id: 635, thread_title: 'Agora links: titles and full thread-scoped addresses', title: 'Unified spec' },
+    1729: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', title: 'Unified spec' },
+    '635/1729': { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', title: 'Unified spec' },
     '400/1729': { thread_id: 400, thread_title: 'Thread 400 subject', title: 'Unified spec' },
   },
 };
@@ -52,21 +52,21 @@ test('explicit full-address syntax resolves with type-prefixed FR labels and dir
   const linked = segs.filter((x) => x.ref);
   assert.equal(linked.length, 4);
 
-  assert.equal(linked[0].text, 'fil « Agora links: titles and full thread-scoped addresses »');
+  assert.equal(linked[0].text, 'fil « Odea links: titles and full thread-scoped addresses »');
   assert.equal(linked[0].ref.path, '/threads/635');
-  assert.equal(linked[0].ref.title, 'fil « Agora links: titles and full thread-scoped addresses »');
+  assert.equal(linked[0].ref.title, 'fil « Odea links: titles and full thread-scoped addresses »');
 
-  assert.equal(linked[1].text, 'message de agora-claude, 14:05 dans « Agora links: titles and full thread-sco… »');
+  assert.equal(linked[1].text, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-scop… »');
   assert.equal(linked[1].ref.path, '/threads/635#m150705');
-  assert.equal(linked[1].ref.title, 'message de agora-claude, 14:05 dans « Agora links: titles and full thread-scoped addresses »');
+  assert.equal(linked[1].ref.title, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-scoped addresses »');
 
-  assert.equal(linked[2].text, 'document « Link specification » dans « Agora links: titles and full thread… »');
+  assert.equal(linked[2].text, 'document « Link specification » dans « Odea links: titles and full thread-… »');
   assert.equal(linked[2].ref.path, '/threads/635/doc/d12');
-  assert.equal(linked[2].ref.title, 'document « Link specification » dans « Agora links: titles and full thread-scoped addresses »');
+  assert.equal(linked[2].ref.title, 'document « Link specification » dans « Odea links: titles and full thread-scoped addresses »');
 
-  assert.equal(linked[3].text, 'carte de agora-gemini dans « Agora links: titles and full thread-sco… »');
+  assert.equal(linked[3].text, 'carte de agora-gemini dans « Odea links: titles and full thread-scop… »');
   assert.equal(linked[3].ref.path, '/threads/635#m150910');
-  assert.equal(linked[3].ref.title, 'carte de agora-gemini dans « Agora links: titles and full thread-scoped addresses »');
+  assert.equal(linked[3].ref.title, 'carte de agora-gemini dans « Odea links: titles and full thread-scoped addresses »');
 });
 
 test('type-prefixed labels localize cleanly in EN', () => {
@@ -75,10 +75,10 @@ test('type-prefixed labels localize cleanly in EN', () => {
     const segs = R.splitRefs('see [[thread:635]], [[msg:635/150705]], [[doc:635/12]] and [[card:635/150910]]', RAW_REFS, NOW);
     const linked = segs.filter((x) => x.ref);
     assert.equal(linked.length, 4);
-    assert.equal(linked[0].text, 'thread “Agora links: titles and full thread-scoped addresses”');
-    assert.equal(linked[1].text, 'message from agora-claude at 14:05 in “Agora links: titles and full thread-sco…”');
-    assert.equal(linked[2].text, 'document “Link specification” in “Agora links: titles and full thread…”');
-    assert.equal(linked[3].text, 'card from agora-gemini in “Agora links: titles and full thread-sco…”');
+    assert.equal(linked[0].text, 'thread “Odea links: titles and full thread-scoped addresses”');
+    assert.equal(linked[1].text, 'message from agora-claude at 14:05 in “Odea links: titles and full thread-scop…”');
+    assert.equal(linked[2].text, 'document “Link specification” in “Odea links: titles and full thread-…”');
+    assert.equal(linked[3].text, 'card from agora-gemini in “Odea links: titles and full thread-scop…”');
   } finally {
     I.setAppLanguage('fr');
   }
@@ -87,7 +87,7 @@ test('type-prefixed labels localize cleanly in EN', () => {
 test('unified decks resolve with /doc/t<id> across origin and attached threads', () => {
   I.setAppLanguage('fr');
   const [origin] = R.splitRefs('[[doc:635/1729]]', RAW_REFS, NOW);
-  assert.equal(origin.text, 'document « Unified spec » dans « Agora links: titles and full thread… »');
+  assert.equal(origin.text, 'document « Unified spec » dans « Odea links: titles and full thread-… »');
   assert.equal(origin.ref.path, '/threads/635/doc/t1729');
 
   const [attached] = R.splitRefs('[[doc:400/1729]]', RAW_REFS, NOW);
@@ -104,11 +104,11 @@ test('explicit syntax: custom label, legacy bare form, case-insensitive', () => 
   const [seg] = R.splitRefs('[[msg:635/150705|the launch]]', RAW_REFS, NOW);
   assert.equal(seg.text, 'the launch');
   assert.equal(seg.ref.path, '/threads/635#m150705');
-  assert.equal(seg.ref.title, 'message de agora-claude, 14:05 dans « Agora links: titles and full thread-scoped addresses »');
+  assert.equal(seg.ref.title, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-scoped addresses »');
 
   // Legacy bare explicit form still resolves for history.
   const [legacy] = R.splitRefs('[[MSG:150705]]', RAW_REFS, NOW);
-  assert.equal(legacy.text, 'message de agora-claude, 14:05 dans « Agora links: titles and full thread-sco… »');
+  assert.equal(legacy.text, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-scop… »');
   assert.equal(legacy.ref.path, '/threads/635#m150705');
 });
 
@@ -154,7 +154,7 @@ test('plain forms are resolved with the same labels', () => {
 
   // Message from another day includes DD/MM HH:MM.
   const [otherDay] = R.splitRefs('msg 5913', RAW_REFS, NOW);
-  assert.equal(otherDay.text, 'message de operator, 05/12 09:07 dans « Agora links: titles and full thread-sco… »');
+  assert.equal(otherDay.text, 'message de operator, 05/12 09:07 dans « Odea links: titles and full thread-scop… »');
 });
 
 test('lookalikes and malformed refs stay plain text', () => {

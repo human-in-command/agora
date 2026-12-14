@@ -28,7 +28,7 @@ func Expand(p string) string {
 
 // PersonalFolder: $HOME, otherwise the user's folder. On Windows, always
 // %USERPROFILE% (os.UserHomeDir): a HOME set by Git Bash or Cygwin is not
-// that of Claude Code (os.homedir()) nor of Agora.
+// that of Claude Code (os.homedir()) nor of Odea.
 func PersonalFolder() string {
 	if runtime.GOOS != "windows" {
 		if h := os.Getenv("HOME"); h != "" {

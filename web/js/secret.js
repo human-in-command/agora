@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, secret.js:
+ * Odea v2 — the user's interface, secret.js:
  * entrusting a secret to the agents of a thread: the "Secret" button (padlock) of the
  * composer, its panel (masked field, optional visible note) and the rendering of the message
  * announcing it ("Secret entrusted by …", the note, the state). Pure rules: secret-pure.js.

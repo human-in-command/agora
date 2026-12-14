@@ -1,6 +1,6 @@
 package connector
 
-// The wake-up of the update loop when Agora says a different served version
+// The wake-up of the update loop when Odea says a different served version
 // — once per said version, never for nothing.
 
 import "testing"

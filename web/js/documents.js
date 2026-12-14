@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, documents.js:
+ * Odea v2 — the user's interface, documents.js:
  * The documents rail card of an open thread, visit/filing/pin state tracking, full-screen
  * thread docs loader (`loadViewDocsThread`), system-line document/deck openers, and preserved
  * re-exports from `documents-remarks.js`.
@@ -424,7 +424,7 @@ export async function loadViewDocsThread(tid, refresh = null) {
 
 // -- system-line openers leading to the document layer ------------------------------------
 
-addEventListener('agora:document', async (ev) => {
+addEventListener('odea:document', async (ev) => {
   const { tid, message } = ev.detail || {};
   if (!tid || !message) return;
   const ed = message.event_data || {};
@@ -446,7 +446,7 @@ addEventListener('agora:document', async (ev) => {
   if (ref) openDocumentsScreen(tid, ref);
 });
 
-addEventListener('agora:travail', async (ev) => {
+addEventListener('odea:travail', async (ev) => {
   const { tid, message } = ev.detail || {};
   if (!tid || !message) return;
   const ed = message.event_data || {};

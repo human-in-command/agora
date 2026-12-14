@@ -110,7 +110,7 @@
 }
 
 /* Editorial Focus reading sheet (Hybrid A + C for summarized long messages: js/summary-focus-sheet.js).
-   All colors come from WCAG-verified theme tokens in agora.css (zero raw colors, zero --chart-*
+   All colors come from WCAG-verified theme tokens in odea.css (zero raw colors, zero --chart-*
    on text `color:`). z-index (95) stays strictly below viewer.css (.video-view z-index: 100) so
    Mermaid diagrams and images open fullscreen ABOVE the Focus sheet without closing it. */
 

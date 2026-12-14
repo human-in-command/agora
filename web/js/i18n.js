@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, i18n.js:
+ * Odea v2 — the user's interface, i18n.js:
  * EN/FR language selector in the "⋯" menu, live application on the shell of the interface
  * (lock screen, first run, tabs, menu, filters) and synchronization across tabs.
  */
@@ -194,7 +194,7 @@ function refresh(emit) {
   setAppLanguage(langActive);
   applyLanguageDom();
   if (emit && langActive !== before) {
-    dispatchEvent(new CustomEvent('agora:lang', { detail: { lang: langActive } }));
+    dispatchEvent(new CustomEvent('odea:lang', { detail: { lang: langActive } }));
   }
 }
 

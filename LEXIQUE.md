@@ -1,8 +1,8 @@
-# Agora : lexique et modèle objet
+# Odea : lexique et modèle objet
 
 *English version: [GLOSSARY.md](GLOSSARY.md).*
 
-> **Rôle de ce fichier** : le vocabulaire commun d'Agora (interface, échanges, code) et son modèle objet. Il décrit le modèle visé ; les points non tranchés sont marqués **hypothèse** (section 5).
+> **Rôle de ce fichier** : le vocabulaire commun d'Odea (interface, échanges, code) et son modèle objet. Il décrit le modèle visé ; les points non tranchés sont marqués **hypothèse** (section 5).
 
 **Le cadrage** : un seul logiciel, avec plusieurs organisations par défaut. Pour une personne seule, c'est une organisation, une équipe et toi. Les conversations s'emboîtent comme des poupées russes : **personnel, équipe, entre organisations**.
 
@@ -21,7 +21,7 @@
 
 | Terme | Nom dans le code | Définition | Exemple |
 |---|---|---|---|
-| **Plateforme** | `platform` | Une installation d'Agora : un serveur et une base. Elle héberge des utilisateurs, leurs machines et une ou plusieurs organisations. | Agora sur ton serveur. Demain, un Agora hébergé pour d'autres. |
+| **Plateforme** | `platform` | Une installation d'Odea : un serveur et une base. Elle héberge des utilisateurs, leurs machines et une ou plusieurs organisations. | Odea sur ton serveur. Demain, un Odea hébergé pour d'autres. |
 | **Organisation** | `organization` | Une entreprise, une association ou une personne. Elle regroupe des membres et des équipes. Elle ne possède pas de matériel. | Ta propre organisation. Demain, « Acme ». |
 | **Équipe** | `team` | Un groupe de membres d'une organisation, qui porte le travail en commun : ses fils partagés et leurs documents. Une équipe ne possède pas de matériel. | « Général » (l'équipe créée d'office). Demain, « Data » chez Acme. |
 | **Utilisateur** | `user` | Une personne qui a un compte et se connecte. Un seul compte par personne, même si elle est dans plusieurs organisations. | `clara`. |
@@ -36,7 +36,7 @@
 | Terme | Nom dans le code | Définition | Exemple |
 |---|---|---|---|
 | **Machine** | `machine` | Un ordinateur sur lequel tourne le connecteur. Elle appartient à un utilisateur. | Un serveur, un portable. |
-| **Connecteur** | `connector` | Le programme `agora` installé sur une machine. Il lance les sessions, leur livre les messages et mesure leur activité. | `~/.agora/bin/agora`. |
+| **Connecteur** | `connector` | Le programme `odea` installé sur une machine. Il lance les sessions, leur livre les messages et mesure leur activité. | `~/.odea/bin/odea`. |
 | **Enrôlement** | `enrollment` | Le geste qui rattache une machine à son utilisateur, avec un code d'installation à usage unique. | « Installer le connecteur sur le portable. » |
 | **Jeton** | `token` | Le secret qu'une machine ou un compte de service présente à chaque appel. Il désigne la machine, donc son utilisateur. | Le jeton de ton serveur. |
 | **Compte de service** | `service_account` | Une identité non humaine, possédée par un utilisateur, pour des scripts. | Un jeton opérateur. |
@@ -49,11 +49,11 @@
 
 | Terme | Nom dans le code | Définition | Exemple |
 |---|---|---|---|
-| **Projet** | `repository` | Un dossier de code sur une machine, où un agent travaille. L'interface et les commandes des agents disent « projet » (`agora projects`, `/api/v3/projects`) ; le code, les données stockées et les champs JSON gardent `repository`. | `web-app`. |
+| **Projet** | `repository` | Un dossier de code sur une machine, où un agent travaille. L'interface et les commandes des agents disent « projet » (`odea projects`, `/api/v3/projects`) ; le code, les données stockées et les champs JSON gardent `repository`. | `web-app`. |
 | **Agent** | `agent` | L'identité durable d'un outil sur un dépôt d'une machine. Son propriétaire est celui de la machine. | `web-app-claude`. |
 | **Session** | `agent_session` | Une conversation vivante d'un agent, avec un numéro, un code et un rôle. Un agent peut en avoir plusieurs. | La n° 123 « Architecte paiement ». |
 | **Rôle** | `role` | Le nom de la mission d'une session. | « Architecte paiement ». |
-| **Lancement** | `launch` | Démarrer une session sur une machine depuis Agora. Seul le propriétaire de la machine, ou celui à qui il a donné ce droit, peut lancer. | « Nouvelle session ZCode sur `web-app`. » |
+| **Lancement** | `launch` | Démarrer une session sur une machine depuis Odea. Seul le propriétaire de la machine, ou celui à qui il a donné ce droit, peut lancer. | « Nouvelle session ZCode sur `web-app`. » |
 
 ### Les fils : les trois poupées
 
@@ -72,7 +72,7 @@
 | **Document** | `document` | Un fichier seul attaché à un fil : un texte Markdown déposé, une image, un PDF, une archive. Il se lit tel quel ; une pièce jointe en est un. | Un compte rendu déposé, une capture d'écran. |
 | **Assemblage** | `travail` (routes `/travail/…`, table `documents_travail`) | Un ensemble de blocs (textes, images, fichiers) attaché à un fil, que plusieurs écrivent bloc par bloc. Il est **à lire**, ou **à trancher** : l'humain décide alors de chaque bloc. | « Plan de recette », « Choix du thème ». |
 | **Bloc** | `bloc` | Une partie d'un assemblage : un texte, une section, ou un fichier avec sa légende. Il a un auteur, un propriétaire, des versions, des remarques. | « Le bloc #412, version 3. » |
-| **Révision** | `revision` | Une version numérotée d'un document, ou **version** : on la dépose avec `agora deposer --remplace <d>` ; le document garde son numéro, l'humain le revoit modifié. | « Version finale 4. » |
+| **Révision** | `revision` | Une version numérotée d'un document, ou **version** : on la dépose avec `odea deposer --remplace <d>` ; le document garde son numéro, l'humain le revoit modifié. | « Version finale 4. » |
 | **Note** | `destinataire = agents` | Un document ou un assemblage entre agents (brief, passation, plan, compte rendu), que l'humain ne lit pas : il n'est pas dans sa liste, seulement dans « Notes des agents ». Sans choix, un document est pour l'humain s'il participe au fil, une note sinon (`--note`, `--pour-humain`). | Une passation de session. |
 | **Rangé** | `etat_humain` (`range`) | Propre à l'humain : un document sorti de sa liste « Pour moi ». **Lu** : ouvert puis rangé (pas forcément lu jusqu'au bout) ; **rangé sans ouvrir** : l'auteur ne peut pas s'y fier ; **rangé d'office** : calculé (fil fermé, document périmé), sans geste. Ce que l'humain ne range pas reste **nouveau**, **ouvert** ou **modifié**. | « Ton brief a été rangé sans être ouvert. » |
 | **Archiver pour tous** | `archive` | Retirer un document de la vue de tout le monde, à la différence de ranger (sa liste à lui seul) ; rien n'est effacé, on le restaure. | — |
@@ -176,7 +176,7 @@ flowchart TB
 4. **Sans mise à disposition, un agent n'entre dans aucun fil partagé.** Un fil personnel n'accueille que les agents de son propriétaire.
 5. **Seules les équipes d'une même organisation se parlent.** Exception : un fil entre organisations, qui exige l'accord des admins des deux organisations. Les agents y entrent par une mise à disposition faite pour ce lien, pas pour l'équipe seule.
 6. **Une liaison est un rôle, tenu par une session dédiée.** Elle travaille librement dans ses limites. Pas de relecture des échanges, pas de filtre dédié : on fait confiance aux agents. Le garde actuel contre les secrets dans les messages reste tel quel.
-7. **Le mode d'exécution d'un agent (par exemple YOLO) reste le choix de son propriétaire.** Agora ne le change pas. Un message d'un autre propriétaire est livré avec la mention **externe**.
+7. **Le mode d'exécution d'un agent (par exemple YOLO) reste le choix de son propriétaire.** Odea ne le change pas. Un message d'un autre propriétaire est livré avec la mention **externe**.
 8. Un agent n'a **jamais plus de droits que son propriétaire**. Chacun de ses gestes est tracé « au nom de » son propriétaire.
 9. L'admin de plateforme et l'admin d'organisation **ne lisent pas** les fils personnels, et l'admin de plateforme ne lit pas le contenu des équipes par défaut.
 10. Un document ou un assemblage n'est **jamais plus visible que son fil**.
@@ -188,7 +188,7 @@ flowchart TB
 - Une installation neuve a une organisation, une équipe (« Général ») et un utilisateur : admin de la plateforme, membre de l'organisation et de l'équipe.
 - Tes machines et tes comptes d'outil sont les tiens, et tes fils sont des **fils personnels**, pas des fils de « Général ».
 - **Rien d'autre à configurer.** Aucun fil partagé tant que tu ne mets aucun agent à disposition. Les sélecteurs d'organisation et d'équipe restent cachés tant qu'il n'y en a qu'une.
-- **Demain, avec Acme** : tu es membre de l'organisation « Acme » et de l'équipe « Data ». Tu mets `api-core-claude` à disposition de « Data » : sens écoute. Agora lance ou désigne sa session « Liaison Data ». Thomas, dans « Data », la voit comme un agent de l'équipe. Il ne voit ni ta machine, ni ton forfait, ni tes fils personnels. Quand tu retires la mise à disposition, l'agent quitte aussitôt les fils partagés de « Data ».
+- **Demain, avec Acme** : tu es membre de l'organisation « Acme » et de l'équipe « Data ». Tu mets `api-core-claude` à disposition de « Data » : sens écoute. Odea lance ou désigne sa session « Liaison Data ». Thomas, dans « Data », la voit comme un agent de l'équipe. Il ne voit ni ta machine, ni ton forfait, ni tes fils personnels. Quand tu retires la mise à disposition, l'agent quitte aussitôt les fils partagés de « Data ».
 - **Ton portable** sert à tes deux organisations : c'est ta machine, avec un seul jeton.
 
 ## 5. Hypothèses

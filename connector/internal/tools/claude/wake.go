@@ -5,7 +5,7 @@
 // The messages of a dead conversation wait on the machine
 // (claude-attente/<key>/): dropped there by Deliver when the channel is dead and
 // the conversation is known to the table, they are grouped into a single turn
-// `claude --resume <key> -p` (a conversation spawned by Agora wakes instead as a
+// `claude --resume <key> -p` (a conversation spawned by Odea wakes instead as a
 // background session, wake_bg.go, without Remote Control) — never a spontaneous
 // restart: without a waiting message the conversation stays dead but served (its
 // polling says it is wakeable). A channel that comes back (the conversation
@@ -65,7 +65,7 @@ func identFromName(name string) string {
 	return ""
 }
 
-// pendingMessages: the conversation's waiting Agora messages, in order.
+// pendingMessages: the conversation's waiting Odea messages, in order.
 func pendingMessages(d string) []string {
 	var out []string
 	for _, f := range files(d) {
@@ -274,7 +274,7 @@ func (c *Claude) resumeTurn(r *launchedConversation, cmd []string, folder string
 	base := filepath.Join(d, n)
 	// Outside the connector's group, like the spawn — the PID stays that of the
 	// turn (systemd-run replaces itself with the command).
-	pid, err := c.start(c.outsideService(cmd, "agora-claude-"+n), folder, LaunchEnv(os.Environ(), env, role), base+".json", base+".err")
+	pid, err := c.start(c.outsideService(cmd, "odea-claude-"+n), folder, LaunchEnv(os.Environ(), env, role), base+".json", base+".err")
 	if err != nil {
 		return 0, err
 	}

@@ -30,7 +30,7 @@ func (in *installation) applySteps(d *Detection, dc Decisions, av *Progress) int
 		av.Report("choice: " + l)
 	}
 
-	av.Start("Folder ~/.agora")
+	av.Start("Folder ~/.odea")
 	fresh, err := in.setUpFolder()
 	if err != nil {
 		av.Fail(err)
@@ -98,7 +98,7 @@ func (in *installation) applySteps(d *Detection, dc Decisions, av *Progress) int
 	}
 	av.Succeed()
 
-	av.Start("Choices sent to Agora")
+	av.Start("Choices sent to Odea")
 	body := ChoicesBody(d, dc)
 	cl := api.New(in.url, in.token)
 	if _, err := cl.Do("PUT", "/api/v3/connector/choices", choicesRequest(body), ""); err != nil {
@@ -127,7 +127,7 @@ func (in *installation) applySteps(d *Detection, dc Decisions, av *Progress) int
 	}
 	av.Succeed()
 
-	// Shell(agora) in cli-config.json, if cursor-agent is selected.
+	// Shell(odea) in cli-config.json, if cursor-agent is selected.
 	// Unreadable or malformed file: we warn and continue.
 	av.Start("cursor-agent permission")
 	line, fatal := permissionFollowUp(in.setCLIPermission(dc.RetainedTools(d)))
@@ -186,7 +186,7 @@ func (in *installation) retainedBinaries(d *Detection, dc Decisions) map[string]
 	return out
 }
 
-// VerificationWait: the time left to the service to read Agora's choices
+// VerificationWait: the time left to the service to read Odea's choices
 // before judging its capabilities.
 var VerificationWait = 20 * time.Second
 
@@ -214,7 +214,7 @@ func (in *installation) verify(retained map[string]bool, av *Progress) {
 	for {
 		view, err := toolSignal(in.o.Computer, in.c.Socket)
 		if err != nil {
-			av.Skip("service does not report its tools (" + err.Error() + "): run agora status later")
+			av.Skip("service does not report its tools (" + err.Error() + "): run odea status later")
 			return
 		}
 		ok, lines = connector.VerifyCapabilities(view, retained)
@@ -251,7 +251,7 @@ func toolSignal(m contract.Machine, socket string) ([]any, error) {
 	return connector.ViewFromResponse(rep["tools"]), nil
 }
 
-// setUpFolder: ~/.agora (0700) and its subfolders; the binary in place if
+// setUpFolder: ~/.odea (0700) and its subfolders; the binary in place if
 // it runs from elsewhere.
 func (in *installation) setUpFolder() (bool, error) {
 	for _, d := range []string{in.c.Folder, in.c.Bin, in.c.State, in.c.Run, filepath.Dir(in.c.Journal), in.c.Backups} {

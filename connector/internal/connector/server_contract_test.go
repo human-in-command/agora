@@ -80,7 +80,7 @@ func TestCallsFollowServerContract(t *testing.T) {
 		sent <- accepted(t, r.Method, r.URL.RequestURI(), body)
 		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("{}"))}, nil
 	}))
-	c := &Connector{Journal: func(string) {}, token: "t", URL: "memory://agora.invalid"}
+	c := &Connector{Journal: func(string) {}, token: "t", URL: "memory://odea.invalid"}
 	if err := c.reportReconnection("f1", pyjson.O("step", "failed", "message", "m")); err != nil {
 		t.Fatal(err)
 	}

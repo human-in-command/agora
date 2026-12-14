@@ -39,18 +39,18 @@ func (a *Welcome) receive(raw any, peerPID int, aPID bool) (*contract.Signal, *p
 	var rl *DeliveryRefusal
 	if errors.As(err, &rl) {
 		a.journal(fmt.Sprintf("shim refused: %s (%s)", rl.Code, rl.Why))
-		return nil, pyjson.O("code", 1, "output", "Agora — refusal "+rl.Code+": "+rl.Why+".", "refusal", rl.Code)
+		return nil, pyjson.O("code", 1, "output", "Odea — refusal "+rl.Code+": "+rl.Why+".", "refusal", rl.Code)
 	}
 	if err != nil {
-		return nil, pyjson.O("code", 1, "output", fmt.Sprintf("Agora — refusal connector_error: %T.", err), "refusal", "connector_error")
+		return nil, pyjson.O("code", 1, "output", fmt.Sprintf("Odea — refusal connector_error: %T.", err), "refusal", "connector_error")
 	}
 	if cs, ok := a.tool(sig.Tool).(contract.SignalFix); ok {
 		sig = cs.FixSignal(sig)
 	}
 	if a.toolState(sig.Tool) == "exclu" {
 		return nil, pyjson.O("code", 0, "refusal", "excluded_tool", "output",
-			"Agora — "+sig.Tool+" is excluded by the owner on this machine (Machines view "+
-				"of Agora): session not declared, no wake-up.")
+			"Odea — "+sig.Tool+" is excluded by the owner on this machine (Machines view "+
+				"of Odea): session not declared, no wake-up.")
 	}
 	return &sig, nil
 }
@@ -59,7 +59,7 @@ func (a *Welcome) receive(raw any, peerPID int, aPID bool) (*contract.Signal, *p
 // reads the welcome sheet, hands it over to the deliverer. Returns `{code,
 // output, env, session_id, served}`: `output` is the text the hook shim
 // prints, `env` the variables it sets for Bash commands. `output` is bounded
-// to the tool's cap (BoundWelcome, served.go), then pushed to Agora without
+// to the tool's cap (BoundWelcome, served.go), then pushed to Odea without
 // the hook shim waiting for it — custom welcome (ZCode) included.
 func (a *Welcome) Start(raw any, peerPID int, aPID bool) *pyjson.Object {
 	sig, rep := a.receive(raw, peerPID, aPID)
@@ -94,16 +94,16 @@ func (a *Welcome) Start(raw any, peerPID int, aPID bool) *pyjson.Object {
 			}
 			a.pending = append(rest, &waiting{*sig, repo, a.Clock()})
 			a.mu.Unlock()
-			a.journal(fmt.Sprintf("session %s…: Agora unreachable, declaration pending", contract.Prefix(sig.Key, 8)))
+			a.journal(fmt.Sprintf("session %s…: Odea unreachable, declaration pending", contract.Prefix(sig.Key, 8)))
 			return pyjson.O("code", 0, "served", false, "output",
-				"Agora — unreachable ("+inj.Error()+"): session not yet declared; the connector will "+
-					"declare and deliver it once Agora is back. The welcome sheet will arrive at the next "+
+				"Odea — unreachable ("+inj.Error()+"): session not yet declared; the connector will "+
+					"declare and deliver it once Odea is back. The welcome sheet will arrive at the next "+
 					"conversation start.")
 		case errors.As(err, &rf):
 			return pyjson.O("code", 0, "served", false, "refusal", rf.ErrorName, "output",
-				"Agora — declaration refused ("+RefusalText(rf)+"). The session continues without Agora.")
+				"Odea — declaration refused ("+RefusalText(rf)+"). The session continues without Odea.")
 		}
-		return pyjson.O("code", 0, "served", false, "output", fmt.Sprintf("Agora — connector error (%T).", err))
+		return pyjson.O("code", 0, "served", false, "output", fmt.Sprintf("Odea — connector error (%T).", err))
 	}
 	ro := pyjson.Obj(r)
 	if ro == nil {
@@ -111,7 +111,7 @@ func (a *Welcome) Start(raw any, peerPID int, aPID bool) *pyjson.Object {
 	}
 	sid, ok := pyjson.Int(ro.Get("session_id"))
 	if _, b := ro.Get("session_id").(bool); !ok || b {
-		return pyjson.O("code", 0, "served", false, "output", "Agora — unexpected response from Agora on declaration.")
+		return pyjson.O("code", 0, "served", false, "output", "Odea — unexpected response from Odea on declaration.")
 	}
 	ident := pyjson.Obj(pyjson.Or(ro.Get("identity"), pyjson.New()))
 	code, role := pyjson.Str(pyjson.Or(ro.Get("code"), "")), pyjson.Str(pyjson.Or(ro.Get("role"), ""))
@@ -128,13 +128,13 @@ func (a *Welcome) Start(raw any, peerPID int, aPID bool) *pyjson.Object {
 	name := pyjson.Str(pyjson.Or(ident.Get("name"), ""))
 	served, wakeup := a.Deliver(*sig, sid, name, repo, ro.Get("wake_mode"), peerPID, aPID, false)
 	// bounded to the tool's cap (short welcome sheet, then a line), then
-	// pushed to Agora without waiting. The "Réveil" line, and that of
+	// pushed to Odea without waiting. The "Réveil" line, and that of
 	// permissions if the mode is known.
 	output, short := a.BoundWelcome(sig.Tool, sig.Source, sid, identity, before, sheet, wakeup)
 	a.pushServed(sig.Tool, sig.Source, sid, output, short)
-	env := pyjson.O("AGORA_SESSION_ID", fmt.Sprint(sid))
+	env := pyjson.O("ODEA_SESSION_ID", fmt.Sprint(sid))
 	if code != "" {
-		env.Set("AGORA_SESSION_CODE", code)
+		env.Set("ODEA_SESSION_CODE", code)
 	}
 	return pyjson.O("code", 0, "output", output, "env", env, "session_id", sid, "served", served)
 }
@@ -190,7 +190,7 @@ func (a *Welcome) Deliver(sig contract.Signal, sid int64, name, repo string, wak
 		return no(CutDeliveryReason)
 	}
 	if wake != nil && !pyjson.Equal(wake, "push") {
-		return no("Agora set wake mode \"" + pyjson.Str(words.Wire(words.WakeMode, wake)) + "\"")
+		return no("Odea set wake mode \"" + pyjson.Str(words.Wire(words.WakeMode, wake)) + "\"")
 	}
 	if sig.Socket == "" {
 		return no("no messaging socket in the session environment " +
@@ -233,7 +233,7 @@ func (a *Welcome) DeclareLaunched(sig contract.Signal) (contract.Declared, error
 	}
 	sid, ok := pyjson.Int(ro.Get("session_id"))
 	if _, b := ro.Get("session_id").(bool); !ok || b || sid <= 0 {
-		return d, fmt.Errorf("unexpected response from Agora on declaration")
+		return d, fmt.Errorf("unexpected response from Odea on declaration")
 	}
 	ident := pyjson.Obj(pyjson.Or(ro.Get("identity"), pyjson.New()))
 	code, role := pyjson.Str(pyjson.Or(ro.Get("code"), "")), pyjson.Str(pyjson.Or(ro.Get("role"), ""))
@@ -247,7 +247,7 @@ func (a *Welcome) DeclareLaunched(sig contract.Signal) (contract.Declared, error
 		before = []string{identity}
 	}
 	if err != nil {
-		sheet = fmt.Sprintf("Agora — session %d declared, but welcome sheet unreachable (%s).", sid, err)
+		sheet = fmt.Sprintf("Odea — session %d declared, but welcome sheet unreachable (%s).", sid, err)
 	}
 	// The session is served BEFORE composing its welcome, which ends with
 	// the "Réveil" and permissions lines (WakeupLines), like that of a
@@ -259,7 +259,7 @@ func (a *Welcome) DeclareLaunched(sig contract.Signal) (contract.Declared, error
 	wakeup := a.WakeupLines(sig, sid, served, reason)
 	d.Served, d.Wakeup = served, wakeup[0]
 	// bounded to the tool's cap if it has one (cursor-agent: not here), and
-	// pushed to Agora without waiting.
+	// pushed to Odea without waiting.
 	var short bool
 	d.Welcome, short = a.BoundWelcome(sig.Tool, "startup", sid, identity, before, sheet, wakeup)
 	a.pushServed(sig.Tool, "startup", sid, d.Welcome, short)

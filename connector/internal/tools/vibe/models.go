@@ -7,7 +7,7 @@ package vibe
 //   2. The user's Vibe configuration (`$VIBE_HOME/config.toml`, defaulting to
 //      `~/.vibe/config.toml`): `[[models]]` entries whose provider is `mistral`
 //      (local `llamacpp` entries are omitted unless explicitly configured in
-//      Agora), with `active_model` marked as default;
+//      Odea), with `active_model` marked as default;
 //   3. Built-in Mistral Vibe 3.1.x defaults (`mistral-large-4-0` with 1M
 //      context and `mistral-medium-3.5` with 256k context), so the machine
 //      exposes Mistral models offline even before `config.toml` is written.

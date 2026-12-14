@@ -1,5 +1,5 @@
 // Package toolcompat provides a dependency-free SemVer parser and compatibility
-// range evaluator for external CLI tools and adapters managed by Agora.
+// range evaluator for external CLI tools and adapters managed by Odea.
 package toolcompat
 
 import (

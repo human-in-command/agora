@@ -1,4 +1,4 @@
-// Package domain contains pure Agora business types, invariants, and error
+// Package domain contains pure Odea business types, invariants, and error
 // definitions. It depends only on the Go standard library and shared wire
 // constants (no I/O, no context.Context, no net/http, no wall clock).
 //

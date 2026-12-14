@@ -18,12 +18,12 @@ import (
 
 // The witnesses: the Python's `ServeurLocal.traiter`, produced once, with a
 // scripted fake API (testdata/temoins_python.json). Each case is replayed:
-// same calls to Agora (method, path, body, session), same response, byte for
+// same calls to Odea (method, path, body, session), same response, byte for
 // byte. The texts of the responses are now this binary's own (they went
-// English, the Python reference is gone): `AGORA_WRITE_WITNESSES=1 go test
+// English, the Python reference is gone): `ODEA_WRITE_WITNESSES=1 go test
 // ./internal/operations` rewrites the expected response of each case with
 // what the service answers — to read in the diff before committing. The calls
-// to Agora stay compared.
+// to Odea stay compared.
 
 type fakeMachine struct{ parents map[int]int }
 
@@ -98,7 +98,7 @@ func TestPythonWitnesses(t *testing.T) {
 	}
 	sessions := root.Get("sessions")
 	cases := pyjson.List(root.Get("cas"))
-	rewriting := os.Getenv("AGORA_WRITE_WITNESSES") == "1"
+	rewriting := os.Getenv("ODEA_WRITE_WITNESSES") == "1"
 	if len(cases) < 90 {
 		t.Fatalf("only %d cases", len(cases))
 	}

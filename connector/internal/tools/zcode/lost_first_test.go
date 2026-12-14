@@ -140,7 +140,7 @@ func TestLostFirstIgnoresFollowedTurn(t *testing.T) {
 }
 
 // End to end: the frozen conversation of the observed case starts again on its next
-// wake-up — Agora's message and the instruction go through the resumed engine.
+// wake-up — Odea's message and the instruction go through the resumed engine.
 func TestLostFirstConversationRestarts(t *testing.T) {
 	fake := newFakeEngine()
 	z, l, r := holdBench(t, fake)

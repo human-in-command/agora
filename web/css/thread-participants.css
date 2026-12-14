@@ -1,5 +1,5 @@
 /* Thread list pins/marks, condensed participants, activity cues, goal, and guests
-   (extracted from agora.css — Wave 8a). */
+   (extracted from odea.css — Wave 8a). */
 
 /* The pin: on hover on a computer, always visible by finger; filled and
    periwinkle on a pinned thread. */
@@ -132,7 +132,7 @@ button.ppl.plus:hover { color: var(--text); }
   content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none;
   background: var(--live);
   box-shadow: 0 0 0 0 rgba(var(--live-rgb), .55);
-  animation: agora-work-pulse 1.8s ease-in-out infinite;
+  animation: odea-work-pulse 1.8s ease-in-out infinite;
 }
 .thread-item.is-working .dz,
 .pt-thread.is-working .pt-work-dz,
@@ -142,7 +142,7 @@ button.ppl.plus:hover { color: var(--text); }
   border-color: var(--work-diamond-edge);
   background: var(--work-diamond);
   filter: var(--work-diamond-shadow);
-  animation: agora-diamond-spin 2.8s linear infinite;
+  animation: odea-diamond-spin 2.8s linear infinite;
 }
 .pt-thread .pt-work-dz {
   width: 10px;
@@ -172,28 +172,28 @@ button.ppl.plus:hover { color: var(--text); }
   border-radius: 50%;
   background: currentColor;
   opacity: .35;
-  animation: agora-bgjob-dot 1.8s ease-in-out infinite;
+  animation: odea-bgjob-dot 1.8s ease-in-out infinite;
 }
 .th-bgjob i:nth-child(2),
 .pt-bgjob-dots i:nth-child(2) { animation-delay: .28s; }
 .th-bgjob i:nth-child(3),
 .pt-bgjob-dots i:nth-child(3) { animation-delay: .56s; }
-@keyframes agora-bgjob-dot {
+@keyframes odea-bgjob-dot {
   0%, 80%, 100% { opacity: .28; transform: scale(.85); }
   40% { opacity: .88; transform: scale(1.05); }
 }
 #thread-main .thread-stream .msg-av.act-on {
-  animation: agora-ring-pulse 2.2s ease-in-out infinite;
+  animation: odea-ring-pulse 2.2s ease-in-out infinite;
 }
-@keyframes agora-diamond-spin {
+@keyframes odea-diamond-spin {
   from { transform: rotate(45deg); }
   to { transform: rotate(405deg); }
 }
-@keyframes agora-work-pulse {
+@keyframes odea-work-pulse {
   0%, 100% { transform: scale(.85); opacity: .75; box-shadow: 0 0 0 0 rgba(var(--live-rgb), .55); }
   50% { transform: scale(1.1); opacity: 1; box-shadow: 0 0 0 4px rgba(var(--live-rgb), 0); }
 }
-@keyframes agora-ring-pulse {
+@keyframes odea-ring-pulse {
   0%, 100% { outline-color: rgba(var(--live-rgb), .42); }
   50% { outline-color: rgba(var(--live-rgb), .92); }
 }

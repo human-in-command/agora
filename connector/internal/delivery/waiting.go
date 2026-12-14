@@ -106,7 +106,7 @@ func (l *Deliverer) AnnounceWaits() {
 			a.turn, a.turnThreads = turn, map[string]bool{}
 		}
 		byThread := ToAnnounce(s.depositedList, a.announced, a.turnThreads, now, TurnWaitS)
-		// Announced before the call: a refusal (an older Agora, closed
+		// Announced before the call: a refusal (an older Odea, closed
 		// thread) is not retried at each reading.
 		for thread := range byThread {
 			a.turnThreads[thread] = true

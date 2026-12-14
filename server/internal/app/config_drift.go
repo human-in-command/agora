@@ -11,7 +11,7 @@ import (
 )
 
 // maybeRecordLaunchConfigDrift checks whether the first non-empty model or
-// reasoning report for an Agora-launched session differs from the values
+// reasoning report for an Odea-launched session differs from the values
 // requested in its spawn action, and records at most one config_drift incident
 // per session.
 func (s *OrchestrationService) maybeRecordLaunchConfigDrift(

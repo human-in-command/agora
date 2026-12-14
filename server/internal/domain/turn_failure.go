@@ -17,7 +17,7 @@ func TurnFailureCause(raw string) string {
 	return s
 }
 
-// TurnFailureLine is the cause followed by what to do, when Agora knows it.
+// TurnFailureLine is the cause followed by what to do, when Odea knows it.
 func TurnFailureLine(cause, tool, machine string, signIn bool) string {
 	if !signIn {
 		return cause + "."

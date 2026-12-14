@@ -41,7 +41,7 @@ export function createFilterBar(cls) {
     const number = h('b');
     const el = h('button', { class: 'gtool', type: 'button', onclick: () => {
       chosen = pressFilter(chosen, key);
-      dispatchEvent(new Event('agora:network-filter'));
+      dispatchEvent(new Event('odea:network-filter'));
     } }, h('span', { text: tp(label) }), number);
     return { key, count, el, number };
   });

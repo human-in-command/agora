@@ -1,5 +1,5 @@
 /*
- * Agora v2 — decks-screen-grid.js: list/grid view switching, thumbnail preview cards,
+ * Odea v2 — decks-screen-grid.js: list/grid view switching, thumbnail preview cards,
  * desktop grid, and mobile grid rendering extracted from decks-screen.js.
  */
 
