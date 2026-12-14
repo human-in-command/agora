@@ -117,7 +117,7 @@ func (rt *Router) assemblePulseItems(ctx context.Context, actor domain.Actor, co
 	if rt.deps.Orchestration != nil && len(snap.AllOpenSessionIDs) > 0 {
 		presences = rt.deps.Orchestration.GetSessionPresences(ctx, snap.AllOpenSessionIDs)
 	}
-	toolOutages := loadActiveToolOutages(ctx, rt.deps.DB, snap.MachineIDs, now)
+	toolOutages := rt.loadActiveToolOutages(ctx, snap.MachineIDs, now)
 	sessSpaces := rt.loadSessionSpaces(ctx, actor.UserID, snap.AllOpenSessionIDs)
 	// Space filter. An own session: its project's spaces. Another user's
 	// session: like the Network view, it stays while it takes part in no thread or in

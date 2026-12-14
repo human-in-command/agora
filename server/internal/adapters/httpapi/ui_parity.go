@@ -1701,7 +1701,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				machIDs = append(machIDs, mid)
 			}
 			declaredModels := loadInstallationDeclaredModels(ctx, rt.deps.DB, machIDs)
-			toolOutages := loadActiveToolOutages(ctx, rt.deps.DB, machIDs, now)
+			toolOutages := rt.loadActiveToolOutages(ctx, machIDs, now)
 
 			var presences map[int64]ports.SessionPresence
 			if rt.deps.Orchestration != nil && len(sids) > 0 {
