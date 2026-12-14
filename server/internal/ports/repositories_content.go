@@ -178,4 +178,6 @@ type ContentRepository interface {
 	DestroyHumanSecret(ctx context.Context, secretID, userID int64, now time.Time) error
 	MarkSecretReceived(ctx context.Context, secretID, sessionID int64, now time.Time) (bool, error)
 	EraseSecret(ctx context.Context, secretID int64, reason string, now time.Time) error
+
+	UIDocumentActionsRepository
 }
