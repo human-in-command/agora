@@ -85,8 +85,12 @@ const QUOTA_ENDPOINT_MISSING_RE = /^(.+?) does not expose a quota endpoint(?: \(
 const QUOTA_ENDPOINT_MISSING_FR_RE = /^(.+?) n['’]expose pas de point de terminaison de quota(?: \(url de quota facultative non configurée\))?$/i;
 const QUOTA_READING_UNSUPPORTED_RE = /^(.+?) does not implement quota reading$/i;
 const QUOTA_READING_UNSUPPORTED_FR_RE = /^(.+?) (?:ne lit pas le quota|ne prend pas en charge la lecture du quota)$/i;
+const QUOTA_READING_METHOD_UNSUPPORTED_RE = /^(?:adapter (\S+) does not implement|l['’]adaptateur (\S+) n['’]impl[ée]mente pas) (?:lire_quotas|read_quotas)\(\)$/i;
 
 function localizedKnownCause(reason, short) {
+  const unsupportedMethod = reason.match(QUOTA_READING_METHOD_UNSUPPORTED_RE);
+  if (unsupportedMethod) return tp(short ? 'forfaits.cause_quota_unmeasured_short' : 'forfaits.cause_quota_unmeasured',
+    short ? undefined : { outil: unsupportedMethod[1] || unsupportedMethod[2] });
   const unsupported = reason.match(QUOTA_READING_UNSUPPORTED_RE) || reason.match(QUOTA_READING_UNSUPPORTED_FR_RE);
   if (unsupported) return tp(short ? 'forfaits.cause_quota_unmeasured_short' : 'forfaits.cause_quota_unmeasured',
     short ? undefined : { outil: unsupported[1] });
