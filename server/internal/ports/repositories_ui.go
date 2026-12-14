@@ -193,9 +193,10 @@ type UIActivityEntry struct {
 	Details        []byte
 }
 
-// UIRepository provides read-only projections backing /api/v3/ui/* views.
+// UIRepository provides projections and operator actions backing /api/v3/ui/* routes.
 type UIRepository interface {
 	TeamContextRepository
+	ToolAccountActionsRepository
 	GetUserProfile(ctx context.Context, userID int64) (UIUserProfile, error)
 	GetForYou(ctx context.Context, userID int64, platformAdmin bool, now time.Time) (UIForYouData, error)
 	GetOverviewCounts(ctx context.Context, userID int64, onlineSince time.Time) (UIOverviewCounts, error)

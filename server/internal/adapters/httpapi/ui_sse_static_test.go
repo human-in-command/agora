@@ -186,6 +186,39 @@ func (f *fakeUIRepo) ListActivity(context.Context, int64, bool, ports.UIActivity
 func (f *fakeUIRepo) TeamContextTagsByIDs(context.Context, []int64) (map[int64][]string, error) {
 	return nil, nil
 }
+func (f *fakeUIRepo) GetToolAccountKeyAndProvider(context.Context, int64, int64) (string, string, error) {
+	return "", "", nil
+}
+func (f *fakeUIRepo) GetToolAccountProvider(context.Context, int64, int64) (string, error) {
+	return "", nil
+}
+func (f *fakeUIRepo) AttachToolAccountAlias(context.Context, ports.AttachToolAccountParams) (string, error) {
+	return "ui", nil
+}
+func (f *fakeUIRepo) DetachToolAccountAlias(context.Context, int64, int64, string) error {
+	return nil
+}
+func (f *fakeUIRepo) ToolAccountExists(context.Context, int64, int64) (bool, error) {
+	return false, nil
+}
+func (f *fakeUIRepo) SetToolAccountChoice(context.Context, int64, string, string, time.Time, string) error {
+	return nil
+}
+func (f *fakeUIRepo) GetToolAccountCandidate(context.Context, int64, int64) (domain.ToolAccount, error) {
+	return domain.ToolAccount{}, nil
+}
+func (f *fakeUIRepo) ListParallelToolAccounts(context.Context, int64, int64, string) ([]domain.ToolAccount, error) {
+	return nil, nil
+}
+func (f *fakeUIRepo) UpdateToolAccountPreferredTool(context.Context, int64, int64, string) error {
+	return nil
+}
+func (f *fakeUIRepo) SetToolAccountBillingTier(context.Context, ports.SetToolAccountBillingTierParams) (ports.SetToolAccountBillingTierResult, error) {
+	return ports.SetToolAccountBillingTierResult{}, nil
+}
+func (f *fakeUIRepo) SetProviderSuspendedChoice(context.Context, ports.SetProviderSuspendedParams) error {
+	return nil
+}
 
 type memEventBus struct {
 	mu   sync.Mutex
