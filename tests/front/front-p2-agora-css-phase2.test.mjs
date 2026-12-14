@@ -141,7 +141,8 @@ test('shared primitives and palette tokens stay in agora.css', () => {
   assert.ok(AGORA_CSS.includes('--scene-fond:'), '3D scene tokens must stay in agora.css');
   assert.ok(AGORA_CSS.includes('.ov-srow.clic'), 'network session sheet .ov-srow.clic must stay in agora.css');
   assert.ok(AGORA_CSS.includes('.ov-kv {'), '.ov-kv must stay in agora.css');
-  assert.ok(AGORA_CSS.includes('.ov-grid .rendered-plain'), 'Epure rendering rules must stay in agora.css');
+  const paletteVariants = fs.readFileSync(path.join(CSS_DIR, 'palette-variants.css'), 'utf8');
+  assert.ok(paletteVariants.includes('.ov-grid .rendered-plain'), 'Epure rendering rules must live in palette-variants.css');
 });
 
 test('agora.css ratchet: frozen ceiling is lowered and stays one-directional', () => {
