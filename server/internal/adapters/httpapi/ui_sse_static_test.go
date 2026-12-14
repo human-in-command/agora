@@ -306,6 +306,21 @@ func (f *fakeUIRepo) ListSuspendedProviders(context.Context, int64) (map[string]
 func (f *fakeUIRepo) ListLaunchInstallations(context.Context, int64) ([]ports.LaunchInstallationRow, error) {
 	return nil, nil
 }
+func (f *fakeUIRepo) FindParticipatingHumanForErase(context.Context, int64, int64) (int64, string, error) {
+	return 0, "", nil
+}
+func (f *fakeUIRepo) EraseDocumentTx(context.Context, ports.EraseDocumentParams) (ports.EraseDocumentResult, error) {
+	return ports.EraseDocumentResult{}, nil
+}
+func (f *fakeUIRepo) LoadAttachmentForErase(context.Context, int64, int64) (ports.EraseAttachmentRow, error) {
+	return ports.EraseAttachmentRow{}, nil
+}
+func (f *fakeUIRepo) MarkAttachmentErasedTx(context.Context, ports.MarkAttachmentErasedParams) error {
+	return nil
+}
+func (f *fakeUIRepo) EraseMessageTx(context.Context, ports.EraseMessageParams) (ports.EraseMessageResult, error) {
+	return ports.EraseMessageResult{}, nil
+}
 
 type memEventBus struct {
 	mu   sync.Mutex
