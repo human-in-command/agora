@@ -27,7 +27,7 @@ import { lineHelp, fileAwayHelp, remarkSummaries, documentsCard, countersPath, p
   deletable } from './documents-pure.js';
 import { icon, pinIcon } from './attachments.js';
 import { recordImages } from './viewer.js';
-import { openDocumentsScreen } from './documents-screen.js';
+const openDocumentsScreen = (tid, ref) => import('./documents-screen.js').then((m) => m.openDocumentsScreen(tid, ref));
 import { lineDocument } from './decks-pure.js';
 import { refreshPillsDocuments, adjustScale, authorName, messageEl, hiddenParam, renderMermaid } from './messages.js';
 

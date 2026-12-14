@@ -5,11 +5,10 @@
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { $, $$, sessionAddress, ago, all, api, afterAction, clear, errorBox, h, navigate, HUMAN_TYPE, doSessionName } from './core.js';
+import { $, $$, sessionAddress, ago, all, api, afterAction, clear, errorBox, h, navigate, HUMAN_TYPE, doSessionName, parse, now } from './core.js';
 import { createRereadGate } from './change-pure.js';
 import { tn, tp } from './i18n-pure.js';
 import { threadId } from './state.js';
-import { threadDiamond } from './network.js';
 import { sectionHeader, unreadThread, iTakePart, waitingLine, loadThread, jumpToMessage, scopePill, pin,
   foldedSection } from './thread.js';
 import { anchorFromHash } from './anchor-pure.js';
@@ -316,6 +315,26 @@ function chipJoin(t) {
     }
   });
   return s;
+}
+
+/**
+ * The state diamond of a thread: active, paused, off; dotted if closed. The same rule as
+ * `threadDiamond` in network.js without a liveliness volume — the age of the last message
+ * on the server thresholds (1800 s / 21600 s by default) — computed here so the thread
+ * list does not pull the whole Network screen into the boot graph (lazy routes, Lot 1).
+ */
+function threadDiamond(t, thr) {
+  const act = (thr && thr.thread_active_min != null) ? thr.thread_active_min * 60 : 1800;
+  const idle = (thr && thr.thread_idle_min != null) ? thr.thread_idle_min * 60 : 21600;
+  const d = parse(t.last_activity_at);
+  const age = d ? Math.max(0, (now() - d.getTime()) / 1000) : null;
+  const state = age === null ? 'eteint' : age <= act ? 'actif' : age <= idle ? 'pause' : 'eteint';
+  const LABEL = { actif: tp('net.th_active'), pause: tp('ss.paused'), eteint: tp('net.th_idle') };
+  const closed = t.state !== 'open';
+  return h('span', {
+    class: 'dz ' + (state === 'eteint' ? '' : state) + (closed ? ' clos' : ''),
+    'aria-hidden': 'true', title: `${LABEL[state]}${closed ? tp('net.th_closed_part') : ''}`
+      + ` · ${tp('net.last_msg_ago', { ago: ago(t.last_activity_at) })}` });
 }
 
 /**
