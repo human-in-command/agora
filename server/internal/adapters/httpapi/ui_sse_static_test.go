@@ -338,6 +338,36 @@ func (f *fakeUIRepo) AcceptInvitationTx(
 ) (ports.AcceptInvitationTxResult, error) {
 	return ports.AcceptInvitationTxResult{}, nil
 }
+func (f *fakeUIRepo) GetOrgRights(context.Context, int64, int64) (ports.UIOrgRights, error) {
+	return ports.UIOrgRights{}, nil
+}
+func (f *fakeUIRepo) IsUserPlatformAdmin(context.Context, int64) (bool, error) {
+	return false, nil
+}
+func (f *fakeUIRepo) CreateOrganizationTx(context.Context, ports.CreateOrganizationTxParams) (ports.CreateOrganizationTxResult, error) {
+	return ports.CreateOrganizationTxResult{}, nil
+}
+func (f *fakeUIRepo) RenameOrganizationTx(context.Context, ports.RenameOrganizationTxParams) error {
+	return nil
+}
+func (f *fakeUIRepo) TeamBelongsToOrg(context.Context, int64, int64) (bool, error) {
+	return false, nil
+}
+func (f *fakeUIRepo) CreateInvitationTx(context.Context, ports.CreateInvitationTxParams) (int64, error) {
+	return 0, nil
+}
+func (f *fakeUIRepo) RevokeInvitationTx(context.Context, int64, int64, int64, time.Time, func(ports.RevokeInvitationRow) error) error {
+	return nil
+}
+func (f *fakeUIRepo) CreateTeamTx(context.Context, ports.CreateTeamTxParams) (int64, error) {
+	return 0, nil
+}
+func (f *fakeUIRepo) GetTeamSummary(context.Context, int64) (ports.UITeamSummary, error) {
+	return ports.UITeamSummary{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) DeleteTeamTx(context.Context, int64, int64, int64, string, time.Time) (ports.DeleteTeamTxResult, error) {
+	return ports.DeleteTeamTxResult{}, nil
+}
 
 type memEventBus struct {
 	mu   sync.Mutex
