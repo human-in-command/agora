@@ -2383,6 +2383,7 @@ func (rt *Router) handleUILaunchInThread(w http.ResponseWriter, r *http.Request)
 		Role       string `json:"role"`
 		Brief      string `json:"brief"`
 		Model      string `json:"model"`
+		Level      string `json:"level"`
 		Reasoning  string `json:"reasoning"`
 		Effort     string `json:"effort"`
 		Isolation  string `json:"isolation"`
@@ -2401,6 +2402,7 @@ func (rt *Router) handleUILaunchInThread(w http.ResponseWriter, r *http.Request)
 			Role:      body.Role,
 			Brief:     body.Brief,
 			Model:     body.Model,
+			Level:     body.Level,
 			Reasoning: firstNonEmpty(body.Reasoning, body.Effort),
 			Isolation: body.Isolation,
 		})
