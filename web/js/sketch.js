@@ -1,15 +1,8 @@
 /*
  * Agora v2 — the user's interface, sketch.js:
- * quick sketch board built into a thread's composer.
- *
- * Philosophy (the user's request):
- * - simple and immediate: opens on the smoothed freehand Pencil by default;
- * - only 5 direct tools: Pencil, Frame (double-click to caption), Arrow, Text, per-object
- *   Eraser (+ 4 colors, Undo Ctrl+Z, Clear all, Paste/choose a background image, and an
- *   Enlarge full-center toggle);
- * - produces a standard two-layer PNG file (highly readable pixels for vision + an `iTXt
- *   agora:croquis` chunk, read by the server to deliver a spatial summary to all agents, and
- *   read back here on "Retoucher").
+ * Quick sketch board built into a thread's composer: toolbar, pointer interactions,
+ * undo/redo, floating text labels, and two-layer PNG export with `iTXt agora:croquis`
+ * metadata. Canvas 2D drawing primitives live in `sketch-render.js`.
  */
 
 import { currentAppLanguage, tn, tp } from './i18n-pure.js';
@@ -18,8 +11,11 @@ import { t as tr } from './i18n.js';
 import {
   containedInBox, toneColor, extractPngChunk, injectPngChunk,
   smoothPoints, sketchName, normalizeScene, DEFAULT_CANVAS, TONES,
-  STROKE_WIDTHS, strokeWidthPx, touchObject,
+  STROKE_WIDTHS, touchObject,
 } from './sketch-pure.js';
+import {
+  cloneObjects, drawBackgroundGrid, drawImageContain, drawObject, loadImageBlob,
+} from './sketch-render.js';
 
 const loc = (fr, en) => (currentAppLanguage() === 'en' ? en : fr);
 
@@ -27,9 +23,7 @@ const WIDTH = DEFAULT_CANVAS[0];
 const HEIGHT = DEFAULT_CANVAS[1];
 const EXPORT_SCALE = 2;
 
-// Keeps the background image of a pending sketch in memory while the tab lives: lets
-// "Retoucher" restore both the background capture AND the editable frames/arrows/strokes on
-// top.
+// Keeps the background image of a pending sketch in memory while the tab lives.
 const backgroundsByFile = new WeakMap();
 
 const TOOLS = [
@@ -43,197 +37,6 @@ const TOOLS = [
   { id: 'gomme', get label() { return tp('crq.tool_eraser'); }, touche: '5', get aide() { return tp('crq.tool_eraser_tip'); } },
 ];
 
-function cloneObjects(list) {
-  return (list || []).map((o) => ({
-    ...o,
-    ...(o.pts ? { pts: o.pts.map((p) => [p[0], p[1]]) } : {}),
-  }));
-}
-
-function loadImageBlob(blob) {
-  return new Promise((ok, ko) => {
-    const r = new FileReader();
-    r.onload = () => {
-      const img = new Image();
-      img.onload = () => ok({ img, dataUrl: r.result });
-      img.onerror = () => ko(new Error(tp('crq.err_unreadable')));
-      img.src = r.result;
-    };
-    r.onerror = () => ko(new Error(tp('crq.err_read')));
-    r.readAsDataURL(blob);
-  });
-}
-
-function drawBackgroundGrid(ctx, w, h) {
-  ctx.fillStyle = '#0d101d';
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = 'rgba(148, 163, 196, 0.07)';
-  ctx.lineWidth = 1;
-  for (let x = 80; x < w; x += 80) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-  }
-  for (let y = 80; y < h; y += 80) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(148, 163, 196, 0.16)';
-  for (let x = 20; x < w; x += 20) {
-    for (let y = 20; y < h; y += 20) {
-      ctx.fillRect(x - 0.6, y - 0.6, 1.2, 1.2);
-    }
-  }
-}
-
-function drawImageContain(ctx, img, w, h) {
-  const iw = img.naturalWidth || img.width || 1;
-  const ih = img.naturalHeight || img.height || 1;
-  const ratio = Math.min(w / iw, h / ih);
-  const rw = iw * ratio;
-  const rh = ih * ratio;
-  const rx = (w - rw) / 2;
-  const ry = (h - rh) / 2;
-  ctx.drawImage(img, rx, ry, rw, rh);
-}
-
-function drawCurve(ctx, pts) {
-  if (!pts.length) return;
-  if (pts.length === 1) {
-    ctx.beginPath();
-    ctx.arc(pts[0][0], pts[0][1], ctx.lineWidth * 0.65, 0, Math.PI * 2);
-    ctx.fill();
-    return;
-  }
-  ctx.beginPath();
-  ctx.moveTo(pts[0][0], pts[0][1]);
-  if (pts.length === 2) {
-    ctx.lineTo(pts[1][0], pts[1][1]);
-  } else {
-    for (let i = 1; i < pts.length - 1; i += 1) {
-      const mx = (pts[i][0] + pts[i + 1][0]) / 2;
-      const my = (pts[i][1] + pts[i + 1][1]) / 2;
-      ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
-    }
-    const last = pts[pts.length - 1];
-    ctx.lineTo(last[0], last[1]);
-  }
-  ctx.stroke();
-}
-
-function drawArrow(ctx, x1, y1, x2, y2) {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const dist = Math.hypot(dx, dy);
-  ctx.beginPath();
-  ctx.moveTo(x1, y1);
-  ctx.lineTo(x2, y2);
-  ctx.stroke();
-  if (dist < 4) return;
-  const angle = Math.atan2(dy, dx);
-  const wing = Math.min(18, Math.max(9, dist * 0.25, ctx.lineWidth * 3.2));
-  ctx.save();
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.moveTo(x2 - wing * Math.cos(angle - Math.PI / 6), y2 - wing * Math.sin(angle - Math.PI / 6));
-  ctx.lineTo(x2, y2);
-  ctx.lineTo(x2 - wing * Math.cos(angle + Math.PI / 6), y2 - wing * Math.sin(angle + Math.PI / 6));
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawShapeLabel(ctx, cx, cy, maxW, col, texte, eraserHover) {
-  ctx.font = '600 15px Geist, "IBM Plex Sans", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#0d101d';
-  const tw = Math.min(maxW - 10, ctx.measureText(texte).width + 14);
-  if (tw > 12) {
-    ctx.save();
-    ctx.globalAlpha = eraserHover ? 0.3 : 0.78;
-    ctx.beginPath();
-    ctx.roundRect(cx - tw / 2, cy - 12, tw, 24, 5);
-    ctx.fill();
-    ctx.restore();
-  }
-  ctx.fillStyle = col;
-  ctx.fillText(texte, cx, cy, Math.max(24, maxW - 12));
-}
-
-function drawObject(ctx, o, eraserHover = false) {
-  const col = toneColor(o.ton);
-  const lw = strokeWidthPx(o.ep);
-  ctx.save();
-  if (eraserHover) ctx.globalAlpha = 0.35;
-  ctx.strokeStyle = col;
-  ctx.fillStyle = col;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = lw;
-  if (o.pointille && o.t !== 'surligneur' && o.t !== 'texte') {
-    ctx.setLineDash([Math.max(6, lw * 2.6), Math.max(5, lw * 2)]);
-  }
-
-  if (o.t === 'trait') {
-    drawCurve(ctx, o.pts || []);
-  } else if (o.t === 'surligneur') {
-    ctx.lineWidth = lw * 4.5;
-    ctx.globalAlpha = eraserHover ? 0.14 : 0.34;
-    drawCurve(ctx, o.pts || []);
-  } else if (o.t === 'boite') {
-    ctx.save();
-    ctx.setLineDash([]);
-    ctx.fillStyle = col;
-    ctx.globalAlpha = eraserHover ? 0.04 : 0.08;
-    ctx.beginPath();
-    ctx.roundRect(o.x, o.y, o.w, o.h, 8);
-    ctx.fill();
-    ctx.restore();
-    ctx.beginPath();
-    ctx.roundRect(o.x, o.y, o.w, o.h, 8);
-    ctx.stroke();
-    if (o.texte) drawShapeLabel(ctx, o.x + o.w / 2, o.y + o.h / 2, o.w, col, o.texte, eraserHover);
-  } else if (o.t === 'ellipse') {
-    const rx = Math.max(1, Math.abs(o.w) / 2);
-    const ry = Math.max(1, Math.abs(o.h) / 2);
-    const cx = o.x + o.w / 2;
-    const cy = o.y + o.h / 2;
-    ctx.save();
-    ctx.setLineDash([]);
-    ctx.fillStyle = col;
-    ctx.globalAlpha = eraserHover ? 0.04 : 0.08;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    if (o.texte) drawShapeLabel(ctx, cx, cy, Math.abs(o.w), col, o.texte, eraserHover);
-  } else if (o.t === 'ligne') {
-    ctx.beginPath();
-    ctx.moveTo(o.x1, o.y1);
-    ctx.lineTo(o.x2, o.y2);
-    ctx.stroke();
-  } else if (o.t === 'fleche') {
-    ctx.lineWidth = Math.max(2, lw + 0.2);
-    drawArrow(ctx, o.x1, o.y1, o.x2, o.y2);
-  } else if (o.t === 'texte' && o.texte) {
-    const fontSize = o.ep === 'f' ? 13 : o.ep === 'e' ? 21 : 16;
-    ctx.font = `600 ${fontSize}px Geist, "IBM Plex Sans", system-ui, sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    const m = ctx.measureText(o.texte);
-    ctx.save();
-    ctx.fillStyle = '#0d101d';
-    ctx.globalAlpha = eraserHover ? 0.3 : 0.78;
-    ctx.beginPath();
-    ctx.roundRect(o.x - 5, o.y - fontSize - 1, m.width + 10, fontSize + 7, 5);
-    ctx.fill();
-    ctx.restore();
-    ctx.fillStyle = col;
-    ctx.fillText(o.texte, o.x, o.y);
-  }
-  ctx.restore();
-}
-
 export function sketchZone({ pieces: attachments, focusTexte: textFocus }) {
   let tool = 'crayon';
   let tone = 'blanc';
@@ -244,8 +47,8 @@ export function sketchZone({ pieces: attachments, focusTexte: textFocus }) {
   let redoStack = [];
   let inProgress = null;
   let idxHovered = -1;
-  let imgBackground = null;       // { img, dataUrl } | null
-  let editionTarget = null;  // existing entry of attachmentsZone when retouching
+  let imgBackground = null; // { img, dataUrl } | null
+  let editionTarget = null; // existing entry of attachmentsZone when retouching
   let enlarged = false;
 
   const canvas = h('canvas', {
@@ -684,7 +487,6 @@ export function sketchZone({ pieces: attachments, focusTexte: textFocus }) {
   });
   closeBtn.addEventListener('click', () => close());
 
-  // Keyboard shortcuts when focus is in the drawer (outside a text field).
   drawer.addEventListener('keydown', (ev) => {
     if (document.activeElement === floatingInput) return;
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !ev.shiftKey) {
@@ -744,11 +546,6 @@ export function sketchZone({ pieces: attachments, focusTexte: textFocus }) {
 
   joinBtn.addEventListener('click', () => { joinAtMessage(); });
 
-  /**
-   * Opens an image attachment already pending in `attachmentsZone`:
-   *  - if it carries an `agora:croquis` chunk, restores its editable shapes;
-   *  - otherwise (pasted capture / attached image), puts it as a background to annotate!
-   */
   async function editAttachmentInWaiting(entry) {
     if (!entry || !entry.fichier) return;
     try {
