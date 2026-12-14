@@ -46,10 +46,17 @@ export {
 
 export {
   PLANS_FOLDED_KEY,
+  PLANS_GROUP_FOLDED_KEY,
   BILLING_TIER_ORDER,
   ribbonDisplayName,
   readPlansFolded,
   writePlansFolded,
+  readFoldedGroups,
+  writeFoldedGroups,
+  compactTokens,
+  retryCountdown,
+  accountLiveUsage,
+  ribbonGroupSummary,
   weeklyTokenTotal,
   providerBillingTier,
   ribbonTierLabel,

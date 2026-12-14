@@ -25,7 +25,8 @@ import { unfilteredPath } from './context-filter-pure.js';
 import { REQUEST_HIST_MIN, SINCE_HIST_MIN, WEEK_MIN, SLICES_WEEK,
          weekCreditBurn, scopeCreditCurves, windowBurn, blockState, shownWindows, shortWindow,
          tokensByProvider, windowSerie, prevails, mainScope, normalizeScope,
-         readPlansFolded, writePlansFolded, weeklyTokenTotal, isBackupProvider,
+         readPlansFolded, writePlansFolded, readFoldedGroups, writeFoldedGroups,
+         accountLiveUsage, ribbonGroupSummary, weeklyTokenTotal, isBackupProvider,
          providerBillingTier, ribbonDisplayName, ribbonTierLabel,
          isManualOnlyProvider, isSuspendedProvider, ribbonAccounts, ribbonKeepsAccount,
          bareLocalEntry, bareSuspendedEntry, bareUnmeasuredEntry,
@@ -39,7 +40,7 @@ import { currentAppLanguage, tp } from './i18n-pure.js';
 import { ribbonOverflowState, stableSnapshot } from './account-quota-pure.js';
 import { MONTH_WINDOWS, UI_ENTRY_KEYS, chevronSvg, compactDue, entryKey,
          tagLabel } from './plans-shared.js';
-import { renderCard, renderChip, renderLocal, renderSuspended,
+import { renderCard, renderChip, renderGroupHead, renderLocal, renderSuspended,
          renderUnmeasured } from './plans-tiles.js';
 import { positionPopover, renderDetailPopover } from './plans-popover.js';
 
@@ -57,6 +58,7 @@ let panelFailed = false;  // its last read failed, and nothing was read before
 let openProvider = null;
 let levelsOpen = false;
 let folded = false;
+let foldedGroups = new Set();
 let wired = false;
 let lastDraw = null; let lastRibbonSnap = null;
 
@@ -258,6 +260,15 @@ function renderRibbon(el, ordered, nowMs) {
   const primaryTiers = new Set(
     ordered.filter((i) => inGroup(i) && !i.backup && !i.manualOnly).map((i) => i.billingTier || 'paid'),
   );
+  const tierItemsMap = new Map();
+  for (const item of ordered) {
+    if (inGroup(item) && !item.backup && !item.manualOnly) {
+      const t = item.billingTier || 'paid';
+      const arr = tierItemsMap.get(t) || [];
+      arr.push(item);
+      tierItemsMap.set(t, arr);
+    }
+  }
   const showTierTags = primaryTiers.size > 1;
   let currentTier = null;
   const closeAll = () => {
@@ -265,15 +276,37 @@ function renderRibbon(el, ordered, nowMs) {
     levelsOpen = false;
     if (lastDraw) lastDraw();
   };
+  const toggleGroup = (tier) => (ev) => {
+    ev.stopPropagation();
+    if (foldedGroups.has(tier)) foldedGroups.delete(tier);
+    else foldedGroups.add(tier);
+    writeFoldedGroups(globalThis.localStorage, foldedGroups);
+    if (openProvider && foldedGroups.has(tier)) {
+      const hidden = tierItemsMap.get(tier) || [];
+      if (hidden.some((i) => entryKey(i) === openProvider)) openProvider = null;
+    }
+    lastRibbonSnap = null;
+    drawRibbon();
+  };
 
   for (const item of ordered) {
-    if (showTierTags && inGroup(item) && !item.backup && !item.manualOnly) {
+    const isPrimaryTierItem = inGroup(item) && !item.backup && !item.manualOnly;
+    if (showTierTags && isPrimaryTierItem) {
       const tier = item.billingTier || 'paid';
       if (tier !== currentTier) {
         if (currentTier !== null) track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
         currentTier = tier;
-        track.appendChild(h('span', { class: 'pl-group-tag', text: ribbonTierLabel(tier) }));
+        const tItems = tierItemsMap.get(tier) || [];
+        track.appendChild(renderGroupHead({
+          tier,
+          label: ribbonTierLabel(tier),
+          summary: ribbonGroupSummary(tItems),
+          collapsed: foldedGroups.has(tier),
+          folded,
+          onToggle: toggleGroup(tier),
+        }));
       }
+      if (foldedGroups.has(tier)) continue;
     }
     if (inGroup(item) && !item.manualOnly && item.backup && hasPrimary && !separatedBackup) {
       separatedBackup = true;
@@ -437,7 +470,7 @@ function drawRibbon() {
   );
   const el = $('#forfaits');
   if (!el) return;
-  const snap = stableSnapshot([accountsLast, histLast, actLast, selLast, forecastLast, detailAccountsLast, folded, openProvider, levelsOpen, currentAppLanguage()]);
+  const snap = stableSnapshot([accountsLast, histLast, actLast, selLast, forecastLast, detailAccountsLast, folded, [...foldedGroups].sort(), openProvider, levelsOpen, currentAppLanguage()]);
   if (snap === lastRibbonSnap) return; lastRibbonSnap = snap;
 
   // Unbound orphan rows of a provider with a real machine-bound account are dropped first
@@ -459,7 +492,13 @@ function drawRibbon() {
       || bareLocalEntry(cs, displayName(cs[0]), manualOnlyIds)
       || bareSuspendedEntry(cs, displayName(cs[0]))
       || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyIds);
-    if (item) UI_ENTRY_KEYS.set(item, cs[0].id == null ? cs[0].provider : `${cs[0].provider}:${cs[0].id}`);
+    if (item) {
+      const live = accountLiveUsage(cs, nowMs);
+      if (live.usage24h) item.usage24h = live.usage24h;
+      if (live.usage7d) item.usage7d = live.usage7d;
+      if (live.retry) item.retry = live.retry;
+      UI_ENTRY_KEYS.set(item, cs[0].id == null ? cs[0].provider : `${cs[0].provider}:${cs[0].id}`);
+    }
     return item;
   }).filter(Boolean);
   const ordered = orderProvidersByImportance(models);
@@ -488,6 +527,7 @@ export function refreshPlans() {
  */
 export function startPlans() {
   folded = readPlansFolded(globalThis.localStorage);
+  foldedGroups = readFoldedGroups(globalThis.localStorage);
   wireInteractions();
   if (timer) return;
   refresh();

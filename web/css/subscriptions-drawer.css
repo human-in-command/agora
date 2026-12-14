@@ -1,0 +1,210 @@
+/* Subscriptions progressive-disclosure side inspector drawer (subscriptions-drawer.js):
+   opens beside the uniform card grid without shifting neighboring cards, and stacks
+   cleanly on narrow viewports. Every color derives from theme tokens in agora.css. */
+
+#view-abonnements .sp-drawer {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--ligne-forte);
+  box-shadow: 0 18px 42px -20px rgba(var(--shadow-rgb), .75);
+  min-width: 0;
+}
+#view-abonnements .sp-dr-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+#view-abonnements .sp-dr-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+#view-abonnements .sp-dr-title h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--text-strong);
+}
+#view-abonnements .sp-dr-sub {
+  font: 450 11.5px var(--mono);
+  color: var(--faint);
+}
+#view-abonnements .sp-dr-close {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+#view-abonnements .sp-dr-close:hover {
+  color: var(--text-strong);
+  border-color: var(--accent);
+}
+#view-abonnements .sp-dr-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+#view-abonnements .sp-dr-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#view-abonnements .sp-arb-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#view-abonnements .sp-arb { margin: 0; }
+#view-abonnements .sp-arb .sp-seg button[data-mode="suspended"].on {
+  color: var(--bad);
+  box-shadow: inset 0 -2px 0 var(--bad);
+}
+#view-abonnements .sp-arb .sp-seg button[data-mode="manual"].on {
+  color: var(--warn-strong);
+}
+#view-abonnements .sp-dr-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+#view-abonnements .sp-dr-sec-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 600 10.5px var(--mono);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+#view-abonnements .sp-dr-sec-h b {
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: 0;
+}
+#view-abonnements .sp-dr-pool-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#view-abonnements .sp-dr-pool-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+#view-abonnements .sp-pill {
+  padding: 1px 7px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font: 500 10px var(--mono);
+  color: var(--muted);
+}
+#view-abonnements .sp-pill-pri {
+  color: var(--text-strong);
+  border-color: rgba(var(--accent-rgb), .45);
+}
+#view-abonnements .cp-fen.is-secondary {
+  border-style: dashed;
+  opacity: .88;
+}
+#view-abonnements .cp-fen.is-secondary .cp-fen-h b { color: var(--muted); }
+#view-abonnements .cp-fen.is-secondary .cp-fen-bar i { background: var(--warn-strong); }
+#view-abonnements .sp-dr-unm-live {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#view-abonnements .sp-dr-unm-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+#view-abonnements .sp-dr-unm-top b {
+  font: 650 15px var(--mono);
+  color: var(--chart-2);
+}
+#view-abonnements .sp-retry-txt {
+  font: 600 11px var(--mono);
+  color: var(--warn-strong);
+}
+#view-abonnements .sp-dr-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+#view-abonnements .sp-dr-usage-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(var(--accent-rgb), .45);
+  background: var(--panel-2);
+  color: var(--text-strong);
+  font: 550 12px var(--sans);
+  text-decoration: none;
+  white-space: nowrap;
+}
+#view-abonnements .sp-dr-usage-link:hover { border-color: var(--accent); }
+#view-abonnements .sp-dr-usage-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 1120px) {
+  #view-abonnements .sp-workspace.has-drawer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #view-abonnements .sp-drawer {
+    position: static;
+    order: -1;
+  }
+}
+@media (max-width: 640px) {
+  #view-abonnements .sp-cards-grid {
+    grid-template-columns: 1fr;
+  }
+  #view-abonnements .sp-card.is-local-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #view-abonnements .sp-card.is-local-row .sp-card-spark {
+    margin-left: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+  }
+}

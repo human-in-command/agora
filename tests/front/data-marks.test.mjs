@@ -64,7 +64,8 @@ test('legacy repository_zdr and zdr_required callers are completely removed from
   assert.match(pillSrc, /repo\.client_zdr !== true/);
   assert.doesNotMatch(pillSrc, /zdr_required/);
 
-  const subs = readFileSync(path.join(WEB_JS_DIR, 'subscriptions.js'), 'utf8');
+  const subs = [readFileSync(path.join(WEB_JS_DIR, 'subscriptions.js'), 'utf8'),
+    readFileSync(path.join(WEB_JS_DIR, 'subscriptions-drawer.js'), 'utf8')].join('\n');
   assert.match(subs, /marks\.zdrState === 'unknown'/);
   assert.match(subs, /abonnements\.zdr_default_non/);
 });

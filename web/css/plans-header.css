@@ -138,3 +138,155 @@ header.top .plans.pl-host.is-folded {
   min-height: 26px;
   border-radius: 7px;
 }
+
+/* ============================================================================
+   Collapsible tier-group header (Free / Paid / Local) with aggregated bar
+   & live usage readout for unmetered free tiers
+   ============================================================================ */
+
+.pl-group-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 82px;
+  padding: 5px 8px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--edging);
+  background: var(--panel);
+  color: var(--muted);
+  font-family: var(--mono);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .14s, background .14s, color .14s;
+}
+.pl-group-head:hover {
+  border-color: rgba(var(--accent-rgb), .5);
+  background: var(--panel-2);
+  color: var(--text);
+}
+.pl-group-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pl-group-head.is-collapsed {
+  min-width: 118px;
+  padding: 5px 10px 6px;
+  background: var(--panel-2);
+  border-color: rgba(var(--accent-rgb), .42);
+  color: var(--text);
+}
+.pl-group-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.pl-group-lbl {
+  font: 600 9.5px/1 var(--mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: inherit;
+  white-space: nowrap;
+}
+.pl-group-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+}
+.pl-group-chev svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pl-group-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--gauge-track, var(--line));
+  overflow: hidden;
+}
+.pl-group-fill {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--live);
+}
+.pl-group-fill.is-warm { background: var(--warn); }
+.pl-group-fill.is-warn { background: var(--warn-strong); }
+.pl-group-fill.is-crit,
+.pl-group-fill.is-blocked { background: var(--bad); }
+.pl-group-fill.is-stale { background: var(--faint); opacity: .55; }
+.pl-group-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font: 500 9.5px/1 var(--mono);
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pl-group-sat {
+  color: var(--warn-strong);
+  font-weight: 600;
+}
+
+.pl-group-head.is-folded {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 8px;
+  border-radius: 7px;
+}
+.pl-group-mini-pct {
+  font: 600 10.5px/1 var(--mono);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.pl-group-mini-pct.is-warn { color: var(--warn-strong); }
+.pl-group-mini-pct.is-blocked,
+.pl-group-mini-pct.is-crit { color: var(--bad); }
+
+/* Live usage readout for unmetered free-tier tiles & retry cooldown hint */
+.pl-card.is-unmeasured.is-unmeasured-active,
+.pl-chip.is-unmeasured.is-unmeasured-active {
+  border-style: solid;
+  border-color: var(--line);
+}
+.pl-card.is-unmeasured.is-unmeasured-active.has-retry,
+.pl-chip.is-unmeasured.is-unmeasured-active.has-retry {
+  border-color: rgba(var(--warn-strong-rgb), .5);
+}
+.pl-card.is-unmeasured.is-unmeasured-active .pl-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pl-unm-val {
+  font: 650 12px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+.pl-retry {
+  font: 600 10px/1.15 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--warn-strong);
+  white-space: nowrap;
+  flex: none;
+}

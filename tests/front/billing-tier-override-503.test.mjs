@@ -86,13 +86,14 @@ test('ribbon billing tier and ordering reflect server-resolved effective billing
 });
 
 test('subscriptions.js wires billingTierChoice cleanly without optimistic state', () => {
-  const subs = readFileSync(STATIC + 'js/subscriptions.js', 'utf8');
-  assert.match(subs, /function billingTierChoice\(c, all, msg\)/);
+  const subs = [readFileSync(STATIC + 'js/subscriptions.js', 'utf8'),
+    readFileSync(STATIC + 'js/subscriptions-drawer.js', 'utf8')].join('\n');
+  assert.match(subs, /function billingTierChoice\(c, all, msg/);
   assert.match(subs, /if \(isLocalAccount\(c\)\) return null;/);
   assert.match(subs, /\/api\/v3\/ui\/tool-accounts\/\$\{c\.id\}\/billing-tier/);
   assert.match(subs, /billing_tier_override:\s*opt\.value/);
   assert.match(subs, /refreshPlans\(\)/);
-  assert.match(subs, /billingTierChoice\(c, all, manualMsg\)/);
+  assert.match(subs, /billingTierChoice\(c, all, manualMsg/);
 
   const css = readFileSync(STATIC + 'css/account-cards.css', 'utf8');
   assert.match(css, /#view-abonnements \.sp-tier\b/);

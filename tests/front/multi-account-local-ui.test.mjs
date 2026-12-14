@@ -73,7 +73,8 @@ test('sessionSubscriptionTool formats subscription · tool for 3D Network view',
 });
 
 test('subscriptions.js, network.js and network-scene.js wire #466 controls and labels', () => {
-  const subs = readFileSync(STATIC + 'js/subscriptions.js', 'utf8');
+  const subs = [readFileSync(STATIC + 'js/subscriptions.js', 'utf8'),
+    readFileSync(STATIC + 'js/subscriptions-drawer.js', 'utf8')].join('\n');
   assert.match(subs, /\/api\/v3\/ui\/tool-accounts\/\$\{c\.id\}\/preferred-tool/);
   assert.match(subs, /\/api\/v3\/ui\/tool-accounts\/\$\{c\.id\}\/auto-pick/);
   assert.match(subs, /\/api\/v3\/ui\/tool-accounts'/);

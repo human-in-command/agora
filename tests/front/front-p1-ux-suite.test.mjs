@@ -121,7 +121,7 @@ test('plans: history and forecasts are read on demand, never by the per-minute r
 test('plans: the tick skips the DOM redraw when the snapshot is unchanged, and keeps the scroll', () => {
   const plans = read('js/plans.js');
   assert.match(plans, /let lastDraw = null; let lastRibbonSnap = null;/);
-  assert.match(plans, /stableSnapshot\(\[accountsLast, histLast, actLast, selLast, forecastLast, detailAccountsLast, folded, openProvider, levelsOpen, currentAppLanguage\(\)\]\)/);
+  assert.match(plans, /stableSnapshot\(\[accountsLast, histLast, actLast, selLast, forecastLast, detailAccountsLast, folded, \[\.\.\.foldedGroups\]\.sort\(\), openProvider, levelsOpen, currentAppLanguage\(\)\]\)/);
   assert.match(plans, /if \(snap === lastRibbonSnap\) return; lastRibbonSnap = snap;/);
   assert.match(plans, /const prevScroll = el\.querySelector\('\.pl-track'\)\?\.scrollLeft; clear\(el\);/);
   assert.match(plans, /if \(prevScroll != null\) track\.scrollLeft = prevScroll; el\.hidden = false;/);
@@ -129,37 +129,29 @@ test('plans: the tick skips the DOM redraw when the snapshot is unchanged, and k
 
 // -- subscriptions.js wiring ---------------------------------------------------------------
 
-test('subscriptions: the settings drawer folds the controls, the visible zone stays put', () => {
+test('subscriptions: progressive-disclosure drawer holds controls without resizing neighbor cards', () => {
   const src = read('js/subscriptions.js');
+  const drawer = read('js/subscriptions-drawer.js');
   assert.match(src, /import \{[^}]*\bstableSnapshot\b[^}]*\} from '\.\/account-quota-pure\.js'/);
   assert.match(src, /import \{[^}]*\bcurrentAppLanguage\b[^}]*\} from '\.\/i18n-pure\.js'/);
-  assert.match(src, /const openSettings = new Set\(\);/);
-  assert.match(src, /h\('details', \{ class: 'sp-settings', open: openSettings\.has\(c\.id\), ontoggle:/);
-  assert.match(src, /openSettings\.add\(c\.id\)/);
-  assert.match(src, /openSettings\.delete\(c\.id\)/);
-  assert.match(src, /h\('summary', \{ text: tp\('abonnements\.settings'\) \}\)/);
-  const card = src.slice(src.indexOf('function cardAccount('));
-  const at = (s) => card.indexOf(s);
-  const settingsAt = at("class: 'sp-settings'");
-  assert.ok(at("class: 'cp-t'") > -1 && at("class: 'cp-t'") < at('fillingLine(c, view),'),
-    'the title and arbitration selector stay visible, first');
-  assert.ok(at('fillingLine(c, view),') < settingsAt, 'the filling line stays visible, before the drawer');
-  assert.ok(settingsAt < at("class: 'cp-by'"), 'the consumers line stays visible, after the drawer');
-  for (const fn of ['preferredToolSelector(c, all, manualMsg)', 'billingTierChoice(c, all, manualMsg)',
-    'levelModels(c, view, manualMsg)', 'weightChoice(c, all, view, manualMsg)',
-    'accountMarks(c, manualMsg)', 'attachment(c, all)']) {
-    assert.ok(at(fn) > settingsAt && at(fn) < at("class: 'cp-by'"), `${fn} rides inside the drawer`);
+  assert.match(src, /let selectedAccountId = null;/);
+  assert.match(src, /renderAccountDrawer\(\{ account: selectedAccount/);
+  assert.match(src, /class: 'card sp-matrix sp-matrix-fold'/);
+  for (const fn of ['preferredToolSelector(c, all, manualMsg, onReload)', 'billingTierChoice(c, all, manualMsg, onReload)',
+    'levelModels(c, view, manualMsg, onReload)', 'weightChoice(c, all, view, manualMsg, onReload)',
+    'accountMarks(c, manualMsg, onReload)', 'attachment(c, all, onReload)']) {
+    assert.ok(drawer.includes(fn), `${fn} rides inside subscriptions-drawer.js`);
   }
 });
 
 test('subscriptions: a tick with unchanged data skips the redraw, the matrix keeps its scroll', () => {
   const src = read('js/subscriptions.js');
-  assert.match(src, /stableSnapshot\(\{ accounts, view, lang: currentAppLanguage\(\) \}\)/);
+  assert.match(src, /stableSnapshot\(\{ accounts, view, selectedAccountId, matrixOpen, inactiveOpen, lang: currentAppLanguage\(\) \}\)/);
   assert.match(src, /if \(opts && subsMounted && snap === lastSubsSnap\) return;/);
   assert.match(src, /class: 'sp-matrix-scroll sp-matrix-wrap'/);
   assert.match(src, /el\.querySelector\('\.sp-matrix-wrap'\)\?\.scrollLeft/);
   assert.match(src, /wrap\.scrollLeft = matrixScroll/);
-  assert.match(src, /lastSubsSnap = snap; subsMounted = true;/);
+  assert.match(src, /lastSubsSnap = snap;\n\s*subsMounted = true;/);
 });
 
 // -- styles and budgets --------------------------------------------------------------------
