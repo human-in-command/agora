@@ -66,13 +66,21 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 		candidates := make([]map[string]any, 0, len(lv.Candidates))
 		for _, c := range lv.Candidates {
 			candidates = append(candidates, map[string]any{
-				"tool":     c.Tool,
-				"model":    c.ModelID,
-				"effort":   c.Effort,
-				"provider": c.Provider,
-				"reason":   c.Reason,
-				"filling":  c.Filling,
-				"pace":     c.Pace,
+				"tool":          c.Tool,
+				"model":         c.ModelID,
+				"effort":        c.Effort,
+				"provider":      c.Provider,
+				"billing_tier":  string(c.BillingTier),
+				"selected":      c.Selected,
+				"eligible":      c.Eligible,
+				"saturated":     c.Saturated,
+				"overridden":    c.Overridden,
+				"reason":        c.Reason,
+				"filling":       c.Filling,
+				"pace":          c.Pace,
+				"retry_at":      formatTimePtr(c.RetryAt),
+				"retry_attempt": c.RetryAttempt,
+				"retry_reason":  nullableString(c.RetryReason),
 			})
 		}
 		levels = append(levels, map[string]any{
@@ -102,8 +110,11 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 			"pace":         a.Pace,
 			"trend_24h":    a.Trend24h,
 			"history":      a.History,
-			"used":         a.Used,
-			"resets_at":    formatTimePtr(a.ResetsAt),
+			"used":          a.Used,
+			"resets_at":     formatTimePtr(a.ResetsAt),
+			"retry_at":      formatTimePtr(a.RetryAt),
+			"retry_attempt": a.RetryAttempt,
+			"retry_reason":  nullableString(a.RetryReason),
 		})
 	}
 
