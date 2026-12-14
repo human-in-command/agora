@@ -111,7 +111,8 @@ test('all session pill surfaces pass the resolved Agora level to modelBadge / mo
   const sessionsSrc = [read('sessions.js'), read('sessions-cards.js'), read('sessions-tables.js')].join('\n');
   assert.match(sessionsSrc, /modelBadge\(s\.model, s\.effort, s\)/);
   assert.match(sessionsSrc, /modelPill\(s\.model, s\.effort, s\)/);
-  assert.match(read('network.js'), /requested_level: s\.requested_level/);
+  const networkSrc = [read('network.js'), read('network-panels.js')].join('\n');
+  assert.match(networkSrc, /requested_level: s\.requested_level/);
   assert.match(read('network-scene.js'), /modelPill\(s\.model \|\| \(m && m\.model\), s\.effort, s\)/);
   // Consumption table intentionally shows model · reasoning instead of masking behind s.level (#437).
   assert.match(read('usage.js'), /modelBadge\(baseModel\(s\.model\),\s*sessionReasoningSummary\(s\)\s*\?/);

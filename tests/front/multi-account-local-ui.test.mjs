@@ -80,7 +80,8 @@ test('subscriptions.js, network.js and network-scene.js wire #466 controls and l
   assert.match(subs, /errorBox\(e\)/);
   assert.match(subs, /localStatusBlock\(c\)/);
 
-  const net = readFileSync(STATIC + 'js/network.js', 'utf8');
+  const net = ['js/network.js', 'js/network-panels.js']
+    .map((rel) => readFileSync(STATIC + rel, 'utf8')).join('\n');
   assert.match(net, /\bsessionSubscriptionTool\b/);
 
   const scene = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
