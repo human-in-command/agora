@@ -41,6 +41,26 @@ function withinFrozenCap(actual, frozenOrCap) {
   return actual <= frozenOrCap;
 }
 
+// Remove HTML comments with a linear indexOf scan (no regex): keep the text
+// before each '<!--' and skip to the matching '-->' (or to the end of the
+// string when the comment is unclosed).
+function stripHtmlComments(src) {
+  let out = '';
+  let pos = 0;
+  for (;;) {
+    const start = src.indexOf('<!--', pos);
+    if (start === -1) {
+      out += src.slice(pos);
+      break;
+    }
+    out += src.slice(pos, start);
+    const end = src.indexOf('-->', start + 4);
+    if (end === -1) break;
+    pos = end + 3;
+  }
+  return out;
+}
+
 const REGEX_KEYWORDS = new Set([
   'return', 'typeof', 'case', 'delete', 'void', 'in', 'of',
   'instanceof', 'yield', 'await', 'else', 'do', 'new',
@@ -241,6 +261,14 @@ test('unit: stripCommentsStrings removes comments and strings, keeps code', () =
   assert.ok(stripped.includes('window.real'), 'real code access must survive stripping');
 });
 
+test('unit: stripHtmlComments removes HTML comments, keeps the rest, tolerates an unclosed comment', () => {
+  assert.equal(stripHtmlComments('a<!-- x -->b'), 'ab');
+  assert.equal(stripHtmlComments('a<!-- x -->b<!-- y -->c'), 'abc');
+  assert.equal(stripHtmlComments('no comment'), 'no comment');
+  assert.equal(stripHtmlComments('a<!-- unclosed'), 'a');
+  assert.equal(stripHtmlComments('<!--lead-->b'), 'b');
+});
+
 test('unit: browser-global patterns catch globals but ignore properties named like globals', () => {
   const sample = 'window.location = a; overview.window.threads; document.title; x.localStorage.y; el.dataset.x;';
   const hits = browserGlobalHits(sample);
@@ -376,7 +404,7 @@ test('guardrail 4b: *-pure.js files only import *-pure.js or the frozen allow-li
 // ---- Guardrail 5: HTML hygiene and frozen innerHTML counts ----
 
 test('guardrail 5a: index.html has no inline on*= handler and no inline style=', () => {
-  const withoutComments = INDEX_HTML.replace(/<!--[\s\S]*?-->/g, '');
+  const withoutComments = stripHtmlComments(INDEX_HTML);
   const tags = withoutComments.match(/<[^>]+>/g) || [];
   const onHits = tags.filter((t) => /\son[a-zA-Z]+\s*=/.test(t));
   const styleHits = tags.filter((t) => /\sstyle\s*=/.test(t));
