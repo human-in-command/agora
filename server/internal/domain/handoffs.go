@@ -11,18 +11,20 @@ import (
 
 // Handoff domain bounds and timing constants.
 const (
-	HandoffBreadcrumbMax          = 200
+	HandoffBreadcrumbMax          = 2000
 	HandoffInstructionReserve     = 8000
 	HandoffNoteMaxBase            = 200000
 	HandoffThreadsMax             = 25
-	HandoffInventoryThreadsMax    = 15
+	HandoffInventoryThreadsMax    = 0
 	HandoffOutgoingReminderMax    = 3
 	HandoffSubjectMax             = 60
-	HandoffGoalMax                = 120
-	HandoffLastN                  = 3
+	HandoffGoalMax                = 0
+	HandoffLastN                  = 8
 	HandoffFallbackLastN          = 15
-	HandoffLastMax                = 800
-	HandoffLastThreadsMax         = 5
+	HandoffLastMax                = 0
+	HandoffHumanLastMax           = 0
+	HandoffMemoryAidMax           = 200
+	HandoffLastThreadsMax         = 0
 	HandoffLaunchedRoleMax        = 30
 	HandoffCitedLaunchedMax       = 8
 	HandoffAfterReturn            = 30 * time.Minute
@@ -102,10 +104,11 @@ type HandoffWakeupSummary struct {
 
 // HandoffDocSummary describes a pinned or active document/deck on a thread.
 type HandoffDocSummary struct {
-	ID      int64
-	Kind    string // "doc", "note", or "deck"
-	Title   string
-	Version int
+	ID        int64
+	Kind      string // "doc", "note", or "deck"
+	Title     string
+	Version   int
+	DateLabel string // deposit or last-update date, "02/01 15:04" UTC; "" when unknown
 }
 
 // HandoffAttachment describes an unarchived file attached to a message or thread,
@@ -146,6 +149,7 @@ type HandoffRecentMessage struct {
 	TimeLabel   string
 	Author      string
 	Text        string
+	IsHuman     bool
 	Attachments []HandoffAttachment
 }
 
@@ -178,6 +182,7 @@ type HandoffInstructionInput struct {
 	Choice         *HandoffChoice
 	Launched       []HandoffLaunchedSession
 	RecentMessages map[int64][]HandoffRecentMessage
+	Decisions      map[int64][]HandoffDecision
 	FallbackCredit bool
 }
 
@@ -231,48 +236,6 @@ func formatTokensK(n int) string {
 		return "?"
 	}
 	return fmt.Sprintf("%d k", (n+500)/1000)
-}
-
-// HandoffLineRequest builds the outgoing breadcrumb line sent to a session
-// whose handoff was requested manually, bounded to 200 characters.
-func HandoffLineRequest(requester string, delayMin float64) string {
-	fixed := fmt.Sprintf(
-		": write for yourself after a memory wipe, re-read your latest messages first; "+
-			"session sub-agents are lost, wait for them. %s: agora help handoff-note.",
-		formatHandoffMinutes(delayMin),
-	)
-	start := "Handoff requested by "
-	budget := HandoffBreadcrumbMax - utf8.RuneCountInString(start) - utf8.RuneCountInString(fixed)
-	if budget < 1 {
-		budget = 1
-	}
-	return truncateRunes(start+handoffName(requester, budget)+fixed, HandoffBreadcrumbMax)
-}
-
-// HandoffAutoLineRequest builds the outgoing breadcrumb line for an automatic
-// context-threshold handoff, bounded to 200 characters.
-func HandoffAutoLineRequest(contextUsed, threshold int, delayMin float64) string {
-	line := fmt.Sprintf(
-		"Auto handoff: your context %s exceeds the %s threshold. "+
-			"Write for yourself after a memory wipe, re-read your latest messages, wait for "+
-			"sub-agents. Within %s: agora help handoff-note.",
-		formatTokensK(contextUsed),
-		formatTokensK(threshold),
-		formatHandoffMinutes(delayMin),
-	)
-	return truncateRunes(line, HandoffBreadcrumbMax)
-}
-
-// HandoffHibernateLineRequest builds the outgoing breadcrumb line for a warm
-// hibernation handoff, bounded to 200 characters.
-func HandoffHibernateLineRequest(delayMin float64) string {
-	line := fmt.Sprintf(
-		"Warm hibernation: idle session above context floor. "+
-			"Deposit your handoff note so a fresh session wakes on the next message. "+
-			"Within %s: agora help handoff-note.",
-		formatHandoffMinutes(delayMin),
-	)
-	return truncateRunes(line, HandoffBreadcrumbMax)
 }
 
 // HandoffLineRelayed builds the final breadcrumb sent to a predecessor session
@@ -369,26 +332,6 @@ func HandoffMissingSectionCount(handoffNote string) int {
 	return missing
 }
 
-// HandoffReminderConsignes returns a non-blocking advisory warning when any of
-// the three continuity headings (English or French) is missing from the
-// deposited handoff note. Returns "" when all three headings are present.
-func HandoffReminderConsignes(handoffNote string) string {
-	var missing []string
-	for _, variants := range handoffContinuitySectionVariants {
-		if !handoffContainsAnySection(handoffNote, variants) {
-			label := strings.TrimSpace(strings.TrimLeft(variants[0], "#"))
-			missing = append(missing, fmt.Sprintf("%q", label))
-		}
-	}
-	if len(missing) == 0 {
-		return ""
-	}
-	if len(missing) == 1 {
-		return fmt.Sprintf("Your handoff note is missing section %s: next time, put it at the top (agora help handoff-note).", missing[0])
-	}
-	return fmt.Sprintf("Your handoff note is missing sections %s: next time, put them at the top (agora help handoff-note).", strings.Join(missing, ", "))
-}
-
 // SortHandoffThreads returns a copy of threads sorted from most recently active
 // to oldest (LastActivityAt descending, then ID descending). If no thread has
 // LastActivityAt set, the received order is preserved.
@@ -443,7 +386,7 @@ func shortThreadSummary(t HandoffThreadInventory) string {
 	return fmt.Sprintf(`#%d "%s"%s`, t.ID, handoffName(t.Subject, 28), info)
 }
 
-// HandoffMemoryAidLines builds up to 3 breadcrumb lines (each <= 200 characters)
+// HandoffMemoryAidLines builds up to 3 breadcrumb lines (each <= HandoffMemoryAidMax characters)
 // reminding the outgoing session of its open threads that Agora hands over
 // automatically. Returns nil when there are no open threads.
 func HandoffMemoryAidLines(threads []HandoffThreadInventory) []string {
@@ -465,7 +408,7 @@ func HandoffMemoryAidLines(threads []HandoffThreadInventory) []string {
 		if idx < len(items)-1 {
 			reserveEnd = 18
 		}
-		if utf8.RuneCountInString(current)+utf8.RuneCountInString(sep)+utf8.RuneCountInString(chunk) <= HandoffBreadcrumbMax-reserveEnd {
+		if utf8.RuneCountInString(current)+utf8.RuneCountInString(sep)+utf8.RuneCountInString(chunk) <= HandoffMemoryAidMax-reserveEnd {
 			current += sep + chunk
 			continue
 		}
@@ -473,44 +416,53 @@ func HandoffMemoryAidLines(threads []HandoffThreadInventory) []string {
 			remaining = len(items) - idx
 			break
 		}
-		lines = append(lines, truncateRunes(current, HandoffBreadcrumbMax))
+		lines = append(lines, truncateRunes(current, HandoffMemoryAidMax))
 		current = "Threads (cont.): " + chunk
 	}
 	if remaining > 0 {
 		addition := fmt.Sprintf(" (+%d more)", remaining)
-		if utf8.RuneCountInString(current)+utf8.RuneCountInString(addition) <= HandoffBreadcrumbMax {
+		if utf8.RuneCountInString(current)+utf8.RuneCountInString(addition) <= HandoffMemoryAidMax {
 			current += addition
 		} else {
-			current = truncateRunes(current, HandoffBreadcrumbMax-utf8.RuneCountInString(addition)) + addition
+			current = truncateRunes(current, HandoffMemoryAidMax-utf8.RuneCountInString(addition)) + addition
 		}
 	}
 	if current != "" && current != header {
-		lines = append(lines, truncateRunes(current, HandoffBreadcrumbMax))
+		lines = append(lines, truncateRunes(current, HandoffMemoryAidMax))
 	}
 	return lines
 }
 
 func docReadCommand(threadID int64, d HandoffDocSummary) string {
 	if d.Kind == "deck" {
-		return fmt.Sprintf("agora deck read %d %d", threadID, d.ID)
+		return fmt.Sprintf("agora doc %d %d", threadID, d.ID)
 	}
 	return fmt.Sprintf("agora document %d %d", threadID, d.ID)
 }
 
-func formatPinnedDoc(threadID int64, d HandoffDocSummary, maxTitle int) string {
-	vTxt := ""
-	if d.Version > 1 {
-		vTxt = fmt.Sprintf(", v%d", d.Version)
+// docTitle renders a document/deck title in full, never truncated.
+func docTitle(title string) string {
+	t := strings.TrimSpace(title)
+	if t == "" {
+		return "?"
 	}
-	return fmt.Sprintf("`%s` (%q%s)", docReadCommand(threadID, d), handoffName(d.Title, maxTitle), vTxt)
+	return t
+}
+
+func formatPinnedDoc(threadID int64, d HandoffDocSummary) string {
+	extras := ""
+	if d.Version > 1 {
+		extras += fmt.Sprintf(", v%d", d.Version)
+	}
+	if date := strings.TrimSpace(d.DateLabel); date != "" {
+		extras += ", " + date
+	}
+	return fmt.Sprintf("`%s` (%q%s)", docReadCommand(threadID, d), docTitle(d.Title), extras)
 }
 
 // BuildPinnedDocsBlock renders the dedicated pinned-documents section at the
 // top of a successor's instructions. Returns nil when no thread has pinned docs.
 func BuildPinnedDocsBlock(threads []HandoffThreadInventory, budget int) []string {
-	if budget <= 0 {
-		budget = 1200
-	}
 	var items []HandoffThreadInventory
 	for _, t := range SortHandoffThreads(threads) {
 		if len(t.PinnedDocs) > 0 {
@@ -537,13 +489,13 @@ func BuildPinnedDocsBlock(threads []HandoffThreadInventory, budget int) []string
 		}
 		chunks := make([]string, 0, limit+1)
 		for _, d := range f.PinnedDocs[:limit] {
-			chunks = append(chunks, formatPinnedDoc(f.ID, d, 48))
+			chunks = append(chunks, formatPinnedDoc(f.ID, d))
 		}
 		if len(f.PinnedDocs) > 5 {
 			chunks = append(chunks, fmt.Sprintf("+%d (`agora documents %d`)", len(f.PinnedDocs)-5, f.ID))
 		}
 		line := fmt.Sprintf(`- Thread **#%d "%s"**: %s`, f.ID, handoffName(f.Subject, HandoffSubjectMax), strings.Join(chunks, "; "))
-		if len(lines) > len(header) && size+len(line)+1 > budget-60 {
+		if budget > 0 && len(lines) > len(header) && size+len(line)+1 > budget-60 {
 			rest := len(items) - idx
 			plural := ""
 			if rest > 1 {
@@ -561,9 +513,6 @@ func BuildPinnedDocsBlock(threads []HandoffThreadInventory, budget int) []string
 // BuildAdvisoryWakeupsBlock renders the dedicated scheduled wake-ups box for
 // a successor's instructions. Returns nil when no thread has active wake-ups.
 func BuildAdvisoryWakeupsBlock(threads []HandoffThreadInventory, budget int) []string {
-	if budget <= 0 {
-		budget = 1100
-	}
 	var items []HandoffThreadInventory
 	for _, t := range SortHandoffThreads(threads) {
 		if len(t.Wakeups) > 0 {
@@ -608,7 +557,7 @@ func BuildAdvisoryWakeupsBlock(threads []HandoffThreadInventory, budget int) []s
 			chunks = append(chunks, fmt.Sprintf("+%d (`agora wakes %d`)", len(f.Wakeups)-4, f.ID))
 		}
 		line := fmt.Sprintf(`- Thread **#%d "%s"**: %s`, f.ID, handoffName(f.Subject, HandoffSubjectMax), strings.Join(chunks, "; "))
-		if len(lines) > len(header) && size+len(line)+1 > budget-70 {
+		if budget > 0 && len(lines) > len(header) && size+len(line)+1 > budget-70 {
 			rest := len(items) - idx
 			plural := ""
 			if rest > 1 {
@@ -688,14 +637,18 @@ func formatInventoryThreadLines(f HandoffThreadInventory) []string {
 	}
 	out := []string{head}
 	if strings.TrimSpace(f.Goal) != "" {
+		goalText := strings.TrimSpace(f.Goal)
+		if HandoffGoalMax > 0 {
+			goalText = handoffName(f.Goal, HandoffGoalMax)
+		}
 		if f.GoalStale {
 			when := ""
 			if f.GoalDate != "" {
 				when = ", from " + f.GoalDate
 			}
-			out = append(out, fmt.Sprintf(`  - Goal (stale%s — update via `+"`agora goal %d \"…\"`"+` or confirm via `+"`agora goal %d --confirm`"+`): %s`, when, f.ID, f.ID, handoffName(f.Goal, HandoffGoalMax)))
+			out = append(out, fmt.Sprintf(`  - Goal (stale%s — update via `+"`agora goal %d \"…\"`"+` or confirm via `+"`agora goal %d --confirm`"+`): %s`, when, f.ID, f.ID, goalText))
 		} else {
-			out = append(out, fmt.Sprintf("  - Goal: %s", handoffName(f.Goal, HandoffGoalMax)))
+			out = append(out, fmt.Sprintf("  - Goal: %s", goalText))
 		}
 	}
 	if len(f.RequestsForMe) > 0 {
@@ -767,7 +720,7 @@ func formatInventoryThreadLines(f HandoffThreadInventory) []string {
 		}
 		chunks := make([]string, 0, limit+1)
 		for _, d := range f.PinnedDocs[:limit] {
-			chunks = append(chunks, formatPinnedDoc(f.ID, d, 38))
+			chunks = append(chunks, formatPinnedDoc(f.ID, d))
 		}
 		if len(f.PinnedDocs) > 4 {
 			chunks = append(chunks, fmt.Sprintf("+%d", len(f.PinnedDocs)-4))
@@ -785,7 +738,11 @@ func formatInventoryThreadLines(f HandoffThreadInventory) []string {
 			if kind == "" {
 				kind = "doc"
 			}
-			chunks = append(chunks, fmt.Sprintf(`%s #%d "%s"`, kind, d.ID, handoffName(d.Title, 36)))
+			chunk := fmt.Sprintf(`%s #%d "%s"`, kind, d.ID, docTitle(d.Title))
+			if date := strings.TrimSpace(d.DateLabel); date != "" {
+				chunk += " (" + date + ")"
+			}
+			chunks = append(chunks, chunk)
 		}
 		if len(f.ActiveDocs) > 4 {
 			chunks = append(chunks, fmt.Sprintf("+%d", len(f.ActiveDocs)-4))
@@ -812,9 +769,6 @@ func formatInventoryThreadLines(f HandoffThreadInventory) []string {
 // BuildThreadAttachmentsBlock renders an explicit verbatim list of unarchived
 // attachments across taken-over threads for emergency handoffs.
 func BuildThreadAttachmentsBlock(threads []HandoffThreadInventory, budget int) []string {
-	if budget <= 0 {
-		budget = 1600
-	}
 	var lines []string
 	header := []string{"", "## Attachments on your taken-over threads (verbatim)"}
 	size := 0
@@ -831,7 +785,7 @@ func BuildThreadAttachmentsBlock(threads []HandoffThreadInventory, budget int) [
 				lines = append(lines, header...)
 			}
 			line := fmt.Sprintf(`- Thread #%d "%s": %s`, f.ID, handoffName(f.Subject, HandoffSubjectMax), formatAttachmentRef(f.ID, a))
-			if shown > 0 && size+len(line)+1 > budget-80 {
+			if budget > 0 && shown > 0 && size+len(line)+1 > budget-80 {
 				lines = append(lines, "- … more attachments exist (`agora read <thread>`).")
 				return lines
 			}
@@ -844,11 +798,8 @@ func BuildThreadAttachmentsBlock(threads []HandoffThreadInventory, budget int) [
 }
 
 // BuildThreadInventoryBlock renders the system inventory of open threads for
-// the successor's prompt, bounded by budget characters.
+// the successor's prompt. A positive budget bounds it; zero or negative is unlimited.
 func BuildThreadInventoryBlock(threads []HandoffThreadInventory, budget int) []string {
-	if budget <= 0 {
-		budget = 2400
-	}
 	items := SortHandoffThreads(threads)
 	if len(items) == 0 {
 		return nil
@@ -871,7 +822,7 @@ func BuildThreadInventoryBlock(threads []HandoffThreadInventory, budget int) []s
 	lines := append([]string(nil), header...)
 	shown := 0
 	limit := len(items)
-	if limit > HandoffInventoryThreadsMax {
+	if HandoffInventoryThreadsMax > 0 && limit > HandoffInventoryThreadsMax {
 		limit = HandoffInventoryThreadsMax
 	}
 	for idx, f := range items[:limit] {
@@ -880,7 +831,7 @@ func BuildThreadInventoryBlock(threads []HandoffThreadInventory, budget int) []s
 		for _, l := range block {
 			cost += len(l) + 1
 		}
-		if shown > 0 && size+cost > budget-80 {
+		if budget > 0 && shown > 0 && size+cost > budget-80 {
 			rest := len(items) - idx
 			plural := ""
 			if rest > 1 {
@@ -902,85 +853,6 @@ func BuildThreadInventoryBlock(threads []HandoffThreadInventory, budget int) []s
 		lines = append(lines, fmt.Sprintf("- … and %d more thread%s taken over (`agora threads`).", rest, plural))
 	}
 	return lines
-}
-
-// BuildRecentMessagesBlock renders the latest messages per recent thread for
-// the successor's prompt (3 per thread in normal handoff, 15 in emergency rescue).
-func BuildRecentMessagesBlock(threads []HandoffThreadInventory, recent map[int64][]HandoffRecentMessage, fallbackCredit bool) []string {
-	if len(recent) == 0 {
-		return nil
-	}
-	var blocks []string
-	shown := 0
-	for _, f := range SortHandoffThreads(threads) {
-		msgs := recent[f.ID]
-		if len(msgs) == 0 {
-			continue
-		}
-		if shown >= HandoffLastThreadsMax {
-			nCmd := HandoffLastN
-			if fallbackCredit {
-				nCmd = HandoffFallbackLastN
-			}
-			blocks = append(blocks, fmt.Sprintf("(#%d and following: `agora read <thread> -n %d`.)", f.ID, nCmd))
-			break
-		}
-		shown++
-		blocks = append(blocks, "", fmt.Sprintf(`### Thread #%d "%s"`, f.ID, handoffName(f.Subject, HandoffSubjectMax)))
-		for _, m := range msgs {
-			text := strings.TrimSpace(m.Text)
-			if utf8.RuneCountInString(text) > HandoffLastMax {
-				r := []rune(text)
-				sinceID := m.ID - 1
-				if sinceID < 0 {
-					sinceID = 0
-				}
-				text = strings.TrimRight(string(r[:HandoffLastMax]), " \t\n\r") +
-					fmt.Sprintf(" … [truncated: `agora read %d --since %d -n 1` to read in full]", f.ID, sinceID)
-			}
-			author := strings.TrimSpace(m.Author)
-			if author == "" {
-				author = "?"
-			}
-			blocks = append(blocks, fmt.Sprintf("[#%d %s] %s", m.ID, m.TimeLabel, author), text)
-			if len(m.Attachments) > 0 {
-				refs := make([]string, 0, len(m.Attachments))
-				for _, att := range m.Attachments {
-					refs = append(refs, formatAttachmentRef(f.ID, att))
-				}
-				blocks = append(blocks, "Attachments: "+strings.Join(refs, "; "))
-			}
-		}
-	}
-	if len(blocks) == 0 {
-		return nil
-	}
-	if fallbackCredit {
-		head := []string{
-			"",
-			"## Recent thread history (expanded emergency excerpt provided by Agora)",
-			fmt.Sprintf(
-				"Up to the %d latest messages from each of your active threads "+
-					"(each truncated at ~%d characters). Since the previous session was "+
-					"cut off abruptly without a handoff, **scroll further back yourself** if a thread "+
-					"has been active longer (`agora read <thread> -n 25` or `agora read <thread> --since <id>`).",
-				HandoffFallbackLastN, HandoffLastMax,
-			),
-		}
-		return append(head, blocks...)
-	}
-	head := []string{
-		"",
-		fmt.Sprintf(
-			"Latest messages from your most recent threads, provided by Agora as you start "+
-				"(the %d latest from each thread, each truncated at ~%d characters). "+
-				"This is only an excerpt: if you need more, scroll back in the thread "+
-				"(`agora read <thread> -n 10`, or `agora read <thread> --since <id>`). Do not re-read "+
-				"an entire long thread: it fills your context before you start working.",
-			HandoffLastN, HandoffLastMax,
-		),
-	}
-	return append(head, blocks...)
 }
 
 // MentionHandoffChoice formats the explicit handoff choice (tool/model/effort/level)
@@ -1118,9 +990,9 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 		)
 	}
 
-	pins := BuildPinnedDocsBlock(threads, 1200)
-	wakeups := BuildAdvisoryWakeupsBlock(threads, 1100)
-	inventory := BuildThreadInventoryBlock(threads, 2400)
+	pins := BuildPinnedDocsBlock(threads, 0)
+	wakeups := BuildAdvisoryWakeupsBlock(threads, 0)
+	inventory := BuildThreadInventoryBlock(threads, 0)
 	excerpt := BuildRecentMessagesBlock(threads, in.RecentMessages, isEmergency)
 
 	lines = append(lines, pins...)
@@ -1144,8 +1016,9 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 		if brief := strings.TrimSpace(in.OriginalBrief); brief != "" {
 			lines = append(lines, "", "## Original brief (verbatim)", brief)
 		}
+		lines = append(lines, BuildThreadDecisionsBlock(in.Decisions)...)
 		lines = append(lines, inventory...)
-		lines = append(lines, BuildThreadAttachmentsBlock(threads, 1600)...)
+		lines = append(lines, BuildThreadAttachmentsBlock(threads, 0)...)
 		if note := strings.TrimSpace(in.HandoffNote); note != "" {
 			lines = append(lines, "", "## Note provided at launch (verbatim)", note)
 		}
@@ -1153,6 +1026,13 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 		return strings.Join(lines, "\n")
 	}
 
+	if role := strings.TrimSpace(in.OriginalRole); role != "" {
+		lines = append(lines, "", "## Original role (verbatim)", role)
+	}
+	if brief := strings.TrimSpace(in.OriginalBrief); brief != "" {
+		lines = append(lines, "", "## Original brief (verbatim)", brief)
+	}
+	lines = append(lines, BuildThreadDecisionsBlock(in.Decisions)...)
 	if len(excerpt) > 0 {
 		lines = append(lines,
 			"",

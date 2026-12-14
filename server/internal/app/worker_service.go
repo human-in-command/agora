@@ -1708,68 +1708,6 @@ func pickFailoverTarget(
 	return instByTool[choice.Model.Tool], choice.Model
 }
 
-type creditRescueContextProvider interface {
-	BuildSessionThreadInventory(ctx context.Context, sessionID, agentID int64, now time.Time) ([]domain.HandoffThreadInventory, error)
-	ListAliveSpawnedSessions(ctx context.Context, sessionID int64) ([]domain.HandoffLaunchedSession, error)
-	ListRecentThreadMessages(ctx context.Context, sessionID int64, threadIDs []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error)
-}
-
-func (s *WorkerService) buildRescueHandoffInstruction(
-	ctx context.Context,
-	sess ports.WorkerCreditSession,
-	cause domain.UnavailableCause,
-	targetTool, targetModel, reasoning string,
-	now time.Time,
-) string {
-	var (
-		threads  []domain.HandoffThreadInventory
-		launched []domain.HandoffLaunchedSession
-		recent   map[int64][]domain.HandoffRecentMessage
-	)
-	if prov, ok := s.repo.(creditRescueContextProvider); ok {
-		if inv, err := prov.BuildSessionThreadInventory(ctx, sess.SessionID, sess.AgentID, now); err == nil {
-			threads = inv
-		}
-		if l, err := prov.ListAliveSpawnedSessions(ctx, sess.SessionID); err == nil {
-			launched = l
-		}
-		if len(threads) > 0 {
-			tids := make([]int64, 0, len(threads))
-			for _, t := range threads {
-				tids = append(tids, t.ID)
-			}
-			if rm, err := prov.ListRecentThreadMessages(ctx, sess.SessionID, tids, domain.HandoffFallbackLastN); err == nil {
-				recent = rm
-			}
-		}
-	}
-
-	choice := &domain.HandoffChoice{
-		Tool: targetTool,
-	}
-	if targetModel != "" {
-		m := targetModel
-		choice.Model = &m
-	}
-	if reasoning != "" {
-		r := reasoning
-		choice.Reasoning = &r
-	}
-	oldLabel := fmt.Sprintf("%s@%s#%s", sess.AgentName, sess.MachineName, sess.Code)
-	return domain.BuildSuccessorInstruction(domain.HandoffInstructionInput{
-		Requester:      "Agora",
-		OldSession:     oldLabel,
-		OriginalRole:   sess.Role,
-		OriginalBrief:  sess.LaunchBrief,
-		EmergencyCause: cause,
-		Threads:        threads,
-		Choice:         choice,
-		Launched:       launched,
-		RecentMessages: recent,
-		FallbackCredit: true,
-	})
-}
-
 // --- 5. End-Without-Thread Loop ---
 
 // RunEndWithoutThreadTick tracks spawned sessions that have no remaining open

@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -1064,11 +1063,14 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 		// Pinned documents / decks (per-thread pin in deck_threads).
 		pinnedDeckIDs := make(map[int64]bool)
 		pinRows, pinErr := q.Query(ctx, `
-			SELECT d.id, d.title, d.round, doc.id
+			SELECT d.id, d.title, d.round, doc.id,
+			       COALESCE(doc.created_at,
+			                (SELECT MAX(b.updated_at) FROM blocks b WHERE b.deck_id = d.id AND b.archived_at IS NULL),
+			                d.ready_at, d.created_at) AS doc_date
 			FROM deck_threads dt
 			JOIN decks d ON d.id = dt.deck_id
 			LEFT JOIN LATERAL (
-				SELECT id FROM documents
+				SELECT id, created_at FROM documents
 				WHERE deck_id = d.id AND archived_at IS NULL
 				ORDER BY id DESC LIMIT 1
 			) doc ON true
@@ -1080,12 +1082,13 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 		if pinErr == nil {
 			for pinRows.Next() {
 				var (
-					deckID int64
-					title  string
-					round  int
-					docID  *int64
+					deckID  int64
+					title   string
+					round   int
+					docID   *int64
+					docDate *time.Time
 				)
-				if pinRows.Scan(&deckID, &title, &round, &docID) != nil {
+				if pinRows.Scan(&deckID, &title, &round, &docID, &docDate) != nil {
 					continue
 				}
 				pinnedDeckIDs[deckID] = true
@@ -1094,17 +1097,19 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 				}
 				if docID != nil {
 					inv.PinnedDocs = append(inv.PinnedDocs, domain.HandoffDocSummary{
-						ID:      *docID,
-						Kind:    "doc",
-						Title:   title,
-						Version: round,
+						ID:        *docID,
+						Kind:      "doc",
+						Title:     title,
+						Version:   round,
+						DateLabel: handoffDocDateLabel(docDate),
 					})
 				} else {
 					inv.PinnedDocs = append(inv.PinnedDocs, domain.HandoffDocSummary{
-						ID:      deckID,
-						Kind:    "deck",
-						Title:   title,
-						Version: round,
+						ID:        deckID,
+						Kind:      "deck",
+						Title:     title,
+						Version:   round,
+						DateLabel: handoffDocDateLabel(docDate),
 					})
 				}
 			}
@@ -1113,7 +1118,7 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 
 		// Active non-pinned documents and decision decks (including attached decks).
 		dRows, dErr := q.Query(ctx, `
-			SELECT doc.id, doc.title, doc.deck_id, COALESCE(d.audience, 'human')
+			SELECT doc.id, doc.title, doc.deck_id, COALESCE(d.audience, 'human'), doc.created_at AS doc_date
 			FROM documents doc
 			LEFT JOIN decks d ON d.id = doc.deck_id
 			LEFT JOIN deck_threads dt ON dt.deck_id = doc.deck_id AND dt.thread_id = $1
@@ -1130,8 +1135,9 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 					title    string
 					deckID   *int64
 					audience string
+					docDate  *time.Time
 				)
-				if dRows.Scan(&docID, &title, &deckID, &audience) != nil {
+				if dRows.Scan(&docID, &title, &deckID, &audience, &docDate) != nil {
 					continue
 				}
 				if deckID != nil && pinnedDeckIDs[*deckID] {
@@ -1142,15 +1148,18 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 					kind = "note"
 				}
 				inv.ActiveDocs = append(inv.ActiveDocs, domain.HandoffDocSummary{
-					ID:    docID,
-					Kind:  kind,
-					Title: title,
+					ID:        docID,
+					Kind:      kind,
+					Title:     title,
+					DateLabel: handoffDocDateLabel(docDate),
 				})
 			}
 			dRows.Close()
 		}
 		dkRows, dkErr := q.Query(ctx, `
-			SELECT d.id, d.title
+			SELECT d.id, d.title,
+			       COALESCE((SELECT MAX(b.updated_at) FROM blocks b WHERE b.deck_id = d.id AND b.archived_at IS NULL),
+			                d.ready_at, d.created_at) AS doc_date
 			FROM deck_threads dt
 			JOIN decks d ON d.id = dt.deck_id
 			WHERE dt.thread_id = $1
@@ -1163,16 +1172,18 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 		if dkErr == nil {
 			for dkRows.Next() {
 				var (
-					deckID int64
-					title  string
+					deckID  int64
+					title   string
+					docDate *time.Time
 				)
-				if dkRows.Scan(&deckID, &title) != nil {
+				if dkRows.Scan(&deckID, &title, &docDate) != nil {
 					continue
 				}
 				inv.ActiveDocs = append(inv.ActiveDocs, domain.HandoffDocSummary{
-					ID:    deckID,
-					Kind:  "deck",
-					Title: title,
+					ID:        deckID,
+					Kind:      "deck",
+					Title:     title,
+					DateLabel: handoffDocDateLabel(docDate),
 				})
 			}
 			dkRows.Close()
@@ -1219,130 +1230,3 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 
 	return domain.SortHandoffThreads(out), nil
 }
-
-// ListRecentThreadMessages fetches the latest perThread non-system, non-deleted
-// messages for each thread (up to HandoffLastThreadsMax + 1 threads), ordered
-// oldest-to-newest within each thread.
-func (r *OrchestrationRepo) ListRecentThreadMessages(
-	ctx context.Context,
-	sessionID int64,
-	threadIDs []int64,
-	perThread int,
-) (map[int64][]domain.HandoffRecentMessage, error) {
-	if len(threadIDs) == 0 || perThread <= 0 {
-		return nil, nil
-	}
-	q := QuerierFromContext(ctx, r.pool)
-	limit := len(threadIDs)
-	if limit > domain.HandoffLastThreadsMax+1 {
-		limit = domain.HandoffLastThreadsMax + 1
-	}
-	out := make(map[int64][]domain.HandoffRecentMessage, limit)
-	for _, tid := range threadIDs[:limit] {
-		rows, err := q.Query(ctx, `
-			SELECT m.id, m.created_at, COALESCE(a.name, '?'), COALESCE(s.role, ''), m.content
-			FROM messages m
-			LEFT JOIN agents a ON a.id = m.author_agent
-			LEFT JOIN sessions s ON s.id = m.author_session
-			WHERE m.thread_id = $1
-			  AND m.kind IN ('message', 'request')
-			  AND m.deleted_at IS NULL
-			  AND m.id >= COALESCE((
-			      SELECT tp.reads_from FROM thread_participants tp
-			      WHERE tp.thread_id = $1 AND tp.session_id = $3
-			      ORDER BY tp.id DESC
-			      LIMIT 1
-			  ), 0)
-			ORDER BY m.id DESC
-			LIMIT $2
-		`, tid, perThread, sessionID)
-		if err != nil {
-			return nil, fmt.Errorf("list recent messages for thread %d: %w", tid, err)
-		}
-		var desc []domain.HandoffRecentMessage
-		for rows.Next() {
-			var (
-				id        int64
-				createdAt time.Time
-				name      string
-				role      string
-				content   string
-			)
-			if err := rows.Scan(&id, &createdAt, &name, &role, &content); err != nil {
-				rows.Close()
-				return nil, fmt.Errorf("scan recent message for thread %d: %w", tid, err)
-			}
-			author := name
-			if strings.TrimSpace(role) != "" {
-				author = fmt.Sprintf(`%s "%s"`, name, strings.TrimSpace(role))
-			}
-			desc = append(desc, domain.HandoffRecentMessage{
-				ID:        id,
-				TimeLabel: createdAt.UTC().Format("02/01 15:04"),
-				Author:    author,
-				Text:      content,
-			})
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("iterate recent messages for thread %d: %w", tid, err)
-		}
-		rows.Close()
-
-		// Reverse to oldest-to-newest.
-		for i, j := 0, len(desc)-1; i < j; i, j = i+1, j-1 {
-			desc[i], desc[j] = desc[j], desc[i]
-		}
-		if len(desc) > 0 {
-			msgIDs := make([]int64, len(desc))
-			for i := range desc {
-				msgIDs[i] = desc[i].ID
-			}
-			fRows, fErr := q.Query(ctx, `
-				SELECT src.message_id, att.id, att.name, att.content_type, att.size_bytes
-				FROM (
-					SELECT mf.message_id, mf.attachment_id, mf.position
-					FROM message_files mf
-					WHERE mf.message_id = ANY($1::bigint[])
-					UNION ALL
-					SELECT a.message_id, a.id AS attachment_id, 1000000 AS position
-					FROM attachments a
-					WHERE a.message_id = ANY($1::bigint[])
-					  AND NOT EXISTS (
-						SELECT 1 FROM message_files mf
-						WHERE mf.message_id = a.message_id AND mf.attachment_id = a.id
-					  )
-				) src
-				JOIN attachments att ON att.id = src.attachment_id
-				WHERE att.archived_at IS NULL
-				ORDER BY src.message_id ASC, src.position ASC, att.id ASC
-			`, msgIDs)
-			if fErr == nil {
-				byMsg := make(map[int64][]domain.HandoffAttachment)
-				for fRows.Next() {
-					var (
-						mid int64
-						att domain.HandoffAttachment
-					)
-					if fRows.Scan(&mid, &att.ID, &att.Name, &att.ContentType, &att.SizeBytes) != nil {
-						continue
-					}
-					m := mid
-					att.MessageID = &m
-					byMsg[mid] = append(byMsg[mid], att)
-				}
-				fRows.Close()
-				for i := range desc {
-					if atts := byMsg[desc[i].ID]; len(atts) > 0 {
-						desc[i].Attachments = atts
-					}
-				}
-			}
-			out[tid] = desc
-		}
-	}
-	return out, nil
-}
-
-// unused import guard for json if needed later
-var _ = json.Valid

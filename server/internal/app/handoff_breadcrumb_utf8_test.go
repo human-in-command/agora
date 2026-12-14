@@ -39,7 +39,7 @@ func TestRequestHandoffBreadcrumbUTF8Postgres(t *testing.T) {
 
 	// Open threads whose subjects are heavy in multi-byte runes: the memory
 	// aid breadcrumb lines built from them exceed 200 bytes while staying
-	// within the 200-rune breadcrumb bound.
+	// within the breadcrumb bound.
 	subject := strings.Repeat("é—’", 40)
 	for i := 0; i < 8; i++ {
 		var threadID int64

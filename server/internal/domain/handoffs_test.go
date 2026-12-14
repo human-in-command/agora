@@ -38,73 +38,13 @@ func TestHandoffLineRequestAndBounds(t *testing.T) {
 	}
 }
 
-func TestHandoffReminderConsignes(t *testing.T) {
-	full := strings.Join([]string{
-		"## My role and posture",
-		"Coordinator.",
-		"## When and how I delegate",
-		"Delegate implementation.",
-		"## Durable instructions from the human",
-		"Keep tests green.",
-	}, "\n")
-	if got := HandoffReminderConsignes(full); got != "" {
-		t.Fatalf("expected no reminder when all 3 headings present, got %q", got)
+func TestHandoffMissingSectionCount(t *testing.T) {
+	full := "## My role and posture\n## When and how I delegate\n## Durable instructions from the human\n"
+	if got := HandoffMissingSectionCount(full); got != 0 {
+		t.Fatalf("complete note missing section count = %d, want 0", got)
 	}
-
-	// Numbered headings and varying heading levels are accepted.
-	numbered := strings.Join([]string{
-		"### 1. My role and posture",
-		"## 2) When and how I delegate",
-		"# 3: Durable instructions from the human",
-	}, "\n")
-	if got := HandoffReminderConsignes(numbered); got != "" {
-		t.Fatalf("expected numbered headings to match, got %q", got)
-	}
-
-	// French headings (straight or curly apostrophe, accented or unaccented) are accepted.
-	french := strings.Join([]string{
-		"## Mon rôle et ma posture",
-		"Coordinateur.",
-		"## Quand et comment je délègue",
-		"Délégation par lot.",
-		"## Consignes durables de l'humain",
-		"Aucun test local.",
-	}, "\n")
-	if got := HandoffReminderConsignes(french); got != "" {
-		t.Fatalf("expected French headings to match, got %q", got)
-	}
-	if n := HandoffMissingSectionCount(french); n != 0 {
-		t.Fatalf("HandoffMissingSectionCount(french) = %d, want 0", n)
-	}
-
-	frenchCurly := "### 1. Mon role et ma posture\n## 2) Quand et comment je delegue\n## 3. Consignes durables de l’humain\n"
-	if got := HandoffReminderConsignes(frenchCurly); got != "" {
-		t.Fatalf("expected ASCII/curly-apostrophe French headings to match, got %q", got)
-	}
-
-	// Mixed English and French headings are accepted.
-	mixed := "## My role and posture\n## Quand et comment je délègue\n## Durable instructions from the human\n"
-	if got := HandoffReminderConsignes(mixed); got != "" {
-		t.Fatalf("expected mixed EN/FR headings to match, got %q", got)
-	}
-
-	// Missing one heading.
-	missingOne := "## My role and posture\n## When and how I delegate\n## In progress\nworking"
-	gotOne := HandoffReminderConsignes(missingOne)
-	if !strings.Contains(gotOne, `"Durable instructions from the human"`) || !strings.Contains(gotOne, "agora help handoff-note") {
-		t.Fatalf("unexpected single-missing reminder: %q", gotOne)
-	}
-	if !strings.Contains(gotOne, "section ") {
-		t.Fatalf("expected singular 'section', got %q", gotOne)
-	}
-
-	// Missing all three headings.
-	gotAll := HandoffReminderConsignes("Just some notes without headings.")
-	if !strings.Contains(gotAll, "sections ") ||
-		!strings.Contains(gotAll, `"My role and posture"`) ||
-		!strings.Contains(gotAll, `"When and how I delegate"`) ||
-		!strings.Contains(gotAll, `"Durable instructions from the human"`) {
-		t.Fatalf("unexpected all-missing reminder: %q", gotAll)
+	if got := HandoffMissingSectionCount("## My role and posture\n"); got != 2 {
+		t.Fatalf("incomplete note missing section count = %d, want 2", got)
 	}
 }
 
@@ -182,12 +122,12 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		},
 	}
 	normal := BuildSuccessorInstruction(HandoffInstructionInput{
-		Requester:   "coord@sentinel",
-		OldSession:  "dev@sentinel#abcde",
-		HandoffNote: "## My role and posture\nDev.\n## In progress\nTests.",
-		Threads:     threads,
-		Choice:      &HandoffChoice{Tool: "gemini", Model: &model, Reasoning: &effort},
-		Launched:    []HandoffLaunchedSession{{ActionID: 77, Role: "sub-worker"}},
+		Requester:      "coord@sentinel",
+		OldSession:     "dev@sentinel#abcde",
+		HandoffNote:    "## My role and posture\nDev.\n## In progress\nTests.",
+		Threads:        threads,
+		Choice:         &HandoffChoice{Tool: "gemini", Model: &model, Reasoning: &effort},
+		Launched:       []HandoffLaunchedSession{{ActionID: 77, Role: "sub-worker"}},
 		RecentMessages: recent,
 		FallbackCredit: false,
 	})
@@ -559,8 +499,8 @@ func TestEvaluateHandoffReturnAndCooldown(t *testing.T) {
 }
 
 func TestTruncateBreadcrumbLineMultiByteBoundaries(t *testing.T) {
-	// Each multi-byte character sits at rune 197, where a raw byte cut at
-	// 197 bytes (the former "line[:197] + ..." rule) would split it.
+	// Each multi-byte character sits just before the truncation boundary,
+	// where a raw byte cut would split it.
 	cases := []struct {
 		name string
 		char string
@@ -571,7 +511,7 @@ func TestTruncateBreadcrumbLineMultiByteBoundaries(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			line := strings.Repeat("a", 196) + tc.char + strings.Repeat("b", 50)
+			line := strings.Repeat("a", HandoffBreadcrumbMax-4) + tc.char + strings.Repeat("b", 50)
 			got := TruncateBreadcrumbLine(line)
 			if !utf8.ValidString(got) {
 				t.Fatalf("truncated line is not valid UTF-8: %q", got)
@@ -599,8 +539,8 @@ func TestTruncateBreadcrumbLineMultiByteBoundaries(t *testing.T) {
 	}
 
 	// A line of multi-byte runes only (more bytes than the limit, runes at
-	// the limit plus more) keeps 197 runes plus the ellipsis.
-	long := TruncateBreadcrumbLine(strings.Repeat("é", 300))
+	// the limit plus more) keeps HandoffBreadcrumbMax-3 runes plus the ellipsis.
+	long := TruncateBreadcrumbLine(strings.Repeat("é", HandoffBreadcrumbMax+100))
 	if !utf8.ValidString(long) || utf8.RuneCountInString(long) != HandoffBreadcrumbMax || !strings.HasSuffix(long, "...") {
 		t.Fatalf("all-multi-byte truncation wrong: %q", long)
 	}
