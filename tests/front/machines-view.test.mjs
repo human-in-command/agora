@@ -103,14 +103,14 @@ test('pendingActions: someone else\'s machine never awaits me; absent `mine` is 
   assert.deepEqual(ids, ['repository|old|/a/b']);
 });
 
-test('pendingActions: without a connector the gestures are disabled, with a reason; unresponsive keeps them', () => {
+test('pendingActions: without a connector the gestures are disabled; offline machines have no quick actions', () => {
   const none = host('mac', { connector: null, repositories: [repo('/p/q')] });
   const asleep = host('mini', { connector: { alive: false }, repositories: [repo('/p/r')] });
-  const [a, b] = V.pendingActions([none, asleep], new Map(), null);
+  const [a] = V.pendingActions([none, asleep], new Map(), null);
   assert.equal(a.enabled, false);
   assert.equal(a.reason, 'machines.no_service_tip');
-  assert.equal(b.enabled, true, 'a choice is recorded server-side, applies at once');
-  assert.deepEqual(V.gestureState({ connector: { alive: false } }), { enabled: true, reason: null });
+  assert.equal(a.id, 'repository|mac|/p/q');
+  assert.deepEqual(V.pendingActions([asleep], new Map(), null), []);
 });
 
 test('pendingActions: a project its owner unticked is decided, it does not come back', () => {

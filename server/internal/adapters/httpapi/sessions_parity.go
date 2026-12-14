@@ -2637,6 +2637,8 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 							if mc := choicesByMachine[mid]; mc != nil && mc["tool_account"] != nil {
 								if cs, found := mc["tool_account"][entryKey]; found {
 									st = cs
+								} else if cs, found := mc["tool_account"][strconv.FormatInt(id, 10)]; found {
+									st = cs
 								}
 							}
 						}

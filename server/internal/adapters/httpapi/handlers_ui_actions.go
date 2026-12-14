@@ -3321,14 +3321,12 @@ func (rt *Router) handleUISetMachineChoice(w http.ResponseWriter, r *http.Reques
 	kind := strings.TrimSpace(strings.ToLower(body.Kind))
 	state := strings.TrimSpace(strings.ToLower(body.State))
 	key := strings.TrimSpace(body.Key)
-	if kind == "tool_account" && key == "" && body.ToolAccountID != nil {
-		key = strconv.FormatInt(*body.ToolAccountID, 10)
-	}
+	resolveToolAccountKey := kind == "tool_account" && key == "" && body.ToolAccountID != nil
 	validKinds := map[string]bool{
 		"tool": true, "root": true, "tool_account": true,
 		"repository": true, "trusted_root": true, "repository_zdr": true,
 	}
-	if !validKinds[kind] || (state != "confirmed" && state != "excluded") || key == "" {
+	if !validKinds[kind] || (state != "confirmed" && state != "excluded") || (key == "" && !resolveToolAccountKey) {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Invalid machine choice parameters.", "Provide valid machine_id, kind, key, and state ('confirmed' or 'excluded')."))
 		return
 	}
@@ -3355,6 +3353,19 @@ func (rt *Router) handleUISetMachineChoice(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	machineID := m.ID
+	if resolveToolAccountKey {
+		err := rt.deps.DB.QueryRow(r.Context(), `
+			SELECT key FROM tool_accounts WHERE id = $1 AND owner_user_id = $2
+		`, *body.ToolAccountID, actor.UserID).Scan(&key)
+		if errors.Is(err, pgx.ErrNoRows) {
+			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Tool account was not found.", "Verify the tool_account_id."))
+			return
+		}
+		if err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("load tool account key for machine choice: %w", err))
+			return
+		}
+	}
 	now := rt.deps.Clock.Now().UTC()
 	decidedBy := actor.UserLogin
 	if decidedBy == "" {

@@ -155,7 +155,7 @@ export function pendingActions(machines, accountsById, enrollments) {
       label: e.machine || e.user_code, detail: e.user_code, at: e.requested_at || null, body: null, enabled: true, reason: null });
   }
   for (const p of machines || []) {
-    if (!isMine(p)) continue;
+    if (!isMine(p) || (p.connector && p.connector.alive === false)) continue;
     const g = gestureState(p);
     const base = { machineId: p.id, machine: p.machine, enabled: g.enabled, reason: g.reason };
     const roots = ((p.inventory && p.inventory.roots) || []).filter((r) => r && r.state === 'confirmed').map((r) => r.path);
