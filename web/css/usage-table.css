@@ -109,6 +109,8 @@
 .co-name:hover { text-decoration: underline; }
 .co-who-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; min-width: 0; }
 .co-sub { font: 500 11px/1.2 var(--mono); color: var(--faint); white-space: nowrap; }
+/* The merged repository · machine address wraps inside its column instead of overlapping the next one. */
+.co-who-meta .co-sub { white-space: normal; overflow-wrap: anywhere; }
 .co-thread-inline {
   max-width: 210px;
   font-size: 11.5px;
