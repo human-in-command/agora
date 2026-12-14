@@ -20,7 +20,7 @@ import {
   stableSnapshot,
 } from './account-quota-pure.js';
 import { isLocalAccount, quotaUnmeasured, shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
-import { accountLiveUsage, compactTokens, quotaDisplay, scopeLabel } from './plan-metering.js';
+import { accountLiveUsage, compactTokens, isUnmeasuredConnected, quotaDisplay, scopeLabel } from './plan-metering.js';
 import { handoffLines, launchLines } from './levels-panel-pure.js';
 import {
   levelMatrix,
@@ -127,6 +127,9 @@ function restingGaugeBlock(c, primaryInfo, live) {
         h('div', { class: 'sp-cg-bar', 'aria-hidden': 'true' },
           h('i', { style: 'width:42%' })));
     }
+    if (!isUnmeasuredConnected(c)) {
+      return h('div', { class: 'cp-unmeasured sp-card-unm', title: tp('forfaits.unconnected_tip'), text: tp('forfaits.unconnected_tag') });
+    }
     return h('div', { class: 'cp-unmeasured sp-card-unm', title: tp('machines.quota_unmeasured_tip'), text: tp('machines.quota_unmeasured') });
   }
   return h('div', { class: 'cp-unmeasured sp-card-unm', text: tp('abonnements.badge_read_err') });
@@ -141,9 +144,10 @@ function restingCard(c, all, view, { isLocalRow = false, onSelect } = {}) {
   const spark = usageSparklineModel(c, view);
   const name = cardName(c, all);
   const hasErr = badges.some((b) => b.kind === 'err' || b.kind === 'warn' || b.kind === 'retry');
+  const unconnected = quotaUnmeasured(c) && !isUnmeasuredConnected(c);
   const sparkTone = primaryInfo.tier === 'haut' ? 'bad'
     : primaryInfo.tier === 'moyen' ? 'warn'
-      : isLocalAccount(c) || quotaUnmeasured(c) ? 'live' : 'accent';
+      : isLocalAccount(c) || (quotaUnmeasured(c) && !unconnected) ? 'live' : 'accent';
 
   const card = h('button', {
     id: subscriptionCardId(c.id),
