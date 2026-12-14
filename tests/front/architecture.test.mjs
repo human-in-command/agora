@@ -456,7 +456,6 @@ const FROZEN_JS_OVER_CAP = {
   'decks-pure.js': 2433,
   'decks-screen.js': 4618,
   'documents-pure.js': 927,
-  'documents-screen.js': 829,
   'documents.js': 839,
   'events-pure.js': 956,
   'for-you-pure.js': 733,
