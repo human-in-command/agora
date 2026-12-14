@@ -299,7 +299,7 @@ func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.Ses
 	if pres != nil && pres.ActivityState != "" {
 		outState := normalizeActivityState(pres.ActivityState)
 		ageSec, stale := computeActivityAgeAndStale(now, endedAt, pres)
-		var detail any = nullableString(pres.ActivityDetail)
+		detail := nullableString(pres.ActivityDetail)
 		if stale {
 			outState = "unknown"
 			detail = nil
