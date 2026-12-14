@@ -1,151 +1,38 @@
 /*
  * Agora v2 — the user's interface, participants.js:
- * the participants of a thread: context gauge, badges, cascade add and spawn through the
- * common component of participant-picker.js, the actions of a session through the common "⋯"
- * menu of session-actions.js (the same full menu as the Sessions screen and the Network view,
- * "Leave this thread" in the ⋯ of one's own badge, the proposal to end orphan sessions when
- * the thread closes), listening.
+ * Thread participants card: participant badges, cognitive tier patching, team owner marks,
+ * guest presence rows, and hub re-exports of context gauge (`participants-gauge.js`) and
+ * participant actions/strips/listening (`participants-actions.js`).
  *
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { $, $$, sessionAddress, ago, all, api, modelBadge, clear, SESSION_STATE, sessionState, h, navigate,
-  agoView, HUMAN_TYPE, identText, doSessionName, parse, textPresence, when } from './core.js';
+import { $, $$, sessionAddress, api, modelBadge, h, HUMAN_TYPE, identText, doSessionName,
+  textPresence, when } from './core.js';
 import { localizeServerText, tp } from './i18n-pure.js';
-import { decimalMark } from './formats-pure.js';
-import { blockedText, POLL_DELAY_MS } from './core-pure.js';
-import { unfilteredPath } from './context-filter-pure.js';
 import { presenceLine, guestsSig, isGatewayParticipant } from './guest-presence-pure.js';
 import { humanPresenceLine, humanLastMessageText } from './human-presence-pure.js';
-import { GAUGE_THRESHOLD } from './sessions-pure.js';
 import { hibernatedBadge, isHibernatedSession } from './warm-hibernate-pure.js';
-import { notePulseClock, getCurrentUser } from './state.js';
+import { getCurrentUser } from './state.js';
 import { authorName } from './messages.js';
 import { cognitiveTierForSession } from './model-selection-pure.js';
 import { effortLevel } from './model-pure.js';
-import { participantsWindow, updateOffersOpen, openNewThread } from './participant-picker.js';
-import { teamCandidates } from './layouts.js';
+import { updateOffersOpen } from './participant-picker.js';
 import { teamParticipantTitle, participantOwnerLabel, groupTeamParticipants } from './layout-pure.js';
-import { strip, orphelinesStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip,
-  menuButton, closeMenu, humanItems, threadSessionItems, readSessions, forgetSessions, doOpenMenu } from './session-actions.js';
-import { canRemoveParticipant, isMyLine, orphanSessions } from './session-actions-pure.js';
-import { reasonCounter, validCause, CAUSE_MAX } from './departure-pure.js';
+import { menuButton, closeMenu, humanItems, doOpenMenu } from './session-actions.js';
+import { canRemoveParticipant, isMyLine } from './session-actions-pure.js';
 import { participantMarkEl } from './activity.js';
-import { toolOf } from './network-pure.js';
 import { t as tr } from './i18n.js';
+import { gauge, measuresText, toolIcon } from './participants-gauge.js';
+import { addButton, attachThreadStrip, leaveStrip, participantActions, readLaunch,
+  setStrip } from './participants-actions.js';
 
-/**
- * The participants, condensed: one badge per head (repository (or tool), session "code" when
- * the participant designates one, "creator" tag), on wrapping lines, folded beyond six ("+2"
- * unfolds). What the room takes away lives on hover: handle, full identity, entry, visible
- * history, listening. Always visible, these heads are read without scrolling to the messages
- * (rail on the right on large screens).
- */
+export { GAUGE_THRESHOLD, gauge, measureAge, measuresText } from './participants-gauge.js';
+export { openNewThread, orphelinesEndPropose, readListening, updateMarksListening } from './participants-actions.js';
+
 const FOLD_PEOPLE = 6;
 
-// -- context gauge -----------------------------------------------------------------------
-//
-// Only for a MEASURED session (the machine service of its machine reports model, context,
-// mid-turn): without a measure, no gauge. A stale measure (live session, mute machine) keeps
-// its figure, greyed, with its age: never read as fresh. The window comes from the machine
-// (declared with the catalogue of its tool), otherwise from the adapter, otherwise from the
-// catalogue per model (with its reliability), otherwise unknown: the gauge then says the
-// absolute value, without a percentage.
-//
-// The measure carries ITS AGE, everywhere it is displayed: the figure measures the last
-// assistant message; after a compaction it is the footprint of the compaction, and it can be
-// old.
-
-// the rule of thresholds (50 / 85) is in sessions-pure.js, a single source.
-export { GAUGE_THRESHOLD };
-const kTok = (n) => (n >= 1e6 ? `${decimalMark((n / 1e6).toFixed(n % 1e6 ? 2 : 0))} M`
-  : n >= 1000 ? `${Math.round(n / 1000)} k` : String(n));
-const thousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
-
-/**
- * The age of the measure, sober: "3 min ago", "2 h ago", and the date beyond a day.
- * `measured_for`: when the value was taken, said by the machine; without it (old connector),
- * reception.
- */
-export function measureAge(m) {
-  const iso = m && (m.measured_for || m.measured_at);
-  const d = iso && parse(iso);
-  if (!d) return null;
-  const s = (Date.now() - d.getTime()) / 1000;
-  return s >= 45 && s >= 86400 ? tp('ppl.the_x', { quand: when(iso) }) : ago(iso);
-}
-
-// Keys, translated at use.
-const RELIABILITY = { official: 'machines.reliability_official',
-  observed: 'machines.reliability_observed', assumed: 'machines.reliability_assumed' };
-const WINDOW_SOURCE = { connector: 'ppl.source_host', adapter: 'ppl.source_session',
-  catalogue: 'ppl.source_catalog', modele: 'ppl.source_suffix', family: 'ppl.source_family' };
-
-export function measuresText(m) {
-  // states are never mute: a failure says its reason, a cumulative total does not compare to
-  // a window, an old value is said.
-  if (m.state === 'failed') {
-    return [tp('ppl.measure_failed', { raison: m.reason || tp('machines.reason_unknown') }),
-      measureAge(m) ? tp('ppl.said', { age: measureAge(m) }) : null].filter(Boolean).join(' · ');
-  }
-  const win = m.nature === 'cumulative' ? null : m.context_max != null
-    ? `${thousands(m.context_used ?? 0)} / ${thousands(m.context_max)} (${m.percent} %)`
-    : m.context_used != null ? tp('ppl.tokens_unknown_window', { n: thousands(m.context_used) }) : null;
-  const total = m.nature === 'cumulative'
-    ? tp('ppl.not_measurable') : null;
-  const source = WINDOW_SOURCE[m.context_max_source];
-  const reliability = RELIABILITY[m.context_max_reliability]
-    ? tp(RELIABILITY[m.context_max_reliability]) : m.context_max_reliability;
-  return [tp('ppl.context_of', { valeur: win || total || tp('ppl.not_measured') }),
-    m.context_max != null && m.context_max_source && m.nature !== 'cumulative'
-      ? tp('ppl.window_of', { source: source ? tp(source) : m.context_max_source,
-        fiabilite: reliability ? ` (${reliability})` : '' }) : null,
-    // "mid-turn" is the "busy" state, said apart.
-    // "connector" (internal vocabulary) replaced by an ordinary word: the machine that no
-    // longer measures, not its connector.
-    m.stale ? tp('ppl.stale_measure', { age: measureAge(m) })
-      : measureAge(m) ? tp('machines.measured', { ago: measureAge(m) }) : null,
-    m.value_stale ? tp('ppl.old_value') : null].filter(Boolean).join(' · ');
-}
-
-/**
- * The gauge: a bar, its figure (percentage, else absolute value) and the age of the measure.
- * `courte`: in a participant badge. A failure renders its "failed" badge (the reason on
- * hover), a cumulative total its bare value, never a bar.
- */
-export function gauge(m, short, opts) {
-  const age = measureAge(m);   // its age, next to the figure (on hover only in the rail)
-  const showAge = !!(age && (!(opts && opts.sansAgeFrais) || m.stale || m.state === 'failed'));
-  if (m.state === 'failed') {
-    return h('span', { class: `gauge echec${short ? ' brief' : ''}`,
-      title: measuresText(m), role: 'img', 'aria-label': tp('ppl.measure_failed_short') },
-      h('span', { class: 'jg-txt', text: tp('ppl.failed') }),
-      showAge ? h('span', { class: 'jg-age', text: age }) : null);
-  }
-  const pct = m.percent;
-  const tier = pct == null ? 'inconnue' : pct >= GAUGE_THRESHOLD.haut ? 'haut'
-    : pct >= GAUGE_THRESHOLD.moyen ? 'moyen' : 'bas';
-  const bar = h('span', { class: 'jg-bar', 'aria-hidden': 'true' },
-    h('span', { class: 'jg-full', style: `width:${Math.max(0, Math.min(100, pct ?? 0))}%` }));
-  const figure = pct != null ? `${pct} %`
-    : m.nature === 'cumulative' ? tp('ppl.not_measurable_short') : kTok(m.context_used ?? 0);
-  return h('span', { class: `gauge ${tier}${short ? ' brief' : ''}${m.in_turn ? ' tour' : ''}${m.stale ? ' perimee' : ''}${m.value_stale ? ' dimmed' : ''}`,
-    title: measuresText(m), role: 'img',
-    'aria-label': (pct != null ? tp('machines.context', { pct }) : tp('ppl.context_tokens', { n: kTok(m.context_used ?? 0) }))
-      + (age ? tp('ppl.measured_comma', { age }) : '') + (m.stale ? tp('ppl.stale_comma') : '') },
-    pct != null ? bar : null,
-    h('span', { class: 'jg-txt', text: figure }),
-    showAge ? h('span', { class: 'jg-age', text: age }) : null);
-}
-
 // -- the cognitive tier of a session -------------------------------------------------------
-//
-// A session shows its tier of the cognitive 5-tier scale (Basic / Standard / Advanced /
-// Expert / Max) instead of its raw model slug: the tier reads at a glance, the exact
-// model + reasoning effort stays on hover. The tier comes from the arbitration view
-// (GET /api/v3/ui/model-selection), reread at most every 60 s; a card already built is
-// patched in place when the view arrives, like the "lent by" marks. Without a resolvable
-// tier, the model pill of model-pure.js stays (and nothing at all without a model).
 
 let arbitration = { at: 0, view: null, pending: false };
 
@@ -192,45 +79,8 @@ function applyCognitiveTiers() {
   });
 }
 
-// -- the icon of an agent's tool -----------------------------------------------------------
-//
-// The badge says the tool at a glance, with the same drawing as the Network view ("the icon
-// says the tool"): Claude Code as an eight-ray sun, Cursor as a triple-striped hexagon,
-// ZCode as a zebra diamond, others as a dotted circle, in line style like the thread icons
-// (thread.js). The family comes from `outilDe` (network-pure.js); the tool name stays on the
-// badge hover (`identText`).
-const TOOL_STROKES = {
-  claude: ['M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z',
-    'M6.4 6.4l11.2 11.2M17.6 6.4 6.4 17.6M12 3.8v16.4M3.8 12h16.4'],
-  cursor: ['M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9Z', 'M12 12V3M12 12l7.8 4.5M12 12l-7.8 4.5'],
-  zcode: ['M12 3l9 9-9 9-9-9Z', 'M8 8h8l-8 8h8'],
-  // Codex as a terminal, the ">_" prompt
-  codex: ['M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
-    'M8 9l3 3-3 3M13 15h3'],
-  // Gemini as a four-pointed star with curved sides
-  gemini: ['M12 3Q13.2 10.8 21 12Q13.2 13.2 12 21Q10.8 13.2 3 12Q10.8 10.8 12 3Z'],
-  autre: ['M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z', 'M12 12h.01'],
-};
-function toolIcon(agentKind) {
-  const family = toolOf(agentKind);
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  for (const [k, v] of [['viewBox', '0 0 24 24'], ['width', '13'], ['height', '13'],
-    ['aria-hidden', 'true'], ['class', `ppl-tool ic-outil-${family}`]]) svg.setAttribute(k, v);
-  // a sheet icon without a drawing here (Gemini once froze the thread it entered) takes that
-  // of `autre`, never an error.
-  for (const d of TOOL_STROKES[family] || TOOL_STROKES.autre) {
-    const p = document.createElementNS(NS, 'path');
-    for (const [k, v] of [['d', d], ['fill', 'none'], ['stroke', 'currentColor'],
-      ['stroke-width', d.endsWith('h.01') ? '2.6' : '1.4'], ['stroke-linecap', 'round'],
-      ['stroke-linejoin', 'round']]) p.setAttribute(k, v);
-    svg.appendChild(p);
-  }
-  return svg;
-}
+// -- team agents owner marks ---------------------------------------------------------------
 
-// Cached team agents owner map (teamId -> { at, owners: Map<lowercaseName, displayName> })
-// so team threads can show "lent by <owner>" on participants and messages without spamming.
 const teamOwnersCache = new Map();
 
 function readTeamAgentsOwners(teamId) {
@@ -283,13 +133,11 @@ function applyTeamOwnersToDom(owners) {
   });
 }
 
+// -- participant chips & card --------------------------------------------------------------
+
 function pplChip(p, codes, actionsList, team, me, ownersMap) {
   const human = p.agent_type === HUMAN_TYPE;
-  // The full address at the top of the hover, then the path; the declared presence, apart
-  // from the state (added as the last line).
   const title = [human ? (p.handle || authorName(p)) : sessionAddress(p),
-    // A human by their name, never "no repository › human": they read through the interface,
-    // not through a session that would have a state.
     human ? tp('ppl.human_reads', { nom: authorName(p) }) : identText(p),
     human ? null
       : p.session_code ? textPresence(p)
@@ -297,8 +145,6 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
       : tp('ppl.all_sessions_count'),
     p.role === 'creator' ? tp('ppl.thread_creator') : tp('ppl.member'),
     tp('ppl.joined', { quand: when(p.joined_at), par: p.added_by ? tp('ppl.added_by', { qui: p.added_by }) : '' }),
-    // `reads_from` is an entry cursor, not a reading position: it says which part of the
-    // thread the person can see, nothing more.
     p.reads_from ? tp('ppl.reads_from', { n: p.reads_from })
       : tp('ppl.sees_all')];
   if (!p.session_code && codes && codes.get(p.handle))
@@ -307,7 +153,6 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
   const hibernated = !human && isHibernatedSession(p);
   const hibBadge = hibernated ? hibernatedBadge(p) : null;
   if (hibBadge) title.push(hibBadge.tip);
-  // In a team thread, an agent is not named by its machine.
   const text = team && !human
     ? [teamParticipantTitle(p), hibBadge ? hibBadge.tip : null].filter(Boolean).join('\n')
     : title.filter(Boolean).join('\n');
@@ -325,7 +170,6 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
   if (!human) attrs.class += ' agent';
   if (p.warning) { attrs.class += ' sourd'; attrs.title = text + '\n⚠ ' + localizeServerText(p.warning); }
   if (human) {
-    // Presence and last message of a teammate (online / seen N ago · last message Y ago), only for the others.
     const pres = me ? null : humanPresenceLine(p.presence);
     const lastMsg = me ? null : humanLastMessageText(p.last_message_at, p.last_message_since_s, { includeEmpty: false });
     const presText = [pres && pres.texte, lastMsg].filter(Boolean).join(' · ');
@@ -339,8 +183,6 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
       actionsList ? menuButton(authorName(p), () => actionsList(p)) : null);
   }
   const owner = team ? participantOwnerLabel(p, ownersMap) : null;
-  // The tier badge of the cognitive scale comes first; the arbitration view not read yet,
-  // the chip keeps what it takes to be patched in place (model + effort).
   const tier = cognitiveBadge(p);
   if (!tier && p.model) {
     attrs.dataset.tierModel = p.model;
@@ -365,200 +207,11 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
     meta.length ? h('div', { class: 'ppl-l2' }, ...meta) : null);
 }
 
-// -- spawn: the thread offer -----------------------------------------------------------
-//
-// The spawn offer (a live machine declares agora/host.session.spawn) is reread at most every
-// 10 s (the card is rebuilt at the heartbeat). No more "spawn…" panel: "+ New session…"
-// lives in the common component of "add…" (participant-picker.js).
-const cacheLaunch = new Map(); // thread id -> {at, data}
-
-async function readLaunch(tid, force) {
-  const c = cacheLaunch.get(tid);
-  if (!force && c && Date.now() - c.at < 10000) return c.data;
-  try {
-    const data = await api('GET', `/api/v3/ui/threads/${tid}/launch`);
-    cacheLaunch.set(tid, { at: Date.now(), data });
-    return data;
-  } catch (e) { return c ? c.data : null; }
-}
-
-// -- "add…" ------------------------------------------------------------------------------
-//
-// The same window as "New thread", everywhere: spawn an agent, one's open sessions, people.
-// It lives above the view, in its overlay: the participants card can be rebuilt at the thread
-// heartbeat, the input is out of harm.
-
-/**
- * The "add…" window of one of your threads (it inherits the repository and machine of the
- * thread sessions). In a team thread, "People" also offers the people of the team and the
- * agents they lend to it (`dispo:<n>`, never a machine), read by `teamCandidates`.
- */
-function openAdd(t, initialDoor = null) {
-  const tid = t.id;
-  const team = t.scope === 'team' && t.team ? t.team : null;
-  const own = () => api('GET', `/api/v3/ui/threads/${tid}/candidates`);
-  const withTeam = async () => {
-    const parts = t.participants || [];
-    const humans = parts.filter((p) => p.agent_type === HUMAN_TYPE).map((p) => p.name).filter(Boolean);
-    const agents = parts.filter((p) => p.agent_type !== HUMAN_TYPE);
-    const [mine, equipe] = await Promise.all([own(), teamCandidates(team.id, humans, agents)]);
-    return { sessions: mine.sessions, agents: [], equipe };
-  };
-  participantsWindow({
-    mode: 'ajout', tid, sujet: t.subject, dansFil: tp('cp.this_thread'),
-    equipe: !!team,
-    participantsFil: t.participants || [],
-    porteInitiale: initialDoor,
-    candidats: team ? withTeam : own,
-    lancement: (force) => readLaunch(tid, force),
-    // The relaunch of a chip whose repository has just been approved.
-    lancer: (body) => api('POST', `/api/v3/ui/threads/${tid}/launch`, body),
-    surLance: () => readLaunch(tid, true),
-    apresLancers: () => readLaunch(tid, true),
-  }).ouvrir();
-}
-
-export { openNewThread };
-
-/** The single "+ Add" button of the participants card: it opens the window above. */
-function addButton(t) {
-  return h('button', { class: 'ppl-add-btn ppl-manage ppl-launch-live', type: 'button',
-    text: tr('threads.add'), title: tp('ppl.launch_or_invite'),
-    onclick: () => openAdd(t, 'lancer') });
-}
-
-// The confirmation strip open on the card of a thread (rename, remove, end, leave): the card
-// is rebuilt at the thread heartbeat: the strip, its input and its result move into the new
-// card.
-let threadStrip = null;   // {tid, el}
-
-function closeStrip() {
-  if (!threadStrip) return;
-  const zone = threadStrip.el.parentNode;
-  threadStrip.el.remove();
-  if (zone) zone.hidden = true;
-  threadStrip = null;
-}
-
-function setStrip(tid, el) {
-  closeStrip();
-  // Kept even without a card for now (the thread is rebuilt after an action): the new card
-  // takes it back (`peopleCard`).
-  threadStrip = { tid, el };
-  const zone = $('.thread-people .ppl-confirme');
-  if (!zone) return;
-  zone.appendChild(el);
-  zone.hidden = false;
-  el.focusGeste();
-}
-
-/**
- * After "Close the thread": the sessions of the thread that no longer have any open thread
- * (reread from the server, after closing) are proposed for ending, in the participants card;
- * nothing checked beforehand, nothing leaves without the human's box. Nothing to propose: no
- * strip. `t`: the view of the thread before closing (its participants).
- */
-export async function orphelinesEndPropose(t) {
-  let r;
-  try { r = await readSessions(true); } catch (e) { return; }
-  const orphelines = orphanSessions(t, (r.data && r.data.sessions) || []);
-  if (!orphelines.length) return;
-  setStrip(t.id, orphelinesStrip(orphelines, { fermer: closeStrip, apres: () => { forgetSessions(); } }));
-}
-
-/**
- * The actions of a participant (agent), read when the menu opens: the effect of "end" comes
- * from GET /api/v3/ui/sessions (`fin`), not from the thread view: a session not spawned by Agora
- * can end too.
- */
-async function participantActions(t, p) {
-  // the participants card follows through the action signal.
-  const after = () => { forgetSessions(); };
-  let s = null;
-  if (p.session_id != null) {
-    try { s = (await readSessions()).parId.get(p.session_id) || null; } catch (e) { s = null; }
-  }
-  const base = p.handle || (s && s.handle) || p.name || '';
-  const ref = p.session_code ? (base ? `${base}#${p.session_code}` : p.session_code) : base;
-  const canRemove = canRemoveParticipant(t, p, getCurrentUser(), s);
-  const withdraw = canRemove ? () => setStrip(t.id, strip({
-    titre: tp('ppl.remove_title', { nom: doSessionName(p) }),
-    // The whole-agent row removes ALL its sessions.
-    texte: p.session_id != null ? tp('ppl.remove_text') : tp('ppl.remove_agent_text'),
-    bouton: tp('gs.remove_from_thread'), danger: true,
-    envoyer: async () => {
-      await api('POST', `/api/v3/ui/threads/${t.id}/participants/removal`, { participant: ref });
-      return null;
-    },
-    fermer: closeStrip, apres: after })) : null;
-  if (p.session_id == null) {
-    return { titre: tp('ppl.this_agent', { nom: doSessionName(p) }), items: threadSessionItems(null, { agent: true, retirer: withdraw }) };
-  }
-  const view = s || { id: p.session_id, handle: base, code: p.session_code, role: p.session_role };
-  const putDown = (el) => setStrip(t.id, el);
-  return {
-    titre: doSessionName(p),
-    items: threadSessionItems(s, {
-      code: p.session_code,
-      // Only offer Rename… on the current user's own session, never on a teammate's agent.
-      renommer: (s && p.session_code) ? () => setStrip(t.id, renameStrip(view, { fermer: closeStrip, apres: after })) : null,
-      relayer: s ? () => setStrip(t.id, handoffStrip(s, { fermer: closeStrip, apres: after })) : null,
-      passation: s && (s.handoff || s.relais) ? () => setStrip(t.id, handoffNoteStrip(s, { fermer: closeStrip })) : null,
-      retirer: withdraw,
-      terminer: () => putDown(terminateStrip([s], { fermer: closeStrip, apres: after,
-        complement: tp('ppl.end_complement', { geste: tp('gs.remove_from_thread') }) })),
-    }),
-  };
-}
-
-/**
- * The "Leave this thread?" strip: a reason field and its counter. Offered, not required:
- * empty, we leave without it, nothing is sent, the thread line will say "Clara a quitté le
- * fil"; with a text, the former rules hold (one sentence, 200 at most).
- */
-function leaveStrip(t) {
-  const field = h('input', { type: 'text', class: 'gs-field', maxlength: CAUSE_MAX,
-    placeholder: tp('ppl.leave_ph'),
-    'aria-label': tp('ppl.leave_aria'),
-    'aria-describedby': `ppl-quitter-n-${t.id}` });
-  const counter = h('span', { class: 'gs-counter', id: `ppl-quitter-n-${t.id}`, text: reasonCounter('') });
-  const el = strip({
-    titre: tp('ppl.leave_title'),
-    texte: tp('ppl.leave_text'),
-    champ: h('div', { class: 'gs-cause' }, field, counter),
-    bouton: tp('gs.leave_thread'), danger: true,
-    envoyer: async () => {
-      const r = validCause(field.value);
-      await api('POST', `/api/v3/ui/threads/${t.id}/leave`, r.ok ? { reason: r.texte } : {});
-      return null;
-    },
-    fermer: closeStrip,
-    // the list (the thread changes section) and "For You" follow through the action signal.
-    apres: () => { navigate('/threads'); } });
-  const go = $('.gs-strip-act .btn:last-child', el);
-  field.addEventListener('input', () => {
-    counter.textContent = reasonCounter(field.value);
-  });
-  field.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !go.disabled) go.click(); });
-  return el;
-}
-
 export function peopleCard(t, codes) {
-  // The user removes a participant (whole agent, or a session when the badge designates
-  // one); after removal, nothing wakes it through this thread. Not in the archive
-  // (read-only).
   const removable = t.state !== 'archived';
-  // same threads for adding (not the archive).
-  // "add…" also spawns (new session): no more separate "spawn…", no more bridge between the
-  // two.
   const addition = removable ? addButton(t) : null;
   const zone = h('div', { class: 'ppl-confirme', hidden: true });
-  if (threadStrip && threadStrip.tid === t.id) { zone.appendChild(threadStrip.el); zone.hidden = false; }
-  else threadStrip = null;   // a strip left open on another thread does not follow
-  // leave the thread: the human leaves on their own; same confirmation strip as session
-  // actions, then back to threads; from the ⋯ of one's own badge.
-  // The reason shows in the thread with the departure (200 characters at most); offered, not
-  // required: the action leaves without it too.
+  attachThreadStrip(t.id, zone);
   const quit = removable ? () => setStrip(t.id, leaveStrip(t)) : null;
   const meUser = getCurrentUser();
   const team = t.scope === 'team';
@@ -570,8 +223,6 @@ export function peopleCard(t, codes) {
     }
     return isMyLine(t, p, meUser) ? () => ({ titre: tp('ppl.you_in_thread'), items: humanItems(t, quit) }) : null;
   };
-  // Your presence shows as a compact "⊙ You ▾" badge in the card header (absent in a thread
-  // between agents, clickable to leave the thread), freeing the stack for sessions.
   const all = (t.participants || []).filter((p) => !isGatewayParticipant(p));
   const maLine = all.find((p) => isMyLine(t, p, meUser)) || null;
   const maPill = maLine ? (() => {
@@ -592,8 +243,6 @@ export function peopleCard(t, codes) {
   })() : null;
   const teamId = team && t.team ? t.team.id : null;
   const cachedOwners = teamId && teamOwnersCache.get(teamId) ? teamOwnersCache.get(teamId).owners : null;
-  // The arbitration view feeds the tier badges of the card's sessions (a read at most every
-  // 60 s; the badges of a card already built are patched when it arrives).
   readArbitration();
   const body = h('div', { class: 'people' + (team ? ' people-team' : '') });
   if (team) {
@@ -658,8 +307,6 @@ export function peopleCard(t, codes) {
       h('span', { class: 'pt-fill' }),
       h('span', { class: 'ppl-actions' }, addition)),
     body, threadGuests(t), zone);
-  // the spawn offer follows the heartbeat: the open window updates its doors without losing
-  // input; closed, `updateOffersOpen` does nothing.
   if (addition) card.majLancement = () => {
     readLaunch(t.id).then((data) => { if (data) updateOffersOpen(data); });
   };
@@ -667,9 +314,7 @@ export function peopleCard(t, codes) {
 }
 
 /**
- * The guests by code of the thread, under the participants, in place of a session's details:
- * whether they are listening, their last call and rhythm, how far they have read. Null
- * without a guest.
+ * The guests by code of the thread, under the participants, in place of a session's details.
  */
 function threadGuests(t) {
   const l = (t.guests || []);
@@ -687,9 +332,7 @@ function threadGuests(t) {
 }
 
 /**
- * Refreshes in place the `.ppl-invites` section in `.thread-people` as soon as a guest's
- * presence, rhythm or `lu_jusqu` cursor changes, without rebuilding the rest of the card
- * (menus, unfolded lists, strips).
+ * Refreshes in place the `.ppl-guests` section in `.thread-people` without rebuilding the card.
  */
 export function updateGuestsOfThread(card, t) {
   if (!card || !t) return;
@@ -708,92 +351,4 @@ export function updateGuestsOfThread(card, t) {
     if (anchor) anchor.after(neu);
     else card.appendChild(neu);
   }
-}
-
-// -- participant listening
-// ------------------------------------------------------------------
-//
-// "Who is there, who is gone" does not live in the thread view: the agents' pulse (GET
-// /api/v3/pulse (v3), which the interface, being operator, reads) returns each agent, its open
-// sessions and their derived state. The card starts with neutral dots, marks are set as soon
-// as the pulse arrives, then follow the thread heartbeat: a reread every three ticks (15 s):
-// a listening state moves in minutes, not seconds.
-
-let agentsListening = null; // Map handle -> {state, last_seen_at, sessions: Map(id -> view)}
-
-/**
- * The state of a participant, among the three, with the same word as everywhere.
- */
-function findAgentListening(handle, sessionId) {
-  if (!agentsListening) return null;
-  const direct = agentsListening.get(handle);
-  if (direct) return direct;
-  if (sessionId != null) {
-    for (const a of agentsListening.values()) {
-      if (a.sessions && a.sessions.has(sessionId)) return a;
-    }
-  }
-  return null;
-}
-
-function listeningLine(handle, sessionId) {
-  const a = findAgentListening(handle, sessionId);
-  if (!a) return null;                      // pulse not read yet: nothing set
-  const ses = sessionId != null ? a.sessions.get(sessionId) : null;
-  // The participant designates a session the pulse no longer lists (there are only open
-  // ones): it will receive nothing any more.
-  const view = sessionId != null ? (ses || { state: 'ended' }) : { state: a.state };
-  const state = sessionState(view);
-  const whenAt = state === 'injoignable' && (ses || sessionId == null) ? agoView(ses || a) : null;
-  // blocked delivery (a whole-agent row: that of any of its sessions, if it receives through
-  // no other).
-  const blocking = sessionId != null ? blockedText(ses)
-    : state === 'injoignable' ? [...a.sessions.values()].map(blockedText).find(Boolean) || null : null;
-  return { etat: state, blocage: blocking,
-    texte: tp('ppl.state_of', { etat: SESSION_STATE[state] }) + (whenAt ? ` · ${whenAt}` : '') + (blocking ? `\n${blocking}` : '') };
-}
-
-/**
- * Sets or replaces the listening marks of the participants card, in place: the card is not
- * rebuilt, the open fold stays open, only the dot and the last line of the hover move.
- */
-export function updateMarksListening() {
-  const card = $('.thread-people');
-  if (!card || !agentsListening) return;
-  $$('.ppl[data-h]', card).forEach((chip) => {
-    const point = $('.lm', chip);
-    if (!point) return;                     // the human: their ring says it
-    if (chip.dataset.hibernated === '1') {
-      point.className = 'lm hibernated';
-      chip.title = chip.dataset.titre;
-      return;
-    }
-    const line = listeningLine(chip.dataset.h, chip.dataset.s ? Number(chip.dataset.s) : null);
-    point.className = line ? `lm ${line.etat}` : 'lm';
-    chip.title = chip.dataset.titre + (line ? `\n${line.texte}` : '');
-    // the reason in plain words, visible under the participant row.
-    let blocked = $('.ppl-blocked', chip);
-    if (!line || !line.blocage) { if (blocked) blocked.remove(); return; }
-    if (!blocked) { blocked = h('div', { class: 'ppl-blocked' }); chip.appendChild(blocked); }
-    blocked.textContent = line.blocage;
-  });
-}
-
-export async function readListening() {
-  let pulse;
-  // the pulse is the heaviest read of the tick (45 KiB); it carries a poll timeout like the
-  // others; beyond it, a missed tick.
-  // A participant's state: never filtered by the Work / Personal selector.
-  try { pulse = await all(unfilteredPath('/api/v3/pulse'), { delaiMs: POLL_DELAY_MS }); } catch (e) { return; }
-  // Truncated pagination: missing agents would count as "without a session", which lies;
-  // nothing is set.
-  if (!pulse.complete) return;
-  notePulseClock(pulse.page);
-  const m = new Map();
-  for (const a of pulse.items) {
-    m.set(a.handle, { state: a.state, last_seen_at: a.last_seen_at,
-      sessions: new Map((a.sessions || []).map((s) => [s.session_id, s])) });
-  }
-  agentsListening = m;
-  updateMarksListening();
 }
