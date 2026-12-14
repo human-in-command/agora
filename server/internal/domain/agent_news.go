@@ -32,6 +32,7 @@ var agentNews = []AgentNews{
 	{11, "agora write: --file only attaches, and a message needs its text (newer connector). To send the text of a file, as under PowerShell: agora write <id> --text-file <path>. Elsewhere (ask, request, spawn, deposit), --file still reads the text."},
 	{12, "agora spawn and agora handoff: your session launches on its own machine. Another machine gets 403 launch_elsewhere, unless the owner allowed it on the card of yours: ask a session of that machine, in a thread, to launch it."},
 	{13, "agora spawn and agora handoff: the first intelligence tier is now --level basic instead of --level fast (newer connector for the CLI; the scale is basic, standard, advanced, expert, max)."},
+	{14, "agora spawn and agora handoff: a Kilo Gateway free account on a machine (newer connector) now serves OpenCode at --level basic and standard, with only its :free models and free auto-router; a paid kilo/… model is refused. A free account is never ZDR."},
 }
 
 // AgentNewsCatalog returns a copy of every announcement, oldest first.

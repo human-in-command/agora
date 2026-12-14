@@ -34,11 +34,13 @@ func TestOfferModelAllowedAcceptsTheFreeRouter(t *testing.T) {
 	}
 }
 
-// freeRouterLine is the router as the shipped grid ranks it.
+// freeRouterLine is the router as the shipped grid ranks it. (Kilo Gateway
+// ranks its own free router as "free" under the kilo account: the bare name
+// alone does not say which provider's router it is.)
 func freeRouterLine(t *testing.T) AvailableModel {
 	t.Helper()
 	for _, m := range ShippedModels() {
-		if m.ID == "free" {
+		if m.ID == "free" && m.Account == "openrouter" {
 			return m
 		}
 	}

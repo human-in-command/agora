@@ -10,7 +10,7 @@ Three sources, line by line, the first one winning:
 
 ## A file
 
-Its name is the tool's (`claude-code.json`, `codex.json`, `cursor-agent.json`, `gemini.json`, `zcode.json`…) or `<tool>__<provider>.json` when one tool serves multiple providers (`opencode__opencode.json`, `opencode__openrouter.json` — the suffix after `__` must match the file's `provider` field).
+Its name is the tool's (`claude-code.json`, `codex.json`, `cursor-agent.json`, `gemini.json`, `zcode.json`…) or `<tool>__<provider>.json` when one tool serves multiple providers (`opencode__opencode.json`, `opencode__openrouter.json`, `opencode__kilo.json` — the suffix after `__` must match the file's `provider` field).
 
 ```json
 {"provider": "cursor", "models": [

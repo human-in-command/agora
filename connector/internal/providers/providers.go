@@ -60,6 +60,7 @@ func All(conf *pyjson.Object, zcodeCredentials string) []contract.Provider {
 		newGoogle(section(conf, "google")),
 		newOpenCodeZen(section(conf, "opencode")),
 		newOpenRouter(section(conf, "openrouter")),
+		newKilo(section(conf, "kilo")),
 		newLocalOpenAI(conf.Get("local")),
 		newMistral(section(conf, "mistral")),
 		newXAI(section(conf, "xai")),

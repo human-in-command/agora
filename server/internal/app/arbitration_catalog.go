@@ -84,6 +84,15 @@ func addDeclaredIDs(dst map[string]map[string]string, key string, ids []string) 
 				dst[key][bare] = id
 			}
 		}
+		// The canonical family name keys a `:free` declared id by the bare
+		// grid name that ranks it (e.g. grid "glm-5.3" for the declared
+		// "kilo/z-ai/glm-5.3:free"): CanonicalModelID drops the variant
+		// suffix the grid line cannot carry.
+		if canon := domain.CanonicalModelID(id); canon != "" && canon != low && canon != domain.BareModelID(id) {
+			if _, exists := dst[key][canon]; !exists {
+				dst[key][canon] = id
+			}
+		}
 	}
 }
 

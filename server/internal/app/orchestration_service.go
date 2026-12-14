@@ -3806,7 +3806,9 @@ func toolDeclaresModels(insts []domain.Installation) bool {
 }
 
 // buildDeclaredModelMap indexes an installation's declared model IDs by
-// lowercase full ID and BareModelID -> canonical declared ID.
+// lowercase full ID, BareModelID and canonical family name -> declared ID.
+// The canonical key lets a bare grid name resolve a `:free` declared id
+// (e.g. "glm-5.3" for "kilo/z-ai/glm-5.3:free"), as in arbitration_catalog.
 func buildDeclaredModelMap(rawCaps []byte) map[string]string {
 	ids := extractDeclaredModelIDs(rawCaps)
 	if len(ids) == 0 {
@@ -3821,6 +3823,11 @@ func buildDeclaredModelMap(rawCaps []byte) map[string]string {
 		if bare := domain.BareModelID(id); bare != "" && bare != low {
 			if _, exists := declared[bare]; !exists {
 				declared[bare] = id
+			}
+		}
+		if canon := domain.CanonicalModelID(id); canon != "" && canon != low && canon != domain.BareModelID(id) {
+			if _, exists := declared[canon]; !exists {
+				declared[canon] = id
 			}
 		}
 	}

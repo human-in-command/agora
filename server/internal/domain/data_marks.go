@@ -84,6 +84,11 @@ func providerZDR(provider string, accounts []ToolAccount) bool {
 		if provider == "" || !strings.EqualFold(strings.TrimSpace(acc.Provider), provider) {
 			continue
 		}
+		// A free-tier account is never treated as ZDR, however it is marked:
+		// free gateways do not guarantee zero data retention.
+		if EffectiveAccountBillingTier(acc) == BillingTierFree {
+			return false
+		}
 		if acc.ZDR != ZDRMarkYes {
 			return false
 		}
