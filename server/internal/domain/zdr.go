@@ -36,8 +36,7 @@ type UnapprovedRepository struct {
 }
 
 // ToolGuaranteesZDR reports whether the provider backing tool guarantees Zero
-// Data Retention. Unknown/unmapped tools default to true (matching the Python
-// reference where None is not in NON_ZDR_PROVIDERS).
+// Data Retention. Unknown or unmapped tools default to false.
 func ToolGuaranteesZDR(tool string) bool {
 	return ProviderGuaranteesZDR(ProviderOfTool(tool))
 }
