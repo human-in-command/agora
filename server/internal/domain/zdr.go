@@ -2,22 +2,18 @@ package domain
 
 import (
 	"encoding/json"
-	"fmt"
 	"path"
 	"strings"
 	"unicode"
-
-	"agora/shared/apiv3"
 )
 
-// Inventory choice kinds and states used for ZDR and repository approval checks.
+// Inventory choice kinds and states used for repository approval checks.
 const (
-	ChoiceKindRepositoryZDR = "repository_zdr"
-	ChoiceKindRepository    = "repository"
-	ChoiceKindRoot          = "root"
-	ChoiceKindTrustedRoot   = "trusted_root"
-	ChoiceStateConfirmed    = "confirmed"
-	ChoiceStateExcluded     = "excluded"
+	ChoiceKindRepository  = "repository"
+	ChoiceKindRoot        = "root"
+	ChoiceKindTrustedRoot = "trusted_root"
+	ChoiceStateConfirmed  = "confirmed"
+	ChoiceStateExcluded   = "excluded"
 )
 
 // DeclaredRepo represents a repository entry declared by a host installation.
@@ -35,57 +31,25 @@ type UnapprovedRepository struct {
 	Path string
 }
 
-// ToolGuaranteesZDR reports whether the provider backing tool guarantees Zero
-// Data Retention. Unknown or unmapped tools default to false.
-func ToolGuaranteesZDR(tool string) bool {
-	return ProviderGuaranteesZDR(ProviderOfTool(tool))
-}
-
-// InstallationGuaranteesZDR reports whether the provider an installation draws
-// on guarantees ZDR: its linked account's provider, else its tool's native one.
-func InstallationGuaranteesZDR(inst Installation, accounts []ToolAccount) bool {
-	return ProviderGuaranteesZDR(InstallationProvider(inst, accounts))
-}
-
-// ToolGuaranteesZDRFor reports whether some installation of tool guarantees ZDR
-// through the account it draws on. With no installation of the tool, the tool's
-// native provider decides.
-func ToolGuaranteesZDRFor(tool string, installations []Installation, accounts []ToolAccount) bool {
-	norm := NormalizeToolAlias(strings.TrimSpace(tool))
-	matched := false
-	for _, inst := range installations {
-		if !strings.EqualFold(NormalizeToolAlias(inst.Tool), norm) {
-			continue
-		}
-		matched = true
-		if InstallationGuaranteesZDR(inst, accounts) {
-			return true
+// ZDRAllowedProviders returns the set of providers whose every account is
+// explicitly marked ZDR (fail-closed allowlist for ClientZDR arbitration).
+func ZDRAllowedProviders(accounts []ToolAccount) map[string]bool {
+	out := make(map[string]bool)
+	for _, acc := range accounts {
+		prov := strings.ToLower(strings.TrimSpace(acc.Provider))
+		if prov != "" && providerZDR(prov, accounts) {
+			out[prov] = true
 		}
 	}
-	if matched {
-		return false
-	}
-	return ToolGuaranteesZDR(tool)
+	return out
 }
 
-// ModelGuaranteesZDR reports whether a candidate model's account guarantees
-// ZDR; a model with no account falls back to its tool's native provider.
-func ModelGuaranteesZDR(m AvailableModel) bool {
-	prov := strings.ToLower(strings.TrimSpace(m.Account))
-	if prov == "" {
-		prov = ProviderOfTool(m.Tool)
-	}
-	return ProviderGuaranteesZDR(prov)
-}
-
-// ZDRInstallations keeps only the installations whose linked account provider
-// guarantees ZDR (tool fallback when unlinked). Used to build the candidate
-// installations of an arbitration on a ZDR target.
-func ZDRInstallations(insts []Installation, accounts []ToolAccount) []Installation {
-	out := make([]Installation, 0, len(insts))
-	for _, inst := range insts {
-		if InstallationGuaranteesZDR(inst, accounts) {
-			out = append(out, inst)
+// SupervisedProviders are the providers a company supervises.
+func SupervisedProviders(accounts []ToolAccount) map[string]bool {
+	out := make(map[string]bool)
+	for _, acc := range accounts {
+		if acc.Supervised {
+			out[strings.ToLower(strings.TrimSpace(acc.Provider))] = true
 		}
 	}
 	return out
@@ -197,8 +161,6 @@ func UnderRootPath(child, root string) bool {
 
 func normalizeZDRChoiceKind(kind string) string {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
-	case "repository_zdr":
-		return ChoiceKindRepositoryZDR
 	case "depot", "repository":
 		return ChoiceKindRepository
 	case "racine", "root":
@@ -236,35 +198,6 @@ func normalizeRepoNameKey(name string) string {
 		}
 	}
 	return b.String()
-}
-
-// RepositoryZDRMap extracts canonical repository path keys to normalized ZDR
-// choice states from a machine's inventory choices.
-func RepositoryZDRMap(choices []InventoryChoice) map[string]string {
-	out := make(map[string]string)
-	for _, c := range CollapseChoiceSpellings(choices) {
-		if normalizeZDRChoiceKind(c.Kind) != ChoiceKindRepositoryZDR {
-			continue
-		}
-		key := CanonicalRepoPathKey(c.Key)
-		if key == "" {
-			continue
-		}
-		out[key] = normalizeZDRChoiceState(c.State)
-	}
-	return out
-}
-
-// RepositoryRequiresZDR reports whether repoKey requires ZDR according to the
-// machine's inventory choices. Safe by default: returns true unless
-// repository_zdr for repoKey is explicitly set to "excluded" (or "exclu").
-func RepositoryRequiresZDR(repoKey string, choices []InventoryChoice) bool {
-	key := CanonicalRepoPathKey(repoKey)
-	if key == "" {
-		return true
-	}
-	zdrChoices := RepositoryZDRMap(choices)
-	return zdrChoices[key] != ChoiceStateExcluded
 }
 
 // ExtractDeclaredRepos parses declared repositories from installation
@@ -387,147 +320,6 @@ func DeclaredRepositoryPaths(installations []Installation, repo string) []string
 		}
 	}
 	return found
-}
-
-// LaunchRequiresZDR reports whether a spawn targeting repo or folder requires
-// ZDR. Safe by default: returns true when neither target is known, when a
-// folder lies outside every declared repository, when a repository has no
-// declared path, or when any resolved repository requires ZDR on this machine.
-func LaunchRequiresZDR(repo, folder string, installations []Installation, choices []InventoryChoice) bool {
-	cleanFolder := strings.TrimSpace(folder)
-	if cleanFolder != "" {
-		repoKey := ContainingRepositoryKey(cleanFolder, installations)
-		if repoKey == "" {
-			return true
-		}
-		return RepositoryRequiresZDR(repoKey, choices)
-	}
-	cleanRepo := strings.TrimSpace(repo)
-	if cleanRepo == "" {
-		return true
-	}
-	keys := DeclaredRepositoryPaths(installations, cleanRepo)
-	if len(keys) == 0 {
-		return true
-	}
-	for _, k := range keys {
-		if RepositoryRequiresZDR(k, choices) {
-			return true
-		}
-	}
-	return false
-}
-
-// SessionRequiresZDR reports whether an existing session requires ZDR (used for
-// handoffs, metrics-triggered auto-handoffs, and credit failover).
-func SessionRequiresZDR(cwd, repo string, installations []Installation, choices []InventoryChoice) bool {
-	cleanCWD := strings.TrimSpace(cwd)
-	hasCWD := cleanCWD != ""
-	if hasCWD {
-		cwdKey := ContainingRepositoryKey(cleanCWD, installations)
-		if cwdKey == "" || RepositoryRequiresZDR(cwdKey, choices) {
-			return true
-		}
-	}
-	cleanRepo := strings.TrimSpace(repo)
-	if cleanRepo != "" && !strings.EqualFold(cleanRepo, "aucun") && !strings.EqualFold(cleanRepo, "none") {
-		keys := DeclaredRepositoryPaths(installations, cleanRepo)
-		if len(keys) > 0 {
-			for _, k := range keys {
-				if RepositoryRequiresZDR(k, choices) {
-					return true
-				}
-			}
-			return false
-		}
-		if !hasCWD {
-			return true
-		}
-	} else if !hasCWD {
-		return true
-	}
-	return false
-}
-
-// CheckToolZDRAllowed refuses with 422 zdr_required when no installation of
-// tool guarantees ZDR (through its linked account) on a launch target that
-// requires ZDR.
-func CheckToolZDRAllowed(tool, repo, folder string, installations []Installation, accounts []ToolAccount, choices []InventoryChoice) *Refusal {
-	if ToolGuaranteesZDRFor(tool, installations, accounts) {
-		return nil
-	}
-	if !LaunchRequiresZDR(repo, folder, installations, choices) {
-		return nil
-	}
-	return buildZDRRefusal(tool, repo, folder, installations, accounts, choices)
-}
-
-// CheckSessionToolZDRAllowed refuses with 422 zdr_required when no installation
-// of tool guarantees ZDR (through its linked account) for a session (handoff /
-// successor) that requires ZDR.
-func CheckSessionToolZDRAllowed(tool, cwd, repo string, installations []Installation, accounts []ToolAccount, choices []InventoryChoice) *Refusal {
-	if ToolGuaranteesZDRFor(tool, installations, accounts) {
-		return nil
-	}
-	if !SessionRequiresZDR(cwd, repo, installations, choices) {
-		return nil
-	}
-	return buildZDRRefusal(tool, repo, cwd, installations, accounts, choices)
-}
-
-func buildZDRRefusal(tool, repo, folder string, installations []Installation, accounts []ToolAccount, choices []InventoryChoice) *Refusal {
-	provider := ToolInstallationsProvider(tool, installations, accounts)
-	if provider == "" {
-		provider = ProviderOfTool(tool)
-	}
-	if provider == "" {
-		provider = "unknown"
-	}
-	cleanFolder := strings.TrimSpace(folder)
-	var why string
-	if cleanFolder != "" {
-		repoKey := ContainingRepositoryKey(cleanFolder, installations)
-		if repoKey == "" {
-			why = fmt.Sprintf(
-				"Tool %q (provider %s) does not guarantee zero data retention (ZDR) and cannot run on folder %q: folders outside a declared repository always require ZDR.",
-				tool, provider, cleanFolder,
-			)
-		} else {
-			why = fmt.Sprintf(
-				"Tool %q (provider %s) does not guarantee zero data retention (ZDR) and cannot run on %q (%s): ZDR is required for this repository on this machine.",
-				tool, provider, cleanFolder, repoKey,
-			)
-		}
-	} else {
-		label := strings.TrimSpace(repo)
-		if label == "" {
-			label = "target"
-		}
-		keys := DeclaredRepositoryPaths(installations, repo)
-		if len(keys) > 0 {
-			blocking := keys[0]
-			for _, k := range keys {
-				if RepositoryRequiresZDR(k, choices) {
-					blocking = k
-					break
-				}
-			}
-			why = fmt.Sprintf(
-				"Tool %q (provider %s) does not guarantee zero data retention (ZDR) and cannot run on %q (%s): ZDR is required for this repository on this machine.",
-				tool, provider, label, blocking,
-			)
-		} else {
-			why = fmt.Sprintf(
-				"Tool %q (provider %s) does not guarantee zero data retention (ZDR) and cannot run on %q: repository path is unknown (ZDR required by default).",
-				tool, provider, label,
-			)
-		}
-	}
-	return InvalidInput(
-		apiv3.CodeZDRRequired,
-		why,
-		"Choose a ZDR-compliant tool, let Agora arbitrate automatically, or mark this repository as excluded from ZDR on this machine.",
-	)
 }
 
 // lexicalPath resolves the "." and ".." segments of a host path, POSIX or Windows.

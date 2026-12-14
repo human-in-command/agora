@@ -12,10 +12,8 @@ import (
 // each keeps the data it is given, whether a company supervises it) and about their
 // projects (done for a client who requires zero data retention, closed to supervised
 // subscriptions). Launches and handoffs follow them. Without any mark, nothing changes.
-//
-// The older "ZDR required" setting of a repository (zdr.go) is untouched: it refuses the
-// providers known to keep data, and never reads these marks. On a project marked
-// ClientZDR the marks decide alone, and only a subscription marked ZDR is accepted.
+// On a project marked ClientZDR the marks decide alone (fail-closed), and only a
+// subscription marked ZDR is accepted.
 //
 // Marks are stored per account and read per provider, for the reason given in
 // account_suspension.go: an installation is linked to its provider, not always to its own
@@ -103,22 +101,16 @@ func providerSupervised(provider string, accounts []ToolAccount) bool {
 	return false
 }
 
-// SupervisedProviders are the providers a company supervises.
-func SupervisedProviders(accounts []ToolAccount) map[string]bool {
-	out := make(map[string]bool)
-	for _, acc := range accounts {
-		if acc.Supervised {
-			out[strings.ToLower(strings.TrimSpace(acc.Provider))] = true
-		}
-	}
-	return out
-}
-
 // ForProject keeps supervised subscriptions out of the automatic choice when the work is
-// for no known project: nothing says the company may see it.
+// for no known project: nothing says the company may see it. When the project requires
+// ClientZDR, it enables fail-closed ZDR allowlist filtering via ZDRAllowedProviders.
 func (a Arbiter) ForProject(p ProjectMarks, accounts []ToolAccount) Arbiter {
 	if p.NoProject {
 		a.Supervised = SupervisedProviders(accounts)
+	}
+	if p.ClientZDR {
+		a.ZDROnly = true
+		a.ZDRAllowed = ZDRAllowedProviders(accounts)
 	}
 	return a
 }

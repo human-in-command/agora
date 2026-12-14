@@ -18,18 +18,18 @@ type ThreadScopeInfo struct {
 // ThreadParticipantRepoInfo carries participant metadata needed to resolve
 // which owner repositories are represented in a thread.
 type ThreadParticipantRepoInfo struct {
-	AgentID              int64
-	AgentType            string
-	Repo                 string
-	OwnerUserID          *int64
-	SessionID            *int64
-	SessionRepoID        *int64
-	SessionCWD           string
-	MachineID            int64
-	SessionRepoRoot      string
-	SessionRepoRemote    string
-	AddedByType          string
-	ThreadCreatedByType  string
+	AgentID             int64
+	AgentType           string
+	Repo                string
+	OwnerUserID         *int64
+	SessionID           *int64
+	SessionRepoID       *int64
+	SessionCWD          string
+	MachineID           int64
+	SessionRepoRoot     string
+	SessionRepoRemote   string
+	AddedByType         string
+	ThreadCreatedByType string
 }
 
 // SessionRepoContext carries where a session works: its directory, its main git root
@@ -100,7 +100,6 @@ type ProjectsRepository interface {
 	ListPresencesForOwner(ctx context.Context, ownerUserID int64) (map[int64][]domain.RepositoryPresence, error)
 	FindMachineByName(ctx context.Context, ownerUserID int64, name string) (domain.Machine, error)
 	ListOwnerMachines(ctx context.Context, ownerUserID int64) ([]domain.Machine, error)
-	ListZDRChoicesForOwner(ctx context.Context, ownerUserID int64) (map[int64]map[string]string, error)
 	ListOwnerAgentActivity(ctx context.Context, ownerUserID int64, since time.Time) ([]domain.AgentActivityRow, error)
 	// ListOwnerMachineLiveness returns connector and session liveness per owner machine id.
 	ListOwnerMachineLiveness(ctx context.Context, ownerUserID int64) (map[int64]domain.MachineLiveness, error)

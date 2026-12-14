@@ -67,7 +67,7 @@ const host = (machine, more = {}) => ({ machine, connector: conn, sessions: [], 
 
 const busy = host('sentinel', {
   id: 1,
-  repositories: [repo('/src/zeta'), repo('/src/alpha', { zdr_required: false }), repo('/src/done', { checked: true }),
+  repositories: [repo('/src/zeta'), repo('/src/alpha'), repo('/src/done', { checked: true }),
     repo('/src/skip', { ignored: true }), repo('/src/gone', { declared: false }), repo('/ops/infra')],
   installations: [{ tool: 'claude-code', state: 'confirmed' }, { tool: 'opencode', version: '0.9.2', state: 'detected' }],
   inventory: { tools: [{ tool: 'claude-code', state: 'confirmed' }], roots: [{ path: '/ops', state: 'confirmed' }, { path: '/data', state: 'detected' }] },
@@ -92,8 +92,7 @@ test('pendingActions: kinds in order, ignored and no-longer-declared projects le
   assert.equal(enr.body, null, 'an enrollment is examined, never decided in one click');
   const infra = l.find((x) => x.key === '/ops/infra');
   assert.equal(infra.root, '/ops');
-  assert.equal(infra.zdr, true);
-  assert.equal(l.find((x) => x.key === '/src/alpha').zdr, false);
+  assert.equal('zdr' in infra, false, 'legacy per-path zdr_required was removed in favor of project client_zdr');
   assert.deepEqual(l.find((x) => x.kind === 'tool_account').body, { kind: 'tool_account', tool_account_id: 7 });
 });
 

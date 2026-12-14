@@ -5274,17 +5274,6 @@ textarea.pt-field { resize: vertical; min-height: 56px; }
 .dp-slot input, .dp-option input { flex: 0 0 auto; width: 16px; height: 16px; margin: 1px 0 0;
   accent-color: var(--accent); }
 .dp-slot input:disabled, .dp-option input:disabled { cursor: not-allowed; }
-.dp-zdr { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
-  min-height: 24px; padding: 2px 9px; border-radius: 999px; font: 500 11.5px var(--sans);
-  line-height: 1.2; white-space: nowrap; cursor: pointer;
-  border: 1px solid var(--line); background: transparent; color: var(--muted);
-  transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
-.dp-zdr:hover:not(:disabled) { border-color: var(--text); color: var(--text); }
-.dp-zdr:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.dp-zdr.exempt { border-color: rgba(var(--accent-rgb), .48); background: rgba(var(--accent-rgb), .12);
-  color: var(--accent); }
-.dp-zdr.exempt:hover:not(:disabled) { border-color: var(--accent); background: rgba(var(--accent-rgb), .2); }
-.dp-zdr:disabled { opacity: .5; cursor: not-allowed; }
 .cp-manual { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
   min-height: 24px; padding: 2px 9px; border-radius: 999px; font: 500 11.5px var(--sans);
   line-height: 1.2; white-space: nowrap; cursor: pointer;
@@ -5339,7 +5328,7 @@ textarea.pt-field { resize: vertical; min-height: 56px; }
 @media (pointer: coarse) {
   .dp-slot, .dp-option { min-height: 44px; align-items: center; }
   .dp-slot input, .dp-option input { width: 20px; height: 20px; margin: 0; }
-  .dp-zdr, .cp-manual, .cp-suspend, .cp-mark { min-height: 44px; padding: 0 12px; font-size: 12.5px; }
+  .cp-manual, .cp-suspend, .cp-mark { min-height: 44px; padding: 0 12px; font-size: 12.5px; }
 }
 /* Attach a local account to another ("same account as…"). */
 .cpt-attaches { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }

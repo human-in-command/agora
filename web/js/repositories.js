@@ -8,7 +8,7 @@
  *
  * A project is approved on a machine here, on its sheet, under the machine: the
  * repositories its tools declare that meet the presence of the project
- * (`projectMachines`), each with its box, its ZDR toggle and "Ignore". A
+ * (`projectMachines`), each with its box and "Ignore". A
  * declared repository that no project claims is listed too, without a sheet, so
  * that nothing declared on a machine stays without a place to be approved.
  * The lines are those of the Machines screen (machines.js), the action the same.
@@ -233,15 +233,8 @@ function renderHostChip(machine, online, path = '') {
 }
 
 function renderZdrPill(repo) {
-  if (repo && repo.client_zdr === true) {
-    return h('span', { class: 'rp-pill rp-zdr-pill', title: tp('repos.client_zdr_tip'), text: tp('repos.client_zdr') });
-  }
-  if (!repo || repo.zdr_required !== true) return null;
-  return h('span', {
-    class: 'rp-pill rp-zdr-pill',
-    title: tp('repos.zdr_tip'),
-    text: tp('repos.zdr_badge'),
-  });
+  if (!repo || repo.client_zdr !== true) return null;
+  return h('span', { class: 'rp-pill rp-zdr-pill', title: tp('repos.client_zdr_tip'), text: tp('repos.client_zdr') });
 }
 
 function renderMandatePill(repo) {
@@ -1439,7 +1432,7 @@ function renderMeasuredPresence(measured) {
 /**
  * One machine of a project: its name, the path of the presence (and its role),
  * the state of its connector, its collector-measured state, then a line per
- * declared repository that meets the presence (its box, ZDR toggle, "Ignore");
+ * declared repository that meets the presence (its box, "Ignore");
  * the ignored ones folded.
  */
 function machineBlock({ machine, path, role, archived, online, measured, host, repositories }) {

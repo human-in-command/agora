@@ -282,7 +282,7 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 		{"name":"public-oss","path":"/home/dev/public-oss"}
 	]}`)
 
-	orchRepo := &lot1aOrchRepo{
+	baseRepo := &lot1aOrchRepo{
 		installations: []domain.Installation{
 			{ID: 1, MachineID: 10, MachineName: "devbox", Tool: "codex", Capabilities: repoCaps},
 			{ID: 2, MachineID: 10, MachineName: "devbox", Tool: "claude-code", Capabilities: repoCaps},
@@ -290,11 +290,24 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 		choices: []domain.InventoryChoice{
 			{MachineID: 10, Kind: "repository", Key: "/home/dev/private-app", State: "confirmed"},
 			{MachineID: 10, Kind: "repository", Key: "/home/dev/public-oss", State: "confirmed"},
-			{MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/public-oss", State: "excluded"},
+		},
+		toolAccounts: []domain.ToolAccount{
+			{ID: 1, OwnerUserID: 1, Provider: "anthropic", ZDR: domain.ZDRMarkYes},
 		},
 		autoCfg: domain.UserAutoSuccessorConfig{Enabled: true, Threshold: 100000},
 		autoGuard: domain.AutoHandoffGuard{
 			LaunchedByAgora: true,
+		},
+	}
+	orchRepo := &markedOrchRepo{
+		lot1aOrchRepo: baseRepo,
+		projects: []domain.ProjectIndexRepo{
+			{ID: 1, CanonicalKey: "private-app", DisplayName: "private-app", ClientZDR: true},
+			{ID: 2, CanonicalKey: "public-oss", DisplayName: "public-oss", ClientZDR: false},
+		},
+		sessionCWDs: map[int64]string{
+			301: "/home/dev/private-app",
+			302: "/home/dev/public-oss",
 		},
 	}
 	machRepo := &lot1aMachineRepo{
@@ -342,16 +355,16 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 	svc := NewOrchestrationService(stubTxManager{}, orchRepo, machRepo, sessRepo, nil, bus, clk)
 	op := domain.Actor{Kind: domain.ActorOperator, UserID: 1, UserLogin: "owner"}
 
-	// 1a. LaunchSession: codex on private-app refused 422 zdr_required.
+	// 1a. LaunchSession: codex (unmarked) on private-app (client_zdr=true) refused 409 client_zdr_required.
 	_, err := svc.LaunchSession(ctx, op, LaunchSessionInput{
 		Machine: "devbox",
 		Tool:    "codex",
 		Repo:    "private-app",
 		Role:    "worker",
 	})
-	assertRefusal(t, err, 422, apiv3.CodeZDRRequired)
+	assertRefusal(t, err, 409, domain.CodeClientZDRRequired)
 
-	// 1a. LaunchSession: codex on public-oss (repository_zdr=excluded) allowed.
+	// 1a. LaunchSession: codex on public-oss (client_zdr=false) allowed.
 	res, err := svc.LaunchSession(ctx, op, LaunchSessionInput{
 		Machine: "devbox",
 		Tool:    "codex",
@@ -362,7 +375,7 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 		t.Fatalf("LaunchSession codex on public-oss: res=%+v err=%v", res, err)
 	}
 
-	// 1a. LaunchSession: claude-code (ZDR) on private-app allowed.
+	// 1a. LaunchSession: claude-code (ZDR-marked) on private-app allowed.
 	res, err = svc.LaunchSession(ctx, op, LaunchSessionInput{
 		Machine: "devbox",
 		Tool:    "claude-code",
@@ -373,15 +386,15 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 		t.Fatalf("LaunchSession claude-code on private-app: res=%+v err=%v", res, err)
 	}
 
-	// 1b. arbitrateForRank: when ZDR is required, picks claude-code, never codex.
-	choice, err := svc.arbitrateForRank(ctx, 1, domain.StandardRank, orchRepo.installations, domain.ProjectMarks{}, true, "spawn")
-	if err != nil || choice == nil || !domain.ProviderGuaranteesZDR(choice.Model.Account) {
-		t.Fatalf("arbitrateForRank(zdrRequired=true) = (%+v, %v), want ZDR model", choice, err)
+	// 1b. arbitrateForRank: when ClientZDR is true, picks ZDR-marked claude-code, never unmarked codex.
+	choice, err := svc.arbitrateForRank(ctx, 1, domain.StandardRank, baseRepo.installations, domain.ProjectMarks{ClientZDR: true}, "spawn")
+	if err != nil || choice == nil || choice.Model.Account != "anthropic" {
+		t.Fatalf("arbitrateForRank(ClientZDR=true) = (%+v, %v), want anthropic ZDR model", choice, err)
 	}
 
-	// 1c. RequestHandoff: non-ZDR session on private-app refused 422 zdr_required.
+	// 1c. RequestHandoff: non-ZDR session on private-app refused 409 client_zdr_required.
 	_, err = svc.RequestHandoff(ctx, op, 301, RequestHandoffInput{Reason: "context full"})
-	assertRefusal(t, err, 422, apiv3.CodeZDRRequired)
+	assertRefusal(t, err, 409, domain.CodeClientZDRRequired)
 
 	// A level with an explicit model is refused before anything else (#125).
 	_, err = svc.RequestHandoff(ctx, op, 301, RequestHandoffInput{Model: "claude-sonnet-5-5", Level: "advanced", Reason: "relay"})
@@ -392,22 +405,19 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 		t.Fatalf("RequestHandoff to claude-code failed: %v", err)
 	}
 
-	// 1d. DepositHandoffNote: create handoff for public-oss codex, then revoke ZDR exclusion -> deposit fails 422 zdr_required.
+	// 1d. DepositHandoffNote: create handoff for public-oss codex, then enable ClientZDR -> deposit fails 409 client_zdr_required.
 	if _, err := svc.RequestHandoff(ctx, op, 302, RequestHandoffInput{Tool: "codex", Reason: "handoff"}); err != nil {
 		t.Fatalf("RequestHandoff codex on public-oss failed: %v", err)
 	}
-	orchRepo.choices = []domain.InventoryChoice{
-		{MachineID: 10, Kind: "repository", Key: "/home/dev/private-app", State: "confirmed"},
-		{MachineID: 10, Kind: "repository", Key: "/home/dev/public-oss", State: "confirmed"},
-	}
+	orchRepo.projects[1].ClientZDR = true
 	_, _, err = svc.DepositHandoffNote(ctx, op, 302, "continue work")
-	assertRefusal(t, err, 422, apiv3.CodeZDRRequired)
+	assertRefusal(t, err, 409, domain.CodeClientZDRRequired)
+	orchRepo.projects[1].ClientZDR = false
 
 	// The owner's approval of the project is read for launches and handoffs, with any tool.
-	orchRepo.choices = []domain.InventoryChoice{
+	baseRepo.choices = []domain.InventoryChoice{
 		{MachineID: 10, Kind: "repository", Key: "/home/dev/private-app", State: "confirmed"},
 		{MachineID: 10, Kind: "repository", Key: "/home/dev/public-oss", State: "excluded"},
-		{MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/public-oss", State: "excluded"},
 	}
 	for _, tool := range []string{"codex", "claude-code"} {
 		_, err = svc.LaunchSession(ctx, op, LaunchSessionInput{Machine: "devbox", Tool: tool, Repo: "public-oss", Role: "worker"})
@@ -418,22 +428,19 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 	_, err = svc.RequestHandoff(ctx, op, 302, RequestHandoffInput{Tool: "codex", Reason: "handoff"})
 	assertRefusal(t, err, 409, apiv3.CodeRepositoryNeedsApproval)
 
-	// Approved again, with public-oss excluded from ZDR -> DepositHandoffNote succeeds.
-	orchRepo.choices = []domain.InventoryChoice{
+	// Approved again -> DepositHandoffNote succeeds.
+	baseRepo.choices = []domain.InventoryChoice{
 		{MachineID: 10, Kind: "repository", Key: "/home/dev/private-app", State: "confirmed"},
 		{MachineID: 10, Kind: "repository", Key: "/home/dev/public-oss", State: "confirmed"},
 	}
-	orchRepo.choices = append(orchRepo.choices, domain.InventoryChoice{
-		MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/public-oss", State: "excluded",
-	})
 	if _, _, err := svc.DepositHandoffNote(ctx, op, 302, "continue work"); err != nil {
-		t.Fatalf("DepositHandoffNote after ZDR exclusion failed: %v", err)
+		t.Fatalf("DepositHandoffNote after approval failed: %v", err)
 	}
 
-	// 1e. PutConnectorSessionMetrics: when only non-ZDR tool is installed on a ZDR repo,
+	// 1e. PutConnectorSessionMetrics: when only non-ZDR tool is installed on a ClientZDR repo,
 	// auto-handoff is suppressed while the metric is still recorded.
-	delete(orchRepo.handoffs, 301)
-	orchRepo.installations = []domain.Installation{
+	delete(baseRepo.handoffs, 301)
+	baseRepo.installations = []domain.Installation{
 		{ID: 1, MachineID: 10, MachineName: "devbox", Tool: "codex", Capabilities: repoCaps},
 	}
 	machActor := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "devbox"}
@@ -449,7 +456,7 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 		t.Fatalf("expected metric taken without auto-handoff on ZDR-blocked session, got %+v", acks)
 	}
 
-	// 1f. pickFailoverTarget: excludes non-ZDR when zdrRequired=true, allows when zdrRequired=false.
+	// 1f. pickFailoverTarget: excludes unmarked provider when ClientZDR=true, allows when ClientZDR=false.
 	customCatalog := []domain.AvailableModel{
 		{ID: "gpt-5.3-codex", Rank: domain.StandardRank, Account: "openai", Tool: "codex"},
 	}
@@ -457,15 +464,17 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 	insts := []domain.Installation{{ID: 1, MachineID: 10, Tool: "codex"}}
 	used := 10.0
 	windows := map[string][]domain.QuotaWindow{"openai": {{WindowName: "5h", Utilization: &used, MeasuredAt: now}}}
-	pick := func(zdrRequired bool) *domain.Installation {
-		inst, _ := pickFailoverTarget(arb, customCatalog, nil, windows, nil, insts, nil, 10, "anthropic", "claude-code", domain.StandardRank, domain.UnavailableCauseExhausted, nil, now, zdrRequired)
+	pick := func(clientZDR bool) *domain.Installation {
+		p := domain.ProjectMarks{ClientZDR: clientZDR}
+		usable := domain.InstallationsForProject(insts, nil, p)
+		inst, _ := pickFailoverTarget(arb.ForProject(p, nil), customCatalog, nil, windows, nil, usable, nil, 10, "anthropic", "claude-code", domain.StandardRank, domain.UnavailableCauseExhausted, nil, now)
 		return inst
 	}
 	if inst := pick(true); inst != nil {
-		t.Fatalf("expected nil failover target when zdrRequired=true and only non-ZDR tool available, got %v", inst)
+		t.Fatalf("expected nil failover target when ClientZDR=true and only unmarked tool available, got %v", inst)
 	}
 	if inst := pick(false); inst == nil || inst.Tool != "codex" {
-		t.Fatalf("expected codex failover target when zdrRequired=false, got %v", inst)
+		t.Fatalf("expected codex failover target when ClientZDR=false, got %v", inst)
 	}
 }
 
@@ -498,7 +507,6 @@ func TestZDRGuardReadFailureRefuses(t *testing.T) {
 		choices: []domain.InventoryChoice{
 			{MachineID: 10, Kind: "repository", Key: "/home/dev/private-app", State: "confirmed"},
 			{MachineID: 10, Kind: "repository", Key: "/home/dev/public-oss", State: "confirmed"},
-			{MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/public-oss", State: "excluded"},
 		},
 		autoCfg:   domain.UserAutoSuccessorConfig{Enabled: true, Threshold: 100000},
 		autoGuard: domain.AutoHandoffGuard{LaunchedByAgora: true},
@@ -827,43 +835,52 @@ func TestAnnounceTurnWaitAuthZ(t *testing.T) {
 	}
 }
 
-// On a ZDR target, the arbitration board holds no model when every known
-// installation is non-ZDR; with no installation declared at all, the grid
-// fallback still applies, filtered to ZDR-guaranteeing models.
+// On a ClientZDR project, ForProject + InstallationsForProject exclude unmarked
+// installations fail-closed; when a ZDR-marked account is present, only its models remain.
 func TestArbitrationBoardZDRFilteringCases(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 12, 16, 0, 0, 0, time.UTC)
 	clk := &stubClock{now: now}
-	svc := NewOrchestrationService(stubTxManager{}, &lot1aOrchRepo{},
+	repo := &lot1aOrchRepo{
+		toolAccounts: []domain.ToolAccount{
+			{ID: 1, OwnerUserID: 1, Provider: "anthropic", ZDR: domain.ZDRMarkYes},
+		},
+	}
+	svc := NewOrchestrationService(stubTxManager{}, repo,
 		&lot1aMachineRepo{machines: map[string]domain.Machine{}},
 		&lot1aSessionRepo{sessions: map[int64]domain.SessionDetail{}},
 		nil, &recordingEventBus{}, clk)
 
-	board, err := svc.loadArbitrationBoard(ctx, 1, []domain.Installation{{ID: 1, MachineID: 10, Tool: "codex"}}, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(board.models) != 0 {
-		t.Fatalf("all-non-ZDR installations: board models = %+v, want none", board.models)
-	}
-	if choice, _ := board.pick(domain.StandardRank); choice != nil {
-		t.Fatalf("all-non-ZDR installations: pick = %+v, want nil", choice)
+	client := domain.ProjectMarks{ClientZDR: true}
+	usable := domain.InstallationsForProject([]domain.Installation{{ID: 1, MachineID: 10, Tool: "codex"}}, repo.toolAccounts, client)
+	if len(usable) != 0 {
+		t.Fatalf("all-unmarked installations: usable = %+v, want none", usable)
 	}
 
-	board, err = svc.loadArbitrationBoard(ctx, 1, nil, true)
+	insts := []domain.Installation{
+		{ID: 1, MachineID: 10, Tool: "codex"},
+		{ID: 2, MachineID: 10, Tool: "claude-code"},
+	}
+	board, err := svc.loadArbitrationBoard(ctx, 1, insts, false)
 	if err != nil {
 		t.Fatal(err)
 	}
+	usable = domain.InstallationsForProject(insts, board.toolAccounts, client)
+	if len(usable) != 1 || usable[0].Tool != "claude-code" {
+		t.Fatalf("usable = %+v, want [claude-code]", usable)
+	}
+	board.arb = board.arb.ForProject(client, board.toolAccounts)
+	board.models = domain.ModelsOffered(board.models, usable, board.toolAccounts, client, true)
 	if len(board.models) == 0 {
-		t.Fatal("no installations: want the ZDR-filtered grid fallback models")
+		t.Fatal("want ZDR-marked models on claude-code/anthropic")
 	}
 	for _, m := range board.models {
-		if !domain.ModelGuaranteesZDR(m) {
-			t.Fatalf("fallback model %+v does not guarantee ZDR", m)
+		if m.Account != "anthropic" {
+			t.Fatalf("offered model %+v is not on the ZDR-marked account", m)
 		}
 	}
 	choice, _ := board.pick(domain.StandardRank)
-	if choice == nil || !domain.ProviderGuaranteesZDR(choice.Model.Account) {
-		t.Fatalf("no installations: pick = %+v, want a ZDR model", choice)
+	if choice == nil || choice.Model.Account != "anthropic" {
+		t.Fatalf("pick = %+v, want anthropic ZDR model", choice)
 	}
 }

@@ -257,7 +257,7 @@ func TestAutoArbitrationSkipsOutOfCatalogAndEmptyCatalogTools(t *testing.T) {
 		},
 	}
 
-	models := resolveArbitrableModels(installations, false)
+	models := resolveArbitrableModels(installations)
 	for _, m := range models {
 		if strings.EqualFold(m.Tool, "codex") {
 			t.Fatalf("expected codex (without declared models) to be excluded when another tool declares models, got %+v", m)
@@ -319,7 +319,7 @@ func TestAutoArbitrationSkipsOutOfCatalogAndEmptyCatalogTools(t *testing.T) {
 	legacyInstallations := []domain.Installation{
 		{ID: 1, MachineID: 10, Tool: "claude-code"},
 	}
-	legacyModels := resolveArbitrableModels(legacyInstallations, false)
+	legacyModels := resolveArbitrableModels(legacyInstallations)
 	if len(legacyModels) == 0 {
 		t.Fatal("expected legacy installations without any declared catalog to retain builtin models")
 	}

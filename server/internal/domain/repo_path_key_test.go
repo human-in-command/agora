@@ -68,13 +68,6 @@ func TestCheckRepositoryApprovalIgnoresWindowsSpelling(t *testing.T) {
 	if ok, root := CheckRepositoryApproval(`c:/sources/agora-essais/cursor-ws`, roots); !ok || root == "" {
 		t.Errorf("trusted root must approve across spellings, got %v %q", ok, root)
 	}
-	if RepositoryRequiresZDR(`C:/Users/louis/alien-control`, []InventoryChoice{{Kind: "repository_zdr", Key: `c:\users\louis\alien-control`, State: "excluded"}}) {
-		t.Error("ZDR exclusion must match across spellings")
-	}
-	presences := []RepositoryPresence{{MachineID: 7, Path: `C:\Users\louis\alien-control`}}
-	if ComputeZDRRequired(presences, map[int64]map[string]string{7: {`c:\users\louis\alien-control`: "excluded"}}) {
-		t.Error("ComputeZDRRequired must match across spellings")
-	}
 }
 
 func TestCollapseAndAlignChoiceSpellings(t *testing.T) {

@@ -48,7 +48,7 @@ func SameRepoPath(a, b string) bool {
 // isPathChoiceKind reports whether an inventory choice kind is keyed by a path.
 func isPathChoiceKind(kind string) bool {
 	switch normalizeZDRChoiceKind(kind) {
-	case ChoiceKindRepository, ChoiceKindRepositoryZDR, ChoiceKindRoot, ChoiceKindTrustedRoot:
+	case ChoiceKindRepository, ChoiceKindRoot, ChoiceKindTrustedRoot:
 		return true
 	}
 	return false

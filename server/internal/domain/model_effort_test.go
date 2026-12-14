@@ -74,7 +74,7 @@ func TestOpusEffortsHaveSeparateSettings(t *testing.T) {
 	a.Suspended = map[string]bool{"google": true}
 	choice := a.Choose(ShippedModels(), nil, ExpertRank, nil)
 	found := false
-	for _, c := range a.EvaluateLevelCandidates(ShippedModels(), nil, nil, ExpertRank, choice, false, nil) {
+	for _, c := range a.EvaluateLevelCandidates(ShippedModels(), nil, nil, ExpertRank, choice, nil) {
 		found = found || (c.ModelID == "claude-opus-5-5-high" && c.Selected)
 	}
 	if !found {
@@ -126,7 +126,7 @@ func TestLevelFallbackIsStated(t *testing.T) {
 	a := NewDefaultArbiter()
 	a.Unknown = map[string]bool{"openai": true}
 	a.Suspended = map[string]bool{"anthropic": true}
-	cands := a.EvaluateLevelCandidates(ShippedModels(), nil, nil, ExpertRank, nil, false, func(string, string) bool { return false })
+	cands := a.EvaluateLevelCandidates(ShippedModels(), nil, nil, ExpertRank, nil, func(string, string) bool { return false })
 	why := LevelUnavailableReason(cands)
 	for _, part := range []string{
 		"claude-opus-5-5-high (subscription suspended)",

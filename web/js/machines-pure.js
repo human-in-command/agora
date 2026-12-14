@@ -162,24 +162,6 @@ export function repoSlot(d, trust) {
 }
 
 /**
- * Per-repository ZDR toggle: ZDR is required by default unless the server
- * explicitly sets `zdr_required: false`. Clicking toggles `repository_zdr`
- * between `excluded` (ZDR not required) and `confirmed` (ZDR required).
- */
-export function repoZdrToggle(d) {
-  const required = d?.zdr_required !== false;
-  const depot = d?.name || d?.key || '';
-  return {
-    required,
-    to: required ? 'excluded' : 'confirmed',
-    label: tp(required ? 'machines.zdr_required' : 'machines.zdr_not_required'),
-    ariaLabel: tp(required ? 'machines.zdr_relax_aria' : 'machines.zdr_require_aria', { depot }),
-    tip: tp(required ? 'machines.zdr_required_tip' : 'machines.zdr_not_required_tip'),
-    cssClass: required ? 'dp-zdr required' : 'dp-zdr exempt',
-  };
-}
-
-/**
  * Per-account toggle for automatic selection on unmeasured free accounts:
  * wired to POST /api/v3/ui/tool-accounts/{id}/auto-pick. Paid accounts never
  * use auto_pick (they require measured quotas), so the toggle is hidden on paid
@@ -250,6 +232,7 @@ export function accountMarkToggles(c) {
   const state = tp(`machines.zdr_mark_${zdr}`);
   const cssClass = (on) => (on ? 'cp-mark on' : 'cp-mark');
   return {
+    zdrState: zdr,
     zdrTip: tp('machines.zdr_mark_tip', { etat: state }),
     zdr: ['yes', 'no'].map((value) => ({
       on: zdr === value,

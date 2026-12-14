@@ -1189,7 +1189,6 @@ func projectViewToJSON(pv app.ProjectView) map[string]any {
 		"activity_score":   pv.Activity.Score,
 		"stale":            pv.Stale,
 		"showable_outside": pv.ShowableOutside,
-		"zdr_required":     pv.ZDRRequired,
 	}
 	if len(pv.Versions) > 0 {
 		vers := make([]map[string]any, 0, len(pv.Versions))

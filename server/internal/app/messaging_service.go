@@ -34,6 +34,7 @@ type MessagingService struct {
 	content         *ContentService
 	conductRepo     ports.ConductRepository
 	hibernatedWaker HibernatedHandoffWaker
+	ephemeral       ports.EphemeralStore
 	logger          *slog.Logger
 	location        *time.Location
 }
@@ -2172,7 +2173,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 			pendingDeliveryTotal int
 		)
 		if actor.Kind == domain.ActorSession && actor.SessionID > 0 && author.sessionID != nil {
-			live, lErr := s.repo.GetSessionLiveness(txCtx, *author.sessionID)
+			live, lErr := s.sessionLiveness(txCtx, *author.sessionID)
 			if lErr != nil && !errors.Is(lErr, domain.ErrNotFound) {
 				return lErr
 			}
@@ -2450,7 +2451,7 @@ func (s *MessagingService) ListMessages(ctx context.Context, actor domain.Actor,
 	var receivedUpto int64
 	if len(msgs) > 0 && actor.Kind == domain.ActorSession && actor.SessionID > 0 && part != nil {
 		now := s.clock.Now().UTC()
-		live, lErr := s.repo.GetSessionLiveness(ctx, actor.SessionID)
+		live, lErr := s.sessionLiveness(ctx, actor.SessionID)
 		pushed := lErr == nil && live.IsPushDelivered(now)
 		if !pushed {
 			receivedUpto = msgs[len(msgs)-1].ID

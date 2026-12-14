@@ -161,34 +161,6 @@ func TestRankWhoHandles(t *testing.T) {
 	}
 }
 
-func TestComputeZDRRequired(t *testing.T) {
-	t.Parallel()
-
-	// No active presences -> safe default true.
-	if !ComputeZDRRequired(nil, nil) {
-		t.Fatalf("expected ZDR true when no presences exist")
-	}
-
-	p1 := RepositoryPresence{MachineID: 10, Path: "/srv/repos/open-lib/"}
-	p2 := RepositoryPresence{MachineID: 11, Path: "/srv/repos/private-copy"}
-	archivedAt := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	pArchived := RepositoryPresence{MachineID: 12, Path: "/srv/repos/old", ArchivedAt: &archivedAt}
-
-	choices := map[int64]map[string]string{
-		10: {"/srv/repos/open-lib": "excluded"},
-	}
-
-	// All active presences excluded -> false.
-	if ComputeZDRRequired([]RepositoryPresence{p1, pArchived}, choices) {
-		t.Fatalf("expected ZDR false when all active presences are excluded")
-	}
-
-	// One active presence not excluded -> true.
-	if !ComputeZDRRequired([]RepositoryPresence{p1, p2}, choices) {
-		t.Fatalf("expected ZDR true when any active presence is not excluded")
-	}
-}
-
 func TestDetectEditAlertAndExposureAuditAndGuards(t *testing.T) {
 	t.Parallel()
 

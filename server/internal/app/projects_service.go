@@ -123,7 +123,6 @@ type ProjectView struct {
 	Activity              domain.ProjectActivity
 	Stale                 bool
 	ShowableOutside       bool
-	ZDRRequired           bool
 	ConfidentialityNotice string
 }
 
@@ -304,10 +303,6 @@ func (s *ProjectsService) hydrateSingle(ctx context.Context, repo domain.Reposit
 	if err != nil {
 		return ProjectView{}, err
 	}
-	zdrChoices, err := s.repo.ListZDRChoicesForOwner(ctx, repo.OwnerUserID)
-	if err != nil {
-		return ProjectView{}, err
-	}
 
 	if err := s.markPresencesOnline(ctx, repo.OwnerUserID, now, presences); err != nil {
 		return ProjectView{}, err
@@ -369,7 +364,6 @@ func (s *ProjectsService) hydrateSingle(ctx context.Context, repo domain.Reposit
 		Activity:        activity,
 		Stale:           domain.IsSheetStale(modifiedAt, repo.VerifiedAt, now, repo.CurrentVersion),
 		ShowableOutside: domain.IsShowableOutside(repo.CurrentVersion, preflightOK, title, repo.Mark),
-		ZDRRequired:     domain.ComputeZDRRequired(presences, zdrChoices),
 	}, nil
 }
 
@@ -610,10 +604,6 @@ func (s *ProjectsService) ListProjects(ctx context.Context, actor domain.Actor, 
 	if err != nil {
 		return ProjectListView{}, err
 	}
-	zdrChoices, err := s.repo.ListZDRChoicesForOwner(ctx, actor.UserID)
-	if err != nil {
-		return ProjectListView{}, err
-	}
 	activityRows, err := s.repo.ListOwnerAgentActivity(ctx, actor.UserID, now.Add(-time.Duration(domain.ProjectActiveWindowDays)*24*time.Hour))
 	if err != nil {
 		return ProjectListView{}, err
@@ -689,7 +679,6 @@ func (s *ProjectsService) ListProjects(ctx context.Context, actor domain.Actor, 
 				Activity:        act,
 				Stale:           domain.IsSheetStale(modAt, r.VerifiedAt, now, r.CurrentVersion),
 				ShowableOutside: domain.IsShowableOutside(r.CurrentVersion, pfOK, title, r.Mark),
-				ZDRRequired:     domain.ComputeZDRRequired(pres, zdrChoices),
 			},
 		})
 	}

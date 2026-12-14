@@ -83,25 +83,25 @@ const (
 )
 
 type config struct {
-	Mode            runMode
-	Profile         deployProfile
-	ListenAddr      string
-	DatabaseURL     string
-	ValkeyAddr      string
-	S3Endpoint      string
-	S3AccessKey     string
-	S3SecretKey     string
-	S3Bucket        string
-	S3Region        string
-	S3UseSSL        bool
+	Mode                  runMode
+	Profile               deployProfile
+	ListenAddr            string
+	DatabaseURL           string
+	ValkeyAddr            string
+	S3Endpoint            string
+	S3AccessKey           string
+	S3SecretKey           string
+	S3Bucket              string
+	S3Region              string
+	S3UseSSL              bool
 	SecretKeyHex          string
 	SecretKeyID           string
 	PasskeyRPID           string
 	PasskeyOrigin         string
 	StaticDir             string
-	BinariesDir        string
-	ModelsDir          string
-	AutoMigrate        bool
+	BinariesDir           string
+	ModelsDir             string
+	AutoMigrate           bool
 	ShutdownTimeout       time.Duration
 	WorkerFastInterval    time.Duration
 	SessionExpireAfter    time.Duration
@@ -273,25 +273,25 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	}
 
 	return config{
-		Mode:               mode,
-		Profile:            profile,
-		ListenAddr:         *listenFlag,
-		DatabaseURL:        strings.TrimSpace(*dbFlag),
-		ValkeyAddr:         strings.TrimSpace(*valkeyFlag),
-		S3Endpoint:         strings.TrimSpace(defaultS3Endpoint),
-		S3AccessKey:        strings.TrimSpace(defaultS3AccessKey),
-		S3SecretKey:        strings.TrimSpace(defaultS3SecretKey),
-		S3Bucket:           strings.TrimSpace(defaultS3Bucket),
-		S3Region:           strings.TrimSpace(defaultS3Region),
-		S3UseSSL:           defaultS3UseSSL,
-		SecretKeyHex:       strings.TrimSpace(defaultSecretKeyHex),
-		SecretKeyID:        strings.TrimSpace(defaultSecretKeyID),
-		PasskeyRPID:        strings.TrimSpace(*passkeyRPIDFlag),
-		PasskeyOrigin:      strings.TrimRight(strings.TrimSpace(*publicURLFlag), "/"),
-		StaticDir:          strings.TrimSpace(*staticDirFlag),
-		BinariesDir:        strings.TrimSpace(*binariesDirFlag),
-		ModelsDir:          strings.TrimSpace(*modelsDirFlag),
-		AutoMigrate:        *migrateFlag,
+		Mode:                  mode,
+		Profile:               profile,
+		ListenAddr:            *listenFlag,
+		DatabaseURL:           strings.TrimSpace(*dbFlag),
+		ValkeyAddr:            strings.TrimSpace(*valkeyFlag),
+		S3Endpoint:            strings.TrimSpace(defaultS3Endpoint),
+		S3AccessKey:           strings.TrimSpace(defaultS3AccessKey),
+		S3SecretKey:           strings.TrimSpace(defaultS3SecretKey),
+		S3Bucket:              strings.TrimSpace(defaultS3Bucket),
+		S3Region:              strings.TrimSpace(defaultS3Region),
+		S3UseSSL:              defaultS3UseSSL,
+		SecretKeyHex:          strings.TrimSpace(defaultSecretKeyHex),
+		SecretKeyID:           strings.TrimSpace(defaultSecretKeyID),
+		PasskeyRPID:           strings.TrimSpace(*passkeyRPIDFlag),
+		PasskeyOrigin:         strings.TrimRight(strings.TrimSpace(*publicURLFlag), "/"),
+		StaticDir:             strings.TrimSpace(*staticDirFlag),
+		BinariesDir:           strings.TrimSpace(*binariesDirFlag),
+		ModelsDir:             strings.TrimSpace(*modelsDirFlag),
+		AutoMigrate:           *migrateFlag,
 		ShutdownTimeout:       *shutdownFlag,
 		WorkerFastInterval:    *workerFastFlag,
 		SessionExpireAfter:    *sessionExpiryFlag,
@@ -467,7 +467,6 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		}
 
 		authSvc := app.NewAuthService(txMgr, authRepo, machineRepo, sessionRepo, gatewayRepo, clk)
-		authSvc.SetEphemeralStore(ephemeral)
 		enrollSvc := app.NewEnrollmentService(txMgr, authRepo, machineRepo, clk)
 		machineSvc := app.NewMachineService(machineRepo)
 		sessionSvc := app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, ServerVersion)
@@ -483,7 +482,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		orchestrationSvc := app.NewOrchestrationService(txMgr, orchestrationRepo, machineRepo, sessionRepo, messagingSvc, eventBus, clk)
 		messagingSvc.SetHibernatedHandoffWaker(orchestrationSvc)
 		orchestrationSvc.SetContentService(contentSvc)
-		orchestrationSvc.SetEphemeralStore(ephemeral)
+		wireEphemeralStores(ephemeral, authSvc, messagingSvc, orchestrationSvc)
 		orchestrationSvc.SetSecretKeys(secretKeys)
 		orchestrationSvc.SetConductRepository(conductRepo)
 		orchestrationSvc.SetLogger(logger)
@@ -542,15 +541,15 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 			ReadyCheck: func(checkCtx context.Context) error {
 				return pool.Ping(checkCtx)
 			},
-			DB:            pool,
-			Auth:          authSvc,
-			Enrollment:    enrollSvc,
-			Machines:      machineSvc,
-			Sessions:      sessionSvc,
-			Messaging:     messagingSvc,
-			Content:       contentSvc,
-			Orchestration: orchestrationSvc,
-			Projects:      projectsSvc,
+			DB:               pool,
+			Auth:             authSvc,
+			Enrollment:       enrollSvc,
+			Machines:         machineSvc,
+			Sessions:         sessionSvc,
+			Messaging:        messagingSvc,
+			Content:          contentSvc,
+			Orchestration:    orchestrationSvc,
+			Projects:         projectsSvc,
 			UI:               uiSvc,
 			Incidents:        incidentSvc,
 			Conduct:          conductRepo,
@@ -559,10 +558,10 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 			TeamContexts:     uiRepo,
 			EventBus:         eventBus,
 			Ephemeral:        ephemeral,
-			PasskeyRPID:   cfg.PasskeyRPID,
-			PasskeyOrigin: cfg.PasskeyOrigin,
-			StaticDir:     cfg.StaticDir,
-			BinariesDir:   cfg.BinariesDir,
+			PasskeyRPID:      cfg.PasskeyRPID,
+			PasskeyOrigin:    cfg.PasskeyOrigin,
+			StaticDir:        cfg.StaticDir,
+			BinariesDir:      cfg.BinariesDir,
 		})
 	} else {
 		httpHandle = httpapi.NewRouter(httpapi.Dependencies{

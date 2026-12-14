@@ -232,19 +232,45 @@ func TestWave1Lot1A_ZDRLaunchHandoffDepositMetrics(t *testing.T) {
 	}, h.machHeaders)
 	assertHTTPCode(t, resp, raw, http.StatusOK, "")
 
-	// Mark ONLY public-oss as excluded from ZDR.
-	if _, err := h.pool.Exec(ctx, `
-		INSERT INTO inventory_choices (machine_id, kind, key, state, decided_by)
-		VALUES ($1, 'repository_zdr', '/home/dev/public-oss', 'excluded', 'owner')
-	`, h.machineID); err != nil {
-		t.Fatalf("insert repository_zdr choice: %v", err)
+	// Mark private-app as client_zdr=TRUE, public-oss as client_zdr=FALSE, and mark anthropic as ZDR (codex/openai left unmarked -> fail-closed).
+	var privRepoID, pubRepoID, anthAccID int64
+	if err := h.pool.QueryRow(ctx, `
+		INSERT INTO repositories (owner_user_id, canonical_key, display_name, client_zdr, no_supervised)
+		VALUES ($1, 'private-app', 'private-app', TRUE, FALSE)
+		RETURNING id
+	`, h.ownerUserID).Scan(&privRepoID); err != nil {
+		t.Fatalf("insert private-app repository: %v", err)
 	}
+	if err := h.pool.QueryRow(ctx, `
+		INSERT INTO repositories (owner_user_id, canonical_key, display_name, client_zdr, no_supervised)
+		VALUES ($1, 'public-oss', 'public-oss', FALSE, FALSE)
+		RETURNING id
+	`, h.ownerUserID).Scan(&pubRepoID); err != nil {
+		t.Fatalf("insert public-oss repository: %v", err)
+	}
+	if _, err := h.pool.Exec(ctx, `
+		INSERT INTO repository_presences (repository_id, machine_id, path, updated_by)
+		VALUES ($1, $3, '/home/dev/private-app', 'owner'),
+		       ($2, $3, '/home/dev/public-oss', 'owner')
+	`, privRepoID, pubRepoID, h.machineID); err != nil {
+		t.Fatalf("insert repository presences: %v", err)
+	}
+	// Mark the existing anthropic account (auto-created by PUT /connector/installations) as ZDR via the owner marks endpoint.
+	if err := h.pool.QueryRow(ctx, `
+		SELECT id FROM tool_accounts WHERE owner_user_id = $1 AND provider = 'anthropic' ORDER BY id ASC LIMIT 1
+	`, h.ownerUserID).Scan(&anthAccID); err != nil {
+		t.Fatalf("lookup anthropic tool account: %v", err)
+	}
+	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/ui/tool-accounts/%d/marks", anthAccID), map[string]any{
+		"zdr": "yes",
+	}, h.opHeaders)
+	assertHTTPCode(t, resp, raw, http.StatusOK, "")
 
-	// Launch codex on private-app -> 422 zdr_required.
+	// Launch codex (unmarked) on private-app (client_zdr=true) -> 409 client_zdr_required.
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, "/api/v3/ui/sessions/launch", map[string]any{
 		"machine": "workstation", "tool": "codex", "repo": "private-app", "role": "worker",
 	}, h.opHeaders)
-	assertHTTPCode(t, resp, raw, http.StatusUnprocessableEntity, apiv3.CodeZDRRequired)
+	assertHTTPCode(t, resp, raw, http.StatusConflict, apiv3.RefusalCode("client_zdr_required"))
 
 	// Launch codex on public-oss -> 201 Created.
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, "/api/v3/ui/sessions/launch", map[string]any{
@@ -252,7 +278,7 @@ func TestWave1Lot1A_ZDRLaunchHandoffDepositMetrics(t *testing.T) {
 	}, h.opHeaders)
 	assertHTTPCode(t, resp, raw, http.StatusCreated, "")
 
-	// Launch claude-code (ZDR) on private-app -> 201 Created.
+	// Launch claude-code (ZDR-marked anthropic) on private-app -> 201 Created.
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, "/api/v3/ui/sessions/launch", map[string]any{
 		"machine": "workstation", "tool": "claude-code", "repo": "private-app", "role": "worker",
 	}, h.opHeaders)
@@ -262,11 +288,11 @@ func TestWave1Lot1A_ZDRLaunchHandoffDepositMetrics(t *testing.T) {
 	privSID, _ := h.declareSession(t, "codex", "codex-priv", "private-app", "/home/dev/private-app", "priv")
 	pubSID, pubCode := h.declareSession(t, "codex", "codex-pub", "public-oss", "/home/dev/public-oss", "pub")
 
-	// RequestHandoff on private-app with codex -> 422 zdr_required.
+	// RequestHandoff on private-app with codex -> 409 client_zdr_required.
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/ui/sessions/%d/handoffs", privSID), map[string]any{
 		"tool": "codex", "reason": "relay",
 	}, h.opHeaders)
-	assertHTTPCode(t, resp, raw, http.StatusUnprocessableEntity, apiv3.CodeZDRRequired)
+	assertHTTPCode(t, resp, raw, http.StatusConflict, apiv3.RefusalCode("client_zdr_required"))
 
 	// RequestHandoff on public-oss with codex -> 201 Created.
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/ui/sessions/%d/handoffs", pubSID), map[string]any{
@@ -274,24 +300,22 @@ func TestWave1Lot1A_ZDRLaunchHandoffDepositMetrics(t *testing.T) {
 	}, h.opHeaders)
 	assertHTTPCode(t, resp, raw, http.StatusCreated, "")
 
-	// Flip public-oss repository_zdr to confirmed -> DepositHandoffNote must refuse 422 zdr_required.
+	// Flip public-oss client_zdr to TRUE -> DepositHandoffNote must refuse 409 client_zdr_required.
 	if _, err := h.pool.Exec(ctx, `
-		UPDATE inventory_choices SET state = 'confirmed'
-		WHERE machine_id = $1 AND kind = 'repository_zdr' AND key = '/home/dev/public-oss'
-	`, h.machineID); err != nil {
-		t.Fatalf("update repository_zdr: %v", err)
+		UPDATE repositories SET client_zdr = TRUE WHERE id = $1
+	`, pubRepoID); err != nil {
+		t.Fatalf("enable client_zdr on public-oss: %v", err)
 	}
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/sessions/%d/handoff-note", pubSID), map[string]any{
 		"note": "handing over work",
 	}, h.sessionHeaders(pubCode))
-	assertHTTPCode(t, resp, raw, http.StatusUnprocessableEntity, apiv3.CodeZDRRequired)
+	assertHTTPCode(t, resp, raw, http.StatusConflict, apiv3.RefusalCode("client_zdr_required"))
 
-	// Restore excluded -> DepositHandoffNote succeeds.
+	// Restore client_zdr = FALSE -> DepositHandoffNote succeeds.
 	if _, err := h.pool.Exec(ctx, `
-		UPDATE inventory_choices SET state = 'excluded'
-		WHERE machine_id = $1 AND kind = 'repository_zdr' AND key = '/home/dev/public-oss'
-	`, h.machineID); err != nil {
-		t.Fatalf("restore repository_zdr: %v", err)
+		UPDATE repositories SET client_zdr = FALSE WHERE id = $1
+	`, pubRepoID); err != nil {
+		t.Fatalf("restore client_zdr on public-oss: %v", err)
 	}
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/sessions/%d/handoff-note", pubSID), map[string]any{
 		"note": "handing over work",

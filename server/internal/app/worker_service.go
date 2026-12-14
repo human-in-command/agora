@@ -624,22 +624,22 @@ func (s *WorkerService) RunWarmHibernateTick(ctx context.Context) (int, error) {
 			}
 
 			dec := domain.EvaluateWarmHibernate(row.Settings, domain.WarmHibernateCandidate{
-				SessionID:              row.SessionID,
-				SessionEnded:           row.SessionEnded,
-				AutoSuccessorExcluded:  row.AutoSuccessorExcluded,
-				LaunchedByAgora:        row.LaunchedByAgora,
-				HasActiveHandoff:       row.HasActiveHandoff,
-				AlreadyRelayed:         row.AlreadyRelayed,
+				SessionID:                row.SessionID,
+				SessionEnded:             row.SessionEnded,
+				AutoSuccessorExcluded:    row.AutoSuccessorExcluded,
+				LaunchedByAgora:          row.LaunchedByAgora,
+				HasActiveHandoff:         row.HasActiveHandoff,
+				AlreadyRelayed:           row.AlreadyRelayed,
 				HasPendingTerminate:      row.HasPendingTerminate,
 				HasOpenThread:            row.HasOpenThread,
 				InTurn:                   inTurn,
 				AbandonedHibernateCount:  row.AbandonedHibernateCount,
 				LastAbandonedHibernateAt: row.LastAbandonedHibernateAt,
 				LastActivityAt:           lastActivity,
-				MetricNature:           row.MetricNature,
-				ContextUsed:            row.ContextUsed,
-				TokensRequestCount:     row.TokensRequestCount,
-				ActivityCumulativeToks: row.ActivityCumulativeToks,
+				MetricNature:             row.MetricNature,
+				ContextUsed:              row.ContextUsed,
+				TokensRequestCount:       row.TokensRequestCount,
+				ActivityCumulativeToks:   row.ActivityCumulativeToks,
 			}, now)
 			if !dec.Eligible {
 				continue
@@ -1180,8 +1180,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		// auto_switch_on_unavailable. Exhausted credit and repeated launch
 		// failures require the setting.
 		if c.projectErr == nil && (autoSwitch || c.cause == domain.UnavailableCauseSuspended) && domain.CreditSwitchAllowed(switchHistory, now) {
-			// Find the best target of the same level on the same machine, respecting ZDR.
-			zdrRequired := true
+			// Find the best target of the same level on the same machine, respecting project marks.
 			var (
 				machInsts   []domain.Installation
 				machChoices []domain.InventoryChoice
@@ -1197,7 +1196,6 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 							machInsts = append(machInsts, inst)
 						}
 					}
-					zdrRequired = domain.SessionRequiresZDR(c.sess.CWD, c.sess.Repo, machInsts, choices)
 				}
 			}
 			rank := domain.ContinuationRank(c.tool, c.sess.Model, c.sess.Reasoning, overrides)
@@ -1209,19 +1207,14 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				}
 			}
 			// As for a launch, a model of the grid takes the exact ID its tool declares:
-			// the host connector refuses any other. ZDR is judged in pickFailoverTarget,
-			// once the repository and the owner's marks have been read.
-			sessCatalog := resolveArbitrableModelsForAccounts(onMachine, accounts, false, overrides)
+			// the host connector refuses any other.
+			sessCatalog := resolveArbitrableModelsForAccounts(onMachine, accounts, overrides)
 			if c.project.ClientZDR || c.project.NoSupervised {
-				if c.project.ClientZDR {
-					// The owner's marks replace the ZDR requirement of the repository.
-					zdrRequired = false
-				}
-				sessCatalog = domain.ModelsOffered(sessCatalog, onMachine, accounts, c.project, c.project.ClientZDR || zdrRequired)
+				sessCatalog = domain.ModelsOffered(sessCatalog, onMachine, accounts, c.project, c.project.ClientZDR)
 			}
 			targetInst, target = pickFailoverTarget(
 				arbiter.ForProject(c.project, accounts), sessCatalog, quotaAccounts, quotasByProv, lastSwitchByProv, sessInstallations, accounts,
-				c.sess.MachineID, c.provider, c.tool, rank, c.cause, failingProviders, now, zdrRequired,
+				c.sess.MachineID, c.provider, c.tool, rank, c.cause, failingProviders, now,
 			)
 			// No successor in a project the owner has not approved.
 			if targetInst != nil && choicesRead &&
@@ -1621,30 +1614,6 @@ func installationHasHealthyProvider(inst domain.Installation, accounts []domain.
 	return !failing
 }
 
-func installationHasZDRProvider(inst domain.Installation, accounts []domain.ToolAccount) bool {
-	if len(inst.Accounts) > 0 {
-		accByID := make(map[int64]string, len(accounts))
-		for _, acc := range accounts {
-			accByID[acc.ID] = strings.ToLower(strings.TrimSpace(acc.Provider))
-		}
-		checked := false
-		for _, ia := range inst.Accounts {
-			if prov := accByID[ia.ToolAccountID]; prov != "" {
-				checked = true
-				if domain.ProviderGuaranteesZDR(prov) {
-					return true
-				}
-			}
-		}
-		if checked {
-			return false
-		}
-	}
-	return domain.InstallationGuaranteesZDR(inst, accounts)
-}
-
-// pickFailoverTarget returns the installation and model a session of this level
-// moves to on its machine, when its own provider is unavailable.
 func pickFailoverTarget(
 	arbiter domain.Arbiter,
 	catalog []domain.AvailableModel,
@@ -1659,7 +1628,6 @@ func pickFailoverTarget(
 	cause domain.UnavailableCause,
 	failingProviders map[string]time.Time,
 	now time.Time,
-	zdrRequired bool,
 ) (*domain.Installation, domain.AvailableModel) {
 	instByTool := make(map[string]*domain.Installation)
 	for i := range installations {
@@ -1671,9 +1639,6 @@ func pickFailoverTarget(
 			continue
 		}
 		if !installationHasHealthyProvider(inst, accounts, failingProviders) {
-			continue
-		}
-		if zdrRequired && !installationHasZDRProvider(inst, accounts) {
 			continue
 		}
 		instByTool[inst.Tool] = &installations[i]
@@ -1690,9 +1655,6 @@ func pickFailoverTarget(
 			continue
 		}
 		if _, failing := failingProviders[modelProv]; failing {
-			continue
-		}
-		if zdrRequired && !domain.ModelGuaranteesZDR(m) {
 			continue
 		}
 		if instByTool[m.Tool] == nil {

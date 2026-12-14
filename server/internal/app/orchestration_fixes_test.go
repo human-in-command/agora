@@ -89,7 +89,7 @@ func TestBuildQuotaAccountPreservesScopedSaturation(t *testing.T) {
 		{ID: 10, MachineID: 1, Tool: "gemini"},
 		{ID: 11, MachineID: 1, Tool: "claude-code"},
 	}
-	inst, model := pickFailoverTarget(arb, domain.ShippedModels(), qaMap, quotasByProv, nil, installations, nil, 1, "zai", "zcode", domain.BasicRank, domain.UnavailableCauseExhausted, nil, now, false)
+	inst, model := pickFailoverTarget(arb, domain.ShippedModels(), qaMap, quotasByProv, nil, installations, nil, 1, "zai", "zcode", domain.BasicRank, domain.UnavailableCauseExhausted, nil, now)
 	if inst == nil || inst.Tool != "claude-code" || model.ID == "" {
 		t.Fatalf("expected failover to pick unsaturated claude-code instead of saturated gemini scope, got (%v, %q)", inst, model.ID)
 	}
@@ -163,15 +163,15 @@ func TestMergeConfirmedRepositoryFolders(t *testing.T) {
 
 func TestNormalizeToolAliasAndSpawnFailureFormatting(t *testing.T) {
 	aliasCases := map[string]string{
-		"claude":       "claude-code",
-		"CLAUDE":       "claude-code",
-		"claude_code":  "claude-code",
-		"cursor":       "cursor-agent",
-		"gemini-cli":   "gemini",
-		"codex-cli":    "codex",
-		"claude-code":  "claude-code",
-		"custom-tool":  "custom-tool",
-		"  ":           "",
+		"claude":      "claude-code",
+		"CLAUDE":      "claude-code",
+		"claude_code": "claude-code",
+		"cursor":      "cursor-agent",
+		"gemini-cli":  "gemini",
+		"codex-cli":   "codex",
+		"claude-code": "claude-code",
+		"custom-tool": "custom-tool",
+		"  ":          "",
 	}
 	for in, want := range aliasCases {
 		if got := domain.NormalizeToolAlias(in); got != want {
@@ -232,7 +232,7 @@ func TestResolveArbitrableModelsPrefixedGLMAndHydrogenRanks(t *testing.T) {
 		},
 	}
 
-	models := resolveArbitrableModels(installations, true)
+	models := resolveArbitrableModels(installations)
 	arb := domain.NewDefaultArbiter()
 
 	// Zai is the least full -> BasicRank picks prefixed GLM-5.3-Flash cleanly
@@ -358,7 +358,7 @@ func TestPickFailoverTargetCrossPairJudgesAccount(t *testing.T) {
 	orID, anID := int64(7), int64(8)
 	accounts := []domain.ToolAccount{
 		{ID: orID, Provider: "openrouter"},
-		{ID: anID, Provider: "anthropic"},
+		{ID: anID, Provider: "anthropic", ZDR: domain.ZDRMarkYes},
 	}
 	insts := []domain.Installation{
 		{ID: 1, MachineID: 1, Tool: "claude-code", ToolAccountID: &orID},
@@ -375,16 +375,18 @@ func TestPickFailoverTargetCrossPairJudgesAccount(t *testing.T) {
 	}
 	arb := domain.NewDefaultArbiter()
 
-	// ZDR required: claude-code on its non-ZDR account is out, opencode on its
-	// ZDR account is the target — judged on accounts, not tool names.
-	inst, model := pickFailoverTarget(arb, catalog, nil, windows, nil, insts, accounts, 1, "zai", "zcode", domain.StandardRank, domain.UnavailableCauseExhausted, nil, now, true)
+	// ClientZDR required: claude-code on its unmarked account is out, opencode on its
+	// ZDR-marked account is the target — judged on accounts, not tool names.
+	client := domain.ProjectMarks{ClientZDR: true}
+	usableInsts := domain.InstallationsForProject(insts, accounts, client)
+	inst, model := pickFailoverTarget(arb.ForProject(client, accounts), catalog, nil, windows, nil, usableInsts, accounts, 1, "zai", "zcode", domain.StandardRank, domain.UnavailableCauseExhausted, nil, now)
 	if inst == nil || inst.Tool != "opencode" || model.Account != "anthropic" {
 		t.Fatalf("cross-pair failover target = (%v, %+v), want the opencode/anthropic pair", inst, model)
 	}
 
 	// A failing provider is the installation's account provider: Anthropic
 	// failing takes opencode (native OpenRouter) out of play.
-	inst, _ = pickFailoverTarget(arb, catalog, nil, windows, nil, insts, accounts, 1, "zai", "zcode", domain.StandardRank, domain.UnavailableCauseExhausted, map[string]time.Time{"anthropic": now}, now, false)
+	inst, _ = pickFailoverTarget(arb, catalog, nil, windows, nil, insts, accounts, 1, "zai", "zcode", domain.StandardRank, domain.UnavailableCauseExhausted, map[string]time.Time{"anthropic": now}, now)
 	if inst == nil || inst.Tool == "opencode" {
 		t.Fatalf("failover target with Anthropic failing = %v, want claude-code on OpenRouter", inst)
 	}

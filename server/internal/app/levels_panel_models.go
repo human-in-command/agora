@@ -32,7 +32,7 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 	}
 
 	// The model each subscription gives at each level.
-	offered := resolveArbitrableModelsForAccounts(installations, b.toolAccounts, false, b.overrides)
+	offered := resolveArbitrableModelsForAccounts(installations, b.toolAccounts, b.overrides)
 	byProvider := make(map[string][]domain.AvailableModel)
 	for _, m := range offered {
 		byProvider[m.Account] = append(byProvider[m.Account], m)
@@ -74,7 +74,7 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 
 	// The resolved models are those of the grid, in its order, less those no machine
 	// offers; the identifier of the settings is the grid's.
-	resolved := resolveArbitrableModelsForAccounts(installations, b.toolAccounts, false, nil)
+	resolved := resolveArbitrableModelsForAccounts(installations, b.toolAccounts, nil)
 	for _, m := range domain.ExpandLocalGridModels(domain.ModelsFor(installations), b.toolAccounts) {
 		if len(resolved) == 0 {
 			break

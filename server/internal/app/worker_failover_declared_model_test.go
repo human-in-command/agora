@@ -86,11 +86,12 @@ func TestCreditFailoverUsesDeclaredModelIDs(t *testing.T) {
 			wantModel: "glm-5.3",
 		},
 		{
-			name: "a folder that requires zero data retention: a tool that does not guarantee it",
-			tool: "codex",
-			caps: `{"state":"confirmed","models":["gpt-6.1-terra"]}`,
+			name:   "a folder that requires zero data retention: a tool that does not guarantee it",
+			tool:   "codex",
+			caps:   `{"state":"confirmed","models":["gpt-6.1-terra"]}`,
+			client: true,
 			prepare: func(r *failoverStubWorkerRepo) {
-				// With credit to spare: only what the folder requires keeps the tool out.
+				// With credit to spare: only the client ZDR project mark keeps the unmarked tool out.
 				room := 5.0
 				r.accounts[1] = append(r.accounts[1], domain.ToolAccount{ID: 4, OwnerUserID: 1, Provider: "openai", Type: "subscription", Key: "o1"})
 				r.quotas[1] = append(r.quotas[1], domain.QuotaWindow{ToolAccountID: 4, WindowName: "5h", Utilization: &room, MeasuredAt: now})
@@ -182,12 +183,6 @@ func (r *failoverMarkedProjectRepo) ListInventoryChoicesByMachine(context.Contex
 			Kind:      domain.ChoiceKindRepository,
 			Key:       "/srv/repo",
 			State:     domain.ChoiceStateConfirmed,
-		},
-		{
-			MachineID: 5,
-			Kind:      domain.ChoiceKindRepositoryZDR,
-			Key:       "/srv/repo",
-			State:     domain.ChoiceStateExcluded,
 		},
 	}, nil
 }

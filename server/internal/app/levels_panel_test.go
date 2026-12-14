@@ -461,7 +461,7 @@ func TestLevelsPanelLocalGridBasicFirstAndLocalUnavailable(t *testing.T) {
 		},
 	}
 	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(insts), b.toolAccounts)
-	b.models = resolveArbitrableModelsForAccounts(insts, b.toolAccounts, false, nil)
+	b.models = resolveArbitrableModelsForAccounts(insts, b.toolAccounts, nil)
 
 	// Local endpoint ranks #1 on basic when healthy.
 	basic := b.panelLevel(domain.BasicRank)
@@ -515,7 +515,7 @@ func TestLocalGridAccountIsolationAndBareIDRejection(t *testing.T) {
 		"undeclared opencode": undeclaredInsts,
 		"no installations":    nil,
 	} {
-		for _, m := range resolveArbitrableModelsForAccounts(insts, localAccounts, false, nil) {
+		for _, m := range resolveArbitrableModelsForAccounts(insts, localAccounts, nil) {
 			if m.Account == "local-gpu" || m.Account == "local" {
 				t.Fatalf("%s: bare local model must be rejected, got %+v", name, m)
 			}
@@ -547,7 +547,7 @@ func TestLocalGridAccountIsolationAndBareIDRejection(t *testing.T) {
 		},
 	}
 	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(insts), b.toolAccounts)
-	b.models = resolveArbitrableModelsForAccounts(insts, b.toolAccounts, false, nil)
+	b.models = resolveArbitrableModelsForAccounts(insts, b.toolAccounts, nil)
 
 	for _, m := range b.models {
 		if m.Account == "local-cpu" {

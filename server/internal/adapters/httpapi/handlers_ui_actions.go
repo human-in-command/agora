@@ -3324,13 +3324,13 @@ func (rt *Router) handleUISetMachineChoice(w http.ResponseWriter, r *http.Reques
 	resolveToolAccountKey := kind == "tool_account" && key == "" && body.ToolAccountID != nil
 	validKinds := map[string]bool{
 		"tool": true, "root": true, "tool_account": true,
-		"repository": true, "trusted_root": true, "repository_zdr": true,
+		"repository": true, "trusted_root": true,
 	}
 	if !validKinds[kind] || (state != "confirmed" && state != "excluded") || (key == "" && !resolveToolAccountKey) {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Invalid machine choice parameters.", "Provide valid machine_id, kind, key, and state ('confirmed' or 'excluded')."))
 		return
 	}
-	if kind == "repository" || kind == "repository_zdr" || kind == "root" || kind == "trusted_root" {
+	if kind == "repository" || kind == "root" || kind == "trusted_root" {
 		canon := domain.CanonicalRepoPathKey(key)
 		if canon == "" {
 			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(

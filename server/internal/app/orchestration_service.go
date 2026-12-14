@@ -733,13 +733,11 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	if resolvedCWD == "" && resolvedRepo != "" {
 		resolvedRepo, resolvedCWD = resolveLaunchRepository(resolvedRepo, installations, targetInstID, choices)
 	}
-	// The owner's data marks (#211): on a client project they decide alone, in place of
-	// the ZDR requirement of the repository.
+	// The owner's data marks (#211): on a client project they decide alone.
 	project, err := s.launchProjectMarks(ctx, ownerUserID, mach.ID, resolvedRepo, resolvedCWD, installations)
 	if err != nil {
 		return LaunchSessionResult{}, err
 	}
-	zdrRequired := !project.ClientZDR && domain.LaunchRequiresZDR(resolvedRepo, resolvedCWD, installations, choices)
 	usableInstallations := domain.InstallationsForProject(unsuspendedInstallations, ownerAccounts, project)
 
 	if rank == 0 && chosenTool == "" && chosenModel == "" {
@@ -759,10 +757,10 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	// installation catalogs first (and then the tool the grid lists it under) so we
 	// never pair a model with an unrelated tool.
 	if chosenTool == "" && chosenModel != "" && len(availableInstallations) > 0 {
-		matchedInst, resolvedID := matchInstallationByModel(chosenModel, usableInstallations, ownerAccounts, zdrRequired)
+		matchedInst, resolvedID := matchInstallationByModel(chosenModel, usableInstallations)
 		if matchedInst == nil {
 			// The model is only served by a subscription this project may not run on.
-			if inst, _ := matchInstallationByModel(chosenModel, unsuspendedInstallations, ownerAccounts, zdrRequired); inst != nil {
+			if inst, _ := matchInstallationByModel(chosenModel, unsuspendedInstallations); inst != nil {
 				if ref := domain.CheckProjectTool(project, inst.Tool, unsuspendedInstallations, ownerAccounts); ref != nil {
 					return refuse(ref)
 				}
@@ -772,7 +770,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			}
 			// The model is only served by a suspended account: refuse rather than
 			// report it as unknown.
-			if inst, _ := matchInstallationByModel(chosenModel, availableInstallations, ownerAccounts, zdrRequired); inst != nil {
+			if inst, _ := matchInstallationByModel(chosenModel, availableInstallations); inst != nil {
 				if ref := domain.CheckInstallationNotSuspended(*inst, ownerAccounts); ref != nil {
 					return refuse(ref)
 				}
@@ -813,7 +811,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 				OwnerUserID: ownerUserID, Rank: rank, Installations: usableInstallations, Kind: "spawn", Project: project,
 			})
 		} else {
-			choice, err = s.arbitrateForRank(ctx, ownerUserID, rank, usableInstallations, project, zdrRequired, "spawn")
+			choice, err = s.arbitrateForRank(ctx, ownerUserID, rank, usableInstallations, project, "spawn")
 		}
 		if ref := asRefusal(err); ref != nil {
 			return refuse(ref)
@@ -857,7 +855,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if project.NoProject {
 			maps.Copy(keptOut, domain.SupervisedProviders(ownerAccounts))
 		}
-		pickIdx := domain.FirstPickable(usableInstallations, ownerAccounts, keptOut, zdrRequired)
+		pickIdx := domain.FirstPickable(usableInstallations, ownerAccounts, keptOut)
 		if pickIdx < 0 {
 			return refuse(domain.NothingPickable(mach.Name))
 		}
@@ -925,7 +923,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		if pickRank == 0 {
 			pickRank = domain.StandardRank
 		}
-		choice, err := s.arbitrateForTool(ctx, ownerUserID, pickRank, toolInsts, project, zdrRequired, "spawn")
+		choice, err := s.arbitrateForTool(ctx, ownerUserID, pickRank, toolInsts, project, "spawn")
 		if err != nil {
 			return LaunchSessionResult{}, err
 		}
@@ -995,14 +993,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	}
 
 	// Re-resolve repository with the finalized target installation, then
-	// enforce ZDR and repository approval guards before any write.
+	// enforce repository approval guards before any write.
 	if strings.TrimSpace(in.CWD) == "" && strings.TrimSpace(in.Repo) != "" {
 		resolvedRepo, resolvedCWD = resolveLaunchRepository(strings.TrimSpace(in.Repo), installations, targetInstID, choices)
-	}
-	if !project.ClientZDR {
-		if zdrRef := domain.CheckToolZDRAllowed(chosenTool, resolvedRepo, resolvedCWD, installations, ownerAccounts, choices); zdrRef != nil {
-			return refuse(zdrRef)
-		}
 	}
 	warning, err := s.launchThreadWarning(ctx, ownerUserID, domain.ThreadSession{
 		ThreadID: in.ThreadID, MachineID: mach.ID, Tool: chosenTool, Model: chosenModel, ClientZDR: project.ClientZDR,
@@ -3520,7 +3513,7 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 			}
 		}
 		slug := domain.LevelRoles[r]
-		candidates := arb.EvaluateLevelCandidates(catalog, overrides, quotaAccounts, r, choice, false, inCatalog)
+		candidates := arb.EvaluateLevelCandidates(catalog, overrides, quotaAccounts, r, choice, inCatalog)
 		levels = append(levels, ModelSelectionLevelView{
 			Rank:        r,
 			Slug:        slug,
@@ -3662,7 +3655,6 @@ func (s *OrchestrationService) ListUIToolAccounts(ctx context.Context, actor dom
 // moment: a launch picks from it, and the levels panel shows it.
 type arbitrationBoard struct {
 	now          time.Time
-	zdrRequired  bool
 	toolAccounts []domain.ToolAccount
 	overrides    []domain.UserLevelOverride
 	quotasByProv map[string][]domain.QuotaWindow
@@ -3673,8 +3665,8 @@ type arbitrationBoard struct {
 	models  []domain.AvailableModel
 }
 
-func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUserID int64, installations []domain.Installation, zdrRequired bool) (*arbitrationBoard, error) {
-	b := &arbitrationBoard{now: s.clock.Now().UTC(), zdrRequired: zdrRequired, arb: domain.NewDefaultArbiter()}
+func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUserID int64, installations []domain.Installation, _ bool) (*arbitrationBoard, error) {
+	b := &arbitrationBoard{now: s.clock.Now().UTC(), arb: domain.NewDefaultArbiter()}
 	accounts, err := s.repo.ListToolAccountsByOwner(ctx, ownerUserID)
 	if err != nil {
 		return nil, err
@@ -3726,14 +3718,7 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	b.arb.LocalUnavailable = domain.LocalUnavailableOf(installations, accounts, activeByAccount)
 	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts)
 	installations = domain.WithoutSuspendedInstallations(installations, accounts)
-	if zdrRequired {
-		filtered := domain.ZDRInstallations(installations, accounts)
-		if len(filtered) == 0 && len(installations) > 0 {
-			return b, nil
-		}
-		installations = filtered
-	}
-	b.models = resolveArbitrableModelsForAccounts(installations, accounts, zdrRequired, b.overrides)
+	b.models = resolveArbitrableModelsForAccounts(installations, accounts, b.overrides)
 	return b, nil
 }
 
@@ -3763,31 +3748,31 @@ func (b *arbitrationBoard) pick(rank int) (*domain.ArbitrationChoice, string) {
 // when none of them does.
 func (b *arbitrationBoard) candidates(rank int, choice *domain.ArbitrationChoice) []domain.LevelCandidate {
 	return b.arb.EvaluateLevelCandidates(
-		b.catalog, b.overrides, b.accounts, rank, choice, b.zdrRequired,
+		b.catalog, b.overrides, b.accounts, rank, choice,
 		func(tool, modelID string) bool { return offersModel(b.models, tool, modelID) },
 	)
 }
 
-func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation, project domain.ProjectMarks, zdrRequired bool, kind string) (*domain.ArbitrationChoice, error) {
-	board, err := s.loadArbitrationBoard(ctx, ownerUserID, installations, zdrRequired)
+func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation, project domain.ProjectMarks, kind string) (*domain.ArbitrationChoice, error) {
+	board, err := s.loadArbitrationBoard(ctx, ownerUserID, installations, false)
 	if err != nil {
 		return nil, err
 	}
 	if project.ClientZDR || project.NoSupervised {
 		usable := domain.WithoutSuspendedInstallations(installations, board.toolAccounts)
 		usable = domain.InstallationsForProject(usable, board.toolAccounts, project)
-		board.models = domain.ModelsOffered(board.models, usable, board.toolAccounts, project, zdrRequired || project.ClientZDR)
+		board.models = domain.ModelsOffered(board.models, usable, board.toolAccounts, project, project.ClientZDR)
 	}
 	board.arb = board.arb.ForProject(project, board.toolAccounts)
 	selected, reason := board.pick(rank)
-	s.recordArbitration(ctx, ownerUserID, rank, selected, reason, zdrRequired, kind)
+	s.recordArbitration(ctx, ownerUserID, rank, selected, reason, project.ClientZDR, kind)
 	return selected, nil
 }
 
 // arbitrateForTool picks the model of a tool that was named without one: among the models of
 // that tool the machine offers, at the level asked, by the usual rule (fallback stated). A max model is never taken unless max was asked.
-func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID int64, rank int, toolInsts []domain.Installation, project domain.ProjectMarks, zdrRequired bool, kind string) (*domain.ArbitrationChoice, error) {
-	board, err := s.loadArbitrationBoard(ctx, ownerUserID, toolInsts, zdrRequired)
+func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID int64, rank int, toolInsts []domain.Installation, project domain.ProjectMarks, kind string) (*domain.ArbitrationChoice, error) {
+	board, err := s.loadArbitrationBoard(ctx, ownerUserID, toolInsts, false)
 	if err != nil {
 		return nil, err
 	}
@@ -3795,8 +3780,8 @@ func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID
 	usable = domain.InstallationsForProject(usable, board.toolAccounts, project)
 	// The tool was named: whatever keeps its subscription out of the automatic choice no
 	// longer counts.
-	board.arb = board.arb.ToolNamed()
-	board.models = domain.ModelsOffered(board.models, usable, board.toolAccounts, project, zdrRequired || project.ClientZDR)
+	board.arb = board.arb.ForProject(project, board.toolAccounts).ToolNamed()
+	board.models = domain.ModelsOffered(board.models, usable, board.toolAccounts, project, project.ClientZDR)
 	if rank < domain.MaxRank {
 		kept := board.models[:0:0]
 		for _, m := range board.models {
@@ -3807,7 +3792,7 @@ func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID
 		board.models = kept
 	}
 	selected, reason := board.pick(rank)
-	s.recordArbitration(ctx, ownerUserID, rank, selected, reason, zdrRequired, kind)
+	s.recordArbitration(ctx, ownerUserID, rank, selected, reason, project.ClientZDR, kind)
 	return selected, nil
 }
 
@@ -4013,24 +3998,14 @@ func findInstallationByIDOrTool(installations []domain.Installation, targetInstI
 // matchInstallationByModel finds the installation in available that offers
 // modelID, checking declared installation catalogs first and falling back to
 // the grid when no declared catalog matched.
-func matchInstallationByModel(modelID string, available []domain.Installation, accounts []domain.ToolAccount, zdrRequired bool) (*domain.Installation, string) {
+func matchInstallationByModel(modelID string, available []domain.Installation) (*domain.Installation, string) {
 	if strings.TrimSpace(modelID) == "" || len(available) == 0 {
 		return nil, ""
 	}
-	// 1. Declared installation catalogs (prefer ZDR-guaranteed tools when zdrRequired).
-	passes := []bool{false}
-	if zdrRequired {
-		passes = []bool{true, false}
-	}
-	for _, onlyZDR := range passes {
-		for i := range available {
-			if onlyZDR && !domain.InstallationGuaranteesZDR(available[i], accounts) {
-				continue
-			}
-			declared := buildDeclaredModelMap(available[i].Capabilities)
-			if resolved, ok := matchDeclaredModel(declared, modelID); ok {
-				return &available[i], resolved
-			}
+	for i := range available {
+		declared := buildDeclaredModelMap(available[i].Capabilities)
+		if resolved, ok := matchDeclaredModel(declared, modelID); ok {
+			return &available[i], resolved
 		}
 	}
 
@@ -4093,151 +4068,6 @@ func resolveTargetAccountID(inst domain.Installation, provider string, accounts 
 		}
 	}
 	return inst.ToolAccountID
-}
-
-func resolveArbitrableModels(installations []domain.Installation, zdrRequired bool) []domain.AvailableModel {
-	return resolveArbitrableModelsWithOverrides(installations, zdrRequired, nil)
-}
-
-func resolveArbitrableModelsWithOverrides(installations []domain.Installation, zdrRequired bool, overrides []domain.UserLevelOverride) []domain.AvailableModel {
-	return resolveArbitrableModelsForAccounts(installations, nil, zdrRequired, overrides)
-}
-
-func resolveArbitrableModelsForAccounts(installations []domain.Installation, accounts []domain.ToolAccount, zdrRequired bool, overrides []domain.UserLevelOverride) []domain.AvailableModel {
-	accProvByID := make(map[int64]string, len(accounts))
-	for _, a := range accounts {
-		accProvByID[a.ID] = strings.ToLower(strings.TrimSpace(a.Provider))
-	}
-	installedTools := make(map[string]bool, len(installations))
-	declaredByTool := make(map[string]map[string]string, len(installations))
-	declaredByToolProv := make(map[string]map[string]string)
-	addDeclaredMap := func(dst map[string]map[string]string, key string, ids []string) {
-		if len(ids) == 0 {
-			return
-		}
-		if dst[key] == nil {
-			dst[key] = make(map[string]string, len(ids))
-		}
-		for _, id := range ids {
-			low := strings.ToLower(id)
-			if _, exists := dst[key][low]; !exists {
-				dst[key][low] = id
-			}
-			if bare := domain.BareModelID(id); bare != "" && bare != low {
-				if _, exists := dst[key][bare]; !exists {
-					dst[key][bare] = id
-				}
-			}
-		}
-	}
-	for _, inst := range installations {
-		tl := strings.ToLower(strings.TrimSpace(inst.Tool))
-		if tl == "" {
-			continue
-		}
-		installedTools[tl] = true
-		norm := strings.ToLower(domain.NormalizeToolAlias(inst.Tool))
-		if norm != "" {
-			installedTools[norm] = true
-		}
-		if capIDs := extractDeclaredModelIDs(inst.Capabilities); len(capIDs) > 0 {
-			addDeclaredMap(declaredByTool, tl, capIDs)
-			if norm != "" && norm != tl {
-				addDeclaredMap(declaredByTool, norm, capIDs)
-			}
-		}
-		for _, ia := range inst.Accounts {
-			iaIDs := extractDeclaredModelIDsFromArray(ia.Models)
-			if len(iaIDs) == 0 {
-				continue
-			}
-			addDeclaredMap(declaredByTool, tl, iaIDs)
-			if norm != "" && norm != tl {
-				addDeclaredMap(declaredByTool, norm, iaIDs)
-			}
-			if prov := accProvByID[ia.ToolAccountID]; prov != "" {
-				addDeclaredMap(declaredByToolProv, tl+"|"+prov, iaIDs)
-				if norm != "" && norm != tl {
-					addDeclaredMap(declaredByToolProv, norm+"|"+prov, iaIDs)
-				}
-			}
-		}
-	}
-
-	// Once at least one installation on the machine declares a model catalog,
-	// installations without a declared catalog must not be eligible for
-	// speculative IDs of the grid that the host connector will reject.
-	hasAnyDeclaredCatalog := len(declaredByTool) > 0
-
-	resolveDeclaredModel := func(toolLower, provLower, modelID string) (string, bool) {
-		if provLower != "" {
-			if declared := declaredByToolProv[toolLower+"|"+provLower]; len(declared) > 0 {
-				return matchDeclaredModel(declared, modelID)
-			}
-		}
-		declared := declaredByTool[toolLower]
-		if len(declared) == 0 {
-			if hasAnyDeclaredCatalog {
-				return "", false
-			}
-			return modelID, true
-		}
-		return matchDeclaredModel(declared, modelID)
-	}
-
-	localProvs := map[string]bool{"local": true}
-	for _, acc := range accounts {
-		if domain.EffectiveAccountBillingTier(acc) == domain.BillingTierLocal {
-			if prov := strings.ToLower(strings.TrimSpace(acc.Provider)); prov != "" {
-				localProvs[prov] = true
-			}
-		}
-	}
-	offerAllowed := func(provider, modelID string) bool {
-		provLower := strings.ToLower(strings.TrimSpace(provider))
-		if localProvs[provLower] {
-			return domain.OfferModelAllowed("local", modelID) &&
-				strings.HasPrefix(strings.ToLower(strings.TrimSpace(modelID)), provLower+"/")
-		}
-		return domain.OfferModelAllowed(provider, modelID)
-	}
-
-	catalog := domain.ApplyUserLevelOverrides(domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts), overrides, true)
-
-	models := make([]domain.AvailableModel, 0, len(catalog))
-	for _, m := range catalog {
-		if zdrRequired && !domain.ModelGuaranteesZDR(m) {
-			continue
-		}
-		tl := strings.ToLower(m.Tool)
-		if len(installedTools) > 0 && !installedTools[tl] {
-			continue
-		}
-		resolvedID, ok := resolveDeclaredModel(tl, strings.ToLower(strings.TrimSpace(m.Account)), m.ID)
-		if !ok {
-			continue
-		}
-		// A launch sends this identifier: the provider's own rule must allow it, the
-		// connector refuses the rest. The bare "free" of the grid — OpenRouter's
-		// router, completed by what the machine declares — is held out that way.
-		if !offerAllowed(m.Account, resolvedID) {
-			continue
-		}
-		m.ID = resolvedID
-		models = append(models, m)
-	}
-	if len(models) == 0 && len(installedTools) == 0 && len(declaredByTool) == 0 {
-		for _, m := range catalog {
-			if zdrRequired && !domain.ModelGuaranteesZDR(m) {
-				continue
-			}
-			if !offerAllowed(m.Account, m.ID) {
-				continue
-			}
-			models = append(models, m)
-		}
-	}
-	return models
 }
 
 // buildQuotaAccount gathers the quota windows of a provider by scope, leaving out those

@@ -2212,8 +2212,6 @@ func normalizeInventoryKind(kind string) string {
 		return "repository"
 	case "racine_confiance", "trusted_root":
 		return "trusted_root"
-	case "repository_zdr":
-		return "repository_zdr"
 	default:
 		return strings.ToLower(strings.TrimSpace(kind))
 	}
@@ -2270,7 +2268,7 @@ func toolFamilyName(tool string) string {
 // domain.RepoPathKey so the Machines view never shows one folder twice.
 func choiceIndexKey(kind, key string) string {
 	switch kind {
-	case "repository", "repository_zdr", "root", "trusted_root":
+	case "repository", "root", "trusted_root":
 		return domain.RepoPathKey(key)
 	}
 	return key
@@ -2947,7 +2945,6 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				declared := len(tList) > 0
 				ignored := ignoredByMachine[mr.id][key]
 				missing := st == "confirmed" && !declared
-				zdrRequired := chosenState(mr.id, "repository_zdr", key) != "excluded"
 				if declared && !checked && !ignored {
 					reposToCheck++
 				}
@@ -2955,17 +2952,16 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					missingRepos++
 				}
 				reposOut = append(reposOut, map[string]any{
-					"key":          key,
-					"path":         acc.path,
-					"name":         acc.name,
-					"tools":        tList,
-					"state":        st,
-					"checked":      checked,
-					"under_root":   underRoot,
-					"declared":     declared,
-					"ignored":      ignored,
-					"missing":      missing,
-					"zdr_required": zdrRequired,
+					"key":        key,
+					"path":       acc.path,
+					"name":       acc.name,
+					"tools":      tList,
+					"state":      st,
+					"checked":    checked,
+					"under_root": underRoot,
+					"declared":   declared,
+					"ignored":    ignored,
+					"missing":    missing,
 				})
 			}
 
