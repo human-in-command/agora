@@ -84,6 +84,7 @@ type SessionRepository interface {
 	AgentNewsRepository
 	WelcomeRepository
 	ThreadZDRRepository
+	SessionCapabilitiesRepository
 	GetOrCreateAgent(ctx context.Context, machineID int64, agentType, name, repo string, now time.Time) (domain.Agent, error)
 	CreateSession(ctx context.Context, s domain.Session) (domain.Session, error)
 	GetSessionByID(ctx context.Context, id int64) (domain.SessionDetail, error)
