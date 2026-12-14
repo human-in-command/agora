@@ -1783,18 +1783,11 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 					}
 					ctxUsed := *it.ContextUsed
 					thresh := effectiveThreshold
-					handoffTool := ""
-					handoffModel := ""
-					handoffEffort := ""
 					// On a client project the data marks choose the successor, in RequestHandoff.
-					marks, marksErr := s.sessionProjectMarks(ctx, sess)
-					if marksErr != nil {
+					if _, marksErr := s.sessionProjectMarks(ctx, sess); marksErr != nil {
 						s.recordAutoHandoffRefusal(ctx, it.SessionID, now)
 					} else {
 						_, hErr := s.RequestHandoff(ctx, actor, it.SessionID, RequestHandoffInput{
-							Tool:             handoffTool,
-							Model:            handoffModel,
-							Reasoning:        handoffEffort,
 							Reason:           fmt.Sprintf("Automatic handoff: context reached %d tokens (threshold %d).", ctxUsed, thresh),
 							TriggerKind:      "auto",
 							TriggerContext:   &ctxUsed,
