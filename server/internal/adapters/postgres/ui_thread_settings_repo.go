@@ -15,57 +15,6 @@ import (
 
 var _ ports.UIThreadSettingsRepository = (*UIRepo)(nil)
 
-// uiUserSeesThreadSQL mirrors httpapi.userSeesThreadSQL for UI thread-settings
-// mutations that join against visible threads.
-func uiUserSeesThreadSQL(alias, userParam string) string {
-	return fmt.Sprintf(`(
-		(%[1]s.scope = 'personal' AND %[1]s.owner_user_id = %[2]s)
-		OR (
-			%[1]s.scope = 'team'
-			AND %[1]s.team_id IS NOT NULL
-			AND (
-				(COALESCE(%[1]s.team_visibility, 'team') = 'team' AND EXISTS (
-					SELECT 1
-					FROM team_members tm
-					JOIN teams team ON team.id = tm.team_id
-					LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
-					WHERE tm.team_id = %[1]s.team_id
-					  AND tm.user_id = %[2]s
-					  AND COALESCE(mb.role, 'member') <> 'guest'
-				))
-				OR EXISTS (
-					SELECT 1
-					FROM thread_participants tp
-					JOIN agents pa ON pa.id = tp.agent_id
-					JOIN team_members tm ON tm.team_id = %[1]s.team_id AND tm.user_id = %[2]s
-					WHERE tp.thread_id = %[1]s.id
-					  AND pa.agent_type IN ('human', 'humain')
-					  AND pa.user_id = %[2]s
-				)
-				OR EXISTS (
-					SELECT 1
-					FROM thread_participants tp
-					JOIN agents pa ON pa.id = tp.agent_id
-					JOIN machines pm ON pm.id = pa.machine_id
-					JOIN availabilities av ON av.agent_id = pa.id
-					                       AND av.team_id = %[1]s.team_id
-					                       AND av.liaison_session_id = tp.session_id
-					                       AND av.revoked_at IS NULL
-					                       AND (av.expires_at IS NULL OR av.expires_at > now())
-					JOIN team_members tm ON tm.team_id = %[1]s.team_id AND tm.user_id = pm.owner_user_id
-					JOIN teams team ON team.id = tm.team_id
-					LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
-					WHERE tp.thread_id = %[1]s.id
-					  AND pa.agent_type NOT IN ('human', 'humain')
-					  AND pm.owner_user_id = %[2]s
-					  AND tp.session_id IS NOT NULL
-					  AND COALESCE(mb.role, 'member') <> 'guest'
-				)
-			)
-		)
-	)`, alias, userParam)
-}
-
 func (r *UIRepo) PinThread(ctx context.Context, userID, threadID int64, now time.Time) (bool, error) {
 	var existed bool
 	_ = r.q(ctx).QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM thread_pins WHERE user_id = $1 AND thread_id = $2 AND kind = 'pin')`, userID, threadID).Scan(&existed)
@@ -188,9 +137,9 @@ func (r *UIRepo) DismissJoinRequest(ctx context.Context, requestID, viewerUserID
 	tag, err := r.q(ctx).Exec(ctx, `
 		DELETE FROM entry_requests er
 		USING threads t
-		WHERE er.id = $1 AND er.thread_id = t.id
-		  AND `+uiUserSeesThreadSQL("t", "$2")+`
-	`, requestID, viewerUserID)
+		WHERE er.id = $2 AND er.thread_id = t.id
+		  AND `+uiUserSeesThreadSQL+`
+	`, viewerUserID, requestID)
 	if err != nil {
 		return false, fmt.Errorf("dismiss join request %d: %w", requestID, err)
 	}
@@ -202,10 +151,10 @@ func (r *UIRepo) RejectJoinRequest(ctx context.Context, requestID, viewerUserID 
 	err := r.q(ctx).QueryRow(ctx, `
 		DELETE FROM entry_requests er
 		USING threads t
-		WHERE er.id = $1 AND er.thread_id = t.id
-		  AND `+uiUserSeesThreadSQL("t", "$2")+`
+		WHERE er.id = $2 AND er.thread_id = t.id
+		  AND `+uiUserSeesThreadSQL+`
 		RETURNING er.thread_id, er.agent_id, er.session_id
-	`, requestID, viewerUserID).Scan(&out.ThreadID, &out.AgentID, &out.SessionID)
+	`, viewerUserID, requestID).Scan(&out.ThreadID, &out.AgentID, &out.SessionID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ports.RejectedJoinRequest{}, domain.ErrNotFound
