@@ -187,11 +187,8 @@ func matchModelIDExact(ids []string, modelID string) (string, bool) {
 }
 
 func matchModelIDInList(ids []string, modelID string) (string, bool) {
-	if len(ids) == 0 {
-		return "", false
-	}
 	low := strings.ToLower(strings.TrimSpace(modelID))
-	if low == "" {
+	if len(ids) == 0 || low == "" {
 		return "", false
 	}
 	if exact, ok := matchModelIDExact(ids, modelID); ok {
@@ -200,41 +197,49 @@ func matchModelIDInList(ids []string, modelID string) (string, bool) {
 	// If the caller explicitly qualified a namespace prefix (e.g. "localbox/..."),
 	// only consider entries with the same prefix so one provider's model never
 	// silently resolves to another provider's catalog entry.
-	reqSlash := strings.IndexByte(low, '/')
 	reqPrefix := ""
-	if reqSlash > 0 {
+	if reqSlash := strings.IndexByte(low, '/'); reqSlash > 0 {
 		reqPrefix = low[:reqSlash]
 	}
+	declared := buildDeclaredModelIndex(ids, reqPrefix)
+	return lookupDeclaredModel(declared, low, BareModelID(modelID))
+}
+
+func hasRequiredModelPrefix(idLow, reqPrefix string) bool {
+	if reqPrefix == "" {
+		return true
+	}
+	idSlash := strings.IndexByte(idLow, '/')
+	return idSlash > 0 && idLow[:idSlash] == reqPrefix
+}
+
+func indexModelKey(declared map[string]string, key, rawID string) {
+	if key == "" {
+		return
+	}
+	if _, exists := declared[key]; !exists {
+		declared[key] = rawID
+	}
+}
+
+func buildDeclaredModelIndex(ids []string, reqPrefix string) map[string]string {
 	declared := make(map[string]string, len(ids))
 	for _, id := range ids {
 		idLow := strings.ToLower(strings.TrimSpace(id))
-		if idLow == "" {
+		if idLow == "" || !hasRequiredModelPrefix(idLow, reqPrefix) {
 			continue
 		}
-		if reqPrefix != "" {
-			idSlash := strings.IndexByte(idLow, '/')
-			if idSlash <= 0 || idLow[:idSlash] != reqPrefix {
-				continue
-			}
-		}
-		if _, exists := declared[idLow]; !exists {
-			declared[idLow] = id
-		}
-		if bare := BareModelID(id); bare != "" && bare != idLow {
-			if _, exists := declared[bare]; !exists {
-				declared[bare] = id
-			}
-		}
-		if canon := CanonicalModelID(id); canon != "" && canon != idLow && canon != BareModelID(id) {
-			if _, exists := declared[canon]; !exists {
-				declared[canon] = id
-			}
-		}
+		indexModelKey(declared, idLow, id)
+		indexModelKey(declared, BareModelID(id), id)
+		indexModelKey(declared, CanonicalModelID(id), id)
 	}
+	return declared
+}
+
+func lookupDeclaredModel(declared map[string]string, low, bare string) (string, bool) {
 	if exact, ok := declared[low]; ok {
 		return exact, true
 	}
-	bare := BareModelID(modelID)
 	if bare != "" && bare != low {
 		if exact, ok := declared[bare]; ok {
 			return exact, true

@@ -3820,6 +3820,34 @@ func extractDeclaredModelIDsFromArray(rawArray []byte) []string {
 // buildQuotaAccount gathers the quota windows of a provider by scope, leaving out those
 // reset since they were read.
 func buildQuotaAccount(provider string, windows []domain.QuotaWindow, now time.Time) domain.QuotaAccount {
+	byAcc := make(map[int64][]domain.QuotaWindow)
+	var accOrder []int64
+	for _, w := range windows {
+		if w.ToolAccountID <= 0 {
+			continue
+		}
+		if _, seen := byAcc[w.ToolAccountID]; !seen {
+			accOrder = append(accOrder, w.ToolAccountID)
+		}
+		byAcc[w.ToolAccountID] = append(byAcc[w.ToolAccountID], w)
+	}
+	if len(accOrder) > 1 {
+		var best domain.QuotaAccount
+		bestFill := 0.0
+		bestKnown := false
+		for i, id := range accOrder {
+			qa := buildSingleQuotaAccount(provider, byAcc[id], now)
+			fill, known := qa.FillingFor(nil)
+			if i == 0 || (known && (!bestKnown || fill < bestFill)) {
+				best, bestFill, bestKnown = qa, fill, known
+			}
+		}
+		return best
+	}
+	return buildSingleQuotaAccount(provider, windows, now)
+}
+
+func buildSingleQuotaAccount(provider string, windows []domain.QuotaWindow, now time.Time) domain.QuotaAccount {
 	scopes := make(map[string]domain.QuotaAccount)
 	for _, w := range windows {
 		name := strings.ToLower(strings.TrimSpace(w.Scope))
