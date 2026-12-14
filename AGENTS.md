@@ -38,6 +38,7 @@ Before a task, pick the guides that apply and read them first.
 | Guide (`AGENT_GUIDES/`) | Read when… |
 |---|---|
 | [engineering.md](AGENT_GUIDES/engineering.md) | always before writing code: layers, where logic goes, tests to run per area |
+| [go-engineering.md](AGENT_GUIDES/go-engineering.md) | Go server conventions: hexagonal layers, errors, concurrency, observability, Definition of Done |
 | [development-workflow.md](AGENT_GUIDES/development-workflow.md) | you create a branch or worktree, commit, merge, push, or open an issue or PR |
 | [deployment.md](AGENT_GUIDES/deployment.md) | you run, upgrade or troubleshoot an Agora instance (Docker Compose or binaries) |
 | [release.md](AGENT_GUIDES/release.md) | you title a PR, flag a breaking change, cut a version, or publish connector binaries |
@@ -48,7 +49,6 @@ Before a task, pick the guides that apply and read them first.
 | Document | Contents |
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Components, package layers, engineering principles, per-screen behavior |
-| [docs/go-engineering.md](docs/go-engineering.md) | Go server conventions: hexagonal layers, errors, concurrency, observability, Definition of Done |
 | [docs/agora-engineering.md](docs/agora-engineering.md) | Field-validated orchestration patterns (French: [`.fr.md`](docs/agora-engineering.fr.md)) |
 | [docs/themes.md](docs/themes.md) | CSS design tokens and theme validation (French: [`.fr.md`](docs/themes.fr.md)) |
 | [docs/adr/](docs/adr/) | Architecture Decision Records |

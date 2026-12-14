@@ -2,7 +2,7 @@
 
 Generic ways to run Agora on any host. The server is the only stateful component; connectors on workstations update themselves from it. Where *your* instance runs (host, paths, compose project, reverse proxy) belongs in `AGENT.local.md`, never here.
 
-User-facing quickstart: [README › Quickstart](../README.md#quickstart-docker-compose). Profiles (solo vs cluster): [go-engineering §4](../docs/go-engineering.md).
+User-facing quickstart: [README › Quickstart](../README.md#quickstart-docker-compose). Profiles (solo vs cluster): [go-engineering §4](go-engineering.md).
 
 ## Option A — Docker Compose (recommended)
 

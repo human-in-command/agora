@@ -1,12 +1,12 @@
 # Engineering: Architecture, Layers and Tests
 
-How code is organized in Agora, where each kind of logic belongs, and what to run before committing. The full system description is in [docs/architecture.md](../docs/architecture.md) and the Go server conventions in [docs/go-engineering.md](../docs/go-engineering.md); this guide does not repeat them, it tells you which part to read and which rule to apply.
+How code is organized in Agora, where each kind of logic belongs, and what to run before committing. The full system description is in [docs/architecture.md](../docs/architecture.md) and the Go server conventions in [go-engineering.md](go-engineering.md); this guide does not repeat them, it tells you which part to read and which rule to apply.
 
 ## Repository Layout
 
 | Path | What it is | Read first |
 |---|---|---|
-| `server/` | Go HTTP + SSE API (`/api/v3/*`), embedded SQL migrations (`db/migrations/`), deploy files (`deploy/`) | [architecture §1.1](../docs/architecture.md), [go-engineering](../docs/go-engineering.md) |
+| `server/` | Go HTTP + SSE API (`/api/v3/*`), embedded SQL migrations (`db/migrations/`), deploy files (`deploy/`) | [architecture §1.1](../docs/architecture.md), [go-engineering](go-engineering.md) |
 | `connector/` | Zero-CGO `agora` CLI and host daemon, cross-compiled for Linux, macOS, Windows (`amd64`/`arm64`); tool adapters in `internal/tools/` | [architecture §1.3](../docs/architecture.md), [CONTRIBUTING: adapters](../CONTRIBUTING.md#adding-a-coding-agent-adapter) |
 | `shared/` | Go package and `capabilities.yaml` shared by server and connector through `go.work` | — |
 | `web/` | Zero-bundler ES modules (`js/`), CSS tokens (`agora.css`), PWA service worker (`pwa/sw.js`) | [architecture §1.2](../docs/architecture.md), [themes](../docs/themes.md) |
@@ -17,7 +17,7 @@ How code is organized in Agora, where each kind of logic belongs, and what to ru
 
 ## Where Logic Goes
 
-- **Server business rule** → `server/internal/domain/` (pure: no SQL, no HTTP, no clock read; inject time). Ports in `internal/ports/`, transactions in `internal/app/`, infrastructure in `internal/adapters/{httpapi,postgres,s3,valkey}/`. Dependency direction and error handling: [go-engineering §1 and §5](../docs/go-engineering.md).
+- **Server business rule** → `server/internal/domain/` (pure: no SQL, no HTTP, no clock read; inject time). Ports in `internal/ports/`, transactions in `internal/app/`, infrastructure in `internal/adapters/{httpapi,postgres,s3,valkey}/`. Dependency direction and error handling: [go-engineering §1 and §5](go-engineering.md).
 - **Non-trivial UI calculation** (sorting, filtering, layout, formatting) → a DOM-free `web/js/<name>-pure.js`, tested in `tests/front/`. The DOM module only renders.
 - **Connector logic** → clock- and filesystem-injected helpers; OS-specific code behind build tags, with all three OS targets vetted.
 - **Guardrail on a human-facing or high-impact action** → a deterministic `409` in the domain (`why`, `what_to_do`, explicit flag); see [architecture §2.1](../docs/architecture.md). Never a prompt reminder.
@@ -37,7 +37,7 @@ Run what matches the areas you changed; CI runs all of them.
 | `web/`, `tests/front/` | `node --test tests/front/*.test.mjs` (Node 20+, no install) |
 | anything, before a push | `python3 tools/leak_gate.py check` |
 
-Testing rules: a pure function gets a unit test in milliseconds; inject clocks and fixtures instead of sleeping; a bug fix comes with the test that would have caught it. More in [go-engineering §8](../docs/go-engineering.md).
+Testing rules: a pure function gets a unit test in milliseconds; inject clocks and fixtures instead of sleeping; a bug fix comes with the test that would have caught it. More in [go-engineering §8](go-engineering.md).
 
 ## Change Discipline
 

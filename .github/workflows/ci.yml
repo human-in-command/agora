@@ -24,6 +24,7 @@ jobs:
       connector: ${{ steps.filter.outputs.connector }}
       server: ${{ steps.filter.outputs.server }}
       docker: ${{ steps.filter.outputs.docker }}
+      go_hygiene: ${{ steps.filter.outputs.go_hygiene }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -43,6 +44,7 @@ jobs:
             echo "connector=true" >> "$GITHUB_OUTPUT"
             echo "server=true" >> "$GITHUB_OUTPUT"
             echo "docker=true" >> "$GITHUB_OUTPUT"
+            echo "go_hygiene=true" >> "$GITHUB_OUTPUT"
             exit 0
           }
 
@@ -89,11 +91,13 @@ jobs:
           CONNECTOR=$(match '^(connector/|shared/|go\.work(\.sum)?$|\.github/workflows/ci\.yml$)')
           SERVER=$(match '^(server/|shared/|go\.work(\.sum)?$|\.github/workflows/ci\.yml$)')
           DOCKER=$(match '^(Dockerfile$|docker-entrypoint-go\.sh$|server/|connector/|shared/|go\.work(\.sum)?$|tools/agora-publier$|\.github/workflows/ci\.yml$)')
+          GO_HYGIENE=$(match '^(server/|connector/|shared/|go\.work(\.sum)?$|\.golangci\.yml$|tools/go_hygiene|\.github/workflows/ci\.yml$)')
 
           echo "frontend=$FRONTEND" | tee -a "$GITHUB_OUTPUT"
           echo "connector=$CONNECTOR" | tee -a "$GITHUB_OUTPUT"
           echo "server=$SERVER" | tee -a "$GITHUB_OUTPUT"
           echo "docker=$DOCKER" | tee -a "$GITHUB_OUTPUT"
+          echo "go_hygiene=$GO_HYGIENE" | tee -a "$GITHUB_OUTPUT"
 
   pr-title:
     name: PR Title & Breaking Check
@@ -164,6 +168,9 @@ jobs:
       - name: Run Go unit tests
         run: CGO_ENABLED=0 go test -count=1 ./...
 
+      - name: Run Go unit tests with race detector (Linux)
+        run: go test -race -count=1 ./...
+
   go-server:
     name: Go Server (vet + test, PostgreSQL 17)
     needs: [changes]
@@ -206,7 +213,77 @@ jobs:
 
       - name: Run Go server tests
         # -p 1: pg_snapshot_xmin is cluster-wide on the shared services.postgres instance; serializing package execution avoids cross-package open-transaction XID interference.
-        run: go test -p 1 -count=1 ./...
+        run: go test -race -p 1 -count=1 ./...
+
+  go-hygiene:
+    name: Go Hygiene (diff lint + ratchet)
+    needs: [changes]
+    if: needs.changes.outputs.go_hygiene == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: Run Go hygiene gate unit tests
+        run: python3 -m unittest tools/go_hygiene_gate_test.py
+
+      - name: Verify Go hygiene ratchet
+        run: python3 tools/go_hygiene_gate.py check
+
+      - name: Determine lint base revision
+        id: base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE_REV="$PR_BASE_SHA"
+          elif [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${PUSH_BEFORE_SHA}^{commit}" 2>/dev/null; then
+            BASE_REV="$PUSH_BEFORE_SHA"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            BASE_REV="$(git rev-parse HEAD~1)"
+          else
+            BASE_REV=""
+          fi
+          echo "BASE_REV=$BASE_REV" >> "$GITHUB_ENV"
+
+      - name: Lint server changes
+        if: env.BASE_REV != ''
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16
+          working-directory: server
+          args: --config=../.golangci.yml --new-from-rev=${{ env.BASE_REV }}
+
+      - name: Lint connector changes
+        if: env.BASE_REV != ''
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16
+          working-directory: connector
+          args: --config=../.golangci.yml --new-from-rev=${{ env.BASE_REV }}
+
+      - name: Lint shared changes
+        if: env.BASE_REV != ''
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16
+          working-directory: shared
+          args: --config=../.golangci.yml --new-from-rev=${{ env.BASE_REV }}
 
   leak-gate:
     name: Leak gate

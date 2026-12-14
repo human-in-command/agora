@@ -14,19 +14,15 @@ server/
 ├── api/                     # OpenAPI contract and generated wire DTOs
 ├── db/
 │   ├── migrations/          # Numbered PostgreSQL DDL (goose / golang-migrate style)
-│   ├── queries/             # Hand-written SQL queries consumed by sqlc
-│   └── sqlc.yaml            # sqlc code generation config
 ├── docs/
 │   └── architecture-ports.md
 └── internal/
     ├── domain/              # Pure business types, invariants, state machines (zero I/O)
     ├── ports/               # Go interfaces owned by the application core
-    ├── app/                 # Use cases: commands (write) and queries (read)
-    │   ├── command/         # Mutating use cases, transactional boundaries, event emission
-    │   └── query/           # Read-only projections, list/detail views, search
+    ├── app/                 # Cohesive structs organized by capability
     └── adapters/
         ├── httpapi/         # net/http handlers, middleware, SSE/WebSocket streaming
-        ├── postgres/        # pgx/v5 + sqlc repositories, TxManager, Solo LISTEN/NOTIFY & UNLOGGED
+        ├── postgres/        # pgx/v5 repositories, TxManager, Solo LISTEN/NOTIFY & UNLOGGED
         ├── valkey/          # Cluster EventBus (Pub/Sub) + EphemeralStore (TTL hashes/locks)
         ├── objectstore/     # S3-compatible (MinIO / S3) ObjectStore implementation
         └── clock/           # System clock and deterministic test clock
@@ -35,9 +31,7 @@ server/
 ### Dependency rules
 - **`domain/`**: Standard library only. No `context.Context`, no `pgx`, no `net/http`, no `time.Now()` (receive `time.Time` as an argument). Every state transition and pre-flight guardrail lives here as a pure function.
 - **`ports/`**: Interfaces only plus small value types shared across adapters (`TxManager`, `EventBus`, `EphemeralStore`, `ObjectStore`, `Clock`, and aggregate repositories). No implementation imports.
-- **`app/`**: Depends only on `domain/` and `ports/`. Never imports `adapters/*` or `pgx`.
-  - **Commands (`app/command/`)**: Validate domain invariants, run mutations inside `TxManager.WithinTx`, and publish domain events **only after the transaction commits**.
-  - **Queries (`app/query/`)**: Read-only. May bypass domain aggregates and read tailored `sqlc` projections directly for latency-sensitive views (inbox, thread list, network graph).
+- **`app/`**: Depends only on `domain/` and `ports/`. Never imports `adapters/*` or `pgx`. Organize cohesive structs by capability and repositories by aggregate. Keep files at or below 600 lines, functions at or below 120 lines, and interfaces at or below 15 methods. New `httpapi/` handlers contain no SQL, and new `app/` code contains no `.(ports.` type assertions.
 - **`adapters/`**: Implement `ports/` and translate external protocols (HTTP, SQL, Valkey, S3) into `domain/` types.
 - **`cmd/agora-server/`**: The only place that wires concrete adapters to `app/` services.
 
@@ -55,11 +49,11 @@ We use the standard library `net/http` enhanced routing (`METHOD /path/{param}`)
 
 ---
 
-## 3. Data Access (`pgx/v5` + `sqlc`)
+## 3. Data Access (`pgx/v5`)
 
 - **Driver**: `github.com/jackc/pgx/v5/pgxpool` directly — no ORM, no `database/sql` wrapper unless required by a migration runner.
 - **JIT is off**: `postgres.NewPool` sets `jit=off` on every pooled connection unless the DSN already sets `jit` (or `-c jit=…` in `options`). Agora runs many small queries, and a few have an estimated cost just above PostgreSQL's default `jit_above_cost` (100000); the server then compiles ~150-200 ms of machine code before running a ~30 ms query (measured: 300 ms with JIT, 35 ms without, on the Network overview's sessions query). The setting lives in code, not in `ALTER DATABASE`, so every installation gets it and it stays in Git.
-- **Generated queries**: Every SQL query is written in `server/db/queries/<aggregate>.sql` and compiled to type-safe Go via `sqlc` (`server/db/sqlc.yaml`). Dynamic query builders are avoided; use explicit SQL with `sqlc.narg(...)` for optional filters.
+- **Repository queries**: Use explicit `pgx/v5` SQL in dedicated repositories organized by aggregate. Keep query behavior and row mapping with the repository that owns the aggregate; avoid generic dynamic query builders.
 - **Transactions via `TxManager`**:
   - Write use cases wrap multi-step mutations in `txManager.WithinTx(ctx, func(ctx context.Context) error { ... })`.
   - The active `pgx.Tx` is propagated through `ctx` (internal to `adapters/postgres`); repositories check for an active transaction on `ctx` and fall back to the pool for standalone reads.
@@ -135,12 +129,12 @@ Every error is handled **exactly once**: either logged/recorded at the boundary 
 | Layer | Tools | Speed | Scope |
 |---|---|---|---|
 | **1. Domain unit tests** | `testing`, injected `Clock` | < 100 ms | Pure state machines, pre-flight rules, validation, pagination, crypto envelopes |
-| **2. Adapter & SQL tests** | `testcontainers-go` (PostgreSQL 17, Valkey, MinIO) | 2–10 s | Real migrations (`000001` + `000002`), `sqlc` queries, FK/CHECK/unique constraints, `LISTEN/NOTIFY`, `UNLOGGED` TTL, S3 round-trips |
-| **3. HTTP integration tests** | `httptest.NewServer` + real testcontainer DB | 2–10 s | Full middleware chain, auth, `409` pre-flight contracts, SSE delivery, `-race` + `goleak` |
+| **2. Adapter & SQL tests** | `server/internal/testpg` (PostgreSQL 17 template database cloning) | 2–10 s | Real migrations, repository queries, FK/CHECK/unique constraints, `LISTEN/NOTIFY`, `UNLOGGED` TTL, S3 round-trips |
+| **3. HTTP integration tests** | `httptest.NewServer` + `server/internal/testpg` | 2–10 s | Full middleware chain, auth, `409` pre-flight contracts, SSE delivery, `-race` + `goleak` |
 | **4. Black-box conformance harness** | Contract test suite (shared against reference server & Go server) | 10–30 s | Wire-level parity against OpenAPI spec: status codes, JSON shapes, error codes, edge cases |
 
 ### Testing rules
-- **No mocks of SQL**: Test `adapters/postgres` against a real PostgreSQL container via `testcontainers-go` (one shared container per test binary with per-test schema or transaction rollback).
+- **No mocks of SQL**: Test `adapters/postgres` against PostgreSQL 17 through `server/internal/testpg`, which clones a template database for isolated test data.
 - **Deterministic time**: Never call `time.Sleep` in tests to synchronize goroutines or wait for expirations; inject `ports.Clock` and synchronize via channels or polling helpers with bounded timeouts.
 - **In-memory fakes for fast `app/` tests**: `app/` unit tests may use lightweight in-memory fakes for `EventBus`, `EphemeralStore`, and `ObjectStore`, while integration tests verify the real adapters.
 
@@ -151,6 +145,7 @@ Every error is handled **exactly once**: either logged/recorded at the boundary 
 Before opening a review or merging a batch:
 1. `go vet ./...` passes with zero warnings.
 2. `go test -race ./...` passes (including `goleak` checks).
-3. `sqlc generate` produces zero uncommitted diff.
-4. Any new HTTP route or payload change is reflected in `server/api/` OpenAPI specs and covered by the conformance harness.
-5. Public export check (`tools/agora-export-public verifier`) reports zero new findings (English-only code/comments, no internal ticket IDs or personal identifiers).
+3. `golangci-lint` passes on the diff.
+4. `python3 tools/go_hygiene_gate.py check` passes.
+5. `python3 tools/leak_gate.py check` passes.
+6. Any new HTTP route or payload change is reflected in `server/api/` OpenAPI specs and covered by the conformance harness.
