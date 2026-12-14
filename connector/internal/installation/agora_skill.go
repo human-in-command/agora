@@ -200,7 +200,7 @@ func detectSkill(s NamedSkill, a *LegacyInstall) {
 	}
 	a.Items = append(a.Items, Legacy{Kind: "skill", Paths: files, Root: s.Folder,
 		Label:  fmt.Sprintf("Remove old agora skill from %s, %s: %s (%d file(s))", s.Label, what, s.Folder, len(files)),
-		Detail: summarizeList(shown) + "\neach session's welcome sheet points to agora help"})
+		Detail: summarizeList(shown) + "\neach session's welcome sheet points to odea help"})
 }
 
 // MinimalSkillInstalled: is `contents`, byte for byte, a minimal skill set by
@@ -240,13 +240,13 @@ func RemoveMinimalSkill(folder string) (string, error) {
 	}
 	f := filepath.Join(folder, "SKILL.md")
 	if !MinimalSkillInstalled(contents) {
-		return "agora skill kept: " + f + " was modified since Agora installed it, left untouched", nil
+		return "agora skill kept: " + f + " was modified since it was installed, left untouched", nil
 	}
 	if err := os.Remove(f); err != nil {
 		return "", err
 	}
 	_ = os.Remove(folder) // only if it is empty
-	return "agora skill removed: " + f + " (installed by a previous release; the welcome sheet points to agora help)", nil
+	return "agora skill removed: " + f + " (installed by a previous release; the welcome sheet points to odea help)", nil
 }
 
 // toolSkills: the folder of the `agora` skill of each tool that has
