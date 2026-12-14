@@ -36,7 +36,7 @@ import { localizeServerText, tn, tp } from './i18n-pure.js';
 import { contextLabels, contextMode, projectSpaceLabel } from './context-filter-pure.js';
 import { currentContextFilter, currentSpaces } from './context-filter.js';
 import { machineLentSummaryLine, readDispositions } from './layouts.js';
-import { deprecatedMark, machinesSheet, mergeCandidates, repoSlot, repoZdrToggle, rootOption, toolsInOrder,
+import { deprecatedMark, machinesSheet, mergeCandidates, repoSlot, rootOption, toolsInOrder,
   trustedRoots } from './machines-pure.js';
 import { machineSessionsPath } from './sessions-pure.js';
 import { placeRepositories, projectPath, sheetlessPath } from './repositories-pure.js';
@@ -261,38 +261,16 @@ function choiceSlot(p, checked, body, label, msg, reload) {
 }
 
 /**
- * The read-only context label of the project a repository belongs to (Pro, Perso, Tous / Work, Personal, All),
- * shown next to ZDR; null when the repository has no project or the project no tag.
+ * The read-only context label of the project a repository belongs to (Pro, Perso, Tous / Work, Personal, All);
+ * null when the repository has no project or the project no tag.
  */
 function contextBadge(project) {
   const text = projectSpaceLabel(project && project.spaces, project && project.all_spaces, currentSpaces());
   return text ? h('span', { class: 'dp-ctx', title: contextLabels().tag_group, text }) : null;
 }
 
-/** Toggle ZDR requirement for a repository ("ZDR required" / "ZDR not required"). */
-function zdrButton(p, d, msg, reload) {
-  const z = repoZdrToggle(d);
-  const b = h('button', {
-    class: z.cssClass,
-    type: 'button',
-    disabled: !p.connector || !isMine(p),
-    'aria-pressed': String(z.required),
-    'aria-label': z.ariaLabel,
-    title: z.tip,
-    text: z.label,
-  });
-  b.addEventListener('click', () => action([b], msg, () =>
-    api('POST', '/api/v3/ui/machines/choices', {
-      machine_id: p.id,
-      kind: 'repository_zdr',
-      key: d.key,
-      state: z.to,
-    }), reload));
-  return b;
-}
-
 /**
- * The line of a project on a machine: its box, name and path, ZDR toggle, what approves
+ * The line of a project on a machine: its box, name and path, what approves
  * it (its root) or what awaits it, its tools. `p`: the machine (`machine`, `connector`,
  * its inventory); `reload`: what rereads the view that shows the line. Also shown on the
  * sheet of the project, under its machine. `project`: the project the repository belongs to,
@@ -309,7 +287,6 @@ export function repoLine(p, d, trust, reload, project = null) {
       h('span', { class: 'inv-what' }, h('b', { text: d.name }), ' ',
         h('span', { class: 'mono dp-path', text: d.path }),
         d.tools.length ? h('span', { class: 'faint', text: ` · ${d.tools.map(toolName).join(', ')}` }) : null)),
-    zdrButton(p, d, msg, reload),
     contextBadge(project),
     c.etiquette ? tag(c.etiquette[0], c.etiquette[1], c.aide) : null,
     // A proposed project one wants neither to approve nor to see.
@@ -669,8 +646,7 @@ function pendingChoice(x, msg) {
   const choose = (state) => () => api('POST', CHOICES, { machine_id: x.machineId, state, ...x.body });
   const repository = x.kind === 'repository';
   const [yes, no] = repository ? [tp('machines.approve'), tp('machines.ignore')] : choiceWords(x.kind);
-  const title = repository ? [x.detail, (x.tools || []).map(toolName).join(', '),
-    tp(x.zdr ? 'machines.zdr_required' : 'machines.zdr_not_required')].filter(Boolean).join('\n') : x.detail;
+  const title = repository ? [x.detail, (x.tools || []).map(toolName).join(', ')].filter(Boolean).join('\n') : x.detail;
   return h('div', { class: 'mb-act', title: title || null, dataset: { key: `pending|${x.id}` } },
     pendingButton(x, yes, true, choose('confirmed'), buttons, msg),
     pendingButton(x, no, false, repository

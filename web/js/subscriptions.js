@@ -207,7 +207,8 @@ function accountMarks(c, msg) {
   };
   return h('div', { class: 'cp-marks' },
     h('span', { class: 'cp-mark-group', role: 'group', 'aria-label': marks.zdrTip, title: marks.zdrTip },
-      h('span', { class: 'cp-mark-name', text: 'ZDR' }), marks.zdr.map(button)),
+      h('span', { class: 'cp-mark-name', text: 'ZDR' }), marks.zdr.map(button),
+      marks.zdrState === 'unknown' ? h('span', { class: 'cp-mark-name', text: tp('abonnements.zdr_default_non') }) : null),
     button(marks.supervised),
     marks.supervised.on ? h('span', { class: 'cp-mark-name', text: tp('abonnements.supervised_note') }) : null);
 }

@@ -144,7 +144,7 @@ const byText = (a, b) => String(a).localeCompare(String(b), 'fr', { sensitivity:
  * The flat list of what awaits a decision. `machines`: `GET /api/v3/machines` `machines`;
  * `accountsById`: Map id -> tool account; `enrollments`: the enrollment desk (`pending.items`)
  * or null. Each item: `{id, kind, machine, key, label, detail, body, enabled, reason}` plus,
- * for a project, `zdr` (required) and `root` (the confirmed root it sits under, or null);
+ * for a project, `root` (the confirmed root it sits under, or null);
  * `body`: what `POST /api/v3/ui/machines/choices` receives to confirm it (null for an
  * enrollment, which is examined, never decided in one click).
  */
@@ -162,7 +162,7 @@ export function pendingActions(machines, accountsById, enrollments) {
     for (const d of p.repositories || []) {
       if (!repoWaits(d)) continue;
       out.push({ ...base, id: `repository|${p.machine}|${d.key}`, kind: 'repository', key: d.key, label: d.name || d.key,
-        detail: d.path || d.key, tools: d.tools || [], zdr: d.zdr_required !== false,
+        detail: d.path || d.key, tools: d.tools || [],
         root: underRoot(d.key || d.path, roots), body: { kind: 'repository', key: d.key } });
     }
     for (const o of toolStates(p)) {

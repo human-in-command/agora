@@ -130,22 +130,6 @@ test('tout approuvé, rien en tête', () => {
   assert.deepEqual([g.aApprouver.length, g.approuves.length], [0, 1]);
 });
 
-test('ZDR toggle: required by default, toggles cleanly to excluded and back', () => {
-  const def = P.repoZdrToggle(depot({ name: 'client-app' }));
-  assert.equal(def.required, true);
-  assert.equal(def.to, 'excluded');
-  assert.equal(def.label, 'ZDR exigé');
-  assert.equal(def.cssClass, 'dp-zdr required');
-  assert.match(def.ariaLabel, /client-app/);
-
-  const req = P.repoZdrToggle(depot({ name: 'client-app', zdr_required: true }));
-  assert.equal(req.required, true);
-  assert.equal(req.to, 'excluded');
-
-  const exempt = P.repoZdrToggle(depot({ name: 'personal-app', zdr_required: false }));
-  assert.equal(exempt.required, false);
-  assert.equal(exempt.to, 'confirmed');
-  assert.equal(exempt.label, 'ZDR non exigé');
-  assert.equal(exempt.cssClass, 'dp-zdr exempt');
-  assert.match(exempt.ariaLabel, /personal-app/);
+test('legacy per-repository ZDR toggle is removed (unified on project client_zdr)', () => {
+  assert.equal('repoZdrToggle' in P, false);
 });
