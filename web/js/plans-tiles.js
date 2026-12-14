@@ -208,7 +208,7 @@ export function renderGroupHead({ tier, label, summary, collapsed, folded, onTog
     && summary.unmeasuredActiveCount > 0
   );
   const barWidth = mixedFullActive
-    ? Math.round((summary.saturatedCount / Math.max(1, summary.count)) * 100)
+    ? Math.round((summary.saturatedCount / Math.max(1, summary.measuredCount + summary.unmeasuredActiveCount)) * 100)
     : (pct != null ? Math.max(0, Math.min(100, pct))
       : (summary && (summary.tokens24h > 0 || summary.requests24h > 0) ? 28 : 0));
   const tone = (summary && summary.tier) || 'stale';
@@ -266,21 +266,38 @@ export function renderGroupHead({ tier, label, summary, collapsed, folded, onTog
   subRow);
 }
 
+function renderUnconnected(item, folded, onNavigate, dot) {
+  const label = h('span', { class: folded ? 'pl-chip-name' : 'pl-name', text: item.name });
+  const subTxt = tp('forfaits.unconnected_tag');
+  return h('a', {
+    class: `${folded ? 'pl-chip' : 'pl-card'} is-unmeasured is-unconnected`,
+    href: '/subscriptions',
+    title: tp('forfaits.unconnected_tip'),
+    dataset: { provider: entryKey(item) },
+    onclick: onNavigate,
+  },
+  folded ? dot : h('div', { class: 'pl-top' }, h('span', { class: 'pl-name-wrap' }, dot, label)),
+  folded ? label : h('div', { class: 'pl-meta' }, h('span', { class: 'pl-sub', text: subTxt })),
+  folded ? h('span', { class: 'pl-sr', text: ` — ${subTxt}` }) : null);
+}
+
 /**
  * A connected account no window measures (e.g. unmetered free tier such as OpenCode Zen).
  * Always carries a live `pl-dot` status indicator (`is-open` active, `is-warn` during
- * `retry_at` cooldown, `is-stale` when manual-only) for ON/OFF consistency with local and
- * measured entries. When live 24h usage telemetry (`usage24h`) or a post-failure cooldown
- * (`retry`) is present, shows real tokens / requests and optional `↻ in X min`.
+ * `retry_at` cooldown, `is-stale` when manual-only or unconnected) for ON/OFF consistency.
+ * When live 24h usage telemetry (`usage24h`) or a post-failure cooldown (`retry`) is present,
+ * shows real tokens / requests and optional `↻ in X min`.
  */
 export function renderUnmeasured(item, folded, onNavigate) {
   const u = item.usage24h;
   const hasUsage = !!(u && ((u.tokens || 0) > 0 || (u.requests || 0) > 0));
   const retry = item.retry && item.retry.active ? item.retry : null;
-  const dotState = retry ? 'warn' : (item.manualOnly ? 'stale' : 'open');
+  const unconnected = item.unconnected === true;
+  const dotState = unconnected || item.manualOnly ? 'stale' : (retry ? 'warn' : 'open');
   const dot = h('span', { class: `pl-dot is-${dotState}`, 'aria-hidden': 'true' });
 
   if (!hasUsage && !retry) {
+    if (unconnected) return renderUnconnected(item, folded, onNavigate, dot);
     const label = h('span', { class: folded ? 'pl-chip-name' : 'pl-name', text: item.name });
     return h('a', {
       class: `${folded ? 'pl-chip' : 'pl-card'} is-unmeasured`,

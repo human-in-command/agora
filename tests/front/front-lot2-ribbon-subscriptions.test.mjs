@@ -15,7 +15,9 @@ import { fileURLToPath } from 'node:url';
 import {
   PLANS_GROUP_FOLDED_KEY,
   accountLiveUsage,
+  bareUnmeasuredEntry,
   compactTokens,
+  isUnmeasuredConnected,
   readFoldedGroups,
   retryCountdown,
   ribbonGroupSummary,
@@ -151,6 +153,65 @@ test('accountLiveUsage and ribbonGroupSummary aggregate telemetry with graceful 
   setAppLanguage('fr');
 });
 
+test('isUnmeasuredConnected and bareUnmeasuredEntry exclude synthetic unconnected accounts from active counts', () => {
+  // Legacy fixtures omitting `machines` stay backward-compatible (connected).
+  assert.equal(isUnmeasuredConnected([{ id: 1, provider: 'opencode', quotas: [] }]), true);
+  assert.equal(bareUnmeasuredEntry([{ id: 1, provider: 'opencode', quotas: [] }], 'OpenCode Zen').unconnected, undefined);
+
+  // Connected unmeasured account (confirmed or detected, even with quota read_failed) stays connected.
+  assert.equal(isUnmeasuredConnected([
+    { id: 2, provider: 'opencode', machines: [{ machine: 'host-a', state: 'confirmed', error_code: 'read_failed' }], quotas: [] },
+  ]), true);
+
+  // Synthetic unauthenticated account (`machines: []`), excluded machines, or auth_failed -> unconnected.
+  const synth = [{ id: 3, provider: 'mistral', billing_tier: 'free', machines: [], quotas: [] }];
+  assert.equal(isUnmeasuredConnected(synth), false);
+  const synthEntry = bareUnmeasuredEntry(synth, 'Mistral');
+  assert.equal(synthEntry.unconnected, true);
+
+  assert.equal(isUnmeasuredConnected([
+    { id: 4, provider: 'mistral', machines: [{ machine: 'host-a', state: 'excluded' }], quotas: [] },
+  ]), false);
+  assert.equal(isUnmeasuredConnected([
+    { id: 5, provider: 'mistral', machines: [{ machine: 'host-a', state: 'confirmed', error_code: 'auth_failed' }], quotas: [] },
+  ]), false);
+
+  // 3 full measured + 1 connected active + 1 unconnected synthetic -> +1 active (never +2).
+  const mixed = ribbonGroupSummary([
+    { longPct: 100, longState: 'blocked' },
+    { longPct: 100, longState: 'blocked' },
+    { longPct: 100, longState: 'blocked' },
+    { unmeasured: true, usage24h: { tokens: 203000000, requests: 1695 } },
+    synthEntry,
+  ]);
+  assert.equal(mixed.saturatedCount, 3);
+  assert.equal(mixed.unmeasuredActiveCount, 1);
+  assert.equal(mixed.tier, 'warn');
+
+  // 3 full measured + ONLY an unconnected synthetic account -> red `blocked`.
+  const allBlocked = ribbonGroupSummary([
+    { longPct: 100, longState: 'blocked' },
+    { longPct: 100, longState: 'blocked' },
+    { longPct: 100, longState: 'blocked' },
+    synthEntry,
+  ]);
+  assert.equal(allBlocked.unmeasuredActiveCount, 0);
+  assert.equal(allBlocked.tier, 'blocked');
+
+  // Subscriptions closed-card badges show neutral `stale` ("Not connected" / "Non connecté") on unconnected accounts.
+  setAppLanguage('fr');
+  const badgesFr = accountHealthBadges({
+    id: 3, provider: 'mistral', billing_tier: 'free', filling_known: false, machines: [], quotas: [],
+  });
+  assert.equal(badgesFr.some((b) => b.kind === 'stale' && b.text === 'Non connecté'), true);
+  setAppLanguage('en');
+  const badgesEn = accountHealthBadges({
+    id: 3, provider: 'mistral', billing_tier: 'free', filling_known: false, machines: [], quotas: [],
+  });
+  assert.equal(badgesEn.some((b) => b.kind === 'stale' && b.text === 'Not connected'), true);
+  setAppLanguage('fr');
+});
+
 test('subscriptions-view-pure isolates primary pool tone (Google Gemini never tinted red by secondary Claude/GPT)', () => {
   const google = {
     id: 10,
@@ -241,6 +302,7 @@ test('all Lot 2 JS/CSS modules meet caps, sw.js/index.html registration, acyclic
   for (const key of ['forfaits.group_fold', 'forfaits.group_unfold', 'forfaits.retry_in',
     'forfaits.group_full_one', 'forfaits.group_full_many',
     'forfaits.group_active_plus_one', 'forfaits.group_active_plus_many',
+    'forfaits.unconnected_tag', 'forfaits.unconnected_tip',
     'abonnements.sec_local', 'abonnements.sec_inactive', 'abonnements.drawer_aria']) {
     assert.ok(DICT.fr[key], `missing FR key ${key}`);
     assert.ok(DICT.en[key], `missing EN key ${key}`);

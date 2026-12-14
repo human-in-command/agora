@@ -63,6 +63,7 @@ export {
   isBackupProvider,
   isManualOnlyProvider,
   isSuspendedProvider,
+  isUnmeasuredConnected,
   ribbonAccounts,
   ribbonKeepsAccount,
   bareLocalEntry,

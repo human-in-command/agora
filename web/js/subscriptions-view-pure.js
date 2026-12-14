@@ -17,6 +17,7 @@ import { groupByScope, localizeCause, quotaPercent, scopeLabel } from './plan-me
 import {
   accountLiveUsage,
   compactTokens,
+  isUnmeasuredConnected,
   partitionProviderQuotas,
   providerBillingTier,
 } from './plan-metering-ribbon-pure.js';
@@ -206,6 +207,12 @@ export function accountHealthBadges(c, nowMs = Date.now(), primaryInfo = null) {
       kind: 'err',
       text: `${failedMachine.machine}${tp('machines.poste_failed')}`,
       title: localizeCause(failedMachine.error_code || 'read_failed') || tp('machines.poste_failed'),
+    });
+  } else if (!local && unmeasured && !isUnmeasuredConnected(c)) {
+    badges.push({
+      kind: 'stale',
+      text: tp('forfaits.unconnected_tag'),
+      title: tp('forfaits.unconnected_tip'),
     });
   }
   const info = primaryInfo || accountPrimaryQuota(c);

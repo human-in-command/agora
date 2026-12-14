@@ -33,6 +33,7 @@ const BILLING_TIER_KEY = {
 };
 const LOCAL_STATE_TIER = { ready: 'open', cold: 'warm', busy: 'warn', offline: 'stale' };
 const LOCAL_STATE_RANK = { ready: 0, cold: 1, busy: 2, offline: 3 };
+const BLOCKING_CONN_ERROR_CODES = new Set(['auth_failed', 'no_machine', 'unauthenticated', 'not_connected']);
 
 /** Display name for the header ribbon. */
 export function ribbonDisplayName(c, all = []) {
@@ -211,7 +212,7 @@ export function ribbonGroupSummary(items) {
       requests24h += Number(item.usage24h.requests) || 0;
     }
     if (item.unmeasured) {
-      if (item.suspended || item.manualOnly) continue;
+      if (item.suspended || item.manualOnly || item.unconnected) continue;
       if (item.retry && item.retry.active) {
         unmeasuredRetryCount += 1;
       } else {
@@ -373,14 +374,41 @@ export function bareSuspendedEntry(cs, name) {
   return { provider: cs[0].provider, name, suspended: true, bare: true, tokens7d: 0, cs };
 }
 
+/**
+ * Whether an unmeasured provider has at least one active, non-excluded machine without a
+ * blocking auth/connection error. Synthetic unauthenticated accounts (`machines: []`) or
+ * accounts whose machines are all excluded / auth-failed return `false`. Legacy fixtures
+ * that omit the `machines` array altogether stay backward-compatible (`true`).
+ */
+export function isUnmeasuredConnected(csOrAccount) {
+  const list = Array.isArray(csOrAccount) ? csOrAccount : (csOrAccount ? [csOrAccount] : []);
+  if (!list.length) return false;
+  const hasMachinesField = list.some((c) => c && Array.isArray(c.machines));
+  if (!hasMachinesField) return true;
+  for (const c of list) {
+    if (!c || !Array.isArray(c.machines)) continue;
+    for (const m of c.machines) {
+      if (!m || typeof m !== 'object') continue;
+      const st = String(m.state || '').trim().toLowerCase();
+      if (st === 'excluded' || st === 'absent') continue;
+      const errCode = String(m.error_code || '').trim().toLowerCase();
+      if (BLOCKING_CONN_ERROR_CODES.has(errCode)) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 /** The bare ribbon entry of a provider no window measures. */
 export function bareUnmeasuredEntry(cs, name, manualOnlyIds) {
   if (!Array.isArray(cs) || !cs.length || isSuspendedProvider(cs)) return null;
   if (cs.some((c) => c && (c.quotas || []).length > 0)) return null;
+  const connected = isUnmeasuredConnected(cs);
   return {
     provider: cs[0].provider,
     name,
     unmeasured: true,
+    ...(connected ? {} : { unconnected: true }),
     billingTier: providerBillingTier(cs),
     backup: isBackupProvider(cs),
     manualOnly: isManualOnlyProvider(cs, manualOnlyIds),

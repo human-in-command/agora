@@ -272,6 +272,10 @@
 #view-abonnements .sp-badge.is-struck {
   text-decoration: line-through;
 }
+#view-abonnements .sp-badge.is-stale {
+  border-style: dashed;
+  color: var(--faint);
+}
 
 /* Resting primary gauge & 7-day sparkline footer. */
 #view-abonnements .sp-card-gauge {
