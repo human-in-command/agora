@@ -49,7 +49,7 @@ const MODULES = ['app.js', 'app-auth.js', 'app-chrome.js', 'core.js', 'core-dom.
   'departure-pure.js', 'document-card.js', 'all-documents.js', 'all-documents-pure.js',
   'events-pure.js', 'question-bubble-pure.js', 'activity.js', 'activity-pure.js',
   'reactions.js', 'reactions-pure.js', 'access-pure.js', 'permission-pure.js', 'thread-permission.js', 'quote-pure.js',
-  'gateway-pure.js', 'thread-gateway.js', 'guest-presence-pure.js', 'sketch.js', 'sketch-pure.js',
+  'gateway-pure.js', 'thread-gateway.js', 'guest-presence-pure.js', 'sketch.js', 'sketch-render.js', 'sketch-pure.js',
   'readers.js', 'readers-shared.js', 'readers-office.js', 'readers-text-archives.js', 'readers-pure.js', 'model-selection-pure.js', 'telemetry.js', 'telemetry-pure.js',
   'repositories.js', 'repositories-shared.js', 'repositories-catalog.js', 'repositories-cards.js',
   'repositories-governance.js', 'repositories-forms.js', 'repositories-pure.js', 'context-filter.js', 'context-filter-pure.js', 'subscriptions.js',
