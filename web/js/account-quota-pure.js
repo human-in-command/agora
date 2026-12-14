@@ -50,3 +50,121 @@ export const QUOTA_RELIABILITY_KEYS = Object.freeze({
   official: 'machines.reliability_official', observed: 'machines.reliability_observed',
   assumed: 'machines.reliability_assumed',
 });
+
+/**
+ * Whether a horizontally scrollable strip overflows, and towards which side it can still
+ * scroll. Fractional scroll positions (touch, smooth scrolling) are clamped to the reachable
+ * range; sub-pixel remainders count as settled, so a strip resting at an edge reports no
+ * phantom overflow. Non-finite measures read as an empty strip.
+ */
+export function ribbonOverflowState({ scrollLeft, scrollWidth, clientWidth } = {}) {
+  const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+  const maxScroll = Math.max(0, num(scrollWidth) - num(clientWidth));
+  const rawLeft = Number(scrollLeft);
+  const left = Number.isFinite(rawLeft) ? Math.min(Math.max(rawLeft, 0), maxScroll) : 0;
+  const eps = 0.5;
+  return {
+    canScrollLeft: left > eps,
+    canScrollRight: maxScroll - left > eps,
+    overflows: maxScroll > eps,
+  };
+}
+
+// The effective billing tier of one account: the owner's override wins, then the server's
+// effective tier, then its declared tier, then the detected one; a free-sounding plan name
+// counts as free, as in the header ribbon (`plan-metering.js`).
+const FREE_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;
+function subscriptionTier(account) {
+  if (!account) return 'paid';
+  if (isLocalAccount(account)) return 'local';
+  const declared = [account.billing_tier_override, account.effective_billing_tier,
+    account.billing_tier, account.detected_billing_tier]
+    .map((v) => String(v || '').trim().toLowerCase()).find((v) => v === 'free' || v === 'paid');
+  if (declared) return declared;
+  return FREE_PLAN_RE.test(String(account.plan || '').trim()) ? 'free' : 'paid';
+}
+
+/**
+ * The group an account sits in, aligned on the header ribbon: local, then free, then paid,
+ * then backup, then manual-only, suspended last. Suspension wins over every other mark, and
+ * manual-only over backup, as in `orderProvidersByImportance`.
+ */
+function subscriptionGroup(account) {
+  if (!account) return 2;
+  if (account.suspended === true) return 5;
+  if (account.manual_only === true) return 4;
+  if (account.backup === true) return 3;
+  return { local: 0, free: 1, paid: 2 }[subscriptionTier(account)];
+}
+
+/**
+ * Orders subscription accounts like the header ribbon (local -> free -> paid -> backup ->
+ * manual-only -> suspended last), then by canonical name, then by id. The sort is stable and
+ * the input is left untouched, so the Subscriptions summary table and its cards always read
+ * in the ribbon order.
+ */
+export function orderSubscriptionAccounts(accounts) {
+  const all = Array.isArray(accounts) ? accounts : [];
+  const byId = (a, b) => {
+    if (a?.id == null && b?.id == null) return 0;
+    if (a?.id == null) return 1;
+    if (b?.id == null) return -1;
+    const [x, y] = [a.id, b.id];
+    if (typeof x === 'number' && typeof y === 'number') return x - y;
+    return String(x).localeCompare(String(y));
+  };
+  return all
+    .map((account, index) => ({ account, index }))
+    .sort((p, q) => subscriptionGroup(p.account) - subscriptionGroup(q.account)
+      || canonicalAccountName(p.account, all).localeCompare(canonicalAccountName(q.account, all))
+      || byId(p.account, q.account)
+      || p.index - q.index)
+    .map(({ account }) => account);
+}
+
+/** Whether nothing measures this account and its tier is free: automatic choice then needs the explicit opt-in. */
+function isUnmeasuredFree(account) {
+  return !!account && !isLocalAccount(account) && subscriptionTier(account) === 'free'
+    && account.filling_known === false && (account.quotas || []).length === 0;
+}
+
+/**
+ * The single arbitration mode of an account: `suspended` when the owner suspended it,
+ * `manual` when automatic arbitration never picks it (manual-only, or a free account nothing
+ * measures without the automatic-selection opt-in), `auto` otherwise.
+ */
+export function accountArbitrationMode(account) {
+  if (!account || account.suspended === true) return !account ? 'manual' : 'suspended';
+  if (account.manual_only === true) return 'manual';
+  if (isUnmeasuredFree(account) && account.auto_pick !== true) return 'manual';
+  return 'auto';
+}
+
+/**
+ * The ordered steps that move an account to `targetMode` (`auto`, `manual` or `suspended`),
+ * each `{ kind: 'suspended' | 'manual_only' | 'auto_pick', body }` carrying the exact body
+ * its endpoint expects — no URL here, the caller maps each kind to its route. Blockers clear
+ * first (resume, unmark manual, then opt in), and an account already in the target mode needs
+ * no step. An unknown target asks for nothing.
+ */
+export function arbitrationModeSteps(account, targetMode) {
+  if (!account || !['auto', 'manual', 'suspended'].includes(targetMode)) return [];
+  if (accountArbitrationMode(account) === targetMode) return [];
+  const steps = [];
+  if (targetMode === 'suspended') return [{ kind: 'suspended', body: { suspended: true } }];
+  if (account.suspended === true) steps.push({ kind: 'suspended', body: { suspended: false } });
+  if (targetMode === 'manual') {
+    if (isUnmeasuredFree(account)) {
+      if (account.auto_pick === true) steps.push({ kind: 'auto_pick', body: { auto_pick: false } });
+    } else if (account.manual_only !== true) {
+      steps.push({ kind: 'manual_only', body: { manual_only: true } });
+    }
+    return steps;
+  }
+  // targetMode === 'auto': release every mark that keeps the account out of arbitration.
+  if (account.manual_only === true) steps.push({ kind: 'manual_only', body: { manual_only: false } });
+  if (isUnmeasuredFree(account) && account.auto_pick !== true) {
+    steps.push({ kind: 'auto_pick', body: { auto_pick: true } });
+  }
+  return steps;
+}
