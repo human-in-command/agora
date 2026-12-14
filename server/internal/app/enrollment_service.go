@@ -504,10 +504,8 @@ func (s *EnrollmentService) ExchangeToken(ctx context.Context, deviceCode string
 				if err := s.machines.RevokeActiveMachineTokens(txCtx, machine.ID, enr.DecidedBy, "replaced", now); err != nil {
 					return err
 				}
-				if hasApprovalRepo {
-					if _, err := approvalRepo.EndMachineSessions(txCtx, machine.ID, "token_revoked", now); err != nil {
-						return err
-					}
+				if _, err := s.machines.EndMachineSessions(txCtx, machine.ID, "token_revoked", now); err != nil {
+					return err
 				}
 			}
 		}
