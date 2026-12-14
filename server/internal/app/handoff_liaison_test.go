@@ -43,6 +43,7 @@ func TestCrossToolHandoffMovesTeamLiaisonPostgres(t *testing.T) {
 	h, err := orchRepo.CreateHandoff(ctx, domain.Handoff{
 		SessionID: sessAID, AgentID: agentAID, State: domain.HandoffStateLaunch,
 		RequesterKind: "human", RequesterHandle: "owner", OwnerUserID: &userID,
+		HandoffNote: "carry on",
 		RequestedAt: now, DueAt: &due, TriggerKind: "manual",
 	})
 	if err != nil {
