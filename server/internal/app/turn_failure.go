@@ -155,5 +155,8 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			"thread_id": tid, "message_id": mid, "event": event,
 		}, now)
 	}
+	if spawned {
+		s.recordFreeAccountFailureBackoff(ctx, actor.UserID, actor.MachineID, act, cause, nil, now)
+	}
 	return TurnFailureResult{Said: len(posted) > 0}, nil
 }

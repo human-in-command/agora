@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 )
 
 func extractAccountMachinesJSON(caps map[string]any) []map[string]any {
@@ -99,5 +100,55 @@ func buildQuotaReadableJSON(caps map[string]any, latestMeasured *time.Time, now 
 		"state":  qr.State,
 		"code":   code,
 		"reason": reason,
+	}
+}
+
+// enrichQuotaAccountEntry attaches active failure->retry_at backoff fields and
+// trailing 24h / 7d real consumption summaries onto a GET /api/v3/ui/quotas entry.
+func enrichQuotaAccountEntry(
+	entry map[string]any,
+	accountID int64,
+	provider string,
+	capsRaw []byte,
+	usageSummary ports.OwnerAccountUsageSummary,
+	now time.Time,
+) {
+	if active := domain.ActiveAccountBackoff(capsRaw, now); active != nil {
+		entry["retry_at"] = active.Until.UTC().Format(time.RFC3339Nano)
+		entry["retry_attempt"] = active.N
+		entry["retry_reason"] = nullableString(active.Reason)
+	} else {
+		entry["retry_at"] = nil
+		entry["retry_attempt"] = 0
+		entry["retry_reason"] = nil
+	}
+
+	var sum ports.AccountUsageSummary
+	if s, ok := usageSummary.ByAccount[accountID]; ok {
+		sum = s
+	} else if s, ok := usageSummary.ByProvider[strings.ToLower(strings.TrimSpace(provider))]; ok {
+		sum = s
+	}
+
+	entry["usage_24h"] = map[string]any{
+		"tokens":      sum.Last24h.Tokens,
+		"input":       sum.Last24h.Input,
+		"output":      sum.Last24h.Output,
+		"cache_read":  sum.Last24h.CacheRead,
+		"cache_write": sum.Last24h.CacheWrite,
+		"requests":    sum.Last24h.Requests,
+		"sessions":    sum.Last24h.Sessions,
+	}
+	daily := make([]int64, 7)
+	copy(daily, sum.Daily7d[:])
+	entry["usage_7d"] = map[string]any{
+		"tokens":      sum.Last7d.Tokens,
+		"input":       sum.Last7d.Input,
+		"output":      sum.Last7d.Output,
+		"cache_read":  sum.Last7d.CacheRead,
+		"cache_write": sum.Last7d.CacheWrite,
+		"requests":    sum.Last7d.Requests,
+		"sessions":    sum.Last7d.Sessions,
+		"daily":       daily,
 	}
 }

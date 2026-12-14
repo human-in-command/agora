@@ -19,7 +19,7 @@ type SessionLaunchMeta struct {
 }
 
 // UIUsageSnapshot aggregates the durable state required by the UI usage
-// endpoint.
+// endpoint for a [since, until) range.
 type UIUsageSnapshot struct {
 	RepoSlots      map[string]int
 	Sessions       []ports.UsageSessionRow
@@ -27,16 +27,18 @@ type UIUsageSnapshot struct {
 	Launches       map[int64]SessionLaunchMeta
 	ThreadSubjects map[int64]string
 	Samples        map[int64][]domain.UsageMinuteSample
+	MessageCounts  map[int64]ports.SessionMessageCounts
+	QuotaHistory   []domain.QuotaHistorySample
 	MeasuredSince  *time.Time
 }
 
 // GetUIUsageSnapshot loads repository colors, usage sessions, spawn metadata,
-// origin thread subjects, and minute-bucketed usage samples using best-effort
-// reads matching the legacy handler behavior.
+// origin thread subjects, minute-bucketed usage samples, non-system message
+// counts, and quota_history readings using best-effort reads.
 func (s *SessionService) GetUIUsageSnapshot(
 	ctx context.Context,
 	ownerUserID int64,
-	since time.Time,
+	since, until time.Time,
 	win domain.UsageWindow,
 ) (UIUsageSnapshot, error) {
 	snap := UIUsageSnapshot{
@@ -44,13 +46,14 @@ func (s *SessionService) GetUIUsageSnapshot(
 		Launches:       make(map[int64]SessionLaunchMeta),
 		ThreadSubjects: make(map[int64]string),
 		Samples:        make(map[int64][]domain.UsageMinuteSample),
+		MessageCounts:  make(map[int64]ports.SessionMessageCounts),
 	}
 
 	if rc, err := s.sessions.ListOwnerRepoColors(ctx, ownerUserID); err == nil && rc != nil {
 		snap.RepoSlots = rc
 	}
 
-	if rows, err := s.sessions.ListUsageSessions(ctx, ownerUserID, since); err == nil {
+	if rows, err := s.sessions.ListUsageSessions(ctx, ownerUserID, since, until); err == nil {
 		snap.Sessions = rows
 		snap.SessionIDs = make([]int64, 0, len(rows))
 		for _, r := range rows {
@@ -68,19 +71,49 @@ func (s *SessionService) GetUIUsageSnapshot(
 				}
 			}
 		}
+		if msgs, err := s.sessions.ListSessionMessageCounts(ctx, snap.SessionIDs, since, until); err == nil && msgs != nil {
+			snap.MessageCounts = msgs
+		}
+		if samples, err := s.sessions.ListUsageMinuteSamples(ctx, snap.SessionIDs, since, until, win.Step.Seconds(), int64(win.Bars()-1)); err == nil && samples != nil {
+			snap.Samples = samples
+		}
 	}
 
 	if oldest, err := s.sessions.GetOldestActivityMinute(ctx); err == nil {
 		snap.MeasuredSince = oldest
 	}
 
-	if len(snap.SessionIDs) > 0 {
-		if samples, err := s.sessions.ListUsageMinuteSamples(ctx, snap.SessionIDs, since, win.Step.Seconds(), int64(win.Bars()-1)); err == nil && samples != nil {
-			snap.Samples = samples
-		}
+	if qh, err := s.sessions.ListOwnerQuotaHistoryInRange(ctx, ownerUserID, since, until); err == nil {
+		snap.QuotaHistory = qh
 	}
 
 	return snap, nil
+}
+
+// GetOldestActivityMinute returns the earliest recorded activity minute (nil when empty).
+func (s *SessionService) GetOldestActivityMinute(ctx context.Context) *time.Time {
+	oldest, err := s.sessions.GetOldestActivityMinute(ctx)
+	if err != nil {
+		return nil
+	}
+	return oldest
+}
+
+// GetOwnerAccountUsageSummary loads trailing 24h and 7d real observed token
+// usage per tool account and provider for the Subscriptions screen and ribbon.
+func (s *SessionService) GetOwnerAccountUsageSummary(
+	ctx context.Context,
+	ownerUserID int64,
+	now time.Time,
+) ports.OwnerAccountUsageSummary {
+	sum, err := s.sessions.ListOwnerAccountUsageSummary(ctx, ownerUserID, now)
+	if err != nil {
+		return ports.OwnerAccountUsageSummary{
+			ByAccount:  make(map[int64]ports.AccountUsageSummary),
+			ByProvider: make(map[string]ports.AccountUsageSummary),
+		}
+	}
+	return sum
 }
 
 func parseUsageSpawnLaunches(actions []ports.SessionSpawnActionRow) (map[int64]SessionLaunchMeta, []int64) {

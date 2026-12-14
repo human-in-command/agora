@@ -24,10 +24,17 @@ type sessionUsageStubRepo struct {
 	oldestErr       error
 	samples         map[int64][]domain.UsageMinuteSample
 	samplesErr      error
+	msgCounts       map[int64]ports.SessionMessageCounts
+	msgCountsErr    error
+	quotaHistory    []domain.QuotaHistorySample
+	quotaHistoryErr error
+	accountSummary  ports.OwnerAccountUsageSummary
+	summaryErr      error
 
-	spawnCalled   bool
-	threadsCalled bool
-	samplesCalled bool
+	spawnCalled     bool
+	threadsCalled   bool
+	samplesCalled   bool
+	msgCountsCalled bool
 }
 
 func (r *sessionUsageStubRepo) ListOwnerRepoColors(context.Context, int64) (map[string]int, error) {
@@ -37,7 +44,7 @@ func (r *sessionUsageStubRepo) ListOwnerRepoColors(context.Context, int64) (map[
 	return r.repoColors, nil
 }
 
-func (r *sessionUsageStubRepo) ListUsageSessions(context.Context, int64, time.Time) ([]ports.UsageSessionRow, error) {
+func (r *sessionUsageStubRepo) ListUsageSessions(context.Context, int64, time.Time, time.Time) ([]ports.UsageSessionRow, error) {
 	if r.sessionsErr != nil {
 		return nil, r.sessionsErr
 	}
@@ -67,12 +74,34 @@ func (r *sessionUsageStubRepo) GetOldestActivityMinute(context.Context) (*time.T
 	return r.oldestMinute, nil
 }
 
-func (r *sessionUsageStubRepo) ListUsageMinuteSamples(context.Context, []int64, time.Time, float64, int64) (map[int64][]domain.UsageMinuteSample, error) {
+func (r *sessionUsageStubRepo) ListUsageMinuteSamples(context.Context, []int64, time.Time, time.Time, float64, int64) (map[int64][]domain.UsageMinuteSample, error) {
 	r.samplesCalled = true
 	if r.samplesErr != nil {
 		return nil, r.samplesErr
 	}
 	return r.samples, nil
+}
+
+func (r *sessionUsageStubRepo) ListSessionMessageCounts(context.Context, []int64, time.Time, time.Time) (map[int64]ports.SessionMessageCounts, error) {
+	r.msgCountsCalled = true
+	if r.msgCountsErr != nil {
+		return nil, r.msgCountsErr
+	}
+	return r.msgCounts, nil
+}
+
+func (r *sessionUsageStubRepo) ListOwnerQuotaHistoryInRange(context.Context, int64, time.Time, time.Time) ([]domain.QuotaHistorySample, error) {
+	if r.quotaHistoryErr != nil {
+		return nil, r.quotaHistoryErr
+	}
+	return r.quotaHistory, nil
+}
+
+func (r *sessionUsageStubRepo) ListOwnerAccountUsageSummary(context.Context, int64, time.Time) (ports.OwnerAccountUsageSummary, error) {
+	if r.summaryErr != nil {
+		return ports.OwnerAccountUsageSummary{}, r.summaryErr
+	}
+	return r.accountSummary, nil
 }
 
 func TestGetUIUsageSnapshotEmptySessionsSkipsSecondaryReads(t *testing.T) {
@@ -82,26 +111,29 @@ func TestGetUIUsageSnapshotEmptySessionsSkipsSecondaryReads(t *testing.T) {
 	svc := NewSessionService(nil, repo, nil, nil, "test")
 
 	since := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	until := since.Add(24 * time.Hour)
 	win := domain.ParseUsageWindow("24h")
-	snap, err := svc.GetUIUsageSnapshot(context.Background(), 7, since, win)
+	snap, err := svc.GetUIUsageSnapshot(context.Background(), 7, since, until, win)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if len(snap.Sessions) != 0 || len(snap.SessionIDs) != 0 {
 		t.Fatalf("expected empty sessions, got %+v", snap)
 	}
-	if repo.spawnCalled || repo.threadsCalled || repo.samplesCalled {
-		t.Fatalf("expected spawn, thread, and sample queries to be skipped when no sessions")
+	if repo.spawnCalled || repo.threadsCalled || repo.samplesCalled || repo.msgCountsCalled {
+		t.Fatalf("expected spawn, thread, message count, and sample queries to be skipped when no sessions")
 	}
 	if snap.MeasuredSince == nil || !snap.MeasuredSince.Equal(oldest) {
 		t.Fatalf("expected MeasuredSince=%v, got %v", oldest, snap.MeasuredSince)
 	}
 }
 
-func TestGetUIUsageSnapshotParsesSpawnActionsAndLoadsSubjects(t *testing.T) {
+func TestGetUIUsageSnapshotParsesSpawnActionsMessagesAndQuotaHistory(t *testing.T) {
 	t.Parallel()
 	tid := int64(42)
 	oldest := time.Date(2026, 12, 10, 8, 0, 0, 0, time.UTC)
+	since := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	until := since.Add(24 * time.Hour)
 	repo := &sessionUsageStubRepo{
 		repoColors: map[string]int{"agora": 2},
 		sessions: []ports.UsageSessionRow{
@@ -118,11 +150,17 @@ func TestGetUIUsageSnapshotParsesSpawnActionsAndLoadsSubjects(t *testing.T) {
 		samples: map[int64][]domain.UsageMinuteSample{
 			101: {{Bar: 1, Input: 100, Output: 50, Requests: 2}},
 		},
+		msgCounts: map[int64]ports.SessionMessageCounts{
+			101: {InWindow: 3, Total: 12},
+		},
+		quotaHistory: []domain.QuotaHistorySample{
+			{ToolAccountID: 1, Provider: "google", Scope: "gemini", Window: "week", Utilization: 30, MeasuredAt: since},
+			{ToolAccountID: 1, Provider: "google", Scope: "gemini", Window: "week", Utilization: 40, MeasuredAt: until},
+		},
 	}
 	svc := NewSessionService(nil, repo, nil, nil, "test")
 
-	since := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
-	snap, err := svc.GetUIUsageSnapshot(context.Background(), 7, since, domain.ParseUsageWindow("24h"))
+	snap, err := svc.GetUIUsageSnapshot(context.Background(), 7, since, until, domain.ParseUsageWindow("24h"))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -144,6 +182,12 @@ func TestGetUIUsageSnapshotParsesSpawnActionsAndLoadsSubjects(t *testing.T) {
 	if len(snap.Samples[101]) != 1 {
 		t.Fatalf("expected 1 sample for session 101, got %v", snap.Samples)
 	}
+	if snap.MessageCounts[101].InWindow != 3 || snap.MessageCounts[101].Total != 12 {
+		t.Fatalf("unexpected message counts: %+v", snap.MessageCounts)
+	}
+	if len(snap.QuotaHistory) != 2 {
+		t.Fatalf("expected 2 quota history samples, got %d", len(snap.QuotaHistory))
+	}
 }
 
 func TestGetUIUsageSnapshotBestEffortSecondaryErrors(t *testing.T) {
@@ -156,17 +200,25 @@ func TestGetUIUsageSnapshotBestEffortSecondaryErrors(t *testing.T) {
 		subjectsErr:     boom,
 		oldestErr:       boom,
 		samplesErr:      boom,
+		msgCountsErr:    boom,
+		quotaHistoryErr: boom,
+		summaryErr:      boom,
 	}
 	svc := NewSessionService(nil, repo, nil, nil, "test")
 
-	snap, err := svc.GetUIUsageSnapshot(context.Background(), 7, time.Now().UTC(), domain.ParseUsageWindow("24h"))
+	now := time.Now().UTC()
+	snap, err := svc.GetUIUsageSnapshot(context.Background(), 7, now.Add(-24*time.Hour), now, domain.ParseUsageWindow("24h"))
 	if err != nil {
 		t.Fatalf("expected best-effort nil error, got %v", err)
 	}
-	if len(snap.Sessions) != 1 || snap.RepoSlots == nil || snap.Launches == nil || snap.ThreadSubjects == nil || snap.Samples == nil {
+	if len(snap.Sessions) != 1 || snap.RepoSlots == nil || snap.Launches == nil || snap.ThreadSubjects == nil || snap.Samples == nil || snap.MessageCounts == nil {
 		t.Fatalf("expected initialized maps and session row, got %+v", snap)
 	}
 	if snap.MeasuredSince != nil {
 		t.Fatalf("expected nil MeasuredSince on error, got %v", snap.MeasuredSince)
+	}
+	sum := svc.GetOwnerAccountUsageSummary(context.Background(), 7, now)
+	if sum.ByAccount == nil || sum.ByProvider == nil {
+		t.Fatalf("expected initialized empty summary maps on error, got %+v", sum)
 	}
 }

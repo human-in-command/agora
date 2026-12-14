@@ -38,13 +38,16 @@ func (r *SessionRepo) ListOwnerRepoColors(ctx context.Context, ownerUserID int64
 }
 
 // ListUsageSessions returns non-human sessions owned by ownerUserID that are
-// either still open or have activity minutes at or after since.
-func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, since time.Time) ([]ports.UsageSessionRow, error) {
+// either still open before until or have activity minutes in [since, until).
+func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, since, until time.Time) ([]ports.UsageSessionRow, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
 		SELECT s.id, COALESCE(s.role, ''), a.name, a.agent_type, m.name,
 		       COALESCE(NULLIF(a.repo, ''), '?'),
 		       COALESCE(NULLIF(s.adapter, ''), a.agent_type),
+		       s.tool_account_id,
+		       COALESCE(ta.provider, ''),
+		       COALESCE(NULLIF(ta.billing_tier_override, ''), COALESCE(ta.billing_tier, '')),
 		       s.model, s.reasoning, s.started_at, s.ended_at,
 		       sm.context_used, sm.context_max,
 		       COALESCE(SUM(am.input_tokens), 0),
@@ -55,13 +58,14 @@ func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, 
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
 		LEFT JOIN session_metrics sm ON sm.session_id = s.id
-		LEFT JOIN activity_minutes am ON am.session_id = s.id AND am.minute >= $2
+		LEFT JOIN activity_minutes am ON am.session_id = s.id AND am.minute >= $2 AND am.minute < $3
 		WHERE m.owner_user_id = $1
 		  AND a.agent_type NOT IN ('human', 'humain')
-		  AND (s.ended_at IS NULL OR am.session_id IS NOT NULL)
-		GROUP BY s.id, a.id, m.id, sm.context_used, sm.context_max
-	`, ownerUserID, since)
+		  AND ((s.ended_at IS NULL AND s.started_at < $3) OR am.session_id IS NOT NULL)
+		GROUP BY s.id, a.id, m.id, ta.id, sm.context_used, sm.context_max
+	`, ownerUserID, since, until)
 	if err != nil {
 		return nil, fmt.Errorf("list usage sessions: %w", err)
 	}
@@ -72,6 +76,7 @@ func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, 
 		var row ports.UsageSessionRow
 		if err := rows.Scan(
 			&row.ID, &row.Role, &row.Agent, &row.AgentType, &row.Machine, &row.Repo, &row.Adapter,
+			&row.ToolAccountID, &row.AccountProvider, &row.BillingTier,
 			&row.Model, &row.Reasoning, &row.StartedAt, &row.EndedAt,
 			&row.ContextUsed, &row.ContextMax,
 			&row.InTok, &row.OutTok, &row.CRTok, &row.CWTok, &row.Requests,
@@ -160,11 +165,11 @@ func (r *SessionRepo) GetOldestActivityMinute(ctx context.Context) (*time.Time, 
 }
 
 // ListUsageMinuteSamples aggregates token and request counters per (session, bar, reasoning)
-// bucket starting at since.
+// bucket inside [since, until).
 func (r *SessionRepo) ListUsageMinuteSamples(
 	ctx context.Context,
 	sessionIDs []int64,
-	since time.Time,
+	since, until time.Time,
 	stepSeconds float64,
 	maxBar int64,
 ) (map[int64][]domain.UsageMinuteSample, error) {
@@ -174,18 +179,19 @@ func (r *SessionRepo) ListUsageMinuteSamples(
 	}
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
-		SELECT session_id, LEAST(FLOOR(EXTRACT(EPOCH FROM minute - $2) / $3)::bigint, $4) AS bar,
+		SELECT session_id,
+		       LEAST(GREATEST(FLOOR(EXTRACT(EPOCH FROM minute - $2) / $4)::bigint, 0), $5) AS bar,
 		       COALESCE(reasoning, ''),
 		       SUM(input_tokens)::bigint, SUM(output_tokens)::bigint,
 		       SUM(cache_read_tokens)::bigint, SUM(cache_write_tokens)::bigint,
 		       SUM(requests)::bigint
 		FROM activity_minutes
-		WHERE minute >= $2 AND session_id = ANY($1::bigint[])
+		WHERE minute >= $2 AND minute < $3 AND session_id = ANY($1::bigint[])
 		GROUP BY session_id, bar, COALESCE(reasoning, '')
 		HAVING SUM(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens) > 0
 		    OR SUM(requests) > 0
 		ORDER BY session_id, bar, COALESCE(reasoning, '')
-	`, sessionIDs, since, stepSeconds, maxBar)
+	`, sessionIDs, since, until, stepSeconds, maxBar)
 	if err != nil {
 		return nil, fmt.Errorf("list usage minute samples: %w", err)
 	}
@@ -203,4 +209,246 @@ func (r *SessionRepo) ListUsageMinuteSamples(
 		return nil, fmt.Errorf("iterate usage minute samples: %w", err)
 	}
 	return out, nil
+}
+
+// ListSessionMessageCounts returns non-system message counts per session within
+// [since, until) and over the session's lifetime.
+func (r *SessionRepo) ListSessionMessageCounts(
+	ctx context.Context,
+	sessionIDs []int64,
+	since, until time.Time,
+) (map[int64]ports.SessionMessageCounts, error) {
+	out := make(map[int64]ports.SessionMessageCounts, len(sessionIDs))
+	if len(sessionIDs) == 0 {
+		return out, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT author_session,
+		       COUNT(*) FILTER (WHERE created_at >= $2 AND created_at < $3)::bigint,
+		       COUNT(*)::bigint
+		FROM messages
+		WHERE author_session = ANY($1::bigint[])
+		  AND kind <> 'system'
+		  AND deleted_at IS NULL
+		GROUP BY author_session
+	`, sessionIDs, since, until)
+	if err != nil {
+		return nil, fmt.Errorf("list session message counts: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var sid int64
+		var c ports.SessionMessageCounts
+		if err := rows.Scan(&sid, &c.InWindow, &c.Total); err != nil {
+			return nil, fmt.Errorf("scan session message count: %w", err)
+		}
+		out[sid] = c
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate session message counts: %w", err)
+	}
+	return out, nil
+}
+
+// ListOwnerQuotaHistoryInRange returns chronological quota_history readings for
+// ownerUserID within [since, until].
+func (r *SessionRepo) ListOwnerQuotaHistoryInRange(
+	ctx context.Context,
+	ownerUserID int64,
+	since, until time.Time,
+) ([]domain.QuotaHistorySample, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT qh.tool_account_id, ta.provider, qh.scope, qh.window_name,
+		       qh.utilization, qh.resets_at, qh.measured_at
+		FROM quota_history qh
+		JOIN tool_accounts ta ON ta.id = qh.tool_account_id
+		WHERE qh.owner_user_id = $1
+		  AND qh.measured_at >= $2
+		  AND qh.measured_at <= $3
+		  AND qh.utilization IS NOT NULL
+		ORDER BY qh.measured_at ASC, qh.id ASC
+	`, ownerUserID, since, until)
+	if err != nil {
+		return nil, fmt.Errorf("list owner quota history in range: %w", err)
+	}
+	defer rows.Close()
+
+	var out []domain.QuotaHistorySample
+	for rows.Next() {
+		var s domain.QuotaHistorySample
+		if err := rows.Scan(&s.ToolAccountID, &s.Provider, &s.Scope, &s.Window, &s.Utilization, &s.ResetsAt, &s.MeasuredAt); err != nil {
+			return nil, fmt.Errorf("scan quota history sample: %w", err)
+		}
+		out = append(out, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate owner quota history in range: %w", err)
+	}
+	return out, nil
+}
+
+// ListOwnerAccountUsageSummary aggregates real observed token/request/session
+// consumption over the trailing 24h and 7d (plus 7 daily buckets) per account
+// and per resolved provider.
+func (r *SessionRepo) ListOwnerAccountUsageSummary(
+	ctx context.Context,
+	ownerUserID int64,
+	now time.Time,
+) (ports.OwnerAccountUsageSummary, error) {
+	res := ports.OwnerAccountUsageSummary{
+		ByAccount:  make(map[int64]ports.AccountUsageSummary),
+		ByProvider: make(map[string]ports.AccountUsageSummary),
+	}
+	since7d := now.UTC().Add(-7 * 24 * time.Hour)
+	since24h := now.UTC().Add(-24 * time.Hour)
+
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT s.tool_account_id,
+		       COALESCE(ta.provider, ''),
+		       COALESCE(s.model, ''),
+		       a.agent_type,
+		       COALESCE(NULLIF(s.adapter, ''), a.agent_type),
+		       LEAST(GREATEST(FLOOR(EXTRACT(EPOCH FROM am.minute - $2) / 86400.0)::int, 0), 6) AS day_idx,
+		       am.minute >= $3 AS is_24h,
+		       s.id,
+		       SUM(am.input_tokens)::bigint,
+		       SUM(am.output_tokens)::bigint,
+		       SUM(am.cache_read_tokens)::bigint,
+		       SUM(am.cache_write_tokens)::bigint,
+		       SUM(am.requests)::bigint
+		FROM activity_minutes am
+		JOIN sessions s ON s.id = am.session_id
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
+		WHERE m.owner_user_id = $1
+		  AND a.agent_type NOT IN ('human', 'humain')
+		  AND am.minute >= $2
+		  AND am.minute <= $4
+		GROUP BY s.tool_account_id, ta.provider, s.model, a.agent_type, s.adapter, day_idx, is_24h, s.id
+	`, ownerUserID, since7d, since24h, now.UTC())
+	if err != nil {
+		return res, fmt.Errorf("list owner account usage summary: %w", err)
+	}
+	defer rows.Close()
+
+	acc := newAccountUsageAccumulator()
+	for rows.Next() {
+		var row accountUsageRow
+		if err := rows.Scan(
+			&row.accID, &row.accProv, &row.model, &row.agType, &row.adapter,
+			&row.dayIdx, &row.is24h, &row.sid,
+			&row.inTok, &row.outTok, &row.crTok, &row.cwTok, &row.reqs,
+		); err != nil {
+			return res, fmt.Errorf("scan account usage summary: %w", err)
+		}
+		acc.add(&res, row)
+	}
+	if err := rows.Err(); err != nil {
+		return res, fmt.Errorf("iterate account usage summary: %w", err)
+	}
+	acc.finalize(&res)
+	return res, nil
+}
+
+type accountUsageRow struct {
+	accID                            *int64
+	accProv, model, agType, adapter  string
+	dayIdx                           int
+	is24h                            bool
+	sid, inTok, outTok, crTok, cwTok int64
+	reqs                             int64
+}
+
+type accountUsageAccumulator struct {
+	accSess24  map[int64]map[int64]struct{}
+	accSess7d  map[int64]map[int64]struct{}
+	provSess24 map[string]map[int64]struct{}
+	provSess7d map[string]map[int64]struct{}
+}
+
+func newAccountUsageAccumulator() *accountUsageAccumulator {
+	return &accountUsageAccumulator{
+		accSess24:  make(map[int64]map[int64]struct{}),
+		accSess7d:  make(map[int64]map[int64]struct{}),
+		provSess24: make(map[string]map[int64]struct{}),
+		provSess7d: make(map[string]map[int64]struct{}),
+	}
+}
+
+func (a *accountUsageAccumulator) add(res *ports.OwnerAccountUsageSummary, row accountUsageRow) {
+	tok := row.inTok + row.outTok + row.crTok + row.cwTok
+	if row.accID != nil && *row.accID > 0 {
+		id := *row.accID
+		sum := res.ByAccount[id]
+		applyAccountUsageRow(&sum, row, tok)
+		markSessionSet(a.accSess7d, id, row.sid)
+		if row.is24h {
+			markSessionSet(a.accSess24, id, row.sid)
+		}
+		res.ByAccount[id] = sum
+	}
+	if prov := domain.ResolveUsageSessionProvider(row.accProv, row.model, row.agType, row.adapter); prov != "" {
+		sum := res.ByProvider[prov]
+		applyAccountUsageRow(&sum, row, tok)
+		markSessionSetStr(a.provSess7d, prov, row.sid)
+		if row.is24h {
+			markSessionSetStr(a.provSess24, prov, row.sid)
+		}
+		res.ByProvider[prov] = sum
+	}
+}
+
+func (a *accountUsageAccumulator) finalize(res *ports.OwnerAccountUsageSummary) {
+	for id, sum := range res.ByAccount {
+		sum.Last7d.Sessions = int64(len(a.accSess7d[id]))
+		sum.Last24h.Sessions = int64(len(a.accSess24[id]))
+		res.ByAccount[id] = sum
+	}
+	for prov, sum := range res.ByProvider {
+		sum.Last7d.Sessions = int64(len(a.provSess7d[prov]))
+		sum.Last24h.Sessions = int64(len(a.provSess24[prov]))
+		res.ByProvider[prov] = sum
+	}
+}
+
+func applyAccountUsageRow(sum *ports.AccountUsageSummary, row accountUsageRow, tok int64) {
+	addAccountBucket(&sum.Last7d, tok, row.inTok, row.outTok, row.crTok, row.cwTok, row.reqs)
+	if row.dayIdx >= 0 && row.dayIdx < 7 {
+		sum.Daily7d[row.dayIdx] += tok
+	}
+	if row.is24h {
+		addAccountBucket(&sum.Last24h, tok, row.inTok, row.outTok, row.crTok, row.cwTok, row.reqs)
+	}
+}
+
+func addAccountBucket(b *ports.AccountUsageBucket, tok, inTok, outTok, crTok, cwTok, reqs int64) {
+	b.Tokens += tok
+	b.Input += inTok
+	b.Output += outTok
+	b.CacheRead += crTok
+	b.CacheWrite += cwTok
+	b.Requests += reqs
+}
+
+func markSessionSet(m map[int64]map[int64]struct{}, key, sid int64) {
+	s, ok := m[key]
+	if !ok {
+		s = make(map[int64]struct{})
+		m[key] = s
+	}
+	s[sid] = struct{}{}
+}
+
+func markSessionSetStr(m map[string]map[int64]struct{}, key string, sid int64) {
+	s, ok := m[key]
+	if !ok {
+		s = make(map[int64]struct{})
+		m[key] = s
+	}
+	s[sid] = struct{}{}
 }

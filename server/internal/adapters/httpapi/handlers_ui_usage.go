@@ -10,6 +10,7 @@ import (
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/shared/apiv3"
 )
 
 const maxUsageGroups = 12
@@ -48,9 +49,11 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := rt.deps.Clock.Now().UTC()
-	win := domain.ParseUsageWindow(strings.TrimSpace(r.URL.Query().Get("window")))
-	// Whole minutes, the current one included: the window's bars end now.
-	since := now.Truncate(time.Minute).Add(time.Minute - win.Span)
+	since, until, win, customRange, err := rt.resolveUsageRange(r, now)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 
 	acc := usageAccumulation{
 		sessionsOut: make([]map[string]any, 0),
@@ -62,10 +65,11 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 	}
 	repoSlots := make(map[string]int)
 	threadSubjects := make(map[int64]string)
+	quotaDeltas := make(map[string]domain.AccountQuotaDelta)
 	var measuredSince *time.Time
 
 	if rt.deps.DB != nil && rt.deps.Sessions != nil {
-		if snap, err := rt.deps.Sessions.GetUIUsageSnapshot(r.Context(), actor.UserID, since, win); err == nil {
+		if snap, err := rt.deps.Sessions.GetUIUsageSnapshot(r.Context(), actor.UserID, since, until, win); err == nil {
 			repoSlots = snap.RepoSlots
 			threadSubjects = snap.ThreadSubjects
 			measuredSince = snap.MeasuredSince
@@ -74,7 +78,9 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 
 			rawList := filterUsageSessionsBySpace(snap.Sessions, sessionSpaces, contextMode)
 			sortUsageSessions(rawList)
-			accumulateUsageSessions(rawList, snap, sessionSpaces, levelOverrides, &acc)
+			quotaShares, byProv := computeUsageQuotaShares(rawList, snap, levelOverrides)
+			quotaDeltas = byProv
+			accumulateUsageSessions(rawList, snap, sessionSpaces, levelOverrides, quotaShares, &acc)
 		}
 	}
 
@@ -90,20 +96,137 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			"cache_read":  acc.sumCR,
 			"cache_write": acc.sumCW,
 		},
-		"sessions":     acc.sessionsOut,
-		"repositories": buildUsageNamedGroups(acc.repoAgg, repoSlots, true, maxUsageGroups),
-		"threads":      buildUsageThreadGroups(acc.threadAgg, threadSubjects, maxUsageGroups),
-		"models":       buildUsageModelGroups(acc.modelInputs, maxUsageGroups),
-		"launchers":    buildUsageNamedGroups(acc.launcherAgg, nil, false, maxUsageGroups),
-		"now":          now.Format(time.RFC3339Nano),
-		"window":       win.Name,
-		"since":        since.Format(time.RFC3339Nano),
-		// The grid of every session's `bars`, and the oldest minute still kept: before it
-		// nothing is known, which is not the same as nothing used.
+		"sessions":       acc.sessionsOut,
+		"repositories":   buildUsageNamedGroups(acc.repoAgg, repoSlots, true, maxUsageGroups),
+		"threads":        buildUsageThreadGroups(acc.threadAgg, threadSubjects, maxUsageGroups),
+		"models":         buildUsageModelGroups(acc.modelInputs, maxUsageGroups),
+		"launchers":      buildUsageNamedGroups(acc.launcherAgg, nil, false, maxUsageGroups),
+		"quota_deltas":   quotaDeltas,
+		"now":            now.Format(time.RFC3339Nano),
+		"window":         win.Name,
+		"since":          since.Format(time.RFC3339Nano),
+		"until":          until.Format(time.RFC3339Nano),
+		"custom_range":   customRange,
 		"step_s":         int(win.Step.Seconds()),
 		"bar_count":      win.Bars(),
 		"measured_since": formatTimePtr(measuredSince),
 	})
+}
+
+func (rt *Router) resolveUsageRange(r *http.Request, now time.Time) (since, until time.Time, win domain.UsageWindow, custom bool, err error) {
+	q := r.URL.Query()
+	rawFrom := strings.TrimSpace(q.Get("from"))
+	rawTo := strings.TrimSpace(q.Get("to"))
+	if rawFrom != "" {
+		fromTime, parseErr := parseRFC3339Param(rawFrom)
+		if parseErr != nil {
+			return time.Time{}, time.Time{}, domain.UsageWindow{}, false, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"Invalid 'from' timestamp.",
+				"Pass an RFC3339 timestamp such as 2026-12-13T22:00:00Z.",
+				apiv3.FieldProblem{Name: "from", Problem: "invalid RFC3339 timestamp"},
+			)
+		}
+		toTime := now.Truncate(time.Minute).Add(time.Minute)
+		if rawTo != "" {
+			parsedTo, toErr := parseRFC3339Param(rawTo)
+			if toErr != nil {
+				return time.Time{}, time.Time{}, domain.UsageWindow{}, false, domain.InvalidInput(
+					apiv3.CodeInvalidField,
+					"Invalid 'to' timestamp.",
+					"Pass an RFC3339 timestamp such as 2026-12-14T10:00:00Z.",
+					apiv3.FieldProblem{Name: "to", Problem: "invalid RFC3339 timestamp"},
+				)
+			}
+			toTime = parsedTo
+		}
+		if !fromTime.Before(toTime) {
+			return time.Time{}, time.Time{}, domain.UsageWindow{}, false, domain.InvalidInput(
+				apiv3.CodeInvalidField,
+				"'from' must precede 'to'.",
+				"Adjust the start and end dates so 'from' is earlier than 'to'.",
+				apiv3.FieldProblem{Name: "from", Problem: "must be before to"},
+			)
+		}
+		if toTime.Sub(fromTime) > domain.MaxCustomUsageSpan {
+			fromTime = toTime.Add(-domain.MaxCustomUsageSpan)
+		}
+		w := domain.BuildCustomUsageWindow("custom", fromTime, toTime)
+		return fromTime, toTime, w, true, nil
+	}
+
+	rawWin := strings.ToLower(strings.TrimSpace(q.Get("window")))
+	until = now.Truncate(time.Minute).Add(time.Minute)
+	if rawWin == "all" {
+		var oldest *time.Time
+		if rt.deps.DB != nil && rt.deps.Sessions != nil {
+			oldest = rt.deps.Sessions.GetOldestActivityMinute(r.Context())
+		}
+		since, win = domain.BuildAllUsageWindow(oldest, now)
+		return since, until, win, false, nil
+	}
+	win = domain.ParseUsageWindow(rawWin)
+	since = until.Add(-win.Span)
+	return since, until, win, false, nil
+}
+
+func parseRFC3339Param(raw string) (time.Time, error) {
+	if t, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+		return t.UTC(), nil
+	}
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return t.UTC(), nil
+}
+
+func computeUsageQuotaShares(
+	rawList []ports.UsageSessionRow,
+	snap app.UIUsageSnapshot,
+	levelOverrides []domain.UserLevelOverride,
+) (map[int64]float64, map[string]domain.AccountQuotaDelta) {
+	deltas := domain.ComputeAccountQuotaDeltas(snap.QuotaHistory)
+	if len(deltas) == 0 {
+		return nil, map[string]domain.AccountQuotaDelta{}
+	}
+	inputs := make([]domain.SessionWeightInput, 0, len(rawList))
+	for _, r := range rawList {
+		modelStr := ""
+		if r.Model != nil {
+			modelStr = strings.TrimSpace(*r.Model)
+		}
+		lvl := resolveUsageSessionLevelOnly(r, snap, levelOverrides)
+		inputs = append(inputs, domain.SessionWeightInput{
+			SessionID:     r.ID,
+			ToolAccountID: r.ToolAccountID,
+			Provider:      domain.ResolveUsageSessionProvider(r.AccountProvider, modelStr, r.AgentType, r.Adapter),
+			Model:         modelStr,
+			Level:         lvl,
+			Input:         r.InTok,
+			Output:        r.OutTok,
+			CacheRead:     r.CRTok,
+			CacheWrite:    r.CWTok,
+		})
+	}
+	return domain.AttributeSessionQuotaShares(deltas, inputs)
+}
+
+func resolveUsageSessionLevelOnly(
+	r ports.UsageSessionRow,
+	snap app.UIUsageSnapshot,
+	levelOverrides []domain.UserLevelOverride,
+) string {
+	if li, ok := snap.Launches[r.ID]; ok {
+		if lvl := parseActionLaunchLevel(li.ParametersRaw); lvl != "" {
+			return lvl
+		}
+	}
+	rawReasoning := effortStringFromVal(r.Reasoning)
+	if v, ok := resolvedSessionLevelVal(r.Adapter, r.Model, rawReasoning, levelOverrides).(string); ok {
+		return v
+	}
+	return ""
 }
 
 func filterUsageSessionsBySpace(
@@ -116,8 +239,6 @@ func filterUsageSessionsBySpace(
 		copy(out, rows)
 		return out
 	}
-	// Space filter: sessions outside the selected space are absent from the rows
-	// and from every figure computed from them.
 	kept := make([]ports.UsageSessionRow, 0, len(rows))
 	for _, row := range rows {
 		if domain.SpaceSetVisible(sessionSpaces[row.ID], contextMode) {
@@ -171,6 +292,7 @@ func accumulateUsageSessions(
 	snap app.UIUsageSnapshot,
 	sessionSpaces map[int64]domain.SpaceSet,
 	levelOverrides []domain.UserLevelOverride,
+	quotaShares map[int64]float64,
 	acc *usageAccumulation,
 ) {
 	for _, r := range rawList {
@@ -207,35 +329,47 @@ func accumulateUsageSessions(
 			TotalRequests:    r.Requests,
 		})
 
+		var quotaShareVal any
+		if share, ok := quotaShares[r.ID]; ok {
+			quotaShareVal = share
+		}
+		msgCounts := snap.MessageCounts[r.ID]
+		provider := domain.ResolveUsageSessionProvider(r.AccountProvider, modelStr, r.AgentType, r.Adapter)
+
 		acc.sessionsOut = append(acc.sessionsOut, map[string]any{
-			"id":             r.ID,
-			"role":           nullableString(r.Role),
-			"agent":          r.Agent,
-			"machine":        r.Machine,
-			"repository":     r.Repo,
-			"spaces":         nonNilStrings(sessionSpaces[r.ID].Keys),
-			"all_spaces":     sessionSpaces[r.ID].AllSpaces,
-			"model":          r.Model,
-			"reasoning":      nullableString(sessReasoning),
-			"by_reasoning":   sessSlices,
-			"level":          levelVal,
-			"engine":         eng,
-			"provider":       usageProvider(r.AgentType, r.Adapter),
-			"launcher":       launcherVal,
-			"thread_id":      threadIDVal,
-			"thread_subject": threadSubjVal,
-			"tokens":         tok,
-			"input":          r.InTok,
-			"output":         r.OutTok,
-			"cache_read":     r.CRTok,
-			"cache_write":    r.CWTok,
-			"context_used":   r.ContextUsed,
-			"context_max":    r.ContextMax,
-			"requests":       r.Requests,
-			"open":           isOpen,
-			"started_at":     r.StartedAt.UTC().Format(time.RFC3339Nano),
-			"ended_at":       nullableTime(r.EndedAt),
-			"bars":           sessBars,
+			"id":              r.ID,
+			"role":            nullableString(r.Role),
+			"agent":           r.Agent,
+			"machine":         r.Machine,
+			"repository":      r.Repo,
+			"spaces":          nonNilStrings(sessionSpaces[r.ID].Keys),
+			"all_spaces":      sessionSpaces[r.ID].AllSpaces,
+			"model":           r.Model,
+			"reasoning":       nullableString(sessReasoning),
+			"by_reasoning":    sessSlices,
+			"level":           levelVal,
+			"engine":          eng,
+			"tool_account_id": r.ToolAccountID,
+			"provider":        provider,
+			"billing_tier":    nullableString(r.BillingTier),
+			"quota_share_pct": quotaShareVal,
+			"messages":        msgCounts.InWindow,
+			"messages_total":  msgCounts.Total,
+			"launcher":        launcherVal,
+			"thread_id":       threadIDVal,
+			"thread_subject":  threadSubjVal,
+			"tokens":          tok,
+			"input":           r.InTok,
+			"output":          r.OutTok,
+			"cache_read":      r.CRTok,
+			"cache_write":     r.CWTok,
+			"context_used":    r.ContextUsed,
+			"context_max":     r.ContextMax,
+			"requests":        r.Requests,
+			"open":            isOpen,
+			"started_at":      r.StartedAt.UTC().Format(time.RFC3339Nano),
+			"ended_at":        nullableTime(r.EndedAt),
+			"bars":            sessBars,
 		})
 	}
 }
@@ -358,12 +492,4 @@ func buildUsageModelGroups(modelInputs []domain.UsageSessionModelInput, limit in
 		})
 	}
 	return out
-}
-
-// usageProvider names whose plan a session draws on ("" when unknown).
-func usageProvider(agentType, adapter string) string {
-	if p := domain.ProviderOfTool(agentType); p != "" {
-		return p
-	}
-	return domain.ProviderOfTool(adapter)
 }
