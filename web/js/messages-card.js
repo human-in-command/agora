@@ -24,10 +24,9 @@ import { longPress, reactButton, reactionsRow } from './reactions.js';
 import { canReact } from './reactions-pure.js';
 import { secretEl } from './secret.js';
 import { getCurrentUser } from './state.js';
-import { isSummaryFlipEligible, shouldFlipOnKey, SUMMARY_FLIP_INTERACTIVE_SELECTOR } from './summary-flip-pure.js';
+import { isSummaryFlipEligible, shouldCollapseRestoreScroll, shouldFlipOnKey } from './summary-flip-pure.js';
+import { chevronDownIcon, chevronUpIcon, focusExpandIcon, openFocusSheet } from './summary-focus-sheet.js';
 import { recordImages } from './viewer.js';
-
-const NS_SVG = 'http://www.w3.org/2000/svg';
 
 function authorName(a) { return doSessionName(a); }
 function forName(p) { return doSessionName(p); }
@@ -113,26 +112,6 @@ function isPureChoiceReply(m, byId) {
   const optTexts = questionOptionTexts(parent);
   if (!optTexts) return false;
   return matchReplyOptions(m.content, optTexts).pure;
-}
-
-function flipIcon() {
-  const svg = document.createElementNS(NS_SVG, 'svg');
-  for (const [k, v] of [['viewBox', '0 0 16 16'], ['width', '14'], ['height', '14'],
-    ['aria-hidden', 'true'], ['class', 'ic-flip']]) svg.setAttribute(k, v);
-  for (const d of [
-    'M3 6.5A5 5 0 0 1 12.2 4.5',
-    'M12.5 2.5v2.5H10',
-    'M13 9.5A5 5 0 0 1 3.8 11.5',
-    'M3.5 13.5V11H6',
-  ]) {
-    const p = document.createElementNS(NS_SVG, 'path');
-    for (const [k, v] of [['d', d], ['fill', 'none'], ['stroke', 'currentColor'],
-      ['stroke-width', '1.4'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) {
-      p.setAttribute(k, v);
-    }
-    svg.appendChild(p);
-  }
-  return svg;
 }
 
 function pillDoc(m) {
@@ -333,93 +312,149 @@ export function createMessageCardRenderer({
 
   function summaryFlipEl(m, bodyText) {
     let expanded = summaryFlipStore.isExpanded(m.id);
-    let fullFace = null;
-    let animating = false;
+    let fullWrap = null;
+    const summaryText = m.summary.trim();
+
+    function launchFocus(triggerEl) {
+      const a = m.author;
+      const human = a && a.agent_type === HUMAN_TYPE;
+      const authorLabel = authorName(a);
+      const roleParts = !human && a ? [
+        a.session_role && a.session_role !== authorLabel ? a.session_role : null,
+        a.repo || null,
+      ].filter(Boolean) : [];
+      const roleLabel = roleParts.length ? roleParts.join(' · ') : null;
+      const timeLabel = m.created_at ? `${when(m.created_at)} · #${m.id}` : `#${m.id}`;
+      openFocusSheet({
+        message: m,
+        bodyText,
+        renderText,
+        renderLazyBlocks,
+        authorLabel,
+        roleLabel,
+        timeLabel,
+        canReply: actions.replyable(m),
+        onReply: () => actions.triggerQuickReply(m),
+        onQuote: (passage) => {
+          window.dispatchEvent(new CustomEvent('agora:citer', {
+            detail: { tid: m.thread_id, mid: m.id, message: m, passage },
+          }));
+        },
+        returnFocusEl: triggerEl || null,
+      });
+    }
+
+    const summaryToggleBtn = h('button', {
+      class: 'msg-summary-main',
+      type: 'button',
+      'aria-expanded': 'false',
+      'aria-label': tp('msg.summary_flip_open_aria'),
+    },
+    h('span', { class: 'msg-flip-badge', text: tp('msg.summary_label') }),
+    h('span', { class: 'msg-flip-cue' },
+      h('span', { text: tp('msg.summary_flip_open') }),
+      chevronDownIcon()));
+
+    const summaryFocusBtn = h('button', {
+      class: 'msg-focus-btn msg-summary-focus',
+      type: 'button',
+      title: tp('msg.focus_open_tip'),
+      'aria-label': tp('msg.focus_open_tip'),
+      onclick: (ev) => {
+        ev.stopPropagation();
+        launchFocus(summaryFocusBtn);
+      },
+    }, focusExpandIcon());
 
     const summaryFace = h('div', { class: 'msg-flip-face msg-flip-summary' },
-      h('div', { class: 'msg-flip-summary-head' },
-        h('span', { class: 'msg-flip-badge', text: tp('msg.summary_label') }),
-        h('span', { class: 'msg-flip-cue', 'aria-hidden': 'true' },
-          flipIcon(),
-          h('span', { text: tp('msg.summary_flip_open') }))),
-      h('div', { class: 'msg-flip-summary-text', text: m.summary.trim() }));
+      h('div', { class: 'msg-flip-summary-head' }, summaryToggleBtn, summaryFocusBtn),
+      h('div', { class: 'msg-flip-summary-text', text: summaryText }));
 
-    function buildFullFace() {
-      if (fullFace) return fullFace;
-      fullFace = h('div', { class: 'msg-flip-face msg-flip-full msg-body' },
-        renderText(bodyText),
-        h('div', { class: 'msg-flip-bar' },
-          h('button', {
-            class: 'msg-flip-cue',
-            type: 'button',
-            tabindex: '-1',
-          }, flipIcon(), h('span', { text: tp('msg.summary_flip_close') }))));
-      return fullFace;
+    function buildFullWrap() {
+      if (fullWrap) return fullWrap;
+      const barFocusBtn = h('button', {
+        class: 'msg-acc-btn msg-focus-btn',
+        type: 'button',
+        title: tp('msg.focus_open_tip'),
+        'aria-label': tp('msg.focus_open_tip'),
+        onclick: (ev) => {
+          ev.stopPropagation();
+          launchFocus(barFocusBtn);
+        },
+      }, focusExpandIcon(), h('span', { text: tp('msg.focus_btn') }));
+
+      const barCollapseBtn = h('button', {
+        class: 'msg-acc-btn msg-acc-collapse',
+        type: 'button',
+        title: tp('msg.summary_flip_close_aria'),
+        'aria-label': tp('msg.summary_flip_close_aria'),
+        onclick: (ev) => {
+          ev.stopPropagation();
+          collapseWithScroll();
+        },
+      }, h('span', { text: tp('msg.summary_flip_close') }), chevronUpIcon());
+
+      const stickyBar = h('div', { class: 'msg-acc-bar' },
+        h('span', { class: 'msg-acc-hint' },
+          h('span', { class: 'msg-flip-badge', text: tp('msg.summary_label') }),
+          h('span', { class: 'msg-acc-summary-one', text: summaryText, title: summaryText })),
+        h('span', { class: 'msg-acc-actions' }, barFocusBtn, barCollapseBtn));
+
+      const fullFace = h('div', { class: 'msg-flip-face msg-flip-full msg-body' },
+        renderText(bodyText));
+
+      fullWrap = h('div', { class: 'msg-acc-open' }, stickyBar, fullFace);
+      return fullWrap;
     }
 
     const flipEl = h('div', {
       class: 'msg-flip ' + (expanded ? 'is-full' : 'is-summary'),
-      role: 'button',
-      tabindex: '0',
       'aria-expanded': String(expanded),
-      'aria-label': tp(expanded ? 'msg.summary_flip_close_aria' : 'msg.summary_flip_open_aria'),
-    }, expanded ? buildFullFace() : summaryFace);
+    }, expanded ? buildFullWrap() : summaryFace);
 
-    function applyFace(isFull) {
-      flipEl.classList.toggle('is-full', isFull);
-      flipEl.classList.toggle('is-summary', !isFull);
-      flipEl.setAttribute('aria-expanded', String(isFull));
-      flipEl.setAttribute('aria-label', tp(isFull ? 'msg.summary_flip_close_aria' : 'msg.summary_flip_open_aria'));
-      flipEl.replaceChildren(isFull ? buildFullFace() : summaryFace);
-      if (isFull) renderLazyBlocks(flipEl);
+    function setExpandedState(next) {
+      if (expanded === next) return;
+      expanded = summaryFlipStore.setExpanded(m.id, next);
+      flipEl.classList.toggle('is-full', expanded);
+      flipEl.classList.toggle('is-summary', !expanded);
+      flipEl.setAttribute('aria-expanded', String(expanded));
+      flipEl.replaceChildren(expanded ? buildFullWrap() : summaryFace);
+      if (expanded) renderLazyBlocks(flipEl);
     }
 
-    function flip() {
-      if (animating) return;
-      const next = summaryFlipStore.toggle(m.id);
-      expanded = next;
-      const reduced = typeof window !== 'undefined'
-        && typeof window.matchMedia === 'function'
-        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (reduced) { applyFace(next); return; }
-      animating = true;
-      const dir = next ? 'to-full' : 'to-summary';
-      flipEl.classList.add('flipping-out', dir);
-      let outDone = false;
-      const finishOut = () => {
-        if (outDone) return;
-        outDone = true;
-        flipEl.removeEventListener('animationend', finishOut);
-        flipEl.classList.remove('flipping-out');
-        applyFace(next);
-        flipEl.classList.add('flipping-in');
-        let inDone = false;
-        const finishIn = () => {
-          if (inDone) return;
-          inDone = true;
-          flipEl.removeEventListener('animationend', finishIn);
-          flipEl.classList.remove('flipping-in', dir);
-          animating = false;
-        };
-        flipEl.addEventListener('animationend', finishIn, { once: true });
-        setTimeout(finishIn, 180);
-      };
-      flipEl.addEventListener('animationend', finishOut, { once: true });
-      setTimeout(finishOut, 140);
+    function collapseWithScroll() {
+      const anchor = flipEl.closest ? (flipEl.closest('.msg') || flipEl) : flipEl;
+      const stream = flipEl.closest ? flipEl.closest('.thread-stream') : null;
+      const cardTop = typeof anchor.getBoundingClientRect === 'function'
+        ? anchor.getBoundingClientRect().top : null;
+      const containerTop = stream && typeof stream.getBoundingClientRect === 'function'
+        ? stream.getBoundingClientRect().top : 0;
+      const needsScroll = shouldCollapseRestoreScroll(cardTop, containerTop);
+      setExpandedState(false);
+      if (needsScroll && typeof anchor.scrollIntoView === 'function') {
+        const reduced = typeof window !== 'undefined'
+          && typeof window.matchMedia === 'function'
+          && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        anchor.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+      }
+      if (typeof summaryToggleBtn.focus === 'function') {
+        summaryToggleBtn.focus({ preventScroll: true });
+      }
     }
 
+    // Only the collapsed summary card opens on click; the expanded body is NEVER a click trap.
     flipEl.addEventListener('click', (ev) => {
-      if (typeof window !== 'undefined' && window.getSelection && window.getSelection().toString().trim()) return;
-      const cue = ev.target && ev.target.closest ? ev.target.closest('.msg-flip-cue') : null;
-      if (cue) { ev.stopPropagation(); flip(); return; }
-      if (expanded && ev.target && ev.target.closest && ev.target.closest(SUMMARY_FLIP_INTERACTIVE_SELECTOR)) return;
-      flip();
+      if (expanded) return;
+      if (typeof window !== 'undefined' && typeof window.getSelection === 'function'
+        && window.getSelection().toString().trim()) return;
+      if (ev.target && ev.target.closest && ev.target.closest('.msg-focus-btn')) return;
+      setExpandedState(true);
     });
-    flipEl.addEventListener('keydown', (ev) => {
-      if (ev.target !== flipEl) return;
+    summaryFace.addEventListener('keydown', (ev) => {
+      if (expanded || ev.target !== summaryToggleBtn) return;
       if (!shouldFlipOnKey(ev.key)) return;
       ev.preventDefault();
-      flip();
+      setExpandedState(true);
     });
 
     return h('div', { class: 'msg-flip-stage' }, flipEl);

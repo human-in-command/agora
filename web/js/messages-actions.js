@@ -363,6 +363,7 @@ export function createMessageActions({
     hiddenParam,
     recordParticipation,
     replyable,
+    triggerQuickReply,
     quickReplyButton,
     locallyHiddenQuestion,
     retreatCardEl,

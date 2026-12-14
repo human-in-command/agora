@@ -40,12 +40,13 @@ export function prepareAnswerImage(tid, attachment) {
 }
 onAnswer(prepareAnswerImage);
 
-function prepareQuote(tid, mid, crossing) {
+function prepareQuote(tid, mid, crossing, message = null) {
   if (!passageOf(crossing)) return;
   imageAnswers.set(tid, { message_id: mid, citation: crossing });
   const zone = [...$$('.composer')].find((z) => z.dataset.fil === String(tid));
   if (!zone) return;
   zone.__majReponse();
+  if (zone.__ciblerAuteur && message && message.author) zone.__ciblerAuteur(message.author);
   const ta = zone.querySelector('.cmp-text');
   zone.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   if (ta) ta.focus({ preventScroll: true });
@@ -73,7 +74,11 @@ function messageZone(msg) {
 }
 
 addEventListener('agora:citer', (ev) => {
-  const { el, passage: crossing } = ev.detail || {};
+  const { el, tid, mid, message, passage: crossing } = ev.detail || {};
+  if (tid != null && mid != null && crossing) {
+    prepareQuote(Number(tid), Number(mid), crossing, message || null);
+    return;
+  }
   const msg = el && el.closest('.msg[data-mid]');
   const zone = msg && messageZone(msg);
   if (zone) prepareQuote(Number(zone.dataset.fil), Number(msg.dataset.mid), crossing);
