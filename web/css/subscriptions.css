@@ -14,3 +14,31 @@
 #view-abonnements .sp-arb .sp-seg button[data-mode="manual"].on {
   color: var(--warn-strong);
 }
+
+/* Collapsible "Settings & levels" drawer of a subscription card: folded by default,
+   its controls stay inside the card but out of the way until opened. */
+#view-abonnements .sp-settings {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+}
+
+#view-abonnements .sp-settings > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 0.25rem 0;
+}
+
+#view-abonnements .sp-settings > summary:hover {
+  color: var(--text);
+}
+
+#view-abonnements .sp-settings > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#view-abonnements .sp-settings > *:not(summary) {
+  margin-top: 0.75rem;
+}

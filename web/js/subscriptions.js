@@ -16,10 +16,10 @@
 
 import { $, ago, api, clear, errorBox, h, parse, span, tag, toolName, when } from './core.js';
 import { stamp } from './state.js';
-import { tn, tp } from './i18n-pure.js';
+import { currentAppLanguage, tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
 import { accountArbitrationMode, arbitrationModeSteps, orderSubscriptionAccounts, quotaLevelTier,
-  QUOTA_WINDOW_KEYS } from './account-quota-pure.js';
+  QUOTA_WINDOW_KEYS, stableSnapshot } from './account-quota-pure.js';
 import { action } from './machines.js';
 import { accountMarkToggles, accountQuotaScopes, isLocalAccount, machineState, quotaUnmeasured,
   reliability, shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
@@ -214,6 +214,12 @@ function accountMarks(c, msg) {
 
 // The levels a card is asked to add a model to, by `(provider, tool)`: kept across redraws.
 const adding = new Set();
+
+// The settings drawers kept open across redraws, by card id; and the last snapshot drawn,
+// so a periodic tick with unchanged data skips the redraw entirely.
+const openSettings = new Set();
+let lastSubsSnap = null;
+let subsMounted = false;
 
 /** The model a subscription gives at each level, scoped to `(provider, tool)`. */
 function levelModels(c, view, msg) {
@@ -420,17 +426,21 @@ function cardAccount(c, all, view) {
       : !readable ? h('div', { class: 'agent-meta warn-line', text: tp('machines.quota_unreadable', {
       raison: (c.quota_readable && c.quota_readable.reason) || tp('machines.reason_unknown'),
       suite: marker ? tp('machines.quota_last_real', { quand: when(marker.measured_at) }) : '' }) }) : null,
-    preferredToolSelector(c, all, manualMsg),
-    billingTierChoice(c, all, manualMsg),
-    all.find((x) => x.id === c.id) === c
-      ? levelModels(c, view, manualMsg) : null,
-    weightChoice(c, all, view, manualMsg),
-    accountMarks(c, manualMsg),
+    h('details', { class: 'sp-settings', open: openSettings.has(c.id), ontoggle: (ev) => {
+      if (ev.currentTarget.open) openSettings.add(c.id); else openSettings.delete(c.id);
+    } },
+      h('summary', { text: tp('abonnements.settings') }),
+      preferredToolSelector(c, all, manualMsg),
+      billingTierChoice(c, all, manualMsg),
+      all.find((x) => x.id === c.id) === c
+        ? levelModels(c, view, manualMsg) : null,
+      weightChoice(c, all, view, manualMsg),
+      accountMarks(c, manualMsg),
+      attachment(c, all)),
     c.machines.length ? h('div', { class: 'cp-by' }, ...consumers, marker ? h('span', { class: 'faint',
       title: tp('machines.quota_reliability_at', { fiabilite: reliability(marker.reliability), quand: when(marker.measured_at) }),
       text: ` · ${tp('machines.measured', { ago: ago(marker.measured_at) })}` }) : null)
-      : h('div', { class: 'cp-by faint', text: tp('machines.account_unused') }),
-    attachment(c, all));
+      : h('div', { class: 'cp-by faint', text: tp('machines.account_unused') }));
 }
 
 /** Smoothly scrolls to a subscription card on the screen. */
@@ -488,7 +498,7 @@ function levelSummaryTable(accounts, view) {
   return h('section', { class: 'card sp-matrix', 'aria-label': tp('abonnements.matrix_title') },
     h('div', { class: 'sp-matrix-head' },
       h('h2', { class: 'sp-h', text: tp('abonnements.matrix_title') })),
-    h('div', { class: 'sp-matrix-scroll' },
+    h('div', { class: 'sp-matrix-scroll sp-matrix-wrap' },
       h('table', { class: 'sp-matrix-table' },
         h('thead', null,
           h('tr', null,
@@ -541,6 +551,9 @@ export async function loadSubscriptions(opts) {
   // Same order as the header ribbon (local -> free -> paid -> backup -> manual -> suspended),
   // for the summary table above and the cards below alike.
   const accounts = orderSubscriptionAccounts(shownAccounts(mergedAccounts));
+  const snap = stableSnapshot({ accounts, view, lang: currentAppLanguage() });
+  if (opts && subsMounted && snap === lastSubsSnap) return;
+  const matrixScroll = el.querySelector('.sp-matrix-wrap')?.scrollLeft;
   const unfolded = !!$('.sp-recent[open]', el);
   el.replaceChildren(h('div', { class: 'machines-page' },
     h('div', { class: 'machines-title' },
@@ -553,4 +566,7 @@ export async function loadSubscriptions(opts) {
     accounts.length ? h('div', { class: 'accounts-cards' }, accounts.map((c) => cardAccount(c, accounts, view)))
       : h('div', { class: 'empty', text: tp('abonnements.none') }),
     recent(view, unfolded)));
+  const wrap = el.querySelector('.sp-matrix-wrap');
+  if (wrap && matrixScroll != null) wrap.scrollLeft = matrixScroll;
+  lastSubsSnap = snap; subsMounted = true;
 }

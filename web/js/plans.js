@@ -24,10 +24,10 @@
  * and short failure cause ("429"). Never invents figures: no derivative without its reference
  * points, no curve without quota readings; a failed poll preserves the last successful display.
  *
- * Data: GET /api/v3/ui/quotas, GET /api/v3/ui/quotas/history, GET /api/v3/ui/quotas/forecast,
- * GET /api/v3/activity/history
- * and GET /api/v3/ui/model-selection (for the manual-only flags), fetched in parallel
- * every minute while the tab is visible. One button at the right of the ribbon opens the
+ * Data: GET /api/v3/ui/quotas, GET /api/v3/activity/history and GET /api/v3/ui/model-selection
+ * (for the manual-only flags), fetched in parallel every minute while the tab is visible;
+ * GET /api/v3/ui/quotas/history and /forecast are read on demand, only while a detail
+ * sheet is open. One button at the right of the ribbon opens the
  * "Levels" panel (levels-panel.js), whose own view is read only while it is open.
  *
  * Native ES module, no build tool; started by app.js on unlock (`showApp`), nothing at
@@ -51,9 +51,9 @@ import { mergeAccountDetails } from './subscription-models-pure.js';
 import { byPressure, forecastOf, forecastSentence, periodBurn } from './quota-forecast-pure.js';
 import { shortDueDate } from './model-selection-pure.js';
 import { renderLevelsPanel } from './levels-panel.js';
-import { tn, tp } from './i18n-pure.js';
+import { currentAppLanguage, tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatTokensShort, formatPercent } from './formats-pure.js';
-import { QUOTA_RELIABILITY_KEYS, QUOTA_WINDOW_KEYS, ribbonOverflowState } from './account-quota-pure.js';
+import { QUOTA_RELIABILITY_KEYS, QUOTA_WINDOW_KEYS, ribbonOverflowState, stableSnapshot } from './account-quota-pure.js';
 
 const POLL_MS = 60000;
 const WINDOW_KEY = QUOTA_WINDOW_KEYS;
@@ -94,7 +94,7 @@ let openProvider = null;
 let levelsOpen = false;
 let folded = false;
 let wired = false;
-let lastDraw = null;
+let lastDraw = null; let lastRibbonSnap = null;
 
 /**
  * Display name for the header ribbon (delegates to the pure `ribbonDisplayName` helper).
@@ -919,7 +919,7 @@ function syncRibbonOverflow(wrap, track, btnL, btnR) {
 function renderRibbon(el, ordered, nowMs) {
   el.classList.add('pl-host');
   el.classList.toggle('is-folded', folded);
-  clear(el);
+  const prevScroll = el.querySelector('.pl-track')?.scrollLeft; clear(el);
   if (!ordered.length) {
     el.hidden = true;
     return;
@@ -965,7 +965,7 @@ function renderRibbon(el, ordered, nowMs) {
       ev.stopPropagation();
       openProvider = openProvider === key ? null : key;
       levelsOpen = false;
-      if (lastDraw) lastDraw();
+      if (openProvider) readPopoverDetails(); if (lastDraw) lastDraw();
     };
     const node = item.suspended ? renderSuspended(item, expanded, onToggle)
       : item.local ? renderLocal(item)
@@ -1030,7 +1030,7 @@ function renderRibbon(el, ordered, nowMs) {
     el.appendChild(pop);
     requestAnimationFrame(() => positionPopover(pop, el, levelsBtn));
   }
-  el.hidden = false;
+  if (prevScroll != null) track.scrollLeft = prevScroll; el.hidden = false;
 }
 function wireInteractions() {
   if (wired) return;
@@ -1076,11 +1076,9 @@ async function readLevelsPanel() {
 
 async function refresh() {
   if (levelsOpen) readLevelsPanel();
-  // The forecasts take longer and only show in the details: the ribbon does not wait for them.
-  const awaited = api('GET', '/api/v3/ui/quotas/forecast').catch(() => null);
-  const [qRes, hRes, aRes, sRes, dRes] = await Promise.allSettled([
+  if (openProvider) readPopoverDetails();
+  const [qRes, aRes, sRes, dRes] = await Promise.allSettled([
     api('GET', '/api/v3/ui/quotas'),
-    api('GET', `/api/v3/ui/quotas/history?since=${WEEK_MIN}`),
     // Plan metering covers the whole account: never filtered.
     api('GET', unfilteredPath(`/api/v3/activity/history?since=${WEEK_MIN}&step=60`)),
     api('GET', '/api/v3/ui/model-selection'),
@@ -1088,16 +1086,16 @@ async function refresh() {
   ]);
   if (qRes.status !== 'fulfilled') return;
   accountsLast = qRes.value.tool_accounts || [];
-  if (hRes.status === 'fulfilled') histLast = hRes.value;
   if (aRes.status === 'fulfilled') actLast = aRes.value;
   if (sRes.status === 'fulfilled') selLast = sRes.value;
-  if (dRes.status === 'fulfilled') {
-    detailAccountsLast = (dRes.value && (dRes.value.tool_accounts || dRes.value.items)) || [];
-  }
+  if (dRes.status === 'fulfilled') detailAccountsLast = (dRes.value && (dRes.value.tool_accounts || dRes.value.items)) || [];
   drawRibbon();
-  const forecasts = await awaited;
-  if (!forecasts) return;
-  forecastLast = forecasts;
+}
+
+/** Reads the history and forecasts the open sheet shows, on demand only. */
+async function readPopoverDetails() {
+  const [hRes, fRes] = await Promise.allSettled([api('GET', `/api/v3/ui/quotas/history?since=${WEEK_MIN}`), api('GET', '/api/v3/ui/quotas/forecast')]);
+  if (hRes.status === 'fulfilled') histLast = hRes.value; if (fRes.status === 'fulfilled') forecastLast = fRes.value;
   drawRibbon();
 }
 
@@ -1112,6 +1110,8 @@ function drawRibbon() {
   );
   const el = $('#forfaits');
   if (!el) return;
+  const snap = stableSnapshot([accountsLast, histLast, actLast, selLast, forecastLast, detailAccountsLast, folded, openProvider, levelsOpen, currentAppLanguage()]);
+  if (snap === lastRibbonSnap) return; lastRibbonSnap = snap;
 
   // Unbound orphan rows of a provider with a real machine-bound account are dropped first
   // (#526, same rule as the Subscriptions screen), so their stale windows never feed a tile.

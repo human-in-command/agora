@@ -11,8 +11,10 @@
 /**
  * The short label of a model. `m`: an identifier ("claude-sonnet-5-5", "account:…/GLM-5.3")
  * or a catalogue entry `{id, libelle}`, whose declared `libelle` wins. Claude: "Sonnet 5.5"
- * (a suffix that is not a date is kept: "Opus 5.5 Fast"); otherwise the last segment of the
- * identifier. '' if unknown.
+ * (a suffix that is not a date is kept: "Opus 5.5 Fast"); the other families read their brand
+ * on the last segment ("GPT-6 Luna", "Grok 4.7", "Mistral Large 4.0", "GLM-5.3 Flash", the
+ * free models stripped of their "-free" suffix); otherwise the last segment as served.
+ * '' if unknown.
  */
 import { tp } from './i18n-pure.js';
 
@@ -80,7 +82,30 @@ export function briefLabel(m) {
     const suf = g[3] && /^(lite|pro)$/i.test(g[3]) ? ` ${g[3][0].toUpperCase()}${g[3].slice(1).toLowerCase()}` : '';
     return `${fam} ${g[1]}${suf}`;
   }
-  return id.split('/').pop();
+  const seg = id.split('/').pop();
+  const word = (w) => (/^deepseek$/i.test(w) ? 'DeepSeek'
+    : /^v\d/i.test(w) ? `V${w.slice(1)}`
+    : /^[a-z]+\d+$/i.test(w) ? w.toUpperCase()
+      : `${w[0].toUpperCase()}${w.slice(1).toLowerCase()}`);
+  const joinParts = (rest) => {
+    const out = [];
+    for (const p of rest.split('-').filter(Boolean)) {
+      if (/^\d/.test(p)) {
+        if (out.length && /^\d/.test(out[out.length - 1])) out[out.length - 1] += `.${p}`;
+        else out.push(p);
+      } else out.push(word(p));
+    }
+    return out.join(' ');
+  };
+  let b;
+  if ((b = /^gpt-(.+)$/i.exec(seg))) return `GPT-${joinParts(b[1])}`;
+  if ((b = /^grok-(.+)$/i.exec(seg))) return `Grok ${joinParts(b[1])}`;
+  if ((b = /^composer-(.+)$/i.exec(seg))) return `Composer ${joinParts(b[1])}`;
+  if ((b = /^mistral-(.+)$/i.exec(seg))) return `Mistral ${joinParts(b[1])}`;
+  if ((b = /^glm-(.+)$/i.exec(seg))) return `GLM-${joinParts(b[1])}`;
+  if (/^free$/i.test(seg)) return 'Free';
+  if (/-free$/i.test(seg)) return joinParts(seg.replace(/-free$/i, ''));
+  return seg;
 }
 
 /**
