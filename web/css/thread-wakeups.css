@@ -1,0 +1,214 @@
+/* Thread wake-up banner and scheduled wake-ups panel
+   (extracted from agora.css — Wave 8a). */
+
+/* Wake-ups visible at once: one quiet line under the thread header, as long as
+   at least one wake-up is active — a notice, not an emergency: no box, the
+   clock and date in the cold cyan of wake-ups (`--wakeup`, as in Network); the
+   clock is that of the Wake-ups card (line icon, wakeups-display.js). */
+.wakeup-banner {
+  display: flex; align-items: center; gap: 7px; width: 100%;
+  padding: 2px 2px 6px; margin: 0 0 8px;
+  border-bottom: 1px dashed var(--line);
+  font-size: 12px; color: var(--muted); text-align: left;
+}
+.wakeup-banner .ic-clock { flex: none; width: 13px; height: 13px; color: var(--wakeup); }
+.wakeup-b-body { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
+.wakeup-b-tag { flex: none; color: var(--text); font-weight: 500; }
+.wakeup-b-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wakeup-b-more { flex: none; font-family: var(--mono); font-size: 11px; color: var(--accent-2);
+  cursor: help; }
+.wakeup-b-when { flex: none; font-family: var(--mono); font-size: 11px; color: var(--wakeup); }
+.wakeup-b-detail { flex: none; }
+
+/* Scheduled wake-ups of the thread: one line per active wake-up, "Retirer"
+   on the right (one click arms, the second removes). */
+.thread-wakeups .section-title { flex-wrap: wrap; row-gap: 6px; margin: 2px 0 6px; }
+.thread-wakeups .section-title .wakeup-new { margin-left: auto; min-height: 28px; }
+.thread-wakeups .section-title .sub { white-space: nowrap; }
+.thread-wakeups .wakeup-new-suite { margin-left: .3em; }
+@media (max-width: 480px) {
+  .thread-wakeups .wakeup-new-suite { display: none; }
+  .thread-wakeups.vide .section-title { flex-wrap: nowrap; }
+}
+.thread-wakeups.vide { padding-top: 10px; padding-bottom: 10px; }
+.thread-wakeups.vide .section-title { margin: 0; }
+.thread-wakeups .wakeups-list:empty { display: none; }
+/* "New wake-up" panel with notched sliders and 3 modes by intent, opened in
+   1 click from the header. */
+/* the title keeps its width; the summary beside it gives way with an ellipsis
+   (the title used to shrink to nothing and the summary ran over it). */
+#thread-main .ligne.thread-wakeups > summary .line-t { flex: none; }
+#thread-main .ligne.thread-wakeups > summary .sub { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#thread-main .ligne.thread-wakeups > summary .ic-clock { color: var(--wakeup); }
+.thread-wakeups > summary .wakeup-head-btn { margin-left: auto; min-height: 26px; padding: 0 9px; font-size: 11.5px; }
+.thread-wakeups .wakeup-panel {
+  margin: 6px 0 10px; padding: 12px 13px 13px; border-radius: 13px;
+  display: flex; flex-direction: column; gap: 10px;
+  background: var(--panel); border: 1px solid var(--ligne-forte);
+  box-shadow: 0 10px 26px rgba(var(--shadow-rgb), .35);
+}
+.thread-wakeups .wakeup-panel[hidden] { display: none; }
+.thread-wakeups .rev-ic { flex: none; vertical-align: -2px; }
+.thread-wakeups .rev-top { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 650; }
+.thread-wakeups .rev-top .ic-clock { color: var(--accent-2); }
+.thread-wakeups .rev-top .sub { font-family: var(--mono); font-size: 11px; font-weight: 400; color: var(--faint); }
+.thread-wakeups .rev-close {
+  margin-left: auto; width: 25px; height: 25px; padding: 0; border-radius: 7px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+  cursor: pointer; font-size: 15px; line-height: 1; display: grid; place-items: center;
+}
+.thread-wakeups .rev-close:hover { color: var(--text); border-color: var(--accent); }
+
+.thread-wakeups .rev-tabs {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px;
+}
+.thread-wakeups .rev-tab {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-height: 32px; padding: 4px 3px; border-radius: 7px; border: 1px solid transparent;
+  background: none; color: var(--muted); font: 560 11.5px var(--sans); cursor: pointer; white-space: nowrap;
+}
+.thread-wakeups .rev-tab .rev-ic { width: 13px; height: 13px; }
+.thread-wakeups .rev-tab:hover { color: var(--text); }
+.thread-wakeups .rev-tab.on {
+  background: rgba(var(--accent-rgb), .16); border-color: rgba(var(--accent-rgb), .45);
+  color: var(--text); font-weight: 650;
+}
+
+.thread-wakeups .rev-box {
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 11px;
+  padding: 10px 11px 11px; display: flex; flex-direction: column; gap: 8px;
+}
+.thread-wakeups .rev-box[hidden] { display: none; }
+.thread-wakeups .rev-readout { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.thread-wakeups .rev-big-val { font-size: 19px; font-weight: 700; letter-spacing: -.02em; color: var(--text); }
+.thread-wakeups .rev-big-accent { color: var(--accent); }
+.thread-wakeups .rev-big-meta { font-family: var(--mono); font-size: 11px; color: var(--accent-2); }
+
+/* Halo notched slider */
+.thread-wakeups .rev-track-wrap { display: flex; flex-direction: column; gap: 5px; padding-top: 3px; }
+.thread-wakeups .rev-filed {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 8px; border-radius: 999px;
+  border: 1px solid var(--ligne-forte); cursor: pointer; outline: none; margin: 4px 0;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent-2) var(--p, 30%), var(--bg) var(--p, 30%));
+}
+.thread-wakeups .rev-filed:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.thread-wakeups .rev-filed::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 19px; height: 19px; border-radius: 50%;
+  background: var(--text); border: 3px solid var(--accent); cursor: grab;
+  box-shadow: 0 2px 8px rgba(var(--shadow-rgb), .5);
+}
+.thread-wakeups .rev-filed::-moz-range-thumb {
+  width: 15px; height: 15px; border-radius: 50%;
+  background: var(--text); border: 3px solid var(--accent); cursor: grab;
+  box-shadow: 0 2px 8px rgba(var(--shadow-rgb), .5);
+}
+[data-theme="clair"] .thread-wakeups .rev-filed::-webkit-slider-thumb { background: var(--panel); }
+[data-theme="clair"] .thread-wakeups .rev-filed::-moz-range-thumb { background: var(--panel); }
+.thread-wakeups .rev-ticks { display: flex; justify-content: space-between; gap: 2px; }
+.thread-wakeups .rev-tick {
+  background: none; border: 0; padding: 1px 2px; cursor: pointer;
+  font: 500 10px var(--mono); color: var(--faint); border-radius: 4px;
+}
+.thread-wakeups .rev-tick:hover, .thread-wakeups .rev-tick.on { color: var(--text); font-weight: 700; }
+
+.thread-wakeups .rev-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.thread-wakeups .rev-chip { min-height: 29px; padding: 0 9px; font-size: 12px; gap: 4px; }
+.thread-wakeups .rev-chip[aria-pressed="true"], .thread-wakeups .rev-day[aria-pressed="true"] {
+  color: var(--text); border-color: var(--accent); background: rgba(var(--accent-rgb), .16); font-weight: 620;
+}
+.thread-wakeups .rev-chip.cyan {
+  color: var(--accent-2); border-color: rgba(var(--accent-2-rgb), .4); background: rgba(var(--accent-2-rgb), .1);
+}
+.thread-wakeups .rev-days-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.thread-wakeups .rev-day { min-height: 32px; padding: 0; justify-content: center; font: 550 11px var(--mono); }
+
+.thread-wakeups .rev-rep-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding-top: 6px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted);
+}
+.thread-wakeups .rev-switch-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px;
+  background: var(--bg); border: 1px solid var(--line); color: var(--muted);
+  font: 550 11.5px var(--sans); cursor: pointer;
+}
+.thread-wakeups .rev-switch-pill:hover { color: var(--text); border-color: var(--accent); }
+.thread-wakeups .rev-switch-pill.on {
+  color: var(--live); border-color: rgba(var(--live-rgb), .5); background: rgba(var(--live-rgb), .1);
+}
+
+.thread-wakeups .rev-nudge-row, .thread-wakeups .rev-rec-time-row {
+  display: flex; align-items: center; gap: 6px;
+}
+.thread-wakeups .rev-nudge-row .cmp-hint { margin-right: auto; }
+.thread-wakeups .rev-nudge { min-height: 28px; padding: 0 7px; font: 600 11px var(--mono); flex: none; }
+.thread-wakeups .rev-rec-time { font: 700 17px var(--mono); color: var(--text); min-width: 52px; }
+.thread-wakeups .rev-rec-time-row .rev-filed { flex: 1; min-width: 0; }
+.thread-wakeups .rev-date-native {
+  min-height: 36px; width: 100%; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; font: inherit;
+}
+
+.thread-wakeups .rev-bound {
+  background: var(--bg); border: 1px dashed var(--line); border-radius: 10px;
+  padding: 7px 10px; display: flex; flex-direction: column; gap: 7px;
+}
+.thread-wakeups .rev-bound[hidden], .thread-wakeups .rev-bound-detail[hidden] { display: none; }
+.thread-wakeups .rev-bound-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.thread-wakeups .rev-bound-txt { font-size: 11.5px; color: var(--faint); }
+.thread-wakeups .rev-link-btn {
+  background: none; border: 0; padding: 0; cursor: pointer;
+  font: 550 11.5px var(--sans); color: var(--accent); text-decoration: underline;
+}
+.thread-wakeups .rev-bound-detail { display: flex; flex-direction: column; gap: 6px; }
+.thread-wakeups .rev-stepper { display: flex; align-items: center; gap: 6px; }
+.thread-wakeups .rev-pas { min-width: 34px; min-height: 32px; justify-content: center; font-size: 16px; }
+.thread-wakeups .rev-nb-times {
+  width: 68px; min-height: 32px; text-align: center; background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 7px; font: 600 13px var(--mono);
+  -moz-appearance: textfield; appearance: textfield;
+}
+.thread-wakeups .rev-nb-times::-webkit-outer-spin-button, .thread-wakeups .rev-nb-times::-webkit-inner-spin-button {
+  -webkit-appearance: none; margin: 0;
+}
+
+.thread-wakeups .rev-txt-wrap {
+  background: var(--bg); border: 1px solid var(--ligne-forte); border-radius: 10px;
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
+}
+.thread-wakeups .rev-txt-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.thread-wakeups .rev-txt-top label { font-size: 11.5px; color: var(--faint); }
+.thread-wakeups .rev-preset-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px;
+  background: rgba(var(--accent-rgb), .1); border: 1px solid rgba(var(--accent-rgb), .32);
+  color: var(--accent); font: 550 11px var(--mono); cursor: pointer; white-space: nowrap; flex: none;
+}
+.thread-wakeups .rev-preset-pill:hover { border-color: var(--accent); color: var(--text); }
+.thread-wakeups .rev-presets-list { display: flex; flex-wrap: wrap; gap: 5px; padding-bottom: 2px; }
+.thread-wakeups .rev-presets-list[hidden] { display: none; }
+.thread-wakeups .rev-presets-empty { font-size: 11.5px; }
+.thread-wakeups .rev-textarea {
+  width: 100%; border: 0; background: transparent; color: var(--text);
+  font: 13.5px/1.4 var(--sans); resize: vertical; outline: none; padding: 0; min-height: 38px;
+}
+
+.thread-wakeups .rev-act { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.thread-wakeups .rev-live { font-family: var(--mono); font-size: 11.5px; color: var(--muted); line-height: 1.35; flex: 1 1 140px; min-width: 0; }
+.thread-wakeups .rev-live.attente { color: var(--faint); }
+.thread-wakeups .rev-pret { color: var(--live); font-weight: 600; }
+.thread-wakeups .rev-act-btns { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.thread-wakeups .wakeups-done { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 6px; }
+.thread-wakeups .wakeups-done summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.thread-wakeups .reveil.finished { color: var(--muted); }
+.thread-wakeups .reveil { padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.thread-wakeups .reveil:first-of-type { border-top: none; padding-top: 0; }
+.thread-wakeups .wakeup-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.thread-wakeups .wakeup-text { min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
+.thread-wakeups .meta { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.chip.wakeup-withdraw { flex: none; min-height: 28px; }
+.chip.wakeup-withdraw:hover, .chip.wakeup-withdraw.danger { color: var(--bad); border-color: rgba(var(--bad-rgb),.45); }
+
+@media (pointer: coarse) {
+  .thread-wakeups .rev-date-native, .thread-wakeups .rev-nb-times,
+  .thread-wakeups .rev-textarea { font-size: 16px; }
+}

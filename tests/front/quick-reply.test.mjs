@@ -138,7 +138,7 @@ test('messages.js, thread.js, composer.js, and agora.css wire quick reply cleanl
   const messagesSrc = fs.readFileSync(staticPath('js/messages.js'), 'utf8');
   const threadSrc = fs.readFileSync(staticPath('js/thread.js'), 'utf8');
   const composerSrc = fs.readFileSync(staticPath('js/composer.js'), 'utf8');
-  const cssSrc = [staticPath('agora.css'), staticPath('css/reactions.css')]
+  const cssSrc = [staticPath('agora.css'), staticPath('css/thread-messages.css'), staticPath('css/reactions.css')]
     .map((p) => fs.readFileSync(p, 'utf8')).join('\n');
 
   assert.match(messagesSrc, /class:\s*'msg-reply-b'/);

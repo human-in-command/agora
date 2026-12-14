@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const css = fs.readFileSync(path.join(root, 'web/agora.css'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'web/css/thread-shell.css'), 'utf8');
 const messagesJs = fs.readFileSync(path.join(root, 'web/js/messages.js'), 'utf8');
 
 test('thread messages containing wide Markdown blocks lift max-width', () => {

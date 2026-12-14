@@ -1,0 +1,241 @@
+/* Thread rail documents card, document reading body, archive banner, and sticky remark
+   (extracted from agora.css — Wave 8a). */
+
+/* ===== Documents of a thread ===== */
+/* The rail card: ALL the thread's documents — Markdown and working
+   documents, "to read" or "to decide" — the 5 most recent, "+ N others"
+   which unfolds the list in the card, and the exchanged files in one line
+   at the bottom. Each line opens the document layer (documents-ecran.js),
+   which replaces the centre and the rail: no more full screen view with
+   filters. */
+.thread-docs .section-title { margin: 2px 0 8px; }
+.doc-l { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left;
+  background: none; border: 1px solid transparent; border-radius: 12px; padding: 8px 10px;
+  cursor: pointer; color: var(--text); font-family: var(--sans); }
+.doc-l + .doc-l { margin-top: 4px; }
+.doc-l:hover, .doc-l:focus-visible { border-color: var(--line); background: var(--panel-2); }
+.doc-l:focus-visible { outline: none; border-color: var(--accent); }
+.doc-l-ic { flex: none; display: grid; place-items: center; width: 30px; height: 30px;
+  margin-top: 1px; border-radius: 9px; background: rgba(var(--accent-rgb), .12); color: var(--accent); }
+.doc-l-n { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.doc-l-t { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.doc-l-t b { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-l-m { display: flex; align-items: baseline; gap: 6px; min-width: 0;
+  font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.doc-l-m-txt { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-l-m-dt { flex: none; white-space: nowrap; color: var(--muted); }
+.doc-l-m-dt::before { content: '· '; color: var(--faint); }
+/* The sign of a document: "to decide" (accent-2, a working document) or "to
+   read" (discreet, a Markdown) — the same badge in the layer's breadcrumb. */
+.doc-sign { flex: none; display: inline-block; padding: 0 7px; border-radius: 999px;
+  border: 1px solid rgba(var(--accent-2-rgb), .5); color: var(--accent-2);
+  font: 600 10.5px/16px var(--mono); vertical-align: 1px; white-space: nowrap; }
+.doc-sign.lire { border-color: var(--line); color: var(--muted); }
+/* nothing left to see — "decided", calm, a tick in the accent of the "to
+   decide" sign it replaces. */
+.doc-sign.tranche { border-color: rgba(var(--accent-2-rgb), .22); color: var(--muted); }
+.doc-sign.tranche::before, .doc-sign.lu::before { content: '✓' / ''; margin-right: 4px; color: var(--accent-2); }
+/* "read": a document to read that was opened, nothing new since; same calm. */
+.doc-sign.lu { border-color: var(--line); color: var(--muted); }
+.doc-sign.lu::before { color: var(--accent); }
+/* a counter at least since the visit. Green sets it apart from "to decide",
+   which is already the accent. */
+.doc-sign.modifie { border-color: rgba(var(--live-rgb), .55); color: var(--live); }
+/* agent proposals await a decision. */
+.doc-sign.prop { border-color: rgba(var(--warn-rgb), .5); color: var(--warn); }
+/* the badge stays whole on the phone, the title yields. */
+@media (max-width: 640px) {
+  .doc-sign { font-size: 12px; line-height: 20px; padding: 0 8px; }
+  .doc-l-t { flex-wrap: wrap; row-gap: 3px; }
+}
+.doc-l.lire .doc-l-ic { background: rgba(var(--accent-rgb), .12); color: var(--accent); }
+.doc-others { display: block; width: 100%; margin-top: 6px; padding: 7px 10px;
+  background: none; border: none; text-align: left; cursor: pointer;
+  font: inherit; font-size: 12.5px; color: var(--muted); }
+.doc-others:hover, .doc-others:focus-visible { color: var(--accent); }
+.doc-others:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.doc-fich, .thread-attachment { display: flex; align-items: center; gap: 8px; width: auto; margin: 0;
+  padding: 6px 2px; border: 0; background: none; text-align: left; cursor: pointer; font: inherit;
+  font-size: 12.5px; color: var(--muted); }
+.doc-fich svg, .thread-attachment svg { flex: none; color: var(--faint); }
+.doc-fich:hover, .doc-fich:focus-visible, .thread-attachment:hover, .thread-attachment:focus-visible { color: var(--text); }
+.doc-fich:focus-visible, .thread-attachment:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* "Attachments (N)", a separate line under the documents card */
+#thread-main .thread-rail > .thread-attachment { flex: none; padding: 6px 12px; border-radius: 10px; }
+.doc-fich-v { margin-left: auto; color: var(--faint); font-size: 14px; line-height: 1; }
+/* delete a deposit — discreet "✕" at the edge of the line, the confirmation
+   opens below (irreversible action). */
+.doc-del-b { position: relative; width: 28px; height: 28px; padding: 0;
+  background: none; border: none; border-radius: 6px; color: var(--faint); cursor: pointer;
+  font-size: 13px; line-height: 1; }
+.doc-del-b:hover, .doc-del-b:focus-visible { color: var(--bad); }
+.doc-del-b.btn { position: static; width: auto; height: auto; margin-left: 8px; padding: 0 10px;
+  font-size: 12.5px; line-height: inherit; border: 1px solid; border-radius: var(--radius, 6px); }
+.doc-del { margin: 0 0 8px; padding: 10px 0 2px; }
+.doc-del[hidden] { display: none; }
+.doc-del-q { margin: 0 0 8px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.doc-del-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.doc-del-err { margin-top: 6px; }
+/* The thread's anchor (the message targeted by a deep link) scrolls into
+   view then highlights for a moment: the bubble lights up and fades — the
+   class leaves after 2.6 s (fil.js). A system line, without a bubble,
+   highlights itself. Under reduced-motion, a brief fixed background does
+   the same job without animation. */
+.msg.ancre > .msg-body, .msg-sys.ancre { animation: msg-anchor 2.4s ease-out 1; }
+@keyframes msg-anchor {
+  from { background: rgba(var(--accent-rgb), .40);
+    box-shadow: 0 0 0 6px rgba(var(--accent-rgb), .22); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .msg.ancre > .msg-body, .msg-sys.ancre { animation: none;
+    background: rgba(var(--accent-rgb), .32); }
+}
+/* The missed anchor (message not found, thread exhausted): a discreet line
+   at the top of messages — the thread opens normally. */
+.msg-anchor-rat { margin: 0 0 10px; font-size: 12.5px; }
+/* the "On document «…»" pill of a linked remark — above the message body,
+   discreet, toward the document page (same link as the Documents card). A
+   long title is cut with an ellipsis, the bubble never overflows. */
+.doc-ref {
+  display: flex; align-items: baseline; gap: 6px; min-width: 0;
+  font-size: 12px; line-height: 1.4; color: var(--faint); margin-bottom: 4px;
+}
+.doc-ref-t { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.doc-ref strong { font-weight: 600; color: var(--muted); }
+.doc-ref:hover, .doc-ref:hover strong { color: var(--accent); }
+/* "pour nexus" — the agent of the thread the user's message designates,
+   next to the author, sober like the document pill above; the full handle
+   stays in a tooltip. */
+.msg-for { font-size: 12px; color: var(--faint); white-space: nowrap;
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+/* Reading a document: the body takes up the reading card of messages
+   (msg-body) without its bubble frame — a read, not a message. The Markdown
+   rendering (titles, lists, tables, code) comes from the msg-body styles,
+   adjusted further down (tables, separators). The page of a document has
+   disappeared — its reading lives in the layer of its thread
+   (documents-ecran.js), rendering on the left, remarks and input on the
+   right, the largest available width. */
+.doc-reading-meta { font-size: 13px; color: var(--muted); margin: 2px 0 10px; }
+/* an archived document. The banner stays at the top of the layer;
+   "Restaurer" brings it back into the card. */
+.doc-archive { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--line);
+  background: var(--panel); color: var(--muted); font-size: 13.5px; }
+.doc-archive-sep { color: var(--faint); }
+.doc-archive .btn { min-height: 36px; }
+.doc-archive-err:empty { display: none; }
+.doc-archive-err { padding: 8px 14px 0; }
+.doc-archive-host:empty, .doc-archive-host[hidden] { display: none; }
+/* "Erase permanently…" at the bottom of a document's ⋯. */
+.trv-menu .trv-eff { color: var(--bad); border-color: rgba(var(--bad-rgb),.45); }
+.trv-menu .trv-eff:hover, .trv-menu .trv-eff:focus-visible { background: rgba(var(--bad-rgb),.1); }
+.trv-menu-sep { height: 1px; margin: 2px 0; background: var(--line); }
+.doc-actions { margin: 0 0 14px; }
+.doc-body {
+  background: none; border: none; border-top: 1px solid var(--line);
+  border-radius: 0; padding: 16px 0 0; line-height: 1.65;
+}
+/* Tables of the page: cells wrap so that the table fits the column as long
+   as possible — a floor on long text columns (`col-long`, set by tableEl)
+   avoids one-word-per-line columns (the problem that was solved by nowrap
+   in bubbles; bubbles now wrap too, with a lower floor). Inline code and
+   words are not cut in the middle in a cell. What remains too wide is
+   scaled down by documents.js (ajusterEchelle); below the floor, it
+   scrolls, with the affordance and a visible bar. A document's code wraps
+   instead of scrolling. */
+.msg-body td { white-space: normal; overflow-wrap: normal; }
+.msg-body td.col-long { min-width: 10em; }
+.doc-body td.col-long { min-width: 16em; }
+.msg-body td code { white-space: nowrap; }
+.doc-body pre, .doc-body pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.doc-body .table-wrap, .doc-body .mermaid-block, .doc-body .math-block, .doc-body pre {
+  scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
+
+/* The remark field under the reading (the user's choice A): sober like the
+   thread input — the remark goes into the thread, prefixed by the document
+   looked at; discreet confirmation in green, return link. */
+.doc-remark .cmp-text { background: var(--bg); }
+/* the field stays accessible while reading — stuck to the bottom of the
+   screen (sticky in #app > main) as long as the end of the document is not
+   reached, in its place afterwards. Compact to hide little: one or two
+   lines of input, more on focus; foldable to its title line alone. An
+   upward drop shadow detaches it from the text passing underneath. */
+.doc-remark { position: sticky; bottom: 0; z-index: 2; margin: 26px 0 0;
+  padding: 8px 14px 10px; box-shadow: 0 -8px 20px rgba(var(--shadow-rgb),.45); }
+.doc-remark .section-title { margin: 0 0 6px; align-items: center; }
+.doc-remark.replie .section-title { margin: 0; }
+.doc-remark .doc-rem-text { min-height: 44px; height: 44px; }
+.doc-remark:focus-within .doc-rem-text { height: 96px; }
+.doc-remark .cmp-act { margin-top: 6px; }
+.doc-remark .cmp-act .btn { min-height: 34px; }
+.doc-rem-fold { background: none; border: none; padding: 2px 0; cursor: pointer;
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0; text-transform: none;
+  color: var(--accent); }
+.doc-rem-fold:hover { text-decoration: underline; text-underline-offset: 2px; }
+.doc-rem-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Phone: the "Ctrl + Enter" help is of no use there, it gives up its place
+   so that the field fits in little height. Long columns keep a lower floor
+   there: the table more often fits by scaling down, without scrolling. */
+@media (max-width: 640px) {
+  .doc-body td.col-long { min-width: 8em; }
+  .doc-remark .cmp-hint { display: none; }
+  .doc-remark { padding: 6px 10px 8px; }
+}
+.doc-rem-ok { color: var(--live); font-size: 13px; }
+.doc-rem-ok a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Documents: the thread's card and a document's page. Card (mock-up): "For
+   You" at the top, its "N new" pill and "File all"; a new line has its cyan
+   dot and bold title, a ✓ at the end files it; the "filed — Undo" return
+   under the title; at the foot "Agent notes", "Filed" (attachments have
+   their line under the card). The rules .doc-l of the Documents view do not
+   change: everything is under .thread-docs. Page (mock-up): the actions in
+   the breadcrumb bar, left of the menu; the banner of a filed document; the
+   title labels. */
+.thread-docs .doc-head { align-items: center; justify-content: flex-start; }
+.doc-new-ones { flex: none; padding: 0 8px; border-radius: 999px; background: var(--accent-2); color: var(--on-accent);
+  font: 700 10.5px/18px var(--mono); letter-spacing: 0; text-transform: none; }
+.doc-all { flex: none; padding: 2px 0; border: 0; background: none; cursor: pointer;
+  font: 600 12px var(--sans); letter-spacing: 0; text-transform: none; color: var(--accent-2); }
+.doc-all:hover, .doc-all:focus-visible { color: var(--text); }
+.doc-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* the rail is narrow: the title fits on two lines before being abbreviated */
+.thread-docs .doc-l-t { flex-wrap: wrap; row-gap: 3px; }
+.thread-docs .doc-l-t b { font-weight: 500; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2; flex-basis: 100%; }
+.thread-docs .doc-l.neuf .doc-l-t b { font-weight: 700; }
+.thread-docs .doc-l.row-line { color: var(--muted); }
+.thread-docs .doc-l.row-line .doc-l-ic { opacity: .6; }
+/* the "new" dot holds its place on every "For You" line: the icons align */
+.doc-l-pt { flex: none; width: 7px; height: 7px; margin: 12px -4px 0 -2px; border-radius: 50%; }
+.doc-l.neuf .doc-l-pt { background: var(--accent-2); }
+.doc-l-r { display: flex; align-items: center; gap: 2px; }
+.doc-l-r + .doc-l-r, .doc-l-r + .doc-l, .doc-l + .doc-l-r { margin-top: 4px; }
+.doc-l-r > .doc-l { flex: 1 1 auto; min-width: 0; }
+.doc-l-ok { flex: none; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: 9px;
+  background: none; color: var(--faint); cursor: pointer; font-size: 15px; line-height: 1; }
+.doc-l-ok:hover, .doc-l-ok:focus-visible { color: var(--live); border-color: rgba(var(--live-rgb), .45); background: rgba(var(--live-rgb), .08); }
+.doc-l-ok:focus-visible { outline: none; }
+.doc-back { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; padding: 6px 10px; border-radius: 10px;
+  background: rgba(var(--live-rgb), .08); font-size: 12.5px; color: var(--text); }
+.doc-back.err { background: rgba(var(--bad-rgb), .1); color: var(--bad); }
+.doc-back > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-back-b { flex: none; padding: 2px 4px; border: 0; background: none; cursor: pointer; font: 600 12.5px var(--sans); color: var(--accent-2); }
+.doc-back-b:hover, .doc-back-b:focus-visible { color: var(--text); }
+@media (hover: none) { .doc-l-ok { width: 40px; height: 40px; } }
+
+.trv-gdoc { display: flex; align-items: center; gap: 8px; flex: none; margin-left: 10px; }
+.trv-gdoc[hidden] { display: none; }
+.trv-gdoc .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; white-space: nowrap; }
+.trv-gdoc .btn .trv-ic { width: 15px; height: 15px; flex: none; }
+.trv-gdoc .btn.discret { color: var(--muted); }
+.breadcrumb-tools[data-mode="mobile"] .trv-gdoc { margin-left: 4px; }
+.breadcrumb-tools[data-mode="mobile"] .trv-gdoc .btn { min-height: 40px; padding: 0 12px; }
+/* the open ⋯ menu goes above the sticky header of the margin (z-index 6) */
+.layer-breadcrumb:has(.trv-menu:not([hidden])) { z-index: 7; }
+.doc-archive.doc-filed { border-color: rgba(var(--live-rgb), .35); }
+.doc-sign.pourtoi { border-color: rgba(var(--accent-2-rgb), .5); color: var(--accent-2); }
+.doc-sign.note { border-color: var(--line); color: var(--faint); }
+.doc-sign.range { border-color: var(--line); color: var(--muted); }
+.doc-sign.range::before { content: '✓' / ''; margin-right: 4px; color: var(--live); }
