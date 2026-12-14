@@ -17,7 +17,8 @@ import { t as tr } from './i18n.js';
 import { localizeServerText, tp } from './i18n-pure.js';
 import { authorName, messageEl, msgsById, renderMermaid } from './messages.js';
 import { presetsPanel } from './presets-ui.js';
-import { excerpt, passageOf, quickReplyState, resolveReplyTarget, withQuote } from './quote-pure.js';
+import { excerpt, passageOf, QUOTABLE_SELECTOR, quickReplyState, resolveReplyTarget,
+  withQuote } from './quote-pure.js';
 import { zoneSecret } from './secret.js';
 import { clearDraftAfter, createLocalMessage, rowSignature, shortcutFor,
   shortcutRow } from './shortcuts-pure.js';
@@ -79,9 +80,12 @@ addEventListener('agora:citer', (ev) => {
     prepareQuote(Number(tid), Number(mid), crossing, message || null);
     return;
   }
-  const msg = el && el.closest('.msg[data-mid]');
+  // Without a thread id (UI message payloads do not always carry `thread_id`), the thread is
+  // found from the message card: the given element if still attached, else the live card.
+  const attached = el && el.isConnected && el.closest ? el.closest('.msg[data-mid]') : null;
+  const msg = attached || (mid != null ? document.querySelector(`.msg[data-mid="${Number(mid)}"]`) : null);
   const zone = msg && messageZone(msg);
-  if (zone) prepareQuote(Number(zone.dataset.fil), Number(msg.dataset.mid), crossing);
+  if (zone) prepareQuote(Number(zone.dataset.fil), Number(msg.dataset.mid), crossing, message || null);
 });
 
 let quoteButton = null;
@@ -92,7 +96,7 @@ function quotableSelection() {
   if (!s || s.isCollapsed || !s.rangeCount) return null;
   const r = s.getRangeAt(0);
   const node = (n) => (n && n.nodeType === 1 ? n : n && n.parentElement);
-  const body = node(r.commonAncestorContainer)?.closest('.msg-body');
+  const body = node(r.commonAncestorContainer)?.closest(QUOTABLE_SELECTOR);
   const msg = body && body.closest('.msg[data-mid]');
   if (!msg || msg.classList.contains('msg-deleted')) return null;
   const zone = messageZone(msg);

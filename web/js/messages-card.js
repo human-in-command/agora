@@ -337,7 +337,7 @@ export function createMessageCardRenderer({
         onReply: () => actions.triggerQuickReply(m),
         onQuote: (passage) => {
           window.dispatchEvent(new CustomEvent('agora:citer', {
-            detail: { tid: m.thread_id, mid: m.id, message: m, passage },
+            detail: { tid: m.thread_id, mid: m.id, message: m, passage, el: flipEl },
           }));
         },
         returnFocusEl: triggerEl || null,
