@@ -28,7 +28,7 @@ const PREFIX = 'agora-racine';
 const PAGE = '/';  // the page, the same for every screen path
 // The ES modules of the interface: the closed MODULES list of routes/ui.py, copied here. A
 // module added there must be added here, otherwise it is missing offline.
-const MODULES = ['app.js', 'core.js', 'core-pure.js', 'startup-pure.js', 'for-you.js', 'composer.js', 'network.js',
+const MODULES = ['app.js', 'core.js', 'core-pure.js', 'startup-pure.js', 'for-you.js', 'for-you-shared.js', 'for-you-questions.js', 'for-you-stack.js', 'for-you-ops.js', 'for-you-governance.js', 'composer.js', 'network.js',
   'network-scene.js', 'thread-list.js', 'thread.js', 'participants.js',
   'participant-picker.js', 'participant-picker-models.js', 'participant-picker-catalog.js',
   'participant-picker-launch.js', 'participant-picker-submit.js',

@@ -164,7 +164,8 @@ test('groupTeamParticipants and pendingInviteMeta build the 3rd Pending group cl
 });
 
 test('UI modules wire pending-invites decide endpoint, participants pending group, and /for-you links', () => {
-  const forYouJs = readFileSync(STATIC + 'js/for-you.js', 'utf8');
+  const forYouJs = ['js/for-you.js', 'js/for-you-governance.js']
+    .map((rel) => readFileSync(STATIC + rel, 'utf8')).join('\n');
   assert.match(forYouJs, /\/api\/v3\/ui\/pending-invites\/\$\{inv\.id\}\/decide/);
   assert.match(forYouJs, /action:\s*'thread_only'/);
   assert.match(forYouJs, /action:\s*'lend_team',\s*direction:\s*'both'/);
