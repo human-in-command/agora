@@ -310,10 +310,11 @@ function render() {
       ['hibernees', tp('wh.tab'), String(hibernatedOnes.length)],
       ['terminees', tp('ss.tab_ended'), String(endedOnes.length)],
     ], tab, (v) => {
-        tab = v; endedPage = 1;
-        pruneTabFilters(last.data.sessions || []);
-        render();
-      }, tp('ss.tab_aria')),
+      const groups = splitSessionTabs(last.data.sessions || []);
+      tab = v; endedPage = 1;
+      pruneTabFilters(v === 'hibernees' ? groups.hibernated : v === 'terminees' ? groups.ended : groups.open);
+      render();
+    }, tp('ss.tab_aria')),
   ]);
 
   const counts = inOpen ? filedCounts(file(filtered)) : null;
@@ -333,17 +334,17 @@ function render() {
         : !lines.length ? nothing(tp(narrowed() ? 'ss.empty_open_filtered' : 'ss.empty_open'))
           : openView === 'colonnes' ? columns(file(lines)) : openList(lines),
   ]);
-  const d = dock();
-  zones.page.classList.toggle('with-dock', !!d);
-  if (stripEl && zones.dock.firstElementChild) {
-    const dockEl = zones.dock.firstElementChild;
-    const oldSelection = dockEl.querySelector('.ss-selbar');
-    const nextSelection = selectionBar();
+  const sb = selectionBar();
+  const hasDock = !!(stripEl || sb);
+  zones.page.classList.toggle('with-dock', hasDock);
+  const existingDock = zones.dock.firstElementChild;
+  if (stripEl && existingDock && existingDock.contains(stripEl)) {
+    const oldSelection = existingDock.querySelector('.ss-selbar');
     if (oldSelection) oldSelection.remove();
-    if (nextSelection) dockEl.appendChild(nextSelection);
-    if (!d) clear(zones.dock);
+    if (sb) existingDock.appendChild(sb);
   } else {
-    appendAll(clear(zones.dock), [d]);
+    const nextDock = hasDock ? h('div', { class: 'ss-dock' }, stripEl, sb) : null;
+    appendAll(clear(zones.dock), [nextDock]);
   }
   if (focus && !zones.page.contains(document.activeElement)) {
     [...zones.page.querySelectorAll('[data-fb]')].find((n) => n.dataset.fb === focus)?.focus({ preventScroll: true });
@@ -921,15 +922,6 @@ async function actionsList(s0) {
   };
 }
 
-/**
- * The bottom of the screen: the open action strip, then the selection bar; null with
- * neither.
- */
-function dock() {
-  const sb = selectionBar();
-  if (!stripEl && !sb) return null;
-  return h('div', { class: 'ss-dock' }, stripEl, sb);
-}
 
 function selectionBar() {
   if (!selected.size || !last || tab !== 'ouvertes') return null;

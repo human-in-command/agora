@@ -1,5 +1,6 @@
 // Integration contracts for Front P0.2 fixes that span the static shell and DOM modules.
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -20,22 +21,23 @@ test('Options stays in the header without responsive DOM relocation', () => {
   const app = read('web/js/app.js');
   const css = read('web/agora.css');
   assert.doesNotMatch(app, /placeMenu|SCREEN_LARGE/);
-  assert.match(css, /@media \(min-width: 641px\) \{ \.top \{ flex-wrap: nowrap; \}/);
+  assert.match(css, /@media \(min-width: 641px\) \{[\s\S]*?\.top > \.menu-wrap \{ flex: none; \}/);
 });
 
 test('header widgets redraw on language changes', () => {
   assert.match(read('web/js/auto-handoff.js'), /addEventListener\('agora:lang',[\s\S]{0,100}render\(true\)/);
   const activity = read('web/js/activity.js');
-  assert.match(activity, /addEventListener\('agora:lang',[\s\S]{0,100}lastTop = null; renderTop\(\)/);
+  assert.match(activity, /addEventListener\('agora:lang',[\s\S]{0,100}if \(lastTop\) renderTop\(\)/);
   assert.match(activity, /if \(pop && !pop\.hidden\) fillPop\(pop/);
 });
 
 test('sessions prune tab filters, preserve action-strip focus and paginate ended rows', () => {
   const sessions = read('web/js/sessions.js');
   assert.match(sessions, /tab === 'hibernees' \? dimensions\.filter\(\(d\) => d\.key !== 'context' && d\.key !== 'end'\)/);
-  assert.match(sessions, /pruneTabFilters\(last\.data\.sessions \|\| \[\]\)/);
+  assert.match(sessions, /pruneTabFilters\(v === 'hibernees' \? groups\.hibernated : v === 'terminees' \? groups\.ended : groups\.open\)/);
   assert.match(sessions, /const ENDED_PAGE = 50/);
-  assert.match(sessions, /oldSelection\.remove\(\);[\s\S]*?dockEl\.appendChild\(nextSelection\)/);
+  assert.match(sessions, /existingDock\.contains\(stripEl\)/);
+  assert.match(sessions, /const nextDock = hasDock \? h\('div', \{ class: 'ss-dock' \}, stripEl, sb\)/);
   assert.match(sessions, /navigate\(`\/sessions\$\{location\.hash\}`/);
   assert.match(sessions, /tn\('ss\.plus_more', remainder\)/);
 });

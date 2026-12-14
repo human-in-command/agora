@@ -97,6 +97,15 @@ test('pendingActions: kinds in order, ignored and no-longer-declared projects le
   assert.deepEqual(l.find((x) => x.kind === 'tool_account').body, { kind: 'tool_account', tool_account_id: 7 });
 });
 
+test('pendingActions uses case-sensitive root matching on Linux', () => {
+  const machine = host('linux', {
+    repositories: [repo('/Ops/project')],
+    inventory: { tools: [], roots: [{ path: '/ops', state: 'confirmed' }] },
+  });
+  const item = V.pendingActions([machine], new Map(), null).find((entry) => entry.kind === 'repository');
+  assert.equal(item.root, null);
+});
+
 test('pendingActions: someone else\'s machine never awaits me; absent `mine` is mine', () => {
   const theirs = host('gpu-box', { mine: false, owner: 'camille', repositories: [repo('/x/y')] });
   const legacy = host('old', { repositories: [repo('/a/b')] });

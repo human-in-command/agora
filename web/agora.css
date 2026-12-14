@@ -915,7 +915,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   background: var(--panel); border-bottom: 1px solid var(--line);
 }
 .top .spacer { flex: 1; min-width: 0; }
-@media (min-width: 641px) { .top { flex-wrap: nowrap; } .top .nav { flex: 0 1 auto; min-width: 0; } .top .nav .tab { flex: 0 1 auto; min-width: 0; padding-left: 9px; padding-right: 9px; } }
+@media (min-width: 641px) {
+  .top { flex-wrap: nowrap; }
+  .top .nav { flex: 0 1 auto; min-width: 0; }
+  .top .nav .tab { flex: 0 1 auto; min-width: 0; padding-left: 9px; padding-right: 9px;
+    overflow: hidden; text-overflow: ellipsis; }
+  .top > .menu-wrap { flex: none; }
+}
 .nav { display: flex; gap: 4px; flex: none; }
 .tab {
   background: none; border: 1px solid transparent; border-radius: 6px;

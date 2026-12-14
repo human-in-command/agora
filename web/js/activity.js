@@ -503,10 +503,7 @@ export function startActivity() {
       if (!d.stream) setTimeout(() => { if (!document.hidden) readActivity(); }, 1500);
     });
     window.addEventListener('agora:context-filter', () => { lastTop = null; readActivity(); });
-    window.addEventListener('agora:lang', () => { lastTop = null; renderTop();
-      const pop = $('#activite-pop');
-      if (pop && !pop.hidden) fillPop(pop, topSummary(lastTop, doNow()), doNow());
-    });
+    window.addEventListener('agora:lang', () => { if (lastTop) renderTop(); });
   }
   if (timer) return;
   readActivity();
