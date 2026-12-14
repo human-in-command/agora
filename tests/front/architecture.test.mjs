@@ -465,7 +465,6 @@ const FROZEN_JS_OVER_CAP = {
   'sketch.js': 783,
   'usage-pure.js': 779,
   'usage.js': 703,
-  'viewer.js': 766,
   'wakeups-ui.js': 618,
 };
 

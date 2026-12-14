@@ -43,7 +43,7 @@ const MODULES = ['app.js', 'app-auth.js', 'app-chrome.js', 'core.js', 'core-dom.
   'secret.js', 'secret-pure.js', 'paths-pure.js', 'refs-pure.js', 'tints-pure.js', 'model-pure.js',
   'shortcuts-pure.js', 'first-day-pure.js', 'presets-ui.js', 'markdown-pure.js', 'network-pure.js', 'network-cockpit-pure.js', 'network-filter.js', 'network-filter-pure.js', 'network-g5-pure.js', 'network-icons.js', 'network-column.js', 'network-waves.js', 'network-waves-pure.js', 'network-style.js', 'outils.js', 'wakeups-ui.js',
   'wakeups-display-pure.js', 'wakeups-display.js',
-  'viewer.js', 'viewer-pure.js', 'documents-screen.js', 'documents-screen-views.js', 'documents-screen-pure.js', 'decks-screen.js', 'decks-margin.js', 'decks-pure.js',
+  'viewer.js', 'viewer-deck-pane.js', 'viewer-pure.js', 'documents-screen.js', 'documents-screen-views.js', 'documents-screen-pure.js', 'decks-screen.js', 'decks-margin.js', 'decks-pure.js',
   'anchor-pure.js', 'mounting-pure.js',
   'theme-pure.js', 'theme.js', 'theme-boot.js',
   'departure-pure.js', 'document-card.js', 'all-documents.js', 'all-documents-pure.js',
