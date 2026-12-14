@@ -1,19 +1,15 @@
 /*
  * Agora v2 — the user's interface, admin.js:
- * administration: the connection log, and what the Machines screen shows to administer a machine
- * (machines.js draws the screen): the enrollment desk of the platform admin (the codes
- * waiting for a decision), and in the details of each machine its token, its identities, "Revoke…",
- * "Remove…" and "Merge…".
+ * Machine administration & enrollment desk (`readEnrollments`, `enrollDesk`, `enrollCard`,
+ * `freshAnnouncement`, `readAdminMachines`, `removedBlock`, `machineAdmin`), plus re-export
+ * of the connection log & passkey manager (`admin-logins.js`).
  *
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { $, ago, all, api, byRepo, clear, ENROLL_STATE, errorBox, h, hasRepo, ident,
+import { ago, all, api, byRepo, clear, ENROLL_STATE, errorBox, h, hasRepo, ident,
   ageS, machineLabel, repoHead, span, tag, when } from './core.js';
 import { stamp } from './state.js';
-import { loginLine } from './logins-pure.js';
-import { credentialJson, factorLine, browserMessage, creationOptions } from './passkeys-pure.js';
-import { missedTick } from './core-pure.js';
 import { returnControl } from './machine-connect.js';
 import { mergeCandidates, mergeSummary, reasonCounter, refusalLabel,
   withdrawalCause, withdrawalSummary } from './machines-pure.js';
@@ -21,8 +17,9 @@ import { enrollmentReminder } from './for-you-pure.js';
 import { t } from './i18n.js';
 import { tn, tp } from './i18n-pure.js';
 
-// -- enrollments
-// ----------------------------------------------------------------------------
+export { loadLogins } from './admin-logins.js';
+
+// -- enrollments --------------------------------------------------------------------------
 
 /**
  * The codes waiting for a decision and the last ones decided. `opts`: the options of
@@ -35,9 +32,7 @@ export async function readEnrollments(opts) {
 }
 
 /**
- * The enrollment desk, on the Machines screen (the platform admin alone sees it): a card
- * per code waiting for a decision, then the guide and the last decisions, folded.
- * `reload`: what rereads the screen after a decision.
+ * The enrollment desk, on the Machines screen (the platform admin alone sees it).
  */
 export function enrollDesk({ pending, recent }, reload) {
   const decided = recent.items.filter((e) => e.state !== 'pending');
@@ -64,12 +59,6 @@ export function enrollDesk({ pending, recent }, reload) {
   return box;
 }
 
-/**
- * Enrolling a new machine (Go client). Installation goes through the "Install this machine"
- * button of the Machines screen; what arrives here are the short codes of a machine that
- * runs `agora installer` without a code, or `agora enroler`. Nothing opens any access
- * until the user has approved the code.
- */
 function enrollGuide() {
   return h('details', { class: 'card enr-guide', dataset: { key: 'enroll-guide' } },
     h('summary', { text: t('admin.enroll_guide') }),
@@ -85,8 +74,7 @@ function enrollGuide() {
 
 /**
  * The card of one pending enrollment code: its machine name (editable), "Approve", "Deny"
- * with a required reason, and "Replace the token" when the machine is already active. Also
- * unfolded in place at the top of the Machines screen (GH #3).
+ * with a required reason, and "Replace the token" when the machine is already active.
  */
 export function enrollCard(e, reload) {
   const msg = h('div', { role: 'status' });
@@ -148,9 +136,6 @@ export function enrollCard(e, reload) {
     }
   }
 
-  // The machine already has an active token (the machine chose "Replace machine X"):
-  // approval is a replacement, presented as such, in one action. Typing another name goes
-  // back to "Approve" (and to the `machine_active` refusal if that name is taken too).
   const remplace = () => !!e.machine_active && name.value.trim() === e.machine;
   const approveBtn = h('button', { class: 'btn primary', type: 'button', text: tp('admin.approve'),
     onclick: () => approve(remplace()) });
@@ -173,7 +158,6 @@ export function enrollCard(e, reload) {
       e.replace ? tag(tp('admin.replacement'), 'warn') : null),
     h('dl', { class: 'kv enroll-kv' },
       h('dt', { text: tp('admin.dt_machine') }), h('dd', { class: 'mono', text: e.machine }),
-      // The account that will own the machine (only that account approves it).
       h('dt', { text: tp('admin.dt_account') }), h('dd', { class: 'mono', text: e.account || tp('admin.old_client') }),
       h('dt', { text: tp('admin.dt_address') }), h('dd', { class: 'mono', text: e.requested_ip || '—' }),
       h('dt', { text: tp('admin.dt_requested') }), h('dd', { text: `${when(e.requested_at)} (${ago(e.requested_at)})` }),
@@ -186,14 +170,8 @@ export function enrollCard(e, reload) {
     replaceBox, denyBox, msg);
 }
 
-// -- administering each machine
-// -------------------------------------------------------------------------------
-//
-// Drawn in the details of its machine, on the Machines screen (machines.js): the state of
-// its token, its identities, and the actions with their confirmation.
+// -- administering each machine -----------------------------------------------------------
 
-// The success line of a removal or a merge survives the reread (polling reads the view
-// again): the card is already gone, the text stays long enough to be read.
 let announcement = null;
 
 /** The success line of the last removal or merge, for 12 s; null before and after. */
@@ -203,10 +181,6 @@ export function freshAnnouncement() {
   return announcement.texte;
 }
 
-/**
- * All the pages of `GET /api/v3/admin/machines`: `actives` (the machines of the user and
- * their token) and `withRetired` (the same, with the removed ones, which carry `retired_at`).
- */
 export async function readAdminMachines(opts) {
   const [actives, withRetired] = await Promise.all([pageMachines(false, opts), pageMachines(true, opts)]);
   return { actives, withRetired };
@@ -225,7 +199,6 @@ async function pageMachines(retired, opts) {
   return items;
 }
 
-/** How a token was issued, in words; an unknown value is shown as served. */
 function tokenOrigin(v) {
   return v === 'enrollment' || v === 'bootstrap' ? tp(`admin.via_${v}`) : v;
 }
@@ -288,10 +261,6 @@ function mergeControl(m, activeMachines, reload) {
   return { button: openBtn, form };
 }
 
-/**
- * The removed machines, folded at the foot of the Machines screen: when each one was
- * removed, and "Merge…" for the ones that are another machine (`activeMachines`).
- */
 export function removedBlock(items, activeMachines, reload, connectView) {
   if (!items.length) return null;
   const body = h('div', { class: 'mretirees-corps' });
@@ -323,10 +292,6 @@ function refusalBox(err) {
     body.what_to_do ? h('div', { class: 'faint', text: body.what_to_do }) : null);
 }
 
-/**
- * The identities a machine declares (its agents, per project): the active ones (an open
- * session listening, or seen within the hour) shown, the others folded; null without any.
- */
 function identityBlock(m) {
   if (!m.identities.length) return null;
   const groups = byRepo(m.identities);
@@ -349,13 +314,6 @@ function identityBlock(m) {
       h('div', { class: 'idents' }, quiet.map(blockRepo))) : null);
 }
 
-/**
- * The administration of a machine, in its details on the Machines screen: the
- * state of its token and a summary of its identities, the actions "Merge…" and "Remove…",
- * and the fold "Token and revocation" (the detail of the token, "Revoke…"). `m`: a machine
- * of `GET /api/v3/admin/machines`; `activeMachines`: the machines it can be merged into;
- * `reload`: what rereads the screen after an action.
- */
 export function machineAdmin(m, activeMachines = [], reload) {
   const tok = m.active_token;
   const msg = h('div', { role: 'status' });
@@ -385,7 +343,6 @@ export function machineAdmin(m, activeMachines = [], reload) {
     }
   }
 
-  // "Remove…" stays on the card, apart from the fold of the token.
   const causeId = `rt-${m.id}`;
   const withdrawalMsg = h('div', { role: 'status' });
   const cause = h('input', { id: causeId, type: 'text', autocomplete: 'off', maxlength: '300',
@@ -440,7 +397,6 @@ export function machineAdmin(m, activeMachines = [], reload) {
     }
   }
 
-  // The actions belong to the owner of the machine.
   const manageable = !m.is_operator && m.mine !== false;
   const mc = m.is_operator ? { button: null, form: null } : mergeControl(m, activeMachines, reload);
   const groups = byRepo(m.identities);
@@ -473,174 +429,4 @@ export function machineAdmin(m, activeMachines = [], reload) {
     m.identities.length ? identityBlock(m)
       : h('div', { class: 'agent-meta', text: tp('admin.no_identity') }),
     msg);
-}
-
-// -- connection log
-// -------------------------------------------------------------------------
-
-/**
- * Connections to the interface, most recent first: time, successful or not, account, real
- * IP, origin (local network or Internet), browser. The platform admin reads everything;
- * another user, their own lines.
- */
-/**
- * `opts`: the options of `api` (`{delaiMs}`, the timeout of a poll), carried by the 20 s
- * tick only.
- */
-export async function loadLogins(opts) {
-  const view = $('#view-connexions');
-  // "Mes moyens de connexion" above the log. The 20 s tick only rereads the log: a form in
-  // progress (name, code) stays.
-  let means = $('.cx-moyens', view);
-  let el = $('.cx-journal-zone', view);
-  if (!means || !el) {
-    clear(view);
-    means = view.appendChild(h('div', { class: 'cx-moyens' }));
-    el = view.appendChild(h('div', { class: 'cx-journal-zone' }));
-  }
-  if (!opts || !means.childNodes.length) loadMeans(means);
-  let data;
-  try {
-    data = await api('GET', '/api/v3/ui/logins?limit=200', undefined, opts);
-  } catch (e) {
-    if (missedTick(e)) return; // a missed tick: the view stays, the next one starts again
-    if (e.status !== 401) clear(el).appendChild(errorBox(e));
-    return;
-  }
-  clear(el);
-  const ko = data.items.filter((l) => !l.ok).length;
-  el.appendChild(h('div', { class: 'section-title' },
-    h('span', { text: tp('admin.connexions_title', { n: tn('admin.n_attempts', data.items.length), echecs: ko ? tp('admin.connexions_failed', { n: tn('admin.n_failures', ko) }) : '' }) }),
-    h('span', { class: 'sub', text: stamp() })));
-  el.appendChild(h('div', { class: 'faint cx-note', text: tp(data.all ? 'admin.connexions_note_all' : 'admin.connexions_note_mine') }));
-  if (!data.items.length) {
-    el.appendChild(h('div', { class: 'empty', text: tp('admin.no_connexion') }));
-    return;
-  }
-  const box = h('div', { class: 'card cx-journal' });
-  data.items.forEach((l) => {
-    const x = loginLine(l);
-    box.appendChild(h('div', { class: `decision cx-line${x.ko ? ' ko' : ''}` },
-      h('div', { class: 'row' },
-        h('span', { class: 'mono cx-time', text: when(l.at) }),
-        tag(x.statut, x.ko ? 'warn' : 'frais'),
-        h('span', { class: 'cx-who', text: x.qui }),
-        tag(x.origine, l.origin === 'public' ? 'equipe' : 'hors'),
-        l.method === 'passkey' ? tag('passkey', 'hors') : null,
-        x.nouvelle ? tag(tp('admin.new_address'), 'tour') : null),
-      h('div', { class: 'meta' },
-        h('span', { text: x.ip }),
-        h('span', { text: x.navigateur, title: l.browser || '' }))));
-  });
-  el.appendChild(box);
-}
-
-// -- my sign-in methods
-// ---------------------------------------------------------------------
-
-/**
- * The code and the passkeys of the signed-in user: list, name, add and remove a passkey.
- * Adding and removing ask for the code again (the owner's decision), once, for that action.
- */
-async function loadMeans(zone) {
-  let d;
-  try {
-    d = await api('GET', '/api/v3/ui/auth-factors');
-  } catch (e) {
-    if (e.status !== 401) clear(zone).appendChild(errorBox(e));
-    return;
-  }
-  const msg = h('div', { class: 'pp-msg', role: 'status' });
-  const reload = () => loadMeans(zone);
-  const say = (e) => { if (e.status !== 401) clear(msg).appendChild(errorBox(e)); };
-  const passkeys = d.items.filter((f) => f.kind === 'passkey').length;
-  const lines = d.items.map((f) => averageLine(f, reload, say));
-  const knows = d.passkeys_available && window.PublicKeyCredential && navigator.credentials;
-  clear(zone).appendChild(h('div', { class: 'card cx-means-card' },
-    h('div', { class: 'pp-title' }, tp('admin.my_signins'),
-      h('span', { class: 'faint', text: passkeys ? tp('admin.my_signins_hint') : '' })),
-    lines,
-    knows ? addForm(reload, say)
-      : h('p', { class: 'faint hint', text: tp('admin.passkey_https_hint', { domaine: d.domain }) }),
-    msg));
-}
-
-function codeField(id) {
-  return h('input', { id, type: 'password', autocomplete: 'current-password', autocapitalize: 'none',
-    spellcheck: 'false', maxlength: '160', placeholder: tp('admin.your_code') });
-}
-
-function averageLine(f, reload, say) {
-  const x = factorLine(f, when);
-  if (f.kind !== 'passkey') {
-    return h('div', { class: 'pp-line' },
-      h('div', { class: 'pp-who' }, h('b', { text: x.titre }), h('span', { class: 'faint', text: x.detail })));
-  }
-  const strip = h('div', { class: 'pp-full cx-strip', hidden: true });
-  const open = (content) => { clear(strip).appendChild(content); strip.hidden = false; };
-  const rename = () => {
-    const name = h('input', { type: 'text', maxlength: '60', value: f.label || '', 'aria-label': tp('admin.new_name') });
-    const ok = h('button', { class: 'btn small primary', type: 'button', text: tp('admin.rename'),
-      onclick: async () => {
-        ok.disabled = true;
-        try { await api('PATCH', `/api/v3/ui/passkeys/${f.id}`, { label: name.value }); reload(); }
-        catch (e) { ok.disabled = false; say(e); }
-      } });
-    open(h('div', { class: 'pp-form' }, h('div', { class: 'field pp-field' }, name), ok,
-      h('button', { class: 'btn small', type: 'button', text: tp('common.cancel'), onclick: () => { strip.hidden = true; } })));
-    name.focus();
-  };
-  const withdraw = () => {
-    const code = codeField(`cx-ret-${f.id}`);
-    const ok = h('button', { class: 'btn small danger', type: 'button', text: tp('admin.remove_passkey'),
-      onclick: async () => {
-        if (!code.value) { code.focus(); return; }
-        ok.disabled = true;
-        try { await api('POST', `/api/v3/ui/passkeys/${f.id}/withdraw`, { code: code.value }); reload(); }
-        catch (e) { ok.disabled = false; code.value = ''; say(e); }
-      } });
-    open(h('div', { class: 'pp-form' },
-      h('div', { class: 'field pp-field' }, h('label', { for: code.id, text: tp('admin.your_code_to_confirm') }), code), ok,
-      h('button', { class: 'btn small', type: 'button', text: tp('common.cancel'), onclick: () => { strip.hidden = true; } })));
-    code.focus();
-  };
-  return h('div', { class: 'pp-line' },
-    h('div', { class: 'pp-who' }, h('b', { text: x.titre }), h('span', { class: 'faint', text: x.detail })),
-    h('button', { class: 'btn small', type: 'button', text: tp('admin.rename'), onclick: rename }),
-    h('button', { class: 'btn small danger', type: 'button', text: tp('admin.retire_dots'), onclick: withdraw }),
-    strip);
-}
-
-function addForm(reload, say) {
-  const name = h('input', { id: 'cx-pk-nom', type: 'text', maxlength: '60', autocomplete: 'off',
-    placeholder: tp('admin.passkey_name_ph') });
-  const code = codeField('cx-pk-code');
-  const state = h('span', { class: 'faint', role: 'status' });
-  const go = h('button', { class: 'btn small primary', type: 'button', text: tp('admin.add_passkey') });
-  go.onclick = async () => {
-    if (!code.value) { code.focus(); return; }
-    go.disabled = true;
-    state.textContent = tp('admin.checking_code');
-    try {
-      const o = await api('POST', '/api/v3/ui/passkeys/options', { code: code.value, label: name.value.trim() || null });
-      code.value = '';
-      state.textContent = tp('admin.follow_browser');
-      const PKC = window.PublicKeyCredential;
-      const publicKey = typeof PKC.parseCreationOptionsFromJSON === 'function'
-        ? PKC.parseCreationOptionsFromJSON(o.options) : creationOptions(o.options);
-      const cred = await navigator.credentials.create({ publicKey });
-      const json = typeof cred.toJSON === 'function' ? cred.toJSON() : credentialJson(cred);
-      await api('POST', '/api/v3/ui/passkeys/register', { ceremony: o.ceremony, credential: json });
-      reload();
-    } catch (e) {
-      go.disabled = false;
-      code.value = '';
-      if (e.status) { state.textContent = ''; say(e); }
-      else state.textContent = browserMessage(e) || tp('admin.cancelled');
-    }
-  };
-  return h('div', { class: 'pp-form cx-ajout' },
-    h('div', { class: 'field pp-field' }, h('label', { for: name.id, text: tp('admin.passkey_name') }), name),
-    h('div', { class: 'field pp-field' }, h('label', { for: code.id, text: tp('admin.your_code_to_confirm') }), code),
-    go, state);
 }

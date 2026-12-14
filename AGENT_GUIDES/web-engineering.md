@@ -79,7 +79,7 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 - **New JS module** at most **600 lines** (`web/js/i18n-pure.js`, the bilingual catalogue, is exempt).
 - **New CSS sheet** at most **500 lines**; `web/agora.css` at most 2452 lines (growth-frozen).
 - **Pre-existing over-cap files** may count **at most** their frozen count in the sorted tables
-  (currently 17 JS files > 600 excluding `i18n-pure.js`; 4 CSS sheets > 500).
+  (currently 16 JS files > 600 excluding `i18n-pure.js`; 4 CSS sheets > 500).
   Shrinking below the frozen count passes CI as-is; growing past it fails.
 - Line counts use `split(/\r?\n/)` semantics matching Python `splitlines()` — no off-by-one on
   the final newline.
