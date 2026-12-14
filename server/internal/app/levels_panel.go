@@ -30,7 +30,11 @@ type LevelsPanelChoice struct {
 // LevelsPanelCandidate is one model of a level, and why it is or is not picked.
 type LevelsPanelCandidate struct {
 	domain.LevelCandidate
-	Effort string
+	Effort       string
+	BillingTier  domain.BillingTier
+	RetryAt      *time.Time
+	RetryAttempt int
+	RetryReason  string
 }
 
 // LevelsPanelLevel is one cognitive level. Chosen is nil when nothing can serve
@@ -64,9 +68,12 @@ type LevelsPanelAccount struct {
 	Trend24h *float64
 	// History holds one filling per step over the span, oldest first; nil where
 	// nothing was measured yet.
-	History  []*float64
-	Used     *float64
-	ResetsAt *time.Time
+	History      []*float64
+	Used         *float64
+	ResetsAt     *time.Time
+	RetryAt      *time.Time
+	RetryAttempt int
+	RetryReason  string
 }
 
 // LevelsPanelNextLaunch is the subscription the next launch goes to, at the level of a
@@ -187,15 +194,45 @@ func (b *arbitrationBoard) panelLevel(rank int) LevelsPanelLevel {
 			won = nil
 		}
 	}
+	tiers := domain.BillingTiersOf(b.toolAccounts)
+	backoffs := activeBackoffsByProvider(b.toolAccounts, b.now)
 	for _, c := range b.candidates(rank, won) {
-		if b.arb.Unknown[c.Provider] {
-			continue // never picked by itself: it has no place here
-		}
 		c.Pace = roundedPace(c.Pace)
-		out.Candidates = append(out.Candidates, LevelsPanelCandidate{
+		provKey := strings.ToLower(strings.TrimSpace(c.Provider))
+		tier := tiers[provKey]
+		if tier == "" {
+			tier = domain.BillingTierPaid
+		}
+		cand := LevelsPanelCandidate{
 			LevelCandidate: c,
 			Effort:         b.catalogEffort(c.Tool, c.ModelID),
-		})
+			BillingTier:    tier,
+		}
+		if bk, ok := backoffs[provKey]; ok {
+			t := bk.Until
+			cand.RetryAt = &t
+			cand.RetryAttempt = bk.N
+			cand.RetryReason = bk.Reason
+		}
+		out.Candidates = append(out.Candidates, cand)
+	}
+	return out
+}
+
+func activeBackoffsByProvider(accounts []domain.ToolAccount, now time.Time) map[string]domain.AccountBackoff {
+	out := make(map[string]domain.AccountBackoff)
+	for _, acc := range accounts {
+		bk := domain.ActiveAccountBackoff(acc.Capabilities, now)
+		if bk == nil {
+			continue
+		}
+		prov := strings.ToLower(strings.TrimSpace(acc.Provider))
+		if prov == "" {
+			continue
+		}
+		if prev, exists := out[prov]; !exists || bk.Until.After(prev.Until) {
+			out[prov] = *bk
+		}
 	}
 	return out
 }
@@ -231,6 +268,7 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 	// The panel shows the tier arbitration orders on: the best tier of a provider,
 	// not that of the first account found for it.
 	tiers := domain.BillingTiersOf(b.toolAccounts)
+	backoffs := activeBackoffsByProvider(b.toolAccounts, b.now)
 
 	type ranked struct {
 		LevelsPanelAccount
@@ -269,6 +307,12 @@ func (b *arbitrationBoard) panelAccounts(history []domain.QuotaWindow) []LevelsP
 			place: b.arb.PlaceOf(prov, scopes, b.accounts),
 		}
 		row.Used, row.ResetsAt = longestWindow(b.quotasByProv[prov], scopes, b.now)
+		if bk, ok := backoffs[strings.ToLower(strings.TrimSpace(prov))]; ok {
+			t := bk.Until
+			row.RetryAt = &t
+			row.RetryAttempt = bk.N
+			row.RetryReason = bk.Reason
+		}
 		if n := len(row.History) - 1 - int(24*time.Hour/levelsPanelStep); n >= 0 && row.History[n] != nil && row.Filling != nil {
 			d := round1(*row.Filling - *row.History[n])
 			row.Trend24h = &d
