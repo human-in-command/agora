@@ -22,6 +22,7 @@ import { action } from './machines.js';
 import {
   accountMarkToggles,
   isLocalAccount,
+  machineReadFailed,
   machineState,
   quotaUnmeasured,
   reliability,
@@ -415,7 +416,7 @@ export function renderAccountDrawer({ account: c, all, view, onClose, onReload }
   const machineEntry = (p, i) => [i ? ', ' : '', h('b', { text: p.machine }),
     p.tools.length ? h('span', { class: 'faint', text: ` (${p.tools.map(toolName).join(', ')})` }) : null,
     p.state !== 'confirmed' ? h('span', { class: 'faint', text: ` — ${machineState(p.state)}` }) : null,
-    (p.error_code || p.error) ? h('span', { class: 'warn-line', title: localizeCause(p.error_code || 'read_failed') || '', text: tp('machines.poste_failed') }) : null];
+    machineReadFailed(p) ? h('span', { class: 'warn-line', title: localizeCause(p.error_code || 'read_failed') || '', text: tp('machines.poste_failed') }) : null];
   const mainM = (c.machines || []).find((p) => p.machine === c.main);
   const otherMs = (c.machines || []).filter((p) => p !== mainM);
   const consumers = mainM
