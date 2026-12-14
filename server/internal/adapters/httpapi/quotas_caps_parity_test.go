@@ -541,6 +541,49 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 	if hmA["machine"] != "host-a" || hmA["state"] != "confirmed" || hmA["error"] != "not supported" {
 		t.Fatalf("unexpected host-a entry: %v", hmA)
 	}
+	toolAccountID := int64(xaiAcc["id"].(float64))
+	choiceRec, _ := doJSON(http.MethodPost, "/api/v3/ui/machines/choices", map[string]any{
+		"machine_id": m1.ID, "state": "excluded", "kind": "tool_account", "tool_account_id": toolAccountID,
+	}, nil, uiTok)
+	if choiceRec.Code != http.StatusOK {
+		t.Fatalf("POST tool account choice status=%d body=%s", choiceRec.Code, choiceRec.Body.String())
+	}
+	var storedChoiceKey, accountKey string
+	if err := pool.QueryRow(ctx, `SELECT key FROM inventory_choices WHERE machine_id = $1 AND kind = 'tool_account'`, m1.ID).Scan(&storedChoiceKey); err != nil {
+		t.Fatalf("read stored tool account choice key: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT key FROM tool_accounts WHERE id = $1`, toolAccountID).Scan(&accountKey); err != nil {
+		t.Fatalf("read tool account key: %v", err)
+	}
+	if storedChoiceKey != accountKey {
+		t.Fatalf("stored tool account choice key = %q, want canonical key %q", storedChoiceKey, accountKey)
+	}
+	rec, machBody = doJSON(http.MethodGet, "/api/v3/machines", nil, nil, uiTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v3/machines after tool account choice status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	xaiAcc = findAccount(machBody, "xai")
+	if xaiAcc == nil || len(xaiAcc["machines"].([]any)) != 1 || xaiAcc["machines"].([]any)[0].(map[string]any)["state"] != "excluded" {
+		t.Fatalf("GET /api/v3/machines did not apply tool account choice: %v", xaiAcc)
+	}
+	var legacyAccountID int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM tool_accounts WHERE owner_user_id = $1 AND provider = 'legacyprov'`, u1.ID).Scan(&legacyAccountID); err != nil {
+		t.Fatalf("read legacy tool account id: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO inventory_choices (machine_id, kind, key, state, decided_by)
+		VALUES ($1, 'tool_account', $2, 'excluded', 'legacy-test')
+	`, m1.ID, fmt.Sprint(legacyAccountID)); err != nil {
+		t.Fatalf("seed legacy numeric tool account choice: %v", err)
+	}
+	rec, machBody = doJSON(http.MethodGet, "/api/v3/machines", nil, nil, uiTok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v3/machines after legacy choice status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	legacyAcc := findAccount(machBody, "legacyprov")
+	if legacyAcc == nil || len(legacyAcc["machines"].([]any)) != 1 || legacyAcc["machines"].([]any)[0].(map[string]any)["state"] != "excluded" {
+		t.Fatalf("GET /api/v3/machines did not apply legacy numeric tool account choice: %v", legacyAcc)
+	}
 	if tools := hmA["tools"].([]any); len(tools) != 1 || tools[0] != "grok-build" {
 		t.Fatalf("host-a tools = %v, want [grok-build]", tools)
 	}
@@ -561,7 +604,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 		t.Fatalf("declaration.contract = %v, want agora/capabilities/v1", decl["contract"])
 	}
 
-	legacyAcc := findAccount(machBody, "legacyprov")
+	legacyAcc = findAccount(machBody, "legacyprov")
 	if legacyAcc == nil {
 		t.Fatalf("legacyprov account missing from GET /api/v3/machines")
 	}
