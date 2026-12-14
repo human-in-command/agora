@@ -254,8 +254,8 @@ func TestWarmHibernateUIWakeAndParticipantVisibilityPG17(t *testing.T) {
 		t.Fatalf("seed question message: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO request_statuses (message_id, agent_id, status)
-		VALUES ($1, $2, 'pending')
+		INSERT INTO request_statuses (message_id, agent_id)
+		VALUES ($1, $2)
 	`, reqMsgID, humanAgentID); err != nil {
 		t.Fatalf("seed request_statuses: %v", err)
 	}
