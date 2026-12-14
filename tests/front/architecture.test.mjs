@@ -465,7 +465,6 @@ const FROZEN_JS_OVER_CAP = {
 const FROZEN_CSS_OVER_CAP = {
   'plans-ribbon.css': 1093,
   'repositories.css': 985,
-  'thread-right-column.css': 506,
 };
 
 test('guardrail 6: size caps for new files, frozen tables for pre-existing over-cap files', () => {
