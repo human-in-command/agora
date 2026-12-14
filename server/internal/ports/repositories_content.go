@@ -180,4 +180,5 @@ type ContentRepository interface {
 	EraseSecret(ctx context.Context, secretID int64, reason string, now time.Time) error
 
 	UIDocumentActionsRepository
+	UIDocumentsReadRepository
 }
