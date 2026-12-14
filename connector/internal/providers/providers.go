@@ -25,6 +25,7 @@ import (
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/tools/claude"
 	"agora/connector/internal/zcodevault"
+	"agora/shared/apiv3"
 )
 
 // Constants taken from the Python. The ~/.claude path lives with its tool
@@ -157,31 +158,33 @@ func getJSON(address string, headers map[string]string) (any, error) {
 	statut, raw, respHeaders, err := api.RequestHeaders("GET", address, nil, headers, HTTPTimeout, nil)
 	if err != nil {
 		if errors.Is(err, api.ErrUnreadableAddress) {
-			return nil, &contract.Failure{Reason: "provider unreachable (ValueError)"}
+			return nil, &contract.Failure{Reason: "provider unreachable (ValueError)", Code: apiv3.QuotaReadReadFailed}
 		}
 		name := "URLError"
 		if errors.Is(err, api.ErrTimeout) {
 			name = "TimeoutError"
 		}
-		return nil, &contract.Failure{Reason: "provider unreachable (" + name + ")"}
+		return nil, &contract.Failure{Reason: "provider unreachable (" + name + ")", Code: apiv3.QuotaReadReadFailed}
 	}
 	switch {
 	case statut == 401:
-		return nil, &contract.Failure{Reason: "credentials refused (401): token expired or revoked"}
+		return nil, &contract.Failure{Reason: "credentials refused (401): token expired or revoked", Code: apiv3.QuotaReadAuthFailed}
+	case statut == 403:
+		return nil, &contract.Failure{Reason: fmt.Sprintf("provider: HTTP %d", statut), Code: apiv3.QuotaReadAuthFailed}
 	case statut == 402:
-		return nil, &contract.Failure{Reason: "provider: balance exhausted (402)"}
+		return nil, &contract.Failure{Reason: "provider: balance exhausted (402)", Code: apiv3.QuotaReadReadFailed}
 	case statut == 429:
-		return nil, &contract.Failure{Reason: Reason429, RetryAfter: ReadRetryAfter(respHeaders.Get("Retry-After"), time.Now())}
+		return nil, &contract.Failure{Reason: Reason429, RetryAfter: ReadRetryAfter(respHeaders.Get("Retry-After"), time.Now()), Code: apiv3.QuotaReadRateLimited}
 	case statut == 502:
-		return nil, &contract.Failure{Reason: Reason502, RetryAfter: ReadRetryAfter(respHeaders.Get("Retry-After"), time.Now())}
+		return nil, &contract.Failure{Reason: Reason502, RetryAfter: ReadRetryAfter(respHeaders.Get("Retry-After"), time.Now()), Code: apiv3.QuotaReadReadFailed}
 	case statut == 503:
-		return nil, &contract.Failure{Reason: Reason503, RetryAfter: ReadRetryAfter(respHeaders.Get("Retry-After"), time.Now())}
+		return nil, &contract.Failure{Reason: Reason503, RetryAfter: ReadRetryAfter(respHeaders.Get("Retry-After"), time.Now()), Code: apiv3.QuotaReadReadFailed}
 	case statut >= 400:
-		return nil, contract.NewFailure("provider: HTTP %d", statut)
+		return nil, &contract.Failure{Reason: fmt.Sprintf("provider: HTTP %d", statut), Code: apiv3.QuotaReadReadFailed}
 	}
 	v, err := pyjson.Load([]byte(strings.ToValidUTF8(string(raw), "�")))
 	if err != nil {
-		return nil, &contract.Failure{Reason: "unreadable response from provider"}
+		return nil, &contract.Failure{Reason: "unreadable response from provider", Code: apiv3.QuotaReadReadFailed}
 	}
 	return v, nil
 }
@@ -416,22 +419,22 @@ func (a *Anthropic) Identifier(c contract.LocalAccount) string {
 // ReadQuotas: the 5-hour and 7-day windows; *contract.Failure otherwise.
 func (a *Anthropic) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, error) {
 	if r := claudeReconnection(c); r != "" {
-		return nil, &contract.Failure{Reason: r}
+		return nil, &contract.Failure{Reason: r, Code: apiv3.QuotaReadAuthFailed}
 	}
 	data := readJSON(confString(c, "identifiants", claude.Credentials))
 	if data == nil {
-		return nil, &contract.Failure{Reason: "Claude credentials missing or unreadable"}
+		return nil, &contract.Failure{Reason: "Claude credentials missing or unreadable", Code: apiv3.QuotaReadAuthFailed}
 	}
 	oauth := pyjson.Obj(pyjson.Obj(data).Get("claudeAiOauth"))
 	token := oauth.Get("accessToken")
 	if !pyjson.Truthy(token) {
-		return nil, &contract.Failure{Reason: "no Claude OAuth token on this machine"}
+		return nil, &contract.Failure{Reason: "no Claude OAuth token on this machine", Code: apiv3.QuotaReadAuthFailed}
 	}
 	if rest := a.backoff.Waiting(time.Now()); rest > 0 {
 		// One more call would keep the limit going: we do not make it, and
 		// the cause stays said identically (the interface keeps the last
 		// measurement with its age and "429").
-		return nil, &contract.Failure{Reason: Reason429}
+		return nil, &contract.Failure{Reason: Reason429, Code: apiv3.QuotaReadRateLimited}
 	}
 	body, err := getJSON(confString(c, "url", AnthropicUsage), map[string]string{
 		"Authorization": "Bearer " + pyjson.Str(token), "anthropic-beta": "oauth-2025-04-20", "User-Agent": Agent})
@@ -446,7 +449,7 @@ func (a *Anthropic) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, error
 	a.backoff.Success()
 	fen := AnthropicWindows(body)
 	if len(fen) == 0 {
-		return nil, &contract.Failure{Reason: "unexpected response from Claude usage API"}
+		return nil, &contract.Failure{Reason: "unexpected response from Claude usage API", Code: apiv3.QuotaReadReadFailed}
 	}
 	plan, _ := oauth.Get("subscriptionType").(string)
 	return &contract.Quotas{Windows: fen, Plan: plan}, nil
@@ -458,16 +461,6 @@ func (a *Anthropic) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, error
 func claudeReconnection(c contract.LocalAccount) string {
 	ident := machine.Expand(confString(c, "identifiants", claude.Credentials))
 	return claude.LoginToRedo(ident, filepath.Join(filepath.Dir(ident), "daemon-auth-status.json"))
-}
-
-func (a *Anthropic) ReadQuotasCondition(c contract.LocalAccount) string {
-	if r := claudeReconnection(c); r != "" {
-		return r
-	}
-	if !machine.IsRegularFile(machine.Expand(confString(c, "identifiants", claude.Credentials))) {
-		return "Claude credentials not found (~/.claude/.credentials.json)"
-	}
-	return ""
 }
 
 // -- Z.ai -----------------------------------------------------------------
@@ -597,30 +590,22 @@ func (z *Zai) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, error) {
 	key, err := zcodevault.AccountKey(machine.Expand(confString(c, "identifiants_zcode", z.zcodeCredentials)))
 	if err != nil {
 		if errors.Is(err, zcodevault.ErrNoPlanKey) {
-			return nil, &contract.Failure{Reason: "Z.ai: no Z.ai plan key in vault (ZCode OAuth account: sessions OK, quotas unavailable)"}
+			return nil, &contract.Failure{Reason: "Z.ai: no Z.ai plan key in vault (ZCode OAuth account: sessions OK, quotas unavailable)", Code: apiv3.QuotaReadAuthFailed}
 		}
-		return nil, &contract.Failure{Reason: "Z.ai: unreadable plan key in ZCode vault"}
+		return nil, &contract.Failure{Reason: "Z.ai: unreadable plan key in ZCode vault", Code: apiv3.QuotaReadAuthFailed}
 	}
 	address := confString(c, "quota_url", ZaiQuota)
 	statut, raw, err := api.Request("GET", address, nil, map[string]string{
 		"Authorization": "Bearer " + key, "User-Agent": Agent}, HTTPTimeout, nil)
 	key = ""
 	if err != nil {
-		return nil, &contract.Failure{Reason: "Z.ai: no measurement (quota API unreachable)"}
+		return nil, &contract.Failure{Reason: "Z.ai: no measurement (quota API unreachable)", Code: apiv3.QuotaReadReadFailed}
 	}
 	snap := ZaiSnapshot(statut, raw)
 	fen, fiab := ZaiWindows(snap)
 	if len(fen) == 0 {
-		return nil, &contract.Failure{Reason: ZaiNoWindowReason(snap)}
+		return nil, &contract.Failure{Reason: ZaiNoWindowReason(snap), Code: apiv3.QuotaReadReadFailed}
 	}
 	level, _ := snap.Get("level").(string)
 	return &contract.Quotas{Windows: fen, Plan: level, Reliability: fiab}, nil
-}
-
-func (z *Zai) ReadQuotasCondition(c contract.LocalAccount) string {
-	path := confString(c, "identifiants_zcode", z.zcodeCredentials)
-	if _, err := os.Stat(machine.Expand(path)); path == "" || err != nil {
-		return "ZCode vault not found (" + path + ")"
-	}
-	return ""
 }

@@ -24,7 +24,7 @@ import { action } from './machines.js';
 import { accountMarkToggles, accountQuotaScopes, isLocalAccount, machineState, quotaUnmeasured,
   reliability, shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
 import { refreshPlans } from './plans.js';
-import { quotaDisplay } from './plan-metering.js';
+import { localizeCause, quotaDisplay } from './plan-metering.js';
 import { accountFilling, handoffLines, launchLines, trendPaths } from './levels-panel-pure.js';
 import { accountToolOptions, chooseModel, levelMatrix, levelRows, localAccountStatus, mergeAccountDetails, restoreLevel, subscriptionCardId, subscriptionShortName } from './subscription-models-pure.js';
 import { missedTick } from './core-pure.js';
@@ -391,7 +391,7 @@ function cardAccount(c, all, view) {
   const machineEntry = (p, i) => [i ? ', ' : '', h('b', { text: p.machine }),
     p.tools.length ? h('span', { class: 'faint', text: ` (${p.tools.map(toolName).join(', ')})` }) : null,
     p.state !== 'confirmed' ? h('span', { class: 'faint', text: ` — ${machineState(p.state)}` }) : null,
-    p.error ? h('span', { class: 'warn-line', title: p.error, text: tp('machines.poste_failed') }) : null];
+    (p.error_code || p.error) ? h('span', { class: 'warn-line', title: localizeCause(p.error_code || 'read_failed') || '', text: tp('machines.poste_failed') }) : null];
   // The main machine reads the quota; the others, if any, only use it (the account appears
   // only under the main one).
   const main = c.machines.find((p) => p.machine === c.main);
@@ -425,7 +425,7 @@ function cardAccount(c, all, view) {
     local ? localStatusBlock(c) : unmeasured
       ? h('div', { class: 'cp-unmeasured', title: tp('machines.quota_unmeasured_tip'), text: tp('machines.quota_unmeasured') })
       : !readable ? h('div', { class: 'agent-meta warn-line', text: tp('machines.quota_unreadable', {
-      raison: (c.quota_readable && c.quota_readable.reason) || tp('machines.reason_unknown'),
+      raison: (c.quota_readable && localizeCause(c.quota_readable.code || (c.quota_readable.reason ? 'read_failed' : null))) || tp('machines.reason_unknown'),
       suite: marker ? tp('machines.quota_last_real', { quand: when(marker.measured_at) }) : '' }) }) : null,
     h('details', { class: 'sp-settings', open: openSettings.has(c.id), ontoggle: (ev) => {
       if (ev.currentTarget.open) openSettings.add(c.id); else openSettings.delete(c.id);

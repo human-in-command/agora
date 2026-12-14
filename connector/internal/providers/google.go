@@ -29,6 +29,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
+	"agora/shared/apiv3"
 )
 
 const googleCacheTTL = 5 * time.Minute
@@ -137,6 +138,13 @@ func (g *Google) ReadQuotasCondition(contract.LocalAccount) string {
 	return ""
 }
 
+func (g *Google) ReadQuotasConditionCode(c contract.LocalAccount) apiv3.QuotaReadCode {
+	if g.ReadQuotasCondition(c) != "" {
+		return apiv3.QuotaReadReadFailed
+	}
+	return ""
+}
+
 // ReadQuotas: the last reading, run again after five minutes.
 func (g *Google) ReadQuotas(contract.LocalAccount) (*contract.Quotas, error) {
 	g.mu.Lock()
@@ -152,7 +160,7 @@ func (g *Google) ReadQuotas(contract.LocalAccount) (*contract.Quotas, error) {
 	}
 	output, err := g.fetchUsage(bin)
 	if err != nil {
-		g.quota, g.err = nil, errors.New("agy -p /usage failed")
+		g.quota, g.err = nil, &contract.Failure{Reason: "agy -p /usage failed", Code: apiv3.QuotaReadReadFailed}
 		return g.quota, g.err
 	}
 	g.quota, g.err = AgyQuotas(output)

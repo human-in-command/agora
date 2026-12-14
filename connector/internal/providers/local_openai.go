@@ -40,6 +40,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
+	"agora/shared/apiv3"
 )
 
 const (
@@ -417,12 +418,12 @@ func (l *LocalOpenAI) PollEndpoint(ep LocalEndpointConfig) (*LocalEndpointStatus
 	bo := l.backoffFor(key)
 	now := l.clock()
 	if wait := bo.Waiting(now); wait > 0 {
-		return nil, &contract.Failure{Reason: Reason503, RetryAfter: wait}
+		return nil, &contract.Failure{Reason: Reason503, RetryAfter: wait, Code: apiv3.QuotaReadReadFailed}
 	}
 
 	req, err := http.NewRequest(http.MethodGet, ep.StatusURL, nil)
 	if err != nil {
-		return nil, &contract.Failure{Reason: "local status: invalid status_url"}
+		return nil, &contract.Failure{Reason: "local status: invalid status_url", Code: apiv3.QuotaReadReadFailed}
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", Agent)
@@ -436,7 +437,7 @@ func (l *LocalOpenAI) PollEndpoint(ep LocalEndpointConfig) (*LocalEndpointStatus
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, &contract.Failure{Reason: "local status: server unreachable"}
+		return nil, &contract.Failure{Reason: "local status: server unreachable", Code: apiv3.QuotaReadReadFailed}
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512<<10))
@@ -448,18 +449,18 @@ func (l *LocalOpenAI) PollEndpoint(ep LocalEndpointConfig) (*LocalEndpointStatus
 		if resp.StatusCode == http.StatusBadGateway {
 			reason = Reason502
 		}
-		return nil, &contract.Failure{Reason: reason, RetryAfter: delay}
+		return nil, &contract.Failure{Reason: reason, RetryAfter: delay, Code: apiv3.QuotaReadReadFailed}
 	}
-	if resp.StatusCode == http.StatusUnauthorized {
-		return nil, &contract.Failure{Reason: "local status: credentials refused (401)"}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return nil, &contract.Failure{Reason: fmt.Sprintf("local status: credentials refused (%d)", resp.StatusCode), Code: apiv3.QuotaReadAuthFailed}
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, contract.NewFailure("local status: HTTP %d", resp.StatusCode)
+		return nil, &contract.Failure{Reason: fmt.Sprintf("local status: HTTP %d", resp.StatusCode), Code: apiv3.QuotaReadReadFailed}
 	}
 
 	st, err := ParseLocalStatus(body)
 	if err != nil {
-		return nil, &contract.Failure{Reason: err.Error()}
+		return nil, &contract.Failure{Reason: err.Error(), Code: apiv3.QuotaReadReadFailed}
 	}
 	bo.Success()
 	return st, nil

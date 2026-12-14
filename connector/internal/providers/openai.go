@@ -30,6 +30,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
+	"agora/shared/apiv3"
 )
 
 // OpenAI: the machine's ChatGPT account (Codex).
@@ -204,16 +205,24 @@ func (o *OpenAI) ReadQuotasCondition(contract.LocalAccount) string {
 	return ""
 }
 
+// ReadQuotasConditionCode returns the structured code when ReadQuotasCondition refuses.
+func (o *OpenAI) ReadQuotasConditionCode(c contract.LocalAccount) apiv3.QuotaReadCode {
+	if o.ReadQuotasCondition(c) != "" {
+		return apiv3.QuotaReadNoRecentRateLimit
+	}
+	return ""
+}
+
 // ReadQuotas: contract.ReadsQuotas — returns the rolling windows from the
 // latest recent Codex session rate-limit notification, or a Failure when
 // nothing recent was measured.
 func (o *OpenAI) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, error) {
 	if o.SessionQuotas == nil {
-		return nil, &contract.Failure{Reason: "no Codex session quota source"}
+		return nil, &contract.Failure{Reason: "no Codex session quota source", Code: apiv3.QuotaReadNoRecentRateLimit}
 	}
 	q := o.SessionQuotas()
 	if q == nil || len(q.Windows) == 0 {
-		return nil, &contract.Failure{Reason: "no recent Codex session rate limit reported"}
+		return nil, &contract.Failure{Reason: "no recent Codex session rate limit reported", Code: apiv3.QuotaReadNoRecentRateLimit}
 	}
 	out := *q
 	if out.Plan == "" {
@@ -227,3 +236,4 @@ func (o *OpenAI) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, error) {
 
 var _ contract.Provider = (*OpenAI)(nil)
 var _ contract.ReadsQuotas = (*OpenAI)(nil)
+var _ contract.ReadsQuotasWithCode = (*OpenAI)(nil)

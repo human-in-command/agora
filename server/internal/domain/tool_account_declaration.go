@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"agora/shared/apiv3"
 )
 
 // ToolAccountDeclaration holds the machine-side declaration fields pushed for
@@ -16,10 +18,12 @@ type ToolAccountDeclaration struct {
 	Tools         []string
 	State         string
 	Error         string
+	ErrorCode     string
 	Deferred      bool
 	Contract      any
 	Present       map[string]any
 	Missing       map[string]any
+	MissingCodes  map[string]string
 }
 
 // MergeToolAccountDeclaration merges a connector's declaration for one machine
@@ -55,6 +59,22 @@ func MergeToolAccountDeclaration(existing []byte, decl ToolAccountDeclaration, n
 	if decl.Missing != nil {
 		root["missing"] = cloneStringAnyMap(decl.Missing)
 		delete(root, "absentes")
+		if len(decl.Missing) == 0 && len(decl.MissingCodes) == 0 {
+			delete(root, "missing_codes")
+		}
+	}
+	if len(decl.MissingCodes) > 0 {
+		normCodes := make(map[string]string, len(decl.MissingCodes))
+		for k, v := range decl.MissingCodes {
+			if code := apiv3.NormalizeQuotaReadCode(v); code != "" {
+				normCodes[k] = string(code)
+			}
+		}
+		if len(normCodes) > 0 {
+			root["missing_codes"] = normCodes
+		} else {
+			delete(root, "missing_codes")
+		}
 	}
 
 	machines := make(map[string]any)
@@ -73,11 +93,15 @@ func MergeToolAccountDeclaration(existing []byte, decl ToolAccountDeclaration, n
 	machineName := strings.TrimSpace(decl.Machine)
 	if machineName != "" {
 		var prevError string
+		var prevErrorCode apiv3.QuotaReadCode
 		if prev, ok := machines[machineName].(map[string]any); ok {
 			if e, ok := prev["error"].(string); ok && strings.TrimSpace(e) != "" {
 				prevError = strings.TrimSpace(e)
 			} else if e, ok := prev["erreur"].(string); ok && strings.TrimSpace(e) != "" {
 				prevError = strings.TrimSpace(e)
+			}
+			if ec, ok := prev["error_code"].(string); ok {
+				prevErrorCode = apiv3.NormalizeQuotaReadCode(ec)
 			}
 		}
 
@@ -103,6 +127,12 @@ func MergeToolAccountDeclaration(existing []byte, decl ToolAccountDeclaration, n
 			entry["error"] = errMsg
 		} else if decl.Deferred && prevError != "" {
 			entry["error"] = prevError
+		}
+		errCode := apiv3.NormalizeQuotaReadCode(decl.ErrorCode)
+		if errCode != "" {
+			entry["error_code"] = string(errCode)
+		} else if decl.Deferred && prevErrorCode != "" {
+			entry["error_code"] = string(prevErrorCode)
 		}
 		machines[machineName] = entry
 	}

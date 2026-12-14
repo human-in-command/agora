@@ -2,7 +2,11 @@
 // Agora.
 package contract
 
-import "strings"
+import (
+	"strings"
+
+	"agora/shared/apiv3"
+)
 
 // State is Yes or No.
 type State interface{ isState() }
@@ -19,7 +23,10 @@ type Yes struct {
 }
 
 // No: "no, because…", one line.
-type No struct{ Reason string }
+type No struct {
+	Reason string
+	Code   apiv3.QuotaReadCode
+}
 
 func (Yes) isState() {}
 

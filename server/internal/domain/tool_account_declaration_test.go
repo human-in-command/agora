@@ -134,12 +134,15 @@ func TestMergeToolAccountDeclarationDeferredKeepsErrorAndNonDeferredClearsIt(t *
 	t3 := t1.Add(2 * time.Minute)
 
 	first := MergeToolAccountDeclaration(nil, ToolAccountDeclaration{
-		Machine: "host-a",
-		Key:     "xai:acc1",
-		Plan:    "pro",
-		Tools:   []string{"grok-build"},
-		State:   "confirmed",
-		Error:   "temporary failure (429)",
+		Machine:      "host-a",
+		Key:          "xai:acc1",
+		Plan:         "pro",
+		Tools:        []string{"grok-build"},
+		State:        "confirmed",
+		Error:        "temporary failure (429)",
+		ErrorCode:    "rate_limited",
+		Missing:      map[string]any{"agora/account.quota.read": "rate limited"},
+		MissingCodes: map[string]string{"agora/account.quota.read": "rate_limited"},
 	}, t1)
 
 	// Deferred push without error or plan preserves both.
@@ -162,14 +165,22 @@ func TestMergeToolAccountDeclarationDeferredKeepsErrorAndNonDeferredClearsIt(t *
 	if hostA["error"] != "temporary failure (429)" {
 		t.Fatalf("deferred push cleared previous error: %v", hostA["error"])
 	}
+	if hostA["error_code"] != "rate_limited" {
+		t.Fatalf("deferred push cleared previous error_code: %v", hostA["error_code"])
+	}
+	mc, _ := doc["missing_codes"].(map[string]any)
+	if mc["agora/account.quota.read"] != "rate_limited" {
+		t.Fatalf("missing_codes = %v, want rate_limited", mc)
+	}
 
-	// Non-deferred push without error clears previous error.
+	// Non-deferred push without error clears previous error and error_code.
 	afterRead := MergeToolAccountDeclaration(afterDeferred, ToolAccountDeclaration{
 		Machine:  "host-a",
 		Key:      "xai:acc1",
 		Tools:    []string{"grok-build"},
 		State:    "confirmed",
 		Deferred: false,
+		Missing:  map[string]any{},
 	}, t3)
 
 	doc = nil
@@ -179,6 +190,12 @@ func TestMergeToolAccountDeclarationDeferredKeepsErrorAndNonDeferredClearsIt(t *
 	hostA = doc["machines"].(map[string]any)["host-a"].(map[string]any)
 	if _, hasErr := hostA["error"]; hasErr {
 		t.Fatalf("non-deferred success should clear error, got %v", hostA["error"])
+	}
+	if _, hasErrCode := hostA["error_code"]; hasErrCode {
+		t.Fatalf("non-deferred success should clear error_code, got %v", hostA["error_code"])
+	}
+	if _, hasMC := doc["missing_codes"]; hasMC {
+		t.Fatalf("empty missing should clear missing_codes, got %v", doc["missing_codes"])
 	}
 }
 

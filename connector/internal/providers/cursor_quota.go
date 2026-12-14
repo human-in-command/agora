@@ -9,6 +9,7 @@ package providers
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -22,6 +23,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
+	"agora/shared/apiv3"
 )
 
 const (
@@ -103,7 +105,7 @@ func cursorUsageClient() *http.Client {
 func callCursorUsage(address, session string, client *http.Client) (any, error) {
 	u, err := url.Parse(address)
 	if err != nil || !cursorUsageDestination(u) {
-		return nil, &contract.Failure{Reason: "Cursor quota unavailable (destination refused)"}
+		return nil, &contract.Failure{Reason: "Cursor quota unavailable (destination refused)", Code: apiv3.QuotaReadReadFailed}
 	}
 	statut, raw, _, err := api.RequestHeaders("GET", address, nil, map[string]string{
 		"Cookie":     "WorkosCursorSessionToken=" + session,
@@ -112,20 +114,22 @@ func callCursorUsage(address, session string, client *http.Client) (any, error) 
 	session = ""
 	if err != nil {
 		if errors.Is(err, api.ErrTimeout) {
-			return nil, &contract.Failure{Reason: "Cursor quota unavailable (timeout)"}
+			return nil, &contract.Failure{Reason: "Cursor quota unavailable (timeout)", Code: apiv3.QuotaReadReadFailed}
 		}
-		return nil, &contract.Failure{Reason: "Cursor quota unavailable (network or redirect error)"}
+		return nil, &contract.Failure{Reason: "Cursor quota unavailable (network or redirect error)", Code: apiv3.QuotaReadReadFailed}
 	}
 	switch {
 	case statut == 401 || statut == 403:
-		return nil, &contract.Failure{Reason: "cursor-agent is not signed in or its token was refused"}
+		return nil, &contract.Failure{Reason: "cursor-agent is not signed in or its token was refused", Code: apiv3.QuotaReadAuthFailed}
+	case statut == 429:
+		return nil, &contract.Failure{Reason: fmt.Sprintf("quota Cursor non mesurable (HTTP %d)", statut), Code: apiv3.QuotaReadRateLimited}
 	case statut >= 400:
-		return nil, contract.NewFailure("quota Cursor non mesurable (HTTP %d)", statut)
+		return nil, &contract.Failure{Reason: fmt.Sprintf("quota Cursor non mesurable (HTTP %d)", statut), Code: apiv3.QuotaReadReadFailed}
 	}
 	v, err := pyjson.Load(raw)
 	raw = nil
 	if err != nil {
-		return nil, &contract.Failure{Reason: "Cursor quota unavailable (unreadable response)"}
+		return nil, &contract.Failure{Reason: "Cursor quota unavailable (unreadable response)", Code: apiv3.QuotaReadReadFailed}
 	}
 	return v, nil
 }
@@ -184,10 +188,10 @@ func cursorPlan(subscription string, root *pyjson.Object) string {
 func cursorQuotas(body any, subscription string) (*contract.Quotas, error) {
 	root := pyjson.Obj(body)
 	if root == nil {
-		return nil, &contract.Failure{Reason: "Cursor quota unavailable (unexpected response)"}
+		return nil, &contract.Failure{Reason: "Cursor quota unavailable (unexpected response)", Code: apiv3.QuotaReadReadFailed}
 	}
 	if unlimited, _ := root.Get("isUnlimited").(bool); unlimited {
-		return nil, &contract.Failure{Reason: "Cursor quota unavailable (unlimited account)"}
+		return nil, &contract.Failure{Reason: "Cursor quota unavailable (unlimited account)", Code: apiv3.QuotaReadReadFailed}
 	}
 	overall := pyjson.Obj(pyjson.Obj(root.Get("individualUsage")).Get("overall"))
 	active, _ := overall.Get("enabled").(bool)
@@ -197,7 +201,7 @@ func cursorQuotas(body any, subscription string) (*contract.Quotas, error) {
 	end, _ := root.Get("billingCycleEnd").(string)
 	if _, err := time.Parse(time.RFC3339Nano, end); !active || !okUsed || !okLimit ||
 		!okRemaining || limit <= 0 || err != nil {
-		return nil, &contract.Failure{Reason: "Cursor quota unavailable (unexpected response)"}
+		return nil, &contract.Failure{Reason: "Cursor quota unavailable (unexpected response)", Code: apiv3.QuotaReadReadFailed}
 	}
 	return &contract.Quotas{
 		Windows: []contract.Window{{
@@ -210,12 +214,12 @@ func cursorQuotas(body any, subscription string) (*contract.Quotas, error) {
 func (f *Cursor) fetchRealUsage(c contract.LocalAccount) (*contract.Quotas, error) {
 	token, err := cursorToken(accountAuthPath(c))
 	if err != nil {
-		return nil, &contract.Failure{Reason: err.Error()}
+		return nil, &contract.Failure{Reason: err.Error(), Code: apiv3.QuotaReadAuthFailed}
 	}
 	session, err := cursorSession(token)
 	token = ""
 	if err != nil {
-		return nil, &contract.Failure{Reason: err.Error()}
+		return nil, &contract.Failure{Reason: err.Error(), Code: apiv3.QuotaReadAuthFailed}
 	}
 	body, err := callCursorUsage(cursorUsageURL, session, cursorUsageClient())
 	session = ""
@@ -246,6 +250,13 @@ func (f *Cursor) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, error) {
 func (*Cursor) ReadQuotasCondition(c contract.LocalAccount) string {
 	if !machine.IsRegularFile(accountAuthPath(c)) {
 		return "cursor-agent is not signed in (auth.json missing)"
+	}
+	return ""
+}
+
+func (f *Cursor) ReadQuotasConditionCode(c contract.LocalAccount) apiv3.QuotaReadCode {
+	if f.ReadQuotasCondition(c) != "" {
+		return apiv3.QuotaReadAuthFailed
 	}
 	return ""
 }

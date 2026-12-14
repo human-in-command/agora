@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"agora/shared/apiv3"
 )
 
 // ErrNotSupported: the primitive does not exist (yet) on this system. The
@@ -49,6 +51,7 @@ func (e *Refusal) Is(target error) bool {
 type Failure struct {
 	Reason     string
 	RetryAfter time.Duration
+	Code       apiv3.QuotaReadCode
 }
 
 func (e *Failure) Error() string { return e.Reason }

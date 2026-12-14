@@ -2453,6 +2453,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 		}
 
 		quotasByAccount := make(map[int64][]map[string]any)
+		latestMeasuredByAccount := make(map[int64]*time.Time)
 		var quotaWindows []domain.QuotaWindow
 		if qRows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT q.tool_account_id, q.scope, q.window_name, q.utilization,
@@ -2471,6 +2472,10 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 				var mach *string
 				if qRows.Scan(&accID, &scope, &winName, &util, &resetsAt, &measuredAt, &source, &rel, &mach) == nil {
 					quotaWindows = append(quotaWindows, domain.QuotaWindow{ToolAccountID: accID, Utilization: util, ResetsAt: resetsAt})
+					if prev := latestMeasuredByAccount[accID]; prev == nil || measuredAt.After(*prev) {
+						t := measuredAt.UTC()
+						latestMeasuredByAccount[accID] = &t
+					}
 					normRel := normalizeQuotaReliability(rel)
 					unit := "percent"
 					if strings.HasPrefix(strings.ToLower(winName), "solde") || strings.HasPrefix(strings.ToLower(winName), "balance") {
@@ -2553,24 +2558,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 					if p := stringFromAnyMap(decl, "plan"); p != "" {
 						planVal = p
 					}
-					presentes, _ := decl["presentes"].(map[string]any)
-					if presentes == nil {
-						presentes, _ = decl["present"].(map[string]any)
-					}
-					absentes, _ := decl["absentes"].(map[string]any)
-					if absentes == nil {
-						absentes, _ = decl["missing"].(map[string]any)
-					}
-					_, hasQuotaCap := presentes["agora/account.quota.read"]
-					absentReason, _ := absentes["agora/account.quota.read"].(string)
-					quotaState := "no"
-					var quotaReason any = absentReason
-					if hasQuotaCap && absentReason == "" {
-						quotaState = "yes"
-						quotaReason = nil
-					} else if absentReason == "" {
-						quotaReason = "no machine reads this quota"
-					}
+					quotaReadable := buildQuotaReadableJSON(decl, latestMeasuredByAccount[id], rt.deps.Clock.Now().UTC())
 
 					postesMap, _ := decl["postes"].(map[string]any)
 					if postesMap == nil {
@@ -2630,13 +2618,18 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						if v := stringFromAnyMap(pm, "erreur", "error"); v != "" {
 							errVal = v
 						}
+						var errCodeVal any
+						if ec := domain.ExtractMachineErrorCode(pm, decl); ec != "" {
+							errCodeVal = string(ec)
+						}
 						accMachines = append(accMachines, map[string]any{
-							"machine":  mn,
-							"tools":    toolsList,
-							"seen_at":  seenVal,
-							"error":    errVal,
-							"state":    st,
-							"attached": aliasMachinesByAccount[id][mn],
+							"machine":    mn,
+							"tools":      toolsList,
+							"seen_at":    seenVal,
+							"error":      errVal,
+							"error_code": errCodeVal,
+							"state":      st,
+							"attached":   aliasMachinesByAccount[id][mn],
 						})
 						if mainName == "" || mn == mainName {
 							accountIDsByMachine[mn] = append(accountIDsByMachine[mn], id)
@@ -2690,10 +2683,7 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 						"stable_identifier": stableID,
 						"local_to":          localTo,
 						"main":              mainVal,
-						"quota_readable": map[string]any{
-							"state":  quotaState,
-							"reason": quotaReason,
-						},
+						"quota_readable": quotaReadable,
 						"machines":    accMachines,
 						"attached":    attachedList,
 						"quotas":      quotasList,

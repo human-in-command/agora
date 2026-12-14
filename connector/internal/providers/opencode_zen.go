@@ -22,6 +22,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -33,6 +34,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
+	"agora/shared/apiv3"
 )
 
 const (
@@ -350,28 +352,19 @@ func (*OpenCodeZen) Identifier(c contract.LocalAccount) string {
 	return s
 }
 
-// ReadQuotasCondition reports why quota reading is skipped when no optional
-// quota_url is configured.
-func (o *OpenCodeZen) ReadQuotasCondition(c contract.LocalAccount) string {
-	if confString(c, "quota_url", o.quotaURL()) == "" {
-		return "OpenCode Zen Free does not expose a quota endpoint (optional quota_url not configured)"
-	}
-	return ""
-}
-
 // ReadQuotas reads optional OpenCode Zen quota information when `quota_url` is
 // configured, keeping 502/503 short backoff separate from 429 quota pauses.
 func (o *OpenCodeZen) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, error) {
 	endpoint := confString(c, "quota_url", o.quotaURL())
 	if endpoint == "" {
-		return nil, &contract.Failure{Reason: "OpenCode Zen quota_url not configured"}
+		return nil, &contract.Failure{Reason: "OpenCode Zen quota_url not configured", Code: apiv3.QuotaReadNoEndpoint}
 	}
 	now := o.clock()
 	if o.backoff.Waiting(now) > 0 {
-		return nil, &contract.Failure{Reason: Reason429}
+		return nil, &contract.Failure{Reason: Reason429, Code: apiv3.QuotaReadRateLimited}
 	}
 	if o.transient.Waiting(now) > 0 {
-		return nil, &contract.Failure{Reason: Reason503}
+		return nil, &contract.Failure{Reason: Reason503, Code: apiv3.QuotaReadReadFailed}
 	}
 
 	o.mu.Lock()
@@ -386,24 +379,24 @@ func (o *OpenCodeZen) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, err
 	status, body, headers, err := o.fetch(endpoint, token)
 	token = ""
 	if err != nil {
-		return nil, &contract.Failure{Reason: "OpenCode Zen quota unreachable"}
+		return nil, &contract.Failure{Reason: "OpenCode Zen quota unreachable", Code: apiv3.QuotaReadReadFailed}
 	}
 	retryAfter := ReadRetryAfter(headers.Get("Retry-After"), now)
 	switch {
 	case status == http.StatusTooManyRequests:
 		o.backoff.Failure429(now, retryAfter)
-		return nil, &contract.Failure{Reason: Reason429, RetryAfter: retryAfter}
+		return nil, &contract.Failure{Reason: Reason429, RetryAfter: retryAfter, Code: apiv3.QuotaReadRateLimited}
 	case IsTransientHTTPStatus(status):
 		o.transient.FailureTransient(now, status, retryAfter)
 		reason := Reason503
 		if status == http.StatusBadGateway {
 			reason = Reason502
 		}
-		return nil, &contract.Failure{Reason: reason, RetryAfter: retryAfter}
-	case status == http.StatusUnauthorized:
-		return nil, &contract.Failure{Reason: "credentials refused (401): token expired or revoked"}
+		return nil, &contract.Failure{Reason: reason, RetryAfter: retryAfter, Code: apiv3.QuotaReadReadFailed}
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		return nil, &contract.Failure{Reason: fmt.Sprintf("credentials refused (%d): token expired or revoked", status), Code: apiv3.QuotaReadAuthFailed}
 	case status >= 400:
-		return nil, contract.NewFailure("OpenCode Zen quota: HTTP %d", status)
+		return nil, &contract.Failure{Reason: fmt.Sprintf("OpenCode Zen quota: HTTP %d", status), Code: apiv3.QuotaReadReadFailed}
 	}
 
 	o.backoff.Success()
@@ -411,7 +404,7 @@ func (o *OpenCodeZen) ReadQuotas(c contract.LocalAccount) (*contract.Quotas, err
 
 	q, err := OpenCodeZenQuotas(body, now)
 	if err != nil {
-		return nil, &contract.Failure{Reason: err.Error()}
+		return nil, &contract.Failure{Reason: err.Error(), Code: apiv3.QuotaReadReadFailed}
 	}
 	o.mu.Lock()
 	o.cached = now
