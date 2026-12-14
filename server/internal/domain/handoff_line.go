@@ -10,6 +10,13 @@ import (
 // HandoffReasonMax bounds the reason of a handoff, in characters.
 const HandoffReasonMax = 120
 
+// Handoff lifecycle stages emitted as passive thread system lines.
+// A completed takeover omits "stage" for backward compatibility with older rows.
+const (
+	HandoffLineStageNoteDeposited   = "note_deposited"
+	HandoffLineStageLaunchRequested = "launch_requested"
+)
+
 // CheckHandoffReason refuses a handoff asked by a session without a reason.
 // The refusal carries the command to run, with the options already given.
 func CheckHandoffReason(actor Actor, session, tool, model, effort, level string, approvedBy int64, reason string) error {
@@ -86,9 +93,10 @@ func HandoffEventData(h Handoff, requester string, before, after HandoffSetup, c
 }
 
 // handoffLineShared are the fields of a handoff line anyone in the thread reads:
-// which session took over from which. The second half names older lines.
+// which session handed off, its lifecycle stage, and which session took over.
+// The second half names older lines.
 var handoffLineShared = []string{
-	"by", "predecessor", "predecessor_session_id", "invited", "successor_session_id",
+	"by", "stage", "hibernated", "predecessor", "predecessor_session_id", "invited", "successor_session_id",
 	"par", "ancienne", "releve",
 }
 
@@ -119,10 +127,32 @@ func SharedHandoffLine(data map[string]any) (content string, shared map[string]a
 		}
 		return "a session"
 	}
-	return HandoffLineContent(text("predecessor", "ancienne"), text("invited", "releve")), shared
+	pred := text("predecessor", "ancienne")
+	switch stage, _ := shared["stage"].(string); stage {
+	case HandoffLineStageNoteDeposited:
+		hib, _ := shared["hibernated"].(bool)
+		return HandoffNoteDepositedContent(pred, hib), shared
+	case HandoffLineStageLaunchRequested:
+		return HandoffLaunchRequestedContent(pred), shared
+	default:
+		return HandoffLineContent(pred, text("invited", "releve")), shared
+	}
 }
 
-// HandoffLineContent is the text of a handoff line.
+// HandoffLineContent is the text of a completed handoff line.
 func HandoffLineContent(predecessor, successor string) string {
 	return fmt.Sprintf("handoff: %s handed over to %s", predecessor, successor)
+}
+
+// HandoffNoteDepositedContent is the text of a handoff-note deposit line.
+func HandoffNoteDepositedContent(predecessor string, hibernated bool) string {
+	if hibernated {
+		return fmt.Sprintf("handoff: %s deposited its handoff note (hibernating until next message)", predecessor)
+	}
+	return fmt.Sprintf("handoff: %s deposited its handoff note", predecessor)
+}
+
+// HandoffLaunchRequestedContent is the text of a successor-launch line.
+func HandoffLaunchRequestedContent(predecessor string) string {
+	return fmt.Sprintf("handoff: successor launched for %s", predecessor)
 }

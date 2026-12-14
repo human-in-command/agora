@@ -90,31 +90,31 @@ var (
 	reRenamedSessFR   = regexp.MustCompile(`^(.+?)\s+renommée?(?:\s+[«"][^»"]*[»"]\s*(?:->|→))?\s+[«"]\s*(.+?)\s*[»"]\s+par\s+(.+)$`)
 
 	// Participant patterns.
-	reJoinedEN        = regexp.MustCompile(`^(.+?)\s+joined the thread\.?$`)
-	reJoinedFR        = regexp.MustCompile(`^(.+?)\s+a rejoint le fil\.?$`)
-	reInvitedByEN     = regexp.MustCompile(`^(.+?)\s+invited by\s+(.+?)(?:\s+\(via UI\))?(?:\s+\(without history\))?(?:\s+—\s+pending:.*)?$`)
-	reInvitedSpawnEN  = regexp.MustCompile(`^(.+?)\s+joined:\s+session spawned by\s+(.+?)(?:\s+\(without history\))?$`)
-	reInvitedAccEN    = regexp.MustCompile(`^(.+?)\s+joined:\s+invitation from\s+(.+?)(?:\s+\(via UI\))?\s+pending since`)
-	reInvitedExpEN    = regexp.MustCompile(`^Invitation of\s+(.+?)\s+by\s+(.+?)(?:\s+\(via UI\))?\s+expired`)
-	reInvitedByFR     = regexp.MustCompile(`^(.+?)\s+invité(?:e)?\s+par\s+(.+?)(?:\s+\(par l'interface\))?(?:\s+\(sans historique\))?(?:\s+—\s+en attente.*)?$`)
-	reLeftEN          = regexp.MustCompile(`^(.+?)\s+left the thread(?:\s+—\s+reason:\s+(.+))?\.?$`)
-	reLeftFR          = regexp.MustCompile(`^(.+?)\s+a quitté le fil(?:\s+—\s+motif\s*:\s+(.+))?\.?$`)
-	reRemovedGoEN     = regexp.MustCompile(`^(.+?)\s+removed\s+(.+?)\s+from the thread\.?$`)
-	reRemovedPyEN     = regexp.MustCompile(`^(.+?)\s+removed from thread by\s+(?:creator\s+)?(.+?)(?:\s+\(via UI\))?(?:;.*)?$`)
-	reRemovedSysEN    = regexp.MustCompile(`^(.+?)\s+left the thread:\s+session ended`)
-	reRemovedFR       = regexp.MustCompile(`^(.+?)\s+retiré(?:e)?\s+du fil par\s+(?:le créateur\s+)?(.+?)(?:\s+\(par l'interface\))?(?:;.*)?$`)
-	reGatewaySoonEN   = regexp.MustCompile(`expires in\s+([^.(]+)`)
+	reJoinedEN       = regexp.MustCompile(`^(.+?)\s+joined the thread\.?$`)
+	reJoinedFR       = regexp.MustCompile(`^(.+?)\s+a rejoint le fil\.?$`)
+	reInvitedByEN    = regexp.MustCompile(`^(.+?)\s+invited by\s+(.+?)(?:\s+\(via UI\))?(?:\s+\(without history\))?(?:\s+—\s+pending:.*)?$`)
+	reInvitedSpawnEN = regexp.MustCompile(`^(.+?)\s+joined:\s+session spawned by\s+(.+?)(?:\s+\(without history\))?$`)
+	reInvitedAccEN   = regexp.MustCompile(`^(.+?)\s+joined:\s+invitation from\s+(.+?)(?:\s+\(via UI\))?\s+pending since`)
+	reInvitedExpEN   = regexp.MustCompile(`^Invitation of\s+(.+?)\s+by\s+(.+?)(?:\s+\(via UI\))?\s+expired`)
+	reInvitedByFR    = regexp.MustCompile(`^(.+?)\s+invité(?:e)?\s+par\s+(.+?)(?:\s+\(par l'interface\))?(?:\s+\(sans historique\))?(?:\s+—\s+en attente.*)?$`)
+	reLeftEN         = regexp.MustCompile(`^(.+?)\s+left the thread(?:\s+—\s+reason:\s+(.+))?\.?$`)
+	reLeftFR         = regexp.MustCompile(`^(.+?)\s+a quitté le fil(?:\s+—\s+motif\s*:\s+(.+))?\.?$`)
+	reRemovedGoEN    = regexp.MustCompile(`^(.+?)\s+removed\s+(.+?)\s+from the thread\.?$`)
+	reRemovedPyEN    = regexp.MustCompile(`^(.+?)\s+removed from thread by\s+(?:creator\s+)?(.+?)(?:\s+\(via UI\))?(?:;.*)?$`)
+	reRemovedSysEN   = regexp.MustCompile(`^(.+?)\s+left the thread:\s+session ended`)
+	reRemovedFR      = regexp.MustCompile(`^(.+?)\s+retiré(?:e)?\s+du fil par\s+(?:le créateur\s+)?(.+?)(?:\s+\(par l'interface\))?(?:;.*)?$`)
+	reGatewaySoonEN  = regexp.MustCompile(`expires in\s+([^.(]+)`)
 
 	// Spawn / session lifecycle patterns.
-	reLaunchReqEN   = regexp.MustCompile(`^Spawn requested by\s+(.+?):.*role\s+"([^"]+)"`)
-	reLaunchReqFR   = regexp.MustCompile(`^Lancement demandé par\s+(.+?)\s*:.*rôle\s+[«"]\s*([^»"]+)\s*[»"]`)
-	reLaunchDoneEN  = regexp.MustCompile(`^Session spawned on\s+([^\s(]+)`)
-	reLaunchDoneFR  = regexp.MustCompile(`^Session lancée sur\s+([^\s(]+)`)
-	reLaunchFailEN  = regexp.MustCompile(`^Spawn #\d+ failed(?:\s+on\s+([^\s:]+))?:\s+(.+?)\.?$`)
-	reLaunchFailFR  = regexp.MustCompile(`^Lancement #\d+ échoué(?:\s+sur\s+([^\s:]+))?\s*:\s+(.+?)\.?$`)
-	reEndReqEN      = regexp.MustCompile(`^Termination requested by\s+(.+?)\s+for session\s+(.+?)\s+\(action #`)
-	reEndDoneEN     = regexp.MustCompile(`^Session\s+(.+?)\s+terminated from Agora`)
-	reEndFailEN     = regexp.MustCompile(`^Termination of session\s+(.+?)\s+failed:\s+(.+?)\s+\(action #`)
+	reLaunchReqEN  = regexp.MustCompile(`^Spawn requested by\s+(.+?):.*role\s+"([^"]+)"`)
+	reLaunchReqFR  = regexp.MustCompile(`^Lancement demandé par\s+(.+?)\s*:.*rôle\s+[«"]\s*([^»"]+)\s*[»"]`)
+	reLaunchDoneEN = regexp.MustCompile(`^Session spawned on\s+([^\s(]+)`)
+	reLaunchDoneFR = regexp.MustCompile(`^Session lancée sur\s+([^\s(]+)`)
+	reLaunchFailEN = regexp.MustCompile(`^Spawn #\d+ failed(?:\s+on\s+([^\s:]+))?:\s+(.+?)\.?$`)
+	reLaunchFailFR = regexp.MustCompile(`^Lancement #\d+ échoué(?:\s+sur\s+([^\s:]+))?\s*:\s+(.+?)\.?$`)
+	reEndReqEN     = regexp.MustCompile(`^Termination requested by\s+(.+?)\s+for session\s+(.+?)\s+\(action #`)
+	reEndDoneEN    = regexp.MustCompile(`^Session\s+(.+?)\s+terminated from Agora`)
+	reEndFailEN    = regexp.MustCompile(`^Termination of session\s+(.+?)\s+failed:\s+(.+?)\s+\(action #`)
 
 	// Request / question / mandate / wake / block patterns.
 	reReqWithdrawnGoEN = regexp.MustCompile(`^(.+?)\s+withdrew request #(\d+)(?:\s+—\s+reason:\s+(.+))?$`)
@@ -1152,7 +1152,7 @@ func hasRequiredEventFields(ev string, d map[string]any) bool {
 		case "wake_failed":
 			return nonEmptyString(d, "session") && nonEmptyString(d, "reason")
 		case "relais":
-			return nonEmptyString(d, "releve") && nonEmptyString(d, "ancienne")
+			return nonEmptyString(d, "ancienne") && (nonEmptyString(d, "releve") || d["stage"] == domain.HandoffLineStageNoteDeposited || d["stage"] == domain.HandoffLineStageLaunchRequested)
 		default:
 			return nonEmptyString(d, "invite") && nonEmptyString(d, "qui")
 		}

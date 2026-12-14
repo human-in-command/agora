@@ -36,6 +36,39 @@ func TestNormalizeSystemEvent_GoContractPreserved(t *testing.T) {
 		}
 	})
 
+	t.Run("handoff lifecycle stage events preserve stage, hibernated, ancienne, and handoff_id without releve", func(t *testing.T) {
+		depRaw := map[string]any{
+			"by":          "handoff",
+			"stage":       "note_deposited",
+			"hibernated":  true,
+			"handoff_id":  853,
+			"predecessor": "claude-code@host-a#Worker",
+			"trigger":     "hibernate",
+		}
+		ev, norm := normalizeSystemEvent("invited", depRaw, "handoff: claude-code@host-a#Worker deposited its handoff note (hibernating until next message)", "")
+		if ev != "invited" || norm == nil {
+			t.Fatalf("note_deposited event was stripped: ev=%q norm=%v", ev, norm)
+		}
+		if norm["par"] != "relais" || norm["stage"] != "note_deposited" || norm["hibernated"] != true || norm["ancienne"] != "claude-code@host-a#Worker" {
+			t.Errorf("unexpected note_deposited norm=%v", norm)
+		}
+
+		launchRaw := map[string]any{
+			"by":          "handoff",
+			"stage":       "launch_requested",
+			"handoff_id":  853,
+			"predecessor": "claude-code@host-a#Worker",
+			"action_id":   99,
+		}
+		ev2, norm2 := normalizeSystemEvent("invited", launchRaw, "handoff: successor launched for claude-code@host-a#Worker", "")
+		if ev2 != "invited" || norm2 == nil {
+			t.Fatalf("launch_requested event was stripped: ev=%q norm=%v", ev2, norm2)
+		}
+		if norm2["par"] != "relais" || norm2["stage"] != "launch_requested" || norm2["ancienne"] != "claude-code@host-a#Worker" {
+			t.Errorf("unexpected launch_requested norm=%v", norm2)
+		}
+	})
+
 	t.Run("credit_exhausted invited event preserves utilisation and fenetre", func(t *testing.T) {
 		raw := map[string]any{
 			"by":          "credit_exhausted",

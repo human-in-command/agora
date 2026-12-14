@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,18 +37,19 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 		           WHERE la.type IN ('agora/host.session.spawn', 'spawn')
 		             AND la.state IN ('done', 'in_progress')
 		             AND (
-		                 (
+		                 (s.spawn_action_id IS NOT NULL AND la.id = s.spawn_action_id)
+		                 OR la.target_session_id = s.id
+		                 OR (
 		                     s.session_key IS NOT NULL
 		                     AND length(btrim(s.session_key)) > 0
-		                     AND la.result->>'session_id' = s.session_key
+		                     AND (
+		                         la.result->>'session_key' = s.session_key
+		                         OR la.result->>'session_id' = s.session_key
+		                     )
 		                     AND (
 		                         li.machine_id = ag.machine_id
 		                         OR (la.parameters ? 'machine_id' AND (la.parameters->>'machine_id') ~ '^[0-9]+$' AND (la.parameters->>'machine_id')::bigint = ag.machine_id)
 		                     )
-		                 )
-		                 OR (
-		                     la.target_session_id = s.id
-		                     AND length(btrim(COALESCE(la.result->>'session_id', ''))) = 0
 		                 )
 		             )
 		       ) AS launched_by_agora,
@@ -335,4 +337,60 @@ func (r *OrchestrationRepo) SetHandoffLaunchAction(ctx context.Context, handoffI
 	}
 	fillHandoffNullables(&out, reqName, note, endMode, reason)
 	return out, nil
+}
+
+// PostHandoffStageLines inserts a passive handoff lifecycle system line
+// (event='invited', event_data.by='handoff') in every open, non-archived thread
+// where predecessorSessionID participates alongside at least one other
+// participant, without modifying threads.last_activity_at.
+func (r *OrchestrationRepo) PostHandoffStageLines(
+	ctx context.Context,
+	predecessorSessionID int64,
+	content string,
+	eventData []byte,
+	now time.Time,
+) ([]domain.HandoffTransferredThread, error) {
+	if predecessorSessionID <= 0 || strings.TrimSpace(content) == "" {
+		return nil, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		WITH target_threads AS (
+			SELECT DISTINCT ON (tp.thread_id)
+			       tp.thread_id, t.owner_user_id, t.team_id
+			FROM thread_participants tp
+			JOIN threads t ON t.id = tp.thread_id
+			WHERE tp.session_id = $1
+			  AND t.state = 'open'
+			  AND t.archived_at IS NULL
+			  AND EXISTS (
+			      SELECT 1 FROM thread_participants other
+			      WHERE other.thread_id = tp.thread_id
+			        AND other.session_id IS DISTINCT FROM $1
+			  )
+			ORDER BY tp.thread_id ASC
+		)
+		INSERT INTO messages (
+			thread_id, owner_user_id, team_id, kind,
+			content, event, event_data, created_at
+		)
+		SELECT tt.thread_id, tt.owner_user_id, tt.team_id, 'system',
+		       $2, 'invited', $3, $4
+		FROM target_threads tt
+		RETURNING thread_id, id
+	`, predecessorSessionID, content, nullableJSON(eventData), now)
+	if err != nil {
+		return nil, fmt.Errorf("post handoff stage lines for session %d: %w", predecessorSessionID, err)
+	}
+	defer rows.Close()
+
+	out := make([]domain.HandoffTransferredThread, 0)
+	for rows.Next() {
+		var tr domain.HandoffTransferredThread
+		if err := rows.Scan(&tr.ThreadID, &tr.MessageID); err != nil {
+			return nil, fmt.Errorf("scan handoff stage line: %w", err)
+		}
+		out = append(out, tr)
+	}
+	return out, rows.Err()
 }

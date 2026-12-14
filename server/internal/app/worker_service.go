@@ -47,6 +47,7 @@ type WorkerConfig struct {
 	DisableSweeper          bool
 	StaggerLoops            bool
 	WakeupBatchLimit        int
+	WarmHibernateBatchLimit int
 	EndWithoutThreadGrace   time.Duration
 	SilentLaunchDelay       time.Duration
 	SilentLaunchWindow      time.Duration
@@ -73,6 +74,7 @@ func DefaultWorkerConfig() WorkerConfig {
 		SweeperInterval:         10 * time.Minute,
 		StaggerLoops:            true,
 		WakeupBatchLimit:        100,
+		WarmHibernateBatchLimit: DefaultWarmHibernateBatchLimit,
 		EndWithoutThreadGrace:   30 * time.Minute,
 		SilentLaunchDelay:       90 * time.Second,
 		SilentLaunchWindow:      30 * time.Minute,
@@ -100,6 +102,9 @@ func (c WorkerConfig) withDefaults() WorkerConfig {
 	}
 	if c.WakeupBatchLimit <= 0 {
 		c.WakeupBatchLimit = d.WakeupBatchLimit
+	}
+	if c.WarmHibernateBatchLimit <= 0 {
+		c.WarmHibernateBatchLimit = d.WarmHibernateBatchLimit
 	}
 	if c.EndWithoutThreadGrace <= 0 {
 		c.EndWithoutThreadGrace = d.EndWithoutThreadGrace
@@ -583,92 +588,6 @@ func (s *WorkerService) RunWakeupsTick(ctx context.Context) (int, error) {
 		}
 	}
 	return total, nil
-}
-
-// RunWarmHibernateTick evaluates open sessions whose owners enabled warm
-// hibernation and triggers a 'hibernate' handoff while the prompt cache is
-// still warm.
-func (s *WorkerService) RunWarmHibernateTick(ctx context.Context) (int, error) {
-	if s.warmHibernate == nil {
-		return 0, nil
-	}
-	var triggered int
-	now := s.clock.Now().UTC()
-
-	acquired, err := s.withTickLock(ctx, "warm_hibernate", lockKeyWarmHibernate, func(lockCtx context.Context) error {
-		candidates, err := s.repo.ListWarmHibernateCandidates(lockCtx)
-		if err != nil {
-			return err
-		}
-		for _, row := range candidates {
-			inTurn := false
-			if s.ephemeral != nil {
-				if pres, pErr := s.ephemeral.GetPresence(lockCtx, row.SessionID); pErr == nil && pres != nil {
-					if (pres.InTurn != nil && *pres.InTurn) ||
-						pres.PulseState == "alive_busy" ||
-						pres.ActivityState == "working" {
-						inTurn = true
-					}
-				}
-			}
-			lastActivity := row.StartedAt
-			if row.LastMessageAt != nil && row.LastMessageAt.After(lastActivity) {
-				lastActivity = *row.LastMessageAt
-			}
-			if row.LastActivityMinute != nil && row.LastActivityMinute.After(lastActivity) {
-				lastActivity = *row.LastActivityMinute
-			}
-
-			dec := domain.EvaluateWarmHibernate(row.Settings, domain.WarmHibernateCandidate{
-				SessionID:                row.SessionID,
-				SessionEnded:             row.SessionEnded,
-				AutoSuccessorExcluded:    row.AutoSuccessorExcluded,
-				LaunchedByAgora:          row.LaunchedByAgora,
-				HasActiveHandoff:         row.HasActiveHandoff,
-				AlreadyRelayed:           row.AlreadyRelayed,
-				HasPendingTerminate:      row.HasPendingTerminate,
-				HasOpenThread:            row.HasOpenThread,
-				InTurn:                   inTurn,
-				AbandonedHibernateCount:  row.AbandonedHibernateCount,
-				LastAbandonedHibernateAt: row.LastAbandonedHibernateAt,
-				LastActivityAt:           lastActivity,
-				MetricNature:             row.MetricNature,
-				ContextUsed:              row.ContextUsed,
-				TokensRequestCount:       row.TokensRequestCount,
-				ActivityCumulativeToks:   row.ActivityCumulativeToks,
-			}, now)
-			if !dec.Eligible {
-				continue
-			}
-
-			opActor := domain.Actor{
-				Kind:      domain.ActorOperator,
-				UserID:    row.OwnerUserID,
-				UserLogin: row.OwnerLogin,
-			}
-			_, hErr := s.warmHibernate.RequestHandoff(lockCtx, opActor, row.SessionID, RequestHandoffInput{
-				Reason:           dec.Reason,
-				TriggerKind:      domain.HandoffTriggerHibernate,
-				TriggerContext:   dec.TriggerContext,
-				TriggerThreshold: dec.TriggerThreshold,
-			})
-			if hErr != nil {
-				s.logger.Warn("warm hibernate handoff request failed",
-					slog.Int64("session_id", row.SessionID),
-					slog.Int64("owner_user_id", row.OwnerUserID),
-					slog.String("floor_kind", dec.FloorKind),
-					slog.String("error", hErr.Error()),
-				)
-				continue
-			}
-			triggered++
-		}
-		return nil
-	})
-	if err != nil || !acquired {
-		return 0, err
-	}
-	return triggered, nil
 }
 
 func computeNextWakeupFire(w ports.WorkerWakeupRow, now time.Time, loc *time.Location) *time.Time {
