@@ -604,7 +604,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 		t.Fatalf("declaration.contract = %v, want agora/capabilities/v1", decl["contract"])
 	}
 
-	legacyAcc := findAccount(machBody, "legacyprov")
+	legacyAcc = findAccount(machBody, "legacyprov")
 	if legacyAcc == nil {
 		t.Fatalf("legacyprov account missing from GET /api/v3/machines")
 	}
