@@ -1,22 +1,15 @@
 /*
  * Agora v2 — the user's interface, network-style.js:
- * the drawing of the units of the Network view, 2026 art direction. Nothing here decides
- * what the scene shows: neither data, places, sizes nor states, only the stroke and geometry
- * of each unit (session head, account ring, machine pill, thread crystal, human, column base
- * and shaft, island, plate, background). `network-scene.js` builds the textures and objects;
- * it comes here for how to paint them according to the active 3D style
- * (`document.documentElement.dataset.style3d`).
- *
- * All 2D drawings are in white in a 128-unit frame (center `m` = 64): the real canvas is
- * finer (`DA.px`), the sprite tints the white.
- *
- * Three chosen 3D styles: `g` (Split Sidereal & Vaults, default), `i` (Holographic Tactical
- * Table) and `j` (High-Voltage Forge). `DA` is a dynamic Proxy: any change of
- * `dataset.style3d` takes effect live.
+ * Art direction for the Network view: active 3D style proxy (`DA`), 2D canvas painters for
+ * sprites/islands/plates/sky, and delegation of Three.js 3D unit & island builders to
+ * `network-style-3d.js`.
  */
 
 import { icosaSign } from './network-icons.js';
 import { normalizeFloor, normalizeStyle3d, DEFAULT_FLOOR, DEFAULT_STYLE_3D } from './theme-pure.js';
+import { buildIsland, buildUnite, vaultRotation } from './network-style-3d.js';
+
+export { vaultRotation };
 
 const TRACKS = {
   // G: "Split Sidereal & Vaults" (default): shaft split by a luminous core, faceted threads,
@@ -41,12 +34,6 @@ export function currentTrack() {
   catch (e) { return DEFAULT_STYLE_3D; }
 }
 
-/**
- * The dynamic settings of the active style: `px` (fineness of icon canvases), `piste`,
- * `trait` (share of link thickness), edge, disc and engraving of islands ([working, at
- * rest]), shaft gradient ([top, bottom]), base (in column radii), ground grid ([rays,
- * circles, opacity]).
- */
 export function sceneCurrentFloor() {
   try { return normalizeFloor(document.documentElement.dataset.sol); }
   catch (e) { return DEFAULT_FLOOR; }
@@ -85,10 +72,6 @@ function polygon(g, m, R) {
   g.closePath();
 }
 
-/**
- * Indexes around a circle: `n` strokes from r0 to r1; one in `gros` is longer (up to r2) and
- * thicker.
- */
 function index(g, m, n, r0, r1, lw, big = 0, r2 = r0, lw2 = lw, alpha2 = 1) {
   const a0 = g.globalAlpha;
   for (let i = 0; i < n; i++) {
@@ -112,17 +95,12 @@ function sign(g, tool, m, k) {
 }
 
 // -- the head of a session -------------------------------------------------------------
-//
-// Two layers: the body (tinted by the repository) and the sparkle (white: the tool sign and
-// reflections). The body keeps an almost opaque background: a line reaching it stops at the
-// outline, as before.
 
 export function drawHead(g, m) {
   const tr = stroke();
   g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = '#ffffff';
   if (tr === 'a') {
     polygon(g, m, 58); g.fillStyle = 'rgba(0,0,0,0.93)'; g.fill();
-    // facets: six triangles towards the center, one in two lighter
     for (let i = 0; i < 6; i++) {
       g.beginPath(); g.moveTo(m, m); g.lineTo(...hexa(m, 46, i)); g.lineTo(...hexa(m, 46, i + 1)); g.closePath();
       g.fillStyle = `rgba(255,255,255,${i % 2 ? 0.05 : 0.13})`; g.fill();
@@ -131,7 +109,7 @@ export function drawHead(g, m) {
     d.addColorStop(0, 'rgba(255,255,255,0.22)'); d.addColorStop(1, 'rgba(255,255,255,0)');
     polygon(g, m, 46); g.fillStyle = d; g.fill();
     g.globalAlpha = 0.6; g.lineWidth = 1; polygon(g, m, 46); g.stroke();
-    g.globalAlpha = 0.45; g.lineWidth = 0.9;   // the bevel: each vertex joins the inner hexagon
+    g.globalAlpha = 0.45; g.lineWidth = 0.9;
     for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(...hexa(m, 58, i)); g.lineTo(...hexa(m, 46, i)); g.stroke(); }
     g.globalAlpha = 1; g.lineWidth = 3; polygon(g, m, 58); g.stroke();
   } else if (tr === 'b') {
@@ -150,7 +128,6 @@ export function drawHead(g, m) {
     polygon(g, m, 50); g.fillStyle = d; g.fill();
     g.globalAlpha = 0.5; g.lineWidth = 0.9; g.setLineDash([2, 3.5]); polygon(g, m, 40); g.stroke(); g.setLineDash([]);
     g.globalAlpha = 1; g.lineWidth = 2.4; polygon(g, m, 50); g.stroke();
-    // the markers: a bracket at each vertex, off the hexagon
     g.lineWidth = 2;
     for (let i = 0; i < 6; i++) {
       const [x, y] = hexa(m, 61, i), [xa, ya] = hexa(m, 61, i - 1), [xb, yb] = hexa(m, 61, i + 1);
@@ -164,7 +141,6 @@ export function drawBurst(g, tool, m) {
   const tr = stroke();
   g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = '#ffffff'; g.fillStyle = '#ffffff';
   if (tr === 'a') {
-    // the reflection: the two top edges, faded
     const d = g.createLinearGradient(m - 50, m - 50, m + 40, m + 10);
     d.addColorStop(0, 'rgba(255,255,255,0.95)'); d.addColorStop(1, 'rgba(255,255,255,0)');
     g.strokeStyle = d; g.lineWidth = 1.4;
@@ -178,11 +154,11 @@ export function drawBurst(g, tool, m) {
     d.addColorStop(0, 'rgba(255,255,255,0.3)'); d.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = d; g.beginPath(); g.arc(m, m, 30, 0, TAU); g.fill();
     g.fillStyle = '#ffffff';
-    g.beginPath(); g.moveTo(m, m - 50); g.lineTo(m - 3, m - 56); g.lineTo(m + 3, m - 56); g.closePath(); g.fill();   // the noon index
+    g.beginPath(); g.moveTo(m, m - 50); g.lineTo(m - 3, m - 56); g.lineTo(m + 3, m - 56); g.closePath(); g.fill();
     sign(g, tool, m, 1.2);
   } else {
     g.lineWidth = 1.2; g.globalAlpha = 0.85;
-    for (const a of [0, 1, 2, 3]) {   // the four cardinals
+    for (const a of [0, 1, 2, 3]) {
       const c = Math.cos(a * Math.PI / 2), s = Math.sin(a * Math.PI / 2);
       g.beginPath(); g.moveTo(m + 44 * c, m + 44 * s); g.lineTo(m + 50 * c, m + 50 * s); g.stroke();
     }
@@ -193,10 +169,6 @@ export function drawBurst(g, tool, m) {
 
 // -- the account ring ---------------------------------------------------------------------
 
-/**
- * `arc`: false (at rest), true (working: a comet that the scene spins), `'points'` (a
- * background job).
- */
 export function drawRing(g, m, arc) {
   const tr = stroke();
   g.strokeStyle = '#ffffff'; g.fillStyle = '#ffffff'; g.lineCap = 'round';
@@ -216,8 +188,6 @@ export function drawRing(g, m, arc) {
       g.fill();
     }
   } else if (arc) {
-    // the comet: a full head, a tail that thins and fades
-    // (the scene spins it clockwise)
     trace();
     g.lineCap = 'butt';
     const head = -Math.PI / 2, trails = Math.PI * 0.95, step = 40, lw = tr === 'b' ? 4.2 : 5.6;
@@ -227,14 +197,13 @@ export function drawRing(g, m, arc) {
       g.beginPath(); g.arc(m, m, 57, head - (trails * (i + 1.15)) / step, head - (trails * i) / step); g.stroke();
     }
     g.globalAlpha = 1;
-    if (tr === 'c') {   // the cursor: a triangle pointing to the center
+    if (tr === 'c') {
       g.beginPath(); g.moveTo(m, m - 50); g.lineTo(m - 4.5, m - 62); g.lineTo(m + 4.5, m - 62); g.closePath(); g.fill();
     } else { g.beginPath(); g.arc(m, m - 57, lw * 0.62, 0, TAU); g.fill(); }
   } else if (tr === 'b') {
     g.globalAlpha = 0.85; index(g, m, 60, 55.5, 59, 0.8, 5, 52.5, 1.5, 1);
     g.globalAlpha = 0.45; g.lineWidth = 0.7; g.beginPath(); g.arc(m, m, 61, 0, TAU); g.stroke();
   } else if (tr === 'c') {
-    // four quarters open at the cardinals, a marker in each opening
     g.lineWidth = 1.8; g.lineCap = 'butt';
     for (let q = 0; q < 4; q++) { g.beginPath(); g.arc(m, m, 57, q * Math.PI / 2 + 0.14, (q + 1) * Math.PI / 2 - 0.14); g.stroke(); }
     g.globalAlpha = 0.9; index(g, m, 4, 54, 62, 1.4);
@@ -270,7 +239,6 @@ export function drawCrystal(g, m) {
   const diamond = (k) => { g.beginPath(); g.moveTo(m, m - h * k); g.lineTo(m + w * k, m); g.lineTo(m, m + h * k); g.lineTo(m - w * k, m); g.closePath(); };
   g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = '#ffffff';
   if (p === 'i') {
-    // I: a beacon: slender double pyramid, equatorial ring
     const k = 0.62;
     g.beginPath(); g.moveTo(m, m - 62); g.lineTo(m + w * k, m); g.lineTo(m, m + 62); g.lineTo(m - w * k, m); g.closePath();
     g.fillStyle = 'rgba(255,255,255,0.14)'; g.fill(); g.lineWidth = 2.2; g.stroke();
@@ -282,7 +250,6 @@ export function drawCrystal(g, m) {
     return;
   }
   if (p === 'j') {
-    // J: a Tesla core: burning heart, three crossed rings
     const d = g.createRadialGradient(m, m, 0, m, m, 34);
     d.addColorStop(0, 'rgba(255,255,255,1)'); d.addColorStop(0.35, 'rgba(255,255,255,0.75)'); d.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = d; g.beginPath(); g.arc(m, m, 34, 0, TAU); g.fill();
@@ -291,13 +258,12 @@ export function drawCrystal(g, m) {
     g.globalAlpha = 0.5; g.lineWidth = 1; g.beginPath(); g.arc(m, m, 61, 0, TAU); g.stroke(); g.globalAlpha = 1;
     return;
   }
-  // G: a nervous polyhedron: faceted diamond, crossed by a four-point sharp star
   const face = (ax, ay, bx, by, a) => { g.beginPath(); g.moveTo(m, m); g.lineTo(ax, ay); g.lineTo(bx, by); g.closePath(); g.fillStyle = `rgba(255,255,255,${a})`; g.fill(); };
   face(m, m - h, m - w, m, 0.3); face(m, m - h, m + w, m, 0.14); face(m, m + h, m - w, m, 0.1); face(m, m + h, m + w, m, 0.04);
   g.globalAlpha = 0.7; g.lineWidth = 1;
   g.beginPath(); g.moveTo(m, m - h); g.lineTo(m, m + h); g.moveTo(m - w, m); g.lineTo(m + w, m); g.stroke();
   g.globalAlpha = 1; g.lineWidth = 2.8; g.lineJoin = 'miter'; diamond(1); g.stroke();
-  g.fillStyle = '#ffffff'; g.beginPath();   // the star: four thin points beyond the edges
+  g.fillStyle = '#ffffff'; g.beginPath();
   const k = 0.2;
   g.moveTo(m, m - 63); g.lineTo(m + w * k, m - h * k); g.lineTo(m + 63, m); g.lineTo(m + w * k, m + h * k);
   g.lineTo(m, m + 63); g.lineTo(m - w * k, m + h * k); g.lineTo(m - 63, m); g.lineTo(m - w * k, m - h * k); g.closePath();
@@ -333,7 +299,6 @@ export function drawRingHuman(g, m) {
 
 // -- the base of a column -----------------------------------------------------------------
 
-/** The ring on the ground at the foot of the shaft (tinted by the repository). */
 export function drawBase(g, m) {
   const tr = stroke();
   g.strokeStyle = '#ffffff';
@@ -355,10 +320,6 @@ export function drawBase(g, m) {
   g.globalAlpha = 1;
 }
 
-/**
- * The shaft gradient: full at the head, fading to the ground (4 × 256 canvas, top of canvas
- * = top of column).
- */
 export function drawFut(g, W, H) {
   const [top, bottom] = DA.fut;
   const d = g.createLinearGradient(0, 0, 0, H);
@@ -368,9 +329,8 @@ export function drawFut(g, W, H) {
   g.fillStyle = d; g.fillRect(0, 0, W, H);
 }
 
-// -- the islands --------------------------------------------------------------------------
+// -- the islands & plates -----------------------------------------------------------------
 
-/** The glass of an island: almost empty in the center, denser towards the edge. */
 export function drawGlass(g, S) {
   const c = S / 2;
   const d = g.createRadialGradient(c, c, 0, c, c, c);
@@ -379,13 +339,9 @@ export function drawGlass(g, S) {
   g.fillStyle = d; g.beginPath(); g.arc(c, c, c, 0, TAU); g.fill();
 }
 
-/**
- * The engraving of an island edge (in white, tinted by the repository): thin lines and
- * indexes inside the edge. `S`: canvas side, island radius = S / 2.
- */
 export function drawEngraving(g, S) {
   const p = currentTrack();
-  const c = S / 2, u = c;   // u: the radius
+  const c = S / 2, u = c;
   g.strokeStyle = '#ffffff'; g.fillStyle = '#ffffff'; g.lineCap = 'butt';
   const circle = (r, lw, a, dashes) => {
     g.globalAlpha = a; g.lineWidth = lw; g.setLineDash(dashes || []);
@@ -400,7 +356,6 @@ export function drawEngraving(g, S) {
     }
   };
   if (p === 'i') {
-    // I: telemetry: range circles, fine graduations, aiming cross
     circle(0.94, S / 420, 0.9);
     strokes(120, 0.9, 0.93, S / 900, 0.6, 5);
     strokes(24, 0.86, 0.93, S / 500, 0.9);
@@ -408,14 +363,12 @@ export function drawEngraving(g, S) {
     g.globalAlpha = 0.25; g.lineWidth = S / 900;
     g.beginPath(); g.moveTo(c - u * 0.86, c); g.lineTo(c + u * 0.86, c); g.moveTo(c, c - u * 0.86); g.lineTo(c, c + u * 0.86); g.stroke();
   } else if (p === 'j') {
-    // J: the platform: twelve radial segments, their sharp joints, a hub
     strokes(12, 0.26, 0.97, S / 260, 0.9);
     circle(0.97, S / 300, 1); circle(0.62, S / 500, 0.7); circle(0.26, S / 300, 0.9);
     strokes(48, 0.88, 0.94, S / 700, 0.6, 4);
-    g.globalAlpha = 0.5; g.lineWidth = S / 140; g.lineCap = 'butt';   // hazard chevrons on the crown
+    g.globalAlpha = 0.5; g.lineWidth = S / 140; g.lineCap = 'butt';
     for (let i = 0; i < 12; i++) { const t0 = (i + 0.3) / 12 * TAU, t1 = (i + 0.7) / 12 * TAU; g.beginPath(); g.arc(c, c, 0.78 * u, t0, t1); g.stroke(); }
   } else {
-    // G: Sidereal: double thin line and chiselled indexes
     circle(0.925, S / 512, 0.6);
     strokes(72, 0.945, 0.965, S / 640, 0.5, 6);
     strokes(12, 0.935, 0.975, S / 340, 0.95);
@@ -424,10 +377,6 @@ export function drawEngraving(g, S) {
   g.globalAlpha = 1;
 }
 
-/**
- * The frame of a repository plate (text and pill remain placed by the scene, with the same
- * measures).
- */
 export function drawFramePlate(g, W, H, px, col, background, light) {
   const p = currentTrack();
   if (p === 'i' || p === 'j') {
@@ -452,7 +401,6 @@ export function drawFramePlate(g, W, H, px, col, background, light) {
   const r = px * 0.2, b = px / 24;
   const filePath = (e) => { g.beginPath(); if (g.roundRect) g.roundRect(e, e, W - 2 * e, H - 2 * e, r); else g.rect(e, e, W - 2 * e, H - 2 * e); };
   filePath(b); g.globalAlpha = light ? 0.9 : 0.86; g.fillStyle = background; g.fill();
-  // the tint veil, denser at the bottom: the plate takes the light of its island
   g.save(); filePath(b); g.clip(); g.globalAlpha = 0.14; g.fillStyle = col; g.fillRect(0, H * 0.35, W, H);
   g.globalCompositeOperation = 'source-over'; g.restore();
   g.globalAlpha = 0.9; g.lineWidth = b * 1.5; g.strokeStyle = col; filePath(b); g.stroke();
@@ -461,10 +409,6 @@ export function drawFramePlate(g, W, H, px, col, background, light) {
 
 // -- the scene background -----------------------------------------------------------------
 
-/**
- * Over the ink and aurora: stardust (fixed draw: the same sky at each repaint), the style
- * ambiance and vignetting.
- */
 export function drawSky(g, W, H, tint) {
   const p = currentTrack();
   let s = 20261;
@@ -476,7 +420,7 @@ export function drawSky(g, W, H, tint) {
     g.beginPath(); g.arc(x, y, 0.35 + 0.75 * f ** 4, 0, TAU); g.fill();
   }
   g.globalAlpha = 1;
-  if (stroke() === 'c') {   // the meridians: a barely said grid
+  if (stroke() === 'c') {
     g.strokeStyle = tint; g.globalAlpha = 0.035; g.lineWidth = 1;
     const step = W / 16;
     g.beginPath();
@@ -484,12 +428,12 @@ export function drawSky(g, W, H, tint) {
     for (let y = step / 2; y < H; y += step) { g.moveTo(0, y); g.lineTo(W, y); }
     g.stroke(); g.globalAlpha = 1;
   }
-  if (p === 'i') {   // I: the table: a base of light under the projection
+  if (p === 'i') {
     const n = g.createRadialGradient(W / 2, H * 0.62, 0, W / 2, H * 0.62, W * 0.55);
     n.addColorStop(0, 'rgba(60,200,255,0.16)'); n.addColorStop(0.5, 'rgba(40,140,255,0.05)'); n.addColorStop(1, 'rgba(40,140,255,0)');
     g.fillStyle = n; g.fillRect(0, 0, W, H);
   }
-  if (p === 'j') {   // J: the forge: a glow rising from the bottom
+  if (p === 'j') {
     const n = g.createLinearGradient(0, H * 0.45, 0, H);
     n.addColorStop(0, 'rgba(232,148,90,0)'); n.addColorStop(1, 'rgba(232,148,90,0.055)');
     g.fillStyle = n; g.fillRect(0, 0, W, H);
@@ -499,252 +443,30 @@ export function drawSky(g, W, H, tint) {
   g.fillStyle = v; g.fillRect(0, 0, W, H);
 }
 
-// -- the geometry of the 3D units (styles G, I, J) ---------------------------------
-//
-// What each shape says stays what the column said: height = context used, glow = work. `T`:
-// three (`AgoraVendor3D.THREE`).
+// -- 3D geometry delegation & gradients ---------------------------------------------------
 
-/** The sag of a vaulted link (share of its length; 0: straight). */
 export function vault() { return DA.voute || 0; }
 
-/**
- * The angle turning the sag of a curved link upward (the library sets it sideways, `b × z`,
- * then rotates it by this angle around the link).
- */
-export function vaultRotation(a, b) {
-  const bx = (b.x - a.x) || 0, by = (b.y - a.y) || 0, bz = (b.z - a.z) || 0;
-  const n = Math.hypot(bx, by, bz);
-  if (!n) return 0;
-  const ux = bx / n, uy = by / n, uz = bz / n;
-  // d0: the library sag; h: the top, without its component along the link
-  const d0 = bx !== 0 || by !== 0 ? [by, -bx, 0] : [-bz, 0, bx];
-  const h = [-uy * ux, 1 - uy * uy, -uy * uz];
-  const cx = d0[1] * h[2] - d0[2] * h[1], cy = d0[2] * h[0] - d0[0] * h[2], cz = d0[0] * h[1] - d0[1] * h[0];
-  return Math.atan2(cx * ux + cy * uy + cz * uz, d0[0] * h[0] + d0[1] * h[1] + d0[2] * h[2]);
-}
-
-let GEO = null;
-/**
- * The shared geometries of units, of height 1, foot at the origin (the y scale gives the
- * height). `r`: the radius of a column.
- */
-function geometries(T, r) {
-  if (GEO) return GEO;
-  const footer = (g) => g.translate(0, 0.5, 0);
-  const circles = [];
-  for (const y of [0, 0.25, 0.5, 0.75, 1]) {
-    for (let i = 0; i < 40; i++) {
-      const a = i / 40 * TAU, b = (i + 1) / 40 * TAU, k = r * 1.03;
-      circles.push(k * Math.cos(a), y, k * Math.sin(a), k * Math.cos(b), y, k * Math.sin(b));
-    }
-  }
-  const scale = [0, 0, 0, 0, 1, 0];
-  for (const y of [0, 0.25, 0.5, 0.75, 1]) scale.push(0, y, 0, -r * (y === 0 || y === 1 || y === 0.5 ? 0.6 : 0.35), y, 0);
-  const lines = (pts) => new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(pts, 3));
-  GEO = {
-    tube: footer(new T.CylinderGeometry(r, r, 1, 28, 1, true)),
-    coeur: footer(new T.CylinderGeometry(r * 0.64, r * 0.64, 1, 20, 1, false)),
-    cercles: lines(circles),
-    fente: footer(new T.PlaneGeometry(r * 0.26, 1)),
-    halo: footer(new T.PlaneGeometry(r * 1.1, 1)),
-    echelle: lines(scale),
-    tige: lines([0, 0, 0, 0, 1, 0]),
-    feuillets: (() => {   // 60 circles, one per height unit: the drawn range says how many
-      const pts = [];
-      for (let k = 0; k < 60; k++) for (let i = 0; i < 40; i++) {
-        const a = i / 40 * TAU, b = (i + 1) / 40 * TAU, q = r * 1.08;
-        pts.push(q * Math.cos(a), k, q * Math.sin(a), q * Math.cos(b), k, q * Math.sin(b));
-      }
-      return new T.Float32BufferAttribute(pts, 3);
-    })(),
-    montant: footer(new T.BoxGeometry(r * 0.17, 1, r * 0.17)),
-    critique: new T.TorusGeometry(r * 1.12, r * 0.06, 6, 48).rotateX(Math.PI / 2),
-  };
-  return GEO;
-}
-
-/**
- * The unit of a session (in addition to the shaft for `g`, or in its place for `i` and `j`):
- * its objects (to add to the node group), `poser` (each frame) and `peindre` (tint, work,
- * dim, extinguished).
- */
 export function makeUnite(T, r, col, tex, additive = true) {
-  const shape = DA.unite;
-  if (!shape) return null;
-  const G = geometries(T, r);
-  const blend = additive ? T.AdditiveBlending : T.NormalBlending;
-  const M = (o) => new T.MeshBasicMaterial({ transparent: true, depthWrite: false, color: col, ...o });
-  const L = (o) => new T.LineBasicMaterial({ transparent: true, depthWrite: false, color: col, ...o });
-  const silent = (o) => { o.raycast = () => {}; return o; };
-  const gleam = (o) => silent(new T.Sprite(new T.SpriteMaterial({ map: tex.lueur, color: col, transparent: true, depthWrite: false,
-    blending: blend, ...o })));
-  const tints = [];   // materials that take the repository tint
-  const m = (x) => { tints.push(x); return x; };
-  let painted = null;
-  const tint = (c) => { if (painted !== c) { painted = c; for (const x of tints) x.color.set(c); } };
-
-  if (shape === 'fendu') {
-    // G: the shaft of A stays; at its heart, two crossed blades of light (visible from all
-    // sides), white-cyan, and their halo in the repository tint.
-    const ame = () => silent(new T.Mesh(G.fente, additive
-      ? M({ color: '#e8fbff', opacity: 0.5, blending: blend, side: T.DoubleSide })
-      : m(M({ opacity: 0.5, blending: blend, side: T.DoubleSide }))));
-    const veil = () => silent(new T.Mesh(G.halo, m(M({ opacity: 0.1, blending: blend, side: T.DoubleSide, map: tex.fente }))));
-    const a1 = ame(), a2 = ame(), v1 = veil(), v2 = veil();
-    a2.rotation.y = v2.rotation.y = Math.PI / 2;
-    const burst = gleam({}); tints.push(burst.material);
-    for (const o of [v1, v2]) o.renderOrder = 2;
-    for (const o of [a1, a2]) o.renderOrder = 3;
-    return {
-      objets: [v1, v2, a1, a2, burst],
-      poser(y, head, H, t, working) {
-        const h = Math.max(0.5, y - head);
-        for (const o of [a1, a2, v1, v2]) { o.position.y = -y; o.scale.y = h; o.scale.x = o === a1 || o === a2 ? 1 : 1.5; }
-        burst.position.y = -head; burst.scale.setScalar(r * (3.2 + (working ? 0.5 * Math.sin(t / 460) : 0)));
-      },
-      peindre(c, working, dim, off) {
-        tint(c);
-        // strict ground truth (from user feedback): the central neon is off at rest and only
-        // lights up when the agent is working.
-        const isActive = !!(working && !off);
-        for (const o of [a1, a2]) { o.visible = isActive; o.material.opacity = dim ? 0.08 : 1; }
-        for (const o of [v1, v2]) { o.visible = isActive; o.material.opacity = dim ? 0.04 : 0.8; }
-        burst.visible = isActive && !dim; burst.material.opacity = 0.7;
-      },
-    };
-  }
-
-  if (shape === 'feuillets') {
-    // I: a projected column: stacked rings, one per notch, up to the context used, in a veil
-    // of light (no redundant ruler per session); only when working, the central laser axis
-    // and projector light up.
-    const step = 3.3;
-    const geo = new T.BufferGeometry().setAttribute('position', G.feuillets);
-    const rings = silent(new T.LineSegments(geo, m(L({ opacity: 0.7, blending: blend }))));
-    rings.scale.y = step;
-    const veil = silent(new T.Mesh(G.tube, m(M({ opacity: 0.08, blending: blend, side: T.DoubleSide, map: tex.fut }))));
-    const axis = silent(new T.LineSegments(G.tige, additive
-      ? L({ color: '#eaffff', opacity: 0.9, blending: blend })
-      : m(L({ opacity: 0.9, blending: blend }))));
-    const spotlight = gleam({}); tints.push(spotlight.material);
-    return {
-      objets: [veil, rings, axis, spotlight],
-      poser(y, head, H, t, working) {
-        const h = Math.max(0.5, y - head * 0.4);
-        geo.setDrawRange(0, Math.max(1, Math.min(60, Math.floor(h / step) + 1)) * 80);
-        rings.position.y = -y + 0.4;
-        veil.position.y = -y; veil.scale.y = h;
-        axis.position.y = -y; axis.scale.y = h;
-        spotlight.position.y = 0; spotlight.scale.setScalar(r * (working ? 5 + 0.6 * Math.sin(t / 380) : 3.2));
-      },
-      peindre(c, working, dim, off) {
-        tint(c);
-        const isActive = !!(working && !off);
-        rings.material.opacity = dim ? 0.06 : off ? 0.18 : working ? 1 : 0.5;
-        veil.material.opacity = dim ? 0.01 : off ? 0.02 : working ? 0.26 : 0.05;
-        axis.visible = isActive; axis.material.opacity = dim ? 0.08 : 1;
-        spotlight.visible = isActive && !dim; spotlight.material.opacity = 0.85;
-      },
-    };
-  }
-
-  if (shape === 'prisme') {
-    // J: a chiselled inner hexagonal prism (sober crystal double edge at rest; luminous
-    // faceted heart lit only when the agent works).
-    const geoPrism = new T.CylinderGeometry(r * 0.56, r * 0.56, 1, 6).translate(0, 0.5, 0);
-    const intEdges = silent(new T.LineSegments(new T.EdgesGeometry(geoPrism), m(L({ opacity: 0.45 }))));
-    const ame = silent(new T.Mesh(geoPrism, additive
-      ? M({ color: '#eefbff', opacity: 0.9, blending: blend })
-      : m(M({ opacity: 0.85, blending: blend }))));
-    const halo = silent(new T.Mesh(G.coeur, m(M({ opacity: 0.55, map: tex.fut, blending: blend }))));
-    const burst = gleam({}); tints.push(burst.material);
-    ame.renderOrder = 3; halo.renderOrder = 2;
-    return {
-      objets: [intEdges, halo, ame, burst],
-      poser(y, head, H, t, working) {
-        const h = Math.max(0.5, y - head);
-        for (const o of [intEdges, halo, ame]) { o.position.y = -y; o.scale.y = h; }
-        if (working) intEdges.rotation.y = t / 1800; else intEdges.rotation.y = Math.PI / 6;
-        burst.position.y = -head; burst.scale.setScalar(r * (3.1 + (working ? 0.45 * Math.sin(t / 420) : 0)));
-      },
-      peindre(c, working, dim, off) {
-        tint(c);
-        const isActive = !!(working && !off);
-        intEdges.material.opacity = dim ? 0.05 : off ? 0.16 : working ? 0.95 : 0.42;
-        ame.visible = isActive; ame.material.opacity = dim ? 0.08 : 0.92;
-        halo.visible = isActive; halo.material.opacity = dim ? 0.04 : 0.55;
-        burst.visible = isActive && !dim; burst.material.opacity = 0.7;
-      },
-    };
-  }
-
-  return null;
+  return buildUnite(T, r, col, tex, DA.unite, additive);
 }
 
-/**
- * The objects of an island for styles `i` (barrier) and `j` (forge), in place of the
- * standard disc. Nothing for `g` (keeps disc + glass + engraving).
- */
 export function makeIsland(T, island, col, tex, additive = true) {
-  const shape = DA.ile;
-  if (!shape) return null;
-  const ti = island.travail ? 0 : 1, R = island.R;
-  const blend = additive ? T.AdditiveBlending : T.NormalBlending;
-  const M = (o) => new T.MeshBasicMaterial({ transparent: true, depthWrite: false, color: col, ...o });
-  const flat = (g, y, o, order = -1, spins = 0) => {
-    const x = new T.Mesh(g, M(o));
-    x.rotation.x = -Math.PI / 2; x.rotation.z = spins; x.position.set(island.x, y, island.z); x.renderOrder = order;
-    return x;
-  };
-  const side = (r0, r1, h, y, panels, o, spins = 0) => {
-    const x = new T.Mesh(new T.CylinderGeometry(r0, r1, h, panels, 1, true), M({ side: T.DoubleSide, ...o }));
-    x.position.set(island.x, y, island.z); x.rotation.y = spins; x.renderOrder = -2;
-    return x;
-  };
-  const vivid = island.travail ? 0.95 : 0.55;
-  if (shape === 'barriere') {
-    // I: a projected perimeter: a low barrier of light, full on the ground and fading
-    // upward, around a floor of telemetry circles.
-    const h = 11;
-    const wall = side(R, R, h, h / 2, 96, { opacity: island.travail ? 0.55 : 0.3, map: tex('tranche'), blending: blend });
-    wall.rotation.x = Math.PI;   // the gradient of the slice, flipped: bright on the ground
-    return [
-      flat(new T.CircleGeometry(R, 96), 0.2, { opacity: DA.disqueIle[ti], map: tex('verre'), blending: blend }, -2),
-      wall,
-      flat(new T.RingGeometry(R - 0.35, R, 160, 1), h, { opacity: vivid * 0.5, side: T.DoubleSide, blending: blend }),
-      flat(new T.RingGeometry(R - DA.bordIle[ti], R, 160, 1), 0.4, { opacity: vivid, side: T.DoubleSide }),
-    ];
-  }
-  if (shape === 'forge') {
-    // J: a heavy mechanical platform: dark metal, twelve segments with sharp joints, and
-    // underneath an intense glow that overflows.
-    const ep = 9, Rb = R * 0.92;
-    return [
-      flat(new T.PlaneGeometry(R * 3.6, R * 3.6), -ep - 0.3, { opacity: island.travail ? 0.95 : 0.45, map: tex('lueur'), blending: blend }, -4),
-      flat(new T.RingGeometry(Rb - 2.2, Rb, 128, 1), -ep + 0.1, { opacity: island.travail ? 1 : 0.6, side: T.DoubleSide, blending: blend }, -3),
-      side(R, Rb, ep, -ep / 2, 64, { color: '#1c222e', opacity: 0.96 }),
-      flat(new T.CircleGeometry(R, 96), 0.2, { color: '#121722', opacity: 0.94 }, -2),
-      flat(new T.RingGeometry(R - DA.bordIle[ti], R, 160, 1), 0.4, { opacity: vivid, side: T.DoubleSide }),
-    ];
-  }
-  return null;
+  return buildIsland(T, island, col, tex, DA, additive);
 }
 
-/** The gradient of an island slice: bright on top, fading downward. */
 export function drawSlice(g, W, H) {
   const d = g.createLinearGradient(0, 0, 0, H);
   d.addColorStop(0, 'rgba(255,255,255,1)'); d.addColorStop(0.12, 'rgba(255,255,255,0.6)'); d.addColorStop(1, 'rgba(255,255,255,0.08)');
   g.fillStyle = d; g.fillRect(0, 0, W, H);
 }
 
-/** The halo of a slot (G): a line of light, faded on its edges. */
 export function drawHaloSlot(g, W, H) {
   const d = g.createLinearGradient(0, 0, W, 0);
   d.addColorStop(0, 'rgba(255,255,255,0)'); d.addColorStop(0.5, 'rgba(255,255,255,1)'); d.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = d; g.fillRect(0, 0, W, H);
 }
 
-/** The arc crown of a working chamber (J): nine broken lightning bolts, radiating. */
 export function drawCrown(g, m) {
   let s = 7919;
   const random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
