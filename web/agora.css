@@ -81,6 +81,12 @@
   --accent-rgb: 143,155,255;
   --bad-rgb: 255,113,137;
   --warn-rgb: 255,194,75;
+  --trv-edit: rgba(var(--warn-rgb),.16);
+  --trv-edit-strong: rgba(var(--warn-rgb),.32);
+  --trv-edit-stroke: rgba(var(--warn-rgb),.8);
+  --trv-highlight: rgba(69,212,255,.15);
+  --trv-highlight-strong: rgba(69,212,255,.30);
+  --trv-highlight-stroke: rgba(69,212,255,.75);
   --warn-strong-rgb: 255,143,69;
   --live-rgb: 62,230,168;
   --bg-rgb: 5,7,15;
@@ -156,6 +162,12 @@
   --or-1: #5f4517;
   --or-2: #74561f;
   color-scheme: light;
+  --trv-edit: #fff0cc;
+  --trv-edit-strong: #ffe0a3;
+  --trv-edit-stroke: #8a4d00;
+  --trv-highlight: #fff0b3;
+  --trv-highlight-strong: #ffe680;
+  --trv-highlight-stroke: #805a00;
   --bg: #f4f5fb;
   --panel: #ffffff;
   --panel-2: #eef0f9;
@@ -902,7 +914,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   padding: 10px 20px; padding-top: calc(10px + env(safe-area-inset-top));
   background: var(--panel); border-bottom: 1px solid var(--line);
 }
-.top .spacer { flex: 1; }
+.top .spacer { flex: 1; min-width: 0; }
+@media (min-width: 641px) {
+  .top { flex-wrap: nowrap; }
+  .top .nav { flex: 0 1 auto; min-width: 0; }
+  .top .nav .tab { flex: 0 1 auto; min-width: 0; padding-left: 9px; padding-right: 9px;
+    overflow: hidden; text-overflow: ellipsis; }
+  .top > .menu-wrap { flex: none; }
+}
 .nav { display: flex; gap: 4px; flex: none; }
 .tab {
   background: none; border: 1px solid transparent; border-radius: 6px;
@@ -7249,7 +7268,7 @@ a.ref-link { color: var(--accent-2); }
 @media (max-width: 640px) {
   .top .nav { gap: 4px; }
   .top .nav .tab { font-size: 12px; letter-spacing: 0; }
-  .top .nav .tab:is([data-view="reseau"], [data-view="personnes"], [data-view="consommation"], [data-view="postes"], [data-view="abonnements"]) { display: none; }
+  .top .nav .tab:is([data-view="reseau"], [data-view="personnes"], [data-view="consommation"], [data-view="postes"], [data-view="abonnements"], [data-view="depots"]) { display: none; }
   .top .nav .tab-more { display: flex; }
   .top .nav .tab-more { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black'%3E%3Ccircle cx='5' cy='12' r='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Ccircle cx='19' cy='12' r='2'/%3E%3C/svg%3E"); }
   .top .nav .tab-more[aria-expanded="true"]:not(.on) { color: var(--text); background: var(--panel-2); }
@@ -8196,8 +8215,7 @@ a.ref-link { color: var(--accent-2); }
    card with amber dots quotes what was written. On the phone, a marker
    after the passage opens the sheet; a selection, the "Comment" bar at the
    bottom. */
-.trv { --highlight: rgba(69,212,255,.15); --highlight-strong: rgba(69,212,255,.30); --highlight-stroke: rgba(69,212,255,.75); }
-[data-theme="clair"] .trv { --highlight: rgba(255,200,40,.26); --highlight-strong: rgba(255,190,20,.48); --highlight-stroke: #c08a00; }
+.trv { --highlight: var(--trv-highlight); --highlight-strong: var(--trv-highlight-strong); --highlight-stroke: var(--trv-highlight-stroke); }
 .trv-read { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 26vw, 440px); min-height: 100%; }
 .trv-read-text { min-width: 0; padding: 34px 56px 160px; }
 .trv-read-n { margin-left: auto; font: 500 11.5px var(--mono); }

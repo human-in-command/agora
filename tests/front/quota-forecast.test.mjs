@@ -75,6 +75,16 @@ test('of two quotas under the same verdict, the first to be full comes first', (
   assert.deepEqual([calm, late, none, holds, soon, sure].sort(byPressure), [sure, soon, late, none, holds, calm]);
 });
 
+test('invalid full_at values sort after valid times without breaking comparator transitivity', () => {
+  const card = (full, pct) => ({ pct, forecast: { verdict: 'runs_out', full_at: full } });
+  const early = card('2026-12-09T12:00:00Z', 20);
+  const late = card('2026-12-09T13:00:00Z', 10);
+  const invalid = card('not-a-date', 90);
+  assert.ok(byPressure(early, late) < 0);
+  assert.ok(byPressure(late, invalid) < 0);
+  assert.ok(byPressure(early, invalid) < 0);
+});
+
 test('a window is found under its former spelling', () => {
   assert.equal(forecastOf(DATA, 2, '', 'week').window, 'semaine');
   assert.equal(forecastOf(DATA, 1, '', 'week'), null);

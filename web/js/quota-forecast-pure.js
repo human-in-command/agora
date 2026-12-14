@@ -26,7 +26,10 @@ export function forecastOf(data, accountId, scope, window) {
 /** The most pressing quota first: by its verdict, then the first to be full, then its level. */
 export function byPressure(a, b) {
   const rank = (card) => RANK[card.forecast && card.forecast.verdict] || 0;
-  const full = (card) => Date.parse(card.forecast && card.forecast.full_at);
+  const full = (card) => {
+    const t = Date.parse(card.forecast && card.forecast.full_at);
+    return Number.isFinite(t) ? t : Infinity;
+  };
   return rank(b) - rank(a) || (full(a) - full(b)) || (b.pct || 0) - (a.pct || 0);
 }
 

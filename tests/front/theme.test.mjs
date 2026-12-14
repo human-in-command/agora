@@ -35,17 +35,31 @@ const CSS = [STATIC + 'agora.css', ...FEUILLES.map((f) => STATIC + 'css/' + f)]
   .map((f) => readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 const ESTJETONS = /^\s*(?:--[\w-]+\s*:[^;]*;\s*|color-scheme\s*:[^;]*;\s*)*$/;
 
-/** The token blocks: rules whose body only has custom properties (and
- *  `color-scheme`). */
+/** Only theme and palette selectors may exempt hardcoded colors from the scan. */
+function isThemeTokenSelector(sel) {
+  return /^(?::root|\[data-(?:theme|palette)(?:="[^"]+")?\])(?:\[data-(?:theme|palette)="[^"]+"\])*(?:\s+#view-reseau)?$/.test(sel.trim());
+}
+
+/** The token blocks: theme and palette rules whose body only has custom properties. */
 function blocs() {
   const out = [];
   const re = /([^{}]+)\{([^{}]*)\}/g;
   let m;
   while ((m = re.exec(CSS))) {
-    if (ESTJETONS.test(m[2]) && /--[\w-]+\s*:/.test(m[2])) out.push({ sel: m[1].trim(), corps: m[2], debut: m.index, fin: re.lastIndex });
+    const selectors = m[1].split(',').map((sel) => sel.trim());
+    if (selectors.every(isThemeTokenSelector) && ESTJETONS.test(m[2]) && /--[\w-]+\s*:/.test(m[2])) {
+      out.push({ sel: m[1].trim(), corps: m[2], debut: m.index, fin: re.lastIndex });
+    }
   }
   return out;
 }
+
+cas('theme token exemption accepts theme selectors only', () => {
+  assert.equal(isThemeTokenSelector(':root[data-theme="clair"][data-palette="forge"]'), true);
+  assert.equal(isThemeTokenSelector('[data-theme="clair"] #view-reseau'), true);
+  assert.equal(isThemeTokenSelector('.trv'), false);
+  assert.equal(isThemeTokenSelector('.card'), false);
+});
 
 function jetonsDe(motifSel) {
   const j = {};
@@ -94,6 +108,7 @@ const hex6 = (v) => {
 cas('agora.css : aucune couleur en dur hors des blocs de jetons', () => {
   let reste = CSS;
   for (const b of blocs().reverse()) reste = reste.slice(0, b.debut) + reste.slice(b.fin);
+  reste = reste.replace(/url\((["'])data:image\/svg\+xml,[\s\S]*?\1\)/g, 'url()');
   const trouves = [...reste.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/g)].map((x) => x[0]);
   assert.deepEqual(trouves, []);
   const noms = [...reste.matchAll(/:\s*[^;{}]*\b(white|black|red|blue|green|gray|grey)\b/g)].map((x) => x[1]);

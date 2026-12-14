@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const V = await import(STATIC + 'js/machines-view-pure.js');
+const { underRoot } = await import(STATIC + 'js/machines-pure.js');
 
 // -- the 20 s tick (F4)
 
@@ -94,6 +95,15 @@ test('pendingActions: kinds in order, ignored and no-longer-declared projects le
   assert.equal(infra.zdr, true);
   assert.equal(l.find((x) => x.key === '/src/alpha').zdr, false);
   assert.deepEqual(l.find((x) => x.kind === 'tool_account').body, { kind: 'tool_account', tool_account_id: 7 });
+});
+
+test('pendingActions uses case-sensitive root matching on Linux', () => {
+  const machine = host('linux', {
+    repositories: [repo('/Ops/project')],
+    inventory: { tools: [], roots: [{ path: '/ops', state: 'confirmed' }] },
+  });
+  const item = V.pendingActions([machine], new Map(), null).find((entry) => entry.kind === 'repository');
+  assert.equal(item.root, null);
 });
 
 test('pendingActions: someone else\'s machine never awaits me; absent `mine` is mine', () => {
@@ -202,4 +212,9 @@ test('launchesElsewhere: a box on my machines as soon as I have two', () => {
   assert.equal(V.launchesElsewhere(a, [a]), null, 'nowhere else to launch');
   assert.equal(V.launchesElsewhere(a, [a, theirs]), null, 'not on the machine of someone else');
   assert.equal(V.launchesElsewhere(theirs, [a, theirs]), null, 'the setting of someone else is not mine');
+});
+
+test('repository root matching stays case-sensitive on Linux', () => {
+  assert.equal(underRoot('/Ops/infra', ['/ops']), null);
+  assert.equal(underRoot('/ops/infra', ['/ops']), '/ops');
 });

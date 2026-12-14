@@ -484,22 +484,6 @@ function menuEntries() {
   return $$('button', menuPop).filter((b) => !b.hidden && !b.hasAttribute('data-theme-choix'));
 }
 
-// From 1840 px (also covers the PWA window maximized to 1916 px on a 1920×1080 screen), tabs
-// fit on two lines and the eighth cell (under Machines, to the right of Sessions) hosts the
-// ⋯ menu as an "Options" tab. Elsewhere, it stays at the end of the header.
-const SCREEN_LARGE = window.matchMedia('(min-width: 1840px)');
-function placeMenu() {
-  const wrap = menuBtn && menuBtn.closest('.menu-wrap');
-  const nav = $('header.top .nav');
-  const head = $('header.top');
-  if (!wrap || !nav || !head) return;
-  const inside = SCREEN_LARGE.matches;
-  wrap.classList.toggle('in-nav', inside);
-  if (inside && wrap.parentNode !== nav) nav.appendChild(wrap);
-  else if (!inside && wrap.parentNode !== head) head.appendChild(wrap);
-}
-placeMenu();
-SCREEN_LARGE.addEventListener('change', placeMenu);
 
 if (menuBtn && menuPop) {
   menuBtn.addEventListener('click', (ev) => {
