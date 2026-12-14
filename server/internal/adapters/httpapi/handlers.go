@@ -227,7 +227,7 @@ func (rt *Router) registerRoutes() {
 	rt.registerOnboardingRoutes()
 	rt.registerParityGapRoutes()
 	rt.registerThreadEntryMandateRoutes()
-	rt.registerUIParityO6Routes(rt.mux)
+	rt.registerUIOrgAndAvailabilityRoutes(rt.mux)
 	rt.registerGatewayDocRoutes()
 	rt.registerIncidentRoutes()
 	rt.registerCommandUsageRoutes()

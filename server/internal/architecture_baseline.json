@@ -65,9 +65,6 @@
     "server/internal/adapters/httpapi/handlers_ui_message_thread.go": {
       "github.com/jackc/pgx/v5": 1
     },
-    "server/internal/adapters/httpapi/handlers_ui_parity_o6.go": {
-      "github.com/jackc/pgx/v5": 1
-    },
     "server/internal/adapters/httpapi/launch_weight.go": {
       "github.com/jackc/pgx/v5": 1
     },
@@ -111,12 +108,11 @@
     "server/internal/adapters/httpapi/handlers_ui.go": 48,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 55,
     "server/internal/adapters/httpapi/handlers_ui_message_thread.go": 2,
-    "server/internal/adapters/httpapi/handlers_ui_parity_o6.go": 26,
     "server/internal/adapters/httpapi/handlers_welcome.go": 0,
     "server/internal/adapters/httpapi/handoff_lines.go": 1,
     "server/internal/adapters/httpapi/launch_weight.go": 1,
     "server/internal/adapters/httpapi/levels_panel.go": 0,
-    "server/internal/adapters/httpapi/machine_launch_scope.go": 2,
+    "server/internal/adapters/httpapi/machine_launch_scope.go": 0,
     "server/internal/adapters/httpapi/metrics.go": 0,
     "server/internal/adapters/httpapi/metrics_catalog.go": 1,
     "server/internal/adapters/httpapi/middleware.go": 0,
@@ -148,7 +144,7 @@
     "server/internal/adapters/httpapi/ui_overview_sharing.go": 4,
     "server/internal/adapters/httpapi/ui_parity.go": 34
   },
-  "httpapi_sql_total": 469,
+  "httpapi_sql_total": 441,
   "large_files": {
     "connector/cmd/agora/connector.go": 1002,
     "connector/cmd/agora/main.go": 686,
@@ -191,7 +187,6 @@
     "server/internal/adapters/httpapi/handlers_projects.go": 1348,
     "server/internal/adapters/httpapi/handlers_ui.go": 3589,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 1890,
-    "server/internal/adapters/httpapi/handlers_ui_parity_o6.go": 995,
     "server/internal/adapters/httpapi/thread_activity.go": 615,
     "server/internal/adapters/httpapi/thread_parity.go": 3223,
     "server/internal/adapters/httpapi/ui_parity.go": 2802,
@@ -235,7 +230,6 @@
     "server/internal/adapters/httpapi/documents_ui_parity.go",
     "server/internal/adapters/httpapi/events_parity.go",
     "server/internal/adapters/httpapi/handlers_parity_gaps.go",
-    "server/internal/adapters/httpapi/handlers_ui_parity_o6.go",
     "server/internal/adapters/httpapi/thread_parity.go",
     "server/internal/adapters/httpapi/ui_parity.go",
     "server/internal/ports/repositories_wave3.go"

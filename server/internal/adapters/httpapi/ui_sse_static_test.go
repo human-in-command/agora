@@ -410,6 +410,42 @@ func (f *fakeUIRepo) GetTeamMembershipForAgents(context.Context, int64, int64) (
 func (f *fakeUIRepo) ListActiveTeamAgents(context.Context, int64, time.Time) ([]ports.UITeamAgentRow, error) {
 	return []ports.UITeamAgentRow{}, nil
 }
+func (f *fakeUIRepo) ResolveOwnedAgentByID(context.Context, int64, int64) (ports.UIOwnedAgentRow, error) {
+	return ports.UIOwnedAgentRow{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) ResolveOwnedAgentByHandle(context.Context, int64, string, string) (ports.UIOwnedAgentRow, error) {
+	return ports.UIOwnedAgentRow{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) ListOpenSessionsForAgent(context.Context, int64) ([]ports.UIOpenAgentSessionRow, error) {
+	return []ports.UIOpenAgentSessionRow{}, nil
+}
+func (f *fakeUIRepo) IsLiaisonSessionConflicting(context.Context, int64, int64) (bool, error) {
+	return false, nil
+}
+func (f *fakeUIRepo) HasActiveAvailability(context.Context, int64, int64) (bool, error) {
+	return false, nil
+}
+func (f *fakeUIRepo) GetAvailabilityForMutation(context.Context, int64, int64) (ports.UIAvailabilityMutationRow, error) {
+	return ports.UIAvailabilityMutationRow{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) GetLiaisonLaunchContext(context.Context, int64, int64, int64) (ports.UILiaisonLaunchContextRow, error) {
+	return ports.UILiaisonLaunchContextRow{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) CreateAvailabilityTx(context.Context, ports.CreateAvailabilityTxParams) (int64, error) {
+	return 0, nil
+}
+func (f *fakeUIRepo) UpdateAvailabilityTx(context.Context, ports.UpdateAvailabilityTxParams) error {
+	return nil
+}
+func (f *fakeUIRepo) RevokeAvailabilityTx(context.Context, ports.RevokeAvailabilityTxParams) ([]int64, error) {
+	return []int64{}, nil
+}
+func (f *fakeUIRepo) GetOpenSessionCode(context.Context, int64) (string, bool, error) {
+	return "", false, nil
+}
+func (f *fakeUIRepo) SetMachineLaunchesElsewhereTx(context.Context, int64, int64, bool, time.Time) (bool, error) {
+	return false, nil
+}
 
 type memEventBus struct {
 	mu   sync.Mutex
