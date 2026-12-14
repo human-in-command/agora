@@ -84,7 +84,7 @@
     "server/internal/adapters/httpapi/events_parity.go": 0,
     "server/internal/adapters/httpapi/for_you_context.go": 0,
     "server/internal/adapters/httpapi/for_you_join_requests.go": 1,
-    "server/internal/adapters/httpapi/for_you_repo_approvals.go": 13,
+    "server/internal/adapters/httpapi/for_you_repo_approvals.go": 0,
     "server/internal/adapters/httpapi/functional_metrics.go": 0,
     "server/internal/adapters/httpapi/gateway_doc.go": 0,
     "server/internal/adapters/httpapi/goal_hint.go": 0,
@@ -141,7 +141,7 @@
     "server/internal/adapters/httpapi/ui_overview_sharing.go": 4,
     "server/internal/adapters/httpapi/ui_parity.go": 34
   },
-  "httpapi_sql_total": 422,
+  "httpapi_sql_total": 409,
   "large_files": {
     "connector/cmd/agora/connector.go": 1002,
     "connector/cmd/agora/main.go": 686,
@@ -173,7 +173,6 @@
     "server/cmd/agora-server/main.go": 657,
     "server/internal/adapters/httpapi/documents_ui_parity.go": 1666,
     "server/internal/adapters/httpapi/events_parity.go": 1240,
-    "server/internal/adapters/httpapi/for_you_repo_approvals.go": 703,
     "server/internal/adapters/httpapi/handlers.go": 1573,
     "server/internal/adapters/httpapi/handlers_content.go": 8234,
     "server/internal/adapters/httpapi/handlers_messaging.go": 2364,
