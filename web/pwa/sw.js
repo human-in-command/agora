@@ -51,7 +51,8 @@ const MODULES = ['app.js', 'core.js', 'core-pure.js', 'startup-pure.js', 'for-yo
   'reactions.js', 'reactions-pure.js', 'access-pure.js', 'permission-pure.js', 'thread-permission.js', 'quote-pure.js',
   'gateway-pure.js', 'thread-gateway.js', 'guest-presence-pure.js', 'sketch.js', 'sketch-pure.js',
   'readers.js', 'readers-pure.js', 'model-selection-pure.js', 'telemetry.js', 'telemetry-pure.js',
-  'repositories.js', 'repositories-pure.js', 'context-filter.js', 'context-filter-pure.js', 'subscriptions.js',
+  'repositories.js', 'repositories-shared.js', 'repositories-catalog.js', 'repositories-cards.js',
+  'repositories-governance.js', 'repositories-forms.js', 'repositories-pure.js', 'context-filter.js', 'context-filter-pure.js', 'subscriptions.js',
   'i18n.js', 'i18n-pure.js', 'formats-pure.js',
   'state.js', 'poll.js', 'poll-pure.js', 'sse.js', 'sse-pure.js'];
 const SHELL = [PAGE, '/static/agora.css', '/static/icons/icon-64.png?v=3', ...MODULES.map((m) => '/static/js/' + m)];
