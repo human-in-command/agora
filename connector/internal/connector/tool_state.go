@@ -69,7 +69,7 @@ func (c *Connector) ToolsView() []any {
 func action(tool, reason string) string {
 	switch {
 	case strings.Contains(reason, "not found") || strings.Contains(reason, "introuvable"):
-		return fmt.Sprintf("odea install --review (writes the path), or tools.%s.binary in ~/.agora/config.json, then restart the service", tool)
+		return fmt.Sprintf("odea install --review (writes the path), or tools.%s.binary in ~/.odea/config.json, then restart the service", tool)
 	case reason == ToConfirm:
 		return "confirm it in Odea's Machines view"
 	case reason == IsExcluded:
@@ -139,7 +139,7 @@ func ToolLines(view []any, terminal func(exe string) string) []string {
 				if bin != "" {
 					what = "the service uses " + bin
 				}
-				out = append(out, fmt.Sprintf("  mismatch: this terminal finds %s at %s, %s → odea install --review (writes the path), or tools.%s.binary in ~/.agora/config.json", exe, t, what, tool))
+				out = append(out, fmt.Sprintf("  mismatch: this terminal finds %s at %s, %s → odea install --review (writes the path), or tools.%s.binary in ~/.odea/config.json", exe, t, what, tool))
 			}
 		}
 	}

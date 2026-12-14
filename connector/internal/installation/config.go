@@ -1,6 +1,6 @@
 package installation
 
-// `~/.agora/config.json` (formerly `poste.json`): Odea's address and the
+// `~/.odea/config.json` (formerly `poste.json`): Odea's address and the
 // local settings. The installation writes the address there, and the
 // excluded environments in `decouverte.exclusions` (absolute paths:
 // discovery no longer goes down into them, `machine.IsExcluded`).

@@ -110,7 +110,7 @@ type Connector struct {
 	// TokenPath: where the token lives on disk (rotation rewrites it);
 	// set by cmd/odea (tokenPath).
 	TokenPath string
-	// ConfigFile: path of `~/.agora/config.json` (TOFU pinning of the
+	// ConfigFile: path of `~/.odea/config.json` (TOFU pinning of the
 	// Ed25519 public key when reading `/api/v3/connector/config`).
 	ConfigFile  string
 	Machine     contract.Machine

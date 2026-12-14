@@ -49,7 +49,7 @@ another name.
 3. Enrollment, choices sent up to Odea, hooks, link, service; no skill is
 set (the welcome sheet of each session refers to odea help), and the
 minimal agora skill of a previous installation is removed if it was not
-modified; the path of each tool is written in ~/.agora/config.json
+modified; the path of each tool is written in ~/.odea/config.json
 (tools.<tool>.binary: the service does not have the terminal's PATH —
 nvm…).
 4. Check: can each tool spawn and terminate a session? Yes or no, with
@@ -72,7 +72,7 @@ cleanup is ticked by the human, in a terminal or on the page
 --yes        everything as detected, without a question (cleans nothing)
 --review     reopen the page on an already installed machine
 
-Setting of a tool the service cannot find: in ~/.agora/config.json,
+Setting of a tool the service cannot find: in ~/.odea/config.json,
 "tools": {"claude-code": {"binary": "/absolute/path/to/claude"}}
 (the service detects it again on its own at startup if this path disappears).
 `
@@ -310,7 +310,7 @@ func runEnroll(argv []string, output io.Writer) int {
 	}
 	url := localURL(v["url"], c)
 	if url == "" {
-		_, _ = fmt.Fprintln(output, "odea enroll: address of Odea missing (--url https://odea.example.com, ODEA_URL or ~/.agora/config.json)")
+		_, _ = fmt.Fprintln(output, "odea enroll: address of Odea missing (--url https://odea.example.com, ODEA_URL or ~/.odea/config.json)")
 		return grammar.USAGE
 	}
 	var tok, machineName, pubKey string
@@ -390,7 +390,7 @@ func runUpdate(hostMachine contract.Machine, argv []string, output io.Writer) in
 	}
 	url := localURL(v["url"], c)
 	if url == "" {
-		_, _ = fmt.Fprintln(output, "update: address of Odea missing (--url https://odea.example.com, ODEA_URL or ~/.agora/config.json)")
+		_, _ = fmt.Fprintln(output, "update: address of Odea missing (--url https://odea.example.com, ODEA_URL or ~/.odea/config.json)")
 		return grammar.USAGE
 	}
 	token := installation.ReadToken(c.ExistingToken())

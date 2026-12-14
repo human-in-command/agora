@@ -880,7 +880,7 @@ func updateLoop(c *connector.Connector, ch state.Paths, shut func(), log func(st
 		return // a binary outside ~/.odea/bin (trial, compilation) is not replaced
 	}
 	// The first check and the following ones wait for their time — or the
-	// server's wake-up. The keys are read again from ~/.agora/config.json at
+	// server's wake-up. The keys are read again from ~/.odea/config.json at
 	// each round to take TOFU pinning into account.
 	saidNoKey := false
 	wakeup := c.UpdateWakeup()

@@ -35,7 +35,7 @@ import (
 
 // embeddedKeys: publication public keys embedded in the source (raw
 // ed25519, 32 bytes, base64). Empty in the generic repository: each instance
-// passes its public key at enrollment (TOFU in `~/.agora/config.json`, field
+// passes its public key at enrollment (TOFU in `~/.odea/config.json`, field
 // `cle_publication`), and a dedicated build can always inject keys through
 // `-ldflags -X …/update.ExtraKeys=<b64>`.
 var embeddedKeys = []string{}
@@ -82,7 +82,7 @@ func KeysWith(extraOnes ...string) map[string]ed25519.PublicKey {
 }
 
 // KeysFromConfig: keys known by the binary PLUS `cle_publication` and
-// `cles_publication` pinned in `~/.agora/config.json`.
+// `cles_publication` pinned in `~/.odea/config.json`.
 func KeysFromConfig(configPath string) map[string]ed25519.PublicKey {
 	var extra []string
 	if configPath != "" {

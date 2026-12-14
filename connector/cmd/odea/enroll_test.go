@@ -19,7 +19,7 @@ type enrollRoundTripFunc func(*http.Request) (*http.Response, error)
 func (f enrollRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // Enrolling a machine persists the Odea URL (and machine name) in
-// ~/.agora/config.json alongside the pinned publication key, so
+// ~/.odea/config.json alongside the pinned publication key, so
 // `odea connector` works immediately after `odea enroll`.
 func TestRunEnrollPersistsURLAndMachineInConfig(t *testing.T) {
 	const (

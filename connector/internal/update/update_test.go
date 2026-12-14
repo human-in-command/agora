@@ -161,7 +161,7 @@ func TestPinPublicationKeyTOFU(t *testing.T) {
 }
 
 func TestInjectedKeyWithoutTOFU(t *testing.T) {
-	// Machine already enrolled before TOFU: ~/.agora/config.json exists but
+	// Machine already enrolled before TOFU: ~/.odea/config.json exists but
 	// carries no `cle_publication` field. A binary compiled with `-ldflags
 	// -X agora/connector/internal/update.ExtraKeys=<b64>` must accept an
 	// update signed by this injected key, and refuse any other key.

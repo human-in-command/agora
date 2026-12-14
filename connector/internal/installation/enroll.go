@@ -21,7 +21,7 @@ import (
 )
 
 // DefaultURL: empty by default (the address comes from --url,
-// ~/.agora/config.json or ODEA_URL).
+// ~/.odea/config.json or ODEA_URL).
 const DefaultURL = ""
 
 // post: a JSON POST without a token (installation code, short code),

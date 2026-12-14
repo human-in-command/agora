@@ -136,7 +136,7 @@ func Install(o Options) int {
 	in := &installation{o: o, c: c}
 	in.url = in.address()
 	if in.url == "" {
-		in.say("odea install: missing Odea URL (--url https://odea.example.com, ODEA_URL, or ~/.agora/config.json)")
+		in.say("odea install: missing Odea URL (--url https://odea.example.com, ODEA_URL, or ~/.odea/config.json)")
 		return Usage
 	}
 	in.say("Odea — installing this machine (%s, %s)", version.Text(), in.url)
