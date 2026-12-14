@@ -242,7 +242,7 @@ func detectTokens(env *LegacyEnv, a *LegacyInstall) {
 		switch currentState {
 		case TokenRejected:
 			a.Items = append(a.Items, Legacy{Kind: "jeton", Paths: []string{p}, token: token,
-				Label: "Delete " + name + " (token refused by Agora: already inactive)"})
+				Label: "Delete " + name + " (token refused by Odea: already inactive)"})
 		case TokenValid:
 			if machineName != "" && machineName == env.CurrentMachine {
 				a.Notes = append(a.Notes, fmt.Sprintf("%s kept: still-valid token for this same machine (%s); if unused, revoke it in the Machines view", name, machineName))
@@ -251,9 +251,9 @@ func detectTokens(env *LegacyEnv, a *LegacyInstall) {
 			a.Items = append(a.Items, Legacy{Kind: "jeton", Paths: []string{p}, token: token,
 				Revoke: true, Machine: machineName,
 				Label:  fmt.Sprintf("Revoke and delete %s (still-valid token for machine %s)", name, machineName),
-				Detail: "revoked on Agora first; if revocation fails, the file is kept"})
+				Detail: "revoked on Odea first; if revocation fails, the file is kept"})
 		default:
-			a.Notes = append(a.Notes, name+" kept: Agora could not verify if it is still valid (rerun agora install --review to remove it)")
+			a.Notes = append(a.Notes, name+" kept: Odea could not verify if it is still valid (rerun odea install --review to remove it)")
 		}
 	}
 }
@@ -381,7 +381,7 @@ func eraseToken(env *LegacyEnv, x Legacy) string {
 		return fmt.Sprintf("%s kept (%v)", name, err)
 	}
 	if x.Revoke {
-		return fmt.Sprintf("token for machine %s revoked in Agora, %s deleted", x.Machine, name)
+		return fmt.Sprintf("token for machine %s revoked in Odea, %s deleted", x.Machine, name)
 	}
 	return name + " deleted"
 }
