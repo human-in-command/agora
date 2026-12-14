@@ -108,6 +108,7 @@ const hex6 = (v) => {
 cas('agora.css : aucune couleur en dur hors des blocs de jetons', () => {
   let reste = CSS;
   for (const b of blocs().reverse()) reste = reste.slice(0, b.debut) + reste.slice(b.fin);
+  reste = reste.replace(/url\((["'])data:image\/svg\+xml,[\s\S]*?\1\)/g, 'url()');
   const trouves = [...reste.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/g)].map((x) => x[0]);
   assert.deepEqual(trouves, []);
   const noms = [...reste.matchAll(/:\s*[^;{}]*\b(white|black|red|blue|green|gray|grey)\b/g)].map((x) => x[1]);

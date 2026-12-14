@@ -13,7 +13,8 @@ test('Projects is translated and reachable from the mobile More menu', () => {
   const i18n = read('web/js/i18n.js');
   assert.match(html, /id="plus-pop"[\s\S]*?data-view="depots"/);
   assert.match(i18n, /depots:\s*'nav\.depots'/);
-  assert.match(css, /:is\(\.top \.nav \.tab, \.more-item\)\[data-view="depots"\]/);
+  const repositoriesCss = read('web/css/repositories.css');
+  assert.match(repositoriesCss, /:is\(\.top \.nav \.tab, \.more-item\)\[data-view="depots"\]/);
   assert.match(css, /\.top \.nav \.tab:is\([^)]*\[data-view="depots"\]/);
 });
 
@@ -28,7 +29,7 @@ test('header widgets redraw on language changes', () => {
   assert.match(read('web/js/auto-handoff.js'), /addEventListener\('agora:lang',[\s\S]{0,100}render\(true\)/);
   const activity = read('web/js/activity.js');
   assert.match(activity, /addEventListener\('agora:lang',[\s\S]{0,100}if \(lastTop\) renderTop\(\)/);
-  assert.match(activity, /if \(pop && !pop\.hidden\) fillPop\(pop/);
+  assert.match(activity, /if \(!pop\.hidden\) fillPop\(pop/);
 });
 
 test('sessions prune tab filters, preserve action-strip focus and paginate ended rows', () => {
