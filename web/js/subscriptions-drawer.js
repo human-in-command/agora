@@ -78,7 +78,8 @@ export function tileQuota(q, { secondary = false, poolName = '' } = {}) {
   const amount = q.unit === 'amount';
   const d = quotaDisplay(q, { style: 'full' });
   const pct = d.pct;
-  const tier = secondary ? 'secondary' : (amount || pct == null ? 'inconnue' : quotaLevelTier(pct));
+  const past = !!(q.resets_at && Date.parse(q.resets_at) <= Date.now());
+  const tier = secondary ? 'secondary' : (past || amount || pct == null ? 'inconnue' : quotaLevelTier(pct));
   const windowKey = TILE_WINDOW[q.window] || WINDOW[q.window];
   const name = windowKey ? tp(windowKey) : q.window;
   const headText = poolName ? `${poolName} · ${name}` : name;

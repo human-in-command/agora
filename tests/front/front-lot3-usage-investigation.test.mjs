@@ -101,6 +101,10 @@ test('sessionAnomalies and sessionStatusTags detect 0 msg, high context, and cac
   assert.equal(isAnomalySession(healthy), false);
   assert.deepEqual(sessionStatusTags(healthy), ['ended']);
   assert.equal(HIGH_CONTEXT_THRESHOLD, 400_000);
+
+  // A cumulative counter is a token total, never a context peak.
+  const cumulative = { ...healthy, context_used: 1_000_000, context_nature: 'cumulative' };
+  assert.equal(sessionAnomalies(cumulative).some((a) => a.kind === 'high_ctx'), false);
 });
 
 test('computeInvestigationKpis, computeTierComparison, tierInsight, and usageMetricBars reflect filtered rows across all metrics', () => {

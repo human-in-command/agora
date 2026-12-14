@@ -388,7 +388,7 @@ export function createLaunch(ctx) {
     const d = draft.dossier || detailOf(o).find((x) => x.name === draft.depot);
     const placePath = d && (draft.dossier ? d.chemin : d.path);
     const or = placePath ? ` (${placePath})` : '';
-    const quad = formatLaunchAddress(o, draft.modele || initialModel(o));
+    const quad = formatLaunchAddress(o, draft.modele || initialModel(o), { includeMachine: false });
     note.textContent = [tp('cp.will_run', { machine: o.machine, ou: or, role: ctx.draftAutoRole(draft) }), quad].filter(Boolean).join(' — ');
     if (d && aApproveDraft()) note.appendChild(h('div', { class: 'cp-note-repo', text: toApproveNote() }));
   }

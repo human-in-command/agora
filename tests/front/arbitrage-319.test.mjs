@@ -19,7 +19,7 @@ const NOW = Date.parse('2026-11-23T21:00:00Z');
 test('vocabulaire des 5 rôles d’arbitrage', () => {
   assert.deepEqual(
     MODEL_SELECTION_ROLES.map((r) => [r.rang, r.libelle]),
-    [[10, 'Petite main'], [20, 'Agent'], [30, 'Coordinateur'], [40, 'Expert'], [50, 'No one else can do it']],
+    [[10, 'Basique'], [20, 'Standard'], [30, 'Avancé'], [40, 'Expert'], [50, 'Ultime']],
   );
 });
 

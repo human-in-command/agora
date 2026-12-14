@@ -468,7 +468,7 @@ function investigationRow(s, maxQuota) {
   const qPctBar = hasQ ? Math.max(4, Math.min(100, Math.round((qVal / maxQuota) * 100))) : 0;
   const qTone = hasQ && qVal >= 5 ? 'is-bad' : (hasQ && qVal >= 2 ? 'is-warn' : 'is-open');
 
-  const ctx = Number(s.context_used) || 0;
+  const ctx = s.context_nature === 'cumulative' ? 0 : Number(s.context_used) || 0;
   const ctxHigh = ctx >= HIGH_CONTEXT_THRESHOLD;
   const priceTip = splitPrice ? `≈ ${fmtUsd(splitPrice.totalUsd)} (${tp('usage.api_rate_tip', { date: DATE_PRICES })})` : null;
 
@@ -500,8 +500,7 @@ function investigationRow(s, maxQuota) {
     h('div', { class: 'co-who' },
       h('a', { class: 'co-name', href: `/sessions#s${s.id}`, title: addrFull || name, text: name }),
       h('span', { class: 'co-who-meta' },
-        h('span', { class: 'co-sub', text: s.repository || '—' }),
-        addrCompact ? h('span', { class: 'co-sub', text: addrCompact }) : null,
+        h('span', { class: 'co-sub', text: addrCompact ? `${s.repository || '—'} · ${addrCompact}` : (s.repository || '—') }),
         s.thread_subject ? h('a', {
           class: 'co-thread-inline', href: `/threads/${s.thread_id}`,
           title: tp('usage.open_thread', { sujet: s.thread_subject }),

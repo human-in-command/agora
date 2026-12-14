@@ -231,6 +231,12 @@ test('subscriptions-view-pure isolates primary pool tone (Google Gemini never ti
   assert.equal(primary.tier, 'bas');
   assert.equal(primary.secondaryCount, 1);
 
+  // A past-reset window at 100 % is not a full account: neutral tier.
+  const past = accountPrimaryQuota({ ...google, quotas: [{ scope: 'gemini', window: 'week', utilization: 100, resets_at: '2026-12-13T10:00:00Z', measured_at: '2026-12-14T10:00:00Z' }] }, Date.parse('2026-12-14T10:00:00Z'));
+  assert.equal(past.tier, 'inconnue');
+  assert.equal(accountPlanSubtitle({ provider: 'claude', plan: 'max', billing_tier: 'paid', quotas: [{ window: 'week', utilization: 10 }] }), 'Max');
+  assert.equal(accountPlanSubtitle({ provider: 'google', plan: 'abonnement', billing_tier: 'paid', quotas: [{ window: 'week', utilization: 10 }] }), 'Payant');
+
   const badges = accountHealthBadges(google, Date.parse('2026-12-14T10:00:00Z'), primary);
   assert.equal(badges.some((b) => b.kind === 'zdr'), true);
   assert.equal(badges.some((b) => b.kind === 'sec' && b.text.includes('+1')), true);

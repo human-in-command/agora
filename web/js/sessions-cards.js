@@ -76,7 +76,7 @@ export function createSessionCards(ctx) {
     return h('div', { class: 'ss-col-l' },
       visible.map(({ s, raison: cause }) => card(s, {
         under: [h('b', { class: cause === 'injoignable' ? 'ss-cause w' : 'ss-cause', text: CAUSE[cause] }),
-          formatAgentAddress(s, { includeMachine: ctx.getManyMachines(), includeModel: false, includeId: false })
+          formatAgentAddress(s, { includeMachine: ctx.getManyMachines(), includeId: false })
             || (ctx.getManyMachines() ? s.machine || tp('ss.no_host') : null),
           // "seen" = the last sign of life, as in Network.
           cause === 'injoignable' ? blockedText(s) || viewText(s) : null],
@@ -102,7 +102,7 @@ export function createSessionCards(ctx) {
         figure: tokens && tokens !== '—' ? h('span', { class: 'ss-tokens', title: tokensTitle(a), text: tokens }) : null,
         under: [repo(s),
           thread ? h('a', { href: `/threads/${thread.id}`, title: `#${thread.id} ${thread.subject}`, text: thread.subject || tp('ss.thread_n', { id: thread.id }) }) : null,
-          formatAgentAddress(s, { includeMachine: ctx.getManyMachines(), includeModel: false, includeId: false })
+          formatAgentAddress(s, { includeMachine: ctx.getManyMachines(), includeId: false })
             || shortTool(s.tool || s.agent_type || (a && a.tool))],
         state: workState(s),
       });
@@ -136,7 +136,7 @@ export function createSessionCards(ctx) {
       if (!byContext && d !== current) { out.push(h('div', { class: 'ss-repo-t', text: d || tp('ss.no_repo') })); current = d; }
       const act = s.last_activity || {};
       out.push(card(s, { under: [byContext ? repo(s) : null,
-        formatAgentAddress(s, { includeMachine: ctx.getManyMachines(), includeModel: false, includeId: false })
+        formatAgentAddress(s, { includeMachine: ctx.getManyMachines(), includeId: false })
           || (ctx.getManyMachines() ? s.machine : null),
         act.at ? ago(act.at) : '—'] }));
     }

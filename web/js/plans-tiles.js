@@ -94,7 +94,7 @@ export function renderCard(item, expanded, onToggle) {
       item.longResetShort ? h('span', { class: 'pl-reset', text: `↻${item.longResetShort}` }) : null);
   } else {
     const count = quotaDisplay(item.longWindow).count;
-    const subTxt = count ? `${item.longWindowTag} · ${count}` : item.longWindowTag;
+    const subTxt = count || item.longWindowTag;
     meta = h('div', { class: 'pl-meta' },
       h('span', { class: 'pl-sub', text: subTxt }),
       item.longResetShort ? h('span', { class: 'pl-reset', text: `↻${item.longResetShort}` }) : null);
@@ -220,7 +220,7 @@ export function renderGroupHead({ tier, label, summary, collapsed, folded, onTog
     : (summary && summary.tokens24h > 0 ? compactTokens(summary.tokens24h) : String(summary ? summary.count : 0));
   const subRight = collapsed && summary && summary.saturatedCount > 0
     ? h('span', { class: 'pl-group-sat', text: tn('forfaits.group_saturated', summary.saturatedCount) })
-    : h('span', { text: String(summary ? summary.count : 0) });
+    : h('span', { text: tn('forfaits.group_count', summary ? summary.count : 0) });
 
   if (folded) {
     return h('button', {

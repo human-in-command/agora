@@ -1,9 +1,9 @@
 /*
  * Agora v2 — the user's interface, model-selection-pure.js:
- * pure logic of model arbitration at spawn: the vocabulary of levels (small hand / agent /
- * coordinator / expert / no one else), the canonical cognitive 5-tier scale (Basic /
- * Standard / Advanced / Expert / Max) that reads it from the outside, resolution base key ↔
- * catalogue identifier, quota reset deadlines and selection of the recommended tool + model.
+ * pure logic of model arbitration at spawn: the canonical cognitive 5-tier scale (Basic /
+ * Standard / Advanced / Expert / Max), read the same way at spawn and from the outside,
+ * resolution base key ↔ catalogue identifier, quota reset deadlines and selection of the
+ * recommended tool + model.
  *
  * No DOM, no network request: tested directly under node --test; imports the translation
  * (`tp`, i18n-pure.js) and the effort level (`effortLevel`, model-pure.js).
@@ -13,11 +13,11 @@ import { tp } from './i18n-pure.js';
 import { effortLevel } from './model-pure.js';
 
 export const MODEL_SELECTION_ROLES = [
-  { rang: 10, get libelle() { return tp('ms.role_10_label'); }, get aide() { return tp('ms.role_10_help'); } },
-  { rang: 20, get libelle() { return tp('ms.role_20_label'); }, get aide() { return tp('ms.role_20_help'); }, defaut: true },
-  { rang: 30, get libelle() { return tp('ms.role_30_label'); }, get aide() { return tp('ms.role_30_help'); } },
-  { rang: 40, get libelle() { return tp('ms.role_40_label'); }, get aide() { return tp('ms.role_40_help'); } },
-  { rang: 50, get libelle() { return tp('ms.role_50_label'); }, get aide() { return tp('ms.role_50_help'); } },
+  { rang: 10, get libelle() { return tp('tier.10.label'); }, get aide() { return tp('tier.10.help'); } },
+  { rang: 20, get libelle() { return tp('tier.20.label'); }, get aide() { return tp('tier.20.help'); }, defaut: true },
+  { rang: 30, get libelle() { return tp('tier.30.label'); }, get aide() { return tp('tier.30.help'); } },
+  { rang: 40, get libelle() { return tp('tier.40.label'); }, get aide() { return tp('tier.40.help'); } },
+  { rang: 50, get libelle() { return tp('tier.50.label'); }, get aide() { return tp('tier.50.help'); } },
 ];
 
 // -- the cognitive 5-tier scale ------------------------------------------------------------

@@ -369,6 +369,7 @@ func accumulateUsageSessions(
 			"cache_write":     r.CWTok,
 			"context_used":    r.ContextUsed,
 			"context_max":     r.ContextMax,
+			"context_nature":  nullableStringPtr(r.ContextNature),
 			"requests":        r.Requests,
 			"open":            isOpen,
 			"started_at":      r.StartedAt.UTC().Format(time.RFC3339Nano),

@@ -191,13 +191,13 @@ test('MODEL_SELECTION_ROLES and RESTARTS follow active language', async () => {
   const F = await import(STATIC + 'js/for-you-pure.js');
   try {
     I.setAppLanguage('fr');
-    assert.equal(M.MODEL_SELECTION_ROLES[0].libelle, 'Petite main');
+    assert.equal(M.MODEL_SELECTION_ROLES[0].libelle, 'Basique');
     assert.equal(F.RESTARTS[0].libelle, 'Plus concis');
     assert.match(F.RESTARTS[0].texte, /Trop long/);
 
     I.setAppLanguage('en');
-    assert.equal(M.MODEL_SELECTION_ROLES[0].libelle, 'Helper');
-    assert.equal(M.MODEL_SELECTION_ROLES[2].libelle, 'Coordinator');
+    assert.equal(M.MODEL_SELECTION_ROLES[0].libelle, 'Basic');
+    assert.equal(M.MODEL_SELECTION_ROLES[2].libelle, 'Advanced');
     assert.equal(F.RESTARTS[0].libelle, 'More concise');
     assert.match(F.RESTARTS[0].texte, /Too long/);
   } finally {

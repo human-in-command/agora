@@ -50,7 +50,7 @@ func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, 
 		       COALESCE(ta.label, ''),
 		       COALESCE(NULLIF(ta.billing_tier_override, ''), COALESCE(ta.billing_tier, '')),
 		       s.model, s.reasoning, s.started_at, s.ended_at,
-		       sm.context_used, sm.context_max,
+		       sm.context_used, sm.context_max, sm.nature,
 		       COALESCE(SUM(am.input_tokens), 0),
 		       COALESCE(SUM(am.output_tokens), 0),
 		       COALESCE(SUM(am.cache_read_tokens), 0),
@@ -65,7 +65,7 @@ func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, 
 		WHERE m.owner_user_id = $1
 		  AND a.agent_type NOT IN ('human', 'humain')
 		  AND ((s.ended_at IS NULL AND s.started_at < $3) OR am.session_id IS NOT NULL)
-		GROUP BY s.id, a.id, m.id, ta.id, sm.context_used, sm.context_max
+		GROUP BY s.id, a.id, m.id, ta.id, sm.context_used, sm.context_max, sm.nature
 	`, ownerUserID, since, until)
 	if err != nil {
 		return nil, fmt.Errorf("list usage sessions: %w", err)
@@ -79,7 +79,7 @@ func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, 
 			&row.ID, &row.Code, &row.Role, &row.Agent, &row.AgentType, &row.Machine, &row.Repo, &row.Adapter,
 			&row.ToolAccountID, &row.AccountProvider, &row.AccountLabel, &row.BillingTier,
 			&row.Model, &row.Reasoning, &row.StartedAt, &row.EndedAt,
-			&row.ContextUsed, &row.ContextMax,
+			&row.ContextUsed, &row.ContextMax, &row.ContextNature,
 			&row.InTok, &row.OutTok, &row.CRTok, &row.CWTok, &row.Requests,
 		); err != nil {
 			return nil, fmt.Errorf("scan usage session: %w", err)
