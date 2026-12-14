@@ -1,0 +1,448 @@
+// Package internal_test contains the Go architecture gate: a ratchet over
+// hexagonal import boundaries, direct SQL calls in httpapi handlers, ports
+// type assertions in app services, production file sizes, and legacy
+// parity filenames, checked against architecture_baseline.json.
+package internal_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const maxNewFileLines = 600
+
+var (
+	legacyParityName   = regexp.MustCompile(`(?i)(parity|wave\d|_o[56])`)
+	versionPathSegment = regexp.MustCompile(`^v\d+$`)
+
+	domainForbiddenImports = []string{
+		"context",
+		"net/http",
+		"database/sql",
+		"github.com/jackc/pgx",
+		"agora/server/internal/ports",
+		"agora/server/internal/adapters",
+	}
+	appForbiddenImports = []string{
+		"net/http",
+		"github.com/jackc/pgx",
+		"agora/server/internal/adapters",
+	}
+	httpapiForbiddenImports = []string{
+		"github.com/jackc/pgx",
+	}
+)
+
+type baseline struct {
+	LargeFiles              map[string]int            `json:"large_files"`
+	LegacyParityFiles       []string                  `json:"legacy_parity_files"`
+	HTTPAPISQLCalls         map[string]int            `json:"httpapi_sql_calls"`
+	HTTPAPISQLTotal         int                       `json:"httpapi_sql_total"`
+	AppPortsAssertions      map[string]int            `json:"app_ports_assertions"`
+	AppPortsAssertionsTotal int                       `json:"app_ports_assertions_total"`
+	ForbiddenImports        map[string]map[string]int `json:"forbidden_imports"`
+}
+
+func loadBaseline(filePath string) (baseline, error) {
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return baseline{}, fmt.Errorf("read baseline %s: %w", filePath, err)
+	}
+	var base baseline
+	if err := json.Unmarshal(data, &base); err != nil {
+		return baseline{}, fmt.Errorf("parse baseline %s: %w", filePath, err)
+	}
+	return base, nil
+}
+
+func repositoryRoot() (string, error) {
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		return "", fmt.Errorf("cannot locate architecture_test.go")
+	}
+	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..")), nil
+}
+
+func productionFiles(root string) (map[string]string, error) {
+	files := make(map[string]string)
+	for _, sourceRoot := range []string{"server", "connector", "shared"} {
+		sourceDir := filepath.Join(root, sourceRoot)
+		info, err := os.Stat(sourceDir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("stat %s: %w", sourceDir, err)
+		}
+		if !info.IsDir() {
+			continue
+		}
+		err = filepath.WalkDir(sourceDir, func(filePath string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if entry.IsDir() {
+				if entry.Name() == ".worktrees" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			name := entry.Name()
+			if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+				return nil
+			}
+			relative, err := filepath.Rel(root, filePath)
+			if err != nil {
+				return fmt.Errorf("relative path for %s: %w", filePath, err)
+			}
+			files[filepath.ToSlash(relative)] = filePath
+			return nil
+		})
+		if err != nil {
+			return nil, fmt.Errorf("walk %s: %w", sourceDir, err)
+		}
+	}
+	return files, nil
+}
+
+func sortedFileNames(files map[string]string) []string {
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// countLines matches Python's str.splitlines() line counting: lines are
+// separated by "\n" and a trailing newline does not add an empty line.
+func countLines(src []byte) int {
+	if len(src) == 0 {
+		return 0
+	}
+	lines := bytes.Count(src, []byte{'\n'})
+	if src[len(src)-1] != '\n' {
+		lines++
+	}
+	return lines
+}
+
+func parseGoFile(filePath string, src []byte) (*token.FileSet, *ast.File, error) {
+	fileSet := token.NewFileSet()
+	file, err := parser.ParseFile(fileSet, filePath, src, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("parse %s: %w", filePath, err)
+	}
+	return fileSet, file, nil
+}
+
+func readAndParse(filePath string) ([]byte, *token.FileSet, *ast.File, error) {
+	src, err := os.ReadFile(filePath)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("read %s: %w", filePath, err)
+	}
+	fileSet, file, err := parseGoFile(filePath, src)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return src, fileSet, file, nil
+}
+
+func importPaths(file *ast.File) []string {
+	paths := make([]string, 0, len(file.Imports))
+	for _, spec := range file.Imports {
+		importPath, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			continue
+		}
+		paths = append(paths, importPath)
+	}
+	return paths
+}
+
+func defaultPackageName(importPath string) string {
+	base := path.Base(importPath)
+	if versionPathSegment.MatchString(base) {
+		if parent := path.Base(path.Dir(importPath)); parent != "." && parent != "/" {
+			return parent
+		}
+	}
+	return base
+}
+
+// importAliases maps the local selector name to the import path, honouring
+// explicit aliases (blank and dot imports excluded).
+func importAliases(file *ast.File) map[string]string {
+	aliases := make(map[string]string)
+	for _, spec := range file.Imports {
+		importPath, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			continue
+		}
+		if spec.Name != nil {
+			if spec.Name.Name == "_" || spec.Name.Name == "." {
+				continue
+			}
+			aliases[spec.Name.Name] = importPath
+			continue
+		}
+		aliases[defaultPackageName(importPath)] = importPath
+	}
+	return aliases
+}
+
+func localNamesFor(file *ast.File, importPath string) map[string]bool {
+	names := make(map[string]bool)
+	for local, imported := range importAliases(file) {
+		if imported == importPath {
+			names[local] = true
+		}
+	}
+	return names
+}
+
+func isForbiddenImport(importPath string, forbidden []string) bool {
+	for _, item := range forbidden {
+		if importPath == item || strings.HasPrefix(importPath, item+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func forbiddenImportsFor(relative string) []string {
+	switch {
+	case strings.HasPrefix(relative, "server/internal/domain/"):
+		return domainForbiddenImports
+	case strings.HasPrefix(relative, "server/internal/app/"):
+		return appForbiddenImports
+	case strings.HasPrefix(relative, "server/internal/adapters/httpapi/"):
+		return httpapiForbiddenImports
+	default:
+		return nil
+	}
+}
+
+// portsImportViolation reports whether an import in server/internal/ports/
+// breaks the rule that ports may only import the Go standard library and
+// agora/server/internal/domain.
+func portsImportViolation(importPath string) bool {
+	if importPath == "agora/server/internal/domain" ||
+		strings.HasPrefix(importPath, "agora/server/internal/domain/") {
+		return false
+	}
+	if strings.HasPrefix(importPath, "agora/") {
+		return true
+	}
+	first, _, _ := strings.Cut(importPath, "/")
+	return strings.Contains(first, ".")
+}
+
+func selectorIdent(expr ast.Expr) (*ast.Ident, string, bool) {
+	selector, ok := expr.(*ast.SelectorExpr)
+	if !ok {
+		return nil, "", false
+	}
+	ident, ok := selector.X.(*ast.Ident)
+	if !ok {
+		return nil, "", false
+	}
+	return ident, selector.Sel.Name, true
+}
+
+func countTimeNowCalls(file *ast.File) []token.Pos {
+	timeNames := localNamesFor(file, "time")
+	var positions []token.Pos
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		ident, name, ok := selectorIdent(call.Fun)
+		if ok && name == "Now" && timeNames[ident.Name] {
+			positions = append(positions, call.Pos())
+		}
+		return true
+	})
+	return positions
+}
+
+func countPortsTypeAssertions(file *ast.File) []token.Pos {
+	portsNames := localNamesFor(file, "agora/server/internal/ports")
+	var positions []token.Pos
+	ast.Inspect(file, func(node ast.Node) bool {
+		assertion, ok := node.(*ast.TypeAssertExpr)
+		if !ok || assertion.Type == nil {
+			return true
+		}
+		ident, _, ok := selectorIdent(assertion.Type)
+		if ok && portsNames[ident.Name] {
+			positions = append(positions, assertion.Pos())
+		}
+		return true
+	})
+	return positions
+}
+
+// countDirectSQLCalls counts method calls that look like direct database
+// access: Query/QueryRow/Exec with at least two arguments (context plus
+// SQL), or Begin/BeginTx with at least one. The argument threshold keeps
+// calls such as r.URL.Query() (zero arguments) out of the ratchet.
+func countDirectSQLCalls(file *ast.File) int {
+	count := 0
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		switch selector.Sel.Name {
+		case "Query", "QueryRow", "Exec":
+			if len(call.Args) >= 2 {
+				count++
+			}
+		case "Begin", "BeginTx":
+			if len(call.Args) >= 1 {
+				count++
+			}
+		}
+		return true
+	})
+	return count
+}
+
+func checkRatchetCount(relative string, current, allowed int, known bool, newLabel, label string) []string {
+	switch {
+	case !known && current > 0:
+		return []string{fmt.Sprintf("%s: %s contains %d %s", relative, newLabel, current, label)}
+	case known && current > allowed:
+		return []string{fmt.Sprintf("%s: %d %s exceeds baseline %d", relative, current, label, allowed)}
+	default:
+		return nil
+	}
+}
+
+func checkArchitecture(root string, base baseline) []string {
+	files, err := productionFiles(root)
+	if err != nil {
+		return []string{err.Error()}
+	}
+	failures := []string{}
+	legacy := make(map[string]bool, len(base.LegacyParityFiles))
+	for _, name := range base.LegacyParityFiles {
+		legacy[name] = true
+	}
+	httpapiTotal := 0
+	appTotal := 0
+	for _, relative := range sortedFileNames(files) {
+		src, fileSet, file, err := readAndParse(files[relative])
+		if err != nil {
+			failures = append(failures, err.Error())
+			continue
+		}
+		lines := countLines(src)
+		if limit, ok := base.LargeFiles[relative]; ok {
+			if lines > limit {
+				failures = append(failures, fmt.Sprintf(
+					"%s: %d lines exceeds frozen baseline %d", relative, lines, limit))
+			}
+		} else if lines > maxNewFileLines {
+			failures = append(failures, fmt.Sprintf(
+				"%s: production file has %d lines (maximum %d)", relative, lines, maxNewFileLines))
+		}
+		if !legacy[relative] && legacyParityName.MatchString(path.Base(relative)) {
+			failures = append(failures, fmt.Sprintf(
+				"%s: new production filename matches a legacy parity pattern", relative))
+		}
+		if forbidden := forbiddenImportsFor(relative); forbidden != nil {
+			counts := make(map[string]int)
+			for _, imported := range importPaths(file) {
+				if isForbiddenImport(imported, forbidden) {
+					counts[imported]++
+				}
+			}
+			for imported, count := range counts {
+				allowed := base.ForbiddenImports[relative][imported]
+				if count > allowed {
+					failures = append(failures, fmt.Sprintf(
+						"%s: forbidden import %q appears %d time(s), baseline allows %d",
+						relative, imported, count, allowed))
+				}
+			}
+		}
+		if strings.HasPrefix(relative, "server/internal/ports/") {
+			for _, imported := range importPaths(file) {
+				if portsImportViolation(imported) {
+					failures = append(failures, fmt.Sprintf(
+						"%s: import %q is forbidden in ports (only the standard library and agora/server/internal/domain are allowed)",
+						relative, imported))
+				}
+			}
+		}
+		if strings.HasPrefix(relative, "server/internal/domain/") {
+			for _, position := range countTimeNowCalls(file) {
+				failures = append(failures, fmt.Sprintf(
+					"%s:%d: time.Now() is forbidden in domain code; pass time.Time in instead",
+					relative, fileSet.Position(position).Line))
+			}
+		}
+		if strings.HasPrefix(relative, "server/internal/app/") {
+			current := len(countPortsTypeAssertions(file))
+			appTotal += current
+			allowed, known := base.AppPortsAssertions[relative]
+			failures = append(failures, checkRatchetCount(relative, current, allowed, known,
+				"new app file", "ports type assertions")...)
+		}
+		if strings.HasPrefix(relative, "server/internal/adapters/httpapi/") {
+			current := countDirectSQLCalls(file)
+			httpapiTotal += current
+			allowed, known := base.HTTPAPISQLCalls[relative]
+			failures = append(failures, checkRatchetCount(relative, current, allowed, known,
+				"new httpapi file", "direct SQL/Tx calls")...)
+		}
+	}
+	if appTotal > base.AppPortsAssertionsTotal {
+		failures = append(failures, fmt.Sprintf(
+			"app ports type assertions: %d exceeds baseline total %d", appTotal, base.AppPortsAssertionsTotal))
+	}
+	if httpapiTotal > base.HTTPAPISQLTotal {
+		failures = append(failures, fmt.Sprintf(
+			"httpapi direct SQL/Tx calls: %d exceeds baseline total %d", httpapiTotal, base.HTTPAPISQLTotal))
+	}
+	sort.Strings(failures)
+	return failures
+}
+
+func TestArchitectureGate(t *testing.T) {
+	t.Parallel()
+	root, err := repositoryRoot()
+	if err != nil {
+		t.Fatalf("repository root: %v", err)
+	}
+	base, err := loadBaseline(filepath.Join(root, "server", "internal", "architecture_baseline.json"))
+	if err != nil {
+		t.Fatalf("load baseline: %v", err)
+	}
+	failures := checkArchitecture(root, base)
+	if len(failures) > 0 {
+		t.Fatalf("Go architecture gate failed:\n%s", strings.Join(failures, "\n"))
+	}
+}
