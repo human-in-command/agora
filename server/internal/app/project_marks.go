@@ -17,11 +17,10 @@ import (
 // by its name alone is also looked up by the folders the machine declares for it; when
 // they disagree, a client project wins.
 func (s *OrchestrationService) launchProjectMarks(ctx context.Context, ownerUserID, machineID int64, repo, cwd string, installations []domain.Installation) (domain.ProjectMarks, error) {
-	repository, ok := s.repo.(ports.ProjectMarksRepository)
-	if !ok || ownerUserID <= 0 || (strings.TrimSpace(repo) == "" && strings.TrimSpace(cwd) == "") {
+	if ownerUserID <= 0 || (strings.TrimSpace(repo) == "" && strings.TrimSpace(cwd) == "") {
 		return domain.ProjectMarks{NoProject: true}, nil
 	}
-	index, err := repository.LoadMarkedProjects(ctx, ownerUserID)
+	index, err := s.repo.LoadMarkedProjects(ctx, ownerUserID)
 	if err != nil || index == nil {
 		return domain.ProjectMarks{NoProject: true}, err
 	}
@@ -56,11 +55,10 @@ func sessionProjectMarks(ctx context.Context, repository ports.ProjectMarksRepos
 }
 
 func (s *OrchestrationService) sessionProjectMarks(ctx context.Context, sess domain.SessionDetail) (domain.ProjectMarks, error) {
-	repository, ok := s.repo.(ports.ProjectMarksRepository)
-	if !ok || sess.OwnerUserID <= 0 {
+	if sess.OwnerUserID <= 0 {
 		return domain.ProjectMarks{NoProject: true}, nil
 	}
-	return sessionProjectMarks(ctx, repository, sess.OwnerUserID, sess.ID)
+	return sessionProjectMarks(ctx, s.repo, sess.OwnerUserID, sess.ID)
 }
 
 func projectMarksOf(index *domain.ProjectIndex, in domain.SessionProjectInput) domain.ProjectMarks {

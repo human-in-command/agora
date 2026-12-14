@@ -20,6 +20,20 @@ var (
 	_ ports.ThreadZDRRepository                  = (*f1StubOrchRepo)(nil)
 	_ ports.ThreadZDRRepository                  = (*f1StubSessionRepo)(nil)
 	_ ports.TeamContextRepository                = (*stubUIRepo)(nil)
+	_ ports.HandoffRepository                    = (*handoffHTTPStubOrchRepo)(nil)
+	_ ports.WarmHibernateHandoffRepository       = (*handoffHTTPStubOrchRepo)(nil)
+	_ ports.OrchestrationAuthzRepository         = (*handoffHTTPStubOrchRepo)(nil)
+	_ ports.LaunchApprovalRepository             = (*handoffHTTPStubOrchRepo)(nil)
+	_ ports.OrchestrationLevelRepository         = (*handoffHTTPStubOrchRepo)(nil)
+	_ ports.InstallationAccountsRepository       = (*handoffHTTPStubOrchRepo)(nil)
+	_ ports.ProjectMarksRepository               = (*handoffHTTPStubOrchRepo)(nil)
+	_ ports.HandoffRepository                    = (*f1StubOrchRepo)(nil)
+	_ ports.WarmHibernateHandoffRepository       = (*f1StubOrchRepo)(nil)
+	_ ports.OrchestrationAuthzRepository         = (*f1StubOrchRepo)(nil)
+	_ ports.LaunchApprovalRepository             = (*f1StubOrchRepo)(nil)
+	_ ports.OrchestrationLevelRepository         = (*f1StubOrchRepo)(nil)
+	_ ports.InstallationAccountsRepository       = (*f1StubOrchRepo)(nil)
+	_ ports.ProjectMarksRepository               = (*f1StubOrchRepo)(nil)
 )
 
 // --- *handoffHTTPStubOrchRepo ---
@@ -102,6 +116,150 @@ func (r *handoffHTTPStubOrchRepo) LoadThreadZDR(context.Context, int64, ports.Th
 	return nil, nil
 }
 
+func (r *handoffHTTPStubOrchRepo) ListInventoryChoicesByMachine(context.Context, int64) ([]domain.InventoryChoice, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) BuildSessionThreadInventory(context.Context, int64, int64, time.Time) ([]domain.HandoffThreadInventory, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) ListAliveSpawnedSessions(context.Context, int64) ([]domain.HandoffLaunchedSession, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) GetSessionLastSpawnAction(context.Context, int64) (*domain.Action, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) GetSessionHandoffMetadata(context.Context, int64) (string, string, *int64, error) {
+	return "", "", nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) AbandonHandoff(context.Context, int64, string, time.Time) (bool, error) {
+	return false, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) SilentlyCancelPendingHandoffNotes(context.Context, int64, string, time.Time) (int64, error) {
+	return 0, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) UpdateHandoffParameters(context.Context, int64, []byte) error {
+	return nil
+}
+
+func (r *handoffHTTPStubOrchRepo) SetHandoffEnd(context.Context, int64, string, *int64) error {
+	return nil
+}
+
+func (r *handoffHTTPStubOrchRepo) SetHandoffPendingEnd(context.Context, int64, time.Time) error {
+	return nil
+}
+
+func (r *handoffHTTPStubOrchRepo) TakePendingHandoffEnd(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) GetPendingEndHandoffBySession(context.Context, int64) (domain.Handoff, error) {
+	return domain.Handoff{}, domain.ErrNotFound
+}
+
+func (r *handoffHTTPStubOrchRepo) GetHandoffReturnTimestamp(context.Context, int64) (*time.Time, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) GetSuccessorRecentReturn(context.Context, int64) (*time.Time, *time.Time, error) {
+	return nil, nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) ListSilentDoneHandoffsByOwner(context.Context, int64, time.Time) ([]domain.Handoff, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) UpdateHandoffNoteAndHibernate(context.Context, int64, string, time.Time) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) ListHibernatedHandoffIDsForThread(context.Context, int64, *int64) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) ClaimHibernatedHandoffForLaunch(context.Context, int64, time.Time) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) SetHandoffLaunchAction(context.Context, int64, int64) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) IsLiaisonSession(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) TakesPartInTeamThread(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) GetSessionLineage(context.Context, int64) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) GetSessionTerminationState(context.Context, int64) (domain.SessionTerminationState, error) {
+	return domain.SessionTerminationState{}, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) RemoveSessionFromOpenThreads(context.Context, int64) error {
+	return nil
+}
+
+func (r *handoffHTTPStubOrchRepo) GetLaunchApproval(context.Context, int64, int64, *int64) (domain.LaunchApproval, error) {
+	return domain.LaunchApproval{}, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) ConsumeLaunchApproval(context.Context, int64, string, *int64, *int64, *int64, *int64, time.Time) (bool, error) {
+	return true, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) ListUserLevelOverrides(context.Context, int64) ([]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) ListUserLevelOverridesByOwners(context.Context, []int64) (map[int64][]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) UpsertUserLevelOverrides(context.Context, int64, []domain.UserLevelOverride, [][3]string, time.Time) error {
+	return nil
+}
+
+func (r *handoffHTTPStubOrchRepo) RecordArbitrationDecision(context.Context, domain.ArbitrationAuditEntry) error {
+	return nil
+}
+
+func (r *handoffHTTPStubOrchRepo) UpsertInstallationAccount(context.Context, domain.InstallationAccount) error {
+	return nil
+}
+
+func (r *handoffHTTPStubOrchRepo) SyncInstallationAccounts(context.Context, int64, []domain.InstallationAccount) error {
+	return nil
+}
+
+func (r *handoffHTTPStubOrchRepo) ListInstallationAccountsByInstallationIDs(context.Context, []int64) (map[int64][]domain.InstallationAccount, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
+	return domain.SessionProjectInput{}, nil
+}
+
 // --- *f1StubOrchRepo ---
 
 func (r *f1StubOrchRepo) GetConnectorSessionGuards(context.Context, []int64) (map[int64]ports.ConnectorSessionGuard, error) {
@@ -180,6 +338,150 @@ func (r *f1StubOrchRepo) MarkPermissionRequestDelivered(context.Context, string,
 
 func (r *f1StubOrchRepo) LoadThreadZDR(context.Context, int64, ports.ThreadZDRScope) (*domain.ThreadZDR, error) {
 	return nil, nil
+}
+
+func (r *f1StubOrchRepo) ListInventoryChoicesByMachine(context.Context, int64) ([]domain.InventoryChoice, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) BuildSessionThreadInventory(context.Context, int64, int64, time.Time) ([]domain.HandoffThreadInventory, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) ListAliveSpawnedSessions(context.Context, int64) ([]domain.HandoffLaunchedSession, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) GetSessionLastSpawnAction(context.Context, int64) (*domain.Action, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) GetSessionHandoffMetadata(context.Context, int64) (string, string, *int64, error) {
+	return "", "", nil, nil
+}
+
+func (r *f1StubOrchRepo) AbandonHandoff(context.Context, int64, string, time.Time) (bool, error) {
+	return false, nil
+}
+
+func (r *f1StubOrchRepo) SilentlyCancelPendingHandoffNotes(context.Context, int64, string, time.Time) (int64, error) {
+	return 0, nil
+}
+
+func (r *f1StubOrchRepo) UpdateHandoffParameters(context.Context, int64, []byte) error {
+	return nil
+}
+
+func (r *f1StubOrchRepo) SetHandoffEnd(context.Context, int64, string, *int64) error {
+	return nil
+}
+
+func (r *f1StubOrchRepo) SetHandoffPendingEnd(context.Context, int64, time.Time) error {
+	return nil
+}
+
+func (r *f1StubOrchRepo) TakePendingHandoffEnd(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
+func (r *f1StubOrchRepo) GetPendingEndHandoffBySession(context.Context, int64) (domain.Handoff, error) {
+	return domain.Handoff{}, domain.ErrNotFound
+}
+
+func (r *f1StubOrchRepo) GetHandoffReturnTimestamp(context.Context, int64) (*time.Time, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) GetSuccessorRecentReturn(context.Context, int64) (*time.Time, *time.Time, error) {
+	return nil, nil, nil
+}
+
+func (r *f1StubOrchRepo) ListSilentDoneHandoffsByOwner(context.Context, int64, time.Time) ([]domain.Handoff, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) UpdateHandoffNoteAndHibernate(context.Context, int64, string, time.Time) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *f1StubOrchRepo) ListHibernatedHandoffIDsForThread(context.Context, int64, *int64) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) ClaimHibernatedHandoffForLaunch(context.Context, int64, time.Time) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *f1StubOrchRepo) SetHandoffLaunchAction(context.Context, int64, int64) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *f1StubOrchRepo) IsLiaisonSession(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
+func (r *f1StubOrchRepo) TakesPartInTeamThread(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
+func (r *f1StubOrchRepo) GetSessionLineage(context.Context, int64) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) GetSessionTerminationState(context.Context, int64) (domain.SessionTerminationState, error) {
+	return domain.SessionTerminationState{}, nil
+}
+
+func (r *f1StubOrchRepo) RemoveSessionFromOpenThreads(context.Context, int64) error {
+	return nil
+}
+
+func (r *f1StubOrchRepo) GetLaunchApproval(context.Context, int64, int64, *int64) (domain.LaunchApproval, error) {
+	return domain.LaunchApproval{}, nil
+}
+
+func (r *f1StubOrchRepo) ConsumeLaunchApproval(context.Context, int64, string, *int64, *int64, *int64, *int64, time.Time) (bool, error) {
+	return true, nil
+}
+
+func (r *f1StubOrchRepo) ListUserLevelOverrides(context.Context, int64) ([]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) ListUserLevelOverridesByOwners(context.Context, []int64) (map[int64][]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) UpsertUserLevelOverrides(context.Context, int64, []domain.UserLevelOverride, [][3]string, time.Time) error {
+	return nil
+}
+
+func (r *f1StubOrchRepo) RecordArbitrationDecision(context.Context, domain.ArbitrationAuditEntry) error {
+	return nil
+}
+
+func (r *f1StubOrchRepo) UpsertInstallationAccount(context.Context, domain.InstallationAccount) error {
+	return nil
+}
+
+func (r *f1StubOrchRepo) SyncInstallationAccounts(context.Context, int64, []domain.InstallationAccount) error {
+	return nil
+}
+
+func (r *f1StubOrchRepo) ListInstallationAccountsByInstallationIDs(context.Context, []int64) (map[int64][]domain.InstallationAccount, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
+	return domain.SessionProjectInput{}, nil
 }
 
 // --- *f1StubSessionRepo ---

@@ -10,6 +10,7 @@ import (
 // MessagingRepository manages durable threads, participants, messages,
 // requests, reactions, wakeups, decisions, breadcrumbs, and read receipts.
 type MessagingRepository interface {
+	PublicAgentNameResolver
 	ThreadZDRRepository
 
 	// Identity and multi-org scope resolution.

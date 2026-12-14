@@ -592,15 +592,11 @@ func (s *WorkerService) RunWarmHibernateTick(ctx context.Context) (int, error) {
 	if s.warmHibernate == nil {
 		return 0, nil
 	}
-	whRepo, ok := s.repo.(ports.WarmHibernateWorkerRepository)
-	if !ok {
-		return 0, nil
-	}
 	var triggered int
 	now := s.clock.Now().UTC()
 
 	acquired, err := s.withTickLock(ctx, "warm_hibernate", lockKeyWarmHibernate, func(lockCtx context.Context) error {
-		candidates, err := whRepo.ListWarmHibernateCandidates(lockCtx)
+		candidates, err := s.repo.ListWarmHibernateCandidates(lockCtx)
 		if err != nil {
 			return err
 		}
@@ -1153,10 +1149,8 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	targetInstallations := domain.WithoutSuspendedInstallations(installations, accounts)
 
 	var lastSwitchByProv map[string]time.Time
-	if acRepo, ok := s.repo.(ports.CreditAntiCascadeRepository); ok {
-		if recentSwitches, swErr := acRepo.ListRecentCreditSwitches(ctx, ownerID, now.Add(-domain.CreditTargetCooldown)); swErr == nil {
-			lastSwitchByProv = domain.LatestCreditSwitchByProvider(recentSwitches, now)
-		}
+	if recentSwitches, swErr := s.repo.ListRecentCreditSwitches(ctx, ownerID, now.Add(-domain.CreditTargetCooldown)); swErr == nil {
+		lastSwitchByProv = domain.LatestCreditSwitchByProvider(recentSwitches, now)
 	}
 
 	for _, c := range blocked {
@@ -1369,11 +1363,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 }
 
 func (s *WorkerService) sessionProjectMarks(ctx context.Context, ownerID, sessionID int64) (domain.ProjectMarks, error) {
-	repository, ok := s.repo.(ports.ProjectMarksRepository)
-	if !ok {
-		return domain.ProjectMarks{NoProject: true}, nil
-	}
-	return sessionProjectMarks(ctx, repository, ownerID, sessionID)
+	return sessionProjectMarks(ctx, s.repo, ownerID, sessionID)
 }
 
 // creditSessionIdle reports whether a session is between two turns; known is
@@ -1448,13 +1438,10 @@ func (s *WorkerService) postCreditAlert(
 		posted int
 		events []pendingThreadEvent
 	)
-	acRepo, hasACRepo := s.repo.(ports.CreditAntiCascadeRepository)
 	for _, tid := range threadIDs {
 		if suspendedAt == nil {
-			if hasACRepo {
-				if already, err := acRepo.CreditPauseNoticeAlreadyPosted(ctx, tid, provider, resetKey); err == nil && already {
-					continue
-				}
+			if already, err := s.repo.CreditPauseNoticeAlreadyPosted(ctx, tid, provider, resetKey); err == nil && already {
+				continue
 			}
 			// Deduplicate once per (thread_id, provider, reset_cycle).
 			if !s.claimCreditAlertSlot(ctx, 0, tid, provider, resetKey, now) {
@@ -2076,13 +2063,11 @@ func (s *WorkerService) RunSweeperTick(ctx context.Context) (int, error) {
 		threadEvents = append(threadEvents, te...)
 
 		// 3b. Cancel open manual compaction actions whose target session has ended.
-		if cs, ok := s.repo.(ports.WorkerCompactionSweeper); ok {
-			cancelledCompactions, cErr := cs.CancelCompactionsOfEndedSessions(lockCtx, now)
-			if cErr != nil {
-				return cErr
-			}
-			effects += len(cancelledCompactions)
+		cancelledCompactions, cErr := s.repo.CancelCompactionsOfEndedSessions(lockCtx, now)
+		if cErr != nil {
+			return cErr
 		}
+		effects += len(cancelledCompactions)
 
 		// 4. Expire timed-out handoffs and complete pending gentle ends.
 		n, me, err := s.sweepHandoffs(lockCtx, now)
@@ -2161,21 +2146,17 @@ func (s *WorkerService) RunSweeperTick(ctx context.Context) (int, error) {
 // sweepPermissions closes the permission wait cards of ended sessions and the
 // open permission requests whose session ended or whose deadline passed.
 func (s *WorkerService) sweepPermissions(ctx context.Context, now time.Time) (int, []ports.SweptPermissionRequest, error) {
-	sw, ok := s.repo.(ports.WorkerPermissionSweeper)
-	if !ok {
-		return 0, nil, nil
-	}
 	var (
 		count int
 		reqs  []ports.SweptPermissionRequest
 	)
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		cards, err := sw.ClosePermissionWaitsOfEndedSessions(txCtx, now)
+		cards, err := s.repo.ClosePermissionWaitsOfEndedSessions(txCtx, now)
 		if err != nil {
 			return err
 		}
 		count += len(cards)
-		reqs, err = sw.SweepPermissionRequests(txCtx, now)
+		reqs, err = s.repo.SweepPermissionRequests(txCtx, now)
 		if err != nil {
 			return err
 		}

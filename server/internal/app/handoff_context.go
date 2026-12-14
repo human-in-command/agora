@@ -111,10 +111,7 @@ func (s *OrchestrationService) buildSuccessorInstruction(
 	if fallbackCredit {
 		perThread = domain.HandoffFallbackLastN
 	}
-	var invProv handoffInventoryProvider
-	if hr := s.handoffRepo(); hr != nil {
-		invProv = hr
-	}
+	var invProv handoffInventoryProvider = s.repo
 	ctxProv, _ := s.repo.(handoffContextProvider)
 	loaded := loadHandoffContext(ctx, invProv, ctxProv, sess.ID, sess.AgentID, perThread, now)
 	originalRole, originalBrief := s.resolveHandoffOriginalContext(ctx, sess)
