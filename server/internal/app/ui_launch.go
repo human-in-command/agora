@@ -1,0 +1,79 @@
+package app
+
+import (
+	"context"
+	"fmt"
+
+	"agora/server/internal/domain"
+	"agora/server/internal/ports"
+)
+
+// LaunchOfferEntry represents a single installation offer enriched with
+// subscription-shared models and its linked account provider.
+type LaunchOfferEntry struct {
+	Installation    domain.Installation
+	Version         *string
+	AccountProvider string
+}
+
+// LaunchOffersSnapshot aggregates inventory choices, suspended providers, and
+// eligible installation offers for an operator.
+type LaunchOffersSnapshot struct {
+	Choices            []ports.LaunchInventoryChoice
+	SuspendedProviders map[string]bool
+	Offers             []LaunchOfferEntry
+}
+
+// GetLaunchOffersSnapshot loads launch choices, filters suspended providers,
+// and shares subscription models across the operator's active installations.
+func (s *UIService) GetLaunchOffersSnapshot(ctx context.Context, userID int64) (LaunchOffersSnapshot, error) {
+	choices, err := s.repo.ListLaunchInventoryChoices(ctx, userID)
+	if err != nil {
+		// Best-effort: match legacy queryLaunchOffers behavior if choices fail.
+		choices = nil
+	}
+
+	suspended, err := s.repo.ListSuspendedProviders(ctx, userID)
+	if err != nil {
+		return LaunchOffersSnapshot{}, fmt.Errorf("list suspended providers: %w", err)
+	}
+
+	rows, err := s.repo.ListLaunchInstallations(ctx, userID)
+	if err != nil {
+		return LaunchOffersSnapshot{}, fmt.Errorf("list launch installations: %w", err)
+	}
+
+	insts := make([]domain.Installation, len(rows))
+	for i, row := range rows {
+		insts[i] = row.Installation
+	}
+	shared := domain.ShareSubscriptionModels(insts)
+	offers := make([]LaunchOfferEntry, 0, len(shared))
+	for i, inst := range shared {
+		if isProviderSuspended(suspended, rows[i].AccountProvider, inst.Tool) {
+			continue
+		}
+		offers = append(offers, LaunchOfferEntry{
+			Installation:    inst,
+			Version:         rows[i].Version,
+			AccountProvider: rows[i].AccountProvider,
+		})
+	}
+
+	return LaunchOffersSnapshot{
+		Choices:            choices,
+		SuspendedProviders: suspended,
+		Offers:             offers,
+	}, nil
+}
+
+func isProviderSuspended(suspended map[string]bool, accProvider, tool string) bool {
+	if len(suspended) == 0 {
+		return false
+	}
+	prov := accProvider
+	if prov == "" {
+		prov = domain.ToolProvider(tool)
+	}
+	return suspended[prov]
+}
