@@ -230,7 +230,8 @@ export function renderInvestigationKpis({ kpis, hasAnomalyFilter, onFilterAnomal
       h('div', { class: 'co-kpi-top' },
         h('span', { class: 'co-kpi-lbl', text: tr('usage.kpi_req_title') }),
         rc.price.activeShare != null
-          ? h('span', { class: 'co-kpi-pill', text: tp('usage.kpi_req_active_badge', { pct: fmtPart(rc.price.activeShare) }) })
+          ? h('span', { class: 'co-kpi-pill', title: tr('usage.kpi_req_active_tip'),
+            text: tp('usage.kpi_req_active_badge', { pct: fmtPart(rc.price.activeShare) }) })
           : null),
       h('div', { class: 'co-kpi-main' },
         h('b', { class: 'co-kpi-num', text: formatInteger(rc.requests) }),
