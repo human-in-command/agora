@@ -301,9 +301,17 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 		t.Errorf("Content-Type = %q, want text/plain", ct)
 	}
 	textBody := string(textBodyBytes)
-	// When all non-tightenable blocks are present simultaneously, progressive tightening compacts lists to bound=0.
-	if !strings.Contains(textBody, `Open threads: +1 more: agora threads`) {
-		t.Errorf("expected progressive tightening of threads list when exceeding 5500 chars\nfull text:\n%s", textBody)
+	// Even with all blocks present simultaneously, the full sheet renders threads and unread in full without budget truncation.
+	if strings.Contains(textBody, `Open threads: +1 more: agora threads`) {
+		t.Errorf("full welcome sheet must not truncate threads list\nfull text:\n%s", textBody)
+	}
+	for _, want := range []string{
+		fmt.Sprintf(`Fresh threads (1): #%d "Integration thread" — mandate: you (floating) [goal: Deliver welcome parity]`, threadID),
+		fmt.Sprintf(`To read: 1 message in #%d "Integration thread"`, threadID),
+	} {
+		if !strings.Contains(textBody, want) {
+			t.Errorf("full welcome sheet missing %q\nfull text:\n%s", want, textBody)
+		}
 	}
 	for _, want := range []string{
 		`Agora — you are claude@devbox (Claude Code, repository demo-repo), session "` + sess1Code + `" · Backend`,

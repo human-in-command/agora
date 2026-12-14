@@ -32,6 +32,15 @@ func TestGapsOfLaunchingAdapters(t *testing.T) {
 				t.Errorf("%s lance sans déclarer ses écarts", o.Name())
 				continue
 			}
+			hasLaunched := false
+			for _, x := range e.Gaps() {
+				if x.When == contract.GapLaunched {
+					hasLaunched = true
+				}
+			}
+			if !hasLaunched {
+				t.Errorf("%s launches without declaring a GapLaunched gap", o.Name())
+			}
 		}
 		if !declare {
 			continue

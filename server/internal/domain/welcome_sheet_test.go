@@ -150,8 +150,8 @@ func TestWelcomeSheetAllBlocksCommandMode(t *testing.T) {
 		More:  true,
 	}
 
-	// Render unbounded to assert all 17 blocks simultaneously (all 17 blocks together exceed WelcomeSheetMax=5500).
-	out := renderWelcomeSheetBounded(d, now, -1)
+	// Render the full sheet with all 17 blocks present simultaneously.
+	out := RenderWelcomeSheet(d, now)
 
 	expectedSnippets := []string{
 		`Agora — you are claude@workstation (Claude Code, repository demo-repo), session "abc23" · Backend Dev (#42).`,
@@ -254,18 +254,18 @@ func TestWelcomeSheetSaysWhenToReadTheDirectory(t *testing.T) {
 	}
 }
 
-func TestWelcomeSheetBudgetProgressiveTightening(t *testing.T) {
+func TestWelcomeSheetRendersFullListsWithoutBudgetTruncation(t *testing.T) {
 	now := time.Date(2026, 12, 7, 14, 30, 0, 0, time.UTC)
 	d := baseTestWelcomeData(now)
 	d.Gaps = WelcomeGaps{
 		Tool: "claude-code",
 		Items: []WelcomeGapItem{
-			{Instruction: "Critical gap", Reading: "Always kept even under budget pressure", When: "always"},
+			{Instruction: "Critical gap", Reading: "Always kept", When: "always"},
 		},
 	}
 
-	// Add many threads, unread entries, invitations, and stale files to exceed 5500 chars unbounded.
-	for i := 1; i <= 15; i++ {
+	// Add many threads, unread entries, invitations, and stale files well past the former 5500/8000 bounds.
+	for i := 1; i <= 25; i++ {
 		subj := fmt.Sprintf("Long discussion thread number %d about architecture and migrations", i)
 		goal := fmt.Sprintf("Deliver milestone %d with complete verification and documentation", i)
 		d.Threads.Items = append(d.Threads.Items, WelcomeFreshThread{
@@ -297,21 +297,30 @@ func TestWelcomeSheetBudgetProgressiveTightening(t *testing.T) {
 	d.Threads.Total = len(d.Threads.Items)
 	d.Threads.UnreadThreads = len(d.Threads.Unread)
 
-	unbounded := renderWelcomeSheetBounded(d, now, -1)
-	if len([]rune(unbounded)) <= WelcomeSheetMax {
-		t.Fatalf("expected unbounded sheet to exceed %d chars, got %d", WelcomeSheetMax, len([]rune(unbounded)))
+	out := RenderWelcomeSheet(d, now)
+	if len([]rune(out)) <= 8000 {
+		t.Fatalf("expected full sheet to render past 8000 chars without budget truncation, got %d", len([]rune(out)))
 	}
-
-	budgeted := RenderWelcomeSheet(d, now)
-	if len([]rune(budgeted)) > WelcomeSheetMax {
-		t.Errorf("expected budgeted sheet <= %d chars, got %d", WelcomeSheetMax, len([]rune(budgeted)))
+	for _, want := range []string{
+		"Who commands, in order:",
+		"Critical gap → Always kept",
+		"Thread #201",
+		"Thread #225",
+		"#101",
+		"#125",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("full welcome sheet missing %q", want)
+		}
 	}
-	// [socle] and _gaps must NEVER be dropped even under tightening.
-	if !strings.Contains(budgeted, "Who commands, in order:") {
-		t.Errorf("budgeted sheet must preserve [socle] authority hierarchy")
-	}
-	if !strings.Contains(budgeted, "Critical gap → Always kept even under budget pressure") {
-		t.Errorf("budgeted sheet must preserve _gaps")
+	for _, forbidden := range []string{
+		"other thread waiting for you the same way",
+		"other threads waiting for you the same way",
+		"Open threads: +",
+	} {
+		if strings.Contains(out, forbidden) {
+			t.Errorf("full welcome sheet unexpectedly truncated list with %q", forbidden)
+		}
 	}
 }
 
@@ -453,7 +462,7 @@ func TestWelcomeSheetTaskContractReplacesPersistentListening(t *testing.T) {
 
 	d.Access = "api"
 	apiOut := RenderWelcomeSheet(d, now)
-	if strings.Contains(apiOut, "then stay listening") || strings.Contains(apiOut, WelcomeWatchLine) {
+	if strings.Contains(apiOut, "then stay listening") || strings.Contains(apiOut, "delivered by the watch") {
 		t.Errorf("API-mode task worker welcome sheet must not include persistent listening instructions:\n%s", apiOut)
 	}
 	if !strings.Contains(apiOut, "/api/v3/sessions/me/deliver") {

@@ -180,19 +180,63 @@ func chooseReasoningLevel(allowed []string, defaultLevel, requested string) (str
 	}
 }
 
+// modelMatchTier scores how a requested identifier matches an engine one:
+// 3 exact, 2 case-insensitive, 1 dot/dash-normalized case-insensitive
+// ("glm-5-3" and "glm-5.3" both name the engine's "GLM-5.3"), 0 no match.
+func modelMatchTier(requested, candidate string) int {
+	if requested == "" || candidate == "" {
+		return 0
+	}
+	if requested == candidate {
+		return 3
+	}
+	if strings.EqualFold(requested, candidate) {
+		return 2
+	}
+	if normalizeModelID(requested) == normalizeModelID(candidate) {
+		return 1
+	}
+	return 0
+}
+
+func normalizeModelID(s string) string {
+	return strings.ReplaceAll(strings.ToLower(strings.TrimSpace(s)), ".", "-")
+}
+
 // modelSelection: the selection to set through session/setModel for the requested
 // model ("providerId/modelId", split at the first "/"; without "/": the only engine
-// model with that name), according to the settings returned by session/create.
+// model with that name), according to the settings returned by session/create. The
+// requested identifiers are matched tolerantly (trimmed, then exact, case-insensitive,
+// dot/dash-normalized — "glm-5.3", "glm-5-3", "provider/glm-5.3" all resolve), the
+// best-scoring match wins, and the engine's canonical ref is sent back.
 // Error: model absent from the settings, or ambiguous name.
 func modelSelection(settings map[string]any, model, reasoning string) (map[string]any, *reasoningFallback, error) {
+	model = strings.TrimSpace(model)
 	pid, mid, withProvider := strings.Cut(model, "/")
+	pid, mid = strings.TrimSpace(pid), strings.TrimSpace(mid)
 	if !withProvider {
 		pid, mid = "", model
 	}
+	bestScore := 0
 	var foundSet []map[string]any
 	for _, e := range list(object(settings["model"])["available"]) {
 		ref := object(object(e)["ref"])
-		if str(ref["modelId"]) == mid && (!withProvider || str(ref["providerId"]) == pid) {
+		modelTier := modelMatchTier(mid, str(ref["modelId"]))
+		if modelTier == 0 {
+			continue
+		}
+		providerTier := 0
+		if withProvider && pid != "" {
+			providerTier = modelMatchTier(pid, str(ref["providerId"]))
+			if providerTier == 0 {
+				continue
+			}
+		}
+		score := modelTier*4 + providerTier
+		if score > bestScore {
+			bestScore = score
+			foundSet = []map[string]any{object(e)}
+		} else if score == bestScore {
 			foundSet = append(foundSet, object(e))
 		}
 	}

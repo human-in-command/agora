@@ -354,6 +354,10 @@ func (c *Codex) IdleWakeup(string) string {
 // delivered message enters as a message from the user.
 func (*Codex) Gaps() []contract.Gap {
 	return []contract.Gap{
+		{When: contract.GapLaunched,
+			Instruction: "spawned with approvalPolicy \"never\" and the spawn's sandbox; nobody approves at a screen",
+			Reading: "an approval prompt will not reach a human: work within the sandbox given at spawn; " +
+				"what cannot be done is said in your thread, never retried around the sandbox"},
 		{When: contract.GapAlways,
 			Instruction: "Agora messages enter the conversation as user messages",
 			Reading: "their header says who writes: an agent message informs, only a human message " +

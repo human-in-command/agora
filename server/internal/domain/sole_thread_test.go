@@ -76,8 +76,8 @@ func TestSoleThreadLineBounds(t *testing.T) {
 	if !strings.Contains(short, "Only you left in thread #42 « Short subject »") {
 		t.Fatalf("unexpected short line: %q", short)
 	}
-	if !strings.Contains(short, "agora close 42") || !strings.Contains(short, "GET /api/v3/threads/42") {
-		t.Fatalf("missing close hint or v3 link in %q", short)
+	if !strings.Contains(short, "agora close 42") || strings.Contains(short, "GET /api/v3/threads/42") {
+		t.Fatalf("missing close hint or unexpected v3 link in %q", short)
 	}
 	if utf8.RuneCountInString(short) > BreadcrumbLineMax {
 		t.Fatalf("short line exceeds %d runes: %d", BreadcrumbLineMax, utf8.RuneCountInString(short))

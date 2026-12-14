@@ -32,6 +32,9 @@ func fakeSettings() map[string]any {
 				map[string]any{"ref": map[string]any{"providerId": "account:zai-start-plan",
 					"modelId": "GLM-5.3-Flash"}, "label": "GLM-5.3-Flash",
 					"reasoning": map[string]any{"levels": levels("low", "high")}},
+				map[string]any{"ref": map[string]any{"providerId": "account:zai-individual-coding-plan",
+					"modelId": "GLM-5.4"}, "label": "GLM-5.4",
+					"reasoning": map[string]any{"levels": levels("low", "high", "max"), "defaultLevel": "high"}},
 				map[string]any{"ref": map[string]any{"providerId": "local", "modelId": "sans-raisonnement"},
 					"label": "x"},
 			},
@@ -259,6 +262,47 @@ func TestSelectionWithoutProvider(t *testing.T) {
 	}
 	if _, _, err := modelSelection(fakeSettings(), "GLM-5.3-Flash", ""); err == nil {
 		t.Fatal("two GLM-5.3-Flash (two plans) must be refused as ambiguous")
+	}
+}
+
+// Spawn requests arrive in many spellings (case, dot vs dash, whitespace): they
+// resolve to the engine's canonical ref. Best-match wins; a name served by two
+// providers stays ambiguous, an unknown name stays refused.
+func TestSelectionModelIDVariants(t *testing.T) {
+	resolved := []struct {
+		requested string
+		provider  string
+		model     string
+	}{
+		{"GLM-5.3", "account:zai-individual-coding-plan", "GLM-5.3"},
+		{"glm-5.3", "account:zai-individual-coding-plan", "GLM-5.3"},
+		{"glm-5-3", "account:zai-individual-coding-plan", "GLM-5.3"},
+		{" GLM-5.3 ", "account:zai-individual-coding-plan", "GLM-5.3"},
+		{"glm-5.4", "account:zai-individual-coding-plan", "GLM-5.4"},
+		{"GLM-5-4", "account:zai-individual-coding-plan", "GLM-5.4"},
+		{"account:zai-individual-coding-plan/glm-5.3", "account:zai-individual-coding-plan", "GLM-5.3"},
+		{"account:zai-individual-coding-plan/glm-5-4", "account:zai-individual-coding-plan", "GLM-5.4"},
+		{"account:zai-start-plan/glm-5.3-flash", "account:zai-start-plan", "GLM-5.3-Flash"},
+		{"account:zai-individual-coding-plan / GLM-5.4", "account:zai-individual-coding-plan", "GLM-5.4"},
+	}
+	for _, tc := range resolved {
+		s, _, err := modelSelection(fakeSettings(), tc.requested, "")
+		if err != nil {
+			t.Fatalf("requested %q: unexpected error: %v", tc.requested, err)
+		}
+		if s["providerId"] != tc.provider || s["modelId"] != tc.model {
+			t.Fatalf("requested %q: got (%v, %v), want (%s, %s)", tc.requested, s["providerId"], s["modelId"], tc.provider, tc.model)
+		}
+	}
+	for _, ambiguous := range []string{"glm-5.3-flash", "GLM-5-3-FLASH"} {
+		if _, _, err := modelSelection(fakeSettings(), ambiguous, ""); err == nil {
+			t.Fatalf("requested %q: two plans serve this model, must be refused as ambiguous", ambiguous)
+		}
+	}
+	for _, unknown := range []string{"glm-9.9", "glm-53", "account:zai-individual-coding-plan/GLM-9", "zai/glm-5.3"} {
+		if _, _, err := modelSelection(fakeSettings(), unknown, ""); err == nil {
+			t.Fatalf("requested %q: absent from engine settings, must be refused", unknown)
+		}
 	}
 }
 

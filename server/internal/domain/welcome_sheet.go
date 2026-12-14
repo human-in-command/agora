@@ -9,9 +9,8 @@ import (
 	"time"
 )
 
-// Welcome sheet formatting and budgeting constants (parity with welcome_sheet.py).
+// Welcome sheet formatting constants.
 const (
-	WelcomeSheetMax         = 5500
 	WelcomeShownThreads     = 8
 	WelcomeShownMarks       = 3
 	WelcomeScanThreads      = 200
@@ -42,13 +41,8 @@ const (
 	WelcomePSReminder     = "PowerShell: never text through a pipe to agora (PowerShell 5.1 turns accents into \"?\" before agora); the text in a UTF-8 file, then --file <path> - request, ask, deposit, attach, handoff-note, spawn; with write: --text-file <path>."
 	WelcomeCommandsPtr    = "Commands: agora help. " + WelcomeDoubtLine
 	WelcomeAPIPointer     = "API: the condensed spec at GET /api/v3/capabilities.md, the schemas at GET /api/v3/openapi.json."
-	WelcomeWatchLine      = "A session without a deliverer listening (the machine's connector, or the watch of a ZCode session) receives nothing while idle; delivered by the watch, a message arrives in ~10-15 s."
 	WelcomeStaleHeader    = "What not to believe here: these files describe the old Agora. The sheet and `agora help` are authoritative; do not apply them, do not correct them without your brief."
 )
-
-// WelcomeBounds are the progressive tightening bounds applied when the rendered
-// sheet exceeds WelcomeSheetMax. -1 represents unbounded (nil in Python).
-var WelcomeBounds = []int{-1, 3, 1, 0}
 
 var (
 	welcomePersonalHomeRe = regexp.MustCompile(`^(/home/[^/]+|/Users/[^/]+|/root|[A-Za-z]:\\Users\\[^\\]+)([/\\])`)
@@ -799,17 +793,10 @@ func WelcomeAgo(createdAt, now time.Time) string {
 	return fmt.Sprintf("%d d ago", s/86400)
 }
 
-// RenderWelcomeSheet renders WelcomeData as plain text, progressively tightening
-// non-marking lists through WelcomeBounds until the output fits within WelcomeSheetMax.
+// RenderWelcomeSheet renders WelcomeData as plain text in full without
+// truncating sections or lists to a character budget.
 func RenderWelcomeSheet(d WelcomeData, now time.Time) string {
-	var text string
-	for _, bound := range WelcomeBounds {
-		text = renderWelcomeSheetBounded(d, now, bound)
-		if len([]rune(text)) <= WelcomeSheetMax {
-			break
-		}
-	}
-	return text
+	return renderWelcomeSheetBounded(d, now, -1)
 }
 
 func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
@@ -1156,9 +1143,6 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 		lines = append(lines, fmt.Sprintf("API: full sheet GET /api/v3/sessions/%d/welcome, API alone GET /api/v3/capabilities.md.", sid))
 	} else {
 		lines = append(lines, WelcomeAPIPointer)
-		if d.TaskContract == nil {
-			lines = append(lines, WelcomeWatchLine)
-		}
 	}
 
 	// 19. Write examples & Finishing line

@@ -309,6 +309,45 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 		}
 	})
 
+	t.Run("too_long reminder only fires in threads with a human participant", func(t *testing.T) {
+		longContent := strings.Repeat("Detailed technical context sentence. ", 50)
+
+		// Agent-only thread (opened by worker, inviting reviewer): no human
+		// participant, so a long message without a summary gets no too_long.
+		agentThread := client.mustJSON(http.MethodPost, "/api/v3/threads", s1Headers, map[string]any{
+			"subject": "Agent-only long message",
+			"goal":    "Verify too_long is scoped to threads with a human participant",
+			"participants": []string{
+				"reviewer@workstation#" + s2["code"].(string),
+			},
+		}, http.StatusCreated)
+		respAgent := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", int64(agentThread["id"].(float64))), s1Headers, map[string]any{
+			"content": longContent,
+		}, http.StatusCreated)
+		for _, raw := range respAgent["reminders"].([]any) {
+			if rule := raw.(map[string]any)["rule"].(string); rule == domain.ConductRuleTooLong {
+				t.Fatalf("agent-only thread must not trigger too_long, got %v", respAgent["reminders"])
+			}
+		}
+
+		// Human thread (opened by the operator, who stays a participant): the
+		// same long message without a summary still triggers too_long.
+		humanThread := client.mustJSON(http.MethodPost, "/api/v3/threads", opHeaders, map[string]any{
+			"subject": "Human long message",
+			"goal":    "Verify too_long still fires with a human participant",
+			"participants": []string{
+				"worker@workstation#" + s1["code"].(string),
+			},
+		}, http.StatusCreated)
+		respHuman := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", int64(humanThread["id"].(float64))), s1Headers, map[string]any{
+			"content": longContent,
+		}, http.StatusCreated)
+		remsH, ok := respHuman["reminders"].([]any)
+		if !ok || len(remsH) != 1 || remsH[0].(map[string]any)["rule"] != domain.ConductRuleTooLong {
+			t.Fatalf("human thread must trigger too_long, got %v", respHuman["reminders"])
+		}
+	})
+
 	t.Run("agent news reach an open session once, after its conduct reminder", func(t *testing.T) {
 		th := client.mustJSON(http.MethodPost, "/api/v3/threads", opHeaders, map[string]any{
 			"subject":      "News delivery",
