@@ -359,3 +359,86 @@ func TestColdStartMarginAnd503ShortBackoffDistinctFrom429(t *testing.T) {
 		t.Fatalf("daily 429 report = %v, want [opencode:jour]", exhaustedReports)
 	}
 }
+
+func TestResume503ReportsTurnFailureAndEscalatesBackoff(t *testing.T) {
+	out503 := `{"type":"error","sessionID":"ses_503loop","error":{"name":"APIError","data":{"message":"Service Unavailable","statusCode":503}}}` + "\n"
+
+	// Sustained 503 backoff starts short (5s, 10s, 20s) and escalates up to 10m.
+	r503 := ParseOutput(out503)
+	if d1, d2, d8 := r503.RetryDelay(1), r503.RetryDelay(2), r503.RetryDelay(8); d1 != 5*time.Second || d2 != 10*time.Second || d8 != 10*time.Minute {
+		t.Fatalf("503 backoff = (%v, %v, %v), want (5s, 10s, 10m)", d1, d2, d8)
+	}
+
+	tmp := t.TempDir()
+	bin := filepath.Join(tmp, "opencode")
+	if err := os.WriteFile(bin, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(tmp, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var turnEvents []contract.TurnResult
+	var exhaustedReports []string
+	conv := &conversation{
+		Key:          "k503",
+		Job:          "k503",
+		Conversation: "ses_503loop",
+		Folder:       repo,
+		Role:         "worker",
+		SID:          77,
+		Code:         "c503",
+		Model:        "opencode/zen-free",
+		Provider:     "opencode",
+	}
+	a := &Agent{
+		conf:        pyjson.New(),
+		goos:        "linux",
+		home:        filepath.Join(tmp, "home"),
+		fileState:   filepath.Join(tmp, "state", "opencode.json"),
+		turnsFolder: filepath.Join(tmp, "tours"),
+		candidates:  func() []string { return []string{bin} },
+		gitRoot:     func(string) string { return repo },
+		workRoot:    func(string) string { return repo },
+		offService:  func(cmd []string, _ string) []string { return cmd },
+		trust:       func(string) bool { return true },
+		checked:     func(string) bool { return true },
+		convs:       map[string]*conversation{"k503": conv},
+		byJob:       map[string]*conversation{"k503": conv},
+		start: func(_ []string, _ string, _ []string) (currentTurn, error) {
+			return newFakeTurn(out503, nil), nil
+		},
+	}
+	a.OnTurn(func(r contract.TurnResult) {
+		turnEvents = append(turnEvents, r)
+	})
+	a.OnPlanExhausted(func(provider, window string, _ time.Time, _ string) {
+		exhaustedReports = append(exhaustedReports, provider+":"+window)
+	})
+
+	d := &agentDelivery{tool: a, key: "k503", sid: 77}
+	for attempt := 1; attempt <= 3; attempt++ {
+		res, _ := d.turn([]entry{{id: "m1", text: "ping"}}, attempt)
+		if res != turnFailed {
+			t.Fatalf("attempt %d: res = %d, want turnFailed", attempt, res)
+		}
+	}
+	if len(turnEvents) != 3 {
+		t.Fatalf("503 resume turns reported %d TurnFailed events, want 3 so connector alerts Agora", len(turnEvents))
+	}
+	for i, ev := range turnEvents {
+		if ev.Key != "k503" || ev.First || ev.Cause == "" {
+			t.Fatalf("event %d = %+v, want non-first failure for k503 with cause", i, ev)
+		}
+	}
+	if len(exhaustedReports) != 0 {
+		t.Fatalf("503 resume turns must not report out-of-credit, got %v", exhaustedReports)
+	}
+
+	// Readopted persisted resume turn failing with 503 also reports TurnFailed.
+	a.renderPersistedResume(conv, &persistedTurn{Messages: []string{"m1"}}, out503, "")
+	if len(turnEvents) != 4 {
+		t.Fatalf("readopted 503 resume turn events = %d, want 4", len(turnEvents))
+	}
+}

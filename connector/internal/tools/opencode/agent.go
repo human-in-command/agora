@@ -1058,7 +1058,10 @@ func (l *agentDelivery) turn(batch []entry, attempt int) (int, time.Duration) {
 		err = withErrors(fmt.Errorf("%v (%s)", err, code), t.Errors())
 		a.journal("conversation %s: resume turn failed (%s, session %s), %d message(s) requeued: %v",
 			l.key, code, resumed, len(batch), contract.JournalCause(err.Error()))
-		if !r.RateLimited() && !r.TransientUnavailable() {
+		// Report non-rate-limit failures (including repeated HTTP 502/503) to
+		// TurnReporter; turnTroubles absorbs 1–2 transient wake failures before
+		// alerting Agora once per series, preventing silent infinite 503 loops.
+		if !r.RateLimited() {
 			a.TurnFailed(l.key, false, err.Error())
 		}
 		return turnFailed, r.RetryDelay(attempt)

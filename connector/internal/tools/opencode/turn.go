@@ -303,7 +303,7 @@ func (r Result) RateLimited() bool {
 
 const (
 	transientRetryBase       = 5 * time.Second
-	transientRetryCap        = 60 * time.Second
+	transientRetryCap        = 10 * time.Minute
 	transientRetryAfterLimit = 5 * time.Minute
 )
 
@@ -331,9 +331,9 @@ func (r Result) TransientUnavailable() bool {
 }
 
 // RetryDelay returns the backoff duration before retrying a failed turn.
-// Transient 502/503 responses use a short backoff honoring Retry-After (5s..60s,
-// or Retry-After up to 5 min), distinct from standard failure backoff (30s..10m)
-// and daily 429 pauses.
+// Transient 502/503 responses start with a short backoff honoring Retry-After
+// (5s, 10s, 20s, 40s...) and escalate up to 10 min on sustained outages so a
+// down upstream is not hammered every minute, distinct from daily 429 pauses.
 func (r Result) RetryDelay(failures int) time.Duration {
 	if failures < 1 {
 		failures = 1
@@ -342,7 +342,7 @@ func (r Result) RetryDelay(failures int) time.Duration {
 		if r.RetryAfter > 0 {
 			return min(r.RetryAfter, transientRetryAfterLimit)
 		}
-		d := transientRetryBase << min(failures-1, 4)
+		d := transientRetryBase << min(failures-1, 7)
 		return min(d, transientRetryCap)
 	}
 	d := 30 * time.Second << min(failures-1, 5)
