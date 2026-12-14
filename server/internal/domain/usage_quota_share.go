@@ -281,40 +281,15 @@ func AttributeSessionQuotaShares(
 		return shares, byProvider
 	}
 
-	// Build unique provider -> accountID fallback for sessions with nil tool_account_id.
-	provAcc := make(map[string]int64)
-	provCount := make(map[string]int)
-	for id, d := range deltas {
-		prov := strings.ToLower(strings.TrimSpace(d.Provider))
-		if prov == "" {
-			continue
-		}
-		provAcc[prov] = id
-		provCount[prov]++
-	}
-
+	uniqueProvAcc := buildUniqueProviderAccountMap(deltas)
 	matchedAcc := make(map[int64]int64, len(sessions))
 	weights := make(map[int64]float64, len(sessions))
 	sumByAcc := make(map[int64]float64, len(deltas))
 
 	for _, s := range sessions {
 		w := SessionQuotaWeight(s)
-		if w <= 0 {
-			continue
-		}
-		var accID int64
-		if s.ToolAccountID != nil && *s.ToolAccountID > 0 {
-			if _, ok := deltas[*s.ToolAccountID]; ok {
-				accID = *s.ToolAccountID
-			}
-		}
-		if accID == 0 {
-			prov := strings.ToLower(strings.TrimSpace(s.Provider))
-			if provCount[prov] == 1 {
-				accID = provAcc[prov]
-			}
-		}
-		if accID == 0 {
+		accID := resolveSessionDeltaAccount(s, deltas, uniqueProvAcc)
+		if w <= 0 || accID == 0 {
 			continue
 		}
 		matchedAcc[s.SessionID] = accID
@@ -323,25 +298,57 @@ func AttributeSessionQuotaShares(
 	}
 
 	for sid, accID := range matchedAcc {
-		d := deltas[accID]
-		totalW := sumByAcc[accID]
-		if d.DeltaPct <= 0 || totalW <= 0 {
-			continue
+		if d, totalW := deltas[accID], sumByAcc[accID]; d.DeltaPct > 0 && totalW > 0 {
+			shares[sid] = round2(d.DeltaPct * weights[sid] / totalW)
 		}
-		shares[sid] = round2(d.DeltaPct * weights[sid] / totalW)
 	}
+	return shares, groupDeltasByProvider(deltas, sumByAcc)
+}
 
+func buildUniqueProviderAccountMap(deltas map[int64]AccountQuotaDelta) map[string]int64 {
+	counts := make(map[string]int, len(deltas))
+	first := make(map[string]int64, len(deltas))
 	for id, d := range deltas {
-		d.WeightedTotal = round2(sumByAcc[id])
+		if prov := strings.ToLower(strings.TrimSpace(d.Provider)); prov != "" {
+			counts[prov]++
+			first[prov] = id
+		}
+	}
+	unique := make(map[string]int64, len(first))
+	for prov, id := range first {
+		if counts[prov] == 1 {
+			unique[prov] = id
+		}
+	}
+	return unique
+}
+
+func resolveSessionDeltaAccount(
+	s SessionWeightInput,
+	deltas map[int64]AccountQuotaDelta,
+	uniqueProvAcc map[string]int64,
+) int64 {
+	if s.ToolAccountID != nil && *s.ToolAccountID > 0 {
+		if _, ok := deltas[*s.ToolAccountID]; ok {
+			return *s.ToolAccountID
+		}
+	}
+	return uniqueProvAcc[strings.ToLower(strings.TrimSpace(s.Provider))]
+}
+
+func groupDeltasByProvider(deltas map[int64]AccountQuotaDelta, sumByAcc map[int64]float64) map[string]AccountQuotaDelta {
+	byProvider := make(map[string]AccountQuotaDelta, len(deltas))
+	for id, d := range deltas {
 		prov := strings.ToLower(strings.TrimSpace(d.Provider))
 		if prov == "" {
 			continue
 		}
+		d.WeightedTotal = round2(sumByAcc[id])
 		if prev, exists := byProvider[prov]; !exists || d.DeltaPct > prev.DeltaPct {
 			byProvider[prov] = d
 		}
 	}
-	return shares, byProvider
+	return byProvider
 }
 
 // ResolveUsageSessionProvider determines which provider a usage session draws on,

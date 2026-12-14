@@ -336,68 +336,94 @@ func (r *SessionRepo) ListOwnerAccountUsageSummary(
 	}
 	defer rows.Close()
 
-	accSess24 := make(map[int64]map[int64]struct{})
-	accSess7d := make(map[int64]map[int64]struct{})
-	provSess24 := make(map[string]map[int64]struct{})
-	provSess7d := make(map[string]map[int64]struct{})
-
+	acc := newAccountUsageAccumulator()
 	for rows.Next() {
-		var (
-			accID                            *int64
-			accProv, model, agType, adapter  string
-			dayIdx                           int
-			is24h                            bool
-			sid, inTok, outTok, crTok, cwTok int64
-			reqs                             int64
-		)
-		if err := rows.Scan(&accID, &accProv, &model, &agType, &adapter, &dayIdx, &is24h, &sid, &inTok, &outTok, &crTok, &cwTok, &reqs); err != nil {
+		var row accountUsageRow
+		if err := rows.Scan(
+			&row.accID, &row.accProv, &row.model, &row.agType, &row.adapter,
+			&row.dayIdx, &row.is24h, &row.sid,
+			&row.inTok, &row.outTok, &row.crTok, &row.cwTok, &row.reqs,
+		); err != nil {
 			return res, fmt.Errorf("scan account usage summary: %w", err)
 		}
-		tok := inTok + outTok + crTok + cwTok
-		if accID != nil && *accID > 0 {
-			id := *accID
-			sum := res.ByAccount[id]
-			addAccountBucket(&sum.Last7d, tok, inTok, outTok, crTok, cwTok, reqs)
-			if dayIdx >= 0 && dayIdx < 7 {
-				sum.Daily7d[dayIdx] += tok
-			}
-			markSessionSet(accSess7d, id, sid)
-			if is24h {
-				addAccountBucket(&sum.Last24h, tok, inTok, outTok, crTok, cwTok, reqs)
-				markSessionSet(accSess24, id, sid)
-			}
-			res.ByAccount[id] = sum
-		}
-		prov := domain.ResolveUsageSessionProvider(accProv, model, agType, adapter)
-		if prov != "" {
-			sum := res.ByProvider[prov]
-			addAccountBucket(&sum.Last7d, tok, inTok, outTok, crTok, cwTok, reqs)
-			if dayIdx >= 0 && dayIdx < 7 {
-				sum.Daily7d[dayIdx] += tok
-			}
-			markSessionSetStr(provSess7d, prov, sid)
-			if is24h {
-				addAccountBucket(&sum.Last24h, tok, inTok, outTok, crTok, cwTok, reqs)
-				markSessionSetStr(provSess24, prov, sid)
-			}
-			res.ByProvider[prov] = sum
-		}
+		acc.add(&res, row)
 	}
 	if err := rows.Err(); err != nil {
 		return res, fmt.Errorf("iterate account usage summary: %w", err)
 	}
+	acc.finalize(&res)
+	return res, nil
+}
 
+type accountUsageRow struct {
+	accID                            *int64
+	accProv, model, agType, adapter  string
+	dayIdx                           int
+	is24h                            bool
+	sid, inTok, outTok, crTok, cwTok int64
+	reqs                             int64
+}
+
+type accountUsageAccumulator struct {
+	accSess24  map[int64]map[int64]struct{}
+	accSess7d  map[int64]map[int64]struct{}
+	provSess24 map[string]map[int64]struct{}
+	provSess7d map[string]map[int64]struct{}
+}
+
+func newAccountUsageAccumulator() *accountUsageAccumulator {
+	return &accountUsageAccumulator{
+		accSess24:  make(map[int64]map[int64]struct{}),
+		accSess7d:  make(map[int64]map[int64]struct{}),
+		provSess24: make(map[string]map[int64]struct{}),
+		provSess7d: make(map[string]map[int64]struct{}),
+	}
+}
+
+func (a *accountUsageAccumulator) add(res *ports.OwnerAccountUsageSummary, row accountUsageRow) {
+	tok := row.inTok + row.outTok + row.crTok + row.cwTok
+	if row.accID != nil && *row.accID > 0 {
+		id := *row.accID
+		sum := res.ByAccount[id]
+		applyAccountUsageRow(&sum, row, tok)
+		markSessionSet(a.accSess7d, id, row.sid)
+		if row.is24h {
+			markSessionSet(a.accSess24, id, row.sid)
+		}
+		res.ByAccount[id] = sum
+	}
+	if prov := domain.ResolveUsageSessionProvider(row.accProv, row.model, row.agType, row.adapter); prov != "" {
+		sum := res.ByProvider[prov]
+		applyAccountUsageRow(&sum, row, tok)
+		markSessionSetStr(a.provSess7d, prov, row.sid)
+		if row.is24h {
+			markSessionSetStr(a.provSess24, prov, row.sid)
+		}
+		res.ByProvider[prov] = sum
+	}
+}
+
+func (a *accountUsageAccumulator) finalize(res *ports.OwnerAccountUsageSummary) {
 	for id, sum := range res.ByAccount {
-		sum.Last7d.Sessions = int64(len(accSess7d[id]))
-		sum.Last24h.Sessions = int64(len(accSess24[id]))
+		sum.Last7d.Sessions = int64(len(a.accSess7d[id]))
+		sum.Last24h.Sessions = int64(len(a.accSess24[id]))
 		res.ByAccount[id] = sum
 	}
 	for prov, sum := range res.ByProvider {
-		sum.Last7d.Sessions = int64(len(provSess7d[prov]))
-		sum.Last24h.Sessions = int64(len(provSess24[prov]))
+		sum.Last7d.Sessions = int64(len(a.provSess7d[prov]))
+		sum.Last24h.Sessions = int64(len(a.provSess24[prov]))
 		res.ByProvider[prov] = sum
 	}
-	return res, nil
+}
+
+func applyAccountUsageRow(sum *ports.AccountUsageSummary, row accountUsageRow, tok int64) {
+	addAccountBucket(&sum.Last7d, tok, row.inTok, row.outTok, row.crTok, row.cwTok, row.reqs)
+	if row.dayIdx >= 0 && row.dayIdx < 7 {
+		sum.Daily7d[row.dayIdx] += tok
+	}
+	if row.is24h {
+		addAccountBucket(&sum.Last24h, tok, row.inTok, row.outTok, row.crTok, row.cwTok, row.reqs)
+	}
 }
 
 func addAccountBucket(b *ports.AccountUsageBucket, tok, inTok, outTok, crTok, cwTok, reqs int64) {

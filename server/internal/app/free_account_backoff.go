@@ -122,34 +122,48 @@ func (s *OrchestrationService) resolveActionFreeAccount(
 	for _, a := range accounts {
 		byID[a.ID] = a
 	}
-
 	if act.TargetToolAccountID != nil && *act.TargetToolAccountID > 0 {
 		if acc, ok := byID[*act.TargetToolAccountID]; ok {
 			return acc, domain.EffectiveAccountBillingTier(acc) == domain.BillingTierFree
 		}
 	}
+	if acc, matched := s.findInstallationAccount(ctx, machineID, act.TargetInstallationID, byID); matched {
+		return acc, domain.EffectiveAccountBillingTier(acc) == domain.BillingTierFree
+	}
+	return findFreeAccountFromActionParams(act.Parameters, accounts)
+}
 
+func (s *OrchestrationService) findInstallationAccount(
+	ctx context.Context,
+	machineID int64,
+	instID *int64,
+	byID map[int64]domain.ToolAccount,
+) (domain.ToolAccount, bool) {
+	if instID == nil || *instID <= 0 || machineID <= 0 {
+		return domain.ToolAccount{}, false
+	}
+	insts, err := s.repo.ListInstallationsByMachine(ctx, machineID)
+	if err != nil {
+		return domain.ToolAccount{}, false
+	}
+	for _, inst := range insts {
+		if inst.ID == *instID && inst.ToolAccountID != nil {
+			acc, ok := byID[*inst.ToolAccountID]
+			return acc, ok
+		}
+	}
+	return domain.ToolAccount{}, false
+}
+
+func findFreeAccountFromActionParams(raw []byte, accounts []domain.ToolAccount) (domain.ToolAccount, bool) {
 	var params struct {
 		Tool     string `json:"tool"`
 		Model    string `json:"model"`
 		Provider string `json:"provider"`
 	}
-	if len(act.Parameters) > 0 {
-		_ = json.Unmarshal(act.Parameters, &params)
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, &params)
 	}
-
-	if act.TargetInstallationID != nil && *act.TargetInstallationID > 0 && machineID > 0 {
-		if insts, iErr := s.repo.ListInstallationsByMachine(ctx, machineID); iErr == nil {
-			for _, inst := range insts {
-				if inst.ID == *act.TargetInstallationID && inst.ToolAccountID != nil {
-					if acc, ok := byID[*inst.ToolAccountID]; ok {
-						return acc, domain.EffectiveAccountBillingTier(acc) == domain.BillingTierFree
-					}
-				}
-			}
-		}
-	}
-
 	prov := domain.ResolveUsageSessionProvider(params.Provider, params.Model, params.Tool, params.Tool)
 	if prov == "" {
 		return domain.ToolAccount{}, false
@@ -195,45 +209,53 @@ func (s *OrchestrationService) resolveOutOfCreditToolAccount(ctx context.Context
 }
 
 func pickMachineBoundToolAccount(insts []domain.Installation, accounts []domain.ToolAccount, prov, tool string) (domain.ToolAccount, bool) {
+	byID := indexProviderAccounts(accounts, prov)
+	if len(byID) == 0 {
+		return domain.ToolAccount{}, false
+	}
+	if normTool := domain.NormalizeToolAlias(strings.TrimSpace(tool)); normTool != "" {
+		if acc, ok := matchToolInstallationAccount(insts, normTool, byID); ok {
+			return acc, true
+		}
+	}
+	for _, inst := range insts {
+		if acc, ok := matchInstallationToolAccount(inst, byID); ok {
+			return acc, true
+		}
+	}
+	return domain.ToolAccount{}, false
+}
+
+func indexProviderAccounts(accounts []domain.ToolAccount, prov string) map[int64]domain.ToolAccount {
 	byID := make(map[int64]domain.ToolAccount, len(accounts))
 	for _, a := range accounts {
 		if strings.EqualFold(strings.TrimSpace(a.Provider), prov) {
 			byID[a.ID] = a
 		}
 	}
-	if len(byID) == 0 {
-		return domain.ToolAccount{}, false
-	}
+	return byID
+}
 
-	matchInstallation := func(inst domain.Installation) (domain.ToolAccount, bool) {
-		if inst.ToolAccountID != nil && *inst.ToolAccountID > 0 {
-			if acc, ok := byID[*inst.ToolAccountID]; ok {
-				return acc, true
-			}
-		}
-		for _, ia := range inst.Accounts {
-			if ia.ToolAccountID > 0 {
-				if acc, ok := byID[ia.ToolAccountID]; ok {
-					return acc, true
-				}
-			}
-		}
-		return domain.ToolAccount{}, false
-	}
-
-	normTool := domain.NormalizeToolAlias(strings.TrimSpace(tool))
-	if normTool != "" {
-		for _, inst := range insts {
-			if !strings.EqualFold(domain.NormalizeToolAlias(inst.Tool), normTool) {
-				continue
-			}
-			if acc, ok := matchInstallation(inst); ok {
-				return acc, true
-			}
-		}
-	}
+func matchToolInstallationAccount(insts []domain.Installation, normTool string, byID map[int64]domain.ToolAccount) (domain.ToolAccount, bool) {
 	for _, inst := range insts {
-		if acc, ok := matchInstallation(inst); ok {
+		if !strings.EqualFold(domain.NormalizeToolAlias(inst.Tool), normTool) {
+			continue
+		}
+		if acc, ok := matchInstallationToolAccount(inst, byID); ok {
+			return acc, true
+		}
+	}
+	return domain.ToolAccount{}, false
+}
+
+func matchInstallationToolAccount(inst domain.Installation, byID map[int64]domain.ToolAccount) (domain.ToolAccount, bool) {
+	if inst.ToolAccountID != nil && *inst.ToolAccountID > 0 {
+		if acc, ok := byID[*inst.ToolAccountID]; ok {
+			return acc, true
+		}
+	}
+	for _, ia := range inst.Accounts {
+		if acc, ok := byID[ia.ToolAccountID]; ia.ToolAccountID > 0 && ok {
 			return acc, true
 		}
 	}
