@@ -11,6 +11,12 @@ export const CUT = ' […] ';
 const BOUT = 450;
 
 /**
+ * Message zones whose selected text can be quoted in a reply: the rendered body, and the
+ * summary text a long message shows while folded into its summary card.
+ */
+export const QUOTABLE_SELECTOR = '.msg-body, .msg-flip-summary-text';
+
+/**
  * The selected passage, clean: trailing spaces removed, three or more line breaks reduced to
  * a paragraph, edges trimmed; shortened to "beginning […] end" if too long. Empty string if
  * nothing but spaces.
