@@ -1,0 +1,317 @@
+/* Projects screen detail pane, cards, tone badges, issues, metadata,
+   presence/alias lists and edit forms (#view-depots).
+   Split from web/css/repositories.css (linked immediately after it in index.html).
+   Uses only agora.css theme tokens. */
+
+.rp-main {
+  min-width: 0;
+}
+
+.rp-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rp-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.rp-detail-h2 {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+}
+
+.rp-detail-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.rp-detail-sub .rp-ctx-tags,
+.rp-form-row .rp-ctx-tags {
+  margin-left: 0;
+}
+
+.rp-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rp-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rp-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rp-internal-card {
+  border-style: dashed;
+}
+
+.rp-aliases-card {
+  margin-bottom: 16px;
+}
+
+.rp-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rp-card-head h2,
+.rp-card-head h3,
+.rp-card h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.rp-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--line);
+}
+
+.rp-tone-muted {
+  color: var(--muted);
+  background: var(--panel-2);
+}
+
+.rp-tone-live,
+.rp-tone-ok {
+  color: var(--live);
+  background: rgba(var(--live-rgb), 0.12);
+  border-color: rgba(var(--live-rgb), 0.35);
+}
+
+.rp-tone-warn {
+  color: var(--warn);
+  background: rgba(var(--warn-rgb), 0.12);
+  border-color: rgba(var(--warn-rgb), 0.35);
+}
+
+.rp-tone-bad {
+  color: var(--bad);
+  background: rgba(var(--bad-rgb), 0.12);
+  border-color: rgba(var(--bad-rgb), 0.35);
+}
+
+.rp-tone-accent {
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+  border-color: rgba(var(--accent-rgb), 0.35);
+}
+
+.rp-banner {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.rp-issues {
+  background: rgba(var(--bad-rgb), 0.08);
+  border: 1px solid rgba(var(--bad-rgb), 0.35);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.88rem;
+}
+
+.rp-issues-title {
+  font-weight: 600;
+  color: var(--bad);
+  margin-bottom: 6px;
+}
+
+.rp-issues ul,
+.rp-bullets {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rp-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.rp-mission {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.rp-pre {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.rp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rp-field-label,
+.rp-sub-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.rp-muted {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.rp-kv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+}
+
+.rp-k {
+  color: var(--muted);
+  min-width: 110px;
+}
+
+.rp-v {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rp-code-pill {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 0.82rem;
+}
+
+.rp-agent-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rp-agent-chip {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--tool);
+}
+
+.rp-pres-list,
+.rp-alias-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rp-pres-row,
+.rp-alias-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.88rem;
+}
+
+.rp-pres-form,
+.rp-alias-form {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) minmax(160px, 1fr) minmax(160px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.rp-alias-form {
+  grid-template-columns: minmax(140px, 1fr) auto minmax(140px, 1fr) auto;
+}
+
+.rp-arrow { color: var(--muted); }
+
+.rp-btn-sm {
+  padding: 4px 8px;
+  font-size: 0.8rem;
+  margin-left: auto;
+}
+
+.rp-inline-msg {
+  color: var(--bad);
+  font-size: 0.85rem;
+}
+
+.rp-edit-form {
+  gap: 12px;
+}
+
+.rp-form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.rp-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.rp-sep {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 0;
+}

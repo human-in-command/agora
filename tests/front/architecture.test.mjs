@@ -462,9 +462,7 @@ const FROZEN_JS_OVER_CAP = {
   'usage-pure.js': 779,
 };
 
-const FROZEN_CSS_OVER_CAP = {
-  'repositories.css': 985,
-};
+const FROZEN_CSS_OVER_CAP = {};
 
 test('guardrail 6: size caps for new files, frozen tables for pre-existing over-cap files', () => {
   assert.deepEqual(
