@@ -469,7 +469,6 @@ const FROZEN_JS_OVER_CAP = {
   'network-style.js': 763,
   'network.js': 1831,
   'participants.js': 799,
-  'people.js': 1160,
   'plan-metering.js': 1057,
   'plans.js': 1172,
   'reactions-pure.js': 650,

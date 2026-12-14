@@ -113,7 +113,8 @@ test('availableInviteRoles includes member, admin, guest and gates owner to owne
 });
 
 test('people.js removes agent-lending UI and wires 2-tab progressive disclosure + human presence', () => {
-  const js = readFileSync(STATIC + 'js/people.js', 'utf8');
+  const js = ['js/people.js', 'js/people-members.js', 'js/people-ui.js']
+    .map((p) => readFileSync(STATIC + p, 'utf8')).join('\n');
   assert.doesNotMatch(js, /\bmyLentAgentsCard\b/);
   assert.doesNotMatch(js, /\bteamAgentsSection\b/);
   assert.doesNotMatch(js, /\ballMyAgents\b/);
