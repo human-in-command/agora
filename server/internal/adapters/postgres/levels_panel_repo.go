@@ -137,15 +137,11 @@ func (r *OrchestrationRepo) ListOpenSessionModels(ctx context.Context, ownerUser
 	rows, err := q.Query(ctx, `
 		SELECT s.id, s.code, COALESCE(s.role, ''), a.agent_type,
 		       COALESCE(s.model, ''), COALESCE(s.reasoning, ''),
-	       COALESCE((SELECT CASE
-	         WHEN jsonb_typeof(act.parameters->'level') = 'string' THEN act.parameters->>'level'
-	         WHEN jsonb_typeof(act.parameters->'rank') = 'number' THEN act.parameters->>'rank'
-	         ELSE '' END
-	        FROM actions act WHERE act.type IN ('agora/host.session.spawn', 'spawn')
-	          AND act.result->>'session_id' = s.id::text ORDER BY act.id DESC LIMIT 1), '')
+		       act.parameters
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN actions act ON act.id = s.spawn_action_id
 		WHERE m.owner_user_id = $1 AND s.ended_at IS NULL
 		ORDER BY s.id ASC
 	`, ownerUserID)
@@ -154,7 +150,9 @@ func (r *OrchestrationRepo) ListOpenSessionModels(ctx context.Context, ownerUser
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.LevelsPanelSession, error) {
 		var s domain.LevelsPanelSession
-		err := row.Scan(&s.ID, &s.Code, &s.Name, &s.Tool, &s.Model, &s.Effort, &s.RequestedLevel)
+		var params []byte
+		err := row.Scan(&s.ID, &s.Code, &s.Name, &s.Tool, &s.Model, &s.Effort, &params)
+		s.RequestedLevel = domain.ParseActionLaunchLevel(params)
 		return s, err
 	})
 }

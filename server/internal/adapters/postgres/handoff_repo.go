@@ -689,19 +689,23 @@ func (r *OrchestrationRepo) ListSilentDoneHandoffsByOwner(ctx context.Context, o
 }
 
 // GetSessionLastSpawnAction returns the latest session spawn action that
-// attached to sessionID, or nil if the session was not spawned by Agora.
+// attached to sessionID, or nil if the session was not spawned by Agora. The
+// spawn recorded on the session row is authoritative; the target_session_id
+// fallback only serves sessions spawned before that golden source existed.
 func (r *OrchestrationRepo) GetSessionLastSpawnAction(ctx context.Context, sessionID int64) (*domain.Action, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var a domain.Action
 	err := q.QueryRow(ctx, `
-		SELECT id, type, target_session_id, target_installation_id, target_tool_account_id,
-		       requester_kind, requester_agent_id, requester_session_id, requester_handle,
-		       origin_thread_id, parent_action_id, depth, state, parameters, result,
-		       requested_at, finished_at
-		FROM actions
-		WHERE target_session_id = $1
-		  AND type IN ('agora/host.session.spawn', 'launch', 'spawn')
-		ORDER BY id DESC
+		SELECT a.id, a.type, a.target_session_id, a.target_installation_id, a.target_tool_account_id,
+		       a.requester_kind, a.requester_agent_id, a.requester_session_id, a.requester_handle,
+		       a.origin_thread_id, a.parent_action_id, a.depth, a.state, a.parameters, a.result,
+		       a.requested_at, a.finished_at
+		FROM sessions s
+		JOIN actions a ON a.id = s.spawn_action_id
+		               OR (s.spawn_action_id IS NULL AND a.target_session_id = s.id)
+		WHERE s.id = $1
+		  AND a.type IN ('agora/host.session.spawn', 'launch', 'spawn')
+		ORDER BY a.id DESC
 		LIMIT 1
 	`, sessionID).Scan(
 		&a.ID, &a.Type, &a.TargetSessionID, &a.TargetInstallationID, &a.TargetToolAccountID,

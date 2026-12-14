@@ -328,12 +328,24 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	}
 	predID = seedSession("pan01", "Before", "medium")
 	succID = seedSession("pan02", "After", "high")
+	var launchActionID int64
 	if err := pool.QueryRow(ctx, `
-		UPDATE actions SET state = 'done', finished_at = $1, result = jsonb_build_object('session_id', $2::bigint),
+		SELECT max(id) FROM actions WHERE type = 'agora/host.session.spawn'
+	`).Scan(&launchActionID); err != nil {
+		t.Fatalf("find launch action: %v", err)
+	}
+	// Attach through the production write path: it records the session id on
+	// the action and the spawn golden source (action id, requested level) on
+	// the session, which the panel now reads.
+	if attached, err := orchRepo.AttachSessionToSpawnAction(ctx, launchActionID, succID); err != nil || !attached {
+		t.Fatalf("attach launched session: attached=%v err=%v", attached, err)
+	}
+	if err := pool.QueryRow(ctx, `
+		UPDATE actions SET state = 'done', finished_at = $1,
 		       parameters = parameters || '{"level_fallback": {"requested": "standard", "obtained": "expert"}}'
-		WHERE id = (SELECT max(id) FROM actions WHERE type = 'agora/host.session.spawn')
+		WHERE id = $2
 		RETURNING origin_thread_id
-	`, clk.now, succID).Scan(&threadID); err != nil {
+	`, clk.now, launchActionID).Scan(&threadID); err != nil {
 		t.Fatalf("complete launch: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `

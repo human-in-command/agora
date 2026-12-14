@@ -1043,23 +1043,7 @@ func effortStringFromVal(v any) string {
 }
 
 func parseActionLaunchLevel(paramsRaw []byte) string {
-	if len(paramsRaw) == 0 {
-		return ""
-	}
-	var params struct {
-		Level string `json:"level"`
-		Rank  int    `json:"rank"`
-	}
-	if json.Unmarshal(paramsRaw, &params) != nil {
-		return ""
-	}
-	if rank, ref := domain.ParseLevel(params.Level); ref == nil && rank > 0 {
-		return domain.LevelRoles[domain.LevelOfRank(rank)]
-	}
-	if params.Rank > 0 {
-		return domain.LevelRoles[domain.LevelOfRank(params.Rank)]
-	}
-	return ""
+	return domain.ParseActionLaunchLevel(paramsRaw)
 }
 
 func (rt *Router) requestedSessionLevels(ctx context.Context, sessionIDs []int64) map[int64]string {
@@ -1068,13 +1052,11 @@ func (rt *Router) requestedSessionLevels(ctx context.Context, sessionIDs []int64
 		return out
 	}
 	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT (a.result->>'session_id')::bigint, a.parameters
-		FROM actions a
-		WHERE a.type IN ('agora/host.session.spawn', 'spawn')
-		  AND a.result IS NOT NULL
-		  AND (a.result->>'session_id') ~ '^[0-9]+$'
-		  AND (a.result->>'session_id')::bigint = ANY($1::bigint[])
-		ORDER BY a.id DESC
+		SELECT s.id, a.parameters
+		FROM sessions s
+		JOIN actions a ON a.id = s.spawn_action_id
+		WHERE s.id = ANY($1::bigint[])
+		  AND a.parameters IS NOT NULL
 	`, sessionIDs)
 	if err != nil {
 		return out
@@ -1084,8 +1066,8 @@ func (rt *Router) requestedSessionLevels(ctx context.Context, sessionIDs []int64
 		var sessionID int64
 		var params []byte
 		if rows.Scan(&sessionID, &params) == nil {
-			if _, exists := out[sessionID]; !exists {
-				out[sessionID] = parseActionLaunchLevel(params)
+			if level := domain.ParseActionLaunchLevel(params); level != "" {
+				out[sessionID] = level
 			}
 		}
 	}
