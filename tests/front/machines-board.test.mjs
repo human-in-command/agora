@@ -82,7 +82,7 @@ test('nonNativeProvider: shown only when the linked account is not the native on
 
 test('projectRows: a name is a row, on every machine that has it; the ignored ones stay out', () => {
   const a = host(1, 'a', { repositories: [repo('zeta'), repo('Odea'), repo('skip', { checked: false, ignored: true }), repo('wait', { checked: false })] });
-  const b = host(2, 'b', { repositories: [repo('agora', { checked: false, state: 'excluded', declared: false }), repo('agora', { key: '/two', checked: false, declared: false })] });
+  const b = host(2, 'b', { repositories: [repo('odea', { checked: false, state: 'excluded', declared: false }), repo('odea', { key: '/two', checked: false, declared: false })] });
   const rows = B.projectRows([column(a), column(b)]);
   assert.deepEqual(rows.map((r) => [r.name, r.cells.size]), [['Odea', 2], ['wait', 1], ['zeta', 1]]);
   assert.equal(rows[0].cells.get(2).state, 'off');

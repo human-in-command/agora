@@ -6,15 +6,22 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"agora/server/internal/domain"
 )
 
 func TestLegacyCLIMiddleware(t *testing.T) {
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v3/welcome-text":
+			text := "Odea — run `odea write 12` or `odea read 12` (see https://odea.example.com, ~/.odea/config.json)."
+			if IsLegacyAgoraConnector(r) {
+				text = domain.AdaptLegacyCLIText(text)
+			}
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte("Odea — run `odea write 12` or `odea read 12` (see https://odea.example.com, ~/.odea/config.json)."))
+			_, _ = w.Write([]byte(text))
 		case "/api/v3/conflict":
 			WriteJSON(w, http.StatusConflict, map[string]any{
 				"error":      "goal_required",
@@ -22,7 +29,9 @@ func TestLegacyCLIMiddleware(t *testing.T) {
 				"what_to_do": "Run `odea goal 12 \"scope\"` first.",
 			})
 		case "/api/v3/thread":
-			WriteJSON(w, http.StatusOK, map[string]any{
+			// Simulate responseTracker sitting inside legacyCLIMiddleware as in Router.Handler.
+			tw := &responseTracker{ResponseWriter: w, status: http.StatusOK}
+			WriteJSON(tw, http.StatusOK, map[string]any{
 				"reminders": []any{map[string]any{"rule": "news", "line": "Use `odea write` from now on."}},
 				"messages": []any{
 					map[string]any{

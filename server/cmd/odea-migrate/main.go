@@ -137,22 +137,22 @@ func writeReport(w io.Writer, format string, rep Report) error {
 		return enc.Encode(rep)
 	}
 
-	fmt.Fprintf(w, "Odea SQLite -> PostgreSQL Migration Report (%s)\n", rep.Mode)
-	fmt.Fprintf(w, "SQLite user_version : %d\n", rep.SQLiteSchemaVersion)
-	fmt.Fprintf(w, "Tables total        : %d (%d non-empty)\n", rep.TablesTotal, rep.TablesMigrated)
-	fmt.Fprintf(w, "Total rows          : sqlite=%d pg=%d\n", rep.TotalSQLiteRows, rep.TotalPGRows)
+	_, _ = fmt.Fprintf(w, "Odea SQLite -> PostgreSQL Migration Report (%s)\n", rep.Mode)
+	_, _ = fmt.Fprintf(w, "SQLite user_version : %d\n", rep.SQLiteSchemaVersion)
+	_, _ = fmt.Fprintf(w, "Tables total        : %d (%d non-empty)\n", rep.TablesTotal, rep.TablesMigrated)
+	_, _ = fmt.Fprintf(w, "Total rows          : sqlite=%d pg=%d\n", rep.TotalSQLiteRows, rep.TotalPGRows)
 	if rep.Mode == "migrate" {
-		fmt.Fprintf(w, "Sequences reset     : %d\n", rep.SequencesReset)
+		_, _ = fmt.Fprintf(w, "Sequences reset     : %d\n", rep.SequencesReset)
 	}
 	if rep.AttachmentsUploaded > 0 || rep.AttachmentsMissing > 0 {
-		fmt.Fprintf(w, "Attachments         : uploaded=%d missing=%d\n", rep.AttachmentsUploaded, rep.AttachmentsMissing)
+		_, _ = fmt.Fprintf(w, "Attachments         : uploaded=%d missing=%d\n", rep.AttachmentsUploaded, rep.AttachmentsMissing)
 	}
-	fmt.Fprintf(w, "Mismatches          : %d\n", rep.Mismatches)
-	fmt.Fprintf(w, "Duration            : %d ms\n", rep.DurationMS)
-	fmt.Fprintln(w)
+	_, _ = fmt.Fprintf(w, "Mismatches          : %d\n", rep.Mismatches)
+	_, _ = fmt.Fprintf(w, "Duration            : %d ms\n", rep.DurationMS)
+	_, _ = fmt.Fprintln(w)
 
 	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(tw, "TABLE\tSQLITE_ROWS\tPG_ROWS\tSQLITE_MAX_ID\tPG_MAX_ID\tSTATUS")
+	_, _ = fmt.Fprintln(tw, "TABLE\tSQLITE_ROWS\tPG_ROWS\tSQLITE_MAX_ID\tPG_MAX_ID\tSTATUS")
 	for _, t := range rep.Tables {
 		if t.SQLiteRows == 0 && t.PGRows == 0 && t.OK {
 			continue
@@ -161,7 +161,7 @@ func writeReport(w io.Writer, format string, rep Report) error {
 		if !t.OK {
 			status = "MISMATCH: " + t.Error
 		}
-		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\n",
+		_, _ = fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%s\n",
 			t.Table, t.SQLiteRows, t.PGRows, t.SQLiteMaxID, t.PGMaxID, status)
 	}
 	return tw.Flush()

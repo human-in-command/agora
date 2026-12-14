@@ -126,36 +126,49 @@ func adaptLegacyJSONValue(v any, rewriteStrings bool) (any, bool) {
 		out := AdaptLegacyCLIText(x)
 		return out, out != x
 	case []any:
-		changed := false
-		for i, item := range x {
-			nv, ch := adaptLegacyJSONValue(item, rewriteStrings)
-			if ch {
-				x[i] = nv
-				changed = true
-			}
-		}
-		return x, changed
+		return adaptLegacyJSONSlice(x, rewriteStrings)
 	case map[string]any:
-		changed := false
-		sys := isSystemRecord(x)
-		for k, val := range x {
-			childRewrite := rewriteStrings || legacyCLIServerTextKeys[k]
-			if !childRewrite && sys && (k == "content" || k == "body") {
-				childRewrite = true
-			}
-			if !childRewrite && k == "brief" {
-				if s, ok := val.(string); ok && strings.HasPrefix(s, "Spawned by ") {
-					childRewrite = true
-				}
-			}
-			nv, ch := adaptLegacyJSONValue(val, childRewrite)
-			if ch {
-				x[k] = nv
-				changed = true
-			}
-		}
-		return x, changed
+		return adaptLegacyJSONMap(x, rewriteStrings)
 	default:
 		return v, false
 	}
+}
+
+func adaptLegacyJSONSlice(items []any, rewriteStrings bool) ([]any, bool) {
+	changed := false
+	for i, item := range items {
+		nv, ch := adaptLegacyJSONValue(item, rewriteStrings)
+		if ch {
+			items[i] = nv
+			changed = true
+		}
+	}
+	return items, changed
+}
+
+func adaptLegacyJSONMap(obj map[string]any, rewriteStrings bool) (map[string]any, bool) {
+	changed := false
+	sys := isSystemRecord(obj)
+	for k, val := range obj {
+		nv, ch := adaptLegacyJSONValue(val, shouldRewriteLegacyField(k, val, rewriteStrings, sys))
+		if ch {
+			obj[k] = nv
+			changed = true
+		}
+	}
+	return obj, changed
+}
+
+func shouldRewriteLegacyField(key string, val any, parentRewrite, isSystem bool) bool {
+	if parentRewrite || legacyCLIServerTextKeys[key] {
+		return true
+	}
+	if isSystem && (key == "content" || key == "body") {
+		return true
+	}
+	if key == "brief" {
+		s, ok := val.(string)
+		return ok && strings.HasPrefix(s, "Spawned by ")
+	}
+	return false
 }

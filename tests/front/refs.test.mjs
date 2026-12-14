@@ -56,15 +56,15 @@ test('explicit full-address syntax resolves with type-prefixed FR labels and dir
   assert.equal(linked[0].ref.path, '/threads/635');
   assert.equal(linked[0].ref.title, 'fil « Odea links: titles and full thread-scoped addresses »');
 
-  assert.equal(linked[1].text, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-sco… »');
+  assert.equal(linked[1].text, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-scop… »');
   assert.equal(linked[1].ref.path, '/threads/635#m150705');
   assert.equal(linked[1].ref.title, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-scoped addresses »');
 
-  assert.equal(linked[2].text, 'document « Link specification » dans « Odea links: titles and full thread… »');
+  assert.equal(linked[2].text, 'document « Link specification » dans « Odea links: titles and full thread-… »');
   assert.equal(linked[2].ref.path, '/threads/635/doc/d12');
   assert.equal(linked[2].ref.title, 'document « Link specification » dans « Odea links: titles and full thread-scoped addresses »');
 
-  assert.equal(linked[3].text, 'carte de agora-gemini dans « Odea links: titles and full thread-sco… »');
+  assert.equal(linked[3].text, 'carte de agora-gemini dans « Odea links: titles and full thread-scop… »');
   assert.equal(linked[3].ref.path, '/threads/635#m150910');
   assert.equal(linked[3].ref.title, 'carte de agora-gemini dans « Odea links: titles and full thread-scoped addresses »');
 });
@@ -76,9 +76,9 @@ test('type-prefixed labels localize cleanly in EN', () => {
     const linked = segs.filter((x) => x.ref);
     assert.equal(linked.length, 4);
     assert.equal(linked[0].text, 'thread “Odea links: titles and full thread-scoped addresses”');
-    assert.equal(linked[1].text, 'message from agora-claude at 14:05 in “Odea links: titles and full thread-sco…”');
-    assert.equal(linked[2].text, 'document “Link specification” in “Odea links: titles and full thread…”');
-    assert.equal(linked[3].text, 'card from agora-gemini in “Odea links: titles and full thread-sco…”');
+    assert.equal(linked[1].text, 'message from agora-claude at 14:05 in “Odea links: titles and full thread-scop…”');
+    assert.equal(linked[2].text, 'document “Link specification” in “Odea links: titles and full thread-…”');
+    assert.equal(linked[3].text, 'card from agora-gemini in “Odea links: titles and full thread-scop…”');
   } finally {
     I.setAppLanguage('fr');
   }
@@ -87,7 +87,7 @@ test('type-prefixed labels localize cleanly in EN', () => {
 test('unified decks resolve with /doc/t<id> across origin and attached threads', () => {
   I.setAppLanguage('fr');
   const [origin] = R.splitRefs('[[doc:635/1729]]', RAW_REFS, NOW);
-  assert.equal(origin.text, 'document « Unified spec » dans « Odea links: titles and full thread… »');
+  assert.equal(origin.text, 'document « Unified spec » dans « Odea links: titles and full thread-… »');
   assert.equal(origin.ref.path, '/threads/635/doc/t1729');
 
   const [attached] = R.splitRefs('[[doc:400/1729]]', RAW_REFS, NOW);
@@ -108,7 +108,7 @@ test('explicit syntax: custom label, legacy bare form, case-insensitive', () => 
 
   // Legacy bare explicit form still resolves for history.
   const [legacy] = R.splitRefs('[[MSG:150705]]', RAW_REFS, NOW);
-  assert.equal(legacy.text, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-sco… »');
+  assert.equal(legacy.text, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-scop… »');
   assert.equal(legacy.ref.path, '/threads/635#m150705');
 });
 
@@ -154,7 +154,7 @@ test('plain forms are resolved with the same labels', () => {
 
   // Message from another day includes DD/MM HH:MM.
   const [otherDay] = R.splitRefs('msg 5913', RAW_REFS, NOW);
-  assert.equal(otherDay.text, 'message de operator, 05/12 09:07 dans « Odea links: titles and full thread-sco… »');
+  assert.equal(otherDay.text, 'message de operator, 05/12 09:07 dans « Odea links: titles and full thread-scop… »');
 });
 
 test('lookalikes and malformed refs stay plain text', () => {

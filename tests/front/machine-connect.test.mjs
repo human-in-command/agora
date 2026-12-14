@@ -43,7 +43,7 @@ const LINE = '& ([scriptblock]::Create((irm https://odea.example.com/api/v3/inst
 
 test('windowsFile: the line of the server in a batch file, Windows line endings', () => {
   const f = R.windowsFile('box-2', LINE);
-  assert.equal(f.name, 'agora-box-2.cmd');
+  assert.equal(f.name, 'odea-box-2.cmd');
   assert.ok(f.content.includes(`-Command "${LINE}"\r\n`));
   assert.ok(f.content.startsWith('@echo off\r\n'));
   assert.ok(!/[^\r]\n/.test(f.content), 'no bare line feed');

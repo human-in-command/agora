@@ -454,7 +454,7 @@ function sheetSession(s, ctx) {
       title: (s.handoff_codes || []).length
         ? tp('net.prev_sessions_tip', { codes: s.handoff_codes.join(', ') }) : '',
       text: ctx.relayedText(s) })) : null,
-    kv(tp('net.kv_origin'), ui ? (ui.origin && ui.origin.odea ? tp('net.launched_by_agora') : tp('ss.origin_external')) : '…'),
+    kv(tp('net.kv_origin'), ui ? (ui.origin && ui.origin.agora ? tp('net.launched_by_agora') : tp('ss.origin_external')) : '…'),
     ui && ui.last_activity && ui.last_activity.at
       ? kv(SOURCE_LAST[ui.last_activity.source] || tp('net.src_started'), ago(ui.last_activity.at))
       : kv(tp('net.kv_activity'), '…'),

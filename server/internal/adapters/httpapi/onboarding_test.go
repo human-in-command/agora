@@ -181,7 +181,7 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		}
 
 		// 4. Binary download via /downloads/{filename}.
-		dlReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/downloads/agora-windows-amd64.exe", nil)
+		dlReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/downloads/odea-windows-amd64.exe", nil)
 		dlRec := httptest.NewRecorder()
 		handler.ServeHTTP(dlRec, dlReq)
 		if dlRec.Code != http.StatusOK {

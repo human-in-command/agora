@@ -263,7 +263,7 @@ func ModelCatalogLines(i *pyjson.Object) []string {
 			g.fallback = true
 		}
 		if agoraDefault != "" && id == agoraDefault {
-			g.odea = true
+			g.agora = true
 		}
 	}
 	// Simple sort by increasing rank (stable insertion).
@@ -283,7 +283,7 @@ func ModelCatalogLines(i *pyjson.Object) []string {
 			l += "-{" + strings.Join(g.efforts, ",") + "}"
 		}
 		var meta []string
-		if g.odea {
+		if g.agora {
 			meta = append(meta, "★ Odea default")
 		} else if g.fallback {
 			meta = append(meta, "tool default")
