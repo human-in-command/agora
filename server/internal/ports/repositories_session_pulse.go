@@ -52,6 +52,9 @@ type PulseOpenSessionRow struct {
 	DeliveryBlocked   *string
 	DeliveryBlockedAt *time.Time
 	Model             *string
+	ToolAccountID     *int64
+	AccountProvider   string
+	AccountLabel      string
 	ContextUsed       *int
 	ContextMax        *int
 	MetricNature      *string

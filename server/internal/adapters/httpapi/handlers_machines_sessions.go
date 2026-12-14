@@ -131,6 +131,9 @@ func buildMachineOpenSessionItem(
 		"started_at":      sr.StartedAt.UTC().Format(time.RFC3339Nano),
 		"last_seen_at":    sr.LastSeenAt.UTC().Format(time.RFC3339Nano),
 		"tool_account_id": sr.ToolAccountID,
+		"provider":        nullableString(sr.AccountProvider),
+		"account_label":   nullableString(sr.AccountLabel),
+		"model":           sr.Model,
 		"shell":           sr.Shell,
 	}
 }

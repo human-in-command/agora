@@ -14,7 +14,10 @@ import (
 // sessions.spawn_action_id instead of scanning actions.result JSONB.
 func (r *OrchestrationRepo) AttachSessionToSpawnAction(ctx context.Context, actionID, sessionID int64) (bool, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	var targetAccountID *int64
+	var (
+		targetAccountID *int64
+		targetInstID    *int64
+	)
 	err := q.QueryRow(ctx, `
 		UPDATE actions
 		SET target_session_id = $2,
@@ -22,8 +25,8 @@ func (r *OrchestrationRepo) AttachSessionToSpawnAction(ctx context.Context, acti
 		WHERE id = $1
 		  AND target_session_id IS NULL
 		  AND (result IS NULL OR (result->>'session_id') IS NULL)
-		RETURNING target_tool_account_id
-	`, actionID, sessionID).Scan(&targetAccountID)
+		RETURNING target_tool_account_id, target_installation_id
+	`, actionID, sessionID).Scan(&targetAccountID, &targetInstID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
@@ -33,9 +36,10 @@ func (r *OrchestrationRepo) AttachSessionToSpawnAction(ctx context.Context, acti
 	if _, err := q.Exec(ctx, `
 		UPDATE sessions
 		SET spawn_action_id = $2,
-		    tool_account_id = COALESCE(tool_account_id, $3)
+		    tool_account_id = COALESCE($3, tool_account_id),
+		    installation_id = COALESCE($4, installation_id)
 		WHERE id = $1
-	`, sessionID, actionID, targetAccountID); err != nil {
+	`, sessionID, actionID, targetAccountID, targetInstID); err != nil {
 		return false, fmt.Errorf("record spawn action %d on session %d: %w", actionID, sessionID, err)
 	}
 	return true, nil

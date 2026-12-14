@@ -20,7 +20,7 @@ func (r *SessionRepo) ListUISessions(ctx context.Context, ownerUserID int64) ([]
 		       COALESCE(NULLIF(a.repo, ''), 'aucun'),
 		       COALESCE(s.cwd, ''),
 		       s.started_at, s.ended_at, s.end_reason, s.last_seen_at,
-		       s.model, s.reasoning, s.delivery_blocked,
+		       s.model, s.reasoning, s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, ''), s.delivery_blocked,
 		       s.auto_successor_excluded, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
 		       s.capabilities,
 		       (SELECT i.capabilities FROM installations i
@@ -30,6 +30,7 @@ func (r *SessionRepo) ListUISessions(ctx context.Context, ownerUserID int64) ([]
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
 		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
 		LEFT JOIN session_metrics sm ON sm.session_id = s.id
 		LEFT JOIN LATERAL (
@@ -55,7 +56,7 @@ func (r *SessionRepo) ListUISessions(ctx context.Context, ownerUserID int64) ([]
 			&sr.ID, &sr.AgentID, &sr.MachineID, &sr.Code, &sr.Role, &sr.Agent, &sr.Handle, &sr.Machine, &sr.AgentType, &sr.Repo,
 			&sr.CWD,
 			&sr.StartedAt, &sr.EndedAt, &sr.EndReason, &sr.LastSeenAt,
-			&sr.Model, &sr.Reasoning, &sr.DelivBlocked,
+			&sr.Model, &sr.Reasoning, &sr.ToolAccountID, &sr.AccountProvider, &sr.AccountLabel, &sr.DelivBlocked,
 			&sr.AutoExcl, &sr.Deliverer, &sr.HeartbeatAt, &sr.Caps, &sr.InstCaps,
 			&sr.CtxUsed, &sr.CtxMax, &sr.MNature, &sr.MState, &sr.MReason, &sr.MMeasuredAt, &sr.MMeasuredFor,
 			&sr.HandoffID, &sr.HandoffState, &sr.HandoffHasNote, &sr.HandoffTrigger, &sr.HandoffReason,

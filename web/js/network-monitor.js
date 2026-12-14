@@ -14,6 +14,7 @@ import {
   fmtHM, h, lifeAgeS, now, doSessionName, parse, textPresence,
 } from './core.js';
 import { t as tr } from './i18n.js';
+import { formatAgentAddress } from './agent-address-pure.js';
 import { networkWakeupPictogram } from './wakeups-display.js';
 import { dateOrTime } from './wakeups-display-pure.js';
 import {
@@ -110,7 +111,7 @@ function filteredMonitor(w, sessions, armed, ctx) {
     const thread = whole ? mainThread(w.threads || [], { code: s.code })
       : mainThread(armed, { code: s.code }) || armed.find((t) => seatedCodes([t]).has(s.code));
     return h('button', { class: 'mo-who', type: 'button', onclick: () => ctx.openOvSessionSheet(s.session_id),
-      title: sessionAddress(s), style: `--sess:${agentColor(s)};--part:0` },
+      title: formatAgentAddress(s, { shortModel: false }) || sessionAddress(s), style: `--sess:${agentColor(s)};--part:0` },
     h('span', { class: 'mo-ring', 'aria-hidden': 'true' }, h('span', { text: initials(doSessionName(s)) })),
     h('span', { class: 'mo-t' }, h('b', { text: doSessionName(s) }),
       h('small', { text: thread ? thread.subject : s.machine || '' })),
@@ -132,7 +133,7 @@ function unreachableMonitor(w, ctx) {
   return h('section', { class: 'mo-sec mo-inj', id: 'mo-injoignables' },
     h('h2', { class: 'mo-kicker', text: tp('net.mon_unreach', { n: list.length }) }),
     seenOnes.map((s) => h('button', { class: 'mo-who', type: 'button', onclick: () => ctx.openOvSessionSheet(s.session_id),
-      title: `${sessionAddress(s)} — ${SESSION_STATE.injoignable}` + (textPresence(s) ? `\n${textPresence(s)}` : ''),
+      title: `${formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)} — ${SESSION_STATE.injoignable}` + (textPresence(s) ? `\n${textPresence(s)}` : ''),
       style: `--sess:${agentColor(s)};--part:0` },
     h('span', { class: 'mo-ring', 'aria-hidden': 'true' }, h('span', { text: initials(doSessionName(s)) })),
     h('span', { class: 'mo-t' }, h('b', { text: doSessionName(s) }),
@@ -199,7 +200,7 @@ function whoMonitor(w, ctx) {
       recents: s.recent || 0, messages: s.messages || 0, derniere: lastSlice(seriesEntry),
       sous: threadOf({ code: s.code }) || textPresence(s) || s.machine || '',
       etat: s.state === 'ended' ? tp('ss.fin_ended') : SESSION_STATE[state],
-      titre: `${sessionAddress(s)} — ${SESSION_STATE[state]}` + (textPresence(s) ? `\n${textPresence(s)}` : ''),
+      titre: `${formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)} — ${SESSION_STATE[state]}` + (textPresence(s) ? `\n${textPresence(s)}` : ''),
       ouvrir: () => ctx.openOvSessionSheet(s.session_id) });
   }
   const totalCount = (w.sessions || []).length + (w.humans || []).length;

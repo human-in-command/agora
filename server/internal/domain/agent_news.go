@@ -34,6 +34,7 @@ var agentNews = []AgentNews{
 	{13, "agora spawn and agora handoff: the first intelligence tier is now --level basic instead of --level fast (newer connector for the CLI; the scale is basic, standard, advanced, expert, max)."},
 	{14, "agora spawn and agora handoff: a Kilo Gateway free account on a machine (newer connector) now serves OpenCode at --level basic and standard, with only its :free models and free auto-router; a paid kilo/… model is refused. A free account is never ZDR."},
 	{15, "agora spawn and agora handoff: a Requesty free account (newer connector) serves OpenCode at --level basic only, with only its zero-cost whitelist models; any other requesty/… model is refused. A limit of concurrent requests is a wait (retry_at), not a failure. Kilo free models are basic only too."},
+	{16, "agora spawn: naming --model now requires --tool (no more guessing the tool from the model). If that tool does not offer the model on the target machine, Agora refuses with the tool's available models. Launching by --level alone is unchanged."},
 }
 
 // AgentNewsCatalog returns a copy of every announcement, oldest first.

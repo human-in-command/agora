@@ -14,6 +14,7 @@ type LaunchOfferEntry struct {
 	Installation    domain.Installation
 	Version         *string
 	AccountProvider string
+	AccountLabel    string
 }
 
 // LaunchOffersSnapshot aggregates inventory choices, suspended providers, and
@@ -50,13 +51,25 @@ func (s *UIService) GetLaunchOffersSnapshot(ctx context.Context, userID int64) (
 	shared := domain.ShareSubscriptionModels(insts)
 	offers := make([]LaunchOfferEntry, 0, len(shared))
 	for i, inst := range shared {
-		if isProviderSuspended(suspended, rows[i].AccountProvider, inst.Tool) {
+		if len(inst.Accounts) > 0 {
+			active := make([]domain.InstallationAccount, 0, len(inst.Accounts))
+			for _, ia := range inst.Accounts {
+				if !suspended[domain.NormalizeProviderKey(ia.Provider)] {
+					active = append(active, ia)
+				}
+			}
+			if len(active) == 0 {
+				continue
+			}
+			inst.Accounts = active
+		} else if isProviderSuspended(suspended, rows[i].AccountProvider, inst.Tool) {
 			continue
 		}
 		offers = append(offers, LaunchOfferEntry{
 			Installation:    inst,
 			Version:         rows[i].Version,
 			AccountProvider: rows[i].AccountProvider,
+			AccountLabel:    rows[i].AccountLabel,
 		})
 	}
 

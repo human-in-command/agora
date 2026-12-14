@@ -913,10 +913,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			continue
 		}
 		tool := inferSessionTool(sess.Adapter, sess.AgentType)
-		prov := domain.ToolInstallationsProviderOnMachine(tool, sess.MachineID, installations, accounts)
-		if prov == "" {
-			prov = domain.ProviderOfTool(tool)
-		}
+		prov := resolveSessionCreditProvider(sess, tool, installations, accounts, accountByID)
 		if prov == "" {
 			continue
 		}
@@ -967,10 +964,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	var blocked []blockedSession
 	for _, sess := range sessions {
 		tool := inferSessionTool(sess.Adapter, sess.AgentType)
-		prov := domain.ToolInstallationsProviderOnMachine(tool, sess.MachineID, installations, accounts)
-		if prov == "" {
-			prov = domain.ProviderOfTool(tool)
-		}
+		prov := resolveSessionCreditProvider(sess, tool, installations, accounts, accountByID)
 		if prov == "" {
 			continue
 		}
@@ -1231,8 +1225,13 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				handoffID = created.ID
 			}
 			paramsMap["handoff_id"] = handoffID
+			resolvedAcc := resolveFailoverTargetAccount(*targetInst, target, accounts, quotas, activeByAccount, now)
+			if resolvedAcc.Suspended != nil || resolvedAcc.OutOfCatalog != nil {
+				return domain.ErrConflict
+			}
+			targetAccountID := resolvedAcc.AccountID
+			populateActionAccountParams(paramsMap, targetAccountID, resolvedAcc.Provider, accounts)
 			params, _ := json.Marshal(paramsMap)
-			targetAccountID := resolveTargetAccountID(*targetInst, target.Account, accounts)
 			var txErr error
 			act, txErr = s.repo.CreateWorkerAction(txCtx, domain.Action{
 				Type:                 domain.ActionTypeSessionSpawn,

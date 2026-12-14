@@ -338,8 +338,11 @@ func accumulateUsageSessions(
 
 		acc.sessionsOut = append(acc.sessionsOut, map[string]any{
 			"id":              r.ID,
+			"code":            nullableString(r.Code),
 			"role":            nullableString(r.Role),
 			"agent":           r.Agent,
+			"agent_type":      r.AgentType,
+			"tool":            r.AgentType,
 			"machine":         r.Machine,
 			"repository":      r.Repo,
 			"spaces":          nonNilStrings(sessionSpaces[r.ID].Keys),
@@ -351,6 +354,7 @@ func accumulateUsageSessions(
 			"engine":          eng,
 			"tool_account_id": r.ToolAccountID,
 			"provider":        provider,
+			"account_label":   nullableString(r.AccountLabel),
 			"billing_tier":    nullableString(r.BillingTier),
 			"quota_share_pct": quotaShareVal,
 			"messages":        msgCounts.InWindow,

@@ -161,11 +161,13 @@ func (r *SessionRepo) ListPulseOpenSessions(ctx context.Context, agentIDs []int6
 		       s.started_at, s.last_seen_at,
 		       s.wake_mode, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
 		       s.pid, s.cwd, s.delivery_blocked, s.delivery_blocked_at, s.model,
+		       s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, ''),
 		       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
 		       hh.state IS NOT NULL AS hibernated, COALESCE(hh.state, '') AS handoff_state
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
 		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
 		LEFT JOIN session_metrics sm ON sm.session_id = s.id
 		LEFT JOIN LATERAL (
@@ -216,6 +218,7 @@ func (r *SessionRepo) ListPulseOpenSessions(ctx context.Context, agentIDs []int6
 			&row.StartedAt, &row.LastSeenAt,
 			&row.WakeMode, &row.Deliverer, &row.HeartbeatAt,
 			&row.PID, &row.CWD, &row.DeliveryBlocked, &row.DeliveryBlockedAt, &row.Model,
+			&row.ToolAccountID, &row.AccountProvider, &row.AccountLabel,
 			&row.ContextUsed, &row.ContextMax, &row.MetricNature, &row.MetricState,
 			&row.MetricReason, &row.MetricMeasuredAt, &row.MetricMeasuredFor,
 			&row.Hibernated, &row.HandoffState,

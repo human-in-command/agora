@@ -8,6 +8,7 @@
 
 import { tn, tp } from './i18n-pure.js';
 import { ago, modelBadge, h, doSessionName, svgIcon, viewText } from './core.js';
+import { formatAgentAddress } from './agent-address-pure.js';
 import { threadAAddStrip, terminateStrip, menuButton, endEffect, openThreadWith } from './session-actions.js';
 import { blockedText } from './core-pure.js';
 import { activityOf, activitySession } from './activity.js';
@@ -75,7 +76,8 @@ export function createSessionCards(ctx) {
     return h('div', { class: 'ss-col-l' },
       visible.map(({ s, raison: cause }) => card(s, {
         under: [h('b', { class: cause === 'injoignable' ? 'ss-cause w' : 'ss-cause', text: CAUSE[cause] }),
-          ctx.getManyMachines() ? s.machine || tp('ss.no_host') : null,
+          formatAgentAddress(s, { includeMachine: ctx.getManyMachines(), includeModel: false, includeId: false })
+            || (ctx.getManyMachines() ? s.machine || tp('ss.no_host') : null),
           // "seen" = the last sign of life, as in Network.
           cause === 'injoignable' ? blockedText(s) || viewText(s) : null],
         end: oneEnd(s),
@@ -100,7 +102,8 @@ export function createSessionCards(ctx) {
         figure: tokens && tokens !== '—' ? h('span', { class: 'ss-tokens', title: tokensTitle(a), text: tokens }) : null,
         under: [repo(s),
           thread ? h('a', { href: `/threads/${thread.id}`, title: `#${thread.id} ${thread.subject}`, text: thread.subject || tp('ss.thread_n', { id: thread.id }) }) : null,
-          shortTool(s.tool || s.agent_type || (a && a.tool))],
+          formatAgentAddress(s, { includeMachine: ctx.getManyMachines(), includeModel: false, includeId: false })
+            || shortTool(s.tool || s.agent_type || (a && a.tool))],
         state: workState(s),
       });
     }));
@@ -132,7 +135,10 @@ export function createSessionCards(ctx) {
     for (const { depot: d, s } of visible) {
       if (!byContext && d !== current) { out.push(h('div', { class: 'ss-repo-t', text: d || tp('ss.no_repo') })); current = d; }
       const act = s.last_activity || {};
-      out.push(card(s, { under: [byContext ? repo(s) : null, ctx.getManyMachines() ? s.machine : null, act.at ? ago(act.at) : '—'] }));
+      out.push(card(s, { under: [byContext ? repo(s) : null,
+        formatAgentAddress(s, { includeMachine: ctx.getManyMachines(), includeModel: false, includeId: false })
+          || (ctx.getManyMachines() ? s.machine : null),
+        act.at ? ago(act.at) : '—'] }));
     }
     return h('div', { class: 'ss-col-l' }, out, othersMore('veille', remainder));
   }

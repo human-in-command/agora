@@ -13,12 +13,10 @@
 import { tp } from './i18n-pure.js';
 import { api, appendAll, clear, h } from './core.js';
 import { lengthWarning } from './composer.js';
-import {
-  chosenModelLabel, completeDraft, connectedMachines, defaultToolChoice, effortField,
-  extractModelEffort, folderApproval, initialModel, machineForRepo, machineForTool,
-  machineRepos, modelCatalog, modelDescriptionSummary, offeredTools, orderedRepos,
-  regroupModelsByBase, toApproveNote, toolOrder, toolQuota,
-} from './machines-pure.js';
+import { chosenModelLabel, completeDraft, connectedMachines, defaultToolChoice, effortField, extractModelEffort,
+  folderApproval, initialModel, machineForRepo, machineForTool, machineRepos, modelCatalog, modelDescriptionSummary,
+  offeredTools, orderedRepos, regroupModelsByBase, toApproveNote, toolOrder, toolQuota } from './machines-pure.js';
+import { formatLaunchAddress, offerModelSubscription } from './agent-address-pure.js';
 import { modelSelectionAccountSummary, modelSelectionRoleCards, modelSelectionRoleName } from './model-selection-pure.js';
 import { fold } from './participant-picker-models.js';
 
@@ -252,9 +250,12 @@ export function createLaunch(ctx) {
       const on = o === draft.outil && !off;
       const offer = ctx.offers.find((x) => x.tool === o && (!draft.machine || x.machine === draft.machine)) || {};
       const cat = modelCatalog(offer.models || []);
-      const modTxt = on && draft.modele
+      const effModel = on && draft.modele ? draft.modele : initialModel(offer);
+      const baseModTxt = on && draft.modele
         ? chosenModelLabel(cat, draft.modele, offer.agora_model)
         : chosenModelLabel(cat, initialModel(offer), offer.agora_model).replace(/^Défaut de l’outil\s*·\s*/, '');
+      const subTxt = (offer.accounts || []).length > 1 ? offerModelSubscription(offer, effModel) : '';
+      const modTxt = subTxt ? `${subTxt} · ${baseModTxt}` : baseModTxt;
       const q = toolQuota(ctx.quotasAccounts, o, draft.machine);
       toolsGrid.appendChild(h('button', {
         type: 'button', role: 'option', 'aria-selected': on ? 'true' : 'false',
@@ -387,7 +388,8 @@ export function createLaunch(ctx) {
     const d = draft.dossier || detailOf(o).find((x) => x.name === draft.depot);
     const placePath = d && (draft.dossier ? d.chemin : d.path);
     const or = placePath ? ` (${placePath})` : '';
-    note.textContent = tp('cp.will_run', { machine: o.machine, ou: or, role: ctx.draftAutoRole(draft) });
+    const quad = formatLaunchAddress(o, draft.modele || initialModel(o));
+    note.textContent = [tp('cp.will_run', { machine: o.machine, ou: or, role: ctx.draftAutoRole(draft) }), quad].filter(Boolean).join(' — ');
     if (d && aApproveDraft()) note.appendChild(h('div', { class: 'cp-note-repo', text: toApproveNote() }));
   }
 

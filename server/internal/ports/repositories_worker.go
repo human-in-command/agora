@@ -83,6 +83,7 @@ type WorkerCreditSession struct {
 	Code             string
 	Role             string
 	Adapter          string
+	ToolAccountID    *int64
 	Model            string
 	Reasoning        string
 	Repo             string

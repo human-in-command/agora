@@ -263,6 +263,10 @@ func (r *lot1aOrchRepo) ListInstallationAccountsByInstallationIDs(context.Contex
 	return nil, nil
 }
 
+func (r *lot1aOrchRepo) ListOpenSessionsForArbitration(context.Context, int64) ([]domain.ArbitrationSession, error) {
+	return nil, nil
+}
+
 func (r *lot1aOrchRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
 	return nil, nil
 }
@@ -632,6 +636,10 @@ func (r *stubOrchRepo) SyncInstallationAccounts(context.Context, int64, []domain
 }
 
 func (r *stubOrchRepo) ListInstallationAccountsByInstallationIDs(context.Context, []int64) (map[int64][]domain.InstallationAccount, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) ListOpenSessionsForArbitration(context.Context, int64) ([]domain.ArbitrationSession, error) {
 	return nil, nil
 }
 

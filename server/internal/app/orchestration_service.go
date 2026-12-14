@@ -524,6 +524,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		return LaunchSessionResult{}, ref
 	}
 	rawTool := strings.TrimSpace(in.Tool)
+	if strings.EqualFold(rawTool, "auto") {
+		rawTool = ""
+	}
 	normalizedTool := domain.NormalizeToolAlias(rawTool)
 	chosenTool := normalizedTool
 	chosenModel := strings.TrimSpace(in.Model)
@@ -624,6 +627,9 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 	if ref := domain.CheckLevelWithoutExplicitChoice(in.Level, rawTool, chosenModel); ref != nil {
 		return refuse(ref)
 	}
+	if ref := domain.CheckModelRequiresTool(rawTool, chosenModel); ref != nil {
+		return refuse(ref)
+	}
 	// An agent's pre-flight: a plain 409 before anything is created or posted.
 	if ref := domain.CheckSpawnChoice(actor, in.AvailabilityID != nil && *in.AvailabilityID > 0,
 		in.Level, rawTool, chosenModel, in.Reasoning, in.Because, in.ApprovedBy); ref != nil {
@@ -717,7 +723,6 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		chosenTool = matched.Tool
 		id := matched.ID
 		targetInstID = &id
-		targetAccountID = matched.ToolAccountID
 	}
 
 	// Pre-resolve target repository/folder and ZDR requirement before
@@ -745,47 +750,6 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			fmt.Sprintf("Confirm at least one installed tool on %s in the Machines view.", mach.Name),
 			apiv3.FieldProblem{Name: "tool", Problem: "no confirmed tool available on target machine"},
 		))
-	}
-
-	// When a model is specified without a tool, match it against declared
-	// installation catalogs first (and then the tool the grid lists it under) so we
-	// never pair a model with an unrelated tool.
-	if chosenTool == "" && chosenModel != "" && len(availableInstallations) > 0 {
-		matchedInst, resolvedID := matchInstallationByModel(chosenModel, usableInstallations)
-		if matchedInst == nil {
-			// The model is only served by a subscription this project may not run on.
-			if inst, _ := matchInstallationByModel(chosenModel, unsuspendedInstallations); inst != nil {
-				if ref := domain.CheckProjectTool(project, inst.Tool, unsuspendedInstallations, ownerAccounts); ref != nil {
-					return refuse(ref)
-				}
-				if ref := domain.CheckProjectModel(project, inst.Tool, chosenModel, unsuspendedInstallations, ownerAccounts); ref != nil {
-					return refuse(ref)
-				}
-			}
-			// The model is only served by a suspended account: refuse rather than
-			// report it as unknown.
-			if inst, _ := matchInstallationByModel(chosenModel, availableInstallations); inst != nil {
-				if ref := domain.CheckInstallationNotSuspended(*inst, ownerAccounts); ref != nil {
-					return refuse(ref)
-				}
-			}
-		}
-		if matchedInst != nil {
-			chosenTool = matchedInst.Tool
-			id := matchedInst.ID
-			targetInstID = &id
-			targetAccountID = matchedInst.ToolAccountID
-			if resolvedID != "" {
-				chosenModel = resolvedID
-			}
-		} else if anyInstallationDeclaresModels(availableInstallations) {
-			return refuse(domain.InvalidInput(
-				apiv3.CodeInvalidField,
-				fmt.Sprintf("model %s is not in any available tool catalog on machine %s", chosenModel, mach.Name),
-				fmt.Sprintf("Choose a model declared by an available tool on %s, or omit 'model' for automatic selection.", mach.Name),
-				apiv3.FieldProblem{Name: "model", Problem: "not in any tool catalog"},
-			))
-		}
 	}
 
 	// An explicit effort wins over the one the arbitrated model asks for.
@@ -831,13 +795,8 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			if chosenTool != "" && strings.EqualFold(inst.Tool, chosenTool) {
 				id := inst.ID
 				targetInstID = &id
-				targetAccountID = resolveTargetAccountID(inst, chosenProvider, ownerAccounts)
 				break
 			}
-		}
-	} else if chosenProvider != "" {
-		if targetInst := findInstallationByIDOrTool(availableInstallations, targetInstID, chosenTool); targetInst != nil {
-			targetAccountID = resolveTargetAccountID(*targetInst, chosenProvider, ownerAccounts)
 		}
 	}
 	if targetInstID == nil && len(usableInstallations) > 0 && chosenTool == "" {
@@ -855,7 +814,6 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		}
 		id := usableInstallations[pickIdx].ID
 		targetInstID = &id
-		targetAccountID = usableInstallations[pickIdx].ToolAccountID
 		chosenTool = usableInstallations[pickIdx].Tool
 	}
 	// Final word on the resolved tool, whichever path chose it (explicit, by model,
@@ -903,9 +861,6 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		chosenModel = choice.Model.ID
 		if p := strings.ToLower(strings.TrimSpace(choice.Model.Account)); p != "" {
 			chosenProvider = p
-			if targetInst := findInstallationByIDOrTool(availableInstallations, targetInstID, chosenTool); targetInst != nil {
-				targetAccountID = resolveTargetAccountID(*targetInst, chosenProvider, ownerAccounts)
-			}
 		}
 		if choice.Unavailable != "" {
 			levelReason = choice.Unavailable
@@ -927,9 +882,6 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			chosenModel = choice.Model.ID
 			if p := strings.ToLower(strings.TrimSpace(choice.Model.Account)); p != "" {
 				chosenProvider = p
-				if targetInst := findInstallationByIDOrTool(availableInstallations, targetInstID, chosenTool); targetInst != nil {
-					targetAccountID = resolveTargetAccountID(*targetInst, chosenProvider, ownerAccounts)
-				}
 			}
 			if chosenEffort == "" {
 				chosenEffort = choice.Model.Effort
@@ -940,25 +892,24 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		}
 	}
 
-	// Deterministic pre-flight catalog check: when the target installation
-	// declared a non-empty model catalog, refuse any model outside it before
-	// queuing the spawn action.
-	if chosenModel != "" {
-		if targetInst := findInstallationByIDOrTool(availableInstallations, targetInstID, chosenTool); targetInst != nil {
-			if declared := buildDeclaredModelMap(targetInst.Capabilities); len(declared) > 0 {
-				resolvedID, ok := matchDeclaredModel(declared, chosenModel)
-				if !ok {
-					return refuse(domain.InvalidInput(
-						apiv3.CodeInvalidField,
-						fmt.Sprintf("model %s is not in tool %s catalog on machine %s", chosenModel, chosenTool, mach.Name),
-						fmt.Sprintf("Choose a model declared by %s on %s, or omit 'model' for automatic selection.", chosenTool, mach.Name),
-						apiv3.FieldProblem{Name: "model", Problem: "not in tool catalog"},
-					))
-				}
-				chosenModel = resolvedID
-			}
-		}
+	// Deterministic pre-flight quadruplet check: verify the chosen model is in
+	// the target tool's declared catalog on this machine (listing available
+	// models on refusal) and resolve the account from the installation's model
+	// lists, never from the tool's default account.
+	quad, err := s.resolveLaunchQuadruplet(
+		ctx, ownerUserID, mach.Name, availableInstallations, targetInstID,
+		chosenTool, chosenModel, chosenProvider, ownerAccounts,
+	)
+	if err != nil {
+		return LaunchSessionResult{}, err
 	}
+	if quad.Refusal != nil {
+		return refuse(quad.Refusal)
+	}
+	targetInstID = quad.InstID
+	targetAccountID = quad.AccountID
+	chosenModel = quad.Model
+	chosenProvider = quad.Provider
 
 	if ref := domain.CheckProjectModel(project, chosenTool, chosenModel, availableInstallations, ownerAccounts); ref != nil {
 		return refuse(ref)
@@ -1168,32 +1119,7 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 			"cwd":         resolvedCWD,
 			"folder":      resolvedCWD,
 		}
-		var resolvedAccount *domain.ToolAccount
-		if targetAccountID != nil && *targetAccountID > 0 {
-			for i := range ownerAccounts {
-				if ownerAccounts[i].ID == *targetAccountID {
-					resolvedAccount = &ownerAccounts[i]
-					break
-				}
-			}
-		}
-		if chosenProvider == "" && resolvedAccount != nil {
-			chosenProvider = strings.ToLower(strings.TrimSpace(resolvedAccount.Provider))
-		}
-		if chosenProvider != "" {
-			paramsMap["provider"] = chosenProvider
-		}
-		if targetAccountID != nil && *targetAccountID > 0 {
-			paramsMap["tool_account_id"] = *targetAccountID
-		}
-		if resolvedAccount != nil {
-			if k := strings.TrimSpace(resolvedAccount.Key); k != "" {
-				paramsMap["account_key"] = k
-			}
-			if t := strings.TrimSpace(resolvedAccount.Type); t != "" {
-				paramsMap["account_type"] = t
-			}
-		}
+		populateActionAccountParams(paramsMap, targetAccountID, chosenProvider, ownerAccounts)
 		if newThreadSubject != "" {
 			paramsMap["thread_subject"] = newThreadSubject
 		}
@@ -3867,15 +3793,6 @@ func matchDeclaredModel(declared map[string]string, modelID string) (string, boo
 	return "", false
 }
 
-func anyInstallationDeclaresModels(installations []domain.Installation) bool {
-	for _, inst := range installations {
-		if len(extractDeclaredModelIDs(inst.Capabilities)) > 0 {
-			return true
-		}
-	}
-	return false
-}
-
 func findInstallationByIDOrTool(installations []domain.Installation, targetInstID *int64, tool string) *domain.Installation {
 	if targetInstID != nil {
 		for i := range installations {
@@ -3896,79 +3813,8 @@ func findInstallationByIDOrTool(installations []domain.Installation, targetInstI
 	return nil
 }
 
-// matchInstallationByModel finds the installation in available that offers
-// modelID, checking declared installation catalogs first and falling back to
-// the grid when no declared catalog matched.
-func matchInstallationByModel(modelID string, available []domain.Installation) (*domain.Installation, string) {
-	if strings.TrimSpace(modelID) == "" || len(available) == 0 {
-		return nil, ""
-	}
-	for i := range available {
-		declared := buildDeclaredModelMap(available[i].Capabilities)
-		if resolved, ok := matchDeclaredModel(declared, modelID); ok {
-			return &available[i], resolved
-		}
-	}
-
-	// 2. The tool the grid lists the model under, when no declared catalog matched.
-	if tool := domain.ToolOfModel(modelID); tool != "" {
-		if matched := matchInstalledTool(tool, tool, available); matched != nil {
-			return matched, modelID
-		}
-	}
-	return nil, ""
-}
-
 func extractDeclaredModelIDsFromArray(rawArray []byte) []string {
-	if len(rawArray) == 0 {
-		return nil
-	}
-	var list []json.RawMessage
-	if json.Unmarshal(rawArray, &list) != nil || len(list) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(list))
-	for _, raw := range list {
-		var s string
-		if json.Unmarshal(raw, &s) == nil {
-			if id := strings.TrimSpace(s); id != "" {
-				out = append(out, id)
-			}
-			continue
-		}
-		var obj struct {
-			ID string `json:"id"`
-		}
-		if json.Unmarshal(raw, &obj) == nil {
-			if id := strings.TrimSpace(obj.ID); id != "" {
-				out = append(out, id)
-			}
-		}
-	}
-	return out
-}
-
-func resolveTargetAccountID(inst domain.Installation, provider string, accounts []domain.ToolAccount) *int64 {
-	prov := strings.ToLower(strings.TrimSpace(provider))
-	if prov != "" {
-		accByID := make(map[int64]domain.ToolAccount, len(accounts))
-		for _, a := range accounts {
-			accByID[a.ID] = a
-		}
-		for _, ia := range inst.Accounts {
-			if a, ok := accByID[ia.ToolAccountID]; ok && strings.EqualFold(strings.TrimSpace(a.Provider), prov) {
-				id := a.ID
-				return &id
-			}
-		}
-		for _, a := range accounts {
-			if strings.EqualFold(strings.TrimSpace(a.Provider), prov) {
-				id := a.ID
-				return &id
-			}
-		}
-	}
-	return inst.ToolAccountID
+	return domain.ExtractDeclaredModelIDsFromArray(rawArray)
 }
 
 // buildQuotaAccount gathers the quota windows of a provider by scope, leaving out those

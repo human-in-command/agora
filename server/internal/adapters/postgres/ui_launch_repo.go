@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"agora/server/internal/domain"
 	"agora/server/internal/ports"
 )
 
@@ -68,10 +69,12 @@ func (r *UIRepo) ListSuspendedProviders(ctx context.Context, userID int64) (map[
 }
 
 // ListLaunchInstallations returns active-machine installations and their
-// linked tool-account providers for userID.
+// linked tool-account providers (including multi-account installation_accounts)
+// for userID.
 func (r *UIRepo) ListLaunchInstallations(ctx context.Context, userID int64) ([]ports.LaunchInstallationRow, error) {
 	rows, err := r.q(ctx).Query(ctx, `
-		SELECT m.id, m.name, i.id, i.tool, i.version, i.capabilities, i.measured_at, COALESCE(lower(ta.provider), '')
+		SELECT m.id, m.name, i.id, i.tool, i.version, i.tool_account_id, i.capabilities, i.measured_at,
+		       COALESCE(lower(ta.provider), ''), COALESCE(ta.label, '')
 		FROM installations i
 		JOIN machines m ON m.id = i.machine_id
 		LEFT JOIN tool_accounts ta ON ta.id = i.tool_account_id
@@ -84,6 +87,7 @@ func (r *UIRepo) ListLaunchInstallations(ctx context.Context, userID int64) ([]p
 	defer rows.Close()
 
 	out := make([]ports.LaunchInstallationRow, 0)
+	instIDs := make([]int64, 0)
 	for rows.Next() {
 		var row ports.LaunchInstallationRow
 		if err := rows.Scan(
@@ -92,16 +96,50 @@ func (r *UIRepo) ListLaunchInstallations(ctx context.Context, userID int64) ([]p
 			&row.Installation.ID,
 			&row.Installation.Tool,
 			&row.Version,
+			&row.Installation.ToolAccountID,
 			&row.Installation.Capabilities,
 			&row.Installation.MeasuredAt,
 			&row.AccountProvider,
+			&row.AccountLabel,
 		); err != nil {
 			return nil, fmt.Errorf("scan launch offer: %w", err)
 		}
+		instIDs = append(instIDs, row.Installation.ID)
 		out = append(out, row)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate launch offers: %w", err)
+	}
+	if len(instIDs) == 0 {
+		return out, nil
+	}
+	accRows, err := r.q(ctx).Query(ctx, `
+		SELECT ia.installation_id, ia.tool_account_id, ta.provider, COALESCE(ta.label, ''), ia.is_default, ia.models
+		FROM installation_accounts ia
+		JOIN tool_accounts ta ON ta.id = ia.tool_account_id
+		WHERE ia.installation_id = ANY($1::bigint[])
+		ORDER BY ia.installation_id ASC, ia.is_default DESC, ia.tool_account_id ASC
+	`, instIDs)
+	if err != nil {
+		return nil, fmt.Errorf("query launch installation accounts: %w", err)
+	}
+	defer accRows.Close()
+	byInst := make(map[int64][]domain.InstallationAccount, len(instIDs))
+	for accRows.Next() {
+		var instID int64
+		var ia domain.InstallationAccount
+		if err := accRows.Scan(&instID, &ia.ToolAccountID, &ia.Provider, &ia.Label, &ia.IsDefault, &ia.Models); err != nil {
+			return nil, fmt.Errorf("scan launch installation account: %w", err)
+		}
+		byInst[instID] = append(byInst[instID], ia)
+	}
+	if err := accRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate launch installation accounts: %w", err)
+	}
+	for i := range out {
+		if accs := byInst[out[i].Installation.ID]; len(accs) > 0 {
+			out[i].Installation.Accounts = accs
+		}
 	}
 	return out, nil
 }

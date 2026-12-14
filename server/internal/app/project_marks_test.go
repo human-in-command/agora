@@ -96,7 +96,7 @@ func TestLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 		"nothing asked": {LaunchSessionInput{Repo: "client-folder"}, "claude-sonnet-5-5-medium"},
 		"a level":       {LaunchSessionInput{Repo: "client-folder", Level: "expert"}, "claude-opus-5-5-high"},
 		"the tool":      {LaunchSessionInput{Repo: "client-folder", Tool: "cursor-agent"}, "claude-sonnet-5-5-medium"},
-		"a model":       {LaunchSessionInput{Repo: "client-folder", Model: "claude-sonnet-5-5"}, "claude-sonnet-5-5-medium"},
+		"a model":       {LaunchSessionInput{Repo: "client-folder", Tool: "cursor-agent", Model: "claude-sonnet-5-5"}, "claude-sonnet-5-5-medium"},
 	} {
 		res, err := launch(tc.in)
 		if err != nil || res.ChosenTool != "cursor-agent" || res.ChosenModel != tc.model || res.LevelFallback != nil {
@@ -234,7 +234,6 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 	// automatic and named-tool selection pick the ZDR primary account model.
 	for _, in := range []LaunchSessionInput{
 		{Repo: "client-folder", Tool: "opencode", Model: domain.OpenRouterFreeRouter},
-		{Repo: "client-folder", Model: domain.OpenRouterFreeRouter},
 		{Repo: "client-folder", Tool: "opencode", Model: "auto"},
 	} {
 		_, err := launch(in)
@@ -254,7 +253,6 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 	// named-tool selection never pick OpenRouterFreeRouter despite its lower utilization.
 	for _, in := range []LaunchSessionInput{
 		{Repo: "home-site", Tool: "opencode", Model: domain.OpenRouterFreeRouter},
-		{Repo: "home-site", Model: domain.OpenRouterFreeRouter},
 	} {
 		_, err := launch(in)
 		assertRefusal(t, err, 409, domain.CodeSupervisedRefused)

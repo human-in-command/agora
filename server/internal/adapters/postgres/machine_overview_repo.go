@@ -305,11 +305,12 @@ func (r *MachineRepo) ListMachineOpenSessions(ctx context.Context, machineID int
 	rows, err := q.Query(ctx, `
 		SELECT s.id, s.code, COALESCE(s.role, ''), a.name, a.name || '@' || $2, a.agent_type,
 		       COALESCE(s.adapter, a.agent_type), COALESCE(NULLIF(a.repo, ''), 'aucun'),
-		       s.started_at, s.last_seen_at, s.wake_mode, s.tool_account_id, s.shell, s.model,
+		       s.started_at, s.last_seen_at, s.wake_mode, s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, ''), s.shell, s.model,
 		       s.capabilities, COALESCE(sd.deliverer, s.deliverer), sd.heartbeat_at,
 		       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
+		LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
 		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
 		LEFT JOIN session_metrics sm ON sm.session_id = s.id
 		WHERE a.machine_id = $1 AND s.ended_at IS NULL
@@ -326,7 +327,7 @@ func (r *MachineRepo) ListMachineOpenSessions(ctx context.Context, machineID int
 		if err := rows.Scan(
 			&row.SessionID, &row.Code, &row.Role, &row.AgentName, &row.Handle, &row.AgentType,
 			&row.Adapter, &row.Repo, &row.StartedAt, &row.LastSeenAt, &row.WakeMode,
-			&row.ToolAccountID, &row.Shell, &row.Model, &row.Capabilities, &row.Deliverer,
+			&row.ToolAccountID, &row.AccountProvider, &row.AccountLabel, &row.Shell, &row.Model, &row.Capabilities, &row.Deliverer,
 			&row.HeartbeatAt, &row.ContextUsed, &row.ContextMax, &row.Nature,
 			&row.MetricState, &row.MetricReason, &row.MeasuredAt, &row.MeasuredFor,
 		); err != nil {

@@ -112,15 +112,38 @@ func ToolInstallationsProviderOnMachine(tool string, machineID int64, insts []In
 	return ToolInstallationsProvider(tool, insts, accounts)
 }
 
-// WithoutSuspendedInstallations drops the installations of a suspended provider, so
-// that automatic selection never sees them.
+// WithoutSuspendedInstallations drops installations whose accounts are all
+// suspended, and filters suspended accounts out of multi-account installations,
+// so that automatic selection never sees a suspended subscription.
 func WithoutSuspendedInstallations(insts []Installation, accounts []ToolAccount) []Installation {
 	suspended := SuspendedProviders(accounts)
 	if len(suspended) == 0 {
 		return insts
 	}
+	accProvByID := make(map[int64]string, len(accounts))
+	for _, acc := range accounts {
+		accProvByID[acc.ID] = strings.ToLower(strings.TrimSpace(acc.Provider))
+	}
 	out := make([]Installation, 0, len(insts))
 	for _, inst := range insts {
+		if len(inst.Accounts) > 0 {
+			var kept []InstallationAccount
+			for _, ia := range inst.Accounts {
+				if !suspended[accProvByID[ia.ToolAccountID]] {
+					kept = append(kept, ia)
+				}
+			}
+			if len(kept) == 0 {
+				continue
+			}
+			inst.Accounts = kept
+			if suspended[InstallationProvider(inst, accounts)] {
+				id := kept[0].ToolAccountID
+				inst.ToolAccountID = &id
+			}
+			out = append(out, inst)
+			continue
+		}
 		if suspended[InstallationProvider(inst, accounts)] {
 			continue
 		}
@@ -160,12 +183,34 @@ func CheckToolNotSuspended(tool string, insts []Installation, accounts []ToolAcc
 	if len(suspended) == 0 {
 		return nil
 	}
+	accProvByID := make(map[int64]string, len(accounts))
+	for _, acc := range accounts {
+		accProvByID[acc.ID] = strings.ToLower(strings.TrimSpace(acc.Provider))
+	}
 	matched := false
 	for _, inst := range insts {
 		if !strings.EqualFold(NormalizeToolAlias(inst.Tool), norm) {
 			continue
 		}
 		matched = true
+		if len(inst.Accounts) > 0 {
+			hasActive := false
+			firstSuspendedProv := ""
+			for _, ia := range inst.Accounts {
+				prov := accProvByID[ia.ToolAccountID]
+				if !suspended[prov] {
+					hasActive = true
+					break
+				}
+				if firstSuspendedProv == "" {
+					firstSuspendedProv = prov
+				}
+			}
+			if !hasActive && firstSuspendedProv != "" {
+				return SuspendedRefusal(firstSuspendedProv, inst.Tool)
+			}
+			continue
+		}
 		if prov := InstallationProvider(inst, accounts); suspended[prov] {
 			return SuspendedRefusal(prov, inst.Tool)
 		}

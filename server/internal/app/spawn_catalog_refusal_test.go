@@ -165,7 +165,7 @@ func newSpawnCatalogTestEnv(
 	return svc, orchRepo, bus
 }
 
-func TestLaunchExplicitModelWithoutToolPicksMatchingCatalogTool(t *testing.T) {
+func TestLaunchExplicitModelRequiresToolAndResolvesCatalog(t *testing.T) {
 	installations := []domain.Installation{
 		{
 			ID:           1,
@@ -190,46 +190,57 @@ func TestLaunchExplicitModelWithoutToolPicksMatchingCatalogTool(t *testing.T) {
 	svc, orchRepo, _ := newSpawnCatalogTestEnv(installations, nil, nil)
 	actor := domain.Actor{Kind: domain.ActorOperator, UserID: 1}
 
-	// 1. Explicit string-array model picks claude-code (never gemini).
-	res, err := svc.LaunchSession(context.Background(), actor, LaunchSessionInput{
+	// 0. Naming a model without --tool is refused with 422 invalid_field.
+	_, err := svc.LaunchSession(context.Background(), actor, LaunchSessionInput{
 		Machine: "workstation",
 		Model:   "claude-sonnet-5-5",
 		Role:    "Worker",
 	})
-	if err != nil {
-		t.Fatalf("LaunchSession(claude-sonnet-5-5) failed: %v", err)
+	var ref *domain.Refusal
+	if !errors.As(err, &ref) || ref.HTTPStatus() != http.StatusUnprocessableEntity || ref.Code != apiv3.CodeInvalidField {
+		t.Fatalf("expected 422 invalid_field when model is named without tool, got %v", err)
 	}
-	if res.ChosenTool != "claude-code" {
-		t.Fatalf("ChosenTool = %q, want claude-code", res.ChosenTool)
-	}
-	if res.ChosenModel != "claude-sonnet-5-5" {
-		t.Fatalf("ChosenModel = %q, want claude-sonnet-5-5", res.ChosenModel)
+	if len(orchRepo.createdActions) != 0 {
+		t.Fatalf("expected 0 actions created on missing tool refusal, got %d", len(orchRepo.createdActions))
 	}
 
-	// 2. BareModelID matches prefixed zcode catalog model.
+	// 1. Explicit tool + string-array model resolves cleanly.
+	res, err := svc.LaunchSession(context.Background(), actor, LaunchSessionInput{
+		Machine: "workstation",
+		Tool:    "claude-code",
+		Model:   "claude-sonnet-5-5",
+		Role:    "Worker",
+	})
+	if err != nil {
+		t.Fatalf("LaunchSession(claude-code/claude-sonnet-5-5) failed: %v", err)
+	}
+	if res.ChosenTool != "claude-code" || res.ChosenModel != "claude-sonnet-5-5" {
+		t.Fatalf("got (%q, %q), want (claude-code, claude-sonnet-5-5)", res.ChosenTool, res.ChosenModel)
+	}
+
+	// 2. BareModelID matches prefixed zcode catalog model when tool is named.
 	res2, err := svc.LaunchSession(context.Background(), actor, LaunchSessionInput{
 		Machine: "workstation",
+		Tool:    "zcode",
 		Model:   "glm-5.3",
 		Role:    "Coder",
 	})
 	if err != nil {
-		t.Fatalf("LaunchSession(glm-5.3) failed: %v", err)
+		t.Fatalf("LaunchSession(zcode/glm-5.3) failed: %v", err)
 	}
-	if res2.ChosenTool != "zcode" {
-		t.Fatalf("ChosenTool = %q, want zcode", res2.ChosenTool)
-	}
-	if res2.ChosenModel != "account:zai-plan/GLM-5.3" {
-		t.Fatalf("ChosenModel = %q, want account:zai-plan/GLM-5.3", res2.ChosenModel)
+	if res2.ChosenTool != "zcode" || res2.ChosenModel != "account:zai-plan/GLM-5.3" {
+		t.Fatalf("got (%q, %q), want (zcode, account:zai-plan/GLM-5.3)", res2.ChosenTool, res2.ChosenModel)
 	}
 
-	// 3. Suffix resolution (-medium) matches object-array gemini catalog model.
+	// 3. Suffix resolution (-medium) matches object-array gemini catalog model when tool is named.
 	res3, err := svc.LaunchSession(context.Background(), actor, LaunchSessionInput{
 		Machine: "workstation",
+		Tool:    "gemini",
 		Model:   "gemini-4-neon",
 		Role:    "Analyst",
 	})
 	if err != nil {
-		t.Fatalf("LaunchSession(gemini-4-neon) failed: %v", err)
+		t.Fatalf("LaunchSession(gemini/gemini-4-neon) failed: %v", err)
 	}
 	if res3.ChosenTool != "gemini" || res3.ChosenModel != "gemini-4-neon-medium" {
 		t.Fatalf("got (%q, %q), want (gemini, gemini-4-neon-medium)", res3.ChosenTool, res3.ChosenModel)
@@ -359,6 +370,9 @@ func TestLaunchPreFlightRejectsModelOutsideDeclaredCatalog(t *testing.T) {
 	}
 	if !strings.Contains(ref.Why, "model gpt-6-luna is not in tool codex catalog on machine workstation") {
 		t.Fatalf("unexpected refusal reason: %q", ref.Why)
+	}
+	if !strings.Contains(ref.Why, "gpt-5.3-codex") {
+		t.Fatalf("refusal must list available models, got: %q", ref.Why)
 	}
 	if len(orchRepo.createdActions) != 0 {
 		t.Fatalf("expected 0 actions queued on pre-flight refusal, got %d", len(orchRepo.createdActions))

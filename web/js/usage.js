@@ -12,6 +12,7 @@
 import { tn, tp } from './i18n-pure.js';
 import { formatInteger, formatShortDayTime } from './formats-pure.js';
 import { $, ago, api, afterAction, appendAll, modelBadge, clear, errorBox, h, modelLabel, doSessionName } from './core.js';
+import { formatAgentAddress } from './agent-address-pure.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
 import { apiPriceSplit, assignSlots, baseModel, cacheRewriteBadge, cacheRewriteSignal,
@@ -491,12 +492,16 @@ function investigationRow(s, maxQuota) {
     signalNodes.push(h('span', { class: 'co-rewrite-badge', title: rewrite.tip, text: rewrite.label }));
   }
 
+  const addrFull = formatAgentAddress(s, { shortModel: false });
+  const addrCompact = formatAgentAddress(s, { includeModel: false, includeId: false });
+
   return h('div', { class: `co-inv-row${s.open ? '' : ' fermee'}${hasAnom ? ' has-anom' : ''}`, role: 'row' },
     // 1. Session · Repo · Thread
     h('div', { class: 'co-who' },
-      h('a', { class: 'co-name', href: `/sessions#s${s.id}`, title: name, text: name }),
+      h('a', { class: 'co-name', href: `/sessions#s${s.id}`, title: addrFull || name, text: name }),
       h('span', { class: 'co-who-meta' },
         h('span', { class: 'co-sub', text: s.repository || '—' }),
+        addrCompact ? h('span', { class: 'co-sub', text: addrCompact }) : null,
         s.thread_subject ? h('a', {
           class: 'co-thread-inline', href: `/threads/${s.thread_id}`,
           title: tp('usage.open_thread', { sujet: s.thread_subject }),
@@ -536,7 +541,7 @@ function investigationRow(s, maxQuota) {
       : h('span', { class: 'co-end', title: s.ended_at || null, text: tr('usage.state_ended', { ago: ago(s.ended_at) }) })),
     // 8. Session actions menu
     h('span', { class: 'co-c-menu' },
-      menuButton(doSessionName({ role: s.role, repo: s.repository, agent_type: 'claude-code' }),
+      menuButton(doSessionName({ role: s.role, code: s.code, repo: s.repository, agent_type: s.agent_type || s.tool }),
         () => actionsList({ id: s.id, ended_at: s.open ? null : (s.ended_at || ''), role: s.role }))));
 }
 

@@ -12,6 +12,7 @@
 
 import { localizeServerText, tp } from './i18n-pure.js';
 import { api, clear, h, hasRepo, HUMAN_TYPE, doSessionName, toolName } from './core.js';
+import { formatAgentAddress } from './agent-address-pure.js';
 import { working } from './activity.js';
 import {
   agentName, approvalBody, approvalRequested, filterCards, footerText,
@@ -44,9 +45,11 @@ export function createCatalog(ctx) {
   ctx.zoneSessions = zoneSessions;
   ctx.peopleZone = peopleZone;
 
-  const underOf = (c) => [hasRepo(c.repo) ? c.repo : null,
-    isHumanType(c.agent_type) ? tp('cp.human') : toolName(c.agent_type)].filter(Boolean).join(' · ')
-    || c.machine;
+  const underOf = (c) => {
+    if (isHumanType(c.agent_type)) return [hasRepo(c.repo) ? c.repo : null, tp('cp.human')].filter(Boolean).join(' · ');
+    const addr = formatAgentAddress(c, { includeId: false });
+    return [hasRepo(c.repo) ? c.repo : null, addr || toolName(c.agent_type)].filter(Boolean).join(' · ') || c.machine;
+  };
 
   function rawCards() {
     const scoped = ctx.latest;

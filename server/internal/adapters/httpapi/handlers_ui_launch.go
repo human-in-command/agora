@@ -41,7 +41,7 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 		repos := extractLaunchOfferRepos(caps, confirmedRepos[inst.MachineID], excludedRepos[inst.MachineID])
 		attachLaunchRepoSpaces(repos, idx, inst.MachineID)
 
-		offers = append(offers, map[string]any{
+		offer := map[string]any{
 			"installation_id":    inst.ID,
 			"machine":            inst.MachineName,
 			"tool":               inst.Tool,
@@ -50,7 +50,17 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 			"models":             models,
 			"repositories":       repos,
 			"repository_details": repos,
-		})
+		}
+		if entry.AccountProvider != "" {
+			offer["provider"] = entry.AccountProvider
+		}
+		if entry.AccountLabel != "" {
+			offer["account_label"] = entry.AccountLabel
+		}
+		if accs := buildLaunchOfferAccounts(inst); len(accs) > 0 {
+			offer["accounts"] = accs
+		}
+		offers = append(offers, offer)
 	}
 	return offers, nil
 }
