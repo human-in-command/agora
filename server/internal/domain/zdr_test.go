@@ -214,15 +214,15 @@ func TestLexicalPath(t *testing.T) {
 }
 
 func TestCanTerminateSessionAndIsProcessDead(t *testing.T) {
-	launcherID := int64(50)
+	launchers := []int64{50}
 	// Operator and machine allowed.
-	if !CanTerminateSession(Actor{Kind: ActorOperator, UserID: 1}, 100, 5, nil, &launcherID) {
+	if !CanTerminateSession(Actor{Kind: ActorOperator, UserID: 1}, 100, 5, nil, launchers) {
 		t.Fatal("operator must be allowed to terminate")
 	}
-	if !CanTerminateSession(Actor{Kind: ActorMachine, UserID: 1, MachineID: 5}, 100, 5, nil, &launcherID) {
+	if !CanTerminateSession(Actor{Kind: ActorMachine, UserID: 1, MachineID: 5}, 100, 5, nil, launchers) {
 		t.Fatal("the machine of the session must be allowed to terminate")
 	}
-	if CanTerminateSession(Actor{Kind: ActorMachine, UserID: 1, MachineID: 6}, 100, 5, nil, &launcherID) {
+	if CanTerminateSession(Actor{Kind: ActorMachine, UserID: 1, MachineID: 6}, 100, 5, nil, launchers) {
 		t.Fatal("another machine must NOT be allowed to terminate")
 	}
 	// Self allowed.
@@ -230,19 +230,57 @@ func TestCanTerminateSessionAndIsProcessDead(t *testing.T) {
 		t.Fatal("session must be allowed to terminate itself")
 	}
 	// Launcher allowed.
-	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 50}, 100, 5, []int64{50}, &launcherID) {
+	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 50}, 100, 5, []int64{50}, launchers) {
 		t.Fatal("launcher session must be allowed to terminate spawned session")
 	}
 	// Successor of launcher (via lineage) allowed.
-	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 51}, 100, 5, []int64{51, 50}, &launcherID) {
+	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 51}, 100, 5, []int64{51, 50}, launchers) {
 		t.Fatal("handoff successor of launcher must be allowed to terminate spawned session")
 	}
-	// Unrelated agent session denied.
-	if CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 999}, 100, 5, []int64{999}, &launcherID) {
+	// Launcher allowed on successor of spawned session (target lineage inherited launcher 50).
+	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 50}, 101, 5, []int64{50}, []int64{100, 50}) {
+		t.Fatal("launcher session must be allowed to terminate handoff successor of spawned session")
+	}
+	// Successor of launcher allowed on successor of spawned session.
+	if !CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 51}, 101, 5, []int64{51, 50}, []int64{100, 50}) {
+		t.Fatal("handoff successor of launcher must be allowed to terminate handoff successor of spawned session")
+	}
+	// Unrelated agent session denied even across target handoff lineage.
+	if CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 999}, 101, 5, []int64{999}, []int64{100, 50}) {
 		t.Fatal("unrelated agent session must NOT be allowed to terminate target session")
+	}
+	// Target successor cannot terminate its launcher.
+	if CanTerminateSession(Actor{Kind: ActorSession, UserID: 1, SessionID: 101}, 50, 5, []int64{100, 101}, nil) {
+		t.Fatal("spawned successor must NOT be allowed to terminate its launcher")
 	}
 
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	ended := now.Add(-5 * time.Minute)
+	if got, ok := ResolveActiveLineageSession(100, []SessionLineageMember{
+		{ID: 100, EndedAt: nil},
+		{ID: 101, EndedAt: &ended},
+	}); !ok || got != 100 {
+		t.Fatalf("ResolveActiveLineageSession(origin active) = (%d, %v), want (100, true)", got, ok)
+	}
+	if got, ok := ResolveActiveLineageSession(100, []SessionLineageMember{
+		{ID: 100, EndedAt: &ended},
+		{ID: 101, EndedAt: nil},
+	}); !ok || got != 101 {
+		t.Fatalf("ResolveActiveLineageSession(single handoff) = (%d, %v), want (101, true)", got, ok)
+	}
+	if got, ok := ResolveActiveLineageSession(100, []SessionLineageMember{
+		{ID: 100, EndedAt: &ended},
+		{ID: 101, EndedAt: &ended},
+		{ID: 102, EndedAt: nil},
+	}); !ok || got != 102 {
+		t.Fatalf("ResolveActiveLineageSession(double handoff) = (%d, %v), want (102, true)", got, ok)
+	}
+	if got, ok := ResolveActiveLineageSession(100, []SessionLineageMember{
+		{ID: 100, EndedAt: &ended},
+		{ID: 101, EndedAt: &ended},
+	}); ok || got != 0 {
+		t.Fatalf("ResolveActiveLineageSession(all ended) = (%d, %v), want (0, false)", got, ok)
+	}
 	stale := now.Add(-30 * time.Minute)
 	recent := now.Add(-1 * time.Minute)
 

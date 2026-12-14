@@ -2617,20 +2617,41 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 
 	// Enforce termination authorization (kinds_end / not_launcher):
 	// operators and the session's machine are allowed; agent sessions may only
-	// terminate themselves (or their lineage) or sessions they spawned.
-	var lineage []int64
+	// terminate themselves (or their lineage) or sessions whose handoff lineage
+	// was spawned by their lineage.
+	var actorLineage []int64
+	var launchRequesterSessionIDs []int64
+	if spawnActPtr != nil && spawnActPtr.RequesterSessionID != nil && *spawnActPtr.RequesterSessionID > 0 {
+		launchRequesterSessionIDs = append(launchRequesterSessionIDs, *spawnActPtr.RequesterSessionID)
+	}
 	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
 		if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
 			if lin, linErr := authzRepo.GetSessionLineage(ctx, actor.SessionID); linErr == nil {
-				lineage = lin
+				actorLineage = lin
+			}
+			if targetLineage, tLinErr := authzRepo.GetSessionLineage(ctx, sess.ID); tLinErr == nil {
+				for _, linSID := range targetLineage {
+					if linSID <= 0 || linSID == sess.ID {
+						continue
+					}
+					var linMachID int64
+					var linKey string
+					if s.sessions != nil {
+						if ancSess, ancErr := s.sessions.GetSessionByID(ctx, linSID); ancErr == nil {
+							linMachID = ancSess.MachineID
+							linKey = ancSess.SessionKey
+						}
+					}
+					if ancSpawn, ancErr := s.repo.FindSpawnActionForSession(ctx, linSID, linMachID, linKey); ancErr == nil {
+						if ancSpawn.RequesterSessionID != nil && *ancSpawn.RequesterSessionID > 0 {
+							launchRequesterSessionIDs = append(launchRequesterSessionIDs, *ancSpawn.RequesterSessionID)
+						}
+					}
+				}
 			}
 		}
 	}
-	var launchRequesterSessionID *int64
-	if spawnActPtr != nil {
-		launchRequesterSessionID = spawnActPtr.RequesterSessionID
-	}
-	if !domain.CanTerminateSession(actor, sess.ID, sess.MachineID, lineage, launchRequesterSessionID) {
+	if !domain.CanTerminateSession(actor, sess.ID, sess.MachineID, actorLineage, launchRequesterSessionIDs) {
 		return domain.Action{}, domain.Forbidden(
 			domain.CodeNotLauncher,
 			fmt.Sprintf("Session %d can only be terminated by its owner/operator, by the session that spawned it, or by itself.", sess.ID),
