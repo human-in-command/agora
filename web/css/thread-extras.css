@@ -1,0 +1,148 @@
+/* Compactions, phone audit/touch fixes, session state dots, quote reply, voluntary
+   departure, local-first messages, read-only question options, and desktop thread filter
+   density (extracted from agora.css — Wave 9a). */
+
+.pt-compactions { margin: 6px 0 18px; }
+.pt-compact { border-left: 3px solid var(--warn); }
+.pt-compact-head { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex-wrap: wrap; }
+.pt-compact-name { font-weight: 600; overflow-wrap: anywhere; }
+.pt-compact-line { margin: 8px 0 6px; }
+.pt-compact-actions { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+/* ===== Audit fixes, phone first ===== */
+/* Jump to the participants (and "add…", "spawn…"): like that of documents,
+   useless when the rail is on the right. */
+@media (min-width: 1450px) { .rail-jump { display: none; } }
+/* A thread's header keeps about 340 px for the title: the actions (up to
+   six) wrap on the right rather than crushing it. */
+.thread-head > :first-child { flex: 1 0 min(340px, 50%); min-width: 0; }
+@media (max-width: 899px) {
+  /* Header of a thread: the title keeps the whole width, the actions go
+     below and wrap (Rename and Close were off screen). */
+  .thread-head { flex-wrap: wrap; gap: 10px; }
+  .thread-head > :first-child { flex: 1 1 100%; min-width: 0; }
+  .machine-label { flex-wrap: wrap; }
+  .machine-name { overflow-wrap: anywhere; }
+}
+/* Touch targets: 44 px by finger ("spawn… / add… / remove… / leave",
+   unfoldable lines, options and closing of questions, "with history" box,
+   back to threads). The mouse keeps the desktop density. */
+@media (pointer: coarse) {
+  .ppl-manage, .ppl-quitter { min-height: 44px; display: inline-flex; align-items: center; }
+  .thread-back { min-height: 44px; padding-block: 12px; }
+  .ppl-actions { align-items: center; }
+  /* list-item keeps the triangle; the padding centres a line in 44 px. */
+  details > summary { min-height: 44px; padding-block: 12px; box-sizing: border-box; line-height: 20px; }
+  .ppl-histo { min-height: 44px; }
+  .ppl-histo input { width: 20px; height: 20px; }
+  .ppl-add-sel, .chip, .btn, .btn.small { min-height: 44px; }
+}
+
+/* == four states of a session, one colour each, everywhere == listening
+   (green), busy (periwinkle), unreachable (grey). `.etat`:
+   dot and label; `.lm`: the dot alone (lists, participant pills, counters).
+   The same classes as `etatSession()` in js/noyau.js. */
+.etat { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono); font-size: 12px;
+  white-space: nowrap; color: var(--faint); }
+.etat::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+.etat.ecoute { color: var(--live); } .etat.ecoute::before { background: var(--live); }
+.etat.occupee { color: var(--accent); } .etat.occupee::before { background: var(--accent); }
+.lm.ecoute { background: var(--live); border-color: var(--live); }
+.lm.occupee { background: var(--accent); border-color: var(--accent); }
+.lm.injoignable { background: var(--faint); border-color: var(--faint); }
+.lm.hibernated { background: transparent; border: 2px solid var(--accent-2); box-sizing: border-box; }
+.ppl .lm { width: 8px; height: 8px; }
+.glabel .gl-st.injoignable { background: var(--faint); border-color: var(--faint); }
+.presence td.sess .sess-name { font-weight: 600; }
+.pt-mu-s .etat { margin-left: 6px; font-size: 11px; }
+
+/* Reply on an image, above the thread's writing area. */
+.cmp-answer { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 0 0 6px; padding: 4px 4px 4px 10px; border: 1px solid var(--line);
+  border-left: 3px solid var(--accent); border-radius: 8px; background: var(--panel);
+  font-size: 13px; color: var(--muted); }
+.cmp-answer[hidden] { display: none; }
+.cmp-answer-t { min-width: 0; overflow-wrap: anywhere; }
+.cmp-answer-t strong { color: var(--text); font-weight: 600; }
+/* the quoted passage, on one line; "Reply" near the selection. */
+.cmp-quote { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmp-quote q { color: var(--text); font-style: italic; }
+.cmp-reply-preview { color: var(--faint); }
+.quoted-answer { position: fixed; z-index: 60; box-shadow: 0 2px 8px rgba(var(--shadow-rgb), .25); }
+.quoted-answer[hidden] { display: none; }
+
+/* -- the voluntary departure from a thread, visible
+   ------------------------ */
+/* Not the grey system line: a distinct block in the session's colour
+   (`--sess` / `--sess-clair`, set inline by messages.js; the accent without
+   a known hue), exit icon, the reason in plain words. */
+/* The voluntary departure: in the thread, a pill like the others (no more
+   framed block); the previews ("For You") keep their line — the edge and
+   the icon in the session's colour. */
+.msg-departure-ic { flex: none; display: inline-flex; color: var(--sess, var(--accent)); padding-top: 2px; }
+.msg-departure-who { font-weight: 600; color: var(--sess, var(--accent)); overflow-wrap: anywhere; }
+[data-theme="clair"] .msg-departure-ic, [data-theme="clair"] .msg-departure-who {
+  color: var(--sess-light, var(--sess, var(--accent))); }
+/* In the previews ("For You" card): one line, the reason in plain words. */
+.departure-preview { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; padding: 3px 0 3px 8px;
+  border-left: 2px solid var(--sess, var(--accent)); font-size: 12.5px; color: var(--muted); line-height: 1.45; min-width: 0; }
+.departure-preview .msg-departure-ic { padding-top: 1px; }
+[data-theme="clair"] .departure-preview { border-left-color: var(--sess-light, var(--sess, var(--accent))); }
+.departure-preview .msg-departure-ic svg { width: 14px; height: 14px; }
+.departure-preview-x { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.departure-preview .msg-departure-who { font-weight: 600; }
+/* The confirmation of "Leave this thread": the reason field and its
+   counter. */
+.gs-cause { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 8px; }
+.gs-cause .gs-field { width: 100%; }
+.gs-cause.gs-handoff-choice { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.gs-cause.gs-handoff-choice .gs-field { flex: 1 1 170px; width: auto; min-height: 34px; }
+
+/* local-first message bubble being sent or retrying after an error. */
+.msg.msg-local { opacity: .92; transition: opacity .15s ease; }
+.msg-dlv-local { font: 400 11.5px var(--sans); color: var(--faint); font-style: italic; }
+.msg.msg-local-echec { border-color: var(--bad); }
+.msg-local-err { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px;
+  padding-top: 6px; border-top: 1px dashed var(--line); font-size: 12.5px; color: var(--bad); }
+
+/* Read-only question options (visible to non-targeted humans and in history; hidden when interactive form is mounted). */
+.msg.attend .msg-options-ro { display: none; }
+.msg-options-ro { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+.msg-opt-ro {
+  display: flex; align-items: baseline; gap: 7px;
+  padding: 4px 8px; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--panel-2);
+  font-size: 12.5px; line-height: 1.3; color: var(--muted);
+}
+.msg-opt-ro.reco { border-color: var(--line); }
+.msg-options-ro.answered .msg-opt-ro:not(.chosen) { opacity: 0.55; }
+.msg-opt-ro.chosen {
+  border: 1.5px solid var(--live);
+  background: rgba(var(--live-rgb), 0.14);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.msg-opt-k {
+  flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+  padding: 0 5px; border-radius: 4px; border: 1px solid var(--line);
+}
+.msg-opt-ro.chosen .msg-opt-k {
+  border-color: var(--live);
+  background: var(--live);
+  color: var(--on-accent);
+}
+.msg-opt-t { flex: 1; min-width: 0; }
+.msg-opt-reco {
+  flex: none; font-size: 10.5px; font-weight: 600; white-space: nowrap;
+  padding: 1px 6px; border-radius: 999px;
+  color: var(--accent); background: rgba(var(--accent-rgb), 0.12);
+}
+
+/* Thread list filters on a desktop: the two rows under "New thread" are secondary controls,
+   so they take less height than a main button. Phones keep the full touch height. */
+@media (min-width: 761px) {
+  .thread-side .filters { gap: 5px; margin-bottom: 7px; }
+  .thread-side .filters .chip { min-height: 28px; padding: 0 11px; font-size: 12.5px; }
+  .thread-side .filters.scope { margin-top: 0; }
+}

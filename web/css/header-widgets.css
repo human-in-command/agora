@@ -1,0 +1,182 @@
+/* Lock screen, first-run wizard, header activity/auto-handoff/warm-hibernate/wakeups-pause
+   widgets, and floating Style panel (extracted from agora.css — Wave 9a). */
+
+/* ===== Lock ===== */
+.lock {
+  min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+}
+.lock-box { width: 100%; max-width: 320px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.lock-title { font-family: var(--mono); font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+.lock-login { width: 100%; max-width: 280px; padding: 10px 12px; font: inherit; font-family: var(--mono); text-align: center; color: inherit; background: transparent; border: 1.5px solid var(--faint); border-radius: 8px; }
+.lock-login:focus { outline: none; border-color: var(--accent); }
+/* The code as a text field (16 px: iOS does not zoom on focus). */
+.lock-code { font-size: 16px; letter-spacing: 1px; }
+.lock-msg { min-height: 20px; font-size: 13px; color: var(--muted); text-align: center; }
+.lock-msg.err { color: var(--bad); }
+.lock-go { width: 100%; max-width: 280px; min-height: 44px; }
+/* the passkey above the code; the code stays right below. */
+.lock-passkey { margin-bottom: 2px; }
+
+/* First-run wizard: six fields with example placeholders need more width than the
+   two-field sign-in box, otherwise the examples are cut mid-word. */
+#setup-form.lock-box { max-width: 420px; gap: 14px; }
+#setup-form .lock-login, #setup-form .lock-go { max-width: 400px; }
+#setup-form .lock-login { text-align: left; padding: 11px 14px; }
+#setup-form .lock-title { text-align: center; line-height: 1.5; margin-bottom: 4px; }
+
+/* ===== Activity in the header:
+   "3 working · 1 waiting" as a pill; a click opens the list — who, what
+   they are doing, since when, tokens of the hour. Below 1280 px, the
+   figures and their dots alone (the words on hover, in aria-label). ===== */
+.activite { position: relative; flex: none; }
+.activite[hidden] { display: none; }
+.act-btn { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 99px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font: 12px var(--sans);
+  white-space: nowrap; cursor: pointer; }
+.act-btn:hover, .act-btn[aria-expanded="true"] { border-color: rgba(var(--accent-rgb),.5); color: var(--text); }
+.act-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.act-n { display: inline-flex; align-items: center; gap: 6px; }
+.act-n b { color: var(--text); font-weight: 650; }
+.act-sep { color: var(--faint); }
+.act-pop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 60; width: clamp(300px, 28vw, 440px); max-width: calc(100vw - 24px);
+  padding: 13px 15px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 18px 40px -16px rgba(var(--shadow-rgb),.8); }
+.act-pop[hidden] { display: none; }
+.act-pop-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.act-pop-h b { font-size: 13px; font-weight: 650; color: var(--text); }
+.act-pop-s { font-size: 11px; color: var(--faint); }
+.act-sec + .act-sec { margin-top: 10px; }
+.act-sec-t { margin-bottom: 3px; font: 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+.act-ls { list-style: none; margin: 0; padding: 0; }
+.act-l { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 5px 0; font-size: 12.5px; }
+.act-l-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act-l-t b { font-weight: 600; color: var(--text); }
+.act-l-q { color: var(--faint); }
+.act-l-k { flex: none; font: 11.5px var(--mono); color: var(--muted); cursor: default; }
+.act-empty { padding: 4px 0; font-size: 12.5px; color: var(--faint); }
+.act-all { margin-top: 8px; padding: 4px 0; border: 0; background: none; font: 12.5px var(--sans); color: var(--accent); cursor: pointer; }
+.act-all:hover, .act-all:focus-visible { text-decoration: underline; }
+@media (max-width: 1280px) {
+  .act-n-t { display: none; }
+  .act-btn { gap: 6px; padding: 0 10px; }
+}
+@media (max-width: 899px) {
+  .act-btn { height: 26px; padding: 0 8px; }
+  .act-pop { position: fixed; top: calc(52px + env(safe-area-inset-top)); left: 12px; right: 12px; width: auto; }
+}
+/* without known activity, the pill hides on desktop (as before) and stays
+   on the phone with "0 au travail". On the phone, it has the room to say
+   "au travail" and is 44 px high. */
+.activite.inconnue { display: none; }
+@media (max-width: 640px) {
+  .activite.inconnue { display: block; }
+  .act-btn { height: 44px; padding: 0 14px; gap: 8px; font-size: 13px; }
+  .act-n-t { display: inline; }
+  .act-pop { top: calc(66px + env(safe-area-inset-top)); }
+}
+
+/* ===== Automatic succession in the header: "Relève auto
+   300 k" as a pill, a green dot when running, grey when stopped; a click
+   opens the switch and the threshold. Below 1280 px, "Relève auto" shrinks
+   to the dot and the threshold (the rest in aria-label and title). ===== */
+.auto-handoff { position: relative; flex: none; }
+.auto-handoff[hidden] { display: none; }
+.ra-btn { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 99px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font: 12px var(--sans);
+  white-space: nowrap; cursor: pointer; }
+.ra-btn:hover, .ra-btn[aria-expanded="true"] { border-color: rgba(var(--accent-rgb),.5); color: var(--text); }
+.ra-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ra-btn[data-etat="marche"] b { color: var(--text); font-weight: 650; }
+.ra-btn b { font-weight: 500; }
+.ra-p { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+.ra-p.marche { background: var(--live); box-shadow: 0 0 0 3px rgba(var(--live-rgb),.18); }
+.ra-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: clamp(300px, 24vw, 380px); max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 80px); overflow-y: auto;
+  padding: 13px 15px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel);
+  box-shadow: 0 18px 40px -16px rgba(var(--shadow-rgb),.8); }
+.ra-pop[hidden] { display: none; }
+.ra-pop-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.ra-pop-h b { font-size: 13px; font-weight: 650; color: var(--text); }
+.ra-inter { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none;
+  font: 12.5px var(--sans); color: var(--muted); cursor: pointer; }
+.ra-inter:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 99px; }
+.ra-swipe { position: relative; width: 32px; height: 18px; border-radius: 99px; background: var(--line); transition: background .15s; }
+.ra-swipe::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--panel); box-shadow: 0 1px 2px rgba(var(--shadow-rgb),.4); transition: transform .15s; }
+.ra-quota { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ra-inter.on { color: var(--text); }
+.ra-inter.on .ra-swipe { background: var(--live); }
+.ra-inter.on .ra-swipe::after { transform: translateX(14px); }
+.ra-lbl { margin-bottom: 5px; font: 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+.ra-seuils { display: flex; flex-wrap: wrap; gap: 6px; }
+.ra-expl { margin: 10px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.ra-day { margin: 8px 0 0; font-size: 12px; color: var(--text); }
+.ra-err { margin: 8px 0 0; font-size: 12px; color: var(--warn); }
+.wh-form { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wh-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wh-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.wh-field-lbl { font: 10.5px var(--mono); letter-spacing: .04em; color: var(--muted); }
+.wh-input { width: 100%; min-width: 0; box-sizing: border-box; padding: 6px 8px; border-radius: 7px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: 12.5px var(--mono); }
+.wh-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.wh-hint { font-size: 11px; color: var(--faint); }
+.wh-fallback { border-top: 1px dashed var(--line); padding-top: 7px; }
+.wh-fallback-sum { font-size: 11.5px; color: var(--muted); cursor: pointer; list-style: none; }
+.wh-fallback-sum::-webkit-details-marker { display: none; }
+.wh-fallback-sum::before { content: '▸ '; color: var(--faint); }
+.wh-fallback[open] .wh-fallback-sum::before { content: '▾ '; }
+.wh-fallback-grid { margin-top: 7px; }
+.wh-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
+.wh-status { margin: 0; font-size: 11.5px; }
+.wh-saved { color: var(--live); }
+.ra-inter.ra-inter-warn.on .ra-swipe { background: var(--warn); }
+.wk-pause-ind { border-color: rgba(var(--warn-rgb),.55); color: var(--warn); }
+.wk-pause-ind:hover { border-color: var(--warn); color: var(--text); }
+.wk-pause-ind[hidden] { display: none; }
+.wk-pause-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warn);
+  box-shadow: 0 0 0 3px rgba(var(--warn-rgb),.18); flex: none; }
+@media (max-width: 1280px) {
+  .ra-long { display: none; }
+  .ra-btn { gap: 6px; padding: 0 10px; }
+}
+@media (max-width: 899px) {
+  .ra-btn { height: 26px; padding: 0 8px; }
+  .ra-pop { position: fixed; top: calc(52px + env(safe-area-inset-top)); left: 12px; right: 12px; width: auto; }
+}
+/* on the phone, the pill leaves the header; the setting opens through the
+   "Relève auto · 500 k" entry of the ⋯ menu (releve-auto.js), the (fixed)
+   panel stays this one. The container leaves the header's flow. */
+#menu-pop .menu-successor { display: none; }
+@media (max-width: 640px) {
+  .auto-handoff { position: absolute; width: 0; height: 0; }
+  .ra-btn { display: none; }
+  .wk-pause-ind:not([hidden]) { display: inline-flex; }
+  .ra-pop { top: calc(66px + env(safe-area-inset-top)); max-height: calc(100dvh - 82px - env(safe-area-inset-top)); }
+  .ra-seuils .chip { min-height: 44px; padding: 0 14px; }
+  .ra-inter { min-height: 44px; }
+  .wh-grid { grid-template-columns: 1fr; }
+  .wh-input { min-height: 40px; font-size: 14px; }
+  #menu-pop .menu-successor:not([hidden]) { display: flex; }
+}
+
+/* Floating "Style" panel directly accessible from the toolbar of the
+   Network view (next to Recentre and ?), synchronized with the ⋯ menu. */
+.gstyle-pop {
+  position: absolute;
+  top: 52px;
+  left: 16px;
+  z-index: 25;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 14px 34px rgba(var(--shadow-rgb),.55);
+  max-width: min(360px, calc(100vw - 32px));
+}
+.gstyle-pop[hidden] { display: none; }
+.gstyle-pop .menu-theme { border-bottom: 0; padding: 0; margin: 0; }
+
+@media (pointer: coarse) {
+  .lock-login { font-size: 16px; }
+}

@@ -49,7 +49,7 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 
 ## CSS Tokens & Theme Discipline
 
-- **All colors in CSS variables** in `web/agora.css` (growth-frozen at 3308 lines; do not append
+- **All colors in CSS variables** in `web/agora.css` (growth-frozen at 2452 lines; do not append
   screen rules there).
 - **New styles**: `web/css/<screen>.css`, ≤ **500 lines** each, linked from `index.html` after
   `agora.css` (link order is cascade order).
@@ -77,7 +77,7 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 ## Size Ratchet Guardrails (`tests/front/architecture.test.mjs`)
 
 - **New JS module** at most **600 lines** (`web/js/i18n-pure.js`, the bilingual catalogue, is exempt).
-- **New CSS sheet** at most **500 lines**; `web/agora.css` at most 3308 lines (growth-frozen).
+- **New CSS sheet** at most **500 lines**; `web/agora.css` at most 2452 lines (growth-frozen).
 - **Pre-existing over-cap files** may count **at most** their frozen count in the sorted tables
   (currently 34 JS files > 600 excluding `i18n-pure.js`; 4 CSS sheets > 500).
   Shrinking below the frozen count passes CI as-is; growing past it fails.

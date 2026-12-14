@@ -227,10 +227,10 @@ test('service worker, UI controllers, and CSS tokens wire warm hibernation clean
   assert.match(ppl, /ppl-hib/);
   assert.match(ppl, /lm hibernated/);
 
-  const css = readFileSync(web('agora.css'), 'utf8');
+  const headerWidgetsCss = readFileSync(web('css/header-widgets.css'), 'utf8');
   const sessionsCss = readFileSync(web('css/sessions.css'), 'utf8');
   const teamSharingCss = readFileSync(web('css/team-sharing.css'), 'utf8');
   assert.match(teamSharingCss, /\.ppl-hib\s*\{[^}]*var\(--accent-2/);
   assert.match(sessionsCss, /\.ss-hib-badge\s*\{[^}]*var\(--accent-2/);
-  assert.match(css, /\.wh-input\s*\{[^}]*var\(--panel-2/);
+  assert.match(headerWidgetsCss, /\.wh-input\s*\{[^}]*var\(--panel-2/);
 });

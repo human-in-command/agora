@@ -62,7 +62,7 @@ test('header markup, controller and stylesheet wire the pause indicator with CSS
   assert.match(js, /wakeupsPauseSwitch/);
   assert.match(js, /#wakeups-paused-ind/);
 
-  const css = readFileSync(web('agora.css'), 'utf8');
+  const css = readFileSync(web('css/header-widgets.css'), 'utf8');
   assert.match(css, /\.wk-pause-ind\s*\{[^}]*var\(--warn/);
   assert.match(css, /\.wk-pause-dot\s*\{[^}]*var\(--warn/);
 });

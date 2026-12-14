@@ -1,0 +1,131 @@
+/* Network Epure plain labels and Emerald, Forge, Obsidian, and Nocturne palette component
+   styles (extracted from agora.css — Wave 9a). All color tokens remain in agora.css. */
+
+/* the "Epure" rendering (the owner said the session outline highlights are
+   nicer on the left): every session has its pill with an edge, round, on
+   the panel; the one that is working a clear outline and its halo. */
+.ov-grid .rendered-plain .glabel.agent.carte:not(.hovered) {
+  display: inline-flex; align-items: center; padding: 1px 9px; border-radius: 99px;
+  background: var(--panel); border-color: var(--edging); color: var(--text);
+  box-shadow: 0 4px 14px -6px rgba(var(--shadow-rgb),.7);
+}
+.ov-grid .rendered-plain .glabel.agent.act-working,
+.ov-grid .rendered-plain .glabel.agent.carte.act-working:not(.hovered) {
+  border-color: rgba(var(--live-rgb),.85);
+  box-shadow: 0 0 0 2px rgba(var(--live-rgb),.22), 0 0 14px -2px rgba(var(--live-rgb),.65);
+}
+.ov-grid .rendered-plain .glabel.agent { color: var(--text); }
+
+/* readable from afar: the context at the top of each column, in the label;
+   a working session a bit bigger, the one at rest discreet; without room
+   for its name, a session at rest keeps its % alone. Threads: the active
+   one clear, the paused one smaller, the extinct one set back. */
+.ov-grid .rendered-plain .glabel.agent.carte:not(.hovered) { font-size: 13px; }
+.ov-grid .rendered-plain .glabel.agent.carte:not(.repos):not(.hovered) { font-size: 14px; padding: 2px 10px; }
+.ov-grid .rendered-plain .glabel.agent.carte:not(.repos):not(.hovered) .gl-name { font-weight: 650; }
+.ov-grid .rendered-plain .glabel.carte.repos:not(.hovered) { opacity: 1; background: rgba(var(--bg-rgb),.6); box-shadow: none; }
+.glabel.carte .gl-pct { flex: none; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.glabel.carte .gl-pct::before { content: '· '; }
+.glabel.carte.alone:not(.hovered) .gl-st, .glabel.carte.alone:not(.hovered) .gl-name, .glabel.carte.alone:not(.hovered) .gl-curve,
+.glabel.carte.alone:not(.hovered) .gl-job { display: none; }
+.ov-grid .rendered-plain .glabel.carte.alone:not(.hovered) { font-family: var(--mono); font-size: 12px; padding: 0 5px;
+  background: none; border-color: transparent; box-shadow: none; }
+.glabel.carte.alone .gl-pct::before { content: ''; }
+.ov-grid .rendered-plain .glabel.fil.fil-actif { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.ov-grid .rendered-plain .glabel.fil.fil-pause { font-size: 12px; }
+.ov-grid .rendered-plain .glabel.fil.fil-eteint { font-size: 11px; box-shadow: none; }
+/* what is at rest stays legible, a notch below what is active, in every palette */
+:root .ov-grid .rendered-plain :is(.glabel.fil.fil-eteint, .glabel.agent.carte.repos):not(.hovered) { color: var(--muted); }
+.ov-grid .glabel.g5-rule { font-family: var(--mono); font-size: 12px; color: var(--muted); background: none;
+  border: 0; box-shadow: none; padding: 0; }
+.ov-grid .glabel.g5-rule.titre { font-family: var(--sans); font-size: 11.5px; text-align: center; line-height: 1.1; }
+
+/* ==== 2026 art direction ==== */
+.ov-grid .rendered-plain .glabel.fil.fil-actif {
+  border-color: rgba(var(--accent-2-rgb),.5);
+  box-shadow: 0 0 0 1px rgba(var(--bg-rgb),.55), 0 0 16px -6px rgba(var(--accent-2-rgb),var(--da-halo));
+}
+.ov-grid .glabel.agent.carte:not(.hovered):not(.act-working):not(.act-attend) { border-color: transparent; box-shadow: none; }
+.ov-grid .glabel.g5-rule { border: 0; box-shadow: none; letter-spacing: .04em; }
+
+/* Emerald palette — thin weave panels, cyan-mint line, golden top edge. */
+:root[data-palette="emeraude"] .card,
+:root[data-palette="emeraude"] .pt-thread,
+:root[data-palette="emeraude"] .pt-card,
+:root[data-palette="emeraude"] .ov-grid .graph-tools,
+:root[data-palette="emeraude"] .ov-grid .gtip,
+:root[data-palette="emeraude"] #thread-main .cmp-box,
+:root[data-palette="emeraude"] .mo-card,
+:root[data-palette="emeraude"] .fich-card,
+:root[data-palette="emeraude"] .menu-pop {
+  border-radius: 3px; border-color: rgba(var(--accent-rgb),.3); border-top: 2px solid var(--accent-2);
+  background-image: repeating-linear-gradient(0deg, rgba(var(--accent-rgb),.04) 0 1px, rgba(var(--accent-rgb),0) 1px 14px),
+    repeating-linear-gradient(90deg, rgba(var(--accent-rgb),.04) 0 1px, rgba(var(--accent-rgb),0) 1px 14px);
+  box-shadow: 0 0 0 1px rgba(var(--bg-rgb),.7), 0 0 0 2px rgba(var(--accent-2-rgb),.1), 0 14px 30px -22px rgba(var(--accent-rgb),.6);
+}
+:root[data-palette="emeraude"] .top .nav,
+:root[data-palette="emeraude"] .top .nav .tab,
+:root[data-palette="emeraude"] .btn,
+:root[data-palette="emeraude"] .pt-card .pt-copt { border-radius: 3px; }
+:root[data-palette="emeraude"] .tab.on {
+  box-shadow: inset 0 -2px 0 var(--accent-2), 0 0 14px -6px rgba(var(--accent-2-rgb),.8);
+}
+
+/* Forge palette — angular panels, muted copper side bar, comfortable matte
+   borders in menus (no blinding red halo nor clip-path). */
+:root[data-palette="forge"] .card,
+:root[data-palette="forge"] .pt-thread,
+:root[data-palette="forge"] .pt-card,
+:root[data-palette="forge"] .ov-grid .graph-tools,
+:root[data-palette="forge"] .ov-grid .gtip,
+:root[data-palette="forge"] #thread-main .cmp-box,
+:root[data-palette="forge"] .mo-card,
+:root[data-palette="forge"] .fich-card {
+  border-radius: 2px; border: 1px solid var(--line); border-left: 3px solid rgba(var(--accent-rgb),.7);
+  background-image: linear-gradient(135deg, rgba(var(--accent-rgb),.05), rgba(var(--accent-rgb),0) 32%);
+  box-shadow: 0 8px 24px -14px rgba(var(--shadow-rgb),.75);
+}
+:root[data-palette="forge"] .menu-pop,
+:root[data-palette="forge"] .gstyle-pop {
+  border-radius: 2px; border: 1px solid var(--ligne-forte); border-left: 3px solid rgba(var(--accent-rgb),.65);
+}
+:root[data-palette="forge"] .top .nav,
+:root[data-palette="forge"] .top .nav .tab,
+:root[data-palette="forge"] .btn,
+:root[data-palette="forge"] .pt-card .pt-copt { border-radius: 2px; }
+:root[data-palette="forge"] .top .nav { border-color: var(--line); }
+:root[data-palette="forge"] .tab.on {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+:root[data-palette="forge"] .pt-card .pt-copt {
+  border-left: 3px solid rgba(var(--accent-2-rgb),.6);
+}
+
+/* Obsidian palette — deep matte surfaces in dark mode, crisp slate in light mode,
+   thin accent bar on the left side of cards without dazzling the menus. */
+:root[data-palette="obsidienne"] .card,
+:root[data-palette="obsidienne"] .pt-thread,
+:root[data-palette="obsidienne"] .pt-card,
+:root[data-palette="obsidienne"] #thread-main .cmp-box,
+:root[data-palette="obsidienne"] .mo-card,
+:root[data-palette="obsidienne"] .fich-card {
+  border-radius: 6px; border: 1px solid var(--line); border-left: 2px solid rgba(var(--accent-rgb),.65);
+  box-shadow: 0 10px 28px -16px rgba(var(--shadow-rgb),.85);
+}
+:root[data-palette="obsidienne"] .tab.on {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+:root[data-palette="obsidienne"] .pt-card .pt-copt {
+  border-left: 2px solid rgba(var(--accent-2-rgb),.55);
+}
+
+/* Nocturne palette — calm surfaces with subtle left accent bar and low halo. */
+:root[data-palette="nocturne"] .card,
+:root[data-palette="nocturne"] .pt-thread,
+:root[data-palette="nocturne"] .pt-card,
+:root[data-palette="nocturne"] #thread-main .cmp-box,
+:root[data-palette="nocturne"] .mo-card,
+:root[data-palette="nocturne"] .fich-card {
+  border: 1px solid var(--line); border-left: 2px solid rgba(var(--accent-rgb),.4);
+  box-shadow: 0 6px 20px -14px rgba(var(--shadow-rgb),.65);
+}

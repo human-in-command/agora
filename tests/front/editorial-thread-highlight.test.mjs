@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const css = readFileSync(join(here, '../../web/agora.css'), 'utf8');
+const css = readFileSync(join(here, '../../web/css/palette-editorial.css'), 'utf8');
 
 test('Editorial theme highlights selected thread (.thread-item.sel) without dark card border override', () => {
   assert.match(
