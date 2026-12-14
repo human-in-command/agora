@@ -30,7 +30,9 @@ const PAGE = '/';  // the page, the same for every screen path
 // module added there must be added here, otherwise it is missing offline.
 const MODULES = ['app.js', 'core.js', 'core-pure.js', 'startup-pure.js', 'for-you.js', 'composer.js', 'network.js',
   'network-scene.js', 'thread-list.js', 'thread.js', 'participants.js',
-  'participant-picker.js', 'documents.js', 'documents-pure.js', 'messages.js', 'summary-flip-pure.js', 'admin.js', 'admin-console.js',
+  'participant-picker.js', 'participant-picker-models.js', 'participant-picker-catalog.js',
+  'participant-picker-launch.js', 'participant-picker-submit.js',
+  'documents.js', 'documents-pure.js', 'messages.js', 'summary-flip-pure.js', 'admin.js', 'admin-console.js',
   'admin-console-pure.js', 'admin-conduct-pure.js', 'admin-commands-pure.js', 'machines.js',
   'session-actions.js', 'session-actions-pure.js', 'sessions.js', 'usage.js', 'usage-pure.js', 'charts.js', 'filter-bar.js', 'filter-bar-pure.js', 'quota-forecast-pure.js', 'api-prices.js', 'plans.js', 'levels-panel.js', 'levels-panel-pure.js', 'subscription-models-pure.js', 'account-quota-pure.js',
   'plan-metering.js', 'people.js', 'people-pure.js', 'human-presence-pure.js', 'layouts.js', 'layout-pure.js',
