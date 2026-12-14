@@ -1,106 +1,46 @@
 /*
  * Agora v2 — the user's interface, documents.js:
- * the documents of a thread: the card of the rail, the remarks of a document, the deletion
- * of a deposit.
- *
- * The rail has only ONE "Documents" card: all the documents of the thread (Markdown and
- * decks, "to read" or "to decide"), the 5 most recent and "+ N others" unfolding the list in
- * the card; exchanged files fit on one line at the bottom, which opens the grid of the
- * layer. No more Images or Other files cards, no more full-screen view with filters: every
- * document, image and file opens in the single layer of the thread (documents-screen.js), in
- * place of the center and the rail, with "← thread" to go back.
+ * The documents rail card of an open thread, visit/filing/pin state tracking, full-screen
+ * thread docs loader (`loadViewDocsThread`), system-line document/deck openers, and preserved
+ * re-exports from `documents-remarks.js`.
  *
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { $, $$, api, afterAction, clear, errorBox, h, when, timeDateWhen } from './core.js';
-import { tn, tp } from './i18n-pure.js';
-import { missedTick } from './core-pure.js';
+import { $, api, h, timeDateWhen, when } from './core.js';
+import { tp } from './i18n-pure.js';
 import { threadId } from './state.js';
-import { ptPost } from './for-you.js';
-import { lengthWarning, forPicker } from './composer.js';
-import { markdownFileName } from './download-pure.js';
-import { lineHelp, fileAwayHelp, remarkSummaries, documentsCard, countersPath, pinPath, listPath, deletionPath, classifyCard, signClass,
-  lineAccount, dateRange as filedDate, depositDocument, isNote, isNew, lineState, merge, othersLabel, newOnesLabel, whatsNewLabel,
-  attachmentsLabel, jumpLabel, deleteLabel, linkOldOnes, listFromDeck, stateWord, filedWord, wordsOf, lineNature,
-  deletionQuestion, openingRef, deletionRefusal, filingFeedback, cardSignature, sign,
-  deletable } from './documents-pure.js';
+import {
+  attachmentsLabel, cardSignature, classifyCard, countersPath, dateRange as filedDate,
+  depositDocument, documentsCard, fileAwayHelp, filedWord, filingFeedback, isNew, isNote,
+  jumpLabel, lineAccount, lineHelp, lineNature, lineState, linkOldOnes, listFromDeck,
+  listPath, merge, newOnesLabel, openingRef, othersLabel, pinPath, remarkSummaries, sign,
+  signClass, stateWord, whatsNewLabel, wordsOf,
+} from './documents-pure.js';
 import { icon, pinIcon } from './attachments.js';
 import { recordImages } from './viewer.js';
-const openDocumentsScreen = (tid, ref) => import('./documents-screen.js').then((m) => m.openDocumentsScreen(tid, ref));
 import { lineDocument } from './decks-pure.js';
-import { refreshPillsDocuments, adjustScale, authorName, messageEl, hiddenParam, renderMermaid } from './messages.js';
+import { authorName, refreshPillsDocuments } from './messages.js';
 
-// -- horizontal scroll affordance ----------------------------------
-//
-// A table or Mermaid diagram that is too wide scrolls in its block (overflow-x: auto, set in
-// agora.css) but nothing shows it, especially on mobile where the system scrollbar is
-// invisible. The real scroll of each block is measured and two `.defil-fondu` nodes
-// (left/right), which `agora.css` draws as an edge shadow, are toggled: on the left once
-// scrolled, on the right while content remains, never both at an end stop.
-//
-// The fades live in a frame OUTSIDE the scrolling block (observed in use: placed as children
-// of the block itself, whether a pseudo-element or a real node, they scroll with its
-// content; a `position: absolute` child of an `overflow-x: auto` container is positioned
-// relative to the scrolled content, not the visible frame). So the block is wrapped once in
-// a `.defil-cadre` (position: relative, which does not scroll) carrying both fades anchored
-// to its edges.
+export {
+  composeRemark,
+  downloadMarkdown,
+  loadRemarks,
+  refreshRemarks,
+  setAffordanceScroll,
+  suppression,
+} from './documents-remarks.js';
 
-/**
- * Sets (or replays) the affordance on the wide blocks of `container`: tables
- * (`.table-wrap`), Mermaid diagrams (`.mermaid-block`), formulas (`.math-block`) and the
- * direct code blocks of the document. Replayed at mounting, after the asynchronous Mermaid
- * rendering (its real width is only known once the SVG is in place) and on window resize.
- */
-export function setAffordanceScroll(container) {
-  if (!container) return;
-  // The fallback pre>code of a mermaid block lives INSIDE .mermaid-block, which already
-  // handles its own scrolling: not counted twice.
-  const targets = $$('.table-wrap, .mermaid-block, .math-block, pre', container)
-    .filter((el) => el.tagName !== 'PRE' || !el.closest('.mermaid-block'));
-  for (const el of targets) {
-    if (!el.__defMaj) {
-      let frame = el.parentElement;
-      if (!frame || !frame.classList.contains('scroll-frame')) {
-        frame = h('div', { class: 'scroll-frame' });
-        el.replaceWith(frame);
-        frame.appendChild(el);
-      }
-      const g = h('span', { class: 'scroll-fade g', 'aria-hidden': 'true' });
-      const d = h('span', { class: 'scroll-fade d', 'aria-hidden': 'true' });
-      frame.append(g, d);
-      el.__defMaj = () => {
-        const can = el.scrollWidth > el.clientWidth + 1;
-        const startAt = el.scrollLeft <= 1;
-        const aLaEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
-        g.classList.toggle('show', can && !startAt);
-        d.classList.toggle('show', can && !aLaEnd);
-      };
-      el.addEventListener('scroll', el.__defMaj, { passive: true });
-    }
-    if (el.closest('.doc-body')) adjustScale(el);
-    el.__defMaj();
-  }
-}
+const openDocumentsScreen = (tid, ref) => import('./documents-screen.js').then((m) => m.openDocumentsScreen(tid, ref));
 
-// -- the review decks of the thread ---------------------------------------
+// -- review decks & thread rail loading ---------------------------------------------------
 
-/**
- * The decks of the thread; null if the read fails (the last known list stays). `opts`: the
- * options of `api` (`{delaiMs}`, the timeout of a poll), carried by the thread heartbeat
- * only.
- */
+/** The decks of the thread; null if the read fails (the last known list stays). */
 export function readWorksRail(tid, opts) {
   return api('GET', `/api/v3/threads/${tid}/decks?limit=200`, undefined, opts).then((r) => (r && r.items) || [], () => null);
 }
 
-/**
- * Loads the documents and attachments of the thread and places the rail card; nothing if the
- * response does not come: a failing section does not break the thread sheet. The remark
- * count of each line ("N blocks · N remarks") is carried by the list itself (`remarks`,
- * computed in SQL by the server: no more rereading the thread by pages at opening); a new
- * remark shows at the next beat, since the card is reread at each poll turn.
- */
+/** Loads the documents and attachments of the thread and places the rail card. */
 export async function loadDocuments(rail, t) {
   let docList;
   try {
@@ -109,66 +49,17 @@ export async function loadDocuments(rail, t) {
     return;
   }
   const [attachments, decks] = await Promise.all([
-    api('GET', `/api/v3/threads/${t.id}/attachments?limit=200&order=recent`).catch(() => null), readWorksRail(t.id)]);
+    api('GET', `/api/v3/threads/${t.id}/attachments?limit=200&order=recent`).catch(() => null),
+    readWorksRail(t.id),
+  ]);
   if (threadId !== t.id || !docList.items) return;
   setDocuments(rail, t.id, docList, attachments, decks);
 }
 
-/**
- * Delete a deposit (document or attachment): a "✕" button and, on click, a confirmation
- * under the line (the action is irreversible: content and file erased from the server).
- * `apres()` is called once the deposit is deleted; a refusal (not a participant, archived
- * thread…) shows in the confirmation. Returns `{ bouton, panneau }`. A file filed in a deck
- * (without a carrier message) cannot be deleted, the button stays hidden; a 409
- * `piece_de_document` is said plainly.
- */
-export function suppression(tid, l, after, { texte: text = false } = {}) {
-  const error = h('div', { class: 'doc-del-err', role: 'alert' });
-  const yes = h('button', { class: 'btn small danger', type: 'button', text: tp('docs.del_perm') });
-  const no = h('button', { class: 'btn small', type: 'button', text: tp('common.cancel') });
-  const panel = h('div', { class: 'doc-del card confirm', hidden: true },
-    h('p', { class: 'doc-del-q', text: deletionQuestion(l) }),
-    h('div', { class: 'doc-del-act' }, yes, no), error);
-  const button = text
-    ? h('button', { class: 'btn small danger doc-del-b', type: 'button', text: deleteLabel(l) })
-    : h('button', { class: 'doc-del-b', type: 'button', text: '✕',
-      title: deleteLabel(l), 'aria-label': `${deleteLabel(l)} « ${l.titre} »` });
-  if (!deletable(l)) button.hidden = true;
-  button.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    clear(error);
-    panel.hidden = !panel.hidden;
-  });
-  no.addEventListener('click', () => { panel.hidden = true; clear(error); });
-  yes.addEventListener('click', async () => {
-    yes.disabled = true;
-    clear(error);
-    try {
-      await api('DELETE', deletionPath(tid, l.genre, l.id));
-    } catch (e) {
-      yes.disabled = false;
-      const light = deletionRefusal(e);
-      error.appendChild(light ? h('div', { class: 'error-line', role: 'alert', text: light }) : errorBox(e));
-      return;
-    }
-    after();
-  });
-  return { bouton: button, panneau: panel };
-}
-
-/**
- * A document line of the card. `groupe`: `pour` (For you: dot and bold title if new; "to
- * decide · N" for a deck to decide, "modified" if there is news since the visit; the count
- * line starts with "new", "opened" or "modified"; a ✓ at the end that files it), `note`
- * ("note" at the start of the count), `range` (how it left: "read · 14:12", "filed
- * unopened", "archived for everyone"…). The remark count comes from the list (`remarques`,
- * computed in SQL). The click opens the document layer (documents-screen.js).
- */
 function documentLine(tid, l, summary, group = 'pour', file = null, togglePin = null) {
   const decide = lineNature(l) === 'decide';
   const pinValue = group === 'epingle' || !!l.pinned_at;
   const isFiled = !!(lineState(l) && lineState(l).state === 'filed');
-  // never opened, everything counts as new there: "modified" is only said after a visit
   const fresh = isNew(l) ? '' : whatsNewLabel(l.news);
   const newItem = (group === 'pour' || (group === 'epingle' && !isNote(l) && !isFiled)) && isNew(l);
   const count = summary ? summary.total : 0;
@@ -177,17 +68,14 @@ function documentLine(tid, l, summary, group = 'pour', file = null, togglePin = 
   const whenAt = filedDate(l);
   const rawHead = group === 'note' ? tp('docs.state_note')
     : group === 'range' ? `${filedWord(l)}${whenAt ? ` · ${when(whenAt)}` : ''}`
-    : group === 'epingle' ? (isFiled ? filedWord(l) : isNote(l) ? tp('docs.state_note') : stateWord(l))
-    : stateWord(l);
-  // Never repeat "modified" twice (pill / dot + text).
+      : group === 'epingle' ? (isFiled ? filedWord(l) : isNote(l) ? tp('docs.state_note') : stateWord(l))
+        : stateWord(l);
   const head = (fresh && rawHead === tp('docs.state_modifie')) ? '' : rawHead;
   const account = [head, group !== 'range' && (decide || count) ? lineAccount(l, count) : null,
     authorName(l.auteur)].filter(Boolean).join(' · ');
   const timestamp = group === 'range' ? null
     : ((group === 'pour' || group === 'epingle') ? timeDateWhen(l.created_at) : when(l.created_at));
   const base = lineHelp(l);
-  // On a pinned line, "modified" is folded soberly at the start of the meta line rather than
-  // as an orphan pill on an intermediate 3rd line.
   const modifiedPillInTitle = group !== 'range' && group !== 'epingle' && !!fresh;
   const modifiedTagInMeta = group === 'epingle' && !!fresh;
   const line = h('button', { class: `doc-l doc-${l.genre}${doc ? ' lire' : ''}${newItem ? ' neuf' : ''}${group === 'range' ? ' row-line' : ''}${pinValue ? ' epinglee' : ''}`,
@@ -208,9 +96,7 @@ function documentLine(tid, l, summary, group = 'pour', file = null, togglePin = 
   if (togglePin && !l.archived_at) {
     const pin = h('button', { class: `doc-l-pin${pinValue ? ' on' : ''}`, type: 'button',
       'aria-pressed': String(pinValue),
-      title: pinValue
-        ? tp('docs.pin_on_tip')
-        : tp('docs.pin_off_tip'),
+      title: pinValue ? tp('docs.pin_on_tip') : tp('docs.pin_off_tip'),
       'aria-label': tp(pinValue ? 'docs.unpin_aria' : 'docs.pin_aria', { titre: l.titre }) },
     pinIcon(pinValue, 13));
     pin.addEventListener('click', (ev) => { ev.stopPropagation(); togglePin(l); });
@@ -226,43 +112,24 @@ function documentLine(tid, l, summary, group = 'pour', file = null, togglePin = 
   return h('div', { class: `doc-l-r${group === 'epingle' ? ' pin-r' : ''}` }, line, ...actions);
 }
 
-// -- news since the visit ---------------------------------------------
-//
-// GET /api/v3/ui/documents (`thread_id`) carries the thread counters and the visit date of each
-// document ("read"). The `thread_id` filter on the client side stays, for safety. The 5 s
-// heartbeat calls `setDocuments` again: a read older than 4 s is then redone. A visit
-// (POST, the document screen) removes the sign right away; a read started before it does not
-// put it back.
+// -- news since the visit & human actions -------------------------------------------------
 
 const FRESH_NEW_MS = 4000;
-// the first card of a thread waits for the visit date ("read"), at most READ_WAITING_MS,
-// otherwise a read document would show for a moment among those waiting. `fait`: the read
-// answered, or the wait expired.
 const READ_WAITING_MS = 1500;
 let newOne = { tid: null, map: new Map(), le: 0, seq: 0, fait: false };
-// `${tid}:${id}` → { t, poser(avant) }: an action of the human on this document (visit,
-// filing, Cancel…) at instant `t`, and the entry it leaves. A read started before it does
-// not undo it.
 const actionsList = new Map();
 
 function visitKey(tid, id) { return `${tid}:${id}`; }
 
-/** What a visit at instant `t` leaves on the line: seen, nothing new. */
-// the visit marks "opened", it does not file; a filed one stays so.
 const aView = (t, before) => ({ ...before, news: null, seen_at: new Date(t).toISOString(),
   state: before && before.state === 'filed' ? 'filed' : 'open' });
 
-/** The entry of a document read from GET /api/v3/ui/documents. */
 function entryOf(it) {
   return { news: whatsNewLabel(it.news) ? it.news : null, seen_at: it.seen_at || null,
     state: it.state || null, comment: it.comment || null, filed_at: it.filed_at || null, audience: it.audience || null,
     pinned_at: it.pinned_at || null, pinned_by: it.pinned_by || null };
 }
 
-/**
- * The documents of the thread, id → { news, seen_at, state, comment, filed_at,
- * audience }. At most four pages.
- */
 async function readCounters(tid, gone) {
   const map = new Map();
   let after = '';
@@ -304,34 +171,22 @@ function requestWhatsNew(rail, tid) {
     if (seq !== newOne.seq) return;
     newOne.le = 0;
     if (newOne.fait) return;
-    // The read failed: the card is placed without "read", retried at the beat.
     newOne.fait = true;
     if (rail.isConnected) setDocuments(rail, tid, rail.__docs, rail.__pieces, rail.__travaux);
   });
 }
 
-/**
- * Can the card be placed: the visit date is there (or will not come), or no document to read
- * depends on it.
- */
 function knownReadings(tid, lines) {
   return (newOne.tid === tid && newOne.fait) || !lines.some((l) => lineNature(l) === 'read' && !l.seen_at);
 }
 
-/**
- * The visit was recorded: the "modified" sign of this document leaves, without waiting for
- * the next beat. A read already started does not put it back.
- */
-export function recordVisitDocument(tid, docId) {
-  const t = Date.now();
-  recordAction(tid, docId, (before) => aView(t, before), t);
+function repose(tid) {
+  const rail = $('.thread-rail');
+  if (rail && rail.isConnected && rail.__tid === tid) {
+    setDocuments(rail, tid, rail.__docs, rail.__pieces, rail.__travaux);
+  }
 }
 
-/**
- * An action of the human on a document (page or card): `poser(avant)` returns its entry
- * after the action; the card is replaced right away, and the next read of states is redone
- * without waiting.
- */
 function recordAction(tid, docId, putDown, t = Date.now()) {
   actionsList.set(visitKey(tid, docId), { t, poser: putDown });
   if (newOne.tid === tid) {
@@ -341,20 +196,16 @@ function recordAction(tid, docId, putDown, t = Date.now()) {
   repose(tid);
 }
 
-/**
- * The page of a document changed its state in the human's list (`state`: `filed` and its
- * `comment`, `open`, `new`) or its `audience`: the thread card shows it without
- * waiting.
- */
+export function recordVisitDocument(tid, docId) {
+  const t = Date.now();
+  recordAction(tid, docId, (before) => aView(t, before), t);
+}
+
 export function recordStateDocument(tid, docId, change) {
   const le = change.state === 'filed' ? new Date().toISOString() : null;
   recordAction(tid, docId, (before) => ({ ...before, ...('state' in change ? { comment: null, filed_at: le } : {}), ...change }));
 }
 
-/**
- * A document or deck was pinned or unpinned: the rail card reflects it right away, without
- * waiting for the next poll.
- */
 export function recordPinDocument(tid, docId, pin, byPin = null) {
   const rail = $('.thread-rail');
   if (rail && rail.__tid === tid && Array.isArray(rail.__travaux)) {
@@ -390,13 +241,6 @@ async function togglePinLine(tid, l, after = null) {
   if (after) after();
 }
 
-function repose(tid) {
-  const rail = $('.thread-rail');
-  if (rail && rail.isConnected && rail.__tid === tid) {
-    setDocuments(rail, tid, rail.__docs, rail.__pieces, rail.__travaux);
-  }
-}
-
 function withWhatsNew(lines, tid) {
   if (newOne.tid !== tid || !newOne.map.size) return lines;
   return lines.map((l) => {
@@ -414,15 +258,10 @@ function withWhatsNew(lines, tid) {
   });
 }
 
-// -- filing from the card ------------------------------------------------------
-//
-// The ✓ of a line and "File all" file on the human's side only (POST
-// /api/v3/ui/documents/file): the author will learn "read" or "filed unopened" through a
-// grouped sign two minutes later. "Cancel", in the following seconds, puts them back in
-// their list before the sign leaves.
+// -- filing from the card -----------------------------------------------------------------
 
 const BACK_MS = 8000;
-const feedback = new Map(); // tid → { cle, texte, annuler?, erreur? }
+const feedback = new Map();
 
 function setBack(tid, r) {
   const key = `${Date.now()}`;
@@ -461,30 +300,15 @@ async function fileLines(tid, lines) {
   } });
 }
 
-// The unfolded cards ("+ N others"): a display state per thread, which survives the poll
-// (the card only redraws if its fingerprint changes, and is taken back as is when it does).
 const expanding = new Set();
-// the threads whose "Filed (N)" fold is open (folded by default)
 const filedExpanding = new Set();
 
-/**
- * Places, replaces or removes the documents card of the rail: on top "For you" (the
- * documents for the human that they have not filed: new, opened, modified, to decide), the 5
- * most recent, "+ N others" unfolding, "Nothing is waiting for you" if none; the "N new"
- * pill; a ✓ per line and "File all". At the bottom, folded: "Filed (N)" (filed by them or
- * automatically, and archived for everyone), then "Documents (N)". Files are no longer
- * there: "Attachments (N)" is a separate line under the card (`poserPiecesJointes`), which
- * opens the grid of the layer, even in a thread without a document. Nothing if the thread
- * has neither document nor file. `sig`, the card fingerprint, only makes the DOM change when
- * it changes: the 5 s poll rereads the section at each turn without flicker. An attachments
- * response that does not come keeps the last known list.
- */
+/** Places, replaces or removes the documents card of the thread rail. */
 export function setDocuments(rail, tid, docList, attachments, decks) {
   if (docList) rail.__docs = docList;
   else docList = rail.__docs || { items: [] };
   if (attachments) rail.__pieces = attachments;
   else attachments = rail.__pieces || null;
-  // review decks, same rule (the last known list).
   if (decks) rail.__travaux = decks;
   else decks = rail.__travaux || [];
   const unified = listFromDeck(decks);
@@ -494,11 +318,9 @@ export function setDocuments(rail, tid, docList, attachments, decks) {
   requestWhatsNew(rail, tid);
   const cl = classifyCard(lines);
   const nbFiles = (attachments && attachments.total) || 0;
-  // the thread images, to move from one to the next full screen.
   recordImages(tid, ((attachments && attachments.items) || []).map((p) => ({ ...p, auteur: p.author })));
   const totalDocs = unified ? decks.length : (docList.total || 0) + decks.length;
   const summaries = remarkSummaries(lines);
-  // Mobile/tablet jump (< 1200 px) to the card in the sheet.
   const jump = rail.__sautDocs;
   if (jump) {
     const lib = jumpLabel(lines.length, nbFiles, knownReadings(tid, lines) ? cl.pourToi.length : 0);
@@ -522,8 +344,6 @@ export function setDocuments(rail, tid, docList, attachments, decks) {
   const line = (l, group) => documentLine(tid, l, summaries && summaries.get(l.cle), group, file, togglePin);
   const card = documentsCard(cl.pourToi);
   const shown = expanded ? cl.pourToi : card.montrees;
-  // "File all" files in 1 click all documents/decks still open in For you (never the pinned
-  // ones).
   const allOnes = cl.pourToi.filter((l) => l && l.genre === 'travail');
   const newOnes = newOnesLabel(cl.nouveaux);
   const fileAll = allOnes.length > 1 ? h('button', { class: 'doc-all', type: 'button', text: tp('docs.card_file_all'),
@@ -538,8 +358,6 @@ export function setDocuments(rail, tid, docList, attachments, decks) {
       pinIcon(true, 12),
       h('span', { text: tp('docs.card_pinned', { n: cl.epingles.length }) })),
     cl.epingles.map((l) => line(l, 'epingle'))) : null;
-  // Filing takes a document out of "For you", never out of the thread's card (#132): the
-  // filed ones (and those archived for everyone) stay at the bottom, folded.
   const filedFold = cl.ranges.length ? h('div', { class: 'doc-sec-filed', role: 'region', 'aria-label': tp('docs.card_filed', { n: cl.ranges.length }) },
     h('button', { class: 'doc-others doc-filed-toggle', type: 'button', 'aria-expanded': String(filedOpen),
       title: filedOpen ? tp('docs.collapse_list') : tp('docs.card_filed_tip'),
@@ -583,10 +401,7 @@ export function setDocuments(rail, tid, docList, attachments, decks) {
   else rail.insertBefore(block, $('.thread-people', rail));
 }
 
-/**
- * Loads and renders the full list of documents of a thread for the full-screen layer
- * `/threads/<tid>/docs` (`documents-screen.js`).
- */
+/** Loads and renders the full list of documents of a thread for `/threads/<tid>/docs`. */
 export async function loadViewDocsThread(tid, refresh = null) {
   const [docList, decks, counters] = await Promise.all([
     api('GET', `/api/v3/threads/${tid}/documents?limit=200&order=recent`),
@@ -607,203 +422,12 @@ export async function loadViewDocsThread(tid, refresh = null) {
   return { cl, total: lines.length, rendre: render, summaries, file, togglePin };
 }
 
-// -- reading a document (the thread layer, documents-screen.js) -----------------------
+// -- system-line openers leading to the document layer ------------------------------------
 
-/**
- * Saves the Markdown content of the document as served (`content`, alone: neither remarks
- * nor metadata) as UTF-8, by Blob and temporary link.
- */
-export function downloadMarkdown(d) {
-  const blob = new Blob([d.content || ''], { type: 'text/markdown;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = h('a', { href: url, download: markdownFileName(d.title, d.id) });
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/**
- * The remark field of a document: discreet, under the reading, foldable. Sending goes
- * through the human messages route: the remark goes into the thread, the viewed document
- * leaves as the technical link `regarde_doc`: the text stays the remark, the pill carries
- * the document. Discreet confirmation with a way back to the thread; an error (403 human not
- * a participant, 409 thread closed, anti-secret guard) shows. Placed by the thread layer.
- */
-export function composeRemark(d) {
-  const error = h('div', { class: 'cmp-stat', role: 'alert' });   // the failure of the moment
-  const ack = h('div', { class: 'cmp-stat', role: 'status' });  // the successful send
-  const ta = h('textarea', { class: 'cmp-text doc-rem-text', rows: '4',
-    placeholder: tp('docs.remark_ph') });
-  // Draft kept in THIS browser, per document (threadDraft pattern): a reload during a
-  // meeting loses nothing.
-  ta.value = remarkDraft(d.id);
-  ta.addEventListener('input', () => keepRemark(d.id, ta.value));
-  const warning = lengthWarning(ta);
-  const send = h('button', { class: 'btn primary', type: 'button', text: tp('docs.send') });
-  // "To:": the remark goes into the thread, same rules and same per-thread memory as the
-  // thread composer.
-  const forWhom = forPicker(d.thread_id);
-  async function post() {
-    const text = ta.value.trim();
-    if (!text) { ta.focus(); return; }
-    send.disabled = true;
-    clear(ack); // the confirmation spoke of the previous send
-    clear(error);
-    const ok = await ptPost(d.thread_id, text, error, d.id, forWhom.sel.value);
-    send.disabled = false;
-    if (!ok) return; // the error is already shown, the text stays
-    ta.value = '';
-    keepRemark(d.id, '');
-    warning.maj();
-    clear(ack).appendChild(h('span', { class: 'doc-rem-ok' }, tp('docs.sent_dash'),
-      h('a', { href: `/threads/${d.thread_id}`, text: tp('docs.see_in_thread') })));
-    // the remark appears in the list above through the action signal.
-  }
-  send.addEventListener('click', post);
-  ta.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); send.click(); }
-  });
-  // folded, the field keeps only its title line so as not to hide any text. Choice kept in
-  // this browser, for all documents.
-  const fold = h('button', { class: 'doc-rem-fold', type: 'button' });
-  const body = h('div', { class: 'doc-rem-corps' },
-    ta, warning,
-    h('div', { class: 'cmp-act' },
-      h('span', { class: 'cmp-hint', text: tp('docs.remark_hint', { tid: d.thread_id }) }),
-      h('span', { class: 'pt-fill' }),
-      forWhom, send),
-    error);
-  const card = h('div', { class: 'card doc-remark' },
-    h('div', { class: 'section-title' }, h('span', { text: tp('docs.remark_title') }), fold),
-    body,
-    ack);
-  const setFold = (folded) => {
-    card.classList.toggle('replie', folded);
-    body.hidden = folded;
-    fold.textContent = folded ? tp('docs.open_up') : tp('docs.fold_down');
-    fold.setAttribute('aria-expanded', String(!folded));
-    fold.title = folded ? tp('docs.open_remark_tip') : tp('docs.fold_remark_tip');
-  };
-  setFold(foldedRemark());
-  fold.addEventListener('click', () => {
-    const folded = !card.classList.contains('replie');
-    setFold(folded);
-    keepFold(folded);
-    if (!folded) ta.focus();
-  });
-  return card;
-}
-
-// Remark field folded or not, one choice for all documents.
-const FOLD_REM = 'agora.rem-replie';
-function foldedRemark() { try { return localStorage.getItem(FOLD_REM) === '1'; } catch (e) { return false; } }
-function keepFold(v) {
-  try { if (v) localStorage.setItem(FOLD_REM, '1'); else localStorage.removeItem(FOLD_REM); } catch (e) { /* in memory */ }
-}
-
-// Draft of a remark, per document (threadDraft/garderFil pattern).
-const REM_STORE = 'agora.rem.';
-function remarkDraft(did) { try { return localStorage.getItem(REM_STORE + did) || ''; } catch (e) { return ''; } }
-function keepRemark(did, v) {
-  try { if (v) localStorage.setItem(REM_STORE + did, v); else localStorage.removeItem(REM_STORE + did); } catch (e) { /* in memory */ }
-}
-
-/**
- * The thread messages that talk about this document: the remarks (`regarde_doc` == document
- * id) and, after them, the messages replying to them (`reply_to` to a remark or to one of
- * its replies): agents do not set `regarde_doc`, they reply. Read backwards from the last
- * message, stopped before the document deposit (nothing can view it before); 10 pages of 200
- * at most.
- */
-async function documentRemarks(d, opts) {
-  const read = [];
-  // Without a cursor, the operator reads from the beginning: to read the end first (and see
-  // a brand new message at the poll), the first page starts with a `before` beyond any id.
-  let before = Number.MAX_SAFE_INTEGER;
-  for (let i = 0; i < 10; i++) {
-    const page = await api('GET', `/api/v3/threads/${d.thread_id}/messages?limit=200&before=${before}${hiddenParam(d.thread_id)}`, undefined, opts);
-    const items = page.items || [];
-    read.push(...items);
-    if (!items.length || !page.has_more) break;
-    const oldMore = items.reduce((a, b) => (a.id < b.id ? a : b));
-    if (oldMore.created_at < d.created_at) break;
-    before = oldMore.id;
-  }
-  read.sort((a, b) => a.id - b.id);
-  const guard = new Set();
-  const out = [];
-  for (const m of read) {
-    if (m.kind === 'system') continue;
-    if (m.viewed_doc === d.id || (m.reply_to && guard.has(m.reply_to))) {
-      guard.add(m.id);
-      out.push(m);
-    }
-  }
-  return { items: out, byId: new Map(read.map((m) => [m.id, m])) };
-}
-
-/**
- * Places (or replaces) the list of remarks in its card. Fingerprint on ids and message
- * state: the poll only touches the DOM if it changes.
- */
-/**
- * `opts`: the options of `api` (`{delaiMs}`, the timeout of a poll), carried by the discreet
- * poll of the document layer only.
- */
-export async function loadRemarks(card, opts) {
-  const d = card.__doc;
-  let r;
-  try {
-    r = await documentRemarks(d, opts);
-  } catch (e) {
-    if (missedTick(e)) return; // a missed tick: the remarks stay
-    if (e.status !== 401 && !card.dataset.sig) clear(card).append(
-      h('div', { class: 'section-title' }, h('span', { text: tp('docs.remarks_title') })), errorBox(e));
-    return;
-  }
-  if (!card.isConnected) return; // navigated away in the meantime
-  const sig = r.items.map((m) => `${m.id}:${m.deleted ? 1 : 0}:${m.hidden ? 1 : 0}:${m.content ? 1 : 0}`).join(',');
-  if (card.dataset.sig === sig) return;
-  card.dataset.sig = sig;
-  const count = r.items.filter((m) => m.viewed_doc === d.id).length;
-  clear(card).append(
-    h('div', { class: 'section-title' }, h('span', { text: tp('docs.remarks_title') }),
-      h('span', { class: 'sub', text: count ? tn('docs.remarks', count)
-        + (r.items.length > count ? ` · ${tn('docs.new_replies', r.items.length - count)}` : '') : '' })),
-    r.items.length
-      ? h('div', { class: 'messages doc-rem-liste' }, r.items.map((m) => messageEl(m, r.byId)))
-      : h('div', { class: 'faint doc-rem-empty', text: tp('docs.no_remarks_yet') }));
-  setAffordanceScroll(card);
-  renderMermaid().then(() => setAffordanceScroll(card));
-}
-
-/**
- * The poll of the document layer: only the list of remarks.
- * A message posted in the document's thread (a remark) rereads its remarks.
- */
-afterAction('document', () => refreshRemarks());
-// "Show the hidden ones" rereads the remarks too.
-addEventListener('agora:masques', () => refreshRemarks());
-
-export function refreshRemarks() {
-  const card = $('.layer-doc .doc-remarks');
-  if (card && card.__doc) return loadRemarks(card);
-  return null;
-}
-
-// -- the thread's system lines lead to the layer -----------------
-
-// the thread line "Document « … » deposited by …" (messages.js) opens that document in its
-// layer; the line does not carry its number, it is found by its title and time. A document
-// deleted since: nothing opens (the thread is already in view).
 addEventListener('agora:document', async (ev) => {
   const { tid, message } = ev.detail || {};
   if (!tid || !message) return;
-  // the archive line already carries the document number.
   const ed = message.event_data || {};
-  // the deposit responds with `travail_id`: that document is opened.
   if (ed.travail_id) {
     const ref = openingRef(ed.document, ed.travail_id);
     if (ref) openDocumentsScreen(tid, ref);
@@ -822,14 +446,10 @@ addEventListener('agora:document', async (ev) => {
   if (ref) openDocumentsScreen(tid, ref);
 });
 
-// the thread line "Review deck « … » opened by …" (messages.js) opens that document in its
-// layer. A line from before the document number finds it by title and time.
 addEventListener('agora:travail', async (ev) => {
   const { tid, message } = ev.detail || {};
   if (!tid || !message) return;
   const ed = message.event_data || {};
-  // `travail_id` opens the document; the old `document` field stands in while the server
-  // does not send it.
   let id = ed.travail_id || ed.document;
   if (!id) {
     const r = await api('GET', `/api/v3/threads/${tid}/decks?limit=200`).catch(() => null);
