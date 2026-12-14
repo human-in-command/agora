@@ -461,7 +461,6 @@ const FROZEN_JS_OVER_CAP = {
   'network-scene.js': 5856,
   'network-style.js': 763,
   'reactions-pure.js': 650,
-  'session-actions.js': 789,
   'sessions-pure.js': 607,
   'sketch.js': 783,
   'usage-pure.js': 779,
