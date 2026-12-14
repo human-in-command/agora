@@ -809,3 +809,277 @@ func TestWarmHibernateCloseAndExpiryPreserveParticipationAndPreventSelfWakePG17(
 		t.Fatalf("RunWarmHibernateTick after breaker tripped triggered = %d, want 0", triggered)
 	}
 }
+
+// TestWarmHibernateAttachSpawnBatchCapAndStageLinesPG17 verifies three
+// production invariants on real PostgreSQL 17:
+//  1. Sessions linked through AttachSessionToSpawnAction (numeric
+//     result.session_id + sessions.spawn_action_id) are recognized as
+//     launched_by_agora by ListWarmHibernateCandidates.
+//  2. RunWarmHibernateTick respects DefaultWarmHibernateBatchLimit (3 per tick)
+//     so a backlog wave smooths across consecutive ticks.
+//  3. Unified passive handoff lifecycle system lines (note_deposited +
+//     launch_requested) are posted in open threads for both warm hibernation
+//     and classic handoffs without updating threads.last_activity_at and without
+//     waking other agents (FetchUndeliveredItems stays empty).
+func TestWarmHibernateAttachSpawnBatchCapAndStageLinesPG17(t *testing.T) {
+	pool := startWorkerTestPostgres(t)
+	ctx := context.Background()
+
+	baseNow := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	clk := ports.NewFakeClock(baseNow)
+	tx := postgres.NewTxManager(pool)
+	bus := &fakeEventBus{}
+	eph := postgres.NewEphemeralStore(pool, clk)
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+
+	authRepo := postgres.NewAuthRepo(pool)
+	machRepo := postgres.NewMachineRepo(pool)
+	sessRepo := postgres.NewSessionRepo(pool)
+	msgRepo := postgres.NewMessagingRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	workerRepo := postgres.NewWorkerRepo(pool)
+
+	msgSvc := app.NewMessagingService(tx, msgRepo, authRepo, bus, clk)
+	orchSvc := app.NewOrchestrationService(tx, orchRepo, machRepo, sessRepo, msgSvc, bus, clk)
+	orchSvc.SetEphemeralStore(eph)
+	orchSvc.SetLogger(logger)
+	msgSvc.SetHibernatedHandoffWaker(orchSvc)
+
+	workerCfg := app.DefaultWorkerConfig()
+	workerCfg.Location = time.UTC
+	workerSvc := app.NewWorkerService(tx, workerRepo, bus, eph, clk, logger, workerCfg)
+	workerSvc.SetWarmHibernateOrchestrator(orchSvc)
+
+	var ownerID, machineID, humanAgentID, agentID, observerAgentID, observerSessID, toolAccountID, instID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users (
+			login, display_name, email, platform_admin,
+			warm_hibernate_enabled, warm_hibernate_idle_minutes, warm_hibernate_context_min
+		) VALUES ('hib_batch', 'Batch Operator', 'hib_batch@example.test', TRUE, TRUE, 45, 50000)
+		RETURNING id
+	`).Scan(&ownerID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO machines (owner_user_id, name, kind, is_operator)
+		VALUES ($1, 'batch-host', 'machine', TRUE)
+		RETURNING id
+	`, ownerID).Scan(&machineID); err != nil {
+		t.Fatalf("seed machine: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo, user_id)
+		VALUES ($1, 'human', 'hib_batch', '', $2)
+		RETURNING id
+	`, machineID, ownerID).Scan(&humanAgentID); err != nil {
+		t.Fatalf("seed human agent: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key)
+		VALUES ($1, 'anthropic', 'Claude Sub', 'subscription', 'anthropic:batch-sub')
+		RETURNING id
+	`, ownerID).Scan(&toolAccountID); err != nil {
+		t.Fatalf("seed tool account: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO installations (machine_id, tool, version, tool_account_id, compat_status)
+		VALUES ($1, 'claude-code', '1.0.0', $2, 'supported')
+		RETURNING id
+	`, machineID, toolAccountID).Scan(&instID); err != nil {
+		t.Fatalf("seed installation: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo)
+		VALUES ($1, 'claude-code', 'batch-worker', 'example/repo')
+		RETURNING id
+	`, machineID).Scan(&agentID); err != nil {
+		t.Fatalf("seed worker agent: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo)
+		VALUES ($1, 'claude-code', 'batch-observer', 'example/repo')
+		RETURNING id
+	`, machineID).Scan(&observerAgentID); err != nil {
+		t.Fatalf("seed observer agent: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id)
+		VALUES ($1, 'obs01', 'sk-obs01', 'claude-code', 'push', $2, $3, '/work/example-repo', $4, $5)
+		RETURNING id
+	`, observerAgentID, baseNow.Add(-2*time.Hour), baseNow, instID, toolAccountID).Scan(&observerSessID); err != nil {
+		t.Fatalf("seed observer session: %v", err)
+	}
+
+	seedAttachedSession := func(i int) (sessID, threadID int64) {
+		code := fmt.Sprintf("ba%03d", i)
+		skey := fmt.Sprintf("claude-1799000-%d", i)
+		startedAt := baseNow.Add(-90 * time.Minute)
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO sessions (agent_id, code, role, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id)
+			VALUES ($1, $2, $3, $4, 'claude-code', 'push', $5, $6, '/work/example-repo', $7, $8)
+			RETURNING id
+		`, agentID, code, fmt.Sprintf("Worker %d", i), skey, startedAt, baseNow, instID, toolAccountID).Scan(&sessID); err != nil {
+			t.Fatalf("seed session %s: %v", code, err)
+		}
+		var spawnActID int64
+		paramsJSON, _ := json.Marshal(map[string]any{"machine_id": machineID, "tool": "claude-code"})
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO actions (
+				type, target_installation_id, target_tool_account_id,
+				requester_kind, requester_handle, depth, state, parameters, requested_at, finished_at
+			) VALUES ('agora/host.session.spawn', $1, $2, 'operator', 'hib_batch@agora', 1, 'done', $3, $4, $4)
+			RETURNING id
+		`, instID, toolAccountID, paramsJSON, startedAt).Scan(&spawnActID); err != nil {
+			t.Fatalf("seed spawn action for %s: %v", code, err)
+		}
+		attached, err := orchRepo.AttachSessionToSpawnAction(ctx, spawnActID, sessID)
+		if err != nil || !attached {
+			t.Fatalf("AttachSessionToSpawnAction(%d, %d): attached=%v err=%v", spawnActID, sessID, attached, err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO session_metrics (session_id, context_used, context_max, nature, metric_state, measured_at)
+			VALUES ($1, 120000, 200000, 'fill', 'ok', $2)
+		`, sessID, baseNow.Add(-5*time.Minute)); err != nil {
+			t.Fatalf("seed metrics for %s: %v", code, err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO threads (subject, created_by, created_session, created_at, state, last_activity_at, scope, owner_user_id)
+			VALUES ('Batch Thread ' || $1, $2, $3, $4, 'open', $4, 'personal', $5)
+			RETURNING id
+		`, code, agentID, sessID, startedAt, ownerID).Scan(&threadID); err != nil {
+			t.Fatalf("seed thread for %s: %v", code, err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
+			VALUES ($1, $2, $3, 'creator', $4), ($1, $5, NULL, 'member', $4), ($1, $6, $7, 'member', $4)
+		`, threadID, agentID, sessID, startedAt, humanAgentID, observerAgentID, observerSessID); err != nil {
+			t.Fatalf("seed participants for %s: %v", code, err)
+		}
+		return sessID, threadID
+	}
+
+	sessIDs := make([]int64, 5)
+	threadIDs := make([]int64, 5)
+	for i := 0; i < 5; i++ {
+		sessIDs[i], threadIDs[i] = seedAttachedSession(i + 1)
+	}
+
+	// Tick 1: capped at DefaultWarmHibernateBatchLimit (3).
+	n1, err := workerSvc.RunWarmHibernateTick(ctx)
+	if err != nil {
+		t.Fatalf("RunWarmHibernateTick #1: %v", err)
+	}
+	if n1 != app.DefaultWarmHibernateBatchLimit {
+		t.Fatalf("tick #1 triggered = %d, want %d", n1, app.DefaultWarmHibernateBatchLimit)
+	}
+
+	// Tick 2: picks up the remaining 2 idle sessions.
+	n2, err := workerSvc.RunWarmHibernateTick(ctx)
+	if err != nil {
+		t.Fatalf("RunWarmHibernateTick #2: %v", err)
+	}
+	if n2 != 2 {
+		t.Fatalf("tick #2 triggered = %d, want 2", n2)
+	}
+
+	// Hibernate Stage 1: DepositHandoffNote posts note_deposited (hibernated=true)
+	// without touching threads.last_activity_at and without waking observerSessID.
+	var activityBefore time.Time
+	if err := pool.QueryRow(ctx, `SELECT last_activity_at FROM threads WHERE id = $1`, threadIDs[0]).Scan(&activityBefore); err != nil {
+		t.Fatalf("query thread activity before deposit: %v", err)
+	}
+	sess1Actor := domain.Actor{
+		Kind: domain.ActorSession, UserID: ownerID, MachineID: machineID,
+		MachineName: "batch-host", AgentID: agentID, AgentName: "batch-worker", SessionID: sessIDs[0],
+	}
+	clk.Advance(2 * time.Minute)
+	if _, _, err := orchSvc.DepositHandoffNote(ctx, sess1Actor, sessIDs[0], "Warm note for worker 1."); err != nil {
+		t.Fatalf("DepositHandoffNote hibernate: %v", err)
+	}
+	var activityAfter time.Time
+	if err := pool.QueryRow(ctx, `SELECT last_activity_at FROM threads WHERE id = $1`, threadIDs[0]).Scan(&activityAfter); err != nil {
+		t.Fatalf("query thread activity after deposit: %v", err)
+	}
+	if !activityAfter.Equal(activityBefore) {
+		t.Fatalf("last_activity_at changed on note_deposited: before=%v after=%v", activityBefore, activityAfter)
+	}
+	var stage1, hibFlag string
+	if err := pool.QueryRow(ctx, `
+		SELECT event_data->>'stage', COALESCE(event_data->>'hibernated', '')
+		FROM messages
+		WHERE thread_id = $1 AND kind = 'system' AND event = 'invited' AND event_data->>'by' = 'handoff'
+		ORDER BY id DESC LIMIT 1
+	`, threadIDs[0]).Scan(&stage1, &hibFlag); err != nil {
+		t.Fatalf("query hibernate stage 1 line: %v", err)
+	}
+	if stage1 != domain.HandoffLineStageNoteDeposited || hibFlag != "true" {
+		t.Fatalf("hibernate stage 1 = (%q, hibernated=%q), want (%q, true)", stage1, hibFlag, domain.HandoffLineStageNoteDeposited)
+	}
+	undelivered, err := orchRepo.FetchUndeliveredItems(ctx, domain.DeliverySessionState{
+		SessionID: observerSessID, AgentID: observerAgentID,
+	}, 0, 0, 20)
+	if err != nil {
+		t.Fatalf("FetchUndeliveredItems after note_deposited: %v", err)
+	}
+	if len(undelivered) != 0 {
+		t.Fatalf("expected 0 undelivered items for passive handoff stage line, got %d", len(undelivered))
+	}
+
+	// Hibernate Stage 2: waking via PostMessage posts launch_requested.
+	opActor := domain.Actor{Kind: domain.ActorOperator, UserID: ownerID, UserLogin: "hib_batch"}
+	if _, err := msgSvc.PostMessage(ctx, opActor, app.PostMessageInput{
+		ThreadID: threadIDs[0], Content: "Please resume worker 1.",
+	}); err != nil {
+		t.Fatalf("PostMessage wake: %v", err)
+	}
+	var stage2Count int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM messages
+		WHERE thread_id = $1 AND kind = 'system' AND event = 'invited'
+		  AND event_data->>'by' = 'handoff' AND event_data->>'stage' = $2
+	`, threadIDs[0], domain.HandoffLineStageLaunchRequested).Scan(&stage2Count); err != nil {
+		t.Fatalf("count launch_requested stage lines: %v", err)
+	}
+	if stage2Count != 1 {
+		t.Fatalf("launch_requested lines on wake = %d, want 1", stage2Count)
+	}
+
+	// Classic handoff: DepositHandoffNote emits both note_deposited (hibernated absent) and launch_requested.
+	classicSessID, classicThreadID := seedAttachedSession(99)
+	if _, err := orchSvc.RequestHandoff(ctx, opActor, classicSessID, app.RequestHandoffInput{
+		Reason: "classic check",
+	}); err != nil {
+		t.Fatalf("RequestHandoff classic: %v", err)
+	}
+	classicActor := domain.Actor{
+		Kind: domain.ActorSession, UserID: ownerID, MachineID: machineID,
+		MachineName: "batch-host", AgentID: agentID, AgentName: "batch-worker", SessionID: classicSessID,
+	}
+	if _, _, err := orchSvc.DepositHandoffNote(ctx, classicActor, classicSessID, "Classic handoff note."); err != nil {
+		t.Fatalf("DepositHandoffNote classic: %v", err)
+	}
+	rows, err := pool.Query(ctx, `
+		SELECT event_data->>'stage', COALESCE(event_data->>'hibernated', '')
+		FROM messages
+		WHERE thread_id = $1 AND kind = 'system' AND event = 'invited' AND event_data->>'by' = 'handoff'
+		ORDER BY id ASC
+	`, classicThreadID)
+	if err != nil {
+		t.Fatalf("query classic stage lines: %v", err)
+	}
+	defer rows.Close()
+	var stages []string
+	for rows.Next() {
+		var st, hib string
+		if err := rows.Scan(&st, &hib); err != nil {
+			t.Fatalf("scan classic stage: %v", err)
+		}
+		if hib == "true" {
+			t.Fatalf("classic handoff stage %q must not set hibernated=true", st)
+		}
+		stages = append(stages, st)
+	}
+	if len(stages) != 2 || stages[0] != domain.HandoffLineStageNoteDeposited || stages[1] != domain.HandoffLineStageLaunchRequested {
+		t.Fatalf("classic handoff stages = %v, want [%s %s]", stages, domain.HandoffLineStageNoteDeposited, domain.HandoffLineStageLaunchRequested)
+	}
+}

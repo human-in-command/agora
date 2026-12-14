@@ -88,3 +88,37 @@ func TestSharedHandoffLineKeepsOnlyTheSessions(t *testing.T) {
 		t.Errorf("older line: got %v, want %v", old, want)
 	}
 }
+
+func TestSharedHandoffLineLifecycleStages(t *testing.T) {
+	c1, s1 := SharedHandoffLine(map[string]any{
+		"by": "handoff", "stage": HandoffLineStageNoteDeposited, "hibernated": true,
+		"handoff_id": float64(9), "predecessor": "a@m#Worker", "predecessor_session_id": float64(7),
+		"reason": "private", "changes": map[string]any{"model": []string{"x", "y"}},
+	})
+	want1 := map[string]any{
+		"by": "handoff", "stage": HandoffLineStageNoteDeposited, "hibernated": true,
+		"predecessor": "a@m#Worker", "predecessor_session_id": float64(7),
+	}
+	if !reflect.DeepEqual(s1, want1) {
+		t.Errorf("note_deposited shared = %v, want %v", s1, want1)
+	}
+	if c1 != "handoff: a@m#Worker deposited its handoff note (hibernating until next message)" {
+		t.Errorf("note_deposited content = %q", c1)
+	}
+
+	c2, s2 := SharedHandoffLine(map[string]any{
+		"by": "handoff", "stage": HandoffLineStageLaunchRequested,
+		"handoff_id": float64(9), "predecessor": "a@m#Worker", "predecessor_session_id": float64(7),
+		"action_id": float64(42), "reason": "private",
+	})
+	want2 := map[string]any{
+		"by": "handoff", "stage": HandoffLineStageLaunchRequested,
+		"predecessor": "a@m#Worker", "predecessor_session_id": float64(7),
+	}
+	if !reflect.DeepEqual(s2, want2) {
+		t.Errorf("launch_requested shared = %v, want %v", s2, want2)
+	}
+	if c2 != "handoff: successor launched for a@m#Worker" {
+		t.Errorf("launch_requested content = %q", c2)
+	}
+}

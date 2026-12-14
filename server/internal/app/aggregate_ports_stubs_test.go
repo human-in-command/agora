@@ -223,6 +223,10 @@ func (r *lot1aOrchRepo) SetHandoffLaunchAction(context.Context, int64, int64) (d
 	return domain.Handoff{}, nil
 }
 
+func (r *lot1aOrchRepo) PostHandoffStageLines(context.Context, int64, string, []byte, time.Time) ([]domain.HandoffTransferredThread, error) {
+	return nil, nil
+}
+
 func (r *lot1aOrchRepo) GetLaunchApproval(context.Context, int64, int64, *int64) (domain.LaunchApproval, error) {
 	return domain.LaunchApproval{}, nil
 }
@@ -569,6 +573,10 @@ func (r *stubOrchRepo) ClaimHibernatedHandoffForLaunch(context.Context, int64, t
 
 func (r *stubOrchRepo) SetHandoffLaunchAction(context.Context, int64, int64) (domain.Handoff, error) {
 	return domain.Handoff{}, nil
+}
+
+func (r *stubOrchRepo) PostHandoffStageLines(context.Context, int64, string, []byte, time.Time) ([]domain.HandoffTransferredThread, error) {
+	return nil, nil
 }
 
 func (r *stubOrchRepo) IsLiaisonSession(context.Context, int64) (bool, error) {

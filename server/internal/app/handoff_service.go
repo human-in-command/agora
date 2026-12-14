@@ -462,30 +462,6 @@ func (s *OrchestrationService) completeHandoffInAttachTx(
 	return false, 0, nil, nil
 }
 
-// handoffEventData gathers what the handoff line of a thread says: who asked,
-// and what the successor runs on compared with the predecessor.
-func (s *OrchestrationService) handoffEventData(ctx context.Context, h domain.Handoff, old domain.SessionDetail) map[string]any {
-	requester := h.RequesterHandle
-	if h.RequesterSessionID != nil && *h.RequesterSessionID != h.SessionID && s.sessions != nil {
-		if rs, err := s.sessions.GetSessionByID(ctx, *h.RequesterSessionID); err == nil {
-			requester = fmt.Sprintf("%s#%s", rs.Handle(), rs.Code)
-		}
-	}
-	var before domain.HandoffSetup
-	if old.ID > 0 {
-		before.Tool = inferSessionTool(old.Adapter, old.AgentType)
-	}
-	if m, r, _, err := s.repo.GetSessionHandoffMetadata(ctx, h.SessionID); err == nil {
-		before.Model, before.Effort = m, r
-	}
-	var params map[string]any
-	_ = json.Unmarshal(h.Parameters, &params)
-	text := func(key string) string { v, _ := params[key].(string); return strings.TrimSpace(v) }
-	after := domain.HandoffSetup{Tool: text("tool"), Model: text("model"), Effort: text("reasoning")}
-	creditSwitch, _ := params[domain.HandoffParamCreditSwitch].(bool)
-	return domain.HandoffEventData(h, requester, before, after, creditSwitch)
-}
-
 // afterHandoffAttached runs post-commit follow-up once a successor attaches to a handoff:
 // terminates an idle Agora-spawned predecessor immediately, defers a mid-turn predecessor
 // for gentle end (capped at 5m), or marks an externally managed predecessor as handed off.
@@ -522,14 +498,6 @@ func (s *OrchestrationService) afterHandoffAttached(ctx context.Context, handoff
 	}
 	succLabel := sessionDisplayLabel(succSess)
 	s.finishOldSession(ctx, handoff, oldSess, succLabel, gentle, now)
-}
-
-func (s *OrchestrationService) isSessionInTurn(ctx context.Context, sessionID int64) bool {
-	pm := s.GetSessionPresences(ctx, []int64{sessionID})
-	if p, ok := pm[sessionID]; ok && p.InTurn != nil {
-		return *p.InTurn
-	}
-	return false
 }
 
 func (s *OrchestrationService) finishOldSession(
@@ -841,6 +809,7 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 	var created domain.Handoff
 	var launchAction *domain.Action
 	var notifiedNote bool
+	var stageLines []domain.HandoffTransferredThread
 
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		h, txErr := s.repo.CreateHandoff(txCtx, domain.Handoff{
@@ -957,6 +926,11 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			}
 			created = updated
 			launchAction = &act
+			lines, lErr := s.postHandoffDepositAndLaunchLinesTx(txCtx, updated, sess, act.ID, now)
+			if lErr != nil {
+				return lErr
+			}
+			stageLines = lines
 		} else {
 			sid := sess.ID
 			var reqLine string
@@ -991,6 +965,7 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 	}
 
 	if launchAction != nil {
+		s.publishHandoffStageLines(ctx, created.ID, stageLines, now)
 		s.publishMachineWake(ctx, sess.MachineID, "action.requested", map[string]any{
 			"action_id":  launchAction.ID,
 			"type":       launchAction.Type,
@@ -1103,9 +1078,14 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	// immediately terminate the source session without launching a successor.
 	if handoff.TriggerKind == domain.HandoffTriggerHibernate {
 		var updatedHandoff domain.Handoff
+		var stageLines []domain.HandoffTransferredThread
 		err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 			var txErr error
 			updatedHandoff, txErr = s.repo.UpdateHandoffNoteAndHibernate(txCtx, handoff.ID, trimmed, now)
+			if txErr != nil {
+				return txErr
+			}
+			stageLines, txErr = s.postHandoffNoteDepositedLinesTx(txCtx, updatedHandoff, sess, true, now)
 			return txErr
 		})
 		if err != nil {
@@ -1118,6 +1098,7 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 			}
 			return domain.Handoff{}, domain.Action{}, err
 		}
+		s.publishHandoffStageLines(ctx, updatedHandoff.ID, stageLines, now)
 		ownerID := sess.OwnerUserID
 		recordHandoffNoteConduct(ctx, s.conductRepo, s.logger, trimmed, sess.AgentID, sess.ID, &ownerID, now)
 
@@ -1283,6 +1264,7 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	var (
 		updatedHandoff domain.Handoff
 		launchAction   domain.Action
+		stageLines     []domain.HandoffTransferredThread
 	)
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		var (
@@ -1314,12 +1296,17 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 			return txErr
 		}
 		updatedHandoff, txErr = s.repo.UpdateHandoffNoteAndLaunch(txCtx, handoff.ID, trimmed, launchAction.ID, now)
+		if txErr != nil {
+			return txErr
+		}
+		stageLines, txErr = s.postHandoffDepositAndLaunchLinesTx(txCtx, updatedHandoff, sess, launchAction.ID, now)
 		return txErr
 	})
 	if err != nil {
 		return domain.Handoff{}, domain.Action{}, err
 	}
 
+	s.publishHandoffStageLines(ctx, updatedHandoff.ID, stageLines, now)
 	s.publishMachineWake(ctx, sess.MachineID, "action.requested", map[string]any{
 		"action_id":  launchAction.ID,
 		"type":       launchAction.Type,
@@ -1379,6 +1366,7 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 		sess         domain.SessionDetail
 		launchAction domain.Action
 		updated      domain.Handoff
+		stageLines   []domain.HandoffTransferredThread
 	)
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		claimed, claimErr := s.repo.ClaimHibernatedHandoffForLaunch(txCtx, handoffID, dueAt)
@@ -1557,6 +1545,10 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 		if actErr != nil {
 			return actErr
 		}
+		stageLines, actErr = s.postHandoffLaunchRequestedLinesTx(txCtx, updated, sess, launchAction.ID, now)
+		if actErr != nil {
+			return actErr
+		}
 		woken = true
 		return nil
 	})
@@ -1567,6 +1559,7 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 		return false, nil
 	}
 
+	s.publishHandoffStageLines(ctx, updated.ID, stageLines, now)
 	s.publishMachineWake(ctx, sess.MachineID, "action.requested", map[string]any{
 		"action_id":  launchAction.ID,
 		"type":       launchAction.Type,

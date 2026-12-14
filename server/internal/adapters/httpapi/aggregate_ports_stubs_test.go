@@ -200,6 +200,10 @@ func (r *handoffHTTPStubOrchRepo) SetHandoffLaunchAction(context.Context, int64,
 	return domain.Handoff{}, nil
 }
 
+func (r *handoffHTTPStubOrchRepo) PostHandoffStageLines(context.Context, int64, string, []byte, time.Time) ([]domain.HandoffTransferredThread, error) {
+	return nil, nil
+}
+
 func (r *handoffHTTPStubOrchRepo) IsLiaisonSession(context.Context, int64) (bool, error) {
 	return false, nil
 }
@@ -442,6 +446,10 @@ func (r *f1StubOrchRepo) ClaimHibernatedHandoffForLaunch(context.Context, int64,
 
 func (r *f1StubOrchRepo) SetHandoffLaunchAction(context.Context, int64, int64) (domain.Handoff, error) {
 	return domain.Handoff{}, nil
+}
+
+func (r *f1StubOrchRepo) PostHandoffStageLines(context.Context, int64, string, []byte, time.Time) ([]domain.HandoffTransferredThread, error) {
+	return nil, nil
 }
 
 func (r *f1StubOrchRepo) IsLiaisonSession(context.Context, int64) (bool, error) {
