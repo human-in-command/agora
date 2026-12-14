@@ -333,6 +333,32 @@ func (r *OrchestrationRepo) CompleteHandoffAttachment(
 		`, predecessorSessionID, successorAgentID, successorSessionID); err != nil {
 			return false, nil, fmt.Errorf("transfer messages for_agent/for_session %d -> %d: %w", predecessorSessionID, successorSessionID, err)
 		}
+		// The team liaison follows the relay to another agent of the same owner:
+		// the predecessor's designation is revoked and granted again, not rewritten.
+		if _, err := q.Exec(ctx, `
+			WITH moved AS (
+				UPDATE availabilities av
+				SET revoked_at = $4, revoked_by = av.granted_by
+				FROM agents pa
+				JOIN machines pm ON pm.id = pa.machine_id,
+				     agents sa
+				JOIN machines sm ON sm.id = sa.machine_id
+				WHERE av.liaison_session_id = $1
+				  AND av.revoked_at IS NULL
+				  AND (av.expires_at IS NULL OR av.expires_at > $4)
+				  AND pa.id = av.agent_id
+				  AND sa.id = $2
+				  AND sm.owner_user_id = pm.owner_user_id
+				RETURNING av.team_id, av.direction, av.expires_at, av.granted_by
+			)
+			INSERT INTO availabilities (agent_id, team_id, direction, expires_at, granted_by, granted_at, liaison_session_id)
+			SELECT $2, team_id, direction, expires_at, granted_by, $4, $3
+			FROM moved
+			ON CONFLICT (agent_id, team_id) WHERE revoked_at IS NULL DO UPDATE
+			SET liaison_session_id = EXCLUDED.liaison_session_id, updated_at = EXCLUDED.granted_at
+		`, predecessorSessionID, successorAgentID, successorSessionID, now); err != nil {
+			return false, nil, fmt.Errorf("transfer liaison %d -> %d: %w", predecessorSessionID, successorSessionID, err)
+		}
 		// A team thread admits an agent by name: the successor, another agent of the same
 		// machine, is admitted where the predecessor was.
 		if _, err := q.Exec(ctx, `
