@@ -42,6 +42,7 @@ func TestAdminConsoleOverviewSealingPG17(t *testing.T) {
 	machineSvc := app.NewMachineService(machineRepo)
 	sessionSvc := app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, "test-admin-console")
 	messagingSvc := app.NewMessagingService(txMgr, messagingRepo, authRepo, bus, clk)
+	uiSvc := app.NewUIService(postgres.NewUIRepo(pool), clk, "test")
 
 	handler := httpapi.NewRouter(httpapi.Dependencies{
 		Version:    "test-admin-console",
@@ -56,6 +57,7 @@ func TestAdminConsoleOverviewSealingPG17(t *testing.T) {
 		Machines:   machineSvc,
 		Sessions:   sessionSvc,
 		Messaging:  messagingSvc,
+		UI:         uiSvc,
 	})
 	srv := httptest.NewServer(handler)
 	t.Cleanup(func() {
