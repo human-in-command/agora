@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { accountAutoPickToggle, isLocalAccount, shownAccounts } from '../../web/js/machines-pure.js';
-import { sessionSubscriptionTool } from '../../web/js/network-pure.js';
+import { formatAgentAddress } from '../../web/js/agent-address-pure.js';
 import { setAppLanguage, tp } from '../../web/js/i18n-pure.js';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
@@ -62,17 +62,20 @@ test('accountAutoPickToggle is visible only on unmeasured free accounts and loca
   assert.equal(tp('abonnements.tool_used'), 'Outil utilisé');
 });
 
-test('sessionSubscriptionTool formats subscription · tool for 3D Network view', () => {
-  assert.equal(sessionSubscriptionTool({ agent_type: 'claude-code', model: 'claude-opus-5-5' }), 'Claude · Claude Code');
-  assert.equal(sessionSubscriptionTool({ agent_type: 'opencode', model: 'openrouter/free' }), 'OpenRouter · OpenCode');
-  assert.equal(sessionSubscriptionTool({ agent_type: 'opencode', provider: 'opencode', account_label: 'OpenCode Zen' }), 'OpenCode Zen · OpenCode');
-  assert.equal(sessionSubscriptionTool({ agent_type: 'opencode', provider: 'local', account_label: 'Local GPU' }), 'Local GPU · OpenCode');
-  assert.equal(sessionSubscriptionTool({ agent_type: 'zcode', model: 'glm-5.3' }), 'GLM · ZCode');
-  assert.equal(sessionSubscriptionTool({ agent_type: 'cursor-agent', model: 'claude-sonnet-5-5' }), 'Cursor');
-  assert.equal(sessionSubscriptionTool(null), '');
+test('formatAgentAddress formats tool and subscription cleanly for 3D Network view', () => {
+  const opts = { includeMachine: false, includeModel: false, includeId: false };
+  assert.equal(formatAgentAddress({ agent_type: 'claude-code', model: 'claude-opus-5-5' }, opts), 'Claude Code · Claude');
+  assert.equal(formatAgentAddress({ agent_type: 'opencode', provider: 'openrouter', model: 'openrouter/free' }, opts), 'OpenCode · OpenRouter');
+  assert.equal(formatAgentAddress({ agent_type: 'opencode', provider: 'opencode', account_label: 'OpenCode Zen' }, opts), 'OpenCode · OpenCode Zen');
+  assert.equal(formatAgentAddress({ agent_type: 'opencode', provider: 'local', account_label: 'Local GPU' }, opts), 'OpenCode · Local GPU');
+  assert.equal(formatAgentAddress({ agent_type: 'opencode', provider: 'requesty', account_label: 'Requesty' }, opts), 'OpenCode · Requesty');
+  assert.equal(formatAgentAddress({ agent_type: 'opencode', provider: 'kilo', account_label: 'Kilo Gateway' }, opts), 'OpenCode · Kilo Gateway');
+  assert.equal(formatAgentAddress({ agent_type: 'zcode', model: 'glm-5.3' }, opts), 'ZCode · GLM');
+  assert.equal(formatAgentAddress({ agent_type: 'cursor-agent', model: 'claude-sonnet-5-5' }, opts), 'Cursor');
+  assert.equal(formatAgentAddress(null, opts), '');
 });
 
-test('subscriptions.js, network.js and network-scene.js wire #466 controls and labels', () => {
+test('subscriptions.js, network.js and network-scene.js wire #466 controls and agent address', () => {
   const subs = [readFileSync(STATIC + 'js/subscriptions.js', 'utf8'),
     readFileSync(STATIC + 'js/subscriptions-drawer.js', 'utf8')].join('\n');
   assert.match(subs, /\/api\/v3\/ui\/tool-accounts\/\$\{c\.id\}\/preferred-tool/);
@@ -83,8 +86,8 @@ test('subscriptions.js, network.js and network-scene.js wire #466 controls and l
 
   const net = ['js/network.js', 'js/network-panels.js']
     .map((rel) => readFileSync(STATIC + rel, 'utf8')).join('\n');
-  assert.match(net, /\bsessionSubscriptionTool\b/);
+  assert.match(net, /\bformatAgentAddress\b/);
 
   const scene = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
-  assert.match(scene, /\bsessionSubscriptionTool\b/);
+  assert.match(scene, /\bformatAgentAddress\b/);
 });

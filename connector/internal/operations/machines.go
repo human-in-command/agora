@@ -478,8 +478,28 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	if pyjson.Truthy(r.Get("warning")) {
 		tail += "\n" + s(r.Get("warning"))
 	}
+	targetDesc := displayedTool + " on " + a.s("machine")
+	var quadExtra []string
+	params := pyjson.Obj(act.Get("parameters"))
+	accVal := pyjson.Or(r.Get("account_label"), r.Get("provider"))
+	if !pyjson.Truthy(accVal) && params != nil {
+		accVal = pyjson.Or(params.Get("account_label"), params.Get("provider"))
+	}
+	if acc := strings.TrimSpace(s(pyjson.Or(accVal, ""))); acc != "" {
+		quadExtra = append(quadExtra, acc)
+	}
+	modVal := r.Get("model")
+	if !pyjson.Truthy(modVal) && params != nil {
+		modVal = params.Get("model")
+	}
+	if mod := strings.TrimSpace(s(pyjson.Or(modVal, ""))); mod != "" {
+		quadExtra = append(quadExtra, mod)
+	}
+	if len(quadExtra) > 0 {
+		targetDesc += " (" + strings.Join(quadExtra, " · ") + ")"
+	}
 	return Output{Text: "ok spawn requested (action " + s(id) + ", " + s(words.Wire(words.ActionState, pyjson.Or(act.Get("state"), "requested"))) + "): " +
-		displayedTool + " on " + a.s("machine") + ", role \"" + a.s("role") + "\"; " + tail + "\n" + end,
+		targetDesc + ", role \"" + a.s("role") + "\"; " + tail + "\n" + end,
 		Raw: raw}, nil
 }
 

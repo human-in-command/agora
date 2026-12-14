@@ -50,7 +50,10 @@ type preparedHandoff struct {
 	// LevelFallback is set when the requested level could not be served.
 	LevelFallback *domain.LevelFallback
 	// Project carries the data marks of the session's project (#211).
-	Project handoffProject
+	Project         handoffProject
+	TargetInstID    *int64
+	TargetAccountID *int64
+	Provider        string
 }
 
 // checkHandoffMaxLevel applies the max-tier guardrail to a handoff and
@@ -126,7 +129,11 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	in RequestHandoffInput,
 ) (preparedHandoff, error) {
 	currentTool := inferSessionTool(sess.Adapter, sess.AgentType)
-	reqTool := domain.NormalizeToolAlias(strings.TrimSpace(in.Tool))
+	rawReqTool := strings.TrimSpace(in.Tool)
+	if strings.EqualFold(rawReqTool, "auto") {
+		rawReqTool = ""
+	}
+	reqTool := domain.NormalizeToolAlias(rawReqTool)
 	reqModel := strings.TrimSpace(in.Model)
 	reqReasoning := strings.TrimSpace(in.Reasoning)
 	reqLevel := strings.TrimSpace(in.Level)
@@ -182,6 +189,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	arbitratedTool := ""
 	arbitratedModel := ""
 	arbitratedEffort := ""
+	arbitratedProvider := ""
 	levelReason := ""
 	levelOverrides := s.levelOverridesOf(ctx, sess.OwnerUserID)
 	// A model already resolved (the delayed launch of a handoff) is not arbitrated again.
@@ -234,6 +242,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 					arbitratedTool = domain.NormalizeToolAlias(arbChoice.Model.Tool)
 					arbitratedModel = strings.TrimSpace(arbChoice.Model.ID)
 					arbitratedEffort = arbChoice.Model.Effort
+					arbitratedProvider = strings.ToLower(strings.TrimSpace(arbChoice.Model.Account))
 					levelReason = arbChoice.Unavailable
 					// A plain continuation on the same model keeps the effort of the
 					// session, when it already gives that level.
@@ -305,8 +314,29 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		}
 		if zdrChoice != nil {
 			finalModel = zdrChoice.Model.ID
+			arbitratedProvider = strings.ToLower(strings.TrimSpace(zdrChoice.Model.Account))
 			setChoice().Model = &finalModel
 		}
+	}
+	if err := s.checkHandoffToolNotSuspended(ctx, sess, targetTool); err != nil {
+		return preparedHandoff{}, err
+	}
+	if ref := domain.CheckProjectTool(project.marks, targetTool, project.machine, project.accounts); ref != nil {
+		return preparedHandoff{}, ref
+	}
+	quad, qErr := s.prepareHandoffQuadruplet(ctx, sess, reqTool, reqModel, targetTool, finalModel, arbitratedProvider, project)
+	if qErr != nil {
+		return preparedHandoff{}, qErr
+	}
+	if quad.Refusal != nil {
+		return preparedHandoff{}, quad.Refusal
+	}
+	if quad.Model != "" && quad.Model != finalModel {
+		finalModel = quad.Model
+		setChoice().Model = &finalModel
+	}
+	if ref := domain.CheckProjectModel(project.marks, targetTool, finalModel, project.machine, project.accounts); ref != nil {
+		return preparedHandoff{}, ref
 	}
 	var levelFallback *domain.LevelFallback
 	if targetRank > 0 {
@@ -318,13 +348,6 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	}
 	isolation := domain.IsolationForSuccessor(prevSpawnParams, targetTool, toolChanged)
 
-	if err := s.checkHandoffToolNotSuspended(ctx, sess, targetTool); err != nil {
-		return preparedHandoff{}, err
-	}
-	if err := project.check(targetTool, finalModel); err != nil {
-		return preparedHandoff{}, err
-	}
-
 	fallbackCredit := strings.TrimSpace(in.HandoffNote) != "" && strings.EqualFold(strings.TrimSpace(in.TriggerKind), "auto")
 
 	effectiveLevel := reqLevel
@@ -333,20 +356,23 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	}
 
 	return preparedHandoff{
-		Tool:           targetTool,
-		Model:          finalModel,
-		Reasoning:      finalReasoning,
-		Level:          effectiveLevel,
-		Isolation:      isolation,
-		CurrentTool:    currentTool,
-		CurrentModel:   inheritedModel,
-		CurrentEffort:  inheritedReasoning,
-		LevelFallback:  levelFallback,
-		Project:        project,
-		Depth:          depth,
-		ToolChanged:    toolChanged,
-		Choice:         choice,
-		FallbackCredit: fallbackCredit,
+		Tool:            targetTool,
+		Model:           finalModel,
+		Reasoning:       finalReasoning,
+		Level:           effectiveLevel,
+		Isolation:       isolation,
+		CurrentTool:     currentTool,
+		CurrentModel:    inheritedModel,
+		CurrentEffort:   inheritedReasoning,
+		LevelFallback:   levelFallback,
+		Project:         project,
+		TargetInstID:    quad.InstID,
+		TargetAccountID: quad.AccountID,
+		Provider:        quad.Provider,
+		Depth:           depth,
+		ToolChanged:     toolChanged,
+		Choice:          choice,
+		FallbackCredit:  fallbackCredit,
 	}, nil
 }
 
@@ -786,6 +812,12 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 	if approvedBy > 0 {
 		paramsMap["approved_by"] = approvedBy
 	}
+	if prep.Provider != "" {
+		paramsMap["provider"] = prep.Provider
+	}
+	if prep.TargetAccountID != nil && *prep.TargetAccountID > 0 {
+		paramsMap["tool_account_id"] = *prep.TargetAccountID
+	}
 	paramsJSON, err := json.Marshal(paramsMap)
 	if err != nil {
 		return domain.Handoff{}, fmt.Errorf("marshal handoff parameters: %w", err)
@@ -875,33 +907,9 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 				"instruction":            instruction,
 			}
 			addOriginalHandoffContext(actParamsMap, originalRole, originalBrief)
-			if prep.Reasoning != "" {
-				actParamsMap["reasoning"] = prep.Reasoning
-			}
-			if prep.Level != "" {
-				actParamsMap["level"] = prep.Level
-			}
-			if prep.LevelFallback != nil {
-				actParamsMap["level_fallback"] = prep.LevelFallback
-			}
-			if prep.Isolation != "" {
-				actParamsMap["isolation"] = prep.Isolation
-			}
-			if prep.FallbackCredit {
-				actParamsMap["fallback_credit"] = true
-			}
-			if approvedBy > 0 {
-				actParamsMap["approved_by"] = approvedBy
-			}
-			var (
-				targetInstID    *int64
-				targetAccountID *int64
-			)
-			if inst, instErr := s.repo.FindInstallationByMachineAndTool(txCtx, sess.MachineID, prep.Tool); instErr == nil {
-				iid := inst.ID
-				targetInstID = &iid
-				targetAccountID = inst.ToolAccountID
-			}
+			applyHandoffOptionalParams(actParamsMap, prep, approvedBy)
+			targetInstID, targetAccountID, resolvedProv, ownerAccounts := s.handoffSpawnActionTarget(txCtx, sess, prep)
+			populateActionAccountParams(actParamsMap, targetAccountID, resolvedProv, ownerAccounts)
 			actParams, _ := json.Marshal(actParamsMap)
 			act, actErr := s.repo.CreateAction(txCtx, domain.Action{
 				Type:                 domain.ActionTypeSessionSpawn,
@@ -1217,27 +1225,7 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 		"handoff_note_len":       len(trimmed),
 	}
 	addOriginalHandoffContext(paramsMap, originalRole, originalBrief)
-	if prep.Model != "" {
-		paramsMap["model"] = prep.Model
-	}
-	if prep.Reasoning != "" {
-		paramsMap["reasoning"] = prep.Reasoning
-	}
-	if prep.Level != "" {
-		paramsMap["level"] = prep.Level
-	}
-	if prep.LevelFallback != nil {
-		paramsMap["level_fallback"] = prep.LevelFallback
-	}
-	if prep.Isolation != "" {
-		paramsMap["isolation"] = prep.Isolation
-	}
-	if prep.FallbackCredit {
-		paramsMap["fallback_credit"] = true
-	}
-	if approvedBy := parsePositiveInt64Value(handoffParams["approved_by"]); approvedBy > 0 {
-		paramsMap["approved_by"] = approvedBy
-	}
+	applyHandoffOptionalParams(paramsMap, prep, parsePositiveInt64Value(handoffParams["approved_by"]))
 	var originThreadID *int64
 	if rawTID, ok := handoffParams["thread_id"]; ok {
 		if tid := parsePositiveInt64Value(rawTID); tid > 0 {
@@ -1245,6 +1233,8 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 			originThreadID = &tid
 		}
 	}
+	targetInstID, targetAccountID, resolvedProv, ownerAccounts := s.handoffSpawnActionTarget(ctx, sess, prep)
+	populateActionAccountParams(paramsMap, targetAccountID, resolvedProv, ownerAccounts)
 	paramsJSON, _ := json.Marshal(paramsMap)
 
 	var reqAgentID, reqSessionID *int64
@@ -1267,15 +1257,6 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 		stageLines     []domain.HandoffTransferredThread
 	)
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		var (
-			targetInstID    *int64
-			targetAccountID *int64
-		)
-		if inst, instErr := s.repo.FindInstallationByMachineAndTool(txCtx, sess.MachineID, prep.Tool); instErr == nil {
-			iid := inst.ID
-			targetInstID = &iid
-			targetAccountID = inst.ToolAccountID
-		}
 		var txErr error
 		launchAction, txErr = s.repo.CreateAction(txCtx, domain.Action{
 			Type:                 domain.ActionTypeSessionSpawn,
@@ -1481,27 +1462,7 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 			"handoff_note_len":       len(note),
 		}
 		addOriginalHandoffContext(paramsMap, originalRole, originalBrief)
-		if prep.Model != "" {
-			paramsMap["model"] = prep.Model
-		}
-		if prep.Reasoning != "" {
-			paramsMap["reasoning"] = prep.Reasoning
-		}
-		if prep.Level != "" {
-			paramsMap["level"] = prep.Level
-		}
-		if prep.LevelFallback != nil {
-			paramsMap["level_fallback"] = prep.LevelFallback
-		}
-		if prep.Isolation != "" {
-			paramsMap["isolation"] = prep.Isolation
-		}
-		if prep.FallbackCredit {
-			paramsMap["fallback_credit"] = true
-		}
-		if approvedBy := parsePositiveInt64Value(handoffParams["approved_by"]); approvedBy > 0 {
-			paramsMap["approved_by"] = approvedBy
-		}
+		applyHandoffOptionalParams(paramsMap, prep, parsePositiveInt64Value(handoffParams["approved_by"]))
 		var originThreadID *int64
 		if wakeThreadID > 0 {
 			tid := wakeThreadID
@@ -1513,17 +1474,10 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 				originThreadID = &tid
 			}
 		}
+		targetInstID, targetAccountID, resolvedProv, ownerAccounts := s.handoffSpawnActionTarget(txCtx, sess, prep)
+		populateActionAccountParams(paramsMap, targetAccountID, resolvedProv, ownerAccounts)
 		paramsJSON, _ := json.Marshal(paramsMap)
 
-		var (
-			targetInstID    *int64
-			targetAccountID *int64
-		)
-		if inst, instErr := s.repo.FindInstallationByMachineAndTool(txCtx, sess.MachineID, prep.Tool); instErr == nil {
-			iid := inst.ID
-			targetInstID = &iid
-			targetAccountID = inst.ToolAccountID
-		}
 		var actErr error
 		launchAction, actErr = s.repo.CreateAction(txCtx, domain.Action{
 			Type:                 domain.ActionTypeSessionSpawn,

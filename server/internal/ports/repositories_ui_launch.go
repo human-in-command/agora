@@ -21,6 +21,7 @@ type LaunchInstallationRow struct {
 	Installation    domain.Installation
 	Version         *string
 	AccountProvider string
+	AccountLabel    string
 }
 
 // UILaunchRepository loads inventory choices, suspended providers, and

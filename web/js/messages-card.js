@@ -9,6 +9,7 @@
 
 import { api, clear, doSessionName, errorBox, h, HUMAN_TYPE, identText, sessionAddress,
   sessionStyle, tag, when } from './core.js';
+import { formatAgentAddress } from './agent-address-pure.js';
 import { working } from './activity.js';
 import { isExternalAgent, shouldAppendOwner } from './agent-name-pure.js';
 import { attachmentEl, enlargeImage, icon as attachmentIcon, lineEl, thumbnail } from './attachments.js';
@@ -231,7 +232,8 @@ export function createMessageCardRenderer({
     const col = a && a.session_code ? sessionStyle(a.session_code, a.repo) : null;
     const showLentOwner = !human && a && (a.session_role || shouldAppendOwner(a));
     const lentOwner = showLentOwner ? participantOwnerLabel(a, null) : null;
-    const titleText = a ? (human ? (a.handle || authorName(a)) : [sessionAddress(a), identText(a)].filter(Boolean).join('\n')) : null;
+    const titleText = a ? (human ? (a.handle || authorName(a))
+      : [formatAgentAddress(a, { shortModel: false }) || sessionAddress(a), identText(a)].filter(Boolean).join('\n')) : null;
     return h('div', { class: 'msg-head' },
       h('div', { class: 'msg-who', title: titleText },
         col ? h('span', { class: 'sess-dot', style: col, 'aria-hidden': 'true' }) : null,

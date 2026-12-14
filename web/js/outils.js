@@ -59,8 +59,16 @@ const PROVIDERS = {
   "cursor": "Cursor",
   "openrouter": "OpenRouter",
   "opencode": "OpenCode Zen",
+  "kilo": "Kilo Gateway",
+  "requesty": "Requesty",
   "mistral": "Mistral",
-  "xai": "xAI"
+  "xai": "xAI",
+  "deepseek": "DeepSeek",
+  "groq": "Groq",
+  "local": "Local",
+  "ollama": "Ollama",
+  "lmstudio": "LM Studio",
+  "vllm": "vLLM"
 };
 
 /** The name of a provider, as the filters and the charts write it. */

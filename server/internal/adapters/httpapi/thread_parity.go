@@ -37,21 +37,21 @@ func computeThreadTier(lastActivity time.Time, now time.Time) string {
 }
 
 type agentIdentityRow struct {
-	AgentID          int64
-	Handle           string
-	Name             string
-	DisplayName      string
-	PublicName       string
-	PublicNameSource string
-	OwnerDisplayName string
-	PublicRef        string
-	Machine          string
-	AgentType        string
-	Repo             string
-	OwnerUserID      int64
-	SessionID        *int64
-	SessionCode      *string
-	SessionRole      *string
+	AgentID                         int64
+	Handle                          string
+	Name                            string
+	DisplayName                     string
+	PublicName                      string
+	PublicNameSource                string
+	OwnerDisplayName                string
+	PublicRef                       string
+	Machine                         string
+	AgentType                       string
+	Repo                            string
+	OwnerUserID                     int64
+	SessionID, ToolAccountID        *int64
+	SessionCode, SessionRole, Model *string
+	AccountProvider, AccountLabel   string
 }
 
 func (a agentIdentityRow) publicNameForForeign() string {
@@ -124,6 +124,8 @@ func (a agentIdentityRow) toJSONForViewer(viewerUserID int64) map[string]any {
 	} else if isGuest {
 		out["external"] = true
 		out["externe"] = true
+	} else {
+		applyOwnedSessionQuadruplet(out, true, "", a.ToolAccountID, a.AccountProvider, a.AccountLabel, a.Model)
 	}
 	return out
 }
@@ -414,29 +416,30 @@ func formatAgentTypeV3(t string) string {
 }
 
 type sessionRuntimeRow struct {
-	code             string
-	role             string
-	machineID        int64
-	agentType        string
-	endedAt          *time.Time
-	lastSeenAt       time.Time
-	model            *string
-	reasoning        *string
-	deliverer        *string
-	delivererAt      *time.Time
-	heartbeatAt      *time.Time
-	caps             []byte
-	ctxUsed          *int
-	ctxMax           *int
-	mNature          *string
-	mState           *string
-	mReason          *string
-	mMeasuredAt      *time.Time
-	mMeasuredFor     *time.Time
-	declaredModels   []DeclaredModelWindow
-	presence         *ports.SessionPresence
-	deliveryBlocked  string
-	hasDisconnection bool
+	code                      string
+	role                      string
+	machineID                 int64
+	agentType                 string
+	endedAt                   *time.Time
+	lastSeenAt                time.Time
+	model                     *string
+	reasoning                 *string
+	deliverer                 *string
+	delivererAt               *time.Time
+	heartbeatAt               *time.Time
+	caps                      []byte
+	ctxUsed                   *int
+	ctxMax                    *int
+	mNature                   *string
+	mState                    *string
+	mReason                   *string
+	mMeasuredAt, mMeasuredFor *time.Time
+	toolAccountID             *int64
+	provider, accountLabel    string
+	declaredModels            []DeclaredModelWindow
+	presence                  *ports.SessionPresence
+	deliveryBlocked           string
+	hasDisconnection          bool
 }
 
 func (rt *Router) lookupAgentIdentities(ctx context.Context, viewerUserID int64, agentIDs []int64, sessionIDs []int64) (map[int64]agentIdentityRow, map[int64]sessionRuntimeRow) {
@@ -513,9 +516,10 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, viewerUserID int64,
 			       COALESCE(sd.deliverer, s.deliverer), s.deliverer_at, COALESCE(sd.heartbeat_at, s.deliverer_at),
 			       s.capabilities,
 			       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
-			       COALESCE(s.delivery_blocked, '')
+			       COALESCE(s.delivery_blocked, ''), s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, '')
 			FROM sessions s
 			JOIN agents a ON a.id = s.agent_id
+			LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
 			LEFT JOIN session_deliverers sd ON sd.session_id = s.id
 			LEFT JOIN session_metrics sm ON sm.session_id = s.id
 			WHERE s.id = ANY($1::bigint[])
@@ -533,7 +537,7 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, viewerUserID int64,
 					&sr.deliverer, &sr.delivererAt, &sr.heartbeatAt,
 					&sr.caps,
 					&sr.ctxUsed, &sr.ctxMax, &sr.mNature, &sr.mState, &sr.mReason, &sr.mMeasuredAt, &sr.mMeasuredFor,
-					&sr.deliveryBlocked,
+					&sr.deliveryBlocked, &sr.toolAccountID, &sr.provider, &sr.accountLabel,
 				); err == nil {
 					sessInfo[id] = sr
 					machSet[sr.machineID] = struct{}{}
@@ -643,16 +647,17 @@ func (rt *Router) lookupThreadListIdentities(ctx context.Context, viewerUserID i
 	}
 	if len(sessionIDs) > 0 {
 		rows, err := rt.deps.DB.Query(ctx, `
-			SELECT id, COALESCE(code, ''), COALESCE(role, '')
-			FROM sessions
-			WHERE id = ANY($1::bigint[])
+			SELECT s.id, COALESCE(s.code, ''), COALESCE(s.role, ''), s.model, s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, '')
+			FROM sessions s
+			LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
+			WHERE s.id = ANY($1::bigint[])
 		`, sessionIDs)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
 				var id int64
 				var sr sessionRuntimeRow
-				if err := rows.Scan(&id, &sr.code, &sr.role); err == nil {
+				if err := rows.Scan(&id, &sr.code, &sr.role, &sr.model, &sr.toolAccountID, &sr.provider, &sr.accountLabel); err == nil {
 					sessInfo[id] = sr
 				}
 			}
@@ -1234,6 +1239,11 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 				}
 				partItem["external"] = true
 				partItem["externe"] = true
+			}
+			if !foreignAgent && p.SessionID != nil {
+				if si, ok := sessMap[*p.SessionID]; ok {
+					applyOwnedSessionQuadruplet(partItem, true, "", si.toolAccountID, si.provider, si.accountLabel, si.model)
+				}
 			}
 			partsJSON = append(partsJSON, partItem)
 		}
@@ -1894,6 +1904,11 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			"requested_level":  requestedLevelVal,
 			"takeover_of":      nil,
 			"warning":          warningVal,
+		}
+		if !foreignAgent && p.SessionID != nil {
+			if si, ok := sessMap[*p.SessionID]; ok {
+				applyOwnedSessionQuadruplet(partObj, true, "", si.toolAccountID, si.provider, si.accountLabel, nil)
+			}
 		}
 		if foreignAgent {
 			partObj["display_name"] = partName
@@ -2789,19 +2804,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 					Repo:      "aucun",
 				}
 			}
-			if m.AuthorSession != nil {
-				ident.SessionID = m.AuthorSession
-				if si, ok := sessMap[*m.AuthorSession]; ok {
-					if si.code != "" {
-						c := si.code
-						ident.SessionCode = &c
-					}
-					if si.role != "" {
-						r := si.role
-						ident.SessionRole = &r
-					}
-				}
-			}
+			applySessionRuntimeToIdent(&ident, m.AuthorSession, sessMap)
 			authorObj = ident.toJSONForViewer(actor.UserID)
 			isForeign := isForeignOwner(actor.UserID, ident.OwnerUserID)
 			isGuest := isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle)
@@ -2838,19 +2841,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		var forObj any
 		if ex.forAgent != nil && *ex.forAgent > 0 {
 			if ident, ok := agentsMap[*ex.forAgent]; ok {
-				if ex.forSession != nil {
-					ident.SessionID = ex.forSession
-					if si, ok := sessMap[*ex.forSession]; ok {
-						if si.code != "" {
-							c := si.code
-							ident.SessionCode = &c
-						}
-						if si.role != "" {
-							r := si.role
-							ident.SessionRole = &r
-						}
-					}
-				}
+				applySessionRuntimeToIdent(&ident, ex.forSession, sessMap)
 				forObj = ident.toJSONForViewer(actor.UserID)
 			}
 		}

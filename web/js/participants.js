@@ -9,6 +9,7 @@
 
 import { $, $$, sessionAddress, api, modelBadge, h, HUMAN_TYPE, identText, doSessionName,
   textPresence, when } from './core.js';
+import { formatAgentAddress } from './agent-address-pure.js';
 import { localizeServerText, tp } from './i18n-pure.js';
 import { presenceLine, guestsSig, isGatewayParticipant } from './guest-presence-pure.js';
 import { humanPresenceLine, humanLastMessageText } from './human-presence-pure.js';
@@ -137,8 +138,9 @@ function applyTeamOwnersToDom(owners) {
 
 function pplChip(p, codes, actionsList, team, me, ownersMap) {
   const human = p.agent_type === HUMAN_TYPE;
-  const title = [human ? (p.handle || authorName(p)) : sessionAddress(p),
-    human ? tp('ppl.human_reads', { nom: authorName(p) }) : identText(p),
+  const fullAddr = human ? null : formatAgentAddress(p, { shortModel: false });
+  const title = [human ? (p.handle || authorName(p)) : (fullAddr || sessionAddress(p)),
+    human ? tp('ppl.human_reads', { nom: authorName(p) }) : [sessionAddress(p), identText(p)].filter(Boolean).join(' · '),
     human ? null
       : p.session_code ? textPresence(p)
       : p.session_id != null ? tp('ppl.session_n', { n: p.session_id })

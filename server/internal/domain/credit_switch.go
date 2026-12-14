@@ -156,13 +156,51 @@ func CreditHasRoom(windows []QuotaWindow, scopes []string, now time.Time) bool {
 	return CreditHasRoomForCause(windows, scopes, UnavailableCauseExhausted, now)
 }
 
+// splitWindowsByAccount groups quota windows by ToolAccountID when multiple
+// distinct non-zero accounts share the same provider. A single-account (or
+// unkeyed) slice returns nil so callers evaluate windows flatly.
+func splitWindowsByAccount(windows []QuotaWindow) [][]QuotaWindow {
+	var order []int64
+	byAcc := make(map[int64][]QuotaWindow)
+	for _, w := range windows {
+		if w.ToolAccountID <= 0 {
+			continue
+		}
+		if _, seen := byAcc[w.ToolAccountID]; !seen {
+			order = append(order, w.ToolAccountID)
+		}
+		byAcc[w.ToolAccountID] = append(byAcc[w.ToolAccountID], w)
+	}
+	if len(order) <= 1 {
+		return nil
+	}
+	groups := make([][]QuotaWindow, 0, len(order))
+	for _, id := range order {
+		groups = append(groups, byAcc[id])
+	}
+	return groups
+}
+
 // CreditHasRoomForCause reports whether a subscription may receive a switched
 // session for cause: every active window must be recently measured, at most
 // CreditTargetMaxUtilization (70%) when switching from exhausted credit, at most
 // CreditTargetMaxUtilizationOnLaunchFailures (85%) when switching from repeated
 // launch failures, or strictly below WallThreshold (100%) when the source
-// subscription is suspended by the human.
+// subscription is suspended by the human. When multiple accounts share the same
+// provider, the provider has room if at least one of its accounts has room.
 func CreditHasRoomForCause(windows []QuotaWindow, scopes []string, cause UnavailableCause, now time.Time) bool {
+	if groups := splitWindowsByAccount(windows); len(groups) > 0 {
+		for _, g := range groups {
+			if singleAccountHasRoomForCause(g, scopes, cause, now) {
+				return true
+			}
+		}
+		return false
+	}
+	return singleAccountHasRoomForCause(windows, scopes, cause, now)
+}
+
+func singleAccountHasRoomForCause(windows []QuotaWindow, scopes []string, cause UnavailableCause, now time.Time) bool {
 	measured := false
 	for _, w := range filterWindowsByScopes(windows, scopes) {
 		if w.Utilization == nil {
@@ -224,12 +262,21 @@ func LatestCreditSwitchByProvider(switches []RecentCreditSwitch, now time.Time) 
 // every active window in scopes has been measured after lastSwitchAt and sits
 // at or below CreditTargetMaxUtilization (70%).
 func CreditTargetReady(windows []QuotaWindow, scopes []string, lastSwitchAt time.Time, now time.Time) bool {
-	if lastSwitchAt.IsZero() {
+	if lastSwitchAt.IsZero() || !now.Before(lastSwitchAt.Add(CreditTargetCooldown)) {
 		return true
 	}
-	if !now.Before(lastSwitchAt.Add(CreditTargetCooldown)) {
-		return true
+	if groups := splitWindowsByAccount(windows); len(groups) > 0 {
+		for _, g := range groups {
+			if singleAccountTargetReady(g, scopes, lastSwitchAt, now) {
+				return true
+			}
+		}
+		return false
 	}
+	return singleAccountTargetReady(windows, scopes, lastSwitchAt, now)
+}
+
+func singleAccountTargetReady(windows []QuotaWindow, scopes []string, lastSwitchAt time.Time, now time.Time) bool {
 	measured := false
 	for _, w := range filterWindowsByScopes(windows, scopes) {
 		if w.Utilization == nil {

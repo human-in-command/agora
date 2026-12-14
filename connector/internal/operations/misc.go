@@ -43,6 +43,31 @@ func cutEnd(d string) string {
 	return string(r[:79]) + "…"
 }
 
+// sessionQuadruplet formats the coherent machine · tool · subscription · model
+// address suffix for a pulse session line when subscription or model metadata
+// is present on the session payload.
+func sessionQuadruplet(ag, se *pyjson.Object) string {
+	account := strings.TrimSpace(s(pyjson.Or(pyjson.Or(se.Get("account_label"), se.Get("provider")), "")))
+	model := strings.TrimSpace(s(pyjson.Or(se.Get("model"), "")))
+	if account == "" && model == "" {
+		return ""
+	}
+	var parts []string
+	if m := strings.TrimSpace(s(pyjson.Or(ag.Get("machine"), ""))); m != "" {
+		parts = append(parts, m)
+	}
+	if tool := strings.TrimSpace(s(pyjson.Or(ag.Get("agent_type"), ""))); tool != "" {
+		parts = append(parts, tool)
+	}
+	if account != "" {
+		parts = append(parts, account)
+	}
+	if model != "" {
+		parts = append(parts, model)
+	}
+	return strings.Join(parts, " · ")
+}
+
 func (g *Operations) pulse(a A, _ *string) (Output, error) {
 	r, raw, err := g.get("/api/v3/pulse" + Q(Param{"machine", a.v("machine")}, Param{"agent", a.v("agent")}, Param{"limit", 200}))
 	if err != nil {
@@ -71,6 +96,9 @@ func (g *Operations) pulse(a A, _ *string) (Output, error) {
 				t += " #" + s(pyjson.Or(se.Get("session_id"), se.Get("id")))
 			}
 			bits := []string{t, stateLabel(s(pyjson.Or(se.Get("state"), "?")))}
+			if quad := sessionQuadruplet(ag, se); quad != "" {
+				bits = append(bits, quad)
+			}
 			// the tool is disconnected on the session's machine.
 			if d := pyjson.Obj(se.Get("disconnection")); d != nil && pyjson.Truthy(d.Get("body")) {
 				bits[1] += " : " + s(d.Get("body"))

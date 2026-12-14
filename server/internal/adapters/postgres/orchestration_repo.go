@@ -649,6 +649,9 @@ func (r *OrchestrationRepo) FindInstallationByMachineAndTool(ctx context.Context
 	if testedMax != nil {
 		out.TestedMaxVersion = *testedMax
 	}
+	if accs, iaErr := r.ListInstallationAccountsByInstallationIDs(ctx, []int64{out.ID}); iaErr == nil && len(accs[out.ID]) > 0 {
+		out.Accounts = accs[out.ID]
+	}
 	return out, nil
 }
 

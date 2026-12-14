@@ -95,30 +95,32 @@ type OverviewInstallationRow struct {
 
 // OverviewMachineSessionRow is one open session row for a machine.
 type OverviewMachineSessionRow struct {
-	SessionID     int64
-	Code          string
-	Role          string
-	AgentName     string
-	Handle        string
-	AgentType     string
-	Adapter       string
-	Repo          string
-	StartedAt     time.Time
-	LastSeenAt    time.Time
-	WakeMode      string
-	ToolAccountID *int64
-	Shell         *string
-	Model         *string
-	Capabilities  []byte
-	Deliverer     *string
-	HeartbeatAt   *time.Time
-	ContextUsed   *int
-	ContextMax    *int
-	Nature        *string
-	MetricState   *string
-	MetricReason  *string
-	MeasuredAt    *time.Time
-	MeasuredFor   *time.Time
+	SessionID       int64
+	Code            string
+	Role            string
+	AgentName       string
+	Handle          string
+	AgentType       string
+	Adapter         string
+	Repo            string
+	StartedAt       time.Time
+	LastSeenAt      time.Time
+	WakeMode        string
+	ToolAccountID   *int64
+	AccountProvider string
+	AccountLabel    string
+	Shell           *string
+	Model           *string
+	Capabilities    []byte
+	Deliverer       *string
+	HeartbeatAt     *time.Time
+	ContextUsed     *int
+	ContextMax      *int
+	Nature          *string
+	MetricState     *string
+	MetricReason    *string
+	MeasuredAt      *time.Time
+	MeasuredFor     *time.Time
 }
 
 // MachineOverviewRepository reads the machines overview projection.

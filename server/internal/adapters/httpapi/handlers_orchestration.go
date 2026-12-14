@@ -2444,6 +2444,7 @@ func launchResultToJSON(res app.LaunchSessionResult) map[string]any {
 	if res.LevelFallback != nil {
 		out["level_fallback"] = levelFallbackToJSON(res.LevelFallback)
 	}
+	copyLaunchAccountMeta(out, actObj)
 	if res.TaskContract != nil {
 		out["task_contract"] = res.TaskContract
 		actObj["task_contract"] = res.TaskContract

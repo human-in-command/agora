@@ -795,7 +795,7 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		    WHERE h.successor_session_id IS NOT NULL
 		)
 		SELECT s.id, a.id, a.name, a.agent_type, m.id, m.name, m.owner_user_id,
-		       s.code, COALESCE(s.role, ''), s.adapter, COALESCE(s.model, ''), COALESCE(s.reasoning, ''),
+		       s.code, COALESCE(s.role, ''), s.adapter, s.tool_account_id, COALESCE(s.model, ''), COALESCE(s.reasoning, ''),
 		       COALESCE(a.repo, ''), COALESCE(s.cwd, ''), COALESCE(s.session_key, ''),
 		       s.started_at, s.auto_successor_excluded,
 		       own.at, waiting.since, waiting.thread_ids,
@@ -886,7 +886,7 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 		if err := rows.Scan(
 			&cs.SessionID, &cs.AgentID, &cs.AgentName, &cs.AgentType,
 			&cs.MachineID, &cs.MachineName, &cs.OwnerUserID,
-			&cs.Code, &cs.Role, &cs.Adapter, &cs.Model, &cs.Reasoning,
+			&cs.Code, &cs.Role, &cs.Adapter, &cs.ToolAccountID, &cs.Model, &cs.Reasoning,
 			&cs.Repo, &cs.CWD, &cs.SessionKey,
 			&cs.StartedAt, &cs.AutoSuccessorExcluded,
 			&cs.LastOwnMessageAt, &cs.WaitingSince, &cs.WaitingThreadIDs,

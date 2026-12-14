@@ -11,6 +11,7 @@ import (
 // token counter fields needed to assemble the UI usage screen.
 type UsageSessionRow struct {
 	ID              int64
+	Code            string
 	Role            string
 	Agent           string
 	AgentType       string
@@ -19,6 +20,7 @@ type UsageSessionRow struct {
 	Adapter         string
 	ToolAccountID   *int64
 	AccountProvider string
+	AccountLabel    string
 	BillingTier     string
 	Model           *string
 	Reasoning       *string

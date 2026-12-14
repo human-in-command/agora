@@ -7,6 +7,7 @@
  */
 
 import { $, all, api, clear, errorBox, h, navigate, doSessionName, toolName } from './core.js';
+import { formatLaunchAddress, offerModelSubscription } from './agent-address-pure.js';
 import { unfilteredPath } from './context-filter-pure.js';
 import { openNewThread } from './participant-picker.js';
 import { EFFORT_MAX, sortThreadsByRepo, modelCatalog, effortField } from './machines-pure.js';
@@ -40,10 +41,13 @@ export function handoffStrip(s, o) {
     const sp = $('.gs-strip-title span', b);
     if (!sp) return;
     const targetTool = toolSel.value || initialTool;
-    sp.textContent = ' ' + handoffEffect(
+    const of = currentOffer();
+    const quad = of ? formatLaunchAddress(of, modelSel.value) : '';
+    const effect = handoffEffect(
       { ...s, tool: toolName(initialTool) },
       { outilNom: toolName(targetTool), modele: modelSel.value, effort: readEffort() },
     );
+    sp.textContent = ' ' + (quad ? `${effect} (${quad})` : effect);
   };
   const populateModelAndEffort = () => {
     const sameTool = (toolSel.value || initialTool) === initialTool;
@@ -53,8 +57,10 @@ export function handoffStrip(s, o) {
       text: sameTool ? tp('gs.model_keep') : tp('gs.model_default_tool'),
     }));
     const cat = modelCatalog((of && of.models) || []);
+    const multiAcc = !!(of && (of.accounts || []).length > 1);
     for (const m of cat) {
-      modelSel.appendChild(h('option', { value: m.id, text: m.label || m.id }));
+      const sub = multiAcc ? offerModelSubscription(of, m.id) : '';
+      modelSel.appendChild(h('option', { value: m.id, text: sub ? `${m.label || m.id} · ${sub}` : (m.label || m.id) }));
     }
     if (cat.length) {
       modelSel.appendChild(h('option', { value: '__outil__', text: tp('gs.model_tool_default') }));

@@ -258,12 +258,12 @@ func (r *SessionRepo) ResumeClosedSessionByKey(
 	}
 	q := QuerierFromContext(ctx, r.pool)
 	var (
-		prevID        int64
-		prevMsgCursor int64
-		prevBCCursor  int64
+		prevID, prevMsgCursor, prevBCCursor int64
+		prevInstID, prevAccID               *int64
+		prevModel, prevReasoning            *string
 	)
 	err := q.QueryRow(ctx, `
-		SELECT id, inbox_msg_cursor, inbox_bc_cursor
+		SELECT id, inbox_msg_cursor, inbox_bc_cursor, installation_id, tool_account_id, model, reasoning
 		FROM sessions
 		WHERE agent_id = $1
 		  AND session_key = $2
@@ -271,7 +271,7 @@ func (r *SessionRepo) ResumeClosedSessionByKey(
 		  AND id <> $3
 		ORDER BY id DESC
 		LIMIT 1
-	`, agentID, sessionKey, newSessionID).Scan(&prevID, &prevMsgCursor, &prevBCCursor)
+	`, agentID, sessionKey, newSessionID).Scan(&prevID, &prevMsgCursor, &prevBCCursor, &prevInstID, &prevAccID, &prevModel, &prevReasoning)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -280,13 +280,12 @@ func (r *SessionRepo) ResumeClosedSessionByKey(
 	}
 	if _, err := q.Exec(ctx, `
 		UPDATE sessions
-		SET relaunch_of = $2,
-		    relaunch_state = 'restarted',
-		    inbox_msg_cursor = $3,
-		    inbox_bc_cursor = $4,
-		    last_seen_at = $5
+		SET relaunch_of = $2, relaunch_state = 'restarted',
+		    inbox_msg_cursor = $3, inbox_bc_cursor = $4,
+		    installation_id = COALESCE(installation_id, $5), tool_account_id = COALESCE(tool_account_id, $6),
+		    model = COALESCE(model, $7), reasoning = COALESCE(reasoning, $8), last_seen_at = $9
 		WHERE id = $1
-	`, newSessionID, prevID, prevMsgCursor, prevBCCursor, now); err != nil {
+	`, newSessionID, prevID, prevMsgCursor, prevBCCursor, prevInstID, prevAccID, prevModel, prevReasoning, now); err != nil {
 		return nil, fmt.Errorf("resume closed session %d into %d: %w", prevID, newSessionID, err)
 	}
 	prev, err := r.GetSessionByID(ctx, prevID)

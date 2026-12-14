@@ -65,11 +65,12 @@ func uiOverviewSessionsSQL() string {
 		       s.wake_mode, s.model, s.reasoning, s.delivery_blocked,
 		       COALESCE(sd.deliverer, s.deliverer), s.deliverer_at, COALESCE(sd.heartbeat_at, s.deliverer_at),
 		       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
-		       s.relaunch_of
+		       s.relaunch_of, m.name, s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, '')
 		FROM visible_sessions v
 		JOIN sessions s ON s.id = v.id
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
 		LEFT JOIN users ou ON ou.id = m.owner_user_id
 		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
 		LEFT JOIN session_metrics sm ON sm.session_id = s.id

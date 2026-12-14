@@ -12,6 +12,7 @@
 
 import { tp } from './i18n-pure.js';
 import { api, clear, h, toolName } from './core.js';
+import { offerModelSubscription } from './agent-address-pure.js';
 import {
   autoLaunchRole, chosenModelLabel, creationModel, currentIndex, includeAutoDraft,
   initialModel, launchSelectionFields, listText, modelCatalog, pickerKey,
@@ -254,9 +255,10 @@ export function createModels(ctx) {
       const o = offerOf(l) || {};
       const descriptionMap = o.model_descriptions || null;
       const req = fold(query || '').trim();
+      const multiAcc = (o.accounts || []).length > 1;
       const groups = regroupModelsByBase(cat, agora, descriptionMap);
       const filters = req
-        ? groups.filter((g) => [g.libelle, g.base, g.idDefaut,
+        ? groups.filter((g) => [g.libelle, g.base, g.idDefaut, multiAcc ? offerModelSubscription(o, g.idDefaut) : '',
           g.fiche && g.fiche.benchmark, g.fiche && g.fiche.description, g.fiche && g.fiche.cost]
           .some((v) => v && fold(v).includes(req)))
         : groups;
@@ -267,6 +269,8 @@ export function createModels(ctx) {
       }];
       for (const g of filters.slice(0, 14)) {
         const f = g.fiche;
+        const sub = multiAcc ? offerModelSubscription(o, g.idDefaut) : '';
+        const subPart = sub ? ` · ${sub}` : '';
         const rep = f && f.benchmark ? ` · ${f.benchmark}` : '';
         const cost = f && f.cost ? ` · ${f.cost}` : '';
         const suffix = g.estAgora ? tp('cp.default_agora') : g.defaut ? tp('cp.default_tool') : '';
@@ -275,7 +279,7 @@ export function createModels(ctx) {
           id: g.idDefaut,
           defaut: g.defaut || g.estAgora,
           titre: f && f.description ? `${g.idDefaut} — ${f.description}` : g.idDefaut,
-          libelle: `${g.libelle}${rep}${cost}${nbEff}${suffix}`,
+          libelle: `${g.libelle}${subPart}${rep}${cost}${nbEff}${suffix}`,
           sous: f && f.description ? f.description : null,
         });
       }

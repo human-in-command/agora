@@ -11,6 +11,7 @@
 import { tp } from './i18n-pure.js';
 import { editorialSlotColors, SESSION_STATE, h, hasRepo, doSessionName, textPresence, tag,
   toolName } from './core.js';
+import { formatAgentAddress } from './agent-address-pure.js';
 import { endEffect, endText } from './session-actions.js';
 import { handoffTag, noHandoffCause, successorOf } from './handoff-pure.js';
 import { tags as autoTags } from './auto-handoff-pure.js';
@@ -89,7 +90,9 @@ export function repo(s) {
  * of a handoff).
  */
 export function greyedMeta(s, next) {
-  return [s.machine || '—', toolName(s.tool || s.agent_type),
+  const addr = formatAgentAddress(s, { includeModel: false, includeId: false })
+    || [s.machine || '—', toolName(s.tool || s.agent_type)].filter(Boolean).join(' · ');
+  return [addr,
     s.origin && s.origin.agora ? tp('ss.origin_launched') : tp('ss.origin_external'), successorOf(s), next].filter(Boolean).join(' · ');
 }
 
@@ -102,7 +105,9 @@ export function originTitle(s) {
 }
 
 export function nameTitle(s) {
-  return [`${s.handle}#${s.code} · ${tp('ss.session_n', { id: s.id })}`, blockedText(s), s.waiting, textPresence(s),
+  const addr = formatAgentAddress(s, { shortModel: false });
+  const ref = `${s.handle}#${s.code} · ${tp('ss.session_n', { id: s.id })}`;
+  return [addr || ref, addr ? ref : null, blockedText(s), s.waiting, textPresence(s),
     originTitle(s)].filter(Boolean).join('\n');
 }
 

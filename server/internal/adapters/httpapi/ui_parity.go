@@ -1645,35 +1645,20 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 		if rows, err := rt.deps.DB.Query(ctx, uiOverviewSessionsSQL(),
 			actor.UserID, now, presenceCut, windowStart, allTime); err == nil {
 			type sessRow struct {
-				id               int64
-				agentID          int64
-				machineID        int64
-				ownerUserID      int64
-				ownerDisplayName string
-				code             string
-				role             string
-				handle           string
-				agentName        string
-				repo             string
-				agentType        string
-				startedAt        time.Time
-				endedAt          *time.Time
-				lastSeenAt       time.Time
-				wakeMode         string
-				model            *string
-				reasoning        *string
-				delivBlocked     *string
-				deliverer        *string
-				delivererAt      *time.Time
-				heartbeatAt      *time.Time
-				ctxUsed          *int
-				ctxMax           *int
-				mNature          *string
-				mState           *string
-				mReason          *string
-				mMeasuredAt      *time.Time
-				mMeasuredFor     *time.Time
-				relaunchOf       *int64
+				id, agentID, machineID, ownerUserID    int64
+				ownerDisplayName, code, role           string
+				handle, agentName, repo, agentType     string
+				startedAt, lastSeenAt                  time.Time
+				endedAt                                *time.Time
+				wakeMode                               string
+				model, reasoning, delivBlocked         *string
+				deliverer                              *string
+				delivererAt, heartbeatAt               *time.Time
+				ctxUsed, ctxMax                        *int
+				mNature, mState, mReason               *string
+				mMeasuredAt, mMeasuredFor              *time.Time
+				relaunchOf, toolAccountID              *int64
+				machine, accountProvider, accountLabel string
 			}
 			var sList []sessRow
 			var sids []int64
@@ -1687,7 +1672,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					&sr.wakeMode, &sr.model, &sr.reasoning, &sr.delivBlocked,
 					&sr.deliverer, &sr.delivererAt, &sr.heartbeatAt,
 					&sr.ctxUsed, &sr.ctxMax, &sr.mNature, &sr.mState, &sr.mReason, &sr.mMeasuredAt, &sr.mMeasuredFor,
-					&sr.relaunchOf,
+					&sr.relaunchOf, &sr.machine, &sr.toolAccountID, &sr.accountProvider, &sr.accountLabel,
 				); err == nil {
 					sList = append(sList, sr)
 					sids = append(sids, sr.id)
@@ -2025,6 +2010,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				if pubSrcVal != nil {
 					sessEntry["public_name_source"] = pubSrcVal
 				}
+				applyOwnedSessionQuadruplet(sessEntry, isOwned, sr.machine, sr.toolAccountID, sr.accountProvider, sr.accountLabel, nil)
 				sessionsOut = append(sessionsOut, sessEntry)
 			}
 		}

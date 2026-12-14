@@ -387,6 +387,7 @@ func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContex
 		out["hibernated"] = true
 		out["handoff"] = map[string]any{"state": handoffState}
 	}
+	applyOwnedSessionQuadruplet(out, sctx.isOwned, "", pr.ToolAccountID, pr.AccountProvider, pr.AccountLabel, pr.Model)
 	return out, liveState
 }
 

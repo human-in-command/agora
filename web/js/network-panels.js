@@ -19,7 +19,8 @@ import { wakeupTip } from './wakeups-display-pure.js';
 import { blockedText } from './core-pure.js';
 import { hasActiveSharing, sharedThreadsList, teamLabel, who } from './share-pure.js';
 import { cockpitHandleSummary, selectCockpitTab, toggleCockpit, writeCockpitTab } from './network-cockpit-pure.js';
-import { livelinessState, listedSessions, replaySlice, sessionSubscriptionTool } from './network-pure.js';
+import { livelinessState, listedSessions, replaySlice } from './network-pure.js';
+import { formatAgentAddress } from './agent-address-pure.js';
 import {
   threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
   endEffect, openThreads, sessionItems, readSessions, forgetSessions, endText,
@@ -241,7 +242,7 @@ export function renderOvSessions(w, ctx) {
     list.appendChild(h('div', {
       class: 'ov-srow clic', dataset: { code: s.code },
       onclick: () => ctx.openOvSessionSheet(s.session_id),
-      title: `${sessionAddress(s)} — ${SESSION_STATE[sessionState(s)]}` + liaisonText(s) +
+      title: `${formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)} — ${SESSION_STATE[sessionState(s)]}` + liaisonText(s) +
              (blockedText(s) ? `\n${blockedText(s)}` : '') +
              (textPresence(s) ? `\n${textPresence(s)}` : '') +
              (s.metrics ? `\n${measuresText(s.metrics)}` : '') +
@@ -367,7 +368,7 @@ function sheetThread(t, w, ctx) {
     const s = byCode.get(x.code);
     body.appendChild(h('div', {
       class: 'ov-fwho',
-      title: s ? `${sessionAddress(s)} — ${SESSION_STATE[sessionState(s)]}` : x.code,
+      title: s ? `${formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)} — ${SESSION_STATE[sessionState(s)]}` : x.code,
     },
       statePoint(s ? sessionState(s) : 'injoignable'),
       s ? h('span', { class: 'cl', style: `background:${agentColor(s)}`, 'aria-hidden': 'true' }) : null,
@@ -441,10 +442,10 @@ function sheetSession(s, ctx) {
     }) };
   });
   const body = h('div', { class: 'ov-fbody' },
-    kv(tp('net.kv_address'), sessionAddress(s)),
+    kv(tp('net.kv_address'), formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)),
     kv(tp('net.kv_state'), statePill(state)),
     blockedText(s) ? kv(tp('net.kv_delivery'), blockedText(s).replace(/^(livraison |delivery )/i, ''), 'bloque') : null,
-    kv(tp('net.kv_host'), [s.machine || '—', sessionSubscriptionTool(s) || toolName(s.agent_type)].filter(Boolean).join(' · ')),
+    kv(tp('net.kv_host'), formatAgentAddress(s, { includeModel: false, includeId: false }) || [s.machine || '—', toolName(s.agent_type)].filter(Boolean).join(' · ')),
     (s.liaisons || []).length ? kv(tp('net.kv_liaison'), s.liaisons.map((t) => teamLabel({ team: t })).join(', ')) : null,
     (s.model || s.level || (ui && ui.level))
       ? kv(tp('net.kv_model'), modelBadge(s.model, s.effort, { requested_level: s.requested_level, level: s.level || (ui && ui.level) }))
@@ -520,7 +521,7 @@ function presenceTable(lines, complete) {
 function presenceRow(a, s) {
   const hib = hibernatedBadge(s);
   const view = hib ? null : agoView(s);
-  const sess = Object.assign({ agent_handle: a.handle }, s);
+  const sess = Object.assign({ agent_handle: a.handle, machine: a.machine, agent_type: a.agent_type }, s);
   const tips = [
     tp('ss.session_n', { id: s.session_id }),
     tn('net.threads_listened', s.threads_listened),
@@ -530,7 +531,7 @@ function presenceRow(a, s) {
       ? tp('net.relaunch_code', { code: s.relaunch_of_code, id: s.relaunch_of })
       : tp('net.relaunch_id', { id: s.relaunch_of })) : null,
   ].filter(Boolean).join(' · ');
-  return h('tr', { title: `${sessionAddress(sess)} · ${identText(a)}\n${tips}` },
+  return h('tr', { title: `${formatAgentAddress(sess, { shortModel: false }) || `${sessionAddress(sess)} · ${identText(a)}`}\n${tips}` },
     h('td', { class: 'st-td' },
       hib ? h('span', { class: 'ss-hib-badge', title: hib.tip, text: hib.text }) : statePill(sessionState(s)),
       view ? h('div', { class: 'vu', text: view }) : null,

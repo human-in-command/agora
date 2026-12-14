@@ -42,11 +42,12 @@ func (r *SessionRepo) ListOwnerRepoColors(ctx context.Context, ownerUserID int64
 func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, since, until time.Time) ([]ports.UsageSessionRow, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
-		SELECT s.id, COALESCE(s.role, ''), a.name, a.agent_type, m.name,
+		SELECT s.id, COALESCE(s.code, ''), COALESCE(s.role, ''), a.name, a.agent_type, m.name,
 		       COALESCE(NULLIF(a.repo, ''), '?'),
 		       COALESCE(NULLIF(s.adapter, ''), a.agent_type),
 		       s.tool_account_id,
 		       COALESCE(ta.provider, ''),
+		       COALESCE(ta.label, ''),
 		       COALESCE(NULLIF(ta.billing_tier_override, ''), COALESCE(ta.billing_tier, '')),
 		       s.model, s.reasoning, s.started_at, s.ended_at,
 		       sm.context_used, sm.context_max,
@@ -75,8 +76,8 @@ func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, 
 	for rows.Next() {
 		var row ports.UsageSessionRow
 		if err := rows.Scan(
-			&row.ID, &row.Role, &row.Agent, &row.AgentType, &row.Machine, &row.Repo, &row.Adapter,
-			&row.ToolAccountID, &row.AccountProvider, &row.BillingTier,
+			&row.ID, &row.Code, &row.Role, &row.Agent, &row.AgentType, &row.Machine, &row.Repo, &row.Adapter,
+			&row.ToolAccountID, &row.AccountProvider, &row.AccountLabel, &row.BillingTier,
 			&row.Model, &row.Reasoning, &row.StartedAt, &row.EndedAt,
 			&row.ContextUsed, &row.ContextMax,
 			&row.InTok, &row.OutTok, &row.CRTok, &row.CWTok, &row.Requests,
