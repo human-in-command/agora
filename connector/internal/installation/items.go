@@ -275,7 +275,7 @@ func List(d *Detection, dc Decisions) string {
 		}
 	}
 	if len(d.KnownTools) > 0 {
-		fmt.Fprintf(&b, "  ! no tool found; Odea connects %s: install one, it shows up in Odea within a minute\n", strings.Join(d.KnownTools, ", "))
+		_, _ = fmt.Fprintf(&b, "  ! no tool found; Odea connects %s: install one, it shows up in Odea within a minute\n", strings.Join(d.KnownTools, ", "))
 	}
 	for _, n := range d.Notes {
 		fmt.Fprintf(&b, "  note : %s\n", n)
@@ -304,7 +304,7 @@ func List(d *Detection, dc Decisions) string {
 		}
 	}
 	if n := len(d.Approved); n > 0 {
-		fmt.Fprintf(&b, "\n%d project(s) already approved in Claude Code will be approved in Odea too; you can remove them on the Machines screen:\n", n)
+		_, _ = fmt.Fprintf(&b, "\n%d project(s) already approved in Claude Code will be approved in Odea too; you can remove them on the Machines screen:\n", n)
 		for _, p := range d.Approved {
 			fmt.Fprintf(&b, "  %s\n", p)
 		}

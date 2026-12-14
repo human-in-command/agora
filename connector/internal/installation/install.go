@@ -116,11 +116,11 @@ func Install(o Options) int {
 	}
 	c, err := state.Here()
 	if err != nil {
-		fmt.Fprintf(o.Output, "odea install: home directory not found (%v)\n", err)
+		_, _ = fmt.Fprintf(o.Output, "odea install: home directory not found (%v)\n", err)
 		return Refusal
 	}
 	if err := c.CheckSocket(o.Computer.Name()); err != nil {
-		fmt.Fprintf(o.Output, "odea install: %v (%s): machine not supported under this directory\n", err, c.Socket)
+		_, _ = fmt.Fprintf(o.Output, "odea install: %v (%s): machine not supported under this directory\n", err, c.Socket)
 		return Refusal
 	}
 	if o.Code != "" {
@@ -128,7 +128,7 @@ func Install(o Options) int {
 		// malformed is said, without a call to Odea.
 		code, err := CleanCode(o.Code)
 		if err != nil {
-			fmt.Fprintf(o.Output, "odea install: %v\n", err)
+			_, _ = fmt.Fprintf(o.Output, "odea install: %v\n", err)
 			return Usage
 		}
 		o.Code = code
@@ -256,7 +256,7 @@ func (in *installation) findToken() (string, *pyjson.Object, error) {
 	}
 	var inj *api.Unreachable
 	if errors.As(err, &inj) {
-		return "", nil, fmt.Errorf("Odea unreachable at %s (%w)", in.url, err)
+		return "", nil, fmt.Errorf("odea unreachable at %s (%w)", in.url, err)
 	}
 	return "", nil, err
 }

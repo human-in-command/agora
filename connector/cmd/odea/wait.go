@@ -20,6 +20,6 @@ func runWait(m contract.Machine, argv []string, output io.Writer) int {
 			return v.Wait(argv, output)
 		}
 	}
-	fmt.Fprintln(output, "odea wait: no tool of this machine knows how to watch at rest.")
+	_, _ = fmt.Fprintln(output, "odea wait: no tool of this machine knows how to watch at rest.")
 	return grammar.USAGE
 }

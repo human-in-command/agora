@@ -39,7 +39,7 @@ func (*ZCode) Events() []string { return []string{"start", "prompt", "stop", "de
 func (z *ZCode) Run(evt string, stdin []byte, environ []string, svc contract.ShimService, output, errs io.Writer) (code int) {
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "odea shim zcode %s : %T : %v\n", evt, r, r)
+			_, _ = fmt.Fprintf(errs, "odea shim zcode %s : %T : %v\n", evt, r, r)
 			code = 0
 		}
 	}()
@@ -137,7 +137,7 @@ func repoAllowed(repo, cwd string, pid int, env map[string]string, svc contract.
 	}
 	a := allowedRepos(env)
 	ok := a["*"] || a[repo]
-	fmt.Fprintf(errs, "odea shim zcode: %s — falling back to local project list (%s: %v)\n", why, repo, ok)
+	_, _ = fmt.Fprintf(errs, "odea shim zcode: %s — falling back to local project list (%s: %v)\n", why, repo, ok)
 	return ok
 }
 

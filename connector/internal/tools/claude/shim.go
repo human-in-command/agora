@@ -46,7 +46,7 @@ func (*Claude) Events() []string {
 func (c *Claude) Run(evt string, stdin []byte, environ []string, svc contract.ShimService, output, errs io.Writer) (code int) {
 	defer func() {
 		if r := recover(); r != nil { // never block: neither the session nor the tool
-			fmt.Fprintf(errs, "odea shim claude %s : %T : %v\n", evt, r, r)
+			_, _ = fmt.Fprintf(errs, "odea shim claude %s : %T : %v\n", evt, r, r)
 			code = 0
 		}
 	}()

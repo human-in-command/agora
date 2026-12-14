@@ -136,7 +136,7 @@ func runStateDetect(m contract.Machine, o connectorOptions, output io.Writer) in
 		conf = pyjson.New()
 	}
 	journal := func(m string) {
-		fmt.Fprintln(os.Stderr, "odea-connector: "+m)
+		_, _ = fmt.Fprintln(os.Stderr, "odea-connector: "+m)
 	}
 	if o.withAgora {
 		raw, err := os.ReadFile(machine.Expand(tokenPath(conf)))
@@ -147,7 +147,7 @@ func runStateDetect(m contract.Machine, o connectorOptions, output io.Writer) in
 		c := connector.New(conf, strings.TrimSpace(string(raw)), m, journal)
 		d, err := connector.DetectionWithAgora(c)
 		if err != nil {
-			fmt.Fprintf(output, "refusal odea: %v\n", err)
+			_, _ = fmt.Fprintf(output, "refusal odea: %v\n", err)
 			return grammar.UNREACHABLE
 		}
 		fmt.Fprintln(output, pyjson.Dumps(d, 1))
@@ -169,7 +169,7 @@ func runStateDetect(m contract.Machine, o connectorOptions, output io.Writer) in
 func runConnector(m contract.Machine, argv []string, output io.Writer) int {
 	o := readOptions(argv)
 	if o.unknownOne != "" {
-		fmt.Fprintf(output, "usage: odea connector [--config <file>] [--once] [--detect] [--measure-local] (got %s)\n", o.unknownOne)
+		_, _ = fmt.Fprintf(output, "usage: odea connector [--config <file>] [--once] [--detect] [--measure-local] (got %s)\n", o.unknownOne)
 		return grammar.USAGE
 	}
 	if o.detect || o.measureLocal {
@@ -195,7 +195,7 @@ func runConnector(m contract.Machine, argv []string, output io.Writer) int {
 // primeConnector prepares config, token, lock and initial detection.
 func primeConnector(m contract.Machine, o connectorOptions, legacy *state.Paths) (c *connector.Connector, conf *pyjson.Object, locks []contract.Lock, ch state.Paths, log func(string), code int, ok bool, errConf error) {
 	log = func(msg string) {
-		fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" odea-connector: "+msg)
+		_, _ = fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" odea-connector: "+msg)
 	}
 	if legacy != nil {
 		applyLegacyFallbackEnv(*legacy)

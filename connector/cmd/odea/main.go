@@ -218,7 +218,7 @@ func runState(m contract.Machine, output io.Writer) int {
 			}
 		}
 	} else {
-		fmt.Fprintln(output, "tools: the connector does not say them (old version: odea update)")
+		_, _ = fmt.Fprintln(output, "tools: the connector does not say them (old version: odea update)")
 	}
 	return grammar.OK
 }
@@ -475,7 +475,7 @@ func usage(err error, output io.Writer) int {
 	if had, ok := err.(*grammar.UsageError); ok {
 		fmt.Fprintln(output, had.Line())
 	} else {
-		fmt.Fprintf(output, "usage: %v → odea help\n", err)
+		_, _ = fmt.Fprintf(output, "usage: %v → odea help\n", err)
 	}
 	return grammar.USAGE
 }

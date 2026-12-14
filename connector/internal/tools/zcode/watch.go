@@ -190,7 +190,7 @@ func (z *ZCode) Wait(argv []string, output io.Writer) int {
 				}
 			}
 			if len(taken) > 0 {
-				fmt.Fprintf(output, "Odea — %d message(s) received while the session was idle:\n\n", len(taken))
+				_, _ = fmt.Fprintf(output, "Odea — %d message(s) received while the session was idle:\n\n", len(taken))
 				for _, d := range taken {
 					c, _ := d["content"].(string)
 					fmt.Fprintln(output, strings.TrimRightFunc(c, pyjson.PySpace))

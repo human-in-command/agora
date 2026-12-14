@@ -50,7 +50,7 @@ func maybeMigrateFromLegacy(m contract.Machine, o connectorOptions) (handled boo
 		return false, 0, nil
 	}
 	logf := func(msg string) {
-		fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" odea-connector: "+msg)
+		_, _ = fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" odea-connector: "+msg)
 	}
 	binDir := config.Read().BinDir
 	if binDir == "" {

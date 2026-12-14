@@ -233,7 +233,7 @@ func runInstall(m contract.Machine, argv []string, entry io.Reader, output io.Wr
 	}
 	v, d, err := lineOptions(argv, []string{"code", "account", "url", "machine"}, []string{"text", "yes", "review"})
 	if err != nil {
-		fmt.Fprintf(output, "usage: %v → odea install --help\n", err)
+		_, _ = fmt.Fprintf(output, "usage: %v → odea install --help\n", err)
 		return grammar.USAGE
 	}
 	return installation.Install(installation.Options{URL: v["url"], Code: v["code"], Machine: v["machine"],
@@ -248,7 +248,7 @@ func runUninstall(m contract.Machine, argv []string, output io.Writer) int {
 	}
 	_, d, err := lineOptions(argv, nil, []string{"all"})
 	if err != nil {
-		fmt.Fprintf(output, "usage: %v → odea uninstall --help\n", err)
+		_, _ = fmt.Fprintf(output, "usage: %v → odea uninstall --help\n", err)
 		return grammar.USAGE
 	}
 	return installation.Uninstall(installation.UninstallOptions{All: d["all"], Output: output, Machine: m})
@@ -279,18 +279,18 @@ func runEnroll(argv []string, output io.Writer) int {
 	}
 	v, d, err := lineOptions(argv, []string{"code", "account", "url", "machine"}, []string{"replace"})
 	if err != nil {
-		fmt.Fprintf(output, "usage: %v → odea enroll --help\n", err)
+		_, _ = fmt.Fprintf(output, "usage: %v → odea enroll --help\n", err)
 		return grammar.USAGE
 	}
 	c, err := state.Here()
 	if err != nil {
-		fmt.Fprintf(output, "odea enroll: %v\n", err)
+		_, _ = fmt.Fprintf(output, "odea enroll: %v\n", err)
 		return grammar.REFUSAL
 	}
 	if v["code"] != "" {
 		code, err := installation.CleanCode(v["code"])
 		if err != nil {
-			fmt.Fprintf(output, "odea enroll: %v\n", err)
+			_, _ = fmt.Fprintf(output, "odea enroll: %v\n", err)
 			return grammar.USAGE
 		}
 		v["code"] = code
@@ -300,17 +300,17 @@ func runEnroll(argv []string, output io.Writer) int {
 		name = installation.DefaultName()
 	}
 	if name != "" && !installation.ValidMachineName(name) {
-		fmt.Fprintf(output, "odea enroll: invalid machine name %q (--machine to give it)\n", name)
+		_, _ = fmt.Fprintf(output, "odea enroll: invalid machine name %q (--machine to give it)\n", name)
 		return grammar.USAGE
 	}
 	existingToken := c.ExistingToken()
 	if installation.ReadToken(existingToken) != "" && !d["replace"] {
-		fmt.Fprintf(output, "odea enroll: %s already exists; it is not overwritten (--replace to replace it)\n", existingToken)
+		_, _ = fmt.Fprintf(output, "odea enroll: %s already exists; it is not overwritten (--replace to replace it)\n", existingToken)
 		return grammar.USAGE
 	}
 	url := localURL(v["url"], c)
 	if url == "" {
-		fmt.Fprintln(output, "odea enroll: address of Odea missing (--url https://odea.example.com, ODEA_URL or ~/.agora/config.json)")
+		_, _ = fmt.Fprintln(output, "odea enroll: address of Odea missing (--url https://odea.example.com, ODEA_URL or ~/.agora/config.json)")
 		return grammar.USAGE
 	}
 	var tok, machineName, pubKey string
@@ -330,7 +330,7 @@ func runEnroll(argv []string, output io.Writer) int {
 	}
 	tok = ""
 	if err != nil {
-		fmt.Fprintf(output, "odea enroll: %v\n", err)
+		_, _ = fmt.Fprintf(output, "odea enroll: %v\n", err)
 		return grammar.REFUSAL
 	}
 	enrolledMachine := machineName
@@ -377,12 +377,12 @@ func runUpdate(hostMachine contract.Machine, argv []string, output io.Writer) in
 	}
 	v, d, err := lineOptions(argv, []string{"url"}, []string{"check", "force", "after-shutdown"})
 	if err != nil {
-		fmt.Fprintf(output, "usage: %v → odea update --help\n", err)
+		_, _ = fmt.Fprintf(output, "usage: %v → odea update --help\n", err)
 		return grammar.USAGE
 	}
 	c, err := state.Here()
 	if err != nil {
-		fmt.Fprintf(output, "odea update: %v\n", err)
+		_, _ = fmt.Fprintf(output, "odea update: %v\n", err)
 		return grammar.REFUSAL
 	}
 	if d["after-shutdown"] {
@@ -390,7 +390,7 @@ func runUpdate(hostMachine contract.Machine, argv []string, output io.Writer) in
 	}
 	url := localURL(v["url"], c)
 	if url == "" {
-		fmt.Fprintln(output, "update: address of Odea missing (--url https://odea.example.com, ODEA_URL or ~/.agora/config.json)")
+		_, _ = fmt.Fprintln(output, "update: address of Odea missing (--url https://odea.example.com, ODEA_URL or ~/.agora/config.json)")
 		return grammar.USAGE
 	}
 	token := installation.ReadToken(c.ExistingToken())

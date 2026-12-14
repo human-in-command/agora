@@ -207,7 +207,7 @@ func ReadManifest(agoraURL, token string) (*Manifest, error) {
 	status, raw, err := api.Request("GET", strings.TrimRight(agoraURL, "/")+"/api/v3/onboarding/agora/versions",
 		nil, headers, 30*time.Second, nil)
 	if err != nil {
-		return nil, fmt.Errorf("Odea unreachable (%w)", err)
+		return nil, fmt.Errorf("odea unreachable (%w)", err)
 	}
 	if status == http.StatusNotFound {
 		return nil, ErrNoVersion

@@ -110,7 +110,7 @@ func runShim(m contract.Machine, argv []string, entry io.Reader, output, errs io
 	defer func() {
 		if r := recover(); r != nil { // never block: neither the session nor the tool
 			msg := fmt.Sprintf("odea shim panic: %T: %v", r, r)
-			fmt.Fprintf(errs, "odea shim: %T: %v\n", r, r)
+			_, _ = fmt.Fprintf(errs, "odea shim: %T: %v\n", r, r)
 			tool := ""
 			if len(argv) > 0 {
 				tool = argv[0]
@@ -147,7 +147,7 @@ func runShim(m contract.Machine, argv []string, entry io.Reader, output, errs io
 	if !ok || !contract.Contains(c.Events(), argv[1]) {
 		// Same reason: an event this binary does not know (hook line written by a
 		// newer or older version) is warned about and skipped, never blocking.
-		fmt.Fprintf(errs, "odea shim: unknown event \"%s %s\" (ignored, hook not blocked) → odea shim --help\n", argv[0], argv[1])
+		_, _ = fmt.Fprintf(errs, "odea shim: unknown event \"%s %s\" (ignored, hook not blocked) → odea shim --help\n", argv[0], argv[1])
 		reportShimIncident(m, incidents.Incident{
 			Kind:     incidents.KindShimError,
 			Severity: incidents.SeverityWarning,

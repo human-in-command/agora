@@ -110,7 +110,7 @@ off, on, install, enroll, uninstall, update
 `
 
 func offUsage(output io.Writer, what string) int {
-	fmt.Fprintf(output, "usage: %s → odea off --help\n", what)
+	_, _ = fmt.Fprintf(output, "usage: %s → odea off --help\n", what)
 	return grammar.USAGE
 }
 
@@ -164,7 +164,7 @@ func runOff(m contract.Machine, argv []string, output io.Writer) int {
 		if key != "" {
 			setMark(key, output)
 		}
-		fmt.Fprintln(output, "connector unreachable: the session is not detached — run odea off again when it is back.")
+		_, _ = fmt.Fprintln(output, "connector unreachable: the session is not detached — run odea off again when it is back.")
 		return grammar.REFUSAL
 	}
 	line := func(k string) string { s, _ := rep[k].(string); return s }

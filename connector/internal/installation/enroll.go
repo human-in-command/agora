@@ -32,7 +32,7 @@ func post(url, path string, body any) (int, map[string]any, error) {
 	status, raw, err := api.Request("POST", strings.TrimRight(url, "/")+path, bytes.NewReader(b),
 		map[string]string{"Content-Type": "application/json"}, 30*time.Second, nil)
 	if err != nil {
-		return 0, nil, fmt.Errorf("Odea unreachable at %s (%w)", url, err)
+		return 0, nil, fmt.Errorf("odea unreachable at %s (%w)", url, err)
 	}
 	var out map[string]any
 	if json.Unmarshal(raw, &out) != nil {

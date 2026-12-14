@@ -49,7 +49,7 @@ func (i *IDE) Run(evt string, stdin []byte, environ []string, svc contract.ShimS
 	rendered := pyjson.New()
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "odea shim %s %s : %T : %v\n", IDETool, evt, r, r)
+			_, _ = fmt.Fprintf(errs, "odea shim %s %s : %T : %v\n", IDETool, evt, r, r)
 			rendered, code = pyjson.New(), 0
 		}
 		shim.Say(output, pyjson.Dumps(rendered, -1))
