@@ -4,6 +4,25 @@ import { providerName } from './outils.js';
 
 export const QUOTA_LEVEL_THRESHOLDS = Object.freeze({ orange: 70, darkOrange: 85 });
 
+/**
+ * Deterministic JSON fingerprint tolerant of null/undefined — used to skip redraws when
+ * the snapshot of (data, UI flags, language) has not changed.
+ */
+export function stableSnapshot(value) {
+  const seen = new WeakSet();
+  function clean(v) {
+    if (v === null || v === undefined) return null;
+    if (typeof v !== 'object') return v;
+    if (seen.has(v)) return '[Circular]';
+    seen.add(v);
+    if (Array.isArray(v)) return v.map(clean);
+    const out = {};
+    for (const k of Object.keys(v).sort()) out[k] = clean(v[k]);
+    return out;
+  }
+  return JSON.stringify(clean(value));
+}
+
 export function isLocalAccount(account) {
   return !!account && (account.type === 'local' || account.billing_tier === 'local');
 }
