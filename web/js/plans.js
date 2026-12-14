@@ -385,7 +385,7 @@ function renderRibbon(el, ordered, nowMs) {
     const pop = renderLevelsPanel(panelLast, names, () => {
       levelsOpen = false;
       if (lastDraw) lastDraw();
-    }, panelFailed);
+    }, panelFailed, accountsLast || []);
     el.appendChild(pop);
     requestAnimationFrame(() => positionPopover(pop, el, levelsBtn));
   }
