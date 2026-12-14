@@ -151,12 +151,14 @@ var (
 		MaxRank:      "max",
 	}
 
-	// NonZDRProviders do not guarantee Zero Data Retention.
-	NonZDRProviders = map[string]bool{
-		"openrouter": true,
-		"mistral":    true,
-		"xai":        true,
-		"openai":     true,
+	// ZDRProviders explicitly guarantees Zero Data Retention.
+	// Unknown providers are not considered ZDR-compliant.
+	ZDRProviders = map[string]bool{
+		"anthropic": true,
+		"google":    true,
+		"zai":       true,
+		"cursor":    true,
+		"local":     true,
 	}
 
 	providerOfTool = map[string]string{
@@ -866,7 +868,7 @@ func ProviderOfTool(tool string) string {
 
 // ProviderGuaranteesZDR reports whether provider guarantees Zero Data Retention.
 func ProviderGuaranteesZDR(provider string) bool {
-	return !NonZDRProviders[strings.ToLower(strings.TrimSpace(provider))]
+	return ZDRProviders[strings.ToLower(strings.TrimSpace(provider))]
 }
 
 // OpenRouterFreeRouter is OpenRouter's Free Models Router: each request goes to a

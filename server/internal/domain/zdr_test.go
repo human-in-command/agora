@@ -8,12 +8,22 @@ import (
 )
 
 func TestZDRProviderAndToolGuarantees(t *testing.T) {
-	for _, tool := range []string{"claude-code", "gemini", "zcode", "cursor-agent", "unknown-tool"} {
+	for _, provider := range []string{"anthropic", "google", "zai", "cursor", "local"} {
+		if !ProviderGuaranteesZDR(provider) {
+			t.Errorf("expected provider %q to guarantee ZDR", provider)
+		}
+	}
+	for _, provider := range []string{"opencode", "", "unknown-new-provider", "openrouter", "mistral", "xai", "openai"} {
+		if ProviderGuaranteesZDR(provider) {
+			t.Errorf("expected provider %q NOT to guarantee ZDR", provider)
+		}
+	}
+	for _, tool := range []string{"claude-code", "gemini", "zcode", "cursor-agent"} {
 		if !ToolGuaranteesZDR(tool) {
 			t.Fatalf("expected %q to guarantee ZDR", tool)
 		}
 	}
-	for _, tool := range []string{"opencode", "vibe", "grok", "codex", "codex-cli", "open-code"} {
+	for _, tool := range []string{"opencode", "vibe", "grok", "codex", "codex-cli", "open-code", "unknown-tool"} {
 		if ToolGuaranteesZDR(tool) {
 			t.Fatalf("expected %q NOT to guarantee ZDR", tool)
 		}
