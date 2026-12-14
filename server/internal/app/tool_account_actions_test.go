@@ -113,8 +113,8 @@ func assertRefusalStatus(t *testing.T, err error, wantStatus int) {
 	if !errors.As(err, &ref) {
 		t.Fatalf("expected *domain.Refusal, got %T (%v)", err, err)
 	}
-	if ref.HTTPStatus != wantStatus {
-		t.Fatalf("refusal status = %d, want %d (%v)", ref.HTTPStatus, wantStatus, err)
+	if ref.HTTPStatus() != wantStatus {
+		t.Fatalf("refusal status = %d, want %d (%v)", ref.HTTPStatus(), wantStatus, err)
 	}
 }
 
