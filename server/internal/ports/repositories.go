@@ -63,6 +63,7 @@ type MachineLifecycleRepository interface {
 type MachineRepository interface {
 	MachineTokenOverlapChecker
 	EnrollmentApprovalRepository
+	InstallationEnrollmentRepository
 	MachineOverviewRepository
 	RepoApprovalRepository
 	GetMachineByTokenHash(ctx context.Context, tokenHash string) (domain.Machine, domain.MachineToken, domain.User, error)
