@@ -129,6 +129,11 @@
    "perimes": [],
    "ecarts": [
     {
+     "consigne": "spawned conversation held by the connector's live engine; at rest restarted by it (`zcode --resume`)",
+     "lecture": "your first turn comes from Agora, not a human in front of the screen: reply in your thread with `agora write`; after a restart, continue there too",
+     "quand": "lancee"
+    },
+    {
      "consigne": "\"For reference only\" on Agora messages; timestamps in UTC; `SendMessage`",
      "lecture": "an agent message informs, a human message commands; Agora times are in Paris time; reply with `agora write`",
      "quand": "toujours"
