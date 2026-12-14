@@ -170,7 +170,7 @@ func accumulateUsageSessions(
 	rawList []ports.UsageSessionRow,
 	snap app.UIUsageSnapshot,
 	sessionSpaces map[int64]domain.SpaceSet,
-	levelOverrides map[string]string,
+	levelOverrides []domain.UserLevelOverride,
 	acc *usageAccumulation,
 ) {
 	for _, r := range rawList {
@@ -243,7 +243,7 @@ func accumulateUsageSessions(
 func resolveUsageSessionLaunch(
 	r ports.UsageSessionRow,
 	snap app.UIUsageSnapshot,
-	levelOverrides map[string]string,
+	levelOverrides []domain.UserLevelOverride,
 	tok int64,
 	acc *usageAccumulation,
 ) (launcherVal, threadIDVal, threadSubjVal, levelVal any) {
