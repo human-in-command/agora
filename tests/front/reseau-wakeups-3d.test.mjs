@@ -23,7 +23,8 @@ try {
 } catch (e) { console.error(`FAILURE: ${e.message}`); process.exit(1); }
 
 const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
-const CSS = readFileSync(STATIC + 'agora.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const CSS = [STATIC + 'agora.css', STATIC + 'css/network-view.css']
+  .map((f) => readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 
 // -- the eligibility of armed threads -------------------------------------------
 

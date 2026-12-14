@@ -1,3 +1,183 @@
+/* "New thread" in the Threads view. The form lives in the window (fp-*,
+   further down); the button and the Subject / Goal / For fields remain,
+   taken up by the window. */
+.nf-row { margin: 0 2px 10px; }
+.nf-button { width: 100%; }
+.nf-l { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--faint); font-family: var(--mono); }
+.nf-in { min-height: 38px; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 0 10px; font-size: 14px; font-family: var(--sans); }
+.nf-in:focus { outline: none; border-color: var(--accent); }
+
+/* what remains of the choice lines — the role of a machine, the error of a
+   chip, the approval question ("Trust this repository?" under a 409
+   `depot_a_approuver`; the neutral line of the note of an unapproved
+   repository) and the bold name (postes.js takes it up). */
+.cp-name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.cp-role { font-family: var(--sans); }
+.cp-error[hidden] { display: none; }
+.cp-request { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid rgba(var(--accent-rgb),.45); background: var(--bg); }
+.cp-request[hidden] { display: none; }
+.cp-dem-q { font-weight: 600; }
+.cp-dem-path { font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
+.cp-dem-help { font-size: 12px; line-height: 1.4; }
+.cp-request .ppl-add-act { justify-content: flex-end; margin-top: 2px; }
+.cp-note-repo { color: var(--muted); margin-top: 2px; }
+
+/* searchable model selector (a menu cannot hold about 256 entries) and
+   choice of mode. The tool's default and read-only are read in the label. */
+.cp-model[hidden] { display: none; }
+.cp-model-button { text-align: left; cursor: pointer; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.cp-model-panel { display: flex; flex-direction: column; gap: 4px; }
+.cp-model-panel[hidden] { display: none; }
+.cp-model-list { display: flex; flex-direction: column; max-height: clamp(160px, 32dvh, 280px); overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.cp-model-opt { display: block; width: 100%; text-align: left; font: inherit; font-size: 13px;
+  color: var(--text); background: none; border: 0; border-radius: 0; padding: 7px 8px;
+  min-height: 34px; cursor: pointer; overflow-wrap: anywhere; }
+.cp-model-opt.actif, .cp-model-opt:hover { background: rgba(var(--accent-rgb), .16); }
+.cp-model-opt.defaut { font-weight: 600; }
+.cp-model-rest { font-size: 12px; color: var(--faint); }
+.cp-model-rest[hidden] { display: none; }
+
+/* the "Participants" window, with two doors — invite or spawn. Same tokens
+   as the rest of the interface; on the phone the window takes the whole
+   screen and the three columns of the "Spawn" door stack. It replaces the
+   cascade (machine → tool → who) in "New thread" as in the "add…" of a
+   thread. */
+.fp-veil { position: fixed; inset: 0; z-index: 140; display: flex; padding: 24px 16px;
+  background: rgba(var(--shadow-rgb), .55); }
+/* Head (title, Subject, Goal), label and doors, "In the thread", status and
+   foot stay at the edge; only the open door scrolls — the foot "N
+   participants · M sessions will be spawned" never leaves the screen, and
+   "In the thread" has its place under what scrolls, never superimposed
+   (found in acceptance testing: flex children do not shrink, the height
+   scrolls). */
+.fp-fen { width: min(880px, 100%); margin: auto; display: flex; flex-direction: column; gap: 14px;
+  max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); overflow: hidden;
+  padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel);
+  box-shadow: 0 16px 40px rgba(var(--shadow-rgb), .45); }
+.fp-head { flex: none; }
+.fp-parts-head { flex: none; display: flex; flex-direction: column; gap: 10px; }
+.fp-parts { flex: 1 1 auto; overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+.fp-parts > * { flex-shrink: 0; }
+.fp-in { flex: none; }
+.fp-h2 { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.35; }
+.fp-under { margin-top: 3px; font-size: 13px; color: var(--faint); overflow-wrap: anywhere; }
+.fp-under[hidden] { display: none; }
+.fp-tag { font-family: var(--mono); font-size: 11.5px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--faint); }
+/* The two doors, side by side; the active one carries the periwinkle. */
+.fp-doors { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fp-door { display: flex; flex-direction: column; gap: 2px; text-align: left; cursor: pointer;
+  padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+  color: var(--text); font: inherit; min-width: 0; }
+.fp-door.on { border-color: rgba(var(--accent-rgb), .55); background: rgba(var(--accent-rgb), .10); }
+.fp-door:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fp-door:disabled { opacity: .55; cursor: not-allowed; }
+.fp-door-t { font-weight: 600; }
+.fp-door-d { color: var(--faint); font-size: 12.5px; }
+/* "Invite" door: the filter, then the cards in a grid. A single scrolling
+   area (the middle part of the window): the list scrolls with it. */
+.fp-body { min-height: 120px; }
+.fp-filter { font-size: 13.5px; }
+.fp-zone { margin-top: 10px; display: flex; flex-direction: column; gap: 12px; }
+.fp-grp-t { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+.fp-grp-n { font-weight: 600; font-size: 13px; }
+.fp-grp-m { color: var(--faint); font-size: 12px; font-family: var(--mono); }
+/* found in acceptance testing: "Without an open session" starts folded to
+   its line (it is often the fullest); living sessions stay at the top. The
+   chevron follows that of the thread sections (fsec-chev). */
+.fp-grp-toggle { width: 100%; border: 0; background: none; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer; padding: 2px 0; }
+.fp-grp-toggle:hover .fp-grp-n, .fp-grp-toggle:focus-visible .fp-grp-n { color: var(--accent); }
+.fp-grp-toggle:focus-visible { outline: none; }
+.fp-grp-chevron { color: var(--faint); font-size: 10px; width: 10px; flex: none; }
+.fp-caption { color: var(--faint); font-size: 12px; margin: -4px 0 6px; }
+.fp-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; }
+.fp-card { display: grid; grid-template-columns: 30px 1fr 20px; gap: 10px; align-items: center;
+  text-align: left; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg); color: var(--text); font: inherit; cursor: pointer; min-width: 0; }
+.fp-card:hover { background: var(--panel-2); }
+.fp-card.taken { border-color: rgba(var(--accent-rgb), .55); background: rgba(var(--accent-rgb), .08); }
+.fp-card.off { opacity: .5; cursor: not-allowed; }
+.fp-card-t { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.fp-card-r { font-weight: 500; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-card-s { color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-ck { width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid var(--line);
+  display: inline-grid; place-items: center; font-size: 11px; color: var(--on-accent); }
+.fp-card.taken .fp-ck { background: var(--accent); border-color: var(--accent); }
+.fp-empty { color: var(--faint); font-size: 13px; padding: 10px 2px; }
+/* The avatar of cards and chips; the green ring (with its day) marks a
+   session that is working. */
+.fp-av { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center;
+  flex: none; font-family: var(--mono); font-size: 10px; font-weight: 600;
+  background: var(--panel-2); color: var(--tool); }
+.fp-av.lg { width: 30px; height: 30px; font-size: 11px; }
+.fp-av.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--live); }
+.fp-mach { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; background: none;
+  color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.fp-mach.on { border-color: var(--accent); color: var(--text); background: rgba(var(--accent-rgb), .12); }
+.fp-note { font-size: 12px; color: var(--faint); line-height: 1.45; overflow-wrap: anywhere; }
+.fp-sentence { flex: 1 1 320px; padding: 10px 12px; border-radius: 10px; background: var(--panel-2);
+  font-size: 13.5px; line-height: 1.45; }
+.fp-sentence.vide { color: var(--faint); }
+.fp-nav { margin-top: 10px; }
+/* "In the thread": the chosen ones as removable chips; a session to be
+   spawned as a dotted chip. */
+.fp-in { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.fp-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fp-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px 4px 6px;
+  background: var(--panel-2); font-size: 13px; }
+.fp-chip.neuf { border-style: dashed; border-color: rgba(var(--accent-rgb), .55); }
+.fp-chip-b { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none;
+  color: var(--text); font: inherit; padding: 0; min-width: 0; }
+button.fp-chip-b { cursor: pointer; }
+.fp-chip-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-chip-m { color: var(--accent); font-family: var(--mono); font-size: 11px; flex: none; }
+.fp-x { flex: none; }
+.fp-detailed { display: flex; flex-direction: column; gap: 8px; }
+.fp-detailed:empty { display: none; }
+.fp-line { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--panel-2); padding: 8px 10px; }
+.fp-line-t { font-family: var(--mono); font-size: 12px; color: var(--faint); overflow-wrap: anywhere; }
+/* The foot: the summary, the history (in a thread), Cancel and the action. */
+.fp-status { flex: none; font-size: 13px; color: var(--warn); }
+.fp-status:empty { display: none; }
+.fp-footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 12px; }
+.fp-summary { color: var(--muted); font-size: 13px; }
+.fp-footer-act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+/* On the phone: the window full screen, the three columns stacked, Subject
+   and Goal one under the other; only the middle part scrolls. */
+@media (max-width: 720px) {
+  .fp-veil { padding: 0; }
+  .fp-fen { width: 100%; min-height: 100vh; min-height: 100dvh; max-height: none;
+    margin: 0; border: 0; border-radius: 0; }
+  .fp-footer-act .btn { min-height: 44px; }
+}
+
+/* the folder browser of a new session — "other folder…" in the "Spawn"
+   door. */
+.lc-nav { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--bg); }
+.lc-nav[hidden] { display: none; }
+.lc-nav-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lc-nav-path { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.lc-nav-list { display: flex; flex-direction: column; max-height: clamp(160px, 34dvh, 320px); overflow-y: auto; }
+.lc-nav-entry { display: flex; align-items: center; gap: 8px; text-align: left; font: inherit;
+  font-size: 13px; color: var(--text); background: none; border: 0; border-radius: 6px;
+  padding: 7px 8px; min-height: 36px; cursor: pointer; }
+.lc-nav-entry:hover, .lc-nav-entry:focus-visible { background: rgba(var(--accent-rgb),.12); outline: none; }
+.lc-nav-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lc-nav-badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px;
+  padding: 0 6px; }
+.lc-nav-badge.warn { color: var(--warn); border-color: var(--warn); }
+.lc-nav-empty { font-size: 12.5px; color: var(--faint); padding: 6px 8px; }
+
 /* Unified "New thread / Add to this thread" modal pre-filled from the
    context, Project → deduced Machine choice, 3 tabs by intent, tool cards
    with plan gauges, efforts as pills and shortcuts. Strict tokens of
@@ -166,4 +346,9 @@
 
 @media (max-width: 720px) {
   .fp-doors.three, .fp-options-thread, .fp-input-grid { grid-template-columns: 1fr; }
+}
+
+@media (pointer: coarse) {
+  .cp-model-opt { min-height: 44px; }
+  .nf-in { font-size: 16px; }
 }

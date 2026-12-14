@@ -2,7 +2,7 @@
 // - places below the trigger button when space permits,
 // - flips above the trigger button when near the bottom viewport edge,
 // - clamps horizontally and vertically within viewport padding,
-// - verifies portal mounting and fixed positioning in reactions.js / agora.css.
+// - verifies portal mounting and fixed positioning in reactions.js / css/reactions.css.
 //
 // COMMAND (from the repository root):
 //   node --test tests/front/reactions-palette-position.test.mjs
@@ -20,7 +20,7 @@ const reactionsSrc = readFileSync(
   'utf8',
 );
 const cssSrc = readFileSync(
-  fileURLToPath(new URL('../../web/agora.css', import.meta.url)),
+  fileURLToPath(new URL('../../web/css/reactions.css', import.meta.url)),
   'utf8',
 );
 
