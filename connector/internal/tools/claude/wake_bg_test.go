@@ -81,7 +81,10 @@ func bgBench(t *testing.T) (*bench, *simulatedCLI, string) {
 	b.c.offService = simulatedScope
 	old, oldLogin, oldStep := wakeProofTimeout, wakeLoginTimeout, wakeLoginStep
 	wakeProofTimeout, wakeLoginTimeout, wakeLoginStep = 200*time.Millisecond, 300*time.Millisecond, 20*time.Millisecond
-	t.Cleanup(func() { wakeProofTimeout, wakeLoginTimeout, wakeLoginStep = old, oldLogin, oldStep })
+	t.Cleanup(func() {
+		b.c.stopWatches()
+		wakeProofTimeout, wakeLoginTimeout, wakeLoginStep = old, oldLogin, oldStep
+	})
 	transcript := filepath.Join(b.c.root, "projects", "-tmp-depot", bgKey+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(transcript), 0o700); err != nil {
 		t.Fatal(err)

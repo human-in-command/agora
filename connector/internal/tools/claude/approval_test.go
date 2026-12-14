@@ -318,8 +318,10 @@ func TestConfigFile(t *testing.T) {
 
 func newLauncher(t *testing.T) *Claude {
 	t.Helper()
-	return trialCheckedRepo(&Claude{machine: &simulatedMachine{liveOnes: map[int]bool{}}, root: t.TempDir(), stateDir: t.TempDir(),
+	c := trialCheckedRepo(&Claude{machine: &simulatedMachine{liveOnes: map[int]bool{}}, root: t.TempDir(), stateDir: t.TempDir(),
 		readings: map[string]*reading{}, launchedList: map[string]*launchedConversation{}})
+	t.Cleanup(c.stopWatches)
+	return c
 }
 
 // trialCheckedRepo: each test directory is its own git repository, ticked in

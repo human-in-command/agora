@@ -76,6 +76,7 @@ func newBench(t *testing.T) *bench {
 		b.mu.Unlock()
 	}
 	b.c = c
+	t.Cleanup(c.stopWatches)
 	return b
 }
 

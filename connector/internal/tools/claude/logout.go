@@ -130,37 +130,59 @@ func (c *Claude) holdForLogout(r *launchedConversation, reason string, now time.
 // rewritten since) does not count; a turn that moves forward (a detail that is
 // not the login, or "done") closes the wait.
 func (c *Claude) jobBlockedOnLogin(job string, since time.Time) string {
+	return c.jobBlockedOnLoginUntil(job, since, nil)
+}
+
+func readJobLoginState(path string, since time.Time) (detail string, done bool) {
+	st, err := os.Stat(path)
+	if err != nil || st.ModTime().Before(since) {
+		return "", false
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	var e struct {
+		State  string `json:"state"`
+		Detail string `json:"detail"`
+		Needs  string `json:"needs"`
+	}
+	if json.Unmarshal(b, &e) != nil {
+		return "", false
+	}
+	if e.State == "blocked" && (LogoutSign(e.Detail) || LogoutSign(e.Needs)) {
+		if e.Detail != "" {
+			return e.Detail, true
+		}
+		return e.Needs, true
+	}
+	if e.State == "done" || e.State == "blocked" || (e.State == "working" && e.Detail != "") {
+		return "", true
+	}
+	return "", false
+}
+
+func (c *Claude) jobBlockedOnLoginUntil(job string, since time.Time, stop <-chan struct{}) string {
 	path := filepath.Join(c.root, "jobs", job, "state.json")
-	end := time.Now().Add(wakeLoginTimeout)
+	timeout, step := wakeLoginTimeout, wakeLoginStep
+	end := time.Now().Add(timeout)
 	// The file clock is coarse (Linux: a few ms behind time.Now): a one second
 	// margin; the state of a previous wake-up is minutes old.
 	since = since.Add(-time.Second)
 	for {
-		if st, err := os.Stat(path); err == nil && !st.ModTime().Before(since) {
-			if b, err := os.ReadFile(path); err == nil {
-				var e struct {
-					State  string `json:"state"`
-					Detail string `json:"detail"`
-					Needs  string `json:"needs"`
-				}
-				if json.Unmarshal(b, &e) == nil {
-					if e.State == "blocked" && (LogoutSign(e.Detail) || LogoutSign(e.Needs)) {
-						t := e.Detail
-						if t == "" {
-							t = e.Needs
-						}
-						return t
-					}
-					if e.State == "done" || e.State == "blocked" || (e.State == "working" && e.Detail != "") {
-						return ""
-					}
-				}
-			}
+		if detail, done := readJobLoginState(path, since); done {
+			return detail
 		}
 		if !time.Now().Before(end) {
 			return ""
 		}
-		time.Sleep(wakeLoginStep)
+		timer := time.NewTimer(step)
+		select {
+		case <-stop:
+			timer.Stop()
+			return ""
+		case <-timer.C:
+		}
 	}
 }
 
@@ -187,10 +209,48 @@ func (c *Claude) wakeBlockedOnLogin(r *launchedConversation, detail string) {
 		r.Key, cause)
 }
 
+// startFirstLoginWatch tracks the post-spawn login check goroutine so callers
+// (and tests) can cancel and join it cleanly without leaking goroutines.
+func (c *Claude) startFirstLoginWatch(key, job string, since time.Time) {
+	c.watchMu.Lock()
+	if c.watchStop == nil {
+		c.watchStop = make(chan struct{})
+	}
+	stop := c.watchStop
+	select {
+	case <-stop:
+		c.watchMu.Unlock()
+		return
+	default:
+	}
+	c.watchWg.Add(1)
+	c.watchMu.Unlock()
+	go func() {
+		defer c.watchWg.Done()
+		c.watchFirstLogin(key, job, since, stop)
+	}()
+}
+
+// stopWatches cancels and waits for all background login-watch goroutines.
+func (c *Claude) stopWatches() {
+	c.watchMu.Lock()
+	if c.watchStop == nil {
+		c.watchStop = make(chan struct{})
+	}
+	stop := c.watchStop
+	select {
+	case <-stop:
+	default:
+		close(stop)
+	}
+	c.watchMu.Unlock()
+	c.watchWg.Wait()
+}
+
 // watchFirstLogin: the first turn of a spawn stops on the login — the machine
 // is noted as logged out, and Agora hears that the spawn failed.
-func (c *Claude) watchFirstLogin(key, job string, since time.Time) {
-	detail := c.jobBlockedOnLogin(job, since)
+func (c *Claude) watchFirstLogin(key, job string, since time.Time, stop <-chan struct{}) {
+	detail := c.jobBlockedOnLoginUntil(job, since, stop)
 	if detail == "" {
 		return
 	}
