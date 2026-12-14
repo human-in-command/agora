@@ -226,6 +226,7 @@ type SessionDetail struct {
 	MachineID   int64
 	MachineName string
 	OwnerUserID int64
+	Hibernated  bool
 }
 
 // Handle returns the canonical agent@machine handle for this session.

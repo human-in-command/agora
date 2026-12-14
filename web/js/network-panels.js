@@ -26,6 +26,7 @@ import {
 } from './session-actions.js';
 import { agentColor, fmtNum } from './network-palette.js';
 import { replayCut } from './network-timeline.js';
+import { hibernatedBadge, isHibernatedSession } from './warm-hibernate-pure.js';
 
 const NS_SVG = 'http://www.w3.org/2000/svg';
 
@@ -503,8 +504,9 @@ function presenceTable(lines, complete) {
     return h('div', { class: 'empty',
       text: tp('net.no_sessions_yet') });
   }
+  const stateRank = (s) => (isHibernatedSession(s) ? 1.5 : ORDER_STATE[sessionState(s)]);
   const rowList = lines.slice()
-    .sort((x, y) => (ORDER_STATE[sessionState(x.s)] - ORDER_STATE[sessionState(y.s)]) ||
+    .sort((x, y) => (stateRank(x.s) - stateRank(y.s)) ||
                     (lifeAgeS(x.s) - lifeAgeS(y.s)));
   return h('div', null,
     !complete ? h('p', { class: 'error-line', text: tp('net.list_truncated_2000') }) : null,
@@ -516,7 +518,8 @@ function presenceTable(lines, complete) {
 }
 
 function presenceRow(a, s) {
-  const view = agoView(s);
+  const hib = hibernatedBadge(s);
+  const view = hib ? null : agoView(s);
   const sess = Object.assign({ agent_handle: a.handle }, s);
   const tips = [
     tp('ss.session_n', { id: s.session_id }),
@@ -528,7 +531,8 @@ function presenceRow(a, s) {
       : tp('net.relaunch_id', { id: s.relaunch_of })) : null,
   ].filter(Boolean).join(' · ');
   return h('tr', { title: `${sessionAddress(sess)} · ${identText(a)}\n${tips}` },
-    h('td', { class: 'st-td' }, statePill(sessionState(s)),
+    h('td', { class: 'st-td' },
+      hib ? h('span', { class: 'ss-hib-badge', title: hib.tip, text: hib.text }) : statePill(sessionState(s)),
       view ? h('div', { class: 'vu', text: view }) : null,
       blockedText(s) ? h('div', { class: 'vu ss-blocked', text: blockedText(s) }) : null),
     h('td', { class: 'sess' }, h('span', { class: 'sess-name', text: doSessionName(sess) }),
