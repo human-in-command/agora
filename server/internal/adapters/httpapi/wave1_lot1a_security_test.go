@@ -65,6 +65,7 @@ func setupLot1APGHarness(t *testing.T) *lot1aPGHarness {
 		Sessions:      sessSvc,
 		Messaging:     msgSvc,
 		Orchestration: orchSvc,
+		UI:            app.NewUIService(postgres.NewUIRepo(pool), clk, "test-lot1a"),
 		EventBus:      bus,
 		Ephemeral:     eph,
 	})
