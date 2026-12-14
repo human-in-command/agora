@@ -61,6 +61,7 @@ type MachineLifecycleRepository interface {
 type MachineRepository interface {
 	MachineTokenOverlapChecker
 	EnrollmentApprovalRepository
+	MachineOverviewRepository
 	GetMachineByTokenHash(ctx context.Context, tokenHash string) (domain.Machine, domain.MachineToken, domain.User, error)
 	TouchMachineToken(ctx context.Context, tokenID int64, ip string, now time.Time) error
 	GetMachineByOwnerAndName(ctx context.Context, ownerUserID int64, name string) (domain.Machine, error)
