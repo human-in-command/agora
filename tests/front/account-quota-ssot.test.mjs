@@ -65,7 +65,7 @@ test('a fresh Codex no-recent reading remains current; a stale one degrades', ()
   const accountAt = (minutes) => ({
     provider: 'openai',
     quotas: [{ window: '5h', utilization: 15, measured_at: new Date(now - minutes * 60000).toISOString() }],
-    quota_readable: { state: 'no', reason: 'no recent Codex session rate limit reported' },
+    quota_readable: { state: 'no', code: 'no_recent_rate_limit', reason: 'no recent Codex session rate limit reported' },
     machines: [],
   });
   assert.equal(blockState([accountAt(5)], now).degrade, false);

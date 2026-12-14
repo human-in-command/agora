@@ -16,7 +16,8 @@
 // plan-metering.js imports nothing (neither DOM nor core.js): it evaluates on its
 // own.
 
-import { REQUEST_HIST_MIN, shortCause, localizeCause, accountCause,
+import { readFileSync } from 'node:fs';
+import { REQUEST_HIST_MIN, QUOTA_READ_CODES, normalizeQuotaReadCode, shortCause, localizeCause, accountCause,
          measureLast, shownWindows, mainScope, scopeLabel, windowBurn, blockState, shortWindow,
          tokensByProvider, weekMarkers, windowSerie,
          PLANS_FOLDED_KEY, readPlansFolded, writePlansFolded, weeklyTokenTotal,
@@ -41,70 +42,93 @@ function egal(nom, got, attendu) {
 const NOW = Date.parse('2026-10-07T18:40:00Z');
 const il_y_a = (min) => new Date(NOW - min * 60000).toISOString();
 
-// -- causeCourte: the short word of the cause ------------------------------------
-egal('429', shortCause('fournisseur : trop de requêtes (429)'), '429');
-egal('401', shortCause('identifiants refusés (401) : jeton expiré ou révoqué'), '401');
-egal('402', shortCause('fournisseur : solde épuisé (402)'), '402');
-egal('http', shortCause('fournisseur : HTTP 503'), '503');
-egal('http localisé court', localizeCause('fournisseur : HTTP 503', { short: true }), '503');
-egal('réseau', shortCause('fournisseur injoignable (URLError)'), 'injoignable');
-egal('autre court', shortCause('aucun poste ne le lit'), 'lecture impossible');
-egal('autre long', shortCause('x'.repeat(80)).length <= 24, true);
+// -- structured quota failure codes (zero prose regex) --------------------------
+egal('7 canonical quota read codes exposed',
+  Object.keys(QUOTA_READ_CODES).sort(),
+  ['auth_failed', 'no_endpoint', 'no_machine', 'no_recent_rate_limit', 'rate_limited', 'read_failed', 'unmeasured']);
+egal('normalizeQuotaReadCode trims and lowercases',
+  [normalizeQuotaReadCode('  RATE_LIMITED '), normalizeQuotaReadCode('unknown_code'), normalizeQuotaReadCode(null)],
+  ['rate_limited', null, null]);
+
+const canonicalCases = [
+  ['unmeasured', 'non mesuré', 'unmeasured',
+    'Lecture du quota non prise en charge par cet outil', 'Quota reading not supported by this tool'],
+  ['no_endpoint', 'quota indisponible', 'quota unavailable',
+    'aucun point de terminaison de quota configuré', 'no quota endpoint configured'],
+  ['no_recent_rate_limit', 'aucune session récente', 'no recent session',
+    'aucune session Codex récente n’a remonté de quota', 'no recent Codex session reported a rate limit'],
+  ['no_machine', 'aucune machine', 'no machine',
+    'aucune machine ne lit ce compte', 'no machine reads this account'],
+  ['rate_limited', '429', '429',
+    'trop de requêtes (429) — lecture en pause', 'too many requests (429) — reading paused'],
+  ['auth_failed', 'identifiants', 'auth',
+    'identifiants manquants, expirés ou refusés', 'missing, expired, or refused credentials'],
+  ['read_failed', 'lecture impossible', 'reading failed',
+    'impossible de lire le quota pour une raison technique', 'the quota could not be read for a technical reason'],
+];
+for (const [code, shortFr, shortEn, detailFr, detailEn] of canonicalCases) {
+  setAppLanguage('fr');
+  egal(`code court FR ${code}`, shortCause(code), shortFr);
+  egal(`code court localizeCause FR ${code}`, localizeCause(code, { short: true }), shortFr);
+  egal(`code complet FR ${code}`, localizeCause(code), detailFr);
+  egal(`pas de troncature FR ${code}`, shortCause(code).includes('…'), false);
+  setAppLanguage('en');
+  egal(`code short EN ${code}`, shortCause(code), shortEn);
+  egal(`code short localizeCause EN ${code}`, localizeCause(code, { short: true }), shortEn);
+  egal(`code detail EN ${code}`, localizeCause(code), detailEn);
+  egal(`no truncation EN ${code}`, shortCause(code).includes('…'), false);
+}
+setAppLanguage('fr');
 egal('vide', shortCause(''), null);
 egal('null', shortCause(null), null);
+egal('prose libre jamais parsée court FR',
+  shortCause('adapter xai does not implement lire_quotas() : no quota endpoint measured'),
+  'lecture impossible');
+egal('prose libre jamais parsée détail FR',
+  localizeCause('adapter xai does not implement lire_quotas() : no quota endpoint measured'),
+  'impossible de lire le quota pour une raison technique');
+egal('autre long court <= 24', shortCause('x'.repeat(80)).length <= 24, true);
+setAppLanguage('en');
+egal('unknown prose falls back cleanly short EN', shortCause('raw adapter detail (429)'), 'reading failed');
+egal('unknown prose falls back cleanly detail EN', localizeCause('raw adapter detail (429)'),
+  'the quota could not be read for a technical reason');
+setAppLanguage('fr');
 
-// Technical quota-reading causes are localized in both the compact ribbon and its detail.
-const technicalCauses = [
-  ['adapter xai does not implement lire_quotas()', 'non mesuré', 'unmeasured',
-    'Lecture du quota non prise en charge par cet outil (xai)', 'Quota reading not supported by this tool (xai)'],
-  ['no machine reads this account', 'aucune machine ne lit ce compte', 'no machine reads this account',
-    'aucune machine ne lit ce compte', 'no machine reads this account'],
-  ['OpenCode Zen Free does not expose a quota endpoint (optional quota_url not configured)',
-    'quota indisponible', 'quota unavailable',
-    'OpenCode Zen Free ne fournit pas de point de terminaison de quota (URL de quota facultative non configurée)',
-    'OpenCode Zen Free does not provide a quota endpoint (optional quota URL not configured)'],
-];
-for (const [reason, shortFr, shortEn, detailFr, detailEn] of technicalCauses) {
-  setAppLanguage('fr');
-  egal(`cause courte FR ${reason}`, shortCause(reason), shortFr);
-  egal(`cause complète FR ${reason}`, localizeCause(reason), detailFr);
-  setAppLanguage('en');
-  egal(`cause courte EN ${reason}`, shortCause(reason), shortEn);
-  egal(`cause complète EN ${reason}`, localizeCause(reason), detailEn);
-  egal(`pas de troncature ${reason}`, shortCause(reason).includes('…'), false);
+// Static guardrail: plan-metering.js must contain zero prose-parsing regexes or localizeServerText calls.
+const planMeteringSrc = readFileSync(new URL('../../web/js/plan-metering.js', import.meta.url), 'utf8');
+for (const forbidden of [
+  /CODEX_NO_RECENT_RATE_LIMIT_RE/,
+  /QUOTA_ENDPOINT_MISSING/,
+  /QUOTA_READING_UNSUPPORTED/,
+  /QUOTA_READING_METHOD_UNSUPPORTED/,
+  /localizeServerText/,
+  /lire_quotas|read_quotas/,
+  /injoignable/,
+  /\\bHTTP /,
+]) {
+  egal(`zero prose regex guardrail ${forbidden}`, forbidden.test(planMeteringSrc), false);
 }
-const quotaReadingUnsupported = 'xai does not implement quota reading';
-setAppLanguage('fr');
-egal('lecture quota non prise en charge : court FR', shortCause(quotaReadingUnsupported), 'non mesuré');
-egal('lecture quota non prise en charge : détail FR', localizeCause(quotaReadingUnsupported),
-  'Lecture du quota non prise en charge par cet outil (xai)');
-egal('absence endpoint : libellé court', shortCause('xai does not expose a quota endpoint'), 'quota indisponible');
-setAppLanguage('en');
-egal('quota reading unsupported: short EN', shortCause(quotaReadingUnsupported), 'unmeasured');
-egal('quota reading unsupported: detail EN', localizeCause(quotaReadingUnsupported),
-  'Quota reading not supported by this tool (xai)');
-setAppLanguage('fr');
-egal('quota non lu en français reconnu', localizeCause('xai ne lit pas le quota'),
-  'Lecture du quota non prise en charge par cet outil (xai)');
-egal('méthode de quota anglaise reconnue en court', shortCause('adapter xai does not implement read_quotas()'), 'non mesuré');
-egal('méthode de quota française reconnue en détail', localizeCause('l’adaptateur xai n’implémente pas lire_quotas()'),
-  'Lecture du quota non prise en charge par cet outil (xai)');
-setAppLanguage('fr');
-egal('raison technique inconnue localisée en court', shortCause('raw adapter detail that is not recognized'), 'lecture impossible');
-egal('raison technique inconnue localisée en détail', localizeCause('raw adapter detail that is not recognized'), 'impossible de lire le quota pour une raison technique');
-setAppLanguage('en');
-egal('unknown technical cause localized short', shortCause('raw adapter detail that is not recognized'), 'reading failed');
-egal('unknown technical cause localized detail', localizeCause('raw adapter detail that is not recognized'), 'the quota could not be read for a technical reason');
-setAppLanguage('fr');
 
-// -- causeCompte: where the cause comes from -------------------------------------
-const R429 = 'fournisseur : trop de requêtes (429)';
-egal('lisible non', accountCause({ quota_readable: { state: 'no', reason: R429 }, machines: [] }), R429);
-egal('un poste en erreur', accountCause({ quota_readable: { state: 'yes', reason: null },
-  machines: [{ error: R429, seen_at: il_y_a(1) }] }), R429);
-egal('un poste sur deux en erreur : l\'autre mesure', accountCause({ quota_readable: { state: 'yes' },
-  machines: [{ error: R429, seen_at: il_y_a(1) }, { error: null, seen_at: il_y_a(2) }] }), null);
-egal('aucune erreur', accountCause({ quota_readable: { state: 'yes' }, machines: [{ error: null }] }), null);
+// -- accountCause: structured code resolution ------------------------------------
+egal('lisible non avec code',
+  accountCause({ quota_readable: { state: 'no', code: 'rate_limited', reason: 'HTTP 429' }, machines: [] }),
+  'rate_limited');
+egal('lisible non sans code retombe sur read_failed',
+  accountCause({ quota_readable: { state: 'no', reason: 'legacy failure' }, machines: [] }),
+  'read_failed');
+egal('un poste en erreur avec error_code',
+  accountCause({ quota_readable: { state: 'yes', code: null, reason: null },
+    machines: [{ error_code: 'rate_limited', error: 'HTTP 429', seen_at: il_y_a(1) }] }),
+  'rate_limited');
+egal('un poste en erreur sans error_code retombe sur read_failed',
+  accountCause({ quota_readable: { state: 'yes' },
+    machines: [{ error: 'timeout', seen_at: il_y_a(1) }] }),
+  'read_failed');
+egal('un poste sur deux en erreur : l\'autre mesure',
+  accountCause({ quota_readable: { state: 'yes' },
+    machines: [{ error_code: 'rate_limited', error: '429', seen_at: il_y_a(1) }, { error: null, error_code: null, seen_at: il_y_a(2) }] }),
+  null);
+egal('aucune erreur', accountCause({ quota_readable: { state: 'yes' }, machines: [{ error: null, error_code: null }] }), null);
 egal('compte nu', accountCause({}), null);
 
 // -- derniereMesure: the freshest measurement per window, nothing erased ---------
@@ -119,31 +143,38 @@ egal('5h : la plus fraîche (compte 2)', f[0].utilization, 40);
 egal('semaine : seule mesure connue gardée', f[1].utilization, 87);
 egal('rien mesuré : rien', measureLast([{ quotas: [] }, {}]), []);
 
-// -- etatBloc: age, stale, cause ----------------------------------------------
+// -- blockState: age, stale, structured cause ------------------------------------
 const compte429 = { quotas: [q('5h', 10, 45), q('week', 87, 45)],
-  quota_readable: { state: 'yes' }, machines: [{ error: R429, seen_at: il_y_a(1) }] };
+  quota_readable: { state: 'yes', code: null, reason: null },
+  machines: [{ error_code: 'rate_limited', error: '429', seen_at: il_y_a(1) }] };
 let e = blockState([compte429], NOW);
-egal('429 à 45 min : dégradé', [e.degrade, e.perimee, e.cause, Math.round(e.ageS / 60)], [true, false, '429', 45]);
-const quotaNonLisible = { quotas: [q('week', 100, 4)], quota_readable: { state: 'no', reason: quotaReadingUnsupported }, machines: [] };
-e = blockState([quotaNonLisible], NOW);
-egal('quota déjà affiché avec lecture non prise en charge', [e.degrade, e.quotaUnreadable], [true, true]);
+egal('429 à 45 min : dégradé', [e.degrade, e.perimee, e.causeCode, e.cause, Math.round(e.ageS / 60)], [true, false, 'rate_limited', '429', 45]);
+// xAI observed 100% refusal window + unmeasured structured code
+const xaiObserved100 = {
+  quotas: [{ window: 'week', utilization: 100, reliability: 'observed', measured_at: il_y_a(4) }],
+  quota_readable: { state: 'no', code: 'unmeasured', reason: 'adapter xai does not implement lire_quotas() : no quota endpoint measured for xAI subscriptions' },
+  machines: [{ error_code: 'unmeasured', error: 'adapter xai does not implement lire_quotas() : no quota endpoint measured for xAI subscriptions', seen_at: il_y_a(4) }],
+};
+e = blockState([xaiObserved100], NOW);
+egal('xAI observé 100% avec code unmeasured : quotaUnreadable=true et libellé propre',
+  [e.degrade, e.quotaUnreadable, e.causeCode, e.cause],
+  [true, true, 'unmeasured', 'non mesuré']);
 const vieux = { ...compte429, quotas: [q('5h', 10, 70), q('week', 87, 70)] };
 e = blockState([vieux], NOW);
 egal('429 à 70 min : périmé + cause', [e.degrade, e.perimee, e.cause], [true, true, '429']);
-const sain = { quotas: [q('5h', 10, 4), q('week', 87, 4)], quota_readable: { state: 'yes' }, machines: [{ error: null }] };
+const sain = { quotas: [q('5h', 10, 4), q('week', 87, 4)], quota_readable: { state: 'yes' }, machines: [{ error: null, error_code: null }] };
 e = blockState([sain], NOW);
 egal('sain : rien à dire', [e.degrade, e.perimee, e.cause], [false, false, null]);
 const perimeSansCause = { quotas: [q('5h', 10, 90)], quota_readable: { state: 'yes' }, machines: [] };
 e = blockState([perimeSansCause], NOW);
 egal('périmé sans cause : l\'âge seul', [e.degrade, e.perimee, e.cause], [true, true, null]);
-// observed: the 16:42 measurement stale; one machine got a 429, another only defers
-// (without error), the third is off on an old 401: the cause stays "429" (before:
-// null, gauge struck through without a cause).
+// observed: stale measurement; one machine got rate_limited, another only defers,
+// the third has an older auth_failed: most recent failing code ("429") stays.
 const differeApres429 = { quotas: [q('week', 70, 85)], quota_readable: { state: 'yes' },
-  machines: [{ error: R429, seen_at: il_y_a(3) }, { error: null, seen_at: il_y_a(1) },
-           { error: 'identifiants refusés (401) : jeton expiré ou révoqué', seen_at: il_y_a(3000) }] };
+  machines: [{ error_code: 'rate_limited', error: '429', seen_at: il_y_a(3) }, { error: null, error_code: null, seen_at: il_y_a(1) },
+           { error_code: 'auth_failed', error: '401', seen_at: il_y_a(3000) }] };
 e = blockState([differeApres429], NOW);
-egal('périmé, un poste en 429, l\'autre diffère : 429', [e.perimee, e.cause], [true, '429']);
+egal('périmé, un poste en 429, l\'autre diffère : 429', [e.perimee, e.causeCode, e.cause], [true, 'rate_limited', '429']);
 e = blockState([{ ...differeApres429, quotas: [q('week', 70, 10)] }], NOW);
 egal('frais : un poste sans erreur mesure, pas de cause', [e.degrade, e.cause], [false, null]);
 // the cause of an account only applies if it carries the displayed measurement

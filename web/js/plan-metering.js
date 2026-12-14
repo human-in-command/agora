@@ -15,7 +15,7 @@
  */
 
 import { OUTILS as SHEETS } from './outils.js';
-import { localizeServerText, tp } from './i18n-pure.js';
+import { tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatPercent } from './formats-pure.js';
 import { localAccountStatus } from './subscription-models-pure.js';
 import { canonicalAccountName, filterOrphanAccounts, isLocalAccount, QUOTA_LEVEL_THRESHOLDS } from './account-quota-pure.js';
@@ -81,81 +81,52 @@ function time(iso) {
   return Number.isNaN(t) ? null : t;
 }
 
-const CODEX_NO_RECENT_RATE_LIMIT_RE = /^no recent codex session rate limit reported$/i;
-const QUOTA_ENDPOINT_MISSING_RE = /^(.+?) does not expose a quota endpoint(?: \(optional quota_url not configured\))?$/i;
-const QUOTA_ENDPOINT_MISSING_FR_RE = /^(.+?) n['’]expose pas de point de terminaison de quota(?: \(url de quota facultative non configurée\))?$/i;
-const QUOTA_READING_UNSUPPORTED_RE = /^(.+?) does not implement quota reading$/i;
-const QUOTA_READING_UNSUPPORTED_FR_RE = /^(.+?) (?:ne lit pas le quota|ne prend pas en charge la lecture du quota)$/i;
-const QUOTA_READING_METHOD_UNSUPPORTED_RE = /^(?:adapter (\S+) does not implement|l['’]adaptateur (\S+) n['’]impl[ée]mente pas) (?:lire_quotas|read_quotas)\(\)$/i;
+/** Canonical quota-reading failure codes shared with `shared/apiv3/quota_read.go` (zero prose regex). */
+export const QUOTA_READ_CODES = Object.freeze({
+  unmeasured: Object.freeze({ short: 'forfaits.cause_quota_unmeasured_short', detail: 'forfaits.cause_quota_unmeasured' }),
+  no_endpoint: Object.freeze({ short: 'forfaits.cause_quota_endpoint_short', detail: 'forfaits.cause_quota_endpoint' }),
+  no_recent_rate_limit: Object.freeze({ short: 'forfaits.cause_codex_no_recent_short', detail: 'forfaits.cause_codex_no_recent' }),
+  no_machine: Object.freeze({ short: 'forfaits.cause_no_machine_short', detail: 'srv.no_machine_reads_account' }),
+  rate_limited: Object.freeze({ short: 'forfaits.cause_rate_limited_short', detail: 'forfaits.cause_rate_limited' }),
+  auth_failed: Object.freeze({ short: 'forfaits.cause_auth_failed_short', detail: 'forfaits.cause_auth_failed' }),
+  read_failed: Object.freeze({ short: 'forfaits.cause_unknown_short', detail: 'forfaits.cause_unknown' }),
+});
 
-function localizedKnownCause(reason, short) {
-  const unsupportedMethod = reason.match(QUOTA_READING_METHOD_UNSUPPORTED_RE);
-  if (unsupportedMethod) return tp(short ? 'forfaits.cause_quota_unmeasured_short' : 'forfaits.cause_quota_unmeasured',
-    short ? undefined : { outil: unsupportedMethod[1] || unsupportedMethod[2] });
-  const unsupported = reason.match(QUOTA_READING_UNSUPPORTED_RE) || reason.match(QUOTA_READING_UNSUPPORTED_FR_RE);
-  if (unsupported) return tp(short ? 'forfaits.cause_quota_unmeasured_short' : 'forfaits.cause_quota_unmeasured',
-    short ? undefined : { outil: unsupported[1] });
-  const endpoint = reason.match(QUOTA_ENDPOINT_MISSING_RE) || reason.match(QUOTA_ENDPOINT_MISSING_FR_RE);
-  if (endpoint) return tp(short ? 'forfaits.cause_quota_endpoint_short' : 'forfaits.cause_quota_endpoint',
-    short ? undefined : { compte: endpoint[1] });
-  if (/^(?:no machine reads this account|aucune machine ne lit ce compte)$/i.test(reason)) {
-    return tp('srv.no_machine_reads_account');
-  }
-  const localized = localizeServerText(reason);
-  return localized !== reason ? localized : null;
+/** Normalizes a structured quota failure code to one of the 7 canonical codes, or null. */
+export function normalizeQuotaReadCode(code) {
+  const k = String(code || '').trim().toLowerCase();
+  return Object.hasOwn(QUOTA_READ_CODES, k) ? k : null;
 }
 
-/**
- * Translates known connector quota-reading failure reasons into the active UI language
- * (`short: true` for the compact ribbon card/chip, `short: false` for tooltips and detail
- * popovers). Unknown technical reasons use a localized generic sentence, or null when empty.
- */
-export function localizeCause(cause, { short = false } = {}) {
-  const r = String(cause || '').trim();
-  if (!r) return null;
-  if (CODEX_NO_RECENT_RATE_LIMIT_RE.test(r)) {
-    return tp(short ? 'forfaits.cause_codex_no_recent_short' : 'forfaits.cause_codex_no_recent');
-  }
-  const known = localizedKnownCause(r, short);
-  if (known) return known;
-  if (/\((\d{3})\)/.test(r) || /\bHTTP \d{3}\b/i.test(r)) return short ? shortCause(r) : r;
-  if (/injoignable/i.test(r)) return tp('machines.unreachable');
-  return tp(short ? 'forfaits.cause_unknown_short' : 'forfaits.cause_unknown');
+/** Resolves a structured quota failure code into a localized short or detail label (generic fallback, zero prose parsing). */
+export function localizeCause(code, { short = false } = {}) {
+  const raw = String(code || '').trim();
+  if (!raw) return null;
+  const norm = normalizeQuotaReadCode(raw);
+  const entry = norm ? QUOTA_READ_CODES[norm] : QUOTA_READ_CODES.read_failed;
+  return tp(short ? entry.short : entry.detail);
 }
 
-/**
- * The short word of a failure cause, for the header: known localized reasons first, then the
- * HTTP code when there is one ("429", "401"), or localized generic text for unknown causes.
- * null if nothing is said.
- */
-export function shortCause(cause) {
-  const r = String(cause || '').trim();
-  if (!r) return null;
-  if (CODEX_NO_RECENT_RATE_LIMIT_RE.test(r)) return tp('forfaits.cause_codex_no_recent_short');
-  const known = localizedKnownCause(r, true);
-  if (known) return known;
-  const http = /\((\d{3})\)/.exec(r) || /\bHTTP (\d{3})\b/.exec(r);
-  if (http) return http[1];
-  if (/injoignable/.test(r)) return tp('machines.unreachable');
-  return tp('forfaits.cause_unknown_short');
+/** Short localized label of a structured quota failure code for the header ribbon. */
+export function shortCause(code) {
+  return localizeCause(code, { short: true });
 }
 
-/**
- * The reason why an account's measure fails, or null: reading the account is said
- * impossible, or all machines that read it are in error (the most recent one prevails). A
- * machine that still measures = no failure. `perimee`: the measure is old, no machine
- * measures anymore; a machine without error only deferred its read (another machine, or the
- * shared backoff after a 429, reserves it): the last error told by a machine remains the
- * cause.
- */
+/** Structured failure code explaining why an account's measure fails, or null. */
 export function accountCause(c, stale = false) {
+  if (!c) return null;
   const ql = c.quota_readable;
-  if (ql && ql.state === 'no' && ql.reason) return ql.reason;
-  const machines = (c.machines || []).filter((p) => stale ? p.error : true);
-  if (!machines.length || !machines.every((p) => p.error)) return null;
+  if (ql && ql.state === 'no') {
+    const code = normalizeQuotaReadCode(ql.code);
+    if (code) return code;
+    if (ql.reason) return 'read_failed';
+  }
+  const hasError = (p) => !!(p && (normalizeQuotaReadCode(p.error_code) || p.error));
+  const machines = (c.machines || []).filter((p) => (stale ? hasError(p) : true));
+  if (!machines.length || !machines.every(hasError)) return null;
   const recent = machines.reduce((a, b) =>
-    String(b.seen_at || '') > String(a.seen_at || '') ? b : a);
-  return recent.error;
+    (String(b.seen_at || '') > String(a.seen_at || '') ? b : a));
+  return normalizeQuotaReadCode(recent.error_code) || 'read_failed';
 }
 
 function quotaOrderValue(q) {
@@ -259,19 +230,20 @@ export function mainScope(cs) {
  */
 export function blockState(cs, now) {
   const { fraiche: fresh } = shownWindows(cs);
-  if (!fresh) return { ageS: null, perimee: false, cause: null, causeDetail: null, quotaUnreadable: false, degrade: false };
+  if (!fresh) return { ageS: null, perimee: false, causeCode: null, cause: null, causeDetail: null, quotaUnreadable: false, degrade: false };
   const t = time(fresh.measured_at);
   const ageS = t == null ? null : (now - t) / 1000;
   const stale = ageS != null && ageS > STALE_S;
   const carrier = cs.find((c) => (c.quotas || []).includes(fresh));
-  const rawCause = carrier ? accountCause(carrier, stale) : null;
-  const quotaUnreadable = !!(carrier && carrier.quota_readable && carrier.quota_readable.state === 'no'
-    && rawCause === carrier.quota_readable.reason);
-  const isCodexNoRecent = !!rawCause && CODEX_NO_RECENT_RATE_LIMIT_RE.test(String(rawCause).trim());
-  const cause = isCodexNoRecent ? null : shortCause(rawCause);
-  const causeDetail = rawCause ? localizeCause(rawCause) : null;
-  return { ageS, perimee: stale, cause, causeDetail, quotaUnreadable,
-    degrade: stale || (!isCodexNoRecent && (cause != null || causeDetail != null)) };
+  const causeCode = carrier ? accountCause(carrier, stale) : null;
+  const qr = carrier && carrier.quota_readable;
+  const quotaUnreadable = !!(qr && qr.state === 'no' && causeCode != null
+    && (causeCode === normalizeQuotaReadCode(qr.code) || (!qr.code && qr.reason)));
+  const isNoRecentRateLimit = causeCode === 'no_recent_rate_limit';
+  const cause = isNoRecentRateLimit ? null : shortCause(causeCode);
+  const causeDetail = causeCode ? localizeCause(causeCode) : null;
+  return { ageS, perimee: stale, causeCode, cause, causeDetail, quotaUnreadable,
+    degrade: stale || (!isNoRecentRateLimit && (cause != null || causeDetail != null)) };
 }
 
 // -- the trend -----------------------------------------------------------------------

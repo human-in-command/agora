@@ -165,31 +165,31 @@ test('bareLocalEntry surfaces live local readiness and slots in the Local tier (
   }
 });
 
-test('Codex rate-limit unavailability reason is localized in FR and EN without raw English truncation', () => {
-  const RAW = 'no recent Codex session rate limit reported';
+test('Codex rate-limit unavailability code is localized in FR and EN without raw English truncation', () => {
+  const CODE = 'no_recent_rate_limit';
   const codexAccount = {
     provider: 'openai',
     quotas: [{ window: '5h', utilization: 15, measured_at: minsAgo(90) }],
-    quota_readable: { state: 'no', reason: RAW },
+    quota_readable: { state: 'no', code: CODE, reason: 'no recent Codex session rate limit reported' },
     machines: [],
   };
   try {
     setAppLanguage('fr');
-    assert.equal(shortCause(RAW), DICT.fr['forfaits.cause_codex_no_recent_short']);
-    assert.equal(localizeCause(RAW, { short: true }), DICT.fr['forfaits.cause_codex_no_recent_short']);
-    assert.equal(localizeCause(RAW), DICT.fr['forfaits.cause_codex_no_recent']);
-    assert.ok(!shortCause(RAW).includes('…'), 'short FR label must not be truncated');
-    assert.ok(!shortCause(RAW).toLowerCase().includes('no recent codex'), 'must not expose raw English');
+    assert.equal(shortCause(CODE), DICT.fr['forfaits.cause_codex_no_recent_short']);
+    assert.equal(localizeCause(CODE, { short: true }), DICT.fr['forfaits.cause_codex_no_recent_short']);
+    assert.equal(localizeCause(CODE), DICT.fr['forfaits.cause_codex_no_recent']);
+    assert.ok(!shortCause(CODE).includes('…'), 'short FR label must not be truncated');
+    assert.ok(!shortCause(CODE).toLowerCase().includes('no recent codex'), 'must not expose raw English');
     const stFr = blockState([codexAccount], NOW);
     assert.equal(stFr.degrade, true);
     assert.equal(stFr.cause, null, 'inline ribbon chip omits "aucune session récente"');
     assert.equal(stFr.causeDetail, DICT.fr['forfaits.cause_codex_no_recent']);
 
     setAppLanguage('en');
-    assert.equal(shortCause(RAW), DICT.en['forfaits.cause_codex_no_recent_short']);
-    assert.equal(localizeCause(RAW, { short: true }), DICT.en['forfaits.cause_codex_no_recent_short']);
-    assert.equal(localizeCause(RAW), DICT.en['forfaits.cause_codex_no_recent']);
-    assert.ok(!shortCause(RAW).includes('…'), 'short EN label must not be truncated');
+    assert.equal(shortCause(CODE), DICT.en['forfaits.cause_codex_no_recent_short']);
+    assert.equal(localizeCause(CODE, { short: true }), DICT.en['forfaits.cause_codex_no_recent_short']);
+    assert.equal(localizeCause(CODE), DICT.en['forfaits.cause_codex_no_recent']);
+    assert.ok(!shortCause(CODE).includes('…'), 'short EN label must not be truncated');
     assert.notEqual(DICT.fr['forfaits.cause_codex_no_recent'], DICT.en['forfaits.cause_codex_no_recent']);
     assert.notEqual(DICT.fr['forfaits.cause_codex_no_recent_short'], DICT.en['forfaits.cause_codex_no_recent_short']);
     const stEn = blockState([codexAccount], NOW);
@@ -197,8 +197,8 @@ test('Codex rate-limit unavailability reason is localized in FR and EN without r
     assert.equal(stEn.cause, null, 'inline ribbon chip omits "no recent session"');
     assert.equal(stEn.causeDetail, DICT.en['forfaits.cause_codex_no_recent']);
 
-    // Other causes (HTTP 429) keep their existing short behavior.
-    assert.equal(shortCause('provider: too many requests (429)'), '429');
+    // Other structured codes (rate_limited) resolve without parsing prose.
+    assert.equal(shortCause('rate_limited'), '429');
     assert.equal(localizeCause(''), null);
   } finally {
     setAppLanguage('fr');
