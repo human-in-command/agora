@@ -1014,6 +1014,9 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			if prep.Reasoning != "" {
 				actParamsMap["reasoning"] = prep.Reasoning
 			}
+			if prep.Level != "" {
+				actParamsMap["level"] = prep.Level
+			}
 			if prep.LevelFallback != nil {
 				actParamsMap["level_fallback"] = prep.LevelFallback
 			}
@@ -1374,6 +1377,9 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	if prep.Reasoning != "" {
 		paramsMap["reasoning"] = prep.Reasoning
 	}
+	if prep.Level != "" {
+		paramsMap["level"] = prep.Level
+	}
 	if prep.LevelFallback != nil {
 		paramsMap["level_fallback"] = prep.LevelFallback
 	}
@@ -1656,6 +1662,9 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 		}
 		if prep.Reasoning != "" {
 			paramsMap["reasoning"] = prep.Reasoning
+		}
+		if prep.Level != "" {
+			paramsMap["level"] = prep.Level
 		}
 		if prep.LevelFallback != nil {
 			paramsMap["level_fallback"] = prep.LevelFallback

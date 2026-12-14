@@ -737,6 +737,9 @@ func TestHandoffLevelEffortAndStatedFallbackPostgres(t *testing.T) {
 				if params["model"] != tc.wantModel {
 					t.Fatalf("model = %v, want %s (%v)", params["model"], tc.wantModel, params)
 				}
+				if params["level"] != "expert" {
+					t.Fatalf("level = %v, want expert", params["level"])
+				}
 				if tc.wantEffort != "" && params["reasoning"] != tc.wantEffort {
 					t.Fatalf("effort = %v, want %s", params["reasoning"], tc.wantEffort)
 				}
