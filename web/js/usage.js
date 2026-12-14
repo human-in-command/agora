@@ -1,75 +1,92 @@
 /*
- * Agora v2 — the user's interface, usage.js: the "Consumption" screen, one subscription at a
- * time. Subscription sidebar, KPI figures, and breakdown rings live in `usage-panels.js`;
- * pure math lives in `usage-pure.js`, `quota-forecast-pure.js`, and `filter-bar-pure.js`.
+ * Agora v2 — usage.js: the Consumption (`/usage`) investigation screen.
+ * Top compact provider ribbon, extended periods + custom date range, explicit metric
+ * selector, cleanly separated Quick Views vs combinable multi-facet filters (strictly
+ * applied to every panel below), 5 always-visible KPIs, metric-reactive streamchart,
+ * side-by-side tier comparison, and full-width investigation table.
  *
- * Native ES module, no build tool; entry point and loading rules: app.js.
+ * Pure math lives in `usage-pure.js` and `usage-investigation-pure.js`; visual panels
+ * live in `usage-panels.js`. Native ES module, no build tool; lazy-loaded by `app.js`.
  */
 
 import { tn, tp } from './i18n-pure.js';
-import { formatHourMinute, formatInteger, formatShortDay, formatShortDayTime } from './formats-pure.js';
+import { formatInteger, formatShortDayTime } from './formats-pure.js';
 import { $, ago, api, afterAction, appendAll, modelBadge, clear, errorBox, h, modelLabel, doSessionName } from './core.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
-import { CHART_SLOTS, USAGE_WINDOWS, apiPriceSplit, assignSlots, axisTimes, axisTop, baseModel, cacheRewriteBadge,
-  cacheRewriteSignal, cachedShares, countCacheRewrites, drilldownDims, effectiveReasoning, expandByReasoning,
-  filterUsageRows, fmtPart, fmtUsage, fmtUsd, groupRows, launchLevelLabel, modelReasoningKey, modelReasoningLabel,
-  priceSummary, providerSlots, reasoningAboveValues, reasoningFilterLabel, rowsInBar, sessionLaunchLevel,
-  sessionModelReasoningKeys, sessionReasoningLevels, sessionReasoningSummary, streamLayers, sumRows,
-  usageBars } from './usage-pure.js';
+import { apiPriceSplit, assignSlots, baseModel, cacheRewriteBadge, cacheRewriteSignal,
+  countCacheRewrites, drilldownDims, effectiveReasoning, expandByReasoning, filterUsageRows,
+  fmtUsage, fmtUsd, groupRows, launchLevelLabel, modelReasoningKey, modelReasoningLabel,
+  providerSlots, reasoningAboveValues, reasoningFilterLabel, rowsInBar, sessionLaunchLevel,
+  sessionModelReasoningKeys, sessionReasoningLevels, sessionReasoningSummary } from './usage-pure.js';
+import { HIGH_CONTEXT_THRESHOLD, TIER_SLOTS, USAGE_METRICS, USAGE_PRESETS, buildUsageApiQuery,
+  buildUsageProviderRibbon, computeInvestigationKpis, computeTierComparison, formatMetricValue,
+  isAnomalySession, rowMetricValue, sessionAnomalies, sessionStatusTags, tierInsight,
+  tokenSplitBars, usageMetricBars } from './usage-investigation-pure.js';
 import { applyFilters, hasFilters, pruneFilters, toggleValue } from './filter-bar-pure.js';
 import { choiceChips, createFilterBar } from './filter-bar.js';
-import { streamChart } from './charts.js';
 import { providerName } from './outils.js';
 import { DATE_PRICES } from './api-prices.js';
 import { t as tr } from './i18n.js';
-import { computeSubscriptions, partialBadge, renderUsageFigures, renderUsageRings,
-  renderUsageSide } from './usage-panels.js';
+import { renderBreadcrumb, renderPeriodAndMetricBar, renderQuickViews,
+  renderRhythmPanel } from './usage-controls.js';
+import { renderInvestigationKpis, renderProviderRibbon, renderTierComparison,
+  renderUsageRings, usageIconSvg } from './usage-panels.js';
 
-const WINDOW_STORE = 'agora.conso.fenetre'; // the window, per browser
-const SPLIT_STORE = 'agora.conso.decoupe'; // what the chart and the list split by
+const WINDOW_STORE = 'agora.conso.fenetre';
+const METRIC_STORE = 'agora.conso.metrique';
+const SPLIT_STORE = 'agora.conso.decoupe';
 const QUOTAS_EVERY_MS = 60e3;
-const FIRST = 10; // who consumed most: the rest on demand
-const LIMIT = 50; // the rows of the table: filters bring back the rest
+const LIMIT = 80;
 
 function readStore(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
-function writeStore(key, v) {
-  try { localStorage.setItem(key, v); } catch (e) { /* storage refused: in memory */ }
-}
+function writeStore(key, v) { try { localStorage.setItem(key, v); } catch (e) { /* ignore */ } }
 
 let usage = null;
 let quotas = null;
 let quotasRead = null;
-const storedWindow = readStore(WINDOW_STORE);
-let window = USAGE_WINDOWS.includes(storedWindow) ? storedWindow : '24h';
+const storedPreset = readStore(WINDOW_STORE);
+let preset = USAGE_PRESETS.includes(storedPreset) ? storedPreset : '24h';
+let customFrom = null;
+let customTo = null;
+let rangeOpen = false;
+let rangeErr = '';
+const storedMetric = readStore(METRIC_STORE);
+let metric = USAGE_METRICS.includes(storedMetric) ? storedMetric : 'quota';
+let quickView = 'tier';
 let filters = {};
-let chosen = null;
-let split = readStore(SPLIT_STORE);
-let wholeList = false;
-let detail = false;
+let split = readStore(SPLIT_STORE) || 'level';
 let picked = null;
-let openOnly = false;
+let ringsOpen = false;
 let held = {};
 let stripEl = null;
 let frame = null;
+let reqSeq = 0;
 
 function view() { return $('#view-consommation'); }
 
-// -- reading ------------------------------------------------------------------------------
+function chosenProvider() {
+  const ps = filters.provider;
+  return Array.isArray(ps) && ps.length === 1 ? ps[0] : null;
+}
 
-/**
- * Loads the current window; a missed read keeps the display as it is. The 20 s heartbeat
- * does not redraw under an open strip.
- */
+// -- data loading -------------------------------------------------------------------------
+
 export async function loadUsage(full, opts) {
   const el = view();
   if (!el) return;
-  if (!full && (stripEl || pointing())) return;
-  const wanted = window;
+  if (!full && (stripEl || rangeOpen || pointing())) return;
+  const seq = ++reqSeq;
   try {
     if (!quotasRead) quotasRead = readQuotas(opts).finally(() => { quotasRead = null; });
-    const u = await api('GET', `/api/v3/ui/usage?window=${wanted}`, undefined, opts);
-    if (wanted !== window) return;
+    if (preset === 'quota' && !quotas) await quotasRead;
+    const url = buildUsageApiQuery({
+      preset, customFrom, customTo,
+      accounts: quotas ? quotas.accounts : [],
+      chosenProvider: chosenProvider(),
+    });
+    const u = await api('GET', url, undefined, opts);
+    if (seq !== reqSeq) return;
     usage = u;
   } catch (e) {
     if (e && e.status === 401) return;
@@ -84,102 +101,194 @@ function pointing() {
 
 async function readQuotas(opts) {
   if (quotas && Date.now() - quotas.at < QUOTAS_EVERY_MS) return;
-  const awaited = api('GET', '/api/v3/ui/quotas/forecast', undefined, opts).catch(() => null);
   try {
     const q = await api('GET', '/api/v3/ui/quotas', undefined, opts);
-    quotas = { accounts: q.tool_accounts || [], forecasts: quotas ? quotas.forecasts : undefined, at: 0 };
+    quotas = { accounts: q.tool_accounts || [], at: Date.now() };
   } catch (e) { return; }
-  drawQuotas();
-  const forecasts = await awaited;
-  if (forecasts) Object.assign(quotas, { forecasts, at: Date.now() });
-  else quotas.forecasts = quotas.forecasts || null;
-  drawQuotas();
-}
-
-function drawQuotas() {
-  if (usage && frame && view() && view().contains(frame.body)) renderSide();
+  if (usage && frame && view() && view().contains(frame.body)) renderRibbon();
 }
 
 afterAction('consommation', () => { forgetSessions(); loadUsage(true); });
 globalThis.addEventListener('agora:context-filter', async () => {
   if (!usage || !view()) return;
   await loadUsage(true);
-  filters = pruneFilters(usage.sessions, filterDims(), filters);
-  if (!subscriptions().some((s) => s.key === chosen)) chosen = null;
+  filters = pruneFilters(consuming(), filterDims(), filters);
   render();
 });
 globalThis.addEventListener('agora:lang', () => { if (usage && frame) { frame = null; render(); } });
 
-// -- what can be filtered -----------------------------------------------------------------
+// -- filter & split dimensions ------------------------------------------------------------
 
 const sessionTitle = (s) => s.role || s.agent || tp('ss.session_n', { id: s.id });
-
-function rowOf(id) { return (usage.sessions || []).find((s) => s.id === id); }
-
-function threadTitle(id) {
-  const s = (usage.sessions || []).find((r) => r.thread_id === id && r.thread_subject);
+const rowOf = (id) => (usage && usage.sessions || []).find((s) => s.id === id);
+const threadTitle = (id) => {
+  const s = (usage && usage.sessions || []).find((r) => r.thread_id === id && r.thread_subject);
   return s ? s.thread_subject : `#${id}`;
-}
+};
+
+const STATUS_LABELS = {
+  open: 'usage.status_open',
+  ended: 'usage.status_ended',
+  anomaly: 'usage.status_anomaly',
+  zero_msg: 'usage.status_zero_msg',
+  high_ctx: 'usage.status_high_ctx',
+  cache_rewrite: 'usage.status_cache_rewrite',
+};
 
 function dims() {
   return [
-    { key: 'session', label: tr('usage.session'), of: (s) => s.id,
-      name: (id) => { const s = rowOf(id); return s ? sessionTitle(s) : tp('ss.session_n', { id }); } },
-    { key: 'thread', label: tr('usage.thread'), of: (s) => s.thread_id, name: threadTitle },
-    { key: 'agent', label: tr('usage.agent'), of: (s) => s.agent, name: String },
-    { key: 'level', label: tr('usage.level'),
-      of: sessionLaunchLevel,
-      name: (k) => launchLevelLabel(k) || String(k) },
+    { key: 'provider', label: tr('usage.provider'), of: (s) => s.provider, name: providerName },
+    { key: 'project', label: tr('usage.repo'), of: (s) => s.repository, name: String },
+    { key: 'level', label: tr('usage.level'), of: sessionLaunchLevel, name: (k) => launchLevelLabel(k) || String(k) },
     { key: 'model', label: tr('usage.model'),
       of: (s) => modelReasoningKey(s.model, effectiveReasoning(s)),
       filterOf: sessionModelReasoningKeys,
       name: (k) => modelReasoningLabel(k, modelLabel),
       expanded: true },
+    { key: 'role', label: tr('usage.role'), of: (s) => s.role || '', name: String },
+    { key: 'status', label: tr('usage.status'), of: sessionStatusTags, filterOf: sessionStatusTags,
+      name: (k) => (STATUS_LABELS[k] ? tr(STATUS_LABELS[k]) : String(k)), filterOnly: true },
+    { key: 'thread', label: tr('usage.thread'), of: (s) => s.thread_id, name: threadTitle },
     { key: 'reasoning', label: tr('usage.reasoning'),
-      of: (s) => effectiveReasoning(s),
-      filterOf: sessionReasoningLevels,
-      name: String,
-      expanded: true },
+      of: (s) => effectiveReasoning(s), filterOf: sessionReasoningLevels, name: String, expanded: true },
     { key: 'reasoning_above', label: tr('usage.reasoning_above'),
-      of: reasoningAboveValues,
-      filterOf: reasoningAboveValues,
-      name: (v) => reasoningFilterLabel(v),
-      filterOnly: true },
+      of: reasoningAboveValues, filterOf: reasoningAboveValues,
+      name: (v) => reasoningFilterLabel(v), filterOnly: true },
     { key: 'machine', label: tr('usage.machine'), of: (s) => s.machine, name: String },
-    { key: 'project', label: tr('usage.repo'), of: (s) => s.repository, name: String },
-    { key: 'provider', label: tr('usage.provider'), of: (s) => s.provider, name: providerName },
+    { key: 'agent', label: tr('usage.agent'), of: (s) => s.agent, name: String },
+    { key: 'session', label: tr('usage.session'), of: (s) => s.id,
+      name: (id) => { const s = rowOf(id); return s ? sessionTitle(s) : tp('ss.session_n', { id }); } },
   ];
 }
 
 function filterDims() {
-  return dims().filter((d) => d.key !== 'provider').map((d) => (d.filterOf ? { ...d, of: d.filterOf } : d));
+  return dims().map((d) => (d.filterOf ? { ...d, of: d.filterOf } : d));
 }
 
 function splitDims() {
   return dims().filter((d) => !d.filterOnly);
 }
 
-function consuming() { return (usage.sessions || []).filter((s) => s.tokens > 0); }
+function consuming() { return (usage && usage.sessions || []).filter((s) => s.tokens > 0 || s.requests > 0); }
 
-function ofChosen() { return consuming().filter((s) => !chosen || s.provider === chosen); }
+function setFilters(next) {
+  filters = next || {};
+  picked = null;
+  if (preset === 'quota') { loadUsage(true); return; }
+  render();
+}
 
-function subscriptions() { return computeSubscriptions(quotas, consuming()); }
+function clearAllFilters() {
+  filters = {};
+  picked = null;
+  if (quickView === 'anomalies') quickView = 'tier';
+  if (preset === 'quota') { loadUsage(true); return; }
+  render();
+}
 
-function setFilters(next) { filters = next; picked = null; render(); }
+function chooseProvider(prov) {
+  const next = { ...filters };
+  if (!prov) delete next.provider;
+  else next.provider = [prov];
+  filters = pruneFilters(consuming(), filterDims(), next);
+  picked = null;
+  if (preset === 'quota') { loadUsage(true); return; }
+  render();
+}
 
-// -- the screen ---------------------------------------------------------------------------
+function choosePreset(nextPreset) {
+  if (nextPreset === preset && nextPreset !== 'custom') return;
+  preset = nextPreset;
+  if (preset !== 'custom') { customFrom = null; customTo = null; rangeOpen = false; rangeErr = ''; }
+  picked = null;
+  if (USAGE_PRESETS.includes(preset)) writeStore(WINDOW_STORE, preset);
+  render();
+  loadUsage(true);
+}
+
+function chooseMetric(nextMetric) {
+  if (nextMetric === metric) return;
+  metric = nextMetric;
+  writeStore(METRIC_STORE, metric);
+  render();
+}
+
+function chooseQuickView(mode) {
+  if (mode === 'anomalies') {
+    const hasAnom = (filters.status || []).includes('anomaly');
+    const next = toggleValue(filters, 'status', 'anomaly');
+    quickView = hasAnom ? 'tier' : 'anomalies';
+    setFilters(next);
+    return;
+  }
+  quickView = mode;
+  if (mode === 'tier') { split = 'level'; writeStore(SPLIT_STORE, 'level'); }
+  else if (mode === 'top') { split = 'session'; writeStore(SPLIT_STORE, 'session'); }
+  render();
+}
+
+function chooseSplit(key) {
+  split = key;
+  writeStore(SPLIT_STORE, key);
+  render();
+}
+
+// -- layout & rendering -------------------------------------------------------------------
 
 function layOut(el) {
-  const bar = createFilterBar({ onChange: setFilters, gathered: true });
-  frame = { bar, side: h('aside', { class: 'co-side' }), body: h('div', { class: 'co-scope' }), dock: h('div') };
+  const bar = createFilterBar({ onChange: setFilters, onClear: clearAllFilters, gathered: true });
+  frame = {
+    headSub: h('span', { class: 'co-subtitle' }),
+    ribbon: h('div', { class: 'co-ribbon' }),
+    periodRow: h('div', { class: 'co-period-row' }),
+    viewsZone: h('div', { class: 'co-views-zone' }),
+    crumbRow: h('div', { class: 'co-crumb-row' }),
+    bar,
+    body: h('div', { class: 'co-scope' }),
+    dock: h('div'),
+  };
   clear(el).appendChild(h('div', { class: 'co-page' },
-    h('div', { class: 'co-title' }, h('h1', { text: tr('usage.title') })),
-    h('div', { class: 'co-cols' }, frame.side, h('div', { class: 'co-main' }, bar.el, frame.body)),
+    h('div', { class: 'co-title' }, h('h1', { text: tr('usage.title') }), frame.headSub),
+    frame.ribbon,
+    frame.periodRow,
+    h('div', { class: 'co-controls' },
+      frame.viewsZone,
+      h('div', { class: 'co-facets-zone' },
+        h('span', { class: 'co-zone-lbl' }, usageIconSvg('filter', 13), h('span', { text: tr('usage.facets_label') })),
+        bar.el),
+      frame.crumbRow),
+    frame.body,
     frame.dock));
 }
 
-function renderSide() {
-  renderUsageSide({ sideEl: frame.side, subs: subscriptions(), chosen, quotas, onChoose: choose });
+function renderRibbon() {
+  const ribbon = buildUsageProviderRibbon(quotas, consuming(), Date.now(), providerName);
+  renderProviderRibbon({ el: frame.ribbon, ribbon, chosen: chosenProvider(), onChoose: chooseProvider });
+}
+
+function periodLabel() {
+  if (preset === 'custom' && usage && usage.since && usage.until) {
+    return tp('usage.range_btn', { de: formatShortDayTime(new Date(usage.since)), a: formatShortDayTime(new Date(usage.until)) });
+  }
+  return tr(`usage.win_${preset}`);
+}
+
+function drawPeriodBar() {
+  renderPeriodAndMetricBar({
+    el: frame.periodRow, usage, preset, customFrom, customTo, rangeOpen, rangeErr, metric,
+    onPreset: choosePreset,
+    onToggleRange: () => { rangeOpen = !rangeOpen; rangeErr = ''; drawPeriodBar(); },
+    onResetRange: () => { rangeOpen = false; rangeErr = ''; choosePreset('24h'); },
+    onApplyRange: (fromStr, toStr) => {
+      const fMs = Date.parse(fromStr), tMs = Date.parse(toStr);
+      if (!Number.isFinite(fMs) || !Number.isFinite(tMs) || fMs >= tMs) {
+        rangeErr = tr('usage.range_invalid'); drawPeriodBar(); return;
+      }
+      rangeErr = ''; customFrom = new Date(fMs).toISOString(); customTo = new Date(tMs).toISOString();
+      preset = 'custom'; rangeOpen = false; picked = null; render(); loadUsage(true);
+    },
+    onMetric: chooseMetric,
+  });
 }
 
 function render() {
@@ -187,299 +296,269 @@ function render() {
   if (!el) return;
   if (!usage) { clear(el).appendChild(h('div', { class: 'empty' }, tr('usage.loading'))); return; }
   if (!frame || !el.contains(frame.body)) layOut(el);
-  renderSide();
-  const all = ofChosen();
+
+  const all = consuming();
   const fDims = filterDims();
   const sDims = splitDims();
-  const offered = drilldownDims(all, sDims, { provider: chosen, level: filters.level });
-  const dim = offered.find((d) => d.key === split) || offered.find((d) => d.key === 'agent') || offered[0] || sDims[0];
+  const scopeTxt = chosenProvider() ? providerName(chosenProvider()) : tr('usage.scope_all');
+  frame.headSub.textContent = tp('usage.subtitle', { scope: scopeTxt, period: periodLabel() });
+
+  renderRibbon();
+  drawPeriodBar();
+
+  // Compute filtered rows ONCE — every block below consumes strictly `activeRows`.
+  const preStatusFilters = { ...filters };
+  delete preStatusFilters.status;
+  const rowsNoStatus = filterUsageRows(applyFilters(all, fDims, preStatusFilters), preStatusFilters);
+  const anomCountPool = rowsNoStatus.filter(isAnomalySession).length;
+  renderQuickViews({ el: frame.viewsZone, quickView, filters, anomCount: anomCountPool, onQuickView: chooseQuickView });
+
   frame.bar.update({
-    lead: h('div', { class: 'co-lead' },
-      choiceChips(USAGE_WINDOWS.map((w) => [w, tr(`usage.win_${w}`)]), window, chooseWindow, tr('usage.window')),
-      offered.length > 1 ? choiceChips(offered.map((d) => [d.key, d.label]), dim.key, chooseSplit, tr('usage.split')) : null),
     dims: fDims, rows: all, state: filters,
-    weight: (s) => s.tokens, figure: (o) => fmtUsage(o.weight),
+    narrowed: picked != null,
+    weight: (s) => rowMetricValue(s, metric) || s.tokens || 1,
+    figure: (o) => formatMetricValue(o.weight, metric),
   });
-  const rows = filterUsageRows(applyFilters(all, fDims, filters), filters).sort((a, b) => b.tokens - a.tokens);
-  frame.body.classList.toggle('is-waiting', usage.window !== window);
-  appendAll(clear(frame.body), rows.length ? [drilldown(dim, offered), whoAndWhen(rows, dim), more(rows, dim)]
-    : [h('div', { class: 'co-nothing' }, h('p', { text: hasFilters(filters) ? tr('usage.empty_filtered') : tr('usage.empty_ring') }))]);
+
+  const baseRows = filterUsageRows(applyFilters(all, fDims, filters), filters);
+  const offered = drilldownDims(baseRows, sDims, { provider: chosenProvider(), level: filters.level });
+  const dim = offered.find((d) => d.key === split)
+    || offered.find((d) => d.key === 'level')
+    || offered.find((d) => d.key === 'project')
+    || offered[0] || sDims[0];
+
+  const countedForChart = dim.expanded ? expandByReasoning(baseRows) : baseRows;
+  const slots = slotsFor(dim, countedForChart);
+  const bars = usageMetricBars(usage, countedForChart, dim.of, slots, metric);
+  const barIdx = picked == null ? -1 : bars.findIndex((b) => b.from === picked);
+  const pickedBar = barIdx >= 0 ? bars[barIdx] : null;
+  const activeRows = pickedBar ? rowsInBar(baseRows, barIdx) : baseRows;
+  const sortedRows = [...activeRows].sort((a, b) => (rowMetricValue(b, metric) - rowMetricValue(a, metric)) || (b.tokens - a.tokens));
+
+  renderBreadcrumb({
+    el: frame.crumbRow, fDims, filters, pickedBar, preset, quickView,
+    onClearAll: clearAllFilters,
+    onRemoveDim: (key) => { const n = { ...filters }; delete n[key]; setFilters(n); },
+    onClearBar: () => { picked = null; render(); },
+  });
+
+  const kpis = computeInvestigationKpis(sortedRows, usage.quota_deltas || {}, chosenProvider());
+  const tiers = computeTierComparison(sortedRows, metric);
+  const insight = tierInsight(tiers, metric);
+  const hasAnomFilter = (filters.status || []).includes('anomaly');
+
+  frame.body.classList.toggle('is-waiting', preset !== 'custom' && preset !== 'quota' && usage.window !== preset);
+  appendAll(clear(frame.body), sortedRows.length ? [
+    renderInvestigationKpis({
+      kpis,
+      hasAnomalyFilter: hasAnomFilter,
+      onFilterAnomalies: () => setFilters(toggleValue(filters, 'status', 'anomaly')),
+    }),
+    h('div', { class: 'co-two' },
+      renderRhythmPanel({
+        usage, bars, dim, offered, slots, index: barIdx, metric, preset,
+        onSplit: chooseSplit,
+        onPick: (from) => { picked = picked === from ? null : from; render(); },
+      }),
+      renderTierComparison({
+        tiers, insight, metric,
+        totalSessions: sortedRows.length,
+        quotaSumPct: kpis.quota.sumPct,
+        multiProvider: kpis.quota.multiProvider,
+        activeLevels: filters.level || [],
+        onToggleLevel: (lvl) => setFilters(toggleValue(filters, 'level', lvl)),
+      })),
+    investigationTable(sortedRows, anomCountPool, dim),
+    secondaryRings(sortedRows),
+  ] : [
+    renderInvestigationKpis({
+      kpis,
+      hasAnomalyFilter: hasAnomFilter,
+      onFilterAnomalies: () => setFilters(toggleValue(filters, 'status', 'anomaly')),
+    }),
+    h('div', { class: 'co-nothing' }, h('p', { text: hasFilters(filters) ? tr('usage.empty_filtered') : tr('usage.empty_ring') })),
+  ]);
   appendAll(clear(frame.dock), [stripEl ? h('div', { class: 'co-dock' }, stripEl) : null]);
 }
 
-function drilldown(dim, offered) {
-  const active = Boolean(chosen) || (filters.level && filters.level.length > 0);
-  if (!active) return null;
-  const targets = ['thread', 'session'].map((k) => offered.find((d) => d.key === k)).filter(Boolean);
-  if (!targets.length) return null;
-  return h('div', { class: 'co-drill', role: 'group', 'aria-label': tr('usage.drilldown_label') },
-    h('span', { class: 'co-drill-label', text: tr('usage.drilldown_label') }),
-    targets.map((t) => h('button', {
-      class: `co-drill-btn${dim.key === t.key ? ' on' : ''}`,
-      type: 'button',
-      'aria-pressed': dim.key === t.key ? 'true' : 'false',
-      onclick: () => chooseSplit(t.key),
-      text: t.label,
-    })));
-}
-
-function chooseSplit(key) {
-  split = key; wholeList = false;
-  writeStore(SPLIT_STORE, key);
-  render();
-}
-
-function chooseWindow(w) {
-  if (w === window) return;
-  window = w; picked = null;
-  writeStore(WINDOW_STORE, w);
-  render();
-  loadUsage(true);
-}
-
-function choose(key) {
-  chosen = key; picked = null; wholeList = false;
-  filters = pruneFilters(ofChosen(), filterDims(), filters);
-  const inSide = frame.side.contains(document.activeElement);
-  render();
-  if (inSide) frame.side.querySelector('.co-plan.on')?.focus({ preventScroll: true });
-}
-
-// -- who, and when ------------------------------------------------------------------------
+// -- chronological chart ------------------------------------------------------------------
 
 function slotsFor(dim, rows) {
-  if (dim.key === 'provider') return providerSlots(subscriptions().map((s) => s.key));
+  if (dim.key === 'provider') return providerSlots((quotas && quotas.accounts || []).map((a) => a.provider));
+  if (dim.key === 'level') return new Map(Object.entries(TIER_SLOTS));
   const slots = assignSlots(held[dim.key], groupRows(rows, dim.of).map((g) => g.key));
   held[dim.key] = new Map([...(held[dim.key] || []), ...slots]);
   return slots;
 }
 
-function barTime(bar) {
-  const from = new Date(bar.from), to = new Date(bar.to);
-  if (window === '7d') return `${formatShortDayTime(from)} – ${formatHourMinute(to)}`;
-  return bar.to - bar.from <= 60e3 ? formatHourMinute(from) : `${formatHourMinute(from)} – ${formatHourMinute(to)}`;
+// -- full-width investigation table (always visible) --------------------------------------
+
+function currentTableStatus() {
+  const st = filters.status || [];
+  if (st.length === 1 && st[0] === 'open') return 'open';
+  if (st.length === 1 && st[0] === 'anomaly') return 'anomaly';
+  return 'all';
 }
 
-function whoAndWhen(rows, dim) {
-  const counted = dim.expanded ? expandByReasoning(rows) : rows;
-  const slots = slotsFor(dim, counted);
-  const bars = usageBars(usage, counted, dim.of, slots);
-  const index = picked == null ? -1 : bars.findIndex((b) => b.from === picked);
-  return h('div', { class: 'co-two' }, rhythm(bars, dim, slots, index), ranking(counted, dim, slots, bars[index], index));
+function setTableStatus(mode) {
+  const next = { ...filters };
+  if (mode === 'all') delete next.status;
+  else next.status = [mode];
+  setFilters(next);
 }
 
-function rhythm(bars, dim, slots, index) {
-  if (!bars.length) return null;
-  const nameOf = (key) => (key == null ? tp('usage.others') : dim.name(key));
-  const start = bars[0].from, end = bars[bars.length - 1].to;
-  const since = usage.measured_since ? Date.parse(usage.measured_since) : null;
-  const gap = since && since > bars[0].to ? Math.min(1, (since - start) / (end - start)) : 0;
-
-  const tip = (i) => h('div', null,
-    h('span', { class: 'ch-tip-t', text: barTime(bars[i]) }),
-    h('b', { text: bars[i].total ? fmtUsage(bars[i].total) : tr('usage.nothing') }),
-    bars[i].parts.slice(0, CHART_SLOTS + 1).map((p) => h('span', { class: 'ch-tip-l' },
-      h('i', { class: `cs-${slots.get(p.key) || 0}` }), h('em', { text: nameOf(p.key) }), h('span', { text: fmtUsage(p.value) }))));
-
-  const top = axisTop(Math.max(...bars.map((b) => b.total)));
-  return h('section', { class: 'panel co-rhythm' }, streamChart({
-    bars: bars.map((b) => ({ total: b.total, label: `${barTime(b)} : ${fmtUsage(b.total)}` })),
-    layers: streamLayers(bars, [...slots.keys(), null], top).map((l) => ({ ...l, slot: slots.get(l.key) || 0 })),
-    top, format: fmtUsage,
-    ticks: axisTimes(window, start, end).map((ms) => ({ at: (ms - start) / (end - start),
-      label: window === '7d' ? formatShortDay(new Date(ms)) : formatHourMinute(new Date(ms)) })),
-    gap: gap ? { width: gap, label: tp('usage.no_measure_before', { quand: formatShortDayTime(new Date(since)) }) } : null,
-    picked: index >= 0 ? index : null,
-    label: tr('usage.rhythm'), tip, onPick: (i) => pick(bars[i].from),
-  }));
-}
-
-function pick(from) {
-  const inChart = !!document.activeElement?.closest('.ch-plot');
-  picked = picked === from ? null : from;
-  render();
-  if (inChart && picked != null) frame.body.querySelector('.ch-bar.on')?.focus({ preventScroll: true });
-}
-
-function ranking(rows, dim, slots, bar, index) {
-  const counted = bar ? rowsInBar(rows, index) : rows;
-  const total = sumRows(counted).tokens;
-  const groups = groupRows(counted, dim.of);
-  const names = new Map();
-  for (const g of groups) names.set(dim.name(g.key), (names.get(dim.name(g.key)) || 0) + 1);
-  const shown = wholeList ? groups : groups.slice(0, FIRST);
-  return h('section', { class: 'panel co-rank' },
-    h('div', { class: 'co-rank-head' }, h('b', { text: fmtUsage(total) }),
-      h('span', { text: bar ? barTime(bar) : tr('usage.total_tokens') }),
-      bar ? h('button', { class: 'co-x', type: 'button', title: tr('usage.release'), 'aria-label': tr('usage.release'),
-        onclick: () => pick(bar.from), text: '×' }) : null),
-    groups.length ? null : h('p', { class: 'co-empty', text: tr('usage.nothing') }),
-    h('ol', null, shown.map((g) => {
-      const name = dim.name(g.key), on = (filters[dim.key] || []).includes(g.key), [s] = g.rows;
-      const modelText = dim.key === 'session'
-        ? [modelLabel(baseModel(s.model)), sessionReasoningSummary(s)].filter(Boolean).join(' · ')
-        : null;
-      const levelText = dim.key === 'session' ? launchLevelLabel(sessionLaunchLevel(s)) : null;
-      const sub = dim.key === 'session'
-        ? [names.get(name) > 1 ? tp('usage.num', { id: s.id }) : null, s.repository, modelText, levelText].filter(Boolean).join(' · ')
-        : tn('ss.n_sessions', g.sessions);
-      return h('li', { class: on ? 'on' : null },
-        h('button', { class: 'co-r', type: 'button', 'aria-pressed': on ? 'true' : 'false',
-          title: tp('usage.filter_on', { nom: name }), onclick: () => keep(dim, g.key) },
-        h('span', { class: 'co-r-name' }, h('b', { text: name }), h('small', { text: sub })),
-        h('span', { class: 'co-r-bar' }, h('i', { class: `cs-${slots.get(g.key) || 0}`, style: `width:${g.tokens / groups[0].tokens * 100}%` })),
-        h('span', { class: 'co-r-val', text: fmtUsage(g.tokens) }),
-        h('span', { class: 'co-r-part', text: fmtPart(g.tokens / total) })),
-        dim.key === 'session' ? h('a', { class: 'co-go', href: `/sessions#s${g.key}`, title: tr('usage.open_session'),
-          'aria-label': `${tr('usage.open_session')} : ${name}`, text: '→' }) : null,
-        dim.key === 'thread' ? h('a', { class: 'co-go', href: `/threads/${g.key}`, title: tp('usage.open_thread', { sujet: name }),
-          'aria-label': tp('usage.open_thread', { sujet: name }), text: '→' }) : null);
-    })),
-    groups.length > FIRST ? h('button', { class: 'fb-link', type: 'button', 'aria-expanded': wholeList ? 'true' : 'false',
-      text: wholeList ? tr('usage.less') : `${tp('usage.more', { n: groups.length - FIRST })} · ${restOf(groups.slice(FIRST), total)}`,
-      onclick: () => { wholeList = !wholeList; render(); } }) : null);
-}
-
-function restOf(groups, total) {
-  const rest = groups.reduce((a, g) => a + g.tokens, 0);
-  return `${fmtUsage(rest)} · ${fmtPart(rest / total)}`;
-}
-
-function keep(dim, key) {
-  if (dim.key === 'provider') choose(key);
-  else setFilters(toggleValue(filters, dim.key, key));
-}
-
-// -- the rest, on demand ------------------------------------------------------------------
-
-function more(rows, dim) {
-  const price = priceSummary(rows);
+function investigationTable(rows, anomCountPool) {
   const rewrites = countCacheRewrites(rows);
-  const idle = applyFilters((usage.sessions || []).filter((s) => !s.tokens && (!chosen || s.provider === chosen)), filterDims(), filters).length;
-  return h('section', { class: 'co-detail' },
-    h('button', { class: 'co-detail-b', type: 'button', 'aria-expanded': detail ? 'true' : 'false',
-      onclick: () => { detail = !detail; render(); } },
-    h('b', { text: tn('ss.n_sessions', rows.length) }),
-    price.jetonsPrices
-      ? h('span', { class: 'co-detail-price' },
-        `≈ ${fmtUsd(price.usd)} ${tr('usage.api_equiv')}`,
-        price.activeShare != null
-          ? h('span', { class: 'co-price-split', text: tp('usage.cost_split_inline', {
-            active: fmtUsd(price.activeUsd),
-            active_pct: fmtPart(price.activeShare),
-            cache: fmtUsd(price.cacheReadUsd),
-            cache_pct: fmtPart(price.cacheReadShare),
-          }) }) : null,
-        partialBadge(price))
-      : null,
-    rewrites.count
-      ? h('span', {
-        class: 'co-rewrite-count',
-        title: tp('usage.cache_rewrite_count_tip', { write: fmtUsage(rewrites.cacheWrite) }),
-        text: tn('usage.cache_rewrite_count', rewrites.count),
-      }) : null,
-    idle ? h('span', { class: 'co-idle', text: tn('usage.idle', idle) }) : null,
-    h('i', { class: 'fb-caret', 'aria-hidden': 'true' })),
-    detail ? [
-      renderUsageFigures(rows),
-      renderUsageRings({ rows, dimsList: dims(), filters, slotsFor, onToggleFilter: setFilters }),
-      table(rows, dim),
-      h('p', { class: 'co-note', text: tr('usage.note') }),
-    ] : null);
+  const maxQuota = Math.max(0.1, ...rows.map((s) => Number(s.quota_share_pct) || 0));
+  const mode = currentTableStatus();
+
+  return h('section', { class: 'panel co-inv-table' },
+    h('div', { class: 'co-inv-head' },
+      h('div', { class: 'co-inv-title' },
+        h('h2', { text: tr('usage.table_title') }),
+        h('span', { class: 'co-inv-count', text: tn('ss.n_sessions', rows.length) }),
+        h('span', { class: 'co-inv-sort', text: tp('usage.table_sort_by', { metric: tr(`usage.metric_${metric}`) }) }),
+        rewrites.count ? h('span', {
+          class: 'co-rewrite-count',
+          title: tp('usage.cache_rewrite_count_tip', { write: fmtUsage(rewrites.cacheWrite) }),
+          text: tn('usage.cache_rewrite_count', rewrites.count),
+        }) : null),
+      h('div', { class: 'co-inv-right' },
+        h('span', { class: 'co-split-legend' },
+          h('span', null, h('i', { class: 'co-seg-in' }), tr('usage.legend_in')),
+          h('span', null, h('i', { class: 'co-seg-out' }), tr('usage.legend_out')),
+          h('span', null, h('i', { class: 'co-seg-cache' }), tr('usage.legend_cache'))),
+        choiceChips([
+          ['all', tr('usage.show_all')],
+          ['open', tr('usage.show_open')],
+          ['anomaly', tr('usage.show_anomalies'), anomCountPool || null],
+        ], mode, setTableStatus, tr('usage.show')))),
+    h('div', { class: 'co-inv-body' },
+      h('div', { class: 'co-inv-cols', role: 'row' },
+        h('span', { text: tr('usage.col_who') }),
+        h('span', { text: tr('usage.col_model_tier') }),
+        h('span', { text: tr('usage.col_quota') }),
+        h('span', { text: tr('usage.col_split') }),
+        h('span', { class: 'ta-r', text: tr('usage.col_req_ctx') }),
+        h('span', { text: tr('usage.col_signals') }),
+        h('span', { class: 'ta-r', text: tr('usage.col_state') }),
+        h('span')),
+      rows.slice(0, LIMIT).map((s) => investigationRow(s, maxQuota)),
+      rows.length > LIMIT ? h('div', { class: 'co-more', text: tp('usage.more_rows', { n: rows.length - LIMIT }) }) : null));
 }
 
-// -- the sessions table -------------------------------------------------------------------
-
-function table(rows, dim) {
-  const lines = openOnly ? rows.filter((s) => s.open) : rows;
-  const rewrites = countCacheRewrites(lines);
-  const maxJ = Math.max(1, ...lines.map((s) => s.tokens));
-  const slots = slotsFor(dim, dim.expanded ? expandByReasoning(rows) : rows);
-  return h('section', { class: 'panel co-table' },
-    h('div', { class: 'co-rh-head' },
-      h('h2', null, tr('nav.sessions'), h('span', { class: 'sub', text: String(lines.length) }),
-        rewrites.count
-          ? h('span', {
-            class: 'co-rewrite-count',
-            title: tp('usage.cache_rewrite_count_tip', { write: fmtUsage(rewrites.cacheWrite) }),
-            text: tn('usage.cache_rewrite_count', rewrites.count),
-          }) : null),
-      choiceChips([['all', tr('usage.show_all')], ['open', tr('usage.show_open')]], openOnly ? 'open' : 'all',
-        (v) => { openOnly = v === 'open'; render(); }, tr('usage.show'))),
-    h('div', { class: 'panel-body co-body' },
-      h('div', { class: 'co-header', role: 'row' },
-        h('span', { text: tr('usage.col_session') }), h('span', { text: tr('usage.col_repo') }), h('span', { text: tr('usage.col_model') }),
-        h('span', { text: tr('usage.col_launcher') }), h('span', { text: tr('usage.col_thread') }), h('span', { class: 'ta-r', text: tr('usage.col_tokens') }),
-        h('span', { class: 'ta-r', text: tr('usage.col_api') }), h('span', { class: 'ta-r', text: tr('usage.col_req') }), h('span', { class: 'ta-r', text: tr('usage.col_state') }), h('span')),
-      lines.length ? null : h('div', { class: 'co-empty co-empty-table', text: tr('usage.empty_open') }),
-      lines.slice(0, LIMIT).map((s) => line(s, maxJ, slots.get(dim.of(s)) || 0)),
-      lines.length > LIMIT
-        ? h('div', { class: 'co-more', text: tp('usage.more_rows', { n: lines.length - LIMIT }) }) : null));
-}
-
-function line(s, maxJ, slot) {
-  const part = Math.max(2, Math.round(s.tokens / maxJ * 100));
+function investigationRow(s, maxQuota) {
   const name = sessionTitle(s);
-  const pc = cachedShares(s);
-  const split = apiPriceSplit(s);
-  const price = split ? split.totalUsd : null;
-  const priceTip = split == null
-    ? tp('usage.no_rate_for', { modele: s.model || tp('usage.this_model') })
-    : [
-      split.activeShare != null ? tp('usage.cost_split_inline', {
-        active: fmtUsd(split.activeUsd),
-        active_pct: fmtPart(split.activeShare),
-        cache: fmtUsd(split.cacheReadUsd),
-        cache_pct: fmtPart(split.cacheReadShare),
-      }) : null,
-      tp('usage.api_rate_tip', { date: DATE_PRICES }),
-    ].filter(Boolean).join(' · ');
+  const splitPrice = apiPriceSplit(s);
   const rewrite = cacheRewriteBadge(cacheRewriteSignal(s));
+  const anoms = sessionAnomalies(s);
+  const hasAnom = anoms.length > 0;
+  const bars = tokenSplitBars(s);
+
   const modelTag = modelBadge(baseModel(s.model),
     sessionReasoningSummary(s) ? { level: sessionReasoningSummary(s), source: 'metric' } : null, null);
   const levelLabel = launchLevelLabel(sessionLaunchLevel(s));
   const levelTag = levelLabel
     ? h('span', { class: 'tag co-level', title: tp('usage.launch_level_tip', { level: levelLabel }), text: levelLabel })
     : null;
-  return h('div', { class: 'co-l' + (s.open ? '' : ' fermee'), role: 'row' },
+
+  const hasQ = s.quota_share_pct != null && Number.isFinite(Number(s.quota_share_pct));
+  const qVal = hasQ ? Number(s.quota_share_pct) : 0;
+  const qPctBar = hasQ ? Math.max(4, Math.min(100, Math.round((qVal / maxQuota) * 100))) : 0;
+  const qTone = hasQ && qVal >= 5 ? 'is-bad' : (hasQ && qVal >= 2 ? 'is-warn' : 'is-open');
+
+  const ctx = Number(s.context_used) || 0;
+  const ctxHigh = ctx >= HIGH_CONTEXT_THRESHOLD;
+  const priceTip = splitPrice ? `≈ ${fmtUsd(splitPrice.totalUsd)} (${tp('usage.api_rate_tip', { date: DATE_PRICES })})` : null;
+
+  const signalNodes = [];
+  for (const a of anoms) {
+    if (a.kind === 'zero_msg') {
+      signalNodes.push(h('span', {
+        class: 'co-sig is-bad',
+        title: tp('usage.sig_zero_msg_tip', { req: formatInteger(a.requests), tok: fmtUsage(a.tokens) }),
+        text: tr('usage.sig_zero_msg'),
+      }));
+    } else if (a.kind === 'high_ctx') {
+      signalNodes.push(h('span', {
+        class: 'co-sig is-warn',
+        title: tp('usage.sig_high_ctx_tip', { ctx: fmtUsage(a.contextUsed) }),
+        text: tr('usage.sig_high_ctx'),
+      }));
+    }
+  }
+  if (rewrite) {
+    signalNodes.push(h('span', { class: 'co-rewrite-badge', title: rewrite.tip, text: rewrite.label }));
+  }
+
+  return h('div', { class: `co-inv-row${s.open ? '' : ' fermee'}${hasAnom ? ' has-anom' : ''}`, role: 'row' },
+    // 1. Session · Repo · Thread
     h('div', { class: 'co-who' },
       h('a', { class: 'co-name', href: `/sessions#s${s.id}`, title: name, text: name }),
       h('span', { class: 'co-who-meta' },
-        h('span', { class: 'co-sub', text: `${tp('usage.num', { id: s.id })}${s.agent ? ` · ${s.agent}` : ''}` }),
-        rewrite ? h('span', { class: 'co-rewrite-badge', title: rewrite.tip, text: rewrite.label }) : null)),
-    h('span', { class: 'co-repo', title: s.repository, text: s.repository }),
+        h('span', { class: 'co-sub', text: s.repository || '—' }),
+        s.thread_subject ? h('a', {
+          class: 'co-thread-inline', href: `/threads/${s.thread_id}`,
+          title: tp('usage.open_thread', { sujet: s.thread_subject }),
+          text: `#${s.thread_id} ${s.thread_subject}`,
+        }) : null,
+        h('span', { class: 'co-sub', text: tp('usage.num', { id: s.id }) }))),
+    // 2. Model & Tier
     h('span', { class: 'co-model' }, modelTag || levelTag ? [modelTag, levelTag] : h('span', { class: 'co-nc', text: '—' })),
-    h('span', { class: 'co-lanceur', text: s.launcher || '—', title: s.launcher ? tp('usage.launched_by', { qui: s.launcher }) : tp('usage.external_launch') }),
-    s.thread_subject
-      ? h('a', { class: 'co-thread', href: `/threads/${s.thread_id}`, title: tp('usage.open_thread', { sujet: s.thread_subject }) }, s.thread_subject)
-      : h('span', { class: 'co-thread nc', text: '—' }),
-    h('span', { class: 'co-tokens', title: tp('usage.cache_tip', { lu: fmtUsage(pc.cacheLu), hors: fmtUsage(pc.horsCache) }) },
-      h('span', { class: 'vbar co-vbar' }, h('i', { class: `cs-${slot}`, style: `width:${part}%` })),
-      h('b', { text: fmtUsage(s.tokens) })),
-    h('span', { class: 'co-price' + (price == null ? ' sp' : ''), title: priceTip,
-      text: price == null ? tr('usage.unpriced') : `≈ ${fmtUsd(price)}` }),
-    h('span', { class: 'co-req', text: s.requests ? formatInteger(s.requests) : '—' }),
+    // 3. Estimated quota share
+    h('div', { class: 'co-qcell', title: priceTip },
+      hasQ ? [
+        h('div', { class: 'co-qcell-top' },
+          h('b', { class: `co-qval ${qTone}`, text: `~${formatMetricValue(qVal, 'quota')}` }),
+          h('small', { text: tr('usage.est_short') })),
+        h('span', { class: 'co-qbar' }, h('i', { class: qTone, style: `width:${qPctBar}%` })),
+      ] : h('span', { class: 'co-nc', text: '—' })),
+    // 4. In / Out / Cache split mini-bar
+    h('div', { class: 'co-split-cell', title: priceTip },
+      h('span', { class: 'co-split-bar' },
+        bars.inPct ? h('i', { class: 'co-seg-in', style: `width:${bars.inPct}%` }) : null,
+        bars.outPct ? h('i', { class: 'co-seg-out', style: `width:${bars.outPct}%` }) : null,
+        bars.cachePct ? h('i', { class: 'co-seg-cache', style: `width:${bars.cachePct}%` }) : null),
+      h('span', { class: 'co-split-txt' },
+        h('b', { text: `${fmtUsage(bars.activeIn)} in` }),
+        ' · ',
+        h('b', { text: `${fmtUsage(bars.out)} out` }),
+        bars.cacheRead ? ` · ${fmtUsage(bars.cacheRead)} cache` : '')),
+    // 5. Req · Peak ctx
+    h('div', { class: 'co-req-cell' },
+      h('b', { class: (s.requests || 0) >= 250 ? 'is-bad' : null, text: s.requests ? `${formatInteger(s.requests)} req` : '—' }),
+      ctx > 0 ? h('small', { class: ctxHigh ? 'is-warn' : null, text: tp('usage.ctx_peak', { ctx: fmtUsage(ctx) }) }) : null),
+    // 6. Signals
+    h('div', { class: 'co-sigs' }, signalNodes.length ? signalNodes : h('span', { class: 'co-nc', text: '—' })),
+    // 7. State
     h('span', { class: 'co-state' }, s.open
       ? h('span', { class: 'co-open', text: tr('usage.state_open') })
       : h('span', { class: 'co-end', title: s.ended_at || null, text: tr('usage.state_ended', { ago: ago(s.ended_at) }) })),
+    // 8. Session actions menu
     h('span', { class: 'co-c-menu' },
       menuButton(doSessionName({ role: s.role, repo: s.repository, agent_type: 'claude-code' }),
         () => actionsList({ id: s.id, ended_at: s.open ? null : (s.ended_at || ''), role: s.role }))));
 }
 
-// -- actions (the "..." menu of the Sessions view) ----------------------------------------
-
-function openStrip(el) {
-  stripEl = el;
-  render();
-  el.focusGeste();
+function secondaryRings(rows) {
+  return h('details', {
+    class: 'co-more-rings',
+    open: ringsOpen,
+    ontoggle: (ev) => { ringsOpen = ev.currentTarget.open; render(); },
+  },
+  h('summary', { class: 'co-more-rings-sum' },
+    h('span', { text: tr('usage.more_rings_toggle') }),
+    h('i', { class: 'fb-caret', 'aria-hidden': 'true' })),
+  ringsOpen ? [
+    renderUsageRings({ rows, dimsList: dims(), filters, slotsFor, onToggleFilter: setFilters }),
+    h('p', { class: 'co-note', text: tr('usage.note') }),
+  ] : null);
 }
 
-function closeStrip() {
-  stripEl = null;
-  render();
-}
+// -- session actions strip ----------------------------------------------------------------
 
+function openStrip(el) { stripEl = el; render(); el.focusGeste(); }
+function closeStrip() { stripEl = null; render(); }
 function reread() { forgetSessions(); loadUsage(true); }
 
 async function actionsList(s0) {
