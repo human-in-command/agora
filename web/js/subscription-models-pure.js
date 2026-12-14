@@ -12,12 +12,12 @@ import { tp } from './i18n-pure.js';
 import { modelName } from './levels-panel-pure.js';
 import { COGNITIVE_TIERS } from './model-selection-pure.js';
 import { OUTILS, subscriptionToolPair, toolDisplayName } from './outils.js';
+import { canonicalAccountName, isLocalAccount } from './account-quota-pure.js';
 
 export { subscriptionToolPair, toolDisplayName };
 
 const keyOf = (m) => `${m.tool}|${m.model}`;
 const override = (m, rank) => ({ tool: m.tool, provider: m.provider || '', model_id: m.model, rank });
-const SHORT_NAME = { anthropic: 'Claude', zai: 'GLM', opencode: 'OpenCode Zen' };
 const EM_DASH = '—';
 
 /** DOM id of an account card on the Subscriptions screen. */
@@ -25,10 +25,7 @@ export const subscriptionCardId = (id) => `sp-account-${id}`;
 
 /** Short display name of a subscription, disambiguated with its label when its provider has several. */
 export function subscriptionShortName(account, all) {
-  if (!account) return '';
-  const name = SHORT_NAME[account.provider] || account.provider_label || account.provider || '';
-  const sameProvider = (all || []).filter((x) => x && x.provider === account.provider).length > 1;
-  return sameProvider && account.label ? `${name} · ${account.label}` : name;
+  return canonicalAccountName(account, all);
 }
 
 /**
@@ -128,7 +125,7 @@ export function accountToolOptions(account) {
  * (`X/Y slots`) for a local inference provider account. Returns null for non-local accounts.
  */
 export function localAccountStatus(account) {
-  if (!account || (account.type !== 'local' && account.billing_tier !== 'local')) return null;
+  if (!isLocalAccount(account)) return null;
   const bindings = [];
   if (Array.isArray(account.local_bindings)) {
     for (const b of account.local_bindings) if (b) bindings.push(b);

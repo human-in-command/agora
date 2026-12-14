@@ -53,21 +53,11 @@ import { shortDueDate } from './model-selection-pure.js';
 import { renderLevelsPanel } from './levels-panel.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatTokensShort, formatPercent } from './formats-pure.js';
+import { QUOTA_RELIABILITY_KEYS, QUOTA_WINDOW_KEYS } from './account-quota-pure.js';
 
 const POLL_MS = 60000;
-const WINDOW_KEY = {
-  '5h': 'machines.window_5h',
-  week: 'machines.week',
-  cycle: 'machines.month',
-  month: 'machines.month',
-  jour: 'machines.window_day',
-  day: 'machines.window_day',
-};
-const RELIABILITY_KEY = {
-  official: 'machines.reliability_official',
-  observed: 'machines.reliability_observed',
-  assumed: 'machines.reliability_assumed',
-};
+const WINDOW_KEY = QUOTA_WINDOW_KEYS;
+const RELIABILITY_KEY = QUOTA_RELIABILITY_KEYS;
 const TAG = { '5h': '5 h' };
 // The windows longer than a week, until the server tells the start of their period.
 const MONTH_WINDOWS = new Set(['cycle', 'month']);
@@ -102,7 +92,7 @@ let lastDraw = null;
  * Display name for the header ribbon (delegates to the pure `ribbonDisplayName` helper).
  */
 function displayName(c) {
-  return ribbonDisplayName(c);
+  return ribbonDisplayName(c, accountsLast || []);
 }
 
 /** "in 2 h" / "past (10 min ago)": human-readable reset deadline for tooltips. */
@@ -146,7 +136,6 @@ function fmtPctTight(v) {
 
 function tierBadgeLabel(tier) {
   if (tier === 'blocked') return tp('forfaits.state_blocked');
-  if (tier === 'crit') return tp('forfaits.state_crit');
   if (tier === 'warn') return tp('forfaits.state_warn');
   if (tier === 'stale') return tp('forfaits.state_stale');
   if (tier === 'warm') return tp('forfaits.state_warm');
@@ -383,7 +372,7 @@ function chevronSvg(up) {
 }
 
 /** Builds the display model of one provider from its accounts, quota history and 7-day usage. */
-function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
+function buildProviderModel(cs, hist, usage, manualOnlyIds, nowMs) {
   const { qs, montrees: shown, groupes: groups, fraiche: fresh } = shownWindows(cs);
   if (!qs.length) return null;
   const prov = cs[0].provider;
@@ -454,13 +443,14 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
   const forecasts = degrade ? [] : scopeForecasts(orderedGroups, cs, nowMs);
   const billingTier = providerBillingTier(cs);
   const backup = isBackupProvider(cs);
-  const manualOnly = isManualOnlyProvider(cs, manualOnlyProviders);
+  const manualOnly = isManualOnlyProvider(cs, manualOnlyIds);
   const suspended = isSuspendedProvider(cs);
   const plan = cs.map((c) => c.plan).find(Boolean) || null;
   const fullLabel = cs.map((c) => c.label || c.provider_label || c.provider).join(' + ');
 
   return {
-    provider: prov,
+    provider: `${prov}:${cs[0].id}`,
+    sourceProvider: prov,
     name,
     plan,
     fullLabel,
@@ -556,7 +546,7 @@ function renderPopoverGroup(g, role, item, nowMs) {
         d.count ? h('small', { class: 'pl-pop-count', text: d.count }) : null,
         q.measured_at ? h('small', { class: 'pl-pop-age', text: ago(q.measured_at) }) : null),
       reset ? h('span', {
-        class: `pl-pop-reset${tier === 'blocked' ? ' is-blocked' : tier === 'crit' ? ' is-crit' : tier === 'warn' ? ' is-warn' : ''}`,
+        class: `pl-pop-reset${tier === 'blocked' ? ' is-blocked' : tier === 'warn' ? ' is-warn' : ''}`,
         title: resetTitle,
         text: `↻ ${reset}`,
       }) : h('span', { class: 'pl-pop-reset', text: '' })));
@@ -791,7 +781,7 @@ function renderCard(item, expanded, onToggle) {
 
 function renderChip(item, expanded, onToggle) {
   const chipState = item.longState;
-  const showUrgentReset = (chipState === 'blocked' || chipState === 'crit' || chipState === 'warn')
+  const showUrgentReset = (chipState === 'blocked' || chipState === 'warn')
     && item.longResetShort;
   const extra = item.quotaUnreadable && item.longWindow
     ? (item.longResetShort ? `↻${item.longResetShort}` : null)
@@ -1048,6 +1038,7 @@ function wireInteractions() {
     if (lastDraw) lastDraw();
     if (target) target.focus();
   });
+  window.addEventListener('agora:lang', () => { if (lastDraw) drawRibbon(); });
   globalThis.addEventListener('resize', () => {
     if (!openProvider && !levelsOpen) return;
     const host = $('#forfaits');
@@ -1097,10 +1088,10 @@ async function refresh() {
 /** Draws the ribbon from the last reads. */
 function drawRibbon() {
   const usage = tokensByProvider(actLast, SLICES_WEEK);
-  const manualOnlyProviders = new Set(
+  const manualOnlyIds = new Set(
     ((selLast && selLast.tool_accounts) || [])
       .filter((a) => a && a.manual_only === true)
-      .map((a) => a.provider),
+      .map((a) => a.id),
   );
   const el = $('#forfaits');
   if (!el) return;
@@ -1111,18 +1102,19 @@ function drawRibbon() {
   const providers = new Map();
   for (const c of mergedAccounts) {
     if (!ribbonKeepsAccount(c)) continue;
-    const list = providers.get(c.provider) || [];
+    const groupKey = `${c.provider}:${c.id}`;
+    const list = providers.get(groupKey) || [];
     list.push(c);
-    providers.set(c.provider, list);
+    providers.set(groupKey, list);
   }
   const nowMs = Date.now();
   // No quota window: live local readiness when local, struck-through when suspended, else
   // the sober entry of a connected account nothing measures.
   const models = [...providers.values()]
-    .map((cs) => buildProviderModel(cs, histLast, usage, manualOnlyProviders, nowMs)
-      || bareLocalEntry(cs, displayName(cs[0]), manualOnlyProviders)
+    .map((cs) => buildProviderModel(cs, histLast, usage, manualOnlyIds, nowMs)
+      || bareLocalEntry(cs, displayName(cs[0]), manualOnlyIds)
       || bareSuspendedEntry(cs, displayName(cs[0]))
-      || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyProviders))
+      || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyIds))
     .filter(Boolean);
   const ordered = orderProvidersByImportance(models);
   // A provider left without a sheet (nothing measures it anymore, or it is struck through

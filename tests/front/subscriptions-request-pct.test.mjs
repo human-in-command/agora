@@ -12,9 +12,7 @@ import {
   dayCurveHeading,
   dailyRequestSeries,
   levelTier,
-  bindingQuota,
   longestQuota,
-  mostCriticalQuota,
 } from '../../web/js/plan-metering.js';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
 
@@ -122,9 +120,7 @@ test('visual tiers and window selection treat request-counted quotas like other 
   assert.equal(levelTier(blocked), 'blocked');
   assert.equal(levelTier(warn, true), 'stale');
 
-  assert.equal(bindingQuota([low, warn]), warn);
   assert.equal(longestQuota([{ window: '5h', utilization: 90 }, low]), low);
-  assert.equal(mostCriticalQuota([low, warn], Date.parse('2026-10-07T18:00:00Z')), warn);
 });
 
 test('dayCurveHeading leads with percentage and keeps raw count as detail (FR & EN)', () => {

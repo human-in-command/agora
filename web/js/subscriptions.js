@@ -18,9 +18,9 @@ import { $, ago, api, clear, errorBox, h, parse, span, tag, toolName, when } fro
 import { stamp } from './state.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
-import { GAUGE_THRESHOLD } from './participants.js';
+import { quotaLevelTier, QUOTA_RELIABILITY_KEYS, QUOTA_WINDOW_KEYS } from './account-quota-pure.js';
 import { action } from './machines.js';
-import { accountAutoPickToggle, accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, gaugeLevel, isLocalAccount, machineState, quotaUnmeasured,
+import { accountAutoPickToggle, accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, isLocalAccount, machineState, quotaUnmeasured,
   reliability, shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
 import { refreshPlans } from './plans.js';
 import { quotaDisplay } from './plan-metering.js';
@@ -39,13 +39,10 @@ import { missedTick } from './core-pure.js';
 
 // The tables below carry keys, translated at use (`tp`): the interface language can change
 // after module load.
-const WINDOW = { '5h': 'machines.window_5h', week: 'machines.week', day: 'machines.window_day', jour: 'machines.window_day' };
+const WINDOW = QUOTA_WINDOW_KEYS;
 const TILE_WINDOW = {
-  '5h': 'machines.window_5h_cap',
-  week: 'machines.week_cap',
-  cycle: 'machines.cycle_cap',
-  day: 'machines.window_day_cap',
-  jour: 'machines.window_day_cap',
+  '5h': 'machines.window_5h_cap', week: 'machines.week_cap', cycle: 'machines.cycle_cap',
+  day: 'machines.window_day_cap', jour: 'machines.window_day_cap',
 };
 
 /** "in 2 h 10" / "5 min ago": the deadline of a reset. */
@@ -65,7 +62,7 @@ function tileQuota(q) {
   const amount = q.unit === 'amount';
   const d = quotaDisplay(q, { style: 'full' });
   const pct = d.pct;
-  const tier = amount || pct == null ? 'inconnue' : gaugeLevel(pct, GAUGE_THRESHOLD);
+  const tier = amount || pct == null ? 'inconnue' : quotaLevelTier(pct);
   const windowKey = TILE_WINDOW[q.window] || WINDOW[q.window];
   const name = windowKey ? tp(windowKey) : q.window;
   const title = [d.detail, tp('machines.quota_source', { source: q.source }), tp('machines.quota_reliability', { fiabilite: reliability(q.reliability) }),
@@ -299,7 +296,7 @@ const SPARK_H = 34;
 
 /** How full a subscription was over 7 days. */
 function fillingLine(c, view) {
-  const p = accountFilling(view, c.provider);
+  const p = accountFilling(view, c.id, c.provider);
   if (!p) return null;
   const { line, area } = trendPaths(p.history, SPARK_W, SPARK_H);
   const el = (name, attrs) => {
@@ -376,10 +373,11 @@ function billingTierChoice(c, all, msg) {
  * only, or of an unknown filling, which has no quota to weigh.
  */
 function weightChoice(c, all, view, msg) {
-  const account = view && (view.accounts || []).find((a) => a.provider === c.provider);
+  const account = view && (view.accounts || []).find((a) => a.id === c.id)
+    || view && (view.accounts || []).find((a) => a.provider === c.provider);
   const weighable = all.filter((x) => !x.suspended && !x.manual_only && x.filling_known !== false);
   if (!account || !account.weight || !weighable.includes(c)
-      || new Set(weighable.map((x) => x.provider)).size < 2) return null;
+      || new Set(weighable.map((x) => x.id ?? x.provider)).size < 2) return null;
   const buttons = WEIGHTS.map((weight) => {
     const on = account.weight === weight;
     const b = h('button', { type: 'button', class: on ? 'on' : null, 'aria-pressed': String(on), text: tp(`abonnements.weight_${weight}`) });
@@ -450,9 +448,9 @@ function cardAccount(c, all, view) {
       suite: marker ? tp('machines.quota_last_real', { quand: when(marker.measured_at) }) : '' }) }) : null,
     preferredToolSelector(c, all, manualMsg),
     billingTierChoice(c, all, manualMsg),
-    all.find((x) => x.provider === c.provider && (x.preferred_tool || '') === (c.preferred_tool || '')) === c
+    all.find((x) => x.id === c.id) === c
       ? levelModels(c, view, manualMsg) : null,
-    all.find((x) => x.provider === c.provider) === c ? weightChoice(c, all, view, manualMsg) : null,
+    weightChoice(c, all, view, manualMsg),
     accountMarks(c, manualMsg),
     c.machines.length ? h('div', { class: 'cp-by' }, ...consumers, marker ? h('span', { class: 'faint',
       title: tp('machines.quota_reliability_at', { fiabilite: reliability(marker.reliability), quand: when(marker.measured_at) }),

@@ -13,6 +13,7 @@ import { tp } from './i18n-pure.js';
 import { briefLabel, sessionLevelInfo } from './model-pure.js';
 import { COGNITIVE_TIERS } from './model-selection-pure.js';
 import { COMPTES, subscriptionToolPair } from './outils.js';
+import { canonicalAccountName } from './account-quota-pure.js';
 
 const RE_EFFORT_SUFFIX = /-(low|medium|high|xhigh|max)$/i;
 
@@ -41,7 +42,7 @@ export function modelName(model, effort) {
 /** The name of an account: that of the header ribbon, else the first word of its label. */
 export function accountName(provider, label, names) {
   const known = names && names.get(provider);
-  return known || String(label || COMPTES[provider] || provider || '').trim().split(/\s+/)[0];
+  return known || canonicalAccountName({ provider, label });
 }
 
 /** The level slug of an entry ("expert") as its translated label, '' when unknown. */
@@ -78,17 +79,21 @@ function levelNote(level, nameOf, tiers) {
   const candidates = level.candidates || [];
   const healthy = new Set(candidates
     .filter((c) => c.reason === 'runner_up' || c.reason === 'best_quota')
-    .map((c) => c.provider));
-  const chosenTier = tierRankOf(tiers, level.chosen.provider);
+    .map((c) => c.tool_account_id ?? c.account_id ?? c.provider));
+  const chosenTier = tierRankOf(tiers, level.chosen.tool_account_id ?? level.chosen.account_id ?? level.chosen.provider);
   const blocked = candidates.find((c) => WHY[c.reason] && c.provider !== level.chosen.provider
-    && !healthy.has(c.provider) && tierRankOf(tiers, c.provider) <= chosenTier);
+    && !healthy.has(c.provider) && tierRankOf(tiers, c.tool_account_id ?? c.account_id ?? c.provider) <= chosenTier);
   return blocked ? tp(WHY[blocked.reason], { nom: account, autre: nameOf(blocked.provider) }) : account;
 }
 
 /** The name of each account served by the view: `provider → name`. */
 function nameResolver(view, names) {
-  const labels = new Map(((view && view.accounts) || []).map((a) => [a.provider, a.label]));
-  return (provider) => accountName(provider, labels.get(provider), names);
+  const accounts = (view && view.accounts) || [];
+  const labels = new Map(accounts.map((a) => [a.provider, a.label]));
+  return (provider, id) => {
+    const account = accounts.find((a) => id != null && a.id === id) || accounts.find((a) => a.provider === provider);
+    return account ? canonicalAccountName(account, accounts) : accountName(provider, labels.get(provider), names);
+  };
 }
 
 /**
@@ -98,7 +103,7 @@ function nameResolver(view, names) {
  */
 export function levelLines(view, names) {
   const nameOf = nameResolver(view, names);
-  const tiers = new Map(((view && view.accounts) || []).map((a) => [a.provider, a.billing_tier]));
+  const tiers = new Map(((view && view.accounts) || []).flatMap((a) => [[a.id, a.billing_tier], [a.provider, a.billing_tier]]));
   const byRank = new Map(((view && view.levels) || []).map((l) => [l.rank, l]));
   return COGNITIVE_TIERS.map((tier) => {
     const level = byRank.get(tier.rank);
@@ -127,8 +132,9 @@ export function trendText(delta) {
  * How full a provider's subscription is, `{filling, trend, history}`, `filling` null without a
  * reading now; null without a curve to draw.
  */
-export function accountFilling(view, provider) {
-  const a = ((view && view.accounts) || []).find((x) => x.provider === provider);
+export function accountFilling(view, id, provider = null) {
+  const accounts = (view && view.accounts) || [];
+  const a = accounts.find((x) => x.id === id) || accounts.find((x) => x.provider === (provider || id));
   const history = (a && a.history) || [];
   if (history.filter((v) => v != null).length < 2) return null;
   return { filling: a.filling == null ? null : Math.round(a.filling), trend: trendText(a.trend_24h), history };
