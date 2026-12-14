@@ -67,7 +67,7 @@ test('orderProvidersByImportance orders Local -> Free -> Paid (including unmeasu
     { provider: 'backup-p', name: 'Backup', backup: true, billingTier: 'free', tokens7d: 300_000 },
     { provider: 'anthropic', name: 'Claude', billingTier: 'paid', tokens7d: 500_000, bindingPct: 60 },
     { provider: 'zai', name: 'GLM', billingTier: 'paid', tokens7d: 100_000, bindingPct: 40 },
-    { provider: 'openrouter', name: 'OpenRouter Free', billingTier: 'free', tokens7d: 50_000, bindingPct: 12 },
+    { provider: 'openrouter', name: 'OpenRouter', billingTier: 'free', tokens7d: 50_000, bindingPct: 12 },
     { provider: 'opencode', name: 'OpenCode Zen', billingTier: 'free', tokens7d: 80_000, bindingPct: 20 },
     { provider: 'local-llm', name: 'Local', billingTier: 'local', tokens7d: 10_000, bindingPct: 5 },
   ]);
@@ -101,7 +101,7 @@ test('opencode subscription provider renders as OpenCode Zen, distinct from the 
   assert.equal(subscriptionShortName({ provider: 'opencode' }, []), 'OpenCode Zen');
   assert.equal(ribbonDisplayName({ provider: 'opencode', label: 'OpenCode Zen', provider_label: 'OpenCode Zen' }), 'OpenCode Zen');
   assert.equal(ribbonDisplayName({ provider: 'opencode', label: 'OpenCode' }), 'OpenCode Zen');
-  assert.equal(ribbonDisplayName({ provider: 'openrouter', label: 'OpenRouter' }), 'OpenRouter Free');
+  assert.equal(ribbonDisplayName({ provider: 'openrouter', label: 'OpenRouter' }), 'OpenRouter');
   assert.equal(ribbonDisplayName({ provider: 'cursor', provider_label: 'Cursor', label: 'Acme Corp' }), 'Cursor');
   assert.equal(ribbonDisplayName({ provider: 'anthropic', label: 'Claude Max' }), 'Claude');
 });
@@ -211,10 +211,10 @@ test('plans.js wires ribbonDisplayName, billingTier group tags, live local entry
   assert.match(plans, /import \{ mergeAccountDetails \} from '\.\/subscription-models-pure\.js'/);
   assert.match(plans, /api\('GET', '\/api\/v3\/ui\/tool-accounts'\)/);
   assert.match(plans, /mergeAccountDetails\(accountsLast, detailAccountsLast\)/);
-  assert.match(plans, /function displayName\(c\) \{\s*return ribbonDisplayName\(c\);\s*\}/);
+  assert.match(plans, /function displayName\(c\) \{\s*return ribbonDisplayName\(c, accountsLast \|\| \[\]\);\s*\}/);
   assert.match(plans, /const billingTier = providerBillingTier\(cs\);/);
   assert.match(plans, /ribbonTierLabel\(tier\)/);
-  assert.match(plans, /bareLocalEntry\(cs, displayName\(cs\[0\]\), manualOnlyProviders\)/);
+  assert.match(plans, /bareLocalEntry\(cs, displayName\(cs\[0\]\), manualOnlyIds\)/);
   assert.match(plans, /: item\.local \? renderLocal\(item\)/);
   assert.match(plans, /item\.causeDetail \|\| item\.cause/);
 });

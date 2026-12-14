@@ -60,6 +60,8 @@ test('filtrerCartes : rôle, dépôt, outil, machine — sans accents ni casse',
   assert.deepEqual(P.filterCards(g, 'zcode').sans.map((x) => x.ref), ['c']);
   assert.deepEqual(P.filterCards(g, 'nomade').sans.map((x) => x.ref), ['e']);
   assert.equal(P.filterCards(g, '').sans.length, 2);
+  const ready = { pretes: [{ ref: 'ready', titre: 'Ready' }] };
+  assert.deepEqual(P.filterCards(ready, 'read').pretes.map((x) => x.ref), ['ready']);
   assert.deepEqual(P.filterCards(g, 'clara').humains.map((x) => x.ref), ['clara@sentinel']);
   assert.equal(P.filterCards(g, 'rien du tout').vivantes.length, 0);
 });

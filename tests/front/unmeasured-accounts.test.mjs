@@ -161,10 +161,9 @@ test('bareUnmeasuredEntry: null when the measured entry or the suspended one say
 });
 
 test('bareUnmeasuredEntry: manual only is read like the measured entries read it', () => {
-  const cs = [onMachine('xai')];
-  assert.equal(bareUnmeasuredEntry(cs, 'Grok', new Set(['xai'])).manualOnly, true);
+  assert.equal(bareUnmeasuredEntry([onMachine('xai', { id: 21 })], 'Grok', new Set([21])).manualOnly, true);
   assert.equal(bareUnmeasuredEntry([onMachine('xai', { manual_only: true })], 'Grok').manualOnly, true);
-  assert.equal(bareUnmeasuredEntry(cs, 'Grok', new Set(['openai'])).manualOnly, false);
+  assert.equal(bareUnmeasuredEntry([onMachine('xai', { id: 21 })], 'Grok', new Set([22])).manualOnly, false);
 });
 
 test('orderProvidersByImportance: unmeasured accounts sit in their Free/Paid tier after measured ones, suspended last', () => {
@@ -187,7 +186,8 @@ test('the ribbon draws the unmeasured account as a compact link to Subscriptions
   const plans = readFileSync(STATIC + 'js/plans.js', 'utf8');
   // a provider without a window: struck through when suspended, else the sober entry
   assert.match(plans, /import \{[^}]*\bbareUnmeasuredEntry\b[^}]*\} from '\.\/plan-metering\.js'/);
-  assert.match(plans, /\|\| bareSuspendedEntry\(cs, displayName\(cs\[0\]\)\)\n\s+\|\| bareUnmeasuredEntry\(cs, displayName\(cs\[0\]\), manualOnlyProviders\)\)/);
+  assert.match(plans, /bareSuspendedEntry\(cs, displayName\(cs\[0\]\)\)/);
+  assert.match(plans, /bareUnmeasuredEntry\(cs, displayName\(cs\[0\]\), manualOnlyIds\)/);
   assert.match(plans, /: item\.unmeasured \? renderUnmeasured\(item\)/);
   const start = plans.indexOf('function renderUnmeasured(');
   const fn = plans.slice(start, plans.indexOf('\nfunction ', start + 1));
@@ -221,7 +221,7 @@ test('the ribbon places unmeasured accounts inside their tier/group marks and op
   // An entry without a sheet — unmeasured, or suspended without a window — closes the open
   // sheet of its provider and never opens one: there would be nothing to show.
   assert.match(plans, /const hasSheet = \(item\) => !item\.unmeasured && !item\.bare;/);
-  assert.match(plans, /if \(openProvider && !ordered\.some\(\(m\) => m\.provider === openProvider && hasSheet\(m\)\)\) openProvider = null;/);
+  assert.match(plans, /if \(openProvider && !ordered\.some\(\(m\) => entryKey\(m\) === openProvider && hasSheet\(m\)\)\) openProvider = null;/);
   assert.match(ribbon, /if \(expanded && hasSheet\(item\)\) \{\s*activeAnchor = node;\s*activeItem = item;/);
 });
 

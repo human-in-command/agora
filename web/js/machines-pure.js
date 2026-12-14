@@ -24,6 +24,7 @@
 
 import { tn, tp } from './i18n-pure.js';
 import { groupByScope, prevails, scopeLabel } from './plan-metering.js';
+import { filterOrphanAccounts, isLocalAccount, quotaGaugeClass, QUOTA_RELIABILITY_KEYS } from './account-quota-pure.js';
 
 /** Groups an account's quota rows by scope, each with its localized label. */
 export function accountQuotaScopes(quotas) {
@@ -34,10 +35,7 @@ export function accountQuotaScopes(quotas) {
   }));
 }
 
-/** True when an account is a local inference provider (type or billing_tier === 'local'). */
-export function isLocalAccount(c) {
-  return !!c && (c.type === 'local' || c.billing_tier === 'local');
-}
+export { isLocalAccount };
 
 /**
  * The accounts of the Subscriptions screen: every account of a provider whose filling the
@@ -52,17 +50,12 @@ export function isLocalAccount(c) {
  * owner always shows.
  */
 export function shownAccounts(accounts) {
-  const all = accounts || [];
-  const boundProviders = new Set(
-    all.filter((c) => c && c.suspended !== true && (c.machines || []).length > 0)
-      .map((c) => c.provider),
-  );
-  const deduped = all.filter((c) => !(c && boundProviders.has(c.provider)
-    && (c.machines || []).length === 0 && c.suspended !== true));
+  const deduped = filterOrphanAccounts(accounts);
   if (new Set(deduped.map((c) => c.provider)).size <= 1) return deduped;
   const known = new Set(deduped.filter((c) => c.filling_known !== false).map((c) => c.provider));
   return deduped.filter((c) => known.has(c.provider) || isLocalAccount(c)
-    || (c.machines || []).length > 0 || (c.quotas || []).length > 0 || c.suspended === true);
+    || (c.machines || []).length > 0 || (c.installations || []).length > 0
+    || (c.quotas || []).length > 0 || c.suspended === true);
 }
 
 /**
@@ -822,7 +815,7 @@ export function removedMachines(items) {
 // inventory, the reliability of a capability) and by the Subscriptions screen.
 
 /** The reliability of a measure, in words; an unknown value is shown as served. */
-const RELIABILITY = { official: 'machines.reliability_official', observed: 'machines.reliability_observed', assumed: 'machines.reliability_assumed' };
+const RELIABILITY = QUOTA_RELIABILITY_KEYS;
 export const reliability = (f) => (RELIABILITY[f] ? tp(RELIABILITY[f]) : f);
 
 /** The state of an account on a machine (the owner's choice), in words. */
@@ -946,7 +939,7 @@ export function filterCards(groups, query) {
     .some((v) => foldCard(v).includes(q));
   const g = groups || {};
   const filter = (xs) => (xs || []).filter(guard);
-  return { vivantes: filter(g.vivantes), sans: filter(g.sans), humains: filter(g.humains) };
+  return { vivantes: filter(g.vivantes), sans: filter(g.sans), pretes: filter(g.pretes), humains: filter(g.humains) };
 }
 
 /**
@@ -1405,7 +1398,7 @@ export function toolQuota(accounts, tool, machineName = '') {
   const retainedOnes = order.filter((f) => byWindow.has(f)).map((f) => byWindow.get(f));
   if (!retainedOnes.length) retainedOnes.push(qs[0]);
   const maxPct = Math.max(...retainedOnes.map((q) => Number(q.utilization)));
-  const tier = maxPct >= 85 ? 'haut' : maxPct >= 50 ? 'moyen' : 'bas';
+  const tier = quotaGaugeClass(maxPct);
   const fmt = (n) => Math.round(Number(n) * 10) / 10;
   const text = retainedOnes.map((q) => `${windowName[q.window] || q.window} ${fmt(q.utilization)}\u00a0%`).join(' · ');
   return { texte: text, niveau: tier };

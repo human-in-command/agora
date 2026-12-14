@@ -16,12 +16,12 @@
 // plan-metering.js imports nothing (neither DOM nor core.js): it evaluates on its
 // own.
 
-import { REQUEST_HIST_MIN, abbreviateName, aggregateBy, shortCause, localizeCause, accountCause,
+import { REQUEST_HIST_MIN, shortCause, localizeCause, accountCause,
          measureLast, shownWindows, mainScope, scopeLabel, windowBurn, blockState, shortWindow,
          tokensByProvider, weekMarkers, windowSerie,
          PLANS_FOLDED_KEY, readPlansFolded, writePlansFolded, weeklyTokenTotal,
-         isBackupProvider, isManualOnlyProvider, openRouterRequests, openRouterDaySeries, levelTier,
-         longestQuota, mostCriticalQuota, bindingQuota, quotaTier,
+         isBackupProvider, isManualOnlyProvider, levelTier,
+         longestQuota, quotaTier,
          weekCreditBurn, creditCurveSummary, scopeCreditCurves, stackedScopeCurves,
          orderProvidersByImportance } from
   '../../web/js/plan-metering.js';
@@ -236,22 +236,6 @@ egal('une tranche hors fenêtre est ignorée', tokensByProvider({
   sessions: [{ id: 1, tool: 'zcode', slices: [{ start: H(180), input: 1, output: 1 }] }],
 }, 2).get('zai'), [0, 0]);
 
-// -- agregerPar: the hours summed by groups ------------
-egal('168 heures en 42 points de 4 h',
-  aggregateBy(new Array(168).fill(1), 4).length, 42);
-egal('chaque point est la somme de ses heures',
-  aggregateBy([1, 2, 3, 4, 5, 6], 3), [6, 15]);
-egal('le groupe final incomplet est sommé tel quel',
-  aggregateBy([1, 2, 3, 4, 5], 4), [10, 5]);
-egal('par ≤ 1 : la série inchangée', aggregateBy([1, 0, 2], 1), [1, 0, 2]);
-egal('série vide : vide', aggregateBy([], 4), []);
-
-// the phone header distinguishes Claude, GLM and Group.
-egal('Claude → Cl', abbreviateName('Claude'), 'Cl');
-egal('Groupe → Gr', abbreviateName('Groupe'), 'Gr');
-egal('GLM reste GLM', abbreviateName('GLM'), 'GLM');
-egal('nom vide : vide', abbreviateName(''), '');
-
 // -- reperesSemaine: the discreet 7-day gridlines -------
 const rep = weekMarkers(168);
 egal('bande des dernières 24 h à x=144..168', rep.bande24h, { x: 144, largeur: 24 });
@@ -372,15 +356,6 @@ egal('orderProvidersByImportance : départage sans jetons par utilisation puis n
   tied.map((x) => x.provider),
   ['a', 'c', 'b']);
 
-const bind = bindingQuota([
-  { window: '5h', utilization: 2, resets_at: '2026-10-07T20:00:00Z' },
-  { window: 'week', utilization: 86, resets_at: '2026-10-12T00:00:00Z' },
-  { window: '5h', utilization: 86, resets_at: '2026-10-07T21:00:00Z' },
-]);
-egal('bindingQuota : plus forte utilisation puis échéance la plus proche',
-  [bind.window, bind.utilization, bind.resets_at],
-  ['5h', 86, '2026-10-07T21:00:00Z']);
-
 egal('quotaTier: green below 70, orange from 70, dark orange from 85, red only at 100',
   [quotaTier(99, true), quotaTier(100, false), quotaTier(99.9, false), quotaTier(85, false),
    quotaTier(84.9, false), quotaTier(70, false), quotaTier(69.9, false), quotaTier(20, false)],
@@ -438,54 +413,17 @@ egal('longestQuota prefers cycle over week and jour over 5h',
   ],
   ['cycle', 'jour']);
 
-const critChoice = mostCriticalQuota([
-  { window: '5h', utilization: 85, resets_at: inHours(0.5) },
-  { window: 'week', utilization: 80, resets_at: inDays(5) },
-], NOW);
-egal('mostCriticalQuota prefers the higher level tier (85 % dark orange over 80 % orange)',
-  [critChoice.window, critChoice.utilization],
-  ['5h', 85]);
-
-egal('openRouterRequests converts daily percentage to requests over 1000',
-  [
-    openRouterRequests({ window: 'jour', utilization: 0 }),
-    openRouterRequests({ window: 'jour', utilization: 12.4 }),
-    openRouterRequests({ window: 'jour', utilization: 100 }),
-  ],
-  [{ used: 0, limit: 1000 }, { used: 124, limit: 1000 }, { used: 1000, limit: 1000 }]);
-
-egal('openRouterDaySeries keeps only today UTC readings, highest use per timestamp',
-  openRouterDaySeries([7], { measurements: [
-    { tool_account_id: 7, window: 'day', utilization: 90, measured_at: '2026-10-06T23:55:00Z' },
-    { tool_account_id: 7, window: 'jour', utilization: 1.2, measured_at: '2026-10-07T00:05:00Z' },
-    { tool_account_id: 7, window: 'day', utilization: 4.7, measured_at: '2026-10-07T00:10:00Z' },
-    { tool_account_id: 8, window: 'day', utilization: 99, measured_at: '2026-10-07T00:10:00Z' },
-    { tool_account_id: 7, window: '5h', utilization: 50, measured_at: '2026-10-07T01:00:00Z' },
-    { tool_account_id: 7, window: 'day', utilization: 12.4, measured_at: '2026-10-07T13:00:00Z' },
-  ] }, NOW),
-  { points: [
-      { t: Date.parse('2026-10-07T00:05:00Z'), used: 12 },
-      { t: Date.parse('2026-10-07T00:10:00Z'), used: 47 },
-      { t: Date.parse('2026-10-07T13:00:00Z'), used: 124 },
-    ], limit: 1000, start: Date.parse('2026-10-07T00:00:00Z') });
-
-egal('openRouterDaySeries is null without a reading today',
-  openRouterDaySeries([7], { measurements: [
-    { tool_account_id: 7, window: 'day', utilization: 90, measured_at: '2026-10-06T23:55:00Z' },
-  ] }, NOW),
-  null);
-
 egal('isManualOnlyProvider detects server set and account flag',
   [
-    isManualOnlyProvider([{ provider: 'cursor', manual_only: false }], new Set(['cursor'])),
+    isManualOnlyProvider([{ id: 21, provider: 'cursor', manual_only: false }], new Set([21])),
     isManualOnlyProvider([{ provider: 'cursor', manual_only: true }], null),
-    isManualOnlyProvider([{ provider: 'anthropic', manual_only: false }], new Set(['cursor'])),
+    isManualOnlyProvider([{ id: 22, provider: 'anthropic', manual_only: false }], new Set([21])),
   ],
   [true, true, false]);
 
 const orderedThreeGroups = orderProvidersByImportance([
   { provider: 'cursor', name: 'Cursor', backup: true, manualOnly: true, tokens7d: 900_000, bindingPct: 40 },
-  { provider: 'openrouter', name: 'OpenRouter Free', backup: true, manualOnly: false, tokens7d: 50_000, bindingPct: 12 },
+  { provider: 'openrouter', name: 'OpenRouter', backup: true, manualOnly: false, tokens7d: 50_000, bindingPct: 12 },
   { provider: 'zai', name: 'GLM', backup: false, manualOnly: false, tokens7d: 20_000, bindingPct: 61 },
   { provider: 'anthropic', name: 'Claude', backup: false, manualOnly: false, tokens7d: 180_000, bindingPct: 78 },
   { provider: 'custom', name: 'Custom', backup: false, manualOnly: true, tokens7d: 500_000, bindingPct: 10 },

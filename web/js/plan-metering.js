@@ -14,10 +14,11 @@
  * Native ES module, no build tool.
  */
 
-import { OUTILS as SHEETS, providerName } from './outils.js';
+import { OUTILS as SHEETS } from './outils.js';
 import { localizeServerText, tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatPercent } from './formats-pure.js';
 import { localAccountStatus } from './subscription-models-pure.js';
+import { canonicalAccountName, filterOrphanAccounts, isLocalAccount, QUOTA_LEVEL_THRESHOLDS } from './account-quota-pure.js';
 
 // A measure older than 60 min is old (30 min before): same threshold as the server
 // (`services/capabilities/accounts.py`).
@@ -270,7 +271,7 @@ export function blockState(cs, now) {
   const cause = isCodexNoRecent ? null : shortCause(rawCause);
   const causeDetail = rawCause ? localizeCause(rawCause) : null;
   return { ageS, perimee: stale, cause, causeDetail, quotaUnreadable,
-    degrade: stale || cause != null || causeDetail != null };
+    degrade: stale || (!isCodexNoRecent && (cause != null || causeDetail != null)) };
 }
 
 // -- the trend -----------------------------------------------------------------------
@@ -429,16 +430,6 @@ export function tokensByProvider(hist, n = SLICES_WEEK) {
  * h. An incomplete final group (series shorter than expected) is summed as it is; `par` ≤ 1
  * returns the series unchanged.
  */
-export function aggregateBy(seriesEntry, by) {
-  if (!(by > 1)) return seriesEntry;
-  const out = [];
-  for (let i = 0; i < seriesEntry.length; i += by) {
-    let sum = 0;
-    for (let j = i; j < Math.min(i + by, seriesEntry.length); j++) sum += seriesEntry[j] || 0;
-    out.push(sum);
-  }
-  return out;
-}
 
 // The credit curve: 42 buckets of 4 h ending now, the same grid as the drawing.
 export const BUCKETS_WEEK = SLICES_WEEK / AGG_WEEK;
@@ -550,37 +541,18 @@ export function stackedScopeCurves(curves) {
   });
 }
 
-/**
- * The abbreviation of a provider name for the phone header: the initial alone mixed up
- * "Claude", "GLM" and "Groupe". An acronym (capitals, 4 characters at most: "GLM") stays
- * whole; otherwise the first two letters ("Cl", "Gr").
- */
-export function abbreviateName(name) {
-  const n = String(name || '').trim();
-  return /^[A-Z0-9]{1,4}$/.test(n) ? n : n.slice(0, 2);
-}
-
-/**
- * Display name for the header ribbon: "OpenRouter Free" for OpenRouter, "OpenCode Zen" for
- * the OpenCode subscription provider (distinct from the `opencode` CLI tool), the provider
- * label when the account label names an organization (e.g. enterprise Cursor), otherwise the
- * first word of the account label ("Claude", "GLM").
- */
-export function ribbonDisplayName(c) {
-  if (!c) return '';
-  if (c.provider === 'openrouter') return 'OpenRouter Free';
-  if (c.provider === 'opencode') return providerName('opencode');
-  if (c.provider === 'cursor' && c.provider_label) return c.provider_label;
-  return String(c.label || c.provider_label || c.provider || '').trim().split(/\s+/)[0];
+/** Display name for the header ribbon. */
+export function ribbonDisplayName(c, all = []) {
+  return canonicalAccountName(c, all);
 }
 
 // -- ribbon ordering, level tier, longest window & fold persistence ---------------
 
 export const PLANS_FOLDED_KEY = 'agora.plans.folded';
 export const DEFAULT_DAILY_REQUEST_LIMIT = 1000;
-export const OPENROUTER_DAILY_LIMIT = DEFAULT_DAILY_REQUEST_LIMIT;
+
 const WINDOW_LENGTH_RANK = { '5h': 1, jour: 2, day: 2, week: 3, semaine: 3, cycle: 4, month: 4 };
-const TIER_SEVERITY = { stale: 0, open: 1, warm: 2, warn: 3, crit: 4, blocked: 5 };
+const TIER_SEVERITY = { stale: 0, open: 1, warm: 2, warn: 3, blocked: 4 };
 const FREE_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;
 export const BILLING_TIER_ORDER = Object.freeze(['local', 'free', 'paid']);
 const BILLING_TIER_GROUP = { local: 0, free: 1, paid: 2 };
@@ -630,7 +602,7 @@ export function weeklyTokenTotal(tokens) {
 function accountBillingTier(c) {
   if (!c) return 'paid';
   const tier = String(c.billing_tier || '').trim().toLowerCase();
-  if (tier === 'local' || String(c.type || '').trim().toLowerCase() === 'local') return 'local';
+  if (isLocalAccount(c)) return 'local';
   if (tier === 'free') return 'free';
   if (tier === 'paid') return 'paid';
   if (FREE_PLAN_RE.test(String(c.plan || '').trim())) return 'free';
@@ -670,10 +642,11 @@ export function isBackupProvider(cs) {
  * right of the header ribbon, after backup accounts, and excluded from automatic
  * arbitration).
  */
-export function isManualOnlyProvider(cs, manualOnlyProviders = null) {
+export function isManualOnlyProvider(cs, manualOnlyIds = null) {
   if (!Array.isArray(cs) || !cs.length) return false;
-  const prov = cs[0].provider;
-  if (manualOnlyProviders && typeof manualOnlyProviders.has === 'function' && manualOnlyProviders.has(prov)) {
+  const ids = cs.map((c) => c && c.id).filter((id) => id != null);
+  if (manualOnlyIds && typeof manualOnlyIds.has === 'function'
+      && ids.some((id) => manualOnlyIds.has(id))) {
     return true;
   }
   return cs.some((c) => c && c.manual_only === true);
@@ -689,28 +662,8 @@ export function isSuspendedProvider(cs) {
   return cs.some((c) => c && c.suspended === true);
 }
 
-/**
- * The accounts feeding the header ribbon, after dropping unbound orphan duplicates — the
- * same rule the Subscriptions screen applies (`shownAccounts()` in `machines-pure.js`, #515):
- * when a provider has at least one non-suspended account really there (declared on a machine
- * or an installation), its unbound, non-suspended rows are excluded even when they carry a
- * stale quota window (e.g. an old `out_of_credit` week at 100%), so a legacy ghost row never
- * drives the provider tile beside the real account. An orphan alone keeps its place, and a
- * suspended account always stays visible.
- */
-export function ribbonAccounts(accounts) {
-  const all = accounts || [];
-  const boundProviders = new Set(
-    all.filter((c) => c && c.suspended !== true
-      && ((c.machines || []).length > 0 || (c.installations || []).length > 0))
-      .map((c) => c.provider),
-  );
-  if (!boundProviders.size) return all;
-  return all.filter((c) => !(c && boundProviders.has(c.provider)
-    && (c.machines || []).length === 0
-    && (c.installations || []).length === 0
-    && c.suspended !== true));
-}
+/** Drop unbound, non-suspended orphan accounts when a provider has a bound account. */
+export const ribbonAccounts = filterOrphanAccounts;
 
 /**
  * Whether an account belongs in the header ribbon: it has quota windows to show, or it is
@@ -735,7 +688,7 @@ const LOCAL_STATE_RANK = { ready: 0, cold: 1, busy: 2, offline: 3 };
  * occupancy (`X/Y`), placed in the `Local` billing tier rather than `unmeasured`.
  * Returns null when the provider is not local, is suspended, or already has quota windows.
  */
-export function bareLocalEntry(cs, name, manualOnlyProviders = null) {
+export function bareLocalEntry(cs, name, manualOnlyIds = null) {
   if (!Array.isArray(cs) || !cs.length || isSuspendedProvider(cs)) return null;
   if (cs.some((c) => c && (c.quotas || []).length > 0)) return null;
   if (providerBillingTier(cs) !== 'local') return null;
@@ -757,7 +710,7 @@ export function bareLocalEntry(cs, name, manualOnlyProviders = null) {
     bare: true,
     billingTier: 'local',
     backup: isBackupProvider(cs),
-    manualOnly: isManualOnlyProvider(cs, manualOnlyProviders),
+    manualOnly: isManualOnlyProvider(cs, manualOnlyIds),
     state: LOCAL_STATE_TIER[primary.state] || 'stale',
     localState: primary.state,
     localLabel: primary.label,
@@ -787,7 +740,7 @@ export function bareSuspendedEntry(cs, name) {
  * Returns null when the provider is suspended (the struck-through entry says it instead) or
  * when it has a quota window to show (the measured entry is drawn instead).
  */
-export function bareUnmeasuredEntry(cs, name, manualOnlyProviders) {
+export function bareUnmeasuredEntry(cs, name, manualOnlyIds) {
   if (!Array.isArray(cs) || !cs.length || isSuspendedProvider(cs)) return null;
   if (cs.some((c) => c && (c.quotas || []).length > 0)) return null;
   return {
@@ -796,7 +749,7 @@ export function bareUnmeasuredEntry(cs, name, manualOnlyProviders) {
     unmeasured: true,
     billingTier: providerBillingTier(cs),
     backup: isBackupProvider(cs),
-    manualOnly: isManualOnlyProvider(cs, manualOnlyProviders),
+    manualOnly: isManualOnlyProvider(cs, manualOnlyIds),
     tokens7d: 0,
     cs,
   };
@@ -913,20 +866,6 @@ export function dayCurveHeading(series) {
 }
 
 /**
- * Daily request usage derived from a quota reading against a daily allowance.
- * Returns `{ used, limit }` or null.
- */
-export function openRouterRequests(q, limit = OPENROUTER_DAILY_LIMIT) {
-  if (!q || q.unit === 'amount') return null;
-  const direct = quotaRequestCount(q, limit);
-  if (direct) return direct;
-  const pct = Number(q.utilization);
-  if (!Number.isFinite(pct) || !(limit > 0)) return null;
-  const used = Math.max(0, Math.min(limit, Math.round((pct * limit) / 100)));
-  return { used, limit };
-}
-
-/**
  * Today's used requests for a daily request-counted quota, from the quota history: the
  * readings of the UTC day in progress, oldest to newest, simultaneous ones merged by
  * keeping the highest use. Matches both `jour` (legacy) and `day` window names.
@@ -955,35 +894,9 @@ export function dailyRequestSeries(accountIds, hist, nowMs, limit = DEFAULT_DAIL
   return { points, limit, start };
 }
 
-/** Alias of `dailyRequestSeries` kept for existing callers and tests. */
-export function openRouterDaySeries(accountIds, hist, nowMs, limit = OPENROUTER_DAILY_LIMIT) {
-  return dailyRequestSeries(accountIds, hist, nowMs, limit);
-}
-
-/**
- * Picks the most constrained quota window of a provider for at-a-glance triage: highest
- * percentage utilization first, tie-broken by the earliest upcoming reset deadline.
- */
-export function bindingQuota(shown) {
-  if (!Array.isArray(shown) || !shown.length) return null;
-  const pctQuotas = shown.filter((q) => q && q.unit !== 'amount');
-  const pool = pctQuotas.length ? pctQuotas : shown;
-  return pool.reduce((best, q) => {
-    if (!best) return q;
-    const bu = quotaOrderValue(best);
-    const qu = quotaOrderValue(q);
-    if (qu !== bu) return qu > bu ? q : best;
-    const bt = best.resets_at ? Date.parse(best.resets_at) : Infinity;
-    const qt = q.resets_at ? Date.parse(q.resets_at) : Infinity;
-    const bms = Number.isFinite(bt) ? bt : Infinity;
-    const qms = Number.isFinite(qt) ? qt : Infinity;
-    return qms < bms ? q : best;
-  }, null);
-}
-
 // Color follows the consumed level alone, the user judges their own pace: green below 70 %,
 // orange from 70 %, dark orange from 85 %, red only when blocked at 100 %.
-export const LEVEL_THRESHOLDS = Object.freeze({ orange: 70, darkOrange: 85 });
+export const LEVEL_THRESHOLDS = QUOTA_LEVEL_THRESHOLDS;
 
 /** Visual tier of a percentage reading: stale, blocked (100 %), warn (85 %), warm (70 %), open. */
 export function quotaTier(pct, stale = false, threshold = LEVEL_THRESHOLDS) {
@@ -1003,14 +916,14 @@ export function levelTier(q, stale = false) {
 }
 
 /**
- * Whether a primary short window (`5h`) is in tension (`>= 85%`, i.e. `warn`, `crit`, or
+ * Whether a primary short window (`5h`) is in tension (`>= 85%`, i.e. `warn` or
  * `blocked`) and should trigger its independent rail/footer/chip alert without tinting
  * the primary long window.
  */
 export function isShortWindowTension(shortWin, stale = false) {
   if (!shortWin || stale) return false;
   const tier = levelTier(shortWin, false);
-  return tier === 'warn' || tier === 'crit' || tier === 'blocked';
+  return tier === 'warn' || tier === 'blocked';
 }
 
 /** Numeric rank of a quota window's duration (`5h` < `day` < `week` < `cycle`/`month`). */
@@ -1098,29 +1011,6 @@ export function longestQuota(shown) {
   const longest = pool.filter((q) => (WINDOW_LENGTH_RANK[String(q.window || '')] || 0) === maxRank);
   return longest.reduce((best, q) => {
     if (!best) return q;
-    const bu = quotaOrderValue(best);
-    const qu = quotaOrderValue(q);
-    if (qu !== bu) return qu > bu ? q : best;
-    const bt = time(best.resets_at) ?? Infinity;
-    const qt = time(q.resets_at) ?? Infinity;
-    return qt < bt ? q : best;
-  }, null);
-}
-
-/**
- * Picks the most critical quota window of a provider for the expanded card: highest level
- * tier first, then utilization, then earliest reset.
- */
-export function mostCriticalQuota(shown, nowMs = null, stale = false) {
-  if (!Array.isArray(shown) || !shown.length) return null;
-  if (nowMs == null) return bindingQuota(shown);
-  const pctQuotas = shown.filter((q) => q && q.unit !== 'amount');
-  const pool = pctQuotas.length ? pctQuotas : shown;
-  return pool.reduce((best, q) => {
-    if (!best) return q;
-    const bs = TIER_SEVERITY[levelTier(best, stale)] ?? 0;
-    const qs = TIER_SEVERITY[levelTier(q, stale)] ?? 0;
-    if (qs !== bs) return qs > bs ? q : best;
     const bu = quotaOrderValue(best);
     const qu = quotaOrderValue(q);
     if (qu !== bu) return qu > bu ? q : best;
