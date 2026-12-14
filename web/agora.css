@@ -9146,7 +9146,6 @@ a.docs-g-t:hover { color: var(--accent-2); }
 :root[data-palette="editorial"] .glabel .gl-jg.haut {
   color: var(--bad);
 }
-:root[data-palette="editorial"] .thread-item.sel { box-shadow: none; }
 /* Editorial Network 3D scene chrome and labels: crisp obsidian/alabaster
    legibility, flat hairline borders, paper backing in light blueprint mode. */
 :root[data-palette="editorial"] .ov-grid .graph-tools,
@@ -9601,8 +9600,15 @@ a.docs-g-t:hover { color: var(--accent-2); }
   background: linear-gradient(90deg, transparent, var(--or-1) 40%, var(--or-eclat) 50%, var(--or-1) 60%, transparent);
 }
 :root[data-palette="editorial"] .pt-copt.reco { border-color: var(--ligne-forte); background: var(--panel-2); box-shadow: none; }
-:root[data-palette="editorial"] .thread-item.on,
-:root[data-palette="editorial"] .thread-item.active { border-color: var(--ligne-forte); box-shadow: inset 2px 0 0 rgb(var(--or-rgb)); }
+:root[data-palette="editorial"] #app .thread-item.sel,
+:root[data-palette="editorial"] #app .thread-item.on,
+:root[data-palette="editorial"] #app .thread-item.active {
+  background: linear-gradient(90deg, rgba(var(--or-rgb), .14), rgba(var(--or-rgb), .03) 55%, transparent), var(--panel-2);
+  border-color: rgba(var(--or-rgb), .55);
+  border-left-color: rgb(var(--or-rgb));
+  box-shadow: inset 3px 0 0 rgb(var(--or-rgb));
+}
+:root[data-palette="editorial"] #app .thread-item.sel .tsubj { color: var(--text-strong); }
 /* Points. */
 :root[data-palette="editorial"] .pt-copt.reco .pt-k,
 :root[data-palette="editorial"] .tag.humain,
@@ -9763,7 +9769,7 @@ a.docs-g-t:hover { color: var(--accent-2); }
   background: var(--metal-filet) bottom / 100% 1px no-repeat, var(--ed-btn-bg-on);
   box-shadow: var(--ed-btn-shadow-on);
 }
-:root[data-theme="sombre"][data-palette="editorial"] #app :is(.card, .pt-thread, .mo-card, .fich-card, .cmp-box, .thread-item, .ss-col, .ss-s, .cp-fen, .pt-copt, .pt-opt) {
+:root[data-theme="sombre"][data-palette="editorial"] #app :is(.card, .pt-thread, .mo-card, .fich-card, .cmp-box, .thread-item:not(.sel):not(.on):not(.active), .ss-col, .ss-s, .cp-fen, .pt-copt, .pt-opt) {
   border-color: var(--ed-card-border);
   box-shadow: var(--ed-card-shadow);
 }
