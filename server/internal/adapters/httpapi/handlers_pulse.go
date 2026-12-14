@@ -26,7 +26,7 @@ type pulseSessionContext struct {
 }
 
 func rankPulseAgentState(states []string) string {
-	order := []string{"listening", "busy", "unreachable", "inactive"}
+	order := []string{"listening", "busy", "hibernated", "unreachable", "inactive"}
 	present := make(map[string]struct{}, len(states))
 	for _, st := range states {
 		present[st] = struct{}{}
@@ -295,27 +295,49 @@ func extractPulsePresence(presPtr *ports.SessionPresence, isOwned bool) pulsePre
 }
 
 func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContext) (map[string]any, string) {
-	var presPtr *ports.SessionPresence
-	if p, ok := sctx.presences[pr.SessionID]; ok {
-		cp := p
-		presPtr = &cp
+	var (
+		liveState    string
+		hasDeliverer bool
+		effMode      string
+		wakeupMode   string
+		wakeupSource string
+		wakeupReason string
+		pf           pulsePresenceFields
+	)
+	if pr.Hibernated {
+		liveState = "hibernated"
+		hasDeliverer = true
+		effMode = "on_message"
+		wakeupMode = "on_message"
+		wakeupSource = "handoff"
+		wakeupReason = "hibernated — wakes automatically on message or invite"
+	} else {
+		var presPtr *ports.SessionPresence
+		if p, ok := sctx.presences[pr.SessionID]; ok {
+			cp := p
+			presPtr = &cp
+		}
+		liveState = deriveSessionLiveStateFull(sctx.now, sessionLiveStateInput{
+			Deliverer: pr.Deliverer, HeartbeatAt: pr.HeartbeatAt, LastSeenAt: &pr.LastSeenAt,
+			Presence: presPtr, HasDisconnection: sctx.hasOutage, DeliveryBlocked: derefStrPtr(pr.DeliveryBlocked),
+		})
+		hasDeliverer = pr.Deliverer != nil && *pr.Deliverer == "connector"
+		effMode, wakeupReason = "poll", "no active push deliverer"
+		if hasDeliverer && pr.WakeMode == "push" {
+			effMode, wakeupReason = "push", "delivered by connector"
+		}
+		wakeupMode = pr.WakeMode
+		wakeupSource = "declaration"
+		pf = extractPulsePresence(presPtr, sctx.isOwned)
 	}
-	liveState := deriveSessionLiveStateFull(sctx.now, sessionLiveStateInput{
-		Deliverer: pr.Deliverer, HeartbeatAt: pr.HeartbeatAt, LastSeenAt: &pr.LastSeenAt,
-		Presence: presPtr, HasDisconnection: sctx.hasOutage, DeliveryBlocked: derefStrPtr(pr.DeliveryBlocked),
-	})
-	hasDeliverer := pr.Deliverer != nil && *pr.Deliverer == "connector"
-	effMode, wakeupReason := "poll", "no active push deliverer"
-	if hasDeliverer && pr.WakeMode == "push" {
-		effMode, wakeupReason = "push", "delivered by connector"
-	}
-	pf := extractPulsePresence(presPtr, sctx.isOwned)
 	sessKeyVal, pidVal, cwdVal := "", (*int)(nil), (*string)(nil)
 	var metricsVal, delivBlockedVal, delivererVal any
 	if sctx.isOwned {
 		sessKeyVal, pidVal, cwdVal = pr.SessionKey, pr.PID, pr.CWD
-		delivBlockedVal = deliveryBlockedToJSON(pr.DeliveryBlocked, pr.DeliveryBlockedAt)
-		delivererVal = pr.Deliverer
+		if !pr.Hibernated {
+			delivBlockedVal = deliveryBlockedToJSON(pr.DeliveryBlocked, pr.DeliveryBlockedAt)
+			delivererVal = pr.Deliverer
+		}
 		metricsVal = buildSessionMetricsView(sctx.now, SessionMetricsInput{
 			Model: pr.Model, AgentType: sctx.agentType, ContextUsed: pr.ContextUsed, ContextMax: pr.ContextMax,
 			Nature: pr.MetricNature, State: pr.MetricState, Reason: pr.MetricReason,
@@ -323,7 +345,7 @@ func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContex
 			LastSeenAt: &pr.LastSeenAt, DeclaredModels: lookupDeclaredModelsForSession(sctx.declaredModels, sctx.machineID, sctx.agentType),
 		})
 	}
-	return map[string]any{
+	out := map[string]any{
 		"session_id":       pr.SessionID,
 		"code":             pr.Code,
 		"role":             nullableString(pr.Role),
@@ -331,7 +353,7 @@ func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContex
 		"in_turn":          pf.inTurn,
 		"wake_mode":        pr.WakeMode,
 		"effective_mode":   effMode,
-		"wakeup":           map[string]any{"mode": pr.WakeMode, "source": "declaration", "yes": hasDeliverer, "reason": wakeupReason},
+		"wakeup":           map[string]any{"mode": wakeupMode, "source": wakeupSource, "yes": hasDeliverer, "reason": wakeupReason},
 		"adapter":          pr.Adapter,
 		"session_key":      sessKeyVal,
 		"started_at":       pr.StartedAt.UTC().Format(time.RFC3339Nano),
@@ -356,7 +378,16 @@ func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContex
 		"delivery_blocked": delivBlockedVal,
 		"spaces":           nonNilStrings(sctx.sessSpaces[pr.SessionID].Keys),
 		"all_spaces":       sctx.sessSpaces[pr.SessionID].AllSpaces,
-	}, liveState
+	}
+	if pr.Hibernated {
+		handoffState := pr.HandoffState
+		if handoffState == "" {
+			handoffState = "hibernated"
+		}
+		out["hibernated"] = true
+		out["handoff"] = map[string]any{"state": handoffState}
+	}
+	return out, liveState
 }
 
 func buildPulseAgentItem(ar ports.PulseAgentRow, isOwned bool, thCount, endedCount int, sessList []map[string]any, sessStates []string) map[string]any {

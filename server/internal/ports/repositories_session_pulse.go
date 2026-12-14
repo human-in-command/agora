@@ -59,6 +59,8 @@ type PulseOpenSessionRow struct {
 	MetricReason      *string
 	MetricMeasuredAt  *time.Time
 	MetricMeasuredFor *time.Time
+	Hibernated        bool
+	HandoffState      string
 }
 
 // SessionPulseRepository loads the durable agent, thread-link, ended-session,

@@ -647,7 +647,7 @@ func (r *MessagingRepo) ListLiveSessionsByAgent(ctx context.Context, ownerUserID
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, sessionDetailSelect+`
 		WHERE s.agent_id = $2
-		  AND s.ended_at IS NULL
+		  AND (s.ended_at IS NULL OR EXISTS (SELECT 1 FROM handoffs h WHERE h.session_id = s.id AND h.state IN ('hibernated', 'launch')))
 		  AND (
 			m.owner_user_id = $1
 			OR EXISTS (
@@ -2958,7 +2958,7 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 func (r *MessagingRepo) AgentHasLiveSession(ctx context.Context, agentID int64) (bool, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var ok bool
-	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sessions WHERE agent_id = $1 AND ended_at IS NULL)`, agentID).Scan(&ok); err != nil {
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sessions WHERE agent_id = $1 AND (ended_at IS NULL OR EXISTS (SELECT 1 FROM handoffs h WHERE h.session_id = sessions.id AND h.state IN ('hibernated', 'launch'))))`, agentID).Scan(&ok); err != nil {
 		return false, fmt.Errorf("check live session of agent %d: %w", agentID, err)
 	}
 	return ok, nil

@@ -28,7 +28,7 @@ func (r *SessionRepo) ListPulseAgents(ctx context.Context, platformAdmin bool, u
 		      JOIN thread_participants tp ON tp.session_id = s.id
 		      JOIN threads t ON t.id = tp.thread_id
 		      WHERE s.agent_id = a.id
-		        AND s.ended_at IS NULL
+		        AND (s.ended_at IS NULL OR EXISTS (SELECT 1 FROM handoffs h WHERE h.session_id = s.id AND h.state IN ('hibernated', 'launch')))
 		        AND t.state = 'open'
 		        AND (
 		          t.owner_user_id = $2
@@ -127,6 +127,7 @@ func (r *SessionRepo) ListPulseEndedSessionPairs(ctx context.Context, agentIDs [
 		JOIN machines m ON m.id = a.machine_id
 		WHERE s.agent_id = ANY($1::bigint[])
 		  AND s.ended_at IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM handoffs h WHERE h.session_id = s.id AND h.state IN ('hibernated', 'launch'))
 		  AND ($2::boolean OR m.owner_user_id = $3)
 	`, agentIDs, platformAdmin, userID)
 	if err != nil {
@@ -160,14 +161,23 @@ func (r *SessionRepo) ListPulseOpenSessions(ctx context.Context, agentIDs []int6
 		       s.started_at, s.last_seen_at,
 		       s.wake_mode, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
 		       s.pid, s.cwd, s.delivery_blocked, s.delivery_blocked_at, s.model,
-		       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for
+		       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
+		       hh.state IS NOT NULL AS hibernated, COALESCE(hh.state, '') AS handoff_state
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
 		LEFT JOIN session_metrics sm ON sm.session_id = s.id
+		LEFT JOIN LATERAL (
+			SELECT h.state
+			FROM handoffs h
+			WHERE h.session_id = s.id
+			  AND h.state IN ('hibernated', 'launch')
+			ORDER BY h.id DESC
+			LIMIT 1
+		) hh ON TRUE
 		WHERE s.agent_id = ANY($1::bigint[])
-		  AND s.ended_at IS NULL
+		  AND (s.ended_at IS NULL OR hh.state IS NOT NULL)
 		  AND (
 		    $2::boolean
 		    OR m.owner_user_id = $3
@@ -208,6 +218,7 @@ func (r *SessionRepo) ListPulseOpenSessions(ctx context.Context, agentIDs []int6
 			&row.PID, &row.CWD, &row.DeliveryBlocked, &row.DeliveryBlockedAt, &row.Model,
 			&row.ContextUsed, &row.ContextMax, &row.MetricNature, &row.MetricState,
 			&row.MetricReason, &row.MetricMeasuredAt, &row.MetricMeasuredFor,
+			&row.Hibernated, &row.HandoffState,
 		); err != nil {
 			return nil, fmt.Errorf("scan pulse open session: %w", err)
 		}

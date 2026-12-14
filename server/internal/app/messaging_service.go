@@ -587,6 +587,7 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 		"thread_id": created.ID,
 		"subject":   created.Subject,
 	}, now)
+	s.wakeHibernatedForOpenThread(ctx, created, creatorSessionID, "thread_created", 0)
 
 	recordGoalConduct(
 		ctx,
@@ -905,6 +906,7 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		offlineExpiry        time.Time
 		offlineHandle        string
 		offlineTargetAgentID int64
+		inviterSessionID     *int64
 	)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -923,6 +925,7 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 		if err != nil {
 			return err
 		}
+		inviterSessionID = inviter.sessionID
 		target, err := s.resolveTargetInScope(txCtx, actor, in.AgentRef, th.ID, th.TeamID)
 		if err != nil {
 			// In an open team thread, allow resolving a teammate's private agent
@@ -1244,6 +1247,7 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 			"thread_id": thread.ID,
 			"agent_id":  participant.AgentID,
 		}, now)
+		s.wakeHibernatedForOpenThread(ctx, thread, inviterSessionID, "participant_added", participant.AgentID)
 	}
 	warning := ""
 	if added {
@@ -2389,21 +2393,8 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 		"kind":       created.Kind,
 	}, now)
 
-	if s.hibernatedWaker != nil &&
-		thread.State == domain.ThreadStateOpen &&
-		thread.ArchivedAt == nil &&
-		created.Kind != domain.MessageKindSystem {
-		if _, wakeErr := s.hibernatedWaker.WakeHibernatedHandoffsForThread(ctx, thread.ID, created.AuthorSession); wakeErr != nil {
-			logger := s.logger
-			if logger == nil {
-				logger = slog.Default()
-			}
-			logger.Warn("wake hibernated handoffs after message failed",
-				slog.Int64("thread_id", thread.ID),
-				slog.Int64("message_id", created.ID),
-				slog.String("error", wakeErr.Error()),
-			)
-		}
+	if created.Kind != domain.MessageKindSystem {
+		s.wakeHibernatedForOpenThread(ctx, thread, created.AuthorSession, "message", created.ID)
 	}
 
 	recordPostMessageConduct(ctx, s.conductRepo, s.logger, conductCapture, now)
@@ -4031,7 +4022,7 @@ func (s *MessagingService) resolveTarget(ctx context.Context, actor domain.Actor
 				fmt.Sprintf("Use %s#%s or the bare #%s.", sess.Handle(), sess.Code, sess.Code),
 			)
 		}
-		if sess.EndedAt != nil {
+		if sess.EndedAt != nil && !sess.Hibernated {
 			hint := "Pick a live session of this agent with `agora pulse`."
 			if actor.Kind == domain.ActorOperator {
 				hint = "Pick an active session of this agent."

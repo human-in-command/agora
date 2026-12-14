@@ -369,12 +369,12 @@ func (r *SessionRepo) AcceptPendingInvitations(ctx context.Context, agentID, ses
 		sinceStr := p.createdAt.UTC().Format("2006-01-02 15:04")
 		content := fmt.Sprintf("%s joined: invitation from %s pending since %s%s", inviteRef, p.invitedByLabel, sinceStr, historyNote)
 		evRaw, _ := json.Marshal(map[string]any{
-			"invite":   inviteRef,
-			"by":       p.invitedByLabel,
-			"by_kind":  p.invitedByKind,
-			"pending":  "accepted",
-			"since":    sinceStr,
-			"history":  p.includeHistory,
+			"invite":  inviteRef,
+			"by":      p.invitedByLabel,
+			"by_kind": p.invitedByKind,
+			"pending": "accepted",
+			"since":   sinceStr,
+			"history": p.includeHistory,
 		})
 		var sysMsgID int64
 		if err := q.QueryRow(ctx, `
@@ -1389,7 +1389,7 @@ const sessionDetailSelect = `
 	       s.started_at, s.last_seen_at, s.ended_at, s.end_reason, s.relaunch_state,
 	       s.pid, s.cwd, s.repo_remote, s.repo_root, s.task_contract,
 	       a.name, a.agent_type, a.repo,
-	       m.id, m.name, m.owner_user_id
+	       m.id, m.name, m.owner_user_id, EXISTS (SELECT 1 FROM handoffs h WHERE h.session_id = s.id AND h.state IN ('hibernated', 'launch'))
 	FROM sessions s
 	JOIN agents a ON a.id = s.agent_id
 	JOIN machines m ON m.id = a.machine_id
@@ -1410,7 +1410,7 @@ func scanSessionDetail(row rowScanner) (domain.SessionDetail, error) {
 		&out.StartedAt, &out.LastSeenAt, &out.EndedAt, &endRsn, &out.RelaunchState,
 		&out.PID, &cwd, &remote, &repoRoot, &out.TaskContract,
 		&out.AgentName, &out.AgentType, &out.Repo,
-		&out.MachineID, &out.MachineName, &out.OwnerUserID,
+		&out.MachineID, &out.MachineName, &out.OwnerUserID, &out.Hibernated,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

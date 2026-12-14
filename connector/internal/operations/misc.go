@@ -19,6 +19,7 @@ import (
 var stateLabels = map[string]string{
 	"listening":   "listening",
 	"busy":        "busy",
+	"hibernated":  "standby (auto-wakes on message — write/invite normally)",
 	"unreachable": "unreachable",
 	"inactive":    "unreachable",
 	"ended":       "ended",
