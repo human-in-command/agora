@@ -191,6 +191,7 @@ func TestMultiAccountLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 		choices: []domain.InventoryChoice{
 			{MachineID: 10, Kind: "repository", Key: "/home/dev/client-site", State: "confirmed"},
 			{MachineID: 10, Kind: "repository", Key: "/home/dev/home-site", State: "confirmed"},
+			{MachineID: 10, Kind: domain.ChoiceKindRepositoryZDR, Key: "/home/dev/home-site", State: domain.ChoiceStateExcluded},
 		},
 		toolAccounts: []domain.ToolAccount{
 			{ID: 10, OwnerUserID: 1, Provider: "opencode", ZDR: domain.ZDRMarkYes, Supervised: false},
