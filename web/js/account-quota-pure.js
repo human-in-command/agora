@@ -36,6 +36,15 @@ export function filterOrphanAccounts(accounts) {
     && (c.machines || []).length === 0 && (c.installations || []).length === 0));
 }
 
+function labelStartsWithProvider(label, providerLabel) {
+  if (!label || !providerLabel) return false;
+  const lowLabel = label.toLowerCase();
+  const lowProvider = providerLabel.toLowerCase();
+  if (!lowLabel.startsWith(lowProvider)) return false;
+  if (lowLabel.length === lowProvider.length) return true;
+  return /^[\s(·\-/:–—]/.test(lowLabel.slice(lowProvider.length));
+}
+
 export function canonicalAccountName(account, all = []) {
   if (!account) return '';
   const provider = String(account.provider || '').toLowerCase();
@@ -45,8 +54,12 @@ export function canonicalAccountName(account, all = []) {
     : knownProvider !== provider ? knownProvider
       : account.provider_label || account.label || account.provider || '';
   name = String(name || '').trim();
-  const duplicates = (all || []).filter((c) => c && c.provider === account.provider);
-  if (duplicates.length > 1 && account.label && !isLocalAccount(account)) name += ` · ${account.label}`;
+  const visible = filterOrphanAccounts(all);
+  const duplicates = visible.filter((c) => c && c.provider === account.provider);
+  const label = String(account.label || '').trim();
+  if (duplicates.length > 1 && label && !isLocalAccount(account)) {
+    return labelStartsWithProvider(label, name) ? label : `${name} · ${label}`;
+  }
   return name;
 }
 
