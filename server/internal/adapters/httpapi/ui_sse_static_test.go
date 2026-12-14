@@ -267,6 +267,36 @@ func (f *fakeUIRepo) FindOpenCompactAction(context.Context, int64) (*ports.Compa
 func (f *fakeUIRepo) CreateCompactAction(context.Context, ports.CreateCompactActionParams) (int64, error) {
 	return 0, nil
 }
+func (f *fakeUIRepo) PinThread(context.Context, int64, int64, time.Time) (bool, error) {
+	return false, nil
+}
+func (f *fakeUIRepo) SetThreadPinMark(context.Context, int64, int64, string, *string, time.Time) (time.Time, error) {
+	return time.Time{}, nil
+}
+func (f *fakeUIRepo) UnpinThread(context.Context, int64, int64) error {
+	return nil
+}
+func (f *fakeUIRepo) UpdateThreadAccess(context.Context, int64, string) error {
+	return nil
+}
+func (f *fakeUIRepo) IsAgentThreadParticipant(context.Context, int64, int64) (bool, error) {
+	return false, nil
+}
+func (f *fakeUIRepo) OpenThreadToTeam(context.Context, int64) error {
+	return nil
+}
+func (f *fakeUIRepo) SetRepoColorSlot(context.Context, int64, string, int, string, time.Time) error {
+	return nil
+}
+func (f *fakeUIRepo) SetRepoCustomColor(context.Context, int64, string, string, string, time.Time, int) error {
+	return nil
+}
+func (f *fakeUIRepo) DismissJoinRequest(context.Context, int64, int64) (bool, error) {
+	return false, nil
+}
+func (f *fakeUIRepo) RejectJoinRequest(context.Context, int64, int64, string) (ports.RejectedJoinRequest, error) {
+	return ports.RejectedJoinRequest{}, domain.ErrNotFound
+}
 
 type memEventBus struct {
 	mu   sync.Mutex
