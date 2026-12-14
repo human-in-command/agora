@@ -234,7 +234,7 @@ test('the unmeasured styles only speak in tokens, and never lower the opacity of
   assert.match(block, /\.pl-unmeasured\s*\{/);
   assert.doesNotMatch(block, noHardcodedColor);
   assert.doesNotMatch(block, /opacity/);
-  const card = readFileSync(STATIC + 'agora.css', 'utf8');
+  const card = readFileSync(STATIC + 'css/account-cards.css', 'utf8');
   const from = card.indexOf('.cp-unmeasured {');
   assert.ok(from > 0, 'the neutral line of the Subscriptions card');
   const rule = card.slice(from, card.indexOf('}', from));
