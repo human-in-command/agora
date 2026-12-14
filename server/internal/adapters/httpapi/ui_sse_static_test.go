@@ -389,6 +389,27 @@ func (f *fakeUIRepo) GetOrgAccountStateTarget(context.Context, int64, string) (p
 func (f *fakeUIRepo) SetOrgAccountStateTx(context.Context, ports.SetOrgAccountStateTxParams) error {
 	return nil
 }
+func (f *fakeUIRepo) GetAvailabilityByID(context.Context, int64, int64) (ports.UIAvailabilityRow, error) {
+	return ports.UIAvailabilityRow{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) ListAvailabilitiesByUser(context.Context, int64) ([]ports.UIAvailabilityRow, error) {
+	return []ports.UIAvailabilityRow{}, nil
+}
+func (f *fakeUIRepo) GetAvailabilityActivityScope(context.Context, int64, int64) (ports.UIAvailabilityScopeRow, error) {
+	return ports.UIAvailabilityScopeRow{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) ListTeamAnnouncementTakes(context.Context, int64) ([]ports.UIAnnouncementTakeRow, error) {
+	return []ports.UIAnnouncementTakeRow{}, nil
+}
+func (f *fakeUIRepo) ListTeamAnnouncements(context.Context, int64) ([]ports.UIAnnouncementRow, error) {
+	return []ports.UIAnnouncementRow{}, nil
+}
+func (f *fakeUIRepo) GetTeamMembershipForAgents(context.Context, int64, int64) (ports.UITeamMembershipView, error) {
+	return ports.UITeamMembershipView{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) ListActiveTeamAgents(context.Context, int64, time.Time) ([]ports.UITeamAgentRow, error) {
+	return []ports.UITeamAgentRow{}, nil
+}
 
 type memEventBus struct {
 	mu   sync.Mutex
