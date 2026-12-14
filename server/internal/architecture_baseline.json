@@ -119,7 +119,7 @@
     "server/internal/adapters/httpapi/handlers_projects.go": 1,
     "server/internal/adapters/httpapi/handlers_spaces.go": 0,
     "server/internal/adapters/httpapi/handlers_ui.go": 48,
-    "server/internal/adapters/httpapi/handlers_ui_actions.go": 102,
+    "server/internal/adapters/httpapi/handlers_ui_actions.go": 86,
     "server/internal/adapters/httpapi/handlers_ui_message_thread.go": 2,
     "server/internal/adapters/httpapi/handlers_ui_parity_o6.go": 125,
     "server/internal/adapters/httpapi/handlers_welcome.go": 0,
@@ -160,7 +160,7 @@
     "server/internal/adapters/httpapi/ui_overview_sharing.go": 4,
     "server/internal/adapters/httpapi/ui_parity.go": 34
   },
-  "httpapi_sql_total": 693,
+  "httpapi_sql_total": 677,
   "large_files": {
     "connector/cmd/agora/connector.go": 1002,
     "connector/cmd/agora/main.go": 686,
@@ -204,7 +204,7 @@
     "server/internal/adapters/httpapi/handlers_passkeys.go": 1129,
     "server/internal/adapters/httpapi/handlers_projects.go": 1351,
     "server/internal/adapters/httpapi/handlers_ui.go": 3589,
-    "server/internal/adapters/httpapi/handlers_ui_actions.go": 4087,
+    "server/internal/adapters/httpapi/handlers_ui_actions.go": 3649,
     "server/internal/adapters/httpapi/handlers_ui_parity_o6.go": 4269,
     "server/internal/adapters/httpapi/sessions_parity.go": 3864,
     "server/internal/adapters/httpapi/thread_activity.go": 615,

@@ -197,6 +197,7 @@ type UIActivityEntry struct {
 type UIRepository interface {
 	TeamContextRepository
 	ToolAccountActionsRepository
+	MachineActionsRepository
 	GetUserProfile(ctx context.Context, userID int64) (UIUserProfile, error)
 	GetForYou(ctx context.Context, userID int64, platformAdmin bool, now time.Time) (UIForYouData, error)
 	GetOverviewCounts(ctx context.Context, userID int64, onlineSince time.Time) (UIOverviewCounts, error)

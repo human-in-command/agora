@@ -219,6 +219,27 @@ func (f *fakeUIRepo) SetToolAccountBillingTier(context.Context, ports.SetToolAcc
 func (f *fakeUIRepo) SetProviderSuspendedChoice(context.Context, ports.SetProviderSuspendedParams) error {
 	return nil
 }
+func (f *fakeUIRepo) GetOwnedMachine(context.Context, int64, int64) (domain.Machine, error) {
+	return domain.Machine{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) RevokeMachine(context.Context, int64, time.Time, string, string) (int64, error) {
+	return 0, nil
+}
+func (f *fakeUIRepo) WithdrawMachine(context.Context, int64, time.Time, string, string) (int64, error) {
+	return 0, nil
+}
+func (f *fakeUIRepo) MergeMachine(context.Context, int64, int64, time.Time, string, string) (int64, error) {
+	return 0, nil
+}
+func (f *fakeUIRepo) GetOwnedToolAccountKey(context.Context, int64, int64) (string, error) {
+	return "", domain.ErrNotFound
+}
+func (f *fakeUIRepo) UpsertInventoryChoice(context.Context, int64, string, string, string, time.Time, string) error {
+	return nil
+}
+func (f *fakeUIRepo) SetIgnoredRepository(context.Context, int64, string, bool, time.Time, string) error {
+	return nil
+}
 
 type memEventBus struct {
 	mu   sync.Mutex
