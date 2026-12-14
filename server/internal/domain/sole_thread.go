@@ -56,7 +56,7 @@ func isHumanAgentType(agentType string) bool {
 // BreadcrumbLineMax runes.
 func FormatThreadBreadcrumbLine(before string, threadID int64, subject, after string) string {
 	head := fmt.Sprintf("%s #%d « ", before, threadID)
-	tail := fmt.Sprintf(" »%s : GET /api/v3/threads/%d", after, threadID)
+	tail := fmt.Sprintf(" »%s", after)
 	room := BreadcrumbLineMax - utf8.RuneCountInString(head) - utf8.RuneCountInString(tail)
 	cleanSubj := strings.Join(strings.Fields(subject), " ")
 	if room <= 0 {

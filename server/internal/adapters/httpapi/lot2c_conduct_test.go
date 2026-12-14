@@ -283,7 +283,7 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 		}, http.StatusCreated)
 	})
 
-	t.Run("reaction breadcrumb includes no-reply footer and excerpt", func(t *testing.T) {
+	t.Run("reaction persists without creating a reaction breadcrumb", func(t *testing.T) {
 		msgResp := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", threadID), s1Headers, map[string]any{
 			"content": "**Deployment** completed cleanly on staging.",
 		}, http.StatusCreated)
@@ -293,19 +293,64 @@ func TestConductRemindersQuestionPreflightsReactionAndRecipientsStatus(t *testin
 			"emoji": "👍",
 		}, http.StatusOK)
 
-		var bcLine string
+		// The reaction is persisted...
+		var reactionCount int
 		if err := pool.QueryRow(ctx, `
-			SELECT line FROM breadcrumbs
-			WHERE kind = 'reaction' AND thread_id = $1
-			ORDER BY id DESC LIMIT 1
-		`, threadID).Scan(&bcLine); err != nil {
-			t.Fatalf("query reaction breadcrumb: %v", err)
+			SELECT COUNT(*) FROM reactions WHERE message_id = $1 AND emoji = '👍'
+		`, msgID).Scan(&reactionCount); err != nil {
+			t.Fatalf("count reactions: %v", err)
 		}
-		if !strings.Contains(bcLine, domain.ReactionNoReplyFooter) {
-			t.Fatalf("reaction breadcrumb missing footer: %q", bcLine)
+		if reactionCount != 1 {
+			t.Fatalf("expected 1 persisted reaction, got %d", reactionCount)
 		}
-		if !strings.Contains(bcLine, "Deployment completed cleanly on staging.") {
-			t.Fatalf("reaction breadcrumb missing excerpt: %q", bcLine)
+		// ...but creates no reaction breadcrumb, so it cannot wake the author.
+		var breadcrumbCount int
+		if err := pool.QueryRow(ctx, `
+			SELECT COUNT(*) FROM breadcrumbs WHERE kind = 'reaction' AND thread_id = $1
+		`, threadID).Scan(&breadcrumbCount); err != nil {
+			t.Fatalf("count reaction breadcrumbs: %v", err)
+		}
+		if breadcrumbCount != 0 {
+			t.Fatalf("expected 0 reaction breadcrumbs, got %d", breadcrumbCount)
+		}
+	})
+
+	t.Run("too_long reminder only fires in threads with a human participant", func(t *testing.T) {
+		longContent := strings.Repeat("Detailed technical context sentence. ", 50)
+
+		// Agent-only thread (opened by worker, inviting reviewer): no human
+		// participant, so a long message without a summary gets no too_long.
+		agentThread := client.mustJSON(http.MethodPost, "/api/v3/threads", s1Headers, map[string]any{
+			"subject": "Agent-only long message",
+			"goal":    "Verify too_long is scoped to threads with a human participant",
+			"participants": []string{
+				"reviewer@workstation#" + s2["code"].(string),
+			},
+		}, http.StatusCreated)
+		respAgent := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", int64(agentThread["id"].(float64))), s1Headers, map[string]any{
+			"content": longContent,
+		}, http.StatusCreated)
+		for _, raw := range respAgent["reminders"].([]any) {
+			if rule := raw.(map[string]any)["rule"].(string); rule == domain.ConductRuleTooLong {
+				t.Fatalf("agent-only thread must not trigger too_long, got %v", respAgent["reminders"])
+			}
+		}
+
+		// Human thread (opened by the operator, who stays a participant): the
+		// same long message without a summary still triggers too_long.
+		humanThread := client.mustJSON(http.MethodPost, "/api/v3/threads", opHeaders, map[string]any{
+			"subject": "Human long message",
+			"goal":    "Verify too_long still fires with a human participant",
+			"participants": []string{
+				"worker@workstation#" + s1["code"].(string),
+			},
+		}, http.StatusCreated)
+		respHuman := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/messages", int64(humanThread["id"].(float64))), s1Headers, map[string]any{
+			"content": longContent,
+		}, http.StatusCreated)
+		remsH, ok := respHuman["reminders"].([]any)
+		if !ok || len(remsH) != 1 || remsH[0].(map[string]any)["rule"] != domain.ConductRuleTooLong {
+			t.Fatalf("human thread must trigger too_long, got %v", respHuman["reminders"])
 		}
 	})
 

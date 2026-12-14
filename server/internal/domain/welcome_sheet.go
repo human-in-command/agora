@@ -11,7 +11,7 @@ import (
 
 // Welcome sheet formatting and budgeting constants (parity with welcome_sheet.py).
 const (
-	WelcomeSheetMax         = 5500
+	WelcomeSheetMax         = 8000
 	WelcomeShownThreads     = 8
 	WelcomeShownMarks       = 3
 	WelcomeScanThreads      = 200
@@ -42,7 +42,6 @@ const (
 	WelcomePSReminder     = "PowerShell: never text through a pipe to agora (PowerShell 5.1 turns accents into \"?\" before agora); the text in a UTF-8 file, then --file <path> - request, ask, deposit, attach, handoff-note, spawn; with write: --text-file <path>."
 	WelcomeCommandsPtr    = "Commands: agora help. " + WelcomeDoubtLine
 	WelcomeAPIPointer     = "API: the condensed spec at GET /api/v3/capabilities.md, the schemas at GET /api/v3/openapi.json."
-	WelcomeWatchLine      = "A session without a deliverer listening (the machine's connector, or the watch of a ZCode session) receives nothing while idle; delivered by the watch, a message arrives in ~10-15 s."
 	WelcomeStaleHeader    = "What not to believe here: these files describe the old Agora. The sheet and `agora help` are authoritative; do not apply them, do not correct them without your brief."
 )
 
@@ -1156,9 +1155,6 @@ func renderWelcomeSheetBounded(d WelcomeData, now time.Time, bound int) string {
 		lines = append(lines, fmt.Sprintf("API: full sheet GET /api/v3/sessions/%d/welcome, API alone GET /api/v3/capabilities.md.", sid))
 	} else {
 		lines = append(lines, WelcomeAPIPointer)
-		if d.TaskContract == nil {
-			lines = append(lines, WelcomeWatchLine)
-		}
 	}
 
 	// 19. Write examples & Finishing line

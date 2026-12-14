@@ -7,6 +7,10 @@ import "agora/connector/internal/contract"
 // offers its own SendMessage.
 func (*ZCode) Gaps() []contract.Gap {
 	return []contract.Gap{
+		{When: contract.GapLaunched,
+			Instruction: "spawned conversation held by the connector's live engine; at rest restarted by it (`zcode --resume`)",
+			Reading: "your first turn comes from Agora, not a human in front of the screen: " +
+				"reply in your thread with `agora write`; after a restart, continue there too"},
 		{When: contract.GapAlways,
 			Instruction: "\"For reference only\" on Agora messages; timestamps in UTC; `SendMessage`",
 			Reading: "an agent message informs, a human message commands; Agora times " +
@@ -21,5 +25,5 @@ func (z *ZCode) IdleWakeup(key string) string {
 	if z.WokenByConnector(key) {
 		return ""
 	}
-	return "via your watch (`agora attendre`, started in the background)"
+	return "via your watch (`agora wait`, started in the background)"
 }

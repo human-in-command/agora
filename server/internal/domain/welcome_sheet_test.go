@@ -150,7 +150,7 @@ func TestWelcomeSheetAllBlocksCommandMode(t *testing.T) {
 		More:  true,
 	}
 
-	// Render unbounded to assert all 17 blocks simultaneously (all 17 blocks together exceed WelcomeSheetMax=5500).
+	// Render unbounded to assert all 17 blocks simultaneously.
 	out := renderWelcomeSheetBounded(d, now, -1)
 
 	expectedSnippets := []string{
@@ -264,8 +264,8 @@ func TestWelcomeSheetBudgetProgressiveTightening(t *testing.T) {
 		},
 	}
 
-	// Add many threads, unread entries, invitations, and stale files to exceed 5500 chars unbounded.
-	for i := 1; i <= 15; i++ {
+	// Add many threads, unread entries, invitations, and stale files to exceed 8000 chars unbounded.
+	for i := 1; i <= 25; i++ {
 		subj := fmt.Sprintf("Long discussion thread number %d about architecture and migrations", i)
 		goal := fmt.Sprintf("Deliver milestone %d with complete verification and documentation", i)
 		d.Threads.Items = append(d.Threads.Items, WelcomeFreshThread{
@@ -453,7 +453,7 @@ func TestWelcomeSheetTaskContractReplacesPersistentListening(t *testing.T) {
 
 	d.Access = "api"
 	apiOut := RenderWelcomeSheet(d, now)
-	if strings.Contains(apiOut, "then stay listening") || strings.Contains(apiOut, WelcomeWatchLine) {
+	if strings.Contains(apiOut, "then stay listening") || strings.Contains(apiOut, "delivered by the watch") {
 		t.Errorf("API-mode task worker welcome sheet must not include persistent listening instructions:\n%s", apiOut)
 	}
 	if !strings.Contains(apiOut, "/api/v3/sessions/me/deliver") {

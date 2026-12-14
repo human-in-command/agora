@@ -38,9 +38,6 @@ const (
 	DefaultJournalRefuseAt     = 0
 	DefaultLongOverChars       = 1500
 	DefaultBurstWindowSec      = 60
-	ReactionExcerptMax         = 80
-	ReactionBreadcrumbMaxLen   = 200
-	ReactionNoReplyFooter      = `No reply expected — end your turn with "Done.".`
 )
 
 var conductPriority = map[string]int{
@@ -445,118 +442,6 @@ func IsSilentSystemEvent(event string, eventData []byte) bool {
 	default:
 		return false
 	}
-}
-
-var (
-	reCodeFence  = regexp.MustCompile("```[^\\n]*")
-	reHeading    = regexp.MustCompile(`^\s*#{1,6}\s+`)
-	reQuote      = regexp.MustCompile(`^\s*>\s?`)
-	reBullet     = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s+`)
-	reLink       = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)
-	reInlineCode = regexp.MustCompile("`([^`]*)`")
-	reBoldStar   = regexp.MustCompile(`\*\*(\S(?:.*?\S)?)\*\*`)
-	reBoldUnder  = regexp.MustCompile(`__(\S(?:.*?\S)?)__`)
-	reItalic     = regexp.MustCompile(`(^|[^\w*])[*_](\S(?:.*?\S)?)[*_]`)
-)
-
-// ReadableText strips common Markdown syntax and collapses whitespace for
-// single-line notification excerpts.
-func ReadableText(content string) string {
-	raw := strings.ReplaceAll(strings.ReplaceAll(content, "\r\n", "\n"), "\r", "\n")
-	raw = reCodeFence.ReplaceAllString(raw, "")
-	type lineEntry struct {
-		text   string
-		bullet bool
-	}
-	var lines []lineEntry
-	for _, line := range strings.Split(raw, "\n") {
-		bullet := reBullet.MatchString(line)
-		cleaned := reHeading.ReplaceAllString(line, "")
-		cleaned = reQuote.ReplaceAllString(cleaned, "")
-		cleaned = reBullet.ReplaceAllString(cleaned, "")
-		cleaned = strings.TrimSpace(cleaned)
-		if cleaned != "" {
-			lines = append(lines, lineEntry{text: cleaned, bullet: bullet})
-		}
-	}
-	parts := make([]string, 0, len(lines))
-	for i, item := range lines {
-		if i > 0 && item.bullet {
-			parts = append(parts, "· "+item.text)
-		} else {
-			parts = append(parts, item.text)
-		}
-	}
-	s := strings.Join(parts, " ")
-	s = reLink.ReplaceAllString(s, "$1")
-	s = reInlineCode.ReplaceAllString(s, "$1")
-	s = reBoldStar.ReplaceAllString(s, "$1")
-	s = reBoldUnder.ReplaceAllString(s, "$1")
-	s = reItalic.ReplaceAllString(s, "$1$2")
-	s = strings.ReplaceAll(strings.ReplaceAll(s, "**", ""), "`", "")
-	return strings.Join(strings.Fields(s), " ")
-}
-
-// ReactionExcerpt returns a readable excerpt of content bounded to limit runes
-// (ellipsis included), breaking on word boundaries when possible.
-func ReactionExcerpt(content string, limit int) string {
-	if limit <= 0 {
-		limit = ReactionExcerptMax
-	}
-	text := ReadableText(content)
-	runes := []rune(text)
-	if len(runes) <= limit {
-		return text
-	}
-	if limit <= 1 {
-		return "…"
-	}
-	head := string(runes[:limit-1])
-	if strings.Contains(head, " ") && runes[limit-1] != ' ' {
-		if idx := strings.LastIndex(head, " "); idx > 0 {
-			head = head[:idx]
-		}
-	}
-	head = strings.TrimRight(head, " ,;:—–-")
-	return head + "…"
-}
-
-// ReactionNotificationLine formats the reaction breadcrumb line with the
-// message excerpt and mandatory no-reply footer, keeping the total length
-// within ReactionBreadcrumbMaxLen runes.
-func ReactionNotificationLine(who, emoji string, messageID int64, content string) string {
-	compose := func(ex string) string {
-		quoted := ""
-		if ex != "" {
-			quoted = fmt.Sprintf(" %q", ex)
-		}
-		return fmt.Sprintf("%s reacted %s to your message %d%s\n%s", who, emoji, messageID, quoted, ReactionNoReplyFooter)
-	}
-
-	ex := ReactionExcerpt(content, ReactionExcerptMax)
-	line := compose(ex)
-	if utf8.RuneCountInString(line) > ReactionBreadcrumbMaxLen && ex != "" {
-		overflow := utf8.RuneCountInString(line) - ReactionBreadcrumbMaxLen
-		place := utf8.RuneCountInString(ex) - overflow
-		if place > 1 {
-			line = compose(ReactionExcerpt(ex, place))
-		} else {
-			line = compose("")
-		}
-	}
-	if utf8.RuneCountInString(line) > ReactionBreadcrumbMaxLen {
-		footerRunes := utf8.RuneCountInString(ReactionNoReplyFooter)
-		maxHead := ReactionBreadcrumbMaxLen - footerRunes - 2
-		if maxHead < 1 {
-			maxHead = 1
-		}
-		headRunes := []rune(line)
-		if len(headRunes) > maxHead {
-			headRunes = headRunes[:maxHead]
-		}
-		line = string(headRunes) + "…\n" + ReactionNoReplyFooter
-	}
-	return line
 }
 
 // SessionIgnoredField records a field that was accepted with a warning/override

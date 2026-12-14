@@ -2120,7 +2120,19 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 				poorQ = domain.PoorQuestionReminder(firstHumanHandle, in.Options, content, in.Question)
 			}
 			contentLen := utf8.RuneCountInString(content)
-			longRem := domain.LongReminder(kind, contentLen, summary != "", s.conduct.LongOver)
+			// too_long is scoped to threads with a human participant.
+			threadParts, pErr := s.repo.ListParticipants(txCtx, th.ID)
+			if pErr != nil {
+				return pErr
+			}
+			hasHumanParticipant := false
+			for _, tp := range threadParts {
+				hasHumanParticipant = hasHumanParticipant || isHumanAgentType(tp.AgentType)
+			}
+			var longRem *domain.ConductReminder
+			if hasHumanParticipant {
+				longRem = domain.LongReminder(kind, contentLen, summary != "", s.conduct.LongOver)
+			}
 			journalRem := domain.JournalReminder(run, s.conduct.JournalThreshold)
 			burstRem := domain.BurstReminder(domain.SecondsForBurst(recent, cAuthor, now, kind, isQuestionForHuman), s.conduct.BurstWindowSec)
 			var goalRem *domain.ConductReminder
@@ -2154,7 +2166,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 				prevChars:           domain.PrevAuthorMessageChars(recent, cAuthor),
 				winnerRule:          winnerRule,
 				alsoTriggered:       domain.AlsoTriggeredConductRules(winnerRule, poorQ, longRem, journalRem, burstRem, goalRem),
-				isLongWithSummary:   kind == domain.MessageKindMessage && s.conduct.LongOver > 0 && contentLen > s.conduct.LongOver && summary != "",
+				isLongWithSummary:   hasHumanParticipant && kind == domain.MessageKindMessage && s.conduct.LongOver > 0 && contentLen > s.conduct.LongOver && summary != "",
 				isGoodHumanQuestion: isReq && len(humanRecipientIDs) > 0 && (len(in.RequestRecipients) > 0 || in.Question) && poorQ == nil,
 				journalWaited:       run == 1 && journalRem == nil,
 				burstFollowed:       domain.CountsAsBurstFollowUp(recent, cAuthor, now, kind, isQuestionForHuman, s.conduct.BurstWindowSec),
@@ -2867,20 +2879,6 @@ func (s *MessagingService) mutateReaction(ctx context.Context, actor domain.Acto
 				return err
 			}
 			changed = wasAdded
-			if wasAdded && msg.AuthorAgent != nil && !isOwnMsg {
-				line := domain.ReactionNotificationLine(ident.handle, emoji, msg.ID, msg.Content)
-				if _, err := s.repo.CreateBreadcrumb(txCtx, domain.Breadcrumb{
-					ToAgent:   *msg.AuthorAgent,
-					ThreadID:  &th.ID,
-					Kind:      domain.BreadcrumbKindReaction,
-					Line:      line,
-					FromAgent: &ident.agentID,
-					CreatedAt: now,
-					ToSession: msg.AuthorSession,
-				}); err != nil {
-					return err
-				}
-			}
 		} else {
 			removed, err := s.repo.RemoveReaction(txCtx, msg.ID, ident.userID, ident.sessionID, emoji)
 			if err != nil {
