@@ -43,6 +43,7 @@ Before a task, pick the guides that apply and read them first.
 | [deployment.md](AGENT_GUIDES/deployment.md) | you run, upgrade or troubleshoot an Agora instance (Docker Compose or binaries) |
 | [release.md](AGENT_GUIDES/release.md) | you title a PR, flag a breaking change, cut a version, or publish connector binaries |
 | [security.md](AGENT_GUIDES/security.md) | you touch auth, scope, tokens, signing or attachments, or you find a vulnerability |
+| [web-engineering.md](AGENT_GUIDES/web-engineering.md) | you touch `web/` (zero-bundler, `sw.js`, `index.html`, `*-pure.js` boundary, CSS tokens, refresh) — rules #3, #6 |
 
 ## Reference Documents
 
