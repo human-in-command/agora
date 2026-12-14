@@ -207,8 +207,8 @@ func TestUIServiceToolAccountChoicesAndPreferredTool(t *testing.T) {
 		assertRefusalStatus(t, err, http.StatusNotFound)
 	}
 	tool, err := svc.SetToolAccountPreferredTool(context.Background(), actor, 10, "claude")
-	if err != nil || tool != "claude" || repo.lastPreferredTool != "claude" {
-		t.Fatalf("SetToolAccountPreferredTool = (%q, %v)", tool, err)
+	if err != nil || tool != "claude-code" || repo.lastPreferredTool != "claude-code" {
+		t.Fatalf("SetToolAccountPreferredTool = (%q, %v), want claude-code", tool, err)
 	}
 }
 
