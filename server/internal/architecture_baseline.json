@@ -77,7 +77,6 @@
     "server/internal/adapters/httpapi/block_panels.go": 4,
     "server/internal/adapters/httpapi/block_versioning.go": 1,
     "server/internal/adapters/httpapi/data_marks.go": 2,
-    "server/internal/adapters/httpapi/documents_ui_parity.go": 8,
     "server/internal/adapters/httpapi/events_parity.go": 0,
     "server/internal/adapters/httpapi/for_you_context.go": 0,
     "server/internal/adapters/httpapi/for_you_join_requests.go": 1,
@@ -138,7 +137,7 @@
     "server/internal/adapters/httpapi/ui_overview_sharing.go": 4,
     "server/internal/adapters/httpapi/ui_parity.go": 34
   },
-  "httpapi_sql_total": 380,
+  "httpapi_sql_total": 372,
   "large_files": {
     "connector/cmd/agora/connector.go": 1002,
     "connector/cmd/agora/main.go": 686,
@@ -168,7 +167,6 @@
     "server/cmd/agora-migrate/migrator.go": 800,
     "server/cmd/agora-migrate/schema.go": 1753,
     "server/cmd/agora-server/main.go": 657,
-    "server/internal/adapters/httpapi/documents_ui_parity.go": 1215,
     "server/internal/adapters/httpapi/events_parity.go": 1240,
     "server/internal/adapters/httpapi/handlers.go": 1573,
     "server/internal/adapters/httpapi/handlers_content.go": 8234,
@@ -219,7 +217,6 @@
     "server/internal/domain/zdr.go": 601
   },
   "legacy_parity_files": [
-    "server/internal/adapters/httpapi/documents_ui_parity.go",
     "server/internal/adapters/httpapi/events_parity.go",
     "server/internal/adapters/httpapi/handlers_parity_gaps.go",
     "server/internal/adapters/httpapi/thread_parity.go",
