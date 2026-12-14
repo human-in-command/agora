@@ -468,7 +468,6 @@ const FROZEN_JS_OVER_CAP = {
   'session-actions.js': 789,
   'sessions-pure.js': 607,
   'sketch.js': 783,
-  'thread.js': 2600,
   'usage-pure.js': 779,
   'usage.js': 703,
   'viewer.js': 766,
