@@ -120,7 +120,7 @@ test('the new scroll and arbitration keys exist in both catalogs', () => {
   }
   assert.equal(DICT.fr['abonnements.arb_auto'], 'Auto');
   assert.equal(DICT.en['abonnements.arb_suspended'], 'Suspended');
-  assert.match(DICT.fr['abonnements.arb_aria'], /\{compte\}/);
+  assert.match(DICT.fr['abonnements.arb_aria'], /\{account\}/);
 });
 
 test('the two dedicated stylesheets are linked and speak only in tokens', () => {
@@ -146,6 +146,11 @@ test('sessions: Sort/View toggles ride in the top bar, state chips lead the list
   const src = read('js/sessions.js');
   assert.match(src, /inOpen \? \[h\('div', \{ class: 'ss-layout' \}/);
   assert.match(src, /lead: counts && openView === 'liste' \? choiceChips\(STATES/);
+  // Tabs and Sort/View toggles share one .ss-controls row (Bar 1 stays compact), and
+  // returning to the columns view releases a state filter chosen from the list view.
+  assert.match(src, /h\('div', \{ class: 'ss-controls' \}, choiceChips\(\[/);
+  assert.match(src, /\(v\) => \{ openView = v; if \(v === 'colonnes'\) oneColumn = ''; writeStore\(VIEW_STORE, v\); render\(\); \}/);
+  assert.match(read('css/sessions.css'), /\.ss-controls \{[^}]*justify-content: space-between/);
 });
 
 test('ribbon: the strip is wrapped, its buttons and fade marks follow the real overflow', () => {
@@ -157,7 +162,8 @@ test('ribbon: the strip is wrapped, its buttons and fade marks follow the real o
   assert.match(plans, /wrap\.dataset\.overflowLeft = String\(s\.canScrollLeft\)/);
   assert.match(plans, /wrap\.dataset\.overflowRight = String\(s\.canScrollRight\)/);
   assert.match(plans, /addEventListener\('scroll', \(\) => syncRibbonOverflow\(wrap, track, btnL, btnR\)/);
-  assert.match(plans, /tp\('forfaits\.scroll_left_aria'\)/);
+  assert.match(plans, /'forfaits\.scroll_left_aria'/);
+  assert.match(plans, /'forfaits\.scroll_right_aria'/);
   const css = read('css/plans-ribbon.css');
   assert.match(css, /\.pl-track-wrap\[data-overflow-left="true"\]/);
   assert.match(css, /\.pl-track-wrap\[data-overflow-right="true"\]/);

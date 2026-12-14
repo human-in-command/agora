@@ -20,6 +20,15 @@
   align-items: center;
 }
 
+#view-sessions .ss-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 10px 16px;
+}
+
 #view-sessions .ss-sort {
   margin-top: 2px;
   min-height: 20px;

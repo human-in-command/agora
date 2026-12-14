@@ -305,7 +305,7 @@ function render() {
         title: tp('ss.new_thread_tip'),
         onclick: () => openNewThread({ machineInitiale: (filters.machine || []).length === 1 ? filters.machine[0] : '' }),
       })),
-    choiceChips([
+    h('div', { class: 'ss-controls' }, choiceChips([
       ['ouvertes', tp('ss.tab_open'), String(openOnes.length)],
       ['hibernees', tp('wh.tab'), String(hibernatedOnes.length)],
       ['terminees', tp('ss.tab_ended'), String(endedOnes.length)],
@@ -315,10 +315,9 @@ function render() {
       pruneTabFilters(v === 'hibernees' ? groups.hibernated : v === 'terminees' ? groups.ended : groups.open);
       render();
     }, tp('ss.tab_aria')),
-    // Bar 1 also carries the Sort/View toggles (open sessions only), above the filters.
     ...(inOpen ? [h('div', { class: 'ss-layout' },
       choiceChips(SORTS.map(([id, k]) => [id, tp(k)]), sortBy, (id) => { sortBy = id; writeStore(SORT_STORE, id); render(); }, tp('ss.sort_aria')),
-      choiceChips(VIEWS.map(([id, k]) => [id, tp(k)]), openView, (v) => { openView = v; writeStore(VIEW_STORE, v); render(); }, tp('ss.view_aria')))] : []),
+      choiceChips(VIEWS.map(([id, k]) => [id, tp(k)]), openView, (v) => { openView = v; if (v === 'colonnes') oneColumn = ''; writeStore(VIEW_STORE, v); render(); }, tp('ss.view_aria')))] : [])),
   ]);
 
   const counts = inOpen ? filedCounts(file(filtered)) : null;

@@ -127,7 +127,7 @@ function attachment(c, all) {
  */
 function arbitrationSelector(c, msg) {
   const mode = accountArbitrationMode(c);
-  const compte = c.label || c.provider_label || c.provider || '';
+  const accountLabel = c.label || c.provider_label || c.provider || '';
   const pathFor = (kind) => (kind === 'suspended' ? `/api/v3/ui/tool-accounts/${c.id}/suspended`
     : kind === 'manual_only' ? `/api/v3/ui/tool-accounts/${c.id}/manual-only`
       : `/api/v3/ui/tool-accounts/${c.id}/auto-pick`);
@@ -146,7 +146,7 @@ function arbitrationSelector(c, msg) {
     return b;
   });
   return h('div', { class: 'sp-arb' },
-    h('div', { class: 'sp-seg', role: 'group', 'aria-label': tp('abonnements.arb_aria', { compte }) }, buttons));
+    h('div', { class: 'sp-seg', role: 'group', 'aria-label': tp('abonnements.arb_aria', { account: accountLabel }) }, buttons));
 }
 
 /** Selector for the preferred CLI tool bound to a subscription card; surfaces 409 conflicts. */
