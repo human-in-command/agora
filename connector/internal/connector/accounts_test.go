@@ -1,11 +1,13 @@
 package connector
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
+	"agora/shared/apiv3"
 )
 
 // fakeReader: a provider that counts its quota readings.
@@ -210,6 +212,134 @@ func TestAccountsBillingTier(t *testing.T) {
 			got := pyjson.Str(items[0].Get("billing_tier"))
 			if got != tc.wantTier {
 				t.Fatalf("billing_tier = %q, want %q (item=%s)", got, tc.wantTier, pyjson.Dumps(items[0], -1))
+			}
+		})
+	}
+}
+
+type unmeasuredProvider struct{ name string }
+
+func (u *unmeasuredProvider) Name() string  { return u.name }
+func (u *unmeasuredProvider) Label() string { return u.name }
+func (u *unmeasuredProvider) MachineAccounts() ([]contract.LocalAccount, error) {
+	return []contract.LocalAccount{{Provider: u.name, Label: u.name, Type: "subscription"}}, nil
+}
+func (u *unmeasuredProvider) Identifier(contract.LocalAccount) string { return u.name + ":acct:1" }
+
+type codedConditionProvider struct {
+	name     string
+	cond     string
+	condCode apiv3.QuotaReadCode
+	quotaErr error
+}
+
+func (p *codedConditionProvider) Name() string  { return p.name }
+func (p *codedConditionProvider) Label() string { return p.name }
+func (p *codedConditionProvider) MachineAccounts() ([]contract.LocalAccount, error) {
+	return []contract.LocalAccount{{Provider: p.name, Label: p.name, Type: "subscription"}}, nil
+}
+func (p *codedConditionProvider) Identifier(contract.LocalAccount) string { return p.name + ":acct:1" }
+func (p *codedConditionProvider) ReadQuotas(contract.LocalAccount) (*contract.Quotas, error) {
+	if p.quotaErr != nil {
+		return nil, p.quotaErr
+	}
+	return &contract.Quotas{Windows: []contract.Window{{Window: "5h", Utilization: 10}}}, nil
+}
+func (p *codedConditionProvider) ReadQuotasCondition(contract.LocalAccount) string { return p.cond }
+func (p *codedConditionProvider) ReadQuotasConditionCode(contract.LocalAccount) apiv3.QuotaReadCode {
+	return p.condCode
+}
+
+func TestAccountsQuotaReadCodes(t *testing.T) {
+	cases := []struct {
+		name            string
+		provider        contract.Provider
+		wantErrCode     any
+		wantMissingCode string
+	}{
+		{
+			name:            "xai unmeasured",
+			provider:        &unmeasuredProvider{name: "xai"},
+			wantErrCode:     string(apiv3.QuotaReadUnmeasured),
+			wantMissingCode: string(apiv3.QuotaReadUnmeasured),
+		},
+		{
+			name: "opencode zen no_endpoint",
+			provider: &codedConditionProvider{
+				name:     "opencode",
+				cond:     "OpenCode Zen Free does not expose a quota endpoint (optional quota_url not configured)",
+				condCode: apiv3.QuotaReadNoEndpoint,
+			},
+			wantErrCode:     string(apiv3.QuotaReadNoEndpoint),
+			wantMissingCode: string(apiv3.QuotaReadNoEndpoint),
+		},
+		{
+			name: "codex no_recent_rate_limit",
+			provider: &codedConditionProvider{
+				name:     "openai",
+				cond:     "no recent Codex session rate limit reported",
+				condCode: apiv3.QuotaReadNoRecentRateLimit,
+			},
+			wantErrCode:     string(apiv3.QuotaReadNoRecentRateLimit),
+			wantMissingCode: string(apiv3.QuotaReadNoRecentRateLimit),
+		},
+		{
+			name: "429 rate_limited",
+			provider: &codedConditionProvider{
+				name:     "anthropic",
+				quotaErr: &contract.Failure{Reason: "rate limit (429)", Code: apiv3.QuotaReadRateLimited},
+			},
+			wantErrCode: string(apiv3.QuotaReadRateLimited),
+		},
+		{
+			name: "401 auth_failed",
+			provider: &codedConditionProvider{
+				name:     "anthropic",
+				quotaErr: &contract.Failure{Reason: "credentials refused (401)", Code: apiv3.QuotaReadAuthFailed},
+			},
+			wantErrCode: string(apiv3.QuotaReadAuthFailed),
+		},
+		{
+			name: "503 read_failed",
+			provider: &codedConditionProvider{
+				name:     "anthropic",
+				quotaErr: &contract.Failure{Reason: "unavailable (503)", Code: apiv3.QuotaReadReadFailed},
+			},
+			wantErrCode: string(apiv3.QuotaReadReadFailed),
+		},
+		{
+			name: "plain error defaults to read_failed",
+			provider: &codedConditionProvider{
+				name:     "google",
+				quotaErr: errors.New("network timeout"),
+			},
+			wantErrCode: string(apiv3.QuotaReadReadFailed),
+		},
+		{
+			name:        "clean read emits nil error_code",
+			provider:    &codedConditionProvider{name: "anthropic"},
+			wantErrCode: nil,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &Connector{QuotasS: 600, Providers: []contract.Provider{tc.provider}}
+			items, _, _ := c.itemsAndKeys(true, false)
+			if len(items) != 1 {
+				t.Fatalf("got %d items, want 1", len(items))
+			}
+			gotErrCode := items[0].Get("error_code")
+			if gotErrCode != tc.wantErrCode {
+				t.Fatalf("error_code = %#v, want %#v", gotErrCode, tc.wantErrCode)
+			}
+			if tc.wantMissingCode != "" {
+				mc := pyjson.Obj(items[0].Get("missing_codes"))
+				if mc == nil || mc.Get(CapQuota) != tc.wantMissingCode {
+					t.Fatalf("missing_codes = %#v, want %s=%q", items[0].Get("missing_codes"), CapQuota, tc.wantMissingCode)
+				}
+			} else if items[0].Has("missing_codes") {
+				t.Fatalf("unexpected missing_codes: %#v", items[0].Get("missing_codes"))
 			}
 		})
 	}

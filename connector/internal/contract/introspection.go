@@ -5,6 +5,8 @@ package contract
 import (
 	"fmt"
 	"strings"
+
+	"agora/shared/apiv3"
 )
 
 // Levels and scopes (v2/capacites.yaml).
@@ -134,7 +136,11 @@ func CapabilitiesOf(a any, level, scope string, ctx any) map[string]State {
 			if more := why[c.ID]; more != "" {
 				reason += " : " + more
 			}
-			out[c.ID] = No{reason}
+			no := No{Reason: reason}
+			if c.ID == "agora/account.quota.read" {
+				no.Code = apiv3.QuotaReadUnmeasured
+			}
+			out[c.ID] = no
 			continue
 		}
 		r := ""
@@ -144,7 +150,16 @@ func CapabilitiesOf(a any, level, scope string, ctx any) map[string]State {
 			r = condition(c, a, ctx, meth)
 		}
 		if r != "" {
-			out[c.ID] = No{Truncate(strings.Join(strings.Fields(r), " "), MaxReason)}
+			no := No{Reason: Truncate(strings.Join(strings.Fields(r), " "), MaxReason)}
+			if c.ID == "agora/account.quota.read" {
+				if coded, ok := a.(ReadsQuotasWithCode); ok {
+					no.Code = quotaConditionCode(coded, account(ctx))
+				}
+				if no.Code == "" {
+					no.Code = apiv3.QuotaReadReadFailed
+				}
+			}
+			out[c.ID] = no
 			continue
 		}
 		m, ok := means[c.ID]
@@ -170,6 +185,15 @@ func condition(c Capability, a, ctx any, meth string) (r string) {
 		}
 	}()
 	return c.Condition(a, ctx)
+}
+
+func quotaConditionCode(a ReadsQuotasWithCode, acc LocalAccount) (code apiv3.QuotaReadCode) {
+	defer func() {
+		if recover() != nil {
+			code = apiv3.QuotaReadReadFailed
+		}
+	}()
+	return apiv3.NormalizeQuotaReadCode(string(a.ReadQuotasConditionCode(acc)))
 }
 
 // MultipleSessionsPerProcess: optional, one process of the tool carries

@@ -11,6 +11,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/words"
+	"agora/shared/apiv3"
 )
 
 // AccountKey: the stable identifier of the account at its provider; "" if it
@@ -96,15 +97,22 @@ func (c *Connector) itemsAndKeys(read, probe bool) (out []*pyjson.Object, keys [
 		item := pyjson.O("provider", x.f.Name(), "provider_label", x.f.Label(), "label", x.c.Label,
 			"type", x.c.Type, "tools", toolList, "identifier", textOrNone(x.f.Identifier(x.c)),
 			"state", words.Wire(words.Inventory, currentState),
-			"contract", contract.CONTRACT, "present", p, "missing", a, "quotas", []any{}, "plan", nil, "error", nil)
+			"contract", contract.CONTRACT, "present", p, "missing", a, "quotas", []any{}, "plan", nil, "error", nil, "error_code", nil)
 		if tier := resolveBillingTier(x.c, ""); tier != "" {
 			item.Set("billing_tier", tier)
 		}
 		q := states[CapQuota]
 		if n, ok := q.(contract.No); ok {
 			item.Set("error", contract.Truncate(n.Reason, 300))
+			code := apiv3.NormalizeQuotaReadCode(string(n.Code))
+			if code == "" {
+				code = apiv3.QuotaReadUnmeasured
+			}
+			item.Set("error_code", string(code))
+			item.Set("missing_codes", pyjson.O(CapQuota, string(code)))
 		} else if _, ok := q.(contract.Yes); !ok {
-			item.Set("error", "quotas non lisibles")
+			item.Set("error", "quotas unreadable")
+			item.Set("error_code", string(apiv3.QuotaReadUnmeasured))
 		} else if read && (probe || key != "" && c.postpone(key, time.Now())) {
 			// another machine (or this one) read it less than 15 min ago (30
 			// for Anthropic), or a 429 makes all machines wait.
@@ -119,8 +127,14 @@ func (c *Connector) itemsAndKeys(read, probe bool) (out []*pyjson.Object, keys [
 			switch {
 			case errors.As(err, &e):
 				item.Set("error", contract.Truncate(e.Reason, 300))
+				code := apiv3.NormalizeQuotaReadCode(string(e.Code))
+				if code == "" {
+					code = apiv3.QuotaReadReadFailed
+				}
+				item.Set("error_code", string(code))
 			case err != nil:
 				item.Set("error", "unreadable ("+err.Error()+")")
+				item.Set("error_code", string(apiv3.QuotaReadReadFailed))
 			default:
 				fen := []any{}
 				for _, f := range read.Windows {

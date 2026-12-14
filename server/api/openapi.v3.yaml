@@ -13744,6 +13744,11 @@ components:
             type: string
           type: object
           title: Missing
+        missing_codes:
+          additionalProperties:
+            $ref: '#/components/schemas/QuotaReadCode'
+          type: object
+          title: Missing Codes
         plan:
           anyOf:
           - type: string
@@ -13771,6 +13776,11 @@ components:
             maxLength: 300
           - type: 'null'
           title: Error
+        error_code:
+          anyOf:
+          - $ref: '#/components/schemas/QuotaReadCode'
+          - type: 'null'
+          title: Error Code
         deferred:
           type: boolean
           title: Deferred
@@ -21276,6 +21286,29 @@ components:
           type: array
           items:
             type: object
+            properties:
+              machine:
+                type: string
+              tools:
+                type: array
+                items:
+                  type: string
+              seen_at:
+                anyOf:
+                - type: string
+                - type: 'null'
+              error:
+                anyOf:
+                - type: string
+                - type: 'null'
+              error_code:
+                anyOf:
+                - $ref: '#/components/schemas/QuotaReadCode'
+                - type: 'null'
+              state:
+                type: string
+              attached:
+                type: boolean
         main: {}
         manual_only: {}
         plan: {}
@@ -21284,6 +21317,10 @@ components:
         quota_readable:
           type: object
           properties:
+            code:
+              anyOf:
+              - $ref: '#/components/schemas/QuotaReadCode'
+              - type: 'null'
             reason:
               type: object
             state:
@@ -21298,6 +21335,16 @@ components:
           enum:
           - api
           - subscription
+    QuotaReadCode:
+      type: string
+      enum:
+      - unmeasured
+      - no_endpoint
+      - no_recent_rate_limit
+      - no_machine
+      - rate_limited
+      - auth_failed
+      - read_failed
     ToolGapPayload:
       type: object
       properties:

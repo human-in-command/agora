@@ -2353,11 +2353,13 @@ type ConnectorToolAccountInput struct {
 	Plan          string
 	Reliability   string
 	Error         string
+	ErrorCode     string
 	Deferred      bool
 	Request       bool
 	Contract      any
 	Present       map[string]any
 	Missing       map[string]any
+	MissingCodes  map[string]string
 	Quotas        []ConnectorToolAccountQuotaInput
 }
 
@@ -2458,7 +2460,7 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 		var acc domain.ToolAccount
 		var savedQuotas []domain.QuotaWindow
 		var backoff *quotaBackoffState
-		err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 			var txErr error
 			acc, txErr = s.repo.UpsertToolAccount(txCtx, domain.ToolAccount{
 				OwnerUserID: actor.UserID,
@@ -2507,10 +2509,12 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 				Tools:         it.Tools,
 				State:         it.State,
 				Error:         errMsg,
+				ErrorCode:     it.ErrorCode,
 				Deferred:      it.Deferred,
 				Contract:      it.Contract,
 				Present:       it.Present,
 				Missing:       it.Missing,
+				MissingCodes:  it.MissingCodes,
 			}, now)
 
 			backoff = readQuotaBackoff(updatedCaps)
@@ -2531,12 +2535,8 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 				Capabilities: updatedCaps,
 				Key:          key,
 			})
-			if txErr != nil {
-				return txErr
-			}
-			return nil
-		})
-		if err != nil {
+			return txErr
+		}); err != nil {
 			return nil, err
 		}
 

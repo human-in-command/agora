@@ -591,8 +591,8 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 		t.Fatalf("expected host-a seen_at to be set, got %v", hmA["seen_at"])
 	}
 	qr := xaiAcc["quota_readable"].(map[string]any)
-	if qr["state"] != "no" || qr["reason"] != "not supported" {
-		t.Fatalf("xai quota_readable = %v, want state=no reason='not supported'", qr)
+	if qr["state"] != "no" || qr["reason"] != "not supported" || qr["code"] != "unmeasured" {
+		t.Fatalf("xai quota_readable = %v, want state=no code=unmeasured reason='not supported'", qr)
 	}
 	decl := xaiAcc["declaration"].(map[string]any)
 	for _, forbidden := range []string{"machines", "postes", "backoff", "recul", "identifier", "identifiant"} {
@@ -689,5 +689,166 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 	}
 	if _, leaked := decl["machines"]; leaked {
 		t.Fatalf("declaration leaked machines: %v", decl)
+	}
+}
+
+func TestQuotaReadableStructuredCodesParity(t *testing.T) {
+	pool := startParityPG(t)
+	ctx := context.Background()
+	clk := &quotasTestClock{now: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	txMgr := postgres.NewTxManager(pool)
+	authRepo := postgres.NewAuthRepo(pool)
+	machineRepo := postgres.NewMachineRepo(pool)
+	sessionRepo := postgres.NewSessionRepo(pool)
+	gatewayRepo := postgres.NewGatewayRepo(pool)
+	msgRepo := postgres.NewMessagingRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	contentRepo := postgres.NewContentRepo(pool)
+	uiRepo := postgres.NewUIRepo(pool)
+	ephemeral := postgres.NewEphemeralStore(pool, clk)
+	objStore := s3.NewMemoryObjectStore()
+	secretKeys, err := domain.NewEphemeralSecretKeyRing("v1")
+	if err != nil {
+		t.Fatalf("secret key ring: %v", err)
+	}
+	authSvc := app.NewAuthService(txMgr, authRepo, machineRepo, sessionRepo, gatewayRepo, clk)
+	enrollSvc := app.NewEnrollmentService(txMgr, authRepo, machineRepo, clk)
+	machineSvc := app.NewMachineService(machineRepo)
+	sessionSvc := app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, "test")
+	msgSvc := app.NewMessagingService(txMgr, msgRepo, authRepo, nil, clk)
+	orchSvc := app.NewOrchestrationService(txMgr, orchRepo, machineRepo, sessionRepo, msgSvc, nil, clk)
+	orchSvc.SetEphemeralStore(ephemeral)
+	contentSvc := app.NewContentService(txMgr, contentRepo, objStore, clk, secretKeys)
+	uiSvc := app.NewUIService(uiRepo, clk, "test")
+	router := httpapi.NewRouter(httpapi.Dependencies{
+		Version: "test", Auth: authSvc, Enrollment: enrollSvc, Machines: machineSvc,
+		Sessions: sessionSvc, Messaging: msgSvc, Orchestration: orchSvc, Content: contentSvc,
+		UI: uiSvc, DB: pool, Clock: clk, Logger: logger,
+	})
+
+	u1, err := authRepo.CreateUser(ctx, domain.User{Login: "qr_owner", Email: "qr@example.com", DisplayName: "QR Owner"})
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	m1, err := machineRepo.CreateMachine(ctx, domain.Machine{OwnerUserID: u1.ID, Name: "host-qr"})
+	if err != nil {
+		t.Fatalf("create machine: %v", err)
+	}
+	machTok := "tok-host-qr-secret"
+	if _, err := machineRepo.CreateMachineToken(ctx, domain.MachineToken{MachineID: m1.ID, TokenHash: app.SHA256Hex(machTok)}); err != nil {
+		t.Fatalf("create machine token: %v", err)
+	}
+	uiTok := "ui-session-qr-token"
+	if err := authRepo.CreateUISession(ctx, domain.UISession{UserID: u1.ID, TokenHash: app.SHA256Hex(uiTok), ExpiresAt: clk.Now().Add(24 * time.Hour)}); err != nil {
+		t.Fatalf("create ui session: %v", err)
+	}
+
+	doJSON := func(method, path string, body any, headers map[string]string, cookie string) (*httptest.ResponseRecorder, map[string]any) {
+		t.Helper()
+		var buf bytes.Buffer
+		if body != nil {
+			_ = json.NewEncoder(&buf).Encode(body)
+		}
+		req := httptest.NewRequest(method, path, &buf)
+		req.RemoteAddr = "127.0.0.1:1234"
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+			req.Header.Set("X-Agora-Interface", "1")
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		var out map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec, out
+	}
+
+	// Push xAI (unmeasured) and OpenAI Codex (no_recent_rate_limit).
+	rec, _ := doJSON(http.MethodPut, "/api/v3/connector/tool-accounts", map[string]any{
+		"tool_accounts": []map[string]any{
+			{
+				"provider": "xai", "label": "xAI", "type": "subscription", "identifier": "xai:user:qr1",
+				"state": "confirmed", "present": map[string]any{},
+				"missing":       map[string]any{"agora/account.quota.read": "adapter xai does not implement lire_quotas()"},
+				"missing_codes": map[string]string{"agora/account.quota.read": "unmeasured"},
+				"error":         "adapter xai does not implement lire_quotas()",
+				"error_code":    "unmeasured",
+			},
+			{
+				"provider": "openai", "label": "Codex", "type": "subscription", "identifier": "openai:user:qr1",
+				"state": "confirmed", "present": map[string]any{},
+				"missing":       map[string]any{"agora/account.quota.read": "no recent Codex session rate limit reported"},
+				"missing_codes": map[string]string{"agora/account.quota.read": "no_recent_rate_limit"},
+				"error":         "no recent Codex session rate limit reported",
+				"error_code":    "no_recent_rate_limit",
+			},
+		},
+	}, map[string]string{"X-Agora-Token": machTok}, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT tool-accounts status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Seed a fresh observed 100% 429 window on xAI AND an unmeasured orphan account (no_machine).
+	var xaiID int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM tool_accounts WHERE owner_user_id = $1 AND provider = 'xai'`, u1.ID).Scan(&xaiID); err != nil {
+		t.Fatalf("select xai id: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO quotas (tool_account_id, scope, window_name, utilization, measured_at, source, reliability, machine)
+		VALUES ($1, '', '429', 100, $2, 'turn_refusal', 'observed', 'host-qr')
+	`, xaiID, clk.Now().Add(-2*time.Minute)); err != nil {
+		t.Fatalf("insert observed xai 429 window: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key, capabilities)
+		VALUES ($1, 'anthropic', 'Orphan', 'subscription', 'anthropic:orphan:1', '{}'::jsonb)
+	`, u1.ID); err != nil {
+		t.Fatalf("insert orphan account: %v", err)
+	}
+
+	findAcc := func(body map[string]any, prov string) map[string]any {
+		for _, raw := range body["tool_accounts"].([]any) {
+			m := raw.(map[string]any)
+			if m["provider"] == prov {
+				return m
+			}
+		}
+		return nil
+	}
+
+	for _, ep := range []string{"/api/v3/ui/quotas", "/api/v3/machines"} {
+		rec, body := doJSON(http.MethodGet, ep, nil, nil, uiTok)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status=%d body=%s", ep, rec.Code, rec.Body.String())
+		}
+		xaiAcc := findAcc(body, "xai")
+		qr := xaiAcc["quota_readable"].(map[string]any)
+		if qr["state"] != "no" || qr["code"] != "unmeasured" {
+			t.Fatalf("%s xai quota_readable = %v, want state=no code=unmeasured", ep, qr)
+		}
+		if mErrCode := xaiAcc["machines"].([]any)[0].(map[string]any)["error_code"]; mErrCode != "unmeasured" {
+			t.Fatalf("%s xai machines[0].error_code = %v, want unmeasured", ep, mErrCode)
+		}
+
+		codexAcc := findAcc(body, "openai")
+		cqr := codexAcc["quota_readable"].(map[string]any)
+		if cqr["state"] != "no" || cqr["code"] != "no_recent_rate_limit" {
+			t.Fatalf("%s codex quota_readable = %v, want state=no code=no_recent_rate_limit", ep, cqr)
+		}
+		if mErrCode := codexAcc["machines"].([]any)[0].(map[string]any)["error_code"]; mErrCode != "no_recent_rate_limit" {
+			t.Fatalf("%s codex machines[0].error_code = %v, want no_recent_rate_limit", ep, mErrCode)
+		}
+
+		orphanAcc := findAcc(body, "anthropic")
+		oqr := orphanAcc["quota_readable"].(map[string]any)
+		if oqr["state"] != "no" || oqr["code"] != "no_machine" {
+			t.Fatalf("%s orphan quota_readable = %v, want state=no code=no_machine", ep, oqr)
+		}
 	}
 }

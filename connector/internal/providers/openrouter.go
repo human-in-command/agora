@@ -29,6 +29,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
+	"agora/shared/apiv3"
 )
 
 const (
@@ -159,6 +160,13 @@ func (o *OpenRouter) ReadQuotasCondition(contract.LocalAccount) string {
 	return ""
 }
 
+func (o *OpenRouter) ReadQuotasConditionCode(c contract.LocalAccount) apiv3.QuotaReadCode {
+	if o.ReadQuotasCondition(c) != "" {
+		return apiv3.QuotaReadAuthFailed
+	}
+	return ""
+}
+
 // ReadQuotas: the last reading, run again after five minutes.
 func (o *OpenRouter) ReadQuotas(contract.LocalAccount) (*contract.Quotas, error) {
 	o.mu.Lock()
@@ -185,13 +193,13 @@ func (o *OpenRouter) ReadQuotas(contract.LocalAccount) (*contract.Quotas, error)
 func fetchOpenRouterKey(key string) ([]byte, error) {
 	req, err := http.NewRequest(http.MethodGet, OpenRouterKeyInfo, nil)
 	if err != nil {
-		return nil, errors.New("OpenRouter request failed")
+		return nil, &contract.Failure{Reason: "OpenRouter request failed", Code: apiv3.QuotaReadReadFailed}
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	c := &http.Client{Timeout: 20 * time.Second}
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, errors.New("OpenRouter unreachable")
+		return nil, &contract.Failure{Reason: "OpenRouter unreachable", Code: apiv3.QuotaReadReadFailed}
 	}
 	defer resp.Body.Close()
 	var b []byte
@@ -203,8 +211,14 @@ func fetchOpenRouterKey(key string) ([]byte, error) {
 			break
 		}
 	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return nil, &contract.Failure{Reason: fmt.Sprintf("OpenRouter /api/v1/key : HTTP %d", resp.StatusCode), Code: apiv3.QuotaReadAuthFailed}
+	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, &contract.Failure{Reason: fmt.Sprintf("OpenRouter /api/v1/key : HTTP %d", resp.StatusCode), Code: apiv3.QuotaReadRateLimited}
+	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("OpenRouter /api/v1/key : HTTP %d", resp.StatusCode)
+		return nil, &contract.Failure{Reason: fmt.Sprintf("OpenRouter /api/v1/key : HTTP %d", resp.StatusCode), Code: apiv3.QuotaReadReadFailed}
 	}
 	return b, nil
 }

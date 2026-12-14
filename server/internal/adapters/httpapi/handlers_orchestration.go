@@ -380,22 +380,24 @@ func (rt *Router) handleConnectorToolAccounts(w http.ResponseWriter, r *http.Req
 	}
 	var body struct {
 		ToolAccounts []struct {
-			Provider      string         `json:"provider"`
-			ProviderLabel string         `json:"provider_label"`
-			Label         string         `json:"label"`
-			Type          string         `json:"type"`
-			BillingTier   string         `json:"billing_tier"`
-			Tools         []string       `json:"tools"`
-			Identifier    string         `json:"identifier"`
-			State         string         `json:"state"`
-			Plan          string         `json:"plan"`
-			Reliability   string         `json:"reliability"`
-			Error         string         `json:"error"`
-			Deferred      bool           `json:"deferred"`
-			Request       bool           `json:"request"`
-			Contract      any            `json:"contract"`
-			Present       map[string]any `json:"present"`
-			Missing       map[string]any `json:"missing"`
+			Provider      string            `json:"provider"`
+			ProviderLabel string            `json:"provider_label"`
+			Label         string            `json:"label"`
+			Type          string            `json:"type"`
+			BillingTier   string            `json:"billing_tier"`
+			Tools         []string          `json:"tools"`
+			Identifier    string            `json:"identifier"`
+			State         string            `json:"state"`
+			Plan          string            `json:"plan"`
+			Reliability   string            `json:"reliability"`
+			Error         string            `json:"error"`
+			ErrorCode     string            `json:"error_code"`
+			Deferred      bool              `json:"deferred"`
+			Request       bool              `json:"request"`
+			Contract      any               `json:"contract"`
+			Present       map[string]any    `json:"present"`
+			Missing       map[string]any    `json:"missing"`
+			MissingCodes  map[string]string `json:"missing_codes"`
 			Quotas        []struct {
 				Scope       string   `json:"scope"`
 				Window      string   `json:"window"`
@@ -423,10 +425,7 @@ func (rt *Router) handleConnectorToolAccounts(w http.ResponseWriter, r *http.Req
 				return
 			}
 			qs = append(qs, app.ConnectorToolAccountQuotaInput{
-				Scope:       q.Scope,
-				Window:      win,
-				Utilization: q.Utilization,
-				ResetsAt:    resetsAt,
+				Scope: q.Scope, Window: win, Utilization: q.Utilization, ResetsAt: resetsAt,
 			})
 		}
 		items = append(items, app.ConnectorToolAccountInput{
@@ -441,11 +440,13 @@ func (rt *Router) handleConnectorToolAccounts(w http.ResponseWriter, r *http.Req
 			Plan:          ta.Plan,
 			Reliability:   ta.Reliability,
 			Error:         ta.Error,
+			ErrorCode:     ta.ErrorCode,
 			Deferred:      ta.Deferred,
 			Request:       ta.Request,
 			Contract:      ta.Contract,
 			Present:       ta.Present,
 			Missing:       ta.Missing,
+			MissingCodes:  ta.MissingCodes,
 			Quotas:        qs,
 		})
 	}
@@ -469,9 +470,7 @@ func (rt *Router) handleConnectorToolAccounts(w http.ResponseWriter, r *http.Req
 			"error":        nullableString(s.Error),
 		})
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"tool_accounts": resp,
-	})
+	WriteJSON(w, http.StatusOK, map[string]any{"tool_accounts": resp})
 }
 
 func (rt *Router) handleConnectorToolConnections(w http.ResponseWriter, r *http.Request) {
@@ -1201,26 +1200,26 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var body struct {
-		OriginThreadID int64   `json:"origin_thread_id"`
-		Machine        string  `json:"machine"`
-		Tool           string  `json:"tool"`
-		Model          string  `json:"model"`
-		Level          string  `json:"level"`
-		Role           string  `json:"role"`
-		Brief          string  `json:"brief"`
-		Instruction    string  `json:"instruction"`
-		Message        string  `json:"message"`
-		Repo           string  `json:"repo"`
-		Repository     string  `json:"repository"`
-		Project        string  `json:"project"`
-		CWD            string  `json:"cwd"`
-		Folder         string  `json:"folder"`
-		Reasoning      string  `json:"reasoning"`
-		Effort         string  `json:"effort"`
-		Isolation      string  `json:"isolation"`
-		Confirm        bool    `json:"confirm"`
-		DocIDs         []int64 `json:"doc_ids"`
-		DocReadOnly    bool    `json:"doc_readonly"`
+		OriginThreadID int64           `json:"origin_thread_id"`
+		Machine        string          `json:"machine"`
+		Tool           string          `json:"tool"`
+		Model          string          `json:"model"`
+		Level          string          `json:"level"`
+		Role           string          `json:"role"`
+		Brief          string          `json:"brief"`
+		Instruction    string          `json:"instruction"`
+		Message        string          `json:"message"`
+		Repo           string          `json:"repo"`
+		Repository     string          `json:"repository"`
+		Project        string          `json:"project"`
+		CWD            string          `json:"cwd"`
+		Folder         string          `json:"folder"`
+		Reasoning      string          `json:"reasoning"`
+		Effort         string          `json:"effort"`
+		Isolation      string          `json:"isolation"`
+		Confirm        bool            `json:"confirm"`
+		DocIDs         []int64         `json:"doc_ids"`
+		DocReadOnly    bool            `json:"doc_readonly"`
 		ReadOnly       bool            `json:"readonly"`
 		ApprovedBy     int64           `json:"approved_by"`
 		Because        string          `json:"because"`
@@ -1276,28 +1275,28 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	var body struct {
-		ThreadID       int64   `json:"thread_id"`
-		OriginThreadID int64   `json:"origin_thread_id"`
-		Machine        string  `json:"machine"`
-		Tool           string  `json:"tool"`
-		Model          string  `json:"model"`
-		Level          string  `json:"level"`
-		Role           string  `json:"role"`
-		Brief          string  `json:"brief"`
-		Instruction    string  `json:"instruction"`
-		Message        string  `json:"message"`
-		Repo           string  `json:"repo"`
-		Repository     string  `json:"repository"`
-		Project        string  `json:"project"`
-		CWD            string  `json:"cwd"`
-		Folder         string  `json:"folder"`
-		Reasoning      string  `json:"reasoning"`
-		Effort         string  `json:"effort"`
-		Isolation      string  `json:"isolation"`
-		Confirm        bool    `json:"confirm"`
-		DocIDs         []int64 `json:"doc_ids"`
-		DocReadOnly    bool    `json:"doc_readonly"`
-		ReadOnly       bool    `json:"readonly"`
+		ThreadID       int64           `json:"thread_id"`
+		OriginThreadID int64           `json:"origin_thread_id"`
+		Machine        string          `json:"machine"`
+		Tool           string          `json:"tool"`
+		Model          string          `json:"model"`
+		Level          string          `json:"level"`
+		Role           string          `json:"role"`
+		Brief          string          `json:"brief"`
+		Instruction    string          `json:"instruction"`
+		Message        string          `json:"message"`
+		Repo           string          `json:"repo"`
+		Repository     string          `json:"repository"`
+		Project        string          `json:"project"`
+		CWD            string          `json:"cwd"`
+		Folder         string          `json:"folder"`
+		Reasoning      string          `json:"reasoning"`
+		Effort         string          `json:"effort"`
+		Isolation      string          `json:"isolation"`
+		Confirm        bool            `json:"confirm"`
+		DocIDs         []int64         `json:"doc_ids"`
+		DocReadOnly    bool            `json:"doc_readonly"`
+		ReadOnly       bool            `json:"readonly"`
 		ApprovedBy     int64           `json:"approved_by"`
 		Because        string          `json:"because"`
 		OutputSchema   json.RawMessage `json:"output_schema"`
@@ -2704,18 +2703,18 @@ func toolAccountViewToJSON(v app.ToolAccountView) map[string]any {
 		"effective_billing_tier":   string(effectiveTier),
 		"billing_tier_override_at": nullableTime(v.Account.BillingTierOverrideAt),
 		"preferred_tool":           nullableString(v.Account.PreferredTool),
-		"key":             v.Account.Key,
-		"manual_only":     v.Account.ManualOnly,
-		"suspended":       v.Account.Suspended,
-		"auto_pick":       v.Account.AutoPick,
-		"filling":         v.Filling,
-		"saturated":       v.Saturated,
-		"active_sessions": v.ActiveSessions,
-		"idle_sessions":   v.IdleSessions,
-		"scopes":          scopes,
-		"state":           v.State,
-		"windows":         quotas,
-		"quotas":          quotas,
-		"installations":   insts,
+		"key":                      v.Account.Key,
+		"manual_only":              v.Account.ManualOnly,
+		"suspended":                v.Account.Suspended,
+		"auto_pick":                v.Account.AutoPick,
+		"filling":                  v.Filling,
+		"saturated":                v.Saturated,
+		"active_sessions":          v.ActiveSessions,
+		"idle_sessions":            v.IdleSessions,
+		"scopes":                   scopes,
+		"state":                    v.State,
+		"windows":                  quotas,
+		"quotas":                   quotas,
+		"installations":            insts,
 	}
 }
