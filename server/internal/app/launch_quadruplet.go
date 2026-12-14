@@ -289,6 +289,9 @@ func populateActionAccountParams(
 		paramsMap["tool_account_id"] = *targetAccountID
 	}
 	if resolvedAccount != nil {
+		if l := strings.TrimSpace(resolvedAccount.Label); l != "" {
+			paramsMap["account_label"] = l
+		}
 		if k := strings.TrimSpace(resolvedAccount.Key); k != "" {
 			paramsMap["account_key"] = k
 		}

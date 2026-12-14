@@ -114,11 +114,11 @@ func (r *UIRepo) ListLaunchInstallations(ctx context.Context, userID int64) ([]p
 		return out, nil
 	}
 	accRows, err := r.q(ctx).Query(ctx, `
-		SELECT ia.installation_id, ia.tool_account_id, ta.provider, COALESCE(ta.label, ''), ia.is_default, ia.models
+		SELECT ia.installation_id, ia.tool_account_id, ta.provider, COALESCE(ta.label, ''), ia.models
 		FROM installation_accounts ia
 		JOIN tool_accounts ta ON ta.id = ia.tool_account_id
 		WHERE ia.installation_id = ANY($1::bigint[])
-		ORDER BY ia.installation_id ASC, ia.is_default DESC, ia.tool_account_id ASC
+		ORDER BY ia.installation_id ASC, ia.tool_account_id ASC
 	`, instIDs)
 	if err != nil {
 		return nil, fmt.Errorf("query launch installation accounts: %w", err)
@@ -126,20 +126,34 @@ func (r *UIRepo) ListLaunchInstallations(ctx context.Context, userID int64) ([]p
 	defer accRows.Close()
 	byInst := make(map[int64][]domain.InstallationAccount, len(instIDs))
 	for accRows.Next() {
-		var instID int64
 		var ia domain.InstallationAccount
-		if err := accRows.Scan(&instID, &ia.ToolAccountID, &ia.Provider, &ia.Label, &ia.IsDefault, &ia.Models); err != nil {
+		if err := accRows.Scan(&ia.InstallationID, &ia.ToolAccountID, &ia.Provider, &ia.Label, &ia.Models); err != nil {
 			return nil, fmt.Errorf("scan launch installation account: %w", err)
 		}
-		byInst[instID] = append(byInst[instID], ia)
+		byInst[ia.InstallationID] = append(byInst[ia.InstallationID], ia)
 	}
 	if err := accRows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate launch installation accounts: %w", err)
 	}
 	for i := range out {
-		if accs := byInst[out[i].Installation.ID]; len(accs) > 0 {
-			out[i].Installation.Accounts = accs
+		accs := byInst[out[i].Installation.ID]
+		if len(accs) == 0 {
+			continue
 		}
+		defID := int64(0)
+		if out[i].Installation.ToolAccountID != nil {
+			defID = *out[i].Installation.ToolAccountID
+		}
+		ordered := make([]domain.InstallationAccount, 0, len(accs))
+		for _, ia := range accs {
+			if defID > 0 && ia.ToolAccountID == defID {
+				ia.IsDefault = true
+				ordered = append([]domain.InstallationAccount{ia}, ordered...)
+			} else {
+				ordered = append(ordered, ia)
+			}
+		}
+		out[i].Installation.Accounts = ordered
 	}
 	return out, nil
 }

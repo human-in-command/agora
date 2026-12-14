@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
@@ -54,7 +55,7 @@ func (s *UIService) GetLaunchOffersSnapshot(ctx context.Context, userID int64) (
 		if len(inst.Accounts) > 0 {
 			active := make([]domain.InstallationAccount, 0, len(inst.Accounts))
 			for _, ia := range inst.Accounts {
-				if !suspended[domain.NormalizeProviderKey(ia.Provider)] {
+				if !suspended[strings.ToLower(strings.TrimSpace(ia.Provider))] {
 					active = append(active, ia)
 				}
 			}

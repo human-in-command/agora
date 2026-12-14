@@ -149,7 +149,7 @@ func TestCreditFailoverResolvesSameProviderAccountWithMostMargin(t *testing.T) {
 	repo.creditSess[1][0].Adapter = "opencode"
 	repo.creditSess[1][0].AgentType = "opencode"
 	repo.creditSess[1][0].ToolAccountID = &primaryID
-	repo.creditSess[1][0].Model = "gpt-6.1-terra"
+	repo.creditSess[1][0].Model = "opencode/muse-ember-1.1-free"
 	repo.creditSess[1][0].CWD = "/srv/repo"
 	repo.choices = map[int64][]domain.InventoryChoice{5: nonZDRRepoChoices(5, "/srv/repo")}
 	repo.accounts[1] = []domain.ToolAccount{

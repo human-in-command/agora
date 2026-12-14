@@ -38,6 +38,9 @@ const (
 type InstallationAccount struct {
 	InstallationID int64
 	ToolAccountID  int64
+	Provider       string
+	Label          string
+	IsDefault      bool
 	Models         []byte
 	MaxSlots       *int
 	AvailableSlots *int
