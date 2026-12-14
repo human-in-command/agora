@@ -12,7 +12,7 @@
 import { tp } from './i18n-pure.js';
 import { briefLabel, sessionLevelInfo } from './model-pure.js';
 import { COGNITIVE_TIERS } from './model-selection-pure.js';
-import { COMPTES, subscriptionToolPair } from './outils.js';
+import { subscriptionToolPair } from './outils.js';
 import { canonicalAccountName } from './account-quota-pure.js';
 
 const RE_EFFORT_SUFFIX = /-(low|medium|high|xhigh|max)$/i;
@@ -74,16 +74,23 @@ function tierRankOf(tiers, provider) {
  * failing either rule are skipped, not the whole note.
  */
 function levelNote(level, nameOf, tiers) {
-  const account = subscriptionToolPair(nameOf(level.chosen.provider), level.chosen.tool);
+  const chosenId = level.chosen.tool_account_id ?? level.chosen.account_id;
+  const account = subscriptionToolPair(nameOf(level.chosen.provider, chosenId), level.chosen.tool);
   if (level.reason === 'saturated_best_quota') return tp('levels.at_wall', { nom: account });
   const candidates = level.candidates || [];
   const healthy = new Set(candidates
     .filter((c) => c.reason === 'runner_up' || c.reason === 'best_quota')
     .map((c) => c.tool_account_id ?? c.account_id ?? c.provider));
   const chosenTier = tierRankOf(tiers, level.chosen.tool_account_id ?? level.chosen.account_id ?? level.chosen.provider);
-  const blocked = candidates.find((c) => WHY[c.reason] && c.provider !== level.chosen.provider
-    && !healthy.has(c.provider) && tierRankOf(tiers, c.tool_account_id ?? c.account_id ?? c.provider) <= chosenTier);
-  return blocked ? tp(WHY[blocked.reason], { nom: account, autre: nameOf(blocked.provider) }) : account;
+  const blocked = candidates.find((c) => {
+    const id = c.tool_account_id ?? c.account_id;
+    const key = id ?? c.provider;
+    const chosenKey = chosenId ?? level.chosen.provider;
+    return WHY[c.reason] && key !== chosenKey && !healthy.has(key)
+      && tierRankOf(tiers, key) <= chosenTier;
+  });
+  return blocked ? tp(WHY[blocked.reason], { nom: account,
+    autre: nameOf(blocked.provider, blocked.tool_account_id ?? blocked.account_id) }) : account;
 }
 
 /** The name of each account served by the view: `provider → name`. */
@@ -92,7 +99,8 @@ function nameResolver(view, names) {
   const labels = new Map(accounts.map((a) => [a.provider, a.label]));
   return (provider, id) => {
     const account = accounts.find((a) => id != null && a.id === id) || accounts.find((a) => a.provider === provider);
-    return account ? canonicalAccountName(account, accounts) : accountName(provider, labels.get(provider), names);
+    return names && names.get(provider) || (account ? canonicalAccountName(account, accounts)
+      : accountName(provider, labels.get(provider), names));
   };
 }
 

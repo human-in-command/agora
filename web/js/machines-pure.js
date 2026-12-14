@@ -24,7 +24,7 @@
 
 import { tn, tp } from './i18n-pure.js';
 import { groupByScope, prevails, scopeLabel } from './plan-metering.js';
-import { filterOrphanAccounts, isLocalAccount, quotaGaugeClass } from './account-quota-pure.js';
+import { filterOrphanAccounts, isLocalAccount, quotaGaugeClass, QUOTA_RELIABILITY_KEYS } from './account-quota-pure.js';
 
 /** Groups an account's quota rows by scope, each with its localized label. */
 export function accountQuotaScopes(quotas) {
@@ -815,7 +815,6 @@ export function removedMachines(items) {
 // inventory, the reliability of a capability) and by the Subscriptions screen.
 
 /** The reliability of a measure, in words; an unknown value is shown as served. */
-import { QUOTA_RELIABILITY_KEYS } from './account-quota-pure.js';
 const RELIABILITY = QUOTA_RELIABILITY_KEYS;
 export const reliability = (f) => (RELIABILITY[f] ? tp(RELIABILITY[f]) : f);
 

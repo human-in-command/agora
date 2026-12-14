@@ -73,6 +73,14 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const HISTO_H = 28;
 const HISTO_PX = 160;
 
+const UI_ENTRY_KEYS = new WeakMap();
+const entryKey = (item) => {
+  const registered = item && UI_ENTRY_KEYS.get(item);
+  if (registered) return registered;
+  const id = item && item.cs && item.cs[0] && item.cs[0].id;
+  return id == null ? item.provider : `${item.provider}:${id}`;
+};
+
 let timer = null;
 let histLast = null;
 let actLast = null;
@@ -449,8 +457,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyIds, nowMs) {
   const fullLabel = cs.map((c) => c.label || c.provider_label || c.provider).join(' + ');
 
   return {
-    provider: `${prov}:${cs[0].id}`,
-    sourceProvider: prov,
+    provider: prov,
     name,
     plan,
     fullLabel,
@@ -717,7 +724,7 @@ function renderCard(item, expanded, onToggle) {
   const card = h('button', {
     class: `pl-card is-${item.longState}${shortAlertCls}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
     type: 'button',
-    dataset: { provider: item.provider },
+    dataset: { provider: entryKey(item) },
     title: cardTitle(item),
     'aria-haspopup': 'dialog',
     'aria-expanded': expanded ? 'true' : 'false',
@@ -794,7 +801,7 @@ function renderChip(item, expanded, onToggle) {
   return h('button', {
     class: `pl-chip is-${chipState}${item.manualOnly ? ' is-manual' : item.backup ? ' is-backup' : ''}`,
     type: 'button',
-    dataset: { provider: item.provider },
+    dataset: { provider: entryKey(item) },
     title: cardTitle(item),
     'aria-haspopup': 'dialog',
     'aria-expanded': expanded ? 'true' : 'false',
@@ -821,12 +828,12 @@ function renderSuspended(item, expanded, onToggle) {
   const cls = `${folded ? 'pl-chip' : 'pl-card'} is-suspended`;
   if (item.bare) {
     return h('span', { class: `${cls} pl-bare`, title: tp('forfaits.suspended_tip'),
-      dataset: { provider: item.provider } }, ...label);
+      dataset: { provider: entryKey(item) } }, ...label);
   }
   return h('button', {
     class: cls,
     type: 'button',
-    dataset: { provider: item.provider },
+    dataset: { provider: entryKey(item) },
     title: cardTitle(item),
     'aria-haspopup': 'dialog',
     'aria-expanded': expanded ? 'true' : 'false',
@@ -852,7 +859,7 @@ function renderLocal(item) {
       href: '/subscriptions',
       style: 'text-decoration:none',
       title: item.tip,
-      dataset: { provider: item.provider },
+      dataset: { provider: entryKey(item) },
       onclick: onClick,
     },
     h('span', { class: `pl-dot is-${item.state}`, 'aria-hidden': 'true' }),
@@ -864,7 +871,7 @@ function renderLocal(item) {
     href: '/subscriptions',
     style: 'text-decoration:none',
     title: item.tip,
-    dataset: { provider: item.provider },
+    dataset: { provider: entryKey(item) },
     onclick: onClick,
   },
   h('div', { class: 'pl-top' },
@@ -885,7 +892,7 @@ function renderUnmeasured(item) {
     class: `${folded ? 'pl-chip' : 'pl-card'} is-unmeasured`,
     href: '/subscriptions',
     title: tp('forfaits.unmeasured_tip'),
-    dataset: { provider: item.provider },
+    dataset: { provider: entryKey(item) },
     onclick: () => {
       openProvider = null;
       levelsOpen = false;
@@ -946,10 +953,11 @@ function renderRibbon(el, ordered, nowMs) {
       track.appendChild(h('div', { class: 'pl-sep', 'aria-hidden': 'true' }));
       track.appendChild(h('span', { class: 'pl-group-tag', text: tp('forfaits.manual_tag') }));
     }
-    const expanded = openProvider === item.provider;
+    const key = entryKey(item);
+    const expanded = openProvider === key;
     const onToggle = (ev) => {
       ev.stopPropagation();
-      openProvider = openProvider === item.provider ? null : item.provider;
+      openProvider = openProvider === key ? null : key;
       levelsOpen = false;
       if (lastDraw) lastDraw();
     };
@@ -1091,6 +1099,7 @@ function drawRibbon() {
   const manualOnlyIds = new Set(
     ((selLast && selLast.tool_accounts) || [])
       .filter((a) => a && a.manual_only === true)
+      .filter((a) => a.id != null)
       .map((a) => a.id),
   );
   const el = $('#forfaits');
@@ -1110,16 +1119,18 @@ function drawRibbon() {
   const nowMs = Date.now();
   // No quota window: live local readiness when local, struck-through when suspended, else
   // the sober entry of a connected account nothing measures.
-  const models = [...providers.values()]
-    .map((cs) => buildProviderModel(cs, histLast, usage, manualOnlyIds, nowMs)
+  const models = [...providers.values()].map((cs) => {
+    const item = buildProviderModel(cs, histLast, usage, manualOnlyIds, nowMs)
       || bareLocalEntry(cs, displayName(cs[0]), manualOnlyIds)
       || bareSuspendedEntry(cs, displayName(cs[0]))
-      || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyIds))
-    .filter(Boolean);
+      || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyIds);
+    if (item) UI_ENTRY_KEYS.set(item, cs[0].id == null ? cs[0].provider : `${cs[0].provider}:${cs[0].id}`);
+    return item;
+  }).filter(Boolean);
   const ordered = orderProvidersByImportance(models);
   // A provider left without a sheet (nothing measures it anymore, or it is struck through
   // without a window) closes the open one: there would be nothing to show.
-  if (openProvider && !ordered.some((m) => m.provider === openProvider && hasSheet(m))) openProvider = null;
+  if (openProvider && !ordered.some((m) => entryKey(m) === openProvider && hasSheet(m))) openProvider = null;
 
   lastDraw = () => renderRibbon(el, ordered, Date.now());
   lastDraw();

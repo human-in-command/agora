@@ -68,7 +68,7 @@ test('each level says its model, its subscription, and why that one', () => {
   const l = levelLines(VIEW, NAMES);
   assert.deepEqual(l.map((x) => x.rank), [10, 20, 30, 40, 50]);
   assert.deepEqual(l.map((x) => x.model), ['GLM 5.3', '—', 'Opus 5.5 · medium', 'Opus 5.5 · medium', 'Fable 5.2']);
-  // the account name of the ribbon, else the first word of its label
+  // the canonical ribbon name, with the supplied ribbon map taking priority
   assert.deepEqual(l.map((x) => x.note), ['GLM', 'no model available', 'Claude',
     'Claude, because Google is suspended, Advanced model', 'Claude, on your approval']);
   assert.deepEqual(l.map((x) => x.warn), [false, true, false, true, false]);

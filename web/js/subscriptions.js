@@ -18,7 +18,7 @@ import { $, ago, api, clear, errorBox, h, parse, span, tag, toolName, when } fro
 import { stamp } from './state.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
-import { quotaLevelTier, QUOTA_RELIABILITY_KEYS, QUOTA_WINDOW_KEYS } from './account-quota-pure.js';
+import { quotaLevelTier, QUOTA_WINDOW_KEYS } from './account-quota-pure.js';
 import { action } from './machines.js';
 import { accountAutoPickToggle, accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, isLocalAccount, machineState, quotaUnmeasured,
   reliability, shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
@@ -405,7 +405,7 @@ function cardAccount(c, all, view) {
   const readable = c.quota_readable && c.quota_readable.state === 'yes';
   const unmeasured = quotaUnmeasured(c);
   const local = isLocalAccount(c);
-  const typeLabel = c.type === 'local' ? tp('abonnements.type_local')
+  const typeLabel = local ? tp('abonnements.type_local')
     : c.type === 'api' ? 'API' : tp('machines.subscription');
   const machineEntry = (p, i) => [i ? ', ' : '', h('b', { text: p.machine }),
     p.tools.length ? h('span', { class: 'faint', text: ` (${p.tools.map(toolName).join(', ')})` }) : null,

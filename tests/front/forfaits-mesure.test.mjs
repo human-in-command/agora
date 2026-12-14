@@ -415,15 +415,15 @@ egal('longestQuota prefers cycle over week and jour over 5h',
 
 egal('isManualOnlyProvider detects server set and account flag',
   [
-    isManualOnlyProvider([{ provider: 'cursor', manual_only: false }], new Set(['cursor'])),
+    isManualOnlyProvider([{ id: 21, provider: 'cursor', manual_only: false }], new Set([21])),
     isManualOnlyProvider([{ provider: 'cursor', manual_only: true }], null),
-    isManualOnlyProvider([{ provider: 'anthropic', manual_only: false }], new Set(['cursor'])),
+    isManualOnlyProvider([{ id: 22, provider: 'anthropic', manual_only: false }], new Set([21])),
   ],
   [true, true, false]);
 
 const orderedThreeGroups = orderProvidersByImportance([
   { provider: 'cursor', name: 'Cursor', backup: true, manualOnly: true, tokens7d: 900_000, bindingPct: 40 },
-  { provider: 'openrouter', name: 'OpenRouter Free', backup: true, manualOnly: false, tokens7d: 50_000, bindingPct: 12 },
+  { provider: 'openrouter', name: 'OpenRouter', backup: true, manualOnly: false, tokens7d: 50_000, bindingPct: 12 },
   { provider: 'zai', name: 'GLM', backup: false, manualOnly: false, tokens7d: 20_000, bindingPct: 61 },
   { provider: 'anthropic', name: 'Claude', backup: false, manualOnly: false, tokens7d: 180_000, bindingPct: 78 },
   { provider: 'custom', name: 'Custom', backup: false, manualOnly: true, tokens7d: 500_000, bindingPct: 10 },

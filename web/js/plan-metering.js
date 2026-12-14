@@ -14,11 +14,11 @@
  * Native ES module, no build tool.
  */
 
-import { OUTILS as SHEETS, providerName } from './outils.js';
+import { OUTILS as SHEETS } from './outils.js';
 import { localizeServerText, tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatPercent } from './formats-pure.js';
 import { localAccountStatus } from './subscription-models-pure.js';
-import { canonicalAccountName, filterOrphanAccounts, QUOTA_LEVEL_THRESHOLDS } from './account-quota-pure.js';
+import { canonicalAccountName, filterOrphanAccounts, isLocalAccount, QUOTA_LEVEL_THRESHOLDS } from './account-quota-pure.js';
 
 // A measure older than 60 min is old (30 min before): same threshold as the server
 // (`services/capabilities/accounts.py`).
@@ -602,7 +602,7 @@ export function weeklyTokenTotal(tokens) {
 function accountBillingTier(c) {
   if (!c) return 'paid';
   const tier = String(c.billing_tier || '').trim().toLowerCase();
-  if (tier === 'local' || String(c.type || '').trim().toLowerCase() === 'local') return 'local';
+  if (isLocalAccount(c)) return 'local';
   if (tier === 'free') return 'free';
   if (tier === 'paid') return 'paid';
   if (FREE_PLAN_RE.test(String(c.plan || '').trim())) return 'free';
@@ -642,11 +642,11 @@ export function isBackupProvider(cs) {
  * right of the header ribbon, after backup accounts, and excluded from automatic
  * arbitration).
  */
-export function isManualOnlyProvider(cs, manualOnlyProviders = null) {
+export function isManualOnlyProvider(cs, manualOnlyIds = null) {
   if (!Array.isArray(cs) || !cs.length) return false;
   const ids = cs.map((c) => c && c.id).filter((id) => id != null);
-  if (manualOnlyProviders && typeof manualOnlyProviders.has === 'function'
-      && (ids.some((id) => manualOnlyProviders.has(id)) || manualOnlyProviders.has(cs[0].provider))) {
+  if (manualOnlyIds && typeof manualOnlyIds.has === 'function'
+      && ids.some((id) => manualOnlyIds.has(id))) {
     return true;
   }
   return cs.some((c) => c && c.manual_only === true);
@@ -688,7 +688,7 @@ const LOCAL_STATE_RANK = { ready: 0, cold: 1, busy: 2, offline: 3 };
  * occupancy (`X/Y`), placed in the `Local` billing tier rather than `unmeasured`.
  * Returns null when the provider is not local, is suspended, or already has quota windows.
  */
-export function bareLocalEntry(cs, name, manualOnlyProviders = null) {
+export function bareLocalEntry(cs, name, manualOnlyIds = null) {
   if (!Array.isArray(cs) || !cs.length || isSuspendedProvider(cs)) return null;
   if (cs.some((c) => c && (c.quotas || []).length > 0)) return null;
   if (providerBillingTier(cs) !== 'local') return null;
@@ -704,14 +704,13 @@ export function bareLocalEntry(cs, name, manualOnlyProviders = null) {
     ? `${name} — ${primary.label} (${tp('abonnements.local_slots', { used: slotsUsed, max: slotsMax })})`
     : `${name} — ${primary.label}`;
   return {
-    provider: `${cs[0].provider}:${cs[0].id}`,
-    sourceProvider: cs[0].provider,
+    provider: cs[0].provider,
     name,
     local: true,
     bare: true,
     billingTier: 'local',
     backup: isBackupProvider(cs),
-    manualOnly: isManualOnlyProvider(cs, manualOnlyProviders),
+    manualOnly: isManualOnlyProvider(cs, manualOnlyIds),
     state: LOCAL_STATE_TIER[primary.state] || 'stale',
     localState: primary.state,
     localLabel: primary.label,
@@ -731,7 +730,7 @@ export function bareLocalEntry(cs, name, manualOnlyProviders = null) {
  */
 export function bareSuspendedEntry(cs, name) {
   if (!isSuspendedProvider(cs)) return null;
-  return { provider: `${cs[0].provider}:${cs[0].id}`, sourceProvider: cs[0].provider, name, suspended: true, bare: true, tokens7d: 0, cs };
+  return { provider: cs[0].provider, name, suspended: true, bare: true, tokens7d: 0 };
 }
 
 /**
@@ -741,17 +740,16 @@ export function bareSuspendedEntry(cs, name) {
  * Returns null when the provider is suspended (the struck-through entry says it instead) or
  * when it has a quota window to show (the measured entry is drawn instead).
  */
-export function bareUnmeasuredEntry(cs, name, manualOnlyProviders) {
+export function bareUnmeasuredEntry(cs, name, manualOnlyIds) {
   if (!Array.isArray(cs) || !cs.length || isSuspendedProvider(cs)) return null;
   if (cs.some((c) => c && (c.quotas || []).length > 0)) return null;
   return {
-    provider: `${cs[0].provider}:${cs[0].id}`,
-    sourceProvider: cs[0].provider,
+    provider: cs[0].provider,
     name,
     unmeasured: true,
     billingTier: providerBillingTier(cs),
     backup: isBackupProvider(cs),
-    manualOnly: isManualOnlyProvider(cs, manualOnlyProviders),
+    manualOnly: isManualOnlyProvider(cs, manualOnlyIds),
     tokens7d: 0,
     cs,
   };
