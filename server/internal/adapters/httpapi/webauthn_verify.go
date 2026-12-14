@@ -249,14 +249,18 @@ func parseCOSEPublicKey(raw []byte) (crypto.PublicKey, int64, error) {
 		crv, _ := cborInt(m[int64(-1)])
 		x, xok := m[int64(-2)].([]byte)
 		y, yok := m[int64(-3)].([]byte)
-		if crv != 1 || !xok || !yok {
+		if crv != 1 || !xok || !yok || len(x) == 0 || len(x) > 32 || len(y) == 0 || len(y) > 32 {
 			return nil, 0, errors.New("unsupported EC2 key parameters")
 		}
-		return &ecdsa.PublicKey{
-			Curve: elliptic.P256(),
-			X:     new(big.Int).SetBytes(x),
-			Y:     new(big.Int).SetBytes(y),
-		}, alg, nil
+		var uncompressed [1 + 32 + 32]byte
+		uncompressed[0] = 0x04
+		copy(uncompressed[1+32-len(x):1+32], x)
+		copy(uncompressed[1+64-len(y):1+64], y)
+		pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), uncompressed[:])
+		if err != nil {
+			return nil, 0, fmt.Errorf("invalid EC2 public key: %w", err)
+		}
+		return pub, alg, nil
 	case 1: // OKP (Ed25519)
 		crv, _ := cborInt(m[int64(-1)])
 		x, xok := m[int64(-2)].([]byte)
