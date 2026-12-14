@@ -463,7 +463,6 @@ const FROZEN_JS_OVER_CAP = {
   'reactions-pure.js': 650,
   'sessions-pure.js': 607,
   'usage-pure.js': 779,
-  'usage.js': 703,
   'wakeups-ui.js': 618,
 };
 
