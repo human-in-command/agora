@@ -472,7 +472,6 @@ const FROZEN_JS_OVER_CAP = {
   'plans.js': 1172,
   'reactions-pure.js': 650,
   'readers.js': 1266,
-  'repositories.js': 1893,
   'session-actions.js': 789,
   'sessions-pure.js': 607,
   'sketch.js': 783,

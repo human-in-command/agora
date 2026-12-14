@@ -16,7 +16,10 @@ import {
   withContextParam,
 } from '../../web/js/context-filter-pure.js';
 
-const REPOS_JS = readFileSync(new URL('../../web/js/repositories.js', import.meta.url), 'utf8');
+const REPOS_JS = [
+  readFileSync(new URL('../../web/js/repositories.js', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../web/js/repositories-catalog.js', import.meta.url), 'utf8'),
+].join('\n');
 const FILTER_JS = readFileSync(new URL('../../web/js/context-filter.js', import.meta.url), 'utf8');
 const MACHINES_JS = [
   readFileSync(new URL('../../web/js/machines.js', import.meta.url), 'utf8'),
