@@ -18,7 +18,7 @@ System design is in [docs/architecture.md](../docs/architecture.md) (§1.2); the
   the set must match `web/css/*.css` exactly (0 orphan sheet, 0 broken link, 0 dups).
 - **Imports**: only relative specifiers (`./`, `../`, `/static/`); no bare npm specifier; every
   literal specifier must resolve to an existing file. Template-literal dynamic imports are for
-  vendored libraries only (`readers.js` loads the frozen PDF reader) and carry no specifier.
+  vendored libraries only (`readers-shared.js` loads the frozen PDF reader) and carry no specifier.
 - **No dead module**: every `web/js/*.js` is referenced by `index.html` (entry point,
   `theme-boot.js`) or imported by another `web/js/*.js`.
 
@@ -79,7 +79,7 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 - **New JS module** at most **600 lines** (`web/js/i18n-pure.js`, the bilingual catalogue, is exempt).
 - **New CSS sheet** at most **500 lines**; `web/agora.css` at most 2452 lines (growth-frozen).
 - **Pre-existing over-cap files** may count **at most** their frozen count in the sorted tables
-  (currently 32 JS files > 600 excluding `i18n-pure.js`; 4 CSS sheets > 500).
+  (currently 31 JS files > 600 excluding `i18n-pure.js`; 4 CSS sheets > 500).
   Shrinking below the frozen count passes CI as-is; growing past it fails.
 - Line counts use `split(/\r?\n/)` semantics matching Python `splitlines()` — no off-by-one on
   the final newline.

@@ -50,7 +50,7 @@ const MODULES = ['app.js', 'core.js', 'core-pure.js', 'startup-pure.js', 'for-yo
   'events-pure.js', 'question-bubble-pure.js', 'activity.js', 'activity-pure.js',
   'reactions.js', 'reactions-pure.js', 'access-pure.js', 'permission-pure.js', 'thread-permission.js', 'quote-pure.js',
   'gateway-pure.js', 'thread-gateway.js', 'guest-presence-pure.js', 'sketch.js', 'sketch-pure.js',
-  'readers.js', 'readers-pure.js', 'model-selection-pure.js', 'telemetry.js', 'telemetry-pure.js',
+  'readers.js', 'readers-shared.js', 'readers-office.js', 'readers-text-archives.js', 'readers-pure.js', 'model-selection-pure.js', 'telemetry.js', 'telemetry-pure.js',
   'repositories.js', 'repositories-shared.js', 'repositories-catalog.js', 'repositories-cards.js',
   'repositories-governance.js', 'repositories-forms.js', 'repositories-pure.js', 'context-filter.js', 'context-filter-pure.js', 'subscriptions.js',
   'i18n.js', 'i18n-pure.js', 'formats-pure.js',
