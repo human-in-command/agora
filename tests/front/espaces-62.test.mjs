@@ -18,7 +18,10 @@ import {
 
 const REPOS_JS = readFileSync(new URL('../../web/js/repositories.js', import.meta.url), 'utf8');
 const FILTER_JS = readFileSync(new URL('../../web/js/context-filter.js', import.meta.url), 'utf8');
-const MACHINES_JS = readFileSync(new URL('../../web/js/machines.js', import.meta.url), 'utf8');
+const MACHINES_JS = [
+  readFileSync(new URL('../../web/js/machines.js', import.meta.url), 'utf8'),
+  readFileSync(new URL('../../web/js/machines-inventory.js', import.meta.url), 'utf8'),
+].join('\n');
 
 const SPACES = [
   { key: 'default', label: 'Défaut', is_default: true, project_count: 1 },
