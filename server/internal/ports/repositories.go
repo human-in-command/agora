@@ -11,6 +11,7 @@ import (
 // factors, and web interface sessions.
 type AuthRepository interface {
 	EmailAuthRepository
+	PasskeyRepository
 	CountUsers(ctx context.Context) (int64, error)
 	CreateUser(ctx context.Context, u domain.User) (domain.User, error)
 	GetUserByID(ctx context.Context, id int64) (domain.User, error)
