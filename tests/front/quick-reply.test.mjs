@@ -135,7 +135,8 @@ test('i18n dictionaries provide FR and EN strings for quick reply', () => {
 });
 
 test('messages.js, thread.js, composer.js, and agora.css wire quick reply cleanly', () => {
-  const messagesSrc = fs.readFileSync(staticPath('js/messages.js'), 'utf8');
+  const messagesSrc = ['js/messages.js', 'js/messages-actions.js']
+    .map((rel) => fs.readFileSync(staticPath(rel), 'utf8')).join('\n');
   const threadSrc = fs.readFileSync(staticPath('js/thread.js'), 'utf8');
   const composerSrc = fs.readFileSync(staticPath('js/composer.js'), 'utf8');
   const cssSrc = [staticPath('agora.css'), staticPath('css/thread-messages.css'), staticPath('css/reactions.css')]

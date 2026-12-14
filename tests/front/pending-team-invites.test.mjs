@@ -175,7 +175,8 @@ test('UI modules wire pending-invites decide endpoint, participants pending grou
   assert.match(participantsJs, /ppl-group-pending/);
   assert.match(participantsJs, /href:\s*'\/for-you'/);
 
-  const messagesJs = readFileSync(STATIC + 'js/messages.js', 'utf8');
+  const messagesJs = ['js/messages.js', 'js/messages-events.js']
+    .map((rel) => readFileSync(STATIC + rel, 'utf8')).join('\n');
   assert.match(messagesJs, /invite_pending/);
   assert.match(messagesJs, /isPendingInviteForCurrentUser/);
   assert.match(messagesJs, /href:\s*'\/for-you'/);
