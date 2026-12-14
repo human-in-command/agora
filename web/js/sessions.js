@@ -78,7 +78,7 @@ const CAUSE = {
 const SORTS = [['activite', 'ss.sort_activity'], ['contexte', 'ss.sort_ctx']];
 const VIEWS = [['colonnes', 'ss.view_cols'], ['liste', 'ss.view_list']];
 // What there is to do with an open session, in the order of the columns ('': all of them).
-const STATES = [['', 'ss.all'], ['nettoyer', 'ss.col_end'], ['travail', 'ss.col_work'], ['veille', 'ss.col_idle']];
+const STATES = [['', 'ss.all'], ['travail', 'ss.col_work'], ['veille', 'ss.col_idle'], ['nettoyer', 'ss.col_end']];
 const FOLDS_STORE = 'agora.sessions.plies';   // the folded groups, per browser
 const SORT_STORE = 'agora.sessions.tri';      // the sort, per browser
 const VIEW_STORE = 'agora.sessions.vue';      // columns or list, per browser
@@ -315,12 +315,17 @@ function render() {
       pruneTabFilters(v === 'hibernees' ? groups.hibernated : v === 'terminees' ? groups.ended : groups.open);
       render();
     }, tp('ss.tab_aria')),
+    // Bar 1 also carries the Sort/View toggles (open sessions only), above the filters.
+    ...(inOpen ? [h('div', { class: 'ss-layout' },
+      choiceChips(SORTS.map(([id, k]) => [id, tp(k)]), sortBy, (id) => { sortBy = id; writeStore(SORT_STORE, id); render(); }, tp('ss.sort_aria')),
+      choiceChips(VIEWS.map(([id, k]) => [id, tp(k)]), openView, (v) => { openView = v; writeStore(VIEW_STORE, v); render(); }, tp('ss.view_aria')))] : []),
   ]);
 
   const counts = inOpen ? filedCounts(file(filtered)) : null;
   zones.bar.update({
     find: search,
-    lead: counts ? choiceChips(STATES.map(([id, k]) => [id, tp(k), String(counts[id])]), oneColumn,
+    // The state chips duplicate the three columns, so they only lead the list view.
+    lead: counts && openView === 'liste' ? choiceChips(STATES.map(([id, k]) => [id, tp(k), String(counts[id])]), oneColumn,
       (id) => { oneColumn = id; render(); }, tp('ss.states_aria')) : null,
     dims: dims(), every: inTab, rows: only(found), state: filters,
     narrowed: !!search.trim() || (inOpen && !!oneColumn),
@@ -366,11 +371,6 @@ function drawSort(lines, inTerminated) {
     h('p', { class: `ss-count${narrowed() ? ' is-narrowed' : ''}` }, h('b', { text: tn('ss.n_sessions', lines.length) }),
       top ? h('span', { text: tp('ss.highest_ctx', { n: top.pourcentage, nom: top.nom }) }) : null,
       auto ? h('span', { text: auto }) : null),
-    inTerminated ? null : h('div', { class: 'ss-layout' },
-      choiceChips(SORTS.map(([id, k]) => [id, tp(k)]), sortBy,
-        (id) => { sortBy = id; writeStore(SORT_STORE, id); render(); }, tp('ss.sort_aria')),
-      choiceChips(VIEWS.map(([id, k]) => [id, tp(k)]), openView,
-        (v) => { openView = v; writeStore(VIEW_STORE, v); render(); }, tp('ss.view_aria'))),
   ]);
 }
 
@@ -388,12 +388,12 @@ function icon(name) {
 function columns(rank) {
   const total = kTokens(totalTokensPerHour(rank.travail.map((s) => activitySession(s.id)).filter(Boolean)));
   const of = {
-    nettoyer: () => column('nettoyer', tp('ss.col_end'), String(rank.nettoyer.length), tp('ss.col_end_sub'),
-      rank.nettoyer.map((x) => x.s), () => cleanBody(rank.nettoyer), batchEnd(rank.nettoyer.map((x) => x.s))),
     travail: () => column('travail', tp('ss.col_work'), [String(rank.travail.length), total ? `${total} tokens / h` : null]
       .filter(Boolean).join(' · '), tp('ss.stat_working_tip'), rank.travail, () => workBody(rank.travail)),
     veille: () => column('veille', tp('ss.col_idle'), String(rank.veille.length), tp('ss.col_idle_sub'),
       rank.veille, () => eveBody(rank.veille), h('div', { class: 'ss-col-actions' }, silentOnes.bouton)),
+    nettoyer: () => column('nettoyer', tp('ss.col_end'), String(rank.nettoyer.length), tp('ss.col_end_sub'),
+      rank.nettoyer.map((x) => x.s), () => cleanBody(rank.nettoyer), batchEnd(rank.nettoyer.map((x) => x.s))),
   };
   if (oneColumn) return h('div', { class: 'ss-cols is-one' }, of[oneColumn]());
   return h('div', { class: 'ss-cols' }, Object.values(of).map((f) => f()));

@@ -53,7 +53,7 @@ import { shortDueDate } from './model-selection-pure.js';
 import { renderLevelsPanel } from './levels-panel.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatTokensShort, formatPercent } from './formats-pure.js';
-import { QUOTA_RELIABILITY_KEYS, QUOTA_WINDOW_KEYS } from './account-quota-pure.js';
+import { QUOTA_RELIABILITY_KEYS, QUOTA_WINDOW_KEYS, ribbonOverflowState } from './account-quota-pure.js';
 
 const POLL_MS = 60000;
 const WINDOW_KEY = QUOTA_WINDOW_KEYS;
@@ -909,6 +909,13 @@ function renderUnmeasured(item) {
  */
 const hasSheet = (item) => !item.unmeasured && !item.bare;
 
+/** Keeps the strip wrap's overflow marks (fade edges, scroll buttons) in step with its real scroll position. */
+function syncRibbonOverflow(wrap, track, btnL, btnR) {
+  const s = ribbonOverflowState(track);
+  wrap.dataset.overflowLeft = String(s.canScrollLeft);
+  wrap.dataset.overflowRight = String(s.canScrollRight);
+  btnL.disabled = !s.canScrollLeft; btnR.disabled = !s.canScrollRight;
+}
 function renderRibbon(el, ordered, nowMs) {
   el.classList.add('pl-host');
   el.classList.toggle('is-folded', folded);
@@ -923,8 +930,7 @@ function renderRibbon(el, ordered, nowMs) {
   let activeItem = null;
   let separatedBackup = false;
   let separatedManual = false;
-  // Tier ("Local", "Free", "Paid") and group ("Backup", "Manual") marks cover every active
-  // account in play, measured or unmeasured; only suspended providers stay outside, last.
+  // Tier and group marks cover every active (non-suspended) account, measured or not; suspended stay outside, last.
   const inGroup = (i) => !i.suspended;
   const hasPrimary = ordered.some((i) => inGroup(i) && !i.backup && !i.manualOnly);
   const hasNonManual = ordered.some((i) => inGroup(i) && !i.manualOnly);
@@ -972,41 +978,33 @@ function renderRibbon(el, ordered, nowMs) {
     track.appendChild(node);
   }
 
+  // Discreet scroll buttons around the strip: at 1440px the cards overflow, these (and the fade marks) keep the tail reachable.
+  const scrollBtn = (dir) => h('button', {
+    class: `pl-scroll-btn ${dir}`, type: 'button', 'data-dir': dir,
+    'aria-label': tp(dir === 'left' ? 'forfaits.scroll_left_aria' : 'forfaits.scroll_right_aria'),
+    onclick: (ev) => { ev.stopPropagation(); track.scrollBy({ left: track.clientWidth * .8 * (dir === 'left' ? -1 : 1), behavior: 'smooth' }); },
+  }, chevronSvg(false));
+  const btnL = scrollBtn('left'); const btnR = scrollBtn('right');
+  const wrap = h('div', { class: 'pl-track-wrap' }, btnL, track, btnR);
+  track.addEventListener('scroll', () => syncRibbonOverflow(wrap, track, btnL, btnR), { passive: true }); requestAnimationFrame(() => syncRibbonOverflow(wrap, track, btnL, btnR));
+
   const foldLabel = folded ? tp('forfaits.unfold') : tp('forfaits.fold');
   const foldBtn = h('button', {
-    class: 'pl-fold-btn',
-    type: 'button',
-    'aria-expanded': folded ? 'false' : 'true',
-    'aria-label': foldLabel,
-    title: foldLabel,
-    onclick: (ev) => {
-      ev.stopPropagation();
-      folded = !folded;
-      writePlansFolded(globalThis.localStorage, folded);
-      if (lastDraw) lastDraw();
-    },
+    class: 'pl-fold-btn', type: 'button', 'aria-expanded': folded ? 'false' : 'true',
+    'aria-label': foldLabel, title: foldLabel,
+    onclick: (ev) => { ev.stopPropagation(); folded = !folded; writePlansFolded(globalThis.localStorage, folded); if (lastDraw) lastDraw(); },
   }, chevronSvg(!folded));
 
-  // The "Intelligence levels" summary: a discreet button at the right of the ribbon, as
-  // soon as the arbitration view says anything (hidden without it — nothing invented).
+  // The "Intelligence levels" summary button (hidden without the arbitration view — nothing invented).
   const levelsKnown = Object.keys((selLast && selLast.levels) || {}).length > 0;
   const levelsBtn = levelsKnown ? h('button', {
-    class: 'pl-levels-btn',
-    type: 'button',
-    'aria-haspopup': 'dialog',
+    class: 'pl-levels-btn', type: 'button', 'aria-haspopup': 'dialog',
     'aria-expanded': levelsOpen ? 'true' : 'false',
-    'aria-label': tp('forfaits.levels_btn_aria'),
-    title: tp('forfaits.levels_btn_aria'),
-    onclick: (ev) => {
-      ev.stopPropagation();
-      openProvider = null;
-      levelsOpen = !levelsOpen;
-      if (levelsOpen) readLevelsPanel();
-      if (lastDraw) lastDraw();
-    },
+    'aria-label': tp('forfaits.levels_btn_aria'), title: tp('forfaits.levels_btn_aria'),
+    onclick: (ev) => { ev.stopPropagation(); openProvider = null; levelsOpen = !levelsOpen; if (levelsOpen) readLevelsPanel(); if (lastDraw) lastDraw(); },
   }, tp('forfaits.levels_btn')) : null;
 
-  el.appendChild(h('div', { class: 'pl-bar' }, track, levelsBtn, foldBtn));
+  el.appendChild(h('div', { class: 'pl-bar' }, wrap, levelsBtn, foldBtn));
 
   if (activeItem) {
     const pop = renderDetailPopover(activeItem, nowMs, () => {
@@ -1034,7 +1032,6 @@ function renderRibbon(el, ordered, nowMs) {
   }
   el.hidden = false;
 }
-
 function wireInteractions() {
   if (wired) return;
   wired = true;
@@ -1047,8 +1044,7 @@ function wireInteractions() {
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape' || (!openProvider && !levelsOpen)) return;
-    const target = openProvider ? $(`#forfaits [data-provider="${openProvider}"]`)
-      : $('.pl-levels-btn', $('#forfaits') || document);
+    const target = openProvider ? $(`#forfaits [data-provider="${openProvider}"]`) : $('.pl-levels-btn', $('#forfaits') || document);
     openProvider = null;
     levelsOpen = false;
     if (lastDraw) lastDraw();
@@ -1056,8 +1052,12 @@ function wireInteractions() {
   });
   window.addEventListener('agora:lang', () => { if (lastDraw) drawRibbon(); });
   globalThis.addEventListener('resize', () => {
-    if (!openProvider && !levelsOpen) return;
     const host = $('#forfaits');
+    const wrap = host && $('.pl-track-wrap', host);
+    const track = host && $('.pl-track', host);
+    const btnL = wrap && wrap.querySelector('[data-dir="left"]'); const btnR = wrap && wrap.querySelector('[data-dir="right"]');
+    if (wrap && track && btnL && btnR) syncRibbonOverflow(wrap, track, btnL, btnR);
+    if (!openProvider && !levelsOpen) return;
     const pop = host && $('.pl-pop', host);
     const anchor = host && (openProvider
       ? $(`[data-provider="${openProvider}"]`, host) : $('.pl-levels-btn', host));

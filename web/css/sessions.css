@@ -1,0 +1,37 @@
+/* Sessions screen header: two clear bars.
+   Bar 1 (.ss-top): title, Open/Hibernated/Ended tabs, Sort/View toggles and the new-thread
+   button, gathered on one panel. Bar 2: the filter bar (filter-bar.css) with the compact
+   count line (.ss-sort) right under it. The state chips only lead the list view, so they
+   never duplicate the three columns (Work first, then Idle, then To end).
+   Loaded after agora.css; every color is a theme token. */
+
+#view-sessions .ss-top {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 16px 14px;
+}
+
+#view-sessions .ss-top .ss-title {
+  gap: 10px 18px;
+}
+
+#view-sessions .ss-top .ss-layout {
+  align-items: center;
+}
+
+#view-sessions .ss-sort {
+  margin-top: 2px;
+  min-height: 20px;
+}
+
+#view-sessions .ss-count {
+  font-size: 12.5px;
+}
+
+@media (max-width: 640px) {
+  #view-sessions .ss-top {
+    padding: 10px 12px 12px;
+    border-radius: 10px;
+  }
+}

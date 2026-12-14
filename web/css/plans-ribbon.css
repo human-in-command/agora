@@ -44,16 +44,6 @@ header.top:has(#forfaits:not([hidden])) {
   .top .nav .tab[data-view="postes"] {
     order: 7;
   }
-  .top .nav .menu-wrap.in-nav {
-    grid-row: auto;
-    grid-column: auto;
-    order: 8;
-  }
-  .top .nav .menu-wrap.in-nav .menu-btn {
-    padding: 6px 11px;
-    font-size: 13px;
-    height: auto;
-  }
   .state-stack {
     display: flex;
     flex-direction: row;
@@ -114,30 +104,39 @@ header.top .plans.pl-host.is-folded {
    Ribbon strip (expanded cards & collapsed single-line chips) + fold toggle
    ============================================================================ */
 
-.pl-bar {
-  display: flex;
-  align-items: stretch;
-  gap: 7px;
-  width: 100%;
-  min-width: 0;
-}
-.pl-host.is-folded .pl-bar {
-  align-items: center;
-}
+.pl-bar { display: flex; align-items: stretch; gap: 7px; width: 100%; min-width: 0; }
+.pl-host.is-folded .pl-bar { align-items: center; }
 
-.pl-track {
-  display: flex;
-  align-items: stretch;
-  gap: 7px;
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
+.pl-track { display: flex; align-items: stretch; gap: 7px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .pl-track::-webkit-scrollbar { display: none; }
-.pl-host.is-folded .pl-track {
-  align-items: center;
-  gap: 6px;
+.pl-host.is-folded .pl-track { align-items: center; gap: 6px; }
+
+/* Scroll strip: the wrap carries the overflow marks (a fade on each overflowing edge) and
+   the discreet scroll buttons; plans.js syncs the data attributes from the real scroll
+   position, so the hidden tail is never cut blind. */
+.pl-track-wrap { position: relative; display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0; }
+.pl-track-wrap .pl-track { flex: 1 1 auto; }
+.pl-track-wrap[data-overflow-left="true"] .pl-track { -webkit-mask-image: linear-gradient(90deg, transparent, var(--panel) 26px); mask-image: linear-gradient(90deg, transparent, var(--panel) 26px); }
+.pl-track-wrap[data-overflow-right="true"] .pl-track { -webkit-mask-image: linear-gradient(90deg, var(--panel) calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, var(--panel) calc(100% - 26px), transparent); }
+.pl-track-wrap[data-overflow-left="true"][data-overflow-right="true"] .pl-track { -webkit-mask-image: linear-gradient(90deg, transparent, var(--panel) 26px, var(--panel) calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, transparent, var(--panel) 26px, var(--panel) calc(100% - 26px), transparent); }
+.pl-scroll-btn { flex: none; align-self: center; display: none; align-items: center; justify-content: center; width: 22px; height: 28px; padding: 0; border: 1px solid var(--edging); border-radius: 7px; background: var(--panel); color: var(--muted); cursor: pointer; }
+.pl-scroll-btn:hover { color: var(--text); border-color: rgba(var(--accent-rgb), .5); }
+.pl-scroll-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pl-scroll-btn:disabled { opacity: .45; cursor: default; }
+.pl-scroll-btn svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pl-track-wrap[data-overflow-left="true"] .pl-scroll-btn[data-dir="left"] { display: inline-flex; }
+.pl-track-wrap[data-overflow-right="true"] .pl-scroll-btn[data-dir="right"] { display: inline-flex; }
+.pl-scroll-btn[data-dir="left"] svg { transform: rotate(90deg); }
+.pl-scroll-btn[data-dir="right"] svg { transform: rotate(-90deg); }
+
+/* At 1440px the cards overflow: tighten the strip so more accounts fit in one row, while
+   the fade marks and scroll buttons keep the overflow readable and reachable. */
+@media (min-width: 901px) and (max-width: 1500px) {
+  header.top .plans.pl-host { --pl-bleed: 14px; }
+  .pl-bar { gap: 5px; }
+  .pl-track { gap: 5px; }
+  .pl-card { flex-basis: 184px; min-width: 152px; padding-right: 8px; padding-left: 8px; }
+  .pl-scroll-btn { width: 20px; }
 }
 
 .pl-sep {

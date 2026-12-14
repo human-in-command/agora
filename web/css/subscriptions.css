@@ -1,0 +1,16 @@
+/* Subscriptions screen: the unified arbitration selector ("Auto | Manual | Suspended") and
+   the ribbon-ordered cards. The segmented look itself is .sp-seg (agora.css); here only the
+   selector's place in a card and the suspended state's tint. Every color is a theme token. */
+
+#view-abonnements .sp-arb {
+  margin: 8px 0 2px;
+}
+
+#view-abonnements .sp-arb .sp-seg button[data-mode="suspended"].on {
+  color: var(--bad);
+  box-shadow: inset 0 -2px 0 var(--bad);
+}
+
+#view-abonnements .sp-arb .sp-seg button[data-mode="manual"].on {
+  color: var(--warn-strong);
+}

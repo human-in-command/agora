@@ -3,8 +3,8 @@
  * the "Subscriptions" screen: the tool accounts of the owner — a provider, a plan, an
  * identity (the same account on every machine, or local to one) — their plans as large
  * gauges (each window, its reset), how full they were over 7 days, the model each gives at each
- * level (to choose here), the machines that consume them, the switch "Manual only" (an
- * account the automatic arbitration never picks), how often it is picked and the attachment of a local account to
+ * level (to choose here), the machines that consume them, the arbitration selector
+ * ("Auto / Manual / Suspended": how the automatic arbitration may pick the account), how often it is picked and the attachment of a local account to
  * another one of the same provider; then what was launched lately. The quotas are read here,
  * once; the Machines screen only names the accounts of each machine.
  *
@@ -18,9 +18,10 @@ import { $, ago, api, clear, errorBox, h, parse, span, tag, toolName, when } fro
 import { stamp } from './state.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatPercent } from './formats-pure.js';
-import { quotaLevelTier, QUOTA_WINDOW_KEYS } from './account-quota-pure.js';
+import { accountArbitrationMode, arbitrationModeSteps, orderSubscriptionAccounts, quotaLevelTier,
+  QUOTA_WINDOW_KEYS } from './account-quota-pure.js';
 import { action } from './machines.js';
-import { accountAutoPickToggle, accountManualOnlyToggle, accountMarkToggles, accountQuotaScopes, accountSuspendToggle, isLocalAccount, machineState, quotaUnmeasured,
+import { accountMarkToggles, accountQuotaScopes, isLocalAccount, machineState, quotaUnmeasured,
   reliability, shownAccounts, subscriptionsSubtitle } from './machines-pure.js';
 import { refreshPlans } from './plans.js';
 import { quotaDisplay } from './plan-metering.js';
@@ -118,59 +119,34 @@ function attachment(c, all) {
   return blocks.length ? h('div', { class: 'cpt-attaches' }, blocks, msg) : null;
 }
 
-/** Toggle manual-only mode on an account card ("Only when named" / "Picked by default"). */
-function manualOnlyButton(c, msg) {
-  const m = accountManualOnlyToggle(c);
-  const b = h('button', {
-    class: m.cssClass,
-    type: 'button',
-    'aria-pressed': String(m.manualOnly),
-    'aria-label': m.ariaLabel,
-    title: m.tip,
-    text: m.label,
+/**
+ * The one arbitration selector of a card ("Auto | Manual | Suspended"), replacing the former
+ * suspend, manual-only and auto-pick toggles: pressing another mode posts the ordered steps
+ * of `arbitrationModeSteps` (resume first, then unmark manual, opt-in last) and reloads —
+ * strict ground truth, no optimistic state. Each kind maps to its own endpoint below.
+ */
+function arbitrationSelector(c, msg) {
+  const mode = accountArbitrationMode(c);
+  const compte = c.label || c.provider_label || c.provider || '';
+  const pathFor = (kind) => (kind === 'suspended' ? `/api/v3/ui/tool-accounts/${c.id}/suspended`
+    : kind === 'manual_only' ? `/api/v3/ui/tool-accounts/${c.id}/manual-only`
+      : `/api/v3/ui/tool-accounts/${c.id}/auto-pick`);
+  const modes = [['auto', 'abonnements.arb_auto'], ['manual', 'abonnements.arb_manual'],
+    ['suspended', 'abonnements.arb_suspended']];
+  const buttons = modes.map(([value, key]) => {
+    const on = mode === value;
+    const b = h('button', {
+      type: 'button', class: on ? 'on' : null, 'data-mode': value,
+      'aria-pressed': String(on), text: tp(key),
+    });
+    b.addEventListener('click', () => on || action(buttons, msg, async () => {
+      for (const step of arbitrationModeSteps(c, value)) await api('POST', pathFor(step.kind), step.body);
+      refreshPlans();
+    }, loadSubscriptions));
+    return b;
   });
-  b.addEventListener('click', () => action([b], msg, async () => {
-    await api('POST', `/api/v3/ui/tool-accounts/${c.id}/manual-only`, { manual_only: m.next });
-    refreshPlans();
-  }, loadSubscriptions));
-  return b;
-}
-
-/** Suspend or resume the account's provider ("Suspend Claude" / "Claude suspended"). */
-function suspendButton(c, msg) {
-  const m = accountSuspendToggle({ ...c, provider_label: subscriptionShortName(c) });
-  const b = h('button', {
-    class: m.cssClass,
-    type: 'button',
-    'aria-pressed': String(m.suspended),
-    'aria-label': m.ariaLabel,
-    title: m.tip,
-    text: m.label,
-  });
-  b.addEventListener('click', () => action([b], msg, async () => {
-    await api('POST', `/api/v3/ui/tool-accounts/${c.id}/suspended`, { suspended: m.next });
-    refreshPlans();
-  }, loadSubscriptions));
-  return b;
-}
-
-/** Toggle opt-in automatic selection on an unmeasured account. */
-function autoPickButton(c, msg) {
-  const m = accountAutoPickToggle(c);
-  if (!m.visible) return null;
-  const b = h('button', {
-    class: m.cssClass,
-    type: 'button',
-    'aria-pressed': String(m.autoPick),
-    'aria-label': m.ariaLabel,
-    title: m.tip,
-    text: m.label,
-  });
-  b.addEventListener('click', () => action([b], msg, async () => {
-    await api('POST', `/api/v3/ui/tool-accounts/${c.id}/auto-pick`, { auto_pick: m.next });
-    refreshPlans();
-  }, loadSubscriptions));
-  return b;
+  return h('div', { class: 'sp-arb' },
+    h('div', { class: 'sp-seg', role: 'group', 'aria-label': tp('abonnements.arb_aria', { compte }) }, buttons));
 }
 
 /** Selector for the preferred CLI tool bound to a subscription card; surfaces 409 conflicts. */
@@ -213,7 +189,7 @@ function localStatusBlock(c) {
     st.slotsText ? h('span', { class: 'cp-local-slots', 'aria-label': st.slotsAria, text: st.slotsText }) : null);
 }
 
-/** The owner's marks on an account: "ZDR yes / no", "supervised", auto-pick and manual-only. */
+/** The owner's marks on an account: "ZDR yes / no", "supervised", and the arbitration selector. */
 function accountMarks(c, msg) {
   const marks = accountMarkToggles(c);
   const button = (m) => {
@@ -234,8 +210,7 @@ function accountMarks(c, msg) {
       h('span', { class: 'cp-mark-name', text: 'ZDR' }), marks.zdr.map(button)),
     button(marks.supervised),
     marks.supervised.on ? h('span', { class: 'cp-mark-name', text: tp('abonnements.supervised_note') }) : null,
-    autoPickButton(c, msg),
-    manualOnlyButton(c, msg));
+    arbitrationSelector(c, msg));
 }
 
 // The levels a card is asked to add a model to, by `(provider, tool)`: kept across redraws.
@@ -434,8 +409,7 @@ function cardAccount(c, all, view) {
         tag(`${c.plan ? `${c.plan} · ` : ''}${typeLabel}`),
         c.billing_tier === 'free' && !local ? tag(tp('abonnements.tier_free'), 'faint') : null,
         c.stable_identifier || local ? null : tag(c.local_to ? tp('machines.account_local_to', { machine: c.local_to }) : 'local', 'faint',
-          tp('machines.account_local_tip')),
-        suspendButton(c, manualMsg))),
+          tp('machines.account_local_tip')))),
     manualMsg,
     quotasView,
     fillingLine(c, view),
@@ -564,7 +538,9 @@ export async function loadSubscriptions(opts) {
   if (opts && busy) return;
   const detailAccounts = (details && (details.tool_accounts || details.items)) || [];
   const mergedAccounts = mergeAccountDetails(data.tool_accounts, detailAccounts);
-  const accounts = shownAccounts(mergedAccounts);
+  // Same order as the header ribbon (local -> free -> paid -> backup -> manual -> suspended),
+  // for the summary table above and the cards below alike.
+  const accounts = orderSubscriptionAccounts(shownAccounts(mergedAccounts));
   const unfolded = !!$('.sp-recent[open]', el);
   el.replaceChildren(h('div', { class: 'machines-page' },
     h('div', { class: 'machines-title' },
