@@ -86,14 +86,14 @@ func TestSetThreadPinMarkValidation(t *testing.T) {
 	}
 
 	_, err = svc.SetThreadPinMark(context.Background(), alice, 10, "epingle", &note)
-	assertRefusalStatus(t, err, http.StatusBadRequest)
+	assertRefusalStatus(t, err, http.StatusUnprocessableEntity)
 
 	longNote := strings.Repeat("a", 121)
 	_, err = svc.SetThreadPinMark(context.Background(), alice, 10, "waiting", &longNote)
-	assertRefusalStatus(t, err, http.StatusBadRequest)
+	assertRefusalStatus(t, err, http.StatusUnprocessableEntity)
 
 	_, err = svc.SetThreadPinMark(context.Background(), alice, 10, "unknown", nil)
-	assertRefusalStatus(t, err, http.StatusBadRequest)
+	assertRefusalStatus(t, err, http.StatusUnprocessableEntity)
 }
 
 func TestSetThreadAccessAndOpenToTeam(t *testing.T) {
@@ -104,7 +104,7 @@ func TestSetThreadAccessAndOpenToTeam(t *testing.T) {
 	alice := domain.Actor{Kind: domain.ActorOperator, UserID: 1, UserLogin: "alice"}
 
 	_, err := svc.SetThreadAccess(context.Background(), alice, 10, "open", "personal", "invitation", "invalid")
-	assertRefusalStatus(t, err, http.StatusBadRequest)
+	assertRefusalStatus(t, err, http.StatusUnprocessableEntity)
 	_, err = svc.SetThreadAccess(context.Background(), alice, 10, "archived", "personal", "invitation", "free")
 	assertRefusalStatus(t, err, http.StatusConflict)
 	_, err = svc.SetThreadAccess(context.Background(), alice, 10, "open", "team", "invitation", "free")
@@ -144,15 +144,15 @@ func TestSetNetworkColorAndJoinRequests(t *testing.T) {
 	alice := domain.Actor{Kind: domain.ActorOperator, UserID: 1}
 
 	_, err := svc.SetNetworkColor(context.Background(), alice, " ", intPtr(1), nil)
-	assertRefusalStatus(t, err, http.StatusBadRequest)
+	assertRefusalStatus(t, err, http.StatusUnprocessableEntity)
 	hex := "#AABBCC"
 	_, err = svc.SetNetworkColor(context.Background(), alice, "agora", intPtr(1), &hex)
-	assertRefusalStatus(t, err, http.StatusBadRequest)
+	assertRefusalStatus(t, err, http.StatusUnprocessableEntity)
 	_, err = svc.SetNetworkColor(context.Background(), alice, "agora", intPtr(networkColorPaletteSize), nil)
-	assertRefusalStatus(t, err, http.StatusBadRequest)
+	assertRefusalStatus(t, err, http.StatusUnprocessableEntity)
 	badHex := "#12345z"
 	_, err = svc.SetNetworkColor(context.Background(), alice, "agora", nil, &badHex)
-	assertRefusalStatus(t, err, http.StatusBadRequest)
+	assertRefusalStatus(t, err, http.StatusUnprocessableEntity)
 
 	res, err := svc.SetNetworkColor(context.Background(), alice, "agora", nil, &hex)
 	if err != nil || res.Color == nil || *res.Color != "#aabbcc" || repo.colorSetBy != "interface" {
