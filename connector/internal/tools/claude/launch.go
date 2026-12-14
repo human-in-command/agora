@@ -280,7 +280,7 @@ func (c *Claude) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	// (claude --resume).
 	c.recordLaunched(job, key, d, binary)
 	if key != "" {
-		go c.watchFirstLogin(key, job, started)
+		c.startFirstLoginWatch(key, job, started)
 	}
 	return &contract.LaunchedSession{Job: job, Name: d.Name, Via: via, SessionKey: key, PID: pid, URL: url, Approval: approval}, nil
 }

@@ -135,6 +135,11 @@ type Claude struct {
 
 	// Journal: the service log, injected (New; nil: silent).
 	Journal func(string)
+
+	// Background login-watch goroutines started by Launch (logout.go).
+	watchMu   sync.Mutex
+	watchStop chan struct{}
+	watchWg   sync.WaitGroup
 }
 
 // ConfigFolder: Claude Code's configuration directory — the ONLY resolution
