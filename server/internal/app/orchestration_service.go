@@ -344,13 +344,13 @@ func (s *OrchestrationService) checkMaxLevelApproval(ctx context.Context, actor 
 		return 0, ref
 	}
 	approval := domain.LaunchApproval{MessageID: approvedBy}
-	if repo, ok := s.repo.(ports.LaunchApprovalRepository); ok && actor.AgentID > 0 {
+	if actor.AgentID > 0 {
 		var sid *int64
 		if actor.SessionID > 0 {
 			v := actor.SessionID
 			sid = &v
 		}
-		loaded, err := repo.GetLaunchApproval(ctx, approvedBy, actor.AgentID, sid)
+		loaded, err := s.repo.GetLaunchApproval(ctx, approvedBy, actor.AgentID, sid)
 		if err != nil {
 			return 0, err
 		}
@@ -369,10 +369,6 @@ func (s *OrchestrationService) consumeMaxLevelApproval(ctx context.Context, acto
 	if approvedBy <= 0 {
 		return nil
 	}
-	repo, ok := s.repo.(ports.LaunchApprovalRepository)
-	if !ok {
-		return nil
-	}
 	var agentID, sessionID *int64
 	if actor.AgentID > 0 {
 		v := actor.AgentID
@@ -382,7 +378,7 @@ func (s *OrchestrationService) consumeMaxLevelApproval(ctx context.Context, acto
 		v := actor.SessionID
 		sessionID = &v
 	}
-	spent, err := repo.ConsumeLaunchApproval(ctx, approvedBy, purpose, actionID, handoffID, agentID, sessionID, s.clock.Now().UTC())
+	spent, err := s.repo.ConsumeLaunchApproval(ctx, approvedBy, purpose, actionID, handoffID, agentID, sessionID, s.clock.Now().UTC())
 	if err != nil {
 		return err
 	}
@@ -395,8 +391,8 @@ func (s *OrchestrationService) consumeMaxLevelApproval(ctx context.Context, acto
 // levelOverridesOf returns the owner's per-model level settings, empty when
 // unavailable.
 func (s *OrchestrationService) levelOverridesOf(ctx context.Context, ownerUserID int64) []domain.UserLevelOverride {
-	if levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository); ok && ownerUserID > 0 {
-		if ovs, err := levelRepo.ListUserLevelOverrides(ctx, ownerUserID); err == nil {
+	if ownerUserID > 0 {
+		if ovs, err := s.repo.ListUserLevelOverrides(ctx, ownerUserID); err == nil {
 			return ovs
 		}
 	}
@@ -543,18 +539,16 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 
 	// Liaison sessions holding a team availability cannot spawn new sessions.
 	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
-		if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-			isLiaison, err := authzRepo.IsLiaisonSession(ctx, actor.SessionID)
-			if err != nil {
-				return LaunchSessionResult{}, err
-			}
-			if isLiaison {
-				return refuse(domain.Forbidden(
-					domain.CodeLiaisonCannotLaunch,
-					"Liaison sessions cannot launch new sessions.",
-					"Work within your team threads or ask the owner to launch a session.",
-				))
-			}
+		isLiaison, err := s.repo.IsLiaisonSession(ctx, actor.SessionID)
+		if err != nil {
+			return LaunchSessionResult{}, err
+		}
+		if isLiaison {
+			return refuse(domain.Forbidden(
+				domain.CodeLiaisonCannotLaunch,
+				"Liaison sessions cannot launch new sessions.",
+				"Work within your team threads or ask the owner to launch a session.",
+			))
 		}
 	}
 
@@ -2618,27 +2612,25 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 		launchRequesterSessionIDs = append(launchRequesterSessionIDs, *spawnActPtr.RequesterSessionID)
 	}
 	if actor.Kind == domain.ActorSession && actor.SessionID > 0 {
-		if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-			if lin, linErr := authzRepo.GetSessionLineage(ctx, actor.SessionID); linErr == nil {
-				actorLineage = lin
-			}
-			if targetLineage, tLinErr := authzRepo.GetSessionLineage(ctx, sess.ID); tLinErr == nil {
-				for _, linSID := range targetLineage {
-					if linSID <= 0 || linSID == sess.ID {
-						continue
+		if lin, linErr := s.repo.GetSessionLineage(ctx, actor.SessionID); linErr == nil {
+			actorLineage = lin
+		}
+		if targetLineage, tLinErr := s.repo.GetSessionLineage(ctx, sess.ID); tLinErr == nil {
+			for _, linSID := range targetLineage {
+				if linSID <= 0 || linSID == sess.ID {
+					continue
+				}
+				var linMachID int64
+				var linKey string
+				if s.sessions != nil {
+					if ancSess, ancErr := s.sessions.GetSessionByID(ctx, linSID); ancErr == nil {
+						linMachID = ancSess.MachineID
+						linKey = ancSess.SessionKey
 					}
-					var linMachID int64
-					var linKey string
-					if s.sessions != nil {
-						if ancSess, ancErr := s.sessions.GetSessionByID(ctx, linSID); ancErr == nil {
-							linMachID = ancSess.MachineID
-							linKey = ancSess.SessionKey
-						}
-					}
-					if ancSpawn, ancErr := s.repo.FindSpawnActionForSession(ctx, linSID, linMachID, linKey); ancErr == nil {
-						if ancSpawn.RequesterSessionID != nil && *ancSpawn.RequesterSessionID > 0 {
-							launchRequesterSessionIDs = append(launchRequesterSessionIDs, *ancSpawn.RequesterSessionID)
-						}
+				}
+				if ancSpawn, ancErr := s.repo.FindSpawnActionForSession(ctx, linSID, linMachID, linKey); ancErr == nil {
+					if ancSpawn.RequesterSessionID != nil && *ancSpawn.RequesterSessionID > 0 {
+						launchRequesterSessionIDs = append(launchRequesterSessionIDs, *ancSpawn.RequesterSessionID)
 					}
 				}
 			}
@@ -2673,10 +2665,8 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 		LastSeenAt: sess.LastSeenAt,
 		EndedAt:    sess.EndedAt,
 	}
-	if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-		if dbState, stErr := authzRepo.GetSessionTerminationState(ctx, sess.ID); stErr == nil {
-			termState = dbState
-		}
+	if dbState, stErr := s.repo.GetSessionTerminationState(ctx, sess.ID); stErr == nil {
+		termState = dbState
 	}
 	var presenceLastSeen *time.Time
 	pulseState := ""
@@ -2741,10 +2731,8 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 			if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, "detached", now); txErr != nil {
 				return txErr
 			}
-			if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-				if txErr = authzRepo.RemoveSessionFromOpenThreads(txCtx, sess.ID); txErr != nil {
-					return txErr
-				}
+			if txErr = s.repo.RemoveSessionFromOpenThreads(txCtx, sess.ID); txErr != nil {
+				return txErr
 			}
 			return nil
 		})
@@ -2795,10 +2783,8 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 		// the sweeper never emits a "remains in place" alert while the host
 		// connector is terminating the session. Hibernated handoffs are left
 		// untouched.
-		if hr := s.handoffRepo(); hr != nil {
-			if _, txErr = hr.SilentlyCancelPendingHandoffNotes(txCtx, sess.ID, "session terminated", now); txErr != nil {
-				return txErr
-			}
+		if _, txErr = s.repo.SilentlyCancelPendingHandoffNotes(txCtx, sess.ID, "session terminated", now); txErr != nil {
+			return txErr
 		}
 		return nil
 	})
@@ -2861,8 +2847,6 @@ func (s *OrchestrationService) UpsertConnectorInstallations(ctx context.Context,
 	}
 	now := s.clock.Now().UTC()
 	out := make([]domain.Installation, 0, len(items))
-
-	iaRepo, hasIARepo := s.repo.(ports.InstallationAccountsRepository)
 
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		for _, item := range items {
@@ -3063,33 +3047,31 @@ func (s *OrchestrationService) UpsertConnectorInstallations(ctx context.Context,
 			if err != nil {
 				return err
 			}
-			if hasIARepo {
-				if len(instAccounts) > 0 {
-					for i := range instAccounts {
-						instAccounts[i].InstallationID = saved.ID
-					}
-					if err := iaRepo.SyncInstallationAccounts(txCtx, saved.ID, instAccounts); err != nil {
-						return err
-					}
-					saved.Accounts = instAccounts
-				} else if accID != nil {
-					var legacyModels []byte
-					if rawModels, ok := item.Capabilities["models"]; ok && rawModels != nil {
-						if b, mErr := json.Marshal(rawModels); mErr == nil {
-							legacyModels = b
-						}
-					}
-					ia := domain.InstallationAccount{
-						InstallationID: saved.ID,
-						ToolAccountID:  *accID,
-						Models:         legacyModels,
-						MeasuredAt:     &now,
-					}
-					if err := iaRepo.UpsertInstallationAccount(txCtx, ia); err != nil {
-						return err
-					}
-					saved.Accounts = []domain.InstallationAccount{ia}
+			if len(instAccounts) > 0 {
+				for i := range instAccounts {
+					instAccounts[i].InstallationID = saved.ID
 				}
+				if err := s.repo.SyncInstallationAccounts(txCtx, saved.ID, instAccounts); err != nil {
+					return err
+				}
+				saved.Accounts = instAccounts
+			} else if accID != nil {
+				var legacyModels []byte
+				if rawModels, ok := item.Capabilities["models"]; ok && rawModels != nil {
+					if b, mErr := json.Marshal(rawModels); mErr == nil {
+						legacyModels = b
+					}
+				}
+				ia := domain.InstallationAccount{
+					InstallationID: saved.ID,
+					ToolAccountID:  *accID,
+					Models:         legacyModels,
+					MeasuredAt:     &now,
+				}
+				if err := s.repo.UpsertInstallationAccount(txCtx, ia); err != nil {
+					return err
+				}
+				saved.Accounts = []domain.InstallationAccount{ia}
 			}
 			out = append(out, saved)
 		}
@@ -3444,10 +3426,8 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	}
 
 	var overrides []domain.UserLevelOverride
-	if levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository); ok {
-		if ovs, ovErr := levelRepo.ListUserLevelOverrides(ctx, actor.UserID); ovErr == nil {
-			overrides = ovs
-		}
+	if ovs, ovErr := s.repo.ListUserLevelOverrides(ctx, actor.UserID); ovErr == nil {
+		overrides = ovs
 	}
 
 	catalog := domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts)
@@ -3541,11 +3521,7 @@ func (s *OrchestrationService) ListUserLevelOverridesByOwners(ctx context.Contex
 	if s == nil || s.repo == nil || len(ownerUserIDs) == 0 {
 		return nil, nil
 	}
-	levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository)
-	if !ok {
-		return nil, nil
-	}
-	return levelRepo.ListUserLevelOverridesByOwners(ctx, ownerUserIDs)
+	return s.repo.ListUserLevelOverridesByOwners(ctx, ownerUserIDs)
 }
 
 // SetUIModelSelectionLevels persists per-user cognitive tier overrides for
@@ -3557,10 +3533,6 @@ func (s *OrchestrationService) SetUIModelSelectionLevels(ctx context.Context, ac
 			"Model selection configuration is reserved for human operators.",
 			"Authenticate through the web interface.",
 		)
-	}
-	levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository)
-	if !ok {
-		return ModelSelectionView{}, fmt.Errorf("orchestration repository does not support user level overrides")
 	}
 
 	now := s.clock.Now().UTC()
@@ -3609,7 +3581,7 @@ func (s *OrchestrationService) SetUIModelSelectionLevels(ctx context.Context, ac
 	}
 
 	persist := func(txCtx context.Context) error {
-		stored, err := levelRepo.ListUserLevelOverrides(txCtx, actor.UserID)
+		stored, err := s.repo.ListUserLevelOverrides(txCtx, actor.UserID)
 		if err != nil {
 			return err
 		}
@@ -3629,7 +3601,7 @@ func (s *OrchestrationService) SetUIModelSelectionLevels(ctx context.Context, ac
 				}
 			}
 		}
-		return levelRepo.UpsertUserLevelOverrides(txCtx, actor.UserID, upserts, resetKeys, now)
+		return s.repo.UpsertUserLevelOverrides(txCtx, actor.UserID, upserts, resetKeys, now)
 	}
 	if s.tx != nil {
 		if err := s.tx.WithinTx(ctx, persist); err != nil {
@@ -3676,10 +3648,8 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	if err != nil {
 		return nil, err
 	}
-	if levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository); ok {
-		if ovs, ovErr := levelRepo.ListUserLevelOverrides(ctx, ownerUserID); ovErr == nil {
-			b.overrides = ovs
-		}
+	if ovs, ovErr := s.repo.ListUserLevelOverrides(ctx, ownerUserID); ovErr == nil {
+		b.overrides = ovs
 	}
 
 	quotasByAcc := make(map[int64][]domain.QuotaWindow)
@@ -3798,31 +3768,29 @@ func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID
 
 func (s *OrchestrationService) recordArbitration(ctx context.Context, ownerUserID int64, rank int, selected *domain.ArbitrationChoice, reason string, zdrRequired bool, kind string) {
 	if selected != nil && ownerUserID > 0 {
-		if levelRepo, ok := s.repo.(ports.OrchestrationLevelRepository); ok {
-			auditKind := strings.TrimSpace(kind)
-			if auditKind == "" {
-				auditKind = "spawn"
-			}
-			snapBytes, _ := json.Marshal(map[string]any{
-				"filling":      roundedFilling(selected.Filling),
-				"pace":         roundedPace(selected.Pace),
-				"provider":     selected.Model.Account,
-				"rank":         rank,
-				"chosen_rank":  selected.Model.Rank,
-				"zdr_required": zdrRequired,
-				"effort":       selected.Model.Effort,
-			})
-			_ = levelRepo.RecordArbitrationDecision(ctx, domain.ArbitrationAuditEntry{
-				OwnerUserID:     ownerUserID,
-				Kind:            auditKind,
-				RequestedLevel:  domain.LevelRoles[rank],
-				ChosenTool:      selected.Model.Tool,
-				ChosenModel:     selected.Model.ID,
-				AccountProvider: selected.Model.Account,
-				Reason:          reason,
-				QuotaSnapshot:   snapBytes,
-			})
+		auditKind := strings.TrimSpace(kind)
+		if auditKind == "" {
+			auditKind = "spawn"
 		}
+		snapBytes, _ := json.Marshal(map[string]any{
+			"filling":      roundedFilling(selected.Filling),
+			"pace":         roundedPace(selected.Pace),
+			"provider":     selected.Model.Account,
+			"rank":         rank,
+			"chosen_rank":  selected.Model.Rank,
+			"zdr_required": zdrRequired,
+			"effort":       selected.Model.Effort,
+		})
+		_ = s.repo.RecordArbitrationDecision(ctx, domain.ArbitrationAuditEntry{
+			OwnerUserID:     ownerUserID,
+			Kind:            auditKind,
+			RequestedLevel:  domain.LevelRoles[rank],
+			ChosenTool:      selected.Model.Tool,
+			ChosenModel:     selected.Model.ID,
+			AccountProvider: selected.Model.Account,
+			Reason:          reason,
+			QuotaSnapshot:   snapBytes,
+		})
 	}
 }
 

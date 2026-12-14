@@ -23,6 +23,31 @@ var (
 	_ ports.MachineTokenOverlapChecker           = (*lot1aMachineRepo)(nil)
 	_ ports.EnrollmentApprovalRepository         = (*lot1aMachineRepo)(nil)
 	_ ports.ThreadZDRNoticeRepository            = (*failoverStubWorkerRepo)(nil)
+	_ ports.HandoffRepository                    = (*lot1aOrchRepo)(nil)
+	_ ports.WarmHibernateHandoffRepository       = (*lot1aOrchRepo)(nil)
+	_ ports.OrchestrationAuthzRepository         = (*lot1aOrchRepo)(nil)
+	_ ports.LaunchApprovalRepository             = (*lot1aOrchRepo)(nil)
+	_ ports.OrchestrationLevelRepository         = (*lot1aOrchRepo)(nil)
+	_ ports.InstallationAccountsRepository       = (*lot1aOrchRepo)(nil)
+	_ ports.ProjectMarksRepository               = (*lot1aOrchRepo)(nil)
+	_ ports.HandoffRepository                    = (*stubOrchRepo)(nil)
+	_ ports.WarmHibernateHandoffRepository       = (*stubOrchRepo)(nil)
+	_ ports.OrchestrationAuthzRepository         = (*stubOrchRepo)(nil)
+	_ ports.LaunchApprovalRepository             = (*stubOrchRepo)(nil)
+	_ ports.OrchestrationLevelRepository         = (*stubOrchRepo)(nil)
+	_ ports.InstallationAccountsRepository       = (*stubOrchRepo)(nil)
+	_ ports.ProjectMarksRepository               = (*stubOrchRepo)(nil)
+	_ ports.PublicAgentNameResolver              = (*lot1aMsgRepo)(nil)
+	_ ports.WarmHibernateWorkerRepository        = (*stubWorkerRepo)(nil)
+	_ ports.CreditAntiCascadeRepository          = (*stubWorkerRepo)(nil)
+	_ ports.ProjectMarksRepository               = (*stubWorkerRepo)(nil)
+	_ ports.WorkerCompactionSweeper              = (*stubWorkerRepo)(nil)
+	_ ports.WorkerPermissionSweeper              = (*stubWorkerRepo)(nil)
+	_ ports.WarmHibernateWorkerRepository        = (*failoverStubWorkerRepo)(nil)
+	_ ports.CreditAntiCascadeRepository          = (*failoverStubWorkerRepo)(nil)
+	_ ports.ProjectMarksRepository               = (*failoverStubWorkerRepo)(nil)
+	_ ports.WorkerCompactionSweeper              = (*failoverStubWorkerRepo)(nil)
+	_ ports.WorkerPermissionSweeper              = (*failoverStubWorkerRepo)(nil)
 )
 
 // --- *lot1aOrchRepo ---
@@ -118,10 +143,138 @@ func (r *lot1aOrchRepo) LoadThreadZDR(context.Context, int64, ports.ThreadZDRSco
 	return nil, nil
 }
 
+func (r *lot1aOrchRepo) BuildSessionThreadInventory(context.Context, int64, int64, time.Time) ([]domain.HandoffThreadInventory, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) ListAliveSpawnedSessions(context.Context, int64) ([]domain.HandoffLaunchedSession, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) GetSessionLastSpawnAction(context.Context, int64) (*domain.Action, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) GetSessionHandoffMetadata(context.Context, int64) (string, string, *int64, error) {
+	return "", "", nil, nil
+}
+
+func (r *lot1aOrchRepo) AbandonHandoff(context.Context, int64, string, time.Time) (bool, error) {
+	return false, nil
+}
+
+func (r *lot1aOrchRepo) SilentlyCancelPendingHandoffNotes(context.Context, int64, string, time.Time) (int64, error) {
+	return 0, nil
+}
+
+func (r *lot1aOrchRepo) UpdateHandoffParameters(context.Context, int64, []byte) error {
+	return nil
+}
+
+func (r *lot1aOrchRepo) SetHandoffEnd(context.Context, int64, string, *int64) error {
+	return nil
+}
+
+func (r *lot1aOrchRepo) SetHandoffPendingEnd(context.Context, int64, time.Time) error {
+	return nil
+}
+
+func (r *lot1aOrchRepo) TakePendingHandoffEnd(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
+func (r *lot1aOrchRepo) GetPendingEndHandoffBySession(context.Context, int64) (domain.Handoff, error) {
+	return domain.Handoff{}, domain.ErrNotFound
+}
+
+func (r *lot1aOrchRepo) GetHandoffReturnTimestamp(context.Context, int64) (*time.Time, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) GetSuccessorRecentReturn(context.Context, int64) (*time.Time, *time.Time, error) {
+	return nil, nil, nil
+}
+
+func (r *lot1aOrchRepo) ListSilentDoneHandoffsByOwner(context.Context, int64, time.Time) ([]domain.Handoff, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) UpdateHandoffNoteAndHibernate(context.Context, int64, string, time.Time) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *lot1aOrchRepo) ListHibernatedHandoffIDsForThread(context.Context, int64, *int64) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) ClaimHibernatedHandoffForLaunch(context.Context, int64, time.Time) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *lot1aOrchRepo) SetHandoffLaunchAction(context.Context, int64, int64) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *lot1aOrchRepo) GetLaunchApproval(context.Context, int64, int64, *int64) (domain.LaunchApproval, error) {
+	return domain.LaunchApproval{}, nil
+}
+
+func (r *lot1aOrchRepo) ConsumeLaunchApproval(context.Context, int64, string, *int64, *int64, *int64, *int64, time.Time) (bool, error) {
+	return true, nil
+}
+
+func (r *lot1aOrchRepo) ListUserLevelOverrides(context.Context, int64) ([]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) ListUserLevelOverridesByOwners(context.Context, []int64) (map[int64][]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) UpsertUserLevelOverrides(context.Context, int64, []domain.UserLevelOverride, [][3]string, time.Time) error {
+	return nil
+}
+
+func (r *lot1aOrchRepo) RecordArbitrationDecision(context.Context, domain.ArbitrationAuditEntry) error {
+	return nil
+}
+
+func (r *lot1aOrchRepo) UpsertInstallationAccount(context.Context, domain.InstallationAccount) error {
+	return nil
+}
+
+func (r *lot1aOrchRepo) SyncInstallationAccounts(context.Context, int64, []domain.InstallationAccount) error {
+	return nil
+}
+
+func (r *lot1aOrchRepo) ListInstallationAccountsByInstallationIDs(context.Context, []int64) (map[int64][]domain.InstallationAccount, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
+	return domain.SessionProjectInput{}, nil
+}
+
 // --- *lot1aMsgRepo ---
 
 func (r *lot1aMsgRepo) LoadThreadZDR(context.Context, int64, ports.ThreadZDRScope) (*domain.ThreadZDR, error) {
 	return nil, nil
+}
+
+func (r *lot1aMsgRepo) ResolvePublicAgentNames(context.Context, []int64, map[int64]int64) map[int64]domain.PublicAgentName {
+	return nil
+}
+
+func (r *lot1aMsgRepo) ResolveThreadAgentIDsByRefs(context.Context, int64, []string, []string) []int64 {
+	return nil
 }
 
 // --- *lot1aSessionRepo ---
@@ -310,6 +463,150 @@ func (r *stubOrchRepo) LoadThreadZDR(context.Context, int64, ports.ThreadZDRScop
 	return nil, nil
 }
 
+func (r *stubOrchRepo) ListInventoryChoicesByMachine(context.Context, int64) ([]domain.InventoryChoice, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) BuildSessionThreadInventory(context.Context, int64, int64, time.Time) ([]domain.HandoffThreadInventory, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) ListAliveSpawnedSessions(context.Context, int64) ([]domain.HandoffLaunchedSession, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) GetSessionLastSpawnAction(context.Context, int64) (*domain.Action, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) GetSessionHandoffMetadata(context.Context, int64) (string, string, *int64, error) {
+	return "", "", nil, nil
+}
+
+func (r *stubOrchRepo) AbandonHandoff(context.Context, int64, string, time.Time) (bool, error) {
+	return false, nil
+}
+
+func (r *stubOrchRepo) SilentlyCancelPendingHandoffNotes(context.Context, int64, string, time.Time) (int64, error) {
+	return 0, nil
+}
+
+func (r *stubOrchRepo) UpdateHandoffParameters(context.Context, int64, []byte) error {
+	return nil
+}
+
+func (r *stubOrchRepo) SetHandoffEnd(context.Context, int64, string, *int64) error {
+	return nil
+}
+
+func (r *stubOrchRepo) SetHandoffPendingEnd(context.Context, int64, time.Time) error {
+	return nil
+}
+
+func (r *stubOrchRepo) TakePendingHandoffEnd(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
+func (r *stubOrchRepo) GetPendingEndHandoffBySession(context.Context, int64) (domain.Handoff, error) {
+	return domain.Handoff{}, domain.ErrNotFound
+}
+
+func (r *stubOrchRepo) GetHandoffReturnTimestamp(context.Context, int64) (*time.Time, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) GetSuccessorRecentReturn(context.Context, int64) (*time.Time, *time.Time, error) {
+	return nil, nil, nil
+}
+
+func (r *stubOrchRepo) ListSilentDoneHandoffsByOwner(context.Context, int64, time.Time) ([]domain.Handoff, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) UpdateHandoffNoteAndHibernate(context.Context, int64, string, time.Time) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *stubOrchRepo) ListHibernatedHandoffIDsForThread(context.Context, int64, *int64) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) ClaimHibernatedHandoffForLaunch(context.Context, int64, time.Time) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *stubOrchRepo) SetHandoffLaunchAction(context.Context, int64, int64) (domain.Handoff, error) {
+	return domain.Handoff{}, nil
+}
+
+func (r *stubOrchRepo) IsLiaisonSession(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
+func (r *stubOrchRepo) TakesPartInTeamThread(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
+func (r *stubOrchRepo) GetSessionLineage(context.Context, int64) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) GetSessionTerminationState(context.Context, int64) (domain.SessionTerminationState, error) {
+	return domain.SessionTerminationState{}, nil
+}
+
+func (r *stubOrchRepo) RemoveSessionFromOpenThreads(context.Context, int64) error {
+	return nil
+}
+
+func (r *stubOrchRepo) GetLaunchApproval(context.Context, int64, int64, *int64) (domain.LaunchApproval, error) {
+	return domain.LaunchApproval{}, nil
+}
+
+func (r *stubOrchRepo) ConsumeLaunchApproval(context.Context, int64, string, *int64, *int64, *int64, *int64, time.Time) (bool, error) {
+	return true, nil
+}
+
+func (r *stubOrchRepo) ListUserLevelOverrides(context.Context, int64) ([]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) ListUserLevelOverridesByOwners(context.Context, []int64) (map[int64][]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) UpsertUserLevelOverrides(context.Context, int64, []domain.UserLevelOverride, [][3]string, time.Time) error {
+	return nil
+}
+
+func (r *stubOrchRepo) RecordArbitrationDecision(context.Context, domain.ArbitrationAuditEntry) error {
+	return nil
+}
+
+func (r *stubOrchRepo) UpsertInstallationAccount(context.Context, domain.InstallationAccount) error {
+	return nil
+}
+
+func (r *stubOrchRepo) SyncInstallationAccounts(context.Context, int64, []domain.InstallationAccount) error {
+	return nil
+}
+
+func (r *stubOrchRepo) ListInstallationAccountsByInstallationIDs(context.Context, []int64) (map[int64][]domain.InstallationAccount, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
+	return domain.SessionProjectInput{}, nil
+}
+
 // --- *stubSessionRepo ---
 
 func (r *stubSessionRepo) ClaimAgentNews(context.Context, int64, int) (int, bool, error) {
@@ -486,6 +783,38 @@ func (r *stubWorkerRepo) ListThreadZDRNotices(context.Context, []int64) ([]domai
 	return nil, nil
 }
 
+func (r *stubWorkerRepo) ListWarmHibernateCandidates(context.Context) ([]ports.WarmHibernateCandidateRow, error) {
+	return nil, nil
+}
+
+func (r *stubWorkerRepo) ListRecentCreditSwitches(context.Context, int64, time.Time) ([]domain.RecentCreditSwitch, error) {
+	return nil, nil
+}
+
+func (r *stubWorkerRepo) CreditPauseNoticeAlreadyPosted(context.Context, int64, string, string) (bool, error) {
+	return false, nil
+}
+
+func (r *stubWorkerRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
+	return nil, nil
+}
+
+func (r *stubWorkerRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
+	return domain.SessionProjectInput{}, nil
+}
+
+func (r *stubWorkerRepo) CancelCompactionsOfEndedSessions(context.Context, time.Time) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *stubWorkerRepo) ClosePermissionWaitsOfEndedSessions(context.Context, time.Time) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *stubWorkerRepo) SweepPermissionRequests(context.Context, time.Time) ([]ports.SweptPermissionRequest, error) {
+	return nil, nil
+}
+
 func (r *failoverStubWorkerRepo) LoadThreadZDR(context.Context, int64, ports.ThreadZDRScope) (*domain.ThreadZDR, error) {
 	return nil, nil
 }
@@ -495,6 +824,30 @@ func (r *failoverStubWorkerRepo) ListClientZDROwners(context.Context) ([]int64, 
 }
 
 func (r *failoverStubWorkerRepo) ListThreadZDRNotices(context.Context, []int64) ([]domain.ThreadZDRNotice, error) {
+	return nil, nil
+}
+
+func (r *failoverStubWorkerRepo) ListWarmHibernateCandidates(context.Context) ([]ports.WarmHibernateCandidateRow, error) {
+	return nil, nil
+}
+
+func (r *failoverStubWorkerRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
+	return nil, nil
+}
+
+func (r *failoverStubWorkerRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
+	return domain.SessionProjectInput{}, nil
+}
+
+func (r *failoverStubWorkerRepo) CancelCompactionsOfEndedSessions(context.Context, time.Time) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *failoverStubWorkerRepo) ClosePermissionWaitsOfEndedSessions(context.Context, time.Time) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *failoverStubWorkerRepo) SweepPermissionRequests(context.Context, time.Time) ([]ports.SweptPermissionRequest, error) {
 	return nil, nil
 }
 
@@ -510,6 +863,38 @@ func (r *lockStubWorkerRepo) ListThreadZDRNotices(context.Context, []int64) ([]d
 	return nil, nil
 }
 
+func (r *lockStubWorkerRepo) ListWarmHibernateCandidates(context.Context) ([]ports.WarmHibernateCandidateRow, error) {
+	return nil, nil
+}
+
+func (r *lockStubWorkerRepo) ListRecentCreditSwitches(context.Context, int64, time.Time) ([]domain.RecentCreditSwitch, error) {
+	return nil, nil
+}
+
+func (r *lockStubWorkerRepo) CreditPauseNoticeAlreadyPosted(context.Context, int64, string, string) (bool, error) {
+	return false, nil
+}
+
+func (r *lockStubWorkerRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
+	return nil, nil
+}
+
+func (r *lockStubWorkerRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
+	return domain.SessionProjectInput{}, nil
+}
+
+func (r *lockStubWorkerRepo) CancelCompactionsOfEndedSessions(context.Context, time.Time) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *lockStubWorkerRepo) ClosePermissionWaitsOfEndedSessions(context.Context, time.Time) ([]int64, error) {
+	return nil, nil
+}
+
+func (r *lockStubWorkerRepo) SweepPermissionRequests(context.Context, time.Time) ([]ports.SweptPermissionRequest, error) {
+	return nil, nil
+}
+
 func (f *fakeStuckWorkerRepo) LoadThreadZDR(context.Context, int64, ports.ThreadZDRScope) (*domain.ThreadZDR, error) {
 	return nil, nil
 }
@@ -519,5 +904,37 @@ func (f *fakeStuckWorkerRepo) ListClientZDROwners(context.Context) ([]int64, err
 }
 
 func (f *fakeStuckWorkerRepo) ListThreadZDRNotices(context.Context, []int64) ([]domain.ThreadZDRNotice, error) {
+	return nil, nil
+}
+
+func (f *fakeStuckWorkerRepo) ListWarmHibernateCandidates(context.Context) ([]ports.WarmHibernateCandidateRow, error) {
+	return nil, nil
+}
+
+func (f *fakeStuckWorkerRepo) ListRecentCreditSwitches(context.Context, int64, time.Time) ([]domain.RecentCreditSwitch, error) {
+	return nil, nil
+}
+
+func (f *fakeStuckWorkerRepo) CreditPauseNoticeAlreadyPosted(context.Context, int64, string, string) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeStuckWorkerRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
+	return nil, nil
+}
+
+func (f *fakeStuckWorkerRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
+	return domain.SessionProjectInput{}, nil
+}
+
+func (f *fakeStuckWorkerRepo) CancelCompactionsOfEndedSessions(context.Context, time.Time) ([]int64, error) {
+	return nil, nil
+}
+
+func (f *fakeStuckWorkerRepo) ClosePermissionWaitsOfEndedSessions(context.Context, time.Time) ([]int64, error) {
+	return nil, nil
+}
+
+func (f *fakeStuckWorkerRepo) SweepPermissionRequests(context.Context, time.Time) ([]ports.SweptPermissionRequest, error) {
 	return nil, nil
 }

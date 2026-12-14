@@ -13,10 +13,17 @@ import (
 type OrchestrationRepository interface {
 	ConnectorBatchRepository
 	CompactionLifecycleRepository
+	HandoffRepository
+	InstallationAccountsRepository
+	LaunchApprovalRepository
 	LevelsPanelRepository
+	OrchestrationAuthzRepository
+	OrchestrationLevelRepository
 	PermissionWaitRepository
 	PermissionRequestLifecycleRepository
+	ProjectMarksRepository
 	ThreadZDRRepository
+	WarmHibernateHandoffRepository
 
 	// Tool accounts and quotas.
 	UpsertToolAccount(ctx context.Context, acc domain.ToolAccount) (domain.ToolAccount, error)

@@ -4222,10 +4222,7 @@ func (s *MessagingService) ResolvePublicAgentNames(
 	if s == nil || len(agentIDs) == 0 {
 		return nil
 	}
-	if resolver, ok := s.repo.(ports.PublicAgentNameResolver); ok {
-		return resolver.ResolvePublicAgentNames(ctx, agentIDs, sessionByAgent)
-	}
-	return nil
+	return s.repo.ResolvePublicAgentNames(ctx, agentIDs, sessionByAgent)
 }
 
 // ResolveThreadAgentIDsByRefs delegates thread-scoped legacy handle and bare
@@ -4239,10 +4236,7 @@ func (s *MessagingService) ResolveThreadAgentIDsByRefs(
 	if s == nil || threadID <= 0 || (len(handles) == 0 && len(bareNames) == 0) {
 		return nil
 	}
-	if resolver, ok := s.repo.(ports.PublicAgentNameResolver); ok {
-		return resolver.ResolveThreadAgentIDsByRefs(ctx, threadID, handles, bareNames)
-	}
-	return nil
+	return s.repo.ResolveThreadAgentIDsByRefs(ctx, threadID, handles, bareNames)
 }
 
 func (s *MessagingService) publishThreadEvent(

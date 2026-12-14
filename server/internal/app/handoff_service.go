@@ -53,13 +53,6 @@ type preparedHandoff struct {
 	Project handoffProject
 }
 
-func (s *OrchestrationService) handoffRepo() ports.HandoffRepository {
-	if hr, ok := s.repo.(ports.HandoffRepository); ok {
-		return hr
-	}
-	return nil
-}
-
 // checkHandoffMaxLevel applies the max-tier guardrail to a handoff and
 // returns the approval to record, 0 when none applies.
 func (s *OrchestrationService) checkHandoffMaxLevel(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, prep preparedHandoff, in RequestHandoffInput) (int64, error) {
@@ -158,19 +151,17 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		return preparedHandoff{}, err
 	}
 	depth := 1
-	if hr := s.handoffRepo(); hr != nil {
-		if m, rsn, _, mErr := hr.GetSessionHandoffMetadata(ctx, sess.ID); mErr == nil {
-			inheritedModel = m
-			inheritedReasoning = rsn
+	if m, rsn, _, mErr := s.repo.GetSessionHandoffMetadata(ctx, sess.ID); mErr == nil {
+		inheritedModel = m
+		inheritedReasoning = rsn
+	}
+	if prevSpawn, err := s.repo.GetSessionLastSpawnAction(ctx, sess.ID); err == nil && prevSpawn != nil {
+		if prevSpawn.Depth > 0 {
+			depth = prevSpawn.Depth
 		}
-		if prevSpawn, err := hr.GetSessionLastSpawnAction(ctx, sess.ID); err == nil && prevSpawn != nil {
-			if prevSpawn.Depth > 0 {
-				depth = prevSpawn.Depth
-			}
-			if len(prevSpawn.Parameters) > 0 {
-				_ = json.Unmarshal(prevSpawn.Parameters, &prevSpawnParams)
-				inheritedLevel = domain.ParseActionLaunchLevel(prevSpawn.Parameters)
-			}
+		if len(prevSpawn.Parameters) > 0 {
+			_ = json.Unmarshal(prevSpawn.Parameters, &prevSpawnParams)
+			inheritedLevel = domain.ParseActionLaunchLevel(prevSpawn.Parameters)
 		}
 	}
 
@@ -204,14 +195,10 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 			if instErr != nil {
 				return preparedHandoff{}, fmt.Errorf("list installations for machine %d: %w", sess.MachineID, instErr)
 			}
-			var choices []domain.InventoryChoice
-			if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-				// A failed guard read refuses.
-				var choicesErr error
-				choices, choicesErr = s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
-				if choicesErr != nil {
-					return preparedHandoff{}, fmt.Errorf("list inventory choices for machine %d: %w", sess.MachineID, choicesErr)
-				}
+			// A failed guard read refuses.
+			choices, choicesErr := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
+			if choicesErr != nil {
+				return preparedHandoff{}, fmt.Errorf("list inventory choices for machine %d: %w", sess.MachineID, choicesErr)
 			}
 			_, availableInstallations, _ := filterAvailableInstallations(allInstallations, choices)
 			installations := availableInstallations
@@ -425,16 +412,14 @@ func (s *OrchestrationService) completeHandoffInAttachTx(
 				oldSess.Repo, sess.Repo,
 				expectedTool,
 			); reason != "" {
-				if hr := s.handoffRepo(); hr != nil {
-					abandoned, abErr := hr.AbandonHandoff(txCtx, handoff.ID, reason, now)
-					if abErr != nil {
-						return false, 0, nil, abErr
-					}
-					if abandoned && oldSess.EndedAt == nil {
-						oid := oldSess.ID
-						if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, oldSess.AgentID, &oid, domain.BreadcrumbKindSignal, domain.HandoffLineAbandoned(reason), now); bErr != nil {
-							return false, 0, nil, bErr
-						}
+				abandoned, abErr := s.repo.AbandonHandoff(txCtx, handoff.ID, reason, now)
+				if abErr != nil {
+					return false, 0, nil, abErr
+				}
+				if abandoned && oldSess.EndedAt == nil {
+					oid := oldSess.ID
+					if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, oldSess.AgentID, &oid, domain.BreadcrumbKindSignal, domain.HandoffLineAbandoned(reason), now); bErr != nil {
+						return false, 0, nil, bErr
 					}
 				}
 				if err := s.repo.SetAbandonedHandoffSuccessor(txCtx, handoff.ID, sess.ID); err != nil {
@@ -490,10 +475,8 @@ func (s *OrchestrationService) handoffEventData(ctx context.Context, h domain.Ha
 	if old.ID > 0 {
 		before.Tool = inferSessionTool(old.Adapter, old.AgentType)
 	}
-	if hr := s.handoffRepo(); hr != nil {
-		if m, r, _, err := hr.GetSessionHandoffMetadata(ctx, h.SessionID); err == nil {
-			before.Model, before.Effort = m, r
-		}
+	if m, r, _, err := s.repo.GetSessionHandoffMetadata(ctx, h.SessionID); err == nil {
+		before.Model, before.Effort = m, r
 	}
 	var params map[string]any
 	_ = json.Unmarshal(h.Parameters, &params)
@@ -507,8 +490,7 @@ func (s *OrchestrationService) handoffEventData(ctx context.Context, h domain.Ha
 // terminates an idle Agora-spawned predecessor immediately, defers a mid-turn predecessor
 // for gentle end (capped at 5m), or marks an externally managed predecessor as handed off.
 func (s *OrchestrationService) afterHandoffAttached(ctx context.Context, handoffID int64, succSess domain.SessionDetail, now time.Time) {
-	hr := s.handoffRepo()
-	if hr == nil || s.sessions == nil || handoffID <= 0 {
+	if s.sessions == nil || handoffID <= 0 {
 		return
 	}
 	handoff, err := s.repo.GetHandoffByID(ctx, handoffID)
@@ -535,7 +517,7 @@ func (s *OrchestrationService) afterHandoffAttached(ctx context.Context, handoff
 	if gentle && s.ephemeral == nil {
 		// Without a live presence store we cannot confirm whether the predecessor
 		// is mid-turn; leave wait_ends_at armed for FinishHandoffIfIdle / sweeper.
-		_ = hr.SetHandoffPendingEnd(ctx, handoff.ID, now)
+		_ = s.repo.SetHandoffPendingEnd(ctx, handoff.ID, now)
 		return
 	}
 	succLabel := sessionDisplayLabel(succSess)
@@ -558,21 +540,17 @@ func (s *OrchestrationService) finishOldSession(
 	gentle bool,
 	now time.Time,
 ) {
-	hr := s.handoffRepo()
-	if hr == nil {
-		return
-	}
 	if oldSess.EndedAt != nil {
-		_ = hr.SetHandoffEnd(ctx, handoff.ID, domain.HandoffEndClosed, nil)
+		_ = s.repo.SetHandoffEnd(ctx, handoff.ID, domain.HandoffEndClosed, nil)
 		return
 	}
 
-	prevSpawn, _ := hr.GetSessionLastSpawnAction(ctx, oldSess.ID)
+	prevSpawn, _ := s.repo.GetSessionLastSpawnAction(ctx, oldSess.ID)
 	launchedByAgora := prevSpawn != nil
 
 	if launchedByAgora {
 		if gentle && s.isSessionInTurn(ctx, oldSess.ID) {
-			_ = hr.SetHandoffPendingEnd(ctx, handoff.ID, now)
+			_ = s.repo.SetHandoffPendingEnd(ctx, handoff.ID, now)
 			return
 		}
 		tool := inferSessionTool(oldSess.Adapter, oldSess.AgentType)
@@ -590,7 +568,7 @@ func (s *OrchestrationService) finishOldSession(
 		})
 		paramsJSON, _ := json.Marshal(termParams)
 		var targetInstID *int64
-		if _, _, instID, mErr := hr.GetSessionHandoffMetadata(ctx, oldSess.ID); mErr == nil && instID != nil && *instID > 0 {
+		if _, _, instID, mErr := s.repo.GetSessionHandoffMetadata(ctx, oldSess.ID); mErr == nil && instID != nil && *instID > 0 {
 			iid := *instID
 			targetInstID = &iid
 		}
@@ -618,7 +596,7 @@ func (s *OrchestrationService) finishOldSession(
 				return txErr
 			}
 			aid := termAct.ID
-			return hr.SetHandoffEnd(txCtx, handoff.ID, domain.HandoffEndTerminated, &aid)
+			return s.repo.SetHandoffEnd(txCtx, handoff.ID, domain.HandoffEndTerminated, &aid)
 		})
 		if actErr == nil {
 			s.publishMachineWake(ctx, oldSess.MachineID, "action.requested", map[string]any{
@@ -634,7 +612,7 @@ func (s *OrchestrationService) finishOldSession(
 	// Externally managed session (terminal/IDE) or terminate queueing fallback:
 	// mark handed off and notify the predecessor with a final breadcrumb.
 	_ = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if err := hr.SetHandoffEnd(txCtx, handoff.ID, domain.HandoffEndMarked, nil); err != nil {
+		if err := s.repo.SetHandoffEnd(txCtx, handoff.ID, domain.HandoffEndMarked, nil); err != nil {
 			return err
 		}
 		oid := oldSess.ID
@@ -646,11 +624,10 @@ func (s *OrchestrationService) finishOldSession(
 // FinishHandoffIfIdle finishes a predecessor session awaiting gentle end once
 // it becomes idle or once the 5-minute soft-end wait expires.
 func (s *OrchestrationService) FinishHandoffIfIdle(ctx context.Context, sessionID int64) (bool, error) {
-	hr := s.handoffRepo()
-	if hr == nil || s.sessions == nil {
+	if s.sessions == nil {
 		return false, nil
 	}
-	pending, err := hr.GetPendingEndHandoffBySession(ctx, sessionID)
+	pending, err := s.repo.GetPendingEndHandoffBySession(ctx, sessionID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return false, nil
@@ -662,14 +639,14 @@ func (s *OrchestrationService) FinishHandoffIfIdle(ctx context.Context, sessionI
 	if domain.HandoffSoftEndShouldWait(inTurn, pending.WaitEndsAt, now) {
 		return false, nil
 	}
-	claimed, err := hr.TakePendingHandoffEnd(ctx, pending.ID)
+	claimed, err := s.repo.TakePendingHandoffEnd(ctx, pending.ID)
 	if err != nil || !claimed {
 		return false, err
 	}
 	oldSess, err := s.sessions.GetSessionByID(ctx, pending.SessionID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			_ = hr.SetHandoffEnd(ctx, pending.ID, domain.HandoffEndClosed, nil)
+			_ = s.repo.SetHandoffEnd(ctx, pending.ID, domain.HandoffEndClosed, nil)
 			return true, nil
 		}
 		return false, err
@@ -691,12 +668,9 @@ func (s *OrchestrationService) GetHandoffReturnStatus(ctx context.Context, hando
 	if err != nil {
 		return nil, err
 	}
-	var retAt *time.Time
-	if hr := s.handoffRepo(); hr != nil {
-		retAt, err = hr.GetHandoffReturnTimestamp(ctx, handoffID)
-		if err != nil {
-			return nil, err
-		}
+	retAt, err := s.repo.GetHandoffReturnTimestamp(ctx, handoffID)
+	if err != nil {
+		return nil, err
 	}
 	return domain.EvaluateHandoffReturn(h, retAt, s.clock.Now().UTC(), delayMin), nil
 }
@@ -704,25 +678,17 @@ func (s *OrchestrationService) GetHandoffReturnStatus(ctx context.Context, hando
 // ListSilentHandoffs lists unseen completed handoffs for ownerUserID whose
 // successor has not posted back within delayMin minutes.
 func (s *OrchestrationService) ListSilentHandoffs(ctx context.Context, ownerUserID int64, delayMin float64) ([]domain.Handoff, error) {
-	hr := s.handoffRepo()
-	if hr == nil {
-		return nil, nil
-	}
 	if delayMin <= 0 {
 		delayMin = domain.HandoffDefaultReturnDelayMins
 	}
 	cutoff := s.clock.Now().UTC().Add(-time.Duration(delayMin * float64(time.Minute)))
-	return hr.ListSilentDoneHandoffsByOwner(ctx, ownerUserID, cutoff)
+	return s.repo.ListSilentDoneHandoffsByOwner(ctx, ownerUserID, cutoff)
 }
 
 // IsHandoffReturnCooldownActive reports whether sessionID is within the
 // 30-minute AFTER_RETURN anti-loop cooldown window after a handoff takeover.
 func (s *OrchestrationService) IsHandoffReturnCooldownActive(ctx context.Context, sessionID int64) (bool, error) {
-	hr := s.handoffRepo()
-	if hr == nil {
-		return false, nil
-	}
-	retAt, doneAt, err := hr.GetSuccessorRecentReturn(ctx, sessionID)
+	retAt, doneAt, err := s.repo.GetSuccessorRecentReturn(ctx, sessionID)
 	if err != nil {
 		return false, err
 	}
@@ -1006,15 +972,13 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			}
 			// Emit open-thread memory aid breadcrumbs so the outgoing session does not
 			// have to recall its threads from memory.
-			if hr := s.handoffRepo(); hr != nil {
-				inv, invErr := hr.BuildSessionThreadInventory(txCtx, sess.ID, sess.AgentID, now)
-				if invErr != nil {
-					return invErr
-				}
-				for _, aidLine := range domain.HandoffMemoryAidLines(inv) {
-					if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, aidLine, now); bErr != nil {
-						return bErr
-					}
+			inv, invErr := s.repo.BuildSessionThreadInventory(txCtx, sess.ID, sess.AgentID, now)
+			if invErr != nil {
+				return invErr
+			}
+			for _, aidLine := range domain.HandoffMemoryAidLines(inv) {
+				if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, sess.AgentID, &sid, domain.BreadcrumbKindSignal, aidLine, now); bErr != nil {
+					return bErr
 				}
 			}
 			notifiedNote = true
@@ -1050,9 +1014,6 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 // checkHandoffRepositoryApproved applies the launch rule on the project to the
 // successor of a session.
 func (s *OrchestrationService) checkHandoffRepositoryApproved(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, tool string) error {
-	if _, ok := s.repo.(ports.OrchestrationAuthzRepository); !ok {
-		return nil
-	}
 	insts, err := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
 	if err != nil {
 		return err
@@ -1141,14 +1102,10 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	// Warm hibernation: deposit the note, transition to 'hibernated', and
 	// immediately terminate the source session without launching a successor.
 	if handoff.TriggerKind == domain.HandoffTriggerHibernate {
-		whr := s.warmHibernateRepo()
-		if whr == nil {
-			return domain.Handoff{}, domain.Action{}, fmt.Errorf("warm hibernation repository is not configured")
-		}
 		var updatedHandoff domain.Handoff
 		err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 			var txErr error
-			updatedHandoff, txErr = whr.UpdateHandoffNoteAndHibernate(txCtx, handoff.ID, trimmed, now)
+			updatedHandoff, txErr = s.repo.UpdateHandoffNoteAndHibernate(txCtx, handoff.ID, trimmed, now)
 			return txErr
 		})
 		if err != nil {
@@ -1374,24 +1331,16 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	return updatedHandoff, launchAction, nil
 }
 
-func (s *OrchestrationService) warmHibernateRepo() ports.WarmHibernateHandoffRepository {
-	if r, ok := s.repo.(ports.WarmHibernateHandoffRepository); ok {
-		return r
-	}
-	return nil
-}
-
 // WakeHibernatedHandoffsForThread atomically wakes all hibernated handoffs
 // linked to an open, non-archived thread and spawns their fresh successors
 // after re-verifying ZDR, repository approval, and tool suspension policies.
 // When excludeSessionID is non-nil, handoffs owned by that session are skipped
 // so a session posting while shutting down cannot wake its own hibernated handoff.
 func (s *OrchestrationService) WakeHibernatedHandoffsForThread(ctx context.Context, threadID int64, excludeSessionID *int64) (int, error) {
-	whr := s.warmHibernateRepo()
-	if whr == nil || threadID <= 0 {
+	if threadID <= 0 {
 		return 0, nil
 	}
-	ids, err := whr.ListHibernatedHandoffIDsForThread(ctx, threadID, excludeSessionID)
+	ids, err := s.repo.ListHibernatedHandoffIDsForThread(ctx, threadID, excludeSessionID)
 	if err != nil {
 		return 0, err
 	}
@@ -1422,10 +1371,6 @@ func (s *OrchestrationService) WakeHibernatedHandoffsForThread(ctx context.Conte
 }
 
 func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handoffID, wakeThreadID int64) (bool, error) {
-	whr := s.warmHibernateRepo()
-	if whr == nil {
-		return false, nil
-	}
 	now := s.clock.Now().UTC()
 	dueAt := now.Add(15 * time.Minute)
 
@@ -1436,7 +1381,7 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 		updated      domain.Handoff
 	)
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		claimed, claimErr := whr.ClaimHibernatedHandoffForLaunch(txCtx, handoffID, dueAt)
+		claimed, claimErr := s.repo.ClaimHibernatedHandoffForLaunch(txCtx, handoffID, dueAt)
 		if claimErr != nil {
 			if errors.Is(claimErr, domain.ErrConflict) {
 				// Another concurrent message or wakeup already claimed this handoff.
@@ -1608,7 +1553,7 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 		if actErr != nil {
 			return actErr
 		}
-		updated, actErr = whr.SetHandoffLaunchAction(txCtx, claimed.ID, launchAction.ID)
+		updated, actErr = s.repo.SetHandoffLaunchAction(txCtx, claimed.ID, launchAction.ID)
 		if actErr != nil {
 			return actErr
 		}
