@@ -151,6 +151,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		prevSpawnParams    map[string]any
 		inheritedModel     string
 		inheritedReasoning string
+		inheritedLevel     string
 	)
 	project, err := s.loadHandoffProject(ctx, sess)
 	if err != nil {
@@ -168,6 +169,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 			}
 			if len(prevSpawn.Parameters) > 0 {
 				_ = json.Unmarshal(prevSpawn.Parameters, &prevSpawnParams)
+				inheritedLevel = domain.ParseActionLaunchLevel(prevSpawn.Parameters)
 			}
 		}
 	}
@@ -339,11 +341,16 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 
 	fallbackCredit := strings.TrimSpace(in.HandoffNote) != "" && strings.EqualFold(strings.TrimSpace(in.TriggerKind), "auto")
 
+	effectiveLevel := reqLevel
+	if effectiveLevel == "" && reqModel == "" {
+		effectiveLevel = inheritedLevel
+	}
+
 	return preparedHandoff{
 		Tool:           targetTool,
 		Model:          finalModel,
 		Reasoning:      finalReasoning,
-		Level:          reqLevel,
+		Level:          effectiveLevel,
 		Isolation:      isolation,
 		CurrentTool:    currentTool,
 		CurrentModel:   inheritedModel,

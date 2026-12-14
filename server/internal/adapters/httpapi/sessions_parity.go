@@ -1052,10 +1052,11 @@ func (rt *Router) requestedSessionLevels(ctx context.Context, sessionIDs []int64
 		return out
 	}
 	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT id, COALESCE(requested_level, '')
-		FROM sessions
-		WHERE id = ANY($1::bigint[])
-		  AND requested_level IS NOT NULL AND requested_level <> ''
+		SELECT s.id, a.parameters
+		FROM sessions s
+		JOIN actions a ON a.id = s.spawn_action_id
+		WHERE s.id = ANY($1::bigint[])
+		  AND a.parameters IS NOT NULL
 	`, sessionIDs)
 	if err != nil {
 		return out
@@ -1063,9 +1064,11 @@ func (rt *Router) requestedSessionLevels(ctx context.Context, sessionIDs []int64
 	defer rows.Close()
 	for rows.Next() {
 		var sessionID int64
-		var level string
-		if rows.Scan(&sessionID, &level) == nil {
-			out[sessionID] = level
+		var params []byte
+		if rows.Scan(&sessionID, &params) == nil {
+			if level := domain.ParseActionLaunchLevel(params); level != "" {
+				out[sessionID] = level
+			}
 		}
 	}
 	return out

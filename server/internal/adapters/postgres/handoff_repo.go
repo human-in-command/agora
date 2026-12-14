@@ -146,8 +146,7 @@ func (r *OrchestrationRepo) CompleteHandoffAttachment(
 		if _, err := q.Exec(ctx, `
 			UPDATE sessions s
 			SET inbox_msg_cursor = GREATEST(COALESCE(s.inbox_msg_cursor, 0), COALESCE(pred.inbox_msg_cursor, 0)),
-			    inbox_bc_cursor = LEAST(COALESCE(s.inbox_bc_cursor, 0), COALESCE(pred.inbox_bc_cursor, 0)),
-			    requested_level = COALESCE(NULLIF(s.requested_level, ''), pred.requested_level)
+			    inbox_bc_cursor = LEAST(COALESCE(s.inbox_bc_cursor, 0), COALESCE(pred.inbox_bc_cursor, 0))
 			FROM sessions pred
 			WHERE s.id = $1 AND pred.id = $2
 		`, successorSessionID, predecessorSessionID); err != nil {
@@ -157,8 +156,7 @@ func (r *OrchestrationRepo) CompleteHandoffAttachment(
 		if _, err := q.Exec(ctx, `
 			UPDATE sessions s
 			SET inbox_msg_cursor = GREATEST(COALESCE(s.inbox_msg_cursor, 0), COALESCE(pred.inbox_msg_cursor, 0)),
-			    inbox_bc_cursor = GREATEST(COALESCE(s.inbox_bc_cursor, 0), COALESCE(pred.inbox_bc_cursor, 0)),
-			    requested_level = COALESCE(NULLIF(s.requested_level, ''), pred.requested_level)
+			    inbox_bc_cursor = GREATEST(COALESCE(s.inbox_bc_cursor, 0), COALESCE(pred.inbox_bc_cursor, 0))
 			FROM sessions pred
 			WHERE s.id = $1 AND pred.id = $2
 		`, successorSessionID, predecessorSessionID); err != nil {

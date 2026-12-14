@@ -15,6 +15,7 @@ import (
 	"agora/server/internal/adapters/httpapi"
 	"agora/server/internal/adapters/postgres"
 	"agora/server/internal/app"
+	"agora/server/internal/domain"
 )
 
 // TestSpawnGoldenSourceLevelPropagationPG17 drives the real spawn and handoff
@@ -157,7 +158,7 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 	// startSpawnedSession plays the connector side of one spawn: claim the
 	// action, report it done with a session key, then declare the session so
 	// the attach (and any handoff completion) runs. Returns the session id.
-	startSpawnedSession := func(actionID int64, sessionKey, name string) int64 {
+	startSpawnedSession := func(actionID int64, sessionKey string) int64 {
 		t.Helper()
 		claimResp, claimBody := rtJSON(t, srv, http.MethodGet, "/api/v3/connector/actions?wait=0", nil, machHeaders)
 		if claimResp.StatusCode != http.StatusOK {
@@ -181,7 +182,7 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 		declResp, declBody := rtJSON(t, srv, http.MethodPost, "/api/v3/sessions", map[string]any{
 			"agent_type":  tool,
 			"adapter":     tool,
-			"name":        name,
+			"name":        "golden-" + tool,
 			"repo":        "agora",
 			"session_key": sessionKey,
 			"action_id":   actionID,
@@ -229,24 +230,25 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 	checkGolden := func(sessionID, wantActionID int64, wantLevel string) {
 		t.Helper()
 		var gotAction *int64
-		var gotLevel *string
-		if err := pool.QueryRow(ctx, `SELECT spawn_action_id, requested_level FROM sessions WHERE id = $1`, sessionID).Scan(&gotAction, &gotLevel); err != nil {
+		var params []byte
+		if err := pool.QueryRow(ctx, `
+			SELECT s.spawn_action_id, a.parameters
+			FROM sessions s
+			LEFT JOIN actions a ON a.id = s.spawn_action_id
+			WHERE s.id = $1
+		`, sessionID).Scan(&gotAction, &params); err != nil {
 			t.Fatalf("read session %d golden source: %v", sessionID, err)
 		}
 		if gotAction == nil || *gotAction != wantActionID {
 			t.Fatalf("session %d spawn_action_id = %v, want %d", sessionID, gotAction, wantActionID)
 		}
-		if gotLevel == nil || *gotLevel != wantLevel {
-			got := "<nil>"
-			if gotLevel != nil {
-				got = *gotLevel
-			}
-			t.Fatalf("session %d requested_level = %q, want %q", sessionID, got, wantLevel)
+		if gotLevel := domain.ParseActionLaunchLevel(params); gotLevel != wantLevel {
+			t.Fatalf("session %d spawn action level = %q, want %q", sessionID, gotLevel, wantLevel)
 		}
 	}
 
-	// 1. Spawn at --level advanced: the session row records the spawn action
-	// and the requested level.
+	// 1. Spawn at --level advanced: the session row records spawn_action_id
+	// pointing at the action carrying the requested level.
 	launchResp, launchBody := rtJSON(t, srv, http.MethodPost, "/api/v3/sessions/launch", map[string]any{
 		"machine": "workstation-golden",
 		"tool":    "gemini",
@@ -266,11 +268,11 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 	if launchOut.ActionID <= 0 {
 		t.Fatalf("launch returned no action id: %s", string(launchBody))
 	}
-	predID := startSpawnedSession(launchOut.ActionID, "golden-s1-key", "golden-worker")
+	predID := startSpawnedSession(launchOut.ActionID, "golden-s1-key")
 	checkGolden(predID, launchOut.ActionID, "advanced")
 
-	// 2. Handoff without a level: the successor inherits the predecessor's
-	// requested level.
+	// 2. Handoff without a level: the successor spawn action inherits the
+	// predecessor's requested level and the successor points to it via spawn_action_id.
 	h1Resp, h1Body := rtJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v3/sessions/%d/handoffs", predID), map[string]any{
 		"reason": "golden source inheritance check",
 	}, map[string]string{
@@ -281,7 +283,7 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 		t.Fatalf("request handoff status=%d body=%s", h1Resp.StatusCode, string(h1Body))
 	}
 	succ1Action := handoffAction(predID, "## In progress\nGolden source successor brief.\n## Next steps\nConfirm the level survived the handoff.")
-	succ1ID := startSpawnedSession(succ1Action, "golden-s2-key", "golden-worker")
+	succ1ID := startSpawnedSession(succ1Action, "golden-s2-key")
 	checkGolden(succ1ID, succ1Action, "advanced")
 
 	// 3. Handoff with an explicit --level basic: the explicit level overrides
@@ -297,7 +299,7 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 		t.Fatalf("request leveled handoff status=%d body=%s", h2Resp.StatusCode, string(h2Body))
 	}
 	succ2Action := handoffAction(succ1ID, "## In progress\nDowngraded successor brief.\n## Next steps\nConfirm the explicit level won.")
-	succ2ID := startSpawnedSession(succ2Action, "golden-s3-key", "golden-worker")
+	succ2ID := startSpawnedSession(succ2Action, "golden-s3-key")
 	checkGolden(succ2ID, succ2Action, "basic")
 
 	// 4. The model-selection panel serves the recorded levels.
