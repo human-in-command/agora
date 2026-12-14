@@ -200,8 +200,10 @@ test('the ribbon draws the unmeasured account as a compact link to Subscriptions
   // full explanation stays in tooltip and screen-reader label, never repeated visibly on every chip
   assert.match(fn, /h\('span', \{ class: 'pl-sr', text: ` — \$\{tp\('forfaits\.unmeasured_tag'\)\}` \}\)/);
   assert.doesNotMatch(fn, /pl-chip-extra|pl-unmeasured/);
-  // nothing invented: no dot, gauge, percentage, reset, nor a sheet to open
-  assert.doesNotMatch(fn, /pl-gauge|pl-pct|pl-chip-pct|pl-dot|pl-reset|fmtPct|aria-haspopup|onToggle|cardTitle/);
+  // live ON/OFF status dot (`is-open` active, `is-warn` during `retry_at` cooldown, `is-stale` manual-only)
+  assert.match(fn, /class: `pl-dot is-\$\{dotState\}`/);
+  // nothing invented: no gauge, percentage, reset, nor a sheet to open
+  assert.doesNotMatch(fn, /pl-gauge|pl-pct|pl-chip-pct|pl-reset|fmtPct|aria-haspopup|onToggle|cardTitle/);
 });
 
 test('the ribbon places unmeasured accounts inside their tier/group marks and opens no sheet on them', () => {

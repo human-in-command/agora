@@ -31,7 +31,7 @@ import {
   sparklinePaths,
   usageSparklineModel,
 } from '../../web/js/subscriptions-view-pure.js';
-import { DICT, setAppLanguage } from '../../web/js/i18n-pure.js';
+import { DICT, setAppLanguage, tn } from '../../web/js/i18n-pure.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
@@ -113,7 +113,42 @@ test('accountLiveUsage and ribbonGroupSummary aggregate telemetry with graceful 
   assert.equal(summary.measuredCount, 3);
   assert.equal(summary.avgPct, 53);
   assert.equal(summary.saturatedCount, 1);
+  assert.equal(summary.unmeasuredActiveCount, 1);
   assert.equal(summary.tier, 'warn');
+
+  // All measured accounts saturated, but an active unmetered account keeps the group amber (`warn`), never red (`blocked`).
+  const allFullWithActive = ribbonGroupSummary([
+    { longPct: 100, longState: 'blocked' },
+    { longPct: 100, longState: 'blocked' },
+    { longPct: 100, longState: 'blocked' },
+    { unmeasured: true, usage24h: { tokens: 203000000, requests: 1695 } },
+  ]);
+  assert.equal(allFullWithActive.measuredCount, 3);
+  assert.equal(allFullWithActive.saturatedCount, 3);
+  assert.equal(allFullWithActive.unmeasuredActiveCount, 1);
+  assert.equal(allFullWithActive.tier, 'warn');
+
+  // When the unmetered account is paused in `retry_at`, manual-only, or suspended, the group turns red (`blocked`).
+  for (const inactiveUnmeasured of [
+    { unmeasured: true, retry: { active: true, minutes: 12 } },
+    { unmeasured: true, manualOnly: true },
+    { unmeasured: true, suspended: true },
+  ]) {
+    const blocked = ribbonGroupSummary([
+      { longPct: 100, longState: 'blocked' },
+      { longPct: 100, longState: 'blocked' },
+      { longPct: 100, longState: 'blocked' },
+      inactiveUnmeasured,
+    ]);
+    assert.equal(blocked.unmeasuredActiveCount, 0);
+    assert.equal(blocked.tier, 'blocked');
+  }
+
+  setAppLanguage('fr');
+  assert.equal(`${tn('forfaits.group_full', 3)} · ${tn('forfaits.group_active_plus', 1)}`, '3 pleins · +1 actif');
+  setAppLanguage('en');
+  assert.equal(`${tn('forfaits.group_full', 3)} · ${tn('forfaits.group_active_plus', 1)}`, '3 full · +1 active');
+  setAppLanguage('fr');
 });
 
 test('subscriptions-view-pure isolates primary pool tone (Google Gemini never tinted red by secondary Claude/GPT)', () => {
@@ -204,6 +239,8 @@ test('all Lot 2 JS/CSS modules meet caps, sw.js/index.html registration, acyclic
   }
 
   for (const key of ['forfaits.group_fold', 'forfaits.group_unfold', 'forfaits.retry_in',
+    'forfaits.group_full_one', 'forfaits.group_full_many',
+    'forfaits.group_active_plus_one', 'forfaits.group_active_plus_many',
     'abonnements.sec_local', 'abonnements.sec_inactive', 'abonnements.drawer_aria']) {
     assert.ok(DICT.fr[key], `missing FR key ${key}`);
     assert.ok(DICT.en[key], `missing EN key ${key}`);
