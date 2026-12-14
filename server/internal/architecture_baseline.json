@@ -49,9 +49,6 @@
     "server/internal/adapters/httpapi/handlers_admin_telemetry.go": {
       "github.com/jackc/pgx/v5": 1
     },
-    "server/internal/adapters/httpapi/handlers_cli_parity_o5.go": {
-      "github.com/jackc/pgx/v5": 1
-    },
     "server/internal/adapters/httpapi/handlers_content.go": {
       "github.com/jackc/pgx/v5": 1
     },
@@ -103,7 +100,6 @@
     "server/internal/adapters/httpapi/handlers.go": 11,
     "server/internal/adapters/httpapi/handlers_admin_console.go": 6,
     "server/internal/adapters/httpapi/handlers_admin_telemetry.go": 13,
-    "server/internal/adapters/httpapi/handlers_cli_parity_o5.go": 21,
     "server/internal/adapters/httpapi/handlers_command_usage.go": 0,
     "server/internal/adapters/httpapi/handlers_content.go": 99,
     "server/internal/adapters/httpapi/handlers_handoffs.go": 0,
@@ -156,7 +152,7 @@
     "server/internal/adapters/httpapi/ui_overview_sharing.go": 4,
     "server/internal/adapters/httpapi/ui_parity.go": 34
   },
-  "httpapi_sql_total": 541,
+  "httpapi_sql_total": 520,
   "large_files": {
     "connector/cmd/agora/connector.go": 1002,
     "connector/cmd/agora/main.go": 686,
@@ -191,7 +187,6 @@
     "server/internal/adapters/httpapi/for_you_repo_approvals.go": 703,
     "server/internal/adapters/httpapi/handlers.go": 1573,
     "server/internal/adapters/httpapi/handlers_admin_telemetry.go": 816,
-    "server/internal/adapters/httpapi/handlers_cli_parity_o5.go": 840,
     "server/internal/adapters/httpapi/handlers_content.go": 8234,
     "server/internal/adapters/httpapi/handlers_messaging.go": 2364,
     "server/internal/adapters/httpapi/handlers_onboarding.go": 632,
@@ -244,7 +239,6 @@
   "legacy_parity_files": [
     "server/internal/adapters/httpapi/documents_ui_parity.go",
     "server/internal/adapters/httpapi/events_parity.go",
-    "server/internal/adapters/httpapi/handlers_cli_parity_o5.go",
     "server/internal/adapters/httpapi/handlers_parity_gaps.go",
     "server/internal/adapters/httpapi/handlers_ui_parity_o6.go",
     "server/internal/adapters/httpapi/projects_parity.go",

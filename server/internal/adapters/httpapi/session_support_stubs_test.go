@@ -23,3 +23,9 @@ func (r *f1StubSessionRepo) ListCandidateOpenSessions(context.Context, int64, in
 func (r *f1StubSessionRepo) ListCandidateIdleAgents(context.Context, int64, int64) ([]ports.CandidateIdleAgentRow, error) {
 	return nil, nil
 }
+func (r *f1StubSessionRepo) GetSessionOwnerUserID(context.Context, int64) (int64, error) {
+	return 0, nil
+}
+func (r *f1StubSessionRepo) GetServedWelcome(context.Context, int64) (ports.ServedWelcomeRow, error) {
+	return ports.ServedWelcomeRow{}, nil
+}

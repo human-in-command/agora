@@ -2,8 +2,12 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+
+	"agora/server/internal/domain"
 	"agora/server/internal/ports"
 )
 
@@ -186,4 +190,46 @@ func (r *SessionRepo) ListCandidateIdleAgents(ctx context.Context, ownerUserID, 
 		return nil, fmt.Errorf("iterate candidate idle agents: %w", err)
 	}
 	return out, nil
+}
+
+// GetSessionOwnerUserID returns the owning user ID for sessionID, or domain.ErrNotFound.
+func (r *SessionRepo) GetSessionOwnerUserID(ctx context.Context, sessionID int64) (int64, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var ownerID int64
+	err := q.QueryRow(ctx, `
+		SELECT m.owner_user_id
+		FROM sessions s
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		WHERE s.id = $1
+	`, sessionID).Scan(&ownerID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, domain.ErrNotFound
+		}
+		return 0, fmt.Errorf("check session %d owner: %w", sessionID, err)
+	}
+	return ownerID, nil
+}
+
+// GetServedWelcome returns the persisted served welcome sheet for sessionID, or domain.ErrNotFound.
+func (r *SessionRepo) GetServedWelcome(ctx context.Context, sessionID int64) (ports.ServedWelcomeRow, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var row ports.ServedWelcomeRow
+	err := q.QueryRow(ctx, `
+		SELECT session_id, tool, source, body, characters, bytes, max_characters, max_bytes, is_short, served_at
+		FROM served_welcomes
+		WHERE session_id = $1
+	`, sessionID).Scan(
+		&row.SessionID, &row.Tool, &row.Source, &row.Body,
+		&row.Characters, &row.Bytes, &row.MaxCharacters, &row.MaxBytes,
+		&row.IsShort, &row.ServedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ports.ServedWelcomeRow{}, domain.ErrNotFound
+		}
+		return ports.ServedWelcomeRow{}, fmt.Errorf("query served_welcomes for session %d: %w", sessionID, err)
+	}
+	return row, nil
 }
