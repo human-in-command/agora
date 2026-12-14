@@ -49,7 +49,7 @@ func configFolder() string { return filepath.Join(machine.PersonalFolder(), ".zc
 // reZCodeHook: any Odea hook of ZCode, current (`shim`) or legacy (`cale`), whatever
 // the binary's path. Repairs replace them all by one entry per event; matching only
 // the canonical path let legacy and duplicate entries pile up at each repair.
-var reZCodeHook = regexp.MustCompile(`(^|[/\\\s'"])odea(\.exe)?['"]? (cale|shim) zcode `)
+var reZCodeHook = regexp.MustCompile(`(^|[/\\\s'"])(?:odea|agora)(\.exe)?['"]? (cale|shim) zcode `)
 
 func isZCodeHook(cmd string) bool { return reZCodeHook.MatchString(cmd) || hooks.IsOurs(cmd) }
 

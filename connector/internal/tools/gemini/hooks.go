@@ -209,7 +209,49 @@ func (a *Agent) Install(binary string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return GeminiFile(a.configPath()).InstallHooks(GeminiHooks(binary), ch.Backups)
+	f := GeminiFile(a.configPath())
+	line, err := f.InstallHooks(GeminiHooks(binary), ch.Backups)
+	if err != nil {
+		return "", err
+	}
+	_ = removeLegacyGeminiBatch(f.Path, ch.Backups)
+	return line, nil
+}
+
+// removeLegacyGeminiBatch removes our hooks from the pre-0.4.0 `"agora"` set
+// in hooks.json and deletes `"agora"` when empty, preserving any user hooks.
+func removeLegacyGeminiBatch(path, backups string) error {
+	legacyFile := hooks.ToolFile{
+		Name:    Tool,
+		Path:    path,
+		Factory: geminiEntry,
+		Merge:   geminiMerge,
+		Events: func(r *pyjson.Object, create bool) (*pyjson.Object, error) {
+			return hooks.SubObject(r, "agora", false, nil)
+		},
+	}
+	if _, err := legacyFile.InstallHooks(nil, backups); err != nil {
+		return err
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	v, err := pyjson.Load(b)
+	r := pyjson.Obj(v)
+	if err != nil || r == nil || !r.Has("agora") {
+		return nil
+	}
+	ag := pyjson.Obj(r.Get("agora"))
+	if ag == nil || len(ag.Keys()) > 0 {
+		return nil
+	}
+	r.Del("agora")
+	mode := os.FileMode(0o600)
+	if st, err := os.Stat(path); err == nil {
+		mode = st.Mode().Perm()
+	}
+	return machine.WriteAtomic(path, []byte(pyjson.Dumps(r, 2)+"\n"), mode)
 }
 
 // Verify: contrat.Hooks.

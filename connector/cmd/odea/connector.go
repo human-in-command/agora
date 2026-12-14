@@ -42,18 +42,17 @@ import (
 	"agora/connector/internal/words"
 )
 
-// lockPaths: the single-instance lock of the service.
-func lockPaths() []string {
-	if c, err := state.Here(); err == nil {
-		if err := os.MkdirAll(c.State, 0o700); err == nil {
-			return []string{c.Lock}
+// lockPaths returns the single-instance lock path (using legacy ~/.agora when falling back).
+func lockPaths(ch state.Paths) []string {
+	if ch.State != "" {
+		if err := os.MkdirAll(ch.State, 0o700); err == nil {
+			return []string{ch.Lock}
 		}
 	}
 	return nil
 }
 
-// confPath: `--config`, otherwise ODEA_POSTE_CONFIG, otherwise
-// ~/.agora/config.json.
+// confPath: `--config`, otherwise ODEA_POSTE_CONFIG, otherwise ~/.odea/config.json.
 func confPath(explicit string) string {
 	if explicit != "" {
 		return explicit
@@ -176,11 +175,13 @@ func runConnector(m contract.Machine, argv []string, output io.Writer) int {
 	if o.detect || o.measureLocal {
 		return runStateDetect(m, o, output)
 	}
-	// Before spawning anything, the children already there come from the
-	// image before the restart by exec (update); nobody waits for them any
-	// more: reaped one by one as they exit, otherwise zombies.
+	// Reap any children inherited across an exec restart.
 	heirs := reaper.Collect()
-	c, conf, locks, ch, errConf, log, code, ok := primeConnector(m, o)
+	handled, code, legacy := maybeMigrateFromLegacy(m, o)
+	if handled {
+		return code
+	}
+	c, conf, locks, ch, errConf, log, code, ok := primeConnector(m, o, legacy)
 	if !ok {
 		return code
 	}
@@ -191,12 +192,13 @@ func runConnector(m contract.Machine, argv []string, output io.Writer) int {
 	return startConnectorService(c, conf, locks, ch, errConf, log)
 }
 
-// primeConnector: configuration, token, single-instance lock, initial
-// detection — the part common to the `--une-fois` and service modes. `ok`
-// false: the caller must stop and return `code`, already logged by `log`.
-func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connector, conf *pyjson.Object, locks []contract.Lock, ch state.Paths, errConf error, log func(string), code int, ok bool) {
+// primeConnector prepares config, token, lock and initial detection.
+func primeConnector(m contract.Machine, o connectorOptions, legacy *state.Paths) (c *connector.Connector, conf *pyjson.Object, locks []contract.Lock, ch state.Paths, errConf error, log func(string), code int, ok bool) {
 	log = func(msg string) {
 		fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" odea-connector: "+msg)
+	}
+	if legacy != nil {
+		applyLegacyFallbackEnv(*legacy)
 	}
 	path := confPath(o.config)
 	var err error
@@ -214,22 +216,18 @@ func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connec
 		log("no machine token (token_file): enroll the machine (odea install, or odea enroll)")
 		return nil, nil, nil, state.Paths{}, nil, log, grammar.USAGE, false
 	}
-	// A configured binary that disappeared (nvm changed version), or a tool
-	// outside the service's PATH, is looked for at the known locations and
-	// rewritten — before the tools read their section of the configuration.
+	// Repair tool binaries that moved (e.g. nvm) before reading tool configs.
 	reparerBinaires(m, path, conf, log)
 	c = connector.New(conf, token, m, log)
 	if c.URL == "" {
-		log("missing Odea address: set \"url\" in ~/.agora/config.json or ODEA_URL")
+		log("missing Odea address: set \"url\" in ~/.odea/config.json or ODEA_URL")
 		return nil, nil, nil, state.Paths{}, nil, log, grammar.USAGE, false
 	}
 	c.TokenPath = tokenPath(conf)
 	c.ConfigFile = path
-	ch, _ = state.Here()
+	ch = activeConnectorPaths(legacy)
 	c.HooksOnConfirm = installedBinary(ch)
-	// The single-instance lock: ~/.odea/etat/connecteur.lock. Held by an
-	// older connector: the takeover (Windows).
-	for _, path := range lockPaths() {
+	for _, path := range lockPaths(ch) {
 		lock, err := c.Machine.Lock(path)
 		switch {
 		case contract.IsNotSupported(err):

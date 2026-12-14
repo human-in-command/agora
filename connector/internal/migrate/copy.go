@@ -1,0 +1,125 @@
+package migrate
+
+import (
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// skipStateEntry reports whether a file inside `~/.agora/state` (or `etat`)
+// is transient runtime state that must NOT be copied to `~/.odea/state`.
+func skipStateEntry(name string) bool {
+	if name == "connecteur.lock" || name == "maj.json" {
+		return true
+	}
+	if strings.HasSuffix(name, ".sock") {
+		return true
+	}
+	if strings.HasPrefix(name, "v2_") && strings.HasSuffix(name, ".lock") {
+		return true
+	}
+	return false
+}
+
+// copyFileAtomic copies src to dst via a temporary file in dst's directory,
+// never modifying src. Parent directories are created with dirMode (0700).
+func copyFileAtomic(src, dst string, mode os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return err
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".odea-migrate-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	if _, err := io.Copy(tmp, in); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(mode); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, dst); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
+
+// copyTree copies regular files and directories from srcDir to dstDir,
+// skipping symlinks and any entry for which skip(name) returns true.
+// srcDir is strictly read-only.
+func copyTree(srcDir, dstDir string, skip func(name string) bool) error {
+	st, err := os.Stat(srcDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if !st.IsDir() {
+		return nil
+	}
+	if err := os.MkdirAll(dstDir, 0o700); err != nil {
+		return err
+	}
+	return filepath.WalkDir(srcDir, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		rel, err := filepath.Rel(srcDir, path)
+		if err != nil || rel == "." {
+			return nil
+		}
+		base := d.Name()
+		if skip != nil && skip(base) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		target := filepath.Join(dstDir, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o700)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		mode := os.FileMode(0o600)
+		if info, err := d.Info(); err == nil {
+			if m := info.Mode().Perm(); m != 0 {
+				mode = m & 0o700
+				if mode == 0 {
+					mode = 0o600
+				}
+			}
+		}
+		if err := copyFileAtomic(path, target, mode); err != nil {
+			return fmt.Errorf("copy %s: %w", rel, err)
+		}
+		return nil
+	})
+}

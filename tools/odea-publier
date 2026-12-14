@@ -13,6 +13,7 @@ restarting (`GET /api/v3/onboarding/agora/versions`).
     odea-publier publier 0.1.0 --depuis ~/artifacts/run-42 [--machines host1] [--partiel]
     odea-publier verifier 0.1.0             # re-read and verify sha256 and signatures
     odea-publier courante 0.1.0             # switch back to an already published version
+    odea-publier machines 0.1.0 host1,host2 # update served `machines` allowlist without re-signing
     odea-publier ouvrir 0.1.0               # serve the current version to all machines
     odea-publier prochaine                  # print next patch version from served manifest
 
@@ -504,6 +505,49 @@ def ouvrir(args) -> int:
     return 0
 
 
+def set_machines_version(dest: Path, version: str, machines_list: list[str]) -> tuple[list[str] | None, list[str]]:
+    """Update only the `machines` allowlist of the served manifest for `version`.
+
+    Signatures cover version, target, and sha256 only, so no re-signing is
+    required. The archived `<version>/manifeste.json` is never modified.
+    Returns `(previous_machines, new_machines)`.
+    """
+    _manifeste_de(dest, version)
+    cleaned: list[str] = []
+    for raw in machines_list:
+        name = raw.strip()
+        if not name:
+            continue
+        if not RE_MACHINE.match(name):
+            raise Refus(f"invalid machine name: {name!r}")
+        if name not in cleaned:
+            cleaned.append(name)
+    if not cleaned:
+        raise Refus(f"empty machine list: use `odea-publier ouvrir {version}` to serve all machines")
+    chemin = dest / MANIFEST
+    if not chemin.is_file():
+        raise Refus(f"no served version ({chemin}): run `odea-publier courante {version}` first")
+    servi = validate_manifest(json.loads(chemin.read_text(encoding="utf-8")))
+    if servi["version"] != version:
+        raise Refus(f"served version is {servi['version']}, not {version}: "
+                    f"run `odea-publier courante {version}` first")
+    before = servi.get("machines")
+    updated = dict(servi)
+    updated["machines"] = cleaned
+    ecrire_atomique(chemin, json_manifeste(validate_manifest(updated)))
+    return before, cleaned
+
+
+def machines_cmd(args) -> int:
+    dest = Path(args.dest).expanduser()
+    items = args.liste.split(",")
+    before, after = set_machines_version(dest, args.version, items)
+    prev = ", ".join(before) if before else "all machines"
+    dire(f"{args.version} machines updated ({prev} -> {', '.join(after)}): "
+         "served manifest updated, signatures unchanged.")
+    return 0
+
+
 def next_patch_version(version: str) -> str:
     """Return major.minor.(patch+1) for a valid semantic version string."""
     v = version.strip()
@@ -573,6 +617,9 @@ def main(argv=None) -> int:
     pv.add_argument("--publique", help="cle publique base64 (sinon : derivee de --cle)")
     pc = sp.add_parser("courante", help="fait d'une version deja publiee la version servie")
     pc.add_argument("version")
+    pm = sp.add_parser("machines", help="update the served `machines` allowlist for the current version without re-signing")
+    pm.add_argument("version")
+    pm.add_argument("liste", help="comma-separated list of allowed machine names (e.g. host-a,host-b)")
     po = sp.add_parser("ouvrir", help="rend la version servie a toutes les machines "
                                       "(retire la liste `machines` du manifeste servi)")
     po.add_argument("version")
@@ -582,8 +629,8 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     gestes = {"creer-cle": creer_cle, "cle-publique": cle_publique, "ldflags": ldflags,
               "construire": construire, "publier": publier,
-              "verifier": verifier, "courante": courante, "ouvrir": ouvrir,
-              "prochaine": prochaine}
+              "verifier": verifier, "courante": courante, "machines": machines_cmd,
+              "ouvrir": ouvrir, "prochaine": prochaine}
     try:
         return gestes[args.geste](args)
     except Refus as e:

@@ -62,10 +62,20 @@ func resolveDir(canonical, legacy string) string {
 
 // For: the paths under a given home directory, for a given system.
 func For(home, goos string) Paths {
-	d := filepath.Join(home, ".odea")
-	exe := "odea"
+	return forDir(home, goos, ".odea", "odea")
+}
+
+// LegacyAgora returns the pre-0.4.0 `~/.agora` layout for migration and
+// fallback when a migrated binary starts from `~/.agora/bin/agora`.
+func LegacyAgora(home, goos string) Paths {
+	return forDir(home, goos, ".agora", "agora")
+}
+
+func forDir(home, goos, folderName, binBase string) Paths {
+	d := filepath.Join(home, folderName)
+	exe := binBase
 	if goos == "windows" {
-		exe = "odea.exe"
+		exe = binBase + ".exe"
 	}
 	bin := filepath.Join(d, "bin")
 	stateDir := resolveDir(filepath.Join(d, "state"), filepath.Join(d, "etat"))
@@ -81,14 +91,14 @@ func For(home, goos string) Paths {
 		LegacyToken: filepath.Join(d, "jeton"),
 		Config:      filepath.Join(d, "config.json"),
 		Run:         filepath.Join(d, "run"),
-		Socket:      filepath.Join(d, "run", "odea.sock"),
+		Socket:      filepath.Join(d, "run", binBase+".sock"),
 		State:       stateDir,
 		Deliveries:  filepath.Join(stateDir, "livraisons.json"),
 		Off:         filepath.Join(stateDir, "off"),
 		Update:      filepath.Join(stateDir, "maj.json"),
 		Lock:        filepath.Join(stateDir, "connecteur.lock"),
 		French:      filepath.Join(stateDir, "french_aliases.json"),
-		Journal:     filepath.Join(logsDir, "odea.log"),
+		Journal:     filepath.Join(logsDir, binBase+".log"),
 		Backups:     backupsDir,
 	}
 }

@@ -135,6 +135,7 @@ func NewRouter(deps Dependencies) http.Handler {
 		}
 		authed.ServeHTTP(w, req)
 	})
+	h = legacyCLIMiddleware(h)
 	h = observabilityMiddleware(deps.Logger, deps.Metrics, r.telemetry, r.functionalMetrics)(h)
 	h = requestIDMiddleware(h)
 	h = shutdownContextMiddleware(deps.ShutdownCtx)(h)

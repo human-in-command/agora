@@ -44,6 +44,9 @@ func TestEarlierMCPMarkRecognized(t *testing.T) {
 		if isOurMCP(map[string]any{mcpMarkKey: mark}) != ours {
 			t.Errorf("mark %v: expected %v", mark, ours)
 		}
+		if isOurMCP(map[string]any{"agoraMcp": mark}) != ours {
+			t.Errorf("legacy agoraMcp mark %v: expected %v", mark, ours)
+		}
 	}
 }
 

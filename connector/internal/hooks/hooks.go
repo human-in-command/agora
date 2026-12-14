@@ -27,7 +27,7 @@ type Hook struct {
 	Timeout int // s; 0: the tool's own
 }
 
-var reOurs = regexp.MustCompile(`\.odea[/\\]bin[/\\]odea(\.exe)?['"]? (cale|shim) `)
+var reOurs = regexp.MustCompile(`(?:\.odea[/\\]bin[/\\]odea|\.agora[/\\]bin[/\\]agora)(\.exe)?['"]? (cale|shim) `)
 
 // IsOurs: does the command call the Go binary's hook shim?
 func IsOurs(cmd string) bool { return reOurs.MatchString(cmd) }
