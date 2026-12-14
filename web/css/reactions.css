@@ -1,0 +1,125 @@
+/* ===== Emoji reactions on a message =====
+   At rest, the pills alone under the message (emoji + number; one's own in
+   periwinkle). On hover, a corner button opens the palette of six, the
+   label under the hovered emoji; on the phone, a long press lifts the
+   message above a veil, the palette above. Theme tokens only: dark and
+   light follow. */
+.msg.rx-ok { position: relative; }
+.rx { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.rx:empty { display: none; }
+.msg.mine .rx { justify-content: flex-end; }
+.rx-p { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px 0 7px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); cursor: pointer;
+  font: 500 12px var(--mono); color: var(--muted); line-height: 1; }
+.rx-p:hover, .rx-p:focus-visible { border-color: rgba(var(--accent-rgb),.55); color: var(--text); }
+.rx-p .e { font-size: 14px; line-height: 1; }
+.rx-p.own-one { border-color: rgba(var(--accent-rgb),.6); background: rgba(var(--accent-rgb),.16); color: var(--accent); }
+/* "Who reacted", on hovering a pill. */
+.rx-bubble { position: absolute; bottom: calc(100% + 8px); left: -4px; z-index: 30;
+  width: max-content; max-width: 280px; padding: 8px 11px; border-radius: 10px; text-align: left;
+  background: var(--panel); border: 1px solid var(--edging); box-shadow: 0 10px 28px rgba(var(--shadow-rgb),.5);
+  font: 400 12.5px/1.45 var(--sans); color: var(--text); white-space: normal; pointer-events: none; }
+.rx-bubble::after { content: ''; position: absolute; top: 100%; left: 16px;
+  border: 5px solid transparent; border-top-color: var(--edging); }
+.rx-bubble .qui { display: flex; align-items: center; gap: 7px; }
+.rx-bubble .qui .e { font-size: 18px; }
+.rx-bubble .help { display: block; margin-top: 3px; color: var(--faint); font-size: 11.5px; }
+.rx-bubble .q { color: var(--text-strong); font-weight: 600; }
+.msg.mine .rx-bubble { left: auto; right: -4px; }
+.msg.mine .rx-bubble::after { left: auto; right: 16px; }
+/* The "react" button in the head (before the ⋯ menu), and "+" after the
+   pills. The head button is always visible, discreet at rest, full on
+   hover; "+" stays on hover. */
+.rx-palette-wrap { position: relative; display: inline-flex; align-self: center; }
+.rx-add { display: inline-grid; place-items: center; width: 28px; height: 22px; padding: 0; margin: 0;
+  border: 1px solid transparent; border-radius: 6px; background: none; color: var(--faint);
+  cursor: pointer; opacity: .6; transition: opacity .15s ease, color .15s ease, border-color .15s ease; }
+.rx-add svg, .rx-more svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.rx-add svg { width: 16px; height: 16px; }
+.rx-more { height: 26px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 999px; background: none;
+  color: var(--faint); cursor: pointer; display: inline-grid; place-items: center; opacity: 0; }
+.rx-more svg { width: 14px; height: 14px; }
+.msg.rx-ok:hover > .msg-head .rx-add, .msg.rx-ok.hovered > .msg-head .rx-add,
+.rx-add:focus-visible, .rx-add.ouvert,
+.msg.rx-ok:hover > .rx .rx-more, .rx-more:focus-visible, .rx-more.ouvert { opacity: 1; }
+.rx-add:hover, .rx-add.ouvert, .rx-more:hover { color: var(--text); border-color: var(--line);
+  background: var(--panel); }
+.msg.rx-ok.hovered { background: rgba(var(--accent-rgb),.045); border-radius: 10px;
+  box-shadow: 0 0 0 6px rgba(var(--accent-rgb),.045); }
+/* The palette (mounted on document.body as a fixed portal so it is never clipped by the
+   scrolling message container). */
+.rx-palette { position: fixed; z-index: 90; top: 0; left: 0; --rx-w: min(324px, calc(100vw - 32px));
+  max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 6px; padding: 6px;
+  background: var(--panel); border: 1px solid var(--edging); border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(var(--shadow-rgb),.55); }
+.rx-palette .ligne { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); justify-items: center; gap: 2px;
+  min-width: var(--rx-w); }
+.rx-palette button { width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 9px;
+  background: none; cursor: pointer; font-size: 21px; padding: 0; }
+.rx-palette button:hover, .rx-palette button:focus-visible { background: rgba(var(--accent-rgb),.16); outline: none; }
+.rx-palette button.pose { box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb),.6); background: rgba(var(--accent-rgb),.12); }
+.rx-palette .lib { text-align: center; padding: 0 6px 2px; font: 400 12px var(--sans); color: var(--muted); min-height: 16px; }
+.rx-palette .lib b { color: var(--text); font-weight: 600; }
+/* On the phone: no hover, long press; the message lifted above a veil, the
+   palette above it. */
+@media (hover: none) {
+  .rx-more { display: none; }
+  .rx-add { position: relative; }
+  .rx-add::after { content: ''; position: absolute; inset: -11px -2px; }
+}
+/* on the phone, "react" and ⋯ of a message are each 44 × 44 (26 × 22 and 28
+   × 22 before), side by side without touching; the negative margins keep
+   the height of the message head. Their invisible enlarged areas, which
+   overlapped, no longer have a reason to exist. */
+@media (max-width: 640px) {
+  .msg-head .rx-add, .msg-head .msg-reply-b, .msg-head .msg-menu-b { width: 44px; min-width: 44px; height: 44px;
+    margin-top: -11px; margin-bottom: -11px; }
+  .msg-head .rx-add::after, .msg-head .msg-reply-b::after, .msg-head .msg-menu-b::after { content: none; }
+}
+.rx-veil { position: fixed; inset: 0; z-index: 40; background: rgba(var(--bg-rgb),.82); }
+.msg.rx-leve { z-index: 41; background: var(--panel); border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--edging), 0 16px 40px rgba(var(--shadow-rgb),.6);
+  padding-top: 10px; padding-bottom: 10px; padding-right: 12px; margin-left: -8px; margin-right: -8px;
+  -webkit-user-select: none; user-select: none; }
+#thread-main .thread-stream .msg.rx-leve:not(.mine) { padding-left: 45px; }
+#thread-main .thread-stream .msg.rx-leve .msg-av { left: 8px; top: 10px; }
+.msg.rx-leve.mine { padding-left: 12px; }
+.rx-palette.tel { position: absolute; top: auto; right: auto; left: 6px; bottom: calc(100% + 10px); z-index: 42;
+  max-height: none; overflow-y: visible; }
+.msg.mine .rx-palette.tel { left: auto; right: 6px; }
+.rx-palette.tel .ligne { gap: 4px; }
+.rx-palette.tel button { width: 48px; height: 48px; font-size: 26px; }
+
+/* full emoji selector (message reactions + chat bar). */
+.rx-palette button.rx-all { font: 600 17px var(--sans); color: var(--muted); }
+.rx-palette button.rx-all:hover, .rx-palette button.rx-all[aria-expanded="true"] { color: var(--text); background: rgba(var(--accent-rgb),.18); }
+.rx-full { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--edging);
+  width: var(--rx-w); box-sizing: border-box; }
+.rx-full[hidden] { display: none; }
+.cmp-emoji-wrap { position: relative; display: inline-flex; align-items: center; }
+.cmp-emoji-pop { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 45; width: min(344px, calc(100vw - 32px)); box-sizing: border-box;
+  padding: 8px; border: 1px solid var(--edging); border-radius: 14px; background: var(--panel);
+  box-shadow: 0 14px 34px rgba(var(--shadow-rgb),.55); }
+.emj-picker { display: flex; flex-direction: column; gap: 6px; }
+.emj-rech { width: 100%; min-height: 32px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel-2); color: var(--text); font: 400 13px var(--sans); }
+.emj-body { max-height: clamp(220px, 52dvh, 460px); overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 10px;
+  padding-right: 6px; scrollbar-width: thin; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.emj-title { font: 600 11px var(--sans); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+.emj-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; justify-items: center; }
+.emj-btn { width: 100%; max-width: 38px; height: 36px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: none; font-size: 20px; line-height: 1; cursor: pointer; }
+.emj-btn:hover, .emj-btn:focus-visible { background: rgba(var(--accent-rgb),.18); outline: none; }
+.emj-btn.pose { box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb),.6); background: rgba(var(--accent-rgb),.12); }
+.emj-lib { min-height: 16px; font: 500 12px var(--sans); color: var(--muted); text-align: center; }
+.emj-empty { padding: 14px 6px; text-align: center; font-size: 12.5px; }
+@media (max-width: 640px) {
+  .cmp-emoji-btn .cmp-emoji-lbl { display: none; }
+  #thread-main .cmp-box .cmp-emoji-btn { min-height: 36px; padding: 0 8px; }
+  .cmp-emoji-pop { left: -36px; width: min(308px, 92vw); }
+}
+
+@media (pointer: coarse) {
+  .emj-rech { font-size: 16px; }
+}

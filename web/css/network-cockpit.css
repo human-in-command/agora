@@ -450,3 +450,19 @@
 .ov-grid .glabel.humain.teammate .gl-tm-sub {
   font-size: 10px; color: var(--muted); font-weight: 400;
 }
+
+/* Labels of the 3D scene: line in the theme's hue, sharp shadow. */
+.ov-grid .glabel {
+  border: var(--da-filet) solid var(--edging); border-radius: var(--da-radius);
+  box-shadow: 0 0 0 1px rgba(var(--bg-rgb),.55), 0 8px 18px -12px rgba(var(--shadow-rgb),.9);
+  letter-spacing: .005em;
+}
+.ov-grid .glabel.agent.act-working {
+  border-color: rgba(var(--live-rgb),.8);
+  box-shadow: 0 0 0 1px rgba(var(--bg-rgb),.6), 0 0 0 2px rgba(var(--live-rgb),.14), 0 0 18px -6px rgba(var(--live-rgb),var(--da-halo));
+}
+.ov-grid .glabel.agent.act-attend {
+  border-color: rgba(var(--warn-rgb),.8);
+  box-shadow: 0 0 0 1px rgba(var(--bg-rgb),.6), 0 0 0 2px rgba(var(--warn-rgb),.14), 0 0 18px -6px rgba(var(--warn-rgb),var(--da-halo));
+}
+.ov-grid .glabel.agent.carte.hovered { border-radius: calc(var(--da-radius) / 11 + 5px); }

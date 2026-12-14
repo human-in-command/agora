@@ -439,7 +439,7 @@ test('guardrail 5b: .innerHTML/.outerHTML/.insertAdjacentHTML never exceed the f
 
 const JS_CAP = 600;
 const CSS_CAP = 500;
-const FROZEN_AGORA_CSS_LINES = 8919;
+const FROZEN_AGORA_CSS_LINES = 7724;
 
 // Exact line counts at main 217fbef for every pre-existing file above the cap.
 // Each entry is a maximum: a file may count at most its frozen entry, so
