@@ -297,6 +297,15 @@ func (f *fakeUIRepo) DismissJoinRequest(context.Context, int64, int64) (bool, er
 func (f *fakeUIRepo) RejectJoinRequest(context.Context, int64, int64, string) (ports.RejectedJoinRequest, error) {
 	return ports.RejectedJoinRequest{}, domain.ErrNotFound
 }
+func (f *fakeUIRepo) ListLaunchInventoryChoices(context.Context, int64) ([]ports.LaunchInventoryChoice, error) {
+	return nil, nil
+}
+func (f *fakeUIRepo) ListSuspendedProviders(context.Context, int64) (map[string]bool, error) {
+	return nil, nil
+}
+func (f *fakeUIRepo) ListLaunchInstallations(context.Context, int64) ([]ports.LaunchInstallationRow, error) {
+	return nil, nil
+}
 
 type memEventBus struct {
 	mu   sync.Mutex
