@@ -1,0 +1,192 @@
+/* ===== The document layer of the thread ===== */
+/* Opening a document, an image or the list of the thread's files replaces
+   the centre and the rail. On desktop the layer covers the whole grid,
+   under the menu: the thread list is hidden. On the phone, it takes the
+   whole screen, above everything. The thread stays mounted below, in its
+   column, inert: its scroll position awaits the return — the arrow of the
+   breadcrumb, Escape outside input, the browser's Back button — and the
+   list comes back with it. No cross, no layer below. Theme variables only;
+   the viewer (z-index 100) opens above it for images. */
+.layer-doc { display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  background: var(--bg); color: var(--text); }
+@media (min-width: 900px) {
+  /* The layer leaves the grid (absolute on the layout): an item spanning
+     both columns would occupy the list's cell, push it onto an implicit row
+     and crush the thread's row (zero height — the scroll position would be
+     lost). So the thread stays in column 2, at its width; the list keeps
+     its cell, hence its position, and is no longer painted. The layer,
+     z-index 5, covers both; opaque, nothing shows through. */
+  .threads-layout.docs-open { position: relative; }
+  .threads-layout > .layer-doc { position: absolute; inset: 0; z-index: 5;
+    border: 1px solid var(--edging); border-radius: 16px; overflow: hidden;
+    box-shadow: 0 1px 2px rgba(var(--shadow-rgb),.3), 0 18px 44px -18px rgba(var(--shadow-rgb),.6); }
+  .threads-layout.docs-open > .thread-side { visibility: hidden; pointer-events: none; }
+  .threads-layout.docs-open > .thread-main { grid-column: 2; grid-row: 1; }
+}
+@media (max-width: 899px) {
+  .layer-doc { position: fixed; inset: 0; z-index: 60;
+    padding-top: env(safe-area-inset-top); }
+}
+/* The breadcrumb: "← <thread> › <document>", the document's sign on the
+   right. A working document also places there "Show", the filters and the
+   "…" menu. If the line is too short, the filters alone go below; the title
+   is not repeated. */
+.layer-breadcrumb { flex: none; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-height: 54px;
+  position: relative; z-index: 4;
+  padding: 6px max(10px, env(safe-area-inset-right)) 6px max(8px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--edging);
+  background: linear-gradient(180deg, var(--glass-reflection), transparent), var(--panel); }
+.breadcrumb-thread { flex: none; display: inline-flex; align-items: center; gap: 7px; max-width: 46%; min-width: 0;
+  min-height: 44px; padding: 0 10px 0 4px; border: 0; border-radius: 10px;
+  background: none; color: var(--muted); font: 600 13.5px var(--sans); cursor: pointer;
+  white-space: nowrap; overflow: hidden; }
+.breadcrumb-thread:hover, .breadcrumb-thread:focus-visible { color: var(--text); }
+.breadcrumb-thread:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.breadcrumb-arrow { flex: none; font-size: 17px; line-height: 1; color: var(--accent); }
+.breadcrumb-thread-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.breadcrumb-chevron { flex: none; color: var(--faint); font-size: 13px; }
+.breadcrumb-title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 16.5px; font-weight: 650;
+  letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.breadcrumb-end { flex: none; display: flex; align-items: center; gap: 8px; }
+/* The tools of the working document, on the right of the bar. The menu is
+   taken out of the flow (the corner) to stay on the first line; the
+   filters, for their part, go below when they no longer fit next to the
+   title. */
+.breadcrumb-tools { display: flex; align-items: center; justify-content: flex-end; margin-left: auto;
+  flex: 0 0 auto; max-width: 100%; }
+.breadcrumb-tools:empty { display: none; }
+/* The title gives up its place (it is abbreviated) so that the filters stay
+   on the same line; they only go below if they really do not fit. */
+.layer-breadcrumb:has(.breadcrumb-tools:not(:empty)) { flex-wrap: wrap; padding-right: 108px; }
+.layer-breadcrumb:has(.breadcrumb-tools:not(:empty)) .breadcrumb-title { flex: 1 1 0; min-width: 0; }
+.breadcrumb-tools .trv-seg { max-width: none; }
+@media (max-width: 899px) {
+  .layer-breadcrumb:has(.breadcrumb-tools:not(:empty)) .breadcrumb-thread { max-width: 34%; }
+}
+.breadcrumb-tools .trv-menu-corner { position: absolute; z-index: 2;
+  top: 6px; right: max(8px, env(safe-area-inset-right)); }
+.breadcrumb-tools[data-mode="mobile"] .trv-seg { display: none; }
+/* "I'm done", left of the menu, on the title line; below 900 px (the
+   screen's desktop / phone threshold), in the "…" menu. */
+.breadcrumb-tools .doc-finished { flex: none; margin-left: 10px; white-space: nowrap; }
+@media (min-width: 900px) { .doc-finished-m { display: none; } }
+@media (max-width: 899px) { .breadcrumb-tools .doc-finished { display: none; } }
+.layer-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.doc-reading-empty { padding: 24px 16px; overflow-y: auto; }
+/* A Markdown document: the reading on the left (the whole available width),
+   the remarks and input on the right; on the phone, one under the other. */
+.doc-reading { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.doc-reading-g { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto;
+  padding: 16px max(18px, env(safe-area-inset-right)) 20px max(18px, env(safe-area-inset-left)); }
+.doc-reading-d { flex: none; min-width: 0; display: flex; flex-direction: column;
+  padding: 14px max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left)); }
+.doc-reading-d .doc-remarks { margin-top: 0; }
+/* The remark field, in its place in the column: no more stuck-bottom of the
+   former page, the column scrolls with it. */
+.doc-reading-d .doc-remark { position: static; box-shadow: none; margin-top: 12px;
+  padding: 8px 12px 10px; }
+@media (min-width: 1100px) {
+  .doc-reading { flex-direction: row; }
+  .doc-reading-d { width: min(420px, 36%); border-left: 1px solid var(--line);
+    overflow-y: auto; }
+}
+/* The exchanged files of the thread: a sober grid. */
+.fich-body { flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  padding: 14px max(14px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left)); }
+.fich-account { margin: 2px 2px 12px; }
+.fich-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: 12px; align-content: start; }
+.fich-card { display: flex; flex-direction: column; gap: 6px; padding: 12px;
+  border: 1px solid var(--edging); border-radius: 14px;
+  background: linear-gradient(180deg, var(--glass-reflection), transparent 40%), var(--panel); }
+.fich-card .attachment-frame { width: 100%; aspect-ratio: 4 / 3; border-radius: 9px; overflow: hidden;
+  background: var(--bg); }
+.fich-card .piece-img { width: 100%; height: 100%; object-fit: cover; }
+.fich-ic { display: grid; place-items: center; height: 96px; border-radius: 9px;
+  background: var(--bg); color: var(--muted); }
+.fich-c-name { font-size: 13px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.fich-c-meta { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.fich-c-act { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.fich-c-act .doc-del-b { margin-left: auto; }
+/* "Archived · N" next to the count; an archived one, attenuated, says by
+   whom and when; the return line of an action. */
+.fich-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 2px 2px 12px; }
+.fich-head .fich-account { margin: 0; }
+.fich-filter { margin-left: auto; }
+.fich-c-act .msg-menu { margin-left: auto; }
+.fich-c-act .msg-menu-pop { right: 0; }
+.fich-card.archived { border-style: dashed; }
+.fich-card.archived .attachment-frame, .fich-card.archived .fich-ic { opacity: .6; }
+/* the video of the grid plays in place — its box fills the card like an
+   image; an archived one is attenuated likewise. */
+.fich-card .pfc-box-video { width: 100%; }
+.fich-card.archived .pfc-box-video { opacity: .6; }
+/* the audio of the grid — its bar, full card. */
+.fich-card .pfc-audio-el { width: 100%; }
+.fich-card.archived .pfc-audio-el { opacity: .6; }
+.fich-c-arch { font-size: 12px; font-style: italic; color: var(--muted); }
+.fich-back { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 2px 12px; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--muted); font-size: 13.5px; }
+.fich-back .btn { min-height: 32px; }
+/* An archived attachment in its message: one line. */
+.attachment-archived { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 2px; color: var(--faint);
+  font-size: 12.5px; font-style: italic; }
+.attachment-archived .ic-attachment { flex: none; }
+/* A working document: the block screen (trv) moves up into the layer,
+   without its header — the breadcrumb carries the title, the filters and
+   the menu. */
+.layer-work { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.layer-work.trv { flex: 1 1 auto; }
+
+/* Unified documents & files (thread file grid, carrier capsules, ready pill thumbnails,
+   document filters, progress bars, review round tabs, viewer thumbnail strip). */
+.msg-files { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.msg-files-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.msg-file-thumb {
+  width: 120px; height: 80px; padding: 0; border-radius: 8px; overflow: hidden;
+  border: 1px solid var(--line); background: var(--panel-2); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.msg-file-thumb:hover { border-color: var(--accent); }
+.msg-file-thumb-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.msg-file-capsule .msg-capsule-btn {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--muted);
+  border-radius: 999px; padding: 3px 10px 3px 4px; font: inherit;
+}
+.msg-file-capsule .msg-capsule-btn:hover { border-color: var(--accent); color: var(--text-strong); }
+.msg-capsule-thumb {
+  width: 34px; height: 24px; border-radius: 5px; overflow: hidden; flex: none;
+  border: 1px solid var(--line); background: var(--panel);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.msg-capsule-thumb-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.msg-capsule-ic { display: inline-flex; align-items: center; margin-left: 4px; color: var(--muted); }
+.msg-capsule-name { color: var(--text-strong); font-weight: 500; }
+.msg-capsule-size { color: var(--faint); font-size: 11.5px; }
+
+.msg-sys-thumbs { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px; }
+.msg-sys-thumb {
+  width: 44px; height: 30px; border-radius: 5px; overflow: hidden; flex: none;
+  border: 1px solid var(--line); background: var(--panel-2);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.msg-sys-thumb-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.msg-sys-thumbs-more {
+  font-size: 11px; font-weight: 600; color: var(--accent);
+  padding: 2px 6px; border-radius: 999px; background: rgba(var(--accent-rgb), 0.12);
+}
+
+.doc-sign.round {
+  color: var(--accent); background: rgba(var(--accent-rgb), 0.12);
+  border-color: rgba(var(--accent-rgb), 0.3);
+}
+.doc-sign.draft {
+  color: var(--muted); background: var(--panel-2);
+  border-color: var(--line);
+}
+
+.docs-pill-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }

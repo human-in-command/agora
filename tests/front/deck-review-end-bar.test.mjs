@@ -136,7 +136,8 @@ test('review bar tooltips state whether the deck or document is filed and that S
 
 test('decks-screen.js and agora.css wire the main button and secondary menu for wide and narrow layouts', () => {
   const screenSrc = fs.readFileSync(WEB_ROOT + 'js/decks-screen.js', 'utf8');
-  const cssSrc = fs.readFileSync(WEB_ROOT + 'agora.css', 'utf8');
+  const cssSrc = [WEB_ROOT + 'agora.css', WEB_ROOT + 'css/decks-margin.css']
+    .map((p) => fs.readFileSync(p, 'utf8')).join('\n');
 
   assert.match(screenSrc, /reviewBarEndActions\(/);
   assert.match(screenSrc, /reviewBarPrimaryLabel\(/);
