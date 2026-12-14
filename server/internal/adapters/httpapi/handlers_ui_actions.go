@@ -485,7 +485,7 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	_, _ = rt.deps.DB.Exec(r.Context(), `UPDATE threads SET last_message_id = $1, last_activity_at = $2 WHERE id = $3`, msgID, now, t.ID)
 	rt.publishUIEvent(r.Context(), "message.created", t.ID, map[string]any{"thread_id": t.ID, "message_id": msgID})
-
+	rt.wakeHibernatedThread(r.Context(), t.ID)
 	authorLogin := strings.Split(humanHandle, "@")[0]
 	authorDisplay := authorLogin
 	if actor.UserID > 0 {

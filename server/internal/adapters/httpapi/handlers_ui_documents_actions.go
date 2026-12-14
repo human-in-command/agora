@@ -172,6 +172,7 @@ func (rt *Router) dispatchFiledDeckNotifications(
 				woken = append(woken, names...)
 			}
 		}
+		rt.wakeHibernatedThread(ctx, n.ThreadID)
 	}
 	return woken
 }

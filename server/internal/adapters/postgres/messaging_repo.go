@@ -1214,7 +1214,7 @@ func (r *MessagingRepo) ListParticipants(ctx context.Context, threadID int64) ([
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = tp.session_id
 		WHERE tp.thread_id = $1
-		  AND (tp.session_id IS NULL OR s.ended_at IS NULL)
+		  AND (tp.session_id IS NULL OR s.ended_at IS NULL OR EXISTS (SELECT 1 FROM handoffs h WHERE h.session_id = s.id AND h.state IN ('hibernated', 'launch')))
 		ORDER BY tp.joined_at ASC, tp.id ASC
 	`, threadID)
 	if err != nil {
@@ -1254,7 +1254,7 @@ func (r *MessagingRepo) ListParticipantsByThreads(ctx context.Context, threadIDs
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = tp.session_id
 		WHERE tp.thread_id = ANY($1::bigint[])
-		  AND (tp.session_id IS NULL OR s.ended_at IS NULL)
+		  AND (tp.session_id IS NULL OR s.ended_at IS NULL OR EXISTS (SELECT 1 FROM handoffs h WHERE h.session_id = s.id AND h.state IN ('hibernated', 'launch')))
 		ORDER BY tp.thread_id ASC, tp.joined_at ASC, tp.id ASC
 	`, threadIDs)
 	if err != nil {

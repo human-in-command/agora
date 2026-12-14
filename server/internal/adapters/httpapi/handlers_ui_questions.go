@@ -52,6 +52,7 @@ func (rt *Router) handleUIAnswerQuestion(w http.ResponseWriter, r *http.Request)
 		"thread_id":  res.ThreadID,
 		"message_id": res.ReplyMessageID,
 	})
+	rt.wakeHibernatedThread(r.Context(), res.ThreadID)
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"request_id": res.RequestID,
 		"thread_id":  res.ThreadID,
