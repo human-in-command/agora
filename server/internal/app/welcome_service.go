@@ -129,13 +129,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 		}
 	}
 
-	wrepo, ok := s.sessions.(ports.WelcomeRepository)
-	if !ok {
-		text := domain.RenderWelcomeSheet(data, now)
-		return WelcomeSheet{Session: detail, Data: data, Text: text}, nil
-	}
-
-	extras, err := wrepo.GetWelcomeSessionExtras(ctx, detail.ID)
+	extras, err := s.sessions.GetWelcomeSessionExtras(ctx, detail.ID)
 	if err != nil {
 		return WelcomeSheet{}, err
 	}
@@ -159,7 +153,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	data.Session.EffectiveMode = effectiveMode
 
 	// Origin (_birth).
-	launchAct, err := wrepo.GetAttachedLaunchAction(ctx, detail.ID, detail.AgentID)
+	launchAct, err := s.sessions.GetAttachedLaunchAction(ctx, detail.ID, detail.AgentID)
 	if err != nil {
 		return WelcomeSheet{}, err
 	}
@@ -178,7 +172,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	// Tool & installation capabilities (gaps & stale files).
 	tool := resolveSessionTool(extras.SessionCapabilities, detail.AgentType)
 	data.Gaps.Tool = tool
-	instCapsRaw, err := wrepo.GetInstallationCapabilities(ctx, detail.MachineID, tool)
+	instCapsRaw, err := s.sessions.GetInstallationCapabilities(ctx, detail.MachineID, tool)
 	if err != nil {
 		return WelcomeSheet{}, err
 	}
@@ -191,7 +185,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	data.Stale = domain.FilterWelcomeStale(rawStale, folder)
 
 	// Accepted pending invitations.
-	invitations, err := wrepo.ListAcceptedInvitations(ctx, detail.ID)
+	invitations, err := s.sessions.ListAcceptedInvitations(ctx, detail.ID)
 	if err != nil {
 		return WelcomeSheet{}, err
 	}
@@ -202,14 +196,14 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	if data.Birth.Thread != nil && data.Birth.BriefMessageID != nil {
 		briefExclude = map[int64]int64{data.Birth.Thread.ID: *data.Birth.BriefMessageID}
 	}
-	threadRows, err := wrepo.ListWelcomeOpenThreads(ctx, detail.AgentID, detail.ID, domain.WelcomeScanThreads, briefExclude)
+	threadRows, err := s.sessions.ListWelcomeOpenThreads(ctx, detail.AgentID, detail.ID, domain.WelcomeScanThreads, briefExclude)
 	if err != nil {
 		return WelcomeSheet{}, err
 	}
 	data.Threads = buildWelcomeThreads(threadRows, detail, now, s.location)
 
 	// Waiting requests + mark-received side effect.
-	reqItems, reqTotal, err := wrepo.ListAndMarkWelcomeRequests(ctx, detail.AgentID, detail.ID, domain.WelcomeShownMarks, effectiveMode, now)
+	reqItems, reqTotal, err := s.sessions.ListAndMarkWelcomeRequests(ctx, detail.AgentID, detail.ID, domain.WelcomeShownMarks, effectiveMode, now)
 	if err != nil {
 		return WelcomeSheet{}, err
 	}
@@ -220,7 +214,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	}
 
 	// Unreceived breadcrumbs + mark-received & inbox_bc_cursor advance side effect.
-	bcItems, bcTotal, err := wrepo.ListAndMarkWelcomeBreadcrumbs(ctx, detail.AgentID, detail.ID, domain.WelcomeShownMarks, effectiveMode, now)
+	bcItems, bcTotal, err := s.sessions.ListAndMarkWelcomeBreadcrumbs(ctx, detail.AgentID, detail.ID, domain.WelcomeShownMarks, effectiveMode, now)
 	if err != nil {
 		return WelcomeSheet{}, err
 	}
@@ -232,7 +226,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 
 	// Repository summary & prioritized question.
 	if !extras.IsLiaison {
-		repoIn, err := wrepo.GetWelcomeRepositoryInput(ctx, detail.OwnerUserID, detail.MachineID, extras.RepositoryID, detail.Repo, detail.CWD)
+		repoIn, err := s.sessions.GetWelcomeRepositoryInput(ctx, detail.OwnerUserID, detail.MachineID, extras.RepositoryID, detail.Repo, detail.CWD)
 		if err != nil {
 			return WelcomeSheet{}, err
 		}
@@ -240,7 +234,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	}
 
 	// Shared external threads confidentiality notice.
-	sharedIDs, err := wrepo.ListSharedExternalThreads(ctx, detail.AgentID, detail.ID, detail.OwnerUserID, now)
+	sharedIDs, err := s.sessions.ListSharedExternalThreads(ctx, detail.AgentID, detail.ID, detail.OwnerUserID, now)
 	if err != nil {
 		return WelcomeSheet{}, err
 	}
@@ -252,7 +246,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	}
 
 	// Inbox pending count (read AFTER breadcrumb cursor advance).
-	inboxPending, err := wrepo.CountInboxPending(ctx, detail.AgentID, detail.ID, detail.StartedAt)
+	inboxPending, err := s.sessions.CountInboxPending(ctx, detail.AgentID, detail.ID, detail.StartedAt)
 	if err != nil {
 		return WelcomeSheet{}, err
 	}
@@ -265,7 +259,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 	}
 
 	// Designated human for the "Ask <human>" example.
-	askHuman, err := wrepo.GetOwnerHuman(ctx, detail.OwnerUserID)
+	askHuman, err := s.sessions.GetOwnerHuman(ctx, detail.OwnerUserID)
 	if err != nil {
 		return WelcomeSheet{}, err
 	}

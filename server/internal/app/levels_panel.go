@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"agora/server/internal/domain"
-	"agora/server/internal/ports"
 	"agora/shared/apiv3"
 )
 
@@ -136,23 +135,18 @@ func (s *OrchestrationService) GetLevelsPanel(ctx context.Context, actor domain.
 		}
 	}
 
-	repo, ok := s.repo.(ports.LevelsPanelRepository)
-	if !ok {
-		view.Accounts = board.panelAccounts(nil)
-		return view, nil
-	}
-	history, err := repo.ListQuotaHistorySince(ctx, actor.UserID, board.now.Add(-levelsPanelSpan))
+	history, err := s.repo.ListQuotaHistorySince(ctx, actor.UserID, board.now.Add(-levelsPanelSpan))
 	if err != nil {
 		return LevelsPanelView{}, err
 	}
 	view.Accounts = board.panelAccounts(history)
-	if view.Launches, err = repo.ListRecentLaunches(ctx, actor.UserID, levelsPanelRows); err != nil {
+	if view.Launches, err = s.repo.ListRecentLaunches(ctx, actor.UserID, levelsPanelRows); err != nil {
 		return LevelsPanelView{}, err
 	}
-	if view.Handoffs, err = repo.ListRecentHandoffs(ctx, actor.UserID, levelsPanelRows); err != nil {
+	if view.Handoffs, err = s.repo.ListRecentHandoffs(ctx, actor.UserID, levelsPanelRows); err != nil {
 		return LevelsPanelView{}, err
 	}
-	if view.Sessions, err = repo.ListOpenSessionModels(ctx, actor.UserID); err != nil {
+	if view.Sessions, err = s.repo.ListOpenSessionModels(ctx, actor.UserID); err != nil {
 		return LevelsPanelView{}, err
 	}
 	return view, nil

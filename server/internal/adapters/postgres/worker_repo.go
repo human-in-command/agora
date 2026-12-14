@@ -620,69 +620,11 @@ func (r *WorkerRepo) ListOwnerToolAccounts(ctx context.Context, ownerUserID int6
 }
 
 func (r *WorkerRepo) ListOwnerQuotas(ctx context.Context, ownerUserID int64) ([]domain.QuotaWindow, error) {
-	q := QuerierFromContext(ctx, r.pool)
-	rows, err := q.Query(ctx, `
-		SELECT q.id, q.tool_account_id, q.scope, q.window_name, q.utilization,
-		       q.resets_at, q.measured_at, q.source, q.reliability, COALESCE(q.machine, '')
-		FROM quotas q
-		JOIN tool_accounts ta ON ta.id = q.tool_account_id
-		WHERE ta.owner_user_id = $1
-		ORDER BY q.id ASC
-	`, ownerUserID)
-	if err != nil {
-		return nil, fmt.Errorf("list owner quotas: %w", err)
-	}
-	defer rows.Close()
-	var out []domain.QuotaWindow
-	for rows.Next() {
-		var w domain.QuotaWindow
-		if err := rows.Scan(
-			&w.ID, &w.ToolAccountID, &w.Scope, &w.WindowName, &w.Utilization,
-			&w.ResetsAt, &w.MeasuredAt, &w.Source, &w.Reliability, &w.Machine,
-		); err != nil {
-			return nil, fmt.Errorf("scan quota window: %w", err)
-		}
-		out = append(out, w)
-	}
-	return out, rows.Err()
+	return NewOrchestrationRepo(r.pool).ListQuotasByOwner(ctx, ownerUserID)
 }
 
 func (r *WorkerRepo) ListOwnerInstallations(ctx context.Context, ownerUserID int64) ([]domain.Installation, error) {
-	q := QuerierFromContext(ctx, r.pool)
-	rows, err := q.Query(ctx, `
-		SELECT i.id, i.machine_id, m.name, i.tool, COALESCE(i.version, ''),
-		       i.tool_account_id, i.capabilities, i.measured_at,
-		       COALESCE(i.tested_min_version, ''), COALESCE(i.tested_max_version, ''),
-		       i.compat_status
-		FROM installations i
-		JOIN machines m ON m.id = i.machine_id
-		WHERE m.owner_user_id = $1 AND m.retired_at IS NULL
-		ORDER BY i.id ASC
-	`, ownerUserID)
-	if err != nil {
-		return nil, fmt.Errorf("list owner installations: %w", err)
-	}
-	defer rows.Close()
-	var out []domain.Installation
-	for rows.Next() {
-		var inst domain.Installation
-		if err := rows.Scan(
-			&inst.ID, &inst.MachineID, &inst.MachineName, &inst.Tool, &inst.Version,
-			&inst.ToolAccountID, &inst.Capabilities, &inst.MeasuredAt,
-			&inst.TestedMinVersion, &inst.TestedMaxVersion, &inst.CompatStatus,
-		); err != nil {
-			return nil, fmt.Errorf("scan installation: %w", err)
-		}
-		out = append(out, inst)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate installations: %w", err)
-	}
-	shared := domain.ShareSubscriptionModels(out)
-	if err := NewOrchestrationRepo(r.pool).hydrateInstallationAccounts(ctx, shared); err != nil {
-		return nil, err
-	}
-	return shared, nil
+	return NewOrchestrationRepo(r.pool).ListInstallationsByOwner(ctx, ownerUserID)
 }
 
 func (r *WorkerRepo) ListOpenSessionsForArbitration(ctx context.Context, ownerUserID int64) ([]domain.ArbitrationSession, error) {
@@ -1012,27 +954,7 @@ func (r *WorkerRepo) ListHeldMessages(ctx context.Context, ownerUserID int64, si
 }
 
 func (r *WorkerRepo) ListInventoryChoicesByMachine(ctx context.Context, machineID int64) ([]domain.InventoryChoice, error) {
-	q := QuerierFromContext(ctx, r.pool)
-	rows, err := q.Query(ctx, `
-		SELECT id, machine_id, kind, key, state, decided_at, decided_by
-		FROM inventory_choices
-		WHERE machine_id = $1
-		ORDER BY kind ASC, key ASC
-	`, machineID)
-	if err != nil {
-		return nil, fmt.Errorf("list inventory choices for machine %d: %w", machineID, err)
-	}
-	defer rows.Close()
-
-	out := make([]domain.InventoryChoice, 0)
-	for rows.Next() {
-		var c domain.InventoryChoice
-		if err := rows.Scan(&c.ID, &c.MachineID, &c.Kind, &c.Key, &c.State, &c.DecidedAt, &c.DecidedBy); err != nil {
-			return nil, fmt.Errorf("scan inventory choice: %w", err)
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
+	return NewOrchestrationRepo(r.pool).ListInventoryChoicesByMachine(ctx, machineID)
 }
 
 func (r *WorkerRepo) CreateAutoHandoff(ctx context.Context, h domain.Handoff) (domain.Handoff, error) {
@@ -1136,61 +1058,7 @@ func (r *WorkerRepo) CreateWorkerAction(ctx context.Context, a domain.Action) (d
 }
 
 func (r *WorkerRepo) FindSpawnActionForSession(ctx context.Context, sessionID, machineID int64, sessionKey string) (domain.Action, error) {
-	q := QuerierFromContext(ctx, r.pool)
-	var out domain.Action
-	err := q.QueryRow(ctx, `
-		SELECT a.id, a.type, a.target_session_id, a.target_installation_id, a.target_tool_account_id,
-		       a.requester_kind, a.requester_agent_id, a.requester_session_id, a.requester_handle,
-		       a.origin_thread_id, a.parent_action_id, a.depth, a.state, a.parameters, a.result,
-		       a.requested_at, a.finished_at
-		FROM actions a
-		LEFT JOIN installations i ON i.id = a.target_installation_id
-		WHERE a.type IN ('agora/host.session.spawn', 'launch')
-		  AND NOT (
-		      a.result IS NOT NULL
-		      AND length(btrim(COALESCE(a.result->>'session_id', ''))) > 0
-		      AND btrim(a.result->>'session_id') <> ($1::bigint)::text
-		  )
-		  AND (
-		      btrim(COALESCE(a.result->>'session_id', '')) = ($1::bigint)::text
-		      OR (
-		          length(btrim($3::text)) > 0
-		          AND (
-		              btrim(COALESCE(a.result->>'session_key', '')) = btrim($3::text)
-		              OR btrim(COALESCE(a.parameters->>'session_key', '')) = btrim($3::text)
-		          )
-		          AND (
-		              i.machine_id = $2::bigint
-		              OR (a.parameters ? 'machine_id' AND (a.parameters->>'machine_id') ~ '^[0-9]+$' AND (a.parameters->>'machine_id')::bigint = $2::bigint)
-		          )
-		      )
-		      OR (
-		          a.target_session_id = $1::bigint
-		          AND length(btrim(COALESCE(a.result->>'session_id', ''))) = 0
-		      )
-		  )
-		ORDER BY CASE
-		    WHEN btrim(COALESCE(a.result->>'session_id', '')) = ($1::bigint)::text THEN 0
-		    WHEN length(btrim($3::text)) > 0 AND (
-		        btrim(COALESCE(a.result->>'session_key', '')) = btrim($3::text)
-		        OR btrim(COALESCE(a.parameters->>'session_key', '')) = btrim($3::text)
-		    ) THEN 1
-		    ELSE 2
-		END, a.id DESC
-		LIMIT 1
-	`, sessionID, machineID, strings.TrimSpace(sessionKey)).Scan(
-		&out.ID, &out.Type, &out.TargetSessionID, &out.TargetInstallationID, &out.TargetToolAccountID,
-		&out.RequesterKind, &out.RequesterAgentID, &out.RequesterSessionID, &out.RequesterHandle,
-		&out.OriginThreadID, &out.ParentActionID, &out.Depth, &out.State, &out.Parameters, &out.Result,
-		&out.RequestedAt, &out.FinishedAt,
-	)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return domain.Action{}, domain.ErrNotFound
-		}
-		return domain.Action{}, fmt.Errorf("find spawn action for session %d: %w", sessionID, err)
-	}
-	return out, nil
+	return NewOrchestrationRepo(r.pool).FindSpawnActionForSession(ctx, sessionID, machineID, sessionKey)
 }
 
 // --- 5. End-Without-Thread ---

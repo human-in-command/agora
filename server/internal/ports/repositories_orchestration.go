@@ -11,6 +11,13 @@ import (
 // machine installations, quota windows and history, connector actions, and
 // session handoffs.
 type OrchestrationRepository interface {
+	ConnectorBatchRepository
+	CompactionLifecycleRepository
+	LevelsPanelRepository
+	PermissionWaitRepository
+	PermissionRequestLifecycleRepository
+	ThreadZDRRepository
+
 	// Tool accounts and quotas.
 	UpsertToolAccount(ctx context.Context, acc domain.ToolAccount) (domain.ToolAccount, error)
 	ListToolAccountsByOwner(ctx context.Context, ownerUserID int64) ([]domain.ToolAccount, error)

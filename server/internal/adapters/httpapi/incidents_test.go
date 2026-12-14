@@ -40,6 +40,21 @@ func (m *memIncidentRepo) InsertIncidents(_ context.Context, incidents []domain.
 	return out, nil
 }
 
+func (m *memIncidentRepo) InsertIncidentIfAbsentForSession(_ context.Context, inc domain.ConnectorIncident) (*domain.ConnectorIncident, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, existing := range m.items {
+		if existing.SessionCode == inc.SessionCode && existing.Kind == inc.Kind {
+			return nil, false, nil
+		}
+	}
+	m.next++
+	inc.ID = m.next
+	m.items = append(m.items, inc)
+	saved := inc
+	return &saved, true, nil
+}
+
 func (m *memIncidentRepo) ListIncidents(_ context.Context, filter domain.IncidentFilter) ([]domain.ConnectorIncident, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

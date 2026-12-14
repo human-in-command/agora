@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
@@ -29,34 +28,9 @@ func hasDuplicateIDs(ids []int64) bool {
 }
 
 // loadConnectorGuards reads existence, owning machine, ended state and last
-// context_used of every session of a connector batch: one query when the
-// repository is set-based, one lookup per session otherwise.
+// context_used of every session of a connector batch in one query.
 func (s *OrchestrationService) loadConnectorGuards(ctx context.Context, ids []int64) (map[int64]ports.ConnectorSessionGuard, error) {
-	if br, ok := s.repo.(ports.ConnectorBatchRepository); ok {
-		return br.GetConnectorSessionGuards(ctx, ids)
-	}
-	compRepo, hasCompRepo := s.repo.(ports.CompactionLifecycleRepository)
-	out := make(map[int64]ports.ConnectorSessionGuard, len(ids))
-	for _, id := range ids {
-		if _, done := out[id]; done {
-			continue
-		}
-		sess, err := s.sessions.GetSessionByID(ctx, id)
-		if err != nil {
-			if errors.Is(err, domain.ErrNotFound) {
-				continue
-			}
-			return nil, err
-		}
-		g := ports.ConnectorSessionGuard{SessionID: id, MachineID: sess.MachineID, Ended: sess.EndedAt != nil}
-		if hasCompRepo {
-			if prev, gErr := compRepo.GetSessionContextUsed(ctx, id); gErr == nil {
-				g.ContextUsed = prev
-			}
-		}
-		out[id] = g
-	}
-	return out, nil
+	return s.repo.GetConnectorSessionGuards(ctx, ids)
 }
 
 // refuseConnectorItem applies the ownership checks shared by the metrics and
@@ -79,8 +53,8 @@ func refuseConnectorItem(sessionID, machineID int64, guards map[int64]ports.Conn
 // repository is set-based and session IDs are distinct, else one by one.
 func (s *OrchestrationService) upsertSessionMetricsMany(ctx context.Context, recs []domain.SessionMetricRecord) error {
 	ids := sessionIDsOf(recs, func(r domain.SessionMetricRecord) int64 { return r.SessionID })
-	if br, ok := s.repo.(ports.ConnectorBatchRepository); ok && !hasDuplicateIDs(ids) {
-		return br.UpsertSessionMetricsBatch(ctx, recs)
+	if !hasDuplicateIDs(ids) {
+		return s.repo.UpsertSessionMetricsBatch(ctx, recs)
 	}
 	for _, rec := range recs {
 		if err := s.repo.UpsertSessionMetrics(ctx, rec); err != nil {
@@ -107,8 +81,8 @@ func (s *OrchestrationService) upsertActivityMinutesMany(ctx context.Context, re
 		}
 		seen[k] = struct{}{}
 	}
-	if br, ok := s.repo.(ports.ConnectorBatchRepository); ok && distinct {
-		return br.UpsertActivityMinutesBatch(ctx, recs)
+	if distinct {
+		return s.repo.UpsertActivityMinutesBatch(ctx, recs)
 	}
 	for _, rec := range recs {
 		if err := s.repo.UpsertActivityMinute(ctx, rec); err != nil {

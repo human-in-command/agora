@@ -54,6 +54,9 @@ func (f *fakeAuthRepo) GetUserByID(context.Context, int64) (domain.User, error) 
 func (f *fakeAuthRepo) GetUserByLogin(context.Context, string) (domain.User, error) {
 	return domain.User{}, domain.ErrNotFound
 }
+func (f *fakeAuthRepo) GetUserByEmail(context.Context, string) (domain.User, error) {
+	return domain.User{}, domain.ErrNotFound
+}
 func (f *fakeAuthRepo) GetSoleActiveUser(context.Context) (domain.User, error) {
 	return domain.User{}, domain.ErrNotFound
 }
@@ -138,6 +141,24 @@ func (f *fakeMachineRepo) RevokeActiveMachineTokens(context.Context, int64, stri
 func (f *fakeMachineRepo) CreateMachineToken(context.Context, domain.MachineToken) (domain.MachineToken, error) {
 	return domain.MachineToken{}, domain.ErrNotFound
 }
+func (f *fakeMachineRepo) IsMachineTokenActive(context.Context, int64, int64) (bool, error) {
+	return false, nil
+}
+func (f *fakeMachineRepo) HasActiveMachineToken(context.Context, int64) (bool, error) {
+	return false, nil
+}
+func (f *fakeMachineRepo) ApproveEnrollmentWithOptions(context.Context, int64, int64, string, bool, string, time.Time) (domain.Enrollment, error) {
+	return domain.Enrollment{}, domain.ErrNotFound
+}
+func (f *fakeMachineRepo) EndMachineSessions(context.Context, int64, string, time.Time) (int64, error) {
+	return 0, nil
+}
+func (f *fakeMachineRepo) LockMachineReturn(context.Context, int64) (domain.MachineReturn, error) {
+	return domain.MachineReturn{}, nil
+}
+func (f *fakeMachineRepo) BringMachineBack(context.Context, int64, time.Time) error {
+	return nil
+}
 
 type fakeUIRepo struct {
 	profile  ports.UIUserProfile
@@ -161,6 +182,9 @@ func (f *fakeUIRepo) GetNetworkGraph(context.Context, int64, time.Time, time.Tim
 }
 func (f *fakeUIRepo) ListActivity(context.Context, int64, bool, ports.UIActivityFilter) ([]ports.UIActivityEntry, error) {
 	return f.activity, nil
+}
+func (f *fakeUIRepo) TeamContextTagsByIDs(context.Context, []int64) (map[int64][]string, error) {
+	return nil, nil
 }
 
 type memEventBus struct {
@@ -300,8 +324,8 @@ func newUITestSetup(t *testing.T, staticDir string, heartbeat time.Duration) (ht
 	objID := int64(99)
 	uiRepo := &fakeUIRepo{
 		profile: ports.UIUserProfile{
-			User:                   operatorUser,
-			Display:                "large",
+			User:                    operatorUser,
+			Display:                 "large",
 			AutoSuccessor:           true,
 			AutoSuccessorThreshold:  &threshold,
 			AutoSwitchOnUnavailable: false,

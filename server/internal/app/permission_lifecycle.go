@@ -52,56 +52,53 @@ func (s *OrchestrationService) followPermissionWait(
 ) ([]closedPermissionRequest, error) {
 	var closedRequests []closedPermissionRequest
 
-	if wr, ok := s.repo.(ports.PermissionWaitRepository); ok {
-		key := domain.PermissionBlockKey(state, detail, since, perm)
-		if key != "" {
-			// Only a report that may create a card needs to be serialized.
-			if err := wr.LockSessionRow(ctx, sessionID); err != nil {
-				return nil, err
-			}
+	key := domain.PermissionBlockKey(state, detail, since, perm)
+	if key != "" {
+		// Only a report that may create a card needs to be serialized.
+		if err := s.repo.LockSessionRow(ctx, sessionID); err != nil {
+			return nil, err
 		}
-		open, err := wr.ListOpenPermissionWaits(ctx, sessionID)
+	}
+	open, err := s.repo.ListOpenPermissionWaits(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	existing := false
+	if key != "" {
+		existing, err = s.repo.PermissionWaitExistsForKey(ctx, sessionID, key)
 		if err != nil {
 			return nil, err
 		}
-		existing := false
-		if key != "" {
-			existing, err = wr.PermissionWaitExistsForKey(ctx, sessionID, key)
-			if err != nil {
-				return nil, err
-			}
+	}
+	closeIDs, create := domain.DecidePermissionWait(state, key, open, existing, now, s.permissionWaitThresholdValue())
+	for _, id := range closeIDs {
+		if _, err := s.repo.ClosePermissionWait(ctx, id, domain.ActionStateDone,
+			map[string]any{"observed": "resumed", "by": "agora"}, now); err != nil {
+			return nil, err
 		}
-		closeIDs, create := domain.DecidePermissionWait(state, key, open, existing, now, s.permissionWaitThresholdValue())
+	}
+	if create {
+		if _, err := s.repo.CreatePermissionWait(ctx, sessionID, key, perm, now); err != nil {
+			return nil, err
+		}
+	} else if !perm.IsEmpty() && perm.Description != "" {
+		// The connector read the command after the card was created.
+		skip := make(map[int64]struct{}, len(closeIDs))
 		for _, id := range closeIDs {
-			if _, err := wr.ClosePermissionWait(ctx, id, domain.ActionStateDone,
-				map[string]any{"observed": "resumed", "by": "agora"}, now); err != nil {
-				return nil, err
-			}
+			skip[id] = struct{}{}
 		}
-		if create {
-			if _, err := wr.CreatePermissionWait(ctx, sessionID, key, perm, now); err != nil {
+		for _, o := range open {
+			if _, closed := skip[o.ID]; closed || o.Key != key || o.HasDescription {
+				continue
+			}
+			if err := s.repo.SetPermissionWaitDescription(ctx, o.ID, perm); err != nil {
 				return nil, err
-			}
-		} else if !perm.IsEmpty() && perm.Description != "" {
-			// The connector read the command after the card was created.
-			skip := make(map[int64]struct{}, len(closeIDs))
-			for _, id := range closeIDs {
-				skip[id] = struct{}{}
-			}
-			for _, o := range open {
-				if _, closed := skip[o.ID]; closed || o.Key != key || o.HasDescription {
-					continue
-				}
-				if err := wr.SetPermissionWaitDescription(ctx, o.ID, perm); err != nil {
-					return nil, err
-				}
 			}
 		}
 	}
 
-	if lr, ok := s.repo.(ports.PermissionRequestLifecycleRepository); ok &&
-		(state == "working" || state == "idle") && since != nil {
-		reqs, err := lr.ListOpenPermissionRequestsForSession(ctx, sessionID)
+	if (state == "working" || state == "idle") && since != nil {
+		reqs, err := s.repo.ListOpenPermissionRequestsForSession(ctx, sessionID)
 		if err != nil {
 			return nil, err
 		}

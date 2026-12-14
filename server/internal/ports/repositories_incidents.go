@@ -9,6 +9,7 @@ import (
 
 // IncidentRepository persists and queries connector/hook telemetry incidents.
 type IncidentRepository interface {
+	SessionScopedIncidentRepository
 	InsertIncidents(ctx context.Context, incidents []domain.ConnectorIncident) ([]domain.ConnectorIncident, error)
 	ListIncidents(ctx context.Context, filter domain.IncidentFilter) ([]domain.ConnectorIncident, error)
 	CountRecentSessionIncidents(ctx context.Context, since time.Time, kinds []string) ([]domain.SessionIncidentCount, error)

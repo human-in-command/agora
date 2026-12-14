@@ -77,36 +77,12 @@ func (s *IncidentService) RecordOnceForSession(ctx context.Context, actor domain
 		return nil, false, nil
 	}
 
-	if scoped, ok := s.repo.(ports.SessionScopedIncidentRepository); ok {
-		saved, inserted, err := scoped.InsertIncidentIfAbsentForSession(ctx, inc)
-		if err != nil || !inserted || saved == nil {
-			return saved, inserted, err
-		}
-		s.emitIncidentTelemetry(*saved)
-		return saved, true, nil
+	saved, inserted, err := s.repo.InsertIncidentIfAbsentForSession(ctx, inc)
+	if err != nil || !inserted || saved == nil {
+		return saved, inserted, err
 	}
-
-	existing, err := s.repo.ListIncidents(ctx, domain.IncidentFilter{
-		Kind:        inc.Kind,
-		SessionCode: inc.SessionCode,
-		Limit:       1,
-	})
-	if err != nil {
-		return nil, false, err
-	}
-	if len(existing) > 0 {
-		return nil, false, nil
-	}
-
-	saved, err := s.repo.InsertIncidents(ctx, []domain.ConnectorIncident{inc})
-	if err != nil {
-		return nil, false, err
-	}
-	if len(saved) == 0 {
-		return nil, false, nil
-	}
-	s.emitIncidentTelemetry(saved[0])
-	return &saved[0], true, nil
+	s.emitIncidentTelemetry(*saved)
+	return saved, true, nil
 }
 
 func normalizeIncident(actor domain.Actor, in domain.ConnectorIncident, now time.Time) domain.ConnectorIncident {

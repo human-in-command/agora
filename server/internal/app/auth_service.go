@@ -359,21 +359,17 @@ func (s *AuthService) isValidRotationOverlap(ctx context.Context, machineID int6
 	if tok.RevokedAt == nil || !now.Before(tok.RevokedAt.Add(rotatedTokenGracePeriod)) {
 		return false
 	}
-	checker, ok := s.machines.(ports.MachineTokenOverlapChecker)
-	if !ok {
-		return false
-	}
 	if tok.RevokedBy == "rotation" && strings.HasPrefix(tok.RevokedReason, "rotation:") {
 		rawID := strings.TrimPrefix(tok.RevokedReason, "rotation:")
 		successorID, err := strconv.ParseInt(rawID, 10, 64)
 		if err != nil || successorID <= 0 {
 			return false
 		}
-		active, err := checker.IsMachineTokenActive(ctx, machineID, successorID)
+		active, err := s.machines.IsMachineTokenActive(ctx, machineID, successorID)
 		return err == nil && active
 	}
 	if tok.RevokedReason == "rotated" {
-		active, err := checker.HasActiveMachineToken(ctx, machineID)
+		active, err := s.machines.HasActiveMachineToken(ctx, machineID)
 		return err == nil && active
 	}
 	return false
@@ -597,11 +593,7 @@ func (s *AuthService) Login(ctx context.Context, in LoginInput) (LoginResult, er
 		// On single-user instances (login_required: false), the lock screen omits the login field.
 		user, err = s.auth.GetSoleActiveUser(ctx)
 	} else if strings.Contains(login, "@") {
-		if emailRepo, ok := s.auth.(ports.EmailAuthRepository); ok {
-			user, err = emailRepo.GetUserByEmail(ctx, login)
-		} else {
-			err = domain.ErrNotFound
-		}
+		user, err = s.auth.GetUserByEmail(ctx, login)
 	} else {
 		user, err = s.auth.GetUserByLogin(ctx, login)
 	}

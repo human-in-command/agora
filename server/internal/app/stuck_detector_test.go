@@ -48,6 +48,20 @@ func (f *fakeStuckIncidentRepo) InsertIncidents(_ context.Context, incs []domain
 	return incs, nil
 }
 
+func (f *fakeStuckIncidentRepo) InsertIncidentIfAbsentForSession(_ context.Context, inc domain.ConnectorIncident) (*domain.ConnectorIncident, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, existing := range f.inserted {
+		if existing.SessionCode == inc.SessionCode && existing.Kind == inc.Kind {
+			return nil, false, nil
+		}
+	}
+	inc.ID = int64(len(f.inserted) + 1)
+	f.inserted = append(f.inserted, inc)
+	saved := inc
+	return &saved, true, nil
+}
+
 func (f *fakeStuckIncidentRepo) ListIncidents(_ context.Context, _ domain.IncidentFilter) ([]domain.ConnectorIncident, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
