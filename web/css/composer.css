@@ -1,0 +1,280 @@
+/* The row carries the anchor of the presets menu. */
+.pt-fact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px;
+  position: relative; }
+.pt-write .actions { margin-top: 8px; }
+/* "For:": to whom the message is addressed — a native select (the user
+   dictates: no at-sign to type), discreet, pushed to the right of the
+   action row; it can go alone to the next line on a small screen. */
+.pt-for { display: inline-flex; align-items: center; gap: 6px; margin-left: auto;
+  min-height: 34px; cursor: pointer; }
+.pt-for > span { font-family: var(--mono); font-size: 11px; letter-spacing: .03em;
+  color: var(--faint); }
+.pt-for-sel { font: inherit; font-size: 12.5px; color: var(--muted);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  padding: 4px 6px; min-height: 30px; max-width: 150px; }
+.pt-for-sel:focus { outline: none; border-color: var(--accent); }
+/* the same "For:" in the thread composer and the remark of a document — the
+   row wraps on a small screen, the select has a bit more room (the session
+   name, then repository-tool@machine). */
+.cmp-act { flex-wrap: wrap; }
+.cmp-act .pt-for { margin-left: 0; }
+.cmp-act .pt-for-sel { max-width: 240px; }
+/* The presets: "+" opens a discreet menu anchored under the action row —
+   titles only, the content leaves on click; "Manage…" unfolds under the
+   card the creation/editing panel, same sober look as the writing area. */
+.pt-more { min-width: 36px; padding: 0 10px; font-weight: 600; }
+.pt-pmenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+  min-width: 230px; max-width: min(320px, 100%);
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(var(--shadow-rgb), .4); padding: 4px; }
+.pt-pitem { display: block; width: 100%; text-align: left; background: none;
+  border: none; border-radius: 7px; padding: 8px 10px; color: var(--text);
+  font: inherit; font-size: 13.5px; line-height: 1.35; cursor: pointer;
+  overflow-wrap: anywhere; }
+.pt-pitem:hover { background: rgba(var(--accent-rgb), .14); }
+.pt-pitem.pt-manage { margin-top: 2px; color: var(--muted); font-size: 12.5px;
+  border-top: 1px solid var(--line); border-radius: 0 0 7px 7px; }
+.pt-pitem.pt-manage:hover { background: rgba(var(--accent-rgb), .1); }
+.pt-pitem.vide { color: var(--faint); }
+.pt-pcharg { padding: 8px 10px; font-size: 12.5px; }
+.pt-pmenu .error-line { margin: 2px 8px 6px; }
+.pt-management { display: flex; flex-direction: column; gap: 8px; margin-top: 4px;
+  border-top: 1px dashed var(--line); padding-top: 10px; cursor: default; }
+.pt-ghead { display: flex; align-items: center; gap: 8px; }
+.pt-gtitre { font-family: var(--mono); font-size: 11px; letter-spacing: .03em;
+  text-transform: uppercase; color: var(--muted); }
+.pt-gclose { min-height: 30px; padding: 0 10px; font-size: 11px; }
+.pt-plist { display: flex; flex-direction: column; gap: 4px; }
+.pt-plist .confirm { margin-top: 2px; }
+.pt-prow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pt-prow-t { flex: 1; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.pt-prow .chip { min-height: 30px; padding: 0 10px; font-size: 11px; }
+.pt-field { display: block; width: 100%; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; color: var(--text);
+  font: inherit; font-size: 14px; padding: 8px 12px; }
+.pt-field:focus { outline: none; border-color: var(--accent); }
+textarea.pt-field { resize: vertical; min-height: 56px; }
+.pt-gact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* the choice of a preset's place, and its buttons on "For You" (placed in
+   the card's action row). */
+.pt-pplace { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.pt-pplace .pt-field { width: auto; flex: 1; min-width: 0; }
+.pt-prow-l { font-size: 11px; }
+.pt-presets { display: contents; }
+.pt-preset { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.pt-thread.narrow .pt-xt { -webkit-line-clamp: 2; }
+.pt-thread [role="status"]:empty { display: none; }
+
+/* the row of shortcuts above a thread's writing area — "Where are we?", the
+   presets, "+". It wraps (375 px); the management panel scrolls if it
+   exceeds half the screen, the input being stuck at the top of the thread. */
+.cmp-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.cmp-shortcuts .cmp-rac { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.composer > .pt-management { max-height: 50dvh; overflow-y: auto; margin: 0 0 8px; }
+
+.cmp-act { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.cmp-hint { font-size: 12px; color: var(--faint); }
+.cmp-stat:empty { display: none; }
+/* Attachments: those waiting to be sent, under the text area — thumbnail or
+   "PDF", name, size, remove. The whole input accepts a dragged file
+   (`.depot`). */
+.composer.depot .cmp-text { border-color: var(--accent); border-style: dashed; }
+.cmp-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.cmp-attachment { display: flex; align-items: center; gap: 8px; max-width: 100%;
+  padding: 4px 4px 4px 4px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); font-size: 13px; }
+.cmp-attachment-img { width: 40px; height: 40px; object-fit: cover; border-radius: 5px; }
+.cmp-attachment-ic, .attachment-ic { display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 5px; background: var(--panel-2);
+  color: var(--muted); font: 600 11px var(--mono); }
+.cmp-attachment-name { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; color: var(--text); }
+.cmp-attachment-t { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.cmp-attachment-x { min-width: 32px; min-height: 32px; border: 0; border-radius: 6px; background: none;
+  color: var(--faint); font-size: 18px; cursor: pointer; }
+.cmp-attachment-x:hover { color: var(--bad); background: var(--panel-2); }
+/* The attachment in its carrier message: the image as a preview (a click
+   enlarges it), the PDF as a card; the agent's command stays readable, set
+   back. */
+.piece { margin: 8px 0 4px; }
+.attachment-frame { display: block; padding: 0; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); cursor: zoom-in; max-width: 100%; overflow: hidden; }
+.piece-img { display: block; max-width: min(100%, 420px); max-height: clamp(240px, 40dvh, 560px); height: auto; }
+.attachment-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.attachment-lib { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.piece-pdf { display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel); max-width: 460px; }
+.piece-pdf .attachment-footer { margin-top: 0; }
+/* the video of a carrier message — a thumbnail with a play button, the
+   player takes its place (nothing starts on its own). */
+.piece-video .pfc-zone-video { margin-bottom: 6px; }
+/* the audio of a carrier message — its native bar, without a thumbnail
+   first. (The video, for its part, has its box bounded to the real ratio,
+   `.pfc-boite-video` below.) */
+.piece-audio .pfc-audio { margin-bottom: 6px; }
+.piece-audio .pfc-audio-el { width: min(100%, 420px); }
+/* The ZIP archive: the PDF card, line icon. */
+.ic-attachment { flex: none; }
+.attachment-stat:empty { display: none; }
+/* by default, an attachment fits in a short clickable line ("1 image:
+   capture.png · 72 Ko", icon of the kind); when grouped, each name opens on
+   its own. The previous preview remains for `affichage: "grand"`. */
+.attachment-line { margin: 6px 0 2px; max-width: 100%; min-width: 0; }
+.pl-l { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-width: 0;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13px; }
+.pl-b, .pl-name-b, .pl-dl { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.pl-b { display: inline-flex; align-items: center; gap: 7px; min-width: 0; min-height: 34px;
+  padding: 4px 6px 4px 10px; border-radius: 9px; color: var(--text); text-align: left; }
+.pl-b .ic-attachment { color: var(--accent); }
+/* the line of a single video shows its server thumbnail in a reduced format
+   — same preview, low height, the real ratio of the image; a click on the
+   button unfolds the player. */
+.pl-thumb-img { display: block; flex: none; height: 44px; width: auto; max-width: 96px;
+  border-radius: 6px; object-fit: cover; background: var(--bg); }
+/* a line of several unfolded videos shows a grid of thumbnails, each opens
+   its player. */
+.pl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 10px; padding: 4px 0; }
+.pl-gv { display: flex; flex-direction: column; gap: 4px; border: 0; background: none;
+  padding: 0; cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.pl-gv .pl-thumb-img { height: 90px; width: 100%; max-width: none; border-radius: 8px; }
+.pl-gv-name { font-size: 12px; color: var(--muted); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.pl-gv:hover .pl-gv-name, .pl-gv:focus-visible .pl-gv-name { color: var(--accent); }
+.pl-gv:focus-visible { outline: none; }
+.pl-gv:focus-visible .pl-thumb-img { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pl-head { flex: none; color: var(--muted); }
+.pl-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-t { flex: none; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.pl-head-b { flex: none; padding-right: 2px; }
+.pl-names { min-width: 0; padding-right: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--faint); }
+.pl-name-b { padding: 6px 0; color: var(--text); text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: 3px; }
+.pl-dl { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; color: var(--faint); }
+.pl-b:hover .pl-name, .pl-name-b:hover { color: var(--accent); text-decoration-color: currentColor; }
+.pl-dl:hover { color: var(--text); background: var(--panel-2); }
+.pl-b:focus-visible, .pl-name-b:focus-visible, .pl-dl:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pl-host { margin-top: 6px; }
+.pl-host[hidden] { display: none; }
+/* The choice for a send, with files pending: discreet, after them. */
+.cmp-display { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--faint); }
+.cmp-display .seg button { padding: 4px 10px; font: inherit; }
+/* Entrusted secret: the panel under the input (masked field, visible note)
+   and, in the thread, the masked message with the state of its delivery.
+   Never the secret. */
+.cmp-secret { display: flex; flex-direction: column; gap: 8px; margin-top: 8px;
+  padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); }
+.cmp-secret-title { font-size: 13.5px; color: var(--text); }
+.cmp-secret-field, .cmp-secret-note { width: 100%; min-height: 40px; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: inherit;
+  font-size: 14.5px; padding: 8px 11px; }
+.cmp-secret-field { font-family: var(--mono); flex: 1; min-width: 0; }
+.cmp-secret-field.masque { -webkit-text-security: disc; }
+.cmp-secret-line { display: flex; gap: 8px; align-items: stretch; }
+.cmp-secret-key { min-width: 40px; padding: 0 10px; color: var(--faint); }
+.cmp-secret-key.on { border-color: var(--accent); color: var(--accent); }
+.ic-secret { vertical-align: -2px; flex: none; }
+.cmp-secret-btn, .cmp-secret-title { display: inline-flex; align-items: center; gap: 5px; }
+.cmp-secret-title { display: flex; }
+.cmp-secret-field:focus, .cmp-secret-note:focus { outline: none; border-color: var(--accent); }
+.cmp-secret-help { font-size: 12.5px; line-height: 1.4; }
+.cmp-secret-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.cmp-secret-stat:empty { display: none; }
+.cmp-secret-btn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.msg-secret-conf .secret-title { color: var(--text); }
+.secret-state { margin-top: 4px; font-size: 12.5px; color: var(--warn); }
+.secret-state.efface { color: var(--faint); }
+/* Agent -> human encrypted ephemeral secrets: compact card above the composer
+   and one-time secure reveal modal (Halo dark & light tokens). */
+.thread-secrets[hidden] { display: none; }
+#thread-main .thread-secrets { padding: 0 6px; }
+.secret-card { margin: 6px 0; padding: 10px 12px; border: 1px solid rgba(var(--accent-rgb), .38);
+  border-radius: 10px; background: rgba(var(--accent-rgb), .06); }
+.secret-card-row { display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px 14px; }
+.secret-card-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 200px; }
+.secret-card-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px;
+  font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.secret-card-title .ic-secret { color: var(--accent); }
+.secret-card-meta { font-size: 12px; color: var(--muted); }
+.secret-card-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex: none; }
+.secret-destroy-btn { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.secret-destroy-btn:hover:not(:disabled) { color: var(--bad); border-color: rgba(var(--bad-rgb), .45); }
+.secret-card-stat:empty { display: none; }
+.secret-card-stat { margin-top: 8px; }
+.secret-modal-veil { position: fixed; inset: 0; z-index: 140; display: flex; align-items: center;
+  justify-content: center; padding: 16px; background: rgba(var(--shadow-rgb), .58); }
+.secret-modal { width: min(480px, 100%); display: flex; flex-direction: column; gap: 12px;
+  margin: 0; padding: 18px; border: 1px solid rgba(var(--accent-rgb), .45); border-radius: 14px;
+  background: var(--panel); box-shadow: 0 16px 40px rgba(var(--shadow-rgb), .45); }
+.secret-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.secret-modal-title { display: inline-flex; align-items: center; gap: 7px; margin: 0; font-size: 16px;
+  font-weight: 650; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+.secret-modal-title .ic-secret { color: var(--accent); }
+.secret-modal-x { width: 32px; height: 32px; border-radius: 8px; display: inline-grid;
+  place-items: center; background: transparent; color: var(--muted);
+  border: 1px solid transparent; font-size: 18px; line-height: 1; cursor: pointer; flex: none; }
+.secret-modal-x:hover { color: var(--text); background: var(--panel-2); border-color: var(--line); }
+.secret-modal-notice { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 13px;
+  line-height: 1.45; color: var(--warn); background: rgba(var(--warn-rgb), .1);
+  border: 1px solid rgba(var(--warn-rgb), .3); }
+.secret-modal-val { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); font-family: var(--mono); font-size: 14.5px; line-height: 1.5;
+  color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em;
+  overflow: auto; user-select: all; }
+.secret-modal-val.masked { letter-spacing: .16em; color: var(--muted); user-select: none; }
+.secret-modal-val:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.secret-modal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.secret-modal-toggle, .secret-modal-copy { display: inline-flex; align-items: center; gap: 6px; }
+.secret-modal-copy.ok { border-color: rgba(var(--live-rgb), .55); color: var(--live);
+  background: rgba(var(--live-rgb), .12); }
+.secret-modal-copy.refus { border-color: rgba(var(--bad-rgb), .55); color: var(--bad); }
+.secret-modal-close { margin-left: auto; }
+/* The "Close the thread" action: a panel folded under the thread head,
+   sober like the composer — the conclusion, one line, the only formality.
+   The "Rename" action takes up the same panel; its chip stays neutral
+   (accent on hover), only closing takes red. */
+.close-panel { margin: 6px 0 18px; padding: 12px 14px 14px; }
+.close-text { display: block; width: 100%; min-height: 42px; margin-top: 8px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  color: var(--text); font: inherit; font-size: 14.5px; padding: 9px 12px; }
+.close-text:focus { outline: none; border-color: var(--accent); }
+.chip.fermer { color: var(--muted); }
+.chip.fermer:hover { color: var(--bad); border-color: rgba(var(--bad-rgb),.45); }
+.chip.rename, .chip.poser { color: var(--muted); }
+.chip.rename:hover, .chip.poser:hover { color: var(--accent); border-color: rgba(var(--accent-rgb),.45); }
+/* The "Reopen" action: same neutral chip, the green of fresh on hover —
+   reopening makes the thread active again. */
+.chip.rouvrir { color: var(--muted); }
+.chip.rouvrir:hover { color: var(--live); border-color: rgba(var(--live-rgb),.45); }
+/* The "Join the thread" action: neutral chip, periwinkle on hover — enter
+   the conversation. Its discreet cousin in the list (end of a card's meta
+   line): same hue, same weight as "to all", an edge on hover to say it can
+   be clicked; "err" freezes the chip when the server refused. */
+.chip.attach { color: var(--muted); }
+.chip.attach:hover { color: var(--accent); border-color: rgba(var(--accent-rgb),.45); }
+.thread-item .tjoin { flex: none; font-family: var(--mono); font-size: 11px;
+  color: var(--accent); cursor: pointer; padding: 1px 7px; margin: -2px -3px;
+  border: 1px solid transparent; border-radius: 10px; }
+.thread-item .tjoin:hover { border-color: rgba(var(--accent-rgb),.45); background: rgba(var(--accent-rgb),.1); }
+.thread-item .tjoin.err { color: var(--bad); cursor: not-allowed; }
+/* The dialogue of the 1:1 thread: a sober card laid over the scene, under
+   the controls of the top right corner — same family as the thread panels
+   (section title, one-line input, actions). */
+.one2one {
+  position: absolute; top: 46px; right: 10px; z-index: 6; margin: 0;
+  width: min(400px, calc(100% - 20px));
+  background: rgba(var(--panel-rgb),.97); box-shadow: 0 8px 28px rgba(var(--shadow-rgb),.45);
+}
+.one2one .close-text { margin-top: 6px; }
+.pt-reply { display: flex; align-items: stretch; gap: 10px; margin-top: 8px; }
+.pt-reply .pt-text { margin-top: 0; flex: 1; }
+.pt-reply .btn.primary { flex: none; min-width: 104px; min-height: 38px; align-self: stretch;
+  display: inline-flex; align-items: center; justify-content: center; }
+
+@media (pointer: coarse) {
+  .pt-for-sel, .pt-reply .btn.primary, .pt-gclose, .pt-prow .chip { min-height: 44px; }
+  .pt-for-sel, .pt-field, .cmp-secret-field, .cmp-secret-note, .close-text { font-size: 16px; }
+}

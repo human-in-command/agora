@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 const staticPath = (rel) => fileURLToPath(new URL(`../../web/${rel}`, import.meta.url));
 const forYouSrc = fs.readFileSync(staticPath('js/for-you.js'), 'utf8');
-const cssSrc = fs.readFileSync(staticPath('agora.css'), 'utf8');
+const cssSrc = ['css/for-you.css', 'agora.css']
+  .map((rel) => fs.readFileSync(staticPath(rel), 'utf8')).join('\n');
 
 test('for-you.js: a single choice turns the option key into a check, and back into its letter', () => {
   // The state classes: "chosen" for the single choice, "checked" for the "several

@@ -94,7 +94,7 @@ test('subscriptions.js wires billingTierChoice cleanly without optimistic state'
   assert.match(subs, /refreshPlans\(\)/);
   assert.match(subs, /billingTierChoice\(c, all, manualMsg\)/);
 
-  const css = readFileSync(STATIC + 'agora.css', 'utf8');
+  const css = readFileSync(STATIC + 'css/account-cards.css', 'utf8');
   assert.match(css, /#view-abonnements \.sp-tier\b/);
   assert.match(css, /#view-abonnements \.sp-tier-note\b/);
 });
