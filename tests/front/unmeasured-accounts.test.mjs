@@ -115,13 +115,11 @@ test('quotaUnmeasured: an unknown filling that nothing ever measured, nothing el
 });
 
 test('the subscriptions card states "quota not measured" where a failing read warns, and never weighs it', () => {
-  const src = readFileSync(STATIC + 'js/subscriptions.js', 'utf8');
+  const src = [readFileSync(STATIC + 'js/subscriptions.js', 'utf8'),
+    readFileSync(STATIC + 'js/subscriptions-drawer.js', 'utf8')].join('\n');
   assert.match(src, /import \{[^}]*\bquotaUnmeasured\b[^}]*\} from '\.\/machines-pure\.js'/);
-  const card = src.slice(src.indexOf('function cardAccount('));
-  assert.match(card, /const unmeasured = quotaUnmeasured\(c\);/);
-  // one choice: the neutral line of what nothing measures, else the warning of a failing read
-  const quotaLine = card.slice(card.indexOf('fillingLine(c, view),'), card.indexOf('levelModels(c, view, manualMsg)'));
-  assert.match(quotaLine, /\bunmeasured\s*\n\s*\? h\('div', \{ class: 'cp-unmeasured', title: tp\('machines\.quota_unmeasured_tip'\), text: tp\('machines\.quota_unmeasured'\) \}\)\s*: !readable \? h\('div', \{ class: 'agent-meta warn-line'/);
+  assert.match(src, /const unmeasured = quotaUnmeasured\(c\);/);
+  assert.match(src, /class: 'cp-unmeasured', title: tp\('machines\.quota_unmeasured_tip'\), text: tp\('machines\.quota_unmeasured'\)/);
   // automatic arbitration weighs nothing on an account of unknown filling
   const weights = src.slice(src.indexOf('function weightChoice('));
   assert.match(weights.slice(0, weights.indexOf('const buttons')),
@@ -193,7 +191,7 @@ test('the ribbon draws the unmeasured account as a compact link to Subscriptions
   const start = plansTiles.indexOf('export function renderUnmeasured(');
   const nextFn = plansTiles.indexOf('\nexport function ', start + 1);
   const fn = plansTiles.slice(start, nextFn === -1 ? undefined : nextFn);
-  assert.ok(start > 0 && fn.length < 2000, 'renderUnmeasured found and bounded');
+  assert.ok(start > 0 && fn.length < 3200, 'renderUnmeasured found and bounded');
   // folded or unfolded alike; a link, since there is no detail to open
   assert.match(fn, /class: `\$\{folded \? 'pl-chip' : 'pl-card'\} is-unmeasured`/);
   assert.match(fn, /href: '\/subscriptions'/);

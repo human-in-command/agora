@@ -8,9 +8,10 @@
  */
 
 import { h, span, when } from './core.js';
-import { normalizeScope, scopeLabel, quotaDisplay } from './plan-metering.js';
+import { compactTokens, normalizeScope, scopeLabel, quotaDisplay } from './plan-metering.js';
 import { tn, tp } from './i18n-pure.js';
-import { dueDate, entryKey, fmtPctTight, windowName } from './plans-shared.js';
+import { formatInteger, formatPercent } from './formats-pure.js';
+import { chevronHorizSvg, dueDate, entryKey, fmtPctTight, windowName } from './plans-shared.js';
 
 /** Native hover summary so a quick mouseover shows exact reset times without even clicking. */
 export function cardTitle(item) {
@@ -65,7 +66,12 @@ export function renderCard(item, expanded, onToggle) {
       : null);
 
   let meta;
-  if (item.degrade) {
+  if (item.retry && item.retry.active) {
+    const subTxt = item.longWindowTag || '';
+    meta = h('div', { class: 'pl-meta' },
+      subTxt ? h('span', { class: 'pl-sub', text: subTxt }) : null,
+      h('span', { class: 'pl-retry', text: item.retry.label }));
+  } else if (item.degrade) {
     if (item.quotaUnreadable && item.longWindow) {
       meta = h('div', { class: 'pl-meta' },
         h('span', { class: 'pl-sub', text: item.longWindowTag }),
@@ -189,19 +195,114 @@ export function renderLocal(item, folded, onNavigate) {
 }
 
 /**
- * A connected account no window measures, folded (chip) or unfolded (card): its name alone
- * under a dashed border, with no status dot, gauge, percentage, reset or repeated "not
- * measured" label — the full explanation stays in its hover tooltip, screen-reader label and
- * on the Subscriptions screen. Following the link closes an open sheet.
+ * Collapsible horizontal billing-tier header (`GRATUIT` / `PAYANT` / `LOCAL`) with a mini
+ * aggregated utilization bar and a `‹`/`›` chevron button to fold the whole tier in width.
+ */
+export function renderGroupHead({ tier, label, summary, collapsed, folded, onToggle }) {
+  const actionLabel = tp(collapsed ? 'forfaits.group_unfold' : 'forfaits.group_fold', { nom: label });
+  const pct = summary && summary.avgPct != null ? summary.avgPct : null;
+  const barWidth = pct != null ? Math.max(0, Math.min(100, pct))
+    : (summary && (summary.tokens24h > 0 || summary.requests24h > 0) ? 28 : 0);
+  const tone = (summary && summary.tier) || 'stale';
+  const subLeft = pct != null
+    ? tp('forfaits.group_avg', { pct: formatPercent(pct, 0) })
+    : (summary && summary.tokens24h > 0 ? compactTokens(summary.tokens24h) : String(summary ? summary.count : 0));
+  const subRight = collapsed && summary && summary.saturatedCount > 0
+    ? h('span', { class: 'pl-group-sat', text: tn('forfaits.group_saturated', summary.saturatedCount) })
+    : h('span', { text: String(summary ? summary.count : 0) });
+
+  if (folded) {
+    return h('button', {
+      class: `pl-group-head is-folded${collapsed ? ' is-collapsed' : ''}`,
+      type: 'button',
+      dataset: { tierToggle: tier },
+      'aria-expanded': collapsed ? 'false' : 'true',
+      'aria-label': actionLabel,
+      title: actionLabel,
+      onclick: onToggle,
+    },
+    h('span', { class: 'pl-group-lbl', text: label }),
+    pct != null ? h('span', { class: `pl-group-mini-pct is-${tone}`, text: formatPercent(pct, 0) }) : null,
+    h('span', { class: 'pl-group-chev', 'aria-hidden': 'true' }, chevronHorizSvg(collapsed)));
+  }
+
+  return h('button', {
+    class: `pl-group-head${collapsed ? ' is-collapsed' : ''}`,
+    type: 'button',
+    dataset: { tierToggle: tier },
+    'aria-expanded': collapsed ? 'false' : 'true',
+    'aria-label': actionLabel,
+    title: actionLabel,
+    onclick: onToggle,
+  },
+  h('span', { class: 'pl-group-top' },
+    h('span', { class: 'pl-group-lbl', text: label }),
+    h('span', { class: 'pl-group-chev', 'aria-hidden': 'true' }, chevronHorizSvg(collapsed))),
+  h('span', { class: 'pl-group-bar', 'aria-hidden': 'true' },
+    h('span', { class: `pl-group-fill is-${tone}`, style: `width:${barWidth}%` })),
+  h('span', { class: 'pl-group-sub' },
+    h('span', { text: subLeft }),
+    subRight));
+}
+
+/**
+ * A connected account no window measures (e.g. unmetered free tier such as OpenCode Zen).
+ * When live 24h usage telemetry (`usage24h`) or a post-failure cooldown (`retry`) is present,
+ * shows real tokens / requests (live-usage layout) and optional `↻ in X min`; otherwise falls
+ * back to the sober name-only dashed link to Subscriptions.
  */
 export function renderUnmeasured(item, folded, onNavigate) {
+  const u = item.usage24h;
+  const hasUsage = !!(u && ((u.tokens || 0) > 0 || (u.requests || 0) > 0));
+  const retry = item.retry && item.retry.active ? item.retry : null;
+  if (!hasUsage && !retry) {
+    return h('a', {
+      class: `${folded ? 'pl-chip' : 'pl-card'} is-unmeasured`,
+      href: '/subscriptions',
+      title: tp('forfaits.unmeasured_tip'),
+      dataset: { provider: entryKey(item) },
+      onclick: onNavigate,
+    },
+    h('span', { class: folded ? 'pl-chip-name' : 'pl-name', text: item.name }),
+    h('span', { class: 'pl-sr', text: ` — ${tp('forfaits.unmeasured_tag')}` }));
+  }
+
+  const tokTxt = hasUsage ? compactTokens(u.tokens || 0) : '';
+  const reqTxt = hasUsage ? tp('forfaits.activity_24h_short', { req: formatInteger(u.requests || 0) }) : '';
+  const tipParts = [
+    hasUsage ? tp('forfaits.unmeasured_active_tip', { tokens: tokTxt, req: formatInteger(u.requests || 0) }) : tp('forfaits.unmeasured_tip'),
+    retry ? retry.label : null,
+  ].filter(Boolean);
+  const cls = `${folded ? 'pl-chip' : 'pl-card'} is-unmeasured is-unmeasured-active${retry ? ' has-retry' : ''}`;
+
+  if (folded) {
+    return h('a', {
+      class: cls,
+      href: '/subscriptions',
+      style: 'text-decoration:none',
+      title: tipParts.join(' · '),
+      dataset: { provider: entryKey(item) },
+      onclick: onNavigate,
+    },
+    h('span', { class: 'pl-chip-name', text: item.name }),
+    tokTxt ? h('span', { class: 'pl-unm-val', text: tokTxt }) : null,
+    retry ? h('span', { class: 'pl-retry', text: retry.label }) : null,
+    h('span', { class: 'pl-sr', text: ` — ${tp('forfaits.unmeasured_tag')}` }));
+  }
+
   return h('a', {
-    class: `${folded ? 'pl-chip' : 'pl-card'} is-unmeasured`,
+    class: cls,
     href: '/subscriptions',
-    title: tp('forfaits.unmeasured_tip'),
+    style: 'text-decoration:none',
+    title: tipParts.join(' · '),
     dataset: { provider: entryKey(item) },
     onclick: onNavigate,
   },
-  h('span', { class: folded ? 'pl-chip-name' : 'pl-name', text: item.name }),
+  h('div', { class: 'pl-top' },
+    h('span', { class: 'pl-name', text: item.name }),
+    tokTxt ? h('span', { class: 'pl-unm-val', text: tokTxt }) : null),
+  h('div', { class: 'pl-meta' },
+    reqTxt ? h('span', { class: 'pl-sub', text: reqTxt }) : h('span', { class: 'pl-sub', text: tp('forfaits.unmeasured_tag') }),
+    retry ? h('span', { class: 'pl-retry', text: retry.label }) : null),
   h('span', { class: 'pl-sr', text: ` — ${tp('forfaits.unmeasured_tag')}` }));
 }

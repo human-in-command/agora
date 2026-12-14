@@ -69,3 +69,13 @@ export function chevronSvg(up) {
   svg.appendChild(p);
   return svg;
 }
+
+export function chevronHorizSvg(right) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', right ? 'M6 3.5 10.5 8 6 12.5' : 'M10 3.5 5.5 8 10 12.5');
+  svg.appendChild(p);
+  return svg;
+}

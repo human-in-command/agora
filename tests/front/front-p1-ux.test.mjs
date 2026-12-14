@@ -172,9 +172,9 @@ test('ribbon: the strip is wrapped, its buttons and fade marks follow the real o
 });
 
 test('subscriptions: ribbon order everywhere, one segmented selector, the three endpoints kept', () => {
-  const src = read('js/subscriptions.js');
+  const src = [read('js/subscriptions.js'), read('js/subscriptions-drawer.js')].join('\n');
   assert.match(src, /const accounts = orderSubscriptionAccounts\(shownAccounts\(mergedAccounts\)\);/);
-  assert.match(src, /levelSummaryTable\(accounts, view\)/);
+  assert.match(src, /levelSummaryTable\(accounts, view/);
   assert.match(src, /accountArbitrationMode\(c\)/);
   assert.match(src, /arbitrationModeSteps\(c, value\)/);
   assert.match(src, /role: 'group', 'aria-label': tp\('abonnements\.arb_aria'/);
@@ -183,8 +183,7 @@ test('subscriptions: ribbon order everywhere, one segmented selector, the three 
   assert.match(src, /\/api\/v3\/ui\/tool-accounts\/\$\{c\.id\}\/auto-pick/);
   assert.doesNotMatch(src, /function (suspendButton|manualOnlyButton|autoPickButton)\b/,
     'the three contradictory toggles are replaced by the one selector');
-  const header = src.slice(src.indexOf("h('div', { class: 'cp-t' }"), src.indexOf('quotasView,'));
-  assert.match(header, /arbitrationSelector\(c, manualMsg\)/, 'the selector rides in the card header, right-aligned');
+  assert.match(src, /arbitrationSelector\(c, manualMsg, onReload\)/, 'the selector rides inside the progressive-disclosure inspector drawer');
 });
 
 test('the structural line budgets hold', () => {

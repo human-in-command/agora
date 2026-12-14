@@ -8,7 +8,7 @@
  */
 
 import { tp } from './i18n-pure.js';
-import { formatInteger, formatPercent } from './formats-pure.js';
+import { formatDecimal, formatInteger, formatPercent } from './formats-pure.js';
 import { localAccountStatus } from './subscription-models-pure.js';
 import { canonicalAccountName, filterOrphanAccounts, isLocalAccount } from './account-quota-pure.js';
 import {
@@ -22,6 +22,7 @@ import {
 } from './plan-metering-core-pure.js';
 
 export const PLANS_FOLDED_KEY = 'agora.plans.folded';
+export const PLANS_GROUP_FOLDED_KEY = 'agora.plans.groups.folded';
 const FREE_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;
 export const BILLING_TIER_ORDER = Object.freeze(['local', 'free', 'paid']);
 const BILLING_TIER_GROUP = { local: 0, free: 1, paid: 2 };
@@ -63,6 +64,176 @@ export function writePlansFolded(storage, folded) {
   } catch (e) {
     return false;
   }
+}
+
+/**
+ * Reads the persisted set of horizontally collapsed ribbon tier groups (`'local'`, `'free'`,
+ * `'paid'`) from storage. Returns an empty Set on missing or invalid storage.
+ */
+export function readFoldedGroups(storage) {
+  const out = new Set();
+  if (!storage || typeof storage.getItem !== 'function') return out;
+  try {
+    const raw = storage.getItem(PLANS_GROUP_FOLDED_KEY);
+    if (!raw) return out;
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list)) return out;
+    for (const item of list) {
+      const k = String(item || '').trim().toLowerCase();
+      if (BILLING_TIER_ORDER.includes(k)) out.add(k);
+    }
+  } catch (e) { /* ignore malformed storage */ }
+  return out;
+}
+
+/** Persists the horizontally collapsed ribbon tier groups (`Set` or array). */
+export function writeFoldedGroups(storage, groups) {
+  if (!storage || typeof storage.setItem !== 'function') return false;
+  try {
+    const clean = [...(groups || [])]
+      .map((k) => String(k || '').trim().toLowerCase())
+      .filter((k) => BILLING_TIER_ORDER.includes(k))
+      .sort();
+    storage.setItem(PLANS_GROUP_FOLDED_KEY, JSON.stringify([...new Set(clean)]));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/** Formats a token volume compactly for ribbon tiles and subscription cards (e.g. `308 M`). */
+export function compactTokens(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v <= 0) return '0';
+  if (v >= 1e9) return `${formatDecimal(v / 1e9, v >= 10e9 ? 1 : 2)} Md`;
+  if (v >= 1e6) return `${formatDecimal(v / 1e6, v >= 100e6 ? 0 : 1)} M`;
+  if (v >= 1e3) return `${formatDecimal(v / 1e3, v >= 100e3 ? 0 : 1)} k`;
+  return formatInteger(Math.round(v));
+}
+
+/**
+ * Formats an active post-failure backoff (`retry_at` in RFC3339) as a compact countdown
+ * (`↻ dans 12 min` / `↻ in 12 min`), or null when absent or already elapsed.
+ */
+export function retryCountdown(retryAt, nowMs = Date.now()) {
+  const target = parseIsoTime(retryAt);
+  if (target == null || target <= nowMs) return null;
+  const remainingMs = target - nowMs;
+  const mins = Math.max(1, Math.ceil(remainingMs / 60000));
+  const duree = mins >= 60
+    ? `${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60}` : ''}`
+    : `${mins} min`;
+  return {
+    active: true,
+    remainingMs,
+    minutes: mins,
+    label: tp('forfaits.retry_in', { duree }),
+  };
+}
+
+function sumUsageObj(accounts, field) {
+  let found = false;
+  let tokens = 0;
+  let input = 0;
+  let output = 0;
+  let cacheRead = 0;
+  let cacheWrite = 0;
+  let requests = 0;
+  let sessions = 0;
+  let daily = null;
+  for (const c of accounts) {
+    const u = c && c[field];
+    if (!u || typeof u !== 'object') continue;
+    found = true;
+    tokens += Number(u.tokens) || 0;
+    input += Number(u.input) || 0;
+    output += Number(u.output) || 0;
+    cacheRead += Number(u.cache_read) || 0;
+    cacheWrite += Number(u.cache_write) || 0;
+    requests += Number(u.requests) || 0;
+    sessions += Number(u.sessions) || 0;
+    if (Array.isArray(u.daily) && u.daily.length) {
+      if (!daily) daily = new Array(u.daily.length).fill(0);
+      for (let i = 0; i < Math.min(daily.length, u.daily.length); i++) {
+        daily[i] += Number(u.daily[i]) || 0;
+      }
+    }
+  }
+  if (!found) return null;
+  return {
+    tokens,
+    input,
+    output,
+    cache_read: cacheRead,
+    cache_write: cacheWrite,
+    requests,
+    sessions,
+    ...(daily ? { daily } : {}),
+  };
+}
+
+/**
+ * Extracts live 24h/7d usage telemetry and any active backoff cooldown from one account or
+ * a provider's account list. Gracefully returns null fields when backend telemetry is absent.
+ */
+export function accountLiveUsage(csOrAccount, nowMs = Date.now()) {
+  const list = Array.isArray(csOrAccount) ? csOrAccount : (csOrAccount ? [csOrAccount] : []);
+  const usage24h = sumUsageObj(list, 'usage_24h');
+  const usage7d = sumUsageObj(list, 'usage_7d');
+  let retry = null;
+  for (const c of list) {
+    if (!c || !c.retry_at) continue;
+    const r = retryCountdown(c.retry_at, nowMs);
+    if (r && (!retry || r.remainingMs < retry.remainingMs)) {
+      retry = { ...r, attempt: Number(c.retry_attempt) || 0, reason: c.retry_reason || null };
+    }
+  }
+  return { usage24h, usage7d, retry };
+}
+
+/**
+ * Computes the aggregated fill summary for a collapsible billing-tier group (`free` / `paid`
+ * / `local`) in the header quota ribbon. Secondary pools never inflate the group summary.
+ */
+export function ribbonGroupSummary(items) {
+  const list = Array.isArray(items) ? items : [];
+  let measuredCount = 0;
+  let pctSum = 0;
+  let saturatedCount = 0;
+  let tokens24h = 0;
+  let requests24h = 0;
+  for (const item of list) {
+    if (!item) continue;
+    if (item.usage24h) {
+      tokens24h += Number(item.usage24h.tokens) || 0;
+      requests24h += Number(item.usage24h.requests) || 0;
+    }
+    if (item.unmeasured || item.local || item.longPct == null || !Number.isFinite(item.longPct)) continue;
+    measuredCount += 1;
+    const clamped = Math.max(0, Math.min(100, Number(item.longPct)));
+    pctSum += clamped;
+    if (clamped >= 100 || item.longState === 'blocked') saturatedCount += 1;
+  }
+  const avgPct = measuredCount > 0 ? Math.round(pctSum / measuredCount) : null;
+  let tier = 'open';
+  if (measuredCount === 0) {
+    tier = tokens24h > 0 || requests24h > 0 ? 'open' : 'stale';
+  } else if (saturatedCount === measuredCount) {
+    tier = 'blocked';
+  } else if (avgPct >= 85 || saturatedCount > 0) {
+    tier = 'warn';
+  } else if (avgPct >= 70) {
+    tier = 'warm';
+  }
+  return {
+    count: list.length,
+    measuredCount,
+    avgPct,
+    saturatedCount,
+    tier,
+    tokens24h,
+    requests24h,
+  };
 }
 
 /** Total tokens consumed over the 7-day series of a provider (0 when untracked). */

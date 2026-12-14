@@ -1,44 +1,412 @@
-/* Subscriptions screen: the unified arbitration selector ("Auto | Manual | Suspended") and
-   the ribbon-ordered cards. The segmented look itself is .sp-seg (agora.css); here only the
-   selector's place in a card and the suspended state's tint. Every color is a theme token. */
+/* Subscriptions screen: collapsible level matrix, grouped sections (Local / Free / Paid /
+   Manual-Suspended), uniform-height resting cards with tool icons & 7-day sparklines, and
+   the progressive-disclosure side inspector drawer. Every color is a theme token. */
 
-#view-abonnements .sp-arb {
-  margin: 0 0 0 auto;
+#view-abonnements .sp-page {
+  gap: 16px;
 }
 
-#view-abonnements .sp-arb .sp-seg button[data-mode="suspended"].on {
-  color: var(--bad);
-  box-shadow: inset 0 -2px 0 var(--bad);
+/* Collapsible level matrix bar (collapsed by default to keep cards above the fold). */
+#view-abonnements .sp-matrix-fold {
+  padding: 0;
 }
-
-#view-abonnements .sp-arb .sp-seg button[data-mode="manual"].on {
-  color: var(--warn-strong);
-}
-
-/* Collapsible "Settings & levels" drawer of a subscription card: folded by default,
-   its controls stay inside the card but out of the way until opened. */
-#view-abonnements .sp-settings {
-  margin-top: 0.75rem;
-  border-top: 1px solid var(--line);
-  padding-top: 0.5rem;
-}
-
-#view-abonnements .sp-settings > summary {
+#view-abonnements .sp-matrix-sum {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
   cursor: pointer;
-  color: var(--muted);
-  font-weight: 600;
-  padding: 0.25rem 0;
-}
-
-#view-abonnements .sp-settings > summary:hover {
+  font-size: 13px;
   color: var(--text);
 }
+#view-abonnements .sp-matrix-sum::-webkit-details-marker { display: none; }
+#view-abonnements .sp-matrix-sum::before {
+  content: '▸';
+  color: var(--faint);
+  margin-right: 6px;
+  transition: transform .15s;
+}
+#view-abonnements .sp-matrix-fold[open] > .sp-matrix-sum::before {
+  content: '▾';
+}
+#view-abonnements .sp-matrix-sum-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-right: auto;
+}
+#view-abonnements .sp-matrix-sum-l b {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+#view-abonnements .sp-matrix-hint {
+  font: 500 11.5px var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+#view-abonnements .sp-matrix-fold[open] > .sp-matrix-scroll {
+  padding: 0 16px 14px;
+  border-top: 1px solid var(--line);
+}
 
-#view-abonnements .sp-settings > summary:focus-visible {
+/* Split workspace: card grid on left + progressive-disclosure inspector drawer on right. */
+#view-abonnements .sp-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+#view-abonnements .sp-workspace.has-drawer {
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 430px);
+}
+#view-abonnements .sp-main-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+/* Section headers (Local / Free / Paid). */
+#view-abonnements .sp-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+#view-abonnements .sp-sec-hdr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 11px var(--mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+#view-abonnements .sp-sec-hdr i {
+  font-style: normal;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+#view-abonnements .sp-sec-hdr::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+#view-abonnements .sp-local-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+#view-abonnements .sp-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+/* Uniform-height resting subscription card. */
+#view-abonnements .sp-card {
+  appearance: none;
+  width: 100%;
+  min-height: 188px;
+  padding: 14px 16px 13px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 9px;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color .14s, background .14s, box-shadow .14s;
+}
+#view-abonnements .sp-card:hover {
+  border-color: rgba(var(--accent-rgb), .52);
+  background: var(--panel-2);
+}
+#view-abonnements .sp-card:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 1px;
+}
+#view-abonnements .sp-card.is-selected {
+  border-color: var(--accent);
+  background: var(--panel-2);
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb), .38);
+}
+#view-abonnements .sp-card.has-alert:not(.is-selected) {
+  border-color: rgba(var(--warn-strong-rgb), .42);
+}
+#view-abonnements .sp-card.is-suspended {
+  opacity: .74;
+}
+#view-abonnements .sp-card.is-local-row {
+  min-height: 0;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  padding: 12px 16px;
+}
+#view-abonnements .sp-card.is-local-row .sp-card-spark {
+  margin-left: auto;
+  border-top: 0;
+  padding-top: 0;
 }
 
-#view-abonnements .sp-settings > *:not(summary) {
-  margin-top: 0.75rem;
+#view-abonnements .sp-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
+#view-abonnements .sp-card-icon,
+#view-abonnements .sp-dr-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--panel-2);
+  border: 1px solid var(--edging);
+  color: var(--text-strong);
+}
+#view-abonnements .sp-card-icon .tool-icon,
+#view-abonnements .sp-dr-icon .tool-icon {
+  width: 17px;
+  height: 17px;
+}
+#view-abonnements .sp-card-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+#view-abonnements .sp-card-name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+#view-abonnements .sp-card-name-row .cp-name {
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#view-abonnements .sp-card-plan {
+  font: 450 11px var(--mono);
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#view-abonnements .sp-mode-pill {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  font: 600 10px/1.4 var(--mono);
+}
+#view-abonnements .sp-mode-pill.is-manual {
+  color: var(--warn-strong);
+  border-color: rgba(var(--warn-strong-rgb), .45);
+}
+#view-abonnements .sp-mode-pill.is-suspended {
+  color: var(--bad);
+  background: var(--bad-fond);
+  border-color: rgba(var(--bad-rgb), .45);
+}
+
+/* Closed-card governance, health & secondary-pool badges. */
+#view-abonnements .sp-card-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+#view-abonnements .sp-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  font: 500 10.5px/1.4 var(--mono);
+  white-space: nowrap;
+}
+#view-abonnements .sp-badge.is-zdr {
+  background: rgba(var(--live-rgb), .12);
+  border-color: rgba(var(--live-rgb), .45);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+#view-abonnements .sp-badge.is-supervised {
+  border-color: rgba(var(--accent-rgb), .45);
+  color: var(--text);
+}
+#view-abonnements .sp-badge.is-retry,
+#view-abonnements .sp-badge.is-warn {
+  background: rgba(var(--warn-strong-rgb), .12);
+  border-color: rgba(var(--warn-strong-rgb), .45);
+  color: var(--warn-strong);
+  font-weight: 600;
+}
+#view-abonnements .sp-badge.is-err {
+  background: var(--bad-fond);
+  border-color: rgba(var(--bad-rgb), .45);
+  color: var(--bad);
+  font-weight: 600;
+}
+#view-abonnements .sp-badge.is-struck {
+  text-decoration: line-through;
+}
+
+/* Resting primary gauge & 7-day sparkline footer. */
+#view-abonnements .sp-card-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+#view-abonnements .sp-cg-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+#view-abonnements .sp-cg-lbl {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#view-abonnements .sp-cg-val {
+  font: 650 17px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-strong);
+  white-space: nowrap;
+}
+#view-abonnements .sp-card-gauge.is-moyen .sp-cg-val { color: var(--warn); }
+#view-abonnements .sp-card-gauge.is-haut .sp-cg-val { color: var(--bad); }
+#view-abonnements .sp-card-gauge.is-activity .sp-cg-val { font-size: 14px; color: var(--live); }
+#view-abonnements .sp-cg-bar {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--gauge-track, var(--line));
+  overflow: hidden;
+}
+#view-abonnements .sp-cg-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--live);
+}
+#view-abonnements .sp-card-gauge.is-moyen .sp-cg-bar i { background: var(--warn); }
+#view-abonnements .sp-card-gauge.is-haut .sp-cg-bar i { background: var(--bad); }
+#view-abonnements .sp-card-gauge.is-activity .sp-cg-bar i { background: var(--chart-2); }
+#view-abonnements .sp-card-unm {
+  padding: 6px 10px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+
+#view-abonnements .sp-card-spark {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+#view-abonnements .sp-spark-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+#view-abonnements .sp-spark-lbl {
+  font: 500 9.5px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--faint);
+}
+#view-abonnements .sp-spark-val {
+  font: 600 11.5px var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+#view-abonnements .sp-spark-val.is-idle {
+  color: var(--faint);
+  font-weight: 450;
+}
+#view-abonnements .sp-spark-svg {
+  width: 96px;
+  height: 22px;
+  flex: none;
+  --sp-sc: var(--chart-1);
+}
+#view-abonnements .sp-spark-svg.is-live { --sp-sc: var(--chart-2); }
+#view-abonnements .sp-spark-svg.is-warn { --sp-sc: var(--warn-strong); }
+#view-abonnements .sp-spark-svg.is-bad { --sp-sc: var(--bad); }
+#view-abonnements .sp-spark-svg .sp-spark-line {
+  fill: none;
+  stroke: var(--sp-sc);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#view-abonnements .sp-spark-svg.is-flat .sp-spark-line {
+  stroke: var(--line);
+  stroke-dasharray: 3 3;
+}
+#view-abonnements .sp-spark-svg .sp-spark-area {
+  fill: var(--sp-sc);
+  opacity: .16;
+}
+
+/* Collapsed Manual / Suspended bar. */
+#view-abonnements .sp-inactive-fold {
+  padding: 0;
+  border-style: dashed;
+}
+#view-abonnements .sp-inactive-sum {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+#view-abonnements .sp-inactive-sum::-webkit-details-marker { display: none; }
+#view-abonnements .sp-inactive-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#view-abonnements .sp-inactive-l b { color: var(--text); font-weight: 600; }
+#view-abonnements .sp-inactive-grid {
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+/* Keep legacy .sp-settings tokens available for reuse & responsiveness. */
+#view-abonnements .sp-settings { margin-top: 0.75rem; border-top: 1px solid var(--line); padding-top: 0.5rem; }
+#view-abonnements .sp-settings > summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: 0.25rem 0; }

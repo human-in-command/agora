@@ -1,0 +1,211 @@
+// Unit and regression tests for quota ribbon & subscriptions view upgrade (#657):
+// - Header quota ribbon horizontal group folding (Free / Paid / Local), aggregated mini-bar,
+//   live usage readout for unmetered free tiers (`usage_24h` + `retry_at` countdown), and
+//   primary-pool tint isolation (Google Gemini never tinted red by secondary Claude/GPT).
+// - Subscriptions screen redesign: collapsible level matrix, grouped sections (Local / Free /
+//   Paid / Manual-Suspended), uniform resting cards with tool icons, closed-card governance
+//   badges, 7-day real consumption sparklines, progressive-disclosure side drawer, and
+//   graceful fallbacks when backend telemetry fields are absent.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import {
+  PLANS_GROUP_FOLDED_KEY,
+  accountLiveUsage,
+  compactTokens,
+  readFoldedGroups,
+  retryCountdown,
+  ribbonGroupSummary,
+  writeFoldedGroups,
+} from '../../web/js/plan-metering.js';
+import {
+  accountHealthBadges,
+  accountIconKey,
+  accountPlanSubtitle,
+  accountPrimaryQuota,
+  groupSubscriptionSections,
+  mergeQuotaTelemetry,
+  sparklinePaths,
+  usageSparklineModel,
+} from '../../web/js/subscriptions-view-pure.js';
+import { DICT, setAppLanguage } from '../../web/js/i18n-pure.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
+const lineCount = (s) => (s.length === 0 ? 0 : s.split(/\r?\n/).length - (s.endsWith('\n') ? 1 : 0));
+
+function stripCssComments(src) {
+  let out = '';
+  let i = 0;
+  while (i < src.length) {
+    const start = src.indexOf('/*', i);
+    if (start < 0) { out += src.slice(i); break; }
+    out += src.slice(i, start);
+    const end = src.indexOf('*/', start + 2);
+    if (end < 0) break;
+    i = end + 2;
+  }
+  return out;
+}
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => { map.set(k, String(v)); },
+  };
+}
+
+test('folded ribbon groups persist cleanly and ignore unknown values', () => {
+  const store = memoryStorage();
+  assert.deepEqual([...readFoldedGroups(store)], []);
+  assert.equal(writeFoldedGroups(store, new Set(['free', 'bogus'])), true);
+  assert.equal(store.getItem(PLANS_GROUP_FOLDED_KEY), '["free"]');
+  assert.deepEqual([...readFoldedGroups(store)], ['free']);
+  assert.deepEqual([...readFoldedGroups(null)], []);
+});
+
+test('retryCountdown formats future backoff cleanly and returns null when absent or past', () => {
+  setAppLanguage('fr');
+  const now = Date.parse('2026-12-14T10:00:00Z');
+  assert.equal(retryCountdown(null, now), null);
+  assert.equal(retryCountdown('2026-12-14T09:55:00Z', now), null);
+  const r12 = retryCountdown('2026-12-14T10:12:00Z', now);
+  assert.equal(r12.active, true);
+  assert.equal(r12.minutes, 12);
+  assert.equal(r12.label, '↻ dans 12 min');
+  setAppLanguage('en');
+  assert.equal(retryCountdown('2026-12-14T10:12:00Z', now).label, '↻ in 12 min');
+  setAppLanguage('fr');
+});
+
+test('accountLiveUsage and ribbonGroupSummary aggregate telemetry with graceful fallback', () => {
+  const now = Date.parse('2026-12-14T10:00:00Z');
+  assert.deepEqual(accountLiveUsage([{ id: 1, provider: 'opencode' }], now), {
+    usage24h: null,
+    usage7d: null,
+    retry: null,
+  });
+  const live = accountLiveUsage([{
+    id: 2,
+    provider: 'opencode',
+    usage_24h: { tokens: 308000000, requests: 32, sessions: 4 },
+    usage_7d: { tokens: 1120000000, requests: 118, sessions: 32, daily: [1, 2, 3, 4, 5, 6, 7] },
+    retry_at: '2026-12-14T10:12:00Z',
+    retry_attempt: 2,
+    retry_reason: 'rate_limited',
+  }], now);
+  assert.equal(live.usage24h.tokens, 308000000);
+  assert.equal(live.usage7d.daily.length, 7);
+  assert.equal(live.retry.active, true);
+  assert.match(compactTokens(308000000), /308\s*M/);
+
+  const summary = ribbonGroupSummary([
+    { longPct: 0, longState: 'open' },
+    { longPct: 59, longState: 'open' },
+    { longPct: 100, longState: 'blocked' },
+    { unmeasured: true, usage24h: { tokens: 308000000, requests: 32 } },
+  ]);
+  assert.equal(summary.count, 4);
+  assert.equal(summary.measuredCount, 3);
+  assert.equal(summary.avgPct, 53);
+  assert.equal(summary.saturatedCount, 1);
+  assert.equal(summary.tier, 'warn');
+});
+
+test('subscriptions-view-pure isolates primary pool tone (Google Gemini never tinted red by secondary Claude/GPT)', () => {
+  const google = {
+    id: 10,
+    provider: 'google',
+    billing_tier: 'paid',
+    plan: 'Ultra',
+    zdr: 'yes',
+    quota_readable: { state: 'yes' },
+    quotas: [
+      { scope: 'gemini', window: 'week', utilization: 31, measured_at: '2026-12-14T10:00:00Z' },
+      { scope: 'claude-gpt', window: 'week', utilization: 100, measured_at: '2026-12-14T10:00:00Z' },
+    ],
+  };
+  const primary = accountPrimaryQuota(google);
+  assert.equal(primary.primary.scope, 'gemini');
+  assert.equal(primary.pct, 31);
+  assert.equal(primary.tier, 'bas');
+  assert.equal(primary.secondaryCount, 1);
+
+  const badges = accountHealthBadges(google, Date.parse('2026-12-14T10:00:00Z'), primary);
+  assert.equal(badges.some((b) => b.kind === 'zdr'), true);
+  assert.equal(badges.some((b) => b.kind === 'sec' && b.text.includes('+1')), true);
+  assert.equal(badges.some((b) => b.kind === 'err'), false);
+});
+
+test('groupSubscriptionSections, icons, subtitles, telemetry merge and sparkline handle all account types', () => {
+  const merged = mergeQuotaTelemetry(
+    [{ id: 7, provider: 'opencode', billing_tier: 'free', filling_known: false, quotas: [] }],
+    [{ id: 7, provider: 'opencode', usage_24h: { tokens: 5000000, requests: 12 }, usage_7d: { tokens: 12000000, sessions: 4, daily: [0, 1, 2, 0, 3, 2, 4] } }],
+  );
+  assert.equal(merged[0].usage_24h.requests, 12);
+  assert.equal(accountIconKey(merged[0]), 'opencode');
+  assert.equal(accountIconKey({ provider: 'google' }), 'gemini');
+  assert.equal(accountIconKey({ provider: 'openai' }), 'codex');
+
+  const spark = usageSparklineModel(merged[0], null);
+  assert.equal(spark.idle, false);
+  assert.equal(spark.paths.flat, false);
+  assert.ok(spark.paths.dLine.startsWith('M'));
+  assert.equal(sparklinePaths([0, 0, 0]).flat, true);
+
+  setAppLanguage('fr');
+  assert.equal(accountPlanSubtitle({ provider: 'openai', plan: 'free', billing_tier: 'free', quotas: [{ window: 'month', utilization: 59 }] }), 'Gratuit');
+
+  const sections = groupSubscriptionSections([
+    { id: 1, type: 'local', billing_tier: 'local' },
+    { id: 2, provider: 'openai', billing_tier: 'free', quotas: [{ window: 'month', utilization: 59 }] },
+    { id: 3, provider: 'google', billing_tier: 'paid', quotas: [{ window: 'week', utilization: 31 }] },
+    { id: 4, provider: 'anthropic', billing_tier: 'paid', suspended: true },
+    { id: 5, provider: 'mistral', billing_tier: 'paid', manual_only: true },
+  ]);
+  assert.deepEqual(sections.local.map((a) => a.id), [1]);
+  assert.deepEqual(sections.free.map((a) => a.id), [2]);
+  assert.deepEqual(sections.paid.map((a) => a.id), [3]);
+  assert.deepEqual(sections.inactive.map((a) => a.id), [4, 5]);
+});
+
+test('all Lot 2 JS/CSS modules meet caps, sw.js/index.html registration, acyclic imports, and token-only CSS', () => {
+  const jsMods = [
+    'plan-metering-ribbon-pure.js',
+    'plan-metering.js',
+    'plans-shared.js',
+    'plans-tiles.js',
+    'plans.js',
+    'subscriptions-view-pure.js',
+    'subscriptions-drawer.js',
+    'subscriptions.js',
+  ];
+  const sw = read('web/pwa/sw.js');
+  for (const mod of jsMods) {
+    const src = read(path.join('web', 'js', mod));
+    assert.ok(lineCount(src) <= 600, `web/js/${mod} exceeds 600 lines (${lineCount(src)})`);
+    assert.ok(sw.includes(`'${mod}'`), `web/pwa/sw.js missing '${mod}'`);
+    assert.doesNotMatch(src, /\.(?:innerHTML|outerHTML|insertAdjacentHTML)\b/, `${mod} must not inject raw HTML`);
+  }
+  assert.doesNotMatch(read('web/js/subscriptions-drawer.js'), /from\s+['"]\.\/subscriptions\.js['"]/);
+  assert.doesNotMatch(read('web/js/subscriptions-view-pure.js'), /from\s+['"]\.\/subscriptions(?:-drawer)?\.js['"]/);
+
+  const html = read('web/index.html');
+  const noHardcodedColor = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/i;
+  for (const css of ['plans-header.css', 'subscriptions.css', 'subscriptions-drawer.css']) {
+    const src = read(path.join('web', 'css', css));
+    assert.ok(lineCount(src) <= 500, `web/css/${css} exceeds 500 lines (${lineCount(src)})`);
+    assert.ok(html.includes(`/static/css/${css}`), `web/index.html missing ${css}`);
+    assert.doesNotMatch(stripCssComments(src), noHardcodedColor, `web/css/${css} must use theme tokens only`);
+  }
+
+  for (const key of ['forfaits.group_fold', 'forfaits.group_unfold', 'forfaits.retry_in',
+    'abonnements.sec_local', 'abonnements.sec_inactive', 'abonnements.drawer_aria']) {
+    assert.ok(DICT.fr[key], `missing FR key ${key}`);
+    assert.ok(DICT.en[key], `missing EN key ${key}`);
+  }
+});
