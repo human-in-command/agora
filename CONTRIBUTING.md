@@ -14,8 +14,8 @@ For repository layout, architecture boundaries, and coding rules (shared by huma
 ### Run Odea locally with Docker Compose
 
 ```bash
-git clone https://github.com/human-in-command/agora.git
-cd agora
+git clone https://github.com/human-in-command/odea.git
+cd odea
 docker compose up -d
 ```
 

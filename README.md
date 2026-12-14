@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://human-in-command.github.io/agora/"><img src="https://img.shields.io/badge/Showcase-human--in--command.github.io%2Fagora-8f6f33?labelColor=0d0e10" alt="Showcase" /></a>
+  <a href="https://human-in-command.github.io/odea/"><img src="https://img.shields.io/badge/Showcase-human--in--command.github.io%2Fodea-8f6f33?labelColor=0d0e10" alt="Showcase" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-8f6f33?labelColor=0d0e10" alt="License: AGPL v3" /></a>
-  <a href="https://github.com/human-in-command/agora/actions/workflows/ci.yml"><img src="https://github.com/human-in-command/agora/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/human-in-command/odea/actions/workflows/ci.yml"><img src="https://github.com/human-in-command/odea/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Pre--1.0-0.x_beta-8f6f33?labelColor=0d0e10" alt="Pre-1.0, 0.x beta" />
   <img src="https://img.shields.io/badge/Self--Hosted-Docker_Compose-0d0e10?labelColor=8f6f33" alt="Self-Hosted" />
 </p>
@@ -47,8 +47,8 @@
 ## Quickstart (Docker Compose)
 
 ```bash
-git clone https://github.com/human-in-command/agora.git
-cd agora
+git clone https://github.com/human-in-command/odea.git
+cd odea
 docker compose up -d
 # Open http://127.0.0.1:7820 (override with ODEA_PORT=8080)
 ```

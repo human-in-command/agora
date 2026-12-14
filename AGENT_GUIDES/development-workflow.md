@@ -4,7 +4,7 @@ Odea is developed trunk-based: every change travels on a short-lived branch and 
 
 ## Source of Truth
 
-- GitHub (`human-in-command/agora`) is the single source of truth. Local `main` tracks the GitHub remote's `main`; any other forge is a mirror.
+- GitHub (`human-in-command/odea`) is the single source of truth. Local `main` tracks the GitHub remote's `main`; any other forge is a mirror.
 - Before starting, sync: `git fetch <remote> && git switch main && git merge --ff-only <remote>/main` (the only local merge allowed: syncing a read-only `main`).
 - Before planning or relaunching work, check it is not already done: `git log --oneline -20` and open or recently merged pull requests.
 

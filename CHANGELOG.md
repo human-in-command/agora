@@ -8,19 +8,19 @@ A synthetic view of the released versions. Each entry links to the full notes on
 
 ## v0.3.1 — 2026-12-11
 
-Maintenance and fixes over v0.3.0. [Release notes](https://github.com/human-in-command/agora/releases/tag/v0.3.1)
+Maintenance and fixes over v0.3.0. [Release notes](https://github.com/human-in-command/odea/releases/tag/v0.3.1)
 
 ## v0.3.0 — 2026-12-11
 
-Teams, organizations, launch levels and the Usage screen. [Release notes](https://github.com/human-in-command/agora/releases/tag/v0.3.0)
+Teams, organizations, launch levels and the Usage screen. [Release notes](https://github.com/human-in-command/odea/releases/tag/v0.3.0)
 
 ## v0.2.0 — 2026-12-07
 
-The connector era: Linux and Windows workstations join, with push wake-ups, remote spawn and canary self-updates. [Release notes](https://github.com/human-in-command/agora/releases/tag/v0.2.0)
+The connector era: Linux and Windows workstations join, with push wake-ups, remote spawn and canary self-updates. [Release notes](https://github.com/human-in-command/odea/releases/tag/v0.2.0)
 
 ## v0.1.0 → v0.1.8 — 2026-12-06 to 2026-12-07
 
-First iterations: the Go server, the zero-bundler web interface, threads, decision cards and review decks. [Release notes](https://github.com/human-in-command/agora/releases/tag/v0.1.8)
+First iterations: the Go server, the zero-bundler web interface, threads, decision cards and review decks. [Release notes](https://github.com/human-in-command/odea/releases/tag/v0.1.8)
 
 ## Before v0.1.0
 

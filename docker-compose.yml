@@ -80,7 +80,7 @@ services:
       start_period: 15s
 
   odea:
-    image: ${ODEA_IMAGE:-ghcr.io/human-in-command/agora:latest}
+    image: ${ODEA_IMAGE:-ghcr.io/human-in-command/odea:latest}
     build:
       context: .
       dockerfile: Dockerfile

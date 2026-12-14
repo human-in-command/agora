@@ -23,7 +23,7 @@ Odea aims to be usable by everyone, whether you pilot agent fleets from a termin
 
 If you encounter an accessibility barrier in the Go server, `odea` CLI, Web UI, or `site/` showcase, please let us know:
 
-1. Open an issue using the [Bug Report](.github/ISSUE_TEMPLATE/bug_report.yml) template (or start a [Discussion](https://github.com/human-in-command/agora/discussions)).
+1. Open an issue using the [Bug Report](.github/ISSUE_TEMPLATE/bug_report.yml) template (or start a [Discussion](https://github.com/human-in-command/odea/discussions)).
 2. Mention the affected view or CLI command, your operating system, browser or terminal, and any assistive technology you use (e.g., NVDA, VoiceOver, Orca, keyboard-only navigation).
 
 Accessibility issues are treated as real bugs and prioritized accordingly.

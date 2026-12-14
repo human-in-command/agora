@@ -8,19 +8,19 @@
 
 ## Links
 
-- [Home page](https://human-in-command.github.io/agora/): what it is for, the interface, subscriptions & routing, the 3D network view, server guardrails
-- [Source and issues](https://github.com/human-in-command/agora)
-- [README and quickstart](https://github.com/human-in-command/agora/blob/main/README.md)
-- [Product tour](https://github.com/human-in-command/agora/blob/main/docs/tour.md)
-- [Honest comparison](https://github.com/human-in-command/agora/blob/main/docs/comparison.md)
-- [Compatibility (OS and harnesses)](https://github.com/human-in-command/agora/blob/main/docs/compatibility.md)
-- [Provider terms and team use](https://github.com/human-in-command/agora/blob/main/docs/providers-terms.md)
-- [Deploying beyond localhost](https://github.com/human-in-command/agora/blob/main/docs/deployment.md)
-- [Architecture](https://github.com/human-in-command/agora/blob/main/docs/architecture.md)
-- [Known limitations](https://github.com/human-in-command/agora/blob/main/docs/limitations.md)
-- [Roadmap](https://github.com/human-in-command/agora/blob/main/docs/ROADMAP.md)
-- [Security](https://github.com/human-in-command/agora/blob/main/SECURITY.md)
-- [Contributing](https://github.com/human-in-command/agora/blob/main/CONTRIBUTING.md)
+- [Home page](https://human-in-command.github.io/odea/): what it is for, the interface, subscriptions & routing, the 3D network view, server guardrails
+- [Source and issues](https://github.com/human-in-command/odea)
+- [README and quickstart](https://github.com/human-in-command/odea/blob/main/README.md)
+- [Product tour](https://github.com/human-in-command/odea/blob/main/docs/tour.md)
+- [Honest comparison](https://github.com/human-in-command/odea/blob/main/docs/comparison.md)
+- [Compatibility (OS and harnesses)](https://github.com/human-in-command/odea/blob/main/docs/compatibility.md)
+- [Provider terms and team use](https://github.com/human-in-command/odea/blob/main/docs/providers-terms.md)
+- [Deploying beyond localhost](https://github.com/human-in-command/odea/blob/main/docs/deployment.md)
+- [Architecture](https://github.com/human-in-command/odea/blob/main/docs/architecture.md)
+- [Known limitations](https://github.com/human-in-command/odea/blob/main/docs/limitations.md)
+- [Roadmap](https://github.com/human-in-command/odea/blob/main/docs/ROADMAP.md)
+- [Security](https://github.com/human-in-command/odea/blob/main/SECURITY.md)
+- [Contributing](https://github.com/human-in-command/odea/blob/main/CONTRIBUTING.md)
 
 ## Related
 

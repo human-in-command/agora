@@ -8,7 +8,7 @@ Security fixes are maintained on the latest `0.x` (pre-1.0) release line and `ma
 
 **Please do not open a public GitHub issue for security vulnerabilities.**
 
-Instead, report security issues privately using **GitHub Private Vulnerability Reporting** (*Security → Advisories → Report a vulnerability*) on `human-in-command/agora`.
+Instead, report security issues privately using **GitHub Private Vulnerability Reporting** (*Security → Advisories → Report a vulnerability*) on `human-in-command/odea`.
 
 Please include:
 - A clear description of the vulnerability and affected component (`server/`, `connector/`, `shared/`, `web/`, or Docker packaging).
