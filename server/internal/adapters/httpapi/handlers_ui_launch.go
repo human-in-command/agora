@@ -69,12 +69,13 @@ func buildLaunchInventoryFilters(choices []ports.LaunchInventoryChoice) (map[[2]
 			}
 		case "repository":
 			ck := domain.RepoPathKey(c.Key)
-			if ns == "excluded" {
+			switch ns {
+			case "excluded":
 				if excludedRepos[c.MachineID] == nil {
 					excludedRepos[c.MachineID] = make(map[string]bool)
 				}
 				excludedRepos[c.MachineID][ck] = true
-			} else if ns == "confirmed" {
+			case "confirmed":
 				confirmedRepos[c.MachineID] = append(confirmedRepos[c.MachineID], c.Key)
 			}
 		}
