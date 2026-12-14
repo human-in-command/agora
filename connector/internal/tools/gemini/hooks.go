@@ -218,10 +218,10 @@ func (a *Agent) Install(binary string) (string, error) {
 	return line, nil
 }
 
-// removeLegacyGeminiBatch removes our hooks from the pre-0.4.0 `"agora"` set
-// in hooks.json and deletes `"agora"` when empty, preserving any user hooks.
-func removeLegacyGeminiBatch(path, backups string) error {
-	legacyFile := hooks.ToolFile{
+// legacyGeminiFile points to the pre-0.4.0 `"agora"` hook batch in
+// `<configFolder>/hooks.json`.
+func legacyGeminiFile(path string) hooks.ToolFile {
+	return hooks.ToolFile{
 		Name:    Tool,
 		Path:    path,
 		Factory: geminiEntry,
@@ -230,6 +230,12 @@ func removeLegacyGeminiBatch(path, backups string) error {
 			return hooks.SubObject(r, "agora", false, nil)
 		},
 	}
+}
+
+// removeLegacyGeminiBatch removes our hooks from the pre-0.4.0 `"agora"` set
+// in hooks.json and deletes `"agora"` when empty, preserving any user hooks.
+func removeLegacyGeminiBatch(path, backups string) error {
+	legacyFile := legacyGeminiFile(path)
 	if _, err := legacyFile.InstallHooks(nil, backups); err != nil {
 		return err
 	}
@@ -260,7 +266,12 @@ func (a *Agent) Verify() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return hooks.State(GeminiFile(a.configPath()), GeminiHooks(ch.Binary)), nil
+	f := GeminiFile(a.configPath())
+	st := hooks.State(f, GeminiHooks(ch.Binary))
+	if st == "none (tool not wired)" && legacyGeminiFile(f.Path).VerifyHooks(nil) != "" {
+		return "incomplete (" + f.Path + ")", nil
+	}
+	return st, nil
 }
 
 // Remove: contrat.Hooks — removes our entries, takes out the `"odea"` set if it

@@ -3,22 +3,20 @@
 package migrate
 
 import (
-	"os"
-	"os/exec"
-	"syscall"
-
 	"agora/connector/internal/config"
+	"agora/connector/internal/machine"
 )
 
-// DisableLegacyServiceDetached schedules `systemctl --user disable --now agora.service`
-// in a detached child process so stopping `agora.service` never interrupts the
-// final return of the migrating connector process.
+// DisableLegacyServiceDetached disables the pre-0.4.0 `agora.service` unit and
+// asks systemd (`--no-block`) to stop it cleanly. Using `systemctl --user stop
+// --no-block` lets systemd itself terminate the legacy unit outside our cgroup
+// without triggering `Restart=always` (unlike a forked `sleep 1; systemctl ...`
+// child, which systemd's default `KillMode=control-group` kills on exit).
 func DisableLegacyServiceDetached(_ string) error {
 	if config.Read().NoSystemctl {
 		return nil
 	}
-	cmd := exec.Command("/bin/sh", "-c", "sleep 1; systemctl --user disable --now agora.service >/dev/null 2>&1 || true")
-	cmd.Env = os.Environ()
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	return cmd.Start()
+	_, _ = machine.Systemctl("disable", "agora.service")
+	_, err := machine.Systemctl("stop", "--no-block", "agora.service")
+	return err
 }

@@ -5,11 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"agora/connector/internal/config"
 	"agora/connector/internal/connector"
 	"agora/connector/internal/contract"
+	"agora/connector/internal/grammar"
 	"agora/connector/internal/installation"
 	"agora/connector/internal/local"
 	"agora/connector/internal/machine"
@@ -107,10 +109,18 @@ func maybeMigrateFromLegacy(m contract.Machine, o connectorOptions) (handled boo
 	return false, 0, &legacy
 }
 
+func localProtocolVersion() int {
+	if g, err := grammar.Embedded(); err == nil && g != nil && g.Protocol > 0 {
+		return g.Protocol
+	}
+	return 2
+}
+
 func waitSocketVersion(m contract.Machine, sock, wantVer string, timeout time.Duration) error {
+	proto := localProtocolVersion()
 	deadline := time.Now().Add(timeout)
 	for {
-		rep, err := local.Send(m, sock, map[string]any{"v": 1, "command": "ping"}, local.Limits{Timeout: 2 * time.Second, MaxReply: 1 << 20})
+		rep, err := local.SendCompat(m, sock, map[string]any{"v": proto, "command": "ping"}, local.Limits{Timeout: 2 * time.Second, MaxReply: 1 << 20})
 		if err == nil && rep != nil {
 			if got := update.PingVersion(map[string]any(rep)); wantVer == "" || got == wantVer {
 				return nil
@@ -127,17 +137,18 @@ func ackLegacySocketOnce(m contract.Machine, legacySock, ver string) error {
 	if runtime.GOOS != "windows" {
 		return nil
 	}
+	proto := localProtocolVersion()
 	done := make(chan struct{}, 1)
 	srv := &local.Server{
 		Address:  legacySock,
 		Machine:  m,
-		Protocol: 1,
+		Protocol: proto,
 		Handle: func(_ any, _ int, _ bool) *pyjson.Object {
 			select {
 			case done <- struct{}{}:
 			default:
 			}
-			return pyjson.O("v", 1, "ok", true, "version", ver)
+			return pyjson.O("v", proto, "code", 0, "output", "pong", "version", ver)
 		},
 	}
 	if err := srv.Start(); err != nil {
@@ -160,7 +171,7 @@ func repairAllHooksForMigration(m contract.Machine, binary, home, backups string
 			continue
 		}
 		before, err := h.Verify()
-		if err != nil || before == "in place" || before == "none (tool not wired)" {
+		if err != nil || before == "in place" || before == "none (tool not wired)" || strings.HasSuffix(before, " missing") {
 			continue
 		}
 		if l, err := h.Install(binary); err != nil {
