@@ -91,7 +91,7 @@ jobs:
           CONNECTOR=$(match '^(connector/|shared/|go\.work(\.sum)?$|\.github/workflows/ci\.yml$)')
           SERVER=$(match '^(server/|shared/|go\.work(\.sum)?$|\.github/workflows/ci\.yml$)')
           DOCKER=$(match '^(Dockerfile$|docker-entrypoint-go\.sh$|server/|connector/|shared/|go\.work(\.sum)?$|tools/agora-publier$|\.github/workflows/ci\.yml$)')
-          GO_HYGIENE=$(match '^(server/|connector/|shared/|go\.work(\.sum)?$|\.golangci\.yml$|tools/go_hygiene|\.github/workflows/ci\.yml$)')
+          GO_HYGIENE=$(match '^(server/|connector/|shared/|go\.work(\.sum)?$|\.golangci\.yml$|server/internal/architecture_|\.github/workflows/ci\.yml$)')
 
           echo "frontend=$FRONTEND" | tee -a "$GITHUB_OUTPUT"
           echo "connector=$CONNECTOR" | tee -a "$GITHUB_OUTPUT"
@@ -227,20 +227,14 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: "3.12"
-
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
 
-      - name: Run Go hygiene gate unit tests
-        run: python3 -m unittest tools/go_hygiene_gate_test.py
-
-      - name: Verify Go hygiene ratchet
-        run: python3 tools/go_hygiene_gate.py check
+      - name: Run Go architecture gate
+        working-directory: server
+        run: go test -count=1 ./internal
 
       - name: Determine lint base revision
         id: base

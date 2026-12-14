@@ -31,6 +31,7 @@ Run what matches the areas you changed; CI runs all of them.
 | Area touched | Command |
 |---|---|
 | `server/`, `shared/` | `cd server && go vet ./... && go test -short -count=1 ./...` |
+| Go architecture gate (`server/`, `connector/`, `shared/`) | `cd server && go test -count=1 ./internal` (`server/internal/architecture_test.go`, no PostgreSQL needed) |
 | SQL, migrations, `adapters/postgres/` | `cd server && go test -count=1 ./...` (needs PostgreSQL 17) |
 | `connector/` | `cd connector && go vet ./... && go test -count=1 ./...` |
 | `connector/` OS-specific code | `cd connector && GOOS=darwin GOARCH=arm64 go vet ./... && GOOS=windows GOARCH=amd64 go vet ./...` |

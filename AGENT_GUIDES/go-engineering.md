@@ -146,6 +146,6 @@ Before opening a review or merging a batch:
 1. `go vet ./...` passes with zero warnings.
 2. `go test -race ./...` passes (including `goleak` checks).
 3. `golangci-lint` passes on the diff.
-4. `python3 tools/go_hygiene_gate.py check` passes.
+4. The Go architecture gate (`server/internal/architecture_test.go`) passes: `cd server && go test -count=1 ./internal`.
 5. `python3 tools/leak_gate.py check` passes.
 6. Any new HTTP route or payload change is reflected in `server/api/` OpenAPI specs and covered by the conformance harness.
