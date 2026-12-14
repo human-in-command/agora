@@ -15,19 +15,19 @@ Copy this file to `AGENT.local.md` at the root of your main checkout (it is giti
 
 ## Deployment Target
 
-- Instance: Docker Compose project `agora` in `<path to the deployment directory>`, served at `https://agora.example.com`.
+- Instance: Docker Compose project `odea` in `<path to the deployment directory>`, served at `https://odea.example.com`.
 - Deploy after a merge into `main`: `docker compose -f docker-compose.prod.yml up -d --build` from that directory.
 - Backups: `<backup directory outside the repository>`, before every upgrade.
 
 ## Connector Publication
 
 - Signing key: `<path to the private key, mode 0600>`.
-- Published binaries directory: `<AGORA_BINARIES_DIR of the instance>`.
+- Published binaries directory: `<ODEA_BINARIES_DIR of the instance>`.
 - Canary machines: `<machine names>`.
 
 ## Test Instances and Data
 
-- Throwaway instance: `docker compose -p agora-test ...` on port `<port>`; remove it afterwards.
+- Throwaway instance: `docker compose -p odea-test ...` on port `<port>`; remove it afterwards.
 - Never query the production database except read-only, and never paste its content into public text.
 
 ## Local Tooling

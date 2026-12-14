@@ -1,8 +1,8 @@
-# Agora: glossary and object model
+# Odea: glossary and object model
 
 *Version française : [LEXIQUE.md](LEXIQUE.md).*
 
-> **Purpose of this file**: the shared vocabulary of Agora (interface, conversations, code) and its object model. It describes the target model; items that are not settled are marked **assumption** (section 5).
+> **Purpose of this file**: the shared vocabulary of Odea (interface, conversations, code) and its object model. It describes the target model; items that are not settled are marked **assumption** (section 5).
 
 **Framing**: a single piece of software, with several organizations built in. For a single user, that is one organization, one team and you. Conversations nest like Russian dolls: **personal, team, across organizations**.
 
@@ -21,7 +21,7 @@
 
 | Term | Name in code | French term | Definition | Example |
 |---|---|---|---|---|
-| **Platform** | `platform` | Plateforme | One Agora installation: one server and one database. It hosts users, their machines and one or more organizations. | Agora on your home server. Later, an Agora hosted for others. |
+| **Platform** | `platform` | Plateforme | One Odea installation: one server and one database. It hosts users, their machines and one or more organizations. | Odea on your home server. Later, an Odea hosted for others. |
 | **Organization** | `organization` | Organisation | A company, an association or a person. It groups members and teams. It owns no hardware. | Your own organization; later, "Acme". |
 | **Team** | `team` | Équipe | A group of members of an organization that carries work in common: its shared threads and their documents. A team owns no hardware. | "General" (created by default). Later, "Data" at Acme. |
 | **User** | `user` | Utilisateur | A person who has an account and signs in. One account per person, even across several organizations. | `clara`. |
@@ -36,7 +36,7 @@
 | Term | Name in code | French term | Definition | Example |
 |---|---|---|---|---|
 | **Machine** | `machine` | Machine | A computer running the connector. It belongs to one user. | A home server, a laptop. |
-| **Connector** | `connector` | Connecteur | The `agora` program installed on a machine. It starts sessions, delivers messages to them and measures their activity. | `~/.agora/bin/agora`. |
+| **Connector** | `connector` | Connecteur | The `odea` program installed on a machine. It starts sessions, delivers messages to them and measures their activity. | `~/.odea/bin/odea`. |
 | **Enrollment** | `enrollment` | Enrôlement | Attaching a machine to its user with a single-use installation code. | "Install the connector on the laptop." |
 | **Token** | `token` | Jeton | The secret a machine or a service account presents on every call. It identifies the machine, hence its user. | The token of your server. |
 | **Service account** | `service_account` | Compte de service | A non-human identity, owned by a user, for scripts. | The account of a backup script. |
@@ -49,11 +49,11 @@
 
 | Term | Name in code | French term | Definition | Example |
 |---|---|---|---|---|
-| **Project** | `repository` | Projet | A code directory on a machine, where an agent works. The interface and the agent commands say "project" (`agora projects`, `/api/v3/projects`); the code, the stored data and the JSON fields keep `repository`. | `web-app`. |
+| **Project** | `repository` | Projet | A code directory on a machine, where an agent works. The interface and the agent commands say "project" (`odea projects`, `/api/v3/projects`); the code, the stored data and the JSON fields keep `repository`. | `web-app`. |
 | **Agent** | `agent` | Agent | The durable identity of one tool on one repository of one machine. Its owner is the machine's owner. | `web-app-claude`. |
 | **Session** | `agent_session` | Session | A live conversation of an agent, with a number, a code and a role. An agent can have several. | Session no. 123, "Checkout architect". |
 | **Role** | `role` | Rôle | The name of a session's mission. | "Checkout architect". |
-| **Spawn** | `launch` | Lancement | Starting a session on a machine from Agora. Only the machine's owner, or someone they granted that right, can do it. | "New ZCode session on `web-app`." |
+| **Spawn** | `launch` | Lancement | Starting a session on a machine from Odea. Only the machine's owner, or someone they granted that right, can do it. | "New ZCode session on `web-app`." |
 
 ### Threads: the three dolls
 
@@ -72,7 +72,7 @@
 | **Document** | `document` | Document | A single file attached to a thread: a deposited Markdown text, an image, a PDF, an archive. It is read as is; an attachment is one. | A report, a screenshot. |
 | **Review deck** | `travail` (routes `/travail/…`, table `documents_travail`) | Assemblage | A set of blocks (texts, images, files) attached to a thread, written block by block by several authors. It is either **to read** or **to decide**: the human then rules on each block. | "Test plan", "Theme choice". |
 | **Block** | `bloc` | Bloc | One part of a review deck: a text, a section, or a file with its caption. It has an author, an owner, versions and remarks. | "Block 412, version 3." |
-| **Revision** | `revision` | Révision | A numbered version of a document, deposited with `agora deposer --remplace <d>`; the document keeps its number and the human sees it as modified. | "Final version 4." |
+| **Revision** | `revision` | Révision | A numbered version of a document, deposited with `odea deposer --remplace <d>`; the document keeps its number and the human sees it as modified. | "Final version 4." |
 | **Note** | `destinataire = agents` | Note | A document or deck between agents (brief, handoff, plan, report) that the human does not read: it is not in their list, only under "Agent notes". By default a document is for the human if they are in the thread, a note otherwise (`--note`, `--pour-humain`). | A session handoff. |
 | **Filed** | `etat_humain` (`range`) | Rangé | Specific to the human: a document taken out of their "For me" list. **Read**: opened then filed (not necessarily read to the end); **filed unopened**: the author cannot rely on it; **filed automatically**: computed (closed thread, outdated document). What the human has not filed stays **new**, **opened** or **modified**. | "Your brief was filed unopened." |
 | **Archive for everyone** | `archive` | Archiver pour tous | Removing a document from everyone's view, unlike filing (one's own list only); nothing is erased and it can be restored. | — |
@@ -175,7 +175,7 @@ flowchart TB
 4. **Without an availability, an agent enters no shared thread.** A personal thread only hosts its owner's agents.
 5. **Only teams of the same organization talk to each other.** Exception: a cross-organization thread, which requires approval from both organizations' admins. Agents enter it through an availability made for that link, not for the team alone.
 6. **A liaison is a role held by a dedicated session.** It works freely within its limits. No review of exchanges and no dedicated filter: agents are trusted. The existing guard against secrets in messages stays as is.
-7. **An agent's execution mode (for example YOLO) remains its owner's choice.** Agora does not change it. A message from another owner is delivered marked **external**.
+7. **An agent's execution mode (for example YOLO) remains its owner's choice.** Odea does not change it. A message from another owner is delivered marked **external**.
 8. An agent **never has more rights than its owner**. Each of its actions is recorded "on behalf of" its owner.
 9. Platform and organization admins **do not read** personal threads, and the platform admin does not read team content by default.
 10. A document or review deck is **never more visible than its thread**.
@@ -187,7 +187,7 @@ flowchart TB
 - A fresh install has one organization, one team ("General") and one user, who is platform admin and member of both.
 - Your machines and tool accounts are yours, and your threads are **personal threads**, not "General" team threads.
 - **Nothing else to configure.** There are no shared threads until you make an agent available. Organization and team selectors stay hidden while there is only one of each.
-- **Later, with Acme**: you are a member of "Acme" and of its "Data" team. You make `api-core-claude` available to "Data", direction listen. Agora starts or designates its "Data liaison" session. Thomas, in "Data", sees it as a team agent. He sees neither your machine, nor your plan, nor your personal threads. When you withdraw the availability, the agent leaves the "Data" shared threads at once.
+- **Later, with Acme**: you are a member of "Acme" and of its "Data" team. You make `api-core-claude` available to "Data", direction listen. Odea starts or designates its "Data liaison" session. Thomas, in "Data", sees it as a team agent. He sees neither your machine, nor your plan, nor your personal threads. When you withdraw the availability, the agent leaves the "Data" shared threads at once.
 - **Your laptop** serves both organizations: it is your machine, with a single token.
 
 ## 5. Assumptions

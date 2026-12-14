@@ -41,7 +41,7 @@ jobs:
       - name: Upload compiled binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: agora-binaries
+          name: odea-binaries
           path: connector/dist/*
 
   smoke-binaries:
@@ -63,7 +63,7 @@ jobs:
       - name: Download compiled binaries
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: agora-binaries
+          name: odea-binaries
           path: dist
 
       - name: Verify binary runs natively (version --verifier, --help)
@@ -95,7 +95,7 @@ jobs:
       - name: Download compiled binaries
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: agora-binaries
+          name: odea-binaries
           path: dist
 
       - name: Generate changelog.json and apply PR release labels
@@ -170,7 +170,7 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: agora:release-smoke
+          tags: odea:release-smoke
           build-args: |
             AGORA_VERSION=${{ steps.ver.outputs.version }}
           cache-from: type=gha
@@ -178,24 +178,24 @@ jobs:
       - name: Verify container boots healthy
         run: |
           set -eu
-          NET="agora-rel-net"
+          NET="odea-rel-net"
           cleanup() {
-            docker logs agora-rel-smoke || true
-            docker rm -f agora-rel-smoke agora-rel-pg || true
+            docker logs odea-rel-smoke || true
+            docker rm -f odea-rel-smoke odea-rel-pg || true
             docker network rm "$NET" || true
           }
           trap cleanup EXIT
           docker network create "$NET"
-          docker run -d --name agora-rel-pg --network "$NET" \
+          docker run -d --name odea-rel-pg --network "$NET" \
             -e POSTGRES_DB=agora -e POSTGRES_USER=agora -e POSTGRES_PASSWORD=rel-smoke-pw \
             postgres:17-alpine
           for i in $(seq 1 30); do
-            if docker exec agora-rel-pg pg_isready -U agora -d agora >/dev/null 2>&1; then break; fi
+            if docker exec odea-rel-pg pg_isready -U agora -d agora >/dev/null 2>&1; then break; fi
             sleep 1
           done
-          docker run -d --name agora-rel-smoke --network "$NET" -p 17829:7820 \
+          docker run -d --name odea-rel-smoke --network "$NET" -p 17829:7820 \
             -e AGORA_DATABASE_URL="postgres://agora:rel-smoke-pw@agora-rel-pg:5432/agora?sslmode=disable" \
-            agora:release-smoke
+            odea:release-smoke
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:17829/healthz; then
               echo ""

@@ -1,4 +1,4 @@
-# Agora Go Server Engineering Guide
+# Odea Go Server Engineering Guide
 
 > **Scope**: Operational conventions for the Go server (`server/`). Every package, handler, query, and test added to `server/` follows these rules so independent contributors and sub-sessions produce uniform, race-free, maintainable code.
 
@@ -10,7 +10,7 @@ The server separates pure business logic from I/O through four layers under `ser
 
 ```text
 server/
-├── cmd/agora-server/        # Composition root (CLI flags, wiring, graceful shutdown)
+├── cmd/odea-server/        # Composition root (CLI flags, wiring, graceful shutdown)
 ├── api/                     # OpenAPI contract and generated wire DTOs
 ├── db/
 │   ├── migrations/          # Numbered PostgreSQL DDL (goose / golang-migrate style)
@@ -33,7 +33,7 @@ server/
 - **`ports/`**: Interfaces only plus small value types shared across adapters (`TxManager`, `EventBus`, `EphemeralStore`, `ObjectStore`, `Clock`, and aggregate repositories). No implementation imports.
 - **`app/`**: Depends only on `domain/` and `ports/`. Never imports `adapters/*` or `pgx`. Organize cohesive structs by capability and repositories by aggregate. Keep files at or below 600 lines, functions at or below 120 lines, and interfaces at or below 15 methods. New `httpapi/` handlers contain no SQL, and new `app/` code contains no `.(ports.` type assertions.
 - **`adapters/`**: Implement `ports/` and translate external protocols (HTTP, SQL, Valkey, S3) into `domain/` types.
-- **`cmd/agora-server/`**: The only place that wires concrete adapters to `app/` services.
+- **`cmd/odea-server/`**: The only place that wires concrete adapters to `app/` services.
 
 ---
 
@@ -52,7 +52,7 @@ We use the standard library `net/http` enhanced routing (`METHOD /path/{param}`)
 ## 3. Data Access (`pgx/v5`)
 
 - **Driver**: `github.com/jackc/pgx/v5/pgxpool` directly — no ORM, no `database/sql` wrapper unless required by a migration runner.
-- **JIT is off**: `postgres.NewPool` sets `jit=off` on every pooled connection unless the DSN already sets `jit` (or `-c jit=…` in `options`). Agora runs many small queries, and a few have an estimated cost just above PostgreSQL's default `jit_above_cost` (100000); the server then compiles ~150-200 ms of machine code before running a ~30 ms query (measured: 300 ms with JIT, 35 ms without, on the Network overview's sessions query). The setting lives in code, not in `ALTER DATABASE`, so every installation gets it and it stays in Git.
+- **JIT is off**: `postgres.NewPool` sets `jit=off` on every pooled connection unless the DSN already sets `jit` (or `-c jit=…` in `options`). Odea runs many small queries, and a few have an estimated cost just above PostgreSQL's default `jit_above_cost` (100000); the server then compiles ~150-200 ms of machine code before running a ~30 ms query (measured: 300 ms with JIT, 35 ms without, on the Network overview's sessions query). The setting lives in code, not in `ALTER DATABASE`, so every installation gets it and it stays in Git.
 - **Repository queries**: Use explicit `pgx/v5` SQL in dedicated repositories organized by aggregate. Keep query behavior and row mapping with the repository that owns the aggregate; avoid generic dynamic query builders.
 - **Transactions via `TxManager`**:
   - Write use cases wrap multi-step mutations in `txManager.WithinTx(ctx, func(ctx context.Context) error { ... })`.
@@ -70,7 +70,7 @@ We use the standard library `net/http` enhanced routing (`METHOD /path/{param}`)
 
 ## 4. Deployment Profiles: Solo vs Cluster
 
-Agora runs cleanly in two profiles using the exact same `app/` and `domain/` code, selected at startup via configuration:
+Odea runs cleanly in two profiles using the exact same `app/` and `domain/` code, selected at startup via configuration:
 
 | Port | Solo Profile (single node, PostgreSQL only) | Cluster Profile (multi-node, horizontal scale) |
 |---|---|---|
@@ -102,7 +102,7 @@ Every error is handled **exactly once**: either logged/recorded at the boundary 
 
 - **`context.Context` first**: Every I/O method takes `ctx context.Context` as its first parameter. Never store a `context.Context` in a struct.
 - **Structured concurrency**: Every goroutine must have a clear owner and a bounded lifetime tied to a cancellable `ctx` or `errgroup.Group` / `sync.WaitGroup`. Fire-and-forget `go func()` without a shutdown join path is forbidden.
-- **Graceful shutdown**: `cmd/agora-server` listens for `SIGINT`/`SIGTERM`, cancels the root context, drains HTTP servers with a bounded timeout, stops background workers (wakeup scheduler, ephemeral sweeper, `EventBus` subscribers), and closes pools in reverse dependency order.
+- **Graceful shutdown**: `cmd/odea-server` listens for `SIGINT`/`SIGTERM`, cancels the root context, drains HTTP servers with a bounded timeout, stops background workers (wakeup scheduler, ephemeral sweeper, `EventBus` subscribers), and closes pools in reverse dependency order.
 - **Mandatory race & leak gates**:
   - All unit and integration tests run with `go test -race ./...`.
   - Packages that spawn goroutines include `goleak.VerifyTestMain(m)` (`go.uber.org/goleak`) so any leaked goroutine fails CI immediately.

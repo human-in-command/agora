@@ -1,12 +1,12 @@
 # Models and Levels
 
-Agora picks a model by level: `basic` (monitoring, triage, simple checks, fixing an identified bug, implementing a clear and bounded spec in 1–3 files, docs, targeted tests, read-only audits), `standard`, `advanced`, `expert` or `max`. One JSON file per tool says which models serve which level. This guide explains how to change them. How a model is then chosen is in [architecture.md](architecture.md).
+Odea picks a model by level: `basic` (monitoring, triage, simple checks, fixing an identified bug, implementing a clear and bounded spec in 1–3 files, docs, targeted tests, read-only audits), `standard`, `advanced`, `expert` or `max`. One JSON file per tool says which models serve which level. This guide explains how to change them. How a model is then chosen is in [architecture.md](architecture.md).
 
 Three sources, line by line, the first one winning:
 
 1. the owner's level settings, in the web app (scoped per `(tool, provider)`);
-2. the files of your instance (`AGORA_MODELS_DIR`);
-3. the files shipped with Agora (`server/models/<tool>.json` or `server/models/<tool>__<provider>.json`).
+2. the files of your instance (`ODEA_MODELS_DIR`);
+3. the files shipped with Odea (`server/models/<tool>.json` or `server/models/<tool>__<provider>.json`).
 
 ## A file
 
@@ -34,7 +34,7 @@ Its name is the tool's (`claude-code.json`, `codex.json`, `cursor-agent.json`, `
 
 ## Automatic selection order
 
-When a launch asks for a cognitive level without naming a tool or model, Agora evaluates eligible accounts across three billing families in strict order, preferring each tool's native provider first within a family:
+When a launch asks for a cognitive level without naming a tool or model, Odea evaluates eligible accounts across three billing families in strict order, preferring each tool's native provider first within a family:
 
 1. **`local`** — local inference endpoints (`type: "local"` / `billing_tier: "local"`) that are reachable and have free capacity: the connector reports `available: true` (`status` neither `"offline"` nor `"busy"`), `available_slots > 0` when reported, and server-side active sessions (`ended_at IS NULL`) are strictly below `max_slots`. Endpoints with unknown availability are never picked automatically.
 2. **`free`** — free-tier accounts (`effective_billing_tier: "free"`). Measured accounts are considered first; unmeasured free accounts participate by default (`auto_pick = true` when no choice row is stored) unless the owner opts out via **Allow in automatic selection** (`POST /api/v3/ui/tool-accounts/{id}/auto-pick`, writing `excluded`). A free provider that returns a quota refusal is paused automatically until its backoff expires.
@@ -44,7 +44,7 @@ Within each family, a tool's native provider (for example `opencode` for OpenCod
 
 ## Local OpenAI-compatible server contract (`GET /v1/status`)
 
-To let Agora monitor readiness and slot occupancy on a local OpenAI-compatible inference server (such as llama.cpp, vLLM, or a local proxy), expose a lightweight `GET /v1/status` endpoint returning `200 OK` with JSON:
+To let Odea monitor readiness and slot occupancy on a local OpenAI-compatible inference server (such as llama.cpp, vLLM, or a local proxy), expose a lightweight `GET /v1/status` endpoint returning `200 OK` with JSON:
 
 ```json
 {
@@ -68,7 +68,7 @@ The host connector polls `GET /v1/status` and reports the resulting binding (`av
 
 ## On your instance
 
-Put your files in a directory, set `AGORA_MODELS_DIR` to it, and restart the server. Give only the lines you want to change:
+Put your files in a directory, set `ODEA_MODELS_DIR` to it, and restart the server. Give only the lines you want to change:
 
 - a line for the same model and effort replaces the shipped one;
 - any other line is added, before the shipped ones;
@@ -78,14 +78,14 @@ With Docker Compose, the `/data` volume is a convenient place:
 
 ```bash
 docker compose cp ./models agora:/data/models
-AGORA_MODELS_DIR=/data/models docker compose up -d
+ODEA_MODELS_DIR=/data/models docker compose up -d
 ```
 
 Keep the variable in `.env` so that the next start finds it. Later changes to the files need `docker compose restart agora`.
 
 The server logs `instance model files loaded` with the tools it read. A file it cannot use is left out whole and logged as `instance model file ignored`, with the reason; the server starts anyway.
 
-## In Agora itself
+## In Odea itself
 
 **A new model**: add its line to `server/models/<tool>.json`. Often there is nothing to do: a `{version}` line already covers the new version of a known family. A shipped file that cannot be read stops the server, and `TestShippedModelFiles` catches it first.
 

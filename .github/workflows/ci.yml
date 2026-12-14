@@ -398,7 +398,7 @@ jobs:
           context: .
           push: false
           load: true
-          tags: agora:ci
+          tags: odea:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -407,28 +407,28 @@ jobs:
           set -eu
           UPG_DATA="$(mktemp -d)"
           chmod 777 "$UPG_DATA"
-          NET="agora-ci-net"
+          NET="odea-ci-net"
           cleanup() {
-            docker rm -f agora-ci-upg1 agora-ci-upg2 agora-ci-upg3 agora-ci-pg 2>/dev/null || true
+            docker rm -f odea-ci-upg1 odea-ci-upg2 odea-ci-upg3 odea-ci-pg 2>/dev/null || true
             docker network rm "$NET" 2>/dev/null || true
             rm -rf "$UPG_DATA" || true
           }
           trap cleanup EXIT
 
           docker network create "$NET"
-          docker run -d --name agora-ci-pg --network "$NET" \
+          docker run -d --name odea-ci-pg --network "$NET" \
             -e POSTGRES_DB=agora -e POSTGRES_USER=agora -e POSTGRES_PASSWORD=ci-ephemeral-pw \
             postgres:17-alpine
           for i in $(seq 1 30); do
-            if docker exec agora-ci-pg pg_isready -U agora -d agora >/dev/null 2>&1; then break; fi
-            [ "$i" -eq 30 ] && { docker logs agora-ci-pg; exit 1; }
+            if docker exec odea-ci-pg pg_isready -U agora -d agora >/dev/null 2>&1; then break; fi
+            [ "$i" -eq 30 ] && { docker logs odea-ci-pg; exit 1; }
             sleep 1
           done
           DB_URL="postgres://agora:ci-ephemeral-pw@agora-ci-pg:5432/agora?sslmode=disable"
 
           # 1. Boot fresh Go server at 0.1.8 on persistent /data
-          docker run -d --name agora-ci-upg1 --network "$NET" -p 127.0.0.1:7820:7820 \
-            -v "$UPG_DATA:/data" -e AGORA_VERSION=0.1.8 -e AGORA_DATABASE_URL="$DB_URL" agora:ci
+          docker run -d --name odea-ci-upg1 --network "$NET" -p 127.0.0.1:7820:7820 \
+            -v "$UPG_DATA:/data" -e AGORA_VERSION=0.1.8 -e AGORA_DATABASE_URL="$DB_URL" odea:ci
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:7820/healthz >/dev/null 2>&1; then
               curl -fsS http://127.0.0.1:7820/api/v3/ui/session | grep -q '"setup_required":true'
@@ -436,23 +436,23 @@ jobs:
               echo "Fresh Go 0.1.8 health + manifest OK"
               break
             fi
-            [ "$i" -eq 30 ] && { docker logs agora-ci-upg1; exit 1; }
+            [ "$i" -eq 30 ] && { docker logs odea-ci-upg1; exit 1; }
             sleep 1
           done
-          docker rm -f agora-ci-upg1
+          docker rm -f odea-ci-upg1
 
           # 2. Upgrade to 0.2.0 on the SAME /data -> must republish signed 0.2.0
           #    Then run real E2E host enrollment: operator setup -> installation code ->
-          #    downloaded agora binary -> enroll -> live connector -> machine connected.
-          docker run -d --name agora-ci-upg2 --network "$NET" -p 127.0.0.1:7820:7820 \
-            -v "$UPG_DATA:/data" -e AGORA_VERSION=0.2.0 -e AGORA_DATABASE_URL="$DB_URL" agora:ci
+          #    downloaded odea binary -> enroll -> live connector -> machine connected.
+          docker run -d --name odea-ci-upg2 --network "$NET" -p 127.0.0.1:7820:7820 \
+            -v "$UPG_DATA:/data" -e AGORA_VERSION=0.2.0 -e AGORA_DATABASE_URL="$DB_URL" odea:ci
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:7820/healthz >/dev/null 2>&1; then
               curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/versions | grep -q '"version":"0.2.0"'
               echo "Upgrade Go 0.1.8 -> 0.2.0 manifest republished OK"
               break
             fi
-            [ "$i" -eq 30 ] && { docker logs agora-ci-upg2; exit 1; }
+            [ "$i" -eq 30 ] && { docker logs odea-ci-upg2; exit 1; }
             sleep 1
           done
 
@@ -493,18 +493,18 @@ jobs:
           done
           cleanup_enroll
           [ "$ENROLLED" -eq 1 ] || { echo "E2E enrollment failed to connect"; cat "$TMPHOME/conn.log" || true; exit 1; }
-          docker rm -f agora-ci-upg2
+          docker rm -f odea-ci-upg2
 
           # 3. Downgrade guard: 0.1.9 must NOT clobber published 0.2.0
-          docker run -d --name agora-ci-upg3 --network "$NET" -p 127.0.0.1:7820:7820 \
-            -v "$UPG_DATA:/data" -e AGORA_VERSION=0.1.9 -e AGORA_DATABASE_URL="$DB_URL" agora:ci
+          docker run -d --name odea-ci-upg3 --network "$NET" -p 127.0.0.1:7820:7820 \
+            -v "$UPG_DATA:/data" -e AGORA_VERSION=0.1.9 -e AGORA_DATABASE_URL="$DB_URL" odea:ci
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:7820/healthz >/dev/null 2>&1; then
               curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/versions | grep -q '"version":"0.2.0"'
               echo "Downgrade guard Go 0.1.9 kept 0.2.0 OK"
               exit 0
             fi
-            [ "$i" -eq 30 ] && { docker logs agora-ci-upg3; exit 1; }
+            [ "$i" -eq 30 ] && { docker logs odea-ci-upg3; exit 1; }
             sleep 1
           done
           echo "Container failed to become healthy" >&2
