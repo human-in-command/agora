@@ -7,10 +7,9 @@ import (
 )
 
 // A machine whose OpenCode declares the Kilo free models gets them from the
-// grid under the identifiers it declares: GLM 5.3 and Nemotron 3 Ultra at
-// standard, the free auto-router at basic up to standard. A paid Kilo model
-// the machine declares is never offered — like OpenRouter, only the free
-// identifiers pass.
+// grid under the identifiers it declares, every one at basic only. A paid
+// Kilo model the machine declares is never offered — like OpenRouter, only
+// the free identifiers pass.
 func TestResolveArbitrableModelsGivesTheKiloFreeModels(t *testing.T) {
 	models := opencodeModels(resolveArbitrableModels([]domain.Installation{
 		opencodeDeclaring(
@@ -36,14 +35,14 @@ func TestResolveArbitrableModelsGivesTheKiloFreeModels(t *testing.T) {
 	for _, m := range kilo {
 		byID[m.ID] = m
 	}
-	if m := byID["kilo/z-ai/glm-5.3:free"]; m.Rank != domain.StandardRank {
-		t.Errorf("GLM kilo model = %+v, want standard", m)
+	if m := byID["kilo/z-ai/glm-5.3:free"]; m.Rank != domain.BasicRank {
+		t.Errorf("GLM kilo model = %+v, want basic", m)
 	}
-	if m := byID["kilo/nvidia/nemotron-3-ultra-550b-a55b:free"]; m.Rank != domain.StandardRank {
-		t.Errorf("Nemotron kilo model = %+v, want standard", m)
+	if m := byID["kilo/nvidia/nemotron-3-ultra-550b-a55b:free"]; m.Rank != domain.BasicRank {
+		t.Errorf("Nemotron kilo model = %+v, want basic", m)
 	}
-	if m := byID[domain.KiloFreeRouter]; m.Rank != domain.BasicRank || m.UpToRank != domain.StandardRank {
-		t.Errorf("kilo router = %+v, want basic up to standard", m)
+	if m := byID[domain.KiloFreeRouter]; m.Rank != domain.BasicRank || m.UpToRank != 0 {
+		t.Errorf("kilo router = %+v, want basic only", m)
 	}
 }
 

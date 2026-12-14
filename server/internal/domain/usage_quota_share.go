@@ -353,7 +353,7 @@ func groupDeltasByProvider(deltas map[int64]AccountQuotaDelta, sumByAcc map[int6
 
 // ResolveUsageSessionProvider determines which provider a usage session draws on,
 // preferring the bound tool account provider (distinguishing opencode, openrouter,
-// kilo and local providers) before falling back to model prefixes and tool defaults.
+// kilo, requesty and local providers) before falling back to model prefixes and tool defaults.
 func ResolveUsageSessionProvider(accountProvider, model, agentType, adapter string) string {
 	if p := strings.ToLower(strings.TrimSpace(accountProvider)); p != "" {
 		return p
@@ -367,6 +367,8 @@ func ResolveUsageSessionProvider(accountProvider, model, agentType, adapter stri
 			return "openrouter"
 		case strings.HasPrefix(m, "kilo/"):
 			return "kilo"
+		case strings.HasPrefix(m, "requesty/"):
+			return "requesty"
 		case strings.HasPrefix(m, "local/"), strings.HasPrefix(m, "local-"), strings.HasPrefix(m, "ollama/"):
 			return "local"
 		}

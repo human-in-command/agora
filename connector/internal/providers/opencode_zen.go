@@ -590,6 +590,7 @@ type openCodeConfigDoc struct {
 		Options struct {
 			APIKey string `json:"apiKey"`
 		} `json:"options"`
+		Whitelist []string `json:"whitelist"`
 	} `json:"provider"`
 }
 

@@ -871,8 +871,9 @@ const OpenRouterFreeRouter = "openrouter/openrouter/free"
 // OfferModelAllowed reports whether a machine-offered model identifier may be
 // selected for a provider whose catalog comes from the host offer. OpenRouter
 // and Kilo Gateway serve only their free identifiers, a `:free` model or the
-// provider's free router: the zero-cost rule the OpenCode connector holds a
-// spawn to. OpenCode Zen requires the `opencode/<model>` identifier.
+// provider's free router, and Requesty only its zero-cost whitelist models:
+// the zero-cost rule the OpenCode connector holds a spawn to. OpenCode Zen
+// requires the `opencode/<model>` identifier.
 // The bare names the grid gives these providers are not launchable as such, so
 // they are held out until completed by a machine's declared catalog.
 func OfferModelAllowed(provider, modelID string) bool {
@@ -885,6 +886,8 @@ func OfferModelAllowed(provider, modelID string) bool {
 		return strings.HasSuffix(m, ":free") || m == OpenRouterFreeRouter
 	case "kilo":
 		return kiloOfferAllowed(m)
+	case "requesty":
+		return requestyOfferAllowed(m)
 	case "opencode":
 		return strings.HasPrefix(m, "opencode/") && len(m) > len("opencode/")
 	case "local":
