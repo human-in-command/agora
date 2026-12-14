@@ -300,7 +300,7 @@
 }
 #view-abonnements .sp-card-gauge.is-moyen .sp-cg-val { color: var(--warn); }
 #view-abonnements .sp-card-gauge.is-haut .sp-cg-val { color: var(--bad); }
-#view-abonnements .sp-card-gauge.is-activity .sp-cg-val { font-size: 14px; color: var(--chart-2); }
+#view-abonnements .sp-card-gauge.is-activity .sp-cg-val { font-size: 14px; color: var(--live); }
 #view-abonnements .sp-cg-bar {
   height: 5px;
   border-radius: 99px;

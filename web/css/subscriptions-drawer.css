@@ -152,7 +152,7 @@
 }
 #view-abonnements .sp-dr-unm-top b {
   font: 650 15px var(--mono);
-  color: var(--chart-2);
+  color: var(--live);
 }
 #view-abonnements .sp-retry-txt {
   font: 600 11px var(--mono);
