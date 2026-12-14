@@ -3,7 +3,6 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -11,21 +10,14 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
-
+	"agora/server/internal/app"
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 	"agora/shared/apiv3"
 )
 
 const (
-	feedbackMaxTitleRunes      = 200
-	feedbackMaxDetailRunes     = 8000
-	feedbackMaxCommandRunes    = 200
-	feedbackMaxTriageNoteRunes = 4000
-	feedbackDefaultListLimit   = 50
-	feedbackMaxListLimit       = 200
 	telemetryRecentHandoffs    = 20
 	telemetryRecentArbitration = 30
 	telemetryRecentFeedback    = 20
@@ -46,6 +38,24 @@ type agentFeedbackItem struct {
 	TriageNote  string    `json:"triage_note"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+func feedbackRowToJSON(row ports.AgentFeedbackRow) agentFeedbackItem {
+	return agentFeedbackItem{
+		ID:          row.ID,
+		OwnerUserID: row.OwnerUserID,
+		SessionID:   row.SessionID,
+		ActorHandle: row.ActorHandle,
+		Category:    row.Category,
+		Title:       row.Title,
+		Detail:      row.Detail,
+		Command:     row.Command,
+		ThreadID:    row.ThreadID,
+		Status:      row.Status,
+		TriageNote:  row.TriageNote,
+		CreatedAt:   row.CreatedAt,
+		UpdatedAt:   row.UpdatedAt,
+	}
 }
 
 type createFeedbackRequest struct {
@@ -71,38 +81,12 @@ func (rt *Router) registerAdminTelemetryRoutes() {
 func (rt *Router) requirePlatformAdmin(r *http.Request) (domain.Actor, error) {
 	actor, ok := ActorFromContext(r.Context())
 	if !ok || !actor.IsAuthenticated() {
-		return domain.Actor{}, domain.Unauthorized(
-			apiv3.CodeMissingToken,
-			"Authentication is required for this endpoint.",
-			"Sign in as a platform administrator and retry.",
-		)
+		return domain.Actor{}, domain.Unauthorized(apiv3.CodeMissingToken, "Authentication is required for this endpoint.", "Sign in as a platform administrator and retry.")
 	}
 	if !actor.PlatformAdmin {
-		return domain.Actor{}, domain.Forbidden(
-			apiv3.CodeNotPlatformAdmin,
-			"This endpoint is restricted to platform administrators.",
-			"Sign in as a platform administrator.",
-		)
+		return domain.Actor{}, domain.Forbidden(apiv3.CodeNotPlatformAdmin, "This endpoint is restricted to platform administrators.", "Sign in as a platform administrator.")
 	}
 	return actor, nil
-}
-
-func isValidFeedbackCategory(cat string) bool {
-	switch cat {
-	case "bug", "friction", "missing", "ux", "other":
-		return true
-	default:
-		return false
-	}
-}
-
-func isValidFeedbackStatus(status string) bool {
-	switch status {
-	case "open", "triaged", "resolved", "wontfix":
-		return true
-	default:
-		return false
-	}
 }
 
 func actorFeedbackHandle(actor domain.Actor) string {
@@ -124,112 +108,36 @@ func actorFeedbackHandle(actor domain.Actor) string {
 func (rt *Router) handleCreateFeedback(w http.ResponseWriter, r *http.Request) {
 	actor, ok := ActorFromContext(r.Context())
 	if !ok || !actor.IsAuthenticated() {
-		WriteError(w, r, rt.deps.Logger, domain.Unauthorized(
-			apiv3.CodeMissingToken,
-			"Authentication is required to submit feedback.",
-			"Authenticate with a session, machine, or operator credential and retry.",
-		))
+		WriteError(w, r, rt.deps.Logger, domain.Unauthorized(apiv3.CodeMissingToken, "Authentication is required to submit feedback.", "Authenticate with a session, machine, or operator credential and retry."))
 		return
 	}
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("database pool is not configured"))
+	if rt.deps.Auth == nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("auth service is not configured"))
 		return
 	}
-
 	var req createFeedbackRequest
 	if err := DecodeJSON(w, r, &req, 64<<10); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-
-	category := strings.ToLower(strings.TrimSpace(req.Category))
-	if !isValidFeedbackCategory(category) {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Field 'category' must be one of: bug, friction, missing, ux, other.",
-			"Pass a supported category value.",
-		))
-		return
-	}
-
-	title := strings.TrimSpace(req.Title)
-	if title == "" {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Field 'title' is required and cannot be empty.",
-			"Provide a concise non-empty title.",
-		))
-		return
-	}
-	if utf8.RuneCountInString(title) > feedbackMaxTitleRunes {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			fmt.Sprintf("Field 'title' exceeds the %d-character limit.", feedbackMaxTitleRunes),
-			"Shorten the title and place extra context in 'detail'.",
-		))
-		return
-	}
-
-	detail := strings.TrimSpace(req.Detail)
-	if utf8.RuneCountInString(detail) > feedbackMaxDetailRunes {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			fmt.Sprintf("Field 'detail' exceeds the %d-character limit.", feedbackMaxDetailRunes),
-			"Shorten the detail text and retry.",
-		))
-		return
-	}
-
-	command := strings.TrimSpace(req.Command)
-	if utf8.RuneCountInString(command) > feedbackMaxCommandRunes {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			fmt.Sprintf("Field 'command' exceeds the %d-character limit.", feedbackMaxCommandRunes),
-			"Provide only the short command name or invocation.",
-		))
-		return
-	}
-
-	if req.ThreadID != nil && *req.ThreadID <= 0 {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Field 'thread_id' must be a positive integer when provided.",
-			"Pass a valid thread_id or omit the field.",
-		))
-		return
-	}
-
-	var ownerUserID *int64
+	var ownerUserID, sessionID *int64
 	if actor.UserID > 0 {
 		uid := actor.UserID
 		ownerUserID = &uid
 	}
-	var sessionID *int64
 	if actor.SessionID > 0 {
 		sid := actor.SessionID
 		sessionID = &sid
 	}
-	handle := actorFeedbackHandle(actor)
-
-	var item agentFeedbackItem
-	err := rt.deps.DB.QueryRow(r.Context(), `
-		INSERT INTO agent_feedback (
-			owner_user_id, session_id, actor_handle, category, title, detail, command, thread_id
-		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		RETURNING id, owner_user_id, session_id, actor_handle, category, title, detail, command,
-		          thread_id, status, triage_note, created_at, updated_at
-	`, ownerUserID, sessionID, handle, category, title, detail, command, req.ThreadID).Scan(
-		&item.ID, &item.OwnerUserID, &item.SessionID, &item.ActorHandle,
-		&item.Category, &item.Title, &item.Detail, &item.Command,
-		&item.ThreadID, &item.Status, &item.TriageNote, &item.CreatedAt, &item.UpdatedAt,
-	)
+	row, err := rt.deps.Auth.CreateAgentFeedback(r.Context(), app.CreateAgentFeedbackInput{
+		OwnerUserID: ownerUserID, SessionID: sessionID, ActorHandle: actorFeedbackHandle(actor),
+		Category: req.Category, Title: req.Title, Detail: req.Detail, Command: req.Command, ThreadID: req.ThreadID,
+	})
 	if err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("insert agent_feedback: %w", err))
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-
-	WriteJSON(w, http.StatusCreated, item)
+	WriteJSON(w, http.StatusCreated, feedbackRowToJSON(row))
 }
 
 func (rt *Router) handleAdminListFeedback(w http.ResponseWriter, r *http.Request) {
@@ -237,88 +145,20 @@ func (rt *Router) handleAdminListFeedback(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("database pool is not configured"))
+	if rt.deps.Auth == nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("auth service is not configured"))
 		return
 	}
-
-	statusFilter := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
-	if statusFilter != "" && !isValidFeedbackStatus(statusFilter) {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Query parameter 'status' must be one of: open, triaged, resolved, wontfix.",
-			"Pass a valid status filter or omit it.",
-		))
-		return
-	}
-
-	limit := feedbackDefaultListLimit
-	if rawLimit := strings.TrimSpace(r.URL.Query().Get("limit")); rawLimit != "" {
-		parsed, err := strconv.Atoi(rawLimit)
-		if err != nil || parsed <= 0 {
-			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-				apiv3.CodeInvalidField,
-				"Query parameter 'limit' must be a positive integer.",
-				"Pass a limit between 1 and 200.",
-			))
-			return
-		}
-		if parsed > feedbackMaxListLimit {
-			parsed = feedbackMaxListLimit
-		}
-		limit = parsed
-	}
-
-	var (
-		rows pgx.Rows
-		err  error
-	)
-	if statusFilter != "" {
-		rows, err = rt.deps.DB.Query(r.Context(), `
-			SELECT id, owner_user_id, session_id, actor_handle, category, title, detail, command,
-			       thread_id, status, triage_note, created_at, updated_at
-			FROM agent_feedback
-			WHERE status = $1
-			ORDER BY created_at DESC, id DESC
-			LIMIT $2
-		`, statusFilter, limit)
-	} else {
-		rows, err = rt.deps.DB.Query(r.Context(), `
-			SELECT id, owner_user_id, session_id, actor_handle, category, title, detail, command,
-			       thread_id, status, triage_note, created_at, updated_at
-			FROM agent_feedback
-			ORDER BY created_at DESC, id DESC
-			LIMIT $1
-		`, limit)
-	}
+	rows, err := rt.deps.Auth.ListAgentFeedback(r.Context(), r.URL.Query().Get("status"), r.URL.Query().Get("limit"))
 	if err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("list agent_feedback: %w", err))
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	defer rows.Close()
-
-	items := make([]agentFeedbackItem, 0)
-	for rows.Next() {
-		var item agentFeedbackItem
-		if scanErr := rows.Scan(
-			&item.ID, &item.OwnerUserID, &item.SessionID, &item.ActorHandle,
-			&item.Category, &item.Title, &item.Detail, &item.Command,
-			&item.ThreadID, &item.Status, &item.TriageNote, &item.CreatedAt, &item.UpdatedAt,
-		); scanErr != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan agent_feedback: %w", scanErr))
-			return
-		}
-		items = append(items, item)
+	items := make([]agentFeedbackItem, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, feedbackRowToJSON(row))
 	}
-	if err := rows.Err(); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate agent_feedback: %w", err))
-		return
-	}
-
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"items": items,
-		"count": len(items),
-	})
+	WriteJSON(w, http.StatusOK, map[string]any{"items": items, "count": len(items)})
 }
 
 func (rt *Router) handleAdminPatchFeedback(w http.ResponseWriter, r *http.Request) {
@@ -326,91 +166,26 @@ func (rt *Router) handleAdminPatchFeedback(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("database pool is not configured"))
+	if rt.deps.Auth == nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("auth service is not configured"))
 		return
 	}
-
 	id, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("id")), 10, 64)
 	if err != nil || id <= 0 {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Path parameter 'id' must be a positive integer.",
-			"Pass a valid feedback ID.",
-		))
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Path parameter 'id' must be a positive integer.", "Pass a valid feedback ID."))
 		return
 	}
-
 	var req patchFeedbackRequest
 	if err := DecodeJSON(w, r, &req, 32<<10); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if req.Status == nil && req.TriageNote == nil {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"At least one of 'status' or 'triage_note' must be provided.",
-			"Send status and/or triage_note in the JSON body.",
-		))
-		return
-	}
-
-	var nextStatus *string
-	if req.Status != nil {
-		st := strings.ToLower(strings.TrimSpace(*req.Status))
-		if !isValidFeedbackStatus(st) {
-			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-				apiv3.CodeInvalidField,
-				"Field 'status' must be one of: open, triaged, resolved, wontfix.",
-				"Pass a valid status value.",
-			))
-			return
-		}
-		nextStatus = &st
-	}
-
-	var nextNote *string
-	if req.TriageNote != nil {
-		note := strings.TrimSpace(*req.TriageNote)
-		if utf8.RuneCountInString(note) > feedbackMaxTriageNoteRunes {
-			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-				apiv3.CodeInvalidField,
-				fmt.Sprintf("Field 'triage_note' exceeds the %d-character limit.", feedbackMaxTriageNoteRunes),
-				"Shorten the triage note and retry.",
-			))
-			return
-		}
-		nextNote = &note
-	}
-
-	var item agentFeedbackItem
-	err = rt.deps.DB.QueryRow(r.Context(), `
-		UPDATE agent_feedback
-		SET status = COALESCE($2, status),
-		    triage_note = COALESCE($3, triage_note),
-		    updated_at = NOW()
-		WHERE id = $1
-		RETURNING id, owner_user_id, session_id, actor_handle, category, title, detail, command,
-		          thread_id, status, triage_note, created_at, updated_at
-	`, id, nextStatus, nextNote).Scan(
-		&item.ID, &item.OwnerUserID, &item.SessionID, &item.ActorHandle,
-		&item.Category, &item.Title, &item.Detail, &item.Command,
-		&item.ThreadID, &item.Status, &item.TriageNote, &item.CreatedAt, &item.UpdatedAt,
-	)
+	row, err := rt.deps.Auth.UpdateAgentFeedback(r.Context(), app.UpdateAgentFeedbackInput{ID: id, Status: req.Status, TriageNote: req.TriageNote})
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			WriteError(w, r, rt.deps.Logger, domain.NotFound(
-				apiv3.CodeNotFound,
-				"Feedback entry not found.",
-				"Verify the feedback ID and retry.",
-			))
-			return
-		}
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("update agent_feedback: %w", err))
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-
-	WriteJSON(w, http.StatusOK, item)
+	WriteJSON(w, http.StatusOK, feedbackRowToJSON(row))
 }
 
 func (rt *Router) handleAdminFunctionalTelemetry(w http.ResponseWriter, r *http.Request) {
@@ -525,86 +300,32 @@ func (rt *Router) maskConductAgentHandles(ctx context.Context, viewerUserID int6
 func (rt *Router) queryHandoffsTelemetry(ctx context.Context) map[string]any {
 	recent := make([]map[string]any, 0)
 	out := map[string]any{
-		"total":            int64(0),
-		"done":             int64(0),
-		"abandoned":        int64(0),
-		"pending":          int64(0),
-		"avg_completion_s": 0.0,
-		"recent":           recent,
+		"total": int64(0), "done": int64(0), "abandoned": int64(0), "pending": int64(0),
+		"avg_completion_s": 0.0, "recent": recent,
 	}
-	if rt.deps.DB == nil {
+	if rt.deps.Auth == nil {
 		return out
 	}
-
-	var total, done, abandoned, pending int64
-	var avgSec float64
-	if err := rt.deps.DB.QueryRow(ctx, `
-		SELECT
-			COUNT(*)::bigint,
-			COUNT(*) FILTER (WHERE state = 'done')::bigint,
-			COUNT(*) FILTER (WHERE state = 'abandoned')::bigint,
-			COUNT(*) FILTER (WHERE state IN ('handoff_note', 'launch'))::bigint,
-			COALESCE(
-				AVG(EXTRACT(EPOCH FROM (done_at - requested_at)))
-				FILTER (WHERE state = 'done' AND done_at IS NOT NULL),
-				0
-			)::double precision
-		FROM handoffs
-	`).Scan(&total, &done, &abandoned, &pending, &avgSec); err == nil {
-		out["total"] = total
-		out["done"] = done
-		out["abandoned"] = abandoned
-		out["pending"] = pending
-		out["avg_completion_s"] = round2(avgSec)
-	}
-
-	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT id, session_id, agent_id, state, requester_kind, requester_handle,
-		       COALESCE(end_mode, ''), COALESCE(reason, ''),
-		       requested_at, deposited_at, done_at, successor_session_id
-		FROM handoffs
-		ORDER BY requested_at DESC, id DESC
-		LIMIT $1
-	`, telemetryRecentHandoffs)
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var (
-			id, sessionID, agentID                 int64
-			state, requesterKind, requesterHandle  string
-			endMode, reason                        string
-			requestedAt                            time.Time
-			depositedAt, doneAt                    *time.Time
-			successorSessionID                     *int64
-		)
-		if scanErr := rows.Scan(
-			&id, &sessionID, &agentID, &state, &requesterKind, &requesterHandle,
-			&endMode, &reason, &requestedAt, &depositedAt, &doneAt, &successorSessionID,
-		); scanErr != nil {
-			continue
-		}
+	data := rt.deps.Auth.GetHandoffsTelemetry(ctx, telemetryRecentHandoffs)
+	out["total"] = data.Total
+	out["done"] = data.Done
+	out["abandoned"] = data.Abandoned
+	out["pending"] = data.Pending
+	out["avg_completion_s"] = data.AvgCompletionS
+	for _, row := range data.Recent {
 		entry := map[string]any{
-			"id":               id,
-			"session_id":       sessionID,
-			"agent_id":         agentID,
-			"state":            state,
-			"requester_kind":   requesterKind,
-			"requester_handle": requesterHandle,
-			"end_mode":         endMode,
-			"reason":           reason,
-			"requested_at":     requestedAt,
+			"id": row.ID, "session_id": row.SessionID, "agent_id": row.AgentID,
+			"state": row.State, "requester_kind": row.RequesterKind, "requester_handle": row.RequesterHandle,
+			"end_mode": row.EndMode, "reason": row.Reason, "requested_at": row.RequestedAt,
 		}
-		if depositedAt != nil {
-			entry["deposited_at"] = depositedAt
+		if row.DepositedAt != nil {
+			entry["deposited_at"] = row.DepositedAt
 		}
-		if doneAt != nil {
-			entry["done_at"] = doneAt
+		if row.DoneAt != nil {
+			entry["done_at"] = row.DoneAt
 		}
-		if successorSessionID != nil {
-			entry["successor_session_id"] = *successorSessionID
+		if row.SuccessorSessionID != nil {
+			entry["successor_session_id"] = *row.SuccessorSessionID
 		}
 		recent = append(recent, entry)
 	}
@@ -624,88 +345,40 @@ func (rt *Router) queryArbitrationTelemetry(ctx context.Context) map[string]any 
 		},
 		"recent": recent,
 	}
-	if rt.deps.DB == nil {
+	if rt.deps.Auth == nil {
 		return out
 	}
 
-	var total int64
-	_ = rt.deps.DB.QueryRow(ctx, `SELECT COUNT(*)::bigint FROM arbitration_audit_log`).Scan(&total)
-
-	if rows, err := rt.deps.DB.Query(ctx, `
-		SELECT kind, COUNT(*)::bigint
-		FROM arbitration_audit_log
-		GROUP BY kind
-		ORDER BY COUNT(*) DESC, kind ASC
-	`); err == nil {
-		for rows.Next() {
-			var kind string
-			var cnt int64
-			if rows.Scan(&kind, &cnt) == nil {
-				byKind = append(byKind, map[string]any{"kind": kind, "count": cnt})
-			}
-		}
-		rows.Close()
+	data := rt.deps.Auth.GetArbitrationTelemetry(ctx, telemetryRecentArbitration)
+	for _, k := range data.ByKind {
+		byKind = append(byKind, map[string]any{"kind": k.Key, "count": k.Count})
 	}
-
-	if rows, err := rt.deps.DB.Query(ctx, `
-		SELECT COALESCE(chosen_tool, ''), COUNT(*)::bigint
-		FROM arbitration_audit_log
-		GROUP BY COALESCE(chosen_tool, '')
-		ORDER BY COUNT(*) DESC, COALESCE(chosen_tool, '') ASC
-	`); err == nil {
-		for rows.Next() {
-			var tool string
-			var cnt int64
-			if rows.Scan(&tool, &cnt) == nil {
-				byTool = append(byTool, map[string]any{"chosen_tool": tool, "count": cnt})
-			}
-		}
-		rows.Close()
+	for _, tl := range data.ByTool {
+		byTool = append(byTool, map[string]any{"chosen_tool": tl.Key, "count": tl.Count})
 	}
-
-	if rows, err := rt.deps.DB.Query(ctx, `
-		SELECT id, owner_user_id, kind, COALESCE(requested_level, ''), COALESCE(chosen_tool, ''),
-		       COALESCE(chosen_model, ''), COALESCE(account_provider, ''), COALESCE(reason, ''),
-		       quota_snapshot, created_at
-		FROM arbitration_audit_log
-		ORDER BY created_at DESC, id DESC
-		LIMIT $1
-	`, telemetryRecentArbitration); err == nil {
-		for rows.Next() {
-			var (
-				id, ownerUserID                                   int64
-				kind, reqLevel, tool, model, provider, reason     string
-				rawQuota                                          []byte
-				createdAt                                         time.Time
-			)
-			if rows.Scan(
-				&id, &ownerUserID, &kind, &reqLevel, &tool,
-				&model, &provider, &reason, &rawQuota, &createdAt,
-			) != nil {
-				continue
-			}
-			var quota any = map[string]any{}
-			if len(rawQuota) > 0 && json.Valid(rawQuota) {
-				quota = json.RawMessage(rawQuota)
-			}
-			recent = append(recent, map[string]any{
-				"id":               id,
-				"owner_user_id":    ownerUserID,
-				"kind":             kind,
-				"requested_level":  reqLevel,
-				"chosen_tool":      tool,
-				"chosen_model":     model,
-				"account_provider": provider,
-				"reason":           reason,
-				"quota_snapshot":   quota,
-				"created_at":       createdAt,
-			})
+	for _, row := range data.Recent {
+		var quota any
+		if len(row.RawQuota) > 0 && json.Valid(row.RawQuota) {
+			quota = json.RawMessage(row.RawQuota)
+		} else {
+			quota = map[string]any{}
 		}
-		rows.Close()
+		recent = append(recent, map[string]any{
+			"id":               row.ID,
+			"owner_user_id":    row.OwnerUserID,
+			"kind":             row.Kind,
+			"requested_level":  row.RequestedLevel,
+			"chosen_tool":      row.ChosenTool,
+			"chosen_model":     row.ChosenModel,
+			"account_provider": row.AccountProvider,
+			"reason":           row.Reason,
+			"quota_snapshot":   quota,
+			"created_at":       row.CreatedAt,
+		})
 	}
 
 	out["summary"] = map[string]any{
-		"total":   total,
+		"total":   data.Total,
 		"by_kind": byKind,
 		"by_tool": byTool,
 	}
@@ -720,43 +393,16 @@ func (rt *Router) queryFeedbackTelemetry(ctx context.Context) map[string]any {
 		"total_count": int64(0),
 		"recent":      recent,
 	}
-	if rt.deps.DB == nil {
+	if rt.deps.Auth == nil {
 		return out
 	}
 
-	var openCount, totalCount int64
-	if err := rt.deps.DB.QueryRow(ctx, `
-		SELECT
-			COUNT(*) FILTER (WHERE status = 'open')::bigint,
-			COUNT(*)::bigint
-		FROM agent_feedback
-	`).Scan(&openCount, &totalCount); err == nil {
-		out["open_count"] = openCount
-		out["total_count"] = totalCount
+	data := rt.deps.Auth.GetFeedbackTelemetry(ctx, telemetryRecentFeedback)
+	for _, row := range data.Recent {
+		recent = append(recent, feedbackRowToJSON(row))
 	}
-
-	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT id, owner_user_id, session_id, actor_handle, category, title, detail, command,
-		       thread_id, status, triage_note, created_at, updated_at
-		FROM agent_feedback
-		ORDER BY created_at DESC, id DESC
-		LIMIT $1
-	`, telemetryRecentFeedback)
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var item agentFeedbackItem
-		if rows.Scan(
-			&item.ID, &item.OwnerUserID, &item.SessionID, &item.ActorHandle,
-			&item.Category, &item.Title, &item.Detail, &item.Command,
-			&item.ThreadID, &item.Status, &item.TriageNote, &item.CreatedAt, &item.UpdatedAt,
-		) == nil {
-			recent = append(recent, item)
-		}
-	}
+	out["open_count"] = data.OpenCount
+	out["total_count"] = data.TotalCount
 	out["recent"] = recent
 	return out
 }
@@ -768,17 +414,10 @@ func (rt *Router) queryTechnicalTelemetry(ctx context.Context, now time.Time) ma
 	}
 	uiTelemetry24h := rt.telemetry.CountFrontSince(now.Add(-24 * time.Hour))
 
+	var dbOK bool
 	var incidents24h int64
-	dbOK := false
-	if rt.deps.DB != nil {
-		if err := rt.deps.DB.Ping(ctx); err == nil {
-			dbOK = true
-			_ = rt.deps.DB.QueryRow(ctx, `
-				SELECT COUNT(*)::bigint
-				FROM connector_incidents
-				WHERE created_at >= NOW() - INTERVAL '24 hours'
-			`).Scan(&incidents24h)
-		}
+	if rt.deps.Auth != nil {
+		dbOK, incidents24h = rt.deps.Auth.GetTechnicalDBTelemetry(ctx)
 	}
 
 	return map[string]any{
