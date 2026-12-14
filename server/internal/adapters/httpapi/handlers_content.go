@@ -1039,9 +1039,9 @@ func (rt *Router) handleAttachmentPreview(w http.ResponseWriter, r *http.Request
 }
 
 const (
-	maxPDFPreviewPages  = 200
-	maxMediaProbeBytes  = 50 << 20
-	mediaToolTimeout    = 15 * time.Second
+	maxPDFPreviewPages = 200
+	maxMediaProbeBytes = 50 << 20
+	mediaToolTimeout   = 15 * time.Second
 )
 
 type pdfProbeResult struct {
@@ -3907,20 +3907,23 @@ func (rt *Router) handleDestroyHumanSecret(w http.ResponseWriter, r *http.Reques
 }
 
 func (rt *Router) publishThreadMessageWakeup(ctx context.Context, threadID, messageID int64, kind string) {
-	if rt.deps.EventBus == nil || threadID <= 0 {
+	if threadID <= 0 {
+		return
+	}
+	if kind == "" {
+		kind = domain.MessageKindMessage
+	}
+	if kind != domain.MessageKindSystem {
+		rt.wakeHibernatedThread(ctx, threadID)
+	}
+	if rt.deps.EventBus == nil {
 		return
 	}
 	now := time.Now().UTC()
 	if rt.deps.Clock != nil {
 		now = rt.deps.Clock.Now().UTC()
 	}
-	if kind == "" {
-		kind = domain.MessageKindMessage
-	}
-	payload := map[string]any{
-		"thread_id": threadID,
-		"kind":      kind,
-	}
+	payload := map[string]any{"thread_id": threadID, "kind": kind}
 	if messageID > 0 {
 		payload["message_id"] = messageID
 	}
@@ -3928,7 +3931,6 @@ func (rt *Router) publishThreadMessageWakeup(ctx context.Context, threadID, mess
 	if err != nil || len(raw) > apiv3.EventPayloadMaxBytes {
 		return
 	}
-
 	channels := []string{fmt.Sprintf("thread_%d", threadID)}
 	if rt.deps.DB != nil {
 		var ownerUserID, teamID *int64
@@ -5301,11 +5303,7 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 	if msgIDPtr != nil {
 		rt.publishThreadMessageWakeup(r.Context(), threadID, *msgIDPtr, domain.MessageKindSystem)
 	}
-
-	// Targeted breadcrumbs: validate always warns authors (including read decks and
-	// origin authors absent from an attached thread); send wakes authors when no
-	// thread message carries the wakeup or when !deck.IsOrigin has origin authors
-	// outside the attached thread.
+	// Targeted breadcrumbs for deck review validate/send.
 	woken := []string{}
 	if rt.deps.Content != nil {
 		if action == "validate" {
@@ -5322,7 +5320,7 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-
+	rt.wakeHibernatedThread(r.Context(), threadID)
 	var respMsgID any
 	if msgIDPtr != nil {
 		respMsgID = *msgIDPtr
@@ -7456,6 +7454,7 @@ func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 		if names, werr := rt.deps.Content.WarnDeckEnd(r.Context(), actor, threadID, deckID); werr == nil {
 			woken = append(woken, names...)
 		}
+		rt.wakeHibernatedThread(r.Context(), threadID)
 	}
 	out["woken"] = woken
 	WriteJSON(w, http.StatusOK, out)
