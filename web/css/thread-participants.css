@@ -1,0 +1,251 @@
+/* Thread list pins/marks, condensed participants, activity cues, goal, and guests
+   (extracted from agora.css — Wave 8a). */
+
+/* The pin: on hover on a computer, always visible by finger; filled and
+   periwinkle on a pinned thread. */
+.tpin { flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; margin: -3px 0; border-radius: 5px; color: var(--faint);
+  cursor: pointer; align-self: center; }
+.tpin:hover, .tpin:focus-visible { color: var(--text); background: rgba(var(--accent-rgb),.14); outline: none; }
+.tpin.on { color: var(--accent); }
+.tpin.err { color: var(--bad); }
+.tpin[aria-expanded="true"] { color: var(--text); background: rgba(var(--accent-rgb),.14); }
+/* the marks — the filled pin (pinned), the hourglass (waiting), the planes
+   (background); same periwinkle, the shape tells them apart. */
+.mq-menu.busy { opacity: .6; pointer-events: none; }
+.mq-item .gs-label { display: flex; align-items: center; gap: 8px; width: 100%; }
+.mq-item .ic-mark { color: var(--accent); flex: none; }
+.mq-item.coche .gs-label { color: var(--accent); }
+.mq-coche { margin-left: auto; font-size: 12px; }
+.mq-item .gs-help { padding-left: 21px; }
+.mq-form { padding: 2px 8px 8px 29px; display: flex; flex-direction: column; gap: 6px; }
+.mq-form[hidden] { display: none; }
+.mq-note { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; }
+.mq-note:focus { outline: none; border-color: var(--accent); }
+.mq-form-act { display: flex; align-items: center; gap: 8px; }
+.mq-compte { font-size: 11px; color: var(--faint); }
+.tattente, .pt-waiting { display: flex; align-items: center; gap: 6px; min-width: 0;
+  color: var(--muted); }
+.tattente { margin: 1px 0 0 18px; font-size: 12px; line-height: 1.35; }
+.pt-waiting { margin-top: 4px; font-size: 13px; }
+.tattente .note, .pt-waiting .note { min-width: 0; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.tattente .depuis, .pt-waiting .depuis { flex: none; margin-left: auto; font-family: var(--mono);
+  font-size: 11px; color: var(--faint); }
+@media (pointer: coarse) {
+  .mq-item { min-height: 44px; }
+  .mq-note { font-size: 16px; }
+}
+@media (pointer: fine) {
+  .thread-item .tpin:not(.on), .pt-fsub .tpin:not(.on) { visibility: hidden; }
+  .thread-item:hover .tpin, .thread-item:focus-within .tpin, .thread-item .tpin:focus-visible,
+  .pt-fsub:hover .tpin, .pt-fsub .tpin:focus-visible { visibility: visible; }
+}
+.filters.scope { margin-top: -4px; }
+.filters[hidden] { display: none; }
+.thread-item .tl1 { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+.thread-item .dz { width: 10px; height: 10px; align-self: center; flex: none; }
+.thread-item .tsubj { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600;
+  line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thread-item .tage { flex: none; font-family: var(--mono); font-size: 11px; color: var(--faint);
+  min-width: 38px; text-align: right; }
+/* the clock and the next nudge of a thread that has an active wake-up —
+   "09/11", the time on the same day; discreet like the age next to it. */
+.thread-item .t-wakeup { flex: none; display: inline-flex; align-items: center; gap: 3px;
+  font-family: var(--mono); font-size: 11px; color: var(--accent-2); cursor: help; }
+.thread-item .t-wakeup .ic-clock { width: 12px; height: 12px; }
+.thread-item .tgoal { margin: 1px 0 0 18px; font-size: 12px; color: var(--muted); line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thread-item .tmeta { display: none; flex-wrap: nowrap; gap: 2px 10px; align-items: center;
+  font-size: 10.5px; line-height: 1.35; color: var(--faint); margin: 2px 0 0 18px; }
+.thread-item.sel .tmeta { display: flex; }
+.thread-item .twho { flex: 0 1 auto; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.thread-item .tcount, .thread-item .mbadge { flex: none; }
+.thread-item .mbadge { border: 1px solid var(--accent); border-radius: 4px; padding: 0 5px;
+  font-family: var(--mono); font-size: 11px; color: var(--tool); white-space: nowrap; }
+/* Changing thread without an empty screen: the old one fades while loading. */
+#thread-main { transition: opacity .15s; }
+#thread-main.chargement { opacity: .45; }
+/* "Choisir un fil." is the prompt of the right pane; below 900 px, the list
+   is alone on screen and the prompt fell below it. */
+@media (max-width: 899px) { #thread-main > .threads-guest { display: none; } }
+.fact.ecoute { color: var(--live); }
+.load-more {
+  width: 100%; padding: 12px; background: none; border: 1px dashed var(--line); border-radius: 8px;
+  color: var(--accent); font-family: var(--mono); font-size: 12px; cursor: pointer; margin-bottom: 10px;
+}
+
+/* ===== Condensed participants: inline pills =====
+   One pill per head — repository (or tool), session "code", "creator" label
+   — which wrap; beyond six, "+N" unfolds. The dot before each pill is the
+   state (`.lm`, the four colours used everywhere). */
+.thread-people .people { flex-direction: row; flex-wrap: wrap; gap: 5px; }
+.ppl {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
+  padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--panel-2); font-family: var(--mono); font-size: 12px;
+}
+.ppl .lm { margin-right: 0; }
+.ppl-name { font-weight: 600; color: var(--text); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; max-width: 16ch; min-width: 2ch; }
+/* the role, the session's everyday name. */
+.ppl-name.role { font-family: var(--sans); max-width: 30ch; }
+.ppl .tag { padding: 1px 6px; font-size: 10.5px; }
+.ppl.replie { display: none; }
+button.ppl.plus { cursor: pointer; color: var(--muted); background: none;
+  border-style: dashed; }
+button.ppl.plus:hover { color: var(--text); }
+/* The human: the same ring as the 3D scene as a glyph — fixed pink, outside
+   the palettes of agents and states — and the first name, not a repository. */
+.ppl.humain { border-color: rgba(var(--human-rgb),.35); }
+.ppl.humain .ppl-name { font-family: var(--sans); color: var(--accent); }
+.ppl-you { color: var(--faint); }
+/* a participant's actions go through its "⋯" menu (gestes-session.js); the
+   confirmation strip lives under the pills. */
+.ppl-manage, .ppl-quitter { margin-left: auto; font-size: 12px; }
+/* The cross keeps its look for the lines of the choice component (`.cp-x`);
+   the "remove…" mode of the card no longer exists. */
+.ppl-x { border: 0; background: none; color: var(--muted); cursor: pointer;
+  font-size: 14px; line-height: 1; padding: 0 0 0 2px; }
+.ppl-x:hover { color: var(--bad); }
+.ppl-confirme { margin-top: 10px; font-size: 13px; }
+.ppl-confirme[hidden] { display: none; }
+.ppl-err { color: var(--bad); font-size: 12.5px; }
+/* the name alone (role, otherwise code) — an agent's pill wraps to the next
+   line rather than being cut; the address is on hover. A session that will
+   not be woken has an amber edge. */
+.ppl.agent { flex-wrap: wrap; border-radius: 12px; row-gap: 2px; }
+.ppl.agent .ppl-name { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+/* what the session is doing, next to its name. */
+.ppl-act { font-size: 11.5px; color: var(--faint); white-space: nowrap; }
+/* the tool's icon, between the state dot and the name — sober like the
+   state, the drawing of the Network view. */
+.ppl-tool { color: var(--muted); flex: none; }
+.ppl-act[hidden] { display: none; }
+.ppl-act.travaille, .ppl-act.working {
+  color: var(--live); font-weight: 600;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.ppl-act.travaille::before, .ppl-act.working::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: var(--live);
+  box-shadow: 0 0 0 0 rgba(var(--live-rgb), .55);
+  animation: agora-work-pulse 1.8s ease-in-out infinite;
+}
+.thread-item.is-working .dz,
+.pt-thread.is-working .pt-work-dz,
+:root[data-theme="sombre"][data-palette="editorial"] #app .thread-item.is-working .dz,
+:root[data-theme="sombre"][data-palette="editorial"] #app .pt-thread.is-working .pt-work-dz {
+  border-width: 1px;
+  border-color: var(--work-diamond-edge);
+  background: var(--work-diamond);
+  filter: var(--work-diamond-shadow);
+  animation: agora-diamond-spin 2.8s linear infinite;
+}
+.pt-thread .pt-work-dz {
+  width: 10px;
+  height: 10px;
+  align-self: center;
+  flex: none;
+}
+.pt-thread .pt-work-dz[hidden] { display: none; }
+.th-bgjob,
+.pt-bgjob-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2.5px;
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+  height: 10px;
+  padding: 0 1px;
+}
+.th-bgjob[hidden],
+.pt-bgjob-dots[hidden] { display: none; }
+.th-bgjob i,
+.pt-bgjob-dots i {
+  display: block;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .35;
+  animation: agora-bgjob-dot 1.8s ease-in-out infinite;
+}
+.th-bgjob i:nth-child(2),
+.pt-bgjob-dots i:nth-child(2) { animation-delay: .28s; }
+.th-bgjob i:nth-child(3),
+.pt-bgjob-dots i:nth-child(3) { animation-delay: .56s; }
+@keyframes agora-bgjob-dot {
+  0%, 80%, 100% { opacity: .28; transform: scale(.85); }
+  40% { opacity: .88; transform: scale(1.05); }
+}
+#thread-main .thread-stream .msg-av.act-on {
+  animation: agora-ring-pulse 2.2s ease-in-out infinite;
+}
+@keyframes agora-diamond-spin {
+  from { transform: rotate(45deg); }
+  to { transform: rotate(405deg); }
+}
+@keyframes agora-work-pulse {
+  0%, 100% { transform: scale(.85); opacity: .75; box-shadow: 0 0 0 0 rgba(var(--live-rgb), .55); }
+  50% { transform: scale(1.1); opacity: 1; box-shadow: 0 0 0 4px rgba(var(--live-rgb), 0); }
+}
+@keyframes agora-ring-pulse {
+  0%, 100% { outline-color: rgba(var(--live-rgb), .42); }
+  50% { outline-color: rgba(var(--live-rgb), .92); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ppl-act.travaille::before, .ppl-act.working::before,
+  .thread-item.is-working .dz,
+  .pt-thread.is-working .pt-work-dz,
+  :root[data-theme="sombre"][data-palette="editorial"] #app .thread-item.is-working .dz,
+  :root[data-theme="sombre"][data-palette="editorial"] #app .pt-thread.is-working .pt-work-dz,
+  #thread-main .thread-stream .msg-av.act-on { animation: none; }
+  .th-bgjob i,
+  .pt-bgjob-dots i { animation: none; opacity: .7; }
+}
+.ppl-act.attend, .ppl-act.waiting { color: var(--warn); }
+.ppl.sourd { border-color: rgba(var(--warn-rgb),.45); }
+/* The "Add a participant" panel: sober like the removal confirmation; the
+   wake-up warning, amber, before the button. */
+/* The two title actions, grouped to the right; the group moves whole to the
+   next line on a small screen rather than overflowing. */
+.ppl-actions { margin-left: auto; display: inline-flex; gap: 12px; }
+.ppl-actions .ppl-manage, .ppl-actions .ppl-quitter { margin-left: 0; }
+.thread-people .section-title { flex-wrap: wrap; row-gap: 4px; }
+.ppl-add-sel { width: 100%; font: inherit; font-size: 13px; color: var(--text);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  padding: 6px 8px; min-height: 34px; }
+.ppl-add-sel:focus { outline: none; border-color: var(--accent); }
+.ppl-add-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ppl-histo { display: inline-flex; align-items: center; gap: 6px; color: var(--muted);
+  font-size: 12.5px; cursor: pointer; }
+.ppl-avert, .cmp-warning > div { color: var(--warn); font-size: 12.5px; line-height: 1.4; }
+.cmp-warning { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.cmp-warning:empty { display: none; }
+
+.decision { padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.decision:first-child { border-top: none; padding-top: 0; }
+.decision .meta { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 3px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+
+/* Thread goal, read only: a readable paragraph. The steps lived under the
+   goal — removed with their rules. */
+.thread-goal .goal-text { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; }
+.thread-goal .section-title { margin: 6px 0 8px; }
+.thread-goal .section-title:first-child { margin-top: 0; }
+
+/* the guests under the participants, and their presence. */
+.thread-people .ppl-guests { display: grid; gap: 4px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.thread-people .ppl-guest { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }
+.thread-people .ppl-guest .pass-tag { font-size: 11px; padding: 0 5px; border-radius: 6px; border: 1px solid currentColor; color: var(--warn); }
+.thread-people .ppl-guest-p { color: var(--muted); font-size: 12px; }
+.lm-inv { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); flex: none; align-self: center; }
+.lm-inv.ecoute, .lm-inv.actif { background: var(--live); box-shadow: 0 0 6px var(--live); }
+.lm-inv.vu, .lm-inv.muet { background: var(--muted); }
+
+@media (pointer: coarse) {
+  .ppl-add-sel { font-size: 16px; }
+}

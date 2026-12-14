@@ -300,9 +300,9 @@ describe('summary-flip wiring: SW, CSS, i18n', () => {
     assert.ok(sw.includes("'summary-flip-pure.js'"), 'summary-flip-pure.js must be listed in sw.js MODULES');
   });
 
-  it('honours prefers-reduced-motion for .msg-flip in web/agora.css', () => {
-    const css = readFileSync(WEB + 'agora.css', 'utf8');
-    assert.ok(css.includes('.msg-flip-stage'), 'agora.css must style .msg-flip-stage');
+  it('honours prefers-reduced-motion for .msg-flip in thread-messages.css', () => {
+    const css = readFileSync(WEB + 'css/thread-messages.css', 'utf8');
+    assert.ok(css.includes('.msg-flip-stage'), 'thread-messages.css must style .msg-flip-stage');
     assert.match(css, /@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.msg-flip\.flipping-out/s);
   });
 

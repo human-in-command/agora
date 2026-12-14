@@ -1,0 +1,447 @@
+/* Thread messages, Markdown blocks, summary flip, system event pills, and erase modal
+   (extracted from agora.css — Wave 8a). Base .msg-body / .msg.mine surfaces stay in agora.css. */
+
+/* Who is speaking: the session first — coloured pill + code, derived from
+   the session code (unique, never reused) — then the agent in small. Two
+   sessions of the same repository are told apart at first sight; the edge
+   on the left of the message carries the same colour. Measured palette: >=
+   5.9:1 on panneau-2 and >= 6.9:1 on the background for each hue (AA text),
+   outside the families of the accent, the "live" green, amber and red so as
+   not to be confused with states. */
+.msg { margin-bottom: 18px; max-width: 86ch; }
+.sess-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--sess); flex: none; align-self: center; }
+.msg-who { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+/* the author by their readable name (role or tool, its displayed name). */
+.msg-name { font-weight: 600; font-size: 14px; color: var(--sess, var(--text)); }
+/* in light mode, the session's light hue (noyau.js, sessionStyle) —
+   computed to hold 4.5:1 on light backgrounds. */
+[data-theme="clair"] .sess-dot { background: var(--sess-light, var(--sess)); }
+[data-theme="clair"] .msg-name { color: var(--sess-light, var(--sess, var(--text))); }
+.msg .tag.qtag { color: var(--warn); border-color: rgba(var(--warn-rgb),.4); }
+.msg-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px 10px; margin-bottom: 5px; }
+.msg-time { margin-left: auto; font-family: var(--mono); font-size: 11.5px; color: var(--faint); padding-top: 2px; }
+/* the "delete" button of a message, in .msg-head next to the time —
+   discreet: visible when hovering the message with a mouse, always visible
+   but attenuated on touch (no hover possible). */
+.msg-del-btn {
+  position: relative; /* carries the ::after that widens the touch target */
+  flex: none; background: none; border: none; padding: 2px 6px; margin-left: 4px;
+  font-family: var(--sans); font-size: 11.5px; color: var(--faint); border-radius: 4px;
+  cursor: pointer; opacity: 0; transition: opacity .15s ease, color .15s ease, background-color .15s ease;
+}
+.msg:hover .msg-del-btn, .msg-del-btn:focus-visible { opacity: 1; }
+.msg-del-btn:hover, .msg-del-btn:focus-visible {
+  color: var(--bad); background: rgba(var(--bad-rgb),.1); outline: none;
+}
+@media (pointer: coarse) {
+  /* No hover possible by finger: the button stays visible, at low opacity;
+     an invisible ::after widens the target without enlarging the button or
+     breaking the wrap of .msg-head (a literal min-height pushed "delete"
+     alone onto its line, offset under the time — including on the user's
+     messages, .msg.mine in row-reverse). */
+  .msg-del-btn { opacity: .6; }
+  .msg-del-btn::after { content: ''; position: absolute; inset: -14px; }
+}
+.msg-del-confirm .msg-del-cause {
+  display: block; width: 100%; margin: 8px 0; padding: 7px 10px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  color: var(--text); font-family: var(--sans); font-size: 13px;
+}
+.msg-del-confirm .msg-del-cause:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.msg-del-stat:empty { display: none; }
+/* the ⋯ menu of a message, in place of "delete", just as discreet (on
+   hover; attenuated on touch). Hide at the top, "Erase permanently…" at the
+   bottom, in red, after a line. */
+.msg-menu { position: relative; flex: none; display: inline-flex; }
+.msg-menu-b { position: relative; flex: none; min-width: 26px; height: 22px; padding: 0 6px; margin-left: 2px;
+  background: none; border: 1px solid transparent; border-radius: 6px; color: var(--faint);
+  font: 600 14px/1 var(--sans); letter-spacing: .04em; cursor: pointer; opacity: 0;
+  transition: opacity .15s ease, color .15s ease, border-color .15s ease; }
+.msg:hover .msg-menu-b, .fich-card .msg-menu-b, .msg-menu-b:focus-visible, .msg-menu-b[aria-expanded="true"] { opacity: 1; }
+.msg-menu-b:hover, .msg-menu-b:focus-visible, .msg-menu-b[aria-expanded="true"] { color: var(--text); border-color: var(--line); outline: none; }
+@media (pointer: coarse) {
+  .msg-menu-b { opacity: .6; }
+  .msg-menu-b::after { content: ''; position: absolute; inset: -11px; }
+}
+/* Quick one-click reply button on an agent's message, next to the ⋯ menu. */
+.msg-reply-b { position: relative; flex: none; display: inline-grid; place-items: center;
+  min-width: 26px; height: 22px; padding: 0 5px; margin-left: 2px;
+  background: none; border: 1px solid transparent; border-radius: 6px; color: var(--faint);
+  font: 500 13px/1 var(--sans); cursor: pointer; opacity: 0;
+  transition: opacity .15s ease, color .15s ease, border-color .15s ease, background-color .15s ease; }
+.msg:hover .msg-reply-b, .msg.hovered .msg-reply-b, .msg-reply-b:focus-visible { opacity: 1; }
+.msg-reply-b:hover, .msg-reply-b:focus-visible { color: var(--text); border-color: var(--line);
+  background: var(--panel); outline: none; }
+@media (pointer: coarse) {
+  .msg-reply-b { opacity: .6; }
+  .msg-reply-b::after { content: ''; position: absolute; inset: -11px; }
+}
+.msg-menu-pop { top: calc(100% + 4px); min-width: min(230px, calc(100vw - 16px)); font-family: var(--sans); }
+.msg-menu-pop[hidden] { display: none; }
+.msg-menu-pop .menu-item { font-family: var(--sans); font-size: 13px; }
+.msg-menu-pop .menu-item.danger { color: var(--bad); }
+.msg-menu-pop .menu-item.danger:hover, .msg-menu-pop .menu-item.danger:focus-visible { color: var(--bad); background: rgba(var(--bad-rgb),.1); }
+.menu-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+/* A hidden message: a discreet line in its place. */
+.msg-masque { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 14px; padding: 4px 0 4px 10px;
+  border-left: 2px solid var(--line); color: var(--faint); font-size: 12.5px; font-style: italic; }
+.msg-masque-x { overflow-wrap: anywhere; }
+.msg-masque-b { padding: 2px 4px; background: none; border: 0; border-radius: 4px; color: var(--accent-2);
+  font: 500 12.5px var(--sans); font-style: normal; cursor: pointer; text-decoration: underline;
+  text-decoration-color: rgba(var(--accent-rgb),.35); text-underline-offset: 3px; }
+.msg-masque-b:hover { text-decoration-color: currentColor; }
+.msg-masque-b:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.msg-masque-view { color: var(--muted); }
+/* In the view of hidden ones: the content attenuated, its line above. */
+.msg-masque-seen > :not(.msg-head):not(.msg-masque-head):not(.msg-av) { opacity: .55; }
+.msg-masque-head { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; margin: 0 0 6px;
+  color: var(--faint); font-size: 12px; font-style: italic; }
+.msg-action-err { margin-top: 6px; }
+/* The "Erase permanently…" window: irreversible, reason mandatory. */
+.eff-veil { position: fixed; inset: 0; z-index: 130; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(var(--shadow-rgb),.55); }
+.eff-fen { width: min(460px, 100%); display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 18px;
+  border: 1px solid rgba(var(--bad-rgb),.45); border-radius: 14px; background: var(--panel);
+  box-shadow: 0 16px 40px rgba(var(--shadow-rgb),.45); }
+.eff-fen h2 { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.35; color: var(--bad); overflow-wrap: anywhere; }
+.eff-notice { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.eff-l { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--muted); }
+.eff-l textarea { width: 100%; min-height: 76px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); resize: vertical; }
+.eff-l textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.eff-err { margin: 0; font-size: 13px; color: var(--warn); }
+.eff-err[hidden] { display: none; }
+.eff-a { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.eff-a .btn { min-height: 40px; }
+.eff-a .btn.danger:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Markdown tables: the table scrolls on its own on mobile, never the page;
+   cells do not fold into one-character columns. */
+.msg-body .table-wrap { overflow-x: auto; margin: 8px 0; scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
+/* Math in messages: ```math as a block — centred by KaTeX (.katex-display),
+   vertical margin carried here only, a wide formula that scrolls on its own
+   like tables, never the page; $…$ inline, aligned on the line and
+   unbreakable. Equations follow the size of the surrounding text: KaTeX
+   sets everything in em, nothing fixed here. */
+.math-block { margin: 10px 0; overflow-x: auto; overflow-y: hidden; }
+.math-block .katex-display { margin: 0; }
+.math-inline { white-space: nowrap; }
+/* Mermaid diagrams of messages: the SVG container, same family as pre and
+   .math-block — background slightly distinct from the bubble, horizontal
+   scrolling alone (a wide diagram keeps its natural size, set by the code
+   from the viewBox, and never leaves the page). The fallback pre>code — as
+   long as the SVG is not rendered, or forever if the source is invalid —
+   lives inside without a double frame. */
+.mermaid-block { margin: 10px 0; padding: 12px; background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px;
+  overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: thin; scrollbar-color: var(--accent) transparent; }
+.mermaid-block svg { display: block; margin: 0 auto; height: auto; }
+.mermaid-block pre { background: none; border: none; padding: 0; margin: 0;
+  text-align: left; }
+.mermaid-block .mermaid-err { margin-top: 8px; font-size: 13px; color: var(--bad);
+  text-align: left; overflow-wrap: anywhere; }
+/* on the phone, a message's diagram is seen whole, fitted to the width of
+   the block; a tap opens it large (messages.js). */
+@media (max-width: 640px) {
+  /* !important: mermaid sets its own max-width in the SVG's style */
+  .msg-body .mermaid-block svg { max-width: 100% !important; }
+  .msg-body .mermaid-block[data-metat="rendu"] { cursor: zoom-in; }
+}
+/* the horizontal scroll affordance of wide blocks (table, Mermaid, formula,
+   code) — without it nothing shows that a block continues off-screen,
+   especially on mobile where the system scrollbar is invisible.
+   `documents.js` (poserAffordanceDefilement) measures the actual scrolling
+   and toggles two `.defil-fondu` elements (left/right) with `.show` — on
+   the left once one has scrolled, on the right as long as content remains,
+   never both at the stop. Placed as children of the scrolling block, they
+   scroll with its content (observed in use, pseudo-element or real node
+   alike): `documents.js` rather places them in an enclosing `.defil-cadre`,
+   which does not scroll, and anchors them to its edges. The --accent colour
+   (#7d8cf8) as a triplet: a fade based on --bg (almost black) would be
+   invisible on the dark theme. */
+.scroll-frame { position: relative; }
+.scroll-fade {
+  position: absolute; top: 0; bottom: 0; width: 20px; pointer-events: none; opacity: 0;
+}
+.scroll-fade.show { opacity: 1; }
+.scroll-fade.g { left: 0; background: linear-gradient(to right, rgba(var(--accent-rgb), .55), transparent); }
+.scroll-fade.d { right: 0; background: linear-gradient(to left, rgba(var(--accent-rgb), .55), transparent); }
+/* the fade alone read badly — a chevron in the fade says there is more to
+   see on this side. The chevron follows the reading (sticky): on a long
+   table, it stays on screen instead of staying in the middle of the block,
+   out of sight. */
+.scroll-fade { width: 28px; display: flex; align-items: flex-start; justify-content: center;
+  color: var(--text-strong); font-size: 20px; font-weight: 600; line-height: 1; }
+.scroll-fade::after { position: sticky; top: 45dvh; margin-top: 10px; }
+.scroll-fade.g::after { content: '‹'; }
+.scroll-fade.d::after { content: '›'; }
+.msg-body table { border-collapse: collapse; }
+.msg-body th, .msg-body td {
+  border: 1px solid var(--line); background: var(--bg); padding: 4px 9px;
+  text-align: left; vertical-align: top; white-space: nowrap;
+}
+.msg-body th { font-family: var(--mono); font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.msg-body th.ta-r, .msg-body td.ta-r { text-align: right; }
+.msg-body th.ta-c, .msg-body td.ta-c { text-align: center; }
+.msg-body strong { color: var(--text-strong); font-weight: 600; }
+/* Markdown image ![alt](url) of a message or a document (.msg-body carries
+   both, documents.js adds .doc-body in addition) — never wider than the
+   column, never a horizontal overflow on mobile. */
+.msg-body img.msg-img { display: block; max-width: 100%; height: auto; border-radius: 6px; margin: 8px 0; }
+/* Markdown titles and lists of messages: sober, IBM Plex, dark theme — h2
+   and h3 carry the structure of the agents' lists, h1 rare; filled bullets
+   at the first level, hollow at the second. */
+.msg-body h1, .msg-body h2, .msg-body h3 {
+  font-weight: 600; line-height: 1.35; color: var(--text);
+  margin: 14px 0 6px; overflow-wrap: anywhere;
+}
+.msg-body h1 { font-size: 17.5px; }
+.msg-body h2 { font-size: 16.5px; }
+.msg-body h3 { font-size: 15px; color: var(--muted); }
+.msg-body h1:first-child, .msg-body h2:first-child, .msg-body h3:first-child { margin-top: 0; }
+.msg-body ul, .msg-body ol { margin: 0 0 8px; padding-left: 22px; }
+.msg-body ul { list-style: disc; }
+.msg-body ul ul { list-style: circle; }
+.msg-body li { margin: 2px 0; }
+.msg-body li > ul, .msg-body li > ol { margin: 2px 0 4px; }
+.msg-body ul:last-child, .msg-body ol:last-child { margin-bottom: 0; }
+/* Separator line `---`, `***`, `___`: a discreet line. */
+.msg-body hr { border: none; border-top: 1px solid var(--line); margin: 14px 0; }
+.doc-body hr { margin: 22px 0; }
+/* `>` quote: accent line on the left, attenuated text; it contains blocks
+   (paragraphs, lists, nested quotes). */
+.msg-body blockquote { margin: 0 0 8px; padding: 2px 0 2px 12px; border-left: 3px solid var(--line); color: var(--muted); }
+.msg-body blockquote blockquote { margin: 4px 0; }
+.msg-body blockquote > :last-child { margin-bottom: 0; }
+
+.msg-summary { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+/* Long agent messages with a summary (> 1,500 chars, 2,500 from the desktop breakpoint of
+   900 px: GH #406): summary card that flips in place to the full message on click or
+   Enter/Space (GH #42). */
+.msg-flip-stage { perspective: 1100px; }
+.msg-flip {
+  border-radius: 8px;
+  cursor: pointer;
+  transform-origin: center center;
+  backface-visibility: hidden;
+}
+.msg-flip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.msg-flip-summary {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--sess, var(--accent));
+  border-radius: 8px;
+  padding: 10px 14px;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.msg-flip:hover .msg-flip-summary,
+.msg-flip:focus-visible .msg-flip-summary {
+  border-color: rgba(var(--accent-rgb), .45);
+  border-left-color: var(--sess, var(--accent));
+}
+.msg-flip-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.msg-flip-badge {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+.msg-flip-summary-text {
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.msg-flip-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 500 12px/1.3 var(--sans);
+  cursor: pointer;
+  transition: color .15s ease;
+}
+.msg-flip:hover .msg-flip-cue,
+.msg-flip:focus-visible .msg-flip-cue,
+.msg-flip-cue:hover { color: var(--accent); }
+.msg-flip-cue .ic-flip { flex: none; }
+.msg-flip-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+@keyframes msg-flip-out-fwd {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(88deg); }
+}
+@keyframes msg-flip-in-fwd {
+  from { transform: rotateY(-88deg); }
+  to { transform: rotateY(0deg); }
+}
+@keyframes msg-flip-out-rev {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(-88deg); }
+}
+@keyframes msg-flip-in-rev {
+  from { transform: rotateY(88deg); }
+  to { transform: rotateY(0deg); }
+}
+.msg-flip.flipping-out.to-full { animation: msg-flip-out-fwd .11s ease-in forwards; }
+.msg-flip.flipping-in.to-full { animation: msg-flip-in-fwd .15s ease-out forwards; }
+.msg-flip.flipping-out.to-summary { animation: msg-flip-out-rev .11s ease-in forwards; }
+.msg-flip.flipping-in.to-summary { animation: msg-flip-in-rev .15s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .msg-flip.flipping-out,
+  .msg-flip.flipping-in { animation: none; }
+  .msg-flip-summary,
+  .msg-flip-cue { transition: none; }
+}
+/* Trace lines (goal, steps, mandate): a grey line, never a message. */
+/* Agora events as pills: a centred pill on a thin line that runs to the
+   edges — line icon, sentence, links, time; one event = one pill, never
+   grouped. The "detail" unfolds the server's text under the pill. */
+.msg-sys { font-size: 12.5px; color: var(--muted); margin: 10px 0; line-height: 1.5; }
+.msg-sys-rang { display: flex; align-items: center; gap: 10px; }
+.msg-sys-rang::before, .msg-sys-rang::after { content: ''; flex: 1 1 14px; height: 1px;
+  background: var(--line); }
+.msg-sys-pill {
+  display: flex; align-items: center; gap: 7px; min-width: 0;
+  max-width: min(86ch, 100%); padding: 3px 13px; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--panel);
+  font: inherit; color: inherit; text-align: left;
+}
+button.msg-sys-pill { cursor: pointer; }
+.msg-sys-ic { flex: none; display: inline-flex; }
+/* The tone tints the icon: green on arrival, violet for a document, amber
+   for a failure or an unusual closing; otherwise the text colour. */
+.msg-sys.ton-live .msg-sys-ic { color: var(--live); }
+.msg-sys.ton-accent .msg-sys-ic { color: var(--accent); }
+.msg-sys.ton-warn .msg-sys-ic { color: var(--warn); }
+/* The sentence is shortened with an ellipsis; the time stays visible. */
+.msg-sys-x { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.msg-sys-t { flex: none; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--faint); opacity: .8; }
+/* wake-up lines (scheduled, delivered, stopped): routine, so quieter than other
+   events — no pill, smaller, faint; only the clock keeps the cold cyan of wake-ups. */
+/* Read to the end, even on a phone. */
+.msg-sys.fam-zdr .msg-sys-x { white-space: normal; }
+.msg-sys.fam-reveil { margin: 4px 0; font-size: 11.5px; color: var(--faint); }
+.msg-sys.fam-reveil .msg-sys-rang::before, .msg-sys.fam-reveil .msg-sys-rang::after { opacity: .5; }
+.msg-sys.fam-reveil .msg-sys-pill { border-color: transparent; background: none; padding: 1px 6px; }
+.msg-sys.fam-reveil .msg-sys-ic { color: var(--wakeup); }
+.msg-sys.fam-reveil .msg-sys-ic svg { width: 13px; height: 13px; }
+/* a delivered wake-up — a discreet "reçu par K", next to the text that
+   already says "livré à N". */
+.msg-sys-received { flex: none; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.msg-sys-detail { max-width: 86ch; margin: 6px auto 0; padding: 7px 12px;
+  border: 1px dashed var(--line); border-radius: 10px; background: var(--panel);
+  font-family: var(--mono); font-size: 11px; color: var(--faint);
+  display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.msg-sys-detail[hidden] { display: none; }
+.msg-sys-detail-note { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line);
+  font-family: var(--sans); font-size: 13px; line-height: 1.5; color: var(--text);
+  max-height: clamp(200px, 50dvh, 420px); overflow-y: auto; }
+/* the name that opens a pill's sentence, in bold — who did the action reads
+   at a glance. */
+.msg-sys-who { font-weight: 600; color: inherit; }
+/* the label of the decision on a block ("Retenue", the label of the choice
+   made) — the same shape as document signs, without a tick, next to the
+   sentence. */
+.msg-sys-tag { border-color: rgba(var(--accent-2-rgb), .4); color: var(--muted); }
+/* the card of a withdrawn question, reduced to the header and the summary —
+   the line of the withdrawal (who, when, reason) and its two actions. The
+   selector targets the class messages.js really sets (`.retiree` on the
+   card) — the old `.msg-retiree` never applied; the withdrawal line is
+   separated by a line, its actions pushed to the right. */
+.msg.retiree .msg-withdrawal { display: flex; flex-wrap: wrap; align-items: baseline;
+  gap: 3px 10px; margin-top: 8px; padding: 7px 0 0;
+  border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.msg-withdrawal-x { min-width: 0; overflow-wrap: anywhere; }
+.msg-withdrawal-x strong { color: var(--text); font-weight: 600; }
+.msg-withdrawal-cause { min-width: 0; overflow-wrap: anywhere; }
+.msg-withdrawal-l { flex: none; white-space: nowrap; margin-left: auto; }
+/* The withdrawn question hidden here: a thin line in its place. */
+.q-hidden { display: flex; align-items: baseline; gap: 10px; margin: 10px 0;
+  font-size: 12.5px; color: var(--faint); }
+.q-hidden-x { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* no more emoji in wake-ups — the line clock, aligned with the text
+   (Wake-ups card, form preview). */
+.wakeup-text .ic-clock, .reveil-resume .ic-clock { vertical-align: -2px; margin-right: 3px; }
+.msg-sys .msg-sys-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* centred two-storey pill for the actions expected from the human
+   (`niv-action`) and incidents (`niv-alerte`) — stands out clearly from the
+   discreet life pills of the thread. */
+.msg-sys-c { margin: 14px 0; }
+.msg-sys-pill.pill-c {
+  border-radius: 12px; padding: 9px 15px; gap: 12px;
+  max-width: min(76ch, 100%); background: var(--panel-2);
+  align-items: center;
+}
+.msg-sys-c.niv-action .msg-sys-pill.pill-c {
+  border-color: rgba(var(--accent-2-rgb), .75);
+  box-shadow: 0 0 0 1px rgba(var(--accent-2-rgb), .18);
+}
+.msg-sys-c.niv-alerte .msg-sys-pill.pill-c {
+  border-color: rgba(var(--warn-rgb), .75);
+  box-shadow: 0 0 0 1px rgba(var(--warn-rgb), .18);
+}
+.msg-sys-dot {
+  flex: none; width: 9px; height: 9px; border-radius: 50%;
+}
+.msg-sys-c.niv-action .msg-sys-dot {
+  background: var(--accent-2); box-shadow: 0 0 8px rgba(var(--accent-2-rgb), .85);
+}
+.msg-sys-c.niv-alerte .msg-sys-dot {
+  background: var(--warn); box-shadow: 0 0 8px rgba(var(--warn-rgb), .85);
+}
+.msg-sys-stack {
+  flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px;
+}
+.msg-sys-l1 {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--text); line-height: 1.35;
+}
+.msg-sys-l2 {
+  font-size: 12px; color: var(--muted); line-height: 1.35;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.msg-sys-cta {
+  flex: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600;
+  border-radius: 999px; padding: 5px 12px; white-space: nowrap;
+  border: 1px solid rgba(var(--accent-2-rgb), .55);
+  background: rgba(var(--accent-2-rgb), .16); color: var(--accent-2);
+  transition: background .12s ease, border-color .12s ease;
+}
+.msg-sys-cta:hover { background: rgba(var(--accent-2-rgb), .26); border-color: var(--accent-2); }
+.msg-sys-c.niv-alerte .msg-sys-cta {
+  border-color: rgba(var(--warn-rgb), .55);
+  background: rgba(var(--warn-rgb), .14); color: var(--warn);
+}
+.msg-sys-c.niv-alerte .msg-sys-cta:hover { background: rgba(var(--warn-rgb), .24); border-color: var(--warn); }
+@media (max-width: 560px) {
+  .msg-sys-pill.pill-c { padding: 8px 11px; gap: 9px; }
+  .msg-sys-cta { padding: 4px 10px; font-size: 11.5px; }
+}
+.msg-deleted { font-style: italic; color: var(--faint); font-size: 13px; }
+.ev { margin-top: 8px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px; background: var(--bg); overflow: hidden; }
+.ev-head { font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.ev pre { margin: 0; padding: 8px 10px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ev .out { color: var(--muted); border-top: 1px dashed var(--line); }
+.msg-secret { margin-top: 6px; padding: 5px 10px; border-radius: 6px; font-family: var(--mono); font-size: 11px; color: var(--secret); background: rgba(var(--secret-rgb),.1); border: 1px solid rgba(var(--secret-rgb),.35); }
+
+@media (pointer: coarse) {
+  .msg-del-confirm .msg-del-cause { font-size: 16px; }
+}
