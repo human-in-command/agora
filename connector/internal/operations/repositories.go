@@ -228,11 +228,11 @@ func (g *Operations) reposShow(target string) (Output, error) {
 	if key := optStr(repo.Get("canonical_key")); key != "" {
 		lines = append(lines, "key: "+key)
 	}
-	if repo.Has("zdr_required") {
-		if pyjson.Truthy(repo.Get("zdr_required")) {
-			lines = append(lines, "zdr: required")
+	if repo.Has("client_zdr") {
+		if pyjson.Truthy(repo.Get("client_zdr")) {
+			lines = append(lines, "client_zdr: true")
 		} else {
-			lines = append(lines, "zdr: not required")
+			lines = append(lines, "client_zdr: false")
 		}
 	}
 	if mr := optStr(repo.Get("mark_reason")); mr != "" {

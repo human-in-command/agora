@@ -809,34 +809,6 @@ func (r *ProjectsRepo) ListOwnerMachines(ctx context.Context, ownerUserID int64)
 	return out, rows.Err()
 }
 
-func (r *ProjectsRepo) ListZDRChoicesForOwner(ctx context.Context, ownerUserID int64) (map[int64]map[string]string, error) {
-	rows, err := r.q(ctx).Query(ctx, `
-		SELECT ic.machine_id, ic.key, ic.state
-		FROM inventory_choices ic
-		JOIN machines m ON m.id = ic.machine_id
-		WHERE m.owner_user_id = $1 AND ic.kind = 'repository_zdr'
-		ORDER BY ic.decided_at, ic.id`,
-		ownerUserID,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("list zdr choices: %w", err)
-	}
-	defer rows.Close()
-	out := make(map[int64]map[string]string)
-	for rows.Next() {
-		var mid int64
-		var key, state string
-		if err := rows.Scan(&mid, &key, &state); err != nil {
-			return nil, err
-		}
-		if out[mid] == nil {
-			out[mid] = make(map[string]string)
-		}
-		out[mid][domain.RepoPathKey(key)] = state
-	}
-	return out, rows.Err()
-}
-
 func (r *ProjectsRepo) ListOwnerAgentActivity(ctx context.Context, ownerUserID int64, since time.Time) ([]domain.AgentActivityRow, error) {
 	rows, err := r.q(ctx).Query(ctx, `
 		SELECT a.id, a.name, m.name, a.agent_type, a.repo,

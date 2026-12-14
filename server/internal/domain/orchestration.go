@@ -151,16 +151,6 @@ var (
 		MaxRank:      "max",
 	}
 
-	// ZDRProviders explicitly guarantees Zero Data Retention.
-	// Unknown providers are not considered ZDR-compliant.
-	ZDRProviders = map[string]bool{
-		"anthropic": true,
-		"google":    true,
-		"zai":       true,
-		"cursor":    true,
-		"local":     true,
-	}
-
 	providerOfTool = map[string]string{
 		"claude-code":  "anthropic",
 		"gemini":       "google",
@@ -440,6 +430,10 @@ type Arbiter struct {
 	// Supervised lists providers a company supervises, when the work is for no known
 	// project (ForProject): only a named tool or model takes them.
 	Supervised map[string]bool
+	// ZDROnly enables fail-closed ZDR allowlist filtering via ZDRAllowed when
+	// the project requires ClientZDR (ForProject).
+	ZDROnly    bool
+	ZDRAllowed map[string]bool
 	// Weights is how often the owner wants each provider picked (LaunchWeights).
 	Weights map[string]LaunchWeight
 	// AccountTiers maps each provider to its billing tier (local, free, paid).
@@ -470,6 +464,7 @@ func NewDefaultArbiter() Arbiter {
 		ManualOnly:       map[string]bool{},
 		Suspended:        map[string]bool{},
 		Unknown:          map[string]bool{},
+		ZDRAllowed:       map[string]bool{},
 		Weights:          map[string]LaunchWeight{},
 		AccountTiers:     map[string]BillingTier{},
 		LocalUnavailable: map[string]string{},
@@ -866,11 +861,6 @@ func ProviderOfTool(tool string) string {
 	return providerOfTool[strings.ToLower(NormalizeToolAlias(tool))]
 }
 
-// ProviderGuaranteesZDR reports whether provider guarantees Zero Data Retention.
-func ProviderGuaranteesZDR(provider string) bool {
-	return ZDRProviders[strings.ToLower(strings.TrimSpace(provider))]
-}
-
 // OpenRouterFreeRouter is OpenRouter's Free Models Router: each request goes to a
 // free model available at call time, so a level given to it does not go stale as
 // one given to a `:free` model does when that model leaves the free tier. The
@@ -1230,10 +1220,14 @@ func hasAllCapabilities(have, req map[string]bool) bool {
 	return true
 }
 
+func (a Arbiter) zdrExcluded(provider string) bool {
+	return a.ZDROnly && !a.ZDRAllowed[strings.ToLower(strings.TrimSpace(provider))]
+}
+
 // keepsOut reports whether a provider is out of the automatic choice.
 func (a Arbiter) keepsOut(provider string) bool {
 	return a.Suspended[provider] || a.ManualOnly[provider] || a.Unknown[provider] || a.Supervised[provider] ||
-		a.LocalUnavailable[provider] != "" || a.QuotaPaused[provider]
+		a.zdrExcluded(provider) || a.LocalUnavailable[provider] != "" || a.QuotaPaused[provider]
 }
 
 func (a Arbiter) tierOf(provider string) BillingTier {
@@ -1947,7 +1941,6 @@ func (a Arbiter) EvaluateLevelCandidates(
 	accounts map[string]QuotaAccount,
 	rank int,
 	choice *ArbitrationChoice,
-	zdrRequired bool,
 	inCatalog func(tool, modelID string) bool,
 ) []LevelCandidate {
 	type evalItem struct {
@@ -2059,7 +2052,7 @@ func (a Arbiter) EvaluateLevelCandidates(
 			cand.Reason = "unknown_filling"
 		case a.Supervised[m.Account]:
 			cand.Reason = "supervised"
-		case zdrRequired && !ModelGuaranteesZDR(m):
+		case a.zdrExcluded(m.Account):
 			cand.Reason = "zdr_excluded"
 		case inCatalog != nil && !inCatalog(m.Tool, m.ID):
 			cand.Reason = "out_of_catalog"

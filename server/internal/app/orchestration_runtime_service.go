@@ -1526,7 +1526,7 @@ func (s *OrchestrationService) PutConnectorChoices(ctx context.Context, actor do
 					apiv3.FieldProblem{Name: g.kind, Problem: "invalid key"},
 				)
 			}
-			if g.kind == "repository" || g.kind == "repository_zdr" || g.kind == "root" || g.kind == "trusted_root" {
+			if g.kind == "repository" || g.kind == "root" || g.kind == "trusted_root" {
 				canon := domain.CanonicalRepoPathKey(key)
 				if canon == "" {
 					return ConnectorConfigView{}, domain.InvalidInput(
@@ -1786,44 +1786,9 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 					handoffTool := ""
 					handoffModel := ""
 					handoffEffort := ""
-					sessTool := strings.TrimSpace(it.Tool)
-					if sessTool == "" {
-						sessTool = inferSessionTool(sess.Adapter, sess.AgentType)
-					}
-					zdrBlocked := false
 					// On a client project the data marks choose the successor, in RequestHandoff.
 					marks, marksErr := s.sessionProjectMarks(ctx, sess)
 					if marksErr != nil {
-						zdrBlocked = true
-					} else if !marks.ClientZDR {
-						if _, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-							insts, instErr := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
-							choices, choicesErr := s.repo.ListInventoryChoicesByMachine(ctx, sess.MachineID)
-							accounts, accErr := s.repo.ListToolAccountsByOwner(ctx, sess.OwnerUserID)
-							// A failed guard read refuses.
-							if instErr != nil || choicesErr != nil || accErr != nil {
-								zdrBlocked = true
-							} else if domain.CheckSessionToolZDRAllowed(sessTool, sess.CWD, sess.Repo, insts, accounts, choices) != nil {
-								// Non-ZDR session on a ZDR-required target: arbitrate a ZDR-compliant
-								// successor tool on this machine, or suppress auto-handoff if none exists.
-								declared, available, _ := filterAvailableInstallations(insts, choices)
-								arbInsts := available
-								if len(declared) == 0 {
-									arbInsts = insts
-								}
-								if len(declared) > 0 && len(available) == 0 {
-									zdrBlocked = true
-								} else if choice, arbErr := s.arbitrateForRank(ctx, sess.OwnerUserID, domain.StandardRank, arbInsts, marks, true, "handoff"); arbErr == nil && choice != nil && domain.ModelGuaranteesZDR(choice.Model) {
-									handoffTool = choice.Model.Tool
-									handoffModel = choice.Model.ID
-									handoffEffort = choice.Model.Effort
-								} else {
-									zdrBlocked = true
-								}
-							}
-						}
-					}
-					if zdrBlocked {
 						s.recordAutoHandoffRefusal(ctx, it.SessionID, now)
 					} else {
 						_, hErr := s.RequestHandoff(ctx, actor, it.SessionID, RequestHandoffInput{

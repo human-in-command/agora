@@ -297,7 +297,7 @@ func TestProjectsMachinePresenceFormatting(t *testing.T) {
 				"display_name", "personal/alpha",
 				"status", "active",
 				"current_version", int64(2),
-				"zdr_required", true,
+				"client_zdr", true,
 				"presences", []any{
 					pyjson.O("machine", "box1", "path", "/srv/alpha", "role", "prod", "machine_online", true),
 					pyjson.O("machine", "laptop", "path", "/home/u/alpha", "machine_online", false),
@@ -336,7 +336,7 @@ func TestProjectsMachinePresenceFormatting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"zdr: required", "box1: /srv/alpha (prod) [online]", "laptop: /home/u/alpha [offline]"} {
+	for _, want := range []string{"client_zdr: true", "box1: /srv/alpha (prod) [online]", "laptop: /home/u/alpha [offline]"} {
 		if !strings.Contains(showOut.Text, want) {
 			t.Fatalf("missing %q in show output:\n%s", want, showOut.Text)
 		}

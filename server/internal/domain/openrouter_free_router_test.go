@@ -3,8 +3,6 @@ package domain
 import (
 	"testing"
 	"time"
-
-	"agora/shared/apiv3"
 )
 
 // OpenRouter's Free Models Router, ranked by the shipped grid (GH #403).
@@ -169,24 +167,10 @@ func TestFreeRouterStaysOutOfAProjectThatRequiresZDR(t *testing.T) {
 	if len(router) != 1 || router[0].ID != "free" {
 		t.Fatalf("without the requirement the router is offered: %+v", router)
 	}
-	if ModelGuaranteesZDR(router[0]) {
-		t.Fatal("the router must not pass as guaranteeing zero data retention")
-	}
-
-	// By the folder: the installations a launch keeps, then each model.
-	if kept := ZDRInstallations(insts, accounts); len(kept) != 1 || kept[0].Tool != "claude-code" {
-		t.Fatalf("a folder that requires ZDR keeps %+v, want claude-code alone", kept)
-	}
-	if got := offered(ZDRInstallations(insts, accounts), ProjectMarks{}); len(got) != 0 {
-		t.Fatalf("the router is offered on a folder that requires ZDR: %+v", got)
-	}
-	choices := []InventoryChoice{{MachineID: 10, Kind: ChoiceKindRepositoryZDR, Key: "/home/dev/private-app", State: ChoiceStateConfirmed}}
-	if ref := CheckToolZDRAllowed("opencode", "private-app", "", insts, accounts, choices); ref == nil || ref.Code != apiv3.CodeZDRRequired {
-		t.Fatalf("OpenCode on a folder that requires ZDR = %+v, want 422 zdr_required", ref)
-	}
 	// The level view says why.
+	client := ProjectMarks{Name: "Client site", ClientZDR: true}
 	var seen bool
-	for _, c := range NewDefaultArbiter().EvaluateLevelCandidates(ModelsFor(insts), nil, nil, StandardRank, nil, true, nil) {
+	for _, c := range NewDefaultArbiter().ForProject(client, accounts).EvaluateLevelCandidates(ModelsFor(insts), nil, nil, StandardRank, nil, nil) {
 		if c.ModelID != "free" {
 			continue
 		}
@@ -200,7 +184,6 @@ func TestFreeRouterStaysOutOfAProjectThatRequiresZDR(t *testing.T) {
 	}
 
 	// By the marks of a client project.
-	client := ProjectMarks{Name: "Client site", ClientZDR: true}
 	if kept := InstallationsForProject(insts, accounts, client); len(kept) != 1 || kept[0].Tool != "claude-code" {
 		t.Fatalf("a client project keeps %+v, want claude-code alone", kept)
 	}

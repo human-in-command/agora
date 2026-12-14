@@ -3,32 +3,7 @@ package domain
 import (
 	"testing"
 	"time"
-
-	"agora/shared/apiv3"
 )
-
-func TestZDRProviderAndToolGuarantees(t *testing.T) {
-	for _, provider := range []string{"anthropic", "google", "zai", "cursor", "local"} {
-		if !ProviderGuaranteesZDR(provider) {
-			t.Errorf("expected provider %q to guarantee ZDR", provider)
-		}
-	}
-	for _, provider := range []string{"opencode", "", "unknown-new-provider", "openrouter", "mistral", "xai", "openai"} {
-		if ProviderGuaranteesZDR(provider) {
-			t.Errorf("expected provider %q NOT to guarantee ZDR", provider)
-		}
-	}
-	for _, tool := range []string{"claude-code", "gemini", "zcode", "cursor-agent"} {
-		if !ToolGuaranteesZDR(tool) {
-			t.Fatalf("expected %q to guarantee ZDR", tool)
-		}
-	}
-	for _, tool := range []string{"opencode", "vibe", "grok", "codex", "codex-cli", "open-code", "unknown-tool"} {
-		if ToolGuaranteesZDR(tool) {
-			t.Fatalf("expected %q NOT to guarantee ZDR", tool)
-		}
-	}
-}
 
 func TestCanonicalRepoPathKeyAndUnderRoot(t *testing.T) {
 	if got := CanonicalRepoPathKey("/home/dev/proj/"); got != "/home/dev/proj" {
@@ -54,79 +29,6 @@ func TestCanonicalRepoPathKeyAndUnderRoot(t *testing.T) {
 	}
 	if UnderRootPath(`C:\Work\App`, "/home/a") {
 		t.Fatal("windows path must not match POSIX root")
-	}
-}
-
-func TestLaunchAndSessionRequiresZDR(t *testing.T) {
-	insts := []Installation{
-		{
-			ID:        1,
-			MachineID: 10,
-			Tool:      "codex",
-			Capabilities: []byte(`{"repositories":[
-				{"name":"public-oss","path":"/home/dev/public-oss"},
-				{"name":"private-app","path":"/home/dev/private-app"}
-			]}`),
-		},
-	}
-	choices := []InventoryChoice{
-		{MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/public-oss", State: "excluded"},
-		{MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/private-app", State: "confirmed"},
-	}
-
-	// Safe by default: unknown repo or folder outside declared repo requires ZDR.
-	if !LaunchRequiresZDR("", "", insts, choices) {
-		t.Fatal("empty target must require ZDR")
-	}
-	if !LaunchRequiresZDR("unknown-repo", "", insts, choices) {
-		t.Fatal("unknown repo must require ZDR")
-	}
-	if !LaunchRequiresZDR("", "/home/dev/outside", insts, choices) {
-		t.Fatal("folder outside declared repos must require ZDR")
-	}
-
-	// Explicitly excluded repo allows non-ZDR tools.
-	if LaunchRequiresZDR("public-oss", "", insts, choices) {
-		t.Fatal("public-oss excluded from ZDR should not require ZDR")
-	}
-	if LaunchRequiresZDR("", "/home/dev/public-oss/sub/dir", insts, choices) {
-		t.Fatal("subfolder of public-oss should not require ZDR")
-	}
-	// Legacy French "exclu" state also works.
-	legacyChoices := []InventoryChoice{
-		{MachineID: 10, Kind: "repository_zdr", Key: "/home/dev/public-oss", State: "exclu"},
-	}
-	if LaunchRequiresZDR("public-oss", "", insts, legacyChoices) {
-		t.Fatal("legacy exclu state should disable ZDR requirement")
-	}
-
-	// Confirmed (or default) repo requires ZDR and blocks non-ZDR tool with 422 zdr_required.
-	if !LaunchRequiresZDR("private-app", "", insts, choices) {
-		t.Fatal("private-app must require ZDR")
-	}
-	ref := CheckToolZDRAllowed("codex", "private-app", "", insts, nil, choices)
-	if ref == nil || ref.Status != 422 || ref.Code != apiv3.CodeZDRRequired {
-		t.Fatalf("CheckToolZDRAllowed(codex, private-app) = %v, want 422 zdr_required", ref)
-	}
-	if ref := CheckToolZDRAllowed("codex", "public-oss", "", insts, nil, choices); ref != nil {
-		t.Fatalf("CheckToolZDRAllowed(codex, public-oss) = %v, want nil", ref)
-	}
-	if ref := CheckToolZDRAllowed("claude-code", "private-app", "", insts, nil, choices); ref != nil {
-		t.Fatalf("CheckToolZDRAllowed(claude-code, private-app) = %v, want nil", ref)
-	}
-
-	// SessionRequiresZDR checks both CWD and repo.
-	if SessionRequiresZDR("/home/dev/public-oss/pkg", "public-oss", insts, choices) {
-		t.Fatal("session in public-oss should not require ZDR")
-	}
-	if !SessionRequiresZDR("/home/dev/outside", "public-oss", insts, choices) {
-		t.Fatal("session with CWD outside declared repos must require ZDR")
-	}
-	if !SessionRequiresZDR("/home/dev/public-oss", "private-app", insts, choices) {
-		t.Fatal("session naming private-app must require ZDR")
-	}
-	if ref := CheckSessionToolZDRAllowed("opencode", "/home/dev/private-app", "private-app", insts, nil, choices); ref == nil || ref.Code != apiv3.CodeZDRRequired {
-		t.Fatalf("CheckSessionToolZDRAllowed(opencode, private-app) = %v, want zdr_required", ref)
 	}
 }
 

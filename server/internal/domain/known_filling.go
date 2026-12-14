@@ -91,22 +91,15 @@ func UnknownFillings(accounts []ToolAccount, quotas []QuotaWindow, now time.Time
 }
 
 // FirstPickable is the installation taken when no model of the level can be: the first one
-// Agora may pick by itself, a ZDR tool first when one is required; -1 for none. keptOut
-// lists the providers only a named tool takes.
-func FirstPickable(insts []Installation, accounts []ToolAccount, keptOut map[string]bool, zdrRequired bool) int {
-	first := -1
+// Agora may pick by itself; -1 for none. keptOut lists the providers only a named tool takes.
+func FirstPickable(insts []Installation, accounts []ToolAccount, keptOut map[string]bool) int {
 	for i, inst := range insts {
 		if keptOut[InstallationProvider(inst, accounts)] {
 			continue
 		}
-		if !zdrRequired || InstallationGuaranteesZDR(inst, accounts) {
-			return i
-		}
-		if first < 0 {
-			first = i
-		}
+		return i
 	}
-	return first
+	return -1
 }
 
 // NothingPickable refuses a launch that names no tool, where Agora may pick none.

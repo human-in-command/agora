@@ -14901,7 +14901,6 @@ components:
           - tool_account
           - repository
           - trusted_root
-          - repository_zdr
           title: Kind
         state:
           type: string
@@ -14938,7 +14937,6 @@ components:
           type: string
           enum:
           - repository
-          - repository_zdr
           - root
           - tool
           - tool_account

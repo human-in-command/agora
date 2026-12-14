@@ -146,10 +146,10 @@ func (r *MessagingRepo) GetActiveListeningLiaison(
 ) (sessionID *int64, sessionCode, sessionRole string, ended, found bool, err error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var (
-		lsid      *int64
-		sCode     *string
-		sRole     *string
-		sEndedAt  *time.Time
+		lsid     *int64
+		sCode    *string
+		sRole    *string
+		sEndedAt *time.Time
 	)
 	qErr := q.QueryRow(ctx, `
 		SELECT av.liaison_session_id, s.code, s.role, s.ended_at
@@ -1027,7 +1027,6 @@ func (r *MessagingRepo) ListThreads(ctx context.Context, filter domain.ThreadFil
 	if teamIDs == nil {
 		teamIDs = []int64{}
 	}
-
 
 	var total int
 	if err := q.QueryRow(ctx, `SELECT COUNT(*) FROM threads t `+threadListScopeWhere,
@@ -2219,11 +2218,8 @@ func (r *MessagingRepo) GetSessionLiveness(ctx context.Context, sessionID int64)
 		       s.inbox_msg_cursor,
 		       COALESCE(s.deliverer, ''),
 		       s.deliverer_at,
-		       COALESCE(s.delivery_blocked, ''),
-		       es.waiting_until,
-		       es.last_pulse_at
+		       COALESCE(s.delivery_blocked, '')
 		FROM sessions s
-		LEFT JOIN ephemeral_session_presence es ON es.session_id = s.id
 		WHERE s.id = $1
 	`, sessionID).Scan(
 		&out.WakeMode,
@@ -2233,8 +2229,6 @@ func (r *MessagingRepo) GetSessionLiveness(ctx context.Context, sessionID int64)
 		&out.Deliverer,
 		&out.DelivererAt,
 		&out.DeliveryBlocked,
-		&out.WaitingUntil,
-		&out.LastPulseAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -2873,8 +2867,8 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 					AgentID: rec.AgentID,
 					Handle:  handle,
 					State:   "no_session",
-					Live:   false,
-					Line:   "no active session",
+					Live:    false,
+					Line:    "no active session",
 				})
 				continue
 			}
@@ -2909,8 +2903,8 @@ func (r *MessagingRepo) ComputeRecipientsStatus(ctx context.Context, recipients 
 				AgentID: rec.AgentID,
 				Handle:  handle,
 				State:   "no_session",
-				Live:   false,
-				Line:   "no open session",
+				Live:    false,
+				Line:    "no open session",
 			})
 			continue
 		}

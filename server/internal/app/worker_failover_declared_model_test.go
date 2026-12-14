@@ -183,12 +183,6 @@ func (r *failoverMarkedProjectRepo) ListInventoryChoicesByMachine(context.Contex
 			Key:       "/srv/repo",
 			State:     domain.ChoiceStateConfirmed,
 		},
-		{
-			MachineID: 5,
-			Kind:      domain.ChoiceKindRepositoryZDR,
-			Key:       "/srv/repo",
-			State:     domain.ChoiceStateExcluded,
-		},
 	}, nil
 }
 

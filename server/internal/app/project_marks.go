@@ -92,6 +92,7 @@ func (s *OrchestrationService) pickForClient(ctx context.Context, p clientPick) 
 	usable := domain.WithoutSuspendedInstallations(p.Installations, board.toolAccounts)
 	usable = domain.InstallationsForProject(usable, board.toolAccounts, p.Project)
 	board.models = domain.ModelsOffered(board.models, usable, board.toolAccounts, p.Project, true)
+	board.arb = board.arb.ForProject(p.Project, board.toolAccounts)
 	if p.ToolNamed {
 		board.arb = board.arb.ToolNamed()
 	}

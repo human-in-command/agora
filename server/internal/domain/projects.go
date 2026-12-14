@@ -1355,28 +1355,6 @@ func ActivityBoost(score int) int {
 	return b
 }
 
-// ComputeZDRRequired determines whether a repository requires Zero Data Retention.
-// Safe by default: returns true when no active presence exists, or when any active
-// presence is not explicitly marked "excluded" in inventory_choices(kind='repository_zdr').
-func ComputeZDRRequired(presences []RepositoryPresence, zdrChoicesByMachine map[int64]map[string]string) bool {
-	activeCount := 0
-	for _, p := range presences {
-		if p.ArchivedAt != nil {
-			continue
-		}
-		activeCount++
-		normPath := RepoPathKey(p.Path)
-		if normPath == "" {
-			return true
-		}
-		choices := zdrChoicesByMachine[p.MachineID]
-		if choices == nil || choices[normPath] != "excluded" {
-			return true
-		}
-	}
-	return activeCount == 0
-}
-
 func normalizeFSPath(path string) string {
 	raw := strings.ReplaceAll(strings.TrimSpace(path), "\\", "/")
 	if raw == "" {
@@ -2321,13 +2299,13 @@ type EndOfSessionRepoView struct {
 
 // EndOfSessionInput gathers the facts evaluated by EndOfSessionDecision.
 type EndOfSessionInput struct {
-	IsLiaison              bool
-	MergedOnMain           bool
-	AlreadyAsked           bool
+	IsLiaison               bool
+	MergedOnMain            bool
+	AlreadyAsked            bool
 	AlreadyUpdatedInSession bool
-	Repo                   *EndOfSessionRepoView
-	MainBranch             string
-	CommandAccess          bool
+	Repo                    *EndOfSessionRepoView
+	MainBranch              string
+	CommandAccess           bool
 }
 
 // EndOfSessionDecision is the outcome of the end-of-session repository question.

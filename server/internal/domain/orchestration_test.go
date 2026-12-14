@@ -274,7 +274,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 		t.Fatalf("expected gemini winner at standard rank after disabling claude-haiku-5-5-high, got %+v", choice)
 	}
 
-	cands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, StandardRank, choice, false, nil)
+	cands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, StandardRank, choice, nil)
 	reasons := map[string]string{}
 	selectedCount := 0
 	for _, c := range cands {
@@ -298,7 +298,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 
 	// Basic rank: zai is manual_only.
 	basicChoice := arb.Choose(effective, accounts, BasicRank, nil)
-	basicCands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, BasicRank, basicChoice, false, nil)
+	basicCands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, BasicRank, basicChoice, nil)
 	foundManual := false
 	for _, c := range basicCands {
 		if c.Tool == "zcode" && c.ModelID == "glm-5.3-flash" && c.Reason == "manual_only" {
@@ -454,7 +454,7 @@ func TestUpToRangeArbitrationAndOverrides(t *testing.T) {
 
 	// EvaluateLevelCandidates includes the up_to model on every rank it serves.
 	stdChoice := arb.Choose(catalog, accounts, StandardRank, nil)
-	cands := arb.EvaluateLevelCandidates(catalog, nil, accounts, StandardRank, stdChoice, false, nil)
+	cands := arb.EvaluateLevelCandidates(catalog, nil, accounts, StandardRank, stdChoice, nil)
 	foundSelected := false
 	for _, c := range cands {
 		if c.ModelID == "model-range" && c.Selected && c.Reason == "best_quota" {
@@ -485,7 +485,7 @@ func TestUpToRangeArbitrationAndOverrides(t *testing.T) {
 			t.Fatalf("disabled up_to model must be excluded from effective catalog")
 		}
 	}
-	disabledCands := arb.EvaluateLevelCandidates(catalog, disabledOv, accounts, StandardRank, nil, false, nil)
+	disabledCands := arb.EvaluateLevelCandidates(catalog, disabledOv, accounts, StandardRank, nil, nil)
 	foundDisabled := false
 	for _, c := range disabledCands {
 		if c.ModelID == "model-range" && c.Reason == "disabled" {

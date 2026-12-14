@@ -109,7 +109,7 @@ func TestEvaluateLevelCandidatesReportsSuspendedBeforeManualOnly(t *testing.T) {
 	a := NewDefaultArbiter()
 	a.Suspended = map[string]bool{"openai": true}
 	a.ManualOnly = map[string]bool{"openai": true}
-	got := a.EvaluateLevelCandidates(catalog, nil, nil, StandardRank, nil, false, nil)
+	got := a.EvaluateLevelCandidates(catalog, nil, nil, StandardRank, nil, nil)
 	if len(got) != 1 || got[0].Reason != "suspended" || got[0].Eligible {
 		t.Fatalf("want one ineligible candidate with reason suspended, got %+v", got)
 	}

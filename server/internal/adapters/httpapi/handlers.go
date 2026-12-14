@@ -30,15 +30,15 @@ type Dependencies struct {
 	ReadyCheck  func(ctx context.Context) error
 	ShutdownCtx context.Context
 
-	DB            *pgxpool.Pool
-	Auth          *app.AuthService
-	Enrollment    *app.EnrollmentService
-	Machines      *app.MachineService
-	Sessions      *app.SessionService
-	Messaging     *app.MessagingService
-	Content       *app.ContentService
-	Orchestration *app.OrchestrationService
-	Projects      *app.ProjectsService
+	DB               *pgxpool.Pool
+	Auth             *app.AuthService
+	Enrollment       *app.EnrollmentService
+	Machines         *app.MachineService
+	Sessions         *app.SessionService
+	Messaging        *app.MessagingService
+	Content          *app.ContentService
+	Orchestration    *app.OrchestrationService
+	Projects         *app.ProjectsService
 	UI               *app.UIService
 	Incidents        *app.IncidentService
 	Conduct          ports.ConductRepository
@@ -57,19 +57,19 @@ type Dependencies struct {
 
 // Router holds the HTTP handlers and exposes the fully wrapped http.Handler.
 type Router struct {
-	deps             Dependencies
-	mux              *http.ServeMux
-	passkeys         *passkeyCeremonyStore
+	deps              Dependencies
+	mux               *http.ServeMux
+	passkeys          *passkeyCeremonyStore
 	telemetry         *uiTelemetryCollector
 	functionalMetrics *functionalMetricsTracker
 	thumbCache        *thumbnailCache
-	presence         *UserPresenceTracker
-	installLimitMu   sync.Mutex
-	installMemLimits map[string]ports.RateLimitState
-	healthWriteMu    sync.Mutex
-	healthWriteAt    time.Time
-	healthWriteOK    bool
-	healthWriteErr   string
+	presence          *UserPresenceTracker
+	installLimitMu    sync.Mutex
+	installMemLimits  map[string]ports.RateLimitState
+	healthWriteMu     sync.Mutex
+	healthWriteAt     time.Time
+	healthWriteOK     bool
+	healthWriteErr    string
 }
 
 // NewRouter constructs the /api/v3/ HTTP handler with its middleware chain.
@@ -93,9 +93,7 @@ func NewRouter(deps Dependencies) http.Handler {
 			deps.Orchestration.SetContentService(deps.Content)
 		}
 	}
-	if deps.Auth != nil && deps.Ephemeral != nil {
-		deps.Auth.SetEphemeralStore(deps.Ephemeral)
-	}
+	wireRouterEphemeral(deps)
 	if deps.Conduct != nil {
 		if deps.Messaging != nil {
 			deps.Messaging.SetConductRepository(deps.Conduct)
@@ -116,14 +114,14 @@ func NewRouter(deps Dependencies) http.Handler {
 		}
 	}
 	r := &Router{
-		deps:             deps,
-		mux:              http.NewServeMux(),
-		passkeys:         newPasskeyCeremonyStore(deps.Ephemeral),
+		deps:              deps,
+		mux:               http.NewServeMux(),
+		passkeys:          newPasskeyCeremonyStore(deps.Ephemeral),
 		telemetry:         newUITelemetryCollector(deps.Clock.Now().UTC()),
 		functionalMetrics: newFunctionalMetricsTracker(),
 		thumbCache:        newThumbnailCache(defaultThumbCacheMaxBytes, defaultThumbCacheMaxEntries),
-		presence:         NewUserPresenceTracker(),
-		installMemLimits: make(map[string]ports.RateLimitState),
+		presence:          NewUserPresenceTracker(),
+		installMemLimits:  make(map[string]ports.RateLimitState),
 	}
 	r.registerRoutes()
 
