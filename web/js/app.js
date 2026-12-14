@@ -167,30 +167,19 @@ import { startUp } from './startup-pure.js';
 import { pathFromHash, innerPath, pathParts, canonicalPath } from './paths-pure.js';
 import { parseGoPath, resolvePath, resolvedPath } from './refs-pure.js';
 import { armNotification, forgetForYou, refreshForYou } from './for-you.js';
-import { loadNetwork } from './network.js';
-import { createReading, recordReading, prepareReading } from './network-pure.js';
-import { networkActivity, loadBundle3d, closeDialogOneForOne, graph, pauseScene, resumeScene } from './network-scene.js';
 import { loadThreads, openThread, refreshThreads } from './thread-list.js';
 import { setHuman, followThread } from './thread.js';
-import { updateLayerDocument } from './documents-screen.js';
-import { mount as mountDocuments } from './all-documents.js';
 import { BADGE_PATH as DOCUMENTS_BADGE_PATH, badge as badgeDocuments } from './all-documents-pure.js';
 import { refFromPath } from './documents-screen-pure.js';
 import { startPlans } from './plans.js';
 import { startActivity, followRevisionActivity } from './activity.js';
 import { startSuccessorAuto } from './auto-handoff.js';
 import { startContextFilter, syncContextFilterView } from './context-filter.js';
-import { loadLogins } from './admin.js';
-import { loadAdminConsole, syncAdminChrome } from './admin-console.js';
 import { startTelemetrie, measureRenderedView } from './telemetry.js';
 import { askMachines, loadMachineScreen } from './machines.js';
-import { askProject, loadRepositories } from './repositories.js';
 import { loadSubscriptions } from './subscriptions.js';
 import { projectsTarget } from './repositories-pure.js';
-import { loadSessions } from './sessions.js';
 import { noMachine } from './first-day-pure.js';
-import { loadUsage } from './usage.js';
-import { linkCode, loadPeople, openInvitation } from './people.js';
 import { credentialJson, browserMessage, requestOptions } from './passkeys-pure.js';
 import { themeGroup } from './theme.js';
 import { applyLanguageDom, setLanguageServer, languageGroup, t } from './i18n.js';
@@ -199,6 +188,16 @@ import { displayGroup, forbidOpeningFile } from './attachments.js';
 import './composer.js';
 import './participants.js';
 import './messages.js';
+
+// Lazy screens: heavy secondary views load on first use only, never at boot.
+let sceneMod = null, netPureMod = null, sceneP = null, docsMod = null, docsP = null, adminMod = null, adminP = null, reposAsk = undefined;
+const loadSceneMod = () => sceneP || (sceneP = Promise.all([import('./network-scene.js'), import('./network-pure.js')]).then(
+  ([s, p]) => { netPureMod = p; networkReading = networkReading || p.createReading(); return (sceneMod = s); },
+  (e) => { sceneP = null; throw e; }));
+const loadDocsMod = () => docsP || (docsP = import('./documents-screen.js').then((m) => (docsMod = m), (e) => { docsP = null; throw e; }));
+const loadAdminMod = () => adminP || (adminP = import('./admin-console.js').then((m) => (adminMod = m), (e) => { adminP = null; throw e; }));
+const loadDepots = (opts) => import('./repositories.js').then((m) => { const a = reposAsk; reposAsk = undefined; if (a !== undefined) m.askProject(a); return m.loadRepositories(opts); });
+const syncDocsLayer = (arg) => { if (arg?.ref || docsMod || docsP) void loadDocsMod().then((m) => { if (current === 'threads') m.updateLayerDocument(arg); }).catch(() => {}); };
 
 // -- lock --------------------------------------------------------------------------------
 
@@ -788,7 +787,7 @@ function route(ready) {
   const view = VIEWS[head] || 'pourtoi';
   // /projects/12 opens the sheet of a project, /projects/sans-fiche/<machine>/<key> a
   // project a machine declares without one: said before the read that draws the screen.
-  if (view === 'depots') askProject(projectsTarget(shares.slice(1)));
+  if (view === 'depots') reposAsk = projectsTarget(shares.slice(1));
   // /machines/tools/codex opens the sheet of a tool, /machines/tools compares them.
   if (view === 'postes') askMachines(shares.slice(1), current === 'postes');
   const wasThreads = current === 'threads';
@@ -807,7 +806,7 @@ function route(ready) {
   syncContextFilterView();
   // The 1:1 dialog does not survive leaving the Network view: the scene it targeted is no
   // longer there.
-  if (view !== 'reseau') closeDialogOneForOne();
+  if (view !== 'reseau' && sceneMod) sceneMod.closeDialogOneForOne();
   $$('.tab, .menu-item[data-view]').forEach((t) => t.classList.toggle('on', t.dataset.view === view));
   markMore(view);
   closeMore();
@@ -821,13 +820,12 @@ function route(ready) {
   // docRef: a Markdown document is open there; the action signal rereads its remarks
   // (change-pure.js, afterAction).
   setDocRef(layerRef && /^d\d+$/.test(layerRef) ? { fil: threadId, doc: Number(layerRef.slice(1)) } : null);
-  if (view === 'threads') updateLayerDocument(threadId !== null ? { tid: threadId, ref: layerRef } : null);
+  if (view === 'threads') syncDocsLayer(threadId !== null ? { tid: threadId, ref: layerRef } : null);
   if (view === 'threads' && wasThreads) return openThread(true); // we stay in the threads
   // The 3D scene and its rAF loop stop when its tab is left (they resume on return): neither
-  // GPU nor 60 Hz callbacks outside `/reseau`.
-  if (view === 'reseau') resumeScene(); else pauseScene();
-  // The 3D bundle only arrives at the first opening of the view.
-  if (view === 'reseau') loadBundle3d();
+  // GPU nor 60 Hz callbacks outside `/reseau`; scene and bundle arrive at the first opening.
+  if (view === 'reseau') void loadSceneMod().then((m) => { if (current === 'reseau') { m.resumeScene(); m.loadBundle3d(); } }).catch(() => {});
+  else if (sceneMod) sceneMod.pauseScene();
   load(view, true, undefined, ready);
   // On another screen (a thread opened directly), the "pour-toi" response started at the
   // beginning is not lost: the thread's questions use it without waiting for the 5 s
@@ -835,7 +833,7 @@ function route(ready) {
   if (ready && view !== 'pourtoi') refreshForYou(undefined, undefined, ready);
 }
 
-let documentsView = null;
+let documentsView = null, documentsP = null;
 
 // The view mounts once and rereads in place: coming back from a document finds the chip,
 // filters and position in the list again.
@@ -843,15 +841,14 @@ function loadDocuments(full, opts) {
   const el = $('#view-documents');
   if (!el) return;
   if (!documentsView) {
-    clear(el);
-    documentsView = mountDocuments(el, {
+    if (!documentsP) documentsP = import('./all-documents.js').then((m) => { clear(el); documentsView = m.mount(el, {
       lire: (filePath, options) => api('GET', filePath, undefined, options),
       envoyer: (filePath, body) => api('POST', filePath, body),
       surComptes: (accounts) => setBadgeDocuments(badgeDocuments({ counts: accounts })),
-    });
-    return;
+    }); }, (e) => { documentsP = null; throw e; });
+    return documentsP;
   }
-  documentsView.relire(full ? undefined : opts);
+  return documentsView.relire(full ? undefined : opts);
 }
 
 // The Documents tab badge, the new ones for you (neither notes nor modified), in cyan like
@@ -875,20 +872,20 @@ async function refreshBadgeDocuments() {
 function loadInternal(view, full, opts, ready) {
   if (view === 'pourtoi') return refreshForYou(full, opts, ready);
   if (view === 'documents') return loadDocuments(full, opts);
-  if (view === 'reseau') return loadNetwork(opts);
+  if (view === 'reseau') return import('./network.js').then((m) => m.loadNetwork(opts));
   if (view === 'threads') return full ? loadThreads() : refreshThreads(opts);
   // A document no longer moves: only its address now counts, the layer of its thread, which
   // only navigation mounts; its remarks reread themselves (documents-screen.js).
   // The cloisonned /admin console: strictly the platform administrator (the
   // server seals it too; a non-admin is sent back home).
-  if (view === 'admin') return loadAdminConsole(opts);
+  if (view === 'admin') return loadAdminMod().then((m) => m.loadAdminConsole(opts));
   if (view === 'postes') return loadMachineScreen(opts);
   if (view === 'abonnements') return loadSubscriptions(opts);
-  if (view === 'depots') return loadRepositories(opts);
-  if (view === 'sessions') return loadSessions(full, opts);
-  if (view === 'consommation') return loadUsage(full, opts);
-  if (view === 'personnes') return loadPeople(opts);
-  if (view === 'connexions') return loadLogins(opts);
+  if (view === 'depots') return loadDepots(opts);
+  if (view === 'sessions') return import('./sessions.js').then((m) => m.loadSessions(full, opts));
+  if (view === 'consommation') return import('./usage.js').then((m) => m.loadUsage(full, opts));
+  if (view === 'personnes') return import('./people.js').then((m) => m.loadPeople(opts));
+  if (view === 'connexions') return import('./admin.js').then((m) => m.loadLogins(opts));
 }
 
 function load(view, full, opts, ready) {
@@ -978,28 +975,25 @@ registerPoll('version', () => { versionGuard.passer(verifyVersion); }, {
   respectResuming: true,
 });
 
-// The Network balls: messages written since the last read, every 2 s while the Network tab
-// is open. Also deliveries (`delivered_at`, resume point); the scene turns them into electrons,
-// both ways (`networkActivity`). On entering the view and returning to a hidden page, the
-// read is cold (`since_s`): only the last seconds are replayed.
-const networkReading = createReading();
+// Network recent messages & deliveries every 2 s while the Network scene is open.
+let networkReading = null;
 async function followMessages() {
-  if (current !== 'reseau' || !graph.G || document.hidden || appEl.hidden || inResumption()) return;
-  const reading = prepareReading(networkReading, Date.now());
+  if (current !== 'reseau' || !(sceneMod && sceneMod.graph.G) || !netPureMod || document.hidden || appEl.hidden || inResumption()) return;
+  const reading = netPureMod.prepareReading(networkReading, Date.now());
   let r;
   try {
     r = await api('GET', '/api/v3/ui/recent?' + reading.params.join('&'), undefined, POLL_DELAY);
   } catch (e) { return; }
-  recordReading(networkReading, r, Date.now());
+  netPureMod.recordReading(networkReading, r, Date.now());
   if (r && r.activity_rev !== undefined) followRevisionActivity(r.activity_rev);
-  networkActivity(r, reading.reprise);
+  sceneMod.networkActivity(r, reading.reprise);
 }
 registerPoll('network-recent', () => { recentsGuard.passer(followMessages); }, {
   intervalMs: 2000,
   sse: 'keep',
   respectHidden: true,
   respectResuming: true,
-  when: () => current === 'reseau' && !!graph.G && !appEl.hidden,
+  when: () => current === 'reseau' && !!(sceneMod && sceneMod.graph.G) && !appEl.hidden,
 });
 
 function stopPolling() {
@@ -1034,9 +1028,10 @@ function applyRole(user) {
   setPlatformAdmin(!user || user.platform_admin !== false);
   setCurrentUser(user || null);
   setHuman(user && user.login);
-  // The Admin tab (and the Options re-entry) follow the signed-in account and
-  // the admin / standard-user view mode (admin-console.js).
-  syncAdminChrome(user || null);
+  // The Admin tab (and Options re-entry) stay hidden by default; load admin-console.js only for admins (or once loaded).
+  if ((user && user.platform_admin !== false) || adminMod || adminP) {
+    void loadAdminMod().then((m) => m.syncAdminChrome(user || null)).catch(() => {});
+  }
 }
 
 // The badge is a poll like the others: its GET carries the timeout, and if it drags, the
@@ -1079,7 +1074,6 @@ function showApp(user, ready) {
   armNotification(); // permission requested at the first gesture
 }
 
-// A newcomer without a machine (hence without a session: a session lives on one's own
 // A newcomer without a machine sees neither the machine-only tabs (Consumption, Sessions,
 // Subscriptions) nor "Auto handoff", while keeping Machines (where to connect one) and
 // Network (shared team threads) visible; machine tabs appear at their first machine (reread every minute).
@@ -1103,16 +1097,18 @@ async function readMachines() {
   if (!without) unregisterPoll('machines');
 }
 
+function invitationCode() {
+  const m = /^#invitation(?:=([^&]*))?$/.exec(location.hash || '');
+  if (!m) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  return decodeURIComponent(m[1] || '');
+}
+
 async function start() {
-  // An old `#fils/118` link (bookmark, `/v2/ui/#fils/118` redirected to `/#fils/118`)
-  // becomes `/threads/118`, without a history entry.
   const converti = pathFromHash(location.hash);
   if (converti !== null && location.pathname === '/') history.replaceState(null, '', converti);
-  // "pour-toi" leaves at the same time as the session: the old start queued them, a lost
-  // round trip (0.3 to 0.5 s in 4G). Its response is only displayed once the session is
-  // confirmed, and a 401 keeps the code screen. An invitation decides the screen: `ouvrir`
-  // does not overtake it. ("Appearance" is already read at module load, hence in parallel.)
-  const invitationData = linkCode();
+  // "pour-toi" leaves with the session; an invitation link overrides the landing screen.
+  const invitationData = invitationCode();
   let s;
   try {
     s = await startUp(() => call('GET', '/api/v3/ui/session'),
@@ -1155,10 +1151,10 @@ async function start() {
 function arrival(code, connected) {
   lock.hidden = true;
   appEl.hidden = true;
-  openInvitation(code, connected, (r) => {
+  void import('./people.js').then((m) => m.openInvitation(code, connected, (r) => {
     navigate('/people');
     showApp(r.new_user ? { platform_admin: false } : null);
-  }, () => { if (connected) showApp(connected); else showLock(tp('lock.enter_code')); });
+  }, () => { if (connected) showApp(connected); else showLock(tp('lock.enter_code')); }));
 }
 
 start();
