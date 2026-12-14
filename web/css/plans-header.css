@@ -1,0 +1,140 @@
+/* Header single-row navigation layout, quota ribbon host bleed container,
+   and ribbon fold/unfold toggle button.
+   Split from web/css/plans-ribbon.css (linked immediately before it in index.html).
+   All colors derive from theme tokens defined in agora.css. */
+
+/* ============================================================================
+   Header layout: single-row navigation + dedicated collapsible ribbon below
+   ============================================================================ */
+
+header.top:has(#forfaits:not([hidden])) {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  padding-bottom: 0;
+}
+
+@media (min-width: 1200px) {
+  header.top {
+    padding: 8px 20px;
+    padding-top: calc(8px + env(safe-area-inset-top));
+    column-gap: 14px;
+  }
+  header.top:has(#forfaits:not([hidden])) {
+    padding-bottom: 0;
+  }
+  .top .nav {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 11px;
+  }
+  .top .nav .tab {
+    grid-row: auto;
+    grid-column: auto;
+    order: 0;
+    padding: 6px 12px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .top .nav .tab[data-view="postes"] {
+    order: 7;
+  }
+  .state-stack {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .state-stack .act-btn,
+  .state-stack .ra-btn {
+    height: 32px;
+    font-size: 12px;
+    padding: 0 12px;
+  }
+}
+
+@media (min-width: 1200px) and (max-width: 1539px) {
+  .top .nav .tab {
+    padding: 6px 9px;
+    font-size: 12.5px;
+  }
+}
+
+/* Reset legacy .plans grid rules from agora.css and stretch full header width. */
+header.top .plans.pl-host {
+  --pl-bleed: 20px;
+  display: block;
+  position: relative;
+  flex: 0 0 calc(100% + 2 * var(--pl-bleed));
+  order: 10;
+  width: calc(100% + 2 * var(--pl-bleed));
+  max-width: none;
+  margin: 0 calc(-1 * var(--pl-bleed));
+  padding: 7px var(--pl-bleed) 8px;
+  box-sizing: border-box;
+  border: 0;
+  border-top: 1px solid var(--edging);
+  border-radius: 0;
+  background: rgba(var(--bg-rgb), .38);
+  gap: 0;
+}
+header.top .plans.pl-host.is-folded {
+  padding: 5px var(--pl-bleed);
+}
+
+@media (min-width: 900px) and (max-width: 1199px) {
+  header.top .plans.pl-host {
+    --pl-bleed: 16px;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 899px) {
+  header.top .plans.pl-host {
+    --pl-bleed: 14px;
+    padding: 6px var(--pl-bleed) 8px;
+  }
+}
+
+/* Fold/unfold toggle attached directly to the right end of the ribbon cards/chips. */
+.pl-fold-btn {
+  flex: none;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-height: 28px;
+  border-radius: 9px;
+  border: 1px solid var(--edging);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color .14s, color .14s, background .14s;
+}
+.pl-fold-btn:hover {
+  color: var(--text);
+  border-color: rgba(var(--accent-rgb), .5);
+  background: var(--panel-2);
+}
+.pl-fold-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.pl-fold-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pl-host.is-folded .pl-fold-btn {
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  border-radius: 7px;
+}
