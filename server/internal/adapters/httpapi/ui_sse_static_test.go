@@ -321,6 +321,23 @@ func (f *fakeUIRepo) MarkAttachmentErasedTx(context.Context, ports.MarkAttachmen
 func (f *fakeUIRepo) EraseMessageTx(context.Context, ports.EraseMessageParams) (ports.EraseMessageResult, error) {
 	return ports.EraseMessageResult{}, nil
 }
+func (f *fakeUIRepo) GetInvitationPreviewByHash(context.Context, string) (ports.InvitationPreviewRow, error) {
+	return ports.InvitationPreviewRow{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) ListUserDisplayNames(context.Context) ([]string, error) {
+	return nil, nil
+}
+func (f *fakeUIRepo) GetInvitationStatusByHash(context.Context, string) (ports.InvitationStatusRow, error) {
+	return ports.InvitationStatusRow{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) AcceptInvitationTx(
+	context.Context,
+	ports.AcceptInvitationTxParams,
+	func(ports.LockedInvitationRow) error,
+	func(ports.LockedInvitationRow, func(string) (bool, error), func() ([]ports.ExistingUserIdentity, error)) (ports.ResolvedInvitationNewUser, error),
+) (ports.AcceptInvitationTxResult, error) {
+	return ports.AcceptInvitationTxResult{}, nil
+}
 
 type memEventBus struct {
 	mu   sync.Mutex
