@@ -1,0 +1,11 @@
+{
+  "provider": "kilo",
+  "models": [
+    {"model": "glm-{version}", "level": "standard"},
+    {"model": "nemotron-{version}-ultra-550b-a55b", "level": "standard"},
+    {"model": "free", "level": "basic", "up_to": "standard"},
+    {"model": "muse-ember-{version}", "level": "basic", "up_to": "standard"},
+    {"model": "nemotron-{version}-super-vl", "level": "basic", "up_to": "standard"},
+    {"model": "flint-v{version}", "level": "basic", "up_to": "standard"}
+  ]
+}

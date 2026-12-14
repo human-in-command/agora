@@ -200,6 +200,7 @@ func rankOfLevel(level string) (int, bool) {
 var extraGridProviders = map[string]bool{
 	"opencode": true,
 	"local":    true,
+	"kilo":     true,
 }
 
 // knownGridProvider reports whether prov is a provider a tool draws on

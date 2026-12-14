@@ -7,14 +7,18 @@ package opencode
 // adds its own guard so that a spawn never even asks for one: an `openrouter/…`
 // identifier must be a `:free` variant or the Free Models Router (FreeRouter),
 // at spawn and on each turn. The guard is keyed by the model's provider,
-// whatever account this installation draws on.
+// whatever account this installation draws on. The Kilo Gateway account is
+// held to the same rule: a `kilo/…` identifier must be a `:free` variant or
+// the Kilo free auto-router (KiloFreeRouter), and a paid Kilo model is never
+// offered, whatever cost its `:free` name advertises.
 //
 // The catalog is read from `opencode models <provider> --verbose` (measured on
 // 1.19.6), the provider wired by the connector from the account this
 // installation draws on (default: openrouter): for each model, a line
 // `provider/<id>` followed by its JSON object (`cost`, `limit.context`,
-// `capabilities.toolcall`). For the zero-cost provider only the `:free` models
-// and the router, all at zero announced cost, are offered. The machine
+// `capabilities.toolcall`). For the zero-cost and Kilo providers only the
+// `:free` models and the free router, all at zero announced cost, are
+// offered. The machine
 // configuration (`modeles`) replaces the CLI catalogue when it is set.
 
 import (
@@ -39,6 +43,12 @@ const (
 	// available at call time, so a level given to it does not go stale as one
 	// given to a `:free` model does when that model leaves the free tier.
 	FreeRouter = FreeProvider + "/" + FreeProvider + "/free"
+	// KiloProvider: Kilo Gateway, served by OpenCode under this provider. Its
+	// account is free-tier only (see kiloFreeModel).
+	KiloProvider = "kilo"
+	// KiloFreeRouter: Kilo's free auto-router, an exact identifier like
+	// FreeRouter (`kilo/kilo-auto/free`).
+	KiloFreeRouter = KiloProvider + "/kilo-auto/free"
 
 	modelsFreshness = 6 * time.Hour
 	modelsRetry     = 5 * time.Minute
@@ -50,12 +60,19 @@ func freeModel(id string) bool {
 	return strings.HasSuffix(id, freeSuffix) || id == FreeRouter
 }
 
+// kiloFreeModel reports whether id is what the free Kilo Gateway account may
+// ask of Kilo: a `:free` variant, or the Kilo free auto-router.
+func kiloFreeModel(id string) bool {
+	return strings.HasSuffix(id, freeSuffix) || id == KiloFreeRouter
+}
+
 // modelRe: `provider/model`, as `--model` takes it (the model may itself carry
 // slashes and a `:variant`).
 var modelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,39}/[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,98}$`)
 
 // ModelAllowed (pure): nil if the model can be asked of OpenCode — readable,
-// and free (a `:free` variant or the router) when it is served by OpenRouter.
+// and free (a `:free` variant or the router) when it is served by OpenRouter
+// or by Kilo Gateway.
 func ModelAllowed(model string) error {
 	if !modelRe.MatchString(model) || len(model) > 100 {
 		return fmt.Errorf("unreadable model %q for opencode (expected provider/model)", model)
@@ -64,6 +81,10 @@ func ModelAllowed(model string) error {
 	if provider == FreeProvider && !freeModel(model) {
 		return fmt.Errorf("model %q refused: only OpenRouter %s models and %s are allowed (key capped at $0)",
 			model, freeSuffix, FreeRouter)
+	}
+	if provider == KiloProvider && !kiloFreeModel(model) {
+		return fmt.Errorf("model %q refused: only Kilo %s models and %s are allowed (free tier only)",
+			model, freeSuffix, KiloFreeRouter)
 	}
 	return nil
 }
@@ -97,14 +118,15 @@ func VerboseModels(output string) ([]contract.CatalogModel, error) {
 // `opencode models <provider> --verbose`, able to call tools, in the same
 // stable order, contract.MaxModels at most; the default is the first. The
 // account's own rules stay keyed by the provider: for the zero-cost account
-// (FreeProvider) only the `:free` variants and the router, at zero announced
-// cost, are offered; another provider's catalogue is what the tool's own
-// configuration serves. Returns an error if the output is truncated.
+// (FreeProvider) and for Kilo Gateway (KiloProvider) only the `:free`
+// variants and the free router, at zero announced cost, are offered; another
+// provider's catalogue is what the tool's own configuration serves. Returns
+// an error if the output is truncated.
 func VerboseModelsFor(provider, output string) ([]contract.CatalogModel, error) {
 	if provider == "" {
 		provider = FreeProvider
 	}
-	freeOnly := provider == FreeProvider
+	freeOnly := provider == FreeProvider || provider == KiloProvider
 	var out []contract.CatalogModel
 	seen := map[string]bool{}
 	lines := strings.Split(output, "\n")
@@ -139,7 +161,7 @@ func VerboseModelsFor(provider, output string) ([]contract.CatalogModel, error) 
 		if !v.Capabilities.ToolCall {
 			continue
 		}
-		if freeOnly && (!freeModel(id) || v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0) {
+		if freeOnly && (!(freeModel(id) || kiloFreeModel(id)) || v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0) {
 			continue
 		}
 		seen[id] = true
