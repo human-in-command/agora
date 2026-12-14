@@ -38,7 +38,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agora_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-agora}
     volumes:
-      - odea_cluster_pgdata:/var/lib/postgresql/data
+      - agora_cluster_pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agora} -d ${POSTGRES_DB:-agora}"]
       interval: 5s
@@ -50,7 +50,7 @@ services:
     restart: unless-stopped
     command: ["valkey-server", "--appendonly", "yes"]
     volumes:
-      - odea_cluster_valkey:/data
+      - agora_cluster_valkey:/data
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 5s
@@ -65,7 +65,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-agoraadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-agoradevsecret123}
     volumes:
-      - odea_cluster_minio:/data
+      - agora_cluster_minio:/data
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/minio/health/live >/dev/null || exit 1"]
       interval: 10s
@@ -159,6 +159,6 @@ services:
       retries: 10
 
 volumes:
-  odea_cluster_pgdata:
-  odea_cluster_valkey:
-  odea_cluster_minio:
+  agora_cluster_pgdata:
+  agora_cluster_valkey:
+  agora_cluster_minio:

@@ -113,7 +113,7 @@ On first boot, Odea automatically:
 <details>
 <summary>Custom secrets (<code>.env</code>) and production Compose (<code>docker-compose.prod.yml</code>)</summary>
 
-`docker-compose.yml` runs the production **Go server + PostgreSQL 17 + MinIO** stack and automatically generates unique random credentials on first boot in the `odea-secrets` volume. To supply your own secrets instead (for example with `docker-compose.prod.yml`), put them in `.env`:
+`docker-compose.yml` runs the production **Go server + PostgreSQL 17 + MinIO** stack and automatically generates unique random credentials on first boot in the `agora-secrets` volume. To supply your own secrets instead (for example with `docker-compose.prod.yml`), put them in `.env`:
 
 ```bash
 cat > .env <<EOF

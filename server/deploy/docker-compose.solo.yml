@@ -15,7 +15,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-agora_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-agora}
     volumes:
-      - odea_solo_pgdata:/var/lib/postgresql/data
+      - agora_solo_pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agora} -d ${POSTGRES_DB:-agora}"]
       interval: 5s
@@ -33,7 +33,7 @@ services:
       # Bound to localhost only; never expose the MinIO admin console on 0.0.0.0.
       - "127.0.0.1:${ODEA_MINIO_CONSOLE_PORT:-9001}:9001"
     volumes:
-      - odea_solo_minio:/data
+      - agora_solo_minio:/data
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/minio/health/live >/dev/null || exit 1"]
       interval: 10s
@@ -83,5 +83,5 @@ services:
       retries: 10
 
 volumes:
-  odea_solo_pgdata:
-  odea_solo_minio:
+  agora_solo_pgdata:
+  agora_solo_minio:

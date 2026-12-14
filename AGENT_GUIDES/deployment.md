@@ -8,7 +8,7 @@ User-facing quickstart: [README › Quickstart](../README.md#quickstart-docker-c
 
 | File | Use |
 |---|---|
-| `docker-compose.yml` | Quickstart: pulls the published image, generates secrets on first boot into the `odea-secrets` volume, binds `127.0.0.1:7820` |
+| `docker-compose.yml` | Quickstart: pulls the published image, generates secrets on first boot into the `agora-secrets` volume, binds `127.0.0.1:7820` |
 | `docker-compose.prod.yml` | Builds the image from the checkout; secrets come from `.env` (`POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD`, `ODEA_SECRET_KEY`) |
 | `server/deploy/docker-compose.solo.yml` | Single server, PostgreSQL + MinIO, built from source |
 | `server/deploy/docker-compose.cluster.yml` | Several servers behind Nginx, with Valkey for events and ephemeral state |

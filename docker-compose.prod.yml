@@ -23,7 +23,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-agora}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or environment}
     volumes:
-      - odea-pgdata:/var/lib/postgresql/data
+      - agora-pgdata:/var/lib/postgresql/data
     healthcheck:
       test:
         - CMD-SHELL
@@ -41,7 +41,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-agora}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env or environment (min 8 chars)}
     volumes:
-      - odea-minio:/data
+      - agora-minio:/data
     healthcheck:
       test:
         - CMD
@@ -86,7 +86,7 @@ services:
       ODEA_MODELS_DIR: ${ODEA_MODELS_DIR:-}
       ODEA_SHUTDOWN_TIMEOUT: ${ODEA_SHUTDOWN_TIMEOUT:-10s}
     volumes:
-      - odea-data:/data
+      - agora-data:/data
     healthcheck:
       test:
         - CMD
@@ -98,7 +98,11 @@ services:
       retries: 5
       start_period: 15s
 
+# Explicit volume names preserve pre-rename data across the `agora-prod` -> `odea-prod` project rename.
 volumes:
-  odea-data:
-  odea-pgdata:
-  odea-minio:
+  agora-data:
+    name: agora-prod_agora-data
+  agora-pgdata:
+    name: agora-prod_agora-pgdata
+  agora-minio:
+    name: agora-prod_agora-minio

@@ -4,7 +4,7 @@
 #   open http://127.0.0.1:7820
 #
 # Zero manual passwords required: on first run, `bootstrap` generates unique cryptographically
-# random credentials into the persistent `odea-secrets` volume (overridable via .env).
+# random credentials into the persistent `agora-secrets` volume (overridable via .env).
 #
 # Security defaults:
 # - PostgreSQL and MinIO are reachable only on the private Compose network.
@@ -18,7 +18,7 @@ services:
     image: alpine:3.21
     restart: "no"
     volumes:
-      - odea-secrets:/secrets
+      - agora-secrets:/secrets
     command:
       - /bin/sh
       - -eu
@@ -41,8 +41,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-agora}
       POSTGRES_PASSWORD_FILE: /secrets/postgres_password
     volumes:
-      - odea-secrets:/secrets:ro
-      - odea-pgdata:/var/lib/postgresql/data
+      - agora-secrets:/secrets:ro
+      - agora-pgdata:/var/lib/postgresql/data
     healthcheck:
       test:
         - CMD-SHELL
@@ -66,8 +66,8 @@ services:
         export MINIO_ROOT_PASSWORD="$(tr -d '\r\n' < /secrets/minio_password)"
         exec minio server /data --console-address ":9001"
     volumes:
-      - odea-secrets:/secrets:ro
-      - odea-minio:/data
+      - agora-secrets:/secrets:ro
+      - agora-minio:/data
     healthcheck:
       test:
         - CMD
@@ -117,8 +117,8 @@ services:
       ODEA_MODELS_DIR: ${ODEA_MODELS_DIR:-}
       ODEA_SHUTDOWN_TIMEOUT: ${ODEA_SHUTDOWN_TIMEOUT:-10s}
     volumes:
-      - odea-secrets:/secrets:ro
-      - odea-data:/data
+      - agora-secrets:/secrets:ro
+      - agora-data:/data
     healthcheck:
       test:
         - CMD
@@ -130,8 +130,13 @@ services:
       retries: 5
       start_period: 15s
 
+# Explicit volume names preserve pre-rename data across the `agora` -> `odea` project rename.
 volumes:
-  odea-secrets:
-  odea-pgdata:
-  odea-minio:
-  odea-data:
+  agora-secrets:
+    name: agora_agora-secrets
+  agora-pgdata:
+    name: agora_agora-pgdata
+  agora-minio:
+    name: agora_agora-minio
+  agora-data:
+    name: agora_agora-data
