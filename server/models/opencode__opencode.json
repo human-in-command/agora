@@ -1,8 +1,8 @@
 {
   "provider": "opencode",
   "models": [
-    {"model": "muse-ember-1.1-free", "level": "basic", "up_to": "advanced"},
-    {"model": "hy4-flash-free", "level": "basic", "up_to": "advanced"},
+    {"model": "muse-ember-1.1-free", "level": "basic", "up_to": "standard"},
+    {"model": "hy4-flash-free", "level": "basic", "up_to": "standard"},
     {"model": "deepseek-v4.1-flash-free", "level": "basic", "up_to": "standard"}
   ]
 }

@@ -500,8 +500,8 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 		t.Errorf("opencode__opencode.json provider = %q, want opencode", file.Provider)
 	}
 	wantModels := []ModelFileLine{
-		{Model: "muse-ember-1.1-free", Level: "basic", UpTo: "advanced"},
-		{Model: "hy4-flash-free", Level: "basic", UpTo: "advanced"},
+		{Model: "muse-ember-1.1-free", Level: "basic", UpTo: "standard"},
+		{Model: "hy4-flash-free", Level: "basic", UpTo: "standard"},
 		{Model: "deepseek-v4.1-flash-free", Level: "basic", UpTo: "standard"},
 	}
 	if !slices.Equal(file.Models, wantModels) {
@@ -537,7 +537,8 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 		t.Error("OfferModelAllowed must reject bare muse-ember-1.1-free without opencode/ prefix")
 	}
 
-	// Free OpenCode Zen trio wins over paid accounts across its up_to range (basic..advanced for muse-ember/hy4, basic..standard for deepseek).
+	// Free OpenCode Zen trio wins over paid accounts across basic..standard,
+	// and never steals advanced from paid models.
 	inst := declaring("opencode", "opencode/muse-ember-1.1-free", "opencode/hy4-flash-free", "opencode/deepseek-v4.1-flash-free")
 	list := ModelsFor([]Installation{inst, declaring("claude-code", "claude-haiku-5-5", "claude-sonnet-5-5")})
 	var candidates []AvailableModel
@@ -554,11 +555,15 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 	accounts := map[string]QuotaAccount{
 		"anthropic": filled(10),
 	}
-	for _, rank := range []int{BasicRank, StandardRank, AdvancedRank} {
+	for _, rank := range []int{BasicRank, StandardRank} {
 		choice := arb.Choose(candidates, accounts, rank, nil)
 		if choice == nil || choice.Model.Tool != "opencode" || choice.Model.Account != "opencode" || choice.Model.ID != "muse-ember-1.1-free" {
 			t.Fatalf("rank %d choice = %+v, want opencode/muse-ember-1.1-free from opencode account", rank, choice)
 		}
+	}
+	advChoice := arb.Choose(candidates, accounts, AdvancedRank, nil)
+	if advChoice == nil || advChoice.Model.Tool != "claude-code" || advChoice.Model.ID != "claude-sonnet-5-5" {
+		t.Fatalf("advanced choice = %+v, want paid claude-sonnet-5-5 (free opencode models must stay capped at standard)", advChoice)
 	}
 }
 
