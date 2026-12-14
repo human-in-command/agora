@@ -137,6 +137,8 @@ export function formatMetricValue(val, metric = 'quota', lang) {
   switch (metric) {
     case 'quota': {
       if (n <= 0) return '0 %';
+      // Shares summed across several quota windows read as windows, not as a percent over 100.
+      if (n > 100) return translate(l, 'usage.quota_windows', { n: formatDecimal(n / 100, 1, l) });
       const dec = n >= 10 ? 0 : (n >= 1 ? 1 : 2);
       return formatPercent(n, dec, l);
     }
