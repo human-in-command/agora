@@ -357,59 +357,6 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	}, nil
 }
 
-func (s *OrchestrationService) buildSuccessorInstruction(
-	ctx context.Context,
-	sess domain.SessionDetail,
-	requesterLabel string,
-	note string,
-	choice *domain.HandoffChoice,
-	fallbackCredit bool,
-	now time.Time,
-) string {
-	var (
-		threads  []domain.HandoffThreadInventory
-		launched []domain.HandoffLaunchedSession
-		recent   map[int64][]domain.HandoffRecentMessage
-	)
-	if hr := s.handoffRepo(); hr != nil {
-		if inv, err := hr.BuildSessionThreadInventory(ctx, sess.ID, sess.AgentID, now); err == nil {
-			threads = inv
-		}
-		if l, err := hr.ListAliveSpawnedSessions(ctx, sess.ID); err == nil {
-			launched = l
-		}
-		if len(threads) > 0 {
-			tids := make([]int64, 0, len(threads))
-			for _, t := range threads {
-				tids = append(tids, t.ID)
-			}
-			perThread := domain.HandoffLastN
-			if fallbackCredit {
-				perThread = domain.HandoffFallbackLastN
-			}
-			if rm, err := hr.ListRecentThreadMessages(ctx, sess.ID, tids, perThread); err == nil {
-				recent = rm
-			}
-		}
-	}
-	brief := domain.BuildSuccessorInstruction(domain.HandoffInstructionInput{
-		Requester:      requesterLabel,
-		OldSession:     sessionDisplayLabel(sess),
-		HandoffNote:    note,
-		Threads:        threads,
-		Choice:         choice,
-		Launched:       launched,
-		RecentMessages: recent,
-		FallbackCredit: fallbackCredit,
-	})
-	if authzRepo, ok := s.repo.(ports.OrchestrationAuthzRepository); ok {
-		if inTeam, err := authzRepo.TakesPartInTeamThread(ctx, sess.ID); err == nil && inTeam {
-			brief = domain.TeamSessionNotice + "\n\n" + brief
-		}
-	}
-	return brief
-}
-
 func (s *OrchestrationService) completeHandoffInAttachTx(
 	txCtx context.Context,
 	act domain.Action,
@@ -904,6 +851,8 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		"tool_changed": prep.ToolChanged,
 		"depth":        prep.Depth,
 	}
+	originalRole, originalBrief := s.resolveHandoffOriginalContext(ctx, sess)
+	addOriginalHandoffContext(paramsMap, originalRole, originalBrief)
 	if prep.Reasoning != "" {
 		paramsMap["reasoning"] = prep.Reasoning
 	}
@@ -994,6 +943,7 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 				handoffName = prep.Tool
 			}
 			instruction := s.buildSuccessorInstruction(txCtx, sess, handle, note, prep.Choice, prep.FallbackCredit, now)
+			originalRole, originalBrief := s.resolveHandoffOriginalContext(txCtx, sess)
 			actParamsMap := map[string]any{
 				"machine_id":             sess.MachineID,
 				"machine":                sess.MachineName,
@@ -1011,6 +961,7 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 				"brief":                  note,
 				"instruction":            instruction,
 			}
+			addOriginalHandoffContext(actParamsMap, originalRole, originalBrief)
 			if prep.Reasoning != "" {
 				actParamsMap["reasoning"] = prep.Reasoning
 			}
@@ -1139,8 +1090,7 @@ func (s *OrchestrationService) checkHandoffRepositoryApproved(ctx context.Contex
 }
 
 // DepositHandoffNote deposits a handoff note for an active handoff and launches the successor action.
-// Missing continuity headings never block or return 422; callers may inspect
-// domain.HandoffReminderConsignes(note) for the non-blocking advisory warning.
+// Missing continuity headings never block or return 422.
 func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor domain.Actor, sessionID int64, note string) (domain.Handoff, domain.Action, error) {
 	if !actor.IsAuthenticated() || actor.Kind == domain.ActorGateway {
 		return domain.Handoff{}, domain.Action{}, domain.Forbidden(
@@ -1354,6 +1304,7 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	}
 
 	instruction := s.buildSuccessorInstruction(ctx, sess, requesterLabel, trimmed, prep.Choice, prep.FallbackCredit, now)
+	originalRole, originalBrief := s.resolveHandoffOriginalContext(ctx, sess)
 	paramsMap := map[string]any{
 		"machine_id":             sess.MachineID,
 		"machine":                sess.MachineName,
@@ -1371,6 +1322,7 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 		"instruction":            instruction,
 		"handoff_note_len":       len(trimmed),
 	}
+	addOriginalHandoffContext(paramsMap, originalRole, originalBrief)
 	if prep.Model != "" {
 		paramsMap["model"] = prep.Model
 	}
@@ -1640,6 +1592,7 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 		note := strings.TrimSpace(claimed.HandoffNote)
 		instruction := s.buildSuccessorInstruction(txCtx, sess, requesterLabel, note, prep.Choice, prep.FallbackCredit, now)
 
+		originalRole, originalBrief := s.resolveHandoffOriginalContext(txCtx, sess)
 		paramsMap := map[string]any{
 			"machine_id":             sess.MachineID,
 			"machine":                sess.MachineName,
@@ -1657,6 +1610,7 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 			"instruction":            instruction,
 			"handoff_note_len":       len(note),
 		}
+		addOriginalHandoffContext(paramsMap, originalRole, originalBrief)
 		if prep.Model != "" {
 			paramsMap["model"] = prep.Model
 		}

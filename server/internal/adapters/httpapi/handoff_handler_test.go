@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -130,7 +129,7 @@ func TestHandleRequestHandoffWithLevelAndDepositReminder(t *testing.T) {
 		t.Fatalf("arbitrated tool = %q, want gemini", tool)
 	}
 
-	// 2. POST /api/v3/sessions/101/handoff-note without continuity headings -> 200 OK with reminder!
+	// 2. POST /api/v3/sessions/101/handoff-note without continuity headings -> 200 OK.
 	depBody := bytes.NewBufferString(`{"note":"## In progress\nStill working on tests."}`)
 	depReq := httptest.NewRequest(http.MethodPost, "/api/v3/sessions/101/handoff-note", depBody)
 	depReq.SetPathValue("session_id", "101")
@@ -146,12 +145,7 @@ func TestHandleRequestHandoffWithLevelAndDepositReminder(t *testing.T) {
 	if err := json.Unmarshal(depRec.Body.Bytes(), &depResp); err != nil {
 		t.Fatalf("decode deposit response: %v", err)
 	}
-	rem, _ := depResp["reminder"].(string)
-	if rem == "" || !strings.Contains(rem, "My role and posture") || !strings.Contains(rem, "agora help handoff-note") {
-		t.Fatalf("expected non-blocking reminder in JSON response, got %+v", depResp)
-	}
-	line, _ := depResp["line"].(string)
-	if !strings.Contains(line, rem) {
-		t.Fatalf("expected reminder appended to line, got %q", line)
+	if _, exists := depResp["reminder"]; exists {
+		t.Fatalf("unexpected post-mortem reminder in response: %+v", depResp)
 	}
 }

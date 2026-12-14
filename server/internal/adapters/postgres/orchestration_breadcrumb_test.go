@@ -65,9 +65,9 @@ func TestInsertSessionBreadcrumbUTF8BoundariesPostgres(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// The multi-byte character sits at rune 197: a 197-byte cut
-			// would keep only its first byte.
-			line := strings.Repeat("a", 196) + tc.char + strings.Repeat("b", 50)
+			// The multi-byte character sits just before the truncation
+			// boundary: a raw byte cut would split it mid-rune.
+			line := strings.Repeat("a", domain.HandoffBreadcrumbMax-4) + tc.char + strings.Repeat("b", 50)
 			var breadcrumbID int64
 			err := txMgr.WithinTx(ctx, func(txCtx context.Context) error {
 				id, err := orchRepo.InsertSessionBreadcrumb(txCtx, agentID, &sessionID, domain.BreadcrumbKindSignal, line, now)
@@ -93,7 +93,7 @@ func TestInsertSessionBreadcrumbUTF8BoundariesPostgres(t *testing.T) {
 			if !strings.HasSuffix(got, "...") {
 				t.Fatalf("stored line missing ellipsis: %q", got)
 			}
-			if wantPrefix := strings.Repeat("a", 196) + tc.char; !strings.HasPrefix(got, wantPrefix) {
+			if wantPrefix := strings.Repeat("a", domain.HandoffBreadcrumbMax-4) + tc.char; !strings.HasPrefix(got, wantPrefix) {
 				t.Fatalf("stored line lost the boundary character: got %q, want prefix %q", got, wantPrefix)
 			}
 		})

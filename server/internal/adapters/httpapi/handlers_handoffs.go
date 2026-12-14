@@ -31,16 +31,11 @@ func (rt *Router) handleDepositHandoffNote(w http.ResponseWriter, r *http.Reques
 	if h.State == domain.HandoffStateHibernated {
 		line = "Handoff note deposited; session hibernated until the next message or wake-up."
 	}
-	reminder := domain.HandoffReminderConsignes(body.Note)
 	resp := map[string]any{
 		"handoff": handoffToJSON(h),
 	}
 	if act.ID > 0 {
 		resp["action"] = actionToJSON(act)
-	}
-	if reminder != "" {
-		line = line + " " + reminder
-		resp["reminder"] = reminder
 	}
 	resp["line"] = line
 	WriteJSON(w, http.StatusOK, resp)

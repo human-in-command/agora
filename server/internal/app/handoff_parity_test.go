@@ -177,9 +177,6 @@ func TestHandoffRequestAndDepositEnrichedPromptPostgres(t *testing.T) {
 
 	// 2. DepositHandoffNote without continuity headings succeeds (non-blocking) and builds enriched instruction.
 	noteWithoutHeadings := "## In progress\nFinishing parity tests."
-	if rem := domain.HandoffReminderConsignes(noteWithoutHeadings); rem == "" {
-		t.Fatal("expected non-empty reminder for missing continuity headings")
-	}
 	sessActor := domain.Actor{Kind: domain.ActorSession, UserID: userID, AgentID: agentAID, SessionID: sessAID, AgentName: "a", MachineName: "m"}
 	updatedH, launchAct, err := orchSvc.DepositHandoffNote(ctx, sessActor, sessAID, noteWithoutHeadings)
 	if err != nil {
@@ -221,9 +218,18 @@ func TestHandoffRequestAndDepositEnrichedPromptPostgres(t *testing.T) {
 			t.Errorf("successor instruction missing %q\n--- instruction ---\n%s", want, instr)
 		}
 	}
-	// Normal handoff only includes the 3 latest messages, so message 1 should not be present.
-	if strings.Contains(instr, "thread message 1") {
-		t.Errorf("normal handoff instruction should only include 3 latest messages, but included message 1")
+	// Normal handoff only includes the domain.HandoffLastN latest messages
+	// per thread. The seeded request message is older than all four thread
+	// messages, so thread message i is included iff HandoffLastN >= 5-i.
+	for i := 1; i <= 4; i++ {
+		content := fmt.Sprintf("thread message %d", i)
+		if domain.HandoffLastN >= 5-i {
+			if !strings.Contains(instr, content) {
+				t.Errorf("normal handoff should include %q (within %d latest messages)", content, domain.HandoffLastN)
+			}
+		} else if strings.Contains(instr, content) {
+			t.Errorf("normal handoff should only include %d latest messages, but included %q", domain.HandoffLastN, content)
+		}
 	}
 }
 
