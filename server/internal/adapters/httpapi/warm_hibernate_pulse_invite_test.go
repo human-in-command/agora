@@ -178,7 +178,7 @@ func TestWarmHibernatePulseVisibilityAndInviteWakePG17(t *testing.T) {
 			agent_id, code, role, session_key, adapter, wake_mode,
 			started_at, last_seen_at, ended_at, end_reason,
 			cwd, installation_id, tool_account_id
-		) VALUES ($1, 'end99', 'Retired', 'sk-end99', 'claude-code', 'push', $2, $3, $3, 'stopped', '/work/example-repo', $4, $5)
+		) VALUES ($1, 'end99', 'Retired', 'sk-end99', 'claude-code', 'push', $2, $3, $3, 'detached', '/work/example-repo', $4, $5)
 	`, endedAgentID, startedAt, endedAt, instID, toolAccountID); err != nil {
 		t.Fatalf("seed ended session: %v", err)
 	}
