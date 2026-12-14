@@ -195,7 +195,7 @@ func (rt *Router) loadForYouProjectAlerts(ctx context.Context, actor domain.Acto
 	return alerts
 }
 
-func (rt *Router) populateMissingProjectAlertKeys(ctx context.Context, list []app.AlertListItem, keys map[int64]string) {
+func (rt *Router) populateMissingProjectAlertKeys(ctx context.Context, list []app.ForYouAlert, keys map[int64]string) {
 	if rt.deps.Projects == nil || len(list) == 0 {
 		return
 	}
@@ -220,7 +220,7 @@ func (rt *Router) populateMissingProjectAlertKeys(ctx context.Context, list []ap
 	}
 }
 
-func (rt *Router) loadProjectAlertDiffs(ctx context.Context, projectAlerts []ports.UIProjectAlertRow) map[int64]any {
+func (rt *Router) loadProjectAlertDiffs(ctx context.Context, projectAlerts []ports.UIProjectAlert) map[int64]any {
 	alertDiffs := make(map[int64]any)
 	if rt.deps.Projects == nil || len(projectAlerts) == 0 {
 		return alertDiffs
@@ -245,7 +245,7 @@ func (rt *Router) loadProjectAlertDiffs(ctx context.Context, projectAlerts []por
 	return alertDiffs
 }
 
-func buildForYouProjectAlertFromService(it app.AlertListItem, repoKey string) map[string]any {
+func buildForYouProjectAlertFromService(it app.ForYouAlert, repoKey string) map[string]any {
 	a := it.Alert
 	diff := make([]domain.SheetDiffEntry, 0)
 	if a.Diff != nil {
@@ -261,7 +261,7 @@ func buildForYouProjectAlertFromService(it app.AlertListItem, repoKey string) ma
 	}
 }
 
-func buildForYouProjectAlertFallback(a ports.UIProjectAlertRow, diffVal any) map[string]any {
+func buildForYouProjectAlertFallback(a ports.UIProjectAlert, diffVal any) map[string]any {
 	if diffVal == nil {
 		diffVal = []any{}
 	}
