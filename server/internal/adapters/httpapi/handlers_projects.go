@@ -75,11 +75,9 @@ func (rt *Router) handleListForgeAliases(w http.ResponseWriter, r *http.Request)
 		WriteJSON(w, http.StatusOK, map[string]any{"items": []map[string]any{}})
 		return
 	}
-	if actor.Kind == domain.ActorSession && actor.SessionID > 0 && rt.deps.DB != nil {
-		var isLiaison bool
-		if err := rt.deps.DB.QueryRow(r.Context(), `
-			SELECT EXISTS(SELECT 1 FROM availabilities WHERE liaison_session_id = $1)
-		`, actor.SessionID).Scan(&isLiaison); err != nil {
+	if actor.Kind == domain.ActorSession && actor.SessionID > 0 && rt.deps.Projects != nil {
+		isLiaison, err := rt.deps.Projects.IsSessionLiaison(r.Context(), actor.SessionID)
+		if err != nil {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("check liaison session: %w", err))
 			return
 		}

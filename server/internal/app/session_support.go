@@ -118,3 +118,11 @@ func (s *SessionService) GetServedWelcome(ctx context.Context, actor domain.Acto
 	}
 	return row, nil
 }
+
+// GetUserDisplayName returns the display name or login for userID, or "" when userID <= 0 or absent.
+func (s *SessionService) GetUserDisplayName(ctx context.Context, userID int64) (string, error) {
+	if userID <= 0 {
+		return "", nil
+	}
+	return s.sessions.GetUserDisplayName(ctx, userID)
+}

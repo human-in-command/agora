@@ -162,4 +162,6 @@ type ProjectsRepository interface {
 	RevokeRepositoryMandate(ctx context.Context, repoID int64, revokedBy string, now time.Time) (domain.RepositoryMandate, bool, error)
 	GetActiveMandateForRepo(ctx context.Context, repoID int64) (*domain.RepositoryMandate, error)
 	ListActiveMandatesForOwner(ctx context.Context, ownerUserID int64) (map[int64]domain.RepositoryMandate, error)
+
+	ProjectsViewRepository
 }
