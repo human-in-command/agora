@@ -167,13 +167,28 @@ export function isFiltering(filter) {
 }
 
 /**
+ * The spaces a selector or pill row may offer: the server list without the unused
+ * default space (`is_default` with `project_count === 0` — a missing count is never
+ * read as unused, so fixtures may omit it), unless the space is kept (`keepKeys`:
+ * the project carries it, or it is the active filter mode). The default is never
+ * hidden when it is the only space, nor when no other (non-default) space exists.
+ */
+export function visibleSpaces(spaces, keepKeys = []) {
+  const list = Array.isArray(spaces) ? spaces : [];
+  const keep = new Set(Array.isArray(keepKeys) ? keepKeys : []);
+  const hasOtherSpace = list.some((s) => s && typeof s.key === 'string' && s.is_default !== true);
+  if (!hasOtherSpace) return [...list];
+  return list.filter((s) => !(s && s.is_default === true && s.project_count === 0 && !keep.has(s.key)));
+}
+
+/**
  * The selector's dynamic menu: `'all'` ("Tous" / "All") followed by one entry
  * per server space, with `on` marking the active choice.
  */
 export function spaceChoices(filter, spaces, lang) {
   const cur = contextMode(filter);
   const labels = contextLabels(lang);
-  const list = Array.isArray(spaces) ? spaces : [];
+  const list = visibleSpaces(spaces, cur !== SPACE_ALL ? [cur] : []);
   return [
     { mode: SPACE_ALL, label: labels.all, on: cur === SPACE_ALL },
     ...list.filter((s) => s && typeof s.key === 'string' && s.key !== SPACE_ALL).map((s) => ({
@@ -200,7 +215,7 @@ export function activeSpaceLabel(filter, spaces, lang) {
  */
 export function spacePills(projectSpaces, allSpaces, spaces, lang) {
   const labels = contextLabels(lang);
-  const list = Array.isArray(spaces) ? spaces : [];
+  const list = visibleSpaces(spaces, Array.isArray(projectSpaces) ? projectSpaces : []);
   const selected = new Set(Array.isArray(projectSpaces) ? projectSpaces : []);
   const isAll = allSpaces === true;
   return [
@@ -226,6 +241,12 @@ export function nextProjectSpaces(projectSpaces, allSpaces, clickedKey, spaces) 
 
   if (clickedKey === SPACE_ALL) {
     if (allSpaces === true) {
+      // Turning "All" off lands on the default space — unless it is unused, then on
+      // the first visible non-default space.
+      if (defaultSpace && defaultSpace.project_count === 0) {
+        const fallback = visibleSpaces(list, cur).find((s) => s && typeof s.key === 'string' && s.key !== SPACE_ALL && s.is_default !== true);
+        if (fallback) return { spaces: [fallback.key], all_spaces: false };
+      }
       return { spaces: defaultSpace ? [defaultSpace.key] : [], all_spaces: false };
     }
     return { spaces: [], all_spaces: true };
