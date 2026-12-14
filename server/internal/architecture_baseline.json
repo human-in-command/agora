@@ -83,9 +83,6 @@
     "server/internal/adapters/httpapi/session_team_events.go": {
       "github.com/jackc/pgx/v5": 1
     },
-    "server/internal/adapters/httpapi/sessions_parity.go": {
-      "github.com/jackc/pgx/v5/pgxpool": 1
-    },
     "server/internal/app/auth_service.go": {
       "net/http": 1
     }
@@ -143,7 +140,6 @@
     "server/internal/adapters/httpapi/session_context.go": 1,
     "server/internal/adapters/httpapi/session_project.go": 4,
     "server/internal/adapters/httpapi/session_team_events.go": 1,
-    "server/internal/adapters/httpapi/sessions_parity.go": 5,
     "server/internal/adapters/httpapi/sse.go": 1,
     "server/internal/adapters/httpapi/stage_timer.go": 0,
     "server/internal/adapters/httpapi/stage_timer_batch.go": 0,
@@ -160,7 +156,7 @@
     "server/internal/adapters/httpapi/ui_overview_sharing.go": 4,
     "server/internal/adapters/httpapi/ui_parity.go": 34
   },
-  "httpapi_sql_total": 575,
+  "httpapi_sql_total": 570,
   "large_files": {
     "connector/cmd/agora/connector.go": 1002,
     "connector/cmd/agora/main.go": 686,
@@ -206,7 +202,6 @@
     "server/internal/adapters/httpapi/handlers_ui.go": 3589,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 1890,
     "server/internal/adapters/httpapi/handlers_ui_parity_o6.go": 3020,
-    "server/internal/adapters/httpapi/sessions_parity.go": 829,
     "server/internal/adapters/httpapi/thread_activity.go": 615,
     "server/internal/adapters/httpapi/thread_parity.go": 3223,
     "server/internal/adapters/httpapi/ui_parity.go": 2802,
@@ -253,7 +248,6 @@
     "server/internal/adapters/httpapi/handlers_parity_gaps.go",
     "server/internal/adapters/httpapi/handlers_ui_parity_o6.go",
     "server/internal/adapters/httpapi/projects_parity.go",
-    "server/internal/adapters/httpapi/sessions_parity.go",
     "server/internal/adapters/httpapi/thread_parity.go",
     "server/internal/adapters/httpapi/ui_parity.go",
     "server/internal/ports/repositories_wave3.go"

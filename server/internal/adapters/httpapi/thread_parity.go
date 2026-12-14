@@ -545,7 +545,7 @@ func (rt *Router) lookupAgentIdentities(ctx context.Context, viewerUserID int64,
 			for mid := range machSet {
 				machIDs = append(machIDs, mid)
 			}
-			outages := loadActiveToolOutages(ctx, rt.deps.DB, machIDs, rt.deps.Clock.Now().UTC())
+			outages := rt.loadActiveToolOutages(ctx, machIDs, rt.deps.Clock.Now().UTC())
 			for sid, sr := range sessInfo {
 				if _, has := outages[toolOutageKey{machineID: sr.machineID, tool: strings.ToLower(strings.TrimSpace(sr.agentType))}]; has {
 					sr.hasDisconnection = true
