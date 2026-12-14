@@ -95,6 +95,7 @@ export function createSessionTables(ctx) {
     const blocking = blockedText(s);
     const saidState = blocking ? tp('ss.delivery_blocked') : V2_STATE[e];
     const aT = activitySession(s.id);
+    const mpill = modelPill(s.model, s.effort, s);
     const jt = workGauge(aT ? timePart(aT) : null);
     if (aT && aT.last_hour && Number.isFinite(aT.last_hour.working_seconds)) jt.titre = tp('ss.worked_dur', { d: duration(aT.last_hour.working_seconds) });
     return h('div', { class: `ss-l st-${e}` + (ctx.selected.has(s.id) ? ' sel' : '') + (ctx.checkable(s) ? '' : ' fige'),
@@ -107,7 +108,7 @@ export function createSessionTables(ctx) {
           text: greyedMeta(s, unreachable ? actTxt : tp('ss.started_ago', { ago: ago(s.started_at) })) }),
         // (phones only) repository then "model · effort", the same writing rule as the pill of
         // the repository column.
-        h('small', { class: 'ss-neutral-m', text: [repo(s), (modelPill(s.model, s.effort, s) || {}).texte]
+        h('small', { class: 'ss-neutral-m', text: [repo(s), mpill ? [mpill.modele, mpill.effort].filter(Boolean).join(' · ') : null]
           .filter(Boolean).join(' · ') }),
         blocking ? h('small', { class: 'ss-blocked', text: blocking }) : null,
         presence ? h('small', { class: 'ss-presence', text: presence }) : null,

@@ -90,18 +90,19 @@ export function repo(s) {
  * of a handoff).
  */
 export function greyedMeta(s, next) {
-  const addr = formatAgentAddress(s, { includeModel: false, includeId: false })
+  const addr = formatAgentAddress(s, { includeId: false })
     || [s.machine || '—', toolName(s.tool || s.agent_type)].filter(Boolean).join(' · ');
   return [addr,
     s.origin && s.origin.agora ? tp('ss.origin_launched') : tp('ss.origin_external'), successorOf(s), next].filter(Boolean).join(' · ');
 }
 
 export function originTitle(s) {
-  return s.origin && s.origin.agora
-    ? (s.origin.requester
-      ? tp('ss.origin_agora_by', { id: s.origin.action_id, par: s.origin.requester })
-      : tp('ss.origin_agora', { id: s.origin.action_id }))
-    : tp('ss.origin_external_tip');
+  if (!s.origin || !s.origin.agora) return tp('ss.origin_external_tip');
+  // The sessions view carries no action id (origin is {agora} only): never print "undefined".
+  if (s.origin.action_id == null) return tp('ss.origin_launched_tip');
+  return s.origin.requester
+    ? tp('ss.origin_agora_by', { id: s.origin.action_id, par: s.origin.requester })
+    : tp('ss.origin_agora', { id: s.origin.action_id });
 }
 
 export function nameTitle(s) {

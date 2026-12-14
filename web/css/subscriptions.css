@@ -319,6 +319,8 @@
 }
 #view-abonnements .sp-card-gauge.is-moyen .sp-cg-bar i { background: var(--warn); }
 #view-abonnements .sp-card-gauge.is-haut .sp-cg-bar i { background: var(--bad); }
+#view-abonnements .sp-card-gauge.is-inconnue .sp-cg-val { color: var(--muted); }
+#view-abonnements .sp-card-gauge.is-inconnue .sp-cg-bar i { background: var(--faint); }
 #view-abonnements .sp-card-gauge.is-activity .sp-cg-bar i { background: var(--chart-2); }
 #view-abonnements .sp-card-unm {
   padding: 6px 10px;

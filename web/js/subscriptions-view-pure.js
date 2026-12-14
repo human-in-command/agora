@@ -144,18 +144,19 @@ export function accountPlanSubtitle(c) {
   const tier = providerBillingTier([c]);
   const plan = String(c.plan || '').trim();
   const planIsFreeWord = /^(?:free|gratuit|trial|essai)$/i.test(plan);
+  const planIsGenericWord = /^(?:abonnement|abonnements|subscription|subscriptions)$/i.test(plan);
   if (local) return tp('abonnements.type_local');
   if (tier === 'free' && unmeasured) return tp('abonnements.unmeasured_free_plan');
   if (tier === 'free') return c.type === 'api' ? `${tp('abonnements.tier_free')} · API` : tp('abonnements.tier_free');
-  if (plan && !planIsFreeWord) return plan;
-  return c.type === 'api' ? 'API' : tp('machines.subscription');
+  if (plan && !planIsFreeWord && !planIsGenericWord) return plan.charAt(0).toUpperCase() + plan.slice(1);
+  return c.type === 'api' ? 'API' : tp('abonnements.tier_paid');
 }
 
 /**
  * Extracts the primary quota window and secondary pools of an account. Only the primary
  * window drives the resting card's gauge and tone — secondary pools never tint the card.
  */
-export function accountPrimaryQuota(c) {
+export function accountPrimaryQuota(c, nowMs = Date.now()) {
   const quotas = (c && Array.isArray(c.quotas)) ? c.quotas : [];
   if (!quotas.length) {
     return { primary: null, primaryGroup: null, secondaryPools: [], secondaryCount: 0, pct: null, tier: 'inconnue' };
@@ -164,7 +165,9 @@ export function accountPrimaryQuota(c) {
   const part = partitionProviderQuotas(groups, c.primary_scope ?? null);
   const primary = part.longWindow || quotas[0];
   const pct = primary && primary.unit !== 'amount' ? quotaPercent(primary) : null;
-  const tier = pct == null ? 'inconnue' : quotaLevelTier(pct);
+  // A window whose reset has passed is not a full account: neutral tone, never red.
+  const past = !!(primary && primary.resets_at && Number.isFinite(Date.parse(primary.resets_at)) && Date.parse(primary.resets_at) <= nowMs);
+  const tier = past || pct == null ? 'inconnue' : quotaLevelTier(pct);
   return {
     primary,
     primaryGroup: part.primaryGroup,
@@ -263,11 +266,12 @@ export function usageSparklineModel(c, view) {
     const active = tokens > 0 || sessions > 0 || requests > 0;
     const series = Array.isArray(u7.daily) && u7.daily.length >= 2 ? u7.daily : null;
     const paths = series ? sparklinePaths(series) : null;
+    const tokText = tokens > 0 ? compactTokens(tokens) : '0 tok';
     const summary = !active
       ? tp('abonnements.usage_7d_idle')
       : sessions > 0
-        ? tp('abonnements.usage_7d_summary', { tokens: compactTokens(tokens), sessions: formatInteger(sessions) })
-        : `${compactTokens(tokens)} · ${formatInteger(requests)} req`;
+        ? tp('abonnements.usage_7d_summary', { tokens: tokText, sessions: formatInteger(sessions) })
+        : `${tokText} · ${formatInteger(requests)} req`;
     return {
       label: tp('abonnements.usage_7d_label'),
       summary,

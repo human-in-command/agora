@@ -87,7 +87,7 @@ export function sessionAnomalies(s) {
     out.push({ kind: 'zero_msg', code: 'zero_msg', requests: reqs, tokens: toks });
   }
   const ctx = Number(s.context_used) || 0;
-  if (ctx >= HIGH_CONTEXT_THRESHOLD) {
+  if (ctx >= HIGH_CONTEXT_THRESHOLD && s.context_nature !== 'cumulative') {
     out.push({ kind: 'high_ctx', code: 'high_ctx', contextUsed: ctx });
   }
   const rew = cacheRewriteSignal(s);
@@ -138,7 +138,7 @@ export function formatMetricValue(val, metric = 'quota', lang) {
     case 'quota': {
       if (n <= 0) return '0 %';
       // Shares summed across several quota windows read as windows, not as a percent over 100.
-      if (n > 100) return translate(l, 'usage.quota_windows', { n: formatDecimal(n / 100, 1, l) });
+      if (n > 100) { const w = Math.round((n / 100) * 10) / 10; return translate(l, w === 1 ? 'usage.quota_window_one' : 'usage.quota_window_many', { n: formatDecimal(w, 1, l) }); }
       const dec = n >= 10 ? 0 : (n >= 1 ? 1 : 2);
       return formatPercent(n, dec, l);
     }

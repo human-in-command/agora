@@ -28,6 +28,7 @@ type UsageSessionRow struct {
 	EndedAt         *time.Time
 	ContextUsed     *int
 	ContextMax      *int
+	ContextNature   *string
 	InTok           int64
 	OutTok          int64
 	CRTok           int64

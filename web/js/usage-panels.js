@@ -236,7 +236,7 @@ export function renderInvestigationKpis({ kpis, hasAnomalyFilter, onFilterAnomal
       h('div', { class: 'co-kpi-main' },
         h('b', { class: 'co-kpi-num', text: formatInteger(rc.requests) }),
         h('span', { class: 'co-kpi-aside' },
-          rc.price.jetonsPrices ? `≈ ${fmtUsd(rc.price.usd)} API` : tr('usage.unpriced'),
+          rc.price.jetonsPrices ? `≈ ${fmtUsd(rc.price.usd)} API ` : tr('usage.unpriced'),
           partialBadge(rc.price))),
       h('div', { class: 'co-kpi-sub', text: tp('usage.kpi_req_sub', { sessions: tn('ss.n_sessions', rc.sessions), avg: avgReq }) })),
 

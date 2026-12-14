@@ -81,7 +81,7 @@
 #view-sessions .ss-s-h { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 #view-sessions .ss-s-h .ss-name { flex: 1; min-width: 0; font-weight: 650; font-size: 13.5px; line-height: 1.3;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-#view-sessions .ss-s-t small { font-size: 12px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#view-sessions .ss-s-t small { font-size: 12px; color: var(--faint); white-space: normal; overflow-wrap: anywhere; }
 #view-sessions .ss-s-t small a { color: inherit; text-decoration: none; }
 #view-sessions .ss-s-t small a:hover { color: var(--text); text-decoration: underline; }
 #view-sessions .ss-cause { display: inline-block; font-weight: 550; color: var(--muted); }
@@ -191,7 +191,7 @@
 #view-sessions .ss-who-t { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 #view-sessions .ss-who-t .ss-name { font-weight: 600; font-size: 14.5px; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical;
   -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-#view-sessions .ss-who-t small { font-size: 12.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#view-sessions .ss-who-t small { font-size: 12.5px; color: var(--faint); white-space: normal; overflow-wrap: anywhere; }
 #view-sessions .ss-who-t .ss-presence { color: var(--muted); }
 /* blocked delivery, the reason in plain words. */
 #view-sessions .ss-who-t .ss-blocked { color: var(--warn); white-space: normal; overflow-wrap: anywhere; }
