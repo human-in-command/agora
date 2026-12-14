@@ -240,6 +240,33 @@ func (f *fakeUIRepo) UpsertInventoryChoice(context.Context, int64, string, strin
 func (f *fakeUIRepo) SetIgnoredRepository(context.Context, int64, string, bool, time.Time, string) error {
 	return nil
 }
+func (f *fakeUIRepo) ListOpenThreadPermissions(context.Context, int64, int64, time.Time) ([]ports.ThreadPermissionRow, error) {
+	return nil, nil
+}
+func (f *fakeUIRepo) ListOpenThreadSessionIDs(context.Context, int64) (map[int64]struct{}, error) {
+	return nil, nil
+}
+func (f *fakeUIRepo) EnsureReconnectTable(context.Context) error {
+	return nil
+}
+func (f *fakeUIRepo) OwnedActiveMachineExists(context.Context, int64, int64) (bool, error) {
+	return false, nil
+}
+func (f *fakeUIRepo) CreateReconnectStream(context.Context, ports.CreateReconnectStreamParams) error {
+	return nil
+}
+func (f *fakeUIRepo) GetReconnectStream(context.Context, string, int64) (ports.ReconnectStreamView, error) {
+	return ports.ReconnectStreamView{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) GetSessionForCompact(context.Context, int64) (ports.CompactSessionRow, error) {
+	return ports.CompactSessionRow{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) FindOpenCompactAction(context.Context, int64) (*ports.CompactActionRow, error) {
+	return nil, nil
+}
+func (f *fakeUIRepo) CreateCompactAction(context.Context, ports.CreateCompactActionParams) (int64, error) {
+	return 0, nil
+}
 
 type memEventBus struct {
 	mu   sync.Mutex

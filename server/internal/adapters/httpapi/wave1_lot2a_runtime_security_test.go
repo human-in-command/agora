@@ -135,6 +135,7 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 	gwRepo := postgres.NewGatewayRepo(pool)
 	msgRepo := postgres.NewMessagingRepo(pool)
 	orchRepo := postgres.NewOrchestrationRepo(pool)
+	uiRepo := postgres.NewUIRepo(pool)
 	eph := postgres.NewEphemeralStore(pool, clk)
 
 	authSvc := app.NewAuthService(tx, authRepo, machRepo, sessRepo, gwRepo, clk)
@@ -144,6 +145,7 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 	msgSvc := app.NewMessagingService(tx, msgRepo, authRepo, bus, clk)
 	orchSvc := app.NewOrchestrationService(tx, orchRepo, machRepo, sessRepo, msgSvc, bus, clk)
 	orchSvc.SetEphemeralStore(eph)
+	uiSvc := app.NewUIService(uiRepo, clk, "test-lot2a")
 
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	handler := httpapi.NewRouter(httpapi.Dependencies{
@@ -157,6 +159,7 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 		Sessions:      sessSvc,
 		Messaging:     msgSvc,
 		Orchestration: orchSvc,
+		UI:            uiSvc,
 		EventBus:      bus,
 	})
 
