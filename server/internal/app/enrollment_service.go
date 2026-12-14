@@ -284,25 +284,23 @@ func (s *EnrollmentService) ApproveEnrollmentWithOptions(ctx context.Context, ac
 						"Approve under a different machine name or deny the request.",
 					)
 				}
-				if approvalRepo, ok := s.machines.(ports.EnrollmentApprovalRepository); ok {
-					back, lErr := approvalRepo.LockMachineReturn(txCtx, existing.ID)
-					if lErr != nil {
-						return lErr
-					}
-					if refusal := back.Check(now); refusal != nil {
-						return refusal
-					}
-					hasActive, aErr := approvalRepo.HasActiveMachineToken(txCtx, existing.ID)
-					if aErr != nil {
-						return aErr
-					}
-					if hasActive && !opts.Replace {
-						return domain.Conflict(
-							apiv3.CodeMachineActive,
-							fmt.Sprintf("Machine %q already has an active token.", targetMachine),
-							"Approve with replace=true to revoke the current token on delivery, or choose another machine name.",
-						)
-					}
+				back, lErr := s.machines.LockMachineReturn(txCtx, existing.ID)
+				if lErr != nil {
+					return lErr
+				}
+				if refusal := back.Check(now); refusal != nil {
+					return refusal
+				}
+				hasActive, aErr := s.machines.HasActiveMachineToken(txCtx, existing.ID)
+				if aErr != nil {
+					return aErr
+				}
+				if hasActive && !opts.Replace {
+					return domain.Conflict(
+						apiv3.CodeMachineActive,
+						fmt.Sprintf("Machine %q already has an active token.", targetMachine),
+						"Approve with replace=true to revoke the current token on delivery, or choose another machine name.",
+					)
 				}
 			} else if !errors.Is(mErr, domain.ErrNotFound) {
 				return mErr
@@ -313,11 +311,7 @@ func (s *EnrollmentService) ApproveEnrollmentWithOptions(ctx context.Context, ac
 		if decidedBy == "" {
 			decidedBy = actor.Handle()
 		}
-		if approvalRepo, ok := s.machines.(ports.EnrollmentApprovalRepository); ok {
-			updated, err = approvalRepo.ApproveEnrollmentWithOptions(txCtx, enr.ID, actor.UserID, targetMachine, opts.Replace, decidedBy, now)
-		} else {
-			updated, err = s.machines.ApproveEnrollment(txCtx, enr.ID, actor.UserID, decidedBy, now)
-		}
+		updated, err = s.machines.ApproveEnrollmentWithOptions(txCtx, enr.ID, actor.UserID, targetMachine, opts.Replace, decidedBy, now)
 		if errors.Is(err, domain.ErrNotFound) {
 			return domain.Conflict(
 				apiv3.CodeAlreadyDecided,
@@ -478,29 +472,25 @@ func (s *EnrollmentService) ExchangeToken(ctx context.Context, deviceCode string
 					"Start a new enrollment with a distinct machine name.",
 				)
 			}
-			approvalRepo, hasApprovalRepo := s.machines.(ports.EnrollmentApprovalRepository)
-			hasActive := true
-			if hasApprovalRepo {
-				back, err := approvalRepo.LockMachineReturn(txCtx, machine.ID)
-				if err != nil {
+			back, err := s.machines.LockMachineReturn(txCtx, machine.ID)
+			if err != nil {
+				return err
+			}
+			var granted time.Time
+			if enr.DecidedAt != nil {
+				granted = *enr.DecidedAt
+			}
+			if refusal := back.Check(granted); refusal != nil {
+				return refusal
+			}
+			if back.RetiredAt != nil {
+				if err := s.machines.BringMachineBack(txCtx, machine.ID, now); err != nil {
 					return err
 				}
-				var granted time.Time
-				if enr.DecidedAt != nil {
-					granted = *enr.DecidedAt
-				}
-				if refusal := back.Check(granted); refusal != nil {
-					return refusal
-				}
-				if back.RetiredAt != nil {
-					if err := approvalRepo.BringMachineBack(txCtx, machine.ID, now); err != nil {
-						return err
-					}
-				}
-				hasActive, err = approvalRepo.HasActiveMachineToken(txCtx, machine.ID)
-				if err != nil {
-					return err
-				}
+			}
+			hasActive, err := s.machines.HasActiveMachineToken(txCtx, machine.ID)
+			if err != nil {
+				return err
 			}
 			if hasActive {
 				if !enr.ReplaceActive {
@@ -514,10 +504,8 @@ func (s *EnrollmentService) ExchangeToken(ctx context.Context, deviceCode string
 				if err := s.machines.RevokeActiveMachineTokens(txCtx, machine.ID, enr.DecidedBy, "replaced", now); err != nil {
 					return err
 				}
-				if hasApprovalRepo {
-					if _, err := approvalRepo.EndMachineSessions(txCtx, machine.ID, "token_revoked", now); err != nil {
-						return err
-					}
+				if _, err := s.machines.EndMachineSessions(txCtx, machine.ID, "token_revoked", now); err != nil {
+					return err
 				}
 			}
 		}

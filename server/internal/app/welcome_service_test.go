@@ -81,6 +81,12 @@ func (m *welcomeMockSessionRepo) GetWelcomeRepositoryInput(context.Context, int6
 func (m *welcomeMockSessionRepo) ListSharedExternalThreads(context.Context, int64, int64, int64, time.Time) ([]int64, error) {
 	return m.sharedThreads, nil
 }
+func (m *welcomeMockSessionRepo) LoadThreadZDR(context.Context, int64, ports.ThreadZDRScope) (*domain.ThreadZDR, error) {
+	return nil, nil
+}
+func (m *welcomeMockSessionRepo) ClaimAgentNews(context.Context, int64, int) (int, bool, error) {
+	return 0, false, nil
+}
 
 func TestWelcomeServiceFullAssembly(t *testing.T) {
 	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)

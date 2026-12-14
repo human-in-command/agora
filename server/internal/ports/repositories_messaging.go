@@ -10,6 +10,8 @@ import (
 // MessagingRepository manages durable threads, participants, messages,
 // requests, reactions, wakeups, decisions, breadcrumbs, and read receipts.
 type MessagingRepository interface {
+	ThreadZDRRepository
+
 	// Identity and multi-org scope resolution.
 	ListUserTeamIDs(ctx context.Context, userID int64) ([]int64, error)
 	IsTeamMember(ctx context.Context, teamID, userID int64) (bool, error)

@@ -39,14 +39,12 @@ func NewUIService(repo ports.UIRepository, clk ports.Clock, version string) *UIS
 	}
 }
 
-// TeamContexts exposes the team context tag repository when the underlying UI
-// repository implements ports.TeamContextRepository.
+// TeamContexts exposes the team context tag repository of the underlying UI repository.
 func (s *UIService) TeamContexts() ports.TeamContextRepository {
 	if s == nil {
 		return nil
 	}
-	tc, _ := s.repo.(ports.TeamContextRepository)
-	return tc
+	return s.repo
 }
 
 // UIOverviewResult bundles aggregate overview counters with server timestamp metadata.
@@ -206,21 +204,21 @@ func (s *UIService) SelfDoc() UISelfDoc {
 			"orchestration":      true,
 		},
 		Routes: map[string]string{
-			"health":          "GET /api/v3/health",
-			"selfdoc":         "GET /api/v3/selfdoc",
-			"capabilities":    "GET /api/v3/capabilities",
-			"ui_me":           "GET /api/v3/ui/me",
-			"ui_for_you":      "GET /api/v3/ui/for-you",
-			"ui_overview":     "GET /api/v3/ui/overview",
-			"ui_network":      "GET /api/v3/ui/network",
-			"ui_activity":     "GET /api/v3/ui/activity",
-			"ui_selfdoc":      "GET /api/v3/ui/selfdoc",
-			"ui_events":       "GET /api/v3/ui/events",
-			"threads":         "GET /api/v3/threads",
-			"sessions":        "GET /api/v3/sessions",
-			"machines":        "GET /api/v3/machines",
-			"projects":        "GET /api/v3/projects",
-			"connector_wait":  "POST /api/v3/connector/wait",
+			"health":         "GET /api/v3/health",
+			"selfdoc":        "GET /api/v3/selfdoc",
+			"capabilities":   "GET /api/v3/capabilities",
+			"ui_me":          "GET /api/v3/ui/me",
+			"ui_for_you":     "GET /api/v3/ui/for-you",
+			"ui_overview":    "GET /api/v3/ui/overview",
+			"ui_network":     "GET /api/v3/ui/network",
+			"ui_activity":    "GET /api/v3/ui/activity",
+			"ui_selfdoc":     "GET /api/v3/ui/selfdoc",
+			"ui_events":      "GET /api/v3/ui/events",
+			"threads":        "GET /api/v3/threads",
+			"sessions":       "GET /api/v3/sessions",
+			"machines":       "GET /api/v3/machines",
+			"projects":       "GET /api/v3/projects",
+			"connector_wait": "POST /api/v3/connector/wait",
 		},
 	}
 }

@@ -10,19 +10,15 @@ import (
 // RunThreadZDRTick writes in each thread the lines of domain/thread_zdr.go that are due:
 // a session arrived, or the owner set a mark.
 func (s *WorkerService) RunThreadZDRTick(ctx context.Context) (int, error) {
-	repo, ok := s.repo.(ports.ThreadZDRNoticeRepository)
-	if !ok {
-		return 0, nil
-	}
 	now := s.clock.Now().UTC()
 	var events []pendingThreadEvent
 	acquired, err := s.withTickLock(ctx, "thread_zdr", lockKeyThreadZDR, func(lockCtx context.Context) error {
-		owners, err := repo.ListClientZDROwners(lockCtx)
+		owners, err := s.repo.ListClientZDROwners(lockCtx)
 		if err != nil {
 			return err
 		}
 		for _, owner := range owners {
-			posted, err := s.postThreadZDRNotices(lockCtx, repo, owner)
+			posted, err := s.postThreadZDRNotices(lockCtx, owner)
 			events = append(events, posted...)
 			if err != nil {
 				return err
@@ -36,8 +32,8 @@ func (s *WorkerService) RunThreadZDRTick(ctx context.Context) (int, error) {
 	return len(events), err
 }
 
-func (s *WorkerService) postThreadZDRNotices(ctx context.Context, repo ports.ThreadZDRNoticeRepository, ownerUserID int64) ([]pendingThreadEvent, error) {
-	state, err := repo.LoadThreadZDR(ctx, ownerUserID, ports.ThreadZDRScope{})
+func (s *WorkerService) postThreadZDRNotices(ctx context.Context, ownerUserID int64) ([]pendingThreadEvent, error) {
+	state, err := s.repo.LoadThreadZDR(ctx, ownerUserID, ports.ThreadZDRScope{})
 	if err != nil || state == nil {
 		return nil, err
 	}
@@ -49,7 +45,7 @@ func (s *WorkerService) postThreadZDRNotices(ctx context.Context, repo ports.Thr
 	for _, n := range notices {
 		threadIDs = append(threadIDs, n.ThreadID)
 	}
-	written, err := repo.ListThreadZDRNotices(ctx, threadIDs)
+	written, err := s.repo.ListThreadZDRNotices(ctx, threadIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -88,11 +84,10 @@ func (s *WorkerService) postThreadZDRNotices(ctx context.Context, repo ports.Thr
 // launchThreadWarning warns whoever launches a session into a thread where a client's
 // project meets a subscription that is not ZDR.
 func (s *OrchestrationService) launchThreadWarning(ctx context.Context, ownerUserID int64, launched domain.ThreadSession) (string, error) {
-	repo, ok := s.repo.(ports.ThreadZDRRepository)
-	if !ok || launched.ThreadID <= 0 {
+	if launched.ThreadID <= 0 {
 		return "", nil
 	}
-	state, err := repo.LoadThreadZDR(ctx, ownerUserID, ports.ThreadZDRScope{ThreadID: launched.ThreadID})
+	state, err := s.repo.LoadThreadZDR(ctx, ownerUserID, ports.ThreadZDRScope{ThreadID: launched.ThreadID})
 	if err != nil || state == nil || len(state.Sessions) == 0 {
 		return "", err
 	}
@@ -103,11 +98,10 @@ func (s *OrchestrationService) launchThreadWarning(ctx context.Context, ownerUse
 // inviteThreadWarning is launchThreadWarning for an invitation, already accepted: a read
 // that fails loses the warning, not the line the thread will get.
 func (s *MessagingService) inviteThreadWarning(ctx context.Context, actor domain.Actor, thread domain.Thread, invited domain.ThreadParticipant, history bool) string {
-	repo, ok := s.repo.(ports.ThreadZDRRepository)
-	if !ok || thread.OwnerUserID == nil || *thread.OwnerUserID != actor.UserID {
+	if thread.OwnerUserID == nil || *thread.OwnerUserID != actor.UserID {
 		return ""
 	}
-	state, err := repo.LoadThreadZDR(ctx, *thread.OwnerUserID, ports.ThreadZDRScope{ThreadID: thread.ID})
+	state, err := s.repo.LoadThreadZDR(ctx, *thread.OwnerUserID, ports.ThreadZDRScope{ThreadID: thread.ID})
 	if err != nil || state == nil {
 		if err != nil && s.logger != nil {
 			s.logger.Warn("thread ZDR warning not read", "thread_id", thread.ID, "error", err.Error())
@@ -121,13 +115,12 @@ func (s *MessagingService) inviteThreadWarning(ctx context.Context, actor domain
 
 // clientZDRThreads lists the threads of a session where a client's project meets a
 // subscription that is not ZDR.
-func clientZDRThreads(ctx context.Context, sessions any, ownerUserID, sessionID int64) ([]int64, error) {
+func clientZDRThreads(ctx context.Context, sessions ports.SessionRepository, ownerUserID, sessionID int64) ([]int64, error) {
 	out := []int64{}
-	repo, ok := sessions.(ports.ThreadZDRRepository)
-	if !ok || ownerUserID <= 0 {
+	if ownerUserID <= 0 {
 		return out, nil
 	}
-	state, err := repo.LoadThreadZDR(ctx, ownerUserID, ports.ThreadZDRScope{SessionID: sessionID})
+	state, err := sessions.LoadThreadZDR(ctx, ownerUserID, ports.ThreadZDRScope{SessionID: sessionID})
 	if err != nil || state == nil {
 		return out, err
 	}

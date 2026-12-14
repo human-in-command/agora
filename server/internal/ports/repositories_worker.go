@@ -276,6 +276,8 @@ type WorkerActiveSession struct {
 // WorkerRepository defines all durable PostgreSQL operations required by the
 // background worker loops and periodic sweeper.
 type WorkerRepository interface {
+	ThreadZDRNoticeRepository
+
 	// Multi-instance coordination using PostgreSQL advisory locks.
 	// Acquires a session-scoped advisory lock on a dedicated pooled connection,
 	// runs fn, and guarantees unlock on return. Returns acquired=false when

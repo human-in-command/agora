@@ -10,6 +10,7 @@ import (
 // AuthRepository manages durable user accounts, organizations, authentication
 // factors, and web interface sessions.
 type AuthRepository interface {
+	EmailAuthRepository
 	CountUsers(ctx context.Context) (int64, error)
 	CreateUser(ctx context.Context, u domain.User) (domain.User, error)
 	GetUserByID(ctx context.Context, id int64) (domain.User, error)
@@ -58,6 +59,8 @@ type MachineLifecycleRepository interface {
 
 // MachineRepository manages machines, device-flow enrollments, and machine tokens.
 type MachineRepository interface {
+	MachineTokenOverlapChecker
+	EnrollmentApprovalRepository
 	GetMachineByTokenHash(ctx context.Context, tokenHash string) (domain.Machine, domain.MachineToken, domain.User, error)
 	TouchMachineToken(ctx context.Context, tokenID int64, ip string, now time.Time) error
 	GetMachineByOwnerAndName(ctx context.Context, ownerUserID int64, name string) (domain.Machine, error)
@@ -78,6 +81,9 @@ type MachineRepository interface {
 
 // SessionRepository manages agents and active sessions.
 type SessionRepository interface {
+	AgentNewsRepository
+	WelcomeRepository
+	ThreadZDRRepository
 	GetOrCreateAgent(ctx context.Context, machineID int64, agentType, name, repo string, now time.Time) (domain.Agent, error)
 	CreateSession(ctx context.Context, s domain.Session) (domain.Session, error)
 	GetSessionByID(ctx context.Context, id int64) (domain.SessionDetail, error)
