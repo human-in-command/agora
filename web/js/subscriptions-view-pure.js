@@ -12,7 +12,7 @@
 import { tn, tp } from './i18n-pure.js';
 import { formatInteger } from './formats-pure.js';
 import { accountArbitrationMode, isLocalAccount, quotaLevelTier } from './account-quota-pure.js';
-import { quotaUnmeasured } from './machines-pure.js';
+import { machineReadFailed, quotaUnmeasured } from './machines-pure.js';
 import { groupByScope, localizeCause, quotaPercent, scopeLabel } from './plan-metering-core-pure.js';
 import {
   accountLiveUsage,
@@ -197,7 +197,7 @@ export function accountHealthBadges(c, nowMs = Date.now(), primaryInfo = null) {
   const local = isLocalAccount(c);
   const unmeasured = quotaUnmeasured(c);
   const readable = c.quota_readable && c.quota_readable.state === 'yes';
-  const failedMachine = (c.machines || []).find((m) => m && (m.error_code || m.error));
+  const failedMachine = (c.machines || []).find(machineReadFailed);
   if (!local && !unmeasured && !readable) {
     const reason = (c.quota_readable && localizeCause(c.quota_readable.code || (c.quota_readable.reason ? 'read_failed' : null)))
       || tp('machines.reason_unknown');
