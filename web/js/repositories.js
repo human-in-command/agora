@@ -307,20 +307,20 @@ async function setContextTags(repo, clickedKey) {
   render();
 }
 
-// The small space pills (+ "All") and "Client ZDR" switches of a card, in its body:
-// a dashed "+ Space" adds it, a plain "✓ Space" removes it. The header shows the result.
-// The sheet of the project (onSheet) adds "No supervised subscription".
+// The controls of a project card or its sheet, in one row: the space pills (+ "All"),
+// then its compliance marks ("Client ZDR", plus "No supervised subscription" on the sheet).
+// Two aria groups on purpose: spaces read as spaces, compliance as compliance.
 function renderContextTags(repo, onSheet = false) {
-  return h('span', { class: 'rp-ctx-tags', role: 'group', 'aria-label': contextLabels().tag_group },
+  const spaceGroup = h('span', { class: 'rp-ctx-tags', role: 'group', 'aria-label': contextLabels().tag_group },
     ...spacePills(repo.spaces, repo.all_spaces, spacesList).map((p) => h('button', {
       class: 'rp-ctx-pill' + (p.on ? ' on' : ''), type: 'button', 'aria-pressed': p.on ? 'true' : 'false',
       'data-space-key': p.key,
       onclick: (ev) => { ev.stopPropagation(); setContextTags(repo, p.key); },
       onkeydown: (ev) => ev.stopPropagation(),
-    }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: p.on ? '✓' : '+' }), p.label)),
-    renderClientZdrSwitch(repo),
-    // Too long for a card.
-    onSheet ? renderMarkSwitch(repo, 'no_supervised') : null);
+    }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: p.on ? '✓' : '+' }), p.label)));
+  const policy = [renderClientZdrSwitch(repo), onSheet ? renderMarkSwitch(repo, 'no_supervised') : null].filter(Boolean);
+  const policyGroup = policy.length ? h('span', { class: 'rp-policy-tags', role: 'group', 'aria-label': tp('repos.zdr_badge') }, ...policy) : null;
+  return h('span', { class: 'rp-card-controls' }, spaceGroup, policyGroup);
 }
 
 // One click on "Client ZDR" or "No supervised subscription" turns that mark of the project
@@ -344,11 +344,11 @@ async function setProjectMark(repo, field) {
 function renderMarkSwitch(repo, field) {
   const on = repo[field] === true;
   return h('button', {
-    class: 'rp-ctx-pill' + (on ? ' on' : ''), type: 'button', 'aria-pressed': on ? 'true' : 'false',
+    class: 'rp-policy-pill' + (on ? ' on' : ''), type: 'button', 'aria-pressed': on ? 'true' : 'false',
     title: tp(`repos.${field}_tip`),
     onclick: (ev) => { ev.stopPropagation(); setProjectMark(repo, field); },
     onkeydown: (ev) => ev.stopPropagation(),
-  }, h('span', { class: 'rp-ctx-check', 'aria-hidden': 'true', text: on ? '✓' : '+' }), tp(`repos.${field}`));
+  }, h('span', { class: 'rp-policy-check', 'aria-hidden': 'true', text: on ? '✓' : '+' }), tp(`repos.${field}`));
 }
 
 // Not offered on a project that is only personal: it has no client.
@@ -358,8 +358,8 @@ function renderClientZdrSwitch(repo) {
   return renderMarkSwitch(repo, 'client_zdr');
 }
 
-// The read-only space label of a card header (All, or resolved space labels), styled like ZDR;
-// nothing when the project carries no space.
+// The read-only space label of a card header (All, or resolved space labels), in the
+// accent tint (ZDR marks carry the warn tint); nothing when the project carries no space.
 function renderContextLabel(repo) {
   const text = projectSpaceLabel(repo && repo.spaces, repo && repo.all_spaces, spacesList);
   return text ? h('span', { class: 'rp-pill rp-ctx-label', title: contextLabels().tag_group, text }) : null;

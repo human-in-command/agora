@@ -99,10 +99,7 @@
   gap: 10px;
 }
 
-.rp-sort-hint {
-  font-size: 0.78rem;
-  color: var(--faint);
-}
+.rp-sort-hint { font-size: 0.78rem; color: var(--faint); }
 
 .rp-catalog-body {
   display: flex;
@@ -117,9 +114,7 @@
   align-items: stretch;
 }
 
-.rp-grid-empty {
-  grid-column: 1 / -1;
-}
+.rp-grid-empty { grid-column: 1 / -1; }
 
 .rp-project-card {
   min-width: 0;
@@ -146,13 +141,9 @@
   background: rgba(var(--accent-rgb), 0.1);
 }
 
-.rp-card-live {
-  border-color: rgba(var(--live-rgb), 0.5);
-}
+.rp-card-live { border-color: rgba(var(--live-rgb), 0.5); }
 
-.rp-card-active {
-  border-color: rgba(var(--accent-rgb), 0.35);
-}
+.rp-card-active { border-color: rgba(var(--accent-rgb), 0.35); }
 
 /* Card header: the short name over the whole width (one line), then the badges on their
    own wrapping row, so they never squeeze the name. */
@@ -208,9 +199,9 @@
   color: var(--muted);
 }
 
-.rp-card-meta .rp-ctx-tags {
-  flex: none;
-}
+.rp-card-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rp-card-meta .rp-card-controls { flex: none; margin-left: auto; }
+.rp-card-controls .rp-ctx-tags { margin-left: 0; }
 
 .rp-card-footer {
   display: flex;
@@ -253,12 +244,34 @@
   border-color: var(--line);
 }
 
-/* The context label shares ZDR's look, in the text face. */
+/* The context label keeps the text face, ZDR the mono face — but the tints split:
+   spaces in the accent tint, ZDR/compliance in the warn tint. */
 .rp-ctx-label {
   font-family: var(--sans);
   font-size: 0.72rem;
   letter-spacing: 0;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+  border-color: rgba(var(--accent-rgb), 0.35);
 }
+
+.rp-zdr-pill {
+  color: var(--warn);
+  background: rgba(var(--warn-rgb), 0.12);
+  border-color: rgba(var(--warn-rgb), 0.35);
+}
+
+/* Card controls: the compliance group (warn tint, mono face) sits behind a discreet
+   vertical separator from the spaces group; its pills never take the accent tint. */
+.rp-policy-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; border-left: 1px solid var(--line); padding-left: 8px; }
+.rp-policy-pill { display: inline-flex; align-items: center; white-space: nowrap; padding: 1px 7px; border: 1px dashed rgba(var(--warn-rgb), 0.5); border-radius: 99px; background: none; font: 11px var(--mono); color: var(--warn); cursor: pointer; }
+.rp-policy-pill:hover { border-color: var(--warn); }
+.rp-policy-pill:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+.rp-policy-pill.on { border-style: solid; border-color: var(--warn); background: rgba(var(--warn-rgb), 0.12); font-weight: 600; }
+.rp-policy-pill .rp-policy-check { margin-right: 3px; }
+.rp-card-controls .rp-ctx-pill { color: var(--accent); border-color: rgba(var(--accent-rgb), 0.45); }
+.rp-card-controls .rp-ctx-pill:hover { color: var(--accent); border-color: var(--accent); }
+.rp-card-controls .rp-ctx-pill.on { color: var(--accent); border-color: var(--accent); background: rgba(var(--accent-rgb), 0.12); }
 
 .rp-host-chip {
   display: inline-flex;
@@ -296,14 +309,9 @@
   background: var(--panel-2);
 }
 
-.rp-host-offline .rp-dot {
-  background: var(--faint);
-}
+.rp-host-offline .rp-dot { background: var(--faint); }
 
-.rp-host-empty {
-  font-size: 0.76rem;
-  color: var(--faint);
-}
+.rp-host-empty { font-size: 0.76rem; color: var(--faint); }
 
 .rp-sheetless-section {
   display: flex;
@@ -424,17 +432,9 @@
   font-size: 0.95rem;
 }
 
-.rp-ver {
-  font-family: var(--mono);
-  font-size: 0.78rem;
-  color: var(--muted);
-}
+.rp-ver { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); }
 
-.rp-item-name {
-  font-family: var(--mono);
-  font-size: 0.78rem;
-  color: var(--faint);
-}
+.rp-item-name { font-family: var(--mono); font-size: 0.78rem; color: var(--faint); }
 
 .rp-item-mission {
   font-size: 0.84rem;
@@ -730,9 +730,7 @@
   grid-template-columns: minmax(140px, 1fr) auto minmax(140px, 1fr) auto;
 }
 
-.rp-arrow {
-  color: var(--muted);
-}
+.rp-arrow { color: var(--muted); }
 
 .rp-btn-sm {
   padding: 4px 8px;
