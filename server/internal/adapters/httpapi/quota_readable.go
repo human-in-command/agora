@@ -42,7 +42,7 @@ func accountMachineToJSON(name string, p, caps map[string]any) map[string]any {
 		"seen_at":    firstNonNil(p, "seen_at", "vu_le"),
 		"error":      firstNonNil(p, "error", "erreur"),
 		"error_code": errCodeVal,
-		"state":      normalizeAccountMachineState(firstString(p, "state", "etat")),
+		"state":      normalizeAccountMachineState(firstMapString(p, "state", "etat")),
 		"attached":   false,
 	}
 }
@@ -65,7 +65,7 @@ func firstNonNil(m map[string]any, keys ...string) any {
 	return nil
 }
 
-func firstString(m map[string]any, keys ...string) string {
+func firstMapString(m map[string]any, keys ...string) string {
 	for _, k := range keys {
 		if s, ok := m[k].(string); ok && s != "" {
 			return s
