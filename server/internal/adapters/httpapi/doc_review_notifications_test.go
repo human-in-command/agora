@@ -532,7 +532,7 @@ func TestDocReviewNotify_MultiThreadNotifiesOriginAuthor(t *testing.T) {
 		t.Fatalf("expected +1 breadcrumb for origin author on validate, got %+v", crumbs)
 	}
 	last = crumbs[len(crumbs)-1]
-	if last.ThreadID != e.threadID || !strings.Contains(last.Line, "finished reading") {
+	if last.ThreadID != e.threadID || !strings.Contains(last.Line, "1 remark") {
 		t.Fatalf("unexpected origin author breadcrumb on validate: %+v", last)
 	}
 	if evs := e.bus.take(); !hasBusEvent(evs, wantMachineCh, "breadcrumb") {
