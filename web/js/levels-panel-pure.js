@@ -93,12 +93,17 @@ function levelNote(level, nameOf, tiers) {
     autre: nameOf(blocked.provider, blocked.tool_account_id ?? blocked.account_id) }) : account;
 }
 
-/** The name of each account served by the view: `provider → name`. */
+/** The name of each account served by the view: `provider → name`, by account id when known. */
 function nameResolver(view, names) {
   const accounts = (view && view.accounts) || [];
   const labels = new Map(accounts.map((a) => [a.provider, a.label]));
   return (provider, id) => {
+    if (id != null && names && names.get(id)) return names.get(id);
     const account = accounts.find((a) => id != null && a.id === id) || accounts.find((a) => a.provider === provider);
+    // Several accounts of one provider: the provider alone is ambiguous, so the canonical
+    // name (provider and label) says which one it is.
+    const shared = account && accounts.filter((a) => a.provider === account.provider).length > 1;
+    if (shared) return canonicalAccountName(account, accounts);
     return names && names.get(provider) || (account ? canonicalAccountName(account, accounts)
       : accountName(provider, labels.get(provider), names));
   };

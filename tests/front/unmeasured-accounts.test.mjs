@@ -221,7 +221,7 @@ test('the ribbon places unmeasured accounts inside their tier/group marks and op
   // An entry without a sheet — unmeasured, or suspended without a window — closes the open
   // sheet of its provider and never opens one: there would be nothing to show.
   assert.match(plans, /const hasSheet = \(item\) => !item\.unmeasured && !item\.bare;/);
-  assert.match(plans, /if \(openProvider && !ordered\.some\(\(m\) => m\.provider === openProvider && hasSheet\(m\)\)\) openProvider = null;/);
+  assert.match(plans, /if \(openProvider && !ordered\.some\(\(m\) => entryKey\(m\) === openProvider && hasSheet\(m\)\)\) openProvider = null;/);
   assert.match(ribbon, /if \(expanded && hasSheet\(item\)\) \{\s*activeAnchor = node;\s*activeItem = item;/);
 });
 

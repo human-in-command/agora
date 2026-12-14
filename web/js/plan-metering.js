@@ -730,7 +730,7 @@ export function bareLocalEntry(cs, name, manualOnlyIds = null) {
  */
 export function bareSuspendedEntry(cs, name) {
   if (!isSuspendedProvider(cs)) return null;
-  return { provider: cs[0].provider, name, suspended: true, bare: true, tokens7d: 0 };
+  return { provider: cs[0].provider, name, suspended: true, bare: true, tokens7d: 0, cs };
 }
 
 /**

@@ -1017,7 +1017,15 @@ function renderRibbon(el, ordered, nowMs) {
     requestAnimationFrame(() => positionPopover(pop, el, activeAnchor));
   }
   if (levelsOpen && levelsBtn) {
-    const pop = renderLevelsPanel(panelLast, new Map(ordered.map((i) => [i.provider, i.name])), () => {
+    // Keyed by provider, and by account id when known, so several accounts of one provider
+    // keep their own ribbon names; a later same-provider entry never overwrites the first.
+    const names = new Map();
+    for (const i of ordered) {
+      if (!names.has(i.provider)) names.set(i.provider, i.name);
+      const id = i.cs && i.cs[0] && i.cs[0].id;
+      if (id != null && !names.has(id)) names.set(id, i.name);
+    }
+    const pop = renderLevelsPanel(panelLast, names, () => {
       levelsOpen = false;
       if (lastDraw) lastDraw();
     }, panelFailed);
