@@ -368,6 +368,27 @@ func (f *fakeUIRepo) GetTeamSummary(context.Context, int64) (ports.UITeamSummary
 func (f *fakeUIRepo) DeleteTeamTx(context.Context, int64, int64, int64, string, time.Time) (ports.DeleteTeamTxResult, error) {
 	return ports.DeleteTeamTxResult{}, nil
 }
+func (f *fakeUIRepo) GetOrgMemberByLogin(context.Context, int64, string) (ports.UIOrgMemberRow, error) {
+	return ports.UIOrgMemberRow{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) GetUserLoginByID(context.Context, int64) (string, error) {
+	return "", nil
+}
+func (f *fakeUIRepo) AddTeamMemberTx(context.Context, int64, int64, int64, string, time.Time) error {
+	return nil
+}
+func (f *fakeUIRepo) RemoveTeamMemberTx(context.Context, ports.RemoveTeamMemberTxParams) ([]int64, error) {
+	return []int64{}, nil
+}
+func (f *fakeUIRepo) OrgDepartureTx(context.Context, ports.OrgDepartureTxParams) ([]int64, error) {
+	return []int64{}, nil
+}
+func (f *fakeUIRepo) GetOrgAccountStateTarget(context.Context, int64, string) (ports.UIOrgAccountStateRow, error) {
+	return ports.UIOrgAccountStateRow{}, domain.ErrNotFound
+}
+func (f *fakeUIRepo) SetOrgAccountStateTx(context.Context, ports.SetOrgAccountStateTxParams) error {
+	return nil
+}
 
 type memEventBus struct {
 	mu   sync.Mutex
