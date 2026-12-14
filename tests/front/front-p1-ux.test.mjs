@@ -183,6 +183,8 @@ test('subscriptions: ribbon order everywhere, one segmented selector, the three 
   assert.match(src, /\/api\/v3\/ui\/tool-accounts\/\$\{c\.id\}\/auto-pick/);
   assert.doesNotMatch(src, /function (suspendButton|manualOnlyButton|autoPickButton)\b/,
     'the three contradictory toggles are replaced by the one selector');
+  const header = src.slice(src.indexOf("h('div', { class: 'cp-t' }"), src.indexOf('quotasView,'));
+  assert.match(header, /arbitrationSelector\(c, manualMsg\)/, 'the selector rides in the card header, right-aligned');
 });
 
 test('the structural line budgets hold', () => {

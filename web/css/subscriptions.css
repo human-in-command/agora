@@ -3,7 +3,7 @@
    selector's place in a card and the suspended state's tint. Every color is a theme token. */
 
 #view-abonnements .sp-arb {
-  margin: 8px 0 2px;
+  margin: 0 0 0 auto;
 }
 
 #view-abonnements .sp-arb .sp-seg button[data-mode="suspended"].on {

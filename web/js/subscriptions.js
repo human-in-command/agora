@@ -189,7 +189,7 @@ function localStatusBlock(c) {
     st.slotsText ? h('span', { class: 'cp-local-slots', 'aria-label': st.slotsAria, text: st.slotsText }) : null);
 }
 
-/** The owner's marks on an account: "ZDR yes / no", "supervised", and the arbitration selector. */
+/** The owner's marks on an account: "ZDR yes / no" and "supervised". */
 function accountMarks(c, msg) {
   const marks = accountMarkToggles(c);
   const button = (m) => {
@@ -209,8 +209,7 @@ function accountMarks(c, msg) {
     h('span', { class: 'cp-mark-group', role: 'group', 'aria-label': marks.zdrTip, title: marks.zdrTip },
       h('span', { class: 'cp-mark-name', text: 'ZDR' }), marks.zdr.map(button)),
     button(marks.supervised),
-    marks.supervised.on ? h('span', { class: 'cp-mark-name', text: tp('abonnements.supervised_note') }) : null,
-    arbitrationSelector(c, msg));
+    marks.supervised.on ? h('span', { class: 'cp-mark-name', text: tp('abonnements.supervised_note') }) : null);
 }
 
 // The levels a card is asked to add a model to, by `(provider, tool)`: kept across redraws.
@@ -409,7 +408,8 @@ function cardAccount(c, all, view) {
         tag(`${c.plan ? `${c.plan} · ` : ''}${typeLabel}`),
         c.billing_tier === 'free' && !local ? tag(tp('abonnements.tier_free'), 'faint') : null,
         c.stable_identifier || local ? null : tag(c.local_to ? tp('machines.account_local_to', { machine: c.local_to }) : 'local', 'faint',
-          tp('machines.account_local_tip')))),
+          tp('machines.account_local_tip'))),
+      arbitrationSelector(c, manualMsg)),
     manualMsg,
     quotasView,
     fillingLine(c, view),
