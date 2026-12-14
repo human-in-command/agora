@@ -7,7 +7,7 @@ package connector
 //
 // Without losing the connection:
 //   - the new token is written to disk like the old one (0600, atomic: temporary file in the same folder then rename) BEFORE being adopted in memory;
-//   - the old token is still valid for a few minutes at Agora's (overlap): a stop between the response and the write does not cut the machine off, and the next request, made with the old token, returns a new token;
+//   - the old token is still valid for a few minutes at Odea's (overlap): a stop between the response and the write does not cut the machine off, and the next request, made with the old token, returns a new token;
 //   - a failure (network, server, disk) keeps the old token, is said in the log, and the request is made again earlier (`RotationRetourS`).
 
 import (
@@ -86,15 +86,15 @@ func (c *Connector) RotationLoop() {
 		case err != nil:
 			waiting = RotationReturn
 			if ok, code := isAgora(err); ok && code != 0 {
-				c.Journal(fmt.Sprintf("token rotation: Agora refused (%s); keeping old token, retrying in %s", err, waiting))
+				c.Journal(fmt.Sprintf("token rotation: Odea refused (%s); keeping old token, retrying in %s", err, waiting))
 			} else if ok {
-				c.Journal(fmt.Sprintf("token rotation: Agora unreachable (%s); keeping old token, retrying in %s", err, waiting))
+				c.Journal(fmt.Sprintf("token rotation: Odea unreachable (%s); keeping old token, retrying in %s", err, waiting))
 			} else {
 				c.Journal(fmt.Sprintf("token rotation: failed (%s); keeping old token, retrying in %s", err, waiting))
 			}
 		case done:
 			waiting = RotationBetween
-			c.Journal("token rotation: new token written (0600) and adopted; old token remains valid for a few minutes on Agora")
+			c.Journal("token rotation: new token written (0600) and adopted; old token remains valid for a few minutes on Odea")
 		default:
 			waiting = RotationBetween
 		}

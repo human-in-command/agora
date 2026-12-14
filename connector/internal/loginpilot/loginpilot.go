@@ -1,7 +1,7 @@
 // Package loginpilote: the login of a tool that shows an address and then
 // polls its server until the end (ZCode, Cursor; "nothing to copy back").
 // The connector runs the tool's login command on the machine, extracts the
-// link from it (https, on a host of the tool), returns it to Agora, then
+// link from it (https, on a host of the tool), returns it to Odea, then
 // waits for the command to exit; the adapter concludes by reading its state
 // again. Nothing else from the output leaves the machine (it can carry the
 // account's e-mail address, paths): neither log nor server.

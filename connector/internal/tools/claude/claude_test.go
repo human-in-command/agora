@@ -74,9 +74,9 @@ func TestPureLaunch(t *testing.T) {
 			t.Errorf("%+v accepté", bad)
 		}
 	}
-	env := LaunchEnv([]string{"PATH=/bin", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=x", "AGORA_SESSION_ID=61", "AGORA_OFF=1",
+	env := LaunchEnv([]string{"PATH=/bin", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=x", "ODEA_SESSION_ID=61", "ODEA_OFF=1",
 		"HOME=/h"}, map[string]string{"X": "y"}, "relais")
-	if strings.Join(env, " ") != "PATH=/bin HOME=/h X=y AGORA_ROLE=relais" {
+	if strings.Join(env, " ") != "PATH=/bin HOME=/h X=y ODEA_ROLE=relais" {
 		t.Errorf("%v", env)
 	}
 	if ReadBgJob("✓ backgrounded · 0665550b · nom") != "0665550b" || ReadBgJob("rien") != "" {
@@ -118,7 +118,7 @@ func TestLaunchEffort(t *testing.T) {
 func TestSettingsRead(t *testing.T) {
 	d := t.TempDir()
 	os.WriteFile(filepath.Join(d, "settings.json"), []byte(`{"hooks": {"PermissionRequest": [{"hooks": [
-		{"command": "autre"}, {"command": "/x/.agora/bin/agora cale claude permission"}]}]}}`), 0o600)
+		{"command": "autre"}, {"command": "/x/.odea/bin/odea cale claude permission"}]}]}}`), 0o600)
 	if !placedHook(d, "PermissionRequest", placedPermissionRe) || placedHook(t.TempDir(), "PermissionRequest", placedPermissionRe) {
 		t.Error("PermissionRequest")
 	}

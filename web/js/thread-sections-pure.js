@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, thread-sections-pure.js:
+ * Odea v2 — the user's interface, thread-sections-pure.js:
  * arranging threads into sections (the user reported that the list did not show the main
  * threads they had to manage). The thread column (thread-list.js) and the list of "For You"
  * (for-you.js) classify with the same function. The thread marks (Pinned, Waiting with a

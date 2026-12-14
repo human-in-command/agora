@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, documents-screen.js: the single layer of a thread's
+ * Odea v2 — the user's interface, documents-screen.js: the single layer of a thread's
  * document (instead of the former full-screen view with filters). Opening a document
  * (Markdown, review deck) or the exchanged files replaces the center, the rail and, on
  * desktop, the list of threads: the layer takes the full width under the menu. On a phone it

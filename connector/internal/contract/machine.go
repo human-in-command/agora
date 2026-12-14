@@ -40,7 +40,7 @@ type Lock interface{ Release() error }
 // (setting and removal, with backup): a single interface, a single
 // implementation per system, in `machine`.
 type Service interface {
-	Path() string                       // where the pointer lives, for `agora etat`
+	Path() string                       // where the pointer lives, for `odea etat`
 	Text(binary string) (string, error) // the declaration (unit, plist, XML…)
 	Install(binary, backups string, relaunch bool) (row string, err error)
 	Remove(backups string) (row string, err error)
@@ -54,7 +54,7 @@ type Service interface {
 // `installation.SetLink`/`RemoveLink`/`VerifyLink`, outside any
 // interface.
 type Pointer interface {
-	Location() string                              // where the pointer lives, for `agora etat`
+	Location() string                              // where the pointer lives, for `odea etat`
 	Install(target string) (row string, err error) // `cible`: the targeted binary
 	Verify(target string) (reason string)          // "": in place
 	Remove(target string) (row string, err error)
@@ -80,7 +80,7 @@ type Machine interface {
 	PointerPath() Pointer
 	// LogHint: where to read the service log, specific to the system
 	// (systemd, launchd, or the log file on Windows) — for the messages
-	// shown to the user (`agora etat`, "connecteur injoignable").
+	// shown to the user (`odea etat`, "connecteur injoignable").
 	LogHint() string
 
 	// The following capabilities replace a hardcoded comparison on the
@@ -113,7 +113,7 @@ type Machine interface {
 
 // DirEntry: a subfolder listed by Browse. ToApprove only makes
 // sense if WithToApprove (an approval judge was given to Browse;
-// otherwise the field is not declared to Agora).
+// otherwise the field is not declared to Odea).
 type DirEntry struct {
 	Name          string
 	Path          string
@@ -127,7 +127,7 @@ type DirEntry struct {
 // Path "": the roots (no current folder); Parent "": none (already at a
 // root, or at the roots). ToApprove only makes sense if WithToApprove (an
 // approval judge was given to Browse AND there is a current folder;
-// otherwise the field is not declared to Agora).
+// otherwise the field is not declared to Odea).
 type Tree struct {
 	Path          string
 	Parent        string

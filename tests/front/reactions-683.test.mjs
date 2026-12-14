@@ -1,4 +1,4 @@
-// Pure unit tests: an agent session reacts too (`agora reagir`). The server names the
+// Pure unit tests: an agent session reacts too (`odea reagir`). The server names the
 // session in `who` (its role, otherwise "repository · code",
 // domain/reactions.nom_reacteur); the interface displays it in "who reacted" like a
 // human, without ever counting it as oneself.

@@ -113,7 +113,7 @@ var (
 	reLaunchFailEN = regexp.MustCompile(`^Spawn #\d+ failed(?:\s+on\s+([^\s:]+))?:\s+(.+?)\.?$`)
 	reLaunchFailFR = regexp.MustCompile(`^Lancement #\d+ échoué(?:\s+sur\s+([^\s:]+))?\s*:\s+(.+?)\.?$`)
 	reEndReqEN     = regexp.MustCompile(`^Termination requested by\s+(.+?)\s+for session\s+(.+?)\s+\(action #`)
-	reEndDoneEN    = regexp.MustCompile(`^Session\s+(.+?)\s+terminated from Agora`)
+	reEndDoneEN    = regexp.MustCompile(`^Session\s+(.+?)\s+terminated from Odea`)
 	reEndFailEN    = regexp.MustCompile(`^Termination of session\s+(.+?)\s+failed:\s+(.+?)\s+\(action #`)
 
 	// Request / question / mandate / wake / block patterns.

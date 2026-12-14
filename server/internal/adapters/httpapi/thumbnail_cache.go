@@ -537,8 +537,8 @@ const (
 	// decoder is available, so the original is returned only when it is small.
 	maxWebPThumbnailBytes int64 = 4 << 20
 
-	maxZipPreviewArchiveBytes int64 = 25 << 20
-	maxZipPreviewEntries            = 10000
+	maxZipPreviewArchiveBytes int64  = 25 << 20
+	maxZipPreviewEntries             = 10000
 	maxZipPreviewUncompressed uint64 = 1 << 30
 )
 

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — usage-panels.js:
+ * Odea v2 — usage-panels.js:
  * Consumption screen visual panels: compact top provider ribbon (`renderProviderRibbon`),
  * 5-card investigation KPI row (`renderInvestigationKpis`), tier comparison panel with
  * monochrome SVG insight (`renderTierComparison`), monochrome SVG icon builder

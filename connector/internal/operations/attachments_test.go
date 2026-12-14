@@ -13,7 +13,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// `agora piece <fil> <n> [--vers <chemin>]`. Neither server nor socket: the
+// `odea piece <fil> <n> [--vers <chemin>]`. Neither server nor socket: the
 // download is an injected function; the file is written in a test folder.
 
 func TestSafeName(t *testing.T) {
@@ -78,7 +78,7 @@ func TestAttachmentInTempDir(t *testing.T) {
 	raw := pyjson.Obj(s.Raw)
 	path := pyjson.Str(raw.Get("chemin"))
 	if filepath.Dir(filepath.Dir(path)) != tmp || filepath.Base(path) != "capture.png" ||
-		!strings.HasPrefix(filepath.Base(filepath.Dir(path)), "agora-piece-") {
+		!strings.HasPrefix(filepath.Base(filepath.Dir(path)), "odea-piece-") {
 		t.Errorf("chemin : %s", path)
 	}
 	b, err := os.ReadFile(path)
@@ -97,7 +97,7 @@ func TestAttachmentInTempDir(t *testing.T) {
 	}
 }
 
-// A ZIP archive is written as is; the advice says Agora does not open it,
+// A ZIP archive is written as is; the advice says Odea does not open it,
 // without talking about an image.
 func TestArchivedAttachment(t *testing.T) {
 	d := t.TempDir()

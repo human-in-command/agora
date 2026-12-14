@@ -28,7 +28,7 @@ func (z *ZCode) inProgressFolder(key string) string {
 	return filepath.Join(z.stateDir, inProgressFolder, state.Safe(key))
 }
 
-// agoraMessages: the unread Agora messages of the box, in order.
+// agoraMessages: the unread Odea messages of the box, in order.
 func agoraMessages(unread string) []string {
 	var out []string
 	for _, f := range files(unread) {

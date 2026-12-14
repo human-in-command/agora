@@ -1,15 +1,15 @@
 // "Reconnect" from the "For You" card. During an outage of a tool that can
 // redo its login (contract.Reconnection), or during a login in progress, the
-// connector waits for Agora (`GET /api/v3/connector/reconnect`, long wait):
+// connector waits for Odea (`GET /api/v3/connector/reconnect`, long wait):
 //
 //   - `request`: it runs the tool's login and returns the link (`POST /api/v3/connector/reconnect/{id}` `{step: link, url, awaiting_code}`);
 //   - `code`: it writes into the login the code pasted by the human;
 //   - the outcome of the login: `{step: done|failed, message}`;
-//   - a flow finished on the Agora side (cancelled, expired) or gone: it abandons the login in progress.
+//   - a flow finished on the Odea side (cancelled, expired) or gone: it abandons the login in progress.
 //
 // The code only goes through memory: never to the log, never to disk.
 // Outside an outage and without a login in progress, nothing is asked of
-// Agora. An older Agora (404, 405): a new try every ConnectionsAgeS.
+// Odea. An older Odea (404, 405): a new try every ConnectionsAgeS.
 package connector
 
 import (
@@ -45,8 +45,8 @@ func (c *Connector) reconnectableTool(name string) contract.Reconnection {
 	return nil
 }
 
-// reportReconnection: a step reported to Agora; a 4xx error says the flow is
-// no longer current (cancelled, expired, Agora restarted).
+// reportReconnection: a step reported to Odea; a 4xx error says the flow is
+// no longer current (cancelled, expired, Odea restarted).
 func (c *Connector) reportReconnection(id string, body *pyjson.Object) error {
 	_, err := c.Call("POST", "/api/v3/connector/reconnect/"+url.PathEscape(id), body, 30*time.Second, 0)
 	return err
@@ -88,7 +88,7 @@ func (c *Connector) ReconnectionLoop() {
 		if err != nil {
 			if missingRoute(err) {
 				if agedAt.IsZero() {
-					c.Journal("reconnect: Agora does not yet support GET /api/v3/connector/reconnect; retrying in " +
+					c.Journal("reconnect: Odea does not yet support GET /api/v3/connector/reconnect; retrying in " +
 						ConnectionsAgeS.String())
 				}
 				agedAt = time.Now()
@@ -101,7 +101,7 @@ func (c *Connector) ReconnectionLoop() {
 		pause, agedAt = time.Second, time.Time{}
 		f := pyjson.Obj(pyjson.Obj(r).Get("flow"))
 		if f == nil {
-			abandon("no longer reconnecting on Agora")
+			abandon("no longer reconnecting on Odea")
 			known = ""
 			continue
 		}
@@ -150,7 +150,7 @@ func (c *Connector) ReconnectionLoop() {
 	}
 }
 
-// startReconnection: the tool's login, its link returned to Agora, and the
+// startReconnection: the tool's login, its link returned to Odea, and the
 // follow-up of its outcome. Nil if nothing is in progress afterwards
 // (failure, refusal).
 func (c *Connector) startReconnection(id, tool string) *loginRunning {

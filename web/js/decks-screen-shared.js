@@ -1,5 +1,5 @@
 /*
- * Agora v2 — decks-screen-shared.js: shared constants, SVG icon helper, page-scoped
+ * Odea v2 — decks-screen-shared.js: shared constants, SVG icon helper, page-scoped
  * draft storage, block naming, and local FileReader helper extracted from decks-screen.js.
  */
 

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, thread.js:
+ * Odea v2 — the user's interface, thread.js:
  * Open-thread screen orchestrator: loading (`loadThread`), anchor jumping (`jumpToMessage`),
  * pinned message stream, thread fingerprints, and all 20 preserved public exports.
  * Preferences/marks, right-rail cards, action panels, composer, and live heartbeat/bubbles
@@ -103,8 +103,8 @@ function syncOpenThreadTags() {
   }
 }
 
-addEventListener('agora:spaces-loaded', syncOpenThreadTags);
-addEventListener('agora:lang', syncOpenThreadTags);
+addEventListener('odea:spaces-loaded', syncOpenThreadTags);
+addEventListener('odea:lang', syncOpenThreadTags);
 
 // -- message stream pinning & anchor jumping ----------------------------------------------
 
@@ -405,7 +405,7 @@ export async function loadThread(id, keep) {
 
 afterAction('fil', () => followThread(true));
 
-addEventListener('agora:masques', (ev) => {
+addEventListener('odea:masques', (ev) => {
   const { tid } = ev.detail || {};
   if (tid && tid === threadId) loadThread(tid, true);
 });

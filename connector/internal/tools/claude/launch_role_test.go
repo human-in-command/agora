@@ -2,9 +2,9 @@ package claude
 
 // A `claude --bg` session is born from a spare of the Claude Code daemon and
 // inherits the daemon's environment, not that of its spawn (measured on CLI
-// 2.1.295: AGORA_ROLE=devops, that of the first spawn, and neither the role nor
-// the AGORA_OFF of the spawn). The role of a conversation spawned by Agora
-// therefore comes from the connector's table, matched by the key; the AGORA_ROLE
+// 2.1.295: ODEA_ROLE=devops, that of the first spawn, and neither the role nor
+// the ODEA_OFF of the spawn). The role of a conversation spawned by Odea
+// therefore comes from the connector's table, matched by the key; the ODEA_ROLE
 // of a session served by the daemon is never its own.
 
 import (
@@ -15,17 +15,17 @@ import (
 )
 
 // The environment of a `claude --bg` carries no role: neither that of the
-// spawn, nor an AGORA_ROLE of the connector or the configuration — a daemon born
+// spawn, nor an ODEA_ROLE of the connector or the configuration — a daemon born
 // from this spawn stays neutral.
 func TestBgLaunchEnvWithoutRole(t *testing.T) {
-	env := BgLaunchEnv([]string{"PATH=/bin", "AGORA_ROLE=devops", "CLAUDECODE=1", "AGORA_OFF=1", "HOME=/h"},
-		map[string]string{"X": "y", "AGORA_ROLE": "conf"})
+	env := BgLaunchEnv([]string{"PATH=/bin", "ODEA_ROLE=devops", "CLAUDECODE=1", "ODEA_OFF=1", "HOME=/h"},
+		map[string]string{"X": "y", "ODEA_ROLE": "conf"})
 	if strings.Join(env, " ") != "PATH=/bin HOME=/h X=y" {
 		t.Errorf("%v", env)
 	}
 	// Negative proof: the spawn outside the daemon (the -p turn) keeps its role in
 	// the environment, as before.
-	if e := LaunchEnv([]string{"PATH=/bin"}, nil, "relais"); strings.Join(e, " ") != "PATH=/bin AGORA_ROLE=relais" {
+	if e := LaunchEnv([]string{"PATH=/bin"}, nil, "relais"); strings.Join(e, " ") != "PATH=/bin ODEA_ROLE=relais" {
 		t.Errorf("%v", e)
 	}
 }
@@ -112,7 +112,7 @@ func ancestryBench(t *testing.T) (*Claude, *ancestryMachine) {
 	return b.c, m
 }
 
-// FixSignal: a conversation spawned by Agora, served by the daemon, takes
+// FixSignal: a conversation spawned by Odea, served by the daemon, takes
 // the role of its spawn (matched by the key), whatever the inherited environment
 // says; a daemon session unknown to the table has no role; a terminal session
 // keeps its own.
@@ -143,7 +143,7 @@ func TestFixSignal(t *testing.T) {
 
 // An entry linked by a hook shim before this change carries the role inherited
 // from the daemon ("devops"): it is not authoritative — only a conversation
-// spawned by Agora (a `--bg` job) has a spawn role.
+// spawned by Odea (a `--bg` job) has a spawn role.
 func TestLinkedBeforeThisBatchNotAuthoritative(t *testing.T) {
 	c, _ := ancestryBench(t)
 	key := "bbbb0000-0000-0000-0000-000000000000"
@@ -156,8 +156,8 @@ func TestLinkedBeforeThisBatchNotAuthoritative(t *testing.T) {
 	}
 }
 
-// the repository of a conversation spawned by Agora comes from its table, like
-// the role — the AGORA_REPO of a daemon session is the daemon's. Without a spawn
+// the repository of a conversation spawned by Odea comes from its table, like
+// the role — the ODEA_REPO of a daemon session is the daemon's. Without a spawn
 // repository (a --dossier): the directory's git repository if there is one
 // (returned empty: the hook shim deduces it), otherwise "aucun".
 func TestSessionRepository(t *testing.T) {
@@ -173,12 +173,12 @@ func TestSessionRepository(t *testing.T) {
 		{"", "", true, true, false, "aucun"},       // the reported case: a spawn action with depot null
 		{"mien", "", true, false, false, "mien"},   // outside the daemon, the environment is authoritative
 		{"", "", true, false, false, "aucun"},
-		{"devops", "", false, false, false, "devops"}, // not spawned by Agora, outside the daemon: unchanged
-		{"", "", false, false, false, ""},             // negative proof: a terminal outside a repository without AGORA_REPO stays undeclared
+		{"devops", "", false, false, false, "devops"}, // not spawned by Odea, outside the daemon: unchanged
+		{"", "", false, false, false, ""},             // negative proof: a terminal outside a repository without ODEA_REPO stays undeclared
 		{"", "", false, false, true, ""},
 		// Race seen in acceptance testing: the hook shim speaks before Start knows the
 		// key — served by the daemon, absent from the table.
-		{"devops", "", false, true, false, "aucun"}, // the daemon's AGORA_REPO is ignored, outside a git repository
+		{"devops", "", false, true, false, "aucun"}, // the daemon's ODEA_REPO is ignored, outside a git repository
 		{"", "", false, true, false, "aucun"},
 		{"devops", "", false, true, true, ""}, // in a git repository: the hook shim deduces it
 	}
@@ -229,7 +229,7 @@ func TestFixSignalRepository(t *testing.T) {
 		t.Errorf("terminal : %q", d)
 	}
 	if d := c.FixSignal(contract.Signal{Key: keyC, PID: 20, WithPID: true, Repository: "perso", Cwd: "/x"}).Repository; d != "perso" {
-		t.Errorf("terminal avec AGORA_REPO : %q", d)
+		t.Errorf("terminal avec ODEA_REPO : %q", d)
 	}
 }
 
@@ -259,7 +259,7 @@ func TestFixSignalReservedTitleRewritten(t *testing.T) {
 	if sig.Repository != "aucun" || sig.Role != "" {
 		t.Errorf("réserve du démon, hors table, hors dépôt : dépôt %q, rôle %q", sig.Repository, sig.Role)
 	}
-	// Negative proof: a terminal in the same directory, without AGORA_REPO, stays
+	// Negative proof: a terminal in the same directory, without ODEA_REPO, stays
 	// undeclared (empty repository) and keeps its role.
 	sig = c.FixSignal(contract.Signal{Tool: "claude-code", Key: "eeee0000-0000-0000-0000-000000000000",
 		PID: 20, WithPID: true, Role: "relecteur", Cwd: "/home/alice/projects/recette-509"})

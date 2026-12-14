@@ -41,7 +41,7 @@ func (g *Operations) self(_ A, _ *string) (Output, error) {
 		l += " (" + at + ")"
 	}
 	l += " — recognized by " + sourceWord(i.Source) + " (" + i.Detail + ")"
-	// the share of context of the calling session, read at Agora's — the
+	// the share of context of the calling session, read at Odea's — the
 	// identity never waits for it (timingMeasure bounds the call). The same
 	// response carries its spawned sessions that are still alive.
 	self, err := g.selfOf()
@@ -101,14 +101,14 @@ func sessionCanMeasureContext(self *pyjson.Object) bool {
 // launchedLines: the sessions this one (or the lineage it succeeds) spawned
 // and that are still alive — action number, role, code, thread, since when,
 // last activity; the command to terminate them. Nothing when there are none:
-// `agora moi` stays short.
+// `odea moi` stays short.
 func launchedLines(launchedList []any) string {
 	if len(launchedList) == 0 {
 		return ""
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "\nsessions spawned, still alive (%d) — to terminate when their lot is delivered"+
-		": agora terminate --action <n>", len(launchedList))
+		": odea terminate --action <n>", len(launchedList))
 	for _, v := range launchedList {
 		o := pyjson.Obj(v)
 		if o == nil {
@@ -149,7 +149,7 @@ func ago(sec int64) string {
 	return HumanDuration(sec) + " ago"
 }
 
-// timingMeasure: the maximum wait for the share of context in `agora moi` —
+// timingMeasure: the maximum wait for the share of context in `odea moi` —
 // its identity line never waits for it (2-3 s at most). A variable for
 // tests.
 var timingMeasure = 2500 * time.Millisecond
@@ -158,9 +158,9 @@ var timingMeasure = 2500 * time.Millisecond
 // the background, its response is lost).
 var errMeasureTimeout = errors.New("measurement not received in time")
 
-// selfOf: what Agora knows of ITS session (GET /api/v3/sessions/{id}/capabilities,
-// the route of `agora contexte`) — its `mesures` view, its `lancees` —
-// without ever waiting more than timingMeasure. A nil object: Agora did not
+// selfOf: what Odea knows of ITS session (GET /api/v3/sessions/{id}/capabilities,
+// the route of `odea contexte`) — its `mesures` view, its `lancees` —
+// without ever waiting more than timingMeasure. A nil object: Odea did not
 // answer (err), or nothing to read.
 func (g *Operations) selfOf() (*pyjson.Object, error) {
 	type rep struct {
@@ -188,7 +188,7 @@ func (g *Operations) selfOf() (*pyjson.Object, error) {
 // "context: 43% (430 k / 1 M)", its age when the value is more than a few
 // minutes old; without a measurement, "no measurement (the tool does not
 // give it)". The contract held: a cumulative total is never compared to a
-// window, a failure says its reason. `err`: Agora did not answer (or not in
+// window, a failure says its reason. `err`: Odea did not answer (or not in
 // time) — said, never silent.
 func contextLine(m *pyjson.Object, err error) string {
 	return contextLineFor(m, err, false)
@@ -196,7 +196,7 @@ func contextLine(m *pyjson.Object, err error) string {
 
 func contextLineFor(m *pyjson.Object, err error, canMeasure bool) string {
 	if err != nil {
-		return "context: unknown (Agora did not answer)"
+		return "context: unknown (Odea did not answer)"
 	}
 	withoutMetric := "context: no measurement (the tool does not give it)"
 	if canMeasure {
@@ -256,7 +256,7 @@ func (g *Operations) settle(body *pyjson.Object) (*pyjson.Object, any, error) {
 
 func (g *Operations) role(a A, _ *string) (Output, error) {
 	if a.b("clear") == a.b("role") {
-		return Output{}, usage("give a role, or --clear", `agora role "<role>"`)
+		return Output{}, usage("give a role, or --clear", `odea role "<role>"`)
 	}
 	var v any = a.v("role")
 	if a.b("clear") {
@@ -275,7 +275,7 @@ func (g *Operations) role(a A, _ *string) (Output, error) {
 func (g *Operations) presence(a A, _ *string) (Output, error) {
 	if a.s("state") == "clear" {
 		if a.b("note") {
-			return Output{}, usage("--note with clear", "agora presence clear")
+			return Output{}, usage("--note with clear", "odea presence clear")
 		}
 		_, raw, err := g.settle(pyjson.O("presence", nil))
 		if err != nil {
@@ -302,7 +302,7 @@ func (g *Operations) sheet(a A, _ *string) (Output, error) {
 	if a.b("served") {
 		if a.b("full") {
 			return Output{}, usage("--served and --full exclude each other",
-				"agora welcome --served  or  agora welcome --full")
+				"odea welcome --served  or  odea welcome --full")
 		}
 		return g.servedSheet()
 	}
@@ -328,7 +328,7 @@ func (g *Operations) sheet(a A, _ *string) (Output, error) {
 }
 
 // servedSheet: the welcome sheet as the tool received it, byte for byte (the
-// text the connector served and pushed to Agora), then a line: when, by
+// text the connector served and pushed to Odea), then a line: when, by
 // which tool, its size against the tool's cap.
 func (g *Operations) servedSheet() (Output, error) {
 	r, raw, err := g.get(fmt.Sprintf("/api/v3/sessions/%d/served-welcome", g.sid))
@@ -342,7 +342,7 @@ func (g *Operations) servedSheet() (Output, error) {
 	line := fmt.Sprintf("served at %s by %s: %s char. / %s", HM(r.Get("served_at")), s(r.Get("tool")),
 		s(r.Get("characters")), ceiling)
 	if pyjson.Truthy(r.Get("short")) {
-		line += " — short sheet, for lack of room (agora welcome --full)"
+		line += " — short sheet, for lack of room (odea welcome --full)"
 	}
 	return Output{Text: s(pyjson.Or(r.Get("body"), "")) + "\n" + line, Raw: raw}, nil
 }
@@ -367,7 +367,7 @@ func (g *Operations) context(_ A, _ *string) (Output, error) {
 }
 
 // effortLine: the level served or requested at spawn; without it, the
-// tool's default (which Agora does not know).
+// tool's default (which Odea does not know).
 func effortLine(e *pyjson.Object) string {
 	if e == nil {
 		return "effort: the tool's default"
@@ -516,7 +516,7 @@ func (g *Operations) capabilities(a A, _ *string) (Output, error) {
 	return Output{Text: attached(lines), Raw: raw}, nil
 }
 
-// effort: `agora effort <level>` changes the reasoning effort of ITS
+// effort: `odea effort <level>` changes the reasoning effort of ITS
 // session, taken at the next turn (on the server side: an action goes to the
 // machine, the thread line says the change). The server's family refusal
 // (claude-code sets it at spawn, cursor ties it to the model) comes back as
@@ -535,7 +535,7 @@ func (g *Operations) effort(a A, _ *string) (Output, error) {
 		s(id) + ", " + s(words.Wire(words.ActionState, pyjson.Or(r.Get("state"), "requested"))) + ")", Raw: raw}, nil
 }
 
-// HandoffNoteLine: the output of `agora handoff-note` — the successor spawned,
+// HandoffNoteLine: the output of `odea handoff-note` — the successor spawned,
 // or the abandonment of the handoff (the handoff note is kept, the session
 // stays in place).
 func HandoffNoteLine(r *pyjson.Object) string {

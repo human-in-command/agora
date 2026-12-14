@@ -1,5 +1,5 @@
 /*
- * Agora v2 — participant-picker-catalog.js: the candidate cards, the
+ * Odea v2 — participant-picker-catalog.js: the candidate cards, the
  * "Selected" chips and the picker footer (see participant-picker.js).
  *
  * Owns the "Open sessions" and "People" catalogues (raw cards, avatars,

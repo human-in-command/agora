@@ -5,7 +5,7 @@
 // on, a message that waits while wake-ups have been failing for
 // wakeOutageThreshold, with no resume turn recorded (in progress, or finished and
 // not yet reported), makes the polling say that the session is dead, with the
-// reason: the deliverer detaches it, and Agora makes it leave its threads and
+// reason: the deliverer detaches it, and Odea makes it leave its threads and
 // says so — the human sees it must be restarted. The messages stay on the
 // machine: if the conversation comes back (reopened, re-declared), they reach it.
 package claude

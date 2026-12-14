@@ -1,4 +1,4 @@
-// Package grammar carries the grammar of the `agora` command: the table of
+// Package grammar carries the grammar of the `odea` command: the table of
 // commands (an embedded JSON datum), the parsing of arguments, the
 // revalidation on the service side and the help.
 //
@@ -98,7 +98,7 @@ type Command struct {
 	Writes   bool              `json:"ecrit"`
 	Example  string            `json:"exemple"`
 	Alias    map[string]string `json:"alias"`
-	// Hidden: a command absent from the list of `agora aide`; its detailed
+	// Hidden: a command absent from the list of `odea aide`; its detailed
 	// help remains.
 	Hidden bool `json:"cachee"`
 	// ReadOperations: for a writing command whose `geste` positional also
@@ -106,20 +106,20 @@ type Command struct {
 	// the whole command decides.
 	ReadOperations []string `json:"gestes_lecture"`
 	// MainCommand: nil, the command is not a main one; otherwise its rank at
-	// the head of `agora help` ("Getting started:") and in the welcome
+	// the head of `odea help` ("Getting started:") and in the welcome
 	// sheet, and the options kept in its short form.
 	MainCommand *MainCommand `json:"principale"`
 	// Who: who can use the command and within which limits, a line drawn
-	// from the server's guard; `agora help <command>` shows it under the
+	// from the server's guard; `odea help <command>` shows it under the
 	// summary. Empty: nothing more to say.
 	Who string `json:"qui"`
-	// See: a cross-reference line (`agora help rendering: …`), shown by `agora
+	// See: a cross-reference line (`odea help rendering: …`), shown by `agora
 	// help <command>` after standard input. Empty: no reference.
 	See string `json:"voir"`
 }
 
-// Topic: a help topic that is not a command (`agora help rendering`); the
-// list of `agora help` announces it. `en` holds its English name when it
+// Topic: a help topic that is not a command (`odea help rendering`); the
+// list of `odea help` announces it. `en` holds its English name when it
 // differs from `nom`; the French one stays accepted.
 type Topic struct {
 	French  string   `json:"-"`
@@ -332,8 +332,8 @@ func (g *Grammar) Resolve(name string) string {
 	return name
 }
 
-// Writing says whether the call `argv` (the words after `agora`, command
-// `nom` included) writes to Agora: the command is marked `ecrit`, unless its
+// Writing says whether the call `argv` (the words after `odea`, command
+// `nom` included) writes to Odea: the command is marked `ecrit`, unless its
 // operation, read through the full parsing of the arguments (never from the
 // first word found), is one of its `gestes_lecture`. An unreadable call is
 // judged like the command (fail closed).
@@ -401,11 +401,11 @@ type UsageError struct {
 
 func (e *UsageError) Error() string { return e.Reason }
 
-// Line is the printed line: `usage: <reason> → agora help [<command>]`.
+// Line is the printed line: `usage: <reason> → odea help [<command>]`.
 func (e *UsageError) Line() string {
-	tail := "agora help"
+	tail := "odea help"
 	if e.Command != "" {
-		tail = "agora help " + e.Command
+		tail = "odea help " + e.Command
 	}
 	return "usage: " + e.Reason + " → " + tail
 }

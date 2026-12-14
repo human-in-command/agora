@@ -103,10 +103,10 @@ func TestEncodeWithoutHTMLEscaping(t *testing.T) {
 
 func TestCommandAddress(t *testing.T) {
 	m := machine.LocalePath()
-	if a := CommandAddress(m, "", "/h"); a != "/h/.agora/run/agora.sock" && runtime.GOOS != "windows" {
+	if a := CommandAddress(m, "", "/h"); a != "/h/.odea/run/odea.sock" && runtime.GOOS != "windows" {
 		t.Errorf("service Go : %s", a)
 	}
 	if a := CommandAddress(m, "/x.sock", "/h"); a != "/x.sock" {
-		t.Errorf("AGORA_SOCKET : %s", a)
+		t.Errorf("ODEA_SOCKET : %s", a)
 	}
 }

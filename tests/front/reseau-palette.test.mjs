@@ -1,5 +1,5 @@
 // Pure unit tests: the palette of the Network scene, as `--scene-*` tokens of
-// agora.css (a dark set, a light set), read by network.js (`paletteScene()`, fallback
+// odea.css (a dark set, a light set), read by network.js (`paletteScene()`, fallback
 // `REPLI_SCENE`). Reads files; neither DOM, nor server, nor browser.
 //
 // COMMAND (from the repository root):
@@ -21,7 +21,7 @@ function cas(nom, f) {
   try { f(); } catch (e) { echecs += 1; console.error(`ÉCHEC : ${nom}\n  ${e.message}`); }
 }
 
-const CSS = readFileSync(STATIC + 'agora.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const CSS = readFileSync(STATIC + 'odea.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const RESEAU = ['js/network.js', 'js/network-palette.js', 'js/network-timeline.js', 'js/network-monitor.js', 'js/network-panels.js']
   .map((rel) => readFileSync(STATIC + rel, 'utf8')).join('\n');
 const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
@@ -92,8 +92,8 @@ cas('la scène ne garde aucune couleur en dur hors de son repli', () => {
   assert.deepEqual(trouvees.filter((c) => c.toLowerCase() !== "'#ffffff'"), []);
 });
 
-cas('la scène suit le thème : relit la palette sur `agora:theme`', () => {
-  assert.match(SCENE, /addEventListener\('agora:theme',[\s\S]{0,80}forgetPalette\(\)/);
+cas('la scène suit le thème : relit la palette sur `odea:theme`', () => {
+  assert.match(SCENE, /addEventListener\('odea:theme',[\s\S]{0,80}forgetPalette\(\)/);
   assert.ok(!/\[data-theme="clair"\]\s*\.ov-scene/.test(CSS), 'la scène ne force plus le sombre en clair');
 });
 

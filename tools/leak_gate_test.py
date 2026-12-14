@@ -304,7 +304,7 @@ class TestRule3PersonalTermsAndCI(unittest.TestCase):
                 ci=False,
                 terms_arg=None,
                 say=messages.append,
-                env={"AGORA_PERSONAL_TERMS_FILE": terms_file},
+                env={"ODEA_PERSONAL_TERMS_FILE": terms_file},
             )
             assert env_bl is not None
             self.assertEqual(lg.check_line("project quasar99", env_bl), {"codename"})
@@ -356,9 +356,9 @@ class TestAllowlistCommitAndPrePush(unittest.TestCase):
         )
         self.assertEqual(lg.parse_pre_push(stdin), [("a" * 40, zero), ("c" * 40, "d" * 40)])
         self.assertIn('leak_gate.py" pre-push', lg.HOOK)
-        self.assertIn("AGORA_SKIP_LEAK_GATE", lg.HOOK)
+        self.assertIn("ODEA_SKIP_LEAK_GATE", lg.HOOK)
         self.assertIn('leak_gate.py" commit-msg "$1"', lg.COMMIT_MSG_HOOK)
-        self.assertIn("AGORA_SKIP_LEAK_GATE", lg.COMMIT_MSG_HOOK)
+        self.assertIn("ODEA_SKIP_LEAK_GATE", lg.COMMIT_MSG_HOOK)
 
     def test_co_authored_by_commit_message_only(self) -> None:
         variants = (
@@ -459,7 +459,7 @@ class TestAllowlistCommitAndPrePush(unittest.TestCase):
         repo_hook = GATE_PATH.parent.parent / ".githooks" / "commit-msg"
         self.assertTrue(repo_hook.is_file())
         hook_text = repo_hook.read_text(encoding="utf-8")
-        self.assertIn("AGORA_SKIP_LEAK_GATE", hook_text)
+        self.assertIn("ODEA_SKIP_LEAK_GATE", hook_text)
         self.assertIn('leak_gate.py" commit-msg "$1"', hook_text)
 
 

@@ -85,7 +85,7 @@ test('parseChangeScope maps thread_id, session events, and falls back safely', (
   });
 });
 
-test('createSseClient enables SSE mode on open and dispatches agora:change on events', () => {
+test('createSseClient enables SSE mode on open and dispatches odea:change on events', () => {
   const es = makeFakeEventSource();
   let openedUrl = null;
   const sseStates = [];
@@ -107,7 +107,7 @@ test('createSseClient enables SSE mode on open and dispatches agora:change on ev
   assert.deepEqual(sseStates, [true]);
   assert.equal(client.state().connected, true);
 
-  es.emit('agora.change', {
+  es.emit('odea.change', {
     data: JSON.stringify({ type: 'message.created', payload: { thread_id: 19 } }),
   });
   assert.equal(dispatched.length, 1);

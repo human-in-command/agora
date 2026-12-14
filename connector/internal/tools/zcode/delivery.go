@@ -6,7 +6,7 @@ package zcode
 //     half-written file); a message already dropped (same id, read or not) is never
 //     dropped again;
 //   - the acknowledgement waits for the actual entry: the file moved into `read/`
-//     (by ZCode or by the `agora attendre` watch) — Entrees;
+//     (by ZCode or by the `odea attendre` watch) — Entrees;
 //   - a single deliverer per session: the lock `<etat>/zcode_<sess>.deliver.lock`;
 //   - Pulse: the session exists in ZCode's database, is not archived, and the
 //     conversation is not dead (Verdict, recomputed at most every 30 s).
@@ -146,7 +146,7 @@ func (l *zcodeDelivery) Deliver(text string, msg map[string]any) error {
 		l.mu.Unlock()
 		return nil
 	}
-	// a message taken by the turn in flight ("encours") is not dropped again — Agora
+	// a message taken by the turn in flight ("encours") is not dropped again — Odea
 	// sends it back as long as it is not read, and the connector restarted in the middle
 	// of a turn made a duplicate of it that the next turn replayed (acceptance test on
 	// Windows). It will be acknowledged when moving to read/.
@@ -216,7 +216,7 @@ func (l *zcodeDelivery) Pulse() (bool, string, bool) {
 			// Finish() sets Terminated=true before stopping the process (up to 5 s); if this
 			// polling happens during that delay, the end is already decided by the action being
 			// reported — not detached here, the report does it on the server side.
-			return false, "conversation " + l.key + " ended by Agora", true
+			return false, "conversation " + l.key + " ended by Odea", true
 		}
 		// the polling states the REAL state of the conversation — "held by the live engine"
 		// only if there is one.
@@ -298,7 +298,7 @@ func (l *zcodeDelivery) Detail() string {
 			"conversation — conversation spawned by connector"
 	}
 	return "by the machine connector; picked up mid-turn by ZCode, when idle " +
-		"by the agora wait watch"
+		"by the odea wait watch"
 }
 
 func (l *zcodeDelivery) SessionID() int64 {

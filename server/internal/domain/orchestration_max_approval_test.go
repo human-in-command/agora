@@ -133,7 +133,7 @@ func TestGuardModelRank(t *testing.T) {
 	}
 }
 
-// Agora never picks max on its own: no alias resolves to it implicitly, and
+// Odea never picks max on its own: no alias resolves to it implicitly, and
 // arbitration for any lower level (choice or fallback) never lands on it.
 func TestMaxLevelNeverChosenAutomatically(t *testing.T) {
 	if rank, ref := ParseLevel("auto"); ref == nil || rank == MaxRank {

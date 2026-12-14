@@ -9,7 +9,7 @@ import (
 
 const maxExtractedRefsPerKind = 200
 
-// TextRefIDs holds the deduplicated, sorted candidate Agora object IDs extracted
+// TextRefIDs holds the deduplicated, sorted candidate Odea object IDs extracted
 // from rendered texts (messages, cards, documents, remarks) for batched server-side
 // title resolution.
 type TextRefIDs struct {

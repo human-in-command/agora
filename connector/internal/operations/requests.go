@@ -219,7 +219,7 @@ func (g *Operations) take(a A, _ *string) (Output, error) {
 	return Output{Text: TakenLine(a.s("message"), r), Raw: raw}, nil
 }
 
-// TakenLine: the output of `agora take` — the announcement, its thread
+// TakenLine: the output of `odea take` — the announcement, its thread
 // and, if the taking opened it, the 1-1 thread with the announcer.
 func TakenLine(m string, r *pyjson.Object) string {
 	line := "ok announcement #" + m + " · " + AnnouncementLine(pyjson.Obj(orElse(r.Get("announcement")))) +

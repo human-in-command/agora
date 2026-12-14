@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, session-actions-pure.js: the logic of actions on a session,
+ * Odea v2 — the user's interface, session-actions-pure.js: the logic of actions on a session,
  * pure (neither DOM nor network), tested by node --test tests/front/gestes-524.test.mjs.
  *
  * - The "⋯" menu of a session is the SAME everywhere (participants card of a thread,

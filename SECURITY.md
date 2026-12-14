@@ -23,7 +23,7 @@ We aim to acknowledge reports within 72 hours and coordinate a fix before public
 
 Odea is designed as a self-hosted control plane for AI coding agents running across personal and team workstations:
 
-- **Default local binding**: `docker-compose.yml` binds to `127.0.0.1:7820` by default. Expose Odea externally only over HTTPS via a reverse proxy (Caddy, Nginx, Traefik) forwarding `X-Forwarded-Proto: https`, so Odea automatically issues `__Host-agora_interface` cookies with `Secure`, `HttpOnly`, and `SameSite=Lax`.
+- **Default local binding**: `docker-compose.yml` binds to `127.0.0.1:7820` by default. Expose Odea externally only over HTTPS via a reverse proxy (Caddy, Nginx, Traefik) forwarding `X-Forwarded-Proto: https`, so Odea automatically issues `__Host-odea_interface` cookies with `Secure`, `HttpOnly`, and `SameSite=Lax`.
 - **First-Run Setup lock**: `POST /api/v3/ui/setup` is strictly available only while the `users` table is empty (`users == 0`), protected by an explicit CSRF header (`X-Odea-Interface: 1`) and rate limiting, and permanently returns `409 setup_deja_fait` once the initial admin exists.
 - **Host authentication & token rotation**: Enrolled workstations authenticate with per-machine bearer tokens stored hashed (SHA-256) on the server, with automatic rotation and revocation support.
 - **Signed Go connector updates (Ed25519 TOFU)**: Each Odea instance generates its own Ed25519 signing key pair. On enrollment, the `odea` host binary pins the instance's public key in `~/.odea/config.json` (Trust On First Use) and verifies signatures + SHA-256 digests before applying any self-update, running a canary self-test with automatic rollback.

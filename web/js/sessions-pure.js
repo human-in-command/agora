@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, sessions-pure.js:
+ * Odea v2 — the user's interface, sessions-pure.js:
  * the logic of the enriched "Sessions" screen and of the "For You" alert line (the owner
  * chose: alert beyond 85% of context). Session context leaves "For You" for a column of
  * Sessions; "For You" only keeps a line when a session passes the threshold.
@@ -140,7 +140,7 @@ export function machineFromPath(filePath) {
 
 /**
  * The "End" column is gone: only the exception remains, as a tag: a session that "end" would
- * close in Agora without stopping a process.
+ * close in Odea without stopping a process.
  */
 export function endException(mode) {
   return mode === 'agora_only' ? tp('ss.end_agora_only') : null;

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, admin-commands-pure.js:
+ * Odea v2 — the user's interface, admin-commands-pure.js:
  * pure logic for the "Agent commands" card of the /admin console: strict
  * allowlist of the `commands` block of GET /api/v3/admin/telemetry/functional,
  * EN/FR labels, 7d/30d view model. A refusal (a guardrail, a missing right) is
@@ -25,7 +25,7 @@ const LABELS = {
     'cmd.col_p50': 'Usual time',
     'cmd.col_p95': 'Slowest',
     'cmd.tip_failures': 'Share of uses that did not work; refusals are not counted',
-    'cmd.tip_refused': 'Agora said no: a guardrail or a missing right',
+    'cmd.tip_refused': 'Odea said no: a guardrail or a missing right',
     'cmd.tip_p50': 'Half of the uses that worked took at most this long',
     'cmd.tip_p95': '95 % of the uses that worked took at most this long',
     'cmd.most_active': 'Most active',
@@ -51,7 +51,7 @@ const LABELS = {
     'cmd.col_p50': 'Durée habituelle',
     'cmd.col_p95': 'La plus lente',
     'cmd.tip_failures': 'Part des usages qui n’ont pas marché ; les refus ne comptent pas',
-    'cmd.tip_refused': 'Agora a dit non : un garde-fou ou un droit manquant',
+    'cmd.tip_refused': 'Odea a dit non : un garde-fou ou un droit manquant',
     'cmd.tip_p50': 'La moitié des usages réussis ont pris au plus ce temps',
     'cmd.tip_p95': '95 % des usages réussis ont pris au plus ce temps',
     'cmd.most_active': 'Les plus actifs',

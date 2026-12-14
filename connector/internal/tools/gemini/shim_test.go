@@ -55,11 +55,11 @@ func trialAgent(t *testing.T) *Agent {
 		convs:         map[string]*conversation{},
 		byJob:         map[string]*conversation{},
 	}
-	binDir := filepath.Join(d, ".agora", "bin")
+	binDir := filepath.Join(d, ".odea", "bin")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(binDir, "agora"), []byte("bin"), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(binDir, "odea"), []byte("bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return a
@@ -67,7 +67,7 @@ func trialAgent(t *testing.T) *Agent {
 
 func TestGeminiHooksPlaceVerifyRemove(t *testing.T) {
 	a := trialAgent(t)
-	bin := filepath.Join(a.home, ".agora", "bin", "agora")
+	bin := filepath.Join(a.home, ".odea", "bin", "odea")
 	path := filepath.Join(a.configFolder, "hooks.json")
 
 	if currentState, err := a.Verify(); err != nil || !strings.HasSuffix(currentState, "missing") {
@@ -94,7 +94,7 @@ func TestGeminiHooksPlaceVerifyRemove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ag := pyjson.Obj(pyjson.Obj(v).Get("agora"))
+	ag := pyjson.Obj(pyjson.Obj(v).Get("odea"))
 	if ag == nil {
 		t.Fatalf("lot agora absent : %s", raw)
 	}
@@ -109,7 +109,7 @@ func TestGeminiHooksPlaceVerifyRemove(t *testing.T) {
 		t.Fatalf("PostInvocation mal formé : %s", raw)
 	}
 
-	// Removal on a file created by Agora: the file disappears.
+	// Removal on a file created by Odea: the file disappears.
 	lr, err := a.Remove()
 	if err != nil || !strings.Contains(lr, "file deleted") {
 		t.Fatalf("retrait seul : %q %v", lr, err)
@@ -141,7 +141,7 @@ func TestGeminiHooksPlaceVerifyRemove(t *testing.T) {
 	}
 	va, _ := pyjson.Load(after)
 	ra := pyjson.Obj(va)
-	if ra == nil || !ra.Has("perso") || ra.Has("agora") {
+	if ra == nil || !ra.Has("perso") || ra.Has("odea") {
 		t.Fatalf("lot étranger altéré ou agora resté : %s", after)
 	}
 }
@@ -167,9 +167,9 @@ func TestShimDeliveryMidTurnAndSubagent(t *testing.T) {
 	}
 	a.retain(c)
 
-	// identite carries AGORA_GEMINI_JOB for all turns (first and resumes).
+	// identite carries ODEA_GEMINI_JOB for all turns (first and resumes).
 	id := identity(c)
-	if !slices.Contains(id, [2]string{"AGORA_GEMINI_JOB", job}) || !slices.Contains(id, [2]string{"AGORA_SESSION_CODE", "jopor"}) {
+	if !slices.Contains(id, [2]string{"ODEA_GEMINI_JOB", job}) || !slices.Contains(id, [2]string{"ODEA_SESSION_CODE", "jopor"}) {
 		t.Fatalf("identite incomplète : %v", id)
 	}
 
@@ -195,7 +195,7 @@ func TestShimDeliveryMidTurnAndSubagent(t *testing.T) {
 	if !inProgress || turnKey != job+":"+fromISO || since.Year() != 2026 {
 		t.Fatalf("TourEnCours sans hooks : %q %v %v", turnKey, since, inProgress)
 	}
-	binHook := filepath.Join(a.home, ".agora", "bin", "agora")
+	binHook := filepath.Join(a.home, ".odea", "bin", "odea")
 	if _, err := a.Install(binHook); err != nil {
 		t.Fatal(err)
 	}
@@ -217,19 +217,19 @@ func TestShimDeliveryMidTurnAndSubagent(t *testing.T) {
 
 	svc := &fakeShimService{agent: a}
 	envOutsideAgora := []string{"PATH=/usr/bin"}
-	agoraEnv := []string{"AGORA_GEMINI_JOB=" + job, "AGORA_SESSION_ID=3581", "AGORA_SESSION_CODE=jopor"}
+	agoraEnv := []string{"ODEA_GEMINI_JOB=" + job, "ODEA_SESSION_ID=3581", "ODEA_SESSION_CODE=jopor"}
 
-	// 1. Outside an Agora session: PostInvocation returns `{}`, PreToolUse returns
+	// 1. Outside an Odea session: PostInvocation returns `{}`, PreToolUse returns
 	//    `{"decision":"ask"}`, without a call to the service.
 	var out, errBuf bytes.Buffer
 	a.Run("apres-invocation", []byte(`{"conversationId":"`+mainConv+`"}`), envOutsideAgora, svc, &out, &errBuf)
 	if strings.TrimSpace(out.String()) != "{}" || svc.calls != 0 {
-		t.Fatalf("hors Agora PostInvocation : out=%q appels=%d", out.String(), svc.calls)
+		t.Fatalf("hors Odea PostInvocation : out=%q appels=%d", out.String(), svc.calls)
 	}
 	out.Reset()
 	a.Run("avant-outil", []byte(`{"conversationId":"`+mainConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"ls"}}}`), envOutsideAgora, svc, &out, &errBuf)
 	if strings.TrimSpace(out.String()) != `{"decision":"ask"}` || svc.calls != 0 {
-		t.Fatalf("hors Agora PreToolUse : out=%q appels=%d", out.String(), svc.calls)
+		t.Fatalf("hors Odea PreToolUse : out=%q appels=%d", out.String(), svc.calls)
 	}
 
 	// 2. Subagent: PostInvocation does NOT consume the parent's queue.
@@ -239,23 +239,23 @@ func TestShimDeliveryMidTurnAndSubagent(t *testing.T) {
 		t.Fatalf("sous-agent PostInvocation a injecté : %q", out.String())
 	}
 
-	// 3. Subagent: PreToolUse allows `agora lire` (local `allow`), refuses
-	//    `agora ecrire` (`deny`).
+	// 3. Subagent: PreToolUse allows `odea lire` (local `allow`), refuses
+	//    `odea ecrire` (`deny`).
 	callsBefore := svc.calls
 	out.Reset()
-	a.Run("avant-outil", []byte(`{"conversationId":"`+subConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"agora lire 1002"}}}`), agoraEnv, svc, &out, &errBuf)
+	a.Run("avant-outil", []byte(`{"conversationId":"`+subConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"odea lire 1002"}}}`), agoraEnv, svc, &out, &errBuf)
 	if strings.TrimSpace(out.String()) != `{"decision":"allow"}` || svc.calls != callsBefore {
 		t.Fatalf("lecture agora a interrogé le service ou bloqué : out=%q appels=%d→%d", out.String(), callsBefore, svc.calls)
 	}
 	out.Reset()
-	a.Run("avant-outil", []byte(`{"conversationId":"`+subConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"agora ecrire 1002 <<'FIN'\nsalut\nFIN"}}}`), agoraEnv, svc, &out, &errBuf)
+	a.Run("avant-outil", []byte(`{"conversationId":"`+subConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"odea ecrire 1002 <<'FIN'\nsalut\nFIN"}}}`), agoraEnv, svc, &out, &errBuf)
 	if !strings.Contains(out.String(), `"decision": "deny"`) && !strings.Contains(out.String(), `"decision":"deny"`) {
 		t.Fatalf("sous-agent écriture non refusée : %q", out.String())
 	}
 
-	// 4. Main agent: PreToolUse allows `agora ecrire` (`{"decision":"allow"}`).
+	// 4. Main agent: PreToolUse allows `odea ecrire` (`{"decision":"allow"}`).
 	out.Reset()
-	a.Run("avant-outil", []byte(`{"conversationId":"`+mainConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"agora ecrire 1002 <<'FIN'\nsalut\nFIN"}}}`), agoraEnv, svc, &out, &errBuf)
+	a.Run("avant-outil", []byte(`{"conversationId":"`+mainConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"odea ecrire 1002 <<'FIN'\nsalut\nFIN"}}}`), agoraEnv, svc, &out, &errBuf)
 	if strings.TrimSpace(out.String()) != `{"decision":"allow"}` {
 		t.Fatalf("agent principal bloqué à tort : %q", out.String())
 	}
@@ -266,7 +266,7 @@ func TestShimDeliveryMidTurnAndSubagent(t *testing.T) {
 	a.Run("apres-invocation", []byte(`{"conversationId":"`+mainConv+`"}`), agoraEnv, svc, &out, &errBuf)
 	resp := out.String()
 	if !strings.Contains(resp, "[msg 101] Premier message") || !strings.Contains(resp, "[msg 102] Second message") ||
-		!strings.Contains(resp, "force_continue") || !strings.Contains(resp, "agora -s jopor") {
+		!strings.Contains(resp, "force_continue") || !strings.Contains(resp, "odea -s jopor") {
 		t.Fatalf("injection en plein tour inattendue : %q", resp)
 	}
 	ent := liv.(contract.Entered).Entered()

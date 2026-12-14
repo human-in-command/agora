@@ -281,7 +281,7 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		return reqKeys[i].statusClass < reqKeys[j].statusClass
 	})
 
-	b.WriteString("# HELP agora_build_info Build and runtime identity of the Agora server.\n")
+	b.WriteString("# HELP agora_build_info Build and runtime identity of the Odea server.\n")
 	b.WriteString("# TYPE agora_build_info gauge\n")
 	fmt.Fprintf(&b, "agora_build_info{version=%q,commit=%q,go_version=%q} 1\n", ver, commit, runtime.Version())
 

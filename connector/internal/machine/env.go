@@ -72,7 +72,7 @@ func LaunchEnv(base, excludedList []string, extra map[string]string, role string
 		b.Set(k, extra[k])
 	}
 	if role != "" {
-		b.Set("AGORA_ROLE", role)
+		b.Set("ODEA_ROLE", role)
 	}
 	for _, s := range extras {
 		b.Set(s[0], s[1])

@@ -1,4 +1,4 @@
-// The owner's choices (Agora's Machines view) on the machine's tools, roots
+// The owner's choices (Odea's Machines view) on the machine's tools, roots
 // and accounts, and their application to the configuration read (GET
 // /api/v3/connector/config).
 package connector
@@ -77,7 +77,7 @@ func TrustedRoots(choices Choices) []string {
 	return out
 }
 
-// RepositoryApproved: is the repository approved in Agora? Its checkbox is
+// RepositoryApproved: is the repository approved in Odea? Its checkbox is
 // authoritative (ticked yes, unticked no); without a checkbox, it is
 // approved under a trusted root (B). The judge of
 // contract.RepositoryApproval, the counterpart of the server's
@@ -161,7 +161,7 @@ func IgnoredSettings(conf *pyjson.Object) []string {
 		gr := pyjson.Obj(conf.Get(g))
 		for _, k := range gr.Keys() {
 			if b, ok := gr.Get(k).(bool); ok && !b {
-				out = append(out, g+"."+k+" = false no longer excludes: exclude in Agora's Machines view")
+				out = append(out, g+"."+k+" = false no longer excludes: exclude in Odea's Machines view")
 			}
 		}
 	}
@@ -273,7 +273,7 @@ func (c *Connector) ReadConfig() (bool, error) {
 		if !errors.As(err, &r) || r.Code != 404 {
 			return false, err
 		}
-		c.Journal("config: not served by Agora (legacy server) — everything remains pending confirmation")
+		c.Journal("config: not served by Odea (legacy server) — everything remains pending confirmation")
 		cfg = nil
 	}
 	change := c.ApplyConfig(cfg)
@@ -321,7 +321,7 @@ func (c *Connector) RawRules() *contract.Rules {
 	return c.rawRules
 }
 
-// MachineName: the machine's name in Agora ("" as long as the configuration
+// MachineName: the machine's name in Odea ("" as long as the configuration
 // has not been read).
 func (c *Connector) MachineName() string {
 	c.mu.Lock()

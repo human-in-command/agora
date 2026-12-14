@@ -25,7 +25,7 @@ func TestFeedbackSubmitWithDetailAndOptions(t *testing.T) {
 	out, err := Table["feedback"](g, A{
 		"category": "friction",
 		"title":    "Clarify spawn refusal",
-		"command":  "agora spawn",
+		"command":  "odea spawn",
 		"thread":   int64(42),
 	}, &detail)
 	if err != nil {
@@ -44,7 +44,7 @@ func TestFeedbackSubmitWithDetailAndOptions(t *testing.T) {
 	if gotBody.Get("category") != "friction" ||
 		gotBody.Get("title") != "Clarify spawn refusal" ||
 		gotBody.Get("detail") != detail ||
-		gotBody.Get("command") != "agora spawn" ||
+		gotBody.Get("command") != "odea spawn" ||
 		gotBody.Get("thread_id") != int64(42) {
 		t.Fatalf("unexpected request body: %v", gotBody)
 	}
@@ -98,7 +98,7 @@ func TestFeedbackGrammarParsing(t *testing.T) {
 		"feedback",
 		"--category", "missing",
 		"--title", "Add batch export",
-		"--command", "agora doc",
+		"--command", "odea doc",
 		"--thread", "123",
 	})
 	if err != nil {
@@ -107,7 +107,7 @@ func TestFeedbackGrammarParsing(t *testing.T) {
 	if res.Command != "feedback" ||
 		res.Args["category"] != "missing" ||
 		res.Args["title"] != "Add batch export" ||
-		res.Args["command"] != "agora doc" ||
+		res.Args["command"] != "odea doc" ||
 		res.Args["thread"] != int64(123) {
 		t.Fatalf("unexpected parsed args: %+v", res)
 	}

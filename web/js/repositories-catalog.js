@@ -1,5 +1,5 @@
 /*
- * Agora v2 — repositories-catalog.js:
+ * Odea v2 — repositories-catalog.js:
  * the Projects catalog grid, search/filter toolbar, sheetless repository cards, Spaces
  * manager drawer, and Forge host aliases drawer.
  *

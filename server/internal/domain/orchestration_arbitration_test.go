@@ -74,14 +74,14 @@ func TestNoticeTrail(t *testing.T) {
 }
 
 func TestFormatSpawnSessionNameAndInstruction(t *testing.T) {
-	if got := domain.FormatSpawnSessionName("Lot 2D: Arbitration & Spawn!", 42); got != "agora-42-lot-2d-arbitration-spawn" {
+	if got := domain.FormatSpawnSessionName("Lot 2D: Arbitration & Spawn!", 42); got != "odea-42-lot-2d-arbitration-spawn" {
 		t.Fatalf("FormatSpawnSessionName = %q, want agora-42-lot-2d-arbitration-spawn", got)
 	}
-	if got := domain.FormatSpawnSessionName("   ", 7); got != "agora-7" {
+	if got := domain.FormatSpawnSessionName("   ", 7); got != "odea-7" {
 		t.Fatalf("FormatSpawnSessionName(blank) = %q, want agora-7", got)
 	}
 	longName := domain.FormatSpawnSessionName("very-long-role-name-that-exceeds-thirty-characters-easily", 9)
-	if !strings.HasPrefix(longName, "agora-9-") || len(strings.TrimPrefix(longName, "agora-9-")) > 30 {
+	if !strings.HasPrefix(longName, "odea-9-") || len(strings.TrimPrefix(longName, "odea-9-")) > 30 {
 		t.Fatalf("FormatSpawnSessionName(long) = %q, slug exceeds 30 chars", longName)
 	}
 
@@ -92,7 +92,7 @@ func TestFormatSpawnSessionNameAndInstruction(t *testing.T) {
 	}
 
 	noBrief := domain.FormatSpawnInstruction(123, "Release prep", "coord@host", "", 0)
-	if !strings.Contains(noBrief, "without a brief") || !strings.Contains(noBrief, "agora read 123") {
+	if !strings.Contains(noBrief, "without a brief") || !strings.Contains(noBrief, "odea read 123") {
 		t.Fatalf("FormatSpawnInstruction(noBrief) = %q", noBrief)
 	}
 

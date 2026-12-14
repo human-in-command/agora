@@ -2,7 +2,7 @@
 //
 //	go build -ldflags "-X agora/connector/internal/version.Version=<v>"
 //
-// Without it, "dev". `agora version --verifier` (the trial run of an update)
+// Without it, "dev". `odea version --verifier` (the trial run of an update)
 // prints the version alone and returns 0.
 package version
 
@@ -22,5 +22,5 @@ func Target() string { return machine.BuildTarget() }
 
 // Text: `agora <version> (<target>, <go>)`.
 func Text() string {
-	return fmt.Sprintf("agora %s (%s, %s)", Version, Target(), runtime.Version())
+	return fmt.Sprintf("odea %s (%s, %s)", Version, Target(), runtime.Version())
 }

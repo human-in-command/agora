@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, core.js:
+ * Odea v2 — the user's interface, core.js:
  * Shared core hub: re-exports DOM/time helpers (`core-dom.js`) and labels/identity helpers
  * (`core-ident.js`), provides model pill/label helpers, SPA navigation, authenticated API
  * calls, reconnection probing, action change signalling, pagination, and error rendering.
@@ -43,7 +43,7 @@ export function modelLabel(m) { return briefLabel(m); }
 
 /**
  * THE level / model pill of a session, written the same everywhere (rule: model-pure.js):
- * when Agora's resolved cognitive level is known, shows the translated tier label
+ * when Odea's resolved cognitive level is known, shows the translated tier label
  * ("Avancé" / "Advanced") with the raw model + reasoning effort on hover; otherwise falls
  * back to "Sonnet 5.5 · medium" (or the model alone if effort is unknown). Returns null when
  * neither model nor level is known.
@@ -75,17 +75,17 @@ class ApiError extends Error {
 
 /**
  * Go to a screen: a real path (`/threads/118`), put in history; app.js listens to
- * "agora:navigation" (and popstate for Back) and renders the screen.
+ * "odea:navigation" (and popstate for Back) and renders the screen.
  */
 export function navigate(filePath, replaceBlock) {
   const currentPath = location.pathname + location.search + location.hash;
   if (currentPath === filePath) {
     if (!shouldRenavigateSamePath(currentPath, filePath)) return;
-    dispatchEvent(new Event('agora:navigation'));
+    dispatchEvent(new Event('odea:navigation'));
     return;
   }
   history[replaceBlock ? 'replaceState' : 'pushState'](null, '', filePath);
-  dispatchEvent(new Event('agora:navigation'));
+  dispatchEvent(new Event('odea:navigation'));
 }
 
 /**
@@ -105,7 +105,7 @@ export const call = createReader({
 
 let resumption = null;
 
-/** Agora is unavailable and the interface is waiting for it to return. */
+/** Odea is unavailable and the interface is waiting for it to return. */
 export function inResumption() { return resumption !== null; }
 
 function awaitResume(status) {
@@ -130,7 +130,7 @@ async function probe(status) {
   }
   banner.remove();
   resumption = null;
-  window.dispatchEvent(new CustomEvent('agora:reprise'));
+  window.dispatchEvent(new CustomEvent('odea:reprise'));
 }
 
 // Expired session: after the first 401, no authenticated call leaves anymore until unlocking
@@ -233,7 +233,7 @@ export function signal(p) {
   signalTimer = setTimeout(() => {
     const detail = waitingInScope;
     waitingInScope = null;
-    window.dispatchEvent(new CustomEvent('agora:change', { detail }));
+    window.dispatchEvent(new CustomEvent('odea:change', { detail }));
   }, SIGNAL_MS);
 }
 
@@ -243,7 +243,7 @@ export function signal(p) {
  * To be called at module load of the view.
  */
 export function afterAction(key, reread) {
-  window.addEventListener('agora:change', (ev) => {
+  window.addEventListener('odea:change', (ev) => {
     if (appEl.hidden) return;
     const ctx = { vue: current, filOuvert: threadId, docFil: docRef ? docRef.fil : null };
     if (affectedViews(ev.detail, ctx).has(key)) reread(ev.detail);

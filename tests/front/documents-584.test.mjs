@@ -1,7 +1,7 @@
 // Pure unit tests: documents, step 1 — display fixed without touching the model. A
 // single vocabulary on screen (document, image, file); review decks counted with the
 // documents; the "Document … déposé" line finds its document; the agents' line
-// (`agora piece …`) is no longer shown to the human; an excerpt of For You reads
+// (`odea piece …`) is no longer shown to the human; an excerpt of For You reads
 // without ** nor `; the viewer opened from a document only browses its images, titled
 // with the caption. The single card of the rail and the layer of the thread replace
 // the cards per type and the full-screen view (tests/front/docs-fil-598.test.mjs).
@@ -103,11 +103,11 @@ test('ligne de dépôt : son document par le titre et l’heure ; un numéro por
 
 // -- the agents' line -----------------------------------------------------------------------
 
-const PORTEUR = '1 pièce jointe : P1-accueil.png (277 Ko, image/png) — `agora piece 140 79`';
+const PORTEUR = '1 pièce jointe : P1-accueil.png (277 Ko, image/png) — `odea piece 140 79`';
 
 test('message porteur : la ligne des agents se reconnaît et se retire', () => {
   assert.deepEqual(P.readCarrier(PORTEUR), { nom: 'P1-accueil.png', taille: '277 Ko', type: 'image/png', fil: 140, piece: 79 });
-  assert.deepEqual(P.readCarrier('1 pièce jointe : a (b).zip (archive ZIP, 1,5 Mo, application/zip) — `agora piece 3 4`'),
+  assert.deepEqual(P.readCarrier('1 pièce jointe : a (b).zip (archive ZIP, 1,5 Mo, application/zip) — `odea piece 3 4`'),
     { nom: 'a (b).zip', taille: '1,5 Mo', type: 'application/zip', fil: 3, piece: 4 });
   assert.equal(P.readCarrier('bonjour'), null);
   assert.equal(P.noCarrierText(PORTEUR), '');
@@ -117,7 +117,7 @@ test('message porteur : la ligne des agents se reconnaît et se retire', () => {
 
 test('message porteur : son résumé lisible, image ou fichier', () => {
   assert.equal(P.carrierSummary(PORTEUR), 'Image : P1-accueil.png (277 Ko)');
-  assert.equal(P.carrierSummary('1 pièce jointe : r.pdf (2 Ko, application/pdf) — `agora piece 1 2`'), 'Fichier : r.pdf (2 Ko)');
+  assert.equal(P.carrierSummary('1 pièce jointe : r.pdf (2 Ko, application/pdf) — `odea piece 1 2`'), 'Fichier : r.pdf (2 Ko)');
   // cut by the limit of an excerpt: the name stays, the command goes
   assert.equal(P.carrierSummary('1 pièce jointe : un-nom-tres-long.png (277 Ko, image/png) — `agora pi'),
     'Image : un-nom-tres-long.png (277 Ko)');

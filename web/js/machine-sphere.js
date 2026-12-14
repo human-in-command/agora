@@ -1,6 +1,6 @@
 /*
- * Agora v2 — the user's interface, machine-sphere.js:
- * a machine drawn as an armillary sphere, kin to the mark of Agora, at the head of its column
+ * Odea v2 — the user's interface, machine-sphere.js:
+ * a machine drawn as an armillary sphere, kin to the mark of Odea, at the head of its column
  * of the Machines screen: the machine in the middle, one dot per open session around it, lit
  * while its agent works (the rings then turn, slowly). Off, the sphere goes dark; its access
  * cut, its ring is broken. The colors are those of the theme (css/machines.css); where the

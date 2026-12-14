@@ -381,10 +381,10 @@ func TestMergedHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved := t.TempDir()
-	if _, err := f.InstallHooks(CodexHooks("/home/u/.agora/bin/agora"), saved); err != nil {
+	if _, err := f.InstallHooks(CodexHooks("/home/u/.odea/bin/odea"), saved); err != nil {
 		t.Fatal(err)
 	}
-	if l := f.VerifyHooks(CodexHooks("/home/u/.agora/bin/agora")); l != "" {
+	if l := f.VerifyHooks(CodexHooks("/home/u/.odea/bin/odea")); l != "" {
 		t.Fatalf("après pose : %s", l)
 	}
 	b, _ := os.ReadFile(f.Path)
@@ -405,14 +405,14 @@ func TestMergedHooks(t *testing.T) {
 	if strings.Contains(string(b), "cale codex") || !strings.Contains(string(b), "/home/u/mon-hook.sh") {
 		t.Fatalf("après retrait : %s", b)
 	}
-	for _, h := range CodexHooks("/home/u/.agora/bin/agora") {
+	for _, h := range CodexHooks("/home/u/.odea/bin/odea") {
 		if !hooks.IsOurs(h.Command) {
 			t.Errorf("%s : pas reconnu comme nôtre", h.Command)
 		}
 	}
 }
 
-// Verify is read-only (`agora etat` calls it on all tools): it does not start
+// Verify is read-only (`odea etat` calls it on all tools): it does not start
 // the daemon client; Join does.
 func TestVerifyDoesNotStartDaemon(t *testing.T) {
 	t.Setenv("HOME", shortFolder(t))

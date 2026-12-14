@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The undeclared_session refusal names AGORA_REPO=aucun and a remedy an
+// The undeclared_session refusal names ODEA_REPO=aucun and a remedy an
 // agent can apply on its own (not "resume the conversation").
 func TestUndeclaredRefusalReachableRemedy(t *testing.T) {
 	_, err := Pick([]int{4242, 3000}, map[int][2]string{3000: {"claude-code", "cle-off"}},
@@ -16,8 +16,8 @@ func TestUndeclaredRefusalReachableRemedy(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	l := rl.Line()
-	for _, expected := range []string{"AGORA_REPO=aucun", `$CLAUDE_CODE_SESSION_ID`, "agora shim claude-code demarrer",
-		"agora on", "~/.agora/logs/agora.log", "hook ignored"} {
+	for _, expected := range []string{"ODEA_REPO=aucun", `$CLAUDE_CODE_SESSION_ID`, "odea shim claude-code demarrer",
+		"odea on", "~/.odea/logs/odea.log", "hook ignored"} {
 		if !strings.Contains(l, expected) {
 			t.Errorf("%q manque : %s", expected, l)
 		}
@@ -27,7 +27,7 @@ func TestUndeclaredRefusalReachableRemedy(t *testing.T) {
 	}
 	// A tool without an identification variable: the key to give is named.
 	_, err = Pick([]int{4242, 3000}, map[int][2]string{3000: {"cursor", "c"}}, testSessions(), testTools, nil, "")
-	if !errors.As(err, &rl) || !strings.Contains(rl.Line(), "agora shim cursor demarrer") ||
+	if !errors.As(err, &rl) || !strings.Contains(rl.Line(), "odea shim cursor demarrer") ||
 		!strings.Contains(rl.Line(), "<session key>") {
 		t.Errorf("%v", err)
 	}

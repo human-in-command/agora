@@ -249,8 +249,8 @@ func TestWave1Lot1CContentSecurityIntegration(t *testing.T) {
 			t.Fatalf("seed ui_session: %v", err)
 		}
 	}
-	opAHeaders := map[string]string{"Cookie": "agora_interface=" + tokA, "X-Agora-Interface": "1"}
-	opBHeaders := map[string]string{"Cookie": "agora_interface=" + tokB, "X-Agora-Interface": "1"}
+	opAHeaders := map[string]string{"Cookie": "odea_interface=" + tokA, "X-Agora-Interface": "1"}
+	opBHeaders := map[string]string{"Cookie": "odea_interface=" + tokB, "X-Agora-Interface": "1"}
 
 	var machAID, machBID int64
 	machATok := "wave1-lot1c-machine-token-alpha"

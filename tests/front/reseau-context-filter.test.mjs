@@ -61,7 +61,7 @@ test('scene resets G5 memory and reframes on a context switch; the data come fil
 });
 
 test('view rereads the Network screen on a context filter change, and filters nothing itself', () => {
-  assert.match(VIEW, /addEventListener\('agora:context-filter', \(\) => \{\s*\n\s*if \(current === 'reseau'\) loadNetwork\(\);/);
+  assert.match(VIEW, /addEventListener\('odea:context-filter', \(\) => \{\s*\n\s*if \(current === 'reseau'\) loadNetwork\(\);/);
   assert.doesNotMatch(VIEW, /contextFilterOverview|contextFilterPulseLines|hiddenContextNote|context_hidden/);
 });
 

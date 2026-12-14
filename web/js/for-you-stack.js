@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, for-you-stack.js:
+ * Odea v2 — the user's interface, for-you-stack.js:
  * the "For You" decision card pile: top decision card, single/multi-choice option selection
  * and keyboard shortcuts, ghost cards, "Next up" / "Later" pills, swipe gestures on phones,
  * and stack advancement after an answer or close.
@@ -179,7 +179,7 @@ function resumeLater(zone) {
  * tapping another option changes it. Below, always: free text and Send (`ptQuestion`), "several choices"
  * (tapping checks) and "close the question". The fold, the "several choices" mode and the
  * selection survive a redrawn card, the selection through the draft
- * (`agora.pt.<request_id>`), like the text.
+ * (`odea.pt.<request_id>`), like the text.
  */
 function decisionCard(q, zone) {
   const rid = q.request_id;

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, viewer.js:
+ * Odea v2 — the user's interface, viewer.js:
  * Full-screen image viewer: zoom, pan, pinch, swipe, thumbnail strip, keyboard navigation,
  * history back interception, and optional review-deck workshop panel (`viewer-deck-pane.js`).
  *

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — plan-metering-core-pure.js:
+ * Odea v2 — plan-metering-core-pure.js:
  * Pure quota primitives: scope/window normalization and ordering, structured quota-read
  * failure codes (zero prose regex), last-known measure selection, block staleness/degraded
  * state, request-counted percentage/display formatting, and quota visual level tiers.

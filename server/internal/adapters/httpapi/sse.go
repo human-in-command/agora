@@ -146,7 +146,7 @@ func (rt *Router) handleUIEvents(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			if !writeSSEFrame(w, rc, "agora.change", frameData) {
+			if !writeSSEFrame(w, rc, "odea.change", frameData) {
 				return
 			}
 		case <-ticker.C:

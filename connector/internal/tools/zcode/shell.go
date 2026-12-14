@@ -1,6 +1,6 @@
 package zcode
 
-// The commands displayed at welcome and watch (`agora attendre …`), shell
+// The commands displayed at welcome and watch (`odea attendre …`), shell
 // formatted, ported from `delivery`: nothing but ZCode used them (the idle watch
 // command and its restart are specific to this tool).
 

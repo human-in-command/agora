@@ -19,7 +19,7 @@ func TestConfigurePinsPublicationKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{first, second} {
-		in := &installation{c: paths, url: "https://agora.example.com", publicationKey: key}
+		in := &installation{c: paths, url: "https://odea.example.com", publicationKey: key}
 		if err := in.configure(nil, nil, &Progress{}); err != nil {
 			t.Fatal(err)
 		}

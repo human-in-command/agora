@@ -76,11 +76,11 @@ func TestSilentSubagent(t *testing.T) {
 	if len(j) != 1 || !strings.Contains(j[0], "subagent") {
 		t.Errorf("journal : %v", j)
 	}
-	// AGORA_OFF=1: silent too.
+	// ODEA_OFF=1: silent too.
 	w.Reset()
-	welcomeShim(map[string]any{"session_id": "sess_x"}, map[string]string{"AGORA_OFF": "1"}, false,
+	welcomeShim(map[string]any{"session_id": "sess_x"}, map[string]string{"ODEA_OFF": "1"}, false,
 		serviceJournal{&j}, &w, &e, &simulatedMachine{})
 	if w.Len() != 0 {
-		t.Errorf("AGORA_OFF : %q", w.String())
+		t.Errorf("ODEA_OFF : %q", w.String())
 	}
 }

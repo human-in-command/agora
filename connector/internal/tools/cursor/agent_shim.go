@@ -1,6 +1,6 @@
 package cursor
 
-// `agora shim cursor-agent <event>`: the CLI's hooks. `start` (sessionStart) notes
+// `odea shim cursor-agent <event>`: the CLI's hooks. `start` (sessionStart) notes
 // the conversation of the turn. `after-tool` (postToolUse): Cursor waits
 // for its answer before handing the tool's result back to the model: the messages
 // waiting for the conversation enter the turn there, as `additional_context`.
@@ -25,8 +25,8 @@ import (
 	"agora/connector/internal/shim"
 )
 
-// turnKeyVar: in a turn's environment, the key of its Agora session.
-const turnKeyVar = "AGORA_CURSOR_TURN"
+// turnKeyVar: in a turn's environment, the key of its Odea session.
+const turnKeyVar = "ODEA_CURSOR_TURN"
 
 // agentShimTimeout: the hook holds the turn while it waits.
 const agentShimTimeout = 3 * time.Second
@@ -44,7 +44,7 @@ func (a *Agent) Run(evt string, stdin []byte, environ []string, svc contract.Shi
 	}
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "agora shim %s %s : %T : %v\n", AgentTool, evt, r, r)
+			fmt.Fprintf(errs, "odea shim %s %s : %T : %v\n", AgentTool, evt, r, r)
 			code = 0
 		}
 		if !said {
@@ -53,13 +53,13 @@ func (a *Agent) Run(evt string, stdin []byte, environ []string, svc contract.Shi
 	}()
 	env := shim.EnvMap(environ)
 	conv := conversationOf(shim.JSONInput(stdin))
-	if conv == "" || env["AGORA_OFF"] == "1" {
+	if conv == "" || env["ODEA_OFF"] == "1" {
 		return 0
 	}
 	if evt == "start" {
 		// The turn's own sessionStart comes before any of its tools: noted first,
 		// it wins over a cursor-agent the turn starts later (attachment.go).
-		if job := strings.TrimSpace(env["AGORA_CURSOR_JOB"]); jobRe.MatchString(job) {
+		if job := strings.TrimSpace(env["ODEA_CURSOR_JOB"]); jobRe.MatchString(job) {
 			if _, err := noteAttachment(a.attachments, job, conv); err != nil {
 				svc.Log("cursor-agent: spawn " + job + ": conversation not recorded (" + err.Error() + ")")
 			}

@@ -384,7 +384,7 @@ func TestCreditPauseResumeAndAntiCascadePG17(t *testing.T) {
 	// 6. ListRecentCreditSwitches returns target provider for anti-cascade cooldown.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, owner_user_id, parameters, handoff_note, requested_at, due_at, trigger_kind)
-		VALUES ($1, $2, 'launch', 'operator', 'Agora', $3, '{"credit_switch":true,"tool":"gemini"}'::jsonb, 'note', $4, $5, 'auto')
+		VALUES ($1, $2, 'launch', 'operator', 'Odea', $3, '{"credit_switch":true,"tool":"gemini"}'::jsonb, 'note', $4, $5, 'auto')
 	`, sess1.ID, agent1.ID, user.ID, rearmNow.Add(-2*time.Minute), rearmNow.Add(13*time.Minute)); err != nil {
 		t.Fatalf("insert recent credit switch handoff: %v", err)
 	}

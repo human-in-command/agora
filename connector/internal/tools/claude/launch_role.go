@@ -6,23 +6,23 @@
 // (`claude bg-spare`, under `claude bg-pty-host`). This process inherits the
 // environment of the DAEMON, born from the first `claude --bg` of the series:
 // that of this first spawn, and not that of the spawn in progress (measured on
-// CLI 2.1.295: AGORA_ROLE=devops in every session, neither the role nor the
-// AGORA_OFF of the spawn). Therefore:
+// CLI 2.1.295: ODEA_ROLE=devops in every session, neither the role nor the
+// ODEA_OFF of the spawn). Therefore:
 //   - the connector no longer puts a role in the environment of a `claude --bg`
 //     (BgLaunchEnv): a daemon born from it stays neutral;
-//   - the role of a conversation spawned by Agora comes from its table
+//   - the role of a conversation spawned by Odea comes from its table
 //     (claude-lancees.json, `role`), matched by the session key, on each hook
 //     shim signal (FixSignal, before declaration);
-//   - the AGORA_ROLE of a session served by the daemon is never its own: unknown
+//   - the ODEA_ROLE of a session served by the daemon is never its own: unknown
 //     to the table, it is declared without a role. If the hook shim speaks before
-//     the spawn knows the key, Agora sets the role of the spawn on attachment
+//     the spawn knows the key, Odea sets the role of the spawn on attachment
 //     (services/lancement/apres.py).
 //
 // At `SessionStart`, the table does not know the job yet (it is only known when
 // `claude --bg` returns, ~2 s after the hook). The job is in the hook environment
 // (`CLAUDE_JOB_DIR`), and the CLI has already written its `state.json` with the
 // name set by `-n` — `agora-<action>-<role>` (`domain/lancement.nom_session`):
-// the session carries the action number in its declaration, Agora attaches it at
+// the session carries the action number in its declaration, Odea attaches it at
 // once. Otherwise, as before: attached when the action returns.
 package claude
 
@@ -43,21 +43,21 @@ import (
 // prompt: a few KB usually).
 const maxJobState = 64 * 1024
 
-// launchNameRe: the name of a session spawned by Agora (`-n`), and its action
+// launchNameRe: the name of a session spawned by Odea (`-n`), and its action
 // number.
-var launchNameRe = regexp.MustCompile(`^agora-(\d+)(-|$)`)
+var launchNameRe = regexp.MustCompile(`^(?:odea|agora)-(\d+)(-|$)`)
 
 // BgLaunchEnv: the environment of a `claude --bg` (spawn, background
-// wake-up) — that of LaunchEnv, without any AGORA_ROLE: neither that of the
+// wake-up) — that of LaunchEnv, without any ODEA_ROLE: neither that of the
 // spawn, nor one inherited from the connector or its configuration.
 func BgLaunchEnv(base []string, extra map[string]string) []string {
 	without := make(map[string]string, len(extra))
 	for k, v := range extra {
-		if k != "AGORA_ROLE" {
+		if k != "ODEA_ROLE" {
 			without[k] = v
 		}
 	}
-	return machine.LaunchEnv(base, append(append([]string(nil), discardedEnv...), "AGORA_ROLE"), without, "")
+	return machine.LaunchEnv(base, append(append([]string(nil), discardedEnv...), "ODEA_ROLE"), without, "")
 }
 
 // ServedByDaemon: is the session (its command line, and its parent's) served
@@ -96,7 +96,7 @@ func subcommand(argv []string) string {
 }
 
 // SessionRole: the role to declare — that of the spawn when the table knows
-// one; otherwise none for a session served by the daemon (its AGORA_ROLE is the
+// one; otherwise none for a session served by the daemon (its ODEA_ROLE is the
 // daemon's); otherwise the one the hook shim read.
 func SessionRole(signalRole, launchRole string, daemon bool) string {
 	switch {
@@ -113,8 +113,8 @@ func SessionRole(signalRole, launchRole string, daemon bool) string {
 func (c *Claude) FixSignal(sig contract.Signal) contract.Signal {
 	launchRole, launchRepo, launched := "", "", false
 	c.lmu.Lock()
-	// Only a conversation SPAWNED by Agora (a `--bg` job) has a spawn role; that of
-	// a conversation linked by a hook shim is only the AGORA_ROLE read when it was
+	// Only a conversation SPAWNED by Odea (a `--bg` job) has a spawn role; that of
+	// a conversation linked by a hook shim is only the ODEA_ROLE read when it was
 	// linked (previously the daemon's): the signal of the moment is as good.
 	if r := c.byKey(sig.Key); r != nil && jobRe.MatchString(r.Job) {
 		launchRole, launchRepo, launched = r.Role, r.Repository, true
@@ -131,7 +131,7 @@ func (c *Claude) FixSignal(sig contract.Signal) contract.Signal {
 
 // birth: the action number of a `--bg` session the table does not know yet,
 // read from its job state; the path taken goes to the machine log. 0: unknown,
-// Agora will attach it when the action returns.
+// Odea will attach it when the action returns.
 func (c *Claude) birth(sig contract.Signal) int64 {
 	n, reason := JobAction(c.root, sig.Job, sig.Key)
 	if n > 0 {
@@ -194,14 +194,14 @@ func (c *Claude) root1(cwd string) string {
 }
 
 // SessionRepository: the repository to declare. Like the role, that of a
-// conversation spawned by Agora comes from its table: the AGORA_REPO of a session
+// conversation spawned by Odea comes from its table: the ODEA_REPO of a session
 // served by the daemon is the daemon's. Without a spawn repository (spawn by
 // directory): the directory's git repository if there is one (returned empty, the
 // hook shim deduces it from the root), otherwise "aucun" — a session without a
-// repository, like a terminal that sets AGORA_REPO=aucun. A session served by the
+// repository, like a terminal that sets ODEA_REPO=aucun. A session served by the
 // daemon but absent from the table (the hook shim spoke before Start knew the
 // key, or a `claude --bg` started by hand) is treated the same way: its
-// AGORA_REPO is ignored, outside a git repository it is declared "aucun". A
+// ODEA_REPO is ignored, outside a git repository it is declared "aucun". A
 // terminal session, outside the table, keeps its signal as is.
 // inRepo: true if the directory is in a git repository (or unknown).
 func SessionRepository(signalRepo, launchRepo string, launched, daemon bool, inRepo func() bool) string {

@@ -9,9 +9,9 @@ How code is organized in Odea, where each kind of logic belongs, and what to run
 | `server/` | Go HTTP + SSE API (`/api/v3/*`), embedded SQL migrations (`db/migrations/`), deploy files (`deploy/`) | [architecture §1.1](../docs/architecture.md), [go-engineering](go-engineering.md) |
 | `connector/` | Zero-CGO `odea` CLI and host daemon, cross-compiled for Linux, macOS, Windows (`amd64`/`arm64`); tool adapters in `internal/tools/` | [architecture §1.3](../docs/architecture.md), [CONTRIBUTING: adapters](../CONTRIBUTING.md#adding-a-coding-agent-adapter) |
 | `shared/` | Go package and `capabilities.yaml` shared by server and connector through `go.work` | — |
-| `web/` | Zero-bundler ES modules (`js/`), CSS tokens (`agora.css`), PWA service worker (`pwa/sw.js`) | [architecture §1.2](../docs/architecture.md), [themes](../docs/themes.md), [web-engineering.md](web-engineering.md) |
+| `web/` | Zero-bundler ES modules (`js/`), CSS tokens (`odea.css`), PWA service worker (`pwa/sw.js`) | [architecture §1.2](../docs/architecture.md), [themes](../docs/themes.md), [web-engineering.md](web-engineering.md) |
 | `tests/` | Frontend pure-logic and WCAG tests (`front/`), contract tests (`contract/`) | — |
-| `tools/` | `leak_gate.py` (hygiene gate), `agora-publier` (connector signing), `install-git-hooks` | [release](release.md) |
+| `tools/` | `leak_gate.py` (hygiene gate), `odea-publier` (connector signing), `install-git-hooks` | [release](release.md) |
 | `site/` | Static showcase website (GitHub Pages) | — |
 | `docs/` | Architecture, ADRs, engineering principles, themes | — |
 

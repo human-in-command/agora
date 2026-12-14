@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, network-monitor.js:
+ * Odea v2 — the user's interface, network-monitor.js:
  * below 900 px mobile activity monitor replacing the 3D scene: quick filter bar, "Working"
  * actor list with activity pulses, unreachable sessions list, slice histogram, liveliest
  * threads, and live feed.

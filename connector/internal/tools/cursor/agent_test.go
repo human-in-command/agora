@@ -57,17 +57,17 @@ func TestAgentCommandWindowsNoInjection(t *testing.T) {
 	for _, kv := range env {
 		values[kv[0]] = kv[1]
 	}
-	if values["AGORA_CURSOR_PS1"] != `C:\Users\clara\AppData\Local\cursor-agent\cursor-agent.ps1` {
-		t.Fatalf("script %q", values["AGORA_CURSOR_PS1"])
+	if values["ODEA_CURSOR_PS1"] != `C:\Users\clara\AppData\Local\cursor-agent\cursor-agent.ps1` {
+		t.Fatalf("script %q", values["ODEA_CURSOR_PS1"])
 	}
 	var args []string
 	for n := 0; ; n++ {
-		v, ok := values["AGORA_CURSOR_A"+itoa(n)]
+		v, ok := values["ODEA_CURSOR_A"+itoa(n)]
 		if !ok {
 			break
 		}
 		args = append(args, v)
-		if !strings.Contains(line, "$env:AGORA_CURSOR_A"+itoa(n)) {
+		if !strings.Contains(line, "$env:ODEA_CURSOR_A"+itoa(n)) {
 			t.Fatalf("argument %d absent de la commande : %q", n, line)
 		}
 	}

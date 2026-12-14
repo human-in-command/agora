@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Autonomous Playwright click-through runner for the full Agora web UI.
+# Autonomous Playwright click-through runner for the full Odea web UI.
 # Spins up ephemeral PostgreSQL 17 + MinIO containers on free local ports,
-# builds and starts agora-server with AGORA_STATIC_DIR, seeds realistic data
+# builds and starts odea-server with ODEA_STATIC_DIR, seeds realistic data
 # (admin, enrolled machine, 2 sessions, 2 projects, question thread, document,
 # deck, uploaded PNG image), runs e2e_ui_clickthrough.mjs in headless Chrome,
 # audits server.log for any 5xx or unexpected 4xx responses, and cleans up.
@@ -112,10 +112,10 @@ if [[ "${MINIO_READY}" -ne 1 ]]; then
     exit 1
 fi
 
-SERVER_BIN="${TMP_DIR}/agora-server"
+SERVER_BIN="${TMP_DIR}/odea-server"
 (
     cd "${SERVER_DIR}"
-    go build -o "${SERVER_BIN}" ./cmd/agora-server
+    go build -o "${SERVER_BIN}" ./cmd/odea-server
 )
 
 BASE_URL="http://127.0.0.1:${HTTP_PORT}"
@@ -123,18 +123,18 @@ DATABASE_URL="postgres://agora:agora_ui_pass@127.0.0.1:${PG_PORT}/agora_ui?sslmo
 SERVER_LOG="${TMP_DIR}/server.log"
 
 (
-    export AGORA_DATABASE_URL="${DATABASE_URL}"
-    export AGORA_LISTEN_ADDR="127.0.0.1:${HTTP_PORT}"
-    export AGORA_PROFILE="solo"
-    export AGORA_AUTO_MIGRATE="1"
-    export AGORA_MODE="all"
-    export AGORA_STATIC_DIR="${STATIC_DIR}"
-    export AGORA_WORKER_FAST_INTERVAL="2s"
-    export AGORA_S3_ENDPOINT="127.0.0.1:${MINIO_PORT}"
-    export AGORA_S3_ACCESS_KEY="agoraadmin"
-    export AGORA_S3_SECRET_KEY="agorauisecret"
-    export AGORA_S3_BUCKET="agora-ui"
-    export AGORA_S3_USE_SSL="0"
+    export ODEA_DATABASE_URL="${DATABASE_URL}"
+    export ODEA_LISTEN_ADDR="127.0.0.1:${HTTP_PORT}"
+    export ODEA_PROFILE="solo"
+    export ODEA_AUTO_MIGRATE="1"
+    export ODEA_MODE="all"
+    export ODEA_STATIC_DIR="${STATIC_DIR}"
+    export ODEA_WORKER_FAST_INTERVAL="2s"
+    export ODEA_S3_ENDPOINT="127.0.0.1:${MINIO_PORT}"
+    export ODEA_S3_ACCESS_KEY="agoraadmin"
+    export ODEA_S3_SECRET_KEY="agorauisecret"
+    export ODEA_S3_BUCKET="agora-ui"
+    export ODEA_S3_USE_SSL="0"
     exec "${SERVER_BIN}" --profile=solo --mode=all --auto-migrate
 ) >"${SERVER_LOG}" 2>&1 &
 SERVER_PID=$!
@@ -142,7 +142,7 @@ SERVER_PID=$!
 READY=0
 for _ in $(seq 1 100); do
     if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
-        echo "error: agora-server exited prematurely" >&2
+        echo "error: odea-server exited prematurely" >&2
         cat "${SERVER_LOG}" >&2
         exit 1
     fi
@@ -160,7 +160,7 @@ except Exception:
     sleep 0.15
 done
 if [[ "${READY}" -ne 1 ]]; then
-    echo "error: agora-server did not become healthy" >&2
+    echo "error: odea-server did not become healthy" >&2
     cat "${SERVER_LOG}" >&2
     exit 1
 fi
@@ -200,7 +200,7 @@ def extract_cookie(hdrs):
     for val in hdrs.get_all("Set-Cookie") or []:
         c = SimpleCookie()
         c.load(val)
-        for name in ("__Host-agora_interface", "agora_interface"):
+        for name in ("__Host-odea_interface", "odea_interface"):
             if name in c and c[name].value:
                 return c[name].value
     return ""
@@ -230,7 +230,7 @@ st, res, hdrs = call(
 assert st == 201, f"setup failed: {st} {res}"
 op_cookie = extract_cookie(hdrs)
 assert op_cookie, "missing operator cookie"
-op_hdrs = {"Cookie": f"agora_interface={op_cookie}", "X-Agora-Interface": "1"}
+op_hdrs = {"Cookie": f"odea_interface={op_cookie}", "X-Agora-Interface": "1"}
 
 # 2. Enroll 1 machine.
 st, enroll_res, _ = call("POST", "/api/v3/enroll", body={"machine": "workstation-1", "account": "admin"})

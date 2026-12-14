@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, network-icons.js:
+ * Odea v2 — the user's interface, network-icons.js:
  * the drawing specific to each tool icon of the Network view sessions (split out of
  * network-scene.js, which keeps canvases, textures and their cache). Each function draws into
  * the 2D context `g` of a square canvas of center `m`, according to the icon (`outil`, the

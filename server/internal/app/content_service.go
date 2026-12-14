@@ -80,7 +80,7 @@ func (s *ContentService) AttachmentTokenSecret() []byte {
 		return nil
 	}
 	mac := hmac.New(sha256.New, key)
-	_, _ = mac.Write([]byte("agora:attachment-token"))
+	_, _ = mac.Write([]byte("odea:attachment-token"))
 	return mac.Sum(nil)
 }
 
@@ -3281,7 +3281,7 @@ func (s *ContentService) CanEditDeck(ctx context.Context, actor domain.Actor, ow
 			return domain.Forbidden(
 				apiv3.CodeNotSameAccount,
 				"Only agents belonging to the same account or an operator can edit this document.",
-				"Leave a remark instead using `agora doc reply <thread> <doc>.<block>`.",
+				"Leave a remark instead using `odea doc reply <thread> <doc>.<block>`.",
 			)
 		}
 		return err
@@ -3297,7 +3297,7 @@ func (s *ContentService) CanEditDeck(ctx context.Context, actor domain.Actor, ow
 		return domain.Forbidden(
 			apiv3.CodeNotSameAccount,
 			"Only agents belonging to the same account or an operator can edit this document.",
-			"Leave a remark instead using `agora doc reply <thread> <doc>.<block>`.",
+			"Leave a remark instead using `odea doc reply <thread> <doc>.<block>`.",
 		)
 	}
 	return nil
@@ -3476,7 +3476,7 @@ func (s *ContentService) requireGatewayActor(ctx context.Context, actor domain.A
 }
 
 func secretAAD(threadID int64) []byte {
-	return []byte(fmt.Sprintf("agora:secret:thread:%d", threadID))
+	return []byte(fmt.Sprintf("odea:secret:thread:%d", threadID))
 }
 
 func clampLimit(limit int) int {

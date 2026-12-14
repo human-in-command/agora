@@ -3,7 +3,7 @@
 package machine
 
 // Pointer 1 on Windows (extracted from windows.go, which mixed the machine
-// and this service): the "Agora" scheduled task, run and read by schtasks.
+// and this service): the "Odea" scheduled task, run and read by schtasks.
 //
 // A merge of the former `contrat.Service` (start, state — here) and
 // `installation.Service` (setting, removal — formerly in
@@ -24,7 +24,7 @@ import (
 )
 
 // TaskName: the name of the service's scheduled task.
-const TaskName = "Agora"
+const TaskName = "Odea"
 
 // taskName: kept for the readability of messages (formerly `installation`).
 const taskName = TaskName
@@ -33,8 +33,8 @@ type taskService struct{}
 
 func (machineWindows) Service() contract.Service { return taskService{} }
 
-// ErrNoSchtasks: AGORA_SANS_SYSTEMCTL=1, schtasks is not called.
-var ErrNoSchtasks = errors.New("schtasks not called (AGORA_SANS_SYSTEMCTL=1)")
+// ErrNoSchtasks: ODEA_SANS_SYSTEMCTL=1, schtasks is not called.
+var ErrNoSchtasks = errors.New("schtasks not called (ODEA_SANS_SYSTEMCTL=1)")
 
 // Schtasks: `schtasks <args>`, combined output (without a window).
 func Schtasks(args ...string) (string, error) {
@@ -48,7 +48,7 @@ func Schtasks(args ...string) (string, error) {
 }
 
 func (taskService) Path() string {
-	return filepath.Join(PersonalFolder(), ".agora", "agora-tache.xml")
+	return filepath.Join(PersonalFolder(), ".odea", "odea-tache.xml")
 }
 
 // conhost: `%SystemRoot%\System32\conhost.exe` if it exists ("" otherwise:
@@ -84,7 +84,7 @@ func (t taskService) Install(binary, backups string, restart bool) (string, erro
 		return "", err
 	}
 	if WithoutActivation() {
-		return "service: task " + t.Path() + " written, not imported (AGORA_SANS_SYSTEMCTL=1)", nil
+		return "service: task " + t.Path() + " written, not imported (ODEA_SANS_SYSTEMCTL=1)", nil
 	}
 	if out, err := Schtasks("/Create", "/TN", taskName, "/XML", t.Path(), "/F"); err != nil {
 		return "", fmt.Errorf("schtasks /Create : %v (%s)", err, out)
@@ -116,7 +116,7 @@ func (t taskService) Remove(backups string) (string, error) {
 	return line, nil
 }
 
-// Start: `schtasks /Run /TN Agora`.
+// Start: `schtasks /Run /TN Odea`.
 func (taskService) Start() error {
 	if out, err := Schtasks("/Run", "/TN", TaskName); err != nil {
 		return fmt.Errorf("schtasks /Run /TN %s: %v (%s)", TaskName, err, out)
@@ -133,7 +133,7 @@ func (s taskService) Restart() error {
 // State: the status of the task (Running, Ready…), read as CSV.
 func (taskService) State() string {
 	if WithoutActivation() {
-		return "service: scheduled task (status not read, AGORA_SANS_SYSTEMCTL=1)"
+		return "service: scheduled task (status not read, ODEA_SANS_SYSTEMCTL=1)"
 	}
 	out, err := Schtasks("/Query", "/TN", taskName, "/FO", "CSV", "/NH")
 	if err != nil {

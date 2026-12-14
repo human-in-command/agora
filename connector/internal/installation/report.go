@@ -25,7 +25,7 @@ func PointersState(c state.Paths, m contract.Machine) []string {
 	var out []string
 	if m.ACLProtection() {
 		if p := machine.ProtectedFolder(c.Folder); p != "" {
-			out = append(out, "folder: "+p+" (agora install fixes it)")
+			out = append(out, "folder: "+p+" (odea install fixes it)")
 		} else {
 			out = append(out, "folder: user-only ACL")
 		}
@@ -52,12 +52,12 @@ func PointersState(c state.Paths, m contract.Machine) []string {
 }
 
 // repair: the pass without a page of an already installed machine: the
-// binary, the hooks of the tools not excluded in Agora, the link and the
+// binary, the hooks of the tools not excluded in Odea, the link and the
 // service, checked and put back if needed (with backup).
 func (in *installation) repair() int {
-	in.say("Machine %s already installed: checking pointers (agora install --review to reopen the page).", in.name)
+	in.say("Machine %s already installed: checking pointers (odea install --review to reopen the page).", in.name)
 	av := &Progress{Output: in.o.Output}
-	av.Start("Folder ~/.agora")
+	av.Start("Folder ~/.odea")
 	fresh, err := in.setUpFolder()
 	if err != nil {
 		av.Fail(err)
@@ -112,7 +112,7 @@ func (in *installation) repair() int {
 	// The repair cleans nothing without consent; it only says what it sees.
 	in.legacy = in.legacyEnv()
 	if a := DetectLegacyInstall(in.legacy); len(a.Items) > 0 {
-		av.Report(fmt.Sprintf("previous Agora installation detected (%d item(s)): run agora install --review to inspect and clean it", len(a.Items)))
+		av.Report(fmt.Sprintf("previous Odea installation detected (%d item(s)): run odea install --review to inspect and clean it", len(a.Items)))
 	}
 	in.report(av)
 	return OK

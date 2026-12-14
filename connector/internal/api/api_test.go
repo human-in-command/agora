@@ -40,13 +40,13 @@ func (f *fake) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func TestHeadersWithoutServer(t *testing.T) {
 	f := &fake{}
-	c := New("http://agora.invalid:7820/", "jeton-de-test")
+	c := New("http://odea.invalid:7820/", "jeton-de-test")
 	c.Http = &http.Client{Transport: f}
 	if _, err := c.Do("POST", "/v2/x", map[string]any{"a": "<b>"}, "62"); err != nil {
 		t.Fatal(err)
 	}
 	h := f.seen.Header
-	if f.seen.URL.String() != "http://agora.invalid:7820/v2/x" || h.Get("X-Agora-Token") != "jeton-de-test" ||
+	if f.seen.URL.String() != "http://odea.invalid:7820/v2/x" || h.Get("X-Agora-Token") != "jeton-de-test" ||
 		h.Get("X-Agora-Session") != "62" || h.Get("Content-Type") != "application/json" || h.Get("User-Agent") != DefaultAgent {
 		t.Errorf("%s %v", f.seen.URL, h)
 	}

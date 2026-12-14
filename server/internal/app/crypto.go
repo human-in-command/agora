@@ -1,4 +1,4 @@
-// Package app implements Agora application use cases (commands and queries).
+// Package app implements Odea application use cases (commands and queries).
 // It depends only on domain, ports, and shared wire constants.
 package app
 

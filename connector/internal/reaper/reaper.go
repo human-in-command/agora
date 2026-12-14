@@ -2,7 +2,7 @@
 // same process.
 //
 // An update restarts the connector with `syscall.Exec`
-// (cmd/agora/relancer_unix.go): same pid, new image. The goroutines that
+// (cmd/odea/relancer_unix.go): same pid, new image. The goroutines that
 // were waiting for detached children (sessions, ZCode relays: `go c.Wait()`)
 // disappear with the old image; these children, which deliberately survive
 // the restart, stay zombies when they exit — nobody waits for them any more

@@ -27,7 +27,7 @@ test('the floating quote button resolves the selection through the shared select
 
 test('a quote without thread id falls back to the live message card and keeps the author', () => {
   const src = read('js/thread-composer.js');
-  const start = src.indexOf("addEventListener('agora:citer'");
+  const start = src.indexOf("addEventListener('odea:citer'");
   const handler = src.slice(start, src.indexOf('let quoteButton', start));
   assert.match(handler, /el\.isConnected/);
   assert.match(handler, /querySelector\(`\.msg\[data-mid="\$\{Number\(mid\)\}"\]`\)/);

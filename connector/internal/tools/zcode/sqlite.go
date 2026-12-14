@@ -140,7 +140,7 @@ func integer(v any) (int64, bool) {
 // A database that cannot be read no longer returns a silent nil — the exact failure
 // goes to the log (throttled), then `immutable=1` is tried: the consolidated data,
 // without the WAL. The failure is also returned (`echec`, the sentence of the last
-// attempt) — the reason goes up to Agora instead of a measurement silently absent.
+// attempt) — the reason goes up to Odea instead of a measurement silently absent.
 func ReadMetric(base, sessionID string) (*Metric, string) {
 	dRo := dsn(base, time.Second)
 	m, err := readMetric(dRo, sessionID)
@@ -227,11 +227,11 @@ func readMetric(uri, sessionID string) (*Metric, error) {
 
 // metricJournal: one line in the service log. The measurement does not have the
 // tool's injected log (ReadMetric also serves outside the connector): the process's
-// standard error, that of the connector — on Windows, it is redirected to agora.log
+// standard error, that of the connector — on Windows, it is redirected to odea.log
 // before it starts.
 func metricJournal(format string, a ...any) {
 	fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+
-		" agora-connector: zcode: "+fmt.Sprintf(format, a...))
+		" odea-connector: zcode: "+fmt.Sprintf(format, a...))
 }
 
 // lastMetricError: the last line said per read — the measurement comes back
@@ -339,7 +339,7 @@ func intToInstant(n int64) time.Time {
 	return time.UnixMilli(n)
 }
 
-// ISODate: an instant in ISO 8601 UTC, the form Agora reads back.
+// ISODate: an instant in ISO 8601 UTC, the form Odea reads back.
 func ISODate(t time.Time) string {
 	return t.UTC().Format("2006-01-02T15:04:05.000000Z")
 }

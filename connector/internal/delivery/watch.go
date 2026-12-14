@@ -1,9 +1,9 @@
 package delivery
 
-// The idle watch of a ZCode session, service side: `agora attendre` holds a
+// The idle watch of a ZCode session, service side: `odea attendre` holds a
 // connection open on the service socket; as long as it holds it, the service
 // says the session is "listening" in its stream (the watch no longer beats
-// to Agora with the token, which removes an audit finding). The watch reads
+// to Odea with the token, which removes an audit finding). The watch reads
 // the mailbox itself (same atomic rename unread/ → read/ as ZCode: a single
 // way delivers a message); the service only serves to know it is up.
 

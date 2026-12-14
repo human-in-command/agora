@@ -489,7 +489,7 @@ func (s *OrchestrationService) completeHandoffInAttachTx(
 }
 
 // afterHandoffAttached runs post-commit follow-up once a successor attaches to a handoff:
-// terminates an idle Agora-spawned predecessor immediately, defers a mid-turn predecessor
+// terminates an idle Odea-spawned predecessor immediately, defers a mid-turn predecessor
 // for gentle end (capped at 5m), or marks an externally managed predecessor as handed off.
 func (s *OrchestrationService) afterHandoffAttached(ctx context.Context, handoffID int64, succSess domain.SessionDetail, now time.Time) {
 	if s.sessions == nil || handoffID <= 0 {

@@ -1,9 +1,9 @@
 package claude
 
-// `agora cale claude <event>` (formerly `agora-hook`), ported as is (moved from
+// `odea cale claude <event>` (formerly `agora-hook`), ported as is (moved from
 // `cmd/agora/cale.go`, which carried both tools). The hook shim reads no token
-// and never calls Agora: it talks to the service through its local socket
-// (contract.ShimService, given by `cmd/agora`), and only the service declares the
+// and never calls Odea: it talks to the service through its local socket
+// (contract.ShimService, given by `cmd/odea`), and only the service declares the
 // session, reads the welcome sheet and delivers it. Always exit code 0 (a code 2
 // would block the tool under PreToolUse); an error is one line on standard error.
 
@@ -30,11 +30,11 @@ const (
 )
 
 // unavailable: the message when the connector does not answer — the log hint
-// specific to the system ("systemctl --user status agora" was once shown on all
+// specific to the system ("systemctl --user status odea" was once shown on all
 // three systems).
 func unavailable(m contract.Machine) string {
-	return "Agora unavailable: connector stopped (for the machine owner: " + m.LogHint() + "). " +
-		"The session continues without Agora."
+	return "Odea unavailable: connector stopped (for the machine owner: " + m.LogHint() + "). " +
+		"The session continues without Odea."
 }
 
 // Events: contract.Shim.
@@ -46,7 +46,7 @@ func (*Claude) Events() []string {
 func (c *Claude) Run(evt string, stdin []byte, environ []string, svc contract.ShimService, output, errs io.Writer) (code int) {
 	defer func() {
 		if r := recover(); r != nil { // never block: neither the session nor the tool
-			fmt.Fprintf(errs, "agora shim claude %s : %T : %v\n", evt, r, r)
+			fmt.Fprintf(errs, "odea shim claude %s : %T : %v\n", evt, r, r)
 			code = 0
 		}
 	}()
@@ -118,7 +118,7 @@ func ancestorsMode(m contract.Machine) string {
 // (bounded task); stream-driven sessions (`--sdk-url`, `--input-format`) are real
 // conversations.
 func nonInteractiveLaunch(env map[string]string, m contract.Machine) bool {
-	if m == nil || env["AGORA_DECLARE_PRINT"] == "1" {
+	if m == nil || env["ODEA_DECLARE_PRINT"] == "1" {
 		return false
 	}
 	r, _ := shim.Ancestors(m, os.Getppid(), func(args []string) (string, bool) {
@@ -165,8 +165,8 @@ func sessionSignal(data map[string]any, env map[string]string, m contract.Machin
 	}
 	sig.Source = src
 	sig.Mode, sig.Socket, sig.Token = mode, env["CLAUDE_CODE_MESSAGING_SOCKET"], env["CLAUDE_CODE_MESSAGING_TOKEN"]
-	sig.Repository = strings.TrimSpace(env["AGORA_REPO"])
-	sig.Role = strings.Join(strings.Fields(env["AGORA_ROLE"]), " ")
+	sig.Repository = strings.TrimSpace(env["ODEA_REPO"])
+	sig.Role = strings.Join(strings.Fields(env["ODEA_ROLE"]), " ")
 	sig.Shell = env["SHELL"]
 	// A `claude --bg` session has its job in the hook environment
 	// (`~/.claude/jobs/<job>`); the adapter derives its spawn from it
@@ -178,7 +178,7 @@ func sessionSignal(data map[string]any, env map[string]string, m contract.Machin
 }
 
 var (
-	envNameRe  = regexp.MustCompile(`^AGORA_[A-Z_]+$`)
+	envNameRe  = regexp.MustCompile(`^ODEA_[A-Z_]+$`)
 	envValueRe = regexp.MustCompile(`^[A-Za-z0-9._:/@#-]*$`)
 )
 
@@ -189,12 +189,12 @@ func envLines(variables map[string]any, env map[string]string, goos string) []st
 	for k := range variables {
 		keys = append(keys, k)
 	}
-	// The service's order: AGORA_SESSION_ID, then AGORA_SESSION_CODE.
+	// The service's order: ODEA_SESSION_ID, then ODEA_SESSION_CODE.
 	order := func(k string) int {
 		switch k {
-		case "AGORA_SESSION_ID":
+		case "ODEA_SESSION_ID":
 			return 0
-		case "AGORA_SESSION_CODE":
+		case "ODEA_SESSION_CODE":
 			return 1
 		}
 		return 2
@@ -210,7 +210,7 @@ func envLines(variables map[string]any, env map[string]string, goos string) []st
 			out = append(out, "export "+k+"="+v)
 		}
 	}
-	d := env["AGORA_BIN_DIR"]
+	d := env["ODEA_BIN_DIR"]
 	if d == "" {
 		d = "~/.local/bin"
 	}
@@ -221,14 +221,14 @@ func envLines(variables map[string]any, env map[string]string, goos string) []st
 			present = true
 		}
 	}
-	if l := pathLine(goos, folder, local.Exists(filepath.Join(folder, "agora")), present); l != "" {
+	if l := pathLine(goos, folder, local.Exists(filepath.Join(folder, "odea")), present); l != "" {
 		out = append(out, l)
 	}
 	return out
 }
 
 // pathLine: the line that puts the binary's directory in the session's PATH,
-// or "". Nothing on Windows: `agora installer` puts %USERPROFILE%\.agora\bin in
+// or "". Nothing on Windows: `odea installer` puts %USERPROFILE%\.odea\bin in
 // the HKCU Path there, which every session inherits, and a `C:\…:$PATH` line
 // would be wrong under Git Bash.
 func pathLine(goos, folder string, exists, present bool) string {
@@ -251,29 +251,29 @@ func shimStart(data map[string]any, env map[string]string, svc contract.ShimServ
 		return ignore("hook input empty or unreadable (expected JSON object on stdin with session_id)")
 	}
 	if trueJSON(data["agent_id"]) {
-		return ignore("subagent (agent_id " + chain(data["agent_id"]) + "): does not speak on Agora")
+		return ignore("subagent (agent_id " + chain(data["agent_id"]) + "): does not speak on Odea")
 	}
 	if nonInteractiveLaunch(env, m) {
 		return ignore("claude -p, non-interactive launch") // not a conversation
 	}
-	if env["AGORA_OFF"] == "1" {
-		shim.Say(output, "Agora — AGORA_OFF=1: session not declared (to re-enable, unset AGORA_OFF; "+
-			"see agora help).")
-		return ignore("AGORA_OFF=1")
+	if env["ODEA_OFF"] == "1" {
+		shim.Say(output, "Odea — ODEA_OFF=1: session not declared (to re-enable, unset ODEA_OFF; "+
+			"see odea help).")
+		return ignore("ODEA_OFF=1")
 	}
 	sig := sessionSignal(data, env, m)
 	key := sig.Key
 	if key == "" {
-		shim.Say(output, "Agora — hook input missing session_id: session not declared.")
+		shim.Say(output, "Odea — hook input missing session_id: session not declared.")
 		return ignore("input missing session_id")
 	}
 	if svc.Unsubscribed(key) {
-		shim.Say(output, "Agora — saved opt-out (agora off) for this conversation: session not "+
-			"declared. To re-enable: agora on, then resume or compact the conversation.")
-		return ignore("unsubscribed (agora off) for session " + contract.Prefix(key, 8) + "…")
+		shim.Say(output, "Odea — saved opt-out (odea off) for this conversation: session not "+
+			"declared. To re-enable: odea on, then resume or compact the conversation.")
+		return ignore("unsubscribed (odea off) for session " + contract.Prefix(key, 8) + "…")
 	}
 	if !sig.WithPID {
-		shim.Say(output, "Agora — CLAUDE_PID missing from hook environment: session not declared.")
+		shim.Say(output, "Odea — CLAUDE_PID missing from hook environment: session not declared.")
 		return ignore("CLAUDE_PID missing from environment")
 	}
 	resp := local.Response(svc.Send(contract.SignalStart, sig, startTimeout, true))
@@ -302,7 +302,7 @@ func shimStart(data map[string]any, env map[string]string, svc contract.ShimServ
 }
 
 // shimBeforeTool follows `avant_outil`: refuses (deny, with the reason) a
-// writing `agora` command from a subagent; the main agent exits right away (no
+// writing `odea` command from a subagent; the main agent exits right away (no
 // decision: never `allow`).
 func shimBeforeTool(data map[string]any, output io.Writer) int {
 	if !trueJSON(data["agent_id"]) {
@@ -326,7 +326,7 @@ func shimBeforeTool(data map[string]any, output io.Writer) int {
 // main branch since startup and, at most once per session, blocks the turn end
 // with the repository question so the agent can update or verify its sheet.
 func shimStop(data map[string]any, env map[string]string, svc contract.ShimService, output io.Writer, m contract.Machine) int {
-	if len(data) == 0 || trueJSON(data["stop_hook_active"]) || trueJSON(data["agent_id"]) || env["AGORA_OFF"] == "1" {
+	if len(data) == 0 || trueJSON(data["stop_hook_active"]) || trueJSON(data["agent_id"]) || env["ODEA_OFF"] == "1" {
 		return 0
 	}
 	if nonInteractiveLaunch(env, m) {

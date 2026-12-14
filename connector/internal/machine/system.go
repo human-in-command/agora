@@ -1,6 +1,6 @@
 package machine
 
-// Formatting contract.System for Agora — moved out of `contract` (the
+// Formatting contract.System for Odea — moved out of `contract` (the
 // contract and the domain use Go types, pyjson stays at the edge).
 // `connector` and `delivery`, the two callers, already import `machine`.
 

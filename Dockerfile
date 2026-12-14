@@ -1,15 +1,15 @@
 # syntax=docker/dockerfile:1.7
-# Agora — Production Go server container image (agora-server + UI assets + signed Go host binaries).
+# Odea — Production Go server container image (odea-server + UI assets + signed Go host binaries).
 # Supports linux/amd64 and linux/arm64.
 
 ARG GO_IMAGE=golang:1.27-bookworm
 ARG RUNTIME_IMAGE=debian:bookworm-slim
-ARG AGORA_VERSION=0.2.0
+ARG ODEA_VERSION=0.4.0
 ARG WITH_PREVIEWS=1
 
 # Stage 1: cross-compile the 6 zero-CGO Go host connector binaries.
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS connector-builder
-ARG AGORA_VERSION
+ARG ODEA_VERSION
 WORKDIR /src
 COPY shared/go.mod ./shared/
 COPY connector/go.mod connector/go.sum ./connector/
@@ -23,15 +23,15 @@ RUN set -eu; \
       os="${target%/*}"; arch="${target#*/}"; ext=""; \
       [ "$os" = "windows" ] && ext=".exe"; \
       CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
-        -ldflags "-s -w -X agora/connector/internal/version.Version=${AGORA_VERSION}" \
-        -o "/out/agora-${os}-${arch}${ext}" ./cmd/agora; \
+        -ldflags "-s -w -X agora/connector/internal/version.Version=${ODEA_VERSION}" \
+        -o "/out/odea-${os}-${arch}${ext}" ./cmd/odea; \
     done
 
 # Stage 2: compile the Go server binary (SQL migrations are embedded via server/db/migrations).
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server-builder
 ARG TARGETOS
 ARG TARGETARCH
-ARG AGORA_VERSION
+ARG ODEA_VERSION
 WORKDIR /src
 COPY shared/go.mod ./shared/
 COPY server/go.mod server/go.sum ./server/
@@ -41,28 +41,28 @@ COPY shared/ /src/shared/
 COPY server/ ./
 RUN CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-amd64}" \
     go build -trimpath \
-      -ldflags "-s -w -X main.ServerVersion=${AGORA_VERSION}" \
-      -o /out/agora-server ./cmd/agora-server
+      -ldflags "-s -w -X main.ServerVersion=${ODEA_VERSION}" \
+      -o /out/odea-server ./cmd/odea-server
 
 # Stage 3: lean non-root runtime image.
 FROM ${RUNTIME_IMAGE} AS runtime
-ARG AGORA_VERSION
+ARG ODEA_VERSION
 ARG WITH_PREVIEWS
 ARG UID=1000
 ARG GID=1000
 
-ENV AGORA_VERSION=${AGORA_VERSION} \
-    AGORA_MODE=all \
-    AGORA_PROFILE=solo \
-    AGORA_LISTEN_ADDR=0.0.0.0:7820 \
-    AGORA_DATA=/data \
-    AGORA_STATIC_DIR=/app/static \
-    AGORA_BINARIES_DIR=/data/poste \
-    AGORA_AUTO_MIGRATE=true \
-    AGORA_S3_BUCKET=agora-attachments \
-    AGORA_S3_REGION=us-east-1 \
-    AGORA_S3_USE_SSL=false \
-    AGORA_SHUTDOWN_TIMEOUT=10s
+ENV ODEA_VERSION=${ODEA_VERSION} \
+    ODEA_MODE=all \
+    ODEA_PROFILE=solo \
+    ODEA_LISTEN_ADDR=0.0.0.0:7820 \
+    ODEA_DATA=/data \
+    ODEA_STATIC_DIR=/app/static \
+    ODEA_BINARIES_DIR=/data/poste \
+    ODEA_AUTO_MIGRATE=true \
+    ODEA_S3_BUCKET=agora-attachments \
+    ODEA_S3_REGION=us-east-1 \
+    ODEA_S3_USE_SSL=false \
+    ODEA_SHUTDOWN_TIMEOUT=10s
 
 RUN set -eu; \
     apt-get update; \
@@ -72,24 +72,24 @@ RUN set -eu; \
     fi; \
     apt-get install -y --no-install-recommends ${PKGS}; \
     rm -rf /var/lib/apt/lists/*; \
-    groupadd -g "${GID}" agora; \
-    useradd -u "${UID}" -g "${GID}" -m -s /bin/sh agora
+    groupadd -g "${GID}" odea; \
+    useradd -u "${UID}" -g "${GID}" -m -s /bin/sh odea
 
 WORKDIR /app
 
-COPY --from=server-builder /out/agora-server /usr/local/bin/agora-server
+COPY --from=server-builder /out/odea-server /usr/local/bin/odea-server
 COPY server/db/migrations /app/migrations
 COPY web /app/static
 COPY connector/grammaire.json /app/connector/grammaire.json
-COPY tools/agora-publier /app/tools/agora-publier
+COPY tools/odea-publier /app/tools/odea-publier
 COPY docker-entrypoint-go.sh /usr/local/bin/docker-entrypoint-go.sh
-COPY --from=connector-builder /out /opt/agora/poste-dist
+COPY --from=connector-builder /out /opt/odea/poste-dist
 
-RUN chmod +x /usr/local/bin/docker-entrypoint-go.sh /app/tools/agora-publier && \
+RUN chmod +x /usr/local/bin/docker-entrypoint-go.sh /app/tools/odea-publier && \
     mkdir -p /data && \
-    chown -R agora:agora /data /app /opt/agora/poste-dist
+    chown -R odea:odea /data /app /opt/odea/poste-dist
 
-USER agora
+USER odea
 VOLUME ["/data"]
 EXPOSE 7820
 

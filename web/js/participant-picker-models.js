@@ -1,5 +1,5 @@
 /*
- * Agora v2 — participant-picker-models.js: the launch lines and the grouped
+ * Odea v2 — participant-picker-models.js: the launch lines and the grouped
  * model selector of the participant picker modal (see participant-picker.js).
  *
  * Owns the quota and arbitration reads (cached at module level), the chosen

@@ -10,7 +10,7 @@ package codex
 // them out; a backup precedes every write.
 //
 // Codex only runs a new or changed hook once it is approved (`/hooks` in Codex):
-// when installing, Agora approves its own through the daemon (trust.go).
+// when installing, Odea approves its own through the daemon (trust.go).
 // Daemon absent or refusing: installation holds, and the report says they remain
 // to be approved in Codex.
 
@@ -60,7 +60,7 @@ func CodexFile(folder string) hooks.ToolFile {
 // approvalNote: what installation could not do.
 const approvalNote = " — approve in Codex (/hooks)"
 
-// Install: contrat.Hooks. Once the hooks are installed, Agora approves its own
+// Install: contrat.Hooks. Once the hooks are installed, Odea approves its own
 // (trust.go); a failed approval does not fail the installation.
 func (c *Codex) Install(binary string) (string, error) {
 	ch, err := state.Here()
@@ -79,7 +79,7 @@ func (c *Codex) Install(binary string) (string, error) {
 }
 
 // Verify: contrat.Hooks. Read-only: neither a daemon connection, nor a write
-// (`agora etat` calls it on all tools).
+// (`odea etat` calls it on all tools).
 func (c *Codex) Verify() (string, error) {
 	ch, err := state.Here()
 	if err != nil {

@@ -723,7 +723,7 @@ func TestUIViewsAndSelfDoc(t *testing.T) {
 		req := httptest.NewRequest(method, path, nil)
 		req.RemoteAddr = "127.0.0.1:1234"
 		if withCookie {
-			req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookieToken})
+			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookieToken})
 			req.Header.Set("X-Agora-Interface", "1")
 		}
 		if withMachine {
@@ -919,7 +919,7 @@ func TestUIEventsSSEIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
-	req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookieToken})
+	req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookieToken})
 
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
 	resp, err := client.Do(req)
@@ -988,14 +988,14 @@ func TestUIEventsSSEIntegration(t *testing.T) {
 		t.Fatalf("publish event: %v", err)
 	}
 
-	// Read until we see event: agora.change (ignoring any intervening : ping).
+	// Read until we see event: odea.change (ignoring any intervening : ping).
 	for {
 		line := readLine()
 		if line == ": ping" || line == "" {
 			continue
 		}
-		if line != "event: agora.change" {
-			t.Fatalf("unexpected SSE line = %q, want 'event: agora.change'", line)
+		if line != "event: odea.change" {
+			t.Fatalf("unexpected SSE line = %q, want 'event: odea.change'", line)
 		}
 		evData := readLine()
 		if !strings.HasPrefix(evData, "data: ") {
@@ -1024,7 +1024,7 @@ func TestStaticFileServingAndAPI404Preservation(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html><title>Agora</title>"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html><title>Odea</title>"), 0o600); err != nil {
 		t.Fatalf("write index.html: %v", err)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "js"), 0o700); err != nil {
@@ -1068,7 +1068,7 @@ func TestStaticFileServingAndAPI404Preservation(t *testing.T) {
 		if !strings.Contains(rec.Header().Get("Content-Type"), "text/html") {
 			t.Fatalf("GET %s Content-Type = %q, want text/html", uiPath, rec.Header().Get("Content-Type"))
 		}
-		if !strings.Contains(rec.Body.String(), "<title>Agora</title>") {
+		if !strings.Contains(rec.Body.String(), "<title>Odea</title>") {
 			t.Fatalf("GET %s unexpected body: %q", uiPath, rec.Body.String())
 		}
 	}
@@ -1133,7 +1133,7 @@ func TestStaticFileServingAndAPI404Preservation(t *testing.T) {
 	t.Run("preserves 404 JSON envelope on unknown /api/v3/* routes", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v3/unknown-endpoint", nil)
 		req.RemoteAddr = "127.0.0.1:1234"
-		req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookieToken})
+		req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookieToken})
 		req.Header.Set("X-Agora-Interface", "1")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -1143,7 +1143,7 @@ func TestStaticFileServingAndAPI404Preservation(t *testing.T) {
 		if !strings.Contains(rec.Header().Get("Content-Type"), "application/json") {
 			t.Fatalf("Content-Type = %q, want application/json", rec.Header().Get("Content-Type"))
 		}
-		if strings.Contains(rec.Body.String(), "<title>Agora</title>") {
+		if strings.Contains(rec.Body.String(), "<title>Odea</title>") {
 			t.Fatal("API route must never fall back to index.html")
 		}
 	})

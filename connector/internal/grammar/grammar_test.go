@@ -16,7 +16,7 @@ import (
 // parsing, help of each command, revalidation on the service side. The port
 // answered the same bytes. The usage lines and the layout of the help are now
 // this binary's own (the texts went English, the Python reference is gone):
-// `AGORA_WRITE_WITNESSES=1 go test ./internal/grammar` rewrites them with what
+// `ODEA_WRITE_WITNESSES=1 go test ./internal/grammar` rewrites them with what
 // the binary answers — to read in the diff before committing.
 type witnesses struct {
 	Parse []struct {
@@ -129,11 +129,11 @@ func TestHelpLikePython(t *testing.T) {
 }
 
 // TestRewriteWitnesses rewrites the witnesses with what the binary answers
-// (opt-in: `AGORA_WRITE_WITNESSES=1`): each usage line, the help of each
+// (opt-in: `ODEA_WRITE_WITNESSES=1`): each usage line, the help of each
 // entry, the usage of each revalidation. The rest of the file is untouched.
 func TestRewriteWitnesses(t *testing.T) {
-	if os.Getenv("AGORA_WRITE_WITNESSES") != "1" {
-		t.Skip("AGORA_WRITE_WITNESSES=1 rewrites the witnesses")
+	if os.Getenv("ODEA_WRITE_WITNESSES") != "1" {
+		t.Skip("ODEA_WRITE_WITNESSES=1 rewrites the witnesses")
 	}
 	g := testGrammar(t)
 	path := "testdata/temoins_python.json"
@@ -272,7 +272,7 @@ func TestMuteHiddenLeaveListed(t *testing.T) {
 	if bytes.Contains([]byte(list), []byte("sourdine")) {
 		t.Error("sourdine listée dans l'aide générale")
 	}
-	if !bytes.Contains([]byte(list), []byte("  agora leave <thread> <reason>… — ")) {
+	if !bytes.Contains([]byte(list), []byte("  odea leave <thread> <reason>… — ")) {
 		t.Error("leave is missing from the general help")
 	}
 }
@@ -293,7 +293,7 @@ func TestLeaveRequiresReason(t *testing.T) {
 	}
 }
 
-// `agora joindre <fil> <chemin> [--nom <nom>] [--secret-ok] [+ message]`,
+// `odea joindre <fil> <chemin> [--nom <nom>] [--secret-ok] [+ message]`,
 // listed under Documents, the message optional.
 func TestAttach(t *testing.T) {
 	g := testGrammar(t)
@@ -311,10 +311,10 @@ func TestAttach(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 	list, _ := g.Help("")
-	if bytes.Contains([]byte(list), []byte("  agora attach ")) {
+	if bytes.Contains([]byte(list), []byte("  odea attach ")) {
 		t.Error("attach must be hidden from general help (replaced by write --file)")
 	}
-	if !bytes.Contains([]byte(list), []byte("  agora doc ")) || !bytes.Contains([]byte(list), []byte("  agora file ")) {
+	if !bytes.Contains([]byte(list), []byte("  odea doc ")) || !bytes.Contains([]byte(list), []byte("  odea file ")) {
 		t.Error("doc and file must appear in general help")
 	}
 }
@@ -346,15 +346,15 @@ func TestArchiveFileAndHide(t *testing.T) {
 		}
 	}
 	list, _ := g.Help("")
-	for _, row := range []string{"  agora hide <thread> <message> — ",
-		"  agora unhide <thread> <message> — "} {
+	for _, row := range []string{"  odea hide <thread> <message> — ",
+		"  odea unhide <thread> <message> — "} {
 		if !strings.Contains(list, row) {
 			t.Errorf("missing from the general help: %q", row)
 		}
 	}
 	// Legacy file/doc aliases remain hidden from general help.
 	for _, old := range []string{"supprimer-depot", "archiver-depot", "restaurer-depot", "supprimer"} {
-		if !g.Command(old).Hidden || strings.Contains(list, "  agora "+g.Command(old).Name+" ") {
+		if !g.Command(old).Hidden || strings.Contains(list, "  odea "+g.Command(old).Name+" ") {
 			t.Errorf("%s must remain a hidden alias", old)
 		}
 	}
@@ -399,9 +399,9 @@ func TestArchiveDocument(t *testing.T) {
 		t.Fatalf("assemblage liste --sans-archives : %+v / %v", list, err)
 	}
 	help, _ := g.Help("")
-	if bytes.Contains([]byte(help), []byte("  agora archive-document ")) ||
-		bytes.Contains([]byte(help), []byte("  agora restore-document ")) ||
-		bytes.Contains([]byte(help), []byte("  agora documents ")) {
+	if bytes.Contains([]byte(help), []byte("  odea archive-document ")) ||
+		bytes.Contains([]byte(help), []byte("  odea restore-document ")) ||
+		bytes.Contains([]byte(help), []byte("  odea documents ")) {
 		t.Error("legacy document commands must be hidden from general help")
 	}
 }
@@ -424,18 +424,18 @@ func TestDeckAndItsOldName(t *testing.T) {
 		t.Errorf("assemblage %+v / travail %+v", a, tr)
 	}
 	list, _ := g.Help("")
-	if strings.Contains(list, "  agora deck ") || strings.Contains(list, "  agora travail ") {
+	if strings.Contains(list, "  odea deck ") || strings.Contains(list, "  odea travail ") {
 		t.Errorf("legacy deck commands must be hidden from general help:\n%s", list)
 	}
 	for _, name := range []string{"assemblage", "bloc", "proposition", "archiver-document"} {
 		help, _ := g.Help(name)
-		if strings.Contains(help, "de travail") || strings.Contains(help, "agora travail") {
+		if strings.Contains(help, "de travail") || strings.Contains(help, "odea travail") {
 			t.Errorf("aide %s parle encore de travail :\n%s", name, help)
 		}
 	}
 }
 
-// `agora react <thread> <message> <reaction> [--remove]`, in the family of
+// `odea react <thread> <message> <reaction> [--remove]`, in the family of
 // `write`, listed in the general help; the emoji passes as is.
 func TestReact(t *testing.T) {
 	g := testGrammar(t)
@@ -454,12 +454,12 @@ func TestReact(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 	list, _ := g.Help("")
-	if !strings.Contains(list, "  agora react <thread> <message> <reaction> [--remove] — ") {
+	if !strings.Contains(list, "  odea react <thread> <message> <reaction> [--remove] — ") {
 		t.Errorf("missing from the general help:\n%s", list)
 	}
 }
 
-// `agora lancer --mode` no longer exists — refused like any unknown option,
+// `odea lancer --mode` no longer exists — refused like any unknown option,
 // never silently accepted.
 func TestLaunchWithoutModeOption(t *testing.T) {
 	g, err := Embedded()
@@ -478,7 +478,7 @@ func TestLaunchWithoutModeOption(t *testing.T) {
 	}
 }
 
-// `agora help` opens with the main commands ("Getting started:"), in short
+// `odea help` opens with the main commands ("Getting started:"), in short
 // form, by rank; the first screen (up to the first family) fits in 25 lines,
 // `spawn` within the first 15 (in a trial, three agents thought it was
 // missing, at line 71). Each appears again, complete, in its family.
@@ -527,7 +527,7 @@ func TestHelpGettingStarted(t *testing.T) {
 	}
 	launch := -1
 	for i, l := range lines {
-		if strings.HasPrefix(l, "  agora spawn ") {
+		if strings.HasPrefix(l, "  odea spawn ") {
 			launch = i
 			break
 		}
@@ -544,7 +544,7 @@ func TestHelpGettingStarted(t *testing.T) {
 }
 
 // Who can use a command — the `qui` line of the grammar, right under the
-// summary of `agora aide <commande>`; nothing for a command without a guard
+// summary of `odea aide <commande>`; nothing for a command without a guard
 // to describe. The texts are drawn from the server's guard (sources and
 // review: test_qui_77.py, Python side).
 func TestHelpWho(t *testing.T) {
@@ -596,7 +596,7 @@ func TestHelpRendering(t *testing.T) {
 		}
 	}
 	list, _ := g.Help("")
-	if !strings.Contains(list, TopicsLabel+"\n  agora help "+topic.Name+" — ") {
+	if !strings.Contains(list, TopicsLabel+"\n  odea help "+topic.Name+" — ") {
 		t.Errorf("the topic is missing from the general help:\n%s", list)
 	}
 	for _, name := range []string{"write", "deposit", "block"} {

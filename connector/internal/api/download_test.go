@@ -27,7 +27,7 @@ func TestDownload(t *testing.T) {
 		"Content-Type":        {"image/png"},
 		"Content-Disposition": {`inline; filename="capture _cran.png"; filename*=UTF-8''capture%20%C3%A9cran.png`},
 	}}
-	c := New("http://agora.invalid:7820", "jeton-de-test")
+	c := New("http://odea.invalid:7820", "jeton-de-test")
 	c.Http = &http.Client{Transport: f}
 	x, err := c.Download("/v2/threads/88/pieces/12", "62", 1024)
 	if err != nil {
@@ -45,7 +45,7 @@ func TestDownload(t *testing.T) {
 func TestDownloadRefusalAndCap(t *testing.T) {
 	f := &fakeFile{statut: 410, body: `{"error": "piece_retiree", "why": "efface", "what_to_do": "redemander"}`,
 		headers: http.Header{"Content-Type": {"application/json"}}}
-	c := New("http://agora.invalid:7820", "jeton-de-test")
+	c := New("http://odea.invalid:7820", "jeton-de-test")
 	c.Http = &http.Client{Transport: f}
 	_, err := c.Download("/v2/threads/88/pieces/12", "62", 1024)
 	var r *Refusal

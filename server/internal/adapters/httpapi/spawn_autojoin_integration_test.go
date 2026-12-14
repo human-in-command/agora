@@ -131,7 +131,7 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 	}
 	var cookieHeader string
 	for _, c := range setupResp.Cookies() {
-		if strings.Contains(c.Name, "agora_interface") {
+		if strings.Contains(c.Name, "odea_interface") {
 			cookieHeader = c.Name + "=" + c.Value
 		}
 	}
@@ -279,7 +279,7 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 	declAResp, declABody := rtJSON(t, srv, http.MethodPost, "/api/v3/sessions", map[string]any{
 		"agent_type":  "gemini",
 		"adapter":     "gemini",
-		"name":        "agora-gemini-a",
+		"name":        "odea-gemini-a",
 		"repo":        "agora",
 		"session_key": "gemini-key-order-a",
 		"wake_mode":   "push",
@@ -363,7 +363,7 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 	declBResp, declBBody := rtJSON(t, srv, http.MethodPost, "/api/v3/sessions", map[string]any{
 		"agent_type":  "gemini",
 		"adapter":     "gemini",
-		"name":        "agora-gemini-b1",
+		"name":        "odea-gemini-b1",
 		"repo":        "agora",
 		"session_key": "gemini-key-order-b1",
 		"wake_mode":   "push",
@@ -424,7 +424,7 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 	declB2Resp, declB2Body := rtJSON(t, srv, http.MethodPost, "/api/v3/sessions", map[string]any{
 		"agent_type":  "gemini",
 		"adapter":     "gemini",
-		"name":        "agora-gemini-b2",
+		"name":        "odea-gemini-b2",
 		"repo":        "agora",
 		"session_key": "gemini-key-order-b2",
 		"wake_mode":   "push",

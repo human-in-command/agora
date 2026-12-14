@@ -12,7 +12,7 @@ const thread = ['js/thread.js', 'js/thread-prefs.js', 'js/thread-rail.js', 'js/t
 const activity = read('js/activity.js');
 const i18n = read('js/i18n-pure.js');
 const css = read('css/thread-right-column.css');
-const agoraCss = read('agora.css');
+const agoraCss = read('odea.css');
 
 test('the ⋯ menu has no refresh entry and the header no read timestamp', () => {
   assert.doesNotMatch(thread, /tp\('fil\.refresh'\)/);

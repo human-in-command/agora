@@ -183,7 +183,7 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 	}
 
 	uiHdr := map[string]string{
-		"Cookie":            "agora_interface=" + rawUITok,
+		"Cookie":            "odea_interface=" + rawUITok,
 		"X-Agora-Interface": "1",
 	}
 

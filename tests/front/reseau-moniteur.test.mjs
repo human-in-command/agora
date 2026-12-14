@@ -105,10 +105,10 @@ cas('enDirect : un même message vu deux fois ne compte qu\u2019une fois', () =>
 });
 
 cas('initiales : deux lettres du nom, sans les mots-outils ni la ponctuation', () => {
-  assert.equal(R.initials('Expert Agora'), 'EA');
+  assert.equal(R.initials('Expert Odea'), 'EA');
   assert.equal(R.initials('Intégrateur — Thomas'), 'IT');
   assert.equal(R.initials('Lot 616'), 'L6');
-  assert.equal(R.initials('Expert UX UI Agora'), 'EU');
+  assert.equal(R.initials('Expert UX UI Odea'), 'EU');
   assert.equal(R.initials('clara'), 'CL');
   assert.equal(R.initials('Étude de la scène'), 'ÉS');
   assert.equal(R.initials(''), '?');

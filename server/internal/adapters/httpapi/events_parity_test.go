@@ -81,7 +81,7 @@ func TestNormalizeSystemEventDocumentEnglishAndFrench(t *testing.T) {
 		{
 			name:      "english finished archived restored pinned unpinned deleted feedback",
 			event:     "document",
-			content:   `operator-a@agora sent feedback on "Sprint review" (2 kept, 1 rejected) — agora deck read 1 2`,
+			content:   `operator-a@agora sent feedback on "Sprint review" (2 kept, 1 rejected) — odea deck read 1 2`,
 			wantEvent: "document",
 			wantQui:   "operator-a@agora",
 			wantTitre: "Sprint review",

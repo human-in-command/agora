@@ -158,14 +158,14 @@ func TestShimPermission(t *testing.T) {
 	if svc.timeout <= PermissionDeadline || svc.timeout >= time.Duration(PermissionHookTimeout)*time.Second {
 		t.Errorf("délai %v : au-delà de l'échéance, en deçà du timeout du hook", svc.timeout)
 	}
-	// Nothing is relayed, nothing is written: AGORA_OFF, unsubscribed, no session,
+	// Nothing is relayed, nothing is written: ODEA_OFF, unsubscribed, no session,
 	// service without the command, silent service.
 	cases := map[string]struct {
 		env  []string
 		data map[string]any
 		svc  contract.ShimService
 	}{
-		"AGORA_OFF":     {[]string{"AGORA_OFF=1"}, hookInput(), &trialPermissionService{resp: allowed}},
+		"ODEA_OFF":      {[]string{"ODEA_OFF=1"}, hookInput(), &trialPermissionService{resp: allowed}},
 		"désabonnée":    {nil, hookInput(), &trialPermissionService{trialService: trialService{unsubscribe: true}, resp: allowed}},
 		"sans session":  {nil, map[string]any{"tool_name": "Bash"}, &trialPermissionService{resp: allowed}},
 		"vieux service": {nil, hookInput(), &trialService{}},
@@ -198,7 +198,7 @@ func mustJSON(v any) []byte {
 
 func TestPermissionHookPlaced(t *testing.T) {
 	var seen *hooks.Hook
-	for _, h := range ClaudeHooks("/home/x/.agora/bin/agora") {
+	for _, h := range ClaudeHooks("/home/x/.odea/bin/odea") {
 		if h.Event == "PermissionRequest" {
 			h := h
 			seen = &h
@@ -217,7 +217,7 @@ func TestPermissionHookPlaced(t *testing.T) {
 	if c.AnswerPermissionCondition(nil) == "" {
 		t.Error("sans réglages : la capacité n'est pas présente")
 	}
-	if _, err := ClaudeFile(d).InstallHooks(ClaudeHooks("/home/x/.agora/bin/agora"), t.TempDir()); err != nil {
+	if _, err := ClaudeFile(d).InstallHooks(ClaudeHooks("/home/x/.odea/bin/odea"), t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	if r := c.AnswerPermissionCondition(nil); r != "" {

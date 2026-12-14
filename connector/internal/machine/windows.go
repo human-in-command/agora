@@ -7,7 +7,7 @@ package machine
 //   - a parent born AFTER the child is a reused PID: ancestry stops there;
 //   - local socket: AF_UNIX (standard library), peer through SIO_AF_UNIX_GETPEERPID; no uid: the peer's user is compared by SID, and the folder's ACL protects;
 //   - lock: LockFileEx on a byte very far into the file (a Windows lock is mandatory: on byte 0, it would prevent reading the PID written inside);
-//   - service: the "Agora" scheduled task, run and read by schtasks — service_windows.go (extracted from here, by responsibility);
+//   - service: the "Odea" scheduled task, run and read by schtasks — service_windows.go (extracted from here, by responsibility);
 //   - folder browser (`agora/host.fs.browse`): ListWindowsDir (browse_windows_pure.go), on the disk of repository discovery (discovery_windows.go).
 //
 // Not ported (capability "non", with its reason): the environment of another
@@ -332,7 +332,7 @@ func sameUser(pid int) (bool, error) {
 }
 
 // LogHint: the log file (schtasks has no consultable log; `--journal`,
-// set by TaskXML, writes in agora.log).
+// set by TaskXML, writes in odea.log).
 func (machineWindows) LogHint() string {
 	return "log: " + agoraLogPath()
 }

@@ -10,7 +10,7 @@ import (
 )
 
 // missingService: an always unavailable contract.ShimService (moved from
-// `cmd/agora`: the ZCode hook shim now receives the service as a parameter instead
+// `cmd/odea`: the ZCode hook shim now receives the service as a parameter instead
 // of talking to the socket itself).
 type missingService struct{}
 
@@ -21,7 +21,7 @@ func (missingService) Log(string)                                               
 // without an answer from the connector, the hook shim falls back to the local list
 // of repositories, and says so on its standard error.
 func TestRepoAllowedFallback(t *testing.T) {
-	env := map[string]string{"AGORA_ZCODE_REPOS": "depot-a"}
+	env := map[string]string{"ODEA_ZCODE_REPOS": "depot-a"}
 	var e bytes.Buffer
 	if !repoAllowed("depot-a", "/d", 0, env, missingService{}, &e) || !strings.Contains(e.String(), "falling back to local project list") {
 		t.Errorf("fallback: %q", e.String())

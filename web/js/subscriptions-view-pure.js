@@ -1,5 +1,5 @@
 /*
- * Agora v2 — subscriptions-view-pure.js:
+ * Odea v2 — subscriptions-view-pure.js:
  * Pure DOM-free view helpers for the Subscriptions screen: collapsible preference storage,
  * quota telemetry merge (`usage_24h`, `usage_7d`, `retry_at`), billing-section grouping
  * (`local` / `free` / `paid` / `inactive`), tool-icon resolution, primary-pool quota
@@ -23,8 +23,8 @@ import {
 } from './plan-metering-ribbon-pure.js';
 import { accountFilling } from './levels-panel-pure.js';
 
-export const SUBS_MATRIX_OPEN_KEY = 'agora.subs.matrix.open';
-export const SUBS_INACTIVE_OPEN_KEY = 'agora.subs.inactive.open';
+export const SUBS_MATRIX_OPEN_KEY = 'odea.subs.matrix.open';
+export const SUBS_INACTIVE_OPEN_KEY = 'odea.subs.inactive.open';
 
 const PROVIDER_ICON = {
   google: 'gemini',

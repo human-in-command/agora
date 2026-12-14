@@ -1,4 +1,4 @@
-// Package ports defines the infrastructure interfaces owned by the Agora
+// Package ports defines the infrastructure interfaces owned by the Odea
 // application core. Adapters implement these ports without leaking external
 // driver types into the domain or application layers.
 package ports

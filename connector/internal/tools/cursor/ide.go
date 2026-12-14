@@ -209,14 +209,14 @@ func (*IDE) AllMeans() map[string]contract.Means {
 // WhyNot: contract.WhyNot.
 func (*IDE) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/host.session.spawn":       "the IDE cannot be spawned remotely; cursor-agent can",
-		"agora/session.terminate":        "an IDE conversation has no process of its own",
-		"agora/session.context.read":     "Cursor does not reliably provide context usage to its hooks",
-		"agora/session.model.read":       "model only arrives in hooks, not read back yet",
-		"agora/session.busy.read":        "current turn is not tracked yet",
-		"agora/session.activity.read":    "current turn is not tracked yet (stop/beforeSubmitPrompt hooks would report it)",
-		"agora/session.tokens.read":      "usage only arrives in the stop hook, not read back yet",
-		"agora/host.sessions.list":       "Cursor has no registry of open conversations",
+		"agora/host.session.spawn":    "the IDE cannot be spawned remotely; cursor-agent can",
+		"agora/session.terminate":     "an IDE conversation has no process of its own",
+		"agora/session.context.read":  "Cursor does not reliably provide context usage to its hooks",
+		"agora/session.model.read":    "model only arrives in hooks, not read back yet",
+		"agora/session.busy.read":     "current turn is not tracked yet",
+		"agora/session.activity.read": "current turn is not tracked yet (stop/beforeSubmitPrompt hooks would report it)",
+		"agora/session.tokens.read":   "usage only arrives in the stop hook, not read back yet",
+		"agora/host.sessions.list":    "Cursor has no registry of open conversations",
 	}
 }
 
@@ -275,20 +275,20 @@ func (i *IDE) journal(format string, a ...any) {
 
 // -- the welcome -----------------------------------------------------------------------------
 
-// commandLine: how the conversation speaks on Agora.
+// commandLine: how the conversation speaks on Odea.
 func commandLine(name string) string {
-	return "Agora — this conversation speaks via \"agora -s " + name + " <command>\" (e.g. agora -s " + name +
-		" threads): without -s, an agora command does not target it (a Cursor window holds multiple " +
-		"conversations, and an inherited AGORA_SESSION_* would target another session)."
+	return "Odea — this conversation speaks via \"odea -s " + name + " <command>\" (e.g. odea -s " + name +
+		" threads): without -s, an odea command does not target it (a Cursor window holds multiple " +
+		"conversations, and an inherited ODEA_SESSION_* would target another session)."
 }
 
 // StartWelcome: contract.CustomWelcome — declaration, welcome sheet,
 // and the conversation handed to the deliverer. The hook shim has already
-// filtered (identity, CLI, AGORA_OFF, unsubscribe); its output goes into the box,
+// filtered (identity, CLI, ODEA_OFF, unsubscribe); its output goes into the box,
 // at the head of the first turn.
 func (i *IDE) StartWelcome(a contract.WelcomeContext, sig contract.Signal, peerPID int, aPID bool, _ bool) contract.RenderedWelcome {
 	quietTime := func(l string) contract.RenderedWelcome {
-		return contract.RenderedWelcome{Output: "Agora — " + l + " The conversation continues without Agora."}
+		return contract.RenderedWelcome{Output: "Odea — " + l + " The conversation continues without Odea."}
 	}
 	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.RootOf)
 	r, err := a.Declare(sig, repo)
@@ -302,7 +302,7 @@ func (i *IDE) StartWelcome(a contract.WelcomeContext, sig contract.Signal, peerP
 	ro := pyjson.Obj(r)
 	sid, ok := pyjson.Int(ro.Get("session_id"))
 	if !ok || sid <= 0 {
-		return quietTime("unexpected response from Agora on declaration.")
+		return quietTime("unexpected response from Odea on declaration.")
 	}
 	ident := pyjson.Obj(pyjson.Or(ro.Get("identity"), pyjson.New()))
 	code, role := pyjson.Str(pyjson.Or(ro.Get("code"), "")), pyjson.Str(pyjson.Or(ro.Get("role"), ""))
@@ -361,7 +361,7 @@ type ideDelivery struct {
 	pid         int
 	start       string
 	sid         int64
-	expectedSet map[string]string // file id → Agora id
+	expectedSet map[string]string // file id → Odea id
 	entered     map[string]bool
 	renderedSet map[string]bool
 	stop        chan struct{}

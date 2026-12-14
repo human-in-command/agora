@@ -168,8 +168,8 @@ func TestHandoffRequestAndDepositEnrichedPromptPostgres(t *testing.T) {
 	if len(bcs) < 2 {
 		t.Fatalf("expected at least 2 breadcrumbs (request + memory aid), got %d: %v", len(bcs), bcs)
 	}
-	if !strings.Contains(bcs[0], "agora help handoff-note") {
-		t.Fatalf("first breadcrumb missing agora help handoff-note: %q", bcs[0])
+	if !strings.Contains(bcs[0], "odea help handoff-note") {
+		t.Fatalf("first breadcrumb missing odea help handoff-note: %q", bcs[0])
 	}
 	if !strings.Contains(bcs[1], fmt.Sprintf("#%d", threadID)) || !strings.Contains(bcs[1], "1 pinned") || !strings.Contains(bcs[1], "1 wake.") {
 		t.Fatalf("memory aid breadcrumb missing thread details: %q", bcs[1])
@@ -406,7 +406,7 @@ func TestHandoffFullTransferAttachmentGuardFinishAndReturnCooldownPostgres(t *te
 	eph := &handoffTestEphemeral{presences: map[int64]ports.SessionPresence{}}
 	orchSvc.SetEphemeralStore(eph)
 
-	// Mark sessAID as spawned by Agora so _finish_old terminates it (or defers when in-turn).
+	// Mark sessAID as spawned by Odea so _finish_old terminates it (or defers when in-turn).
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, parameters, result, requested_at)
 		VALUES ('agora/host.session.spawn', $1, 'human', 'owner', 1, 'done', '{}'::jsonb, '{"job":"job-old"}'::jsonb, $2)

@@ -1,6 +1,6 @@
 // the effort at spawn in the New session window — the pure logic of
 // machines-pure.js: which field per tool (select for claude-code, free field for
-// zcode, nothing for cursor), the options, the prefill with Agora's default, and
+// zcode, nothing for cursor), the options, the prefill with Odea's default, and
 // what the body of POST …/lancer carries. Neither DOM nor network.
 //
 // COMMAND (from the repository root):
@@ -20,7 +20,7 @@ const CURSOR = { tool: 'cursor-agent', efforts: [], default_effort: null };
 
 // -- champEffort: which field per tool --------------------------------------------------
 
-test('champEffort : claude-code, un select des niveaux, le défaut d’Agora préposé', () => {
+test('champEffort : claude-code, un select des niveaux, le défaut d’Odea préposé', () => {
   const c = P.effortField(CLAUDE);
   assert.deepEqual(c, { genre: 'liste', options: ['low', 'medium', 'high', 'xhigh', 'max'],
     defaut: 'medium' });
@@ -36,7 +36,7 @@ test('champEffort : cursor (et un serveur d’avant), pas de champ', () => {
   assert.equal(P.effortField(null), null);
 });
 
-test('champEffort : sans défaut d’Agora, la valeur préposée reste le défaut de l’outil', () => {
+test('champEffort : sans défaut d’Odea, la valeur préposée reste le défaut de l’outil', () => {
   const c = P.effortField({ tool: 'claude-code',
     efforts: ['low', 'medium', 'high', 'xhigh', 'max'], default_effort: null });
   assert.equal(c.defaut, '');

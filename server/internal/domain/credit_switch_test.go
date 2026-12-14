@@ -116,14 +116,14 @@ func TestCreditSwitchAllowed(t *testing.T) {
 		h    CreditSwitchHistory
 		want bool
 	}{
-		"never switched":        {CreditSwitchHistory{LaunchedByAgora: true}, true},
-		"lineage switched":      {CreditSwitchHistory{LaunchedByAgora: true, LineageSwitched: true}, false},
-		"not launched by Agora": {CreditSwitchHistory{}, false},
-		"excluded":              {CreditSwitchHistory{LaunchedByAgora: true, Excluded: true}, false},
-		"already relayed":       {CreditSwitchHistory{LaunchedByAgora: true, AlreadyRelayed: true}, false},
-		"abandoned twice":       {CreditSwitchHistory{LaunchedByAgora: true, AbandonedCount: 2, LastAbandonedAt: &old}, false},
-		"abandoned just now":    {CreditSwitchHistory{LaunchedByAgora: true, AbandonedCount: 1, LastAbandonedAt: &recent}, false},
-		"abandoned long ago":    {CreditSwitchHistory{LaunchedByAgora: true, AbandonedCount: 1, LastAbandonedAt: &old}, true},
+		"never switched":       {CreditSwitchHistory{LaunchedByAgora: true}, true},
+		"lineage switched":     {CreditSwitchHistory{LaunchedByAgora: true, LineageSwitched: true}, false},
+		"not launched by Odea": {CreditSwitchHistory{}, false},
+		"excluded":             {CreditSwitchHistory{LaunchedByAgora: true, Excluded: true}, false},
+		"already relayed":      {CreditSwitchHistory{LaunchedByAgora: true, AlreadyRelayed: true}, false},
+		"abandoned twice":      {CreditSwitchHistory{LaunchedByAgora: true, AbandonedCount: 2, LastAbandonedAt: &old}, false},
+		"abandoned just now":   {CreditSwitchHistory{LaunchedByAgora: true, AbandonedCount: 1, LastAbandonedAt: &recent}, false},
+		"abandoned long ago":   {CreditSwitchHistory{LaunchedByAgora: true, AbandonedCount: 1, LastAbandonedAt: &old}, true},
 	} {
 		if got := CreditSwitchAllowed(tc.h, now); got != tc.want {
 			t.Errorf("%s: allowed = %v, want %v", name, got, tc.want)
@@ -206,17 +206,17 @@ func TestCreditHasRoomForCause(t *testing.T) {
 		windows []QuotaWindow
 		want    bool
 	}{
-		"exhausted rejects 85%":            {UnavailableCauseExhausted, []QuotaWindow{win("5h", 3, 0), win("week", 85, 0)}, false},
-		"suspended accepts 85%":            {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 85, 0)}, true},
-		"suspended accepts 95%":            {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 95, 0)}, true},
-		"suspended accepts 99.9%":          {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 99.9, 0)}, true},
-		"suspended rejects wall (100%)":    {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 100, 0)}, false},
-		"launch failures accepts 85%":      {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 85, 0)}, true},
-		"launch failures rejects 85.1%":    {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 85.1, 0)}, false},
-		"launch failures rejects 95%":      {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 95, 0)}, false},
-		"launch failures rejects wall":     {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 100, 0)}, false},
-		"suspended rejects stale measure":  {UnavailableCauseSuspended, []QuotaWindow{win("week", 50, 2*time.Hour)}, false},
-		"suspended rejects unmeasured":     {UnavailableCauseSuspended, nil, false},
+		"exhausted rejects 85%":           {UnavailableCauseExhausted, []QuotaWindow{win("5h", 3, 0), win("week", 85, 0)}, false},
+		"suspended accepts 85%":           {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 85, 0)}, true},
+		"suspended accepts 95%":           {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 95, 0)}, true},
+		"suspended accepts 99.9%":         {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 99.9, 0)}, true},
+		"suspended rejects wall (100%)":   {UnavailableCauseSuspended, []QuotaWindow{win("5h", 3, 0), win("week", 100, 0)}, false},
+		"launch failures accepts 85%":     {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 85, 0)}, true},
+		"launch failures rejects 85.1%":   {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 85.1, 0)}, false},
+		"launch failures rejects 95%":     {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 95, 0)}, false},
+		"launch failures rejects wall":    {UnavailableCauseLaunchFailures, []QuotaWindow{win("5h", 3, 0), win("week", 100, 0)}, false},
+		"suspended rejects stale measure": {UnavailableCauseSuspended, []QuotaWindow{win("week", 50, 2*time.Hour)}, false},
+		"suspended rejects unmeasured":    {UnavailableCauseSuspended, nil, false},
 	} {
 		if got := CreditHasRoomForCause(tc.windows, []string{""}, tc.cause, now); got != tc.want {
 			t.Errorf("%s: room = %v, want %v", name, got, tc.want)

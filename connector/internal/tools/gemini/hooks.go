@@ -1,7 +1,7 @@
 package gemini
 
 // Gemini's pointer 2 (Antigravity CLI, `agy`): its hooks in
-// `~/.gemini/config/hooks.json`, under the set named `"agora"`:
+// `~/.gemini/config/hooks.json`, under the set named `"odea"`:
 //
 // 	{
 // 	  "agora": {
@@ -15,7 +15,7 @@ package gemini
 // `PreInvocation`, `PostInvocation`, `Stop`) have the flat form
 // `[{type, command, timeout}]`. The file is shared with the user: the other sets
 // at the root and the other entries of each event stay intact; removal takes out
-// our entries only, removes the `"agora"` key if it is empty, and deletes
+// our entries only, removes the `"odea"` key if it is empty, and deletes
 // `hooks.json` if it contained nothing else.
 
 import (
@@ -33,7 +33,7 @@ import (
 
 const geminiHookTimeout = 10
 
-// GeminiHooks: the agy hooks installed by Agora.
+// GeminiHooks: the agy hooks installed by Odea.
 func GeminiHooks(bin string) []hooks.Hook {
 	b := hooks.Quote(bin) + " shim " + Tool + " "
 	return []hooks.Hook{
@@ -164,7 +164,7 @@ func geminiMerge(ev *pyjson.Object, wanted []hooks.Hook, build func(hooks.Hook) 
 	return nil
 }
 
-// GeminiFile: `<configFolder>/hooks.json`, set `"agora"`.
+// GeminiFile: `<configFolder>/hooks.json`, set `"odea"`.
 func GeminiFile(configFolder string) hooks.ToolFile {
 	return hooks.ToolFile{
 		Name:    Tool,
@@ -172,7 +172,7 @@ func GeminiFile(configFolder string) hooks.ToolFile {
 		Factory: geminiEntry,
 		Merge:   geminiMerge,
 		Events: func(r *pyjson.Object, create bool) (*pyjson.Object, error) {
-			return hooks.SubObject(r, "agora", create, nil)
+			return hooks.SubObject(r, "odea", create, nil)
 		},
 	}
 }
@@ -184,7 +184,7 @@ func (a *Agent) configPath() string {
 	return filepath.Join(a.home, ".gemini", "config")
 }
 
-// hooksInPlace: Agora's hooks (in particular PostInvocation for injection in the
+// hooksInPlace: Odea's hooks (in particular PostInvocation for injection in the
 // middle of a turn) are in place in `<configFolder>/hooks.json`.
 func (a *Agent) hooksInPlace() bool {
 	var binary string
@@ -221,7 +221,7 @@ func (a *Agent) Verify() (string, error) {
 	return hooks.State(GeminiFile(a.configPath()), GeminiHooks(ch.Binary)), nil
 }
 
-// Remove: contrat.Hooks — removes our entries, takes out the `"agora"` set if it
+// Remove: contrat.Hooks — removes our entries, takes out the `"odea"` set if it
 // became empty, and deletes `hooks.json` if no other set remains.
 func (a *Agent) Remove() (string, error) {
 	ch, err := state.Here()
@@ -243,7 +243,7 @@ func (a *Agent) Remove() (string, error) {
 	return l, nil
 }
 
-// cleanAgoraBatch: if `"agora"` is an empty object in `chemin`, removes the key;
+// cleanAgoraBatch: if `"odea"` is an empty object in `chemin`, removes the key;
 // if the root becomes empty, deletes the file.
 func cleanAgoraBatch(path string) (bool, error) {
 	b, err := os.ReadFile(path)
@@ -255,14 +255,14 @@ func cleanAgoraBatch(path string) (bool, error) {
 	}
 	v, err := pyjson.Load(b)
 	r := pyjson.Obj(v)
-	if err != nil || r == nil || !r.Has("agora") {
+	if err != nil || r == nil || !r.Has("odea") {
 		return false, nil
 	}
-	ag := pyjson.Obj(r.Get("agora"))
+	ag := pyjson.Obj(r.Get("odea"))
 	if ag == nil || len(ag.Keys()) > 0 {
 		return false, nil
 	}
-	r.Del("agora")
+	r.Del("odea")
 	if len(r.Keys()) == 0 {
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return false, err

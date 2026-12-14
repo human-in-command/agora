@@ -179,7 +179,7 @@ func TestWave4BEndOfSessionDecisionPostgres(t *testing.T) {
 
 	// Session that already wrote the sheet.
 	wrote := e.insertSession(e.agentID, "e5"+e.suf[:3], "/srv/agora", "/srv/agora")
-	if _, err := e.writeSheet(e.sessionActor(wrote), proj.Repository.ID, "Agora", "Messaging for agents", 0); err != nil {
+	if _, err := e.writeSheet(e.sessionActor(wrote), proj.Repository.ID, "Odea", "Messaging for agents", 0); err != nil {
 		t.Fatalf("WriteSheet: %v", err)
 	}
 	if got := check(wrote, true); got.Ask || got.Reason != "already_updated" {
@@ -358,7 +358,7 @@ func TestWave4BDriftsNeverReopenPostgres(t *testing.T) {
 		// A sheet is required to verify; write one first so that drifts get resolved.
 		t.Fatal("verify without a sheet must be refused")
 	}
-	if _, err := e.writeSheet(e.operator(e.userID), id, "Agora", "Messaging", 0); err != nil {
+	if _, err := e.writeSheet(e.operator(e.userID), id, "Odea", "Messaging", 0); err != nil {
 		t.Fatalf("WriteSheet: %v", err)
 	}
 	var open int
@@ -403,7 +403,7 @@ func TestWave4BDisputeEscalationPostgres(t *testing.T) {
 	owner := e.operator(e.userID)
 	proj := e.createProject("tools/agora", "", "/srv/agora")
 	id := proj.Repository.ID
-	if _, err := e.writeSheet(owner, id, "Agora", "Messaging", 0); err != nil {
+	if _, err := e.writeSheet(owner, id, "Odea", "Messaging", 0); err != nil {
 		t.Fatal(err)
 	}
 	sess := e.insertSession(e.agentID, "d1"+e.suf[:3], "/srv/agora", "/srv/agora")
@@ -452,7 +452,7 @@ func TestWave4BDisputeEscalationPostgres(t *testing.T) {
 	if alerts, err = e.projects.ForYouAlerts(ctx, e.userID); err != nil || len(alerts) != 1 {
 		t.Fatalf("second dispute should escalate again: %v %+v", err, alerts)
 	}
-	if _, err := e.writeSheet(agent, id, "Agora", "Messaging, corrected", 1); err != nil {
+	if _, err := e.writeSheet(agent, id, "Odea", "Messaging, corrected", 1); err != nil {
 		t.Fatalf("agent WriteSheet: %v", err)
 	}
 	var resolution string
@@ -473,7 +473,7 @@ func TestWave4BWorktreeOnlineAndMergePostgres(t *testing.T) {
 
 	// A worktree session (ephemeral cwd, no repo slug match) is accepted through its git root...
 	wt := e.insertSession(e.agentID, "w1"+e.suf[:3], "/tmp/wt-9f3a", "/srv/agora")
-	if _, err := e.writeSheet(e.sessionActor(wt), id, "Agora", "Messaging", 0); err != nil {
+	if _, err := e.writeSheet(e.sessionActor(wt), id, "Odea", "Messaging", 0); err != nil {
 		t.Fatalf("worktree session must match through repo_root: %v", err)
 	}
 	// ... or through its linked repository id.
@@ -482,14 +482,14 @@ func TestWave4BWorktreeOnlineAndMergePostgres(t *testing.T) {
 	e.exec(`UPDATE sessions SET repository_id = $1 WHERE id = $2`, id, linked)
 	la := e.sessionActor(linked)
 	la.AgentID, la.Repo = linkedAgent, "unrelated"
-	if _, err := e.writeSheet(la, id, "Agora", "Messaging v2", 1); err != nil {
+	if _, err := e.writeSheet(la, id, "Odea", "Messaging v2", 1); err != nil {
 		t.Fatalf("linked session must match: %v", err)
 	}
 	// A session elsewhere stays refused.
 	stray := e.insertSession(e.agentID, "w3"+e.suf[:3], "/tmp/elsewhere", "/home/x/other")
 	sa := e.sessionActor(stray)
 	sa.Repo = "other"
-	if _, err := e.writeSheet(sa, id, "Agora", "Hijack", 2); err == nil {
+	if _, err := e.writeSheet(sa, id, "Odea", "Hijack", 2); err == nil {
 		t.Fatal("a session outside the project must not write its sheet")
 	}
 
@@ -518,7 +518,7 @@ func TestWave4BWorktreeOnlineAndMergePostgres(t *testing.T) {
 	}
 
 	// declare_same closes the absorbed repository's alerts and drifts.
-	other := e.createProject("tools/agora-copy", "", "/srv/agora-copy")
+	other := e.createProject("tools/odea-copy", "", "/srv/agora-copy")
 	e.exec(`INSERT INTO repository_alerts (owner_user_id, repository_id, kind, created_at) VALUES ($1, $2, 'conflicting_edits', now())`, e.userID, other.Repository.ID)
 	e.exec(`INSERT INTO repository_drifts (owner_user_id, repository_id, machine_id, fingerprint, kind, subject, summary, detected_at)
 		VALUES ($1, $2, $3, 'fp2', 'port', 'tcp:1', 'x', now())`, e.userID, other.Repository.ID, e.machineID)

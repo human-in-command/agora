@@ -2,7 +2,7 @@ package installation
 
 import "testing"
 
-// `<name>@agora` is a human's address; no machine can be called `agora`
+// `<name>@agora` is a human's address; no machine can be called `odea`
 // (same rule as `RE_MACHINE` on the server side).
 func TestValidMachineName(t *testing.T) {
 	for _, name := range []string{"alien", "sentinel", "agora-2", "mon-agora", "a"} {

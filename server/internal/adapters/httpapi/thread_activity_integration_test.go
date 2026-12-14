@@ -72,7 +72,7 @@ func TestTransitiveThreadActivityInListAndForYouPG17(t *testing.T) {
 	get := func(cookie, path string) map[string]any {
 		t.Helper()
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+path, nil)
-		req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+		req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
 		req.Header.Set("X-Agora-Interface", "1")
 		resp, err := srv.Client().Do(req)
 		if err != nil {
@@ -100,7 +100,7 @@ func TestTransitiveThreadActivityInListAndForYouPG17(t *testing.T) {
 	}
 	var cookie string
 	for _, c := range setupResp.Cookies() {
-		if c.Name == "agora_interface" {
+		if c.Name == "odea_interface" {
 			cookie = c.Value
 		}
 	}

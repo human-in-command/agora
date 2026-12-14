@@ -7,7 +7,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// "Resolved": `agora bloc resoudre|rouvrir <fil> <remarque>`, without a body
+// "Resolved": `odea bloc resoudre|rouvrir <fil> <remarque>`, without a body
 // and without --version; already in that state, the output says so. Reading
 // marks a resolved remark "(résolue)".
 

@@ -325,7 +325,7 @@ func (z *ZCode) setEngineRelay(cfg SentinelConfig, folder string) (*Client, erro
 		"--journal", relayJournal, "--"}
 	argv = append(argv, engine...)
 	// a UNIQUE unit name per relay. The former fixed name
-	// (agora-zcode-<directory hash>) was refused by systemd as long as a scope of the
+	// (odea-zcode-<directory hash>) was refused by systemd as long as a scope of the
 	// same name lived — and a process left in the old scope (a `python3 -m http.server`
 	// started by a session, orphaned for days) kept it open for days: the relay of this
 	// directory no longer started, its engine fell back into the service and died at
@@ -731,13 +731,13 @@ func (z *ZCode) waitTurnEnd(r *launchedConversation, orElse string, why error) {
 // abandonHold: no more automatic resume — the conversation is left to the
 // operator: session closed in its engine if it lives, engine cut if it no longer
 // serves, reason kept in the table of spawned ones (persisted); the polling returns
-// it to the deliverer, which detaches the session WITH it — Agora says so in the
+// it to the deliverer, which detaches the session WITH it — Odea says so in the
 // threads the session leaves. The messages stay in the box. The watcher of a turn in
 // flight is REUSED — the engine says nothing about a session closed in mid-flight,
 // and the silent wait counted the conversation dead "in flight" forever (the
 // observed zombie).
 func (z *ZCode) abandonHold(r *launchedConversation, what string, why error) {
-	// Summed up here, whole in the failed turn sent to Agora.
+	// Summed up here, whole in the failed turn sent to Odea.
 	pattern := what + ": " + contract.JournalCause(why.Error())
 	key, folder := r.Key, r.Folder
 	z.lmu.Lock()
@@ -749,7 +749,7 @@ func (z *ZCode) abandonHold(r *launchedConversation, what string, why error) {
 	mt := z.holding.byFolder[folder]
 	z.holding.mu.Unlock()
 	if mt != nil && key != "" {
-		mt.resolve(key, "echec {\"error\":\"session closed by Agora\"}")
+		mt.resolve(key, "echec {\"error\":\"session closed by Odea\"}")
 	}
 	if mt != nil && key != "" && mt.m.Alive() {
 		_, _ = mt.m.Call(context.Background(), "session/close",
@@ -1024,7 +1024,7 @@ func (z *ZCode) firstTurnEnd(r *launchedConversation, instruction string, err er
 		z.lmu.Unlock()
 		z.journal("held conversation %s: first turn completed", r.Key)
 	case finished:
-		// ended by Agora during its first turn: nothing to take up.
+		// ended by Odea during its first turn: nothing to take up.
 		z.journal("held conversation %s: first turn interrupted by shutdown (%v)", r.Key, contract.JournalCause(err.Error()))
 	case z.observePlan(err.Error()):
 		z.pendingInstruction(r, instruction, "GLM plan exhausted")
@@ -1037,7 +1037,7 @@ func (z *ZCode) firstTurnEnd(r *launchedConversation, instruction string, err er
 }
 
 // pendingInstruction: the welcome instruction dropped into the conversation's box, like
-// an Agora message (the wake-up will carry it). `pourquoi`: for the log. Does not
+// an Odea message (the wake-up will carry it). `pourquoi`: for the log. Does not
 // take lmu: the key is read by the caller.
 func (z *ZCode) pendingInstruction(r *launchedConversation, instruction, why string) {
 	z.depositInstruction(r.Key, r.Job, instruction, why)
@@ -1075,7 +1075,7 @@ func (z *ZCode) endHold(key, folder string) error {
 	mt := z.holding.byFolder[folder]
 	z.holding.mu.Unlock()
 	if mt != nil && key != "" {
-		mt.resolve(key, "echec {\"error\":\"session closed by Agora\"}")
+		mt.resolve(key, "echec {\"error\":\"session closed by Odea\"}")
 		_, _ = mt.m.Call(context.Background(), "session/close",
 			map[string]any{"sessionId": key})
 	}

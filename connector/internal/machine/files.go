@@ -109,6 +109,6 @@ func writeIfChanged(path, text, backups string, mode os.FileMode) (bool, error) 
 // follows links).
 func Exists(p string) bool { _, err := os.Lstat(p); return err == nil }
 
-// WithoutActivation: AGORA_SANS_SYSTEMCTL=1 (no service manager called:
+// WithoutActivation: ODEA_SANS_SYSTEMCTL=1 (no service manager called:
 // systemctl, launchctl, schtasks; only the declaration file is written).
 func WithoutActivation() bool { return config.Read().NoSystemctl }

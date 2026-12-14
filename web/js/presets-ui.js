@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, presets-ui.js: the management panel of message presets,
+ * Odea v2 — the user's interface, presets-ui.js: the management panel of message presets,
  * shared by the "For You" card (for-you.js) and the shortcut row of a thread (thread.js). The
  * list (title + edit / delete) and the form, empty to create, prefilled by "Edit"; partial
  * PATCH. Each write rereads the list (cache of composer.js) and warns the bus subscribers.

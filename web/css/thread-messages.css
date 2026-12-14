@@ -1,5 +1,5 @@
 /* Thread messages, Markdown blocks, summary flip, system event pills, and erase modal
-   (extracted from agora.css — Wave 8a). Base .msg-body / .msg.mine surfaces stay in agora.css. */
+   (extracted from odea.css — Wave 8a). Base .msg-body / .msg.mine surfaces stay in odea.css. */
 
 /* Who is speaking: the session first — coloured pill + code, derived from
    the session code (unique, never reused) — then the agent in small. Two
@@ -280,7 +280,7 @@
   .msg-flip-cue { transition: none; }
 }
 /* Trace lines (goal, steps, mandate): a grey line, never a message. */
-/* Agora events as pills: a centred pill on a thin line that runs to the
+/* Odea events as pills: a centred pill on a thin line that runs to the
    edges — line icon, sentence, links, time; one event = one pill, never
    grouped. The "detail" unfolds the server's text under the pill. */
 .msg-sys { font-size: 12.5px; color: var(--muted); margin: 10px 0; line-height: 1.5; }

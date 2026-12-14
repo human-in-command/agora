@@ -71,7 +71,7 @@ func proposalLine(p *pyjson.Object) string {
 }
 
 // withSend: the line, then the short message to pass on (code, entry link,
-// link to the guide served by Agora) if the code can still be used; the full
+// link to the guide served by Odea) if the code can still be used; the full
 // doc stays behind --doc. An older server (without to_send): the full doc,
 // as before.
 func withSend(p *pyjson.Object) string {
@@ -108,7 +108,7 @@ func (g *Operations) gateway(a A, _ *string) (Output, error) {
 		if mode := a.s("mode"); mode != "" {
 			body.Set("permissions", mode)
 		}
-		// the whole history, or since they entered (Agora's default, the
+		// the whole history, or since they entered (Odea's default, the
 		// safest).
 		body.Set("history", a.s("history") == "all")
 		r, raw, err := g.sending("POST", base, body)
@@ -175,7 +175,7 @@ func (g *Operations) gateway(a A, _ *string) (Output, error) {
 		return Output{Text: "no gateway " + a.s("doc") + " in thread " + a.s("thread"), Raw: raw, Code: 1}, nil
 	}
 	if len(ps) == 0 {
-		return Output{Text: "no gateway on thread " + a.s("thread") + " — create one: agora gateway " + a.s("thread") + " --create <name>", Raw: raw}, nil
+		return Output{Text: "no gateway on thread " + a.s("thread") + " — create one: odea gateway " + a.s("thread") + " --create <name>", Raw: raw}, nil
 	}
 	lines := make([]string, 0, len(ps))
 	for _, x := range ps {

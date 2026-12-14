@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, network-column.js:
+ * Odea v2 — the user's interface, network-column.js:
  * the painting of a session's column in the Network view, G5 rendering (split out of
  * network-scene.js, which creates it, places it at each frame and calls it from
  * `peindreSession`).

@@ -37,7 +37,7 @@ func (o *approvalTool) Launch(l contract.Launch) (*contract.LaunchedSession, err
 	return o.launcherTool.Launch(l)
 }
 
-// servingConfig: an in-memory Agora that serves `cfg` on GET
+// servingConfig: an in-memory Odea that serves `cfg` on GET
 // /api/v3/connector/config and counts the reads.
 func servingConfig(t *testing.T, cfg func() any) *int32 {
 	t.Helper()
@@ -67,7 +67,7 @@ func approvalBench(t *testing.T, served func(folder string) any) (*Connector, *a
 	reads := servingConfig(t, func() any { return served(folder) })
 	o := &approvalTool{}
 	c := &Connector{Conf: pyjson.New(), Machine: machine.LocalePath(), Tools: []contract.Tool{o},
-		Journal: func(string) {}, token: "t", URL: "memory://agora.invalid",
+		Journal: func(string) {}, token: "t", URL: "memory://odea.invalid",
 		choices:       ReadChoices(nil),
 		states:        map[string]string{o.Name(): "confirme"},
 		installations: map[string]*contract.Installation{o.Name(): {Binary: "/nulle/part/cursor-agent"}},
@@ -83,7 +83,7 @@ func launchIn(c *Connector, o *approvalTool, folder string) *pyjson.Object {
 	return res
 }
 
-// The approval is recorded in Agora, not yet read by the connector: the spawn
+// The approval is recorded in Odea, not yet read by the connector: the spawn
 // passes on its single retry.
 func TestLaunchRightAfterApprovalRereadsConfig(t *testing.T) {
 	c, o, folder, reads := approvalBench(t, func(folder string) any {
@@ -99,7 +99,7 @@ func TestLaunchRightAfterApprovalRereadsConfig(t *testing.T) {
 	}
 }
 
-// Nothing changed in Agora: one reread, no retry, the refusal stands.
+// Nothing changed in Odea: one reread, no retry, the refusal stands.
 func TestLaunchNotApprovedWithoutChangeRefusesOnce(t *testing.T) {
 	served := func(string) any {
 		return servedConfig(pyjson.O("version", "1", "outils", pyjson.O("cursor-agent", "confirme")))

@@ -1,7 +1,7 @@
 /*
- * Agora v2 — the user's interface, sketch.js:
+ * Odea v2 — the user's interface, sketch.js:
  * Quick sketch board built into a thread's composer: toolbar, pointer interactions,
- * undo/redo, floating text labels, and two-layer PNG export with `iTXt agora:croquis`
+ * undo/redo, floating text labels, and two-layer PNG export with `iTXt odea:croquis`
  * metadata. Canvas 2D drawing primitives live in `sketch-render.js`.
  */
 

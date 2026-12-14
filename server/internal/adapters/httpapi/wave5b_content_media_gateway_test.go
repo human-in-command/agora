@@ -134,14 +134,14 @@ func TestWave5BThumbnailCacheNegativeAndDiskPersistence(t *testing.T) {
 
 func TestWave5BCheckGatewayHTTPS(t *testing.T) {
 	// Bare public HTTP is rejected with 403 https_required.
-	pubReq := httptest.NewRequest(http.MethodGet, "http://agora.example.com/api/v3/gateway/me", nil)
+	pubReq := httptest.NewRequest(http.MethodGet, "http://odea.example.com/api/v3/gateway/me", nil)
 	pubReq.RemoteAddr = "203.0.113.42:54321"
 	if err := checkGatewayHTTPS(pubReq); err == nil {
 		t.Fatal("expected 403 for bare public HTTP")
 	}
 
 	// Public client behind TLS-terminating proxy (X-Forwarded-Proto: https) is allowed.
-	proxied := httptest.NewRequest(http.MethodGet, "http://agora.example.com/api/v3/gateway/me", nil)
+	proxied := httptest.NewRequest(http.MethodGet, "http://odea.example.com/api/v3/gateway/me", nil)
 	proxied.RemoteAddr = "203.0.113.42:54321"
 	proxied.Header.Set("X-Forwarded-Proto", "https")
 	if err := checkGatewayHTTPS(proxied); err != nil {
@@ -413,7 +413,7 @@ func TestWave5BContentMediaGatewayIntegration(t *testing.T) {
 		req.RemoteAddr = "127.0.0.1:12345"
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Agora-Interface", "1")
-		req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+		req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		var out map[string]any

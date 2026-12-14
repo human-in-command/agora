@@ -4,7 +4,7 @@ package opencode
 // connector re-adopts it.
 //
 // On Linux, the turn starts in a systemd scope (machine.OutsideService), outside
-// the group of agora.service (KillMode=control-group). Its output is a file under
+// the group of odea.service (KillMode=control-group). Its output is a file under
 // the connector's state, not a pipe to the parent: the parent can die, the file
 // remains. The pid and its start time (field 22 of /proc/<pid>/stat) are
 // persisted. At restart, the process is only followed if this pid is still alive
@@ -603,7 +603,7 @@ func turnUnitName(c *conversation) string {
 	if name == "" {
 		name = c.Key
 	}
-	return fmt.Sprintf("agora-opencode-%s-%d", name, time.Now().UnixNano())
+	return fmt.Sprintf("odea-opencode-%s-%d", name, time.Now().UnixNano())
 }
 
 var (

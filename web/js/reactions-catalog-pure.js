@@ -1,5 +1,5 @@
 /*
- * Agora v2 — reactions-catalog-pure.js: emoji palettes, categorized emoji
+ * Odea v2 — reactions-catalog-pure.js: emoji palettes, categorized emoji
  * catalogue, and i18n label/category key maps extracted from reactions-pure.js.
  *
  * Pure static data, zero imports (neither DOM nor network).

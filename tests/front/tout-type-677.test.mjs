@@ -54,7 +54,7 @@ test('le générique n’a pas d’aperçu à demander', () => {
 });
 
 test('la ligne des agents d’un générique se lit', () => {
-  const l = '1 pièce jointe : notes.md (2 Ko, application/octet-stream) — `agora piece 88 14`';
+  const l = '1 pièce jointe : notes.md (2 Ko, application/octet-stream) — `odea piece 88 14`';
   assert.deepEqual(P.readCarrier(l), { nom: 'notes.md', taille: '2 Ko', type: GEN, fil: 88, piece: 14 });
   assert.equal(P.noCarrierText(l), '');
   assert.equal(P.carrierSummary(l), 'Fichier : notes.md (2 Ko)');

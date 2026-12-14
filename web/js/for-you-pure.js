@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, for-you-pure.js:
+ * Odea v2 — the user's interface, for-you-pure.js:
  * "For You" says who is speaking (the session name in plain words, then its address
  * `agent@machine#code` and its repository in small; for someone else's agent the server has
  * already removed machine and repository, nothing is reinvented here), and renders a pending

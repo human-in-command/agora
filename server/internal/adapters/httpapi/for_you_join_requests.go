@@ -50,13 +50,13 @@ func (rt *Router) loadForYouJoinRequests(ctx context.Context, userID int64, now 
 	`, userID, now.Add(-48*time.Hour)); err == nil {
 		defer jrRows.Close()
 		type rawJR struct {
-			id, tid, agentID                     int64
-			teamID                               *int64
-			tSubj, aName, aType, mName, ownerNm  string
-			ownerUID                             *int64
-			sCode, sRole, repo                   *string
-			reason                               string
-			createdAt                            time.Time
+			id, tid, agentID                    int64
+			teamID                              *int64
+			tSubj, aName, aType, mName, ownerNm string
+			ownerUID                            *int64
+			sCode, sRole, repo                  *string
+			reason                              string
+			createdAt                           time.Time
 		}
 		var rawList []rawJR
 		var foreignIDs []int64

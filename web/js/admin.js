@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, admin.js:
+ * Odea v2 — the user's interface, admin.js:
  * Machine administration & enrollment desk (`readEnrollments`, `enrollDesk`, `enrollCard`,
  * `freshAnnouncement`, `readAdminMachines`, `removedBlock`, `machineAdmin`), plus re-export
  * of the connection log & passkey manager (`admin-logins.js`).

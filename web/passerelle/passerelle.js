@@ -8,7 +8,7 @@ import { effectiveLanguage, readLanguage, setAppLanguage, tp } from '/static/js/
 
 const API = '/api/v3/gateway';
 const HEADER = 'X-Agora-Passerelle';
-const KEY = 'agora-passerelle-jeton';
+const KEY = 'odea-passerelle-jeton';
 const $ = (id) => document.getElementById(id);
 
 let token = read();

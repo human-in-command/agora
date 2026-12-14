@@ -42,7 +42,7 @@ func (m *simulatedMachine) Lock(string) (contract.Lock, error) { return trialLoc
 type trialWelcomeContext struct {
 	root      string
 	deliverer contract.DelivererWelcome
-	paths     *[]string          // the paths requested from Agora, if they need re-reading
+	paths     *[]string          // the paths requested from Odea, if they need re-reading
 	declared  *[]contract.Signal // the declared signals, if they need re-reading
 	tool      contract.Tool      // what it receives at rest (PartialWakeup)
 }
@@ -86,7 +86,7 @@ func (trialWelcomeContext) ValidateSignal(sig contract.Signal) (contract.Signal,
 func (trialWelcomeContext) BoundWelcome(_, _ string, _ int64, _ string, before []string, sheet string, after []string) (string, bool) {
 	return strings.Join(append(append(append([]string{}, before...), sheet), after...), "\n"), false
 }
-func (trialWelcomeContext) AgoraAddress() string                     { return "https://agora.test" }
+func (trialWelcomeContext) AgoraAddress() string                     { return "https://odea.test" }
 func (trialWelcomeContext) BinaryPath() string                       { return "/x/agora" }
 func (a trialWelcomeContext) DelivererOf() contract.DelivererWelcome { return a.deliverer }
 
@@ -117,10 +117,10 @@ func (l *trialDelivererWelcome) ServeSignal(sig contract.Signal, _ int, _ bool, 
 func TestWatchLine(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	txt := watchLine("/x/agora", "sess_bureau", 80, true)
-	if !strings.Contains(txt, "agora attendre --session sess_bureau --agora-session 80") {
+	if !strings.Contains(txt, "odea attendre --session sess_bureau --odea-session 80") {
 		t.Fatalf("commande absente : %s", txt)
 	}
-	if b, err := os.ReadFile(ZCodeWatchFile("sess_bureau")); err != nil || !strings.Contains(string(b), "agora attendre") {
+	if b, err := os.ReadFile(ZCodeWatchFile("sess_bureau")); err != nil || !strings.Contains(string(b), "odea attendre") {
 		t.Fatalf("fichier de veille : %v %q", err, b)
 	}
 	if d := watchLine("/x/agora", "sess_degrade", 80, false); !strings.Contains(d, "DEGRADED") {

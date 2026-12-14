@@ -1,12 +1,12 @@
 package codex
 
-// Approval of Agora's hooks in Codex. Codex only runs a new or changed hook once
+// Approval of Odea's hooks in Codex. Codex only runs a new or changed hook once
 // it is approved (`/hooks`); the approval is the hook's hash (`trusted_hash`)
 // written into `config.toml`, `[hooks.state."<key>"]`. Neither YOLO mode
 // (`--dangerously-bypass-approvals-and-sandbox`, `approval_policy = never`) nor
 // directory trust skips it (measured).
 //
-// Rule (the human's decision): Agora approves ITS hooks on its own, when
+// Rule (the human's decision): Odea approves ITS hooks on its own, when
 // installing them (Set: installation, and repair at startup when the command has
 // changed — the hash changes with it, Codex then considers it "modified"). It only
 // approves OUR hooks (command recognized by hooks.IsOurs, in the user's
@@ -20,10 +20,10 @@ package codex
 // our hooks still unapproved are approved: a daemon absent at installation leaves
 // no gap. The connector joins the daemon as soon as it starts (Join, through
 // RepairHooks), even without a Codex session — without approved hooks, none
-// would declare itself. Verify stays read-only (`agora etat`).
+// would declare itself. Verify stays read-only (`odea etat`).
 //
 // The trust of a directory (`[projects."<path>"] trust_level`) is never written
-// here; a spawn follows Agora's "repository ticked" box (approval.go).
+// here; a spawn follows Odea's "repository ticked" box (approval.go).
 
 import (
 	"encoding/json"
@@ -71,7 +71,7 @@ func (d *Daemon) ListHooks(cwd string) ([]ListedHook, error) {
 	return out, nil
 }
 
-// ourHooks: Agora's hooks from the user's hooks.json.
+// ourHooks: Odea's hooks from the user's hooks.json.
 func ourHooks(l []ListedHook, file string) []ListedHook {
 	var out []ListedHook
 	for _, h := range l {
@@ -117,7 +117,7 @@ var (
 // ApproveOurHooks: writes the hash of our unapproved hooks (new or modified);
 // `sauvegardes`: the machine's backup directory. Returns a report line. The same
 // hash is never written twice by the same connector: if Codex still considers it
-// unapproved after the write, Agora does not insist (no approval loop).
+// unapproved after the write, Odea does not insist (no approval loop).
 func (c *Codex) ApproveOurHooks(backups string) (string, error) {
 	c.amu.Lock()
 	defer c.amu.Unlock()
@@ -167,7 +167,7 @@ func (c *Codex) ApproveOurHooks(backups string) (string, error) {
 	for _, h := range a {
 		c.attempted[h.Key] = h.CurrentHash
 	}
-	l := fmt.Sprintf("codex hooks: %d approved by Agora (%s)", len(a), config)
+	l := fmt.Sprintf("codex hooks: %d approved by Odea (%s)", len(a), config)
 	if saved != "" {
 		l += ", backup " + saved
 	}
@@ -188,7 +188,7 @@ func (c *Codex) approveOnJunction() {
 	}
 	l, err := c.ApproveOurHooks(ch.Backups)
 	switch {
-	case err == nil && strings.Contains(l, "approved by Agora"):
+	case err == nil && strings.Contains(l, "approved by Odea"):
 		c.say(l + " — on daemon connect")
 	case err == nil, errors.Is(err, errNoneOfOurs), errors.Is(err, errAlreadyWritten):
 	default:

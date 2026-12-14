@@ -206,12 +206,12 @@ func TestDocAttachConfirmAndForHumanCLI(t *testing.T) {
 		}
 	}
 
-	// agora help doc documents --confirm and --for human on doc attach
+	// odea help doc documents --confirm and --for human on doc attach
 	helpText, err := sv.Grammar.Help("doc")
 	if err != nil {
 		t.Fatalf("Help(doc): %v", err)
 	}
-	for _, want := range []string{"[--confirm]", "--confirm: with attach:", "--for human", "agora doc attach 42 12 [--readonly] [--confirm|--for human]"} {
+	for _, want := range []string{"[--confirm]", "--confirm: with attach:", "--for human", "odea doc attach 42 12 [--readonly] [--confirm|--for human]"} {
 		if !strings.Contains(helpText, want) {
 			t.Errorf("help doc missing %q:\n%s", want, helpText)
 		}

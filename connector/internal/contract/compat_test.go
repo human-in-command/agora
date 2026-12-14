@@ -11,9 +11,9 @@ type stubTool struct {
 	name string
 }
 
-func (s stubTool) Name() string                              { return s.name }
-func (s stubTool) ShortName() string                         { return s.name }
-func (s stubTool) Label() string                             { return s.name }
+func (s stubTool) Name() string                               { return s.name }
+func (s stubTool) ShortName() string                          { return s.name }
+func (s stubTool) Label() string                              { return s.name }
 func (s stubTool) DetectInstallation() (*Installation, error) { return nil, nil }
 func (s stubTool) LocalSession(SessionRef) (*LocalSession, *No) {
 	return nil, nil

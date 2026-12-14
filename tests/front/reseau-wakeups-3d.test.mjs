@@ -3,7 +3,7 @@
 // `next_wakeup.at`, vs null or empty), the boosted placement priority of armed
 // labels (`labelRankG5`, and the sorts of `resolveTags` / `resolveTagsG5` in the
 // scene), the clean rebuild signature of a thread label, and the `--wakeup`
-// token of agora.css: cold cyan — never the gold of the human — at >= 4.5:1 on
+// token of odea.css: cold cyan — never the gold of the human — at >= 4.5:1 on
 // the three grounds of all twelve palettes, read by the floating labels and the
 // hover tooltip alike. Reads files; neither DOM, nor WebGL, nor server.
 //
@@ -23,7 +23,7 @@ try {
 } catch (e) { console.error(`FAILURE: ${e.message}`); process.exit(1); }
 
 const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
-const CSS = [STATIC + 'agora.css', STATIC + 'css/network-view.css']
+const CSS = [STATIC + 'odea.css', STATIC + 'css/network-view.css']
   .map((f) => readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 
 // -- the eligibility of armed threads -------------------------------------------
@@ -105,7 +105,7 @@ test('threadTag: the label rebuilds when the armed wake-up or the subject change
 
 // -- the --wakeup token of the sheet -------------------------------------------
 
-/** The token blocks of agora.css, by exact selector. */
+/** The token blocks of odea.css, by exact selector. */
 function tokensOf(sel) {
   const out = {};
   for (const [, s, corps] of CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

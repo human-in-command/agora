@@ -39,6 +39,6 @@ func MachineRetiredRefusal(name string) *Refusal {
 	return Conflict(
 		apiv3.CodeMachineRetired,
 		fmt.Sprintf("Machine %q is retired.", name),
-		`In Agora, Machines screen, "Retired": take the line of "Reconnect" next to it, or choose another name.`,
+		`In Odea, Machines screen, "Retired": take the line of "Reconnect" next to it, or choose another name.`,
 	)
 }

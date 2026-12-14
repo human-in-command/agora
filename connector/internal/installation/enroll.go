@@ -3,7 +3,7 @@ package installation
 // Enrollment: by the installation code (button "Connect a machine",
 // `POST /api/v3/enroll/installation`), or by the old short code (`/api/v3/enroll`
 // then `/api/v3/enroll/token`, approved by the user), like `agora-enroll`. The
-// token is never displayed: it goes straight into ~/.agora/jeton (0600).
+// token is never displayed: it goes straight into ~/.odea/jeton (0600).
 
 import (
 	"bytes"
@@ -21,7 +21,7 @@ import (
 )
 
 // DefaultURL: empty by default (the address comes from --url,
-// ~/.agora/config.json or AGORA_URL).
+// ~/.agora/config.json or ODEA_URL).
 const DefaultURL = ""
 
 // post: a JSON POST without a token (installation code, short code),
@@ -32,7 +32,7 @@ func post(url, path string, body any) (int, map[string]any, error) {
 	status, raw, err := api.Request("POST", strings.TrimRight(url, "/")+path, bytes.NewReader(b),
 		map[string]string{"Content-Type": "application/json"}, 30*time.Second, nil)
 	if err != nil {
-		return 0, nil, fmt.Errorf("Agora unreachable at %s (%v)", url, err)
+		return 0, nil, fmt.Errorf("Odea unreachable at %s (%v)", url, err)
 	}
 	var out map[string]any
 	if json.Unmarshal(raw, &out) != nil {
@@ -92,12 +92,12 @@ func ExchangeCode(url, code, name string) (string, string, string, error) {
 // ErrNoAccount: the short code only enrolls for a named account (the one
 // that will approve it), and nothing gives it.
 var ErrNoAccount = errors.New("short code enrollment requires a named account: " +
-	"--account <your Agora handle> (who will approve the code), or an install " +
+	"--account <your Odea handle> (who will approve the code), or an install " +
 	"code created in the web UI (--code)")
 
 // TokenAccount: the owner account of a machine token (`GET
 // /api/v3/connector/config`, field `account`); "" if the token is empty,
-// refused or if Agora is unreachable.
+// refused or if Odea is unreachable.
 func TokenAccount(url, token string) string {
 	if token == "" {
 		return ""
@@ -112,7 +112,7 @@ func TokenAccount(url, token string) string {
 
 // EnrollShortCode: enrollment by short code; `dire` receives the lines to
 // show (the code to tell the user, the wait). `compte`, the account the
-// machine will belong to — Agora refuses the approval of someone else (409
+// machine will belong to — Odea refuses the approval of someone else (409
 // `account_mismatch`).
 func EnrollShortCode(url, name, account string, say func(string)) (string, string, string, error) {
 	if account == "" {
@@ -135,7 +135,7 @@ func EnrollShortCode(url, name, account string, say func(string)) (string, strin
 	if f, ok := rep["expires_in"].(float64); ok {
 		expired = f
 	}
-	say(fmt.Sprintf("Agora code: %s. Approve it as %s in the Enrollments view (machine %s, valid %d min; waiting for approval…)",
+	say(fmt.Sprintf("Odea code: %s. Approve it as %s in the Enrollments view (machine %s, valid %d min; waiting for approval…)",
 		field(rep, "user_code"), account, name, int(expired)/60))
 	limit := time.Now().Add(time.Duration(expired+60) * time.Second)
 	for time.Now().Before(limit) {

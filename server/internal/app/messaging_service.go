@@ -2061,7 +2061,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 					}
 					firstID := openQuestions[0].ID
 					whatToDo := fmt.Sprintf(
-						"Judge whether your new question relates to the existing one (inspect: agora show-request %d). "+
+						"Judge whether your new question relates to the existing one (inspect: odea show-request %d). "+
 							"1) If it replaces an obsolete one: resend with --replaces %d. "+
 							"2) If it is another independent topic: resend with --additional.",
 						firstID, firstID,
@@ -2112,7 +2112,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 			if domain.JournalRefused(run, s.conduct.JournalRefuseAt) {
 				return domain.InvalidInput(
 					domain.CodeJournalRefused,
-					fmt.Sprintf("%d messages in a row without an answer: Agora is a channel, not a diary.", run),
+					fmt.Sprintf("%d messages in a row without an answer: Odea is a channel, not a diary.", run),
 					"Wait for an answer from another participant before posting again; operational logs belong in the changelog or ticket.",
 				).WithDetails(map[string]any{
 					"run":       run,
@@ -2215,7 +2215,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 						return domain.Conflict(
 							apiv3.CodeNotReceived,
 							fmt.Sprintf("%d message(s) arrived in thread %d that did not reach you; one does not write without having received (%s). Nothing is recorded.", missedTotal, th.ID, how),
-							fmt.Sprintf("Catch up: agora read %d --since %d (full text; this read counts as acknowledging \"received\"), then send the writing again.", th.ID, after),
+							fmt.Sprintf("Catch up: odea read %d --since %d (full text; this read counts as acknowledging \"received\"), then send the writing again.", th.ID, after),
 						).WithDetails(map[string]any{
 							"thread_id":    th.ID,
 							"missed":       lines,
@@ -4010,7 +4010,7 @@ func (s *MessagingService) resolveTarget(ctx context.Context, actor domain.Actor
 				return resolvedTarget{}, domain.NotFound(
 					apiv3.CodeUnknownSession,
 					fmt.Sprintf("Unknown session code %q.", parsed.SessionCode),
-					"Verify the target session code (see `agora pulse`) and retry.",
+					"Verify the target session code (see `odea pulse`) and retry.",
 				)
 			}
 			return resolvedTarget{}, err
@@ -4023,7 +4023,7 @@ func (s *MessagingService) resolveTarget(ctx context.Context, actor domain.Actor
 			)
 		}
 		if sess.EndedAt != nil && !sess.Hibernated {
-			hint := "Pick a live session of this agent with `agora pulse`."
+			hint := "Pick a live session of this agent with `odea pulse`."
 			if actor.Kind == domain.ActorOperator {
 				hint = "Pick an active session of this agent."
 			}

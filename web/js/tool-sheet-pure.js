@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, tool-sheet-pure.js:
+ * Odea v2 — the user's interface, tool-sheet-pure.js:
  * what the sheet of a tool and the comparison of the tools say (Machines screen): the
  * abilities, by subject, and for each tool a plain answer: yes, no, not seen yet. Also the
  * addresses of both views.

@@ -134,21 +134,21 @@ test('i18n dictionaries provide FR and EN strings for quick reply', () => {
   }
 });
 
-test('messages.js, thread.js, composer.js, and agora.css wire quick reply cleanly', () => {
+test('messages.js, thread.js, composer.js, and odea.css wire quick reply cleanly', () => {
   const messagesSrc = ['js/messages.js', 'js/messages-actions.js']
     .map((rel) => fs.readFileSync(staticPath(rel), 'utf8')).join('\n');
   const threadSrc = ['js/thread.js', 'js/thread-composer.js']
     .map((rel) => fs.readFileSync(staticPath(rel), 'utf8')).join('\n');
   const composerSrc = fs.readFileSync(staticPath('js/composer.js'), 'utf8');
-  const cssSrc = [staticPath('agora.css'), staticPath('css/thread-messages.css'), staticPath('css/reactions.css')]
+  const cssSrc = [staticPath('odea.css'), staticPath('css/thread-messages.css'), staticPath('css/reactions.css')]
     .map((p) => fs.readFileSync(p, 'utf8')).join('\n');
 
   assert.match(messagesSrc, /class:\s*'msg-reply-b'/);
-  assert.match(messagesSrc, /agora:repondre-message/);
+  assert.match(messagesSrc, /odea:repondre-message/);
   assert.match(messagesSrc, /tp\('msg\.reply_menu'/);
 
   assert.match(threadSrc, /recordParticipation\(t\.id,\s*human,\s*t\.state === 'open'\)/);
-  assert.match(threadSrc, /addEventListener\('agora:repondre-message'/);
+  assert.match(threadSrc, /addEventListener\('odea:repondre-message'/);
   assert.match(threadSrc, /resolveReplyTarget\(author,/);
   assert.match(threadSrc, /forWhom\.choose/);
 

@@ -87,13 +87,13 @@ func (c *Claude) processOf(key string) map[int]string {
 	return out
 }
 
-// reopenIfResumed (D): a conversation ended by Agora (`termine` in
+// reopenIfResumed (D): a conversation ended by Odea (`termine` in
 // claude-lancees.json, set by `claude stop`) can come back: a resume of the same
 // conversation (`claude --resume`, or a wake-up started just before the end, seen
 // on a real session) declares itself under a new session. The mark stayed: the
 // resume lived as long as its process, then, removed by the daemon ("idle 60m"),
-// its polling answered "ended by Agora" and it was no longer served. A live
-// process that declares itself on this key, and is not one of those Agora was
+// its polling answered "ended by Odea" and it was no longer served. A live
+// process that declares itself on this key, and is not one of those Odea was
 // stopping, erases the mark: the conversation becomes wakeable by `--resume`
 // again. Lmu not held.
 func (c *Claude) reopenIfResumed(key string, pid int) {
@@ -111,13 +111,13 @@ func (c *Claude) reopenIfResumed(key string, pid int) {
 		return
 	}
 	if d, ok := r.endPIDs[pid]; ok && (d == "" || d == start) {
-		return // the process Agora is stopping: not a resume
+		return // the process Odea is stopping: not a resume
 	}
 	r.Terminated, r.endPIDs = false, nil
 	r.bgFailures, r.printFallback = 0, false
 	r.succeed()
 	c.persist()
-	c.journal("conversation %s resumed (process %d) after Agora termination: wakeable again via claude --resume", key, pid)
+	c.journal("conversation %s resumed (process %d) after Odea termination: wakeable again via claude --resume", key, pid)
 }
 
 // WokenByConnector: contract.ConnectorWakeup — the connector knows

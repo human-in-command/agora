@@ -1,12 +1,12 @@
 package installation
 
-// The machine name checked with Agora BEFORE validation (in a beta test,
+// The machine name checked with Odea BEFORE validation (in a beta test,
 // `machine_exists` only appeared at the refusal, once everything had been
 // validated). `POST /api/v3/enroll/installation/verify` judges the code and
 // the name without consuming or creating anything. When the machine exists,
 // the page (or the text) offers "Remplacer la machine X (son jeton sera
 // révoqué)": enrollment then goes through a short code that the
-// administrator validates in Agora — replacement is never the doing of the
+// administrator validates in Odea — replacement is never the doing of the
 // installation code alone.
 
 import (
@@ -22,7 +22,7 @@ const (
 	NameExists       = "existe"       // a machine of this name has an active token
 	NameRetired      = "retiree"      // a retired machine of the same account bears this name
 	NameBound        = "liee"         // the code reinstalls this machine ("Réinstaller" of the interface)
-	NameUnverifiable = "inverifiable" // Agora unreachable, or the code refused (said)
+	NameUnverifiable = "inverifiable" // Odea unreachable, or the code refused (said)
 )
 
 // NameCheck: what the page and the text say about the chosen name.
@@ -37,7 +37,7 @@ type NameCheck struct {
 // NameTaken: what to do when a machine of the same account already has this
 // name. Only a code created from that machine's card connects it again.
 func NameTaken(name string) string {
-	return fmt.Sprintf("%s already exists in Agora: if it is this machine, take the line of \"Reconnect\" on its card, "+
+	return fmt.Sprintf("%s already exists in Odea: if it is this machine, take the line of \"Reconnect\" on its card, "+
 		"Machines screen; otherwise, choose another name", name)
 }
 
@@ -46,9 +46,9 @@ func NameTaken(name string) string {
 // merged into another does not come back.
 func NameOfRetired(name, merged string) string {
 	if merged != "" {
-		return fmt.Sprintf("%s was merged into %s in Agora: choose another name", name, merged)
+		return fmt.Sprintf("%s was merged into %s in Odea: choose another name", name, merged)
 	}
-	return fmt.Sprintf("%s was retired from Agora: to bring it back, take the line of \"Reconnect\" next to it, "+
+	return fmt.Sprintf("%s was retired from Odea: to bring it back, take the line of \"Reconnect\" next to it, "+
 		"Machines screen, \"Retired\"; otherwise, choose another name", name)
 }
 
@@ -64,7 +64,7 @@ func readVerification(name string, status int, rep map[string]any) *NameCheck {
 	if status == http.StatusOK {
 		switch words.Local(words.NameState, field(rep, "state")) {
 		case NameFree:
-			v.State, v.Message = NameFree, fmt.Sprintf("%s: name available on Agora", v.Machine)
+			v.State, v.Message = NameFree, fmt.Sprintf("%s: name available on Odea", v.Machine)
 			return v
 		case NameExists:
 			v.State = NameExists
@@ -88,7 +88,7 @@ func readVerification(name string, status int, rep map[string]any) *NameCheck {
 		}
 		return v
 	}
-	v.Message = "name cannot be checked with Agora right now (it will be checked on confirmation)"
+	v.Message = "name cannot be checked with Odea right now (it will be checked on confirmation)"
 	return v
 }
 

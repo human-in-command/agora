@@ -4,7 +4,7 @@ package claude
 
 // The Claude Code processes the connector starts on Windows.
 //
-// The connector runs in the "Agora" scheduled task, therefore in its job object:
+// The connector runs in the "Odea" scheduled task, therefore in its job object:
 // `schtasks /End` (installing an update, restart) terminates the whole job,
 // descendants included. On Linux, the connector takes its spawns out of its
 // control group (machine.OutsideService, systemd-run): the `claude daemon run`

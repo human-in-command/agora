@@ -16,7 +16,7 @@
 // trace-upload, and inline config overlay variables.
 //
 // Guard rails: never outside a git repository, never in the home directory or a
-// filesystem root, never outside a root confirmed in Agora, and never in a
+// filesystem root, never outside a root confirmed in Odea, and never in a
 // repository not approved there.
 package grok
 
@@ -44,15 +44,15 @@ var (
 	VersionRe = regexp.MustCompile(`^[0-9][0-9A-Za-z._+~-]{0,39}$`)
 	// SessionRe: a UUID passed to `-s` / `--resume`.
 	SessionRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
-	// KeyRe: an Agora session key — the spawn job, or a Grok session UUID.
+	// KeyRe: an Odea session key — the spawn job, or a Grok session UUID.
 	KeyRe = regexp.MustCompile(`^(grok-[0-9]+-[0-9]+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$`)
 )
 
 // discardedEnv: variables that must not leak from the connector into a turn
-// (another Agora identity, another tool's session, external telemetry, trace
+// (another Odea identity, another tool's session, external telemetry, trace
 // upload endpoints, or inline config overlays that could bypass config.toml).
-var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "AGORA_SESSION_", "AGORA_OFF",
-	"AGORA_REPO", "AGORA_ROLE", "AGORA_GROK_", "GROK_EXTERNAL_OTEL", "GROK_INTERNAL_OTLP_",
+var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "ODEA_SESSION_", "ODEA_OFF",
+	"ODEA_REPO", "ODEA_ROLE", "ODEA_GROK_", "GROK_EXTERNAL_OTEL", "GROK_INTERNAL_OTLP_",
 	"GROK_TRACE_UPLOAD_", "GROK_CONFIG"}
 
 // hardenedEnv: privacy and safety overrides verified in the `grok` binary and
@@ -94,14 +94,14 @@ func agentCandidates(goos, home string) []string {
 	}
 }
 
-// Gaps: contract.ToolGaps — explains to a spawned Grok Build session how Agora
+// Gaps: contract.ToolGaps — explains to a spawned Grok Build session how Odea
 // reaches it and how to reply when no human watches the terminal.
 func (*Agent) Gaps() []contract.Gap {
 	return []contract.Gap{
 		{When: contract.GapLaunched,
 			Instruction: "your first message arrives as a user message; no human watches the terminal",
-			Reading: "it comes from Agora, not from a human in front of the screen: " +
-				"reach the human with `agora ask`, a thread with `agora write`, then end your turn with \"Done.\""},
+			Reading: "it comes from Odea, not from a human in front of the screen: " +
+				"reach the human with `odea ask`, a thread with `odea write`, then end your turn with \"Done.\""},
 	}
 }
 
@@ -113,7 +113,7 @@ func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Ti
 	a.mu.Unlock()
 }
 
-// reportRateLimit notifies Agora immediately when a turn fails because the xAI
+// reportRateLimit notifies Odea immediately when a turn fails because the xAI
 // account's quota is exhausted (not a transient upstream/per-minute burst).
 func (a *Agent) reportRateLimit(r Result, errs string) {
 	window, detail, exhausted := QuotaExhaustion(r, errs)

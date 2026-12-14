@@ -1,4 +1,4 @@
-// The Agora PWA icons: the PNG files in icons/ come from icons/constellation.svg, the single
+// The Odea PWA icons: the PNG files in icons/ come from icons/constellation.svg, the single
 // source. Rendered by headless Playwright (already installed for the acceptance runs, no
 // added dependency); deterministic, can be rerun at will, and the PNG files are committed.
 //

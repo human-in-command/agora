@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate and parse Agora pull request titles and breaking-change sections.
+"""Validate and parse Odea pull request titles and breaking-change sections.
 
 Convention (issue #49):
     <type>[!]: <summary> (#<issue>)
@@ -139,7 +139,7 @@ def validate_pr(title: str, body: str) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Validate Agora PR title and breaking-change description."
+        description="Validate Odea PR title and breaking-change description."
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
     check_cmd = sub.add_parser("check", help="Validate PR title and body")

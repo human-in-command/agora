@@ -497,7 +497,7 @@ func TestUpdateHandoffRescueLaunchAtomicConflictGuard(t *testing.T) {
 		INSERT INTO handoffs (
 			session_id, agent_id, state, requester_kind, requester_handle,
 			owner_user_id, requested_at, due_at, trigger_kind
-		) VALUES ($1, $2, 'handoff_note', 'operator', 'Agora', $3, $4, $5, 'auto')
+		) VALUES ($1, $2, 'handoff_note', 'operator', 'Odea', $3, $4, $5, 'auto')
 		RETURNING id
 	`, sessAID, agentAID, userID, now, now.Add(15*time.Minute)).Scan(&handoffID); err != nil {
 		t.Fatalf("insert handoff: %v", err)
@@ -508,7 +508,7 @@ func TestUpdateHandoffRescueLaunchAtomicConflictGuard(t *testing.T) {
 		Type:            "agora/host.session.spawn",
 		TargetSessionID: &sessAID,
 		RequesterKind:   "operator",
-		RequesterHandle: "Agora",
+		RequesterHandle: "Odea",
 		State:           domain.ActionStateRequested,
 		RequestedAt:     now,
 	})
@@ -519,7 +519,7 @@ func TestUpdateHandoffRescueLaunchAtomicConflictGuard(t *testing.T) {
 		Type:            "agora/host.session.spawn",
 		TargetSessionID: &sessAID,
 		RequesterKind:   "operator",
-		RequesterHandle: "Agora",
+		RequesterHandle: "Odea",
 		State:           domain.ActionStateRequested,
 		RequestedAt:     now,
 	})

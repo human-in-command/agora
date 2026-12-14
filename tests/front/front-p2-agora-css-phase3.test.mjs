@@ -1,4 +1,4 @@
-// Wave 6a P2.3: web/agora.css dismantling (phase 3) — extraction of the
+// Wave 6a P2.3: web/odea.css dismantling (phase 3) — extraction of the
 // thread document layer and review-deck stylesheet blocks (documents-layer,
 // decks-screen, decks-reading, decks-margin) into <= 500-line sheets, and
 // lowering FROZEN_AGORA_CSS_LINES below 6,500 lines.
@@ -17,7 +17,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const WEB_DIR = path.join(ROOT, 'web');
 const CSS_DIR = path.join(WEB_DIR, 'css');
 const INDEX_HTML = fs.readFileSync(path.join(WEB_DIR, 'index.html'), 'utf8');
-const AGORA_CSS = fs.readFileSync(path.join(WEB_DIR, 'agora.css'), 'utf8');
+const AGORA_CSS = fs.readFileSync(path.join(WEB_DIR, 'odea.css'), 'utf8');
 const ARCH_TEST = fs.readFileSync(path.join(ROOT, 'tests/front/architecture.test.mjs'), 'utf8');
 
 const NEW_SHEETS = [
@@ -52,12 +52,12 @@ function stripCssComments(src) {
   return out;
 }
 
-test('index.html links phase 3 sheets after agora.css and before decks-changes/unified-document', () => {
-  const agoraPos = INDEX_HTML.indexOf('/static/agora.css');
-  assert.ok(agoraPos >= 0, 'index.html must link /static/agora.css');
+test('index.html links phase 3 sheets after odea.css and before decks-changes/unified-document', () => {
+  const agoraPos = INDEX_HTML.indexOf('/static/odea.css');
+  assert.ok(agoraPos >= 0, 'index.html must link /static/odea.css');
   const positions = NEW_SHEETS.map((sheet) => {
     const pos = INDEX_HTML.indexOf(`/static/css/${sheet}`);
-    assert.ok(pos > agoraPos, `${sheet} must be linked after agora.css`);
+    assert.ok(pos > agoraPos, `${sheet} must be linked after odea.css`);
     return pos;
   });
   for (let i = 1; i < positions.length; i += 1) {
@@ -94,42 +94,42 @@ test('no hardcoded colors in any phase 3 stylesheet (CSS tokens only)', () => {
   }
 });
 
-test('moved document-layer and review-deck blocks landed in target sheets and left agora.css', () => {
+test('moved document-layer and review-deck blocks landed in target sheets and left odea.css', () => {
   const dl = fs.readFileSync(path.join(CSS_DIR, 'documents-layer.css'), 'utf8');
   assert.ok(dl.includes('.layer-doc {'), 'documents-layer.css must carry .layer-doc');
   assert.ok(dl.includes('.fich-card {'), 'documents-layer.css must carry .fich-card');
   assert.ok(dl.includes('.docs-pill-filters {'), 'documents-layer.css must carry .docs-pill-filters');
-  assert.ok(!AGORA_CSS.includes('.layer-doc {'), 'agora.css must no longer define .layer-doc');
-  assert.doesNotMatch(AGORA_CSS, /^\.fich-card \{/m, 'agora.css must no longer define base .fich-card');
+  assert.ok(!AGORA_CSS.includes('.layer-doc {'), 'odea.css must no longer define .layer-doc');
+  assert.doesNotMatch(AGORA_CSS, /^\.fich-card \{/m, 'odea.css must no longer define base .fich-card');
 
   const ds = fs.readFileSync(path.join(CSS_DIR, 'decks-screen.css'), 'utf8');
   assert.ok(ds.includes('.trv-stack'), 'decks-screen.css must carry .trv-stack');
   assert.ok(ds.includes('.trv-center-frame'), 'decks-screen.css must carry .trv-center-frame');
-  assert.ok(!AGORA_CSS.includes('.trv-stack'), 'agora.css must no longer define .trv-stack');
-  assert.ok(!AGORA_CSS.includes('.trv-center-frame'), 'agora.css must no longer define .trv-center-frame');
+  assert.ok(!AGORA_CSS.includes('.trv-stack'), 'odea.css must no longer define .trv-stack');
+  assert.ok(!AGORA_CSS.includes('.trv-center-frame'), 'odea.css must no longer define .trv-center-frame');
 
   const dr = fs.readFileSync(path.join(CSS_DIR, 'decks-reading.css'), 'utf8');
   assert.ok(dr.includes('.trv-margin'), 'decks-reading.css must carry .trv-margin');
   assert.ok(dr.includes('.trv-grid'), 'decks-reading.css must carry .trv-grid');
-  assert.ok(!AGORA_CSS.includes('.trv-margin'), 'agora.css must no longer define .trv-margin');
-  assert.ok(!AGORA_CSS.includes('.trv-grid'), 'agora.css must no longer define .trv-grid');
+  assert.ok(!AGORA_CSS.includes('.trv-margin'), 'odea.css must no longer define .trv-margin');
+  assert.ok(!AGORA_CSS.includes('.trv-grid'), 'odea.css must no longer define .trv-grid');
 
   const dm = fs.readFileSync(path.join(CSS_DIR, 'decks-margin.css'), 'utf8');
   assert.ok(dm.includes('.trv-review-bar {'), 'decks-margin.css must carry .trv-review-bar');
   assert.ok(dm.includes('.trv-review-menu {'), 'decks-margin.css must carry .trv-review-menu');
   assert.ok(dm.includes('.trv-pc-ta'), 'decks-margin.css must carry .trv-pc-ta');
-  assert.ok(!AGORA_CSS.includes('.trv-review-bar {'), 'agora.css must no longer define .trv-review-bar');
-  assert.ok(!AGORA_CSS.includes('.trv-review-gen'), 'agora.css coarse list must no longer carry .trv-review-gen');
+  assert.ok(!AGORA_CSS.includes('.trv-review-bar {'), 'odea.css must no longer define .trv-review-bar');
+  assert.ok(!AGORA_CSS.includes('.trv-review-gen'), 'odea.css coarse list must no longer carry .trv-review-gen');
 });
 
-test('agora.css ratchet: frozen ceiling lowered below 6,500 and stays one-directional', () => {
+test('odea.css ratchet: frozen ceiling lowered below 6,500 and stays one-directional', () => {
   const actual = lineCount(AGORA_CSS);
   const m = ARCH_TEST.match(/const FROZEN_AGORA_CSS_LINES\s*=\s*(\d+);/);
   assert.ok(m, 'FROZEN_AGORA_CSS_LINES must be declared in tests/front/architecture.test.mjs');
   const frozen = Number(m[1]);
   assert.ok(
     actual <= frozen,
-    `web/agora.css counts ${actual} lines > FROZEN_AGORA_CSS_LINES (${frozen})`,
+    `web/odea.css counts ${actual} lines > FROZEN_AGORA_CSS_LINES (${frozen})`,
   );
   assert.ok(
     frozen <= AGORA_CSS_CEILING,

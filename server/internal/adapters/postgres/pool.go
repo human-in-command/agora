@@ -1,5 +1,5 @@
 // Package postgres provides PostgreSQL infrastructure adapters implementing
-// Agora core ports: connection pool management, transactional execution
+// Odea core ports: connection pool management, transactional execution
 // (TxManager), Solo-profile LISTEN/NOTIFY EventBus, Solo-profile UNLOGGED
 // EphemeralStore, and SQL migration helpers.
 package postgres

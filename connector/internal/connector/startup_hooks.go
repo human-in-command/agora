@@ -1,6 +1,6 @@
 package connector
 
-// The tools' hooks (contrat.Hooks) were only set at `agora installer` — a
+// The tools' hooks (contrat.Hooks) were only set at `odea installer` — a
 // machine whose settings file for a tool was missing (ZCode on a Windows
 // machine: no ~/.zcode/cli/config.json) or whose hooks were badly quoted
 // declared no session, until the next installation by hand. The connector
@@ -17,7 +17,7 @@ import (
 
 // RepairHooks sets the hooks of the tools the owner confirmed where they are
 // missing or incomplete (or quoted differently from today), the way a rerun of
-// `agora installer` does (bilan.go, reparer): backup of the file before any
+// `odea installer` does (bilan.go, reparer): backup of the file before any
 // write, foreign hooks untouched (hooks.Merge). A tool still to be confirmed
 // is left alone: nothing is written in its settings without the owner's
 // choice. An excluded tool is neither set again nor removed here (removal

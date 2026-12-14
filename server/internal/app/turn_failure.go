@@ -21,14 +21,14 @@ type TurnFailureInput struct {
 	GaveUp     bool // the connector will not try again
 }
 
-// TurnFailureResult says what Agora did with the report.
+// TurnFailureResult says what Odea did with the report.
 type TurnFailureResult struct {
 	Said bool // a line was written in a thread
 	Wait bool // the session had worked: report again if its wake-ups fail too
 }
 
 // ReportTurnFailure says why a session does not answer. A failed first turn
-// fails the spawn, unless its session has already written in Agora: its threads
+// fails the spawn, unless its session has already written in Odea: its threads
 // get the same line as a spawn that never started. A session that can no longer be woken is said once, in the open thread where
 // it was last needed, until it writes again.
 func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor domain.Actor, in TurnFailureInput) (TurnFailureResult, error) {

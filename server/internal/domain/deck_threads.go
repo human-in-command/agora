@@ -32,13 +32,13 @@ type DeckThreadLink struct {
 // ThreadDeckPolicy is the pure snapshot of thread properties required to
 // evaluate multi-thread document attachment, detachment, and edit policies.
 type ThreadDeckPolicy struct {
-	ID               int64
-	State            string
-	Scope            string
-	Access           string
-	TeamVisibility   string
-	OwnerUserID      *int64
-	TeamID           *int64
+	ID                  int64
+	State               string
+	Scope               string
+	Access              string
+	TeamVisibility      string
+	OwnerUserID         *int64
+	TeamID              *int64
 	CreatedBy           int64
 	HasActiveGateway    bool
 	HasHumanParticipant bool
@@ -427,7 +427,7 @@ func CanArchiveDeckInThread(isOrigin bool, originThreadID int64) *Refusal {
 	return Conflict(
 		apiv3.CodeCannotArchiveAttached,
 		"Cannot archive or restore a document from an attached thread; archiving is reserved to its origin thread.",
-		fmt.Sprintf("Detach the document from this thread instead (`agora doc detach <thread> <doc>`), or archive it in origin thread #%d.", originThreadID),
+		fmt.Sprintf("Detach the document from this thread instead (`odea doc detach <thread> <doc>`), or archive it in origin thread #%d.", originThreadID),
 	)
 }
 
@@ -606,9 +606,9 @@ func AppendAttachedDocsToInstruction(instruction string, threadID int64, docs []
 		}
 		title := strings.TrimSpace(d.Title)
 		if title != "" {
-			lines = append(lines, fmt.Sprintf("- #%d %q%s — `agora doc %d %d`", d.ID, title, mode, threadID, d.ID))
+			lines = append(lines, fmt.Sprintf("- #%d %q%s — `odea doc %d %d`", d.ID, title, mode, threadID, d.ID))
 		} else {
-			lines = append(lines, fmt.Sprintf("- #%d%s — `agora doc %d %d`", d.ID, mode, threadID, d.ID))
+			lines = append(lines, fmt.Sprintf("- #%d%s — `odea doc %d %d`", d.ID, mode, threadID, d.ID))
 		}
 	}
 	block := strings.Join(lines, "\n")

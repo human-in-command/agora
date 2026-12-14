@@ -1,4 +1,4 @@
-// Pure unit tests: the theme and palette tokens of agora.css, the choice of theme /
+// Pure unit tests: the theme and palette tokens of odea.css, the choice of theme /
 // palette / 3D style (theme-pure.js), the WCAG contrast >= 4.5:1 of all text in all
 // palettes (sideral, emeraude, cyan, forge, clair), the session hues in light mode
 // (tints-pure.js), the Mermaid variables and the pruning of network-style.js. Reads
@@ -27,11 +27,11 @@ function cas(nom, f) {
 
 // -- reading the tokens --------------------------------------------------------
 
-// the stylesheets taken out of agora.css (static/css/) are held to the same rules —
+// the stylesheets taken out of odea.css (static/css/) are held to the same rules —
 // read one after the other, in the order of their name.
 const FEUILLES = existsSync(STATIC + 'css')
   ? readdirSync(STATIC + 'css').filter((f) => f.endsWith('.css')).sort() : [];
-const CSS = [STATIC + 'agora.css', ...FEUILLES.map((f) => STATIC + 'css/' + f)]
+const CSS = [STATIC + 'odea.css', ...FEUILLES.map((f) => STATIC + 'css/' + f)]
   .map((f) => readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 const ESTJETONS = /^\s*(?:--[\w-]+\s*:[^;]*;\s*|color-scheme\s*:[^;]*;\s*)*$/;
 
@@ -105,7 +105,7 @@ const hex6 = (v) => {
 
 // -- no hardcoded color outside the token blocks ---------------------
 
-cas('agora.css : aucune couleur en dur hors des blocs de jetons', () => {
+cas('odea.css : aucune couleur en dur hors des blocs de jetons', () => {
   let reste = CSS;
   for (const b of blocs().reverse()) reste = reste.slice(0, b.debut) + reste.slice(b.fin);
   reste = reste.replace(/url\((["'])data:image\/svg\+xml,[\s\S]*?\1\)/g, 'url()');
@@ -115,7 +115,7 @@ cas('agora.css : aucune couleur en dur hors des blocs de jetons', () => {
   assert.deepEqual(noms, []);
 });
 
-cas('agora.css : chaque var(--x) utilisée est un jeton défini', () => {
+cas('odea.css : chaque var(--x) utilisée est un jeton défini', () => {
   const definis = new Set([...CSS.matchAll(/(--[\w-]+)\s*:/g)].map((x) => x[1]));
   // set inline by the JS (session hues, viewer, Network)
   for (const k of ['--sess', '--sess-light', '--video-veil']) definis.add(k);
@@ -125,7 +125,7 @@ cas('agora.css : chaque var(--x) utilisée est un jeton défini', () => {
   assert.deepEqual(sansRepli, []);
 });
 
-cas('agora.css : aucun clip-path sur les cartes de la palette Forge', () => {
+cas('odea.css : aucun clip-path sur les cartes de la palette Forge', () => {
   const iDa = CSS.indexOf('.ov-grid .glabel');
   assert.ok(iDa >= 0, 'section DA 2026 introuvable');
   assert.ok(!/clip-path\s*:/.test(CSS.slice(iDa)), 'pas de clip-path dans les habillages de palettes');
@@ -188,7 +188,7 @@ cas('mémoire thème : lit et écrit, et ne jette jamais (stockage absent ou ref
 });
 
 cas('palettes : six valeurs, tout le reste vaut « editorial », mémoire sans erreur', () => {
-  assert.equal(P.PALETTE_KEY, 'agora.palette');
+  assert.equal(P.PALETTE_KEY, 'odea.palette');
   assert.equal(P.PALETTE_DEFAUT, 'editorial');
   assert.deepEqual(P.PALETTES, ['editorial', 'sideral', 'emeraude', 'forge', 'obsidienne', 'nocturne']);
   assert.deepEqual(P.DUAL_PALETTES, P.PALETTES);
@@ -214,7 +214,7 @@ cas('palettes : six valeurs, tout le reste vaut « editorial », mémoire sans e
 });
 
 cas('styles 3D : trois valeurs (g, i, j), tout le reste vaut « g », mémoire sans erreur', () => {
-  assert.equal(P.STYLE_3D_KEY, 'agora.style3d');
+  assert.equal(P.STYLE_3D_KEY, 'odea.style3d');
   assert.deepEqual(P.STYLES_3D, ['g', 'i', 'j']);
   for (const s of P.STYLES_3D) assert.equal(P.normalizeStyle3d(s), s);
   for (const x of [null, undefined, '', 'a', 'd', 'e', 'f', 'h', 'G', 42, {}]) assert.equal(P.normalizeStyle3d(x), 'g');
@@ -278,7 +278,7 @@ cas('le script d’avant rendu lit les mêmes clés et pose les mêmes attributs
   assert.ok(src.includes('prefers-color-scheme: light'), 'préférence système');
   assert.ok(!/\bexport\b|\bimport\b/.test(src), 'script classique (exécuté avant le premier rendu)');
   const html = readFileSync(STATIC + 'index.html', 'utf8');
-  const iCss = html.indexOf('/static/agora.css'); const iAvant = html.indexOf('/static/js/theme-boot.js');
+  const iCss = html.indexOf('/static/odea.css'); const iAvant = html.indexOf('/static/js/theme-boot.js');
   const iBody = html.indexOf('<body');
   assert.ok(iAvant > iCss && iAvant < iBody, 'dans <head>, après la feuille');
   assert.ok(!/theme-avant\.js"[^>]*\b(defer|async|type="module")/.test(html), 'ni defer, ni async, ni module');
@@ -417,7 +417,7 @@ cas('inverted new pill and faceted silver activity diamond tokens hold across al
 
 // -- session hues and Mermaid in light mode --------------------------------
 
-cas('tints-pure : les fonds de chaque thème sont ceux d’agora.css', () => {
+cas('tints-pure : les fonds de chaque thème sont ceux d’odea.css', () => {
   assert.deepEqual(T.DARK_BACKGROUNDS, FONDS.map((f) => hex6(SOMBRE[f])));
   assert.deepEqual(T.LIGHT_BACKGROUNDS, FONDS.map((f) => hex6(CLAIR[f])));
   assert.deepEqual(T.BACKGROUNDS, T.DARK_BACKGROUNDS);
@@ -508,7 +508,7 @@ function fondsHalo(j) {
   };
 }
 const FONDS_HALO = ['aurore', 'bulle', 'barre'];
-const CSS_BRUT = readFileSync(STATIC + 'agora.css', 'utf8');
+const CSS_BRUT = readFileSync(STATIC + 'odea.css', 'utf8');
 const iHalo = CSS_BRUT.indexOf('===== Halo dressing =====');
 const HALO = iHalo < 0 ? '' : CSS_BRUT.slice(iHalo);
 

@@ -25,8 +25,8 @@ a full tree (`check --rev`), or a commit range (`check --range`).
    - Current OS username (len >= 4, checked in paths and files), home directory path, and hostname
      (len >= 4 and not `localhost`), detected at runtime and never stored.
 3. Owner personal terms (outside `--ci`, or when `--terms` is passed):
-   - Unversioned regex file (`--terms`, `$AGORA_PERSONAL_TERMS_FILE`, or
-     `~/.config/agora-publication/personal-terms.txt`), one rule per line:
+   - Unversioned regex file (`--terms`, `$ODEA_PERSONAL_TERMS_FILE`, or
+     `~/.config/odea-publication/personal-terms.txt`), one rule per line:
      `label<TAB>regex[<TAB>files]` (`files` restricts matching to paths and file contents).
 
 Public exceptions are listed one by one in `tools/leak-gate-allow.txt` (`glob<TAB>exact text`).
@@ -100,6 +100,7 @@ FORBIDDEN_FILES: tuple[str, ...] = (
     "CLAUDE.local.md",
     ".mcp.json",
     "agora.yaml",
+    "odea.yaml",
     "annuaire.yaml",
     "*.log",
     "*.jsonl",
@@ -438,10 +439,14 @@ def read_terms(text: str) -> list[tuple[str, re.Pattern[str], bool]]:
 def default_terms_path(env: dict[str, str] | None = None) -> str:
     """Resolve the default unversioned personal terms file path."""
     env_map = os.environ if env is None else env
-    if env_map.get("AGORA_PERSONAL_TERMS_FILE"):
-        return env_map["AGORA_PERSONAL_TERMS_FILE"]
+    if env_map.get("ODEA_PERSONAL_TERMS_FILE"):
+        return env_map["ODEA_PERSONAL_TERMS_FILE"]
     home = os.path.expanduser("~")
-    return os.path.join(home, ".config", "agora-publication", "personal-terms.txt")
+    odea_path = os.path.join(home, ".config", "odea-publication", "personal-terms.txt")
+    if os.path.exists(odea_path):
+        return odea_path
+    legacy_path = os.path.join(home, ".config", "agora-publication", "personal-terms.txt")
+    return legacy_path if os.path.exists(legacy_path) else odea_path
 
 
 def machine_identity() -> dict[str, object]:
@@ -635,8 +640,8 @@ def pushed_commits(root: str, remote: str | None, refs: list[tuple[str, str]]) -
 
 HOOK = """#!/bin/sh
 # Installed by tools/leak_gate.py install-hook: block pushes with leaks or forbidden binaries.
-if [ "${AGORA_SKIP_LEAK_GATE:-}" = "1" ]; then
-  echo "pre-push: leak gate skipped (AGORA_SKIP_LEAK_GATE=1)" >&2
+if [ "${ODEA_SKIP_LEAK_GATE:-}" = "1" ]; then
+  echo "pre-push: leak gate skipped (ODEA_SKIP_LEAK_GATE=1)" >&2
   exit 0
 fi
 root=$(git rev-parse --show-toplevel) || exit 2
@@ -646,8 +651,8 @@ exec "$py" "$root/tools/leak_gate.py" pre-push "$@"
 
 COMMIT_MSG_HOOK = """#!/bin/sh
 # Installed by tools/leak_gate.py install-hook: block commits with forbidden trailers or leaks.
-if [ "${AGORA_SKIP_LEAK_GATE:-}" = "1" ]; then
-  echo "commit-msg: leak gate skipped (AGORA_SKIP_LEAK_GATE=1)" >&2
+if [ "${ODEA_SKIP_LEAK_GATE:-}" = "1" ]; then
+  echo "commit-msg: leak gate skipped (ODEA_SKIP_LEAK_GATE=1)" >&2
   exit 0
 fi
 root=$(git rev-parse --show-toplevel) || exit 2
@@ -701,7 +706,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         sub_parser.add_argument(
             "--terms",
-            help="personal terms file (default: $AGORA_PERSONAL_TERMS_FILE or ~/.config/agora-publication/personal-terms.txt)",
+            help="personal terms file (default: $ODEA_PERSONAL_TERMS_FILE or ~/.config/odea-publication/personal-terms.txt)",
         )
         if name == "check":
             group = sub_parser.add_mutually_exclusive_group()
@@ -729,7 +734,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     commit_msg_parser.add_argument(
         "--terms",
-        help="personal terms file (default: $AGORA_PERSONAL_TERMS_FILE or ~/.config/agora-publication/personal-terms.txt)",
+        help="personal terms file (default: $ODEA_PERSONAL_TERMS_FILE or ~/.config/odea-publication/personal-terms.txt)",
     )
     install_parser = sub.add_parser("install-hook")
     install_parser.add_argument("--force", action="store_true")

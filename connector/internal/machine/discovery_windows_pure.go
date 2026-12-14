@@ -99,7 +99,7 @@ func RepositoryKey(p string) string {
 	return ""
 }
 
-// UnderRepositoryRoot (B): the root (among `racines`, as Agora names them) that
+// UnderRepositoryRoot (B): the root (among `racines`, as Odea names them) that
 // contains repository `depot`, by components, on any machine: POSIX as is,
 // Windows without case; a POSIX path is never under a Windows root, nor the
 // reverse. The counterpart of the server's `sous_racine`.

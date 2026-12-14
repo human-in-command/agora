@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, for-you.js:
+ * Odea v2 — the user's interface, for-you.js:
  * "For You", the home screen orchestrator: polling/SSE refresh, partial redraws, browser
  * notifications, badge updates, and screen composition.
  *
@@ -263,7 +263,7 @@ export async function refreshForYou(navigation, opts, ready) {
   updateForYouBadge(forYouBadgeCount(ptData, ptData.questions.length));
   if (newEntries.length) notifyQuestions(newEntries);
   ptCollect(questions);
-  window.dispatchEvent(new CustomEvent('agora:pourtoi'));
+  window.dispatchEvent(new CustomEvent('odea:pourtoi'));
   if (current !== 'pourtoi') return;
   const shares = ptParts();
   if (navigation !== true && ptState.sigRendered !== null && shares.haut === ptState.sigRendered.haut) {
@@ -354,7 +354,7 @@ function notifyQuestions(newEntries) {
   const body = newEntries.length === 1 ? detail
     : tp('pt.notif_many', { count: tn('pt.notif_new_q', newEntries.length), detail });
   try {
-    const notification = new Notification(tp('pt.notif_title'), { body: body, tag: 'agora-pour-toi', silent: true });
+    const notification = new Notification(tp('pt.notif_title'), { body: body, tag: 'odea-pour-toi', silent: true });
     notification.onclick = () => { window.focus(); if (current !== 'pourtoi') navigate('/'); };
     setTimeout(() => notification.close(), 10000);
   } catch (e) { /* no notification: the badge is enough */ }
@@ -546,6 +546,6 @@ Object.assign(ptState.callbacks, {
 
 // The Work / Personal switches changed: the project alerts are read and filtered again.
 // A filter change brings the other context's questions at once: that read stays quiet.
-addEventListener('agora:context-filter', () => { ptState.first = true; ptState.stale = true; refreshForYou('geste'); });
-addEventListener('agora:spaces-loaded', refreshForYouSpaceBadges);
-addEventListener('agora:lang', refreshForYouSpaceBadges);
+addEventListener('odea:context-filter', () => { ptState.first = true; ptState.stale = true; refreshForYou('geste'); });
+addEventListener('odea:spaces-loaded', refreshForYouSpaceBadges);
+addEventListener('odea:lang', refreshForYouSpaceBadges);

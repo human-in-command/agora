@@ -11,10 +11,10 @@ System design is in [docs/architecture.md](../docs/architecture.md) (§1.2); the
   `web/js/theme-boot.js` is the one classic script: it runs synchronously in `<head>` before
   first render to set theme attributes. It is the only `web/js/*.js` loaded by `index.html`
   besides the module entry point; every other file must be imported by another module.
-- **Service Worker** (`web/pwa/sw.js`): caches the static shell (page, `agora.css`, `css/*.css`,
+- **Service Worker** (`web/pwa/sw.js`): caches the static shell (page, `odea.css`, `css/*.css`,
   `js/*.js`) via a closed `MODULES` array. **Parity rule**: `MODULES` === exact set of
   `web/js/*.js` (0 missing, 0 ghost, 0 dups). Adding a module means adding it in both places.
-- **CSS links**: `web/index.html` lists every `<link href="/static/css/...">` after `agora.css`;
+- **CSS links**: `web/index.html` lists every `<link href="/static/css/...">` after `odea.css`;
   the set must match `web/css/*.css` exactly (0 orphan sheet, 0 broken link, 0 dups).
 - **Imports**: only relative specifiers (`./`, `../`, `/static/`); no bare npm specifier; every
   literal specifier must resolve to an existing file. Template-literal dynamic imports are for
@@ -49,20 +49,20 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 
 ## CSS Tokens & Theme Discipline
 
-- **All colors in CSS variables** in `web/agora.css` (growth-frozen at 2452 lines; do not append
+- **All colors in CSS variables** in `web/odea.css` (growth-frozen at 2452 lines; do not append
   screen rules there).
 - **New styles**: `web/css/<screen>.css`, ≤ **500 lines** each, linked from `index.html` after
-  `agora.css` (link order is cascade order).
+  `odea.css` (link order is cascade order).
 - **WCAG AA**: every token passes `tests/front/theme.test.mjs` (contrast ≥ 4.5:1, light and dark,
   color-blind safe, gold reserved for the human).
 - **No hardcoded colors** outside token blocks; no `backdrop-filter` on text surfaces; every
   text surface ends on an opaque token layer.
 
-## Refresh Without Losing Focus/Filters + `agora:lang` + Pagination
+## Refresh Without Losing Focus/Filters + `odea:lang` + Pagination
 
 - Polling/SSE refresh (`app.js`) reuses DOM nodes: scroll, focus, open menus and active filters
   survive a refresh. Never rebuild a subtree the user is interacting with.
-- Language changes emit the `agora:lang` event; pure formatters in `formats-pure.js` re-render
+- Language changes emit the `odea:lang` event; pure formatters in `formats-pure.js` re-render
   affected nodes without a full reload.
 - Pagination cursors and screen filters are preserved across refresh (screen-scoped storage keys).
 
@@ -77,7 +77,7 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 ## Size Ratchet Guardrails (`tests/front/architecture.test.mjs`)
 
 - **New JS module** at most **600 lines** (`web/js/i18n-pure.js`, the bilingual catalogue, is exempt).
-- **New CSS sheet** at most **500 lines**; `web/agora.css` at most 2452 lines (growth-frozen).
+- **New CSS sheet** at most **500 lines**; `web/odea.css` at most 2452 lines (growth-frozen).
 - **Pre-existing over-cap files** may count **at most** their frozen count in the sorted tables
   (currently 12 JS files > 600 excluding `i18n-pure.js`; 0 CSS sheets > 500).
   Shrinking below the frozen count passes CI as-is; growing past it fails.

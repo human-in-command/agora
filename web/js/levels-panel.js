@@ -1,5 +1,5 @@
 /*
- * Agora v2 — levels-panel.js:
+ * Odea v2 — levels-panel.js:
  * The redesigned "Intelligence levels" floating popover opened from the header quota ribbon
  * (`plans.js`): scannable 5-level resting view (1st try + honest status + immediate fallback
  * + excluded count pill) and in-place progressive disclosure revealing the full server-ordered

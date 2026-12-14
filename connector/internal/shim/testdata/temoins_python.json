@@ -1,7 +1,7 @@
 {
  "cas": [
   {
-   "commande": "agora lire 35",
+   "commande": "odea lire 35",
    "invocations": [
     [
      "lire",
@@ -11,35 +11,35 @@
    "refus": null
   },
   {
-   "commande": "agora ecrire 35 <<'FIN'\nagora ecrire 36\nFIN",
+   "commande": "odea ecrire 35 <<'FIN'\nodea ecrire 36\nFIN",
    "invocations": [
     [
      "ecrire"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "cd x && agora ecrire 35 <<FIN\nbonjour\nFIN",
+   "commande": "cd x && odea ecrire 35 <<FIN\nbonjour\nFIN",
    "invocations": [
     [
      "ecrire"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "X=1 agora ecrire 35",
+   "commande": "X=1 odea ecrire 35",
    "invocations": [
     [
      "ecrire",
      "35"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "env -u A FOO=1 agora demander 35 x",
+   "commande": "env -u A FOO=1 odea demander 35 x",
    "invocations": [
     [
      "demander",
@@ -47,105 +47,105 @@
      "x"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora demander\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea demander\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "timeout 5 agora ecrire 1",
+   "commande": "timeout 5 odea ecrire 1",
    "invocations": [
     [
      "ecrire",
      "1"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "timeout -s KILL 5 agora fermer 3",
+   "commande": "timeout -s KILL 5 odea fermer 3",
    "invocations": [
     [
      "fermer",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora fermer\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea fermer\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "nohup ~/.local/bin/agora ecrire 3 &",
+   "commande": "nohup ~/.local/bin/odea ecrire 3 &",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "echo $(agora ecrire 3)",
+   "commande": "echo $(odea ecrire 3)",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "echo `agora signe x`",
+   "commande": "echo `odea signe x`",
    "invocations": [
     [
      "signe",
      "x"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora signe\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea signe\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "bash -c 'agora ecrire 3'",
+   "commande": "bash -c 'odea ecrire 3'",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "bash -lc \"cd /tmp; agora fermer 3\"",
+   "commande": "bash -lc \"cd /tmp; odea fermer 3\"",
    "invocations": [
     [
      "fermer",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora fermer\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea fermer\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "eval agora ecrire 3",
+   "commande": "eval odea ecrire 3",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "python3 ~/.local/share/agora/agora ecrire 3",
+   "commande": "python3 ~/.local/share/odea/odea ecrire 3",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "python3 -c 'import agora' ecrire",
+   "commande": "python3 -c 'import odea' ecrire",
    "invocations": [],
    "refus": null
   },
   {
-   "commande": "agora --json -s dalor ecrire 3",
+   "commande": "odea --json -s dalor ecrire 3",
    "invocations": [
     [
      "--json",
@@ -155,10 +155,10 @@
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "agora -s dalor lire 3",
+   "commande": "odea -s dalor lire 3",
    "invocations": [
     [
      "-s",
@@ -170,7 +170,7 @@
    "refus": null
   },
   {
-   "commande": "agora ecrire --help",
+   "commande": "odea ecrire --help",
    "invocations": [
     [
      "ecrire",
@@ -180,7 +180,7 @@
    "refus": null
   },
   {
-   "commande": "agora aide ecrire",
+   "commande": "odea aide ecrire",
    "invocations": [
     [
      "aide",
@@ -190,96 +190,96 @@
    "refus": null
   },
   {
-   "commande": "echo agora ecrire 3",
+   "commande": "echo odea ecrire 3",
    "invocations": [],
    "refus": null
   },
   {
-   "commande": "echo 'agora ecrire 3'",
+   "commande": "echo 'odea ecrire 3'",
    "invocations": [],
    "refus": null
   },
   {
-   "commande": "agora ecrire 3 2>/dev/null",
+   "commande": "odea ecrire 3 2>/dev/null",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "agora ecrire 3 >out.txt",
+   "commande": "odea ecrire 3 >out.txt",
    "invocations": [
     [
      "ecrire"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "ls | xargs -I{} agora ecrire {}",
+   "commande": "ls | xargs -I{} odea ecrire {}",
    "invocations": [
     [
      "ecrire",
      "{}"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "sudo -u operator agora ecrire 3",
+   "commande": "sudo -u operator odea ecrire 3",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "if true; then agora ecrire 3; fi",
+   "commande": "if true; then odea ecrire 3; fi",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "agora 'ecrire' 3",
+   "commande": "odea 'ecrire' 3",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "agora ecrire \"3",
+   "commande": "odea ecrire \"3",
    "invocations": [
     [
      "ecrire",
      "\"3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "a=1; (agora ecrire 3)",
+   "commande": "a=1; (odea ecrire 3)",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "agora ecrire 3 # commentaire",
+   "commande": "odea ecrire 3 # commentaire",
    "invocations": [
     [
      "ecrire",
@@ -288,10 +288,10 @@
      "commentaire"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "cat <<-EOF\n\tagora ecrire 3\n\tEOF\nagora lire 3",
+   "commande": "cat <<-EOF\n\todea ecrire 3\n\tEOF\nodea lire 3",
    "invocations": [
     [
      "lire",
@@ -301,7 +301,7 @@
    "refus": null
   },
   {
-   "commande": "agora documents",
+   "commande": "odea documents",
    "invocations": [
     [
      "documents"
@@ -315,7 +315,7 @@
    "refus": null
   },
   {
-   "commande": "/usr/bin/agora deposer 3 f",
+   "commande": "/usr/bin/odea deposer 3 f",
    "invocations": [
     [
      "deposer",
@@ -323,30 +323,30 @@
      "f"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora deposer\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea deposer\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "agora\\\n ecrire 3",
+   "commande": "odea\\\n ecrire 3",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "printf '%s' agora; agora ecrire 1",
+   "commande": "printf '%s' odea; odea ecrire 1",
    "invocations": [
     [
      "ecrire",
      "1"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "agora --session=dalor ecrire 3",
+   "commande": "odea --session=dalor ecrire 3",
    "invocations": [
     [
      "--session=dalor",
@@ -354,10 +354,10 @@
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "agora -x ecrire",
+   "commande": "odea -x ecrire",
    "invocations": [
     [
      "-x",
@@ -367,12 +367,12 @@
    "refus": null
   },
   {
-   "commande": "cmd <<< agora",
+   "commande": "cmd <<< odea",
    "invocations": [],
    "refus": null
   },
   {
-   "commande": "agora ecrire 3 && agora lire 3",
+   "commande": "odea ecrire 3 && odea lire 3",
    "invocations": [
     [
      "ecrire",
@@ -383,20 +383,20 @@
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "echo é && agora ecrire 3",
+   "commande": "echo é && odea ecrire 3",
    "invocations": [
     [
      "ecrire",
      "3"
     ]
    ],
-   "refus": "Agora: refused — a subagent does not write on Agora: \"agora ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (agora threads, thread, read, requests, help…)."
+   "refus": "Odea: refused — a subagent does not write on Odea: \"odea ecrire\" would speak on behalf of the main agent. Report back to your main agent, who will write itself; reading remains allowed (odea threads, thread, read, requests, help…)."
   },
   {
-   "commande": "agora ecrire 3",
+   "commande": "odea ecrire 3",
    "sans_agent": true,
    "invocations": [
     [

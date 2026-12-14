@@ -11,7 +11,7 @@ package codex
 //     windows of the plan (`usedPercent`, `windowDurationMins`, `resetsAt`),
 //     kept to date a refusal and to report the OpenAI plan quotas;
 //   - error {threadId, error{codexErrorInfo}, willRetry:false}: a turn that
-//     ended on a usage or rate limit is reported at once to Agora.
+//     ended on a usage or rate limit is reported at once to Odea.
 
 import (
 	"encoding/json"
@@ -29,7 +29,7 @@ const Provider = "openai"
 // RateLimitFreshness is the maximum age of an `account/rateLimits/updated`
 // notification still reported as a live quota reading. It exceeds the 15 min
 // shared server cadence plus the 5 min connector loop so every session
-// measurement reaches Agora, while stopping re-reports once Codex is idle so
+// measurement reaches Odea, while stopping re-reports once Codex is idle so
 // the server keeps the real measurement time instead of refreshing it with
 // stale figures.
 const RateLimitFreshness = 30 * time.Minute
@@ -192,7 +192,7 @@ func limitKind(k string) bool {
 	return false
 }
 
-// QuotaWindow (pure): the Agora window and the time it comes back, for a
+// QuotaWindow (pure): the Odea window and the time it comes back, for a
 // limit refusal. The spent rolling window (>= 100 %) wins; a short one is the
 // `5h`, a longer one the `semaine`. Without a measure: `5h`, retried in 5 min.
 func QuotaWindow(kind string, windows []rateWindow, now time.Time) (string, time.Time) {
@@ -210,7 +210,7 @@ func QuotaWindow(kind string, windows []rateWindow, now time.Time) (string, time
 }
 
 // WindowNameFromDuration (pure): maps a rolling window duration in minutes
-// to an Agora quota window name (`5h`, `day`, `week`, `month`, or `<N>h` /
+// to an Odea quota window name (`5h`, `day`, `week`, `month`, or `<N>h` /
 // `<N>d` / `<N>m`). Falls back to `fallback` (`"5h"` if empty) when the
 // duration is absent or non-positive.
 func WindowNameFromDuration(durationMin *int64, fallback string) string {
@@ -238,7 +238,7 @@ func WindowNameFromDuration(durationMin *int64, fallback string) string {
 }
 
 // RateLimitWindows (pure): converts the latest `account/rateLimits/updated`
-// snapshot into Agora quota windows. Returns nil when no measurement was
+// snapshot into Odea quota windows. Returns nil when no measurement was
 // recorded, when it is older than RateLimitFreshness, or when every window has
 // already reset or is invalid.
 func RateLimitWindows(windows []rateWindow, measuredAt, now time.Time) []contract.Window {

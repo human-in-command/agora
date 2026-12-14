@@ -1,4 +1,4 @@
-// Package httpapi implements the Agora HTTP /api/v3/ transport layer using
+// Package httpapi implements the Odea HTTP /api/v3/ transport layer using
 // Go's standard library net/http router and middleware chain.
 package httpapi
 

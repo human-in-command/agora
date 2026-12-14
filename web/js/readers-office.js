@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, readers-office.js:
+ * Odea v2 — the user's interface, readers-office.js:
  * rich binary/office attachment readers: PDF (PDF.js), Word (.docx via Mammoth),
  * Spreadsheets (.xlsx/.xls/.ods/.csv/.tsv via SheetJS), and PowerPoint (.pptx via JSZip +
  * pure OOXML extraction).

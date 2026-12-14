@@ -22,19 +22,19 @@ func startTestValkey(t *testing.T) vk.Client {
 		t.Skip("skipping Valkey integration test in -short mode")
 	}
 
-	if addr := os.Getenv("AGORA_TEST_VALKEY_ADDR"); addr != "" {
+	if addr := os.Getenv("ODEA_TEST_VALKEY_ADDR"); addr != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		client, err := valkey.NewClient(ctx, valkey.Config{Addresses: []string{addr}})
 		if err != nil {
-			t.Fatalf("connect AGORA_TEST_VALKEY_ADDR: %v", err)
+			t.Fatalf("connect ODEA_TEST_VALKEY_ADDR: %v", err)
 		}
 		t.Cleanup(client.Close)
 		return client
 	}
 
 	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("skipping valkey integration test: AGORA_TEST_VALKEY_ADDR not set and docker not found")
+		t.Skip("skipping valkey integration test: ODEA_TEST_VALKEY_ADDR not set and docker not found")
 	}
 	if err := exec.Command("docker", "info").Run(); err != nil {
 		t.Skipf("skipping valkey integration test: docker daemon unavailable: %v", err)

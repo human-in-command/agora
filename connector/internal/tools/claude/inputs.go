@@ -6,7 +6,7 @@
 // conversation or one busy with a resume turn) only enters when it reaches the
 // session: the successful end of the turn that carried it (turnEnd), the
 // successful background wake-up, or vider (the channel came back). Until then, it
-// stays "delivered, not read" in Agora: the acknowledgement has not been sent.
+// stays "delivered, not read" in Odea: the acknowledgement has not been sent.
 package claude
 
 import (
@@ -47,7 +47,7 @@ func (c *Claude) takeEntered(key string) []string {
 	return out
 }
 
-// messageIdent: the Agora identifier of a delivered message ("": a notice).
+// messageIdent: the Odea identifier of a delivered message ("": a notice).
 func messageIdent(msg map[string]any) string {
 	if msg == nil {
 		return ""

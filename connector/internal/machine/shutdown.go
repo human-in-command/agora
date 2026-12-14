@@ -2,7 +2,7 @@ package machine
 
 // Stop a process identified by its pid AND its start time — never on the pid
 // alone (a pid gets reused). Shared: zcode (a detached turn) and claude (a
-// session Agora did not spawn).
+// session Odea did not spawn).
 
 import (
 	"os"

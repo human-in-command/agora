@@ -134,7 +134,7 @@ func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T)
 	}
 	var ownerCookie *http.Cookie
 	for _, c := range resp.Cookies() {
-		if c.Name == "agora_interface" {
+		if c.Name == "odea_interface" {
 			ownerCookie = c
 			break
 		}
@@ -194,7 +194,7 @@ func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T)
 	}
 	var partnerCookie *http.Cookie
 	for _, c := range accResp.Cookies() {
-		if c.Name == "agora_interface" {
+		if c.Name == "odea_interface" {
 			partnerCookie = c
 			break
 		}
@@ -422,7 +422,7 @@ func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T)
 
 	select {
 	case f := <-frames:
-		if f.event != "agora.change" || !strings.Contains(f.data, `"session.activity"`) {
+		if f.event != "odea.change" || !strings.Contains(f.data, `"session.activity"`) {
 			t.Fatalf("expected session.activity SSE frame for shared thread, got %+v", f)
 		}
 	case <-time.After(3 * time.Second):

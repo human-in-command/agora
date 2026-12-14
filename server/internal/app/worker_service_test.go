@@ -377,7 +377,7 @@ func TestWorkerServiceIntegration(t *testing.T) {
 			INSERT INTO actions (
 				type, target_installation_id, requester_kind, requester_handle,
 				origin_thread_id, depth, state, requested_at
-			) VALUES ('agora/host.session.spawn', $1, 'operator', 'Agora', $2, 1, 'requested', $3)
+			) VALUES ('agora/host.session.spawn', $1, 'operator', 'Odea', $2, 1, 'requested', $3)
 			RETURNING id
 		`, instID, fx.threadID, baseNow.Add(-20*time.Minute)).Scan(&actionID); err != nil {
 			t.Fatalf("seed orphan action: %v", err)
@@ -388,7 +388,7 @@ func TestWorkerServiceIntegration(t *testing.T) {
 			INSERT INTO handoffs (
 				session_id, agent_id, state, requester_kind, requester_handle,
 				owner_user_id, handoff_note, action_id, requested_at, due_at, deposited_at
-			) VALUES ($1, $2, 'launch', 'operator', 'Agora', $3, 'handoff context', $4, $5, $6, $5)
+			) VALUES ($1, $2, 'launch', 'operator', 'Odea', $3, 'handoff context', $4, $5, $6, $5)
 			RETURNING id
 		`, fx.sessionID, fx.agentID, fx.userID, actionID, baseNow.Add(-20*time.Minute), baseNow.Add(10*time.Minute)).Scan(&handoffID); err != nil {
 			t.Fatalf("seed linked handoff: %v", err)
@@ -513,7 +513,7 @@ func TestWorkerServiceIntegration(t *testing.T) {
 			INSERT INTO actions (
 				type, target_installation_id, requester_kind, requester_handle,
 				origin_thread_id, depth, state, requested_at, finished_at
-			) VALUES ('agora/host.session.spawn', $1, 'operator', 'Agora', $2, 1, 'done', $3, $4)
+			) VALUES ('agora/host.session.spawn', $1, 'operator', 'Odea', $2, 1, 'done', $3, $4)
 			RETURNING id
 		`, instID, fx.threadID, baseNow.Add(-3*time.Minute), baseNow.Add(-2*time.Minute)).Scan(&silentActID); err != nil {
 			t.Fatalf("seed silent launch: %v", err)
@@ -552,7 +552,7 @@ func TestWorkerServiceIntegration(t *testing.T) {
 		successor := seedSession(otherAgentID, "wk004", false)
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, successor_session_id, handoff_note, done_at)
-			VALUES ($1, $2, 'done', 'operator', 'Agora', $3, 'Work to carry on.', $4)
+			VALUES ($1, $2, 'done', 'operator', 'Odea', $3, 'Work to carry on.', $4)
 		`, relieved, fx.agentID, successor, baseNow.Add(-time.Hour)); err != nil {
 			t.Fatalf("seed handoff: %v", err)
 		}

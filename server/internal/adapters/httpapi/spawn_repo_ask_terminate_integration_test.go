@@ -75,7 +75,7 @@ func TestNestedRepoSpawnHumanRecipientAndTerminateJobIntegration(t *testing.T) {
 	}
 	var cookieHeader string
 	for _, c := range setupResp.Cookies() {
-		if strings.Contains(c.Name, "agora_interface") {
+		if strings.Contains(c.Name, "odea_interface") {
 			cookieHeader = c.Name + "=" + c.Value
 		}
 	}
@@ -317,7 +317,7 @@ func TestNestedRepoSpawnHumanRecipientAndTerminateJobIntegration(t *testing.T) {
 		"recipients": []string{"alice@agora"},
 	}, sessHeaders)
 	if resp.StatusCode != http.StatusCreated {
-		t.Fatalf("ask alice@agora status %d: %s", resp.StatusCode, raw)
+		t.Fatalf("ask alice@odea status %d: %s", resp.StatusCode, raw)
 	}
 
 	// Also verify a non-participant non-human agent is still rejected with 422 recipient_not_participant.

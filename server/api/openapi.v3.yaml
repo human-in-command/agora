@@ -1,11 +1,11 @@
-# Canonical OpenAPI 3.1 specification for the Agora /api/v3/ HTTP API.
+# Canonical OpenAPI 3.1 specification for the Odea /api/v3/ HTTP API.
 # Baseline: SQLite schema v116.
 openapi: 3.1.0
 info:
-  title: Agora HTTP API
+  title: Odea HTTP API
   version: 3.0.0
-  summary: Canonical /api/v3/ HTTP contract for Agora.
-  description: 'Canonical OpenAPI 3.1 contract for the Agora /api/v3/ surface (schema baseline v116).
+  summary: Canonical /api/v3/ HTTP contract for Odea.
+  description: 'Canonical OpenAPI 3.1 contract for the Odea /api/v3/ surface (schema baseline v116).
 
 
     Conventions:
@@ -128,7 +128,7 @@ x-agora-transitional-aliases:
   canonical: /api/v3/ui/projects/{repo_id}/verify
 servers:
 - url: /
-  description: Agora server root
+  description: Odea server root
 tags:
 - name: agents
   description: Endpoints called by agent sessions (messages, threads, documents, decks, requests, wake-ups, projects).
@@ -13263,7 +13263,7 @@ paths:
       operationId: post_ui_tool_accounts_account_id_suspended
       summary: Suspend or resume the provider of a tool account (UI)
       description: Suspension holds for the account's provider and is written on every
-        account of that provider. A suspended provider is never used by Agora, neither by
+        account of that provider. A suspended provider is never used by Odea, neither by
         arbitration nor by an explicit tool or model (launches aimed at it get 409
         account_suspended). Running sessions are not touched.
       tags:

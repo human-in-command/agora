@@ -1,6 +1,6 @@
-// Pure unit tests: during a restart of Agora, the interface displays a banner, probes
+// Pure unit tests: during a restart of Odea, the interface displays a banner, probes
 // the service and resumes on its own. The rule (reconnect-pure.js — no import,
-// neither DOM nor network): which response means "Agora unavailable", the pace of the
+// neither DOM nor network): which response means "Odea unavailable", the pace of the
 // probes, the text of the banner, and what is said of an action that did not succeed.
 //
 // COMMAND (from the repository root):
@@ -24,13 +24,13 @@ cas('pas de réponse (connexion refusée, réseau) : indisponible', () => {
   assert.equal(P.unavailable(0, null), true);
 });
 
-cas('le mandataire sans Agora derrière (502, 503, 504 sans corps) : indisponible', () => {
+cas('le mandataire sans Odea derrière (502, 503, 504 sans corps) : indisponible', () => {
   for (const s of [502, 503, 504]) assert.equal(P.unavailable(s, null), true, String(s));
   assert.equal(P.unavailable(502, {}), true);
 });
 
-cas('une erreur d’Agora lui-même n’est pas une indisponibilité', () => {
-  // 503 from Agora: invalid manifest, database down — it did answer.
+cas('une erreur d’Odea lui-même n’est pas une indisponibilité', () => {
+  // 503 from Odea: invalid manifest, database down — it did answer.
   assert.equal(P.unavailable(503, { error: 'manifeste_invalide', why: '…' }), false);
   assert.equal(P.unavailable(504, { error: 'poste_lent' }), false);
 });
@@ -50,8 +50,8 @@ cas('sondes : de plus en plus espacées, plafonnées à 5 s', () => {
 });
 
 cas('bandeau : redémarrage derrière le mandataire, injoignable sinon', () => {
-  assert.equal(P.bannerText(502), 'Agora redémarre, reconnexion…');
-  assert.equal(P.bannerText(503), 'Agora redémarre, reconnexion…');
+  assert.equal(P.bannerText(502), 'Odea redémarre, reconnexion…');
+  assert.equal(P.bannerText(503), 'Odea redémarre, reconnexion…');
   assert.match(P.bannerText(0), /reconnexion…$/);
   assert.notEqual(P.bannerText(0), P.bannerText(502));
 });

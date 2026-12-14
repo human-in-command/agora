@@ -39,7 +39,7 @@ test('reconnectSystem: one gesture per system, all of them when unknown', () => 
   assert.equal(on(null), null);
 });
 
-const LINE = '& ([scriptblock]::Create((irm https://agora.example.com/api/v3/installer?os=windows))) ABCD-EFGH';
+const LINE = '& ([scriptblock]::Create((irm https://odea.example.com/api/v3/installer?os=windows))) ABCD-EFGH';
 
 test('windowsFile: the line of the server in a batch file, Windows line endings', () => {
   const f = R.windowsFile('box-2', LINE);

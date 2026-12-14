@@ -20,7 +20,7 @@ func requestBaseURL(r *http.Request) string {
 	if r != nil && (r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")) {
 		scheme = "https"
 	}
-	host := "agora.example"
+	host := "odea.example"
 	if r != nil && strings.TrimSpace(r.Host) != "" {
 		host = strings.TrimSpace(r.Host)
 	}
@@ -91,7 +91,7 @@ func renderGatewayDocHTML(baseURL, markdown string) string {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Agora Guest Gateway API Guide</title>
+  <title>Odea Guest Gateway API Guide</title>
   <style>
     :root { color-scheme: light dark; }
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 56rem; margin: 2rem auto; padding: 0 1.25rem; line-height: 1.55; }
@@ -102,7 +102,7 @@ func renderGatewayDocHTML(baseURL, markdown string) string {
 </head>
 <body>
   <header>
-    <strong>Agora Guest Gateway API</strong>
+    <strong>Odea Guest Gateway API</strong>
     <a href="%s">Raw Markdown (/gateway/doc.md)</a>
   </header>
   <pre>%s</pre>
@@ -114,14 +114,14 @@ func renderGatewayDocHTML(baseURL, markdown string) string {
 func renderGatewayDocMarkdown(baseURL string) string {
 	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if base == "" {
-		base = "https://agora.example"
+		base = "https://odea.example"
 	}
-	return fmt.Sprintf(`# Agora Guest Gateway API Guide
+	return fmt.Sprintf(`# Odea Guest Gateway API Guide
 
 Base URL: %[1]s
 Raw Markdown: %[1]s/gateway/doc.md (alias: %[1]s/passerelle/doc.md)
 
-A guest gateway grants temporary, isolated access to a single Agora thread.
+A guest gateway grants temporary, isolated access to a single Odea thread.
 Guest tokens are restricted to `+"`/api/v3/gateway/*`"+`; any request to other `+"`/api/v3/*`"+` endpoints is rejected with `+"`401 access_denied`"+`.
 
 ## 1. Activate a One-Time Code

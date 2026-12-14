@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// TurnResult: how a turn the connector started for a session ended. Agora hears
+// TurnResult: how a turn the connector started for a session ended. Odea hears
 // of the failures: the first turn of a spawn, and wake-ups that keep failing.
 type TurnResult struct {
 	Key   string // the session key
@@ -29,13 +29,13 @@ type TurnReporter struct {
 // OnTurn: wired once, before the adapter starts anything.
 func (t *TurnReporter) OnTurn(fn func(TurnResult)) { t.onTurn = fn }
 
-// TurnFailed: for a first turn, returns once Agora has been told — the session
+// TurnFailed: for a first turn, returns once Odea has been told — the session
 // is about to leave its threads.
 func (t *TurnReporter) TurnFailed(key string, first bool, cause string) {
 	t.failed(TurnResult{Key: key, First: first, Cause: cause})
 }
 
-// TurnGaveUp: TurnFailed, without another attempt to come. Returns once Agora
+// TurnGaveUp: TurnFailed, without another attempt to come. Returns once Odea
 // has been told.
 func (t *TurnReporter) TurnGaveUp(key string, first bool, cause string) {
 	t.failed(TurnResult{Key: key, First: first, Cause: cause, GaveUp: true})
@@ -83,7 +83,7 @@ var (
 	}
 )
 
-// PublicCause (pure): a tool's error as Agora may show it, one line of 160
+// PublicCause (pure): a tool's error as Odea may show it, one line of 160
 // characters at most, without a token, a path or an address.
 func PublicCause(cause string) string {
 	s := strings.Join(strings.Fields(ansiRe.ReplaceAllString(cause, "")), " ")

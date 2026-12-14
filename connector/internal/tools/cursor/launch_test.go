@@ -1,7 +1,7 @@
 package cursor
 
 // cursor-agent spawned by the connector — the session declared BEFORE its first
-// turn under a provisional key (the job), the turn started with its Agora
+// turn under a provisional key (the job), the turn started with its Odea
 // identity, Cursor's session_id attached afterwards (turn result, or the CLI's
 // sessionStart), the resume and the end.
 
@@ -39,7 +39,7 @@ func TestCLISessionStartWithoutJobIgnored(t *testing.T) {
 	d := t.TempDir()
 	for name, env := range map[string][]string{
 		"sans job":      {"CURSOR_INVOKED_AS=cursor-agent"},
-		"job illisible": {"CURSOR_INVOKED_AS=cursor-agent", "AGORA_CURSOR_JOB=../../x"},
+		"job illisible": {"CURSOR_INVOKED_AS=cursor-agent", "ODEA_CURSOR_JOB=../../x"},
 	} {
 		i, svc := trialIDE(t, d)
 		var output, errs strings.Builder

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — interface, layouts.js:
+ * Odea v2 — interface, layouts.js:
  * making an agent available to a team, from the machine that carries it; the "Agents de
  * l'équipe" panel of the People screen. The owner makes it available, modifies (direction,
  * expiry) and withdraws; team members see the agent's name and its owner, neither machine

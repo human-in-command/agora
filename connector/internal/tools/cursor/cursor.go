@@ -18,7 +18,7 @@
 //     and stops it by killing the process tree of its turn (turn.go).
 //
 // Guard rails (spec §5): identity comes from `conversation_id` or the returned
-// `session_id`, never from an inherited AGORA_SESSION_*; never cursor-agent
+// `session_id`, never from an inherited ODEA_SESSION_*; never cursor-agent
 // outside a chosen git repository; `--trust` only comes from the connector's
 // judgement (confirmed root). Each turn carries `--force` and `--approve-mcps`;
 // the configuration may quote them, they are not repeated. `~/.cursor/mcp.json` is
@@ -26,10 +26,10 @@
 // `<directory>/.cursor/mcp.json` if it carries the `agoraMcp` mark, or if it does
 // not exist. A file without this mark is not modified. A headersHelper is
 // executed; its value stays in the turn's environment
-// (`AGORA_MCP_<SERVER>_<HEADER>`), and the file only carries `${env:…}`.
+// (`ODEA_MCP_<SERVER>_<HEADER>`), and the file only carries `${env:…}`.
 // `cli-config.json` is never read in this package: it carries the token. One
 // exception, in the `installation` package only: installation merges
-// `Shell(agora)` into `permissions.allow`, and uninstallation removes it —
+// `Shell(odea)` into `permissions.allow`, and uninstallation removes it —
 // nothing else in this file. Another exception: on Linux and macOS, when a turn
 // starts and when it ends, the permissions of `~/.cursor` (0700) and of
 // `cli-config.json` (0600) are tightened if they exceed them — chmod only, the

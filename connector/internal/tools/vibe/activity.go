@@ -6,7 +6,7 @@ package vibe
 // Each headless Vibe invocation counts its own usage (`export.json` /
 // `meta.json`), so summing across turns yields cumulative token usage while
 // `stats.context_tokens` (the prompt + completion tokens of the last LLM call)
-// gives the true fill level for Agora's automatic handoff gauge.
+// gives the true fill level for Odea's automatic handoff gauge.
 
 import (
 	"time"
@@ -16,11 +16,11 @@ import (
 
 // tokens: persisted token total and latest context fill level of a conversation.
 type tokens struct {
-	Input     int64 `json:"input"`
-	Output    int64 `json:"output"`
-	CacheRead int64 `json:"cache_read"`
-	Requests  int64 `json:"requests"`
-	Turns     int64 `json:"turns"`
+	Input     int64  `json:"input"`
+	Output    int64  `json:"output"`
+	CacheRead int64  `json:"cache_read"`
+	Requests  int64  `json:"requests"`
+	Turns     int64  `json:"turns"`
 	Context   int64  `json:"context,omitempty"`
 	ContextAt string `json:"context_at,omitempty"`
 }

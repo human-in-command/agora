@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, activity.js:
+ * Odea v2 — the user's interface, activity.js:
  * session activity on screen:
  * - the top bar: "3 au travail · 1 attend"; clicking opens the list (who, what it is doing,
  *   since when, tokens of the hour);
@@ -174,7 +174,7 @@ function renderTop() {
   const r = topSummary(lastTop, now);
   // Without a known activity, the pill stays on phones with "0 au travail" (access to
   // "Activité maintenant" no longer disappears); on desktop, the class `inconnue` hides it
-  // as before (agora.css).
+  // as before (odea.css).
   wrap.hidden = false;
   wrap.classList.toggle('inconnue', !r.connue);
   const btn = $('#activite-btn'); const pop = $('#activite-pop');
@@ -480,7 +480,7 @@ export function markGraph() {
     el.classList.toggle('act-attend', e === 'waiting');
   });
   // The cards of the working sessions (network-scene.js) follow.
-  dispatchEvent(new Event('agora:activite'));
+  dispatchEvent(new Event('odea:activite'));
 }
 
 /**
@@ -494,7 +494,7 @@ export function startActivity() {
   armTop();
   if (!armedAction) {
     armedAction = true;
-    window.addEventListener('agora:change', (ev) => {
+    window.addEventListener('odea:change', (ev) => {
       const d = ev && ev.detail;
       if (!d || (!d.sessions && !d.fil)) return;
       // The stream's signals are coalesced (agora#94); a user's action still rereads twice
@@ -502,8 +502,8 @@ export function startActivity() {
       activityGate.request(d);
       if (!d.stream) setTimeout(() => { if (!document.hidden) readActivity(); }, 1500);
     });
-    window.addEventListener('agora:context-filter', () => { lastTop = null; readActivity(); });
-    window.addEventListener('agora:lang', () => { if (lastTop) renderTop(); });
+    window.addEventListener('odea:context-filter', () => { lastTop = null; readActivity(); });
+    window.addEventListener('odea:lang', () => { if (lastTop) renderTop(); });
   }
   if (timer) return;
   readActivity();

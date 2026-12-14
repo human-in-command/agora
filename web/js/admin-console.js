@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, admin-console.js:
+ * Odea v2 — the user's interface, admin-console.js:
  * the cloisonned /admin console of the platform administrator: system health,
  * accounts and organizations, the machine fleet and its enrollments, telemetry
  * and feedback. Everything is read from GET /api/v3/admin/overview (strictly
@@ -56,7 +56,7 @@ export function syncAdminChrome(session) {
 }
 
 // A live language change re-says the two labels; nothing else moves.
-addEventListener('agora:lang', () => { syncAdminChrome(currentUserSession()); });
+addEventListener('odea:lang', () => { syncAdminChrome(currentUserSession()); });
 
 // The Options entry is the way back: entering the console from standard-user
 // view restores the admin mode (the Admin tab comes back) before the screen

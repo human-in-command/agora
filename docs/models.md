@@ -77,11 +77,11 @@ Put your files in a directory, set `ODEA_MODELS_DIR` to it, and restart the serv
 With Docker Compose, the `/data` volume is a convenient place:
 
 ```bash
-docker compose cp ./models agora:/data/models
+docker compose cp ./models odea:/data/models
 ODEA_MODELS_DIR=/data/models docker compose up -d
 ```
 
-Keep the variable in `.env` so that the next start finds it. Later changes to the files need `docker compose restart agora`.
+Keep the variable in `.env` so that the next start finds it. Later changes to the files need `docker compose restart odea`.
 
 The server logs `instance model files loaded` with the tools it read. A file it cannot use is left out whole and logged as `instance model file ignored`, with the reason; the server starts anyway.
 

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, admin-console-pure.js:
+ * Odea v2 — the user's interface, admin-console-pure.js:
  * the cloisonned /admin console, its logic alone: the system health cards, the
  * filtering and sorting of users and machines, the strict allowlist the
  * overview goes through before any rendering (no thread subject, no message
@@ -122,7 +122,7 @@ export function admT(key, vars) {
 
 // -- admin-mode versus standard-user-view toggle ---------------------------------------------
 
-export const VIEW_MODE_KEY = 'agora.admin_view_mode';
+export const VIEW_MODE_KEY = 'odea.admin_view_mode';
 
 /**
  * The persisted view mode of a platform administrator: 'admin' (the console and

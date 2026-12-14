@@ -4,7 +4,7 @@ package providers
 // the Cursor dashboard: its shape may change. The CLI token is read at each
 // call from its own authentication file, leaves this method only in the
 // cookie sent to cursor.com, and never enters an error or what is pushed to
-// Agora.
+// Odea.
 
 import (
 	"encoding/base64"
@@ -168,7 +168,7 @@ func cursorSession(token string) (string, error) {
 
 // cursorPlan: the subscription, that of `cursor-agent about` first,
 // otherwise the `membershipType` of the response; "" if it is unknown or
-// longer than what Agora accepts (otherwise the whole push of accounts would
+// longer than what Odea accepts (otherwise the whole push of accounts would
 // be refused).
 func cursorPlan(subscription string, root *pyjson.Object) string {
 	p := strings.TrimSpace(subscription)

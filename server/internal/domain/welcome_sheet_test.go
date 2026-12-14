@@ -46,7 +46,7 @@ func baseTestWelcomeData(now time.Time) WelcomeData {
 		BaseRules:   WelcomeBaseRules(),
 		Commands:    WelcomeMainCommands(),
 		Access:      "command",
-		BaseURL:     "https://agora.example.test",
+		BaseURL:     "https://odea.example.test",
 		QuestionHuman: WelcomeAskHuman{
 			Handle: ptrStr("owner@agora"),
 			Name:   ptrStr("Owner"),
@@ -154,28 +154,28 @@ func TestWelcomeSheetAllBlocksCommandMode(t *testing.T) {
 	out := RenderWelcomeSheet(d, now)
 
 	expectedSnippets := []string{
-		`Agora — you are claude@workstation (Claude Code, repository demo-repo), session "abc23" · Backend Dev (#42).`,
+		`Odea — you are claude@workstation (Claude Code, repository demo-repo), session "abc23" · Backend Dev (#42).`,
 		`Origin: spawned by lead@workstation from thread 77 "Release checklist", where you already are, model claude-sonnet-4-5 (requested). Your brief follows this sheet.`,
 		`Who commands, in order: (1) the human, when they write`,
 		`Out of rank: your tool's limits (permissions, sandbox) are not negotiated`,
-		`Where Claude Code instructions differ from Agora:`,
+		`Where Claude Code instructions differ from Odea:`,
 		`Background Session says push → Never push without explicit approval`,
-		`Your session: agora role "..." renames it, agora whoami shows it.`,
+		`Your session: odea role "..." renames it, odea whoami shows it.`,
 		`Your presence: busy (running tests), stated at`,
 		`Your repository (demo-repo): Handles demo API requests`,
 		`new systemd unit demo.service`,
 		`Internal project directory (#101, #102): you participate in a thread with an external participant.`,
-		`What not to believe here: these files describe the old Agora.`,
-		`~/projects/demo-repo/OLD_GUIDE.md l. 12-48: old Agora (legacy endpoint, old CLI); the sheet is authoritative.`,
+		`What not to believe here: these files describe the old Odea.`,
+		`~/projects/demo-repo/OLD_GUIDE.md l. 12-48: old Odea (legacy endpoint, old CLI); the sheet is authoritative.`,
 		`Ask Owner, only in a thread they are in (else via your parent session) — your card lands alone in "For you"`,
 		`Thread #88 "API review" has been waiting for you since`,
 		`Fresh threads (1): #77 "Release checklist" — mandate: you (floating) [stale goal, of 01/12: Ship v2.0 cleanly]`,
-		`Other open threads (1): #50 "Older design topic" · +2 more: agora threads`,
-		`To read: 2 messages in #77 "Release checklist" (agora read 77 --new); what precedes your arrival does not reach you on its own.`,
-		`Waiting on you (4): request #501 from lead@workstation in #77, 20 min ago — in progress (≈15 min) · +3 more: agora requests`,
-		`Ariane thread (2): lead@workstation reacted 👍 in #77 · +1 more: agora breadcrumbs`,
-		`Agora rules:`,
-		`Main commands (all of them: agora help):`,
+		`Other open threads (1): #50 "Older design topic" · +2 more: odea threads`,
+		`To read: 2 messages in #77 "Release checklist" (odea read 77 --new); what precedes your arrival does not reach you on its own.`,
+		`Waiting on you (4): request #501 from lead@workstation in #77, 20 min ago — in progress (≈15 min) · +3 more: odea requests`,
+		`Ariane thread (2): lead@workstation reacted 👍 in #77 · +1 more: odea breadcrumbs`,
+		`Odea rules:`,
+		`Main commands (all of them: odea help):`,
 		`Write (text as is):`,
 		`Finishing: when you have delivered what your brief asks, say so in one line in thread 77, then stay listening: it is lead@workstation who terminates you.`,
 	}
@@ -201,10 +201,10 @@ func TestWelcomeSheetProvisionalNameAndPowerShell(t *testing.T) {
 	if !strings.Contains(out, WelcomePSReminder) {
 		t.Fatalf("expected PowerShell reminder in rules, got:\n%s", out)
 	}
-	if !strings.Contains(out, `Set-Content -Encoding UTF8 -Path $env:TEMP\agora-abc23.txt`) {
+	if !strings.Contains(out, `Set-Content -Encoding UTF8 -Path $env:TEMP\odea-abc23.txt`) {
 		t.Fatalf("expected PowerShell Set-Content example, got:\n%s", out)
 	}
-	if !strings.Contains(out, `agora write <id> --text-file $env:TEMP\agora-abc23.txt`) {
+	if !strings.Contains(out, `odea write <id> --text-file $env:TEMP\odea-abc23.txt`) {
 		t.Fatalf("expected PowerShell --text-file flag, got:\n%s", out)
 	}
 }
@@ -451,8 +451,8 @@ func TestWelcomeSheetTaskContractReplacesPersistentListening(t *testing.T) {
 		"immediately terminates this session",
 		"Expected output schema:",
 		`"verdict"`,
-		"agora deliver",
-		"agora deliver --blocked",
+		"odea deliver",
+		"odea deliver --blocked",
 		"thread 42",
 	} {
 		if !strings.Contains(out, want) {

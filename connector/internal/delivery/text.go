@@ -6,7 +6,7 @@
 // serves (`POST /api/v3/connector/wait`), drops off each message through the
 // delivery the tool's adapter opened for the session (`Delivery.Deliver`),
 // then acknowledges in batches (`POST /api/v3/connector/acks`). The cursors stay
-// at Agora's: a connector stopped then resumed loses nothing (at most, what
+// at Odea's: a connector stopped then resumed loses nothing (at most, what
 // was dropped off and not yet acknowledged is dropped off once more).
 //
 // The welcome (`Welcome`): what the hook shims send to the service
@@ -42,12 +42,12 @@ type Message struct {
 	Request   any
 	For       any
 	External  any
-	// Files: the files of the message, as Agora serves them.
+	// Files: the files of the message, as Odea serves them.
 	Files          any
 	System         bool
 	BreadcrumbKind string
 	// AuthorType: the author's `agent_type` ("humain", "invite"…); empty
-	// when Agora does not serve it.
+	// when Odea does not serve it.
 	AuthorType string
 	// ReplyTo: explicit parent message ID when the message replies to another
 	// message (0 for plain free messages).
@@ -83,7 +83,7 @@ func LineFor(purpose any) string {
 }
 
 // ExternalLine: the "external" mark of a message written by a user or by
-// another owner's agent — "· external (<name>, <team>)". Nothing when Agora
+// another owner's agent — "· external (<name>, <team>)". Nothing when Odea
 // does not serve it.
 func ExternalLine(ext any) string {
 	if !pyjson.Truthy(ext) {
@@ -101,7 +101,7 @@ func ExternalLine(ext any) string {
 }
 
 // AnnouncementLine: "· announcement to the whole team <team> — to take" (or
-// "— taken by <name>": the line is Agora's).
+// "— taken by <name>": the line is Odea's).
 func AnnouncementLine(an *pyjson.Object) string {
 	team := pyjson.Obj(an.Get("team"))
 	name := "?"
@@ -128,7 +128,7 @@ func ReplyLine(replyTo int64, answeredRequest bool) string {
 	return line
 }
 
-// UnderPowerShell (like `systeme.sous_powershell` on the Agora side): is the
+// UnderPowerShell (like `systeme.sous_powershell` on the Odea side): is the
 // session writing from PowerShell? Its shell says so; on Windows, an
 // undeclared shell is too (Cursor, IDE and CLI).
 func UnderPowerShell(goos, shell string) bool {
@@ -164,7 +164,7 @@ func FormatFor(m Message, topic, footer bool, access string, powershell bool) st
 		if m.Thread != "" {
 			thread = " — thread " + m.Thread + title
 		}
-		return "[Agora · Ariane thread] " + m.BreadcrumbKind + " — " + m.Author + ExternalLine(m.External) +
+		return "[Odea · Ariane thread] " + m.BreadcrumbKind + " — " + m.Author + ExternalLine(m.External) +
 			thread + "\n" + m.Content
 	}
 	requested := ""
@@ -176,7 +176,7 @@ func FormatFor(m Message, topic, footer bool, access string, powershell bool) st
 		case !pyjson.Truthy(pyjson.Obj(m.Request).Get("for_me")):
 			requested = " · request"
 		case access == "commande":
-			requested = " · request (agora status " + m.ID + " in_progress|done)"
+			requested = " · request (odea status " + m.ID + " in_progress|done)"
 		default:
 			requested = " · request (POST /api/v3/requests/" + m.ID + "/status)"
 		}
@@ -204,15 +204,15 @@ func FormatFor(m Message, topic, footer bool, access string, powershell bool) st
 		// it stays silent.
 		take := "POST /api/v3/requests/" + m.ID + "/take"
 		if access == "commande" {
-			take = "agora take " + m.ID
+			take = "odea take " + m.ID
 		}
 		response = "\nIf it concerns you: " + take + " (a single session takes it); otherwise, do " +
 			"not answer in the thread and end your turn with \"Done.\""
 	case access == "commande" && powershell:
-		response = "\nAnswer in the thread, without a pipe (PowerShell): the text in a UTF-8 file, then agora write " +
+		response = "\nAnswer in the thread, without a pipe (PowerShell): the text in a UTF-8 file, then odea write " +
 			m.Thread + " --text-file <path> — one line is enough, before any work; end your turn with \"Done.\""
 	case access == "commande":
-		response = "\nAnswer in the thread: agora write " + m.Thread + " <<'EOF' … EOF " +
+		response = "\nAnswer in the thread: odea write " + m.Thread + " <<'EOF' … EOF " +
 			"— one line is enough, before any work; end your turn with \"Done.\""
 	default:
 		response = "\nAnswer in the thread: POST /api/v3/threads/" + m.Thread + "/messages " +
@@ -226,7 +226,7 @@ func FormatFor(m Message, topic, footer bool, access string, powershell bool) st
 			response += questionReminder(m.Thread, access)
 		}
 	}
-	return "[Agora thread " + m.Thread + title + " · msg " + m.ID + "] " + sender +
+	return "[Odea thread " + m.Thread + title + " · msg " + m.ID + "] " + sender +
 		ExternalLine(m.External) + LineFor(m.For) + requested + ReplyLine(m.ReplyTo, m.AnsweredRequest) +
 		withFiles(m, access) + response
 }
@@ -247,7 +247,7 @@ func withFiles(m Message, access string) string {
 		n := pyjson.Str(f.Get("id"))
 		read := "GET /api/v3/threads/" + m.Thread + "/attachments/" + n
 		if access == "commande" {
-			read = "agora file " + m.Thread + " " + n
+			read = "odea file " + m.Thread + " " + n
 		}
 		text += "\nFile #" + n + ": " + strings.Join(strings.Fields(pyjson.Str(f.Get("name"))), " ") + " — to read it: " + read
 	}
@@ -260,9 +260,9 @@ const GuestType = "invite"
 
 // GuestReminder: the guest receives neither card nor structured question; one
 // answers them in plain words in the thread.
-const GuestReminder = "\nThis is a guest by code (gateway): no agora question, they would not see it — answer them in plain words in the thread."
+const GuestReminder = "\nThis is a guest by code (gateway): no odea question, they would not see it — answer them in plain words in the thread."
 
-// isHuman: the author is a human. Their `agent_type` when Agora serves it
+// isHuman: the author is a human. Their `agent_type` when Odea serves it
 // (the guest of a gateway also carries an `@agora` address, without being a
 // human); otherwise their address `<name>@agora` (domain/identite.adresse).
 func isHuman(m Message) bool {
@@ -276,7 +276,7 @@ func isHuman(m Message) bool {
 // through the question card, not through a message in the thread.
 func questionReminder(thread, access string) string {
 	if access == "commande" {
-		return "\nA question or a choice for them: agora question."
+		return "\nA question or a choice for them: odea question."
 	}
 	return "\nA question or a choice for them: POST /api/v3/threads/" + thread + "/messages with request.question."
 }
@@ -307,7 +307,7 @@ func textOf(v any) (string, error) {
 	return pyjson.Str(v), nil
 }
 
-// Normalize follows `normaliser`: a mailbox element (Agora's shape) → the
+// Normalize follows `normaliser`: a mailbox element (Odea's shape) → the
 // normalized message.
 func Normalize(item *pyjson.Object) (m Message, err error) {
 	defer func() {
@@ -420,10 +420,10 @@ func Normalize(item *pyjson.Object) (m Message, err error) {
 	return m, nil
 }
 
-// senderOf: `name@machine`; another owner's agent, which Agora serves
-// without a handle, by its name; "Agora" without an author.
+// senderOf: `name@machine`; another owner's agent, which Odea serves
+// without a handle, by its name; "Odea" without an author.
 func senderOf(a *pyjson.Object) string {
-	return pyjson.Str(pyjson.Or(pyjson.Or(a.Get("handle"), a.Get("name")), "Agora"))
+	return pyjson.Str(pyjson.Or(pyjson.Or(a.Get("handle"), a.Get("name")), "Odea"))
 }
 
 var reCursor = regexp.MustCompile(`^(\d{1,18})\.(\d{1,18})$`)
@@ -458,12 +458,12 @@ func Further(a, b string) string {
 	return b
 }
 
-// AnnounceOutage follows `annonce_panne`: the notice of an Agora outage.
+// AnnounceOutage follows `annonce_panne`: the notice of an Odea outage.
 func AnnounceOutage(kind, detail string, duration float64) string {
 	unit := fmt.Sprintf("%d s", int64(duration))
 	if duration >= 120 {
 		unit = fmt.Sprintf("%d min", int64(duration/60))
 	}
-	return "Agora unreachable for " + unit + " (" + kind + "): " + detail + " — no message lost " +
-		"(cursors kept by Agora), I retry with a growing delay."
+	return "Odea unreachable for " + unit + " (" + kind + "): " + detail + " — no message lost " +
+		"(cursors kept by Odea), I retry with a growing delay."
 }

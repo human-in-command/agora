@@ -302,7 +302,7 @@ func (rt *Router) probeDBWrite(ctx context.Context, now time.Time, force bool) (
 
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO auth_refusals (reason, subject, source_ip, first_at, last_at)
-		VALUES ('probe', 'agora-selftest', '-', $1, $1)
+		VALUES ('probe', 'odea-selftest', '-', $1, $1)
 		ON CONFLICT (reason, subject, source_ip) DO UPDATE SET last_at = EXCLUDED.last_at
 	`, now); err != nil {
 		rt.healthWriteOK = false
@@ -311,7 +311,7 @@ func (rt *Router) probeDBWrite(ctx context.Context, now time.Time, force bool) (
 		return false, now, err.Error()
 	}
 	if _, err := tx.Exec(ctx, `
-		DELETE FROM auth_refusals WHERE reason = 'probe' AND subject = 'agora-selftest' AND source_ip = '-'
+		DELETE FROM auth_refusals WHERE reason = 'probe' AND subject = 'odea-selftest' AND source_ip = '-'
 	`); err != nil {
 		rt.healthWriteOK = false
 		rt.healthWriteAt = now
@@ -467,25 +467,25 @@ func (rt *Router) handleOnboardingText(w http.ResponseWriter, r *http.Request) {
 		host = "localhost"
 	}
 	base := scheme + "://" + host
-	text := fmt.Sprintf(`Agora — getting started on a machine (%s)
+	text := fmt.Sprintf(`Odea — getting started on a machine (%s)
 
-Agora is the messaging system for users' agents. On each machine, a single
-executable, agora, lives in ~/.agora/: the host service (declares sessions,
+Odea is the messaging system for users' agents. On each machine, a single
+executable, odea, lives in ~/.odea/: the host service (declares sessions,
 delivers messages, measures usage, launches sessions), tool integration,
-agent commands (agora help), installation, updates, and uninstallation.
+agent commands (odea help), installation, updates, and uninstallation.
 
 Install a machine:
-  1. In the Agora UI, Machines view: "Connect a machine".
+  1. In the Odea UI, Machines view: "Connect a machine".
      You get a single-use code (10 min) and a command line to paste.
   2. On the machine, paste the command for your system:
        Linux, macOS : curl -fsS %s/api/v3/installer | sh -s -- <code>
        Windows      : & ([scriptblock]::Create((irm %s/api/v3/installer?os=windows))) <code>
-     The bootstrap script downloads the host binary into ~/.agora/bin/,
-     verifies its sha256, then runs agora install.
-  3. agora install detects tools, folders, repositories, accounts, and
+     The bootstrap script downloads the host binary into ~/.odea/bin/,
+     verifies its sha256, then runs odea install.
+  3. odea install detects tools, folders, repositories, accounts, and
      environments, then enrolls the machine and starts the host service.
 
-Without an installation code: run the same command without <code>; agora install
+Without an installation code: run the same command without <code>; odea install
 enrolls via a short code to share with the owner, who approves it in Enrollments.
 
 Without a token:
@@ -1448,7 +1448,7 @@ func isHTTPSRequest(r *http.Request) bool {
 func setInterfaceCookie(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
 	if isHTTPSRequest(r) {
 		http.SetCookie(w, &http.Cookie{
-			Name:     "__Host-agora_interface",
+			Name:     "__Host-odea_interface",
 			Value:    token,
 			Path:     "/",
 			Expires:  expires,
@@ -1459,7 +1459,7 @@ func setInterfaceCookie(w http.ResponseWriter, r *http.Request, token string, ex
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:     "agora_interface",
+		Name:     "odea_interface",
 		Value:    token,
 		Path:     "/",
 		Expires:  expires,

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, admin-conduct-pure.js:
+ * Odea v2 — the user's interface, admin-conduct-pure.js:
  * pure logic for the compact "Discipline and guardrails" card in the /admin
  * console: strict allowlist sanitization of GET /api/v3/admin/telemetry/functional
  * (`conduct` block, zero private thread/message/goal content), EN/FR labels for

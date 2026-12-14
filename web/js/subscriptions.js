@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, subscriptions.js:
+ * Odea v2 — the user's interface, subscriptions.js:
  * the "Subscriptions" screen: collapsible level matrix, grouped sections (Local / Free /
  * Paid / Manual-Suspended), uniform-height resting cards with real tool icons, closed-card
  * governance badges (ZDR / Supervised / retry cooldown / read health), primary gauge + 7-day

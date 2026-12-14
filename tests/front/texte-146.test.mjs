@@ -68,10 +68,10 @@ cas('la ligne du fil dit « texte »', () => {
 });
 
 cas('le porteur lu dit « Texte : … »', () => {
-  const texte = '1 pièce jointe : notes.md (27 Ko, text/plain) — `agora piece 906 209`';
+  const texte = '1 pièce jointe : notes.md (27 Ko, text/plain) — `odea piece 906 209`';
   assert.equal(P.readCarrier(texte).type, 'text/plain');
   assert.equal(P.carrierSummary(texte), 'Texte : notes.md (27 Ko)');
-  assert.equal(P.carrierSummary('1 pièce jointe : p.png (1 Ko, image/png) — `agora piece 1 1`'),
+  assert.equal(P.carrierSummary('1 pièce jointe : p.png (1 Ko, image/png) — `odea piece 1 1`'),
     'Image : p.png (1 Ko)');
 });
 

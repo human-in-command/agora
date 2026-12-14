@@ -1,16 +1,16 @@
 # syntax=docker/dockerfile:1.7
-# Multi-stage build for the Agora Go server (agora-server).
+# Multi-stage build for the Odea Go server (odea-server).
 # Build from repository root:
-#   docker build -f server/Dockerfile -t agora-server:local .
+#   docker build -f server/Dockerfile -t odea-server:local .
 
 ARG GO_IMAGE=golang:1.27-alpine
 ARG RUNTIME_IMAGE=alpine:3.21
-ARG AGORA_VERSION=dev
+ARG ODEA_VERSION=dev
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS builder
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
-ARG AGORA_VERSION
+ARG ODEA_VERSION
 
 WORKDIR /src
 
@@ -29,27 +29,27 @@ COPY server/ ./server/
 RUN cd server && \
     CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
     go build -trimpath \
-      -ldflags "-s -w -X main.ServerVersion=${AGORA_VERSION}" \
-      -o /out/agora-server ./cmd/agora-server
+      -ldflags "-s -w -X main.ServerVersion=${ODEA_VERSION}" \
+      -o /out/odea-server ./cmd/odea-server
 
 FROM ${RUNTIME_IMAGE} AS runtime
 ARG UID=1000
 ARG GID=1000
 
 RUN apk add --no-cache ca-certificates tzdata && \
-    addgroup -g "${GID}" agora && \
-    adduser -u "${UID}" -G agora -D -s /sbin/nologin agora
+    addgroup -g "${GID}" odea && \
+    adduser -u "${UID}" -G odea -D -s /sbin/nologin odea
 
-COPY --from=builder /out/agora-server /usr/local/bin/agora-server
-COPY --chown=agora:agora web/ /app/static/
+COPY --from=builder /out/odea-server /usr/local/bin/odea-server
+COPY --chown=odea:odea web/ /app/static/
 
-ENV AGORA_LISTEN_ADDR=0.0.0.0:8080 \
-    AGORA_STATIC_DIR=/app/static
+ENV ODEA_LISTEN_ADDR=0.0.0.0:8080 \
+    ODEA_STATIC_DIR=/app/static
 
-USER agora
+USER odea
 EXPOSE 8080
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=5 \
   CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1
 
-ENTRYPOINT ["/usr/local/bin/agora-server"]
+ENTRYPOINT ["/usr/local/bin/odea-server"]

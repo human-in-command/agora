@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, passkeys-pure.js:
+ * Odea v2 — the user's interface, passkeys-pure.js:
  * passkeys, in addition to the code: converting the options the server returns (JSON,
  * base64url) into what `navigator.credentials` expects (ArrayBuffer), and the browser's
  * response into the JSON the server checks; the line of a passkey in "My sign-in methods".

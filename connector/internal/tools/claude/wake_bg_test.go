@@ -1,6 +1,6 @@
 package claude
 
-// The wake-up of a conversation spawned by Agora as a background session
+// The wake-up of a conversation spawned by Odea as a background session
 // (`claude --bg --resume`), outside the connector's group, and its fallbacks —
 // without any real claude process (the CLI is simulated by runCmd, the scope
 // by offService).
@@ -71,7 +71,7 @@ const (
 	bgJob = "0402dac4"
 )
 
-// bgBench: the wake-up bench, a conversation spawned by Agora with Remote
+// bgBench: the wake-up bench, a conversation spawned by Odea with Remote
 // Control, its transcript, a simulated CLI that succeeds (proof written to the
 // transcript); a short proof delay.
 func bgBench(t *testing.T) (*bench, *simulatedCLI, string) {
@@ -103,14 +103,14 @@ func bgBench(t *testing.T) (*bench, *simulatedCLI, string) {
 		return 0, ""
 	}
 	b.c.recordLaunched(bgJob, bgKey, contract.Launch{Folder: t.TempDir(), Permission: "bypassPermissions",
-		Role: "roleur", Name: "Expert Agora", RemoteControl: true, Model: "claude-opus-5-5"}, "/x/claude")
+		Role: "roleur", Name: "Expert Odea", RemoteControl: true, Model: "claude-opus-5-5"}, "/x/claude")
 	return b, cli, transcript
 }
 
 func TestBgResumeCommand(t *testing.T) {
-	c := BgResumeCommand("/x/claude", bgKey, "acceptEdits", "Expert Agora", "claude-opus-5-5", "", "aucune", "msg")
+	c := BgResumeCommand("/x/claude", bgKey, "acceptEdits", "Expert Odea", "claude-opus-5-5", "", "aucune", "msg")
 	// never --remote-control at wake-up.
-	want := "/x/claude --bg --resume " + bgKey + " --permission-mode acceptEdits -n Expert Agora --model claude-opus-5-5 " + withoutIsolation + " msg"
+	want := "/x/claude --bg --resume " + bgKey + " --permission-mode acceptEdits -n Expert Odea --model claude-opus-5-5 " + withoutIsolation + " msg"
 	if strings.Join(c, " ") != want {
 		t.Errorf("reprise en arrière-plan : %q", c)
 	}
@@ -307,8 +307,8 @@ func stoppedJob(t *testing.T, b *bench, cli *simulatedCLI, transcript string, rm
 	if err := os.MkdirAll(d, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(d, "state.json"), []byte(`{"name": "Expert Agora", "state": "done",
-		"respawnFlags": ["-n", "Expert Agora", "--remote-control", "--model", "claude-opus-5-5"]}`), 0o600)
+	os.WriteFile(filepath.Join(d, "state.json"), []byte(`{"name": "Expert Odea", "state": "done",
+		"respawnFlags": ["-n", "Expert Odea", "--remote-control", "--model", "claude-opus-5-5"]}`), 0o600)
 	cli.response = func(cmd []string) (int, string) {
 		c := withoutScope(cmd)
 		switch {
@@ -437,7 +437,7 @@ func TestLaunchOutsideService(t *testing.T) {
 		t.Errorf("session lancée : %+v", s)
 	}
 	cmd := cli.calls[0].cmd
-	if cmd[0] != "scope" || !strings.HasPrefix(cmd[1], "agora-claude-") || withoutScope(cmd)[1] != "--bg" {
+	if cmd[0] != "scope" || !strings.HasPrefix(cmd[1], "odea-claude-") || withoutScope(cmd)[1] != "--bg" {
 		t.Errorf("lancement hors scope : %q", cmd)
 	}
 	b.c.lmu.Lock()

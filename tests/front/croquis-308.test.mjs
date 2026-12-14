@@ -71,7 +71,7 @@ describe('sketch-pure (chunk PNG bi-couche, lissage et gomme par objet)', () => 
 
   it('masque les lignes [croquis] pour Clara dans l’UI tout en gardant pieceSeule', () => {
     const contenu = [
-      '1 pièce jointe : croquis-2026-11-22-094512.png (34 Ko, image/png) — `agora piece 2517 2215`',
+      '1 pièce jointe : croquis-2026-11-22-094512.png (34 Ko, image/png) — `odea piece 2517 2215`',
       '  [croquis] Toile 960×540 — 1 cadre, 1 flèche :',
       '  [croquis] • Cadre violet « Pioche » [bas-droite, 70%..90% × 65%..88%]',
     ].join('\n');

@@ -7,7 +7,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// What the service knows about its tools, as lines for `agora etat` and the
+// What the service knows about its tools, as lines for `odea etat` and the
 // final check of the installation.
 
 func nomadView() []any {
@@ -35,10 +35,10 @@ func TestToolLinesGap(t *testing.T) {
 		"claude-code (confirmed): binary not found by the service",
 		"spawn: no — claude binary not found",
 		"mismatch: this terminal finds claude at /home/l/.nvm/versions/node/v22.14.0/bin/claude, the service does not",
-		"agora install --review",
+		"odea install --review",
 		"zcode 0.16.9 (detected): /usr/local/bin/zcode",
 		"spawn: no — tool detected on this machine, to be confirmed",
-		"→ confirm it in Agora's Machines view",
+		"→ confirm it in Odea's Machines view",
 	} {
 		if !strings.Contains(l, pattern) {
 			t.Errorf("manque %q dans :\n%s", pattern, l)

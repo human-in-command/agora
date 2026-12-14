@@ -199,7 +199,7 @@ func (r *SessionRepo) ListSessionTakeoverSources(ctx context.Context, sessionIDs
 	return out, nil
 }
 
-// ListSpawnedSessionIDs returns the subset of sessionIDs created by an Agora spawn/launch action.
+// ListSpawnedSessionIDs returns the subset of sessionIDs created by an Odea spawn/launch action.
 func (r *SessionRepo) ListSpawnedSessionIDs(ctx context.Context, sessionIDs []int64) (map[int64]bool, error) {
 	out := make(map[int64]bool)
 	if len(sessionIDs) == 0 {

@@ -1,4 +1,4 @@
-// Package local is the client of the service socket: the `agora` command,
+// Package local is the client of the service socket: the `odea` command,
 // the hook shim and the watch send a request to it and read the answer.
 //
 // The protocol (taken from the original Python client): an AF_UNIX socket,
@@ -280,13 +280,13 @@ func ReadResponse(m contract.Machine, conn net.Conn, max int) (Response, error) 
 	return decodeResponse(raw)
 }
 
-// ServiceAddress: the socket of the Go service, `~/.agora/run/agora.sock`
+// ServiceAddress: the socket of the Go service, `~/.odea/run/odea.sock`
 // (the path comes from `etat`, it is not built here). `home`: the home
 // directory.
 func ServiceAddress(m contract.Machine, home string) string { return state.For(home, m.Name()).Socket }
 
-// CommandAddress: the socket targeted by the `agora` command, the hook shim
-// and the watch: `socket` (AGORA_SOCKET, read by the caller through
+// CommandAddress: the socket targeted by the `odea` command, the hook shim
+// and the watch: `socket` (ODEA_SOCKET, read by the caller through
 // `config.Read()`, with no `os.Getenv` here), otherwise that of the Go
 // service. `home`: the caller's HOME (a documented exception: read nowhere
 // else than by the caller itself).

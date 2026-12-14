@@ -17,23 +17,27 @@ import (
 )
 
 type stubMultiAccountTool struct {
-	name      string
-	parallel  bool
-	catalogs  map[string][]contract.CatalogModel
+	name       string
+	parallel   bool
+	catalogs   map[string][]contract.CatalogModel
 	lastLaunch contract.Launch
 }
 
-func (s *stubMultiAccountTool) Name() string                                             { return s.name }
-func (s *stubMultiAccountTool) ShortName() string                                        { return s.name }
-func (s *stubMultiAccountTool) Label() string                                            { return s.name }
-func (s *stubMultiAccountTool) DetectInstallation() (*contract.Installation, error)      { return nil, nil }
+func (s *stubMultiAccountTool) Name() string                                        { return s.name }
+func (s *stubMultiAccountTool) ShortName() string                                   { return s.name }
+func (s *stubMultiAccountTool) Label() string                                       { return s.name }
+func (s *stubMultiAccountTool) DetectInstallation() (*contract.Installation, error) { return nil, nil }
 func (s *stubMultiAccountTool) LocalSession(contract.SessionRef) (*contract.LocalSession, *contract.No) {
 	return nil, &contract.No{Reason: "none"}
 }
-func (s *stubMultiAccountTool) Version(*contract.LocalSession) string        { return "1.2.0" }
-func (s *stubMultiAccountTool) SupportsParallelAccounts() bool               { return s.parallel }
-func (s *stubMultiAccountTool) CatalogModels() []contract.CatalogModel       { return s.catalogs["openrouter"] }
-func (s *stubMultiAccountTool) CatalogModelsFor(p string) []contract.CatalogModel { return s.catalogs[p] }
+func (s *stubMultiAccountTool) Version(*contract.LocalSession) string { return "1.2.0" }
+func (s *stubMultiAccountTool) SupportsParallelAccounts() bool        { return s.parallel }
+func (s *stubMultiAccountTool) CatalogModels() []contract.CatalogModel {
+	return s.catalogs["openrouter"]
+}
+func (s *stubMultiAccountTool) CatalogModelsFor(p string) []contract.CatalogModel {
+	return s.catalogs[p]
+}
 func (s *stubMultiAccountTool) LaunchCondition(*contract.Installation) string { return "" }
 func (s *stubMultiAccountTool) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	s.lastLaunch = l
@@ -46,10 +50,12 @@ type staticAccountProvider struct {
 	key  string
 }
 
-func (p staticAccountProvider) Name() string                                    { return p.name }
-func (p staticAccountProvider) Label() string                                   { return p.name }
-func (p staticAccountProvider) MachineAccounts() ([]contract.LocalAccount, error) { return []contract.LocalAccount{p.acc}, nil }
-func (p staticAccountProvider) Identifier(contract.LocalAccount) string         { return p.key }
+func (p staticAccountProvider) Name() string  { return p.name }
+func (p staticAccountProvider) Label() string { return p.name }
+func (p staticAccountProvider) MachineAccounts() ([]contract.LocalAccount, error) {
+	return []contract.LocalAccount{p.acc}, nil
+}
+func (p staticAccountProvider) Identifier(contract.LocalAccount) string { return p.key }
 
 func TestToolSupportsParallelAccountsContract(t *testing.T) {
 	m := machine.LocalePath()

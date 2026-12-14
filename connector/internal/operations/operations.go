@@ -1,4 +1,4 @@
-// Package operations translates the operations of the `agora` command into HTTP
+// Package operations translates the operations of the `odea` command into HTTP
 // calls (type Call, injected) and text output. Split by family of
 // operations: this file carries the common infrastructure (the Operations type,
 // the dispatch table, the small argument-reading utilities). The families:
@@ -21,7 +21,7 @@ const (
 	BreadcrumbsShown = 15
 )
 
-// Call: Agora's API on behalf of the session; returns the JSON response
+// Call: Odea's API on behalf of the session; returns the JSON response
 // (pyjson values) or an *api.Refusal / *api.Unreachable error.
 type Call func(method, path string, body any) (any, error)
 
@@ -31,7 +31,7 @@ type Operations struct {
 	ident *local.Identification
 	sid   int64
 	g     *grammar.Grammar
-	// download: a binary GET on behalf of the session (`agora piece`);
+	// download: a binary GET on behalf of the session (`odea piece`);
 	// nil if the service does not provide it.
 	download Download
 	// depositFile: a binary POST on behalf of the session (`agora
@@ -41,10 +41,10 @@ type Operations struct {
 	// fiche`); nil if the service does not provide them.
 	wakeupLines func() []string
 	// localMetric: direct local reading of the session's context on the
-	// machine when Agora has not yet received its first periodic reading;
+	// machine when Odea has not yet received its first periodic reading;
 	// `canMeasure` says whether the tool can measure this session.
 	localMetric func() (canMeasure bool, metric *pyjson.Object)
-	// blockCache: remembers block versions read by `agora doc` so `agora doc edit`
+	// blockCache: remembers block versions read by `odea doc` so `odea doc edit`
 	// sends `version` automatically.
 	blockCache *BlockVersionCache
 }

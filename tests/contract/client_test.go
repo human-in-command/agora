@@ -31,20 +31,20 @@ type contractClient struct {
 
 func newContractClient(t *testing.T) *contractClient {
 	t.Helper()
-	baseURL := strings.TrimRight(os.Getenv("AGORA_CONTRACT_URL"), "/")
+	baseURL := strings.TrimRight(os.Getenv("ODEA_CONTRACT_URL"), "/")
 	if baseURL == "" {
-		t.Skip("AGORA_CONTRACT_URL is not set; run ./run-against-python.sh or export target server env vars")
+		t.Skip("ODEA_CONTRACT_URL is not set; run ./run-against-python.sh or export target server env vars")
 	}
-	token := strings.TrimSpace(os.Getenv("AGORA_CONTRACT_TOKEN"))
+	token := strings.TrimSpace(os.Getenv("ODEA_CONTRACT_TOKEN"))
 	if token == "" {
-		t.Fatalf("AGORA_CONTRACT_TOKEN must be set when AGORA_CONTRACT_URL is set")
+		t.Fatalf("ODEA_CONTRACT_TOKEN must be set when ODEA_CONTRACT_URL is set")
 	}
-	opCookie := strings.TrimSpace(os.Getenv("AGORA_CONTRACT_OPERATOR_COOKIE"))
-	machine := strings.TrimSpace(os.Getenv("AGORA_CONTRACT_MACHINE"))
+	opCookie := strings.TrimSpace(os.Getenv("ODEA_CONTRACT_OPERATOR_COOKIE"))
+	machine := strings.TrimSpace(os.Getenv("ODEA_CONTRACT_MACHINE"))
 	if machine == "" {
 		machine = "contract-host"
 	}
-	adminLogin := strings.TrimSpace(os.Getenv("AGORA_CONTRACT_ADMIN_LOGIN"))
+	adminLogin := strings.TrimSpace(os.Getenv("ODEA_CONTRACT_ADMIN_LOGIN"))
 	if adminLogin == "" {
 		adminLogin = "admin"
 	}
@@ -88,10 +88,10 @@ func (c *contractClient) authSession(sessionRef string) reqOpt {
 func (c *contractClient) authOperator(t *testing.T) reqOpt {
 	t.Helper()
 	if c.operatorCookie == "" {
-		t.Fatalf("AGORA_CONTRACT_OPERATOR_COOKIE is required for operator UI contract tests")
+		t.Fatalf("ODEA_CONTRACT_OPERATOR_COOKIE is required for operator UI contract tests")
 	}
 	return func(rc *reqConfig) {
-		rc.headers["Cookie"] = "agora_interface=" + c.operatorCookie
+		rc.headers["Cookie"] = "odea_interface=" + c.operatorCookie
 		rc.headers["X-Agora-Interface"] = "1"
 	}
 }
@@ -195,7 +195,7 @@ func (r *contractResponse) JSONMap(t *testing.T) map[string]any {
 	return out
 }
 
-// RequireErrorEnvelope verifies the canonical Agora error envelope:
+// RequireErrorEnvelope verifies the canonical Odea error envelope:
 // top-level {"error": "<code>", "why": "...", "what_to_do": "..."} with no "detail" wrapper.
 func (r *contractResponse) RequireErrorEnvelope(t *testing.T, wantStatus int, wantError string) map[string]any {
 	t.Helper()

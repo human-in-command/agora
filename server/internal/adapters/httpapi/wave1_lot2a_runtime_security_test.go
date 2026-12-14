@@ -194,7 +194,7 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 	}
 	var cookieA string
 	for _, ck := range setupResp.Cookies() {
-		if ck.Name == "agora_interface" {
+		if ck.Name == "odea_interface" {
 			cookieA = ck.Name + "=" + ck.Value
 		}
 	}
@@ -225,7 +225,7 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 		t.Fatalf("create owner_b ui session: %v", err)
 	}
 	opBHeaders := map[string]string{
-		"Cookie":            "agora_interface=" + rawCookieB,
+		"Cookie":            "odea_interface=" + rawCookieB,
 		"X-Agora-Interface": "1",
 	}
 

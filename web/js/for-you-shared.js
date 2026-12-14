@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, for-you-shared.js:
+ * Odea v2 — the user's interface, for-you-shared.js:
  * shared mutable view state, localStorage draft and "later" queue helpers, badge updater,
  * space corner badges, SVG line icons, toast helper, age formatters, and author headers
  * shared across the "For You" modules (`for-you.js`, `for-you-questions.js`,
@@ -18,9 +18,9 @@ import { t } from './i18n.js';
 import { currentSpaces } from './context-filter.js';
 import { spaceBadgeView } from './context-filter-pure.js';
 
-export const PT_STORE = 'agora.pt.'; // prefix of the drafts, followed by request_id
+export const PT_STORE = 'odea.pt.'; // prefix of the drafts, followed by request_id
 // outside the draft prefix (`ptCollect` does not see them)
-export const PT_LATER = 'agora.pt-tard'; // request_ids put "later", from oldest gesture to most recent
+export const PT_LATER = 'odea.pt-tard'; // request_ids put "later", from oldest gesture to most recent
 export const PHONE = window.matchMedia('(max-width: 640px)');
 
 export const ptState = {
@@ -148,7 +148,7 @@ export function updateForYouBadge(n) {
     b.removeAttribute('title');
     if (count) b.setAttribute('aria-label', String(count)); else b.removeAttribute('aria-label');
   });
-  document.title = count ? tp('pt.doc_title', { n: count }) : 'Agora';
+  document.title = count ? tp('pt.doc_title', { n: count }) : 'Odea';
 }
 
 const NS_SVG = 'http://www.w3.org/2000/svg';

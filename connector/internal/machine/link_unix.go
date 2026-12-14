@@ -2,7 +2,7 @@
 
 package machine
 
-// Pointer 3 on Unix: `~/.local/bin/agora` (or AGORA_BIN_DIR), a symbolic
+// Pointer 3 on Unix: `~/.local/bin/odea` (or ODEA_BIN_DIR), a symbolic
 // link to the binary. Merged into `contract.Pointer`: before,
 // `installation.SetLink` / `RemoveLink` / `VerifyLink` worked outside
 // any interface.
@@ -21,9 +21,9 @@ import (
 // cannot name the `darwin` type, which belongs to the darwin build only).
 type unixLink struct{}
 
-func agoraBinaryName() string { return "agora" }
+func agoraBinaryName() string { return "odea" }
 
-// linkDir: the folder of the link on the PATH (AGORA_BIN_DIR, otherwise
+// linkDir: the folder of the link on the PATH (ODEA_BIN_DIR, otherwise
 // ~/.local/bin).
 func linkDir() string {
 	if d := config.Read().BinDir; d != "" {
@@ -50,12 +50,12 @@ func readAgoraLink() linkInfo {
 	return l
 }
 
-// isAgora: a link to an Agora `agora` command (ours, or an older one under
-// an `agora` folder) — replaceable; any other program is never touched.
+// isAgora: a link to an Odea `odea` command (ours, or an older one under
+// an `odea` folder) — replaceable; any other program is never touched.
 func isAgoraLink(target string) bool {
 	base := filepath.Base(target)
-	return (base == "agora" || base == "agora.exe") && strings.Contains(filepath.Base(filepath.Dir(target)), "agora") ||
-		strings.Contains(target, filepath.Join(".agora", "bin"))
+	return (base == "odea" || base == "odea.exe") && strings.Contains(filepath.Base(filepath.Dir(target)), "odea") ||
+		strings.Contains(target, filepath.Join(".odea", "bin"))
 }
 
 func dansPath(d string) bool {
@@ -67,10 +67,10 @@ func dansPath(d string) bool {
 	return false
 }
 
-// Location: where pointer 3 lives, for `agora etat`.
+// Location: where pointer 3 lives, for `odea etat`.
 func (unixLink) Location() string { return readAgoraLink().Path }
 
-// Install: `~/.local/bin/agora` → the binary. A link to an Agora agora command
+// Install: `~/.local/bin/odea` → the binary. A link to an Odea agora command
 // is replaced; another program is left as is.
 func (unixLink) Install(binary string) (string, error) {
 	l := readAgoraLink()

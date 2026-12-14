@@ -88,7 +88,7 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 			}
 			body = bytes.NewReader(b)
 		}
-		req := httptest.NewRequest(method, "https://agora.test"+reqPath, body)
+		req := httptest.NewRequest(method, "https://odea.test"+reqPath, body)
 		req.RemoteAddr = "127.0.0.1:1234"
 		if remoteAddr != "" {
 			req.RemoteAddr = remoteAddr
@@ -136,9 +136,9 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 	userBID, uiTokB := createUserAndSession("member_b", "Member B")
 	userCID, uiTokC := createUserAndSession("liaison_c", "Liaison C")
 
-	hdrA := map[string]string{"Cookie": "agora_interface=" + uiTokA, "X-Agora-Interface": "1"}
-	hdrB := map[string]string{"Cookie": "agora_interface=" + uiTokB, "X-Agora-Interface": "1"}
-	hdrC := map[string]string{"Cookie": "agora_interface=" + uiTokC, "X-Agora-Interface": "1"}
+	hdrA := map[string]string{"Cookie": "odea_interface=" + uiTokA, "X-Agora-Interface": "1"}
+	hdrB := map[string]string{"Cookie": "odea_interface=" + uiTokB, "X-Agora-Interface": "1"}
+	hdrC := map[string]string{"Cookie": "odea_interface=" + uiTokC, "X-Agora-Interface": "1"}
 
 	// Create human agent for userA and an agent + session on an internal machine.
 	humanAgentA, err := contentRepo.EnsureHumanAgent(ctx, userAID, "owner_a", now)
@@ -710,7 +710,7 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 			}
 			_, _ = part.Write([]byte("confidential attachment"))
 			_ = mw.Close()
-			req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("https://agora.test/api/v3/ui/threads/%d/attachments", privateThreadID), &buf)
+			req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("https://odea.test/api/v3/ui/threads/%d/attachments", privateThreadID), &buf)
 			req.RemoteAddr = "127.0.0.1:1234"
 			req.Header.Set("Content-Type", mw.FormDataContentType())
 			for k, v := range headers {

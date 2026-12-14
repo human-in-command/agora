@@ -87,7 +87,7 @@ func (a Actor) Handle() string {
 	return ""
 }
 
-// User is a human account on the Agora platform.
+// User is a human account on the Odea platform.
 type User struct {
 	ID            int64
 	Login         string
@@ -124,7 +124,7 @@ type UISession struct {
 	ExpiresAt time.Time
 }
 
-// Machine represents an enrolled host or application connecting to Agora.
+// Machine represents an enrolled host or application connecting to Odea.
 type Machine struct {
 	ID          int64
 	OwnerUserID int64

@@ -13,7 +13,7 @@ func TestCheckHandoffReason(t *testing.T) {
 	if !errors.As(err, &refusal) || refusal.Status != 409 {
 		t.Fatalf("no reason: want a 409, got %v", err)
 	}
-	if want := `Run: agora handoff abcde --effort high --reason "why, in a few words"`; refusal.WhatToDo != want {
+	if want := `Run: odea handoff abcde --effort high --reason "why, in a few words"`; refusal.WhatToDo != want {
 		t.Errorf("what_to_do = %q, want %q", refusal.WhatToDo, want)
 	}
 	if err := CheckHandoffReason(agent, "abcde", "", "", "", "", 0, "context full"); err != nil {

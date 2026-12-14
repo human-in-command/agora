@@ -16,7 +16,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// TestSuspensionStopsStream: suspended, delivery asks Agora for nothing any
+// TestSuspensionStopsStream: suspended, delivery asks Odea for nothing any
 // more; lifted, it asks again.
 func TestSuspensionStopsStream(t *testing.T) {
 	calls := 0

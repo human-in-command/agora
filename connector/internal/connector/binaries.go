@@ -130,7 +130,7 @@ func reparerBinaires(conf *pyjson.Object, tools []ExecutableTool, home string, p
 				change = true
 				lines = append(lines, fmt.Sprintf("%s: configured binary %s missing, found in PATH at %s (config.json updated)", o.Tool, configured, p))
 			} else {
-				lines = append(lines, fmt.Sprintf("%s: configured binary %s missing, not found elsewhere (tools.%s.binary in ~/.agora/config.json, or agora install --review)", o.Tool, configured, o.Tool))
+				lines = append(lines, fmt.Sprintf("%s: configured binary %s missing, not found elsewhere (tools.%s.binary in ~/.agora/config.json, or odea install --review)", o.Tool, configured, o.Tool))
 			}
 			continue
 		}

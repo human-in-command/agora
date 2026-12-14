@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, telemetry.js:
+ * Odea v2 — the user's interface, telemetry.js:
  * silent background sensor (no screen in the user interface). Detects main thread freezes
  * (`longtask` and UI loop freeze), slow API calls (isolating server / SQLite via
  * `Server-Timing`) and slow screen renderings, then ships them in silent batches to the

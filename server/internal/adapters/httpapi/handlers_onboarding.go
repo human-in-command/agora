@@ -69,12 +69,11 @@ func (rt *Router) registerOnboardingRoutes() {
 	rt.mux.HandleFunc("GET /api/v3/installer", rt.handleInstallerScript)
 }
 
-func onboardingTargetFilename(target string) string {
-	name := "agora-" + target
+func onboardingTargetFilenameWithPrefix(prefix, target string) string {
 	if strings.HasPrefix(target, "windows-") {
-		name += ".exe"
+		return prefix + target + ".exe"
 	}
-	return name
+	return prefix + target
 }
 
 func onboardingBaseURL(r *http.Request) (string, error) {
@@ -105,7 +104,7 @@ func onboardingBaseURL(r *http.Request) (string, error) {
 			http.StatusBadRequest,
 			apiv3.CodeUnreadableAddress,
 			fmt.Sprintf("The instance address (%q) cannot be used in a script.", base),
-			"Reach Agora by its hostname or IP address, e.g. https://agora.example.com or http://localhost:7820.",
+			"Reach Odea by its hostname or IP address, e.g. https://odea.example.com or http://localhost:7820.",
 		)
 	}
 	return base, nil
@@ -210,7 +209,7 @@ func parseAndValidateManifest(raw []byte) (*onboardingManifest, error) {
 		sha := firstString(entry, "sha256")
 		sig := firstString(entry, "signature")
 		sizeVal, sizeOK := asInt64(firstValue(entry, "size", "taille"))
-		if fileName != onboardingTargetFilename(targetName) ||
+		if (fileName != onboardingTargetFilenameWithPrefix("odea-", targetName) && fileName != onboardingTargetFilenameWithPrefix("agora-", targetName)) ||
 			!onboardingSHA256Re.MatchString(sha) ||
 			!sizeOK || sizeVal <= 0 ||
 			sig == "" {
@@ -295,7 +294,7 @@ func (rt *Router) publishedManifest(w http.ResponseWriter, r *http.Request) (*on
 		WriteError(w, r, rt.deps.Logger, domain.NotFound(
 			apiv3.CodeNoVersion,
 			"No host client version is published.",
-			"Publish connector binaries and configure AGORA_BINARIES_DIR.",
+			"Publish connector binaries and configure ODEA_BINARIES_DIR.",
 		))
 		return nil, "", false
 	}
@@ -518,7 +517,7 @@ func (rt *Router) handleInstallerScript(w http.ResponseWriter, r *http.Request) 
 
 func renderUnixInstallerScript(base string, m *onboardingManifest) string {
 	if m == nil {
-		return fmt.Sprintf("#!/bin/sh\necho \"agora: no client version is published on %s.\" >&2\nexit 1\n", base)
+		return fmt.Sprintf("#!/bin/sh\necho \"odea: no client version is published on %s.\" >&2\nexit 1\n", base)
 	}
 	keys := make([]string, 0, len(m.Targets))
 	for k := range m.Targets {
@@ -532,7 +531,7 @@ func renderUnixInstallerScript(base string, m *onboardingManifest) string {
 		cases = append(cases, fmt.Sprintf("  %s) sha='%s' ;;", k, m.Targets[k].SHA256))
 	}
 	return fmt.Sprintf(`#!/bin/sh
-# Agora host client bootstrap script. No secrets in the URL: pass the
+# Odea host client bootstrap script. No secrets in the URL: pass the
 # installation code as a script argument (sh -s -- <code>).
 set -eu
 URL='%s'
@@ -541,23 +540,23 @@ code="${1:-}"
 case "$(uname -s)" in
   Linux) os=linux ;;
   Darwin) os=darwin ;;
-  *) echo "agora: unsupported OS: $(uname -s)" >&2; exit 1 ;;
+  *) echo "odea: unsupported OS: $(uname -s)" >&2; exit 1 ;;
 esac
 case "$(uname -m)" in
   x86_64|amd64) arch=amd64 ;;
   aarch64|arm64) arch=arm64 ;;
-  *) echo "agora: unsupported architecture: $(uname -m)" >&2; exit 1 ;;
+  *) echo "odea: unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 target="$os-$arch"
 case "$target" in
 %s
-  *) echo "agora: no $VERSION binary published for $target" >&2; exit 1 ;;
+  *) echo "odea: no $VERSION binary published for $target" >&2; exit 1 ;;
 esac
 umask 077
-dest="$HOME/.agora/bin"
+dest="$HOME/.odea/bin"
 mkdir -p "$dest"
-chmod 700 "$HOME/.agora"
-tmp="$dest/agora.download"
+chmod 700 "$HOME/.odea"
+tmp="$dest/odea.download"
 trap 'rm -f "$tmp"' EXIT
 curl -fsS "$URL/api/v3/onboarding/agora/$VERSION/$target" -o "$tmp"
 if command -v sha256sum >/dev/null 2>&1; then
@@ -566,12 +565,12 @@ else
   got=$(shasum -a 256 "$tmp" | cut -d' ' -f1)
 fi
 if [ "$got" != "$sha" ]; then
-  echo "agora: unexpected digest for $target $VERSION, refusing binary" >&2
+  echo "odea: unexpected digest for $target $VERSION, refusing binary" >&2
   exit 1
 fi
 chmod 755 "$tmp"
-if [ -f "$dest/agora" ]; then mv -f "$dest/agora" "$dest/agora.previous"; fi
-mv -f "$tmp" "$dest/agora"
+if [ -f "$dest/odea" ]; then mv -f "$dest/odea" "$dest/odea.previous"; fi
+mv -f "$tmp" "$dest/odea"
 trap - EXIT
 if [ -n "$code" ]; then
   set -- --url "$URL" --code "$code"
@@ -579,15 +578,15 @@ else
   set -- --url "$URL"
 fi
 if (: </dev/tty) 2>/dev/null; then
-  exec "$dest/agora" install "$@" </dev/tty
+  exec "$dest/odea" install "$@" </dev/tty
 fi
-exec "$dest/agora" install "$@"
+exec "$dest/odea" install "$@"
 `, base, m.Version, strings.Join(cases, "\n"))
 }
 
 func renderWindowsInstallerScript(base string, m *onboardingManifest) string {
 	if m == nil {
-		return fmt.Sprintf("Write-Error \"agora: no client version is published on %s.\"\nexit 1\n", base)
+		return fmt.Sprintf("Write-Error \"odea: no client version is published on %s.\"\nexit 1\n", base)
 	}
 	keys := make([]string, 0, len(m.Targets))
 	for k := range m.Targets {
@@ -600,7 +599,7 @@ func renderWindowsInstallerScript(base string, m *onboardingManifest) string {
 	for _, k := range keys {
 		entries = append(entries, fmt.Sprintf("  '%s' = '%s'", k, m.Targets[k].SHA256))
 	}
-	return fmt.Sprintf(`# Agora host client bootstrap script for Windows.
+	return fmt.Sprintf(`# Odea host client bootstrap script for Windows.
 param([string]$Code = '')
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -612,20 +611,20 @@ $Digests = @{
 switch ($env:PROCESSOR_ARCHITECTURE) {
   'AMD64' { $Target = 'windows-amd64' }
   'ARM64' { $Target = 'windows-arm64' }
-  default { throw "agora: unsupported architecture: $env:PROCESSOR_ARCHITECTURE" }
+  default { throw "odea: unsupported architecture: $env:PROCESSOR_ARCHITECTURE" }
 }
-if (-not $Digests.ContainsKey($Target)) { throw "agora: no $Version binary published for $Target" }
-$Dest = Join-Path $env:USERPROFILE '.agora\bin'
+if (-not $Digests.ContainsKey($Target)) { throw "odea: no $Version binary published for $Target" }
+$Dest = Join-Path $env:USERPROFILE '.odea\bin'
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
-$Tmp = Join-Path $Dest 'agora.download'
-$Exe = Join-Path $Dest 'agora.exe'
+$Tmp = Join-Path $Dest 'odea.download'
+$Exe = Join-Path $Dest 'odea.exe'
 Invoke-WebRequest -UseBasicParsing -Uri "$Url/api/v3/onboarding/agora/$Version/$Target" -OutFile $Tmp
 $Got = (Get-FileHash -Algorithm SHA256 -Path $Tmp).Hash.ToLower()
 if ($Got -ne $Digests[$Target]) {
   Remove-Item -Force $Tmp
-  throw "agora: unexpected digest for $Target $Version, refusing binary"
+  throw "odea: unexpected digest for $Target $Version, refusing binary"
 }
-if (Test-Path $Exe) { Move-Item -Force $Exe (Join-Path $Dest 'agora.exe.previous') }
+if (Test-Path $Exe) { Move-Item -Force $Exe (Join-Path $Dest 'odea.exe.previous') }
 Move-Item -Force $Tmp $Exe
 if ($Code) { & $Exe install --url $Url --code $Code } else { & $Exe install --url $Url }
 `, base, m.Version, strings.Join(entries, "\n"))

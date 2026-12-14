@@ -1,9 +1,9 @@
 /* Work / Personal context filter: the header selector (three modes) and the project-card tag switches.
-   Colors come from the theme tokens defined in agora.css. */
+   Colors come from the theme tokens defined in odea.css. */
 
 .context-filter { position: relative; flex: none; }
 .context-filter[hidden] { display: none; }
-/* The pill reuses .ra-btn / .ra-p (agora.css); only the menu is specific. The relay's pill
+/* The pill reuses .ra-btn / .ra-p (odea.css); only the menu is specific. The relay's pill
    leaves the header on phones, this one stays: the filter has no ⋯ menu entry. */
 .context-filter .ra-btn { display: inline-flex; }
 .cf-btn b { font-weight: 500; }

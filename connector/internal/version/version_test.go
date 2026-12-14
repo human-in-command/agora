@@ -10,7 +10,7 @@ func TestText(t *testing.T) {
 	if Target() != runtime.GOOS+"-"+runtime.GOARCH {
 		t.Error(Target())
 	}
-	if !strings.HasPrefix(Text(), "agora "+Version+" (") {
+	if !strings.HasPrefix(Text(), "odea "+Version+" (") {
 		t.Error(Text())
 	}
 }

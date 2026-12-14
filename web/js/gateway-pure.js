@@ -68,7 +68,7 @@ export function datesLine(p, fmt) {
  */
 export function actionsList(p) {
   if (!p) return [];
-  // The short message is sent (code, entry link, link to the guide served by Agora); the
+  // The short message is sent (code, entry link, link to the guide served by Odea); the
   // full documentation stays unfoldable on the card.
   if (p.state === 'to_activate') return ['copier_envoi', 'copier_code', 'revoquer'];
   if (p.state === 'active') return ['prolonger', 'revoquer', 'rearmer'];   // active: extend, revoke or rearm

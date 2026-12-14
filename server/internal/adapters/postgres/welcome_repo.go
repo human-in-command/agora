@@ -377,7 +377,7 @@ func (r *SessionRepo) ListAndMarkWelcomeRequests(ctx context.Context, agentID, s
 		       COALESCE(a.agent_type, ''),
 		       COALESCE(NULLIF(au.display_name, ''), au.login, ''),
 		       CASE
-		         WHEN a.id IS NULL THEN 'Agora'
+		         WHEN a.id IS NULL THEN 'Odea'
 		         WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora'
 		         WHEN COALESCE(a.user_id, am.owner_user_id) IS NULL
 		           OR COALESCE(va.user_id, vm.owner_user_id) IS NULL

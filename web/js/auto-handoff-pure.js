@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, auto-handoff-pure.js:
+ * Odea v2 — the user's interface, auto-handoff-pure.js:
  * automatic handoff above a context threshold: the logic without DOM or network: the header
  * button (state and threshold), the threshold menu, the day's counter, the "Do not hand off
  * automatically" item of a session's ⋯ menu, the "auto handoff" tag of Sessions and the
@@ -77,7 +77,7 @@ export function autoHandoffItem(s) {
   else if (s.tool && !TOOLS.includes(s.tool)) {
     cause = /^cursor/.test(s.tool) ? tp('ra.why_cursor') : tp('ra.why_tool');
   }
-  else if (!(s.origin && s.origin.agora)) cause = tp('ra.why_outside');
+  else if (!(s.origin && s.origin.odea)) cause = tp('ra.why_outside');
   const help = excluded ? tp('ra.help_optout_cancel') : tp('ra.help_optout');
   return { label, raison: cause, aide: help, exclue: excluded };
 }

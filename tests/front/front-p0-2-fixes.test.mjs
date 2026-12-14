@@ -9,7 +9,7 @@ const read = (path) => readFileSync(`${ROOT}${path}`, 'utf8');
 
 test('Projects is translated and reachable from the mobile More menu', () => {
   const html = read('web/index.html');
-  const css = read('web/agora.css');
+  const css = read('web/odea.css');
   const i18n = read('web/js/i18n.js');
   assert.match(html, /id="plus-pop"[\s\S]*?data-view="depots"/);
   assert.match(i18n, /depots:\s*'nav\.depots'/);
@@ -20,15 +20,15 @@ test('Projects is translated and reachable from the mobile More menu', () => {
 
 test('Options stays in the header without responsive DOM relocation', () => {
   const app = read('web/js/app.js') + '\n' + read('web/js/app-chrome.js');
-  const css = read('web/agora.css');
+  const css = read('web/odea.css');
   assert.doesNotMatch(app, /placeMenu|SCREEN_LARGE/);
   assert.match(css, /@media \(min-width: 641px\) \{[\s\S]*?\.top > \.menu-wrap \{ flex: none; \}/);
 });
 
 test('header widgets redraw on language changes', () => {
-  assert.match(read('web/js/auto-handoff.js'), /addEventListener\('agora:lang',[\s\S]{0,100}render\(true\)/);
+  assert.match(read('web/js/auto-handoff.js'), /addEventListener\('odea:lang',[\s\S]{0,100}render\(true\)/);
   const activity = read('web/js/activity.js');
-  assert.match(activity, /addEventListener\('agora:lang',[\s\S]{0,100}if \(lastTop\) renderTop\(\)/);
+  assert.match(activity, /addEventListener\('odea:lang',[\s\S]{0,100}if \(lastTop\) renderTop\(\)/);
   assert.match(activity, /if \(!pop\.hidden\) fillPop\(pop/);
 });
 

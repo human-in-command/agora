@@ -1,8 +1,8 @@
-/* Agora v2 — copy.css: copying the text of a message. The "Copier" button
+/* Odea v2 — copy.css: copying the text of a message. The "Copier" button
    of a code block (discreet on desktop, visible without hover on a phone),
    "Copier le texte" under the emojis of the long press palette, the "Texte
    copié" notice at the bottom of the screen, and the off-screen textarea of
-   the execCommand fallback. Loaded after agora.css. */
+   the execCommand fallback. Loaded after odea.css. */
 
 .code-block { position: relative; }
 .code-block > pre { padding-right: 76px; }

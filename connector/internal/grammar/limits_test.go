@@ -8,7 +8,7 @@ import (
 )
 
 // The length limits, stated in the help and checked before sending — nothing
-// is sent to Agora to be refused wholesale.
+// is sent to Odea to be refused wholesale.
 
 func usageOf(t *testing.T, g *Grammar, argv ...string) string {
 	t.Helper()
@@ -45,7 +45,7 @@ func TestPositionalLimits(t *testing.T) {
 			return a
 		}
 		accepts(t, g, argv(max)...)
-		expected := fmt.Sprintf("usage: <%s>: %d characters at most (got %d) → agora help %s",
+		expected := fmt.Sprintf("usage: <%s>: %d characters at most (got %d) → odea help %s",
 			c.name, max, max+1, c.cmd)
 		if l := usageOf(t, g, argv(max+1)...); l != expected {
 			t.Errorf("%s:\n expected %s\n got      %s", c.cmd, expected, l)
@@ -53,7 +53,7 @@ func TestPositionalLimits(t *testing.T) {
 	}
 	accepts(t, g, "open", strings.Repeat("s", 200))
 	if l := usageOf(t, g, "open", strings.Repeat("s", 201)); l !=
-		"usage: <subject>: 200 characters at most (got 201) → agora help open" {
+		"usage: <subject>: 200 characters at most (got 201) → odea help open" {
 		t.Errorf("open: %s", l)
 	}
 }
@@ -63,20 +63,20 @@ func TestOptionLimits(t *testing.T) {
 	for _, cmd := range []string{"request", "ask"} {
 		long := strings.Repeat("o", 121)
 		if l := usageOf(t, g, cmd, "35", "--option", "A", "--option", long); l !=
-			"usage: --option #2: 120 characters at most (got 121) → agora help "+cmd {
+			"usage: --option #2: 120 characters at most (got 121) → odea help "+cmd {
 			t.Errorf("%s, a long option: %s", cmd, l)
 		}
 		seven := []string{cmd, "35"}
 		for i := 0; i < 7; i++ {
 			seven = append(seven, "--option", strings.Repeat("o", 120))
 		}
-		if l := usageOf(t, g, seven...); l != "usage: --option: 6 at most (got 7) → agora help "+cmd {
+		if l := usageOf(t, g, seven...); l != "usage: --option: 6 at most (got 7) → odea help "+cmd {
 			t.Errorf("%s, seven options: %s", cmd, l)
 		}
 		accepts(t, g, seven[:len(seven)-2]...)
 	}
 	if l := usageOf(t, g, "open", "Subject", "--goal", strings.Repeat("b", 301)); l !=
-		"usage: --goal: 300 characters at most (got 301) → agora help open" {
+		"usage: --goal: 300 characters at most (got 301) → odea help open" {
 		t.Errorf("open --goal: %s", l)
 	}
 }

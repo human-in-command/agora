@@ -45,7 +45,7 @@ func (a *Welcome) Retry() []int64 {
 				if sid, ok := pyjson.Int(ro.Get("session_id")); ok {
 					name := pyjson.Str(pyjson.Or(pyjson.Obj(pyjson.Or(ro.Get("identity"), pyjson.New())).Get("name"), ""))
 					_, lines := a.Deliver(x.sig, sid, name, x.repo, ro.Get("wake_mode"), 0, false, true)
-					a.journal(fmt.Sprintf("session %d declared on Agora reconnect; %s", sid, strings.Join(lines, " ")))
+					a.journal(fmt.Sprintf("session %d declared on Odea reconnect; %s", sid, strings.Join(lines, " ")))
 					doneList = append(doneList, sid)
 				}
 			}

@@ -6,7 +6,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// `agora reagir <fil> <m> <réaction> [--retirer]` — PUT or DELETE on the
+// `odea reagir <fil> <m> <réaction> [--retirer]` — PUT or DELETE on the
 // reaction, encoded in the path; only the server knows the palette and reads
 // the label.
 func TestReact(t *testing.T) {

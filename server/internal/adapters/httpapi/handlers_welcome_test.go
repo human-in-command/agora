@@ -75,7 +75,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 	}
 	var uiCookie *http.Cookie
 	for _, c := range setupResp.Cookies() {
-		if c.Name == "agora_interface" || c.Name == "__Host-agora_interface" {
+		if c.Name == "odea_interface" || c.Name == "__Host-odea_interface" {
 			uiCookie = c
 			break
 		}
@@ -186,7 +186,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 		INSERT INTO installations (machine_id, tool, capabilities)
 		VALUES ($1, 'claude-code', $2::jsonb)
 	`, machineID, `{
-		"gaps": [{"instruction":"Tool says commit","reading":"Follow Agora brief","when":"always"}],
+		"gaps": [{"instruction":"Tool says commit","reading":"Follow Odea brief","when":"always"}],
 		"stale": [{"kind":"skill","path":"/home/dev/.claude/skills/old-agora.md","reasons":["old CLI"]}]
 	}`); err != nil {
 		t.Fatalf("insert installation: %v", err)
@@ -302,7 +302,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 	}
 	textBody := string(textBodyBytes)
 	// Even with all blocks present simultaneously, the full sheet renders threads and unread in full without budget truncation.
-	if strings.Contains(textBody, `Open threads: +1 more: agora threads`) {
+	if strings.Contains(textBody, `Open threads: +1 more: odea threads`) {
 		t.Errorf("full welcome sheet must not truncate threads list\nfull text:\n%s", textBody)
 	}
 	for _, want := range []string{
@@ -314,11 +314,11 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		`Agora — you are claude@devbox (Claude Code, repository demo-repo), session "` + sess1Code + `" · Backend`,
+		`Odea — you are claude@devbox (Claude Code, repository demo-repo), session "` + sess1Code + `" · Backend`,
 		fmt.Sprintf(`Origin: spawned by peer@devbox from thread %d "Integration thread", where you already are, model claude-sonnet-4-5 (requested). Your brief follows this sheet.`, threadID),
 		`Who commands, in order:`,
-		`Where Claude Code instructions differ from Agora:`,
-		`Tool says commit → Follow Agora brief`,
+		`Where Claude Code instructions differ from Odea:`,
+		`Tool says commit → Follow Odea brief`,
 		`Your repository (demo-repo): Core demo backend`,
 		`new systemd unit demo.service`,
 		fmt.Sprintf(`Internal project directory (#%d):`, threadID),
@@ -326,8 +326,8 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 		`Ask Owner, only in a thread they are in (else via your parent session) — your card lands alone in "For you"`,
 		fmt.Sprintf(`Waiting on you (1): request #%d from peer@devbox in #%d`, reqMsgID, threadID),
 		`Ariane thread (1): peer@devbox pinged you in thread`,
-		`Agora rules:`,
-		`Main commands (all of them: agora help):`,
+		`Odea rules:`,
+		`Main commands (all of them: odea help):`,
 	} {
 		if !strings.Contains(textBody, want) {
 			t.Errorf("welcome text missing %q\nfull text:\n%s", want, textBody)

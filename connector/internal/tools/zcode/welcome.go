@@ -9,7 +9,7 @@ package zcode
 // generic welcome goes through contract.WelcomeContext (typed, injected), what it
 // reads from the deliverer through contract.DelivererWelcome.
 //
-// ZCode has the `agora` command; it receives the `commande` welcome sheet of all
+// ZCode has the `odea` command; it receives the `commande` welcome sheet of all
 // tools (contract.WelcomeContext.WelcomeSheetPath), its pushed messages carry the
 // `commande` footer. The `curl` block (the machine token, which the welcome sheet
 // no longer names) and the conduct reminder on one wake-up in 50 are gone: the
@@ -64,7 +64,7 @@ func (*ZCode) IsProcess(argv []string) bool { return IsZCode(argv) }
 // watchCommand: the idle watch command of a ZCode session (local: without URL
 // or token, it only talks to the service).
 func watchCommand(binary, sess string, sid int64) string {
-	return joinPath([]string{binary, "attendre", "--session", sess, "--agora-session", fmt.Sprint(sid)})
+	return joinPath([]string{binary, "attendre", "--session", sess, "--odea-session", fmt.Sprint(sid)})
 }
 
 // watchLine follows `veille_ligne`: the idle watch instruction (and the command
@@ -83,10 +83,10 @@ func watchLine(binary, sess string, sid int64, mailbox bool) string {
 	return "Idle watch — DO THIS NOW, once: start in the background " +
 		"(Bash tool, run_in_background: true) the command\n" +
 		"  " + cmd + "\n" +
-		"During a turn, Agora messages arrive on their own (mailbox). " +
+		"During a turn, Odea messages arrive on their own (mailbox). " +
 		"While idle, this watch delivers them by exiting: restart it " +
 		"first the same way, then read them and reply in the thread. While it " +
-		"is running, Agora shows you as \"listening\"; otherwise \"unreachable\"."
+		"is running, Odea shows you as \"listening\"; otherwise \"unreachable\"."
 }
 
 func refusalText(code int, rf *api.Refusal) string {
@@ -98,12 +98,12 @@ func refusalText(code int, rf *api.Refusal) string {
 
 // StartWelcome: contract.CustomWelcome — the welcome of a ZCode session
 // (formerly `accueil` of the ZCode hook), declaration and welcome sheet through
-// the service. The hook shim has already filtered (subagent, AGORA_OFF,
+// the service. The hook shim has already filtered (subagent, ODEA_OFF,
 // unsubscribe, repository off the list). `a`: typed (contract.WelcomeContext) — no
 // more unchecked assertion to `*delivery.Welcome`.
 func (z *ZCode) StartWelcome(a contract.WelcomeContext, sig contract.Signal, peerPID int, aPID bool, liveWatch bool) contract.RenderedWelcome {
 	quietTime := func(l string) contract.RenderedWelcome {
-		return contract.RenderedWelcome{Code: 0, Served: false, Output: "Agora — " + l + " The session continues without Agora."}
+		return contract.RenderedWelcome{Code: 0, Served: false, Output: "Odea — " + l + " The session continues without Odea."}
 	}
 	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.RootOf)
 	sess, source := sig.Key, sig.Source
@@ -111,11 +111,11 @@ func (z *ZCode) StartWelcome(a contract.WelcomeContext, sig contract.Signal, pee
 		z.lmu.Lock()
 		if sig.Role == "" {
 			// A held conversation lives in the shared engine of its repository, whose
-			// environment carries no AGORA_ROLE (an engine serves several conversations): its
+			// environment carries no ODEA_ROLE (an engine serves several conversations): its
 			// role is that of its spawn.
 			sig.Role = strings.Join(strings.Fields(lc.Role), " ")
 		}
-		// its spawn too — Agora attaches it at declaration, its welcome sheet states its
+		// its spawn too — Odea attaches it at declaration, its welcome sheet states its
 		// origin.
 		sig.Action = lc.Action
 		z.lmu.Unlock()
@@ -158,7 +158,7 @@ func (z *ZCode) StartWelcome(a contract.WelcomeContext, sig contract.Signal, pee
 			sheet = fmt.Sprintf("welcome sheet refused (%s): GET /api/v3/sessions/%d/welcome.", refusalText(0, nil), sid)
 		}
 	case PromptSource:
-		sheet = "Conversation resumed — its Agora deliverer (the connector) " +
+		sheet = "Conversation resumed — its Odea deliverer (the connector) " +
 			"was no longer holding it, it is handed back to it; welcome sheet: " +
 			fmt.Sprintf("GET /api/v3/sessions/%d/welcome.", sid)
 	default:
@@ -177,11 +177,11 @@ func (z *ZCode) StartWelcome(a contract.WelcomeContext, sig contract.Signal, pee
 	deliverer := a.DelivererOf()
 	switch {
 	case name == "":
-		lines = append(lines, a.WakeupLines(sig, sid, false, "identity name not returned by Agora")...)
+		lines = append(lines, a.WakeupLines(sig, sid, false, "identity name not returned by Odea")...)
 	case deliverer == nil:
 		lines = append(lines, a.WakeupLines(sig, sid, false, "delivery disabled on this machine")...)
 	default:
-		// `Access: "commande"` — the footer of pushed messages says `agora ecrire`, not
+		// `Access: "commande"` — the footer of pushed messages says `odea ecrire`, not
 		// the headers of a token nothing names any more.
 		s, err := a.ValidateSignal(contract.Signal{Tool: "zcode", SessionID: sid, WithSessionID: true, Key: sess,
 			PID: sig.PID, WithPID: sig.WithPID, Name: name, Repository: repo, Cwd: sig.Cwd, Inbox: mailbox, WithInbox: true,

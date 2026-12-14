@@ -342,7 +342,7 @@ func TestUIGuestTeamMemberIsolation(t *testing.T) {
 		}
 		return map[string]string{
 			"X-Agora-Interface": "1",
-			"Cookie":            "agora_interface=" + rawToken,
+			"Cookie":            "odea_interface=" + rawToken,
 		}
 	}
 	ownerHeaders := insertSession(ownerID, "owner-ui-session-token")

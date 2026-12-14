@@ -178,7 +178,7 @@ type pendingMachineEvent struct {
 	DeliveryOnly bool
 }
 
-// WorkerService executes all periodic background tasks in agora-server:
+// WorkerService executes all periodic background tasks in odea-server:
 // fast 60-second loops (wakeups, gateways, secrets, credit failover,
 // end-without-thread, silent launches, deck filing breadcrumbs) and the
 // 10-minute periodic sweeper (thread freshness, idle sessions, orphan actions,
@@ -1209,7 +1209,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 					AgentID:         c.sess.AgentID,
 					State:           domain.HandoffStateNote,
 					RequesterKind:   "operator",
-					RequesterHandle: "Agora",
+					RequesterHandle: "Odea",
 					OwnerUserID:     &ownerID,
 					Parameters:      params,
 					HandoffNote:     note,
@@ -1238,7 +1238,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 				TargetInstallationID: &targetInst.ID,
 				TargetToolAccountID:  targetAccountID,
 				RequesterKind:        "operator",
-				RequesterHandle:      "Agora",
+				RequesterHandle:      "Odea",
 				OriginThreadID:       c.sess.LaunchOriginThreadID,
 				Depth:                1,
 				State:                domain.ActionStateRequested,
@@ -1727,7 +1727,7 @@ func (s *WorkerService) RunEndWithoutThreadTick(ctx context.Context) (int, error
 					Type:            domain.ActionTypeSessionTerminate,
 					TargetSessionID: &c.SessionID,
 					RequesterKind:   "operator",
-					RequesterHandle: "Agora",
+					RequesterHandle: "Odea",
 					OriginThreadID:  c.LaunchOriginThreadID,
 					ParentActionID:  parentActionID,
 					Depth:           1,
@@ -2412,7 +2412,7 @@ func (s *WorkerService) sweepHandoffs(ctx context.Context, now time.Time) (int, 
 					Type:            domain.ActionTypeSessionTerminate,
 					TargetSessionID: &pe.SessionID,
 					RequesterKind:   "operator",
-					RequesterHandle: "Agora",
+					RequesterHandle: "Odea",
 					OriginThreadID:  pe.OriginThreadID,
 					ParentActionID:  parentActionID,
 					Depth:           1,

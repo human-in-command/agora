@@ -232,7 +232,7 @@ func TestMessagingParitySuite(t *testing.T) {
 		`, th.ID).Scan(&joinContent, &joinEvent, &joinDataRaw); err != nil {
 			t.Fatalf("query joined system message: %v", err)
 		}
-		if joinContent != "alice_parity@agora joined the thread." {
+		if joinContent != "alice_parity@odea joined the thread." {
 			t.Fatalf("joined content = %q", joinContent)
 		}
 		var joinData map[string]any

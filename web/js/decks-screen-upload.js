@@ -1,5 +1,5 @@
 /*
- * Agora v2 — decks-screen-upload.js: direct file dropzone, paste capture, and upload
+ * Odea v2 — decks-screen-upload.js: direct file dropzone, paste capture, and upload
  * tray for review decks, extracted from decks-screen.js.
  */
 

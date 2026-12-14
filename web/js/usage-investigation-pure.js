@@ -1,5 +1,5 @@
 /*
- * Agora v2 — usage-investigation-pure.js:
+ * Odea v2 — usage-investigation-pure.js:
  * Pure DOM-free investigation logic for the Consumption (`/usage`) screen:
  * extended periods (`24h`/`7d`/`30d`/`90d`/`quota`/`all` + custom `[from, to]`),
  * explicit metric modes (`quota`/`active`/`sessions`/`requests`/`raw`), structured

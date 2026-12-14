@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, events-pure.js: what the event lines of a thread say.
+ * Odea v2 — the user's interface, events-pure.js: what the event lines of a thread say.
  * Each event carries its data (`event`, `event_data`): the readable sentence is built here,
  * on the interface side, from each one's display name, never again from the technical
  * address or the action number, which remain in the server's text (the unfoldable "detail").
@@ -184,7 +184,7 @@ function formatSpawnRefusalHeadline(d) {
   return headline;
 }
 
-/** The cause of a failure, then what to do when Agora knows it. */
+/** The cause of a failure, then what to do when Odea knows it. */
 function failureReason(d) {
   const reason = String(d.reason || d.raison || '').trim();
   if (!d.sign_in) return reason;

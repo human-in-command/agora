@@ -19,7 +19,7 @@ func all(t *testing.T) []contract.Tool {
 	return All(machine.LocalePath(), pyjson.New(), nil)
 }
 
-// Each adapter that spawns declares what its tool says differently from Agora;
+// Each adapter that spawns declares what its tool says differently from Odea;
 // the texts fit within the server's limits (10 discrepancies, 300 characters per
 // field) and `When` is known.
 func TestGapsOfLaunchingAdapters(t *testing.T) {

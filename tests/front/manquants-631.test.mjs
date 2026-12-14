@@ -24,7 +24,7 @@ test('case : un manquant reste cochée, décocher le retire, la raison dite', ()
   assert.equal(c.classe, 'manquant');
   assert.equal(c.etiquette, null);
   assert.equal(c.note, 'absent du disque à la dernière découverte — décocher le retire');
-  assert.match(c.aide, /Agora refuse d’y lancer/);
+  assert.match(c.aide, /Odea refuse d’y lancer/);
   assert.match(c.aide, /il revient s’il réapparaît/);
 });
 

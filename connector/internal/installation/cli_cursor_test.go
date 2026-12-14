@@ -52,7 +52,7 @@ func TestCLIPermission(t *testing.T) {
 	if strings.Contains(l, fakeSecret) {
 		t.Fatal("la ligne de bilan contient le contenu du fichier")
 	}
-	if !strings.Contains(l, "Shell(agora) added") {
+	if !strings.Contains(l, "Shell(odea) added") {
 		t.Fatalf("ligne : %s", l)
 	}
 	if st, _ := os.Stat(path); st.Mode().Perm() != 0o640 {
@@ -108,7 +108,7 @@ func TestCLIPermission(t *testing.T) {
 	}
 
 	// Already present, even badly formatted: we do not rewrite.
-	already := []byte("{\"authInfo\":{\"accessToken\":\"" + fakeSecret + "\"},\"permissions\":{\"allow\":[\"Shell(agora)\"]}}")
+	already := []byte("{\"authInfo\":{\"accessToken\":\"" + fakeSecret + "\"},\"permissions\":{\"allow\":[\"Shell(odea)\"]}}")
 	if err := os.WriteFile(path, already, 0o640); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestCLIPermission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(lr, fakeSecret) || !strings.Contains(lr, "Shell(agora) removed") {
+	if strings.Contains(lr, fakeSecret) || !strings.Contains(lr, "Shell(odea) removed") {
 		t.Fatalf("ligne : %s", lr)
 	}
 	root = loadConfig(t, path)
@@ -156,7 +156,7 @@ func TestCLIPermission(t *testing.T) {
 	}
 
 	// Duplicates removed at once; the other entries remain.
-	double := []byte(`{"authInfo":{"accessToken":"` + fakeSecret + `"},"permissions":{"allow":["Shell(agora)","Shell(ls)","Shell(agora)"]}}`)
+	double := []byte(`{"authInfo":{"accessToken":"` + fakeSecret + `"},"permissions":{"allow":["Shell(odea)","Shell(ls)","Shell(odea)"]}}`)
 	if err := os.WriteFile(path, double, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestMalformedCLIPermissionStep(t *testing.T) {
 			if fatal != nil {
 				t.Fatalf("poser %v : fatal %v", put, fatal)
 			}
-			if !strings.Contains(line, "permission cursor-agent:") || !strings.Contains(line, "add `Shell(agora)` manually") {
+			if !strings.Contains(line, "permission cursor-agent:") || !strings.Contains(line, "add `Shell(odea)` manually") {
 				t.Fatalf("poser %v : %s", put, line)
 			}
 			if strings.Contains(line, fakeSecret) || strings.Contains(line, "pas du json") {

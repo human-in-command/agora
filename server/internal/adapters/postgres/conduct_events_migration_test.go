@@ -132,7 +132,7 @@ func TestConductEventsMigration000024(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("RecordConductEvent old: %v", err)
 	}
-	ua := "agora-cli/test"
+	ua := "odea-cli/test"
 	if err := repo.RecordWriteRefusal(ctx, domain.WriteRefusalRecord{
 		At:        oldTime,
 		SessionID: &sessionID,

@@ -114,7 +114,7 @@ const (
 	maxWakeupTimes       = 10000
 )
 
-// Thread represents a conversation thread in Agora.
+// Thread represents a conversation thread in Odea.
 type Thread struct {
 	ID             int64
 	Type           string
@@ -279,33 +279,33 @@ type MessageFile struct {
 
 // Message represents a message, request, or system event in a thread.
 type Message struct {
-	ID               int64
-	ThreadID         int64
-	OwnerUserID      *int64
-	TeamID           *int64
-	Kind             string
-	AuthorAgent      *int64
-	AuthorSession    *int64
-	AuthorName        string
-	AuthorDisplayName string
-	AuthorMachine     string
-	AuthorCode       string
-	CausedByAgent    *int64
-	CausedBySession  *int64
-	Content          string
-	Summary          string
-	ReplyTo          *int64
-	ReplyToDefaulted bool
-	Event            string
-	EventData        []byte
-	Display          string
-	Options          []byte
-	Recommended      *int
-	Carrier          bool
-	CreatedAt        time.Time
-	DeletedAt        *time.Time
-	DeletedBy        string
-	DeletedReason    string
+	ID                   int64
+	ThreadID             int64
+	OwnerUserID          *int64
+	TeamID               *int64
+	Kind                 string
+	AuthorAgent          *int64
+	AuthorSession        *int64
+	AuthorName           string
+	AuthorDisplayName    string
+	AuthorMachine        string
+	AuthorCode           string
+	CausedByAgent        *int64
+	CausedBySession      *int64
+	Content              string
+	Summary              string
+	ReplyTo              *int64
+	ReplyToDefaulted     bool
+	Event                string
+	EventData            []byte
+	Display              string
+	Options              []byte
+	Recommended          *int
+	Carrier              bool
+	CreatedAt            time.Time
+	DeletedAt            *time.Time
+	DeletedBy            string
+	DeletedReason        string
 	ArchivedAt           *time.Time
 	ArchivedBy           string
 	WithdrawnAt          *time.Time
@@ -742,18 +742,18 @@ var reactionPalette = map[string]string{
 
 var reactionAliases = map[string]string{
 	// Palette English keys.
-	"agreed":        "👍",
-	"love-it":       "❤️",
-	"well-done":     "🎉",
-	"bravo":         "👏",
-	"thanks":        "🙏",
-	"approved":      "✅",
-	"looking":       "👀",
+	"agreed":         "👍",
+	"love-it":        "❤️",
+	"well-done":      "🎉",
+	"bravo":          "👏",
+	"thanks":         "🙏",
+	"approved":       "✅",
+	"looking":        "👀",
 	"to-think-about": "🤔",
-	"go-ahead":      "🚀",
-	"warning":       "⚠️",
-	"not-convinced": "😕",
-	"disagree":      "👎",
+	"go-ahead":       "🚀",
+	"warning":        "⚠️",
+	"not-convinced":  "😕",
+	"disagree":       "👎",
 	// Common French and short aliases.
 	"d-accord":      "👍",
 	"j-adore":       "❤️",
@@ -1136,13 +1136,13 @@ func validateSessionCodeSuffix(code, example string) *Refusal {
 		return InvalidInput(
 			apiv3.CodeUnreadableAddress,
 			fmt.Sprintf("#%s is a number, not a session code.", code),
-			"Address a session with its 5-character #<code> as shown by `agora pulse`, for example "+example+".",
+			"Address a session with its 5-character #<code> as shown by `odea pulse`, for example "+example+".",
 		)
 	}
 	return InvalidInput(
 		apiv3.CodeUnreadableAddress,
 		"Session code must be 5 characters after '#'.",
-		"Use "+example+" with a valid 5-character session code from `agora pulse`.",
+		"Use "+example+" with a valid 5-character session code from `odea pulse`.",
 	)
 }
 

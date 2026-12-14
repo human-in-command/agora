@@ -1,6 +1,6 @@
 package shim
 
-// The detection of `agora` invocations in a Bash command, and the refusal of
+// The detection of `odea` invocations in a Bash command, and the refusal of
 // a write run by a sub-agent (extracted from bash.go — this file decides,
 // the other analyzes the structure of the script).
 
@@ -12,19 +12,19 @@ import (
 )
 
 // SubagentReason: the reason for the refusal.
-const SubagentReason = "Agora: refused — a subagent does not write on Agora: " +
-	"\"agora %s\" would speak on behalf of the main agent. Report back to your " +
-	"main agent, who will write itself; reading remains allowed (agora threads, thread, read, " +
+const SubagentReason = "Odea: refused — a subagent does not write on Odea: " +
+	"\"odea %s\" would speak on behalf of the main agent. Report back to your " +
+	"main agent, who will write itself; reading remains allowed (odea threads, thread, read, " +
 	"requests, help…)."
 
-const command = "agora"
+const command = "odea"
 
 var (
 	rePython = regexp.MustCompile(`^python[0-9.]*$`)
 	shells   = map[string]bool{"sh": true, "bash": true, "dash": true, "zsh": true, "ksh": true, "mksh": true, "ash": true}
 )
 
-var reFold = regexp.MustCompile(`(?:^|[\s;&|()])(?:[^\s;&|()]*/)?agora((?:[ \t]+[^\s;&|()<>]+)*)`)
+var reFold = regexp.MustCompile(`(?:^|[\s;&|()])(?:[^\s;&|()]*/)?odea((?:[ \t]+[^\s;&|()<>]+)*)`)
 
 func fallbackInvocations(text string) [][]string {
 	var res [][]string
@@ -34,10 +34,10 @@ func fallbackInvocations(text string) [][]string {
 	return res
 }
 
-// AgoraInvocations follows `invocations_agora`: the calls to the `agora`
+// AgoraInvocations follows `invocations_agora`: the calls to the `odea`
 // command in a Bash command, the list of their arguments.
 func AgoraInvocations(cmd string, depth int) [][]string {
-	if depth > 3 || !strings.Contains(cmd, "agora") {
+	if depth > 3 || !strings.Contains(cmd, "odea") {
 		return nil
 	}
 	text := withoutHeredocBodies(cmd)
@@ -74,7 +74,7 @@ func AgoraInvocations(cmd string, depth int) [][]string {
 	return res
 }
 
-// AgoraSubcommand follows `sous_commande_agora`: the command of an `agora`
+// AgoraSubcommand follows `sous_commande_agora`: the command of an `odea`
 // call; "" for help or an unknown option.
 func AgoraSubcommand(argv []string) string {
 	for _, a := range argv {
@@ -101,9 +101,9 @@ func AgoraSubcommand(argv []string) string {
 }
 
 // SubagentRefusal follows `refus_sous_agent`: the reason for the refusal if a
-// SUB-AGENT (`agent_id` in the input) runs a writing `agora` command; ""
-// otherwise. `isWrite(argv, nom)` judges the whole call (`agora bloc
-// lire` reads, `agora bloc ajouter` writes).
+// SUB-AGENT (`agent_id` in the input) runs a writing `odea` command; ""
+// otherwise. `isWrite(argv, nom)` judges the whole call (`odea bloc
+// lire` reads, `odea bloc ajouter` writes).
 func SubagentRefusal(data map[string]any, isWrite func(argv []string, name string) bool) string {
 	if data == nil || !pyjson.Truthy(data["agent_id"]) {
 		return ""

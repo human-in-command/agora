@@ -42,13 +42,13 @@ func DeliveredWakeupLine(atRest string) string {
 
 // NoWakeupLine: the session is not delivered, because of `reason`.
 func NoWakeupLine(reason string) string {
-	return "Wake-up: no — " + reason + ": read your threads yourself (`agora threads`)."
+	return "Wake-up: no — " + reason + ": read your threads yourself (`odea threads`)."
 }
 
 // PermissionsLine: the tool's permission mode, only if it is known (""
 // otherwise: never "unknown mode"). `fromLaunch`: the mode was not seen, it
 // is the one with which the connector spawned the session
-// (`tools.<tool>.permission` of its configuration). Agora does not touch
+// (`tools.<tool>.permission` of its configuration). Odea does not touch
 // it: the line says it, it does not change it.
 func PermissionsLine(mode string, fromLaunch bool) string {
 	if mode == "" {

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, wakeups-display.js:
+ * Odea v2 — the user's interface, wakeups-display.js:
  * wake-ups visible right away: the banner under the thread header, the clock and next run in
  * the thread list, the "wake-up …" pill on the card of a "For You" thread. The full list and
  * removal stay in the Wake-ups card of the thread (wakeups-ui.js, thread.js): the banner's

@@ -31,11 +31,11 @@ func ZCodeWatchLock(sess string) string {
 }
 
 // stateFolder follows `delivery.StateDir` (the tool no longer imports the core
-// for this path, shared with it by convention only — ~/.agora/etat).
+// for this path, shared with it by convention only — ~/.odea/etat).
 func stateFolder() string { return machine.Expand(state.StateDir()) }
 
 // ZCodeWatchFile: the watch command set at welcome (the prompt and end-of-turn
-// hook shim re-read it; its absence: not on Agora).
+// hook shim re-read it; its absence: not on Odea).
 func ZCodeWatchFile(sess string) string {
 	return filepath.Join(stateFolder(), "zcode_"+state.Safe(sess)+".veille")
 }

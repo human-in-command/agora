@@ -116,7 +116,7 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		if cookie != "" {
-			req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
 			req.Header.Set("X-Agora-Interface", "1")
 		}
 		for k, v := range extraHeaders {
@@ -149,12 +149,12 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 	}
 	var cookie string
 	for _, c := range setupResp.Cookies() {
-		if c.Name == "agora_interface" {
+		if c.Name == "odea_interface" {
 			cookie = c.Value
 		}
 	}
 	if cookie == "" {
-		t.Fatalf("expected agora_interface cookie from setup")
+		t.Fatalf("expected odea_interface cookie from setup")
 	}
 
 	// 2. Display preference persistence (GET/PUT /api/v3/ui/me/display).

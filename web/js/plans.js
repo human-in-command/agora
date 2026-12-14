@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, plans.js:
+ * Odea v2 — the user's interface, plans.js:
  * the collapsible AI plan ribbon below the header navigation: one compact card per provider,
  * ordered by billing hierarchy (`Local -> Free -> Paid`, carrying the most 7-day token work
  * first within each tier, explicit backup and manual-only accounts after). Urgency is conveyed
@@ -410,7 +410,7 @@ function wireInteractions() {
     if (lastDraw) lastDraw();
     if (target) target.focus();
   });
-  window.addEventListener('agora:lang', () => { if (lastDraw) drawRibbon(); });
+  window.addEventListener('odea:lang', () => { if (lastDraw) drawRibbon(); });
   globalThis.addEventListener('resize', () => {
     const host = $('#forfaits');
     const wrap = host && $('.pl-track-wrap', host);

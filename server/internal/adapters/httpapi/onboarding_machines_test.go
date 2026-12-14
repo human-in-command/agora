@@ -28,14 +28,14 @@ func TestManifestMachinesByReader(t *testing.T) {
 	publish := func(machines string) {
 		t.Helper()
 		manifest := fmt.Sprintf(`{"format": 1, "version": "1.4.2", "published_at": "2026-12-01T10:00:00Z", "key_id": "0123456789abcdef"%s,
-			"targets": {"linux-amd64": {"file": "agora-linux-amd64", "sha256": "%064d", "size": 1, "signature": "c2lnbmF0dXJl"}}}`, machines, 0)
+			"targets": {"linux-amd64": {"file": "odea-linux-amd64", "sha256": "%064d", "size": 1, "signature": "c2lnbmF0dXJl"}}}`, machines, 0)
 		if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(manifest), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	read := func(path string, headers map[string]string) []string {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "https://agora.example.com"+path, nil)
+		req := httptest.NewRequest(http.MethodGet, "https://odea.example.com"+path, nil)
 		for k, v := range headers {
 			req.Header.Set(k, v)
 		}

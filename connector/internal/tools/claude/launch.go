@@ -55,8 +55,8 @@ func LaunchCommand(binary string, d contract.Launch) ([]string, error) {
 	if d.Model != "" {
 		cmd = append(cmd, "--model", d.Model)
 	}
-	// The requested effort level (`agora lancer --effort`, or the former session's
-	// for a handoff), validated by Agora.
+	// The requested effort level (`odea lancer --effort`, or the former session's
+	// for a handoff), validated by Odea.
 	if d.Reasoning != "" {
 		cmd = append(cmd, "--effort", d.Reasoning)
 	}
@@ -200,7 +200,7 @@ func (c *Claude) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	if !filepath.IsAbs(d.Folder) || !machine.IsDir(d.Folder) {
 		return nil, contract.NewRefusal("folder not found on this machine: %s", d.Folder)
 	}
-	// Only in a repository ticked in Agora — before any command, and before writing
+	// Only in a repository ticked in Odea — before any command, and before writing
 	// the trust into Claude Code's file.
 	if err := c.checkedRepo(d.Folder); err != nil {
 		return nil, err
@@ -220,7 +220,7 @@ func (c *Claude) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	// Outside the connector's group — the `claude daemon run` daemon that this first
 	// `--bg` creates, and the sessions it hosts, then survive its restart.
-	unit := fmt.Sprintf("agora-claude-lancement-%d-%d", time.Now().UnixMilli(), resumeNumber.Add(1))
+	unit := fmt.Sprintf("odea-claude-lancement-%d-%d", time.Now().UnixMilli(), resumeNumber.Add(1))
 	started := time.Now()
 	code, out, errs, err := c.runCLI(c.outsideService(cmd, unit), d.Folder, env, 90*time.Second)
 	if err != nil {
@@ -396,12 +396,12 @@ func (c *Claude) WireApproval(checked func(repo string) bool) {
 	c.checked = checked
 }
 
-// checkedRepo: the directory's repository (its git root) is ticked in Agora,
+// checkedRepo: the directory's repository (its git root) is ticked in Odea,
 // otherwise the refusal.
 func (c *Claude) checkedRepo(folder string) error {
 	repo := c.root1(folder)
 	if repo == "" {
-		return contract.NewRefusal("never run Claude Code outside a git project from Agora: %s is not in any project "+
+		return contract.NewRefusal("never run Claude Code outside a git project from Odea: %s is not in any project "+
 			"(trust is only granted to an approved project)", folder)
 	}
 	if !c.ApprovalJudge()(repo) {
@@ -410,7 +410,7 @@ func (c *Claude) checkedRepo(folder string) error {
 	return nil
 }
 
-// ApprovalJudge: the repository's tick box in Agora — discovery counts "to
+// ApprovalJudge: the repository's tick box in Odea — discovery counts "to
 // approve" from it, no longer from Claude Code's trust file. Without a judge:
 // nothing is approved.
 func (c *Claude) ApprovalJudge() func(string) bool {

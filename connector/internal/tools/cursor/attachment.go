@@ -2,13 +2,13 @@ package cursor
 
 // Attaching a cursor-agent spawn to its Cursor conversation. The connector
 // declares the session before the first turn under a provisional key, the job
-// (`cursor-<timestamp>-<n>`), which it passes to the turn in AGORA_CURSOR_JOB. The
+// (`cursor-<timestamp>-<n>`), which it passes to the turn in ODEA_CURSOR_JOB. The
 // conversation's session_id, which is used for resumes (`--resume`), arrives
 // through two paths:
 //
 //   - the JSON result of the turn, at its end (it is authoritative);
 //   - the sessionStart hook that the 2026.10.01 CLI fires in `-p`, from the
-//     start of the turn: the hook shim (`agora cale cursor-ide demarrer`, another
+//     start of the turn: the hook shim (`odea cale cursor-ide demarrer`, another
 //     process) notes its `conversation_id` in a per-job file, which the adapter
 //     reads back. The first noted wins: a cursor-agent started INSIDE the turn
 //     inherits the job.

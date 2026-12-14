@@ -14,10 +14,10 @@ func TestRepoPathKey(t *testing.T) {
 		` D:\Work `:                     `d:\work`,
 		`C:\`:                           `c:\`,
 		`\\Server\Share\Repo`:           `\\server\share\repo`,
-		`/home/Dev/Agora`:               `/home/Dev/Agora`,
-		`/home/Dev/Agora/`:              `/home/Dev/Agora`,
+		`/home/Dev/Odea`:                `/home/Dev/Odea`,
+		`/home/Dev/Odea/`:               `/home/Dev/Odea`,
 		`/`:                             `/`,
-		`agora`:                         `agora`,
+		`odea`:                          `odea`,
 		``:                              ``,
 	}
 	for in, want := range cases {

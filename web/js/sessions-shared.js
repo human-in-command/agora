@@ -1,5 +1,5 @@
 /*
- * Agora v2 — sessions-shared.js:
+ * Odea v2 — sessions-shared.js:
  * shared visual helpers for the Sessions screen (tints, context ring, gauges, tags, thread
  * links, selection checkboxes, metadata formatters) used by sessions-cards.js and
  * sessions-tables.js.
@@ -93,11 +93,11 @@ export function greyedMeta(s, next) {
   const addr = formatAgentAddress(s, { includeId: false })
     || [s.machine || '—', toolName(s.tool || s.agent_type)].filter(Boolean).join(' · ');
   return [addr,
-    s.origin && s.origin.agora ? tp('ss.origin_launched') : tp('ss.origin_external'), successorOf(s), next].filter(Boolean).join(' · ');
+    s.origin && s.origin.odea ? tp('ss.origin_launched') : tp('ss.origin_external'), successorOf(s), next].filter(Boolean).join(' · ');
 }
 
 export function originTitle(s) {
-  if (!s.origin || !s.origin.agora) return tp('ss.origin_external_tip');
+  if (!s.origin || !s.origin.odea) return tp('ss.origin_external_tip');
   // The sessions view carries no action id (origin is {agora} only): never print "undefined".
   if (s.origin.action_id == null) return tp('ss.origin_launched_tip');
   return s.origin.requester
@@ -163,7 +163,7 @@ export function gauges(s) {
 }
 
 /**
- * The exception tags: end requested, end impossible, end in Agora only, handoff, compaction
+ * The exception tags: end requested, end impossible, end in Odea only, handoff, compaction
  * requested; null without exception.
  */
 export function tags(s, short, endRequested) {

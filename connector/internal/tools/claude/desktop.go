@@ -76,9 +76,9 @@ func (b *Desktop) DetectInstallation() (*contract.Installation, error) {
 	return nil, nil
 }
 
-// LocalSession: the application declares no session to Agora.
+// LocalSession: the application declares no session to Odea.
 func (*Desktop) LocalSession(contract.SessionRef) (*contract.LocalSession, *contract.No) {
-	return nil, &contract.No{Reason: "the Claude Desktop app is not connected to Agora (the claude-code CLI is)"}
+	return nil, &contract.No{Reason: "the Claude Desktop app is not connected to Odea (the claude-code CLI is)"}
 }
 
 func (*Desktop) Version(*contract.LocalSession) string { return "" }
@@ -87,14 +87,14 @@ func (*Desktop) Version(*contract.LocalSession) string { return "" }
 func (*Desktop) WhyNot() map[string]string {
 	const r = "application detected only: the claude-code CLI handles spawns, and its identifiers are separate"
 	return map[string]string{
-		"agora/session.wake.push":        r,
-		"agora/session.context.read":     r,
-		"agora/session.model.read":       r,
-		"agora/session.busy.read":        r,
-		"agora/session.activity.read":    r,
-		"agora/session.tokens.read":      r,
-		"agora/host.session.spawn":       r,
-		"agora/session.terminate":        r,
-		"agora/host.sessions.list":       r,
+		"agora/session.wake.push":     r,
+		"agora/session.context.read":  r,
+		"agora/session.model.read":    r,
+		"agora/session.busy.read":     r,
+		"agora/session.activity.read": r,
+		"agora/session.tokens.read":   r,
+		"agora/host.session.spawn":    r,
+		"agora/session.terminate":     r,
+		"agora/host.sessions.list":    r,
 	}
 }

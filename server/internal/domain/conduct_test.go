@@ -163,7 +163,7 @@ func TestConductRemindersAndPrioritySelection(t *testing.T) {
 	if goalStale == nil || goalStale.Rule != ConductRuleGoalStale || !strings.Contains(goalStale.Line, "2026-11-01") {
 		t.Fatalf("GoalOldReminder = %+v", goalStale)
 	}
-	if !strings.Contains(goalStale.Line, "agora goal 42 --confirm") || !strings.Contains(goalStale.Line, `agora goal 42 "`) {
+	if !strings.Contains(goalStale.Line, "odea goal 42 --confirm") || !strings.Contains(goalStale.Line, `odea goal 42 "`) {
 		t.Fatalf("GoalOldReminder must cite both update and --confirm commands, got %q", goalStale.Line)
 	}
 	if strings.Contains(strings.ToLower(goalStale.Line), "leave it as is") {

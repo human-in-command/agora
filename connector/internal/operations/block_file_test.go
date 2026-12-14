@@ -8,7 +8,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// `agora bloc ajouter <fil> <doc> --fichier <chemin>` drops the file
+// `odea bloc ajouter <fil> <doc> --fichier <chemin>` drops the file
 // directly in the document (route .../travail/<doc>/fichiers, raw body),
 // without a message in the thread. Neither server nor socket: the deposit is
 // an injected function.

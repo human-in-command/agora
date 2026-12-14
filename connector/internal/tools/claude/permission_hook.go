@@ -1,14 +1,14 @@
-// Answering from Agora a permission that Claude Code is waiting for
+// Answering from Odea a permission that Claude Code is waiting for
 // (docs/conception-permissions.md, part 2). The `PermissionRequest` hook calls
-// `agora cale claude permission` when the dialog appears; the hook shim passes
-// the request to the machine service (local socket), which declares it to Agora
+// `odea cale claude permission` when the dialog appears; the hook shim passes
+// the request to the machine service (local socket), which declares it to Odea
 // and waits for the human's answer. The terminal dialog is shown at the same
 // time: the first answer counts (an answer at the terminal kills the hook,
 // SIGTERM — measured).
 //
 // The connector never decides. The hook shim only writes a decision if the
 // service returns the human's, for THIS input (fingerprint re-read); without it
-// (Agora down, silent, deadline, service absent, error), it outputs nothing, and
+// (Odea down, silent, deadline, service absent, error), it outputs nothing, and
 // the dialog stays. Never "always allow": the output carries neither
 // `updatedPermissions` nor `updatedInput`.
 package claude
@@ -42,20 +42,20 @@ const (
 	// permissionMargin: the hook shim's wait beyond the deadline (the service hands
 	// back control at the deadline; the margin covers its withdrawal).
 	permissionMargin = 30 * time.Second
-	// PermissionInputMax: the input passed to Agora, in bytes (64 KiB; 8 KiB
+	// PermissionInputMax: the input passed to Odea, in bytes (64 KiB; 8 KiB
 	// before). The server's limit (`ENTREE_MAX`) is the same: beyond it, the input is
-	// sent cut and cannot be allowed from Agora.
+	// sent cut and cannot be allowed from Odea.
 	PermissionInputMax = 65536
 )
 
-// formatDate: Agora's timestamp (UTC, to the microsecond).
+// formatDate: Odea's timestamp (UTC, to the microsecond).
 const formatDate = "2006-01-02T15:04:05.000000Z"
 
 // PermissionOptions: what the hook can return to Claude Code.
 var PermissionOptions = []string{"autoriser", "refuser"}
 
 // placedPermissionRe: the Go hook shim of PermissionRequest.
-var placedPermissionRe = regexp.MustCompile(`agora(\.exe)?["']? (cale|shim) claude permission`)
+var placedPermissionRe = regexp.MustCompile(`odea(\.exe)?["']? (cale|shim) claude permission`)
 
 // AnswerPermission: contract.AnswersPermission — the output of the
 // `PermissionRequest` hook (official Claude Code API): `allow` (this time), or
@@ -65,9 +65,9 @@ func (*Claude) AnswerPermission(allow bool, pattern string) []byte {
 	if !allow {
 		m := strings.TrimSpace(pattern)
 		if m == "" {
-			m = "denied by the human from Agora"
+			m = "denied by the human from Odea"
 		} else {
-			m = "denied by the human from Agora: " + m
+			m = "denied by the human from Odea: " + m
 		}
 		d = pyjson.O("behavior", "deny", "message", m)
 	}
@@ -75,10 +75,10 @@ func (*Claude) AnswerPermission(allow bool, pattern string) []byte {
 		pyjson.O("hookEventName", "PermissionRequest", "decision", d)), -1) + "\n")
 }
 
-// AnswerPermissionCondition: Agora's PermissionRequest hook is set.
+// AnswerPermissionCondition: Odea's PermissionRequest hook is set.
 func (c *Claude) AnswerPermissionCondition(*contract.LocalSession) string {
 	if !placedHook(c.root, "PermissionRequest", placedPermissionRe) {
-		return "Agora PermissionRequest hook missing from ~/.claude/settings.json (re-run agora install)"
+		return "Odea PermissionRequest hook missing from ~/.claude/settings.json (re-run odea install)"
 	}
 	return ""
 }
@@ -93,7 +93,7 @@ func requestID() string {
 }
 
 // textInput: the tool input as compact JSON (sorted keys, no HTML escaping),
-// as Agora will show it.
+// as Odea will show it.
 func textInput(v any) (string, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -163,12 +163,12 @@ func PermissionOutput(r contract.AnswersPermission, d contract.PermissionRequest
 // shimPermission: the PermissionRequest hook. Always exit code 0, nothing on
 // standard output without a human decision.
 func (c *Claude) shimPermission(data map[string]any, env map[string]string, svc contract.ShimService, output io.Writer) int {
-	if len(data) == 0 || env["AGORA_OFF"] == "1" {
+	if len(data) == 0 || env["ODEA_OFF"] == "1" {
 		return 0
 	}
 	key := strings.TrimSpace(chain(data["session_id"]))
 	if key == "" || svc.Unsubscribed(key) || nonInteractiveLaunch(env, c.machine) {
-		return 0 // a session Agora does not know: nothing to relay
+		return 0 // a session Odea does not know: nothing to relay
 	}
 	sp, ok := svc.(contract.PermissionService)
 	if !ok {

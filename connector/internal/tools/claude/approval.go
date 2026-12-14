@@ -325,7 +325,7 @@ func lossless(raw []byte) bool {
 
 // replace: write to a temporary file of the same directory, then rename.
 func replace(target string, contents []byte, mode fs.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".agora-*")
+	f, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".odea-*")
 	if err != nil {
 		return fmt.Errorf("temp file next to %s: %w", target, err)
 	}

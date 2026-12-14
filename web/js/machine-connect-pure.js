@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, machine-connect-pure.js:
+ * Odea v2 — the user's interface, machine-connect-pure.js:
  * what the gesture that connects a machine needs to know: whether a card offers
  * "Reconnect", which system the gesture is for, the file a Windows machine opens, which
  * machine just arrived.
@@ -46,8 +46,8 @@ export function windowsFile(machine, line) {
   if (!/^[a-z0-9][a-z0-9-]*$/i.test(name)) return null;
   if (!BATCH_SAFE.test(l) || /["%]/.test(l)) return null;
   return {
-    name: `agora-${name}.cmd`,
-    content: ['@echo off', 'title Agora',
+    name: `odea-${name}.cmd`,
+    content: ['@echo off', 'title Odea',
       `powershell -NoProfile -ExecutionPolicy Bypass -Command "${l}"`,
       'if errorlevel 1 pause', ''].join('\r\n'),
   };

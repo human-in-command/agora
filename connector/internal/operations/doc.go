@@ -1,4 +1,4 @@
-// Unified document and file operations: `agora doc` and `agora file`.
+// Unified document and file operations: `odea doc` and `odea file`.
 package operations
 
 import (
@@ -83,11 +83,11 @@ func (g *Operations) doc(a A, text *string) (Output, error) {
 		if len(rest) == 1 {
 			return g.docRead(target, rest[0])
 		}
-		return Output{}, usage("too many arguments for reading a document", "agora doc <thread> [<n>[.<block>]]")
+		return Output{}, usage("too many arguments for reading a document", "odea doc <thread> [<n>[.<block>]]")
 	}
 	act := docActionName(target)
 	if act == "" {
-		return Output{}, usage("unknown doc action "+target, "agora doc <thread> [<n>[.<block>]] | agora doc new|add|edit|reply|ready|attach|detach|archive|restore|pin|unpin …")
+		return Output{}, usage("unknown doc action "+target, "odea doc <thread> [<n>[.<block>]] | odea doc new|add|edit|reply|ready|attach|detach|archive|restore|pin|unpin …")
 	}
 	switch act {
 	case "new":
@@ -238,7 +238,7 @@ func (g *Operations) docRead(thread, rawTarget string) (Output, error) {
 			return Output{}, &local.LocalRefusal{
 				Code:     "not_found",
 				Why:      "block " + deckID + "." + blockRef + " not found in document #" + deckID,
-				WhatToDo: "read the whole document: agora doc " + thread + " " + deckID,
+				WhatToDo: "read the whole document: odea doc " + thread + " " + deckID,
 			}
 		}
 		lines := formatDocBlock(deckID, pos, b)
@@ -287,7 +287,7 @@ func (g *Operations) docRead(thread, rawTarget string) (Output, error) {
 			by = " by " + p
 		}
 		lines = append(lines, "archived"+by+" · "+HM(d.Get("archived_at"))+
-			" — read-only; to restore: agora doc restore "+thread+" "+s(d.Get("id")))
+			" — read-only; to restore: odea doc restore "+thread+" "+s(d.Get("id")))
 	}
 	if globals := remarkLines(d.Get("global_remarks")); len(globals) > 0 {
 		lines = append(append(lines, "", "document remarks:"), globals...)
@@ -368,11 +368,11 @@ func resolveSingleBlock(blocks []any, deckID string) (*pyjson.Object, string, er
 		foundPos = blockNumber(b, i)
 	}
 	if count == 0 {
-		return nil, "", usage("document #"+deckID+" has no editable block", "add a block first with agora doc add")
+		return nil, "", usage("document #"+deckID+" has no editable block", "add a block first with odea doc add")
 	}
 	if count > 1 {
 		return nil, "", usage(fmt.Sprintf("document #%s has %d blocks: specify %s.<block>", deckID, count, deckID),
-			"read the document first with agora doc <thread> "+deckID)
+			"read the document first with odea doc <thread> "+deckID)
 	}
 	return found, foundPos, nil
 }
@@ -493,14 +493,14 @@ func preReadDocFiles(a A) ([]preReadFile, error) {
 func (g *Operations) docNew(a A, rest []string, text *string) (Output, error) {
 	if len(rest) < 2 || !isPositiveInt(rest[0]) {
 		return Output{}, usage("doc new requires <thread> and \"<title>\"",
-			"agora doc new <thread> \"Title\" [--section \"T\"] [--title \"C\"] [--file F [--caption L]]... [--choices \"A|B*|C\"] [--each [--beside]] [--for agents] [--ready]")
+			"odea doc new <thread> \"Title\" [--section \"T\"] [--title \"C\"] [--file F [--caption L]]... [--choices \"A|B*|C\"] [--each [--beside]] [--for agents] [--ready]")
 	}
 	thread := rest[0]
 	title := strings.TrimSpace(strings.Join(rest[1:], " "))
 	if title == "" {
-		return Output{}, usage("doc new requires a non-empty title", "agora doc new "+thread+" \"Title\"")
+		return Output{}, usage("doc new requires a non-empty title", "odea doc new "+thread+" \"Title\"")
 	}
-	panel, err := readPanelDeposit(a, text, "agora doc new "+thread+" \"Title\"")
+	panel, err := readPanelDeposit(a, text, "odea doc new "+thread+" \"Title\"")
 	if err != nil {
 		return Output{}, err
 	}
@@ -516,7 +516,7 @@ func (g *Operations) docNew(a A, rest []string, text *string) (Output, error) {
 	deliver := a.b("ready") && audience != "agents"
 	if deliver && panel.empty() {
 		return Output{}, usage("--ready delivers the document: it has no panel yet",
-			"add its panels with agora doc add, then agora doc ready "+thread+" <n>")
+			"add its panels with odea doc add, then odea doc ready "+thread+" <n>")
 	}
 	if len(panel.files) > 0 && g.depositFile == nil {
 		return Output{}, &OperationError{"DepotIndisponible"}
@@ -562,16 +562,16 @@ func (g *Operations) docNew(a A, rest []string, text *string) (Output, error) {
 func (g *Operations) docAdd(a A, rest []string, text *string) (Output, error) {
 	if len(rest) != 2 || !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) {
 		return Output{}, usage("doc add requires <thread> <n>, and the text on standard input",
-			"agora doc add <thread> <n> [--section \"T\"] [--title \"C\"] [--file F [--caption L]]... [--choices \"A|B*|C\"] [--each] [--beside]")
+			"odea doc add <thread> <n> [--section \"T\"] [--title \"C\"] [--file F [--caption L]]... [--choices \"A|B*|C\"] [--each] [--beside]")
 	}
 	thread, docID := rest[0], rest[1]
-	panel, err := readPanelDeposit(a, text, "agora doc add "+thread+" "+docID)
+	panel, err := readPanelDeposit(a, text, "odea doc add "+thread+" "+docID)
 	if err != nil {
 		return Output{}, err
 	}
 	if panel.empty() {
 		return Output{}, usage("doc add requires text on standard input, --file, or --section",
-			"agora doc add "+thread+" "+docID+" --file a.png --caption \"…\"")
+			"odea doc add "+thread+" "+docID+" --file a.png --caption \"…\"")
 	}
 	if len(panel.files) > 0 && g.depositFile == nil {
 		return Output{}, &OperationError{"DepotIndisponible"}
@@ -618,7 +618,7 @@ func (g *Operations) resolveBlockForEdit(thread, deckID, blockRef string) (block
 			return "", "", 0, "", &local.LocalRefusal{
 				Code:     "not_found",
 				Why:      "block " + deckID + "." + blockRef + " not found in document #" + deckID,
-				WhatToDo: "read the document first: agora doc " + thread + " " + deckID,
+				WhatToDo: "read the document first: odea doc " + thread + " " + deckID,
 			}
 		}
 	}
@@ -661,7 +661,7 @@ func firstTwoDiffLines(current, proposed string) []string {
 func (g *Operations) docEdit(a A, rest []string, text *string) (Output, error) {
 	if len(rest) < 2 || !isPositiveInt(rest[0]) {
 		return Output{}, usage("doc edit requires <thread> <n>[.<block>]",
-			"agora doc edit <thread> <n>[.<block>] [--caption L] [--file F] [--choices \"A|B*\"|none] [--beside|--below] [--force] <<'EOF' … EOF")
+			"odea doc edit <thread> <n>[.<block>] [--caption L] [--file F] [--choices \"A|B*\"|none] [--beside|--below] [--force] <<'EOF' … EOF")
 	}
 	thread := rest[0]
 	deckID, blockRef, err := parseDocTarget(rest[1])
@@ -683,17 +683,17 @@ func (g *Operations) docEdit(a A, rest []string, text *string) (Output, error) {
 	beside, below := a.b("beside"), a.b("below")
 	if a.s("title") != "" {
 		return Output{}, usage("--title goes with doc add: once there, the title is the first line of the panel's text",
-			"agora doc edit "+thread+" "+rest[1]+" <<'EOF' … EOF, the text starting with ## <title>")
+			"odea doc edit "+thread+" "+rest[1]+" <<'EOF' … EOF, the text starting with ## <title>")
 	}
 	if beside && below {
 		return Output{}, usage("--beside and --below are opposites", "keep the one you want")
 	}
 	if !hasText && !hasCaption && !hasFile && !hasChoices && !beside && !below {
 		return Output{}, usage("doc edit requires new text on standard input, --caption, --file, --choices, --beside or --below",
-			"agora doc edit "+thread+" "+rest[1]+" <<'EOF' … EOF")
+			"odea doc edit "+thread+" "+rest[1]+" <<'EOF' … EOF")
 	}
 	if len(files) > 1 {
-		return Output{}, usage("doc edit accepts at most one --file", "agora doc edit "+thread+" "+rest[1]+" --file <path>")
+		return Output{}, usage("doc edit accepts at most one --file", "odea doc edit "+thread+" "+rest[1]+" --file <path>")
 	}
 
 	var uploadedAttachmentID any
@@ -769,7 +769,7 @@ func (g *Operations) docEdit(a A, rest []string, text *string) (Output, error) {
 				return Output{}, &local.LocalRefusal{
 					Code:     "stale_version",
 					Why:      why,
-					WhatToDo: "nothing was saved; re-read with agora doc " + thread + " " + deckID + ", or retry with --force",
+					WhatToDo: "nothing was saved; re-read with odea doc " + thread + " " + deckID + ", or retry with --force",
 				}
 			}
 		}
@@ -801,7 +801,7 @@ func (g *Operations) docEdit(a A, rest []string, text *string) (Output, error) {
 func (g *Operations) docReply(a A, rest []string, text *string) (Output, error) {
 	if len(rest) < 2 || !isPositiveInt(rest[0]) {
 		return Output{}, usage("doc reply requires <thread> <n>[.<block>] [\"text\"]",
-			"agora doc reply <thread> <n>.<block> \"Done\"")
+			"odea doc reply <thread> <n>.<block> \"Done\"")
 	}
 	thread := rest[0]
 	deckID, blockRef, err := parseDocTarget(rest[1])
@@ -814,7 +814,7 @@ func (g *Operations) docReply(a A, rest []string, text *string) (Output, error) 
 	}
 	if replyText == "" {
 		return Output{}, usage("doc reply requires text (argument or standard input)",
-			"agora doc reply "+thread+" "+rest[1]+" \"Done\"")
+			"odea doc reply "+thread+" "+rest[1]+" \"Done\"")
 	}
 
 	d, _, err := g.get("/api/v3/threads/" + thread + "/decks/" + deckID)
@@ -836,7 +836,7 @@ func (g *Operations) docReply(a A, rest []string, text *string) (Output, error) 
 			return Output{}, &local.LocalRefusal{
 				Code:     "not_found",
 				Why:      "block " + deckID + "." + blockRef + " not found in document #" + deckID,
-				WhatToDo: "read the document first: agora doc " + thread + " " + deckID,
+				WhatToDo: "read the document first: odea doc " + thread + " " + deckID,
 			}
 		}
 	}
@@ -871,7 +871,7 @@ func (g *Operations) docReply(a A, rest []string, text *string) (Output, error) 
 func (g *Operations) docReady(a A, rest []string) (Output, error) {
 	if len(rest) != 2 || !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) {
 		return Output{}, usage("doc ready requires <thread> <n>",
-			"agora doc ready <thread> <n> [--withdraw]")
+			"odea doc ready <thread> <n> [--withdraw]")
 	}
 	thread, docID := rest[0], rest[1]
 	body := pyjson.O("withdraw", a.b("withdraw"))
@@ -918,20 +918,20 @@ func (g *Operations) docAttach(a A, rest []string) (Output, error) {
 	case 2:
 		if !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) {
 			return Output{}, usage("doc attach requires <target-thread> <doc>",
-				"agora doc attach <target-thread> <doc> [--readonly] [--confirm] [--for human]")
+				"odea doc attach <target-thread> <doc> [--readonly] [--confirm] [--for human]")
 		}
 		pathThread, docID, targetThread = rest[0], rest[1], rest[0]
 	case 3:
 		if !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) || !isPositiveInt(rest[2]) {
 			return Output{}, usage("doc attach requires <source-thread> <doc> <target-thread>",
-				"agora doc attach <target-thread> <doc> [--readonly] [--confirm] [--for human]")
+				"odea doc attach <target-thread> <doc> [--readonly] [--confirm] [--for human]")
 		}
 		pathThread, docID, targetThread = rest[0], rest[1], rest[2]
 		tid, _ := strconv.ParseInt(targetThread, 10, 64)
 		body.Set("target_thread_id", tid)
 	default:
 		return Output{}, usage("doc attach requires <target-thread> <doc>",
-			"agora doc attach <target-thread> <doc> [--readonly] [--confirm] [--for human]")
+			"odea doc attach <target-thread> <doc> [--readonly] [--confirm] [--for human]")
 	}
 	if a.b("readonly") {
 		body.Set("readonly", true)
@@ -942,7 +942,7 @@ func (g *Operations) docAttach(a A, rest []string) (Output, error) {
 	if audience := strings.TrimSpace(a.s("for")); audience != "" {
 		if audience != "human" {
 			return Output{}, usage("doc attach only supports --for human (got --for "+audience+")",
-				"agora doc attach <target-thread> <doc> [--readonly] [--confirm | --for human]")
+				"odea doc attach <target-thread> <doc> [--readonly] [--confirm | --for human]")
 		}
 		body.Set("audience", "human")
 	}
@@ -976,20 +976,20 @@ func (g *Operations) docDetach(a A, rest []string) (Output, error) {
 	case 2:
 		if !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) {
 			return Output{}, usage("doc detach requires <thread> <doc>",
-				"agora doc detach <thread> <doc>")
+				"odea doc detach <thread> <doc>")
 		}
 		pathThread, docID, targetThread = rest[0], rest[1], rest[0]
 	case 3:
 		if !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) || !isPositiveInt(rest[2]) {
 			return Output{}, usage("doc detach requires <origin-thread> <doc> <target-thread>",
-				"agora doc detach <thread> <doc>")
+				"odea doc detach <thread> <doc>")
 		}
 		pathThread, docID, targetThread = rest[0], rest[1], rest[2]
 		tid, _ := strconv.ParseInt(targetThread, 10, 64)
 		body = pyjson.O("target_thread_id", tid)
 	default:
 		return Output{}, usage("doc detach requires <thread> <doc>",
-			"agora doc detach <thread> <doc>")
+			"odea doc detach <thread> <doc>")
 	}
 	r, raw, err := g.sending("POST", "/api/v3/threads/"+pathThread+"/decks/"+docID+"/detach", body)
 	if err != nil {
@@ -1010,7 +1010,7 @@ func (g *Operations) docDetach(a A, rest []string) (Output, error) {
 func (g *Operations) docStateAction(act string, rest []string) (Output, error) {
 	if len(rest) != 2 || !isPositiveInt(rest[0]) {
 		return Output{}, usage("doc "+act+" requires <thread> <n>[.<block>]",
-			"agora doc "+act+" <thread> <n>")
+			"odea doc "+act+" <thread> <n>")
 	}
 	thread := rest[0]
 	deckID, blockRef, err := parseDocTarget(rest[1])
@@ -1020,7 +1020,7 @@ func (g *Operations) docStateAction(act string, rest []string) (Output, error) {
 	if blockRef != "" {
 		if act != "archive" && act != "restore" {
 			return Output{}, usage(act+" applies to a whole document, not a single block",
-				"agora doc "+act+" "+thread+" "+deckID)
+				"odea doc "+act+" "+thread+" "+deckID)
 		}
 		blockID, pos, ver, _, err := g.resolveBlockForEdit(thread, deckID, blockRef)
 		if err != nil {
@@ -1057,14 +1057,14 @@ func (g *Operations) docStateAction(act string, rest []string) (Output, error) {
 	return Output{Text: "ok doc #" + deckID + " " + done + " · thread " + thread, Raw: raw}, nil
 }
 
-// -- file command (`agora file` / `agora fichier`) --
+// -- file command (`odea file` / `agora fichier`) --
 
 func (g *Operations) fileCmd(a A, _ *string) (Output, error) {
 	target := a.s("target")
 	rest := stringArgs(a)
 	if isPositiveInt(target) {
 		if len(rest) != 1 || !isPositiveInt(rest[0]) {
-			return Output{}, usage("file download requires <thread> <n>", "agora file <thread> <n> [--to <path>]")
+			return Output{}, usage("file download requires <thread> <n>", "odea file <thread> <n> [--to <path>]")
 		}
 		dlArgs := A{
 			"thread": target,
@@ -1081,10 +1081,10 @@ func (g *Operations) fileCmd(a A, _ *string) (Output, error) {
 	case "restore", "restaurer":
 		act = "restore"
 	default:
-		return Output{}, usage("unknown file action "+target, "agora file <thread> <n> [--to <path>] | agora file archive|restore <thread> <n>")
+		return Output{}, usage("unknown file action "+target, "odea file <thread> <n> [--to <path>] | odea file archive|restore <thread> <n>")
 	}
 	if len(rest) != 2 || !isPositiveInt(rest[0]) || !isPositiveInt(rest[1]) {
-		return Output{}, usage("file "+act+" requires <thread> <n>", "agora file "+act+" <thread> <n>")
+		return Output{}, usage("file "+act+" requires <thread> <n>", "odea file "+act+" <thread> <n>")
 	}
 	r, raw, err := g.sending("POST", "/api/v3/threads/"+rest[0]+"/attachments/"+rest[1]+"/"+act, nil)
 	if err != nil {

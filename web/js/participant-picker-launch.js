@@ -1,5 +1,5 @@
 /*
- * Agora v2 — participant-picker-launch.js: the configurator of one launch in
+ * Odea v2 — participant-picker-launch.js: the configurator of one launch in
  * the participant picker modal (see participant-picker.js).
  *
  * Owns the "Spawn an agent" tab: project then machine choice, tool cards,

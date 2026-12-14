@@ -16,11 +16,11 @@ package update
 // (etat/maj.json), if the holder started BEFORE the replacement. Older: it
 // asks it to stop through its socket if it knows how ("arreter" signal, from
 // this version on), otherwise it terminates THAT process, on condition that
-// its executable is an agora from ~/.agora/bin. Same version, newer, or
+// its executable is an agora from ~/.odea/bin. Same version, newer, or
 // unknown: the refusal as before.
 //
 // This file is the decision, pure; the operations (reading the lock, opening
-// the process, terminating it) live in cmd/agora (relais_windows.go).
+// the process, terminating it) live in cmd/odea (relais_windows.go).
 //
 // What happened next (observed on a Windows machine, 0.1.36 → 0.1.39): the
 // "connector" field of the ping is the version of the local socket ("1",
@@ -80,8 +80,8 @@ func Older(a, b string) bool {
 	return ok && r < 0
 }
 
-// AgoraImage: is `chemin` (the executable of a process) an agora binary
-// placed in the `bin` folder (agora, agora.exe, or what the update keeps of
+// AgoraImage: is `chemin` (the executable of a process) an odea binary
+// placed in the `bin` folder (agora, odea.exe, or what the update keeps of
 // it: .precedent, .ancien-*)? Case-insensitive, `/` and `\` treated alike
 // (Windows). Nothing else is ever terminated.
 func AgoraImage(path, bin string) bool {
@@ -95,7 +95,7 @@ func AgoraImage(path, bin string) bool {
 		return false
 	}
 	name := p[i+1:]
-	for _, base := range []string{"agora.exe", "agora"} {
+	for _, base := range []string{"odea.exe", "odea"} {
 		if name == base || strings.HasPrefix(name, base+".precedent") || strings.HasPrefix(name, base+".ancien-") {
 			return true
 		}
@@ -199,7 +199,7 @@ func DecideHandover(v string, d Holder, e State) Decision {
 		return Decision{RequestShutdown, vd, "older version (" + vd + "), supports graceful shutdown"}
 	}
 	if !d.ImageInBin {
-		return Decision{Refuse, vd, fmt.Sprintf("older version (%s), but pid %d binary is not an agora from ~/.agora/bin: never terminated", vd, d.PID)}
+		return Decision{Refuse, vd, fmt.Sprintf("older version (%s), but pid %d binary is not an odea from ~/.odea/bin: never terminated", vd, d.PID)}
 	}
 	if d.RequestMade {
 		return Decision{Finish, vd, "older version (" + vd + "), shutdown request had no effect"}
@@ -263,7 +263,7 @@ const (
 	handoverStep = 250 * time.Millisecond
 )
 
-// HandoverActions: what HandOver does on the machine (cmd/agora, Windows).
+// HandoverActions: what HandOver does on the machine (cmd/odea, Windows).
 type HandoverActions interface {
 	// TakeLock: a non-blocking try; true if the lock is taken.
 	TakeLock() bool

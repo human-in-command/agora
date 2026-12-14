@@ -17,11 +17,11 @@ test('unreadable response: returns false so nothing is hidden', () => {
 });
 test('without-machine CSS keeps the Network and Machines tabs visible and hides machine-only tabs', () => {
   const css = readFileSync(
-    fileURLToPath(new URL('../../web/agora.css', import.meta.url)),
+    fileURLToPath(new URL('../../web/odea.css', import.meta.url)),
     'utf8',
   );
   const blockMatch = css.match(/#app\.without-machine\s+\.top\s+\.nav\s+\.tab:is\(([^)]+)\)/);
-  assert.ok(blockMatch, 'expected #app.without-machine nav tab selector in agora.css');
+  assert.ok(blockMatch, 'expected #app.without-machine nav tab selector in odea.css');
   assert.doesNotMatch(blockMatch[1], /data-view="reseau"/);
   assert.match(blockMatch[1], /data-view="consommation"/);
   assert.match(blockMatch[1], /data-view="sessions"/);

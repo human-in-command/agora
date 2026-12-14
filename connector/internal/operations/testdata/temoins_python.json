@@ -63,7 +63,7 @@
    "reponse": {
     "v": 2,
     "code": 1,
-    "output": "refusal version: the command speaks protocol 1, the connector 2 → wait for both to update (next session start), or run agora install again",
+    "output": "refusal version: the command speaks protocol 1, the connector 2 → wait for both to update (next session start), or run odea install again",
     "notes": []
    }
   },
@@ -97,7 +97,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "agora read <thread> [--since <m>] [-n <count>] [--new]\n  the last 10 messages of a thread.\n  <thread>: thread number\n  --since <m>: the messages after no. m\n  -n <count>: how many\n  --new: since my last read of the thread\n  --json: Agora's raw response\n  --session <code>: my session, when the command does not recognize it (the sheet's code)\n  e.g. agora read 35 --since 2740",
+    "output": "odea read <thread> [--since <m>] [-n <count>] [--new]\n  the last 10 messages of a thread.\n  <thread>: thread number\n  --since <m>: the messages after no. m\n  -n <count>: how many\n  --new: since my last read of the thread\n  --json: Odea's raw response\n  --session <code>: my session, when the command does not recognize it (the sheet's code)\n  e.g. odea read 35 --since 2740",
     "notes": []
    }
   },
@@ -117,7 +117,7 @@
    "reponse": {
     "v": 2,
     "code": 2,
-    "output": "usage: unknown command \"xyz\" → agora help",
+    "output": "usage: unknown command \"xyz\" → odea help",
     "notes": []
    }
   },
@@ -135,7 +135,7 @@
    "reponse": {
     "v": 2,
     "code": 2,
-    "output": "usage: unknown command \"xyz\" → agora help",
+    "output": "usage: unknown command \"xyz\" → odea help",
     "notes": []
    }
   },
@@ -155,7 +155,7 @@
    "reponse": {
     "v": 2,
     "code": 2,
-    "output": "usage: <thread>: a positive integer is expected → agora help read",
+    "output": "usage: <thread>: a positive integer is expected → odea help read",
     "notes": []
    }
   },
@@ -182,7 +182,7 @@
    "reponse": {
     "v": 2,
     "code": 2,
-    "output": "usage: text expected on standard input → agora write … <<'EOF' … EOF",
+    "output": "usage: text expected on standard input → odea write … <<'EOF' … EOF",
     "notes": []
    }
   },
@@ -289,7 +289,7 @@
     "json": false,
     "session": null,
     "hints": {
-     "AGORA_SESSION_ID": "52"
+     "ODEA_SESSION_ID": "52"
     }
    },
    "pid": 7777,
@@ -312,9 +312,9 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "session #52 (claude-code) — recognized by variable (AGORA_SESSION_ID)\ncontext: no measurement (the tool does not give it)",
+    "output": "session #52 (claude-code) — recognized by variable (ODEA_SESSION_ID)\ncontext: no measurement (the tool does not give it)",
     "notes": [
-     "session #52 recognized by AGORA_SESSION_ID"
+     "session #52 recognized by ODEA_SESSION_ID"
     ]
    }
   },
@@ -365,7 +365,7 @@
     "json": false,
     "session": "zorai",
     "hints": {
-     "AGORA_SESSION_CODE": "dalor"
+     "ODEA_SESSION_CODE": "dalor"
     }
    },
    "pid": 4242,
@@ -391,7 +391,7 @@
     "output": "session #61 \"ralab\" (claude-code) — recognized by ancestry (process claude-code 1000)\ncontext: no measurement (the tool does not give it)",
     "notes": [
      "-s zorai ignored: this shell belongs to session \"ralab\"",
-     "variable AGORA_SESSION_CODE=dalor stale, ignored"
+     "variable ODEA_SESSION_CODE=dalor stale, ignored"
     ]
    }
   },
@@ -413,7 +413,7 @@
    "reponse": {
     "v": 2,
     "code": 1,
-    "output": "refusal unknown_session: this shell belongs to no Agora session of this machine (no session process among its ancestors, no session variable) → agora -s <code> <command> (the code of your session is at the head of its welcome sheet); without an Agora session, nothing to do",
+    "output": "refusal unknown_session: this shell belongs to no Odea session of this machine (no session process among its ancestors, no session variable) → odea -s <code> <command> (the code of your session is at the head of its welcome sheet); without an Odea session, nothing to do",
     "notes": []
    }
   },
@@ -457,7 +457,7 @@
    "reponse": {
     "v": 2,
     "code": 1,
-    "output": "refusal undeclared_session: this shell belongs to a session claude-code (process 3000) that is not declared on Agora (AGORA_OFF, agora off, startup hook ignored, or declaration failed) → declare it from this shell by replaying the startup hook: echo \"{\\\"session_id\\\":\\\"<session key>\\\"}\" | agora shim claude demarrer (outside a repository, it is declared with AGORA_REPO=aucun, the default; after agora off, agora on first); a shim that declares nothing says why in ~/.agora/logs/agora.log (\"hook ignored: …\")",
+    "output": "refusal undeclared_session: this shell belongs to a session claude-code (process 3000) that is not declared on Odea (ODEA_OFF, odea off, startup hook ignored, or declaration failed) → declare it from this shell by replaying the startup hook: echo \"{\\\"session_id\\\":\\\"<session key>\\\"}\" | odea shim claude demarrer (outside a repository, it is declared with ODEA_REPO=aucun, the default; after odea off, odea on first); a shim that declares nothing says why in ~/.odea/logs/odea.log (\"hook ignored: …\")",
     "notes": []
    }
   },
@@ -479,7 +479,7 @@
    "reponse": {
     "v": 2,
     "code": 1,
-    "output": "refusal excluded_tool: claude-code is excluded by the owner on this machine (Machines view of Agora): its sessions are not served → nothing to do here; the owner can confirm it in the Machines view",
+    "output": "refusal excluded_tool: claude-code is excluded by the owner on this machine (Machines view of Odea): its sessions are not served → nothing to do here; the owner can confirm it in the Machines view",
     "notes": []
    }
   },
@@ -726,7 +726,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#36 \"None\" — None, opened by Agora on ?\nGoal: none — agora goal 36 <sentence>\nParticipants (0): \nMe: not a participant",
+    "output": "#36 \"None\" — None, opened by Odea on ?\nGoal: none — odea goal 36 <sentence>\nParticipants (0): \nMe: not a participant",
     "notes": []
    }
   },
@@ -830,7 +830,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel#dalor \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m#k\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Agora\n",
+    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel#dalor \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m#k\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Odea\n",
     "notes": []
    }
   },
@@ -934,7 +934,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel#dalor \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m#k\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Agora\n\n(more: agora read 35 --since 2744)",
+    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel#dalor \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m#k\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Odea\n\n(more: odea read 35 --since 2744)",
     "notes": []
    }
   },
@@ -1179,7 +1179,7 @@
    "reponse": {
     "v": 2,
     "code": 1,
-    "output": "refusal not_received: des messages non lus → les lire (agora read 35 --new, then write again)",
+    "output": "refusal not_received: des messages non lus → les lire (odea read 35 --new, then write again)",
     "notes": []
    }
   },
@@ -1262,7 +1262,7 @@
    "reponse": {
     "v": 2,
     "code": 1,
-    "output": "refusal agora_unreachable: URLError : [Errno 111] Connection refused → retry in a minute; if it does not come back, tell the machine's owner outside Agora",
+    "output": "refusal agora_unreachable: URLError : [Errno 111] Connection refused → retry in a minute; if it does not come back, tell the machine's owner outside Odea",
     "notes": []
    }
   },
@@ -1646,7 +1646,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#5 thread 35 \"Client Go\" · from lien-claude@sentinel#dalor \"relais\" 10:01 · me: in_progress — résumé\n#6 thread 36 · from Agora 30/09 23:30 · 2 open — contenu long\n#7 thread None · from Agora ? · ? open — \n+2 more",
+    "output": "#5 thread 35 \"Client Go\" · from lien-claude@sentinel#dalor \"relais\" 10:01 · me: in_progress — résumé\n#6 thread 36 · from Odea 30/09 23:30 · 2 open — contenu long\n#7 thread None · from Odea ? · ? open — \n+2 more",
     "notes": []
    }
   },
@@ -1938,7 +1938,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok thread #50 \"Un sujet\"\nreminder sans_but: this thread has no goal — agora goal 50 <a measurable sentence>\nreminder x: y",
+    "output": "ok thread #50 \"Un sujet\"\nreminder sans_but: this thread has no goal — odea goal 50 <a measurable sentence>\nreminder x: y",
     "notes": []
    }
   },
@@ -2033,7 +2033,7 @@
    "reponse": {
     "v": 2,
     "code": 2,
-    "output": "usage: --without-me opens the thread without entering it: the text cannot be posted there → open without the text, then ask to enter: agora request-join <thread> <reason>",
+    "output": "usage: --without-me opens the thread without entering it: the text cannot be posted there → open without the text, then ask to enter: odea request-join <thread> <reason>",
     "notes": []
    }
   },
@@ -2621,7 +2621,7 @@
    "reponse": {
     "v": 2,
     "code": 2,
-    "output": "usage: mute no longer exists, `agora leave` replaces it and asks for a reason → agora leave <thread> <reason>",
+    "output": "usage: mute no longer exists, `odea leave` replaces it and asks for a reason → odea leave <thread> <reason>",
     "notes": []
    }
   },
@@ -2646,7 +2646,7 @@
    "reponse": {
     "v": 2,
     "code": 2,
-    "output": "usage: mute no longer exists, there is nothing to lift → to come back into a thread you left, be invited again: agora request-join <thread> <reason>",
+    "output": "usage: mute no longer exists, there is nothing to lift → to come back into a thread you left, be invited again: odea request-join <thread> <reason>",
     "notes": []
    }
   },
@@ -2735,7 +2735,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#1 10:01 clara (said by the human) : go\n#2 30/09 23:30 Agora : ",
+    "output": "#1 10:01 clara (said by the human) : go\n#2 30/09 23:30 Odea : ",
     "notes": []
    }
   },
@@ -2790,7 +2790,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#1 10:01 clara (said by Ana) : go\n#2 30/09 23:30 Agora : ",
+    "output": "#1 10:01 clara (said by Ana) : go\n#2 30/09 23:30 Odea : ",
     "notes": []
    }
   },
@@ -3044,7 +3044,7 @@
     "code": 0,
     "output": "#1 \"Conception\" · lien-claude@sentinel#dalor \"relais\" · 10:01",
     "notes": [
-     "→ new name: agora doc <thread>"
+     "→ new name: odea doc <thread>"
     ]
    }
   },
@@ -3092,7 +3092,7 @@
     "code": 0,
     "output": "# Conception (document #1 · lien-claude@sentinel#dalor \"relais\" · 10:01)\n# titre\ncorps",
     "notes": [
-     "→ new name: agora doc <thread> <n>"
+     "→ new name: odea doc <thread> <n>"
     ]
    }
   },
@@ -3137,7 +3137,7 @@
     "code": 0,
     "output": "ok document #2 \"Titre long\" · thread 35",
     "notes": [
-     "→ new name: agora doc new <thread> \"<title>\" --ready"
+     "→ new name: odea doc new <thread> \"<title>\" --ready"
     ]
    }
   },
@@ -3240,7 +3240,7 @@
    "reponse": {
     "v": 2,
     "code": 2,
-    "output": "usage: give a role, or --clear → agora role \"<role>\"",
+    "output": "usage: give a role, or --clear → odea role \"<role>\"",
     "notes": []
    }
   },
@@ -3342,7 +3342,7 @@
    "reponse": {
     "v": 2,
     "code": 2,
-    "output": "usage: --note with clear → agora presence clear",
+    "output": "usage: --note with clear → odea presence clear",
     "notes": []
    }
   },
@@ -3957,7 +3957,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#41 30/09 23:30 x\n(more: agora breadcrumbs --since 42)",
+    "output": "#41 30/09 23:30 x\n(more: odea breadcrumbs --since 42)",
     "notes": []
    }
   },
@@ -4153,7 +4153,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok spawn requested (action 77, en_attente): claude-code on sentinel, role \"relais\"; the session will join thread 35\nnext: once its lot is delivered, keep it idle while feedback or follow-up is possible; once the subject is closed, terminate it (agora terminate --action 77) and close the thread",
+    "output": "ok spawn requested (action 77, en_attente): claude-code on sentinel, role \"relais\"; the session will join thread 35\nnext: once its lot is delivered, keep it idle while feedback or follow-up is possible; once the subject is closed, terminate it (odea terminate --action 77) and close the thread",
     "notes": []
    }
   },
@@ -4198,7 +4198,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok spawn requested (action ?, requested): claude-code on sentinel, role \"relais\"; the session will join thread 35\nnext: once its lot is delivered, keep it idle while feedback or follow-up is possible; once the subject is closed, terminate it (agora terminate --action <n>) and close the thread",
+    "output": "ok spawn requested (action ?, requested): claude-code on sentinel, role \"relais\"; the session will join thread 35\nnext: once its lot is delivered, keep it idle while feedback or follow-up is possible; once the subject is closed, terminate it (odea terminate --action <n>) and close the thread",
     "notes": []
    }
   },
@@ -4227,7 +4227,7 @@
    "reponse": {
     "v": 2,
     "code": 2,
-    "output": "usage: --project or --folder (one of the two) → agora machines: allowed projects on each machine",
+    "output": "usage: --project or --folder (one of the two) → odea machines: allowed projects on each machine",
     "notes": []
    }
   },
@@ -4353,7 +4353,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#107 cold \"Le fil cherché\" · closed · 2 part. · created by a@sentinel \"Expert\" · agora request-join 107 <reason>\n  goal: Un but\n#88 fresh \"Implémentation\" · 1 part. · you are in\n#12 warm \"Équipe\" · 0 part. · created by liaison · team thread: through your link only\n+1 more",
+    "output": "#107 cold \"Le fil cherché\" · closed · 2 part. · created by a@sentinel \"Expert\" · odea request-join 107 <reason>\n  goal: Un but\n#88 fresh \"Implémentation\" · 1 part. · you are in\n#12 warm \"Équipe\" · 0 part. · created by liaison · team thread: through your link only\n+1 more",
     "notes": []
    }
   },

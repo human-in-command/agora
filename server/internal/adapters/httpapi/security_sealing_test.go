@@ -76,31 +76,31 @@ func TestStaticCSPHeaders(t *testing.T) {
 }
 
 func TestReadInterfaceCookie_RejectsLANCookieFromPublicIP(t *testing.T) {
-	// LAN client with non-Secure agora_interface cookie is accepted.
+	// LAN client with non-Secure odea_interface cookie is accepted.
 	lanReq := httptest.NewRequest(http.MethodGet, "/api/v3/ui/session", nil)
 	lanReq.RemoteAddr = "192.168.1.42:54321"
-	lanReq.AddCookie(&http.Cookie{Name: "agora_interface", Value: "lan-tok"})
+	lanReq.AddCookie(&http.Cookie{Name: "odea_interface", Value: "lan-tok"})
 	if got := readInterfaceCookie(lanReq); got != "lan-tok" {
-		t.Fatalf("LAN agora_interface = %q, want lan-tok", got)
+		t.Fatalf("LAN odea_interface = %q, want lan-tok", got)
 	}
 
-	// Public client (direct or via loopback reverse proxy X-Forwarded-For) MUST NOT accept agora_interface.
+	// Public client (direct or via loopback reverse proxy X-Forwarded-For) MUST NOT accept odea_interface.
 	pubReq := httptest.NewRequest(http.MethodGet, "/api/v3/ui/session", nil)
 	pubReq.RemoteAddr = "127.0.0.1:54321"
 	pubReq.Header.Set("X-Forwarded-For", "203.0.113.42")
-	pubReq.AddCookie(&http.Cookie{Name: "agora_interface", Value: "stolen-lan-tok"})
+	pubReq.AddCookie(&http.Cookie{Name: "odea_interface", Value: "stolen-lan-tok"})
 	if got := readInterfaceCookie(pubReq); got != "" {
-		t.Fatalf("public IP accepted non-Secure agora_interface cookie: got %q, want empty", got)
+		t.Fatalf("public IP accepted non-Secure odea_interface cookie: got %q, want empty", got)
 	}
 
-	// Public client WITH __Host-agora_interface IS accepted.
+	// Public client WITH __Host-odea_interface IS accepted.
 	pubHostReq := httptest.NewRequest(http.MethodGet, "/api/v3/ui/session", nil)
 	pubHostReq.RemoteAddr = "127.0.0.1:54321"
 	pubHostReq.Header.Set("X-Forwarded-For", "203.0.113.42")
-	pubHostReq.AddCookie(&http.Cookie{Name: "__Host-agora_interface", Value: "secure-host-tok"})
-	pubHostReq.AddCookie(&http.Cookie{Name: "agora_interface", Value: "stolen-lan-tok"})
+	pubHostReq.AddCookie(&http.Cookie{Name: "__Host-odea_interface", Value: "secure-host-tok"})
+	pubHostReq.AddCookie(&http.Cookie{Name: "odea_interface", Value: "stolen-lan-tok"})
 	if got := readInterfaceCookie(pubHostReq); got != "secure-host-tok" {
-		t.Fatalf("public IP __Host-agora_interface = %q, want secure-host-tok", got)
+		t.Fatalf("public IP __Host-odea_interface = %q, want secure-host-tok", got)
 	}
 }
 
@@ -201,7 +201,7 @@ func TestSecuritySealing_PG17(t *testing.T) {
 	}
 	var cookieA *http.Cookie
 	for _, c := range setupResp.Cookies() {
-		if c.Name == "agora_interface" || c.Name == "__Host-agora_interface" {
+		if c.Name == "odea_interface" || c.Name == "__Host-odea_interface" {
 			cookieA = c
 		}
 	}
@@ -238,7 +238,7 @@ func TestSecuritySealing_PG17(t *testing.T) {
 	`, app.SHA256Hex(rawCookieB), userBID, now, now.Add(24*time.Hour)); err != nil {
 		t.Fatalf("insert ui_session B: %v", err)
 	}
-	cookieB := &http.Cookie{Name: "agora_interface", Value: rawCookieB}
+	cookieB := &http.Cookie{Name: "odea_interface", Value: rawCookieB}
 
 	var teamID int64
 	if err := pool.QueryRow(ctx, `
@@ -284,40 +284,40 @@ func TestSecuritySealing_PG17(t *testing.T) {
 		}
 	})
 
-	// --- 2. P1-02: Public IP rejects non-Secure agora_interface cookie on UI endpoints ---
+	// --- 2. P1-02: Public IP rejects non-Secure odea_interface cookie on UI endpoints ---
 	t.Run("P1-02_PublicIPRejectsLANCookie", func(t *testing.T) {
-		// Direct LAN request with agora_interface works.
+		// Direct LAN request with odea_interface works.
 		lanResp, lanBody, _ := doJSON(http.MethodGet, "/api/v3/ui/session", nil, map[string]string{"X-Agora-Interface": "1"}, []*http.Cookie{cookieB})
 		if lanResp.StatusCode != http.StatusOK || lanBody["authenticated"] != true {
-			t.Fatalf("LAN /ui/session with agora_interface failed: status=%d body=%v", lanResp.StatusCode, lanBody)
+			t.Fatalf("LAN /ui/session with odea_interface failed: status=%d body=%v", lanResp.StatusCode, lanBody)
 		}
 
-		// Public IP (via X-Forwarded-For from loopback test server) with agora_interface MUST be unauthenticated.
+		// Public IP (via X-Forwarded-For from loopback test server) with odea_interface MUST be unauthenticated.
 		pubResp, pubBody, _ := doJSON(http.MethodGet, "/api/v3/ui/session", nil, map[string]string{
 			"X-Agora-Interface": "1",
 			"X-Forwarded-For":   "203.0.113.99",
 		}, []*http.Cookie{cookieB})
 		if pubResp.StatusCode != http.StatusOK || pubBody["authenticated"] != false {
-			t.Fatalf("public IP /ui/session accepted agora_interface cookie: status=%d body=%v", pubResp.StatusCode, pubBody)
+			t.Fatalf("public IP /ui/session accepted odea_interface cookie: status=%d body=%v", pubResp.StatusCode, pubBody)
 		}
 
-		// Public IP with agora_interface hitting protected /ui/for-you MUST get 401.
+		// Public IP with odea_interface hitting protected /ui/for-you MUST get 401.
 		forYouPub, _, _ := doJSON(http.MethodGet, "/api/v3/ui/for-you", nil, map[string]string{
 			"X-Agora-Interface": "1",
 			"X-Forwarded-For":   "203.0.113.99",
 		}, []*http.Cookie{cookieB})
 		if forYouPub.StatusCode != http.StatusUnauthorized {
-			t.Fatalf("public IP /ui/for-you with agora_interface status=%d, want 401", forYouPub.StatusCode)
+			t.Fatalf("public IP /ui/for-you with odea_interface status=%d, want 401", forYouPub.StatusCode)
 		}
 
-		// Public IP with __Host-agora_interface IS accepted.
-		hostCookieB := &http.Cookie{Name: "__Host-agora_interface", Value: rawCookieB}
+		// Public IP with __Host-odea_interface IS accepted.
+		hostCookieB := &http.Cookie{Name: "__Host-odea_interface", Value: rawCookieB}
 		pubHostResp, pubHostBody, _ := doJSON(http.MethodGet, "/api/v3/ui/session", nil, map[string]string{
 			"X-Agora-Interface": "1",
 			"X-Forwarded-For":   "203.0.113.99",
 		}, []*http.Cookie{hostCookieB})
 		if pubHostResp.StatusCode != http.StatusOK || pubHostBody["authenticated"] != true {
-			t.Fatalf("public IP /ui/session with __Host-agora_interface failed: status=%d body=%v", pubHostResp.StatusCode, pubHostBody)
+			t.Fatalf("public IP /ui/session with __Host-odea_interface failed: status=%d body=%v", pubHostResp.StatusCode, pubHostBody)
 		}
 	})
 

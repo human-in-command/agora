@@ -7,12 +7,12 @@
 //     `procStart`);
 //   - the end of the transcript `~/.claude/projects/*/<sessionId>.jsonl` (model
 //     and context of the last assistant message);
-//   - `~/.claude/settings.json` (is Agora's PermissionRequest hook set?) and
+//   - `~/.claude/settings.json` (is Odea's PermissionRequest hook set?) and
 //     `~/.claude.json` (`projects`: an approved directory). Modified in a single
 //     case, when spawning a session in a validated directory that is not yet
 //     approved (approval.go).
 //
-// What it does on Agora's request: spawn a session (`claude --bg`, with
+// What it does on Odea's request: spawn a session (`claude --bg`, with
 // `--remote-control <name>` if the machine asks for it) and end it
 // (`claude stop <job>`); end a session it did not spawn (termination.go).
 //
@@ -67,7 +67,7 @@ var (
 	endTranscript = []int64{256 * 1024, 2 * 1024 * 1024}
 	Permissions   = []string{"bypassPermissions", "acceptEdits", "default", "plan", "auto", "dontAsk"}
 	// discardedEnv: what must not leak from the connector into a spawned session.
-	discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "AGORA_SESSION_", "AGORA_OFF"}
+	discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "ODEA_SESSION_", "ODEA_OFF"}
 )
 
 // Claude: the adapter.
@@ -78,7 +78,7 @@ type Claude struct {
 	// gitRoot: the git root of a directory ("": none); nil: machine.GitRoot.
 	// Replaceable by tests.
 	gitRoot func(string) string
-	// The repository's tick box in Agora (contract.RepositoryApproval); nil: no
+	// The repository's tick box in Odea (contract.RepositoryApproval); nil: no
 	// repository ticked.
 	cmu      sync.Mutex
 	checked  func(repo string) bool
@@ -106,7 +106,7 @@ type Claude struct {
 	// command as is — New sets machine.OutsideService). Replaceable by tests.
 	runCmd     func(cmd []string, folder string, env []string, timeout time.Duration) (int, string, string, error)
 	offService func(cmd []string, unit string) []string
-	// The ends decided by Agora for conversations outside the table (lmu), and the
+	// The ends decided by Odea for conversations outside the table (lmu), and the
 	// stopping of a process (nil: machine.Stop; replaceable by tests).
 	decidedEnds map[string]bool
 	stopProc    func(pid int, start string) (machine.Shutdown, error)

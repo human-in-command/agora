@@ -144,7 +144,7 @@ func TestAdminTelemetry_FeedbackValidationAndLifecycle(t *testing.T) {
 		Category:    "  FRICTION ",
 		Title:       "  Clarify help text  ",
 		Detail:      "Details",
-		Command:     "agora spawn",
+		Command:     "odea spawn",
 	})
 	if err != nil || created.ID != 7 || created.Category != "friction" || created.Title != "Clarify help text" {
 		t.Fatalf("unexpected created feedback: row=%+v err=%v", created, err)

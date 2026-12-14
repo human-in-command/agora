@@ -1,6 +1,6 @@
 // The sobriety of session sends: the measurement of a session (context,
 // model, turn), and the pure rules that decide whether it is worth sending
-// again to Agora.
+// again to Odea.
 package connector
 
 import (

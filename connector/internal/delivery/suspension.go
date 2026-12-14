@@ -3,8 +3,8 @@ package delivery
 // The suspension of delivery, which the connector's update sets to drain the
 // turns in flight before restarting itself.
 //
-// Suspend: the stream asks Agora for nothing any more and drops off nothing
-// — no new turn starts, messages wait at Agora's (the cursor of a session
+// Suspend: the stream asks Odea for nothing any more and drops off nothing
+// — no new turn starts, messages wait at Odea's (the cursor of a session
 // only advances by dropping off: nothing is lost, the pages come back at
 // resumption). The turns in flight finish on their own; the update waits for
 // them (update.AwaitTurns) then replaces the binary and restarts the
@@ -81,7 +81,7 @@ func (l *Deliverer) Suspend(reason string) {
 		return
 	}
 	l.suspended = true
-	l.journal("delivery: suspended (" + reason + "); messages wait on Agora")
+	l.journal("delivery: suspended (" + reason + "); messages wait on Odea")
 	deadline := suspensionDeadline // read here, not in the goroutine
 	guard, generation := put(l)
 	go l.expireStale(deadline, guard, generation)

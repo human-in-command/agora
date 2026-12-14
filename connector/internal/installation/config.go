@@ -1,6 +1,6 @@
 package installation
 
-// `~/.agora/config.json` (formerly `poste.json`): Agora's address and the
+// `~/.agora/config.json` (formerly `poste.json`): Odea's address and the
 // local settings. The installation writes the address there, and the
 // excluded environments in `decouverte.exclusions` (absolute paths:
 // discovery no longer goes down into them, `machine.IsExcluded`).
@@ -35,7 +35,7 @@ func writeConf(path string, conf *pyjson.Object) error {
 	return machine.WriteAtomic(path, config.Encode(conf), 0o600)
 }
 
-// SaveEnrollConfig persists the Agora server URL (and machine name when
+// SaveEnrollConfig persists the Odea server URL (and machine name when
 // provided) into config.json, preserving any existing fields.
 func SaveEnrollConfig(configPath, url, machineName string) error {
 	if configPath == "" {
@@ -108,5 +108,5 @@ func home() string { return machine.PersonalFolder() }
 // LocalService: pointer 1 (a single implementation, in `machine`).
 func LocalService(m contract.Machine) contract.Service { return m.Service() }
 
-// WithoutActivation: AGORA_SANS_SYSTEMCTL=1 (machine.WithoutActivation).
+// WithoutActivation: ODEA_SANS_SYSTEMCTL=1 (machine.WithoutActivation).
 func WithoutActivation() bool { return machine.WithoutActivation() }

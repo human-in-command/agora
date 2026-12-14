@@ -351,7 +351,7 @@ func TestFullACPCycleLaunchMidTurnDeliveryAndTermination(t *testing.T) {
 	a.WireTrust(func(d string) bool { return d == repo })
 	a.WireApproval(func(d string) bool { return d == repo })
 	a.WireDeclaration(func(sig contract.Signal) (contract.Declared, error) {
-		return contract.Declared{SessionID: 3581, Code: "jopor", Welcome: "Bienvenue Agora"}, nil
+		return contract.Declared{SessionID: 3581, Code: "jopor", Welcome: "Bienvenue Odea"}, nil
 	})
 	a.buildACP = srv.plug
 
@@ -368,11 +368,11 @@ func TestFullACPCycleLaunchMidTurnDeliveryAndTermination(t *testing.T) {
 	}
 	a.jobs.Wait()
 
-	// The environment of the ACP engine does carry the session's Agora identity.
-	if !slices.Contains(srv.receivedEnv, "AGORA_SESSION_ID=3581") ||
-		!slices.Contains(srv.receivedEnv, "AGORA_SESSION_CODE=jopor") ||
-		!slices.Contains(srv.receivedEnv, "AGORA_GEMINI_JOB="+sl.Job) {
-		t.Fatalf("env ACP sans identité Agora : %v", srv.receivedEnv)
+	// The environment of the ACP engine does carry the session's Odea identity.
+	if !slices.Contains(srv.receivedEnv, "ODEA_SESSION_ID=3581") ||
+		!slices.Contains(srv.receivedEnv, "ODEA_SESSION_CODE=jopor") ||
+		!slices.Contains(srv.receivedEnv, "ODEA_GEMINI_JOB="+sl.Job) {
+		t.Fatalf("env ACP sans identité Odea : %v", srv.receivedEnv)
 	}
 
 	sid := int64(3581)
@@ -448,7 +448,7 @@ func TestFullACPCycleLaunchMidTurnDeliveryAndTermination(t *testing.T) {
 	if _, _, inProgress := liv.(contract.CurrentTurn).CurrentTurn(); !inProgress {
 		t.Fatal("TourEnCours faux en mode dégradé sans hooks")
 	}
-	if _, err := a.Install(filepath.Join(a.home, ".agora", "bin", "agora")); err != nil {
+	if _, err := a.Install(filepath.Join(a.home, ".odea", "bin", "odea")); err != nil {
 		t.Fatalf("Poser hooks : %v", err)
 	}
 	if occ, ok, err := a.ReadTurnState(loc); err != nil || !ok || !occ {
@@ -464,7 +464,7 @@ func TestFullACPCycleLaunchMidTurnDeliveryAndTermination(t *testing.T) {
 	svc := &fakeShimService{agent: a}
 	var out, errB bytes.Buffer
 	a.Run("apres-invocation", []byte(`{"conversationId":"`+srv.createdSession+`"}`),
-		[]string{"AGORA_GEMINI_JOB=" + sl.Job}, svc, &out, &errB)
+		[]string{"ODEA_GEMINI_JOB=" + sl.Job}, svc, &out, &errB)
 	if !strings.Contains(out.String(), "[msg 302] Urgent en plein tour") || !strings.Contains(out.String(), "force_continue") {
 		t.Fatalf("PostInvocation pendant prompt ACP : %q", out.String())
 	}
@@ -741,10 +741,10 @@ func TestACPSteeringDuringBackgroundTaskAfterFinished(t *testing.T) {
 	a.WireTrust(func(d string) bool { return d == repo })
 	a.WireApproval(func(d string) bool { return d == repo })
 	a.WireDeclaration(func(sig contract.Signal) (contract.Declared, error) {
-		return contract.Declared{SessionID: 1234, Code: "abcde", Welcome: "Bienvenue Agora"}, nil
+		return contract.Declared{SessionID: 1234, Code: "abcde", Welcome: "Bienvenue Odea"}, nil
 	})
 	a.buildACP = srv.plug
-	if _, err := a.Install(filepath.Join(a.home, ".agora", "bin", "agora")); err != nil {
+	if _, err := a.Install(filepath.Join(a.home, ".odea", "bin", "odea")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -802,7 +802,7 @@ func TestACPSteeringDuringBackgroundTaskAfterFinished(t *testing.T) {
 	svc := &fakeShimService{agent: a}
 	var out, errB bytes.Buffer
 	a.Run("apres-invocation", []byte(`{"conversationId":"`+convID+`"}`),
-		[]string{"AGORA_GEMINI_JOB=" + sl.Job}, svc, &out, &errB)
+		[]string{"ODEA_GEMINI_JOB=" + sl.Job}, svc, &out, &errB)
 	if !strings.Contains(out.String(), "[msg 100002] Complément en plein pas") {
 		t.Fatalf("PostInvocation pendant pas actif du prompt n°2 : %q", out.String())
 	}
@@ -907,7 +907,7 @@ func TestDoubleACPSteeringDuringBackgroundTask(t *testing.T) {
 		}
 	}
 	a.buildACP = func(cfg acpConfig) (acpEngine, error) { return srv.plug(cfg) }
-	if _, err := a.Install(filepath.Join(a.home, ".agora", "bin", "agora")); err != nil {
+	if _, err := a.Install(filepath.Join(a.home, ".odea", "bin", "odea")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -951,7 +951,7 @@ func TestDoubleACPSteeringDuringBackgroundTask(t *testing.T) {
 	svc := &fakeShimService{agent: a}
 	var out, errB bytes.Buffer
 	a.Run("apres-invocation", []byte(`{"conversationId":"`+convID+`"}`),
-		[]string{"AGORA_GEMINI_JOB=" + sl.Job}, svc, &out, &errB)
+		[]string{"ODEA_GEMINI_JOB=" + sl.Job}, svc, &out, &errB)
 	if !strings.Contains(out.String(), "PING-2B") {
 		t.Fatalf("PostInvocation PING-2B non injecté : %q", out.String())
 	}
@@ -971,7 +971,7 @@ func TestDoubleACPSteeringDuringBackgroundTask(t *testing.T) {
 	// The next PostInvocation during the continued step consumes PING-2C cleanly.
 	out.Reset()
 	a.Run("apres-invocation", []byte(`{"conversationId":"`+convID+`"}`),
-		[]string{"AGORA_GEMINI_JOB=" + sl.Job}, svc, &out, &errB)
+		[]string{"ODEA_GEMINI_JOB=" + sl.Job}, svc, &out, &errB)
 	if !strings.Contains(out.String(), "PING-2C") {
 		t.Fatalf("PostInvocation PING-2C non injecté : %q", out.String())
 	}

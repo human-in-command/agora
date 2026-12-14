@@ -1,5 +1,5 @@
 /*
- * Agora — quota-forecast-pure.js: what the forecasts of `GET /api/v3/ui/quotas/forecast` say
+ * Odea — quota-forecast-pure.js: what the forecasts of `GET /api/v3/ui/quotas/forecast` say
  * in words, for the Usage screen and the credits ribbon alike. The calculation is the
  * server's (server/internal/domain/quota_forecast.go); here only its wording, the choice of
  * the window to show, and the geometry of the curves. Pure, tested by

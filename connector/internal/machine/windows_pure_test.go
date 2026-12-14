@@ -39,9 +39,9 @@ func TestPlausibleParent(t *testing.T) {
 
 func TestTaskStatus(t *testing.T) {
 	for output, expected := range map[string]string{
-		`"\Agora","N/A","Running"` + "\r\n":                      "Running",
-		`"\Agora","03/10/2026 08:00:00","Prêt"`:                  "Prêt",
-		`"\Agora","N/A","En cours d'exécution"`:                  "En cours d'exécution",
+		`"\Odea","N/A","Running"` + "\r\n":                       "Running",
+		`"\Odea","03/10/2026 08:00:00","Prêt"`:                   "Prêt",
+		`"\Odea","N/A","En cours d'exécution"`:                   "En cours d'exécution",
 		"ERREUR : le système ne trouve pas le fichier spécifié.": "",
 		"": "",
 	} {
@@ -55,9 +55,9 @@ func TestTaskStatus(t *testing.T) {
 // without elevation, one instance, restart on failure, and the command
 // escaped.
 func TestTaskXML(t *testing.T) {
-	bin := `C:\Users\R&D <x>\.agora\bin\agora.exe`
+	bin := `C:\Users\R&D <x>\.odea\bin\odea.exe`
 	sid := "S-1-5-21-1111-2222-3333-1001"
-	x := TaskXML(bin, sid, `C:\Windows\System32\conhost.exe`, `C:\Users\R&D <x>\.agora`)
+	x := TaskXML(bin, sid, `C:\Windows\System32\conhost.exe`, `C:\Users\R&D <x>\.odea`)
 	var task struct {
 		XMLName  xml.Name `xml:"Task"`
 		Triggers struct {
@@ -105,15 +105,15 @@ func TestTaskXML(t *testing.T) {
 	}
 	if task.Exec.Command != `C:\Windows\System32\conhost.exe` ||
 		task.Exec.Arguments != `--headless "`+bin+`" connector --log` ||
-		task.Exec.Folder != `C:\Users\R&D <x>\.agora` {
+		task.Exec.Folder != `C:\Users\R&D <x>\.odea` {
 		t.Errorf("action : %+v", task.Exec)
 	}
 	// Without conhost: the binary directly.
-	if !strings.Contains(TaskXML(`C:\a\agora.exe`, sid, "", ""), `<Command>C:\a\agora.exe</Command>`) {
+	if !strings.Contains(TaskXML(`C:\a\odea.exe`, sid, "", ""), `<Command>C:\a\odea.exe</Command>`) {
 		t.Error("lancement direct attendu sans conhost")
 	}
 	// Without SID: no UserId (proof by the negative of the nominal case).
-	if strings.Contains(TaskXML(`C:\a\agora.exe`, "", "", ""), "UserId") {
+	if strings.Contains(TaskXML(`C:\a\odea.exe`, "", "", ""), "UserId") {
 		t.Error("UserId sans SID")
 	}
 }
@@ -134,14 +134,14 @@ func TestUTF16LE(t *testing.T) {
 
 func TestUserPath(t *testing.T) {
 	profile := `C:\Users\clara`
-	bin := `C:\Users\clara\.agora\bin`
+	bin := `C:\Users\clara\.odea\bin`
 	// Added at the end, other entries and variables kept.
 	v, ch := AddToPath(`%USERPROFILE%\AppData\Local\Microsoft\WindowsApps;C:\outils;`, bin, profile)
 	if !ch || v != `%USERPROFILE%\AppData\Local\Microsoft\WindowsApps;C:\outils;`+bin {
 		t.Fatalf("ajout : %q", v)
 	}
 	// Idempotent, whatever the form already present.
-	for _, already := range []string{bin, strings.ToUpper(bin) + `\`, `%userprofile%\.agora\bin`, `"C:/Users/clara/.agora/bin"`} {
+	for _, already := range []string{bin, strings.ToUpper(bin) + `\`, `%userprofile%\.odea\bin`, `"C:/Users/clara/.odea/bin"`} {
 		if v2, ch := AddToPath(`C:\outils;`+already, bin, profile); ch || v2 != `C:\outils;`+already {
 			t.Errorf("%s déjà présent : réécrit en %q", already, v2)
 		}
@@ -151,12 +151,12 @@ func TestUserPath(t *testing.T) {
 		t.Errorf("Path vide : %q", v)
 	}
 	// Removal: all forms, the rest intact.
-	v, ch = RemoveFromPath(`C:\outils;`+bin+`;%USERPROFILE%\.agora\bin\;C:\autre`, bin, profile)
+	v, ch = RemoveFromPath(`C:\outils;`+bin+`;%USERPROFILE%\.odea\bin\;C:\autre`, bin, profile)
 	if !ch || v != `C:\outils;C:\autre` {
 		t.Errorf("retrait : %q", v)
 	}
 	// Proof by the negative: a neighbouring folder is never taken for ours.
-	for _, neighbor := range []string{`C:\Users\clara\.agora\bin2`, `C:\Users\clara\.agora`, `D:\Users\clara\.agora\bin`} {
+	for _, neighbor := range []string{`C:\Users\clara\.odea\bin2`, `C:\Users\clara\.odea`, `D:\Users\clara\.odea\bin`} {
 		if EntryPresent(neighbor, bin, profile) {
 			t.Errorf("%s pris pour %s", neighbor, bin)
 		}
@@ -167,8 +167,8 @@ func TestUserPath(t *testing.T) {
 }
 
 func TestDeferredErasureLine(t *testing.T) {
-	l := DeferredErasureLine(`C:\Windows\System32\cmd.exe`, `C:\Users\Clara M\.agora\bin`)
-	if l != `"C:\Windows\System32\cmd.exe" /d /c ping -n 4 127.0.0.1 >nul & rmdir /s /q "C:\Users\Clara M\.agora\bin"` {
+	l := DeferredErasureLine(`C:\Windows\System32\cmd.exe`, `C:\Users\Clara M\.odea\bin`)
+	if l != `"C:\Windows\System32\cmd.exe" /d /c ping -n 4 127.0.0.1 >nul & rmdir /s /q "C:\Users\Clara M\.odea\bin"` {
 		t.Fatalf("ligne : %s", l)
 	}
 }

@@ -28,9 +28,9 @@ func (*fakeReader) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{CapQuota: {Via: "faux", Reliability: contract.Observed}}
 }
 
-// At startup, the machine does not yet know when Agora allows it to read
+// At startup, the machine does not yet know when Odea allows it to read
 // again (shared back-off after a 429): the probe reads nothing and pushes
-// `differe`; the reading only comes after Agora's response.
+// `differe`; the reading only comes after Odea's response.
 func TestProbeDoesNotRead(t *testing.T) {
 	f := &fakeReader{}
 	c := &Connector{QuotasS: 600, Providers: []contract.Provider{f}}
@@ -47,7 +47,7 @@ func TestProbeDoesNotRead(t *testing.T) {
 	}
 	items, _, _ = c.itemsAndKeys(true, false)
 	if f.readings != 0 || items[0].Get("deferred") != true {
-		t.Fatalf("recul rendu par Agora : pas de lecture (%d)", f.readings)
+		t.Fatalf("recul rendu par Odea : pas de lecture (%d)", f.readings)
 	}
 	c.noteNext("anthropic:o:a", nil)
 	items, _, _ = c.itemsAndKeys(true, false)
@@ -87,14 +87,14 @@ func TestProbeDoneOnce(t *testing.T) {
 	}
 }
 
-// Agora returns the time from which an account can be read again; before it,
+// Odea returns the time from which an account can be read again; before it,
 // the machine does not read (it pushes `differe`), and its loop wakes at
 // that time if it falls before the normal pace.
 func TestSharedReading(t *testing.T) {
 	c := &Connector{QuotasS: 600}
 	now := time.Date(2026, 10, 23, 14, 0, 0, 0, time.UTC)
 	if c.postpone("anthropic:o:a", now) {
-		t.Fatal("sans réponse d'Agora : on lit")
+		t.Fatal("sans réponse d'Odea : on lit")
 	}
 	c.noteNext("anthropic:o:a", "2026-10-23T14:05:00.000000Z")
 	if !c.postpone("anthropic:o:a", now) || c.postpone("anthropic:o:a", now.Add(6*time.Minute)) {
@@ -111,7 +111,7 @@ func TestSharedReading(t *testing.T) {
 	}
 	c.noteNext("anthropic:o:a", nil)
 	if c.postpone("anthropic:o:a", now) {
-		t.Error("null d'Agora : plus rien ne retient")
+		t.Error("null d'Odea : plus rien ne retient")
 	}
 }
 

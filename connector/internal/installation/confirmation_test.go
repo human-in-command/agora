@@ -99,7 +99,7 @@ func TestOutsideTerminalRefusal(t *testing.T) {
 	if !strings.Contains(s, "1 [x]") {
 		t.Fatalf("la liste doit être affichée :\n%s", s)
 	}
-	for _, m := range []string{"cleanup must be confirmed by a human", "agora install --review", "in a terminal", "open the page", "nothing was changed"} {
+	for _, m := range []string{"cleanup must be confirmed by a human", "odea install --review", "in a terminal", "open the page", "nothing was changed"} {
 		if !strings.Contains(s, m) {
 			t.Fatalf("le refus doit dire %q :\n%s", m, s)
 		}

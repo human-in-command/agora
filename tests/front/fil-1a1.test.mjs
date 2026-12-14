@@ -88,7 +88,7 @@ cas('hautApresAjout : les messages plus anciens ajoutés en haut ne déplacent p
 });
 
 cas('initiales : deux lettres des deux premiers mots, ou d’un mot seul', () => {
-  assert.equal(P.initials('Expert UX UI Agora'), 'EU');
+  assert.equal(P.initials('Expert UX UI Odea'), 'EU');
   assert.equal(P.initials('nexus'), 'NE');
   assert.equal(P.initials('Clara'), 'CL');
   assert.equal(P.initials('ops-control-claude'), 'OC');

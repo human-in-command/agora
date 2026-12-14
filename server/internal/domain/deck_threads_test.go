@@ -355,7 +355,7 @@ func TestFilterDeckRemarksForGatewayAndScopeHelper(t *testing.T) {
 	instr := AppendAttachedDocsToInstruction("Brief text", 3958, []AttachedDocSummary{
 		{ID: 1663, Title: "Audit", AccessMode: DeckAccessModeRead},
 	})
-	if !strings.Contains(instr, "agora doc 3958 1663") || !strings.Contains(instr, "(read-only)") {
+	if !strings.Contains(instr, "odea doc 3958 1663") || !strings.Contains(instr, "(read-only)") {
 		t.Fatalf("unexpected instruction with attached docs: %q", instr)
 	}
 }
@@ -484,7 +484,7 @@ func TestCanAttachDeck_AgentsDocInHumanThreadGuardrail(t *testing.T) {
 	t.Run("session attaching agents doc to human thread without flag returns 409 pre-flight", func(t *testing.T) {
 		ref := CanAttachDeck(AttachDeckInput{
 			Actor: agentActor, OriginThread: origin, TargetThread: humanTarget,
-			DeckAudience: "agents",
+			DeckAudience:       "agents",
 			ActorInOriginScope: true, ActorInTargetScope: true,
 			ActorInOrigin: true, ActorInTarget: true, ActorIsOriginCreator: true,
 		})
@@ -505,7 +505,7 @@ func TestCanAttachDeck_AgentsDocInHumanThreadGuardrail(t *testing.T) {
 	t.Run("operator attaching agents doc to human thread without flag also returns 409", func(t *testing.T) {
 		ref := CanAttachDeck(AttachDeckInput{
 			Actor: humanActor, OriginThread: origin, TargetThread: humanTarget,
-			DeckAudience: "agents",
+			DeckAudience:       "agents",
 			ActorInOriginScope: true, ActorInTargetScope: true,
 		})
 		if ref == nil || ref.Status != 409 || ref.Code != apiv3.CodeAgentsDocInHumanThread {
@@ -540,7 +540,7 @@ func TestCanAttachDeck_AgentsDocInHumanThreadGuardrail(t *testing.T) {
 	t.Run("agents doc into agent-only thread allowed without flag", func(t *testing.T) {
 		ref := CanAttachDeck(AttachDeckInput{
 			Actor: agentActor, OriginThread: origin, TargetThread: agentOnlyTarget,
-			DeckAudience: "agents",
+			DeckAudience:       "agents",
 			ActorInOriginScope: true, ActorInTargetScope: true,
 			ActorInOrigin: true, ActorInTarget: true, ActorIsOriginCreator: true,
 		})
@@ -552,7 +552,7 @@ func TestCanAttachDeck_AgentsDocInHumanThreadGuardrail(t *testing.T) {
 	t.Run("human doc into human thread allowed without flag", func(t *testing.T) {
 		ref := CanAttachDeck(AttachDeckInput{
 			Actor: agentActor, OriginThread: origin, TargetThread: humanTarget,
-			DeckAudience: "human",
+			DeckAudience:       "human",
 			ActorInOriginScope: true, ActorInTargetScope: true,
 			ActorInOrigin: true, ActorInTarget: true, ActorIsOriginCreator: true,
 		})
@@ -564,7 +564,7 @@ func TestCanAttachDeck_AgentsDocInHumanThreadGuardrail(t *testing.T) {
 	t.Run("authorization refusal takes precedence over 409 guardrail", func(t *testing.T) {
 		ref := CanAttachDeck(AttachDeckInput{
 			Actor: agentActor, OriginThread: origin, TargetThread: humanTarget,
-			DeckAudience: "agents",
+			DeckAudience:       "agents",
 			ActorInOriginScope: true, ActorInTargetScope: true,
 			ActorInOrigin: true, ActorInTarget: true, ActorIsOriginCreator: false,
 		})

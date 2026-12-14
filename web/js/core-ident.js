@@ -1,5 +1,5 @@
 /*
- * Agora v2 — core-ident.js:
+ * Odea v2 — core-ident.js:
  * Shared UI labels, session tints, agent/session identity formatters, three-state session
  * status helpers, presence text, and repository/machine headers.
  *
@@ -151,9 +151,9 @@ function sessionFields(x) {
  * "repository · Tool".
  */
 export function doSessionName(x) {
-  if (!x) return 'Agora';
+  if (!x) return 'Odea';
   if (typeof x === 'string') return humanAgent(x);
-  if (typeof x !== 'object') return 'Agora';
+  if (typeof x !== 'object') return 'Odea';
   // The new contract names a human author `human`; the routes not moved yet, `humain`.
   if (x.agent_type === HUMAN_TYPE || x.agent_type === 'human') {
     const n = x.display_name || x.name || String(x.handle || 'humain').split('@')[0];
@@ -246,9 +246,9 @@ export function toolLabel(a) {
 
 /** The identity as text only: "workstation › ops-control › Claude Code". */
 export function identText(a, omit) {
-  if (!a) return 'Agora';
+  if (!a) return 'Odea';
   if (typeof a === 'string') return a;
-  if (typeof a !== 'object') return 'Agora';
+  if (typeof a !== 'object') return 'Odea';
   if (isExternalAgent(a)) return externalAgentDisplayName(a);
   const o = new Set(omit || []);
   return [o.has('machine') ? null : a.machine,
@@ -264,7 +264,7 @@ export function ident(a, o) {
   o = o || {};
   const cls = 'ident' + (o.compact ? ' compact' : '');
   if (!a) return h('span', { class: cls },
-    h('span', { class: 'ident-main' }, h('span', { class: 'ident-tool', text: 'Agora' })));
+    h('span', { class: 'ident-main' }, h('span', { class: 'ident-tool', text: 'Odea' })));
   const omit = new Set(o.omit || []);
   const session = o.session !== undefined ? o.session : a.session_id;
   const shares = [];

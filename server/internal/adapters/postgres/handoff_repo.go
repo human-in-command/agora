@@ -715,7 +715,7 @@ func (r *OrchestrationRepo) ListSilentDoneHandoffsByOwner(ctx context.Context, o
 }
 
 // GetSessionLastSpawnAction returns the latest session spawn action that
-// attached to sessionID, or nil if the session was not spawned by Agora. The
+// attached to sessionID, or nil if the session was not spawned by Odea. The
 // spawn recorded on the session row is authoritative; the target_session_id
 // fallback only serves sessions spawned before that golden source existed.
 func (r *OrchestrationRepo) GetSessionLastSpawnAction(ctx context.Context, sessionID int64) (*domain.Action, error) {
@@ -981,7 +981,7 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 		// Open requests (for me and from my lineage).
 		rRows, rErr := q.Query(ctx, `
 			SELECT m.id, m.author_session,
-			       COALESCE(a.name || CASE WHEN mach.name IS NOT NULL AND mach.name <> '' THEN '@' || mach.name ELSE '' END, 'Agora') AS author_handle,
+			       COALESCE(a.name || CASE WHEN mach.name IS NOT NULL AND mach.name <> '' THEN '@' || mach.name ELSE '' END, 'Odea') AS author_handle,
 			       rs.agent_id, rs.session_id, rs.started_at, rs.received_at,
 			       COALESCE(ta.name || CASE WHEN tmach.name IS NOT NULL AND tmach.name <> '' THEN '@' || tmach.name ELSE '' END, '?') AS target_handle
 			FROM messages m

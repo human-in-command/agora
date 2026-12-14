@@ -60,10 +60,10 @@ func TestFailedTurnsAreReportedOncePerSeries(t *testing.T) {
 	}
 	w.unsent("k")
 	if w.due("k", signIn, now.Add(time.Second)) {
-		t.Fatal("a report Agora did not take must wait before it is sent again")
+		t.Fatal("a report Odea did not take must wait before it is sent again")
 	}
 	if !w.due("k", signIn, now.Add(2*time.Minute)) {
-		t.Fatal("a report Agora did not take must be sent again")
+		t.Fatal("a report Odea did not take must be sent again")
 	}
 }
 

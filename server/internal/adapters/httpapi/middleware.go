@@ -275,16 +275,16 @@ func authMiddleware(authSvc *app.AuthService, logger *slog.Logger) func(http.Han
 }
 
 // readInterfaceCookie returns the UI session cookie value for the request.
-// From a public IP, only the Secure "__Host-agora_interface" cookie is accepted;
-// the non-Secure LAN cookie "agora_interface" is ignored to prevent LAN-to-Internet replay.
+// From a public IP, only the Secure "__Host-odea_interface" cookie is accepted;
+// the non-Secure LAN cookie "odea_interface" is ignored to prevent LAN-to-Internet replay.
 func readInterfaceCookie(r *http.Request) string {
-	if c, err := r.Cookie("__Host-agora_interface"); err == nil && strings.TrimSpace(c.Value) != "" {
+	if c, err := r.Cookie("__Host-odea_interface"); err == nil && strings.TrimSpace(c.Value) != "" {
 		return c.Value
 	}
 	if app.ClassifyOrigin(clientIP(r)) == "public" {
 		return ""
 	}
-	if c, err := r.Cookie("agora_interface"); err == nil && strings.TrimSpace(c.Value) != "" {
+	if c, err := r.Cookie("odea_interface"); err == nil && strings.TrimSpace(c.Value) != "" {
 		return c.Value
 	}
 	return ""

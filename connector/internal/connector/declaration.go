@@ -1,4 +1,4 @@
-// Declaration to Agora (PUT /api/v3/connector/installations): the fingerprint of the
+// Declaration to Odea (PUT /api/v3/connector/installations): the fingerprint of the
 // binary, the body of the declaration and its formatting (capabilities,
 // spawned sessions, tree).
 package connector
@@ -23,8 +23,8 @@ import (
 
 // Fingerprint: the short fingerprint of the binary (12 characters of its
 // sha256). The installed binary is read again at its fixed path
-// (~/.agora/bin/agora): an update replaces it by rename, and /proc/self/exe
-// would then follow the old file, now agora.precedent.
+// (~/.odea/bin/odea): an update replaces it by rename, and /proc/self/exe
+// would then follow the old file, now odea.precedent.
 func Fingerprint() string {
 	h := sha256.New()
 	exe, err := os.Executable()
@@ -80,7 +80,7 @@ func modelsView(l []contract.CatalogModel) []any {
 }
 
 // toolSubscriptions: tool -> a fingerprint of the account it runs on, for the tools whose
-// account is known for sure (one account, not excluded). Agora shares the models of a tool
+// account is known for sure (one account, not excluded). Odea shares the models of a tool
 // between the machines of one subscription; the account's identifier itself stays here. A
 // tool whose models the user set in this machine's configuration is left out by the caller:
 // that list is a choice.
@@ -98,7 +98,7 @@ type resolvedToolAccount struct {
 // toolSubscriptionData: the fingerprints above, and tool -> the provider of
 // the account it runs on when every account serving it agrees on the provider
 // (several accounts of one provider still name it). The provider is declared
-// with the installation so Agora binds it to that provider's account, even
+// with the installation so Odea binds it to that provider's account, even
 // when it is not the tool's native provider.
 func (c *Connector) toolSubscriptionData() (map[string]string, map[string]string) {
 	return c.toolSubscriptionDataFrom(c.accounts())
@@ -304,10 +304,10 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 					accountsList, _ = buildInstallationAccounts(t, toolAccounts, fallbackCatalog)
 				}
 			}
-			// the files of the old Agora the tool reads, for the welcome
+			// the files of the old Odea the tool reads, for the welcome
 			// sheet (path, lines, patterns; never the content).
 			staleList = staleViewOf(c.Stale(name))
-			// what the tool says differently from Agora, which the welcome
+			// what the tool says differently from Odea, which the welcome
 			// sheet of one of its sessions shows (texts of the adapter).
 			gapList = gapsView(t)
 		}
@@ -369,7 +369,7 @@ func (c *Connector) Declare() error {
 		c.Journal("declare: " + strings.Join(l, ", "))
 	}
 	for _, x := range pyjson.List(ro.Get("ignored")) {
-		c.Journal("declaration: field ignored by Agora: " + pyjson.Str(x))
+		c.Journal("declaration: field ignored by Odea: " + pyjson.Str(x))
 	}
 	return nil
 }

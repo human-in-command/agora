@@ -25,7 +25,7 @@ func CheckModelRequiresTool(tool, model string) *Refusal {
 	return InvalidInput(
 		apiv3.CodeInvalidField,
 		fmt.Sprintf("Model %q requires --tool: specify which tool must run it.", strings.TrimSpace(model)),
-		"Add --tool <tool> alongside --model, or drop --model and give --level <level> to let Agora choose.",
+		"Add --tool <tool> alongside --model, or drop --model and give --level <level> to let Odea choose.",
 		apiv3.FieldProblem{Name: "tool", Problem: "required when model is specified"},
 	)
 }

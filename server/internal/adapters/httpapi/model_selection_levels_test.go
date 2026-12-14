@@ -78,7 +78,7 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	}
 	var cookieHeader string
 	for _, c := range setupResp.Cookies() {
-		if strings.Contains(c.Name, "agora_interface") {
+		if strings.Contains(c.Name, "odea_interface") {
 			cookieHeader = c.Name + "=" + c.Value
 		}
 	}
@@ -373,12 +373,12 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 		} `json:"levels"`
 		Accounts []map[string]any `json:"accounts"`
 		Launches []struct {
-			Name      string `json:"name"`
-			Level     string `json:"level"`
+			Name           string `json:"name"`
+			Level          string `json:"level"`
 			RequestedLevel string `json:"requested_level"`
-			Fallback  bool   `json:"fallback"`
-			ThreadID  int64  `json:"thread_id"`
-			SessionID int64  `json:"session_id"`
+			Fallback       bool   `json:"fallback"`
+			ThreadID       int64  `json:"thread_id"`
+			SessionID      int64  `json:"session_id"`
 		} `json:"launches"`
 		Handoffs []struct {
 			Name     string     `json:"name"`

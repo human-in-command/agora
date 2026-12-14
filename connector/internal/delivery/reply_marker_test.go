@@ -33,7 +33,7 @@ func TestReplyMarker_AnsweredCard(t *testing.T) {
 		t.Fatalf("Normalize() got ReplyTo=%d AnsweredRequest=%v, want 100 true", m.ReplyTo, m.AnsweredRequest)
 	}
 	got := FormatFor(m, true, false, "commande", false)
-	want := "[Agora thread 7 \"Review\" · msg 101] human@agora · reply to #100 (card answered)\nGo ahead with option B."
+	want := "[Odea thread 7 \"Review\" · msg 101] human@agora · reply to #100 (card answered)\nGo ahead with option B."
 	if got != want {
 		t.Errorf("FormatFor(answered card) =\n%q\nwant:\n%q", got, want)
 	}
@@ -61,7 +61,7 @@ func TestReplyMarker_PlainReply(t *testing.T) {
 		t.Fatalf("Normalize() got ReplyTo=%d AnsweredRequest=%v, want 100 false", m.ReplyTo, m.AnsweredRequest)
 	}
 	got := FormatFor(m, false, false, "commande", false)
-	want := "[Agora thread 7 · msg 102] bob@box · reply to #100\nNoted."
+	want := "[Odea thread 7 · msg 102] bob@box · reply to #100\nNoted."
 	if got != want {
 		t.Errorf("FormatFor(plain reply) =\n%q\nwant:\n%q", got, want)
 	}
@@ -95,7 +95,7 @@ func TestReplyMarker_PlainFreeMessageUnchanged(t *testing.T) {
 			t.Fatalf("extra=%q: got ReplyTo=%d AnsweredRequest=%v, want 0 false", extra, m.ReplyTo, m.AnsweredRequest)
 		}
 		got := FormatFor(m, false, false, "commande", false)
-		want := "[Agora thread 7 · msg 103] bob@box\nHello."
+		want := "[Odea thread 7 · msg 103] bob@box\nHello."
 		if got != want {
 			t.Errorf("extra=%q: got %q, want %q", extra, got, want)
 		}

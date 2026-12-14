@@ -22,8 +22,8 @@ package gemini
 //     THIS turn (`inputTokens`, `outputTokens`, `thoughtTokens`,
 //     `cachedReadTokens`, `cachedWriteTokens`).
 //
-// Isolation: one `agy acp` process per conversation, started with its own Agora
-// identity (`AGORA_SESSION_ID`, `AGORA_SESSION_CODE`, `AGORA_GEMINI_JOB`). On
+// Isolation: one `agy acp` process per conversation, started with its own Odea
+// identity (`ODEA_SESSION_ID`, `ODEA_SESSION_CODE`, `ODEA_GEMINI_JOB`). On
 // Linux, it runs outside the connector's cgroup in a systemd scope through
 // `agora __relais-gemini`: it survives updates and restarts of the connector,
 // which re-adopts it at startup (`adopterRelaisACP`).
@@ -208,8 +208,8 @@ type acpClient struct {
 	detached  bool
 	enginePID int
 	shut      func()
-	done     chan struct{}
-	closed   bool
+	done      chan struct{}
+	closed    bool
 }
 
 type acpRPCResponse struct {
@@ -672,7 +672,7 @@ func (a *Agent) startRelayACP(cfg acpConfig, engineArgv []string) (acpEngine, *p
 	relayArgv := []string{self, "__relais-gemini", "--socket", socket, "--erreurs", errs,
 		"--journal", relayJournal, "--"}
 	relayArgv = append(relayArgv, engineArgv...)
-	unit := fmt.Sprintf("agora-gemini-acp-%s-%d", shortACPHash(cfg.Key), time.Now().UnixNano())
+	unit := fmt.Sprintf("odea-gemini-acp-%s-%d", shortACPHash(cfg.Key), time.Now().UnixNano())
 	cmdArgv := a.offService(relayArgv, unit)
 	if len(cmdArgv) == 0 || cmdArgv[0] == relayArgv[0] {
 		return nil, nil, errors.New("systemd scope unavailable")

@@ -1,6 +1,6 @@
 package operations
 
-// `agora effort <niveau>` — the operation (POST /v2/sessions/{sid}/effort,
+// `odea effort <niveau>` — the operation (POST /v2/sessions/{sid}/effort,
 // confirmation "au prochain tour"), the server's family refusal made
 // readable (AgoraRefusal), and the declaration in the grammar (synopsis, help,
 // usage without argument).
@@ -46,7 +46,7 @@ func TestEffortFamilyRefusalSurfaces(t *testing.T) {
 	body := pyjson.O("error", "raisonnement_non_permis",
 		"why", "Changement d'effort refusé : l'effort d'une session claude-code se pose à son "+
 			"lancement, pas à chaud ; sa relève le reprend tel quel.",
-		"what_to_do", "Les niveaux d'un lancement : agora lancer --effort.",
+		"what_to_do", "Les niveaux d'un lancement : odea lancer --effort.",
 		"session_id", int64(625))
 	refusal := api.NewRefusal(422, toMap(t, body).(map[string]any))
 	refusal.PyBody = body
@@ -63,7 +63,7 @@ func TestEffortFamilyRefusalSurfaces(t *testing.T) {
 	line := AgoraRefusal(ra)
 	const want = "refusal reasoning_not_allowed: Changement d'effort refusé : l'effort d'une session " +
 		"claude-code se pose à son lancement, pas à chaud ; sa relève le reprend tel quel." +
-		" → Les niveaux d'un lancement : agora lancer --effort."
+		" → Les niveaux d'un lancement : odea lancer --effort."
 	if line != want {
 		t.Errorf("ligne :\n%q\nattendu :\n%q", line, want)
 	}
@@ -89,11 +89,11 @@ func TestEffortGrammar(t *testing.T) {
 	if len(c.Args) != 1 || len(c.Opts) != 0 {
 		t.Fatalf("one positional, no option: %+v", c)
 	}
-	if got := c.Synopsis(); got != "agora effort <"+c.Args[0].Name+">" {
+	if got := c.Synopsis(); got != "odea effort <"+c.Args[0].Name+">" {
 		t.Errorf("synopsis: %q", got)
 	}
 	if !c.Writes {
-		t.Error("effort writes to Agora (an action, one line)")
+		t.Error("effort writes to Odea (an action, one line)")
 	}
 	help, err := g.Help("effort")
 	if err != nil {

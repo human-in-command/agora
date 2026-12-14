@@ -1,5 +1,5 @@
 /*
- * Agora v2 — interface, agent-name-pure.js:
+ * Odea v2 — interface, agent-name-pure.js:
  * Pure logic for rendering another owner's agent without ever exposing a raw
  * local folder name (`agents.name` / `agents.repo` / `handle`).
  *

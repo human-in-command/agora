@@ -2,7 +2,7 @@
    Accounts are ordered by importance (primary plans by 7-day usage first, backup
    and free tiers last). Clicking any card or collapsed chip opens the full detail
    popover with all windows, scopes, 7-day credit curve and trend deltas.
-   All colors derive from theme tokens defined in agora.css.
+   All colors derive from theme tokens defined in odea.css.
    Level colors follow the consumed level alone: open (green) below 70 %, warm (orange)
    from 70 %, warn (dark orange) from 85 %, blocked (red) at 100 %. */
 

@@ -52,7 +52,7 @@ func (g *Operations) threads(a A, _ *string) (Output, error) {
 				if pyjson.Truthy(t.Get("goal_date")) {
 					when = " on " + s(t.Get("goal_date"))
 				}
-				tag += " (set" + when + " — scope changed? agora goal " + s(t.Get("id")) + " \"…\" or --confirm)"
+				tag += " (set" + when + " — scope changed? odea goal " + s(t.Get("id")) + " \"…\" or --confirm)"
 			}
 			lines = append(lines, tag+" : "+OneLine(t.Get("goal"), 160))
 		}
@@ -102,9 +102,9 @@ func (g *Operations) directory(currentState any, all bool) (Output, error) {
 		case pyjson.Equal(t.Get("entry"), "participant"):
 			bits = append(bits, "you are in")
 		case pyjson.Equal(t.Get("entry"), "free"):
-			bits = append(bits, "open: agora join "+s(t.Get("id")))
+			bits = append(bits, "open: odea join "+s(t.Get("id")))
 		case pyjson.Equal(t.Get("entry"), "request"):
-			bits = append(bits, "agora request-join "+s(t.Get("id"))+" <reason>")
+			bits = append(bits, "odea request-join "+s(t.Get("id"))+" <reason>")
 		default:
 			bits = append(bits, "team thread: through your link only")
 		}
@@ -153,11 +153,11 @@ func (g *Operations) thread(a A, _ *string) (Output, error) {
 			if pyjson.Truthy(t.Get("goal_date")) {
 				when = " on " + s(t.Get("goal_date"))
 			}
-			tag += " (set" + when + " — scope changed? agora goal " + s(t.Get("id")) + " \"…\" or --confirm)"
+			tag += " (set" + when + " — scope changed? odea goal " + s(t.Get("id")) + " \"…\" or --confirm)"
 		}
 		lines = append(lines, tag+" : "+s(t.Get("goal")))
 	} else {
-		lines = append(lines, "Goal: none — agora goal "+s(t.Get("id"))+" <sentence>")
+		lines = append(lines, "Goal: none — odea goal "+s(t.Get("id"))+" <sentence>")
 	}
 	if steps := iterable(pyjson.Or(t.Get("steps"), []any{})); len(steps) > 0 {
 		var e []string
@@ -248,7 +248,7 @@ func (g *Operations) read(a A, _ *string) (Output, error) {
 	if len(items) == 0 {
 		lines = append(lines, s(pyjson.Or(r.Get("note"), "no message")))
 	} else if pyjson.Truthy(r.Get("has_more")) && (a.v("since") != nil || a.b("new")) {
-		lines = append(lines, "(more: agora read "+thread+" --since "+s(pyjson.Obj(items[len(items)-1]).Get("id"))+")")
+		lines = append(lines, "(more: odea read "+thread+" --since "+s(pyjson.Obj(items[len(items)-1]).Get("id"))+")")
 	}
 	return Output{Text: attached(lines), Raw: raw}, nil
 }

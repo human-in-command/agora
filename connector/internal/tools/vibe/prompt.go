@@ -37,9 +37,9 @@ func resendBrief(thread, briefMsg int64) string {
 	case thread > 0 && briefMsg > 0:
 		return fmt.Sprintf("[… brief truncated: rest in msg %d of thread %d]", briefMsg, thread)
 	case thread > 0:
-		return fmt.Sprintf("[… brief truncated: agora read %d]", thread)
+		return fmt.Sprintf("[… brief truncated: odea read %d]", thread)
 	}
-	return "[… brief truncated: agora threads, then agora read <thread>]"
+	return "[… brief truncated: odea threads, then odea read <thread>]"
 }
 
 func joinPrompt(welcome, instruction string) string {
@@ -73,7 +73,7 @@ func firstPrompt(welcome string, short func() string, instruction, resend, goos 
 		return max - promptSize(joinPrompt(welcome, ""), goos) - promptSize(end, goos)
 	}
 	if welcome != "" && room() < max/4 {
-		welcome = joinWelcome(ident, "Agora — welcome sheet too long for the first prompt: run `agora welcome` to read it")
+		welcome = joinWelcome(ident, "Odea — welcome sheet too long for the first prompt: run `odea welcome` to read it")
 		note += ": one-line fallback instead of sheet"
 		if prompt = joinPrompt(welcome, instruction); promptSize(prompt, goos) <= max {
 			return prompt, note
@@ -92,8 +92,8 @@ func joinWelcome(ident, sheet string) string {
 }
 
 func batchHeader(name string) string {
-	return fmt.Sprintf("Agora — message(s) for this conversation; your agora commands "+
-		"already target it (AGORA_SESSION_ID), otherwise: agora -s %s <command>.", name)
+	return fmt.Sprintf("Odea — message(s) for this conversation; your odea commands "+
+		"already target it (ODEA_SESSION_ID), otherwise: odea -s %s <command>.", name)
 }
 
 func batchBudget(goos string) int {
@@ -144,9 +144,9 @@ func orNotice(id string) string {
 func cutMessage(e entry, budget int, goos string) entry {
 	total := len([]rune(e.text))
 	mark := func(n int) string {
-		read := "agora read <thread>"
+		read := "odea read <thread>"
 		if id, err := strconv.ParseInt(e.id, 10, 64); err == nil && id > 0 && e.thread != "" {
-			read = fmt.Sprintf("agora read %s --since %d -n 1", e.thread, id-1)
+			read = fmt.Sprintf("odea read %s --since %d -n 1", e.thread, id-1)
 		}
 		if e.id == "" {
 			return fmt.Sprintf("\n[… notice truncated at %d of %d chars]", n, total)

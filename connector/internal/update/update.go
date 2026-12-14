@@ -1,10 +1,10 @@
 // Package update carries the autonomous update of the binary: the manifest, the
 // verification of the ed25519 signature (embedded public key), the download,
-// the trial (`agora.nouveau version --verifier`), the atomic replacement
-// (`agora` → `agora.precedent`, `agora.nouveau` → `agora`) and the rollback
+// the trial (`odea.nouveau version --verifier`), the atomic replacement
+// (`odea` → `odea.precedent`, `odea.nouveau` → `odea`) and the rollback
 // if the new version does not start.
 //
-// The signed bytes, identical to those of `tools/agora-publier`:
+// The signed bytes, identical to those of `tools/odea-publier`:
 //
 //	"agora-poste\n<version>\n<cible>\n<sha256>\n"
 package update
@@ -197,7 +197,7 @@ type Manifest struct {
 // ErrNoVersion: nothing is published (404).
 var ErrNoVersion = errors.New("no machine client version published")
 
-// ReadManifest: Agora's manifest. The machine's token ("": none) tells Agora
+// ReadManifest: Odea's manifest. The machine's token ("": none) tells Odea
 // whether a version published for some machines first is for this one.
 func ReadManifest(agoraURL, token string) (*Manifest, error) {
 	var headers map[string]string
@@ -207,7 +207,7 @@ func ReadManifest(agoraURL, token string) (*Manifest, error) {
 	status, raw, err := api.Request("GET", strings.TrimRight(agoraURL, "/")+"/api/v3/onboarding/agora/versions",
 		nil, headers, 30*time.Second, nil)
 	if err != nil {
-		return nil, fmt.Errorf("Agora unreachable (%v)", err)
+		return nil, fmt.Errorf("Odea unreachable (%v)", err)
 	}
 	if status == http.StatusNotFound {
 		return nil, ErrNoVersion
@@ -438,7 +438,7 @@ func download(url, dest string, size int64, sha string) error {
 	return os.Chmod(dest, 0o755)
 }
 
-// RollBack: puts `agora.precedent` back in place of `agora`, and refuses the
+// RollBack: puts `odea.precedent` back in place of `odea`, and refuses the
 // tried version until a later one.
 func RollBack(ch state.Paths) (string, error) {
 	e := Read(ch.Update)
@@ -459,7 +459,7 @@ func RollBack(ch state.Paths) (string, error) {
 	return trial, Write(ch.Update, e)
 }
 
-// MarkReady: the version on trial has started (socket open, Agora
+// MarkReady: the version on trial has started (socket open, Odea
 // reached); the trial is over.
 func MarkReady(ch state.Paths) error {
 	e := Read(ch.Update)

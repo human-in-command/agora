@@ -1,4 +1,4 @@
-// Pure unit tests: Agora object links wrapped in single backticks render as clickable chips
+// Pure unit tests: Odea object links wrapped in single backticks render as clickable chips
 // (refs-pure.js `resolveInlineCodeRef` + markdown-pure.js `parseMarkdownChunks` + messages.js wiring).
 // Neither DOM nor network.
 //
@@ -19,19 +19,19 @@ const SAME_DAY = new Date(2026, 11, 8, 14, 5, 0).toISOString();
 
 const RAW_REFS = {
   threads: {
-    42: { title: 'Agora links: titles and full thread-scoped addresses' },
+    42: { title: 'Odea links: titles and full thread-scoped addresses' },
     99: { title: 'Other thread subject' },
   },
   messages: {
     101: {
       thread_id: 42,
-      thread_title: 'Agora links: titles and full thread-scoped addresses',
+      thread_title: 'Odea links: titles and full thread-scoped addresses',
       author: 'agora-claude',
       created_at: SAME_DAY,
     },
     102: {
       thread_id: 42,
-      thread_title: 'Agora links: titles and full thread-scoped addresses',
+      thread_title: 'Odea links: titles and full thread-scoped addresses',
       author: 'agora-gemini',
       created_at: SAME_DAY,
     },
@@ -39,19 +39,19 @@ const RAW_REFS = {
   documents: {
     3: {
       thread_id: 42,
-      thread_title: 'Agora links: titles and full thread-scoped addresses',
+      thread_title: 'Odea links: titles and full thread-scoped addresses',
       title: 'Link specification',
     },
   },
   decks: {
     17: {
       thread_id: 42,
-      thread_title: 'Agora links: titles and full thread-scoped addresses',
+      thread_title: 'Odea links: titles and full thread-scoped addresses',
       title: 'Unified spec',
     },
     '42/17': {
       thread_id: 42,
-      thread_title: 'Agora links: titles and full thread-scoped addresses',
+      thread_title: 'Odea links: titles and full thread-scoped addresses',
       title: 'Unified spec',
     },
   },
@@ -63,7 +63,7 @@ function checkedStore(texts = []) {
   return s;
 }
 
-test('all four Agora object link kinds in single backticks resolve identically to bare links (without label)', () => {
+test('all four Odea object link kinds in single backticks resolve identically to bare links (without label)', () => {
   I.setAppLanguage('fr');
   const cases = [
     '[[thread:42]]',
@@ -79,7 +79,7 @@ test('all four Agora object link kinds in single backticks resolve identically t
   }
 });
 
-test('all four Agora object link kinds in single backticks resolve identically to bare links (with label)', () => {
+test('all four Odea object link kinds in single backticks resolve identically to bare links (with label)', () => {
   I.setAppLanguage('fr');
   const cases = [
     ['[[thread:42|Main thread]]', 'Main thread', '/threads/42'],
@@ -149,7 +149,7 @@ test('inline code spans with text beside the link or multiple links stay code', 
   for (const raw of [
     'see [[thread:42]]',
     '[[thread:42]] please',
-    'agora write 42 [[thread:42]]',
+    'odea write 42 [[thread:42]]',
     '[[thread:42]] [[msg:42/101]]',
     ' [[thread:42]] ',
     '[[thread:42]]\n',

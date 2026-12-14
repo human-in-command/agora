@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, tool-icons.js:
+ * Odea v2 — the user's interface, tool-icons.js:
  * the mark of each coding tool, as an SVG that takes the colors of the theme: `.f` is filled,
  * `.l` a line, `.c` carved out of the fill (css/machines.css). The drawings of the Network
  * view (network-icons.js), redrawn; a tool without one gets a ring.

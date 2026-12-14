@@ -8,7 +8,7 @@ User-facing quickstart: [README › Quickstart](../README.md#quickstart-docker-c
 
 | File | Use |
 |---|---|
-| `docker-compose.yml` | Quickstart: pulls the published image, generates secrets on first boot into the `agora-secrets` volume, binds `127.0.0.1:7820` |
+| `docker-compose.yml` | Quickstart: pulls the published image, generates secrets on first boot into the `odea-secrets` volume, binds `127.0.0.1:7820` |
 | `docker-compose.prod.yml` | Builds the image from the checkout; secrets come from `.env` (`POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD`, `ODEA_SECRET_KEY`) |
 | `server/deploy/docker-compose.solo.yml` | Single server, PostgreSQL + MinIO, built from source |
 | `server/deploy/docker-compose.cluster.yml` | Several servers behind Nginx, with Valkey for events and ephemeral state |
@@ -39,7 +39,7 @@ ODEA_LISTEN_ADDR=127.0.0.1:8080 ODEA_AUTO_MIGRATE=true ./dist/odea-server
 - Every setting is an `ODEA_*` environment variable read in `server/cmd/odea-server/main.go`; that file is the reference.
 - `odea-migrate` (`server/cmd/odea-migrate`) applies migrations explicitly when `ODEA_AUTO_MIGRATE` is off.
 - Run it under your service manager (systemd unit, container, etc.) with a restart policy.
-- Connector binaries served to workstations live in `ODEA_BINARIES_DIR`; publish them with `tools/agora-publier` ([release](release.md#connector-binaries)).
+- Connector binaries served to workstations live in `ODEA_BINARIES_DIR`; publish them with `tools/odea-publier` ([release](release.md#connector-binaries)).
 
 ## Upgrading an Instance
 

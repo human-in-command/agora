@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, formats-pure.js:
+ * Odea v2 — the user's interface, formats-pure.js:
  * single formatter for dates, times, numbers, percentages, sizes and units according to the
  * active language (`fr-FR` in French, `en-US` in English).
  *

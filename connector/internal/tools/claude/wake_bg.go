@@ -1,4 +1,4 @@
-// The wake-up of a conversation spawned by Agora as a background session
+// The wake-up of a conversation spawned by Odea as a background session
 // (`claude --bg --resume`), outside the connector's group. A `-p` turn is bounded
 // and takes its background tasks with it when it ends; the background session
 // lives until it is ended.
@@ -52,7 +52,7 @@ func (c *Claude) aliveInRegistry(key string) bool {
 }
 
 // backgroundWake: does this conversation wake as a background session?
-// Spawned by Agora (a `--bg` job, not a hook shim link), a known name, and not
+// Spawned by Odea (a `--bg` job, not a hook shim link), a known name, and not
 // fallen back to -p.
 func (c *Claude) backgroundWake(r *launchedConversation) bool {
 	c.lmu.Lock()
@@ -163,7 +163,7 @@ func (c *Claude) wakeInBackground(l *claudeDelivery, r *launchedConversation, ms
 		return
 	}
 	start := time.Now()
-	unit := fmt.Sprintf("agora-claude-%s-%d-%d", job, time.Now().UnixMilli(), resumeNumber.Add(1))
+	unit := fmt.Sprintf("odea-claude-%s-%d-%d", job, time.Now().UnixMilli(), resumeNumber.Add(1))
 	cmd := c.outsideService(BgResumeCommand(bin, l.key, mode, name, model, effort, isolation, text), unit)
 	code, out, errs, err := c.runCLI(cmd, folder, BgLaunchEnv(os.Environ(), env), bgWakeTimeout)
 	output := strings.TrimSpace(out + errs)
@@ -350,7 +350,7 @@ func (c *Claude) ensureService(bin, key string) {
 	}
 	n := fmt.Sprintf("daemon-%d-%d", time.Now().UnixMilli(), resumeNumber.Add(1))
 	base := filepath.Join(d, n)
-	cmd := c.outsideService([]string{bin, "daemon", "run", "--origin", "transient"}, "agora-claude-"+n)
+	cmd := c.outsideService([]string{bin, "daemon", "run", "--origin", "transient"}, "odea-claude-"+n)
 	if _, err := c.start(cmd, "", BgLaunchEnv(os.Environ(), nil), base+".out", base+".err"); err != nil {
 		c.journal("conversation %s: Claude background service off, not started (%v)", key, err)
 		return
@@ -401,7 +401,7 @@ func OutOfCreditSign(output string) bool {
 
 // failedWake: the carried messages go back to waiting, the next attempt waits
 // for the pause; on the second failure in a row, the -p fallback.
-// `said`: the CLI's own words, sent to Agora; the log sums them up.
+// `said`: the CLI's own words, sent to Odea; the log sums them up.
 func (c *Claude) failedWake(r *launchedConversation, reason, said string) {
 	logged := reason
 	if said != "" {

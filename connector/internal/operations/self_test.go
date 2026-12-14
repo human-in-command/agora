@@ -1,6 +1,6 @@
 package operations
 
-// `agora contexte` also says the effort, the tokens and the quota.
+// `odea contexte` also says the effort, the tokens and the quota.
 
 import (
 	"agora/connector/internal/v3fake"

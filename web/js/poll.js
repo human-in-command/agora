@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, poll.js:
+ * Odea v2 — the user's interface, poll.js:
  * browser singleton wrapping poll-pure.js for all periodic network polls.
  *
  * When /api/v3/ui/events SSE is connected, call `setSseConnected(true)` to slow down or

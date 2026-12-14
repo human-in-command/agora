@@ -1,5 +1,5 @@
 /*
- * Agora v2 — refs-pure.js: clickable references to Agora objects in agent text.
+ * Odea v2 — refs-pure.js: clickable references to Odea objects in agent text.
  * Pure logic, tested by tests/front/refs.test.mjs: neither DOM nor network.
  *
  * Two forms are recognized in running text:
@@ -387,7 +387,7 @@ export function splitRefs(input, store = null, now = new Date()) {
 
 /**
  * Resolves the content of an inline `<code>` span when it holds ONLY one valid explicit
- * Agora object link (`[[thread:…]]`, `[[msg:…]]`, `[[doc:…]]`, `[[card:…]]`, with its
+ * Odea object link (`[[thread:…]]`, `[[msg:…]]`, `[[doc:…]]`, `[[card:…]]`, with its
  * optional label) and nothing else.
  *
  * Returns `{ text, ref: { kind, id, threadId, path, title } }` (same shape as a `splitRefs`

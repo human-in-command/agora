@@ -2359,9 +2359,9 @@ func EndOfSessionDecide(in EndOfSessionInput) EndOfSessionDecision {
 		CurrentVersion: in.Repo.CurrentVersion,
 	}
 	if in.CommandAccess {
-		dec.Describe = fmt.Sprintf(`agora projects describe %s --title "..." --mission "..."`, name)
-		dec.Edit = fmt.Sprintf("agora projects edit %s ...", name)
-		dec.Verify = fmt.Sprintf("agora projects verify %s", name)
+		dec.Describe = fmt.Sprintf(`odea projects describe %s --title "..." --mission "..."`, name)
+		dec.Edit = fmt.Sprintf("odea projects edit %s ...", name)
+		dec.Verify = fmt.Sprintf("odea projects verify %s", name)
 	} else {
 		dec.Describe = fmt.Sprintf("PUT /api/v3/projects/%d/sheet", id)
 		dec.Edit = dec.Describe
@@ -2373,7 +2373,7 @@ func EndOfSessionDecide(in EndOfSessionInput) EndOfSessionDecision {
 	case in.Repo.CurrentVersion <= 0:
 		dec.Question = fmt.Sprintf("Work was merged into `%s` in `%s`, which has no directory sheet yet. Write its sheet via %s.", branch, name, dec.Describe)
 	case in.CommandAccess:
-		dec.Question = fmt.Sprintf("Work was merged into `%s` in `%s`. Does your work change what this project does? Update its sheet (`agora projects edit %s ...`), confirm it (`agora projects verify %s`), or continue if nothing changed.", branch, name, name, name)
+		dec.Question = fmt.Sprintf("Work was merged into `%s` in `%s`. Does your work change what this project does? Update its sheet (`odea projects edit %s ...`), confirm it (`odea projects verify %s`), or continue if nothing changed.", branch, name, name, name)
 	default:
 		dec.Question = fmt.Sprintf("Work was merged into `%s` in `%s`. Does your work change what this project does? Update %s or confirm with %s.", branch, name, dec.Edit, dec.Verify)
 	}

@@ -1,6 +1,6 @@
 package codex
 
-// `agora cale codex <event>`: Codex's hooks (hooks.go).
+// `odea cale codex <event>`: Codex's hooks (hooks.go).
 //
 //   - demarrer (SessionStart, at the first turn of a session — not when the TUI
 //     opens, measured): the session is handed to the service, which declares it,
@@ -17,9 +17,9 @@ package codex
 //
 // Identity comes only from the input's `session_id` (the Codex thread): the
 // daemon passes its own environment on to its hooks (measured: the
-// AGORA_SESSION_* of the session that started it were there), so no inherited
-// AGORA_* is read, neither AGORA_ROLE nor AGORA_REPO. Always exit code 0: a hook
-// never blocks Codex on an Agora error.
+// ODEA_SESSION_* of the session that started it were there), so no inherited
+// ODEA_* is read, neither ODEA_ROLE nor ODEA_REPO. Always exit code 0: a hook
+// never blocks Codex on an Odea error.
 
 import (
 	"fmt"
@@ -39,13 +39,15 @@ import (
 const startTimeout = 45 * time.Second
 
 // Events: contract.Shim.
-func (*Codex) Events() []string { return []string{"start", "stop", "end", "permission", "demarrer", "fin"} }
+func (*Codex) Events() []string {
+	return []string{"start", "stop", "end", "permission", "demarrer", "fin"}
+}
 
 // Run: contract.Shim.
 func (c *Codex) Run(evt string, stdin []byte, environ []string, svc contract.ShimService, output, errs io.Writer) (code int) {
 	defer func() {
 		if r := recover(); r != nil {
-			fmt.Fprintf(errs, "agora shim codex %s : %T : %v\n", evt, r, r)
+			fmt.Fprintf(errs, "odea shim codex %s : %T : %v\n", evt, r, r)
 			if evt == "stop" {
 				shim.Say(output, "{}")
 			}
@@ -126,17 +128,17 @@ func (c *Codex) shimStart(data map[string]any, env map[string]string, svc contra
 	}
 	thread := threadOf(data)
 	if thread == "" {
-		sayContext(output, "Agora — the Codex hook provided no session: session not declared; "+
-			"the session continues without Agora.")
-		ignore("Codex input missing readable session_id: identity comes only from it, never from inherited AGORA_SESSION_*")
+		sayContext(output, "Odea — the Codex hook provided no session: session not declared; "+
+			"the session continues without Odea.")
+		ignore("Codex input missing readable session_id: identity comes only from it, never from inherited ODEA_SESSION_*")
 		return
 	}
-	if env["AGORA_OFF"] == "1" {
-		ignore("AGORA_OFF=1")
+	if env["ODEA_OFF"] == "1" {
+		ignore("ODEA_OFF=1")
 		return
 	}
 	if svc.Unsubscribed(thread) {
-		ignore("unsubscribed (agora off) for Codex session " + contract.Prefix(thread, 8) + "…")
+		ignore("unsubscribed (odea off) for Codex session " + contract.Prefix(thread, 8) + "…")
 		return
 	}
 	cwd := strings.TrimSpace(shim.String(data["cwd"]))
@@ -145,8 +147,8 @@ func (c *Codex) shimStart(data map[string]any, env map[string]string, svc contra
 	}
 	pid := pidCodex(c.machine, os.Getppid())
 	if pid == 0 {
-		sayContext(output, "Agora — Codex process not found in hook shim ancestry: session not "+
-			"declared. The session continues without Agora.")
+		sayContext(output, "Odea — Codex process not found in hook shim ancestry: session not "+
+			"declared. The session continues without Odea.")
 		ignore("Codex process not found in shim ancestry")
 		return
 	}
@@ -155,7 +157,7 @@ func (c *Codex) shimStart(data map[string]any, env map[string]string, svc contra
 		eraseEnd(c.mailboxes, thread)
 	}
 	// Outside a repository: `aucun`. The repository comes from the directory alone:
-	// AGORA_REPO would be the daemon's, not the session's.
+	// ODEA_REPO would be the daemon's, not the session's.
 	repo := machine.EffectiveRepository(cwd, "", machine.GitRoot)
 	sig := contract.Signal{Tool: Tool, Key: thread, PID: pid, WithPID: true, Cwd: cwd, Source: source, Repository: repo}
 	// A thread this connector spawned: the role, repository and action asked at
@@ -168,8 +170,8 @@ func (c *Codex) shimStart(data map[string]any, env map[string]string, svc contra
 	}
 	resp := svc.Send(contract.SignalStart, sig, startTimeout, true)
 	if resp == nil {
-		sayContext(output, "Agora unavailable: connector stopped (for the machine owner: "+
-			c.machine.LogHint()+"). The session continues without Agora.")
+		sayContext(output, "Odea unavailable: connector stopped (for the machine owner: "+
+			c.machine.LogHint()+"). The session continues without Odea.")
 		ignore("connector unreachable (" + c.machine.LogHint() + ")")
 		return
 	}
@@ -185,7 +187,7 @@ func (c *Codex) shimStop(data map[string]any, env map[string]string, svc contrac
 		return "{}"
 	}
 	thread := threadOf(data)
-	if thread == "" || env["AGORA_OFF"] == "1" || svc.Unsubscribed(thread) {
+	if thread == "" || env["ODEA_OFF"] == "1" || svc.Unsubscribed(thread) {
 		return "{}"
 	}
 	l := collectLetters(mailboxOf(c.mailboxes, thread))
@@ -197,7 +199,7 @@ func (c *Codex) shimStop(data map[string]any, env map[string]string, svc contrac
 		t = append(t, x.Text)
 	}
 	return pyjson.Dumps(pyjson.O("decision", "block", "reason",
-		"Agora — messages received during your turn (Codex daemon was not reachable):\n\n"+
+		"Odea — messages received during your turn (Codex daemon was not reachable):\n\n"+
 			strings.Join(t, "\n\n")), -1)
 }
 

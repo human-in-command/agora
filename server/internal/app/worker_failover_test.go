@@ -624,7 +624,7 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 	for _, want := range []string{
 		"⚠️ EMERGENCY RELAUNCH — there was a cut-off (subscription credit exhausted)",
 		"Cause: subscription credit exhausted.",
-		"Agora did not summarize or guess what happened before.",
+		"Odea did not summarize or guess what happened before.",
 		"## Original role (verbatim)",
 		"backend worker",
 		"## Original brief (verbatim)",

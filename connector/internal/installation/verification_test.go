@@ -95,7 +95,7 @@ func TestLegacyListMultilineDetail(t *testing.T) {
 	d := &Detection{MachineName: "nomade", Items: []Item{{ID: "ancien:0", Kind: KindLegacy,
 		Label: "Supprimer ~/.local/share/agora", Detail: "agora-hook\nagora-relay.py"}}}
 	l := List(d, DefaultDecisions(d))
-	if !strings.Contains(l, "Legacy Agora installation") || !strings.Contains(l, "[ ] Supprimer") ||
+	if !strings.Contains(l, "Legacy Odea installation") || !strings.Contains(l, "[ ] Supprimer") ||
 		!strings.Contains(l, "\n         agora-relay.py") {
 		t.Fatalf("liste :\n%s", l)
 	}

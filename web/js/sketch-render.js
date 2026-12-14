@@ -1,5 +1,5 @@
 /*
- * Agora v2 — sketch-render.js:
+ * Odea v2 — sketch-render.js:
  * Canvas 2D rendering primitives (`drawBackgroundGrid`, `drawImageContain`, `drawCurve`,
  * `drawArrow`, `drawShapeLabel`, `drawObject`), `cloneObjects`, and `loadImageBlob` for the
  * thread composer sketch board (`sketch.js`).

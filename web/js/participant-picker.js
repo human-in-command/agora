@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, participant-picker.js:
+ * Odea v2 — the user's interface, participant-picker.js:
  * the unified "New thread / Add to this thread" modal.
  *
  * A single modal shared by "+ Nouveau fil" and "ajouter… / + Lancer…" of an existing thread,
@@ -352,7 +352,7 @@ export function participantsWindow(opts) {
   };
 
   function close() {
-    window.removeEventListener('agora:context-filter', onContextFilter);
+    window.removeEventListener('odea:context-filter', onContextFilter);
     veil.remove();
     if (open === apiFen) open = null;
   }
@@ -423,7 +423,7 @@ export function participantsWindow(opts) {
     ouvrir(on = true) {
       if (!on) { close(); return; }
       if (!veil.isConnected) document.body.appendChild(veil);
-      window.addEventListener('agora:context-filter', onContextFilter);
+      window.addEventListener('odea:context-filter', onContextFilter);
       open = apiFen;
       if (opts.lignes) { ctx.setLines(opts.lignes); opts.lignes = null; }
       if (opts.message) { status.textContent = opts.message; opts.message = null; }

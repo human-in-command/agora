@@ -26,7 +26,7 @@ func writeTestReleaseManifest(t *testing.T, dir, version string, machines []stri
 		"public_key":   base64.StdEncoding.EncodeToString(pubKey),
 		"targets": map[string]any{
 			"linux-amd64": map[string]any{
-				"file":      "agora-linux-amd64",
+				"file":      "odea-linux-amd64",
 				"sha256":    hex.EncodeToString(sum[:]),
 				"size":      len(bin),
 				"signature": "c2lnbmF0dXJl",

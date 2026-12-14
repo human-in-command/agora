@@ -11,8 +11,8 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// `agora reveil`, `agora reveils`, `agora reveil-retirer`. Neither server
-// nor socket: the call to Agora is an injected function that records what
+// `odea reveil`, `odea reveils`, `odea reveil-retirer`. Neither server
+// nor socket: the call to Odea is an injected function that records what
 // leaves and returns a response written here.
 
 type recordedCall struct {

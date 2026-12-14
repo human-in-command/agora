@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, network-timeline.js:
+ * Odea v2 — the user's interface, network-timeline.js:
  * replayable bottom time strip of the Network view: slice histogram, optional token bars,
  * pointer scrubbing, keyboard slider navigation, and animated replay playback timer.
  *

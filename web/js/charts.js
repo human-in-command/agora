@@ -1,5 +1,5 @@
 /*
- * Agora — charts.js: the drawing of the charts (HTML and SVG, no library). The calculations
+ * Odea — charts.js: the drawing of the charts (HTML and SVG, no library). The calculations
  * come from the `*-pure.js` modules; the colors are the `--chart-*` tokens, through the
  * classes `cs-0` (others) to `cs-6` (css/usage.css).
  */

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — summary-focus-sheet.js:
+ * Odea v2 — summary-focus-sheet.js:
  * Focus reading sheet (Hybrid A + C) for long agent messages with a summary, plus shared
  * monochrome Editorial SVG icons used by the inline summary accordion (`messages-card.js`).
  *

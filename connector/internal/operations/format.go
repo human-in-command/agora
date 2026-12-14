@@ -1,11 +1,11 @@
 // Package operations carries one method per agent command (formerly
-// `agora_local.Gestes`, ported as is), on top of Agora's API, and the
+// `agora_local.Gestes`, ported as is), on top of Odea's API, and the
 // formatting of the responses: one line per element, HH:MM Paris time, `ok
 // #2745 · thread 35`, `refusal <code>: <why> → <what to do>`. The outputs
 // were the Python's, byte for byte; the texts are in English since.
 //
 // It also carries `Handle` (formerly `ServeurLocal.traiter`): a request of
-// the `agora` command, arrived through the local socket → the response.
+// the `odea` command, arrived through the local socket → the response.
 package operations
 
 import (
@@ -97,7 +97,7 @@ func OneLine(text any, n int) string {
 func Who(ident any) string {
 	o, ok := ident.(*pyjson.Object)
 	if !ok || o == nil {
-		return "Agora"
+		return "Odea"
 	}
 	h := pyjson.Str(pyjson.Or(pyjson.Or(o.Get("handle"), o.Get("name")), "?"))
 	if code := o.Get("session_code"); pyjson.Truthy(code) {
@@ -109,7 +109,7 @@ func Who(ident any) string {
 	return h
 }
 
-// AgoraRefusal follows `refus_agora`: an Agora refusal in one line.
+// AgoraRefusal follows `refus_agora`: an Odea refusal in one line.
 func AgoraRefusal(e *api.Refusal) string {
 	c := e.PyBody
 	why := OneLine(pyjson.Or(c.Get("why"), fmt.Sprintf("HTTP %d", e.Code)), 600)
@@ -176,7 +176,7 @@ func fileLines(m *pyjson.Object) []string {
 			continue
 		}
 		n := pyjson.Str(f.Get("id"))
-		out = append(out, "File #"+n+": "+OneLine(f.Get("name"), 120)+" — to read it: agora file "+pyjson.Str(m.Get("thread_id"))+" "+n)
+		out = append(out, "File #"+n+": "+OneLine(f.Get("name"), 120)+" — to read it: odea file "+pyjson.Str(m.Get("thread_id"))+" "+n)
 	}
 	return out
 }

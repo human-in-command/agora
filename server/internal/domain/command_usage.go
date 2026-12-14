@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Outcomes of a command an agent ran. A refusal is Agora doing its work (a
+// Outcomes of a command an agent ran. A refusal is Odea doing its work (a
 // guardrail, a missing right) and is no failure.
 const (
 	CommandOutcomeOK      = "ok"
@@ -140,7 +140,7 @@ type CommandAgentStats struct {
 	CommandUsageTotals
 }
 
-// CommandUsageWindow is the use of the agora command over a window.
+// CommandUsageWindow is the use of the odea command over a window.
 type CommandUsageWindow struct {
 	Days      int                 `json:"days"`
 	Totals    CommandUsageTotals  `json:"totals"`

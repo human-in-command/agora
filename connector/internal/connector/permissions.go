@@ -2,7 +2,7 @@ package connector
 
 // The long "permission" command of the local socket. A tool's hook shim
 // (Claude Code: the PermissionRequest hook) passes there the permission the
-// tool is waiting for; the service declares it to Agora (`PUT
+// tool is waiting for; the service declares it to Odea (`PUT
 // /api/v3/connector/permissions`), waits for the human's answer (`GET …/answer`, in
 // slices of 25 s) until the deadline, and returns it to the hook shim. It
 // never decides: without an answer from the human, it returns a response
@@ -10,7 +10,7 @@ package connector
 //
 // Closings: the hook shim gone before the answer (killed by Claude Code
 // because the terminal answered) → `DELETE … reason=answered_elsewhere`; the
-// deadline → `reason=expired`. Turned off on the Agora side (403
+// deadline → `reason=expired`. Turned off on the Odea side (403
 // `permission_answers_disabled`): the hook shim hands back control at once,
 // and the service does not ask again before a minute.
 
@@ -31,9 +31,9 @@ import (
 
 // Settings of the wait.
 const (
-	PermissionDecided    = 25 * time.Second // Agora's long wait, at most
+	PermissionDecided    = 25 * time.Second // Odea's long wait, at most
 	cutPermissionTTL     = time.Minute      // turned off: we do not ask again before
-	permissionRetry      = 2 * time.Second  // silent Agora: we retry until the deadline
+	permissionRetry      = 2 * time.Second  // silent Odea: we retry until the deadline
 	permissionPUTTimeout = 15 * time.Second
 	// PermissionSignal: the name of the long command.
 	PermissionSignal = "permission"
@@ -41,17 +41,17 @@ const (
 
 // Permissions: the state of the long "permission" command.
 type Permissions struct {
-	// Call: a call to Agora with the machine's token.
+	// Call: a call to Odea with the machine's token.
 	Call func(method, path string, body any, timeout time.Duration) (any, error)
-	// Identifier: the Agora session (number, agent type) of process `pid`
-	// (ancestry is authoritative, as for any `agora` command).
+	// Identifier: the Odea session (number, agent type) of process `pid`
+	// (ancestry is authoritative, as for any `odea` command).
 	Identifier func(pid int, aPID bool) (int64, string, error)
 	Journal    func(string)
 	Clock      func() time.Time
 	Protocol   int
 
 	mu        sync.Mutex
-	truncated time.Time // until when Agora said the answer is turned off
+	truncated time.Time // until when Odea said the answer is turned off
 }
 
 func (p *Permissions) now() time.Time {
@@ -145,13 +145,13 @@ func (p *Permissions) handle(req map[string]any, pid int, aPID bool, c net.Conn)
 		p.journal(fmt.Sprintf("permission %s for session %d not declared: %v", did, sid, err))
 		return nothing
 	}
-	p.journal(fmt.Sprintf("permission %s for session %d declared to Agora", did, sid))
+	p.journal(fmt.Sprintf("permission %s for session %d declared to Odea", did, sid))
 	partie := make(chan struct{})
 	go func() { _, _ = io.Copy(io.Discard, c); close(partie) }()
 	path := "/api/v3/connector/permissions/" + url.PathEscape(did)
 	remove := func(reason string) {
 		if _, err := p.Call("DELETE", path+"?reason="+reason, nil, permissionPUTTimeout); err != nil {
-			p.journal(fmt.Sprintf("permission %s: withdrawal (%s) not reported to Agora: %v", did, reason, err))
+			p.journal(fmt.Sprintf("permission %s: withdrawal (%s) not reported to Odea: %v", did, reason, err))
 		}
 	}
 	type res struct {
@@ -184,7 +184,7 @@ func (p *Permissions) handle(req map[string]any, pid int, aPID bool, c net.Conn)
 				if code, _ := refusalCode(r.err); code == 404 || code == 403 {
 					return nothing
 				}
-				select { // silent Agora: we retry, the hook shim is still waited for
+				select { // silent Odea: we retry, the hook shim is still waited for
 				case <-partie:
 					remove("answered_elsewhere")
 					return nil
@@ -205,7 +205,7 @@ func (p *Permissions) handle(req map[string]any, pid int, aPID bool, c net.Conn)
 			case "open":
 				continue
 			case "allowed", "denied":
-				p.journal(fmt.Sprintf("permission %s: %s by human in Agora", did,
+				p.journal(fmt.Sprintf("permission %s: %s by human in Odea", did,
 					pyjson.Str(o["state"])))
 				return p.rep(o)
 			default:

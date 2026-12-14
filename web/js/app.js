@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, app.js:
+ * Odea v2 — the user's interface, app.js:
  * Application entry point: SPA router, lazy dynamic screen loaders (keeping heavy secondary
  * screens out of the static boot graph), polling/SSE orchestration, version check, role
  * setup, and startup sequence. Auth/lock/setup flows live in `app-auth.js`; header menu and
@@ -74,7 +74,7 @@ $$('.tab[data-view], .menu-item[data-view]').forEach((t) => t.addEventListener('
   navigate('/' + PATH_OF[t.dataset.view]);
 }));
 
-addEventListener('agora:navigation', () => { if (!appEl.hidden) route(); });
+addEventListener('odea:navigation', () => { if (!appEl.hidden) route(); });
 addEventListener('popstate', () => { if (!appEl.hidden) route(); });
 
 forbidOpeningFile();
@@ -285,7 +285,7 @@ function stopPolling() {
   unregisterPoll('for-you');
 }
 
-window.addEventListener('agora:reprise', () => {
+window.addEventListener('odea:reprise', () => {
   if (appEl.hidden) return;
   verifyVersion();
   refreshForYou();
@@ -321,7 +321,7 @@ async function refreshBadge() {
   } catch (e) { /* the badge will wait */ }
 }
 
-addEventListener('agora:lang', () => {
+addEventListener('odea:lang', () => {
   if (!appEl.hidden && current) load(current, true);
 });
 
@@ -402,7 +402,7 @@ async function start() {
   }
   auth.showLock('');
   if (!s.code_defined) {
-    auth.setLockMsg(tp('lock.no_code_defined', { cmd: 'agora-server --set-ui-code' }), true);
+    auth.setLockMsg(tp('lock.no_code_defined', { cmd: 'odea-server --set-ui-code' }), true);
   } else if (s.locked_for_s) {
     auth.countdown(s.locked_for_s);
   } else {

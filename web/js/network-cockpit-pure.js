@@ -1,5 +1,5 @@
 /*
- * Agora v2 — interface, network-cockpit-pure.js:
+ * Odea v2 — interface, network-cockpit-pure.js:
  * Pure state transitions and summary counters for the collapsible right-hand
  * cockpit panel (Layers / Shared threads) in the Network view.
  * Zero DOM, zero network; tested by tests/front/network-cockpit.test.mjs.
@@ -7,7 +7,7 @@
 import { DEFAULT_NETWORK_LAYERS } from './share-pure.js';
 
 export const COCKPIT_TABS = Object.freeze(['layers', 'shared']);
-export const COCKPIT_TAB_STORE = 'agora.network.cockpit_tab';
+export const COCKPIT_TAB_STORE = 'odea.network.cockpit_tab';
 export const DEFAULT_COCKPIT_STATE = Object.freeze({ open: false, tab: 'layers' });
 
 /** Normalizes a tab identifier; unknown values fall back to 'layers'. */

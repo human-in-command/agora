@@ -117,7 +117,7 @@ func TestSilentCancelHandoffOnSessionClosePG17(t *testing.T) {
 			INSERT INTO handoffs (
 				session_id, agent_id, state, requester_kind, requester_handle,
 				owner_user_id, trigger_kind, reason, requested_at, due_at
-			) VALUES ($1, $2, 'handoff_note', 'operator', 'Agora', $3, 'auto', $4, $5, $6)
+			) VALUES ($1, $2, 'handoff_note', 'operator', 'Odea', $3, 'auto', $4, $5, $6)
 			RETURNING id
 		`, sessionID, agentID, ownerID, reason, baseNow.Add(-2*time.Minute), dueAt).Scan(&hid); err != nil {
 			t.Fatalf("seed pending handoff_note for session %d: %v", sessionID, err)
@@ -132,7 +132,7 @@ func TestSilentCancelHandoffOnSessionClosePG17(t *testing.T) {
 			INSERT INTO handoffs (
 				session_id, agent_id, state, requester_kind, requester_handle,
 				owner_user_id, trigger_kind, handoff_note, requested_at, deposited_at
-			) VALUES ($1, $2, 'hibernated', 'operator', 'Agora', $3, 'hibernate', 'warm hibernation note', $4, $5)
+			) VALUES ($1, $2, 'hibernated', 'operator', 'Odea', $3, 'hibernate', 'warm hibernation note', $4, $5)
 			RETURNING id
 		`, sessionID, agentID, ownerID, baseNow.Add(-5*time.Minute), baseNow.Add(-1*time.Minute)).Scan(&hid); err != nil {
 			t.Fatalf("seed hibernated handoff for session %d: %v", sessionID, err)

@@ -63,13 +63,13 @@ func XMLEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&apos;").Replace(s)
 }
 
-// TaskXML: the "Agora" scheduled task, in the Task Scheduler 1.3 schema
+// TaskXML: the "Odea" scheduled task, in the Task Scheduler 1.3 schema
 // (Windows 7 and later).
 //   - at the logon of THIS user (`sid`): without `UserId`, a logon trigger applies to any user and requires the administrator;
 //   - interactive token, limited rights: no elevation, the task runs in the user's session (it sees their processes and Claude Code's pipes);
 //   - a single instance (IgnoreNew), without duration limit, even on battery; restart on failure every minute;
 //   - run by `conhost.exe --headless`: a console program run by the Scheduler would open a window (or a Windows Terminal tab) at each logon;
-//   - `--journal`: the service log in ~/.agora/journal/agora.log.
+//   - `--journal`: the service log in ~/.odea/journal/odea.log.
 //
 // Empty `conhost`: the binary is run directly (visible window).
 func TaskXML(binary, sid, conhost, folder string) string {
@@ -88,7 +88,7 @@ func TaskXML(binary, sid, conhost, folder string) string {
 	return `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Agora: machine service (agora connector), installed by agora install.</Description>
+    <Description>Odea: machine service (odea connector), installed by odea install.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

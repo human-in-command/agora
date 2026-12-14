@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, readers-text-archives.js:
+ * Odea v2 — the user's interface, readers-text-archives.js:
  * OpenDocument (.odt/.odp), EPUB, interactive ZIP archive explorer, syntax-highlighted code
  * (Highlight.js), unified diff/patch, collapsible JSON tree, isolated SVG preview, and rich
  * Markdown readers.

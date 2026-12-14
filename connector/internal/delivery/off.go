@@ -1,10 +1,10 @@
 package delivery
 
-// `agora off` on the service side (formerly `agora-off`): the session is no
+// `odea off` on the service side (formerly `agora-off`): the session is no
 // longer delivered to (without dropping anything in it), then it is detached
-// at Agora. The unsubscription mark (one per session key, which the hook
+// at Odea. The unsubscription mark (one per session key, which the hook
 // shim reads at startup) is set by the command itself, which needs nobody to
-// write it; `agora on` erases it, without the service.
+// write it; `odea on` erases it, without the service.
 
 import (
 	"errors"
@@ -48,7 +48,7 @@ func (d *Unsubscription) Off(raw any, pid int, aPID bool) (*pyjson.Object, error
 	case m["session_id"] != nil:
 		n, ok := pyjson.Int(m["session_id"])
 		if !ok {
-			return pyjson.O("code", 2, "output", "usage: --session-id <n> (an Agora session number)"), nil
+			return pyjson.O("code", 2, "output", "usage: --session-id <n> (an Odea session number)"), nil
 		}
 		sessions, err := d.Sessions()
 		if err != nil {
@@ -107,7 +107,7 @@ func (d *Unsubscription) Off(raw any, pid int, aPID bool) (*pyjson.Object, error
 		rep.Set("delivery", "no open session for key "+key+": nothing to detach.")
 		return rep, nil
 	}
-	if d.Deliverer != nil && d.Deliverer.Drop(sid, "unsubscribed (agora off)") {
+	if d.Deliverer != nil && d.Deliverer.Drop(sid, "unsubscribed (odea off)") {
 		rep.Set("delivery", fmt.Sprintf("delivery stopped for session %d (nothing was dropped off).", sid))
 	} else {
 		rep.Set("delivery", fmt.Sprintf("session %d was not delivered by this machine.", sid))
@@ -121,24 +121,24 @@ func (d *Unsubscription) Off(raw any, pid int, aPID bool) (*pyjson.Object, error
 		}
 		d.Welcome.forgetBaseline(sid, key)
 	}
-	_, err := d.Call("DELETE", fmt.Sprintf("/api/v3/sessions/%d", sid), pyjson.O("reason", "unsubscribed (agora off)"),
+	_, err := d.Call("DELETE", fmt.Sprintf("/api/v3/sessions/%d", sid), pyjson.O("reason", "unsubscribed (odea off)"),
 		5*time.Second, sid)
 	var rf *api.Refusal
 	switch {
 	case err == nil:
-		rep.Set("detachment", fmt.Sprintf("Agora session %d detached: no more wake-ups for it.", sid))
+		rep.Set("detachment", fmt.Sprintf("Odea session %d detached: no more wake-ups for it.", sid))
 	case errors.As(err, &rf) && rf.Code == 409 && rf.ErrorName == "session_ended":
 		end := pyjson.Str(pyjson.Or(words.Wire(words.EndReason, rf.Body["end_reason"]), "?"))
-		rep.Set("detachment", fmt.Sprintf("Agora session %d already closed (%s): nothing to do.", sid, end))
+		rep.Set("detachment", fmt.Sprintf("Odea session %d already closed (%s): nothing to do.", sid, end))
 	case errors.As(err, &rf):
 		rep.Set("code", 1)
 		rep.Set("detachment", fmt.Sprintf("detachment of session %d refused (%s).", sid, RefusalText(rf)))
 	default:
 		rep.Set("code", 1)
-		rep.Set("detachment", fmt.Sprintf("Agora unreachable (%s); delivery is stopped, but "+
-			"session %d remains declared — run agora off again when Agora is back.", err, sid))
+		rep.Set("detachment", fmt.Sprintf("Odea unreachable (%s); delivery is stopped, but "+
+			"session %d remains declared — run odea off again when Odea is back.", err, sid))
 	}
-	d.journal(fmt.Sprintf("session %d: unsubscribed (agora off)", sid))
+	d.journal(fmt.Sprintf("session %d: unsubscribed (odea off)", sid))
 	return rep, nil
 }
 

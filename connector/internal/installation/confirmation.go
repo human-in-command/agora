@@ -30,7 +30,7 @@ func keyboard(e io.Reader) (io.Reader, bool) {
 }
 
 // Message of the refusal outside a terminal.
-const outsideTerminalRefusal = "No terminal: cleanup must be confirmed by a human. Run `agora install --review` in a terminal, or open the page; nothing was changed."
+const outsideTerminalRefusal = "No terminal: cleanup must be confirmed by a human. Run `odea install --review` in a terminal, or open the page; nothing was changed."
 
 // refuseOutsideTerminal: the list, the refusal, a non-zero code; `suite`
 // replays the steps that destroy nothing (verification, v1 instructions).
@@ -79,7 +79,7 @@ func (in *installation) text(d *Detection, keyboard io.Reader) (Decisions, bool)
 // with it: the same command would no longer work.
 func (in *installation) startAgain() string {
 	if in.token == "" && in.o.Code != "" {
-		return "take a new line from Agora, Machines screen"
+		return "take a new line from Odea, Machines screen"
 	}
 	return "run the command again"
 }

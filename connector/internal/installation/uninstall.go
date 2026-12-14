@@ -1,10 +1,10 @@
 package installation
 
-// `agora desinstaller [--tout]`:
-//  1. detach the served sessions (DELETE /api/v3/sessions/{id}, like `agora off`);
+// `odea desinstaller [--tout]`:
+//  1. detach the served sessions (DELETE /api/v3/sessions/{id}, like `odea off`);
 //  2. stop and remove the service;
 //  3. remove our hooks (backup first), the minimal skill of an installation from before skills were dropped if it is intact, and the link;
-//  4. delete ~/.agora except backups/ (--tout: it too).
+//  4. delete ~/.odea except backups/ (--tout: it too).
 //
 // The token is not revoked by the machine: the user revokes the machine in
 // the interface.
@@ -23,8 +23,8 @@ import (
 	"agora/connector/internal/tools"
 )
 
-// UninstallOptions: the arguments of `agora desinstaller`. `Machine`:
-// injected at the assembly point (cmd/agora).
+// UninstallOptions: the arguments of `odea desinstaller`. `Machine`:
+// injected at the assembly point (cmd/odea).
 type UninstallOptions struct {
 	All     bool
 	Output  io.Writer
@@ -39,10 +39,10 @@ func Uninstall(o UninstallOptions) int {
 	say := func(format string, args ...any) { fmt.Fprintf(o.Output, format+"\n", args...) }
 	c, err := state.Here()
 	if err != nil {
-		say("agora desinstaller : %v", err)
+		say("odea desinstaller : %v", err)
 		return Refusal
 	}
-	say("Uninstalling Agora from this machine")
+	say("Uninstalling Odea from this machine")
 	for _, l := range detachSessions(c) {
 		say("  %s", l)
 	}
@@ -67,7 +67,7 @@ func Uninstall(o UninstallOptions) int {
 			say("  %s", l)
 		}
 	}
-	// Remove Shell(agora). Unreadable or malformed file: warning, we
+	// Remove Shell(odea). Unreadable or malformed file: warning, we
 	// continue. Refusal only if the write fails after the backup.
 	line, fatal := permissionFollowUp(RemoveMachinePermission(saved))
 	if fatal != nil {
@@ -80,7 +80,7 @@ func Uninstall(o UninstallOptions) int {
 	// The minimal skill an installer used to set, if it is intact.
 	for _, s := range toolSkills(tools.All(o.Machine, pyjson.New(), nil)) {
 		if l, err := RemoveMinimalSkill(s.Folder); err != nil {
-			say("  skill agora %s : %v", s.Label, err)
+			say("  skill odea %s : %v", s.Label, err)
 		} else if l != "" {
 			say("  %s", l)
 		}
@@ -95,7 +95,7 @@ func Uninstall(o UninstallOptions) int {
 		say("  %s", n)
 	}
 	if err != nil {
-		say("  ~/.agora : %v", err)
+		say("  ~/.odea : %v", err)
 		return Refusal
 	}
 	if o.All {
@@ -103,7 +103,7 @@ func Uninstall(o UninstallOptions) int {
 	} else {
 		say("  %s removed, except %s", c.Folder, c.Backups)
 	}
-	say("Done. The token was not revoked: revoke this machine in Agora's Machines view if it will not return.")
+	say("Done. The token was not revoked: revoke this machine in Odea's Machines view if it will not return.")
 	return OK
 }
 
@@ -129,7 +129,7 @@ func detachSessions(c state.Paths) []string {
 		url = u
 	}
 	if url == "" {
-		return []string{"sessions: Agora URL missing, detach skipped"}
+		return []string{"sessions: Odea URL missing, detach skipped"}
 	}
 	cl := api.New(url, token)
 	var out []string
@@ -138,7 +138,7 @@ func detachSessions(c state.Paths) []string {
 			continue
 		}
 		_, err := cl.Do("DELETE", fmt.Sprintf("/api/v3/sessions/%d", s.SessionID),
-			map[string]any{"reason": "machine uninstalled (agora uninstall)"}, fmt.Sprint(s.SessionID))
+			map[string]any{"reason": "machine uninstalled (odea uninstall)"}, fmt.Sprint(s.SessionID))
 		if err != nil {
 			out = append(out, fmt.Sprintf("session %d: detach failed (%v)", s.SessionID, err))
 		} else {
@@ -148,7 +148,7 @@ func detachSessions(c state.Paths) []string {
 	return out
 }
 
-// emptyDir: ~/.agora deleted, except backups/ (unless --tout). On
+// emptyDir: ~/.odea deleted, except backups/ (unless --tout). On
 // Windows, what cannot be erased (the running binary) is erased later
 // (eraseLater); returns the lines to say.
 func emptyDir(c state.Paths, all bool) ([]string, error) {

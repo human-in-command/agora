@@ -4,7 +4,7 @@
    - Participants with a "⊙ Toi ▾" pill in the header and gauges without a noisy age;
    - wake-ups sorted chronologically and condensed to the next 2;
    - real Decisions separated from the life Journal in Details & history.
-   Colours exclusively through the tokens of agora.css (theme.test.mjs). */
+   Colours exclusively through the tokens of odea.css (theme.test.mjs). */
 
 @media (min-width: 1200px) {
   #thread-main .thread-head .th-docs,

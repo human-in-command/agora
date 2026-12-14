@@ -83,6 +83,6 @@ func SoleThreadLine(threadID int64, subject string) string {
 		"Only you left in thread",
 		threadID,
 		subject,
-		fmt.Sprintf(": close it if it has no further purpose (agora close %d), otherwise keep it", threadID),
+		fmt.Sprintf(": close it if it has no further purpose (odea close %d), otherwise keep it", threadID),
 	)
 }

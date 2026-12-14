@@ -41,10 +41,10 @@ func (g *Operations) work(a A, _ *string) (Output, error) {
 	switch a.s("operation") {
 	case "open":
 		if a.s("title") == "" {
-			return Output{}, usage("open requires a title", "agora deck open "+thread+" --title \"Test plan\"")
+			return Output{}, usage("open requires a title", "odea deck open "+thread+" --title \"Test plan\"")
 		}
 		body := pyjson.O("title", a.v("title"))
-		dest, err := askedAudience(a, "agora deck open")
+		dest, err := askedAudience(a, "odea deck open")
 		if err != nil {
 			return Output{}, err
 		}
@@ -124,7 +124,7 @@ func (g *Operations) work(a A, _ *string) (Output, error) {
 	}
 	// read
 	if a.v("d") == nil {
-		return Output{}, usage("read requires the deck number", "agora deck read "+thread+" <n> (list: agora deck list "+thread+")")
+		return Output{}, usage("read requires the deck number", "odea deck read "+thread+" <n> (list: odea deck list "+thread+")")
 	}
 	var archives any
 	if a.b("archived") {
@@ -144,7 +144,7 @@ func (g *Operations) work(a A, _ *string) (Output, error) {
 			by = " by " + p
 		}
 		lines = append(lines, "archived"+by+" · "+HM(d.Get("archived_at"))+
-			" — read-only; to reopen: agora restore-file "+thread+" deck "+s(d.Get("id")))
+			" — read-only; to reopen: odea restore-file "+thread+" deck "+s(d.Get("id")))
 	}
 	if globals := remarkLines(d.Get("global_remarks")); len(globals) > 0 {
 		lines = append(append(lines, "", "deck remarks:"), globals...)
@@ -195,7 +195,7 @@ func secretOk(a A) string {
 }
 
 // blockHeader: "── block #412 · v3 · to review · owner · HH:MM", marked if it
-// is archived, with the number of its remarks (read by agora block read).
+// is archived, with the number of its remarks (read by odea block read).
 func blockHeader(b *pyjson.Object) string {
 	t := "── block #" + s(b.Get("id")) + " · v" + s(b.Get("version")) + blockStatus(b, choiceLabels(b)) + " · " +
 		Who(b.Get("owner")) + " · " + HM(b.Get("modified_at")) + choicesMark(b) + placeMark(b)
@@ -256,7 +256,7 @@ func blockProposals(b *pyjson.Object, thread string) []string {
 		return nil
 	}
 	return []string{"", "open proposals: " + strings.Join(ids, ", ") +
-		" (agora proposal read " + thread + " <n>)"}
+		" (odea proposal read " + thread + " <n>)"}
 }
 
 func blockRemarks(b *pyjson.Object) []string {
@@ -355,7 +355,7 @@ func (g *Operations) block(a A, text *string) (Output, error) {
 	}
 	if a.v("version") == nil {
 		return Output{}, usage(action+" requires the read version (--version)",
-			"agora block read "+thread+" "+n+" gives the current version; if someone writes in the meantime, Agora refuses (stale_version): re-read, carry over, resend")
+			"odea block read "+thread+" "+n+" gives the current version; if someone writes in the meantime, Odea refuses (stale_version): re-read, carry over, resend")
 	}
 	path := "/api/v3/threads/" + thread + "/blocks/" + n
 	body := pyjson.O("version", a.v("version"))
@@ -367,7 +367,7 @@ func (g *Operations) block(a A, text *string) (Output, error) {
 		hasCaption = hasCaption && a.v("caption") != nil
 		if hasText == hasCaption {
 			return Output{}, usage("edit requires the new text (standard input) or --caption, one of the two",
-				"agora block edit "+thread+" "+n+" --version 3 <<'EOF' … EOF (text block); --caption \"…\" (attachment block, empty clears it)")
+				"odea block edit "+thread+" "+n+" --version 3 <<'EOF' … EOF (text block); --caption \"…\" (attachment block, empty clears it)")
 		}
 		method = "PATCH"
 		if hasText {
@@ -379,7 +379,7 @@ func (g *Operations) block(a A, text *string) (Output, error) {
 	case "move":
 		if a.v("after") == nil {
 			return Output{}, usage("move requires a target: --after <block>, or --after 0 for the top",
-				"agora block move "+thread+" "+n+" --after 409 --version 3")
+				"odea block move "+thread+" "+n+" --after 409 --version 3")
 		}
 		body.Set("after", a.v("after"))
 		if a.b("with_blocks") {
@@ -417,16 +417,16 @@ func (g *Operations) blockAdd(a A, text *string) (Output, error) {
 	}
 	if section && choices != nil {
 		return Output{}, usage("a section asks no decision: --choices goes on a block below it",
-			"agora block add "+thread+" "+doc+" --file screenshot.png --choices \"Keep|Redo*\"")
+			"odea block add "+thread+" "+doc+" --file screenshot.png --choices \"Keep|Redo*\"")
 	}
 	if section && a.b("beside") {
 		return Output{}, usage("a section spans the width of the deck: --beside goes on a block below it",
-			"agora block add "+thread+" "+doc+" --file screenshot.png --beside")
+			"odea block add "+thread+" "+doc+" --file screenshot.png --beside")
 	}
 	if a.s("file") != "" && !section {
 		if hasText || a.v("attachment") != nil {
 			return Output{}, usage("add takes a single content: --file, --attachment, --section or text (standard input)",
-				"agora block add "+thread+" "+doc+" --file screenshot.png --caption \"…\"; text goes in its own block")
+				"odea block add "+thread+" "+doc+" --file screenshot.png --caption \"…\"; text goes in its own block")
 		}
 		return g.blockFile(a, choices)
 	}
@@ -435,7 +435,7 @@ func (g *Operations) blockAdd(a A, text *string) (Output, error) {
 	case section:
 		if a.s("file") != "" && a.v("attachment") != nil {
 			return Output{}, usage("a section carries a single attachment: --file <path> (attached to the thread) or --attachment <n> (already attached), not both",
-				"agora block add "+thread+" "+doc+" --section \"Context\" --file before.png")
+				"odea block add "+thread+" "+doc+" --section \"Context\" --file before.png")
 		}
 		contents := "## " + a.s("section")
 		if hasText {
@@ -463,7 +463,7 @@ func (g *Operations) blockAdd(a A, text *string) (Output, error) {
 		}
 	default:
 		return Output{}, usage("add requires text (standard input), --file or --attachment, one of the three",
-			"agora block add "+thread+" "+doc+" <<'EOF' … EOF; or --file screenshot.png --caption \"…\" (deposited in the deck); or --attachment 43 (already attached to the thread)")
+			"odea block add "+thread+" "+doc+" <<'EOF' … EOF; or --file screenshot.png --caption \"…\" (deposited in the deck); or --attachment 43 (already attached to the thread)")
 	}
 	if choices != nil {
 		body.Set("choices", choices)
@@ -491,7 +491,7 @@ func (g *Operations) blockAdd(a A, text *string) (Output, error) {
 }
 
 // fileSection: the attachment first — the file attached to the thread
-// (same route as agora attach) — then the section that carries it. A
+// (same route as odea attach) — then the section that carries it. A
 // refused attachment does not open the section; a refused section leaves the
 // attachment: the output says so, with its number to resume (--attachment n).
 func (g *Operations) fileSection(a A, thread, doc string, body *pyjson.Object) (Output, error) {
@@ -533,7 +533,7 @@ func (g *Operations) fileSection(a A, thread, doc string, body *pyjson.Object) (
 		if errors.As(err, &ra) {
 			return Output{Text: "attachment #" + s(attachment.Get("id")) + " " + s(attachment.Get("name")) + " attached to thread " + thread +
 				"; the section was not created:\n" + AgoraRefusal(ra) + Hint(ra, a) +
-				"\n— resume: agora block add " + thread + " " + doc + " --section \"…\" --attachment " + s(attachment.Get("id")),
+				"\n— resume: odea block add " + thread + " " + doc + " --section \"…\" --attachment " + s(attachment.Get("id")),
 				Raw: pyjson.O("piece", pr), Code: grammar.REFUSAL}, nil
 		}
 		return Output{}, err
@@ -601,7 +601,7 @@ func (g *Operations) blockRemark(a A, text *string) (Output, error) {
 	thread, n := a.s("thread"), a.s("n")
 	if text == nil || *text == "" {
 		return Output{}, usage("remark requires text (standard input)",
-			"agora block remark "+thread+" "+n+" <<'EOF' … EOF")
+			"odea block remark "+thread+" "+n+" <<'EOF' … EOF")
 	}
 	body := pyjson.O("body", *text)
 	if a.v("quote") != nil {
@@ -636,7 +636,7 @@ func (g *Operations) blockRemark(a A, text *string) (Output, error) {
 	return Output{Text: t, Raw: raw}, nil
 }
 
-// blockResolve: resolves or reopens remark n; already in that state, Agora
+// blockResolve: resolves or reopens remark n; already in that state, Odea
 // changes nothing and the output says so.
 func (g *Operations) blockResolve(a A, action string) (Output, error) {
 	thread, n := a.s("thread"), a.s("n")

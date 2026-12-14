@@ -1,4 +1,4 @@
-// Pure unit tests: the readable sentence of an Agora event, built from `event_data`
+// Pure unit tests: the readable sentence of an Odea event, built from `event_data`
 // (the display name, never the technical address nor the action number), and the
 // merging of sequences that make one same thing — the arrival of a spawned session,
 // the end of a session, the opening with its goal, the withdrawn question.
@@ -116,8 +116,8 @@ cas('jointure : un humain qui entre', () => {
 });
 
 cas('retrait : toutes les portes, au nom d’affichage', () => {
-  assert.equal(phrase('removed', { quitte: true, retire: 'ops-control-claude@sentinel#Expert Agora' }),
-    'Expert Agora a quitté le fil');
+  assert.equal(phrase('removed', { quitte: true, retire: 'ops-control-claude@sentinel#Expert Odea' }),
+    'Expert Odea a quitté le fil');
   assert.equal(phrase('removed', { auto: true, cause: 'session_terminee', par: 'systeme',
     retire: 'nomad-control-cursor-agent@nomade#Parti socialiste' }),
     'Parti socialiste a quitté le fil : session terminée');
@@ -137,10 +137,10 @@ cas('retrait : toutes les portes, au nom d’affichage', () => {
 cas('depart volontaire : la raison, sans l’adresse', () => {
   const d = evt('left', { auto: false, par: 'agent',
     qui: { code: 'bitis', color_slot: 0, handle: 'ops-control-claude@sentinel',
-      nom: 'ops-control-claude@sentinel#Expert Agora', repo: 'ops-control', role: 'Expert Agora' },
+      nom: 'ops-control-claude@sentinel#Expert Odea', repo: 'ops-control', role: 'Expert Odea' },
     raison: '633 publié et confirmé ; à toi de fermer le fil' });
   assert.equal(E.eventRendering(d).texte,
-    'Expert Agora a quitté le fil — raison : 633 publié et confirmé ; à toi de fermer le fil');
+    'Expert Odea a quitté le fil — raison : 633 publié et confirmé ; à toi de fermer le fil');
   // An automatic departure stays with the server text (as before).
   const auto = evt('left', { auto: true, qui: { nom: 'x#y' }, raison: 'relais' });
   assert.equal(E.eventRendering(auto).famille, 'neutre');

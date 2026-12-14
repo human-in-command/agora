@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, machines-board-pure.js:
+ * Odea v2 — the user's interface, machines-board-pure.js:
  * what the board of the Machines screen says (GH #3): one column per machine, one row per
  * tool, right or project, and in each cell what the machine answers. What a tool can do:
  * tool-sheet-pure.js.

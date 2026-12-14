@@ -1,5 +1,5 @@
 /*
- * Agora v2 — admin-logins.js:
+ * Odea v2 — admin-logins.js:
  * Connection log (`loadLogins`) and signed-in user sign-in methods / passkey management
  * (`loadMeans`, passkey registration, rename, and code-confirmed withdrawal).
  *

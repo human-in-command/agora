@@ -12,7 +12,7 @@ import (
 // -- documents --
 
 func (g *Operations) documents(a A, _ *string) (Output, error) {
-	filter, err := audienceFilter(a, "agora documents")
+	filter, err := audienceFilter(a, "odea documents")
 	if err != nil {
 		return Output{}, err
 	}
@@ -77,13 +77,13 @@ func (g *Operations) deposit(a A, text *string) (Output, error) {
 	}
 	if a.v("title") == nil {
 		return Output{}, usage("--title is missing",
-			"agora deposit: --title is required for a new document; --replaces <d> deposits a new version without a title")
+			"odea deposit: --title is required for a new document; --replaces <d> deposits a new version without a title")
 	}
 	var p any
 	if a.b("secret_ok") {
 		p = "true"
 	}
-	dest, err := askedAudience(a, "agora deposit")
+	dest, err := askedAudience(a, "odea deposit")
 	if err != nil {
 		return Output{}, err
 	}
@@ -105,7 +105,7 @@ func (g *Operations) deposit(a A, text *string) (Output, error) {
 		large(r.Get("display")) + pinMark(r) + " · thread " + a.s("thread") + afterChoices(r), Raw: raw}, nil
 }
 
-// replace: agora deposit --replaces <d> — a new version of document <d>,
+// replace: odea deposit --replaces <d> — a new version of document <d>,
 // which keeps its number; --title renames it. Yours only (the server refuses
 // otherwise: pas_proprietaire). What the deposit decides (display,
 // recipient) does not change with a version: refused before any send.
@@ -115,7 +115,7 @@ func (g *Operations) replace(a A, text *string) (Output, error) {
 	} {
 		if a.b(o.name) || (o.name == "display" && a.v("display") != nil) {
 			return Output{}, usage(o.flag+" cannot be used with --replaces",
-				"agora deposit --replaces: a version keeps the document's audience and display; "+
+				"odea deposit --replaces: a version keeps the document's audience and display; "+
 					o.flag+" is set when depositing a new document")
 		}
 	}

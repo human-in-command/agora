@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, sse-pure.js:
+ * Odea v2 — the user's interface, sse-pure.js:
  * optional Server-Sent Events client for /api/v3/ui/events with silent fallback
  * to classic polling when the backend does not expose the SSE endpoint.
  *
@@ -18,7 +18,7 @@ const BROAD_SCOPE = Object.freeze({
 });
 
 /**
- * Converts a raw SSE `agora.change` JSON data frame into an `agora:change`
+ * Converts a raw SSE `odea.change` JSON data frame into an `odea:change`
  * scope object compatible with `change-pure.js` (`affectedViews`).
  */
 export function parseChangeScope(rawData) {
@@ -74,7 +74,7 @@ export function parseChangeScope(rawData) {
 /**
  * Creates a resilient optional SSE client:
  * - When `/api/v3/ui/events` opens, calls `setSseConnected(true)` and forwards
- *   every `agora.change` event through `dispatchChange(scope)`.
+ *   every `odea.change` event through `dispatchChange(scope)`.
  * - If the very first connection attempt fails (e.g. 404 on a server without SSE),
  *   closes the EventSource immediately and disables further reconnect attempts so
  *   polling continues silently with zero console spam.
@@ -139,7 +139,7 @@ export function createSseClient(deps = {}) {
     source = es;
     es.addEventListener('open', markConnected);
     es.addEventListener('connected', markConnected);
-    es.addEventListener('agora.change', handleChange);
+    es.addEventListener('odea.change', handleChange);
     es.addEventListener('error', handleError);
     return true;
   }

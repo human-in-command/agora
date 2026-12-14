@@ -1,5 +1,5 @@
 /*
- * Agora v2 — mounting-pure.js: mounting a big thread in slices. Rendering 50 messages at once
+ * Odea v2 — mounting-pure.js: mounting a big thread in slices. Rendering 50 messages at once
  * (Markdown, KaTeX, tables) froze the main thread up to 1.2 s at opening: first the end of
  * the thread is rendered, which is visible, then the rest above, frame after frame. Pure
  * logic: rendering and clock are injected; the DOM is in messages.js. Tests:

@@ -1,9 +1,9 @@
-// Package api is Agora's HTTP client (formerly `agora_http.py`): a single
-// way to call Agora, with the machine's token in a header (`X-Agora-Token`)
+// Package api is Odea's HTTP client (formerly `agora_http.py`): a single
+// way to call Odea, with the machine's token in a header (`X-Agora-Token`)
 // and, if needed, the session on whose behalf we act (`X-Agora-Session`).
 // The token never appears in an error, a log or a returned value.
 //
-// The client only; it serves the connector. The `agora` command never calls
+// The client only; it serves the connector. The `odea` command never calls
 // it: it goes through the connector's socket.
 package api
 
@@ -24,14 +24,14 @@ import (
 )
 
 // DefaultAgent: the default User-Agent.
-const DefaultAgent = "agora-connecteur/1"
+const DefaultAgent = "odea-connector/1"
 
 // Call: what the operations need. In tests, a fake Call, never a server.
 type Call interface {
 	Do(method, path string, body any, session string) (any, error)
 }
 
-// Unreachable: Agora does not answer (or not readably). No secret. `cause`:
+// Unreachable: Odea does not answer (or not readably). No secret. `cause`:
 // the original network error when there is one, so that `errors.Is(err,
 // ErrTimeout)` recognizes it through Unreachable.
 type Unreachable struct {
@@ -46,7 +46,7 @@ func (e *Unreachable) Unwrap() error { return e.cause }
 // kept.
 func unreachable(err error) *Unreachable { return &Unreachable{Reason: err.Error(), cause: err} }
 
-// Refusal: Agora answered with an HTTP error (Agora's error body: `error`,
+// Refusal: Odea answered with an HTTP error (Odea's error body: `error`,
 // `why`, `what_to_do`; never the headers).
 type Refusal struct {
 	Code      int
@@ -80,7 +80,7 @@ func (r *Refusal) Error() string {
 func (r *Refusal) Why() string      { s, _ := r.Body["why"].(string); return s }
 func (r *Refusal) WhatToDo() string { s, _ := r.Body["what_to_do"].(string); return s }
 
-// Client calls Agora.
+// Client calls Odea.
 type Client struct {
 	URL     string
 	Token   string
@@ -102,7 +102,7 @@ func New(agoraURL, token string) *Client {
 }
 
 // Transport: the HTTP transport of all the machine's calls. Go's default one
-// speaks HTTP/2 to Agora (behind Caddy) without ever checking that a
+// speaks HTTP/2 to Odea (behind Caddy) without ever checking that a
 // connection is still alive: after a network change (Wi-Fi → tethering), the
 // previous connection, dead without having been closed, was reused for every
 // call, which timed out — for 19 h on one laptop, until the connector
@@ -121,7 +121,7 @@ var Transport = func() *http.Transport {
 // host changes, Go only removes `Authorization` and `Cookie`: our own
 // headers (`X-Agora-Token`, `X-Agora-Session`) would follow the redirect — a
 // hostile server or a man in the middle on a clear-text LAN would only need
-// a 302 to take the token. Agora never redirects legitimately: any change of
+// a 302 to take the token. Odea never redirects legitimately: any change of
 // host is refused; same host, the redirect is followed as before. A caller
 // that passes its own client keeps its rule (providers: `cursorUsageClient`
 // has its own, even stricter).
@@ -168,7 +168,7 @@ func (c *Client) Do(method, path string, body any, session string) (any, error) 
 	statut, raw, err := Request(method, strings.TrimRight(c.URL, "/")+path, data, headers, timeout, c.Http)
 	if err != nil {
 		if errors.Is(err, ErrUnreadableAddress) {
-			return nil, &Unreachable{Reason: "unreadable Agora URL"}
+			return nil, &Unreachable{Reason: "unreadable Odea URL"}
 		}
 		return nil, unreachable(err)
 	}
@@ -199,7 +199,7 @@ func InterpretOrdered(statut int, raw []byte) (any, error) {
 	}
 	v, err := pyjson.Load([]byte(text))
 	if err != nil {
-		return nil, &Unreachable{Reason: "unreadable response from Agora (expected JSON)"}
+		return nil, &Unreachable{Reason: "unreadable response from Odea (expected JSON)"}
 	}
 	return v, nil
 }
@@ -222,13 +222,13 @@ func Interpret(statut int, raw []byte) (any, error) {
 	d.UseNumber()
 	var v any
 	if d.Decode(&v) != nil {
-		return nil, &Unreachable{Reason: "unreadable response from Agora (expected JSON)"}
+		return nil, &Unreachable{Reason: "unreadable response from Odea (expected JSON)"}
 	}
 	return v, nil
 }
 
 // Request: the machine's single point of HTTP execution — a request, without
-// token or Agora header: `Client.Do` uses it to talk to Agora, and
+// token or Odea header: `Client.Do` uses it to talk to Odea, and
 // `installation.poster`, `fournisseurs.getJSON` and `update.ReadManifest` for
 // their own calls (installation code, third-party providers, update
 // manifest), each with its own headers and its own reading of the body; a

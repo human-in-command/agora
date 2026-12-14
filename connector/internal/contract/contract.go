@@ -1,11 +1,11 @@
 // Package contract carries the contract of the machine's adapters: the
 // machine, the tools (Claude Code, ZCode…), the providers (Anthropic,
-// Z.ai…), and Agora's 14 capabilities (formerly `agora_contrat.py`).
+// Z.ai…), and Odea's 14 capabilities (formerly `agora_contrat.py`).
 //
 // The mandatory interfaces carry no capability. Each capability is a small
 // optional interface of two methods: the operation, and its precondition,
 // cheap and without side effect (`""` = it holds). An adapter that does not
-// implement the interface does not have the capability: Agora reads it "non,
+// implement the interface does not have the capability: Odea reads it "non,
 // l'adaptateur X n'implémente pas …".
 //
 // Split by interface/family: this file only carries the shared constants.
@@ -18,7 +18,7 @@
 package contract
 
 // CONTRACT: the version of the contract, carried by every declaration to
-// Agora (`agora_contrat.CONTRAT`).
+// Odea (`agora_contrat.CONTRAT`).
 const CONTRACT = 1
 
 // MaxReason: length of a declared "non" reason (agora_contrat.RAISON_MAX).

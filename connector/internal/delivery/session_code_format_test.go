@@ -32,14 +32,14 @@ func TestNormalizeAndFormatForSessionCode(t *testing.T) {
 	}
 
 	got := FormatFor(m, true, false, "commande", false)
-	wantHead := `[Agora thread 7 "Sync" · msg 42] agent@machine#fw2u2 "Architect"`
+	wantHead := `[Odea thread 7 "Sync" · msg 42] agent@machine#fw2u2 "Architect"`
 	if !strings.HasPrefix(got, wantHead+"\nhello") {
 		t.Errorf("FormatFor(code+role) =\n%s\nwant prefix:\n%s", got, wantHead+"\nhello")
 	}
 
 	m.Role = ""
 	gotNoRole := FormatFor(m, false, false, "commande", false)
-	wantNoRole := "[Agora thread 7 · msg 42] agent@machine#fw2u2\nhello"
+	wantNoRole := "[Odea thread 7 · msg 42] agent@machine#fw2u2\nhello"
 	if gotNoRole != wantNoRole {
 		t.Errorf("FormatFor(code only) = %q, want %q", gotNoRole, wantNoRole)
 	}
@@ -47,7 +47,7 @@ func TestNormalizeAndFormatForSessionCode(t *testing.T) {
 	m.Code = ""
 	m.Author = "human@agora"
 	gotHuman := FormatFor(m, false, false, "commande", false)
-	wantHuman := "[Agora thread 7 · msg 42] human@agora\nhello"
+	wantHuman := "[Odea thread 7 · msg 42] human@agora\nhello"
 	if gotHuman != wantHuman {
 		t.Errorf("FormatFor(no code) = %q, want %q", gotHuman, wantHuman)
 	}

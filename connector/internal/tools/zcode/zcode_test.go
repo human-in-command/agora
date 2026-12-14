@@ -23,7 +23,7 @@ func TestVerdict(t *testing.T) {
 }
 
 // the date of the value — a database timestamp (ms, or s before 2001) in ISO 8601,
-// the form Agora reads back.
+// the form Odea reads back.
 func TestISODateFromBase(t *testing.T) {
 	if s := ISODate(intToInstant(1791075932225)); s != "2026-10-04T01:05:32.225000Z" {
 		t.Errorf("ms : %s", s)

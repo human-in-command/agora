@@ -358,7 +358,7 @@ func TestLaunchResumeContextAndRateLimitLifecycle(t *testing.T) {
 		trust:       func(string) bool { return true },
 		checked:     func(string) bool { return true },
 		declare: func(sig contract.Signal) (contract.Declared, error) {
-			return contract.Declared{SessionID: 42, Code: "nipin", Welcome: "Welcome to Agora"}, nil
+			return contract.Declared{SessionID: 42, Code: "nipin", Welcome: "Welcome to Odea"}, nil
 		},
 		convs: map[string]*conversation{},
 		byJob: map[string]*conversation{},

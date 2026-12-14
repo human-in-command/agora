@@ -141,7 +141,7 @@ test('people.js removes agent-lending UI and wires 2-tab progressive disclosure 
   assert.match(js, /unfilteredPath\('\/api\/v3\/ui\/people'\)/);
   const layouts = readFileSync(STATIC + 'js/layouts.js', 'utf8');
   assert.match(layouts, /unfilteredPath\('\/api\/v3\/ui\/people'\)/);
-  assert.match(js, /agora:context-filter/);
+  assert.match(js, /odea:context-filter/);
   assert.doesNotMatch(js, /people\.none_f/);
 });
 

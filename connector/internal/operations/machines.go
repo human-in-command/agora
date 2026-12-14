@@ -141,7 +141,7 @@ func Late(served *pyjson.Object, target, machine string) string {
 }
 
 // ModelLine: the model that leaves without --model on an installation
-// that spawns — `agora_model` (Agora's default, set by the server if it is
+// that spawns — `agora_model` (Odea's default, set by the server if it is
 // in the catalogue), otherwise the `default` entry of the declared catalogue
 // (the tool's default). "": the installation does not spawn.
 func ModelLine(i *pyjson.Object) string {
@@ -157,7 +157,7 @@ func ModelLine(i *pyjson.Object) string {
 		}
 	}
 	if pyjson.Truthy(i.Get("agora_model")) {
-		return "model without --model: " + s(i.Get("agora_model")) + " (Agora default); tool default: " + tool
+		return "model without --model: " + s(i.Get("agora_model")) + " (Odea default); tool default: " + tool
 	}
 	return "model without --model: " + tool + " (tool default)"
 }
@@ -263,7 +263,7 @@ func ModelCatalogLines(i *pyjson.Object) []string {
 			g.fallback = true
 		}
 		if agoraDefault != "" && id == agoraDefault {
-			g.agora = true
+			g.odea = true
 		}
 	}
 	// Simple sort by increasing rank (stable insertion).
@@ -283,8 +283,8 @@ func ModelCatalogLines(i *pyjson.Object) []string {
 			l += "-{" + strings.Join(g.efforts, ",") + "}"
 		}
 		var meta []string
-		if g.agora {
-			meta = append(meta, "★ Agora default")
+		if g.odea {
+			meta = append(meta, "★ Odea default")
 		} else if g.fallback {
 			meta = append(meta, "tool default")
 		}
@@ -316,17 +316,17 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	fresh, hasThread := a.b("new_thread"), a.b("thread")
 	if fresh == hasThread {
 		return Output{}, usage("a <thread> or --new-thread (one of the two)",
-			"agora spawn <thread> …; or agora spawn --new-thread \"<subject>\" …")
+			"odea spawn <thread> …; or odea spawn --new-thread \"<subject>\" …")
 	}
 	if a.b("goal") && !fresh {
 		return Output{}, usage("--goal goes with --new-thread",
-			"agora spawn --new-thread \"<subject>\" --goal \"<sentence>\" …")
+			"odea spawn --new-thread \"<subject>\" --goal \"<sentence>\" …")
 	}
 	if a.b("repo") == a.b("folder") {
-		return Output{}, usage("--project or --folder (one of the two)", "agora machines: allowed projects on each machine")
+		return Output{}, usage("--project or --folder (one of the two)", "odea machines: allowed projects on each machine")
 	}
 	body := pyjson.O("machine", a.v("machine"))
-	// --tool is optional (without it, Agora arbitrates according to credits
+	// --tool is optional (without it, Odea arbitrates according to credits
 	// and --level, default standard). Key order preserved for the witnesses.
 	if a.b("tool") {
 		body.Set("tool", a.v("tool"))
@@ -341,29 +341,29 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	if a.b("folder") {
 		body.Set("folder", a.v("folder"))
 	}
-	// The model, checked by Agora against what the machine declares (no more
+	// The model, checked by Odea against what the machine declares (no more
 	// mode). The model leaves as soon as it is given, `--model ""` included
-	// — the tool's default, when absence means Agora's.
+	// — the tool's default, when absence means Odea's.
 	if a.v("model") != nil {
 		body.Set("model", a.v("model"))
 	}
-	// the reasoning effort, Agora's `reasoning` field.
+	// the reasoning effort, Odea's `reasoning` field.
 	if a.b("effort") {
 		body.Set("reasoning", a.v("effort"))
 	}
-	// isolation (`--isolation worktree|none`), Agora's `isolation` field,
-	// which Agora checks (claude-code only).
+	// isolation (`--isolation worktree|none`), Odea's `isolation` field,
+	// which Odea checks (claude-code only).
 	if a.b("isolation") {
 		body.Set("isolation", words.Wire(words.Isolation, a.v("isolation")))
 	}
 	if a.b("confirm") {
 		body.Set("confirm", true)
 	}
-	// the human message approving a max launch, checked by Agora.
+	// the human message approving a max launch, checked by Odea.
 	if a.b("approved_by") {
 		body.Set("approved_by", a.v("approved_by"))
 	}
-	// why an agent imposes its tool, model or effort: Agora shows it in the thread.
+	// why an agent imposes its tool, model or effort: Odea shows it in the thread.
 	if a.b("because") {
 		body.Set("because", a.v("because"))
 	}
@@ -373,7 +373,7 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	}
 	if a.b("readonly") && len(docIDs) == 0 {
 		return Output{}, usage("--readonly requires at least one --doc",
-			"agora spawn <thread> --machine <m> --project <p> --role <r> --doc <id> --readonly")
+			"odea spawn <thread> --machine <m> --project <p> --role <r> --doc <id> --readonly")
 	}
 	if len(docIDs) > 0 {
 		rawIDs := make([]any, len(docIDs))
@@ -451,9 +451,9 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 		n = "<n>"
 	}
 	end := "next: once its lot is delivered, keep it idle while feedback or follow-up is possible; " +
-		"once the subject is closed, terminate it (agora terminate --action " + n + ") and close the thread"
+		"once the subject is closed, terminate it (odea terminate --action " + n + ") and close the thread"
 	if hasOutputSchema {
-		end = "next: ephemeral task worker — once done, it will deliver structured JSON via agora deliver and terminate automatically"
+		end = "next: ephemeral task worker — once done, it will deliver structured JSON via odea deliver and terminate automatically"
 	}
 	displayedTool := a.s("tool")
 	if displayedTool == "" || strings.EqualFold(displayedTool, "auto") {
@@ -470,7 +470,7 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 			displayedTool = "auto"
 		}
 	}
-	// the level asked for could not be served: Agora says which one was and why.
+	// the level asked for could not be served: Odea says which one was and why.
 	if f := pyjson.Obj(r.Get("level_fallback")); f != nil && pyjson.Truthy(f.Get("line")) {
 		tail += "\n" + s(f.Get("line"))
 	}
@@ -506,7 +506,7 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 func (g *Operations) finish(a A, _ *string) (Output, error) {
 	// a session OR the action of a never declared spawn.
 	if a.b("session") == a.b("action") {
-		return Output{}, usage("a session or --action (one of the two)", "a declared session: agora terminate <session>; a never-declared spawn: agora terminate --action <spawn action #>")
+		return Output{}, usage("a session or --action (one of the two)", "a declared session: odea terminate <session>; a never-declared spawn: odea terminate --action <spawn action #>")
 	}
 	if a.b("action") {
 		r, raw, err := g.sending("POST", "/api/v3/actions/"+a.s("action")+"/terminate", nil)
@@ -545,14 +545,14 @@ func (g *Operations) finish(a A, _ *string) (Output, error) {
 
 // -- handing off --
 
-// HandoffLine: the output of `agora handoff` — the number of the handoff and
+// HandoffLine: the output of `odea handoff` — the number of the handoff and
 // the server's sentence (who must write the handoff note, before what time).
 func HandoffLine(r *pyjson.Object) string {
 	rl := pyjson.Obj(orElse(r.Get("handoff")))
 	return "ok handoff #" + s(rl.Get("id")) + " · " + s(pyjson.Or(r.Get("line"), "requested"))
 }
 
-// HandoffBody builds the request body of `agora handoff`: reason, tool, model,
+// HandoffBody builds the request body of `odea handoff`: reason, tool, model,
 // reasoning effort, target intelligence level, confirm flag and the human
 // approval of a max successor (approved_by), only when
 // provided (`--model ""` selects the tool default); returns nil when none are set.

@@ -25,18 +25,18 @@ import (
 )
 
 // TestE2EFullRecette executes a comprehensive end-to-end functional acceptance
-// suite against a live agora-server (--profile=solo --mode=all --auto-migrate)
+// suite against a live odea-server (--profile=solo --mode=all --auto-migrate)
 // backed by PostgreSQL 17, MinIO, Playwright (/passerelle), and the real Go
 // connector daemon.
 //
-// Enable via AGORA_E2E_RECETTE=1 (or run ./run-e2e-recette.sh).
+// Enable via ODEA_E2E_RECETTE=1 (or run ./run-e2e-recette.sh).
 func TestE2EFullRecette(t *testing.T) {
-	if os.Getenv("AGORA_E2E_RECETTE") != "1" {
-		t.Skip("AGORA_E2E_RECETTE is not set; run ./run-e2e-recette.sh")
+	if os.Getenv("ODEA_E2E_RECETTE") != "1" {
+		t.Skip("ODEA_E2E_RECETTE is not set; run ./run-e2e-recette.sh")
 	}
 
 	c := newContractClient(t)
-	adminPass := strings.TrimSpace(os.Getenv("AGORA_E2E_ADMIN_PASS"))
+	adminPass := strings.TrimSpace(os.Getenv("ODEA_E2E_ADMIN_PASS"))
 	if adminPass == "" {
 		adminPass = "recette-admin-pass-2026"
 	}
@@ -74,7 +74,7 @@ func TestE2EFullRecette(t *testing.T) {
 
 		// 1c. GET /api/v3/ui/session with fresh cookie.
 		rSess := c.do(t, http.MethodGet, "/api/v3/ui/session",
-			withHeader("Cookie", "agora_interface="+soloCookie),
+			withHeader("Cookie", "odea_interface="+soloCookie),
 			withHeader("X-Agora-Interface", "1"),
 		)
 		rSess.RequireStatus(t, http.StatusOK)
@@ -85,13 +85,13 @@ func TestE2EFullRecette(t *testing.T) {
 
 		// 1d. POST /api/v3/ui/logout and verify old cookie returns 401 afterwards.
 		rLogout := c.do(t, http.MethodPost, "/api/v3/ui/logout",
-			withHeader("Cookie", "agora_interface="+soloCookie),
+			withHeader("Cookie", "odea_interface="+soloCookie),
 			withHeader("X-Agora-Interface", "1"),
 		)
 		rLogout.RequireStatus(t, http.StatusOK)
 
 		rAfterLogout := c.do(t, http.MethodGet, "/api/v3/ui/me",
-			withHeader("Cookie", "agora_interface="+soloCookie),
+			withHeader("Cookie", "odea_interface="+soloCookie),
 			withHeader("X-Agora-Interface", "1"),
 		)
 		if rAfterLogout.Status != http.StatusUnauthorized {
@@ -347,7 +347,7 @@ func TestE2EFullRecette(t *testing.T) {
 			}
 		}
 
-		// Verify ?before=MAX&limit=5 (used by `agora read`) returns the LAST 5 in chronological order.
+		// Verify ?before=MAX&limit=5 (used by `odea read`) returns the LAST 5 in chronological order.
 		rLimit := c.do(t, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?before=4611686018427387904&limit=5", threadID),
 			c.authSession(agent.IDStr),
 		)
@@ -365,7 +365,7 @@ func TestE2EFullRecette(t *testing.T) {
 			}
 		}
 
-		// Post a question (agora ask), check /api/v3/ui/for-you, answer from UI, close question.
+		// Post a question (odea ask), check /api/v3/ui/for-you, answer from UI, close question.
 		questionText := uniqueName("Should we proceed with release")
 		rAsk := c.do(t, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/requests", threadID),
 			c.authSession(agent.IDStr),
@@ -1078,11 +1078,11 @@ func TestE2EFullRecette(t *testing.T) {
 	// Scenario 7: Real Go Connector Daemon + Delivery Loop + SSE + Runtime
 	// =========================================================================
 	t.Run("7_RealConnectorDaemonAndRuntime", func(t *testing.T) {
-		connBin := strings.TrimSpace(os.Getenv("AGORA_E2E_CONNECTOR_BIN"))
+		connBin := strings.TrimSpace(os.Getenv("ODEA_E2E_CONNECTOR_BIN"))
 		if connBin == "" {
-			t.Fatalf("AGORA_E2E_CONNECTOR_BIN must be set for Scenario 7")
+			t.Fatalf("ODEA_E2E_CONNECTOR_BIN must be set for Scenario 7")
 		}
-		connLogPath := strings.TrimSpace(os.Getenv("AGORA_E2E_CONNECTOR_LOG"))
+		connLogPath := strings.TrimSpace(os.Getenv("ODEA_E2E_CONNECTOR_LOG"))
 		if connLogPath == "" {
 			connLogPath = filepath.Join(t.TempDir(), "connector.log")
 		}
@@ -1112,11 +1112,11 @@ func TestE2EFullRecette(t *testing.T) {
 		rTok.RequireStatus(t, http.StatusOK)
 		connToken := mustString(t, rTok.JSONMap(t), "token")
 
-		// 7b. Prepare isolated HOME and AGORA_SOCKET, start real `agora connector` daemon.
+		// 7b. Prepare isolated HOME and ODEA_SOCKET, start real `odea connector` daemon.
 		isoHome := t.TempDir()
-		agoraDir := filepath.Join(isoHome, ".agora")
+		agoraDir := filepath.Join(isoHome, ".odea")
 		if err := os.MkdirAll(agoraDir, 0o700); err != nil {
-			t.Fatalf("mkdir .agora: %v", err)
+			t.Fatalf("mkdir .odea: %v", err)
 		}
 		tokPath := filepath.Join(agoraDir, "token")
 		if err := os.WriteFile(tokPath, []byte(connToken+"\n"), 0o600); err != nil {
@@ -1130,7 +1130,7 @@ func TestE2EFullRecette(t *testing.T) {
 		if err := os.WriteFile(cfgPath, cfgBytes, 0o600); err != nil {
 			t.Fatalf("write connector config.json: %v", err)
 		}
-		sockPath := filepath.Join(isoHome, "agora.sock")
+		sockPath := filepath.Join(isoHome, "odea.sock")
 
 		logFile, err := os.Create(connLogPath)
 		if err != nil {
@@ -1145,13 +1145,13 @@ func TestE2EFullRecette(t *testing.T) {
 		connCmd.Env = []string{
 			"HOME=" + isoHome,
 			"PATH=" + os.Getenv("PATH"),
-			"AGORA_SOCKET=" + sockPath,
-			"AGORA_URL=" + c.baseURL,
+			"ODEA_SOCKET=" + sockPath,
+			"ODEA_URL=" + c.baseURL,
 		}
 		connCmd.Stdout = logFile
 		connCmd.Stderr = logFile
 		if err := connCmd.Start(); err != nil {
-			t.Fatalf("start real agora connector daemon: %v", err)
+			t.Fatalf("start real odea connector daemon: %v", err)
 		}
 		defer func() {
 			connCancel()
@@ -1173,7 +1173,7 @@ func TestE2EFullRecette(t *testing.T) {
 		}
 
 		// 7c. Declare a session, claim delivery, connect SSE /api/v3/ui/events,
-		// post UI message -> verify delivery via connector/wait + ack + SSE agora.change.
+		// post UI message -> verify delivery via connector/wait + ack + SSE odea.change.
 		authConn := func() reqOpt {
 			return withHeader("X-Agora-Token", connToken)
 		}
@@ -1231,7 +1231,7 @@ func TestE2EFullRecette(t *testing.T) {
 			if err != nil {
 				return
 			}
-			req.Header.Set("Cookie", "agora_interface="+c.operatorCookie)
+			req.Header.Set("Cookie", "odea_interface="+c.operatorCookie)
 			req.Header.Set("X-Agora-Interface", "1")
 			req.Header.Set("Accept", "text/event-stream")
 			resp, err := (&http.Client{}).Do(req)
@@ -1243,7 +1243,7 @@ func TestE2EFullRecette(t *testing.T) {
 			scanner := bufio.NewScanner(resp.Body)
 			for scanner.Scan() {
 				line := scanner.Text()
-				if strings.Contains(line, "agora.change") {
+				if strings.Contains(line, "odea.change") {
 					select {
 					case sseGotChange <- true:
 					default:
@@ -1348,11 +1348,11 @@ func TestE2EFullRecette(t *testing.T) {
 			t.Fatalf("expected 0 items after ack, got %s", string(rAfterAck.Body))
 		}
 
-		// Verify SSE client received agora.change.
+		// Verify SSE client received odea.change.
 		select {
 		case <-sseGotChange:
 		case <-time.After(5 * time.Second):
-			t.Fatalf("SSE /api/v3/ui/events did not receive agora.change event")
+			t.Fatalf("SSE /api/v3/ui/events did not receive odea.change event")
 		}
 
 		// 7d. Verify metrics + tool-accounts + tool-connections.
@@ -1532,7 +1532,7 @@ func extractInterfaceCookieFromResp(hdrs http.Header) string {
 		if len(kv) != 2 {
 			continue
 		}
-		if kv[0] == "__Host-agora_interface" || kv[0] == "agora_interface" {
+		if kv[0] == "__Host-odea_interface" || kv[0] == "odea_interface" {
 			return kv[1]
 		}
 	}

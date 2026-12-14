@@ -1,4 +1,4 @@
-// The stream: Agora's long poll, per served session, and its loop.
+// The stream: Odea's long poll, per served session, and its loop.
 package delivery
 
 import (
@@ -21,7 +21,7 @@ func (l *Deliverer) Request(s *Served) *pyjson.Object {
 	listener, _, _ := contract.Properties(tool)
 	if !listener && l.WatchUp != nil && l.WatchUp(s.Tool, s.Key) {
 		// The idle watch holds its connection to the service: the session is
-		// listening (the watch itself no longer beats to Agora).
+		// listening (the watch itself no longer beats to Odea).
 		listener = true
 	}
 	if r, ok := tool.(contract.ConnectorWakeup); ok && !listener && r.WokenByConnector(s.Key) {
@@ -92,7 +92,7 @@ func (l *Deliverer) OneTurn() bool {
 		return false
 	}
 	l.SendAcks()
-	// What Agora had taken when this poll leaves: those receipts exist, it
+	// What Odea had taken when this poll leaves: those receipts exist, it
 	// will not serve them again; only the ones taken while the poll is in
 	// flight stay aside from its page (pendingAck).
 	l.mu.Lock()
@@ -112,13 +112,13 @@ func (l *Deliverer) OneTurn() bool {
 		var rf *api.Refusal
 		switch {
 		case errors.As(err, &rf):
-			kind := fmt.Sprintf("agora-%d", rf.Code)
+			kind := fmt.Sprintf("odea-%d", rf.Code)
 			if rf.Code >= 500 {
-				kind = "agora-http"
+				kind = "odea-http"
 			}
 			l.inOutage(kind, err.Error())
 		default:
-			l.inOutage("agora-down", err.Error())
+			l.inOutage("odea-down", err.Error())
 		}
 		return true
 	}
@@ -174,7 +174,7 @@ func (l *Deliverer) refused(x *pyjson.Object) {
 	}
 	// Closed, from another machine, unknown, or claimed by its relay: the
 	// connector lets it go, without detaching it.
-	l.shut(s, fmt.Sprintf("refused by Agora: %s (%s)", code, pyjson.Str(x.Get("cause"))), false)
+	l.shut(s, fmt.Sprintf("refused by Odea: %s (%s)", code, pyjson.Str(x.Get("cause"))), false)
 }
 
 func (l *Deliverer) inOutage(kind, detail string) {

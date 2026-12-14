@@ -44,9 +44,9 @@ test('knowHow: yes, no, not seen yet, and the machine that differs', () => {
   assert.deepEqual([...new Set(know.map((k) => k.subject))], ['launch', 'talk', 'follow', 'plan'], 'by subject');
 });
 
-test('knowHow: what Agora does not know is never "it cannot"', () => {
+test('knowHow: what Odea does not know is never "it cannot"', () => {
   for (const reason of ['not declared', 'not declared: no active connector', 'session has ended', 'no account attached to this session',
-    "tool detected on this machine, to be confirmed by the owner in Agora's Machines view", "tool excluded by the owner in Agora's Machines view"]) {
+    "tool detected on this machine, to be confirmed by the owner in Odea's Machines view", "tool excluded by the owner in Odea's Machines view"]) {
     const p = host(1, 'a', { installations: [installed('codex', { 'agora/session.terminate': silent(reason) })] });
     assert.equal(T.knowHow('codex', [p]).find((k) => k.id === 'close').answer, 'unseen', reason);
   }

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — all-documents-pure.js: the Documents view of all threads. Labels, chips and
+ * Odea v2 — all-documents-pure.js: the Documents view of all threads. Labels, chips and
  * filters, grouping, signs, selection and keyboard. Neither DOM nor network: testable by
  * node alone (tests/front/documents-tous.test.mjs).
  *

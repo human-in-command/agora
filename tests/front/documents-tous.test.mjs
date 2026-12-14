@@ -16,7 +16,7 @@ const P = await import(js('documents-pure.js'));
 const MAINTENANT = new Date('2026-10-10T10:00:00Z');
 
 const item = (sur) => ({
-  id: 7, thread_id: 140, thread_subject: 'Refonte UX UI Agora',
+  id: 7, thread_id: 140, thread_subject: 'Refonte UX UI Odea',
   title: 'Proposition unique', nature: 'decide',
   activity_at: '2026-10-10T07:04:00Z', seen_at: null,
   news: { added: 0, modified: 0, remarks: 0, replies: 0 },
@@ -71,7 +71,7 @@ test('date d’activité : le jour même en heure, sinon jour et heure, Paris', 
 test('ligne : titre, fil, signes, libellé, chemin, dans l’ordre reçu', () => {
   const l = D.line(item({ news: { added: 3, modified: 0, remarks: 0, replies: 2 } }), MAINTENANT);
   assert.equal(l.titre, 'Proposition unique');
-  assert.equal(l.fil, 'Refonte UX UI Agora');
+  assert.equal(l.fil, 'Refonte UX UI Odea');
   assert.equal(l.signe, 'à trancher');
   assert.equal(l.classe, 'trancher');
   assert.equal(l.lecture, false);
@@ -187,8 +187,8 @@ test('ligne : pastille pour un nouveau pour toi seulement, auteur, rangeable, m�
   assert.equal(D.line(doc({ state: 'open' }), MAINTENANT).nouveau, false);
   assert.equal(D.line(doc({ state: 'filed', comment: 'read' }), MAINTENANT).rangeable, false);
   assert.deepEqual(D.lineMeta(l, 'fil'), ['web-portal-claude', '09:04']);
-  assert.deepEqual(D.lineMeta(l, 'auteur'), ['Refonte UX UI Agora', '09:04']);
-  assert.deepEqual(D.lineMeta(l, 'date'), ['web-portal-claude', 'Refonte UX UI Agora', '09:04']);
+  assert.deepEqual(D.lineMeta(l, 'auteur'), ['Refonte UX UI Odea', '09:04']);
+  assert.deepEqual(D.lineMeta(l, 'date'), ['web-portal-claude', 'Refonte UX UI Odea', '09:04']);
   assert.equal(D.lineHelp(l),
     'Proposition unique — document jamais ouvert · par web-portal-claude (Conducteur) · déposé 09/10 10:00, actif 09:04');
 });

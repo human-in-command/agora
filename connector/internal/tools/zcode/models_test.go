@@ -84,7 +84,7 @@ func TestRulesWindow(t *testing.T) {
 			t.Fatalf("%s : %d attendus : %d", model, want, f)
 		}
 	}
-	// Negative proof: without rules, no window (the field is not sent — Agora keeps the
+	// Negative proof: without rules, no window (the field is not sent — Odea keeps the
 	// hardcoded catalog as a backup).
 	if f := rulesWindow(nil, "GLM-5.3"); f != 0 {
 		t.Fatalf("sans règles : 0 : %d", f)

@@ -1,4 +1,4 @@
-// Registration of the Agora service worker. A separate script because the page's CSP allows
+// Registration of the Odea service worker. A separate script because the page's CSP allows
 // no inline script (script-src 'self'). Silent on failure: the SW is a convenience
 // (installation, offline), not a feature, and the interface works without it.
 // The SW is at /sw.js, scope /. The old one, registered on /v2/ui/, is unregistered here

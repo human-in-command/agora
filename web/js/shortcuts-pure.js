@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, shortcuts-pure.js: the shortcut row above the writing
+ * Odea v2 — the user's interface, shortcuts-pure.js: the shortcut row above the writing
  * area of a thread: the user's presets, "+". Pure logic (neither DOM nor network), tested
  * by node tests/front/raccourcis.test.mjs. Drawing and sending live in thread.js and
  * presets-ui.js.

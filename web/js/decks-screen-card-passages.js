@@ -1,5 +1,5 @@
 /*
- * Agora v2 — decks-screen-card-passages.js: text selection, floating "Comment"
+ * Odea v2 — decks-screen-card-passages.js: text selection, floating "Comment"
  * action, passage quote helpers, and anchored passage highlights inside deck cards,
  * extracted from decks-screen.js.
  */

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — messages-card.js:
+ * Odea v2 — messages-card.js:
  * Message bubble rendering (`messageEl`), headers, announcements, read-only question options,
  * reply excerpts, linked-document pills, delivery receipts, flippable summary cards, inline
  * file grids, standalone carrier capsules, and command evidence blocks.
@@ -338,7 +338,7 @@ export function createMessageCardRenderer({
         canReply: actions.replyable(m),
         onReply: () => actions.triggerQuickReply(m),
         onQuote: (passage) => {
-          window.dispatchEvent(new CustomEvent('agora:citer', {
+          window.dispatchEvent(new CustomEvent('odea:citer', {
             detail: { tid: m.thread_id, mid: m.id, message: m, passage, el: flipEl },
           }));
         },

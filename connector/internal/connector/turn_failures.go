@@ -1,6 +1,6 @@
 package connector
 
-// What Agora hears of the turns that fail: the cause of a spawn whose first
+// What Odea hears of the turns that fail: the cause of a spawn whose first
 // turn fails, and, once per series, that a session can no longer be woken.
 
 import (
@@ -16,7 +16,7 @@ const (
 	// wakeFailures: a wake-up may fail once or twice and then pass; a missing
 	// sign-in is said at once.
 	wakeFailures = 3
-	// turnReportRetry: between two attempts of a report Agora did not take.
+	// turnReportRetry: between two attempts of a report Odea did not take.
 	turnReportRetry = time.Minute
 )
 
@@ -33,7 +33,7 @@ type turnTrouble struct {
 	triedAt  time.Time
 }
 
-// due: records how a turn ended; true when Agora must hear of it now.
+// due: records how a turn ended; true when Odea must hear of it now.
 func (t *turnTroubles) due(id string, r contract.TurnResult, now time.Time) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -60,7 +60,7 @@ func (t *turnTroubles) due(id string, r contract.TurnResult, now time.Time) bool
 	return true
 }
 
-// unsent: the report did not reach Agora, the next failure tries again.
+// unsent: the report did not reach Odea, the next failure tries again.
 func (t *turnTroubles) unsent(id string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -91,7 +91,7 @@ func (c *Connector) NoteTurn(tool string, r contract.TurnResult) {
 		answer, err := c.Call("POST", "/api/v3/connector/turn-failures", body, 5*time.Second, 0)
 		if err != nil {
 			c.turns.unsent(id)
-			c.Journal(fmt.Sprintf("%s: failed turn not reported to Agora (%v)", tool, err))
+			c.Journal(fmt.Sprintf("%s: failed turn not reported to Odea (%v)", tool, err))
 			return
 		}
 		if pyjson.Truthy(pyjson.Obj(answer).Get("wait")) {

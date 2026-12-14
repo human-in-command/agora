@@ -8,7 +8,7 @@ import (
 
 // A thread brings together sessions of several projects. When one of them works for a
 // client under zero data retention (data_marks.go) and another runs on a subscription
-// that is not ZDR, Agora says so in the thread: a signal, never a refusal.
+// that is not ZDR, Odea says so in the thread: a signal, never a refusal.
 
 // ThreadSession is an open session in a thread, owned by the thread's owner.
 type ThreadSession struct {
@@ -22,14 +22,14 @@ type ThreadSession struct {
 	ClientZDR bool // its project works for a client under ZDR
 }
 
-// ThreadZDR is what Agora knows of the sessions of one owner's threads.
+// ThreadZDR is what Odea knows of the sessions of one owner's threads.
 type ThreadZDR struct {
 	Sessions      []ThreadSession
 	Installations []Installation
 	Accounts      []ToolAccount
 }
 
-// ThreadZDRNotice is one line Agora writes in a thread about one subscription. Client
+// ThreadZDRNotice is one line Odea writes in a thread about one subscription. Client
 // says that a session working for the client itself runs on it.
 type ThreadZDRNotice struct {
 	ThreadID     int64

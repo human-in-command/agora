@@ -28,7 +28,7 @@ const (
 	modelsRetry     = 5 * time.Minute
 )
 
-// modelRe: a model identifier as the CLI writes it and as Agora accepts it (the
+// modelRe: a model identifier as the CLI writes it and as Odea accepts it (the
 // server's `RE_MODELE`).
 var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+\[\]-]{0,99}$`)
 

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, documents-screen-views.js: detail views mounted inside
+ * Odea v2 — the user's interface, documents-screen-views.js: detail views mounted inside
  * the thread document layer managed by documents-screen.js — Markdown document reading
  * (with remarks, pin/archive controls and read-only reopen banner) and the grid of files
  * exchanged in the thread.
@@ -240,7 +240,7 @@ export async function mountFiles(ctx, back) {
       : h('div', { class: 'faint', text: empty })));
   // "Reply on this image" (viewer): the remark on a file remains the reply to its
   // carrier message. Return to the thread, whose composer prepares the reply (thread.js,
-  // event "agora:reponse-image").
+  // event "odea:reponse-image").
   divertAnswer((t, attachment) => {
     const live = ctx.getLayer();
     if (!live || live.tid !== t) return;
@@ -248,7 +248,7 @@ export async function mountFiles(ctx, back) {
     let attempts = 20; // the thread sheet may still be loading
     const tryValue = () => {
       if ($(`.composer[data-fil="${t}"]`)) {
-        dispatchEvent(new CustomEvent('agora:reponse-image', { detail: { tid: t, piece: attachment } }));
+        dispatchEvent(new CustomEvent('odea:reponse-image', { detail: { tid: t, piece: attachment } }));
         return;
       }
       if (attempts-- > 0) setTimeout(tryValue, 100);

@@ -50,25 +50,25 @@ type holdError struct{ msg string }
 func (e *holdError) Error() string { return e.msg }
 
 func TestLaunchEnv(t *testing.T) {
-	env := strings.Join(LaunchEnv([]string{"PATH=/bin", "ZCODE_SESSION_ID=sess_parent", "AGORA_SESSION_ID=3",
-		"AGORA_OFF=1"}, map[string]string{"A": "b"}, "relecteur"), " ")
-	for _, expected := range []string{"PATH=/bin", "A=b", "AGORA_ROLE=relecteur", "ZCODE_MESSAGE_ENABLED=1", "ELECTRON_RUN_AS_NODE=1"} {
+	env := strings.Join(LaunchEnv([]string{"PATH=/bin", "ZCODE_SESSION_ID=sess_parent", "ODEA_SESSION_ID=3",
+		"ODEA_OFF=1"}, map[string]string{"A": "b"}, "relecteur"), " ")
+	for _, expected := range []string{"PATH=/bin", "A=b", "ODEA_ROLE=relecteur", "ZCODE_MESSAGE_ENABLED=1", "ELECTRON_RUN_AS_NODE=1"} {
 		if !strings.Contains(env, expected) {
 			t.Errorf("env sans %s : %s", expected, env)
 		}
 	}
-	for _, discarded := range []string{"sess_parent", "AGORA_SESSION_ID", "AGORA_OFF"} {
+	for _, discarded := range []string{"sess_parent", "ODEA_SESSION_ID", "ODEA_OFF"} {
 		if strings.Contains(env, discarded) {
 			t.Errorf("env avec %s : %s", discarded, env)
 		}
 	}
 }
 
-// file counter of a box directory (counts Agora's like the others: tests write
+// file counter of a box directory (counts Odea's like the others: tests write
 // nothing else there).
 func account(d string) int { return len(files(d)) }
 
-// Holding impossible: the action fails with its cause (Agora knows it, the
+// Holding impossible: the action fails with its cause (Odea knows it, the
 // instruction is not silently lost), the conversation is forgotten — no fallback to
 // another mode.
 func TestLaunchImpossibleHoldFails(t *testing.T) {

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — handoff-events-pure.js: pure rendering for the three lifecycle
+ * Odea v2 — handoff-events-pure.js: pure rendering for the three lifecycle
  * system lines emitted on a handoff (note deposited, successor launched, and
  * takeover completed). Shared by classic handoffs and warm hibernation.
  *

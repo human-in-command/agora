@@ -72,8 +72,8 @@ func TestMCPPureTranslation(t *testing.T) {
 	tb := docServers["task-board"].(map[string]any)
 	headers := tb["headers"].(map[string]string)
 	if tb["url"] != "https://api.plan.example.com/mcp" ||
-		headers["x-api-key"] != "${env:AGORA_MCP_TASK_BOARD_X_API_KEY}" ||
-		headers["x_api_key"] != "${env:AGORA_MCP_TASK_BOARD_X_API_KEY_2}" {
+		headers["x-api-key"] != "${env:ODEA_MCP_TASK_BOARD_X_API_KEY}" ||
+		headers["x_api_key"] != "${env:ODEA_MCP_TASK_BOARD_X_API_KEY_2}" {
 		t.Fatalf("task-board %+v", tb)
 	}
 	echo := docServers["echo"].(map[string]any)
@@ -86,8 +86,8 @@ func TestMCPPureTranslation(t *testing.T) {
 	if _, ok := docServers["unknown"]; ok {
 		t.Fatal("unknown type kept")
 	}
-	if len(env) != 2 || env[0] != [2]string{"AGORA_MCP_TASK_BOARD_X_API_KEY", fakeKey} ||
-		env[1] != [2]string{"AGORA_MCP_TASK_BOARD_X_API_KEY_2", fakeKey} {
+	if len(env) != 2 || env[0] != [2]string{"ODEA_MCP_TASK_BOARD_X_API_KEY", fakeKey} ||
+		env[1] != [2]string{"ODEA_MCP_TASK_BOARD_X_API_KEY_2", fakeKey} {
 		t.Fatalf("env %+v", env)
 	}
 	if len(notes2) != 1 || !strings.Contains(notes2[0], "secret omitted") {
@@ -110,7 +110,7 @@ func TestMCPLiteralSecretHeader(t *testing.T) {
 	doc, env, _ := mcpconf.TranslateCursor(servers, nil, nil)
 	other := doc["mcpServers"].(map[string]any)["other"].(map[string]any)
 	headers := other["headers"].(map[string]string)
-	if headers["Accept"] != "application/json" || headers["x-api-key"] != "${env:AGORA_MCP_OTHER_X_API_KEY}" {
+	if headers["Accept"] != "application/json" || headers["x-api-key"] != "${env:ODEA_MCP_OTHER_X_API_KEY}" {
 		t.Fatalf("headers %+v", headers)
 	}
 	if len(env) != 1 || env[0][1] != fakeKey {

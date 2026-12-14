@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, plans-tiles.js:
+ * Odea v2 — the user's interface, plans-tiles.js:
  * individual tile and collapsed-chip renderers for the header AI plan ribbon: measured cards
  * and chips (dual-track long + optional 5 h rail), suspended entries, local readiness tiles,
  * and sober unmeasured account links.

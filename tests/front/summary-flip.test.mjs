@@ -145,15 +145,15 @@ describe('summary-flip-pure: isSummaryFlipEligible', () => {
 });
 
 // The threshold follows the width of the window (GH #406): 2,500 characters from the desktop
-// breakpoint of agora.css, 1,500 below.
+// breakpoint of odea.css, 1,500 below.
 describe('summary-flip-pure: threshold by width (GH #406)', () => {
   const viewer = { id: 7, login: 'operator' };
   // A message of `chars` characters, seen in a window `width` px wide.
   const at = (chars, width, overrides = {}) =>
     isSummaryFlipEligible(makeAgentMsg({ content: 'x'.repeat(chars), ...overrides }), { viewer, width });
 
-  it('takes the desktop breakpoint of web/agora.css', () => {
-    const css = readFileSync(WEB + 'agora.css', 'utf8');
+  it('takes the desktop breakpoint of web/odea.css', () => {
+    const css = readFileSync(WEB + 'odea.css', 'utf8');
     assert.match(css, new RegExp(`@media\\s*\\(min-width:\\s*${SUMMARY_FLIP_DESKTOP_MIN_WIDTH}px\\)`));
   });
 
@@ -703,7 +703,7 @@ function installWorld() {
     addEventListener() {}, addListener() {},
   });
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
-  globalThis.location = { hash: '', pathname: '/', href: 'http://agora.test/' };
+  globalThis.location = { hash: '', pathname: '/', href: 'http://odea.test/' };
   globalThis.history = { replaceState() {}, pushState() {} };
   globalThis.fetch = () => new Promise(() => {});
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };

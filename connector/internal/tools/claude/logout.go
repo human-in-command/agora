@@ -248,7 +248,7 @@ func (c *Claude) stopWatches() {
 }
 
 // watchFirstLogin: the first turn of a spawn stops on the login — the machine
-// is noted as logged out, and Agora hears that the spawn failed.
+// is noted as logged out, and Odea hears that the spawn failed.
 func (c *Claude) watchFirstLogin(key, job string, since time.Time, stop <-chan struct{}) {
 	detail := c.jobBlockedOnLoginUntil(job, since, stop)
 	if detail == "" {

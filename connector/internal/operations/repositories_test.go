@@ -153,19 +153,19 @@ func TestProjectsGrammarReadWriteClassification(t *testing.T) {
 		t.Fatal(err)
 	}
 	if g.Writing("projects", []string{"projects"}) {
-		t.Error("`agora projects` must be read-only")
+		t.Error("`odea projects` must be read-only")
 	}
 	if g.Writing("depots", []string{"depots", "voir", "perso/agora"}) {
-		t.Error("`agora depots voir` must be read-only")
+		t.Error("`odea depots voir` must be read-only")
 	}
 	if g.Writing("projects", []string{"projects", "check", "perso/agora", "--mission", "x"}) {
-		t.Error("`agora projects check` must be read-only")
+		t.Error("`odea projects check` must be read-only")
 	}
 	if !g.Writing("projects", []string{"projects", "edit", "perso/agora", "--mission", "x"}) {
-		t.Error("`agora projects edit` must be a write operation")
+		t.Error("`odea projects edit` must be a write operation")
 	}
 	if g.Writing("who-handles", []string{"who-handles", "proxy"}) {
-		t.Error("`agora who-handles` must be read-only")
+		t.Error("`odea who-handles` must be read-only")
 	}
 }
 

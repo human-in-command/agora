@@ -1,12 +1,12 @@
 // The attachment operations.
 //
-// `agora attachment <thread> <n> [--to <path>]`. A "pull" model: the carrier
+// `odea attachment <thread> <n> [--to <path>]`. A "pull" model: the carrier
 // message announces the attachment and this command; the agent fetches it
 // when it wants. The connector downloads it (machine token, on behalf of the
 // session: the thread's scope applies), writes it and returns its path — it
 // pushes nothing on its own.
 //
-// `agora attach <thread> <path>` (at the end of the file): the agent drops a
+// `odea attach <thread> <path>` (at the end of the file): the agent drops a
 // local file like the human at the interface; the connector reads it and
 // sends it on behalf of the session.
 package operations
@@ -28,7 +28,7 @@ import (
 )
 
 // MaxAttachment: the cap of an attachment read by the connector (the CHECK of the
-// `pieces` table on the server side; Agora's config stays below it).
+// `pieces` table on the server side; Odea's config stays below it).
 const MaxAttachment = int64(100 * 1024 * 1024)
 
 // TempKey: the private argument Handle adds to the validated arguments —
@@ -99,16 +99,16 @@ func destination(toPath, tmp, name string) (string, error) {
 		if tmp == "" || !filepath.IsAbs(tmp) {
 			tmp = os.TempDir()
 		}
-		d, err := os.MkdirTemp(tmp, "agora-piece-")
+		d, err := os.MkdirTemp(tmp, "odea-piece-")
 		if err != nil {
 			return "", &local.LocalRefusal{Code: "ecriture", Why: "cannot create temporary folder (" + errText(err) + ")",
-				WhatToDo: "pass a folder to write to: agora attachment <thread> <n> --to <folder>"}
+				WhatToDo: "pass a folder to write to: odea attachment <thread> <n> --to <folder>"}
 		}
 		return filepath.Join(d, name), nil
 	}
 	if !filepath.IsAbs(toPath) {
 		return "", usage("--to expects an absolute path (got: "+toPath+")",
-			"run through the agora command, which resolves it from the current folder")
+			"run through the odea command, which resolves it from the current folder")
 	}
 	if strings.HasSuffix(toPath, string(filepath.Separator)) || strings.HasSuffix(toPath, "/") {
 		if err := os.MkdirAll(toPath, 0o700); err != nil {
@@ -154,13 +154,13 @@ func write(path string, bytesList []byte) error {
 // advice: what to do with the file next.
 func advice(typ string) string {
 	if typ == "application/octet-stream" {
-		// a file Agora does not recognize by its content (text, Markdown,
+		// a file Odea does not recognize by its content (text, Markdown,
 		// other archive…), written as is.
-		return "A file written as is: Agora does not open it. Read it with the right tool " +
+		return "A file written as is: Odea does not open it. Read it with the right tool " +
 			"(Claude Code: Read on this path for text)."
 	}
 	if typ == "application/zip" {
-		return "A ZIP archive (Office files are ZIPs), written as is: Agora does not open it. " +
+		return "A ZIP archive (Office files are ZIPs), written as is: Odea does not open it. " +
 			"Unzip or open it with the right tool if needed."
 	}
 	if typ == "application/pdf" {
@@ -210,23 +210,23 @@ func (g *Operations) attachment(a A, _ *string) (Output, error) {
 
 // -- attach ------------------------------------------------------------
 
-// RepositoryType: the Content-Type of a deposit. Agora reads the type from the
+// RepositoryType: the Content-Type of a deposit. Odea reads the type from the
 // first bytes, never from this header or from the name.
 const RepositoryType = "application/octet-stream"
 
 // Deposit: a binary POST on behalf of the session (injected by Handle);
-// returns Agora's JSON response.
+// returns Odea's JSON response.
 type Deposit func(path string, bytesList []byte) (any, error)
 
 // ReadFile: the file to attach, `path` absolute (the command completes
 // it from its current folder). Local refusals, before any send: not found,
-// not a file, unreadable, bigger than `max` (the connector's cap; Agora's,
-// lower, is said in its refusal). An empty file leaves: Agora refuses it as
+// not a file, unreadable, bigger than `max` (the connector's cap; Odea's,
+// lower, is said in its refusal). An empty file leaves: Odea refuses it as
 // `piece_vide`, as at the interface.
 func ReadFile(path string, max int64) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		return nil, usage("file path must be absolute (got: "+path+")",
-			"run through the agora command, which resolves it from the current folder")
+			"run through the odea command, which resolves it from the current folder")
 	}
 	fi, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -307,7 +307,7 @@ func (g *Operations) joinPath(a A, text *string) (Output, error) {
 	var ra *api.Refusal
 	if errors.As(err, &ra) {
 		return Output{Text: line + "\n" + AgoraRefusal(ra) + Hint(ra, a) +
-			" — the attachment is uploaded, only the message failed: agora write " + thread + " to send it",
+			" — the attachment is uploaded, only the message failed: odea write " + thread + " to send it",
 			Raw: raw, Code: grammar.REFUSAL}, nil
 	}
 	if err != nil {
@@ -318,7 +318,7 @@ func (g *Operations) joinPath(a A, text *string) (Output, error) {
 	return Output{Text: attached(lines), Raw: raw}, nil
 }
 
-// `agora archive-file <thread> <document|attachment> <n>` and `restore-file`
+// `odea archive-file <thread> <document|attachment> <n>` and `restore-file`
 // (they replace deletion): nothing is erased. A document goes through
 // document archiving; an attachment, a POST without a body that the server
 // judges (403 `pas_deposant` for another's attachment) and which says

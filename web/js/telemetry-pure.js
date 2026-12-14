@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, telemetry-pure.js:
+ * Odea v2 — the user's interface, telemetry-pure.js:
  * light auditor of main thread freezes (`longtask` and event loop drift), of API call waits
  * (client vs server `Server-Timing` vs SQLite wait) and of screen renderings.
  *

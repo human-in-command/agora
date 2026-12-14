@@ -1,5 +1,5 @@
 /*
- * Agora v2 — repositories-shared.js:
+ * Odea v2 — repositories-shared.js:
  * shared visual primitives (badges, pills, date formatting, host chips, mandate and
  * who-handles match pills) used across the Projects screen modules.
  *

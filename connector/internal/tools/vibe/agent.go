@@ -1,8 +1,8 @@
 package vibe
 
 // The Mistral Vibe adapter: spawn, delivery, session resume, context reading,
-// rate-limit reporting, and termination. Each turn carries the session's Agora
-// identity (`AGORA_SESSION_ID`, `AGORA_SESSION_CODE`) so `agora` commands work
+// rate-limit reporting, and termination. Each turn carries the session's Odea
+// identity (`ODEA_SESSION_ID`, `ODEA_SESSION_CODE`) so `odea` commands work
 // from the very first turn.
 
 import (
@@ -40,9 +40,9 @@ type conversation struct {
 	Thinking  string `json:"thinking,omitempty"`
 	TurnModel string `json:"turn_model,omitempty"`
 
-	TurnSince     string         `json:"turn_since,omitempty"`
-	TurnEnd       string         `json:"turn_end,omitempty"`
-	Tokens        *tokens        `json:"tokens,omitempty"`
+	TurnSince     string  `json:"turn_since,omitempty"`
+	TurnEnd       string  `json:"turn_end,omitempty"`
+	Tokens        *tokens `json:"tokens,omitempty"`
 	turn          currentTurn
 	awaitsFirst   bool
 	Persisted     *persistedTurn `json:"persisted_turn,omitempty"`
@@ -170,7 +170,7 @@ func (a *Agent) approved(repo string) error {
 	a.mu.Unlock()
 	if judge == nil || !judge(repo) {
 		return contract.NewRefusal("project not approved for vibe: %s is not under any confirmed root on this "+
-			"machine; check its root (agora install --review, or the Machines view)", repo)
+			"machine; check its root (odea install --review, or the Machines view)", repo)
 	}
 	if checked == nil || !checked(repo) {
 		return contract.NewRefusal("%s — %s (vibe)", contract.RefusalRepositoryNotApproved, repo)
@@ -239,7 +239,7 @@ func (a *Agent) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *
 		return nil, &contract.No{Reason: "vibe conversation unknown to this connector (only spawned ones are tracked)"}
 	}
 	if c.Terminated {
-		return nil, &contract.No{Reason: "vibe conversation ended by Agora"}
+		return nil, &contract.No{Reason: "vibe conversation ended by Odea"}
 	}
 	s := &contract.LocalSession{Tool: Tool, Key: key, Folder: c.Folder}
 	if ref.SessionID != nil {
@@ -282,8 +282,8 @@ func (*Agent) AllMeans() map[string]contract.Means {
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger":  "no on-demand compaction in headless vibe",
-		"agora/host.sessions.list":       "only conversations spawned by the connector are tracked",
+		"agora/session.compact.trigger": "no on-demand compaction in headless vibe",
+		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}
 }
 
@@ -465,7 +465,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	c, d, err := a.declareLaunch(declare, job, root, l, model, thinking)
 	if err != nil {
-		return nil, contract.NewFailure("session not declared to Agora, vibe not started: %v", err)
+		return nil, contract.NewFailure("session not declared to Odea, vibe not started: %v", err)
 	}
 	prompt, note := firstPrompt(d.Welcome, func() string { return a.shortSheet(c.SID) }, l.Instruction, resend, a.goos)
 	if note != "" {
@@ -479,7 +479,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	turn.Invite = prompt
 	turn.OutputDir = outputDir
 	argv, _ := VibeCommand(a.goos, bin, turn)
-	sup := append(identity(c), [2]string{"AGORA_VIBE_JOB", job})
+	sup := append(identity(c), [2]string{"ODEA_VIBE_JOB", job})
 	if model != "" {
 		sup = append(sup, [2]string{"VIBE_ACTIVE_MODEL", model})
 	}
@@ -533,9 +533,9 @@ func (a *Agent) declareLaunch(declare func(contract.Signal) (contract.Declared, 
 }
 
 func identity(c *conversation) [][2]string {
-	out := [][2]string{{"AGORA_SESSION_ID", fmt.Sprint(c.SID)}}
+	out := [][2]string{{"ODEA_SESSION_ID", fmt.Sprint(c.SID)}}
 	if c.Code != "" {
-		out = append(out, [2]string{"AGORA_SESSION_CODE", c.Code})
+		out = append(out, [2]string{"ODEA_SESSION_CODE", c.Code})
 	}
 	return out
 }
@@ -1024,7 +1024,7 @@ func (l *agentDelivery) Pulse() (bool, string, bool) {
 	inTurn := !finished && a.turnBusy(c)
 	a.mu.Unlock()
 	if finished {
-		return false, "conversation " + l.key + " ended by Agora", true
+		return false, "conversation " + l.key + " ended by Odea", true
 	}
 	if a.conversationOf(c) != "" {
 		return true, "conversation resumed by connector on each message", false

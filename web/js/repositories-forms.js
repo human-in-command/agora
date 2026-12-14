@@ -1,5 +1,5 @@
 /*
- * Agora v2 — repositories-forms.js:
+ * Odea v2 — repositories-forms.js:
  * versioned sheet editor with pre-flight check, version history / restore / unmerge,
  * canonical keys / merge form, and manual project creation form on the Projects screen.
  *

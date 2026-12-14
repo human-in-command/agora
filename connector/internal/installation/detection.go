@@ -43,7 +43,7 @@ type Context struct {
 	Conf        *pyjson.Object // local configuration (config.json)
 	MachineName string         // proposed (not enrolled) or known (enrolled)
 	Enrolled    bool
-	Choices     connector.Choices // those of Agora (--revoir); nil otherwise
+	Choices     connector.Choices // those of Odea (--revoir); nil otherwise
 	// LegacyInstall: where to look for the old installation; nil: not looked for.
 	LegacyInstall *LegacyEnv
 }
@@ -55,7 +55,7 @@ func toolLabel(o contract.Tool) string {
 	return o.Name()
 }
 
-// Detect: the list to confirm, all pre-ticked (except what Agora has
+// Detect: the list to confirm, all pre-ticked (except what Odea has
 // already excluded, with --revoir). `m`: the machine, injected.
 func Detect(ctx Context, m contract.Machine) *Detection {
 	d := &Detection{MachineName: ctx.MachineName, Enrolled: ctx.Enrolled}
@@ -150,9 +150,9 @@ func foundTool(d *Detection) bool {
 	return false
 }
 
-// knownTools: the names of the tools Agora connects, without what tells two
+// knownTools: the names of the tools Odea connects, without what tells two
 // forms of a same tool apart ("Cursor (IDE)"), each once. Claude's application
-// is left out: Agora sees it, but no session of it.
+// is left out: Odea sees it, but no session of it.
 func knownTools(tools []contract.Tool) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -181,7 +181,7 @@ func AddOldInstall(d *Detection, a *LegacyInstall) {
 }
 
 // RootTrustItems (B): the "trust new repositories" option of each
-// root, ticked only if Agora has it (--revoir).
+// root, ticked only if Odea has it (--revoir).
 func RootTrustItems(roots []string, choices connector.Choices) []Item {
 	var out []Item
 	for n, r := range roots {
@@ -192,9 +192,9 @@ func RootTrustItems(roots []string, choices connector.Choices) []Item {
 }
 
 // RepositoryItems: one checkbox per repository (without duplicate, by key),
-// ticked according to Agora's box if it exists (--revoir), otherwise if
+// ticked according to Odea's box if it exists (--revoir), otherwise if
 // Claude Code already trusts the repository (`claudeTrust`, its own
-// file, only read), otherwise if a trusted root of Agora approves it (B,
+// file, only read), otherwise if a trusted root of Odea approves it (B,
 // implicit); any other repository waits for the box.
 func RepositoryItems(repos []string, choices connector.Choices, claudeTrust func(string) bool) []Item {
 	var out []Item

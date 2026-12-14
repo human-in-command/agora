@@ -161,13 +161,13 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 	}
 	var opCookie string
 	for _, ck := range setupResp.Cookies() {
-		if ck.Name == "agora_interface" {
+		if ck.Name == "odea_interface" {
 			opCookie = ck.Name + "=" + ck.Value
 		}
 	}
 	setupResp.Body.Close()
 	if opCookie == "" {
-		t.Fatal("missing agora_interface cookie")
+		t.Fatal("missing odea_interface cookie")
 	}
 
 	enr := client.mustJSON(http.MethodPost, "/api/v3/enroll", nil, map[string]any{
@@ -371,7 +371,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 		wel := client.mustJSON(http.MethodPut, fmt.Sprintf("/api/v3/connector/sessions/%d/welcome", s2ID), machHeaders, map[string]any{
 			"tool":           "claude-code",
 			"source":         "startup",
-			"body":           "Welcome to Agora",
+			"body":           "Welcome to Odea",
 			"characters":     16,
 			"bytes":          16,
 			"max_characters": 10000,
@@ -777,7 +777,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			"machine": "workstation",
 			"tool":    "claude-code",
 			"repo":    "agora",
-			"cwd":     "/tmp/agora-repo",
+			"cwd":     "/tmp/odea-repo",
 			"brief":   "wire contract check",
 		}, http.StatusCreated)
 		actID := int64(launchRes["action_id"].(float64))
@@ -786,7 +786,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			t.Fatalf("expected canonical action type agora/host.session.spawn, got %v", actObj["type"])
 		}
 		params := actObj["parameters"].(map[string]any)
-		if params["repository"] != "agora" || params["folder"] != "/tmp/agora-repo" || params["instruction"] != "wire contract check" {
+		if params["repository"] != "agora" || params["folder"] != "/tmp/odea-repo" || params["instruction"] != "wire contract check" {
 			t.Fatalf("expected connector launch params (repository/folder/instruction), got %v", params)
 		}
 
@@ -849,7 +849,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			t.Fatalf("create second ui session: %v", err)
 		}
 		otherUIHeaders := map[string]string{
-			"Cookie":            "agora_interface=" + otherCookie,
+			"Cookie":            "odea_interface=" + otherCookie,
 			"X-Agora-Interface": "1",
 		}
 

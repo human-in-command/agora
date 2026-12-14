@@ -229,7 +229,7 @@ func TestPulseDecidedEndDoesNotDetach(t *testing.T) {
 	m := fakeMachine{parents: map[int]int{999: 4242}}
 	l := NewDeliverer(call, []contract.Tool{o}, m)
 
-	// Terminated by Agora (an action being reported): no DELETE.
+	// Terminated by Odea (an action being reported): no DELETE.
 	l.Serve(map[string]any{"outil": "zcode", "session_id": int64(84), "cle": "sess_a", "pid": 4242}, 999, true)
 	o.opened[0].alive = false
 	o.opened[0].endDecided = true
@@ -240,7 +240,7 @@ func TestPulseDecidedEndDoesNotDetach(t *testing.T) {
 	}
 	for _, a := range calls {
 		if strings.HasPrefix(a, "DELETE") {
-			t.Errorf("fin décidée par Agora : détachée par le pouls à tort (%q)", a)
+			t.Errorf("fin décidée par Odea : détachée par le pouls à tort (%q)", a)
 		}
 	}
 

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — thread-live.js:
+ * Odea v2 — thread-live.js:
  * Live tracking for an open thread: inline question controls (`setQuestionsThread`),
  * off-screen question bubbles (`setBubbles`, `followQuestions`), 5 s heartbeat polling
  * (`followThread`), grouped file-line reread (`rereadLinesFiles`), and incremental
@@ -140,7 +140,7 @@ export function createThreadLive({
     update(true);
   }
 
-  window.addEventListener('agora:pourtoi', () => {
+  window.addEventListener('odea:pourtoi', () => {
     const f = getTrackingThread();
     if (f && f.majQuestions && current === 'threads' && threadId === f.id) f.majQuestions(true);
   });

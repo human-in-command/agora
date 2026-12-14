@@ -1,5 +1,5 @@
 /*
- * Agora v2 — messages-actions.js:
+ * Odea v2 — messages-actions.js:
  * Per-message menus (`menuPoints`), permanent erasure dialog (`eraseWindow`), message
  * hiding/unhiding, legacy delete confirmation, withdrawn-question reduced cards, and
  * quick-reply controls.
@@ -17,7 +17,7 @@ import { canQuickReply } from './quote-pure.js';
 import { openPalette } from './reactions.js';
 import { canReact } from './reactions-pure.js';
 
-const HIDDEN_Q = 'agora.questionsRetireesMasquees';
+const HIDDEN_Q = 'odea.questionsRetireesMasquees';
 
 function hiddenQuestions() {
   try { return JSON.parse(localStorage.getItem(HIDDEN_Q) || '[]') || []; }
@@ -153,7 +153,7 @@ export function createMessageActions({
 
   function toggleHidden(tid) {
     if (seenHidden.has(tid)) seenHidden.delete(tid); else seenHidden.add(tid);
-    window.dispatchEvent(new CustomEvent('agora:masques', { detail: { tid } }));
+    window.dispatchEvent(new CustomEvent('odea:masques', { detail: { tid } }));
   }
 
   function recordParticipation(tid, yes, open = false) {
@@ -169,7 +169,7 @@ export function createMessageActions({
   }
 
   function triggerQuickReply(m) {
-    window.dispatchEvent(new CustomEvent('agora:repondre-message', { detail: { tid: m.thread_id, message: m } }));
+    window.dispatchEvent(new CustomEvent('odea:repondre-message', { detail: { tid: m.thread_id, message: m } }));
   }
 
   function quickReplyButton(m) {

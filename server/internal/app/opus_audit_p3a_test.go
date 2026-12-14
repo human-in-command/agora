@@ -663,7 +663,7 @@ func TestSweepAbandonsDoneLaunchWithoutSessionAndTripsBreakerPostgres(t *testing
 				type, target_session_id, requester_kind, requester_handle,
 				depth, state, parameters, result, requested_at
 			)
-			VALUES ('agora/host.session.spawn', $3, 'operator', 'Agora', 1, 'done', '{}'::jsonb, $1::jsonb, $2)
+			VALUES ('agora/host.session.spawn', $3, 'operator', 'Odea', 1, 'done', '{}'::jsonb, $1::jsonb, $2)
 			RETURNING id
 		`, `{"detail": "workspace ready"}`, clk.Now(), sessAID).Scan(&actionID); err != nil {
 			t.Fatalf("insert launch action #%d: %v", i, err)
@@ -674,7 +674,7 @@ func TestSweepAbandonsDoneLaunchWithoutSessionAndTripsBreakerPostgres(t *testing
 			AgentID:         agentAID,
 			State:           domain.HandoffStateLaunch,
 			RequesterKind:   "operator",
-			RequesterHandle: "Agora",
+			RequesterHandle: "Odea",
 			HandoffNote:     "successor brief",
 			ActionID:        &actionID,
 			RequestedAt:     clk.Now(),

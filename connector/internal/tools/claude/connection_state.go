@@ -1,4 +1,4 @@
-// (A): Claude's login state on the machine, reported to Agora on each connector
+// (A): Claude's login state on the machine, reported to Odea on each connector
 // heartbeat (contract.Connection). It comes from deconnexion() (the daemon file not
 // contradicted by a rewrite of the credentials, or a wake-up blocked on the
 // login), completed by `claude auth status --json` (measured: 0.3 s):
@@ -8,7 +8,7 @@
 //     credentials were on disk, only their renewal failed — the command probably
 //     said "logged in" (not measured during an outage). The return shows in the
 //     rewrite of the credentials (connection.go);
-//   - `loginExpiresAt`: the expiry, reported to Agora (the card three days ahead
+//   - `loginExpiresAt`: the expiry, reported to Odea (the card three days ahead
 //     will come later: we do not know yet whether it forces a login).
 //
 // The command does not run on every heartbeat: every authLoggedIn while all is
@@ -124,7 +124,7 @@ func (c *Claude) daemonSince() time.Time {
 	return time.UnixMilli(s.Since)
 }
 
-// pendingOnComputer: the Agora messages held in the queue of the
+// pendingOnComputer: the Odea messages held in the queue of the
 // conversations the connector knows.
 func (c *Claude) pendingOnComputer() int {
 	c.lmu.Lock()

@@ -135,7 +135,7 @@ func AnthropicModels(path string) ([]contract.CatalogModel, error) {
 
 // ModelsAgent: the HTTP agent of the model read (that of the quotas lives in
 // internal/providers, which this package cannot import).
-const ModelsAgent = "agora-connecteur/1"
+const ModelsAgent = "odea-connector/1"
 
 // responseModels: `{"data": [{"id": …, "max_input_tokens": …}, …]}` — the
 // readable identifiers, in the service's order, MaxModels at most; the window of

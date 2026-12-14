@@ -1,8 +1,8 @@
 package delivery
 
 // The local files the hook shim and the service share: the state folder
-// (`~/.agora/etat`); the unsubscription marks in `~/.agora/etat/off/`, where
-// `agora off` sets them. The wake-up counter (`wake-count`) left with
+// (`~/.odea/etat`); the unsubscription marks in `~/.odea/etat/off/`, where
+// `odea off` sets them. The wake-up counter (`wake-count`) left with
 // ZCode's conduct reminder, its only reader.
 
 import (
@@ -10,5 +10,5 @@ import (
 	"agora/connector/internal/state"
 )
 
-// StateDir: ~/.agora/etat.
+// StateDir: ~/.odea/etat.
 func StateDir() string { return machine.Expand(state.StateDir()) }

@@ -112,7 +112,7 @@ func measure(o contract.Tool, s *contract.LocalSession, states map[string]contra
 		cx, err := o.(contract.ReadsContext).ReadContext(s)
 		if err != nil {
 			// the failure leaves with the measurement — the local log keeps
-			// its line, and Agora sees why the gauge is missing.
+			// its line, and Odea sees why the gauge is missing.
 			e, r := contract.FailureState, BoundReason(err.Error())
 			m.State, m.Reason = &e, &r
 			return err

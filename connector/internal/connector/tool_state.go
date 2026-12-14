@@ -1,10 +1,10 @@
 package connector
 
 // What the SERVICE knows about its tools — its PATH is not the terminal's
-// (in a beta test: `agora etat` said nothing about the tools, only the
+// (in a beta test: `odea etat` said nothing about the tools, only the
 // service log proved Claude was confirmed). Served by the `tools` signal of
-// the local socket; read by `agora etat` (with the gaps with the terminal)
-// and by the final check of `agora installer` (spawn / terminate: yes or no,
+// the local socket; read by `odea etat` (with the gaps with the terminal)
+// and by the final check of `odea installer` (spawn / terminate: yes or no,
 // why, what to do).
 
 import (
@@ -69,11 +69,11 @@ func (c *Connector) ToolsView() []any {
 func action(tool, reason string) string {
 	switch {
 	case strings.Contains(reason, "not found") || strings.Contains(reason, "introuvable"):
-		return fmt.Sprintf("agora install --review (writes the path), or tools.%s.binary in ~/.agora/config.json, then restart the service", tool)
+		return fmt.Sprintf("odea install --review (writes the path), or tools.%s.binary in ~/.agora/config.json, then restart the service", tool)
 	case reason == ToConfirm:
-		return "confirm it in Agora's Machines view"
+		return "confirm it in Odea's Machines view"
 	case reason == IsExcluded:
-		return "include it in Agora's Machines view"
+		return "include it in Odea's Machines view"
 	}
 	return ""
 }
@@ -90,7 +90,7 @@ func capabilityLine(name string, v *pyjson.Object, tool string) string {
 	return l
 }
 
-// ToolLines: `agora status`. `terminal(exe)`: what the PATH of this
+// ToolLines: `odea status`. `terminal(exe)`: what the PATH of this
 // terminal finds ("": nothing), to tell the gap with the service.
 func ToolLines(view []any, terminal func(exe string) string) []string {
 	if len(view) == 0 {
@@ -139,14 +139,14 @@ func ToolLines(view []any, terminal func(exe string) string) []string {
 				if bin != "" {
 					what = "the service uses " + bin
 				}
-				out = append(out, fmt.Sprintf("  mismatch: this terminal finds %s at %s, %s → agora install --review (writes the path), or tools.%s.binary in ~/.agora/config.json", exe, t, what, tool))
+				out = append(out, fmt.Sprintf("  mismatch: this terminal finds %s at %s, %s → odea install --review (writes the path), or tools.%s.binary in ~/.agora/config.json", exe, t, what, tool))
 			}
 		}
 	}
 	return out
 }
 
-// compatibilityWarning formats a non-blocking warning line for `agora state`
+// compatibilityWarning formats a non-blocking warning line for `odea state`
 // when an installed tool version falls outside its adapter's tested SemVer
 // range or cannot be parsed against it. Returns "" when supported or when no
 // range is declared.
@@ -219,7 +219,7 @@ func VerifyCapabilities(view []any, retained map[string]bool) (bool, []string) {
 		o := seenSet[n]
 		if o == nil {
 			ok = false
-			out = append(out, n+": not seen by the service (re-run agora install, then agora status)")
+			out = append(out, n+": not seen by the service (re-run odea install, then odea status)")
 			continue
 		}
 		launch, finish := pyjson.Obj(o.Get("launch")), pyjson.Obj(o.Get("terminate"))

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — participant-picker-submit.js: the submission of the participant
+ * Odea v2 — participant-picker-submit.js: the submission of the participant
  * picker modal (see participant-picker.js).
  *
  * Owns the materialization of the embedded spawn draft into a line, the

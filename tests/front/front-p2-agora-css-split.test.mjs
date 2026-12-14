@@ -1,4 +1,4 @@
-// Wave 4a P2.1: web/agora.css dismantling (phase 1) — legacy .plans purge and
+// Wave 4a P2.1: web/odea.css dismantling (phase 1) — legacy .plans purge and
 // extraction of the Sessions, viewer, all-documents, network sharing dock and
 // /admin console blocks into web/css/ sheets of at most 500 lines.
 //
@@ -18,7 +18,7 @@ const REPO_ROOT = path.resolve(TEST_DIR, '..', '..');
 const WEB_DIR = path.join(REPO_ROOT, 'web');
 const CSS_DIR = path.join(WEB_DIR, 'css');
 const INDEX_PATH = path.join(WEB_DIR, 'index.html');
-const AGORA_CSS_PATH = path.join(WEB_DIR, 'agora.css');
+const AGORA_CSS_PATH = path.join(WEB_DIR, 'odea.css');
 const ARCHITECTURE_TEST_PATH = path.join(TEST_DIR, 'architecture.test.mjs');
 
 const CSS_CAP = 500;
@@ -51,7 +51,7 @@ const EXTRACTED_SHEETS = [
   'admin-console.css',
 ];
 
-test('index.html links are exactly web/css/*.css, new sheets after agora.css', () => {
+test('index.html links are exactly web/css/*.css, new sheets after odea.css', () => {
   const links = [...INDEX_HTML.matchAll(/href="\/static\/css\/([^"]+\.css)"/g)].map((x) => x[1]);
   const dups = links.filter((x, idx) => links.indexOf(x) !== idx);
   assert.deepEqual(dups, [], `index.html duplicates css links: ${dups.join(', ')}`);
@@ -60,11 +60,11 @@ test('index.html links are exactly web/css/*.css, new sheets after agora.css', (
     CSS_FILES,
     'index.html /static/css links must match web/css/*.css exactly (0 orphan sheet, 0 broken link)',
   );
-  const agoraPos = INDEX_HTML.indexOf('/static/agora.css');
-  assert.ok(agoraPos >= 0, 'index.html must link /static/agora.css');
+  const agoraPos = INDEX_HTML.indexOf('/static/odea.css');
+  assert.ok(agoraPos >= 0, 'index.html must link /static/odea.css');
   for (const sheet of ['viewer.css', 'all-documents.css', 'admin-console.css']) {
     const pos = INDEX_HTML.indexOf(`/static/css/${sheet}`);
-    assert.ok(pos > agoraPos, `${sheet} must be linked after agora.css (cascade order)`);
+    assert.ok(pos > agoraPos, `${sheet} must be linked after odea.css (cascade order)`);
   }
 });
 
@@ -89,12 +89,12 @@ test('extracted sheets carry no hardcoded color (theme tokens only)', () => {
   }
 });
 
-test('moved blocks landed in their sheet and left agora.css', () => {
+test('moved blocks landed in their sheet and left odea.css', () => {
   const sessions = readText(path.join(CSS_DIR, 'sessions.css'));
   assert.match(sessions, /\.ss-hib-badge\s*\{[^}]*var\(--accent-2/);
-  assert.ok(!AGORA_CSS.includes('.ss-hib-badge'), 'agora.css must no longer define .ss-hib-badge');
-  assert.ok(!AGORA_CSS.includes('.ss-handoff-note {'), 'agora.css must no longer define .ss-handoff-note');
-  assert.ok(!AGORA_CSS.includes('.ss-handoff-batch:disabled'), 'agora.css must no longer define .ss-handoff-batch:disabled');
+  assert.ok(!AGORA_CSS.includes('.ss-hib-badge'), 'odea.css must no longer define .ss-hib-badge');
+  assert.ok(!AGORA_CSS.includes('.ss-handoff-note {'), 'odea.css must no longer define .ss-handoff-note');
+  assert.ok(!AGORA_CSS.includes('.ss-handoff-batch:disabled'), 'odea.css must no longer define .ss-handoff-batch:disabled');
 
   const viewer = readText(path.join(CSS_DIR, 'viewer.css'));
   assert.ok(viewer.includes('.video-view'), 'viewer.css must carry the full screen image viewer block');
@@ -102,12 +102,12 @@ test('moved blocks landed in their sheet and left agora.css', () => {
     viewer.includes('.video-rem-i { font-size: 16px; }'),
     'viewer.css must carry the pointer: coarse 16px rule for .video-rem-i',
   );
-  assert.ok(!AGORA_CSS.includes('.video-rem-i,'), 'agora.css pointer: coarse list must no longer carry .video-rem-i');
+  assert.ok(!AGORA_CSS.includes('.video-rem-i,'), 'odea.css pointer: coarse list must no longer carry .video-rem-i');
 
   const allDocuments = readText(path.join(CSS_DIR, 'all-documents.css'));
   assert.ok(allDocuments.includes('.docs-all {'), 'all-documents.css must carry the documents view block');
   assert.ok(allDocuments.includes('.docs-r-prog {'), 'all-documents.css must carry the .docs-r-prog rules');
-  assert.ok(!AGORA_CSS.includes('.docs-r-prog {'), 'agora.css must no longer define .docs-r-prog');
+  assert.ok(!AGORA_CSS.includes('.docs-r-prog {'), 'odea.css must no longer define .docs-r-prog');
 
   const networkCockpit = readText(path.join(CSS_DIR, 'network-cockpit.css'));
   assert.ok(networkCockpit.includes('.ov-sharing-dock'), 'network-cockpit.css must carry the sharing dock block');
@@ -115,7 +115,7 @@ test('moved blocks landed in their sheet and left agora.css', () => {
     networkCockpit.includes('.ov-grid .glabel.humain.teammate'),
     'network-cockpit.css must carry the scene labels block',
   );
-  assert.ok(!AGORA_CSS.includes('.ov-sharing-dock {'), 'agora.css must no longer define .ov-sharing-dock');
+  assert.ok(!AGORA_CSS.includes('.ov-sharing-dock {'), 'odea.css must no longer define .ov-sharing-dock');
 
   const adminConsole = readText(path.join(CSS_DIR, 'admin-console.css'));
   assert.ok(adminConsole.includes('.adm-page'), 'admin-console.css must carry the /admin console block');
@@ -123,23 +123,23 @@ test('moved blocks landed in their sheet and left agora.css', () => {
     adminConsole.includes('.adm-search, .adm-sort { font-size: 16px; }'),
     'admin-console.css must carry the pointer: coarse 16px rule for .adm-search/.adm-sort',
   );
-  assert.ok(!AGORA_CSS.includes('.adm-page'), 'agora.css must no longer define .adm-page');
-  assert.ok(!AGORA_CSS.includes('.adm-search'), 'agora.css pointer: coarse list must no longer carry .adm-search');
+  assert.ok(!AGORA_CSS.includes('.adm-page'), 'odea.css must no longer define .adm-page');
+  assert.ok(!AGORA_CSS.includes('.adm-search'), 'odea.css pointer: coarse list must no longer carry .adm-search');
 });
 
-test('shared rules stay in agora.css (documents/sessions pills, network sheet, admin tab)', () => {
-  assert.ok(AGORA_CSS.includes(':is(.docs-all, .ss-page)'), 'the shared :is(.docs-all, .ss-page) block must stay in agora.css');
-  assert.ok(AGORA_CSS.includes('.ss-slot:disabled'), 'the shared .ss-slot rules must stay in agora.css');
-  assert.ok(AGORA_CSS.includes('.ov-srow.clic'), 'the network session sheet rules must stay in agora.css');
-  assert.ok(AGORA_CSS.includes('.ov-kv {'), 'the .ov-kv rules must stay in agora.css');
-  assert.ok(AGORA_CSS.includes('.tab[data-view="admin"]'), 'the Admin tab rules must stay in agora.css');
+test('shared rules stay in odea.css (documents/sessions pills, network sheet, admin tab)', () => {
+  assert.ok(AGORA_CSS.includes(':is(.docs-all, .ss-page)'), 'the shared :is(.docs-all, .ss-page) block must stay in odea.css');
+  assert.ok(AGORA_CSS.includes('.ss-slot:disabled'), 'the shared .ss-slot rules must stay in odea.css');
+  assert.ok(AGORA_CSS.includes('.ov-srow.clic'), 'the network session sheet rules must stay in odea.css');
+  assert.ok(AGORA_CSS.includes('.ov-kv {'), 'the .ov-kv rules must stay in odea.css');
+  assert.ok(AGORA_CSS.includes('.tab[data-view="admin"]'), 'the Admin tab rules must stay in odea.css');
 });
 
 test('legacy .plans purge: dead rules gone, live curve/delta/stack rules kept', () => {
-  assert.ok(!AGORA_CSS.includes('.f-trend'), 'agora.css must no longer define .f-trend rules');
-  assert.ok(!/#forfaits-conso\s+\.plan/.test(AGORA_CSS), 'agora.css must no longer define #forfaits-conso .plan rules');
-  assert.ok(!/^\.plans \{ display: grid/m.test(AGORA_CSS), 'agora.css must no longer define the base .plans grid tile');
-  assert.ok(!/^\.plan \{ display: contents/m.test(AGORA_CSS), 'agora.css must no longer define the base .plan contents rule');
+  assert.ok(!AGORA_CSS.includes('.f-trend'), 'odea.css must no longer define .f-trend rules');
+  assert.ok(!/#forfaits-conso\s+\.plan/.test(AGORA_CSS), 'odea.css must no longer define #forfaits-conso .plan rules');
+  assert.ok(!/^\.plans \{ display: grid/m.test(AGORA_CSS), 'odea.css must no longer define the base .plans grid tile');
+  assert.ok(!/^\.plan \{ display: contents/m.test(AGORA_CSS), 'odea.css must no longer define the base .plan contents rule');
   assert.ok(AGORA_CSS.includes('.f-curve-frame'), 'the .f-curve-frame rules reused by the plans popovers must stay');
   assert.ok(AGORA_CSS.includes('.f-delta'), 'the .f-delta rules reused by the plans popovers must stay');
   assert.ok(AGORA_CSS.includes('.state-stack'), 'the .state-stack rules must stay');
@@ -149,7 +149,7 @@ test('legacy .plans purge: dead rules gone, live curve/delta/stack rules kept', 
   );
 });
 
-test('agora.css ratchet: frozen ceiling in architecture.test.mjs is a one-directional cap', () => {
+test('odea.css ratchet: frozen ceiling in architecture.test.mjs is a one-directional cap', () => {
   const arch = readText(ARCHITECTURE_TEST_PATH);
   const m = arch.match(/const FROZEN_AGORA_CSS_LINES = (\d+);/);
   assert.ok(m, 'architecture.test.mjs must declare FROZEN_AGORA_CSS_LINES');
@@ -159,6 +159,6 @@ test('agora.css ratchet: frozen ceiling in architecture.test.mjs is a one-direct
   // frozen ceiling passes as-is, only growth past it fails. Lowering the
   // frozen entry is a separate, deliberate step in the same change that
   // shrinks the file.
-  assert.ok(actual <= frozen, `web/agora.css counts ${actual} lines > FROZEN_AGORA_CSS_LINES (${frozen}); move new styles to web/css/<screen>.css`);
-  assert.ok(frozen <= AGORA_CSS_CEILING, `FROZEN_AGORA_CSS_LINES (${frozen}) exceeds the ${AGORA_CSS_CEILING} ceiling for web/agora.css`);
+  assert.ok(actual <= frozen, `web/odea.css counts ${actual} lines > FROZEN_AGORA_CSS_LINES (${frozen}); move new styles to web/css/<screen>.css`);
+  assert.ok(frozen <= AGORA_CSS_CEILING, `FROZEN_AGORA_CSS_LINES (${frozen}) exceeds the ${AGORA_CSS_CEILING} ceiling for web/odea.css`);
 });

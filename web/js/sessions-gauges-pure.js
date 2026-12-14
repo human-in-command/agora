@@ -1,5 +1,5 @@
 /*
- * Agora v2 — sessions-gauges-pure.js: context thresholds, measurement state,
+ * Odea v2 — sessions-gauges-pure.js: context thresholds, measurement state,
  * context/work gauge view models, and high-context alert predicate extracted
  * from sessions-pure.js (zero DOM, zero network).
  */

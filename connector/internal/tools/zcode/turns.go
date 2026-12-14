@@ -18,7 +18,7 @@ var turnNumber atomic.Int64
 // Launch: contract.Launches (agora/host.session.spawn). The conversation is born held:
 // its first turn goes through the live engine. An engine that does not start: the
 // action fails with its cause (nothing falls back to another mode), the conversation
-// is forgotten — Agora knows it and can spawn again.
+// is forgotten — Odea knows it and can spawn again.
 func (z *ZCode) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	if !filepath.IsAbs(d.Folder) || !machine.IsDir(d.Folder) {
 		return nil, contract.NewRefusal("folder not found on this machine: %s", d.Folder)
@@ -31,7 +31,7 @@ func (z *ZCode) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	// conversation.
 	root := z.root1(d.Folder)
 	if root == "" {
-		return nil, contract.NewRefusal("never run ZCode outside a git project from Agora: %s is not in any project "+
+		return nil, contract.NewRefusal("never run ZCode outside a git project from Odea: %s is not in any project "+
 			"(trust is only granted to an approved project)", d.Folder)
 	}
 	if err := z.checkedRepo(root); err != nil {

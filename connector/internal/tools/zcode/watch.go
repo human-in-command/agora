@@ -1,6 +1,6 @@
 package zcode
 
-// `agora attendre`: the watch of a ZCode session AT REST (formerly `agora-attendre`),
+// `odea attendre`: the watch of a ZCode session AT REST (formerly `agora-attendre`),
 // now local (design §6.2). The service drops the messages into ZCode's native box;
 // ZCode collects it on its own during a turn, not at rest. This watch, started BY THE
 // SESSION in the background, fills that gap: a message pending for more than
@@ -9,12 +9,12 @@ package zcode
 // session.
 //
 // It holds a connection open on the service socket: as long as it holds it, the
-// service says the session is "listening" (no more polling to Agora with the token).
+// service says the session is "listening" (no more polling to Odea with the token).
 // Service absent: it delivers anyway, and reconnects as soon as it comes back. Only
 // one watch per session (lock).
 //
 // Moved from `cmd/agora/attendre.go`: the idle watch is specific to ZCode;
-// `cmd/agora` only keeps the generic dispatch (contract.Watch).
+// `cmd/odea` only keeps the generic dispatch (contract.Watch).
 
 import (
 	"encoding/json"
@@ -55,7 +55,7 @@ type watchOptions struct {
 func restartCommand(binary string, o watchOptions) string {
 	cmd := []string{binary, "attendre", "--session", o.session}
 	if o.sid != 0 {
-		cmd = append(cmd, "--agora-session", strconv.FormatInt(o.sid, 10))
+		cmd = append(cmd, "--odea-session", strconv.FormatInt(o.sid, 10))
 	}
 	if o.grace != watchGrace {
 		cmd = append(cmd, "--grace", strconv.FormatFloat(o.grace, 'g', 6, 64))
@@ -82,7 +82,7 @@ func readWatchOptions(argv []string) (watchOptions, string) {
 			return "", false
 		}
 		switch name {
-		case "--session", "--grace", "--boites", "--agora-session":
+		case "--session", "--grace", "--boites", "--odea-session":
 			v, ok := take()
 			if !ok {
 				return o, "argument expected after " + name
@@ -98,10 +98,10 @@ func readWatchOptions(argv []string) (watchOptions, string) {
 					return o, "--grace: number expected"
 				}
 				o.grace = f
-			case "--agora-session":
+			case "--odea-session":
 				n, err := strconv.ParseInt(v, 10, 64)
 				if err != nil {
-					return o, "--agora-session: integer expected"
+					return o, "--odea-session: integer expected"
 				}
 				o.sid = n
 			}
@@ -116,17 +116,17 @@ func readWatchOptions(argv []string) (watchOptions, string) {
 func (z *ZCode) Wait(argv []string, output io.Writer) int {
 	for _, a := range argv {
 		if a == "-h" || a == "--help" {
-			fmt.Fprintln(output, "usage: agora attendre --session sess_… [--agora-session N] [--grace 10] [--boites ~/.zcode/mailbox]")
+			fmt.Fprintln(output, "usage: odea attendre --session sess_… [--odea-session N] [--grace 10] [--boites ~/.zcode/mailbox]")
 			return 0
 		}
 	}
 	o, err := readWatchOptions(argv)
 	if err != "" {
-		fmt.Fprintf(output, "agora attendre: %s.\n", err)
+		fmt.Fprintf(output, "odea attendre: %s.\n", err)
 		return 2
 	}
 	if !zcodeSessRe.MatchString(o.session) {
-		fmt.Fprintln(output, "agora attendre: --session sess_… required.")
+		fmt.Fprintln(output, "odea attendre: --session sess_… required.")
 		return 2
 	}
 	box := filepath.Join(machine.Expand(o.mailboxes), o.session)
@@ -136,7 +136,7 @@ func (z *ZCode) Wait(argv []string, output io.Writer) int {
 	}
 	binary, e := os.Executable()
 	if e != nil {
-		binary = "agora"
+		binary = "odea"
 	}
 	restart := restartCommand(binary, o)
 	restartLine := "restart it in the background (run_in_background: true):\n  " + restart
@@ -145,17 +145,17 @@ func (z *ZCode) Wait(argv []string, output io.Writer) int {
 	go func() {
 		s := <-shutdown
 		name := map[os.Signal]string{syscall.SIGTERM: "SIGTERM", syscall.SIGHUP: "SIGHUP", os.Interrupt: "SIGINT"}[s]
-		fmt.Fprintf(output, "agora attendre: watch stopped by signal (%s) — you are no longer reachable while idle: %s\n", name, restartLine)
+		fmt.Fprintf(output, "odea attendre: watch stopped by signal (%s) — you are no longer reachable while idle: %s\n", name, restartLine)
 		os.Exit(0)
 	}()
 	m := z.machine
 	v, errV := m.Lock(filepath.Join(box, ".attendre.lock"))
 	if errV != nil {
-		fmt.Fprintf(output, "agora attendre: lock failed (%v) — %s\n", errV, restartLine)
+		fmt.Fprintf(output, "odea attendre: lock failed (%v) — %s\n", errV, restartLine)
 		return 2
 	}
 	if v == nil {
-		fmt.Fprintln(output, "agora attendre: a watch is already running for this session — nothing to do.")
+		fmt.Fprintln(output, "odea attendre: a watch is already running for this session — nothing to do.")
 		return 0
 	}
 	defer v.Release()
@@ -190,7 +190,7 @@ func (z *ZCode) Wait(argv []string, output io.Writer) int {
 				}
 			}
 			if len(taken) > 0 {
-				fmt.Fprintf(output, "Agora — %d message(s) received while the session was idle:\n\n", len(taken))
+				fmt.Fprintf(output, "Odea — %d message(s) received while the session was idle:\n\n", len(taken))
 				for _, d := range taken {
 					c, _ := d["content"].(string)
 					fmt.Fprintln(output, strings.TrimRightFunc(c, pyjson.PySpace))

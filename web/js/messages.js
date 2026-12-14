@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, messages.js:
+ * Odea v2 — the user's interface, messages.js:
  * Orchestrator for message rendering, KaTeX and Mermaid lazy loaders (with CSP-safe
  * CSSOM replay), wide-block scaling (`adjustScale`), and shared thread message store.
  * Markdown/refs, event pills, menus/hiding/erasure, cards, and stream pagination live in
@@ -305,7 +305,7 @@ export function renderMermaid() {
   mermaidPass = mermaidPass.then(passMermaid).catch(() => {});
   return mermaidPass;
 }
-addEventListener('agora:theme', () => { renderMermaid(); });
+addEventListener('odea:theme', () => { renderMermaid(); });
 
 const aRender = (b) => !b.dataset.metat || (b.dataset.metat === 'rendu' && b.dataset.mtheme !== themeMermaid());
 

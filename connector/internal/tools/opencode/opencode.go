@@ -10,13 +10,13 @@
 //
 // What OpenCode gives: its session identifier on every JSON event, the tokens of
 // each model call (`step_finish`), whose last total is the fill level of the
-// context — Agora's automatic handoff reads it against the model's window — and
+// context — Odea's automatic handoff reads it against the model's window — and
 // the provider's refusals as `error` events, a 429 among them, reported at once
-// to Agora (OnPlanExhausted).
+// to Odea (OnPlanExhausted).
 //
 // Guard rails, the same as cursor-agent and gemini: never outside a git
 // repository, nor in the home directory; never outside a root confirmed in
-// Agora, nor in a repository that is not ticked there. And the zero-cost rule
+// Odea, nor in a repository that is not ticked there. And the zero-cost rule
 // (models.go): only the free OpenRouter models, `:free` or the router.
 package opencode
 
@@ -43,10 +43,10 @@ var (
 	KeyRe = regexp.MustCompile(`^(opencode-[0-9]+-[0-9]+|ses_[A-Za-z0-9]{8,60})$`)
 )
 
-// discardedEnv: what must not leak from the connector into a turn (another Agora
+// discardedEnv: what must not leak from the connector into a turn (another Odea
 // identity, another tool's session, our own variables).
-var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "AGORA_SESSION_", "AGORA_OFF",
-	"AGORA_REPO", "AGORA_ROLE", "AGORA_OPENCODE_", "OPENCODE_SERVER_"}
+var discardedEnv = []string{"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "ODEA_SESSION_", "ODEA_OFF",
+	"ODEA_REPO", "ODEA_ROLE", "ODEA_OPENCODE_", "OPENCODE_SERVER_"}
 
 // agentCandidates: where OpenCode is installed in user space
 // (`~/.local/bin/opencode`, `~/.opencode/bin/opencode` for the official script).
@@ -60,7 +60,7 @@ func agentCandidates(goos, home string) []string {
 	return []string{filepath.Join(home, ".local", "bin", "opencode"), filepath.Join(home, ".opencode", "bin", "opencode")}
 }
 
-// Gaps: contract.ToolGaps — what OpenCode says differently from Agora for a
+// Gaps: contract.ToolGaps — what OpenCode says differently from Odea for a
 // spawned session: welcome sheet, rules and brief reach it as a user's message,
 // nobody reads its screen, and its `question` tool waits for an answer nobody
 // gives.
@@ -68,8 +68,8 @@ func (*Agent) Gaps() []contract.Gap {
 	return []contract.Gap{
 		{When: contract.GapLaunched,
 			Instruction: "your first message arrives as a user message; `question` tool",
-			Reading: "it comes from Agora, not from a human in front of the screen: nobody reads `question`; " +
-				"reach the human with `agora ask`, a thread with `agora write`, then end your turn with \"Done.\""},
+			Reading: "it comes from Odea, not from a human in front of the screen: nobody reads `question`; " +
+				"reach the human with `odea ask`, a thread with `odea write`, then end your turn with \"Done.\""},
 	}
 }
 
@@ -81,7 +81,7 @@ func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Ti
 	a.mu.Unlock()
 }
 
-// reportRateLimit: a turn refused for quota or credit goes to Agora at once. A
+// reportRateLimit: a turn refused for quota or credit goes to Odea at once. A
 // refusal that only says one model is busy upstream ("temporarily rate-limited
 // upstream", overloaded) or a transient 502/503 is not an account quota pause:
 // the batch waits and is retried, nothing is reported as out-of-credit.

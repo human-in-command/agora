@@ -72,7 +72,7 @@ func formatHandoffDecisionLine(d HandoffDecision) string {
 func HandoffLineRequest(requester string, delayMin float64) string {
 	fixed := fmt.Sprintf(
 		": write for yourself after a memory wipe, re-read your latest messages first; "+
-			"session sub-agents are lost, wait for them. Include your role and mandate, posture, durable human instructions, named projects with exact thread/doc/PR/issue/branch/worktree references, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: agora help handoff-note.",
+			"session sub-agents are lost, wait for them. Include your role and mandate, posture, durable human instructions, named projects with exact thread/doc/PR/issue/branch/worktree references, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: odea help handoff-note.",
 		formatHandoffMinutes(delayMin),
 	)
 	start := "Handoff requested by "
@@ -88,7 +88,7 @@ func HandoffAutoLineRequest(contextUsed, threshold int, delayMin float64) string
 	return fmt.Sprintf(
 		"Auto handoff: your context %s exceeds the %s threshold. "+
 			"Write for yourself after a memory wipe, re-read your latest messages, wait for "+
-			"sub-agents. Include your role and mandate, posture, durable human instructions, named projects with exact thread/doc/PR/issue/branch/worktree references, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: agora help handoff-note.",
+			"sub-agents. Include your role and mandate, posture, durable human instructions, named projects with exact thread/doc/PR/issue/branch/worktree references, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: odea help handoff-note.",
 		formatTokensK(contextUsed),
 		formatTokensK(threshold),
 		formatHandoffMinutes(delayMin),
@@ -99,7 +99,7 @@ func HandoffAutoLineRequest(contextUsed, threshold int, delayMin float64) string
 func HandoffHibernateLineRequest(delayMin float64) string {
 	return fmt.Sprintf(
 		"Warm hibernation: idle session above context floor. "+
-			"Deposit your handoff note so a fresh session wakes on the next message. Include your role and mandate, posture, durable human instructions, named projects with exact thread/doc/PR/issue/branch/worktree references, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: agora help handoff-note.",
+			"Deposit your handoff note so a fresh session wakes on the next message. Include your role and mandate, posture, durable human instructions, named projects with exact thread/doc/PR/issue/branch/worktree references, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: odea help handoff-note.",
 		formatHandoffMinutes(delayMin),
 	)
 }
@@ -138,11 +138,11 @@ func BuildRecentMessagesBlock(threads []HandoffThreadInventory, recent map[int64
 	if fallbackCredit {
 		head := []string{
 			"",
-			"## Recent thread history (expanded emergency excerpt provided by Agora)",
+			"## Recent thread history (expanded emergency excerpt provided by Odea)",
 			fmt.Sprintf(
 				"Up to the %d latest messages from each of your active threads, in full. Since the previous session was "+
 					"cut off abruptly without a handoff, **scroll further back yourself** if a thread "+
-					"has been active longer (`agora read <thread> -n 25` or `agora read <thread> --since <id>`).",
+					"has been active longer (`odea read <thread> -n 25` or `odea read <thread> --since <id>`).",
 				HandoffFallbackLastN,
 			),
 		}
@@ -151,10 +151,10 @@ func BuildRecentMessagesBlock(threads []HandoffThreadInventory, recent map[int64
 	head := []string{
 		"",
 		fmt.Sprintf(
-			"Latest messages from your most recent threads, provided by Agora as you start "+
+			"Latest messages from your most recent threads, provided by Odea as you start "+
 				"(the %d latest from each thread, in full). "+
 				"This is only an excerpt: if you need more, scroll back in the thread "+
-				"(`agora read <thread> -n 10`, or `agora read <thread> --since <id>`). Do not re-read "+
+				"(`odea read <thread> -n 10`, or `odea read <thread> --since <id>`). Do not re-read "+
 				"an entire long thread: it fills your context before you start working.",
 			HandoffLastN,
 		),

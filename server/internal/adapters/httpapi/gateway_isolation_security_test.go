@@ -146,11 +146,11 @@ func TestAuditGatewayIsolationIntegration(t *testing.T) {
 		t.Fatalf("seed ui sessions: %v", err)
 	}
 	adminUIHdr := map[string]string{
-		"Cookie":            "agora_interface=" + adminUITok,
+		"Cookie":            "odea_interface=" + adminUITok,
 		"X-Agora-Interface": "1",
 	}
 	memberUIHdr := map[string]string{
-		"Cookie":            "agora_interface=" + memberUITok,
+		"Cookie":            "odea_interface=" + memberUITok,
 		"X-Agora-Interface": "1",
 	}
 

@@ -43,8 +43,8 @@ const (
 
 // environment inherited from a Claude Code session (spec §3, "Héritage").
 var inheritedEnv = []string{
-	"AGORA_SESSION_ID=42", "AGORA_SESSION_CODE=ops-control-claude", "AGORA_REPO=ops-control",
-	"AGORA_ROLE=chef", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=abc", "CURSOR_PROJECT_DIR=C:\\ailleurs",
+	"ODEA_SESSION_ID=42", "ODEA_SESSION_CODE=ops-control-claude", "ODEA_REPO=ops-control",
+	"ODEA_ROLE=chef", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=abc", "CURSOR_PROJECT_DIR=C:\\ailleurs",
 	"CURSOR_VERSION=3.24.9",
 }
 
@@ -132,7 +132,7 @@ func TestMainCursorPID(t *testing.T) {
 
 // -- hooks.json ---------------------------------------------------------------------------
 
-const windowsBin = `C:\Users\clara\.agora\bin\agora.exe`
+const windowsBin = `C:\Users\clara\.odea\bin\odea.exe`
 
 func readJSON(t *testing.T, path string) *pyjson.Object {
 	t.Helper()
@@ -164,14 +164,14 @@ func TestCursorHooksCommands(t *testing.T) {
 	}
 	for _, x := range h {
 		evt := expectedSet[x.Event]
-		if x.Command != `& 'C:\Users\clara\.agora\bin\agora.exe' shim cursor-ide `+evt {
+		if x.Command != `& 'C:\Users\clara\.odea\bin\odea.exe' shim cursor-ide `+evt {
 			t.Errorf("%s : %q (powershell lance le hook : un chemin cité doit être appelé par &)", x.Event, x.Command)
 		}
 		if !hooks.IsOurs(x.Command) {
 			t.Errorf("%q non reconnue comme nôtre", x.Command)
 		}
 	}
-	if c := CursorHooks("/home/clara/.agora/bin/agora", "linux")[0].Command; c != "/home/clara/.agora/bin/agora shim cursor-ide start" {
+	if c := CursorHooks("/home/clara/.odea/bin/odea", "linux")[0].Command; c != "/home/clara/.odea/bin/odea shim cursor-ide start" {
 		t.Errorf("linux : %q", c)
 	}
 }
@@ -220,7 +220,7 @@ func TestHooksJSONMergedNeverOverwritten(t *testing.T) {
 		t.Fatalf("repose : %q, %v", l, err)
 	}
 	// Another binary: replaced in place, no duplicate.
-	other := `D:\outils\.agora\bin\agora.exe`
+	other := `D:\outils\.odea\bin\odea.exe`
 	if _, err := f.InstallHooks(CursorHooks(other, "windows"), backup); err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestEmptyHooksJSONDeletedOnRemoval(t *testing.T) {
 	d := t.TempDir()
 	f := CursorFile(d)
 	backup := filepath.Join(d, "s")
-	if _, err := f.InstallHooks(CursorHooks("/home/clara/.agora/bin/agora", "linux"), backup); err != nil {
+	if _, err := f.InstallHooks(CursorHooks("/home/clara/.odea/bin/odea", "linux"), backup); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(f.Path); err != nil {
@@ -293,7 +293,7 @@ func TestEmptyHooksJSONDeletedOnRemoval(t *testing.T) {
 	if err := os.WriteFile(other, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.InstallHooks(CursorHooks("/home/clara/.agora/bin/agora", "linux"), backup); err != nil {
+	if _, err := f.InstallHooks(CursorHooks("/home/clara/.odea/bin/odea", "linux"), backup); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.InstallHooks(nil, backup); err != nil {
@@ -339,7 +339,7 @@ func TestHooksJSONUnexpectedShapeNothingWritten(t *testing.T) {
 
 func TestShimStartDeclaresByConversationID(t *testing.T) {
 	i, _ := newTrialIDE(t)
-	svc := &fakeService{response: map[string]any{"code": 0, "output": "Agora — tu es « controlwindows-cursor-ide »\nFiche.", "session_id": 7}}
+	svc := &fakeService{response: map[string]any{"code": 0, "output": "Odea — tu es « controlwindows-cursor-ide »\nFiche.", "session_id": 7}}
 	if v := execute(t, i, "demarrer", ideStartInput, inheritedEnv, svc); len(v) != 0 {
 		t.Fatalf("sortie de sessionStart : %v", v)
 	}
@@ -390,8 +390,8 @@ func TestShimStartWithoutIdentityIgnored(t *testing.T) {
 	for name, e := range cases {
 		i, _ := newTrialIDE(t)
 		svc := &fakeService{}
-		// Inherited AGORA_SESSION_*: never an identity.
-		execute(t, i, "demarrer", e, []string{"AGORA_SESSION_ID=42", "AGORA_SESSION_CODE=c"}, svc)
+		// Inherited ODEA_SESSION_*: never an identity.
+		execute(t, i, "demarrer", e, []string{"ODEA_SESSION_ID=42", "ODEA_SESSION_CODE=c"}, svc)
 		if len(svc.sentOnes) != 0 || len(svc.journal) != 1 || !strings.HasPrefix(svc.journal[0], "hook ignored: ") {
 			t.Errorf("%s : envoyés %d, journal %q", name, len(svc.sentOnes), svc.journal)
 		}
@@ -452,7 +452,7 @@ func TestIDEDeliveryByStopAndPostToolUse(t *testing.T) {
 		strings.Index(f, "relire") > strings.Index(f, "merci") {
 		t.Fatalf("followup_message : %q", f)
 	}
-	if !strings.Contains(f, "agora -s controlwindows-cursor-ide") {
+	if !strings.Contains(f, "odea -s controlwindows-cursor-ide") {
 		t.Fatalf("l'identité de la conversation doit être rappelée : %q", f)
 	}
 	l.collected()

@@ -153,7 +153,7 @@ cas('casesDepots : la case de palet de Réseau par dépôt, jamais inventée', (
 
 cas('effetSelection : l’effet réel de « Terminer », par mode, au singulier et au pluriel', () => {
   assert.equal(P.selectionEffect(['process', 'process', 'agora_only']),
-    '2 processus arrêtés par leur machine · 1 fermée dans Agora seulement');
+    '2 processus arrêtés par leur machine · 1 fermée dans Odea seulement');
   assert.equal(P.selectionEffect(['process', 'none', 'requested']),
     '1 processus arrêté par sa machine · 1 fin déjà demandée · 1 impossible à terminer d’ici');
   assert.equal(P.selectionEffect(['none', 'none']), '2 impossibles à terminer d’ici');

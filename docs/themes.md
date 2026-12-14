@@ -2,7 +2,7 @@
 
 *Version française : [themes.fr.md](themes.fr.md).*
 
-Every colour of the Odea interface lives in CSS variables declared in `web/agora.css`; no hardcoded colour is allowed outside the token blocks. The attributes `data-theme` (`sombre` = dark, or `clair` = light), `data-palette` (dark palette: `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style of the 3D Network view: `g` Sidereal, `i` Hologram, `j` Prism) and `data-sol` (floor marker: `aucun`, the default, or `radar`, `points`, `grille`) are set on `<html>` before first render by `web/js/theme-boot.js`, then updated live by `web/js/theme.js` (`agora:theme` event).
+Every colour of the Odea interface lives in CSS variables declared in `web/odea.css`; no hardcoded colour is allowed outside the token blocks. The attributes `data-theme` (`sombre` = dark, or `clair` = light), `data-palette` (dark palette: `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style of the 3D Network view: `g` Sidereal, `i` Hologram, `j` Prism) and `data-sol` (floor marker: `aucun`, the default, or `radar`, `points`, `grille`) are set on `<html>` before first render by `web/js/theme-boot.js`, then updated live by `web/js/theme.js` (`odea:theme` event).
 
 ## Structure of the CSS blocks
 
@@ -10,7 +10,7 @@ Every colour of the Odea interface lives in CSS variables declared in `web/agora
 - `[data-theme="clair"]` — **Halo Clair** light theme (pearl background, white cards).
 - `:root[data-theme="sombre"][data-palette="<id>"]` — overrides of a dark palette (`emeraude`, `forge`, `obsidienne`, `nocturne`). They never apply in light mode.
 
-The 3D scene tokens (`--scene-*`) follow exactly the same structure in the overview section of `agora.css`.
+The 3D scene tokens (`--scene-*`) follow exactly the same structure in the overview section of `odea.css`.
 
 ## The ~25 essential variables of a dark palette
 
@@ -61,7 +61,7 @@ A `:root[data-theme="sombre"][data-palette="<id>"]` block inherits the `:root` t
 
 Recommended additions:
 - **Scrollbars and 3D scene**: `--barre`, `--bar-hover`, `--neighbor-rgb`, and a second `:root[data-theme="sombre"][data-palette="my-theme"]` block for `--scene-fond`, `--scene-aurore-1..3`, `--scene-chaleur-0..4`, `--scene-fil-*`, `--scene-humain-*`, `--scene-electron-*`, `--scene-gris`, `--scene-session-eteinte`, `--scene-hors`, `--scene-voisin`, `--scene-equipe`, `--scene-wave*`.
-- **Optional HUD styling** (end of `agora.css`): every colour must go through `var(--...)` or `rgba(var(--*-rgb), …)`. Avoid `backdrop-filter` (text legibility) and `clip-path` on cards (it clips shadows, halos and dropdown menus).
+- **Optional HUD styling** (end of `odea.css`): every colour must go through `var(--...)` or `rgba(var(--*-rgb), …)`. Avoid `backdrop-filter` (text legibility) and `clip-path` on cards (it clips shadows, halos and dropdown menus).
 
 The waves at the foot of a session in the Network view (its level) are drawn by five scene tokens, so a theme changes their look without touching the code:
 
@@ -80,8 +80,8 @@ Every palette, dark and light, also sets `--chart-1` … `--chart-6` and `--char
 ## Wire the palette into the `⋯` menu
 
 1. **`js/theme-pure.js`**: add the identifier to `PALETTES` and its label to `LIBELLES_PALETTE`.
-2. **`js/theme-boot.js`**: add the identifier to the guard on `localStorage.getItem('agora.palette')` (avoids any flash on load).
-3. **`agora.css`**: add the `--pal-<id>` token in `:root` and the rule `.pal-puce.pal-<id> { background: var(--pal-<id>); }`.
+2. **`js/theme-boot.js`**: add the identifier to the guard on `localStorage.getItem('odea.palette')` (avoids any flash on load).
+3. **`odea.css`**: add the `--pal-<id>` token in `:root` and the rule `.pal-puce.pal-<id> { background: var(--pal-<id>); }`.
 4. **`tests/front/theme.test.mjs`**: add the palette to `TOUTES_PALETTES` to lock its WCAG AA contrast.
 
 ## Validate your theme

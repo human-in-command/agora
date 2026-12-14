@@ -1,7 +1,7 @@
 /* Header single-row navigation layout, quota ribbon host bleed container,
    and ribbon fold/unfold toggle button.
    Split from web/css/plans-ribbon.css (linked immediately before it in index.html).
-   All colors derive from theme tokens defined in agora.css. */
+   All colors derive from theme tokens defined in odea.css. */
 
 /* ============================================================================
    Header layout: single-row navigation + dedicated collapsible ribbon below
@@ -62,7 +62,7 @@ header.top:has(#forfaits:not([hidden])) {
   }
 }
 
-/* Reset legacy .plans grid rules from agora.css and stretch full header width. */
+/* Reset legacy .plans grid rules from odea.css and stretch full header width. */
 header.top .plans.pl-host {
   --pl-bleed: 20px;
   display: block;

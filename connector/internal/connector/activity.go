@@ -164,7 +164,7 @@ func (c *Connector) sendActivities(readOnes []*SessionActivity, opened map[strin
 	if err != nil {
 		if ok, code := isAgora(err); ok && code == 404 {
 			c.silentActivity = now.Add(SilentActivityS)
-			c.Journal("activity: route missing on Agora, muted for 10 min")
+			c.Journal("activity: route missing on Odea, muted for 10 min")
 			return nil
 		}
 		return err

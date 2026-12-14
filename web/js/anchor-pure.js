@@ -1,5 +1,5 @@
 /*
- * Agora v2 — anchor-pure.js: the deep link to a message of a thread, the address
+ * Odea v2 — anchor-pure.js: the deep link to a message of a thread, the address
  * `/threads/<N>#m<id>`, set on each item of the "Documents" panel (later: "in reply to", "For
  * You"). The thread opens on that message: pages are loaded up to it, then it scrolls into
  * view and is highlighted for a moment; if it cannot be found, the thread opens normally and

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — all-documents.js: the rendering of the Documents view of all threads. Five
+ * Odea v2 — all-documents.js: the rendering of the Documents view of all threads. Five
  * exclusive chips with their count, the shared filter bar (search, period, content type,
  * project, author, thread: filter-bar.js), three groupings (by thread, by date, by author); file in one click, per group or in batch, with
  * "Annuler" for a few seconds; keyboard j/k/x/e/Enter; on a phone, swiping left files, a
@@ -24,7 +24,7 @@ import { buildDocumentCard, cardIcon } from './document-card.js';
 import { choiceChips, createFilterBar } from './filter-bar.js';
 import { t } from './i18n.js';
 
-const MEMORY_KEY = 'agora.documents.vue';
+const MEMORY_KEY = 'odea.documents.vue';
 const PAGES_MAX = 20;
 const LONG_PRESS_MS = 500;
 
@@ -572,6 +572,6 @@ function tradUnderDoc(under) {
   body.addEventListener('touchcancel', release);
 
   load();
-  addEventListener('agora:context-filter', () => load(undefined, true));
+  addEventListener('odea:context-filter', () => load(undefined, true));
   return { relire: (opts) => load(opts, true) };
 }

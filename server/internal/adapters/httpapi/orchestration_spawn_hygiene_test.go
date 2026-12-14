@@ -79,7 +79,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 	}
 	var cookieHeader string
 	for _, c := range setupResp.Cookies() {
-		if strings.Contains(c.Name, "agora_interface") {
+		if strings.Contains(c.Name, "odea_interface") {
 			cookieHeader = c.Name + "=" + c.Value
 		}
 	}
@@ -326,7 +326,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		if _, hasRepo := cp["repository"]; hasRepo {
 			t.Fatalf("connector params must omit repository when folder is set: %v", cp)
 		}
-		wantName := fmt.Sprintf("agora-%d-review-worker", launchOut.ActionID)
+		wantName := fmt.Sprintf("odea-%d-review-worker", launchOut.ActionID)
 		if cp["name"] != wantName {
 			t.Fatalf("connector params.name = %v, want %q", cp["name"], wantName)
 		}
@@ -518,13 +518,13 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		// Insert an abandoned auto handoff and a pending terminate action.
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, owner_user_id, requested_at, abandoned_at, trigger_kind)
-			VALUES ($1, $2, 'abandoned', 'operator', 'Agora', $3, $4, $4, 'auto')
+			VALUES ($1, $2, 'abandoned', 'operator', 'Odea', $3, $4, $4, 'auto')
 		`, declOut.SessionID, agID, ownerUserID, clk.now.Add(-10*time.Minute)); err != nil {
 			t.Fatalf("insert abandoned handoff: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, requested_at)
-			VALUES ('agora/session.terminate', $1, 'operator', 'Agora', 1, 'requested', $2)
+			VALUES ('agora/session.terminate', $1, 'operator', 'Odea', 1, 'requested', $2)
 		`, declOut.SessionID, clk.now); err != nil {
 			t.Fatalf("insert terminate action: %v", err)
 		}
@@ -585,12 +585,12 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		// The first handoff is marked as a switch when its launch is queued, the second is a plain one.
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, owner_user_id, requested_at, due_at, trigger_kind)
-			VALUES ($1, $2, 'handoff_note', 'operator', 'Agora', $3, $4, $4, 'auto') RETURNING id
+			VALUES ($1, $2, 'handoff_note', 'operator', 'Odea', $3, $4, $4, 'auto') RETURNING id
 		`, rootID, agID, ownerUserID, clk.now).Scan(&switchID); err != nil {
 			t.Fatalf("insert switch handoff: %v", err)
 		}
 		act, err := workerRepo.CreateWorkerAction(ctx, domain.Action{
-			Type: domain.ActionTypeSessionSpawn, TargetSessionID: &rootID, RequesterKind: "operator", RequesterHandle: "Agora",
+			Type: domain.ActionTypeSessionSpawn, TargetSessionID: &rootID, RequesterKind: "operator", RequesterHandle: "Odea",
 			State: domain.ActionStateRequested, RequestedAt: clk.now,
 		})
 		if err != nil {
@@ -624,7 +624,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		}
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle, owner_user_id, requested_at, done_at, handoff_note, successor_session_id)
-			VALUES ($1, $2, 'done', 'operator', 'Agora', $3, $4, $4, 'note', $5)
+			VALUES ($1, $2, 'done', 'operator', 'Odea', $3, $4, $4, 'note', $5)
 		`, midID, agID, ownerUserID, clk.now, declOut.SessionID); err != nil {
 			t.Fatalf("insert plain handoff: %v", err)
 		}

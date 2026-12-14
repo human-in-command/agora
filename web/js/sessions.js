@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, sessions.js:
+ * Odea v2 — the user's interface, sessions.js:
  * the "Sessions" screen: all sessions, whatever their threads, to end them by hand: nothing
  * closes by itself. Session context and "Follow up silent ones" come from "For You"; only
  * the end exception stays as a tag (server `fin`). Multiple selection, "End the selection…":
@@ -44,9 +44,9 @@ const SORTS = [['activite', 'ss.sort_activity'], ['contexte', 'ss.sort_ctx']];
 const VIEWS = [['colonnes', 'ss.view_cols'], ['liste', 'ss.view_list']];
 // What there is to do with an open session, in the order of the columns ('': all of them).
 const STATES = [['', 'ss.all'], ['travail', 'ss.col_work'], ['veille', 'ss.col_idle'], ['nettoyer', 'ss.col_end']];
-const FOLDS_STORE = 'agora.sessions.plies';   // the folded groups, per browser
-const SORT_STORE = 'agora.sessions.tri';      // the sort, per browser
-const VIEW_STORE = 'agora.sessions.vue';      // columns or list, per browser
+const FOLDS_STORE = 'odea.sessions.plies';   // the folded groups, per browser
+const SORT_STORE = 'odea.sessions.tri';      // the sort, per browser
+const VIEW_STORE = 'odea.sessions.vue';      // columns or list, per browser
 // Visible lines of a column before "+ N others": 8 on desktop, 5 on phones (stacked columns).
 const columnMax = () => (window.matchMedia('(max-width: 640px)').matches ? 5 : 8);
 
@@ -82,7 +82,7 @@ try { window.matchMedia('(max-width: 640px)').addEventListener('change', () => r
 
 function view() { return $('#view-sessions'); }
 // A filter change rereads the list: the server filters it.
-addEventListener('agora:context-filter', async () => {
+addEventListener('odea:context-filter', async () => {
   if (!last || !view()) return;
   await loadSessions(true);
   const kept = pruneFilters(last.data.sessions || [], dims(), filters);
@@ -159,7 +159,7 @@ function showLinkedSession() {
 
 /**
  * Checkable: open, without an end already requested, and endable OR handoff-able (a session
- * held outside Agora cannot be ended from here but can be handed off).
+ * held outside Odea cannot be ended from here but can be handed off).
  */
 function checkable(s) {
   return !s.ended_at && !requested.has(s.id) && (endEffect(s).actif || !noHandoffCause(s));

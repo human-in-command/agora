@@ -1,4 +1,4 @@
-# Agora's capability vocabulary.
+# Odea's capability vocabulary.
 #
 # The VOCABULARY only: no per-tool or per-provider value any more. What a tool, a
 # machine or an account can do is said by its ADAPTER, by introspection
@@ -18,7 +18,7 @@ version: 2
 
 capacites:
   agora/session.wake.push:
-    libelle: be woken while idle by Agora
+    libelle: be woken while idle by Odea
     niveau: outil
     portee: session
     methode: AdaptateurOutil.livrer
@@ -50,14 +50,14 @@ capacites:
     portee: session
     methode: AdaptateurOutil.lire_tokens
   agora/session.permission.answer:
-    # The permission request declared to Agora and the human's answer handed back to the
+    # The permission request declared to Odea and the human's answer handed back to the
     # tool (Claude Code: the PermissionRequest hook).
-    libelle: receive permission answers from Agora
+    libelle: receive permission answers from Odea
     niveau: outil
     portee: session
     methode: AdaptateurOutil.repondre_permission
   agora/session.compact.trigger:
-    libelle: compact on request from Agora
+    libelle: compact on request from Odea
     niveau: outil
     portee: session
     methode: AdaptateurOutil.compacter
@@ -67,7 +67,7 @@ capacites:
     portee: installation
     methode: AdaptateurOutil.lancer
   agora/session.terminate:
-    libelle: terminate a session spawned by Agora
+    libelle: terminate a session spawned by Odea
     niveau: outil
     portee: installation
     methode: AdaptateurOutil.terminer

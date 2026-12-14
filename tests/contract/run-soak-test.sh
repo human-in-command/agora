@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Autonomous 90-second mixed-load soak test for agora-server.
+# Autonomous 90-second mixed-load soak test for odea-server.
 # Spins up ephemeral PostgreSQL 17 + MinIO containers on free local ports,
-# builds agora-server and agora-loadtest, runs 90 seconds of mixed load:
-#   - agora-loadtest waves (10 machines x 3 sessions = 30 sessions, continuous
+# builds odea-server and odea-loadtest, runs 90 seconds of mixed load:
+#   - odea-loadtest waves (10 machines x 3 sessions = 30 sessions, continuous
 #     messages + connector/actions long-polls)
 #   - 3 continuous connector/wait long-pollers
 #   - 3 continuous SSE /api/v3/ui/events clients
@@ -15,7 +15,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 SERVER_DIR="${REPO_ROOT}/server"
-SOAK_SECONDS="${AGORA_SOAK_SECONDS:-90}"
+SOAK_SECONDS="${ODEA_SOAK_SECONDS:-90}"
 
 for cmd in go docker python3; do
     if ! command -v "${cmd}" >/dev/null 2>&1; then
@@ -117,12 +117,12 @@ if [[ "${MINIO_READY}" -ne 1 ]]; then
     exit 1
 fi
 
-SERVER_BIN="${TMP_DIR}/agora-server"
-LOADTEST_BIN="${TMP_DIR}/agora-loadtest"
+SERVER_BIN="${TMP_DIR}/odea-server"
+LOADTEST_BIN="${TMP_DIR}/odea-loadtest"
 (
     cd "${SERVER_DIR}"
-    go build -o "${SERVER_BIN}" ./cmd/agora-server
-    go build -o "${LOADTEST_BIN}" ./cmd/agora-loadtest
+    go build -o "${SERVER_BIN}" ./cmd/odea-server
+    go build -o "${LOADTEST_BIN}" ./cmd/odea-loadtest
 )
 
 BASE_URL="http://127.0.0.1:${HTTP_PORT}"
@@ -130,17 +130,17 @@ DATABASE_URL="postgres://agora:agora_soak_pass@127.0.0.1:${PG_PORT}/agora_soak?s
 SERVER_LOG="${TMP_DIR}/server.log"
 
 (
-    export AGORA_DATABASE_URL="${DATABASE_URL}"
-    export AGORA_LISTEN_ADDR="127.0.0.1:${HTTP_PORT}"
-    export AGORA_PROFILE="solo"
-    export AGORA_AUTO_MIGRATE="1"
-    export AGORA_MODE="all"
-    export AGORA_WORKER_FAST_INTERVAL="2s"
-    export AGORA_S3_ENDPOINT="127.0.0.1:${MINIO_PORT}"
-    export AGORA_S3_ACCESS_KEY="agoraadmin"
-    export AGORA_S3_SECRET_KEY="agorasoaksecret"
-    export AGORA_S3_BUCKET="agora-soak"
-    export AGORA_S3_USE_SSL="0"
+    export ODEA_DATABASE_URL="${DATABASE_URL}"
+    export ODEA_LISTEN_ADDR="127.0.0.1:${HTTP_PORT}"
+    export ODEA_PROFILE="solo"
+    export ODEA_AUTO_MIGRATE="1"
+    export ODEA_MODE="all"
+    export ODEA_WORKER_FAST_INTERVAL="2s"
+    export ODEA_S3_ENDPOINT="127.0.0.1:${MINIO_PORT}"
+    export ODEA_S3_ACCESS_KEY="agoraadmin"
+    export ODEA_S3_SECRET_KEY="agorasoaksecret"
+    export ODEA_S3_BUCKET="agora-soak"
+    export ODEA_S3_USE_SSL="0"
     exec "${SERVER_BIN}" --profile=solo --mode=all --auto-migrate --worker-fast-interval=2s
 ) >"${SERVER_LOG}" 2>&1 &
 SERVER_PID=$!
@@ -148,7 +148,7 @@ SERVER_PID=$!
 READY=0
 for _ in $(seq 1 100); do
     if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
-        echo "error: agora-server exited prematurely" >&2
+        echo "error: odea-server exited prematurely" >&2
         cat "${SERVER_LOG}" >&2
         exit 1
     fi
@@ -166,7 +166,7 @@ except Exception:
     sleep 0.15
 done
 if [[ "${READY}" -ne 1 ]]; then
-    echo "error: agora-server did not become healthy" >&2
+    echo "error: odea-server did not become healthy" >&2
     cat "${SERVER_LOG}" >&2
     exit 1
 fi
@@ -210,7 +210,7 @@ def extract_cookie(hdrs):
     for val in hdrs.get_all("Set-Cookie") or []:
         c = SimpleCookie()
         c.load(val)
-        for name in ("__Host-agora_interface", "agora_interface"):
+        for name in ("__Host-odea_interface", "odea_interface"):
             if name in c and c[name].value:
                 return c[name].value
     return ""
@@ -260,7 +260,7 @@ st, _, setup_hdrs = http_json(
 assert st == 201, f"setup failed: {st}"
 op_cookie = extract_cookie(setup_hdrs)
 assert op_cookie, "missing operator cookie"
-op_hdrs = {"Cookie": f"agora_interface={op_cookie}", "X-Agora-Interface": "1"}
+op_hdrs = {"Cookie": f"odea_interface={op_cookie}", "X-Agora-Interface": "1"}
 
 st, enroll_res, _ = http_json("POST", "/api/v3/enroll", body={"machine": "soak-wait-host", "account": "admin"})
 assert st in (200, 201)
@@ -308,7 +308,7 @@ def sse_worker(idx):
         req = urllib.request.Request(
             base_url + "/api/v3/ui/events",
             headers={
-                "Cookie": f"agora_interface={op_cookie}",
+                "Cookie": f"odea_interface={op_cookie}",
                 "Accept": "text/event-stream",
             },
             method="GET",
@@ -389,7 +389,7 @@ def metrics_sampler():
 sampler_thread = threading.Thread(target=metrics_sampler, daemon=True)
 sampler_thread.start()
 
-# 4. Run agora-loadtest waves continuously for soak_seconds.
+# 4. Run odea-loadtest waves continuously for soak_seconds.
 start_ts = time.monotonic()
 deadline = start_ts + soak_seconds
 wave = 0
@@ -416,7 +416,7 @@ while time.monotonic() < deadline:
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
     if proc.returncode != 0:
-        raise SystemExit(f"wave {wave} agora-loadtest failed (rc={proc.returncode}): {proc.stderr} {proc.stdout}")
+        raise SystemExit(f"wave {wave} odea-loadtest failed (rc={proc.returncode}): {proc.stderr} {proc.stdout}")
     rep = json.loads(proc.stdout)
     wave_reports.append(rep)
     total_messages += rep.get("messages_sent", 0)
@@ -515,7 +515,7 @@ if len(http_5xx) != 0:
 if len(bg_errors) != 0:
     failures.append(f"background SSE/wait workers had {len(bg_errors)} errors: {bg_errors[:5]}")
 if exit_code is None:
-    failures.append("agora-server did not exit after SIGTERM")
+    failures.append("odea-server did not exit after SIGTERM")
 if shutdown_sec >= 5.0:
     failures.append(f"graceful shutdown took {shutdown_sec:.3f}s (>= 5.0s)")
 if shutdown_errors:
@@ -531,9 +531,9 @@ PY
 
 wait "${SERVER_PID}" || {
     rc=$?
-    echo "FAIL: agora-server exited with non-zero code ${rc} after SIGTERM" >&2
+    echo "FAIL: odea-server exited with non-zero code ${rc} after SIGTERM" >&2
     tail -n 30 "${SERVER_LOG}" >&2
     exit 1
 }
 SERVER_PID=""
-echo "OK: agora-server exit code 0 confirmed"
+echo "OK: odea-server exit code 0 confirmed"

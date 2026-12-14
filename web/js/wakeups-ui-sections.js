@@ -1,5 +1,5 @@
 /*
- * Agora v2 — wakeups-ui-sections.js: SVG icons, time-slider helpers, and the
+ * Odea v2 — wakeups-ui-sections.js: SVG icons, time-slider helpers, and the
  * three scheduling tab sections ("In…", "At / On", "Recurring") extracted from
  * wakeups-ui.js.
  */

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — machines-cells.js:
+ * Odea v2 — machines-cells.js:
  * interactive cells of the Machines board (rights switches, tool & project discs, pending
  * decisions, enrollment rows) and column header controls (sphere, state, "···" menu).
  *

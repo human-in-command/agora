@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, levels-panel-pure.js:
+ * Odea v2 — the user's interface, levels-panel-pure.js:
  * pure logic of the "Levels" panel (levels-panel.js) and of the Subscriptions screen: what
  * each cognitive level gives right now and why, how full a subscription was over time, the
  * latest handoffs and launches.

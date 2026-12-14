@@ -8,7 +8,7 @@ package providers
 //
 // The key is read in memory only to check presence and derive a stable digest
 // identifier (`mistral:key:<hex>`): neither the key nor its prefix is ever
-// kept, logged, returned, or sent to Agora. The account is declared only when
+// kept, logged, returned, or sent to Odea. The account is declared only when
 // a readable credential is present on the machine.
 //
 // Lookup order (matching Vibe's own resolution, excluding OS keyring):

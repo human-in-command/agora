@@ -204,12 +204,12 @@ func TestRouteParityFixesIntegration(t *testing.T) {
 	}
 	var opCookie *http.Cookie
 	for _, c := range setupResp.Cookies() {
-		if c.Name == "agora_interface" {
+		if c.Name == "odea_interface" {
 			opCookie = c
 		}
 	}
 	if opCookie == nil {
-		t.Fatalf("missing agora_interface cookie")
+		t.Fatalf("missing odea_interface cookie")
 	}
 
 	var adminUserID, teamID int64

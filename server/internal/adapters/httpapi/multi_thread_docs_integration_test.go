@@ -149,11 +149,11 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 		t.Fatalf("seed ui sessions: %v", err)
 	}
 	ownerUIHdr := map[string]string{
-		"Cookie":            "agora_interface=" + ownerUITok,
+		"Cookie":            "odea_interface=" + ownerUITok,
 		"X-Agora-Interface": "1",
 	}
 	outsiderUIHdr := map[string]string{
-		"Cookie":            "agora_interface=" + outsiderUITok,
+		"Cookie":            "odea_interface=" + outsiderUITok,
 		"X-Agora-Interface": "1",
 	}
 

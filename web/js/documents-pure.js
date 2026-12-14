@@ -1,5 +1,5 @@
 /*
- * Agora v2 — documents-pure.js: the documents of a thread, pure rules side. Markdown
+ * Odea v2 — documents-pure.js: the documents of a thread, pure rules side. Markdown
  * documents and review decks are mixed in a single list, most recent first; exchanged files
  * are no longer card lines but the bottom line ("N files exchanged in the thread"), which
  * opens the grid of the layer. Neither DOM nor network: testable by node alone

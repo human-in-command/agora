@@ -1,5 +1,5 @@
 /*
- * Agora v2 — interface, share-pure.js:
+ * Odea v2 — interface, share-pure.js:
  * shared activity, visible to the owner: nothing transparent nor invisible, without
  * notification. In the Network view, an "Organization › Team" ring surrounds the liaison and
  * the open shared threads (on the pattern of repository envelopes) and the liaison's line

@@ -291,7 +291,7 @@ func ShippedModels() []AvailableModel {
 	return out
 }
 
-// ModelsFor lists the models Agora may pick: those the grid names outright and, for a line
+// ModelsFor lists the models Odea may pick: those the grid names outright and, for a line
 // with {version}, the newest one these installations declare. Such a line gives nothing
 // when one named outright serves the same level and is declared too.
 func ModelsFor(insts []Installation) []AvailableModel {

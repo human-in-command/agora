@@ -39,7 +39,7 @@ import (
 // Turn: what a turn asks of the `grok` CLI.
 type Turn struct {
 	Invite     string
-	PromptFile string   // when set, passed via `--prompt-file` instead of `-p`
+	PromptFile string // when set, passed via `--prompt-file` instead of `-p`
 	Folder     string
 	SessionID  string   // initial UUID fixed by the connector (`-s <uuid>`)
 	Resumption string   // existing session UUID (`--resume <uuid>`)
@@ -101,7 +101,7 @@ func startThatHolds(text string, n int, goos string) string {
 func cleanPrompt(text string) string {
 	t := strings.ReplaceAll(text, "\x00", "")
 	if strings.TrimSpace(t) == "" {
-		t = "Session opened from Agora."
+		t = "Session opened from Odea."
 	}
 	if strings.HasPrefix(strings.TrimSpace(t), "-") {
 		t = "Instruction: " + t

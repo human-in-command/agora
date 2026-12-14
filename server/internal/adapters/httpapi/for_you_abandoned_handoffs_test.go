@@ -119,7 +119,7 @@ func TestUIForYouAbandonedHandoffsFiltering(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v3/ui/for-you", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
-	req.Header.Set("Cookie", "agora_interface="+rawTok)
+	req.Header.Set("Cookie", "odea_interface="+rawTok)
 	req.Header.Set("X-Agora-Interface", "1")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -128,7 +128,7 @@ func TestUIForYouAbandonedHandoffsFiltering(t *testing.T) {
 	}
 
 	var payload struct {
-		Badge            int `json:"badge"`
+		Badge             int `json:"badge"`
 		AbandonedHandoffs []struct {
 			ID          int64   `json:"id"`
 			State       string  `json:"state"`

@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, machines-view-pure.js:
+ * Odea v2 — the user's interface, machines-view-pure.js:
  * the view logic of the "Machines" screen (GH #3): when the beat
  * tick may skip a rebuild, and the view state kept from one rebuild to the next.
  *
@@ -220,7 +220,7 @@ export function focusAfter(list, id) {
 export const FILTER_FROM = 8;
 
 /**
- * The state of a machine's connector: 'cut' (no token left: it can no longer call Agora),
+ * The state of a machine's connector: 'cut' (no token left: it can no longer call Odea),
  * 'live', 'away' (it no longer answers: switched off, most often), 'no_service' (sessions
  * but no connector), 'declared_only' (neither).
  */

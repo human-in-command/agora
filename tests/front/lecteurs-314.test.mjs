@@ -50,14 +50,14 @@ cas('tableur : lettres de colonnes, normalisation, filtrage et tri numérique fr
   const m = L.normalizeSpreadsheetSheet([
     ['Service', 'Coût'],
     ['Caddy', '12,5'],
-    ['Agora', '3'],
+    ['Odea', '3'],
     ['', ''],
     ['Forge', '100'],
   ]);
   assert.deepEqual(m.entetes, ['A · Service', 'B · Coût']);
   assert.equal(m.lignes.length, 3);
   const tries = L.filterAndSortTable(m.lignes, '', 1, 'asc');
-  assert.deepEqual(tries.map((l) => l.cellules[0]), ['Agora', 'Caddy', 'Forge']);
+  assert.deepEqual(tries.map((l) => l.cellules[0]), ['Odea', 'Caddy', 'Forge']);
   const filtres = L.filterAndSortTable(m.lignes, 'cad', null, null);
   assert.deepEqual(filtres.map((l) => l.cellules[0]), ['Caddy']);
 });
@@ -124,7 +124,7 @@ cas('PowerPoint OOXML : ordre des slides, coordonnées EMU → %, paragraphes, i
 });
 
 cas('OpenDocument (.odt et .odp) : extraction des titres, paragraphes, listes et diapositives', () => {
-  const odt = L.extractOdfModel('<office:document-content><office:body><office:text><text:h text:outline-level="1">Titre ODT</text:h><text:p>Bonjour Agora</text:p></office:text></office:body></office:document-content>');
+  const odt = L.extractOdfModel('<office:document-content><office:body><office:text><text:h text:outline-level="1">Titre ODT</text:h><text:p>Bonjour Odea</text:p></office:text></office:body></office:document-content>');
   assert.equal(odt.type, 'texte');
   assert.equal(odt.blocs.length, 2);
   assert.equal(odt.blocs[0].texte, 'Titre ODT');

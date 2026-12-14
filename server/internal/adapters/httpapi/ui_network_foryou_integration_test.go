@@ -68,7 +68,7 @@ func TestUINetworkAndForYouIntegrationPG17(t *testing.T) {
 	get := func(cookie, path string) map[string]any {
 		t.Helper()
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+path, nil)
-		req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+		req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
 		req.Header.Set("X-Agora-Interface", "1")
 		resp, err := srv.Client().Do(req)
 		if err != nil {
@@ -96,7 +96,7 @@ func TestUINetworkAndForYouIntegrationPG17(t *testing.T) {
 	}
 	var cookie string
 	for _, c := range setupResp.Cookies() {
-		if c.Name == "agora_interface" {
+		if c.Name == "odea_interface" {
 			cookie = c.Value
 		}
 	}
@@ -225,7 +225,7 @@ func TestUINetworkAndForYouIntegrationPG17(t *testing.T) {
 //  2. Pre-existing unresolved entry_requests belonging to already-ended
 //     sessions are never surfaced as actionable cards in For You.
 //  3. Inviting an ended session from the web UI returns 409 with structured
-//     error code "session_ended" and no CLI-only "agora pulse" hint.
+//     error code "session_ended" and no CLI-only "odea pulse" hint.
 func TestEndedSessionJoinRequestAndInviteErrorPG17(t *testing.T) {
 	pool := startParityPG(t)
 	clk := ports.RealClock{}
@@ -280,7 +280,7 @@ func TestEndedSessionJoinRequestAndInviteErrorPG17(t *testing.T) {
 	}
 	var cookie string
 	for _, c := range setupResp.Cookies() {
-		if c.Name == "agora_interface" {
+		if c.Name == "odea_interface" {
 			cookie = c.Value
 		}
 	}
@@ -321,7 +321,7 @@ func TestEndedSessionJoinRequestAndInviteErrorPG17(t *testing.T) {
 	forYouJoinCount := func() int {
 		t.Helper()
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v3/ui/for-you", nil)
-		req.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+		req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
 		req.Header.Set("X-Agora-Interface", "1")
 		resp, err := srv.Client().Do(req)
 		if err != nil {
@@ -367,10 +367,10 @@ func TestEndedSessionJoinRequestAndInviteErrorPG17(t *testing.T) {
 	}
 
 	// 3. Attempting to invite the ended session from the web UI returns 409
-	//    with error="session_ended" and no CLI-only "agora pulse" hint.
+	//    with error="session_ended" and no CLI-only "odea pulse" hint.
 	invBody := strings.NewReader(`{"participant":"joiner@host-a#jn101","history":true}`)
 	invReq, _ := http.NewRequest(http.MethodPost, fmt.Sprintf("%s/api/v3/ui/threads/%d/participants", srv.URL, threadID), invBody)
-	invReq.AddCookie(&http.Cookie{Name: "agora_interface", Value: cookie})
+	invReq.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
 	invReq.Header.Set("Content-Type", "application/json")
 	invReq.Header.Set("X-Agora-Interface", "1")
 	invResp, err := srv.Client().Do(invReq)
@@ -389,7 +389,7 @@ func TestEndedSessionJoinRequestAndInviteErrorPG17(t *testing.T) {
 	if got, _ := errPayload["error"].(string); got != "session_ended" {
 		t.Fatalf("error code = %q, want %q (%s)", got, "session_ended", invRaw)
 	}
-	if hint, _ := errPayload["what_to_do"].(string); strings.Contains(hint, "agora pulse") {
+	if hint, _ := errPayload["what_to_do"].(string); strings.Contains(hint, "odea pulse") {
 		t.Fatalf("UI invite error leaked CLI hint: %q", hint)
 	}
 }

@@ -4,13 +4,13 @@ package providers
 // `GET /api/v1/key` with the key itself (measured): its spending limit
 // (`limit`, `limit_remaining`) and the daily allowance of free requests
 // (`free_model_daily_requests: {used, limit, remaining}`), which OpenRouter
-// resets at midnight UTC. The account is a plain subscription for Agora: one
+// resets at midnight UTC. The account is a plain subscription for Odea: one
 // window, `jour`, used/limit of that allowance.
 //
 // The key is read from a file, never from the configuration: the section's
 // `cle_fichier`, otherwise the `{file:…}` that OpenCode's own configuration
 // gives for `provider.openrouter.options.apiKey`. It is sent to OpenRouter only,
-// and its identifier in Agora is a digest of it (neither the key nor its start).
+// and its identifier in Odea is a digest of it (neither the key nor its start).
 
 import (
 	"crypto/sha256"

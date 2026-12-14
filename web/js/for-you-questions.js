@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, for-you-questions.js:
+ * Odea v2 — the user's interface, for-you-questions.js:
  * question form (`ptQuestion`, `ptSend`), message posting helper (`ptPost`, `PROGRESS_CHECK`),
  * and the "Your threads" cards section (`ptThread`, `threadsCards`, `ptThreadsReplies`) with
  * inline composer, preset shortcuts, and working/background indicators.
@@ -488,7 +488,7 @@ export function threadsCards(threads) {
  * Threads under the decisions; "Your threads" is only a section title now, with its count:
  * the former header folded the whole list in one click and left an empty screen. Groups
  * (Pinned, My threads, Waiting, Background, Quiet) keep their own folding; the former
- * overall preference (`agora.pt-fils`) is no longer read: the screen starts unfolded.
+ * overall preference (`odea.pt-fils`) is no longer read: the screen starts unfolded.
  */
 export function ptThreadsReplies(bottom, data) {
   const newOnes = data.threads.filter((f) => unreadThread(f.thread_id, f)).length;

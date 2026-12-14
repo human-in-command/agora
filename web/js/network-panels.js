@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, network-panels.js:
+ * Odea v2 — the user's interface, network-panels.js:
  * right drawer panels, sharing cockpit (Layers / Shared threads), thread and session detail
  * sheets, thread state diamond, and the sessions presence table drawer.
  *
@@ -454,7 +454,7 @@ function sheetSession(s, ctx) {
       title: (s.handoff_codes || []).length
         ? tp('net.prev_sessions_tip', { codes: s.handoff_codes.join(', ') }) : '',
       text: ctx.relayedText(s) })) : null,
-    kv(tp('net.kv_origin'), ui ? (ui.origin && ui.origin.agora ? tp('net.launched_by_agora') : tp('ss.origin_external')) : '…'),
+    kv(tp('net.kv_origin'), ui ? (ui.origin && ui.origin.odea ? tp('net.launched_by_agora') : tp('ss.origin_external')) : '…'),
     ui && ui.last_activity && ui.last_activity.at
       ? kv(SOURCE_LAST[ui.last_activity.source] || tp('net.src_started'), ago(ui.last_activity.at))
       : kv(tp('net.kv_activity'), '…'),

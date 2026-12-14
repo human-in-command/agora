@@ -7,7 +7,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-// `agora bloc remarque --repond <n>` sends `repond`; the output says the
+// `odea bloc remarque --repond <n>` sends `repond`; the output says the
 // answer on the passage, or that the target had none, and the server's
 // reminder; reading says "sur le même passage que #n".
 

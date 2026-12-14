@@ -176,7 +176,7 @@ func agyUsage(bin string) (string, error) {
 	return string(out), err
 }
 
-// agyWindows: the name of an agy window, in Agora's.
+// agyWindows: the name of an agy window, in Odea's.
 var agyWindows = map[string]string{"Five Hour Limit Remaining": "5h", "Weekly Limit Remaining": "semaine"}
 
 // agyGroups: normalized agy group names -> canonical quota scope.

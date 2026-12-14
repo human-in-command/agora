@@ -120,7 +120,7 @@ test('gateway_proposal and gateway_proposal_decided render localized lines in FR
     kind: 'system',
     event: 'gateway_proposal_decided',
     event_data: { proposal_id: 4, action: 'extend', state: 'rejected', name: 'Guest reviewer', decided_by: 'operator@agora', reason: 'not needed' },
-    content: 'Guest gateway "Guest reviewer" extension proposed by builder-ai@host was declined by operator@agora: not needed',
+    content: 'Guest gateway "Guest reviewer" extension proposed by builder-ai@host was declined by operator@odea: not needed',
   });
   assert.equal(rejFR.famille, 'sortie');
   assert.equal(rejFR.ton, null);

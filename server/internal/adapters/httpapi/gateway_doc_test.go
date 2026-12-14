@@ -46,7 +46,7 @@ func TestGatewayDocRoutesPublic(t *testing.T) {
 
 	for _, p := range paths {
 		t.Run("GET_"+p, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "https://agora.test"+p, nil)
+			req := httptest.NewRequest(http.MethodGet, "https://odea.test"+p, nil)
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 
@@ -58,7 +58,7 @@ func TestGatewayDocRoutesPublic(t *testing.T) {
 				t.Fatalf("GET %s Content-Type = %q, want text/markdown", p, ct)
 			}
 			body := rec.Body.String()
-			if !strings.Contains(body, "https://agora.test") {
+			if !strings.Contains(body, "https://odea.test") {
 				t.Fatalf("GET %s missing interpolated base URL", p)
 			}
 			for _, needle := range requiredSnippets {
@@ -72,7 +72,7 @@ func TestGatewayDocRoutesPublic(t *testing.T) {
 		})
 
 		t.Run("HEAD_"+p, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodHead, "https://agora.test"+p, nil)
+			req := httptest.NewRequest(http.MethodHead, "https://odea.test"+p, nil)
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 
@@ -87,7 +87,7 @@ func TestGatewayDocRoutesPublic(t *testing.T) {
 
 	t.Run("HTMLNegotiation", func(t *testing.T) {
 		for _, p := range []string{"/gateway/doc", "/passerelle/doc"} {
-			req := httptest.NewRequest(http.MethodGet, "https://agora.test"+p, nil)
+			req := httptest.NewRequest(http.MethodGet, "https://odea.test"+p, nil)
 			req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
@@ -109,7 +109,7 @@ func TestGatewayDocRoutesPublic(t *testing.T) {
 		}
 
 		// .md routes always serve Markdown even when Accept includes text/html.
-		req := httptest.NewRequest(http.MethodGet, "https://agora.test/gateway/doc.md", nil)
+		req := httptest.NewRequest(http.MethodGet, "https://odea.test/gateway/doc.md", nil)
 		req.Header.Set("Accept", "text/html,*/*")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)

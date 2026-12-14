@@ -12,7 +12,7 @@ import (
 )
 
 // File: the bytes of an attachment and what the response headers say
-// about it — the type set by Agora and the original name
+// about it — the type set by Odea and the original name
 // (`Content-Disposition`, `filename*` decoded). The name is never a path:
 // the caller cleans it before using it.
 type File struct {
@@ -26,12 +26,12 @@ var ErrTooLarge = errors.New("attachment exceeds connector size limit")
 
 // Download: a binary GET on behalf of the session (empty `session`: no
 // session header). The body is read up to `max` bytes; beyond that,
-// ErrTooLarge. Errors: *Refusal (Agora's error body), *Unreachable. `Request`
+// ErrTooLarge. Errors: *Refusal (Odea's error body), *Unreachable. `Request`
 // reads the whole body without a cap: a file goes through here.
 func (c *Client) Download(path, session string, max int64) (*File, error) {
 	req, err := http.NewRequest("GET", strings.TrimRight(c.URL, "/")+path, nil)
 	if err != nil {
-		return nil, &Unreachable{Reason: "unreadable Agora URL"}
+		return nil, &Unreachable{Reason: "unreadable Odea URL"}
 	}
 	req.Header.Set("X-Agora-Token", c.Token)
 	if session != "" {
@@ -78,9 +78,9 @@ func (c *Client) Download(path, session string, max int64) (*File, error) {
 	return &File{Bytes: bytesRead, Type: typ, Name: name}, nil
 }
 
-// Deposit: a binary POST on behalf of the session (`agora joindre`) — the
+// Deposit: a binary POST on behalf of the session (`odea joindre`) — the
 // bytes of a file as a raw body, `typ` as Content-Type, the length announced
-// (Agora refuses a file that is too big before reading it). Returns the JSON
+// (Odea refuses a file that is too big before reading it). Returns the JSON
 // response like Do; errors: *Refusal, *Unreachable.
 func (c *Client) Deposit(path, session string, bytesRead []byte, typ string) (any, error) {
 	headers := map[string]string{"X-Agora-Token": c.Token, "Content-Type": typ}
@@ -102,7 +102,7 @@ func (c *Client) Deposit(path, session string, bytesRead []byte, typ string) (an
 	statut, raw, err := Request("POST", strings.TrimRight(c.URL, "/")+path, bytes.NewReader(bytesRead), headers, timeout, c.Http)
 	if err != nil {
 		if errors.Is(err, ErrUnreadableAddress) {
-			return nil, &Unreachable{Reason: "unreadable Agora URL"}
+			return nil, &Unreachable{Reason: "unreadable Odea URL"}
 		}
 		return nil, unreachable(err)
 	}

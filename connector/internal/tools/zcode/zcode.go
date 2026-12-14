@@ -90,7 +90,7 @@ type ZCode struct {
 	mu             sync.Mutex
 	metrics        map[string]datedMetric
 	allowedGlobals []string
-	// checked: the project's tick box in Agora (approval.go); nil: nothing is approved.
+	// checked: the project's tick box in Odea (approval.go); nil: nothing is approved.
 	checked func(repo string) bool
 	// the sessions the connector serves, by key
 	deliveries deliveries.Deliveries
@@ -130,7 +130,7 @@ func New(m contract.Machine, conf *pyjson.Object, journal func(string)) *ZCode {
 	base := Base
 	if v := conf.Get("base"); pyjson.Truthy(v) {
 		base = pyjson.Str(v)
-	} else if v := os.Getenv("AGORA_ZCODE_DB"); v != "" {
+	} else if v := os.Getenv("ODEA_ZCODE_DB"); v != "" {
 		base = v
 	}
 	stateDir := state.StateDir()
@@ -404,7 +404,7 @@ func (z *ZCode) DeadAfterS() float64 {
 	if v := z.conf.Get("morte_apres_min"); pyjson.Truthy(v) {
 		raw = pyjson.Str(v)
 	} else {
-		raw = os.Getenv("AGORA_ZCODE_DEAD_AFTER_MIN")
+		raw = os.Getenv("ODEA_ZCODE_DEAD_AFTER_MIN")
 	}
 	if raw == "" {
 		return DeadS
@@ -469,7 +469,7 @@ func (z *ZCode) ReadContext(s *contract.LocalSession) (*contract.Context, error)
 		return &contract.Context{Used: m.Context, At: m.At,
 			Nature: contract.NatureFill}, nil
 	}
-	// a database that cannot be read is said — the reason goes up to Agora instead of a
+	// a database that cannot be read is said — the reason goes up to Odea instead of a
 	// measurement simply absent.
 	if failure != "" {
 		return &contract.Context{Nature: contract.NatureFill,

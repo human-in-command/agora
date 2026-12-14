@@ -48,7 +48,7 @@ func (a *Agent) linkAfterResume(c *conversation, resumed, conv string) {
 	a.attach(c, conv, "new conversation opened by agy on resume")
 }
 
-// Gaps: contract.ToolGaps — what agy says differently from Agora for a
+// Gaps: contract.ToolGaps — what agy says differently from Odea for a
 // spawned session: welcome sheet, rules and brief reach it as a user's query, and
 // nobody reads the screen; the session runs held in `agy acp` (its `run_command`
 // background tasks survive between turns without blocking its reception).
@@ -56,12 +56,12 @@ func (*Agent) Gaps() []contract.Gap {
 	return []contract.Gap{
 		{When: contract.GapLaunched,
 			Instruction: "your first message arrives as a user request",
-			Reading: "it comes from Agora, not from a human in front of the screen: reach the human with `agora ask`, " +
-				"a thread with `agora write`, then end your turn with \"Done.\""},
+			Reading: "it comes from Odea, not from a human in front of the screen: reach the human with `odea ask`, " +
+				"a thread with `odea write`, then end your turn with \"Done.\""},
 		{When: contract.GapAlways,
 			Instruction: "the `schedule` tool (agy's internal timer or cron) to remind yourself later",
-			Reading: "prefer `agora wake`, persisted by Agora (survives a restart or handoff); " +
-				"your `run_command` background tasks survive between turns without blocking your session, end your turn with \"Done.\" after `agora write`"},
+			Reading: "prefer `odea wake`, persisted by Odea (survives a restart or handoff); " +
+				"your `run_command` background tasks survive between turns without blocking your session, end your turn with \"Done.\" after `odea write`"},
 	}
 }
 
@@ -110,7 +110,6 @@ func versionOf(binary string) string {
 	}
 	return ""
 }
-
 
 // summary: a short line, for a log or an action detail.
 func summary(s, fallback string) string {

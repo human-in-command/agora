@@ -1,13 +1,13 @@
-// The connection state of the machine's tools, said to Agora at each
+// The connection state of the machine's tools, said to Odea at each
 // heartbeat (PUT /api/v3/connector/tool-connections) — no longer with the accounts every
 // 10 min, as the reason of an unreadable quota (one night: 3 h 35 of
-// breakdown without anything showing it). Agora turns it into a "For You"
+// breakdown without anything showing it). Odea turns it into a "For You"
 // card for the machine's owner and says "injoignable" in the pulse of the
 // sessions of the cut tool.
 //
 // The heartbeat reads again each tool that holds contract.Connection; the push
 // leaves when the state changes, and otherwise every ConnectionsReminderS
-// (Agora restarted, a lost push). An Agora from before this route (404 or
+// (Odea restarted, a lost push). An Odea from before this route (404 or
 // 405): one log line, a new try every ConnectionsAgeS.
 package connector
 
@@ -115,7 +115,7 @@ func connectionStates(view []any) map[string]string {
 }
 
 // refreshModelsOf: the tools that came back forget their model list read while they were
-// cut, and Agora is told the new one at once (the declaration otherwise comes every hour).
+// cut, and Odea is told the new one at once (the declaration otherwise comes every hour).
 func (c *Connector) refreshModelsOf(tools []string) {
 	refreshed := false
 	for _, o := range c.Tools {
@@ -139,7 +139,7 @@ func connectionsSignature(view []any) string {
 	return string(b)
 }
 
-// missingRoute: Agora does not know the route yet (older server).
+// missingRoute: Odea does not know the route yet (older server).
 func missingRoute(err error) bool {
 	var r *api.Refusal
 	return errors.As(err, &r) && (r.Code == 404 || r.Code == 405)
@@ -169,7 +169,7 @@ func (c *Connector) ConnectionsLoop() {
 				inError = false
 			case missingRoute(err):
 				if agedAt.IsZero() {
-					c.Journal("connections: Agora does not yet support PUT /api/v3/connector/tool-connections; retrying in " +
+					c.Journal("connections: Odea does not yet support PUT /api/v3/connector/tool-connections; retrying in " +
 						ConnectionsAgeS.String())
 				}
 				agedAt = now

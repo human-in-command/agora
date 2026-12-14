@@ -46,7 +46,7 @@ func TestJobAction(t *testing.T) {
 		t.Errorf("nom sans rôle : %d", n)
 	}
 	jobState(t, r, "aaaa0002", `{"state": "working"}`)
-	jobState(t, r, "aaaa0003", `{"name": "Expert Agora"}`)
+	jobState(t, r, "aaaa0003", `{"name": "Expert Odea"}`)
 	jobState(t, r, "aaaa0004", `{"name": "agora-relais"}`)
 	jobState(t, r, "aaaa0005", `pas du json`)
 	jobState(t, r, "aaaa0006", `{"name": "agora-12-x", "intent": "`+strings.Repeat("x", maxJobState)+`"}`)

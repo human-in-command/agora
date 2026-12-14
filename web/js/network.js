@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, network.js:
+ * Odea v2 — the user's interface, network.js:
  * the Network view orchestrator: period & overview polling, banner counters, drawer state,
  * shared scene<->list hover, heat/liveliness helpers, and unified public exports.
  *
@@ -83,7 +83,7 @@ const WINDOW_LABEL = {
   get 720() { return tp('net.win_30d'); },
   get 0() { return tp('net.win_all'); },
 };
-const WINDOW_STORE = 'agora.window_h';
+const WINDOW_STORE = 'odea.window_h';
 export let windowCleanH = 24;
 try {
   const stored = parseInt(localStorage.getItem(WINDOW_STORE), 10);
@@ -92,11 +92,11 @@ try {
 
 export function periodLabel() { return WINDOW_LABEL[windowCleanH] || '24 h'; }
 
-const TERMINATED_STORE = 'agora.reseau_terminees';
+const TERMINATED_STORE = 'odea.reseau_terminees';
 let showTerminated = false;
 try { showTerminated = localStorage.getItem(TERMINATED_STORE) === '1'; } catch (e) { /* without ended ones */ }
 
-const LAYERS_STORE = 'agora.network.layers';
+const LAYERS_STORE = 'odea.network.layers';
 let networkLayers = { ...DEFAULT_NETWORK_LAYERS };
 try {
   const saved = JSON.parse(localStorage.getItem(LAYERS_STORE) || 'null');
@@ -116,7 +116,7 @@ export function getNetworkLayers() { return { ...networkLayers }; }
 let cockpitState = createCockpitState(readCockpitTab(typeof localStorage === 'undefined' ? null : localStorage));
 
 // Note: the 899 px threshold is intentional, aligned with `@media (max-width: 899px)` in
-// `agora.css` and `network-scene.js` to switch between 3D scene and monitor.
+// `odea.css` and `network-scene.js` to switch between 3D scene and monitor.
 const PHONE = window.matchMedia('(max-width: 899px)');
 
 const timelineCtx = {
@@ -140,7 +140,7 @@ function collapseSharingCockpit(focusHandle = false) {
   }
 }
 
-addEventListener('agora:network-one2one', () => collapseSharingCockpit(false));
+addEventListener('odea:network-one2one', () => collapseSharingCockpit(false));
 
 function setNetworkLayer(key, value) {
   if (!(key in DEFAULT_NETWORK_LAYERS)) return;
@@ -153,7 +153,7 @@ function setNetworkLayer(key, value) {
 }
 
 // The Work / Personal filter of the header: reread the view, the server filters it.
-addEventListener('agora:context-filter', () => {
+addEventListener('odea:context-filter', () => {
   if (current === 'reseau') loadNetwork();
 });
 
@@ -575,10 +575,10 @@ PHONE.addEventListener('change', () => {
   if (current === 'reseau' && dataClean) renderNetwork();
 });
 
-addEventListener('agora:network-filter', () => {
+addEventListener('odea:network-filter', () => {
   if (PHONE.matches && current === 'reseau') onMonitorFilterChange(monitorCtx);
 });
 
-addEventListener('agora:activite', () => {
+addEventListener('odea:activite', () => {
   onMonitorActivityUpdate(PHONE.matches && current === 'reseau', monitorCtx);
 });

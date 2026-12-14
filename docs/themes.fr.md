@@ -2,7 +2,7 @@
 
 *English version: [themes.md](themes.md).*
 
-Toute couleur de l'interface Odea vit dans des variables CSS déclarées dans `web/agora.css` — aucune couleur en dur n'est autorisée hors des blocs de jetons. L'attribut `data-theme` (`sombre` ou `clair`), `data-palette` (palette sombre : `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style de la vue Réseau 3D : `g` Sidéral, `i` Hologramme, `j` Prisme) et `data-sol` (repère au sol : `aucun`, par défaut, ou `radar`, `points`, `grille`) sont posés sur `<html>` avant le premier rendu par `web/js/theme-boot.js`, puis mis à jour à chaud par `web/js/theme.js` (événement `agora:theme`).
+Toute couleur de l'interface Odea vit dans des variables CSS déclarées dans `web/odea.css` — aucune couleur en dur n'est autorisée hors des blocs de jetons. L'attribut `data-theme` (`sombre` ou `clair`), `data-palette` (palette sombre : `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style de la vue Réseau 3D : `g` Sidéral, `i` Hologramme, `j` Prisme) et `data-sol` (repère au sol : `aucun`, par défaut, ou `radar`, `points`, `grille`) sont posés sur `<html>` avant le premier rendu par `web/js/theme-boot.js`, puis mis à jour à chaud par `web/js/theme.js` (événement `odea:theme`).
 
 ## Architecture des blocs CSS
 
@@ -10,7 +10,7 @@ Toute couleur de l'interface Odea vit dans des variables CSS déclarées dans `w
 - `[data-theme="clair"]` — thème **Halo Clair** (fond perle, cartes blanches).
 - `:root[data-theme="sombre"][data-palette="<id>"]` — surcharges d'une palette sombre (`emeraude`, `forge`, `obsidienne`, `nocturne`). Ne s'appliquent jamais en mode clair.
 
-Les jetons de la scène 3D (`--scene-*`) suivent exactement la même structure dans la section « Vue d'ensemble » d'`agora.css`.
+Les jetons de la scène 3D (`--scene-*`) suivent exactement la même structure dans la section « Vue d'ensemble » d'`odea.css`.
 
 ## Les ~25 variables essentielles d'une palette sombre
 
@@ -61,7 +61,7 @@ Un bloc `:root[data-theme="sombre"][data-palette="<id>"]` hérite des jetons de 
 
 Compléments recommandés :
 - **Ascenseurs & scène 3D** : `--barre`, `--bar-hover`, `--neighbor-rgb`, et un second bloc `:root[data-theme="sombre"][data-palette="mon-theme"]` pour `--scene-fond`, `--scene-aurore-1..3`, `--scene-chaleur-0..4`, `--scene-fil-*`, `--scene-humain-*`, `--scene-electron-*`, `--scene-gris`, `--scene-session-eteinte`, `--scene-hors`, `--scene-voisin`, `--scene-equipe`, `--scene-wave*`.
-- **Habillage HUD optionnel** (fin d'`agora.css`) : toutes les couleurs doivent passer par `var(--...)` ou `rgba(var(--*-rgb), …)`. Éviter `backdrop-filter` (lisibilité du texte) et `clip-path` sur les cartes (rogne les ombres, halos et menus déroulants).
+- **Habillage HUD optionnel** (fin d'`odea.css`) : toutes les couleurs doivent passer par `var(--...)` ou `rgba(var(--*-rgb), …)`. Éviter `backdrop-filter` (lisibilité du texte) et `clip-path` sur les cartes (rogne les ombres, halos et menus déroulants).
 
 Les ondes au pied d'une session, dans la vue Réseau (son niveau), sont dessinées par cinq jetons de la scène : un thème change leur aspect sans toucher au code.
 
@@ -80,8 +80,8 @@ Chaque palette, sombre comme claire, définit aussi `--chart-1` … `--chart-6` 
 ## Brancher la palette dans le menu `⋯`
 
 1. **`js/theme-pure.js`** : ajouter l'identifiant dans `PALETTES` et son libellé dans `LIBELLES_PALETTE`.
-2. **`js/theme-boot.js`** : ajouter l'identifiant à la garde de `localStorage.getItem('agora.palette')` (évite tout flash au chargement).
-3. **`agora.css`** : ajouter le jeton `--pal-<id>` dans `:root` et la règle `.pal-puce.pal-<id> { background: var(--pal-<id>); }`.
+2. **`js/theme-boot.js`** : ajouter l'identifiant à la garde de `localStorage.getItem('odea.palette')` (évite tout flash au chargement).
+3. **`odea.css`** : ajouter le jeton `--pal-<id>` dans `:root` et la règle `.pal-puce.pal-<id> { background: var(--pal-<id>); }`.
 4. **`tests/front/theme.test.mjs`** : ajouter la palette à `TOUTES_PALETTES` pour verrouiller son contraste WCAG AA.
 
 ## Valider son thème

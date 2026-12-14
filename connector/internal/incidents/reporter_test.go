@@ -23,7 +23,7 @@ func TestReporterSyncSuccessAndTruncation(t *testing.T) {
 		gotToken  string
 		gotBody   Incident
 	)
-	r := New("https://agora.example.test/", func() string { return "agora2-secret" }, "box-1")
+	r := New("https://odea.example.test/", func() string { return "agora2-secret" }, "box-1")
 	r.HTTP = &http.Client{
 		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			gotMethod = req.Method
@@ -67,7 +67,7 @@ func TestReporterSyncSuccessAndTruncation(t *testing.T) {
 
 func TestReporterBestEffortNeverBlocksOrPanicsOnFailure(t *testing.T) {
 	done := make(chan struct{}, 2)
-	r := New("https://agora.example.test", func() string { return "tok" }, "box-1")
+	r := New("https://odea.example.test", func() string { return "tok" }, "box-1")
 	r.Timeout = 100 * time.Millisecond
 	r.HTTP = &http.Client{
 		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
@@ -94,7 +94,7 @@ func TestReporterBestEffortNeverBlocksOrPanicsOnFailure(t *testing.T) {
 func TestReporterDropsWhenConcurrencyFull(t *testing.T) {
 	gate := make(chan struct{})
 	started := make(chan struct{}, 1)
-	r := New("https://agora.example.test", func() string { return "tok" }, "box-1")
+	r := New("https://odea.example.test", func() string { return "tok" }, "box-1")
 	r.sem = make(chan struct{}, 1)
 	r.HTTP = &http.Client{
 		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {

@@ -104,7 +104,7 @@ type ReadsActivity interface {
 }
 
 // ReportsExhaustedPlan: a tool adapter that directly observes a 429 /
-// exhausted plan can warn Agora immediately (`POST /api/v3/connector/out-of-credit`)
+// exhausted plan can warn Odea immediately (`POST /api/v3/connector/out-of-credit`)
 // without waiting for the periodic poll.
 type ReportsExhaustedPlan interface {
 	OnPlanExhausted(fn func(provider, window string, resume time.Time, detail string))
@@ -127,10 +127,10 @@ type ReadsTokens interface {
 }
 
 // AnswersPermission: agora/session.permission.answer. The tool calls the hook
-// shim at each permission it asks; the hook shim declares it to Agora
+// shim at each permission it asks; the hook shim declares it to Odea
 // through the machine's service (PermissionService), waits for the human's
 // answer, and hands it to the tool through AnswerPermission. The connector
-// never decides: without an answer from Agora (cut, silent, expired),
+// never decides: without an answer from Odea (cut, silent, expired),
 // nothing is returned and the tool's dialog stays.
 type AnswersPermission interface {
 	// AnswerPermission: what the hook shim writes to the tool for this
@@ -167,13 +167,13 @@ const (
 
 // EndOutsideLaunch: an agora/session.terminate action for a session the
 // machine did not spawn (`parametres.mode` = "hors_lancement", contract in
-// Agora's README, spawn and terminate section). Zero: unknown.
+// Odea's README, spawn and terminate section). Zero: unknown.
 type EndOutsideLaunch struct {
 	By         string // ModeKey or ModePID
 	SessionKey string
 	PID        int
 	Cwd        string
-	SessionID  int64 // the Agora number of the session
+	SessionID  int64 // the Odea number of the session
 	Code       string
 }
 
@@ -310,7 +310,7 @@ type ResumesTurns interface {
 	ResumeTurns()
 }
 
-// AdapterName: optional, the adapter name sent to Agora in the declaration
+// AdapterName: optional, the adapter name sent to Odea in the declaration
 // body (`adapter`), if it differs from Name() (ZCode: "zcode-boite"; without
 // this capability, Name() serves as the adapter).
 type AdapterName interface {
@@ -341,7 +341,7 @@ type SessionQuotas interface {
 // truncated, without `.exe`); "": nothing to add. The system
 // (os/kernel/arch/wsl/version) is not repeated here: the caller
 // (`delivery`) already has it, it is the one that merges with `Shell` in
-// the `systeme` sub-object. `PID` 0: no pid (Agora refuses a zero pid).
+// the `systeme` sub-object. `PID` 0: no pid (Odea refuses a zero pid).
 type ToolFields struct {
 	PID   int
 	Shell string
@@ -380,16 +380,16 @@ type ChecksProcess interface {
 
 // IdentificationHints: optional, the environment variables by which a
 // session of the tool can be designated explicitly (besides
-// AGORA_SESSION_ID/CODE and process ancestry): Claude Code →
+// ODEA_SESSION_ID/CODE and process ancestry): Claude Code →
 // CLAUDE_CODE_SESSION_ID, ZCode → ZCODE_SESSION_ID, Codex → CODEX_THREAD_ID.
 // Each one must also be in the hints of the grammar (connector/grammaire.json):
-// the `agora` command forwards only those (tools' tests check it).
+// the `odea` command forwards only those (tools' tests check it).
 type IdentificationHints interface {
 	IdentificationVariables() []string
 }
 
 // Watch: optional, the tool's idle watch, held by the session itself
-// between two turns (ZCode: `agora attendre`, which holds a connection on
+// between two turns (ZCode: `odea attendre`, which holds a connection on
 // the service socket to stay "listening").
 type Watch interface {
 	Wait(argv []string, output io.Writer) int
@@ -418,7 +418,7 @@ type WelcomeContext interface {
 	RootOf(cwd string) string
 	// Declare: POST /api/v3/sessions with the machine's token.
 	Declare(sig Signal, repo string) (any, error)
-	// Do: a direct call to Agora (welcome sheet, status…).
+	// Do: a direct call to Odea (welcome sheet, status…).
 	Do(method, path string, body any, timeout time.Duration, session int64) (any, error)
 	// WelcomeSheetPath: the path of the welcome sheet, the same for all tools
 	// (`livraison.WelcomeSheetPath`: the `commande` sheet, short outside
@@ -440,7 +440,7 @@ type WelcomeContext interface {
 	DelivererOf() DelivererWelcome
 	// BoundWelcome: joins `avant`, `fiche` and `apres` into one welcome,
 	// bounded to the tool's cap (WelcomeCap): beyond it, the short
-	// welcome sheet asked again from Agora (at startup only: elsewhere, it
+	// welcome sheet asked again from Odea (at startup only: elsewhere, it
 	// already is); beyond it still, a line in its place. Returns the text
 	// and `courte` (true if the sheet was replaced for lack of room); each
 	// fallback is written in the machine's log. `identite`: the connector's
@@ -497,7 +497,7 @@ type RenderedWelcome struct {
 	SessionID     int64
 	WithSessionID bool
 	// Short: the welcome sheet was replaced for lack of room
-	// (BoundWelcome) — the served welcome pushed to Agora says so.
+	// (BoundWelcome) — the served welcome pushed to Odea says so.
 	Short bool
 }
 
@@ -522,7 +522,7 @@ type WhyNot interface{ WhyNot() map[string]string }
 
 // ShimService: what a hook shim event can ask of the machine's service (the
 // local socket), without knowing its protocol: talk to it (with a restart if
-// it is stopped), or wait for it. Given by `cmd/agora` to `Shim.Run`
+// it is stopped), or wait for it. Given by `cmd/odea` to `Shim.Run`
 // (the hook shim no longer builds the signal by hand for each tool, but it
 // keeps the choice of sending it or not, and the formatting of what it
 // receives).
@@ -531,18 +531,18 @@ type ShimService interface {
 	// `commande`; `relancer`: starts the service once if unreachable. nil:
 	// service unavailable.
 	Send(command string, sig Signal, timeout time.Duration, relaunch bool) map[string]any
-	// Unsubscribed: did `agora off` remember an unsubscription for this session
+	// Unsubscribed: did `odea off` remember an unsubscription for this session
 	// key (a hook shim asks the service rather than importing the
 	// `delivery` core to read it itself).
 	Unsubscribed(key string) bool
-	// Log: a line in the machine's log (~/.agora/journal/agora.log)
+	// Log: a line in the machine's log (~/.odea/journal/odea.log)
 	// — a hook shim that declares nothing says so ("hook ignoré :
 	// <reason>"), even replayed by hand.
 	Log(row string)
 }
 
 // PermissionService: the hook shim asks the machine's service to declare a
-// permission to Agora and wait for its answer, at most `delai`. Returns the
+// permission to Odea and wait for its answer, at most `delai`. Returns the
 // service's response (`decision`: "autoriser", "refuser" or absent; `motif`;
 // `entree_sha256`), nil if it is unavailable. Optional: a service that does
 // not offer it relays nothing.
@@ -578,9 +578,9 @@ type ExtraSignals interface {
 // `agora-hook`, `agora-hook-zcode`). `Run` reads the hook input (JSON
 // on standard input) and the environment of the calling process for the
 // given event, acts (it talks to the service itself through `svc` when
-// needed — some events, like the refusal of an `agora` write by a sub-agent,
+// needed — some events, like the refusal of an `odea` write by a sub-agent,
 // never talk to the service), and writes on output and error. Always returns
-// 0: a hook never blocks the session nor the tool on an Agora error.
+// 0: a hook never blocks the session nor the tool on an Odea error.
 //
 // It replaces the original declaration (separate `Signal`/`Output`): it
 // assumed that every event goes through a uniform socket round trip, which
@@ -653,7 +653,7 @@ type OpenableRegistry interface {
 
 // Hooks: optional, without capability: the tool's pointer 2 (its hooks set
 // in the tool's settings). Install and Remove return, with the error, the
-// summary line to display (`agora installer`).
+// summary line to display (`odea installer`).
 type Hooks interface {
 	Install(binary string) (string, error)
 	Verify() (string, error)
@@ -671,16 +671,16 @@ type Joins interface {
 
 // InstallationCleanup: optional, what the tool itself removes at
 // installation (for example a legacy skill replaced by the welcome sheet and
-// `agora help`); one line per removal, empty slice: nothing to do.
+// `odea help`); one line per removal, empty slice: nothing to do.
 type InstallationCleanup interface {
 	CleanInstallation() ([]string, error)
 }
 
-// AgoraSkill: optional, without capability: the folder of the tool's `agora`
+// AgoraSkill: optional, without capability: the folder of the tool's `odea`
 // skill (Claude Code: `~/.claude/skills/agora`). That is where a v1 skill
 // may have stayed, and where the installer removes the minimal skill it used
 // to set (no skill is installed any more, the welcome sheet refers to `agora
-// aide`). ZCode has none (its skills come from plugins, and Agora never set
+// aide`). ZCode has none (its skills come from plugins, and Odea never set
 // one for it).
 type AgoraSkill interface {
 	AgoraSkillDir() string
@@ -688,18 +688,18 @@ type AgoraSkill interface {
 
 // SkillsRead: optional, without capability: the folders where the tool reads
 // skills, each in the format `<folder>/<name>/SKILL.md`. The connector looks
-// there, read only, for those that describe the old Agora (perimes.Skills)
+// there, read only, for those that describe the old Odea (perimes.Skills)
 // to report them; it never writes there.
 type SkillsRead interface {
 	SkillDirs() []string
 }
 
 // ToolGaps: optional, without capability: the general instructions of the
-// tool that contradict Agora, and what Agora says about them. The connector
+// tool that contradict Odea, and what Odea says about them. The connector
 // declares them with the installation (`ecarts` of PUT
 // /api/v3/connector/installations); the welcome sheet of a session of the tool shows
 // them ("Ce que <outil> te dit autrement"). The texts live here, in the
-// adapter, next to the code that knows the tool; the server has none. Agora
+// adapter, next to the code that knows the tool; the server has none. Odea
 // never lifts a limit of the tool there (permissions, sandbox, guards): it
 // says how to read its general instructions.
 type ToolGaps interface {
@@ -709,11 +709,11 @@ type ToolGaps interface {
 // When a deviation applies (Gap.When).
 const (
 	GapAlways   = "always"   // any session of the tool
-	GapLaunched = "launched" // a session spawned by Agora, or a successor
+	GapLaunched = "launched" // a session spawned by Odea, or a successor
 )
 
-// Gap: an instruction of the tool that contradicts Agora. `Instruction`
-// quotes it briefly, `Reading` says in one line what Agora says about it
+// Gap: an instruction of the tool that contradicts Odea. `Instruction`
+// quotes it briefly, `Reading` says in one line what Odea says about it
 // (300 characters at most each, the server's bound).
 type Gap struct {
 	Instruction string
@@ -722,7 +722,7 @@ type Gap struct {
 }
 
 // OldHooksCleaner: optional, without capability: the hooks of an earlier
-// installation of Agora left in the tool's settings (command containing
+// installation of Odea left in the tool's settings (command containing
 // "agora", outside the Go binary's hook shim). `OldHooks` only reads
 // (the file, and the commands found); `RemoveOldHooks` removes only
 // those, with the user's consent, and returns the summary line.
@@ -739,7 +739,7 @@ type ExecutableName interface {
 }
 
 // Declared: what the declaration of a session by the connector itself
-// returns — its Agora number and code, the welcome text (identity and
+// returns — its Odea number and code, the welcome text (identity and
 // welcome sheet) to give it at its first turn, and whether the deliverer
 // serves it (Wakeup: the wake-up line, like the welcome sheet's).
 type Declared struct {
@@ -755,7 +755,7 @@ type Declared struct {
 // a Windows machine); the connector gives it the means to declare them and
 // hand them to the deliverer itself. The signal carries the tool, the
 // session key (returned by the tool), its folder, its repository and its
-// role — never an Agora identity inherited from the environment.
+// role — never an Odea identity inherited from the environment.
 type DeclaredByConnector interface {
 	WireDeclaration(declare func(sig Signal) (Declared, error))
 }
@@ -772,7 +772,7 @@ type WelcomeSheetByConnector interface {
 // TrustByConnector: optional, without capability (the owner's
 // decision): the tool requires being told that a folder has the human's
 // trust (cursor-agent: otherwise "Workspace Trust Required"). As for Claude
-// Code, a folder under a root confirmed in Agora counts as consent; the
+// Code, a folder under a root confirmed in Odea counts as consent; the
 // connector gives this judge, the tool refuses any folder it does not
 // validate.
 type TrustByConnector interface {
@@ -780,13 +780,13 @@ type TrustByConnector interface {
 }
 
 // RefusalRepositoryNotApproved: the refusal of a spawn, or of a resumption, in a
-// repository the human has not ticked in Agora.
-const RefusalRepositoryNotApproved = "project not approved: enable it (agora install --review, or the Machines view)"
+// repository the human has not ticked in Odea.
+const RefusalRepositoryNotApproved = "project not approved: enable it (odea install --review, or the Machines view)"
 
 // RepositoryApproval: optional, without capability (the owner's decision:
 // "a checkbox […] repository by repository"): a tool whose trust the
 // connector sets itself (claude-code, cursor-agent) only spawns, and only
-// gives trust, in a repository ticked in Agora. The connector gives this
+// gives trust, in a repository ticked in Odea. The connector gives this
 // judge (the git root of the folder → ticked?); without a judge, no
 // repository is ticked. Discovery says "à approuver" based on it
 // (ApprovalJudge).

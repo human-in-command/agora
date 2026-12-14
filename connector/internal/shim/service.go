@@ -99,7 +99,7 @@ func unknown(rep local.Response) bool {
 // is started once, then a second try. nil: unavailable. `signal` is already
 // a JSON value (map): it is the serialization edge of the local protocol
 // (hook shim ↔ service) — a contrat.Signal goes through Signal.View()
-// (EnvoyerContrat), an ad hoc signal (for example `agora off`) directly.
+// (EnvoyerContrat), an ad hoc signal (for example `odea off`) directly.
 func SendSignal(m contract.Machine, name string, signal map[string]any, timeout time.Duration, relaunch bool) map[string]any {
 	req := map[string]any{"v": Protocol(), "command": name, "signal": signal}
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -124,7 +124,7 @@ func SendSignal(m contract.Machine, name string, signal map[string]any, timeout 
 	return nil
 }
 
-// service: contract.ShimService, the port given by `cmd/agora` to each
+// service: contract.ShimService, the port given by `cmd/odea` to each
 // Shim.Run. The machine is injected at the assembly point.
 type service struct{ m contract.Machine }
 
@@ -155,7 +155,7 @@ func (s service) Unsubscribed(key string) bool { return state.Unsubscribed(key) 
 // silent: the hook shim never blocks the tool.
 func (s service) Log(row string) {
 	if c, err := state.Here(); err == nil {
-		_ = journal.Append(c.Journal, "agora cale", row)
+		_ = journal.Append(c.Journal, "odea cale", row)
 	}
 }
 

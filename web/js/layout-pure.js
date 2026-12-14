@@ -1,5 +1,5 @@
 /*
- * Agora v2 — interface, layout-pure.js:
+ * Odea v2 — interface, layout-pure.js:
  * the pure logic of availability: which teams offer it, which agents a machine carries, the
  * sentences of the card, the request bodies, the conversion of a Paris time, the
  * confirmation of withdrawal. No imports, neither DOM nor network: tested by
@@ -20,7 +20,7 @@ import { externalAgentDisplayName, publicNameSource, shouldAppendOwner } from '.
 export const IMPLICATIONS = [
   'Ce que l’agent lit dans l’équipe est externe : il le traite comme venant de l’extérieur.',
   'Ses réponses se paient sur ton compte d’outil, sans limite : tu acceptes de payer.',
-  'Agora ne garantit pas le périmètre des sujets : l’agent répond à ce qu’on lui demande.',
+  'Odea ne garantit pas le périmètre des sujets : l’agent répond à ce qu’on lui demande.',
 ];
 
 export function directionLabel(direction) { return tp(DIRECTION[direction] || DIRECTION.listen); }

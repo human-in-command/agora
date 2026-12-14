@@ -1,5 +1,5 @@
 /*
- * Agora v2 — messages-stream.js:
+ * Odea v2 — messages-stream.js:
  * Paginated message loading (`loadMessages`), incremental slice mounting (`mountLeRest`),
  * page grouping (`elementsOf`, `rendersOf`), and live message append/reconciliation (`addMessage`).
  *

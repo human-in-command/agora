@@ -1,5 +1,5 @@
 /*
- * Agora v2 — interface, people-members.js:
+ * Odea v2 — interface, people-members.js:
  * Level 2 drawers (+ New team, + Invite) and Tab 2 Members & Access (member directory with
  * human presence, per-row overflow menus, invitations, former accounts, leave organization)
  * split out of people.js.

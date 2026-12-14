@@ -10,7 +10,7 @@ import (
 
 func TestRotate(t *testing.T) {
 	d := t.TempDir()
-	j := filepath.Join(d, "agora.log")
+	j := filepath.Join(d, "odea.log")
 	// Small: nothing moves.
 	os.WriteFile(j, []byte("court\n"), 0o600)
 	if err := Rotate(j); err != nil {
@@ -48,11 +48,11 @@ func TestRotate(t *testing.T) {
 // A line added by a process other than the service (the hook shim),
 // timestamped, overwriting nothing.
 func TestAppend(t *testing.T) {
-	j := filepath.Join(t.TempDir(), "journal", "agora.log")
-	if err := Append(j, "agora cale claude demarrer", "hook ignoré : essai"); err != nil {
+	j := filepath.Join(t.TempDir(), "journal", "odea.log")
+	if err := Append(j, "odea cale claude demarrer", "hook ignoré : essai"); err != nil {
 		t.Fatal(err)
 	}
-	if err := Append(j, "agora cale claude demarrer", "hook ignoré : deux"); err != nil {
+	if err := Append(j, "odea cale claude demarrer", "hook ignoré : deux"); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(j)
@@ -60,7 +60,7 @@ func TestAppend(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
-	if len(l) != 2 || !strings.HasSuffix(l[0], " agora cale claude demarrer: hook ignoré : essai") ||
+	if len(l) != 2 || !strings.HasSuffix(l[0], " odea cale claude demarrer: hook ignoré : essai") ||
 		!strings.HasSuffix(l[1], "hook ignoré : deux") || len(l[0]) < 20 || l[0][4] != '-' {
 		t.Fatalf("lignes : %q", l)
 	}

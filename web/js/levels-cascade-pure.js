@@ -1,5 +1,5 @@
 /*
- * Agora v2 — levels-cascade-pure.js:
+ * Odea v2 — levels-cascade-pure.js:
  * Pure DOM-free view-model builder for the redesigned "Intelligence levels" panel:
  * resting cards (1st try + honest status + immediate fallback + excluded summary pill)
  * and in-place progressive disclosure (numbered server-order active chain + grouped

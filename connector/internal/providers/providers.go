@@ -5,7 +5,7 @@
 // provider (`Identifier`), never by a token or a fingerprint of a token.
 // The login credentials are read at EACH quota reading, in memory, and do
 // not leave the method that calls the provider: never logged, returned or
-// sent to Agora. An error is said in few words (never the body of a
+// sent to Odea. An error is said in few words (never the body of a
 // response).
 package providers
 
@@ -34,7 +34,7 @@ import (
 // (contract.CredentialsPath — `Zai.zcodeCredentials`).
 const (
 	HTTPTimeout    = 15 * time.Second
-	Agent          = "agora-connecteur/1"
+	Agent          = "odea-connector/1"
 	AnthropicUsage = "https://api.anthropic.com/api/oauth/usage"
 	// ZaiQuota: the limits of the GLM Coding Plan (5 h window, week), GET
 	// with the plan's API key (read here, glm-agents is retired).
@@ -310,7 +310,7 @@ func AnthropicWindows(body any) []contract.Window {
 
 // ZaiWindows follows `fenetres_zai`: (windows, reliability lowered to
 // "assumed" if the source is not the API). `glm-agents quota` no longer
-// returns a local estimate: silent API, no window, and Agora keeps the last
+// returns a local estimate: silent API, no window, and Odea keeps the last
 // real measurement with its time.
 func ZaiWindows(snap any) ([]contract.Window, string) {
 	s := pyjson.Obj(snap)

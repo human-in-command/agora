@@ -3,7 +3,7 @@
 // in the form "providerId/modelId" that session/create accepts. 100 % local read,
 // refreshed on each ZCode update; the tool's section in the machine configuration
 // can replace everything ("modeles"). No static fallback: without a built-in or a
-// vault, the tool cannot spawn — the catalog is empty and Agora refuses any choice
+// vault, the tool cannot spawn — the catalog is empty and Odea refuses any choice
 // (the tool default remains possible).
 //
 // Each entry carries its context WINDOW, read from the

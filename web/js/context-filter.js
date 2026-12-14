@@ -1,13 +1,13 @@
 /*
- * Agora v2 — the user's interface, context-filter.js:
+ * Odea v2 — the user's interface, context-filter.js:
  * the header's dynamic Spaces selector. One pill in the style of "Auto handoff" (`.ra-btn`)
  * shows the active space (All by default); a click opens a menu of exclusive choices
  * (`menuitemradio`) populated from `GET /api/v3/ui/spaces`. The menu closes on a choice,
  * on Escape or on a click outside, and focus returns to the pill.
  *
- * The active selection is stored in `localStorage` (`agora.context_filter`, v2 `{mode}`);
- * on each change `agora:context-filter` tells filtered screens to reload. Reloads the
- * spaces list on startup and whenever `agora:spaces-changed` fires, falling back to `all`
+ * The active selection is stored in `localStorage` (`odea.context_filter`, v2 `{mode}`);
+ * on each change `odea:context-filter` tells filtered screens to reload. Reloads the
+ * spaces list on startup and whenever `odea:spaces-changed` fires, falling back to `all`
  * if the stored space was deleted. A screen that changes the spaces awaits
  * `refreshSpaces()` before reading a filtered list.
  */
@@ -60,7 +60,7 @@ function choose(mode, focusBtn = true) {
   if (contextMode(next) !== contextMode(currentContextFilter())) {
     filter = next;
     saveFilter(globalThis.localStorage, filter);
-    dispatchEvent(new CustomEvent('agora:context-filter', { detail: filter }));
+    dispatchEvent(new CustomEvent('odea:context-filter', { detail: filter }));
   }
   closePop(focusBtn);
   render();
@@ -145,7 +145,7 @@ function onStorage(ev) {
   const res = nextFilterFromStorage(currentContextFilter(), globalThis.localStorage, ev ? ev.key : null, spaces);
   filter = res.filter;
   if (res.changed) {
-    dispatchEvent(new CustomEvent('agora:context-filter', { detail: filter }));
+    dispatchEvent(new CustomEvent('odea:context-filter', { detail: filter }));
   }
   render();
 }
@@ -165,11 +165,11 @@ export async function refreshSpaces() {
     if (rec.changed) {
       filter = rec.filter;
       saveFilter(globalThis.localStorage, filter);
-      dispatchEvent(new CustomEvent('agora:context-filter', { detail: filter }));
+      dispatchEvent(new CustomEvent('odea:context-filter', { detail: filter }));
     }
     render();
     if (nextSig !== prevSig) {
-      dispatchEvent(new CustomEvent('agora:spaces-loaded', { detail: spaces }));
+      dispatchEvent(new CustomEvent('odea:spaces-loaded', { detail: spaces }));
     }
   } catch {
     // Keep existing spaces list if offline or locked.
@@ -187,9 +187,9 @@ export function startContextFilter() {
   render();
   if (!started) {
     started = true;
-    addEventListener('agora:lang', render);
+    addEventListener('odea:lang', render);
     addEventListener('storage', onStorage);
-    addEventListener('agora:spaces-changed', () => { refreshSpaces(); });
+    addEventListener('odea:spaces-changed', () => { refreshSpaces(); });
   }
   refreshSpaces();
 }

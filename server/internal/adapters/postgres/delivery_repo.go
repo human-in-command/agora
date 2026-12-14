@@ -93,7 +93,7 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 		  AND m.xmin::text::xid8 < pg_snapshot_xmin(pg_current_snapshot())
 		  AND COALESCE(m.author_session, 0) <> $2
 		  AND COALESCE(m.caused_by_session, 0) <> $2
-` + notSilentSystemMessageSQL + `
+`+notSilentSystemMessageSQL+`
 		  AND EXISTS (
 		      SELECT 1 FROM thread_participants tp
 		      WHERE tp.thread_id = m.thread_id

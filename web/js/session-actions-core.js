@@ -1,5 +1,5 @@
 /*
- * Agora v2 — session-actions-core.js:
+ * Odea v2 — session-actions-core.js:
  * Shared `/api/v3/ui/sessions` read cache, generic inline confirmation strip (`strip`),
  * optional closing comment field, and session termination / orphan-ending strips.
  *
@@ -53,7 +53,7 @@ export async function readScreenSessions(opts) {
 }
 
 // A filter change: the next read goes back to the server.
-globalThis.addEventListener('agora:context-filter', () => { cache = null; });
+globalThis.addEventListener('odea:context-filter', () => { cache = null; });
 
 // -- the confirmation strip ---------------------------------------------------------------
 

@@ -77,8 +77,8 @@ func TestResolvePublicAgentName(t *testing.T) {
 			wantTool:   "Cursor",
 		},
 		{
-			name: "missing all fields falls back to external agent",
-			in:   PublicAgentNameInput{},
+			name:       "missing all fields falls back to external agent",
+			in:         PublicAgentNameInput{},
 			wantName:   "external agent",
 			wantSource: PublicNameSourceFallback,
 			wantTool:   "",
@@ -220,10 +220,10 @@ func TestExtractSystemEventAgentRefsAndSanitizeSystemText(t *testing.T) {
 		{
 			Handle:     "agora-claude@alice-pc",
 			Name:       "agora-claude",
-			PublicName: "Agora · Claude Code",
+			PublicName: "Odea · Claude Code",
 		},
 	})
-	wantHomonym := "agora-claude@bob-pc removed Agora · Claude Code from the thread."
+	wantHomonym := "agora-claude@bob-pc removed Odea · Claude Code from the thread."
 	if sanitizedHomonym != wantHomonym {
 		t.Fatalf("homonym SanitizeSystemText =\n  %q\nwant\n  %q", sanitizedHomonym, wantHomonym)
 	}

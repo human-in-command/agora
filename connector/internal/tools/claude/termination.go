@@ -116,9 +116,9 @@ func (c *Claude) TerminateOutsideLaunch(f contract.EndOutsideLaunch) (*contract.
 	default:
 		return nil, contract.NewRefusal("unknown termination mode: %s", f.By)
 	}
-	// Does the open delivery of this key serve another Agora session?
+	// Does the open delivery of this key serve another Odea session?
 	if liv := c.deliveries.ByKey(key); liv != nil && f.SessionID != 0 && liv.SessionID() != 0 && liv.SessionID() != f.SessionID {
-		return nil, contract.NewRefusal("key %s… is served for Agora session %d, not %d: nothing stopped",
+		return nil, contract.NewRefusal("key %s… is served for Odea session %d, not %d: nothing stopped",
 			contract.Prefix(key, 8), liv.SessionID(), f.SessionID)
 	}
 	if len(targets) == 0 {
@@ -189,7 +189,7 @@ func (c *Claude) isFinished(r *launchedConversation) bool {
 	return r.Terminated
 }
 
-// decideEnd: the conversation of this key is ended by Agora — in the
+// decideEnd: the conversation of this key is ended by Odea — in the
 // connector's table if it is there (persisted: no more wake-up), otherwise in
 // memory (read by the polling of its delivery). Returns the cancel function, for
 // a stop that fails before any signal.

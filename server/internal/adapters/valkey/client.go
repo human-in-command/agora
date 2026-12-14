@@ -1,5 +1,5 @@
 // Package valkey provides Cluster-profile infrastructure adapters implementing
-// Agora core ports (EventBus via Valkey Pub/Sub and EphemeralStore via Valkey
+// Odea core ports (EventBus via Valkey Pub/Sub and EphemeralStore via Valkey
 // hashes, GETDEL strings, Lua scripts, and SET NX PX distributed locks).
 package valkey
 

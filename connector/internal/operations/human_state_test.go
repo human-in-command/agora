@@ -9,7 +9,7 @@ import (
 )
 
 // The human's reading state, as agents read it at the end of a line of
-// `agora documents` (and of review decks).
+// `odea documents` (and of review decks).
 
 func withState(currentState, comment string, opened, range_ any) *pyjson.Object {
 	e := pyjson.O("humain", "Clara", "etat", currentState, "comment", nil, "ouvert_le", opened,

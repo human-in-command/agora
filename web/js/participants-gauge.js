@@ -1,5 +1,5 @@
 /*
- * Agora v2 — participants-gauge.js:
+ * Odea v2 — participants-gauge.js:
  * Context-window gauge rendering (`measureAge`, `measuresText`, `gauge`) and inline SVG
  * agent tool icons (`toolIcon`) for thread participants.
  *

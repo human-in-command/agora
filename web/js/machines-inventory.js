@@ -1,5 +1,5 @@
 /*
- * Agora v2 — machines-inventory.js:
+ * Odea v2 — machines-inventory.js:
  * inventory rows, connector and system metadata, project/root lines (`repoLine`,
  * `sectionIgnores`, `tagConnector`), and the shared `action()` runner used by the Machines,
  * Projects, and Subscriptions screens.
@@ -90,7 +90,7 @@ export function lineSystem(sys) {
 }
 
 /**
- * The machine's connector, in one tag (version and last wait in a tooltip); "no Agora
+ * The machine's connector, in one tag (version and last wait in a tooltip); "no Odea
  * service on this machine" if the machine has sessions but no connector (their capabilities
  * remain undeclared). The word "connector" stays the technical precision of the tooltip, the
  * visible text speaks plain words.
@@ -125,7 +125,7 @@ export function connectorFacts(p) {
 }
 
 /**
- * Whether the folder browser walks the roots ("folders browsable from Agora"); the roots
+ * Whether the folder browser walks the roots ("folders browsable from Odea"); the roots
  * themselves are at the head of their repository groups. null: nothing to say.
  */
 export function machineFlow(p) {

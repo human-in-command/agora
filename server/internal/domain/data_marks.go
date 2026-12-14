@@ -286,7 +286,7 @@ func NoToolForProject(p ProjectMarks, machine string) *Refusal {
 		return Conflict(
 			CodeClientZDRRequired,
 			fmt.Sprintf("%s works for a client under zero data retention, and no tool available on machine %q runs on a subscription %s.", p.label(), machine, wanted),
-			"Launch on another machine, or ask the owner to mark a ZDR subscription in Subscriptions. Agora falls back to no other one.",
+			"Launch on another machine, or ask the owner to mark a ZDR subscription in Subscriptions. Odea falls back to no other one.",
 		)
 	}
 	return Conflict(
@@ -296,13 +296,13 @@ func NoToolForProject(p ProjectMarks, machine string) *Refusal {
 	)
 }
 
-// NoModelForProject is the refusal given when a level has no model Agora may pick for a
+// NoModelForProject is the refusal given when a level has no model Odea may pick for a
 // client project.
 func NoModelForProject(p ProjectMarks, level string) *Refusal {
 	return Conflict(
 		CodeClientZDRRequired,
-		fmt.Sprintf("%s works for a client under zero data retention, and no subscription marked as ZDR offers Agora a model to pick for level %s.", p.label(), level),
-		"Name a tool of a subscription marked as ZDR with --tool and one of its ZDR models with --model, or ask for another level. Agora falls back to no other subscription.",
+		fmt.Sprintf("%s works for a client under zero data retention, and no subscription marked as ZDR offers Odea a model to pick for level %s.", p.label(), level),
+		"Name a tool of a subscription marked as ZDR with --tool and one of its ZDR models with --model, or ask for another level. Odea falls back to no other subscription.",
 	)
 }
 
@@ -315,13 +315,13 @@ func NoCreditForProject(p ProjectMarks, provider string, w QuotaWindow) *Refusal
 	}
 	return Conflict(
 		CodeClientZDRRequired,
-		fmt.Sprintf("%s works for a client under zero data retention, and the ZDR subscription it runs on (%s) has no credit left. Agora does not fall back to another one.", p.label(), provider),
+		fmt.Sprintf("%s works for a client under zero data retention, and the ZDR subscription it runs on (%s) has no credit left. Odea does not fall back to another one.", p.label(), provider),
 		wait+", or ask the owner to mark another subscription as ZDR in Subscriptions.",
 	)
 }
 
 // ClientZDRWaits completes the alert of a session out of credit on a client project.
-const ClientZDRWaits = "Its project works for a client under zero data retention: Agora moves it to no subscription that is not marked as ZDR. Wait for the credit, or mark another subscription as ZDR in Subscriptions."
+const ClientZDRWaits = "Its project works for a client under zero data retention: Odea moves it to no subscription that is not marked as ZDR. Wait for the credit, or mark another subscription as ZDR in Subscriptions."
 
 // -- models a tool declares as not ZDR ---------------------------------------
 
@@ -408,7 +408,7 @@ func instDeclaresNonZDRModels(inst Installation) bool {
 }
 
 // IsToolOwnPick reports whether a model argument leaves the choice to the tool: none, "auto"
-// or "default". Agora never lets such a choice through; it picks the model itself.
+// or "default". Odea never lets such a choice through; it picks the model itself.
 func IsToolOwnPick(modelID string) bool { return isToolOwnPick(modelID) }
 
 func isToolOwnPick(modelID string) bool {
@@ -455,7 +455,7 @@ func CheckProjectModel(p ProjectMarks, tool, modelID string, insts []Installatio
 		return Conflict(
 			CodeClientZDRRequired,
 			fmt.Sprintf("%s works for a client under zero data retention, and %s would pick its model itself, among some it declares as not ZDR.", p.label(), tool),
-			"Name a model with --model, or a level with --level: Agora then picks a ZDR one.",
+			"Name a model with --model, or a level with --level: Odea then picks a ZDR one.",
 		)
 	}
 	if p.NoSupervised && isToolOwnPick(modelID) {
@@ -485,7 +485,7 @@ func CheckProjectModel(p ProjectMarks, tool, modelID string, insts []Installatio
 			return Conflict(
 				CodeClientZDRRequired,
 				fmt.Sprintf("%s works for a client under zero data retention, and %s declares model %s as not ZDR.", p.label(), tool, modelID),
-				"Name another model of this tool, or a level with --level: Agora then picks a ZDR one.",
+				"Name another model of this tool, or a level with --level: Odea then picks a ZDR one.",
 			)
 		}
 	}

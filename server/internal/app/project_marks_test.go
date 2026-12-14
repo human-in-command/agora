@@ -115,7 +115,7 @@ func TestLaunchesAndHandoffsFollowDataMarks(t *testing.T) {
 		t.Fatalf("home-site on claude-code: warning=%q err=%v", res.Warning, err)
 	}
 
-	// Agora picks the least full subscription, a supervised one included, but not for a
+	// Odea picks the least full subscription, a supervised one included, but not for a
 	// launch tied to no project; naming it is enough.
 	almostFull, low := 95.0, 10.0
 	base.quotas = []domain.QuotaWindow{

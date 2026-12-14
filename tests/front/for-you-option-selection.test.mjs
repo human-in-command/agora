@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const staticPath = (rel) => fileURLToPath(new URL(`../../web/${rel}`, import.meta.url));
 const forYouSrc = ['js/for-you.js', 'js/for-you-stack.js']
   .map((rel) => fs.readFileSync(staticPath(rel), 'utf8')).join('\n');
-const cssSrc = ['css/for-you.css', 'css/palette-editorial.css', 'agora.css']
+const cssSrc = ['css/for-you.css', 'css/palette-editorial.css', 'odea.css']
   .map((rel) => fs.readFileSync(staticPath(rel), 'utf8')).join('\n');
 
 test('for-you.js: a single choice turns the option key into a check, and back into its letter', () => {
@@ -33,7 +33,7 @@ test('for-you.js: a single choice turns the option key into a check, and back in
   assert.match(forYouSrc, /bt\.setAttribute\('aria-pressed', String\(b\.checked\)\);/);
 });
 
-test('agora.css: the resting recommendation is a hint, not a half-selection', () => {
+test('odea.css: the resting recommendation is a hint, not a half-selection', () => {
   // No accent halo on the recommended option at rest, and only a thin accent edge.
   const reco = cssSrc.match(/\.pt-copt\.reco \{[^}]*\}/)[0];
   assert.match(reco, /rgba\(var\(--accent-rgb\),\.42\)/);
@@ -49,7 +49,7 @@ test('agora.css: the resting recommendation is a hint, not a half-selection', ()
   assert.match(cssSrc, /\.pt-advice \{/);
 });
 
-test('agora.css: the chosen option is solid — full edge, inner ring, filled key', () => {
+test('odea.css: the chosen option is solid — full edge, inner ring, filled key', () => {
   const chosen = cssSrc.match(/\.pt-copt\.chosen \{[^}]*\}/)[0];
   assert.match(chosen, /border-color: var\(--accent-2\)/);
   assert.match(chosen, /rgba\(var\(--accent-2-rgb\),\.16\)/);
@@ -67,7 +67,7 @@ test('agora.css: the chosen option is solid — full edge, inner ring, filled ke
   assert.match(cssSrc, /\.pt-card\.multi \.pt-copt\.checked::after \{ content: '✓';[^}]*background: var\(--accent\); \}/);
 });
 
-test('agora.css: the tap pops, and reduced motion keeps the state without the motion', () => {
+test('odea.css: the tap pops, and reduced motion keeps the state without the motion', () => {
   assert.match(cssSrc, /@keyframes pt-opt-pop \{/);
   assert.match(cssSrc, /\.pt-copt\.chosen \.pt-k, \.pt-card\.multi \.pt-copt\.checked::after \{\s*animation: pt-opt-pop/);
   assert.match(cssSrc, /\.pt-copt\.chosen \{ animation: pt-opt-flash-single \.32s ease-out; \}/);
@@ -77,7 +77,7 @@ test('agora.css: the tap pops, and reduced motion keeps the state without the mo
   assert.ok(guard, 'a reduced-motion block must silence the option animations');
 });
 
-test('agora.css: the selection stays solid in every palette, recommended included', () => {
+test('odea.css: the selection stays solid in every palette, recommended included', () => {
   // Palettes re-edge or rim the options higher up (Forge and Obsidian left bars,
   // Editorial gold key); the reinforcement rules must come after all of them.
   assert.ok(cssSrc.includes(':root .pt-card .pt-copt.chosen { border-color: var(--accent-2);'));

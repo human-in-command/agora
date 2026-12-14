@@ -98,7 +98,7 @@ func (l *Deliverer) Persist() {
 }
 
 // Resume follows `reprendre`: at startup, the sessions the connector was
-// serving (their cursors are at Agora's).
+// serving (their cursors are at Odea's).
 func (l *Deliverer) Resume() []int64 {
 	if l.File == "" {
 		return nil
@@ -148,7 +148,7 @@ func (l *Deliverer) ResumePending() []int64 {
 				code, why = rl.Code, rl.Why
 			}
 			if code == "agora_injoignable" || strings.HasPrefix(code, "http_5") {
-				continue // Agora comes back: at the next try
+				continue // Odea comes back: at the next try
 			}
 			// a dead but wakeable Claude session (the connector knows its
 			// conversation: it will restart it) is not abandoned — its line

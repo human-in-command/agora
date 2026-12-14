@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, auto-handoff.js:
+ * Odea v2 — the user's interface, auto-handoff.js:
  * the switch of automatic handoff in the header (the owner decided it must be easy to
  * enable/disable at the top of the window): a button showing the state (on/off) and the
  * threshold; clicking opens the menu: the switch, the threshold (a choice), the day's
@@ -268,7 +268,7 @@ function render(forcePop = false) {
   renderEntryMenu();
 }
 
-// On phones, the pill leaves the header (agora.css); the setting is in the ⋯ menu, an entry
+// On phones, the pill leaves the header (odea.css); the setting is in the ⋯ menu, an entry
 // "Auto handoff · 500 k" that opens the same panel. On desktop, the entry is not shown.
 function menuEntry() {
   const menu = $('#menu-pop');
@@ -326,7 +326,7 @@ function arm() {
   if (!btn || !pop || btn.__arme) return;
   btn.__arme = true;
   if (PHONE && PHONE.addEventListener) PHONE.addEventListener('change', renderEntryMenu);
-  window.addEventListener('agora:lang', () => { if (setting) render(true); });
+  window.addEventListener('odea:lang', () => { if (setting) render(true); });
   btn.addEventListener('click', (ev) => {
     ev.stopPropagation();
     if (!pop.hidden) { closePop(); return; }

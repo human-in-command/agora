@@ -1,5 +1,5 @@
 /*
- * Agora — outils.js: metadata for each supported AI coding tool displayed by the UI.
+ * Odea — outils.js: metadata for each supported AI coding tool displayed by the UI.
  */
 
 export const OUTILS = {
@@ -18,7 +18,7 @@ export const OUTILS = {
   "zcode": {"famille": "zcode", "nom": "ZCode", "icone": "zcode", "fournisseur": "zai", "releve_auto": true}
 };
 
-/** The tools Agora connects, by the name people know (those a provider runs), each once. */
+/** The tools Odea connects, by the name people know (those a provider runs), each once. */
 export function connectableTools() {
   return [...new Set(Object.values(OUTILS).filter((f) => f.fournisseur).map((f) => f.nom.replace(/ \(.*\)$/, '')))];
 }

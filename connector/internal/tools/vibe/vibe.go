@@ -15,7 +15,7 @@
 // token stats are read from `$VIBE_HOME/logs/session/*/meta.json`).
 //
 // Guard rails: never outside a git repository, never in the home directory or a
-// filesystem root, never outside a root confirmed in Agora, and never in a
+// filesystem root, never outside a root confirmed in Odea, and never in a
 // repository not approved there.
 package vibe
 
@@ -48,8 +48,8 @@ var (
 
 // discardedEnv: variables that must not leak from the connector into a turn.
 var discardedEnv = []string{
-	"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "AGORA_SESSION_", "AGORA_OFF",
-	"AGORA_REPO", "AGORA_ROLE", "AGORA_VIBE_",
+	"CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_ENV_FILE", "ODEA_SESSION_", "ODEA_OFF",
+	"ODEA_REPO", "ODEA_ROLE", "ODEA_VIBE_",
 }
 
 // agentCandidates: standard user-space install locations of `vibe` (uv tool).
@@ -63,15 +63,15 @@ func agentCandidates(goos, home string) []string {
 	return []string{filepath.Join(home, ".local", "bin", "vibe")}
 }
 
-// Gaps: contract.ToolGaps — how Mistral Vibe's instructions differ from Agora
+// Gaps: contract.ToolGaps — how Mistral Vibe's instructions differ from Odea
 // for a spawned headless session.
 func (*Agent) Gaps() []contract.Gap {
 	return []contract.Gap{
 		{
 			When:        contract.GapLaunched,
 			Instruction: "your first message arrives as a user prompt; interactive question tools are disabled",
-			Reading: "it comes from Agora, not from a human in front of the screen: " +
-				"reach the human with `agora ask`, a thread with `agora write`, then end your turn with \"Done.\"",
+			Reading: "it comes from Odea, not from a human in front of the screen: " +
+				"reach the human with `odea ask`, a thread with `odea write`, then end your turn with \"Done.\"",
 		},
 	}
 }
@@ -84,7 +84,7 @@ func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Ti
 	a.mu.Unlock()
 }
 
-// reportRateLimit: reports a 429 or quota exhaustion on Mistral to Agora at once.
+// reportRateLimit: reports a 429 or quota exhaustion on Mistral to Odea at once.
 func (a *Agent) reportRateLimit(r Result) {
 	window, resumed, ok := r.QuotaWindow(time.Now())
 	if !ok {

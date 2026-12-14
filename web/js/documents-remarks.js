@@ -1,5 +1,5 @@
 /*
- * Agora v2 — documents-remarks.js:
+ * Odea v2 — documents-remarks.js:
  * Document layer reading utilities: wide-block horizontal scroll affordance
  * (`setAffordanceScroll`), permanent deposit deletion confirmation (`suppression`),
  * Markdown download (`downloadMarkdown`), document remark composer (`composeRemark`),
@@ -100,13 +100,13 @@ export function downloadMarkdown(d) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const FOLD_REM = 'agora.rem-replie';
+const FOLD_REM = 'odea.rem-replie';
 function foldedRemark() { try { return localStorage.getItem(FOLD_REM) === '1'; } catch (e) { return false; } }
 function keepFold(v) {
   try { if (v) localStorage.setItem(FOLD_REM, '1'); else localStorage.removeItem(FOLD_REM); } catch (e) { /* in memory */ }
 }
 
-const REM_STORE = 'agora.rem.';
+const REM_STORE = 'odea.rem.';
 function remarkDraft(did) { try { return localStorage.getItem(REM_STORE + did) || ''; } catch (e) { return ''; } }
 function keepRemark(did, v) {
   try { if (v) localStorage.setItem(REM_STORE + did, v); else localStorage.removeItem(REM_STORE + did); } catch (e) { /* in memory */ }
@@ -235,4 +235,4 @@ export function refreshRemarks() {
 }
 
 afterAction('document', () => refreshRemarks());
-addEventListener('agora:masques', () => refreshRemarks());
+addEventListener('odea:masques', () => refreshRemarks());

@@ -1,7 +1,7 @@
 /* Floating provider detail popover, 7-day sparklines, mobile ribbon overrides,
    Editorial palette overrides, and Levels panel rows/sparklines.
    Split from web/css/plans-ribbon.css (linked immediately after it in index.html).
-   All colors derive from theme tokens defined in agora.css. */
+   All colors derive from theme tokens defined in odea.css. */
 
 /* ============================================================================
    Floating provider detail popover (opened on click from card or chip)

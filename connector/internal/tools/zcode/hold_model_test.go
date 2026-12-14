@@ -86,17 +86,17 @@ func TestSetReasoningRefusedNotHeld(t *testing.T) {
 	s := &contract.LocalSession{Tool: Tool, Key: r.Key}
 	err := z.SetReasoning(s, "max")
 	var refusal *contract.Refusal
-	if !errors.As(err, &refusal) || !strings.Contains(refusal.Reason, "not held by Agora") {
+	if !errors.As(err, &refusal) || !strings.Contains(refusal.Reason, "not held by Odea") {
 		t.Fatalf("refus non tenue : %v", err)
 	}
 	if fake.a("session/setThoughtLevel") || fake.a("session/create") {
 		t.Fatalf("aucun moteur touché : %v", fake.calls)
 	}
-	if d := z.SetReasoningCondition(s); !strings.Contains(d, "not held by Agora") {
+	if d := z.SetReasoningCondition(s); !strings.Contains(d, "not held by Odea") {
 		t.Fatalf("la condition dit la raison : %q", d)
 	}
 	adoptedOne := &contract.LocalSession{Tool: Tool, Key: "sess_adoptee"}
-	if d := z.SetReasoningCondition(adoptedOne); !strings.Contains(d, "not held by Agora") {
+	if d := z.SetReasoningCondition(adoptedOne); !strings.Contains(d, "not held by Odea") {
 		t.Fatalf("une adoptée aussi : %q", d)
 	}
 	if err := z.SetReasoning(adoptedOne, "max"); !errors.As(err, &refusal) {

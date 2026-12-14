@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Autonomous end-to-end functional acceptance runner for agora-server.
-# Spins up ephemeral PostgreSQL 17 + MinIO containers, builds agora-server and
+# Autonomous end-to-end functional acceptance runner for odea-server.
+# Spins up ephemeral PostgreSQL 17 + MinIO containers, builds odea-server and
 # the real Go connector binary, runs TestE2EFullRecette (API + Playwright
 # /passerelle + live connector daemon + real worker wakeups), audits logs for
 # unexpected 4xx/5xx errors, and cleans up all temporary resources.
@@ -112,16 +112,16 @@ if [[ "${MINIO_READY}" -ne 1 ]]; then
     exit 1
 fi
 
-SERVER_BIN="${TMP_DIR}/agora-server"
+SERVER_BIN="${TMP_DIR}/odea-server"
 CONNECTOR_BIN="${TMP_DIR}/agora"
 
 (
     cd "${SERVER_DIR}"
-    go build -o "${SERVER_BIN}" ./cmd/agora-server
+    go build -o "${SERVER_BIN}" ./cmd/odea-server
 )
 (
     cd "${CONNECTOR_DIR}"
-    go build -o "${CONNECTOR_BIN}" ./cmd/agora
+    go build -o "${CONNECTOR_BIN}" ./cmd/odea
 )
 
 BASE_URL="http://127.0.0.1:${HTTP_PORT}"
@@ -130,18 +130,18 @@ SERVER_LOG="${TMP_DIR}/server.log"
 CONNECTOR_LOG="${TMP_DIR}/connector.log"
 
 (
-    export AGORA_DATABASE_URL="${DATABASE_URL}"
-    export AGORA_LISTEN_ADDR="127.0.0.1:${HTTP_PORT}"
-    export AGORA_PROFILE="solo"
-    export AGORA_AUTO_MIGRATE="1"
-    export AGORA_MODE="all"
-    export AGORA_STATIC_DIR="${STATIC_DIR}"
-    export AGORA_WORKER_FAST_INTERVAL="1s"
-    export AGORA_S3_ENDPOINT="127.0.0.1:${MINIO_PORT}"
-    export AGORA_S3_ACCESS_KEY="agoraadmin"
-    export AGORA_S3_SECRET_KEY="agorarecettesecret"
-    export AGORA_S3_BUCKET="agora-recette"
-    export AGORA_S3_USE_SSL="0"
+    export ODEA_DATABASE_URL="${DATABASE_URL}"
+    export ODEA_LISTEN_ADDR="127.0.0.1:${HTTP_PORT}"
+    export ODEA_PROFILE="solo"
+    export ODEA_AUTO_MIGRATE="1"
+    export ODEA_MODE="all"
+    export ODEA_STATIC_DIR="${STATIC_DIR}"
+    export ODEA_WORKER_FAST_INTERVAL="1s"
+    export ODEA_S3_ENDPOINT="127.0.0.1:${MINIO_PORT}"
+    export ODEA_S3_ACCESS_KEY="agoraadmin"
+    export ODEA_S3_SECRET_KEY="agorarecettesecret"
+    export ODEA_S3_BUCKET="agora-recette"
+    export ODEA_S3_USE_SSL="0"
     exec "${SERVER_BIN}" --profile=solo --mode=all --auto-migrate
 ) >"${SERVER_LOG}" 2>&1 &
 SERVER_PID=$!
@@ -149,7 +149,7 @@ SERVER_PID=$!
 READY=0
 for _ in $(seq 1 100); do
     if ! kill -0 "${SERVER_PID}" 2>/dev/null; then
-        echo "error: agora-server exited prematurely" >&2
+        echo "error: odea-server exited prematurely" >&2
         cat "${SERVER_LOG}" >&2
         exit 1
     fi
@@ -167,7 +167,7 @@ except Exception:
     sleep 0.15
 done
 if [[ "${READY}" -ne 1 ]]; then
-    echo "error: agora-server did not become healthy" >&2
+    echo "error: odea-server did not become healthy" >&2
     cat "${SERVER_LOG}" >&2
     exit 1
 fi
@@ -214,14 +214,14 @@ def extract_cookie(hdrs):
     for val in hdrs.get_all("Set-Cookie") or []:
         c = SimpleCookie()
         c.load(val)
-        for name in ("__Host-agora_interface", "agora_interface"):
+        for name in ("__Host-odea_interface", "odea_interface"):
             if name in c and c[name].value:
                 return c[name].value
     return ""
 
 op_cookie = extract_cookie(setup_hdrs)
 if not op_cookie:
-    raise SystemExit("setup did not return agora_interface cookie")
+    raise SystemExit("setup did not return odea_interface cookie")
 
 st, enroll_res, _ = call(
     "POST",
@@ -236,7 +236,7 @@ st, approve_res, _ = call(
     f"/api/v3/admin/enrollments/{enroll_res['user_code']}/approve",
     body={},
     headers={
-        "Cookie": f"agora_interface={op_cookie}",
+        "Cookie": f"odea_interface={op_cookie}",
         "X-Agora-Interface": "1",
     },
 )
@@ -260,15 +260,15 @@ print(json.dumps({
 PY
 )"
 
-export AGORA_CONTRACT_URL="${BASE_URL}"
-export AGORA_CONTRACT_TOKEN="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["token"])' "${BOOTSTRAP_OUT}")"
-export AGORA_CONTRACT_OPERATOR_COOKIE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["operator_cookie"])' "${BOOTSTRAP_OUT}")"
-export AGORA_CONTRACT_MACHINE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["machine"])' "${BOOTSTRAP_OUT}")"
-export AGORA_CONTRACT_ADMIN_LOGIN="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["admin_login"])' "${BOOTSTRAP_OUT}")"
-export AGORA_E2E_RECETTE="1"
-export AGORA_E2E_ADMIN_PASS="${ADMIN_PASS}"
-export AGORA_E2E_CONNECTOR_BIN="${CONNECTOR_BIN}"
-export AGORA_E2E_CONNECTOR_LOG="${CONNECTOR_LOG}"
+export ODEA_CONTRACT_URL="${BASE_URL}"
+export ODEA_CONTRACT_TOKEN="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["token"])' "${BOOTSTRAP_OUT}")"
+export ODEA_CONTRACT_OPERATOR_COOKIE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["operator_cookie"])' "${BOOTSTRAP_OUT}")"
+export ODEA_CONTRACT_MACHINE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["machine"])' "${BOOTSTRAP_OUT}")"
+export ODEA_CONTRACT_ADMIN_LOGIN="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["admin_login"])' "${BOOTSTRAP_OUT}")"
+export ODEA_E2E_RECETTE="1"
+export ODEA_E2E_ADMIN_PASS="${ADMIN_PASS}"
+export ODEA_E2E_CONNECTOR_BIN="${CONNECTOR_BIN}"
+export ODEA_E2E_CONNECTOR_LOG="${CONNECTOR_LOG}"
 
 cd "${SCRIPT_DIR}"
 GOWORK=off go test -v -race -count=1 -run TestE2EFullRecette ./...

@@ -9,7 +9,7 @@ package cursor
 // connector's `allowed_global_mcps` allowlist (refusing any unauthorized global
 // server) and translates `<directory>/.mcp.json` into `<directory>/.cursor/mcp.json`
 // with the `agoraMcp` mark, running `headersHelper` locally and passing secret
-// values only in the turn environment (`AGORA_MCP_<SERVER>_<HEADER>`). A
+// values only in the turn environment (`ODEA_MCP_<SERVER>_<HEADER>`). A
 // `.cursor/mcp.json` already present without our mark is left untouched.
 
 import (

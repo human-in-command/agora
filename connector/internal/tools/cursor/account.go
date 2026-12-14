@@ -40,7 +40,7 @@ type Account struct {
 
 // Key: `cursor:<team>:<subscription>`, or
 // `cursor:perso-<userId>:<subscription>` for a personal account. Each segment is
-// reduced to the characters Agora accepts (`[A-Za-z0-9._-]`). "" when the
+// reduced to the characters Odea accepts (`[A-Za-z0-9._-]`). "" when the
 // identity is not read: a team account without the team name (`teamId` present,
 // or a team subscription), or a personal account without `userId`. Observed:
 // `status` did not return `teamName` on a machine: the team Cursor account became

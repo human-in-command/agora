@@ -46,12 +46,12 @@ func TestClaudeCarriesFooter(t *testing.T) {
 	if len(f.depositedList) != 2 {
 		t.Fatalf("déposés : %q", f.depositedList)
 	}
-	agent := "[Agora thread 482 \"lot 4\" · msg 2680] clara\nc\nAnswer in the thread: agora write 482 " +
+	agent := "[Odea thread 482 \"lot 4\" · msg 2680] clara\nc\nAnswer in the thread: odea write 482 " +
 		"<<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
 	if f.depositedList[0] != agent {
 		t.Errorf("message d'agent :\n%q\nattendu :\n%q", f.depositedList[0], agent)
 	}
-	line := "[Agora thread 482 · msg 2681] Agora\nagora-claude@sentinel « Accueil lot 4 » est entrée\n" +
+	line := "[Odea thread 482 · msg 2681] Odea\nagora-claude@sentinel « Accueil lot 4 » est entrée\n" +
 		"No answer expected — end your turn with the single word \"Done.\""
 	if f.depositedList[1] != line {
 		t.Errorf("ligne système :\n%q\nattendu :\n%q", f.depositedList[1], line)
@@ -59,7 +59,7 @@ func TestClaudeCarriesFooter(t *testing.T) {
 }
 
 func TestSystemLineNoReply(t *testing.T) {
-	m := Message{Kind: "message", ID: "7", Thread: "35", Author: "Agora", Content: "Fil fermé", System: true}
+	m := Message{Kind: "message", ID: "7", Thread: "35", Author: "Odea", Content: "Fil fermé", System: true}
 	for _, footer := range []bool{true, false} {
 		for _, access := range []string{"commande", "api"} {
 			got := FormatFor(m, false, footer, access, true)
@@ -99,7 +99,7 @@ func TestWakeupTexts(t *testing.T) {
 		{"cursor-ide", true, "", "Wake-up: messages from your threads arrive on their own during a turn; " +
 			"while idle, on the human's next message."},
 		{"claude-code", false, "delivery disabled on this machine",
-			"Wake-up: no — delivery disabled on this machine: read your threads yourself (`agora threads`)."},
+			"Wake-up: no — delivery disabled on this machine: read your threads yourself (`odea threads`)."},
 	}
 	for _, c := range cases {
 		got := a.WakeupLines(contract.Signal{Tool: c.tool, Key: "k"}, 61, c.wasDelivered, c.reason)
@@ -164,7 +164,7 @@ func TestWelcomeSheetWakeup(t *testing.T) {
 	a.WakeupLines(contract.Signal{Tool: "claude-code", Key: "k", Mode: "bypassPermissions"}, 61, true, "")
 	got := a.WakeupOf(61)
 	if len(got) != 2 || got[0] != "Wake-up: no — the connector on this machine does not deliver this "+
-		"session: read your threads yourself (`agora threads`)." || got[1] != "Tool permissions: bypassPermissions." {
+		"session: read your threads yourself (`odea threads`)." || got[1] != "Tool permissions: bypassPermissions." {
 		t.Errorf("non servie : %q", got)
 	}
 	l.put(&Served{SessionID: 61, Tool: "claude-code", Key: "k", Delivery: &fakeDelivery{alive: true},

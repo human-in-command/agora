@@ -185,10 +185,10 @@ func (a *Agent) Connection() contract.ConnectionState {
 // The login timeouts (variables: tests shorten them).
 var (
 	loginLinkTimeout = 45 * time.Second
-	loginTimeout     = 10 * time.Minute // Agora expires the link after 10 min
+	loginTimeout     = 10 * time.Minute // Odea expires the link after 10 min
 )
 
-// loginHosts: the accepted hosts of the link (Agora checks them too, HOTES).
+// loginHosts: the accepted hosts of the link (Odea checks them too, HOTES).
 var loginHosts = []string{"cursor.com"}
 
 // Reconnect: contract.Reconnection.

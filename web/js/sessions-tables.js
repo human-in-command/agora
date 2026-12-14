@@ -1,5 +1,5 @@
 /*
- * Agora v2 — sessions-tables.js:
+ * Odea v2 — sessions-tables.js:
  * the 6-column list view (open sessions grouped by machine), hibernated sessions table, and
  * paginated ended sessions table of the Sessions screen.
  *

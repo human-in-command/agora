@@ -197,7 +197,7 @@ func (c *Connector) rereadAfterNotApproved(id string) bool {
 	return true
 }
 
-// Run follows `executer`: an Agora action → its result.
+// Run follows `executer`: an Odea action → its result.
 func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 	p := pyjson.Obj(a.Get("parameters"))
 	if p == nil {
@@ -311,7 +311,7 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 		}
 		// the requested model (absent or null: the tool's default — do not
 		// read it as an omission), checked again against the catalogue of
-		// the moment: Agora validated it at the request, the catalogue may
+		// the moment: Odea validated it at the request, the catalogue may
 		// have changed since (like the roots: at both ends).
 		provider := strings.TrimSpace(strOr(p.Get("provider")))
 		accountKey := strings.TrimSpace(strOr(p.Get("account_key")))
@@ -322,7 +322,7 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 				return result("rejected", "model "+model+" not in "+name+" catalog on this machine"), nil
 			}
 			if !catalogModelFor(o, provider, model) {
-				// Agora knows it from another machine of the same subscription, or this
+				// Odea knows it from another machine of the same subscription, or this
 				// list is old: it is read again, then the tool has the last word.
 				if r, ok := o.(contract.ModelsRefresher); ok {
 					r.RefreshModels()
@@ -441,7 +441,7 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 var reLevel = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 
 // requestedReasoning: the reasoning level requested at spawn (parameter
-// `reasoning`, set by Agora for a successor: that of the old one); "" —
+// `reasoning`, set by Odea for a successor: that of the old one); "" —
 // absent, null or malformed —: the tool's default. The tool validates it
 // against what the model serves.
 func requestedReasoning(p *pyjson.Object) string {
@@ -457,7 +457,7 @@ func requestedReasoning(p *pyjson.Object) string {
 }
 
 // requestedIsolation: the isolation requested at spawn (parameter
-// `isolation`, set by Agora) — "worktree" or "" (none: the default, absent,
+// `isolation`, set by Odea) — "worktree" or "" (none: the default, absent,
 // null or malformed).
 func requestedIsolation(p *pyjson.Object) string {
 	if v, ok := p.Get("isolation").(string); ok && strings.TrimSpace(v) == "worktree" {
@@ -541,7 +541,7 @@ func (c *Connector) coldStartMarginFor(accountKey, provider, accountType string)
 }
 
 // catalogModel: is the model in the catalogue the tool declares now? A
-// tool without a catalogue accepts no choice — Agora already knows it (it
+// tool without a catalogue accepts no choice — Odea already knows it (it
 // refuses at the request), the connector holds the same edge. A model absent
 // from the list is not refused: the list of one machine is not the whole
 // subscription's.
@@ -574,11 +574,11 @@ func runOn(c *Connector, a *pyjson.Object) (res *pyjson.Object) {
 // handleAction: a taken action (Loop, GET /api/v3/connector/actions) → its
 // report, ALWAYS (once the action is taken by this connector, only it can
 // report it — abandoning it on the way would leave it `en_cours` until the
-// server sweeper, for no reason if Agora becomes reachable again).
+// server sweeper, for no reason if Odea becomes reachable again).
 // runOn already recovers a panic during the execution of the tool;
 // here, besides:
 //   - an unexpected panic during the handling around it (log, access to the result) is recovered too, and reported as "échoué" rather than silencing the connector without a response;
-//   - the POST of the result is replayed (reportAction) as long as a passing Agora breakdown prevents it (not on a permanent refusal: see reportAction).
+//   - the POST of the result is replayed (reportAction) as long as a passing Odea breakdown prevents it (not on a permanent refusal: see reportAction).
 //
 // It does not cover one measured cause (connector never warned: the old
 // connector stopped, the server's long poll took the action for an already
@@ -620,7 +620,7 @@ func (c *Connector) reportAction(id string, res *pyjson.Object) {
 		if err == nil {
 			return
 		}
-		// A 4xx refusal from Agora is permanent (for example the action has
+		// A 4xx refusal from Odea is permanent (for example the action has
 		// already been expired by the server sweeper — "already_closed_request").
 		// Replaying it would change nothing: give up at once.
 		var r *api.Refusal

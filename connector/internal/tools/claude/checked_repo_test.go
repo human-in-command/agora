@@ -13,7 +13,7 @@ import (
 )
 
 // Claude Code only spawns, and only receives the trust of a directory, in a
-// repository ticked in Agora; otherwise refusal before anything:
+// repository ticked in Odea; otherwise refusal before anything:
 // ~/.claude.json is not touched, no claude starts.
 func TestLaunchUncheckedRepositoryRefused(t *testing.T) {
 	d := t.TempDir()

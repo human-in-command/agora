@@ -3,7 +3,7 @@
 package machine
 
 // List the active transient scopes of a prefix (the relays of ZCode engines,
-// `agora-zcode-*`), with what runs in them. A scope stays active as long as
+// `odea-zcode-*`), with what runs in them. A scope stays active as long as
 // a single process lives in it: an orphan left by a session (a dev server)
 // kept the unit name of a relay for days, without anyone seeing it.
 

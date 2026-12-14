@@ -124,7 +124,7 @@ func TestThreadGoalStalenessAndConfirmAcrossAllSurfaces(t *testing.T) {
 	setupResp.Body.Close()
 	var opCookie string
 	for _, ck := range setupResp.Cookies() {
-		if ck.Name == "agora_interface" || ck.Name == "__Host-agora_interface" {
+		if ck.Name == "odea_interface" || ck.Name == "__Host-odea_interface" {
 			opCookie = ck.Name + "=" + ck.Value
 		}
 	}
@@ -323,7 +323,7 @@ func TestThreadGoalStalenessAndConfirmAcrossAllSurfaces(t *testing.T) {
 		t.Fatalf("expected goal_stale reminder, got %v", writeStale["reminders"])
 	}
 	remLine := remsStale[0].(map[string]any)["line"].(string)
-	if !strings.Contains(remLine, fmt.Sprintf("agora goal %d --confirm", threadID)) ||
+	if !strings.Contains(remLine, fmt.Sprintf("odea goal %d --confirm", threadID)) ||
 		strings.Contains(strings.ToLower(remLine), "leave it as is") {
 		t.Fatalf("unexpected goal_stale reminder line: %q", remLine)
 	}

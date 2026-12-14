@@ -10,8 +10,8 @@ import (
 
 // notHeld: the reason to refuse the action on the fly — the conversation is not in
 // the table of spawned ones, or no longer held (adopted by a hook, ended): the
-// engine of an adopted conversation is not with Agora.
-const notHeld = "conversation not held by Agora: effort cannot be changed live here"
+// engine of an adopted conversation is not with Odea.
+const notHeld = "conversation not held by Odea: effort cannot be changed live here"
 
 // SetReasoningCondition: contract.SetsReasoning. A nil session (declaration
 // of an installation: the capability has installation scope) says nothing — the

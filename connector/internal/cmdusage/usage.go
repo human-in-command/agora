@@ -16,7 +16,7 @@ import (
 	"agora/connector/internal/api"
 )
 
-// Outcomes of a command. A refusal is Agora doing its work (a guardrail, a
+// Outcomes of a command. A refusal is Odea doing its work (a guardrail, a
 // missing right); an error is a command that did not work.
 const (
 	OK      = "ok"
@@ -100,7 +100,7 @@ func (c *Collector) add(k Key, n int64) {
 	c.totals[k] += n
 }
 
-// Flush sends the totals. What Agora could not receive waits for the next
+// Flush sends the totals. What Odea could not receive waits for the next
 // batch; what it refused (a server without this route) is dropped.
 func (c *Collector) Flush() {
 	if c == nil || c.Send == nil {

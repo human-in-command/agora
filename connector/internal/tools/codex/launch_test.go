@@ -79,7 +79,7 @@ func TestLaunchRecordRoundTrip(t *testing.T) {
 	}
 }
 
-// A project unticked in Agora is refused before anything starts; ticked, the spawn goes
+// A project unticked in Odea is refused before anything starts; ticked, the spawn goes
 // on to the daemon.
 func TestLaunchFollowsProjectApproval(t *testing.T) {
 	c := trialCodex(t, nil)
@@ -188,8 +188,8 @@ func TestDaemonEnv(t *testing.T) {
 	kept := []string{"PATH=/usr/bin:/bin", "HOME=/home/u", "HTTPS_PROXY=http://proxy.example:3128", "LANG=C.UTF-8"}
 	for name, inherited := range map[string][]string{
 		"session variables, another CODEX_HOME": {
-			"AGORA_SESSION_ID=7", "AGORA_SESSION_CODE=ralab", "AGORA_ROLE=relecteur", "AGORA_REPO=perso/agora",
-			"AGORA_OFF=1", ThreadVariable + "=" + trialThread, "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=cle-61",
+			"ODEA_SESSION_ID=7", "ODEA_SESSION_CODE=ralab", "ODEA_ROLE=relecteur", "ODEA_REPO=perso/agora",
+			"ODEA_OFF=1", ThreadVariable + "=" + trialThread, "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=cle-61",
 			"CLAUDE_ENV_FILE=/tmp/claude-env", "ZCODE_SESSION_ID=sess_abc", "ZCODE_PROJECT_DIR=/work/x",
 			"CODEX_HOME=/home/u/.codex-elsewhere",
 		},
@@ -248,7 +248,7 @@ func TestLaunchErrorOnRefusedLogin(t *testing.T) {
 }
 
 // The text of a refused login goes to the machine log, and only there; the
-// text of any other refusal goes to Agora, and is not logged.
+// text of any other refusal goes to Odea, and is not logged.
 func TestSpawnRefusedKeepsLoginTextInMachineLog(t *testing.T) {
 	c := trialCodex(t, nil)
 	var lines []string

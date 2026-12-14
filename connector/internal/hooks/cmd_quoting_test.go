@@ -5,8 +5,8 @@ import "testing"
 // cmd.exe only understands double quotes; tools with a POSIX shell keep
 // single quotes, on Windows too.
 func TestQuoteForWindows(t *testing.T) {
-	const w = `C:\Users\clara\.agora\bin\agora.exe`
-	const cmd = `"C:\Users\clara\.agora\bin\agora.exe"`
+	const w = `C:\Users\clara\.odea\bin\odea.exe`
+	const cmd = `"C:\Users\clara\.odea\bin\odea.exe"`
 	for _, c := range []struct {
 		goos   string
 		viaCmd bool
@@ -25,7 +25,7 @@ func TestQuoteForWindows(t *testing.T) {
 			t.Fatalf("%s viaCmd=%v : %s, attendu %s", c.goos, c.viaCmd, got, c.want)
 		}
 	}
-	if QuoteCmd(`C:\Users\l ouis\agora.exe`) != `"C:\Users\l ouis\agora.exe"` {
+	if QuoteCmd(`C:\Users\l ouis\odea.exe`) != `"C:\Users\l ouis\odea.exe"` {
 		t.Fatal("espace")
 	}
 	// A command quoted this way is still recognized as ours.

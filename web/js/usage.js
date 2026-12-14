@@ -1,5 +1,5 @@
 /*
- * Agora v2 — usage.js: the Consumption (`/usage`) investigation screen.
+ * Odea v2 — usage.js: the Consumption (`/usage`) investigation screen.
  * Top compact provider ribbon, extended periods + custom date range, explicit metric
  * selector, cleanly separated Quick Views vs combinable multi-facet filters (strictly
  * applied to every panel below), 5 always-visible KPIs, metric-reactive streamchart,
@@ -34,9 +34,9 @@ import { renderBreadcrumb, renderPeriodAndMetricBar, renderQuickViews,
 import { renderInvestigationKpis, renderProviderRibbon, renderTierComparison,
   renderUsageRings, usageIconSvg } from './usage-panels.js';
 
-const WINDOW_STORE = 'agora.conso.fenetre';
-const METRIC_STORE = 'agora.conso.metrique';
-const SPLIT_STORE = 'agora.conso.decoupe';
+const WINDOW_STORE = 'odea.conso.fenetre';
+const METRIC_STORE = 'odea.conso.metrique';
+const SPLIT_STORE = 'odea.conso.decoupe';
 const QUOTAS_EVERY_MS = 60e3;
 const LIMIT = 80;
 
@@ -110,13 +110,13 @@ async function readQuotas(opts) {
 }
 
 afterAction('consommation', () => { forgetSessions(); loadUsage(true); });
-globalThis.addEventListener('agora:context-filter', async () => {
+globalThis.addEventListener('odea:context-filter', async () => {
   if (!usage || !view()) return;
   await loadUsage(true);
   filters = pruneFilters(consuming(), filterDims(), filters);
   render();
 });
-globalThis.addEventListener('agora:lang', () => { if (usage && frame) { frame = null; render(); } });
+globalThis.addEventListener('odea:lang', () => { if (usage && frame) { frame = null; render(); } });
 
 // -- filter & split dimensions ------------------------------------------------------------
 

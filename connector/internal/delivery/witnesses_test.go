@@ -3,8 +3,8 @@ package delivery
 // The witnesses produced once by the Python (`agora_livraison.py`), with a
 // fake API (testdata/temoins_python.json): the dropped text, the welcome of
 // a Claude Code session (response returned to the hook shim and calls to
-// Agora), byte for byte. The texts are now this binary's own (they went
-// English, the Python reference is gone): `AGORA_WRITE_WITNESSES=1 go test
+// Odea), byte for byte. The texts are now this binary's own (they went
+// English, the Python reference is gone): `ODEA_WRITE_WITNESSES=1 go test
 // ./internal/delivery` rewrites the expected texts (message format, outage
 // notice, welcome responses) with what the service answers — to read in the
 // diff before committing. System lines carry "Pas de réponse attendue.", and
@@ -41,7 +41,7 @@ func witnesses(t *testing.T) *pyjson.Object {
 
 func TestFormatWitnesses(t *testing.T) {
 	tm := witnesses(t)
-	rewriting := os.Getenv("AGORA_WRITE_WITNESSES") == "1"
+	rewriting := os.Getenv("ODEA_WRITE_WITNESSES") == "1"
 	n := 0
 	for _, x := range pyjson.List(tm.Get("formats")) {
 		c := pyjson.Obj(x)
@@ -75,7 +75,7 @@ func TestFormatWitnesses(t *testing.T) {
 
 func TestOutageAndCursorWitnesses(t *testing.T) {
 	tm := witnesses(t)
-	rewriting := os.Getenv("AGORA_WRITE_WITNESSES") == "1"
+	rewriting := os.Getenv("ODEA_WRITE_WITNESSES") == "1"
 	for _, x := range pyjson.List(tm.Get("pannes")) {
 		c := pyjson.Obj(x)
 		d, _ := pyjson.Number(c.Get("duree"))
@@ -203,7 +203,7 @@ func addClaudeFields(sig contract.Signal) contract.ToolFields {
 
 func TestWelcomeWitnesses(t *testing.T) {
 	tm := witnesses(t)
-	rewriting := os.Getenv("AGORA_WRITE_WITNESSES") == "1"
+	rewriting := os.Getenv("ODEA_WRITE_WITNESSES") == "1"
 	for _, x := range pyjson.List(tm.Get("accueils")) {
 		c := pyjson.Obj(x)
 		scenario := pyjson.Str(c.Get("scenario"))

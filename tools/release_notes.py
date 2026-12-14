@@ -157,7 +157,7 @@ def github_api(
             "Authorization": f"Bearer {token}",
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "agora-release-notes",
+            "User-Agent": "odea-release-notes",
             **({"Content-Type": "application/json"} if data is not None else {}),
         },
     )

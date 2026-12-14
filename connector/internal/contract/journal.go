@@ -29,7 +29,7 @@ var knownCauses = []struct {
 	{"unknown model", regexp.MustCompile(`(?i)unknown model|model not found`)},
 	{"file or program not found", regexp.MustCompile(`(?i)no such file|file not found|executable file not found|filenotfounderror`)},
 	{"permission denied", regexp.MustCompile(`(?i)permission denied|permissionerror|access is denied`)},
-	{"process ended early", regexp.MustCompile(`(?i)engine exited|relay \S* ?exited|signal: \w+|session closed by agora`)},
+	{"process ended early", regexp.MustCompile(`(?i)engine exited|relay \S* ?exited|signal: \w+|session closed by (?:agora|odea)`)},
 	{"empty turn", regexp.MustCompile(`(?i)empty turn`)},
 	{"no result from the tool", regexp.MustCompile(`(?i)no json result|no finished step|no turn-end event|` +
 		`no assistant reply|empty output`)},
@@ -41,7 +41,7 @@ var (
 )
 
 // JournalCause (pure): a tool's error in a few words for the log, its known
-// cause and its codes. Agora shows the whole error with the turn or action.
+// cause and its codes. Odea shows the whole error with the turn or action.
 func JournalCause(cause string) string {
 	if strings.TrimSpace(cause) == "" {
 		return "no error text"
@@ -63,7 +63,7 @@ func JournalCause(cause string) string {
 	if m := httpRe.FindStringSubmatch(cause); m != nil {
 		name += ", HTTP " + m[1]
 	}
-	return fmt.Sprintf("%s (error of %d characters, see Agora)", name, utf8.RuneCountInString(cause))
+	return fmt.Sprintf("%s (error of %d characters, see Odea)", name, utf8.RuneCountInString(cause))
 }
 
 // JournalReply (pure): what the log says of an agent's reply, its length, and

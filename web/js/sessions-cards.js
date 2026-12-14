@@ -1,5 +1,5 @@
 /*
- * Agora v2 — sessions-cards.js:
+ * Odea v2 — sessions-cards.js:
  * the three-column overview ("At work", "On standby", "To clean up") and individual session
  * cards of the Sessions screen.
  *
@@ -88,7 +88,7 @@ export function createSessionCards(ctx) {
   /**
    * one card per session, in the order of the thread it writes in (or by context, if the sort
    * says so): name and tokens of the hour; repository · thread · tool; the machine's state, its
-   * detail and since when; the share of the hour worked. Without measured activity, Agora's
+   * detail and since when; the share of the hour worked. Without measured activity, Odea's
    * state (mid-turn, busy, or the age of the last activity).
    */
   function workBody(sessions) {

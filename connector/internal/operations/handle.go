@@ -25,10 +25,10 @@ const Version = "1"
 const (
 	FreshSessionsS  = 5 * time.Second
 	SessionsRereadS = 1 * time.Second
-	CallS           = 30 * time.Second // timeout of a call to Agora
+	CallS           = 30 * time.Second // timeout of a call to Odea
 )
 
-// APICall: Agora's API with the machine's token; `session`: 0 for none.
+// APICall: Odea's API with the machine's token; `session`: 0 for none.
 type APICall func(method, path string, body any, session int64) (any, error)
 
 // Signal: a hook shim signal (`start`, `off`…), (signal, peer pid) →
@@ -38,7 +38,7 @@ type Signal func(signal any, pid int, aPID bool) (*pyjson.Object, error)
 // Service: what the handling of a command needs (formerly the fields of
 // `ServeurLocal`).
 type Service struct {
-	API     APICall
+	API APICall
 	// APIWithAlias: like API, passing the legacy alias name for X-Agora-Alias.
 	APIWithAlias func(alias, method, path string, body any, session int64) (any, error)
 	Machine      contract.Machine
@@ -48,11 +48,11 @@ type Service struct {
 	// ToolState: the state the user chose for the tool (`exclu`: refused).
 	ToolState func(tool string) string
 	Signals   map[string]Signal
-	// Download: abinary GET on behalf of a session (`agora attachment`); nil:
+	// Download: abinary GET on behalf of a session (`odea attachment`); nil:
 	// the command answers that it is unavailable.
 	Download          func(path string, session int64) (*api.File, error)
 	DownloadWithAlias func(alias, path string, session int64) (*api.File, error)
-	// Deposit: abinary POST on behalf of a session (`agora attach`); nil:
+	// Deposit: abinary POST on behalf of a session (`odea attach`); nil:
 	// the command answers that it is unavailable.
 	Deposit          func(path string, bytesList []byte, session int64) (any, error)
 	DepositWithAlias func(alias, path string, bytesList []byte, session int64) (any, error)
@@ -62,7 +62,7 @@ type Service struct {
 	// it as that of the binary).
 	BinaryVersion string
 	// Wakeup: the wake-up (and permissions) lines the connector would say
-	// about this session now — `agora welcome` adds them, like the hook; nil:
+	// about this session now — `odea welcome` adds them, like the hook; nil:
 	// nothing.
 	Wakeup func(session int64) []string
 	// FrenchUse: the file counting the French command words still typed
@@ -96,59 +96,59 @@ func legacyAliasInfo(name string, args map[string]any) (aliasName, hint string) 
 	switch name {
 	case "deposit":
 		if args["replaces"] != nil {
-			return "deposit", "→ new name: agora doc edit <thread> <n>"
+			return "deposit", "→ new name: odea doc edit <thread> <n>"
 		}
-		return "deposit", "→ new name: agora doc new <thread> \"<title>\" --ready"
+		return "deposit", "→ new name: odea doc new <thread> \"<title>\" --ready"
 	case "documents":
-		return "documents", "→ new name: agora doc <thread>"
+		return "documents", "→ new name: odea doc <thread>"
 	case "document":
-		return "document", "→ new name: agora doc <thread> <n>"
+		return "document", "→ new name: odea doc <thread> <n>"
 	case "deck", "travail":
 		switch op {
 		case "open":
-			return name, "→ new name: agora doc new <thread> \"<title>\" --ready"
+			return name, "→ new name: odea doc new <thread> \"<title>\" --ready"
 		case "list":
-			return name, "→ new name: agora doc <thread>"
+			return name, "→ new name: odea doc <thread>"
 		default:
-			return name, "→ new name: agora doc <thread> <n>"
+			return name, "→ new name: odea doc <thread> <n>"
 		}
 	case "block":
 		switch op {
 		case "add":
-			return "block", "→ new name: agora doc add <thread> <n>"
+			return "block", "→ new name: odea doc add <thread> <n>"
 		case "edit":
-			return "block", "→ new name: agora doc edit <thread> <n>.<block>"
+			return "block", "→ new name: odea doc edit <thread> <n>.<block>"
 		case "read":
-			return "block", "→ new name: agora doc <thread> <n>.<block>"
+			return "block", "→ new name: odea doc <thread> <n>.<block>"
 		case "archive":
-			return "block", "→ new name: agora doc archive <thread> <n>.<block>"
+			return "block", "→ new name: odea doc archive <thread> <n>.<block>"
 		case "restore":
-			return "block", "→ new name: agora doc restore <thread> <n>.<block>"
+			return "block", "→ new name: odea doc restore <thread> <n>.<block>"
 		case "remark", "resolve", "reopen":
-			return "block", "→ new name: agora doc reply <thread> <n>.<block>"
+			return "block", "→ new name: odea doc reply <thread> <n>.<block>"
 		case "propose":
 			return "", ""
 		default:
-			return "block", "→ new name: agora doc"
+			return "block", "→ new name: odea doc"
 		}
 	case "attach":
-		return "attach", "→ new name: agora write <thread> --file <path> + text"
+		return "attach", "→ new name: odea write <thread> --file <path> + text"
 	case "attachment":
-		return "attachment", "→ new name: agora file <thread> <n>"
+		return "attachment", "→ new name: odea file <thread> <n>"
 	case "archive-file", "delete-file":
-		return name, "→ new name: agora doc archive / agora file archive"
+		return name, "→ new name: odea doc archive / odea file archive"
 	case "restore-file":
-		return "restore-file", "→ new name: agora doc restore / agora file restore"
+		return "restore-file", "→ new name: odea doc restore / odea file restore"
 	case "archive-document":
-		return "archive-document", "→ new name: agora doc archive <thread> <n>"
+		return "archive-document", "→ new name: odea doc archive <thread> <n>"
 	case "restore-document":
-		return "restore-document", "→ new name: agora doc restore <thread> <n>"
+		return "restore-document", "→ new name: odea doc restore <thread> <n>"
 	case "pin-document":
-		return "pin-document", "→ new name: agora doc pin <thread> <n>"
+		return "pin-document", "→ new name: odea doc pin <thread> <n>"
 	case "unpin-document":
-		return "unpin-document", "→ new name: agora doc unpin <thread> <n>"
+		return "unpin-document", "→ new name: odea doc unpin <thread> <n>"
 	case "display":
-		return "display", "→ new name: agora doc"
+		return "display", "→ new name: odea doc"
 	default:
 		return "", ""
 	}
@@ -218,8 +218,8 @@ func (sv *Service) rep(code int, output string, notes []string) *pyjson.Object {
 	return pyjson.O("v", sv.Grammar.Protocol, "code", code, "output", output, "notes", n)
 }
 
-// Hint follows `_indice`: what Agora says in routes, said again as a
-// command. The thread without a goal is no longer a refusal on Agora's side
+// Hint follows `_indice`: what Odea says in routes, said again as a
+// command. The thread without a goal is no longer a refusal on Odea's side
 // (a reminder, printed by Reminders): only the unread messages remain.
 func Hint(e *api.Refusal, args map[string]any) string {
 	thread, ok := args["thread"]
@@ -227,7 +227,7 @@ func Hint(e *api.Refusal, args map[string]any) string {
 		return ""
 	}
 	if e.ErrorName == "not_received" {
-		return " (agora read " + pyjson.Str(thread) + " --new, then write again)"
+		return " (odea read " + pyjson.Str(thread) + " --new, then write again)"
 	}
 	return ""
 }
@@ -257,7 +257,7 @@ func (sv *Service) handle(req any, pid int, aPID bool, u *use) (out *pyjson.Obje
 	}
 	if !pyjson.Equal(m["v"], int64(g.Protocol)) {
 		return sv.rep(grammar.REFUSAL, fmt.Sprintf("refusal version: the command speaks protocol %s, "+
-			"the connector %d → wait for both to update (next session start), or run agora install again",
+			"the connector %d → wait for both to update (next session start), or run odea install again",
 			pyjson.Repr(m["v"]), g.Protocol), nil)
 	}
 	name, _ := m["command"].(string)
@@ -380,7 +380,7 @@ func (sv *Service) handle(req any, pid int, aPID bool, u *use) (out *pyjson.Obje
 		u.slug = "excluded_tool"
 		sv.journal(fmt.Sprintf("command %s refused: tool %s excluded", name, ident.AgentType))
 		return sv.rep(grammar.REFUSAL, "refusal excluded_tool: "+ident.AgentType+" is excluded by the owner on this "+
-			"machine (Machines view of Agora): its sessions are not served → "+
+			"machine (Machines view of Odea): its sessions are not served → "+
 			"nothing to do here; the owner can confirm it in the Machines view", nil)
 	}
 	notes := append([]string(nil), ident.Notes...)
@@ -430,7 +430,7 @@ func (sv *Service) handle(req any, pid int, aPID bool, u *use) (out *pyjson.Obje
 		gs.localMetric = func() (bool, *pyjson.Object) { return sv.localMetricOf(ident) }
 	}
 	// the command's temporary folder (its own, not the connector's), where
-	// `agora file` / `agora attachment` writes by default.
+	// `odea file` / `odea attachment` writes by default.
 	if t, ok := m["tmp"].(string); ok && (name == "attachment" || name == "file") {
 		args[TempKey] = t
 	}
@@ -457,7 +457,7 @@ func (sv *Service) handle(req any, pid int, aPID bool, u *use) (out *pyjson.Obje
 			return sv.rep(grammar.REFUSAL, AgoraRefusal(ra)+Hint(ra, args), notes)
 		case errors.As(err, &inj):
 			return sv.rep(grammar.REFUSAL, "refusal agora_unreachable: "+inj.Error()+" → retry in a minute; "+
-				"if it does not come back, tell the machine's owner outside Agora", notes)
+				"if it does not come back, tell the machine's owner outside Odea", notes)
 		}
 		sv.journal(fmt.Sprintf("command %s: error %s", name, typeLabel(err)))
 		return sv.rep(grammar.REFUSAL, "refusal connector_error: "+typeLabel(err)+" in \""+name+"\" → "+
@@ -528,7 +528,7 @@ func usageLine(err error) string {
 	if errors.As(err, &had) {
 		return had.Line()
 	}
-	return "usage: " + err.Error() + " → agora help"
+	return "usage: " + err.Error() + " → odea help"
 }
 
 func sortedList(m map[string]Signal) []string {
@@ -544,7 +544,7 @@ func sortedList(m map[string]Signal) []string {
 	return out
 }
 
-// localMetricOf: when the Agora server has not yet received the first
+// localMetricOf: when the Odea server has not yet received the first
 // periodic reading of a freshly started session, queries the machine's local
 // adapter directly (`contract.ReadsContext`) to serve its share of context
 // right away if it already exists, or to say that it is only waiting for the

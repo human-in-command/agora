@@ -57,18 +57,18 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 	uiSvc := app.NewUIService(uiRepo, clk, "test-gh16")
 
 	router := NewRouter(Dependencies{
-		Version:       "test-gh16",
-		Clock:         clk,
-		Logger:        slog.New(slog.NewJSONHandler(io.Discard, nil)),
-		DB:            pool,
-		Auth:          authSvc,
-		Enrollment:    enrSvc,
-		Machines:      machSvc,
-		Sessions:      sessSvc,
-		Messaging:     msgSvc,
-		Content:       contentSvc,
-		Orchestration: orchSvc,
-		Projects:      projSvc,
+		Version:          "test-gh16",
+		Clock:            clk,
+		Logger:           slog.New(slog.NewJSONHandler(io.Discard, nil)),
+		DB:               pool,
+		Auth:             authSvc,
+		Enrollment:       enrSvc,
+		Machines:         machSvc,
+		Sessions:         sessSvc,
+		Messaging:        msgSvc,
+		Content:          contentSvc,
+		Orchestration:    orchSvc,
+		Projects:         projSvc,
 		UI:               uiSvc,
 		PublicAgentNames: msgRepo,
 		EventBus:         bus,
@@ -126,7 +126,7 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 			t.Fatalf("seed ui_session %s: %v", login, err)
 		}
 		return uid, map[string]string{
-			"Cookie":            "agora_interface=" + rawTok,
+			"Cookie":            "odea_interface=" + rawTok,
 			"X-Agora-Interface": "1",
 		}
 	}

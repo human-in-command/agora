@@ -1,5 +1,5 @@
 /*
- * Agora v2 — interface, neighborhood-pure.js: who the Network view highlights when hovering a
+ * Odea v2 — interface, neighborhood-pure.js: who the Network view highlights when hovering a
  * node. Hovering a session or a human: them, their threads, and the other participants of
  * these threads (with the links of these threads). Hovering a thread: the thread and its
  * participants, its links only (unchanged). Thread nodes have an identifier `t:<id>`.

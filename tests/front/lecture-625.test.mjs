@@ -65,7 +65,7 @@ test('une page courte : les blocs du milieu s’allument à leur tour', () => {
 });
 
 test('l’en-tête dit l’auteur, la date et le nombre de blocs, une fois', () => {
-  assert.equal(T.readingMeta('Expert UX UI Agora', '10/10 à 11:45', 6), 'Expert UX UI Agora · 10/10 à 11:45 · 6 blocs');
+  assert.equal(T.readingMeta('Expert UX UI Odea', '10/10 à 11:45', 6), 'Expert UX UI Odea · 10/10 à 11:45 · 6 blocs');
   assert.equal(T.readingMeta('Clara', '11:45', 1), 'Clara · 11:45 · 1 bloc');
   assert.equal(T.readingMeta('', '', 0), '');
   assert.equal(T.readingMeta('Clara', '', 2), 'Clara · 2 blocs');

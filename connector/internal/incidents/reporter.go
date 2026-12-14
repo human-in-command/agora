@@ -35,7 +35,7 @@ const (
 	maxMsgRunes    = 500
 )
 
-// Incident describes a single connector or hook incident to report to Agora.
+// Incident describes a single connector or hook incident to report to Odea.
 type Incident struct {
 	Kind        string         `json:"kind"`
 	Severity    string         `json:"severity,omitempty"`
@@ -48,7 +48,7 @@ type Incident struct {
 	OccurredAt  string         `json:"occurred_at,omitempty"`
 }
 
-// Reporter sends best-effort incident reports to the Agora server.
+// Reporter sends best-effort incident reports to the Odea server.
 type Reporter struct {
 	URL     string
 	Token   string
@@ -186,7 +186,7 @@ func (r *Reporter) ReportSync(ctx context.Context, inc Incident) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Agora-Token", tok)
-	req.Header.Set("User-Agent", "agora-connecteur/1")
+	req.Header.Set("User-Agent", "odea-connector/1")
 
 	resp, err := r.httpClient().Do(req)
 	if err != nil {

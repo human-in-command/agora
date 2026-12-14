@@ -1052,7 +1052,7 @@ type pdfProbeResult struct {
 }
 
 func probePDFMetadata(ctx context.Context, rc io.Reader) pdfProbeResult {
-	tmpFile, err := os.CreateTemp("", "agora-pdf-*")
+	tmpFile, err := os.CreateTemp("", "odea-pdf-*")
 	if err != nil {
 		raw, _ := io.ReadAll(io.LimitReader(rc, 10<<20))
 		return pdfProbeResult{Pages: estimatePDFPages(raw)}
@@ -1129,7 +1129,7 @@ func probeVideoMetadata(ctx context.Context, rc io.Reader) (videoProbeResult, bo
 	if err != nil {
 		return videoProbeResult{}, false
 	}
-	tmpFile, err := os.CreateTemp("", "agora-vid-*")
+	tmpFile, err := os.CreateTemp("", "odea-vid-*")
 	if err != nil {
 		return videoProbeResult{}, false
 	}
@@ -1185,7 +1185,7 @@ func renderPDFThumbnail(ctx context.Context, rc io.Reader, maxSide, page int) (c
 			err: domain.NotFound("thumbnail_unavailable", "PDF thumbnail rendering is unavailable on this server.", "Download the PDF directly."),
 		}
 	}
-	tmpDir, err := os.MkdirTemp("", "agora-pdf-thumb-*")
+	tmpDir, err := os.MkdirTemp("", "odea-pdf-thumb-*")
 	if err != nil {
 		return cachedThumbnail{}, fmt.Errorf("create temp dir for pdf thumbnail: %w", err)
 	}
@@ -1241,7 +1241,7 @@ func renderVideoThumbnail(ctx context.Context, rc io.Reader, maxSide int) (cache
 			err: domain.NotFound("thumbnail_unavailable", "Video thumbnail rendering is unavailable on this server.", "Download the video directly."),
 		}
 	}
-	tmpDir, err := os.MkdirTemp("", "agora-vid-thumb-*")
+	tmpDir, err := os.MkdirTemp("", "odea-vid-thumb-*")
 	if err != nil {
 		return cachedThumbnail{}, fmt.Errorf("create temp dir for video thumbnail: %w", err)
 	}
@@ -1658,7 +1658,7 @@ func (rt *Router) handleCreateDeck(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
 			apiv3.CodeInvalidChoices,
 			"Choices belong to each panel, no longer to the whole deck.",
-			fmt.Sprintf("Update the connector, then put the choices on the panels: agora doc add %d <n> --file a.png --choices \"Keep|Redo*\".", threadID),
+			fmt.Sprintf("Update the connector, then put the choices on the panels: odea doc add %d <n> --file a.png --choices \"Keep|Redo*\".", threadID),
 			apiv3.FieldProblem{Name: "choices", Problem: "set them on each panel"},
 		))
 		return
@@ -4976,7 +4976,7 @@ func buildFeedbackSummaries(deck domain.Deck, blocks []domain.Block, remarks []d
 						}
 					}
 				}
-				detailLines = append(detailLines, fmt.Sprintf("  - On %s (`agora block read %d %d`): %s", target, deck.ThreadID, *rm.BlockID, txt))
+				detailLines = append(detailLines, fmt.Sprintf("  - On %s (`odea block read %d %d`): %s", target, deck.ThreadID, *rm.BlockID, txt))
 			} else {
 				detailLines = append(detailLines, fmt.Sprintf("  - Global: %s", txt))
 			}
@@ -5093,7 +5093,7 @@ func buildDeckReviewExitMessage(threadID int64, deck domain.Deck, whoName string
 	if shortSummary != "" {
 		head += fmt.Sprintf(" (%s)", shortSummary)
 	}
-	head += fmt.Sprintf(" — agora deck read %d %d", threadID, deck.ID)
+	head += fmt.Sprintf(" — odea deck read %d %d", threadID, deck.ID)
 	content := head
 	if detail != "" {
 		content = head + "\n" + detail
@@ -5257,7 +5257,7 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 		if shortSummary != "" {
 			head += fmt.Sprintf(" (%s)", shortSummary)
 		}
-		head += fmt.Sprintf(" — agora deck read %d %d", threadID, deckID)
+		head += fmt.Sprintf(" — odea deck read %d %d", threadID, deckID)
 		content := head
 		if detail != "" {
 			content = head + "\n" + detail

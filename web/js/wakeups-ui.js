@@ -1,5 +1,5 @@
 /*
- * Agora v2 — the user's interface, wakeups-ui.js: the "New wake-up" panel of the thread
+ * Odea v2 — the user's interface, wakeups-ui.js: the "New wake-up" panel of the thread
  * sheet (redesigned following the owner's choice: easily create a wake-up with sliders,
  * intuitive things, in 2-3 clicks, add a bit of text and done).
  *

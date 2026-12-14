@@ -38,7 +38,7 @@ const (
 
 	// DeadSessionInactiveAfter is the silence threshold beyond which an
 	// unblocked session without declared wakeup capability is treated as dead
-	// and eligible for Agora-only closure.
+	// and eligible for Odea-only closure.
 	DeadSessionInactiveAfter = 15 * time.Minute
 )
 
@@ -492,10 +492,10 @@ func ParseLevel(raw string) (int, *Refusal) {
 }
 
 // CheckLevelWithoutExplicitChoice refuses a launch or handoff that names a
-// level together with an explicit model. The level only steers Agora's
+// level together with an explicit model. The level only steers Odea's
 // arbitration, which an explicit model bypasses: accepting both would run the
 // named model while the caller believes it got the requested tier. A tool may
-// come with a level: Agora then picks the model among those of that tool. A
+// come with a level: Odea then picks the model among those of that tool. A
 // model that is the tool's own pick ("auto", "default") is no explicit model.
 func CheckLevelWithoutExplicitChoice(level, tool, model string) *Refusal {
 	if strings.TrimSpace(level) == "" {
@@ -504,8 +504,8 @@ func CheckLevelWithoutExplicitChoice(level, tool, model string) *Refusal {
 	if !IsToolOwnPick(model) {
 		return InvalidInput(
 			apiv3.CodeInvalidField,
-			"--level only applies when Agora picks the model: with an explicit --model, that model runs and the level is ignored.",
-			"Drop --model to let Agora pick a model of that level, or drop --level to run the named model.",
+			"--level only applies when Odea picks the model: with an explicit --model, that model runs and the level is ignored.",
+			"Drop --model to let Odea pick a model of that level, or drop --level to run the named model.",
 			apiv3.FieldProblem{Name: "level", Problem: "not allowed with an explicit model"},
 		)
 	}
@@ -526,7 +526,7 @@ func OneLine(text string, max int) string {
 
 // CheckSpawnChoice is the pre-flight of a spawn asked by an agent (a 409, nothing starts): it
 // must say the level it wants, or why it imposes a tool, a model or an effort. A human
-// launching from the interface, a liaison and any session Agora opens itself are never asked.
+// launching from the interface, a liaison and any session Odea opens itself are never asked.
 // `--approved-by` (max level) answers the second question.
 func CheckSpawnChoice(actor Actor, liaison bool, level, tool, model, effort, because string, approvedBy int64) *Refusal {
 	if actor.Kind != ActorSession || liaison {
@@ -540,7 +540,7 @@ func CheckSpawnChoice(actor Actor, liaison bool, level, tool, model, effort, bec
 		}
 		return Conflict(
 			apiv3.CodeChoiceReasonRequired,
-			"You impose a tool, a model or an effort. Did your human explicitly ask for it? If not, give only a level: Agora chooses.",
+			"You impose a tool, a model or an effort. Did your human explicitly ask for it? If not, give only a level: Odea chooses.",
 			"Run the spawn again with --because \"<one sentence, or the number of the message>\" if they asked, or drop --tool / --model / --effort and give --level <level>.",
 		)
 	}
@@ -625,7 +625,7 @@ func CheckLevelPermission(actor Actor, rank int, approval *LaunchApproval, now t
 	if approval == nil {
 		return PreFlightRequired(
 			CodeHumanApprovalRequired,
-			"The 'max' level is reserved for an explicit request from the human: Agora never picks it on an agent's initiative.",
+			"The 'max' level is reserved for an explicit request from the human: Odea never picks it on an agent's initiative.",
 			"Launch again with --approved-by <id of the message where the human asks for max>, or choose another level (basic, standard, advanced, or expert).",
 		)
 	}
@@ -643,42 +643,42 @@ func CheckMaxLevelApproval(actor Actor, a LaunchApproval, now time.Time) *Refusa
 		return NotFound(
 			CodeApprovalNotFound,
 			fmt.Sprintf("Approval message %d was not found in a thread you participate in.", a.MessageID),
-			"Cite the id of the human's message in one of your threads (agora read <thread>).",
+			"Cite the id of the human's message in one of your threads (odea read <thread>).",
 		)
 	}
 	if !a.AuthorIsHuman || a.AuthoredBySession || a.Kind == MessageKindSystem {
 		return Forbidden(
 			CodeApprovalNotHuman,
 			fmt.Sprintf("Message %d was written by an agent: only the human can approve the 'max' level.", a.MessageID),
-			"Cite the message where the human asks for max, or ask the human (agora ask).",
+			"Cite the message where the human asks for max, or ask the human (odea ask).",
 		)
 	}
 	if a.AuthorUserID <= 0 || a.AuthorUserID != actor.UserID {
 		return Forbidden(
 			CodeApprovalNotOwner,
 			fmt.Sprintf("Message %d was written by a human who does not own your session.", a.MessageID),
-			"Cite a message from your own human, or ask them (agora ask).",
+			"Cite a message from your own human, or ask them (odea ask).",
 		)
 	}
 	if a.Deleted || a.Withdrawn {
 		return Conflict(
 			CodeApprovalWithdrawn,
 			fmt.Sprintf("Message %d was deleted or withdrawn: it no longer approves anything.", a.MessageID),
-			"Ask the human again (agora ask) and cite their new message.",
+			"Ask the human again (odea ask) and cite their new message.",
 		)
 	}
 	if !a.LauncherJoinedBefore {
 		return Conflict(
 			CodeApprovalBeforeJoining,
 			fmt.Sprintf("Message %d was written before you joined its thread: it was not addressed to you.", a.MessageID),
-			"Ask the human in a thread you are in (agora ask) and cite their new message.",
+			"Ask the human in a thread you are in (odea ask) and cite their new message.",
 		)
 	}
 	if now.Sub(a.CreatedAt) > MaxLevelApprovalWindow {
 		return Conflict(
 			CodeApprovalExpired,
 			fmt.Sprintf("Message %d is older than %s: the approval has expired.", a.MessageID, MaxLevelApprovalWindow),
-			"Ask the human again (agora ask) and cite their new message.",
+			"Ask the human again (odea ask) and cite their new message.",
 		)
 	}
 	if a.AlreadyUsed {
@@ -693,7 +693,7 @@ func ApprovalAlreadyUsed(messageID int64) *Refusal {
 	return Conflict(
 		CodeApprovalAlreadyUsed,
 		fmt.Sprintf("Message %d already approved a max launch: one approval serves once.", messageID),
-		"Ask the human again (agora ask) and cite their new message.",
+		"Ask the human again (odea ask) and cite their new message.",
 	)
 }
 
@@ -795,7 +795,7 @@ func LevelOfRank(rank int) int {
 	return 0
 }
 
-// ResolveSessionLevel returns the canonical Agora cognitive tier slug
+// ResolveSessionLevel returns the canonical Odea cognitive tier slug
 // ("basic", "standard", "advanced", "expert", "max") for a session's tool,
 // concrete model ID, and optional reasoning effort, honoring per-user level
 // overrides first and falling back to the grid. Returns "" when
@@ -844,7 +844,7 @@ func sessionModel(normTool, modelID, effort string, overrides []UserLevelOverrid
 	return line.Rank, line.UpToRank, false
 }
 
-// NormalizeToolAlias maps common CLI tool aliases to their canonical Agora tool name.
+// NormalizeToolAlias maps common CLI tool aliases to their canonical Odea tool name.
 func NormalizeToolAlias(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
@@ -1502,14 +1502,14 @@ func FormatSpawnSessionName(role string, actionID int64) string {
 	}
 	if actionID <= 0 {
 		if slug != "" {
-			return "agora-" + slug
+			return "odea-" + slug
 		}
-		return "agora"
+		return "odea"
 	}
 	if slug != "" {
-		return fmt.Sprintf("agora-%d-%s", actionID, slug)
+		return fmt.Sprintf("odea-%d-%s", actionID, slug)
 	}
-	return fmt.Sprintf("agora-%d", actionID)
+	return fmt.Sprintf("odea-%d", actionID)
 }
 
 // FormatSpawnInstruction wraps a spawn brief with requester and origin thread
@@ -1517,7 +1517,7 @@ func FormatSpawnSessionName(role string, actionID int64) string {
 func FormatSpawnInstruction(threadID int64, subject, requester, brief string, briefMsgID int64) string {
 	req := strings.TrimSpace(requester)
 	if req == "" {
-		req = "Agora"
+		req = "Odea"
 	}
 	b := strings.TrimSpace(brief)
 	subj := strings.TrimSpace(subject)
@@ -1528,7 +1528,7 @@ func FormatSpawnInstruction(threadID int64, subject, requester, brief string, br
 		return fmt.Sprintf("Spawned by %s, without a brief or source thread.", req)
 	}
 	if b == "" {
-		return fmt.Sprintf("Spawned by %s from thread %d %q, without a brief: read the thread (`agora read %d`) and follow its instructions.", req, threadID, subj, threadID)
+		return fmt.Sprintf("Spawned by %s from thread %d %q, without a brief: read the thread (`odea read %d`) and follow its instructions.", req, threadID, subj, threadID)
 	}
 	ref := ""
 	if briefMsgID > 0 {
@@ -1645,7 +1645,7 @@ func absInt(v int) int {
 }
 
 // SessionTerminationState captures durable session fields required to decide
-// whether termination dispatches a host process kill or closes in Agora only.
+// whether termination dispatches a host process kill or closes in Odea only.
 type SessionTerminationState struct {
 	DeliveryBlocked string
 	LastSeenAt      time.Time
@@ -1723,7 +1723,7 @@ func ResolveActiveLineageSession(originSessionID int64, members []SessionLineage
 }
 
 // IsSessionProcessDead reports whether a session's underlying process is dead
-// or non-wakeable and should be closed in Agora only (agora_seul mode).
+// or non-wakeable and should be closed in Odea only (agora_seul mode).
 // A delivery-blocked session is unreachable rather than dead. A declared wake-up
 // does not count: the declaration stays in the database after the connector
 // stopped serving the session, while serving it keeps lastSeen recent.

@@ -1,6 +1,6 @@
 package machine
 
-// Spawn a process outside the connector's control group. The `agora.service`
+// Spawn a process outside the connector's control group. The `odea.service`
 // user unit has `KillMode=control-group`: everything it spawns dies at its
 // restart — measured down to the `claude daemon run` daemon, which hosts the
 // `claude --bg` sessions. On Linux with user systemd, the command goes into
@@ -8,7 +8,7 @@ package machine
 // direct child of the caller (systemd-run replaces itself there with the
 // command: same PID, same outputs, same environment), but its group is no
 // longer the service's. No CPU weight set: the scope falls into `app.slice`,
-// at the default weight, like `agora.service`. Elsewhere (macOS, Windows,
+// at the default weight, like `odea.service`. Elsewhere (macOS, Windows,
 // Linux without user systemd): the command as is, as before —
 // outofservice_linux.go, outofservice_other.go.
 
@@ -42,7 +42,7 @@ func UnitName(s string) string {
 		n = n[:200]
 	}
 	if n == "" {
-		n = "agora"
+		n = "odea"
 	}
 	return n
 }

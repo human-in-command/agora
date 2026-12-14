@@ -13,7 +13,7 @@ func TestReadNamesMessageFiles(t *testing.T) {
 		"files", []any{pyjson.O("id", int64(7), "name", "plan.txt", "archived", false),
 			pyjson.O("id", int64(8), "name", "old.txt", "archived", true)}))
 	lines := strings.Split(got, "\n")
-	if len(lines) != 2 || lines[1] != "File #7: plan.txt — to read it: agora file 230 7" {
+	if len(lines) != 2 || lines[1] != "File #7: plan.txt — to read it: odea file 230 7" {
 		t.Errorf("%q", got)
 	}
 }

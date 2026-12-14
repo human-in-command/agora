@@ -11,7 +11,7 @@ import (
 	"agora/connector/internal/machine"
 )
 
-// ModeOf: ZCode's permission mode for the one Agora asks for (`bypassPermissions`
+// ModeOf: ZCode's permission mode for the one Odea asks for (`bypassPermissions`
 // and unknown: yolo, a deliberate decision).
 func ModeOf(permission string) string {
 	for _, m := range zcodeModes {

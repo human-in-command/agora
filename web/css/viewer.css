@@ -78,7 +78,7 @@ html.video-open, html.video-open body { overflow: hidden; overscroll-behavior: n
    beside. The scene has its own background, one tone under that of the
    application, and the fitted image keeps a margin (viewer-pure.js,
    `marges`) and a one screen pixel edge at any zoom (--visio-z, set by the
-   JS): an Agora screenshot is no longer confused with Agora. */
+   JS): an Odea screenshot is no longer confused with Odea. */
 .video-col { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: flex;
   flex-direction: column; }
 .video-col .video-scene { flex: 1 1 0; min-height: 0;
@@ -179,7 +179,7 @@ html.video-open, html.video-open body { overflow: hidden; overscroll-behavior: n
 .video-rem-help kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line);
   border-radius: 4px; padding: 0 4px; }
 .video-rem-n { flex: none; font-family: var(--mono); font-size: 11px; color: var(--muted); }
-/* "Send" at the end of the remark — Agora's send button (btn primary, line
+/* "Send" at the end of the remark — Odea's send button (btn primary, line
    icon + label); empty, it stays off (`.btn:disabled`). */
 .video-rem-e { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   flex: none; min-height: 34px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
