@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 const staticPath = (rel) => fileURLToPath(new URL(`../../web/${rel}`, import.meta.url));
 const forYouSrc = fs.readFileSync(staticPath('js/for-you.js'), 'utf8');
-const cssSrc = ['css/for-you.css', 'agora.css']
+const cssSrc = ['css/for-you.css', 'css/palette-editorial.css', 'agora.css']
   .map((rel) => fs.readFileSync(staticPath(rel), 'utf8')).join('\n');
 
 test('for-you.js: a single choice turns the option key into a check, and back into its letter', () => {
