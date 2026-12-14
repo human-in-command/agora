@@ -8360,8 +8360,13 @@ code mark.trv-pas, td mark.trv-pas, th mark.trv-pas { padding: 0; }
   box-shadow: 0 1px 2px rgba(var(--shadow-rgb),.25);
 }
 .thread-item:hover { background: var(--panel); border-color: rgba(var(--accent-rgb),.4); border-left-color: rgba(var(--accent-rgb),.4); }
-.thread-item.sel { background: var(--panel-2); border-color: rgba(var(--accent-rgb),.55); border-left-color: var(--accent);
-  box-shadow: 0 0 0 1px rgba(var(--accent-rgb),.25), 0 8px 24px -14px rgba(var(--accent-rgb),.7); }
+.thread-item.sel {
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), .18), rgba(var(--accent-rgb), .04) 55%, transparent), var(--panel-2);
+  border-color: rgba(var(--accent-rgb), .65);
+  border-left-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent), 0 0 0 1px rgba(var(--accent-rgb), .25), 0 8px 24px -14px rgba(var(--accent-rgb), .7);
+}
+.thread-item.sel .tsubj { color: var(--text-strong); }
 .thread-item .tgoal { margin-top: 4px; }
 .thread-item .tmeta { margin-top: 6px; }
 .fsec { margin: 22px 0 8px; }
