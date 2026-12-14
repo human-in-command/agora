@@ -255,19 +255,16 @@ func TestWave1Lot1A_ZDRLaunchHandoffDepositMetrics(t *testing.T) {
 	`, privRepoID, pubRepoID, h.machineID); err != nil {
 		t.Fatalf("insert repository presences: %v", err)
 	}
+	// Mark the existing anthropic account (auto-created by PUT /connector/installations) as ZDR via the owner marks endpoint.
 	if err := h.pool.QueryRow(ctx, `
-		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key)
-		VALUES ($1, 'anthropic', 'Anthropic ZDR', 'subscription', 'anthropic-zdr-test')
-		RETURNING id
+		SELECT id FROM tool_accounts WHERE owner_user_id = $1 AND provider = 'anthropic' ORDER BY id ASC LIMIT 1
 	`, h.ownerUserID).Scan(&anthAccID); err != nil {
-		t.Fatalf("insert anthropic tool account: %v", err)
+		t.Fatalf("lookup anthropic tool account: %v", err)
 	}
-	if _, err := h.pool.Exec(ctx, `
-		INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_by)
-		VALUES ($1, 'zdr', 'confirmed', 'owner')
-	`, anthAccID); err != nil {
-		t.Fatalf("insert anthropic zdr mark: %v", err)
-	}
+	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/ui/tool-accounts/%d/marks", anthAccID), map[string]any{
+		"zdr": "yes",
+	}, h.opHeaders)
+	assertHTTPCode(t, resp, raw, http.StatusOK, "")
 
 	// Launch codex (unmarked) on private-app (client_zdr=true) -> 409 client_zdr_required.
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, "/api/v3/ui/sessions/launch", map[string]any{

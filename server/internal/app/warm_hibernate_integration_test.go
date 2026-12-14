@@ -368,7 +368,21 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 		t.Fatalf("unsuspend tool account: %v", err)
 	}
 
-	// (ii) ZDR refusal at wake time: non-ZDR tool (codex) on a ZDR-confirmed repo.
+	// (ii) ZDR refusal at wake time: unmarked tool (codex) on a client_zdr=TRUE project.
+	var privRepoID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO repositories (owner_user_id, canonical_key, display_name, client_zdr, no_supervised)
+		VALUES ($1, 'private-app', 'private-app', TRUE, FALSE)
+		RETURNING id
+	`, ownerID).Scan(&privRepoID); err != nil {
+		t.Fatalf("seed client_zdr repository: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO repository_presences (repository_id, machine_id, path, updated_by)
+		VALUES ($1, $2, '/work/private-app', 'hib_op')
+	`, privRepoID, machineID); err != nil {
+		t.Fatalf("seed client_zdr repository presence: %v", err)
+	}
 	var codexAccID, codexInstID, codexAgentID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key)
