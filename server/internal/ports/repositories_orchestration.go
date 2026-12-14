@@ -12,6 +12,7 @@ import (
 // session handoffs.
 type OrchestrationRepository interface {
 	ConnectorBatchRepository
+	ConnectorDeliveryParityRepository
 	CompactionLifecycleRepository
 	HandoffRepository
 	InstallationAccountsRepository
@@ -22,6 +23,7 @@ type OrchestrationRepository interface {
 	PermissionWaitRepository
 	PermissionRequestLifecycleRepository
 	ProjectMarksRepository
+	SecretReceiptRepository
 	ThreadZDRRepository
 	WarmHibernateHandoffRepository
 

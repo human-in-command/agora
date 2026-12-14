@@ -11,6 +11,7 @@ import (
 // Compile-time checks for newly embedded aggregate sub-ports on httpapi test stubs.
 var (
 	_ ports.ConnectorBatchRepository             = (*handoffHTTPStubOrchRepo)(nil)
+	_ ports.ConnectorDeliveryParityRepository    = (*handoffHTTPStubOrchRepo)(nil)
 	_ ports.CompactionLifecycleRepository        = (*handoffHTTPStubOrchRepo)(nil)
 	_ ports.LevelsPanelRepository                = (*handoffHTTPStubOrchRepo)(nil)
 	_ ports.PermissionWaitRepository             = (*handoffHTTPStubOrchRepo)(nil)
@@ -27,13 +28,16 @@ var (
 	_ ports.OrchestrationLevelRepository         = (*handoffHTTPStubOrchRepo)(nil)
 	_ ports.InstallationAccountsRepository       = (*handoffHTTPStubOrchRepo)(nil)
 	_ ports.ProjectMarksRepository               = (*handoffHTTPStubOrchRepo)(nil)
+	_ ports.SecretReceiptRepository              = (*handoffHTTPStubOrchRepo)(nil)
 	_ ports.HandoffRepository                    = (*f1StubOrchRepo)(nil)
+	_ ports.ConnectorDeliveryParityRepository    = (*f1StubOrchRepo)(nil)
 	_ ports.WarmHibernateHandoffRepository       = (*f1StubOrchRepo)(nil)
 	_ ports.OrchestrationAuthzRepository         = (*f1StubOrchRepo)(nil)
 	_ ports.LaunchApprovalRepository             = (*f1StubOrchRepo)(nil)
 	_ ports.OrchestrationLevelRepository         = (*f1StubOrchRepo)(nil)
 	_ ports.InstallationAccountsRepository       = (*f1StubOrchRepo)(nil)
 	_ ports.ProjectMarksRepository               = (*f1StubOrchRepo)(nil)
+	_ ports.SecretReceiptRepository              = (*f1StubOrchRepo)(nil)
 )
 
 // --- *handoffHTTPStubOrchRepo ---
@@ -260,6 +264,26 @@ func (r *handoffHTTPStubOrchRepo) LoadSessionProjectInput(context.Context, int64
 	return domain.SessionProjectInput{}, nil
 }
 
+func (r *handoffHTTPStubOrchRepo) UpdateDeliveryBlockageOnly(context.Context, int64, string, time.Time) error {
+	return nil
+}
+
+func (r *handoffHTTPStubOrchRepo) GetMaxDeliveryIDs(context.Context) (int64, int64, error) {
+	return 0, 0, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) GetSessionSuccessorID(context.Context, int64) (*int64, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) HasOtherDeliveryClaimSince(context.Context, int64, time.Time, []int64) (bool, error) {
+	return false, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) MarkSecretsReceivedUpTo(context.Context, int64, int64, time.Time) ([]int64, error) {
+	return nil, nil
+}
+
 // --- *f1StubOrchRepo ---
 
 func (r *f1StubOrchRepo) GetConnectorSessionGuards(context.Context, []int64) (map[int64]ports.ConnectorSessionGuard, error) {
@@ -482,6 +506,26 @@ func (r *f1StubOrchRepo) LoadMarkedProjects(context.Context, int64) (*domain.Pro
 
 func (r *f1StubOrchRepo) LoadSessionProjectInput(context.Context, int64) (domain.SessionProjectInput, error) {
 	return domain.SessionProjectInput{}, nil
+}
+
+func (r *f1StubOrchRepo) UpdateDeliveryBlockageOnly(context.Context, int64, string, time.Time) error {
+	return nil
+}
+
+func (r *f1StubOrchRepo) GetMaxDeliveryIDs(context.Context) (int64, int64, error) {
+	return 0, 0, nil
+}
+
+func (r *f1StubOrchRepo) GetSessionSuccessorID(context.Context, int64) (*int64, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) HasOtherDeliveryClaimSince(context.Context, int64, time.Time, []int64) (bool, error) {
+	return false, nil
+}
+
+func (r *f1StubOrchRepo) MarkSecretsReceivedUpTo(context.Context, int64, int64, time.Time) ([]int64, error) {
+	return nil, nil
 }
 
 // --- *f1StubSessionRepo ---
