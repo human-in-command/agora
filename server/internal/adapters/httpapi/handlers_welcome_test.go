@@ -182,31 +182,13 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 		t.Fatalf("lookup team: %v", err)
 	}
 
-	// Four distinct padded gaps (290 chars per field, under the 300-rune field max)
-	// add ~2,350 chars so the full sheet exceeds WelcomeSheetMax=8000 at every bound
-	// above 0 (forcing bound=0 compaction), while the short sheet (which omits the
-	// main command block, repo summary, and finishing footer) stays under 8000.
-	padGap := func(prefix string) string {
-		return (prefix + strings.Repeat(" extra welcome sheet budget padding text", 8))[:290]
-	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO installations (machine_id, tool, capabilities)
 		VALUES ($1, 'claude-code', $2::jsonb)
-	`, machineID, fmt.Sprintf(`{
-		"gaps": [
-			{"instruction":"Tool says commit","reading":"Follow Agora brief","when":"always"},
-			{"instruction":%q,"reading":%q,"when":"always"},
-			{"instruction":%q,"reading":%q,"when":"always"},
-			{"instruction":%q,"reading":%q,"when":"always"},
-			{"instruction":%q,"reading":%q,"when":"always"}
-		],
+	`, machineID, `{
+		"gaps": [{"instruction":"Tool says commit","reading":"Follow Agora brief","when":"always"}],
 		"stale": [{"kind":"skill","path":"/home/dev/.claude/skills/old-agora.md","reasons":["old CLI"]}]
-	}`,
-		padGap("gap-1-instr"), padGap("gap-1-read"),
-		padGap("gap-2-instr"), padGap("gap-2-read"),
-		padGap("gap-3-instr"), padGap("gap-3-read"),
-		padGap("gap-4-instr"), padGap("gap-4-read"),
-	)); err != nil {
+	}`); err != nil {
 		t.Fatalf("insert installation: %v", err)
 	}
 
@@ -319,9 +301,17 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 		t.Errorf("Content-Type = %q, want text/plain", ct)
 	}
 	textBody := string(textBodyBytes)
-	// When all non-tightenable blocks are present simultaneously, progressive tightening compacts lists to bound=0.
-	if !strings.Contains(textBody, `Open threads: +1 more: agora threads`) {
-		t.Errorf("expected progressive tightening of threads list when exceeding 8000 chars\nfull text:\n%s", textBody)
+	// Even with all blocks present simultaneously, the full sheet renders threads and unread in full without budget truncation.
+	if strings.Contains(textBody, `Open threads: +1 more: agora threads`) {
+		t.Errorf("full welcome sheet must not truncate threads list\nfull text:\n%s", textBody)
+	}
+	for _, want := range []string{
+		fmt.Sprintf(`Fresh threads (1): #%d "Integration thread" — mandate: you (floating) [goal: Deliver welcome parity]`, threadID),
+		fmt.Sprintf(`To read: 1 message in #%d "Integration thread"`, threadID),
+	} {
+		if !strings.Contains(textBody, want) {
+			t.Errorf("full welcome sheet missing %q\nfull text:\n%s", want, textBody)
+		}
 	}
 	for _, want := range []string{
 		`Agora — you are claude@devbox (Claude Code, repository demo-repo), session "` + sess1Code + `" · Backend`,
