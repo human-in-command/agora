@@ -1,0 +1,144 @@
+/* ===== Documents view, all threads =====
+   A centred column, full width on the phone. At the top: the five chips with
+   their count, the filter bar (css/filter-bar.css), then the number of
+   documents and their grouping. Below, groups (thread, day or author): a group line
+   (box, title, thread state, count, File all) and lines (box, cyan pill if
+   new, icon, title, sign, meta, ✓ File). The batch bar sticks to the top as
+   soon as a box is ticked; the "6 filed — Undo" banner floats at the
+   bottom. Theme tokens only. */
+.docs-all { width: 100%; max-width: 1340px; margin-inline: auto; }
+.docs-all-h { margin: 6px 2px 14px; }
+.docs-views { margin-bottom: 14px; }
+.docs-views .fb-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.docs-views .fb-seg::-webkit-scrollbar { display: none; }
+.docs-views .fb-chip { flex: none; }
+.docs-sort { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0 14px; }
+.docs-sort[hidden] { display: none; }
+.docs-sort-n { font: 500 13px var(--sans); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.docs-batch { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 0 12px; padding: 8px 10px; border: 1px solid rgba(var(--accent-rgb),.5); border-radius: 12px;
+  background: var(--panel-2); box-shadow: 0 10px 24px -14px rgba(var(--shadow-rgb),.7); }
+.docs-batch[hidden] { display: none; }
+.docs-batch .chip { min-height: 32px; padding: 0 12px; }
+.docs-batch-n { font-family: var(--mono); font-size: 12px; color: var(--text); margin-right: 6px; }
+.docs-batch-file { color: var(--text); border-color: var(--accent-2); }
+.docs-batch .chip.danger, .docs-confirm .chip.danger { color: var(--bad); border-color: rgba(var(--bad-rgb),.45); }
+/* `.confirm`: what suspends the view's poll (busy, app.js); here without
+   the dotted edge of confirmations in a form. */
+.docs-confirm.confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0;
+  border: 0; font-size: 13px; color: var(--text); }
+
+.docs-g { margin: 0 0 18px; }
+.docs-g-h { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 2px 6px 7px;
+  border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.docs-g-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13.5px; font-weight: 600; color: var(--text); text-decoration: none; }
+a.docs-g-t:hover { color: var(--accent-2); }
+.docs-g-s { flex: none; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.docs-g-s.ferme { color: var(--muted); }
+.docs-g-n { flex: none; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.docs-g-n::before { content: '· '; }
+.docs-g-file { margin-left: auto; flex: none; min-height: 28px; font-size: 11.5px; }
+.docs-g-file:hover { color: var(--text); border-color: var(--accent-2); }
+
+.docs-r { position: relative; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 2px;
+  border: 1px solid transparent; border-radius: 10px; transition: transform .12s ease-out, background .12s; }
+.docs-r:hover { background: var(--panel-2); }
+.docs-r.curseur { border-color: rgba(var(--accent-rgb),.6); background: var(--panel-2); }
+.docs-r.coche { background: rgba(var(--accent-rgb),.10); }
+.docs-r.swipe { background: rgba(var(--accent-2-rgb),.16); }
+.docs-r-cc { flex: none; display: grid; place-items: center; width: 28px; height: 34px; cursor: pointer; }
+.docs-r-cc input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.docs-r-pt { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.docs-r.neuf .docs-r-pt { background: var(--accent-2); box-shadow: 0 0 8px rgba(var(--accent-2-rgb),.7); }
+.docs-r-link { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 5px 0;
+  color: inherit; text-decoration: none; }
+.docs-r-link:focus-visible { outline: none; }
+.docs-r:has(.docs-r-link:focus-visible) { border-color: var(--accent); }
+.docs-r .doc-l-ic { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px;
+  background: rgba(var(--accent-2-rgb), .12); color: var(--accent-2); }
+.docs-r .doc-l-ic.lire { background: rgba(var(--accent-rgb), .12); color: var(--accent); }
+.docs-r-n { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.docs-r-t { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.docs-r-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 13px; font-weight: 400; color: var(--muted); line-height: 1.35; }
+.docs-r.neuf .docs-r-title { font-weight: 600; color: var(--text-strong); }
+.docs-r-m { font-family: var(--mono); font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.docs-r-nv { color: var(--live); }
+.doc-sign.neuf,
+:root[data-palette="editorial"] .doc-sign.neuf {
+  border-radius: 999px;
+  border: 1px solid var(--new-pill-border);
+  background: var(--new-pill-bg);
+  color: var(--new-pill-fg);
+  box-shadow: var(--new-pill-shadow);
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  padding: 2px 8.5px;
+  line-height: 1.25;
+}
+.doc-sign.ouvert { border-color: var(--line); color: var(--faint); }
+.doc-sign.note { border-color: var(--line); color: var(--faint); border-style: dashed; }
+.doc-sign.range, .doc-sign.archive { border-color: var(--line); color: var(--faint); }
+.docs-r-file { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 11px 0 9px;
+  border: 1px solid var(--line); border-radius: 15px; background: none; color: var(--muted);
+  font-family: var(--mono); font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.docs-r-file svg { width: 13px; height: 13px; color: var(--accent-2); }
+.docs-r-file svg path { stroke-width: 1.8; }
+.docs-r-file:hover, .docs-r-file:focus-visible { color: var(--text); border-color: var(--accent-2);
+  background: rgba(var(--accent-2-rgb),.10); outline: none; }
+.docs-r-file-empty { flex: none; width: 0; }
+.docs-all-empty { margin: 22px 2px; font-size: 14.5px; color: var(--muted); }
+.docs-all-err { margin: 8px 2px; font-size: 14.5px; color: var(--bad); }
+
+.docs-toast { position: fixed; left: 50%; bottom: 24px; z-index: 40; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); padding: 10px 12px 10px 16px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); color: var(--text);
+  font-size: 13.5px; box-shadow: 0 14px 34px -12px rgba(var(--shadow-rgb),.8); }
+.docs-toast[hidden] { display: none; }
+.docs-toast.erreur { border-color: rgba(var(--bad-rgb),.5); }
+.docs-toast-undo { min-height: 32px; padding: 0 12px; border: 1px solid var(--accent); border-radius: 16px;
+  background: none; color: var(--accent); font-family: var(--mono); font-size: 12px; cursor: pointer; }
+.docs-toast-undo:hover { background: rgba(var(--accent-rgb),.14); }
+.docs-badge { background: var(--accent-2); }
+
+/* On desktop, the ✓ File does not shout: it shows in full on hovering the
+   line, on the cursor's line and with the keyboard; it stays clickable. */
+@media (hover: hover) and (min-width: 900px) {
+  .docs-r .docs-r-file { opacity: .45; }
+  .docs-r:hover .docs-r-file, .docs-r.curseur .docs-r-file, .docs-r-file:focus-visible { opacity: 1; }
+}
+/* On the phone: full width; the group line goes
+   to the next line under its title; the meta wraps, the ✓ alone, and the
+   banner above the bottom tab bar. */
+@media (max-width: 899px) {
+  .docs-all { max-width: none; }
+  .docs-g-h { flex-wrap: wrap; row-gap: 2px; }
+  .docs-g-t { flex: 1 1 calc(100% - 40px); white-space: normal; }
+  .docs-g-s { margin-left: 36px; }
+  .docs-r { touch-action: pan-y; }
+  .docs-r-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .docs-r-t { flex-wrap: wrap; row-gap: 3px; }
+  .docs-r-m { white-space: normal; }
+  .docs-r-file { justify-content: center; padding: 0; width: 38px; min-height: 38px; }
+  .docs-r-file-l { display: none; }
+  .docs-r-file svg { width: 16px; height: 16px; }
+  .docs-g-file { font-size: 11px; padding: 0 8px; }
+  .docs-toast { bottom: 96px; }
+}
+
+.docs-r-prog {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 4px;
+  font-size: 11.5px; color: var(--muted);
+}
+.docs-r-prog-track {
+  width: 84px; height: 5px; border-radius: 999px; overflow: hidden;
+  background: var(--panel-2); border: 1px solid var(--line); display: inline-block;
+}
+.docs-r-prog-fill { display: block; height: 100%; background: var(--live); border-radius: 999px; }
+.docs-r-prog-label { white-space: nowrap; }

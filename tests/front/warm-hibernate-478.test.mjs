@@ -228,7 +228,8 @@ test('service worker, UI controllers, and CSS tokens wire warm hibernation clean
   assert.match(ppl, /lm hibernated/);
 
   const css = readFileSync(web('agora.css'), 'utf8');
+  const sessionsCss = readFileSync(web('css/sessions.css'), 'utf8');
   assert.match(css, /\.ppl-hib\s*\{[^}]*var\(--accent-2/);
-  assert.match(css, /\.ss-hib-badge\s*\{[^}]*var\(--accent-2/);
+  assert.match(sessionsCss, /\.ss-hib-badge\s*\{[^}]*var\(--accent-2/);
   assert.match(css, /\.wh-input\s*\{[^}]*var\(--panel-2/);
 });

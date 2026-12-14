@@ -1,0 +1,197 @@
+/* ===== Full screen image viewer ===== */
+/* The theme's background, opaque (it lightens when the image is dragged
+   downward), never a hardcoded colour: everything comes from the variables
+   (--bg, --panel, --text, --line, --muted, --accent). Mobile first: the
+   scene takes the whole screen, the gesture (pinch, drag, swipe) does the
+   work; the zoom buttons and arrows only appear with a mouse. Touch targets
+   are 44 px. */
+html.video-open, html.video-open body { overflow: hidden; overscroll-behavior: none; }
+.video-view { --video-veil: 1; position: fixed; inset: 0; z-index: 100; display: flex;
+  background: color-mix(in srgb, var(--bg) calc(var(--video-veil) * 100%), transparent);
+  color: var(--text); -webkit-user-select: none; user-select: none; }
+.video-scene { position: relative; z-index: 1; flex: 1 1 auto; display: flex; align-items: center;
+  justify-content: center; overflow: hidden; touch-action: none; cursor: zoom-in; }
+.video-view.zoomed .video-scene { cursor: grab; }
+/* No will-change: transform: the browser would freeze the raster at the
+   fitted size and zoom it blurry. */
+.video-img { display: block; flex: none; max-width: none; transform-origin: 50% 50%;
+  opacity: 0; -webkit-user-drag: none; user-select: none;
+  background: var(--panel); border-radius: 2px; }
+.video-img.pret { opacity: 1; }
+.video-img.animated { transition: transform .18s ease-out; }
+.video-waiting { position: absolute; inset: 0; display: flex; align-items: center;
+  justify-content: center; color: var(--muted); font-size: 14px; pointer-events: none; }
+.video-waiting.erreur { color: var(--bad); }
+.video-top, .video-bottom { position: absolute; left: 0; right: 0; z-index: 2; display: flex;
+  align-items: center; gap: 10px; padding: 10px 12px; pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 78%, transparent); }
+.video-top { top: 0; padding-top: max(10px, env(safe-area-inset-top));
+  padding-left: max(12px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right)); }
+.video-bottom { bottom: 0; justify-content: space-between; flex-wrap: wrap;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  padding-left: max(12px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right)); }
+.video-top > *, .video-bottom > * { pointer-events: auto; }
+.video-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+/* the title is the caption of a block when the image comes from a document,
+   often a sentence: two lines before cutting. */
+.video-name { font-size: 14px; font-weight: 600; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.video-meta { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+/* "bloc 3 / 6 · suivant : <caption>" is cut with an ellipsis rather than
+   pushing "Pane" and "Close" off screen (phone) */
+.video-account { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.video-b { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); color: var(--text); cursor: pointer; }
+.video-b:hover { border-color: var(--accent); color: var(--accent); }
+.video-b:focus-visible, .video-answer:focus-visible { outline: 2px solid var(--accent);
+  outline-offset: 2px; }
+.video-x { flex: none; }
+.video-nav { position: absolute; top: 50%; z-index: 2; transform: translateY(-50%);
+  min-width: 48px; min-height: 64px; border-radius: 12px; }
+.video-prev { left: 12px; }
+.video-next { right: 12px; }
+.video-zoom { display: none; align-items: center; gap: 6px; }
+.video-niveau { min-width: 52px; text-align: center; font-family: var(--mono); font-size: 12px;
+  color: var(--muted); }
+.video-answer { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; margin-left: auto; padding: 0 16px; }
+.video-answer[hidden] { display: none; }
+/* save the open image from its line in the thread. */
+.video-dl { padding: 0 14px; }
+/* Finger or narrow screen: swiping and pinching are enough, neither arrows
+   nor zoom buttons (they would cover the image); the mouse on a wide screen
+   has them. */
+.video-nav { display: none; }
+@media (pointer: fine) and (min-width: 641px) {
+  .video-nav:not([hidden]) { display: inline-flex; }
+  .video-zoom { display: flex; }
+}
+@media (max-width: 480px) { .video-answer { flex: 1 1 100%; } }
+@media (prefers-reduced-motion: reduce) { .video-img.animated { transition: none; } }
+
+/* the image in a column (bars, scene, arrows); the pane of a review deck
+   beside. The scene has its own background, one tone under that of the
+   application, and the fitted image keeps a margin (viewer-pure.js,
+   `marges`) and a one screen pixel edge at any zoom (--visio-z, set by the
+   JS): an Agora screenshot is no longer confused with Agora. */
+.video-col { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: flex;
+  flex-direction: column; }
+.video-col .video-scene { flex: 1 1 0; min-height: 0;
+  background: color-mix(in srgb, var(--text) 7%, var(--bg)); }
+.video-img { box-shadow: 0 0 0 calc(1px / var(--video-z, 1)) var(--line),
+  0 calc(4px / var(--video-z, 1)) calc(24px / var(--video-z, 1)) color-mix(in srgb, var(--text) 18%, transparent); }
+.video-b-t { font-size: 13px; white-space: nowrap; }
+.video-b:has(.video-b-t) { padding: 0 12px; }
+@media (pointer: fine) and (min-width: 641px) {
+  /* with a mouse: the bars in the flow, the image no longer goes underneath */
+  .video-top, .video-bottom { position: static; flex: none; background: var(--bg); }
+  .video-top { border-bottom: 1px solid var(--line); }
+  .video-bottom { border-top: 1px solid var(--line); justify-content: flex-start; }
+  .video-b:has(.video-b-t) { min-height: 38px; }
+  .video-top .video-b { min-height: 38px; }
+}
+/* an empty bottom bar (image of a review deck, by finger: zoom is hidden) */
+.video-bottom:not(:has(> :not(.video-zoom))) { display: none; }
+@media (pointer: fine) and (min-width: 641px) {
+  .video-bottom:not(:has(> :not(.video-zoom))) { display: flex; }
+}
+
+/* the pane of the image of a review deck — on the right (about one fifth of
+   the width), foldable; whole caption, section text, remarks already
+   written on the block (the body scrolls), then the choices (smaller) and
+   the multi-line remark. On the phone or on a narrow screen, below. */
+.video-view.workshop { flex-direction: row; }
+.video-pane { flex: none; width: clamp(300px, 24vw, 350px); min-height: 0; display: flex;
+  flex-direction: column; border-left: 1px solid var(--line); background: var(--panel);
+  -webkit-user-select: text; user-select: text; }
+.video-view.pane-folded .video-pane { display: none; }
+.video-nav-hint { font-size: 12px; color: var(--faint); white-space: nowrap; margin-left: 8px; }
+@media (max-width: 899px) { .video-nav-hint { display: none; } }
+.video-vo-open[hidden] { display: none; }
+.video-vo-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+  border-bottom: 1px solid var(--line); }
+.video-vo-title { flex: 1 1 auto; font-size: 13px; font-weight: 600; color: var(--muted); }
+.video-vo-head .video-b { min-height: 34px; }
+.video-vo-controls { position: relative; flex: none; display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; border-bottom: 1px solid var(--line); }
+.video-vo-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 12px; }
+.video-vo-hist { display: flex; flex-direction: column; gap: 4px; }
+.video-vo-hist[hidden] { display: none; }
+.video-vo-hl { margin: 0; font: 400 11.5px/1.5 var(--mono); color: var(--faint); }
+.video-vo-leg { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4;
+  overflow-wrap: anywhere; white-space: pre-wrap; }
+.video-vo-leg.sans { font-weight: 400; color: var(--muted); }
+.video-vo-sec { display: flex; flex-direction: column; gap: 4px; padding-left: 10px;
+  border-left: 3px solid var(--line); }
+.video-vo-sec[hidden] { display: none; }
+.video-vo-k { display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.video-vo-k[hidden] { display: none; }
+.video-vo-st { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.video-vo-sx { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text);
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+.video-rem-c { flex: none; font-size: 11px; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.video-vo-rem { list-style: none; margin: -6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.video-vo-rem[hidden] { display: none; }
+.video-vo-r { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.video-vo-rh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  font-size: 12px; color: var(--muted); }
+.video-vo-rh b { color: var(--text); font-weight: 600; }
+.video-vo-rt { margin: 4px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.video-vo-footer { position: relative; flex: none; display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.video-choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.video-choice.many { display: flex; align-items: center; flex-wrap: wrap; }
+.video-choice[hidden] { display: none; }
+.video-ch { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 38px;
+  padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--panel); color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 500; }
+.video-ch:hover { border-color: var(--ligne-forte); color: var(--text); }
+.video-ch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.video-ch:disabled { opacity: .5; cursor: default; }
+.video-ch.on { border-color: var(--accent); color: var(--text); font-weight: 600;
+  background: rgba(var(--accent-rgb), .14); }
+.video-ch.st-kept.on { border-color: rgba(var(--live-rgb), .7); color: var(--live);
+  background: rgba(var(--live-rgb), .16); }
+.video-ch.st-to_redo.on { border-color: rgba(var(--warn-rgb), .7); color: var(--warn);
+  background: rgba(var(--warn-rgb), .14); }
+.video-ch.st-discarded.on { border-color: rgba(var(--bad-rgb), .65); color: var(--bad);
+  background: rgba(var(--bad-rgb), .13); }
+.video-ch-k { font-family: var(--mono); font-size: 10.5px; font-weight: 600; color: var(--faint);
+  border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; line-height: 16px; }
+.video-ch.on .video-ch-k { border-color: currentColor; color: currentColor; }
+/* the area grows with the text (visionneuse.js) up to twelve lines, then
+   scrolls */
+.video-rem-i { display: block; width: 100%; box-sizing: border-box; min-height: 76px;
+  max-height: min(40dvh, calc(10 * 14px * 1.45 + 20px)); overflow-y: auto; resize: none; padding: 10px 11px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel-2); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.45;
+  -webkit-user-select: text; user-select: text; }
+.video-rem-i::placeholder { color: var(--muted); }
+.video-rem-i:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.video-rem { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.video-rem-help { margin-right: auto; font-size: 11px; color: var(--muted); }
+.video-rem-help kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line);
+  border-radius: 4px; padding: 0 4px; }
+.video-rem-n { flex: none; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+/* "Send" at the end of the remark — Agora's send button (btn primary, line
+   icon + label); empty, it stays off (`.btn:disabled`). */
+.video-rem-e { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  flex: none; min-height: 34px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
+.video-rem-e svg { width: 16px; height: 16px; }
+.video-err { margin: 0; font-size: 12px; color: var(--bad); }
+.video-err[hidden] { display: none; }
+@media (max-width: 899px) {
+  .video-view.workshop { flex-direction: column; }
+  .video-pane { width: auto; max-height: 46dvh; border-left: 0; border-top: 1px solid var(--line); }
+  .video-rem-i { min-height: 64px; max-height: 24dvh; }
+}
+
+@media (pointer: coarse) {
+  .video-rem-i { font-size: 16px; }
+}
