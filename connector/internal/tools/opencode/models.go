@@ -161,7 +161,7 @@ func VerboseModelsFor(provider, output string) ([]contract.CatalogModel, error) 
 		if !v.Capabilities.ToolCall {
 			continue
 		}
-		if freeOnly && (!(freeModel(id) || kiloFreeModel(id)) || v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0) {
+		if freeOnly && (!freeModel(id) && !kiloFreeModel(id) || v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0) {
 			continue
 		}
 		seen[id] = true
