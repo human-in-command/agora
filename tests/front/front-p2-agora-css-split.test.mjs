@@ -149,12 +149,16 @@ test('legacy .plans purge: dead rules gone, live curve/delta/stack rules kept', 
   );
 });
 
-test('agora.css ratchet: frozen ceiling in architecture.test.mjs equals the real count', () => {
+test('agora.css ratchet: frozen ceiling in architecture.test.mjs is a one-directional cap', () => {
   const arch = readText(ARCHITECTURE_TEST_PATH);
   const m = arch.match(/const FROZEN_AGORA_CSS_LINES = (\d+);/);
   assert.ok(m, 'architecture.test.mjs must declare FROZEN_AGORA_CSS_LINES');
   const frozen = Number(m[1]);
   const actual = lineCount(AGORA_CSS);
-  assert.equal(frozen, actual, `FROZEN_AGORA_CSS_LINES (${frozen}) must equal the real agora.css line count (${actual})`);
-  assert.ok(actual <= AGORA_CSS_CEILING, `web/agora.css counts ${actual} lines > ${AGORA_CSS_CEILING} ceiling`);
+  // One-directional ratchet (architecture.test.mjs): shrinking below the
+  // frozen ceiling passes as-is, only growth past it fails. Lowering the
+  // frozen entry is a separate, deliberate step in the same change that
+  // shrinks the file.
+  assert.ok(actual <= frozen, `web/agora.css counts ${actual} lines > FROZEN_AGORA_CSS_LINES (${frozen}); move new styles to web/css/<screen>.css`);
+  assert.ok(frozen <= AGORA_CSS_CEILING, `FROZEN_AGORA_CSS_LINES (${frozen}) exceeds the ${AGORA_CSS_CEILING} ceiling for web/agora.css`);
 });
