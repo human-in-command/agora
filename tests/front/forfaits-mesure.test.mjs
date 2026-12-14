@@ -94,8 +94,12 @@ egal('unknown prose falls back cleanly detail EN', localizeCause('raw adapter de
   'the quota could not be read for a technical reason');
 setAppLanguage('fr');
 
-// Static guardrail: plan-metering.js must contain zero prose-parsing regexes or localizeServerText calls.
-const planMeteringSrc = readFileSync(new URL('../../web/js/plan-metering.js', import.meta.url), 'utf8');
+// Static guardrail: plan-metering modules must contain zero prose-parsing regexes or localizeServerText calls.
+const planMeteringSrc = [
+  '../../web/js/plan-metering.js',
+  '../../web/js/plan-metering-core-pure.js',
+  '../../web/js/plan-metering-ribbon-pure.js',
+].map((rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')).join('\n');
 for (const forbidden of [
   /CODEX_NO_RECENT_RATE_LIMIT_RE/,
   /QUOTA_ENDPOINT_MISSING/,
