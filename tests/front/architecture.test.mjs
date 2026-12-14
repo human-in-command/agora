@@ -458,7 +458,6 @@ const FROZEN_JS_OVER_CAP = {
   'documents.js': 839,
   'events-pure.js': 956,
   'for-you-pure.js': 733,
-  'for-you.js': 2874,
   'machines-pure.js': 1406,
   'messages.js': 2503,
   'network-g5-pure.js': 2084,

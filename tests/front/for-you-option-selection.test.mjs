@@ -11,7 +11,8 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const staticPath = (rel) => fileURLToPath(new URL(`../../web/${rel}`, import.meta.url));
-const forYouSrc = fs.readFileSync(staticPath('js/for-you.js'), 'utf8');
+const forYouSrc = ['js/for-you.js', 'js/for-you-stack.js']
+  .map((rel) => fs.readFileSync(staticPath(rel), 'utf8')).join('\n');
 const cssSrc = ['css/for-you.css', 'css/palette-editorial.css', 'agora.css']
   .map((rel) => fs.readFileSync(staticPath(rel), 'utf8')).join('\n');
 
