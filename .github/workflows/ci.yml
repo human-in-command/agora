@@ -261,29 +261,36 @@ jobs:
           fi
           echo "BASE_REV=$BASE_REV" >> "$GITHUB_ENV"
 
+      - name: Install golangci-lint v2.16.0
+        run: |
+          set -euo pipefail
+          TMPDIR="$(mktemp -d)"
+          trap 'rm -rf "$TMPDIR"' EXIT
+          ARCHIVE="$TMPDIR/golangci-lint-2.16.0-linux-amd64.tar.gz"
+          curl -fsSL "https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-amd64.tar.gz" -o "$ARCHIVE"
+          echo "9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758  $ARCHIVE" | sha256sum -c -
+          tar -xzf "$ARCHIVE" -C "$TMPDIR"
+          mkdir -p "$HOME/bin"
+          install -m 0755 "$TMPDIR/golangci-lint-2.16.0-linux-amd64/golangci-lint" "$HOME/bin/golangci-lint"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Verify golangci-lint config
+        run: golangci-lint config verify --config .golangci.yml
+
       - name: Lint server changes
         if: env.BASE_REV != ''
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.16
-          working-directory: server
-          args: --config=../.golangci.yml --new-from-rev=${{ env.BASE_REV }}
+        working-directory: server
+        run: golangci-lint run --config=../.golangci.yml --new-from-rev="$BASE_REV" ./...
 
       - name: Lint connector changes
         if: env.BASE_REV != ''
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.16
-          working-directory: connector
-          args: --config=../.golangci.yml --new-from-rev=${{ env.BASE_REV }}
+        working-directory: connector
+        run: golangci-lint run --config=../.golangci.yml --new-from-rev="$BASE_REV" ./...
 
       - name: Lint shared changes
         if: env.BASE_REV != ''
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: v2.16
-          working-directory: shared
-          args: --config=../.golangci.yml --new-from-rev=${{ env.BASE_REV }}
+        working-directory: shared
+        run: golangci-lint run --config=../.golangci.yml --new-from-rev="$BASE_REV" ./...
 
   leak-gate:
     name: Leak gate
