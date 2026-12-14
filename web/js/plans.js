@@ -388,7 +388,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
   if (!qs.length) return null;
   const prov = cs[0].provider;
   const name = displayName(cs[0]);
-  const { ageS, perimee: stale, cause, causeDetail, degrade } = blockState(cs, nowMs);
+  const { ageS, perimee: stale, cause, causeDetail, quotaUnreadable, degrade } = blockState(cs, nowMs);
   // Partition into primary long window, optional primary 5 h short rail, and secondary
   // pools. The primary long window always drives the headline percentage, 6 px bar, tile
   // tint, and detail popover global status; the 5 h rail alerts independently at >= 85%
@@ -498,6 +498,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyProviders, nowMs) {
     stale,
     cause,
     causeDetail,
+    quotaUnreadable,
     degrade,
     credit,
     creditScopes,
@@ -756,9 +757,15 @@ function renderCard(item, expanded, onToggle) {
 
   let meta;
   if (item.degrade) {
-    const head = item.cause || tp('forfaits.stale_short');
-    const txt = item.ageS != null ? `${head} · ${span(item.ageS)}` : head;
-    meta = h('div', { class: 'pl-meta' }, h('span', { class: 'pl-sub', text: txt }));
+    if (item.quotaUnreadable && item.longWindow) {
+      meta = h('div', { class: 'pl-meta' },
+        h('span', { class: 'pl-sub', text: item.longWindowTag }),
+        item.longResetShort ? h('span', { class: 'pl-reset', text: `↻${item.longResetShort}` }) : null);
+    } else {
+      const head = item.cause || tp('forfaits.stale_short');
+      const txt = item.ageS != null ? `${head} · ${span(item.ageS)}` : head;
+      meta = h('div', { class: 'pl-meta' }, h('span', { class: 'pl-sub', text: txt }));
+    }
   } else if (item.shortWindow && item.shortTension) {
     const shortTxt = `5 h ${fmtPctTight(item.shortPct)}${item.shortResetShort ? ` ↻${item.shortResetShort}` : ''}`;
     const longTxt = `${item.longWindowTag}${item.longResetShort ? ` ↻${item.longResetShort}` : ''}`;
@@ -786,7 +793,9 @@ function renderChip(item, expanded, onToggle) {
   const chipState = item.longState;
   const showUrgentReset = (chipState === 'blocked' || chipState === 'crit' || chipState === 'warn')
     && item.longResetShort;
-  const extra = item.degrade ? (item.cause || (item.ageS != null ? span(item.ageS) : null))
+  const extra = item.quotaUnreadable && item.longWindow
+    ? (item.longResetShort ? `↻${item.longResetShort}` : null)
+    : item.degrade ? (item.cause || (item.ageS != null ? span(item.ageS) : null))
     : showUrgentReset ? `↻${item.longResetShort}` : null;
   const chipVal = quotaDisplay(item.longWindow, { style: 'tight' }).main;
   const shortBadge = item.shortTension

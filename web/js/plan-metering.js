@@ -83,8 +83,17 @@ function time(iso) {
 const CODEX_NO_RECENT_RATE_LIMIT_RE = /^no recent codex session rate limit reported$/i;
 const QUOTA_ENDPOINT_MISSING_RE = /^(.+?) does not expose a quota endpoint(?: \(optional quota_url not configured\))?$/i;
 const QUOTA_ENDPOINT_MISSING_FR_RE = /^(.+?) n['’]expose pas de point de terminaison de quota(?: \(url de quota facultative non configurée\))?$/i;
+const QUOTA_READING_UNSUPPORTED_RE = /^(.+?) does not implement quota reading$/i;
+const QUOTA_READING_UNSUPPORTED_FR_RE = /^(.+?) (?:ne lit pas le quota|ne prend pas en charge la lecture du quota)$/i;
+const QUOTA_READING_METHOD_UNSUPPORTED_RE = /^(?:adapter (\S+) does not implement|l['’]adaptateur (\S+) n['’]impl[ée]mente pas) (?:lire_quotas|read_quotas)\(\)$/i;
 
 function localizedKnownCause(reason, short) {
+  const unsupportedMethod = reason.match(QUOTA_READING_METHOD_UNSUPPORTED_RE);
+  if (unsupportedMethod) return tp(short ? 'forfaits.cause_quota_unmeasured_short' : 'forfaits.cause_quota_unmeasured',
+    short ? undefined : { outil: unsupportedMethod[1] || unsupportedMethod[2] });
+  const unsupported = reason.match(QUOTA_READING_UNSUPPORTED_RE) || reason.match(QUOTA_READING_UNSUPPORTED_FR_RE);
+  if (unsupported) return tp(short ? 'forfaits.cause_quota_unmeasured_short' : 'forfaits.cause_quota_unmeasured',
+    short ? undefined : { outil: unsupported[1] });
   const endpoint = reason.match(QUOTA_ENDPOINT_MISSING_RE) || reason.match(QUOTA_ENDPOINT_MISSING_FR_RE);
   if (endpoint) return tp(short ? 'forfaits.cause_quota_endpoint_short' : 'forfaits.cause_quota_endpoint',
     short ? undefined : { compte: endpoint[1] });
@@ -249,16 +258,19 @@ export function mainScope(cs) {
  */
 export function blockState(cs, now) {
   const { fraiche: fresh } = shownWindows(cs);
-  if (!fresh) return { ageS: null, perimee: false, cause: null, causeDetail: null, degrade: false };
+  if (!fresh) return { ageS: null, perimee: false, cause: null, causeDetail: null, quotaUnreadable: false, degrade: false };
   const t = time(fresh.measured_at);
   const ageS = t == null ? null : (now - t) / 1000;
   const stale = ageS != null && ageS > STALE_S;
   const carrier = cs.find((c) => (c.quotas || []).includes(fresh));
   const rawCause = carrier ? accountCause(carrier, stale) : null;
+  const quotaUnreadable = !!(carrier && carrier.quota_readable && carrier.quota_readable.state === 'no'
+    && rawCause === carrier.quota_readable.reason);
   const isCodexNoRecent = !!rawCause && CODEX_NO_RECENT_RATE_LIMIT_RE.test(String(rawCause).trim());
   const cause = isCodexNoRecent ? null : shortCause(rawCause);
   const causeDetail = rawCause ? localizeCause(rawCause) : null;
-  return { ageS, perimee: stale, cause, causeDetail, degrade: stale || cause != null || causeDetail != null };
+  return { ageS, perimee: stale, cause, causeDetail, quotaUnreadable,
+    degrade: stale || cause != null || causeDetail != null };
 }
 
 // -- the trend -----------------------------------------------------------------------

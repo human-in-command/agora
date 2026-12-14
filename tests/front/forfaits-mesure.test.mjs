@@ -55,22 +55,40 @@ egal('null', shortCause(null), null);
 
 // Technical quota-reading causes are localized in both the compact ribbon and its detail.
 const technicalCauses = [
-  ['adapter xai does not implement lire_quotas()', 'Agora ne sait pas le faire avec cet outil', 'Agora cannot do it with this tool'],
-  ['no machine reads this account', 'aucune machine ne lit ce compte', 'no machine reads this account'],
+  ['adapter xai does not implement lire_quotas()', 'non mesuré', 'unmeasured',
+    'Lecture du quota non prise en charge par cet outil (xai)', 'Quota reading not supported by this tool (xai)'],
+  ['no machine reads this account', 'aucune machine ne lit ce compte', 'no machine reads this account',
+    'aucune machine ne lit ce compte', 'no machine reads this account'],
   ['OpenCode Zen Free does not expose a quota endpoint (optional quota_url not configured)',
-    'quota indisponible', 'quota unavailable'],
+    'quota indisponible', 'quota unavailable',
+    'OpenCode Zen Free ne fournit pas de point de terminaison de quota (URL de quota facultative non configurée)',
+    'OpenCode Zen Free does not provide a quota endpoint (optional quota URL not configured)'],
 ];
-for (const [reason, shortFr, shortEn] of technicalCauses) {
+for (const [reason, shortFr, shortEn, detailFr, detailEn] of technicalCauses) {
   setAppLanguage('fr');
   egal(`cause courte FR ${reason}`, shortCause(reason), shortFr);
-  egal(`cause complète FR ${reason}`, localizeCause(reason), reason.startsWith('OpenCode')
-    ? 'OpenCode Zen Free ne fournit pas de point de terminaison de quota (URL de quota facultative non configurée)' : shortFr);
+  egal(`cause complète FR ${reason}`, localizeCause(reason), detailFr);
   setAppLanguage('en');
   egal(`cause courte EN ${reason}`, shortCause(reason), shortEn);
-  egal(`cause complète EN ${reason}`, localizeCause(reason), reason.startsWith('OpenCode')
-    ? 'OpenCode Zen Free does not provide a quota endpoint (optional quota URL not configured)' : shortEn);
+  egal(`cause complète EN ${reason}`, localizeCause(reason), detailEn);
   egal(`pas de troncature ${reason}`, shortCause(reason).includes('…'), false);
 }
+const quotaReadingUnsupported = 'xai does not implement quota reading';
+setAppLanguage('fr');
+egal('lecture quota non prise en charge : court FR', shortCause(quotaReadingUnsupported), 'non mesuré');
+egal('lecture quota non prise en charge : détail FR', localizeCause(quotaReadingUnsupported),
+  'Lecture du quota non prise en charge par cet outil (xai)');
+egal('absence endpoint : libellé court', shortCause('xai does not expose a quota endpoint'), 'quota indisponible');
+setAppLanguage('en');
+egal('quota reading unsupported: short EN', shortCause(quotaReadingUnsupported), 'unmeasured');
+egal('quota reading unsupported: detail EN', localizeCause(quotaReadingUnsupported),
+  'Quota reading not supported by this tool (xai)');
+setAppLanguage('fr');
+egal('quota non lu en français reconnu', localizeCause('xai ne lit pas le quota'),
+  'Lecture du quota non prise en charge par cet outil (xai)');
+egal('méthode de quota anglaise reconnue en court', shortCause('adapter xai does not implement read_quotas()'), 'non mesuré');
+egal('méthode de quota française reconnue en détail', localizeCause('l’adaptateur xai n’implémente pas lire_quotas()'),
+  'Lecture du quota non prise en charge par cet outil (xai)');
 setAppLanguage('fr');
 egal('raison technique inconnue localisée en court', shortCause('raw adapter detail that is not recognized'), 'lecture impossible');
 egal('raison technique inconnue localisée en détail', localizeCause('raw adapter detail that is not recognized'), 'impossible de lire le quota pour une raison technique');
@@ -106,6 +124,9 @@ const compte429 = { quotas: [q('5h', 10, 45), q('week', 87, 45)],
   quota_readable: { state: 'yes' }, machines: [{ error: R429, seen_at: il_y_a(1) }] };
 let e = blockState([compte429], NOW);
 egal('429 à 45 min : dégradé', [e.degrade, e.perimee, e.cause, Math.round(e.ageS / 60)], [true, false, '429', 45]);
+const quotaNonLisible = { quotas: [q('week', 100, 4)], quota_readable: { state: 'no', reason: quotaReadingUnsupported }, machines: [] };
+e = blockState([quotaNonLisible], NOW);
+egal('quota déjà affiché avec lecture non prise en charge', [e.degrade, e.quotaUnreadable], [true, true]);
 const vieux = { ...compte429, quotas: [q('5h', 10, 70), q('week', 87, 70)] };
 e = blockState([vieux], NOW);
 egal('429 à 70 min : périmé + cause', [e.degrade, e.perimee, e.cause], [true, true, '429']);
