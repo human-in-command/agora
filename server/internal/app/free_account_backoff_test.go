@@ -64,7 +64,7 @@ func TestFreeAccountBackoffFailureAndClearOnSuccess(t *testing.T) {
 
 	act := domain.Action{
 		ID:                  100,
-		Type:                domain.ActionTypeSpawn,
+		Type:                domain.ActionTypeSessionSpawn,
 		State:               domain.ActionStateFailed,
 		TargetToolAccountID: &accID,
 		Parameters:          json.RawMessage(`{"tool":"opencode","model":"opencode/muse-ember-1.1-free"}`),
