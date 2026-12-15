@@ -178,7 +178,8 @@
     "server/internal/adapters/httpapi/handlers_thread_entry_mandate.go": 4,
     "server/internal/adapters/httpapi/handlers_tool_account_actions.go": 7,
     "server/internal/adapters/httpapi/handlers_ui.go": 123,
-    "server/internal/adapters/httpapi/handlers_ui_actions.go": 21,
+    "server/internal/adapters/httpapi/handlers_ui_actions.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_actions_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_availabilities_read.go": 20,
     "server/internal/adapters/httpapi/handlers_ui_availabilities_write.go": 4,
     "server/internal/adapters/httpapi/handlers_ui_documents.go": 13,
@@ -194,7 +195,8 @@
     "server/internal/adapters/httpapi/handlers_ui_sessions_list.go": 23,
     "server/internal/adapters/httpapi/handlers_ui_thread_admin.go": 10,
     "server/internal/adapters/httpapi/handlers_ui_thread_settings.go": 12,
-    "server/internal/adapters/httpapi/handlers_ui_usage.go": 14,
+    "server/internal/adapters/httpapi/handlers_ui_usage.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_usage_types.go": 0,
     "server/internal/adapters/httpapi/handlers_welcome.go": 1,
     "server/internal/adapters/httpapi/handoff_lines.go": 4,
     "server/internal/adapters/httpapi/launch_weight.go": 1,
@@ -238,7 +240,7 @@
     "server/internal/adapters/httpapi/warm_hibernate_wake.go": 0,
     "server/internal/adapters/httpapi/webauthn_verify.go": 0
   },
-  "httpapi_untyped_maps_total": 1578,
+  "httpapi_untyped_maps_total": 1543,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
