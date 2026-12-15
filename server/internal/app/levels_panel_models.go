@@ -24,7 +24,8 @@ type LevelsPanelModel struct {
 
 // panelModels lists the models of the grid these installations offer, then those they
 // declare besides. Whatever keeps a subscription out of the automatic choice is left
-// aside: the list says what each subscription gives when it is picked.
+// aside: the list says what each subscription gives when it is picked, suspended
+// subscriptions included, so it resolves the declared models without filtering them.
 func (b *arbitrationBoard) panelModels(installations []domain.Installation) []LevelsPanelModel {
 	same := func(id string) string { return strings.ReplaceAll(domain.BareModelID(id), ".", "-") }
 	key := func(tool, provider, id, settingsID string) string {
@@ -32,7 +33,7 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 	}
 
 	// The model each subscription gives at each level.
-	offered := resolveArbitrableModelsForAccounts(installations, b.toolAccounts, b.overrides)
+	offered := resolveDeclaredModelsForAccounts(installations, b.toolAccounts, b.overrides)
 	byProvider := make(map[string][]domain.AvailableModel)
 	for _, m := range offered {
 		byProvider[m.Account] = append(byProvider[m.Account], m)
@@ -74,7 +75,7 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 
 	// The resolved models are those of the grid, in its order, less those no machine
 	// offers; the identifier of the settings is the grid's.
-	resolved := resolveArbitrableModelsForAccounts(installations, b.toolAccounts, nil)
+	resolved := resolveDeclaredModelsForAccounts(installations, b.toolAccounts, nil)
 	for _, m := range domain.ExpandLocalGridModels(domain.ModelsFor(installations), b.toolAccounts) {
 		if len(resolved) == 0 {
 			break

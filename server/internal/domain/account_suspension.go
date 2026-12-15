@@ -152,6 +152,30 @@ func WithoutSuspendedInstallations(insts []Installation, accounts []ToolAccount)
 	return out
 }
 
+// AllKnownInstallationsSuspended reports whether insts names at least one tool
+// and every installation it names is taken out by a suspended provider, so
+// that no usable installation remains. With no named installation it reports
+// false: nothing is known, which is not the same as everything known being
+// suspended (#732).
+func AllKnownInstallationsSuspended(insts []Installation, accounts []ToolAccount) bool {
+	known := false
+	for _, inst := range insts {
+		if strings.TrimSpace(inst.Tool) != "" {
+			known = true
+			break
+		}
+	}
+	if !known {
+		return false
+	}
+	for _, inst := range WithoutSuspendedInstallations(insts, accounts) {
+		if strings.TrimSpace(inst.Tool) != "" {
+			return false
+		}
+	}
+	return true
+}
+
 // SuspendedRefusal is the deterministic 409 for a launch or handoff aimed at a
 // suspended provider.
 func SuspendedRefusal(provider, tool string) *Refusal {

@@ -1113,9 +1113,21 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 					onMachine = append(onMachine, inst)
 				}
 			}
+			// The machine's known installations, before suspension filtering: when
+			// every one of them is suspended there is no candidate, and resolving
+			// from the filtered ones alone would offer the whole grid (#732).
+			var knownOnMachine []domain.Installation
+			for _, inst := range installations {
+				if inst.MachineID == c.sess.MachineID {
+					knownOnMachine = append(knownOnMachine, inst)
+				}
+			}
 			// As for a launch, a model of the grid takes the exact ID its tool declares:
 			// the host connector refuses any other.
 			sessCatalog := resolveArbitrableModelsForAccounts(onMachine, accounts, overrides)
+			if domain.AllKnownInstallationsSuspended(knownOnMachine, accounts) {
+				sessCatalog = nil
+			}
 			if c.project.ClientZDR || c.project.NoSupervised {
 				sessCatalog = domain.ModelsOffered(sessCatalog, onMachine, accounts, c.project, c.project.ClientZDR)
 			}
