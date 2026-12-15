@@ -9,6 +9,14 @@
  * Pure logic (neither DOM nor network; imports only `currentAppLanguage` of
  * i18n-pure.js): unit tests in tests/front/admin-conduct.test.mjs.
  */
+// @ts-check
+
+/**
+ * Telemetry block shapes of GET /api/v3/admin/telemetry/functional.
+ * @typedef {import('../../tests/front/types/api.js').AdminConductTelemetry} AdminConductTelemetry
+ * @typedef {import('../../tests/front/types/api.js').ConductWindowReport} ConductWindowReport
+ * @typedef {import('../../tests/front/types/api.js').ConductTotals} ConductTotals
+ */
 
 import { currentAppLanguage } from './i18n-pure.js';
 
@@ -90,11 +98,13 @@ const CONDUCT_LABELS = {
 };
 
 /** The active language of the console ('en' | 'fr'; 'fr' before i18n.js runs). */
+/** @returns {'en'|'fr'} */
 export function conductLang() {
   return currentAppLanguage() === 'en' ? 'en' : 'fr';
 }
 
 /** A conduct-card label in the active language, with `{var}` interpolation. */
+/** @param {string} key @param {Record<string, string|number>|null} [vars] @returns {string} */
 export function conductT(key, vars) {
   const lang = conductLang();
   let txt = (CONDUCT_LABELS[lang] && CONDUCT_LABELS[lang][key]) ?? CONDUCT_LABELS.fr[key] ?? key;
@@ -105,6 +115,7 @@ export function conductT(key, vars) {
 }
 
 /** Human-readable localized label for a conduct rule slug, falling back to the raw slug. */
+/** @param {string|null|undefined} rule @returns {string} */
 export function conductRuleLabel(rule) {
   const slug = String(rule || '').trim();
   if (!slug) return conductT('cond.none');
@@ -179,6 +190,7 @@ function sanitizeWindow(raw, defaultDays) {
  * Drops every unknown field so private content can never reach /admin.
  * Returns null when the payload does not carry a `conduct` object.
  */
+/** @param {object|null} payload @returns {AdminConductTelemetry|null} */
 export function sanitizeConductTelemetry(payload) {
   if (!payload || typeof payload !== 'object') return null;
   const src = payload.conduct && typeof payload.conduct === 'object'
@@ -194,6 +206,7 @@ export function sanitizeConductTelemetry(payload) {
 // -- formatting & view model -----------------------------------------------------------------
 
 /** Formats a follow rate in [0, 1] as a compact percentage string, or '—' when absent. */
+/** @param {number|null|undefined} rate @returns {string} */
 export function formatFollowRate(rate) {
   if (rate === null || rate === undefined) return conductT('cond.none');
   const n = Number(rate);
@@ -203,6 +216,7 @@ export function formatFollowRate(rate) {
 }
 
 /** Tone class for a follow rate ('ok' | 'warn' | 'bad' | ''). */
+/** @param {number|null|undefined} rate @param {number} [reminded] @returns {string} */
 export function followRateTone(rate, reminded) {
   if (!reminded || rate === null || rate === undefined || !Number.isFinite(Number(rate))) return '';
   const n = Number(rate);
@@ -212,6 +226,7 @@ export function followRateTone(rate, reminded) {
 }
 
 /** Tone class for a blocked counter ('warn' | ''). */
+/** @param {number} blocked @returns {string} */
 export function blockedTone(blocked) {
   return nonNegInt(blocked) > 0 ? 'warn' : '';
 }
@@ -220,6 +235,7 @@ export function blockedTone(blocked) {
  * Builds the compact render model for the "Discipline and guardrails" card
  * from a sanitized conduct telemetry object and active window ('7d' | '30d').
  */
+/** @param {AdminConductTelemetry|null} sanitized @param {string} [windowKey] @param {{maxAgents?: number}} [opts] @returns {object} */
 export function buildConductCardModel(sanitized, windowKey = '7d', { maxAgents = 8 } = {}) {
   const activeKey = windowKey === '30d' ? '30d' : '7d';
   if (!sanitized) {
