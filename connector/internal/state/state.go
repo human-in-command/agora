@@ -65,12 +65,6 @@ func For(home, goos string) Paths {
 	return forDir(home, goos, ".odea", "odea")
 }
 
-// LegacyAgora returns the pre-0.4.0 `~/.agora` layout for migration and
-// fallback when a migrated binary starts from `~/.agora/bin/agora`.
-func LegacyAgora(home, goos string) Paths {
-	return forDir(home, goos, ".agora", "agora")
-}
-
 func forDir(home, goos, folderName, binBase string) Paths {
 	d := filepath.Join(home, folderName)
 	exe := binBase
