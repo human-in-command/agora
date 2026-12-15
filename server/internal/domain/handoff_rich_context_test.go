@@ -125,7 +125,7 @@ func TestNormalHandoffWithNoteOmitsOriginalBrief(t *testing.T) {
 	if strings.Contains(withNote, "## Original brief (verbatim)") || strings.Contains(withNote, "Preserve the architecture.") {
 		t.Fatalf("normal handoff with a note must not inject the lineage brief:\n%s", withNote)
 	}
-	if strings.Index(withNote, "Handoff note:") < 0 {
+	if !strings.Contains(withNote, "Handoff note:") {
 		t.Fatalf("normal handoff with a note must carry the note:\n%s", withNote)
 	}
 
