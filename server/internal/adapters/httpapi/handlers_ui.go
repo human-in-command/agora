@@ -1167,6 +1167,13 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan quota: %w", err))
 			return
 		}
+		// A window whose reset has already elapsed carries no current signal:
+		// no post-reset measurement has replaced the row yet, so serving it
+		// would pin a stale 100% alert on the UI (same rule as the domain's
+		// credit switch, see domain/credit_switch.go singleAccountHasRoomForCause).
+		if resetsAt != nil && !resetsAt.After(now) {
+			continue
+		}
 		normScope := strings.ToLower(strings.TrimSpace(scope))
 		if normScope != "" {
 			scopesSet[normScope] = struct{}{}

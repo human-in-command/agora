@@ -271,7 +271,7 @@ function renderPopoverGroup(g, role, item, nowMs) {
     const amount = q.unit === 'amount';
     const d = quotaDisplay(q, { style: 'compact' });
     const pct = d.pct;
-    const tier = levelTier(q, item.degrade);
+    const tier = levelTier(q, item.degrade, nowMs);
     const reset = shortDueDate(q.resets_at, nowMs);
     const valText = amount ? d.main : `${q.reliability === 'assumed' ? '≈ ' : ''}${d.main}`;
     const resetTitle = q.resets_at ? `${tp('forfaits.resets_at', { quand: when(q.resets_at) })} (${dueDate(q.resets_at)})` : null;

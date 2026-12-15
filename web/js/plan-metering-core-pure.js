@@ -258,13 +258,23 @@ export function groupByScope(qs) {
 }
 
 /**
+ * Whether a quota window's reset has already elapsed at `nowMs` (ms): the window restarted
+ * and no post-reset measure has replaced this row, so its reading carries no current signal.
+ */
+export function isQuotaWindowReset(q, nowMs) {
+  return nowMs != null && !!q && !!q.resets_at && (parseIsoTime(q.resets_at) ?? Infinity) <= nowMs;
+}
+
+/**
  * The windows shown in the header (grouped by scope), and the freshest of them.
  * A vanished window (GONE_S) is dropped; a measure failing entirely keeps its gauges.
+ * With `nowMs`, a window whose reset already elapsed is dropped (stale 100% pin).
  */
-export function shownWindows(cs) {
+export function shownWindows(cs, nowMs = null) {
   const allOnes = measureLast(cs);
   const tMax = Math.max(...allOnes.map((q) => parseIsoTime(q.measured_at) ?? -Infinity));
   const qs = allOnes.filter((q) => {
+    if (nowMs != null && isQuotaWindowReset(q, nowMs)) return false;
     const t = parseIsoTime(q.measured_at);
     return t == null || (tMax - t) / 1000 <= GONE_S;
   });
@@ -299,7 +309,7 @@ export function mainScope(cs) {
  * short/detailed structured failure cause, and `degrade`.
  */
 export function blockState(cs, now) {
-  const { fraiche: fresh } = shownWindows(cs);
+  const { fraiche: fresh } = shownWindows(cs, now);
   if (!fresh) return { ageS: null, perimee: false, causeCode: null, cause: null, causeDetail: null, quotaUnreadable: false, degrade: false };
   const t = parseIsoTime(fresh.measured_at);
   const ageS = t == null ? null : (now - t) / 1000;
@@ -329,7 +339,8 @@ export function quotaTier(pct, stale = false, threshold = LEVEL_THRESHOLDS) {
 }
 
 /** Visual tier of a quota window from its consumed level only (an amount has no level). */
-export function levelTier(q, stale = false) {
+export function levelTier(q, stale = false, nowMs = null) {
+  if (nowMs != null && isQuotaWindowReset(q, nowMs)) return 'stale';
   if (stale) return 'stale';
   if (!q || q.unit === 'amount') return 'open';
   return quotaTier(quotaPercent(q), false);

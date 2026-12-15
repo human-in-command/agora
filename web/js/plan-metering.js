@@ -30,6 +30,7 @@ export {
   prevails,
   measureLast,
   groupByScope,
+  isQuotaWindowReset,
   shownWindows,
   mainScope,
   blockState,

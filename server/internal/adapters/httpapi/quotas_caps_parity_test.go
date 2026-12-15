@@ -909,3 +909,119 @@ func TestQuotaReadableStructuredCodesParity(t *testing.T) {
 		}
 	}
 }
+
+func TestUIQuotasOmitsElapsedResetWindows(t *testing.T) {
+	pool := startParityPG(t)
+	ctx := context.Background()
+
+	clk := &quotasTestClock{now: time.Date(2026, 12, 15, 20, 0, 0, 0, time.UTC)}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	txMgr := postgres.NewTxManager(pool)
+	authRepo := postgres.NewAuthRepo(pool)
+	machineRepo := postgres.NewMachineRepo(pool)
+	sessionRepo := postgres.NewSessionRepo(pool)
+	gatewayRepo := postgres.NewGatewayRepo(pool)
+	msgRepo := postgres.NewMessagingRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	contentRepo := postgres.NewContentRepo(pool)
+	uiRepo := postgres.NewUIRepo(pool)
+	ephemeral := postgres.NewEphemeralStore(pool, clk)
+	objStore := s3.NewMemoryObjectStore()
+
+	secretKeys, err := domain.NewEphemeralSecretKeyRing("v1")
+	if err != nil {
+		t.Fatalf("secret key ring: %v", err)
+	}
+
+	authSvc := app.NewAuthService(txMgr, authRepo, machineRepo, sessionRepo, gatewayRepo, clk)
+	enrollSvc := app.NewEnrollmentService(txMgr, authRepo, machineRepo, clk)
+	machineSvc := app.NewMachineService(machineRepo)
+	sessionSvc := app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, "test")
+	msgSvc := app.NewMessagingService(txMgr, msgRepo, authRepo, nil, clk)
+	orchSvc := app.NewOrchestrationService(txMgr, orchRepo, machineRepo, sessionRepo, msgSvc, nil, clk)
+	orchSvc.SetEphemeralStore(ephemeral)
+	contentSvc := app.NewContentService(txMgr, contentRepo, objStore, clk, secretKeys)
+	uiSvc := app.NewUIService(uiRepo, clk, "test")
+
+	router := httpapi.NewRouter(httpapi.Dependencies{
+		Version: "test", Auth: authSvc, Enrollment: enrollSvc, Machines: machineSvc,
+		Sessions: sessionSvc, Messaging: msgSvc, Orchestration: orchSvc,
+		Content: contentSvc, UI: uiSvc, DB: pool, Clock: clk, Logger: logger,
+	})
+
+	u1, err := authRepo.CreateUser(ctx, domain.User{Login: "elapsed_owner", Email: "elapsed@example.com", DisplayName: "Elapsed Owner"})
+	if err != nil {
+		t.Fatalf("create u1: %v", err)
+	}
+
+	uiTok := "ui-session-elapsed-owner"
+	if err := authRepo.CreateUISession(ctx, domain.UISession{
+		UserID:    u1.ID,
+		TokenHash: app.SHA256Hex(uiTok),
+		ExpiresAt: clk.Now().Add(24 * time.Hour),
+	}); err != nil {
+		t.Fatalf("create ui session: %v", err)
+	}
+
+	var accID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key)
+		VALUES ($1, 'xai', 'Elapsed', 'subscription', 'xai:org1:acc1')
+		RETURNING id
+	`, u1.ID).Scan(&accID); err != nil {
+		t.Fatalf("insert tool account: %v", err)
+	}
+
+	// Three windows on the same account: one reset two hours ago and still
+	// pinned at 100% (must be omitted), one active reset, one without a reset.
+	rows := []struct {
+		window   string
+		util     float64
+		resetsAt any
+	}{
+		{"week", 100.0, clk.Now().Add(-2 * time.Hour)},
+		{"5h", 16.0, clk.Now().Add(3 * time.Hour)},
+		{"day", 40.0, nil},
+	}
+	for _, r := range rows {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO quotas (tool_account_id, scope, window_name, utilization, resets_at, measured_at, source, reliability)
+			VALUES ($1, '', $2, $3, $4, $5, 'connector', 'observed')
+		`, accID, r.window, r.util, r.resetsAt, clk.Now().Add(-30*time.Minute)); err != nil {
+			t.Fatalf("insert quota %s: %v", r.window, err)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v3/ui/quotas", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.AddCookie(&http.Cookie{Name: "odea_interface", Value: uiTok})
+	req.Header.Set("X-Agora-Interface", "1")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v3/ui/quotas status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+
+	accs := body["tool_accounts"].([]any)
+	if len(accs) != 1 {
+		t.Fatalf("expected 1 tool account, got %d", len(accs))
+	}
+	qList := accs[0].(map[string]any)["quotas"].([]any)
+	got := make(map[string]float64)
+	for _, rawQ := range qList {
+		qm := rawQ.(map[string]any)
+		util, _ := qm["utilization"].(float64)
+		got[qm["window"].(string)] = util
+	}
+	if _, ok := got["week"]; ok {
+		t.Fatalf("elapsed-reset week window (resets_at <= now) must be omitted, got %v", got)
+	}
+	if got["5h"] != 16.0 {
+		t.Fatalf("active 5h window must be kept at 16.0, got %v", got)
+	}
+	if got["day"] != 40.0 {
+		t.Fatalf("window without resets_at must be kept at 40.0, got %v", got)
+	}
+}

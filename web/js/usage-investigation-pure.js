@@ -164,7 +164,7 @@ export function computeQuotaWindowRange(accounts, chosenProvider, nowMs = Date.n
     ? list.filter((a) => a && a.provider === chosenProvider)
     : list;
   for (const acc of matched) {
-    const qs = shownWindows([acc]).qs;
+    const qs = shownWindows([acc], nowMs).qs;
     if (!qs.length) continue;
     const part = partitionProviderQuotas(groupByScope(qs), acc.primary_scope ?? null);
     const w = part.longWindow || qs[0];
@@ -552,13 +552,13 @@ export function buildUsageProviderRibbon(quotas, allRows, nowMs = Date.now(), pr
       ? ribbonDisplayName(cs[0], accounts)
       : (providerLabelFn ? providerLabelFn(provider) : provider);
     const live = accountLiveUsage(cs, nowMs);
-    const sw = cs.length ? shownWindows(cs) : { qs: [], primaryScope: null };
+    const sw = cs.length ? shownWindows(cs, nowMs) : { qs: [], primaryScope: null };
     const part = sw.qs.length ? partitionProviderQuotas(groupByScope(sw.qs), sw.primaryScope) : null;
     const primary = part && part.longWindow ? part.longWindow : null;
     const stale = primary ? (!primary.measured_at || nowMs - Date.parse(primary.measured_at) > STALE_S * 1000) : false;
     const pct = primary && primary.unit !== 'amount' ? quotaPercent(primary) : null;
     // Primary pool strictly dictates tile tone: secondary pools never turn Google red.
-    const state = primary ? levelTier(primary, stale) : 'open';
+    const state = primary ? levelTier(primary, stale, nowMs) : 'open';
     let secondaryNote = null;
     if (part && part.secondaryPools.length) {
       const sp = part.secondaryPools[0];

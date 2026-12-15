@@ -315,7 +315,7 @@ const isStale = (at) => !at || Date.now() - Date.parse(at) > STALE_S * 1000;
 
 export function computeSubscriptions(quotas, consumingRows) {
   const cards = quotas
-    ? quotaCards(quotas.accounts.map((a) => ({ ...a, quotas: shownWindows([a]).qs })), quotas.forecasts, isStale)
+    ? quotaCards(quotas.accounts.map((a) => ({ ...a, quotas: shownWindows([a], Date.now()).qs })), quotas.forecasts, isStale)
     : [];
   const used = new Map(groupRows(consumingRows, (s) => s.provider).map((g) => [g.key, g.tokens]));
   return [...new Set([...cards.map((c) => c.account.provider), ...used.keys()])].map((key) => ({
