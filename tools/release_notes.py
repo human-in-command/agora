@@ -122,16 +122,22 @@ def _run_git(args: list[str]) -> str:
 
 
 def find_previous_tag(tag: str) -> str | None:
-    """Find the most recent v* tag reachable from `<tag>^`."""
+    """Find the nearest `v*` tag before `<tag>`, in history order.
+
+    A stable tag (no `-`) skips the `-rc.N` tags, so its notes cover everything
+    since the previous stable. A pre-release tag compares with the nearest tag
+    of any kind.
+    """
+    args = ["describe", "--tags", "--abbrev=0", "--match", "v[0-9]*"]
+    if "-" not in tag:
+        args += ["--exclude", "v*-*"]
+    args.append(f"{tag}^")
     try:
-        out = _run_git(["tag", "--merged", f"{tag}^", "--sort=-v:refname", "v*"])
+        out = _run_git(args)
     except subprocess.CalledProcessError:
         return None
-    for line in out.splitlines():
-        candidate = line.strip()
-        if candidate and candidate != tag:
-            return candidate
-    return None
+    candidate = out.strip()
+    return candidate if candidate and candidate != tag else None
 
 
 def list_commits(prev_tag: str | None, tag: str) -> list[str]:

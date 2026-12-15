@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -98,6 +101,41 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(payload["previous_version"], "0.2.0")
         self.assertEqual(len(payload["entries"]), 2)
         self.assertEqual(payload["entries"][1]["issue"], None)
+
+
+class FindPreviousTagTests(unittest.TestCase):
+    """find_previous_tag on a throw-away repository: stable skips -rc tags."""
+
+    def setUp(self) -> None:
+        self._dir = tempfile.TemporaryDirectory()
+        self._old = os.getcwd()
+        os.chdir(self._dir.name)
+        self._git("init", "-q")
+        for name in ("v0.4.0", "v0.5.0-rc.1", "v0.5.0-rc.2", "v0.5.0", "v0.5.1-rc.1"):
+            self._git("commit", "-q", "--allow-empty", "-m", name)
+            self._git("tag", name)
+
+    def tearDown(self) -> None:
+        os.chdir(self._old)
+        self._dir.cleanup()
+
+    @staticmethod
+    def _git(*args: str) -> None:
+        subprocess.run(
+            ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", *args],
+            check=True,
+            capture_output=True,
+        )
+
+    def test_stable_skips_release_candidates(self) -> None:
+        self.assertEqual(release_notes.find_previous_tag("v0.5.0"), "v0.4.0")
+
+    def test_release_candidate_uses_nearest_tag(self) -> None:
+        self.assertEqual(release_notes.find_previous_tag("v0.5.0-rc.2"), "v0.5.0-rc.1")
+        self.assertEqual(release_notes.find_previous_tag("v0.5.1-rc.1"), "v0.5.0")
+
+    def test_first_tag_has_no_previous(self) -> None:
+        self.assertIsNone(release_notes.find_previous_tag("v0.4.0"))
 
 
 if __name__ == "__main__":
