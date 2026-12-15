@@ -381,3 +381,100 @@ func TestBuildMessagesPageJSONSystemEventParity(t *testing.T) {
 		t.Fatalf("item[2].event_data.qui = %#v", ed2["qui"])
 	}
 }
+
+func TestNormalizeSystemEventLegacyFallbacksWithoutRegex(t *testing.T) {
+	t.Parallel()
+
+	t.Run("closed by with conclusion and creator marker", func(t *testing.T) {
+		ev, d := normalizeSystemEvent("closed", nil, "Thread closed by operator@agora. Conclusion: shipped", "")
+		if ev != "closed" || d["qui"] != "operator@agora" || d["conclusion"] != "shipped" {
+			t.Fatalf("got (%q, %#v)", ev, d)
+		}
+		ev2, d2 := normalizeSystemEvent("fermeture", nil, "Fil fermé par chef@h, pas son créateur (absent). Conclusion : livré", "")
+		if ev2 != "closed" || d2["qui"] != "chef@h" || d2["conclusion"] != "livré" {
+			t.Fatalf("FR creator marker got (%q, %#v)", ev2, d2)
+		}
+	})
+
+	t.Run("closed cold extracts days in both languages", func(t *testing.T) {
+		ev, d := normalizeSystemEvent("closed_cold", nil, "Thread closed after no message for 21 d (inactivity).", "")
+		if ev != "closed_cold" || d["jours"] != 21 {
+			t.Fatalf("EN got (%q, %#v)", ev, d)
+		}
+		ev2, d2 := normalizeSystemEvent("fermeture_froid", nil, "Fil fermé : aucun message depuis 14 j.", "")
+		if ev2 != "closed_cold" || d2["jours"] != 14 {
+			t.Fatalf("FR got (%q, %#v)", ev2, d2)
+		}
+	})
+
+	t.Run("renamed thread with arrow in both languages", func(t *testing.T) {
+		ev, d := normalizeSystemEvent("renamed", nil, `Thread renamed by operator@agora: "Old" -> "New"`, "")
+		if ev != "renamed" || d["ancien"] != "Old" || d["nouveau"] != "New" || d["qui"] != "operator@agora" {
+			t.Fatalf("EN got (%q, %#v)", ev, d)
+		}
+		ev2, d2 := normalizeSystemEvent("renommage", nil, `Fil renommé par chef@h : « Ancien » → « Nouveau »`, "")
+		if ev2 != "renamed" || d2["ancien"] != "Ancien" || d2["nouveau"] != "Nouveau" {
+			t.Fatalf("FR got (%q, %#v)", ev2, d2)
+		}
+	})
+
+	t.Run("launch family fallbacks", func(t *testing.T) {
+		_, d := normalizeSystemEvent("launch", nil, `Spawn requested by operator@agora: action #4, role "dev"`, "")
+		if d["qui"] != "operator@agora" || d["role"] != "dev" {
+			t.Fatalf("launch got %#v", d)
+		}
+		_, d2 := normalizeSystemEvent("launch_done", nil, "Session spawned on host-b (claude)", "")
+		if d2["machine"] != "host-b" {
+			t.Fatalf("launch_done got %#v", d2)
+		}
+		_, d3 := normalizeSystemEvent("lancement_echec", nil, "Lancement #9 échoué sur host-c : quota épuisé.", "")
+		if d3["machine"] != "host-c" || d3["raison"] != "quota épuisé" {
+			t.Fatalf("launch_failed FR got %#v", d3)
+		}
+	})
+
+	t.Run("end family fallbacks", func(t *testing.T) {
+		_, d := normalizeSystemEvent("end_requested", nil, "Termination requested by operator@agora for session abcde (action #12)", "")
+		if d["qui"] != "operator@agora" || d["session"] != "abcde" {
+			t.Fatalf("end_requested got %#v", d)
+		}
+		_, d2 := normalizeSystemEvent("end_failed", nil, "Termination of session abcde failed: busy (action #13)", "")
+		if d2["session"] != "abcde" || d2["raison"] != "busy" {
+			t.Fatalf("end_failed got %#v", d2)
+		}
+	})
+
+	t.Run("mandate and wake fallbacks", func(t *testing.T) {
+		_, d := normalizeSystemEvent("mandat", nil, "Mandat : cheffe@h parle désormais pour l'équipe", "")
+		if d["qui"] != "cheffe@h" {
+			t.Fatalf("mandate got %#v", d)
+		}
+		_, d2 := normalizeSystemEvent("wake", nil, "⏰ Wake-up #5 set by operator@agora: Vérifier la CI — chaque heure", "")
+		if d2["n"] != 5 || d2["quoi"] != "pose" || d2["texte"] != "Vérifier la CI" || d2["cadence"] != "chaque heure" {
+			t.Fatalf("wake set got %#v", d2)
+		}
+		_, d3 := normalizeSystemEvent("wake", nil, "Wakeup #6 stopped (obsolete).", "")
+		if d3["quoi"] != "arret" || d3["raison"] != "obsolete" {
+			t.Fatalf("wake stop got %#v", d3)
+		}
+	})
+
+	t.Run("block remark and document remark fallbacks", func(t *testing.T) {
+		_, d := normalizeSystemEvent("block_remark", nil, `operator@agora wrote a remark on "Intro" (block 2 of "Spec")`, "")
+		if d["qui"] != "operator@agora" || d["extrait"] != "Intro" || d["bloc"] != 2 || d["titre"] != "Spec" {
+			t.Fatalf("block_remark got %#v", d)
+		}
+		_, d2 := normalizeSystemEvent("document_remarque", nil, `chef@h a écrit une remarque sur « Plan »`, "")
+		if d2["qui"] != "chef@h" || d2["titre"] != "Plan" {
+			t.Fatalf("document_remark got %#v", d2)
+		}
+	})
+
+	t.Run("structured event_data wins over prose", func(t *testing.T) {
+		_, d := normalizeSystemEvent("closed", map[string]any{"qui": "structured@h", "conclusion": "real"},
+			"Thread closed by prose@agora. Conclusion: prose", "")
+		if d["qui"] != "structured@h" || d["conclusion"] != "real" {
+			t.Fatalf("structured priority got %#v", d)
+		}
+	})
+}

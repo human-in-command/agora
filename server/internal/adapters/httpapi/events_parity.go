@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"maps"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -35,106 +34,6 @@ var legacyEventNames = map[string]string{
 	"document_remarque": "document_remark",
 	"attente_tour":      "waiting_turn",
 }
-
-var (
-	// Document patterns (English).
-	reDocAddedFilesEN = regexp.MustCompile(`^(.+?)\s+added\s+(\d+)\s+files?\s+to\s+"(.+)"$`)
-	reDocUpdatedEN    = regexp.MustCompile(`^(.+?)\s+updated\s+"(.+)"\s+\(v(\d+)\)$`)
-	reDocFinishedEN   = regexp.MustCompile(`^(.+?)\s+finished with\s+"(.+)"$`)
-	reDocArchivedEN   = regexp.MustCompile(`^(.+?)\s+archived\s+"(.+)"$`)
-	reDocRestoredEN   = regexp.MustCompile(`^(.+?)\s+restored\s+"(.+)"$`)
-	reDocPinnedEN     = regexp.MustCompile(`^(.+?)\s+pinned\s+"(.+)"$`)
-	reDocUnpinnedEN   = regexp.MustCompile(`^(.+?)\s+unpinned\s+"(.+)"$`)
-	reDocFeedbackEN   = regexp.MustCompile(`^(.+?)\s+sent feedback on\s+"(.+?)"(?:\s+\(([^)]*)\))?(?:\s+—\s+.*)?$`)
-	reDocDeckOpenedEN = regexp.MustCompile(`^Deck\s+"(.+)"\s+opened by\s+(.+)$`)
-	reDocDeletedEN    = regexp.MustCompile(`^Document\s+"(.+)"\s+deleted by\s+(.+)$`)
-	reDocGuestDepEN   = regexp.MustCompile(`^Document\s+"(.+)"\s+deposited by guest\s+(.+)$`)
-	reDocDepositedEN  = regexp.MustCompile(`^Document\s+"(.+)"\s+deposited by\s+(.+)$`)
-
-	// Document patterns (legacy French).
-	reDocAddedFilesFR = regexp.MustCompile(`^(.+?)\s+a ajouté\s+(\d+)\s+fichiers?\s+à\s+[«"]\s*(.+?)\s*[»"]$`)
-	reDocUpdatedFR    = regexp.MustCompile(`^(.+?)\s+a mis à jour\s+[«"]\s*(.+?)\s*[»"]\s+\(v(\d+)\)$`)
-	reDocFinishedFR   = regexp.MustCompile(`^(.+?)\s+a fini avec\s+[«"]\s*(.+?)\s*[»"]$`)
-	reDocArchivedFR   = regexp.MustCompile(`^(.+?)\s+a archivé\s+[«"]\s*(.+?)\s*[»"]$`)
-	reDocRestoredFR   = regexp.MustCompile(`^(.+?)\s+a restauré\s+[«"]\s*(.+?)\s*[»"]$`)
-	reDocPinnedFR     = regexp.MustCompile(`^(.+?)\s+a épinglé\s+[«"]\s*(.+?)\s*[»"]$`)
-	reDocUnpinnedFR   = regexp.MustCompile(`^(.+?)\s+a désépinglé\s+[«"]\s*(.+?)\s*[»"]$`)
-	reDocFeedbackFR   = regexp.MustCompile(`^(.+?)\s+a envoyé ses retours sur\s+[«"]\s*(.+?)\s*[»"](?:\s+\(([^)]*)\))?(?:\s+—\s+.*)?$`)
-	reDocDeckOpenedFR = regexp.MustCompile(`^(?:Dossier|Cahier)\s+[«"]\s*(.+?)\s*[»"]\s+ouvert par\s+(.+)$`)
-	reDocDeletedFR    = regexp.MustCompile(`^Document\s+[«"]\s*(.+?)\s*[»"]\s+supprimé par\s+(.+)$`)
-	reDocDepositedFR  = regexp.MustCompile(`^Document\s+[«"]\s*(.+?)\s*[»"]\s+déposé par\s+(.+)$`)
-
-	// Thread lifecycle patterns.
-	reOpenedUIEN      = regexp.MustCompile(`^Thread opened by\s+(.+?)\s+\(via UI\)$`)
-	reOpenedSpawnEN   = regexp.MustCompile(`^Thread opened by\s+(.+?)\s+to spawn a session$`)
-	reOpenedWithEN    = regexp.MustCompile(`^Thread opened by\s+(.+?)\s+(with|for)\s+(.+)$`)
-	reOpenedUIFR      = regexp.MustCompile(`^Fil ouvert par\s+(.+?)\s+\(par l'interface\)$`)
-	reOpenedSpawnFR   = regexp.MustCompile(`^Fil ouvert par\s+(.+?)\s+pour lancer une session$`)
-	reOpenedWithFR    = regexp.MustCompile(`^Fil ouvert par\s+(.+?)\s+(avec|pour)\s+(.+)$`)
-	reGoalEN          = regexp.MustCompile(`^Thread goal (set|replaced|reconfirmed) by\s+(.+?):\s+"(.+?)"(?:\s+\(previous:\s+"(.+?)"\))?$`)
-	reGoalSimpleEN    = regexp.MustCompile(`^Thread goal set:\s+(.+)$`)
-	reGoalFR          = regexp.MustCompile(`^But du fil (posé|remplacé|reconfirmé) par\s+(.+?)\s*:\s*[«"]\s*(.+?)\s*[»"](?:\s+\(précédent\s*:\s*[«"]\s*(.+?)\s*[»"]\))?$`)
-	reClosedByEN      = regexp.MustCompile(`^(?:Thread closed by|Closed by)\s+(.+?)(?:,\s+not its creator(?:\s+\([^)]+\))?)?(?:\.\s+Conclusion:\s+(.+))?$`)
-	reClosedShortEN   = regexp.MustCompile(`^(.+?)\s+closed the thread$`)
-	reClosedSimpleEN  = regexp.MustCompile(`^Thread closed:\s+(.+)$`)
-	reClosedByFR      = regexp.MustCompile(`^(?:Fil fermé par|Fermé par)\s+(.+?)(?:,\s+pas son créateur(?:\s+\([^)]+\))?)?(?:\.\s+Conclusion\s*:\s+(.+))?$`)
-	reClosedShortFR   = regexp.MustCompile(`^(.+?)\s+a fermé le fil$`)
-	reClosedColdEN    = regexp.MustCompile(`no message for\s+(\d+)\s*d`)
-	reClosedColdFR    = regexp.MustCompile(`aucun message depuis\s+(\d+)\s*j`)
-	reReopenedByEN    = regexp.MustCompile(`^Thread reopened by\s+(.+?):\s+(.+)$`)
-	reReopenedSimpEN  = regexp.MustCompile(`^Thread reopened:\s+(.+)$`)
-	reReopenedByFR    = regexp.MustCompile(`^Fil rouvert par\s+(.+?)\s*:\s+(.+)$`)
-	reRenamedThreadEN = regexp.MustCompile(`^Thread renamed by\s+(.+?):\s+"(.+?)"\s*->\s*"(.+?)"$`)
-	reRenamedThreadFR = regexp.MustCompile(`^Fil renommé par\s+(.+?)\s*:\s*[«"]\s*(.+?)\s*[»"]\s*(?:->|→)\s*[«"]\s*(.+?)\s*[»"]$`)
-	reRenamedSessEN   = regexp.MustCompile(`^(.+?)\s+renamed(?:\s+"[^"]*"\s*->)?\s+"(.+?)"\s+by\s+(.+)$`)
-	reRenamedSessFR   = regexp.MustCompile(`^(.+?)\s+renommée?(?:\s+[«"][^»"]*[»"]\s*(?:->|→))?\s+[«"]\s*(.+?)\s*[»"]\s+par\s+(.+)$`)
-
-	// Participant patterns.
-	reJoinedEN       = regexp.MustCompile(`^(.+?)\s+joined the thread\.?$`)
-	reJoinedFR       = regexp.MustCompile(`^(.+?)\s+a rejoint le fil\.?$`)
-	reInvitedByEN    = regexp.MustCompile(`^(.+?)\s+invited by\s+(.+?)(?:\s+\(via UI\))?(?:\s+\(without history\))?(?:\s+—\s+pending:.*)?$`)
-	reInvitedSpawnEN = regexp.MustCompile(`^(.+?)\s+joined:\s+session spawned by\s+(.+?)(?:\s+\(without history\))?$`)
-	reInvitedAccEN   = regexp.MustCompile(`^(.+?)\s+joined:\s+invitation from\s+(.+?)(?:\s+\(via UI\))?\s+pending since`)
-	reInvitedExpEN   = regexp.MustCompile(`^Invitation of\s+(.+?)\s+by\s+(.+?)(?:\s+\(via UI\))?\s+expired`)
-	reInvitedByFR    = regexp.MustCompile(`^(.+?)\s+invité(?:e)?\s+par\s+(.+?)(?:\s+\(par l'interface\))?(?:\s+\(sans historique\))?(?:\s+—\s+en attente.*)?$`)
-	reLeftEN         = regexp.MustCompile(`^(.+?)\s+left the thread(?:\s+—\s+reason:\s+(.+))?\.?$`)
-	reLeftFR         = regexp.MustCompile(`^(.+?)\s+a quitté le fil(?:\s+—\s+motif\s*:\s+(.+))?\.?$`)
-	reRemovedGoEN    = regexp.MustCompile(`^(.+?)\s+removed\s+(.+?)\s+from the thread\.?$`)
-	reRemovedPyEN    = regexp.MustCompile(`^(.+?)\s+removed from thread by\s+(?:creator\s+)?(.+?)(?:\s+\(via UI\))?(?:;.*)?$`)
-	reRemovedSysEN   = regexp.MustCompile(`^(.+?)\s+left the thread:\s+session ended`)
-	reRemovedFR      = regexp.MustCompile(`^(.+?)\s+retiré(?:e)?\s+du fil par\s+(?:le créateur\s+)?(.+?)(?:\s+\(par l'interface\))?(?:;.*)?$`)
-	reGatewaySoonEN  = regexp.MustCompile(`expires in\s+([^.(]+)`)
-
-	// Spawn / session lifecycle patterns.
-	reLaunchReqEN  = regexp.MustCompile(`^Spawn requested by\s+(.+?):.*role\s+"([^"]+)"`)
-	reLaunchReqFR  = regexp.MustCompile(`^Lancement demandé par\s+(.+?)\s*:.*rôle\s+[«"]\s*([^»"]+)\s*[»"]`)
-	reLaunchDoneEN = regexp.MustCompile(`^Session spawned on\s+([^\s(]+)`)
-	reLaunchDoneFR = regexp.MustCompile(`^Session lancée sur\s+([^\s(]+)`)
-	reLaunchFailEN = regexp.MustCompile(`^Spawn #\d+ failed(?:\s+on\s+([^\s:]+))?:\s+(.+?)\.?$`)
-	reLaunchFailFR = regexp.MustCompile(`^Lancement #\d+ échoué(?:\s+sur\s+([^\s:]+))?\s*:\s+(.+?)\.?$`)
-	reEndReqEN     = regexp.MustCompile(`^Termination requested by\s+(.+?)\s+for session\s+(.+?)\s+\(action #`)
-	reEndDoneEN    = regexp.MustCompile(`^Session\s+(.+?)\s+terminated from Odea`)
-	reEndFailEN    = regexp.MustCompile(`^Termination of session\s+(.+?)\s+failed:\s+(.+?)\s+\(action #`)
-
-	// Request / question / mandate / wake / block patterns.
-	reReqWithdrawnGoEN = regexp.MustCompile(`^(.+?)\s+withdrew request #(\d+)(?:\s+—\s+reason:\s+(.+))?$`)
-	reReqWithdrawnPyEN = regexp.MustCompile(`^Request #(\d+)\s+withdrawn by\s+(.+?):\s+(.+)$`)
-	reReqWithdrawnFR   = regexp.MustCompile(`^Demande #(\d+)\s+retirée par\s+(.+?)\s*:\s+(.+)$`)
-	reQuestionClosedEN = regexp.MustCompile(`^Question #(\d+)\s+closed by\s+(.+?):`)
-	reQuestionClosedFR = regexp.MustCompile(`^Question #(\d+)\s+close par\s+(.+?)\s*:`)
-	reMandateEN        = regexp.MustCompile(`^Mandate:\s+(.+?)\s+now speaks for`)
-	reMandateFR        = regexp.MustCompile(`^Mandat\s*:\s+(.+?)\s+parle désormais`)
-	reWakeSetEN        = regexp.MustCompile(`^(?:⏰\s*)?Wake-?up\s+#?(\d+)\s+set by\s+(.+?):\s+(.+?)\s+—\s+(.+)$`)
-	reWakeStopEN       = regexp.MustCompile(`^(?:⏰\s*)?Wake-?up\s+#?(\d+)\s+stopped(?::\s+|\s+\()(.+?)\)?\.?$`)
-	reWakeWithdrawnEN  = regexp.MustCompile(`^Wakeup #(\d+)\s+withdrawn\.?$`)
-	reWakeOccEN        = regexp.MustCompile(`^(?:⏰\s*)?Wake-?up\s+#?(\d+):\s+(.+?)\s+—\s+`)
-	reBlockStatusEN    = regexp.MustCompile(`^(.+?)\s+marked\s+"(.+?)":\s+(.+?)\s+\(block\s+(\d+)\s+of\s+"(.+?)"\)$`)
-	reBlockStatusFR    = regexp.MustCompile(`^(.+?)\s+a marqué\s+[«"]\s*(.+?)\s*[»"]\s*:\s+(.+?)\s+\(bloc\s+(\d+)\s+de\s+[«"]\s*(.+?)\s*[»"]\)$`)
-	reBlockRemarkEN    = regexp.MustCompile(`^(.+?)\s+wrote a remark on\s+"(.+?)"\s+\(block\s+(\d+)\s+of\s+"(.+?)"\)$`)
-	reBlockRemarkFR    = regexp.MustCompile(`^(.+?)\s+a écrit une remarque sur\s+[«"]\s*(.+?)\s*[»"]\s+\(bloc\s+(\d+)\s+de\s+[«"]\s*(.+?)\s*[»"]\)$`)
-	reDocRemarkEN      = regexp.MustCompile(`^(.+?)\s+wrote a remark on\s+"(.+?)"$`)
-	reDocRemarkFR      = regexp.MustCompile(`^(.+?)\s+a écrit une remarque sur\s+[«"]\s*(.+?)\s*[»"]$`)
-)
 
 // normalizeSystemEvent prepares the (event, event_data) pair for a system
 // message returned by the v3 messages endpoint so the web client's event
@@ -334,8 +233,8 @@ func normalizeGatewayEvent(d map[string]any, event, content string) bool {
 		}
 	}
 	if d["etape"] == "bientot" && !nonEmptyString(d, "dans") {
-		if m := reGatewaySoonEN.FindStringSubmatch(content); m != nil {
-			d["dans"] = strings.TrimSpace(m[1])
+		if span, ok := parseGatewaySoonSpan(content); ok {
+			d["dans"] = span
 		}
 	}
 	return true
@@ -354,139 +253,61 @@ func normalizeDocumentEvent(d map[string]any, content, causedBy string) {
 
 	line := firstLine(content)
 	if !nonEmptyString(d, "qui") || !nonEmptyString(d, "titre") {
-		switch {
-		case reDocAddedFilesEN.MatchString(line):
-			m := reDocAddedFilesEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[3]))
-			if _, ok := d["fichiers"]; !ok {
-				if n, err := strconv.Atoi(m[2]); err == nil && n > 0 {
-					d["fichiers"] = n
+		if qui, n, titre, ok := parseDocActorFiles(line); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
+			if _, has := d["fichiers"]; !has {
+				if v, err := strconv.Atoi(n); err == nil && v > 0 {
+					d["fichiers"] = v
 				}
 			}
-		case reDocAddedFilesFR.MatchString(line):
-			m := reDocAddedFilesFR.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[3]))
-			if _, ok := d["fichiers"]; !ok {
-				if n, err := strconv.Atoi(m[2]); err == nil && n > 0 {
-					d["fichiers"] = n
+		} else if qui, titre, v, ok := parseDocActorUpdated(line); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
+			if _, has := d["version"]; !has {
+				if num, err := strconv.Atoi(v); err == nil {
+					d["version"] = num
 				}
 			}
-		case reDocUpdatedEN.MatchString(line):
-			m := reDocUpdatedEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
-			if _, ok := d["version"]; !ok {
-				if v, err := strconv.Atoi(m[3]); err == nil {
-					d["version"] = v
-				}
-			}
-		case reDocUpdatedFR.MatchString(line):
-			m := reDocUpdatedFR.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
-			if _, ok := d["version"]; !ok {
-				if v, err := strconv.Atoi(m[3]); err == nil {
-					d["version"] = v
-				}
-			}
-		case reDocFinishedEN.MatchString(line):
-			m := reDocFinishedEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
+		} else if qui, titre, ok := parseDocActorTitled(line, "finished with", "a fini avec"); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
 			setIfEmptyString(d, "archive_doc", "archiver")
 			d["fini"] = true
-		case reDocFinishedFR.MatchString(line):
-			m := reDocFinishedFR.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
+		} else if qui, titre, ok := parseDocActorTitled(line, "archived", "a archivé"); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
 			setIfEmptyString(d, "archive_doc", "archiver")
-			d["fini"] = true
-		case reDocArchivedEN.MatchString(line):
-			m := reDocArchivedEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
-			setIfEmptyString(d, "archive_doc", "archiver")
-		case reDocArchivedFR.MatchString(line):
-			m := reDocArchivedFR.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
-			setIfEmptyString(d, "archive_doc", "archiver")
-		case reDocRestoredEN.MatchString(line):
-			m := reDocRestoredEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
+		} else if qui, titre, ok := parseDocActorTitled(line, "restored", "a restauré"); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
 			setIfEmptyString(d, "archive_doc", "restaurer")
-		case reDocRestoredFR.MatchString(line):
-			m := reDocRestoredFR.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
-			setIfEmptyString(d, "archive_doc", "restaurer")
-		case reDocPinnedEN.MatchString(line):
-			m := reDocPinnedEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
+		} else if qui, titre, ok := parseDocActorTitled(line, "pinned", "a épinglé"); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
 			setIfEmptyString(d, "epingle_doc", "epingler")
-		case reDocPinnedFR.MatchString(line):
-			m := reDocPinnedFR.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
-			setIfEmptyString(d, "epingle_doc", "epingler")
-		case reDocUnpinnedEN.MatchString(line):
-			m := reDocUnpinnedEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
+		} else if qui, titre, ok := parseDocActorTitled(line, "unpinned", "a désépinglé"); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
 			setIfEmptyString(d, "epingle_doc", "desepingler")
-		case reDocUnpinnedFR.MatchString(line):
-			m := reDocUnpinnedFR.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
-			setIfEmptyString(d, "epingle_doc", "desepingler")
-		case reDocFeedbackEN.MatchString(line):
-			m := reDocFeedbackEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
+		} else if qui, titre, resume, ok := parseDocFeedback(line); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
 			d["retours"] = true
-			setIfEmptyString(d, "resume", m[3])
-		case reDocFeedbackFR.MatchString(line):
-			m := reDocFeedbackFR.FindStringSubmatch(line)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
-			d["retours"] = true
-			setIfEmptyString(d, "resume", m[3])
-		case reDocDeckOpenedEN.MatchString(line):
-			m := reDocDeckOpenedEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "titre", cleanQuoted(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
+			setIfEmptyString(d, "resume", resume)
+		} else if titre, qui, _, ok := parseDocHeadTitledBy(line,
+			[]string{"Deck", "Dossier", "Cahier"}, []string{"opened by", "ouvert par"}); ok {
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
+			setIfEmptyString(d, "qui", cleanActor(qui))
 			d["travail"] = true
-		case reDocDeckOpenedFR.MatchString(line):
-			m := reDocDeckOpenedFR.FindStringSubmatch(line)
-			setIfEmptyString(d, "titre", cleanQuoted(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-			d["travail"] = true
-		case reDocDeletedEN.MatchString(line):
-			m := reDocDeletedEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "titre", cleanQuoted(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-			d["supprime"] = true
-		case reDocDeletedFR.MatchString(line):
-			m := reDocDeletedFR.FindStringSubmatch(line)
-			setIfEmptyString(d, "titre", cleanQuoted(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-			d["supprime"] = true
-		case reDocGuestDepEN.MatchString(line):
-			m := reDocGuestDepEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "titre", cleanQuoted(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-		case reDocDepositedEN.MatchString(line):
-			m := reDocDepositedEN.FindStringSubmatch(line)
-			setIfEmptyString(d, "titre", cleanQuoted(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-		case reDocDepositedFR.MatchString(line):
-			m := reDocDepositedFR.FindStringSubmatch(line)
-			setIfEmptyString(d, "titre", cleanQuoted(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
+		} else if titre, qui, verb, ok := parseDocHeadTitledBy(line,
+			[]string{"Document"},
+			[]string{"deleted by", "supprimé par", "deposited by guest", "deposited by", "déposé par"}); ok {
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			if verb == "deleted by" || verb == "supprimé par" {
+				d["supprime"] = true
+			}
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -507,38 +328,18 @@ func normalizeOpenedEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "qui", "who", "creator")
 	copyAliasAny(d, "avec", "with")
 	if !nonEmptyString(d, "qui") {
-		switch {
-		case reOpenedUIEN.MatchString(content):
-			m := reOpenedUIEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-		case reOpenedSpawnEN.MatchString(content):
-			m := reOpenedSpawnEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			d["lancement"] = true
-		case reOpenedWithEN.MatchString(content):
-			m := reOpenedWithEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			if m[2] == "for" {
+		if qui, lancement, hors, avec, ok := parseOpenedLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			if lancement {
+				d["lancement"] = true
+			}
+			if hors {
 				d["hors"] = true
 			}
-			if _, ok := d["avec"]; !ok {
-				d["avec"] = splitCommaList(m[3])
-			}
-		case reOpenedUIFR.MatchString(content):
-			m := reOpenedUIFR.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-		case reOpenedSpawnFR.MatchString(content):
-			m := reOpenedSpawnFR.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			d["lancement"] = true
-		case reOpenedWithFR.MatchString(content):
-			m := reOpenedWithFR.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			if m[2] == "pour" {
-				d["hors"] = true
-			}
-			if _, ok := d["avec"]; !ok {
-				d["avec"] = splitCommaList(m[3])
+			if avec != "" {
+				if _, has := d["avec"]; !has {
+					d["avec"] = splitCommaList(avec)
+				}
 			}
 		}
 	}
@@ -550,20 +351,12 @@ func normalizeGoalEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "but", "goal")
 	copyAliasString(d, "ancien", "old", "previous")
 	if !nonEmptyString(d, "qui") || !nonEmptyString(d, "but") {
-		switch {
-		case reGoalEN.MatchString(content):
-			m := reGoalEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-			setIfEmptyString(d, "but", cleanQuoted(m[3]))
-			setIfEmptyString(d, "ancien", cleanQuoted(m[4]))
-		case reGoalFR.MatchString(content):
-			m := reGoalFR.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-			setIfEmptyString(d, "but", cleanQuoted(m[3]))
-			setIfEmptyString(d, "ancien", cleanQuoted(m[4]))
-		case reGoalSimpleEN.MatchString(content):
-			m := reGoalSimpleEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "but", m[1])
+		if qui, but, ancien, ok := parseGoalLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "but", cleanQuoted(but))
+			setIfEmptyString(d, "ancien", cleanQuoted(ancien))
+		} else if rest, ok := cutLit(content, "Thread goal set:"); ok && trimProse(rest) != "" {
+			setIfEmptyString(d, "but", trimProse(rest))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -572,12 +365,9 @@ func normalizeGoalEvent(d map[string]any, content, causedBy string) {
 func normalizeLaunchEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "qui", "who", "requester")
 	if !nonEmptyString(d, "qui") {
-		if m := reLaunchReqEN.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "role", cleanQuoted(m[2]))
-		} else if m := reLaunchReqFR.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "role", cleanQuoted(m[2]))
+		if qui, role, ok := parseLaunchReqLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "role", cleanQuoted(role))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -585,10 +375,8 @@ func normalizeLaunchEvent(d map[string]any, content, causedBy string) {
 
 func normalizeLaunchDoneEvent(d map[string]any, content string) {
 	if !nonEmptyString(d, "machine") {
-		if m := reLaunchDoneEN.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "machine", m[1])
-		} else if m := reLaunchDoneFR.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "machine", m[1])
+		if machine, ok := parseLaunchDoneMachine(content); ok {
+			setIfEmptyString(d, "machine", machine)
 		}
 	}
 }
@@ -596,12 +384,9 @@ func normalizeLaunchDoneEvent(d map[string]any, content string) {
 func normalizeLaunchFailedEvent(d map[string]any, content string) {
 	copyAliasString(d, "raison", "reason")
 	if !nonEmptyString(d, "raison") {
-		if m := reLaunchFailEN.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "machine", m[1])
-			setIfEmptyString(d, "raison", m[2])
-		} else if m := reLaunchFailFR.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "machine", m[1])
-			setIfEmptyString(d, "raison", m[2])
+		if machine, raison, ok := parseLaunchFailLine(content); ok {
+			setIfEmptyString(d, "machine", machine)
+			setIfEmptyString(d, "raison", raison)
 		}
 	}
 }
@@ -655,34 +440,24 @@ func normalizeInvitedEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "invite", "invited", "target")
 	copyAliasString(d, "qui", "who", "inviter")
 	if !nonEmptyString(d, "invite") || !nonEmptyString(d, "qui") {
-		switch {
-		case reInvitedExpEN.MatchString(content):
-			m := reInvitedExpEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "invite", cleanActor(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
+		if invite, qui, ok := parseInvitedExpLine(content); ok {
+			setIfEmptyString(d, "invite", cleanActor(invite))
+			setIfEmptyString(d, "qui", cleanActor(qui))
 			setIfEmptyString(d, "attente", "expiree")
-		case reInvitedAccEN.MatchString(content):
-			m := reInvitedAccEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "invite", cleanActor(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
+		} else if invite, qui, ok := parseInvitedAccLine(content); ok {
+			setIfEmptyString(d, "invite", cleanActor(invite))
+			setIfEmptyString(d, "qui", cleanActor(qui))
 			setIfEmptyString(d, "attente", "acceptee")
-		case reInvitedSpawnEN.MatchString(content):
-			m := reInvitedSpawnEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "invite", cleanActor(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
+		} else if invite, qui, ok := parseInvitedSpawnLine(content); ok {
+			setIfEmptyString(d, "invite", cleanActor(invite))
+			setIfEmptyString(d, "qui", cleanActor(qui))
 			setIfEmptyString(d, "par", "lancement")
-		case reInvitedByEN.MatchString(content):
-			m := reInvitedByEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "invite", cleanActor(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-		case reInvitedByFR.MatchString(content):
-			m := reInvitedByFR.FindStringSubmatch(content)
-			setIfEmptyString(d, "invite", cleanActor(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-		case reJoinedEN.MatchString(content):
+		} else if invite, qui, ok := parseInvitedByLine(content); ok {
+			setIfEmptyString(d, "invite", cleanActor(invite))
+			setIfEmptyString(d, "qui", cleanActor(qui))
+		} else if invite, ok := parseJoinedLine(content); ok {
 			// MessagingService.InviteParticipant writes "<target> joined the thread." with Event="invited".
-			m := reJoinedEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "invite", cleanActor(m[1]))
+			setIfEmptyString(d, "invite", cleanActor(invite))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -699,10 +474,8 @@ func normalizeJoinedEvent(d map[string]any, content, causedBy string) {
 	}
 	copyAliasString(d, "qui", "who", "session", "agent")
 	if !nonEmptyString(d, "qui") {
-		if m := reJoinedEN.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-		} else if m := reJoinedFR.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
+		if qui, ok := parseJoinedLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -730,23 +503,15 @@ func normalizeRemovedEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "proprietaire", "owner")
 
 	if !nonEmptyString(d, "retire") {
-		switch {
-		case reRemovedGoEN.MatchString(content):
-			m := reRemovedGoEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "retire", cleanActor(m[2]))
-		case reRemovedPyEN.MatchString(content):
-			m := reRemovedPyEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "retire", cleanActor(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-		case reRemovedSysEN.MatchString(content):
-			m := reRemovedSysEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "retire", cleanActor(m[1]))
+		if qui, retire, ok := parseRemovedGoLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "retire", cleanActor(retire))
+		} else if retire, qui, ok := parseRemovedForeignLine(content); ok {
+			setIfEmptyString(d, "retire", cleanActor(retire))
+			setIfEmptyString(d, "qui", cleanActor(qui))
+		} else if retire, ok := parseRemovedSysLine(content); ok {
+			setIfEmptyString(d, "retire", cleanActor(retire))
 			setIfEmptyString(d, "par", "systeme")
-		case reRemovedFR.MatchString(content):
-			m := reRemovedFR.FindStringSubmatch(content)
-			setIfEmptyString(d, "retire", cleanActor(m[1]))
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -773,12 +538,9 @@ func normalizeLeftEvent(d map[string]any, content, causedBy string) {
 		}
 	}
 	if who == "" {
-		if m := reLeftEN.FindStringSubmatch(content); m != nil {
-			who = cleanActor(m[1])
-			setIfEmptyString(d, "raison", m[2])
-		} else if m := reLeftFR.FindStringSubmatch(content); m != nil {
-			who = cleanActor(m[1])
-			setIfEmptyString(d, "raison", m[2])
+		if qui, raison, ok := parseLeftLine(content); ok {
+			who = cleanActor(qui)
+			setIfEmptyString(d, "raison", raison)
 		}
 	}
 	if who == "" {
@@ -792,9 +554,9 @@ func normalizeLeftEvent(d map[string]any, content, causedBy string) {
 func normalizeEndRequestedEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "qui", "who", "requester")
 	if !nonEmptyString(d, "qui") || !nonEmptyString(d, "session") {
-		if m := reEndReqEN.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "session", strings.TrimSpace(m[2]))
+		if qui, session, ok := parseEndReqLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "session", session)
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -802,8 +564,8 @@ func normalizeEndRequestedEvent(d map[string]any, content, causedBy string) {
 
 func normalizeEndDoneEvent(d map[string]any, content string) {
 	if !nonEmptyString(d, "session") {
-		if m := reEndDoneEN.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "session", strings.TrimSpace(m[1]))
+		if session, ok := parseEndDoneSession(content); ok {
+			setIfEmptyString(d, "session", session)
 		}
 	}
 }
@@ -811,9 +573,9 @@ func normalizeEndDoneEvent(d map[string]any, content string) {
 func normalizeEndFailedEvent(d map[string]any, content string) {
 	copyAliasString(d, "raison", "reason")
 	if !nonEmptyString(d, "session") || !nonEmptyString(d, "raison") {
-		if m := reEndFailEN.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "session", strings.TrimSpace(m[1]))
-			setIfEmptyString(d, "raison", strings.TrimSpace(m[2]))
+		if session, raison, ok := parseEndFailLine(content); ok {
+			setIfEmptyString(d, "session", session)
+			setIfEmptyString(d, "raison", raison)
 		}
 	}
 }
@@ -821,24 +583,13 @@ func normalizeEndFailedEvent(d map[string]any, content string) {
 func normalizeClosedEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "qui", "who", "actor")
 	if !nonEmptyString(d, "qui") || !nonEmptyString(d, "conclusion") {
-		switch {
-		case reClosedByEN.MatchString(content):
-			m := reClosedByEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "conclusion", m[2])
-		case reClosedShortEN.MatchString(content):
-			m := reClosedShortEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-		case reClosedSimpleEN.MatchString(content):
-			m := reClosedSimpleEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "conclusion", m[1])
-		case reClosedByFR.MatchString(content):
-			m := reClosedByFR.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "conclusion", m[2])
-		case reClosedShortFR.MatchString(content):
-			m := reClosedShortFR.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
+		if qui, conclusion, ok := parseClosedLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "conclusion", conclusion)
+		} else if qui, ok := parseClosedShortLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+		} else if rest, ok := cutLit(content, "Thread closed:"); ok && trimProse(rest) != "" {
+			setIfEmptyString(d, "conclusion", trimProse(rest))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -847,12 +598,8 @@ func normalizeClosedEvent(d map[string]any, content, causedBy string) {
 func normalizeClosedColdEvent(d map[string]any, content string) {
 	copyAliasAny(d, "jours", "days")
 	if _, ok := d["jours"]; !ok {
-		if m := reClosedColdEN.FindStringSubmatch(content); m != nil {
-			if n, err := strconv.Atoi(m[1]); err == nil {
-				d["jours"] = n
-			}
-		} else if m := reClosedColdFR.FindStringSubmatch(content); m != nil {
-			if n, err := strconv.Atoi(m[1]); err == nil {
+		if digits, ok := parseClosedColdDays(content); ok {
+			if n, err := strconv.Atoi(digits); err == nil {
 				d["jours"] = n
 			}
 		}
@@ -863,18 +610,9 @@ func normalizeReopenedEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "qui", "who", "actor")
 	copyAliasString(d, "motif", "reason")
 	if !nonEmptyString(d, "qui") || !nonEmptyString(d, "motif") {
-		switch {
-		case reReopenedByEN.MatchString(content):
-			m := reReopenedByEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "motif", m[2])
-		case reReopenedSimpEN.MatchString(content):
-			m := reReopenedSimpEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "motif", m[1])
-		case reReopenedByFR.MatchString(content):
-			m := reReopenedByFR.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "motif", m[2])
+		if qui, motif, ok := parseReopenedLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "motif", motif)
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -885,27 +623,14 @@ func normalizeRenamedEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "ancien", "old")
 	copyAliasString(d, "nouveau", "new")
 	if !nonEmptyString(d, "qui") || (!nonEmptyString(d, "session") && (!nonEmptyString(d, "ancien") || !nonEmptyString(d, "nouveau"))) {
-		switch {
-		case reRenamedThreadEN.MatchString(content):
-			m := reRenamedThreadEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "ancien", cleanQuoted(m[2]))
-			setIfEmptyString(d, "nouveau", cleanQuoted(m[3]))
-		case reRenamedThreadFR.MatchString(content):
-			m := reRenamedThreadFR.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "ancien", cleanQuoted(m[2]))
-			setIfEmptyString(d, "nouveau", cleanQuoted(m[3]))
-		case reRenamedSessEN.MatchString(content):
-			m := reRenamedSessEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "session", strings.TrimSpace(m[1]))
-			setIfEmptyString(d, "role", cleanQuoted(m[2]))
-			setIfEmptyString(d, "qui", cleanActor(m[3]))
-		case reRenamedSessFR.MatchString(content):
-			m := reRenamedSessFR.FindStringSubmatch(content)
-			setIfEmptyString(d, "session", strings.TrimSpace(m[1]))
-			setIfEmptyString(d, "role", cleanQuoted(m[2]))
-			setIfEmptyString(d, "qui", cleanActor(m[3]))
+		if qui, ancien, nouveau, ok := parseRenamedThreadLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "ancien", cleanQuoted(ancien))
+			setIfEmptyString(d, "nouveau", cleanQuoted(nouveau))
+		} else if session, role, qui, ok := parseRenamedSessionLine(content); ok {
+			setIfEmptyString(d, "session", session)
+			setIfEmptyString(d, "role", cleanQuoted(role))
+			setIfEmptyString(d, "qui", cleanActor(qui))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -918,26 +643,16 @@ func normalizeBlockStatusEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "libelle", "label")
 	copyAliasAny(d, "bloc", "block")
 	if !nonEmptyString(d, "qui") || !nonEmptyString(d, "extrait") {
-		if m := reBlockStatusEN.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "extrait", cleanQuoted(m[2]))
-			setIfEmptyString(d, "libelle", m[3])
-			if _, ok := d["bloc"]; !ok {
-				if n, err := strconv.Atoi(m[4]); err == nil {
+		if qui, extrait, libelle, bloc, titre, ok := parseBlockStatusLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "extrait", cleanQuoted(extrait))
+			setIfEmptyString(d, "libelle", libelle)
+			if _, has := d["bloc"]; !has {
+				if n, err := strconv.Atoi(bloc); err == nil {
 					d["bloc"] = n
 				}
 			}
-			setIfEmptyString(d, "titre", cleanQuoted(m[5]))
-		} else if m := reBlockStatusFR.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "extrait", cleanQuoted(m[2]))
-			setIfEmptyString(d, "libelle", m[3])
-			if _, ok := d["bloc"]; !ok {
-				if n, err := strconv.Atoi(m[4]); err == nil {
-					d["bloc"] = n
-				}
-			}
-			setIfEmptyString(d, "titre", cleanQuoted(m[5]))
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -948,24 +663,15 @@ func normalizeBlockRemarkEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "extrait", "excerpt")
 	copyAliasAny(d, "bloc", "block")
 	if !nonEmptyString(d, "qui") || !nonEmptyString(d, "extrait") {
-		if m := reBlockRemarkEN.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "extrait", cleanQuoted(m[2]))
-			if _, ok := d["bloc"]; !ok {
-				if n, err := strconv.Atoi(m[3]); err == nil {
+		if qui, extrait, bloc, titre, ok := parseBlockRemarkLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "extrait", cleanQuoted(extrait))
+			if _, has := d["bloc"]; !has {
+				if n, err := strconv.Atoi(bloc); err == nil {
 					d["bloc"] = n
 				}
 			}
-			setIfEmptyString(d, "titre", cleanQuoted(m[4]))
-		} else if m := reBlockRemarkFR.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "extrait", cleanQuoted(m[2]))
-			if _, ok := d["bloc"]; !ok {
-				if n, err := strconv.Atoi(m[3]); err == nil {
-					d["bloc"] = n
-				}
-			}
-			setIfEmptyString(d, "titre", cleanQuoted(m[4]))
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -975,12 +681,9 @@ func normalizeDocumentRemarkEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "qui", "who", "actor")
 	copyAliasString(d, "titre", "title")
 	if !nonEmptyString(d, "qui") || !nonEmptyString(d, "titre") {
-		if m := reDocRemarkEN.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
-		} else if m := reDocRemarkFR.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			setIfEmptyString(d, "titre", cleanQuoted(m[2]))
+		if qui, titre, ok := parseDocRemarkLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "titre", cleanQuoted(titre))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -1003,36 +706,31 @@ func normalizeWakeEvent(d map[string]any, content, causedBy string) {
 		}
 	}
 	if _, ok := d["n"]; !ok {
-		switch {
-		case reWakeSetEN.MatchString(content):
-			m := reWakeSetEN.FindStringSubmatch(content)
-			if n, err := strconv.Atoi(m[1]); err == nil {
-				d["n"] = n
+		if n, qui, texte, cadence, ok := parseWakeSetLine(content); ok {
+			if num, err := strconv.Atoi(n); err == nil {
+				d["n"] = num
 			}
 			setIfEmptyString(d, "quoi", "pose")
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-			setIfEmptyString(d, "texte", m[3])
-			setIfEmptyString(d, "cadence", m[4])
-		case reWakeStopEN.MatchString(content):
-			m := reWakeStopEN.FindStringSubmatch(content)
-			if n, err := strconv.Atoi(m[1]); err == nil {
-				d["n"] = n
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "texte", texte)
+			setIfEmptyString(d, "cadence", cadence)
+		} else if n, raison, ok := parseWakeStopLine(content); ok {
+			if num, err := strconv.Atoi(n); err == nil {
+				d["n"] = num
 			}
 			setIfEmptyString(d, "quoi", "arret")
-			setIfEmptyString(d, "raison", m[2])
-		case reWakeWithdrawnEN.MatchString(content):
-			m := reWakeWithdrawnEN.FindStringSubmatch(content)
-			if n, err := strconv.Atoi(m[1]); err == nil {
-				d["n"] = n
+			setIfEmptyString(d, "raison", raison)
+		} else if n, ok := parseWakeWithdrawnLine(content); ok {
+			if num, err := strconv.Atoi(n); err == nil {
+				d["n"] = num
 			}
 			setIfEmptyString(d, "quoi", "arret")
 			setIfEmptyString(d, "raison", "withdrawn")
-		case reWakeOccEN.MatchString(content):
-			m := reWakeOccEN.FindStringSubmatch(content)
-			if n, err := strconv.Atoi(m[1]); err == nil {
-				d["n"] = n
+		} else if n, texte, ok := parseWakeOccLine(content); ok {
+			if num, err := strconv.Atoi(n); err == nil {
+				d["n"] = num
 			}
-			setIfEmptyString(d, "texte", m[2])
+			setIfEmptyString(d, "texte", texte)
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -1042,20 +740,13 @@ func normalizeQuestionClosedEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "qui", "who", "actor")
 	copyAliasAny(d, "demande", "request_id")
 	if !nonEmptyString(d, "qui") {
-		if m := reQuestionClosedEN.FindStringSubmatch(content); m != nil {
-			if _, ok := d["demande"]; !ok {
-				if id, err := strconv.ParseInt(m[1], 10, 64); err == nil {
-					d["demande"] = id
+		if id, qui, ok := parseQuestionClosedLine(content); ok {
+			if _, has := d["demande"]; !has {
+				if num, err := strconv.ParseInt(id, 10, 64); err == nil {
+					d["demande"] = num
 				}
 			}
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-		} else if m := reQuestionClosedFR.FindStringSubmatch(content); m != nil {
-			if _, ok := d["demande"]; !ok {
-				if id, err := strconv.ParseInt(m[1], 10, 64); err == nil {
-					d["demande"] = id
-				}
-			}
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
+			setIfEmptyString(d, "qui", cleanActor(qui))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -1066,34 +757,22 @@ func normalizeRequestWithdrawnEvent(d map[string]any, content, causedBy string) 
 	copyAliasString(d, "raison", "reason")
 	copyAliasAny(d, "demande", "request_id")
 	if !nonEmptyString(d, "qui") {
-		switch {
-		case reReqWithdrawnGoEN.MatchString(content):
-			m := reReqWithdrawnGoEN.FindStringSubmatch(content)
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-			if _, ok := d["demande"]; !ok {
-				if id, err := strconv.ParseInt(m[2], 10, 64); err == nil {
-					d["demande"] = id
+		if qui, id, raison, ok := parseReqWithdrawnGoLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			if _, has := d["demande"]; !has {
+				if num, err := strconv.ParseInt(id, 10, 64); err == nil {
+					d["demande"] = num
 				}
 			}
-			setIfEmptyString(d, "raison", m[3])
-		case reReqWithdrawnPyEN.MatchString(content):
-			m := reReqWithdrawnPyEN.FindStringSubmatch(content)
-			if _, ok := d["demande"]; !ok {
-				if id, err := strconv.ParseInt(m[1], 10, 64); err == nil {
-					d["demande"] = id
+			setIfEmptyString(d, "raison", raison)
+		} else if id, qui, raison, ok := parseReqWithdrawnForeignLine(content); ok {
+			if _, has := d["demande"]; !has {
+				if num, err := strconv.ParseInt(id, 10, 64); err == nil {
+					d["demande"] = num
 				}
 			}
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-			setIfEmptyString(d, "raison", m[3])
-		case reReqWithdrawnFR.MatchString(content):
-			m := reReqWithdrawnFR.FindStringSubmatch(content)
-			if _, ok := d["demande"]; !ok {
-				if id, err := strconv.ParseInt(m[1], 10, 64); err == nil {
-					d["demande"] = id
-				}
-			}
-			setIfEmptyString(d, "qui", cleanActor(m[2]))
-			setIfEmptyString(d, "raison", m[3])
+			setIfEmptyString(d, "qui", cleanActor(qui))
+			setIfEmptyString(d, "raison", raison)
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
@@ -1102,10 +781,8 @@ func normalizeRequestWithdrawnEvent(d map[string]any, content, causedBy string) 
 func normalizeMandateEvent(d map[string]any, content, causedBy string) {
 	copyAliasString(d, "qui", "who", "holder")
 	if !nonEmptyString(d, "qui") {
-		if m := reMandateEN.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
-		} else if m := reMandateFR.FindStringSubmatch(content); m != nil {
-			setIfEmptyString(d, "qui", cleanActor(m[1]))
+		if qui, ok := parseMandateLine(content); ok {
+			setIfEmptyString(d, "qui", cleanActor(qui))
 		}
 	}
 	setIfEmptyString(d, "qui", causedBy)
