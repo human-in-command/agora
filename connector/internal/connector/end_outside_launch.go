@@ -48,6 +48,11 @@ func (c *Connector) terminateOutsideLaunch(a, p *pyjson.Object, name string, o c
 		return result("rejected", "this machine cannot locate a session not spawned via "+f.By+
 			" (sub-capability not declared for "+name+")"), nil
 	}
+	// the last usage reading of the session goes to Odea before the process
+	// is stopped (#675), like the terminate of a spawned session.
+	if key, sid, ok := flushTarget(p); ok {
+		c.FlushSessionUsage(name, key, sid)
+	}
 	rendered, err := t.TerminateOutsideLaunch(f)
 	if err != nil {
 		if res, ok := errorStatus(err); ok {
