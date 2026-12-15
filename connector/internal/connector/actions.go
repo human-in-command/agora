@@ -419,6 +419,12 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 		yes, _ := e.(contract.Yes)
 		return c.terminateOutsideLaunch(a, p, name, o, yes)
 	}
+	// the last usage reading of the session goes to Odea before the process
+	// is stopped (#675): after it, the conversation is ended and the periodic
+	// round will not say its final tokens.
+	if key, sid, ok := flushTarget(p); ok {
+		c.FlushSessionUsage(name, key, sid)
+	}
 	detail, err := o.(contract.Terminates).Terminate(map[string]any{"job": p.Get("job"), "binaire": oc.Get("binaire"),
 		"session_key": p.Get("session_key"), "sans_session": p.Get("without_session")})
 	if err != nil {
