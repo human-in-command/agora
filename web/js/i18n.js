@@ -99,6 +99,11 @@ export function applyLanguageDom() {
   if (moreBtn) setFirstText(moreBtn, t('nav.plus'));
   const popMore = $('#plus-pop');
   if (popMore) popMore.setAttribute('aria-label', t('nav.plus_aria'));
+  const menuBtnBottom = $('#menu-btn-bottom');
+  if (menuBtnBottom) {
+    setFirstText(menuBtnBottom, t('nav.menu'));
+    menuBtnBottom.title = t('nav.options_title');
+  }
 
   // Options ⋯ menu
   const menuBtn = $('#menu-btn');

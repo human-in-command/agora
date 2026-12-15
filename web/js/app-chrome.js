@@ -71,17 +71,27 @@ function createEntry(key, attrs) {
  */
 export function initChrome({ lock, onGuestArrival }) {
   const menuBtn = $('#menu-btn');
+  const menuBtnBottom = $('#menu-btn-bottom');
   const menuPop = $('#menu-pop');
+  let menuOpener = menuBtn;
+
+  function setMenuExpanded(expanded) {
+    if (menuBtn) menuBtn.setAttribute('aria-expanded', String(expanded));
+    if (menuBtnBottom) menuBtnBottom.setAttribute('aria-expanded', String(expanded));
+  }
 
   function closeMenu() {
     if (!menuPop || menuPop.hidden) return;
     menuPop.hidden = true;
-    menuBtn.setAttribute('aria-expanded', 'false');
+    menuPop.classList.remove('from-bottom');
+    setMenuExpanded(false);
   }
 
-  function openMenu() {
+  function openMenu(fromBottom) {
     menuPop.hidden = false;
-    menuBtn.setAttribute('aria-expanded', 'true');
+    menuPop.classList.toggle('from-bottom', Boolean(fromBottom));
+    menuOpener = fromBottom && menuBtnBottom ? menuBtnBottom : menuBtn;
+    setMenuExpanded(true);
     const target = $('[data-theme-choix].on', menuPop) || $('button:not([hidden])', menuPop);
     if (target) target.focus({ preventScroll: true });
   }
@@ -93,8 +103,16 @@ export function initChrome({ lock, onGuestArrival }) {
   if (menuBtn && menuPop) {
     menuBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      if (menuPop.hidden) openMenu(); else closeMenu();
+      closeMore();
+      if (menuPop.hidden) openMenu(false); else closeMenu();
     });
+    if (menuBtnBottom) {
+      menuBtnBottom.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        closeMore();
+        if (menuPop.hidden) openMenu(true); else closeMenu();
+      });
+    }
     menuPop.addEventListener('click', (ev) => { if (ev.target.closest('button')) closeMenu(); });
     document.addEventListener('click', (ev) => {
       if (!menuPop.hidden && !ev.target.closest('.menu-wrap')) closeMenu();
@@ -103,24 +121,25 @@ export function initChrome({ lock, onGuestArrival }) {
       if (menuPop.hidden) return;
       if (ev.key === 'Escape') {
         closeMenu();
-        menuBtn.focus();
+        if (menuOpener) menuOpener.focus();
         return;
       }
       if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
-      const inside = menuPop.contains(document.activeElement) || document.activeElement === menuBtn;
+      const onOpener = document.activeElement === menuBtn || document.activeElement === menuBtnBottom;
+      const inside = menuPop.contains(document.activeElement) || onOpener;
       if (!inside) return;
       const entryList = menuEntries();
       const theme = $('[data-theme-choix].on', menuPop) || $('[data-theme-choix]', menuPop);
       const onTheme = document.activeElement && document.activeElement.hasAttribute('data-theme-choix');
       const i = entryList.indexOf(document.activeElement);
-      if (!onTheme && i < 0 && document.activeElement !== menuBtn) return;
+      if (!onTheme && i < 0 && !onOpener) return;
       ev.preventDefault();
       ev.stopPropagation();
       if (ev.key === 'ArrowDown') {
-        if (onTheme || document.activeElement === menuBtn) (entryList[0] || theme).focus();
+        if (onTheme || onOpener) (entryList[0] || theme).focus();
         else if (i < entryList.length - 1) entryList[i + 1].focus();
         else if (theme) theme.focus();
-      } else if (onTheme || document.activeElement === menuBtn) (entryList[entryList.length - 1] || theme).focus();
+      } else if (onTheme || onOpener) (entryList[entryList.length - 1] || theme).focus();
       else if (i > 0) entryList[i - 1].focus();
       else if (theme) theme.focus();
     });
@@ -170,6 +189,7 @@ export function initChrome({ lock, onGuestArrival }) {
     moreBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       if (!popMore.hidden) { closeMore(); return; }
+      closeMenu();
       relayPillsMore();
       popMore.hidden = false;
       moreBtn.setAttribute('aria-expanded', 'true');
