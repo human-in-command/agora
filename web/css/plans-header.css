@@ -62,6 +62,30 @@ header.top:has(#forfaits:not([hidden])) {
   }
 }
 
+/* Between the phone header (single row, scrolling nav, up to 899 px) and the
+   wide single row (from 1200 px), the header wrapped badly (~1000 px, #713):
+   the status pills stacked in a column on the right and the ⋯ menu dropped
+   alone onto its own line. One tidy row instead: the nav takes the slack and
+   scrolls if needed, the status pills sit side by side, and only the plans
+   ribbon keeps its own full-width row below. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  header.top .state-stack {
+    flex-direction: row;
+    align-items: center;
+    flex: none;
+  }
+  .top .nav {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .top .nav::-webkit-scrollbar { display: none; }
+  .top .nav .tab { flex: none; }
+  .top .spacer { flex: 1 1 12px; min-width: 8px; }
+  .top .wordmark, .top > .menu-wrap { flex: none; }
+}
+
 /* Reset legacy .plans grid rules from odea.css and stretch full header width. */
 header.top .plans.pl-host {
   --pl-bleed: 20px;
