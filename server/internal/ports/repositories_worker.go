@@ -206,6 +206,7 @@ type WorkerActiveHandoff struct {
 	ActionResult []byte
 	SessionEnded bool
 	DueAt        *time.Time
+	TriggerKind  string
 }
 
 // WorkerPendingHandoffEnd holds a completed handoff waiting for a gentle end.

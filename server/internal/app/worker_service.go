@@ -192,15 +192,16 @@ type WarmHibernateOrchestrator interface {
 }
 
 type WorkerService struct {
-	tx            ports.TxManager
-	repo          ports.WorkerRepository
-	bus           ports.EventBus
-	ephemeral     ports.EphemeralStore
-	clock         ports.Clock
-	logger        *slog.Logger
-	cfg           WorkerConfig
-	stuck         *StuckSessionDetector
-	warmHibernate WarmHibernateOrchestrator
+	tx             ports.TxManager
+	repo           ports.WorkerRepository
+	bus            ports.EventBus
+	ephemeral      ports.EphemeralStore
+	clock          ports.Clock
+	logger         *slog.Logger
+	cfg            WorkerConfig
+	stuck          *StuckSessionDetector
+	warmHibernate  WarmHibernateOrchestrator
+	handoffRescuer ExpiredHandoffRescuer
 
 	mu                   sync.Mutex
 	creditAlertsSent     map[creditAlertKey]time.Time
@@ -223,6 +224,15 @@ func (s *WorkerService) SetWarmHibernateOrchestrator(o WarmHibernateOrchestrator
 		return
 	}
 	s.warmHibernate = o
+}
+
+// SetExpiredHandoffRescuer attaches the orchestration service used to rescue
+// expired manual handoffs still waiting for a handoff note.
+func (s *WorkerService) SetExpiredHandoffRescuer(r ExpiredHandoffRescuer) {
+	if s == nil {
+		return
+	}
+	s.handoffRescuer = r
 }
 
 // NewWorkerService creates a WorkerService with its required dependencies.
@@ -2330,6 +2340,15 @@ func (s *WorkerService) sweepHandoffs(ctx context.Context, now time.Time) (int, 
 			silent = true
 		} else if h.DueAt != nil && !h.DueAt.After(now) {
 			if h.State == domain.HandoffStateNote {
+				// A manual handoff still waiting for its note on an open
+				// session is rescued with a no-note emergency successor
+				// instead of being abandoned; anything else falls through.
+				if handled, rescued := s.tryRescueExpiredManualHandoff(ctx, h); handled {
+					if rescued {
+						count++
+					}
+					continue
+				}
 				reason = "Handoff note deadline expired."
 			} else {
 				reason = "Successor session declaration deadline expired."
@@ -2468,6 +2487,27 @@ func (s *WorkerService) sweepHandoffs(ctx context.Context, now time.Time) (int, 
 	}
 
 	return count, machineEvents, nil
+}
+
+// tryRescueExpiredManualHandoff attempts the no-note emergency rescue of an
+// expired manual handoff_note handoff on an open session. handled=true means
+// the sweep must skip the handoff entirely: rescued=true when the emergency
+// successor launch was requested, rescued=false when a concurrent note deposit
+// or session end won the race. handled=false (no rescuer wired, or rescue
+// error) means the sweep falls back to abandoning the handoff.
+func (s *WorkerService) tryRescueExpiredManualHandoff(ctx context.Context, h ports.WorkerActiveHandoff) (handled, rescued bool) {
+	if h.SessionEnded || h.TriggerKind != domain.HandoffTriggerManual || s.handoffRescuer == nil {
+		return false, false
+	}
+	rescued, rErr := s.handoffRescuer.RescueExpiredManualHandoff(ctx, h.ID)
+	if rErr == nil {
+		return true, rescued
+	}
+	s.logger.Warn("expired manual handoff rescue failed, abandoning",
+		slog.Int64("handoff_id", h.ID),
+		slog.String("error", rErr.Error()),
+	)
+	return false, false
 }
 
 func (s *WorkerService) sweepPendingInvitations(ctx context.Context, now time.Time) (int, []pendingThreadEvent, error) {

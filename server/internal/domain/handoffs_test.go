@@ -195,6 +195,7 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		UnavailableCauseExhausted:      "subscription credit exhausted",
 		UnavailableCauseSuspended:      "subscription suspended by the human",
 		UnavailableCauseLaunchFailures: "repeated launch failures",
+		UnavailableCauseNoteExpired:    "predecessor did not deposit a handoff note before the deadline",
 	} {
 		got := BuildSuccessorInstruction(HandoffInstructionInput{
 			Requester:      "Odea",

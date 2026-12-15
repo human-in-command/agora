@@ -505,6 +505,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		}
 		workerSvc = app.NewWorkerService(txMgr, workerRepo, eventBus, ephemeral, clk, logger, workerCfg)
 		workerSvc.SetWarmHibernateOrchestrator(orchestrationSvc)
+		workerSvc.SetExpiredHandoffRescuer(orchestrationSvc)
 
 		metrics := httpapi.NewMetrics(func() httpapi.DBPoolStats {
 			st := pool.Stat()
