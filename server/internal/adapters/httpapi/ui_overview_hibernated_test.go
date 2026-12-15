@@ -29,7 +29,7 @@ func TestOverviewHibernatedSessionIntegration(t *testing.T) {
 
 	// The session ended long ago, is unseen in the window and wrote nothing in it.
 	if _, err := h.pool.Exec(ctx, `
-		UPDATE sessions SET ended_at = $2, last_seen_at = $3 WHERE id = $1`,
+		UPDATE sessions SET ended_at = $2, end_reason = 'detached', last_seen_at = $3 WHERE id = $1`,
 		sid, now.Add(-6*time.Hour), now.Add(-6*time.Hour)); err != nil {
 		t.Fatalf("end session: %v", err)
 	}
@@ -38,8 +38,8 @@ func TestOverviewHibernatedSessionIntegration(t *testing.T) {
 	var handoffID int64
 	if err := h.pool.QueryRow(ctx, `
 		INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle,
-		                      trigger_kind, deposited_at)
-		VALUES ($1, $2, 'hibernated', 'operator', 'owner', 'hibernate', $3)
+		                      trigger_kind, handoff_note, deposited_at)
+		VALUES ($1, $2, 'hibernated', 'operator', 'owner', 'hibernate', 'hibernated note', $3)
 		RETURNING id`, sid, agentID, now.Add(-2*time.Hour)).Scan(&handoffID); err != nil {
 		t.Fatalf("insert hibernated handoff: %v", err)
 	}
