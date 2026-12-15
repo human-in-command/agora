@@ -2,15 +2,15 @@
 
 *Version française : [themes.fr.md](themes.fr.md).*
 
-Every colour of the Odea interface lives in CSS variables declared in `web/odea.css`; no hardcoded colour is allowed outside the token blocks. The attributes `data-theme` (`sombre` = dark, or `clair` = light), `data-palette` (dark palette: `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style of the 3D Network view: `g` Sidereal, `i` Hologram, `j` Prism) and `data-sol` (floor marker: `aucun`, the default, or `radar`, `points`, `grille`) are set on `<html>` before first render by `web/js/theme-boot.js`, then updated live by `web/js/theme.js` (`odea:theme` event).
+Every colour of the Odea interface lives in CSS variables declared in `web/odea.css`; no hardcoded colour is allowed outside the token blocks. The attributes `data-theme` (`sombre` = dark, or `clair` = light), `data-palette` (palette: `editorial` (the default), `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style of the 3D Network view: `g` Sidereal, `i` Hologram, `j` Prism) and `data-sol` (floor marker: `aucun`, the default, or `radar`, `points`, `grille`) are set on `<html>` before first render by `web/js/theme-boot.js`, then updated live by `web/js/theme.js` (`odea:theme` event).
 
 Seven themes are built in, switched in one click: **Editorial** (the default), **Sidereal**, **Emerald**, **Forge**, **Obsidian**, **Nocturne** (dark) and **Halo Light** (light). Your own palette needs only the CSS variables listed below.
 
 ## Structure of the CSS blocks
 
-- `:root` — default dark theme (**Sidéral**: `#05070f` / `#8f9bff`).
+- `:root` — base dark tokens (**Sidéral**: `#05070f` / `#8f9bff`).
 - `[data-theme="clair"]` — **Halo Clair** light theme (pearl background, white cards).
-- `:root[data-theme="sombre"][data-palette="<id>"]` — overrides of a dark palette (`emeraude`, `forge`, `obsidienne`, `nocturne`). They never apply in light mode.
+- `:root[data-theme="sombre"][data-palette="<id>"]` — overrides of a dark palette (`editorial`, `emeraude`, `forge`, `obsidienne`, `nocturne`). They never apply in light mode.
 
 The 3D scene tokens (`--scene-*`) follow exactly the same structure in the overview section of `odea.css`.
 
