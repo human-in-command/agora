@@ -359,3 +359,46 @@ export function modelSelectionAccountSummary(view, nowMs = Date.now()) {
     .sort((a, b) => a.manuel_seulement - b.manuel_seulement
       || (a.remplissage ?? 101) - (b.remplissage ?? 101));
 }
+
+/**
+ * The account chips of the launch modal's compact banner: modelSelectionAccountSummary,
+ * deduplicated and trimmed. Case-insensitive provider+label duplicates collapse, and the
+ * chips that carry no readable signal (no filling, neither saturated nor partially) drop
+ * out: unmeasured accounts stay visible on /subscriptions, not in the spawn flow.
+ */
+export function compactLaunchAccountSummary(view, nowMs = Date.now()) {
+  const byKey = new Map();
+  for (const cp of modelSelectionAccountSummary(view, nowMs)) {
+    if (cp.remplissage == null && !cp.sature && !cp.partiellement_sature) continue;
+    const key = `${String(cp.provider || '').trim().toLowerCase()}\0${String(cp.libelle || '').trim().toLowerCase()}`;
+    const prev = byKey.get(key);
+    // The summary sorts least-full first: a case-twin may come before the saturated one, so
+    // replace a duplicate with the most constraining signal, never a more optimistic one.
+    if (!prev || (cp.sature && !prev.sature)
+      || (cp.sature === prev.sature && (cp.remplissage ?? -1) > (prev.remplissage ?? -1))) {
+      byKey.set(key, cp);
+    }
+  }
+  return [...byKey.values()];
+}
+
+/**
+ * The compact chip parts of one account of the launch banner: short display name, value
+ * text, tooltip and reset delay — the DOM chip itself stays in the participant picker.
+ */
+export function launchAccountChip(cp) {
+  const nom = String(cp.libelle || cp.provider).trim().split(/\s+/)[0];
+  const detail = !cp.manuel_seulement && !!cp.partiellement_sature && !!cp.detail_scopes;
+  const resetSuffix = cp.remise ? tp('cp.reset_in', {
+    fenetre: cp.remise.window === 'week' ? tp('machines.week') : cp.remise.window, dans: cp.remise.dans,
+  }) : '';
+  const titre = cp.manuel_seulement ? tp('cp.manual_only_plan', { compte: cp.libelle })
+    : (detail ? tp('cp.filling_scopes', { compte: cp.libelle, detail: cp.detail_scopes })
+      : cp.remplissage == null ? tp('cp.no_reading', { compte: cp.libelle })
+        : tp('cp.filling', { compte: cp.libelle, n: Math.round(cp.remplissage) })) + resetSuffix;
+  const valeur = cp.manuel_seulement ? tp('cp.manual_only')
+    : detail ? cp.detail_scopes
+      : cp.sature ? tp('cp.saturated')
+        : cp.remplissage == null ? '—' : `${Math.round(cp.remplissage)}\u00a0%`;
+  return { nom, detail, valeur, titre, remise: cp.remise ? cp.remise.dans : '' };
+}

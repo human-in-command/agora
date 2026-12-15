@@ -1,29 +1,24 @@
 /*
- * Odea v2 — participant-picker-launch.js: the configurator of one launch in
- * the participant picker modal (see participant-picker.js).
- *
- * Owns the "Spawn an agent" tab: project then machine choice, tool cards,
- * model and effort controls, role and brief fields, the arbitration levels,
- * the model description, and the folder browser ("other folder…").
- *
- * Native ES module, no build tool; wired by participant-picker.js through a
- * shared context object.
+ * Odea v2 — participant-picker-launch.js: the configurator of one launch in the
+ * participant picker modal (see participant-picker.js). Owns the "Spawn an agent" tab:
+ * project then machine choice, arbitration levels (the source of truth of a spawn), the
+ * manual tool/model override, role and brief fields, and the folder browser.
+ * Native ES module, no build tool; wired through the shared context object.
  */
 
 import { tp } from './i18n-pure.js';
 import { api, appendAll, clear, h } from './core.js';
 import { lengthWarning } from './composer.js';
 import { chosenModelLabel, completeDraft, connectedMachines, defaultToolChoice, effortField, extractModelEffort,
-  folderApproval, initialModel, machineForRepo, machineForTool, machineRepos, modelCatalog, modelDescriptionSummary,
-  offeredTools, orderedRepos, regroupModelsByBase, toApproveNote, toolOrder, toolQuota } from './machines-pure.js';
+  folderApproval, initialModel, machineForRepo, machineForTool, machineRepos, modelCatalog, modelDescriptionSummary, offeredTools,
+  orderedRepos, regroupModelsByBase, toApproveNote, toolOrder, toolQuota } from './machines-pure.js';
 import { formatLaunchAddress, offerModelSubscription } from './agent-address-pure.js';
-import { modelSelectionAccountSummary, modelSelectionRoleCards, modelSelectionRoleName } from './model-selection-pure.js';
+import { compactLaunchAccountSummary, launchAccountChip, modelSelectionRoleCards, modelSelectionRoleName } from './model-selection-pure.js';
 import { fold } from './participant-picker-models.js';
 
 const detailOf = (o) => (o.repository_details && o.repository_details.length ? o.repository_details
   : (o.repositories || []).map((item) => (item && typeof item === 'object'
-    ? { path: null, source: null, to_approve: false, ...item }
-    : { name: item, path: null, source: null, to_approve: false })));
+    ? { path: null, source: null, to_approve: false, ...item } : { name: item, path: null, source: null, to_approve: false })));
 
 const quickRolesNames = () => [tp('cp.role_reviewer'), tp('cp.role_coder'), 'Architecture', 'UX / UI'];
 
@@ -45,39 +40,27 @@ export function createLaunch(ctx) {
     quickRolesNames().map((r) => h('button', {
       type: 'button', class: 'fp-role-chip', text: `+ ${r}`,
       onclick: () => {
-        draft.role = r;
-        draft.touche = true;
-        roleIn.value = r;
-        ctx.updateSentenceAndFooter();
-        roleIn.focus();
+        draft.role = r; draft.touche = true; roleIn.value = r;
+        ctx.updateSentenceAndFooter(); roleIn.focus();
       },
     })));
   const brief = h('textarea', {
     class: 'ppl-add-sel lc-brief', rows: 2,
-    placeholder: created
-      ? tp('cp.brief_aria')
-      : tp('cp.brief_ph'),
+    placeholder: created ? tp('cp.brief_aria') : tp('cp.brief_ph'),
     'aria-label': tp('cp.brief'),
   });
   const briefWarning = lengthWarning(brief);
   const bModelSel = ctx.modelPicker(draft, tp('cp.session_model'), () => {
-    draft.niveau = '';
-    draft.touche = true;
-    updateEffortUi();
-    updatePlaceholderRole();
-    updateToolsGrid();
-    updateArbitrationUi();
+    draft.niveau = ''; draft.touche = true;
+    updateEffortUi(); updatePlaceholderRole(); updateToolsGrid(); updateArbitrationUi();
   });
   const qEffort = h('input', {
-    type: 'text', class: 'ppl-add-sel cp-effort', maxlength: 40,
-    placeholder: tp('cp.effort_ph'), hidden: true, autocomplete: 'off', spellcheck: 'false',
-    'aria-label': tp('cp.effort_session'),
+    type: 'text', class: 'ppl-add-sel cp-effort', maxlength: 40, placeholder: tp('cp.effort_ph'),
+    hidden: true, autocomplete: 'off', spellcheck: 'false', 'aria-label': tp('cp.effort_session'),
   });
   const note = h('div', { class: 'fp-note', role: 'note' });
   const addOther = h('button', {
-    type: 'button', class: 'fp-batch-btn',
-    text: tp('cp.batch'),
-    title: tp('cp.batch_tip'),
+    type: 'button', class: 'fp-batch-btn', text: tp('cp.batch'), title: tp('cp.batch_tip'),
   });
   Object.assign(ctx, {
     toolsGrid, zoneEffortPills, roleIn, quickRoles, brief, briefWarning, bModelSel, qEffort, note, addOther,
@@ -86,8 +69,7 @@ export function createLaunch(ctx) {
   const aApproveDraft = () => {
     const o = ctx.offerOf(draft);
     if (!o) return false;
-    return draft.dossier
-      ? folderApproval(draft.dossier.chemin, detailOf(o), draft.dossier)
+    return draft.dossier ? folderApproval(draft.dossier.chemin, detailOf(o), draft.dossier)
       : !!(detailOf(o).find((x) => x.name === draft.depot) || {}).to_approve;
   };
 
@@ -117,6 +99,20 @@ export function createLaunch(ctx) {
   }
 
   function ensureToolValid() {
+    // A chosen arbitration level is the source of truth: it carries its own tool + model,
+    // so a project or machine change re-resolves it instead of wiping the selection — but
+    // its tool must exist on the fixed machine, else completeDraft would never hold.
+    if (draft.niveau) {
+      const c = levelCardOf(draft.niveau);
+      const onMachine = !!(c && c.disponible && (!draft.machine
+        || ctx.offers.some((o) => o.machine === draft.machine && o.tool === c.outil)));
+      if (onMachine) {
+        if (c.outil !== draft.outil || c.modeleId !== draft.modele
+          || (c.effort || '') !== (draft.effort || '')) applyLevelCard(c);
+        return;
+      }
+      draft.niveau = ''; // the level no longer resolves on this machine: default tool back
+    }
     const prop = offeredTools({
       outils: ctx.byName.outils, indispos: ctx.unavailableOnes,
       machine: draft.machine, sansLieu: !draft.machine,
@@ -137,6 +133,28 @@ export function createLaunch(ctx) {
     }
   }
 
+  function levelCardOf(slug) {
+    if (!slug || !ctx.arbitrationView) return null;
+    return modelSelectionRoleCards(ctx.arbitrationView, ctx.offers, draft.machine)
+      .find((c) => c.slug === slug) || null;
+  }
+
+  /** Applies an arbitration level card onto the draft: machine, tool, model and effort. */
+  function applyLevelCard(c) {
+    const repoMachines = draft.depot
+      ? ((ctx.byName.depots.find((d) => d.nom === draft.depot) || {}).machines || [])
+      : connectedMachines(ctx.offers);
+    const m = machineForTool(repoMachines, ctx.byName.outils, c.outil, draft.machine);
+    if (m && m !== draft.machine) draft.machine = m;
+    draft.outil = c.outil || draft.outil;
+    draft.modele = c.modeleId || '';
+    draft.modeleCle = null;
+    draft.niveau = c.slug || '';
+    draft.effort = c.effort || '';
+    draft.effortCle = null;
+    draft.touche = true;
+  }
+
   function chooseTool(o) {
     if (o === draft.outil) return;
     const repoMachines = draft.depot
@@ -146,11 +164,7 @@ export function createLaunch(ctx) {
     if (m && m !== draft.machine) draft.machine = m;
     draft.outil = o;
     draft.touche = true;
-    draft.modele = '';
-    draft.modeleCle = null;
-    draft.niveau = '';
-    draft.effort = '';
-    draft.effortCle = null;
+    draft.modele = ''; draft.modeleCle = null; draft.niveau = ''; draft.effort = ''; draft.effortCle = null;
     ctx.paintAll();
   }
 
@@ -169,8 +183,7 @@ export function createLaunch(ctx) {
         draft.machine ? h('span', { class: 'muted', text: tp('cp.on_machine') }) : null,
         draft.machine ? h('span', { class: 'fp-place-badge', text: draft.machine }) : null,
         h('button', {
-          type: 'button', class: 'fp-place-change',
-          text: tp('cp.change_project'),
+          type: 'button', class: 'fp-place-change', text: tp('cp.change_project'),
           onclick: () => { ctx.choosePlaceOpen = true; updatePlaceUi(); },
         }),
       ]);
@@ -196,8 +209,8 @@ export function createLaunch(ctx) {
           type: 'button', role: 'option', 'aria-selected': on ? 'true' : 'false',
           class: 'fp-pill' + (on ? ' on' : ''),
           disabled: !!d.manquant,
-          title: d.manquant ? tp('cp.missing_on_disk', { chemin: d.chemin || d.nom })
-            : [d.chemin, tp('cp.machines_of', { liste: d.machines.join(', ') }), d.a_approuver ? tp('cp.approve_at_launch') : null].filter(Boolean).join('\n'),
+          title: d.manquant ? tp('cp.missing_on_disk', { chemin: d.chemin || d.nom }) : [d.chemin,
+            tp('cp.machines_of', { liste: d.machines.join(', ') }), d.a_approuver ? tp('cp.approve_at_launch') : null].filter(Boolean).join('\n'),
           onclick: () => chooseProject(on && created ? '' : d.nom),
         }, h('span', { text: d.nom + (on ? ' ✓' : '') })));
       }
@@ -245,15 +258,16 @@ export function createLaunch(ctx) {
       toolsGrid.appendChild(h('div', { class: 'fp-empty', text: tp('cp.no_tool') }));
       return;
     }
+    const defautPrefix = tp('machines.tool_default_named', { nom: '' });
+    const stripDefault = (txt) => (txt && txt.startsWith(defautPrefix) ? txt.slice(defautPrefix.length) : txt);
     for (const o of toolsCards) {
       const off = prop.indispos.find((x) => x.tool === o);
       const on = o === draft.outil && !off;
       const offer = ctx.offers.find((x) => x.tool === o && (!draft.machine || x.machine === draft.machine)) || {};
       const cat = modelCatalog(offer.models || []);
       const effModel = on && draft.modele ? draft.modele : initialModel(offer);
-      const baseModTxt = on && draft.modele
-        ? chosenModelLabel(cat, draft.modele, offer.agora_model)
-        : chosenModelLabel(cat, initialModel(offer), offer.agora_model).replace(/^Défaut de l’outil\s*·\s*/, '');
+      // The honest label: the resolved model, never the obsolete "tool default" wording.
+      const baseModTxt = stripDefault(chosenModelLabel(cat, on && draft.modele ? draft.modele : initialModel(offer), offer.agora_model));
       const subTxt = (offer.accounts || []).length > 1 ? offerModelSubscription(offer, effModel) : '';
       const modTxt = subTxt ? `${subTxt} · ${baseModTxt}` : baseModTxt;
       const q = toolQuota(ctx.quotasAccounts, o, draft.machine);
@@ -278,6 +292,11 @@ export function createLaunch(ctx) {
         class: 'fp-tools-excluded', title: causes,
         text: tp('cp.excluded', { noms: names }),
       }));
+    }
+    if (ctx.manualValue) {
+      // The folded summary says the active manual choice — nothing when a level drives it.
+      ctx.manualValue.textContent = !draft.niveau && draft.outil
+        ? `${ctx.toolLib(draft.outil)}${draft.modele ? ` · ${draft.modele}` : ''}` : '';
     }
   }
 
@@ -310,14 +329,8 @@ export function createLaunch(ctx) {
               'aria-pressed': ef.id === effectiveId ? 'true' : 'false',
               text: ef.niveau,
               onclick: () => {
-                draft.modele = ef.id;
-                draft.niveau = '';
-                draft.touche = true;
-                bModelSel.maj();
-                updateEffortUi();
-                updatePlaceholderRole();
-                updateToolsGrid();
-                updateArbitrationUi();
+                draft.modele = ef.id; draft.niveau = ''; draft.touche = true; bModelSel.maj();
+                updateEffortUi(); updatePlaceholderRole(); updateToolsGrid(); updateArbitrationUi();
               },
             }))),
         );
@@ -364,10 +377,8 @@ export function createLaunch(ctx) {
     const r = o ? modelDescriptionSummary(draft.modele, o.models, o.agora_model, o.model_descriptions) : null;
     if (!r) { modelDescEl.hidden = true; return; }
     modelDescEl.hidden = false;
-    modelDescEl.append(
-      ...r.badges.map((b) => h('span', { class: 'fp-mod-tag', text: b })),
-      h('span', { class: 'fp-mod-txt', text: r.description }),
-    );
+    modelDescEl.append(...r.badges.map((b) => h('span', { class: 'fp-mod-tag', text: b })),
+      h('span', { class: 'fp-mod-txt', text: r.description }));
   }
 
   function updatePlaceholderRole() {
@@ -399,7 +410,14 @@ export function createLaunch(ctx) {
   function updateArbitrationUi() {
     clear(arbitrationBlock);
     const hasLevels = ctx.arbitrationView && ctx.arbitrationView.levels && Object.keys(ctx.arbitrationView.levels).length > 0;
-    const arbAccounts = modelSelectionAccountSummary(ctx.arbitrationView);
+    // Progressive disclosure: with levels, the manual tool/model picker folds under its
+    // summary (closed once, then left to the user); without levels it stands wide open.
+    if (ctx.manualOverride) {
+      ctx.manualOverride.classList.toggle('no-levels', !hasLevels);
+      if (!hasLevels) ctx.manualOverride.open = true;
+      else if (!ctx.manualFolded) { ctx.manualOverride.open = false; ctx.manualFolded = true; }
+    }
+    const arbAccounts = compactLaunchAccountSummary(ctx.arbitrationView);
     if (!hasLevels && !arbAccounts.length) {
       arbitrationBlock.hidden = true;
       return;
@@ -424,21 +442,8 @@ export function createLaunch(ctx) {
         title: `${c.libelle} (${c.aide})\n${c.explication}`,
         onclick: () => {
           if (!c.disponible) return;
-          if (c.outil !== draft.outil) chooseTool(c.outil);
-          draft.niveau = c.slug || '';
-          draft.modele = c.modeleId || '';
-          draft.touche = true;
-          bModelSel.maj();
-          updateEffortUi();
-          // The effort this model serves the level with (after the tool's default).
-          if (c.effort) {
-            draft.effort = c.effort;
-            updateEffortUi();
-          }
-          updateDescriptionModel();
-          updatePlaceholderRole();
-          updateToolsGrid();
-          updateArbitrationUi();
+          applyLevelCard(c);
+          ctx.paintAll();
         },
       },
       h('span', { class: 'fp-arb-role-t' },
@@ -446,28 +451,16 @@ export function createLaunch(ctx) {
         c.defaut ? h('span', { class: 'fp-arb-def', text: tp('cp.default') }) : null),
       h('span', { class: 'fp-arb-role-m', text: under })));
     }
-    const accountShortName = (cp) => {
-      return String(cp.libelle || cp.provider).trim().split(/\s+/)[0];
-    };
     const accountsLine = arbAccounts.length ? h('div', { class: 'fp-arb-accounts' },
       ...arbAccounts.map((cp) => {
-        const hasScopeDetail = !cp.manuel_seulement && cp.partiellement_sature && cp.detail_scopes;
-        const resetSuffix = cp.remise ? tp('cp.reset_in', { fenetre: cp.remise.window === 'week' ? tp('machines.week') : cp.remise.window, dans: cp.remise.dans }) : '';
-        const title = cp.manuel_seulement ? tp('cp.manual_only_plan', { compte: cp.libelle })
-          : (hasScopeDetail ? tp('cp.filling_scopes', { compte: cp.libelle, detail: cp.detail_scopes })
-            : cp.remplissage == null ? tp('cp.no_reading', { compte: cp.libelle })
-              : tp('cp.filling', { compte: cp.libelle, n: Math.round(cp.remplissage) })) + resetSuffix;
-        const valueText = cp.manuel_seulement ? tp('cp.manual_only')
-          : hasScopeDetail ? cp.detail_scopes
-            : cp.sature ? tp('cp.saturated')
-              : cp.remplissage == null ? '—' : `${Math.round(cp.remplissage)}\u00a0%`;
+        const chip = launchAccountChip(cp);
         return h('span', {
           class: 'fp-arb-cp' + (cp.sature ? ' sature' : '') + (cp.manuel_seulement ? ' fallback' : ''),
-          title,
+          title: chip.titre,
         },
-        hasScopeDetail ? `${accountShortName(cp)} · ` : `${accountShortName(cp)} `,
-        h('b', { text: valueText }),
-        cp.remise ? ` ↻\u00a0${cp.remise.dans}` : null);
+        `${chip.nom} ${chip.detail ? '· ' : ''}`,
+        h('b', { text: chip.valeur }),
+        chip.remise ? ` ↻\u00a0${chip.remise}` : null);
       })) : null;
     appendAll(arbitrationBlock, [
       h('div', { class: 'fp-field-head' },
@@ -507,9 +500,7 @@ export function createLaunch(ctx) {
       effort: draft.effort,
       effortCle: draft.effortCle,
     });
-    draft.role = '';
-    draft.brief = '';
-    draft.touche = false;
+    draft.role = ''; draft.brief = ''; draft.touche = false;
     roleIn.value = '';
     brief.value = '';
     if (briefWarning.maj) briefWarning.maj();
@@ -524,8 +515,7 @@ export function createLaunch(ctx) {
   const statusNav = h('span', { class: 'ppl-err', role: 'status' });
   const topNav = h('button', { class: 'btn small', type: 'button', text: tp('cp.up') });
   const rereadNav = h('button', {
-    class: 'link', type: 'button', text: tp('cp.reread'),
-    title: tp('cp.reread_tip'),
+    class: 'link', type: 'button', text: tp('cp.reread'), title: tp('cp.reread_tip'),
   });
   const chooseNav = h('button', { class: 'btn primary small', type: 'button', text: tp('cp.pick_folder'), disabled: true });
   const closeNav = h('button', { class: 'btn small', type: 'button', text: tp('cp.close') });
@@ -585,9 +575,7 @@ export function createLaunch(ctx) {
   chooseNav.addEventListener('click', () => {
     if (!navView || !navView.path) return;
     draft.dossier = { chemin: navView.path, to_approve: !!navView.to_approve, repository: !!navView.repository };
-    draft.depot = '';
-    draft.touche = true;
-    nav.hidden = true;
+    draft.depot = ''; draft.touche = true; nav.hidden = true;
     if (!created) ctx.choosePlaceOpen = false;
     ctx.paintAll();
   });
