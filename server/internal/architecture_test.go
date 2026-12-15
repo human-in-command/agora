@@ -1,8 +1,9 @@
 // Package internal_test contains the Go architecture gate: a ratchet over
 // hexagonal import boundaries, direct SQL calls in httpapi handlers, ports
 // type assertions in app services, untyped map[string]any occurrences in
-// httpapi handlers, production file sizes, and legacy parity filenames,
-// checked against architecture_baseline.json.
+// httpapi handlers, regexp compilation calls in server/internal, production
+// file sizes, and legacy parity filenames, checked against
+// architecture_baseline.json.
 package internal_test
 
 import (
@@ -56,6 +57,8 @@ type baseline struct {
 	HTTPAPISQLTotal         int                       `json:"httpapi_sql_total"`
 	HTTPAPIUntypedMaps      map[string]int            `json:"httpapi_untyped_maps"`
 	HTTPAPIUntypedMapsTotal int                       `json:"httpapi_untyped_maps_total"`
+	ServerRegexpCalls       map[string]int            `json:"server_regexp_calls"`
+	ServerRegexpTotal       int                       `json:"server_regexp_total"`
 	AppPortsAssertions      map[string]int            `json:"app_ports_assertions"`
 	AppPortsAssertionsTotal int                       `json:"app_ports_assertions_total"`
 	ForbiddenImports        map[string]map[string]int `json:"forbidden_imports"`
@@ -362,6 +365,33 @@ func countUntypedMaps(file *ast.File) int {
 	return count
 }
 
+// countRegexpCompiles counts regexp compilation calls (Compile, MustCompile,
+// CompilePOSIX, MustCompilePOSIX) on the regexp package, honouring import
+// aliases. Comments and string literals never reach the AST and are ignored;
+// same-named methods on other packages are filtered by the import alias.
+func countRegexpCompiles(file *ast.File) int {
+	regexpNames := localNamesFor(file, "regexp")
+	compilers := map[string]bool{
+		"Compile":          true,
+		"MustCompile":      true,
+		"CompilePOSIX":     true,
+		"MustCompilePOSIX": true,
+	}
+	count := 0
+	ast.Inspect(file, func(node ast.Node) bool {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		ident, name, ok := selectorIdent(call.Fun)
+		if ok && compilers[name] && regexpNames[ident.Name] {
+			count++
+		}
+		return true
+	})
+	return count
+}
+
 func checkRatchetCount(relative string, current, allowed int, known bool, newLabel, label string) []string {
 	switch {
 	case !known && current > 0:
@@ -385,6 +415,7 @@ func checkArchitecture(root string, base baseline) []string {
 	}
 	httpapiTotal := 0
 	httpapiUntypedMapsTotal := 0
+	serverRegexpTotal := 0
 	appTotal := 0
 	for _, relative := range sortedFileNames(files) {
 		src, fileSet, file, err := readAndParse(files[relative])
@@ -457,6 +488,13 @@ func checkArchitecture(root string, base baseline) []string {
 			failures = append(failures, checkRatchetCount(relative, untypedMaps, mapAllowed, mapKnown,
 				"new httpapi file", "untyped map[string]any")...)
 		}
+		if strings.HasPrefix(relative, "server/internal/") {
+			current := countRegexpCompiles(file)
+			serverRegexpTotal += current
+			allowed, known := base.ServerRegexpCalls[relative]
+			failures = append(failures, checkRatchetCount(relative, current, allowed, known,
+				"new server/internal file", "regexp compilation call")...)
+		}
 	}
 	if appTotal > base.AppPortsAssertionsTotal {
 		failures = append(failures, fmt.Sprintf(
@@ -470,6 +508,11 @@ func checkArchitecture(root string, base baseline) []string {
 		failures = append(failures, fmt.Sprintf(
 			"httpapi untyped map[string]any: %d exceeds baseline total %d",
 			httpapiUntypedMapsTotal, base.HTTPAPIUntypedMapsTotal))
+	}
+	if serverRegexpTotal > base.ServerRegexpTotal {
+		failures = append(failures, fmt.Sprintf(
+			"server/internal regexp compilation calls: %d exceeds baseline total %d",
+			serverRegexpTotal, base.ServerRegexpTotal))
 	}
 	sort.Strings(failures)
 	return failures
@@ -531,6 +574,68 @@ func TestUntypedMapsRatchet(t *testing.T) {
 			allowed, known := test.base.HTTPAPIUntypedMaps[relative]
 			failures := checkRatchetCount(relative, current, allowed, known,
 				"new httpapi file", "untyped map[string]any")
+			if test.wantFail && len(failures) == 0 {
+				t.Fatalf("checkRatchetCount() passed, want failure")
+			}
+			if !test.wantFail && len(failures) > 0 {
+				t.Fatalf("checkRatchetCount() = %v, want pass", failures)
+			}
+		})
+	}
+}
+
+func TestCountRegexpCompiles(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		src  string
+		want int
+	}{
+		{"compile", "package p\n\nimport \"regexp\"\n\nvar a, _ = regexp.Compile(\"x\")\n", 1},
+		{"must compile", "package p\n\nimport \"regexp\"\n\nvar a = regexp.MustCompile(\"x\")\n", 1},
+		{"compile posix", "package p\n\nimport \"regexp\"\n\nvar a, _ = regexp.CompilePOSIX(\"x\")\n", 1},
+		{"must compile posix", "package p\n\nimport \"regexp\"\n\nvar a = regexp.MustCompilePOSIX(\"x\")\n", 1},
+		{"import alias", "package p\n\nimport re \"regexp\"\n\nvar a = re.MustCompile(\"x\")\n", 1},
+		{"multiple", "package p\n\nimport \"regexp\"\n\nvar a = regexp.MustCompile(\"x\")\n\nvar b = regexp.MustCompile(\"y\")\n", 2},
+		{"other package selector", "package p\n\nimport \"other\"\n\nvar a = other.Compile(\"x\")\n", 0},
+		{"comment only", "package p\n\n// regexp.MustCompile(\"x\")\n", 0},
+		{"string literal only", "package p\n\nvar a = \"regexp.MustCompile(\\\"x\\\")\"\n", 0},
+		{"other regexp symbol", "package p\n\nimport \"regexp\"\n\nvar a = regexp.QuoteMeta(\"x\")\n", 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			if got := countRegexpCompiles(parseSnippet(t, test.src)); got != test.want {
+				t.Fatalf("countRegexpCompiles() = %d, want %d", got, test.want)
+			}
+		})
+	}
+}
+
+func TestServerRegexpRatchet(t *testing.T) {
+	t.Parallel()
+	const src = "package p\n\nimport \"regexp\"\n\nvar a = regexp.MustCompile(\"x\")\n"
+	const none = "package p\n\nvar a = 1\n"
+	relative := "server/internal/app/service.go"
+
+	failureCases := []struct {
+		name     string
+		base     baseline
+		src      string
+		wantFail bool
+	}{
+		{"decrease passes", baseline{ServerRegexpCalls: map[string]int{relative: 5}}, src, false},
+		{"increase fails", baseline{ServerRegexpCalls: map[string]int{relative: 0}}, src, true},
+		{"new file with one must compile fails", baseline{}, src, true},
+		{"new file at zero passes", baseline{}, none, false},
+	}
+	for _, test := range failureCases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			current := countRegexpCompiles(parseSnippet(t, test.src))
+			allowed, known := test.base.ServerRegexpCalls[relative]
+			failures := checkRatchetCount(relative, current, allowed, known,
+				"new server/internal file", "regexp compilation call")
 			if test.wantFail && len(failures) == 0 {
 				t.Fatalf("checkRatchetCount() passed, want failure")
 			}

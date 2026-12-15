@@ -509,3 +509,59 @@ test('guardrail 6: size caps for new files, frozen tables for pre-existing over-
     `web/css sheets may count at most ${CSS_CAP} lines, or their frozen count if pre-existing over-cap (shrinking passes, growing fails): ${cssViolations.join('; ')} - split the sheet instead of raising a frozen entry`,
   );
 });
+
+// ---- Guardrail 7: frozen tier-suffix parsing (:free / -free) ----
+
+// Count heuristic third-tier suffix parsing on stripComments output (regex
+// literals survive comment stripping). Hits are regex literals containing
+// ":free" or "-free", and exact .endsWith/.includes checks on those suffix
+// strings. Class names, data attributes and prose ("data-poll-free",
+// ".pt-free", "is-free", "DOM-free") live in plain string literals or
+// identifiers and are never matched.
+function freeSuffixParsingHits(stripped) {
+  // The (?<!\?) lookbehind keeps non-capturing groups such as /^(?:free|trial)$/
+  // (whole-word free-plan matching, not suffix parsing) out of the count.
+  let count = [...stripped.matchAll(/\/[^/\n]*(?<!\?)[:\-]free[^/\n]*\//g)].length;
+  count += [...stripped.matchAll(/\.(?:endsWith|includes)\(\s*['"]([:\-]free)['"]\s*\)/g)].length;
+  return count;
+}
+
+test('unit: freeSuffixParsingHits catches :free/-free parsing but not class names, attributes or comments', () => {
+  const hit = (src) => freeSuffixParsingHits(stripComments(src));
+  assert.equal(hit('const a = /(?::free|-free)\\b/i;'), 1, 'regex literal with :free or -free is caught');
+  assert.equal(hit("if (/-free$/i.test(seg)) return seg.replace(/-free$/i, '');"), 2, 'test + replace regex literals both count');
+  assert.equal(hit("if (m.endsWith(':free')) return true;"), 1, ".endsWith(':free') is caught");
+  assert.equal(hit("if (m.includes('-free')) return true;"), 1, ".includes('-free') is caught");
+  assert.equal(hit("// if (m.endsWith(':free')) return /-free$/;"), 0, 'mentions in comments are ignored');
+  assert.equal(hit("h('input', { 'data-poll-free': true });"), 0, 'data-poll-free attribute is not parsing');
+  assert.equal(hit("h('div', { class: 'pt-free' });"), 0, 'pt-free class name is not parsing');
+  assert.equal(hit("const tier = c.billingTier === 'free' ? 'is-free' : '';"), 0, 'is-free class name is not parsing');
+  assert.equal(hit('/* DOM-free pure logic */'), 0, 'DOM-free in a comment is ignored');
+  assert.equal(hit('const FREE_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;'), 0, 'whole-word free-plan matching is not suffix parsing');
+});
+
+const FROZEN_FREE_SUFFIX_PARSING = {
+  'web/js/model-pure.js': 2,
+};
+
+test('guardrail 7: :free/-free suffix parsing never exceeds the frozen counts', () => {
+  assert.deepEqual(
+    Object.keys(FROZEN_FREE_SUFFIX_PARSING),
+    [...Object.keys(FROZEN_FREE_SUFFIX_PARSING)].sort(),
+    'FROZEN_FREE_SUFFIX_PARSING keys must stay sorted',
+  );
+  const violations = [];
+  for (const f of JS_FILES) {
+    const rel = `web/js/${f}`;
+    const count = freeSuffixParsingHits(stripComments(readText(path.join(JS_DIR, f))));
+    const limit = FROZEN_FREE_SUFFIX_PARSING[rel] ?? 0;
+    if (!withinFrozenCap(count, limit)) {
+      violations.push(`${rel}: ${count} > frozen ${limit}`);
+    }
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `:free/-free suffix parsing must never exceed the frozen counts ${JSON.stringify(FROZEN_FREE_SUFFIX_PARSING)}; tier display belongs to model-pure.js only (use explicit plan metadata instead): ${violations.join('; ')}`,
+  );
+});

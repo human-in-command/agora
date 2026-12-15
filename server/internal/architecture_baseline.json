@@ -323,5 +323,30 @@
     "server/internal/adapters/httpapi/thread_parity.go",
     "server/internal/adapters/httpapi/ui_parity.go",
     "server/internal/ports/repositories_wave3.go"
-  ]
+  ],
+  "server_regexp_calls": {
+    "server/internal/adapters/httpapi/events_parity.go": 86,
+    "server/internal/adapters/httpapi/for_you_repo_approvals.go": 1,
+    "server/internal/adapters/httpapi/handlers_content.go": 2,
+    "server/internal/adapters/httpapi/handlers_onboarding.go": 4,
+    "server/internal/adapters/httpapi/metrics_catalog.go": 6,
+    "server/internal/adapters/httpapi/ui_documents_inbox_model.go": 4,
+    "server/internal/app/ui_invitations.go": 4,
+    "server/internal/domain/anchors.go": 6,
+    "server/internal/domain/command_usage.go": 1,
+    "server/internal/domain/conduct.go": 11,
+    "server/internal/domain/conduct_events.go": 5,
+    "server/internal/domain/content.go": 6,
+    "server/internal/domain/handoffs.go": 2,
+    "server/internal/domain/messaging.go": 1,
+    "server/internal/domain/model_grid.go": 2,
+    "server/internal/domain/orchestration.go": 1,
+    "server/internal/domain/permission_wait.go": 1,
+    "server/internal/domain/projects.go": 14,
+    "server/internal/domain/refs.go": 2,
+    "server/internal/domain/session_names.go": 1,
+    "server/internal/domain/usage_reasoning.go": 1,
+    "server/internal/domain/welcome_sheet.go": 2
+  },
+  "server_regexp_total": 163
 }
