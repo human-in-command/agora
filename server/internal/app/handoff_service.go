@@ -1425,7 +1425,18 @@ func (s *OrchestrationService) WakeHibernatedHandoffsForMessage(
 		if hErr != nil {
 			return 0, hErr
 		}
-		if domain.MessageWakesHibernatedSession(false, msg, h.SessionID, h.AgentID, replyParentSession) {
+		sess, sErr := s.sessions.GetSessionByID(ctx, h.SessionID)
+		if sErr != nil {
+			return 0, sErr
+		}
+		who := domain.SleepingSession{
+			SessionID:   h.SessionID,
+			AgentID:     h.AgentID,
+			AgentName:   sess.AgentName,
+			MachineName: sess.MachineName,
+			Code:        sess.Code,
+		}
+		if domain.MessageWakesHibernatedSession(false, msg, who, replyParentSession) {
 			addressed = append(addressed, id)
 		}
 	}

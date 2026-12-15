@@ -7,6 +7,7 @@ import (
 
 func TestMessageWakesHibernatedSession(t *testing.T) {
 	const sessionID, agentID = int64(70), int64(7)
+	who := SleepingSession{SessionID: sessionID, AgentID: agentID, AgentName: "wake-worker", MachineName: "host-a", Code: "abc12"}
 	other := int64(99)
 	mine := sessionID
 	parentMine := &mine
@@ -57,11 +58,42 @@ func TestMessageWakesHibernatedSession(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := MessageWakesHibernatedSession(tc.human, tc.msg, sessionID, agentID, tc.parent)
+			got := MessageWakesHibernatedSession(tc.human, tc.msg, who, tc.parent)
 			if got != tc.want {
 				t.Fatalf("MessageWakesHibernatedSession = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestMessageMentionsSession(t *testing.T) {
+	who := SleepingSession{AgentName: "wake-worker", MachineName: "host-a", Code: "abc12"}
+	cases := []struct {
+		text string
+		want bool
+	}{
+		{"ping @wake-worker#abc12 please", true},
+		{"ping @wake-worker@host-a#abc12", true},
+		{"ping @wake-worker", true},
+		{"ping @wake-worker@host-a", true},
+		{"ping @wake-worker.", true},
+		{"(@wake-worker#abc12)", true},
+		{"ping @wake-worker#other", false},
+		{"ping @wake-worker@other-host#abc12", false},
+		{"ping @wake-worker@other-host", false},
+		{"ping @wake-worker-x", false},
+		{"ping @wakeworker", false},
+		{"ping wake-worker@host-a#abc12 without the at-sign", false},
+		{"mail user@wake-worker", false},
+		{"no mention here", false},
+	}
+	for _, tc := range cases {
+		if got := MessageMentionsSession(tc.text, who); got != tc.want {
+			t.Errorf("MessageMentionsSession(%q) = %v, want %v", tc.text, got, tc.want)
+		}
+	}
+	if MessageMentionsSession("@wake-worker", SleepingSession{}) {
+		t.Fatal("a session without an agent name must not match any mention")
 	}
 }
 
