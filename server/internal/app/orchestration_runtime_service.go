@@ -2364,6 +2364,7 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 	}
 	now := s.clock.Now().UTC()
 	out := make([]ConnectorToolAccountResult, 0, len(items))
+	autoConfirmed := false
 
 	existingQuotas, err := s.repo.ListQuotasByOwner(ctx, actor.UserID)
 	if err != nil {
@@ -2419,32 +2420,14 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 			if txErr != nil {
 				return txErr
 			}
-			rel := strings.ToLower(strings.TrimSpace(it.Reliability))
-			if rel != "official" && rel != "observed" && rel != "assumed" {
-				rel = "observed"
+			declState, confirmed, txErr := s.maybeAutoConfirmToolAccount(txCtx, actor.MachineID, key, acc, it.State, now)
+			if txErr != nil {
+				return txErr
 			}
-			if !it.Deferred && errMsg == "" {
-				for _, q := range it.Quotas {
-					win := domain.NormalizeQuotaWindow(q.Window)
-					if win == "" {
-						continue
-					}
-					qw, qErr := s.repo.UpsertQuota(txCtx, actor.UserID, domain.QuotaWindow{
-						ToolAccountID: acc.ID,
-						Scope:         strings.ToLower(strings.TrimSpace(q.Scope)),
-						WindowName:    win,
-						Utilization:   q.Utilization,
-						ResetsAt:      q.ResetsAt,
-						MeasuredAt:    now,
-						Source:        "connector",
-						Reliability:   rel,
-						Machine:       actor.MachineName,
-					})
-					if qErr != nil {
-						return qErr
-					}
-					savedQuotas = append(savedQuotas, qw)
-				}
+			autoConfirmed = autoConfirmed || confirmed
+			savedQuotas, txErr = s.persistToolAccountQuotas(txCtx, actor, it, acc, errMsg, now)
+			if txErr != nil {
+				return txErr
 			}
 
 			updatedCaps := domain.MergeToolAccountDeclaration(acc.Capabilities, domain.ToolAccountDeclaration{
@@ -2453,7 +2436,7 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 				ProviderLabel: it.ProviderLabel,
 				Plan:          it.Plan,
 				Tools:         it.Tools,
-				State:         it.State,
+				State:         declState,
 				Error:         errMsg,
 				ErrorCode:     it.ErrorCode,
 				Deferred:      it.Deferred,
@@ -2536,6 +2519,9 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 	var allSavedQuotas []domain.QuotaWindow
 	for _, r := range out {
 		allSavedQuotas = append(allSavedQuotas, r.Quotas...)
+	}
+	if autoConfirmed {
+		s.NotifyMachineConfigChanged(ctx, actor.MachineID)
 	}
 	s.maybeWakeCreditResumed(ctx, actor.UserID, existingQuotas, allSavedQuotas, now)
 	return out, nil
