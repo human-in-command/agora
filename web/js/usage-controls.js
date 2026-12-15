@@ -139,7 +139,8 @@ export function renderRhythmPanel({ usage, bars, dim, offered, slots, index, met
     label: tk.mode === 'day' ? formatShortDay(new Date(tk.ms)) : formatHourMinute(new Date(tk.ms)),
   }));
   const legendItems = [...slots.entries()].slice(0, CHART_SLOTS);
-  const drillTargets = offered.filter((d) => ['level', 'project', 'model', 'thread', 'session'].includes(d.key));
+  const drillTargets = offered.filter((d) =>
+    ['billing_tier', 'provider', 'account', 'level', 'project', 'model', 'thread', 'session'].includes(d.key));
 
   return h('section', { class: 'panel co-rhythm' },
     h('div', { class: 'co-chart-head' },

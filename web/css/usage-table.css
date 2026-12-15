@@ -264,3 +264,29 @@
 @media (max-width: 520px) {
   .co-kpis { grid-template-columns: 1fr; }
 }
+
+/* ---- Billing tier breakdown band (free / paid / local) ---- */
+.co-billing { display: flex; flex-direction: column; gap: 10px; }
+.co-bill-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.co-bill-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.co-bill-title h2 { margin: 0; font-size: 13.5px; }
+.co-bill-sub { font: 600 11px/1.2 var(--mono); color: var(--muted); white-space: nowrap; }
+.co-bill-bar { display: flex; flex: 1 1 180px; max-width: 320px; height: 8px; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); background: var(--gauge-track); }
+.co-bill-bar i { height: 100%; background: var(--cs); }
+.co-billing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.co-bill-tile { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+  font: inherit; color: var(--text); text-align: left; cursor: pointer; }
+.co-bill-tile.on { border-color: var(--accent); background: var(--panel-2); }
+.co-bill-tile.is-static { cursor: default; }
+.co-bill-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.co-bill-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.co-bill-name i { width: 8px; height: 8px; border-radius: 2px; background: var(--cs); flex: none; }
+.co-bill-name b { font-size: 12px; color: var(--text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-bill-sess, .co-bill-tok { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.co-bill-sess b, .co-bill-tok b { font: 500 11.5px var(--mono); color: var(--text); }
+.co-bill-sess small, .co-bill-tok small { font: 10.5px var(--mono); color: var(--faint); white-space: nowrap; }
+@media (max-width: 640px) {
+  .co-bill-bar { max-width: none; }
+  .co-billing-grid { grid-template-columns: 1fr; }
+}

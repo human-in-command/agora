@@ -309,6 +309,53 @@ export function renderTierComparison({ tiers, insight, metric, totalSessions, qu
       h('span', { text: insight })) : null);
 }
 
+// -- billing tier breakdown band (free / paid / local) -------------------------------------
+
+/** Compact clickable breakdown band: per-tier tiles toggle the billing_tier filter. */
+export function renderBillingTierBreakdown({ breakdown, activeTiers, onToggleTier }) {
+  if (!breakdown || !breakdown.rows || !breakdown.rows.length) return null;
+  const pctTxt = (share) => formatPercent(Math.round(share * 100), 0);
+
+  const tile = (r) => {
+    const on = (activeTiers || []).includes(r.key);
+    const content = [
+      h('span', { class: 'co-bill-name' }, h('i', { class: `cs-${r.slot}` }), h('b', { text: r.label })),
+      h('span', { class: 'co-bill-sess' },
+        h('b', { text: formatInteger(r.sessions) }),
+        h('small', { text: pctTxt(r.sessionShare) })),
+      h('span', { class: 'co-bill-tok' },
+        h('b', { text: fmtUsage(r.activeTokens) }),
+        h('small', { text: `${pctTxt(r.activeShare)} · ${fmtUsage(r.tokens)}` })),
+    ];
+    if (r.key === 'unclassified') return h('div', { class: 'co-bill-tile is-static' }, content);
+    return h('button', {
+      class: `co-bill-tile${on ? ' on' : ''}`,
+      type: 'button',
+      dataset: { billingTier: r.key },
+      'aria-pressed': on ? 'true' : 'false',
+      title: tp('usage.billing_tile_tip', { tier: r.label }),
+      onclick: () => onToggleTier(r.key),
+    }, content);
+  };
+
+  return h('section', { class: 'panel co-billing' },
+    h('div', { class: 'co-bill-head' },
+      h('div', { class: 'co-bill-title' },
+        h('h2', { text: tr('usage.billing_title') }),
+        h('span', { class: 'co-bill-sub', text: tr('usage.billing_sub') })),
+      h('span', { class: 'co-bill-bar' },
+        breakdown.rows.map((r) => {
+          const share = breakdown.totalActiveTokens > 0 ? r.activeShare : r.sessionShare;
+          if (!(share > 0)) return null;
+          return h('i', {
+            class: `cs-${r.slot}`,
+            style: `width:${(share * 100).toFixed(1)}%`,
+            title: `${r.label} · ${pctTxt(share)}`,
+          });
+        }))),
+    h('div', { class: 'co-billing-grid' }, breakdown.rows.map(tile)));
+}
+
 // -- legacy helpers kept intact for secondary collapsible rings & compatibility -----------
 
 const isStale = (at) => !at || Date.now() - Date.parse(at) > STALE_S * 1000;
