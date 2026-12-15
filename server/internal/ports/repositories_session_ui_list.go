@@ -3,6 +3,8 @@ package ports
 import (
 	"context"
 	"time"
+
+	"agora/server/internal/domain"
 )
 
 // UISessionListRow holds the durable session, agent, machine, deliverer,
@@ -28,7 +30,7 @@ type UISessionListRow struct {
 	ToolAccountID    *int64
 	AccountProvider  string
 	AccountLabel     string
-	BillingTier      string
+	BillingTier      domain.BillingTier
 	DelivBlocked     *string
 	AutoExcl         bool
 	Deliverer        *string

@@ -33,6 +33,24 @@ const (
 	BillingTierPaid  BillingTier = "paid"
 )
 
+// AllBillingTiers returns every canonical billing tier value, in preference order for
+// ordered automatic account choice: local endpoints first, then free, then paid.
+func AllBillingTiers() []BillingTier {
+	return []BillingTier{BillingTierLocal, BillingTierFree, BillingTierPaid}
+}
+
+// ParseBillingTier normalizes raw (trimmed, lowercased) and reports whether it names one
+// of the canonical billing tiers; an empty or unknown value returns ("", false).
+func ParseBillingTier(raw string) (BillingTier, bool) {
+	t := BillingTier(strings.ToLower(strings.TrimSpace(raw)))
+	for _, v := range AllBillingTiers() {
+		if t == v {
+			return t, true
+		}
+	}
+	return "", false
+}
+
 // InstallationAccount represents one account bound to a machine tool installation
 // (row in installation_accounts).
 type InstallationAccount struct {

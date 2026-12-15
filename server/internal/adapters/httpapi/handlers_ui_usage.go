@@ -356,7 +356,7 @@ func accumulateUsageSessions(
 			ToolAccountID: r.ToolAccountID,
 			Provider:      provider,
 			AccountLabel:  usageStrPtr(r.AccountLabel),
-			BillingTier:   usageStrPtr(r.BillingTier),
+			BillingTier:   usageBillingTierPtr(r.BillingTier),
 			QuotaSharePct: quotaShareVal,
 			Messages:      msgCounts.InWindow,
 			MessagesTotal: msgCounts.Total,

@@ -21748,6 +21748,12 @@ components:
         agent: {}
         agent_type: {}
         auto_handoff_excluded: {}
+        billing_tier:
+          description: Effective billing tier of the session's tool account, null without one
+          type:
+          - string
+          - 'null'
+          enum: [local, free, paid, null]
         code: {}
         compaction_requested: {}
         delivery_blocked:
@@ -22113,6 +22119,12 @@ components:
                 type: array
                 items:
                   type: array
+              billing_tier:
+                description: Effective billing tier of the session's tool account, null without one
+                type:
+                - string
+                - 'null'
+                enum: [local, free, paid, null]
               by_reasoning:
                 description: Per-reasoning breakdown of the session usage in the window
                 type: array

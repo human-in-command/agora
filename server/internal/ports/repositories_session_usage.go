@@ -21,7 +21,7 @@ type UsageSessionRow struct {
 	ToolAccountID   *int64
 	AccountProvider string
 	AccountLabel    string
-	BillingTier     string
+	BillingTier     domain.BillingTier
 	Model           *string
 	Reasoning       *string
 	StartedAt       time.Time

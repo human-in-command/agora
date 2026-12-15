@@ -229,8 +229,8 @@ func buildOverviewToolAccounts(now time.Time, snap app.MachinesOverviewSnapshot,
 			cleanDecl[k] = v
 		}
 
-		detectedTier := domain.NormalizeBillingTier(domain.BillingTier(ta.BillingTier), ta.Type)
-		effectiveTier := domain.EffectiveBillingTier(detectedTier, domain.BillingTier(ta.BillingTierOverride))
+		detectedTier := domain.NormalizeBillingTier(ta.BillingTier, ta.Type)
+		effectiveTier := domain.EffectiveBillingTier(detectedTier, ta.BillingTierOverride)
 		out = append(out, map[string]any{
 			"id":                       ta.ID,
 			"provider":                 ta.Provider,
@@ -239,7 +239,7 @@ func buildOverviewToolAccounts(now time.Time, snap app.MachinesOverviewSnapshot,
 			"type":                     ta.Type,
 			"billing_tier":             string(effectiveTier),
 			"detected_billing_tier":    string(detectedTier),
-			"billing_tier_override":    nullableString(ta.BillingTierOverride),
+			"billing_tier_override":    nullableBillingTier(ta.BillingTierOverride),
 			"effective_billing_tier":   string(effectiveTier),
 			"billing_tier_override_at": nullableTime(ta.BillingTierOverrideAt),
 			"preferred_tool":           nullableString(ta.PreferredTool),
