@@ -1,12 +1,11 @@
 /*
  * Odea v2 — usage.js: the Consumption (`/usage`) investigation screen.
  * Top compact provider ribbon, extended periods + custom date range, explicit metric
- * selector, cleanly separated Quick Views vs combinable multi-facet filters (strictly
- * applied to every panel below), 5 always-visible KPIs, metric-reactive streamchart,
- * side-by-side tier comparison, and full-width investigation table.
- *
- * Pure math lives in `usage-pure.js` and `usage-investigation-pure.js`; visual panels
- * live in `usage-panels.js`. Native ES module, no build tool; lazy-loaded by `app.js`.
+ * selector, separated Quick Views vs combinable multi-facet filters (applied to every
+ * panel below), 5 always-visible KPIs, metric-reactive streamchart, side-by-side tier
+ * comparison, and full-width investigation table. Pure math lives in `usage-pure.js`
+ * and `usage-investigation-pure.js`; visual panels live in `usage-panels.js`.
+ * Native ES module, no build tool; lazy-loaded by `app.js`.
  */
 
 import { tn, tp } from './i18n-pure.js';
@@ -15,24 +14,24 @@ import { $, ago, api, afterAction, appendAll, modelBadge, clear, errorBox, h, mo
 import { formatAgentAddress } from './agent-address-pure.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
-import { apiPriceSplit, assignSlots, baseModel, cacheRewriteBadge, cacheRewriteSignal,
-  countCacheRewrites, drilldownDims, effectiveReasoning, expandByReasoning, filterUsageRows,
-  fmtUsage, fmtUsd, groupRows, launchLevelLabel, modelReasoningKey, modelReasoningLabel,
-  providerSlots, reasoningAboveValues, reasoningFilterLabel, rowsInBar, sessionLaunchLevel,
-  sessionModelReasoningKeys, sessionReasoningLevels, sessionReasoningSummary } from './usage-pure.js';
+import { apiPriceSplit, assignSlots, baseModel, cacheRewriteBadge, cacheRewriteSignal, countCacheRewrites,
+  drilldownDims, effectiveReasoning, expandByReasoning, filterUsageRows, fmtUsage, fmtUsd, groupRows,
+  launchLevelLabel, modelReasoningKey, modelReasoningLabel, providerSlots, reasoningAboveValues,
+  reasoningFilterLabel, rowsInBar, sessionLaunchLevel, sessionModelReasoningKeys,
+  sessionReasoningLevels, sessionReasoningSummary } from './usage-pure.js';
 import { TIER_SLOTS, USAGE_METRICS, USAGE_PRESETS, buildUsageApiQuery, isHighContextSession,
-  buildUsageProviderRibbon, computeInvestigationKpis, computeTierComparison, formatMetricValue,
-  isAnomalySession, rowMetricValue, sessionAnomalies, sessionStatusTags, tierInsight,
-  tokenSplitBars, usageMetricBars } from './usage-investigation-pure.js';
+  buildUsageProviderRibbon, computeInvestigationKpis, computeTierComparison, formatMetricValue, isAnomalySession,
+  rowMetricValue, sessionAnomalies, sessionStatusTags, tierInsight, tokenSplitBars, usageMetricBars } from './usage-investigation-pure.js';
 import { applyFilters, hasFilters, pruneFilters, toggleValue } from './filter-bar-pure.js';
+import { USAGE_BILLING_SLOTS, billingTierLabel, computeBillingTierBreakdown, sessionBillingTier, sessionUsageAccountKey,
+  usageAccountLabel } from './usage-billing-pure.js';
 import { choiceChips, createFilterBar } from './filter-bar.js';
 import { providerName } from './outils.js';
 import { DATE_PRICES } from './api-prices.js';
 import { t as tr } from './i18n.js';
-import { renderBreadcrumb, renderPeriodAndMetricBar, renderQuickViews,
-  renderRhythmPanel } from './usage-controls.js';
-import { renderInvestigationKpis, renderProviderRibbon, renderTierComparison,
-  renderUsageRings, usageIconSvg } from './usage-panels.js';
+import { renderBreadcrumb, renderPeriodAndMetricBar, renderQuickViews, renderRhythmPanel } from './usage-controls.js';
+import { renderBillingTierBreakdown, renderInvestigationKpis, renderProviderRibbon, renderTierComparison, renderUsageRings,
+  usageIconSvg } from './usage-panels.js';
 
 const WINDOW_STORE = 'odea.conso.fenetre';
 const METRIC_STORE = 'odea.conso.metrique';
@@ -68,10 +67,7 @@ let reqSeq = 0;
 
 function view() { return $('#view-consommation'); }
 
-function chosenProvider() {
-  const ps = filters.provider;
-  return Array.isArray(ps) && ps.length === 1 ? ps[0] : null;
-}
+function chosenProvider() { const ps = filters.provider; return Array.isArray(ps) && ps.length === 1 ? ps[0] : null; }
 
 // -- data loading -------------------------------------------------------------------------
 
@@ -98,9 +94,8 @@ export async function loadUsage(full, opts) {
   render();
 }
 
-function pointing() {
-  return !!(frame && matchMedia('(hover: hover)').matches && frame.body.querySelector('.ch-plot:hover'));
-}
+function pointing() { return !!(frame && matchMedia('(hover: hover)').matches && frame.body.querySelector('.ch-plot:hover')); }
+
 
 async function readQuotas(opts) {
   if (quotas && Date.now() - quotas.at < QUOTAS_EVERY_MS) return;
@@ -135,17 +130,15 @@ const threadTitle = (id) => {
 };
 
 const STATUS_LABELS = {
-  open: 'usage.status_open',
-  ended: 'usage.status_ended',
-  anomaly: 'usage.status_anomaly',
-  zero_msg: 'usage.status_zero_msg',
-  high_ctx: 'usage.status_high_ctx',
-  cache_rewrite: 'usage.status_cache_rewrite',
+  open: 'usage.status_open', ended: 'usage.status_ended', anomaly: 'usage.status_anomaly',
+  zero_msg: 'usage.status_zero_msg', high_ctx: 'usage.status_high_ctx', cache_rewrite: 'usage.status_cache_rewrite',
 };
 
 function dims() {
   return [
+    { key: 'billing_tier', label: tr('usage.billing_tier'), of: sessionBillingTier, name: billingTierLabel },
     { key: 'provider', label: tr('usage.provider'), of: (s) => s.provider, name: providerName },
+    { key: 'account', label: tr('usage.account'), of: sessionUsageAccountKey, name: (k) => usageAccountLabel(k, providerName) },
     { key: 'project', label: tr('usage.repo'), of: (s) => s.repository, name: String },
     { key: 'level', label: tr('usage.level'), of: sessionLaunchLevel, name: (k) => launchLevelLabel(k) || String(k) },
     { key: 'model', label: tr('usage.model'),
@@ -353,6 +346,7 @@ function render() {
   const kpis = computeInvestigationKpis(sortedRows, usage.quota_deltas || {}, chosenProvider());
   const tiers = computeTierComparison(sortedRows, metric);
   const insight = tierInsight(tiers, metric);
+  const billing = computeBillingTierBreakdown(sortedRows);
   const hasAnomFilter = (filters.status || []).includes('anomaly');
 
   frame.body.classList.toggle('is-waiting', preset !== 'custom' && preset !== 'quota' && usage.window !== preset);
@@ -361,6 +355,11 @@ function render() {
       kpis,
       hasAnomalyFilter: hasAnomFilter,
       onFilterAnomalies: () => setFilters(toggleValue(filters, 'status', 'anomaly')),
+    }),
+    renderBillingTierBreakdown({
+      breakdown: billing,
+      activeTiers: filters.billing_tier || [],
+      onToggleTier: (tier) => setFilters(toggleValue(filters, 'billing_tier', tier)),
     }),
     h('div', { class: 'co-two' },
       renderRhythmPanel({
@@ -393,6 +392,7 @@ function render() {
 
 function slotsFor(dim, rows) {
   if (dim.key === 'provider') return providerSlots((quotas && quotas.accounts || []).map((a) => a.provider));
+  if (dim.key === 'billing_tier') return new Map(Object.entries(USAGE_BILLING_SLOTS));
   if (dim.key === 'level') return new Map(Object.entries(TIER_SLOTS));
   const slots = assignSlots(held[dim.key], groupRows(rows, dim.of).map((g) => g.key));
   held[dim.key] = new Map([...(held[dim.key] || []), ...slots]);

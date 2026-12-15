@@ -1,0 +1,83 @@
+/* Shared, DOM-free billing tier rules for the Consumption (/usage) screen.
+ * Everything derives from the structured `billing_tier` field only — model-name
+ * suffix heuristics are forbidden (see tests/front/architecture.test.mjs). */
+
+import { tp } from './i18n-pure.js';
+
+export const USAGE_BILLING_TIERS = Object.freeze(['free', 'paid', 'local']);
+
+export const USAGE_BILLING_SLOTS = Object.freeze({ free: 2, paid: 1, local: 3, unclassified: 0 });
+
+/** Normalizes a session's structured billing tier; never reads `s.model`. */
+export function sessionBillingTier(s) {
+  const tier = String(s && s.billing_tier || '').trim().toLowerCase();
+  return USAGE_BILLING_TIERS.includes(tier) ? tier : 'unclassified';
+}
+
+/** Localized label for a normalized billing tier (or the generic unknown). */
+export function billingTierLabel(tier) {
+  if (tier === 'free') return tp('usage.billing_free');
+  if (tier === 'paid') return tp('usage.billing_paid');
+  if (tier === 'local') return tp('usage.billing_local');
+  return tp('usage.tiers_unknown');
+}
+
+/**
+ * Language-independent account key for the subscription/account facet:
+ * `acc:<label>` when the session carries an account label, else `prov:<provider>`.
+ * Keeps two accounts of one provider (e.g. two OpenAI keys) distinct.
+ */
+export function sessionUsageAccountKey(s) {
+  const label = String(s && s.account_label || '').trim();
+  if (label) return `acc:${label}`;
+  const provider = String(s && s.provider || '').trim();
+  if (provider) return `prov:${provider}`;
+  return '';
+}
+
+/** Turns an account key back into a display label (provider names localized when possible). */
+export function usageAccountLabel(key, providerNameFn) {
+  const k = String(key || '');
+  if (k.startsWith('acc:')) return k.slice(4);
+  if (k.startsWith('prov:')) {
+    const raw = k.slice(5);
+    return providerNameFn ? providerNameFn(raw) : raw;
+  }
+  return k;
+}
+
+/**
+ * Aggregates filtered rows per billing tier (order free, paid, local, unclassified;
+ * only tiers with sessions survive) with session/active-token/token shares, the
+ * frozen color slot, and global totals.
+ */
+export function computeBillingTierBreakdown(rows) {
+  const order = ['free', 'paid', 'local', 'unclassified'];
+  const acc = new Map(order.map((t) => [t, { key: t, slot: USAGE_BILLING_SLOTS[t], sessions: 0, activeTokens: 0, tokens: 0 }]));
+  let totalSessions = 0;
+  let totalActiveTokens = 0;
+  let totalTokens = 0;
+  for (const s of rows || []) {
+    const tier = sessionBillingTier(s);
+    const active = (Number(s.input) || 0) + (Number(s.output) || 0);
+    const tokens = Number(s.tokens) || 0;
+    const a = acc.get(tier);
+    a.sessions += 1;
+    a.activeTokens += active;
+    a.tokens += tokens;
+    totalSessions += 1;
+    totalActiveTokens += active;
+    totalTokens += tokens;
+  }
+  const out = order
+    .map((t) => acc.get(t))
+    .filter((a) => a.sessions > 0)
+    .map((a) => ({
+      ...a,
+      label: billingTierLabel(a.key),
+      sessionShare: totalSessions ? a.sessions / totalSessions : 0,
+      activeShare: totalActiveTokens ? a.activeTokens / totalActiveTokens : 0,
+      tokenShare: totalTokens ? a.tokens / totalTokens : 0,
+    }));
+  return { rows: out, totalSessions, totalActiveTokens, totalTokens };
+}
