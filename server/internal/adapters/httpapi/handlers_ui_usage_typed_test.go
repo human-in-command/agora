@@ -13,13 +13,14 @@ import (
 // and [] (never null) for the list fields.
 func TestUIUsageResponseJSONContract(t *testing.T) {
 	empty := uiUsageResponse{
-		Totals:       uiUsageTotals{Engines: map[string]int64{}},
-		Sessions:     make([]uiUsageSessionItem, 0),
-		Repositories: make([]uiUsageNamedGroup, 0),
-		Threads:      make([]uiUsageThreadGroup, 0),
-		Models:       make([]uiUsageModelGroup, 0),
-		Launchers:    make([]uiUsageNamedGroup, 0),
-		QuotaDeltas:  map[string]domain.AccountQuotaDelta{},
+		Totals:          uiUsageTotals{Engines: map[string]int64{}},
+		Sessions:        make([]uiUsageSessionItem, 0),
+		Repositories:    make([]uiUsageNamedGroup, 0),
+		Threads:         make([]uiUsageThreadGroup, 0),
+		Models:          make([]uiUsageModelGroup, 0),
+		Launchers:       make([]uiUsageNamedGroup, 0),
+		QuotaDeltas:     map[string]domain.AccountQuotaDelta{},
+		CacheEfficiency: make([]domain.ToolCacheEfficiency, 0),
 	}
 	emptyRaw, err := json.Marshal(empty)
 	if err != nil {
@@ -32,7 +33,7 @@ func TestUIUsageResponseJSONContract(t *testing.T) {
 	wantTop := []string{
 		"totals", "sessions", "repositories", "threads", "models", "launchers",
 		"quota_deltas", "now", "window", "since", "until", "custom_range",
-		"step_s", "bar_count", "measured_since",
+		"step_s", "bar_count", "measured_since", "cache_efficiency",
 	}
 	if len(emptyTop) != len(wantTop) {
 		t.Fatalf("expected %d top-level keys, got %d (%v)", len(wantTop), len(emptyTop), emptyTop)
@@ -45,6 +46,7 @@ func TestUIUsageResponseJSONContract(t *testing.T) {
 	for k, want := range map[string]string{
 		"sessions": "[]", "repositories": "[]", "threads": "[]",
 		"models": "[]", "launchers": "[]", "quota_deltas": "{}",
+		"cache_efficiency": "[]",
 	} {
 		if got := string(emptyTop[k]); got != want {
 			t.Fatalf("%q = %s, want %s", k, got, want)
@@ -59,7 +61,7 @@ func TestUIUsageResponseJSONContract(t *testing.T) {
 		t.Fatalf("measured_since = %s, want null", got)
 	}
 
-	// Filled response: nullable semantics and the exact 38 session keys.
+	// Filled response: nullable semantics and the exact 39 session keys.
 	tier := domain.BillingTierPaid
 	share := 12.5
 	acc := int64(3)
@@ -87,7 +89,7 @@ func TestUIUsageResponseJSONContract(t *testing.T) {
 		`"tool_account_id":3`, `"billing_tier":"paid"`, `"quota_share_pct":12.5`,
 		`"thread_id":11`, `"thread_subject":null`, `"ended_at":null`,
 		`"context_used":null`, `"context_max":null`, `"context_nature":null`,
-		`"bars":[[1,2,3,4,5]]`, `"color":4`, `"reasoning":"high"`,
+		`"bars":[[1,2,3,4,5]]`, `"color":4`, `"reasoning":"high"`, `"cache_efficiency":null`,
 	} {
 		if !strings.Contains(filledBody, want) {
 			t.Fatalf("missing %s in %s", want, filledBody)
@@ -109,6 +111,7 @@ func TestUIUsageResponseJSONContract(t *testing.T) {
 		"messages", "messages_total", "launcher", "thread_id", "thread_subject", "tokens",
 		"input", "output", "cache_read", "cache_write", "context_used", "context_max",
 		"context_nature", "requests", "open", "started_at", "ended_at", "bars",
+		"cache_efficiency",
 	}
 	sess := sessList[0]
 	if len(sess) != len(wantKeys) {

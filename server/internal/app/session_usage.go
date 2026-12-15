@@ -27,6 +27,7 @@ type UIUsageSnapshot struct {
 	Launches       map[int64]SessionLaunchMeta
 	ThreadSubjects map[int64]string
 	Samples        map[int64][]domain.UsageMinuteSample
+	CacheMinutes   map[int64][]domain.UsageCacheMinute
 	MessageCounts  map[int64]ports.SessionMessageCounts
 	QuotaHistory   []domain.QuotaHistorySample
 	MeasuredSince  *time.Time
@@ -46,6 +47,7 @@ func (s *SessionService) GetUIUsageSnapshot(
 		Launches:       make(map[int64]SessionLaunchMeta),
 		ThreadSubjects: make(map[int64]string),
 		Samples:        make(map[int64][]domain.UsageMinuteSample),
+		CacheMinutes:   make(map[int64][]domain.UsageCacheMinute),
 		MessageCounts:  make(map[int64]ports.SessionMessageCounts),
 	}
 
@@ -76,6 +78,9 @@ func (s *SessionService) GetUIUsageSnapshot(
 		}
 		if samples, err := s.sessions.ListUsageMinuteSamples(ctx, snap.SessionIDs, since, until, win.Step.Seconds(), int64(win.Bars()-1)); err == nil && samples != nil {
 			snap.Samples = samples
+		}
+		if cacheMinutes, err := s.sessions.ListUsageCacheMinutes(ctx, snap.SessionIDs, since, until); err == nil && cacheMinutes != nil {
+			snap.CacheMinutes = cacheMinutes
 		}
 	}
 
