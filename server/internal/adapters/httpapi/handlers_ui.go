@@ -281,6 +281,7 @@ func (rt *Router) handleUIVersion(w http.ResponseWriter, _ *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"version":     ver,
 		"stylesheets": rt.listStaticStylesheets(),
+		"modules":     rt.listStaticModules(),
 	})
 }
 

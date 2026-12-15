@@ -19,8 +19,10 @@
 // - navigation to a screen: network first (the served page is up to date by construction),
 //   the cached shell as a fallback. It is the same page for every screen path, stored under
 //   "/".
-// No update machinery: when a new SW activates, the old caches are dropped and
-// clients.claim() takes over. The standard browser cycle is enough.
+// Activation: install precaches the new shell atomically and then calls skipWaiting() so
+// open tabs and installed PWAs do not remain pinned to an obsolete SW across deployments
+// (notably when a release removes or renames an ES module). Activate drops older caches
+// and calls clients.claim().
 
 // Prefix distinct from the old SW (agora-shell): its removal empties its own cache without
 // touching this one.
@@ -55,13 +57,15 @@ const MODULES = ['app.js', 'app-auth.js', 'app-chrome.js', 'core.js', 'core-dom.
   'repositories-governance.js', 'repositories-forms.js', 'repositories-pure.js', 'context-filter.js', 'context-filter-pure.js', 'subscriptions.js', 'subscriptions-drawer.js', 'subscriptions-view-pure.js',
   'i18n.js', 'i18n-pure.js', 'formats-pure.js',
   'state.js', 'poll.js', 'poll-pure.js', 'sse.js', 'sse-pure.js'];
-const SHELL = [PAGE, '/static/odea.css', '/static/icons/icon-64.png?v=3', ...MODULES.map((m) => '/static/js/' + m)];
-// The stylesheets split out of odea.css (static/css/) are not copied here: the front
-// version carries their list (`feuilles`), read at each navigation. An added stylesheet
-// changes the version, and the shell is precached again with it. Every /static/css/*.css
-// goes through the shell.
+const JS = '/static/js/';
+const SHELL_CORE = [PAGE, '/static/odea.css', '/static/icons/icon-64.png?v=3'];
+const SHELL = [...SHELL_CORE, ...MODULES.map((m) => JS + m)];
+// The stylesheets split out of odea.css (static/css/) and the live JS module set are read
+// from /api/v3/ui/version at each navigation. An added, renamed, or removed file changes
+// the version and lets even an older SW precache the live asset list without hitting 404s.
 const CSS = '/static/css/';
 let readSheets = [];
+let readModules = [];
 // Vendored by the instance, frozen (PROVENANCE.md in the vendor/ folders) and heavy (5.5 MB
 // for the three): not precached, kept as they are loaded, in a cache of their own that is
 // not dropped at each front version. Bump VENDOR_VERSION by hand when a PROVENANCE.md
@@ -109,10 +113,16 @@ async function cacheName() {
 
 async function readVersion() {
   const r = await fetch('/api/v3/ui/version', { cache: 'no-store' });
-  if (!r.ok) throw new Error('/api/v3/ui/version a répondu ' + r.status);
+  if (!r.ok) throw new Error('/api/v3/ui/version returned ' + r.status);
   const v = await r.json();
   readSheets = (v.stylesheets || []).filter((f) => f.startsWith(CSS));
+  readModules = (v.modules || []).filter((f) => f.startsWith(JS) && f.endsWith('.js'));
   return v.version;
+}
+
+function shellAssets() {
+  const mods = readModules.length ? readModules : MODULES.map((m) => JS + m);
+  return [...SHELL_CORE, ...mods, ...readSheets];
 }
 
 // A fresh version read, set as the promise of the load: its failure matters to those
@@ -142,7 +152,12 @@ async function currentCache() {
     if (!preload) {
       preload = (async () => {
         const cache = await caches.open(name);
-        await cache.addAll([...SHELL, ...readSheets]);  // atomic: the whole shell, or nothing
+        try {
+          await cache.addAll(shellAssets());  // atomic: the whole shell, or nothing
+        } catch (e) {
+          await caches.delete(name);
+          throw e;
+        }
         for (const key of await caches.keys())
           if (key.startsWith(PREFIX) && key !== name) await caches.delete(key);
         myCache = name;
@@ -161,8 +176,21 @@ async function serveShell(query, filePath) {
     try {
       cache = await currentCache();
     } catch (e) {
-      const name = await cacheName();
-      if (name) cache = await caches.open(name);
+      let freshVersion = null;
+      try { freshVersion = await versionPromise; } catch (_) {}
+      const staleName = await cacheName();
+      if (freshVersion && PREFIX + '-' + freshVersion !== staleName) {
+        // Online with a newer version live, but precaching failed (e.g. a removed module
+        // on an older SW): nudge SW update and prefer network over stale cached assets.
+        if (self.registration && self.registration.update) {
+          self.registration.update().catch(() => {});
+        }
+        try {
+          const live = await fetch(query);
+          if (live.ok) return live;
+        } catch (_) {}
+      }
+      if (staleName) cache = await caches.open(staleName);
     }
   }
   const inCache = cache && await cache.match(filePath);
@@ -188,9 +216,10 @@ async function serveNavigation(query) {
 }
 
 self.addEventListener('install', (event) => {
-  // The version first, the shell next: if the version cannot be read (offline), installation
-  // fails and the browser retries it.
-  event.waitUntil(currentCache());
+  // Precache the new shell first, then skipWaiting() so open tabs and installed PWAs do
+  // not stay pinned to an obsolete SW across deployments. If precaching fails (offline),
+  // installation fails and the browser keeps the previous active SW.
+  event.waitUntil(currentCache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -215,7 +244,9 @@ self.addEventListener('fetch', (event) => {
     if (!RESERVED.some((p) => under(filePath, p))) event.respondWith(serveNavigation(event.request));
     return;  // /ui, /v2/ui/ and the rest: to the server (redirect, 404…)
   }
-  if (STATIC.has(filePath) || (filePath.startsWith(CSS) && filePath.endsWith('.css'))) {
+  if (STATIC.has(filePath)
+      || (filePath.startsWith(CSS) && filePath.endsWith('.css'))
+      || (filePath.startsWith(JS) && filePath.endsWith('.js'))) {
     event.respondWith(serveShell(event.request, filePath));
     return;
   }
