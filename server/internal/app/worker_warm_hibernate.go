@@ -82,8 +82,6 @@ func (s *WorkerService) evaluateAndTriggerWarmHibernate(ctx context.Context, row
 		ContextUsed:              row.ContextUsed,
 		TokensRequestCount:       row.TokensRequestCount,
 		ActivityCumulativeToks:   row.ActivityCumulativeToks,
-		StartedAt:                row.StartedAt,
-		HibernatedAt:             row.HibernatedAt,
 	}, now)
 	if !dec.Eligible {
 		return false
