@@ -207,7 +207,7 @@ func parseRenamedThreadLine(s string) (qui, ancien, nouveau string, ok bool) {
 // parseRenamedSessionLine parses the session-role rename prose (EN and FR).
 func parseRenamedSessionLine(s string) (session, role, qui string, ok bool) {
 	left, rest, k := cutTokenAny(s, "renamed", "renommée", "renommé")
-	if !k {
+	if !k || !strings.HasPrefix(rest, "\"") && !strings.HasPrefix(rest, "«") {
 		return "", "", "", false
 	}
 	if _, tail0, k0 := parseQuotedSpan(rest); k0 {
@@ -217,6 +217,9 @@ func parseRenamedSessionLine(s string) (session, role, qui string, ok bool) {
 		} else if strings.HasPrefix(t, "→") {
 			rest = strings.TrimLeft(t[len("→"):], " \t")
 		}
+	}
+	if !strings.HasPrefix(rest, "\"") && !strings.HasPrefix(rest, "«") {
+		return "", "", "", false
 	}
 	role, tail, k := parseQuotedSpan(rest)
 	if !k || left == "" {
