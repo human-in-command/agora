@@ -1,0 +1,51 @@
+/*
+ * Odea — front-typecheck-config.test.mjs: guards the zero-bundler JSDoc typecheck itself.
+ * The type contracts live in tests/front/types/, never in web/; the checked modules opt in
+ * with `// @ts-check` so the rest of the plain ES modules stay untyped until migrated.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const TSCONFIG = join(ROOT, 'tsconfig.check.json');
+const WEB = join(ROOT, 'web');
+
+test('tsconfig.check.json is valid JSON with a no-emit, JS-checking setup', () => {
+  const config = JSON.parse(readFileSync(TSCONFIG, 'utf8'));
+  assert.equal(config.compilerOptions.noEmit, true);
+  assert.equal(config.compilerOptions.allowJs, true);
+  assert.equal(config.compilerOptions.checkJs, false);
+  assert.ok(Array.isArray(config.files) && config.files.length > 0);
+});
+
+test('every file listed in tsconfig.check.json exists on disk', () => {
+  const config = JSON.parse(readFileSync(TSCONFIG, 'utf8'));
+  for (const file of config.files) {
+    assert.ok(existsSync(join(ROOT, file)), `${file} listed in tsconfig.check.json is missing`);
+  }
+});
+
+test('every JS file listed in tsconfig.check.json opts in with // @ts-check', () => {
+  const config = JSON.parse(readFileSync(TSCONFIG, 'utf8'));
+  for (const file of config.files.filter((f) => f.endsWith('.js'))) {
+    const head = readFileSync(join(ROOT, file), 'utf8').split('\n').slice(0, 25).join('\n');
+    assert.ok(head.includes('// @ts-check'), `${file} must carry // @ts-check near its top`);
+  }
+});
+
+test('web/ holds no package.json, node_modules, nor .d.ts files', () => {
+  const walk = (dir) => readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : [path];
+  });
+  const files = walk(WEB);
+  for (const path of files) {
+    assert.ok(!path.endsWith('/package.json') && !path.endsWith('package.json'), `no package.json in web/: ${path}`);
+    assert.ok(!path.includes(`${join(WEB, 'node_modules')}/`), `no node_modules in web/: ${path}`);
+    assert.ok(!path.endsWith('.d.ts'), `no .d.ts in web/: ${path}`);
+  }
+});
