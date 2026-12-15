@@ -263,6 +263,11 @@ func (a *Agent) busyForDelivery(c *conversation) bool {
 	}
 	a.mu.Unlock()
 	if occ {
+		// A zombie session/prompt (no ACP progress, no transcript advance)
+		// must not freeze delivery on "handed over - agent busy" forever.
+		if a.expireStalledACPTurn(c) {
+			return false
+		}
 		waitsBackground, _ := a.acpPromptWaitsBackground(c)
 		return !waitsBackground
 	}
@@ -318,20 +323,15 @@ func (a *Agent) ReadActivity(s *contract.LocalSession) (contract.Activity, bool,
 	}
 	a.mu.Unlock()
 	if occ {
-		if waitsBackground, bgEnd := a.acpPromptWaitsBackground(c); waitsBackground {
-			if a.hasActiveBackgroundWork(c, true, path) {
-				bgSince := since
-				if bgSince == "" {
-					bgSince = bgEnd
-				}
-				return contract.Activity{State: contract.ActivityWorking, Detail: "background", Since: bgSince}, true, nil
-			}
-			if bgEnd != "" {
-				turnEnded = bgEnd
-			}
-			return contract.Activity{State: contract.ActivityIdle, Since: turnEnded}, true, nil
+		// Same zombie-turn expiry as busyForDelivery: an expired turn reads
+		// idle instead of working.
+		if a.expireStalledACPTurn(c) {
+			a.mu.Lock()
+			turnEnded = c.TurnEnd
+			a.mu.Unlock()
+		} else {
+			return a.readInTurnActivity(c, since, turnEnded, path), true, nil
 		}
-		return contract.Activity{State: contract.ActivityWorking, Detail: "tour", Since: since}, true, nil
 	}
 	if path != "" {
 		if working, dep, known := a.transcriptStateOutsideTurn(path, turnEnded, endStep); known {
@@ -354,6 +354,25 @@ func (a *Agent) ReadActivity(s *contract.LocalSession) (contract.Activity, bool,
 }
 
 func (a *Agent) ReadActivityCondition(s *contract.LocalSession) string { return a.followedCondition(s) }
+
+// readInTurnActivity: the activity of a conversation still holding an active
+// model turn (prompt of the connector); path is its transcript path.
+func (a *Agent) readInTurnActivity(c *conversation, since, turnEnded, path string) contract.Activity {
+	if waitsBackground, bgEnd := a.acpPromptWaitsBackground(c); waitsBackground {
+		if a.hasActiveBackgroundWork(c, true, path) {
+			bgSince := since
+			if bgSince == "" {
+				bgSince = bgEnd
+			}
+			return contract.Activity{State: contract.ActivityWorking, Detail: "background", Since: bgSince}
+		}
+		if bgEnd != "" {
+			turnEnded = bgEnd
+		}
+		return contract.Activity{State: contract.ActivityIdle, Since: turnEnded}
+	}
+	return contract.Activity{State: contract.ActivityWorking, Detail: "tour", Since: since}
+}
 
 // ReadTokens: contract.ReadsTokens — the confirmed total of finished turns
 // plus the counters of transcript steps still in flight (step_index above the
