@@ -30,6 +30,14 @@ type RequestHandoffInput struct {
 	// ApprovedBy is the id of the human message approving a max-tier
 	// successor requested by an agent (--approved-by); 0 when none is cited.
 	ApprovedBy int64
+	// UnknownRank is the rank to arbitrate when the session's own rank cannot be
+	// read (no recorded model or effort); 0 keeps the session's tool as it is.
+	UnknownRank int
+	// KeepContinuation asks for the successor to keep the tool, model and effort
+	// of the session as they are: no credit arbitration and no refusal when the
+	// handoff is requested. The warm hibernation sets it; the wake-up checks the
+	// setup and arbitrates only when it is unavailable.
+	KeepContinuation bool
 }
 
 type preparedHandoff struct {
@@ -147,41 +155,11 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		targetRank = rank
 	}
 
-	var (
-		prevSpawnParams    map[string]any
-		inheritedModel     string
-		inheritedReasoning string
-		inheritedLevel     string
-	)
 	project, err := s.loadHandoffProject(ctx, sess)
 	if err != nil {
 		return preparedHandoff{}, err
 	}
-	depth := 1
-	if m, rsn, _, mErr := s.repo.GetSessionHandoffMetadata(ctx, sess.ID); mErr == nil {
-		inheritedModel = m
-		inheritedReasoning = rsn
-	}
-	if prevSpawn, err := s.repo.GetSessionLastSpawnAction(ctx, sess.ID); err == nil && prevSpawn != nil {
-		if prevSpawn.Depth > 0 {
-			depth = prevSpawn.Depth
-		}
-		if len(prevSpawn.Parameters) > 0 {
-			_ = json.Unmarshal(prevSpawn.Parameters, &prevSpawnParams)
-			inheritedLevel = domain.ParseActionLaunchLevel(prevSpawn.Parameters)
-		}
-	}
-
-	if inheritedModel == "" && prevSpawnParams != nil {
-		if m, ok := prevSpawnParams["model"].(string); ok {
-			inheritedModel = strings.TrimSpace(m)
-		}
-	}
-	if inheritedReasoning == "" && prevSpawnParams != nil {
-		if r, ok := prevSpawnParams["reasoning"].(string); ok {
-			inheritedReasoning = strings.TrimSpace(r)
-		}
-	}
+	inheritedModel, inheritedReasoning, inheritedLevel, depth, prevSpawnParams := s.inheritedSetup(ctx, sess)
 
 	// Credit arbitration:
 	// 1. Explicit --level: arbitrate for that target rank (filtering to reqTool if also provided).
@@ -197,6 +175,9 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		rankToArbitrate := targetRank
 		if rankToArbitrate == 0 {
 			rankToArbitrate = domain.ContinuationRank(currentTool, inheritedModel, inheritedReasoning, levelOverrides)
+		}
+		if rankToArbitrate == 0 {
+			rankToArbitrate = in.UnknownRank
 		}
 		if rankToArbitrate > 0 {
 			allInstallations, instErr := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
@@ -757,11 +738,19 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		return domain.Handoff{}, ref
 	}
 
-	prep, err := s.prepareHandoffLaunch(ctx, sess, in)
-	if err != nil {
-		ownerID := sess.OwnerUserID
-		recordConductGuardrailBlock(ctx, s.conductRepo, s.logger, actor, 0, &ownerID, "request_handoff", s.clock.Now().UTC(), err)
-		return domain.Handoff{}, err
+	var prep preparedHandoff
+	if in.KeepContinuation {
+		// A warm hibernation keeps the setup as it is and is never refused for
+		// credit or tool: the wake-up checks the setup.
+		prep = s.keptSetupHandoff(ctx, sess)
+	} else {
+		var prepErr error
+		prep, prepErr = s.prepareHandoffLaunch(ctx, sess, in)
+		if prepErr != nil {
+			ownerID := sess.OwnerUserID
+			recordConductGuardrailBlock(ctx, s.conductRepo, s.logger, actor, 0, &ownerID, "request_handoff", s.clock.Now().UTC(), prepErr)
+			return domain.Handoff{}, prepErr
+		}
 	}
 
 	// Max-tier guardrail on a level rise: the successor's final model (or
@@ -772,8 +761,10 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		return domain.Handoff{}, err
 	}
 
-	if err := s.checkHandoffRepositoryApproved(ctx, actor, sess, prep.Tool); err != nil {
-		return domain.Handoff{}, err
+	if !in.KeepContinuation {
+		if err := s.checkHandoffRepositoryApproved(ctx, actor, sess, prep.Tool); err != nil {
+			return domain.Handoff{}, err
+		}
 	}
 
 	delayMin := in.DelayMinutes
@@ -887,7 +878,7 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			if handoffName == "" {
 				handoffName = prep.Tool
 			}
-			instruction := s.buildSuccessorInstruction(txCtx, sess, handle, note, prep.Choice, prep.FallbackCredit, now)
+			instruction := s.buildSuccessorInstruction(txCtx, sess, handle, note, prep.Choice, prep.FallbackCredit, now, false)
 			originalRole, originalBrief := s.resolveHandoffOriginalContext(txCtx, sess)
 			actParamsMap := map[string]any{
 				"machine_id":             sess.MachineID,
@@ -1205,7 +1196,7 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 		requesterLabel = sess.Handle()
 	}
 
-	instruction := s.buildSuccessorInstruction(ctx, sess, requesterLabel, trimmed, prep.Choice, prep.FallbackCredit, now)
+	instruction := s.buildSuccessorInstruction(ctx, sess, requesterLabel, trimmed, prep.Choice, prep.FallbackCredit, now, false)
 	originalRole, originalBrief := s.resolveHandoffOriginalContext(ctx, sess)
 	paramsMap := map[string]any{
 		"machine_id":             sess.MachineID,
@@ -1297,227 +1288,4 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 	ownerID := sess.OwnerUserID
 	recordHandoffNoteConduct(ctx, s.conductRepo, s.logger, trimmed, sess.AgentID, sess.ID, &ownerID, now)
 	return updatedHandoff, launchAction, nil
-}
-
-// WakeHibernatedHandoffsForThread atomically wakes all hibernated handoffs
-// linked to an open, non-archived thread and spawns their fresh successors
-// after re-verifying ZDR, repository approval, and tool suspension policies.
-// When excludeSessionID is non-nil, handoffs owned by that session are skipped
-// so a session posting while shutting down cannot wake its own hibernated handoff.
-func (s *OrchestrationService) WakeHibernatedHandoffsForThread(ctx context.Context, threadID int64, excludeSessionID *int64) (int, error) {
-	if threadID <= 0 {
-		return 0, nil
-	}
-	ids, err := s.repo.ListHibernatedHandoffIDsForThread(ctx, threadID, excludeSessionID)
-	if err != nil {
-		return 0, err
-	}
-	woken := 0
-	var firstErr error
-	for _, id := range ids {
-		ok, wakeErr := s.wakeHibernatedHandoff(ctx, id, threadID)
-		if wakeErr != nil {
-			logger := s.logger
-			if logger == nil {
-				logger = slog.Default()
-			}
-			logger.Warn("warm hibernation wake refused or failed",
-				slog.Int64("handoff_id", id),
-				slog.Int64("thread_id", threadID),
-				slog.String("error", wakeErr.Error()),
-			)
-			if firstErr == nil {
-				firstErr = wakeErr
-			}
-			continue
-		}
-		if ok {
-			woken++
-		}
-	}
-	return woken, firstErr
-}
-
-func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handoffID, wakeThreadID int64) (bool, error) {
-	now := s.clock.Now().UTC()
-	dueAt := now.Add(15 * time.Minute)
-
-	var (
-		woken        bool
-		sess         domain.SessionDetail
-		launchAction domain.Action
-		updated      domain.Handoff
-		stageLines   []domain.HandoffTransferredThread
-	)
-	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		claimed, claimErr := s.repo.ClaimHibernatedHandoffForLaunch(txCtx, handoffID, dueAt)
-		if claimErr != nil {
-			if errors.Is(claimErr, domain.ErrConflict) {
-				// Another concurrent message or wakeup already claimed this handoff.
-				return nil
-			}
-			return claimErr
-		}
-
-		loadedSess, sessErr := s.sessions.GetSessionByID(txCtx, claimed.SessionID)
-		if sessErr != nil {
-			return sessErr
-		}
-		sess = loadedSess
-
-		var handoffParams map[string]any
-		if len(claimed.Parameters) > 0 {
-			_ = json.Unmarshal(claimed.Parameters, &handoffParams)
-		}
-		storedTool, _ := handoffParams["tool"].(string)
-		storedModel, _ := handoffParams["model"].(string)
-		storedReasoning, _ := handoffParams["reasoning"].(string)
-		storedLevel, _ := handoffParams["level"].(string)
-		storedFallback, _ := handoffParams["fallback_credit"].(bool)
-
-		prep, prepErr := s.prepareHandoffLaunch(txCtx, sess, RequestHandoffInput{
-			Tool:        storedTool,
-			Model:       storedModel,
-			Reasoning:   storedReasoning,
-			Level:       storedLevel,
-			Reason:      claimed.Reason,
-			TriggerKind: claimed.TriggerKind,
-		})
-		if prepErr != nil {
-			prep = preparedHandoff{
-				Tool:      strings.TrimSpace(storedTool),
-				Model:     strings.TrimSpace(storedModel),
-				Reasoning: strings.TrimSpace(storedReasoning),
-				Level:     strings.TrimSpace(storedLevel),
-				Depth:     1,
-			}
-			if prep.Tool == "" {
-				prep.Tool = inferSessionTool(sess.Adapter, sess.AgentType)
-			}
-			project, projErr := s.loadHandoffProject(txCtx, sess)
-			if projErr != nil {
-				return projErr
-			}
-			if checkErr := project.check(prep.Tool, prep.Model); checkErr != nil {
-				return checkErr
-			}
-			prep.Project = project
-		}
-		if storedFallback {
-			prep.FallbackCredit = true
-		}
-		prep.LevelFallback = levelFallbackOf(handoffParams)
-		if prep.Choice != nil {
-			prep.Choice.Fallback = prep.LevelFallback
-		}
-
-		// Re-verify non-suspended tool and allowed repository before spawning.
-		if err := s.checkHandoffToolNotSuspended(txCtx, sess, prep.Tool); err != nil {
-			return err
-		}
-		opActor := domain.Actor{
-			Kind:   domain.ActorOperator,
-			UserID: sess.OwnerUserID,
-		}
-		if err := s.checkHandoffRepositoryApproved(txCtx, opActor, sess, prep.Tool); err != nil {
-			return err
-		}
-
-		if iso, ok := handoffParams["isolation"].(string); ok && strings.TrimSpace(iso) != "" && prep.Isolation == "" {
-			if !prep.ToolChanged || domain.ToolSupportsIsolation(prep.Tool) {
-				prep.Isolation = strings.TrimSpace(iso)
-			}
-		}
-
-		handoffName := strings.TrimSpace(sess.Role)
-		if handoffName == "" {
-			handoffName = strings.TrimSpace(sess.AgentName)
-		}
-		if handoffName == "" {
-			handoffName = prep.Tool
-		}
-		requesterLabel := strings.TrimSpace(claimed.RequesterHandle)
-		if requesterLabel == "" {
-			requesterLabel = sess.Handle()
-		}
-		note := strings.TrimSpace(claimed.HandoffNote)
-		instruction := s.buildSuccessorInstruction(txCtx, sess, requesterLabel, note, prep.Choice, prep.FallbackCredit, now)
-
-		originalRole, originalBrief := s.resolveHandoffOriginalContext(txCtx, sess)
-		paramsMap := map[string]any{
-			"machine_id":             sess.MachineID,
-			"machine":                sess.MachineName,
-			"predecessor_id":         sess.ID,
-			"predecessor_session_id": sess.ID,
-			"handoff_id":             claimed.ID,
-			"tool":                   prep.Tool,
-			"repo":                   sess.Repo,
-			"repository":             sess.Repo,
-			"cwd":                    sess.CWD,
-			"folder":                 sess.CWD,
-			"role":                   sess.Role,
-			"name":                   handoffName,
-			"brief":                  note,
-			"instruction":            instruction,
-			"handoff_note_len":       len(note),
-		}
-		addOriginalHandoffContext(paramsMap, originalRole, originalBrief)
-		applyHandoffOptionalParams(paramsMap, prep, parsePositiveInt64Value(handoffParams["approved_by"]))
-		var originThreadID *int64
-		if wakeThreadID > 0 {
-			tid := wakeThreadID
-			paramsMap["thread_id"] = tid
-			originThreadID = &tid
-		} else if rawTID, ok := handoffParams["thread_id"]; ok {
-			if tid := parsePositiveInt64Value(rawTID); tid > 0 {
-				paramsMap["thread_id"] = tid
-				originThreadID = &tid
-			}
-		}
-		targetInstID, targetAccountID, resolvedProv, ownerAccounts := s.handoffSpawnActionTarget(txCtx, sess, prep)
-		populateActionAccountParams(paramsMap, targetAccountID, resolvedProv, ownerAccounts)
-		paramsJSON, _ := json.Marshal(paramsMap)
-
-		var actErr error
-		launchAction, actErr = s.repo.CreateAction(txCtx, domain.Action{
-			Type:                 domain.ActionTypeSessionSpawn,
-			TargetSessionID:      nil,
-			TargetInstallationID: targetInstID,
-			TargetToolAccountID:  targetAccountID,
-			RequesterKind:        "operator",
-			RequesterHandle:      requesterLabel,
-			OriginThreadID:       originThreadID,
-			Depth:                prep.Depth,
-			State:                domain.ActionStateRequested,
-			Parameters:           paramsJSON,
-			RequestedAt:          now,
-		})
-		if actErr != nil {
-			return actErr
-		}
-		updated, actErr = s.repo.SetHandoffLaunchAction(txCtx, claimed.ID, launchAction.ID)
-		if actErr != nil {
-			return actErr
-		}
-		stageLines, actErr = s.postHandoffLaunchRequestedLinesTx(txCtx, updated, sess, launchAction.ID, now)
-		if actErr != nil {
-			return actErr
-		}
-		woken = true
-		return nil
-	})
-	if err != nil {
-		return false, err
-	}
-	if !woken {
-		return false, nil
-	}
-
-	s.publishHandoffStageLines(ctx, updated.ID, stageLines, now)
-	s.publishMachineWake(ctx, sess.MachineID, "action.requested", map[string]any{
-		"action_id":  launchAction.ID,
-		"type":       launchAction.Type,
-		"handoff_id": updated.ID,
-	})
-	return true, nil
 }

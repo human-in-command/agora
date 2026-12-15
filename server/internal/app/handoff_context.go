@@ -106,6 +106,7 @@ func (s *OrchestrationService) buildSuccessorInstruction(
 	choice *domain.HandoffChoice,
 	fallbackCredit bool,
 	now time.Time,
+	automatic bool,
 ) string {
 	perThread := domain.HandoffLastN
 	if fallbackCredit {
@@ -117,6 +118,7 @@ func (s *OrchestrationService) buildSuccessorInstruction(
 	originalRole, originalBrief := s.resolveHandoffOriginalContext(ctx, sess)
 	brief := domain.BuildSuccessorInstruction(domain.HandoffInstructionInput{
 		Requester:      requesterLabel,
+		Automatic:      automatic,
 		OldSession:     sessionDisplayLabel(sess),
 		HandoffNote:    note,
 		OriginalRole:   originalRole,

@@ -82,6 +82,8 @@ func (s *WorkerService) evaluateAndTriggerWarmHibernate(ctx context.Context, row
 		ContextUsed:              row.ContextUsed,
 		TokensRequestCount:       row.TokensRequestCount,
 		ActivityCumulativeToks:   row.ActivityCumulativeToks,
+		StartedAt:                row.StartedAt,
+		HibernatedAt:             row.HibernatedAt,
 	}, now)
 	if !dec.Eligible {
 		return false
@@ -97,6 +99,7 @@ func (s *WorkerService) evaluateAndTriggerWarmHibernate(ctx context.Context, row
 		TriggerKind:      domain.HandoffTriggerHibernate,
 		TriggerContext:   dec.TriggerContext,
 		TriggerThreshold: dec.TriggerThreshold,
+		KeepContinuation: true,
 	})
 	if hErr != nil {
 		s.logger.Warn("warm hibernate handoff request failed",

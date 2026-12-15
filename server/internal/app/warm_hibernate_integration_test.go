@@ -437,6 +437,14 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 	`, sess4ID, codexAgentID, ownerID, baseNow.Add(-5*time.Minute)).Scan(&h4ID); err != nil {
 		t.Fatalf("seed h4: %v", err)
 	}
+	// The claude account is suspended too: with the project's ZDR rule refusing
+	// the stored codex setup, no alternative remains, so the wake-up is refused.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_by)
+		VALUES ($1, 'suspended', 'confirmed', 'hib_op')
+	`, toolAccountID); err != nil {
+		t.Fatalf("suspend claude account for ZDR step: %v", err)
+	}
 	if _, err := msgSvc.PostMessage(ctx, opActor, app.PostMessageInput{
 		ThreadID: thread4ID,
 		Content:  "Message on ZDR-protected repo for non-ZDR codex.",
@@ -449,6 +457,9 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 	}
 	if h4State != domain.HandoffStateHibernated {
 		t.Fatalf("h4 state under ZDR refusal = %q, want hibernated", h4State)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM tool_account_choices WHERE tool_account_id = $1 AND kind = 'suspended'`, toolAccountID); err != nil {
+		t.Fatalf("unsuspend claude account after ZDR step: %v", err)
 	}
 
 	// (iii) Unapproved repository refusal at wake time: /work/unapproved-repo is explicitly excluded.

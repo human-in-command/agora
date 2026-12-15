@@ -223,3 +223,57 @@ func TestEvaluateWarmHibernate_AbandonCooldownAndBreaker(t *testing.T) {
 		t.Fatalf("expected hibernate_breaker_tripped at %d abandons, got %+v", WarmHibernateMaxAbandons, got)
 	}
 }
+
+func TestEvaluateWarmHibernate_WakeLoopGuard(t *testing.T) {
+	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	settings := WarmHibernateSettings{
+		Enabled:     true,
+		IdleMinutes: 45,
+		ContextMin:  50000,
+	}
+	// A session that is idle long enough and above the fill floor: the only
+	// thing that may keep it awake is the wake-loop guard.
+	base := WarmHibernateCandidate{
+		SessionID:       50,
+		LaunchedByAgora: true,
+		HasOpenThread:   true,
+		LastActivityAt:  now.Add(-90 * time.Minute),
+		MetricNature:    "fill",
+		ContextUsed:     intPtr(80000),
+	}
+	if got := EvaluateWarmHibernate(settings, base, now); !got.Eligible {
+		t.Fatalf("control session must be eligible, got %+v", got)
+	}
+
+	// Born from a wake 30 minutes after its hibernation: not put back to sleep.
+	hibernated := now.Add(-2 * time.Hour)
+	wokeQuickly := base
+	wokeQuickly.StartedAt = hibernated.Add(30 * time.Minute)
+	wokeQuickly.HibernatedAt = &hibernated
+	if got := EvaluateWarmHibernate(settings, wokeQuickly, now); got.Eligible || got.SkipReason != "recent_hibernate_wake" {
+		t.Fatalf("expected recent_hibernate_wake for a wake 30m after hibernation, got %+v", got)
+	}
+
+	// Wake 119 minutes after hibernation: still inside the window.
+	wokeJustInside := base
+	wokeJustInside.StartedAt = hibernated.Add(WarmHibernateWakeLoopWindow - time.Minute)
+	wokeJustInside.HibernatedAt = &hibernated
+	if got := EvaluateWarmHibernate(settings, wokeJustInside, now); got.Eligible || got.SkipReason != "recent_hibernate_wake" {
+		t.Fatalf("expected recent_hibernate_wake at 2h-1m, got %+v", got)
+	}
+
+	// Wake exactly 2h after hibernation: the window is over, eligible again.
+	wokeAtWindow := base
+	wokeAtWindow.StartedAt = hibernated.Add(WarmHibernateWakeLoopWindow)
+	wokeAtWindow.HibernatedAt = &hibernated
+	if got := EvaluateWarmHibernate(settings, wokeAtWindow, now); !got.Eligible {
+		t.Fatalf("expected eligible when the wake came 2h after hibernation, got %+v", got)
+	}
+
+	// A session with no hibernation behind it is never blocked by the guard.
+	fresh := base
+	fresh.StartedAt = now.Add(-5 * time.Hour)
+	if got := EvaluateWarmHibernate(settings, fresh, now); !got.Eligible {
+		t.Fatalf("session not born from a wake must stay eligible, got %+v", got)
+	}
+}

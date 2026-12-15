@@ -89,6 +89,15 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 		       ) AS last_abandoned_hibernate_at,
 		       s.started_at,
 		       (
+		           SELECT hw.deposited_at
+		           FROM handoffs hw
+		           WHERE hw.successor_session_id = s.id
+		             AND hw.trigger_kind = 'hibernate'
+		             AND hw.deposited_at IS NOT NULL
+		           ORDER BY hw.id DESC
+		           LIMIT 1
+		       ) AS hibernated_at,
+		       (
 		           SELECT MAX(m.created_at)
 		           FROM messages m
 		           WHERE m.author_session = s.id
@@ -152,6 +161,7 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 			&row.AbandonedHibernateCount,
 			&row.LastAbandonedHibernateAt,
 			&row.StartedAt,
+			&row.HibernatedAt,
 			&row.LastMessageAt,
 			&row.LastActivityMinute,
 			&row.MetricNature,

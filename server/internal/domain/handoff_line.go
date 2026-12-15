@@ -147,7 +147,7 @@ func HandoffLineContent(predecessor, successor string) string {
 // HandoffNoteDepositedContent is the text of a handoff-note deposit line.
 func HandoffNoteDepositedContent(predecessor string, hibernated bool) string {
 	if hibernated {
-		return fmt.Sprintf("handoff: %s deposited its handoff note (hibernating until next message)", predecessor)
+		return fmt.Sprintf("handoff: %s deposited its handoff note (automatic warm hibernation, woken automatically by the next message)", predecessor)
 	}
 	return fmt.Sprintf("handoff: %s deposited its handoff note", predecessor)
 }
