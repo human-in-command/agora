@@ -83,7 +83,7 @@ function windowAccount(cs, win, scope = null) {
 
 /** Builds the display model of one provider from its accounts, quota history and 7-day usage. */
 function buildProviderModel(cs, hist, usage, manualOnlyIds, nowMs) {
-  const { qs, montrees: shown, groupes: groups, fraiche: fresh } = shownWindows(cs);
+  const { qs, montrees: shown, groupes: groups, fraiche: fresh } = shownWindows(cs, nowMs);
   if (!qs.length) return null;
   const prov = cs[0].provider;
   const name = displayName(cs[0]);
@@ -100,13 +100,13 @@ function buildProviderModel(cs, hist, usage, manualOnlyIds, nowMs) {
     : groups;
   const longWindow = partition.longWindow || longestQuota(shown) || shown[0];
   const longPct = quotaPercent(longWindow);
-  const longState = levelTier(longWindow, degrade);
+  const longState = levelTier(longWindow, degrade, nowMs);
   const longResetShort = longWindow ? compactDue(longWindow.resets_at, nowMs) : null;
   const longWindowTag = longWindow ? tagLabel(longWindow.window) : '';
 
   const shortWin = partition.shortWindow;
   const shortPct = shortWin ? quotaPercent(shortWin) : null;
-  const shortState = shortWin ? levelTier(shortWin, degrade) : null;
+  const shortState = shortWin ? levelTier(shortWin, degrade, nowMs) : null;
   const shortResetShort = shortWin ? compactDue(shortWin.resets_at, nowMs) : null;
   const shortTension = isShortWindowTension(shortWin, degrade);
 

@@ -221,6 +221,9 @@ export function ribbonGroupSummary(items) {
       continue;
     }
     if (item.local || item.longPct == null || !Number.isFinite(item.longPct)) continue;
+    // A window whose reset already elapsed carries no current signal: never let a
+    // stale 100% gauge count towards saturation or drive the group red.
+    if (item.longState === 'stale') continue;
     measuredCount += 1;
     const clamped = Math.max(0, Math.min(100, Number(item.longPct)));
     pctSum += clamped;
