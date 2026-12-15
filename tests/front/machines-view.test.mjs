@@ -79,12 +79,12 @@ const accounts = new Map([
 ]);
 const desk = { pending: { items: [{ user_code: 'K7Q-2LM', machine: 'ws-lab', requested_at: '2026-12-08T10:00:00Z' }] }, recent: { items: [] } };
 
-test('pendingActions: kinds in order, ignored and no-longer-declared projects left out', () => {
+test('pendingActions: kinds in order, tool accounts auto-confirmed, ignored and no-longer-declared projects left out', () => {
+  assert.equal(V.PENDING_KINDS.includes('tool_account'), false, 'tool_account is removed from PENDING_KINDS');
   const l = V.pendingActions([busy], accounts, desk);
   assert.deepEqual(l.map((x) => x.id), [
     'enrollment||K7Q-2LM',
     'tool|sentinel|opencode',
-    'tool_account|sentinel|7',
     'root|sentinel|/data',
     'repository|sentinel|/src/alpha', 'repository|sentinel|/ops/infra', 'repository|sentinel|/src/zeta',
   ]);
@@ -93,7 +93,7 @@ test('pendingActions: kinds in order, ignored and no-longer-declared projects le
   const infra = l.find((x) => x.key === '/ops/infra');
   assert.equal(infra.root, '/ops');
   assert.equal('zdr' in infra, false, 'legacy per-path zdr_required was removed in favor of project client_zdr');
-  assert.deepEqual(l.find((x) => x.kind === 'tool_account').body, { kind: 'tool_account', tool_account_id: 7 });
+  assert.equal(l.some((x) => x.kind === 'tool_account'), false, 'tool accounts are auto-confirmed and never await confirmation');
 });
 
 test('pendingActions uses case-sensitive root matching on Linux', () => {
@@ -137,7 +137,7 @@ test('capPending, pendingFor share the same list', () => {
   assert.equal(V.capPending(l.slice(0, 5)).rest, 0);
   assert.equal(V.capPending(l).rest, l.length - 5);
   assert.equal(V.capPending(l).visible.length, 5);
-  assert.equal(V.pendingFor(l, 1), 6, 'the enrollment is not a machine\'s');
+  assert.equal(V.pendingFor(l, 1), 5, 'the enrollment is not a machine\'s');
 });
 
 test('focusAfter: the next line, else the previous one, else the title', () => {

@@ -88,14 +88,15 @@ export function restorable(saved, kind) {
 // -------------------------------------------------------------------------------
 //
 // What awaits a decision on the user's own machines, in one flat list: enrollments (platform
-// administrator only, the one line across owners), projects to approve, tools and accounts
-// to confirm, roots to confirm. One source for the rows at the top of the board and the
-// bead of each machine on a phone. A machine of someone else (`mine: false`, which only the platform
+// administrator only, the one line across owners), tools to confirm, roots to confirm, and
+// projects to approve. Tool accounts are auto-confirmed on first declaration and no longer
+// require confirmation here. One source for the pending box at the top of the screen and the
+// per-machine pending badge. A machine of someone else (`mine: false`, which only the platform
 // administrator sees) never enters it: inventory choices are accepted from the owner only.
 // A server that does not say `mine` lists only the caller's machines: absent counts as mine.
 
 /** The order of the kinds: the many projects of a new machine do not push the rest down. */
-export const PENDING_KINDS = ['enrollment', 'tool', 'tool_account', 'root', 'repository'];
+export const PENDING_KINDS = ['enrollment', 'tool', 'root', 'repository'];
 
 /** How many rows stand at the top before "See the N others". */
 export const PENDING_VISIBLE = 5;
@@ -169,15 +170,6 @@ export function pendingActions(machines, accountsById, enrollments) {
       if (o.state !== 'detected') continue;
       out.push({ ...base, id: `tool|${p.machine}|${o.tool}`, kind: 'tool', key: o.tool, label: o.tool,
         detail: o.version, body: { kind: 'tool', key: o.tool } });
-    }
-    for (const id of p.tool_accounts || []) {
-      const c = accountsById && accountsById.get(id);
-      if (!c) continue;
-      const view = (c.machines || []).find((x) => x.machine === p.machine) || {};
-      if ((view.state || 'detected') !== 'detected') continue;
-      out.push({ ...base, id: `tool_account|${p.machine}|${c.id}`, kind: 'tool_account', key: String(c.id),
-        label: [c.provider_label, c.label].filter(Boolean).join(' · '), detail: null,
-        body: { kind: 'tool_account', tool_account_id: c.id } });
     }
     for (const r of (p.inventory && p.inventory.roots) || []) {
       if (!r || r.state !== 'detected') continue;

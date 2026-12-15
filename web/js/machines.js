@@ -27,17 +27,18 @@ import { readDispositions } from './layouts.js';
 import { machinesSheet } from './machines-pure.js';
 import { placeRepositories } from './repositories-pure.js';
 import { missedTick } from './core-pure.js';
-import { capPending, pendingActions, restorable, sameSkip, sameSnapshot, snapshotOf,
+import { pendingActions, restorable, sameSkip, sameSnapshot, snapshotOf,
   typingSkip } from './machines-view-pure.js';
 import { anyLaunchRight, boardColumns, ignoredRepos, projectRows, toolRows,
   trustOf } from './machines-board-pure.js';
 import { filterMachineColumns, machineCounters, MACHINES_PAGE_SIZE, mergeListViewState,
   paginateMachines, pendingCountByMachine, statusFilterCounts } from './machines-list-pure.js';
+import { groupPendingByMachine, reconcilePendingView } from './machines-pending-pure.js';
 import { placeToolStrip, toolComparison, toolSheet } from './tool-sheet.js';
 import { TOOLS_PATH, toolsTarget } from './tool-sheet-pure.js';
 import { action, groupInv, ignoredLines, machineTools, repoLine, sectionIgnores,
   setDefaultReload, tagConnector } from './machines-inventory.js';
-import { createMachineCells, machineState, message, pendingItemLabel } from './machines-cells.js';
+import { createMachineCells, machineState, message } from './machines-cells.js';
 
 export { action, repoLine, sectionIgnores, tagConnector };
 
@@ -50,10 +51,12 @@ const PHONE = globalThis.matchMedia ? globalThis.matchMedia('(max-width: 760px)'
 let view = readView();
 let focusedKey = null;
 let pendingDrawn = [];
+let pendingGroups = [];
+let pendingState = reconcilePendingView(null, []);
 let asking = null;
 let focusTarget = null;
-let pendingMore = false;
 const examined = new Set();
+const bulkErrors = new Map();
 
 function readView() {
   try { return mergeListViewState(JSON.parse(sessionStorage.getItem(VIEW_KEY)), null); } catch (e) { return mergeListViewState(null, null); }
@@ -134,8 +137,12 @@ const cells = createMachineCells({
   setAsking: (k) => { asking = k; },
   setFocusTarget: (k) => { focusTarget = k; },
   getPendingDrawn: () => pendingDrawn,
-  getPendingMore: () => pendingMore,
-  togglePendingMore: () => { pendingMore = !pendingMore; },
+  getPendingGroups: () => pendingGroups,
+  getPendingState: () => pendingState,
+  setPendingState: (next) => { pendingState = reconcilePendingView(next, pendingGroups); },
+  getBulkError: (k) => bulkErrors.get(k) || null,
+  setBulkError: (k, info) => { bulkErrors.set(k, info); },
+  clearBulkError: (k) => { bulkErrors.delete(k); },
   getView: () => view,
   getFocusedKey: () => focusedKey,
   saveView,
@@ -222,31 +229,6 @@ function rightsTable(columns, m) {
             hasLaunch ? h('td', null, cells.launchCell(c, msgL, m.machines) || h('span', { class: 'ml-muted', text: '—' }), msgL) : null,
             hasTrust ? h('td', null, h('div', { class: 'ml-rt-trust' }, cells.trustCell(c, msgT) || h('span', { class: 'ml-muted', text: '—' })), msgT) : null);
         })))));
-}
-
-// -- pending decisions strip (Lot 1 baseline; Lot 2 adds grouping & bulk approve)
-// ---------------------------------------------------------------------------------
-
-function pendingStrip(m) {
-  if (!pendingDrawn.length) return null;
-  const { visible, rest } = capPending(pendingDrawn);
-  const shown = pendingMore ? pendingDrawn : visible;
-  const moreBtn = cells.pendingMoreButton(rest);
-  return h('section', { class: 'ml-pending-strip', id: 'ml-pending', 'aria-label': tp('machines.pending_heading') },
-    h('div', { class: 'ml-pending-strip-head' },
-      h('h2', { text: tp('machines.pending_heading') }),
-      h('span', { class: 'ml-gold-pill', text: String(pendingDrawn.length) })),
-    shown.map((x) => {
-      if (x.kind === 'enrollment') return cells.enrollmentRow(x, m);
-      const msg = message();
-      return h('div', { class: 'ml-pend-row' },
-        h('div', { class: 'ml-pend-main' },
-          h('span', { class: 'ml-muted', text: x.machine }),
-          ...pendingItemLabel(x, m.claimed)),
-        cells.pendingChoice(x, msg),
-        msg);
-    }),
-    moreBtn ? h('div', { class: 'ml-pending-more-wrap' }, moreBtn) : null);
 }
 
 // -- compact 1-row-per-machine list
@@ -413,6 +395,13 @@ function renderMachineScreen(el, loaded, rendered) {
   view = mergeListViewState(view, columns.map((c) => c.id));
   const accountsById = new Map((data.tool_accounts || []).map((c) => [c.id, c]));
   pendingDrawn = pendingActions(data.machines, accountsById, enrollments);
+  const grouped = groupPendingByMachine(pendingDrawn);
+  pendingGroups = grouped.groups;
+  pendingState = reconcilePendingView(pendingState, pendingGroups);
+  const activeGroupKeys = new Set(pendingGroups.map((g) => g.key));
+  for (const k of [...bulkErrors.keys()]) {
+    if (!activeGroupKeys.has(k)) bulkErrors.delete(k);
+  }
   const m = {
     columns, machines: data.machines, accountsById, availabilities, enrollments,
     claimed: placeRepositories((directory && directory.items) || [], data.machines).claimed,
@@ -430,8 +419,8 @@ function renderMachineScreen(el, loaded, rendered) {
     return;
   }
   const body = !columns.length
-    ? [pageHeader(columns, m), openPanels(columns, m), pendingStrip(m), h('div', { class: 'empty', text: tp('machines.none_yet') })]
-    : [pageHeader(columns, m), openPanels(columns, m), rightsTable(columns, m), pendingStrip(m), machinesList(columns, m)];
+    ? [pageHeader(columns, m), openPanels(columns, m), cells.pendingBox(m, grouped), h('div', { class: 'empty', text: tp('machines.none_yet') })]
+    : [pageHeader(columns, m), openPanels(columns, m), rightsTable(columns, m), cells.pendingBox(m, grouped), machinesList(columns, m)];
   el.replaceChildren(h('div', { class: 'machines-page ml-page' },
     announcement ? h('div', { class: 'ok-line mannouncement', role: 'status', text: announcement }) : null,
     body,
