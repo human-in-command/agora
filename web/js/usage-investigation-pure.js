@@ -3,7 +3,7 @@
  * Pure DOM-free investigation logic for the Consumption (`/usage`) screen:
  * extended periods (`24h`/`7d`/`30d`/`90d`/`quota`/`all` + custom `[from, to]`),
  * explicit metric modes (`quota`/`active`/`sessions`/`requests`/`raw`), structured
- * anomaly detection (`0 msg`, `ctx > 400 k`, heavy cache rewrites), filtered KPIs,
+ * anomaly detection (`0 msg`, `ctx > 300 k`, heavy cache rewrites), filtered KPIs,
  * metric-aware streamchart bars & axis ticks, tier comparison + unit-cost insight,
  * compact top provider ribbon model (isolating Google primary pool from secondary
  * pools and showing live 24h usage + `retry_at` cooldown on unmetered free tiers),
@@ -50,7 +50,8 @@ import {
 export const USAGE_PRESETS = Object.freeze(['24h', '7d', '30d', '90d', 'quota', 'all']);
 export const USAGE_METRICS = Object.freeze(['quota', 'active', 'sessions', 'requests', 'raw']);
 export const USAGE_VIEWS = Object.freeze(['top', 'tier', 'anomalies']);
-export const HIGH_CONTEXT_THRESHOLD = 400_000;
+// `high_ctx` peak-context flag; mirrors the server auto-handoff default (300k, setting 150k–900k) — `ui/usage` does not carry it.
+export const HIGH_CONTEXT_THRESHOLD = 300_000;
 
 const WINDOW_SPAN_MS = {
   '5h': 5 * 3600e3,
@@ -74,7 +75,7 @@ export function sessionActiveTokens(s) {
 /**
  * Structured anomaly signals detected on a single usage session row (zero prose regex):
  * - `zero_msg`: active session (`>= 2` requests or `>= 20k` tokens) with `messages_total === 0`
- * - `high_ctx`: peak `context_used >= 400k`
+ * - `high_ctx`: peak `context_used >= 300k`
  * - `cache_rewrite`: heavy cache rewrite signal from `cacheRewriteSignal(s)`
  */
 export function sessionAnomalies(s) {
@@ -485,7 +486,7 @@ export function tierInsight(tiers, metric = 'quota', lang) {
   });
 }
 
-/** Proportional 3-segment widths (`input`, `output`, `cache`) for a session breakdown bar. */
+/** Proportional 3-segment widths for a session breakdown bar: `in` = input + cache writes, `out` = output, `cache` = reads. */
 export function tokenSplitBars(s) {
   const inp = Number(s && s.input) || 0;
   const out = Number(s && s.output) || 0;

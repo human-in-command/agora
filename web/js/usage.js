@@ -39,6 +39,8 @@ const METRIC_STORE = 'odea.conso.metrique';
 const SPLIT_STORE = 'odea.conso.decoupe';
 const QUOTAS_EVERY_MS = 60e3;
 const LIMIT = 80;
+// Requests at/above which a session's call count is flagged red in the table (an unusually long session).
+const HIGH_REQUEST_THRESHOLD = 250;
 
 function readStore(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
 function writeStore(key, v) { try { localStorage.setItem(key, v); } catch (e) { /* ignore */ } }
@@ -120,7 +122,12 @@ globalThis.addEventListener('odea:lang', () => { if (usage && frame) { frame = n
 
 // -- filter & split dimensions ------------------------------------------------------------
 
-const sessionTitle = (s) => s.role || s.agent || tp('ss.session_n', { id: s.id });
+const sessionTitle = (s) => {
+  if (s.role) return s.role;
+  const repoTool = [s.repository, s.agent_type || s.tool].filter(Boolean).join(' · ');
+  if (repoTool) return repoTool;
+  return s.agent || tp('ss.session_n', { id: s.id });
+};
 const rowOf = (id) => (usage && usage.sessions || []).find((s) => s.id === id);
 const threadTitle = (id) => {
   const s = (usage && usage.sessions || []).find((r) => r.thread_id === id && r.thread_subject);
@@ -530,7 +537,7 @@ function investigationRow(s, maxQuota) {
         bars.cacheRead ? ` · ${fmtUsage(bars.cacheRead)} cache` : '')),
     // 5. Req · Peak ctx
     h('div', { class: 'co-req-cell' },
-      h('b', { class: (s.requests || 0) >= 250 ? 'is-bad' : null, text: s.requests ? `${formatInteger(s.requests)} req` : '—' }),
+      h('b', { class: (s.requests || 0) >= HIGH_REQUEST_THRESHOLD ? 'is-bad' : null, text: s.requests ? `${formatInteger(s.requests)} req` : '—' }),
       ctx > 0 ? h('small', { class: ctxHigh ? 'is-warn' : null, text: tp('usage.ctx_peak', { ctx: fmtUsage(ctx) }) }) : null),
     // 6. Signals
     h('div', { class: 'co-sigs' }, signalNodes.length ? signalNodes : h('span', { class: 'co-nc', text: '—' })),

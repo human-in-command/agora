@@ -86,7 +86,7 @@ function providerRibbonCard(item, chosen, onChoose) {
   const bar = item.pct != null
     ? h('span', { class: 'co-prov-bar' },
       h('i', { class: toneClassOf(item.state), style: `width:${Math.min(100, Math.max(0, item.pct))}%` }))
-    : (hasLive24h ? h('span', { class: 'co-prov-bar' }, h('i', { class: 'is-live', style: 'width:38%' })) : null);
+    : null;
 
   let footLeft = '';
   if (hasLive24h) {
