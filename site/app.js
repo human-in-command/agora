@@ -1,3 +1,4 @@
+let palNet='editorial';
 // Language, reveals, motion. No dependency.
 const root=document.documentElement;root.classList.add('js');
 const $=i=>document.getElementById(i),PQ=new URLSearchParams(location.search);
@@ -27,7 +28,7 @@ const TABS=[['tabs','net','cp','caps'],['ptabs','pv','pcp','pcaps']];
 function net(){TABS.forEach(([t,v,c,k],j)=>{[...$(v).children].forEach((e,i)=>e.classList.toggle('on',i===tab[j]));[...$(t).children].forEach((e,i)=>e.classList.toggle('on',i===tab[j]));$(c).textContent=L[k][lang][tab[j]]})}
 TABS.forEach(([t],j)=>[...$(t).children].forEach((e,i)=>e.onclick=()=>{tab[j]=i;net()}));
 function setLang(l){lang=l;document.documentElement.lang=l?'fr':'en';document.title=L.title[l];nodes.forEach(n=>n.innerHTML=l?n.dataset.fr:n.dataset.en);document.querySelectorAll('[data-img]').forEach(i=>i.src=`assets/img/${i.dataset.img}-${l?'fr':'en'}.jpg`);document.querySelectorAll('[data-webp]').forEach(i=>i.src=`assets/${i.dataset.webp}-${l?'fr':'en'}.webp`);alts.forEach(i=>i.alt=l?i.dataset.altFr:i.dataset.altEn);still();$('lang').textContent=l?'EN':'FR';
- const row=r=>`<i>${r[l]}</i><a href="${r[3]}">${r[2]}</a>`;$('cr').innerHTML=`<div class=ti>${L.th[l]}</div>${THANKS.map(row).join('')}<div class=sep></div><div class=ti>${L.ho[l]}</div>${HOUSE.map(row).join('')}`;clips.forEach(clip);machines();net();label();dispatchEvent(new CustomEvent('lang',{detail:l}))}
+ const row=r=>`<i>${r[l]}</i><a href="${r[3]}">${r[2]}</a>`;$('cr').innerHTML=`<div class=ti>${L.th[l]}</div>${THANKS.map(row).join('')}<div class=sep></div><div class=ti>${L.ho[l]}</div>${HOUSE.map(row).join('')}`;clips.forEach(clip);machines();net();label();paintNet();dispatchEvent(new CustomEvent('lang',{detail:l}))}
 // Motion. The opening scene is 3D and loads on demand; small machines, data savers and people who
 // prefer calm get a still picture instead, and the same button brings the motion back or stops it.
 let scene=null,frozen=false;
@@ -46,3 +47,7 @@ setLang(first==='fr'?1:0);if(!frozen)play();clips.forEach(v=>seeClips.observe(v)
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('seen','go');io.unobserve(e.target)}}),{threshold:.14});document.querySelectorAll('.rv').forEach(e=>io.observe(e));
 if(PQ.has('all'))document.querySelectorAll('.rv').forEach(e=>e.classList.add('seen','go'));
 addEventListener('scroll',()=>$('top').classList.toggle('on',scrollY>40),{passive:true});
+
+// Theme pastilles over the Network view: the one capture changes theme, the others stay.
+function paintNet(){const im=document.querySelector('img[data-img=net1]');if(!im)return;im.src=palNet==='editorial'?`assets/img/net1-${lang?'fr':'en'}.jpg`:`assets/img/net1-${palNet}-${lang?'fr':'en'}.jpg`}
+document.querySelectorAll('.pal button').forEach(b=>b.onclick=()=>{palNet=b.dataset.pal;document.querySelectorAll('.pal button').forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});paintNet()});

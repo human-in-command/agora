@@ -4,6 +4,8 @@
 
 Every colour of the Odea interface lives in CSS variables declared in `web/odea.css`; no hardcoded colour is allowed outside the token blocks. The attributes `data-theme` (`sombre` = dark, or `clair` = light), `data-palette` (dark palette: `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style of the 3D Network view: `g` Sidereal, `i` Hologram, `j` Prism) and `data-sol` (floor marker: `aucun`, the default, or `radar`, `points`, `grille`) are set on `<html>` before first render by `web/js/theme-boot.js`, then updated live by `web/js/theme.js` (`odea:theme` event).
 
+Seven themes are built in, switched in one click: **Editorial** (the default), **Sidereal**, **Emerald**, **Forge**, **Obsidian**, **Nocturne** (dark) and **Halo Light** (light). Your own palette fits in about 25 CSS variables, see below.
+
 ## Structure of the CSS blocks
 
 - `:root` — default dark theme (**Sidéral**: `#05070f` / `#8f9bff`).
