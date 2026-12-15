@@ -442,6 +442,13 @@
 .pt-qstat:empty { display: none; }
 .pt-gone { color: var(--live); font-size: 13.5px; padding: 8px 12px; margin-top: 8px;
   border: 1px dashed rgba(var(--live-rgb),.35); border-radius: 10px; }
+/* A question settled elsewhere (answered or withdrawn, #709): readable but
+   greyed under a veil, no answer controls, one click dismisses it. */
+.pt-q.pt-resolved > :not(.pt-resolved-bar) { opacity: .55; }
+.pt-resolved-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px;
+  background: var(--panel-2); }
+.pt-resolved-t { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--muted); }
 
 /* The user's threads: grid without a question, right column otherwise. */
 /* the thread cards stretch across the whole width — as many columns of at
