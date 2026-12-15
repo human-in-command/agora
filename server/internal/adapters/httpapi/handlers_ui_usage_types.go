@@ -44,7 +44,7 @@ type uiUsageSessionItem struct {
 	ToolAccountID *int64                       `json:"tool_account_id"`
 	Provider      string                       `json:"provider"`
 	AccountLabel  *string                      `json:"account_label"`
-	BillingTier   *string                      `json:"billing_tier"`
+	BillingTier   *domain.BillingTier          `json:"billing_tier"`
 	QuotaSharePct *float64                     `json:"quota_share_pct"`
 	Messages      int64                        `json:"messages"`
 	MessagesTotal int64                        `json:"messages_total"`
@@ -112,6 +112,15 @@ type uiUsageResponse struct {
 	StepS         int                                 `json:"step_s"`
 	BarCount      int                                 `json:"bar_count"`
 	MeasuredSince *string                             `json:"measured_since"`
+}
+
+// usageBillingTierPtr exposes a typed billing tier as a non-nil pointer, or nil when
+// unset, so the JSON view omits the field's value instead of forcing "".
+func usageBillingTierPtr(t domain.BillingTier) *domain.BillingTier {
+	if t == "" {
+		return nil
+	}
+	return &t
 }
 
 // usageStrPtr mirrors nullableString: an empty string serializes as null.

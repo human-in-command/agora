@@ -113,6 +113,14 @@ func (rt *Router) assembleUISessions(ctx context.Context, userID int64, contextM
 	return sessionsOut, openCount, endedCount, anyOpen
 }
 
+// nullableBillingTier exposes a typed billing tier as a string, or nil when unset.
+func nullableBillingTier(t domain.BillingTier) any {
+	if t == "" {
+		return nil
+	}
+	return string(t)
+}
+
 func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) map[string]any {
 	openThreads, closedThreads := buildUISessionThreads(bCtx.snap.PartsByAgent[sr.AgentID], sr.ID)
 	lastActAt, lastActSrc := buildUISessionLastActivity(sr, bCtx.snap.LastMsgBySession)
@@ -172,7 +180,7 @@ func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) m
 		"tool_account_id":  sr.ToolAccountID,
 		"provider":         nullableString(sr.AccountProvider),
 		"account_label":    nullableString(sr.AccountLabel),
-		"billing_tier":     nullableString(sr.BillingTier),
+		"billing_tier":     nullableBillingTier(sr.BillingTier),
 		"waiting":          nil,
 		"model":            sr.Model,
 		"effort":           effortObj,

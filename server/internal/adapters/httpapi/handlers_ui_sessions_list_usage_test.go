@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"agora/server/internal/app"
+	"agora/server/internal/domain"
 	"agora/server/internal/ports"
 )
 
@@ -20,7 +21,7 @@ func uiSessionListRowWithUsage(id int64) ports.UISessionListRow {
 		ID: id, AgentID: 1, MachineID: 10, Code: "s1", Agent: "alice",
 		StartedAt:       time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
 		LastSeenAt:      time.Date(2026, 12, 1, 10, 5, 0, 0, time.UTC),
-		AccountProvider: "z-ai", AccountLabel: "Z.ai", BillingTier: "paid",
+		AccountProvider: "z-ai", AccountLabel: "Z.ai", BillingTier: domain.BillingTierPaid,
 		CtxUsed: &ctxUsed, CtxMax: &ctxMax,
 		TokensInput: &in, TokensOutput: &out, TokensCacheRead: &cr, TokensCacheWrite: &cw, TokensRequests: &req,
 	}
@@ -44,7 +45,7 @@ func TestBuildUISessionItemExposesUsage(t *testing.T) {
 	if got := *usage.Requests; got != 42 {
 		t.Fatalf("unexpected request count: %d", got)
 	}
-	if got := item["billing_tier"].(string); got != "paid" {
+	if got := item["billing_tier"].(string); got != string(domain.BillingTierPaid) {
 		t.Fatalf("unexpected billing tier: %q", got)
 	}
 	if item["metrics"] == nil {

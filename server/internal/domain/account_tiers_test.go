@@ -318,3 +318,37 @@ func TestEffectiveAutoPick(t *testing.T) {
 		}
 	}
 }
+
+func TestAllBillingTiers(t *testing.T) {
+	t.Parallel()
+	got := AllBillingTiers()
+	want := []BillingTier{BillingTierLocal, BillingTierFree, BillingTierPaid}
+	if len(got) != len(want) {
+		t.Fatalf("AllBillingTiers() = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("AllBillingTiers()[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestParseBillingTier(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{"local", "free", "paid"} {
+		got, ok := ParseBillingTier(raw)
+		if !ok || got != BillingTier(raw) {
+			t.Errorf("ParseBillingTier(%q) = (%q, %v), want (%q, true)", raw, got, ok, raw)
+		}
+	}
+	// Case and surrounding spaces are normalized away.
+	got, ok := ParseBillingTier("  PAID\t")
+	if !ok || got != BillingTierPaid {
+		t.Errorf(`ParseBillingTier("  PAID\t") = (%q, %v), want (%q, true)`, got, ok, BillingTierPaid)
+	}
+	for _, raw := range []string{"", "  ", "unknown", "freemium", "local,paid"} {
+		if got, ok := ParseBillingTier(raw); ok {
+			t.Errorf("ParseBillingTier(%q) = (%q, true), want (\"\", false)", raw, got)
+		}
+	}
+}

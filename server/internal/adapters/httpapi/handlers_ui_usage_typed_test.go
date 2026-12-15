@@ -60,7 +60,7 @@ func TestUIUsageResponseJSONContract(t *testing.T) {
 	}
 
 	// Filled response: nullable semantics and the exact 38 session keys.
-	tier := "paid"
+	tier := domain.BillingTierPaid
 	share := 12.5
 	acc := int64(3)
 	tid := int64(11)
