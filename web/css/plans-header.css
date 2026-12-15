@@ -41,6 +41,9 @@ header.top:has(#forfaits:not([hidden])) {
   .top .nav .tab[data-view="postes"] {
     order: 7;
   }
+  .top .nav .tab[data-view="admin"] {
+    order: 8;
+  }
   .state-stack {
     display: flex;
     flex-direction: row;
