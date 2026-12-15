@@ -1,11 +1,13 @@
 /*
  * Odea v2 — the user's interface, tool-sheet-pure.js:
  * what the sheet of a tool and the comparison of the tools say (Machines screen): the
- * abilities, by subject, and for each tool a plain answer: yes, no, not seen yet. Also the
- * addresses of both views.
+ * abilities, by subject, and for each tool a structured status: yes, unsupported,
+ * unavailable, not_applicable, or unseen. Also the addresses of both views.
  *
  * An ability or a tool that arrives shows up by itself: whatever a connector declares is
  * listed, under a name made from its identifier until KNOW_HOW gives it words.
+ * Quota belongs to Subscriptions (excluded here); compact stays hidden while 0 adapters
+ * declare it yes and reappears automatically if one does.
  *
  * Pure logic (neither DOM nor network): unit tests in tests/front/tool-sheet.test.mjs.
  */
@@ -21,7 +23,7 @@ export const toolPath = (tool) => `${TOOLS_PATH}/${encodeURIComponent(tool)}`;
 
 /**
  * What the address asks of the Machines screen: `{tool}`, the sheet of a tool; `{compare:
- * true}`, all of them side by side; null, the board. `segments`: those after `machines`.
+ * true}`, all of them side by side; null, the list. `segments`: those after `machines`.
  */
 export function toolsTarget(segments) {
   const [head, tool] = segments || [];
@@ -49,12 +51,17 @@ export const KNOW_HOW = [
   ['memory', 'follow', ['agora/session.context.read']],
   ['model', 'follow', ['agora/session.model.read']],
   ['usage', 'follow', ['agora/session.tokens.read']],
-  ['quota', 'plan', ['agora/account.quota.read']],
   ['models', 'plan', ['agora/host.models.list']],
 ];
 
-// What a machine can do, whatever its tools.
-const OF_THE_MACHINE = new Set(['agora/host.fs.browse']);
+// Capabilities outside the tool capabilities view:
+// - host.fs.browse belongs to the machine itself, not its tools
+// - account.quota.read belongs to Subscriptions, not the tool sheet
+const OUT_OF_TOOL_SCOPE = new Set(['agora/host.fs.browse', 'agora/account.quota.read']);
+
+// Abilities hidden while 0 adapters across all machines declare them yes;
+// they reappear automatically as soon as any adapter implements them.
+export const HIDE_WHEN_ALL_ABSENT = new Set(['compact']);
 
 const subjectOf = (id) => {
   const name = id.split('/').pop();
@@ -70,44 +77,85 @@ export function plainName(id) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+// Legacy fallback ONLY when structured `kind` is absent (older server/connector payloads).
+const LEGACY_NOT_A_REFUSAL = /^(not declared|session has ended|no account attached|tool (detected|excluded))\b/;
+
+const STATUS_RANK = { yes: 4, unsupported: 3, unavailable: 2, not_applicable: 1, unseen: 0 };
+
 /**
- * Every ability, by subject: those of KNOW_HOW, then what the machines declare beyond it.
- * `{id, subject, caps, name}`; `name`: only for the ones without words.
+ * Classifies one capability declaration into `{ status, reason }`.
+ * Prefers structured `kind` (`yes`, `unsupported`, `unavailable`, `not_applicable`);
+ * falls back cleanly to legacy `state`/`reason` only when `kind` is absent.
+ */
+export function classifyCapability(entry) {
+  if (!entry || typeof entry !== 'object') return { status: 'unseen', reason: null };
+  const reason = entry.reason ? String(entry.reason) : null;
+  if (entry.kind === 'yes') return { status: 'yes', reason: null };
+  if (entry.kind === 'unsupported') return { status: 'unsupported', reason };
+  if (entry.kind === 'unavailable') return { status: 'unavailable', reason };
+  if (entry.kind === 'not_applicable') return { status: 'not_applicable', reason };
+  if (entry.state === 'yes') return { status: 'yes', reason: null };
+  if (entry.state === 'no') {
+    return LEGACY_NOT_A_REFUSAL.test(reason || '')
+      ? { status: 'unseen', reason: null }
+      : { status: 'unsupported', reason };
+  }
+  return { status: 'unseen', reason: null };
+}
+
+function strongestResult(results) {
+  let best = { status: 'unseen', reason: null };
+  for (const r of results) {
+    const rank = STATUS_RANK[r.status] || 0;
+    const bestRank = STATUS_RANK[best.status] || 0;
+    if (rank > bestRank || (rank === bestRank && !best.reason && r.reason)) best = r;
+  }
+  return best;
+}
+
+function anyCapabilityYes(machines, capIds) {
+  for (const p of machines || []) {
+    const sources = [
+      ...(p.sessions || []),
+      ...((p.installations || []).filter((i) => i && i.state !== 'absent')),
+    ];
+    for (const src of sources) {
+      const caps = src && src.capabilities;
+      if (!caps) continue;
+      for (const cid of capIds) {
+        if (classifyCapability(caps[cid]).status === 'yes') return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Every visible ability, by subject: those of KNOW_HOW (hiding `compact` while 0 adapters
+ * declare it yes), then any extra capabilities declared by machines (excluding machine-level
+ * and subscription-level capabilities). `{id, subject, caps, name}`.
  */
 export function abilities(machines) {
-  const out = KNOW_HOW.map(([id, subject, caps]) => ({ id, subject, caps, name: null }));
-  const known = new Set([...out.flatMap((a) => a.caps), ...OF_THE_MACHINE]);
+  const allKnown = KNOW_HOW.map(([id, subject, caps]) => ({ id, subject, caps, name: null }));
+  const knownCaps = new Set([...allKnown.flatMap((a) => a.caps), ...OUT_OF_TOOL_SCOPE]);
+  const out = allKnown.filter((a) => !HIDE_WHEN_ALL_ABSENT.has(a.id) || anyCapabilityYes(machines, a.caps));
   const extra = new Set();
   for (const p of machines || []) {
-    for (const x of [...(p.sessions || []), ...(p.installations || [])]) {
-      for (const id of Object.keys(x.capabilities || {})) if (!known.has(id)) extra.add(id);
+    for (const x of [...(p.sessions || []), ...((p.installations || []).filter((i) => i && i.state !== 'absent'))]) {
+      for (const id of Object.keys((x && x.capabilities) || {})) if (!knownCaps.has(id)) extra.add(id);
     }
   }
   for (const id of [...extra].sort()) out.push({ id, subject: subjectOf(id), caps: [id], name: plainName(id) });
   return out.sort((a, b) => SUBJECTS.indexOf(a.subject) - SUBJECTS.indexOf(b.subject));
 }
 
-// Reasons that say nothing of the tool: nothing spoke yet, the session is over, it has no
-// account, the owner has not chosen the tool there. None of them is "it cannot".
-const NOT_A_REFUSAL = /^(not declared|session has ended|no account attached|tool (detected|excluded))\b/;
-
-function answerOf(e) {
-  if (!e) return 'unseen';
-  if (e.kind === 'yes') return 'yes';
-  if (e.kind === 'unavailable' || e.kind === 'not_applicable') return 'unseen';
-  if (e.kind === 'unsupported') return 'no';
-  if (e.state === 'yes') return 'yes';
-  return NOT_A_REFUSAL.test(String(e.reason || '')) ? 'unseen' : 'no';
-}
-
-/** The strongest of several answers: one yes is a yes, a no beats what was never seen. */
-const strongest = (l) => (l.includes('yes') ? 'yes' : l.includes('no') ? 'no' : 'unseen');
-
 /**
- * What a tool can do, all machines together: `{id, subject, name, answer, except}` per
- * ability, in order. A machine answers by its open sessions of that tool, out of reach
- * included (what a tool can do does not change when its machine is off), and by what its
- * installation declares. `except`: the machines that answer otherwise ("except laptop").
+ * What a tool can do across `machines`:
+ * `{id, subject, name, answer, except, unavailable, notApplicable}` per ability, in order.
+ * - `answer`: `'yes' | 'unsupported' | 'unavailable' | 'not_applicable' | 'unseen'`
+ * - `except`: machines disagreeing between `yes` and `unsupported`
+ * - `unavailable`: `Array<{ machine, reason }>` for local/transient preconditions
+ * - `notApplicable`: `Array<{ machine, reason }>` when execution mode makes the ability N/A
  */
 export function knowHow(tool, machines, list = abilities(machines)) {
   const heard = (machines || []).map((p) => {
@@ -117,14 +165,29 @@ export function knowHow(tool, machines, list = abilities(machines)) {
     ];
     return { machine: p.machine, voices };
   }).filter((x) => x.voices.length);
+
   return list.map(({ id, subject, caps, name }) => {
-    const said = heard.map((x) => ({ machine: x.machine,
-      answer: strongest(x.voices.flatMap((v) => caps.map((c) => answerOf(v[c])))) }))
-      .filter((x) => x.answer !== 'unseen');
-    if (!said.length) return { id, subject, name, answer: 'unseen', except: [] };
-    const yes = said.filter((x) => x.answer === 'yes').length;
-    const answer = yes * 2 >= said.length ? 'yes' : 'no';
-    return { id, subject, name, answer, except: said.filter((x) => x.answer !== answer).map((x) => x.machine) };
+    const byMachine = heard.map((x) => {
+      const res = strongestResult(x.voices.flatMap((v) => caps.map((c) => classifyCapability(v[c]))));
+      return { machine: x.machine, status: res.status, reason: res.reason };
+    });
+    const yesM = byMachine.filter((x) => x.status === 'yes');
+    const unsupM = byMachine.filter((x) => x.status === 'unsupported');
+    const unavailM = byMachine.filter((x) => x.status === 'unavailable').map((x) => ({ machine: x.machine, reason: x.reason }));
+    const naM = byMachine.filter((x) => x.status === 'not_applicable').map((x) => ({ machine: x.machine, reason: x.reason }));
+
+    if (yesM.length || unsupM.length) {
+      const answer = yesM.length * 2 >= (yesM.length + unsupM.length) ? 'yes' : 'unsupported';
+      const except = (answer === 'yes' ? unsupM : yesM).map((x) => x.machine);
+      return { id, subject, name, answer, except, unavailable: unavailM, notApplicable: naM };
+    }
+    if (unavailM.length) {
+      return { id, subject, name, answer: 'unavailable', except: [], unavailable: unavailM, notApplicable: naM };
+    }
+    if (naM.length) {
+      return { id, subject, name, answer: 'not_applicable', except: [], unavailable: [], notApplicable: naM };
+    }
+    return { id, subject, name, answer: 'unseen', except: [], unavailable: [], notApplicable: [] };
   });
 }
 
@@ -135,20 +198,26 @@ export function knowHow(tool, machines, list = abilities(machines)) {
 const FEW = 4;
 
 /**
- * The sentence under the name of a tool: `{kind, yes, no, unseen, total}`. 'all'; 'but'
- * (everything but `no` things); 'some' (`yes` out of `total`); 'seen' (`yes` things, others
- * not seen yet); 'none' (nothing seen).
+ * The sentence under the name of a tool:
+ * `{kind, yes, no, unsupported, unavailable, notApplicable, unseen, total}`.
+ * `not_applicable` and `unavailable` are never counted as lacks (`unsupported`/`no`),
+ * and `total` counts applicable abilities (`know.length - notApplicable`).
  */
 export function verdict(know) {
-  const n = (a) => know.filter((k) => k.answer === a).length;
-  const [yes, no, unseen] = [n('yes'), n('no'), n('unseen')];
-  const kind = !yes ? 'none' : unseen ? 'seen' : !no ? 'all' : no <= FEW && no < yes ? 'but' : 'some';
-  return { kind, yes, no, unseen, total: know.length };
+  const n = (a) => (know || []).filter((k) => k.answer === a).length;
+  const yes = n('yes');
+  const unsupported = n('unsupported');
+  const unavailable = n('unavailable');
+  const notApplicable = n('not_applicable');
+  const unseen = n('unseen');
+  const total = Math.max(0, (know || []).length - notApplicable);
+  const kind = !yes ? 'none' : unseen ? 'seen' : !unsupported ? 'all' : unsupported <= FEW && unsupported < yes ? 'but' : 'some';
+  return { kind, yes, no: unsupported, unsupported, unavailable, notApplicable, unseen, total };
 }
 
 /** The abilities with that answer, by subject: `[{subject, items}]`, no empty subject. */
 export function bySubject(know, answer = null) {
-  return SUBJECTS.map((subject) => ({ subject, items: know.filter((k) => k.subject === subject && (!answer || k.answer === answer)) }))
+  return SUBJECTS.map((subject) => ({ subject, items: (know || []).filter((k) => k.subject === subject && (!answer || k.answer === answer)) }))
     .filter((g) => g.items.length);
 }
 
@@ -159,15 +228,32 @@ export const shortVersion = (v) => String(v || '').replace(/-[0-9a-f]{6,}$/, '')
 // ---------------------------------------------------------------------------------
 
 /**
- * One row per ability: `{id, subject, name, answers, differs}`, `answers`: tool -> its
- * answer. `differs`: one tool can, another cannot.
+ * One row per ability: `{id, subject, name, answers, details, differs, hasMissing}`.
+ * - `answers`: Map<tool, status>
+ * - `details`: Map<tool, { answer, except, unavailable, notApplicable }>
+ * - `differs`: one tool supports it (`yes`) and another truly lacks it (`unsupported`)
+ * - `hasMissing`: at least one tool truly lacks it (`unsupported`)
  */
 export function compareRows(tools, machines) {
   const list = abilities(machines);
   const all = (tools || []).map((t) => [t, knowHow(t, machines, list)]);
   return list.map(({ id, subject, name }, i) => {
     const answers = new Map(all.map(([t, know]) => [t, know[i].answer]));
+    const details = new Map(all.map(([t, know]) => [t, {
+      answer: know[i].answer,
+      except: know[i].except,
+      unavailable: know[i].unavailable,
+      notApplicable: know[i].notApplicable,
+    }]));
     const said = new Set(answers.values());
-    return { id, subject, name, answers, differs: said.has('yes') && said.has('no') };
+    return {
+      id,
+      subject,
+      name,
+      answers,
+      details,
+      differs: said.has('yes') && said.has('unsupported'),
+      hasMissing: said.has('unsupported'),
+    };
   });
 }
