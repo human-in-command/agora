@@ -275,6 +275,51 @@ func TestResolveSuccessorModelEffortAndIsolation(t *testing.T) {
 	}
 }
 
+func TestReconcileModelEffort(t *testing.T) {
+	if r := ReconcileModelEffort("gemini-4-neon-high", "medium"); r != "" {
+		t.Fatalf("contradictory suffix effort = %q, want empty", r)
+	}
+	if r := ReconcileModelEffort("gemini-4-neon-high", "High"); r != "High" {
+		t.Fatalf("matching suffix effort = %q, want it kept (case-insensitive)", r)
+	}
+	if r := ReconcileModelEffort("claude-opus-5-5", "high"); r != "high" {
+		t.Fatalf("model without suffix = %q, want reasoning kept", r)
+	}
+	if r := ReconcileModelEffort("gemini-4-neon-high", ""); r != "" {
+		t.Fatalf("empty reasoning = %q, want empty", r)
+	}
+}
+
+func TestResolveSuccessorModelEffortSuffixReconciled(t *testing.T) {
+	// Same tool: an inherited medium effort must not survive on a model whose
+	// id already fixes the effort (gemini-4-neon-high).
+	neonHigh := "gemini-4-neon-high"
+	m, r := ResolveSuccessorModelEffort(
+		&HandoffChoice{Tool: "gemini", Model: &neonHigh},
+		"gemini-4-neon-medium", "medium", false, "gemini")
+	if m != "gemini-4-neon-high" || r != "" {
+		t.Fatalf("suffixed successor = (%q, %q), want (gemini-4-neon-high, \"\")", m, r)
+	}
+	if d := DetectLaunchConfigDrift("gemini", m, r, "gemini-4-neon-high", "high"); d != nil {
+		t.Fatalf("reconciled pair must not drift, got %+v", d)
+	}
+
+	// Same tool: an already coherent (model, effort) pair is preserved.
+	m, r = ResolveSuccessorModelEffort(nil, "gemini-4-neon-high", "high", false, "gemini")
+	if m != "gemini-4-neon-high" || r != "high" {
+		t.Fatalf("coherent suffixed pair = (%q, %q), want unchanged", m, r)
+	}
+	if d := DetectLaunchConfigDrift("gemini", m, r, "gemini-4-neon-high", "high"); d != nil {
+		t.Fatalf("coherent pair must not drift, got %+v", d)
+	}
+
+	// Model without a suffix keeps its reasoning untouched.
+	m, r = ResolveSuccessorModelEffort(nil, "claude-opus-5-5", "high", false, "claude-code")
+	if m != "claude-opus-5-5" || r != "high" {
+		t.Fatalf("unsuffixed pair = (%q, %q), want unchanged", m, r)
+	}
+}
+
 func TestCheckHandoffAttachment(t *testing.T) {
 	if reason := CheckHandoffAttachment(10, 10, 1, 1, "agora", "agora", ""); reason != "" {
 		t.Fatalf("same agent should pass, got %q", reason)

@@ -1139,6 +1139,20 @@ func ToolAcceptsReasoning(targetTool, reasoning string) bool {
 	}
 }
 
+// ReconcileModelEffort drops a reasoning level that contradicts the effort fixed
+// by the model id suffix: a model such as gemini-4-neon-high already pins its
+// effort, so it must never carry a separate (and conflicting) reasoning value.
+func ReconcileModelEffort(model, reasoning string) string {
+	suffix := ModelEffortSuffix(model)
+	if suffix == "" || reasoning == "" {
+		return reasoning
+	}
+	if !strings.EqualFold(reasoning, suffix) {
+		return ""
+	}
+	return reasoning
+}
+
 // ResolveSuccessorModelEffort resolves the (model, reasoning) pair for a successor.
 // When toolChanged is true, the previous tool's inherited model and reasoning are
 // purged so tool A's settings are never forwarded to tool B; only explicit choices
@@ -1161,7 +1175,7 @@ func ResolveSuccessorModelEffort(
 				reasoning = cand
 			}
 		}
-		return model, reasoning
+		return model, ReconcileModelEffort(model, reasoning)
 	}
 
 	model := strings.TrimSpace(inheritedModel)
@@ -1175,7 +1189,7 @@ func ResolveSuccessorModelEffort(
 	if reasoning != "" && targetTool != "" && !ToolAcceptsReasoning(targetTool, reasoning) {
 		reasoning = ""
 	}
-	return model, reasoning
+	return model, ReconcileModelEffort(model, reasoning)
 }
 
 // CheckHandoffAttachment validates whether a declaring successor may take over

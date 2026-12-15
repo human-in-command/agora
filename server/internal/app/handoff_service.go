@@ -295,6 +295,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		}
 		if zdrChoice != nil {
 			finalModel = zdrChoice.Model.ID
+			finalReasoning = domain.ReconcileModelEffort(finalModel, finalReasoning)
 			arbitratedProvider = strings.ToLower(strings.TrimSpace(zdrChoice.Model.Account))
 			setChoice().Model = &finalModel
 		}
@@ -314,6 +315,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	}
 	if quad.Model != "" && quad.Model != finalModel {
 		finalModel = quad.Model
+		finalReasoning = domain.ReconcileModelEffort(finalModel, finalReasoning)
 		setChoice().Model = &finalModel
 	}
 	if ref := domain.CheckProjectModel(project.marks, targetTool, finalModel, project.machine, project.accounts); ref != nil {

@@ -274,12 +274,12 @@ func TestAutoArbitrationSkipsOutOfCatalogAndEmptyCatalogTools(t *testing.T) {
 			t.Fatalf("expected codex (without declared models) to be excluded when another tool declares models, got %+v", m)
 		}
 	}
-	// GLM-5.3 is declared alone and has a single standard/medium entry in zcode.json.
+	// GLM-5.3 is declared alone and has a single standard/low entry in zcode.json.
 	if len(models) != 1 {
 		t.Fatalf("resolveArbitrableModels = %+v, want the single zcode/GLM-5.3 standard entry", models)
 	}
-	if models[0].Tool != "zcode" || models[0].ID != "GLM-5.3" || models[0].Rank != domain.StandardRank || models[0].Effort != "medium" {
-		t.Fatalf("resolveArbitrableModels[0] = %+v, want zcode/GLM-5.3 rank %d effort %q", models[0], domain.StandardRank, "medium")
+	if models[0].Tool != "zcode" || models[0].ID != "GLM-5.3" || models[0].Rank != domain.StandardRank || models[0].Effort != "low" {
+		t.Fatalf("resolveArbitrableModels[0] = %+v, want zcode/GLM-5.3 rank %d effort %q", models[0], domain.StandardRank, "low")
 	}
 
 	svc, _, _ := newSpawnCatalogTestEnv(installations, nil, nil)

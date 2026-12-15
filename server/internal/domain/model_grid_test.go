@@ -221,14 +221,14 @@ func TestUnreadableInstanceModels(t *testing.T) {
 // for each GLM model family. Asking an effort outside this set (or omitting it)
 // makes ZCode fall back silently to its engine default (max).
 var zcodeKnownEfforts = map[string][]string{
-	"glm-5.4":             {"low", "medium", "high", "max"},
-	"glm-5.3":             {"low", "medium", "high", "max"},
-	"glm-5.3-flash":       {"low", "medium", "high", "max"},
+	"glm-5.4":             {"low", "high", "max"},
+	"glm-5.3":             {"low", "high", "max"},
+	"glm-5.3-flash":       {"low", "high", "max"},
 	"glm-5.2":             {"disabled", "high", "max"},
 	"glm-5":               {"disabled", "enabled"},
 	"glm-5-turbo":         {"disabled", "enabled"},
-	"glm-{version}":       {"low", "medium", "high", "max"},
-	"glm-{version}-flash": {"low", "medium", "high", "max"},
+	"glm-{version}":       {"low", "high", "max"},
+	"glm-{version}-flash": {"low", "high", "max"},
 }
 
 func checkZCodeGridEfforts(file ModelFile) error {
@@ -261,9 +261,9 @@ func TestZCodeGridEffortsMatchToolCatalog(t *testing.T) {
 	}
 
 	wantLines := map[string]ModelFileLine{
-		"glm-5.3-flash":       {Model: "glm-5.3-flash", Effort: "medium", Level: "basic"},
-		"glm-{version}-flash": {Model: "glm-{version}-flash", Effort: "medium", Level: "basic"},
-		"glm-5.3":             {Model: "glm-5.3", Effort: "medium", Level: "standard"},
+		"glm-5.3-flash":       {Model: "glm-5.3-flash", Effort: "low", Level: "basic"},
+		"glm-{version}-flash": {Model: "glm-{version}-flash", Effort: "low", Level: "basic"},
+		"glm-5.3":             {Model: "glm-5.3", Effort: "low", Level: "standard"},
 	}
 	if len(file.Models) != len(wantLines) {
 		t.Fatalf("zcode.json has %d lines, want %d", len(file.Models), len(wantLines))
@@ -285,6 +285,7 @@ func TestZCodeGridEffortsMatchToolCatalog(t *testing.T) {
 	// Guard against regressions: unsupported or omitted efforts must be refused.
 	for name, line := range map[string]ModelFileLine{
 		"glm-5.4 disabled":    {Model: "glm-5.4", Effort: "disabled", Level: "standard"},
+		"glm-5.3 medium":      {Model: "glm-5.3", Effort: "medium", Level: "standard"},
 		"glm-{version} xhigh": {Model: "glm-{version}", Effort: "xhigh", Level: "standard"},
 		"glm-5.3 omitted":     {Model: "glm-5.3", Effort: "", Level: "basic"},
 		"glm-5.2 low":         {Model: "glm-5.2", Effort: "low", Level: "basic"},
