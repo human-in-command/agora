@@ -166,13 +166,16 @@ func (rt *Router) dispatchFiledDeckNotifications(
 	for _, n := range notifications {
 		if n.MsgID > 0 {
 			rt.publishThreadMessageWakeup(ctx, n.ThreadID, n.MsgID, domain.MessageKindSystem)
+			// Only a filed deck with actual feedback (a system message posted
+			// in the thread) justifies waking a hibernated session: a silent
+			// "read/filed" classification must let it sleep.
+			rt.wakeHibernatedThread(ctx, n.ThreadID)
 		}
 		if rt.deps.Content != nil {
 			if names, err := rt.deps.Content.WarnDeckEnd(ctx, actor, n.ThreadID, n.DeckID); err == nil {
 				woken = append(woken, names...)
 			}
 		}
-		rt.wakeHibernatedThread(ctx, n.ThreadID)
 	}
 	return woken
 }
