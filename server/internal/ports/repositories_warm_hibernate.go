@@ -24,7 +24,6 @@ type WarmHibernateCandidateRow struct {
 	AbandonedHibernateCount  int
 	LastAbandonedHibernateAt *time.Time
 	StartedAt                time.Time
-	HibernatedAt             *time.Time // deposit of the hibernated handoff this session was woken from; nil otherwise
 	LastMessageAt            *time.Time
 	LastActivityMinute       *time.Time
 	MetricNature             string
