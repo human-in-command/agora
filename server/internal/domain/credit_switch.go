@@ -67,6 +67,7 @@ const (
 	UnavailableCauseExhausted      UnavailableCause = "exhausted"
 	UnavailableCauseSuspended      UnavailableCause = "suspended"
 	UnavailableCauseLaunchFailures UnavailableCause = "launch_failures"
+	UnavailableCauseNoteExpired    UnavailableCause = "note_deadline_expired"
 )
 
 // Label returns the fixed factual cause shown in the emergency handoff brief.
@@ -78,6 +79,8 @@ func (c UnavailableCause) Label() string {
 		return "subscription credit exhausted"
 	case UnavailableCauseLaunchFailures:
 		return "repeated launch failures"
+	case UnavailableCauseNoteExpired:
+		return "predecessor did not deposit a handoff note before the deadline"
 	default:
 		return "subscription unavailable"
 	}
