@@ -145,6 +145,22 @@ function skipA(el, soft) {
   p.scrollTo({ top: p.scrollTop + el.getBoundingClientRect().top - p.getBoundingClientRect().top - 8, behavior: action });
 }
 
+/**
+ * A link to the open thread itself (`[[thread:N]]` written in it, clicked again or not): the
+ * stream goes to its latest message, which is flashed briefly, on each click.
+ */
+addEventListener('odea:thread-reveal', () => {
+  const f = trackingThread;
+  if (!f) return;
+  goAtBottom(f.flux, true);
+  const last = [...f.box.querySelectorAll('[data-mid]')].pop();
+  if (!last) return;
+  last.classList.remove('ancre');
+  void last.offsetWidth;
+  last.classList.add('ancre');
+  setTimeout(() => last.classList.remove('ancre'), 2600);
+});
+
 function highlightAnchor(el, soft) {
   skipA(el, soft);
   el.classList.remove('ancre');
