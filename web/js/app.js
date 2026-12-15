@@ -17,6 +17,7 @@ import { startSse, stopSse } from './sse.js';
 import { createGuard, POLL_DELAY_MS, pollZone, set } from './core-pure.js';
 import { startUp } from './startup-pure.js';
 import { canonicalPath, innerPath, pathFromHash, pathParts } from './paths-pure.js';
+import { isSameThreadPath } from './anchor-pure.js';
 import { parseGoPath, resolvedPath, resolvePath } from './refs-pure.js';
 import { armNotification, refreshForYou } from './for-you.js';
 import { loadThreads, openThread, refreshThreads } from './thread-list.js';
@@ -86,6 +87,11 @@ document.addEventListener('click', (ev) => {
   const filePath = innerPath(a.href, location.origin);
   if (filePath === null) return;
   ev.preventDefault();
+  // A link to the open thread itself: nothing would change, the thread shows its latest message.
+  if (isSameThreadPath(location.pathname + location.search + location.hash, filePath)) {
+    dispatchEvent(new Event('odea:thread-reveal'));
+    return;
+  }
   navigate(filePath);
 });
 

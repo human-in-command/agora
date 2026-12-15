@@ -94,6 +94,17 @@ cas('sameThreadAnchorAction: scroll if in DOM, load_earlier if older and hasMore
   assert.equal(A.sameThreadAnchorAction({ inDom: false, anchor: 110, oldestLoadedId: 0, hasMore: true }), 'missing');
 });
 
+cas('isSameThreadPath: only the open thread itself, without a fragment', () => {
+  assert.equal(A.isSameThreadPath('/threads/42', '/threads/42'), true);
+  assert.equal(A.isSameThreadPath('/threads/42#m5', '/threads/42'), false);
+  assert.equal(A.isSameThreadPath('/threads/42', '/threads/42#m5'), false);
+  assert.equal(A.isSameThreadPath('/threads/42', '/threads/43'), false);
+  assert.equal(A.isSameThreadPath('/threads/42/doc/t1', '/threads/42/doc/t1'), false);
+  assert.equal(A.isSameThreadPath('/threads/42', '/threads/42/doc/t1'), false);
+  assert.equal(A.isSameThreadPath('/', '/'), false);
+  assert.equal(A.isSameThreadPath('/threads/42', null), false);
+});
+
 cas('shouldRenavigateSamePath: true only for same path with a #m<id> fragment', () => {
   assert.equal(A.shouldRenavigateSamePath('/threads/42#m110', '/threads/42#m110'), true);
   assert.equal(A.shouldRenavigateSamePath('/threads/42', '/threads/42'), false);

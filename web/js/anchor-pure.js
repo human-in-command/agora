@@ -64,6 +64,16 @@ export function shouldRenavigateSamePath(currentPath, targetPath) {
   return hashIdx >= 0 && anchorFromHash(targetPath.slice(hashIdx)) !== null;
 }
 
+/**
+ * Whether a click on `targetPath` while already at `currentPath` leads to the open thread
+ * itself, with no fragment: a `[[thread:N]]` written in thread N. Navigating there changes
+ * nothing, so the thread reveals its latest message instead (each click).
+ */
+export function isSameThreadPath(currentPath, targetPath) {
+  if (typeof targetPath !== 'string' || currentPath !== targetPath) return false;
+  return /^\/threads\/\d+$/.test(targetPath);
+}
+
 /** Smallest loaded message id belonging to `threadId`, or 0 if none. */
 export function oldestThreadMessageId(messages, threadId) {
   let min = 0;
