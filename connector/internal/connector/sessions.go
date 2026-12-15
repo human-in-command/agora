@@ -89,12 +89,12 @@ func (c *Connector) Item(ref contract.SessionRef, ctx *turnContext) *Item {
 			c.Journal(fmt.Sprintf("unreadable activity for session %s (%s)", pyjson.Str(sid), err))
 		}
 	}
-	p, a := ToOrderedDeclaration(states)
+	p, a, mk := ToOrderedDeclarationWithKinds(states)
 	v := ""
 	if s != nil {
 		v = s.Version
 	}
-	return &Item{SessionID: sid, Tool: name, Version: v, Present: p, Missing: a, Metrics: m, Activity: act}
+	return &Item{SessionID: sid, Tool: name, Version: v, Present: p, Missing: a, MissingKinds: mk, Metrics: m, Activity: act}
 }
 
 func yes(states map[string]contract.State, id string) bool {

@@ -9,6 +9,7 @@ import (
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/shared/apiv3"
 )
 
 var defaultSessionCapabilityKeys = []string{
@@ -24,9 +25,9 @@ var defaultSessionCapabilityKeys = []string{
 	"agora/session.terminate",
 	"agora/session.effort.set",
 	"agora/host.sessions.list",
+	"agora/host.models.list",
 	"agora/host.fs.browse",
 	"agora/account.quota.read",
-	"agora/account.models.list",
 }
 
 func defaultSessionCapabilitiesMap() map[string]any {
@@ -34,15 +35,16 @@ func defaultSessionCapabilitiesMap() map[string]any {
 	for _, k := range defaultSessionCapabilityKeys {
 		lvl := "session"
 		switch k {
-		case "agora/host.session.spawn", "agora/session.terminate", "agora/session.effort.set", "agora/host.sessions.list":
+		case "agora/host.session.spawn", "agora/session.terminate", "agora/session.effort.set", "agora/host.sessions.list", "agora/host.models.list":
 			lvl = "installation"
 		case "agora/host.fs.browse":
 			lvl = "machine"
-		case "agora/account.quota.read", "agora/account.models.list":
+		case "agora/account.quota.read":
 			lvl = "tool_account"
 		}
 		out[k] = map[string]any{
 			"state":  "no",
+			"kind":   string(apiv3.CapabilityUnavailable),
 			"reason": "not declared: no active connector",
 			"level":  lvl,
 		}

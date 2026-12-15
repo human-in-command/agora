@@ -77,15 +77,21 @@ var Vocabulary = []Capability{
 	{"agora/host.sessions.list", LevelTool, ScopeInstallation, "AdaptateurOutil.lister_sessions",
 		func(a any) bool { _, ok := a.(ListsSessions); return ok },
 		func(a, c any) string { return a.(ListsSessions).ListSessionsCondition(inst(c)) }},
+	{"agora/host.models.list", LevelTool, ScopeInstallation, "AdaptateurOutil.catalogue_modeles",
+		func(a any) bool {
+			if _, ok := a.(ModelCatalog); ok {
+				return true
+			}
+			_, ok := a.(MultiAccountCatalog)
+			return ok
+		},
+		func(a, c any) string { return "" }},
 	{"agora/host.fs.browse", LevelMachine, ScopeMachine, "AdaptateurMachine.parcourir",
 		func(a any) bool { _, ok := a.(Browses); return ok },
 		func(a, c any) string { return a.(Browses).BrowseCondition(rules(c)) }},
 	{"agora/account.quota.read", LevelProvider, ScopeAccount, "AdaptateurFournisseur.lire_quotas",
 		func(a any) bool { _, ok := a.(ReadsQuotas); return ok },
 		func(a, c any) string { return a.(ReadsQuotas).ReadQuotasCondition(account(c)) }},
-	{"agora/account.models.list", LevelProvider, ScopeAccount, "AdaptateurFournisseur.lister_modeles",
-		func(a any) bool { _, ok := a.(ListsModels); return ok },
-		func(a, c any) string { return a.(ListsModels).ListModelsCondition(account(c)) }},
 }
 
 // methodName: the part after the dot (`lire_contexte`).
@@ -103,6 +109,16 @@ type Naming interface{ Name() string }
 // the level (and of the scope, if given), Yes or No. A precondition that
 // panics says "non", with the type of the error, never its message.
 func CapabilitiesOf(a any, level, scope string, ctx any) map[string]State {
+	return capabilitiesOf(a, level, scope, ctx, true)
+}
+
+// StaticCapabilitiesOf introspects which capabilities of the level (and scope,
+// if given) an adapter implements without evaluating live preconditions.
+func StaticCapabilitiesOf(a any, level, scope string) map[string]State {
+	return capabilitiesOf(a, level, scope, nil, false)
+}
+
+func capabilitiesOf(a any, level, scope string, ctx any, checkConditions bool) map[string]State {
 	name := fmt.Sprintf("%T", a)
 	if n, ok := a.(Naming); ok && n.Name() != "" {
 		name = n.Name()
@@ -110,6 +126,10 @@ func CapabilitiesOf(a any, level, scope string, ctx any) map[string]State {
 	var why map[string]string
 	if p, ok := a.(WhyNot); ok {
 		why = p.WhyNot()
+	}
+	var notApp map[string]string
+	if na, ok := a.(NotApplicable); ok {
+		notApp = na.NotApplicable()
 	}
 	var means map[string]Means
 	if m, ok := a.(AllMeans); ok {
@@ -119,11 +139,13 @@ func CapabilitiesOf(a any, level, scope string, ctx any) map[string]State {
 	// says it first (`if isinstance(session, C.Non): return session.raison`,
 	// in each Python adapter).
 	var nonCtx *No
-	switch x := ctx.(type) {
-	case No:
-		nonCtx = &x
-	case *No:
-		nonCtx = x
+	if checkConditions {
+		switch x := ctx.(type) {
+		case No:
+			nonCtx = &x
+		case *No:
+			nonCtx = x
+		}
 	}
 	out := map[string]State{}
 	for _, c := range Vocabulary {
@@ -132,43 +154,61 @@ func CapabilitiesOf(a any, level, scope string, ctx any) map[string]State {
 		}
 		meth := c.methodName()
 		if !c.Holds(a) {
+			if reason, ok := notApp[c.ID]; ok {
+				reason = strings.Join(strings.Fields(reason), " ")
+				if reason == "" {
+					reason = fmt.Sprintf("not applicable to %s", name)
+				}
+				out[c.ID] = No{
+					Reason: Truncate(reason, MaxReason),
+					Kind:   apiv3.CapabilityNotApplicable,
+				}
+				continue
+			}
 			reason := fmt.Sprintf("adapter %s does not implement %s()", name, meth)
 			if more := why[c.ID]; more != "" {
 				reason += " : " + more
 			}
-			no := No{Reason: reason}
+			no := No{Reason: reason, Kind: apiv3.CapabilityUnsupported}
 			if c.ID == "agora/account.quota.read" {
 				no.Code = apiv3.QuotaReadUnmeasured
 			}
 			out[c.ID] = no
 			continue
 		}
-		r := ""
-		if nonCtx != nil && c.Scope == ScopeSession {
-			r = nonCtx.Reason
-		} else {
-			r = condition(c, a, ctx, meth)
-		}
-		if r != "" {
-			no := No{Reason: Truncate(strings.Join(strings.Fields(r), " "), MaxReason)}
-			if c.ID == "agora/account.quota.read" {
-				if coded, ok := a.(ReadsQuotasWithCode); ok {
-					no.Code = quotaConditionCode(coded, account(ctx))
-				}
-				if no.Code == "" {
-					no.Code = apiv3.QuotaReadReadFailed
-				}
+		if checkConditions {
+			r := ""
+			if nonCtx != nil && c.Scope == ScopeSession {
+				r = nonCtx.Reason
+			} else {
+				r = condition(c, a, ctx, meth)
 			}
-			out[c.ID] = no
-			continue
+			if r != "" {
+				no := No{
+					Reason: Truncate(strings.Join(strings.Fields(r), " "), MaxReason),
+					Kind:   apiv3.CapabilityUnavailable,
+				}
+				if c.ID == "agora/account.quota.read" {
+					if coded, ok := a.(ReadsQuotasWithCode); ok {
+						no.Code = quotaConditionCode(coded, account(ctx))
+					}
+					if no.Code == "" {
+						no.Code = apiv3.QuotaReadReadFailed
+					}
+				}
+				out[c.ID] = no
+				continue
+			}
 		}
 		m, ok := means[c.ID]
 		if !ok {
 			m = Means{Via: meth, Reliability: Assumed}
 		}
 		o := Yes{Via: m.Via, Reliability: m.Reliability}
-		if p, ok := a.(Details); ok {
-			o.Detail = p.Detail(c.ID, ctx)
+		if checkConditions {
+			if p, ok := a.(Details); ok {
+				o.Detail = p.Detail(c.ID, ctx)
+			}
 		}
 		if sc, ok := a.(SubCapabilities); ok {
 			o.Modes = sc.Modes(c.ID, ctx)

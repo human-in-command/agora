@@ -16,6 +16,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/words"
+	"agora/shared/apiv3"
 	"agora/shared/toolcompat"
 )
 
@@ -25,11 +26,15 @@ const ToolSignal = contract.SignalTools
 func capabilityView(e contract.State) *pyjson.Object {
 	switch x := e.(type) {
 	case contract.Yes:
-		return pyjson.O("yes", true)
+		return pyjson.O("yes", true, "kind", "yes")
 	case contract.No:
-		return pyjson.O("yes", false, "reason", x.Reason)
+		kind := string(apiv3.NormalizeCapabilityAbsenceKind(string(x.Kind)))
+		if kind == "" {
+			kind = string(apiv3.CapabilityUnsupported)
+		}
+		return pyjson.O("yes", false, "kind", kind, "reason", x.Reason)
 	}
-	return pyjson.O("yes", false, "reason", "capability not supported by the tool")
+	return pyjson.O("yes", false, "kind", string(apiv3.CapabilityUnsupported), "reason", "capability not supported by the tool")
 }
 
 // ToolsView: one object per installed or chosen tool.
@@ -57,7 +62,9 @@ func (c *Connector) ToolsView() []any {
 			exe = e.ExecutableName()
 		}
 		caps := c.InstallationCapabilities(n)
+		_, canLaunch := o.(contract.Launches)
 		out = append(out, pyjson.O("tool", n, "executable", exe, "state", words.Wire(words.Inventory, currentState), "installed", inst != nil,
+			"can_launch", canLaunch,
 			"binary", bin, "configured_binary", textOrNone(ConfiguredBinary(c.Conf, n)), "version", ver,
 			"compatibility", compat,
 			"launch", capabilityView(caps[CapLaunch]), "terminate", capabilityView(caps[CapTerminate])))
@@ -220,6 +227,10 @@ func VerifyCapabilities(view []any, retained map[string]bool) (bool, []string) {
 		if o == nil {
 			ok = false
 			out = append(out, n+": not seen by the service (re-run odea install, then odea status)")
+			continue
+		}
+		if o.Has("can_launch") && !pyjson.Truthy(o.Get("can_launch")) {
+			out = append(out, n+": observation only (does not spawn remotely)")
 			continue
 		}
 		launch, finish := pyjson.Obj(o.Get("launch")), pyjson.Obj(o.Get("terminate"))

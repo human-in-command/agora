@@ -163,12 +163,13 @@ func (rt *Router) handleConnectorSessionsMetrics(w http.ResponseWriter, r *http.
 	}()
 	var body struct {
 		Sessions []struct {
-			SessionID int64          `json:"session_id"`
-			Tool      string         `json:"tool"`
-			Version   string         `json:"version"`
-			Present   map[string]any `json:"present"`
-			Missing   map[string]any `json:"missing"`
-			Metrics   struct {
+			SessionID    int64             `json:"session_id"`
+			Tool         string            `json:"tool"`
+			Version      string            `json:"version"`
+			Present      map[string]any    `json:"present"`
+			Missing      map[string]any    `json:"missing"`
+			MissingKinds map[string]string `json:"missing_kinds"`
+			Metrics      struct {
 				Model       string `json:"model"`
 				Reasoning   string `json:"reasoning"`
 				ContextUsed *int   `json:"context_used"`
@@ -200,6 +201,7 @@ func (rt *Router) handleConnectorSessionsMetrics(w http.ResponseWriter, r *http.
 			Version:      s.Version,
 			Present:      s.Present,
 			Missing:      s.Missing,
+			MissingKinds: s.MissingKinds,
 			Model:        s.Metrics.Model,
 			Reasoning:    s.Metrics.Reasoning,
 			ContextUsed:  s.Metrics.ContextUsed,
@@ -1918,25 +1920,26 @@ func (rt *Router) handlePutConnectorInstallations(w http.ResponseWriter, r *http
 		Warm           *bool  `json:"warm"`
 	}
 	type rawInst struct {
-		Tool             string           `json:"tool"`
-		Version          string           `json:"version"`
-		Provider         string           `json:"provider"`
-		AccountKey       string           `json:"account_key"`
-		AccountLabel     string           `json:"account_label"`
-		AccountType      string           `json:"account_type"`
-		Accounts         []rawInstAccount `json:"accounts"`
-		Capabilities     map[string]any   `json:"capabilities"`
-		Present          map[string]any   `json:"present"`
-		Missing          map[string]any   `json:"missing"`
-		Models           []any            `json:"models"`
-		Subscription     string           `json:"subscription"`
-		Repositories     []any            `json:"repositories"`
-		Permission       string           `json:"permission"`
-		Stale            []any            `json:"stale"`
-		Gaps             []any            `json:"gaps"`
-		TestedMinVersion string           `json:"tested_min_version"`
-		TestedMaxVersion string           `json:"tested_max_version"`
-		CompatStatus     string           `json:"compat_status"`
+		Tool             string            `json:"tool"`
+		Version          string            `json:"version"`
+		Provider         string            `json:"provider"`
+		AccountKey       string            `json:"account_key"`
+		AccountLabel     string            `json:"account_label"`
+		AccountType      string            `json:"account_type"`
+		Accounts         []rawInstAccount  `json:"accounts"`
+		Capabilities     map[string]any    `json:"capabilities"`
+		Present          map[string]any    `json:"present"`
+		Missing          map[string]any    `json:"missing"`
+		MissingKinds     map[string]string `json:"missing_kinds"`
+		Models           []any             `json:"models"`
+		Subscription     string            `json:"subscription"`
+		Repositories     []any             `json:"repositories"`
+		Permission       string            `json:"permission"`
+		Stale            []any             `json:"stale"`
+		Gaps             []any             `json:"gaps"`
+		TestedMinVersion string            `json:"tested_min_version"`
+		TestedMaxVersion string            `json:"tested_max_version"`
+		CompatStatus     string            `json:"compat_status"`
 	}
 	var body struct {
 		Contract      any            `json:"contract"`
@@ -1958,34 +1961,10 @@ func (rt *Router) handlePutConnectorInstallations(w http.ResponseWriter, r *http
 	}
 	items := make([]app.InstallationItemInput, 0, len(raw))
 	for _, it := range raw {
-		caps := it.Capabilities
-		if len(caps) == 0 && (len(it.Present) > 0 || len(it.Missing) > 0 || len(it.Models) > 0 || len(it.Repositories) > 0 || it.Permission != "") {
-			caps = map[string]any{}
-			if len(it.Present) > 0 {
-				caps["present"] = it.Present
-			}
-			if len(it.Missing) > 0 {
-				caps["missing"] = it.Missing
-			}
-			if len(it.Models) > 0 {
-				caps["models"] = it.Models
-			}
-			if it.Subscription != "" {
-				caps["subscription"] = it.Subscription
-			}
-			if len(it.Repositories) > 0 {
-				caps["repositories"] = it.Repositories
-			}
-			if it.Permission != "" {
-				caps["permission"] = it.Permission
-			}
-			if len(it.Stale) > 0 {
-				caps["stale"] = it.Stale
-			}
-			if len(it.Gaps) > 0 {
-				caps["gaps"] = it.Gaps
-			}
-		}
+		caps := buildInstallationCapsMap(
+			it.Capabilities, it.Present, it.Missing, it.MissingKinds,
+			it.Models, it.Subscription, it.Repositories, it.Permission, it.Stale, it.Gaps,
+		)
 		var accountsIn []app.InstallationAccountInput
 		for _, a := range it.Accounts {
 			accKey := strings.TrimSpace(a.AccountKey)
@@ -2047,15 +2026,7 @@ func (rt *Router) handlePutConnectorInstallations(w http.ResponseWriter, r *http
 		if len(body.Connector) > 0 {
 			machCaps["connector"] = body.Connector
 		}
-		if len(body.Machine) > 0 {
-			machCaps["machine"] = body.Machine
-			if p, ok := body.Machine["present"]; ok {
-				machCaps["present"] = p
-			}
-			if m, ok := body.Machine["missing"]; ok {
-				machCaps["missing"] = m
-			}
-		}
+		mergeMachineDeclarationCaps(machCaps, body.Machine)
 		if len(body.Roots) > 0 {
 			machCaps["roots"] = body.Roots
 		}

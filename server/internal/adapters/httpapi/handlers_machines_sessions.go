@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"agora/server/internal/ports"
+	"agora/shared/apiv3"
 )
 
 func (rt *Router) buildMachineOpenSessionsJSON(
@@ -142,6 +143,7 @@ func buildMachineCapabilitiesJSON(machDecl map[string]any) any {
 	var capsObj any = map[string]any{
 		"agora/host.fs.browse": map[string]any{
 			"state":  "no",
+			"kind":   string(apiv3.CapabilityUnavailable),
 			"reason": "no connector on this host",
 			"level":  "machine",
 		},
@@ -158,12 +160,23 @@ func buildMachineCapabilitiesJSON(machDecl map[string]any) any {
 	if abs == nil {
 		abs, _ = machDecl["missing"].(map[string]any)
 	}
-	for cid := range pres {
-		mCaps[cid] = map[string]any{"state": "yes", "reason": nil, "level": "machine"}
+	missingKinds, _ := machDecl["missing_kinds"].(map[string]any)
+	missingCodes, _ := machDecl["missing_codes"].(map[string]any)
+	for cid, rawVal := range pres {
+		entry := buildPresentCapabilityEntry(cid, rawVal)
+		entry["level"] = "machine"
+		mCaps[cid] = entry
 	}
 	for cid, why := range abs {
 		if _, exists := mCaps[cid]; !exists {
-			mCaps[cid] = map[string]any{"state": "no", "reason": why, "level": "machine"}
+			reason, _ := why.(string)
+			kind := resolveMissingCapabilityKind(cid, reason, missingKinds, missingCodes)
+			mCaps[cid] = map[string]any{
+				"state":  "no",
+				"kind":   string(kind),
+				"reason": why,
+				"level":  "machine",
+			}
 		}
 	}
 	if len(mCaps) > 0 {

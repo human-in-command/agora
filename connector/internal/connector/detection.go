@@ -15,6 +15,7 @@ import (
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/words"
+	"agora/shared/apiv3"
 )
 
 // ServedTools follows `servis`: installed (or confirmed), not excluded.
@@ -162,7 +163,9 @@ func (c *Connector) Inventory() *pyjson.Object {
 	return pyjson.O("tools", toolList, "roots", roots, "tool_accounts", accountList)
 }
 
-// InstallationCapabilities follows `capacites_installation`.
+// InstallationCapabilities follows `capacites_installation`: combines live
+// installation-scope capabilities with static session-scope capabilities so
+// Odea knows what an installed adapter supports even with zero open sessions.
 func (c *Connector) InstallationCapabilities(name string) map[string]contract.State {
 	o := c.tool(name)
 	c.mu.Lock()
@@ -170,19 +173,24 @@ func (c *Connector) InstallationCapabilities(name string) map[string]contract.St
 	currentState := c.states[name]
 	c.mu.Unlock()
 	states := contract.CapabilitiesOf(o, contract.LevelTool, contract.ScopeInstallation, inst)
+	for k, v := range contract.StaticCapabilitiesOf(o, contract.LevelTool, contract.ScopeSession) {
+		if _, exists := states[k]; !exists {
+			states[k] = v
+		}
+	}
 	if currentState == "" {
 		currentState = "detecte"
 	}
 	if currentState == "exclu" {
 		for k := range states {
-			states[k] = contract.No{Reason: IsExcluded}
+			states[k] = contract.No{Reason: IsExcluded, Kind: apiv3.CapabilityUnavailable}
 		}
 		return states
 	}
 	if currentState != "confirme" {
 		for _, k := range Operations {
 			if _, ok := states[k].(contract.Yes); ok {
-				states[k] = contract.No{Reason: ToConfirm}
+				states[k] = contract.No{Reason: ToConfirm, Kind: apiv3.CapabilityUnavailable}
 			}
 		}
 	}
@@ -370,7 +378,7 @@ func DetectionWithAgora(c *Connector) (*pyjson.Object, error) {
 func LocalDetection(c *Connector) *pyjson.Object {
 	c.Detect()
 	c.Reread(false)
-	mp, ma := c.machineDeclaration()
+	mp, ma, mk := c.machineDeclaration()
 	installations := pyjson.New()
 	sessions := []any{}
 	accountList := []any{}
@@ -428,6 +436,6 @@ func LocalDetection(c *Connector) *pyjson.Object {
 			"oui", sortList(pyjson.Obj(it.Get("present"))), "non", it.Get("missing")))
 	}
 	return pyjson.O("systeme", machine.SystemView(c.Machine.System()), "adaptateur_machine", c.Machine.Name(),
-		"machine", decl(mp, ma), "inventaire", c.Inventory(), "installations", installations,
+		"machine", decl(mp, ma, mk), "inventaire", c.Inventory(), "installations", installations,
 		"sessions", sessions, "comptes", accountList)
 }

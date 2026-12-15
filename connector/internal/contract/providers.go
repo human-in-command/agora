@@ -23,9 +23,3 @@ type ReadsQuotas interface {
 type ReadsQuotasWithCode interface {
 	ReadQuotasConditionCode(c LocalAccount) apiv3.QuotaReadCode
 }
-
-// ListsModels: agora/account.models.list.
-type ListsModels interface {
-	ListModels(c LocalAccount) ([]map[string]any, error)
-	ListModelsCondition(c LocalAccount) string
-}

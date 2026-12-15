@@ -25,6 +25,7 @@ type Yes struct {
 // No: "no, because…", one line.
 type No struct {
 	Reason string
+	Kind   apiv3.CapabilityAbsenceKind
 	Code   apiv3.QuotaReadCode
 }
 
@@ -73,10 +74,11 @@ func (o Yes) View() map[string]any {
 func (o Yes) HasMode(m string) bool { return Contains(o.Modes, m) }
 
 // Declaration: the form sent to Odea, `{present: {id: {via, reliability,
-// precision?, modes?}}, missing: {id: reason}}`.
+// precision?, modes?}}, missing: {id: reason}, missing_kinds?: {id: kind}}`.
 type Declaration struct {
-	Present map[string]map[string]any `json:"present"`
-	Missing map[string]string         `json:"missing"`
+	Present      map[string]map[string]any `json:"present"`
+	Missing      map[string]string         `json:"missing"`
+	MissingKinds map[string]string         `json:"missing_kinds,omitempty"`
 }
 
 // ToDeclaration follows `agora_contrat.en_declaration`.
@@ -92,6 +94,12 @@ func ToDeclaration(states map[string]State) Declaration {
 				r = "non"
 			}
 			d.Missing[id] = r
+			if k := apiv3.NormalizeCapabilityAbsenceKind(string(x.Kind)); k != "" {
+				if d.MissingKinds == nil {
+					d.MissingKinds = map[string]string{}
+				}
+				d.MissingKinds[id] = string(k)
+			}
 		}
 	}
 	return d

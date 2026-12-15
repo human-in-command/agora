@@ -345,13 +345,13 @@ func (*Agent) AllMeans() map[string]contract.Means {
 			"no permission wait in -p mode", Reliability: contract.Observed},
 		"agora/session.tokens.read": {Via: "usage from each turn result, summed over the conversation; model requests " +
 			"not counted", Reliability: contract.Observed},
+		"agora/session.context.read": {Via: "cumulative usage from turn results", Reliability: contract.Observed},
 	}
 }
 
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.context.read":    "context usage is not yet read from turn results",
 		"agora/session.compact.trigger": "no on-demand compaction known",
 		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}

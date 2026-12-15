@@ -718,6 +718,13 @@ var capabilityCatalog = []CapabilityDefinition{
 		Method: "AdaptateurOutil.lister_sessions",
 	},
 	{
+		ID:     "agora/host.models.list",
+		Label:  "list tool models",
+		Level:  "tool",
+		Scope:  "installation",
+		Method: "AdaptateurOutil.catalogue_modeles",
+	},
+	{
 		ID:     "agora/host.fs.browse",
 		Label:  "browse host directories",
 		Level:  "machine",
@@ -730,13 +737,6 @@ var capabilityCatalog = []CapabilityDefinition{
 		Level:  "provider",
 		Scope:  "account",
 		Method: "AdaptateurFournisseur.lire_quotas",
-	},
-	{
-		ID:     "agora/account.models.list",
-		Label:  "list account models",
-		Level:  "provider",
-		Scope:  "account",
-		Method: "AdaptateurFournisseur.lister_modeles",
 	},
 }
 

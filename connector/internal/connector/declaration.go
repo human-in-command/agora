@@ -43,11 +43,17 @@ func Fingerprint() string {
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }
 
-func (c *Connector) machineDeclaration() (*pyjson.Object, *pyjson.Object) {
-	return ToOrderedDeclaration(contract.CapabilitiesOf(c.Machine, contract.LevelMachine, contract.ScopeMachine, c.Rules()))
+func (c *Connector) machineDeclaration() (*pyjson.Object, *pyjson.Object, *pyjson.Object) {
+	return ToOrderedDeclarationWithKinds(contract.CapabilitiesOf(c.Machine, contract.LevelMachine, contract.ScopeMachine, c.Rules()))
 }
 
-func decl(p, a *pyjson.Object) *pyjson.Object { return pyjson.O("present", p, "missing", a) }
+func decl(p, a, mk *pyjson.Object) *pyjson.Object {
+	o := pyjson.O("present", p, "missing", a)
+	if mk != nil && len(mk.Keys()) > 0 {
+		o.Set("missing_kinds", mk)
+	}
+	return o
+}
 
 // modelsView: the declared form of a catalogue — a bare string for a bare
 // entry (the usual case), the described object `{id, label?, default?,
@@ -269,7 +275,7 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 		if i != nil {
 			v = textOrNone(i.Version)
 		}
-		p, a := ToOrderedDeclaration(c.InstallationCapabilities(name))
+		p, a, mk := ToOrderedDeclarationWithKinds(c.InstallationCapabilities(name))
 		depL := []any{}
 		modelList := []any{}
 		staleList := []any{}
@@ -313,8 +319,15 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 		}
 		perm := pyjson.Or(oc.Get("permission"), "bypassPermissions")
 		entry := pyjson.O("tool", name, "version", v, "state", words.Wire(words.Inventory, textOrNone(currentState)),
-			"present", p, "missing", a, "repositories", depL, "permission", perm, "models", modelList,
-			"stale", staleList, "gaps", gapList)
+			"present", p, "missing", a)
+		if mk != nil && len(mk.Keys()) > 0 {
+			entry.Set("missing_kinds", mk)
+		}
+		entry.Set("repositories", depL)
+		entry.Set("permission", perm)
+		entry.Set("models", modelList)
+		entry.Set("stale", staleList)
+		entry.Set("gaps", gapList)
 		if len(modelList) > 0 && len(contract.ConfModels(oc)) == 0 {
 			if s := subscriptions[name]; s != "" {
 				entry.Set("subscription", s)
@@ -328,7 +341,7 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 		}
 		inst = append(inst, entry)
 	}
-	mp, ma := c.machineDeclaration()
+	mp, ma, mk := c.machineDeclaration()
 	roots := []any{}
 	if r := c.Rules(); r != nil {
 		for _, x := range r.Roots {
@@ -337,7 +350,7 @@ func (c *Connector) DeclarationBody() *pyjson.Object {
 	}
 	return pyjson.O("contract", contract.CONTRACT,
 		"connector", pyjson.O("version", version.Version, "fingerprint", c.Fingerprint),
-		"machine", decl(mp, ma), "roots", roots, "inventory", c.Inventory(), "installations", inst,
+		"machine", decl(mp, ma, mk), "roots", roots, "inventory", c.Inventory(), "installations", inst,
 		"system", machine.SystemView(c.Machine.System()))
 }
 
@@ -389,7 +402,14 @@ func sortList(o *pyjson.Object) []any {
 // the order of the vocabulary (the order of the methods of the Python
 // interface): `{"present": {...}, "missing": {...}}`.
 func ToOrderedDeclaration(states map[string]contract.State) (present, missing *pyjson.Object) {
-	present, missing = pyjson.New(), pyjson.New()
+	present, missing, _ = ToOrderedDeclarationWithKinds(states)
+	return present, missing
+}
+
+// ToOrderedDeclarationWithKinds returns ordered present, missing, and
+// missing_kinds objects in vocabulary order.
+func ToOrderedDeclarationWithKinds(states map[string]contract.State) (present, missing, missingKinds *pyjson.Object) {
+	present, missing, missingKinds = pyjson.New(), pyjson.New(), pyjson.New()
 	d := contract.ToDeclaration(states)
 	for _, c := range contract.Vocabulary {
 		if v, ok := d.Present[c.ID]; ok {
@@ -410,8 +430,11 @@ func ToOrderedDeclaration(states map[string]contract.State) (present, missing *p
 		if r, ok := d.Missing[c.ID]; ok {
 			missing.Set(c.ID, r)
 		}
+		if k, ok := d.MissingKinds[c.ID]; ok {
+			missingKinds.Set(c.ID, k)
+		}
 	}
-	return present, missing
+	return present, missing, missingKinds
 }
 
 // launchedData follows `LaunchedSession.donnees`: the known fields only.
