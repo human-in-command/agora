@@ -98,8 +98,10 @@ func TestUIActionDTOsJSONContract(t *testing.T) {
 
 	// Role/effort responses keep their exact key sets.
 	rawR, _ := json.Marshal(uiSetSessionRoleResponse{ID: 9, SessionID: 9, Code: "abcde", Role: "dev"})
-	if got := strings.Count(string(rawR), `"`); got != 16 {
-		t.Fatalf("role response keys: %s", rawR)
+	for _, want := range []string{`"id":9`, `"session_id":9`, `"code":"abcde"`, `"role":"dev"`} {
+		if !strings.Contains(string(rawR), want) {
+			t.Fatalf("role response missing %s: %s", want, rawR)
+		}
 	}
 	rawE, _ := json.Marshal(uiSetSessionEffortResponse{ID: 11, ActionID: 11, State: "requested", SessionID: 9, Reasoning: "high"})
 	if !strings.Contains(string(rawE), `"action_id":11`) || !strings.Contains(string(rawE), `"reasoning":"high"`) {

@@ -246,26 +246,36 @@ func (rt *Router) publishUIEvent(ctx context.Context, eventType string, threadID
 		}
 	}
 
+	rt.publishThreadParticipantChannels(ctx, threadID, publishOnce)
+}
+
+// publishThreadParticipantChannels routes UI updates to the machines and human
+// users participating in the thread, so their connectors wake up on the event.
+func (rt *Router) publishThreadParticipantChannels(ctx context.Context, threadID int64, publishOnce func(string)) {
+	if rt.deps.DB == nil {
+		return
+	}
 	rows, qErr := rt.deps.DB.Query(ctx, `
 		SELECT DISTINCT a.machine_id, a.user_id
 		FROM thread_participants tp
 		JOIN agents a ON a.id = tp.agent_id
 		WHERE tp.thread_id = $1
 	`, threadID)
-	if qErr == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var (
-				machineID *int64
-				userID    *int64
-			)
-			if scanErr := rows.Scan(&machineID, &userID); scanErr == nil {
-				if machineID != nil && *machineID > 0 {
-					publishOnce(fmt.Sprintf("machine_%d", *machineID))
-				}
-				if userID != nil && *userID > 0 {
-					publishOnce(UIUserEventChannel(*userID))
-				}
+	if qErr != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			machineID *int64
+			userID    *int64
+		)
+		if scanErr := rows.Scan(&machineID, &userID); scanErr == nil {
+			if machineID != nil && *machineID > 0 {
+				publishOnce(fmt.Sprintf("machine_%d", *machineID))
+			}
+			if userID != nil && *userID > 0 {
+				publishOnce(UIUserEventChannel(*userID))
 			}
 		}
 	}
