@@ -14,7 +14,10 @@ import {
 const NOW = Date.parse('2026-12-15T20:00:00Z');
 
 const activeWeek = { scope: '', window: 'week', utilization: 85, measured_at: '2026-12-15T19:30:00Z', resets_at: '2026-12-20T09:00:00Z' };
-const expiredWeek = { scope: '', window: 'week', utilization: 100, measured_at: '2026-12-15T15:00:00Z', resets_at: '2026-12-14T08:47:00Z' };
+// Distinct scope: the real prod case (Google claude-gpt week stuck at 100% next to the
+// active gemini week). A same-scope pair would be deduplicated by measureLast before
+// shownWindows ever gets to filter it.
+const expiredWeek = { scope: 'claude-gpt', window: 'week', utilization: 100, measured_at: '2026-12-15T15:00:00Z', resets_at: '2026-12-14T08:47:00Z' };
 const noResetDay = { scope: '', window: 'day', utilization: 40, measured_at: '2026-12-15T19:30:00Z' };
 
 const account = { provider: 'xai', quotas: [activeWeek, expiredWeek, noResetDay] };
