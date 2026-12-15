@@ -1,7 +1,8 @@
 // Package internal_test contains the Go architecture gate: a ratchet over
 // hexagonal import boundaries, direct SQL calls in httpapi handlers, ports
-// type assertions in app services, production file sizes, and legacy
-// parity filenames, checked against architecture_baseline.json.
+// type assertions in app services, untyped map[string]any occurrences in
+// httpapi handlers, production file sizes, and legacy parity filenames,
+// checked against architecture_baseline.json.
 package internal_test
 
 import (
@@ -53,6 +54,8 @@ type baseline struct {
 	LegacyParityFiles       []string                  `json:"legacy_parity_files"`
 	HTTPAPISQLCalls         map[string]int            `json:"httpapi_sql_calls"`
 	HTTPAPISQLTotal         int                       `json:"httpapi_sql_total"`
+	HTTPAPIUntypedMaps      map[string]int            `json:"httpapi_untyped_maps"`
+	HTTPAPIUntypedMapsTotal int                       `json:"httpapi_untyped_maps_total"`
 	AppPortsAssertions      map[string]int            `json:"app_ports_assertions"`
 	AppPortsAssertionsTotal int                       `json:"app_ports_assertions_total"`
 	ForbiddenImports        map[string]map[string]int `json:"forbidden_imports"`
@@ -329,6 +332,36 @@ func countDirectSQLCalls(file *ast.File) int {
 	return count
 }
 
+// isUntypedMapValue reports whether a map value expression is "any" or an
+// empty interface (interface{}), the two spellings of an untyped value.
+func isUntypedMapValue(value ast.Expr) bool {
+	if ident, ok := value.(*ast.Ident); ok && ident.Name == "any" {
+		return true
+	}
+	if iface, ok := value.(*ast.InterfaceType); ok && (iface.Methods == nil || len(iface.Methods.List) == 0) {
+		return true
+	}
+	return false
+}
+
+// countUntypedMaps counts map[string]any and map[string]interface{}
+// occurrences: every *ast.MapType with a "string" key and an untyped value.
+// Typed maps such as map[string]int64, comments and string literals are
+// never counted; slices of maps, composite literals, function signatures
+// and struct fields all go through *ast.MapType and are counted.
+func countUntypedMaps(file *ast.File) int {
+	count := 0
+	ast.Inspect(file, func(node ast.Node) bool {
+		if mapType, ok := node.(*ast.MapType); ok {
+			if key, ok := mapType.Key.(*ast.Ident); ok && key.Name == "string" && isUntypedMapValue(mapType.Value) {
+				count++
+			}
+		}
+		return true
+	})
+	return count
+}
+
 func checkRatchetCount(relative string, current, allowed int, known bool, newLabel, label string) []string {
 	switch {
 	case !known && current > 0:
@@ -351,6 +384,7 @@ func checkArchitecture(root string, base baseline) []string {
 		legacy[name] = true
 	}
 	httpapiTotal := 0
+	httpapiUntypedMapsTotal := 0
 	appTotal := 0
 	for _, relative := range sortedFileNames(files) {
 		src, fileSet, file, err := readAndParse(files[relative])
@@ -417,6 +451,11 @@ func checkArchitecture(root string, base baseline) []string {
 			allowed, known := base.HTTPAPISQLCalls[relative]
 			failures = append(failures, checkRatchetCount(relative, current, allowed, known,
 				"new httpapi file", "direct SQL/Tx calls")...)
+			untypedMaps := countUntypedMaps(file)
+			httpapiUntypedMapsTotal += untypedMaps
+			mapAllowed, mapKnown := base.HTTPAPIUntypedMaps[relative]
+			failures = append(failures, checkRatchetCount(relative, untypedMaps, mapAllowed, mapKnown,
+				"new httpapi file", "untyped map[string]any")...)
 		}
 	}
 	if appTotal > base.AppPortsAssertionsTotal {
@@ -427,8 +466,79 @@ func checkArchitecture(root string, base baseline) []string {
 		failures = append(failures, fmt.Sprintf(
 			"httpapi direct SQL/Tx calls: %d exceeds baseline total %d", httpapiTotal, base.HTTPAPISQLTotal))
 	}
+	if httpapiUntypedMapsTotal > base.HTTPAPIUntypedMapsTotal {
+		failures = append(failures, fmt.Sprintf(
+			"httpapi untyped map[string]any: %d exceeds baseline total %d",
+			httpapiUntypedMapsTotal, base.HTTPAPIUntypedMapsTotal))
+	}
 	sort.Strings(failures)
 	return failures
+}
+
+func TestCountUntypedMaps(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		src  string
+		want int
+	}{
+		{"any alias", "package p\n\nvar a map[string]any\n", 1},
+		{"empty interface", "package p\n\nvar a map[string]interface{}\n", 1},
+		{"slice of maps", "package p\n\nvar a []map[string]any\n", 1},
+		{"composite literal", "package p\n\nvar a = map[string]any{\"k\": 1}\n", 1},
+		{"function signature", "package p\n\nfunc f(a map[string]any) {}\n", 1},
+		{"struct field", "package p\n\ntype T struct{ A map[string]any }\n", 1},
+		{"nested", "package p\n\nvar a = map[string]map[string]any{}\n", 1},
+		{"multiple", "package p\n\nfunc f(a map[string]any, b map[string]interface{}) map[string]any { return a }\n", 3},
+		{"typed int64", "package p\n\nvar a map[string]int64\n", 0},
+		{"typed struct", "package p\n\ntype T struct{}\n\nvar a map[string]T\n", 0},
+		{"non string key", "package p\n\nvar a map[int]any\n", 0},
+		{"non empty interface", "package p\n\ntype I interface{ M() }\n\nvar a map[string]I\n", 0},
+		{"comment only", "package p\n\n// var a map[string]any\n", 0},
+		{"string literal only", "package p\n\nvar a = \"map[string]any\"\n", 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			if got := countUntypedMaps(parseSnippet(t, test.src)); got != test.want {
+				t.Fatalf("countUntypedMaps() = %d, want %d", got, test.want)
+			}
+		})
+	}
+}
+
+func TestUntypedMapsRatchet(t *testing.T) {
+	t.Parallel()
+	const src = "package p\n\nvar a map[string]any\n"
+	const typed = "package p\n\nvar a map[string]int64\n"
+	relative := "server/internal/adapters/httpapi/handler.go"
+
+	failureCases := []struct {
+		name     string
+		base     baseline
+		src      string
+		wantFail bool
+	}{
+		{"decrease passes", baseline{HTTPAPIUntypedMaps: map[string]int{relative: 5}}, src, false},
+		{"increase fails", baseline{HTTPAPIUntypedMaps: map[string]int{relative: 0}}, src, true},
+		{"new file with one map fails", baseline{}, src, true},
+		{"new file at zero passes", baseline{}, typed, false},
+	}
+	for _, test := range failureCases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			current := countUntypedMaps(parseSnippet(t, test.src))
+			allowed, known := test.base.HTTPAPIUntypedMaps[relative]
+			failures := checkRatchetCount(relative, current, allowed, known,
+				"new httpapi file", "untyped map[string]any")
+			if test.wantFail && len(failures) == 0 {
+				t.Fatalf("checkRatchetCount() passed, want failure")
+			}
+			if !test.wantFail && len(failures) > 0 {
+				t.Fatalf("checkRatchetCount() = %v, want pass", failures)
+			}
+		})
+	}
 }
 
 func TestArchitectureGate(t *testing.T) {
