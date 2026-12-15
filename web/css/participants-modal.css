@@ -289,6 +289,17 @@ button.fp-chip-b { cursor: pointer; }
 .fp-arb-cp.fallback b { color: var(--faint); font-weight: 500; }
 @media (max-width: 720px) { .fp-arb-roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
+/* Manual tool / model override: folded behind its summary while the arbitration levels
+   lead the spawn flow; without levels (`.no-levels`) the summary goes away and the
+   section stands open like before. */
+.fp-manual-override { border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; }
+.fp-manual-override > summary { cursor: pointer; padding: 8px 0; font-family: var(--mono);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+.fp-manual-override > summary .fp-manual-val { color: var(--text); text-transform: none;
+  letter-spacing: 0; margin-left: 6px; }
+.fp-manual-override.no-levels { border: none; padding: 0; }
+.fp-manual-override.no-levels > summary { display: none; }
+
 /* Model band + effort pills side by side */
 .fp-model-strip { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }

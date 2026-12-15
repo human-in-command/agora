@@ -385,11 +385,12 @@ export function participantsWindow(opts) {
 
   const panelSessions = h('div', { class: 'fp-porte-corp' }, ctx.cardsQ, ctx.zoneSessions);
   const panelPeople = h('div', { class: 'fp-porte-corp' }, ctx.peopleZone);
-  const launchPanel = h('div', { class: 'fp-porte-corp fp-launch-stream' },
-    barPlace,
-    projectsBlock,
-    ctx.nav,
-    ctx.arbitrationBlock,
+  // Manual tool + model choice: folded behind its summary when arbitration levels lead the
+  // flow (createLaunch opens/closes it as the view arrives); the summary carries the active
+  // choice. Without levels, the `.no-levels` class hides the summary and it stands open.
+  const manualValue = h('span', { class: 'fp-manual-val' });
+  const manualOverride = h('details', { class: 'fp-manual-override', open: true },
+    h('summary', null, h('span', { class: 'fp-manual-lbl', text: tp('cp.manual_override') }), manualValue),
     h('div', { class: 'fp-field-block' },
       h('div', { class: 'fp-field-head' }, h('b', { text: tp('cp.tool_to_launch') })),
       ctx.toolsGrid),
@@ -398,7 +399,15 @@ export function participantsWindow(opts) {
         h('span', { class: 'fp-mini-lbl', text: tp('cp.model') }),
         ctx.bModelSel.el),
       ctx.zoneEffortPills,
-      ctx.modelDescEl),
+      ctx.modelDescEl));
+  ctx.manualValue = manualValue;
+  ctx.manualOverride = manualOverride;
+  const launchPanel = h('div', { class: 'fp-porte-corp fp-launch-stream' },
+    barPlace,
+    projectsBlock,
+    ctx.nav,
+    ctx.arbitrationBlock,
+    manualOverride,
     h('div', { class: 'fp-input-grid' },
       h('div', { class: 'fp-field-block' },
         h('div', { class: 'fp-field-head' },
