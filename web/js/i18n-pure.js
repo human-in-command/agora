@@ -98,6 +98,7 @@ export const DICT = {
     'nav.postes': 'Machines',
     'nav.plus': 'Plus',
     'nav.plus_aria': "Plus d'écrans",
+    'nav.menu': 'Menu',
     'nav.options': 'Options',
     'nav.options_title': "Plus d'options",
 
@@ -4939,6 +4940,7 @@ export const DICT = {
     'nav.postes': 'Machines',
     'nav.plus': 'More',
     'nav.plus_aria': 'More views',
+    'nav.menu': 'Menu',
     'nav.options': 'Options',
     'nav.options_title': 'More options',
 

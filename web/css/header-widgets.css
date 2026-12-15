@@ -180,3 +180,23 @@
 @media (pointer: coarse) {
   .lock-login { font-size: 16px; }
 }
+
+/* Phone bottom bar (#714): the header ⋯ menu also opens from a "Menu" tab in
+   the bar fixed under the thumb (≤640px, the bar's breakpoint in odea.css).
+   Desktop and the header button are untouched: the tab is display:none above
+   640px, and #menu-pop only takes the bottom-sheet position when opened from
+   the bar (.from-bottom, js/app-chrome.js) — same tokens, same panel. */
+.top .nav .tab-menu-bottom { display: none; }
+@media (max-width: 640px) {
+  .top .nav .tab-menu-bottom { display: flex; --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 6h16M4 12h16M4 18h16'/%3E%3C/svg%3E"); }
+  .top .nav .tab-menu-bottom[aria-expanded="true"]:not(.on) { color: var(--text); background: var(--panel-2); }
+  /* Above the bar (bottom: 78px like .more-pop), inside the safe area. */
+  #menu-pop.from-bottom { position: fixed; z-index: 32; top: auto; left: 8px; right: 8px;
+    bottom: calc(78px + env(safe-area-inset-bottom)); width: auto; max-width: none;
+    max-height: calc(100dvh - 160px); }
+  #app:has(main :is(input, textarea, select):focus) #menu-pop.from-bottom { display: none; }
+}
+/* Six tabs in the bar: the narrowest phones keep the labels readable. */
+@media (max-width: 380px) {
+  .top .nav .tab { font-size: 11px; }
+}
