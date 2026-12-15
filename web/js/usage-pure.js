@@ -682,13 +682,16 @@ export const CACHE_REWRITE_MIN_RATIO = 2;
 export const CACHE_REWRITE_FALLBACK_MIN_TOKENS = 400_000;
 /** Fallback minimum `cache_write / total` share when `context_used` is absent. */
 export const CACHE_REWRITE_FALLBACK_MIN_SHARE = 0.2;
+/** Absolute cache-write floor: 1 M written is heavy whatever a diluted share says. */
+export const CACHE_REWRITE_ABSOLUTE_MIN_TOKENS = 1_000_000;
 
 /**
  * Detects sessions with heavy cache rewrites (e.g. repeated 1-hour cache expirations).
- * Uses `cache_write / context_used` when `context_used` is positive, guarded by a minimum
- * token floor (`>= 100k`) and multiple (`>= 2x`). Falls back to a volume + share guard
- * (`>= 400k` and `>= 20%` of tokens) when `context_used` is absent. Returns null when the
- * session is not flagged.
+ * Ratio mode divides `cache_write / context_used` (floor `>= 100k`, multiple `>= 2x`) only
+ * when the context counter measures a window: a cumulative `context_nature` is a lifetime
+ * total, never a divisor. Otherwise the fallback guard flags `>= 400k` written and `>= 20%`
+ * of tokens — or `>= 1 M` written outright, which catches cumulative sessions whose reads
+ * dilute the share below the guard. Returns null when the session is not flagged.
  */
 export function cacheRewriteSignal(row) {
   if (!row) return null;
@@ -697,27 +700,16 @@ export function cacheRewriteSignal(row) {
   const total = cachedShares(row).brut;
   const share = total > 0 ? cacheWrite / total : null;
   const contextUsed = Number(row.context_used);
-  if (Number.isFinite(contextUsed) && contextUsed > 0) {
+  const isCumulative = String(row.context_nature || '').toLowerCase() === 'cumulative';
+  const hasFillContext = !isCumulative && Number.isFinite(contextUsed) && contextUsed > 0;
+  if (hasFillContext) {
     const ratio = cacheWrite / contextUsed;
     if (ratio < CACHE_REWRITE_MIN_RATIO) return null;
-    return {
-      flagged: true,
-      mode: 'ratio',
-      cacheWrite,
-      contextUsed,
-      ratio,
-      share,
-    };
+    return { flagged: true, mode: 'ratio', cacheWrite, contextUsed, ratio, share };
   }
-  if (cacheWrite >= CACHE_REWRITE_FALLBACK_MIN_TOKENS && share != null && share >= CACHE_REWRITE_FALLBACK_MIN_SHARE) {
-    return {
-      flagged: true,
-      mode: 'fallback',
-      cacheWrite,
-      contextUsed: null,
-      ratio: null,
-      share,
-    };
+  if (cacheWrite >= CACHE_REWRITE_ABSOLUTE_MIN_TOKENS
+    || (cacheWrite >= CACHE_REWRITE_FALLBACK_MIN_TOKENS && share != null && share >= CACHE_REWRITE_FALLBACK_MIN_SHARE)) {
+    return { flagged: true, mode: 'fallback', cacheWrite, contextUsed: null, ratio: null, share };
   }
   return null;
 }
