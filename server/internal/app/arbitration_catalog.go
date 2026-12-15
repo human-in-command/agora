@@ -145,7 +145,23 @@ func resolveArbitrableModelsWithOverrides(installations []domain.Installation, o
 	return resolveArbitrableModelsForAccounts(installations, nil, overrides)
 }
 
+// resolveArbitrableModelsForAccounts resolves the models automatic selection
+// may take from the known installations: installations of suspended providers
+// are left out, and when every known installation is suspended there is no
+// candidate at all. With no known installation the grid alone is offered, as
+// before (#732).
 func resolveArbitrableModelsForAccounts(installations []domain.Installation, accounts []domain.ToolAccount, overrides []domain.UserLevelOverride) []domain.AvailableModel {
+	if domain.AllKnownInstallationsSuspended(installations, accounts) {
+		return nil
+	}
+	usable := domain.WithoutSuspendedInstallations(installations, accounts)
+	return resolveDeclaredModelsForAccounts(usable, accounts, overrides)
+}
+
+// resolveDeclaredModelsForAccounts resolves the declared models of the given
+// installations without applying any suspension: the levels panel lists what
+// a suspended subscription gives too, so it reads installations through this.
+func resolveDeclaredModelsForAccounts(installations []domain.Installation, accounts []domain.ToolAccount, overrides []domain.UserLevelOverride) []domain.AvailableModel {
 	idx := indexDeclaredModels(installations, accounts)
 	localProvs := localAccountProviders(accounts)
 	catalog := domain.ApplyUserLevelOverrides(domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts), overrides, true)

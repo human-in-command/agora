@@ -3539,7 +3539,9 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	}
 	b.arb.LocalUnavailable = domain.LocalUnavailableOf(installations, accounts, activeByAccount)
 	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts)
-	installations = domain.WithoutSuspendedInstallations(installations, accounts)
+	// The known installations go in unfiltered: filtering suspended ones here
+	// first would leave an empty list that no longer says whether any
+	// installation was known at all (#732).
 	b.models = resolveArbitrableModelsForAccounts(installations, accounts, b.overrides)
 	return b, nil
 }
