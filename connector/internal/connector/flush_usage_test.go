@@ -26,7 +26,7 @@ func TestFlushTarget(t *testing.T) {
 	for _, c := range cases {
 		key, sid, ok := flushTarget(c.params)
 		if ok != c.wantOK || key != c.wantKey || sid != c.wantSID {
-			t.Errorf("%s: (%q, %v, %v), attendu (%q, %v, %v)", c.name, key, sid, ok, c.wantKey, c.wantSID, c.wantOK)
+			t.Errorf("%s: (%q, %v, %v), want (%q, %v, %v)", c.name, key, sid, ok, c.wantKey, c.wantSID, c.wantOK)
 		}
 	}
 }
@@ -55,7 +55,7 @@ func TestSessionIDOfKey(t *testing.T) {
 	for _, c := range cases {
 		got, ok := sessionIDOfKey(c.sessions, c.key)
 		if ok != c.wantOK || got != c.want {
-			t.Errorf("%s: (%d, %v), attendu (%d, %v)", c.name, got, ok, c.want, c.wantOK)
+			t.Errorf("%s: (%d, %v), want (%d, %v)", c.name, got, ok, c.want, c.wantOK)
 		}
 	}
 }
@@ -66,7 +66,7 @@ func TestServedSessions(t *testing.T) {
 	r := pyjson.O("sessions", []any{pyjson.O("session_id", 1), pyjson.O("session_key", "x"), 3, "noise"})
 	got := servedSessions(r)
 	if len(got) != 1 {
-		t.Fatalf("%d sessions kept, attendu 1", len(got))
+		t.Fatalf("%d sessions kept, want 1", len(got))
 	}
 	if n, ok := pyjson.Int(got[0].Get("session_id")); !ok || n != 1 {
 		t.Errorf("kept session: (%d, %v)", n, ok)
