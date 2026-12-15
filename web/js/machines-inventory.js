@@ -206,12 +206,17 @@ export function groupInv(title, lines) {
   return lines.length ? h('div', { class: 'inv-group' }, title ? h('div', { class: 'inv-title', text: title }) : null, lines) : null;
 }
 
-/** The accounts of a machine as inventory lines. */
+/**
+ * The accounts of a machine as inventory lines.
+ * Tool accounts are auto-confirmed on first declaration, so they never offer a no-op
+ * "Confirm" action: active accounts expose only Exclude, and excluded ones expose Restore.
+ */
 export function accountsLines(p, accounts) {
   return accounts.map((c) => {
     const view = (c.machines || []).find((x) => x.machine === p.machine) || {};
-    return lineInv(p, summaryAccount(c), view.state || 'detected', { kind: 'tool_account', tool_account_id: c.id },
-      view.state === 'excluded' ? tp('machines.account_excluded_tip') : null);
+    const state = view.state === 'excluded' || view.state === 'absent' ? view.state : 'confirmed';
+    return lineInv(p, summaryAccount(c), state, { kind: 'tool_account', tool_account_id: c.id },
+      state === 'excluded' ? tp('machines.account_excluded_tip') : null);
   });
 }
 
