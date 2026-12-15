@@ -27,7 +27,7 @@ import {
   groupByScope,
   levelTier,
   quotaPercent,
-  scopeLabel,
+  mainScope, scopeLabel,
   shownWindows,
 } from './plan-metering-core-pure.js';
 import {
@@ -551,8 +551,8 @@ export function buildUsageProviderRibbon(quotas, allRows, nowMs = Date.now(), pr
       ? ribbonDisplayName(cs[0], accounts)
       : (providerLabelFn ? providerLabelFn(provider) : provider);
     const live = accountLiveUsage(cs, nowMs);
-    const sw = /** @type {{qs: QuotaWindow[], primaryScope?: string|null}} */ (cs.length ? shownWindows(cs, nowMs) : { qs: [], primaryScope: null });
-    const part = sw.qs.length ? partitionProviderQuotas(groupByScope(sw.qs), sw.primaryScope) : null;
+    // The explicit primary_scope lives on the accounts: shownWindows never returns it, so it is resolved here.
+    const part = cs.length ? partitionProviderQuotas(groupByScope(shownWindows(cs, nowMs).qs), mainScope(cs)) : null;
     const primary = part && part.longWindow ? part.longWindow : null;
     const stale = primary ? (!primary.measured_at || nowMs - Date.parse(primary.measured_at) > STALE_S * 1000) : false;
     const pct = primary && primary.unit !== 'amount' ? quotaPercent(primary) : null;
