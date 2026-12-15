@@ -205,7 +205,7 @@ func TestWarmHibernateWakeKeepsSetupAndFallsBackPG17(t *testing.T) {
 	var otherSessID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id)
-		VALUES ($1, 'hw004b', 'sk-hw004b', 'claude-code', 'push', $2, $2, '/work/example-repo', $3, $4)
+		VALUES ($1, 'hw04b', 'sk-hw04b', 'claude-code', 'push', $2, $2, '/work/example-repo', $3, $4)
 		RETURNING id
 	`, claudeAgentID, baseNow.Add(-30*time.Minute), claudeInstID, claudeAccID).Scan(&otherSessID); err != nil {
 		t.Fatalf("seed live session: %v", err)
