@@ -14,9 +14,9 @@ Sept thèmes inclus, changés en un clic : **Éditorial** (le défaut), **Sidér
 
 Les jetons de la scène 3D (`--scene-*`) suivent exactement la même structure dans la section « Vue d'ensemble » d'`odea.css`.
 
-## Les ~25 variables essentielles d'une palette sombre
+## Les variables essentielles d'une palette sombre
 
-Un bloc `:root[data-theme="sombre"][data-palette="<id>"]` hérite des jetons de `:root` (`--live`, `--warn`, `--bad`, polices, palet des dépôts…) et n'a besoin que des ~25 variables ci-dessous :
+Un bloc `:root[data-theme="sombre"][data-palette="<id>"]` hérite des jetons de `:root` (`--live`, `--warn`, `--bad`, polices, palet des dépôts…) et n'a besoin que des variables ci-dessous :
 
 ```css
 :root[data-theme="sombre"][data-palette="mon-theme"] {

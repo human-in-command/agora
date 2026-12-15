@@ -14,9 +14,9 @@ Seven themes are built in, switched in one click: **Editorial** (the default), *
 
 The 3D scene tokens (`--scene-*`) follow exactly the same structure in the overview section of `odea.css`.
 
-## The ~25 essential variables of a dark palette
+## The essential variables of a dark palette
 
-A `:root[data-theme="sombre"][data-palette="<id>"]` block inherits the `:root` tokens (`--live`, `--warn`, `--bad`, fonts, repository colours…) and only needs the ~25 variables below:
+A `:root[data-theme="sombre"][data-palette="<id>"]` block inherits the `:root` tokens (`--live`, `--warn`, `--bad`, fonts, repository colours…) and needs only the variables below:
 
 ```css
 :root[data-theme="sombre"][data-palette="my-theme"] {
