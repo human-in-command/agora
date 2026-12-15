@@ -115,3 +115,14 @@ func servedSessions(r any) []*pyjson.Object {
 	}
 	return out
 }
+
+// terminateAfterFlush stops a spawned session's process once its final usage
+// has been said (#675): after Terminate the conversation is ended and the
+// periodic round will not say the last turn's tokens.
+func (c *Connector) terminateAfterFlush(name string, t contract.Terminates, p, oc *pyjson.Object) (string, error) {
+	if key, sid, ok := flushTarget(p); ok {
+		c.FlushSessionUsage(name, key, sid)
+	}
+	return t.Terminate(map[string]any{"job": p.Get("job"), "binaire": oc.Get("binaire"),
+		"session_key": p.Get("session_key"), "sans_session": p.Get("without_session")})
+}
