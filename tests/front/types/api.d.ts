@@ -6,6 +6,16 @@
  * contract changes, these types change in the same commit.
  */
 
+declare global {
+  // Minimal WHATWG/Node.js URLSearchParams surface used by pure query builders — declared
+  // here so tsconfig stays ES2022-only and `document`/`window` never type-check in web/.
+  class URLSearchParams {
+    constructor(init?: Record<string, string> | string);
+    set(name: string, value: string): void;
+    toString(): string;
+  }
+}
+
 /** How an account is billed, as reported by the server for accounts and sessions. */
 export type BillingTier = 'free' | 'paid' | 'local';
 
@@ -55,6 +65,7 @@ export interface QuotaAccount {
   billing_tier: BillingTier;
   primary_scope: string | null;
   suspended?: boolean;
+  manual_only?: boolean;
   quota_readable: QuotaReadable | null;
   machines: QuotaMachine[];
   quotas: QuotaWindow[];
@@ -122,4 +133,33 @@ export interface UIUsageSessionRow {
   open: boolean;
   started_at: string;
   ended_at: string | null;
+  /** Share of the account's observed quota delta attributed to this session, when measured. */
+  quota_share_pct?: number | null;
+  /** Chronological token buckets `[barIndex, input, output, cacheRead, cacheWrite]`. */
+  bars?: Array<[number, number, number, number, number]>;
+}
+
+/** One per-provider quota delta of the /ui/usage payload (`quota_deltas`). */
+export interface QuotaDelta {
+  account_id: number;
+  provider: string;
+  scope?: string;
+  window: string;
+  delta_pct: number;
+  uncertainty_pct: number;
+  weighted_total?: number;
+}
+
+/** Top-level payload of GET /api/v3/ui/usage (timeline fields for the streamchart). */
+export interface UsagePayload {
+  sessions: UIUsageSessionRow[];
+  quota_deltas: Record<string, QuotaDelta>;
+  now: string;
+  window: string;
+  since: string;
+  until: string;
+  custom_range: boolean;
+  step_s: number;
+  bar_count: number;
+  measured_since: string | null;
 }

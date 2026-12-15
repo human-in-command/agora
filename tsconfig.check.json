@@ -16,6 +16,8 @@
     "tests/front/types/api.d.ts",
     "web/js/filter-bar-pure.js",
     "web/js/quota-forecast-pure.js",
-    "web/js/plan-metering-core-pure.js"
+    "web/js/plan-metering-core-pure.js",
+    "web/js/sessions-usage-pure.js",
+    "web/js/usage-investigation-pure.js"
   ]
 }
