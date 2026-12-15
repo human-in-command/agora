@@ -12,6 +12,43 @@
  * Pure logic (neither DOM nor network): unit tests in tests/front/tool-sheet.test.mjs.
  */
 
+// @ts-check
+
+/**
+ * One capability declaration, as a connector reports it.
+ * @typedef {import('../../tests/front/types/api.js').CapabilityDeclaration} CapabilityDeclaration
+ */
+
+/**
+ * One machine of the Machines payload: its sessions and tool installations carry the
+ * capability declarations the sheet reads.
+ * @typedef {object} SheetMachine
+ * @property {string} [machine]
+ * @property {Array.<{capabilities?: Record.<string, CapabilityDeclaration>}>} [sessions]
+ * @property {Array.<{tool?: string, state?: string, capabilities?: Record.<string, CapabilityDeclaration>}>} [installations]
+ */
+
+/**
+ * One ability of the sheet: its subject and the capabilities it reads.
+ * @typedef {object} Ability
+ * @property {string} id
+ * @property {string} subject
+ * @property {string[]} caps
+ * @property {string|null} name
+ */
+
+/**
+ * What a tool can do on one ability.
+ * @typedef {object} KnowHowRow
+ * @property {string} id
+ * @property {string} subject
+ * @property {string|null} name
+ * @property {string} answer
+ * @property {string[]} except
+ * @property {Array.<{machine: string, reason: string|null}>} unavailable
+ * @property {Array.<{machine: string, reason: string|null}>} notApplicable
+ */
+
 import { sessionTool } from './machines-board-pure.js';
 
 // -- the addresses
@@ -19,11 +56,16 @@ import { sessionTool } from './machines-board-pure.js';
 
 export const TOOLS_PATH = '/machines/tools';
 /** The sheet of a tool. */
+/** @param {string} tool @returns {string} */
 export const toolPath = (tool) => `${TOOLS_PATH}/${encodeURIComponent(tool)}`;
 
 /**
  * What the address asks of the Machines screen: `{tool}`, the sheet of a tool; `{compare:
  * true}`, all of them side by side; null, the list. `segments`: those after `machines`.
+ */
+/**
+ * @param {string[]|null|undefined} segments
+ * @returns {{tool: string}|{compare: boolean}|null}
  */
 export function toolsTarget(segments) {
   const [head, tool] = segments || [];
@@ -39,6 +81,7 @@ export function toolsTarget(segments) {
 export const SUBJECTS = ['launch', 'talk', 'follow', 'plan', 'more'];
 
 /** The abilities that have words: their subject, and the capabilities each one reads. */
+/** @type {Array.<[string, string, string[]]>} */
 export const KNOW_HOW = [
   ['launch', 'launch', ['agora/host.session.spawn']],
   ['close', 'launch', ['agora/session.terminate']],
@@ -72,6 +115,7 @@ const subjectOf = (id) => {
 };
 
 /** A readable name for an ability without words ("agora/session.terminal.open": "Session terminal open"). */
+/** @param {string} id @returns {string} */
 export function plainName(id) {
   const words = String(id).split('/').pop().split(/[._-]+/).filter(Boolean).join(' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
@@ -86,6 +130,10 @@ const STATUS_RANK = { yes: 4, unsupported: 3, unavailable: 2, not_applicable: 1,
  * Classifies one capability declaration into `{ status, reason }`.
  * Prefers structured `kind` (`yes`, `unsupported`, `unavailable`, `not_applicable`);
  * falls back cleanly to legacy `state`/`reason` only when `kind` is absent.
+ */
+/**
+ * @param {CapabilityDeclaration|null|undefined} entry
+ * @returns {{status: string, reason: string|null}}
  */
 export function classifyCapability(entry) {
   if (!entry || typeof entry !== 'object') return { status: 'unseen', reason: null };
@@ -135,6 +183,7 @@ function anyCapabilityYes(machines, capIds) {
  * declare it yes), then any extra capabilities declared by machines (excluding machine-level
  * and subscription-level capabilities). `{id, subject, caps, name}`.
  */
+/** @param {SheetMachine[]|null} machines @returns {Ability[]} */
 export function abilities(machines) {
   const allKnown = KNOW_HOW.map(([id, subject, caps]) => ({ id, subject, caps, name: null }));
   const knownCaps = new Set([...allKnown.flatMap((a) => a.caps), ...OUT_OF_TOOL_SCOPE]);
@@ -156,6 +205,12 @@ export function abilities(machines) {
  * - `except`: machines disagreeing between `yes` and `unsupported`
  * - `unavailable`: `Array<{ machine, reason }>` for local/transient preconditions
  * - `notApplicable`: `Array<{ machine, reason }>` when execution mode makes the ability N/A
+ */
+/**
+ * @param {string} tool
+ * @param {SheetMachine[]|null} machines
+ * @param {Ability[]} [list]
+ * @returns {KnowHowRow[]}
  */
 export function knowHow(tool, machines, list = abilities(machines)) {
   const heard = (machines || []).map((p) => {
@@ -203,6 +258,10 @@ const FEW = 4;
  * `not_applicable` and `unavailable` are never counted as lacks (`unsupported`/`no`),
  * and `total` counts applicable abilities (`know.length - notApplicable`).
  */
+/**
+ * @param {KnowHowRow[]|null} know
+ * @returns {{kind: string, yes: number, no: number, unsupported: number, unavailable: number, notApplicable: number, unseen: number, total: number}}
+ */
 export function verdict(know) {
   const n = (a) => (know || []).filter((k) => k.answer === a).length;
   const yes = n('yes');
@@ -216,12 +275,18 @@ export function verdict(know) {
 }
 
 /** The abilities with that answer, by subject: `[{subject, items}]`, no empty subject. */
+/**
+ * @param {KnowHowRow[]|null} know
+ * @param {string|null} [answer]
+ * @returns {Array.<{subject: string, items: KnowHowRow[]}>}
+ */
 export function bySubject(know, answer = null) {
   return SUBJECTS.map((subject) => ({ subject, items: (know || []).filter((k) => k.subject === subject && (!answer || k.answer === answer)) }))
     .filter((g) => g.items.length);
 }
 
 /** A version without its build ("2026.12.10-878bda3" gives "2026.12.10"). */
+/** @param {string|null|undefined} v @returns {string} */
 export const shortVersion = (v) => String(v || '').replace(/-[0-9a-f]{6,}$/, '');
 
 // -- the comparison
@@ -234,8 +299,14 @@ export const shortVersion = (v) => String(v || '').replace(/-[0-9a-f]{6,}$/, '')
  * - `differs`: one tool supports it (`yes`) and another truly lacks it (`unsupported`)
  * - `hasMissing`: at least one tool truly lacks it (`unsupported`)
  */
+/**
+ * @param {string[]|null} tools
+ * @param {SheetMachine[]|null} machines
+ * @returns {Array.<{id: string, subject: string, name: string|null, answers: Map.<string, string>, details: Map.<string, object>, differs: boolean, hasMissing: boolean}>}
+ */
 export function compareRows(tools, machines) {
   const list = abilities(machines);
+  /** @type {Array.<[string, KnowHowRow[]]>} */
   const all = (tools || []).map((t) => [t, knowHow(t, machines, list)]);
   return list.map(({ id, subject, name }, i) => {
     const answers = new Map(all.map(([t, know]) => [t, know[i].answer]));

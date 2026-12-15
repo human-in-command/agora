@@ -10,7 +10,9 @@
     "noImplicitAny": false,
     "strictNullChecks": false,
     "skipLibCheck": true,
-    "lib": ["ES2022"]
+    "lib": [
+      "ES2022"
+    ]
   },
   "files": [
     "tests/front/types/api.d.ts",
@@ -22,6 +24,10 @@
     "web/js/usage-billing-pure.js",
     "web/js/warm-hibernate-pure.js",
     "web/js/admin-conduct-pure.js",
-    "web/js/admin-commands-pure.js"
+    "web/js/admin-commands-pure.js",
+    "web/js/machines-list-pure.js",
+    "web/js/machines-pending-pure.js",
+    "web/js/tool-capabilities-pure.js",
+    "web/js/tool-sheet-pure.js"
   ]
 }
