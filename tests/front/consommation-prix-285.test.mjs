@@ -75,18 +75,39 @@ test('GLM tariffs: glm-5.4 and glm-5.3-flash resolve directly, case-insensitivel
   assert.ok(Math.abs(costFlash - (0.30 + 0.50 + 0.30)) < 1e-9);
 });
 
-test('free variants are never forced to 0: priced models keep their saved API value, unknown stay unpriced', () => {
-  assert.deepEqual(P.priceOf('gemini-2.5-flash:free'), API_PRICES['gemini-2.5-flash']);
-  assert.deepEqual(P.priceOf('openrouter/google/gemini-2.5-flash:free'), API_PRICES['gemini-2.5-flash']);
-  assert.deepEqual(P.priceOf('glm-5.3-flash:free'), API_PRICES['glm-5.3-flash']);
-  const saved = P.apiPrice({ model: 'openrouter/google/gemini-2.5-flash:free', input: M, output: M });
-  assert.ok(saved > 0);
-  assert.ok(Math.abs(saved - (0.30 + 2.50)) < 1e-9);
-
+test('no suffix parsing: `:free` identifiers stay unmatched, free/local tiers skip the badge', () => {
+  // Zero `:free`/`-free` parsing: the suffix is part of the identifier and never stripped.
+  assert.equal(P.priceOf('gemini-2.5-flash:free'), null);
+  assert.equal(P.priceOf('openrouter/google/gemini-2.5-flash:free'), null);
+  assert.equal(P.priceOf('glm-5.3-flash:free'), null);
+  assert.equal(P.apiPrice({ model: 'openrouter/google/gemini-2.5-flash:free', input: M, output: M }), null);
   assert.equal(P.priceOf('openrouter/google/gemma-4-31b-it:free'), null);
-  assert.equal(P.apiPrice({ model: 'openrouter/google/gemma-4-31b-it:free', input: M }), null);
   assert.equal(P.priceOf('openrouter/free'), null);
   assert.equal(P.apiPrice({ model: 'openrouter/free', input: M }), null);
+
+  // Structurally free or local sessions never feed `sansPrix` nor flip `partial`.
+  const freeTier = P.priceSummary([
+    { model: 'glm-5.4', input: M },
+    { model: 'openrouter/free', input: 3 * M, billing_tier: 'free' },
+  ]);
+  assert.equal(freeTier.pricedShare, 1);
+  assert.equal(freeTier.partial, false);
+  assert.deepEqual(freeTier.sansPrix, { jetons: 0, modeles: [] });
+
+  const localTier = P.priceSummary([
+    { model: 'glm-5.4', input: M },
+    { model: 'local/ollama', input: 2 * M, billing_tier: 'local' },
+  ]);
+  assert.equal(localTier.partial, false);
+  assert.deepEqual(localTier.sansPrix, { jetons: 0, modeles: [] });
+
+  // A genuinely unpriced paid model still flips the partial badge.
+  const paidUnknown = P.priceSummary([
+    { model: 'glm-5.4', input: M },
+    { model: 'unknown-model', input: M },
+  ]);
+  assert.equal(paidUnknown.partial, true);
+  assert.equal(paidUnknown.sansPrix.jetons, M);
 });
 
 test('priced share and partial badge in FR and EN', () => {

@@ -1,7 +1,7 @@
 // Unit and regression tests for the /usage investigation mode redesign (#657):
 // - Extended presets (24h/7d/30d/90d/quota/all) + custom [from, to] queries
 // - Explicit metric modes (quota, active, sessions, requests, raw) & metric-aware bars
-// - Structured anomaly detection (0 msg, ctx >= 400k, cache rewrite) with zero prose regex
+// - Structured anomaly detection (0 msg, high context, cache rewrite) with zero prose regex
 // - Filtered 5-card KPIs, tier comparison & unit-cost insight, 3-segment breakdown bars
 // - Compact top provider ribbon with Google primary-pool isolation & live unmetered free usage
 // - Guardrails: line caps, sw.js & index.html parity, acyclic graph, zero innerHTML,
@@ -13,7 +13,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  HIGH_CONTEXT_RATIO,
   HIGH_CONTEXT_THRESHOLD,
+  isHighContextSession,
   TIER_SLOTS,
   USAGE_METRICS,
   USAGE_PRESETS,
@@ -105,6 +107,23 @@ test('sessionAnomalies and sessionStatusTags detect 0 msg, high context, and cac
   // A cumulative counter is a token total, never a context peak.
   const cumulative = { ...healthy, context_used: 1_000_000, context_nature: 'cumulative' };
   assert.equal(sessionAnomalies(cumulative).some((a) => a.kind === 'high_ctx'), false);
+});
+
+test('isHighContextSession scales with the context window, with an absolute fallback', () => {
+  assert.equal(HIGH_CONTEXT_RATIO, 0.75);
+  assert.equal(HIGH_CONTEXT_THRESHOLD, 300_000);
+  // Known 1M window: 400k is normal, 750k fires.
+  assert.equal(isHighContextSession({ context_used: 400_000, context_max: 1_000_000 }), false);
+  assert.equal(isHighContextSession({ context_used: 750_000, context_max: 1_000_000 }), true);
+  // Known 200k window: 150k fires.
+  assert.equal(isHighContextSession({ context_used: 150_000, context_max: 200_000 }), true);
+  assert.equal(isHighContextSession({ context_used: 100_000, context_max: 200_000 }), false);
+  // No window: absolute fallback at >= 300k.
+  assert.equal(isHighContextSession({ context_used: 299_999 }), false);
+  assert.equal(isHighContextSession({ context_used: 300_000 }), true);
+  // Cumulative nature and missing session never fire.
+  assert.equal(isHighContextSession({ context_used: 900_000, context_max: 1_000_000, context_nature: 'cumulative' }), false);
+  assert.equal(isHighContextSession(null), false);
 });
 
 test('computeInvestigationKpis, computeTierComparison, tierInsight, and usageMetricBars reflect filtered rows across all metrics', () => {
