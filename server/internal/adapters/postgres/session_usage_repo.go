@@ -453,3 +453,44 @@ func markSessionSetStr(m map[string]map[int64]struct{}, key string, sid int64) {
 	}
 	s[sid] = struct{}{}
 }
+
+// ListUsageCacheMinutes returns the per-minute token counters of the given
+// sessions from since minus the cold-reload lookback until until, keeping only
+// minutes with a positive token total.
+func (r *SessionRepo) ListUsageCacheMinutes(
+	ctx context.Context,
+	sessionIDs []int64,
+	since, until time.Time,
+) (map[int64][]domain.UsageCacheMinute, error) {
+	out := make(map[int64][]domain.UsageCacheMinute)
+	if len(sessionIDs) == 0 {
+		return out, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT session_id, minute,
+		       SUM(input_tokens)::bigint, SUM(cache_read_tokens)::bigint, SUM(cache_write_tokens)::bigint
+		FROM activity_minutes
+		WHERE session_id = ANY($1::bigint[])
+		  AND minute >= $2 AND minute < $3
+		GROUP BY session_id, minute
+		HAVING SUM(input_tokens + cache_read_tokens + cache_write_tokens) > 0
+		ORDER BY session_id, minute
+	`, sessionIDs, since.Add(-domain.CacheColdReloadLookback), until)
+	if err != nil {
+		return nil, fmt.Errorf("list usage cache minutes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var m domain.UsageCacheMinute
+		if err := rows.Scan(&id, &m.Minute, &m.Input, &m.CacheRead, &m.CacheWrite); err != nil {
+			return nil, fmt.Errorf("scan usage cache minute: %w", err)
+		}
+		out[id] = append(out[id], m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate usage cache minutes: %w", err)
+	}
+	return out, nil
+}

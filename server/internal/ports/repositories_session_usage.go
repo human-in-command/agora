@@ -87,6 +87,7 @@ type SessionUsageRepository interface {
 	ListThreadSubjectsByIDs(ctx context.Context, threadIDs []int64) (map[int64]string, error)
 	GetOldestActivityMinute(ctx context.Context) (*time.Time, error)
 	ListUsageMinuteSamples(ctx context.Context, sessionIDs []int64, since, until time.Time, stepSeconds float64, maxBar int64) (map[int64][]domain.UsageMinuteSample, error)
+	ListUsageCacheMinutes(ctx context.Context, sessionIDs []int64, since, until time.Time) (map[int64][]domain.UsageCacheMinute, error)
 	ListSessionMessageCounts(ctx context.Context, sessionIDs []int64, since, until time.Time) (map[int64]SessionMessageCounts, error)
 	ListOwnerQuotaHistoryInRange(ctx context.Context, ownerUserID int64, since, until time.Time) ([]domain.QuotaHistorySample, error)
 	ListOwnerAccountUsageSummary(ctx context.Context, ownerUserID int64, now time.Time) (OwnerAccountUsageSummary, error)

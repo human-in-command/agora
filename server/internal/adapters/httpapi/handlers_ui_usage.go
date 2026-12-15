@@ -66,6 +66,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 	repoSlots := make(map[string]int)
 	threadSubjects := make(map[int64]string)
 	quotaDeltas := make(map[string]domain.AccountQuotaDelta)
+	toolCacheInputs := make([]domain.ToolCacheEfficiencyInput, 0)
 	var measuredSince *time.Time
 
 	if rt.deps.DB != nil && rt.deps.Sessions != nil {
@@ -80,7 +81,7 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			sortUsageSessions(rawList)
 			quotaShares, byProv := computeUsageQuotaShares(rawList, snap, levelOverrides)
 			quotaDeltas = byProv
-			accumulateUsageSessions(rawList, snap, sessionSpaces, levelOverrides, quotaShares, &acc)
+			accumulateUsageSessions(rawList, snap, sessionSpaces, levelOverrides, quotaShares, &acc, since, until, &toolCacheInputs)
 		}
 	}
 
@@ -96,20 +97,21 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			CacheRead:  acc.sumCR,
 			CacheWrite: acc.sumCW,
 		},
-		Sessions:      acc.sessionsOut,
-		Repositories:  buildUsageNamedGroups(acc.repoAgg, repoSlots, true, maxUsageGroups),
-		Threads:       buildUsageThreadGroups(acc.threadAgg, threadSubjects, maxUsageGroups),
-		Models:        buildUsageModelGroups(acc.modelInputs, maxUsageGroups),
-		Launchers:     buildUsageNamedGroups(acc.launcherAgg, nil, false, maxUsageGroups),
-		QuotaDeltas:   quotaDeltas,
-		Now:           now.Format(time.RFC3339Nano),
-		Window:        win.Name,
-		Since:         since.Format(time.RFC3339Nano),
-		Until:         until.Format(time.RFC3339Nano),
-		CustomRange:   customRange,
-		StepS:         int(win.Step.Seconds()),
-		BarCount:      win.Bars(),
-		MeasuredSince: usageTimeStrPtr(measuredSince),
+		Sessions:        acc.sessionsOut,
+		Repositories:    buildUsageNamedGroups(acc.repoAgg, repoSlots, true, maxUsageGroups),
+		Threads:         buildUsageThreadGroups(acc.threadAgg, threadSubjects, maxUsageGroups),
+		Models:          buildUsageModelGroups(acc.modelInputs, maxUsageGroups),
+		Launchers:       buildUsageNamedGroups(acc.launcherAgg, nil, false, maxUsageGroups),
+		QuotaDeltas:     quotaDeltas,
+		Now:             now.Format(time.RFC3339Nano),
+		Window:          win.Name,
+		Since:           since.Format(time.RFC3339Nano),
+		Until:           until.Format(time.RFC3339Nano),
+		CustomRange:     customRange,
+		StepS:           int(win.Step.Seconds()),
+		BarCount:        win.Bars(),
+		MeasuredSince:   usageTimeStrPtr(measuredSince),
+		CacheEfficiency: domain.AggregateToolCacheEfficiency(toolCacheInputs),
 	})
 }
 
@@ -294,6 +296,8 @@ func accumulateUsageSessions(
 	levelOverrides []domain.UserLevelOverride,
 	quotaShares map[int64]float64,
 	acc *usageAccumulation,
+	since, until time.Time,
+	toolCacheInputs *[]domain.ToolCacheEfficiencyInput,
 ) {
 	for _, r := range rawList {
 		isOpen := r.EndedAt == nil
@@ -377,6 +381,15 @@ func accumulateUsageSessions(
 			EndedAt:       usageTimeStrPtr(r.EndedAt),
 			Bars:          sessBars,
 		})
+		last := len(acc.sessionsOut) - 1
+		if eff := domain.ComputeSessionCacheEfficiency(r.StartedAt, since, until, snap.CacheMinutes[r.ID]); eff != nil {
+			acc.sessionsOut[last].CacheEfficiency = eff
+			*toolCacheInputs = append(*toolCacheInputs, domain.ToolCacheEfficiencyInput{
+				Tool:       r.AgentType,
+				Provider:   provider,
+				Efficiency: eff,
+			})
+		}
 	}
 }
 

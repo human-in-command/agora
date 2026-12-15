@@ -222,3 +222,6 @@ func TestGetUIUsageSnapshotBestEffortSecondaryErrors(t *testing.T) {
 		t.Fatalf("expected initialized empty summary maps on error, got %+v", sum)
 	}
 }
+func (r *sessionUsageStubRepo) ListUsageCacheMinutes(context.Context, []int64, time.Time, time.Time) (map[int64][]domain.UsageCacheMinute, error) {
+	return nil, nil
+}
