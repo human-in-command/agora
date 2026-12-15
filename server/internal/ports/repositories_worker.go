@@ -383,6 +383,23 @@ type WorkerRepository interface {
 	ListOpenSessionsForStuckCheck(ctx context.Context) ([]WorkerActiveSession, error)
 }
 
+// SilentSessionCandidate is one open session facing unanswered incoming
+// messages in one open thread, with the facts needed to decide silence.
+type SilentSessionCandidate struct {
+	SessionID          int64
+	AgentID            int64
+	Code               string
+	AgentName          string
+	MachineName        string
+	Adapter            string
+	AgentType          string
+	MachineLastSeenAt  time.Time
+	DeliveryBlocked    bool
+	ThreadID           int64
+	UnansweredCount    int
+	OldestUnansweredAt time.Time
+}
+
 // CreditAntiCascadeRepository provides the read queries used by the credit
 // failover loop for target cooldowns and database-backed pause notice
 // deduplication (GH #412).
