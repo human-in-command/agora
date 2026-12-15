@@ -55,8 +55,8 @@ func TestDeclarationModes(t *testing.T) {
 	if !ok || strings.Join(yes.Modes, ",") != "cle,pid" {
 		t.Fatalf("%#v", states[CapTerminate])
 	}
-	if len(states) != 4 {
-		t.Errorf("%d capacités d'installation, 4 attendues (dont effort.set)", len(states))
+	if len(states) != 13 {
+		t.Errorf("%d installation capabilities, 13 expected (5 installation including host.models.list + 8 static session)", len(states))
 	}
 	p, _ := ToOrderedDeclaration(states)
 	if got := pyjson.Dumps(pyjson.Obj(p.Get(CapTerminate)).Get("modes"), -1); got != `["cle", "pid"]` {

@@ -43,6 +43,33 @@ func normalizeMissingKindsAny(raw any) map[string]string {
 	}
 }
 
+func attachMissingKindsIfAbsent(caps map[string]any, missingKinds map[string]string) {
+	if _, exists := caps["missing_kinds"]; exists {
+		return
+	}
+	if norm := normalizeMissingKindsMap(missingKinds); len(norm) > 0 {
+		caps["missing_kinds"] = norm
+	}
+}
+
+func setIfNonEmptyMap(dst map[string]any, key string, val map[string]any) {
+	if len(val) > 0 {
+		dst[key] = val
+	}
+}
+
+func setIfNonEmptySlice(dst map[string]any, key string, val []any) {
+	if len(val) > 0 {
+		dst[key] = val
+	}
+}
+
+func setIfNonEmptyString(dst map[string]any, key, val string) {
+	if val != "" {
+		dst[key] = val
+	}
+}
+
 func buildInstallationCapsMap(
 	existing, present, missing map[string]any,
 	missingKinds map[string]string,
@@ -52,47 +79,26 @@ func buildInstallationCapsMap(
 	permission string,
 	stale, gaps []any,
 ) map[string]any {
-	caps := existing
-	if len(caps) > 0 {
-		if norm := normalizeMissingKindsMap(missingKinds); len(norm) > 0 {
-			if _, exists := caps["missing_kinds"]; !exists {
-				caps["missing_kinds"] = norm
-			}
-		}
-		return caps
+	if len(existing) > 0 {
+		attachMissingKindsIfAbsent(existing, missingKinds)
+		return existing
 	}
 	if len(present) == 0 && len(missing) == 0 && len(missingKinds) == 0 &&
 		len(models) == 0 && len(repositories) == 0 && permission == "" {
-		return caps
+		return existing
 	}
-	caps = map[string]any{}
-	if len(present) > 0 {
-		caps["present"] = present
-	}
-	if len(missing) > 0 {
-		caps["missing"] = missing
-	}
+	caps := map[string]any{}
+	setIfNonEmptyMap(caps, "present", present)
+	setIfNonEmptyMap(caps, "missing", missing)
 	if norm := normalizeMissingKindsMap(missingKinds); len(norm) > 0 {
 		caps["missing_kinds"] = norm
 	}
-	if len(models) > 0 {
-		caps["models"] = models
-	}
-	if subscription != "" {
-		caps["subscription"] = subscription
-	}
-	if len(repositories) > 0 {
-		caps["repositories"] = repositories
-	}
-	if permission != "" {
-		caps["permission"] = permission
-	}
-	if len(stale) > 0 {
-		caps["stale"] = stale
-	}
-	if len(gaps) > 0 {
-		caps["gaps"] = gaps
-	}
+	setIfNonEmptySlice(caps, "models", models)
+	setIfNonEmptyString(caps, "subscription", subscription)
+	setIfNonEmptySlice(caps, "repositories", repositories)
+	setIfNonEmptyString(caps, "permission", permission)
+	setIfNonEmptySlice(caps, "stale", stale)
+	setIfNonEmptySlice(caps, "gaps", gaps)
 	return caps
 }
 

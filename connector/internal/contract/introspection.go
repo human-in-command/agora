@@ -118,104 +118,133 @@ func StaticCapabilitiesOf(a any, level, scope string) map[string]State {
 	return capabilitiesOf(a, level, scope, nil, false)
 }
 
-func capabilitiesOf(a any, level, scope string, ctx any, checkConditions bool) map[string]State {
-	name := fmt.Sprintf("%T", a)
+type adapterMeta struct {
+	name   string
+	why    map[string]string
+	notApp map[string]string
+	means  map[string]Means
+	nonCtx *No
+}
+
+func extractAdapterMeta(a, ctx any, checkConditions bool) adapterMeta {
+	meta := adapterMeta{name: fmt.Sprintf("%T", a)}
 	if n, ok := a.(Naming); ok && n.Name() != "" {
-		name = n.Name()
+		meta.name = n.Name()
 	}
-	var why map[string]string
 	if p, ok := a.(WhyNot); ok {
-		why = p.WhyNot()
+		meta.why = p.WhyNot()
 	}
-	var notApp map[string]string
 	if na, ok := a.(NotApplicable); ok {
-		notApp = na.NotApplicable()
+		meta.notApp = na.NotApplicable()
 	}
-	var means map[string]Means
 	if m, ok := a.(AllMeans); ok {
-		means = m.AllMeans()
+		meta.means = m.AllMeans()
 	}
 	// An unrecognized session (`No`): each precondition of session scope
 	// says it first (`if isinstance(session, C.Non): return session.raison`,
 	// in each Python adapter).
-	var nonCtx *No
 	if checkConditions {
 		switch x := ctx.(type) {
 		case No:
-			nonCtx = &x
+			meta.nonCtx = &x
 		case *No:
-			nonCtx = x
+			meta.nonCtx = x
 		}
 	}
+	return meta
+}
+
+func capabilitiesOf(a any, level, scope string, ctx any, checkConditions bool) map[string]State {
+	meta := extractAdapterMeta(a, ctx, checkConditions)
 	out := map[string]State{}
 	for _, c := range Vocabulary {
 		if c.Level != level || (scope != "" && c.Scope != scope) {
 			continue
 		}
-		meth := c.methodName()
-		if !c.Holds(a) {
-			if reason, ok := notApp[c.ID]; ok {
-				reason = strings.Join(strings.Fields(reason), " ")
-				if reason == "" {
-					reason = fmt.Sprintf("not applicable to %s", name)
-				}
-				out[c.ID] = No{
-					Reason: Truncate(reason, MaxReason),
-					Kind:   apiv3.CapabilityNotApplicable,
-				}
-				continue
-			}
-			reason := fmt.Sprintf("adapter %s does not implement %s()", name, meth)
-			if more := why[c.ID]; more != "" {
-				reason += " : " + more
-			}
-			no := No{Reason: reason, Kind: apiv3.CapabilityUnsupported}
-			if c.ID == "agora/account.quota.read" {
-				no.Code = apiv3.QuotaReadUnmeasured
-			}
-			out[c.ID] = no
-			continue
-		}
-		if checkConditions {
-			r := ""
-			if nonCtx != nil && c.Scope == ScopeSession {
-				r = nonCtx.Reason
-			} else {
-				r = condition(c, a, ctx, meth)
-			}
-			if r != "" {
-				no := No{
-					Reason: Truncate(strings.Join(strings.Fields(r), " "), MaxReason),
-					Kind:   apiv3.CapabilityUnavailable,
-				}
-				if c.ID == "agora/account.quota.read" {
-					if coded, ok := a.(ReadsQuotasWithCode); ok {
-						no.Code = quotaConditionCode(coded, account(ctx))
-					}
-					if no.Code == "" {
-						no.Code = apiv3.QuotaReadReadFailed
-					}
-				}
-				out[c.ID] = no
-				continue
-			}
-		}
-		m, ok := means[c.ID]
-		if !ok {
-			m = Means{Via: meth, Reliability: Assumed}
-		}
-		o := Yes{Via: m.Via, Reliability: m.Reliability}
-		if checkConditions {
-			if p, ok := a.(Details); ok {
-				o.Detail = p.Detail(c.ID, ctx)
-			}
-		}
-		if sc, ok := a.(SubCapabilities); ok {
-			o.Modes = sc.Modes(c.ID, ctx)
-		}
-		out[c.ID] = o
+		out[c.ID] = evalCapability(c, a, ctx, meta, checkConditions)
 	}
 	return out
+}
+
+func evalCapability(c Capability, a, ctx any, meta adapterMeta, checkConditions bool) State {
+	meth := c.methodName()
+	if !c.Holds(a) {
+		return missingNotHeld(c, meth, meta)
+	}
+	if checkConditions {
+		if no, ok := missingByCondition(c, a, ctx, meth, meta.nonCtx); ok {
+			return no
+		}
+	}
+	return presentState(c, a, ctx, meth, meta.means, checkConditions)
+}
+
+func missingNotHeld(c Capability, meth string, meta adapterMeta) No {
+	if reason, ok := meta.notApp[c.ID]; ok {
+		reason = strings.Join(strings.Fields(reason), " ")
+		if reason == "" {
+			reason = fmt.Sprintf("not applicable to %s", meta.name)
+		}
+		return No{
+			Reason: Truncate(reason, MaxReason),
+			Kind:   apiv3.CapabilityNotApplicable,
+		}
+	}
+	reason := fmt.Sprintf("adapter %s does not implement %s()", meta.name, meth)
+	if more := meta.why[c.ID]; more != "" {
+		reason += " : " + more
+	}
+	no := No{Reason: reason, Kind: apiv3.CapabilityUnsupported}
+	if c.ID == "agora/account.quota.read" {
+		no.Code = apiv3.QuotaReadUnmeasured
+	}
+	return no
+}
+
+func missingByCondition(c Capability, a, ctx any, meth string, nonCtx *No) (No, bool) {
+	r := ""
+	if nonCtx != nil && c.Scope == ScopeSession {
+		r = nonCtx.Reason
+	} else {
+		r = condition(c, a, ctx, meth)
+	}
+	if r == "" {
+		return No{}, false
+	}
+	no := No{
+		Reason: Truncate(strings.Join(strings.Fields(r), " "), MaxReason),
+		Kind:   apiv3.CapabilityUnavailable,
+	}
+	if c.ID == "agora/account.quota.read" {
+		no.Code = resolveQuotaConditionCode(a, ctx)
+	}
+	return no, true
+}
+
+func resolveQuotaConditionCode(a, ctx any) apiv3.QuotaReadCode {
+	if coded, ok := a.(ReadsQuotasWithCode); ok {
+		if code := quotaConditionCode(coded, account(ctx)); code != "" {
+			return code
+		}
+	}
+	return apiv3.QuotaReadReadFailed
+}
+
+func presentState(c Capability, a, ctx any, meth string, means map[string]Means, checkConditions bool) Yes {
+	m, ok := means[c.ID]
+	if !ok {
+		m = Means{Via: meth, Reliability: Assumed}
+	}
+	o := Yes{Via: m.Via, Reliability: m.Reliability}
+	if checkConditions {
+		if p, ok := a.(Details); ok {
+			o.Detail = p.Detail(c.ID, ctx)
+		}
+	}
+	if sc, ok := a.(SubCapabilities); ok {
+		o.Modes = sc.Modes(c.ID, ctx)
+	}
+	return o
 }
 
 func condition(c Capability, a, ctx any, meth string) (r string) {
