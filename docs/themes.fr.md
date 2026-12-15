@@ -2,15 +2,15 @@
 
 *English version: [themes.md](themes.md).*
 
-Toute couleur de l'interface Odea vit dans des variables CSS déclarées dans `web/odea.css` — aucune couleur en dur n'est autorisée hors des blocs de jetons. L'attribut `data-theme` (`sombre` ou `clair`), `data-palette` (palette sombre : `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style de la vue Réseau 3D : `g` Sidéral, `i` Hologramme, `j` Prisme) et `data-sol` (repère au sol : `aucun`, par défaut, ou `radar`, `points`, `grille`) sont posés sur `<html>` avant le premier rendu par `web/js/theme-boot.js`, puis mis à jour à chaud par `web/js/theme.js` (événement `odea:theme`).
+Toute couleur de l'interface Odea vit dans des variables CSS déclarées dans `web/odea.css` — aucune couleur en dur n'est autorisée hors des blocs de jetons. L'attribut `data-theme` (`sombre` ou `clair`), `data-palette` (palette : `editorial` (par défaut), `sideral`, `emeraude`, `forge`, `obsidienne`, `nocturne`), `data-style3d` (style de la vue Réseau 3D : `g` Sidéral, `i` Hologramme, `j` Prisme) et `data-sol` (repère au sol : `aucun`, par défaut, ou `radar`, `points`, `grille`) sont posés sur `<html>` avant le premier rendu par `web/js/theme-boot.js`, puis mis à jour à chaud par `web/js/theme.js` (événement `odea:theme`).
 
 Sept thèmes inclus, changés en un clic : **Éditorial** (le défaut), **Sidéral**, **Émeraude**, **Forge**, **Obsidienne**, **Nocturne** (sombres) et **Halo Clair** (clair). Votre propre palette n’a besoin que des variables CSS listées ci-dessous.
 
 ## Architecture des blocs CSS
 
-- `:root` — thème sombre par défaut (**Sidéral** : `#05070f` / `#8f9bff`).
+- `:root` — jetons sombres de base (**Sidéral** : `#05070f` / `#8f9bff`).
 - `[data-theme="clair"]` — thème **Halo Clair** (fond perle, cartes blanches).
-- `:root[data-theme="sombre"][data-palette="<id>"]` — surcharges d'une palette sombre (`emeraude`, `forge`, `obsidienne`, `nocturne`). Ne s'appliquent jamais en mode clair.
+- `:root[data-theme="sombre"][data-palette="<id>"]` — surcharges d'une palette sombre (`editorial`, `emeraude`, `forge`, `obsidienne`, `nocturne`). Ne s'appliquent jamais en mode clair.
 
 Les jetons de la scène 3D (`--scene-*`) suivent exactement la même structure dans la section « Vue d'ensemble » d'`odea.css`.
 
