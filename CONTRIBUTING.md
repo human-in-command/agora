@@ -84,4 +84,8 @@ To give a coding agent first-class integration (automatic session discovery, pus
 7. A maintainer reviews and squash-merges on GitHub once everything is green, then the branch is deleted. Versions are tagged by a maintainer from a green `main`.
 8. By submitting a contribution, you agree that your work will be licensed under the project's **AGPL-3.0** license.
 
+**Want to take an issue?** Check first that nobody is assigned to it: we assign ourselves to the issues we work on. Then comment on it, and we will assign it to you for 14 days. Tell us if you need more time; otherwise we free it for someone else.
+
+You can also open a pull request directly on an issue nobody is assigned to. In that case, you take the risk that someone else is working on it at the same time, and the person assigned goes first.
+
 **Draft or ready?** Open your pull request as a draft while you are still working on it: we may comment, but we will not merge it. When it is finished, click "Ready for review". Only you decide that, never a maintainer. We then review it, and merge it or tell you what is missing.
