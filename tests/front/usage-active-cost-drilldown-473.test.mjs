@@ -134,6 +134,37 @@ test('cacheRewriteSignal flags heavy cache rewrites and ignores low-volume or no
     context_used: null,
   }), null);
 
+  // Cumulative context: a lifetime counter is never a divisor; a heavy rewrite is caught
+  // by the absolute floor even when cache reads dilute the share far below 20%.
+  const cumulative = P.cacheRewriteSignal({
+    cache_write: 8_000_000,
+    cache_read: 97_000_000,
+    context_used: 30_000_000,
+    context_nature: 'cumulative',
+  });
+  assert.ok(cumulative);
+  assert.equal(cumulative.mode, 'fallback');
+  assert.equal(cumulative.contextUsed, null);
+  assert.equal(cumulative.ratio, null);
+
+  // Cumulative context with a strong share still flags through the share guard.
+  const cumulativeShare = P.cacheRewriteSignal({
+    cache_write: 500_000,
+    cache_read: 900_000,
+    context_used: 1_500_000,
+    context_nature: 'cumulative',
+  });
+  assert.ok(cumulativeShare);
+  assert.equal(cumulativeShare.mode, 'fallback');
+
+  // Cumulative context with low cache_write stays quiet.
+  assert.equal(P.cacheRewriteSignal({
+    cache_write: 200_000,
+    cache_read: 100_000,
+    context_used: 5_000_000,
+    context_nature: 'cumulative',
+  }), null);
+
   // countCacheRewrites sums only flagged sessions.
   const summary = P.countCacheRewrites([
     { cache_write: 250_000, cache_read: 400_000, context_used: 100_000 },
