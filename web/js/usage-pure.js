@@ -568,10 +568,10 @@ export function fmtUsage(n) {
 
 /**
  * The rate of a model (`[input, output, cache write, cache read]` in $ per million), or
- * null: an effort suffix or a `:free` suffix does not change the underlying model (free
- * variants keep their saved API value when a tariff exists, and stay unpriced otherwise —
- * never forced to 0). A prefixed identifier (`account:…/GLM-5.4`, `openrouter/google/…`)
- * falls back to its last path segment.
+ * null: an effort suffix does not change the underlying model; no suffix is ever parsed
+ * away (free or local plans are handled structurally via `billing_tier`, not by name).
+ * A prefixed identifier (`account:…/GLM-5.4`, `openrouter/google/…`) falls back to its
+ * last path segment.
  */
 export function priceOf(model, prices = API_PRICES) {
   const raw = String(model || '').trim().toLowerCase();
@@ -579,10 +579,7 @@ export function priceOf(model, prices = API_PRICES) {
   const has = (k) => Object.prototype.hasOwnProperty.call(prices, k);
   const lookup = (s) => {
     const id = baseModel(s);
-    if (has(id)) return prices[id];
-    const noFree = baseModel(s.replace(/:free$/i, ''));
-    if (noFree !== id && has(noFree)) return prices[noFree];
-    return null;
+    return has(id) ? prices[id] : null;
   };
   const direct = lookup(raw);
   if (direct) return direct;
@@ -651,6 +648,9 @@ export function priceSummary(sessions, prices = API_PRICES) {
       pricedTokens += tokens;
       continue;
     }
+    // Free and local accounts are structurally outside API pricing: never flag them
+    // as unpriced. Only genuinely unpriced paid models feed the "partial" badge.
+    if (s && (s.billing_tier === 'free' || s.billing_tier === 'local')) continue;
     if (!tokens) continue;
     tokensWithout += tokens;
     const name = baseModel(s.model) || '?';

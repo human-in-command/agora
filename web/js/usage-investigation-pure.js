@@ -1,14 +1,9 @@
 /*
  * Odea v2 — usage-investigation-pure.js:
- * Pure DOM-free investigation logic for the Consumption (`/usage`) screen:
- * extended periods (`24h`/`7d`/`30d`/`90d`/`quota`/`all` + custom `[from, to]`),
- * explicit metric modes (`quota`/`active`/`sessions`/`requests`/`raw`), structured
- * anomaly detection (`0 msg`, `ctx > 300 k`, heavy cache rewrites), filtered KPIs,
- * metric-aware streamchart bars & axis ticks, tier comparison + unit-cost insight,
- * compact top provider ribbon model (isolating Google primary pool from secondary
- * pools and showing live 24h usage + `retry_at` cooldown on unmetered free tiers),
- * and inline token-split bar shares.
- *
+ * Pure DOM-free investigation logic for the Consumption (`/usage`) screen: extended
+ * periods (`24h`…`all` + custom), metric modes (`quota`/`active`/`sessions`/`requests`/
+ * `raw`), structured anomaly detection, filtered KPIs, metric-aware streamchart bars,
+ * tier insight, compact provider ribbon model and inline token-split bar shares.
  * Native ES module, DOM-free pure logic, no build tool.
  */
 
@@ -50,8 +45,11 @@ import {
 export const USAGE_PRESETS = Object.freeze(['24h', '7d', '30d', '90d', 'quota', 'all']);
 export const USAGE_METRICS = Object.freeze(['quota', 'active', 'sessions', 'requests', 'raw']);
 export const USAGE_VIEWS = Object.freeze(['top', 'tier', 'anomalies']);
-// `high_ctx` peak-context flag; mirrors the server auto-handoff default (300k, setting 150k–900k) — `ui/usage` does not carry it.
+// `high_ctx` peak-context flag: relative to the session's context window when known,
+// absolute fallback otherwise (mirrors the server auto-handoff default of 300k).
 export const HIGH_CONTEXT_THRESHOLD = 300_000;
+/** Share of the context window above which `high_ctx` fires when `context_max` is known. */
+export const HIGH_CONTEXT_RATIO = 0.75;
 
 const WINDOW_SPAN_MS = {
   '5h': 5 * 3600e3,
@@ -73,9 +71,21 @@ export function sessionActiveTokens(s) {
 }
 
 /**
- * Structured anomaly signals detected on a single usage session row (zero prose regex):
- * - `zero_msg`: active session (`>= 2` requests or `>= 20k` tokens) with `messages_total === 0`
- * - `high_ctx`: peak `context_used >= 300k`
+ * Whether a session's peak context is high: `context_used >= 75%` of `context_max` when
+ * the window is known, else the absolute `>= 300k` fallback. Never for cumulative natures.
+ */
+export function isHighContextSession(s) {
+  if (!s || s.context_nature === 'cumulative') return false;
+  const ctx = Number(s.context_used) || 0;
+  const max = Number(s.context_max) || 0;
+  if (max > 0) return ctx / max >= HIGH_CONTEXT_RATIO;
+  return ctx >= HIGH_CONTEXT_THRESHOLD;
+}
+
+/**
+ * Structured anomaly signals on a single usage session row (zero prose regex):
+ * - `zero_msg`: active (`>= 2` requests or `>= 20k` tokens) with `messages_total === 0`
+ * - `high_ctx`: peak context high (`isHighContextSession`)
  * - `cache_rewrite`: heavy cache rewrite signal from `cacheRewriteSignal(s)`
  */
 export function sessionAnomalies(s) {
@@ -87,9 +97,8 @@ export function sessionAnomalies(s) {
   if (hasMsgTotal && Number(s.messages_total) === 0 && (reqs >= 2 || toks >= 20_000)) {
     out.push({ kind: 'zero_msg', code: 'zero_msg', requests: reqs, tokens: toks });
   }
-  const ctx = Number(s.context_used) || 0;
-  if (ctx >= HIGH_CONTEXT_THRESHOLD && s.context_nature !== 'cumulative') {
-    out.push({ kind: 'high_ctx', code: 'high_ctx', contextUsed: ctx });
+  if (isHighContextSession(s)) {
+    out.push({ kind: 'high_ctx', code: 'high_ctx', contextUsed: Number(s.context_used) || 0 });
   }
   const rew = cacheRewriteSignal(s);
   if (rew && rew.flagged) {
@@ -103,10 +112,7 @@ export function isAnomalySession(s) {
   return sessionAnomalies(s).length > 0;
 }
 
-/**
- * Multi-value status & anomaly facet tags for one session row so the state/anomaly
- * filter, quick-views, KPI click, and table state tabs share one exact vocabulary.
- */
+/** Status & anomaly facet tags shared by filters, quick-views, KPI clicks and state tabs. */
 export function sessionStatusTags(s) {
   if (!s) return [];
   const tags = [s.open ? 'open' : 'ended'];
@@ -153,10 +159,7 @@ export function formatMetricValue(val, metric = 'quota', lang) {
   }
 }
 
-/**
- * Computes `[fromIso, toIso]` for the "Quota window" preset from the selected provider's
- * primary quota window (`resets_at - span` to `now`), falling back to 7 days if unavailable.
- */
+/** "Quota window" preset range `[fromIso, toIso]` from the provider's primary window, else 7 d. */
 export function computeQuotaWindowRange(accounts, chosenProvider, nowMs = Date.now()) {
   const endMs = nowMs;
   const list = Array.isArray(accounts) ? accounts : [];
@@ -213,10 +216,7 @@ export function toDateTimeLocal(isoOrMs) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/**
- * Computes all 5 investigation KPI blocks strictly from the filtered `rows` slice.
- * Never reads unfiltered totals so every filter updates every KPI consistently.
- */
+/** Computes the 5 investigation KPI blocks strictly from the filtered `rows` slice. */
 export function computeInvestigationKpis(rows, quotaDeltas = {}, chosenProvider = null) {
   const list = Array.isArray(rows) ? rows : [];
   const sums = sumRows(list);
@@ -312,10 +312,7 @@ export function computeInvestigationKpis(rows, quotaDeltas = {}, chosenProvider 
   };
 }
 
-/**
- * Metric-aware chronological bars for the streamchart (`quota`, `active`, `sessions`,
- * `requests`, `raw`) working across all windows including `30d`, `90d`, `all`, and custom.
- */
+/** Metric-aware chronological streamchart bars, working across every window and custom ranges. */
 export function usageMetricBars(usage, rows, dimOf, slots, metric = 'quota') {
   const count = (usage && Number(usage.bar_count)) || 0;
   if (!count) return [];

@@ -20,7 +20,7 @@ import { apiPriceSplit, assignSlots, baseModel, cacheRewriteBadge, cacheRewriteS
   fmtUsage, fmtUsd, groupRows, launchLevelLabel, modelReasoningKey, modelReasoningLabel,
   providerSlots, reasoningAboveValues, reasoningFilterLabel, rowsInBar, sessionLaunchLevel,
   sessionModelReasoningKeys, sessionReasoningLevels, sessionReasoningSummary } from './usage-pure.js';
-import { HIGH_CONTEXT_THRESHOLD, TIER_SLOTS, USAGE_METRICS, USAGE_PRESETS, buildUsageApiQuery,
+import { TIER_SLOTS, USAGE_METRICS, USAGE_PRESETS, buildUsageApiQuery, isHighContextSession,
   buildUsageProviderRibbon, computeInvestigationKpis, computeTierComparison, formatMetricValue,
   isAnomalySession, rowMetricValue, sessionAnomalies, sessionStatusTags, tierInsight,
   tokenSplitBars, usageMetricBars } from './usage-investigation-pure.js';
@@ -476,7 +476,7 @@ function investigationRow(s, maxQuota) {
   const qTone = hasQ && qVal >= 5 ? 'is-bad' : (hasQ && qVal >= 2 ? 'is-warn' : 'is-open');
 
   const ctx = s.context_nature === 'cumulative' ? 0 : Number(s.context_used) || 0;
-  const ctxHigh = ctx >= HIGH_CONTEXT_THRESHOLD;
+  const ctxHigh = isHighContextSession(s);
   const priceTip = splitPrice ? `≈ ${fmtUsd(splitPrice.totalUsd)} (${tp('usage.api_rate_tip', { date: DATE_PRICES })})` : null;
 
   const signalNodes = [];
