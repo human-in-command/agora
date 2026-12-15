@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -250,4 +251,26 @@ func (rt *Router) registerStaticRoutes() {
 		})
 		rt.mux.Handle("GET /sw.js", swHandler)
 	}
+}
+
+// listStaticModules returns the sorted /static/js/*.js paths currently present
+// under StaticDir so the service worker precaches the live module set across
+// deployments that add, rename, or remove ES modules.
+func (rt *Router) listStaticModules() []string {
+	dir := strings.TrimSpace(rt.deps.StaticDir)
+	if dir == "" {
+		return []string{}
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "js"))
+	if err != nil {
+		return []string{}
+	}
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".js") {
+			out = append(out, "/static/js/"+e.Name())
+		}
+	}
+	sort.Strings(out)
+	return out
 }

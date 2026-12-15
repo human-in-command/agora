@@ -22207,6 +22207,7 @@ components:
     VersionPayload:
       type: object
       properties:
+        modules: {}
         stylesheets: {}
         version: {}
     WaitIn:

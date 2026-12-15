@@ -1130,6 +1130,32 @@ func TestStaticFileServingAndAPI404Preservation(t *testing.T) {
 		}
 	})
 
+	t.Run("serves /api/v3/ui/version with modules and stylesheets", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v3/ui/version", nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /api/v3/ui/version = %d %q", rec.Code, rec.Body.String())
+		}
+		if rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("Cache-Control = %q, want no-store", rec.Header().Get("Cache-Control"))
+		}
+		var payload struct {
+			Version     string   `json:"version"`
+			Stylesheets []string `json:"stylesheets"`
+			Modules     []string `json:"modules"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode ui/version: %v", err)
+		}
+		if payload.Version == "" {
+			t.Fatal("expected non-empty ui version")
+		}
+		if len(payload.Modules) != 1 || payload.Modules[0] != "/static/js/app.js" {
+			t.Fatalf("modules = %v, want [/static/js/app.js]", payload.Modules)
+		}
+	})
+
 	t.Run("preserves 404 JSON envelope on unknown /api/v3/* routes", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v3/unknown-endpoint", nil)
 		req.RemoteAddr = "127.0.0.1:1234"
