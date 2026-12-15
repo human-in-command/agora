@@ -42,7 +42,7 @@ import (
 	"agora/connector/internal/words"
 )
 
-// lockPaths returns the single-instance lock path (using legacy ~/.agora when falling back).
+// lockPaths returns the single-instance lock path.
 func lockPaths(ch state.Paths) []string {
 	if ch.State != "" {
 		if err := os.MkdirAll(ch.State, 0o700); err == nil {
@@ -177,11 +177,7 @@ func runConnector(m contract.Machine, argv []string, output io.Writer) int {
 	}
 	// Reap any children inherited across an exec restart.
 	heirs := reaper.Collect()
-	handled, code, legacy := maybeMigrateFromLegacy(m, o)
-	if handled {
-		return code
-	}
-	c, conf, locks, ch, log, code, ok, errConf := primeConnector(m, o, legacy)
+	c, conf, locks, ch, log, code, ok, errConf := primeConnector(m, o)
 	if !ok {
 		return code
 	}
@@ -193,12 +189,9 @@ func runConnector(m contract.Machine, argv []string, output io.Writer) int {
 }
 
 // primeConnector prepares config, token, lock and initial detection.
-func primeConnector(m contract.Machine, o connectorOptions, legacy *state.Paths) (c *connector.Connector, conf *pyjson.Object, locks []contract.Lock, ch state.Paths, log func(string), code int, ok bool, errConf error) {
+func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connector, conf *pyjson.Object, locks []contract.Lock, ch state.Paths, log func(string), code int, ok bool, errConf error) {
 	log = func(msg string) {
 		_, _ = fmt.Fprintln(os.Stderr, time.Now().Format("2006-01-02T15:04:05")+" odea-connector: "+msg)
-	}
-	if legacy != nil {
-		applyLegacyFallbackEnv(*legacy)
 	}
 	path := confPath(o.config)
 	var err error
@@ -225,7 +218,7 @@ func primeConnector(m contract.Machine, o connectorOptions, legacy *state.Paths)
 	}
 	c.TokenPath = tokenPath(conf)
 	c.ConfigFile = path
-	ch = activeConnectorPaths(legacy)
+	ch, _ = state.Here()
 	c.HooksOnConfirm = installedBinary(ch)
 	for _, path := range lockPaths(ch) {
 		lock, err := c.Machine.Lock(path)
