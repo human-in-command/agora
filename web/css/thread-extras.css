@@ -53,6 +53,7 @@
 .lm.hibernated { background: transparent; border: 2px solid var(--accent-2); box-sizing: border-box; }
 .ppl .lm { width: 8px; height: 8px; }
 .glabel .gl-st.injoignable { background: var(--faint); border-color: var(--faint); }
+.glabel .gl-st.hibernated { background: transparent; border: 2px solid var(--accent-2); box-sizing: border-box; }
 .presence td.sess .sess-name { font-weight: 600; }
 .pt-mu-s .etat { margin-left: 6px; font-size: 11px; }
 

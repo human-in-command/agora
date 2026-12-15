@@ -7,6 +7,7 @@ import { tp } from './i18n-pure.js';
 import { activitySession } from './activity.js';
 import { isBackgroundJobDetail, knownState, sessionActivityState } from './activity-pure.js';
 import { pressFilter } from './network-filter-pure.js';
+import { isHibernatedSession } from './warm-hibernate-pure.js';
 
 let chosen = new Set();
 
@@ -24,6 +25,7 @@ export function filterKinds(s, seated) {
 }
 
 function stateKind(s) {
+  if (isHibernatedSession(s)) return 'hibernated';
   const a = s && s.session_id != null ? activitySession(s.session_id) : null;
   if (!a) return null;
   if (sessionActivityState(a) === 'working') return 'working';
@@ -37,7 +39,8 @@ function stateKind(s) {
  */
 export function createFilterBar(cls) {
   const buttons = [[null, 'all', 'net.filter_all'], ['working', 'working', 'net.filter_working'],
-    ['job', 'job', 'net.filter_job'], ['scheduled', 'scheduled', 'net.filter_scheduled']].map(([key, count, label]) => {
+    ['job', 'job', 'net.filter_job'], ['hibernated', 'hibernated', 'net.filter_hibernated'],
+    ['scheduled', 'scheduled', 'net.filter_scheduled']].map(([key, count, label]) => {
     const number = h('b');
     const el = h('button', { class: 'gtool', type: 'button', onclick: () => {
       chosen = pressFilter(chosen, key);

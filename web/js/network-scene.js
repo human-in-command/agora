@@ -26,6 +26,7 @@ import { t as tr } from './i18n.js';
 import { duration, knownState, sessionActivityState, isBackgroundJobDetail, kTokens, tokensPerHourText } from './activity-pure.js';
 import { collectB2SharingModel, hasActiveSharing, isLiaison, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, teamLabel, threadLinks, who } from './share-pure.js';
 import { hoverNeighborhood } from './neighborhood-pure.js';
+import { isHibernatedSession } from './warm-hibernate-pure.js';
 import { modelPill } from './model-pure.js';
 import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide,
   arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced,
@@ -159,9 +160,9 @@ function noWebglMessage() {
 }
 
 /**
- * Radius of a session ball (formula of the ticket): 3 + 13 x sqrt(messages / nmax), nmax =
- * the largest volume of the period, sessions and threads together: the scale stays the same
- * whatever the period. A mute session (alive, without message) keeps the floor, 3.
+ * Radius of a session ball: 3 + 13 x sqrt(messages / nmax), nmax = the largest volume of
+ * the period (sessions and threads): the scale stays the same whatever the period. A mute
+ * session (alive, without message) keeps the floor, 3.
  */
 function nodeRadius(n) {
   // the column head has a fixed size: height says context
@@ -183,9 +184,9 @@ function isB2SharedThread(n) {
 }
 
 /**
- * Radius of a thread diamond: 4.5 + 17 x sqrt(messages / nmax). At equal volume, a thread is
- * always bigger than a session (17 > 13, 4.5 > 3): hubs orient the graph, they read at least
- * as big. Shared-thread diamonds in B2 mode are scaled up (~1.4x) as bridge beacons.
+ * Radius of a thread diamond: 4.5 + 17 x sqrt(messages / nmax). At equal volume, a thread
+ * is always bigger than a session: hubs orient the graph, they read at least as big.
+ * Shared-thread diamonds in B2 mode are scaled up (~1.4x) as bridge beacons.
  */
 function threadRadius(n) {
   const base = 4.5 + 17 * part(volume(n, n.fil && n.fil.messages));
@@ -193,17 +194,15 @@ function threadRadius(n) {
 }
 
 /**
- * The volume giving size: that of the period, or during a replay, the messages up to the
- * chosen slice (`__vol`).
+ * The volume giving size: that of the period, or in replay the messages up to the slice.
  */
 function volume(o, period) {
   return (o.__vol !== null && o.__vol !== undefined ? o.__vol : period) || 0;
 }
 
 /**
- * Radius of a human: 5 + 12 x sqrt(messages / nmax). Higher floor than a session (5 > 3):
- * mute, the human stays well visible: they have no pulse that would make them disappear from
- * the period, and "I do not see myself" is exactly what must no longer happen.
+ * Radius of a human: 5 + 12 x sqrt(messages / nmax). Higher floor than a session: mute,
+ * the human stays well visible — "I do not see myself" is what must no longer happen.
  */
 function radiusHuman(n) {
   // a guest is seen from afar, even mute (higher floor).
@@ -231,8 +230,7 @@ function radiusOf(n) {
 function mat(V, o) { return new V.THREE.MeshBasicMaterial({ transparent: true, ...o }); }
 
 /**
- * Glow blending: additive on ink (light adds up), normal on pearl (additive would whiten
- * everything).
+ * Glow blending: additive on ink (light adds up), normal on pearl (no whitening).
  */
 function mix(V) { return paletteScene().additif ? V.THREE.AdditiveBlending : V.THREE.NormalBlending; }
 
@@ -593,8 +591,7 @@ function iconTexture(tool) {
 }
 
 /**
- * The dot of a session in the "Plain" rendering: a full disc, which the sprite tints like
- * the tool icon of the Advanced rendering.
+ * The dot of a session in the "Plain" rendering: a full disc, tinted like the tool icon.
  */
 function diskTexture() {
   return icon('disque', (g, m) => drawDisk(g, m));
@@ -755,17 +752,18 @@ const HOLO = {
       return;
     }
     const off = state === 'injoignable', ended = sessionEnded(v);
-    const painted = `${state}|${ended}|${working}|${job}|${v.sph.userData.col}`;
+    const hib = state === 'hibernated';   // repo hue stays, calm dotted ring, never dead grey
+    const painted = `${state}|${ended}|${working}|${job}|${hib}|${v.sph.userData.col}`;
     if (v.etatPeint !== painted) {
       v.etatPeint = painted;
-      icon.material.color.set(off ? (ended ? paletteScene().sessionEteinte : paletteScene().repos) : v.sph.userData.col);
-      const tex = ringTexture(working || (job ? 'points' : false));
+      icon.material.color.set(off && !hib ? (ended ? paletteScene().sessionEteinte : paletteScene().repos) : v.sph.userData.col);
+      const tex = ringTexture(working || (job || hib ? 'points' : false));
       if (ring.material.map !== tex) { ring.material.map = tex; ring.material.needsUpdate = true; }
       if (!working) ring.material.rotation = 0;
     }
-    icon.material.opacity = ended ? 0.45 : off ? 0.85 : 1;
-    ring.material.opacity = ended ? 0.22 : off ? 0.5 : working ? 1 : job ? 0.85 : 0.6;
-    machineName.material.opacity = ended ? 0.45 : off ? 0.8 : 0.9;
+    icon.material.opacity = hib ? 0.72 : ended ? 0.45 : off ? 0.85 : 1;
+    ring.material.opacity = hib ? 0.55 : ended ? 0.22 : off ? 0.5 : working ? 1 : job ? 0.85 : 0.6;
+    machineName.material.opacity = hib ? 0.75 : ended ? 0.45 : off ? 0.8 : 0.9;
   },
   peindreHumain(v) {
     v.sph.material.opacity = v.dim ? 0.08 : 0.55;
@@ -890,10 +888,11 @@ const PLAIN = {
     paintColumn(v, state);
     // the sparkle (sign and reflections) follows the head state
     const burst = v.extras && v.extras[4] && v.extras[4].obj;
-    if (burst) burst.material.opacity = v.dim ? 0.08 : sessionEnded(v) ? 0.3 : state === 'injoignable' ? 0.8 : 0.95;
+    if (burst) burst.material.opacity = v.dim ? 0.08 : state === 'hibernated' ? 0.55
+      : sessionEnded(v) ? 0.3 : state === 'injoignable' ? 0.8 : 0.95;
     if (v.colArmature) {
       const off = state === 'injoignable';
-      const op = v.dim ? 0.08 : sessionEnded(v) ? 0.32 : off ? 0.6 : v.travaille ? 0.96 : 0.78;
+      const op = v.dim ? 0.08 : state === 'hibernated' ? 0.52 : sessionEnded(v) ? 0.32 : off ? 0.6 : v.travaille ? 0.96 : 0.78;
       v.colArmature.base.material.opacity = op;
       v.colArmature.cap.material.opacity = op;
     }
@@ -1025,8 +1024,7 @@ function rendered() { return RENDERS[nameRendered] || RENDERS.avance; }
 
 /**
  * Change rendering: background and glow, then the objects of all nodes are remade (the
- * library calls `threeOf` again when the accessor is set again); positions, forces and
- * camera do not move.
+ * library calls `threeOf` again); positions, forces and camera do not move.
  */
 function applyRendered(name) {
   if (!RENDERS[name]) return;
@@ -1063,8 +1061,7 @@ function applyRendered(name) {
 
 /**
  * The "Plain" rendering puts the user at the center: a single human is pinned to the origin
- * (the `__epure` mark only pins what it pinned); outside the rendering, or with several
- * humans, they are released.
+ * (the `__epure` mark only pins what it pinned); otherwise they are released.
  */
 function pinHuman() {
   const humans = graph.humains || [];
@@ -1137,7 +1134,7 @@ function releaseIslets() {
 
 /**
  * The island frames: a barely tinted rectangle and its outline, in the scene; the title
- * ("MY-HOST · 2 working out of 18") as a label.
+ * ("MY-HOST · 2 working out of 18") as label.
  */
 function drawFrames(frames) {
   const V = graph.V, scene = graph.G.scene(), P = paletteScene();
@@ -1205,8 +1202,8 @@ function setScene(G, V) {
 }
 
 /**
- * The rendering glow, cut off in Simple mode (the pass no longer runs), and pixel density: 1
- * in Simple, that of the screen otherwise.
+ * The rendering glow, cut off in Simple mode (the pass no longer runs), and pixel density
+ * (1 in Simple, that of the screen otherwise).
  */
 function adjustGleam(conf) {
   const b = conf.bloom;
@@ -1240,8 +1237,8 @@ function nodeWorks(n, nowMs) {
 }
 
 /**
- * The turn is over, but a job runs in the background (Claude Code `shell`): this is not
- * work; returns since when (ISO), or null.
+ * The turn is over, but a job runs in the background (Claude Code `shell`): not work;
+ * returns since when (ISO), or null.
  */
 function backgroundJob(s) {
   const a = s && s.session_id != null ? activitySession(s.session_id) : null;
@@ -1264,6 +1261,7 @@ function sessionSceneColor(s) {
 
 function sessionSceneState(n) {
   const s = n && n.sess;
+  if (s && (isHibernatedSession(s) || s.state === 'hibernated')) return 'hibernated';
   const st = sessionState(s);
   if (s && s.is_mine === false && graph.b2Model && s.state !== 'ended') {
     if (n.__inOpenSharedThread || st === 'injoignable') return 'ecoute';
@@ -1284,9 +1282,8 @@ function sessionSceneWorks(n, nowMs) {
 }
 
 /**
- * The three group of a session ball: a full sphere, colored by the agent (server slot); the
- * old presence ring disappeared with its Ariadne node. The name lives in HTML, above the
- * canvas (.glabels layer), on hover only.
+ * The three group of a session ball: a full sphere, colored by the agent (server slot). The
+ * name lives in HTML, above the canvas (.glabels layer), on hover only.
  */
 function agentViz(n) {
   const r = nodeRadius(n);
@@ -1309,8 +1306,8 @@ function setWaves(v, t) {
 }
 
 /**
- * What `rendu().agent` freezes when making a session: its color, tool, account, machine. If
- * one changes, `rhabiller` redoes it.
+ * What `rendu().agent` freezes when making a session: its color, tool, account, machine
+ * (any change: `rhabiller` redoes it).
  */
 function agentLook(n) {
   const s = n.sess || {};
@@ -1375,12 +1372,15 @@ const sieve = {
 };
 
 /** How visible a node is under the filter, 0 to 1. */
-function shownOf(id) { return sieve.shown.size ? sieve.shown.get(id) ?? 1 : 1; }
+function shownOf(id) { return sieve.shown.has(id) ? sieve.shown.get(id) : (passes(id) ? 1 : 0); }
 
 /** False for what the filter hides: no label, no hover, no click. */
 function passes(id) { return !sieve.kept || sieve.kept.has(id); }
 
-function linkShown(l) { return sieve.shown.size ? Math.min(shownOf(l.source.id), shownOf(l.target.id)) : 1; }
+function linkShown(l) {
+  if (!sieve.kept && !sieve.shown.size) return 1;
+  return Math.min(shownOf(l.source.id), shownOf(l.target.id));
+}
 
 /**
  * Takes an object out of what the camera and the pointer see. Not `visible`: the rays of the
@@ -1859,9 +1859,8 @@ function linkWidth(l) {
   const outside = false; // width no longer moves on hover (it required a refresh: flicker)
   if (outside) return 0.3;
   // a hot line thickens (token --scene-trait-chaud: +35% at most on ink, more on pearl,
-  // where light does not carry).
-  // the library line is only the soft heart of the beam (filaments surround it,
-  // `updateBeams`): thinner, it thickens a bit when hot.
+  // where light does not carry); the library line is only the soft heart of the beam
+  // (filaments surround it, `updateBeams`): thinner, it thickens a bit when hot.
   const T = linkTemp(l);
   const w = (0.35 + 0.3 * Math.sqrt(Math.max(0, volume(l, l.msgs)))) * (1 + paletteScene().trait.chaud * T);
   return l === graph.hoverLink ? Math.min(2.6, w + 0.4) : Math.min(2.6, w);
@@ -3800,7 +3799,7 @@ function updateBeams(t) {
     const vit = BEAM.vitMin + (BEAM.vitMax - BEAM.vitMin) * T;
     const linked = !l.__absent && (!graph.hlNode || (graph.hlLinks && graph.hlLinks.has(l)));
     const breathes = frozen ? 1 : 0.8 + 0.2 * Math.sin(tt / 900 + key.length);
-    const op = (P.additif ? 0.16 + 0.62 * T : 0.22 + 0.6 * T) * breathes * (linked ? 1 : 0.08);
+    const op = (P.additif ? 0.16 + 0.62 * T : 0.22 + 0.6 * T) * breathes * linkShown(l) * (linked ? 1 : 0.08);
     f.lignes.forEach((ln, j) => {
       const pos = ln.geometry.attributes.position;
       const phase = (j * Math.PI * 2) / f.lignes.length;
@@ -4175,7 +4174,7 @@ function resolveTagsG5(pending, wL, hTotal, hover, islands) {
  * context gauge, edge in the color of its account. Rebuilt only if what it shows changes.
  */
 function sessionTag(el, s) {
-  const state = sessionState(s);
+  const state = isHibernatedSession(s) || s.state === 'hibernated' ? 'hibernated' : sessionState(s);
   const m = s.metrics;
   const pct = m && m.percent != null ? m.percent : null;
   const em = measureState(m);   // failure said, cumulative total never a %

@@ -19,7 +19,7 @@ export function pressFilter(chosen, key) {
 
 /** How many sessions each button would show; `kinds`: the kinds of each session (a list). */
 export function filterCounts(kinds) {
-  const out = { all: kinds.length, working: 0, job: 0, scheduled: 0 };
+  const out = { all: kinds.length, working: 0, job: 0, scheduled: 0, hibernated: 0 };
   for (const list of kinds) for (const k of list) out[k] += 1;
   return out;
 }
@@ -42,6 +42,11 @@ export function seatedCodes(threads) {
 /** Among the `kinds` of a session, does a chosen filter keep it for what it does now? */
 export function keptForState(kinds, chosen) {
   return kinds.some((k) => k !== 'scheduled' && chosen.has(k));
+}
+
+/** A link stays drawn only when both of its ends are kept (`kept` null: nothing filtered). */
+export function isLinkVisible(link, kept) {
+  return !kept || (kept.has(link.from) && kept.has(link.to));
 }
 
 /**

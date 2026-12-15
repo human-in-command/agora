@@ -242,7 +242,7 @@ export function renderOvSessions(w, ctx) {
     list.appendChild(h('div', {
       class: 'ov-srow clic', dataset: { code: s.code },
       onclick: () => ctx.openOvSessionSheet(s.session_id),
-      title: `${formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)} — ${SESSION_STATE[sessionState(s)]}` + liaisonText(s) +
+      title: `${formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)} — ${isHibernatedSession(s) ? hibernatedBadge(s).tip : SESSION_STATE[sessionState(s)]}` + liaisonText(s) +
              (blockedText(s) ? `\n${blockedText(s)}` : '') +
              (textPresence(s) ? `\n${textPresence(s)}` : '') +
              (s.metrics ? `\n${measuresText(s.metrics)}` : '') +
@@ -252,7 +252,7 @@ export function renderOvSessions(w, ctx) {
              (s.recent ? `\n${ctx.recentsText(s.recent)}` : ''),
       onmouseenter: () => ctx.hlSession(s.code), onmouseleave: () => ctx.hlSession(null),
     },
-      statePoint(sessionState(s)),
+      statePoint(isHibernatedSession(s) ? 'hibernated' : sessionState(s)),
       h('span', { class: 'nm' },
         h('span', { class: 'cl', style: `background:${agentColor(s)}`, 'aria-hidden': 'true' }),
         h('span', { class: 'rp', text: doSessionName(s) }),

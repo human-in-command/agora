@@ -4,6 +4,7 @@
 import { tn, tp } from './i18n-pure.js';
 import { initials as baseInitials, parisDayKey, parisParts } from './formats-pure.js';
 import { COMPTES as ACCOUNTS, ICONES as ICONS, OUTILS as TOOLS } from './outils.js';
+import { isHibernatedSession } from './warm-hibernate-pure.js';
 
 /**
  * The state of the graph rebuild: the signature of links/nodes built, that of the node ids
@@ -1048,7 +1049,7 @@ function aliveDuring(s, { debutMs: startMs, finMs: endMs }) {
 export function withoutTerminated(w, slice = null) {
   if (!w) return w;
   const sessions = w.sessions || [];
-  const hidden = (s) => s.state === 'ended' && (!slice || !aliveDuring(s, slice));
+  const hidden = (s) => s.state === 'ended' && !isHibernatedSession(s) && (!slice || !aliveDuring(s, slice));
   const parts = new Set(sessions.filter(hidden).map((s) => s.code));
   if (!parts.size) return w;
   const threads = [];
@@ -1193,7 +1194,7 @@ export function replaySlice(w, cut, nowStampMs = NaN) {
 export function listedSessions(w, slice = null, everyOne = false) {
   const allOnes = (w && w.sessions) || [];
   if (everyOne) return { sessions: allOnes, cachees: 0 };
-  const aliveOne = (s) => s.state !== 'ended' || (slice ? aliveDuring(s, slice) : false);
+  const aliveOne = (s) => s.state !== 'ended' || isHibernatedSession(s) || (slice ? aliveDuring(s, slice) : false);
   if (allOnes.every(aliveOne)) return { sessions: allOnes, cachees: 0 };
   const sessions = allOnes.filter(aliveOne);
   return { sessions, cachees: allOnes.length - sessions.length };
@@ -1217,10 +1218,10 @@ export function shrinkWindow(w, { maxFils: maxThreads = AGGREGATION.maxFils } = 
   if (!longPeriod(w)) return w;
   const sessions = w.sessions || [];
   const threadList = w.threads || [];
-  const liveCodes = new Set(sessions.filter((s) => s.state !== 'ended').map((s) => s.code));
+  const liveCodes = new Set(sessions.filter((s) => s.state !== 'ended' || isHibernatedSession(s)).map((s) => s.code));
   const byRepo = new Map();
   for (const s of sessions) {
-    if (s.state !== 'ended') continue;
+    if (s.state !== 'ended' || isHibernatedSession(s)) continue;
     const k = s.repo || '';
     if (!byRepo.has(k)) byRepo.set(k, []);
     byRepo.get(k).push(s);
