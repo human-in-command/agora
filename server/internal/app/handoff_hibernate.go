@@ -354,7 +354,38 @@ func (s *OrchestrationService) wakeAlternative(
 		strings.EqualFold(domain.NormalizeToolAlias(alt.Tool), domain.NormalizeToolAlias(storedTool))) {
 		return preparedHandoff{}, fmt.Errorf("tool %q is unavailable and no other tool serves session %d", storedTool, sess.ID)
 	}
+	if strings.TrimSpace(alt.Tool) != "" {
+		installed, err := s.toolInstalledOnMachine(ctx, sess, alt.Tool)
+		if err != nil {
+			return preparedHandoff{}, err
+		}
+		if !installed {
+			return preparedHandoff{}, fmt.Errorf("tool %q is not installed on the machine of session %d", alt.Tool, sess.ID)
+		}
+	}
 	return alt, nil
+}
+
+// toolInstalledOnMachine reports whether the tool has an installation on the
+// session's machine that is not suspended. Arbitration can offer a catalog tool
+// the machine does not have (when all its installations are suspended): such a
+// tool is no alternative for a wake-up.
+func (s *OrchestrationService) toolInstalledOnMachine(ctx context.Context, sess domain.SessionDetail, tool string) (bool, error) {
+	insts, err := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+	if err != nil {
+		return false, fmt.Errorf("list installations for machine %d: %w", sess.MachineID, err)
+	}
+	accounts, err := s.repo.ListToolAccountsByOwner(ctx, sess.OwnerUserID)
+	if err != nil {
+		return false, fmt.Errorf("list tool accounts for owner %d: %w", sess.OwnerUserID, err)
+	}
+	norm := domain.NormalizeToolAlias(strings.TrimSpace(tool))
+	for _, inst := range domain.WithoutSuspendedInstallations(insts, accounts) {
+		if strings.EqualFold(domain.NormalizeToolAlias(inst.Tool), norm) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // storedWakeSetup is the stored setup used as it is, checked against the project.

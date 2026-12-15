@@ -1,10 +1,10 @@
 package app_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"sync"
 	"testing"
@@ -39,8 +39,7 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 	tx := postgres.NewTxManager(pool)
 	bus := &fakeEventBus{}
 	eph := postgres.NewEphemeralStore(pool, clk)
-	var wakeLog bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&wakeLog, nil))
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 
 	authRepo := postgres.NewAuthRepo(pool)
 	machRepo := postgres.NewMachineRepo(pool)
@@ -362,17 +361,6 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 		t.Fatalf("query h3 state: %v", err)
 	}
 	if h3State != domain.HandoffStateHibernated {
-		// Diagnostic: the wake log and every action created for the handoff.
-		t.Logf("wake log:\n%s", wakeLog.String())
-		rows, qErr := pool.Query(ctx, `SELECT type || ' ' || parameters::text FROM actions WHERE parameters->>'handoff_id' = $1`, fmt.Sprint(h3ID))
-		if qErr == nil {
-			for rows.Next() {
-				var line string
-				_ = rows.Scan(&line)
-				t.Logf("action for h3: %s", line)
-			}
-			rows.Close()
-		}
 		t.Fatalf("h3 state with suspended tool = %q, want hibernated", h3State)
 	}
 	// Lift suspension for the remaining checks.
@@ -534,8 +522,7 @@ func TestWarmHibernateCloseAndExpiryPreserveParticipationAndPreventSelfWakePG17(
 	tx := postgres.NewTxManager(pool)
 	bus := &fakeEventBus{}
 	eph := postgres.NewEphemeralStore(pool, clk)
-	var wakeLog bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&wakeLog, nil))
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 
 	authRepo := postgres.NewAuthRepo(pool)
 	machRepo := postgres.NewMachineRepo(pool)
@@ -854,8 +841,7 @@ func TestWarmHibernateAttachSpawnBatchCapAndStageLinesPG17(t *testing.T) {
 	tx := postgres.NewTxManager(pool)
 	bus := &fakeEventBus{}
 	eph := postgres.NewEphemeralStore(pool, clk)
-	var wakeLog bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&wakeLog, nil))
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 
 	authRepo := postgres.NewAuthRepo(pool)
 	machRepo := postgres.NewMachineRepo(pool)
