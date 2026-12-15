@@ -163,3 +163,88 @@ export interface UsagePayload {
   bar_count: number;
   measured_since: string | null;
 }
+
+/** Warm hibernation operator settings of GET/PUT /api/v3/ui/settings/auto-handoff. */
+export interface WarmHibernateSettings {
+  warm_hibernate_enabled?: boolean | null;
+  warm_hibernate_idle_minutes?: number | null;
+  warm_hibernate_context_min?: number | null;
+  warm_hibernate_fallback_requests?: number | null;
+  warm_hibernate_fallback_tokens?: number | null;
+}
+
+/** Conduct counters of a rule, an agent or a whole window (`follow_rate` in [0, 1]). */
+export interface ConductTotals {
+  reminded: number;
+  followed: number;
+  ignored: number;
+  blocked: number;
+  follow_rate: number | null;
+}
+
+/** One conduct rule over a window (domain.ConductRuleStats). */
+export interface ConductRuleStats extends ConductTotals {
+  rule: string;
+}
+
+/** One agent's conduct over a window (domain.ConductAgentStats). */
+export interface ConductAgentStats extends ConductTotals {
+  agent_id: number;
+  agent_handle: string;
+}
+
+/** The conduct report of one window (7 or 30 days). */
+export interface ConductWindowReport {
+  days: number;
+  totals: ConductTotals;
+  by_rule: ConductRuleStats[];
+  by_agent: ConductAgentStats[];
+}
+
+/** The `conduct` block of GET /api/v3/admin/telemetry/functional. */
+export interface AdminConductTelemetry {
+  window_7d: ConductWindowReport;
+  window_30d: ConductWindowReport;
+}
+
+/** Command usage counters by outcome: a refusal is neither a failure nor a success. */
+export interface CommandUsageTotals {
+  uses: number;
+  refused: number;
+  errors: number;
+  failure_rate: number | null;
+}
+
+/** One recurring error of a command. */
+export interface CommandError {
+  error: string;
+  uses: number;
+}
+
+/** One command over a window; the durations cover the runs that worked. */
+export interface CommandStats extends CommandUsageTotals {
+  command: string;
+  top_errors: CommandError[];
+  p50_ms: number | null;
+  p95_ms: number | null;
+}
+
+/** One agent's command use over a window. */
+export interface CommandAgentStats extends CommandUsageTotals {
+  agent_id: number;
+  agent_handle: string;
+}
+
+/** The use of the odea command over a window. */
+export interface CommandUsageWindow {
+  days: number;
+  totals: CommandUsageTotals;
+  by_command: CommandStats[];
+  by_agent: CommandAgentStats[];
+}
+
+/** The `commands` block of GET /api/v3/admin/telemetry/functional. */
+export interface AdminCommandsTelemetry {
+  window_7d: CommandUsageWindow;
+  window_30d: CommandUsageWindow;
+}

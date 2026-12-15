@@ -1,6 +1,9 @@
 /* Shared, DOM-free billing tier rules for the Consumption (/usage) screen.
  * Everything derives from the structured `billing_tier` field only — model-name
  * suffix heuristics are forbidden (see tests/front/architecture.test.mjs). */
+// @ts-check
+
+/** @typedef {import('../../tests/front/types/api.js').UIUsageSessionRow} UIUsageSessionRow */
 
 import { tp } from './i18n-pure.js';
 
@@ -9,12 +12,14 @@ export const USAGE_BILLING_TIERS = Object.freeze(['free', 'paid', 'local']);
 export const USAGE_BILLING_SLOTS = Object.freeze({ free: 2, paid: 1, local: 3, unclassified: 0 });
 
 /** Normalizes a session's structured billing tier; never reads `s.model`. */
+/** @param {UIUsageSessionRow|null|undefined} s @returns {'free'|'paid'|'local'|'unclassified'} */
 export function sessionBillingTier(s) {
   const tier = String(s && s.billing_tier || '').trim().toLowerCase();
-  return USAGE_BILLING_TIERS.includes(tier) ? tier : 'unclassified';
+  return USAGE_BILLING_TIERS.includes(tier) ? /** @type {'free'|'paid'|'local'} */ (tier) : 'unclassified';
 }
 
 /** Localized label for a normalized billing tier (or the generic unknown). */
+/** @param {string} tier @returns {string} */
 export function billingTierLabel(tier) {
   if (tier === 'free') return tp('usage.billing_free');
   if (tier === 'paid') return tp('usage.billing_paid');
@@ -27,6 +32,7 @@ export function billingTierLabel(tier) {
  * `acc:<label>` when the session carries an account label, else `prov:<provider>`.
  * Keeps two accounts of one provider (e.g. two OpenAI keys) distinct.
  */
+/** @param {UIUsageSessionRow|null|undefined} s @returns {string} */
 export function sessionUsageAccountKey(s) {
   const label = String(s && s.account_label || '').trim();
   if (label) return `acc:${label}`;
@@ -36,6 +42,7 @@ export function sessionUsageAccountKey(s) {
 }
 
 /** Turns an account key back into a display label (provider names localized when possible). */
+/** @param {string} key @param {((provider: string) => string)|null} [providerNameFn] @returns {string} */
 export function usageAccountLabel(key, providerNameFn) {
   const k = String(key || '');
   if (k.startsWith('acc:')) return k.slice(4);
@@ -51,6 +58,7 @@ export function usageAccountLabel(key, providerNameFn) {
  * only tiers with sessions survive) with session/active-token/token shares, the
  * frozen color slot, and global totals.
  */
+/** @param {UIUsageSessionRow[]|null} rows @returns {{rows: Array.<{key: string, slot: number, sessions: number, activeTokens: number, tokens: number, label: string, sessionShare: number, activeShare: number, tokenShare: number}>, totalSessions: number, totalActiveTokens: number, totalTokens: number}} */
 export function computeBillingTierBreakdown(rows) {
   const order = ['free', 'paid', 'local', 'unclassified'];
   const acc = new Map(order.map((t) => [t, { key: t, slot: USAGE_BILLING_SLOTS[t], sessions: 0, activeTokens: 0, tokens: 0 }]));
