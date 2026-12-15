@@ -148,6 +148,7 @@ func TestGeminiHooksPlaceVerifyRemove(t *testing.T) {
 
 func TestShimDeliveryMidTurnAndSubagent(t *testing.T) {
 	a := trialAgent(t)
+	a.clock = func() time.Time { return time.Date(2026, 11, 21, 18, 5, 0, 0, time.UTC) }
 	const (
 		job      = "gemini-1795265832-1"
 		mainConv = "f25c129d-d6b2-4395-8cc6-a8a90d31c3ed"
