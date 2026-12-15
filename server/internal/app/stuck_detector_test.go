@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -280,7 +281,7 @@ func TestStuckSessionDetectorPrunesEndedSessionCooldowns(t *testing.T) {
 
 	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
 	clk := ports.NewFakeClock(now)
-	stalledAt := now.Add(-20 * time.Minute)
+	stalledAt := now.Add(-35 * time.Minute)
 	inTurn := true
 
 	workerRepo := &fakeStuckWorkerRepo{
@@ -334,5 +335,44 @@ func TestStuckSessionDetectorPrunesEndedSessionCooldowns(t *testing.T) {
 	}
 	if len(detector.cooldowns) != 0 {
 		t.Fatalf("cooldowns after the session ended = %d, want 0 (purged)", len(detector.cooldowns))
+	}
+}
+
+func TestStuckSessionDetectorDefaultThreshold30m(t *testing.T) {
+	t.Parallel()
+
+	busySince := func(now time.Time, stall time.Duration) map[int64]ports.SessionPresence {
+		inTurn := true
+		since := now.Add(-stall)
+		return map[int64]ports.SessionPresence{
+			301: {SessionID: 301, InTurn: &inTurn, ActivityState: "working", ActivitySince: &since, ActivityAt: &since, LastSeenAt: since},
+		}
+	}
+	run := func(cfg StuckSessionConfig, stall time.Duration) int {
+		now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+		workerRepo := &fakeStuckWorkerRepo{sessions: []ports.WorkerActiveSession{{
+			SessionID: 301, Code: "stk01", AgentName: "claude", AgentType: "claude",
+			MachineName: "box-a", Adapter: "claude", StartedAt: now.Add(-1 * time.Hour),
+		}}}
+		detector := NewStuckSessionDetector(workerRepo, &fakeStuckIncidentRepo{},
+			&fakeStuckEphemeral{presences: busySince(now, stall)}, ports.NewFakeClock(now),
+			slog.New(slog.NewTextHandler(io.Discard, nil)), nil, cfg)
+		n, err := detector.Evaluate(context.Background())
+		if err != nil {
+			t.Fatalf("Evaluate (stall %s): %v", stall, err)
+		}
+		return n
+	}
+
+	// Default config: below the 30m default nothing fires, above it one alert.
+	if n := run(StuckSessionConfig{}, 22*time.Minute); n != 0 {
+		t.Errorf("default threshold at 22m emitted %d, want 0", n)
+	}
+	if n := run(StuckSessionConfig{}, 31*time.Minute); n != 1 {
+		t.Errorf("default threshold at 31m emitted %d, want 1", n)
+	}
+	// Explicit override keeps the previous 15m behavior.
+	if n := run(StuckSessionConfig{Threshold: 15 * time.Minute}, 20*time.Minute); n != 1 {
+		t.Errorf("15m override at 20m emitted %d, want 1", n)
 	}
 }

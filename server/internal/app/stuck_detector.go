@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	DefaultStuckSessionThreshold = 15 * time.Minute
+	DefaultStuckSessionThreshold = 30 * time.Minute
 	DefaultStuckFailureWindow    = 10 * time.Minute
 	DefaultStuckFailureThreshold = 3
 	DefaultStuckAlertCooldown    = 30 * time.Minute
