@@ -1035,7 +1035,10 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 	if role := strings.TrimSpace(in.OriginalRole); role != "" {
 		lines = append(lines, "", "## Original role (verbatim)", role)
 	}
-	if brief := strings.TrimSpace(in.OriginalBrief); brief != "" {
+	// With a handoff note, the note is the living context: the lineage brief would only
+	// invite the successor to work from a stale copy of it. It stays only when there is
+	// no note to supersede it, and always on an emergency relaunch (handled above).
+	if brief := strings.TrimSpace(in.OriginalBrief); brief != "" && strings.TrimSpace(in.HandoffNote) == "" {
 		lines = append(lines, "", "## Original brief (verbatim)", brief)
 	}
 	lines = append(lines, BuildThreadDecisionsBlock(in.Decisions)...)
