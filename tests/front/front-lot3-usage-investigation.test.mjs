@@ -223,6 +223,30 @@ test('buildUsageProviderRibbon isolates Google primary pool from saturated secon
   assert.equal(opencode.retry.active, true);
 });
 
+test('buildUsageProviderRibbon honors an explicit primary_scope over a first-ranked account-wide pool', () => {
+  const quotas = {
+    accounts: [
+      {
+        id: 3, provider: 'google', billing_tier: 'paid', primary_scope: 'gemini',
+        machines: [{ machine: 'host-b', tools: ['gemini'], state: 'confirmed' }],
+        quotas: [
+          // Account-wide pool ranks first in canonical scope order and is saturated:
+          // without the explicit primary_scope it would wrongly drive the tile.
+          { scope: '', window: 'week', utilization: 100, measured_at: '2026-12-14T09:55:00Z' },
+          { scope: 'gemini', window: 'week', utilization: 31, measured_at: '2026-12-14T09:55:00Z' },
+        ],
+      },
+    ],
+  };
+  const ribbon = buildUsageProviderRibbon(quotas, [], NOW);
+  const google = ribbon.ordered.find((e) => e.provider === 'google');
+  assert.equal(google.pct, 31);
+  assert.equal(google.state, 'open');
+  assert.ok(google.primaryScope, 'the explicit primary_scope pool must label the tile');
+  // The account-wide secondary pool has no name: it never produces a secondary note.
+  assert.equal(google.secondaryNote, null);
+});
+
 test('Lot 3 modules pass line caps, sw.js/index.html parity, zero innerHTML, zero emoji, and WCAG token-only CSS', () => {
   const jsMods = ['usage.js', 'usage-controls.js', 'usage-panels.js', 'usage-investigation-pure.js'];
   const sw = read('web/pwa/sw.js');
