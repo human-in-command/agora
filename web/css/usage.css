@@ -128,7 +128,6 @@
 .co-prov-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
 .co-prov-bar i.is-bad { background: var(--bad); }
 .co-prov-bar i.is-warn { background: var(--warn-strong); }
-.co-prov-bar i.is-live { background: var(--chart-2); }
 .co-prov-bar i.is-stale { background: var(--muted); }
 .co-prov-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 15px; }
 .co-prov-sub,
