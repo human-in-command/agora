@@ -29,7 +29,7 @@ test('every file listed in tsconfig.check.json exists on disk', () => {
   }
 });
 
-test('the progressive ratchet covers at least the nine migrated pure modules', () => {
+test('the progressive ratchet covers at least the thirteen migrated pure modules', () => {
   const config = JSON.parse(readFileSync(TSCONFIG, 'utf8'));
   const expected = [
     'web/js/filter-bar-pure.js',
@@ -41,6 +41,10 @@ test('the progressive ratchet covers at least the nine migrated pure modules', (
     'web/js/warm-hibernate-pure.js',
     'web/js/admin-conduct-pure.js',
     'web/js/admin-commands-pure.js',
+    'web/js/machines-list-pure.js',
+    'web/js/machines-pending-pure.js',
+    'web/js/tool-capabilities-pure.js',
+    'web/js/tool-sheet-pure.js',
   ];
   for (const file of expected) {
     assert.ok(config.files.includes(file), `${file} must stay in tsconfig.check.json files`);

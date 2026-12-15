@@ -8,6 +8,48 @@
  * Pure logic (neither DOM nor network): unit tests in tests/front/machines-pending.test.mjs.
  */
 
+// @ts-check
+
+/**
+ * A pending decision item as `pendingActions()` builds it (machines-view-pure.js).
+ * @typedef {object} PendingDecisionItem
+ * @property {string} id
+ * @property {string} kind
+ * @property {number|null} [machineId]
+ * @property {string} machine
+ * @property {string} label
+ * @property {boolean} [enabled]
+ * @property {import('../../tests/front/types/api.js').MachineChoiceBody|null} [body]
+ */
+
+/**
+ * One machine group of pending decisions.
+ * @typedef {object} PendingGroup
+ * @property {string} key
+ * @property {number|null} machineId
+ * @property {string} machine
+ * @property {PendingDecisionItem[]} items
+ * @property {number} total
+ * @property {PendingDecisionItem[]} safeItems
+ * @property {boolean} canBulkApprove
+ */
+
+/**
+ * The expansion state of the "To decide" box.
+ * @typedef {object} PendingViewState
+ * @property {boolean} showAll
+ * @property {boolean} showAllGroups
+ * @property {Set.<string>} expandedGroups
+ */
+
+/**
+ * The outcome of one bulk approval POST.
+ * @typedef {object} BulkApprovalResult
+ * @property {PendingDecisionItem} item
+ * @property {boolean} ok
+ * @property {Error|null} [error]
+ */
+
 import { PENDING_KINDS } from './machines-view-pure.js';
 
 /** Maximum machine groups shown before folding behind "Show the N other machines". */
@@ -36,6 +78,7 @@ const kindRank = (k) => {
  * strictly a non-enrollment inventory item with an active connector (`enabled: true`)
  * and a valid choices payload (`body`).
  */
+/** @param {PendingDecisionItem|null|undefined} item @returns {boolean} */
 export function isSafeBulkItem(item) {
   return !!item
     && typeof item === 'object'
@@ -50,6 +93,10 @@ export function isSafeBulkItem(item) {
  * Builds the `POST /api/v3/ui/machines/choices` request body to approve one safe item
  * during a bulk approval run, or `null` when the item is not eligible (e.g. enrollment).
  */
+/**
+ * @param {PendingDecisionItem|null|undefined} item
+ * @returns {{machine_id: number, state: string, kind: string, key: string}|null}
+ */
 export function bulkApprovePayload(item) {
   if (!isSafeBulkItem(item)) return null;
   return { machine_id: item.machineId, state: 'confirmed', ...item.body };
@@ -59,6 +106,7 @@ export function bulkApprovePayload(item) {
  * Counts pending items per kind in `PENDING_SUMMARY_KINDS` order, omitting zero counts.
  * Returns `Array<{ kind: string, count: number }>`.
  */
+/** @param {PendingDecisionItem[]|null} list @returns {Array.<{kind: string, count: number}>} */
 export function pendingKindCounts(list) {
   const tally = new Map();
   for (const item of list || []) {
@@ -76,6 +124,10 @@ export function pendingKindCounts(list) {
  * - `groups`: per-machine groups sorted stably by machine name (so approving one item never
  *   reorders groups under the user's cursor), with items inside each group sorted by kind rank
  *   (`tool`, `root`, `repository`) then label.
+ */
+/**
+ * @param {PendingDecisionItem[]|null} list
+ * @returns {{enrollments: PendingDecisionItem[], groups: PendingGroup[], total: number}}
  */
 export function groupPendingByMachine(list) {
   const enrollments = [];
@@ -119,6 +171,12 @@ export function groupPendingByMachine(list) {
  * refreshes: drops vanished or no-longer-foldable groups and resets global expansion flags
  * when nothing remains foldable.
  */
+/**
+ * @param {PendingViewState|null|undefined} prev
+ * @param {PendingGroup[]|null} groups
+ * @param {{maxGroups?: number, maxPerGroup?: number}} [opts]
+ * @returns {PendingViewState}
+ */
 export function reconcilePendingView(
   prev,
   groups,
@@ -141,9 +199,15 @@ export function reconcilePendingView(
  * - At most `maxGroups` machine groups by default (2)
  * - At most `maxPerGroup` rows per folded group by default (2)
  */
+/**
+ * @param {PendingGroup[]|null} groups
+ * @param {PendingViewState|null} [state]
+ * @param {{maxGroups?: number, maxPerGroup?: number}} [opts]
+ * @returns {{visibleGroups: Array.<PendingGroup & {canFold: boolean, expanded: boolean, visibleItems: PendingDecisionItem[], hiddenItemsCount: number}>, hiddenGroupsCount: number, hiddenGroupsItemsCount: number, anyFoldable: boolean, hasHiddenAnything: boolean, isFullyExpanded: boolean}}
+ */
 export function slicePendingGroups(
   groups,
-  state = {},
+  state = /** @type {PendingViewState} */ ({}),
   { maxGroups = PENDING_GROUPS_VISIBLE, maxPerGroup = PENDING_ITEMS_PER_GROUP } = {},
 ) {
   const list = groups || [];
@@ -183,6 +247,10 @@ export function slicePendingGroups(
  * Summarizes the outcomes of a sequential per-group bulk approval run.
  * `results`: `Array<{ item, ok: boolean, error?: Error | null }>`.
  */
+/**
+ * @param {BulkApprovalResult[]|null} results
+ * @returns {{total: number, succeeded: number, failed: Array.<{item: PendingDecisionItem, error: Error|null}>, firstError: Error|null}}
+ */
 export function summarizeBulkResult(results) {
   const list = results || [];
   let succeeded = 0;
@@ -203,6 +271,11 @@ export function summarizeBulkResult(results) {
  * Computes the next keyboard focus target `data-key` after bulk-approving group `groupKey`:
  * prefers the next remaining group's bulk button (or first row), else the previous group,
  * else `'title'`.
+ */
+/**
+ * @param {PendingGroup[]|null} groups
+ * @param {string} groupKey
+ * @returns {string}
  */
 export function focusAfterGroupBulk(groups, groupKey) {
   const list = groups || [];

@@ -248,3 +248,26 @@ export interface AdminCommandsTelemetry {
   window_7d: CommandUsageWindow;
   window_30d: CommandUsageWindow;
 }
+
+/** One capability declaration of a connector session or installation (/api/v3/machines). */
+export interface CapabilityDeclaration {
+  kind?: string | null;
+  state?: string | null;
+  reason?: string | null;
+}
+
+/** One repository of a machine host (/api/v3/machines): approval state and location. */
+export interface MachineRepository {
+  key?: string | null;
+  name?: string | null;
+  path?: string | null;
+  tools?: string[];
+  checked?: boolean;
+  ignored?: boolean;
+}
+
+/** The choice body of POST /api/v3/ui/machines/choices for a detected inventory item. */
+export interface MachineChoiceBody {
+  kind: 'tool' | 'root' | 'repository';
+  key: string;
+}
