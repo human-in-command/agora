@@ -292,41 +292,66 @@ export function sessionBusy(s) {
 }
 
 /**
- * Unlimited-depth cycle-safe BFS over open threads and active agent participants:
+ * Unlimited-depth cycle-safe walk over open threads and active agent participants:
  * returns a Map<threadId, { direct: boolean, via: string | null }> for every open thread
- * where at least one participant — or any agent reachable through an arbitrary-depth chain
- * of agent-to-agent / sub-threads — is currently busy (working or running a background job).
+ * where at least one participant is currently busy (working or running a background job),
+ * plus every thread reachable upward through explicit parent links (parent_thread_id,
+ * parent_id, refers_to), however deep.
  *
- * Traversal expands through delegation/agent-only/sub-threads and stops at human-facing
- * root threads so unrelated human threads do not leak sideways.
+ * The busy state never spreads sideways: two agents sharing an open thread without a human
+ * do not light each other's threads unless an explicit parent link connects them.
  */
 export function transitiveWorkingThreads(threads, busySessionIds, busyHandles = new Set(), sessionNames = new Map()) {
   const openThreads = (threads || []).filter((t) => t && t.state === 'open');
   const threadsByAgent = new Map();
-  const agentsByThread = new Map();
   const threadById = new Map();
 
   const isHuman = (p) => !!p && p.agent_type === 'human';
   const agentKey = (p) => (p.session_id != null ? `s:${p.session_id}` : null);
   const isActiveAgent = (p) => p && !isHuman(p) && p.session_id != null && !p.departed_at && !p.ended_at && !p.session_ended_at;
-  const hasHuman = (t) => (t.participants || []).some((p) => isHuman(p) && !p.departed_at);
-  const isDelegationThread = (t) => !hasHuman(t) || !!t.hidden || !!t.sous || t.parent_thread_id != null || t.parent_id != null;
+  const parentOf = (t) => t.parent_thread_id ?? t.parent_id ?? t.refers_to ?? null;
 
   for (const t of openThreads) {
     threadById.set(t.id, t);
-    const keys = [];
     for (const p of (t.participants || [])) {
       if (!isActiveAgent(p)) continue;
       const k = agentKey(p);
       if (!k) continue;
-      keys.push(k);
       if (!threadsByAgent.has(k)) threadsByAgent.set(k, []);
       threadsByAgent.get(k).push(t);
     }
-    agentsByThread.set(t.id, keys);
   }
 
   const result = new Map();
+  const merge = (tid, direct, sourceName) => {
+    const prev = result.get(tid);
+    if (!prev) {
+      result.set(tid, { direct, via: direct ? null : sourceName, agents: sourceName ? [sourceName] : [] });
+      return;
+    }
+    if (direct && !prev.direct) {
+      prev.direct = true;
+      prev.via = null;
+    }
+    if (sourceName && !prev.agents.includes(sourceName)) {
+      prev.agents.push(sourceName);
+    }
+  };
+  // Mark a thread and walk its explicit parent chain upward, cycle-safe; every ancestor
+  // is marked indirect.
+  const markWithParents = (t, direct, sourceName) => {
+    const seen = new Set();
+    let cur = t;
+    let curDirect = direct;
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      merge(cur.id, curDirect, sourceName);
+      const parentId = parentOf(cur);
+      cur = parentId != null && !seen.has(parentId) ? threadById.get(parentId) || null : null;
+      curDirect = false;
+    }
+  };
+
   const visitedAgents = new Set();
   const queue = [];
 
@@ -346,36 +371,9 @@ export function transitiveWorkingThreads(threads, busySessionIds, busyHandles = 
   let head = 0;
   while (head < queue.length) {
     const { key, direct, sourceName } = queue[head++];
+    // Direct participation only: peers sharing the thread are never re-enqueued.
     for (const t of (threadsByAgent.get(key) || [])) {
-      const prev = result.get(t.id);
-      if (!prev) {
-        result.set(t.id, { direct, via: direct ? null : sourceName, agents: sourceName ? [sourceName] : [] });
-      } else {
-        if (direct && !prev.direct) {
-          prev.direct = true;
-          prev.via = null;
-        }
-        if (sourceName && !prev.agents.includes(sourceName)) {
-          prev.agents.push(sourceName);
-        }
-      }
-      const parentId = t.parent_thread_id ?? t.parent_id ?? null;
-      if (parentId != null && threadById.has(parentId)) {
-        const prevParent = result.get(parentId);
-        if (!prevParent) {
-          result.set(parentId, { direct: false, via: sourceName, agents: sourceName ? [sourceName] : [] });
-        } else if (sourceName && !prevParent.agents.includes(sourceName)) {
-          prevParent.agents.push(sourceName);
-        }
-      }
-      if (isDelegationThread(t)) {
-        for (const otherKey of (agentsByThread.get(t.id) || [])) {
-          if (!visitedAgents.has(otherKey)) {
-            visitedAgents.add(otherKey);
-            queue.push({ key: otherKey, direct: false, sourceName });
-          }
-        }
-      }
+      markWithParents(t, direct, sourceName);
     }
   }
   return result;

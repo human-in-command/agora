@@ -301,22 +301,35 @@ func (rt *Router) computeThreadsWorkingState(ctx context.Context, viewerUserID i
 	for aid := range openAgentIDSet {
 		openAgentIDs = append(openAgentIDs, aid)
 	}
-	reqTIDs := threadIDs
-	if reqTIDs == nil {
-		reqTIDs = []int64{}
+	// Requested IDs plus every spawn origin thread (an origin without an open agent
+	// participant must still be loaded and marked).
+	reqTIDSet := map[int64]bool{}
+	for _, tid := range threadIDs {
+		reqTIDSet[tid] = true
+	}
+	for _, origins := range spawnOriginThreads {
+		for _, tid := range origins {
+			if tid > 0 {
+				reqTIDSet[tid] = true
+			}
+		}
+	}
+	reqTIDs := make([]int64, 0, len(reqTIDSet))
+	for tid := range reqTIDSet {
+		reqTIDs = append(reqTIDs, tid)
 	}
 
 	type threadNode struct {
-		id        int64
-		refersTo  *int64
-		hasHuman  bool
-		agentKeys []string
+		id       int64
+		refersTo *int64
 	}
 	threadsByID := make(map[int64]*threadNode)
 	threadsByKey := make(map[string][]int64)
 
+	// The recursive arm pulls in the open refers_to ancestors of every relevant thread,
+	// with or without agent participants (UNION deduplicates, cycles cannot loop).
 	tRows, tErr := rt.deps.DB.Query(ctx, `
-		WITH relevant_threads AS (
+		WITH RECURSIVE relevant_threads AS (
 		    SELECT t.id, t.refers_to
 		    FROM threads t
 		    WHERE t.state = 'open'
@@ -331,19 +344,24 @@ func (rt *Router) computeThreadsWorkingState(ctx context.Context, viewerUserID i
 		              )
 		        )
 		      )
+		    UNION
+		    SELECT p.id, p.refers_to
+		    FROM threads p
+		    JOIN relevant_threads rt ON rt.refers_to = p.id
+		    WHERE p.state = 'open'
 		)
 		SELECT rt.id, rt.refers_to, tp.agent_id, tp.session_id, a.agent_type
 		FROM relevant_threads rt
-		JOIN thread_participants tp ON tp.thread_id = rt.id
-		JOIN agents a ON a.id = tp.agent_id
+		LEFT JOIN thread_participants tp ON tp.thread_id = rt.id
+		LEFT JOIN agents a ON a.id = tp.agent_id
 	`, reqTIDs, openSessionIDs, openAgentIDs)
 	if tErr != nil {
 		return out
 	}
 	for tRows.Next() {
-		var tid, aid int64
-		var refersTo, sid *int64
-		var agentType string
+		var tid int64
+		var refersTo, sid, aid *int64
+		var agentType *string
 		if scanErr := tRows.Scan(&tid, &refersTo, &aid, &sid, &agentType); scanErr != nil {
 			continue
 		}
@@ -352,9 +370,13 @@ func (rt *Router) computeThreadsWorkingState(ctx context.Context, viewerUserID i
 			node = &threadNode{id: tid, refersTo: refersTo}
 			threadsByID[tid] = node
 		}
-		normType := strings.ToLower(strings.TrimSpace(agentType))
+		if aid == nil || agentType == nil {
+			// An ancestor thread pulled in by the recursive arm may have no participant row.
+			continue
+		}
+		normType := strings.ToLower(strings.TrimSpace(*agentType))
 		if normType == "human" || normType == "humain" {
-			node.hasHuman = true
+			// Humans never carry the working state: only agent participants get a key.
 			continue
 		}
 		var key string
@@ -363,17 +385,18 @@ func (rt *Router) computeThreadsWorkingState(ctx context.Context, viewerUserID i
 			key = fmt.Sprintf("s:%d", *sid)
 		} else {
 			// Agent-scoped participant (no #<code>): matches any open session of this agent.
-			key = fmt.Sprintf("a:%d", aid)
+			key = fmt.Sprintf("a:%d", *aid)
 		}
-		node.agentKeys = append(node.agentKeys, key)
 		threadsByKey[key] = append(threadsByKey[key], tid)
 	}
 	tRows.Close()
 
 	// Cycle-safe BFS from active sessions across:
 	// 1. Direct thread participation (s:<sid> and agent-level a:<agent_id> without bleeding to other s:<sid2>).
-	// 2. Bottom-up spawn / relaunch parent chains (child -> parent session, child -> origin_thread_id).
-	// 3. Agent-only / delegation threads (stop at human-facing root threads to prevent sideways leaks).
+	// 2. Bottom-up spawn / relaunch parent chains (child -> parent session, child -> origin_thread_id)
+	//    and upward refers_to chains (a sub-thread referring to a parent lights the parent).
+	// The working state never spreads sideways: agents sharing an open thread without a
+	// human light each other only through an explicit parent link.
 	type bfsItem struct {
 		key        string
 		sessionID  int64
@@ -431,6 +454,21 @@ func (rt *Router) computeThreadsWorkingState(ctx context.Context, viewerUserID i
 		appendUnique(&st.BackgroundJobAgents, sourceName)
 	}
 
+	// markWithRefersTo marks a thread and walks its upward refers_to chain, cycle-safe via
+	// a local visited set; every ancestor is marked indirect.
+	markWithRefersTo := func(mark func(tid int64, direct bool, sourceName string), tid int64, direct bool, sourceName string) {
+		visited := map[int64]bool{}
+		for t := tid; t > 0 && !visited[t]; {
+			visited[t] = true
+			mark(t, direct, sourceName)
+			if node := threadsByID[t]; node != nil && node.refersTo != nil && *node.refersTo > 0 {
+				t, direct = *node.refersTo, false
+			} else {
+				break
+			}
+		}
+	}
+
 	propagate := func(seedSessionIDs []int64, mark func(tid int64, direct bool, sourceName string)) {
 		if len(seedSessionIDs) == 0 {
 			return
@@ -439,7 +477,6 @@ func (rt *Router) computeThreadsWorkingState(ctx context.Context, viewerUserID i
 		sort.Slice(seedSessionIDs, func(i, j int) bool { return seedSessionIDs[i] < seedSessionIDs[j] })
 
 		visitedKeys := make(map[string]bool)
-		visitedThreadsExpanded := make(map[int64]bool)
 		queue := make([]bfsItem, 0, len(seedSessionIDs)*2)
 
 		enqueue := func(item bfsItem) {
@@ -486,53 +523,17 @@ func (rt *Router) computeThreadsWorkingState(ctx context.Context, viewerUserID i
 					})
 				}
 
-				// Propagate to the origin thread from which this session was spawned.
+				// Origin thread of the spawn plus its refers_to ancestors; no sideways
+				// expansion: peers stay dark without an explicit parent link.
 				for _, originTID := range spawnOriginThreads[cur.sessionID] {
-					mark(originTID, false, cur.sourceName)
-					if node, ok := threadsByID[originTID]; ok && !node.hasHuman && !visitedThreadsExpanded[originTID] {
-						visitedThreadsExpanded[originTID] = true
-						for _, otherKey := range node.agentKeys {
-							var otherSID int64
-							if strings.HasPrefix(otherKey, "s:") {
-								_, _ = fmt.Sscanf(otherKey, "s:%d", &otherSID)
-							}
-							enqueue(bfsItem{
-								key:        otherKey,
-								sessionID:  otherSID,
-								direct:     false,
-								sourceName: cur.sourceName,
-							})
-						}
-					}
+					markWithRefersTo(mark, originTID, false, cur.sourceName)
 				}
 			}
 
-			// Mark every open thread containing this participant key.
+			// Every open thread of this participant key plus its refers_to ancestors;
+			// peers sharing the thread are never re-enqueued.
 			for _, tid := range threadsByKey[cur.key] {
-				mark(tid, cur.direct, cur.sourceName)
-				node := threadsByID[tid]
-				if node == nil {
-					continue
-				}
-				if node.refersTo != nil && *node.refersTo > 0 {
-					mark(*node.refersTo, false, cur.sourceName)
-				}
-				isDelegation := !node.hasHuman || (node.refersTo != nil && *node.refersTo > 0)
-				if isDelegation && !visitedThreadsExpanded[tid] {
-					visitedThreadsExpanded[tid] = true
-					for _, otherKey := range node.agentKeys {
-						var otherSID int64
-						if strings.HasPrefix(otherKey, "s:") {
-							_, _ = fmt.Sscanf(otherKey, "s:%d", &otherSID)
-						}
-						enqueue(bfsItem{
-							key:        otherKey,
-							sessionID:  otherSID,
-							direct:     false,
-							sourceName: cur.sourceName,
-						})
-					}
-				}
+				markWithRefersTo(mark, tid, cur.direct, cur.sourceName)
 			}
 		}
 	}

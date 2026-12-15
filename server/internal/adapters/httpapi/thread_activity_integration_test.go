@@ -388,3 +388,218 @@ func TestTransitiveThreadActivityInListAndForYouPG17(t *testing.T) {
 	fyAfter := indexByID(get(cookie, "/api/v3/ui/for-you")["threads"], "thread_id")
 	assertThreadState("GET /api/v3/ui/for-you after idle", fyAfter, thChild, false, "")
 }
+
+// TestTransitiveWorkingNoSidewaysPG17 verifies that the working-agent indicator
+// never spreads sideways through an open thread without a human (two idle peers
+// sharing a liaison thread stay dark), while an explicit refers_to chain still
+// lights the parent thread of a working sub-thread without any spawn link.
+func TestTransitiveWorkingNoSidewaysPG17(t *testing.T) {
+	pool := startParityPG(t)
+	clk := ports.RealClock{}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	txMgr := postgres.NewTxManager(pool)
+	authRepo := postgres.NewAuthRepo(pool)
+	machineRepo := postgres.NewMachineRepo(pool)
+	sessionRepo := postgres.NewSessionRepo(pool)
+	gatewayRepo := postgres.NewGatewayRepo(pool)
+	messagingRepo := postgres.NewMessagingRepo(pool)
+	contentRepo := postgres.NewContentRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	projectsRepo := postgres.NewProjectsRepo(pool)
+	uiRepo := postgres.NewUIRepo(pool)
+	ephemeral := postgres.NewEphemeralStore(pool, clk)
+	secretKeys, err := domain.NewEphemeralSecretKeyRing("v1")
+	if err != nil {
+		t.Fatalf("secret key ring: %v", err)
+	}
+	messagingSvc := app.NewMessagingService(txMgr, messagingRepo, authRepo, nil, clk)
+	orchSvc := app.NewOrchestrationService(txMgr, orchRepo, machineRepo, sessionRepo, messagingSvc, nil, clk)
+	orchSvc.SetEphemeralStore(ephemeral)
+	router := httpapi.NewRouter(httpapi.Dependencies{
+		Version:       "test",
+		Clock:         clk,
+		Logger:        logger,
+		DB:            pool,
+		Ephemeral:     ephemeral,
+		Auth:          app.NewAuthService(txMgr, authRepo, machineRepo, sessionRepo, gatewayRepo, clk),
+		Enrollment:    app.NewEnrollmentService(txMgr, authRepo, machineRepo, clk),
+		Machines:      app.NewMachineService(machineRepo),
+		Sessions:      app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, "test"),
+		Messaging:     messagingSvc,
+		Content:       app.NewContentService(txMgr, contentRepo, s3.NewMemoryObjectStore(), clk, secretKeys),
+		Orchestration: orchSvc,
+		Projects:      app.NewProjectsService(txMgr, projectsRepo, clk),
+		UI:            app.NewUIService(uiRepo, clk, "test"),
+		PasskeyRPID:   "localhost",
+		PasskeyOrigin: "https://localhost",
+	})
+	srv := httptest.NewServer(router)
+	defer srv.Close()
+
+	get := func(cookie, path string) map[string]any {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+		req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
+		req.Header.Set("X-Agora-Interface", "1")
+		resp, err := srv.Client().Do(req)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d %s", path, resp.StatusCode, raw)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatalf("decode %s: %v", path, err)
+		}
+		return out
+	}
+
+	setupBody := strings.NewReader(`{"login":"operator","email":"operator@example.com","display_name":"Operator","organization_name":"Org","personal_code":"no-sideways-test-secret-2026"}`)
+	setupReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v3/ui/setup", setupBody)
+	setupReq.Header.Set("Content-Type", "application/json")
+	setupReq.Header.Set("X-Agora-Interface", "1")
+	setupResp, err := srv.Client().Do(setupReq)
+	if err != nil || setupResp.StatusCode != http.StatusCreated {
+		t.Fatalf("setup failed: %v %v", err, setupResp)
+	}
+	var cookie string
+	for _, c := range setupResp.Cookies() {
+		if c.Name == "odea_interface" {
+			cookie = c.Value
+		}
+	}
+	setupResp.Body.Close()
+	if cookie == "" {
+		t.Fatal("missing interface cookie")
+	}
+
+	ctx := context.Background()
+	one := func(q string, args ...any) int64 {
+		t.Helper()
+		var id int64
+		if err := pool.QueryRow(ctx, q, args...).Scan(&id); err != nil {
+			t.Fatalf("seed %q: %v", q, err)
+		}
+		return id
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, q, args...); err != nil {
+			t.Fatalf("exec %q: %v", q, err)
+		}
+	}
+
+	var userID int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM users ORDER BY id ASC LIMIT 1`).Scan(&userID); err != nil {
+		t.Fatalf("lookup user: %v", err)
+	}
+	machID := one(`INSERT INTO machines (name, kind, owner_user_id) VALUES ('no-sideways-box', 'machine', $1) RETURNING id`, userID)
+	humanAgentID := one(`INSERT INTO agents (name, machine_id, agent_type, repo, user_id) VALUES ('operator', $1, 'human', 'aucun', $2) RETURNING id`, machID, userID)
+	agentA := one(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('assistant-a', $1, 'gemini', 'repo-a') RETURNING id`, machID)
+	agentB := one(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('po-b', $1, 'gemini', 'repo-b') RETURNING id`, machID)
+	agentWorkerB := one(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('worker-b', $1, 'claude-code', 'repo-b') RETURNING id`, machID)
+	agentPeerC := one(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('peer-c', $1, 'codex', 'repo-b') RETURNING id`, machID)
+	agentSub := one(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('sub-worker', $1, 'codex', 'repo-c') RETURNING id`, machID)
+
+	// Sessions: A and B idle; workerB (spawned by B) working; subWorker working.
+	sessA := one(`INSERT INTO sessions (agent_id, code, role, adapter, wake_mode) VALUES ($1, 'asa01', 'Assistant A', 'gemini', 'push') RETURNING id`, agentA)
+	sessB := one(`INSERT INTO sessions (agent_id, code, role, adapter, wake_mode) VALUES ($1, 'bsb01', 'PO B', 'gemini', 'push') RETURNING id`, agentB)
+	sessWorkerB := one(`INSERT INTO sessions (agent_id, code, role, adapter, wake_mode) VALUES ($1, 'bwr01', 'Worker B', 'claude-code', 'push') RETURNING id`, agentWorkerB)
+	sessSub := one(`INSERT INTO sessions (agent_id, code, role, adapter, wake_mode) VALUES ($1, 'csw01', 'Sub Worker', 'codex', 'push') RETURNING id`, agentSub)
+	sessPeerC := one(`INSERT INTO sessions (agent_id, code, role, adapter, wake_mode) VALUES ($1, 'cpc01', 'Idle Peer C', 'codex', 'push') RETURNING id`, agentPeerC)
+
+	// B spawned its worker: spawn chain workerB -> sessB.
+	exec(`
+		INSERT INTO actions (type, target_session_id, requester_kind, requester_agent_id, requester_session_id, requester_handle, depth, state)
+		VALUES ('launch', $1, 'agent', $2, $3, 'po-b@no-sideways-box', 1, 'done')
+	`, sessWorkerB, agentB, sessB)
+
+	// Threads.
+	thHumanA := one(`INSERT INTO threads (subject, created_by, state, scope, owner_user_id) VALUES ('Human thread of A', $1, 'open', 'personal', $2) RETURNING id`, humanAgentID, userID)
+	thHumanB := one(`INSERT INTO threads (subject, created_by, state, scope, owner_user_id) VALUES ('Human thread of B', $1, 'open', 'personal', $2) RETURNING id`, humanAgentID, userID)
+	thHumanC := one(`INSERT INTO threads (subject, created_by, state, scope, owner_user_id) VALUES ('Human thread of C', $1, 'open', 'personal', $2) RETURNING id`, humanAgentID, userID)
+	// Liaison thread with NO human and no spawn / refers_to link between A and B.
+	thLiaison := one(`INSERT INTO threads (subject, created_by, state, scope, owner_user_id) VALUES ('Agent liaison', $1, 'open', 'personal', $2) RETURNING id`, humanAgentID, userID)
+	thWorkB := one(`INSERT INTO threads (subject, created_by, state, scope, owner_user_id) VALUES ('Worker B thread', $1, 'open', 'personal', $2) RETURNING id`, humanAgentID, userID)
+	// refers_to chain: thSub refers to thParent, no spawn link anywhere.
+	thParent := one(`INSERT INTO threads (subject, created_by, state, scope, owner_user_id) VALUES ('Referred parent', $1, 'open', 'personal', $2) RETURNING id`, humanAgentID, userID)
+	thSub := one(`INSERT INTO threads (subject, created_by, state, scope, owner_user_id, refers_to) VALUES ('Referring sub-thread', $1, 'open', 'personal', $2, $3) RETURNING id`, humanAgentID, userID, thParent)
+
+	addPart := func(tid, aid int64, sid *int64, role string) {
+		exec(`INSERT INTO thread_participants (thread_id, agent_id, session_id, role) VALUES ($1, $2, $3, $4)`, tid, aid, sid, role)
+	}
+	for _, tid := range []int64{thHumanA, thHumanB, thHumanC, thParent} {
+		addPart(tid, humanAgentID, nil, "creator")
+	}
+	addPart(thHumanA, agentA, &sessA, "member")
+	addPart(thHumanB, agentB, &sessB, "member")
+	addPart(thHumanC, agentPeerC, &sessPeerC, "member")
+	// Liaison: both agents, no human participant.
+	addPart(thLiaison, agentA, &sessA, "member")
+	addPart(thLiaison, agentB, &sessB, "member")
+	// Worker thread: the spawned worker plus an idle peer, no human.
+	addPart(thWorkB, agentWorkerB, &sessWorkerB, "member")
+	addPart(thWorkB, agentPeerC, &sessPeerC, "member")
+	// Sub-thread: only the sub worker, no human; refers_to = thParent above.
+	addPart(thSub, agentSub, &sessSub, "member")
+
+	// Presences: A and B idle, workerB and subWorker working.
+	now := clk.Now().UTC()
+	setPres := func(p ports.SessionPresence) {
+		t.Helper()
+		if err := ephemeral.UpsertPresence(ctx, p, 5*time.Minute); err != nil {
+			t.Fatalf("upsert presence %d: %v", p.SessionID, err)
+		}
+	}
+	for _, sid := range []int64{sessA, sessB, sessPeerC} {
+		setPres(ports.SessionPresence{SessionID: sid, LastSeenAt: now, ActivityState: "idle", ActivityAt: &now})
+	}
+	for _, sid := range []int64{sessWorkerB, sessSub} {
+		setPres(ports.SessionPresence{SessionID: sid, LastSeenAt: now, ActivityState: "working", ActivityAt: &now})
+	}
+
+	working := func(tid int64) (bool, string) {
+		t.Helper()
+		resp := get(cookie, "/api/v3/activity")
+		wt, ok := resp["working_threads"].(map[string]any)
+		if !ok {
+			t.Fatalf("GET /api/v3/activity missing working_threads map: %v", resp)
+		}
+		entry, exists := wt[fmt.Sprintf("%d", tid)].(map[string]any)
+		if !exists {
+			return false, ""
+		}
+		has, _ := entry["has_working_agent"].(bool)
+		via, _ := entry["via"].(string)
+		return has, via
+	}
+
+	// The worker lights its own thread and, through the spawn chain, every open thread of
+	// its spawning parent B: the human thread of B and the liaison thread B shares.
+	if has, _ := working(thWorkB); !has {
+		t.Fatalf("thread %d (worker B) must have has_working_agent = true", thWorkB)
+	}
+	if has, via := working(thHumanB); !has || via == "" {
+		t.Fatalf("thread %d (human thread of B) must have has_working_agent = true via the spawn chain, got via=%q", thHumanB, via)
+	}
+	if has, via := working(thLiaison); !has || via == "" {
+		t.Fatalf("thread %d (agent liaison) must have has_working_agent = true via B's spawn chain, got via=%q", thLiaison, via)
+	}
+	// Sideways leak: neither A (idle peer on the liaison thread) nor C (idle peer on the
+	// worker thread itself) may see its own human thread light up.
+	if has, _ := working(thHumanA); has {
+		t.Fatalf("thread %d (human thread of A) must keep has_working_agent = false: no sideways leak through the humanless liaison thread", thHumanA)
+	}
+	if has, _ := working(thHumanC); has {
+		t.Fatalf("thread %d (human thread of C) must keep has_working_agent = false: no sideways leak from the idle peer of the worker thread", thHumanC)
+	}
+
+	// refers_to chain: the working sub-thread lights its parent, without any spawn link.
+	if has, via := working(thParent); !has || via == "" {
+		t.Fatalf("thread %d (referred parent) must have has_working_agent = true via the refers_to chain, got via=%q", thParent, via)
+	}
+}
