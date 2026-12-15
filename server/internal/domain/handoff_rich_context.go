@@ -72,7 +72,7 @@ func formatHandoffDecisionLine(d HandoffDecision) string {
 func HandoffLineRequest(requester string, delayMin float64) string {
 	fixed := fmt.Sprintf(
 		": write for yourself after a memory wipe, re-read your latest messages first; "+
-			"session sub-agents are lost, wait for them. Include your role and mandate, posture, durable human instructions, named projects with exact thread/doc/PR/issue/branch/worktree references, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: odea help handoff-note.",
+			"session sub-agents are lost, wait for them. Include your role and mandate, posture, durable human instructions, active workstreams with exact references (thread, document, deliverable, PR or branch), running watchers and tasks to re-attach, delegated sessions and workspaces, open discussions with established facts and pending approvals, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: odea help handoff-note.",
 		formatHandoffMinutes(delayMin),
 	)
 	start := "Handoff requested by "
@@ -88,7 +88,7 @@ func HandoffAutoLineRequest(contextUsed, threshold int, delayMin float64) string
 	return fmt.Sprintf(
 		"Auto handoff: your context %s exceeds the %s threshold. "+
 			"Write for yourself after a memory wipe, re-read your latest messages, wait for "+
-			"sub-agents. Include your role and mandate, posture, durable human instructions, named projects with exact thread/doc/PR/issue/branch/worktree references, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: odea help handoff-note.",
+			"sub-agents. Include your role and mandate, posture, durable human instructions, active workstreams with exact references (thread, document, deliverable, PR or branch), running watchers and tasks to re-attach, delegated sessions and workspaces, open discussions with established facts and pending approvals, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: odea help handoff-note.",
 		formatTokensK(contextUsed),
 		formatTokensK(threshold),
 		formatHandoffMinutes(delayMin),
@@ -99,7 +99,7 @@ func HandoffAutoLineRequest(contextUsed, threshold int, delayMin float64) string
 func HandoffHibernateLineRequest(delayMin float64) string {
 	return fmt.Sprintf(
 		"Automatic warm hibernation: idle session above context floor, put to sleep by Odea, not by a request from anyone. "+
-			"Deposit your handoff note; a fresh session wakes automatically on the next message. Include your role and mandate, posture, durable human instructions, named projects with exact thread/doc/PR/issue/branch/worktree references, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: odea help handoff-note.",
+			"Deposit your handoff note; a fresh session wakes automatically on the next message. Include your role and mandate, posture, durable human instructions, active workstreams with exact references (thread, document, deliverable, PR or branch), running watchers and tasks to re-attach, delegated sessions and workspaces, open discussions with established facts and pending approvals, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: odea help handoff-note.",
 		formatHandoffMinutes(delayMin),
 	)
 }
