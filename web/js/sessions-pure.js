@@ -23,11 +23,18 @@ import { tn, tp } from './i18n-pure.js';
 import { working } from './activity-pure.js';
 import { isHibernatedSession } from './warm-hibernate-pure.js';
 import { ALERT_THRESHOLD } from './sessions-gauges-pure.js';
+import { SESSION_PERIODS, sessionAccountKey, sessionEstimatedCost, sessionPeriods,
+  sessionUsageTokens } from './sessions-usage-pure.js';
 
 export {
   GAUGE_THRESHOLD, ALERT_THRESHOLD, ringLevel, maxText, measureState,
   contextText, contextTitle, workGauge, contextGauge, contextTooLarge,
 } from './sessions-gauges-pure.js';
+
+export {
+  SESSION_PERIODS, sessionAccountKey, sessionEstimatedCost, sessionPeriods,
+  sessionUsageTokens, sessionUsageText, sessionUsageTitle, usageCostText, usageTokensText,
+} from './sessions-usage-pure.js';
 
 /**
  * THE displayed name of a session: its role if set, otherwise "repository · code"
@@ -73,6 +80,16 @@ export function lineState(s) {
  */
 export function sortSessions(lines, key) {
   const l = [...(lines || [])];
+  if (key === 'tokens' || key === 'cost') {
+    const value = key === 'tokens' ? sessionUsageTokens : sessionEstimatedCost;
+    return l.map((s, i) => [s, i]).sort(([a, i], [b, j]) => {
+      const va = value(a); const vb = value(b);
+      if (va == null && vb == null) return i - j;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      return vb - va || i - j;
+    }).map(([s]) => s);
+  }
   if (key !== 'contexte') return l;
   return l.map((s, i) => [s, i]).sort(([a, i], [b, j]) => {
     const paAt = pct(a); const pb = pct(b);
@@ -227,12 +244,18 @@ export function isOpen(folded, key) { return !folded.has(key); }
 /** The thresholds one can filter on, in percent of the context window. */
 export const CONTEXT_THRESHOLDS = [50, 75];
 
+// -- cumulative tokens, estimated API cost, account and period: sessions-usage-pure.js,
+// re-exported here for the screens and tests that know the Sessions modules through this one.
+
+const NO_ACCOUNT = 'no-account';
+
 /**
  * The dimensions of the filter bar (filter-bar-pure.js), for the open sessions or the ended
  * ones. `names`: `{ tool, model, baseModel, end }`, the words of the interface. The context is
- * a set of thresholds: a session at 80 % holds both, so the lowest one chosen wins.
+ * a set of thresholds: a session at 80 % holds both, so the lowest one chosen wins. The
+ * period is cumulative likewise: a session from this morning holds "24h", "7d" and "30d".
  */
-export function sessionDims(ended, names) {
+export function sessionDims(ended, names, nowMs = Date.now()) {
   return [
     { key: 'machine', label: tp('ss.machine'), of: (s) => s.machine || NO_MACHINE,
       name: (m) => (m === NO_MACHINE ? tp('ss.no_host') : m) },
@@ -240,6 +263,10 @@ export function sessionDims(ended, names) {
       name: (r) => (r === NO_REPO ? tp('ss.no_repo') : r) },
     { key: 'tool', label: tp('ss.tool'), of: (s) => s.tool || s.agent_type, name: names.tool },
     { key: 'model', label: tp('usage.model'), of: (s) => names.baseModel(s.model), name: names.model },
+    { key: 'account', label: tp('ss.f_account'), of: (s) => sessionAccountKey(s) || NO_ACCOUNT,
+      name: (a) => (a === NO_ACCOUNT ? tp('ss.no_account') : a) },
+    { key: 'period', label: tp('ss.f_period'), of: (s) => sessionPeriods(s, nowMs),
+      name: (p) => tp((SESSION_PERIODS.find(([k]) => k === p) || [0, 'ss.period_24h'])[1]) },
     ended
       ? { key: 'end', label: tp('ss.col_end_reason'), of: (s) => s.end_reason, name: names.end }
       : { key: 'context', label: tp('ss.gauge_ctx'), name: (n) => `≥ ${n} %`,

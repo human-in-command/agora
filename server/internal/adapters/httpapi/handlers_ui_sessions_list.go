@@ -147,7 +147,15 @@ func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) m
 	isSpawned := bCtx.snap.SpawnedByAgora[sr.ID]
 	reqEffortVal, reqEndVal, compReqVal, takeoverVal := buildUISessionOptionalRefs(bCtx.snap, sr.ID)
 
+	// A typed nil pointer stored as `any` is not `nil` in Go: keep a true nil when nothing
+	// is measured, so the JSON view and the tests see an absent "usage".
+	var usageVal any
+	if u := buildUISessionUsage(sr); u != nil {
+		usageVal = u
+	}
+
 	return map[string]any{
+		"usage":            usageVal,
 		"id":               sr.ID,
 		"code":             sr.Code,
 		"role":             nullableString(sr.Role),
@@ -164,6 +172,7 @@ func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) m
 		"tool_account_id":  sr.ToolAccountID,
 		"provider":         nullableString(sr.AccountProvider),
 		"account_label":    nullableString(sr.AccountLabel),
+		"billing_tier":     nullableString(sr.BillingTier),
 		"waiting":          nil,
 		"model":            sr.Model,
 		"effort":           effortObj,
@@ -214,6 +223,41 @@ func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) m
 		"handoff":               buildUISessionHandoff(sr),
 		"takeover_of":           takeoverVal,
 		"auto_handoff_excluded": sr.AutoExcl,
+	}
+}
+
+// uiSessionUsage is the typed view of a session's cumulative token counters. "tokens"
+// sums the four counters; absent counters stay null. A nil value means nothing is measured,
+// so the context gauge ("metrics") keeps its own, separate meaning.
+type uiSessionUsage struct {
+	Input      *int64 `json:"input"`
+	Output     *int64 `json:"output"`
+	CacheRead  *int64 `json:"cache_read"`
+	CacheWrite *int64 `json:"cache_write"`
+	Tokens     int64  `json:"tokens"`
+	Requests   *int   `json:"requests"`
+}
+
+// buildUISessionUsage exposes the cumulative token counters of a session when at least
+// one is measured; nil otherwise.
+func buildUISessionUsage(sr ports.UISessionListRow) *uiSessionUsage {
+	if sr.TokensInput == nil && sr.TokensOutput == nil && sr.TokensCacheRead == nil &&
+		sr.TokensCacheWrite == nil && sr.TokensRequests == nil {
+		return nil
+	}
+	var tokens int64
+	for _, v := range []*int64{sr.TokensInput, sr.TokensOutput, sr.TokensCacheRead, sr.TokensCacheWrite} {
+		if v != nil {
+			tokens += *v
+		}
+	}
+	return &uiSessionUsage{
+		Input:      sr.TokensInput,
+		Output:     sr.TokensOutput,
+		CacheRead:  sr.TokensCacheRead,
+		CacheWrite: sr.TokensCacheWrite,
+		Tokens:     tokens,
+		Requests:   sr.TokensRequests,
 	}
 }
 

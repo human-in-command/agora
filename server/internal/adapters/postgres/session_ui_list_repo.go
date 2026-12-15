@@ -20,12 +20,16 @@ func (r *SessionRepo) ListUISessions(ctx context.Context, ownerUserID int64) ([]
 		       COALESCE(NULLIF(a.repo, ''), 'aucun'),
 		       COALESCE(s.cwd, ''),
 		       s.started_at, s.ended_at, s.end_reason, s.last_seen_at,
-		       s.model, s.reasoning, s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, ''), s.delivery_blocked,
+		       s.model, s.reasoning, s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, ''),
+		       CASE WHEN LOWER(COALESCE(ta.type, '')) = 'local' THEN 'local'
+		            ELSE COALESCE(NULLIF(ta.billing_tier_override, ''), NULLIF(ta.billing_tier, ''), '') END,
+		       s.delivery_blocked,
 		       s.auto_successor_excluded, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
 		       s.capabilities,
 		       (SELECT i.capabilities FROM installations i
 		        WHERE i.machine_id = m.id AND LOWER(i.tool) = LOWER(a.agent_type) LIMIT 1),
 		       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
+		       sm.tokens_input, sm.tokens_output, sm.tokens_cache_read, sm.tokens_cache_write, sm.tokens_request_count,
 		       h.id, h.state, h.has_note, h.trigger_kind, h.reason
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
@@ -56,9 +60,10 @@ func (r *SessionRepo) ListUISessions(ctx context.Context, ownerUserID int64) ([]
 			&sr.ID, &sr.AgentID, &sr.MachineID, &sr.Code, &sr.Role, &sr.Agent, &sr.Handle, &sr.Machine, &sr.AgentType, &sr.Repo,
 			&sr.CWD,
 			&sr.StartedAt, &sr.EndedAt, &sr.EndReason, &sr.LastSeenAt,
-			&sr.Model, &sr.Reasoning, &sr.ToolAccountID, &sr.AccountProvider, &sr.AccountLabel, &sr.DelivBlocked,
+			&sr.Model, &sr.Reasoning, &sr.ToolAccountID, &sr.AccountProvider, &sr.AccountLabel, &sr.BillingTier, &sr.DelivBlocked,
 			&sr.AutoExcl, &sr.Deliverer, &sr.HeartbeatAt, &sr.Caps, &sr.InstCaps,
 			&sr.CtxUsed, &sr.CtxMax, &sr.MNature, &sr.MState, &sr.MReason, &sr.MMeasuredAt, &sr.MMeasuredFor,
+			&sr.TokensInput, &sr.TokensOutput, &sr.TokensCacheRead, &sr.TokensCacheWrite, &sr.TokensRequests,
 			&sr.HandoffID, &sr.HandoffState, &sr.HandoffHasNote, &sr.HandoffTrigger, &sr.HandoffReason,
 		); err != nil {
 			return nil, fmt.Errorf("scan ui session row: %w", err)
