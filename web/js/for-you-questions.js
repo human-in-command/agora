@@ -36,6 +36,43 @@ import {
 
 export { PROGRESS_CHECK };
 
+/** The server refuses with 409 `already_resolved` a question answered or withdrawn since it was drawn (#709). */
+function isAlreadyResolved(e) {
+  return Boolean(e && e.status === 409 && e.body && e.body.error === 'already_resolved');
+}
+
+/** Dismisses a settled question card for good and moves to the next one. */
+function dismissResolved(qEl) {
+  const rid = Number(qEl.dataset.rid);
+  ptState.callbacks.ptWithdrawnHere(rid);
+  ptEraseDraft(rid);
+  updateForYouBadge(ptRemaining());
+  qEl.replaceWith(h('div', { class: 'pt-gone', text: tp('pt.resolved_q') }));
+}
+
+/**
+ * A question settled elsewhere stays readable under a veil, without answer
+ * controls, saying so and offering one click to dismiss it or to open its
+ * thread on the question (#709).
+ */
+function veilResolved(qEl) {
+  if (!qEl || qEl.classList.contains('pt-resolved')) return;
+  qEl.classList.add('pt-resolved');
+  for (const sel of ['.pt-qopts', '.pt-reply', '.pt-close-note', '.pt-qhead .pt-relance',
+    '.pt-qhead .pt-close', '.pt-qstat']) {
+    const el = $(sel, qEl);
+    if (el) el.remove();
+  }
+  const rid = Number(qEl.dataset.rid);
+  const tid = qEl.dataset.tid;
+  qEl.appendChild(h('div', { class: 'pt-resolved-bar' },
+    h('span', { class: 'pt-resolved-t', role: 'status', text: tp('pt.resolved_q') }),
+    tid ? h('button', { class: 'btn small', type: 'button', text: tp('pt.see_thread'),
+      onclick: () => navigate(`/threads/${tid}#m${rid}`) }) : null,
+    h('button', { class: 'btn small primary', type: 'button', text: tp('pt.dismiss_q'),
+      onclick: () => dismissResolved(qEl) })));
+}
+
 /**
  * Sends the answer of ONE question (one button per question). Returns 'ok', 'vide' (nothing
  * checked or written) or 'echec' (the error is shown in the question).
@@ -57,7 +94,8 @@ async function ptSend(qEl, fixed = null) {
   } catch (e) {
     ptState.inFlight.delete(rid);
     qEl.classList.remove('envoi');
-    if (e.status !== 401) clear($('.pt-qstat', qEl)).appendChild(errorBox(e));
+    if (isAlreadyResolved(e)) veilResolved(qEl);
+    else if (e.status !== 401) clear($('.pt-qstat', qEl)).appendChild(errorBox(e));
     return 'echec';
   }
   ptState.inFlight.delete(rid);
@@ -150,6 +188,15 @@ export function ptQuestion(q, settings = {}) {
       await api('POST', `/api/v3/ui/question/${encodeURIComponent(rid)}/close`,
         comment ? { comment } : null);
     } catch (e) {
+      if (isAlreadyResolved(e)) {
+        // Already settled elsewhere: the close dismisses the card and moves
+        // to the next one instead of failing (#709).
+        ptState.callbacks.ptWithdrawnHere(rid);
+        ptEraseDraft(rid);
+        updateForYouBadge(ptRemaining());
+        block.replaceWith(h('div', { class: 'pt-gone', text: tp('pt.resolved_q') }));
+        return;
+      }
       if (bouton) bouton.disabled = false;
       if (e.status !== 401) clear(qstat).appendChild(errorBox(e));
       return;
@@ -195,6 +242,7 @@ export function ptQuestion(q, settings = {}) {
     // The optional closing note, visible: no extra click when it stays empty.
     thread ? null : closeNote,
     qstat);
+  if (q.thread_id != null) block.dataset.tid = String(q.thread_id);
   return block;
 }
 
