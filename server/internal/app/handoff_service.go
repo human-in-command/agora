@@ -30,6 +30,11 @@ type RequestHandoffInput struct {
 	// ApprovedBy is the id of the human message approving a max-tier
 	// successor requested by an agent (--approved-by); 0 when none is cited.
 	ApprovedBy int64
+	// KeepContinuation asks for the successor to keep the tool, model and effort
+	// of the session as they are: no credit arbitration and no refusal when the
+	// handoff is requested. The warm hibernation sets it; the wake-up checks the
+	// setup and arbitrates only when it is unavailable.
+	KeepContinuation bool
 }
 
 type preparedHandoff struct {
@@ -123,6 +128,104 @@ func sessionDisplayLabel(sess domain.SessionDetail) string {
 	return base
 }
 
+// inheritedSetup returns what a session runs on: its model, effort and level,
+// with the depth of its launch chain and the parameters of its last launch.
+func (s *OrchestrationService) inheritedSetup(ctx context.Context, sess domain.SessionDetail) (model, reasoning, level string, depth int, prevSpawnParams map[string]any) {
+	depth = 1
+	if m, rsn, _, mErr := s.repo.GetSessionHandoffMetadata(ctx, sess.ID); mErr == nil {
+		model = m
+		reasoning = rsn
+	}
+	if prevSpawn, err := s.repo.GetSessionLastSpawnAction(ctx, sess.ID); err == nil && prevSpawn != nil {
+		if prevSpawn.Depth > 0 {
+			depth = prevSpawn.Depth
+		}
+		if len(prevSpawn.Parameters) > 0 {
+			_ = json.Unmarshal(prevSpawn.Parameters, &prevSpawnParams)
+			level = domain.ParseActionLaunchLevel(prevSpawn.Parameters)
+		}
+	}
+	if model == "" && prevSpawnParams != nil {
+		if m, ok := prevSpawnParams["model"].(string); ok {
+			model = strings.TrimSpace(m)
+		}
+	}
+	if reasoning == "" && prevSpawnParams != nil {
+		if r, ok := prevSpawnParams["reasoning"].(string); ok {
+			reasoning = strings.TrimSpace(r)
+		}
+	}
+	return model, reasoning, level, depth, prevSpawnParams
+}
+
+// keptSetupHandoff is the setup a warm hibernation keeps for its wake-up: the
+// tool, model, effort and level the session runs on. It arbitrates nothing and
+// refuses nothing: a sleep costs nothing, and the wake-up checks the setup and
+// arbitrates only when it is unavailable.
+func (s *OrchestrationService) keptSetupHandoff(ctx context.Context, sess domain.SessionDetail) preparedHandoff {
+	tool := inferSessionTool(sess.Adapter, sess.AgentType)
+	model, reasoning, level, depth, prevSpawnParams := s.inheritedSetup(ctx, sess)
+	return preparedHandoff{
+		Tool:          tool,
+		Model:         model,
+		Reasoning:     reasoning,
+		Level:         level,
+		Isolation:     domain.IsolationForSuccessor(prevSpawnParams, tool, false),
+		CurrentTool:   tool,
+		CurrentModel:  model,
+		CurrentEffort: reasoning,
+		Depth:         depth,
+	}
+}
+
+// storedToolOutOfCredit reports whether every subscription serving the tool is
+// exhausted. A tool that no subscription serves is not out of credit here: the
+// launch checks refuse it on their own.
+func (s *OrchestrationService) storedToolOutOfCredit(ctx context.Context, sess domain.SessionDetail, tool string, now time.Time) (bool, error) {
+	if sess.OwnerUserID <= 0 || strings.TrimSpace(tool) == "" {
+		return false, nil
+	}
+	insts, err := s.repo.ListInstallationsByMachine(ctx, sess.MachineID)
+	if err != nil {
+		return false, fmt.Errorf("list installations for machine %d: %w", sess.MachineID, err)
+	}
+	quotas, err := s.repo.ListQuotasByOwner(ctx, sess.OwnerUserID)
+	if err != nil {
+		return false, fmt.Errorf("list quotas for owner %d: %w", sess.OwnerUserID, err)
+	}
+	wantTool := domain.NormalizeToolAlias(tool)
+	var accountIDs []int64
+	seen := make(map[int64]bool)
+	addAccount := func(id int64) {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			accountIDs = append(accountIDs, id)
+		}
+	}
+	for _, inst := range insts {
+		if !strings.EqualFold(domain.NormalizeToolAlias(inst.Tool), wantTool) {
+			continue
+		}
+		if inst.ToolAccountID != nil {
+			addAccount(*inst.ToolAccountID)
+		}
+		for _, acc := range inst.Accounts {
+			addAccount(acc.ToolAccountID)
+		}
+	}
+	groups := make([][]domain.QuotaWindow, 0, len(accountIDs))
+	for _, id := range accountIDs {
+		var windows []domain.QuotaWindow
+		for _, q := range quotas {
+			if q.ToolAccountID == id {
+				windows = append(windows, q)
+			}
+		}
+		groups = append(groups, windows)
+	}
+	return domain.ToolOutOfCredit(groups, now), nil
+}
+
 func (s *OrchestrationService) prepareHandoffLaunch(
 	ctx context.Context,
 	sess domain.SessionDetail,
@@ -147,41 +250,11 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		targetRank = rank
 	}
 
-	var (
-		prevSpawnParams    map[string]any
-		inheritedModel     string
-		inheritedReasoning string
-		inheritedLevel     string
-	)
 	project, err := s.loadHandoffProject(ctx, sess)
 	if err != nil {
 		return preparedHandoff{}, err
 	}
-	depth := 1
-	if m, rsn, _, mErr := s.repo.GetSessionHandoffMetadata(ctx, sess.ID); mErr == nil {
-		inheritedModel = m
-		inheritedReasoning = rsn
-	}
-	if prevSpawn, err := s.repo.GetSessionLastSpawnAction(ctx, sess.ID); err == nil && prevSpawn != nil {
-		if prevSpawn.Depth > 0 {
-			depth = prevSpawn.Depth
-		}
-		if len(prevSpawn.Parameters) > 0 {
-			_ = json.Unmarshal(prevSpawn.Parameters, &prevSpawnParams)
-			inheritedLevel = domain.ParseActionLaunchLevel(prevSpawn.Parameters)
-		}
-	}
-
-	if inheritedModel == "" && prevSpawnParams != nil {
-		if m, ok := prevSpawnParams["model"].(string); ok {
-			inheritedModel = strings.TrimSpace(m)
-		}
-	}
-	if inheritedReasoning == "" && prevSpawnParams != nil {
-		if r, ok := prevSpawnParams["reasoning"].(string); ok {
-			inheritedReasoning = strings.TrimSpace(r)
-		}
-	}
+	inheritedModel, inheritedReasoning, inheritedLevel, depth, prevSpawnParams := s.inheritedSetup(ctx, sess)
 
 	// Credit arbitration:
 	// 1. Explicit --level: arbitrate for that target rank (filtering to reqTool if also provided).
@@ -757,11 +830,19 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		return domain.Handoff{}, ref
 	}
 
-	prep, err := s.prepareHandoffLaunch(ctx, sess, in)
-	if err != nil {
-		ownerID := sess.OwnerUserID
-		recordConductGuardrailBlock(ctx, s.conductRepo, s.logger, actor, 0, &ownerID, "request_handoff", s.clock.Now().UTC(), err)
-		return domain.Handoff{}, err
+	var prep preparedHandoff
+	if in.KeepContinuation {
+		// A warm hibernation keeps the setup as it is and is never refused for
+		// credit or tool: the wake-up checks the setup.
+		prep = s.keptSetupHandoff(ctx, sess)
+	} else {
+		var prepErr error
+		prep, prepErr = s.prepareHandoffLaunch(ctx, sess, in)
+		if prepErr != nil {
+			ownerID := sess.OwnerUserID
+			recordConductGuardrailBlock(ctx, s.conductRepo, s.logger, actor, 0, &ownerID, "request_handoff", s.clock.Now().UTC(), prepErr)
+			return domain.Handoff{}, prepErr
+		}
 	}
 
 	// Max-tier guardrail on a level rise: the successor's final model (or
@@ -772,8 +853,10 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 		return domain.Handoff{}, err
 	}
 
-	if err := s.checkHandoffRepositoryApproved(ctx, actor, sess, prep.Tool); err != nil {
-		return domain.Handoff{}, err
+	if !in.KeepContinuation {
+		if err := s.checkHandoffRepositoryApproved(ctx, actor, sess, prep.Tool); err != nil {
+			return domain.Handoff{}, err
+		}
 	}
 
 	delayMin := in.DelayMinutes
@@ -887,7 +970,7 @@ func (s *OrchestrationService) RequestHandoff(ctx context.Context, actor domain.
 			if handoffName == "" {
 				handoffName = prep.Tool
 			}
-			instruction := s.buildSuccessorInstruction(txCtx, sess, handle, note, prep.Choice, prep.FallbackCredit, now)
+			instruction := s.buildSuccessorInstruction(txCtx, sess, handle, note, prep.Choice, prep.FallbackCredit, now, false)
 			originalRole, originalBrief := s.resolveHandoffOriginalContext(txCtx, sess)
 			actParamsMap := map[string]any{
 				"machine_id":             sess.MachineID,
@@ -1205,7 +1288,7 @@ func (s *OrchestrationService) DepositHandoffNote(ctx context.Context, actor dom
 		requesterLabel = sess.Handle()
 	}
 
-	instruction := s.buildSuccessorInstruction(ctx, sess, requesterLabel, trimmed, prep.Choice, prep.FallbackCredit, now)
+	instruction := s.buildSuccessorInstruction(ctx, sess, requesterLabel, trimmed, prep.Choice, prep.FallbackCredit, now, false)
 	originalRole, originalBrief := s.resolveHandoffOriginalContext(ctx, sess)
 	paramsMap := map[string]any{
 		"machine_id":             sess.MachineID,
@@ -1312,6 +1395,46 @@ func (s *OrchestrationService) WakeHibernatedHandoffsForThread(ctx context.Conte
 	if err != nil {
 		return 0, err
 	}
+	return s.wakeHibernatedHandoffIDs(ctx, threadID, ids)
+}
+
+// WakeHibernatedHandoffsForMessage wakes the hibernated handoffs of a thread
+// after a message. A human message wakes all of them. An agent message wakes
+// only the sessions it addresses or answers (domain.MessageWakesHibernatedSession).
+func (s *OrchestrationService) WakeHibernatedHandoffsForMessage(
+	ctx context.Context,
+	threadID int64,
+	excludeSessionID *int64,
+	msg domain.Message,
+	replyParentSession *int64,
+	humanAuthor bool,
+) (int, error) {
+	if threadID <= 0 {
+		return 0, nil
+	}
+	ids, err := s.repo.ListHibernatedHandoffIDsForThread(ctx, threadID, excludeSessionID)
+	if err != nil {
+		return 0, err
+	}
+	if humanAuthor {
+		return s.wakeHibernatedHandoffIDs(ctx, threadID, ids)
+	}
+	var addressed []int64
+	for _, id := range ids {
+		h, hErr := s.repo.GetHandoffByID(ctx, id)
+		if hErr != nil {
+			return 0, hErr
+		}
+		if domain.MessageWakesHibernatedSession(false, msg, h.SessionID, h.AgentID, replyParentSession) {
+			addressed = append(addressed, id)
+		}
+	}
+	return s.wakeHibernatedHandoffIDs(ctx, threadID, addressed)
+}
+
+// wakeHibernatedHandoffIDs wakes each handoff in turn. A refused wake keeps its
+// handoff hibernated and is logged; the first refusal is returned.
+func (s *OrchestrationService) wakeHibernatedHandoffIDs(ctx context.Context, threadID int64, ids []int64) (int, error) {
 	woken := 0
 	var firstErr error
 	for _, id := range ids {
@@ -1383,6 +1506,33 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 			Reason:      claimed.Reason,
 			TriggerKind: claimed.TriggerKind,
 		})
+		// The session's tool, model and effort are kept unless they are
+		// unavailable (suspended, absent from the machine, out of credit,
+		// refused by the project): only then is another setup arbitrated at
+		// the same rank. With a stored model the launch preparation does no
+		// credit arbitration, so the credit check is explicit here.
+		storedSetup := strings.TrimSpace(storedTool) != "" || strings.TrimSpace(storedModel) != ""
+		outOfCredit := false
+		if storedSetup {
+			var creditErr error
+			outOfCredit, creditErr = s.storedToolOutOfCredit(txCtx, sess, storedTool, now)
+			if creditErr != nil {
+				return creditErr
+			}
+		}
+		if storedSetup && (prepErr != nil || outOfCredit) {
+			alt, altErr := s.prepareHandoffLaunch(txCtx, sess, RequestHandoffInput{
+				Level:       storedLevel,
+				Reason:      claimed.Reason,
+				TriggerKind: claimed.TriggerKind,
+			})
+			if altErr == nil {
+				prep, prepErr = alt, nil
+			} else if outOfCredit {
+				// Out of credit with no other setup: the handoff stays hibernated.
+				return altErr
+			}
+		}
 		if prepErr != nil {
 			prep = preparedHandoff{
 				Tool:      strings.TrimSpace(storedTool),
@@ -1441,7 +1591,7 @@ func (s *OrchestrationService) wakeHibernatedHandoff(ctx context.Context, handof
 			requesterLabel = sess.Handle()
 		}
 		note := strings.TrimSpace(claimed.HandoffNote)
-		instruction := s.buildSuccessorInstruction(txCtx, sess, requesterLabel, note, prep.Choice, prep.FallbackCredit, now)
+		instruction := s.buildSuccessorInstruction(txCtx, sess, requesterLabel, note, prep.Choice, prep.FallbackCredit, now, true)
 
 		originalRole, originalBrief := s.resolveHandoffOriginalContext(txCtx, sess)
 		paramsMap := map[string]any{

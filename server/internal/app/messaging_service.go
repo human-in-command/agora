@@ -17,9 +17,11 @@ import (
 )
 
 // HibernatedHandoffWaker wakes hibernated handoffs linked to an open thread
-// when a real human or agent message arrives.
+// when a real human message arrives, or an agent message that asks them
+// something.
 type HibernatedHandoffWaker interface {
 	WakeHibernatedHandoffsForThread(ctx context.Context, threadID int64, excludeSessionID *int64) (int, error)
+	WakeHibernatedHandoffsForMessage(ctx context.Context, threadID int64, excludeSessionID *int64, msg domain.Message, replyParentSession *int64, humanAuthor bool) (int, error)
 }
 
 // MessagingService implements use cases for threads, participants, messages,
@@ -2394,7 +2396,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 	}, now)
 
 	if created.Kind != domain.MessageKindSystem {
-		s.wakeHibernatedForOpenThread(ctx, thread, created.AuthorSession, "message", created.ID)
+		s.wakeHibernatedForMessage(ctx, thread, created.AuthorSession, created, actor.Kind == domain.ActorOperator)
 	}
 
 	recordPostMessageConduct(ctx, s.conductRepo, s.logger, conductCapture, now)

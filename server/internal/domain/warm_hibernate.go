@@ -25,6 +25,11 @@ const (
 	WarmHibernateMaxFallbackTokens       = int64(100000000)
 	WarmHibernateMaxAbandons             = 2
 	WarmHibernateAbandonCooldown         = time.Hour
+	// WarmHibernateWakeLoopWindow is the minimum time a session woken from a
+	// hibernation must stay awake before it may be hibernated again: a wake that
+	// follows its hibernation by less than this window is a wake-up loop, and the
+	// successor it produced is kept awake instead of being put back to sleep.
+	WarmHibernateWakeLoopWindow = 2 * time.Hour
 )
 
 // WarmHibernateSettings holds the per-owner configuration for warm hibernation
@@ -138,6 +143,12 @@ type WarmHibernateCandidate struct {
 	ContextUsed              *int
 	TokensRequestCount       *int
 	ActivityCumulativeToks   int64 // SUM(input_tokens + output_tokens + cache_write_tokens) since started_at
+	// StartedAt is when the session started; for a session born from a wake it
+	// is the wake time.
+	StartedAt time.Time
+	// HibernatedAt is the deposit time of the hibernated handoff this session
+	// was woken from; nil when the session was not born from a wake.
+	HibernatedAt *time.Time
 }
 
 // WarmHibernateDecision is the pure result of evaluating a session for warm
@@ -186,6 +197,9 @@ func EvaluateWarmHibernate(settings WarmHibernateSettings, cand WarmHibernateCan
 	}
 	if cand.LastAbandonedHibernateAt != nil && now.Before(cand.LastAbandonedHibernateAt.Add(WarmHibernateAbandonCooldown)) {
 		return WarmHibernateDecision{SkipReason: "hibernate_abandon_cooldown"}
+	}
+	if cand.HibernatedAt != nil && !cand.StartedAt.IsZero() && cand.StartedAt.Sub(*cand.HibernatedAt) < WarmHibernateWakeLoopWindow {
+		return WarmHibernateDecision{SkipReason: "recent_hibernate_wake"}
 	}
 
 	idleMin := settings.EffectiveIdleMinutes()

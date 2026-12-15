@@ -98,8 +98,8 @@ func HandoffAutoLineRequest(contextUsed, threshold int, delayMin float64) string
 // HandoffHibernateLineRequest builds the full outgoing checklist for a warm hibernation.
 func HandoffHibernateLineRequest(delayMin float64) string {
 	return fmt.Sprintf(
-		"Warm hibernation: idle session above context floor. "+
-			"Deposit your handoff note so a fresh session wakes on the next message. Include your role and mandate, posture, durable human instructions, named projects with exact thread/doc/PR/issue/branch/worktree references, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: odea help handoff-note.",
+		"Automatic warm hibernation: idle session above context floor, put to sleep by Odea, not by a request from anyone. "+
+			"Deposit your handoff note; a fresh session wakes automatically on the next message. Include your role and mandate, posture, durable human instructions, named projects with exact thread/doc/PR/issue/branch/worktree references, current state (done vs remaining), and the exact next action. Do not abbreviate or skimp on details. Within %s: odea help handoff-note.",
 		formatHandoffMinutes(delayMin),
 	)
 }

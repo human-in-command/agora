@@ -184,6 +184,7 @@ type HandoffInstructionInput struct {
 	RecentMessages map[int64][]HandoffRecentMessage
 	Decisions      map[int64][]HandoffDecision
 	FallbackCredit bool
+	Automatic      bool // a warm hibernation woken by a message: the brief names no requester
 }
 
 // HandoffReturnStatus reports whether a completed handoff's successor has posted back.
@@ -915,6 +916,11 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 		lines = append(lines, fmt.Sprintf(
 			"⚠️ EMERGENCY RELAUNCH — there was a cut-off (%s). You were relaunched urgently to take over from %s (triggered by %s).",
 			cause.Label(), handoffName(in.OldSession, 120), handoffName(in.Requester, 120),
+		))
+	} else if in.Automatic {
+		lines = append(lines, fmt.Sprintf(
+			"Handoff brief from %s, after an automatic warm hibernation woken by a message (nobody requested it):",
+			handoffName(in.OldSession, 120),
 		))
 	} else {
 		lines = append(lines, fmt.Sprintf(

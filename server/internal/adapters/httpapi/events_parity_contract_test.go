@@ -45,7 +45,7 @@ func TestNormalizeSystemEvent_GoContractPreserved(t *testing.T) {
 			"predecessor": "claude-code@host-a#Worker",
 			"trigger":     "hibernate",
 		}
-		ev, norm := normalizeSystemEvent("invited", depRaw, "handoff: claude-code@host-a#Worker deposited its handoff note (hibernating until next message)", "")
+		ev, norm := normalizeSystemEvent("invited", depRaw, "handoff: claude-code@host-a#Worker deposited its handoff note (automatic warm hibernation, woken automatically by the next message)", "")
 		if ev != "invited" || norm == nil {
 			t.Fatalf("note_deposited event was stripped: ev=%q norm=%v", ev, norm)
 		}

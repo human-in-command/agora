@@ -102,7 +102,7 @@ func TestSharedHandoffLineLifecycleStages(t *testing.T) {
 	if !reflect.DeepEqual(s1, want1) {
 		t.Errorf("note_deposited shared = %v, want %v", s1, want1)
 	}
-	if c1 != "handoff: a@m#Worker deposited its handoff note (hibernating until next message)" {
+	if c1 != "handoff: a@m#Worker deposited its handoff note (automatic warm hibernation, woken automatically by the next message)" {
 		t.Errorf("note_deposited content = %q", c1)
 	}
 

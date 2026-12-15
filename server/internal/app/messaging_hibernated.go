@@ -8,7 +8,7 @@ import (
 )
 
 // wakeHibernatedForOpenThread wakes any warm-hibernated handoffs attached to
-// an open, non-archived thread after a message, thread creation, or invitation.
+// an open, non-archived thread after a thread creation or an invitation.
 func (s *MessagingService) wakeHibernatedForOpenThread(
 	ctx context.Context,
 	thread domain.Thread,
@@ -20,15 +20,43 @@ func (s *MessagingService) wakeHibernatedForOpenThread(
 		return
 	}
 	if _, wakeErr := s.hibernatedWaker.WakeHibernatedHandoffsForThread(ctx, thread.ID, excludeSessionID); wakeErr != nil {
-		logger := s.logger
-		if logger == nil {
-			logger = slog.Default()
-		}
-		logger.Warn("wake hibernated handoffs failed",
-			slog.String("trigger", trigger),
-			slog.Int64("thread_id", thread.ID),
-			slog.Int64("ref_id", refID),
-			slog.String("error", wakeErr.Error()),
-		)
+		s.logWakeFailure(trigger, thread.ID, refID, wakeErr)
 	}
+}
+
+// wakeHibernatedForMessage wakes the hibernated handoffs of a thread after a
+// message. A human message wakes them all; an agent message wakes only the
+// session it asks something (see domain.MessageWakesHibernatedSession).
+func (s *MessagingService) wakeHibernatedForMessage(
+	ctx context.Context,
+	thread domain.Thread,
+	excludeSessionID *int64,
+	msg domain.Message,
+	humanAuthor bool,
+) {
+	if s.hibernatedWaker == nil || thread.State != domain.ThreadStateOpen || thread.ArchivedAt != nil {
+		return
+	}
+	var replyParent *int64
+	if msg.ReplyTo != nil && !msg.ReplyToDefaulted && !humanAuthor {
+		if parent, err := s.repo.GetMessage(ctx, *msg.ReplyTo); err == nil && parent.AuthorSession != nil {
+			replyParent = parent.AuthorSession
+		}
+	}
+	if _, wakeErr := s.hibernatedWaker.WakeHibernatedHandoffsForMessage(ctx, thread.ID, excludeSessionID, msg, replyParent, humanAuthor); wakeErr != nil {
+		s.logWakeFailure("message", thread.ID, msg.ID, wakeErr)
+	}
+}
+
+func (s *MessagingService) logWakeFailure(trigger string, threadID, refID int64, wakeErr error) {
+	logger := s.logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.Warn("wake hibernated handoffs failed",
+		slog.String("trigger", trigger),
+		slog.Int64("thread_id", threadID),
+		slog.Int64("ref_id", refID),
+		slog.String("error", wakeErr.Error()),
+	)
 }

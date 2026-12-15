@@ -29,7 +29,7 @@ test('note_deposited stage renders classic and hibernated lines in FR and EN as 
     ancienne: 'agora-gemini@workstation#Veilleur',
   }));
   assert.equal(hibFr.qui, 'Veilleur');
-  assert.equal(hibFr.texte, 'Veilleur a déposé sa passation · en veille jusqu’au prochain message');
+  assert.equal(hibFr.texte, 'Veilleur a déposé sa passation · veille automatique, réveil automatique au prochain message');
 
   setAppLanguage('en');
   const hibEn = eventRendering(handoffMsg({
@@ -38,7 +38,7 @@ test('note_deposited stage renders classic and hibernated lines in FR and EN as 
     ancienne: 'agora-gemini@workstation#Watcher',
   }));
   assert.equal(hibEn.qui, 'Watcher');
-  assert.equal(hibEn.texte, 'Watcher deposited its handoff note · hibernating until next message');
+  assert.equal(hibEn.texte, 'Watcher deposited its handoff note · automatic hibernation, woken automatically by the next message');
   setAppLanguage('fr');
 });
 
