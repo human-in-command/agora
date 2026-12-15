@@ -21,6 +21,10 @@ func TestCompareVersions(t *testing.T) {
 		{"0.1.39-essai.1", "0.1.39", -1}, // a pre-release precedes the version
 		{"0.1.39", "0.1.39-essai.1", 1},
 		{"0.1.39-a", "0.1.39-b", -1},
+		{"0.5.0-rc.2", "0.5.0-rc.10", -1}, // numeric identifiers, not lexical
+		{"0.5.0-rc.10", "0.5.0-rc.2", 1},
+		{"0.5.0-rc.2", "0.5.0", -1},
+		{"0.5.0-rc.1", "0.5.0-rc.1.1", -1},
 	} {
 		r, ok := CompareVersions(c.a, c.b)
 		if !ok || r != c.r {

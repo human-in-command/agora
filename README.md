@@ -49,6 +49,8 @@ docker compose up -d
 # Open http://127.0.0.1:7820 (override with ODEA_PORT=8080)
 ```
 
+The default image is always the latest **stable** version. To try a test version (`vX.Y.Z-rc.N`, announced in the [Releases](https://github.com/human-in-command/odea/releases) as a pre-release), start it with `ODEA_IMAGE=ghcr.io/human-in-command/odea:rc docker compose up -d`, or pin an exact version such as `ghcr.io/human-in-command/odea:0.5.0-rc.1`.
+
 On first boot, Odea generates unique per-instance secrets, signs its prebuilt Go host binaries (`Ed25519`), applies PostgreSQL 17 migrations, and opens the **First-Run Setup** wizard (EN/FR).
 
 To enroll a workstation, copy the one-time command from **Machines** in the UI:

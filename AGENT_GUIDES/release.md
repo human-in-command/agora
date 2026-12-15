@@ -8,6 +8,26 @@ How changes are recorded, how a version is cut, and how connector binaries reach
 - No compatibility aliases before 1.0: a rename ships atomically with all callers, docs and tests ([ADR 0001](../docs/adr/0001-pre-1-0-no-compat-aliases.md)).
 - The server, the image and the connector share one version, carried by the Git tag `v<version>`, placed by the PO on a green `main`.
 
+### Test versions and stable versions
+
+| | Test version `vX.Y.Z-rc.N` | Stable version `vX.Y.Z` |
+|---|---|---|
+| When | As soon as a batch of work is ready, on a green `main` | After at least 3 days of real use without a serious problem |
+| Pace | As often as needed | At most one a week |
+| Who decides | The PO alone | The human in charge, on a card the PO sends |
+
+- A serious bug in a stable version is fixed by `vX.Y.Z+1` without waiting for the week, with the human's agreement.
+- A `-rc` tag is published as a GitHub **Pre-release** and its image gets the Docker tag `rc` (and the exact version); it never moves `latest` nor `X.Y`. Only a stable tag does.
+- The notes and `changelog.json` of a stable version cover everything since the **previous stable** version (`-rc` tags are skipped); those of a test version cover what changed since the nearest tag.
+- Going from a `-rc` to the stable version needs nothing special: connectors order `X.Y.Z-rc.N` before `X.Y.Z`, with numeric ordering inside the `rc` number (`rc.2` before `rc.10`), and migrations are additive.
+- Public installation instructions always lead to the stable version, with one line for those who want to try a test version.
+
+### Milestones: which version carries a fix
+
+- One GitHub milestone per stable version, named `X.Y.Z` (no `v`, no `-rc`). As soon as a pull request is merged, its issue gets the milestone of the version that will contain it; a pull request without an issue carries it itself. If a fix slips, the milestone changes.
+- Only where someone outside the project took part (not a bot, not a maintainer), one short message per version and per subject, posted **after** checking that the version is live: for a test version, `This is in the test version [vX.Y.Z-rc.N](link), if you want to try it now. It will be in the stable version X.Y.Z.`; for a stable version, `This is now available in [vX.Y.Z](link). Thank you for your help.` A `-rc.2` only notifies someone it concerns. Every other message to an outside person is reviewed by a human first.
+- Definition of done: an issue is done when its milestone is set; a version is done when the people concerned are told and its milestone is closed.
+
 ## PR Titles and Release Notes
 
 Release notes are generated automatically from merged pull requests when a version tag is pushed; there is no hand-written changelog file.
