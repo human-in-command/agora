@@ -14,11 +14,14 @@ func uiSessionListRowWithUsage(id int64) ports.UISessionListRow {
 	cr := int64(9000000)
 	cw := int64(1500000)
 	req := 42
+	ctxUsed := 50000
+	ctxMax := 200000
 	return ports.UISessionListRow{
 		ID: id, AgentID: 1, MachineID: 10, Code: "s1", Agent: "alice",
 		StartedAt:       time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
 		LastSeenAt:      time.Date(2026, 12, 1, 10, 5, 0, 0, time.UTC),
 		AccountProvider: "z-ai", AccountLabel: "Z.ai", BillingTier: "paid",
+		CtxUsed: &ctxUsed, CtxMax: &ctxMax,
 		TokensInput: &in, TokensOutput: &out, TokensCacheRead: &cr, TokensCacheWrite: &cw, TokensRequests: &req,
 	}
 }
