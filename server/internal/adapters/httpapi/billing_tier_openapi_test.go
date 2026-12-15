@@ -46,7 +46,7 @@ func billingTierEnumsOf(doc *yaml.Node, out *[]map[string]bool) {
 // domain.AllBillingTiers (a `null` entry is allowed where the tier is nullable).
 func TestOpenAPIBillingTierEnumParity(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile("../../api/openapi.v3.yaml")
+	raw, err := os.ReadFile("../../../api/openapi.v3.yaml")
 	if err != nil {
 		t.Fatalf("read openapi.v3.yaml: %v", err)
 	}
