@@ -81,4 +81,4 @@ section{position:relative;padding:clamp(110px,12vw,210px) var(--px) 0}
 .pal button.on{color:var(--iv);border-color:var(--iv)}
 .pal button:focus-visible{outline:2px solid var(--iv);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){.pal button{transition:none}}
-.pal .pl-note{margin-left:auto;color:var(--mu);font-size:14px}.pal .pl-doc{margin-left:14px;color:var(--mu);font-size:14px;text-decoration:underline;text-underline-offset:3px}.pal .pl-doc:hover{color:var(--iv)}
+.pal .pl-note{margin-left:auto;color:var(--mu);font-size:14px}.pal .pl-doc{margin-left:0;color:var(--mu);font-size:14px;text-decoration:underline;text-underline-offset:3px}.pal .pl-doc:hover{color:var(--iv)}
