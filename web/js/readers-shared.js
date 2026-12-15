@@ -8,6 +8,7 @@
  * Leaf module: never imports `readers.js`, `readers-office.js` or `readers-text-archives.js`.
  */
 
+import { innerPath } from './paths-pure.js';
 import { tp } from './i18n-pure.js';
 import { h } from './core.js';
 import { nameExtension } from './readers-pure.js';
@@ -99,7 +100,8 @@ function cloneClean(node) {
     const href = (node.getAttribute('href') || '').trim();
     const ok = /^https?:\/\/|^mailto:|^#/i.test(href);
     const el = ok
-      ? h('a', { href, target: href.startsWith('#') ? null : '_blank', rel: 'noopener noreferrer' })
+      ? h('a', { href, rel: 'noopener noreferrer',
+        target: href.startsWith('#') || innerPath(href, globalThis.location?.origin) !== null ? null : '_blank' })
       : h('span');
     for (const c of node.childNodes) { const x = cloneClean(c); if (x) el.appendChild(x); }
     return el;
