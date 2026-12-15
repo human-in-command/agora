@@ -198,7 +198,8 @@
     "server/internal/adapters/httpapi/handlers_ui_org_admin.go": 6,
     "server/internal/adapters/httpapi/handlers_ui_org_members.go": 5,
     "server/internal/adapters/httpapi/handlers_ui_questions.go": 8,
-    "server/internal/adapters/httpapi/handlers_ui_sessions_list.go": 23,
+    "server/internal/adapters/httpapi/handlers_ui_sessions_list.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_sessions_list_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_thread_admin.go": 10,
     "server/internal/adapters/httpapi/handlers_ui_thread_settings.go": 12,
     "server/internal/adapters/httpapi/handlers_ui_usage.go": 0,
@@ -246,7 +247,7 @@
     "server/internal/adapters/httpapi/warm_hibernate_wake.go": 0,
     "server/internal/adapters/httpapi/webauthn_verify.go": 0
   },
-  "httpapi_untyped_maps_total": 1543,
+  "httpapi_untyped_maps_total": 1520,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
