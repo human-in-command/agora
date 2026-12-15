@@ -48,6 +48,7 @@ func TestUISessionsListJSONContract(t *testing.T) {
 			LastSeenAt:   at.Format(time.RFC3339Nano),
 			StartedAt:    at.Format(time.RFC3339Nano),
 			End:          buildUISessionEndPolicy(true, nil),
+			Origin:       uiSessionOrigin{Agora: true},
 			RequestedEffort: &uiSessionActionRef{ID: 11, State: "requested",
 				RequestedAt: at.Format(time.RFC3339Nano), Level: "advanced"},
 			Handoff: &uiSessionHandoff{ID: 12, State: "deposited", HasNote: true, Trigger: "context"},
