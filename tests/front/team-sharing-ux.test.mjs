@@ -170,7 +170,10 @@ test('Teams tab is promoted to top-level nav and Machines no longer embeds shari
   const menuPop = html.slice(html.indexOf('id="menu-pop"'), html.indexOf('</header>'));
   assert.doesNotMatch(menuPop, /data-view="personnes"/);
 
-  const machinesJs = readFileSync(STATIC + 'js/machines.js', 'utf8');
+  const machinesJs = [
+    readFileSync(STATIC + 'js/machines.js', 'utf8'),
+    readFileSync(STATIC + 'js/machines-cells.js', 'utf8'),
+  ].join('\n');
   assert.doesNotMatch(machinesJs, /\bdispositionsBlock\b/);
   assert.match(machinesJs, /\bmachineLentSummaryLine\b/);
 });
