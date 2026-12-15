@@ -521,6 +521,18 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 		t.Fatalf("host-a PUT tool-accounts status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
+	// A first declaration auto-confirms the account on the pushing machine.
+	var legacyDecidedBy string
+	if err := pool.QueryRow(ctx, `
+		SELECT decided_by FROM inventory_choices
+		WHERE machine_id = $1 AND kind = 'tool_account' AND key = 'legacyprov:org1:acc1'
+	`, m1.ID).Scan(&legacyDecidedBy); err != nil {
+		t.Fatalf("read auto-confirmed legacy choice: %v", err)
+	}
+	if legacyDecidedBy != "auto" {
+		t.Fatalf("legacy choice decided_by = %q, want auto", legacyDecidedBy)
+	}
+
 	// 2. GET /api/v3/machines exposes host-a for both accounts and hides internal keys from declaration.
 	rec, machBody := doJSON(http.MethodGet, "/api/v3/machines", nil, nil, uiTok)
 	if rec.Code != http.StatusOK {
@@ -541,6 +553,13 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 	if hmA["machine"] != "host-a" || hmA["state"] != "confirmed" || hmA["error"] != "not supported" {
 		t.Fatalf("unexpected host-a entry: %v", hmA)
 	}
+	legacyAccFirst := findAccount(machBody, "legacyprov")
+	if legacyAccFirst == nil {
+		t.Fatalf("legacyprov account missing from first GET /api/v3/machines: %v", machBody)
+	}
+	if lmf := legacyAccFirst["machines"].([]any)[0].(map[string]any); lmf["state"] != "confirmed" {
+		t.Fatalf("legacyprov auto-confirmed state = %v, want confirmed", lmf["state"])
+	}
 	toolAccountID := int64(xaiAcc["id"].(float64))
 	choiceRec, _ := doJSON(http.MethodPost, "/api/v3/ui/machines/choices", map[string]any{
 		"machine_id": m1.ID, "state": "excluded", "kind": "tool_account", "tool_account_id": toolAccountID,
@@ -549,7 +568,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 		t.Fatalf("POST tool account choice status=%d body=%s", choiceRec.Code, choiceRec.Body.String())
 	}
 	var storedChoiceKey, accountKey string
-	if err := pool.QueryRow(ctx, `SELECT key FROM inventory_choices WHERE machine_id = $1 AND kind = 'tool_account'`, m1.ID).Scan(&storedChoiceKey); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT key FROM inventory_choices WHERE machine_id = $1 AND kind = 'tool_account' AND state = 'excluded'`, m1.ID).Scan(&storedChoiceKey); err != nil {
 		t.Fatalf("read stored tool account choice key: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `SELECT key FROM tool_accounts WHERE id = $1`, toolAccountID).Scan(&accountKey); err != nil {
@@ -570,6 +589,12 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT id FROM tool_accounts WHERE owner_user_id = $1 AND provider = 'legacyprov'`, u1.ID).Scan(&legacyAccountID); err != nil {
 		t.Fatalf("read legacy tool account id: %v", err)
 	}
+	// Drop the auto-confirmed canonical choice so the legacy numeric fallback stays covered.
+	if _, err := pool.Exec(ctx, `
+		DELETE FROM inventory_choices WHERE machine_id = $1 AND kind = 'tool_account' AND key = 'legacyprov:org1:acc1'
+	`, m1.ID); err != nil {
+		t.Fatalf("delete canonical legacy choice: %v", err)
+	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO inventory_choices (machine_id, kind, key, state, decided_by)
 		VALUES ($1, 'tool_account', $2, 'excluded', 'legacy-test')
@@ -583,6 +608,34 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 	legacyAcc := findAccount(machBody, "legacyprov")
 	if legacyAcc == nil || len(legacyAcc["machines"].([]any)) != 1 || legacyAcc["machines"].([]any)[0].(map[string]any)["state"] != "excluded" {
 		t.Fatalf("GET /api/v3/machines did not apply legacy numeric tool account choice: %v", legacyAcc)
+	}
+
+	// Re-declaring an account excluded through its legacy numeric ID never overwrites the exclusion.
+	rec, _ = doJSON(http.MethodPut, "/api/v3/connector/tool-accounts", map[string]any{
+		"tool_accounts": []map[string]any{
+			{
+				"provider":       "legacyprov",
+				"provider_label": "Legacy Provider",
+				"label":          "Legacy Account",
+				"type":           "subscription",
+				"tools":          []string{"codex"},
+				"identifier":     "legacyprov:org1:acc1",
+				"state":          "detected",
+				"contract":       "agora/capabilities/v1",
+				"present":        map[string]any{},
+				"missing":        map[string]any{},
+			},
+		},
+	}, map[string]string{"X-Agora-Token": tok1}, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("legacy re-push status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var legacyChoiceState string
+	if err := pool.QueryRow(ctx, `SELECT state FROM inventory_choices WHERE machine_id = $1 AND kind = 'tool_account' AND key = $2`, m1.ID, fmt.Sprint(legacyAccountID)).Scan(&legacyChoiceState); err != nil {
+		t.Fatalf("read legacy numeric choice after re-push: %v", err)
+	}
+	if legacyChoiceState != "excluded" {
+		t.Fatalf("legacy numeric choice state = %q after re-push, want excluded", legacyChoiceState)
 	}
 	if tools := hmA["tools"].([]any); len(tools) != 1 || tools[0] != "grok-build" {
 		t.Fatalf("host-a tools = %v, want [grok-build]", tools)
@@ -682,6 +735,10 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 	}
 	if xaiMachines[0].(map[string]any)["machine"] != "host-a" || xaiMachines[1].(map[string]any)["machine"] != "host-b" {
 		t.Fatalf("unexpected machines order/names: %v", xaiMachines)
+	}
+	// host-a stays excluded: a re-declaration through the canonical key never overwrites the choice.
+	if st := xaiMachines[0].(map[string]any)["state"]; st != "excluded" {
+		t.Fatalf("host-a state = %v after re-declaration, want excluded", st)
 	}
 	decl = xaiAcc["declaration"].(map[string]any)
 	if _, leaked := decl["backoff"]; leaked {
