@@ -145,11 +145,13 @@ export function initChrome({ lock, onGuestArrival }) {
     });
   }
 
-  // Machines tab and view container
+  // Machines tab and view container — inserted just before Admin (falling back to the
+  // "Plus" button when absent) so Admin stays the rightmost tab of the desktop nav.
   const nav = $('.nav');
   if (nav && !$('.tab[data-view="postes"]', nav)) {
     nav.insertBefore(h('button', { class: 'tab', type: 'button', dataset: { view: 'postes' } },
-      'Machines', h('span', { class: 'badge', 'data-badge': '', hidden: true })), $('#plus-btn', nav));
+      'Machines', h('span', { class: 'badge', 'data-badge': '', hidden: true })),
+    $('.tab[data-view="admin"]', nav) || $('#plus-btn', nav));
   }
   const main = $('main');
   if (main && !$('#view-postes')) {
