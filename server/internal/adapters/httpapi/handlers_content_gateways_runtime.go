@@ -288,7 +288,7 @@ func (rt *Router) handleWaitGateway(w http.ResponseWriter, r *http.Request) {
 	if rt.deps.EventBus != nil && view.Thread.ID > 0 {
 		sub, subErr := rt.deps.EventBus.Subscribe(r.Context(), fmt.Sprintf("thread_%d", view.Thread.ID))
 		if subErr == nil {
-			defer sub.Close()
+			defer func() { _ = sub.Close() }()
 			eventCh = sub.Events()
 		}
 	}
