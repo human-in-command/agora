@@ -7,16 +7,20 @@
 
 import { paletteScene } from './network.js';
 import { DA } from './network-style.js';
+import { isHibernatedSession } from './warm-hibernate-pure.js';
 
 /**
  * The shaft and glow according to the state: working, full and luminous; at rest, reduced to
- * its outline; unreachable, a grey outline; ended, a paler one; dimmed by hovering another.
+ * its outline; unreachable, a grey outline; ended, a paler one; hibernated, a calm shaft
+ * that keeps the repository hue (neither lit nor almost invisible); dimmed by hovering another.
  */
 export function paintColumn(v, state) {
   const gleam = v.extras && v.extras[3] && v.extras[3].obj;
   if (!v.colonne) return;
   const off = state === 'injoignable';
-  const ended = !!(v.n && v.n.sess && v.n.sess.state === 'ended');
+  const sess = v.n && v.n.sess;
+  const hib = !!sess && (isHibernatedSession(sess) || sess.state === 'hibernated');
+  const ended = !!(sess && sess.state === 'ended');
   const col = off ? (ended ? paletteScene().sessionEteinte : paletteScene().repos) : v.sph.userData.col;
   if (v.colPeinte !== col) {
     v.colPeinte = col;
@@ -30,14 +34,14 @@ export function paintColumn(v, state) {
   if (v.unite && !DA.gardeFut) {
     v.colonne.material.opacity = 0;
     v.unite.peindre(col, t, !!v.dim, off);
-    if (v.socle) v.socle.material.opacity = v.dim ? 0.06 : off ? 0.2 : t ? 0.95 : 0.5;
-    if (gleam) { gleam.visible = t && !v.dim; gleam.material.opacity = paletteScene().additif ? 0.4 : 0.3; }
+    if (v.socle) v.socle.material.opacity = v.dim ? 0.06 : hib ? 0.15 : off ? 0.2 : t ? 0.95 : 0.5;
+    if (gleam) { gleam.visible = t && !v.dim && !hib; gleam.material.opacity = paletteScene().additif ? 0.4 : 0.3; }
     return;
   }
   // `gardeFut` (G): the slot is added to the shaft, which paints as usual
   if (v.unite) v.unite.peindre(col, t, !!v.dim, off);
-  v.colonne.material.opacity = v.dim ? 0.06 : ended ? 0.04 : t ? 0.95 : off ? 0.1 : DA.futRepos;
-  v.aretes.material.opacity = v.dim ? 0.08 : ended ? 0.4 : off ? 0.8 : t ? 1 : 0.95;
-  if (v.socle) v.socle.material.opacity = v.dim ? 0.06 : off ? 0.2 : t ? 0.95 : 0.5;
-  if (gleam) { gleam.visible = t && !v.dim; gleam.material.opacity = paletteScene().additif ? 0.55 : 0.35; }
+  v.colonne.material.opacity = v.dim ? 0.06 : hib ? 0.22 : ended ? 0.04 : t ? 0.95 : off ? 0.1 : DA.futRepos;
+  v.aretes.material.opacity = v.dim ? 0.08 : hib ? 0.65 : ended ? 0.4 : off ? 0.8 : t ? 1 : 0.95;
+  if (v.socle) v.socle.material.opacity = v.dim ? 0.06 : hib ? 0.15 : off ? 0.2 : t ? 0.95 : 0.5;
+  if (gleam) { gleam.visible = t && !v.dim && !hib; gleam.material.opacity = paletteScene().additif ? 0.55 : 0.35; }
 }

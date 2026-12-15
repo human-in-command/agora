@@ -1659,6 +1659,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				mMeasuredAt, mMeasuredFor              *time.Time
 				relaunchOf, toolAccountID              *int64
 				machine, accountProvider, accountLabel string
+				hibernated                             bool
+				hibernatedAt                           *time.Time
 			}
 			var sList []sessRow
 			var sids []int64
@@ -1673,6 +1675,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					&sr.deliverer, &sr.delivererAt, &sr.heartbeatAt,
 					&sr.ctxUsed, &sr.ctxMax, &sr.mNature, &sr.mState, &sr.mReason, &sr.mMeasuredAt, &sr.mMeasuredFor,
 					&sr.relaunchOf, &sr.machine, &sr.toolAccountID, &sr.accountProvider, &sr.accountLabel,
+					&sr.hibernated, &sr.hibernatedAt,
 				); err == nil {
 					sList = append(sList, sr)
 					sids = append(sids, sr.id)
@@ -1859,7 +1862,12 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					HasDisconnection: hasOutage,
 					DeliveryBlocked:  derefStrPtr(sr.delivBlocked),
 				})
-				if sr.endedAt == nil {
+				if sr.hibernated {
+					// A hibernated session sleeps awaiting wake-up: it is neither busy,
+					// listening nor unreachable, and carries no deliverer warning.
+					liveState = "hibernated"
+				}
+				if sr.endedAt == nil && !sr.hibernated {
 					switch liveState {
 					case "busy", "working":
 						busyCount++
@@ -1871,7 +1879,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				}
 				hasDeliverer := sessionHasActivePushDeliverer(now, sr.endedAt, sr.deliverer, sr.delivererAt, sr.heartbeatAt, presPtr)
 				var warningVal any
-				if isOwned && sr.endedAt == nil && !hasDeliverer {
+				if isOwned && sr.endedAt == nil && !sr.hibernated && !hasDeliverer {
 					warningVal = "Session has no active push deliverer."
 				}
 				var presVal, presNote any
@@ -1992,6 +2000,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					"color_hex":          colorHexVal,
 					"liaisons":           sessLiaisons,
 					"state":              liveState,
+					"hibernated":         sr.hibernated,
+					"hibernated_at":      nullableTime(sr.hibernatedAt),
 					"delivery_blocked":   delivBlockedVal,
 					"waiting":            nil,
 					"started_at":         chainStarted.UTC().Format(time.RFC3339Nano),
@@ -2155,7 +2165,8 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					SELECT tp.thread_id, s.code
 					FROM thread_participants tp
 					JOIN sessions s ON s.id = tp.session_id
-					WHERE tp.thread_id = ANY($1::bigint[]) AND s.ended_at IS NULL
+					WHERE tp.thread_id = ANY($1::bigint[])
+					  AND (s.ended_at IS NULL OR EXISTS (SELECT 1 FROM handoffs h WHERE h.session_id = s.id AND h.state = 'hibernated'))
 					ORDER BY tp.thread_id ASC, s.id ASC
 				`, thIDs); pErr == nil {
 					for pRows.Next() {
