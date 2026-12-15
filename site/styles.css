@@ -73,6 +73,7 @@ section{position:relative;padding:clamp(110px,12vw,210px) var(--px) 0}
 /* one Odea, agents everywhere */
 @media(min-width:901px){.kp{max-width:25vw;font-size:clamp(14px,.89vw,17px)}.kp b{font-size:clamp(17px,1.15vw,22px)}}
 #machines{padding-bottom:max(48px,calc(96px - 4vw))}@media(min-width:901px){#machines{padding-top:96px}}@media(min-width:901px) and (max-width:1180px){.kp{max-width:28vw;font-size:13.5px}}
+.pal[hidden]{display:none}
 .pal{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:18px 0 0;font-size:14px;color:var(--mu)}
 .pal .pl{margin-right:6px}
 .pal button{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;border:1px solid #ffffff24;color:var(--mu);font-size:14px;transition:border-color .2s,color .2s}
