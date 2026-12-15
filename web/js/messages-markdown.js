@@ -10,6 +10,7 @@
 import { copyButton, h } from './core.js';
 import { tp } from './i18n-pure.js';
 import { parseBlocks, parseMarkdownChunks } from './markdown-pure.js';
+import { innerPath } from './paths-pure.js';
 import { renderRefText, resolveInlineCodeRef, splitRefs } from './refs-pure.js';
 
 const LINK_SCHEMA = /^(https?:\/\/|mailto:)/i;
@@ -122,7 +123,10 @@ export function createMarkdownEngine({ resolvedRefs, mathEl, waitingInMaths, obs
           re.lastIndex = m.index + 1;
           continue;
         }
-        node = h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' },
+        // A link to this instance stays in the app: a new tab would open one more
+        // window of the installed application.
+        const own = innerPath(url, globalThis.location?.origin) !== null;
+        node = h('a', { href: url, target: own ? null : '_blank', rel: 'noopener noreferrer' },
           inline(tok.slice(1, end), true));
       }
       else {
