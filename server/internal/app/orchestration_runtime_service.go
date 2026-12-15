@@ -1577,6 +1577,7 @@ type ConnectorSessionMetricInput struct {
 	Version      string
 	Present      map[string]any
 	Missing      map[string]any
+	MissingKinds map[string]string
 	Model        string
 	Reasoning    string
 	ContextUsed  *int
@@ -1658,14 +1659,7 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 		default:
 			mState = "ok"
 		}
-		var capsJSON []byte
-		if len(it.Present) > 0 || len(it.Missing) > 0 {
-			capsJSON, _ = json.Marshal(map[string]any{
-				"present": it.Present,
-				"missing": it.Missing,
-				"version": it.Version,
-			})
-		}
+		capsJSON := marshalSessionCapabilities(it.Present, it.Missing, it.MissingKinds, it.Version)
 		measuredAt := now
 		recs = append(recs, domain.SessionMetricRecord{
 			SessionID:    it.SessionID,

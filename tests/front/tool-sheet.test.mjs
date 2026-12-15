@@ -53,6 +53,26 @@ test('knowHow: what Odea does not know is never "it cannot"', () => {
   assert.ok(T.knowHow('nothing', []).every((k) => k.answer === 'unseen'));
 });
 
+test('knowHow: structured kind takes precedence over reason regex and reads agora/host.models.list', () => {
+  const p = host(1, 'a', {
+    installations: [installed('gemini', {
+      'agora/host.models.list': { state: 'yes', kind: 'yes' },
+      'agora/session.permission.answer': { state: 'no', kind: 'not_applicable', reason: 'runs in autonomous bypass mode' },
+      'agora/host.sessions.list': { state: 'no', kind: 'not_applicable', reason: 'only spawned conversations are tracked' },
+      'agora/account.quota.read': { state: 'no', kind: 'unavailable', reason: 'no recent Codex session rate limit reported' },
+      'agora/session.compact.trigger': { state: 'no', kind: 'unsupported', reason: 'not declared' },
+    })],
+  });
+  const know = T.knowHow('gemini', [p]);
+  const of = (id) => know.find((k) => k.id === id);
+  assert.equal(of('models').answer, 'yes', 'host.models.list maps to models');
+  assert.equal(of('permission').answer, 'unseen', 'not_applicable is never a refusal');
+  assert.equal(of('find').answer, 'unseen', 'not_applicable is never a refusal');
+  assert.equal(of('quota').answer, 'unseen', 'unavailable transient reason is never a refusal');
+  assert.equal(of('compact').answer, 'no', 'unsupported kind beats NOT_A_REFUSAL regex');
+  assert.equal(T.abilities([p]).filter((a) => a.name).length, 0, 'agora/host.models.list is known in KNOW_HOW');
+});
+
 test('abilities: one that a connector starts declaring shows up by itself, by subject', () => {
   const p = host(1, 'a', { installations: [installed('codex', { 'agora/session.plan.read': yes, 'agora/session.image_paste': no,
     'agora/host.session.resume': yes, 'agora/account.price.read': yes, 'mcp/calendar': yes, 'agora/host.fs.browse': yes })] });

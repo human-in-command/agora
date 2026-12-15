@@ -209,6 +209,7 @@ func (*ZCode) AllMeans() map[string]contract.Means {
 			Reliability: contract.Observed},
 		"agora/session.terminate": {Via: "session closed in the engine, conversation removed from restarts",
 			Reliability: contract.Observed},
+		"agora/session.effort.set": {Via: "session/setThoughtLevel on the held zcode app-server engine", Reliability: contract.Observed},
 	}
 }
 

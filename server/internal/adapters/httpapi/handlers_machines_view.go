@@ -194,8 +194,10 @@ func collectInstallationDecl(
 	if abs == nil {
 		abs, _ = declMap["missing"].(map[string]any)
 	}
-	for cid := range pres {
-		instCapsOut[cid] = map[string]any{"state": "yes", "reason": nil, "level": "installation"}
+	missingKinds, _ := declMap["missing_kinds"].(map[string]any)
+	missingCodes, _ := declMap["missing_codes"].(map[string]any)
+	for cid, rawVal := range pres {
+		instCapsOut[cid] = buildPresentCapabilityEntry(cid, rawVal)
 		switch cid {
 		case "agora/host.session.spawn":
 			lvl += 4
@@ -205,7 +207,14 @@ func collectInstallationDecl(
 	}
 	for cid, why := range abs {
 		if _, exists := instCapsOut[cid]; !exists {
-			instCapsOut[cid] = map[string]any{"state": "no", "reason": why, "level": "installation"}
+			reason, _ := why.(string)
+			kind := resolveMissingCapabilityKind(cid, reason, missingKinds, missingCodes)
+			instCapsOut[cid] = map[string]any{
+				"state":  "no",
+				"kind":   string(kind),
+				"reason": why,
+				"level":  capabilityLevel(cid),
+			}
 		}
 	}
 	if instState != "excluded" && instState != "absent" {

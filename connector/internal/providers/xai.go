@@ -53,8 +53,7 @@ func (*XAI) Label() string { return "xAI" }
 
 func (*XAI) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/account.quota.read":  "no quota endpoint measured for xAI subscriptions",
-		"agora/account.models.list": "models are read by the grok tool adapter",
+		"agora/account.quota.read": "no quota endpoint measured for xAI subscriptions",
 	}
 }
 

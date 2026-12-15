@@ -54,8 +54,7 @@ func (*Mistral) Label() string { return "Mistral" }
 
 func (*Mistral) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/account.quota.read":  "no documented public quota endpoint for a Mistral API key (exhaustion reported on 429)",
-		"agora/account.models.list": "Mistral models are exposed through the vibe tool catalog",
+		"agora/account.quota.read": "no documented public quota endpoint for a Mistral API key (exhaustion reported on 429)",
 	}
 }
 

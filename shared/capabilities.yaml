@@ -82,6 +82,11 @@ capacites:
     niveau: outil
     portee: installation
     methode: AdaptateurOutil.lister_sessions
+  agora/host.models.list:
+    libelle: list tool models
+    niveau: outil
+    portee: installation
+    methode: AdaptateurOutil.catalogue_modeles
   agora/host.fs.browse:
     # The subdirectories under the host's allowed roots, never outside the roots. At
     # MACHINE level.
@@ -94,11 +99,6 @@ capacites:
     niveau: fournisseur
     portee: compte
     methode: AdaptateurFournisseur.lire_quotas
-  agora/account.models.list:
-    libelle: list account models
-    niveau: fournisseur
-    portee: compte
-    methode: AdaptateurFournisseur.lister_modeles
 
 # -- models: context window ------------------------------
 # Kept until providers have `lister_modeles`: the context gauge does not guess the

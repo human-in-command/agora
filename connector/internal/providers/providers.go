@@ -378,9 +378,7 @@ type Anthropic struct {
 func (*Anthropic) Name() string  { return "anthropic" }
 func (*Anthropic) Label() string { return "Anthropic" }
 
-func (*Anthropic) WhyNot() map[string]string {
-	return map[string]string{"agora/account.models.list": "GET /v1/models is not supported with a subscription OAuth token"}
-}
+func (*Anthropic) WhyNot() map[string]string { return nil }
 
 func (*Anthropic) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{"agora/account.quota.read": {
@@ -478,9 +476,7 @@ type Zai struct {
 func (*Zai) Name() string  { return "zai" }
 func (*Zai) Label() string { return "Z.ai" }
 
-func (*Zai) WhyNot() map[string]string {
-	return map[string]string{"agora/account.models.list": "no model listing endpoint measured on Z.ai"}
-}
+func (*Zai) WhyNot() map[string]string { return nil }
 
 func (*Zai) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{"agora/account.quota.read": {

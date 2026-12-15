@@ -48,11 +48,7 @@ func newOpenAI(conf *pyjson.Object) *OpenAI {
 func (*OpenAI) Name() string  { return "openai" }
 func (*OpenAI) Label() string { return "OpenAI" }
 
-func (*OpenAI) WhyNot() map[string]string {
-	return map[string]string{
-		"agora/account.models.list": "models are read by the codex tool adapter",
-	}
-}
+func (*OpenAI) WhyNot() map[string]string { return nil }
 
 func (*OpenAI) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{

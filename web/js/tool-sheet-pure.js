@@ -50,7 +50,7 @@ export const KNOW_HOW = [
   ['model', 'follow', ['agora/session.model.read']],
   ['usage', 'follow', ['agora/session.tokens.read']],
   ['quota', 'plan', ['agora/account.quota.read']],
-  ['models', 'plan', ['agora/account.models.list']],
+  ['models', 'plan', ['agora/host.models.list']],
 ];
 
 // What a machine can do, whatever its tools.
@@ -93,6 +93,9 @@ const NOT_A_REFUSAL = /^(not declared|session has ended|no account attached|tool
 
 function answerOf(e) {
   if (!e) return 'unseen';
+  if (e.kind === 'yes') return 'yes';
+  if (e.kind === 'unavailable' || e.kind === 'not_applicable') return 'unseen';
+  if (e.kind === 'unsupported') return 'no';
   if (e.state === 'yes') return 'yes';
   return NOT_A_REFUSAL.test(String(e.reason || '')) ? 'unseen' : 'no';
 }

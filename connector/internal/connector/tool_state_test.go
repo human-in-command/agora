@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
+	"agora/shared/apiv3"
 )
 
 // What the service knows about its tools, as lines for `odea etat` and the
@@ -82,5 +84,34 @@ func TestFinalVerification(t *testing.T) {
 	ok, l = VerifyCapabilities(v, map[string]bool{"zcode": true})
 	if ok || !strings.Contains(strings.Join(l, ""), "zcode: not seen by the service") {
 		t.Fatalf("outil retenu absent : %v %v", ok, l)
+	}
+
+	// Non-launcher tools (can_launch == false) emit an observation-only line
+	// and never fail installation verification.
+	obsView := []any{
+		pyjson.O("tool", "claude-code", "state", "confirmed", "installed", true, "can_launch", true,
+			"launch", pyjson.O("yes", true, "kind", "yes"), "terminate", pyjson.O("yes", true, "kind", "yes")),
+		pyjson.O("tool", "cursor-ide", "state", "confirmed", "installed", true, "can_launch", false,
+			"launch", pyjson.O("yes", false, "kind", "unsupported", "reason", "adapter cursor-ide does not implement lancer()"),
+			"terminate", pyjson.O("yes", false, "kind", "unsupported", "reason", "adapter cursor-ide does not implement terminer()")),
+	}
+	ok, l = VerifyCapabilities(obsView, map[string]bool{"claude-code": true, "cursor-ide": true})
+	if !ok {
+		t.Fatalf("non-launcher tool must not fail VerifyCapabilities: %v", l)
+	}
+	if !strings.Contains(strings.Join(l, "\n"), "cursor-ide: observation only") {
+		t.Fatalf("expected observation-only line for cursor-ide, got: %v", l)
+	}
+}
+
+func TestCapabilityViewKind(t *testing.T) {
+	if got := capabilityView(contract.Yes{}); got.Get("kind") != "yes" {
+		t.Fatalf("Yes kind = %v, want yes", got.Get("kind"))
+	}
+	if got := capabilityView(contract.No{Reason: ToConfirm, Kind: apiv3.CapabilityUnavailable}); got.Get("kind") != "unavailable" {
+		t.Fatalf("No unavailable kind = %v, want unavailable", got.Get("kind"))
+	}
+	if got := capabilityView(contract.No{Reason: "not implemented"}); got.Get("kind") != "unsupported" {
+		t.Fatalf("No default kind = %v, want unsupported", got.Get("kind"))
 	}
 }
