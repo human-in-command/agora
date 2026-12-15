@@ -87,7 +87,7 @@ jobs:
             grep -Eq "$1" <<< "$CHANGED" && echo "true" || echo "false"
           }
 
-          FRONTEND=$(match '^(web/|tests/front/|\.github/workflows/ci\.yml$)')
+          FRONTEND=$(match '^(web/|tests/front/|tsconfig\.check\.json$|\.github/workflows/ci\.yml$)')
           CONNECTOR=$(match '^(connector/|shared/|go\.work(\.sum)?$|\.github/workflows/ci\.yml$)')
           SERVER=$(match '^(server/|shared/|go\.work(\.sum)?$|\.github/workflows/ci\.yml$)')
           DOCKER=$(match '^(Dockerfile$|docker-entrypoint-go\.sh$|server/|connector/|shared/|go\.work(\.sum)?$|tools/odea-publier$|\.github/workflows/ci\.yml$)')
@@ -137,6 +137,9 @@ jobs:
 
       - name: Run Frontend pure-logic & theme tests
         run: node --test tests/front/*.test.mjs
+
+      - name: Run Frontend JSDoc typecheck (zero-bundler)
+        run: npx --yes -p typescript@5.8.3 tsc -p tsconfig.check.json --noEmit
 
   go-connector:
     name: Go Host Connector (vet + test)

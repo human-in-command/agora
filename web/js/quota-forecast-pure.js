@@ -5,6 +5,39 @@
  * the window to show, and the geometry of the curves. Pure, tested by
  * tests/front/quota-forecast.test.mjs.
  */
+// @ts-check
+
+/**
+ * Row/account shapes as served by /api/v3/ui/quotas and /api/v3/ui/quotas/forecast.
+ * @typedef {import('../../tests/front/types/api.js').QuotaAccount} QuotaAccount
+ * @typedef {import('../../tests/front/types/api.js').QuotaWindow} QuotaWindow
+ */
+
+/** The server's verdict on a window: when it runs out, and with how much certainty. */
+/**
+ * @typedef {object} QuotaForecast
+ * @property {string} verdict
+ * @property {string|null} full_at
+ * @property {string|null} full_earliest
+ * @property {string|null} full_latest
+ * @property {number} [recent_pace]
+ * @property {Array.<[number, number, number, number]>} [points]
+ */
+
+/** One window of the forecast payload: its past readings and the server's projection. */
+/**
+ * @typedef {object} ForecastEntry
+ * @property {number} tool_account_id
+ * @property {string} scope
+ * @property {string} window
+ * @property {Array.<[number, number]>} readings
+ * @property {Array.<[number, number]>} gaps
+ * @property {string|null} starts_at
+ * @property {QuotaForecast|null} forecast
+ */
+
+/** The forecast payload of GET /api/v3/ui/quotas/forecast. */
+/** @typedef {{quotas?: ForecastEntry[]}} ForecastData */
 
 import { tp } from './i18n-pure.js';
 import { formatDateTime, formatDayMonth, formatDecimal, formatHourMinute, formatPercent, formatShortDay, formatShortDayTime,
@@ -17,6 +50,7 @@ const RANK = { full: 4, runs_out: 3, likely_runs_out: 2, likely_holds: 1, holds:
 const WINDOW_NAME = { semaine: 'week', jour: 'day' };
 
 /** The forecast of a quota window (`{readings, forecast}`), or null. */
+/** @param {ForecastData|null} data @param {number} accountId @param {string} scope @param {string} window @returns {ForecastEntry|null} */
 export function forecastOf(data, accountId, scope, window) {
   const name = (w) => WINDOW_NAME[w] || w;
   return ((data && data.quotas) || []).find((q) => q.tool_account_id === accountId
@@ -24,6 +58,7 @@ export function forecastOf(data, accountId, scope, window) {
 }
 
 /** The most pressing quota first: by its verdict, then the first to be full, then its level. */
+/** @param {{forecast: QuotaForecast|null, pct?: number}} a @param {{forecast: QuotaForecast|null, pct?: number}} b @returns {number} */
 export function byPressure(a, b) {
   const rank = (card) => RANK[card.forecast && card.forecast.verdict] || 0;
   const full = (card) => {
@@ -38,6 +73,7 @@ export function byPressure(a, b) {
  * first and the old readings (`isStale(measuredAt)`) last. `accounts`: the `tool_accounts` of
  * /ui/quotas; a suspended one has nothing to tell.
  */
+/** @param {QuotaAccount[]|null} accounts @param {ForecastData|null} data @param {(measuredAt: string|null) => boolean} [isStale] @returns {Array.<{key: string, account: QuotaAccount, scope: string, window: string, pct: number, measuredAt: string|null, resetsAt: string|null, readings: Array.<[number, number]>, forecast: QuotaForecast|null, gaps: Array.<[number, number]>, startsAt: string|null, stale: boolean}>} */
 export function quotaCards(accounts, data, isStale = () => false) {
   const best = new Map();
   for (const account of accounts || []) {
@@ -64,6 +100,7 @@ export function quotaCards(accounts, data, isStale = () => false) {
  * A future instant, rounded to what a forecast can tell: "18:05" today, "jeu. 18:00" within
  * a week, the date beyond.
  */
+/** @param {number} ms @param {number} nowMs @param {boolean} [round] @returns {string} */
 export function moment(ms, nowMs, round = true) {
   const ahead = Math.abs(ms - nowMs);
   const grain = !round || ahead < HOUR ? 60e3 : ahead < 24 * HOUR ? 300e3 : HOUR;
@@ -77,6 +114,7 @@ export function moment(ms, nowMs, round = true) {
  * `tone`: bad | warn | calm. `startsAt`: the start of a period longer than a week, whose
  * end is given as a range. `reset` false: `sub` leaves the reset out, said elsewhere.
  */
+/** @param {QuotaForecast|null} f @param {string|null} resetsAt @param {number} nowMs @param {string|null} [startsAt] @param {{reset?: boolean}} [opts] @returns {{text: string, sub: string, tone: string}|null} */
 export function forecastSentence(f, resetsAt, nowMs, startsAt = null, { reset: saysReset = true } = {}) {
   if (!f) return null;
   const ms = (iso) => (iso ? Date.parse(iso) : null);
@@ -117,6 +155,7 @@ export function forecastSentence(f, resetsAt, nowMs, startsAt = null, { reset: s
 }
 
 /** The day and the hour a quota comes back, and how long until then: "jeu. 17/12 06:00", "dans 5 j". */
+/** @param {string|null} resetsAt @param {number} nowMs @returns {{when: string, left: string}|null} */
 export function resetMoment(resetsAt, nowMs) {
   const reset = resetsAt ? Date.parse(resetsAt) : null;
   if (!(reset > nowMs)) return null;
@@ -131,6 +170,7 @@ export function resetMoment(resetsAt, nowMs) {
 }
 
 /** The pace of the last two hours, in points of the quota per hour; null when it is not known. */
+/** @param {QuotaForecast|null} forecast @returns {string|null} */
 export function recentPace(forecast) {
   const pace = forecast && forecast.recent_pace;
   if (!Number.isFinite(pace)) return null;
@@ -156,6 +196,7 @@ const STEPS = [4, 8, 12, 24];
  * the window is not one. A step without any measure is null, and what was used across it is
  * on none. `entry`: the window in the forecasts; `quota`: its last reading, in /ui/quotas.
  */
+/** @param {ForecastEntry|null} entry @param {QuotaWindow|null} quota @param {number} nowMs @returns {{points: Array.<number|null>, step: number, days: number}|null} */
 export function periodBurn(entry, quota, nowMs) {
   const start = entry && entry.starts_at ? Date.parse(entry.starts_at) : null;
   if (start == null || !(start < nowMs)) return null;
@@ -192,6 +233,7 @@ export function periodBurn(entry, quota, nowMs) {
  * expected course reaches 100 % (or null), and the stretches without any measure (`[x, width]`);
  * null without two readings.
  */
+/** @param {{resetsAt: string|null, startsAt: string|null, readings: Array.<[number, number]>, gaps: Array.<[number, number]>, measuredAt: string|null, pct: number, forecast: QuotaForecast|null}} card @param {number} nowMs @returns {{past: string, area: string, fan: string|null, mid: string|null, nowX: number, last: Array.<number>, fullX: number|null, holes: Array.<[number, number]>}|null} */
 export function quotaCurve(card, nowMs) {
   const reset = card.resetsAt ? Date.parse(card.resetsAt) : null;
   const end = reset != null && reset > nowMs ? reset : nowMs;

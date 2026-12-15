@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "skipLibCheck": true,
+    "lib": ["ES2022"]
+  },
+  "files": [
+    "tests/front/types/api.d.ts",
+    "web/js/filter-bar-pure.js",
+    "web/js/quota-forecast-pure.js",
+    "web/js/plan-metering-core-pure.js"
+  ]
+}
