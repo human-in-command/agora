@@ -276,7 +276,7 @@
     "server/cmd/odea-migrate/migrator.go": 800,
     "server/cmd/odea-migrate/schema.go": 1753,
     "server/cmd/odea-server/main.go": 657,
-    "server/internal/adapters/httpapi/events_parity.go": 1240,
+    "server/internal/adapters/httpapi/events_parity.go": 917,
     "server/internal/adapters/httpapi/handlers.go": 1573,
     "server/internal/adapters/httpapi/handlers_content.go": 7107,
     "server/internal/adapters/httpapi/handlers_messaging.go": 2364,
@@ -333,7 +333,6 @@
     "server/internal/ports/repositories_wave3.go"
   ],
   "server_regexp_calls": {
-    "server/internal/adapters/httpapi/events_parity.go": 86,
     "server/internal/adapters/httpapi/for_you_repo_approvals.go": 1,
     "server/internal/adapters/httpapi/handlers_content.go": 2,
     "server/internal/adapters/httpapi/handlers_content_gateways_manage.go": 0,
@@ -359,5 +358,5 @@
     "server/internal/domain/usage_reasoning.go": 1,
     "server/internal/domain/welcome_sheet.go": 2
   },
-  "server_regexp_total": 163
+  "server_regexp_total": 77
 }
