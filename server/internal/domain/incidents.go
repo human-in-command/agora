@@ -25,6 +25,7 @@ const (
 
 	StuckReasonBusyTimeout      = "busy_timeout"
 	StuckReasonRepeatedFailures = "repeated_failures"
+	StuckReasonSilentUnanswered = "silent_unanswered"
 	StuckReasonOther            = "other"
 
 	MaxIncidentMessageRunes = 500
@@ -119,6 +120,8 @@ func NormalizeStuckReason(raw string) string {
 		return StuckReasonBusyTimeout
 	case StuckReasonRepeatedFailures:
 		return StuckReasonRepeatedFailures
+	case StuckReasonSilentUnanswered:
+		return StuckReasonSilentUnanswered
 	default:
 		return StuckReasonOther
 	}
