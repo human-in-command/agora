@@ -11,14 +11,23 @@
  * Pure logic, neither DOM nor network: unit tests in
  * tests/front/sessions-cost-filters.test.mjs.
  */
+// @ts-check
+
+/**
+ * Session row shapes as served by /api/v3/ui/sessions.
+ * @typedef {import('../../tests/front/types/api.js').UISessionRow} UISessionRow
+ * @typedef {import('../../tests/front/types/api.js').BillingTier} BillingTier
+ */
 
 import { tp } from './i18n-pure.js';
 import { API_PRICES } from './api-prices.js';
 
 /** The provider/account a session runs on: its account label first, else its provider. */
+/** @param {UISessionRow|null|undefined} s @returns {string} */
 export function sessionAccountKey(s) { return (s && (s.account_label || s.provider)) || ''; }
 
 /** Total cumulative tokens of a session (`usage.tokens`, else the sum of its counters); null when unmeasured. */
+/** @param {UISessionRow|null|undefined} s @returns {number|null} */
 export function sessionUsageTokens(s) {
   const u = s && s.usage;
   if (!u) return null;
@@ -52,6 +61,7 @@ function sessionRateOf(model, prices) {
  * API behind it (null); otherwise the rate table applies — null when the model has no rate
  * or nothing is measured (an unpriced model is never forced to 0).
  */
+/** @param {UISessionRow|null|undefined} s @param {Record<string, number[]>} [prices] @returns {number|null} */
 export function sessionEstimatedCost(s, prices = API_PRICES) {
   const u = s && s.usage;
   if (!u) return null;
@@ -65,6 +75,7 @@ export function sessionEstimatedCost(s, prices = API_PRICES) {
 }
 
 /** A token count as a short volume: "940 k", "12.4 M". */
+/** @param {number|null|undefined} n @returns {string|null} */
 export function usageTokensText(n) {
   if (n == null) return null;
   if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)} M`;
@@ -73,18 +84,21 @@ export function usageTokensText(n) {
 }
 
 /** A cost as "$0" or "~$4.20". */
+/** @param {number|null|undefined} c @returns {string|null} */
 export function usageCostText(c) {
   if (c === 0) return '$0';
   return c == null ? null : `~$${c >= 100 ? Math.round(c) : c.toFixed(2)}`;
 }
 
 /** The "Volume / cost" cell of a session ("12.4 M · ~$4.20", the volume alone, or null). */
+/** @param {UISessionRow|null|undefined} s @returns {string|null} */
 export function sessionUsageText(s) {
   return [usageTokensText(sessionUsageTokens(s)), usageCostText(sessionEstimatedCost(s))]
     .filter(Boolean).join(' · ') || null;
 }
 
 /** The tooltip of that cell: every counter in plain words, with the "estimated API equivalent" mention. */
+/** @param {UISessionRow|null|undefined} s @returns {string|null} */
 export function sessionUsageTitle(s) {
   const u = s && s.usage;
   if (!u) return null;
@@ -104,6 +118,7 @@ export const SESSION_PERIODS = [['24h', 'ss.period_24h'], ['7d', 'ss.period_7d']
  * filtering on "7 d" keeps it; one older than 30 days holds none (the bar with nothing
  * checked already shows everything).
  */
+/** @param {UISessionRow|null|undefined} s @param {number} nowMs @returns {string[]} */
 export function sessionPeriods(s, nowMs) {
   const at = Date.parse((s && (s.ended_at || s.last_seen_at || s.started_at)) || '');
   if (!Number.isFinite(at)) return [];

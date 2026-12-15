@@ -1,11 +1,11 @@
 /*
- * Odea v2 — usage-investigation-pure.js:
- * Pure DOM-free investigation logic for the Consumption (`/usage`) screen: extended
- * periods (`24h`…`all` + custom), metric modes (`quota`/`active`/`sessions`/`requests`/
- * `raw`), structured anomaly detection, filtered KPIs, metric-aware streamchart bars,
- * tier insight, compact provider ribbon model and inline token-split bar shares.
- * Native ES module, DOM-free pure logic, no build tool.
+ * Odea v2 — usage-investigation-pure.js: pure DOM-free investigation logic for the
+ * Consumption (`/usage`) screen: extended periods, metric modes, structured anomaly
+ * detection, filtered KPIs, metric-aware streamchart bars, tier insight, provider ribbon
+ * and token-split bar shares. Native ES module, no build tool.
  */
+// @ts-check
+/** @typedef {import('../../tests/front/types/api.js').UIUsageSessionRow} UIUsageSessionRow @typedef {import('../../tests/front/types/api.js').QuotaAccount} QuotaAccount @typedef {import('../../tests/front/types/api.js').QuotaDelta} QuotaDelta @typedef {import('../../tests/front/types/api.js').UsagePayload} UsagePayload @typedef {import('../../tests/front/types/api.js').QuotaWindow} QuotaWindow */
 
 import { currentAppLanguage, tp, translate } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatPercent, formatShare, parisParts } from './formats-pure.js';
@@ -65,15 +65,14 @@ const TIER_DISPLAY_ORDER = [...LAUNCH_LEVEL_ORDER].reverse(); // max -> expert -
 export const TIER_SLOTS = Object.freeze({ expert: 1, advanced: 2, standard: 3, basic: 4, max: 5 });
 
 /** Active tokens (input + output, excluding cached reads and cache writes). */
+/** @param {UIUsageSessionRow|null|undefined} s @returns {number} */
 export function sessionActiveTokens(s) {
   if (!s) return 0;
   return (Number(s.input) || 0) + (Number(s.output) || 0);
 }
 
-/**
- * Whether a session's peak context is high: `context_used >= 75%` of `context_max` when
- * the window is known, else the absolute `>= 300k` fallback. Never for cumulative natures.
- */
+/** Whether a session's peak context is high: `>= 75%` of `context_max` when known, else the absolute `>= 300k` fallback; never for cumulative natures. */
+/** @param {UIUsageSessionRow|null|undefined} s @returns {boolean} */
 export function isHighContextSession(s) {
   if (!s || s.context_nature === 'cumulative') return false;
   const ctx = Number(s.context_used) || 0;
@@ -82,12 +81,8 @@ export function isHighContextSession(s) {
   return ctx >= HIGH_CONTEXT_THRESHOLD;
 }
 
-/**
- * Structured anomaly signals on a single usage session row (zero prose regex):
- * - `zero_msg`: active (`>= 2` requests or `>= 20k` tokens) with `messages_total === 0`
- * - `high_ctx`: peak context high (`isHighContextSession`)
- * - `cache_rewrite`: heavy cache rewrite signal from `cacheRewriteSignal(s)`
- */
+/** Structured anomaly signals on one usage session row (zero prose regex): `zero_msg`, `high_ctx`, `cache_rewrite`. */
+/** @param {UIUsageSessionRow|null|undefined} s @returns {{kind: string, code: string}[]} */
 export function sessionAnomalies(s) {
   if (!s) return [];
   const out = [];
@@ -108,11 +103,13 @@ export function sessionAnomalies(s) {
 }
 
 /** True when a session exhibits at least one anomaly signal. */
+/** @param {UIUsageSessionRow|null|undefined} s @returns {boolean} */
 export function isAnomalySession(s) {
   return sessionAnomalies(s).length > 0;
 }
 
 /** Status & anomaly facet tags shared by filters, quick-views, KPI clicks and state tabs. */
+/** @param {UIUsageSessionRow|null|undefined} s @returns {string[]} */
 export function sessionStatusTags(s) {
   if (!s) return [];
   const tags = [s.open ? 'open' : 'ended'];
@@ -125,6 +122,7 @@ export function sessionStatusTags(s) {
 }
 
 /** Numeric value of a session row under the selected metric mode. */
+/** @param {UIUsageSessionRow|null|undefined} s @param {string} [metric] @returns {number} */
 export function rowMetricValue(s, metric = 'quota') {
   if (!s) return 0;
   switch (metric) {
@@ -138,6 +136,7 @@ export function rowMetricValue(s, metric = 'quota') {
 }
 
 /** Localized short formatter for any value under the selected metric mode. */
+/** @param {number|null|undefined} val @param {string} [metric] @param {string} [lang] @returns {string} */
 export function formatMetricValue(val, metric = 'quota', lang) {
   const l = lang || currentAppLanguage();
   const n = Number(val) || 0;
@@ -160,6 +159,7 @@ export function formatMetricValue(val, metric = 'quota', lang) {
 }
 
 /** "Quota window" preset range `[fromIso, toIso]` from the provider's primary window, else 7 d. */
+/** @param {QuotaAccount[]|null} accounts @param {string|null} [chosenProvider] @param {number} [nowMs] @returns {{from: string, to: string, window: string, provider: string|null}} */
 export function computeQuotaWindowRange(accounts, chosenProvider, nowMs = Date.now()) {
   const endMs = nowMs;
   const list = Array.isArray(accounts) ? accounts : [];
@@ -192,6 +192,7 @@ export function computeQuotaWindowRange(accounts, chosenProvider, nowMs = Date.n
 }
 
 /** Builds the `/api/v3/ui/usage` query string for any preset or explicit custom range. */
+/** @param {{preset?: string, customFrom?: string|null, customTo?: string|null, accounts?: QuotaAccount[], chosenProvider?: string|null, nowMs?: number}} [opts] @returns {string} */
 export function buildUsageApiQuery({ preset = '24h', customFrom = null, customTo = null, accounts = [], chosenProvider = null, nowMs = Date.now() } = {}) {
   if (preset === 'custom' && customFrom) {
     const params = new URLSearchParams({ from: customFrom });
@@ -208,6 +209,7 @@ export function buildUsageApiQuery({ preset = '24h', customFrom = null, customTo
 }
 
 /** Converts an ISO timestamp or ms to `YYYY-MM-DDTHH:mm` in local browser time for `<input type="datetime-local">`. */
+/** @param {string|number} isoOrMs @returns {string} */
 export function toDateTimeLocal(isoOrMs) {
   const ms = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(isoOrMs);
   if (!Number.isFinite(ms)) return '';
@@ -217,6 +219,7 @@ export function toDateTimeLocal(isoOrMs) {
 }
 
 /** Computes the 5 investigation KPI blocks strictly from the filtered `rows` slice. */
+/** @param {UIUsageSessionRow[]|null} rows @param {Record<string, QuotaDelta>|null} [quotaDeltas] @param {string|null} [chosenProvider] @returns {object} */
 export function computeInvestigationKpis(rows, quotaDeltas = {}, chosenProvider = null) {
   const list = Array.isArray(rows) ? rows : [];
   const sums = sumRows(list);
@@ -313,6 +316,7 @@ export function computeInvestigationKpis(rows, quotaDeltas = {}, chosenProvider 
 }
 
 /** Metric-aware chronological streamchart bars, working across every window and custom ranges. */
+/** @param {UsagePayload|null} usage @param {UIUsageSessionRow[]|null} rows @param {(s: UIUsageSessionRow) => string|number|null} dimOf @param {Map<any, number>|null} slots @param {string} [metric] @returns {Array.<{from: number, to: number, total: number, parts: Array.<{key: any, value: number}>}>} */
 export function usageMetricBars(usage, rows, dimOf, slots, metric = 'quota') {
   const count = (usage && Number(usage.bar_count)) || 0;
   if (!count) return [];
@@ -373,10 +377,8 @@ export function usageMetricBars(usage, rows, dimOf, slots, metric = 'quota') {
   });
 }
 
-/**
- * Clean round time-axis ticks for any window length (from 15 min up to 365 days),
- * returning `{ ms, mode }` where `mode` is `'time'` or `'day'`.
- */
+/** Clean round time-axis ticks for any window length (15 min up to 365 days): `{ ms, at, mode }`, `mode` `'time'` or `'day'`. */
+/** @param {number} startMs @param {number} endMs @returns {Array.<{ms: number, at: number, mode: string}>} */
 export function usageAxisTicks(startMs, endMs) {
   const span = Math.max(1, endMs - startMs);
   const hour = 3600e3;
@@ -407,10 +409,8 @@ export function usageAxisTicks(startMs, endMs) {
   return out;
 }
 
-/**
- * Computes the side-by-side tier comparison table (`N sessions`, `Avg / session`, `Share %`)
- * strictly from the filtered `rows` slice.
- */
+/** Computes the side-by-side tier comparison table (`N sessions`, `Avg / session`, `Share %`) from the filtered `rows` slice. */
+/** @param {UIUsageSessionRow[]|null} rows @param {string} [metric] @param {string} [lang] @returns {object[]} */
 export function computeTierComparison(rows, metric = 'quota', lang) {
   const list = Array.isArray(rows) ? rows : [];
   const l = lang || currentAppLanguage();
@@ -448,6 +448,7 @@ export function computeTierComparison(rows, metric = 'quota', lang) {
 }
 
 /** Concise comparative insight sentence highlighting unit-cost disparity across tiers. */
+/** @param {object[]|null} tiers @param {string} [metric] @param {string} [lang] @returns {string} */
 export function tierInsight(tiers, metric = 'quota', lang) {
   const list = (tiers || []).filter((t) => t.key !== 'unknown' && t.sessions > 0 && t.totalMetric > 0);
   if (!list.length) return '';
@@ -484,6 +485,7 @@ export function tierInsight(tiers, metric = 'quota', lang) {
 }
 
 /** Proportional 3-segment widths for a session breakdown bar: `in` = input + cache writes, `out` = output, `cache` = reads. */
+/** @param {UIUsageSessionRow|null|undefined} s @returns {{inPct: number, outPct: number, cachePct: number, activeIn: number, out: number, cacheRead: number}} */
 export function tokenSplitBars(s) {
   const inp = Number(s && s.input) || 0;
   const out = Number(s && s.output) || 0;
@@ -505,10 +507,9 @@ export function tokenSplitBars(s) {
 }
 
 /**
- * Builds the compact horizontal provider ribbon at the top of `/usage`, matching the header
- * quota ribbon's tier order (`Local` -> `Free` -> `Paid`), primary-pool isolation (Google
- * Gemini never tinted red by saturated secondary Claude/GPT pool), and live 24h usage +
- * `retry_at` cooldown on unmetered free accounts.
+ * Builds the compact horizontal provider ribbon at the top of `/usage`: header ribbon tier
+ * order (`Local` -> `Free` -> `Paid`), primary-pool isolation (Google never tinted red by a
+ * saturated secondary Claude/GPT pool), live 24h usage and `retry_at` cooldown.
  */
 function shortWindowLabel(w) {
   const k = String(w || '').toLowerCase();
@@ -519,6 +520,7 @@ function shortWindowLabel(w) {
   return w || '';
 }
 
+/** @param {{accounts?: QuotaAccount[]}|null} quotas @param {UIUsageSessionRow[]|null} allRows @param {number} [nowMs] @param {((provider: string) => string)|null} [providerLabelFn] @returns {{ordered: object[], groups: object[]}} */
 export function buildUsageProviderRibbon(quotas, allRows, nowMs = Date.now(), providerLabelFn = null) {
   const accounts = ribbonAccounts((quotas && quotas.accounts) || []).filter(ribbonKeepsAccount);
   const tokensByProv = new Map();
@@ -549,7 +551,7 @@ export function buildUsageProviderRibbon(quotas, allRows, nowMs = Date.now(), pr
       ? ribbonDisplayName(cs[0], accounts)
       : (providerLabelFn ? providerLabelFn(provider) : provider);
     const live = accountLiveUsage(cs, nowMs);
-    const sw = cs.length ? shownWindows(cs, nowMs) : { qs: [], primaryScope: null };
+    const sw = /** @type {{qs: QuotaWindow[], primaryScope?: string|null}} */ (cs.length ? shownWindows(cs, nowMs) : { qs: [], primaryScope: null });
     const part = sw.qs.length ? partitionProviderQuotas(groupByScope(sw.qs), sw.primaryScope) : null;
     const primary = part && part.longWindow ? part.longWindow : null;
     const stale = primary ? (!primary.measured_at || nowMs - Date.parse(primary.measured_at) > STALE_S * 1000) : false;
