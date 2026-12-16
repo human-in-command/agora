@@ -3,6 +3,8 @@ package opencode
 import (
 	"testing"
 	"time"
+
+	"agora/connector/internal/turnwatch"
 )
 
 func TestTurnSilent(t *testing.T) {
@@ -22,28 +24,38 @@ func logLine(small, message string) string {
 
 func TestRefusalLine(t *testing.T) {
 	for _, tc := range []struct {
-		line   string
-		status int // 0: not a refusal
+		line    string
+		verdict turnwatch.Verdict
+		status  int // of a stop
 	}{
-		{logLine("false", "AI_APICallError: Free usage limit reached. Subscribe to keep going"), 429},
-		{logLine("false", "AI_APICallError: Key limit exceeded (total limit)."), 429},
-		{logLine("false", "AI_APICallError: Not Found"), 404},
-		{logLine("false", "AI_APICallError: m is temporarily rate-limited upstream. Please retry shortly"), 0},
-		{logLine("false", "AI_APICallError: Upstream request failed: Model is unavailable."), 0},
-		{logLine("true", "AI_APICallError: Free usage limit reached."), 0},
-		{`level=ERROR message="tool failed" error.error="rate limit"`, 0},
+		{logLine("false", "AI_APICallError: Free usage limit reached. Subscribe to keep going"), turnwatch.Stop, 429},
+		{logLine("false", "AI_APICallError: Key limit exceeded (total limit)."), turnwatch.Stop, 429},
+		{logLine("false", "AI_APICallError: Not Found"), turnwatch.Stop, 404},
+		{logLine("false", "AI_APICallError: Too Many Requests"), turnwatch.Refused, 0},
+		{logLine("false", "AI_APICallError: Rate limit reached, retry in 20s"), turnwatch.Refused, 0},
+		{logLine("false", "AI_APICallError: m is temporarily rate-limited upstream. Please retry shortly"), turnwatch.Ignore, 0},
+		{logLine("false", "AI_APICallError: Upstream request failed: Model is unavailable."), turnwatch.Ignore, 0},
+		{logLine("true", "AI_APICallError: Free usage limit reached."), turnwatch.Ignore, 0},
+		{`level=ERROR message="tool failed" error.error="rate limit"`, turnwatch.Ignore, 0},
 	} {
-		reason, stop := refusalLine(tc.line)
-		if stop != (tc.status != 0) {
-			t.Fatalf("%s: stop = %v", tc.line, stop)
+		reason, verdict := refusalLine(tc.line)
+		if verdict != tc.verdict {
+			t.Fatalf("%s: verdict = %v", tc.line, verdict)
 		}
-		if !stop {
+		if verdict != turnwatch.Stop {
 			continue
 		}
 		r := ParseOutput(stopEvent(reason))
 		if r.ErrStatus != tc.status || r.Err() == nil || retryAfterFailure(r, 1) != stoppedTurnRetry {
 			t.Fatalf("%s: %+v", tc.line, r)
 		}
+	}
+}
+
+func TestLogLinesStayOutOfTheFailureText(t *testing.T) {
+	errs := logLine("false", "boom") + "\nError: the cause\n" + logLine("false", "boom")
+	if got := endErrors(errs); got != "Error: the cause" {
+		t.Fatalf("endErrors = %q", got)
 	}
 }
 

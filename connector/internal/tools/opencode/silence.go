@@ -33,30 +33,50 @@ func turnSilent(written int64, age time.Duration) bool {
 	return written == 0 && age >= turnSilenceMax
 }
 
-// refusalLine (pure): the refusal a line of the log carries, among those the
-// turn cannot get past: an exhausted plan, a model that no longer exists. A
-// busy upstream is left to OpenCode's own retries, and so are the side calls
-// of the small model.
-func refusalLine(line string) (string, bool) {
+// refusalLine (pure): what a line of the log means for the turn. An exhausted
+// plan or a model that no longer exists dooms it; a rate limit may pass by
+// itself. A busy upstream is left to OpenCode's own retries, and so are the
+// side calls of the small model.
+func refusalLine(line string) (string, turnwatch.Verdict) {
 	if !strings.Contains(line, "level=ERROR") || !strings.Contains(line, `message="stream error"`) ||
 		strings.Contains(line, "small=true") {
-		return "", false
+		return "", turnwatch.Ignore
 	}
 	_, quoted, found := strings.Cut(line, "error.error=")
 	if !found {
-		return "", false
+		return "", turnwatch.Ignore
 	}
 	if v, err := strconv.QuotedPrefix(quoted); err == nil {
 		quoted, _ = strconv.Unquote(v)
 	}
 	s := strings.ToLower(quoted)
-	if isBusyModel(s) {
-		return "", false
+	switch {
+	case isBusyModel(s):
+		return "", turnwatch.Ignore
+	case modelGone(s) || OutOfCreditSign(s) && planExhausted(s):
+		return summary(quoted, "refused"), turnwatch.Stop
+	case OutOfCreditSign(s):
+		return summary(quoted, "refused"), turnwatch.Refused
 	}
-	if OutOfCreditSign(s) || modelGone(s) {
-		return summary(quoted, "refused"), true
+	return "", turnwatch.Ignore
+}
+
+// planExhausted: among the refusals for quota or rate, those that last.
+func planExhausted(lower string) bool {
+	for _, m := range []string{
+		"usage limit", "quota", "credit", "key limit", "spending limit", "monthly limit", "per-day", "per day",
+	} {
+		if strings.Contains(lower, m) {
+			return true
+		}
 	}
-	return "", false
+	return false
+}
+
+// isLogLine: a line of the log --print-logs adds to the error output; it is
+// not part of the message of a failed turn.
+func isLogLine(l string) bool {
+	return strings.HasPrefix(l, "level=") || strings.HasPrefix(l, "timestamp=") && strings.Contains(l, " level=")
 }
 
 func modelGone(lower string) bool {
@@ -99,11 +119,16 @@ func (a *Agent) watchTurn(c *conversation, ev *persistedTurn) {
 		if !current || finished {
 			return
 		}
-		if reason, stop := log.Next(); stop {
+		st, statErr := os.Stat(ev.Output)
+		var written int64
+		if statErr == nil {
+			written = st.Size()
+		}
+		if reason, stop := log.Next(written, time.Now()); stop {
 			a.stopTurn(c, ev, turn, reason)
 			return
 		}
-		if st, err := os.Stat(ev.Output); err == nil && turnSilent(st.Size(), time.Since(start)) {
+		if statErr == nil && turnSilent(written, time.Since(start)) {
 			a.stopTurn(c, ev, turn, silentTurnMessage)
 			return
 		}

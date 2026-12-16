@@ -480,7 +480,7 @@ func endErrors(s string) string {
 	var useful []string
 	for _, l := range strings.Split(reAnsi.ReplaceAllString(s, ""), "\n") {
 		l = strings.Trim(strings.TrimSpace(l), frame)
-		if strings.IndexFunc(l, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
+		if !isLogLine(l) && strings.IndexFunc(l, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
 			useful = append(useful, summary(l, ""))
 		}
 	}
