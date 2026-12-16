@@ -791,12 +791,32 @@ func (r *OrchestrationRepo) ListAliveSpawnedSessions(ctx context.Context, sessio
 			JOIN sessions s ON s.id = l.sid
 			WHERE s.relaunch_of IS NOT NULL AND l.depth < 20
 		)
-		SELECT a.id, COALESCE(s.role, a.parameters->>'role', '') AS role
+		SELECT a.id, COALESCE(s.role, a.parameters->>'role', '') AS role,
+		       COALESCE(s.code, '') AS code,
+		       CASE
+		           WHEN s.id IS NULL THEN 'pending'
+		           WHEN EXISTS (SELECT 1 FROM handoffs h WHERE h.session_id = s.id AND h.state = 'hibernated') THEN 'hibernated'
+		           WHEN ep.in_turn IS TRUE AND ep.expires_at > NOW() THEN 'working'
+		           WHEN s.deliverer IS NULL OR s.deliverer = '' THEN 'unreachable'
+		           ELSE 'idle'
+		       END AS state,
+		       pt.thread_id
 		FROM actions a
 		LEFT JOIN sessions s ON s.id = COALESCE(
 			a.target_session_id,
 			CASE WHEN (a.result->>'session_id') ~ '^[0-9]+$' THEN (a.result->>'session_id')::bigint END
 		)
+		LEFT JOIN ephemeral_session_presence ep ON ep.session_id = s.id
+		LEFT JOIN LATERAL (
+		    SELECT t.id AS thread_id
+		    FROM thread_participants tp
+		    JOIN threads t ON t.id = tp.thread_id
+		    WHERE tp.session_id = s.id
+		      AND t.state = 'open'
+		      AND t.archived_at IS NULL
+		    ORDER BY t.last_activity_at DESC
+		    LIMIT 1
+		) pt ON TRUE
 		WHERE a.requester_session_id IN (SELECT sid FROM lineage)
 		  AND a.type IN ('agora/host.session.spawn', 'launch', 'spawn')
 		  AND a.state IN ('requested', 'in_progress', 'done')
@@ -816,7 +836,7 @@ func (r *OrchestrationRepo) ListAliveSpawnedSessions(ctx context.Context, sessio
 	var out []domain.HandoffLaunchedSession
 	for rows.Next() {
 		var item domain.HandoffLaunchedSession
-		if err := rows.Scan(&item.ActionID, &item.Role); err != nil {
+		if err := rows.Scan(&item.ActionID, &item.Role, &item.Code, &item.State, &item.PrimaryThreadID); err != nil {
 			return nil, fmt.Errorf("scan alive spawned session: %w", err)
 		}
 		out = append(out, item)
@@ -1254,6 +1274,8 @@ func (r *OrchestrationRepo) BuildSessionThreadInventory(
 			inv.GoalDate = domain.GoalShortDate(reviewedAt)
 			inv.GoalStale = domain.GoalIsStale(inv.Goal, reviewedAt, msgsSince, now)
 		}
+
+		inv.OpenCards = loadThreadOpenHumanCards(ctx, q, s.id, s.readsFrom)
 
 		out = append(out, inv)
 	}
