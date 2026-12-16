@@ -462,7 +462,7 @@ func TestVibeGridLines(t *testing.T) {
 		t.Errorf("vibe.json provider = %q, want mistral", file.Provider)
 	}
 	wantLines := map[string]ModelFileLine{
-		"mistral-large-4-0":        {Model: "mistral-large-4-0", Level: "basic"},
+		"mistral-large-4-0":        {Model: "mistral-large-4-0", Level: "basic", UpTo: "standard"},
 		"mistral-large-{version}":  {Model: "mistral-large-{version}", Level: "basic"},
 		"mistral-medium-3.5":       {Model: "mistral-medium-3.5", Level: "basic"},
 		"mistral-medium-{version}": {Model: "mistral-medium-{version}", Level: "basic"},
@@ -481,6 +481,9 @@ func TestVibeGridLines(t *testing.T) {
 		}
 		if l.Level != want.Level {
 			t.Errorf("vibe.json %s level = %q, want %q", l.Model, l.Level, want.Level)
+		}
+		if l.UpTo != want.UpTo {
+			t.Errorf("vibe.json %s up_to = %q, want %q", l.Model, l.UpTo, want.UpTo)
 		}
 		if l.Effort != "" {
 			t.Errorf("vibe.json %s effort = %q, want empty", l.Model, l.Effort)
