@@ -10,21 +10,18 @@ import (
 	"agora/server/internal/ports"
 )
 
-// handoffContextProvider loads durable decisions and the original launch
-// context (root role/brief, bypassing intermediate handoffs) used to enrich
-// successor instructions. It is a narrow consumer-side interface asserted
+// handoffContextProvider loads the original launch context (root role/brief,
+// bypassing intermediate handoffs) used in successor instructions. It is a narrow consumer-side interface asserted
 // from the service repositories; the PostgreSQL adapters implement it.
 type handoffContextProvider interface {
-	ListHandoffDecisions(ctx context.Context, sessionID int64, threadIDs []int64) (map[int64][]domain.HandoffDecision, error)
 	ResolveHandoffOriginalContext(ctx context.Context, sessionID int64) (string, string, error)
 }
 
-// handoffInventoryProvider loads the thread inventory, live spawned sessions,
-// and recent messages used to build a successor instruction.
+// handoffInventoryProvider loads the thread inventory and live spawned
+// sessions used to build a successor instruction.
 type handoffInventoryProvider interface {
 	BuildSessionThreadInventory(ctx context.Context, sessionID, agentID int64, now time.Time) ([]domain.HandoffThreadInventory, error)
 	ListAliveSpawnedSessions(ctx context.Context, sessionID int64) ([]domain.HandoffLaunchedSession, error)
-	ListRecentThreadMessages(ctx context.Context, sessionID int64, threadIDs []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error)
 }
 
 type teamThreadChecker interface {
@@ -32,18 +29,14 @@ type teamThreadChecker interface {
 }
 
 type loadedHandoffContext struct {
-	threads   []domain.HandoffThreadInventory
-	launched  []domain.HandoffLaunchedSession
-	recent    map[int64][]domain.HandoffRecentMessage
-	decisions map[int64][]domain.HandoffDecision
+	threads  []domain.HandoffThreadInventory
+	launched []domain.HandoffLaunchedSession
 }
 
 func loadHandoffContext(
 	ctx context.Context,
 	invProv handoffInventoryProvider,
-	ctxProv handoffContextProvider,
 	sessionID, agentID int64,
-	perThread int,
 	now time.Time,
 ) loadedHandoffContext {
 	if invProv == nil {
@@ -55,21 +48,6 @@ func loadHandoffContext(
 	}
 	if l, err := invProv.ListAliveSpawnedSessions(ctx, sessionID); err == nil {
 		loaded.launched = l
-	}
-	if len(loaded.threads) == 0 {
-		return loaded
-	}
-	tids := make([]int64, 0, len(loaded.threads))
-	for _, t := range loaded.threads {
-		tids = append(tids, t.ID)
-	}
-	if rm, err := invProv.ListRecentThreadMessages(ctx, sessionID, tids, perThread); err == nil {
-		loaded.recent = rm
-	}
-	if ctxProv != nil {
-		if d, err := ctxProv.ListHandoffDecisions(ctx, sessionID, tids); err == nil {
-			loaded.decisions = d
-		}
 	}
 	return loaded
 }
@@ -108,13 +86,8 @@ func (s *OrchestrationService) buildSuccessorInstruction(
 	now time.Time,
 	automatic bool,
 ) string {
-	perThread := domain.HandoffLastN
-	if fallbackCredit {
-		perThread = domain.HandoffFallbackLastN
-	}
 	var invProv handoffInventoryProvider = s.repo
-	ctxProv, _ := s.repo.(handoffContextProvider)
-	loaded := loadHandoffContext(ctx, invProv, ctxProv, sess.ID, sess.AgentID, perThread, now)
+	loaded := loadHandoffContext(ctx, invProv, sess.ID, sess.AgentID, now)
 	originalRole, originalBrief := s.resolveHandoffOriginalContext(ctx, sess)
 	brief := domain.BuildSuccessorInstruction(domain.HandoffInstructionInput{
 		Requester:      requesterLabel,
@@ -126,8 +99,6 @@ func (s *OrchestrationService) buildSuccessorInstruction(
 		Threads:        loaded.threads,
 		Choice:         choice,
 		Launched:       loaded.launched,
-		RecentMessages: loaded.recent,
-		Decisions:      loaded.decisions,
 		FallbackCredit: fallbackCredit,
 	})
 	if checker, ok := s.repo.(teamThreadChecker); ok {
@@ -157,8 +128,7 @@ func resolveRescueOriginalContext(ctx context.Context, ctxProv handoffContextPro
 }
 
 // buildRescueHandoffInstruction builds the emergency successor instruction for
-// a credit-exhaustion relaunch, enriching it with the original role/brief and
-// durable thread decisions when the repository can resolve them.
+// a credit-exhaustion relaunch, enriching it with the original role/brief when the repository can resolve them.
 func (s *WorkerService) buildRescueHandoffInstruction(
 	ctx context.Context,
 	sess ports.WorkerCreditSession,
@@ -168,7 +138,7 @@ func (s *WorkerService) buildRescueHandoffInstruction(
 ) string {
 	invProv, _ := s.repo.(handoffInventoryProvider)
 	ctxProv, _ := s.repo.(handoffContextProvider)
-	loaded := loadHandoffContext(ctx, invProv, ctxProv, sess.SessionID, sess.AgentID, domain.HandoffFallbackLastN, now)
+	loaded := loadHandoffContext(ctx, invProv, sess.SessionID, sess.AgentID, now)
 
 	choice := &domain.HandoffChoice{
 		Tool: targetTool,
@@ -192,8 +162,6 @@ func (s *WorkerService) buildRescueHandoffInstruction(
 		Threads:        loaded.threads,
 		Choice:         choice,
 		Launched:       loaded.launched,
-		RecentMessages: loaded.recent,
-		Decisions:      loaded.decisions,
 		FallbackCredit: true,
 	})
 }

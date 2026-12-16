@@ -200,36 +200,16 @@ func TestHandoffRequestAndDepositEnrichedPromptPostgres(t *testing.T) {
 	for _, want := range []string{
 		"Handoff brief from ",
 		fmt.Sprintf(`#%d "sub-worker"`, childActionID),
-		"## 📌 Pinned documents to read before acting",
-		"Design Spec",
-		"## ⏰ Scheduled wake-ups (advisory)",
-		"Check CI status",
-		"## System inventory of your taken-over threads (most recent first)",
-		"Goal: Deliver full handoff parity",
-		"Requests for you:",
-		"Working Notes",
+		"## Fetch your context from Odea",
 		"Handoff note:",
 		"Finishing parity tests.",
-		"thread message 4",
-		"thread message 3",
-		"thread message 2",
 	} {
 		if !strings.Contains(instr, want) {
 			t.Errorf("successor instruction missing %q\n--- instruction ---\n%s", want, instr)
 		}
 	}
-	// Normal handoff only includes the domain.HandoffLastN latest messages
-	// per thread. The seeded request message is older than all four thread
-	// messages, so thread message i is included iff HandoffLastN >= 5-i.
-	for i := 1; i <= 4; i++ {
-		content := fmt.Sprintf("thread message %d", i)
-		if domain.HandoffLastN >= 5-i {
-			if !strings.Contains(instr, content) {
-				t.Errorf("normal handoff should include %q (within %d latest messages)", content, domain.HandoffLastN)
-			}
-		} else if strings.Contains(instr, content) {
-			t.Errorf("normal handoff should only include %d latest messages, but included %q", domain.HandoffLastN, content)
-		}
+	if strings.Contains(instr, "thread message") {
+		t.Errorf("successor instruction copies thread history\n--- instruction ---\n%s", instr)
 	}
 }
 

@@ -115,12 +115,6 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 			Alone:          true,
 		},
 	}
-	recent := map[int64][]HandoffRecentMessage{
-		42: {
-			{ID: 100, TimeLabel: "07/12 18:55", Author: "coord@sentinel", Text: "Please finish lot 2A."},
-			{ID: 101, TimeLabel: "07/12 18:58", Author: "dev@sentinel", Text: "On it."},
-		},
-	}
 	normal := BuildSuccessorInstruction(HandoffInstructionInput{
 		Requester:      "coord@sentinel",
 		OldSession:     "dev@sentinel#abcde",
@@ -128,7 +122,6 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		Threads:        threads,
 		Choice:         &HandoffChoice{Tool: "gemini", Model: &model, Reasoning: &effort},
 		Launched:       []HandoffLaunchedSession{{ActionID: 77, Role: "sub-worker"}},
-		RecentMessages: recent,
 		FallbackCredit: false,
 	})
 	for _, want := range []string{
@@ -137,27 +130,19 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		"Chosen for you at handoff: tool gemini, model gemini-4-neon, effort high.",
 		"post one short sentence in #42, and only there",
 		"It was alone in some threads (#43).",
-		"## 📌 Pinned documents to read before acting",
-		"`odea document 42 7`",
-		"## ⏰ Scheduled wake-ups (advisory)",
-		"## System inventory of your taken-over threads (most recent first)",
-		"Goal: Ship full handoff parity",
-		"Requests for you: #501 from coord@sentinel (open)",
-		"Requests you are waiting on: #502 → worker@sentinel",
-		`Active documents: note #8 "Scratchpad"`,
+		"## Fetch your context from Odea",
+		"`odea thread <thread>`",
 		"Handoff note:",
-		"Please finish lot 2A.",
 	} {
 		if !strings.Contains(normal, want) {
 			t.Errorf("normal instruction missing %q\n--- full ---\n%s", want, normal)
 		}
 	}
-
-	threads[0].Attachments = []HandoffAttachment{
-		{ID: 301, Name: "design-spec.pdf", ContentType: "application/pdf", SizeBytes: 4096},
-	}
-	recent[42][0].Attachments = []HandoffAttachment{
-		{ID: 302, Name: "screenshot.png", ContentType: "image/png", SizeBytes: 2048},
+	// What Odea serves is fetched, never copied.
+	for _, unwanted := range []string{"Ship full handoff parity", "check tests", "Architecture", "Scratchpad", "#501"} {
+		if strings.Contains(normal, unwanted) {
+			t.Errorf("normal instruction copies %q\n--- full ---\n%s", unwanted, normal)
+		}
 	}
 
 	emergency := BuildSuccessorInstruction(HandoffInstructionInput{
@@ -167,7 +152,6 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		OriginalBrief:  "Deliver the failover fix.",
 		EmergencyCause: UnavailableCauseSuspended,
 		Threads:        threads,
-		RecentMessages: recent,
 		FallbackCredit: true,
 	})
 	for _, want := range []string{
@@ -179,11 +163,8 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		"Backend engineer",
 		"## Original brief (verbatim)",
 		"Deliver the failover fix.",
-		"## Attachments on your taken-over threads (verbatim)",
-		`#301 "design-spec.pdf" (application/pdf, 4.0 KB) — ` + "`odea file 42 301`",
-		`#302 "screenshot.png" (image/png, 2.0 KB) — ` + "`odea file 42 302`",
-		"Recent thread history (expanded emergency excerpt provided by Odea)",
-		"Up to the 15 latest messages",
+		"the previous session had no time to write a handoff note",
+		"## Fetch your context from Odea",
 	} {
 		if !strings.Contains(emergency, want) {
 			t.Errorf("emergency instruction missing %q\n--- full ---\n%s", want, emergency)
@@ -615,49 +596,19 @@ func TestHandoffLineLaunchedLiveDetails(t *testing.T) {
 
 func TestBuildSuccessorInstructionOpenDecisionCards(t *testing.T) {
 	now := time.Date(2026, 12, 15, 22, 10, 0, 0, time.UTC)
-	cards := make([]HandoffCardSummary, 0, 6)
-	long := "Choose the deployment strategy for the next release.\nSecond line   with   spaces."
-	for i := 5; i >= 0; i-- {
-		cards = append(cards, HandoffCardSummary{
-			MessageID:     int64(12340 + i),
-			To:            "human@host",
-			DateLabel:     "15/12 22:10",
-			PromptExcerpt: long,
+	threads := []HandoffThreadInventory{{ID: 42, Subject: "Cards", LastActivityAt: &now, OpenCards: []HandoffCardSummary{
+		{MessageID: 12345, To: "human@host", PromptExcerpt: "Choose the deployment strategy."},
+	}}}
+	for _, cause := range []UnavailableCause{"", UnavailableCauseNoteExpired} {
+		got := BuildSuccessorInstruction(HandoffInstructionInput{
+			Requester: "coord@sentinel", OldSession: "dev@sentinel#abcde",
+			HandoffNote: "note", Threads: threads, EmergencyCause: cause,
 		})
-	}
-	threads := []HandoffThreadInventory{{ID: 42, Subject: "Cards", LastActivityAt: &now, OpenCards: cards}}
-
-	normal := BuildSuccessorInstruction(HandoffInstructionInput{
-		Requester:   "coord@sentinel",
-		OldSession:  "dev@sentinel#abcde",
-		HandoffNote: "## My role\nDev.",
-		Threads:     threads,
-	})
-	for _, want := range []string{
-		`Open decision cards awaiting human: #12345 (15/12 22:10) → human@host "Choose the deployment strategy for the next release. Second line with spaces."`,
-		"… and 2 more open decision cards",
-	} {
-		if !strings.Contains(normal, want) {
-			t.Errorf("normal instruction missing %q\n%s", want, normal)
+		if !strings.Contains(got, "#12345 (thread #42)") || !strings.Contains(got, "`odea show-request <message>`") {
+			t.Errorf("open card not named (cause %q):\n%s", cause, got)
 		}
-	}
-	if strings.Contains(normal, "#12340") || strings.Contains(normal, "#12341") {
-		t.Errorf("older cards beyond the limit must not be listed individually")
-	}
-
-	excerpt := strings.Repeat("word ", 40)
-	threads[0].OpenCards = []HandoffCardSummary{{MessageID: 99, To: "alice@host", PromptExcerpt: excerpt}}
-	emergency := BuildSuccessorInstruction(HandoffInstructionInput{
-		Requester:      "Odea",
-		OldSession:     "dev@sentinel#abcde",
-		EmergencyCause: UnavailableCauseNoteExpired,
-		Threads:        threads,
-		FallbackCredit: true,
-	})
-	if !strings.Contains(emergency, `Open decision cards awaiting human: #99 → alice@host "`) {
-		t.Errorf("emergency instruction missing open card line:\n%s", emergency)
-	}
-	if !strings.Contains(emergency, "…") || strings.Contains(emergency, strings.Repeat("word ", 22)) {
-		t.Errorf("excerpt must be truncated to 90 runes")
+		if strings.Contains(got, "Choose the deployment strategy.") {
+			t.Errorf("card text copied (cause %q):\n%s", cause, got)
+		}
 	}
 }

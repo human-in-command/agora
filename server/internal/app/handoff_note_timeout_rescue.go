@@ -141,8 +141,7 @@ func (s *OrchestrationService) rescueNoteExpiredInstruction(
 	now time.Time,
 ) string {
 	invProv, _ := s.repo.(handoffInventoryProvider)
-	ctxProv, _ := s.repo.(handoffContextProvider)
-	loaded := loadHandoffContext(ctx, invProv, ctxProv, sess.ID, sess.AgentID, domain.HandoffFallbackLastN, now)
+	loaded := loadHandoffContext(ctx, invProv, sess.ID, sess.AgentID, now)
 	originalRole, originalBrief := s.resolveHandoffOriginalContext(ctx, sess)
 	requesterLabel := strings.TrimSpace(handoff.RequesterHandle)
 	if requesterLabel == "" {
@@ -158,8 +157,6 @@ func (s *OrchestrationService) rescueNoteExpiredInstruction(
 		Threads:        loaded.threads,
 		Choice:         prep.Choice,
 		Launched:       loaded.launched,
-		RecentMessages: loaded.recent,
-		Decisions:      loaded.decisions,
 		FallbackCredit: true,
 	})
 	if checker, ok := s.repo.(teamThreadChecker); ok {

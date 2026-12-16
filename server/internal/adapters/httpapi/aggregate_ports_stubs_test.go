@@ -128,10 +128,6 @@ func (r *handoffHTTPStubOrchRepo) BuildSessionThreadInventory(context.Context, i
 	return nil, nil
 }
 
-func (r *handoffHTTPStubOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
-	return nil, nil
-}
-
 func (r *handoffHTTPStubOrchRepo) ListAliveSpawnedSessions(context.Context, int64) ([]domain.HandoffLaunchedSession, error) {
 	return nil, nil
 }
@@ -373,10 +369,6 @@ func (r *f1StubOrchRepo) ListInventoryChoicesByMachine(context.Context, int64) (
 }
 
 func (r *f1StubOrchRepo) BuildSessionThreadInventory(context.Context, int64, int64, time.Time) ([]domain.HandoffThreadInventory, error) {
-	return nil, nil
-}
-
-func (r *f1StubOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
 	return nil, nil
 }
 

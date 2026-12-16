@@ -11,6 +11,7 @@ import (
 
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 	"agora/shared/apiv3"
 )
 
@@ -475,6 +476,26 @@ func (rt *Router) buildSpawnInstruction(ctx context.Context, a domain.Action, pa
 	return instr
 }
 
+// fullInstruction is a launch's whole brief: standard spawn briefs are wrapped
+// in the instruction envelope, handoff and rescue briefs are left intact.
+func (rt *Router) fullInstruction(ctx context.Context, a domain.Action, params map[string]json.RawMessage) string {
+	if _, hasHandoff := params["handoff_id"]; !hasHandoff && !rawMapBool(params, "rescue") {
+		return rt.buildSpawnInstruction(ctx, a, params)
+	}
+	return rawMapString(params, "instruction")
+}
+
+// launchInstruction rebuilds the whole brief of the launch a session answers.
+func (rt *Router) launchInstruction(ctx context.Context, l ports.WelcomeLaunchAction) string {
+	params, ok := decodeJSONObjectMap(l.Parameters)
+	if !ok {
+		return ""
+	}
+	return rt.fullInstruction(ctx, domain.Action{
+		ID: l.ActionID, RequesterHandle: l.RequesterHandle, OriginThreadID: l.OriginThreadID,
+	}, params)
+}
+
 // connectorActionToJSON formats a claimed action for the host connector wire
 // protocol: resolves repository/folder mutual exclusion, wraps spawn briefs in
 // the standard instruction envelope, and assigns a slugified tool session name.
@@ -495,10 +516,7 @@ func (rt *Router) connectorActionToJSON(ctx context.Context, a domain.Action) ac
 		roleStr = rawMapString(params, "name")
 	}
 	setRawMapString(params, "name", domain.FormatSpawnSessionName(roleStr, a.ID))
-	// Wrap standard spawn briefs in the instruction envelope (leave handoff/rescue notes intact).
-	if _, hasHandoff := params["handoff_id"]; !hasHandoff && !rawMapBool(params, "rescue") {
-		setRawMapString(params, "instruction", rt.buildSpawnInstruction(ctx, a, params))
-	}
+	setRawMapString(params, "instruction", domain.LaunchCommandInstruction(rt.fullInstruction(ctx, a, params)))
 	if b, err := json.Marshal(params); err == nil {
 		out.Parameters = b
 	}

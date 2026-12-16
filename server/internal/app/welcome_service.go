@@ -23,6 +23,7 @@ type WelcomeSheet struct {
 	Session domain.SessionDetail
 	Data    domain.WelcomeData
 	Text    string
+	Launch  *ports.WelcomeLaunchAction // the launch this session answers, if any
 }
 
 // GetWelcome builds the welcome sheet for an active session using default API options.
@@ -64,6 +65,7 @@ func (s *SessionService) GetWelcomeWithOptions(ctx context.Context, actor domain
 		Session: detail,
 		Data:    data,
 		Text:    text,
+		Launch:  launchAct,
 	}, nil
 }
 

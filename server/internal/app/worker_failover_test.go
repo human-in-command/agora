@@ -462,14 +462,10 @@ func TestEndWithoutThreadNoticeTrailAntiLoop(t *testing.T) {
 
 type failoverStubRescueRepo struct {
 	failoverStubWorkerRepo
-	inventory       []domain.HandoffThreadInventory
-	launched        []domain.HandoffLaunchedSession
-	recent          map[int64][]domain.HandoffRecentMessage
-	decisions       map[int64][]domain.HandoffDecision
-	decisionThreads []int64
-	originalRole    string
-	originalBrief   string
-	lastN           int
+	inventory     []domain.HandoffThreadInventory
+	launched      []domain.HandoffLaunchedSession
+	originalRole  string
+	originalBrief string
 }
 
 func (r *failoverStubRescueRepo) BuildSessionThreadInventory(_ context.Context, _, _ int64, _ time.Time) ([]domain.HandoffThreadInventory, error) {
@@ -477,14 +473,6 @@ func (r *failoverStubRescueRepo) BuildSessionThreadInventory(_ context.Context, 
 }
 func (r *failoverStubRescueRepo) ListAliveSpawnedSessions(_ context.Context, _ int64) ([]domain.HandoffLaunchedSession, error) {
 	return r.launched, nil
-}
-func (r *failoverStubRescueRepo) ListRecentThreadMessages(_ context.Context, _ int64, _ []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error) {
-	r.lastN = perThread
-	return r.recent, nil
-}
-func (r *failoverStubRescueRepo) ListHandoffDecisions(_ context.Context, _ int64, threadIDs []int64) (map[int64][]domain.HandoffDecision, error) {
-	r.decisionThreads = threadIDs
-	return r.decisions, nil
 }
 func (r *failoverStubRescueRepo) ResolveHandoffOriginalContext(context.Context, int64) (string, string, error) {
 	return r.originalRole, r.originalBrief, nil
@@ -570,21 +558,6 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 				Attachments:    []domain.HandoffAttachment{{ID: 55, Name: "schema.sql", ContentType: "text/plain", SizeBytes: 1024}},
 			},
 		},
-		recent: map[int64][]domain.HandoffRecentMessage{
-			originTID: {
-				{
-					ID:          9001,
-					TimeLabel:   "22:58",
-					Author:      "coordinator@host-a",
-					Text:        "Please verify recent messages are included.",
-					Attachments: []domain.HandoffAttachment{{ID: 56, Name: "error.png", ContentType: "image/png", SizeBytes: 2048}},
-				},
-			},
-		},
-	}
-
-	repo.decisions = map[int64][]domain.HandoffDecision{
-		originTID: {{MessageID: 9001, Kind: "decision", Text: "Keep the rescue scoped to the failing provider.", Author: "coordinator@host-a", TimeLabel: "07/12 22:58", SaidByHuman: true}},
 	}
 
 	svc := NewWorkerService(failoverStubTx{}, repo, nil, failoverPresences(401, false), clk, logger, DefaultWorkerConfig())
@@ -594,12 +567,6 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 	}
 	if effects != 1 {
 		t.Fatalf("expected 1 failover launch effect, got %d", effects)
-	}
-	if repo.lastN != domain.HandoffFallbackLastN {
-		t.Fatalf("ListRecentThreadMessages perThread = %d, want %d", repo.lastN, domain.HandoffFallbackLastN)
-	}
-	if len(repo.decisionThreads) != 1 || repo.decisionThreads[0] != originTID {
-		t.Fatalf("ListHandoffDecisions threadIDs = %v, want [%d]", repo.decisionThreads, originTID)
 	}
 	if len(repo.actions) != 1 {
 		t.Fatalf("expected 1 spawn action, got %d", len(repo.actions))
@@ -629,13 +596,7 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 		"backend worker",
 		"## Original brief (verbatim)",
 		"Implement failover rescue context.",
-		"Architecture spec",
-		"Check status",
-		`#55 "schema.sql"`,
-		`#56 "error.png"`,
-		"Please verify recent messages are included.",
-		"Keep the rescue scoped to the failing provider.",
-		"[said by human]",
+		"## Fetch your context from Odea",
 	} {
 		if !strings.Contains(instr, want) {
 			t.Errorf("rescue instruction missing %q\nfull instruction:\n%s", want, instr)

@@ -105,8 +105,8 @@ Les harnais d'agents individuels (Claude Code, Codex, Gemini ACP, Cursor, ZCode)
 sont traités comme des moteurs interchangeables sous un plan de contrôle commun :
 - **Relève avec mémoire structurée** : au seuil de
   contexte ou d'épuisement de quota, la session sortante dépose sa passation ;
-  la relève reçoit automatiquement ses fils, ses **documents épinglés à lire** et
-  l'état consultatif des **réveils configurés**, et reprend la même place dans le
+  la relève reçoit automatiquement ses fils, lit par `odea` leurs **documents
+  épinglés** et leurs **réveils configurés**, et reprend la même place dans le
   graphe `Réseau`.
 - **Arbitre de modèles par remplissage d'abonnement** :
   sélection automatique du couple `(outil, modèle)` de la classe de rôle demandée,

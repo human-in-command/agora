@@ -151,10 +151,6 @@ func (r *lot1aOrchRepo) BuildSessionThreadInventory(context.Context, int64, int6
 	return nil, nil
 }
 
-func (r *lot1aOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
-	return nil, nil
-}
-
 func (r *lot1aOrchRepo) ListAliveSpawnedSessions(context.Context, int64) ([]domain.HandoffLaunchedSession, error) {
 	return nil, nil
 }
@@ -504,10 +500,6 @@ func (r *stubOrchRepo) ListInventoryChoicesByMachine(context.Context, int64) ([]
 }
 
 func (r *stubOrchRepo) BuildSessionThreadInventory(context.Context, int64, int64, time.Time) ([]domain.HandoffThreadInventory, error) {
-	return nil, nil
-}
-
-func (r *stubOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
 	return nil, nil
 }
 

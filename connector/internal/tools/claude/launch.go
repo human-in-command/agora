@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -207,19 +206,6 @@ func (c *Claude) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	// the trust into Claude Code's file.
 	if err := c.checkedRepo(d.Folder); err != nil {
 		return nil, err
-	}
-	// An instruction over the CLI argument limit (E2BIG at execve) is spilled to
-	// a private file the session reads first. The refusal on an empty or
-	// hyphen-prefixed instruction stays LaunchCommand's, even oversized.
-	if len(d.Instruction) > promptMax && !strings.HasPrefix(d.Instruction, "-") {
-		spillDir, path, err := c.spillLaunchInstruction(d.Instruction)
-		if err != nil {
-			return nil, contract.NewFailure("launch: save oversized instruction (%d bytes): %v", len(d.Instruction), err)
-		}
-		spilled := d
-		spilled.Args = append(slices.Clone(d.Args), "--add-dir", spillDir)
-		spilled.Instruction = launchSpillPrompt(path)
-		d = spilled
 	}
 	cmd, err := LaunchCommand(binary, d)
 	if err != nil {

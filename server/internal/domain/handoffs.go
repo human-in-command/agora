@@ -14,12 +14,9 @@ const (
 	HandoffInstructionReserve     = 8000
 	HandoffNoteMaxBase            = 200000
 	HandoffThreadsMax             = 25
-	HandoffInventoryThreadsMax    = 0
 	HandoffOutgoingReminderMax    = 3
 	HandoffSubjectMax             = 60
 	HandoffGoalMax                = 0
-	HandoffLastN                  = 8
-	HandoffFallbackLastN          = 15
 	HandoffLastMax                = 0
 	HandoffHumanLastMax           = 0
 	HandoffMemoryAidMax           = 200
@@ -152,16 +149,6 @@ type HandoffCardSummary struct {
 	PromptExcerpt string
 }
 
-// HandoffRecentMessage holds a formatted excerpt of a recent thread message.
-type HandoffRecentMessage struct {
-	ID          int64
-	TimeLabel   string
-	Author      string
-	Text        string
-	IsHuman     bool
-	Attachments []HandoffAttachment
-}
-
 // HandoffLaunchedSession describes a live child session spawned by the predecessor lineage.
 // The optional Code, State and PrimaryThreadID details appear in the successor
 // line only when at least one of them is known (legacy rows render as before).
@@ -195,8 +182,6 @@ type HandoffInstructionInput struct {
 	Threads        []HandoffThreadInventory
 	Choice         *HandoffChoice
 	Launched       []HandoffLaunchedSession
-	RecentMessages map[int64][]HandoffRecentMessage
-	Decisions      map[int64][]HandoffDecision
 	FallbackCredit bool
 	Automatic      bool // a warm hibernation woken by a message: the brief names no requester
 }
@@ -364,93 +349,4 @@ func HandoffMissingSectionCount(handoffNote string) int {
 		}
 	}
 	return missing
-}
-
-// BuildThreadAttachmentsBlock renders an explicit verbatim list of unarchived
-// attachments across taken-over threads for emergency handoffs.
-func BuildThreadAttachmentsBlock(threads []HandoffThreadInventory, budget int) []string {
-	var lines []string
-	header := []string{"", "## Attachments on your taken-over threads (verbatim)"}
-	size := 0
-	for _, h := range header {
-		size += len(h) + 1
-	}
-	shown := 0
-	for _, f := range SortHandoffThreads(threads) {
-		if len(f.Attachments) == 0 {
-			continue
-		}
-		for _, a := range f.Attachments {
-			if shown == 0 {
-				lines = append(lines, header...)
-			}
-			line := fmt.Sprintf(`- Thread #%d "%s": %s`, f.ID, handoffName(f.Subject, HandoffSubjectMax), formatAttachmentRef(f.ID, a))
-			if budget > 0 && shown > 0 && size+len(line)+1 > budget-80 {
-				lines = append(lines, "- … more attachments exist (`odea read <thread>`).")
-				return lines
-			}
-			lines = append(lines, line)
-			size += len(line) + 1
-			shown++
-		}
-	}
-	return lines
-}
-
-// BuildThreadInventoryBlock renders the system inventory of open threads for
-// the successor's prompt. A positive budget bounds it; zero or negative is unlimited.
-func BuildThreadInventoryBlock(threads []HandoffThreadInventory, budget int) []string {
-	items := SortHandoffThreads(threads)
-	if len(items) == 0 {
-		return nil
-	}
-	anyDetail := false
-	for _, f := range items {
-		if hasInventoryDetail(f) {
-			anyDetail = true
-			break
-		}
-	}
-	if !anyDetail {
-		return nil
-	}
-	header := []string{"", "## System inventory of your taken-over threads (most recent first)"}
-	size := 0
-	for _, h := range header {
-		size += len(h) + 1
-	}
-	lines := append([]string(nil), header...)
-	shown := 0
-	limit := len(items)
-	if HandoffInventoryThreadsMax > 0 && limit > HandoffInventoryThreadsMax {
-		limit = HandoffInventoryThreadsMax
-	}
-	for idx, f := range items[:limit] {
-		block := formatInventoryThreadLines(f)
-		cost := 0
-		for _, l := range block {
-			cost += len(l) + 1
-		}
-		if budget > 0 && shown > 0 && size+cost > budget-80 {
-			rest := len(items) - idx
-			plural := ""
-			if rest > 1 {
-				plural = "s"
-			}
-			lines = append(lines, fmt.Sprintf("- … and %d more thread%s taken over (`odea threads`).", rest, plural))
-			return lines
-		}
-		lines = append(lines, block...)
-		size += cost
-		shown++
-	}
-	if len(items) > shown {
-		rest := len(items) - shown
-		plural := ""
-		if rest > 1 {
-			plural = "s"
-		}
-		lines = append(lines, fmt.Sprintf("- … and %d more thread%s taken over (`odea threads`).", rest, plural))
-	}
-	return lines
 }
