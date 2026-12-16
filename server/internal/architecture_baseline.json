@@ -305,7 +305,6 @@
     "server/internal/app/session_service.go": 771,
     "server/internal/app/welcome_service.go": 624,
     "server/internal/domain/conduct.go": 658,
-    "server/internal/domain/content.go": 1660,
     "server/internal/domain/data_marks.go": 688,
     "server/internal/domain/deck_threads.go": 619,
     "server/internal/domain/handoffs.go": 1422,
