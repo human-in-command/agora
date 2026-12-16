@@ -13337,7 +13337,7 @@ paths:
                   account_id: {}
                   zdr:
                     type: string
-                    enum: ['yes', 'no', unknown]
+                    enum: ['yes', 'no']
                   supervised:
                     type: boolean
         4XX:
@@ -13393,10 +13393,10 @@ paths:
   /api/v3/ui/tool-accounts/{account_id}/billing-tier:
     post:
       operationId: post_ui_tool_accounts_account_id_billing_tier
-      summary: Override or restore the billing tier of a non-local tool account (UI)
-      description: Sets an operator billing tier override ('free' or 'paid') or clears
-        it (null) to restore connector-detected classification. Local accounts are
-        protected and return 409 local_billing_tier_protected. Connector syncs never
+      summary: Set the billing tier of a non-local tool account (UI)
+      description: Sets the operator billing tier override to the strict 2-state choice
+        'free' or 'paid' (null or empty is refused with 422 invalid_field). Local accounts
+        are protected and return 409 local_billing_tier_protected. Connector syncs never
         overwrite the operator override. Writes an audit_log entry.
       tags:
       - interface
@@ -13418,10 +13418,8 @@ paths:
               type: object
               properties:
                 billing_tier_override:
-                  type:
-                  - string
-                  - 'null'
-                  enum: [free, paid, null]
+                  type: string
+                  enum: [free, paid]
       responses:
         '200':
           description: Successful response
@@ -17801,7 +17799,7 @@ components:
       properties:
         zdr:
           type: string
-          enum: ['yes', 'no', unknown]
+          enum: ['yes', 'no']
           title: Zdr
         supervised:
           type: boolean

@@ -235,7 +235,7 @@ export function accountSuspendToggle(c) {
  */
 export function accountMarkToggles(c) {
   const compte = c?.label || c?.provider_label || c?.provider || '';
-  const zdr = c?.zdr === 'yes' || c?.zdr === 'no' ? c.zdr : 'unknown';
+  const zdr = c?.zdr === 'yes' ? 'yes' : 'no';
   const supervised = c?.supervised === true;
   const state = tp(`machines.zdr_mark_${zdr}`);
   const cssClass = (on) => (on ? 'cp-mark on' : 'cp-mark');
@@ -244,10 +244,12 @@ export function accountMarkToggles(c) {
     zdrTip: tp('machines.zdr_mark_tip', { etat: state }),
     zdr: ['yes', 'no'].map((value) => ({
       on: zdr === value,
+      // A strict 2-state choice: clicking the active answer changes nothing.
+      noopWhenOn: true,
       label: tp(`machines.${value}_word`),
       ariaLabel: tp('machines.zdr_mark_aria', { compte, valeur: tp(`machines.${value}_word`) }),
       cssClass: cssClass(zdr === value),
-      body: { zdr: zdr === value ? 'unknown' : value },
+      body: { zdr: value },
     })),
     supervised: {
       on: supervised,

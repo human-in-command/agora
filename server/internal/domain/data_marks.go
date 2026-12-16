@@ -27,35 +27,34 @@ const (
 )
 
 // ZDRMark says whether a subscription guarantees zero data retention, according to its
-// owner. The zero value means the owner has not said.
+// owner. The zero value means "no": an unmarked account is never treated as ZDR.
 type ZDRMark string
 
-// The answers an owner gives.
+// The two answers an owner gives.
 const (
-	ZDRMarkUnknown ZDRMark = ""
-	ZDRMarkYes     ZDRMark = "yes"
-	ZDRMarkNo      ZDRMark = "no"
+	ZDRMarkYes ZDRMark = "yes"
+	ZDRMarkNo  ZDRMark = "no"
 )
 
-// ParseZDRMark reads "yes", "no" or "unknown".
+// ParseZDRMark reads "yes" or "no"; anything else, including "unknown" and empty, is
+// refused.
 func ParseZDRMark(raw string) (ZDRMark, bool) {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "yes":
 		return ZDRMarkYes, true
 	case "no":
 		return ZDRMarkNo, true
-	case "unknown":
-		return ZDRMarkUnknown, true
 	}
-	return ZDRMarkUnknown, false
+	return "", false
 }
 
-// Wire is the name of the mark in the API.
+// Wire is the name of the mark in the API: "yes" for an explicit ZDR mark, "no" for
+// everything else (unmarked, zero value).
 func (m ZDRMark) Wire() string {
-	if m == ZDRMarkUnknown {
-		return "unknown"
+	if m == ZDRMarkYes {
+		return "yes"
 	}
-	return string(m)
+	return "no"
 }
 
 // ProjectMarks is what a project requires of the subscriptions it runs on. The zero

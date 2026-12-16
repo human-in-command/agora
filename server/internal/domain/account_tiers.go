@@ -89,7 +89,7 @@ func IsValidBillingTier(t string) bool {
 }
 
 // IsValidBillingTierOverride reports whether t is a valid operator override value
-// ('free' or 'paid'). An empty/null override restores automatic detection.
+// ('free' or 'paid' — the strict 2-state choice; empty is not accepted anymore).
 func IsValidBillingTierOverride(t string) bool {
 	switch BillingTier(strings.ToLower(strings.TrimSpace(t))) {
 	case BillingTierFree, BillingTierPaid:
@@ -139,8 +139,9 @@ func EffectiveAutoPick(choiceState string, effectiveTier BillingTier) bool {
 }
 
 // CheckBillingTierOverride validates an operator override change on a tool account.
-// Local accounts are protected with a deterministic 409 Conflict refusal; invalid
-// override values return a 422 invalid_field refusal.
+// Local accounts are protected with a deterministic 409 Conflict refusal; anything but
+// the strict 2-state choice ("free" or "paid", never empty) returns a 422 invalid_field
+// refusal.
 func CheckBillingTierOverride(detected BillingTier, accountType string, override BillingTier) *Refusal {
 	if NormalizeBillingTier(detected, accountType) == BillingTierLocal {
 		return Conflict(
@@ -149,11 +150,11 @@ func CheckBillingTierOverride(detected BillingTier, accountType string, override
 			"Only non-local accounts can be overridden to free or paid.",
 		)
 	}
-	if strings.TrimSpace(string(override)) != "" && !IsValidBillingTierOverride(string(override)) {
+	if !IsValidBillingTierOverride(string(override)) {
 		return InvalidInput(
 			apiv3.CodeInvalidField,
 			fmt.Sprintf("billing_tier_override %q is invalid.", override),
-			"Use \"free\", \"paid\", or null to restore automatic detection.",
+			"Use \"free\" or \"paid\".",
 		)
 	}
 	return nil

@@ -198,23 +198,22 @@ func (rt *Router) handleUISetToolAccountBillingTier(w http.ResponseWriter, r *ht
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
 			apiv3.CodeInvalidField,
 			"billing_tier_override is required.",
-			"Send {\"billing_tier_override\": \"free\"}, {\"billing_tier_override\": \"paid\"}, or {\"billing_tier_override\": null}.",
+			"Send {\"billing_tier_override\": \"free\"} or {\"billing_tier_override\": \"paid\"}.",
 		))
 		return
 	}
-	var nextOverride domain.BillingTier
-	if strings.TrimSpace(string(rawVal)) != "null" {
-		var s string
-		if err := json.Unmarshal(rawVal, &s); err != nil {
-			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-				apiv3.CodeInvalidField,
-				"billing_tier_override must be \"free\", \"paid\", or null.",
-				"Send {\"billing_tier_override\": \"free\"}, {\"billing_tier_override\": \"paid\"}, or {\"billing_tier_override\": null}.",
-			))
-			return
-		}
-		nextOverride = domain.BillingTier(strings.ToLower(strings.TrimSpace(s)))
+	var s string
+	if err := json.Unmarshal(rawVal, &s); err != nil || strings.TrimSpace(s) == "" {
+		// A null or empty override used to restore automatic detection; the strict
+		// 2-state choice replaces it.
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"billing_tier_override must be \"free\" or \"paid\".",
+			"Send {\"billing_tier_override\": \"free\"} or {\"billing_tier_override\": \"paid\"}.",
+		))
+		return
 	}
+	nextOverride := domain.BillingTier(strings.ToLower(strings.TrimSpace(s)))
 	if !rt.ensureUIService(w, r) {
 		return
 	}

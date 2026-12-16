@@ -185,13 +185,18 @@ func TestToolAccountBillingTierOverridePG17(t *testing.T) {
 		}
 	}
 
-	// 6. Reset override back to Auto (null): restores detected 'paid' and writes another audit_log row.
+	// 6. The strict 2-state choice refuses a null override; setting "paid" back restores
+	// the paid tier and writes another audit_log row.
 	resetResp, resetBody := rtJSON(t, srv, http.MethodPost, paidPath, map[string]any{"billing_tier_override": nil}, opHeaders)
-	if resetResp.StatusCode != http.StatusOK {
-		t.Fatalf("reset auto status=%d body=%s", resetResp.StatusCode, string(resetBody))
+	if resetResp.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("null override status=%d body=%s, want 422", resetResp.StatusCode, string(resetBody))
 	}
-	if !strings.Contains(string(resetBody), `"billing_tier_override":null`) || !strings.Contains(string(resetBody), `"effective_billing_tier":"paid"`) {
-		t.Fatalf("unexpected reset response: %s", string(resetBody))
+	paidResp, paidBody := rtJSON(t, srv, http.MethodPost, paidPath, map[string]any{"billing_tier_override": "paid"}, opHeaders)
+	if paidResp.StatusCode != http.StatusOK {
+		t.Fatalf("set paid status=%d body=%s", paidResp.StatusCode, string(paidBody))
+	}
+	if !strings.Contains(string(paidBody), `"effective_billing_tier":"paid"`) {
+		t.Fatalf("unexpected paid response: %s", string(paidBody))
 	}
 	if err := pool.QueryRow(ctx, `
 		SELECT COUNT(*) FROM audit_log
