@@ -300,7 +300,6 @@
     "server/internal/adapters/postgres/session_repo.go": 1444,
     "server/internal/adapters/postgres/ui_repo.go": 804,
     "server/internal/adapters/postgres/welcome_repo.go": 897,
-    "server/internal/adapters/postgres/worker_repo.go": 2502,
     "server/internal/adapters/valkey/eventbus.go": 609,
     "server/internal/app/auth_service.go": 1021,
     "server/internal/app/handoff_service.go": 1576,
