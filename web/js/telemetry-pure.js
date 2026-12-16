@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, telemetry-pure.js:
  * light auditor of main thread freezes (`longtask` and event loop drift), of API call waits
@@ -359,7 +360,11 @@ export function createFrontCollector({ nowMs = () => Date.now() } = {}) {
     return null;
   }
 
-  function recordJSError({
+  /**
+ * @param {{kind?: string, message?: string, filename?: string, lineno?: number,
+ *          colno?: number, view?: string, ts?: string, nowMs?: number}} [event]
+ */
+function recordJSError({
     kind = 'js_error',
     message = '',
     filename = '',

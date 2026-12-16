@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — attachments-pure.js: the attachments of a thread. What the interface checks before
  * sending (type announced by the browser, size), the name of a pasted capture, the readable

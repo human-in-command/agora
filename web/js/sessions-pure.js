@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, sessions-pure.js:
  * the logic of the enriched "Sessions" screen and of the "For You" alert line (the owner
@@ -179,7 +180,7 @@ export function groupByMachine(lines) {
     byHost.get(machineEntry).push(s);
   }
   return [...byHost.entries()]
-    .sort(([a], [b]) => (a === '') - (b === '') || a.localeCompare(b, 'fr'))
+    .sort(([a], [b]) => Number(a === '') - Number(b === '') || a.localeCompare(b, 'fr'))
     .map(([machineEntry, l]) => ({ cle: `poste:${machineEntry}`, titre: machineEntry || tp('ss.no_host'), lignes: l }));
 }
 
@@ -391,7 +392,7 @@ export function groupByThread(sessions, threadList) {
     groups.get(id).sessions.push(s);
   }
   return [...groups.values()]
-    .sort((a, b) => (a.fil === null) - (b.fil === null) || b.recents - a.recents || b.dernier - a.dernier)
+    .sort((a, b) => Number(a.fil === null) - Number(b.fil === null) || b.recents - a.recents || b.dernier - a.dernier)
     .map(({ fil: thread, recents: recentOnes, sessions: l }) => ({ fil: thread, recents: recentOnes, sessions: l }));
 }
 
@@ -415,7 +416,7 @@ export function groupByRepo(sessions) {
     g.get(d).push(s);
   }
   return [...g.entries()]
-    .sort(([a, la], [b, lb]) => (a === null) - (b === null) || lb.length - la.length
+    .sort(([a, la], [b, lb]) => Number(a === null) - Number(b === null) || lb.length - la.length
       || String(a).localeCompare(String(b), 'fr'))
     .map(([repo, l]) => ({ depot: repo, sessions: l }));
 }

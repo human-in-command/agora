@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — interface, layout-pure.js:
  * the pure logic of availability: which teams offer it, which agents a machine carries, the

@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — refs-pure.js: clickable references to Odea objects in agent text.
  * Pure logic, tested by tests/front/refs.test.mjs: neither DOM nor network.
