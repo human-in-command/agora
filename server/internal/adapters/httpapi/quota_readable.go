@@ -89,6 +89,18 @@ func normalizeAccountMachineState(raw string) string {
 	}
 }
 
+// rawMapToAnyMap decodes a raw declaration object into the decoded form the
+// domain quota readers consume. A nil or non-object input yields a nil map,
+// exactly as decoding it directly would.
+func rawMapToAnyMap(m map[string]json.RawMessage) (out map[string]any) {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return nil
+	}
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
 func buildQuotaReadableJSON(caps map[string]json.RawMessage, latestMeasured *time.Time, now time.Time) uiQuotaReadable {
 	qr := domain.EvaluateQuotaReadable(rawMapToAnyMap(caps), latestMeasured, now)
 	out := uiQuotaReadable{State: qr.State}

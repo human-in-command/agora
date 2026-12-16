@@ -8,18 +8,6 @@ import (
 	"agora/shared/apiv3"
 )
 
-// rawMapToAnyMap decodes a raw declaration object into the decoded form the
-// domain quota readers consume. A nil or non-object input yields a nil map,
-// exactly as decoding it directly would.
-func rawMapToAnyMap(m map[string]json.RawMessage) (out map[string]any) {
-	b, err := json.Marshal(m)
-	if err != nil {
-		return nil
-	}
-	_ = json.Unmarshal(b, &out)
-	return out
-}
-
 func rawMessageList(m map[string]json.RawMessage, key string) ([]json.RawMessage, bool) {
 	raw, ok := m[key]
 	if !ok || string(raw) == "null" {
