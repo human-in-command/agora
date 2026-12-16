@@ -23,6 +23,10 @@ type RequestHandoffInput struct {
 	Reasoning        string
 	Level            string
 	Confirm          bool
+	// ConfirmExhausted approves an explicit handoff (tool or model named) toward
+	// a subscription exhausted or paused for quota, refused with 409
+	// account_exhausted otherwise (#912). Separate from Confirm.
+	ConfirmExhausted bool
 	HandoffNote      string
 	TriggerKind      string
 	TriggerContext   *int
@@ -282,6 +286,12 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		finalModel = quad.Model
 		finalReasoning = domain.ReconcileModelEffort(finalModel, finalReasoning)
 		setChoice().Model = &finalModel
+	}
+	// Explicit handoff toward an exhausted or quota-paused subscription (#912),
+	// refused once the successor's account and model are resolved, unless
+	// confirmed. Handoffs Odea triggers itself stay exempt.
+	if err := s.checkHandoffNotExhausted(ctx, sess, in, targetTool, finalModel, quad.AccountID); err != nil {
+		return preparedHandoff{}, err
 	}
 	if ref := domain.CheckProjectModel(project.marks, targetTool, finalModel, project.machine, project.accounts); ref != nil {
 		return preparedHandoff{}, ref

@@ -225,30 +225,31 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	var body struct {
-		OriginThreadID int64           `json:"origin_thread_id"`
-		Machine        string          `json:"machine"`
-		Tool           string          `json:"tool"`
-		Model          string          `json:"model"`
-		Level          string          `json:"level"`
-		Role           string          `json:"role"`
-		Brief          string          `json:"brief"`
-		Instruction    string          `json:"instruction"`
-		Message        string          `json:"message"`
-		Repo           string          `json:"repo"`
-		Repository     string          `json:"repository"`
-		Project        string          `json:"project"`
-		CWD            string          `json:"cwd"`
-		Folder         string          `json:"folder"`
-		Reasoning      string          `json:"reasoning"`
-		Effort         string          `json:"effort"`
-		Isolation      string          `json:"isolation"`
-		Confirm        bool            `json:"confirm"`
-		DocIDs         []int64         `json:"doc_ids"`
-		DocReadOnly    bool            `json:"doc_readonly"`
-		ReadOnly       bool            `json:"readonly"`
-		ApprovedBy     int64           `json:"approved_by"`
-		Because        string          `json:"because"`
-		OutputSchema   json.RawMessage `json:"output_schema"`
+		OriginThreadID   int64           `json:"origin_thread_id"`
+		Machine          string          `json:"machine"`
+		Tool             string          `json:"tool"`
+		Model            string          `json:"model"`
+		Level            string          `json:"level"`
+		Role             string          `json:"role"`
+		Brief            string          `json:"brief"`
+		Instruction      string          `json:"instruction"`
+		Message          string          `json:"message"`
+		Repo             string          `json:"repo"`
+		Repository       string          `json:"repository"`
+		Project          string          `json:"project"`
+		CWD              string          `json:"cwd"`
+		Folder           string          `json:"folder"`
+		Reasoning        string          `json:"reasoning"`
+		Effort           string          `json:"effort"`
+		Isolation        string          `json:"isolation"`
+		Confirm          bool            `json:"confirm"`
+		ConfirmExhausted bool            `json:"confirm_exhausted"`
+		DocIDs           []int64         `json:"doc_ids"`
+		DocReadOnly      bool            `json:"doc_readonly"`
+		ReadOnly         bool            `json:"readonly"`
+		ApprovedBy       int64           `json:"approved_by"`
+		Because          string          `json:"because"`
+		OutputSchema     json.RawMessage `json:"output_schema"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -270,24 +271,25 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 	reqRepo := firstNonEmpty(body.Repository, body.Project, body.Repo)
 	reqCWD := firstNonEmpty(body.Folder, body.CWD)
 	res, err := rt.deps.Orchestration.LaunchSession(r.Context(), actor, app.LaunchSessionInput{
-		ThreadID:       threadID,
-		OriginThreadID: body.OriginThreadID,
-		Machine:        body.Machine,
-		Tool:           body.Tool,
-		Model:          body.Model,
-		Level:          body.Level,
-		Role:           body.Role,
-		Brief:          firstNonEmpty(body.Brief, body.Instruction, body.Message),
-		Repo:           reqRepo,
-		CWD:            reqCWD,
-		Reasoning:      firstNonEmpty(body.Reasoning, body.Effort),
-		Isolation:      body.Isolation,
-		Confirm:        body.Confirm,
-		DocIDs:         body.DocIDs,
-		DocReadOnly:    body.DocReadOnly || body.ReadOnly,
-		ApprovedBy:     body.ApprovedBy,
-		Because:        body.Because,
-		OutputSchema:   body.OutputSchema,
+		ThreadID:         threadID,
+		OriginThreadID:   body.OriginThreadID,
+		Machine:          body.Machine,
+		Tool:             body.Tool,
+		Model:            body.Model,
+		Level:            body.Level,
+		Role:             body.Role,
+		Brief:            firstNonEmpty(body.Brief, body.Instruction, body.Message),
+		Repo:             reqRepo,
+		CWD:              reqCWD,
+		Reasoning:        firstNonEmpty(body.Reasoning, body.Effort),
+		Isolation:        body.Isolation,
+		Confirm:          body.Confirm,
+		ConfirmExhausted: body.ConfirmExhausted,
+		DocIDs:           body.DocIDs,
+		DocReadOnly:      body.DocReadOnly || body.ReadOnly,
+		ApprovedBy:       body.ApprovedBy,
+		Because:          body.Because,
+		OutputSchema:     body.OutputSchema,
 	})
 	if err != nil {
 		rt.recordRepositoryApprovalRefusal(r.Context(), actor, body.Machine, body.Tool, reqRepo, reqCWD, err)
@@ -300,32 +302,33 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	var body struct {
-		ThreadID       int64           `json:"thread_id"`
-		OriginThreadID int64           `json:"origin_thread_id"`
-		Machine        string          `json:"machine"`
-		Tool           string          `json:"tool"`
-		Model          string          `json:"model"`
-		Level          string          `json:"level"`
-		Role           string          `json:"role"`
-		Brief          string          `json:"brief"`
-		Instruction    string          `json:"instruction"`
-		Message        string          `json:"message"`
-		Repo           string          `json:"repo"`
-		Repository     string          `json:"repository"`
-		Project        string          `json:"project"`
-		CWD            string          `json:"cwd"`
-		Folder         string          `json:"folder"`
-		Reasoning      string          `json:"reasoning"`
-		Effort         string          `json:"effort"`
-		Isolation      string          `json:"isolation"`
-		Confirm        bool            `json:"confirm"`
-		DocIDs         []int64         `json:"doc_ids"`
-		DocReadOnly    bool            `json:"doc_readonly"`
-		ReadOnly       bool            `json:"readonly"`
-		ApprovedBy     int64           `json:"approved_by"`
-		Because        string          `json:"because"`
-		OutputSchema   json.RawMessage `json:"output_schema"`
-		NewThread      *struct {
+		ThreadID         int64           `json:"thread_id"`
+		OriginThreadID   int64           `json:"origin_thread_id"`
+		Machine          string          `json:"machine"`
+		Tool             string          `json:"tool"`
+		Model            string          `json:"model"`
+		Level            string          `json:"level"`
+		Role             string          `json:"role"`
+		Brief            string          `json:"brief"`
+		Instruction      string          `json:"instruction"`
+		Message          string          `json:"message"`
+		Repo             string          `json:"repo"`
+		Repository       string          `json:"repository"`
+		Project          string          `json:"project"`
+		CWD              string          `json:"cwd"`
+		Folder           string          `json:"folder"`
+		Reasoning        string          `json:"reasoning"`
+		Effort           string          `json:"effort"`
+		Isolation        string          `json:"isolation"`
+		Confirm          bool            `json:"confirm"`
+		ConfirmExhausted bool            `json:"confirm_exhausted"`
+		DocIDs           []int64         `json:"doc_ids"`
+		DocReadOnly      bool            `json:"doc_readonly"`
+		ReadOnly         bool            `json:"readonly"`
+		ApprovedBy       int64           `json:"approved_by"`
+		Because          string          `json:"because"`
+		OutputSchema     json.RawMessage `json:"output_schema"`
+		NewThread        *struct {
 			Subject      string   `json:"subject"`
 			Goal         string   `json:"goal"`
 			Participants []string `json:"participants"`
@@ -369,25 +372,26 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 	reqRepo := firstNonEmpty(body.Repository, body.Project, body.Repo)
 	reqCWD := firstNonEmpty(body.Folder, body.CWD)
 	res, err := rt.deps.Orchestration.LaunchSession(r.Context(), actor, app.LaunchSessionInput{
-		ThreadID:       body.ThreadID,
-		OriginThreadID: body.OriginThreadID,
-		NewThread:      spec,
-		Machine:        body.Machine,
-		Tool:           body.Tool,
-		Model:          body.Model,
-		Level:          body.Level,
-		Role:           body.Role,
-		Brief:          firstNonEmpty(body.Brief, body.Instruction, body.Message),
-		Repo:           reqRepo,
-		CWD:            reqCWD,
-		Reasoning:      firstNonEmpty(body.Reasoning, body.Effort),
-		Isolation:      body.Isolation,
-		Confirm:        body.Confirm,
-		DocIDs:         body.DocIDs,
-		DocReadOnly:    body.DocReadOnly || body.ReadOnly,
-		ApprovedBy:     body.ApprovedBy,
-		Because:        body.Because,
-		OutputSchema:   body.OutputSchema,
+		ThreadID:         body.ThreadID,
+		OriginThreadID:   body.OriginThreadID,
+		NewThread:        spec,
+		Machine:          body.Machine,
+		Tool:             body.Tool,
+		Model:            body.Model,
+		Level:            body.Level,
+		Role:             body.Role,
+		Brief:            firstNonEmpty(body.Brief, body.Instruction, body.Message),
+		Repo:             reqRepo,
+		CWD:              reqCWD,
+		Reasoning:        firstNonEmpty(body.Reasoning, body.Effort),
+		Isolation:        body.Isolation,
+		Confirm:          body.Confirm,
+		ConfirmExhausted: body.ConfirmExhausted,
+		DocIDs:           body.DocIDs,
+		DocReadOnly:      body.DocReadOnly || body.ReadOnly,
+		ApprovedBy:       body.ApprovedBy,
+		Because:          body.Because,
+		OutputSchema:     body.OutputSchema,
 	})
 	if err != nil {
 		rt.recordRepositoryApprovalRefusal(r.Context(), actor, body.Machine, body.Tool, reqRepo, reqCWD, err)

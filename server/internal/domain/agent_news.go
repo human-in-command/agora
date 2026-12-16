@@ -36,6 +36,7 @@ var agentNews = []AgentNews{
 	{15, "agora spawn and agora handoff: a Requesty free account (newer connector) serves OpenCode at --level basic only, with only its zero-cost whitelist models; any other requesty/… model is refused. A limit of concurrent requests is a wait (retry_at), not a failure. Kilo free models are basic only too."},
 	{16, "agora spawn: naming --model now requires --tool (no more guessing the tool from the model). If that tool does not offer the model on the target machine, Agora refuses with the tool's available models. Launching by --level alone is unchanged."},
 	{17, "Agora is now Odea: once your machine updates, use odea instead of agora (odea write, odea read, odea -s <code>, odea help)."},
+	{18, "odea spawn and odea handoff: an explicit --tool or --model on a subscription exhausted or paused for quota is refused with 409 account_exhausted (which subscription, until when; newer connector); rerun with --confirm-exhausted to launch anyway, or give only --level."},
 }
 
 // AgentNewsCatalog returns a copy of every announcement, oldest first.

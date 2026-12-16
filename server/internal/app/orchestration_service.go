@@ -138,7 +138,12 @@ type LaunchSessionInput struct {
 	Reasoning      string
 	Isolation      string
 	Confirm        bool
-	AvailabilityID *int64
+	// ConfirmExhausted approves an explicit launch (tool or model named) on a
+	// subscription exhausted or paused for quota, refused with 409
+	// account_exhausted otherwise (#912). Separate from Confirm, which approves
+	// a long brief: confirming one never confirms the other.
+	ConfirmExhausted bool
+	AvailabilityID   *int64
 	DocIDs         []int64
 	DocReadOnly    bool
 	// ApprovedBy is the id of the human message approving a max-tier launch

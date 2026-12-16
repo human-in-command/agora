@@ -170,6 +170,11 @@ func (s *OrchestrationService) launchFinalizeSelection(ctx context.Context, acto
 	sel.targetAccountID = quad.AccountID
 	sel.model = quad.Model
 	sel.provider = quad.Provider
+	// Explicit launch on an exhausted or quota-paused subscription (#912):
+	// refused here, once the account and model are resolved, unless confirmed.
+	if ref := s.checkLaunchNotExhausted(ctx, actor, in, rc, sel, snap); ref != nil {
+		return launchFinalized{}, ref
+	}
 	if ref := domain.CheckProjectModel(project, sel.tool, sel.model, snap.available, snap.ownerAccounts); ref != nil {
 		s.notifyLaunchRefusal(ctx, rc, sel, ref)
 		return launchFinalized{}, ref

@@ -356,9 +356,7 @@ func (g *Operations) launch(a A, text *string) (Output, error) {
 	if a.b("isolation") {
 		body.Set("isolation", words.Wire(words.Isolation, a.v("isolation")))
 	}
-	if a.b("confirm") {
-		body.Set("confirm", true)
-	}
+	setConfirmFlags(body, a)
 	// the human message approving a max launch, checked by Odea.
 	if a.b("approved_by") {
 		body.Set("approved_by", a.v("approved_by"))
@@ -557,7 +555,7 @@ func HandoffLine(r *pyjson.Object) string {
 // approval of a max successor (approved_by), only when
 // provided (`--model ""` selects the tool default); returns nil when none are set.
 func HandoffBody(a A) *pyjson.Object {
-	if !a.b("reason") && !a.b("tool") && a.v("model") == nil && !a.b("effort") && !a.b("level") && !a.b("confirm") && !a.b("approved_by") {
+	if !a.b("reason") && !a.b("tool") && a.v("model") == nil && !a.b("effort") && !a.b("level") && !a.b("confirm") && !a.b("confirm_exhausted") && !a.b("approved_by") {
 		return nil
 	}
 	body := pyjson.O()
@@ -576,9 +574,7 @@ func HandoffBody(a A) *pyjson.Object {
 	if a.b("level") {
 		body.Set("level", words.Wire(words.LaunchLevel, a.v("level")))
 	}
-	if a.b("confirm") {
-		body.Set("confirm", true)
-	}
+	setConfirmFlags(body, a)
 	if a.b("approved_by") {
 		body.Set("approved_by", a.v("approved_by"))
 	}
