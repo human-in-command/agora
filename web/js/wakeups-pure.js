@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, wakeups-pure.js:
  * the scheduled wake-ups of a thread (the user wanted to see wake-ups, including those that

@@ -15,6 +15,7 @@
  * @property {string|null} [effective_billing_tier]
  * @property {string|null} [detected_billing_tier]
  * @property {string} [plan]
+ * @property {string|null} [preferred_tool]
  * @property {boolean} [suspended]
  * @property {boolean} [manual_only]
  * @property {boolean} [backup]

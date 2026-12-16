@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, context-filter-pure.js:
  * the pure logic of the dynamic spaces filter (neither DOM nor network).

@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, subscription-models-pure.js:
  * pure logic of "the model of each level" on a card of the Subscriptions screen: the line of

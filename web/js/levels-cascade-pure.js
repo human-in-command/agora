@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — levels-cascade-pure.js:
  * Pure DOM-free view-model builder for the redesigned "Intelligence levels" panel:
