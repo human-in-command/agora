@@ -57,8 +57,6 @@ export const G5 = {
                        // human
   budgetEchanges: 1e7, // at most this many line pairs compared by place swaps
                        // (`refineIslands`)
-  // Optional layoutG5 settings: memory, clock (ms), closing and glide durations.
-  memoire: null, now: null, tighten: false, glideMs: null,
 };
 
 export const NO_REPOSITORY = '(sans dépôt)';
@@ -1479,6 +1477,7 @@ export function makeRoomForBite(bite, others, gap = 24, passes = 10) {
  *  scene closes up), and an emptied island is listed with `n: 0` and its `fade`.
  */
 export function layoutG5(entry, settings = G5) {
+  /** @type {typeof G5 & {memoire?: *, now?: number|null, tighten?: boolean, glideMs?: number|null}} */
   const r = { ...G5, ...settings };
   const b2Active = Boolean(entry && entry.sharing);
   const mem = r.memoire && r.memoire.iles && r.memoire.sessions ? r.memoire : null;

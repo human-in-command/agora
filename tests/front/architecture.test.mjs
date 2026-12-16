@@ -567,7 +567,7 @@ test('guardrail 7: :free/-free suffix parsing never exceeds the frozen counts', 
 });
 
 test('guardrail 8: every web/js/*-pure.js module is typechecked under tsconfig.check.json', () => {
-  const tsconfig = JSON.parse(readText(path.join(FRONT_DIR, 'tsconfig.check.json')));
+  const tsconfig = JSON.parse(readText(path.join(TEST_DIR, 'tsconfig.check.json')));
   const listed = new Set(tsconfig.files);
   const pureFiles = JS_FILES.filter((f) => f.endsWith('-pure.js'));
   const missing = pureFiles.filter((f) => !listed.has(`../../web/js/${f}`));
@@ -590,6 +590,6 @@ test('guardrail 8: every web/js/*-pure.js module is typechecked under tsconfig.c
     'the ../../web/js/*.js entries of tsconfig.check.json must stay sorted',
   );
   assert.equal(tsconfig.files[tsconfig.files.length - 1], './types/api.d.ts', './types/api.d.ts must stay last');
-  const dead = tsconfig.files.filter((f) => f.endsWith('.js') && !existsSync(path.resolve(FRONT_DIR, f)));
+  const dead = tsconfig.files.filter((f) => f.endsWith('.js') && !existsSync(path.resolve(TEST_DIR, f)));
   assert.deepEqual(dead, [], `dead tsconfig.check.json entries: ${dead.join(', ')}`);
 });
