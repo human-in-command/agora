@@ -142,14 +142,14 @@ func TestCLIContractRequestStatusTextAndDeliveryBlocked(t *testing.T) {
 	}
 	reason := "guard refused delivery"
 	since := time.Date(2026, 12, 7, 13, 0, 0, 0, time.UTC)
-	blocked, ok := deliveryBlockedToJSON(&reason, &since).(map[string]any)
-	if !ok {
-		t.Fatalf("expected map for delivery_blocked, got %T", deliveryBlockedToJSON(&reason, &since))
+	blocked := deliveryBlockedToJSON(&reason, &since)
+	if blocked == nil {
+		t.Fatalf("expected delivery_blocked, got nil")
 	}
-	if blocked["reason"] != reason {
-		t.Fatalf("reason=%v, want %q", blocked["reason"], reason)
+	if blocked.Reason != reason {
+		t.Fatalf("reason=%v, want %q", blocked.Reason, reason)
 	}
-	if blocked["since"] == nil {
+	if blocked.Since == nil {
 		t.Fatalf("expected non-nil since timestamp")
 	}
 }
