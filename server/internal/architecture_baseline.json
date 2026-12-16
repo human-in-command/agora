@@ -311,7 +311,6 @@
     "server/internal/app/messaging_service.go": 4456,
     "server/internal/app/orchestration_runtime_service.go": 4139,
     "server/internal/app/orchestration_service.go": 4105,
-    "server/internal/app/projects_service.go": 2528,
     "server/internal/app/session_service.go": 771,
     "server/internal/app/welcome_service.go": 624,
     "server/internal/app/worker_service.go": 2734,
