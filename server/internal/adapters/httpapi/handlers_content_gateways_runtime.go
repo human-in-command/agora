@@ -207,6 +207,36 @@ func (rt *Router) handleActivateGateway(w http.ResponseWriter, r *http.Request) 
 	WriteJSON(w, http.StatusOK, out)
 }
 
+type gatewayMeJSON struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	ThreadID    int64  `json:"thread_id"`
+	Permissions string `json:"permissions"`
+	ExpiresOn   string `json:"expires_on"`
+	CreatedAt   string `json:"created_at"`
+	Active      bool   `json:"active"`
+}
+
+type gatewayMessagePostedJSON struct {
+	ID       int64  `json:"id"`
+	ThreadID int64  `json:"thread_id"`
+	Author   string `json:"author"`
+	Content  string `json:"content"`
+	ReplyTo  *int64 `json:"reply_to,omitempty"`
+}
+
+type gatewayAskResponseJSON struct {
+	OK        bool  `json:"ok"`
+	MessageID int64 `json:"message_id"`
+	ThreadID  int64 `json:"thread_id"`
+}
+
+type gatewayDocumentDepositedJSON struct {
+	ID      int64  `json:"id"`
+	Title   string `json:"title"`
+	Version int    `json:"version"`
+}
+
 func (rt *Router) handleGetGatewayMe(w http.ResponseWriter, r *http.Request) {
 	if err := checkGatewayHTTPS(r); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -218,14 +248,14 @@ func (rt *Router) handleGetGatewayMe(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":          gw.ID,
-		"name":        gw.Name,
-		"thread_id":   gw.ThreadID,
-		"permissions": gw.NormalizedPermissions(),
-		"expires_on":  gw.ExpiresAt.UTC().Format(time.RFC3339Nano),
-		"created_at":  gw.CreatedAt.UTC().Format(time.RFC3339Nano),
-		"active":      true,
+	WriteJSON(w, http.StatusOK, gatewayMeJSON{
+		ID:          gw.ID,
+		Name:        gw.Name,
+		ThreadID:    gw.ThreadID,
+		Permissions: gw.NormalizedPermissions(),
+		ExpiresOn:   gw.ExpiresAt.UTC().Format(time.RFC3339Nano),
+		CreatedAt:   gw.CreatedAt.UTC().Format(time.RFC3339Nano),
+		Active:      true,
 	})
 }
 
@@ -382,14 +412,15 @@ func (rt *Router) handlePostGatewayMessage(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	rt.publishThreadMessageWakeup(r.Context(), gw.ThreadID, msgID, domain.MessageKindMessage)
-	resp := map[string]any{
-		"id":        msgID,
-		"thread_id": gw.ThreadID,
-		"author":    gw.Name,
-		"content":   strings.TrimSpace(body.Content),
+	resp := gatewayMessagePostedJSON{
+		ID:       msgID,
+		ThreadID: gw.ThreadID,
+		Author:   gw.Name,
+		Content:  strings.TrimSpace(body.Content),
 	}
 	if replyTo != nil && *replyTo > 0 {
-		resp["reply_to"] = *replyTo
+		replyToVal := *replyTo
+		resp.ReplyTo = &replyToVal
 	}
 	WriteJSON(w, http.StatusCreated, resp)
 }
@@ -437,10 +468,10 @@ func (rt *Router) handlePostGatewayAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rt.publishThreadMessageWakeup(r.Context(), gw.ThreadID, msgID, domain.MessageKindRequest)
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"ok":         true,
-		"message_id": msgID,
-		"thread_id":  gw.ThreadID,
+	WriteJSON(w, http.StatusCreated, gatewayAskResponseJSON{
+		OK:        true,
+		MessageID: msgID,
+		ThreadID:  gw.ThreadID,
 	})
 }
 
@@ -464,9 +495,9 @@ func (rt *Router) handleDepositGatewayDocument(w http.ResponseWriter, r *http.Re
 		return
 	}
 	rt.publishThreadMessageWakeup(r.Context(), doc.ThreadID, 0, domain.MessageKindSystem)
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"id":      doc.ID,
-		"title":   doc.Title,
-		"version": doc.Version,
+	WriteJSON(w, http.StatusCreated, gatewayDocumentDepositedJSON{
+		ID:      doc.ID,
+		Title:   doc.Title,
+		Version: doc.Version,
 	})
 }

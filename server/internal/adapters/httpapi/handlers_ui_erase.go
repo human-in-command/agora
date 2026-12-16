@@ -58,6 +58,39 @@ func (rt *Router) parseUIEraseRequest(w http.ResponseWriter, r *http.Request, id
 
 // --- 1. UI Erase handlers (documents, attachments, messages) ---
 
+type eraseDocumentJSON struct {
+	ID       int64  `json:"id"`
+	ThreadID int64  `json:"thread_id"`
+	Title    string `json:"title"`
+	Deleted  bool   `json:"deleted"`
+}
+
+type eraseAttachmentJSON struct {
+	ID          int64  `json:"id"`
+	ThreadID    int64  `json:"thread_id"`
+	Name        string `json:"name"`
+	Deleted     bool   `json:"deleted"`
+	FileRemoved bool   `json:"file_removed"`
+}
+
+type eraseMessageJSON struct {
+	ID             int64  `json:"id"`
+	ThreadID       int64  `json:"thread_id"`
+	Kind           string `json:"kind"`
+	Content        string `json:"content"`
+	Summary        any    `json:"summary"`
+	ReplyTo        any    `json:"reply_to"`
+	CreatedAt      string `json:"created_at"`
+	Deleted        bool   `json:"deleted"`
+	DeletedAt      any    `json:"deleted_at"`
+	DeletedBy      any    `json:"deleted_by"`
+	DeletedReason  any    `json:"deleted_reason"`
+	Hidden         bool   `json:"hidden"`
+	HiddenAt       any    `json:"hidden_at"`
+	HiddenBy       any    `json:"hidden_by"`
+	AlreadyDeleted bool   `json:"already_deleted"`
+}
+
 func (rt *Router) handleUIEraseDocument(w http.ResponseWriter, r *http.Request) {
 	actor, th, docID, rawReason, ok := rt.parseUIEraseRequest(w, r, "document_id")
 	if !ok {
@@ -71,11 +104,11 @@ func (rt *Router) handleUIEraseDocument(w http.ResponseWriter, r *http.Request) 
 	for _, n := range res.AttachedNotices {
 		rt.publishThreadMessageWakeup(r.Context(), n.ThreadID, n.MessageID, domain.MessageKindSystem)
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":        res.ID,
-		"thread_id": res.ThreadID,
-		"title":     res.Title,
-		"deleted":   true,
+	WriteJSON(w, http.StatusOK, eraseDocumentJSON{
+		ID:       res.ID,
+		ThreadID: res.ThreadID,
+		Title:    res.Title,
+		Deleted:  true,
 	})
 }
 
@@ -109,12 +142,12 @@ func (rt *Router) handleUIEraseAttachment(w http.ResponseWriter, r *http.Request
 		rt.thumbCache.PurgePrefix(prep.SHA256Hex + ":")
 	}
 
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":           attID,
-		"thread_id":    th.ID,
-		"name":         prep.Name,
-		"deleted":      true,
-		"file_removed": fileRemoved,
+	WriteJSON(w, http.StatusOK, eraseAttachmentJSON{
+		ID:          attID,
+		ThreadID:    th.ID,
+		Name:        prep.Name,
+		Deleted:     true,
+		FileRemoved: fileRemoved,
 	})
 }
 
@@ -129,21 +162,21 @@ func (rt *Router) handleUIEraseMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":              res.ID,
-		"thread_id":       res.ThreadID,
-		"kind":            res.Kind,
-		"content":         "",
-		"summary":         nil,
-		"reply_to":        res.ReplyTo,
-		"created_at":      res.CreatedAt.UTC().Format(time.RFC3339Nano),
-		"deleted":         true,
-		"deleted_at":      formatTimePtr(res.DeletedAt),
-		"deleted_by":      nullableStringPtr(res.DeletedBy),
-		"deleted_reason":  nullableStringPtr(res.DeletedReason),
-		"hidden":          res.Hidden,
-		"hidden_at":       formatTimePtr(res.HiddenAt),
-		"hidden_by":       nullableStringPtr(res.HiddenBy),
-		"already_deleted": res.AlreadyDeleted,
+	WriteJSON(w, http.StatusOK, eraseMessageJSON{
+		ID:             res.ID,
+		ThreadID:       res.ThreadID,
+		Kind:           res.Kind,
+		Content:        "",
+		Summary:        nil,
+		ReplyTo:        res.ReplyTo,
+		CreatedAt:      res.CreatedAt.UTC().Format(time.RFC3339Nano),
+		Deleted:        true,
+		DeletedAt:      formatTimePtr(res.DeletedAt),
+		DeletedBy:      nullableStringPtr(res.DeletedBy),
+		DeletedReason:  nullableStringPtr(res.DeletedReason),
+		Hidden:         res.Hidden,
+		HiddenAt:       formatTimePtr(res.HiddenAt),
+		HiddenBy:       nullableStringPtr(res.HiddenBy),
+		AlreadyDeleted: res.AlreadyDeleted,
 	})
 }

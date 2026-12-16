@@ -8,6 +8,19 @@ import (
 	"agora/server/internal/domain"
 )
 
+type handoffDepositResponseJSON struct {
+	Handoff handoffJSON `json:"handoff"`
+	Action  *actionJSON `json:"action,omitempty"`
+	Line    string      `json:"line"`
+}
+
+type handoffRequestResponseJSON struct {
+	Handoff       handoffJSON        `json:"handoff"`
+	ID            int64              `json:"id"`
+	Line          string             `json:"line"`
+	LevelFallback *levelFallbackJSON `json:"level_fallback,omitempty"`
+}
+
 func (rt *Router) handleDepositHandoffNote(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
@@ -31,13 +44,14 @@ func (rt *Router) handleDepositHandoffNote(w http.ResponseWriter, r *http.Reques
 	if h.State == domain.HandoffStateHibernated {
 		line = "Handoff note deposited; session hibernated until the next message or wake-up."
 	}
-	resp := map[string]any{
-		"handoff": handoffToJSON(h),
+	resp := handoffDepositResponseJSON{
+		Handoff: handoffToJSON(h),
+		Line:    line,
 	}
 	if act.ID > 0 {
-		resp["action"] = actionToJSON(act)
+		actJSON := actionToJSON(act)
+		resp.Action = &actJSON
 	}
-	resp["line"] = line
 	WriteJSON(w, http.StatusOK, resp)
 }
 
@@ -95,13 +109,14 @@ func (rt *Router) handleRequestHandoff(w http.ResponseWriter, r *http.Request) {
 	if fallback != nil {
 		line += "\n" + fallback.Line()
 	}
-	out := map[string]any{
-		"handoff": handoffToJSON(h),
-		"id":      h.ID,
-		"line":    line,
+	out := handoffRequestResponseJSON{
+		Handoff: handoffToJSON(h),
+		ID:      h.ID,
+		Line:    line,
 	}
 	if fallback != nil {
-		out["level_fallback"] = levelFallbackToJSON(fallback)
+		fallbackJSON := levelFallbackToJSON(fallback)
+		out.LevelFallback = &fallbackJSON
 	}
 	WriteJSON(w, http.StatusCreated, out)
 }
