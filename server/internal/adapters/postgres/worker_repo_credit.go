@@ -300,7 +300,7 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 			&cs.LastOwnMessageAt, &cs.WaitingSince, &cs.WaitingThreadIDs,
 			&cs.ActiveHandoffID, &cs.ActiveHandoffState,
 			&cs.AlreadyRelayed, &cs.CreditSwitchedLineage, &cs.HasPendingTerminate,
-			&cs.AbandonedAutoCount, &cs.LastAbandonedAt, &cs.LastGlobalAutoAt,
+			&cs.LastAbandonedAt, &cs.LastGlobalAutoAt,
 			&cs.HasHumanThread,
 			&cs.LaunchedByAgora, &cs.LaunchOriginThreadID, &cs.LaunchBrief,
 		); err != nil {
@@ -345,10 +345,6 @@ const listOpenCreditSessionsSQL = `
 		             AND ta.type IN ('agora/session.terminate', 'terminate')
 		             AND ta.state IN ('requested', 'in_progress')
 		       ),
-		       (SELECT COUNT(*)::int FROM handoffs ha
-		        WHERE ha.session_id = s.id
-		          AND ha.state = 'abandoned'
-		          AND ha.trigger_kind = 'auto'),
 		       (SELECT MAX(ha.abandoned_at) FROM handoffs ha
 		        WHERE ha.session_id = s.id
 		          AND ha.state = 'abandoned'

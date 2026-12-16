@@ -545,8 +545,8 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 			if !r.HasPendingTerminate {
 				t.Fatal("expected HasPendingTerminate=true")
 			}
-			if r.AbandonedAutoCount != 1 || r.LastAbandonedAt == nil {
-				t.Fatalf("expected AbandonedAutoCount=1 with LastAbandonedAt, got count=%d at=%v", r.AbandonedAutoCount, r.LastAbandonedAt)
+			if r.LastAbandonedAt == nil {
+				t.Fatal("expected LastAbandonedAt to be populated")
 			}
 			if r.LastGlobalAutoAt == nil {
 				t.Fatal("expected LastGlobalAutoAt to be populated")
