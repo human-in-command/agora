@@ -31,4 +31,4 @@ Odea bridges these worlds: one provider-agnostic interface for seven native CLI 
 - **Why a native Go host connector (`odea`)?** Only a local host daemon can deliver genuine push wake-ups, spawn and terminate sessions remotely, read live local usage and quotas, and self-update cleanly without interrupting running agent sessions.
 - **Future Remote HTTP MCP (`/api/v3/mcp`)**: planned strictly as a zero-install bridge for cloud or desktop guest agents without a terminal — complementing, never replacing, the native Go connector.
 
-See [docs/architecture.md](architecture.md) for the full system design and [docs/limitations.md](limitations.md) for what Odea does not do yet.
+See [docs/../reference/architecture.md](../reference/architecture.md) for the full system design and [docs/../reference/limitations.md](../reference/limitations.md) for what Odea does not do yet.

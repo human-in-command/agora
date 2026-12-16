@@ -1,8 +1,8 @@
 # Web Engineering: Zero-Bundler, *-pure.js, CSS Tokens & Architecture Tests
 
 How the `web/` front end is built, where logic lives, and the CI guardrails that keep it lean.
-System design is in [docs/architecture.md](../docs/architecture.md) (§1.2); theme tokens in
-[docs/themes.md](../docs/themes.md). This guide does not repeat them.
+System design is in [docs/architecture.md](../reference/architecture.md) (§1.2); theme tokens in
+[docs/themes.md](../reference/themes.md). This guide does not repeat them.
 
 ## Zero-Bundler Architecture
 

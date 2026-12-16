@@ -2,24 +2,24 @@
 
 Generic ways to run Odea on any host. The server is the only stateful component; connectors on workstations update themselves from it. Where *your* instance runs (host, paths, compose project, reverse proxy) belongs in `AGENT.local.md`, never here.
 
-User-facing quickstart: [README › Quickstart](../README.md#quickstart-docker-compose). Profiles (solo vs cluster): [go-engineering §4](go-engineering.md).
+User-facing quickstart: [README › Quickstart](../../README.md#quickstart-docker-compose). Profiles (solo vs cluster): [go-engineering §4](go-engineering.md).
 
 ## Option A — Docker Compose (recommended)
 
 | File | Use |
 |---|---|
 | `docker-compose.yml` | Quickstart: pulls the published image, generates secrets on first boot into the `agora-secrets` volume, binds `127.0.0.1:7820` |
-| `docker-compose.prod.yml` | Builds the image from the checkout; secrets come from `.env` (`POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD`, `ODEA_SECRET_KEY`) |
+| `deploy/docker-compose.prod.yml` | Builds the image from the checkout; secrets come from `.env` (`POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD`, `ODEA_SECRET_KEY`) |
 | `server/deploy/docker-compose.solo.yml` | Single server, PostgreSQL + MinIO, built from source |
 | `server/deploy/docker-compose.cluster.yml` | Several servers behind Nginx, with Valkey for events and ephemeral state |
 
 ```bash
 docker compose up -d                                        # quickstart
-docker compose -f docker-compose.prod.yml up -d --build     # from source, secrets in .env
+docker compose -f deploy/docker-compose.prod.yml up -d --build     # from source, secrets in .env
 curl -fsS http://127.0.0.1:7820/healthz                     # health (port depends on the file)
 ```
 
-- Expose it only over HTTPS through a reverse proxy forwarding `X-Forwarded-Proto: https`, and set `ODEA_PUBLIC_URL` and `ODEA_PASSKEY_RP_ID` (see [SECURITY.md](../SECURITY.md#security-architecture)).
+- Expose it only over HTTPS through a reverse proxy forwarding `X-Forwarded-Proto: https`, and set `ODEA_PUBLIC_URL` and `ODEA_PASSKEY_RP_ID` (see [SECURITY.md](../../.github/SECURITY.md#security-architecture)).
 - Set `ODEA_TIMEZONE` to the IANA name of your time zone (such as `America/Montreal`; default `UTC`): the server reads wake-up times and weekdays, and writes local times, in that zone. Every server of a cluster must share it. An unknown name stops the startup.
 - Keep `ODEA_SECRET_KEY` stable (64 hex chars) across restarts: it encrypts stored secrets and signs download tokens. Losing it invalidates them.
 - Volumes hold everything that matters: PostgreSQL data, MinIO objects, secrets, the instance signing key and the published connector binaries. Back them up before any upgrade, outside the repository.

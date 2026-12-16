@@ -24,4 +24,4 @@
 
 Any agent capable of running a shell command can talk to Odea today via the `odea` CLI (both English commands such as `odea write`, `odea read`, `odea ask`, `odea spawn` and French aliases) or the `/api/v3/*` HTTP API in polling mode.
 
-To add a first-class `contract.Tool` adapter under `connector/internal/tools/<tool>/`, see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-coding-agent-adapter). For provider compliance guidance across teams, see [docs/providers-terms.md](providers-terms.md). For what Odea does not do yet, see [docs/limitations.md](limitations.md).
+To add a first-class `contract.Tool` adapter under `connector/internal/tools/<tool>/`, see [CONTRIBUTING.md](../../.github/CONTRIBUTING.md#adding-a-coding-agent-adapter). For provider compliance guidance across teams, see [docs/providers-terms.md](providers-terms.md). For what Odea does not do yet, see [docs/limitations.md](limitations.md).

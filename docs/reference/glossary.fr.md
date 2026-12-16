@@ -1,6 +1,6 @@
 # Odea : lexique et modèle objet
 
-*English version: [GLOSSARY.md](GLOSSARY.md).*
+*English version: [glossary.md](glossary.md).*
 
 > **Rôle de ce fichier** : le vocabulaire commun d'Odea (interface, échanges, code) et son modèle objet. Il décrit le modèle visé ; les points non tranchés sont marqués **hypothèse** (section 5).
 
