@@ -4,14 +4,55 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"agora/server/internal/app"
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 	"agora/shared/apiv3"
 )
+
+// Dependencies groups all services and infrastructure hooks needed by the HTTP router.
+type Dependencies struct {
+	Version     string
+	Commit      string
+	Clock       ports.Clock
+	Location    *time.Location // instance time zone (nil: UTC)
+	Logger      *slog.Logger
+	Metrics     *Metrics
+	ReadyCheck  func(ctx context.Context) error
+	ShutdownCtx context.Context
+
+	DB               *pgxpool.Pool
+	Auth             *app.AuthService
+	Enrollment       *app.EnrollmentService
+	Machines         *app.MachineService
+	Sessions         *app.SessionService
+	Messaging        *app.MessagingService
+	Content          *app.ContentService
+	Orchestration    *app.OrchestrationService
+	Projects         *app.ProjectsService
+	UI               *app.UIService
+	Incidents        *app.IncidentService
+	Conduct          ports.ConductRepository
+	CommandUsage     ports.CommandUsageRepository
+	PublicAgentNames ports.PublicAgentNameResolver
+	TeamContexts     ports.TeamContextRepository
+	EventBus         ports.EventBus
+	Ephemeral        ports.EphemeralStore
+
+	SSEHeartbeatInterval time.Duration
+	StaticDir            string
+	BinariesDir          string
+	PasskeyRPID          string
+	PasskeyOrigin        string
+}
 
 const (
 	healthWriteProbeTTL       = 60 * time.Second
