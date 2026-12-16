@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"sort"
 	"strings"
 	"time"
@@ -88,8 +89,8 @@ func normalizeAccountMachineState(raw string) string {
 	}
 }
 
-func buildQuotaReadableJSON(caps map[string]any, latestMeasured *time.Time, now time.Time) uiQuotaReadable {
-	qr := domain.EvaluateQuotaReadable(caps, latestMeasured, now)
+func buildQuotaReadableJSON(caps map[string]json.RawMessage, latestMeasured *time.Time, now time.Time) uiQuotaReadable {
+	qr := domain.EvaluateQuotaReadable(rawMapToAnyMap(caps), latestMeasured, now)
 	out := uiQuotaReadable{State: qr.State}
 	if qr.Code != "" {
 		v := string(qr.Code)
