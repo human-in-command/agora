@@ -198,3 +198,42 @@ func SanitizeBackoffReason(raw string) string {
 	}
 	return s
 }
+
+// BackoffQuotaWindows shows the pause of a free-tier account as a full quota
+// window that resets when the pause ends, so that everything reading quotas (the
+// credit switch, held deliveries, the wake on reset) treats the account as
+// exhausted until then. Only a pause for quota does: a gone model or an
+// unavailable upstream says nothing of the account's other models. A pause just over is still listed: its past reset is
+// what wakes the sessions it held.
+func BackoffQuotaWindows(accounts []ToolAccount, now time.Time) []QuotaWindow {
+	var out []QuotaWindow
+	for _, acc := range accounts {
+		if EffectiveAccountBillingTier(acc) != BillingTierFree {
+			continue
+		}
+		st := ReadAccountBackoff(acc.Capabilities)
+		if st == nil || !isQuotaPause(st.Reason) || now.Sub(st.Until) >= AccountBackoffResetWindow {
+			continue
+		}
+		full, until := 100.0, st.Until
+		out = append(out, QuotaWindow{
+			ToolAccountID: acc.ID, WindowName: "5h", Utilization: &full, ResetsAt: &until, MeasuredAt: now,
+		})
+	}
+	return out
+}
+
+// isQuotaPause reports whether a pause comes from a refusal for quota, credit
+// or rate.
+func isQuotaPause(reason string) bool {
+	s := strings.ToLower(reason)
+	for _, needle := range []string{
+		"429", "rate limit", "rate_limit", "ratelimit", "too many requests",
+		"quota", "usage limit", "key limit", "spending limit", "credit", "insufficient",
+	} {
+		if strings.Contains(s, needle) {
+			return true
+		}
+	}
+	return false
+}

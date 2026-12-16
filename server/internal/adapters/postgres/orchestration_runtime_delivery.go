@@ -135,6 +135,14 @@ func (r *OrchestrationRepo) applyCreditPaused(ctx context.Context, metas []deliv
 	if err != nil {
 		return err
 	}
+	// A paused account holds deliveries as an exhausted one does.
+	for _, ownerID := range ownerIDs {
+		accounts, err := r.ListToolAccountsByOwner(ctx, ownerID)
+		if err != nil {
+			return err
+		}
+		addPausedAccounts(exhaustedByOwnerProv, ownerID, accounts, now)
+	}
 	if len(exhaustedByOwnerProv) == 0 {
 		return nil
 	}
@@ -236,6 +244,22 @@ func loadInstallationProvidersByMachine(ctx context.Context, q Querier, machineI
 		return nil, fmt.Errorf("iterate machine installation providers: %w", err)
 	}
 	return instProvByMachineTool, nil
+}
+
+// addPausedAccounts adds the pauses of the owner's accounts to its exhausted windows.
+func addPausedAccounts(exhausted map[int64]map[string][]domain.QuotaWindow, ownerID int64, accounts []domain.ToolAccount, now time.Time) {
+	for _, w := range domain.BackoffQuotaWindows(accounts, now) {
+		for _, acc := range accounts {
+			if acc.ID != w.ToolAccountID {
+				continue
+			}
+			if exhausted[ownerID] == nil {
+				exhausted[ownerID] = make(map[string][]domain.QuotaWindow)
+			}
+			prov := strings.ToLower(acc.Provider)
+			exhausted[ownerID][prov] = append(exhausted[ownerID][prov], w)
+		}
+	}
 }
 
 // markCreditPausedSessions flags the sessions whose tool provider hits an exhausted quota.

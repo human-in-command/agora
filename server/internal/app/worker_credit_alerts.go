@@ -344,6 +344,7 @@ func (s *WorkerService) loadCreditFailoverInputs(ctx context.Context, ownerID in
 	if err != nil {
 		return nil, err
 	}
+	quotas = append(quotas, domain.BackoffQuotaWindows(accounts, now)...)
 	suspensions := domain.SwitchingSuspensions(accounts)
 	launchOutcomes, err := s.repo.ListRecentProviderLaunchOutcomes(ctx, ownerID, now.Add(-domain.LaunchFailureWindow))
 	if err != nil {
