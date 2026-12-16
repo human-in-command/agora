@@ -85,6 +85,24 @@ func (rt *Router) spawnAvailabilityLiaison(
 	})
 }
 
+type availabilityWithLaunchJSON struct {
+	Availability availabilityItemJSON `json:"availability"`
+	Launch       any                  `json:"launch"`
+}
+
+type stopLiaisonJSON struct {
+	SessionID int64  `json:"session_id"`
+	Code      string `json:"code"`
+	How       string `json:"how"`
+}
+
+type availabilityDeletedJSON struct {
+	AvailabilityID int64            `json:"availability_id"`
+	RevokedAt      string           `json:"revoked_at"`
+	ThreadsLeft    []int64          `json:"threads_left"`
+	StopLiaison    *stopLiaisonJSON `json:"stop_liaison"`
+}
+
 func (rt *Router) handleUICreateAvailability(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -135,9 +153,9 @@ func (rt *Router) handleUICreateAvailability(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"availability": view,
-		"launch":       launchPayload,
+	WriteJSON(w, http.StatusCreated, availabilityWithLaunchJSON{
+		Availability: view,
+		Launch:       launchPayload,
 	})
 }
 
@@ -225,9 +243,9 @@ func (rt *Router) handleUIPatchAvailability(w http.ResponseWriter, r *http.Reque
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"availability": view,
-		"launch":       launchPayload,
+	WriteJSON(w, http.StatusOK, availabilityWithLaunchJSON{
+		Availability: view,
+		Launch:       launchPayload,
 	})
 }
 
@@ -250,18 +268,18 @@ func (rt *Router) handleUIDeleteAvailability(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	var stopLiaison any
+	var stopLiaison *stopLiaisonJSON
 	if res.StopLiaison != nil {
-		stopLiaison = map[string]any{
-			"session_id": res.StopLiaison.SessionID,
-			"code":       res.StopLiaison.Code,
-			"how":        res.StopLiaison.How,
+		stopLiaison = &stopLiaisonJSON{
+			SessionID: res.StopLiaison.SessionID,
+			Code:      res.StopLiaison.Code,
+			How:       res.StopLiaison.How,
 		}
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"availability_id": res.AvailabilityID,
-		"revoked_at":      res.RevokedAt.Format(time.RFC3339Nano),
-		"threads_left":    res.ThreadsLeft,
-		"stop_liaison":    stopLiaison,
+	WriteJSON(w, http.StatusOK, availabilityDeletedJSON{
+		AvailabilityID: res.AvailabilityID,
+		RevokedAt:      res.RevokedAt.Format(time.RFC3339Nano),
+		ThreadsLeft:    res.ThreadsLeft,
+		StopLiaison:    stopLiaison,
 	})
 }

@@ -22,6 +22,41 @@ func (rt *Router) requireMachineActionUI(w http.ResponseWriter, r *http.Request)
 	return actor, id, true
 }
 
+type machineRevokedJSON struct {
+	OK            bool   `json:"ok"`
+	Machine       string `json:"machine"`
+	RevokedAt     string `json:"revoked_at"`
+	SessionsEnded int64  `json:"sessions_ended"`
+}
+
+type machineRetiredJSON struct {
+	OK            bool   `json:"ok"`
+	Machine       string `json:"machine"`
+	RetiredAt     string `json:"retired_at"`
+	SessionsEnded int64  `json:"sessions_ended"`
+}
+
+type machineMergedJSON struct {
+	OK            bool   `json:"ok"`
+	Machine       string `json:"machine"`
+	MergedInto    string `json:"merged_into"`
+	SessionsEnded int64  `json:"sessions_ended"`
+}
+
+type machineChoiceJSON struct {
+	Machine   string `json:"machine"`
+	Kind      string `json:"kind"`
+	Key       string `json:"key"`
+	State     string `json:"state"`
+	DecidedAt string `json:"decided_at"`
+}
+
+type machineProjectDismissedJSON struct {
+	Machine string `json:"machine"`
+	Key     string `json:"key"`
+	Ignored bool   `json:"ignored"`
+}
+
 func (rt *Router) handleAdminRevokeMachine(w http.ResponseWriter, r *http.Request) {
 	actor, id, ok := rt.requireMachineActionUI(w, r)
 	if !ok {
@@ -41,11 +76,11 @@ func (rt *Router) handleAdminRevokeMachine(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"ok":             true,
-		"machine":        res.Machine,
-		"revoked_at":     res.RevokedAt.Format(time.RFC3339Nano),
-		"sessions_ended": res.SessionsEnded,
+	WriteJSON(w, http.StatusOK, machineRevokedJSON{
+		OK:            true,
+		Machine:       res.Machine,
+		RevokedAt:     res.RevokedAt.Format(time.RFC3339Nano),
+		SessionsEnded: res.SessionsEnded,
 	})
 }
 
@@ -68,11 +103,11 @@ func (rt *Router) handleAdminWithdrawMachine(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"ok":             true,
-		"machine":        res.Machine,
-		"retired_at":     res.RetiredAt.Format(time.RFC3339Nano),
-		"sessions_ended": res.SessionsEnded,
+	WriteJSON(w, http.StatusOK, machineRetiredJSON{
+		OK:            true,
+		Machine:       res.Machine,
+		RetiredAt:     res.RetiredAt.Format(time.RFC3339Nano),
+		SessionsEnded: res.SessionsEnded,
 	})
 }
 
@@ -97,11 +132,11 @@ func (rt *Router) handleAdminMergeMachine(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"ok":             true,
-		"machine":        res.Machine,
-		"merged_into":    res.MergedInto,
-		"sessions_ended": res.SessionsEnded,
+	WriteJSON(w, http.StatusOK, machineMergedJSON{
+		OK:            true,
+		Machine:       res.Machine,
+		MergedInto:    res.MergedInto,
+		SessionsEnded: res.SessionsEnded,
 	})
 }
 
@@ -139,12 +174,12 @@ func (rt *Router) handleUISetMachineChoice(w http.ResponseWriter, r *http.Reques
 	if rt.deps.Orchestration != nil {
 		rt.deps.Orchestration.NotifyMachineConfigChanged(r.Context(), res.MachineID)
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"machine":    res.Machine,
-		"kind":       res.Kind,
-		"key":        res.Key,
-		"state":      res.State,
-		"decided_at": res.DecidedAt.Format(time.RFC3339Nano),
+	WriteJSON(w, http.StatusOK, machineChoiceJSON{
+		Machine:   res.Machine,
+		Kind:      res.Kind,
+		Key:       res.Key,
+		State:     res.State,
+		DecidedAt: res.DecidedAt.Format(time.RFC3339Nano),
 	})
 }
 
@@ -171,9 +206,9 @@ func (rt *Router) handleUIDismissMachineProject(w http.ResponseWriter, r *http.R
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"machine": res.Machine,
-		"key":     res.Key,
-		"ignored": res.Ignored,
+	WriteJSON(w, http.StatusOK, machineProjectDismissedJSON{
+		Machine: res.Machine,
+		Key:     res.Key,
+		Ignored: res.Ignored,
 	})
 }

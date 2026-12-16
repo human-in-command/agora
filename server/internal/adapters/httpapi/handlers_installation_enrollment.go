@@ -104,10 +104,37 @@ func installationCodeDefect(raw string) string {
 	return ""
 }
 
+type installationCodeDefectDetailsJSON struct {
+	Defaut string `json:"defaut"`
+	Defect string `json:"defect"`
+}
+
+type installationVerifyResponseJSON struct {
+	State      string  `json:"state"`
+	Linked     *string `json:"linked,omitempty"`
+	MergedInto any     `json:"merged_into,omitempty"`
+}
+
+type installationEnrollResponseJSON struct {
+	Token          string `json:"token"`
+	Machine        string `json:"machine"`
+	Kind           string `json:"kind"`
+	Replaced       bool   `json:"replaced"`
+	PublicationKey string `json:"publication_key"`
+}
+
+type connectorRevokeResponseJSON struct {
+	Revoked       bool   `json:"revoked"`
+	Machine       string `json:"machine"`
+	Reason        string `json:"reason"`
+	RevokedAt     string `json:"revoked_at"`
+	SessionsEnded int64  `json:"sessions_ended"`
+}
+
 func malformedInstallationCodeRefusal(defect string) *domain.Refusal {
 	ref := domain.NewRefusal(http.StatusBadRequest, apiv3.RefusalCode("code_malformed"),
 		"Malformed installation code: "+defect+".", installCodeWhatToDo)
-	ref.Details = map[string]any{"defaut": defect, "defect": defect}
+	ref.Details = rawMapToAnyMap(anyToRawMap(installationCodeDefectDetailsJSON{Defaut: defect, Defect: defect}))
 	return ref
 }
 
@@ -154,12 +181,13 @@ func (rt *Router) handleVerifyEnrollInstallation(w http.ResponseWriter, r *http.
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	resp := map[string]any{"state": res.State}
+	resp := installationVerifyResponseJSON{State: res.State}
 	switch res.State {
 	case "linked":
-		resp["linked"] = res.Linked
+		linked := res.Linked
+		resp.Linked = &linked
 	case "retired":
-		resp["merged_into"] = nullableString(res.MergedInto)
+		resp.MergedInto = nullableString(res.MergedInto)
 	}
 	WriteJSON(w, http.StatusOK, resp)
 }
@@ -184,12 +212,12 @@ func (rt *Router) handleEnrollInstallation(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"token":           res.Token,
-		"machine":         res.Machine,
-		"kind":            res.Kind,
-		"replaced":        res.Replaced,
-		"publication_key": rt.publishedPublicKey(),
+	WriteJSON(w, http.StatusOK, installationEnrollResponseJSON{
+		Token:          res.Token,
+		Machine:        res.Machine,
+		Kind:           res.Kind,
+		Replaced:       res.Replaced,
+		PublicationKey: rt.publishedPublicKey(),
 	})
 }
 
@@ -216,11 +244,11 @@ func (rt *Router) handleConnectorRevoke(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"revoked":        res.Revoked,
-		"machine":        res.Machine,
-		"reason":         res.Reason,
-		"revoked_at":     res.RevokedAt.Format(time.RFC3339Nano),
-		"sessions_ended": res.SessionsEnded,
+	WriteJSON(w, http.StatusOK, connectorRevokeResponseJSON{
+		Revoked:       res.Revoked,
+		Machine:       res.Machine,
+		Reason:        res.Reason,
+		RevokedAt:     res.RevokedAt.Format(time.RFC3339Nano),
+		SessionsEnded: res.SessionsEnded,
 	})
 }

@@ -25,6 +25,44 @@ func requireInterfaceHeader(r *http.Request) error {
 	return nil
 }
 
+type invitationPreviewJSON struct {
+	Organization string  `json:"organization"`
+	Role         string  `json:"role"`
+	Email        *string `json:"email"`
+	DisplayName  *string `json:"display_name"`
+}
+
+type invitationAcceptUserJSON struct {
+	ID          int64  `json:"id"`
+	Login       string `json:"login"`
+	DisplayName string `json:"display_name"`
+	Email       string `json:"email"`
+}
+
+type invitationAcceptOrganizationJSON struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+
+type invitationAcceptJSON struct {
+	User          invitationAcceptUserJSON         `json:"user"`
+	NewUser       bool                             `json:"new_user"`
+	Organization  invitationAcceptOrganizationJSON `json:"organization"`
+	Authenticated *bool                            `json:"authenticated,omitempty"`
+	ExpiresInS    *int                             `json:"expires_in_s,omitempty"`
+}
+
+type pendingInviteDecidedJSON struct {
+	OK          bool             `json:"ok"`
+	InviteID    int64            `json:"invite_id"`
+	ThreadID    int64            `json:"thread_id"`
+	State       string           `json:"state"`
+	Action      string           `json:"action"`
+	Direction   string           `json:"direction"`
+	Participant *participantJSON `json:"participant,omitempty"`
+}
+
 func (rt *Router) handleUIPreviewInvitation(w http.ResponseWriter, r *http.Request) {
 	if err := requireInterfaceHeader(r); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -46,11 +84,11 @@ func (rt *Router) handleUIPreviewInvitation(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"organization": res.OrganizationName,
-		"role":         res.Role,
-		"email":        res.Email,
-		"display_name": res.DisplayName,
+	WriteJSON(w, http.StatusOK, invitationPreviewJSON{
+		Organization: res.OrganizationName,
+		Role:         res.Role,
+		Email:        res.Email,
+		DisplayName:  res.DisplayName,
 	})
 }
 
@@ -105,24 +143,26 @@ func (rt *Router) handleUIAcceptInvitation(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	resp := map[string]any{
-		"user": map[string]any{
-			"id":           res.UserID,
-			"login":        res.Login,
-			"display_name": res.DisplayName,
-			"email":        res.Email,
+	resp := invitationAcceptJSON{
+		User: invitationAcceptUserJSON{
+			ID:          res.UserID,
+			Login:       res.Login,
+			DisplayName: res.DisplayName,
+			Email:       res.Email,
 		},
-		"new_user": res.NewUser,
-		"organization": map[string]any{
-			"id":   res.OrganizationID,
-			"name": res.OrganizationName,
-			"role": res.Role,
+		NewUser: res.NewUser,
+		Organization: invitationAcceptOrganizationJSON{
+			ID:   res.OrganizationID,
+			Name: res.OrganizationName,
+			Role: res.Role,
 		},
 	}
 	if res.NewUser {
 		setInterfaceCookie(w, r, res.RawSessionToken, res.SessionExpiresAt)
-		resp["authenticated"] = true
-		resp["expires_in_s"] = res.SessionTTLSeconds
+		authenticated := true
+		resp.Authenticated = &authenticated
+		expiresInS := res.SessionTTLSeconds
+		resp.ExpiresInS = &expiresInS
 	}
 	WriteJSON(w, http.StatusOK, resp)
 }
@@ -163,16 +203,17 @@ func (rt *Router) handleUIDecidePendingInvite(w http.ResponseWriter, r *http.Req
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	resp := map[string]any{
-		"ok":        true,
-		"invite_id": res.Invite.ID,
-		"thread_id": res.Invite.ThreadID,
-		"state":     res.Invite.State,
-		"action":    res.Action,
-		"direction": res.Direction,
+	resp := pendingInviteDecidedJSON{
+		OK:        true,
+		InviteID:  res.Invite.ID,
+		ThreadID:  res.Invite.ThreadID,
+		State:     res.Invite.State,
+		Action:    res.Action,
+		Direction: res.Direction,
 	}
 	if res.Participant != nil {
-		resp["participant"] = participantToJSON(*res.Participant)
+		participant := participantToJSON(*res.Participant)
+		resp.Participant = &participant
 	}
 	WriteJSON(w, http.StatusOK, resp)
 }

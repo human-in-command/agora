@@ -64,6 +64,15 @@ func (p incidentPayload) toDomain() (domain.ConnectorIncident, error) {
 	}, nil
 }
 
+type incidentsAcceptedJSON struct {
+	Accepted  int                        `json:"accepted"`
+	Incidents []domain.ConnectorIncident `json:"incidents"`
+}
+
+type incidentsListJSON struct {
+	Incidents []domain.ConnectorIncident `json:"incidents"`
+}
+
 func (rt *Router) handlePostConnectorIncidents(w http.ResponseWriter, r *http.Request) {
 	actor, ok := rt.requireConnectorMachine(w, r)
 	if !ok {
@@ -159,9 +168,9 @@ func (rt *Router) handlePostConnectorIncidents(w http.ResponseWriter, r *http.Re
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"accepted":  len(saved),
-		"incidents": saved,
+	WriteJSON(w, http.StatusCreated, incidentsAcceptedJSON{
+		Accepted:  len(saved),
+		Incidents: saved,
 	})
 }
 
@@ -234,8 +243,8 @@ func (rt *Router) serveListIncidents(w http.ResponseWriter, r *http.Request, act
 	if list == nil {
 		list = []domain.ConnectorIncident{}
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"incidents": list,
+	WriteJSON(w, http.StatusOK, incidentsListJSON{
+		Incidents: list,
 	})
 }
 
