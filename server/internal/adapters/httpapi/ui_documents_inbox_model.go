@@ -484,7 +484,12 @@ func applyDeckPreviewToItemJSON(item *deckInboxItemJSON, p deckPreview) {
 func deckInboxItemsToMaps(items []deckInboxItemJSON) []map[string]any {
 	out := make([]map[string]any, 0, len(items))
 	for _, item := range items {
-		out = append(out, rawMapToAnyMap(anyToRawMap(item)))
+		m := rawMapToAnyMap(anyToRawMap(item))
+		if m != nil {
+			m["id"] = item.ID
+			m["thread_id"] = item.ThreadID
+		}
+		out = append(out, m)
 	}
 	return out
 }
