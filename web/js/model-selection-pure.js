@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, model-selection-pure.js:
  * pure logic of model arbitration at spawn: the canonical cognitive 5-tier scale (Basic /

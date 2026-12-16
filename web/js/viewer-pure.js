@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — viewer-pure.js: seeing an attached image full screen. The rules, without
  * DOM or network: the list of images of a thread and navigation, zoom bounds, zoom around a

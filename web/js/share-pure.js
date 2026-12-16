@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — interface, share-pure.js:
  * shared activity, visible to the owner: nothing transparent nor invisible, without

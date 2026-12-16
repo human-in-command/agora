@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, core-pure.js:
  * the network mechanics of `call()` on a weak network. Merging: an identical GET (same path)
@@ -264,7 +265,7 @@ export function createRaceTokens() {
 export function parisDateTime(iso) {
   if (!iso) return '—';
   const d = new Date(String(iso).replace(/(\.\d{3})\d+/, '$1'));
-  if (isNaN(d)) return '—';
+  if (isNaN(d.getTime())) return '—';
   return formatDateTime(d);
 }
 

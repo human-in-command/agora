@@ -19,6 +19,29 @@ declare global {
   // here for the same reason: tsconfig stays ES2022-only, no DOM lib in web/.
   function setTimeout(handler: () => void, timeout?: number): number;
 
+  // Browser monotonic clock used by core-pure.js read timings — same reason.
+  const performance: { now(): number };
+
+  // Browser fetch cancellation used by core-pure.js read timeouts — same reason.
+  class AbortController {
+    constructor();
+    signal: { aborted: boolean };
+    abort(): void;
+  }
+
+  // Browser timer clear used by core-pure.js after a timed read — same reason.
+  function clearTimeout(handle?: number | null): void;
+
+  // Byte codecs used by sketch-pure.js hashes — same reason.
+  class TextEncoder {
+    constructor();
+    encode(text: string): Uint8Array;
+  }
+  class TextDecoder {
+    constructor(label?: string);
+    decode(bytes: Uint8Array): string;
+  }
+
   // Minimal WHATWG URL surface used by paths-pure.js (`innerPath`) — declared here for
   // the same reason: tsconfig stays ES2022-only, no DOM lib in web/.
   class URL {

@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, tints-pure.js: the color of a session in a thread. It is
  * that of its REPOSITORY in the Network view (the same palette slot, `SLOT_COLORS`,
@@ -152,6 +153,11 @@ export function freeColor(hex) {
  * The base of a repository: its free color if set (it wins over the slot), else the color of
  * its slot; null without either. As chosen: contrast is held at rendering (`nuances`,
  * `sceneTint`).
+ */
+/**
+ * @param {{slot?: number|null, hex?: string|null}} [choice]
+ * @param {string[]} [palette]
+ * @returns {string|number|null}
  */
 export function repoBase({ slot, hex } = {}, palette = SLOT_COLORS) {
   return freeColor(hex) || (Number.isInteger(slot) ? slotBase(slot, palette) : null);
