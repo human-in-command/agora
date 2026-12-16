@@ -146,33 +146,24 @@ func overviewTeamIDs(payload map[string]any) []int64 {
 // `keepRepo`: a repository the caller already chose (prefilled from a project), kept under any
 // filter. A thread's own launch read (/ui/threads/{id}/launch) is never filtered. No-op
 // without a filter.
-func filterLaunchOffersByContext(offers []map[string]any, mode, keepRepo string) {
+func filterLaunchOffersByContext(offers []launchOfferJSON, mode, keepRepo string) {
 	if mode == "" || mode == domain.SpaceKeyAll {
 		return
 	}
-	keep := func(item any) bool {
-		m, ok := item.(map[string]any)
-		if !ok {
+	keep := func(repo launchRepoJSON) bool {
+		if keepRepo != "" && repo.Name == keepRepo {
 			return true
 		}
-		if name, _ := m["name"].(string); keepRepo != "" && name == keepRepo {
-			return true
-		}
-		return domain.SpaceSetVisible(spaceSetOf(m), mode)
+		return domain.SpaceSetVisible(domain.SpaceSet{Keys: repo.Spaces, AllSpaces: repo.AllSpaces}, mode)
 	}
-	for _, o := range offers {
-		for _, key := range []string{"repositories", "repository_details"} {
-			list, ok := o[key].([]any)
-			if !ok {
-				continue
+	for i := range offers {
+		kept := make([]launchRepoJSON, 0, len(offers[i].Repositories))
+		for _, repo := range offers[i].Repositories {
+			if keep(repo) {
+				kept = append(kept, repo)
 			}
-			kept := make([]any, 0, len(list))
-			for _, it := range list {
-				if keep(it) {
-					kept = append(kept, it)
-				}
-			}
-			o[key] = kept
 		}
+		offers[i].Repositories = kept
+		offers[i].RepositoryDetails = kept
 	}
 }

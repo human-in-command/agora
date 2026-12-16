@@ -11,6 +11,52 @@ import (
 	"agora/shared/apiv3"
 )
 
+type questionAnswerJSON struct {
+	RequestID int64                     `json:"request_id"`
+	ThreadID  int64                     `json:"thread_id"`
+	Message   questionAnswerMessageJSON `json:"message"`
+	Request   questionAnswerRequestJSON `json:"request"`
+}
+
+type questionAnswerMessageJSON struct {
+	ID        int64  `json:"id"`
+	ThreadID  int64  `json:"thread_id"`
+	Kind      string `json:"kind"`
+	Author    string `json:"author"`
+	Content   string `json:"content"`
+	ReplyTo   int64  `json:"reply_to"`
+	CreatedAt string `json:"created_at"`
+}
+
+type questionAnswerRequestJSON struct {
+	ID         int64  `json:"id"`
+	AnsweredAt string `json:"answered_at"`
+	Options    []int  `json:"options"`
+	Text       string `json:"text"`
+}
+
+type questionCloseJSON struct {
+	RequestID       int64                  `json:"request_id"`
+	ThreadID        int64                  `json:"thread_id"`
+	Withdrawal      questionWithdrawalJSON `json:"withdrawal"`
+	SystemMessageID int64                  `json:"system_message_id"`
+}
+
+type questionWithdrawalJSON struct {
+	Reason      string `json:"reason"`
+	WithdrawnAt string `json:"withdrawn_at"`
+	WithdrawnBy string `json:"withdrawn_by"`
+}
+
+type requestActionJSON struct {
+	OK           bool   `json:"ok"`
+	RequestID    int64  `json:"request_id"`
+	ThreadID     int64  `json:"thread_id"`
+	Taken        bool   `json:"taken"`
+	Announcement any    `json:"announcement"`
+	TakeID       *int64 `json:"take_id,omitempty"`
+}
+
 func (rt *Router) handleUIAnswerQuestion(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -48,28 +94,28 @@ func (rt *Router) handleUIAnswerQuestion(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	rt.publishUIEvent(r.Context(), "message.created", res.ThreadID, map[string]any{
-		"thread_id":  res.ThreadID,
-		"message_id": res.ReplyMessageID,
+	rt.publishUIEvent(r.Context(), "message.created", res.ThreadID, messageCreatedEventJSON{
+		ThreadID:  res.ThreadID,
+		MessageID: res.ReplyMessageID,
 	})
 	rt.wakeHibernatedThread(r.Context(), res.ThreadID)
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"request_id": res.RequestID,
-		"thread_id":  res.ThreadID,
-		"message": map[string]any{
-			"id":         res.ReplyMessageID,
-			"thread_id":  res.ThreadID,
-			"kind":       "message",
-			"author":     res.AuthorHandle,
-			"content":    res.Content,
-			"reply_to":   res.RequestID,
-			"created_at": res.AnsweredAt.Format(time.RFC3339Nano),
+	WriteJSON(w, http.StatusOK, questionAnswerJSON{
+		RequestID: res.RequestID,
+		ThreadID:  res.ThreadID,
+		Message: questionAnswerMessageJSON{
+			ID:        res.ReplyMessageID,
+			ThreadID:  res.ThreadID,
+			Kind:      "message",
+			Author:    res.AuthorHandle,
+			Content:   res.Content,
+			ReplyTo:   res.RequestID,
+			CreatedAt: res.AnsweredAt.Format(time.RFC3339Nano),
 		},
-		"request": map[string]any{
-			"id":          res.RequestID,
-			"answered_at": res.AnsweredAt.Format(time.RFC3339Nano),
-			"options":     res.Options,
-			"text":        res.AnswerText,
+		Request: questionAnswerRequestJSON{
+			ID:         res.RequestID,
+			AnsweredAt: res.AnsweredAt.Format(time.RFC3339Nano),
+			Options:    res.Options,
+			Text:       res.AnswerText,
 		},
 	})
 }
@@ -102,19 +148,19 @@ func (rt *Router) handleUICloseQuestion(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	rt.publishUIEvent(r.Context(), "message.created", res.ThreadID, map[string]any{
-		"thread_id":  res.ThreadID,
-		"message_id": res.SystemMessageID,
+	rt.publishUIEvent(r.Context(), "message.created", res.ThreadID, messageCreatedEventJSON{
+		ThreadID:  res.ThreadID,
+		MessageID: res.SystemMessageID,
 	})
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"request_id": res.RequestID,
-		"thread_id":  res.ThreadID,
-		"withdrawal": map[string]any{
-			"reason":       res.Reason,
-			"withdrawn_at": res.WithdrawnAt.Format(time.RFC3339Nano),
-			"withdrawn_by": res.WithdrawnBy,
+	WriteJSON(w, http.StatusOK, questionCloseJSON{
+		RequestID: res.RequestID,
+		ThreadID:  res.ThreadID,
+		Withdrawal: questionWithdrawalJSON{
+			Reason:      res.Reason,
+			WithdrawnAt: res.WithdrawnAt.Format(time.RFC3339Nano),
+			WithdrawnBy: res.WithdrawnBy,
 		},
-		"system_message_id": res.SystemMessageID,
+		SystemMessageID: res.SystemMessageID,
 	})
 }
 
@@ -151,15 +197,16 @@ func (rt *Router) handleUIRequestAction(w http.ResponseWriter, r *http.Request) 
 	}
 
 	ann := rt.buildAnnouncementMap(r.Context(), actor, []int64{reqID})[reqID]
-	payload := map[string]any{
-		"ok":           true,
-		"request_id":   res.RequestID,
-		"thread_id":    res.ThreadID,
-		"taken":        res.Taken,
-		"announcement": ann,
+	payload := requestActionJSON{
+		OK:           true,
+		RequestID:    res.RequestID,
+		ThreadID:     res.ThreadID,
+		Taken:        res.Taken,
+		Announcement: ann,
 	}
 	if res.Taken {
-		payload["take_id"] = res.TakeID
+		takeID := res.TakeID
+		payload.TakeID = &takeID
 	}
 	WriteJSON(w, http.StatusOK, payload)
 }
