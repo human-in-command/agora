@@ -139,7 +139,7 @@ func (rt *Router) loadThreadActivityPermissionWaits(ctx context.Context, ownerUs
 // precise first: an open permission request, otherwise the wait card (seen or
 // not), otherwise the wait read from raw activity. Oldest wait first.
 func mergeThreadPermissionWaits(requests, waitCards, activity []any, inThread map[int64]struct{}) []any {
-	out := make([]any, 0, len(requests)+len(waitCards)+len(activity))
+	out := make([]any, 0, len(requests))
 	taken := map[int64]struct{}{}
 	add := func(list []any, filter bool) {
 		for _, c := range list {
