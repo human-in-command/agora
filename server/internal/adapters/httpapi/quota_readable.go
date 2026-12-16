@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"sort"
 	"strings"
 	"time"
@@ -88,8 +89,30 @@ func normalizeAccountMachineState(raw string) string {
 	}
 }
 
-func buildQuotaReadableJSON(caps map[string]any, latestMeasured *time.Time, now time.Time) uiQuotaReadable {
-	qr := domain.EvaluateQuotaReadable(caps, latestMeasured, now)
+// rawMapToAnyMap decodes a raw declaration object into the decoded form the
+// domain quota readers consume. A nil or non-object input yields a nil map,
+// exactly as decoding it directly would.
+func rawMapToAnyMap(m map[string]json.RawMessage) (out map[string]any) {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return nil
+	}
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
+// anyToRawMap round-trips a decoded value into a raw-message object map for
+// the raw quota readers. A marshal error or a non-object value yields nil.
+func anyToRawMap(v any) map[string]json.RawMessage {
+	var out map[string]json.RawMessage
+	if b, err := json.Marshal(v); err == nil {
+		_ = json.Unmarshal(b, &out)
+	}
+	return out
+}
+
+func buildQuotaReadableJSON(caps map[string]json.RawMessage, latestMeasured *time.Time, now time.Time) uiQuotaReadable {
+	qr := domain.EvaluateQuotaReadable(rawMapToAnyMap(caps), latestMeasured, now)
 	out := uiQuotaReadable{State: qr.State}
 	if qr.Code != "" {
 		v := string(qr.Code)

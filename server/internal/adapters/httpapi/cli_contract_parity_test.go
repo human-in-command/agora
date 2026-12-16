@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -173,19 +174,27 @@ func TestCLIContractCapabilitiesMetricsAgeAndMachinesModels(t *testing.T) {
 		t.Fatalf("age_s=%v, want 12", view["age_s"])
 	}
 
-	decl := map[string]any{
+	declAny := map[string]any{
 		"modeles": []any{
 			map[string]any{"id": "claude-sonnet-4-6", "defaut": true, "fenetre": 200000},
 			map[string]any{"id": "claude-opus-4-6", "defaut": false, "fenetre": 1000000},
 		},
 	}
-	descs := normalizeInstallationDeclarationModels(decl, "claude-code")
-	models, ok := decl["models"].([]any)
-	if !ok || len(models) != 2 {
-		t.Fatalf("expected 2 normalized models, got %v", decl["models"])
+	declBytes, err := json.Marshal(declAny)
+	if err != nil {
+		t.Fatal(err)
 	}
-	firstModel := models[0].(map[string]any)
-	if firstModel["default"] != true || firstModel["window"] != 200000 {
+	var decl map[string]json.RawMessage
+	if err := json.Unmarshal(declBytes, &decl); err != nil {
+		t.Fatal(err)
+	}
+	descs := normalizeInstallationDeclarationModels(decl, "claude-code")
+	var models []map[string]any
+	if err := json.Unmarshal(decl["models"], &models); err != nil || len(models) != 2 {
+		t.Fatalf("expected 2 normalized models, got %v", string(decl["models"]))
+	}
+	firstModel := models[0]
+	if firstModel["default"] != true || firstModel["window"] != float64(200000) {
 		t.Fatalf("unexpected normalized first model: %v", firstModel)
 	}
 	if _, exists := descs["claude-sonnet-4-6"]; !exists {

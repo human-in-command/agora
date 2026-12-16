@@ -118,25 +118,33 @@ func TestCollectInstallationDeclPreservesMetadataAndKinds(t *testing.T) {
 		},
 	}
 
-	lvl, out := collectInstallationDecl("claude-code", "confirmed", decl, map[string]*overviewRepoAccum{})
+	declBytes, err := json.Marshal(decl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declRaw map[string]json.RawMessage
+	if err := json.Unmarshal(declBytes, &declRaw); err != nil {
+		t.Fatal(err)
+	}
+	lvl, out := collectInstallationDecl("claude-code", "confirmed", declRaw, map[string]*overviewRepoAccum{})
 	if lvl != 2 {
 		t.Fatalf("lvl = %d, want 2", lvl)
 	}
-	term := out["agora/session.terminate"].(map[string]any)
-	if term["kind"] != "yes" || term["via"] != "claude stop" || term["reliability"] != "observed" || term["precision"] != "verified" || term["modes"] == nil {
+	term := out["agora/session.terminate"]
+	if term.Kind != "yes" || term.Via == nil || *term.Via != "claude stop" || term.Reliability == nil || *term.Reliability != "observed" || term.Precision == nil || *term.Precision != "verified" || term.Modes == nil {
 		t.Fatalf("unexpected terminate entry: %#v", term)
 	}
-	ctxEntry := out["agora/session.context.read"].(map[string]any)
-	if ctxEntry["kind"] != "yes" || ctxEntry["level"] != "session" {
+	ctxEntry := out["agora/session.context.read"]
+	if ctxEntry.Kind != "yes" || ctxEntry.Level != "session" {
 		t.Fatalf("unexpected context entry: %#v", ctxEntry)
 	}
-	if out["agora/host.sessions.list"].(map[string]any)["kind"] != "unavailable" {
+	if out["agora/host.sessions.list"].Kind != "unavailable" {
 		t.Errorf("sessions.list kind = %v, want unavailable", out["agora/host.sessions.list"])
 	}
-	if out["agora/session.permission.answer"].(map[string]any)["kind"] != "not_applicable" {
+	if out["agora/session.permission.answer"].Kind != "not_applicable" {
 		t.Errorf("permission.answer kind = %v, want not_applicable", out["agora/session.permission.answer"])
 	}
-	if out["agora/session.compact.trigger"].(map[string]any)["kind"] != "unsupported" {
+	if out["agora/session.compact.trigger"].Kind != "unsupported" {
 		t.Errorf("compact.trigger kind = %v, want unsupported", out["agora/session.compact.trigger"])
 	}
 }

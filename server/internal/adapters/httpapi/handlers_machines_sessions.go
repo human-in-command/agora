@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -16,8 +17,8 @@ func (rt *Router) buildMachineOpenSessionsJSON(
 	sessions []ports.OverviewMachineSessionRow,
 	instRes machineInstallationsResult,
 	accountCaps map[int64][]byte,
-) []map[string]any {
-	sOut := make([]map[string]any, 0, len(sessions))
+) []machineSessionItemJSON {
+	sOut := make([]machineSessionItemJSON, 0, len(sessions))
 	if len(sessions) == 0 && rt.deps.Orchestration == nil {
 		return sOut
 	}
@@ -48,18 +49,18 @@ func buildMachineOpenSessionItem(
 	presPtr *ports.SessionPresence,
 	instRes machineInstallationsResult,
 	accountCaps map[int64][]byte,
-) map[string]any {
+) machineSessionItemJSON {
 	liveState := deriveSessionLiveState(now, nil, sr.Deliverer, sr.HeartbeatAt, presPtr)
 	var inTurn *bool
-	var presVal, presNote any
+	var presVal, presNote *string
 	var presAt *time.Time
 	if presPtr != nil {
 		inTurn = presPtr.InTurn
 		if presPtr.Presence != "" {
-			presVal = presPtr.Presence
+			presVal = &presPtr.Presence
 		}
 		if presPtr.PresenceNote != "" {
-			presNote = presPtr.PresenceNote
+			presNote = &presPtr.PresenceNote
 		}
 		presAt = presPtr.PresenceAt
 	}
@@ -84,27 +85,24 @@ func buildMachineOpenSessionItem(
 		HasAccount:       hasAccount,
 		Deliverer:        sr.Deliverer,
 	})
+	var capsAny any = caps
 	if declObj != nil {
 		// Its connector did speak: what is left unsaid is not its absence.
-		for _, v := range caps {
-			if c, ok := v.(map[string]any); ok && c["reason"] == "not declared: no active connector" {
-				c["reason"] = "not declared"
-			}
-		}
+		capsAny = rewriteCapabilityReasonNotDeclared(caps)
 	}
-	return map[string]any{
-		"session_id":         sr.SessionID,
-		"code":               sr.Code,
-		"handle":             sr.Handle,
-		"agent_type":         sr.AgentType,
-		"wake_mode":          sr.WakeMode,
-		"wakeup":             map[string]any{"mode": sr.WakeMode, "source": "declaration", "yes": hasDeliverer, "reason": wakeupReason},
-		"waiting":            nil,
-		"vocabulary_version": 2,
-		"declaration":        declObj,
-		"source":             sourceVal,
-		"capabilities":       caps,
-		"metrics": buildSessionMetricsView(now, SessionMetricsInput{
+	return machineSessionItemJSON{
+		SessionID:         sr.SessionID,
+		Code:              sr.Code,
+		Handle:            sr.Handle,
+		AgentType:         sr.AgentType,
+		WakeMode:          sr.WakeMode,
+		Wakeup:            machineWakeupJSON{Mode: sr.WakeMode, Source: "declaration", Yes: hasDeliverer, Reason: wakeupReason},
+		Waiting:           nil,
+		VocabularyVersion: 2,
+		Declaration:       declObj,
+		Source:            sourceVal,
+		Capabilities:      capsAny,
+		Metrics: buildSessionMetricsView(now, SessionMetricsInput{
 			Model:          sr.Model,
 			AgentType:      sr.AgentType,
 			ContextUsed:    sr.ContextUsed,
@@ -118,134 +116,130 @@ func buildMachineOpenSessionItem(
 			LastSeenAt:     &sr.LastSeenAt,
 			DeclaredModels: lookupDeclaredModelsForSession(instRes.instModels, mr.ID, sr.AgentType),
 		}),
-		"role":            nullableString(sr.Role),
-		"repo":            sr.Repo,
-		"adapter":         sr.Adapter,
-		"color_slot":      slotIdx,
-		"color_hex":       nil,
-		"name":            sr.AgentName,
-		"machine":         mr.Name,
-		"state":           liveState,
-		"presence":        presVal,
-		"presence_note":   presNote,
-		"presence_at":     nullableTime(presAt),
-		"started_at":      sr.StartedAt.UTC().Format(time.RFC3339Nano),
-		"last_seen_at":    sr.LastSeenAt.UTC().Format(time.RFC3339Nano),
-		"tool_account_id": sr.ToolAccountID,
-		"provider":        nullableString(sr.AccountProvider),
-		"account_label":   nullableString(sr.AccountLabel),
-		"model":           sr.Model,
-		"shell":           sr.Shell,
+		Role:          nullableString(sr.Role),
+		Repo:          sr.Repo,
+		Adapter:       sr.Adapter,
+		ColorSlot:     slotIdx,
+		ColorHex:      nil,
+		Name:          sr.AgentName,
+		Machine:       mr.Name,
+		State:         liveState,
+		Presence:      presVal,
+		PresenceNote:  presNote,
+		PresenceAt:    nullableTime(presAt),
+		StartedAt:     sr.StartedAt.UTC().Format(time.RFC3339Nano),
+		LastSeenAt:    sr.LastSeenAt.UTC().Format(time.RFC3339Nano),
+		ToolAccountID: sr.ToolAccountID,
+		Provider:      nullableString(sr.AccountProvider),
+		AccountLabel:  nullableString(sr.AccountLabel),
+		Model:         sr.Model,
+		Shell:         sr.Shell,
 	}
 }
 
-func buildMachineCapabilitiesJSON(machDecl map[string]any) any {
-	var capsObj any = map[string]any{
-		"agora/host.fs.browse": map[string]any{
-			"state":  "no",
-			"kind":   string(apiv3.CapabilityUnavailable),
-			"reason": "no connector on this host",
-			"level":  "machine",
+func buildMachineCapabilitiesJSON(machDecl map[string]json.RawMessage) any {
+	defaultCaps := map[string]capabilityEntryJSON{
+		"agora/host.fs.browse": {
+			State:  "no",
+			Kind:   string(apiv3.CapabilityUnavailable),
+			Reason: json.RawMessage(`"no connector on this host"`),
+			Level:  "machine",
 		},
 	}
 	if machDecl == nil {
-		return capsObj
+		return defaultCaps
 	}
-	mCaps := make(map[string]any)
-	pres, _ := machDecl["presentes"].(map[string]any)
-	if pres == nil {
-		pres, _ = machDecl["present"].(map[string]any)
-	}
-	abs, _ := machDecl["absentes"].(map[string]any)
-	if abs == nil {
-		abs, _ = machDecl["missing"].(map[string]any)
-	}
-	missingKinds, _ := machDecl["missing_kinds"].(map[string]any)
-	missingCodes, _ := machDecl["missing_codes"].(map[string]any)
+	pres := rawSubMap(machDecl, "presentes", "present")
+	abs := rawSubMap(machDecl, "absentes", "missing")
+	missingKinds := rawSubMap(machDecl, "missing_kinds")
+	missingCodes := rawSubMap(machDecl, "missing_codes")
+	mCaps := make(map[string]capabilityEntryJSON)
 	for cid, rawVal := range pres {
-		entry := buildPresentCapabilityEntry(cid, rawVal)
-		entry["level"] = "machine"
+		entry := buildPresentCapabilityEntryFromRaw(cid, rawVal)
+		entry.Level = "machine"
 		mCaps[cid] = entry
 	}
-	for cid, why := range abs {
+	for cid, whyRaw := range abs {
 		if _, exists := mCaps[cid]; !exists {
-			reason, _ := why.(string)
-			kind := resolveMissingCapabilityKind(cid, reason, missingKinds, missingCodes)
-			mCaps[cid] = map[string]any{
-				"state":  "no",
-				"kind":   string(kind),
-				"reason": why,
-				"level":  "machine",
-			}
+			var reason string
+			_ = json.Unmarshal(whyRaw, &reason)
+			kind := resolveMissingCapabilityKindFromRaw(cid, reason, missingKinds, missingCodes)
+			mCaps[cid] = missingCapabilityEntry(string(kind), whyRaw, "machine")
 		}
 	}
 	if len(mCaps) > 0 {
 		return mCaps
 	}
-	return capsObj
+	return defaultCaps
 }
 
 func (rt *Router) applyMachineSessionsSpaceFilter(
 	ctx context.Context,
 	userID int64,
 	contextMode string,
-	machinesOut []map[string]any,
+	machinesOut []machineOverviewJSON,
 	allSessIDs []int64,
 ) {
 	if allSessIDs == nil {
 		allSessIDs = make([]int64, 0)
 	}
 	sessSpaces := rt.loadSessionSpaces(ctx, userID, allSessIDs)
-	for _, m := range machinesOut {
-		if sList, ok := m["sessions"].([]map[string]any); ok {
-			for _, s := range sList {
-				sid, _ := s["session_id"].(int64)
-				setItemSpaces(s, sessSpaces[sid])
-			}
-			// Space filter: sessions outside the selected space are absent.
-			m["sessions"] = keepContextItems(sList, contextMode)
+	for i := range machinesOut {
+		for j := range machinesOut[i].Sessions {
+			sid := machinesOut[i].Sessions[j].SessionID
+			setSessionItemSpaces(&machinesOut[i].Sessions[j], sessSpaces[sid])
 		}
+		// Space filter: sessions outside the selected space are absent.
+		machinesOut[i].Sessions = keepContextSessions(machinesOut[i].Sessions, contextMode)
 	}
 }
 
 func buildInventoryToolsJSON(
 	machineID int64,
-	invRaw map[string]any,
+	invRaw map[string]json.RawMessage,
 	instRes machineInstallationsResult,
 	idx *machinesOverviewIndexes,
-) ([]map[string]any, int) {
-	invTools := make([]map[string]any, 0)
-	rawTools, okTools := invRaw["tools"].([]any)
+) ([]inventoryToolJSON, int) {
+	invTools := make([]inventoryToolJSON, 0)
+	rawTools, okTools := rawMessageList(invRaw, "tools")
 	if !okTools {
-		rawTools, okTools = invRaw["outils"].([]any)
+		rawTools, okTools = rawMessageList(invRaw, "outils")
 	}
 	if !okTools {
 		return invTools, 0
 	}
 	confirmCount := 0
 	for _, item := range rawTools {
-		tm, ok := item.(map[string]any)
-		if !ok {
+		var tm map[string]json.RawMessage
+		if json.Unmarshal(item, &tm) != nil || tm == nil {
 			continue
 		}
-		tName := stringFromAnyMap(tm, "tool", "outil")
+		tName := stringFromRawMap(tm, "tool", "outil")
 		st := idx.chosenState(machineID, "tool", tName)
-		installed, okInst := tm["installed"].(bool)
-		if !okInst {
-			installed, _ = tm["installe"].(bool)
+		var installed bool
+		installedSet := false
+		if rawInst, ok := tm["installed"]; ok && string(rawInst) != "null" {
+			if json.Unmarshal(rawInst, &installed) == nil {
+				installedSet = true
+			}
+		}
+		if !installedSet {
+			if rawInst, ok := tm["installe"]; ok {
+				_ = json.Unmarshal(rawInst, &installed)
+			}
 		}
 		if st == "detected" && installed && !instRes.absentTools[tName] {
 			confirmCount++
 		}
-		invTools = append(invTools, map[string]any{
-			"tool":           tName,
-			"state":          st,
-			"installed":      installed,
-			"version":        tm["version"],
-			"source_version": tm["source_version"],
-			"family":         toolFamilyName(tName),
-			"level":          instRes.instLevelByTool[tName],
-			"deprecated":     false,
+		invTools = append(invTools, inventoryToolJSON{
+			Tool:          tName,
+			State:         st,
+			Installed:     installed,
+			Version:       tm["version"],
+			SourceVersion: tm["source_version"],
+			Family:        toolFamilyName(tName),
+			Level:         instRes.instLevelByTool[tName],
+			Deprecated:    false,
 		})
 	}
 	return invTools, confirmCount
@@ -253,64 +247,64 @@ func buildInventoryToolsJSON(
 
 func buildInventoryRootsJSON(
 	machineID int64,
-	invRaw map[string]any,
+	invRaw map[string]json.RawMessage,
 	idx *machinesOverviewIndexes,
-) ([]map[string]any, int) {
-	invRoots := make([]map[string]any, 0)
-	rawRoots, okRoots := invRaw["roots"].([]any)
+) ([]inventoryRootJSON, int) {
+	invRoots := make([]inventoryRootJSON, 0)
+	rawRoots, okRoots := rawMessageList(invRaw, "roots")
 	if !okRoots {
-		rawRoots, okRoots = invRaw["racines"].([]any)
+		rawRoots, okRoots = rawMessageList(invRaw, "racines")
 	}
 	if !okRoots {
 		return invRoots, 0
 	}
 	confirmCount := 0
 	for _, item := range rawRoots {
-		rm, ok := item.(map[string]any)
-		if !ok {
+		var rm map[string]json.RawMessage
+		if json.Unmarshal(item, &rm) != nil || rm == nil {
 			continue
 		}
-		rPath := stringFromAnyMap(rm, "path", "chemin")
+		rPath := stringFromRawMap(rm, "path", "chemin")
 		st := idx.chosenState(machineID, "root", rPath)
 		if st == "detected" {
 			confirmCount++
 		}
-		invRoots = append(invRoots, map[string]any{
-			"path":      rPath,
-			"state":     st,
-			"trust_new": idx.chosenState(machineID, "trusted_root", rPath) == "confirmed",
+		invRoots = append(invRoots, inventoryRootJSON{
+			Path:     rPath,
+			State:    st,
+			TrustNew: idx.chosenState(machineID, "trusted_root", rPath) == "confirmed",
 		})
 	}
 	return invRoots, confirmCount
 }
 
-func buildInventoryAccountsJSON(invRaw map[string]any) []map[string]any {
-	invAccounts := make([]map[string]any, 0)
-	rawAccs, okAccs := invRaw["accounts"].([]any)
+func buildInventoryAccountsJSON(invRaw map[string]json.RawMessage) []inventoryAccountJSON {
+	invAccounts := make([]inventoryAccountJSON, 0)
+	rawAccs, okAccs := rawMessageList(invRaw, "accounts")
 	if !okAccs {
-		rawAccs, okAccs = invRaw["comptes"].([]any)
+		rawAccs, okAccs = rawMessageList(invRaw, "comptes")
 	}
 	if !okAccs {
 		return invAccounts
 	}
 	for _, item := range rawAccs {
-		am, ok := item.(map[string]any)
-		if !ok {
+		var am map[string]json.RawMessage
+		if json.Unmarshal(item, &am) != nil || am == nil {
 			continue
 		}
-		lbl := am["label"]
-		if lbl == nil {
+		lbl, hasLbl := am["label"]
+		if !hasLbl || string(lbl) == "null" {
 			lbl = am["libelle"]
 		}
-		stabID := am["stable_identifier"]
-		if stabID == nil {
+		stabID, hasStab := am["stable_identifier"]
+		if !hasStab || string(stabID) == "null" {
 			stabID = am["identifiant_stable"]
 		}
-		invAccounts = append(invAccounts, map[string]any{
-			"provider":          stringFromAnyMap(am, "provider", "fournisseur"),
-			"label":             lbl,
-			"state":             normalizeInventoryState(stringFromAnyMap(am, "state", "etat")),
-			"stable_identifier": stabID,
+		invAccounts = append(invAccounts, inventoryAccountJSON{
+			Provider:         stringFromRawMap(am, "provider", "fournisseur"),
+			Label:            lbl,
+			State:            normalizeInventoryState(stringFromRawMap(am, "state", "etat")),
+			StableIdentifier: stabID,
 		})
 	}
 	return invAccounts

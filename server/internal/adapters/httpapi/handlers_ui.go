@@ -1244,7 +1244,7 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 		}
 		entry.Quotas = wins
 		entry.Windows = wins
-		entry.QuotaReadable = buildQuotaReadableJSON(accCaps[id], latestMeasured, now)
+		entry.QuotaReadable = buildQuotaReadableJSON(anyToRawMap(accCaps[id]), latestMeasured, now)
 		marks := accountMarksMap[id]
 		entry.ZDR = marks.ZDR.Wire()
 		entry.Supervised = marks.Supervised
