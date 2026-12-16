@@ -121,9 +121,9 @@ func TestCreditSwitchAllowed(t *testing.T) {
 		"not launched by Odea": {CreditSwitchHistory{}, false},
 		"excluded":             {CreditSwitchHistory{LaunchedByAgora: true, Excluded: true}, false},
 		"already relayed":      {CreditSwitchHistory{LaunchedByAgora: true, AlreadyRelayed: true}, false},
-		"abandoned twice":      {CreditSwitchHistory{LaunchedByAgora: true, AbandonedCount: 2, LastAbandonedAt: &old}, false},
-		"abandoned just now":   {CreditSwitchHistory{LaunchedByAgora: true, AbandonedCount: 1, LastAbandonedAt: &recent}, false},
-		"abandoned long ago":   {CreditSwitchHistory{LaunchedByAgora: true, AbandonedCount: 1, LastAbandonedAt: &old}, true},
+		"breaker tripped":      {CreditSwitchHistory{LaunchedByAgora: true, Excluded: true, LastAbandonedAt: &old}, false},
+		"abandoned just now":   {CreditSwitchHistory{LaunchedByAgora: true, LastAbandonedAt: &recent}, false},
+		"abandoned long ago":   {CreditSwitchHistory{LaunchedByAgora: true, LastAbandonedAt: &old}, true},
 	} {
 		if got := CreditSwitchAllowed(tc.h, now); got != tc.want {
 			t.Errorf("%s: allowed = %v, want %v", name, got, tc.want)

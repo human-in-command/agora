@@ -269,12 +269,11 @@ func TestCreditFailoverRule(t *testing.T) {
 		{"lineage already switched", func(sc scenario) { sess(sc).CreditSwitchedLineage = true }, "", 2},
 		{"already relayed", func(sc scenario) { sess(sc).AlreadyRelayed = true }, "", 2},
 		{"pending terminate", func(sc scenario) { sess(sc).HasPendingTerminate = true }, "", 0},
-		{"repeated abandons", func(sc scenario) {
-			sess(sc).AbandonedAutoCount, sess(sc).LastAbandonedAt = 2, &longAgo
+		{"breaker tripped by repeated abandons", func(sc scenario) {
+			sess(sc).AutoSuccessorExcluded, sess(sc).LastAbandonedAt = true, &longAgo
 		}, "", 2},
-		{"recent abandon", func(sc scenario) {
-			sess(sc).AbandonedAutoCount, sess(sc).LastAbandonedAt = 1, &recent
-		}, "", 2},
+		{"re-enabled after old abandons", func(sc scenario) { sess(sc).LastAbandonedAt = &longAgo }, "gemini", 0},
+		{"recent abandon", func(sc scenario) { sess(sc).LastAbandonedAt = &recent }, "", 2},
 		{"another switch just now", func(sc scenario) { sess(sc).LastGlobalAutoAt = &justNow }, "", 0},
 		{"target above the limit", func(sc scenario) { setUtil(sc, 1, 71) }, "", 2},
 		{"target measure too old", func(sc scenario) { sc.repo.quotas[1][1].MeasuredAt = old }, "", 2},
@@ -711,7 +710,7 @@ func TestRepeatedLaunchFailuresSwitchSessions(t *testing.T) {
 		{"setting off stays put without alert", func(r *failoverStubWorkerRepo) { r.autoSwitch[1] = false }, false},
 		{"breaker tripped after two abandons", func(r *failoverStubWorkerRepo) {
 			old := now.Add(-2 * time.Hour)
-			r.creditSess[1][0].AbandonedAutoCount = domain.AutoHandoffMaxAbandons
+			r.creditSess[1][0].AutoSuccessorExcluded = true
 			r.creditSess[1][0].LastAbandonedAt = &old
 		}, false},
 		{"target provider also failing launches is skipped", func(r *failoverStubWorkerRepo) {

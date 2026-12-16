@@ -104,7 +104,6 @@ type WorkerCreditSession struct {
 	// switched on exhausted credit.
 	CreditSwitchedLineage bool
 	HasPendingTerminate   bool
-	AbandonedAutoCount    int
 	LastAbandonedAt       *time.Time
 	LastGlobalAutoAt      *time.Time
 	HasHumanThread        bool

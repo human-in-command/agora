@@ -150,13 +150,17 @@ func AdvanceAccountBackoff(prev *AccountBackoff, reason string, now time.Time, m
 
 // IsFreeFailureTriggeringBackoff reports whether a spawn or turn failure message
 // on a free-tier provider reflects quota exhaustion, rate limiting, or upstream
-// unavailability that warrants placing the account in a retry_at cooldown. A
+// unavailability (a withdrawn model included) that warrants placing the account
+// in a retry_at cooldown. A
 // gateway refusing for too many concurrent requests (Requesty at a zero
 // balance) is such a wait, not a failure.
 func IsFreeFailureTriggeringBackoff(errText string) bool {
 	s := strings.ToLower(strings.TrimSpace(errText))
 	if s == "" {
 		return false
+	}
+	if strings.Contains(s, "model") && strings.Contains(s, "does not exist") {
+		return true
 	}
 	for _, needle := range []string{
 		"429",

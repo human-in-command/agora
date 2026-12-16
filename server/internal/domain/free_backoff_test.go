@@ -83,12 +83,13 @@ func TestIsFreeFailureTriggeringBackoff(t *testing.T) {
 		"usage limit reached for grok",
 		"model overloaded, please retry",
 		"Requesty: limit of concurrent requests reached, please retry",
+		"opencode: Not Found: The requested model does not exist (HTTP 404)",
 	} {
 		if !IsFreeFailureTriggeringBackoff(msg) {
 			t.Fatalf("expected %q to trigger free backoff", msg)
 		}
 	}
-	for _, msg := range []string{"", "binary not found in PATH", "permission denied on workspace"} {
+	for _, msg := range []string{"", "binary not found in PATH", "permission denied on workspace", "folder does not exist"} {
 		if IsFreeFailureTriggeringBackoff(msg) {
 			t.Fatalf("expected %q NOT to trigger free backoff", msg)
 		}

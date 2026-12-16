@@ -85,7 +85,6 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			LaunchedByAgora: c.sess.LaunchedByAgora,
 			Excluded:        c.sess.AutoSuccessorExcluded,
 			AlreadyRelayed:  c.sess.AlreadyRelayed,
-			AbandonedCount:  c.sess.AbandonedAutoCount,
 			LastAbandonedAt: c.sess.LastAbandonedAt,
 		}
 		targetInst, target := s.selectCreditFailoverTarget(ctx, c, inputs, arbiterCtx, switchHistory, now)
