@@ -2,7 +2,6 @@ package domain
 
 import (
 	"math"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -118,11 +117,6 @@ func AgentMatchesRepository(agentRepo string, sessionCWDs []string, displayName 
 	}
 	return targetSlug != "" && NormalizeRepoSlug(agentRepo) == targetSlug
 }
-
-var (
-	searchTokenRe      = regexp.MustCompile(`[a-z0-9][a-z0-9._-]*`)
-	urbanisationHintRe = regexp.MustCompile(`(?i)(?:\bport\b|^\d{2,5}$|\.(?:service|timer|socket|org|com|net|lan|local)\b)`)
-)
 
 func foldSearchText(text string) string {
 	var b strings.Builder

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"regexp"
 	"time"
 )
 
@@ -397,3 +398,31 @@ type ForgeAlias struct {
 	AliasHost     string
 	CanonicalHost string
 }
+
+// Regular expressions of the project domain (key, preflight and search scans).
+
+var scpRemoteRe = regexp.MustCompile(`^(?:[^@/\s]+@)?([A-Za-z0-9._-]+):([^/].*)$`)
+
+var slugSepRe = regexp.MustCompile(`[\s_]+`)
+
+var (
+	agentHandleRe = regexp.MustCompile(`[a-z][a-z0-9._-]{1,62}@[a-z0-9][a-z0-9._-]{1,62}`)
+
+	ipv4Re = regexp.MustCompile(`\d{1,3}(?:\.\d{1,3}){3}`)
+
+	localhostRe = regexp.MustCompile(`(?i)\blocalhost\b`)
+	wordPortRe  = regexp.MustCompile(`(?i)\b(ports?\s+\d{2,5}(?:\s*[-–]\s*\d{2,5})?)\b`)
+
+	colonPortRe = regexp.MustCompile(`:([1-9]\d{1,4})\b`)
+
+	tildePathRe   = regexp.MustCompile(`~/[^\s,;)'"]+`)
+	absUnixPathRe = regexp.MustCompile(`/(?:home|etc|var|opt|mnt|srv|usr|tmp|root|Users)(?:/[^\s,;)'"]*)?`)
+	winPathRe     = regexp.MustCompile(`[A-Za-z]:\\[^\s,;)'"]+`)
+	urlRe         = regexp.MustCompile(`(?i)\bhttps?://[^\s)>,;'"]+`)
+	domainRe      = regexp.MustCompile(`(?i)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.(?:org|com|net|io|fr|dev|app|local|lan|internal|cloud|ai|co|eu|uk|de|ch|ca|gg|xyz|tech|info|me|biz)`)
+)
+
+var (
+	searchTokenRe      = regexp.MustCompile(`[a-z0-9][a-z0-9._-]*`)
+	urbanisationHintRe = regexp.MustCompile(`(?i)(?:\bport\b|^\d{2,5}$|\.(?:service|timer|socket|org|com|net|lan|local)\b)`)
+)

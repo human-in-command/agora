@@ -2,7 +2,6 @@ package domain
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,23 +110,6 @@ func BuildPreflightOptions(
 }
 
 // -- Pre-flight anti-leak check ----------------------------------------------
-
-var (
-	agentHandleRe = regexp.MustCompile(`[a-z][a-z0-9._-]{1,62}@[a-z0-9][a-z0-9._-]{1,62}`)
-
-	ipv4Re = regexp.MustCompile(`\d{1,3}(?:\.\d{1,3}){3}`)
-
-	localhostRe = regexp.MustCompile(`(?i)\blocalhost\b`)
-	wordPortRe  = regexp.MustCompile(`(?i)\b(ports?\s+\d{2,5}(?:\s*[-–]\s*\d{2,5})?)\b`)
-
-	colonPortRe = regexp.MustCompile(`:([1-9]\d{1,4})\b`)
-
-	tildePathRe   = regexp.MustCompile(`~/[^\s,;)'"]+`)
-	absUnixPathRe = regexp.MustCompile(`/(?:home|etc|var|opt|mnt|srv|usr|tmp|root|Users)(?:/[^\s,;)'"]*)?`)
-	winPathRe     = regexp.MustCompile(`[A-Za-z]:\\[^\s,;)'"]+`)
-	urlRe         = regexp.MustCompile(`(?i)\bhttps?://[^\s)>,;'"]+`)
-	domainRe      = regexp.MustCompile(`(?i)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.(?:org|com|net|io|fr|dev|app|local|lan|internal|cloud|ai|co|eu|uk|de|ch|ca|gg|xyz|tech|info|me|biz)`)
-)
 
 func isASCIIWord(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'

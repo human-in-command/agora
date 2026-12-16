@@ -3,7 +3,6 @@ package domain
 import (
 	"fmt"
 	"net/url"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -14,8 +13,6 @@ import (
 // Canonical keys, forge hosts, slugs and display names of project repositories.
 
 // -- Key & remote normalization ----------------------------------------------
-
-var scpRemoteRe = regexp.MustCompile(`^(?:[^@/\s]+@)?([A-Za-z0-9._-]+):([^/].*)$`)
 
 // NormalizeForgeHost strips scheme, userinfo, port, and path from a forge host.
 func NormalizeForgeHost(raw string) string {
@@ -126,8 +123,6 @@ func FallbackRepoKey(machine, path string) string {
 	}
 	return fmt.Sprintf("local:%s:%s", m, p)
 }
-
-var slugSepRe = regexp.MustCompile(`[\s_]+`)
 
 // NormalizeRepoSlug folds a repository name or path basename to a lowercase hyphenated slug.
 func NormalizeRepoSlug(text string) string {
