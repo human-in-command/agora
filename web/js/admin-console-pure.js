@@ -10,11 +10,68 @@
  * i18n-pure.js): unit tests in tests/front/admin-console.test.mjs.
  */
 
+// @ts-check
+
 import { currentAppLanguage } from './i18n-pure.js';
+
+/**
+ * Type contracts for the admin console.
+ */
+/**
+ * @typedef {object} AdmStorage
+ * @property {((k: string) => (string|null))} getItem
+ * @property {((k: string, v: string) => void)} setItem
+ * @property {((k: string) => void)} removeItem
+ *
+ * @typedef {object} AdminSession
+ * @property {boolean} [platform_admin]
+ *
+ * @typedef {object} AdminViewState
+ * @property {boolean} platformAdmin
+ * @property {string} mode
+ * @property {boolean} adminTab
+ * @property {boolean} reentry
+ * @property {boolean} consoleAllowed
+ *
+ * @typedef {object} HealthCard
+ * @property {string} key
+ * @property {string} label
+ * @property {string} value
+ * @property {string} tone
+ *
+ * @typedef {object} SystemOverview
+ * @property {string} [version]
+ * @property {string} [commit]
+ * @property {boolean} [db_ok]
+ * @property {number} [active_sessions]
+ * @property {number} [active_machines]
+ * @property {number} [pending_enrollments]
+ *
+ * @typedef {object} AdminUser
+ * @property {number} id
+ * @property {string} [login]
+ * @property {string} [display_name]
+ * @property {number} [machine_count]
+ * @property {number} [session_count]
+ *
+ * @typedef {object} AdminMachine
+ * @property {string} [name]
+ * @property {string} [owner_login]
+ * @property {string} [owner_name]
+ * @property {boolean} [online]
+ * @property {boolean} [retired]
+ *
+ * @typedef {object} SanitizedOverview
+ * @property {Record<string, unknown>} system
+ * @property {Array<Record<string, unknown>>} users
+ * @property {Array<Record<string, unknown>>} organizations
+ * @property {Array<Record<string, unknown>>} machines
+ */
 
 // -- labels ---------------------------------------------------------------------------------
 
 // The console keeps its own EN/FR catalog: the shared one stays untouched.
+/** @type {Record<string, Record<string, string>>} */
 const LABELS = {
   en: {
     'adm.title': 'Administration',
@@ -178,6 +235,7 @@ export function adminViewState(session, storage) {
  */
 export function healthCards(system) {
   const s = system || {};
+  /** @type {(v: number) => number} */
   const num = (v) => (Number.isFinite(v) ? v : 0);
   return [
     {

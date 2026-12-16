@@ -71,6 +71,16 @@
     "../../web/js/one-to-one-thread-pure.js",
     "../../web/js/people-pure.js",
     "../../web/js/secret-pure.js",
-    "../../web/js/poll-pure.js"
+    "../../web/js/poll-pure.js",
+    "../../web/js/sse-pure.js",
+    "../../web/js/thread-sections-pure.js",
+    "../../web/js/permission-pure.js",
+    "../../web/js/theme-pure.js",
+    "../../web/js/machines-board-pure.js",
+    "../../web/js/summary-flip-pure.js",
+    "../../web/js/reactions-pure.js",
+    "../../web/js/machines-view-pure.js",
+    "../../web/js/markdown-pure.js",
+    "../../web/js/admin-console-pure.js"
   ]
 }

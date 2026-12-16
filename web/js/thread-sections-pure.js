@@ -9,8 +9,54 @@
  * tests/front/fils-sections.test.mjs.
  */
 
-/** Beyond this, an open thread without activity is "quiet" (strict bound). */
+// @ts-check
+
 import { tp } from './i18n-pure.js';
+
+/**
+ * @typedef {object} SectionThread
+ * @property {string} [state]
+ * @property {string} [scope]
+ * @property {string} [last_activity_at]
+ * @property {number} [last_message_id]
+ * @property {(number|null)} [last_visible_message_id]
+ * @property {boolean} [last_message_silent]
+ * @property {string} [last_message_author]
+ * @property {boolean} [pinned]
+ * @property {({kind?: string}|null)} [mark]
+ *
+ * @typedef {object} ThreadSection
+ * @property {string} cle
+ * @property {string} titre
+ * @property {boolean} replieParDefaut
+ *
+ * @typedef {object} ThreadMark
+ * @property {string} kind
+ * @property {string} geste
+ * @property {string} section
+ * @property {string} aide
+ *
+ * @typedef {object} BrandItem
+ * @property {string} kind
+ * @property {string} geste
+ * @property {string} section
+ * @property {string} aide
+ * @property {boolean} coche
+ *
+ * @typedef {object} ClassifiedSection
+ * @property {string} cle
+ * @property {string} titre
+ * @property {boolean} replieParDefaut
+ * @property {Array<{id?: (string|number), key?: string}>} [items]
+ * @property {number} [nonLus]
+ *
+ * @typedef {object} ClassifyOptions
+ * @property {number} maintenantMs
+ * @property {((t: SectionThread) => boolean)} participe
+ * @property {((t: SectionThread) => boolean)} [nonLu]
+ */
+
+/** Beyond this, an open thread without activity is "quiet" (strict bound). */
 export const QUIET_MS = 24 * 3600 * 1000;
 
 /**
@@ -33,6 +79,7 @@ export const SECTIONS = [
 
 // The thread list serves the mark as stored (kinds `epingle`, `attente`, `fond`, date
 // `depuis`), "For You" in the contract words (`pin`, `waiting`, `background`, `since`).
+/** @type {Record<string, string>} */
 const WIRE_KINDS = { pin: 'epingle', waiting: 'attente', background: 'fond' };
 
 /**
@@ -159,6 +206,9 @@ function sectionOf(t, nowMs, takesPart) {
  * and counts its threads with unread messages (`nonLus`). `participe(t)`: is the user in the
  * thread; `nonLu(t)`: does the thread have unread messages (none by default). Nothing is
  * modified.
+ * @param {SectionThread[]} items
+ * @param {ClassifyOptions} options
+ * @returns {ClassifiedSection[]}
  */
 export function classifyThreads(items, { maintenantMs: nowMs, participe: takesPart, nonLu: unread = () => false }) {
   const par = new Map(SECTIONS.map((s) => [s.cle, []]));

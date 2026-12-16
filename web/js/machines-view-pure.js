@@ -10,7 +10,101 @@
  * tests in tests/front/machines-view.test.mjs.
  */
 
+// @ts-check
+
 import { foldCard, underRoot } from './machines-pure.js';
+
+/**
+ * Type contracts for the Machines screen view.
+ */
+/**
+ * @typedef {object} ToolInstall
+ * @property {string} [tool]
+ * @property {(string|null)} [version]
+ * @property {string} [state]
+ *
+ * @typedef {object} TrustRootIn
+ * @property {string} [state]
+ * @property {string} [path]
+ * @property {boolean} [trust_new]
+ *
+ * @typedef {object} RepoLike
+ * @property {boolean} [declared]
+ * @property {boolean} [checked]
+ * @property {string} [state]
+ * @property {boolean} [ignored]
+ * @property {string} [key]
+ * @property {string} [path]
+ * @property {string} [name]
+ * @property {string[]} [tools]
+ *
+ * @typedef {object} MachineView
+ * @property {(string|number)} [id]
+ * @property {string} [machine]
+ * @property {boolean} [mine]
+ * @property {({alive?: boolean}|null)} [connector]
+ * @property {boolean} [access_cut]
+ * @property {unknown[]} [sessions]
+ * @property {boolean} [launches_elsewhere]
+ * @property {ToolInstall[]} [installations]
+ * @property {({tools?: ToolInstall[], roots?: TrustRootIn[]}|null)} [inventory]
+ * @property {RepoLike[]} [repositories]
+ *
+ * @typedef {object} PendingActionItem
+ * @property {string} id
+ * @property {string} kind
+ * @property {string} machine
+ * @property {string} label
+ * @property {(string|number)} [machineId]
+ * @property {string} [key]
+ * @property {(string|null)} [detail]
+ * @property {(string|null)} [at]
+ * @property {({kind: string, key?: string}|null)} body
+ * @property {boolean} enabled
+ * @property {(string|null)} reason
+ * @property {(string|null)} [root]
+ * @property {string[]} [tools]
+ *
+ * @typedef {object} EnrollmentReq
+ * @property {string} [user_code]
+ * @property {string} [machine]
+ * @property {string} [requested_at]
+ *
+ * @typedef {object} EnrollmentsDesk
+ * @property {({items?: EnrollmentReq[]}|null)} [pending]
+ *
+ * @typedef {object} SavedElementState
+ * @property {string} [value]
+ * @property {number} [start]
+ * @property {number} [end]
+ * @property {boolean} [open]
+ * @property {boolean} [hidden]
+ *
+ * @typedef {object} TypingSkipInput
+ * @property {boolean} [tick]
+ * @property {boolean} [typing]
+ * @property {(number|null)} [waitingSince]
+ * @property {number} [now]
+ *
+ * @typedef {object} SameSkipInput
+ * @property {boolean} [tick]
+ * @property {boolean} [rendered]
+ * @property {boolean} [same]
+ * @property {number} [renderedAt]
+ * @property {number} [now]
+ *
+ * @typedef {object} FilterVisibleInput
+ * @property {number} [n]
+ * @property {string} [query]
+ * @property {boolean} [focused]
+ * @property {boolean} [wasShown]
+ *
+ * @typedef {object} ViewState
+ * @property {unknown} sel
+ * @property {({id: unknown, kind: string}|null)} panel
+ * @property {string} query
+ * @property {boolean} shown
+ */
 
 // -- the view's beat
 // ---------------------------------------------------------------------------------
@@ -46,6 +140,8 @@ export function sameSnapshot(prev, next) {
  * `tick`: the call comes from the beat (not from the user nor an action); `typing`: a
  * non-empty filter has the focus; `waitingSince`: when the first beat of this wait was
  * skipped (null: none yet); `now`: the clock (ms).
+ * @param {TypingSkipInput} input
+ * @returns {boolean}
  */
 export function typingSkip({ tick, typing, waitingSince = null, now = 0 } = {}) {
   if (!tick || !typing) return false;
@@ -55,6 +151,8 @@ export function typingSkip({ tick, typing, waitingSince = null, now = 0 } = {}) 
 /**
  * After reading: whether a beat leaves the view as it is. `rendered`: the view is drawn;
  * `same`: the snapshot did not change; `renderedAt`: when it was last drawn (ms).
+ * @param {SameSkipInput} input
+ * @returns {boolean}
  */
 export function sameSkip({ tick, rendered, same, renderedAt = 0, now = 0 } = {}) {
   return !!tick && !!rendered && !!same && now - renderedAt < MAX_SAME_AGE_MS;

@@ -6,6 +6,8 @@
  * Pure logic (neither DOM nor network), tested by node tests/front/theme.test.mjs.
  */
 
+// @ts-check
+
 import { tp } from './i18n-pure.js';
 export const KEY = 'odea.theme';
 export const CHOICES = ['sombre', 'clair', 'systeme'];
@@ -126,15 +128,19 @@ export function writeStyle3d(storage, style) {
   } catch (e) { return false; }
 }
 
-/** The stored 3D ground (`points`, `orbites`, `grille`, `aucun`); default `points`. */
+/**
+ * The stored 3D ground (`points`, `orbites`, `grille`, `aucun`); default `points`.
+ */
 export function normalizeFloor(v) {
   return FLOORS.includes(v) ? v : DEFAULT_FLOOR;
 }
 
+/** The stored ground; default `points`. */
 export function readFloor(storage) {
   try { return normalizeFloor(storage ? storage.getItem(FLOOR_KEY) : null); } catch (e) { return DEFAULT_FLOOR; }
 }
 
+/** Stores the 3D ground (`aucun` erases the key). Never throws. */
 export function writeFloor(storage, sol) {
   try {
     const s = normalizeFloor(sol);
@@ -144,6 +150,74 @@ export function writeFloor(storage, sol) {
 }
 
 /**
+ * @typedef {object} MermaidThemeVariables
+ * @property {string} background
+ * @property {string} fontFamily
+ * @property {string} fontSize
+ * @property {string} primary
+ * @property {string} primaryTextColor
+ * @property {string} primaryBorderColor
+ * @property {string} secondary
+ * @property {string} secondaryTextColor
+ * @property {string} secondaryBorderColor
+ * @property {string} tertiary
+ * @property {string} tertiaryTextColor
+ * @property {string} tertiaryBorderColor
+ * @property {string} mainBkg
+ * @property {string} nodeBorder
+ * @property {string} lineColor
+ * @property {string} textColor
+ * @property {string} titleColor
+ * @property {string} clusterBkg
+ * @property {string} clusterBorder
+ * @property {string} edgeLabelBackground
+ * @property {string} actorBkg
+ * @property {string} actorBorder
+ * @property {string} actorTextColor
+ * @property {string} actorLineColor
+ * @property {string} signalColor
+ * @property {string} signalTextColor
+ * @property {string} loopTextColor
+ * @property {string} noteBkgColor
+ * @property {string} noteBorderColor
+ * @property {string} noteTextColor
+ * @property {string} labelBoxBkg
+ * @property {string} labelBoxBorderColor
+ * @property {string} labelTextColor
+ * @property {string} activationBkgColor
+ * @property {string} activationBorderColor
+ * @property {string} sequenceNumberColor
+ * @property {string} sectionBkgColor
+ * @property {string} sectionBkgColor2
+ * @property {string} altSectionBkgColor
+ * @property {string} gridColor
+ * @property {string} todayLineColor
+ * @property {string} taskBkgColor
+ * @property {string} taskBorderColor
+ * @property {string} taskTextColor
+ * @property {string} taskTextOutsideColor
+ * @property {string} taskTextLightColor
+ * @property {string} taskTextClickableColor
+ * @property {string} activeTaskBkgColor
+ * @property {string} activeTaskBorderColor
+ * @property {string} doneTaskBkgColor
+ * @property {string} doneTaskBorderColor
+ * @property {string} critBkgColor
+ * @property {string} critBorderColor
+ * @property {string} attributeBackgroundColorOdd
+ * @property {string} attributeBackgroundColorEven
+ * @property {string} rowOdd
+ * @property {string} rowEven
+ *
+ * @typedef {object} MermaidConfig
+ * @property {boolean} startOnLoad
+ * @property {string} securityLevel
+ * @property {boolean} darkMode
+ * @property {string} theme
+ * @property {MermaidThemeVariables} themeVariables
+ */
+
+/**
  * The Mermaid configuration of the theme, read from odea.css tokens (`j`: name without `--`
  * → value, as `getComputedStyle` returns them). `base` theme and all variables set: the
  * diagram takes the panel backgrounds, discreet lines, full text and the interface accent
@@ -151,7 +225,9 @@ export function writeFloor(storage, sol) {
  * and line colors, ignoring the background.
  */
 export function mermaidVariables(j, light) {
+  /** @type {(k: string) => string} */
   const v = (k) => String(j[k] || '').trim();
+  /** @type {(k: string, a: string) => string} */
   const rgba = (k, a) => `rgba(${v(k)},${a})`;
   const text = v('text');
   return {
