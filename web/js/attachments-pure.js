@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — attachments-pure.js: the attachments of a thread. What the interface checks before
  * sending (type announced by the browser, size), the name of a pasted capture, the readable
@@ -32,8 +33,7 @@ export const TYPES = {
   // and an .m4v are MP4s.
   'video/mp4': ['mp4', 'm4v', 'mov'],
   'video/webm': ['webm'],
-  // Audio, likewise (OGG carries Opus; M4A is an MP4 with an AAC brand, an .m4b audiobook is
-  // one).
+  // Audio, likewise (OGG carries Opus; M4A is an MP4 with an AAC brand, an .m4b audiobook is one).
   'audio/mpeg': ['mp3'],
   'audio/wav': ['wav'],
   'audio/mp4': ['m4a', 'm4b'],

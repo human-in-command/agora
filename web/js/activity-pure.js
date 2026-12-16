@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, activity-pure.js:
  * the logic of session activity: what the top bar says ("3 au travail · 1 attend"), the

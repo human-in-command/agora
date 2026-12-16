@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, repositories-pure.js:
  * pure filtering, badge classification, form parsing and pre-flight formatting

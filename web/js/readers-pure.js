@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — readers-pure.js:
  * pure rules of the 100% front-end universal viewer:

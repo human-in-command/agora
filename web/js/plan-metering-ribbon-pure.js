@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — plan-metering-ribbon-pure.js:
  * Pure header-ribbon logic: billing tier classification, fold persistence, bare provider
