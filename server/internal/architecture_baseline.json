@@ -288,12 +288,7 @@
     "server/internal/adapters/httpapi/thread_activity.go": 615,
     "server/internal/adapters/httpapi/thread_parity.go": 3223,
     "server/internal/adapters/httpapi/ui_parity.go": 2802,
-    "server/internal/domain/conduct.go": 658,
-    "server/internal/domain/data_marks.go": 688,
-    "server/internal/domain/deck_threads.go": 619,
-    "server/internal/domain/task_contract.go": 626,
-    "server/internal/domain/welcome_sheet.go": 1595,
-    "server/internal/domain/zdr.go": 601
+    "server/internal/domain/welcome_sheet.go": 1595
   },
   "legacy_parity_files": [
     "server/internal/adapters/httpapi/events_parity.go",
