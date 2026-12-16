@@ -1,15 +1,14 @@
+// @ts-check
 /*
  * Odea v2 — documents-pure.js: the documents of a thread, pure rules side. Markdown
  * documents and review decks are mixed in a single list, most recent first; exchanged files
  * are no longer card lines but the bottom line ("N files exchanged in the thread"), which
  * opens the grid of the layer. Neither DOM nor network: testable by node alone
  * (tests/front/documents.test.mjs, tests/front/docs-fil-598.test.mjs).
- *
  * The rail has only ONE "Documents" card: all the documents of the thread (to decide or to
  * read), the 5 most recent and "+ N others" unfolding the list in the card; no more Images
  * or Other files cards, no more full-screen view with filters: everything opens in the
  * thread layer (documents-screen.js), a single layer.
- *
  * The label of news since the last visit (`ajoutes`, `modifies`, `remarques`, `reponses`). A
  * single function, shared by the document screen, the thread card and "For You".
  */
@@ -788,6 +787,7 @@ export function fileAwayHelp(l) {
 /** The fingerprint of the card: the state of each line in addition to `signature`. */
 export function cardSignature(lines) {
   return (lines || []).map((l) => {
+    /** @type {{state?: string, comment?: string|null, filed_at?: string|null}} */
     const e = lineState(l) || {};
     return `${l.cle}:${l.titre}:${l.nature || ''}:${l.audience || ''}:${l.to_review ?? ''}:${e.state || ''}:${e.comment || ''}:`
       + `${e.filed_at || ''}:${l.seen_at ? 1 : 0}:${l.regard || ''}:${l.archived_at || ''}:${l.pinned_at || ''}`;

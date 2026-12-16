@@ -1,10 +1,10 @@
+// @ts-check
 /*
  * Odea v2 — decks-pure.js: the rules of the screen of a review deck with blocks: section
  * headings taken from Markdown titles, cards to decide, filter, summary, pairs of
  * attachments, keyboard and finger gestures, status in one action, version conflict, link
  * from the thread line. Neither DOM nor network: testable by node alone
  * (tests/front/travail.test.mjs).
- *
  * A file deposited directly in the document (dragged, pasted or chosen): its route, what is
  * refused before sending, the server refusals said plainly, the progress of a send of
  * several files, and the grouped thread line (tests/front/depot-585.test.mjs).

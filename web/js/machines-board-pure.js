@@ -7,7 +7,7 @@
  * Pure logic (neither DOM nor network): unit tests in tests/front/machines-board.test.mjs.
  */
 
- // @ts-check
+// @ts-check
 
 import { isMine, launchesElsewhere, machineHealth, repoWaits } from './machines-view-pure.js';
 

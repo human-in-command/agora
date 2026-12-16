@@ -565,3 +565,31 @@ test('guardrail 7: :free/-free suffix parsing never exceeds the frozen counts', 
     `:free/-free suffix parsing must never exceed the frozen counts ${JSON.stringify(FROZEN_FREE_SUFFIX_PARSING)}; tier display belongs to model-pure.js only (use explicit plan metadata instead): ${violations.join('; ')}`,
   );
 });
+
+test('guardrail 8: every web/js/*-pure.js module is typechecked under tsconfig.check.json', () => {
+  const tsconfig = JSON.parse(readText(path.join(FRONT_DIR, 'tsconfig.check.json')));
+  const listed = new Set(tsconfig.files);
+  const pureFiles = JS_FILES.filter((f) => f.endsWith('-pure.js'));
+  const missing = pureFiles.filter((f) => !listed.has(`../../web/js/${f}`));
+  assert.deepEqual(
+    missing,
+    [],
+    `pure modules absent from tsconfig.check.json: ${missing.join(', ')} — add them (sorted) to keep the 100% typecheck ratchet`,
+  );
+  const unchecked = pureFiles.filter((f) => !readText(path.join(JS_DIR, f)).match(/^\/\/ @ts-check/m));
+  assert.deepEqual(
+    unchecked,
+    [],
+    `pure modules without // @ts-check on line 1: ${unchecked.join(', ')}`,
+  );
+  const jsEntries = tsconfig.files.filter((f) => f.endsWith('.js'));
+  const sortedCopy = [...jsEntries].sort();
+  assert.deepEqual(
+    jsEntries,
+    sortedCopy,
+    'the ../../web/js/*.js entries of tsconfig.check.json must stay sorted',
+  );
+  assert.equal(tsconfig.files[tsconfig.files.length - 1], './types/api.d.ts', './types/api.d.ts must stay last');
+  const dead = tsconfig.files.filter((f) => f.endsWith('.js') && !existsSync(path.resolve(FRONT_DIR, f)));
+  assert.deepEqual(dead, [], `dead tsconfig.check.json entries: ${dead.join(', ')}`);
+});

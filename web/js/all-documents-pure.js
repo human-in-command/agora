@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — all-documents-pure.js: the Documents view of all threads. Labels, chips and
  * filters, grouping, signs, selection and keyboard. Neither DOM nor network: testable by
@@ -6,8 +7,7 @@
  * Five exclusive chips, each with its count (`counts` of GET /api/v3/ui/documents?view=);
  * within a chip, a search, a period, the filters of the shared bar (content type, project,
  * author, thread: filter-bar-pure.js) and a grouping (by thread, by date, by author), computed
- * here on the whole list of the chip. The server already sorts by activity. The label of news is that of documents-pure.js, shared
- * with the thread card and "For You".
+ * here on the whole list of the chip. The server already sorts by activity.
  */
 
 import { tn, tp } from './i18n-pure.js';
@@ -293,11 +293,11 @@ export function documentPath(item) {
 function parseIso(iso) {
   if (!iso) return null;
   const d = new Date(String(iso).replace(/(\.\d{3})\d+/, '$1'));
-  return isNaN(d) ? null : d;
+  return isNaN(d.getTime()) ? null : d;
 }
 
 function ref(now) {
-  return now instanceof Date && !isNaN(now) ? now : new Date();
+  return now instanceof Date && !isNaN(now.getTime()) ? now : new Date();
 }
 
 /** "09:04" the same day, otherwise "09/10 18:30", Paris time. */
