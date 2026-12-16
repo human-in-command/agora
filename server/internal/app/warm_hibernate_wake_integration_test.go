@@ -234,6 +234,7 @@ func TestWarmHibernateWakeKeepsSetupAndFallsBackPG17(t *testing.T) {
 	if got := handoffState(h4); got != domain.HandoffStateHibernated {
 		t.Fatalf("unaddressed agent message: handoff state = %q, want hibernated", got)
 	}
+	opActor := domain.Actor{Kind: domain.ActorOperator, UserID: ownerID, UserLogin: "hib_wake"}
 	human, err := msgSvc.PostMessage(ctx, opActor, app.PostMessageInput{ThreadID: thread4, Content: "A human wakes it."})
 	if err != nil || human.UnwokenNote != "" {
 		t.Fatalf("human PostMessage: note = %q, err = %v", human.UnwokenNote, err)
