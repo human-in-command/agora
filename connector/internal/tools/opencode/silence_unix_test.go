@@ -29,7 +29,7 @@ while :; do sleep 0.1; done`
 	if _, err := os.ReadFile(ready); err != nil {
 		t.Fatal(err)
 	}
-	(&Agent{}).stopSilentTurn(&conversation{}, &persistedTurn{Output: out}, turn)
+	(&Agent{}).stopTurn(&conversation{}, &persistedTurn{Output: out}, turn, silentTurnMessage)
 	output, _ := turn.Result()
 	r := ParseOutput(output)
 	if r.Steps != 1 || r.Err() == nil || !r.RateLimited() {

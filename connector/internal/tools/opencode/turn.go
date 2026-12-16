@@ -140,7 +140,7 @@ func argsWithoutPlaced(args []string) []string {
 
 // turnArgs: the CLI arguments; the prompt comes last.
 func turnArgs(t Turn) []string {
-	a := []string{"run", "--format", "json", "--dir", t.Folder, "--auto"}
+	a := []string{"run", "--format", "json", "--print-logs", "--log-level", "ERROR", "--dir", t.Folder, "--auto"}
 	if t.Resumption != "" {
 		a = append(a, "--session", t.Resumption)
 	}
