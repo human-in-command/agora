@@ -81,6 +81,11 @@ func (rt *Router) handleSessionWelcome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A launch brief too long for the command line is served by the full sheet.
+	if !short && sheet.Launch != nil {
+		sheet.Text = domain.AppendLaunchBrief(sheet.Text, rt.launchInstruction(r.Context(), *sheet.Launch))
+	}
+
 	format := strings.ToLower(strings.TrimSpace(q.Get("format")))
 	if format == "text" {
 		text := sheet.Text

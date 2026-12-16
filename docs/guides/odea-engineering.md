@@ -63,7 +63,7 @@ To keep velocity high without a debt of brittle tests:
 ## 5. Session continuity and cross-provider arbitration
 
 Individual agent harnesses (Claude Code, Codex, Gemini ACP, Cursor, ZCode) are treated as interchangeable engines under one control plane:
-- **Handoff with structured memory**: at the context or quota threshold, the outgoing session deposits its handoff; the successor automatically receives its threads, its **pinned documents to read** and the advisory state of its **configured wake-ups**, and takes the same place in the `Network` graph.
+- **Handoff with structured memory**: at the context or quota threshold, the outgoing session deposits its handoff; the successor automatically receives its threads, reads their **pinned documents** and **configured wake-ups** through `odea`, and takes the same place in the `Network` graph.
 - **Model arbitration by subscription filling**: automatic selection of the `(tool, model)` pair for the requested role tier, on the least full subscription; the owner weighs each one.
 
 ---

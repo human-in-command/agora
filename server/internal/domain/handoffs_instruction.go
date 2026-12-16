@@ -51,17 +51,12 @@ func BuildSuccessorInstruction(in HandoffInstructionInput) string {
 		"The handoff note covers all your threads: what it says of one must not reach another.",
 	)
 	lines = append(lines, successorAloneLines(threads)...)
-	pins := BuildPinnedDocsBlock(threads, 0)
-	wakeups := BuildAdvisoryWakeupsBlock(threads, 0)
-	inventory := BuildThreadInventoryBlock(threads, 0)
-	excerpt := BuildRecentMessagesBlock(threads, in.RecentMessages, isEmergency)
-	lines = append(lines, pins...)
-	lines = append(lines, wakeups...)
+	lines = append(lines, successorFetchLines()...)
 	if isEmergency {
-		lines = append(lines, successorEmergencyTail(in, cause, threads, inventory, excerpt)...)
+		lines = append(lines, successorEmergencyTail(in, cause)...)
 		return strings.Join(lines, "\n")
 	}
-	lines = append(lines, successorNormalTail(in, inventory, excerpt)...)
+	lines = append(lines, successorNormalTail(in)...)
 	return strings.Join(lines, "\n")
 }
 
@@ -177,36 +172,45 @@ func successorAloneLines(threads []HandoffThreadInventory) []string {
 	}
 }
 
-func successorEmergencyTail(in HandoffInstructionInput, cause UnavailableCause, threads []HandoffThreadInventory, inventory, excerpt []string) []string {
-	var lines []string
-	lines = append(lines,
+// successorFetchLines names the commands that serve a handoff's context: the
+// brief carries none of it, so its size does not grow with the threads.
+func successorFetchLines() []string {
+	return []string{
+		"",
+		"## Fetch your context from Odea (none of it is copied here)",
+		"- `odea threads`: your threads; `odea requests`: what awaits you.",
+		"- For each thread you work on: `odea thread <thread>` (goal, participants, decisions), " +
+			"`odea read <thread> -n 10` (or `--since <m>`), `odea wakes <thread>`.",
+		"- Documents, pinned ones first: `odea doc <thread>`; attachments: `odea file <thread>`.",
+		"- `odea whoami`: your spawned sessions still alive.",
+		"Read what the work in front of you needs: a whole long thread fills your context.",
+	}
+}
+
+func successorEmergencyTail(in HandoffInstructionInput, cause UnavailableCause) []string {
+	lines := []string{
 		"",
 		"## WARNING — emergency relaunch after cut-off (no handoff note from predecessor)",
 		fmt.Sprintf("- Cause: %s.", cause.Label()),
-		"- There was a cut-off and you were relaunched urgently without a handoff note. "+
-			"Odea did not summarize or guess what happened before.",
-		"- Re-read the thread carefully (`odea read <thread> -n 25` or `odea read <thread> --since <id>`), "+
-			"inspect every attachment (`odea file <thread> <id>`) and document (`odea doc <thread> <id>`), "+
-			"and check local state (`git status`, `git diff`, `git log -n 5`) and your sub-agents (`odea me`) before acting.",
+		"- There was a cut-off and you were relaunched urgently: the previous session had no time " +
+			"to write a handoff note. Odea did not summarize or guess what happened before.",
+		"- Rebuild it yourself from your threads (commands above), then check local state " +
+			"(`git status`, `git diff`, `git log -n 5`) before acting.",
 		"- Do not redo work already committed or delivered on disk, and never guess a missing instruction — ask in the thread.",
-	)
+	}
 	if role := strings.TrimSpace(in.OriginalRole); role != "" {
 		lines = append(lines, "", "## Original role (verbatim)", role)
 	}
 	if brief := strings.TrimSpace(in.OriginalBrief); brief != "" {
 		lines = append(lines, "", "## Original brief (verbatim)", brief)
 	}
-	lines = append(lines, BuildThreadDecisionsBlock(in.Decisions)...)
-	lines = append(lines, inventory...)
-	lines = append(lines, BuildThreadAttachmentsBlock(threads, 0)...)
 	if note := strings.TrimSpace(in.HandoffNote); note != "" {
 		lines = append(lines, "", "## Note provided at launch (verbatim)", note)
 	}
-	lines = append(lines, excerpt...)
 	return lines
 }
 
-func successorNormalTail(in HandoffInstructionInput, inventory, excerpt []string) []string {
+func successorNormalTail(in HandoffInstructionInput) []string {
 	var lines []string
 	if role := strings.TrimSpace(in.OriginalRole); role != "" {
 		lines = append(lines, "", "## Original role (verbatim)", role)
@@ -217,45 +221,18 @@ func successorNormalTail(in HandoffInstructionInput, inventory, excerpt []string
 	if brief := strings.TrimSpace(in.OriginalBrief); brief != "" && strings.TrimSpace(in.HandoffNote) == "" {
 		lines = append(lines, "", "## Original brief (verbatim)", brief)
 	}
-	lines = append(lines, BuildThreadDecisionsBlock(in.Decisions)...)
-	lines = append(lines, successorNextLines(excerpt)...)
-	lines = append(lines, inventory...)
-	lines = append(lines, "", "Handoff note:", "", in.HandoffNote)
-	lines = append(lines, excerpt...)
-	lines = append(lines,
+	return append(lines,
+		"",
+		"Next, before resuming: read the handoff note below, fetch what it relies on, answer what "+
+			`awaits you, then resume "Next" (or "In progress") from the note. If there is nothing `+
+			"to do, say so in one line in the relevant thread: what you are waiting for, and from whom.",
+		"", "Handoff note:", "", in.HandoffNote,
 		"",
 		"Resume work where it left off without redoing what is already done. "+
 			"If anything is unclear, ask in the relevant thread. "+
 			"Before asking the human a question, check the handoff note and the latest "+
 			"messages in the thread to make sure they have not already answered it.",
 	)
-	return lines
-}
-
-func successorNextLines(excerpt []string) []string {
-	if len(excerpt) > 0 {
-		return []string{
-			"",
-			"Next, before resuming: read any pinned documents, " +
-				"the inventory of your threads, the handoff note, and the latest messages below. " +
-				"Answer what awaits you (`odea requests`), " +
-				`then resume "Next" (or "In progress") from the handoff note. If there is ` +
-				"nothing to do, say so in one line in the relevant thread: what you are waiting " +
-				"for, and from whom.",
-		}
-	}
-	return []string{
-		"",
-		"Next, before resuming: in each of your threads, re-read ONLY the 2 latest " +
-			"messages from the previous session and the 3 latest of the thread — " +
-			"`odea read <thread> -n 3` returns the 3 latest; `read` does not filter by author, " +
-			"so if theirs are further up, widen (`-n 6`, then `-n 10`) until you find them, " +
-			"no further. Do not scroll further back unless something is unclear: re-reading an " +
-			"entire long thread fills your context before you start working.",
-		`Answer what awaits you (` + "`odea requests`" + `), then immediately resume the ` +
-			`"In progress" item from the handoff note. If there is nothing, say so in one line ` +
-			"in the relevant thread: what you are waiting for, and from whom.",
-	}
 }
 
 // lastInsideThread returns the first thread nobody from outside reads, nil if none.
