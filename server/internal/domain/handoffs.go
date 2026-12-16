@@ -141,6 +141,16 @@ type HandoffThreadInventory struct {
 	PinnedDocs     []HandoffDocSummary
 	ActiveDocs     []HandoffDocSummary
 	Attachments    []HandoffAttachment
+	OpenCards      []HandoffCardSummary
+}
+
+// HandoffCardSummary is one open decision card (ask) still waiting for a
+// human answer on a taken-over thread.
+type HandoffCardSummary struct {
+	MessageID     int64
+	To            string
+	DateLabel     string
+	PromptExcerpt string
 }
 
 // HandoffRecentMessage holds a formatted excerpt of a recent thread message.
@@ -154,9 +164,14 @@ type HandoffRecentMessage struct {
 }
 
 // HandoffLaunchedSession describes a live child session spawned by the predecessor lineage.
+// The optional Code, State and PrimaryThreadID details appear in the successor
+// line only when at least one of them is known (legacy rows render as before).
 type HandoffLaunchedSession struct {
-	ActionID int64
-	Role     string
+	ActionID        int64
+	Role            string
+	Code            string
+	State           string
+	PrimaryThreadID *int64
 }
 
 // HandoffChoice captures explicit tool/model/reasoning/level choices made at handoff.
@@ -291,6 +306,9 @@ func HandoffLineLaunched(launched []HandoffLaunchedSession) string {
 		if role := strings.TrimSpace(l.Role); role != "" {
 			cite += fmt.Sprintf(` "%s"`, truncateRunes(role, HandoffLaunchedRoleMax))
 		}
+		if detail := launchedSessionDetail(l); detail != "" {
+			cite += " (" + detail + ")"
+		}
 		cites = append(cites, cite)
 	}
 	if len(launched) > HandoffCitedLaunchedMax {
@@ -300,6 +318,22 @@ func HandoffLineLaunched(launched []HandoffLaunchedSession) string {
 		"then terminate once the topic is closed " +
 		"(odea terminate --action <n>; odea me lists them): " +
 		strings.Join(cites, ", ") + "."
+}
+
+// launchedSessionDetail renders the live details of a spawned session, empty
+// when none is known so the line stays strictly identical to the legacy one.
+func launchedSessionDetail(l HandoffLaunchedSession) string {
+	var parts []string
+	if code := strings.TrimSpace(l.Code); code != "" {
+		parts = append(parts, code)
+	}
+	if state := strings.TrimSpace(l.State); state != "" {
+		parts = append(parts, state)
+	}
+	if l.PrimaryThreadID != nil && *l.PrimaryThreadID > 0 {
+		parts = append(parts, fmt.Sprintf("#%d", *l.PrimaryThreadID))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func handoffContainsSection(text, section string) bool {
@@ -582,7 +616,8 @@ func hasInventoryDetail(f HandoffThreadInventory) bool {
 		len(f.Wakeups) > 0 ||
 		len(f.PinnedDocs) > 0 ||
 		len(f.ActiveDocs) > 0 ||
-		len(f.Attachments) > 0
+		len(f.Attachments) > 0 ||
+		len(f.OpenCards) > 0
 }
 
 func formatAttachmentSize(sizeBytes int64) string {
@@ -764,7 +799,37 @@ func formatInventoryThreadLines(f HandoffThreadInventory) []string {
 		}
 		out = append(out, "  - Attachments: "+strings.Join(chunks, "; "))
 	}
+	out = append(out, formatOpenCardLines(f)...)
 	return out
+}
+
+// formatOpenCardLines renders the open human decision cards of a thread (max
+// 4, then +N), each as one compact line with the addressee, date and excerpt.
+func formatOpenCardLines(f HandoffThreadInventory) []string {
+	if len(f.OpenCards) == 0 {
+		return nil
+	}
+	limit := len(f.OpenCards)
+	if limit > 4 {
+		limit = 4
+	}
+	lines := make([]string, 0, limit+1)
+	for _, c := range f.OpenCards[:limit] {
+		to := strings.TrimSpace(c.To)
+		if to == "" {
+			to = "?"
+		}
+		head := fmt.Sprintf("  - Open decision cards awaiting human: #%d", c.MessageID)
+		if date := strings.TrimSpace(c.DateLabel); date != "" {
+			head += " (" + date + ")"
+		}
+		excerpt := truncateRunes(collapseSpaces(c.PromptExcerpt), 90)
+		lines = append(lines, fmt.Sprintf(`%s → %s "%s"`, head, to, excerpt))
+	}
+	if len(f.OpenCards) > 4 {
+		lines = append(lines, fmt.Sprintf("  - … and %d more open decision cards", len(f.OpenCards)-4))
+	}
+	return lines
 }
 
 // BuildThreadAttachmentsBlock renders an explicit verbatim list of unarchived
