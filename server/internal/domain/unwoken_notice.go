@@ -32,6 +32,6 @@ func UnwokenNotice(asleep []SleepingSession) string {
 	if rest := len(asleep) - len(names); rest > 0 {
 		list += fmt.Sprintf(" and %d others", rest)
 	}
-	return "Not woken (hibernated): " + list +
-		". To wake one: a request to it, a reply to one of its messages, or its exact mention."
+	return "Asleep, not woken by this message: " + list +
+		". Only if you need an answer from one: a request to it, a reply to one of its messages, or its exact mention."
 }

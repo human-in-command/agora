@@ -10,7 +10,7 @@ func TestUnwokenNotice(t *testing.T) {
 		t.Fatalf("no sleeper, no notice: %q", got)
 	}
 	s := SleepingSession{AgentName: "dev", MachineName: "host", Code: "abcde"}
-	if got := UnwokenNotice([]SleepingSession{s}); !strings.HasPrefix(got, "Not woken (hibernated): dev@host#abcde. To wake one:") {
+	if got := UnwokenNotice([]SleepingSession{s}); !strings.HasPrefix(got, "Asleep, not woken by this message: dev@host#abcde. Only if") {
 		t.Fatalf("notice = %q", got)
 	}
 	if got := UnwokenNotice([]SleepingSession{s, s, s, s, s}); !strings.Contains(got, "and 2 others.") {
