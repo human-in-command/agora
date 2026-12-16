@@ -28,7 +28,12 @@ func turnSilent(written int64, age time.Duration) bool {
 // watchSilence follows the persisted turn ev until it ends or writes, and stops
 // it when it stays silent. The stop is recorded as an error event in its output,
 // which every way of concluding a turn (piped or readopted) already reads.
-func (a *Agent) watchSilence(c *conversation, ev *persistedTurn, since string) {
+// The output is opened in append mode, so a late write of the process does not
+// overwrite that event.
+func (a *Agent) watchSilence(c *conversation, ev *persistedTurn) {
+	a.mu.Lock()
+	since := c.TurnSince
+	a.mu.Unlock()
 	start, err := time.Parse(time.RFC3339Nano, since)
 	if ev.PID <= 0 || ev.Output == "" || err != nil {
 		return
@@ -71,4 +76,20 @@ func (a *Agent) stopSilentTurn(c *conversation, ev *persistedTurn, turn currentT
 		return
 	}
 	stopPID(ev.PID)
+}
+
+// retryAfterFailure: the wait before the batch of a failed resume is retried.
+func retryAfterFailure(r Result, attempt int) time.Duration {
+	if r.ErrMessage == silentTurnMessage {
+		return silentTurnRetry
+	}
+	return r.RetryDelay(attempt)
+}
+
+func (a *Agent) waitTail() {
+	d := a.followStep
+	if d <= 0 {
+		d = time.Second
+	}
+	time.Sleep(d)
 }

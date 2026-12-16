@@ -593,8 +593,6 @@ func startTurn(argv []string, folder string, env []string) (currentTurn, error) 
 // The process holds them itself: they stay readable if the connector dies. The
 // memory buffer is no longer used.
 func startTurnOnFiles(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
-	// O_APPEND: the connector may append to the output (silent turn); a late
-	// write of the process must not overwrite it.
 	so, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, err

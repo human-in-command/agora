@@ -5,8 +5,8 @@ package opencode
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
-	"time"
 )
 
 // A process that writes when told to stop does not erase the reason of the stop:
@@ -17,18 +17,17 @@ func TestSilentTurnSurvivesLateOutput(t *testing.T) {
 	script := `trap 'echo "{\"type\":\"step_finish\",\"part\":{}}"; exit 0' TERM
 : > "$0"
 while :; do sleep 0.1; done`
+	if err := syscall.Mkfifo(ready, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	turn, err := startTurnOnFiles([]string{"/bin/sh", "-c", script, ready}, dir, os.Environ(), out, filepath.Join(dir, "turn.err"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = turn.Stop() })
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if _, err := os.Stat(ready); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the fake turn did not start")
-		}
+	// Blocks until the fake turn, its trap set, opens the pipe.
+	if _, err := os.ReadFile(ready); err != nil {
+		t.Fatal(err)
 	}
 	(&Agent{}).stopSilentTurn(&conversation{}, &persistedTurn{Output: out}, turn)
 	output, _ := turn.Result()

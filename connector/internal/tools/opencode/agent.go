@@ -1064,10 +1064,7 @@ func (l *agentDelivery) turn(batch []entry, attempt int) (int, time.Duration) {
 		if !r.RateLimited() {
 			a.TurnFailed(l.key, false, err.Error())
 		}
-		if r.ErrMessage == silentTurnMessage {
-			return turnFailed, silentTurnRetry
-		}
-		return turnFailed, r.RetryDelay(attempt)
+		return turnFailed, retryAfterFailure(r, attempt)
 	}
 	a.journal("conversation %s: resume turn completed (%s, session %s, %s)", l.key, code, resumed, a.saidReply(c, r.Text))
 	a.TurnSucceeded(l.key)
