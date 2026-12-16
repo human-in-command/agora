@@ -65,13 +65,13 @@ func (rt *Router) handleUIAttachToolAccount(w http.ResponseWriter, r *http.Reque
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"ok":              true,
-		"attached":        true,
-		"machine":         res.Machine,
-		"tool_account_id": res.TargetAccountID,
-		"account_id":      res.AccountID,
-		"attached_to":     res.TargetAccountID,
+	WriteJSON(w, http.StatusOK, uiAttachToolAccountResponse{
+		OK:            true,
+		Attached:      true,
+		Machine:       res.Machine,
+		ToolAccountID: res.TargetAccountID,
+		AccountID:     res.AccountID,
+		AttachedTo:    res.TargetAccountID,
 	})
 }
 
@@ -95,11 +95,11 @@ func (rt *Router) handleUIDetachToolAccount(w http.ResponseWriter, r *http.Reque
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"ok":         true,
-		"account_id": accountID,
-		"machine":    mach,
-		"detached":   true,
+	WriteJSON(w, http.StatusOK, uiDetachToolAccountResponse{
+		OK:        true,
+		AccountID: accountID,
+		Machine:   mach,
+		Detached:  true,
 	})
 }
 
@@ -123,7 +123,7 @@ func (rt *Router) handleUISetToolAccountManualOnly(w http.ResponseWriter, r *htt
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "manual_only": manualOnly})
+	WriteJSON(w, http.StatusOK, uiSetManualOnlyResponse{AccountID: accountID, ManualOnly: manualOnly})
 }
 
 func (rt *Router) handleUISetToolAccountAutoPick(w http.ResponseWriter, r *http.Request) {
@@ -146,7 +146,7 @@ func (rt *Router) handleUISetToolAccountAutoPick(w http.ResponseWriter, r *http.
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "auto_pick": autoPick})
+	WriteJSON(w, http.StatusOK, uiSetAutoPickResponse{AccountID: accountID, AutoPick: autoPick})
 }
 
 func (rt *Router) handleUISetToolAccountPreferredTool(w http.ResponseWriter, r *http.Request) {
@@ -174,9 +174,9 @@ func (rt *Router) handleUISetToolAccountPreferredTool(w http.ResponseWriter, r *
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"account_id":     accountID,
-		"preferred_tool": nullableString(normTool),
+	WriteJSON(w, http.StatusOK, uiSetPreferredToolResponse{
+		AccountID:     accountID,
+		PreferredTool: usageStrPtr(normTool),
 	})
 }
 
@@ -223,13 +223,13 @@ func (rt *Router) handleUISetToolAccountBillingTier(w http.ResponseWriter, r *ht
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"account_id":               res.AccountID,
-		"billing_tier":             string(res.EffectiveTier),
-		"detected_billing_tier":    string(res.DetectedTier),
-		"billing_tier_override":    nullableString(string(res.Override)),
-		"effective_billing_tier":   string(res.EffectiveTier),
-		"billing_tier_override_at": nullableTime(res.OverrideAt),
+	WriteJSON(w, http.StatusOK, uiSetBillingTierResponse{
+		AccountID:             res.AccountID,
+		BillingTier:           string(res.EffectiveTier),
+		DetectedBillingTier:   string(res.DetectedTier),
+		BillingTierOverride:   usageStrPtr(string(res.Override)),
+		EffectiveBillingTier:  string(res.EffectiveTier),
+		BillingTierOverrideAt: usageTimeStrPtr(res.OverrideAt),
 	})
 }
 
@@ -261,9 +261,9 @@ func (rt *Router) handleUISetToolAccountSuspended(w http.ResponseWriter, r *http
 		return
 	}
 	rt.wakeOwnerDeliveries(r.Context(), actor.UserID)
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"account_id": res.AccountID,
-		"provider":   res.Provider,
-		"suspended":  res.Suspended,
+	WriteJSON(w, http.StatusOK, uiSetSuspendedResponse{
+		AccountID: res.AccountID,
+		Provider:  res.Provider,
+		Suspended: res.Suspended,
 	})
 }
