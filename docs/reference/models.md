@@ -91,6 +91,6 @@ The server logs `instance model files loaded` with the tools it read. A file it 
 
 **A new tool**:
 
-1. write its adapter ([CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-coding-agent-adapter)); it must declare the models it offers;
+1. write its adapter ([CONTRIBUTING.md](../../.github/CONTRIBUTING.md#adding-a-coding-agent-adapter)); it must declare the models it offers;
 2. add it to `providerOfTool`;
 3. add `server/models/<tool>.json`. Without it the tool works, but is only used when named.

@@ -55,7 +55,7 @@ All settings can be supplied via environment variables; core runtime options als
 | `ODEA_SECRET_KEY` | — | *(ephemeral)* | 32-byte hex-encoded AEAD key for encrypting stored secrets. Generate with `openssl rand -hex 32`. |
 | `ODEA_SECRET_KEY_ID` | — | `v1` | Key identifier for key rotation tracking. |
 | `ODEA_STATIC_DIR` | — | *(empty)* | Optional directory containing prebuilt frontend static assets when serving the web UI alongside `/api/v3/`. |
-| `ODEA_MODELS_DIR` | `--models-dir` | *(empty)* | Optional directory of the instance's own model files, read at startup over the shipped ones ([docs/models.md](../docs/models.md)). |
+| `ODEA_MODELS_DIR` | `--models-dir` | *(empty)* | Optional directory of the instance's own model files, read at startup over the shipped ones ([docs/reference/models.md](../docs/reference/models.md)). |
 
 ---
 

@@ -1,6 +1,6 @@
 # AGENT.local.md — Local Rules for This Machine (example)
 
-Copy this file to `AGENT.local.md` at the root of your main checkout (it is gitignored) and adapt it. Agents read it after [AGENTS.md](AGENTS.md). Keep here only what is specific to this machine or operator: it may add constraints, never relax a rule from `AGENTS.md`. Every value below is a placeholder.
+Copy this file to `AGENT.local.md` at the root of your main checkout (it is gitignored) and adapt it. Agents read it after [../../AGENTS.md](../../AGENTS.md). Keep here only what is specific to this machine or operator: it may add constraints, never relax a rule from `AGENTS.md`. Every value below is a placeholder.
 
 ## Operator
 
@@ -16,7 +16,7 @@ Copy this file to `AGENT.local.md` at the root of your main checkout (it is giti
 ## Deployment Target
 
 - Instance: Docker Compose project `odea` in `<path to the deployment directory>`, served at `https://odea.example.com`.
-- Deploy after a merge into `main`: `docker compose -f docker-compose.prod.yml up -d --build` from that directory.
+- Deploy after a merge into `main`: `docker compose -f deploy/docker-compose.prod.yml up -d --build` from that directory.
 - Backups: `<backup directory outside the repository>`, before every upgrade.
 
 ## Connector Publication

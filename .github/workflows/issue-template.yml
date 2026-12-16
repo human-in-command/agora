@@ -3,7 +3,7 @@ name: Issue template check
 # Enforces the organization's issue forms on new and edited issues: the
 # reusable workflow of human-in-command/.github labels `needs-template` an
 # issue whose body does not follow one of the applicable forms, and keeps
-# one comment listing the missing sections (see AGENT_GUIDES on the
+# one comment listing the missing sections (see docs/agents/ on the
 # publication gate). Pinned by commit SHA, like every external workflow.
 
 on:

@@ -4,7 +4,7 @@
 #   export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 #   export MINIO_ROOT_PASSWORD="$(openssl rand -hex 24)"
 #   export ODEA_SECRET_KEY="$(openssl rand -hex 32)"
-#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f deploy/docker-compose.prod.yml up -d --build
 #   open http://127.0.0.1:8080
 #
 # Security defaults:
@@ -56,7 +56,7 @@ services:
   odea:
     image: ${ODEA_GO_IMAGE:-odea-go:latest}
     build:
-      context: .
+      context: ..
       dockerfile: Dockerfile
     restart: unless-stopped
     depends_on:
