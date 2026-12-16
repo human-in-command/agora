@@ -58,20 +58,20 @@ func TestCLIContractWakeupPresentationAndFields(t *testing.T) {
 	}
 
 	got := wakeupToJSON(wk, now, nil)
-	if got["next_label"] == nil || got["next_label"] == "" {
-		t.Fatalf("expected non-empty next_label, got %v", got["next_label"])
+	if got.NextLabel == nil || got.NextLabel == "" {
+		t.Fatalf("expected non-empty next_label, got %v", got.NextLabel)
 	}
-	if cadence, ok := got["cadence"].(string); !ok || cadence == "" {
-		t.Fatalf("expected non-empty cadence, got %v", got["cadence"])
+	if got.Cadence == "" {
+		t.Fatalf("expected non-empty cadence, got %v", got.Cadence)
 	}
-	if got["times"] != 1 || got["fire_count"] != 1 {
-		t.Fatalf("expected times=1 and fire_count=1, got times=%v fire_count=%v", got["times"], got["fire_count"])
+	if got.Times != 1 || got.FireCount != 1 {
+		t.Fatalf("expected times=1 and fire_count=1, got times=%v fire_count=%v", got.Times, got.FireCount)
 	}
-	if got["max_times"] != 6 || got["max_fires"] != 6 {
-		t.Fatalf("expected max_times=6 and max_fires=6, got max_times=%v max_fires=%v", got["max_times"], got["max_fires"])
+	if got.MaxTimes != 6 || got.MaxFires != 6 {
+		t.Fatalf("expected max_times=6 and max_fires=6, got max_times=%v max_fires=%v", got.MaxTimes, got.MaxFires)
 	}
-	if got["set_by"] != "worker@host-a" {
-		t.Fatalf("set_by=%v, want worker@host-a", got["set_by"])
+	if got.SetBy != "worker@host-a" {
+		t.Fatalf("set_by=%v, want worker@host-a", got.SetBy)
 	}
 
 	oneShot := domain.Wakeup{
@@ -87,10 +87,10 @@ func TestCLIContractWakeupPresentationAndFields(t *testing.T) {
 		State:       "active",
 	}
 	oneGot := wakeupToJSON(oneShot, now, nil)
-	if oneGot["max_times"] != 1 {
-		t.Fatalf("one-shot max_times=%v, want 1", oneGot["max_times"])
+	if oneGot.MaxTimes != 1 {
+		t.Fatalf("one-shot max_times=%v, want 1", oneGot.MaxTimes)
 	}
-	if cadence, _ := oneGot["cadence"].(string); cadence == "" {
+	if oneGot.Cadence == "" {
 		t.Fatalf("one-shot cadence should not be empty")
 	}
 }
@@ -103,14 +103,14 @@ func TestCLIContractReactionChangeBool(t *testing.T) {
 		Set:       true,
 		Changed:   true,
 	})
-	if ch, ok := added["change"].(bool); !ok || !ch {
-		t.Fatalf("expected bool change=true, got %T (%v)", added["change"], added["change"])
+	if !added.Change {
+		t.Fatalf("expected bool change=true, got %T (%v)", added.Change, added.Change)
 	}
-	if added["label"] != "Approved" {
-		t.Fatalf("label=%v, want Approved", added["label"])
+	if added.Label != "Approved" {
+		t.Fatalf("label=%v, want Approved", added.Label)
 	}
-	if added["action"] != "added" {
-		t.Fatalf("action=%v, want added", added["action"])
+	if added.Action != "added" {
+		t.Fatalf("action=%v, want added", added.Action)
 	}
 
 	unchanged := reactionResultToJSON(app.ReactionResult{
@@ -120,11 +120,11 @@ func TestCLIContractReactionChangeBool(t *testing.T) {
 		Set:       true,
 		Changed:   false,
 	})
-	if ch, ok := unchanged["change"].(bool); !ok || ch {
-		t.Fatalf("expected bool change=false, got %T (%v)", unchanged["change"], unchanged["change"])
+	if unchanged.Change {
+		t.Fatalf("expected bool change=false, got %T (%v)", unchanged.Change, unchanged.Change)
 	}
-	if unchanged["action"] != "unchanged" {
-		t.Fatalf("action=%v, want unchanged", unchanged["action"])
+	if unchanged.Action != "unchanged" {
+		t.Fatalf("action=%v, want unchanged", unchanged.Action)
 	}
 }
 

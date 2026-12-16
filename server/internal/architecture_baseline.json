@@ -168,7 +168,7 @@
     "server/internal/adapters/httpapi/handlers_machines.go": 35,
     "server/internal/adapters/httpapi/handlers_machines_sessions.go": 34,
     "server/internal/adapters/httpapi/handlers_machines_view.go": 30,
-    "server/internal/adapters/httpapi/handlers_messaging.go": 75,
+    "server/internal/adapters/httpapi/handlers_messaging.go": 0,
     "server/internal/adapters/httpapi/handlers_onboarding.go": 12,
     "server/internal/adapters/httpapi/handlers_orchestration.go": 123,
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": 38,
@@ -245,7 +245,7 @@
     "server/internal/adapters/httpapi/warm_hibernate_wake.go": 0,
     "server/internal/adapters/httpapi/webauthn_verify.go": 0
   },
-  "httpapi_untyped_maps_total": 1402,
+  "httpapi_untyped_maps_total": 1327,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
@@ -278,7 +278,6 @@
     "server/internal/adapters/httpapi/events_parity.go": 917,
     "server/internal/adapters/httpapi/handlers.go": 1573,
     "server/internal/adapters/httpapi/handlers_content.go": 7107,
-    "server/internal/adapters/httpapi/handlers_messaging.go": 2364,
     "server/internal/adapters/httpapi/handlers_onboarding.go": 632,
     "server/internal/adapters/httpapi/handlers_orchestration.go": 2721,
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": 2234,

@@ -37,20 +37,20 @@ func TestFrontContractReactionWhoAndLabel(t *testing.T) {
 		t.Fatalf("expected 1 reaction group, got %d", len(got))
 	}
 	g := got[0]
-	if g["label"] != "Agree" {
-		t.Fatalf("label=%v, want Agree", g["label"])
+	if g.Label != "Agree" {
+		t.Fatalf("label=%v, want Agree", g.Label)
 	}
-	if g["mine"] != true {
-		t.Fatalf("mine=%v, want true", g["mine"])
+	if !g.Mine {
+		t.Fatalf("mine=%v, want true", g.Mine)
 	}
-	who, ok := g["who"].([]map[string]any)
-	if !ok || len(who) != 2 {
-		t.Fatalf("expected who with 2 entries, got %#v", g["who"])
+	who := g.Who
+	if len(who) != 2 {
+		t.Fatalf("expected who with 2 entries, got %#v", g.Who)
 	}
-	if who[0]["name"] != "operator" || who[0]["me"] != true {
+	if who[0].Name != "operator" || !who[0].Me {
 		t.Fatalf("who[0]=%#v, want name=operator me=true", who[0])
 	}
-	if who[1]["name"] != "worker" || who[1]["me"] != false {
+	if who[1].Name != "worker" || who[1].Me {
 		t.Fatalf("who[1]=%#v, want name=worker me=false", who[1])
 	}
 }
