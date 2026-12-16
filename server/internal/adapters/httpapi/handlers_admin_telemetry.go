@@ -158,7 +158,7 @@ func (rt *Router) handleAdminListFeedback(w http.ResponseWriter, r *http.Request
 	for _, row := range rows {
 		items = append(items, feedbackRowToJSON(row))
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"items": items, "count": len(items)})
+	WriteJSON(w, http.StatusOK, adminFeedbackListJSON{Items: items, Count: len(items)})
 }
 
 func (rt *Router) handleAdminPatchFeedback(w http.ResponseWriter, r *http.Request) {
@@ -206,18 +206,17 @@ func (rt *Router) handleAdminFunctionalTelemetry(w http.ResponseWriter, r *http.
 	conduct := rt.queryConductTelemetry(ctx, actor.UserID, now)
 	commands := rt.queryCommandUsage(ctx, actor.UserID, now)
 
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"server_time": now.Format(time.RFC3339Nano),
-		"endpoints":   endpoints,
-		"handoffs":    handoffs,
-		"arbitration": arbitration,
-		"feedback":    feedback,
-		"technical":   technical,
-		"conduct":     conduct,
-		"commands":    commands,
+	WriteJSON(w, http.StatusOK, adminTelemetryJSON{
+		ServerTime:  now.Format(time.RFC3339Nano),
+		Endpoints:   endpoints,
+		Handoffs:    handoffs,
+		Arbitration: arbitration,
+		Feedback:    feedback,
+		Technical:   technical,
+		Conduct:     conduct,
+		Commands:    commands,
 	})
 }
-
 func (rt *Router) queryConductTelemetry(ctx context.Context, viewerUserID int64, now time.Time) domain.ConductTelemetryReport {
 	out := domain.ConductTelemetryReport{
 		Window7d:  domain.EmptyConductWindowReport(7),
@@ -297,53 +296,55 @@ func (rt *Router) maskConductAgentHandles(ctx context.Context, viewerUserID int6
 	}
 }
 
-func (rt *Router) queryHandoffsTelemetry(ctx context.Context) map[string]any {
-	recent := make([]map[string]any, 0)
-	out := map[string]any{
-		"total": int64(0), "done": int64(0), "abandoned": int64(0), "pending": int64(0),
-		"avg_completion_s": 0.0, "recent": recent,
+func (rt *Router) queryHandoffsTelemetry(ctx context.Context) handoffsTelemetryJSON {
+	recent := make([]handoffRecentJSON, 0)
+	out := handoffsTelemetryJSON{
+		Total:          int64(0),
+		Done:           int64(0),
+		Abandoned:      int64(0),
+		Pending:        int64(0),
+		AvgCompletionS: 0.0,
+		Recent:         recent,
 	}
 	if rt.deps.Auth == nil {
 		return out
 	}
 	data := rt.deps.Auth.GetHandoffsTelemetry(ctx, telemetryRecentHandoffs)
-	out["total"] = data.Total
-	out["done"] = data.Done
-	out["abandoned"] = data.Abandoned
-	out["pending"] = data.Pending
-	out["avg_completion_s"] = data.AvgCompletionS
+	out.Total = data.Total
+	out.Done = data.Done
+	out.Abandoned = data.Abandoned
+	out.Pending = data.Pending
+	out.AvgCompletionS = data.AvgCompletionS
 	for _, row := range data.Recent {
-		entry := map[string]any{
-			"id": row.ID, "session_id": row.SessionID, "agent_id": row.AgentID,
-			"state": row.State, "requester_kind": row.RequesterKind, "requester_handle": row.RequesterHandle,
-			"end_mode": row.EndMode, "reason": row.Reason, "requested_at": row.RequestedAt,
-		}
-		if row.DepositedAt != nil {
-			entry["deposited_at"] = row.DepositedAt
-		}
-		if row.DoneAt != nil {
-			entry["done_at"] = row.DoneAt
-		}
-		if row.SuccessorSessionID != nil {
-			entry["successor_session_id"] = *row.SuccessorSessionID
-		}
-		recent = append(recent, entry)
+		recent = append(recent, handoffRecentJSON{
+			ID:                 row.ID,
+			SessionID:          row.SessionID,
+			AgentID:            row.AgentID,
+			State:              row.State,
+			RequesterKind:      row.RequesterKind,
+			RequesterHandle:    row.RequesterHandle,
+			EndMode:            row.EndMode,
+			Reason:             row.Reason,
+			RequestedAt:        row.RequestedAt,
+			DepositedAt:        row.DepositedAt,
+			DoneAt:             row.DoneAt,
+			SuccessorSessionID: row.SuccessorSessionID,
+		})
 	}
-	out["recent"] = recent
+	out.Recent = recent
 	return out
 }
-
-func (rt *Router) queryArbitrationTelemetry(ctx context.Context) map[string]any {
-	byKind := make([]map[string]any, 0)
-	byTool := make([]map[string]any, 0)
-	recent := make([]map[string]any, 0)
-	out := map[string]any{
-		"summary": map[string]any{
-			"total":   int64(0),
-			"by_kind": byKind,
-			"by_tool": byTool,
+func (rt *Router) queryArbitrationTelemetry(ctx context.Context) arbitrationTelemetryJSON {
+	byKind := make([]arbitrationKindCountJSON, 0)
+	byTool := make([]arbitrationToolCountJSON, 0)
+	recent := make([]arbitrationRecentJSON, 0)
+	out := arbitrationTelemetryJSON{
+		Summary: arbitrationSummaryJSON{
+			Total:  int64(0),
+			ByKind: byKind,
+			ByTool: byTool,
 		},
-		"recent": recent,
+		Recent: recent,
 	}
 	if rt.deps.Auth == nil {
 		return out
@@ -351,47 +352,46 @@ func (rt *Router) queryArbitrationTelemetry(ctx context.Context) map[string]any 
 
 	data := rt.deps.Auth.GetArbitrationTelemetry(ctx, telemetryRecentArbitration)
 	for _, k := range data.ByKind {
-		byKind = append(byKind, map[string]any{"kind": k.Key, "count": k.Count})
+		byKind = append(byKind, arbitrationKindCountJSON{Kind: k.Key, Count: k.Count})
 	}
 	for _, tl := range data.ByTool {
-		byTool = append(byTool, map[string]any{"chosen_tool": tl.Key, "count": tl.Count})
+		byTool = append(byTool, arbitrationToolCountJSON{ChosenTool: tl.Key, Count: tl.Count})
 	}
 	for _, row := range data.Recent {
 		var quota any
 		if len(row.RawQuota) > 0 && json.Valid(row.RawQuota) {
 			quota = json.RawMessage(row.RawQuota)
 		} else {
-			quota = map[string]any{}
+			quota = struct{}{}
 		}
-		recent = append(recent, map[string]any{
-			"id":               row.ID,
-			"owner_user_id":    row.OwnerUserID,
-			"kind":             row.Kind,
-			"requested_level":  row.RequestedLevel,
-			"chosen_tool":      row.ChosenTool,
-			"chosen_model":     row.ChosenModel,
-			"account_provider": row.AccountProvider,
-			"reason":           row.Reason,
-			"quota_snapshot":   quota,
-			"created_at":       row.CreatedAt,
+		recent = append(recent, arbitrationRecentJSON{
+			ID:              row.ID,
+			OwnerUserID:     row.OwnerUserID,
+			Kind:            row.Kind,
+			RequestedLevel:  row.RequestedLevel,
+			ChosenTool:      row.ChosenTool,
+			ChosenModel:     row.ChosenModel,
+			AccountProvider: row.AccountProvider,
+			Reason:          row.Reason,
+			QuotaSnapshot:   quota,
+			CreatedAt:       row.CreatedAt,
 		})
 	}
 
-	out["summary"] = map[string]any{
-		"total":   data.Total,
-		"by_kind": byKind,
-		"by_tool": byTool,
+	out.Summary = arbitrationSummaryJSON{
+		Total:  data.Total,
+		ByKind: byKind,
+		ByTool: byTool,
 	}
-	out["recent"] = recent
+	out.Recent = recent
 	return out
 }
-
-func (rt *Router) queryFeedbackTelemetry(ctx context.Context) map[string]any {
+func (rt *Router) queryFeedbackTelemetry(ctx context.Context) feedbackTelemetryJSON {
 	recent := make([]agentFeedbackItem, 0)
-	out := map[string]any{
-		"open_count":  int64(0),
-		"total_count": int64(0),
-		"recent":      recent,
+	out := feedbackTelemetryJSON{
+		OpenCount:  int64(0),
+		TotalCount: int64(0),
+		Recent:     recent,
 	}
 	if rt.deps.Auth == nil {
 		return out
@@ -401,13 +401,12 @@ func (rt *Router) queryFeedbackTelemetry(ctx context.Context) map[string]any {
 	for _, row := range data.Recent {
 		recent = append(recent, feedbackRowToJSON(row))
 	}
-	out["open_count"] = data.OpenCount
-	out["total_count"] = data.TotalCount
-	out["recent"] = recent
+	out.OpenCount = data.OpenCount
+	out.TotalCount = data.TotalCount
+	out.Recent = recent
 	return out
 }
-
-func (rt *Router) queryTechnicalTelemetry(ctx context.Context, now time.Time) map[string]any {
+func (rt *Router) queryTechnicalTelemetry(ctx context.Context, now time.Time) technicalTelemetryJSON {
 	var activeSSE int64
 	if rt.deps.Metrics != nil {
 		activeSSE = rt.deps.Metrics.ActiveSSEStreams()
@@ -420,16 +419,13 @@ func (rt *Router) queryTechnicalTelemetry(ctx context.Context, now time.Time) ma
 		dbOK, incidents24h = rt.deps.Auth.GetTechnicalDBTelemetry(ctx)
 	}
 
-	return map[string]any{
-		"active_sse_streams":      activeSSE,
-		"ui_telemetry_24h":        uiTelemetry24h,
-		"connector_incidents_24h": incidents24h,
-		"db_ok":                   dbOK,
+	return technicalTelemetryJSON{
+		ActiveSSEStreams:      activeSSE,
+		UITelemetry24h:        uiTelemetry24h,
+		ConnectorIncidents24h: incidents24h,
+		DBOK:                  dbOK,
 	}
 }
-
-// CountFrontSince returns the number of UI front-end anomaly beacons observed
-// since the given cutoff timestamp.
 func (c *uiTelemetryCollector) CountFrontSince(since time.Time) int64 {
 	if c == nil {
 		return 0
