@@ -123,7 +123,7 @@ Individual coding harnesses are treated as interchangeable execution engines ben
 - Schema evolution uses sequential, immutable SQL migrations embedded in the Go server binary (`server/db/migrations/000001_baseline.sql`, `000002_...`, etc.) and tracked in `schema_migrations`.
 - Each migration runs inside a single atomic transaction on startup (`odea-server --auto-migrate`) or explicitly via `odea-migrate`, so upgrading an existing deployment requires zero manual SQL steps.
 - Every migration must be strictly **additive** (legacy columns/tables kept or backed up in `*_legacy`, zero silent data deletion, zero object-storage renames) and verified by an integration test upgrading a populated pre-migration PostgreSQL database.
-- `Dockerfile` and `docker-compose.yml` (plus `docker-compose.prod.yml` and `server/deploy/docker-compose.cluster.yml`) package the Go server (`odea-server`), embedded migrations, static `web/` UI assets, and cross-compiled host connector binaries alongside PostgreSQL 17 and MinIO S3 object storage.
+- `Dockerfile` and `docker-compose.yml` (plus `deploy/docker-compose.prod.yml` and `server/deploy/docker-compose.cluster.yml`) package the Go server (`odea-server`), embedded migrations, static `web/` UI assets, and cross-compiled host connector binaries alongside PostgreSQL 17 and MinIO S3 object storage.
 
 ### 2.8 Operational Sobriety & JSONL Rotating Telemetry
 - Minimal runtime footprint: single Go server binary + PostgreSQL 17 + S3/MinIO, 0 JS build dependencies, minimal zero-CGO Go connector dependencies.

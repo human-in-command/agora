@@ -1,6 +1,6 @@
 # Odea: glossary and object model
 
-*Version française : [LEXIQUE.md](LEXIQUE.md).*
+*Version française : [glossary.fr.md](glossary.fr.md).*
 
 > **Purpose of this file**: the shared vocabulary of Odea (interface, conversations, code) and its object model. It describes the target model; items that are not settled are marked **assumption** (section 5).
 
@@ -100,7 +100,7 @@
 
 ### Retired words
 
-The French list of retired words is in [LEXIQUE.md](LEXIQUE.md). In English:
+The French list of retired words is in [glossary.fr.md](glossary.fr.md). In English:
 
 | Do not say | Say |
 |---|---|

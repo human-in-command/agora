@@ -7,11 +7,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const TSCONFIG = join(ROOT, 'tsconfig.check.json');
+const TSCONFIG = join(ROOT, 'tests', 'front', 'tsconfig.check.json');
 const WEB = join(ROOT, 'web');
 
 test('tsconfig.check.json is valid JSON with a no-emit, JS-checking setup', () => {
@@ -25,7 +25,7 @@ test('tsconfig.check.json is valid JSON with a no-emit, JS-checking setup', () =
 test('every file listed in tsconfig.check.json exists on disk', () => {
   const config = JSON.parse(readFileSync(TSCONFIG, 'utf8'));
   for (const file of config.files) {
-    assert.ok(existsSync(join(ROOT, file)), `${file} listed in tsconfig.check.json is missing`);
+    assert.ok(existsSync(join(dirname(TSCONFIG), file)), `${file} listed in tsconfig.check.json is missing`);
   }
 });
 
@@ -47,8 +47,9 @@ test('the progressive ratchet covers at least the fourteen migrated pure modules
     'web/js/tool-sheet-pure.js',
     'web/js/usage-cache-pure.js',
   ];
+  const filesFromRoot = config.files.map((f) => relative(ROOT, resolve(dirname(TSCONFIG), f)).replace(/\\/g, '/'));
   for (const file of expected) {
-    assert.ok(config.files.includes(file), `${file} must stay in tsconfig.check.json files`);
+    assert.ok(filesFromRoot.includes(file), `${file} must stay in tsconfig.check.json files`);
   }
   assert.ok(config.files.filter((f) => f.endsWith('.js')).length >= expected.length,
     'the ratchet only grows: list every module ever migrated');
@@ -57,7 +58,7 @@ test('the progressive ratchet covers at least the fourteen migrated pure modules
 test('every JS file listed in tsconfig.check.json opts in with // @ts-check', () => {
   const config = JSON.parse(readFileSync(TSCONFIG, 'utf8'));
   for (const file of config.files.filter((f) => f.endsWith('.js'))) {
-    const head = readFileSync(join(ROOT, file), 'utf8').split('\n').slice(0, 25).join('\n');
+    const head = readFileSync(join(dirname(TSCONFIG), file), 'utf8').split('\n').slice(0, 25).join('\n');
     assert.ok(head.includes('// @ts-check'), `${file} must carry // @ts-check near its top`);
   }
 });

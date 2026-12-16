@@ -1,6 +1,6 @@
 /*
  * Odea — api.d.ts: TypeScript contracts of the v3 UI JSON API, for the zero-bundler JSDoc
- * typecheck (tsconfig.check.json). Types live here, outside web/, so the shipped front
+ * typecheck (tests/front/tsconfig.check.json). Types live here, outside web/, so the shipped front
  * stays plain ES modules with no build step. Field names and nullability follow
  * server/api/openapi.v3.yaml and the handlers_ui*.go JSON encoders; when the server
  * contract changes, these types change in the same commit.

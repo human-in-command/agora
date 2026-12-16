@@ -59,7 +59,7 @@ To enroll a workstation, copy the one-time command from **Machines** in the UI:
 curl -fsS https://odea.example.com/api/v3/installer | sh -s -- <code>
 ```
 
-*(Windows PowerShell: `& ([scriptblock]::Create((irm https://odea.example.com/api/v3/installer?os=windows))) <code>`. For HTTPS, VPN/Tailscale, or custom `.env` secrets, see [docs/deployment.md](docs/deployment.md).)*
+*(Windows PowerShell: `& ([scriptblock]::Create((irm https://odea.example.com/api/v3/installer?os=windows))) <code>`. For HTTPS, VPN/Tailscale, or custom `.env` secrets, see [docs/guides/deployment.md](docs/guides/deployment.md).)*
 
 ---
 
@@ -67,7 +67,7 @@ curl -fsS https://odea.example.com/api/v3/installer | sh -s -- <code>
 
 - **Workstations**: Linux (`amd64`, `arm64`) and Windows (`amd64`, `arm64`) daily in production; macOS (`arm64`, `amd64`) cross-compiled and `go vet`-checked in CI.
 - **Native harnesses & local models**: Claude Code, Codex CLI, Gemini CLI, Cursor Agent, OpenCode, ZCode / GLM, Grok Build, plus local models (`Ollama`, `vLLM`, `llama.cpp`, OpenAI-compatible) and any custom agent via the `odea` CLI or `/api/v3/*` HTTP API.
-- **Full matrix & adapter guide**: [docs/compatibility.md](docs/compatibility.md) · [docs/providers-terms.md](docs/providers-terms.md).
+- **Full matrix & adapter guide**: [docs/reference/compatibility.md](docs/reference/compatibility.md) · [docs/reference/providers-terms.md](docs/reference/providers-terms.md).
 
 ---
 
@@ -75,14 +75,14 @@ curl -fsS https://odea.example.com/api/v3/installer | sh -s -- <code>
 
 | Guide | What it covers |
 |---|---|
-| **[Product Tour](docs/tour.md)** | Full-size `1440×900` views (threads, Focus sheet, intelligence levels, Review Decks, solo & org 3D) and dev / non-dev workflows |
-| **[Honest Comparison](docs/comparison.md)** | How Odea compares to API frameworks, local dev cockpits, and folder agents; native Go connector vs. future remote MCP |
-| **[Compatibility](docs/compatibility.md)** | Supported operating systems, harnesses, local runtimes, and polling integration |
-| **[Architecture](docs/architecture.md)** | System components, hexagonal Go layers, zero-bundler PWA, and engineering principles ([GLOSSARY.md](GLOSSARY.md) · [LEXIQUE.md](LEXIQUE.md)) |
-| **[Deployment](docs/deployment.md)** | Exposing Odea safely beyond `localhost` (Tailscale/VPN, reverse proxy HTTPS, Passkeys) |
-| **[Provider Terms & Team Use](docs/providers-terms.md)** | Own-account architecture, no credential pooling, and links to each provider's terms |
-| **[Security & Limitations](SECURITY.md)** | Threat model, security reporting, [known limitations](docs/limitations.md), and [roadmap](docs/ROADMAP.md) |
-| **[Contributing](CONTRIBUTING.md)** | Development setup, test suites, adding a coding-agent adapter, and [CHANGELOG.md](CHANGELOG.md) |
+| **[Product Tour](docs/guides/tour.md)** | Full-size `1440×900` views (threads, Focus sheet, intelligence levels, Review Decks, solo & org 3D) and dev / non-dev workflows |
+| **[Honest Comparison](docs/guides/comparison.md)** | How Odea compares to API frameworks, local dev cockpits, and folder agents; native Go connector vs. future remote MCP |
+| **[Compatibility](docs/reference/compatibility.md)** | Supported operating systems, harnesses, local runtimes, and polling integration |
+| **[Architecture](docs/reference/architecture.md)** | System components, hexagonal Go layers, zero-bundler PWA, and engineering principles ([docs/reference/glossary.md](docs/reference/glossary.md) · [docs/reference/glossary.fr.md](docs/reference/glossary.fr.md)) |
+| **[Deployment](docs/guides/deployment.md)** | Exposing Odea safely beyond `localhost` (Tailscale/VPN, reverse proxy HTTPS, Passkeys) |
+| **[Provider Terms & Team Use](docs/reference/providers-terms.md)** | Own-account architecture, no credential pooling, and links to each provider's terms |
+| **[Security & Limitations](.github/SECURITY.md)** | Threat model, security reporting, [known limitations](docs/reference/limitations.md), and [roadmap](docs/guides/ROADMAP.md) |
+| **[Contributing](.github/CONTRIBUTING.md)** | Development setup, test suites, adding a coding-agent adapter, and [CHANGELOG.md](CHANGELOG.md) |
 
 ---
 

@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to **Odea**!
 
-For repository layout, architecture boundaries, and coding rules (shared by human and AI contributors alike), read **[docs/architecture.md](docs/architecture.md)** and [docs/adr/0001-pre-1-0-no-compat-aliases.md](docs/adr/0001-pre-1-0-no-compat-aliases.md). AI coding agents instead read [AGENTS.md](AGENTS.md), their entry point holding the rules that always apply and the topic guides routing each task.
+For repository layout, architecture boundaries, and coding rules (shared by human and AI contributors alike), read **[../docs/reference/architecture.md](../docs/reference/architecture.md)** and [../docs/adr/0001-pre-1-0-no-compat-aliases.md](../docs/adr/0001-pre-1-0-no-compat-aliases.md). AI coding agents instead read [../AGENTS.md](../AGENTS.md), their entry point holding the rules that always apply and the topic guides routing each task.
 
 ## Development Setup
 
@@ -67,7 +67,7 @@ To give a coding agent first-class integration (automatic session discovery, pus
    - `contract.ReadsContext` / `contract.ReadsModel` — live context window & active model
    - `contract.ReportsExhaustedPlan` — real-time 429 / quota exhaustion reporting
 3. **Register the adapter** in `connector/internal/tools/tools.go` and add unit tests with injected clocks/fixtures.
-4. **Give its models a level**, so that Odea can pick the tool by itself: [docs/models.md](docs/models.md).
+4. **Give its models a level**, so that Odea can pick the tool by itself: [../docs/reference/models.md](../docs/reference/models.md).
 
 > **A word of honesty on connector quality**: scaffolding a new `contract.Tool` adapter is quick, but making it rock-solid takes real daily iterations on tricky edge cases (session resume, nested sub-shells, hooks, process trees, quota parsing). The ideal contributor is someone who uses that tool (or **macOS**, which is compiled and `go vet`-checked in CI but untested on real Apple hardware) in their daily workflow. If there is strong demand for a specific Linux/Windows coding tool (Kilo Code, Roo, Cline, Aider, OpenCode, Windsurf, Copilot CLI, etc.), open an issue — we are glad to collaborate and test it together.
 
@@ -76,7 +76,7 @@ To give a coding agent first-class integration (automatic session discovery, pus
 ## Pull Request Process
 
 1. Fork the repository and create a short, focused branch from `main`. `main` is protected: nothing is pushed to it directly.
-2. Follow the coding rules and pre-1.0 conventions in **[docs/architecture.md](docs/architecture.md)** and **[docs/adr/0001-pre-1-0-no-compat-aliases.md](docs/adr/0001-pre-1-0-no-compat-aliases.md)**.
+2. Follow the coding rules and pre-1.0 conventions in **[../docs/reference/architecture.md](../docs/reference/architecture.md)** and **[../docs/adr/0001-pre-1-0-no-compat-aliases.md](../docs/adr/0001-pre-1-0-no-compat-aliases.md)**.
 3. Add or update unit tests covering your changes (and a PostgreSQL migration test for any schema change under `server/db/migrations/`).
 4. Run `python3 tools/leak_gate.py check`, push your branch and open a pull request titled `<type>[!]: <summary> (#<issue>)` (`type` in `feat`, `fix`, `perf`, `refactor`, `docs`, `ci`, `chore`, `test`; issue required for `feat`, `fix`, `perf`), filling the template (including `## Breaking` when using `!`) and linking the issue with `Fixes #N`.
 5. Keep commits clear and concise, describing *why*. Release notes are generated automatically from merged PR titles when a version is tagged.

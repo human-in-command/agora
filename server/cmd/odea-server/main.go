@@ -227,7 +227,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	publicURLFlag := fs.String("public-url", defaultPublicURL, "optional public base URL (used as WebAuthn passkey origin)")
 	staticDirFlag := fs.String("static-dir", defaultStaticDir, "optional directory of web UI static files")
 	binariesDirFlag := fs.String("binaries-dir", defaultBinariesDir, "optional directory of published connector binaries and manifests")
-	modelsDirFlag := fs.String("models-dir", defaultModelsDir, "optional directory of the instance's own model files (docs/models.md)")
+	modelsDirFlag := fs.String("models-dir", defaultModelsDir, "optional directory of the instance's own model files (docs/reference/models.md)")
 	migrateFlag := fs.Bool("auto-migrate", defaultMigrate, "apply SQL migrations on startup")
 	shutdownFlag := fs.Duration("shutdown-timeout", defaultShutdown, "graceful shutdown timeout")
 	workerFastFlag := fs.Duration("worker-fast-interval", defaultWorkerFastInterval, "optional fast worker loop interval override")

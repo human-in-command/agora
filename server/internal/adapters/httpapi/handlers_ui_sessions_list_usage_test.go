@@ -32,9 +32,9 @@ func TestBuildUISessionItemExposesUsage(t *testing.T) {
 	bCtx := uiSessionBuildContext{now: time.Date(2026, 12, 1, 11, 0, 0, 0, time.UTC), snap: app.UISessionsSnapshot{}}
 	item := buildUISessionItem(bCtx, uiSessionListRowWithUsage(11))
 
-	usage, ok := item["usage"].(*uiSessionUsage)
-	if !ok || usage == nil {
-		t.Fatalf("expected a typed usage object, got %#v", item["usage"])
+	usage := item.Usage
+	if usage == nil {
+		t.Fatalf("expected a typed usage object, got %#v", item.Usage)
 	}
 	if got := *usage.Input; got != 1200000 {
 		t.Fatalf("unexpected input tokens: %d", got)
@@ -45,10 +45,10 @@ func TestBuildUISessionItemExposesUsage(t *testing.T) {
 	if got := *usage.Requests; got != 42 {
 		t.Fatalf("unexpected request count: %d", got)
 	}
-	if got := item["billing_tier"].(string); got != string(domain.BillingTierPaid) {
-		t.Fatalf("unexpected billing tier: %q", got)
+	if item.BillingTier == nil || *item.BillingTier != string(domain.BillingTierPaid) {
+		t.Fatalf("unexpected billing tier: %#v", item.BillingTier)
 	}
-	if item["metrics"] == nil {
+	if item.Metrics == nil {
 		t.Fatal("expected the context metrics view to stay present")
 	}
 }
@@ -61,7 +61,7 @@ func TestBuildUISessionItemUsageAbsentWhenUnmeasured(t *testing.T) {
 		StartedAt:  time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
 		LastSeenAt: time.Date(2026, 12, 1, 10, 5, 0, 0, time.UTC),
 	})
-	if item["usage"] != nil {
-		t.Fatalf("expected no usage object without measured counters, got %#v", item["usage"])
+	if item.Usage != nil {
+		t.Fatalf("expected no usage object without measured counters, got %#v", item.Usage)
 	}
 }
