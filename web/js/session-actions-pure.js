@@ -17,6 +17,88 @@
  *   change is not requested again.
  */
 
+// @ts-check
+
+/**
+ * A session row of GET /api/v3/ui/sessions.
+ * @typedef {import('../../tests/front/types/api.js').UISessionRow} UISessionRow
+ */
+
+/**
+ * One open thread of a session row (`threads.open` entries).
+ * @typedef {object} SessionOpenThread
+ * @property {number} id
+ * @property {string} [subject]
+ * @property {boolean} participating
+ * @property {boolean} [by_session]
+ */
+
+/**
+ * A participant row of a thread.
+ * @typedef {object} ThreadParticipant
+ * @property {string} agent_type
+ * @property {number|null} [session_id]
+ * @property {string|null} [session_code]
+ * @property {string|null} [handle]
+ * @property {string|null} [name]
+ * @property {string|null} [display_name]
+ * @property {number|null} [user_id]
+ * @property {boolean|undefined} [is_me]
+ * @property {boolean|undefined} [is_mine]
+ * @property {boolean} [externe]
+ * @property {boolean} [external]
+ * @property {string} [role]
+ */
+
+/**
+ * A thread row of GET /api/v3/ui/threads.
+ * @typedef {object} ThreadRow
+ * @property {number} id
+ * @property {string} subject
+ * @property {string} state
+ * @property {string|null} [scope]
+ * @property {Array.<ThreadParticipant>} [participants]
+ * @property {boolean|undefined} [me_participant]
+ * @property {boolean|undefined} [created_by_me]
+ * @property {{handle?: string, name?: string, display_name?: string, externe?: boolean, external?: boolean}|null} [created_by]
+ * @property {string|null} [last_activity_at]
+ */
+
+/**
+ * The actions available at one place, for the ⋯ menu of a session.
+ * @typedef {object} SessionActionContext
+ * @property {(() => void)|null} [ouvrirFil]
+ * @property {(() => void)|null} [ajouterAFil]
+ * @property {(() => void)|null} [renommer]
+ * @property {(() => void)|null} [effort]
+ * @property {(() => void)|null} [relayer]
+ * @property {(() => void)|null} [passation]
+ * @property {(() => void)|null} [releveAuto]
+ * @property {(() => void)|null} [retirer]
+ * @property {string|null} [retirerAide]
+ * @property {(() => void)|null} [terminer]
+ * @property {unknown} [agent]
+ * @property {string|null} [code]
+ */
+
+/**
+ * One menu item: '-' is a separator.
+ * @typedef {object} MenuItem
+ * @property {string} label
+ * @property {boolean} desactive
+ * @property {string} aide
+ * @property {(() => void)|null} [action]
+ * @property {boolean} [danger]
+ */
+
+/**
+ * The signed-in user, for ownership checks.
+ * @typedef {object} KnownUser
+ * @property {number|null} [id]
+ * @property {string} [login]
+ * @property {string} [display_name]
+ */
+
 import { tn, tp } from './i18n-pure.js';
 import { handoffNoteItem, handoffItem } from './handoff-pure.js';
 import { autoHandoffItem } from './auto-handoff-pure.js';
@@ -27,6 +109,10 @@ const HUMAN = 'human';
 /**
  * Open threads where the session still takes part (under its name, or through its agent's
  * row: it is woken there).
+ */
+/**
+ * @param {UISessionRow|null|undefined} s
+ * @returns {SessionOpenThread[]}
  */
 export function openThreads(s) {
   return ((s && s.threads && s.threads.open) || []).filter((f) => f.participating);
@@ -40,13 +126,17 @@ const VIA = { launch: 'gs.via_launch', key: 'gs.via_key', pid: 'gs.via_pid' };
  * `court` (a tag), `long` (the sentence of the confirmation). A session that is ended,
  * unknown to the view, or whose end is already requested from its machine, cannot be ended.
  */
+/**
+ * @param {UISessionRow|null|undefined} s
+ * @returns {{mode: string, actif: boolean, court: string, long: string}}
+ */
 export function endEffect(s) {
   if (!s) return { mode: 'none', actif: false, court: 'impossible',
     long: tp('gs.fin_unknown_long') };
   if (s.ended_at) return { mode: 'none', actif: false, court: tp('gs.already_ended'), long: tp('gs.already_ended_long') };
   if (s.requested_end) return { mode: 'requested', actif: false, court: tp('gs.end_requested'),
     long: tp('gs.end_requested_long') };
-  const f = s.end || { mode: 'none' };
+  const f = /** @type {{mode?: string, via?: string, reason?: string}} */ (s.end || { mode: 'none' });
   // It leaves the threads where it is under its name; the row of its agent stays.
   const n = openThreads(s).filter((x) => x.by_session !== false).length;
   const leaves = n ? tp('gs.will_leave', { n, fils: tn('gs.n_open_threads', n) }) : '';
@@ -65,6 +155,10 @@ export function endEffect(s) {
  * The sentence of the effect as displayed: "impossible: …" when the action is refused, the
  * effect alone otherwise (requested end included).
  */
+/**
+ * @param {{mode: string, actif: boolean, long: string}} e
+ * @returns {string}
+ */
 export function endText(e) {
   return e.actif || e.mode === 'requested' ? e.long : tp('gs.impossible_colon', { raison: e.long });
 }
@@ -76,6 +170,14 @@ export function endText(e) {
 const fullAgent = () => tp('gs.agent_entier');
 
 /** A greyed item, or active if `action` is there. */
+/**
+ * @param {string} label
+ * @param {(() => void)|null|undefined} action
+ * @param {string|null|undefined} help
+ * @param {string|null|undefined} cause
+ * @param {{danger?: boolean}|null} [extra]
+ * @returns {MenuItem}
+ */
 function item(label, action, help, cause, extra) {
   return cause || !action
     ? { label, desactive: true, aide: cause || tp('gs.unavailable_here'), ...extra }
@@ -91,6 +193,7 @@ function item(label, action, help, cause, extra) {
  * codex set it at spawn (the handoff takes it as is), the others (cursor) hold it with the
  * model chosen at spawn. Pure.
  */
+/** @param {string|null|undefined} tool @returns {string} */
 export function noHotEffortCause(tool) {
   const family = (TOOLS[tool] && TOOLS[tool].famille) || tool;
   const name = FAMILIES[family] && FAMILIES[family].outil_effort;
@@ -108,11 +211,17 @@ export function noHotEffortCause(tool) {
  * `retirer`, `terminer`) and `agent` (the row of a thread that designates the whole agent,
  * without a session). A missing action greys the item with its reason.
  */
+/**
+ * @param {UISessionRow|null|undefined} s
+ * @param {SessionActionContext} ctx
+ * @returns {Array.<MenuItem|'-'>}
+ */
 export function sessionItems(s, ctx) {
   const agent = !!ctx.agent;
   const terminated = !!(s && s.ended_at);
   const unknownOne = !s && !agent ? tp('ra.why_unknown') : null;
   const cause = (extra) => (agent ? fullAgent() : terminated ? tp('ra.why_ended') : extra || null);
+  /** @type {Array.<MenuItem|'-'>} */
   const items = [];
   items.push(item(tp('gs.open_thread_with'), ctx.ouvrirFil, tp('gs.open_thread_tip'),
     cause()));
@@ -162,9 +271,15 @@ export function sessionItems(s, ctx) {
  * the thread (Hand off, Rename, Remove from this thread, End the session), without any
  * greyed line or cross-thread actions (which stay on the dedicated Sessions screen). Pure.
  */
+/**
+ * @param {UISessionRow|null|undefined} s
+ * @param {SessionActionContext} [ctx]
+ * @returns {Array.<MenuItem|'-'>}
+ */
 export function threadSessionItems(s, ctx = {}) {
   const agent = !!ctx.agent;
   const terminated = !!(s && s.ended_at);
+  /** @type {Array.<MenuItem|'-'>} */
   const items = [];
   if (!agent && !terminated && s && ctx.relayer && !s.requested_end) {
     const handoff = handoffItem(s);
@@ -201,6 +316,12 @@ export function threadSessionItems(s, ctx = {}) {
  * Is the human badge `p` mine? In a personal thread, the only human row is; in a team
  * thread, match the signed-in user (`me`) when known, otherwise fall back to non-external.
  */
+/**
+ * @param {ThreadRow|null|undefined} t
+ * @param {ThreadParticipant|null} p
+ * @param {KnownUser|null} [me]
+ * @returns {boolean}
+ */
 export function isMyLine(t, p, me = null) {
   if (!p || p.agent_type !== HUMAN || p.externe || p.external) return false;
   if (typeof p.is_me === 'boolean') return p.is_me;
@@ -232,6 +353,13 @@ export function isMyLine(t, p, me = null) {
  * GET /api/v3/ui/sessions) OR when the user created the thread (`t.created_by_me`).
  * Never returns true for a human participant or an archived thread.
  */
+/**
+ * @param {ThreadRow|null|undefined} t
+ * @param {ThreadParticipant|null} p
+ * @param {KnownUser|null} [me]
+ * @param {boolean|null} [ownSession]
+ * @returns {boolean}
+ */
 export function canRemoveParticipant(t, p, me = null, ownSession = null) {
   if (!t || !p || t.state === 'archived' || p.agent_type === HUMAN) return false;
   if (typeof p.is_mine === 'boolean' && p.is_mine) return true;
@@ -259,6 +387,11 @@ export function canRemoveParticipant(t, p, me = null, ownSession = null) {
  * The menu of my badge: "Leave this thread", same mechanism as "Remove from this thread" for
  * an agent. Greyed in the archive.
  */
+/**
+ * @param {ThreadRow|null|undefined} t
+ * @param {(() => void)|null} quit
+ * @returns {Array.<MenuItem>}
+ */
 export function humanItems(t, quit) {
   return [item(tp('gs.leave_thread'), quit,
     tp('gs.leave_tip'),
@@ -275,6 +408,11 @@ export function humanItems(t, quit) {
  * row. `sessions`: the rows of GET /api/v3/ui/sessions (read before or after closing: the thread
  * itself never counts).
  */
+/**
+ * @param {ThreadRow|null|undefined} t
+ * @param {UISessionRow[]|null} sessions
+ * @returns {UISessionRow[]}
+ */
 export function orphanSessions(t, sessions) {
   if (!t || !sessions) return [];
   const shares = (t.participants || []).filter((p) => p.agent_type !== HUMAN);
@@ -288,6 +426,11 @@ export function orphanSessions(t, sessions) {
  * Among `sessions`, those that leave: checked by the human AND endable (nothing automatic,
  * nothing impossible, nothing already requested).
  */
+/**
+ * @param {UISessionRow[]|null} sessions
+ * @param {Set.<number>} checkedOnes
+ * @returns {UISessionRow[]}
+ */
 export function toTerminate(sessions, checkedOnes) {
   return (sessions || []).filter((s) => checkedOnes.has(s.id) && endEffect(s).actif);
 }
@@ -298,6 +441,10 @@ export function toTerminate(sessions, checkedOnes) {
 /**
  * The address of a session to bring it into a thread (`handle#code`), or null.
  */
+/**
+ * @param {UISessionRow|null|undefined} s
+ * @returns {string|null}
+ */
 export function refSession(s) {
   return s && s.handle && s.code ? `${s.handle}#${s.code}` : null;
 }
@@ -305,6 +452,11 @@ export function refSession(s) {
 /**
  * The open threads where to add it: neither those where it already is, nor closed ones; most
  * recently active first. `threads`: GET /api/v3/ui/threads?state=open.
+ */
+/**
+ * @param {ThreadRow[]|null} threadList
+ * @param {UISessionRow|null|undefined} s
+ * @returns {Array.<{id: number, subject: string}>}
  */
 export function addableThreads(threadList, s) {
   const already = new Set(openThreads(s).map((f) => f.id));
@@ -318,6 +470,12 @@ export function addableThreads(threadList, s) {
 /**
  * The open 1:1 between the human and this session (`handle`, `code`; without a code: the
  * whole agent), or null.
+ */
+/**
+ * @param {ThreadRow[]|null} threadList
+ * @param {string} handle
+ * @param {string|null} code
+ * @returns {ThreadRow|null}
  */
 export function oneToOneThread(threadList, handle, code) {
   return (threadList || []).find((t) => {

@@ -4,6 +4,28 @@
  * from sessions-pure.js (zero DOM, zero network).
  */
 
+// @ts-check
+
+/**
+ * The context measure of a session row (`metrics` of GET /api/v3/ui/sessions).
+ * @typedef {import('../../tests/front/types/api.js').UISessionMetrics} UISessionMetrics
+ */
+
+/**
+ * A session row, for the context alert predicate.
+ * @typedef {import('../../tests/front/types/api.js').UISessionRow} UISessionRow
+ */
+
+/**
+ * The view model of a named gauge.
+ * @typedef {object} GaugeView
+ * @property {string} nom
+ * @property {string} texte
+ * @property {string} niveau
+ * @property {number} part
+ * @property {string} titre
+ */
+
 import { tp } from './i18n-pure.js';
 import { decimalMark } from './formats-pure.js';
 
@@ -24,12 +46,14 @@ export const ALERT_THRESHOLD = GAUGE_THRESHOLD.haut;
  * The level of the context ring: `bas`, `moyen` (from GAUGE_THRESHOLD.moyen), `haut` (beyond
  * `ALERT_THRESHOLD`), `inconnu` without a measure.
  */
+/** @param {number|null} p @returns {string} */
 export function ringLevel(p) {
   if (p == null || !Number.isFinite(Number(p))) return 'inconnu';
   return p > ALERT_THRESHOLD ? 'haut' : p >= GAUGE_THRESHOLD.moyen ? 'moyen' : 'bas';
 }
 
 /** The size of the context window, short: "1 M", "200 k". */
+/** @param {number|null|undefined} n @returns {string|null} */
 export function maxText(n) {
   const v = Number(n);
   if (!Number.isFinite(v) || v <= 0) return null;
@@ -43,6 +67,7 @@ export function maxText(n) {
  * percentage), `sans_fenetre` (the value is there, not the window), `perimee` (the value is
  * over an hour old), `mesuree`, `non_mesuree`; null without any measures object at all.
  */
+/** @param {UISessionMetrics|null|undefined} m @returns {string|null} */
 export function measureState(m) {
   if (!m) return null;
   if (m.state === 'failed') return 'echec';
@@ -59,6 +84,7 @@ export function measureState(m) {
  * full?", the user's decision); the value alone without a window; a short "failed" (the
  * reason is on hover); the dash of absence.
  */
+/** @param {UISessionMetrics|null} m @returns {string} */
 export function contextText(m) {
   const e = measureState(m);
   if (e == null || e === 'non_mesuree') return '—';
@@ -72,6 +98,7 @@ export function contextText(m) {
  * The hover of the column: the reason of the failure, the nature of the value, the age and
  * source of the window; `''` with nothing to say.
  */
+/** @param {UISessionMetrics|null} m @returns {string} */
 export function contextTitle(m) {
   if (!m) return '';
   const l = [];
@@ -94,6 +121,7 @@ export function contextTitle(m) {
  * `timePart`), null without a measure: the dash says so, never a false 0. `niveau`:
  * `travail` (blue), `zero` (greyed: nothing worked), `inconnu`.
  */
+/** @param {number|null} part @returns {GaugeView} */
 export function workGauge(part) {
   if (part == null || !Number.isFinite(part)) {
     return { nom: tp('ss.gauge_work'), texte: '—', niveau: 'inconnu', part: 0,
@@ -110,6 +138,11 @@ export function workGauge(part) {
  * out: "not measured", "failed", "not measurable" (Cursor cumulative), "N k · no window".
  * `part`: the fill from 0 to 1 (0 if no percentage). `unreachable`: the measure of a lost
  * session is not shown.
+ */
+/**
+ * @param {UISessionMetrics|null} m
+ * @param {boolean} [unreachable]
+ * @returns {GaugeView}
  */
 export function contextGauge(m, unreachable = false) {
   const name = tp('ss.gauge_ctx');
@@ -128,6 +161,7 @@ export function contextGauge(m, unreachable = false) {
 }
 
 /** The red mark next to the name: context beyond `ALERT_THRESHOLD`. */
+/** @param {UISessionRow} s @returns {boolean} */
 export function contextTooLarge(s) {
   const p = s && s.metrics && s.metrics.percent != null ? s.metrics.percent : null;
   return !s.ended_at && p != null && p > ALERT_THRESHOLD;

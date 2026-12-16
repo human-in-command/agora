@@ -9,6 +9,68 @@
  * under node --test (tests/front/levels-panel.test.mjs).
  */
 
+// @ts-check
+
+/**
+ * The panel view of GET /api/v3/ui/model-selection/panel.
+ * @typedef {object} LevelsPanelView
+ * @property {Array.<LevelsPanelAccount>} [accounts]
+ * @property {Array.<LevelsPanelLevel>} [levels]
+ * @property {Array.<LevelsPanelHandoff>} [handoffs]
+ * @property {Array.<LevelsPanelLaunch>} [launches]
+ */
+
+/**
+ * One account of the panel.
+ * @typedef {object} LevelsPanelAccount
+ * @property {number} id
+ * @property {string} provider
+ * @property {string} label
+ * @property {string} billing_tier
+ * @property {number|null} filling
+ * @property {number|null} [trend_24h]
+ * @property {Array.<number|null>} [history]
+ */
+
+/**
+ * One level of the panel: its chosen pick and the candidates it came from.
+ * @typedef {object} LevelsPanelLevel
+ * @property {number} rank
+ * @property {string} reason
+ * @property {{tool: string, model: string, effort: string, provider: string, rank: number, tool_account_id?: number, account_id?: number}|null} chosen
+ * @property {Array.<{tool: string, model: string, effort: string, provider: string, reason: string, tool_account_id?: number, account_id?: number}>} [candidates]
+ */
+
+/**
+ * One latest handoff of the panel.
+ * @typedef {object} LevelsPanelHandoff
+ * @property {string} at
+ * @property {string|null} name
+ * @property {string} [trigger]
+ * @property {{model: string, effort: string}|null} [from]
+ * @property {{model: string, effort: string}|null} [to]
+ * @property {number|null} [thread_id]
+ * @property {number|null} [session_id]
+ */
+
+/**
+ * One latest launch of the panel.
+ * @typedef {object} LevelsPanelLaunch
+ * @property {string} at
+ * @property {string|null} name
+ * @property {string|null} [level]
+ * @property {boolean} [fallback]
+ * @property {string|null} [model]
+ * @property {string|null} [effort]
+ * @property {number|null} [thread_id]
+ * @property {number|null} [session_id]
+ */
+
+/**
+ * A provider → display name map, by provider or account id.
+ * @typedef {Map.<string|number, string>} NameMap
+ */
+
 import { tp } from './i18n-pure.js';
 import { briefLabel, sessionLevelInfo } from './model-pure.js';
 import { COGNITIVE_TIERS } from './model-selection-pure.js';
@@ -24,6 +86,7 @@ export const LIST_MAX = 8;
  * "Opus 5.5 · high": the short name of a model, then its reasoning effort when it is known
  * (given apart, or as the suffix of the identifier). '' without a model.
  */
+/** @param {string|null|undefined} model @param {string|null|undefined} effort @returns {string} */
 export function modelName(model, effort) {
   let id = String(model || '').trim();
   if (!id) return '';
@@ -40,12 +103,19 @@ export function modelName(model, effort) {
 }
 
 /** The name of an account: that of the header ribbon, else the first word of its label. */
+/**
+ * @param {string} provider
+ * @param {string|null|undefined} label
+ * @param {NameMap|null} names
+ * @returns {string}
+ */
 export function accountName(provider, label, names) {
   const known = names && names.get(provider);
   return known || canonicalAccountName({ provider, label });
 }
 
 /** The level slug of an entry ("expert") as its translated label, '' when unknown. */
+/** @param {number|string|null|undefined} level @returns {string} */
 function levelLabel(level) {
   const l = sessionLevelInfo(level);
   return l ? l.label : '';
@@ -61,6 +131,7 @@ const WHY = {
 const TIER_RANK = { local: 0, free: 1, paid: 2 };
 
 /** The tier rank of a provider, paid when the panel says nothing about it (the server's default). */
+/** @param {Map.<string|number, string>} tiers @param {string|number|null|undefined} provider @returns {number} */
 function tierRankOf(tiers, provider) {
   const t = String((tiers && tiers.get(provider)) || '').trim().toLowerCase();
   return Object.hasOwn(TIER_RANK, t) ? TIER_RANK[t] : TIER_RANK.paid;
@@ -72,6 +143,12 @@ function tierRankOf(tiers, provider) {
  * candidate on this level (it could have served it), sitting on a billing tier at least as prioritary as the
  * winner's (a free or local winner was picked regardless of a paid provider's state). Blocked providers
  * failing either rule are skipped, not the whole note.
+ */
+/**
+ * @param {LevelsPanelLevel} level
+ * @param {((provider: string, id: number|null) => string)} nameOf
+ * @param {Map.<string|number, string>} tiers
+ * @returns {string}
  */
 function levelNote(level, nameOf, tiers) {
   const chosenId = level.chosen.tool_account_id ?? level.chosen.account_id;
@@ -94,6 +171,11 @@ function levelNote(level, nameOf, tiers) {
 }
 
 /** The name of each account served by the view: `provider → name`, by account id when known. */
+/**
+ * @param {LevelsPanelView|null|undefined} view
+ * @param {NameMap|null} names
+ * @returns {((provider: string, id: number|null) => string)}
+ */
 function nameResolver(view, names) {
   const accounts = (view && view.accounts) || [];
   const labels = new Map(accounts.map((a) => [a.provider, a.label]));
@@ -114,9 +196,16 @@ function nameResolver(view, names) {
  * for, the very text the agents read (tier.<rank>.help); `warn`: no model, or not one of this
  * level.
  */
+/**
+ * @param {LevelsPanelView|null|undefined} view
+ * @param {NameMap|null} names
+ * @returns {Array.<{rank: number, label: string, help: string, model: string, note: string, warn: boolean}>}
+ */
 export function levelLines(view, names) {
   const nameOf = nameResolver(view, names);
-  const tiers = new Map(((view && view.accounts) || []).flatMap((a) => [[a.id, a.billing_tier], [a.provider, a.billing_tier]]));
+  /** @type {Array.<[string|number, string]>} */
+  const pairs = ((view && view.accounts) || []).flatMap((a) => [[a.id, a.billing_tier], [a.provider, a.billing_tier]]);
+  const tiers = new Map(pairs);
   const byRank = new Map(((view && view.levels) || []).map((l) => [l.rank, l]));
   return COGNITIVE_TIERS.map((tier) => {
     const level = byRank.get(tier.rank);
@@ -134,6 +223,7 @@ export function levelLines(view, names) {
 }
 
 /** "↗ +4", "↘ −12" or "=" over 24 h; '' without a reference point. */
+/** @param {number|null|undefined} delta @returns {string} */
 export function trendText(delta) {
   if (delta == null || !Number.isFinite(Number(delta))) return '';
   const n = Math.round(Number(delta));
@@ -144,6 +234,12 @@ export function trendText(delta) {
 /**
  * How full a provider's subscription is, `{filling, trend, history}`, `filling` null without a
  * reading now; null without a curve to draw.
+ */
+/**
+ * @param {LevelsPanelView|null|undefined} view
+ * @param {string|number} id
+ * @param {string|null} [provider]
+ * @returns {{filling: number|null, trend: string, history: Array.<number|null>}|null}
  */
 export function accountFilling(view, id, provider = null) {
   const accounts = (view && view.accounts) || [];
@@ -156,6 +252,12 @@ export function accountFilling(view, id, provider = null) {
 /**
  * The trend line of a history as SVG paths, `{line, area}`: 0 at the bottom, 100
  * (or the highest value) at the top. A null point breaks the line: a gap stays a gap.
+ */
+/**
+ * @param {Array.<number|null>|null} history
+ * @param {number} width
+ * @param {number} height
+ * @returns {{line: string, area: string}}
  */
 export function trendPaths(history, width, height) {
   const pts = history || [];
@@ -178,6 +280,7 @@ export function trendPaths(history, width, height) {
 }
 
 /** Where a line opens: its thread, else its session, else nowhere. */
+/** @param {{thread_id?: number|null, session_id?: number|null}} l @returns {string|null} */
 function lineHref(l) {
   if (l.thread_id) return `/threads/${l.thread_id}`;
   return l.session_id ? `/sessions#s${l.session_id}` : null;
@@ -186,6 +289,10 @@ function lineHref(l) {
 /**
  * The latest handoffs: who, how it was triggered, the model, and the one before (`from`) when
  * it changed.
+ */
+/**
+ * @param {LevelsPanelView|null|undefined} view
+ * @returns {Array.<{at: string, name: string, how: string, warn: boolean, from: string, model: string, href: string|null}>}
  */
 export function handoffLines(view) {
   return ((view && view.handoffs) || []).slice(0, LIST_MAX).map((l) => {
@@ -204,6 +311,10 @@ export function handoffLines(view) {
 }
 
 /** The latest launches: who, the level asked for (or a model imposed), the model obtained. */
+/**
+ * @param {LevelsPanelView|null|undefined} view
+ * @returns {Array.<{at: string, name: string, how: string, warn: boolean, from: string, model: string, href: string|null}>}
+ */
 export function launchLines(view) {
   return ((view && view.launches) || []).slice(0, LIST_MAX).map((l) => {
     const level = levelLabel(l.level);

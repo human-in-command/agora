@@ -16,6 +16,33 @@
  * free models stripped of their "-free" suffix); otherwise the last segment as served.
  * '' if unknown.
  */
+// @ts-check
+
+/**
+ * A catalogue model entry: its declared label wins over the identifier.
+ * @typedef {object} CatalogModel
+ * @property {string} id
+ * @property {string} [libelle]
+ */
+
+/**
+ * A resolved Odea cognitive level.
+ * @typedef {object} LevelInfo
+ * @property {number} rank
+ * @property {string} key
+ * @property {string} label
+ */
+
+/**
+ * The model pill as data.
+ * @typedef {object} ModelPill
+ * @property {string} modele
+ * @property {string|null} effort
+ * @property {LevelInfo|null} niveau
+ * @property {string} texte
+ * @property {string} titre
+ */
+
 import { tp } from './i18n-pure.js';
 
 const LEVEL_RANK_TO_KEY = {
@@ -38,6 +65,10 @@ const LEVEL_KEY_TO_RANK = {
 /**
  * Resolves an Odea cognitive level reference (slug, numeric rank, or `{rank|key|role}`
  * object) into `{rank, key, label}` localized in the active UI language, or null.
+ */
+/**
+ * @param {number|string|{rank?: number, key?: string, role?: string, level?: unknown, requested_level?: unknown}|null} level
+ * @returns {LevelInfo|null}
  */
 export function sessionLevelInfo(level) {
   if (level == null) return null;
@@ -67,6 +98,10 @@ export function sessionLevelInfo(level) {
   return { rank, key: LEVEL_RANK_TO_KEY[rank], label: tp(`tier.${rank}.label`) };
 }
 
+/**
+ * @param {string|CatalogModel|null|undefined} m
+ * @returns {string}
+ */
 export function briefLabel(m) {
   const id = typeof m === 'string' ? m : String((m && m.id) || '');
   const lib = m && typeof m === 'object' ? String(m.libelle || '').trim() : '';
@@ -112,6 +147,10 @@ export function briefLabel(m) {
  * The effort level of a session, as served by the views (`{level, source}` or plain string);
  * null if unknown.
  */
+/**
+ * @param {string|{level?: string, niveau?: string, source?: string}|null} e
+ * @returns {string|null}
+ */
 export function effortLevel(e) {
   if (typeof e === 'string') {
     const s = e.trim();
@@ -128,6 +167,12 @@ export function effortLevel(e) {
  * `texte` is the translated tier label ("Avancé" / "Advanced") and `titre` carries the raw
  * model identifier + reasoning effort on hover; otherwise `texte` falls back to
  * "Sonnet 5.5 · medium" or "Sonnet 5.5".
+ */
+/**
+ * @param {string|CatalogModel|null|undefined} model
+ * @param {string|{level?: string, niveau?: string, source?: string}|null} [effort]
+ * @param {number|string|null} [level]
+ * @returns {ModelPill|null}
  */
 export function modelPill(model, effort, level = null) {
   const id = typeof model === 'string' ? model : String((model && model.id) || '');
