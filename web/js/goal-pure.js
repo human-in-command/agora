@@ -5,12 +5,24 @@
  * `node --test tests/front/goal.test.mjs`.
  */
 
+// @ts-check
+
+/**
+ * A thread detail as served (GET /api/v3/threads/{id}): the goal card fields.
+ * @typedef {object} ThreadGoal
+ * @property {string} [goal]
+ * @property {boolean} [goal_stale]
+ * @property {string} [goal_date]
+ * @property {number} [goal_messages_since]
+ * @property {string} [state]
+ */
+
 /**
  * Formats the sober staleness line displayed under a stale thread goal, or
  * returns null when the thread has no goal or its goal is fresh.
  *
- * @param {object} t - Thread detail payload from GET /api/v3/threads/{id}
- * @param {function} tp - Translation helper (key, params) => string
+ * @param {ThreadGoal} t - Thread detail payload from GET /api/v3/threads/{id}
+ * @param {(key: string, vars?: Record<string, unknown>) => string} tp - Translation helper (key, params) => string
  * @returns {string|null}
  */
 export function goalStaleLine(t, tp) {
@@ -36,6 +48,7 @@ export function goalStaleLine(t, tp) {
  * Reports whether the one-click "Confirm" action should be shown on the thread
  * goal card.
  */
+/** @param {ThreadGoal|null|undefined} t @returns {boolean} */
 export function canConfirmGoal(t) {
   return Boolean(t && t.goal && t.goal_stale && t.state !== 'archived');
 }
@@ -45,6 +58,7 @@ export function canConfirmGoal(t) {
  * the card whenever the goal text, staleness, review date, message count, or
  * archive state changes.
  */
+/** @param {ThreadGoal|null|undefined} t @returns {string} */
 export function goalCardSig(t) {
   if (!t) return '[]';
   return JSON.stringify([

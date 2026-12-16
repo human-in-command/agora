@@ -7,6 +7,77 @@
  * `tests/front/agent-address.test.mjs`.
  */
 
+// @ts-check
+
+/**
+ * Any session, participant, message author, usage row, pulse entry or launch target
+ * shape the address is composed from: the fields read, all optional.
+ * @typedef {object} AgentAddressSource
+ * @property {string} [tool]
+ * @property {string} [agent_type]
+ * @property {string} [adapter]
+ * @property {string} [machine]
+ * @property {string} [handle]
+ * @property {string} [agent_handle]
+ * @property {string} [model]
+ * @property {{model?: string}} [metrics]
+ * @property {string} [account_label]
+ * @property {string} [tool_account_label]
+ * @property {string} [provider]
+ * @property {string} [session_code]
+ * @property {string} [code]
+ * @property {string|number} [session_id]
+ * @property {string|number} [id]
+ * @property {string} [display_name]
+ * @property {string} [name]
+ */
+
+/**
+ * The structured components of an agent's address.
+ * @typedef {object} AgentAddressParts
+ * @property {boolean} external
+ * @property {boolean} human
+ * @property {string} machine
+ * @property {string} toolKey
+ * @property {string} tool
+ * @property {string} subscription
+ * @property {string} model
+ * @property {string} modelShort
+ * @property {string} sessionCode
+ * @property {string} sessionId
+ * @property {string} sessionRef
+ */
+
+/**
+ * Parts of the address a compact layout may omit (already rendered adjacent).
+ * @typedef {object} AgentAddressOptions
+ * @property {boolean} [includeMachine]
+ * @property {boolean} [includeTool]
+ * @property {boolean} [includeSubscription]
+ * @property {boolean} [includeModel]
+ * @property {boolean} [includeId]
+ * @property {boolean} [shortModel]
+ */
+
+/**
+ * One account of a launch or handoff offer.
+ * @typedef {object} OfferAccount
+ * @property {string} [label]
+ * @property {string} [provider]
+ * @property {boolean} [is_default]
+ * @property {Array.<string|{id?: string}>} [models]
+ */
+
+/**
+ * A launch or handoff offer: its target quadruplet and its linked accounts.
+ * @typedef {object} LaunchOffer
+ * @property {string} [machine]
+ * @property {string} [tool]
+ * @property {string} [provider]
+ * @property {string} [account_label]
+ * @property {OfferAccount[]} [accounts]
+ */
+
 import { OUTILS, providerName, toolDisplayName } from './outils.js';
 import { briefLabel } from './model-pure.js';
 import { externalAgentAddress, externalAgentDisplayName, isExternalAgent } from './agent-name-pure.js';
@@ -16,10 +87,12 @@ const HUMAN_OR_GUEST = new Set(['human', 'humain', 'guest', 'invite']);
 // OpenRouter, local gateways) and must never fall back to a guessed provider.
 const MULTI_ACCOUNT_TOOLS = new Set(['opencode']);
 
+/** @param {unknown} v @returns {string} */
 function cleanStr(v) {
   return typeof v === 'string' ? v.trim() : '';
 }
 
+/** @param {string|null|undefined} handle @returns {string} */
 function machineFromHandle(handle) {
   const s = cleanStr(handle);
   const idx = s.lastIndexOf('@');
@@ -29,12 +102,14 @@ function machineFromHandle(handle) {
   return host;
 }
 
+/** @param {string|null|undefined} modelId @returns {string} */
 function bareModelId(modelId) {
   const s = cleanStr(modelId);
   const idx = s.lastIndexOf('/');
   return idx >= 0 ? s.slice(idx + 1) : s;
 }
 
+/** @param {Array.<string|{id?: string}>|null|undefined} models @param {string} requested @returns {boolean} */
 function modelMatchesList(models, requested) {
   const req = cleanStr(requested);
   if (!req || !Array.isArray(models) || !models.length) return false;
@@ -51,6 +126,7 @@ function modelMatchesList(models, requested) {
   return false;
 }
 
+/** @param {AgentAddressSource} s @param {string} toolKey @param {string} rawModel @returns {string} */
 function resolveSubscriptionLabel(s, toolKey, rawModel) {
   const explicit = cleanStr(s.account_label || s.tool_account_label);
   if (explicit) return explicit;
@@ -67,6 +143,7 @@ function resolveSubscriptionLabel(s, toolKey, rawModel) {
  * Extracts the structured components of an agent's address from any session,
  * participant, message author, usage row, pulse entry, or launch target shape.
  */
+/** @param {AgentAddressSource|null|undefined} s @returns {AgentAddressParts} */
 export function agentAddressParts(s) {
   if (!s || typeof s !== 'object') {
     return {
@@ -118,6 +195,7 @@ export function agentAddressParts(s) {
  * (for example `includeModel: false` when a model pill sits in the next column)
  * while preserving the single canonical ordering everywhere in the interface.
  */
+/** @param {AgentAddressSource|null|undefined} s @param {AgentAddressOptions} [opts] @returns {string} */
 export function formatAgentAddress(s, opts = {}) {
   if (!s || typeof s !== 'object') return '';
   if (isExternalAgent(s)) {
@@ -155,6 +233,7 @@ export function formatAgentAddress(s, opts = {}) {
  * never falls back to the tool's default account when an explicit model does
  * not match any linked account.
  */
+/** @param {LaunchOffer|null|undefined} offer @param {string} [modelId] @returns {string} */
 export function offerModelSubscription(offer, modelId = '') {
   if (!offer || typeof offer !== 'object') return '';
   const req = cleanStr(modelId);
@@ -180,6 +259,7 @@ export function offerModelSubscription(offer, modelId = '') {
  * Composes the target quadruplet (`machine · tool · subscription · model`) for
  * a launch or handoff offer using `formatAgentAddress`.
  */
+/** @param {LaunchOffer|null|undefined} offer @param {string} [modelId] @param {AgentAddressOptions} [opts] @returns {string} */
 export function formatLaunchAddress(offer, modelId = '', opts = {}) {
   if (!offer || typeof offer !== 'object') return '';
   const normalizedModel = (modelId === '__outil__' || modelId === 'auto' || modelId === 'default') ? '' : cleanStr(modelId);

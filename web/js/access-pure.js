@@ -13,11 +13,32 @@
  * tests/front/acces-50.test.mjs.
  */
 
+// @ts-check
+
+/**
+ * A thread as served for its access: the effective access ('free' | 'invitation'), and
+ * on the thread view whether it can be changed and, if not, why in one sentence.
+ * @typedef {object} ThreadAccess
+ * @property {string} [access]
+ * @property {boolean} [access_editable]
+ * @property {string} [access_reason]
+ */
+
+/**
+ * The action offered in the ⋯ menu, or null when no switch is offered.
+ * @typedef {object} AccessAction
+ * @property {string} cible
+ * @property {string} libelle
+ * @property {string|null} confirmation
+ */
+
+import { tp } from './i18n-pure.js';
+
 const FREE = 'free';
 const INVITATION = 'invitation';
 
 /** The label of the pill, or null if the access is missing or unknown. */
-import { tp } from './i18n-pure.js';
+/** @param {ThreadAccess|null|undefined} t @returns {string|null} */
 export function accessLabel(t) {
   const a = t && t.access;
   if (a === FREE) return tp('acc.open');
@@ -29,6 +50,7 @@ export function accessLabel(t) {
  * The tooltip of the pill: what the access means, then, if the server gave it and the access
  * cannot be changed, why.
  */
+/** @param {ThreadAccess|null|undefined} t @returns {string|null} */
 export function accessTooltip(t) {
   const a = t && t.access;
   if (a !== FREE && a !== INVITATION) return null;
@@ -45,6 +67,7 @@ export function accessTooltip(t) {
  * a confirmation (`confirmation`, the text); switching to "invitation" asks for none
  * (`confirmation` null).
  */
+/** @param {ThreadAccess|null|undefined} t @returns {AccessAction|null} */
 export function accessAction(t) {
   if (!t || t.access_editable !== true) return null;
   if (t.access === FREE) {
@@ -58,6 +81,7 @@ export function accessAction(t) {
 }
 
 /** The body of the PUT that changes the access. */
+/** @param {string} target @returns {{access: string}} */
 export function accessBody(target) {
   return { access: target === FREE ? FREE : INVITATION };
 }
