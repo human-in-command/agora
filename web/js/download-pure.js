@@ -3,6 +3,8 @@
  * neither DOM nor network: testable by node alone (tests/front/telechargement.test.mjs).
  */
 
+// @ts-check
+
 const LENGTH_MAX = 80;
 
 /**
@@ -10,6 +12,7 @@ const LENGTH_MAX = 80;
  * rest becomes a hyphen; bounded to 80 characters; `document-<id>.md` if nothing safe
  * remains.
  */
+/** @param {string|null|undefined} title @param {number|string} id @returns {string} */
 export function markdownFileName(title, id) {
   let base = String(title == null ? '' : title)
     .normalize('NFC')

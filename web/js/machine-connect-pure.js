@@ -7,14 +7,43 @@
  * Pure logic (neither DOM nor network): unit tests in tests/front/machine-connect.test.mjs.
  */
 
+// @ts-check
+
+/**
+ * A machine row, as far as the connect gesture reads it.
+ * @typedef {object} MachineRow
+ * @property {string} [kind]
+ * @property {string} [machine]
+ * @property {boolean} [mine]
+ * @property {string} [retired_at]
+ * @property {string} [merged_into]
+ * @property {{os?: string, wsl?: boolean}} [system]
+ */
+
+/**
+ * The `.cmd` file a Windows machine opens: its name and its batch content.
+ * @typedef {object} WindowsFile
+ * @property {string} name
+ * @property {string} content
+ */
+
+/**
+ * The browser's `navigator`, as far as `browserSystem` reads it.
+ * @typedef {object} BrowserNav
+ * @property {string} [userAgent]
+ * @property {number} [maxTouchPoints]
+ */
+
 import { isMine, machineHealth } from './machines-view-pure.js';
 
 /** Whether the card offers "Reconnect": a machine of the caller that does not answer. */
+/** @param {MachineRow} p @returns {boolean} */
 export function canReconnect(p) {
   return isMine(p) && (p.kind || 'machine') === 'machine' && machineHealth(p) !== 'live';
 }
 
 /** Whether "Reconnect" brings back a retired machine: the caller's own, merged into none. */
+/** @param {MachineRow|null|undefined} m @returns {boolean} */
 export function canReturn(m) {
   return !!m && m.mine === true && (m.kind || 'machine') === 'machine' && !!m.retired_at && !m.merged_into;
 }
@@ -23,6 +52,7 @@ export function canReturn(m) {
  * The system the gesture is for: 'windows', 'macos', 'linux', 'wsl' (a Linux inside
  * Windows), or null when the machine never said: every gesture is then shown.
  */
+/** @param {MachineRow|null|undefined} p @returns {string|null} */
 export function reconnectSystem(p) {
   const sys = (p && p.system) || {};
   if (sys.os === 'windows') return 'windows';
@@ -40,6 +70,7 @@ const BATCH_SAFE = /^[\x20-\x7e]+$/;
  * on a failure only. `{name, content}`, or null if the line cannot be wrapped safely: the
  * screen then shows the line alone.
  */
+/** @param {string} machine @param {string} line @returns {WindowsFile|null} */
 export function windowsFile(machine, line) {
   const name = String(machine || '');
   const l = String(line || '');
@@ -57,6 +88,7 @@ export function windowsFile(machine, line) {
  * The system this browser runs on: 'windows', 'macos', 'linux', 'phone' (a tablet too: no
  * agent runs there), or null when it does not say. `nav`: the browser's `navigator`.
  */
+/** @param {BrowserNav|null|undefined} nav @returns {string|null} */
 export function browserSystem(nav) {
   const ua = String((nav && nav.userAgent) || '');
   if (/Android|iPhone|iPad|Mobile/i.test(ua)) return 'phone';
@@ -69,11 +101,13 @@ export function browserSystem(nav) {
 const answers = (p) => isMine(p) && (p.kind || 'machine') === 'machine' && machineHealth(p) === 'live';
 
 /** The names of the machines of the caller that answer. */
+/** @param {MachineRow[]|null|undefined} machines @returns {string[]} */
 export function answering(machines) {
   return (machines || []).filter(answers).map((p) => p.machine);
 }
 
 /** The machine that answers and did not in `before` (`answering`); null: none yet. */
+/** @param {MachineRow[]|null|undefined} machines @param {string[]} before @returns {MachineRow|null} */
 export function newcomer(machines, before) {
   return (machines || []).find((p) => answers(p) && !before.includes(p.machine)) || null;
 }

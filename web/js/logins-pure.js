@@ -7,6 +7,32 @@
  * unit tests in tests/front/connexions.test.mjs.
  */
 
+// @ts-check
+
+/**
+ * A connection log row (GET /api/v3/ui/logins), as served.
+ * @typedef {object} LoginRow
+ * @property {boolean} [ok]
+ * @property {string} [display_name]
+ * @property {string} [login]
+ * @property {string} [origin]
+ * @property {boolean} [new_ip]
+ * @property {string} [ip]
+ * @property {string} [browser]
+ */
+
+/**
+ * A log row as labels (`loginLine`).
+ * @typedef {object} LoginLine
+ * @property {string} statut
+ * @property {boolean} ko
+ * @property {string} qui
+ * @property {string} origine
+ * @property {boolean} nouvelle
+ * @property {string} ip
+ * @property {string} navigateur
+ */
+
 import { tp } from './i18n-pure.js';
 
 export const CODE_MIN = 8;
@@ -17,6 +43,7 @@ export const CODE_MAX = 128;
  * trimmed, composed accents (NFC), 8 to 128 printable characters (the space is one; neither
  * tab nor newline). The server judges last.
  */
+/** @param {unknown} code @returns {boolean} */
 export function codeMatches(code) {
   if (typeof code !== 'string') return false;
   const c = code.trim().normalize('NFC');
@@ -24,15 +51,18 @@ export function codeMatches(code) {
   return n >= CODE_MIN && n <= CODE_MAX && /^(?:[^\p{C}\p{Z}]| )*$/u.test(c);
 }
 
+/** @type {Array.<[RegExp, string]>} */
 const BROWSERS = [
   [/Edg(?:e|A|iOS)?\/(\d+)/, 'Edge'], [/OPR\/(\d+)/, 'Opera'], [/Firefox\/(\d+)/, 'Firefox'],
   [/FxiOS\/(\d+)/, 'Firefox'], [/CriOS\/(\d+)/, 'Chrome'], [/Chrome\/(\d+)/, 'Chrome'],
   [/Version\/(\d+)[.\d]* (?:Mobile\/\S+ )?Safari\//, 'Safari']];
+/** @type {Array.<[RegExp, string]>} */
 const SYSTEMS = [
   [/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'],
   [/Mac OS X|Macintosh/, 'macOS'], [/CrOS/, 'ChromeOS'], [/Linux/, 'Linux']];
 
 /** "Firefox 131 · Linux"; an unrecognized text, as is, truncated to 40. */
+/** @param {string|null|undefined} ua @returns {string} */
 export function browserSummary(ua) {
   const s = String(ua || '').trim();
   if (!s) return tp('connex.unknown_browser');
@@ -47,6 +77,7 @@ export function browserSummary(ua) {
 const ORIGINS = { lan: 'connex.origin_lan', public: 'connex.origin_public' };
 
 /** A log line (`GET /api/v3/ui/logins`), as labels. */
+/** @param {LoginRow} l @returns {LoginLine} */
 export function loginLine(l) {
   return {
     statut: l.ok ? tp('connex.succeeded') : tp('connex.failed'),
@@ -63,6 +94,7 @@ export function loginLine(l) {
  * The text of a "new IP" alert of "For You". A missing field is not written: neither
  * "(undefined)" nor "null".
  */
+/** @param {LoginRow|null|undefined} l @returns {string} */
 export function alertText(l) {
   const a = l || {};
   const x = loginLine(a);

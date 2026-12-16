@@ -11,15 +11,19 @@
  * chemins.est_chemin_ecran): /threads/<id>/doc/… works on direct reload, with no route to add.
  */
 
+// @ts-check
+
 /**
  * An openable layer reference: 't<n>' (review deck), 'd<n>' (Markdown document), 'docs' (all
  * documents of the thread) or 'files' (the files exchanged in the thread).
  */
+/** @param {string|null|undefined} ref @returns {boolean} */
 export function validRef(ref) {
   return ref === 'files' || ref === 'docs' || /^(t|d)\d+$/.test(String(ref || ''));
 }
 
 /** The address of the layer: /threads/<id>/doc/<ref>, /threads/<id>/docs or /threads/<id>/files. */
+/** @param {number|string} tid @param {string} ref @returns {string} */
 export function layerPath(tid, ref) {
   if (ref === 'files') return `/threads/${tid}/files`;
   if (ref === 'docs') return `/threads/${tid}/docs`;
@@ -31,6 +35,7 @@ export function layerPath(tid, ref) {
  * ['threads','140','doc','t5'] → 't5'; ['threads','140','files'] → 'files';
  * ['threads','140','docs'] → 'docs'.
  */
+/** @param {string[]|null|undefined} shares @returns {string|null} */
 export function refFromPath(shares) {
   if (!Array.isArray(shares) || shares[0] !== 'threads' || !/^\d+$/.test(shares[1] || '')) return null;
   if (shares.length === 3 && (shares[2] === 'files' || shares[2] === 'docs')) return shares[2];
@@ -42,4 +47,5 @@ export function refFromPath(shares) {
  * The return address: the thread, at its scroll position (the thread stays mounted under the
  * layer).
  */
+/** @param {number|string} tid @returns {string} */
 export function threadPath(tid) { return `/threads/${tid}`; }

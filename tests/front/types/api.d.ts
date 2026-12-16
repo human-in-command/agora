@@ -14,6 +14,10 @@ declare global {
     set(name: string, value: string): void;
     toString(): string;
   }
+
+  // Browser timer used by the reread gate's default timer (change-pure.js) — declared
+  // here for the same reason: tsconfig stays ES2022-only, no DOM lib in web/.
+  function setTimeout(handler: () => void, timeout?: number): number;
 }
 
 /** How an account is billed, as reported by the server for accounts and sessions. */

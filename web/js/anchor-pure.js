@@ -7,6 +7,36 @@
  * network.
  */
 
+// @ts-check
+
+/**
+ * A message row as the pages of a thread serve it: the fields the anchor walk reads.
+ * @typedef {object} AnchorMessage
+ * @property {number} [id]
+ * @property {number} [thread_id]
+ */
+
+/**
+ * A page of the thread route: `items` oldest to newest, `has_more` when more remain.
+ * @typedef {object} AnchorPage
+ * @property {AnchorMessage[]} [items]
+ * @property {boolean} [has_more]
+ */
+
+/**
+ * The verdict on a page read while looking for the anchor.
+ * @typedef {{verdict: 'trouve', message: AnchorMessage}|{verdict: 'fin'}|{verdict: 'plus', cursor: number}} AnchorStep
+ */
+
+/**
+ * What jumping to an anchor inside an already-open thread needs to know.
+ * @typedef {object} SameThreadAnchor
+ * @property {boolean} inDom
+ * @property {number} anchor
+ * @property {number} oldestLoadedId
+ * @property {boolean} hasMore
+ */
+
 // The same guard as `all()` (core.js) and the remark reads: lists are paginated ten pages
 // at most. A thread longer than 10 pages of 50 reports its message as not found rather than
 // chaining requests.
@@ -16,6 +46,7 @@ export const PAGES_MAX = 10;
  * The id of the message targeted by a `#m<id>` fragment; null for any other fragment (empty,
  * the invitation, an old screen path).
  */
+/** @param {string|null|undefined} hash @returns {number|null} */
 export function anchorFromHash(hash) {
   const m = /^#m(\d+)$/.exec(String(hash || ''));
   return m ? Number(m[1]) : null;
@@ -30,6 +61,7 @@ export function anchorFromHash(hash) {
  *    (`has_more` false, empty page) or the guard is reached;
  *  - 'plus': read the previous page, `cursor` carries the oldest id read.
  */
+/** @param {AnchorPage|null|undefined} page @param {number} anchor @param {number} readOnes @returns {AnchorStep} */
 export function anchorStep(page, anchor, readOnes) {
   const items = (page && page.items) || [];
   const message = items.find((x) => x.id === anchor);
@@ -48,6 +80,7 @@ export function anchorStep(page, anchor, readOnes) {
  *  - 'load_earlier': the anchor is older than `oldestLoadedId` and earlier pages exist;
  *  - 'missing': not in the DOM and cannot be reached by loading earlier pages.
  */
+/** @param {SameThreadAnchor} input @returns {string} */
 export function sameThreadAnchorAction({ inDom, anchor, oldestLoadedId, hasMore }) {
   if (inDom) return 'scroll';
   if (hasMore && oldestLoadedId > 0 && anchor < oldestLoadedId) return 'load_earlier';
@@ -58,6 +91,7 @@ export function sameThreadAnchorAction({ inDom, anchor, oldestLoadedId, hasMore 
  * Whether navigating to `targetPath` when already at `currentPath` should re-trigger
  * routing (re-clicking a `#m<id>` anchor after scrolling away).
  */
+/** @param {string|null|undefined} currentPath @param {string|null|undefined} targetPath @returns {boolean} */
 export function shouldRenavigateSamePath(currentPath, targetPath) {
   if (currentPath !== targetPath || typeof targetPath !== 'string') return false;
   const hashIdx = targetPath.indexOf('#');
@@ -69,12 +103,14 @@ export function shouldRenavigateSamePath(currentPath, targetPath) {
  * itself, with no fragment: a `[[thread:N]]` written in thread N. Navigating there changes
  * nothing, so the thread reveals its latest message instead (each click).
  */
+/** @param {string|null|undefined} currentPath @param {string|null|undefined} targetPath @returns {boolean} */
 export function isSameThreadPath(currentPath, targetPath) {
   if (typeof targetPath !== 'string' || currentPath !== targetPath) return false;
   return /^\/threads\/\d+$/.test(targetPath);
 }
 
 /** Smallest loaded message id belonging to `threadId`, or 0 if none. */
+/** @param {AnchorMessage[]|null|undefined} messages @param {number} threadId @returns {number} */
 export function oldestThreadMessageId(messages, threadId) {
   let min = 0;
   for (const m of messages || []) {

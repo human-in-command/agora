@@ -6,10 +6,13 @@
  * the drawing lives in app.js (class `without-machine` on #app) and odea.css.
  */
 
+// @ts-check
+
 /**
  * Does the response of `/api/v3/machines` (the user's machines only) say "no machine"? An
  * unreadable response removes nothing.
  */
+/** @param {{machines?: unknown[]}|null|undefined} d @returns {boolean} */
 export function noMachine(d) {
   if (!d || !Array.isArray(d.machines)) return false;
   return d.machines.length === 0;
