@@ -595,7 +595,7 @@ func TestTruncateBreadcrumbLineMultiByteBoundaries(t *testing.T) {
 func TestHandoffLineLaunchedLiveDetails(t *testing.T) {
 	legacy := []HandoffLaunchedSession{{ActionID: 77, Role: "sub-worker"}}
 	got := HandoffLineLaunched(legacy)
-	if !strings.Contains(got, `#77 "sub-worker"`) || strings.Contains(got, "(") {
+	if !strings.HasSuffix(got, `#77 "sub-worker".`) {
 		t.Fatalf("legacy launched line must stay unchanged: %q", got)
 	}
 
