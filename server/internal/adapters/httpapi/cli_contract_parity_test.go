@@ -197,8 +197,7 @@ func TestCLIContractCapabilitiesMetricsAgeAndMachinesModels(t *testing.T) {
 		ChosenTool: "codex",
 		ThreadID:   42,
 	})
-	actObj := launchOut["action"].(map[string]any)
-	if launchOut["tool"] != "codex" || actObj["tool"] != "codex" {
+	if launchOut.Tool != "codex" || launchOut.Action.Tool == nil || *launchOut.Action.Tool != "codex" {
 		t.Fatalf("expected tool=codex on top-level and action, got %v", launchOut)
 	}
 }

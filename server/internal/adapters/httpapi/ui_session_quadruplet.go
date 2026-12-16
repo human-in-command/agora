@@ -90,16 +90,21 @@ func applySessionRuntimeToIdent(ident *agentIdentityRow, sid *int64, sessMap map
 }
 
 // copyLaunchAccountMeta copies provider and account_label from an action's
-// parameters map to the top-level launch response when present.
-func copyLaunchAccountMeta(out, actObj map[string]any) {
-	params, ok := actObj["parameters"].(map[string]any)
-	if !ok || out == nil {
+// parameters to the top-level launch response when present.
+func copyLaunchAccountMeta(out *launchResultJSON, actObj *actionJSON) {
+	if out == nil || actObj == nil {
 		return
 	}
-	if p, ok := params["provider"].(string); ok && strings.TrimSpace(p) != "" {
-		out["provider"] = strings.TrimSpace(p)
+	params, ok := decodeJSONObjectMap(actObj.Parameters)
+	if !ok {
+		return
 	}
-	if l, ok := params["account_label"].(string); ok && strings.TrimSpace(l) != "" {
-		out["account_label"] = strings.TrimSpace(l)
+	if p := rawMapString(params, "provider"); strings.TrimSpace(p) != "" {
+		provider := strings.TrimSpace(p)
+		out.Provider = &provider
+	}
+	if l := rawMapString(params, "account_label"); strings.TrimSpace(l) != "" {
+		label := strings.TrimSpace(l)
+		out.AccountLabel = &label
 	}
 }
