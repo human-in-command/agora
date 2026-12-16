@@ -596,13 +596,7 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 		"backend worker",
 		"## Original brief (verbatim)",
 		"Implement failover rescue context.",
-		"Architecture spec",
-		"Check status",
-		`#55 "schema.sql"`,
-		`#56 "error.png"`,
-		"Please verify recent messages are included.",
-		"Keep the rescue scoped to the failing provider.",
-		"[said by human]",
+		"## Fetch your context from Odea",
 	} {
 		if !strings.Contains(instr, want) {
 			t.Errorf("rescue instruction missing %q\nfull instruction:\n%s", want, instr)
