@@ -79,3 +79,7 @@ func startDetached(cmd []string, folder string, env []string, output, errs strin
 	go func() { _ = c.Wait() }()
 	return c.Process.Pid, nil
 }
+
+// isArgListTooLong: CreateProcess hit the command line length limit
+// (ERROR_FILENAME_EXCED_RANGE, 206).
+func isArgListTooLong(err error) bool { return errors.Is(err, syscall.Errno(206)) }

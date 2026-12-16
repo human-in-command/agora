@@ -3,7 +3,9 @@
 package claude
 
 import (
+	"errors"
 	"os/exec"
+	"syscall"
 
 	"agora/connector/internal/contract"
 )
@@ -17,3 +19,6 @@ func startDetached([]string, string, []string, string, string) (int, error) {
 // exitJob, jobExitRefused: not applicable outside Windows.
 func exitJob(*exec.Cmd, bool)   {}
 func jobExitRefused(error) bool { return false }
+
+// isArgListTooLong: execve hit the OS argument limit (E2BIG).
+func isArgListTooLong(err error) bool { return errors.Is(err, syscall.E2BIG) }

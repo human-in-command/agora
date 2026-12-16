@@ -42,3 +42,6 @@ func startDetached(cmd []string, folder string, env []string, output, errs strin
 // is left through systemd-run: machine.OutsideService).
 func exitJob(*exec.Cmd, bool)   {}
 func jobExitRefused(error) bool { return false }
+
+// isArgListTooLong: execve hit MAX_ARG_STRLEN (E2BIG).
+func isArgListTooLong(err error) bool { return errors.Is(err, syscall.E2BIG) }
