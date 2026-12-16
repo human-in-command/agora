@@ -270,7 +270,7 @@ func TestCreditFailoverRule(t *testing.T) {
 		wantAlerts int
 	}{
 		{"all conditions hold", func(scenario) {}, "gemini", 0},
-		{"free account paused for quota", func(sc scenario) { pauseSource(sc.repo, now, "HTTP 429") }, "gemini", 0},
+		{"free account paused for quota", func(sc scenario) { pauseSource(sc.repo, now, "usage limit reached") }, "gemini", 0},
 		{"free account paused for a gone model", func(sc scenario) { pauseSource(sc.repo, now, "model does not exist (HTTP 404)") }, "", 0},
 		{"switch off: told, not switched", func(sc scenario) { sc.repo.autoSwitch[1] = false }, "", 2},
 		{"nearly exhausted", func(sc scenario) { setUtil(sc, 0, 99) }, "", 0},

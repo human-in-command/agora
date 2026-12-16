@@ -81,6 +81,8 @@ func TestIsFreeFailureTriggeringBackoff(t *testing.T) {
 		"HTTP 503 Service Unavailable",
 		"APIError (429) Rate limit exceeded: free-models-per-day",
 		"usage limit reached for grok",
+		"Free usage limit reached. Subscribe to keep going",
+		"Rate limit exceeded: free-models-per-day-high-balance",
 		"model overloaded, please retry",
 		"Requesty: limit of concurrent requests reached, please retry",
 		"opencode: Not Found: The requested model does not exist (HTTP 404)",
@@ -89,7 +91,7 @@ func TestIsFreeFailureTriggeringBackoff(t *testing.T) {
 			t.Fatalf("expected %q to trigger free backoff", msg)
 		}
 	}
-	for _, msg := range []string{"", "binary not found in PATH", "permission denied on workspace", "folder does not exist"} {
+	for _, msg := range []string{"Provider returned error (HTTP 429)", "too many requests", "", "binary not found in PATH", "permission denied on workspace", "folder does not exist"} {
 		if IsFreeFailureTriggeringBackoff(msg) {
 			t.Fatalf("expected %q NOT to trigger free backoff", msg)
 		}

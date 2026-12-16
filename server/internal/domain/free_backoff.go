@@ -149,11 +149,12 @@ func AdvanceAccountBackoff(prev *AccountBackoff, reason string, now time.Time, m
 }
 
 // IsFreeFailureTriggeringBackoff reports whether a spawn or turn failure message
-// on a free-tier provider reflects quota exhaustion, rate limiting, or upstream
+// on a free-tier provider reflects quota exhaustion or upstream
 // unavailability (a withdrawn model included) that warrants placing the account
 // in a retry_at cooldown. A
 // gateway refusing for too many concurrent requests (Requesty at a zero
-// balance) is such a wait, not a failure.
+// balance) is such a wait, not a failure. A bare 429 or "rate limit" is one
+// busy model and sets nothing aside: the account's other models still answer.
 func IsFreeFailureTriggeringBackoff(errText string) bool {
 	s := strings.ToLower(strings.TrimSpace(errText))
 	if s == "" {
@@ -163,15 +164,13 @@ func IsFreeFailureTriggeringBackoff(errText string) bool {
 		return true
 	}
 	for _, needle := range []string{
-		"429",
 		"503",
 		"502",
-		"rate limit",
-		"rate_limit",
-		"ratelimit",
-		"too many requests",
-		"trop de requ",
 		"quota",
+		"per-day",
+		"per day",
+		"spending limit",
+		"key limit",
 		"usage limit",
 		"credit",
 		"insufficient",
@@ -229,13 +228,16 @@ func BackoffQuotaWindows(accounts []ToolAccount, now time.Time) []QuotaWindow {
 	return out
 }
 
-// isQuotaPause reports whether a pause comes from a refusal for quota, credit
-// or rate.
+// isQuotaPause reports whether a pause comes from an exhausted plan. A limit
+// on concurrent requests is a short wait, whatever else its message says.
 func isQuotaPause(reason string) bool {
 	s := strings.ToLower(reason)
+	if strings.Contains(s, "concurren") {
+		return false
+	}
 	for _, needle := range []string{
-		"429", "rate limit", "rate_limit", "ratelimit", "too many requests",
 		"quota", "usage limit", "key limit", "spending limit", "credit", "insufficient",
+		"month", "per-day", "per day", "daily", "budget", "billing", "balance",
 	} {
 		if strings.Contains(s, needle) {
 			return true

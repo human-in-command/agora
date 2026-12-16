@@ -61,10 +61,11 @@ func refusalLine(line string) (string, turnwatch.Verdict) {
 	return "", turnwatch.Ignore
 }
 
-// planExhausted: among the refusals for quota or rate, those that last.
+// planExhausted: among the refusals for quota or rate, those that last. A bare
+// 429 or "rate limit" is a busy model: it says nothing of the plan.
 func planExhausted(lower string) bool {
 	for _, m := range []string{
-		"usage limit", "quota", "credit", "key limit", "spending limit", "monthly limit", "per-day", "per day",
+		"usage limit", "quota", "credit", "key limit", "spending limit", "month", "per-day", "per day", "daily", "budget", "billing", "balance", "insufficient",
 	} {
 		if strings.Contains(lower, m) {
 			return true
@@ -159,7 +160,8 @@ func (a *Agent) stopTurn(c *conversation, ev *persistedTurn, turn currentTurn, r
 
 // retryAfterFailure: the wait before the batch of a failed resume is retried.
 func retryAfterFailure(r Result, attempt int) time.Duration {
-	if strings.HasPrefix(r.ErrMessage, stoppedByConnector) {
+	s := strings.ToLower(r.ErrMessage)
+	if strings.HasPrefix(s, stoppedByConnector) && (modelGone(s) || planExhausted(s)) {
 		return stoppedTurnRetry
 	}
 	return r.RetryDelay(attempt)

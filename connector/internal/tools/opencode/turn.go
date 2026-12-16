@@ -387,7 +387,7 @@ func isBusyModel(s string) bool {
 		"temporarily rate limited",
 		"temporarily unavailable",
 		"model is busy",
-		"model busy",
+		"model busy", "concurrent requests",
 		"overloaded",
 		"try again shortly",
 		"retry shortly",
@@ -420,7 +420,7 @@ func (r Result) QuotaWindow(now time.Time) (window string, resumed time.Time, re
 		return "", time.Time{}, false
 	}
 	s := strings.ToLower(r.ErrMessage)
-	if isBusyModel(s) {
+	if isBusyModel(s) || !planExhausted(s) {
 		return "", time.Time{}, false
 	}
 	switch {
