@@ -155,6 +155,15 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			"thread_id": tid, "message_id": mid, "event": event,
 		}, now)
 	}
+	// A failed turn sets the free account aside as a failed launch does: the
+	// account is the one the session was spawned on.
+	if !spawned && known {
+		act, err = s.repo.FindSpawnActionForSession(ctx, sess.ID, actor.MachineID, key)
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return TurnFailureResult{}, err
+		}
+		spawned = err == nil
+	}
 	if spawned {
 		s.recordFreeAccountFailureBackoff(ctx, actor.UserID, actor.MachineID, act, cause, nil, now)
 	}
