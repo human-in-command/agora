@@ -175,6 +175,10 @@ func (a *Agent) resumeOne(c *conversation) {
 		}
 		a.mu.Unlock()
 		a.journal("spawn %s: turn readopted (pid %d)", name, ev.PID)
+		a.mu.Lock()
+		since := c.TurnSince
+		a.mu.Unlock()
+		go a.watchSilence(c, ev, since)
 		a.inBackground(func() { a.followToEnd(c) })
 		a.inBackground(func() { a.reapIfChild(c, ev.PID) })
 		return
@@ -510,9 +514,11 @@ func (a *Agent) memorize(c *conversation, t currentTurn, detached, first bool, m
 	a.mu.Lock()
 	c.turn = t
 	c.Persisted = ev
-	c.TurnSince = nowISO()
+	since := nowISO()
+	c.TurnSince = since
 	a.mu.Unlock()
 	a.persist()
+	go a.watchSilence(c, ev, since)
 }
 
 // eraseTurn: turn t is over. We remove its persistence and its files, without

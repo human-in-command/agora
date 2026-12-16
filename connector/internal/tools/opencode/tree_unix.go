@@ -117,3 +117,13 @@ func leaderExited(pid int) bool {
 	}
 	return leaderState(string(b)) == "Z"
 }
+
+// stopPID stops the group of a readopted turn, of which only the pid is known.
+func stopPID(pid int) {
+	if syscall.Kill(-pid, syscall.SIGTERM) != nil {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+		return
+	}
+	time.Sleep(5 * time.Second)
+	_ = syscall.Kill(-pid, syscall.SIGKILL)
+}

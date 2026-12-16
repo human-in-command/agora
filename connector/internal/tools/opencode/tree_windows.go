@@ -82,3 +82,10 @@ func activeTree(c *exec.Cmd) bool {
 	}
 	return code == 259 // STILL_ACTIVE
 }
+
+// stopPID stops a readopted turn, of which only the pid is known.
+func stopPID(pid int) {
+	if p, err := os.FindProcess(pid); err == nil {
+		_ = p.Kill()
+	}
+}
