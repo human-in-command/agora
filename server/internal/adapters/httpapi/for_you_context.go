@@ -32,6 +32,20 @@ func spaceSetOf(item map[string]any) domain.SpaceSet {
 	return domain.SpaceSet{Keys: keys, AllSpaces: allSpaces}
 }
 
+// projectAlertSpaceSet reads a typed project alert's derived `spaces` and
+// `all_spaces`. Both nil means untagged, which `domain.SpaceVisible` keeps
+// visible, exactly like a map item without those keys.
+func projectAlertSpaceSet(a forYouProjectAlertJSON) domain.SpaceSet {
+	var set domain.SpaceSet
+	if a.Spaces != nil {
+		set.Keys = *a.Spaces
+	}
+	if a.AllSpaces != nil {
+		set.AllSpaces = *a.AllSpaces
+	}
+	return set
+}
+
 // filterForYouByContext drops from a "For you" payload the items outside the
 // selected space (`domain.SpaceSetVisible`) and takes the dropped badge items
 // off the badge. No-op without a filter.
@@ -41,20 +55,30 @@ func filterForYouByContext(payload map[string]any, mode string) {
 	}
 	removed := 0
 	for _, b := range forYouContextBuckets {
-		items, ok := payload[b.key].([]map[string]any)
-		if !ok {
-			continue
-		}
-		kept := make([]map[string]any, 0, len(items))
-		for _, it := range items {
-			if domain.SpaceSetVisible(spaceSetOf(it), mode) {
-				kept = append(kept, it)
+		switch items := payload[b.key].(type) {
+		case []map[string]any:
+			kept := make([]map[string]any, 0, len(items))
+			for _, it := range items {
+				if domain.SpaceSetVisible(spaceSetOf(it), mode) {
+					kept = append(kept, it)
+				}
 			}
+			if b.badge {
+				removed += len(items) - len(kept)
+			}
+			payload[b.key] = kept
+		case []forYouProjectAlertJSON:
+			kept := make([]forYouProjectAlertJSON, 0, len(items))
+			for _, a := range items {
+				if domain.SpaceSetVisible(projectAlertSpaceSet(a), mode) {
+					kept = append(kept, a)
+				}
+			}
+			if b.badge {
+				removed += len(items) - len(kept)
+			}
+			payload[b.key] = kept
 		}
-		if b.badge {
-			removed += len(items) - len(kept)
-		}
-		payload[b.key] = kept
 	}
 	if badge, ok := payload["badge"].(int); ok {
 		badge -= removed
