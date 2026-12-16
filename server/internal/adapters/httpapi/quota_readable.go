@@ -101,6 +101,16 @@ func rawMapToAnyMap(m map[string]json.RawMessage) (out map[string]any) {
 	return out
 }
 
+// anyToRawMap round-trips a decoded value into a raw-message object map for
+// the raw quota readers. A marshal error or a non-object value yields nil.
+func anyToRawMap(v any) map[string]json.RawMessage {
+	var out map[string]json.RawMessage
+	if b, err := json.Marshal(v); err == nil {
+		_ = json.Unmarshal(b, &out)
+	}
+	return out
+}
+
 func buildQuotaReadableJSON(caps map[string]json.RawMessage, latestMeasured *time.Time, now time.Time) uiQuotaReadable {
 	qr := domain.EvaluateQuotaReadable(rawMapToAnyMap(caps), latestMeasured, now)
 	out := uiQuotaReadable{State: qr.State}
