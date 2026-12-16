@@ -1,3 +1,4 @@
+// @ts-check
 // Parsing of the Markdown blocks of messages. Pure: no imports, neither DOM nor network.
 // `parseBlocks(lignes)` returns the tree of blocks of a chunk outside code fences;
 // messages.js (renderBlocks) turns it into nodes. Blocks:
@@ -10,6 +11,50 @@
 // A single line break is not a line end (CommonMark): in a paragraph, a quote or a list
 // item, the next line extends the text as long as it does not open another block ("lazy"
 // continuation).
+
+/**
+ * @typedef {object} MarkdownChunk
+ * @property {string} type
+ * @property {string[]} [lines]
+ * @property {(string|null)} [language]
+ * @property {string} [content]
+ *
+ * @typedef {object} MarkdownListItem
+ * @property {string} text
+ * @property {MarkdownBlock[]} children
+ *
+ * @typedef {object} MarkdownBlock
+ * @property {string} type
+ * @property {string} [text]
+ * @property {number} [level]
+ * @property {string[]} [head]
+ * @property {string[]} [aligns]
+ * @property {string[][]} [rows]
+ * @property {MarkdownBlock[]} [children]
+ * @property {boolean} [ordered]
+ * @property {number} [start]
+ * @property {MarkdownListItem[]} [items]
+ *
+ * @typedef {object} HeadingParts
+ * @property {number} level
+ * @property {string} text
+ *
+ * @typedef {object} ListItemParts
+ * @property {number} indent
+ * @property {boolean} ordered
+ * @property {number} num
+ * @property {string} text
+ *
+ * @typedef {object} TableStart
+ * @property {string[]} head
+ * @property {string[]} aligns
+ * @property {string[][]} rows
+ * @property {number} next
+ *
+ * @typedef {object} MathBlock
+ * @property {string} content
+ * @property {number} end
+ */
 
 /**
  * A `## ` heading (1 to 3 hashes, non-empty content): { level, text } or null. `#35` without

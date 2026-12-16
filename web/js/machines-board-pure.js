@@ -7,7 +7,102 @@
  * Pure logic (neither DOM nor network): unit tests in tests/front/machines-board.test.mjs.
  */
 
+ // @ts-check
+
 import { isMine, launchesElsewhere, machineHealth, repoWaits } from './machines-view-pure.js';
+
+/**
+ * Type contracts for the board of the Machines screen.
+ */
+/**
+ * @typedef {object} BoardRepo
+ * @property {boolean} [ignored]
+ * @property {boolean} [checked]
+ * @property {string} [name]
+ * @property {string} [key]
+ *
+ * @typedef {object} BoardHost
+ * @property {(string|number)} [id]
+ * @property {string} [machine]
+ * @property {string} [owner]
+ * @property {BoardRepo[]} [repositories]
+ *
+ * @typedef {object} BoardToken
+ * @property {(string|number)} [id]
+ * @property {string} [name]
+ * @property {boolean} [mine]
+ *
+ * @typedef {object} BoardCardIn
+ * @property {(BoardHost|null)} [host]
+ * @property {BoardToken} [token]
+ *
+ * @typedef {object} BoardColumn
+ * @property {(string|number)} id
+ * @property {string} [name]
+ * @property {(BoardHost|null)} host
+ * @property {(BoardToken|null)} token
+ * @property {boolean} mine
+ * @property {(string|null)} owner
+ * @property {string} health
+ *
+ * @typedef {object} MachineTrustRoot
+ * @property {string} [state]
+ * @property {boolean} [trust_new]
+ * @property {string} [path]
+ *
+ * @typedef {object} MachineTrust
+ * @property {string} state
+ * @property {MachineTrustRoot[]} roots
+ * @property {string[]} trusted
+ *
+ * @typedef {object} BoardToolEntry
+ * @property {string} [etat]
+ * @property {string} [outil]
+ * @property {string} [version]
+ * @property {boolean} [deprecie]
+ * @property {(string|number)} [account]
+ *
+ * @typedef {object} BoardToolCell
+ * @property {string} state
+ * @property {(string|null)} version
+ * @property {boolean} fixed
+ * @property {(string|number|null)} account
+ *
+ * @typedef {object} BoardToolRow
+ * @property {string} tool
+ * @property {boolean} deprecated
+ * @property {Map<(string|number), BoardToolCell>} cells
+ *
+ * @typedef {object} BoardProjectCell
+ * @property {string} state
+ * @property {BoardRepo[]} repos
+ *
+ * @typedef {object} BoardProjectRow
+ * @property {string} key
+ * @property {string} [name]
+ * @property {Map<(string|number), BoardProjectCell>} cells
+ *
+ * @typedef {object} PendingItemIn
+ * @property {string} [id]
+ * @property {string} [kind]
+ * @property {string} [key]
+ * @property {string} [label]
+ * @property {(string|number)} [machineId]
+ *
+ * @typedef {object} PendingRow
+ * @property {string} [id]
+ * @property {string} [kind]
+ * @property {string} [key]
+ * @property {string} [label]
+ * @property {(string|number)} [machineId]
+ * @property {Map<(string|number), PendingItemIn>} items
+ * @property {(PendingItemIn|null)} enrollment
+ *
+ * @typedef {object} BoardSession
+ * @property {({tool?: string}|null)} [declaration]
+ * @property {string} [agent_type]
+ * @property {string} [repo]
+ */
 
 const byText = (a, b) => String(a).localeCompare(String(b), 'fr', { sensitivity: 'base' });
 
@@ -80,6 +175,7 @@ const places = (cells) => [...cells.values()].filter((x) => x.state !== 'none').
  * nowhere anymore has no row.
  */
 export function toolRows(columns, toolsOf, nameOf = (t) => t) {
+  /** @type {Map<string, BoardToolRow>} */
   const rows = new Map();
   for (const c of columns || []) {
     for (const o of c.host ? toolsOf(c.host) : []) {
@@ -92,7 +188,7 @@ export function toolRows(columns, toolsOf, nameOf = (t) => t) {
         fixed: !o.etat, account: o.account ?? null });
     }
   }
-  return [...rows.values()].sort((a, b) => (a.deprecated - b.deprecated)
+  return [...rows.values()].sort((a, b) => ((/** @type {number} */ (/** @type {unknown} */ (a.deprecated))) - (/** @type {number} */ (/** @type {unknown} */ (b.deprecated))))
     || (places(b.cells) - places(a.cells)) || byText(nameOf(a.tool), nameOf(b.tool)));
 }
 
@@ -119,6 +215,7 @@ export function nonNativeProvider(tool, provider, nativeOf) {
  * (`ignoredRepos`). The most widespread first, then by name.
  */
 export function projectRows(columns) {
+  /** @type {Map<string, BoardProjectRow>} */
   const rows = new Map();
   for (const c of columns || []) {
     for (const d of (c.host && c.host.repositories) || []) {
@@ -153,16 +250,17 @@ export function ignoredRepos(p) {
  * carries it in `enrollment`).
  */
 export function pendingRows(list) {
+  /** @type {PendingRow[]} */
   const rows = [];
   for (const x of list || []) {
     if (x.kind === 'enrollment') {
-      rows.push({ id: x.id, kind: x.kind, key: x.key, label: x.label, items: new Map(), enrollment: x });
+      rows.push({ id: x.id, kind: x.kind, key: x.key, label: x.label, items: /** @type {Map<string | number, PendingItemIn>} */ (new Map()), enrollment: x });
       continue;
     }
     const key = x.kind === 'tool' ? x.key : String(x.label).toLowerCase();
     let row = rows.find((r) => r.kind === x.kind && r.key === key && !r.items.has(x.machineId));
     if (!row) {
-      row = { id: x.id, kind: x.kind, key, label: x.label, items: new Map(), enrollment: null };
+      row = { id: x.id, kind: x.kind, key, label: x.label, items: /** @type {Map<string | number, PendingItemIn>} */ (new Map()), enrollment: null };
       rows.push(row);
     }
     row.items.set(x.machineId, x);

@@ -29,7 +29,7 @@ test('every file listed in tsconfig.check.json exists on disk', () => {
   }
 });
 
-test('the progressive ratchet covers at least the fifty-six migrated pure modules', () => {
+test('the progressive ratchet covers at least the sixty-six migrated pure modules', () => {
   const config = JSON.parse(readFileSync(TSCONFIG, 'utf8'));
   const expected = [
     'web/js/filter-bar-pure.js',
@@ -88,6 +88,16 @@ test('the progressive ratchet covers at least the fifty-six migrated pure module
     'web/js/people-pure.js',
     'web/js/secret-pure.js',
     'web/js/poll-pure.js',
+    'web/js/sse-pure.js',
+    'web/js/thread-sections-pure.js',
+    'web/js/permission-pure.js',
+    'web/js/theme-pure.js',
+    'web/js/machines-board-pure.js',
+    'web/js/summary-flip-pure.js',
+    'web/js/reactions-pure.js',
+    'web/js/machines-view-pure.js',
+    'web/js/markdown-pure.js',
+    'web/js/admin-console-pure.js',
   ];
   const filesFromRoot = config.files.map((f) => relative(ROOT, resolve(dirname(TSCONFIG), f)).replace(/\\/g, '/'));
   for (const file of expected) {
