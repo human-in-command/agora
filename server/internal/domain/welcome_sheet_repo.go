@@ -165,9 +165,6 @@ type WelcomeRepoDriftInput struct {
 	DetectedAt time.Time
 }
 
-// BuildWelcomeRepository builds the compact "Your repository" block with up to one
-// highest-priority actionable question across the 5 priority tiers:
-// 1. missing_sheet, 2. machine_drift, 3. to_review, 4. disputed, 5. stale.
 // welcomeLeadDrift orders the repository's drifts (session machine first, then
 // recency) and returns the lead drift with its bounded summary.
 func welcomeLeadDrift(in *WelcomeRepoInput) (*WelcomeRepoDriftInput, string) {
@@ -300,6 +297,9 @@ func welcomeDisputeReasonPart(in *WelcomeRepoInput) string {
 	return ""
 }
 
+// BuildWelcomeRepository builds the compact "Your repository" block with up to one
+// highest-priority actionable question across the 5 priority tiers:
+// 1. missing_sheet, 2. machine_drift, 3. to_review, 4. disputed, 5. stale.
 func BuildWelcomeRepository(in *WelcomeRepoInput, isLiaison bool, now time.Time, commandAccess bool) *WelcomeRepository {
 	if isLiaison || in == nil {
 		return nil
