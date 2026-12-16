@@ -106,6 +106,12 @@ func TestQuotaBackoff429AndLegacyJSON(t *testing.T) {
 	if isQuotaRateLimitError("temporary network timeout") {
 		t.Fatal("unexpected 429 match for non-429 error")
 	}
+	if isQuotaRateLimited("unmeasured", "no public quota endpoint (exhaustion reported on 429)") {
+		t.Fatal("a provider without a meter is not a refused reading")
+	}
+	if !isQuotaRateLimited("rate_limited", "paused") || !isQuotaRateLimited("", "provider: too many requests (429)") {
+		t.Fatal("expected the code, or the text of a connector without codes, to be recognized")
+	}
 
 	b1 := advanceQuotaBackoff(nil, now)
 	if b1.N != 1 || !b1.Until.Equal(now.Add(10*time.Minute)) {

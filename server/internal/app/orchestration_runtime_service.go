@@ -11,6 +11,7 @@ import (
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/shared/apiv3"
 )
 
 const (
@@ -169,6 +170,16 @@ func writeQuotaBackoff(caps []byte, st *quotaBackoffState) []byte {
 		return caps
 	}
 	return b
+}
+
+// isQuotaRateLimited reports whether a failed quota reading was refused for its
+// rate. The structured code decides; the text only speaks for a connector that
+// sends no code, as a reason may mention 429 without being one.
+func isQuotaRateLimited(code, errText string) bool {
+	if strings.TrimSpace(code) != "" {
+		return apiv3.NormalizeQuotaReadCode(code) == apiv3.QuotaReadRateLimited
+	}
+	return isQuotaRateLimitError(errText)
 }
 
 func isQuotaRateLimitError(errText string) bool {

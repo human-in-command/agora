@@ -258,7 +258,7 @@ func (s *OrchestrationService) upsertConnectorToolAccountInTx(txCtx context.Cont
 		MissingCodes:  it.MissingCodes,
 	}, now)
 	backoff := readQuotaBackoff(updatedCaps)
-	if !it.Deferred && isQuotaRateLimitError(norm.errMsg) {
+	if !it.Deferred && isQuotaRateLimited(it.ErrorCode, norm.errMsg) {
 		nextB := advanceQuotaBackoff(backoff, now)
 		backoff = &nextB
 		updatedCaps = writeQuotaBackoff(updatedCaps, backoff)
