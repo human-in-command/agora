@@ -4,7 +4,6 @@
     {"model": "glm-5.3", "level": "basic"},
     {"model": "nemotron-{version}-ultra-550b-a55b", "level": "basic"},
     {"model": "free", "level": "basic"},
-    {"model": "muse-ember-{version}", "level": "basic"},
     {"model": "flint-v{version}", "level": "basic"}
   ]
 }

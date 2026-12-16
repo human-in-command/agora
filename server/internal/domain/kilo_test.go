@@ -69,13 +69,12 @@ func kiloGridLines(t *testing.T) map[string]AvailableModel {
 // when named, like any unranked model.
 func TestKiloGridRanksItsFreeModels(t *testing.T) {
 	lines := kiloGridLines(t)
-	if len(lines) != 5 {
-		t.Fatalf("kilo grid lines = %+v, want 5", lines)
+	if len(lines) != 4 {
+		t.Fatalf("kilo grid lines = %+v, want 4", lines)
 	}
 	for id, wantRank := range map[string]int{
 		"glm-5.3": BasicRank, // completed to kilo/z-ai/glm-5.3:free by the machine declaration
 		"kilo/nvidia/nemotron-3-ultra-550b-a55b:free": BasicRank,
-		"kilo/meta/muse-ember-1.1:free":               BasicRank,
 		"kilo/recursive/flint-v1.1:free":              BasicRank,
 		"free":                                        BasicRank, // the router, as the grid names it
 	} {
@@ -89,7 +88,6 @@ func TestKiloGridRanksItsFreeModels(t *testing.T) {
 		}
 	}
 	for _, id := range []string{
-		"kilo/meta/muse-ember-1.1:free",
 		"kilo/recursive/flint-v1.1:free",
 		"free",
 	} {
@@ -114,6 +112,10 @@ func TestKiloGridRanksItsFreeModels(t *testing.T) {
 	}
 	// The unranked VL model and other tools' GLM models stay out of the Kilo
 	// lines: exact GLM, and no family line for the VL family.
+	// The gateway withdrew its Muse Ember free model while still listing it.
+	if _, ok := lines["kilo/meta/muse-ember-1.1:free"]; ok {
+		t.Error("the withdrawn Muse Ember free model must carry no Kilo grid line")
+	}
 	if _, ok := lines["kilo/nvidia/nemotron-3.5-super-vl:free"]; ok {
 		t.Error("the VL free model must carry no Kilo grid line")
 	}
@@ -134,7 +136,6 @@ func TestKiloSessionLevels(t *testing.T) {
 	for id, want := range map[string]string{
 		"kilo/z-ai/glm-5.3:free":                      "basic",
 		"kilo/nvidia/nemotron-3-ultra-550b-a55b:free": "basic",
-		"kilo/meta/muse-ember-1.1:free":               "basic",
 		KiloFreeRouter:                                "basic",
 	} {
 		if got := ResolveSessionLevel("opencode", id, "", nil); got != want {
