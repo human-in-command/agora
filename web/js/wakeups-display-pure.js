@@ -12,12 +12,42 @@
  * the wake-up never wins the "nearest" and the date stays silent.
  */
 
+// @ts-check
+
+/**
+ * A full wake-up row (wakeupToJSON, thread wake-ups): the fields the display reads.
+ * `next_at` is the next deadline (ISO UTC), null once finished, removed or stopped.
+ * @typedef {object} WakeupRow
+ * @property {number} [number]
+ * @property {string|null} [next_at]
+ * @property {string} [body]
+ */
+
+/**
+ * The shortened next-wake-up read field (`next_wakeup` of the thread lists): the server
+ * serves `{at, body, recurring}`; the older `{a, texte}` spelling is still read.
+ * @typedef {object} WakeupTipRow
+ * @property {string|null} [a]
+ * @property {string|null} [at]
+ * @property {string|null} [body]
+ * @property {string|null} [texte]
+ * @property {boolean|null} [recurring]
+ */
+
+/**
+ * What the banner shows: the nearest active wake-up and how many others follow.
+ * @typedef {object} ShareBanner
+ * @property {WakeupRow} proche
+ * @property {number} autres
+ */
+
 import { parisOf } from './wakeups-pure.js';
 import { tp } from './i18n-pure.js';
 
 /**
  * The instant of a server date (ISO UTC), in ms; Infinity if missing or unreadable.
  */
+/** @param {string|null|undefined} iso @returns {number} */
 const momentOf = (iso) => {
   const n = Date.parse(iso);
   return Number.isNaN(n) ? Infinity : n;
@@ -28,6 +58,7 @@ const momentOf = (iso) => {
  * order. null: no readable active one: no banner, no clock. Finished, removed and stopped
  * ones (`prochain_a` missing) do not count.
  */
+/** @param {WakeupRow[]|null|undefined} wakeups @returns {WakeupRow|null} */
 export function theNearest(wakeups) {
   let closest = null;
   let tot = Infinity;
@@ -43,6 +74,7 @@ export function theNearest(wakeups) {
  * What the banner of a thread shows: the nearest wake-up and how many actives follow ("+ N
  * others"). null: no active wake-up, no banner.
  */
+/** @param {WakeupRow[]|null|undefined} wakeups @returns {ShareBanner|null} */
 export function shareBanner(wakeups) {
   const activeOnes = (wakeups || []).filter((r) => r && r.next_at);
   const closest = theNearest(activeOnes);
@@ -53,6 +85,7 @@ export function shareBanner(wakeups) {
  * The next run in Paris time, "DD/MM" or "DD/MM/YYYY" beyond the year; the time alone
  * ("23:05") the same day: the thread list. '': date missing or unreadable.
  */
+/** @param {string|null|undefined} nextTime @param {Date|null|undefined} [now] @returns {string} */
 export function dateOrTime(nextTime, now) {
   const t = momentOf(nextTime);
   if (t === Infinity) return '';
@@ -67,6 +100,7 @@ export function dateOrTime(nextTime, now) {
  * The next run with Paris date and time, "DD/MM HH:MM", even the same day: the thread banner
  * ("next 09/11 09:00") and the "For You" pill. '': date missing or unreadable.
  */
+/** @param {string|null|undefined} nextTime @param {Date|null|undefined} [now] @returns {string} */
 export function dateTime(nextTime, now) {
   const t = momentOf(nextTime);
   if (t === Infinity) return '';
@@ -81,6 +115,7 @@ export function dateTime(nextTime, now) {
  * The active wake-ups sorted from nearest to farthest deadline (at equal deadline, by
  * increasing number).
  */
+/** @param {WakeupRow[]|null|undefined} wakeups @returns {WakeupRow[]} */
 export function sortActiveWakeups(wakeups) {
   return (wakeups || []).slice().sort((a, b) => {
     const ta = momentOf(a && a.next_at);
@@ -94,6 +129,7 @@ export function sortActiveWakeups(wakeups) {
  * A wake-up text on one short line: whitespace collapsed, cut at a word boundary under `max`
  * characters with an ellipsis. '' without text.
  */
+/** @param {string|null|undefined} body @param {number} [max] @returns {string} */
 export function shortBody(body, max = 60) {
   const s = String(body || '').replace(/\s+/g, ' ').trim();
   if (s.length <= max) return s;
@@ -108,6 +144,7 @@ export function shortBody(body, max = 60) {
  * `wakeupTitle` ("le 10/11 à 14:00" another day); the frequency only when the server says
  * it (`recurring` true or false). '' without a readable active wake-up. Paris time.
  */
+/** @param {WakeupTipRow|null|undefined} pr @param {Date|null|undefined} [now] @param {number} [max] @returns {string} */
 export function wakeupTip(pr, now, max = 48) {
   const at = pr && (pr.at || pr.a);
   if (!at) return '';

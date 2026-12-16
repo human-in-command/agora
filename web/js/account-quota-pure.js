@@ -1,5 +1,30 @@
 /* Shared, DOM-free account and quota rules for the front end. */
 
+// @ts-check
+
+/**
+ * A subscription account row as the Subscriptions views serve it.
+ * @typedef {object} SubscriptionAccount
+ * @property {number|null} [id]
+ * @property {string} [provider]
+ * @property {string} [provider_label]
+ * @property {string} [label]
+ * @property {string} [type]
+ * @property {string|null} [billing_tier]
+ * @property {string|null} [billing_tier_override]
+ * @property {string|null} [effective_billing_tier]
+ * @property {string|null} [detected_billing_tier]
+ * @property {string} [plan]
+ * @property {boolean} [suspended]
+ * @property {boolean} [manual_only]
+ * @property {boolean} [backup]
+ * @property {boolean} [filling_known]
+ * @property {boolean} [auto_pick]
+ * @property {Array.<object>} [machines]
+ * @property {Array.<object>} [installations]
+ * @property {Array.<object>} [quotas]
+ */
+
 import { providerName } from './outils.js';
 
 export const QUOTA_LEVEL_THRESHOLDS = Object.freeze({ orange: 70, darkOrange: 85 });
@@ -8,6 +33,7 @@ export const QUOTA_LEVEL_THRESHOLDS = Object.freeze({ orange: 70, darkOrange: 85
  * Deterministic JSON fingerprint tolerant of null/undefined — used to skip redraws when
  * the snapshot of (data, UI flags, language) has not changed.
  */
+/** @param {unknown} value @returns {string} */
 export function stableSnapshot(value) {
   const seen = new WeakSet();
   function clean(v) {
@@ -23,10 +49,15 @@ export function stableSnapshot(value) {
   return JSON.stringify(clean(value));
 }
 
+/** @param {SubscriptionAccount|null|undefined} account @returns {boolean} */
 export function isLocalAccount(account) {
   return !!account && (account.type === 'local' || account.billing_tier === 'local');
 }
 
+/**
+ * @param {SubscriptionAccount[]|null|undefined} accounts
+ * @returns {SubscriptionAccount[]}
+ */
 export function filterOrphanAccounts(accounts) {
   const all = Array.isArray(accounts) ? accounts : [];
   const boundProviders = new Set(all.filter((c) => c && c.suspended !== true
@@ -36,6 +67,7 @@ export function filterOrphanAccounts(accounts) {
     && (c.machines || []).length === 0 && (c.installations || []).length === 0));
 }
 
+/** @param {string|null|undefined} label @param {string|null|undefined} providerLabel @returns {boolean} */
 function labelStartsWithProvider(label, providerLabel) {
   if (!label || !providerLabel) return false;
   const lowLabel = label.toLowerCase();
@@ -45,6 +77,11 @@ function labelStartsWithProvider(label, providerLabel) {
   return /^[\s(·\-/:–—]/.test(lowLabel.slice(lowProvider.length));
 }
 
+/**
+ * @param {SubscriptionAccount|null|undefined} account
+ * @param {SubscriptionAccount[]} [all]
+ * @returns {string}
+ */
 export function canonicalAccountName(account, all = []) {
   if (!account) return '';
   const provider = String(account.provider || '').toLowerCase();
@@ -63,6 +100,7 @@ export function canonicalAccountName(account, all = []) {
   return name;
 }
 
+/** @param {number|string|null|undefined} value @returns {string} */
 export function quotaLevelTier(value) {
   const n = Number(value);
   if (!Number.isFinite(n)) return 'bas';
@@ -70,6 +108,7 @@ export function quotaLevelTier(value) {
     : n >= QUOTA_LEVEL_THRESHOLDS.orange ? 'moyen' : 'bas';
 }
 
+/** @param {number|string|null|undefined} value @returns {string} */
 export function quotaGaugeClass(value) {
   return quotaLevelTier(value);
 }
@@ -89,6 +128,10 @@ export const QUOTA_RELIABILITY_KEYS = Object.freeze({
  * range; sub-pixel remainders count as settled, so a strip resting at an edge reports no
  * phantom overflow. Non-finite measures read as an empty strip.
  */
+/**
+ * @param {{scrollLeft?: number, scrollWidth?: number, clientWidth?: number}} [measures]
+ * @returns {{canScrollLeft: boolean, canScrollRight: boolean, overflows: boolean}}
+ */
 export function ribbonOverflowState({ scrollLeft, scrollWidth, clientWidth } = {}) {
   const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
   const maxScroll = Math.max(0, num(scrollWidth) - num(clientWidth));
@@ -106,6 +149,7 @@ export function ribbonOverflowState({ scrollLeft, scrollWidth, clientWidth } = {
 // effective tier, then its declared tier, then the detected one; a free-sounding plan name
 // counts as free, as in the header ribbon (`plan-metering.js`).
 const FREE_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;
+/** @param {SubscriptionAccount|null|undefined} account @returns {string} */
 function subscriptionTier(account) {
   if (!account) return 'paid';
   if (isLocalAccount(account)) return 'local';
@@ -121,6 +165,7 @@ function subscriptionTier(account) {
  * then backup, then manual-only, suspended last. Suspension wins over every other mark, and
  * manual-only over backup, as in `orderProvidersByImportance`.
  */
+/** @param {SubscriptionAccount|null|undefined} account @returns {number} */
 function subscriptionGroup(account) {
   if (!account) return 2;
   if (account.suspended === true) return 5;
@@ -134,6 +179,10 @@ function subscriptionGroup(account) {
  * manual-only -> suspended last), then by canonical name, then by id. The sort is stable and
  * the input is left untouched, so the Subscriptions summary table and its cards always read
  * in the ribbon order.
+ */
+/**
+ * @param {SubscriptionAccount[]|null|undefined} accounts
+ * @returns {SubscriptionAccount[]}
  */
 export function orderSubscriptionAccounts(accounts) {
   const all = Array.isArray(accounts) ? accounts : [];
@@ -155,6 +204,7 @@ export function orderSubscriptionAccounts(accounts) {
 }
 
 /** Whether nothing measures this account and its tier is free: automatic choice then needs the explicit opt-in. */
+/** @param {SubscriptionAccount|null|undefined} account @returns {boolean} */
 function isUnmeasuredFree(account) {
   return !!account && !isLocalAccount(account) && subscriptionTier(account) === 'free'
     && account.filling_known === false && (account.quotas || []).length === 0;
@@ -165,6 +215,7 @@ function isUnmeasuredFree(account) {
  * `manual` when automatic arbitration never picks it (manual-only, or a free account nothing
  * measures without the automatic-selection opt-in), `auto` otherwise.
  */
+/** @param {SubscriptionAccount|null|undefined} account @returns {string} */
 export function accountArbitrationMode(account) {
   if (!account || account.suspended === true) return !account ? 'manual' : 'suspended';
   if (account.manual_only === true) return 'manual';
@@ -178,6 +229,11 @@ export function accountArbitrationMode(account) {
  * its endpoint expects — no URL here, the caller maps each kind to its route. Blockers clear
  * first (resume, unmark manual, then opt in), and an account already in the target mode needs
  * no step. An unknown target asks for nothing.
+ */
+/**
+ * @param {SubscriptionAccount|null|undefined} account
+ * @param {string} targetMode
+ * @returns {Array.<{kind: string, body: object}>}
  */
 export function arbitrationModeSteps(account, targetMode) {
   if (!account || !['auto', 'manual', 'suspended'].includes(targetMode)) return [];

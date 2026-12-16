@@ -86,6 +86,9 @@ export interface UISessionMetrics {
   context_used: number | null;
   context_max: number | null;
   context_nature: string;
+  nature?: string | null;
+  percent?: number | null;
+  value_stale?: boolean;
   in_turn: boolean | null;
   state: string;
   reason: string;
@@ -109,6 +112,34 @@ export interface UISessionRow {
   last_seen_at: string;
   ended_at: string | null;
   end_reason: string | null;
+  /** The folder the session works in, when its machine reports one. */
+  cwd?: string | null;
+  has_folder?: boolean;
+  /** The end policy of the session: how "end" behaves on it. */
+  end?: { mode: string; via?: string; reason?: string } | null;
+  /** The handoff in progress or done (buildUISessionHandoff). */
+  handoff?: {
+    id: number;
+    state: string;
+    has_note?: boolean;
+    trigger?: string;
+    reason?: string | null;
+    successor?: { name?: string } | null;
+    end_mode?: string;
+    seen_at?: string | null;
+    triggered_context?: number | null;
+    triggered_threshold?: number | null;
+    feedback?: { state?: string } | null;
+  } | null;
+  /** The predecessor this session took over. */
+  takeover_of?: { id: number; code?: string; name?: string, trigger?: string } | null;
+  auto_handoff_excluded?: boolean;
+  handle?: string;
+  origin?: { agora: boolean } | null;
+  hot_effort?: boolean;
+  requested_end?: { id: number; state: string; requested_at: string } | null;
+  requested_effort?: { id: number; state: string; requested_at: string; level?: string } | null;
+  threads?: { open: Array<{ id: number; subject?: string | null; participating: boolean; by_session?: boolean }>; closed: unknown[] } | null;
 }
 
 /** One row of the usage sessions table of GET /api/v3/ui/usage. */
