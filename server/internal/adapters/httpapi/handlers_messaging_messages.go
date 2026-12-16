@@ -172,6 +172,7 @@ func (rt *Router) handlePostMessage(w http.ResponseWriter, r *http.Request) {
 		RecipientsStatus: rt.recipientsStatusToJSONForViewer(r.Context(), msg.RecipientsStatus, actor.UserID),
 		Reminders:        conductRemindersToJSON(rt.withAgentNews(r, actor, msg.Reminders)),
 		PendingDelivery:  pendingDelivery,
+		UnwokenNote:      msg.UnwokenNote,
 	}
 	if msg.PendingDeliveryTotal > 0 {
 		resp.PendingDeliveryNote = fmt.Sprintf(
@@ -345,6 +346,7 @@ func (rt *Router) handleCreateRequest(w http.ResponseWriter, r *http.Request) {
 		Message:          rt.singleMessageToJSONForViewer(r.Context(), msg, actor),
 		RecipientsStatus: rt.recipientsStatusToJSONForViewer(r.Context(), msg.RecipientsStatus, actor.UserID),
 		Reminders:        conductRemindersToJSON(rt.withAgentNews(r, actor, msg.Reminders)),
+		UnwokenNote:      msg.UnwokenNote,
 	})
 }
 
@@ -443,12 +445,14 @@ type postMessagePayload struct {
 	Reminders           []conductReminderJSON `json:"reminders"`
 	PendingDelivery     []string              `json:"pending_delivery"`
 	PendingDeliveryNote string                `json:"pending_delivery_note,omitempty"`
+	UnwokenNote         string                `json:"unwoken_note,omitempty"`
 }
 
 type createRequestPayload struct {
 	Message          messageJSON           `json:"message"`
 	RecipientsStatus []recipientStatusJSON `json:"recipients_status"`
 	Reminders        []conductReminderJSON `json:"reminders"`
+	UnwokenNote      string                `json:"unwoken_note,omitempty"`
 }
 
 type threadRequestsPayload struct {

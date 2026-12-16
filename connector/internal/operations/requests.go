@@ -75,6 +75,9 @@ func (g *Operations) commonRequest(a A, text *string, recipients []any, question
 		lines = append(lines, AnnouncementLine(an))
 	}
 	lines = append(lines, Reminders(r)...)
+	if pyjson.Truthy(r.Get("unwoken_note")) {
+		lines = append(lines, OneLine(r.Get("unwoken_note"), 400))
+	}
 	return Output{Text: attached(lines), Raw: raw}, nil
 }
 

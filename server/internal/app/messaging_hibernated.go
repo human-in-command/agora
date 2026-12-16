@@ -26,16 +26,17 @@ func (s *MessagingService) wakeHibernatedForOpenThread(
 
 // wakeHibernatedForMessage wakes the hibernated handoffs of a thread after a
 // message. A human message wakes them all; an agent message wakes only the
-// session it asks something (see domain.MessageWakesHibernatedSession).
+// session it asks something (see domain.MessageWakesHibernatedSession). It
+// returns the notice naming those an agent message left asleep.
 func (s *MessagingService) wakeHibernatedForMessage(
 	ctx context.Context,
 	thread domain.Thread,
 	excludeSessionID *int64,
 	msg domain.Message,
 	humanAuthor bool,
-) {
+) string {
 	if s.hibernatedWaker == nil || thread.State != domain.ThreadStateOpen || thread.ArchivedAt != nil {
-		return
+		return ""
 	}
 	var replyParent *int64
 	if msg.ReplyTo != nil && !msg.ReplyToDefaulted && !humanAuthor {
@@ -43,9 +44,11 @@ func (s *MessagingService) wakeHibernatedForMessage(
 			replyParent = parent.AuthorSession
 		}
 	}
-	if _, wakeErr := s.hibernatedWaker.WakeHibernatedHandoffsForMessage(ctx, thread.ID, excludeSessionID, msg, replyParent, humanAuthor); wakeErr != nil {
+	_, asleep, wakeErr := s.hibernatedWaker.WakeHibernatedHandoffsForMessage(ctx, thread.ID, excludeSessionID, msg, replyParent, humanAuthor)
+	if wakeErr != nil {
 		s.logWakeFailure("message", thread.ID, msg.ID, wakeErr)
 	}
+	return domain.UnwokenNotice(asleep)
 }
 
 func (s *MessagingService) logWakeFailure(trigger string, threadID, refID int64, wakeErr error) {
