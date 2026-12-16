@@ -20,7 +20,6 @@ declare global {
   function setTimeout(handler: () => void, timeout?: number): number;
 
   // Browser monotonic clock used by core-pure.js read timings — same reason.
-  function performanceNow(): number;
   const performance: { now(): number };
 
   // Browser fetch cancellation used by core-pure.js read timeouts — same reason.
