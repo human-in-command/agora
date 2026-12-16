@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -180,6 +179,56 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 	}
 
 	// 1. Open requests targeting the user's human agents in visible open threads.
+	items, foreignReqs, foreignAgentIDs, err := r.loadForYouPendingRequests(ctx, userID)
+	if err != nil {
+		return ports.UIForYouData{}, err
+	}
+	out.PendingRequests = items
+	r.applyForYouPublicRequestNames(ctx, out.PendingRequests, foreignReqs, foreignAgentIDs, userID, now)
+
+	// 2. Pending machine enrollments (platform administrators only).
+	if platformAdmin {
+		enrollments, err := r.loadForYouPendingEnrollments(ctx, now)
+		if err != nil {
+			return ports.UIForYouData{}, err
+		}
+		out.PendingEnrollments = enrollments
+	}
+
+	// 3. Unresolved project alerts for the user.
+	alerts, err := r.loadForYouProjectAlerts(ctx, userID)
+	if err != nil {
+		return ports.UIForYouData{}, err
+	}
+	out.ProjectAlerts = alerts
+
+	// 4. Unseen abandoned handoffs and silent completed handoffs for the user.
+	handoffs, err := r.loadForYouUnseenHandoffs(ctx, userID, now)
+	if err != nil {
+		return ports.UIForYouData{}, err
+	}
+	out.UnseenHandoffs = handoffs
+
+	// 5. Unresolved project drifts for the user.
+	drifts, err := r.loadForYouProjectDrifts(ctx, userID)
+	if err != nil {
+		return ports.UIForYouData{}, err
+	}
+	out.Drifts = drifts
+
+	return out, nil
+}
+
+type forYouPendingReqMeta struct {
+	idx       int
+	agentID   int64
+	teamID    *int64
+	agentType string
+	ownerName string
+}
+
+func (r *UIRepo) loadForYouPendingRequests(ctx context.Context, userID int64) ([]ports.UIPendingRequest, []forYouPendingReqMeta, []int64, error) {
+	items := make([]ports.UIPendingRequest, 0)
 	reqRows, err := r.q(ctx).Query(ctx, `
 		SELECT DISTINCT ON (m.id)
 		       m.id, m.thread_id, t.subject, t.team_id,
@@ -227,18 +276,11 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 		LIMIT 100
 	`, userID)
 	if err != nil {
-		return ports.UIForYouData{}, fmt.Errorf("query pending requests: %w", err)
+		return nil, nil, nil, fmt.Errorf("query pending requests: %w", err)
 	}
 	defer reqRows.Close()
 
-	type pendingReqMeta struct {
-		idx       int
-		agentID   int64
-		teamID    *int64
-		agentType string
-		ownerName string
-	}
-	var foreignReqs []pendingReqMeta
+	var foreignReqs []forYouPendingReqMeta
 	var foreignAgentIDs []int64
 	for reqRows.Next() {
 		var (
@@ -259,14 +301,14 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 			&item.Recommended, &item.CreatedAt,
 			&item.ReceivedAt, &item.StartedAt, &item.ETAMinutes,
 		); err != nil {
-			return ports.UIForYouData{}, fmt.Errorf("scan pending request: %w", err)
+			return nil, nil, nil, fmt.Errorf("scan pending request: %w", err)
 		}
 		item.Summary = derefText(summary)
 		item.AuthorAgentType = authorType
-		idx := len(out.PendingRequests)
-		out.PendingRequests = append(out.PendingRequests, item)
+		idx := len(items)
+		items = append(items, item)
 		if authorID > 0 && authorOwner > 0 && authorOwner != userID && !isGuest && !domain.IsHumanAgentType(authorType) && !domain.IsGuestAgentType(authorType) {
-			foreignReqs = append(foreignReqs, pendingReqMeta{
+			foreignReqs = append(foreignReqs, forYouPendingReqMeta{
 				idx:       idx,
 				agentID:   authorID,
 				teamID:    teamID,
@@ -277,8 +319,13 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 		}
 	}
 	if err := reqRows.Err(); err != nil {
-		return ports.UIForYouData{}, fmt.Errorf("iterate pending requests: %w", err)
+		return nil, nil, nil, fmt.Errorf("iterate pending requests: %w", err)
 	}
+
+	return items, foreignReqs, foreignAgentIDs, nil
+}
+
+func (r *UIRepo) applyForYouPublicRequestNames(ctx context.Context, items []ports.UIPendingRequest, foreignReqs []forYouPendingReqMeta, foreignAgentIDs []int64, userID int64, now time.Time) {
 	if len(foreignReqs) > 0 {
 		pubNames := resolvePublicAgentNames(ctx, r.q(ctx), foreignAgentIDs, nil)
 		availByTeam := make(map[int64]map[int64]string)
@@ -301,7 +348,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 					ref = rStr
 				}
 			}
-			it := &out.PendingRequests[fm.idx]
+			it := &items[fm.idx]
 			it.AuthorHandle = pn.Name
 			it.AuthorExternal = true
 			it.AuthorPublicNameSource = pn.Source
@@ -309,49 +356,53 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 			it.AuthorRef = ref
 		}
 	}
+}
 
-	// 2. Pending machine enrollments (platform administrators only).
-	if platformAdmin {
-		enrRows, err := r.q(ctx).Query(ctx, `
-			SELECT id, owner_user_id, device_code_hash, user_code, machine_name,
-			       account, kind, state, requested_at, expires_at, requested_ip,
-			       interval_seconds, last_poll_at, polls_count, decided_at,
-			       decided_by, decision_note, replace_active, delivered_at
-			FROM enrollments
-			WHERE state = 'pending' AND expires_at > $1
-			ORDER BY requested_at DESC
-			LIMIT 50
-		`, now.UTC())
-		if err != nil {
-			return ports.UIForYouData{}, fmt.Errorf("query pending enrollments: %w", err)
-		}
-		defer enrRows.Close()
+func (r *UIRepo) loadForYouPendingEnrollments(ctx context.Context, now time.Time) ([]domain.Enrollment, error) {
+	enrollments := make([]domain.Enrollment, 0)
+	enrRows, err := r.q(ctx).Query(ctx, `
+		SELECT id, owner_user_id, device_code_hash, user_code, machine_name,
+		       account, kind, state, requested_at, expires_at, requested_ip,
+		       interval_seconds, last_poll_at, polls_count, decided_at,
+		       decided_by, decision_note, replace_active, delivered_at
+		FROM enrollments
+		WHERE state = 'pending' AND expires_at > $1
+		ORDER BY requested_at DESC
+		LIMIT 50
+	`, now.UTC())
+	if err != nil {
+		return nil, fmt.Errorf("query pending enrollments: %w", err)
+	}
+	defer enrRows.Close()
 
-		for enrRows.Next() {
-			var (
-				e                                             domain.Enrollment
-				account, requestedIP, decidedBy, decisionNote *string
-			)
-			if err := enrRows.Scan(
-				&e.ID, &e.OwnerUserID, &e.DeviceCodeHash, &e.UserCode, &e.MachineName,
-				&account, &e.Kind, &e.State, &e.RequestedAt, &e.ExpiresAt, &requestedIP,
-				&e.IntervalSeconds, &e.LastPollAt, &e.PollsCount, &e.DecidedAt,
-				&decidedBy, &decisionNote, &e.ReplaceActive, &e.DeliveredAt,
-			); err != nil {
-				return ports.UIForYouData{}, fmt.Errorf("scan pending enrollment: %w", err)
-			}
-			e.Account = derefText(account)
-			e.RequestedIP = derefText(requestedIP)
-			e.DecidedBy = derefText(decidedBy)
-			e.DecisionNote = derefText(decisionNote)
-			out.PendingEnrollments = append(out.PendingEnrollments, e)
+	for enrRows.Next() {
+		var (
+			e                                             domain.Enrollment
+			account, requestedIP, decidedBy, decisionNote *string
+		)
+		if err := enrRows.Scan(
+			&e.ID, &e.OwnerUserID, &e.DeviceCodeHash, &e.UserCode, &e.MachineName,
+			&account, &e.Kind, &e.State, &e.RequestedAt, &e.ExpiresAt, &requestedIP,
+			&e.IntervalSeconds, &e.LastPollAt, &e.PollsCount, &e.DecidedAt,
+			&decidedBy, &decisionNote, &e.ReplaceActive, &e.DeliveredAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan pending enrollment: %w", err)
 		}
-		if err := enrRows.Err(); err != nil {
-			return ports.UIForYouData{}, fmt.Errorf("iterate pending enrollments: %w", err)
-		}
+		e.Account = derefText(account)
+		e.RequestedIP = derefText(requestedIP)
+		e.DecidedBy = derefText(decidedBy)
+		e.DecisionNote = derefText(decisionNote)
+		enrollments = append(enrollments, e)
+	}
+	if err := enrRows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate pending enrollments: %w", err)
 	}
 
-	// 3. Unresolved project alerts for the user.
+	return enrollments, nil
+}
+
+func (r *UIRepo) loadForYouProjectAlerts(ctx context.Context, userID int64) ([]ports.UIProjectAlert, error) {
+	alerts := make([]ports.UIProjectAlert, 0)
 	alertRows, err := r.q(ctx).Query(ctx, `
 		SELECT a.id, a.repository_id, r.canonical_key, r.display_name,
 		       ARRAY(SELECT s.key FROM repository_spaces rs JOIN spaces s ON s.id = rs.space_id WHERE rs.repository_id = r.id ORDER BY s.key ASC),
@@ -364,7 +415,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 		LIMIT 100
 	`, userID)
 	if err != nil {
-		return ports.UIForYouData{}, fmt.Errorf("query project alerts: %w", err)
+		return nil, fmt.Errorf("query project alerts: %w", err)
 	}
 	defer alertRows.Close()
 
@@ -375,16 +426,20 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 			&item.Kind, &item.BaseVersion, &item.NewVersion, &item.ActorLabel,
 			&item.Reason, &item.CreatedAt,
 		); err != nil {
-			return ports.UIForYouData{}, fmt.Errorf("scan project alert: %w", err)
+			return nil, fmt.Errorf("scan project alert: %w", err)
 		}
-		out.ProjectAlerts = append(out.ProjectAlerts, item)
+		alerts = append(alerts, item)
 	}
 	if err := alertRows.Err(); err != nil {
-		return ports.UIForYouData{}, fmt.Errorf("iterate project alerts: %w", err)
+		return nil, fmt.Errorf("iterate project alerts: %w", err)
 	}
 
-	// 4. Unseen abandoned handoffs and silent completed handoffs for the user.
+	return alerts, nil
+}
+
+func (r *UIRepo) loadForYouUnseenHandoffs(ctx context.Context, userID int64, now time.Time) ([]ports.UIUnseenHandoff, error) {
 	silentCutoff := now.UTC().Add(-time.Duration(domain.HandoffDefaultReturnDelayMins * float64(time.Minute)))
+	handoffs := make([]ports.UIUnseenHandoff, 0)
 	handoffRows, err := r.q(ctx).Query(ctx, `
 		SELECT h.id, h.session_id, s.code, h.state, h.trigger_kind,
 		       h.reason, h.requested_at, h.abandoned_at, h.done_at
@@ -412,7 +467,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 		LIMIT 50
 	`, userID, silentCutoff)
 	if err != nil {
-		return ports.UIForYouData{}, fmt.Errorf("query unseen handoffs: %w", err)
+		return nil, fmt.Errorf("query unseen handoffs: %w", err)
 	}
 	defer handoffRows.Close()
 
@@ -425,17 +480,21 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 			&item.ID, &item.SessionID, &item.SessionCode, &item.State,
 			&item.TriggerKind, &reason, &item.RequestedAt, &item.AbandonedAt, &item.DoneAt,
 		); err != nil {
-			return ports.UIForYouData{}, fmt.Errorf("scan unseen handoff: %w", err)
+			return nil, fmt.Errorf("scan unseen handoff: %w", err)
 		}
 		item.Reason = derefText(reason)
 		item.Silent = item.State == "done"
-		out.UnseenHandoffs = append(out.UnseenHandoffs, item)
+		handoffs = append(handoffs, item)
 	}
 	if err := handoffRows.Err(); err != nil {
-		return ports.UIForYouData{}, fmt.Errorf("iterate unseen handoffs: %w", err)
+		return nil, fmt.Errorf("iterate unseen handoffs: %w", err)
 	}
 
-	// 5. Unresolved project drifts for the user.
+	return handoffs, nil
+}
+
+func (r *UIRepo) loadForYouProjectDrifts(ctx context.Context, userID int64) ([]ports.UIProjectDrift, error) {
+	drifts := make([]ports.UIProjectDrift, 0)
 	driftRows, err := r.q(ctx).Query(ctx, `
 		SELECT d.id, d.repository_id, r.canonical_key, r.display_name,
 		       ARRAY(SELECT s.key FROM repository_spaces rs JOIN spaces s ON s.id = rs.space_id WHERE rs.repository_id = r.id ORDER BY s.key ASC),
@@ -449,7 +508,7 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 		LIMIT 100
 	`, userID)
 	if err != nil {
-		return ports.UIForYouData{}, fmt.Errorf("query project drifts: %w", err)
+		return nil, fmt.Errorf("query project drifts: %w", err)
 	}
 	defer driftRows.Close()
 
@@ -460,345 +519,13 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 			&item.MachineID, &item.MachineName, &item.Kind, &item.Subject,
 			&item.Summary, &item.DetectedAt,
 		); err != nil {
-			return ports.UIForYouData{}, fmt.Errorf("scan project drift: %w", err)
+			return nil, fmt.Errorf("scan project drift: %w", err)
 		}
-		out.Drifts = append(out.Drifts, item)
+		drifts = append(drifts, item)
 	}
 	if err := driftRows.Err(); err != nil {
-		return ports.UIForYouData{}, fmt.Errorf("iterate project drifts: %w", err)
+		return nil, fmt.Errorf("iterate project drifts: %w", err)
 	}
 
-	return out, nil
-}
-
-func (r *UIRepo) GetOverviewCounts(ctx context.Context, userID int64, onlineSince time.Time) (ports.UIOverviewCounts, error) {
-	var counts ports.UIOverviewCounts
-
-	// Open threads visible to the user (personal, visible team, participant, or Rule 12).
-	if err := r.q(ctx).QueryRow(ctx, `
-		SELECT COUNT(*)
-		FROM threads t
-		WHERE t.state = 'open'
-		  AND `+uiUserSeesThreadSQL+`
-	`, userID).Scan(&counts.OpenThreads); err != nil {
-		return ports.UIOverviewCounts{}, fmt.Errorf("count open threads: %w", err)
-	}
-
-	// Active sessions belonging to the user's machines.
-	if err := r.q(ctx).QueryRow(ctx, `
-		SELECT COUNT(*)
-		FROM sessions s
-		JOIN agents a ON a.id = s.agent_id
-		JOIN machines m ON m.id = a.machine_id
-		WHERE s.ended_at IS NULL
-		  AND m.retired_at IS NULL
-		  AND m.owner_user_id = $1
-	`, userID).Scan(&counts.ActiveSessions); err != nil {
-		return ports.UIOverviewCounts{}, fmt.Errorf("count active sessions: %w", err)
-	}
-
-	// Online machines: active (non-retired) machines owned by the user with a
-	// recently active session or recently used machine token.
-	if err := r.q(ctx).QueryRow(ctx, `
-		SELECT COUNT(DISTINCT m.id)
-		FROM machines m
-		WHERE m.owner_user_id = $1
-		  AND m.retired_at IS NULL
-		  AND (
-		      EXISTS (
-		          SELECT 1 FROM sessions s
-		          JOIN agents a ON a.id = s.agent_id
-		          WHERE a.machine_id = m.id
-		            AND s.ended_at IS NULL
-		            AND s.last_seen_at >= $2
-		      )
-		      OR EXISTS (
-		          SELECT 1 FROM machine_tokens mt
-		          WHERE mt.machine_id = m.id
-		            AND mt.revoked_at IS NULL
-		            AND mt.last_used_at >= $2
-		      )
-		  )
-	`, userID, onlineSince.UTC()).Scan(&counts.OnlineMachines); err != nil {
-		return ports.UIOverviewCounts{}, fmt.Errorf("count online machines: %w", err)
-	}
-
-	// Open requests in visible open threads.
-	if err := r.q(ctx).QueryRow(ctx, `
-		SELECT COUNT(DISTINCT m.id)
-		FROM messages m
-		JOIN threads t ON t.id = m.thread_id
-		JOIN request_statuses rs ON rs.message_id = m.id
-		WHERE m.kind = 'request'
-		  AND m.deleted_at IS NULL
-		  AND m.withdrawn_at IS NULL
-		  AND m.answered_at IS NULL
-		  AND t.state = 'open'
-		  AND rs.done_at IS NULL
-		  AND `+uiUserSeesThreadSQL+`
-	`, userID).Scan(&counts.OpenRequests); err != nil {
-		return ports.UIOverviewCounts{}, fmt.Errorf("count open requests: %w", err)
-	}
-
-	// Active projects owned by the user.
-	if err := r.q(ctx).QueryRow(ctx, `
-		SELECT COUNT(*)
-		FROM repositories
-		WHERE owner_user_id = $1 AND status = 'active'
-	`, userID).Scan(&counts.Projects); err != nil {
-		return ports.UIOverviewCounts{}, fmt.Errorf("count projects: %w", err)
-	}
-
-	return counts, nil
-}
-
-func (r *UIRepo) GetNetworkGraph(ctx context.Context, userID int64, since time.Time, onlineSince time.Time) (ports.UINetworkGraph, error) {
-	graph := ports.UINetworkGraph{
-		Machines: make([]ports.UINetworkMachine, 0),
-		Sessions: make([]ports.UINetworkSession, 0),
-		Threads:  make([]ports.UINetworkThread, 0),
-		Links:    make([]ports.UINetworkLink, 0),
-	}
-
-	// 1. Machines owned by the user.
-	machRows, err := r.q(ctx).Query(ctx, `
-		SELECT m.id, m.name, m.kind,
-		       (
-		           SELECT COUNT(*)
-		           FROM sessions s
-		           JOIN agents a ON a.id = s.agent_id
-		           WHERE a.machine_id = m.id AND s.ended_at IS NULL
-		       ) AS active_sessions,
-		       (
-		           EXISTS (
-		               SELECT 1 FROM sessions s
-		               JOIN agents a ON a.id = s.agent_id
-		               WHERE a.machine_id = m.id AND s.ended_at IS NULL AND s.last_seen_at >= $2
-		           )
-		           OR EXISTS (
-		               SELECT 1 FROM machine_tokens mt
-		               WHERE mt.machine_id = m.id AND mt.revoked_at IS NULL AND mt.last_used_at >= $2
-		           )
-		       ) AS online
-		FROM machines m
-		WHERE m.owner_user_id = $1 AND m.retired_at IS NULL
-		ORDER BY m.name ASC
-	`, userID, onlineSince.UTC())
-	if err != nil {
-		return ports.UINetworkGraph{}, fmt.Errorf("query network machines: %w", err)
-	}
-	defer machRows.Close()
-
-	for machRows.Next() {
-		var m ports.UINetworkMachine
-		if err := machRows.Scan(&m.ID, &m.Name, &m.Kind, &m.ActiveSessions, &m.Online); err != nil {
-			return ports.UINetworkGraph{}, fmt.Errorf("scan network machine: %w", err)
-		}
-		graph.Machines = append(graph.Machines, m)
-	}
-	if err := machRows.Err(); err != nil {
-		return ports.UINetworkGraph{}, fmt.Errorf("iterate network machines: %w", err)
-	}
-
-	// 2. Active sessions on the user's machines.
-	// Resolve repository using the unified priority: repo-scoped agent ->
-	// basename(s.repo_root) -> basename(s.cwd) -> a.repo.
-	sessRows, err := r.q(ctx).Query(ctx, `
-		SELECT s.id, s.code, a.name, a.agent_type, m.id, m.name,
-		       COALESCE(
-		           CASE WHEN a.name <> a.agent_type THEN NULLIF(a.repo, '') END,
-		           NULLIF(regexp_replace(regexp_replace(COALESCE(s.repo_root, ''), '[/\\]+$', ''), '^.*[/\\]', ''), ''),
-		           NULLIF(regexp_replace(regexp_replace(COALESCE(s.cwd, ''), '[/\\]+$', ''), '^.*[/\\]', ''), ''),
-		           NULLIF(a.repo, ''),
-		           ''
-		       ) AS repo,
-		       s.role, s.last_seen_at
-		FROM sessions s
-		JOIN agents a ON a.id = s.agent_id
-		JOIN machines m ON m.id = a.machine_id
-		WHERE s.ended_at IS NULL
-		  AND m.retired_at IS NULL
-		  AND m.owner_user_id = $1
-		ORDER BY s.last_seen_at DESC
-		LIMIT 200
-	`, userID)
-	if err != nil {
-		return ports.UINetworkGraph{}, fmt.Errorf("query network sessions: %w", err)
-	}
-	defer sessRows.Close()
-
-	sessionIDList := make([]int64, 0)
-	for sessRows.Next() {
-		var (
-			s    ports.UINetworkSession
-			role *string
-		)
-		if err := sessRows.Scan(
-			&s.ID, &s.Code, &s.AgentName, &s.AgentType,
-			&s.MachineID, &s.MachineName, &s.Repo, &role, &s.LastSeenAt,
-		); err != nil {
-			return ports.UINetworkGraph{}, fmt.Errorf("scan network session: %w", err)
-		}
-		s.Role = derefText(role)
-		s.Handle = s.AgentName + "@" + s.MachineName
-		sessionIDList = append(sessionIDList, s.ID)
-		graph.Sessions = append(graph.Sessions, s)
-		graph.Links = append(graph.Links, ports.UINetworkLink{
-			SourceType: "machine",
-			SourceID:   s.MachineID,
-			TargetType: "session",
-			TargetID:   s.ID,
-			Kind:       "runs",
-			Weight:     1,
-		})
-	}
-	if err := sessRows.Err(); err != nil {
-		return ports.UINetworkGraph{}, fmt.Errorf("iterate network sessions: %w", err)
-	}
-
-	// 3. Visible threads active since the window boundary (or open).
-	threadRows, err := r.q(ctx).Query(ctx, `
-		SELECT t.id, t.subject, t.state, t.last_activity_at,
-		       (
-		           SELECT COUNT(*)
-		           FROM messages msg
-		           WHERE msg.thread_id = t.id AND msg.deleted_at IS NULL
-		       ) AS msg_count
-		FROM threads t
-		WHERE (t.state = 'open' OR t.last_activity_at >= $2)
-		  AND t.state <> 'archived'
-		  AND `+uiUserSeesThreadSQL+`
-		ORDER BY t.last_activity_at DESC
-		LIMIT 200
-	`, userID, since.UTC())
-	if err != nil {
-		return ports.UINetworkGraph{}, fmt.Errorf("query network threads: %w", err)
-	}
-	defer threadRows.Close()
-
-	threadIDList := make([]int64, 0)
-	for threadRows.Next() {
-		var th ports.UINetworkThread
-		if err := threadRows.Scan(&th.ID, &th.Subject, &th.State, &th.LastActivityAt, &th.MessageCount); err != nil {
-			return ports.UINetworkGraph{}, fmt.Errorf("scan network thread: %w", err)
-		}
-		threadIDList = append(threadIDList, th.ID)
-		graph.Threads = append(graph.Threads, th)
-	}
-	if err := threadRows.Err(); err != nil {
-		return ports.UINetworkGraph{}, fmt.Errorf("iterate network threads: %w", err)
-	}
-
-	// 4. Session <-> thread participation links, filtered to the loaded sessions and threads.
-	if len(sessionIDList) > 0 && len(threadIDList) > 0 {
-		linkRows, err := r.q(ctx).Query(ctx, `
-			SELECT tp.session_id, tp.thread_id,
-			       GREATEST(1, COALESCE(mc.cnt, 0)) AS weight
-			FROM thread_participants tp
-			LEFT JOIN (
-				SELECT thread_id, author_session, COUNT(*) AS cnt
-				FROM messages
-				WHERE thread_id = ANY($2::bigint[])
-				  AND author_session = ANY($1::bigint[])
-				  AND deleted_at IS NULL
-				GROUP BY thread_id, author_session
-			) mc ON mc.thread_id = tp.thread_id AND mc.author_session = tp.session_id
-			WHERE tp.session_id = ANY($1::bigint[])
-			  AND tp.thread_id = ANY($2::bigint[])
-		`, sessionIDList, threadIDList)
-		if err != nil {
-			return ports.UINetworkGraph{}, fmt.Errorf("query network links: %w", err)
-		}
-		defer linkRows.Close()
-
-		for linkRows.Next() {
-			var sid, tid int64
-			var weight int
-			if err := linkRows.Scan(&sid, &tid, &weight); err != nil {
-				return ports.UINetworkGraph{}, fmt.Errorf("scan network link: %w", err)
-			}
-			graph.Links = append(graph.Links, ports.UINetworkLink{
-				SourceType: "session",
-				SourceID:   sid,
-				TargetType: "thread",
-				TargetID:   tid,
-				Kind:       "participates",
-				Weight:     weight,
-			})
-		}
-		if err := linkRows.Err(); err != nil {
-			return ports.UINetworkGraph{}, fmt.Errorf("iterate network links: %w", err)
-		}
-	}
-
-	return graph, nil
-}
-
-func (r *UIRepo) ListActivity(ctx context.Context, userID int64, platformAdmin bool, filter ports.UIActivityFilter) ([]ports.UIActivityEntry, error) {
-	limit := filter.Limit
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-
-	var (
-		clauses []string
-		args    []any
-	)
-	if !platformAdmin {
-		args = append(args, userID)
-		p := len(args)
-		clauses = append(clauses, fmt.Sprintf("(actor_user_id = $%d OR on_behalf_of_user_id = $%d)", p, p))
-	}
-	if act := strings.TrimSpace(filter.Action); act != "" {
-		args = append(args, act)
-		clauses = append(clauses, fmt.Sprintf("action = $%d", len(args)))
-	}
-	if objType := strings.TrimSpace(filter.ObjectType); objType != "" {
-		args = append(args, objType)
-		clauses = append(clauses, fmt.Sprintf("object_type = $%d", len(args)))
-	}
-	if filter.Since != nil {
-		args = append(args, filter.Since.UTC())
-		clauses = append(clauses, fmt.Sprintf("at >= $%d", len(args)))
-	}
-
-	whereSQL := ""
-	if len(clauses) > 0 {
-		whereSQL = "WHERE " + strings.Join(clauses, " AND ")
-	}
-	args = append(args, limit)
-	query := fmt.Sprintf(`
-		SELECT id, at, actor_kind, actor_user_id, actor_agent_id, actor_session_id,
-		       action, object_type, object_id, details
-		FROM audit_log
-		%s
-		ORDER BY at DESC, id DESC
-		LIMIT $%d
-	`, whereSQL, len(args))
-
-	rows, err := r.q(ctx).Query(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("list activity: %w", err)
-	}
-	defer rows.Close()
-
-	entries := make([]ports.UIActivityEntry, 0)
-	for rows.Next() {
-		var (
-			e       ports.UIActivityEntry
-			objType *string
-		)
-		if err := rows.Scan(
-			&e.ID, &e.At, &e.ActorKind, &e.ActorUserID, &e.ActorAgentID, &e.ActorSessionID,
-			&e.Action, &objType, &e.ObjectID, &e.Details,
-		); err != nil {
-			return nil, fmt.Errorf("scan activity entry: %w", err)
-		}
-		e.ObjectType = derefText(objType)
-		entries = append(entries, e)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate activity entries: %w", err)
-	}
-	return entries, nil
+	return drifts, nil
 }
