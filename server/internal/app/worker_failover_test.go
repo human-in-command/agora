@@ -196,6 +196,15 @@ func (r *failoverStubWorkerRepo) FindSpawnActionForSession(context.Context, int6
 
 // failoverScenario is a session on an exhausted Claude subscription, at rest, with
 // a message waiting, while Gemini has room: it must be switched.
+// pauseSource makes the session's account a free one paused for reason, with no
+// measured window of its own.
+func pauseSource(repo *failoverStubWorkerRepo, now time.Time, reason string) {
+	acc := &repo.accounts[1][0]
+	acc.BillingTier = domain.BillingTierFree
+	acc.Capabilities = domain.WriteAccountBackoff(nil, &domain.AccountBackoff{N: 1, Until: now.Add(30 * time.Minute), Reason: reason})
+	repo.quotas[1] = repo.quotas[1][1:]
+}
+
 func failoverScenario(now time.Time) (*failoverStubWorkerRepo, *failoverStubEphemeral) {
 	waiting := now.Add(-time.Minute)
 	originTID := int64(42)
@@ -261,6 +270,8 @@ func TestCreditFailoverRule(t *testing.T) {
 		wantAlerts int
 	}{
 		{"all conditions hold", func(scenario) {}, "gemini", 0},
+		{"free account paused for quota", func(sc scenario) { pauseSource(sc.repo, now, "usage limit reached") }, "gemini", 0},
+		{"free account paused for a gone model", func(sc scenario) { pauseSource(sc.repo, now, "model does not exist (HTTP 404)") }, "", 0},
 		{"switch off: told, not switched", func(sc scenario) { sc.repo.autoSwitch[1] = false }, "", 2},
 		{"nearly exhausted", func(sc scenario) { setUtil(sc, 0, 99) }, "", 0},
 		{"old measure", func(sc scenario) { sc.repo.quotas[1][0].MeasuredAt = old }, "", 0},

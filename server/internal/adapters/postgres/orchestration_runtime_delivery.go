@@ -135,6 +135,14 @@ func (r *OrchestrationRepo) applyCreditPaused(ctx context.Context, metas []deliv
 	if err != nil {
 		return err
 	}
+	// A paused account holds deliveries as an exhausted one does.
+	for _, ownerID := range ownerIDs {
+		accounts, err := r.ListToolAccountsByOwner(ctx, ownerID)
+		if err != nil {
+			return err
+		}
+		addPausedAccounts(exhaustedByOwnerProv, ownerID, accounts, now)
+	}
 	if len(exhaustedByOwnerProv) == 0 {
 		return nil
 	}

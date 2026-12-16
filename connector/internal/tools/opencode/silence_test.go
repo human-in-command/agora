@@ -68,3 +68,17 @@ func TestSilentStopSetsTheSubscriptionAside(t *testing.T) {
 		t.Fatal("the subscription must be set aside")
 	}
 }
+
+func TestOnlyAnExhaustedPlanIsReported(t *testing.T) {
+	for message, want := range map[string]bool{
+		"Provider returned error": false,
+		"Your organization reached its limit of concurrent requests. It scales with your balance": false,
+		"Free usage limit reached. Subscribe to keep going":                                       true,
+		"Rate limit exceeded: free-models-per-day-high-balance":                                   true,
+	} {
+		r := Result{ErrMessage: message, ErrStatus: 429}
+		if _, _, report := r.QuotaWindow(time.Now()); report != want {
+			t.Fatalf("%q: report = %v", message, report)
+		}
+	}
+}

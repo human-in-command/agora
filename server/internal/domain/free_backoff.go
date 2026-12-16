@@ -149,11 +149,12 @@ func AdvanceAccountBackoff(prev *AccountBackoff, reason string, now time.Time, m
 }
 
 // IsFreeFailureTriggeringBackoff reports whether a spawn or turn failure message
-// on a free-tier provider reflects quota exhaustion, rate limiting, or upstream
+// on a free-tier provider reflects quota exhaustion or upstream
 // unavailability (a withdrawn model included) that warrants placing the account
 // in a retry_at cooldown. A
 // gateway refusing for too many concurrent requests (Requesty at a zero
-// balance) is such a wait, not a failure.
+// balance) is such a wait, not a failure. A bare 429 or "rate limit" is one
+// busy model and sets nothing aside: the account's other models still answer.
 func IsFreeFailureTriggeringBackoff(errText string) bool {
 	s := strings.ToLower(strings.TrimSpace(errText))
 	if s == "" {
@@ -163,15 +164,13 @@ func IsFreeFailureTriggeringBackoff(errText string) bool {
 		return true
 	}
 	for _, needle := range []string{
-		"429",
 		"503",
 		"502",
-		"rate limit",
-		"rate_limit",
-		"ratelimit",
-		"too many requests",
-		"trop de requ",
 		"quota",
+		"per-day",
+		"per day",
+		"spending limit",
+		"key limit",
 		"usage limit",
 		"credit",
 		"insufficient",
@@ -197,4 +196,52 @@ func SanitizeBackoffReason(raw string) string {
 		return string(r[:maxBackoffReasonRunes])
 	}
 	return s
+}
+
+// BackoffQuotaWindows shows the pause of a free-tier account as a full quota
+// window that resets when the pause ends, so that everything reading quotas (the
+// credit switch, held deliveries, the wake on reset) treats the account as
+// exhausted until then. Only a pause for quota does: a gone model or an
+// unavailable upstream says nothing of the account's other models. A pause just over is still listed: its past reset is
+// what wakes the sessions it held.
+func BackoffQuotaWindows(accounts []ToolAccount, now time.Time) []QuotaWindow {
+	var out []QuotaWindow
+	for _, acc := range accounts {
+		if EffectiveAccountBillingTier(acc) != BillingTierFree {
+			continue
+		}
+		st := ReadAccountBackoff(acc.Capabilities)
+		if st == nil || !isQuotaPause(st.Reason) || now.Sub(st.Until) >= AccountBackoffResetWindow {
+			continue
+		}
+		full, until := 100.0, st.Until
+		// The measure of a finished pause predates its end: a measure after a
+		// reset would mean the reset is already known, and nothing would wake.
+		measured := now
+		if !now.Before(until) {
+			measured = until.Add(-time.Second)
+		}
+		out = append(out, QuotaWindow{
+			ToolAccountID: acc.ID, WindowName: "5h", Utilization: &full, ResetsAt: &until, MeasuredAt: measured,
+		})
+	}
+	return out
+}
+
+// isQuotaPause reports whether a pause comes from an exhausted plan. A limit
+// on concurrent requests is a short wait, whatever else its message says.
+func isQuotaPause(reason string) bool {
+	s := strings.ToLower(reason)
+	if strings.Contains(s, "concurren") {
+		return false
+	}
+	for _, needle := range []string{
+		"quota", "usage limit", "key limit", "spending limit", "credit", "insufficient",
+		"month", "per-day", "per day", "daily", "budget", "billing", "balance",
+	} {
+		if strings.Contains(s, needle) {
+			return true
+		}
+	}
+	return false
 }
