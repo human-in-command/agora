@@ -53,7 +53,7 @@ func (t *turnTroubles) due(id string, r contract.TurnResult, now time.Time) bool
 	if x.reported || now.Sub(x.triedAt) < turnReportRetry {
 		return false
 	}
-	if !r.First && !r.GaveUp && x.failures < wakeFailures && !contract.SignInNeeded(r.Cause) {
+	if !r.First && !r.GaveUp && x.failures < wakeFailures && !contract.SignInNeeded(r.Cause) && !contract.ModelGone(r.Cause) {
 		return false
 	}
 	x.reported, x.triedAt = true, now

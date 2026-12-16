@@ -3,6 +3,8 @@ package opencode
 import (
 	"testing"
 	"time"
+
+	"agora/connector/internal/turnwatch"
 )
 
 func TestTurnSilent(t *testing.T) {
@@ -12,7 +14,53 @@ func TestTurnSilent(t *testing.T) {
 	if turnSilent(0, turnSilenceMax-time.Second) || turnSilent(1, 5*time.Hour) {
 		t.Fatal("a young turn, or one that wrote, is never cut")
 	}
-	r := ParseOutput(silentTurnEvent)
+}
+
+// Lines measured on OpenCode 1.19.6 (`--print-logs --log-level ERROR`), shortened.
+func logLine(small, message string) string {
+	return `timestamp=2026-01-01T00:00:00.000Z level=ERROR run=1 message="stream error" providerID=p modelID=m small=` +
+		small + ` agent=build error.error="` + message + `"`
+}
+
+func TestRefusalLine(t *testing.T) {
+	for _, tc := range []struct {
+		line    string
+		verdict turnwatch.Verdict
+		status  int // of a stop
+	}{
+		{logLine("false", "AI_APICallError: Free usage limit reached. Subscribe to keep going"), turnwatch.Stop, 429},
+		{logLine("false", "AI_APICallError: Key limit exceeded (total limit)."), turnwatch.Stop, 429},
+		{logLine("false", "AI_APICallError: Not Found"), turnwatch.Stop, 404},
+		{logLine("false", "AI_APICallError: Too Many Requests"), turnwatch.Refused, 0},
+		{logLine("false", "AI_APICallError: Rate limit reached, retry in 20s"), turnwatch.Refused, 0},
+		{logLine("false", "AI_APICallError: m is temporarily rate-limited upstream. Please retry shortly"), turnwatch.Ignore, 0},
+		{logLine("false", "AI_APICallError: Upstream request failed: Model is unavailable."), turnwatch.Ignore, 0},
+		{logLine("true", "AI_APICallError: Free usage limit reached."), turnwatch.Ignore, 0},
+		{`level=ERROR message="tool failed" error.error="rate limit"`, turnwatch.Ignore, 0},
+	} {
+		reason, verdict := refusalLine(tc.line)
+		if verdict != tc.verdict {
+			t.Fatalf("%s: verdict = %v", tc.line, verdict)
+		}
+		if verdict != turnwatch.Stop {
+			continue
+		}
+		r := ParseOutput(stopEvent(reason))
+		if r.ErrStatus != tc.status || r.Err() == nil || retryAfterFailure(r, 1) != stoppedTurnRetry {
+			t.Fatalf("%s: %+v", tc.line, r)
+		}
+	}
+}
+
+func TestLogLinesStayOutOfTheFailureText(t *testing.T) {
+	errs := logLine("false", "boom") + "\nError: the cause\n" + logLine("false", "boom")
+	if got := endErrors(errs); got != "Error: the cause" {
+		t.Fatalf("endErrors = %q", got)
+	}
+}
+
+func TestSilentStopSetsTheSubscriptionAside(t *testing.T) {
+	r := ParseOutput(stopEvent(silentTurnMessage))
 	if !r.RateLimited() || r.Err() == nil {
 		t.Fatalf("the stop must read as an exhausted subscription: %+v", r)
 	}

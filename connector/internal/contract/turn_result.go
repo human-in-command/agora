@@ -57,6 +57,12 @@ func (t *TurnReporter) TurnSucceeded(key string) {
 	}
 }
 
+// ModelGone (pure): does this error say that the model no longer exists?
+// Another attempt cannot help, so Odea hears of it at once.
+func ModelGone(cause string) bool {
+	return strings.Contains(strings.ToLower(cause), "model does not exist")
+}
+
 // signInRe: the words of a tool whose sign-in is missing or expired.
 var signInRe = regexp.MustCompile(`(?i)authentication required|authentication_error|not (?:logged|signed) in|` +
 	`(?:logged|signed) out|not authenticated|unauthenticated|unauthori[sz]ed|\bhttp 401\b|please (?:log|sign) ?in|` +
