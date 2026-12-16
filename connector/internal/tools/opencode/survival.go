@@ -175,6 +175,7 @@ func (a *Agent) resumeOne(c *conversation) {
 		}
 		a.mu.Unlock()
 		a.journal("spawn %s: turn readopted (pid %d)", name, ev.PID)
+		go a.watchSilence(c, ev)
 		a.inBackground(func() { a.followToEnd(c) })
 		a.inBackground(func() { a.reapIfChild(c, ev.PID) })
 		return
@@ -211,14 +212,6 @@ func (a *Agent) followToEnd(c *conversation) {
 		}
 		a.waitTail()
 	}
-}
-
-func (a *Agent) waitTail() {
-	d := a.followStep
-	if d <= 0 {
-		d = time.Second
-	}
-	time.Sleep(d)
 }
 
 // outputStillness: the age beyond which the output of a turn is considered
@@ -513,6 +506,7 @@ func (a *Agent) memorize(c *conversation, t currentTurn, detached, first bool, m
 	c.TurnSince = nowISO()
 	a.mu.Unlock()
 	a.persist()
+	go a.watchSilence(c, ev)
 }
 
 // eraseTurn: turn t is over. We remove its persistence and its files, without

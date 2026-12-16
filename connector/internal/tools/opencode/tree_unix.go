@@ -117,3 +117,12 @@ func leaderExited(pid int) bool {
 	}
 	return leaderState(string(b)) == "Z"
 }
+
+// stopPID kills the group of a readopted turn, of which only the pid is known.
+// No SIGTERM: a turn that wrote nothing has nothing to save, and its output may
+// have been opened without O_APPEND.
+func stopPID(pid int) {
+	if syscall.Kill(-pid, syscall.SIGKILL) != nil {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+}
