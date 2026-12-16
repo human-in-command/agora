@@ -1,3 +1,4 @@
+// @ts-check
 // Network view, G5 layout: pure logic, neither DOM nor three: tested alone
 // (tests/front/reseau-g5-197.test.mjs).
 //
@@ -62,9 +63,8 @@ export const NO_REPOSITORY = '(sans dépôt)';
 
 /**
  * The floor of a thread. `humain`: the human takes part; `depots`: the number of
- * repositories of its sessions. Top (`'humain'`) as soon as the human is there; otherwise
- * middle (`'entre'`) for a thread across repositories, bottom (`'depot'`) for a thread of
- * one repository (or without session). The more participants a thread has, the higher.
+ * repositories of its sessions. Top (`'humain'`) as soon as the human is there; middle
+ * (`'entre'`) across repositories, bottom (`'depot'`) otherwise; the more participants, the higher.
  */
 export function threadFloor(human, repos) {
   if (human) return 'humain';
@@ -72,8 +72,7 @@ export function threadFloor(human, repos) {
 }
 
 /**
- * The heights of the three thread floors: bottom a single repository, middle across
- * repositories, top the human.
+ * The heights of the three thread floors: bottom one repository, middle across, top human.
  */
 export function floorHeights(r = G5) {
   const e = r.ecartEtages ?? G5.ecartEtages;
@@ -81,8 +80,7 @@ export function floorHeights(r = G5) {
 }
 
 /**
- * The height of a column (the shaft top) for a context in %. Without a measure: a low
- * column, at 3%.
+ * The height of a column (the shaft top) for a context in %. Without a measure: low, 3%.
  */
 export function columnHeight(pct, r = G5) {
   const p = pct == null || !Number.isFinite(pct) ? 3 : Math.max(0, Math.min(100, pct));
@@ -96,8 +94,7 @@ export function columnHead(pct, r = G5) {
 }
 
 /**
- * The footprint radius of a session on its island (as in the mockup: the larger the context,
- * the more air it needs).
+ * The footprint radius of a session on its island (the larger the context, the more air).
  */
 function footprint(pct) {
   const p = pct == null || !Number.isFinite(pct) ? 4 : Math.min(100, Math.max(0, pct));
@@ -105,15 +102,15 @@ function footprint(pct) {
 }
 
 /**
- * The approximate width of a plate name, in scene units (mono at 0.6 em, margins included).
+ * The approximate width of a plate name, in scene units (mono 0.6 em, margins included).
  */
 export function plateWidth(name, r = G5) {
   return (String(name).length * 0.6 + 0.64) * r.plaque + (r.plaque * 0.9);
 }
 
 /**
- * The order of islands: step by step, the next one is the one sharing most threads with the
- * previous (on a tie, the most populated, then the name). Start from the most populated.
+ * The order of islands: step by step, the next one shares most threads with the previous
+ * (tie: the most populated, then the name); start from the most populated.
  */
 export function islandOrder(islands, sharing) {
   const p = (a, b) => sharing.get(a + '|' + b) || 0;
@@ -132,9 +129,8 @@ function cmp(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
 
 /**
  * The air between two columns of an island of `n` sessions: `airSession` up to
- * `airPetiteIle` sessions, then `airParSession` more per session. A loaded repository's
- * island grows more, its sessions and threads spread out; the crown, following island radii,
- * pushes neighbors apart accordingly.
+ * `airPetiteIle` sessions, then `airParSession` more per session. A loaded repository's island
+ * grows more; the crown, following island radii, pushes neighbors apart.
  */
 export function islandAir(n, r = G5) {
   return r.airSession + r.airParSession * Math.max(0, n - r.airPetiteIle);
@@ -142,7 +138,7 @@ export function islandAir(n, r = G5) {
 
 /**
  * Session places on an island: sunflower candidates from the center, the radius grows until
- * all fit with the name; sessions take places in their order, front to back. Sets `lx`, `lz`
+ * all fit with the name; in order, front to back. Sets `lx`, `lz`
  * on each session and `R` on the island (`arrangeIsland` then reassigns these places, without
  * changing any).
  */
@@ -394,6 +390,7 @@ function ownThreads(threads) {
  * `fils`: those with at least one session on the island; `ancres(f)`: the ranks of its ends
  * outside the island (empty for a proper thread without the human).
  */
+/** @param {object} island @param {Array.<object>} threads @param {(f: object) => number[]} [anchors] */
 function arrangeIsland(island, threads, anchors = () => []) {
   const m = island.m, n = m.length;
   if (n < 2 || !threads.length) return;
@@ -1147,6 +1144,7 @@ export function layoutB2Perimeter(myCircleR, sharing, extSessions = [], targets 
     // while strictly enforcing non-overlapping angular separation.
     const minOrbit = Math.min(baseOrbitR, rIn + satR + 26);
     const singleSatSpan = 2 * Math.asin(Math.min(0.85, (satR + 10) / minOrbit));
+    /** @type {Array.<{id: string, kind: string, team?: *, peer?: *, span: number, target: *}>} */
     const slots = [];
     for (const t of teams) {
       const n = (t.peers || []).length;
@@ -1479,6 +1477,7 @@ export function makeRoomForBite(bite, others, gap = 24, passes = 10) {
  *  scene closes up), and an emptied island is listed with `n: 0` and its `fade`.
  */
 export function layoutG5(entry, settings = G5) {
+  /** @type {typeof G5 & {memoire?: *, now?: number|null, tighten?: boolean, glideMs?: number|null}} */
   const r = { ...G5, ...settings };
   const b2Active = Boolean(entry && entry.sharing);
   const mem = r.memoire && r.memoire.iles && r.memoire.sessions ? r.memoire : null;

@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, for-you-pure.js:
  * "For You" says who is speaking (the session name in plain words, then its address
@@ -6,7 +7,6 @@
  * enrollment request.
  *
  * A session without a role is named "repository · code" (`displayName`, sessions-pure.js).
- *
  * A thread excerpt reads as plain text: without Markdown marks (**, `, #, links) nor the
  * agents' line of a carrier message (`readableExcerpt`).
  *
