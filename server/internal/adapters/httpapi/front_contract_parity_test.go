@@ -104,11 +104,11 @@ func TestFrontContractDeckInboxIncludesDeckStateAndRound(t *testing.T) {
 		activityAt: now,
 	}
 	got := item.toJSON()
-	if got["deck_state"] != "draft" {
-		t.Fatalf("deck_state=%v, want draft", got["deck_state"])
+	if got.DeckState != "draft" {
+		t.Fatalf("deck_state=%v, want draft", got.DeckState)
 	}
-	if got["round"] != 2 {
-		t.Fatalf("round=%v, want 2", got["round"])
+	if got.Round != 2 {
+		t.Fatalf("round=%v, want 2", got.Round)
 	}
 }
 

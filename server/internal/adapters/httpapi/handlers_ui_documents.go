@@ -325,6 +325,14 @@ func (rt *Router) filterDeckItemsByContext(
 	return kept, contexts
 }
 
+type deckInboxPageJSON struct {
+	Items      []deckInboxItemJSON `json:"items"`
+	Total      int                 `json:"total"`
+	HasMore    bool                `json:"has_more"`
+	NextCursor any                 `json:"next_cursor"`
+	Counts     deckViewCountsJSON  `json:"counts"`
+}
+
 func (rt *Router) renderDeckInboxPage(
 	ctx context.Context,
 	userID int64,
@@ -332,7 +340,7 @@ func (rt *Router) renderDeckInboxPage(
 	contexts map[int64]threadContext,
 	params uiListDocumentsQuery,
 	now time.Time,
-) (map[string]any, error) {
+) (deckInboxPageJSON, error) {
 	counts := countDeckViews(allItems)
 	filtered := make([]deckInboxItem, 0, len(allItems))
 	for _, it := range allItems {
@@ -358,7 +366,7 @@ func (rt *Router) renderDeckInboxPage(
 	}
 	previewsByDeck, err := rt.loadDeckPreviewsBulk(ctx, pageDeckIDs)
 	if err != nil {
-		return nil, err
+		return deckInboxPageJSON{}, err
 	}
 
 	if contexts == nil {
@@ -373,25 +381,28 @@ func (rt *Router) renderDeckInboxPage(
 		contexts = rt.loadThreadContexts(ctx, userID, pageThreadIDs)
 	}
 
-	outItems := make([]map[string]any, 0, len(pageSlice))
+	outItems := make([]deckInboxItemJSON, 0, len(pageSlice))
 	for _, it := range pageSlice {
 		m := it.toJSON()
-		applyDeckPreview(m, previewsByDeck[it.row.ID])
+		applyDeckPreviewToItemJSON(&m, previewsByDeck[it.row.ID])
 		projects := contexts[it.row.ThreadID].projects
 		if projects == nil {
 			projects = []string{}
 		}
-		setItemSpaces(m, contexts[it.row.ThreadID].spaces)
-		m["context_projects"] = projects
+		spaces := nonNilStrings(contexts[it.row.ThreadID].spaces.Keys)
+		m.Spaces = &spaces
+		allSpaces := contexts[it.row.ThreadID].spaces.AllSpaces
+		m.AllSpaces = &allSpaces
+		m.ContextProjects = &projects
 		outItems = append(outItems, m)
 	}
 
-	return map[string]any{
-		"items":       outItems,
-		"total":       total,
-		"has_more":    hasMore,
-		"next_cursor": nextCursor,
-		"counts":      counts.toJSON(),
+	return deckInboxPageJSON{
+		Items:      outItems,
+		Total:      total,
+		HasMore:    hasMore,
+		NextCursor: nextCursor,
+		Counts:     counts.toJSON(),
 	}, nil
 }
 
@@ -407,12 +418,12 @@ func (rt *Router) handleUIListDocumentsParity(w http.ResponseWriter, r *http.Req
 		return
 	}
 	if rt.deps.Content == nil {
-		WriteJSON(w, http.StatusOK, map[string]any{
-			"items":       []map[string]any{},
-			"total":       0,
-			"has_more":    false,
-			"next_cursor": nil,
-			"counts":      (deckViewCounts{}).toJSON(),
+		WriteJSON(w, http.StatusOK, deckInboxPageJSON{
+			Items:      []deckInboxItemJSON{},
+			Total:      0,
+			HasMore:    false,
+			NextCursor: nil,
+			Counts:     (deckViewCounts{}).toJSON(),
 		})
 		return
 	}
@@ -460,11 +471,11 @@ func selectForYouDeckItems(items []deckInboxItem) ([]deckInboxItem, []deckInboxI
 	return docItems, deckItems
 }
 
-func marshalForYouDeckItems(items []deckInboxItem, previews map[int64]deckPreview) []map[string]any {
-	out := make([]map[string]any, 0, len(items))
+func marshalForYouDeckItems(items []deckInboxItem, previews map[int64]deckPreview) []deckInboxItemJSON {
+	out := make([]deckInboxItemJSON, 0, len(items))
 	for _, it := range items {
 		m := it.toJSON()
-		applyDeckPreview(m, previews[it.row.ID])
+		applyDeckPreviewToItemJSON(&m, previews[it.row.ID])
 		out = append(out, m)
 	}
 	return out
@@ -473,13 +484,13 @@ func marshalForYouDeckItems(items []deckInboxItem, previews map[int64]deckPrevie
 // loadForYouDocumentsAndDecks routes the For You documents and decks through the
 // deck inbox so read markers, filing, re-entry on ready and draft exclusion
 // behave exactly like the documents inbox.
-func (rt *Router) loadForYouDocumentsAndDecks(ctx context.Context, userID int64, now time.Time) ([]map[string]any, []map[string]any) {
+func (rt *Router) loadForYouDocumentsAndDecks(ctx context.Context, userID int64, now time.Time) ([]deckInboxItemJSON, []deckInboxItemJSON) {
 	if rt.deps.Content == nil {
-		return make([]map[string]any, 0), make([]map[string]any, 0)
+		return make([]deckInboxItemJSON, 0), make([]deckInboxItemJSON, 0)
 	}
 	items, err := rt.loadDeckInboxItems(ctx, userID, now, nil, nil)
 	if err != nil || len(items) == 0 {
-		return make([]map[string]any, 0), make([]map[string]any, 0)
+		return make([]deckInboxItemJSON, 0), make([]deckInboxItemJSON, 0)
 	}
 	sortDeckInboxItems(items)
 	docItems, deckItems := selectForYouDeckItems(items)

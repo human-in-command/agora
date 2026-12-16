@@ -12,6 +12,73 @@ import (
 	"agora/shared/apiv3"
 )
 
+type threadPinJSON struct {
+	ThreadID int64             `json:"thread_id"`
+	Pinned   bool              `json:"pinned"`
+	Already  bool              `json:"already"`
+	Mark     threadPinMarkJSON `json:"mark"`
+}
+
+type threadPinSetJSON struct {
+	ThreadID int64             `json:"thread_id"`
+	Pinned   bool              `json:"pinned"`
+	Mark     threadPinMarkJSON `json:"mark"`
+}
+
+type threadPinMarkJSON struct {
+	Kind  string `json:"kind"`
+	Note  any    `json:"note"`
+	Since string `json:"since"`
+}
+
+type threadUnpinnedJSON struct {
+	ThreadID int64 `json:"thread_id"`
+	Pinned   bool  `json:"pinned"`
+}
+
+type wakeupPreviewJSON struct {
+	Summary string `json:"summary"`
+	First   string `json:"first"`
+	End     string `json:"end"`
+	Count   int    `json:"count"`
+}
+
+type threadAccessJSON struct {
+	ID      int64  `json:"id"`
+	Access  string `json:"access"`
+	Changed bool   `json:"changed"`
+}
+
+type openThreadToTeamJSON struct {
+	ID             int64  `json:"id"`
+	TeamVisibility string `json:"team_visibility"`
+	OK             bool   `json:"ok"`
+}
+
+type networkColorJSON struct {
+	Repo  string  `json:"repo"`
+	Slot  *int    `json:"slot"`
+	Color *string `json:"color"`
+}
+
+type joinRequestDismissedJSON struct {
+	OK        bool  `json:"ok"`
+	RequestID int64 `json:"request_id"`
+	Dismissed bool  `json:"dismissed"`
+}
+
+type joinRequestRejectedJSON struct {
+	OK        bool  `json:"ok"`
+	RequestID int64 `json:"request_id"`
+	Rejected  bool  `json:"rejected"`
+}
+
+type breadcrumbCreatedEventJSON struct {
+	BreadcrumbID int64 `json:"breadcrumb_id"`
+	ThreadID     int64 `json:"thread_id"`
+	SessionID    int64 `json:"session_id"`
+}
+
 func (rt *Router) handleUIPinThread(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -35,14 +102,14 @@ func (rt *Router) handleUIPinThread(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"thread_id": res.ThreadID,
-		"pinned":    res.Pinned,
-		"already":   res.Already,
-		"mark": map[string]any{
-			"kind":  res.Kind,
-			"note":  nil,
-			"since": res.Since.Format(time.RFC3339Nano),
+	WriteJSON(w, http.StatusOK, threadPinJSON{
+		ThreadID: res.ThreadID,
+		Pinned:   res.Pinned,
+		Already:  res.Already,
+		Mark: threadPinMarkJSON{
+			Kind:  res.Kind,
+			Note:  nil,
+			Since: res.Since.Format(time.RFC3339Nano),
 		},
 	})
 }
@@ -78,13 +145,13 @@ func (rt *Router) handleUISetThreadPin(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"thread_id": res.ThreadID,
-		"pinned":    res.Pinned,
-		"mark": map[string]any{
-			"kind":  res.Kind,
-			"note":  res.Note,
-			"since": res.Since.Format(time.RFC3339Nano),
+	WriteJSON(w, http.StatusOK, threadPinSetJSON{
+		ThreadID: res.ThreadID,
+		Pinned:   res.Pinned,
+		Mark: threadPinMarkJSON{
+			Kind:  res.Kind,
+			Note:  res.Note,
+			Since: res.Since.Format(time.RFC3339Nano),
 		},
 	})
 }
@@ -111,9 +178,9 @@ func (rt *Router) handleUIUnpinThread(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"thread_id": threadID,
-		"pinned":    false,
+	WriteJSON(w, http.StatusOK, threadUnpinnedJSON{
+		ThreadID: threadID,
+		Pinned:   false,
 	})
 }
 
@@ -196,11 +263,11 @@ func (rt *Router) handleUIWakeupPreview(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	summary := fmt.Sprintf("Scheduled at %s (%d time(s))", sched.FirstFireAt.Format("2006-01-02 15:04 UTC"), sched.Count)
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"summary": summary,
-		"first":   sched.FirstFireAt.Format(time.RFC3339Nano),
-		"end":     sched.EndsAt.Format(time.RFC3339Nano),
-		"count":   sched.Count,
+	WriteJSON(w, http.StatusOK, wakeupPreviewJSON{
+		Summary: summary,
+		First:   sched.FirstFireAt.Format(time.RFC3339Nano),
+		End:     sched.EndsAt.Format(time.RFC3339Nano),
+		Count:   sched.Count,
 	})
 }
 
@@ -288,10 +355,10 @@ func (rt *Router) handleUISetThreadAccess(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":      res.ID,
-		"access":  res.Access,
-		"changed": res.Changed,
+	WriteJSON(w, http.StatusOK, threadAccessJSON{
+		ID:      res.ID,
+		Access:  res.Access,
+		Changed: res.Changed,
 	})
 }
 
@@ -342,10 +409,10 @@ func (rt *Router) openThreadToTeam(w http.ResponseWriter, r *http.Request, actor
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":              threadID,
-		"team_visibility": "team",
-		"ok":              true,
+	WriteJSON(w, http.StatusOK, openThreadToTeamJSON{
+		ID:             threadID,
+		TeamVisibility: "team",
+		OK:             true,
 	})
 }
 
@@ -372,10 +439,10 @@ func (rt *Router) handleUISetNetworkColor(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"repo":  res.Repo,
-		"slot":  res.Slot,
-		"color": res.Color,
+	WriteJSON(w, http.StatusOK, networkColorJSON{
+		Repo:  res.Repo,
+		Slot:  res.Slot,
+		Color: res.Color,
 	})
 }
 
@@ -397,7 +464,7 @@ func (rt *Router) handleUIDismissJoinRequest(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "request_id": reqID, "dismissed": true})
+	WriteJSON(w, http.StatusOK, joinRequestDismissedJSON{OK: true, RequestID: reqID, Dismissed: true})
 }
 
 func (rt *Router) handleUIRejectJoinRequest(w http.ResponseWriter, r *http.Request) {
@@ -426,10 +493,10 @@ func (rt *Router) handleUIRejectJoinRequest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if rt.deps.EventBus != nil && res.MachineID > 0 {
-		raw, mErr := json.Marshal(map[string]any{
-			"breadcrumb_id": res.BreadcrumbID,
-			"thread_id":     res.ThreadID,
-			"session_id":    res.SessionID,
+		raw, mErr := json.Marshal(breadcrumbCreatedEventJSON{
+			BreadcrumbID: res.BreadcrumbID,
+			ThreadID:     res.ThreadID,
+			SessionID:    res.SessionID,
 		})
 		if mErr == nil {
 			_ = rt.deps.EventBus.Publish(r.Context(), fmt.Sprintf("machine_%d", res.MachineID), ports.Event{
@@ -440,5 +507,5 @@ func (rt *Router) handleUIRejectJoinRequest(w http.ResponseWriter, r *http.Reque
 			})
 		}
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "request_id": reqID, "rejected": true})
+	WriteJSON(w, http.StatusOK, joinRequestRejectedJSON{OK: true, RequestID: reqID, Rejected: true})
 }

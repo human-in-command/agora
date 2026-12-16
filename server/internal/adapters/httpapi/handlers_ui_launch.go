@@ -13,8 +13,44 @@ import (
 	"agora/server/internal/ports"
 )
 
-func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[string]any, error) {
-	offers := make([]map[string]any, 0)
+type launchOfferJSON struct {
+	InstallationID    int64            `json:"installation_id"`
+	Machine           string           `json:"machine"`
+	Tool              string           `json:"tool"`
+	Version           string           `json:"version"`
+	Capabilities      any              `json:"capabilities"`
+	Models            []any            `json:"models"`
+	Repositories      []launchRepoJSON `json:"repositories"`
+	RepositoryDetails []launchRepoJSON `json:"repository_details"`
+	Provider          string           `json:"provider,omitempty"`
+	AccountLabel      string           `json:"account_label,omitempty"`
+	Accounts          any              `json:"accounts,omitempty"`
+}
+
+type launchRepoJSON struct {
+	Name      string   `json:"name"`
+	Path      string   `json:"path"`
+	Spaces    []string `json:"spaces"`
+	AllSpaces bool     `json:"all_spaces"`
+}
+
+type launchOffersResponseJSON struct {
+	Active      bool              `json:"active"`
+	Offers      []launchOfferJSON `json:"offers"`
+	Unavailable []any             `json:"unavailable"`
+}
+
+type launchActionJSON struct {
+	ID          int64  `json:"id"`
+	ActionID    int64  `json:"action_id"`
+	Type        string `json:"type"`
+	State       string `json:"state"`
+	ThreadID    int64  `json:"thread_id"`
+	RequestedAt string `json:"requested_at"`
+}
+
+func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]launchOfferJSON, error) {
+	offers := make([]launchOfferJSON, 0)
 	if rt.deps.DB == nil || rt.deps.UI == nil {
 		return offers, nil
 	}
@@ -32,7 +68,7 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 		if excludedTools[[2]any{inst.MachineID, strings.ToLower(strings.TrimSpace(inst.Tool))}] {
 			continue
 		}
-		var caps map[string]any
+		var caps map[string]json.RawMessage
 		if len(inst.Capabilities) > 0 {
 			_ = json.Unmarshal(inst.Capabilities, &caps)
 		}
@@ -41,24 +77,24 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]map[st
 		repos := extractLaunchOfferRepos(caps, confirmedRepos[inst.MachineID], excludedRepos[inst.MachineID])
 		attachLaunchRepoSpaces(repos, idx, inst.MachineID)
 
-		offer := map[string]any{
-			"installation_id":    inst.ID,
-			"machine":            inst.MachineName,
-			"tool":               inst.Tool,
-			"version":            derefStrPtr(entry.Version),
-			"capabilities":       caps,
-			"models":             models,
-			"repositories":       repos,
-			"repository_details": repos,
+		offer := launchOfferJSON{
+			InstallationID:    inst.ID,
+			Machine:           inst.MachineName,
+			Tool:              inst.Tool,
+			Version:           derefStrPtr(entry.Version),
+			Capabilities:      rawMapToAnyMap(caps),
+			Models:            models,
+			Repositories:      repos,
+			RepositoryDetails: repos,
 		}
 		if entry.AccountProvider != "" {
-			offer["provider"] = entry.AccountProvider
+			offer.Provider = entry.AccountProvider
 		}
 		if entry.AccountLabel != "" {
-			offer["account_label"] = entry.AccountLabel
+			offer.AccountLabel = entry.AccountLabel
 		}
 		if accs := buildLaunchOfferAccounts(inst); len(accs) > 0 {
-			offer["accounts"] = accs
+			offer.Accounts = accs
 		}
 		offers = append(offers, offer)
 	}
@@ -93,18 +129,12 @@ func buildLaunchInventoryFilters(choices []ports.LaunchInventoryChoice) (map[[2]
 	return excludedTools, excludedRepos, confirmedRepos
 }
 
-func attachLaunchRepoSpaces(repos []any, idx *domain.ProjectIndex, machineID int64) {
-	for _, item := range repos {
-		m, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		name, _ := m["name"].(string)
-		path, _ := m["path"].(string)
+func attachLaunchRepoSpaces(repos []launchRepoJSON, idx *domain.ProjectIndex, machineID int64) {
+	for i := range repos {
 		var set domain.SpaceSet
 		if p, ok := idx.Resolve(domain.SessionProjectInput{
-			CWD:       path,
-			AgentRepo: name,
+			CWD:       repos[i].Path,
+			AgentRepo: repos[i].Name,
 			MachineID: machineID,
 		}); ok {
 			set = domain.SpaceSet{
@@ -112,37 +142,40 @@ func attachLaunchRepoSpaces(repos []any, idx *domain.ProjectIndex, machineID int
 				AllSpaces: p.AllSpaces,
 			}
 		}
-		setItemSpaces(m, set)
+		repos[i].Spaces = nonNilStrings(set.Keys)
+		repos[i].AllSpaces = set.AllSpaces
 	}
 }
-
-func extractLaunchOfferModels(caps map[string]any) []any {
+func extractLaunchOfferModels(caps map[string]json.RawMessage) []any {
 	out := make([]any, 0)
 	if caps == nil {
 		return out
 	}
-	raw, ok := caps["models"].([]any)
+	raw, ok := rawMessageList(caps, "models")
 	if !ok {
-		raw, _ = caps["modeles"].([]any)
+		raw, _ = rawMessageList(caps, "modeles")
 	}
 	for _, item := range raw {
-		switch v := item.(type) {
-		case string:
-			if s := strings.TrimSpace(v); s != "" {
-				out = append(out, s)
+		var s string
+		if json.Unmarshal(item, &s) == nil {
+			if t := strings.TrimSpace(s); t != "" {
+				out = append(out, t)
 			}
-		case map[string]any:
-			if id, _ := v["id"].(string); strings.TrimSpace(id) != "" {
-				out = append(out, v)
-			}
+			continue
+		}
+		m := anyToRawMap(item)
+		if m == nil {
+			continue
+		}
+		if stringFromRawMap(m, "id") != "" {
+			out = append(out, rawMapToAnyMap(m))
 		}
 	}
 	return out
 }
-
-func extractLaunchOfferRepos(caps map[string]any, confirmed []string, excluded map[string]bool) []any {
+func extractLaunchOfferRepos(caps map[string]json.RawMessage, confirmed []string, excluded map[string]bool) []launchRepoJSON {
 	seen := make(map[string]bool)
-	out := make([]any, 0)
+	out := make([]launchRepoJSON, 0)
 	addRepo := func(name, path string) {
 		path = strings.TrimSpace(path)
 		name = strings.TrimSpace(name)
@@ -163,25 +196,26 @@ func extractLaunchOfferRepos(caps map[string]any, confirmed []string, excluded m
 		if path == "" {
 			path = name
 		}
-		out = append(out, map[string]any{
-			"name": name,
-			"path": path,
-		})
+		out = append(out, launchRepoJSON{Name: name, Path: path})
 	}
 	if caps != nil {
-		raw, ok := caps["repositories"].([]any)
+		raw, ok := rawMessageList(caps, "repositories")
 		if !ok {
-			raw, _ = caps["depots"].([]any)
+			raw, _ = rawMessageList(caps, "depots")
 		}
 		for _, item := range raw {
-			switch v := item.(type) {
-			case string:
-				addRepo(repoBaseName(v), v)
-			case map[string]any:
-				rPath := stringFromAnyMap(v, "path", "chemin")
-				rName := stringFromAnyMap(v, "name", "nom")
-				addRepo(rName, rPath)
+			var s string
+			if json.Unmarshal(item, &s) == nil {
+				addRepo(repoBaseName(s), s)
+				continue
 			}
+			m := anyToRawMap(item)
+			if m == nil {
+				continue
+			}
+			rPath := stringFromRawMap(m, "path", "chemin")
+			rName := stringFromRawMap(m, "name", "nom")
+			addRepo(rName, rPath)
 		}
 	}
 	for _, p := range confirmed {
@@ -189,7 +223,6 @@ func extractLaunchOfferRepos(caps map[string]any, confirmed []string, excluded m
 	}
 	return out
 }
-
 func (rt *Router) handleUIGetLaunchOffers(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -207,10 +240,10 @@ func (rt *Router) handleUIGetLaunchOffers(w http.ResponseWriter, r *http.Request
 		return
 	}
 	filterLaunchOffersByContext(offers, contextMode, strings.TrimSpace(r.URL.Query().Get("keep_repo")))
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"active":      true,
-		"offers":      offers,
-		"unavailable": []any{},
+	WriteJSON(w, http.StatusOK, launchOffersResponseJSON{
+		Active:      true,
+		Offers:      offers,
+		Unavailable: []any{},
 	})
 }
 
@@ -234,10 +267,10 @@ func (rt *Router) handleUIGetThreadLaunch(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"active":      true,
-		"offers":      offers,
-		"unavailable": []any{},
+	WriteJSON(w, http.StatusOK, launchOffersResponseJSON{
+		Active:      true,
+		Offers:      offers,
+		Unavailable: []any{},
 	})
 }
 
@@ -291,13 +324,13 @@ func (rt *Router) handleUILaunchInThread(w http.ResponseWriter, r *http.Request)
 			WriteError(w, r, rt.deps.Logger, err)
 			return
 		}
-		WriteJSON(w, http.StatusCreated, map[string]any{
-			"id":           res.Action.ID,
-			"action_id":    res.Action.ID,
-			"type":         res.Action.Type,
-			"state":        res.Action.State,
-			"thread_id":    threadID,
-			"requested_at": res.Action.RequestedAt.UTC().Format(time.RFC3339Nano),
+		WriteJSON(w, http.StatusCreated, launchActionJSON{
+			ID:          res.Action.ID,
+			ActionID:    res.Action.ID,
+			Type:        res.Action.Type,
+			State:       res.Action.State,
+			ThreadID:    threadID,
+			RequestedAt: res.Action.RequestedAt.UTC().Format(time.RFC3339Nano),
 		})
 		return
 	}

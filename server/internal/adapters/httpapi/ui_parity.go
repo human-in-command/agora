@@ -906,7 +906,8 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		}
 
 		timer.mark("sections")
-		documentsOut, decksOut = rt.loadForYouDocumentsAndDecks(ctx, actor.UserID, now)
+		documentsTyped, decksTyped := rt.loadForYouDocumentsAndDecks(ctx, actor.UserID, now)
+		documentsOut, decksOut = deckInboxItemsToMaps(documentsTyped), deckInboxItemsToMaps(decksTyped)
 		timer.mark("documents_decks")
 
 		joinRequestsOut = rt.loadForYouJoinRequests(ctx, actor.UserID, now)
