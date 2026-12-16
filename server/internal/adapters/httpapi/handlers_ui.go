@@ -1029,14 +1029,14 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := rt.deps.Clock.Now().UTC()
-	accounts := make([]map[string]any, 0)
+	accounts := make([]uiQuotaAccountItem, 0)
 	if rt.deps.DB == nil {
-		WriteJSON(w, http.StatusOK, map[string]any{
-			"now":           now.Format(time.RFC3339Nano),
-			"accounts":      accounts,
-			"tool_accounts": accounts,
-			"items":         accounts,
-			"scopes":        []any{},
+		WriteJSON(w, http.StatusOK, uiQuotasDegradedResponse{
+			Now:          now.Format(time.RFC3339Nano),
+			Accounts:     accounts,
+			ToolAccounts: accounts,
+			Items:        accounts,
+			Scopes:       []any{},
 		})
 		return
 	}
@@ -1063,7 +1063,7 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 	}
 	defer accRows.Close()
 
-	accMap := make(map[int64]map[string]any)
+	accMap := make(map[int64]*uiQuotaAccountItem)
 	accCaps := make(map[int64]map[string]any)
 	accCapsRaw := make(map[int64][]byte)
 	accProvider := make(map[int64]string)
@@ -1101,26 +1101,26 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 		detectedTier := domain.NormalizeBillingTier(domain.BillingTier(billingTier), typ)
 		effectiveTier := domain.EffectiveBillingTier(detectedTier, domain.BillingTier(billingTierOverride))
 		autoPick := domain.EffectiveAutoPick(autoPickState, effectiveTier)
-		entry := map[string]any{
-			"id":                       id,
-			"provider":                 provider,
-			"provider_label":           provLabel,
-			"label":                    label,
-			"type":                     typ,
-			"billing_tier":             string(effectiveTier),
-			"detected_billing_tier":    string(detectedTier),
-			"billing_tier_override":    nullableString(billingTierOverride),
-			"effective_billing_tier":   string(effectiveTier),
-			"billing_tier_override_at": nullableTime(billingTierOverrideAt),
-			"preferred_tool":           nullableString(pref),
-			"key":                      ky,
-			"plan":                     planVal,
-			"manual_only":              manualOnly,
-			"suspended":                suspended,
-			"auto_pick":                autoPick,
-			"machines":                 extractAccountMachinesJSON(caps),
-			"quotas":                   make([]map[string]any, 0),
-			"windows":                  make([]map[string]any, 0),
+		entry := &uiQuotaAccountItem{
+			ID:                    id,
+			Provider:              provider,
+			ProviderLabel:         provLabel,
+			Label:                 label,
+			Type:                  typ,
+			BillingTier:           string(effectiveTier),
+			DetectedBillingTier:   string(detectedTier),
+			BillingTierOverride:   usageStrPtr(billingTierOverride),
+			EffectiveBillingTier:  string(effectiveTier),
+			BillingTierOverrideAt: usageTimeStrPtr(billingTierOverrideAt),
+			PreferredTool:         usageStrPtr(pref),
+			Key:                   ky,
+			Plan:                  planVal,
+			ManualOnly:            manualOnly,
+			Suspended:             suspended,
+			AutoPick:              autoPick,
+			Machines:              extractAccountMachinesJSON(caps),
+			Quotas:                make([]uiQuotaWindowItem, 0),
+			Windows:               make([]uiQuotaWindowItem, 0),
 		}
 		accMap[id] = entry
 		order = append(order, id)
@@ -1149,7 +1149,7 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 		measuredAt time.Time
 		util       float64
 		hasUtil    bool
-		payload    map[string]any
+		payload    uiQuotaWindowItem
 	}
 	dedupByAcc := make(map[int64]map[string]quotaDedupEntry)
 	dedupOrder := make(map[int64][]string)
@@ -1198,17 +1198,17 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 			measuredAt: measuredAt.UTC(),
 			util:       uVal,
 			hasUtil:    hasUtil,
-			payload: map[string]any{
-				"scope":       normScope,
-				"window":      normWin,
-				"utilization": util,
-				"unit":        quotaUnit(normWin),
-				"official":    normRel == "official",
-				"resets_at":   formatTimePtr(resetsAt),
-				"measured_at": measuredAt.UTC().Format(time.RFC3339Nano),
-				"source":      source,
-				"reliability": normRel,
-				"machine":     derefStrPtr(machine),
+			payload: uiQuotaWindowItem{
+				Scope:       normScope,
+				Window:      normWin,
+				Utilization: util,
+				Unit:        quotaUnit(normWin),
+				Official:    normRel == "official",
+				ResetsAt:    usageTimeStrPtr(resetsAt),
+				MeasuredAt:  measuredAt.UTC().Format(time.RFC3339Nano),
+				Source:      source,
+				Reliability: normRel,
+				Machine:     derefStrPtr(machine),
 			},
 		}
 		if prev, exists := byKey[dedupKey]; !exists {
@@ -1232,7 +1232,7 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 
 	for _, id := range order {
 		entry := accMap[id]
-		wins := make([]map[string]any, 0, len(dedupOrder[id]))
+		wins := make([]uiQuotaWindowItem, 0, len(dedupOrder[id]))
 		var latestMeasured *time.Time
 		for _, k := range dedupOrder[id] {
 			item := dedupByAcc[id][k]
@@ -1242,17 +1242,19 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 				latestMeasured = &t
 			}
 		}
-		entry["quotas"] = wins
-		entry["windows"] = wins
-		entry["quota_readable"] = buildQuotaReadableJSON(accCaps[id], latestMeasured, now)
-		accountMarksMap[id].addTo(entry)
+		entry.Quotas = wins
+		entry.Windows = wins
+		entry.QuotaReadable = buildQuotaReadableJSON(accCaps[id], latestMeasured, now)
+		marks := accountMarksMap[id]
+		entry.ZDR = marks.ZDR.Wire()
+		entry.Supervised = marks.Supervised
 		enrichQuotaAccountEntry(entry, id, accProvider[id], accCapsRaw[id], usageSummary, now)
-		accounts = append(accounts, entry)
+		accounts = append(accounts, *entry)
 	}
 	_ = scopesSet
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"now":           now.Format(time.RFC3339Nano),
-		"tool_accounts": accounts,
+	WriteJSON(w, http.StatusOK, uiQuotasResponse{
+		Now:          now.Format(time.RFC3339Nano),
+		ToolAccounts: accounts,
 	})
 }
 

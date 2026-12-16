@@ -42,7 +42,7 @@ func (rt *Router) handleUIQuotasForecast(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	now := rt.deps.Clock.Now().UTC()
-	out := make([]map[string]any, 0)
+	out := make([]uiQuotasForecastItem, 0)
 	if rt.deps.DB != nil {
 		series, err := rt.loadQuotaSeries(r.Context(), actor.UserID, now.Add(-quotaMonthHistory))
 		if err != nil {
@@ -76,18 +76,18 @@ func (rt *Router) handleUIQuotasForecast(w http.ResponseWriter, r *http.Request)
 				readings = quotaReadingsSince(readings, now.Add(-quotaForecastHistory))
 				forecast = domain.ForecastQuota(readings, now)
 			}
-			out = append(out, map[string]any{
-				"tool_account_id": k.accountID,
-				"scope":           k.scope,
-				"window":          k.window,
-				"starts_at":       formatTimePtr(start),
-				"readings":        quotaReadingsJSON(quotaReadingsSince(readings, drawn)),
-				"gaps":            quotaGapsJSON(gaps, drawn),
-				"forecast":        quotaForecastJSON(forecast),
+			out = append(out, uiQuotasForecastItem{
+				ToolAccountID: k.accountID,
+				Scope:         k.scope,
+				Window:        k.window,
+				StartsAt:      usageTimeStrPtr(start),
+				Readings:      quotaReadingsJSON(quotaReadingsSince(readings, drawn)),
+				Gaps:          quotaGapsJSON(gaps, drawn),
+				Forecast:      quotaForecastJSON(forecast),
 			})
 		}
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"now": now.Format(time.RFC3339Nano), "quotas": out})
+	WriteJSON(w, http.StatusOK, uiQuotasForecastResponse{Now: now.Format(time.RFC3339Nano), Quotas: out})
 }
 
 // loadQuotaSeries reads the history of every quota window, only where it moves: the middle
@@ -162,7 +162,7 @@ func quotaGapsJSON(gaps [][2]time.Time, since time.Time) [][2]int64 {
 	return out
 }
 
-func quotaForecastJSON(f *domain.QuotaForecast) any {
+func quotaForecastJSON(f *domain.QuotaForecast) *uiQuotaForecast {
 	if f == nil {
 		return nil
 	}
@@ -171,13 +171,13 @@ func quotaForecastJSON(f *domain.QuotaForecast) any {
 	for _, p := range f.Points {
 		points = append(points, [4]any{p.At.Unix(), round(p.Low), round(p.Mid), round(p.High)})
 	}
-	return map[string]any{
-		"verdict":       f.Verdict,
-		"full_at":       formatTimePtr(f.FullAt),
-		"full_earliest": formatTimePtr(f.FullEarliest),
-		"full_latest":   formatTimePtr(f.FullLatest),
-		"recent_pace":   round(f.RecentPace),
-		"usual_pace":    round(f.UsualPace),
-		"points":        points,
+	return &uiQuotaForecast{
+		Verdict:      f.Verdict,
+		FullAt:       usageTimeStrPtr(f.FullAt),
+		FullEarliest: usageTimeStrPtr(f.FullEarliest),
+		FullLatest:   usageTimeStrPtr(f.FullLatest),
+		RecentPace:   round(f.RecentPace),
+		UsualPace:    round(f.UsualPace),
+		Points:       points,
 	}
 }

@@ -50,22 +50,19 @@ func TestEnrichQuotaAccountEntryBackoffAndUsageSummaries(t *testing.T) {
 		ByProvider: map[string]ports.AccountUsageSummary{},
 	}
 
-	entry := map[string]any{}
+	entry := &uiQuotaAccountItem{}
 	enrichQuotaAccountEntry(entry, 5, "opencode", caps, summary, now)
 
-	if entry["retry_at"] == nil || entry["retry_attempt"] != 1 || entry["retry_reason"] != "HTTP 503" {
+	if entry.RetryAt == nil || entry.RetryAttempt != 1 || entry.RetryReason == nil || *entry.RetryReason != "HTTP 503" {
 		t.Fatalf("unexpected retry fields: %+v", entry)
 	}
-	u24, ok := entry["usage_24h"].(map[string]any)
-	if !ok || u24["tokens"] != int64(308000) || u24["requests"] != int64(32) {
-		t.Fatalf("unexpected usage_24h: %+v", entry["usage_24h"])
+	if entry.Usage24h.Tokens != 308000 || entry.Usage24h.Requests != 32 {
+		t.Fatalf("unexpected usage_24h: %+v", entry.Usage24h)
 	}
-	u7, ok := entry["usage_7d"].(map[string]any)
-	if !ok || u7["tokens"] != int64(1120000) {
-		t.Fatalf("unexpected usage_7d: %+v", entry["usage_7d"])
+	if entry.Usage7d.Tokens != 1120000 {
+		t.Fatalf("unexpected usage_7d: %+v", entry.Usage7d)
 	}
-	daily, ok := u7["daily"].([]int64)
-	if !ok || len(daily) != 7 || daily[6] != 308000 {
-		t.Fatalf("unexpected usage_7d.daily: %+v", u7["daily"])
+	if len(entry.Usage7d.Daily) != 7 || entry.Usage7d.Daily[6] != 308000 {
+		t.Fatalf("unexpected usage_7d.daily: %+v", entry.Usage7d.Daily)
 	}
 }
