@@ -52,7 +52,7 @@ func (w *Watch) Next(written int64, now time.Time) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.NewSectionReader(f, w.offset, maxRead))
 	if err != nil {
 		return "", false
