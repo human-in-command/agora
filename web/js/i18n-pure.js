@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, i18n-pure.js:
  * bilingual EN/FR internationalization without external dependency.
@@ -9982,6 +9983,7 @@ const SERVER_TEXT_KEYS = {
   'aucun livreur a l\'ecoute': 'srv.no_listener',
 };
 
+/** @type {Array.<[RegExp, (m: RegExpMatchArray) => string]>} */
 const SERVER_TEXT_PATTERNS = [
   [/^(.+?)\s+has no open session\s*:\s*it will only read on its next session$/i,
     (m) => tp('srv.warn_no_open_session', { nom: m[1] })],

@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, usage-pure.js: the pure part of the Consumption
  * screen (a separate menu, no longer a toggle of the Sessions view). ES module without DOM
@@ -481,7 +482,8 @@ const TICK_MIN = { '15m': 5, '1h': 15, '6h': 60, '24h': 240, '7d': 1440 };
 export function axisTimes(window, fromMs, toMs) {
   const step = (TICK_MIN[window] || 240) * 60e3;
   const p = parisParts(new Date(fromMs));
-  const local = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  const num = (v) => Number(v || 0);
+  const local = Date.UTC(num(p.year), num(p.month) - 1, num(p.day), num(p.hour), num(p.minute), num(p.second));
   const shift = local - Math.floor(fromMs / 1000) * 1000;
   const out = [];
   for (let t = Math.ceil((fromMs + shift) / step) * step - shift; t <= toMs; t += step) out.push(t);

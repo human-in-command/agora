@@ -1,3 +1,4 @@
+// @ts-check
 // Network view, pure logic: neither DOM nor network, no imports other than the tool sheet
 // (outils.js, data only), tested alone (tests/front/reseau-pur.test.mjs).
 
@@ -96,6 +97,13 @@ const done3 = (n) => !!n && Number.isFinite(n.x) && Number.isFinite(n.y) && Numb
  * seeded neighbors, step by step; as a last resort the graph center. Each pushed `rayon` out
  * from the graph. Returns `{mobiles: Set, positions: Map(id -> {x, y, z})}`; nothing is
  * modified.
+ */
+/**
+ * @param {Array.<object>} nodeList
+ * @param {Array.<object>} links
+ * @param {{connus?: Set.<number>, liensConnus?: Set.<number>, enCours?: Set.<number>,
+ *          rayon?: number}} [options]
+ * @returns {{mobiles: Set.<number>, positions: Map.<number, {x: number, y: number, z: number}>}}
  */
 export function arrivalPlan(nodeList, links, { connus: knownList, liensConnus: knownLinks = new Set(), enCours: inProgress = new Set(),
   rayon: radius = ARRIVAL.rayon } = {}) {

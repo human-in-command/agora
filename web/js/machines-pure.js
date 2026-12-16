@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, machines-pure.js:
  * the logic of the "Machines" screen (formerly "Postes") that other screens share: the box
@@ -321,7 +322,7 @@ export function repoGroups(repos, roots) {
     (r === null ? outside : par.get(r)).push(d);
   }
   const relegated = (d) => d.declared === false && !d.missing;
-  const sortBy = (a, b) => relegated(a) - relegated(b)
+  const sortBy = (a, b) => Number(relegated(a)) - Number(relegated(b))
     || String(a.name).localeCompare(String(b.name), 'fr', { sensitivity: 'base' });
   const group = (root, l) => {
     const ignored = (d) => !!d.ignored && !d.checked;
@@ -1281,6 +1282,8 @@ export function modelDescriptionSummary(chosenModel, catalogue, agora = null, de
  * Short readable name generated when the human leaves the role empty (60 characters max, one
  * line): never empty, tells apart two tools in the same thread.
  */
+/** @param {{role?: string|null, outilLibelle?: string|null, modeleLibelle?: string|null,
+ *            depot?: string|null, dossier?: string|null, sujet?: string|null}} [launch] @returns {string} */
 export function autoLaunchRole({ role: roleName, outilLibelle: toolLabel, modeleLibelle: modelLabel, depot: repo, dossier: folder, sujet: subject } = {}) {
   const typed = String(roleName || '').replace(/[\r\n]+/g, ' ').trim();
   if (typed) return typed.slice(0, 60);
@@ -1321,6 +1324,8 @@ export function completeDraft(draft, offers) {
  *  - On another tab (`sessions`, `personnes`): only if the user had explicitly written a
  *    role or a brief in `lancer`.
  */
+/** @param {{porte?: string|null, lignesCount?: number, brouillon?: object|null,
+ *            offres?: object|null}} [draft] @returns {boolean} */
 export function includeAutoDraft({ porte: door, lignesCount: linesCount = 0, brouillon: draft, offres: offers } = {}) {
   if (!completeDraft(draft, offers)) return false;
   const b = draft || {};
