@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, events-pure.js: what the event lines of a thread say.
  * Each event carries its data (`event`, `event_data`): the readable sentence is built here,
