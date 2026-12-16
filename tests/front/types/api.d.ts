@@ -115,6 +115,9 @@ export interface UISessionRow {
 export interface UIUsageSessionRow {
   id: number;
   code: string;
+  tool: string;
+  agent_type: string;
+  agent: string;
   role: string | null;
   model: string | null;
   billing_tier: BillingTier | null;
@@ -137,6 +140,41 @@ export interface UIUsageSessionRow {
   quota_share_pct?: number | null;
   /** Chronological token buckets `[barIndex, input, output, cacheRead, cacheWrite]`. */
   bars?: Array<[number, number, number, number, number]>;
+  /** Server-computed cache efficiency of the session over the window, when measured. */
+  cache_efficiency?: SessionCacheEfficiency | null;
+}
+
+/** Minutes following a pause gap of one range (domain.CacheGapBucket). */
+export interface CacheGapBucket {
+  events: number;
+  uncached_tokens: number;
+  cache_read_tokens: number;
+  hit_rate_pct: number | null;
+}
+
+/** How well one session reused its prompt cache (domain.SessionCacheEfficiency). */
+export interface SessionCacheEfficiency {
+  prompt_tokens: number;
+  uncached_tokens: number;
+  cache_read_tokens: number;
+  hit_rate_pct: number | null;
+  active_uncached_tokens: number;
+  startup_uncached_tokens: number;
+  cold_reload_tokens: number;
+  cold_reload_events: number;
+  cold_reload_share_pct: number | null;
+  gap_active: CacheGapBucket;
+  gap_5_30m: CacheGapBucket;
+  gap_30_60m: CacheGapBucket;
+  gap_over_60m: CacheGapBucket;
+}
+
+/** Per-(tool, provider) cache efficiency aggregation (domain.ToolCacheEfficiency). */
+export interface ToolCacheEfficiency extends SessionCacheEfficiency {
+  tool: string;
+  provider: string;
+  sessions: number;
+  cold_reload_sessions: number;
 }
 
 /** One per-provider quota delta of the /ui/usage payload (`quota_deltas`). */

@@ -32,6 +32,8 @@ import { t as tr } from './i18n.js';
 import { renderBreadcrumb, renderPeriodAndMetricBar, renderQuickViews, renderRhythmPanel } from './usage-controls.js';
 import { renderBillingTierBreakdown, renderInvestigationKpis, renderProviderRibbon, renderTierComparison, renderUsageRings,
   usageIconSvg } from './usage-panels.js';
+import { sessionStatusTagsWithCache, summarizeCacheEfficiency } from './usage-cache-pure.js';
+import { renderCacheEfficiencyPanel, renderColdReloadBadge } from './usage-cache-panel.js';
 
 const WINDOW_STORE = 'odea.conso.fenetre';
 const METRIC_STORE = 'odea.conso.metrique';
@@ -132,6 +134,7 @@ const threadTitle = (id) => {
 const STATUS_LABELS = {
   open: 'usage.status_open', ended: 'usage.status_ended', anomaly: 'usage.status_anomaly',
   zero_msg: 'usage.status_zero_msg', high_ctx: 'usage.status_high_ctx', cache_rewrite: 'usage.status_cache_rewrite',
+  cold_reload: 'usage.status_cold_reload',
 };
 
 function dims() {
@@ -147,7 +150,8 @@ function dims() {
       name: (k) => modelReasoningLabel(k, modelLabel),
       expanded: true },
     { key: 'role', label: tr('usage.role'), of: (s) => s.role || '', name: String },
-    { key: 'status', label: tr('usage.status'), of: sessionStatusTags, filterOf: sessionStatusTags,
+    { key: 'status', label: tr('usage.status'),
+      of: (s) => sessionStatusTagsWithCache(s, sessionStatusTags(s)), filterOf: (s) => sessionStatusTagsWithCache(s, sessionStatusTags(s)),
       name: (k) => (STATUS_LABELS[k] ? tr(STATUS_LABELS[k]) : String(k)), filterOnly: true },
     { key: 'thread', label: tr('usage.thread'), of: (s) => s.thread_id, name: threadTitle },
     { key: 'reasoning', label: tr('usage.reasoning'),
@@ -348,6 +352,8 @@ function render() {
   const insight = tierInsight(tiers, metric);
   const billing = computeBillingTierBreakdown(sortedRows);
   const hasAnomFilter = (filters.status || []).includes('anomaly');
+  const cacheEff = summarizeCacheEfficiency(sortedRows);
+  const hasColdFilter = (filters.status || []).includes('cold_reload');
 
   frame.body.classList.toggle('is-waiting', preset !== 'custom' && preset !== 'quota' && usage.window !== preset);
   appendAll(clear(frame.body), sortedRows.length ? [
@@ -361,6 +367,8 @@ function render() {
       activeTiers: filters.billing_tier || [],
       onToggleTier: (tier) => setFilters(toggleValue(filters, 'billing_tier', tier)),
     }),
+    renderCacheEfficiencyPanel({ summary: cacheEff, hasColdReloadFilter: hasColdFilter,
+      onToggleColdReloadFilter: () => setFilters(toggleValue(filters, 'status', 'cold_reload')) }),
     h('div', { class: 'co-two' },
       renderRhythmPanel({
         usage, bars, dim, offered, slots, index: barIdx, metric, preset,
@@ -495,9 +503,9 @@ function investigationRow(s, maxQuota) {
       }));
     }
   }
-  if (rewrite) {
-    signalNodes.push(h('span', { class: 'co-rewrite-badge', title: rewrite.tip, text: rewrite.label }));
-  }
+  if (rewrite) signalNodes.push(h('span', { class: 'co-rewrite-badge', title: rewrite.tip, text: rewrite.label }));
+  const coldBadge = renderColdReloadBadge(s);
+  if (coldBadge) signalNodes.push(coldBadge);
 
   const addrFull = formatAgentAddress(s, { shortModel: false });
   const addrCompact = formatAgentAddress(s, { includeModel: false, includeId: false });

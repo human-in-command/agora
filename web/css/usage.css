@@ -454,3 +454,31 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* -- cache efficiency panel (#823): one progressive-disclosure line, a compact
+   per-tool table unfolded; every color is a theme token. */
+.co-cache-eff { display: flex; flex-direction: column; gap: 10px; }
+.co-cache-eff-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  cursor: pointer; list-style: none; min-height: 34px; user-select: none; }
+.co-cache-eff-head::-webkit-details-marker { display: none; }
+.co-cache-eff-head::before { content: ""; width: 7px; height: 7px; flex: none; margin: 0 2px 0 4px;
+  border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg); transition: transform .12s; }
+.co-cache-eff[open] > .co-cache-eff-head::before { transform: rotate(45deg); }
+.co-cache-eff-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.co-cache-eff-head b { font-weight: 650; }
+.co-cache-eff-rate { font-family: var(--mono); font-size: 13px; color: var(--text-strong); }
+.co-cache-eff-split { font-size: 12.5px; color: var(--muted); }
+.co-cache-eff-filter { min-height: 28px; margin-left: auto; padding: 0 10px; font-size: 12px; }
+.co-cache-eff-filter.is-on { border-color: var(--accent); color: var(--text-strong); background: var(--panel-2); }
+.co-cache-eff-rows { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.co-cache-eff-row { display: grid; column-gap: 12px; padding: 5px 6px; border-radius: 8px;
+  grid-template-columns: minmax(150px, 1.4fr) 90px 70px 90px minmax(120px, 1fr) repeat(4, 64px); }
+.co-cache-eff-row:not(.co-cache-eff-h):nth-child(odd) { background: var(--panel-2); }
+.co-cache-eff-h { font: 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+.co-cache-eff-tool { overflow-wrap: anywhere; }
+.co-cache-eff-row .is-bad { color: var(--bad); }
+.co-cache-eff-row .is-warn { color: var(--warn-strong); }
+.co-cache-eff-row span:nth-child(n+6) { color: var(--muted); }
+@media (max-width: 900px) { .co-cache-eff-row { grid-template-columns: minmax(130px, 1.4fr) 80px 64px 80px minmax(110px, 1fr); }
+  .co-cache-eff-row span:nth-child(n+6) { display: none; } }

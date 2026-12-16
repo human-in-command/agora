@@ -28,6 +28,7 @@
     "web/js/machines-list-pure.js",
     "web/js/machines-pending-pure.js",
     "web/js/tool-capabilities-pure.js",
-    "web/js/tool-sheet-pure.js"
+    "web/js/tool-sheet-pure.js",
+    "web/js/usage-cache-pure.js"
   ]
 }
