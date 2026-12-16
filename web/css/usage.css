@@ -455,7 +455,7 @@
   outline-offset: 1px;
 }
 
-/* -- cache efficiency panel (#823): one progressive-disclosure line, a compact
+/* -- cache efficiency panel (issue 823): one progressive-disclosure line, a compact
    per-tool table unfolded; every color is a theme token. */
 .co-cache-eff { display: flex; flex-direction: column; gap: 10px; }
 .co-cache-eff-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
