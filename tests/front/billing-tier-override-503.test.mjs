@@ -18,10 +18,8 @@ test('FR/EN i18n keys for billing tier override exist and differ where expected'
   const keys = [
     'abonnements.billing_tier',
     'abonnements.billing_tier_aria',
-    'abonnements.tier_auto',
     'abonnements.tier_free',
     'abonnements.tier_paid',
-    'abonnements.tier_detected',
   ];
   for (const k of keys) {
     assert.ok(DICT.fr[k], `missing FR key ${k}`);
@@ -29,16 +27,17 @@ test('FR/EN i18n keys for billing tier override exist and differ where expected'
   }
   try {
     setAppLanguage('fr');
-    assert.equal(tp('abonnements.tier_auto'), 'Auto');
     assert.equal(tp('abonnements.tier_free'), 'Gratuit');
     assert.equal(tp('abonnements.tier_paid'), 'Payant');
-    assert.equal(tp('abonnements.tier_detected', { tier: 'Gratuit' }), 'détecté : Gratuit');
+    // The strict 2-state choice dropped the Auto reset and the detected note.
+    assert.equal(DICT.fr['abonnements.tier_auto'], undefined);
+    assert.equal(DICT.fr['abonnements.tier_detected'], undefined);
 
     setAppLanguage('en');
-    assert.equal(tp('abonnements.tier_auto'), 'Auto');
     assert.equal(tp('abonnements.tier_free'), 'Free');
     assert.equal(tp('abonnements.tier_paid'), 'Paid');
-    assert.equal(tp('abonnements.tier_detected', { tier: 'Free' }), 'detected: Free');
+    assert.equal(DICT.en['abonnements.tier_auto'], undefined);
+    assert.equal(DICT.en['abonnements.tier_detected'], undefined);
   } finally {
     setAppLanguage('fr');
   }
@@ -97,5 +96,5 @@ test('subscriptions.js wires billingTierChoice cleanly without optimistic state'
 
   const css = readFileSync(STATIC + 'css/account-cards.css', 'utf8');
   assert.match(css, /#view-abonnements \.sp-tier\b/);
-  assert.match(css, /#view-abonnements \.sp-tier-note\b/);
+  assert.doesNotMatch(css, /#view-abonnements \.sp-tier-note\b/);
 });

@@ -66,7 +66,7 @@ func TestDataMarksMigration000038(t *testing.T) {
 	if err != nil || len(accounts) != 1 {
 		t.Fatalf("ListOwnerToolAccounts = (%v, %v), want one account", accounts, err)
 	}
-	if a := accounts[0]; !a.ManualOnly || a.ZDR != domain.ZDRMarkUnknown || a.Supervised {
+	if a := accounts[0]; !a.ManualOnly || a.ZDR != "" || a.Supervised {
 		t.Fatalf("an account must keep its choices and get no mark, got %+v", a)
 	}
 	if index, err := repo.LoadMarkedProjects(ctx, userID); err != nil || index != nil {

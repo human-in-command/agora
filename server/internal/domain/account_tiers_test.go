@@ -270,8 +270,8 @@ func TestEffectiveBillingTierAndOverrideGuardrail(t *testing.T) {
 	if ref := CheckBillingTierOverride(BillingTierPaid, AccountTypeSubscription, BillingTierFree); ref != nil {
 		t.Fatalf("valid override free refused: %+v", ref)
 	}
-	if ref := CheckBillingTierOverride(BillingTierFree, AccountTypeSubscription, ""); ref != nil {
-		t.Fatalf("clearing override (Auto) refused: %+v", ref)
+	if ref := CheckBillingTierOverride(BillingTierFree, AccountTypeSubscription, ""); ref == nil || ref.HTTPStatus() != 422 {
+		t.Fatalf("an empty override must be refused with 422, got %+v", ref)
 	}
 }
 

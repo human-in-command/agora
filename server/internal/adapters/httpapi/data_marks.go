@@ -83,25 +83,22 @@ func (rt *Router) handleUISetToolAccountMarks(w http.ResponseWriter, r *http.Req
 		return
 	}
 	if body.ZDR == nil && body.Supervised == nil {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "No mark was given.", "Send zdr (yes, no or unknown), supervised (true or false), or both."))
+		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "No mark was given.", "Send zdr (yes or no), supervised (true or false), or both."))
 		return
 	}
-	// The state to write for each mark; "" lifts it.
+	// The state to write for each mark.
 	states := make(map[string]string, 2)
 	if body.ZDR != nil {
 		mark, ok := domain.ParseZDRMark(*body.ZDR)
 		if !ok {
-			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "zdr must be yes, no or unknown.", "Send {\"zdr\": \"yes\"}, {\"zdr\": \"no\"} or {\"zdr\": \"unknown\"}.",
-				apiv3.FieldProblem{Name: "zdr", Problem: "must be yes, no or unknown"}))
+			WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "zdr must be yes or no.", "Send {\"zdr\": \"yes\"} or {\"zdr\": \"no\"}.",
+				apiv3.FieldProblem{Name: "zdr", Problem: "must be yes or no"}))
 			return
 		}
-		switch mark {
-		case domain.ZDRMarkYes:
+		if mark == domain.ZDRMarkYes {
 			states["zdr"] = domain.ChoiceStateConfirmed
-		case domain.ZDRMarkNo:
+		} else {
 			states["zdr"] = domain.ChoiceStateExcluded
-		default:
-			states["zdr"] = ""
 		}
 	}
 	if body.Supervised != nil {

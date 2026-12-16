@@ -16,39 +16,39 @@ import { DICT, setAppLanguage } from '../../web/js/i18n-pure.js';
 
 const WEB_JS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'js');
 
-test('a subscription nobody marked shows no mark in place and defaults fail-closed to non-ZDR', () => {
+test('an unmarked subscription resolves to the strict no state, fail-closed to non-ZDR', () => {
   setAppLanguage('fr');
   for (const account of [{ label: 'Max' }, { label: 'Max', zdr: 'unknown', supervised: false }, null]) {
     const m = accountMarkToggles(account);
-    assert.equal(m.zdrState, 'unknown');
+    assert.equal(m.zdrState, 'no');
     assert.deepEqual(m.zdr.map((b) => [b.label, b.on, b.body]), [
       ['oui', false, { zdr: 'yes' }],
-      ['non', false, { zdr: 'no' }],
+      ['non', true, { zdr: 'no' }],
     ]);
     assert.equal(m.supervised.on, false);
     assert.deepEqual(m.supervised.body, { supervised: true });
-    assert.match(m.zdrTip, /non précisé/);
-    assert.match(m.zdrTip, /non-ZDR par défaut/);
+    assert.match(m.zdrTip, /cet abonnement conserve des données/);
   }
   setAppLanguage('en');
   const en = accountMarkToggles({ label: 'Max' });
-  assert.equal(en.zdrState, 'unknown');
-  assert.match(en.zdrTip, /non-ZDR by default/);
-  assert.equal(DICT.fr['abonnements.zdr_default_non'], 'non-ZDR par défaut');
-  assert.equal(DICT.en['abonnements.zdr_default_non'], 'non-ZDR by default');
+  assert.equal(en.zdrState, 'no');
+  assert.match(en.zdrTip, /this subscription keeps data/);
+  assert.equal(DICT.fr['abonnements.zdr_default_non'], undefined);
+  assert.equal(DICT.en['abonnements.zdr_default_non'], undefined);
 });
 
-test('clicking a mark in place lifts it', () => {
+test('a mark in place stays a strict 2-state choice; supervised keeps toggling', () => {
   setAppLanguage('en');
   const m = accountMarkToggles({ label: 'Team', zdr: 'yes', supervised: true });
   assert.equal(m.zdrState, 'yes');
-  assert.deepEqual(m.zdr.map((b) => [b.on, b.body]), [
-    [true, { zdr: 'unknown' }],
-    [false, { zdr: 'no' }],
+  assert.deepEqual(m.zdr.map((b) => [b.on, b.body, b.noopWhenOn]), [
+    [true, { zdr: 'yes' }, true],
+    [false, { zdr: 'no' }, true],
   ]);
   assert.equal(m.zdr[0].cssClass, 'cp-mark on');
   assert.equal(m.supervised.label, '✓ Supervised');
   assert.deepEqual(m.supervised.body, { supervised: false });
+  assert.equal(m.supervised.noopWhenOn, undefined);
   assert.match(m.zdr[0].ariaLabel, /Team/);
 });
 
@@ -66,8 +66,8 @@ test('legacy repository_zdr and zdr_required callers are completely removed from
 
   const subs = [readFileSync(path.join(WEB_JS_DIR, 'subscriptions.js'), 'utf8'),
     readFileSync(path.join(WEB_JS_DIR, 'subscriptions-drawer.js'), 'utf8')].join('\n');
-  assert.match(subs, /marks\.zdrState === 'unknown'/);
-  assert.match(subs, /abonnements\.zdr_default_non/);
+  assert.doesNotMatch(subs, /zdrState === 'unknown'/);
+  assert.doesNotMatch(subs, /abonnements\.zdr_default_non/);
 });
 
 test('a thread says which subscription is not ZDR', () => {
