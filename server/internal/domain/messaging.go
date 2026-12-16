@@ -317,6 +317,8 @@ type Message struct {
 	RecipientsStatus     []RecipientStatus
 	PendingDelivery      []string
 	PendingDeliveryTotal int
+	// UnwokenNote: whom an agent message left asleep (see UnwokenNotice).
+	UnwokenNote string
 }
 
 // SessionLiveness holds the live delivery state of a session used for

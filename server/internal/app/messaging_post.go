@@ -44,7 +44,7 @@ func (s *MessagingService) PostMessage(ctx context.Context, actor domain.Actor, 
 		"kind":       created.Kind,
 	}, now)
 	if created.Kind != domain.MessageKindSystem {
-		s.wakeHibernatedForMessage(ctx, thread, created.AuthorSession, created, actor.Kind == domain.ActorOperator)
+		created.UnwokenNote = s.wakeHibernatedForMessage(ctx, thread, created.AuthorSession, created, actor.Kind == domain.ActorOperator)
 	}
 	recordPostMessageConduct(ctx, s.conductRepo, s.logger, conductCapture, now)
 	return created, nil

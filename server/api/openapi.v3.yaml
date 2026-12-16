@@ -18822,6 +18822,8 @@ components:
           $ref: '#/components/schemas/MessagePayload'
         pending_delivery: {}
         pending_delivery_note: {}
+        unwoken_note:
+          type: string
         recipients_status:
           type: array
           items:

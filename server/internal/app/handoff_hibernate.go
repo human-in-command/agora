@@ -139,26 +139,28 @@ func (s *OrchestrationService) WakeHibernatedHandoffsForMessage(
 	msg domain.Message,
 	replyParentSession *int64,
 	humanAuthor bool,
-) (int, error) {
+) (int, []domain.SleepingSession, error) {
 	if threadID <= 0 {
-		return 0, nil
+		return 0, nil, nil
 	}
 	ids, err := s.repo.ListHibernatedHandoffIDsForThread(ctx, threadID, excludeSessionID)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if humanAuthor {
-		return s.wakeHibernatedHandoffIDs(ctx, threadID, ids)
+		woken, wakeErr := s.wakeHibernatedHandoffIDs(ctx, threadID, ids)
+		return woken, nil, wakeErr
 	}
 	var addressed []int64
+	var asleep []domain.SleepingSession
 	for _, id := range ids {
 		h, hErr := s.repo.GetHandoffByID(ctx, id)
 		if hErr != nil {
-			return 0, hErr
+			return 0, nil, hErr
 		}
 		sess, sErr := s.sessions.GetSessionByID(ctx, h.SessionID)
 		if sErr != nil {
-			return 0, sErr
+			return 0, nil, sErr
 		}
 		who := domain.SleepingSession{
 			SessionID:   h.SessionID,
@@ -169,9 +171,12 @@ func (s *OrchestrationService) WakeHibernatedHandoffsForMessage(
 		}
 		if domain.MessageWakesHibernatedSession(false, msg, who, replyParentSession) {
 			addressed = append(addressed, id)
+		} else {
+			asleep = append(asleep, who)
 		}
 	}
-	return s.wakeHibernatedHandoffIDs(ctx, threadID, addressed)
+	woken, wakeErr := s.wakeHibernatedHandoffIDs(ctx, threadID, addressed)
+	return woken, asleep, wakeErr
 }
 
 // wakeHibernatedHandoffIDs wakes each handoff in turn. A refused wake keeps its

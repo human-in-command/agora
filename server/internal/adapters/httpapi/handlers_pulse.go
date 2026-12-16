@@ -307,7 +307,7 @@ func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContex
 		effMode = "on_message"
 		wakeupMode = "on_message"
 		wakeupSource = "handoff"
-		wakeupReason = "hibernated — wakes automatically on message or invite"
+		wakeupReason = "hibernated — wakes on a human message, a request, a reply or a mention, or an invite"
 	} else {
 		var presPtr *ports.SessionPresence
 		if p, ok := sctx.presences[pr.SessionID]; ok {

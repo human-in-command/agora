@@ -27,7 +27,7 @@ func TestPulseHibernatedLabel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `project-gemini@host#stby1 "Product Owner" · standby (auto-wakes on message — write/invite normally)`
+	want := `project-gemini@host#stby1 "Product Owner" · standby (wakes on a human message, or one that asks it something)`
 	if out.Text != want {
 		t.Errorf("pulse hibernated output:\ngot:\n%s\nwant:\n%s", out.Text, want)
 	}
