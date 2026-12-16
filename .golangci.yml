@@ -42,8 +42,6 @@ linters:
           files:
             - "**/server/internal/app/*.go"
             - "!$test"
-            # auth_service.go's legacy net/http import is tracked by the ratchet baseline.
-            - "!**/server/internal/app/auth_service.go"
           deny:
             - pkg: net/http
               desc: Application code must not depend on HTTP.
