@@ -34,7 +34,7 @@ func TestHandoffNoteReminderMigration000056(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO sessions (agent_id, code, adapter, wake_mode)
-		VALUES ($1, 'hnr001', 'claude', 'push') RETURNING id
+		VALUES ($1, 'hnr01', 'claude', 'push') RETURNING id
 	`, agentID).Scan(&sessionID); err != nil {
 		t.Fatalf("seed session: %v", err)
 	}
