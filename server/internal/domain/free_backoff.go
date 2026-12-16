@@ -216,8 +216,14 @@ func BackoffQuotaWindows(accounts []ToolAccount, now time.Time) []QuotaWindow {
 			continue
 		}
 		full, until := 100.0, st.Until
+		// The measure of a finished pause predates its end: a measure after a
+		// reset would mean the reset is already known, and nothing would wake.
+		measured := now
+		if !now.Before(until) {
+			measured = until.Add(-time.Second)
+		}
 		out = append(out, QuotaWindow{
-			ToolAccountID: acc.ID, WindowName: "5h", Utilization: &full, ResetsAt: &until, MeasuredAt: now,
+			ToolAccountID: acc.ID, WindowName: "5h", Utilization: &full, ResetsAt: &until, MeasuredAt: measured,
 		})
 	}
 	return out

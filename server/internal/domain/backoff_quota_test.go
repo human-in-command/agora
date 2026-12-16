@@ -9,7 +9,7 @@ import (
 func TestBackoffQuotaWindows(t *testing.T) {
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
 	account := func(until time.Time, reason ...string) ToolAccount {
-		return ToolAccount{ID: 7, Provider: "opencode", Type: "free",
+		return ToolAccount{ID: 7, Provider: "opencode", Type: "subscription", BillingTier: BillingTierFree,
 			Capabilities: WriteAccountBackoff(nil, &AccountBackoff{N: 1, Until: until,
 				Reason: strings.Join(append(reason, "HTTP 429"), "")})}
 	}
