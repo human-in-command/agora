@@ -295,7 +295,6 @@
     "server/internal/adapters/postgres/eventbus.go": 605,
     "server/internal/adapters/postgres/handoff_repo.go": 1348,
     "server/internal/adapters/postgres/orchestration_runtime_repo.go": 1813,
-    "server/internal/adapters/postgres/projects_repo.go": 2084,
     "server/internal/adapters/postgres/session_repo.go": 1444,
     "server/internal/adapters/postgres/ui_repo.go": 804,
     "server/internal/adapters/postgres/welcome_repo.go": 897,
