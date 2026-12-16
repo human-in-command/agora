@@ -361,10 +361,10 @@ export function createFrontCollector({ nowMs = () => Date.now() } = {}) {
   }
 
   /**
- * @param {{kind?: string, message?: string, filename?: string, lineno?: number,
- *          colno?: number, view?: string, ts?: string, nowMs?: number}} [event]
- */
-function recordJSError({
+   * @param {{kind?: string, message?: string, filename?: string, lineno?: number,
+   *          colno?: number, view?: string, ts?: string, nowMs?: number}} [event]
+   */
+  function recordJSError({
     kind = 'js_error',
     message = '',
     filename = '',
