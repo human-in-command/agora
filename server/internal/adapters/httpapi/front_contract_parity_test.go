@@ -125,8 +125,8 @@ func TestFrontContractEnrollmentIncludesDecidedAt(t *testing.T) {
 		DecidedAt:   &decided,
 		DecidedBy:   "admin",
 	}, now)
-	if got["decided_at"] != decided.UTC().Format(time.RFC3339Nano) {
-		t.Fatalf("decided_at=%v, want %s", got["decided_at"], decided.UTC().Format(time.RFC3339Nano))
+	if got.DecidedAt != decided.UTC().Format(time.RFC3339Nano) {
+		t.Fatalf("decided_at=%v, want %s", got.DecidedAt, decided.UTC().Format(time.RFC3339Nano))
 	}
 
 	pending := enrollmentToJSON(domain.Enrollment{
@@ -137,8 +137,8 @@ func TestFrontContractEnrollmentIncludesDecidedAt(t *testing.T) {
 		RequestedAt: now.Add(-5 * time.Minute),
 		ExpiresAt:   now.Add(10 * time.Minute),
 	}, now)
-	if pending["decided_at"] != nil {
-		t.Fatalf("pending decided_at=%v, want nil", pending["decided_at"])
+	if pending.DecidedAt != nil {
+		t.Fatalf("pending decided_at=%v, want nil", pending.DecidedAt)
 	}
 }
 

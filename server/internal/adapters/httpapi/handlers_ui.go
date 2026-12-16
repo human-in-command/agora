@@ -715,7 +715,7 @@ func (rt *Router) handleAdminListEnrollments(w http.ResponseWriter, r *http.Requ
 	if limit > 200 {
 		limit = 200
 	}
-	items := make([]map[string]any, 0)
+	items := make([]enrollmentJSON, 0)
 	if rt.deps.DB != nil {
 		rows, err := rt.deps.DB.Query(r.Context(), `
 			SELECT id, owner_user_id, user_code, machine_name, COALESCE(account, ''),

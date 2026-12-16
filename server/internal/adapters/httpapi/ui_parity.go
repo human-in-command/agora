@@ -492,7 +492,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		questions = append(questions, qObj)
 	}
 
-	enrollments := make([]map[string]any, 0, len(data.PendingEnrollments))
+	enrollments := make([]enrollmentJSON, 0, len(data.PendingEnrollments))
 	for _, e := range data.PendingEnrollments {
 		enrollments = append(enrollments, enrollmentToJSON(e, now))
 	}
