@@ -125,9 +125,9 @@ func TestBuildUIForYouJSONPendingRequestParity(t *testing.T) {
 	}
 
 	// Project alert carries display_name for the UI card header.
-	alerts := out["project_alerts"].([]map[string]any)
-	if len(alerts) != 1 || alerts[0]["display_name"] != "Core Service" {
-		t.Fatalf("project alert display_name = %v, want Core Service", alerts[0]["display_name"])
+	alerts := out["project_alerts"].([]forYouProjectAlertJSON)
+	if len(alerts) != 1 || alerts[0].DisplayName != "Core Service" {
+		t.Fatalf("project alert display_name = %v, want Core Service", alerts[0].DisplayName)
 	}
 
 	// Ensure payload marshals cleanly to JSON.
