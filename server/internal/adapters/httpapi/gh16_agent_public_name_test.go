@@ -776,10 +776,10 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 			Role:        "member",
 			JoinedAt:    now,
 		}, bobID, nil, nil)
-		if guestJSON["handle"] != nil || guestJSON["machine"] != nil || guestJSON["session_code"] != nil {
+		if guestJSON.Handle != nil || guestJSON.Machine != nil || guestJSON.SessionCode != nil {
 			t.Errorf("foreign guest participant leaked private fields: %+v", guestJSON)
 		}
-		if guestJSON["external"] != true {
+		if guestJSON.External == nil || !*guestJSON.External {
 			t.Errorf("expected foreign guest participant external=true, got %+v", guestJSON)
 		}
 	})

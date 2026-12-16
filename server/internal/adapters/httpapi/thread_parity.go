@@ -2778,7 +2778,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 
 	timer.mark("team_name")
 	items := make([]map[string]any, 0, len(page.Items))
-	reactionsMap := make(map[string][]map[string]any)
+	reactionsMap := make(map[string]any)
 	sessionRefs := map[string]string{}
 	for _, m := range page.Items {
 		ex := extras[m.ID]
