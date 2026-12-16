@@ -270,6 +270,34 @@ cas('l’étiquette de l’ancienne dit une relève muette', () => {
   assert.equal(f.texte, 'relayée par a#kabu · relève muette');
 });
 
+cas('« Pour toi » : la méta-ligne ne prête jamais une hibernation ou une passation auto à un humain', () => {
+  const prev = I.currentAppLanguage();
+  const agoText = 'il y a 2 h';
+  try {
+    I.setAppLanguage('fr');
+    const hibFr = P.handoffMetaLine(relais({ trigger_kind: 'hibernate' }), 'alice', agoText);
+    const autoFr = P.handoffMetaLine(relais({ trigger_kind: 'auto' }), 'alice', agoText);
+    assert.equal(hibFr, 'hibernation automatique · il y a 2 h');
+    assert.equal(autoFr, 'passation automatique · il y a 2 h');
+    assert.ok(!hibFr.includes('demandé par'), hibFr);
+    assert.ok(!autoFr.includes('demandé par'), autoFr);
+    assert.equal(P.handoffMetaLine(relais({ trigger_kind: 'manual' }), 'alice', agoText), 'demandé par alice · il y a 2 h');
+    assert.equal(P.handoffMetaLine(relais({}), 'alice', agoText), 'demandé par alice · il y a 2 h');
+
+    I.setAppLanguage('en');
+    const hibEn = P.handoffMetaLine(relais({ trigger_kind: 'hibernate' }), 'alice', agoText);
+    const autoEn = P.handoffMetaLine(relais({ trigger_kind: 'auto' }), 'alice', agoText);
+    assert.equal(hibEn, 'automatic hibernation · il y a 2 h');
+    assert.equal(autoEn, 'automatic handoff · il y a 2 h');
+    assert.ok(!hibEn.includes('requested by'), hibEn);
+    assert.ok(!autoEn.includes('requested by'), autoEn);
+    assert.equal(P.handoffMetaLine(relais({ trigger_kind: 'manual' }), 'alice', agoText), 'requested by alice · il y a 2 h');
+    assert.equal(P.handoffMetaLine(relais({}), 'alice', agoText), 'requested by alice · il y a 2 h');
+  } finally {
+    I.setAppLanguage(prev);
+  }
+});
+
 cas('le geste relit Sessions et « Pour toi »', () => {
   for (const ch of ['/api/v3/ui/sessions/10/handoffs', '/api/v3/ui/handoffs/5/seen']) {
     const p = C.actionScope('POST', ch);

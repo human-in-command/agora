@@ -277,3 +277,13 @@ export function handoffResult(r) {
   const why = String((r && (r.reason || r.code)) || tp('rl.refused_short')).replace(/\.$/, '');
   return tp('rl.refused', { why });
 }
+
+/**
+ * "For You": the meta line of a handoff item — an automatic hibernation or
+ * handoff is never labelled as requested by a human.
+ */
+export function handoffMetaLine(r, who, agoText) {
+  if (r && r.trigger_kind === 'hibernate') return tp('pt.auto_hibernate_meta', { ago: agoText });
+  if (r && r.trigger_kind === 'auto') return tp('pt.auto_handoff_meta', { ago: agoText });
+  return tp('pt.requested_by', { qui: who, ago: agoText });
+}

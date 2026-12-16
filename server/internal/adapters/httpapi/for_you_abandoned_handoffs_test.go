@@ -100,7 +100,7 @@ func TestUIForYouAbandonedHandoffsFiltering(t *testing.T) {
 		INSERT INTO handoffs (
 			session_id, agent_id, state, requester_kind, requester_handle,
 			owner_user_id, trigger_kind, reason, requested_at, abandoned_at
-		) VALUES ($1, $2, 'abandoned', 'operator', 'operator@agora', $3, 'auto', 'timeout', $4, $5)
+		) VALUES ($1, $2, 'abandoned', 'operator', 'operator@agora', $3, 'hibernate', 'timeout', $4, $5)
 		RETURNING id
 	`, sessionUnseenAbandID, agentID, userID, now.Add(-15*time.Minute), now.Add(-10*time.Minute)).Scan(&unseenAbandID); err != nil {
 		t.Fatalf("seed unseen abandoned handoff: %v", err)
@@ -133,6 +133,7 @@ func TestUIForYouAbandonedHandoffsFiltering(t *testing.T) {
 			ID          int64   `json:"id"`
 			State       string  `json:"state"`
 			AbandonedAt *string `json:"abandoned_at"`
+			TriggerKind string  `json:"trigger_kind"`
 		} `json:"abandoned_handoffs"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
@@ -150,6 +151,9 @@ func TestUIForYouAbandonedHandoffsFiltering(t *testing.T) {
 	if payload.AbandonedHandoffs[0].State != "abandoned" || payload.AbandonedHandoffs[0].AbandonedAt == nil {
 		t.Fatalf("abandoned_handoffs[0] = %+v, want state=abandoned with non-nil abandoned_at",
 			payload.AbandonedHandoffs[0])
+	}
+	if payload.AbandonedHandoffs[0].TriggerKind != "hibernate" {
+		t.Fatalf("abandoned_handoffs[0].trigger_kind = %q, want \"hibernate\"", payload.AbandonedHandoffs[0].TriggerKind)
 	}
 	if payload.Badge != 1 {
 		t.Fatalf("badge = %d, want 1 (only the unseen abandoned handoff)", payload.Badge)

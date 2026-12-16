@@ -30,11 +30,25 @@ func (s *WorkerService) RunWarmHibernateTick(ctx context.Context) (int, error) {
 		if err != nil {
 			return err
 		}
+		var deliveryStates map[int64]domain.DeliverySessionState
+		if len(candidates) > 0 {
+			ids := make([]int64, 0, len(candidates))
+			for _, row := range candidates {
+				ids = append(ids, row.SessionID)
+			}
+			if deliveryStates, err = s.warmHibernate.GetDeliverySessionStates(lockCtx, ids); err != nil {
+				return err
+			}
+		}
 		for _, row := range candidates {
 			if batchLimit > 0 && triggered >= batchLimit {
 				break
 			}
-			if s.evaluateAndTriggerWarmHibernate(lockCtx, row, now) {
+			skipReason := "delivery_unavailable"
+			if st, ok := deliveryStates[row.SessionID]; ok {
+				skipReason = domain.WarmHibernateDeliverySkipReason(st)
+			}
+			if s.evaluateAndTriggerWarmHibernate(lockCtx, row, skipReason, now) {
 				triggered++
 			}
 		}
@@ -46,7 +60,7 @@ func (s *WorkerService) RunWarmHibernateTick(ctx context.Context) (int, error) {
 	return triggered, nil
 }
 
-func (s *WorkerService) evaluateAndTriggerWarmHibernate(ctx context.Context, row ports.WarmHibernateCandidateRow, now time.Time) bool {
+func (s *WorkerService) evaluateAndTriggerWarmHibernate(ctx context.Context, row ports.WarmHibernateCandidateRow, deliverySkipReason string, now time.Time) bool {
 	inTurn := false
 	if s.ephemeral != nil {
 		if pres, pErr := s.ephemeral.GetPresence(ctx, row.SessionID); pErr == nil && pres != nil {
@@ -75,6 +89,7 @@ func (s *WorkerService) evaluateAndTriggerWarmHibernate(ctx context.Context, row
 		HasPendingTerminate:      row.HasPendingTerminate,
 		HasOpenThread:            row.HasOpenThread,
 		InTurn:                   inTurn,
+		DeliverySkipReason:       deliverySkipReason,
 		AbandonedHibernateCount:  row.AbandonedHibernateCount,
 		LastAbandonedHibernateAt: row.LastAbandonedHibernateAt,
 		LastActivityAt:           lastActivity,
