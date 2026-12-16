@@ -166,6 +166,19 @@ func (r *OrchestrationRepo) AdvanceDeliveryCursor(
 		if err := markBreadcrumbsReceivedOnCursor(ctx, q, sessionID, agentID, prevBC, newBC, mode, now); err != nil {
 			return 0, 0, err
 		}
+		// Handoff-note reminder (#858): the first cursor advance reaching
+		// the initial signal breadcrumb stamps its acknowledgement once.
+		if _, err := q.Exec(ctx, `
+			UPDATE handoffs
+			SET note_signal_acked_at = $3
+			WHERE session_id = $1
+			  AND state = 'handoff_note'
+			  AND note_signal_bc_id IS NOT NULL
+			  AND note_signal_bc_id <= $2
+			  AND note_signal_acked_at IS NULL
+		`, sessionID, newBC, now); err != nil {
+			return 0, 0, fmt.Errorf("stamp handoff note signal ack for session %d: %w", sessionID, err)
+		}
 	}
 
 	return newMsg, newBC, nil

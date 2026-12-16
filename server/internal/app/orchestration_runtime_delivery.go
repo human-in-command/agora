@@ -240,6 +240,7 @@ func (s *OrchestrationService) updateConnectorWaitPresence(ctx context.Context, 
 				case "alive_busy":
 					v := true
 					p.InTurn = &v
+					markSessionPresenceBusy(p, now)
 				case "alive_idle":
 					v := false
 					p.InTurn = &v

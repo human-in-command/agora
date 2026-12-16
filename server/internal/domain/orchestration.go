@@ -190,6 +190,12 @@ type Handoff struct {
 	TriggerContext     *int
 	TriggerThreshold   *int
 	WaitEndsAt         *time.Time
+	// Handoff-note reminder tracking (#858): the initial signal breadcrumb
+	// that asked for the note, when the connector cursor acknowledged it, and
+	// when the single dedicated reminder was claimed.
+	NoteSignalBCID    *int64
+	NoteSignalAckedAt *time.Time
+	NoteRemindedAt    *time.Time
 }
 
 // HandoffTransferredThread records an open thread handed over to a successor session.

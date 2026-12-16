@@ -175,16 +175,17 @@ type WarmHibernateOrchestrator interface {
 }
 
 type WorkerService struct {
-	tx             ports.TxManager
-	repo           ports.WorkerRepository
-	bus            ports.EventBus
-	ephemeral      ports.EphemeralStore
-	clock          ports.Clock
-	logger         *slog.Logger
-	cfg            WorkerConfig
-	stuck          *StuckSessionDetector
-	warmHibernate  WarmHibernateOrchestrator
-	handoffRescuer ExpiredHandoffRescuer
+	tx                  ports.TxManager
+	repo                ports.WorkerRepository
+	bus                 ports.EventBus
+	ephemeral           ports.EphemeralStore
+	clock               ports.Clock
+	logger              *slog.Logger
+	cfg                 WorkerConfig
+	stuck               *StuckSessionDetector
+	warmHibernate       WarmHibernateOrchestrator
+	handoffRescuer      ExpiredHandoffRescuer
+	handoffNoteReminder HandoffNoteReminderSweeper
 
 	mu                   sync.Mutex
 	creditAlertsSent     map[creditAlertKey]time.Time
@@ -210,12 +211,17 @@ func (s *WorkerService) SetWarmHibernateOrchestrator(o WarmHibernateOrchestrator
 }
 
 // SetExpiredHandoffRescuer attaches the orchestration service used to rescue
-// expired manual handoffs still waiting for a handoff note.
+// expired manual handoffs still waiting for a handoff note. The same service
+// sweeps due handoff-note reminders (#858), so it is attached here too when
+// it implements that sweep.
 func (s *WorkerService) SetExpiredHandoffRescuer(r ExpiredHandoffRescuer) {
 	if s == nil {
 		return
 	}
 	s.handoffRescuer = r
+	if sweeper, ok := r.(HandoffNoteReminderSweeper); ok {
+		s.handoffNoteReminder = sweeper
+	}
 }
 
 // NewWorkerService creates a WorkerService with its required dependencies.

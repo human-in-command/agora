@@ -43,7 +43,7 @@ func (r *OrchestrationRepo) CreateHandoff(ctx context.Context, h domain.Handoff)
 		          parameters, handoff_note, action_id, successor_session_id, end_mode,
 		          end_action_id, reason, requested_at, due_at, deposited_at, done_at,
 		          abandoned_at, seen_at, trigger_kind, trigger_context, trigger_threshold,
-		          wait_ends_at
+		          wait_ends_at, note_signal_bc_id, note_signal_acked_at, note_reminded_at
 	`, h.SessionID, h.AgentID, state, h.RequesterKind, h.RequesterAgentID,
 		h.RequesterSessionID, h.RequesterHandle, nullableText(h.RequesterName), h.OwnerUserID,
 		nullableJSON(h.Parameters), nullableText(h.HandoffNote), h.ActionID, nullableText(h.Reason),
@@ -53,7 +53,7 @@ func (r *OrchestrationRepo) CreateHandoff(ctx context.Context, h domain.Handoff)
 		&out.Parameters, &note, &out.ActionID, &out.SuccessorSessionID, &endMode,
 		&out.EndActionID, &reason, &out.RequestedAt, &out.DueAt, &out.DepositedAt, &out.DoneAt,
 		&out.AbandonedAt, &out.SeenAt, &out.TriggerKind, &out.TriggerContext, &out.TriggerThreshold,
-		&out.WaitEndsAt,
+		&out.WaitEndsAt, &out.NoteSignalBCID, &out.NoteSignalAckedAt, &out.NoteRemindedAt,
 	)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -81,7 +81,7 @@ func (r *OrchestrationRepo) GetHandoffByID(ctx context.Context, id int64) (domai
 		       parameters, handoff_note, action_id, successor_session_id, end_mode,
 		       end_action_id, reason, requested_at, due_at, deposited_at, done_at,
 		       abandoned_at, seen_at, trigger_kind, trigger_context, trigger_threshold,
-		       wait_ends_at
+		       wait_ends_at, note_signal_bc_id, note_signal_acked_at, note_reminded_at
 		FROM handoffs
 		WHERE id = $1
 	`, id).Scan(
@@ -90,7 +90,7 @@ func (r *OrchestrationRepo) GetHandoffByID(ctx context.Context, id int64) (domai
 		&out.Parameters, &note, &out.ActionID, &out.SuccessorSessionID, &endMode,
 		&out.EndActionID, &reason, &out.RequestedAt, &out.DueAt, &out.DepositedAt, &out.DoneAt,
 		&out.AbandonedAt, &out.SeenAt, &out.TriggerKind, &out.TriggerContext, &out.TriggerThreshold,
-		&out.WaitEndsAt,
+		&out.WaitEndsAt, &out.NoteSignalBCID, &out.NoteSignalAckedAt, &out.NoteRemindedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -117,7 +117,7 @@ func (r *OrchestrationRepo) GetActiveHandoffBySession(ctx context.Context, sessi
 		       parameters, handoff_note, action_id, successor_session_id, end_mode,
 		       end_action_id, reason, requested_at, due_at, deposited_at, done_at,
 		       abandoned_at, seen_at, trigger_kind, trigger_context, trigger_threshold,
-		       wait_ends_at
+		       wait_ends_at, note_signal_bc_id, note_signal_acked_at, note_reminded_at
 		FROM handoffs
 		WHERE session_id = $1 AND state IN ('handoff_note', 'launch')
 		LIMIT 1
@@ -127,7 +127,7 @@ func (r *OrchestrationRepo) GetActiveHandoffBySession(ctx context.Context, sessi
 		&out.Parameters, &note, &out.ActionID, &out.SuccessorSessionID, &endMode,
 		&out.EndActionID, &reason, &out.RequestedAt, &out.DueAt, &out.DepositedAt, &out.DoneAt,
 		&out.AbandonedAt, &out.SeenAt, &out.TriggerKind, &out.TriggerContext, &out.TriggerThreshold,
-		&out.WaitEndsAt,
+		&out.WaitEndsAt, &out.NoteSignalBCID, &out.NoteSignalAckedAt, &out.NoteRemindedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -150,7 +150,7 @@ func (r *OrchestrationRepo) ListHandoffsByOwner(ctx context.Context, ownerUserID
 		       h.parameters, h.handoff_note, h.action_id, h.successor_session_id, h.end_mode,
 		       h.end_action_id, h.reason, h.requested_at, h.due_at, h.deposited_at, h.done_at,
 		       h.abandoned_at, h.seen_at, h.trigger_kind, h.trigger_context, h.trigger_threshold,
-		       h.wait_ends_at
+		       h.wait_ends_at, h.note_signal_bc_id, h.note_signal_acked_at, h.note_reminded_at
 		FROM handoffs h
 		JOIN agents a ON a.id = h.agent_id
 		JOIN machines m ON m.id = a.machine_id
@@ -179,7 +179,7 @@ func (r *OrchestrationRepo) ListHandoffsByOwner(ctx context.Context, ownerUserID
 			&h.Parameters, &note, &h.ActionID, &h.SuccessorSessionID, &endMode,
 			&h.EndActionID, &reason, &h.RequestedAt, &h.DueAt, &h.DepositedAt, &h.DoneAt,
 			&h.AbandonedAt, &h.SeenAt, &h.TriggerKind, &h.TriggerContext, &h.TriggerThreshold,
-			&h.WaitEndsAt,
+			&h.WaitEndsAt, &h.NoteSignalBCID, &h.NoteSignalAckedAt, &h.NoteRemindedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan handoff: %w", err)
 		}
@@ -214,14 +214,14 @@ func (r *OrchestrationRepo) MarkHandoffSeen(ctx context.Context, handoffID int64
 		          h.parameters, h.handoff_note, h.action_id, h.successor_session_id, h.end_mode,
 		          h.end_action_id, h.reason, h.requested_at, h.due_at, h.deposited_at, h.done_at,
 		          h.abandoned_at, h.seen_at, h.trigger_kind, h.trigger_context, h.trigger_threshold,
-		          h.wait_ends_at
+		          h.wait_ends_at, h.note_signal_bc_id, h.note_signal_acked_at, h.note_reminded_at
 	`, handoffID, ownerUserID, seenAt).Scan(
 		&out.ID, &out.SessionID, &out.AgentID, &out.State, &out.RequesterKind, &out.RequesterAgentID,
 		&out.RequesterSessionID, &out.RequesterHandle, &reqName, &out.OwnerUserID,
 		&out.Parameters, &note, &out.ActionID, &out.SuccessorSessionID, &endMode,
 		&out.EndActionID, &reason, &out.RequestedAt, &out.DueAt, &out.DepositedAt, &out.DoneAt,
 		&out.AbandonedAt, &out.SeenAt, &out.TriggerKind, &out.TriggerContext, &out.TriggerThreshold,
-		&out.WaitEndsAt,
+		&out.WaitEndsAt, &out.NoteSignalBCID, &out.NoteSignalAckedAt, &out.NoteRemindedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -256,14 +256,14 @@ func (r *OrchestrationRepo) UpdateHandoffNoteAndLaunch(ctx context.Context, hand
 		          parameters, handoff_note, action_id, successor_session_id, end_mode,
 		          end_action_id, reason, requested_at, due_at, deposited_at, done_at,
 		          abandoned_at, seen_at, trigger_kind, trigger_context, trigger_threshold,
-		          wait_ends_at
+		          wait_ends_at, note_signal_bc_id, note_signal_acked_at, note_reminded_at
 	`, handoffID, noteText, actionID, depositedAt, newDueAt).Scan(
 		&out.ID, &out.SessionID, &out.AgentID, &out.State, &out.RequesterKind, &out.RequesterAgentID,
 		&out.RequesterSessionID, &out.RequesterHandle, &reqName, &out.OwnerUserID,
 		&out.Parameters, &note, &out.ActionID, &out.SuccessorSessionID, &endMode,
 		&out.EndActionID, &reason, &out.RequestedAt, &out.DueAt, &out.DepositedAt, &out.DoneAt,
 		&out.AbandonedAt, &out.SeenAt, &out.TriggerKind, &out.TriggerContext, &out.TriggerThreshold,
-		&out.WaitEndsAt,
+		&out.WaitEndsAt, &out.NoteSignalBCID, &out.NoteSignalAckedAt, &out.NoteRemindedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -290,7 +290,7 @@ func (r *OrchestrationRepo) GetHandoffByActionID(ctx context.Context, actionID i
 		       parameters, handoff_note, action_id, successor_session_id, end_mode,
 		       end_action_id, reason, requested_at, due_at, deposited_at, done_at,
 		       abandoned_at, seen_at, trigger_kind, trigger_context, trigger_threshold,
-		       wait_ends_at
+		       wait_ends_at, note_signal_bc_id, note_signal_acked_at, note_reminded_at
 		FROM handoffs
 		WHERE action_id = $1
 		ORDER BY id DESC
@@ -301,7 +301,7 @@ func (r *OrchestrationRepo) GetHandoffByActionID(ctx context.Context, actionID i
 		&out.Parameters, &note, &out.ActionID, &out.SuccessorSessionID, &endMode,
 		&out.EndActionID, &reason, &out.RequestedAt, &out.DueAt, &out.DepositedAt, &out.DoneAt,
 		&out.AbandonedAt, &out.SeenAt, &out.TriggerKind, &out.TriggerContext, &out.TriggerThreshold,
-		&out.WaitEndsAt,
+		&out.WaitEndsAt, &out.NoteSignalBCID, &out.NoteSignalAckedAt, &out.NoteRemindedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

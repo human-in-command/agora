@@ -309,6 +309,9 @@ func (s *OrchestrationService) applyConnectorActivityPresence(ctx context.Contex
 				p.ActivityState = normState
 				p.ActivityDetail = detail
 				p.ActivityAt = &t
+				if normState == "working" {
+					markSessionPresenceBusy(p, now)
+				}
 				if since != nil {
 					ts := since.UTC()
 					p.ActivitySince = &ts
@@ -316,6 +319,12 @@ func (s *OrchestrationService) applyConnectorActivityPresence(ctx context.Contex
 					p.ActivitySince = &t
 				}
 			})
+			if normState == "idle" {
+				// Turn end observed through activity: send the single
+				// handoff-note reminder when the note is still missing.
+				// The sweeper retries on failure.
+				_, _ = s.MaybeSendHandoffNoteReminder(ctx, w.it.SessionID)
+			}
 		}
 		acks[i] = ConnectorSessionAck{SessionID: w.it.SessionID, Taken: true}
 	}
