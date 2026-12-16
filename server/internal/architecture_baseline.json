@@ -315,7 +315,6 @@
     "server/internal/domain/handoffs.go": 1422,
     "server/internal/domain/messaging.go": 1796,
     "server/internal/domain/orchestration.go": 2102,
-    "server/internal/domain/projects.go": 2469,
     "server/internal/domain/task_contract.go": 626,
     "server/internal/domain/welcome_sheet.go": 1595,
     "server/internal/domain/zdr.go": 601
