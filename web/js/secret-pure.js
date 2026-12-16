@@ -10,16 +10,46 @@
  * server (domain/secrets.py; test_secrets.py checks it).
  */
 
+// @ts-check
+
 import { tn, tp } from './i18n-pure.js';
 import { formatInteger } from './formats-pure.js';
 import { readableName } from './events-pure.js';
 
+/**
+ * @typedef {object} SecretBlock
+ * @property {number} [recipients]
+ * @property {number} [destinataires]
+ * @property {number} [received]
+ * @property {number} [recus]
+ * @property {string} [state]
+ * @property {string} [etat]
+ * @property {string} [reason]
+ * @property {string} [raison]
+ *
+ * @typedef {object} HumanSecretItem
+ * @property {string|number} [id]
+ * @property {string} [status]
+ * @property {string} [consumed_at]
+ * @property {string} [destroyed_at]
+ * @property {string} [expires_at]
+ * @property {string} [label]
+ * @property {string} [author_role]
+ * @property {string} [author_handle]
+ */
+
 export const SECRET_MAX = 8000;
 export const NOTE_MAX = 200;
 
+/** @param {number} n @returns {string} */
 const sessions = (n) => tn('secret.n_sessions', n);
 
-/** The refusal to show before sending, or null. Never copies the secret. */
+/**
+ * The refusal to show before sending, or null. Never copies the secret.
+ * @param {string|null|undefined} secret
+ * @param {string|null|undefined} note
+ * @returns {string|null}
+ */
 export function refusalBeforeSend(secret, note) {
   const s = String(secret || '').trim();
   if (!s) return tp('secret.empty');
@@ -32,6 +62,8 @@ export function refusalBeforeSend(secret, note) {
 
 /**
  * The state of a secret (`secret` block of a message), on one line; null without a block.
+ * @param {SecretBlock|null|undefined} s
+ * @returns {string|null}
  */
 export function secretState(s) {
   if (!s) return null;
@@ -58,6 +90,9 @@ export function secretState(s) {
  * via `data-form-type`). `autoriser` (the key button) restores password behavior for this
  * send. `hidingCss` false (browser without `-webkit-text-security`): the field stays
  * `password`, the secret is never displayed in clear.
+ * @param {boolean} allow
+ * @param {boolean} [hidingCss]
+ * @returns {Record<string, string>}
  */
 export function fieldAttributes(allow, hidingCss = true) {
   const common = { spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off' };
@@ -70,6 +105,8 @@ export function fieldAttributes(allow, hidingCss = true) {
 /**
  * The thread text of a secret without the leading emoji of old messages: the interface
  * replaces it with a line padlock.
+ * @param {string|null|undefined} text
+ * @returns {string}
  */
 export function withoutLockEmoji(text) {
   return String(text == null ? '' : text).replace(/^\u{1F512}\uFE0F?\s*/u, '');
@@ -78,6 +115,9 @@ export function withoutLockEmoji(text) {
 /**
  * Filters a thread's agent-to-human secrets list to keep only those still available
  * (unconsumed, not destroyed, and not expired relative to `nowMs`). Pure.
+ * @param {unknown} items
+ * @param {number} [nowMs]
+ * @returns {HumanSecretItem[]}
  */
 export function activeHumanSecrets(items, nowMs = Date.now()) {
   if (!Array.isArray(items)) return [];
@@ -97,6 +137,9 @@ export function activeHumanSecrets(items, nowMs = Date.now()) {
 /**
  * Formats the remaining TTL of an ephemeral secret ("expires in 14 min" / "expire dans 14 min").
  * Returns an empty string if already expired or if `expiresAt` is missing/invalid. Pure.
+ * @param {string|null|undefined} expiresAt
+ * @param {number} [nowMs]
+ * @returns {string}
  */
 export function remainingTtlLabel(expiresAt, nowMs = Date.now()) {
   if (!expiresAt) return '';
@@ -113,6 +156,8 @@ export function remainingTtlLabel(expiresAt, nowMs = Date.now()) {
 
 /**
  * Human-readable author display name for an agent-to-human secret card. Pure.
+ * @param {HumanSecretItem|null|undefined} item
+ * @returns {string}
  */
 export function secretAuthorLabel(item) {
   if (!item) return '';
@@ -124,6 +169,9 @@ export function secretAuthorLabel(item) {
 
 /**
  * Stable fingerprint of the active secrets list to avoid DOM churn on poll ticks. Pure.
+ * @param {unknown} items
+ * @param {number} [nowMs]
+ * @returns {string}
  */
 export function humanSecretsSignature(items, nowMs = Date.now()) {
   return JSON.stringify(
@@ -138,6 +186,7 @@ export function humanSecretsSignature(items, nowMs = Date.now()) {
 
 /**
  * Fixed-length masked placeholder shown before the user explicitly reveals the secret value.
+ * @returns {string}
  */
 export function maskedSecretDisplay() {
   return '••••••••••••';

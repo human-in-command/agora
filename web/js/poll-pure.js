@@ -10,6 +10,54 @@
  * Pure logic (no DOM, no global timers required), tested by `node --test tests/front/poll.test.mjs`.
  */
 
+// @ts-check
+
+/**
+ * @typedef {object} PollEntry
+ * @property {string} name
+ * @property {() => void} fn
+ * @property {number} [intervalMs]
+ * @property {string} sse
+ * @property {number} [sseFactor]
+ * @property {number} [sseIntervalMs]
+ * @property {boolean} respectHidden
+ * @property {boolean} respectResuming
+ * @property {(() => boolean)|null} when
+ * @property {unknown} timer
+ * @property {number|null} activeMs
+ *
+ * @typedef {object} PollRegisterOptions
+ * @property {number} [intervalMs]
+ * @property {string} [sse]
+ * @property {number} [sseFactor]
+ * @property {number} [sseIntervalMs]
+ * @property {boolean} [respectHidden]
+ * @property {boolean} [respectResuming]
+ * @property {() => boolean} [when]
+ *
+ * @typedef {object} PollDeps
+ * @property {(fn: () => void, ms: number) => unknown} [setInterval]
+ * @property {(id: unknown) => void} [clearInterval]
+ * @property {number} [defaultSseFactor]
+ * @property {() => boolean} [isHidden]
+ * @property {() => boolean} [isResuming]
+ *
+ * @typedef {object} PollSnapshot
+ * @property {string} name
+ * @property {number} [intervalMs]
+ * @property {number|null} activeMs
+ * @property {string} sse
+ * @property {boolean} paused
+ *
+ * @typedef {object} PollRegistry
+ * @property {(name: string, fn: () => void, opts?: PollRegisterOptions) => (() => void)} register
+ * @property {(name: string) => boolean} unregister
+ * @property {(connected: boolean) => boolean} setSseConnected
+ * @property {() => boolean} isSseConnected
+ * @property {() => PollSnapshot[]} list
+ * @property {() => void} clearAll
+ */
+
 export const DEFAULT_SSE_FACTOR = 6;
 
 /**
@@ -18,6 +66,10 @@ export const DEFAULT_SSE_FACTOR = 6;
  */
 export const FAST_BEAT_VIEWS = ['postes'];
 
+/**
+ * @param {string} view
+ * @returns {boolean}
+ */
 export function viewNeedsFastBeat(view) {
   return FAST_BEAT_VIEWS.includes(view);
 }
@@ -30,6 +82,10 @@ export function viewNeedsFastBeat(view) {
  *   - `sse: 'keep'`  -> `entry.intervalMs`
  *   - `sse: 'slow'` (default) -> `entry.sseIntervalMs` if positive, else
  *     `Math.round(entry.intervalMs * (entry.sseFactor || defaultFactor))`
+ * @param {PollEntry|null|undefined} entry
+ * @param {boolean} sseConnected
+ * @param {number} [defaultFactor]
+ * @returns {number|null}
  */
 export function effectiveInterval(entry, sseConnected, defaultFactor = DEFAULT_SSE_FACTOR) {
   if (!entry || !(entry.intervalMs > 0)) return null;
@@ -44,6 +100,8 @@ export function effectiveInterval(entry, sseConnected, defaultFactor = DEFAULT_S
 
 /**
  * Creates a polling registry with injectable timer and visibility/resumption hooks.
+ * @param {PollDeps} [deps]
+ * @returns {PollRegistry}
  */
 export function createPollRegistry(deps = {}) {
   const setTimer = deps.setInterval || ((fn, ms) => globalThis.setInterval(fn, ms));
@@ -52,9 +110,11 @@ export function createPollRegistry(deps = {}) {
   const isHidden = deps.isHidden || (() => false);
   const isResuming = deps.isResuming || (() => false);
 
+  /** @type {Map<string, PollEntry>} */
   const entries = new Map();
   let sseConnected = false;
 
+  /** @param {PollEntry} entry */
   function stopTimer(entry) {
     if (entry.timer !== null) {
       clearTimer(entry.timer);
@@ -63,6 +123,7 @@ export function createPollRegistry(deps = {}) {
     entry.activeMs = null;
   }
 
+  /** @param {PollEntry} entry */
   function startTimer(entry) {
     stopTimer(entry);
     const ms = effectiveInterval(entry, sseConnected, defaultFactor);
@@ -78,6 +139,10 @@ export function createPollRegistry(deps = {}) {
 
   /**
    * Registers (or replaces) a named periodic poller. Returns an `unregister()` function.
+   * @param {string} name
+   * @param {() => void} fn
+   * @param {PollRegisterOptions} [opts]
+   * @returns {() => void}
    */
   function register(name, fn, opts = {}) {
     if (!name || typeof fn !== 'function') {
@@ -105,7 +170,11 @@ export function createPollRegistry(deps = {}) {
     };
   }
 
-  /** Stops and removes a named poller. */
+  /**
+   * Stops and removes a named poller.
+   * @param {string} name
+   * @returns {boolean}
+   */
   function unregister(name) {
     const entry = entries.get(name);
     if (!entry) return false;
@@ -117,6 +186,8 @@ export function createPollRegistry(deps = {}) {
   /**
    * Switches SSE connection state and reschedules all active pollers whose effective
    * interval changed.
+   * @param {boolean} connected
+   * @returns {boolean}
    */
   function setSseConnected(connected) {
     const next = !!connected;
@@ -129,11 +200,17 @@ export function createPollRegistry(deps = {}) {
     return sseConnected;
   }
 
+  /**
+   * @returns {boolean}
+   */
   function isSseConnected() {
     return sseConnected;
   }
 
-  /** Returns a diagnostic snapshot of registered pollers. */
+  /**
+   * Returns a diagnostic snapshot of registered pollers.
+   * @returns {PollSnapshot[]}
+   */
   function list() {
     return Array.from(entries.values()).map((e) => ({
       name: e.name,
@@ -144,7 +221,10 @@ export function createPollRegistry(deps = {}) {
     }));
   }
 
-  /** Stops and removes every registered poller. */
+  /**
+   * Stops and removes every registered poller.
+   * @returns {void}
+   */
   function clearAll() {
     for (const entry of entries.values()) stopTimer(entry);
     entries.clear();

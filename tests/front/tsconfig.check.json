@@ -55,6 +55,22 @@
     "../../web/js/guest-presence-pure.js",
     "../../web/js/human-presence-pure.js",
     "../../web/js/logins-pure.js",
-    "../../web/js/machine-connect-pure.js"
+    "../../web/js/machine-connect-pure.js",
+    "../../web/js/mounting-pure.js",
+    "../../web/js/neighborhood-pure.js",
+    "../../web/js/startup-pure.js",
+    "../../web/js/reconnect-pure.js",
+    "../../web/js/paths-pure.js",
+    "../../web/js/network-waves-pure.js",
+    "../../web/js/network-cockpit-pure.js",
+    "../../web/js/question-bubble-pure.js",
+    "../../web/js/network-filter-pure.js",
+    "../../web/js/passkeys-pure.js",
+    "../../web/js/quote-pure.js",
+    "../../web/js/shortcuts-pure.js",
+    "../../web/js/one-to-one-thread-pure.js",
+    "../../web/js/people-pure.js",
+    "../../web/js/secret-pure.js",
+    "../../web/js/poll-pure.js"
   ]
 }

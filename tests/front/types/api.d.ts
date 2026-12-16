@@ -18,6 +18,20 @@ declare global {
   // Browser timer used by the reread gate's default timer (change-pure.js) — declared
   // here for the same reason: tsconfig stays ES2022-only, no DOM lib in web/.
   function setTimeout(handler: () => void, timeout?: number): number;
+
+  // Minimal WHATWG URL surface used by paths-pure.js (`innerPath`) — declared here for
+  // the same reason: tsconfig stays ES2022-only, no DOM lib in web/.
+  class URL {
+    constructor(url: string);
+    origin: string;
+    pathname: string;
+    search: string;
+    hash: string;
+  }
+
+  // Base64 codecs used by passkeys-pure.js — declared here for the same reason.
+  function atob(data: string): string;
+  function btoa(data: string): string;
 }
 
 /** How an account is billed, as reported by the server for accounts and sessions. */
