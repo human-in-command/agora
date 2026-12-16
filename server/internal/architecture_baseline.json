@@ -292,7 +292,6 @@
     "server/internal/adapters/httpapi/thread_parity.go": 3223,
     "server/internal/adapters/httpapi/ui_parity.go": 2802,
     "server/internal/adapters/postgres/agent_public_names.go": 702,
-    "server/internal/adapters/postgres/content_repo.go": 3593,
     "server/internal/adapters/postgres/eventbus.go": 605,
     "server/internal/adapters/postgres/handoff_repo.go": 1348,
     "server/internal/adapters/postgres/messaging_repo.go": 3125,
