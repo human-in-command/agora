@@ -320,8 +320,12 @@ func (s *OrchestrationService) createRequestedHandoff(ctx context.Context, actor
 			stageLines = lines
 			return nil
 		}
-		if err := s.notifyRequestedHandoffNote(txCtx, c); err != nil {
+		signalBCID, err := s.notifyRequestedHandoffNote(txCtx, c, h.ID)
+		if err != nil {
 			return err
+		}
+		if signalBCID > 0 {
+			created.NoteSignalBCID = &signalBCID
 		}
 		notifiedNote = true
 		return nil
@@ -395,7 +399,10 @@ func (s *OrchestrationService) launchRequestedHandoffNote(txCtx context.Context,
 }
 
 // notifyRequestedHandoffNote posts the request line and memory-aid breadcrumbs.
-func (s *OrchestrationService) notifyRequestedHandoffNote(txCtx context.Context, c requestHandoffCreation) error {
+// The first breadcrumb is the initial handoff signal: its id is recorded on
+// the handoff so the delivery cursor acknowledgement can stamp the reminder
+// baseline (#858). Recording is part of the same transaction.
+func (s *OrchestrationService) notifyRequestedHandoffNote(txCtx context.Context, c requestHandoffCreation, handoffID int64) (int64, error) {
 	sid := c.sess.ID
 	var reqLine string
 	if c.trigger == domain.HandoffTriggerHibernate {
@@ -405,21 +412,27 @@ func (s *OrchestrationService) notifyRequestedHandoffNote(txCtx context.Context,
 	} else {
 		reqLine = domain.HandoffLineRequest(c.handle, float64(c.delayMin))
 	}
-	if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, c.sess.AgentID, &sid, domain.BreadcrumbKindSignal, reqLine, c.now); bErr != nil {
-		return bErr
+	signalBCID, bErr := s.repo.InsertSessionBreadcrumb(txCtx, c.sess.AgentID, &sid, domain.BreadcrumbKindSignal, reqLine, c.now)
+	if bErr != nil {
+		return 0, bErr
+	}
+	if reminderRepo, ok := s.handoffReminderRepo(); ok {
+		if rErr := reminderRepo.RecordHandoffNoteSignal(txCtx, handoffID, signalBCID); rErr != nil {
+			return 0, rErr
+		}
 	}
 	// Emit open-thread memory aid breadcrumbs so the outgoing session does not
 	// have to recall its threads from memory.
 	inv, invErr := s.repo.BuildSessionThreadInventory(txCtx, c.sess.ID, c.sess.AgentID, c.now)
 	if invErr != nil {
-		return invErr
+		return 0, invErr
 	}
 	for _, aidLine := range domain.HandoffMemoryAidLines(inv) {
 		if _, bErr := s.repo.InsertSessionBreadcrumb(txCtx, c.sess.AgentID, &sid, domain.BreadcrumbKindSignal, aidLine, c.now); bErr != nil {
-			return bErr
+			return 0, bErr
 		}
 	}
-	return nil
+	return signalBCID, nil
 }
 
 // publishRequestedHandoffResult publishes stage lines and wake notifications.

@@ -203,10 +203,19 @@ func (s *OrchestrationService) processConnectorMetricWorkItem(ctx context.Contex
 		s.mergeSessionPresence(ctx, it.SessionID, now, func(p *ports.SessionPresence) {
 			v := inTurn
 			p.InTurn = &v
+			if inTurn {
+				markSessionPresenceBusy(p, now)
+			}
 		})
 	}
 	s.maybeRecordLaunchConfigDrift(ctx, actor, it, w.prevModel, w.prevReasoning, now)
 	autoTriggered := s.maybeTriggerAutoHandoff(ctx, actor, it, w.nature, w.mState, autoCfg, now)
+	if it.InTurn != nil && !*it.InTurn {
+		// Turn end observed: a session that received its handoff signal in
+		// the same lot and deposited no note gets its single reminder. The
+		// sweeper retries on failure, so a failed attempt stays silent here.
+		_, _ = s.MaybeSendHandoffNoteReminder(ctx, it.SessionID)
+	}
 	return ConnectorSessionAck{
 		SessionID:            it.SessionID,
 		Taken:                true,

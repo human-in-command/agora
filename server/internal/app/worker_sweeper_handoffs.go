@@ -15,7 +15,12 @@ import (
 )
 
 func (s *WorkerService) sweepHandoffs(ctx context.Context, now time.Time) (int, []pendingMachineEvent, error) {
+	// Handoff-note reminders run before overdue abandonment so the 90s idle
+	// fallback (and its one-time due_at grace) can still save a handoff
+	// whose deadline is about to expire.
+	reminded := s.sweepHandoffNoteReminders(ctx)
 	count, err := s.abandonOverdueActiveHandoffs(ctx, now)
+	count += reminded
 	if err != nil {
 		return count, nil, err
 	}
@@ -25,6 +30,24 @@ func (s *WorkerService) sweepHandoffs(ctx context.Context, now time.Time) (int, 
 		return count, machineEvents, err
 	}
 	return count, machineEvents, nil
+}
+
+// sweepHandoffNoteReminders sends every due handoff-note reminder through
+// the orchestration service. A failure is logged and retried next tick; it
+// never blocks the overdue sweep that follows.
+func (s *WorkerService) sweepHandoffNoteReminders(ctx context.Context) int {
+	if s.handoffNoteReminder == nil {
+		return 0
+	}
+	n, err := s.handoffNoteReminder.SweepHandoffNoteReminders(ctx)
+	if err != nil {
+		s.logger.Warn("handoff note reminder sweep failed",
+			slog.Int("sent", n),
+			slog.String("error", err.Error()),
+		)
+		return n
+	}
+	return n
 }
 
 // abandonOverdueActiveHandoffs abandons overdue or broken active handoffs.

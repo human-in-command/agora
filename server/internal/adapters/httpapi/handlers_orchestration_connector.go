@@ -183,6 +183,7 @@ func (rt *Router) finishIdleTakenSessions(ctx context.Context, acks []app.Connec
 			takenIDs = append(takenIDs, a.SessionID)
 			if idleSessionIDs[a.SessionID] {
 				_, _ = rt.deps.Orchestration.FinishHandoffIfIdle(ctx, a.SessionID)
+				_, _ = rt.deps.Orchestration.MaybeSendHandoffNoteReminder(ctx, a.SessionID)
 			}
 		}
 	}
