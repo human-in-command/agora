@@ -122,15 +122,18 @@ func ValidateWarmHibernateSettingsUpdate(idleMinutes, contextMin, fallbackReques
 // WarmHibernateCandidate describes the observable state of a live session
 // evaluated for warm hibernation.
 type WarmHibernateCandidate struct {
-	SessionID                int64
-	SessionEnded             bool
-	AutoSuccessorExcluded    bool
-	LaunchedByAgora          bool
-	HasActiveHandoff         bool
-	AlreadyRelayed           bool
-	HasPendingTerminate      bool
-	HasOpenThread            bool
-	InTurn                   bool
+	SessionID             int64
+	SessionEnded          bool
+	AutoSuccessorExcluded bool
+	LaunchedByAgora       bool
+	HasActiveHandoff      bool
+	AlreadyRelayed        bool
+	HasPendingTerminate   bool
+	HasOpenThread         bool
+	InTurn                bool
+	// DeliverySkipReason: when non-empty, delivery to this session is not
+	// possible right now (WarmHibernateDeliverySkipReason); hibernation waits.
+	DeliverySkipReason       string
 	AbandonedHibernateCount  int
 	LastAbandonedHibernateAt *time.Time
 	LastActivityAt           time.Time
@@ -181,6 +184,9 @@ func EvaluateWarmHibernate(settings WarmHibernateSettings, cand WarmHibernateCan
 	if cand.InTurn {
 		return WarmHibernateDecision{SkipReason: "in_turn"}
 	}
+	if r := strings.TrimSpace(cand.DeliverySkipReason); r != "" {
+		return WarmHibernateDecision{SkipReason: r}
+	}
 	if cand.AbandonedHibernateCount >= WarmHibernateMaxAbandons {
 		return WarmHibernateDecision{SkipReason: "hibernate_breaker_tripped"}
 	}
@@ -229,4 +235,26 @@ func EvaluateWarmHibernate(settings WarmHibernateSettings, cand WarmHibernateCan
 	}
 
 	return WarmHibernateDecision{SkipReason: "below_floor"}
+}
+
+// WarmHibernateDeliverySkipReason reports why delivery to a session is not
+// possible right now, mirroring the delivery contract of the connector
+// runtime; empty when the session is deliverable.
+func WarmHibernateDeliverySkipReason(st DeliverySessionState) string {
+	switch {
+	case st.EndedAt != nil:
+		return "session_ended"
+	case st.CreditPaused:
+		return "delivery_credit_paused"
+	case st.Suspended:
+		return "delivery_suspended"
+	case st.HeldAt != nil:
+		return "delivery_held"
+	case strings.TrimSpace(st.DeliveryBlocked) != "":
+		return "delivery_blocked"
+	case st.Deliverer != "connector":
+		return "delivery_unavailable"
+	default:
+		return ""
+	}
 }

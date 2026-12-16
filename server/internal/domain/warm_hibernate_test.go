@@ -259,3 +259,52 @@ func TestEvaluateWarmHibernate_WokenSessionHasNoLifetimeImmunity(t *testing.T) {
 		t.Fatalf("in-turn woken session must stay awake, got %+v", got)
 	}
 }
+
+func TestWarmHibernateDeliverySkipReason(t *testing.T) {
+	now := time.Date(2026, 12, 16, 9, 30, 0, 0, time.UTC)
+	ended := now
+	held := now
+	cases := map[string]struct {
+		st   DeliverySessionState
+		want string
+	}{
+		"deliverable":   {st: DeliverySessionState{Deliverer: "connector"}, want: ""},
+		"session ended": {st: DeliverySessionState{Deliverer: "connector", EndedAt: &ended}, want: "session_ended"},
+		"credit paused": {st: DeliverySessionState{Deliverer: "connector", CreditPaused: true}, want: "delivery_credit_paused"},
+		"suspended":     {st: DeliverySessionState{Deliverer: "connector", Suspended: true}, want: "delivery_suspended"},
+		"held":          {st: DeliverySessionState{Deliverer: "connector", HeldAt: &held}, want: "delivery_held"},
+		"blocked":       {st: DeliverySessionState{Deliverer: "connector", DeliveryBlocked: " quota "}, want: "delivery_blocked"},
+		"no connector":  {st: DeliverySessionState{}, want: "delivery_unavailable"},
+	}
+	for name, tc := range cases {
+		if got := WarmHibernateDeliverySkipReason(tc.st); got != tc.want {
+			t.Errorf("%s: skip reason = %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+func TestEvaluateWarmHibernateSkipsUndeliverableSessions(t *testing.T) {
+	now := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	settings := WarmHibernateSettings{Enabled: true, IdleMinutes: 45, ContextMin: 50000}
+	base := WarmHibernateCandidate{
+		SessionID:       60,
+		LaunchedByAgora: true,
+		HasOpenThread:   true,
+		LastActivityAt:  now.Add(-90 * time.Minute),
+		MetricNature:    "fill",
+		ContextUsed:     intPtr(80000),
+	}
+	if got := EvaluateWarmHibernate(settings, base, now); !got.Eligible {
+		t.Fatalf("deliverable session must be eligible, got %+v", got)
+	}
+	for _, reason := range []string{
+		"session_ended", "delivery_credit_paused", "delivery_suspended",
+		"delivery_held", "delivery_blocked", "delivery_unavailable",
+	} {
+		cand := base
+		cand.DeliverySkipReason = reason
+		if got := EvaluateWarmHibernate(settings, cand, now); got.Eligible || got.SkipReason != reason {
+			t.Fatalf("skip reason %q must block hibernation, got %+v", reason, got)
+		}
+	}
+}

@@ -506,3 +506,9 @@ func (s *OrchestrationService) launchWokenSuccessor(
 	}
 	return launchAction, updated, stageLines, nil
 }
+
+// GetDeliverySessionStates exposes the batch delivery-state read of the
+// orchestration repository to the worker's warm-hibernation tick.
+func (s *OrchestrationService) GetDeliverySessionStates(ctx context.Context, sessionIDs []int64) (map[int64]domain.DeliverySessionState, error) {
+	return s.repo.GetDeliverySessionStates(ctx, sessionIDs)
+}
