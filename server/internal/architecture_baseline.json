@@ -305,7 +305,6 @@
     "server/internal/adapters/postgres/worker_repo.go": 2502,
     "server/internal/adapters/valkey/eventbus.go": 609,
     "server/internal/app/auth_service.go": 1021,
-    "server/internal/app/content_service.go": 4473,
     "server/internal/app/handoff_service.go": 1576,
     "server/internal/app/messaging_runtime_service.go": 1190,
     "server/internal/app/messaging_service.go": 4456,

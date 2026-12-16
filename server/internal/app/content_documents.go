@@ -1,0 +1,208 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"agora/server/internal/domain"
+	"agora/shared/apiv3"
+)
+
+// Document deposit, replacement and reading.
+
+// --- Input / Result DTOs ---
+
+// DepositDocumentInput carries parameters for creating a Markdown document.
+type DepositDocumentInput struct {
+	Title    string
+	Content  string
+	Audience string
+	Display  string
+	Pinned   bool
+}
+
+// ReplaceDocumentInput carries parameters for depositing a new document version.
+type ReplaceDocumentInput struct {
+	Title   *string
+	Content string
+	Pinned  *bool
+}
+
+// ReplaceDocumentResult returns the updated document and whether it changed.
+type ReplaceDocumentResult struct {
+	Document  domain.Document
+	Unchanged bool
+	MessageID *int64
+}
+
+// DepositDocument creates a new Markdown document (v1) in threadID.
+func (s *ContentService) DepositDocument(ctx context.Context, actor domain.Actor, threadID int64, in DepositDocumentInput) (domain.Document, error) {
+	thread, err := s.requireThreadWritableSession(ctx, actor, threadID)
+	if err != nil {
+		return domain.Document{}, err
+	}
+	title, ref := domain.ValidateDocumentTitle(in.Title)
+	if ref != nil {
+		return domain.Document{}, ref
+	}
+	content, ref := domain.ValidateDocumentContent(in.Content)
+	if ref != nil {
+		return domain.Document{}, ref
+	}
+	audience, ref := domain.NormalizeAudience(in.Audience)
+	if ref != nil {
+		return domain.Document{}, ref
+	}
+
+	now := s.clock.Now().UTC()
+	sessID := actor.SessionID
+	agentID := actor.AgentID
+
+	var doc domain.Document
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		created, err := s.repo.CreateDocument(txCtx, domain.Document{
+			ThreadID:       threadID,
+			Title:          title,
+			Content:        content,
+			CreatedBy:      agentID,
+			CreatedSession: &sessID,
+			Audience:       audience,
+		}, in.Pinned, actor.Handle(), now)
+		if err != nil {
+			return err
+		}
+		ev := "document"
+		docID := created.ID
+		msgText := fmt.Sprintf("Document %q deposited by %s", title, actor.Handle())
+		if _, err := s.repo.AppendThreadMessage(
+			txCtx, thread, "system", nil, nil, &agentID, &sessID, msgText, &docID, &ev, now,
+		); err != nil {
+			return err
+		}
+		doc = created
+		return nil
+	})
+	if err != nil {
+		return domain.Document{}, err
+	}
+	return doc, nil
+}
+
+// ReplaceDocumentVersion creates the next version of an existing document.
+func (s *ContentService) ReplaceDocumentVersion(ctx context.Context, actor domain.Actor, threadID, docID int64, in ReplaceDocumentInput) (ReplaceDocumentResult, error) {
+	thread, err := s.requireThreadWritableSession(ctx, actor, threadID)
+	if err != nil {
+		return ReplaceDocumentResult{}, err
+	}
+	content, ref := domain.ValidateDocumentContent(in.Content)
+	if ref != nil {
+		return ReplaceDocumentResult{}, ref
+	}
+	var nextTitle string
+	if in.Title != nil {
+		t, ref := domain.ValidateDocumentTitle(*in.Title)
+		if ref != nil {
+			return ReplaceDocumentResult{}, ref
+		}
+		nextTitle = t
+	}
+
+	now := s.clock.Now().UTC()
+	sessID := actor.SessionID
+	agentID := actor.AgentID
+
+	var res ReplaceDocumentResult
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		cur, err := s.replaceDocumentCurrent(txCtx, actor, threadID, docID, in)
+		if err != nil {
+			return err
+		}
+		title := cur.Title
+		if nextTitle != "" {
+			title = nextTitle
+		}
+		if title == cur.Title && content == cur.Content && in.Pinned == nil {
+			res = ReplaceDocumentResult{Document: cur, Unchanged: true}
+			return nil
+		}
+		updated, err := s.repo.UpdateDocumentVersion(txCtx, threadID, docID, title, content, in.Pinned, agentID, &sessID, actor.Handle(), now)
+		if err != nil {
+			return err
+		}
+		msgID, err := s.appendDocumentVersionMessage(txCtx, thread, actor, agentID, sessID, updated, now)
+		if err != nil {
+			return err
+		}
+		res = ReplaceDocumentResult{
+			Document:  updated,
+			Unchanged: false,
+			MessageID: &msgID,
+		}
+		return nil
+	})
+	if err != nil {
+		return ReplaceDocumentResult{}, err
+	}
+	return res, nil
+}
+
+// replaceDocumentCurrent loads the document to version and checks its editability.
+func (s *ContentService) replaceDocumentCurrent(ctx context.Context, actor domain.Actor, threadID, docID int64, in ReplaceDocumentInput) (domain.Document, error) {
+	cur, err := s.repo.GetDocument(ctx, threadID, docID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found.", "Verify the document ID and thread ID.")
+		}
+		return domain.Document{}, err
+	}
+	if cur.DeckID != nil {
+		if err := s.checkDeckEditableInThreadTx(ctx, actor, threadID, *cur.DeckID, in.Pinned != nil); err != nil {
+			return domain.Document{}, err
+		}
+	} else if err := s.CanEditDeck(ctx, actor, cur.CreatedBy); err != nil {
+		return domain.Document{}, err
+	}
+	if cur.ArchivedAt != nil {
+		return domain.Document{}, domain.Conflict(
+			apiv3.CodeDocumentArchived,
+			"Cannot version an archived document.",
+			"Restore the document before publishing a new version.",
+		)
+	}
+	return cur, nil
+}
+
+// appendDocumentVersionMessage records the system line of a published version.
+func (s *ContentService) appendDocumentVersionMessage(ctx context.Context, thread domain.ThreadSummary, actor domain.Actor, agentID, sessID int64, updated domain.Document, now time.Time) (int64, error) {
+	ev := "document"
+	dID := updated.ID
+	msgText := fmt.Sprintf("%s updated %q (v%d)", actor.Handle(), updated.Title, updated.Version)
+	return s.repo.AppendThreadMessage(
+		ctx, thread, "system", nil, nil, &agentID, &sessID, msgText, &dID, &ev, now,
+	)
+}
+
+// ListDocuments returns all visible documents in threadID.
+func (s *ContentService) ListDocuments(ctx context.Context, actor domain.Actor, threadID int64, includeArchived bool, limit int) ([]domain.Document, error) {
+	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
+		return nil, err
+	}
+	return s.repo.ListDocuments(ctx, threadID, includeArchived, clampLimit(limit))
+}
+
+// GetDocument returns a single document with its full Markdown content.
+func (s *ContentService) GetDocument(ctx context.Context, actor domain.Actor, threadID, docID int64) (domain.Document, error) {
+	if _, err := s.requireThreadReadable(ctx, actor, threadID); err != nil {
+		return domain.Document{}, err
+	}
+	doc, err := s.repo.GetDocument(ctx, threadID, docID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found.", "Verify the document ID.")
+		}
+		return domain.Document{}, err
+	}
+	return doc, nil
+}
