@@ -87,7 +87,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyIds, nowMs) {
   if (!qs.length) return null;
   const prov = cs[0].provider;
   const name = displayName(cs[0]);
-  const { ageS, perimee: stale, cause, causeDetail, quotaUnreadable, degrade } = blockState(cs, nowMs);
+  const { ageS, perimee: stale, cause, causeDetail, quotaUnreadable, degrade, lastObserved } = blockState(cs, nowMs);
   // Partition into primary long window, optional primary 5 h short rail, and secondary
   // pools. The primary long window always drives the headline percentage, 6 px bar, tile
   // tint, and detail popover global status; the 5 h rail alerts independently at >= 85%
@@ -199,6 +199,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyIds, nowMs) {
     causeDetail,
     quotaUnreadable,
     degrade,
+    lastObserved,
     credit,
     creditScopes,
     dayRequests,
