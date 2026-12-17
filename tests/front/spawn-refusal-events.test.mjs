@@ -100,4 +100,36 @@ describe('spawn_refused and enriched launch_failed rendering', () => {
     assert.equal(classified.niveau, 'alerte');
     assert.equal(classified.sousTitre, 'exit status 1');
   });
+
+  it('writes the sentence of a tool the owner keeps out, from the code', () => {
+    const msg = { kind: 'system', event: 'spawn_refused',
+      event_data: { kind: 'spawn_refused', machine: 'workstation', tool: 'claude-code', reason: 'tool_to_confirm', reason_code: 'tool_to_confirm' } };
+    setAppLanguage('en');
+    assert.equal(eventRendering(msg).texte,
+      'Spawn refused on workstation (claude-code): Tool claude-code on workstation is detected and waits for its owner’s decision: only the owner can accept it, Machines page (Use button).');
+    setAppLanguage('fr');
+    assert.equal(eventRendering(msg).texte,
+      'Lancement refusé sur workstation (claude-code) : L’outil claude-code sur workstation est détecté et attend la décision de son propriétaire : seul le propriétaire peut l’accepter, page Machines (bouton Utiliser).');
+  });
+
+  it('writes the sentence of a tool the owner excluded, from the code', () => {
+    const msg = { kind: 'system', event: 'launch_failed',
+      event_data: { kind: 'spawn_refused', machine: 'workstation', tool: 'codex', reason_code: 'tool_excluded', state: 'rejected' } };
+    setAppLanguage('en');
+    assert.equal(eventRendering(msg).texte,
+      'Spawn refused on workstation (codex): Tool codex on workstation is excluded by its owner: only the owner can include it again, Machines page (Use button).');
+    setAppLanguage('fr');
+    assert.equal(eventRendering(msg).texte,
+      'Lancement refusé sur workstation (codex) : L’outil codex sur workstation est exclu par son propriétaire : seul le propriétaire peut le réinclure, page Machines (bouton Utiliser).');
+  });
+
+  it('shows an older connector sentence as received, without a code', () => {
+    setAppLanguage('fr');
+    const msg = { kind: 'system', event: 'spawn_refused',
+      event_data: { kind: 'spawn_refused', machine: 'workstation', tool: 'claude-code',
+        reason: "tool detected on this machine, to be confirmed by the owner in Odea's Machines view" } };
+    const rendered = eventRendering(msg);
+    assert.match(rendered.texte,
+      /Lancement refusé sur workstation \(claude-code\) : tool detected on this machine, to be confirmed by the owner in Odea's Machines view$/);
+  });
 });

@@ -39,8 +39,8 @@ func TestToolLinesGap(t *testing.T) {
 		"mismatch: this terminal finds claude at /home/l/.nvm/versions/node/v22.14.0/bin/claude, the service does not",
 		"odea install --review",
 		"zcode 0.16.9 (detected): /usr/local/bin/zcode",
-		"spawn: no — tool detected on this machine, to be confirmed",
-		"→ confirm it in Odea's Machines view",
+		"spawn: no — tool detected, waiting for its owner's confirmation in Odea's Machines view",
+		"→ Odea's Machines view: only the owner can confirm zcode (Use button)",
 	} {
 		if !strings.Contains(l, pattern) {
 			t.Errorf("manque %q dans :\n%s", pattern, l)

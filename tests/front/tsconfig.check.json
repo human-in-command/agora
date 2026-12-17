@@ -95,6 +95,7 @@
     "../../web/js/share-pure.js",
     "../../web/js/shortcuts-pure.js",
     "../../web/js/sketch-pure.js",
+    "../../web/js/spawn-refusal-pure.js",
     "../../web/js/sse-pure.js",
     "../../web/js/startup-pure.js",
     "../../web/js/subscription-availability-pure.js",
