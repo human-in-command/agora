@@ -285,7 +285,7 @@ func (s *MessagingService) addCreateThreadParticipants(txCtx context.Context, th
 		}); err != nil {
 			return err
 		}
-		line := domain.TruncateRunes(fmt.Sprintf("Invited to thread #%d: %s", thread.ID, thread.Subject), 200)
+		line := domain.ThreadRefLine("Invited to ", thread.Subject, thread.ID, "")
 		if _, err := s.repo.CreateBreadcrumb(txCtx, domain.Breadcrumb{
 			ToAgent:   t.agentID,
 			ThreadID:  &thread.ID,

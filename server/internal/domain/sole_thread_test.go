@@ -73,7 +73,7 @@ func TestRemainingAloneParticipant(t *testing.T) {
 
 func TestSoleThreadLineBounds(t *testing.T) {
 	short := SoleThreadLine(42, "Short subject")
-	if !strings.Contains(short, "Only you left in thread #42 « Short subject »") {
+	if !strings.Contains(short, `Only you left in thread "Short subject" (thread #42)`) {
 		t.Fatalf("unexpected short line: %q", short)
 	}
 	if !strings.Contains(short, "odea close 42") || strings.Contains(short, "GET /api/v3/threads/42") {

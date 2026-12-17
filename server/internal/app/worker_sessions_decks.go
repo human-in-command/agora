@@ -423,7 +423,7 @@ func (s *WorkerService) processDeckFilingGroup(ctx context.Context, k deckFiling
 	var sentBreadcrumb bool
 	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		if k.SessionID > 0 && humanCount > 0 && first.ThreadState == domain.ThreadStateOpen {
-			line := fmt.Sprintf("%s filed %d document(s) in thread #%d (%s).", first.UserName, humanCount, first.ThreadID, first.ThreadSubject)
+			line := domain.ThreadRefLine(fmt.Sprintf("%s filed %d document(s) in ", first.UserName, humanCount), first.ThreadSubject, first.ThreadID, ".")
 			tid := first.ThreadID
 			if _, err := s.repo.InsertBreadcrumb(txCtx, k.AgentID, &k.SessionID, &tid, domain.BreadcrumbKindSignal, line, nil, now); err != nil {
 				return err
