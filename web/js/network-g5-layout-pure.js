@@ -392,42 +392,13 @@ function g5Perimeter(m, O, posS, islandByRepo, circleOf, glide, glided) {
   return { b2, satByName, satById, quarterById, myCircleR, displayIslands };
 }
 
-export function layoutG5(entry, settings = G5) {
-  const m = g5Model(entry, settings);
-  const { r, b2Active, mem, sessions, extSessions, lentSessions, threads, sharing, byRepository,
-    lentTeams, lentShares, ownOnes, now } = m;
-  const circleOf = (islands) => g5CircleOf(islands, lentShares, r);
-  let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
-  if (mem && mem.iles.size > 0) {
-    ({ O, glide, glided, tightens } = g5AnchoredLayout(m, circleOf));
-  } else {
-    O = g5ColdLayout(m);
-  }
-  const posS = g5SessionPositions(O, r);
-
-  const islandByRepo = new Map(O.map((island) => [island.repo, island]));
-
-  const { b2, satByName, satById, quarterById, myCircleR, displayIslands } =
-    g5Perimeter(m, O, posS, islandByRepo, circleOf, glide, glided);
-
-  // the human, at the center of the crown, under the thread floor (several: side by side)
-  const hums = entry.humains || [];
-  const posH = new Map();
-  // gateway guests, at the same level (placed lower, once threads are placed: on a ring, in
-  // the direction of their threads).
-  const truthy = hums.filter((x) => !x.invite && !x.teammate);
-  const guests = hums.filter((x) => x.invite && !x.teammate);
-  const peers = hums.filter((x) => x.teammate);
-  truthy.forEach((x, i) => posH.set(x.id, { x: (i - (truthy.length - 1) / 2) * 40, y: r.hautHumain, z: 0 }));
-  if (b2) {
-    // Each teammate / cross-team peer sits at the center of their own satellite circle,
-    // at the same elevation as the main human node (even without agents or machines).
-    for (const p of peers) {
-      const sat = satById.get(p.id) || satByName.get(normKey(p.peerName)) || satByName.get(normKey(p.id.replace(/^h:/, '')));
-      if (sat) posH.set(p.id, { x: sat.x, y: r.hautHumain, z: sat.z });
-    }
-  }
-
+/**
+ * The thread floor: each thread's radius from its message count, its place at the barycenter
+ * of its sessions — perched on the bridge ring when it is shared — then three hundred rounds
+ * of pairwise separation, and the floor it lands on.
+ */
+function g5ThreadPlacement(m, b2, satByName, quarterById) {
+  const { r, threads, ownOnes } = m;
   // the thread floor
   const nmax = Math.max(1, ...threads.map((f) => f.msgs));
   for (const f of threads) f.r = 3.2 + 7 * Math.sqrt(f.msgs / nmax);
@@ -492,6 +463,45 @@ export function layoutG5(entry, settings = G5) {
     z: f.z,
     r: f.r,
   }]));
+  return { posFrom, floors };
+}
+
+export function layoutG5(entry, settings = G5) {
+  const m = g5Model(entry, settings);
+  const { r, mem, sessions, threads, lentShares } = m;
+  const circleOf = (islands) => g5CircleOf(islands, lentShares, r);
+  let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
+  if (mem && mem.iles.size > 0) {
+    ({ O, glide, glided, tightens } = g5AnchoredLayout(m, circleOf));
+  } else {
+    O = g5ColdLayout(m);
+  }
+  const posS = g5SessionPositions(O, r);
+
+  const islandByRepo = new Map(O.map((island) => [island.repo, island]));
+
+  const { b2, satByName, satById, quarterById, myCircleR, displayIslands } =
+    g5Perimeter(m, O, posS, islandByRepo, circleOf, glide, glided);
+
+  // the human, at the center of the crown, under the thread floor (several: side by side)
+  const hums = entry.humains || [];
+  const posH = new Map();
+  // gateway guests, at the same level (placed lower, once threads are placed: on a ring, in
+  // the direction of their threads).
+  const truthy = hums.filter((x) => !x.invite && !x.teammate);
+  const guests = hums.filter((x) => x.invite && !x.teammate);
+  const peers = hums.filter((x) => x.teammate);
+  truthy.forEach((x, i) => posH.set(x.id, { x: (i - (truthy.length - 1) / 2) * 40, y: r.hautHumain, z: 0 }));
+  if (b2) {
+    // Each teammate / cross-team peer sits at the center of their own satellite circle,
+    // at the same elevation as the main human node (even without agents or machines).
+    for (const p of peers) {
+      const sat = satById.get(p.id) || satByName.get(normKey(p.peerName)) || satByName.get(normKey(p.id.replace(/^h:/, '')));
+      if (sat) posH.set(p.id, { x: sat.x, y: r.hautHumain, z: sat.z });
+    }
+  }
+
+  const { posFrom, floors } = g5ThreadPlacement(m, b2, satByName, quarterById);
   if (b2 && (b2.quarters.length || b2.satellites.length)) {
     // External guests sit strictly OUTSIDE the outer organization dotted ring, oriented at
     // the circular barycenter of the repos/threads they participate in, with clean minimum
