@@ -14,7 +14,7 @@ import (
 
 // TerminateSession queues a terminate action for an open session and wakes its machine connector.
 func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domain.Actor, sessionID int64, reason string) (domain.Action, error) {
-	sess, err := s.loadTerminableSession(ctx, actor, sessionID)
+	sess, sleeping, err := s.loadTerminableSession(ctx, actor, sessionID)
 	if err != nil {
 		return domain.Action{}, err
 	}
@@ -24,6 +24,12 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 	actorLineage, launchRequesterIDs := s.terminationLineageRequesters(ctx, actor, sess, termCtx.spawnAct)
 	if err := checkTerminationLauncher(actor, sess, actorLineage, launchRequesterIDs); err != nil {
 		return domain.Action{}, err
+	}
+	// A sleeping session is ended, but its sleep is what has to be cancelled: the
+	// dead-session path would close the row and leave the hibernated handoff behind,
+	// so its threads would never be left (#1000).
+	if sleeping {
+		return s.endSleepingSession(ctx, actor, sess, reason, now, termCtx)
 	}
 	if s.isDeadSessionForTermination(ctx, sess, now) {
 		return s.closeDeadSessionTermination(ctx, actor, sess, reason, now, termCtx)
@@ -40,9 +46,12 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 	return created, nil
 }
 
-func (s *OrchestrationService) loadTerminableSession(ctx context.Context, actor domain.Actor, sessionID int64) (domain.SessionDetail, error) {
+// loadTerminableSession reads the session a caller wants to end, and says whether
+// it is only asleep. A session that went to sleep in a warm hibernation is stored
+// as ended, but nothing runs for it: ending it cancels the sleep (#1000).
+func (s *OrchestrationService) loadTerminableSession(ctx context.Context, actor domain.Actor, sessionID int64) (domain.SessionDetail, bool, error) {
 	if !actor.IsAuthenticated() || actor.Kind == domain.ActorGateway {
-		return domain.SessionDetail{}, domain.Forbidden(
+		return domain.SessionDetail{}, false, domain.Forbidden(
 			apiv3.CodeAccessDenied,
 			"External gateways cannot terminate sessions.",
 			"Authenticate as a session, machine, or operator.",
@@ -51,29 +60,36 @@ func (s *OrchestrationService) loadTerminableSession(ctx context.Context, actor 
 	sess, err := s.sessions.GetSessionByID(ctx, sessionID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return domain.SessionDetail{}, domain.NotFound(
+			return domain.SessionDetail{}, false, domain.NotFound(
 				apiv3.CodeUnknownSession,
 				fmt.Sprintf("Session %d was not found.", sessionID),
 				"Verify the session identifier.",
 			)
 		}
-		return domain.SessionDetail{}, err
+		return domain.SessionDetail{}, false, err
 	}
 	if !actor.CanAdmin() && sess.OwnerUserID != actor.UserID {
-		return domain.SessionDetail{}, domain.Forbidden(
+		return domain.SessionDetail{}, false, domain.Forbidden(
 			apiv3.CodeForeignSession,
 			"You cannot terminate a session belonging to another owner.",
 			"Target a session within your own workspace.",
 		)
 	}
 	if sess.EndedAt != nil {
-		return domain.SessionDetail{}, domain.Conflict(
-			apiv3.CodeSessionEnded,
-			fmt.Sprintf("Session %d has already ended.", sessionID),
-			"No termination action is needed.",
-		)
+		hibernated, hErr := s.repo.HibernatedHandoffExists(ctx, sessionID)
+		if hErr != nil {
+			return domain.SessionDetail{}, false, hErr
+		}
+		if !domain.SessionIsSleeping(sess.EndedAt, hibernated) {
+			return domain.SessionDetail{}, false, domain.Conflict(
+				apiv3.CodeSessionEnded,
+				fmt.Sprintf("Session %d has already ended.", sessionID),
+				"No termination action is needed.",
+			)
+		}
+		return sess, true, nil
 	}
-	return sess, nil
+	return sess, false, nil
 }
 
 type terminationContext struct {
@@ -201,25 +217,9 @@ func (s *OrchestrationService) terminationPresence(ctx context.Context, sessionI
 // immediately in Odea without dispatching a host action.
 func (s *OrchestrationService) closeDeadSessionTermination(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, reason string, now time.Time, termCtx terminationContext) (domain.Action, error) {
 	deadReason := "dead or non-wakeable process: closed in Odea only"
-	agoraParams := map[string]any{
-		"mode":       domain.TerminateModeAgoraOnly,
-		"reason":     deadReason,
-		"session_id": sess.ID,
-	}
-	if trimmed := strings.TrimSpace(reason); trimmed != "" {
-		agoraParams["comment"] = trimmed
-	}
-	agoraParamsJSON, err := json.Marshal(agoraParams)
+	agoraParamsJSON, agoraResultJSON, err := agoraOnlyTerminatePayloads(deadReason, sess.ID, reason)
 	if err != nil {
-		return domain.Action{}, fmt.Errorf("marshal agora_seul terminate parameters: %w", err)
-	}
-	agoraResultJSON, err := json.Marshal(map[string]any{
-		"status": "done",
-		"mode":   domain.TerminateModeAgoraOnly,
-		"detail": deadReason,
-	})
-	if err != nil {
-		return domain.Action{}, fmt.Errorf("marshal agora_seul terminate result: %w", err)
+		return domain.Action{}, err
 	}
 	var created domain.Action
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
@@ -260,6 +260,106 @@ func (s *OrchestrationService) closeDeadSessionInTx(txCtx context.Context, actor
 	}
 	if txErr = s.repo.RemoveSessionFromOpenThreads(txCtx, sess.ID); txErr != nil {
 		return domain.Action{}, txErr
+	}
+	return created, nil
+}
+
+// agoraOnlyTerminatePayloads builds the parameters and the result of a terminate
+// gesture that stays in Odea because there is no process to ask.
+func agoraOnlyTerminatePayloads(detail string, sessionID int64, comment string) ([]byte, []byte, error) {
+	agoraParams := map[string]any{
+		"mode":       domain.TerminateModeAgoraOnly,
+		"reason":     detail,
+		"session_id": sessionID,
+	}
+	if trimmed := strings.TrimSpace(comment); trimmed != "" {
+		agoraParams["comment"] = trimmed
+	}
+	agoraParamsJSON, err := json.Marshal(agoraParams)
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshal agora_seul terminate parameters: %w", err)
+	}
+	agoraResultJSON, err := json.Marshal(map[string]any{
+		"status": "done",
+		"mode":   domain.TerminateModeAgoraOnly,
+		"detail": detail,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshal agora_seul terminate result: %w", err)
+	}
+	return agoraParamsJSON, agoraResultJSON, nil
+}
+
+// endSleepingSession ends a session that went to sleep in a warm hibernation. No
+// process runs, so nothing is asked of a host and the answer carries the existing
+// agora_only mode. The sleep is cancelled and the session closed in one
+// transaction: the handoff becomes abandoned — who asked and why, its note kept
+// readable, seen_at set so it is never reported as left in place — and only then
+// does the session leave its threads, which the close does for an ordinary
+// session but skips while a hibernated handoff remains. A wake-up that claimed the
+// row first wins: the abandon moves nothing, and the gesture is refused.
+func (s *OrchestrationService) endSleepingSession(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, reason string, now time.Time, termCtx terminationContext) (domain.Action, error) {
+	detail := "sleeping session: sleep cancelled, ended in Odea only"
+	paramsJSON, resultJSON, err := agoraOnlyTerminatePayloads(detail, sess.ID, reason)
+	if err != nil {
+		return domain.Action{}, err
+	}
+	cancelReason := strings.TrimSpace(reason)
+	if termCtx.handle != "" {
+		if cancelReason == "" {
+			cancelReason = fmt.Sprintf("sleep cancelled by %s", termCtx.handle)
+		} else {
+			cancelReason = fmt.Sprintf("sleep cancelled by %s: %s", termCtx.handle, cancelReason)
+		}
+	}
+	if cancelReason == "" {
+		cancelReason = "sleep cancelled"
+	}
+	sid := sess.ID
+	finishedAt := now
+	var created domain.Action
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		moved, aErr := s.repo.AbandonHibernatedHandoff(txCtx, sess.ID, cancelReason, now)
+		if aErr != nil {
+			return aErr
+		}
+		if !moved {
+			return domain.Conflict(
+				apiv3.CodeSessionEnded,
+				fmt.Sprintf("Session %d is waking up.", sess.ID),
+				"Nothing to end: a wake-up already took this session. Retry once it is running.",
+			)
+		}
+		c, txErr := s.repo.CreateAction(txCtx, domain.Action{
+			Type:               domain.ActionTypeSessionTerminate,
+			TargetSessionID:    &sid,
+			RequesterKind:      requesterKindOf(actor),
+			RequesterAgentID:   termCtx.reqAgentID,
+			RequesterSessionID: termCtx.reqSessionID,
+			RequesterHandle:    termCtx.handle,
+			OriginThreadID:     termCtx.originThreadID,
+			ParentActionID:     termCtx.parentActionID,
+			Depth:              1,
+			State:              domain.ActionStateDone,
+			Parameters:         paramsJSON,
+			Result:             resultJSON,
+			RequestedAt:        now,
+			FinishedAt:         &finishedAt,
+		})
+		if txErr != nil {
+			return txErr
+		}
+		if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, "detached", now); txErr != nil {
+			return txErr
+		}
+		if txErr = s.repo.RemoveSessionFromOpenThreads(txCtx, sess.ID); txErr != nil {
+			return txErr
+		}
+		created = c
+		return nil
+	})
+	if err != nil {
+		return domain.Action{}, err
 	}
 	return created, nil
 }
