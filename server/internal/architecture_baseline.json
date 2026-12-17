@@ -55,6 +55,9 @@
     "server/internal/adapters/httpapi/handlers_ui.go": {
       "github.com/jackc/pgx/v5": 1
     },
+    "server/internal/adapters/httpapi/handlers_ui_autohandoff.go": {
+      "github.com/jackc/pgx/v5": 1
+    },
     "server/internal/adapters/httpapi/handlers_ui_actions.go": {
       "github.com/jackc/pgx/v5": 1
     },
@@ -103,7 +106,7 @@
     "server/internal/adapters/httpapi/handlers_passkeys.go": 0,
     "server/internal/adapters/httpapi/handlers_projects.go": 0,
     "server/internal/adapters/httpapi/handlers_spaces.go": 0,
-    "server/internal/adapters/httpapi/handlers_ui.go": 48,
+    "server/internal/adapters/httpapi/handlers_ui.go": 38,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 27,
     "server/internal/adapters/httpapi/handlers_ui_message_thread.go": 2,
     "server/internal/adapters/httpapi/handlers_welcome.go": 0,
@@ -140,7 +143,29 @@
     "server/internal/adapters/httpapi/ui_overview_human_members.go": 1,
     "server/internal/adapters/httpapi/ui_overview_sessions_sql.go": 0,
     "server/internal/adapters/httpapi/ui_overview_sharing.go": 4,
-    "server/internal/adapters/httpapi/ui_parity.go": 34
+    "server/internal/adapters/httpapi/ui_parity.go": 34,
+    "server/internal/adapters/httpapi/handlers_ui_actions_types.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_autohandoff.go": 10,
+    "server/internal/adapters/httpapi/handlers_ui_autohandoff_types.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_availabilities_read.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_availabilities_write.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_documents.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_documents_actions.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_documents_dto.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_erase.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_invitations.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_launch.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_operations.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_org_admin.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_org_members.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_questions.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_quotas_types.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_sessions_list.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_sessions_list_types.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_thread_admin.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_thread_settings.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_usage.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_usage_types.go": 0
   },
   "httpapi_sql_total": 338,
   "httpapi_untyped_maps": {
@@ -192,7 +217,7 @@
     "server/internal/adapters/httpapi/handlers_spaces.go": 0,
     "server/internal/adapters/httpapi/handlers_thread_entry_mandate.go": 0,
     "server/internal/adapters/httpapi/handlers_tool_account_actions.go": 0,
-    "server/internal/adapters/httpapi/handlers_ui.go": 112,
+    "server/internal/adapters/httpapi/handlers_ui.go": 108,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_actions_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_availabilities_read.go": 0,
@@ -255,9 +280,12 @@
     "server/internal/adapters/httpapi/ui_parity.go": 89,
     "server/internal/adapters/httpapi/ui_session_quadruplet.go": 4,
     "server/internal/adapters/httpapi/warm_hibernate_wake.go": 0,
-    "server/internal/adapters/httpapi/webauthn_verify.go": 0
+    "server/internal/adapters/httpapi/webauthn_verify.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_autohandoff.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_autohandoff_types.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_documents_dto.go": 0
   },
-  "httpapi_untyped_maps_total": 735,
+  "httpapi_untyped_maps_total": 731,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
@@ -290,8 +318,8 @@
     "server/internal/adapters/httpapi/events_parity.go": 917,
     "server/internal/adapters/httpapi/handlers_content.go": 4064,
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": 2234,
-    "server/internal/adapters/httpapi/handlers_ui.go": 3513,
-    "server/internal/adapters/httpapi/handlers_ui_actions.go": 1026,
+    "server/internal/adapters/httpapi/handlers_ui.go": 3109,
+    "server/internal/adapters/httpapi/handlers_ui_actions.go": 1003,
     "server/internal/adapters/httpapi/thread_parity.go": 3223,
     "server/internal/adapters/httpapi/ui_parity.go": 2802
   },
