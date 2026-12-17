@@ -84,6 +84,30 @@ func ChainAlive(firstTurnOver bool, startedAt, now time.Time) bool {
 	return now.Sub(startedAt) < ChainAliveMaxAge
 }
 
+// ChainRetryTargetAllowed is the chain's last barrier (#1007 A): a retry must
+// have a target account, and that account must not be in the tried list.
+func ChainRetryTargetAllowed(accountID *int64, tried []TriedAttempt) bool {
+	if accountID == nil || *accountID <= 0 {
+		return false
+	}
+	return !TriedExcludes(tried, *accountID, "")
+}
+
+// NoChainCandidateLeft is the refusal a retry's planning returns when the
+// arbitration finds no candidate among the subscriptions not yet tried: the chain
+// stops and the failure is said as usual (#1007 A).
+func NoChainCandidateLeft(role string) *Refusal {
+	roleText := strings.TrimSpace(role)
+	if roleText == "" {
+		roleText = "this role"
+	}
+	return Conflict(
+		apiv3.CodeNoChainCandidate,
+		fmt.Sprintf("No subscription left to try for %s: every candidate was refused or already tried.", roleText),
+		"The failure is reported in the thread; launch again with an explicit tool, model or account.",
+	)
+}
+
 // ChainBusyRefusal builds the 409 returned when the same requester asks for the
 // same role in the same thread while a launch chain is still alive (#1007 C): a
 // launch of the chain is requested, or its session has not finished its first
@@ -111,7 +135,7 @@ func ChainBusyRefusal(act Action, role string) *Refusal {
 	return PreFlightRequired(
 		apiv3.CodeLaunchChainRunning,
 		why,
-		"Wait for the single answer in the thread; retry with confirm=true to launch anyway.",
+		"Wait for the single answer in the thread; retry with --confirm-running (confirm_running=true) to launch anyway.",
 	)
 }
 
@@ -236,6 +260,10 @@ func FilterInstallationsForTried(installations []Installation, tried []TriedAtte
 	for _, inst := range installations {
 		cp := inst
 		cp.Accounts = filterInstallationAccounts(inst.Accounts, dropAcc, dropModel)
+		if len(inst.Accounts) > 0 && len(cp.Accounts) == 0 {
+			// Every link of this installation was tried: it leaves the snapshot.
+			continue
+		}
 		out = append(out, cp)
 	}
 	return out

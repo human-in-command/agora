@@ -41,6 +41,11 @@ func (s *OrchestrationService) spawnChainRetry(
 	if plan == nil {
 		return nil, nil
 	}
+	// Last barrier: a retry must have a target account, and it must not be one
+	// already tried — otherwise the chain would loop on the same subscription.
+	if !domain.ChainRetryTargetAllowed(plan.sel.targetAccountID, tried) {
+		return nil, nil
+	}
 	prov, label := s.refusedSubscription(txCtx, reqActor, failedAct, params)
 	nextJSON, err := json.Marshal(chainRetryParams(failedAct.Parameters, params, plan, tried, prov, label, cause))
 	if err != nil {
@@ -129,9 +134,8 @@ func (s *OrchestrationService) refusedSubscription(
 	failedAct domain.Action,
 	params map[string]any,
 ) (string, string) {
-	prov := providerOfAction(failedAct)
-	label, _ := params["account_label"].(string)
-	label = strings.TrimSpace(label)
+	// The account the failed action ran on wins over the parameters, which may
+	// still carry the previous attempt's fields (#1007).
 	failedAccID := failedAct.TargetToolAccountID
 	if failedAccID == nil {
 		if id, _ := params["tool_account_id"].(float64); id > 0 {
@@ -139,27 +143,19 @@ func (s *OrchestrationService) refusedSubscription(
 			failedAccID = &v
 		}
 	}
-	if failedAccID == nil || (prov != "" && label != "") {
-		return prov, label
-	}
-	accounts, err := s.repo.ListToolAccountsByOwner(txCtx, reqActor.UserID)
-	if err != nil {
-		return prov, label
-	}
-	for i := range accounts {
-		acc := &accounts[i]
-		if acc.ID != *failedAccID {
-			continue
+	if failedAccID != nil {
+		if accounts, err := s.repo.ListToolAccountsByOwner(txCtx, reqActor.UserID); err == nil {
+			for i := range accounts {
+				acc := &accounts[i]
+				if acc.ID == *failedAccID {
+					return acc.Provider, acc.Label
+				}
+			}
 		}
-		if prov == "" {
-			prov = acc.Provider
-		}
-		if label == "" {
-			label = acc.Label
-		}
-		break
 	}
-	return prov, label
+	prov := providerOfAction(failedAct)
+	label, _ := params["account_label"].(string)
+	return prov, strings.TrimSpace(label)
 }
 
 // chainRetryParams builds the next action's parameters: the same work, the new
@@ -175,6 +171,12 @@ func chainRetryParams(
 	next := make(map[string]any, len(params)+5)
 	for k, v := range params {
 		next[k] = v
+	}
+	// The copied parameters still carry the previous attempt's account fields:
+	// drop them before the new selection fills them, so a stale provider or
+	// account never rides along (#1007).
+	for _, k := range []string{"provider", "tool_account_id", "account_label", "account_key", "account_type"} {
+		delete(next, k)
 	}
 	next["tool"] = plan.sel.tool
 	next["model"] = plan.sel.model

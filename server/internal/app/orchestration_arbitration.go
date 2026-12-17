@@ -456,6 +456,13 @@ func (s *OrchestrationService) launchArbitrateUnsetToolModel(ctx context.Context
 			if choice.Unavailable != "" {
 				sel.levelReason = choice.Unavailable
 			}
+		} else if len(exclude) > 0 {
+			// A retry chain (#1007 A): the arbitration found nothing among the
+			// subscriptions not yet tried — no candidate left, refuse at once
+			// instead of falling through to the first installation.
+			ref := domain.NoChainCandidateLeft(in.Role)
+			s.notifyLaunchRefusal(ctx, rc, sel, ref)
+			return rank, sel, ref
 		}
 	}
 	return rank, sel, nil

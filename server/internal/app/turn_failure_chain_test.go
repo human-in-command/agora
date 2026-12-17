@@ -77,7 +77,7 @@ func TestReportTurnFailureChainRetriesOnNextSubscription(t *testing.T) {
 	conn := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "workstation"}
 	// The incident's launch: a level, nothing imposed, so choice is "odea"; the
 	// stored tool/model are the resolved ones.
-	params := `{"machine_id":10,"machine":"workstation","tool":"claude-code","model":"claude-sonnet-5-5","tool_account_id":7,"level":"standard","rank":20,"role":"Builder","thread_id":101,"origin_thread_id":101,"choice":"odea"}`
+	params := `{"machine_id":10,"machine":"workstation","tool":"claude-code","model":"claude-sonnet-5-5","tool_account_id":7,"provider":"xai","account_label":"GLM old","account_key":"sk-old","account_type":"subscription","level":"standard","rank":20,"role":"Builder","thread_id":101,"origin_thread_id":101,"choice":"odea"}`
 	svc, repo, sessions := chainEnv(t, params)
 
 	in := TurnFailureInput{SessionKey: "key", Cause: "quota exhausted", Kind: "quota", FirstTurn: true}
@@ -123,6 +123,14 @@ func TestReportTurnFailureChainRetriesOnNextSubscription(t *testing.T) {
 	}
 	if next.TargetToolAccountID == nil || *next.TargetToolAccountID != 8 {
 		t.Errorf("target account = %v, want 8", next.TargetToolAccountID)
+	}
+	// The previous attempt's account fields must not ride along: the new ones
+	// replace them.
+	if np["provider"] != "google" {
+		t.Errorf("provider = %v, want the new account's google (not the stale xai)", np["provider"])
+	}
+	if np["account_label"] == "GLM old" || np["account_key"] == "sk-old" {
+		t.Errorf("stale account fields survived: label %v key %v", np["account_label"], np["account_key"])
 	}
 	// B: no launch_failed line while the chain goes on; the refusal travels on
 	// the retry action.
@@ -471,7 +479,7 @@ func TestLaunchSession409WhileChainAlive(t *testing.T) {
 	if !strings.Contains(ref.Why, "Builder") || !strings.Contains(ref.Why, "#42") {
 		t.Errorf("why must say what Odea is already trying: %q", ref.Why)
 	}
-	if !strings.Contains(ref.WhatToDo, "confirm=true") {
+	if !strings.Contains(ref.WhatToDo, "confirm_running=true") {
 		t.Errorf("what_to_do must name the confirmation flag: %q", ref.WhatToDo)
 	}
 
@@ -497,5 +505,34 @@ func TestLaunchSession409WhileChainAlive(t *testing.T) {
 	repo.aliveChainLaunch = nil
 	if _, err := svc.LaunchSession(ctx, actor, in); err != nil {
 		t.Fatalf("launch without an alive chain refused: %v", err)
+	}
+}
+
+// #1007 A: a chain whose remaining candidates are all refused or known-empty ends
+// after as many attempts as there are subscriptions with room — one failure line,
+// no relaunch on a tried account. Here the only remaining subscription is at 100 %.
+func TestReportTurnFailureChainSkipsSaturatedSubscriptionAndStops(t *testing.T) {
+	ctx := context.Background()
+	conn := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "workstation"}
+	parent := int64(6)
+	params := `{"machine_id":10,"tool":"claude-code","model":"claude-sonnet-5-5","tool_account_id":7,"rank":20,"choice":"odea","thread_id":101,"origin_thread_id":101,"tried":[{"account":7}]}`
+	svc, repo, _ := chainEnv(t, params)
+	repo.spawn.ParentActionID = &parent
+	// The only other subscription is known to be full.
+	full := 100.0
+	resets := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	repo.quotas = []domain.QuotaWindow{{ToolAccountID: 8, WindowName: "5h", Utilization: &full, MeasuredAt: time.Date(2026, 12, 8, 1, 0, 0, 0, time.UTC), ResetsAt: &resets}}
+	in := TurnFailureInput{SessionKey: "key", Cause: "quota exhausted", Kind: "quota", FirstTurn: true}
+	if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.createdActions) != 0 {
+		t.Fatalf("a saturated subscription must not be retried: %+v", repo.createdActions)
+	}
+	if repo.spawn.State != domain.ActionStateFailed {
+		t.Fatalf("the spawn must count as failed, got %q", repo.spawn.State)
+	}
+	if len(repo.sysMsgs) != 1 || repo.sysMsgs[0].event != "launch_failed" {
+		t.Fatalf("one failure line at chain end, got %+v", repo.sysMsgs)
 	}
 }

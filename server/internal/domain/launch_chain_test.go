@@ -136,6 +136,11 @@ func TestFilterInstallationsForTried(t *testing.T) {
 	if err := json.Unmarshal(got[0].Accounts[1].Models, &m2); err != nil || len(m2) != 0 {
 		t.Fatalf("48427 models after model_gone on grok-4.7 = %s, want empty list", got[0].Accounts[1].Models)
 	}
+	// Every link of the installation tried: it leaves the snapshot entirely.
+	got = FilterInstallationsForTried(insts, []TriedAttempt{{Account: 9}, {Account: 48427}})
+	if len(got) != 0 {
+		t.Fatalf("all links tried: the installation must leave the snapshot, got %+v", got)
+	}
 }
 
 func TestFilterModelsForTried(t *testing.T) {
@@ -202,7 +207,7 @@ func TestChainBusyRefusal(t *testing.T) {
 	if !strings.Contains(ref.Why, "Builder") || !strings.Contains(ref.Why, "#42") || !strings.Contains(ref.Why, "grok/grok-4.7") {
 		t.Errorf("why must name the role, the launch and what it is trying: %q", ref.Why)
 	}
-	if !strings.Contains(ref.WhatToDo, "confirm=true") {
+	if !strings.Contains(ref.WhatToDo, "confirm_running=true") || !strings.Contains(ref.WhatToDo, "--confirm-running") {
 		t.Errorf("what_to_do must name the confirmation flag: %q", ref.WhatToDo)
 	}
 	// No role and no selection: the refusal still says what is known.
@@ -235,5 +240,39 @@ func TestFirstTurnOverAndChainAlive(t *testing.T) {
 	}
 	if ChainAlive(true, started, now) {
 		t.Errorf("first turn over: the chain is not alive however young")
+	}
+}
+
+func TestChainRetryTargetAllowed(t *testing.T) {
+	tried := []TriedAttempt{{Account: 7}, {Account: 48427, Model: "grok-4.7"}}
+	if ChainRetryTargetAllowed(nil, tried) {
+		t.Errorf("no target account: not allowed")
+	}
+	zero := int64(0)
+	if ChainRetryTargetAllowed(&zero, tried) {
+		t.Errorf("account 0: not allowed")
+	}
+	a7 := int64(7)
+	if ChainRetryTargetAllowed(&a7, tried) {
+		t.Errorf("account 7 is tried: not allowed")
+	}
+	// model_gone on 48427 excludes only that model, the account itself may be retried.
+	a48 := int64(48427)
+	if !ChainRetryTargetAllowed(&a48, tried) {
+		t.Errorf("account 48427 with only grok-4.7 tried: the account itself is allowed")
+	}
+	a8 := int64(8)
+	if !ChainRetryTargetAllowed(&a8, tried) {
+		t.Errorf("account 8, never tried: allowed")
+	}
+}
+
+func TestNoChainCandidateLeft(t *testing.T) {
+	ref := NoChainCandidateLeft("Builder")
+	if ref == nil || ref.Code != apiv3.CodeNoChainCandidate || ref.HTTPStatus() != 409 {
+		t.Fatalf("NoChainCandidateLeft = %+v, want 409 no_chain_candidate", ref)
+	}
+	if !strings.Contains(ref.Why, "Builder") {
+		t.Errorf("why must name the role: %q", ref.Why)
 	}
 }

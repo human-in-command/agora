@@ -19,6 +19,18 @@ func (s *OrchestrationService) boardExcludingTried(ctx context.Context, ownerUse
 	// A model stays only if an installation of this machine is still linked to a
 	// remaining account of its provider.
 	board.models = domain.FilterModelsForTried(board.models, board.toolAccounts, filtered, exclude)
+	// In a chain, a subscription known to be empty counts as refused (#1007): its
+	// models leave the board, so arbitration picks another one. The first launch
+	// keeps its behaviour (the saturated choice is reported with its reason).
+	kept := board.models[:0]
+	for _, m := range board.models {
+		qa, ok := board.accounts[m.Account]
+		if ok && qa.IsSaturatedFor(domain.ScopesForModel(m.Tool, m.ID, m.Account)) {
+			continue
+		}
+		kept = append(kept, m)
+	}
+	board.models = kept
 	return board, nil
 }
 

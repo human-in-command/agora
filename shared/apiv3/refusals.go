@@ -147,6 +147,7 @@ const (
 	CodeNotReceived             RefusalCode = "not_received"
 	CodePendingRequests         RefusalCode = "pending_requests"
 	CodeLaunchChainRunning      RefusalCode = "launch_chain_running"
+	CodeNoChainCandidate       RefusalCode = "no_chain_candidate"
 	CodeConfirmationRequired    RefusalCode = "confirmation_required"
 	CodeSelfContainedConfirmReq RefusalCode = "self_contained_confirmation_required"
 	CodeMandateFixed            RefusalCode = "mandate_fixed"
