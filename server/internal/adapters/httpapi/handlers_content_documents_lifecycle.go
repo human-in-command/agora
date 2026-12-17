@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/shared/apiv3"
 )
@@ -34,8 +35,7 @@ func (rt *Router) handleDocumentArchiveToggle(w http.ResponseWriter, r *http.Req
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	th, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, true)
-	if err != nil {
+	if _, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, true); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -51,13 +51,6 @@ func (rt *Router) handleDocumentArchiveToggle(w http.ResponseWriter, r *http.Req
 	}
 
 	now := rt.deps.Clock.Now().UTC()
-	tx, err := rt.deps.DB.Begin(r.Context())
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin document archive tx: %w", err))
-		return
-	}
-	defer func() { _ = tx.Rollback(r.Context()) }()
-
 	var archAt *time.Time
 	var archBy *string
 	opVal := "restaurer"
@@ -68,27 +61,21 @@ func (rt *Router) handleDocumentArchiveToggle(w http.ResponseWriter, r *http.Req
 		opVal = "archiver"
 		msgText = fmt.Sprintf("%s archived %q", whoName, doc.Title)
 	}
-	if _, err := tx.Exec(r.Context(), `
-		UPDATE documents SET archived_at = $1, archived_by = $2 WHERE id = $3 AND thread_id = $4
-	`, archAt, archBy, docID, threadID); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("toggle document archive %d: %w", docID, err))
-		return
-	}
-	eventData := map[string]any{
-		"par":         "humain",
-		"qui":         whoName,
-		"titre":       doc.Title,
-		"document":    docID,
-		"fil":         threadID,
-		"archive_doc": opVal,
-	}
-	mid, err := rt.insertDeckSystemMessage(r.Context(), tx, th, actorAgentID, msgText, eventData, now)
+	mid, err := rt.deps.Content.ArchiveDocument(r.Context(), threadID, docID, archAt, archBy, app.DocumentSystemEvent{
+		CausedByAgent: actorAgentID,
+		Content:       msgText,
+		EventData: map[string]any{
+			"par":         "humain",
+			"qui":         whoName,
+			"titre":       doc.Title,
+			"document":    docID,
+			"fil":         threadID,
+			"archive_doc": opVal,
+		},
+		Now: now,
+	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	if err := tx.Commit(r.Context()); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit document archive tx: %w", err))
 		return
 	}
 	rt.publishThreadMessageWakeup(r.Context(), threadID, mid, domain.MessageKindSystem)
@@ -146,13 +133,13 @@ func (rt *Router) handleDocumentPinToggle(w http.ResponseWriter, r *http.Request
 		pinAt = &now
 		pinBy = &whoName
 	}
+	// One transaction for both rows, and a failure is answered with an error: a
+	// document must never come back pinned when the stored pin never moved.
 	if doc.DeckID != nil {
-		_, _ = rt.deps.DB.Exec(r.Context(), `
-			UPDATE deck_threads SET pinned_at = $1, pinned_by = $2 WHERE deck_id = $3 AND thread_id = $4
-		`, pinAt, pinBy, *doc.DeckID, threadID)
-		_, _ = rt.deps.DB.Exec(r.Context(), `
-			UPDATE decks SET pinned_at = $1, pinned_by = $2 WHERE id = $3 AND thread_id = $4
-		`, pinAt, pinBy, *doc.DeckID, threadID)
+		if err := rt.deps.Content.PinDocument(r.Context(), *doc.DeckID, threadID, pinAt, pinBy); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
 	}
 	rt.maskDocumentForViewer(r.Context(), actor.UserID, &doc)
 	out := documentToJSON(doc, true)

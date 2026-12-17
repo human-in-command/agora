@@ -328,6 +328,18 @@ func bumpDocumentBlockVersion(ctx context.Context, q Querier, deckID int64, cont
 	return nil
 }
 
+// SetDocumentArchived writes the archive markers of one document, or clears them
+// when archivedAt is nil. Callers keep the surrounding gesture in one transaction.
+func (r *ContentRepo) SetDocumentArchived(ctx context.Context, threadID, docID int64, archivedAt *time.Time, archivedBy *string) error {
+	q := QuerierFromContext(ctx, r.pool)
+	if _, err := q.Exec(ctx, `
+		UPDATE documents SET archived_at = $1, archived_by = $2 WHERE id = $3 AND thread_id = $4
+	`, archivedAt, archivedBy, docID, threadID); err != nil {
+		return fmt.Errorf("set document %d archived: %w", docID, err)
+	}
+	return nil
+}
+
 // --- Attachments ---
 
 func (r *ContentRepo) CreateAttachment(ctx context.Context, att domain.Attachment, now time.Time) (domain.Attachment, error) {

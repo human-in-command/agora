@@ -13,6 +13,23 @@ import (
 	"time"
 )
 
+// SetDeckPinnedForThread writes the pin markers on the deck and on its link to one
+// thread. Both writes belong to the same transaction: callers wrap the call.
+func (r *ContentRepo) SetDeckPinnedForThread(ctx context.Context, deckID, threadID int64, pinnedAt *time.Time, pinnedBy *string) error {
+	q := QuerierFromContext(ctx, r.pool)
+	if _, err := q.Exec(ctx, `
+		UPDATE deck_threads SET pinned_at = $1, pinned_by = $2 WHERE deck_id = $3 AND thread_id = $4
+	`, pinnedAt, pinnedBy, deckID, threadID); err != nil {
+		return fmt.Errorf("pin deck %d in thread %d: %w", deckID, threadID, err)
+	}
+	if _, err := q.Exec(ctx, `
+		UPDATE decks SET pinned_at = $1, pinned_by = $2 WHERE id = $3 AND thread_id = $4
+	`, pinnedAt, pinnedBy, deckID, threadID); err != nil {
+		return fmt.Errorf("pin deck %d: %w", deckID, err)
+	}
+	return nil
+}
+
 func (r *ContentRepo) ResolveDeckID(ctx context.Context, rawID int64) (int64, error) {
 	if rawID <= 0 {
 		return 0, domain.ErrNotFound

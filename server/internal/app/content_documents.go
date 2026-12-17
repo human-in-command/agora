@@ -37,6 +37,56 @@ type ReplaceDocumentResult struct {
 	MessageID *int64
 }
 
+// DocumentSystemEvent describes the system message that records a document
+// gesture, passed next to the write it documents so both share one transaction.
+type DocumentSystemEvent struct {
+	CausedByAgent int64
+	Content       string
+	EventData     map[string]any
+	Now           time.Time
+}
+
+// ArchiveDocument sets or clears the archive markers of a document and records the
+// matching system message in the same transaction. A nil archivedAt restores it.
+func (s *ContentService) ArchiveDocument(
+	ctx context.Context,
+	threadID, docID int64,
+	archivedAt *time.Time,
+	archivedBy *string,
+	msg DocumentSystemEvent,
+) (int64, error) {
+	var msgID int64
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.SetDocumentArchived(txCtx, threadID, docID, archivedAt, archivedBy); err != nil {
+			return err
+		}
+		thread, err := s.repo.GetThreadSummary(txCtx, threadID)
+		if err != nil {
+			return err
+		}
+		causedByAgent := msg.CausedByAgent
+		id, err := s.repo.AppendThreadSystemMessage(txCtx, thread, &causedByAgent, nil, msg.Content, "document", msg.EventData, msg.Now)
+		if err != nil {
+			return err
+		}
+		msgID = id
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return msgID, nil
+}
+
+// PinDocument pins or unpins the deck backing a document, on the deck and on its
+// link to one thread. Both rows move in one transaction, and a failure is reported
+// rather than swallowed: an error never answers a success.
+func (s *ContentService) PinDocument(ctx context.Context, deckID, threadID int64, pinnedAt *time.Time, pinnedBy *string) error {
+	return s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		return s.repo.SetDeckPinnedForThread(txCtx, deckID, threadID, pinnedAt, pinnedBy)
+	})
+}
+
 // DepositDocument creates a new Markdown document (v1) in threadID.
 func (s *ContentService) DepositDocument(ctx context.Context, actor domain.Actor, threadID int64, in DepositDocumentInput) (domain.Document, error) {
 	thread, err := s.requireThreadWritableSession(ctx, actor, threadID)
