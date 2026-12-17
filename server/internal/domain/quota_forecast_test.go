@@ -105,7 +105,7 @@ func TestQuotaBurnSurvivesAReset(t *testing.T) {
 }
 
 func TestParseUsageWindow(t *testing.T) {
-	for name, bars := range map[string]int{"15m": 15, "1h": 30, "6h": 36, "24h": 48, "7d": 42} {
+	for name, bars := range map[string]int{"15m": 15, "1h": 30, "5h": 30, "24h": 48, "7d": 42} {
 		if w := ParseUsageWindow(name); w.Name != name || w.Bars() != bars {
 			t.Errorf("%s: got %s with %d bars, want %d", name, w.Name, w.Bars(), bars)
 		}

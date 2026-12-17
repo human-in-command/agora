@@ -8,7 +8,7 @@
 // -- consumption
 // -----------------------------------------------------------------------------
 //
-// The route `GET /api/v3/ui/usage?window=15m|1h|6h|24h|7d` returns one row per session, with
+// The route `GET /api/v3/ui/usage?window=15m|1h|5h|24h|7d` returns one row per session, with
 // its tokens over the window and their split over the chart's bars (`bars`: `[bar, input,
 // output, cache read, cache write]`, empty bars left out). What follows is the pure part of
 // the screen: the dimensions filters and charts read, the bars, the pie slices (the
@@ -20,7 +20,7 @@ import { sessionLevelInfo } from './model-pure.js';
 import { API_PRICES } from './api-prices.js';
 
 /** The windows served. */
-export const USAGE_WINDOWS = ['15m', '1h', '6h', '24h', '7d'];
+export const USAGE_WINDOWS = ['15m', '1h', '5h', '24h', '7d'];
 
 /** The colors a chart can tell apart; what does not fit goes to "others" (0, a grey). */
 export const CHART_SLOTS = 6;
@@ -476,7 +476,7 @@ export function axisTop(v) {
   return [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].map((k) => k * unit).find((k) => k >= v * 0.999);
 }
 
-const TICK_MIN = { '15m': 5, '1h': 15, '6h': 60, '24h': 240, '7d': 1440 };
+const TICK_MIN = { '15m': 5, '1h': 15, '5h': 60, '24h': 240, '7d': 1440 };
 
 /** The times marked under the chart, on round local hours: `[ms, …]`. */
 export function axisTimes(window, fromMs, toMs) {

@@ -19,6 +19,7 @@ import { apiPriceSplit, assignSlots, baseModel, cacheRewriteBadge, cacheRewriteS
   launchLevelLabel, modelReasoningKey, modelReasoningLabel, providerSlots, reasoningAboveValues,
   reasoningFilterLabel, rowsInBar, sessionLaunchLevel, sessionModelReasoningKeys,
   sessionReasoningLevels, sessionReasoningSummary } from './usage-pure.js';
+import { measuredMetric } from './usage-metric-pure.js';
 import { TIER_SLOTS, USAGE_METRICS, USAGE_PRESETS, buildUsageApiQuery, isHighContextSession,
   buildUsageProviderRibbon, computeInvestigationKpis, computeTierComparison, formatMetricValue, isAnomalySession,
   rowMetricValue, sessionAnomalies, sessionStatusTags, tierInsight, tokenSplitBars, usageMetricBars } from './usage-investigation-pure.js';
@@ -56,7 +57,7 @@ let customTo = null;
 let rangeOpen = false;
 let rangeErr = '';
 const storedMetric = readStore(METRIC_STORE);
-let metric = USAGE_METRICS.includes(storedMetric) ? storedMetric : 'quota';
+let wantedMetric = USAGE_METRICS.includes(storedMetric) ? storedMetric : 'quota', metric = wantedMetric; // chosen, shown
 let quickView = 'tier';
 let filters = {};
 let split = readStore(SPLIT_STORE) || 'level';
@@ -213,8 +214,8 @@ function choosePreset(nextPreset) {
 
 function chooseMetric(nextMetric) {
   if (nextMetric === metric) return;
-  metric = nextMetric;
-  writeStore(METRIC_STORE, metric);
+  wantedMetric = nextMetric;
+  writeStore(METRIC_STORE, wantedMetric);
   render();
 }
 
@@ -303,6 +304,7 @@ function render() {
   if (!frame || !el.contains(frame.body)) layOut(el);
 
   const all = consuming();
+  metric = measuredMetric(all, wantedMetric);
   const fDims = filterDims();
   const sDims = splitDims();
   const scopeTxt = chosenProvider() ? providerName(chosenProvider()) : tr('usage.scope_all');
