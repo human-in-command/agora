@@ -166,12 +166,17 @@ type pendingMachineEvent struct {
 // 10-minute periodic sweeper (thread freshness, idle sessions, orphan actions,
 // handoffs, invitations, availabilities, and retention purges).
 // WarmHibernateOrchestrator is the subset of OrchestrationService used by
-// WorkerService to request warm hibernation handoffs and wake hibernated
-// handoffs when scheduled wakeups fire.
+// WorkerService to request warm hibernation handoffs, wake hibernated
+// handoffs when scheduled wakeups fire, and end sleeping sessions the
+// end-without-thread loop has kept waiting through its grace period.
 type WarmHibernateOrchestrator interface {
 	RequestHandoff(ctx context.Context, actor domain.Actor, sessionID int64, in RequestHandoffInput) (domain.Handoff, error)
 	WakeHibernatedHandoffsForThread(ctx context.Context, threadID int64, excludeSessionID *int64) (int, error)
 	GetDeliverySessionStates(ctx context.Context, sessionIDs []int64) (map[int64]domain.DeliverySessionState, error)
+	// EndSleepingSession ends a sleeping session on behalf of the
+	// end-without-thread loop. It reports false when a wake-up claimed the
+	// session first: the wake-up wins, and there is nothing left to end.
+	EndSleepingSession(ctx context.Context, sessionID int64, reason string, now time.Time) (bool, error)
 }
 
 type WorkerService struct {

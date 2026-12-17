@@ -9,10 +9,10 @@ import (
 )
 
 // TestSleepingSessionListingPG18 verifies on real PostgreSQL that a sleeping
-// session — ended, with a hibernated handoff — is listed only while an open,
-// unarchived thread could still wake it. The rule is one predicate shared by the
-// interface's session list and by `odea pulse` (#1000). Nothing is deleted: the
-// session is still there, it only stops appearing.
+// session — ended, with a hibernated handoff — keeps its place in the lists:
+// the interface's session list and `odea pulse` show it whether its thread is
+// open or closed, and the end-without-thread loop takes the one with no open
+// thread as a candidate, asleep (#1020).
 func TestSleepingSessionListingPG18(t *testing.T) {
 	pool, _ := startTestPostgres(t)
 	ctx := context.Background()
@@ -42,7 +42,8 @@ func TestSleepingSessionListingPG18(t *testing.T) {
 		t.Fatalf("seed agent: %v", err)
 	}
 
-	// seedSleeping stores one sleeping session: ended, then put to sleep.
+	// seedSleeping stores one sleeping session launched by Odea: ended, then put
+	// to sleep, with the spawn action the end-without-thread loop looks for.
 	seedSleeping := func(code string) int64 {
 		t.Helper()
 		var sessID int64
@@ -59,6 +60,12 @@ func TestSleepingSessionListingPG18(t *testing.T) {
 			VALUES ($1, $2, 'hibernated', 'operator', 'slp@agora', $3, 'Preserved state.', 'warm hibernate', $4, $4, 'hibernate')
 		`, sessID, agentID, ownerID, now); err != nil {
 			t.Fatalf("seed hibernated handoff %s: %v", code, err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state)
+			VALUES ('agora/host.session.spawn', $1, 'operator', 'slp@agora', 1, 'done')
+		`, sessID); err != nil {
+			t.Fatalf("seed spawn action %s: %v", code, err)
 		}
 		return sessID
 	}
@@ -105,8 +112,8 @@ func TestSleepingSessionListingPG18(t *testing.T) {
 	if !inList[wakeable] {
 		t.Fatalf("sleeping session with an open thread must stay in the session list, got %v", inList)
 	}
-	if inList[forgotten] {
-		t.Fatalf("sleeping session with no open thread must leave the session list, got %v", inList)
+	if !inList[forgotten] {
+		t.Fatalf("a sleeping session must keep its place in the session list, got %v", inList)
 	}
 
 	pulse, err := repo.ListPulseOpenSessions(ctx, []int64{agentID}, false, ownerID)
@@ -120,23 +127,34 @@ func TestSleepingSessionListingPG18(t *testing.T) {
 	if !inPulse[wakeable] {
 		t.Fatalf("sleeping session with an open thread must stay in the pulse, got %v", inPulse)
 	}
-	if inPulse[forgotten] {
-		t.Fatalf("sleeping session with no open thread must leave the pulse, got %v", inPulse)
+	if !inPulse[forgotten] {
+		t.Fatalf("a sleeping session must keep its place in the pulse, got %v", inPulse)
 	}
 
-	// Reopening a thread lists the forgotten one again: nothing was deleted.
-	if _, err := pool.Exec(ctx, `UPDATE threads SET state = 'open' WHERE id = $1`, closedThreadID); err != nil {
-		t.Fatalf("reopen thread: %v", err)
-	}
-	relisted, err := repo.ListUISessions(ctx, ownerID)
+	// The end-without-thread loop takes the sleeping session with no open thread
+	// as a candidate, asleep, and leaves the one an open thread still holds.
+	workerRepo := postgres.NewWorkerRepo(pool)
+	threadless, err := workerRepo.ListThreadlessSessions(ctx)
 	if err != nil {
-		t.Fatalf("ListUISessions after reopen: %v", err)
+		t.Fatalf("ListThreadlessSessions: %v", err)
 	}
-	back := false
-	for _, row := range relisted {
-		back = back || row.ID == forgotten
+	var forgottenListed, forgottenAsleep, wakeableListed bool
+	for _, row := range threadless {
+		switch row.SessionID {
+		case forgotten:
+			forgottenListed = true
+			forgottenAsleep = row.Sleeping
+		case wakeable:
+			wakeableListed = true
+		}
 	}
-	if !back {
-		t.Fatalf("a reopened thread must list the sleeping session again")
+	if !forgottenListed {
+		t.Fatalf("the sleeping session with no open thread must be a candidate of the end-without-thread loop, got %v", threadless)
+	}
+	if !forgottenAsleep {
+		t.Fatalf("the candidate must carry Sleeping true, got %v", threadless)
+	}
+	if wakeableListed {
+		t.Fatalf("a sleeping session with an open thread must not be a candidate, got %v", threadless)
 	}
 }

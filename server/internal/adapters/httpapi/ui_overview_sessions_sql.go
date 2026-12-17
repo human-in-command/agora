@@ -1,12 +1,10 @@
 package httpapi
 
-import "agora/server/internal/sqllisting"
-
 // uiOverviewSessionsSQL lists the sessions the Network overview shows: open sessions alive
 // or active in the window, ended sessions that spoke in the window, restricted to what the
-// user may see. A sleeping session is listed there by the same rule as in the sessions list
-// and `odea pulse` (sqllisting.SessionListed): only while an open thread could wake it. Parameters: $1 user id, $2 now, $3 presence cut, $4 window start,
-// $5 all time.
+// user may see. What exists is listed: a sleeping session keeps its place whatever
+// the window is (#1020). Parameters: $1 user id, $2 now, $3 presence cut,
+// $4 window start, $5 all time.
 //
 // Shape (agora#84): the sessions that authored a message in the window are computed once,
 // by an index scan on messages, instead of re-evaluating a correlated EXISTS for every
@@ -30,18 +28,14 @@ func uiOverviewSessionsSQL() string {
 			JOIN agents a ON a.id = s.agent_id
 			JOIN machines m ON m.id = a.machine_id
 			LEFT JOIN session_deliverers sd ON sd.session_id = s.id
-			LEFT JOIN LATERAL (
-			    SELECT h.state FROM handoffs h
-			    WHERE h.session_id = s.id AND h.state = 'hibernated'
-			    ORDER BY h.id DESC LIMIT 1
-			) hh ON TRUE
-			WHERE ` + sqllisting.SessionListed("hh.state", `(
+			WHERE (
 			    s.id IN (SELECT session_id FROM message_sessions)
 			    OR (s.ended_at IS NULL AND (
 			        s.last_seen_at >= $3
 			        OR COALESCE(sd.heartbeat_at, s.deliverer_at) >= $3
 			    ))
-			  )`) + `
+			    OR EXISTS (SELECT 1 FROM handoffs hh WHERE hh.session_id = s.id AND hh.state = 'hibernated')
+			  )
 			  AND (
 			    m.owner_user_id = $1
 			    OR EXISTS (
