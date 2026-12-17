@@ -41,6 +41,18 @@ const streamWeekly429 = `{"type":"error","message":"Weekly usage limit exceeded 
 const streamTransient429 = `{"type":"error","message":"Rate limit exceeded: too many requests per minute, try again in a few seconds","statusCode":429}
 `
 
+// grok 1.0.92 streams text chunks as {"type":"text","data":"…"} (thought the
+// same way): the parser must read `data` too, or a successful real turn is
+// logged with no text.
+func TestParseOutputDataField(t *testing.T) {
+	r := ParseOutput("{\"type\":\"thought\",\"data\":\"checking\"}\n" +
+		"{\"type\":\"text\",\"data\":\"po\"}\n{\"type\":\"text\",\"data\":\"ng\"}\n" +
+		"{\"type\":\"end\",\"stopReason\":\"end_turn\",\"sessionId\":\"" + testUUID + "\"}\n")
+	if r.Text != "pong" || !r.Ended || r.Session != testUUID {
+		t.Fatalf("data-field stream: %+v", r)
+	}
+}
+
 func TestParseOutputRendered(t *testing.T) {
 	r := ParseOutput("non-json startup line\n" + streamOK)
 	if err := r.Err(); err != nil {

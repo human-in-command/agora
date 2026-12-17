@@ -228,6 +228,7 @@ type streamEvent struct {
 	Text        string       `json:"text"`
 	Content     string       `json:"content"`
 	Delta       string       `json:"delta"`
+	Data        string       `json:"data"` // grok 1.0.92 streams text chunks as {"type":"text","data":"…"}
 	StopReason  string       `json:"stopReason"`
 	StopSC      string       `json:"stop_reason"`
 	Message     string       `json:"message"`
@@ -328,6 +329,9 @@ func ParseOutput(output string) Result {
 			}
 			if chunk == "" {
 				chunk = e.Content
+			}
+			if chunk == "" {
+				chunk = e.Data
 			}
 			textBuf.WriteString(chunk)
 		case "usage":
