@@ -10,6 +10,15 @@ import (
 // for free-tier providers (OpenRouter, OpenCode Zen, etc.). While now < Until,
 // QuotaPausedProviders keeps the provider out of automatic arbitration without
 // background probing; once now >= Until, the next real launch candidate retries it.
+//
+// An account carries two different pauses, each in its own capabilities key, so
+// that nothing reads one for the other (#942):
+//   - AccountBackoffKey: the account was refused (failed launch or turn, an
+//     out-of-credit notice). It can stop working, and the launch choice and the
+//     screens say so.
+//   - QuotaReadBackoffKey: the provider refused to be measured (a 429 on its
+//     usage endpoint). It only delays the next reading; the subscription keeps
+//     working with its last known measure.
 
 const (
 	// AccountBackoffBase is the first cooldown duration after a free provider failure.
@@ -20,6 +29,17 @@ const (
 	// occurred within this window after the previous cooldown expired.
 	AccountBackoffResetWindow = 2 * time.Hour
 	maxBackoffReasonRunes     = 120
+)
+
+const (
+	// AccountBackoffKey is the capabilities key of the account pause.
+	AccountBackoffKey = "backoff"
+	// accountBackoffLegacyKey is the former French key of the account pause; it is
+	// read and cleaned up, never written.
+	accountBackoffLegacyKey = "recul"
+	// QuotaReadBackoffKey is the capabilities key of the pause between two meter
+	// readings. No account reader looks at it.
+	QuotaReadBackoffKey = "read_backoff"
 )
 
 // AccountBackoff represents an account's scheduled cooldown retry_at state.
@@ -57,7 +77,7 @@ func ReadAccountBackoff(caps []byte) *AccountBackoff {
 	if err := json.Unmarshal(caps, &root); err != nil {
 		return nil
 	}
-	for _, key := range []string{"backoff", "recul"} {
+	for _, key := range []string{AccountBackoffKey, accountBackoffLegacyKey} {
 		raw, ok := root[key].(map[string]any)
 		if !ok {
 			continue
@@ -108,9 +128,9 @@ func WriteAccountBackoff(caps []byte, st *AccountBackoff) []byte {
 	if len(caps) > 0 {
 		_ = json.Unmarshal(caps, &root)
 	}
-	delete(root, "recul")
+	delete(root, accountBackoffLegacyKey)
 	if st == nil {
-		delete(root, "backoff")
+		delete(root, AccountBackoffKey)
 	} else {
 		entry := map[string]any{
 			"n":     st.N,
@@ -119,7 +139,7 @@ func WriteAccountBackoff(caps []byte, st *AccountBackoff) []byte {
 		if r := SanitizeBackoffReason(st.Reason); r != "" {
 			entry["reason"] = r
 		}
-		root["backoff"] = entry
+		root[AccountBackoffKey] = entry
 	}
 	b, err := json.Marshal(root)
 	if err != nil {

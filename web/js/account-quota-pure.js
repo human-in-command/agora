@@ -55,17 +55,46 @@ export function isLocalAccount(account) {
   return !!account && (account.type === 'local' || account.billing_tier === 'local');
 }
 
+/** Whether a quota row of this account comes from a real meter (not a refusal). */
+function accountHasMeter(account) {
+  const rows = Array.isArray(account && account.quotas) ? account.quotas : [];
+  return rows.some((q) => q && q.source !== 'out_of_credit');
+}
+
 /**
+ * The accounts a header ribbon shows: the Subscriptions screen's `shownAccounts`
+ * decides its own list and may keep everything (#942).
+ * @typedef {object} OrphanFilterOptions
+ * @property {boolean} [keepUnmeasuredSiblings] keep an account nothing measures
+ *   beside a measured account of its provider (the Subscriptions screen, where
+ *   the owner acts on it).
+ */
+
+/**
+ * Drops the rows that would show a provider twice in the ribbon:
+ * - an unbound, non-suspended orphan when the same provider has a bound account;
+ * - an account nothing measures (no meter row: a machine declared the tool
+ *   without a key) when the same provider has a measured one, so a working
+ *   subscription never sits beside a ghost. A local account and the only account
+ *   of a provider always stay.
  * @param {SubscriptionAccount[]|null|undefined} accounts
+ * @param {OrphanFilterOptions} [options]
  * @returns {SubscriptionAccount[]}
  */
-export function filterOrphanAccounts(accounts) {
+export function filterOrphanAccounts(accounts, { keepUnmeasuredSiblings = false } = {}) {
   const all = Array.isArray(accounts) ? accounts : [];
   const boundProviders = new Set(all.filter((c) => c && c.suspended !== true
     && ((c.machines || []).length > 0 || (c.installations || []).length > 0)).map((c) => c.provider));
-  if (!boundProviders.size) return all;
-  return all.filter((c) => !(c && boundProviders.has(c.provider) && c.suspended !== true
-    && (c.machines || []).length === 0 && (c.installations || []).length === 0));
+  const bound = boundProviders.size
+    ? all.filter((c) => !(c && boundProviders.has(c.provider) && c.suspended !== true
+      && (c.machines || []).length === 0 && (c.installations || []).length === 0))
+    : all;
+  if (keepUnmeasuredSiblings) return bound;
+  const measuredProviders = new Set(bound.filter((c) => c && c.suspended !== true
+    && accountHasMeter(c)).map((c) => c.provider));
+  if (!measuredProviders.size) return bound;
+  return bound.filter((c) => !(c && measuredProviders.has(c.provider) && c.suspended !== true
+    && !isLocalAccount(c) && !accountHasMeter(c)));
 }
 
 /** @param {string|null|undefined} label @param {string|null|undefined} providerLabel @returns {boolean} */
@@ -92,7 +121,9 @@ export function canonicalAccountName(account, all = []) {
     : knownProvider !== provider ? knownProvider
       : account.provider_label || account.label || account.provider || '';
   name = String(name || '').trim();
-  const visible = filterOrphanAccounts(all);
+  // The name tells an account from its siblings whether they show or not: the
+  // Subscriptions screen keeps an unmeasured duplicate the ribbon hides (#942).
+  const visible = filterOrphanAccounts(all, { keepUnmeasuredSiblings: true });
   const duplicates = visible.filter((c) => c && c.provider === account.provider);
   const label = String(account.label || '').trim();
   if (duplicates.length > 1 && label && !isLocalAccount(account)) {

@@ -130,14 +130,14 @@ func TestQuotaBackoff429AndLegacyJSON(t *testing.T) {
 		t.Fatalf("b4 = %+v, want N=4 +1h cap", b4)
 	}
 
-	// Reads legacy "recul" key and preserves unrelated capability fields on write.
-	legacyCaps := []byte(`{"plan":"pro","recul":{"n":2,"jusqua":"2026-12-02T13:20:00Z"}}`)
-	parsed := readQuotaBackoff(legacyCaps)
-	if parsed == nil || parsed.N != 2 || !parsed.Until.Equal(now.Add(20*time.Minute)) {
-		t.Fatalf("readQuotaBackoff(legacy) = %+v", parsed)
+	// Writes its own key, round-trips, and leaves every other capability field
+	// alone -- the account pause included (#942).
+	accountPause := []byte(`{"plan":"pro","backoff":{"n":2,"until":"2026-12-02T13:20:00Z","reason":"quota"}}`)
+	if parsed := readQuotaBackoff(accountPause); parsed != nil {
+		t.Fatalf("a refusal pause is not a reading pause: %+v", parsed)
 	}
 
-	updated := writeQuotaBackoff(legacyCaps, &b3)
+	updated := writeQuotaBackoff(accountPause, &b3)
 	var m map[string]any
 	if err := json.Unmarshal(updated, &m); err != nil {
 		t.Fatalf("unmarshal updated caps: %v", err)
@@ -145,15 +145,48 @@ func TestQuotaBackoff429AndLegacyJSON(t *testing.T) {
 	if m["plan"] != "pro" {
 		t.Fatalf("plan field lost after writeQuotaBackoff: %v", m)
 	}
-	if _, hasLegacy := m["recul"]; hasLegacy {
-		t.Fatalf("expected legacy recul key to be replaced by backoff: %v", m)
+	if _, kept := m["backoff"]; !kept {
+		t.Fatalf("writeQuotaBackoff dropped the account pause: %v", m)
 	}
 	if readQuotaBackoff(updated) == nil || readQuotaBackoff(updated).N != 3 {
-		t.Fatalf("failed to round-trip backoff: %+v", readQuotaBackoff(updated))
+		t.Fatalf("failed to round-trip the reading pause: %+v", readQuotaBackoff(updated))
 	}
 
 	cleared := writeQuotaBackoff(updated, nil)
 	if readQuotaBackoff(cleared) != nil {
-		t.Fatalf("expected cleared backoff to be nil, got %+v", readQuotaBackoff(cleared))
+		t.Fatalf("expected cleared reading pause to be nil, got %+v", readQuotaBackoff(cleared))
+	}
+	var clearedDoc map[string]any
+	if err := json.Unmarshal(cleared, &clearedDoc); err != nil {
+		t.Fatalf("unmarshal cleared caps: %v", err)
+	}
+	if _, kept := clearedDoc["backoff"]; !kept {
+		t.Fatalf("a successful reading cleared the account pause: %v", clearedDoc)
+	}
+}
+
+// A refused reading (HTTP 429 on the usage endpoint) still slows the next
+// reading down: the connector reads its next slot from the server, and the
+// subscription stays available meanwhile (#942).
+func TestRefusedReadingOnlyDelaysTheNextRead(t *testing.T) {
+	now := time.Date(2026, 12, 2, 13, 0, 0, 0, time.UTC)
+	caps := writeQuotaBackoff([]byte(`{"plan":"pro"}`), nil)
+	st := advanceQuotaBackoff(readQuotaBackoff(caps), now)
+	caps = writeQuotaBackoff(caps, &st)
+
+	if pause := domain.ActiveAccountBackoff(caps, now); pause != nil {
+		t.Fatalf("a refused reading must not pause the account, got %+v", pause)
+	}
+	read := readQuotaBackoff(caps)
+	if read == nil || !read.Until.Equal(now.Add(10*time.Minute)) {
+		t.Fatalf("reading pause = %+v, want +10m", read)
+	}
+	// The last reading is 40 minutes old: the cadence alone would allow an
+	// immediate reading, the pause holds it until it ends.
+	measured := now.Add(-40 * time.Minute)
+	until := read.Until
+	next := nextQuotaReading(&measured, &until, "anthropic", nil)
+	if next == nil || !next.Equal(now.Add(10*time.Minute)) {
+		t.Fatalf("next reading = %v, want the end of the pause %v", next, now.Add(10*time.Minute))
 	}
 }
