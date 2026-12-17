@@ -1,6 +1,6 @@
 // @ts-check
 /*
- * Odea v2 — network-g5-islands-pure.js: the islands of the G5 layout: their organic radius, the insertion of a new one, the collisions, the arrangement of the sessions and their threads, the refinement of the crossings, the crown around the human and the guests. It reads the measures and the lent plan: layer 3.
+ * Odea v2 — network-g5-islands-pure.js: the islands of the G5 layout: their organic radius, the insertion of a new one, the collisions, the arrangement of the sessions and their threads and the absolute positions of the sessions, the refinement of the crossings, the crown around the human and its circle, and the guests. It reads the measures and the lent plan: layer 3.
  *
  * Pure logic: neither DOM nor network.
  */
@@ -553,4 +553,26 @@ export function setGuests(guests, posFrom, posH, nHumans, r = G5) {
       posH.set(x.id, { x: g.cx + vx * pas, y: r.hautHumain, z: g.cz + vz * pas });
     });
   }
+}
+
+/**
+ * The absolute positions of the sessions: each one on its island, its column height read from
+ * its context percentage.
+ */
+export function g5SessionPositions(O, r) {
+  const posS = new Map();
+  for (const island of O) for (const n of island.m) {
+    n.x = island.x + n.lx; n.z = island.z + n.lz;
+    const t = columnHead(n.pct, r);
+    posS.set(n.id, { x: n.x, y: t.y, z: n.z, h: t.h });
+  }
+  return posS;
+}
+
+/**
+ * The circle around my islands; one that straddles it, or that fades away, does not push it.
+ */
+export function g5CircleOf(islands, lentShares, r) {
+  const there = islands.filter((island) => !island.ghost), home = there.filter((island) => !lentShares.has(island.repo));
+  return Math.max(60, extentOf(home.length ? home : there)) + r.margeCercle;
 }

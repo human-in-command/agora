@@ -1,6 +1,6 @@
 // @ts-check
 /*
- * Odea v2 — network-g5-angles-pure.js: the angles of the G5 layout: the normalization of an angle, the circular mean, the difference, and the opening of the compass slots with their relaxation. It reads the comparator of the measures: layer 1.
+ * Odea v2 — network-g5-angles-pure.js: the angles of the G5 layout: the normalization of an angle, the circular mean, the difference, and the opening of the compass slots with their relaxation, and the angles of a point and of a thread through its island. It reads the comparator of the measures: layer 1.
  *
  * Pure logic: neither DOM nor network.
  */
@@ -215,4 +215,24 @@ export function resolveCompassSlots(slots, gap = 0, defaultStart = 0) {
 
   const finalMap = relaxAnchoredSlots(active, effGap);
   return items.map((it) => finalMap.get(it.id));
+}
+
+/**
+ * The angle of a point seen from the center, through its island when it sits on it.
+ */
+export function g5PointAngle(p, islandByRepo) {
+  if (!p) return null;
+  if (Math.hypot(p.x, p.z) > 1e-3) return Math.atan2(p.z, p.x);
+  const il = islandByRepo.get(p.repo);
+  if (il && Math.hypot(il.x, il.z) > 1e-3) return Math.atan2(il.z, il.x);
+  return null;
+}
+
+/**
+ * The circular mean of the angles of a thread's sessions, seen from the center.
+ */
+export function g5ThreadAngle(f, islandByRepo) {
+  if (!f || !f.ps || !f.ps.length) return null;
+  const angs = f.ps.map((p) => g5PointAngle(p, islandByRepo)).filter(Number.isFinite);
+  return circularMeanAngle(angs);
 }

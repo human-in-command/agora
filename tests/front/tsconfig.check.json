@@ -105,6 +105,7 @@
     "../../web/js/network-g5-perimeter-pure.js",
     "../../web/js/network-g5-pure.js",
     "../../web/js/network-g5-vault-pure.js",
+    "../../web/js/network-g5-window-pure.js",
     "../../web/js/network-heat-pure.js",
     "../../web/js/network-identity-pure.js",
     "../../web/js/network-islets-pure.js",

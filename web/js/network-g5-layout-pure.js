@@ -1,15 +1,16 @@
 // @ts-check
 /*
- * Odea v2 — network-g5-layout-pure.js: the G5 layout itself: `layoutG5`, the orchestration that places the islands, the columns, the threads and the guests from the window. It reads every other G5 module; nothing reads it back: layer 5.
+ * Odea v2 — network-g5-layout-pure.js: the G5 layout itself: `layoutG5`, the orchestration that places the islands, the columns, the threads and the guests from the normalized window. It reads every other G5 module; nothing reads it back: layer 5.
  *
  * Pure logic: neither DOM nor network.
  */
 
-import { circularMeanAngle, resolveCompassSlots } from './network-g5-angles-pure.js';
+import { circularMeanAngle, g5PointAngle, g5ThreadAngle, resolveCompassSlots } from './network-g5-angles-pure.js';
 import { GLIDE, applyGlide, makeRoomForBite, membership, placesOf, planGlide, shrinkIsland, tightenRing } from './network-g5-glide-pure.js';
-import { arrange, arrangeIsland, arrangeSessionsOrganic, insertOrganicIsland, ownThreads, packCrown, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
-import { G5, NO_REPOSITORY, cmp, columnHead, extentOf, floorHeights, footprint, islandHeight, islandOrder, threadFloor } from './network-g5-measures-pure.js';
-import { layoutB2Perimeter, lentByTeam, lentPlaces, lentPlan, lentTeamOf, normKey } from './network-g5-perimeter-pure.js';
+import { arrange, arrangeIsland, arrangeSessionsOrganic, g5CircleOf, g5SessionPositions, insertOrganicIsland, packCrown, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
+import { G5, cmp, columnHead, extentOf, floorHeights, islandHeight, islandOrder, threadFloor } from './network-g5-measures-pure.js';
+import { layoutB2Perimeter, lentByTeam, lentPlaces, lentPlan, normKey } from './network-g5-perimeter-pure.js';
+import { g5Model } from './network-g5-window-pure.js';
 
 /**
  * The G5 layout.
@@ -25,212 +26,156 @@ import { layoutB2Perimeter, lentByTeam, lentPlaces, lentPlan, lentTeamOf, normKe
  *  result then says `gliding` (lay out again soon) and `tightens` (sessions just left, the
  *  scene closes up), and an emptied island is listed with `n: 0` and its `fade`.
  */
-export function layoutG5(entry, settings = G5) {
-  /** @type {typeof G5 & {memoire?: *, now?: number|null, tighten?: boolean, glideMs?: number|null}} */
-  const r = { ...G5, ...settings };
-  const b2Active = Boolean(entry && entry.sharing);
-  const mem = r.memoire && r.memoire.iles && r.memoire.sessions ? r.memoire : null;
-  const allSessions = (entry.sessions || []).map((s) => ({
-    id: s.id, code: s.code || null, relais: s.relais || null,
-    repo: s.repo || NO_REPOSITORY, travaille: !!s.travaille, pct: s.pct, r: footprint(s.pct),
-    isMine: s.isMine !== false, ownerName: s.ownerName || null,
-    lentTeam: lentTeamOf(s, entry.sharing, b2Active),
-  }));
-  // my agents lent to one team sit in that team's quarter, not on a repository island
-  const sessions = b2Active ? allSessions.filter((s) => s.isMine && s.lentTeam == null) : allSessions;
-  const extSessions = b2Active ? allSessions.filter((s) => !s.isMine) : [];
-  const lentSessions = b2Active ? allSessions.filter((s) => s.isMine && s.lentTeam != null) : [];
-  const byId = new Map(allSessions.map((n) => [n.id, n]));
-  const ownById = new Map(sessions.map((n) => [n.id, n]));
-  const threads = (entry.fils || []).map((f) => {
-    const allPs = [...new Set(f.membres || [])].map((id) => byId.get(id)).filter(Boolean);
-    const ownPs = b2Active ? allPs.filter((p) => ownById.has(p.id)) : allPs;
-    // only someone else's sessions share a thread: mine lent to a team are on no island, yet
-    // they remain mine
-    const extPs = b2Active ? allPs.filter((p) => !p.isMine) : [];
-    return {
-      id: f.id, msgs: f.msgs || 0, humain: !!f.humain,
-      shared: Boolean(f.shared || extPs.length > 0),
-      teamId: f.teamId ?? null,
-      ps: ownPs,   // on my islands: they arrange them
-      mine: b2Active ? allPs.filter((p) => p.isMine) : allPs,   // the lent ones too: they place the thread
-      extPs,
-    };
-  });
-
-  // the affinity between repositories
-  const sharing = new Map();
-  for (const f of threads) {
-    const rs = [...new Set(f.ps.map((p) => p.repo))];
-    for (const a of rs) for (const b of rs) if (a !== b) sharing.set(a + '|' + b, (sharing.get(a + '|' + b) || 0) + 1);
-  }
-
-  // the islands
-  const byRepository = new Map();
-  for (const n of sessions) {
-    if (!byRepository.has(n.repo)) byRepository.set(n.repo, []);
-    byRepository.get(n.repo).push(n);
-  }
-  // repositories whose agents are lent to ONE team: their island straddles the circle
-  const lentShares = new Map(), lentTeams = new Map();
-  for (const ls of lentSessions) {
-    if (!lentTeams.has(ls.repo)) lentTeams.set(ls.repo, []);
-    lentTeams.get(ls.repo).push(ls.lentTeam);
-  }
-  for (const [repo, list] of lentTeams) {
-    const n = (byRepository.get(repo) || []).length;
-    if (n && new Set(list).size === 1) lentShares.set(repo, Math.min(0.5, Math.max(0.25, list.length / (n + list.length))));
-  }
-  // the circle around my islands; one that straddles it, or that fades away, does not push it
-  const circleOf = (islands) => {
-    const there = islands.filter((island) => !island.ghost), home = there.filter((island) => !lentShares.has(island.repo));
-    return Math.max(60, extentOf(home.length ? home : there)) + r.margeCercle;
-  };
-  const ownOnes = ownThreads(b2Active ? threads.filter((f) => !f.shared) : threads);
-  const now = Number.isFinite(r.now) ? r.now : null;
+/**
+ * Organic mode: the islands of the previous run stay anchored. A known island keeps its place
+ * and radius, an emptied one fades where it was, new ones are inserted where the threads pull
+ * them, and what changes glides from where things were to where they now go.
+ */
+function g5AnchoredLayout(m, circleOf) {
+  const { r, mem, byRepository, sharing, threads, lentShares, now } = m;
+  const humains = m.entry.humains || [];
   let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
-  if (mem && mem.iles.size > 0) {
-    // organic mode: existing islands and sessions stay anchored
-    const knownIslands = [], newIslands = [];
-    for (const [repo, m] of byRepository) {
-      const islandMemory = mem.iles.get(repo);
-      const island = { repo, m, x: islandMemory ? islandMemory.x : 0, z: islandMemory ? islandMemory.z : 0,
-        R: islandMemory ? islandMemory.R : r.rayonMin, pas: islandMemory ? islandMemory.pas : 0,
-        travail: m.filter((n) => n.travaille).length };
-      if (islandMemory) knownIslands.push(island);
-      else {
-        m.sort((a, b) => (b.r - a.r) || cmp(a.id, b.id));
-        arrange(island, r);
-        newIslands.push(island);
-      }
-    }
-    if (now !== null) {
-      // an emptied island fades where it was
-      for (const [repo, islandMemory] of mem.iles) {
-        if (byRepository.has(repo)) continue;
-        knownIslands.push({ repo, m: [], x: islandMemory.x, z: islandMemory.z, R: islandMemory.R,
-          pas: islandMemory.pas, travail: 0, ghost: true, fade: islandMemory.fade ?? 1 });
-      }
-    }
-    // who lost a session: a handoff, whose heir takes the place, loses none
-    const lost = new Set();
-    let changed = newIslands.length > 0;
-    for (const island of knownIslands) {
-      const was = mem.iles.get(island.repo).ids;
-      if (was === membership(island)) continue;
-      changed = true;
-      const here = new Set(island.m.map((n) => n.id));
-      const heirs = island.m.filter((n) => !mem.sessions.has(n.id)
-        && (n.relais || []).some((code) => (mem.parCode && mem.parCode.get(code) || {}).repo === island.repo)).length;
-      if (was.split(' ').filter((id) => id && !here.has(id)).length > heirs) lost.add(island.repo);
-    }
-    glide = now !== null ? mem.glide || null : null;
-    if (r.tighten && now !== null) changed = true;   // a layer changed: the crown may close up
-    if (glide && changed) {
-      // someone arrives or leaves meanwhile: a new glide, from where things are
-      for (const repo of glide.lost || []) lost.add(repo);
-      glide = null;
-    }
-    const closing = now !== null && (lost.size > 0 || !!r.tighten);
-    const placed = [...knownIslands];
-    newIslands.sort((a, b) => b.m.length - a.m.length || cmp(a.repo, b.repo));
-    for (const island of newIslands) {
-      insertOrganicIsland(island, placed, sharing, r, lentShares);
-      placed.push(island);
-    }
-    O = placed;
-    const standing = O.filter((island) => !island.ghost);
-    const islandOf = new Map(O.map((island) => [island.repo, island]));
-    for (const island of knownIslands) {
-      if (glide || island.ghost) continue;
-      const islandMemory = mem.iles.get(island.repo);
-      arrangeSessionsOrganic(island, islandMemory, mem, threads, islandOf, r);
-      // with a clock, a disc only shrinks by losing a session
-      if (now !== null) island.R = Math.max(island.R, islandMemory.R);
-    }
-    if (glide) {
-      for (const island of knownIslands) {
-        for (const n of island.m) { const p = mem.sessions.get(n.id); n.lx = p.lx; n.lz = p.lz; }
-      }
-    }
-    for (const island of newIslands) {
-      const fs = threads.filter((f) => f.ps.some((p) => p.repo === island.repo));
-      arrangeIsland(island, fs, (f) => {
-        const a = f.ps.filter((p) => p.repo !== island.repo && islandOf.has(p.repo)).map((p) => seenRank(island, islandOf.get(p.repo).x));
-        if (f.humain) a.push(seenRank(island, 0));
-        return a;
-      });
-    }
-    if (newIslands.some((island) => island.m.length >= 2)) {
-      refineIslands(standing, threads, (entry.humains || []).filter((x) => !x.invite && !x.teammate), r, new Set(newIslands));
-    }
-    if (!glide) {
-      if (now !== null) for (const island of standing) if (lost.has(island.repo)) shrinkIsland(island, r);
-      separateIslandCollisions(standing, r);
-      if (closing) {
-        for (const island of standing) island.H = islandHeight(island, r);
-        tightenRing(standing, r, lentShares);
-      }
-      tightens = closing;
-      if (now !== null && changed) {
-        for (const island of O) if (island.ghost) island.fade = 0;
-        const to = { ...placesOf(O), circle: circleOf(O) };
-        glide = planGlide({ islands: mem.iles, sessions: mem.sessions, circle: mem.circle, shown: mem.shown }, to, now,
-          lentShares.size > 0);   // what a straddling island pushes aside is only known once shown
-        if (glide) glide.lost = lost;
-      }
-    }
-    if (glide) {
-      glided = applyGlide(O, glide, now, r.glideMs ?? GLIDE.ms);
-      if (glided >= 1) { O = standing; glide = null; }
-    } else if (now !== null) O = standing;
-  } else {
-    const islands = [];
-    for (const [repo, m] of byRepository) {
-      // the order that breaks arrangement ties: working, then largest context, then id
-      m.sort((a, b) => (b.travaille - a.travaille) || (b.r - a.r) || cmp(a.id, b.id));
-      const island = { repo, m, x: 0, z: 0, R: r.rayonMin, travail: m.filter((n) => n.travaille).length };
+  const knownIslands = [], newIslands = [];
+  for (const [repo, m2] of byRepository) {
+    const islandMemory = mem.iles.get(repo);
+    const island = { repo, m: m2, x: islandMemory ? islandMemory.x : 0, z: islandMemory ? islandMemory.z : 0,
+      R: islandMemory ? islandMemory.R : r.rayonMin, pas: islandMemory ? islandMemory.pas : 0,
+      travail: m2.filter((n) => n.travaille).length };
+    if (islandMemory) knownIslands.push(island);
+    else {
+      m2.sort((a, b) => (b.r - a.r) || cmp(a.id, b.id));
       arrange(island, r);
-      islands.push(island);
+      newIslands.push(island);
     }
-    O = islandOrder(islands, sharing);
-    // the crown around the human; it does not depend on which session takes which place:
-    // once islands are placed, each arranges itself, its threads towards the human and other
-    // islands drawn on their side
-    packCrown(O, r, lentShares);
-    const islandOf = new Map(O.map((island) => [island.repo, island]));
-    const xHumain = 0;   // the humans, side by side around x = 0
-    for (const island of O) {
-      const fs = threads.filter((f) => f.ps.some((p) => p.repo === island.repo));
-      arrangeIsland(island, fs, (f) => {
-        const a = f.ps.filter((p) => p.repo !== island.repo).map((p) => seenRank(island, islandOf.get(p.repo).x));
-        if (f.humain) a.push(seenRank(island, xHumain));
-        return a;
-      });
+  }
+  if (now !== null) {
+    // an emptied island fades where it was
+    for (const [repo, islandMemory] of mem.iles) {
+      if (byRepository.has(repo)) continue;
+      knownIslands.push({ repo, m: [], x: islandMemory.x, z: islandMemory.z, R: islandMemory.R,
+        pas: islandMemory.pas, travail: 0, ghost: true, fade: islandMemory.fade ?? 1 });
     }
-    refineIslands(O, threads, (entry.humains || []).filter((x) => !x.invite && !x.teammate), r);   // without the guests
   }
-  const posS = new Map();
-  for (const island of O) for (const n of island.m) {
-    n.x = island.x + n.lx; n.z = island.z + n.lz;
-    const t = columnHead(n.pct, r);
-    posS.set(n.id, { x: n.x, y: t.y, z: n.z, h: t.h });
+  // who lost a session: a handoff, whose heir takes the place, loses none
+  const lost = new Set();
+  let changed = newIslands.length > 0;
+  for (const island of knownIslands) {
+    const was = mem.iles.get(island.repo).ids;
+    if (was === membership(island)) continue;
+    changed = true;
+    const here = new Set(island.m.map((n) => n.id));
+    const heirs = island.m.filter((n) => !mem.sessions.has(n.id)
+      && (n.relais || []).some((code) => (mem.parCode && mem.parCode.get(code) || {}).repo === island.repo)).length;
+    if (was.split(' ').filter((id) => id && !here.has(id)).length > heirs) lost.add(island.repo);
   }
+  glide = now !== null ? mem.glide || null : null;
+  if (r.tighten && now !== null) changed = true;   // a layer changed: the crown may close up
+  if (glide && changed) {
+    // someone arrives or leaves meanwhile: a new glide, from where things are
+    for (const repo of glide.lost || []) lost.add(repo);
+    glide = null;
+  }
+  const closing = now !== null && (lost.size > 0 || !!r.tighten);
+  const placed = [...knownIslands];
+  newIslands.sort((a, b) => b.m.length - a.m.length || cmp(a.repo, b.repo));
+  for (const island of newIslands) {
+    insertOrganicIsland(island, placed, sharing, r, lentShares);
+    placed.push(island);
+  }
+  O = placed;
+  const standing = O.filter((island) => !island.ghost);
+  const islandOf = new Map(O.map((island) => [island.repo, island]));
+  for (const island of knownIslands) {
+    if (glide || island.ghost) continue;
+    const islandMemory = mem.iles.get(island.repo);
+    arrangeSessionsOrganic(island, islandMemory, mem, threads, islandOf, r);
+    // with a clock, a disc only shrinks by losing a session
+    if (now !== null) island.R = Math.max(island.R, islandMemory.R);
+  }
+  if (glide) {
+    for (const island of knownIslands) {
+      for (const n of island.m) { const p = mem.sessions.get(n.id); n.lx = p.lx; n.lz = p.lz; }
+    }
+  }
+  for (const island of newIslands) {
+    const fs = threads.filter((f) => f.ps.some((p) => p.repo === island.repo));
+    arrangeIsland(island, fs, (f) => {
+      const a = f.ps.filter((p) => p.repo !== island.repo && islandOf.has(p.repo)).map((p) => seenRank(island, islandOf.get(p.repo).x));
+      if (f.humain) a.push(seenRank(island, 0));
+      return a;
+    });
+  }
+  if (newIslands.some((island) => island.m.length >= 2)) {
+    refineIslands(standing, threads, humains.filter((x) => !x.invite && !x.teammate), r, new Set(newIslands));
+  }
+  if (!glide) {
+    if (now !== null) for (const island of standing) if (lost.has(island.repo)) shrinkIsland(island, r);
+    separateIslandCollisions(standing, r);
+    if (closing) {
+      for (const island of standing) island.H = islandHeight(island, r);
+      tightenRing(standing, r, lentShares);
+    }
+    tightens = closing;
+    if (now !== null && changed) {
+      for (const island of O) if (island.ghost) island.fade = 0;
+      const to = { ...placesOf(O), circle: circleOf(O) };
+      glide = planGlide({ islands: mem.iles, sessions: mem.sessions, circle: mem.circle, shown: mem.shown }, to, now,
+        lentShares.size > 0);   // what a straddling island pushes aside is only known once shown
+      if (glide) glide.lost = lost;
+    }
+  }
+  if (glide) {
+    glided = applyGlide(O, glide, now, r.glideMs ?? GLIDE.ms);
+    if (glided >= 1) { O = standing; glide = null; }
+  } else if (now !== null) O = standing;
+  return { O, glide, glided, tightens };
+}
 
-  const islandByRepo = new Map(O.map((island) => [island.repo, island]));
-  const localPointAngle = (p) => {
-    if (!p) return null;
-    if (Math.hypot(p.x, p.z) > 1e-3) return Math.atan2(p.z, p.x);
-    const il = islandByRepo.get(p.repo);
-    if (il && Math.hypot(il.x, il.z) > 1e-3) return Math.atan2(il.z, il.x);
-    return null;
-  };
-  const threadLocalAngle = (f) => {
-    if (!f || !f.ps || !f.ps.length) return null;
-    const angs = f.ps.map(localPointAngle).filter(Number.isFinite);
-    return circularMeanAngle(angs);
-  };
+/**
+ * Cold mode: no memory yet (or an empty one). The islands are arranged from scratch — the
+ * working sessions first — packed in a crown around the human, each one turning its threads
+ * towards the human and the islands drawn on their side.
+ */
+function g5ColdLayout(m) {
+  const { r, byRepository, sharing, threads, lentShares } = m;
+  const humains = m.entry.humains || [];
+  const islands = [];
+  for (const [repo, ms] of byRepository) {
+    // the order that breaks arrangement ties: working, then largest context, then id
+    ms.sort((a, b) => (b.travaille - a.travaille) || (b.r - a.r) || cmp(a.id, b.id));
+    const island = { repo, m: ms, x: 0, z: 0, R: r.rayonMin, travail: ms.filter((n) => n.travaille).length };
+    arrange(island, r);
+    islands.push(island);
+  }
+  const O = islandOrder(islands, sharing);
+  // the crown around the human; it does not depend on which session takes which place:
+  // once islands are placed, each arranges itself, its threads towards the human and other
+  // islands drawn on their side
+  packCrown(O, r, lentShares);
+  const islandOf = new Map(O.map((island) => [island.repo, island]));
+  const xHumain = 0;   // the humans, side by side around x = 0
+  for (const island of O) {
+    const fs = threads.filter((f) => f.ps.some((p) => p.repo === island.repo));
+    arrangeIsland(island, fs, (f) => {
+      const a = f.ps.filter((p) => p.repo !== island.repo).map((p) => seenRank(island, islandOf.get(p.repo).x));
+      if (f.humain) a.push(seenRank(island, xHumain));
+      return a;
+    });
+  }
+  refineIslands(O, threads, humains.filter((x) => !x.invite && !x.teammate), r);   // without the guests
+  return O;
+}
 
+/**
+ * The perimeter drawn when a sharing exists: the radius of my circle, the display copies of the
+ * islands (a lent agent's bite and a pushed neighbor move only those, so the memoire stays
+ * anchored across refreshes), the team quarters, the satellite circles and the outer ring —
+ * and on them the lent agents, the sessions of others, and what a straddling island pushes
+ * aside, glide included.
+ */
+function g5Perimeter(m, O, posS, islandByRepo, circleOf, glide, glided) {
+  const { r, b2Active, extSessions, lentSessions, threads, lentTeams, lentShares } = m;
+  const entry = m.entry;
   // Display positions derived from the stored base positions of O: lent-agent bites and neighbor
   // displacements mutate only these display copies so `memory.iles` stays anchored across refreshes.
   const displayIslands = O.map((island) => ({ island, x: island.x, z: island.z, R: island.R, ghost: !!island.ghost }));
@@ -271,7 +216,7 @@ export function layoutG5(entry, settings = G5) {
       map.get(key).push(ang);
     };
     for (const f of threads) {
-      const ang = threadLocalAngle(f);
+      const ang = g5ThreadAngle(f, islandByRepo);
       if (!Number.isFinite(ang)) continue;
       const threadPeers = new Set();
       for (const p of f.extPs || []) {
@@ -295,7 +240,7 @@ export function layoutG5(entry, settings = G5) {
     const lentVotes = new Map();
     for (const ls of lentSessions) {
       const il = islandByRepo.get(ls.repo);
-      const ang = il ? localPointAngle({ x: il.x, z: il.z, repo: ls.repo }) : null;
+      const ang = il ? g5PointAngle({ x: il.x, z: il.z, repo: ls.repo }, islandByRepo) : null;
       if (!Number.isFinite(ang)) continue;
       if (!lentVotes.has(ls.lentTeam)) lentVotes.set(ls.lentTeam, new Map());
       lentVotes.get(ls.lentTeam).set(ls.repo, ang);
@@ -314,7 +259,7 @@ export function layoutG5(entry, settings = G5) {
     const teamAngles = new Map();
     // the quarter of a team faces the island that straddles it
     for (const [repo] of lentShares) {
-      const il = islandByRepo.get(repo), ang = il && localPointAngle({ x: il.x, z: il.z, repo });
+      const il = islandByRepo.get(repo), ang = il && g5PointAngle({ x: il.x, z: il.z, repo }, islandByRepo);
       if (Number.isFinite(ang)) teamRawAngles.set(lentTeams.get(repo)[0], [ang]);
     }
     for (const [tid, list] of teamRawAngles) {
@@ -422,25 +367,16 @@ export function layoutG5(entry, settings = G5) {
       posS.set(s.id, { x: s.x, y: t.y, z: s.z, h: t.h });
     });
   }
+  return { b2, satByName, satById, quarterById, myCircleR, displayIslands };
+}
 
-  // the human, at the center of the crown, under the thread floor (several: side by side)
-  const hums = entry.humains || [];
-  const posH = new Map();
-  // gateway guests, at the same level (placed lower, once threads are placed: on a ring, in
-  // the direction of their threads).
-  const truthy = hums.filter((x) => !x.invite && !x.teammate);
-  const guests = hums.filter((x) => x.invite && !x.teammate);
-  const peers = hums.filter((x) => x.teammate);
-  truthy.forEach((x, i) => posH.set(x.id, { x: (i - (truthy.length - 1) / 2) * 40, y: r.hautHumain, z: 0 }));
-  if (b2) {
-    // Each teammate / cross-team peer sits at the center of their own satellite circle,
-    // at the same elevation as the main human node (even without agents or machines).
-    for (const p of peers) {
-      const sat = satById.get(p.id) || satByName.get(normKey(p.peerName)) || satByName.get(normKey(p.id.replace(/^h:/, '')));
-      if (sat) posH.set(p.id, { x: sat.x, y: r.hautHumain, z: sat.z });
-    }
-  }
-
+/**
+ * The thread floor: each thread's radius from its message count, its place at the barycenter
+ * of its sessions — perched on the bridge ring when it is shared — then three hundred rounds
+ * of pairwise separation, and the floor it lands on.
+ */
+function g5ThreadPlacement(m, b2, satByName, quarterById) {
+  const { r, threads, ownOnes } = m;
   // the thread floor
   const nmax = Math.max(1, ...threads.map((f) => f.msgs));
   for (const f of threads) f.r = 3.2 + 7 * Math.sqrt(f.msgs / nmax);
@@ -505,6 +441,38 @@ export function layoutG5(entry, settings = G5) {
     z: f.z,
     r: f.r,
   }]));
+  return { posFrom, floors };
+}
+
+/**
+ * The humans and the guests of the window: the human at the center of the crown (several:
+ * side by side), each teammate at the center of their satellite circle, and the guests on a
+ * ring — outside the organization ring when there is one, at the edge of the islands
+ * otherwise, in the direction of their threads. The human center is independent of the
+ * thread floor (it only writes `posH`, which the floor never reads), so it runs here with
+ * the guests, after the threads.
+ */
+function g5Guests(m, b2, satByName, satById, myCircleR, posFrom, islandByRepo) {
+  const { r, threads } = m;
+  const entry = m.entry;
+  // the human, at the center of the crown, under the thread floor (several: side by side)
+  const hums = entry.humains || [];
+  const posH = new Map();
+  // gateway guests, at the same level (placed lower, once threads are placed: on a ring, in
+  // the direction of their threads).
+  const truthy = hums.filter((x) => !x.invite && !x.teammate);
+  const guests = hums.filter((x) => x.invite && !x.teammate);
+  const peers = hums.filter((x) => x.teammate);
+  truthy.forEach((x, i) => posH.set(x.id, { x: (i - (truthy.length - 1) / 2) * 40, y: r.hautHumain, z: 0 }));
+  if (b2) {
+    // Each teammate / cross-team peer sits at the center of their own satellite circle,
+    // at the same elevation as the main human node (even without agents or machines).
+    for (const p of peers) {
+      const sat = satById.get(p.id) || satByName.get(normKey(p.peerName)) || satByName.get(normKey(p.id.replace(/^h:/, '')));
+      if (sat) posH.set(p.id, { x: sat.x, y: r.hautHumain, z: sat.z });
+    }
+  }
+
   if (b2 && (b2.quarters.length || b2.satellites.length)) {
     // External guests sit strictly OUTSIDE the outer organization dotted ring, oriented at
     // the circular barycenter of the repos/threads they participate in, with clean minimum
@@ -516,7 +484,7 @@ export function layoutG5(entry, settings = G5) {
       const angs = [];
       for (const tid of g.fils || []) {
         const f = threadById.get(tid);
-        const la = threadLocalAngle(f);
+        const la = g5ThreadAngle(f, islandByRepo);
         if (Number.isFinite(la)) {
           angs.push(la);
           continue;
@@ -551,7 +519,7 @@ export function layoutG5(entry, settings = G5) {
         const f = threadById.get(tid);
         if (!f) continue;
         // a thread without session is in front of the human
-        const a = f.ps.length ? threadLocalAngle(f) : Math.PI / 2;
+        const a = f.ps.length ? g5ThreadAngle(f, islandByRepo) : Math.PI / 2;
         if (Number.isFinite(a)) angs.push(a);
       }
       return { id: g.id, span: 0, target: circularMeanAngle(angs) };
@@ -562,14 +530,15 @@ export function layoutG5(entry, settings = G5) {
     // Without sharing, teammates gravitate near their threads.
     if (!b2) setGuests(peers, posFrom, posH, truthy.length, r);
   }
+  return posH;
+}
 
-  // the ruler, left of the first rank
-  const xs = O.map((island) => island.x - island.R), zs = sessions.map((n) => n.z);
-  const rule = {
-    x: (b2 ? -b2.orgR - 24 : (xs.length ? Math.min(...xs) : 0) - 14),
-    z: zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 0,
-    hmax: r.hauteurMax, socle: r.socle,
-  };
+/**
+ * The memoire the next run anchors to: where each island stood, where each session sat, the
+ * glide in flight, the circle drawn, and the last place of each code (five hundred at most).
+ */
+function g5Memory(m, O, glide, myCircleR, displayIslands) {
+  const { r, mem, sessions } = m;
   const byCode = new Map(mem && mem.parCode ? mem.parCode : []);
   for (const n of sessions) {
     if (n.code) byCode.set(n.code, { repo: n.repo, lx: n.lx, lz: n.lz });
@@ -583,6 +552,36 @@ export function layoutG5(entry, settings = G5) {
     sessions: new Map(sessions.map((n) => [n.id, { repo: n.repo, lx: n.lx, lz: n.lz }])),
     parCode: byCode,
   };
+  return memory;
+}
+
+export function layoutG5(entry, settings = G5) {
+  const m = g5Model(entry, settings);
+  const { r, mem, sessions, threads, lentShares } = m;
+  let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
+  if (mem && mem.iles.size > 0) {
+    ({ O, glide, glided, tightens } = g5AnchoredLayout(m, (islands) => g5CircleOf(islands, lentShares, r)));
+  } else {
+    O = g5ColdLayout(m);
+  }
+  const posS = g5SessionPositions(O, r);
+
+  const islandByRepo = new Map(O.map((island) => [island.repo, island]));
+
+  const { b2, satByName, satById, quarterById, myCircleR, displayIslands } =
+    g5Perimeter(m, O, posS, islandByRepo, (islands) => g5CircleOf(islands, lentShares, r), glide, glided);
+
+  const { posFrom, floors } = g5ThreadPlacement(m, b2, satByName, quarterById);
+  const posH = g5Guests(m, b2, satByName, satById, myCircleR, posFrom, islandByRepo);
+
+  // the ruler, left of the first rank
+  const xs = O.map((island) => island.x - island.R), zs = sessions.map((n) => n.z);
+  const rule = {
+    x: (b2 ? -b2.orgR - 24 : (xs.length ? Math.min(...xs) : 0) - 14),
+    z: zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 0,
+    hmax: r.hauteurMax, socle: r.socle,
+  };
+  const memory = g5Memory(m, O, glide, myCircleR, displayIslands);
   return {
     sessions: posS, fils: posFrom, humains: posH, regle: rule, etage: r.etage, etages: floors, memoire: memory,
     iles: displayIslands.map(({ island, x, z }) => ({ repo: island.repo, x, z, R: island.R, n: island.m.length, travail: island.travail,
