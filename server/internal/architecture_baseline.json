@@ -168,7 +168,10 @@
     "server/internal/adapters/httpapi/handlers_ui_usage_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_quotas.go": 3,
     "server/internal/adapters/httpapi/handlers_ui_people.go": 7,
-    "server/internal/adapters/httpapi/handlers_ui_people_types.go": 0
+    "server/internal/adapters/httpapi/handlers_ui_people_types.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_helpers.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_home.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_home_types.go": 0
   },
   "httpapi_sql_total": 332,
   "httpapi_untyped_maps": {
@@ -220,7 +223,7 @@
     "server/internal/adapters/httpapi/handlers_spaces.go": 0,
     "server/internal/adapters/httpapi/handlers_thread_entry_mandate.go": 0,
     "server/internal/adapters/httpapi/handlers_tool_account_actions.go": 0,
-    "server/internal/adapters/httpapi/handlers_ui.go": 61,
+    "server/internal/adapters/httpapi/handlers_ui.go": 43,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_actions_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_availabilities_read.go": 0,
@@ -289,9 +292,12 @@
     "server/internal/adapters/httpapi/handlers_ui_documents_dto.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_quotas.go": 1,
     "server/internal/adapters/httpapi/handlers_ui_people.go": 8,
-    "server/internal/adapters/httpapi/handlers_ui_people_types.go": 1
+    "server/internal/adapters/httpapi/handlers_ui_people_types.go": 1,
+    "server/internal/adapters/httpapi/handlers_ui_helpers.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_home.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_home_types.go": 0
   },
-  "httpapi_untyped_maps_total": 693,
+  "httpapi_untyped_maps_total": 675,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
@@ -324,7 +330,7 @@
     "server/internal/adapters/httpapi/events_parity.go": 917,
     "server/internal/adapters/httpapi/handlers_content.go": 4064,
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": 2234,
-    "server/internal/adapters/httpapi/handlers_ui.go": 1810,
+    "server/internal/adapters/httpapi/handlers_ui.go": 1484,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 1003,
     "server/internal/adapters/httpapi/thread_parity.go": 3223,
     "server/internal/adapters/httpapi/ui_parity.go": 2802
