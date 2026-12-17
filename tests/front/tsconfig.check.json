@@ -75,6 +75,7 @@
     "../../web/js/plan-metering-core-pure.js",
     "../../web/js/plan-metering-ribbon-pure.js",
     "../../web/js/poll-pure.js",
+    "../../web/js/provider-badge-pure.js",
     "../../web/js/question-bubble-pure.js",
     "../../web/js/quota-forecast-pure.js",
     "../../web/js/quote-pure.js",
