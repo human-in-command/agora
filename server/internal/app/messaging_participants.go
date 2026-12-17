@@ -401,7 +401,7 @@ func (s *MessagingService) addInviteParticipant(txCtx context.Context, th domain
 		}
 		th.LastMessageID = &sysMsg.ID
 		th.LastActivityAt = now
-		line := domain.TruncateRunes(fmt.Sprintf("Invited to thread \"%s\" (#%d)", th.Subject, th.ID), 200)
+		line := domain.ThreadRefLine("Invited to ", th.Subject, th.ID, "")
 		if _, err := s.repo.CreateBreadcrumb(txCtx, domain.Breadcrumb{
 			ToAgent:   target.agentID,
 			ThreadID:  &th.ID,
