@@ -103,6 +103,7 @@ func (a Arbiter) EvaluateLevelCandidates(
 	type placed struct {
 		LevelCandidate
 		place LaunchPlace
+		model AvailableModel
 	}
 	out := make([]placed, 0, len(effective))
 	for _, m := range effective {
@@ -116,7 +117,7 @@ func (a Arbiter) EvaluateLevelCandidates(
 		}
 		it := levelEvalItem{model: m, defaultRank: m.Rank, overridden: named || legacyMatchesAny(legacy, m), disabled: disabled}
 		cand := a.levelCandidateOf(it, accounts, choice, inCatalog)
-		out = append(out, placed{cand, a.placeOfModel(it.model, accounts)})
+		out = append(out, placed{cand, a.placeOfModel(it.model, accounts), it.model})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Selected != out[j].Selected {
@@ -126,7 +127,8 @@ func (a Arbiter) EvaluateLevelCandidates(
 			return out[i].Eligible
 		}
 		if out[i].Eligible && out[j].Eligible {
-			if c := out[i].place.Compare(out[j].place); c != 0 {
+			// the same order as the choice itself (compareCandidates, #970)
+			if c := a.compareCandidates(out[i].model, out[j].model, out[i].place, out[j].place, rank, true); c != 0 {
 				return c < 0
 			}
 		}

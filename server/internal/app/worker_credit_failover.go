@@ -251,6 +251,14 @@ func (s *WorkerService) buildCreditFailoverArbiter(ctx context.Context, ownerID 
 	arbiter.Unknown = domain.UnknownFillings(inputs.accounts, inputs.quotas, now)
 	arbiter.Weights = domain.LaunchWeights(inputs.accounts)
 	arbiter.PreferredTools = domain.PreferredToolsOf(inputs.accounts)
+	// free subscriptions without a reading take turns (#970)
+	if lastLaunchReader, ok := s.repo.(interface {
+		ListProviderLastLaunches(ctx context.Context, ownerUserID int64) ([]domain.ProviderLastLaunch, error)
+	}); ok {
+		if launches, lErr := lastLaunchReader.ListProviderLastLaunches(ctx, ownerID); lErr == nil {
+			arbiter.LastLaunch = domain.LastLaunchByProvider(launches)
+		}
+	}
 	arbiter.AccountTiers = domain.BillingTiersOf(inputs.accounts)
 	arbiter.QuotaPaused = domain.QuotaPausedProviders(inputs.accounts, now)
 	var activeByAccount map[int64]int

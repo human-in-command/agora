@@ -40,6 +40,42 @@ func (r *OrchestrationRepo) ListQuotaHistorySince(ctx context.Context, ownerUser
 	})
 }
 
+// ListProviderLastLaunches returns, per provider, the date of the last real
+// launch on the owner's machines and tool accounts: done spawn actions,
+// handoffs excluded, one query over the launches already recorded (#970).
+func (r *OrchestrationRepo) ListProviderLastLaunches(ctx context.Context, ownerUserID int64) ([]domain.ProviderLastLaunch, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT COALESCE(NULLIF(lower(ta.provider), ''), ''),
+		       MAX(COALESCE(a.finished_at, a.requested_at))
+		FROM actions a
+		JOIN installations i ON i.id = a.target_installation_id
+		LEFT JOIN machines m ON m.id = i.machine_id
+		LEFT JOIN tool_accounts ta ON ta.id = COALESCE(a.target_tool_account_id, i.tool_account_id)
+		WHERE a.type = $2
+		  AND a.state = 'done'
+		  AND COALESCE(a.parameters->>'handoff_id', '0') = '0'
+		  AND (
+		      (m.owner_user_id = $1 AND m.retired_at IS NULL)
+		      OR ta.owner_user_id = $1
+		  )
+		GROUP BY 1
+	`, ownerUserID, domain.ActionTypeSessionSpawn)
+	if err != nil {
+		return nil, fmt.Errorf("list provider last launches for owner %d: %w", ownerUserID, err)
+	}
+	defer rows.Close()
+	var out []domain.ProviderLastLaunch
+	for rows.Next() {
+		var l domain.ProviderLastLaunch
+		if err := rows.Scan(&l.Provider, &l.At); err != nil {
+			return nil, fmt.Errorf("scan provider last launch for owner %d: %w", ownerUserID, err)
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
 // ListRecentLaunches returns the latest sessions really started on the owner's
 // machines, newest first, handoffs excluded. What the launch did not set (the
 // model or effort of a tool's default) is read on the session.

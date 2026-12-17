@@ -65,6 +65,7 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	b.arb.Unknown = domain.UnknownFillings(accounts, quotas, b.now)
 	b.arb.Weights = domain.LaunchWeights(accounts)
 	b.arb.PreferredTools = domain.PreferredToolsOf(accounts)
+	b.arb.LastLaunch = s.lastLaunchByProvider(ctx, ownerUserID)
 	b.arb.AccountTiers = domain.BillingTiersOf(accounts)
 	b.arb.QuotaPaused = domain.QuotaPausedProviders(accounts, b.now)
 	var activeByAccount map[int64]int
@@ -87,6 +88,24 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	// installation was known at all (#732).
 	b.models = resolveArbitrableModelsForAccounts(installations, accounts, b.choices, b.overrides)
 	return b, nil
+}
+
+// lastLaunchByProvider reads the date of the last launch on each provider, for
+// free subscriptions without a reading to take turns (#970). A repository
+// without the read, or a failed one, keeps the order the turns would give with
+// no launches recorded.
+func (s *OrchestrationService) lastLaunchByProvider(ctx context.Context, ownerUserID int64) map[string]time.Time {
+	reader, ok := s.repo.(interface {
+		ListProviderLastLaunches(ctx context.Context, ownerUserID int64) ([]domain.ProviderLastLaunch, error)
+	})
+	if !ok {
+		return nil
+	}
+	launches, err := reader.ListProviderLastLaunches(ctx, ownerUserID)
+	if err != nil {
+		return nil
+	}
+	return domain.LastLaunchByProvider(launches)
 }
 
 // pick returns the model that serves a level, and why: "best_quota",
