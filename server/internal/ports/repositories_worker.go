@@ -114,6 +114,10 @@ type WorkerCreditSession struct {
 	// (no own non-system message, no token request recorded). Only such a session
 	// is ended by the duplicate-relaunch rule (#1007).
 	NeverWorked bool
+	// ChainRunning: an Odea-chosen launch of this session is still alive (a
+	// launch requested or in progress, or a finished one whose session has not
+	// finished its first turn). The relay leaves such sessions alone (#1007 C).
+	ChainRunning bool
 }
 
 // WorkerThreadlessSession holds an open spawned session with no open threads.

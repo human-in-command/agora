@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"agora/shared/apiv3"
@@ -188,5 +189,24 @@ func TestRefusalsHelpers(t *testing.T) {
 	}
 	if got := RefusalsOfParams([]byte(`{"provider":"grok"}`)); len(got) != 0 {
 		t.Errorf("RefusalsOfParams without refusals = %+v, want none", got)
+	}
+}
+
+func TestChainBusyRefusal(t *testing.T) {
+	act := Action{ID: 42, Parameters: []byte(`{"tool":"grok","model":"grok-4.7"}`)}
+	ref := ChainBusyRefusal(act, "Builder")
+	if ref == nil || ref.HTTPStatus() != 409 || ref.Code != apiv3.CodeLaunchChainRunning {
+		t.Fatalf("ChainBusyRefusal = %+v, want a 409 launch_chain_running", ref)
+	}
+	if !strings.Contains(ref.Why, "Builder") || !strings.Contains(ref.Why, "#42") || !strings.Contains(ref.Why, "grok/grok-4.7") {
+		t.Errorf("why must name the role, the launch and what it is trying: %q", ref.Why)
+	}
+	if !strings.Contains(ref.WhatToDo, "confirm=true") {
+		t.Errorf("what_to_do must name the confirmation flag: %q", ref.WhatToDo)
+	}
+	// No role and no selection: the refusal still says what is known.
+	ref2 := ChainBusyRefusal(Action{ID: 7}, "")
+	if !strings.Contains(ref2.Why, "this role") || !strings.Contains(ref2.Why, "#7") {
+		t.Errorf("why without role: %q", ref2.Why)
 	}
 }

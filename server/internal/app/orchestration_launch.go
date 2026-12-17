@@ -45,6 +45,34 @@ func (s *OrchestrationService) notifyLaunchRefusal(ctx context.Context, rc launc
 // LaunchSession validates level permissions, optionally creates a new thread,
 // arbitrates tool/model when omitted, persists a launch action, and notifies
 // the target machine connector via EventBus.
+// checkLaunchChainBusy returns the 409 when a chain started by this requester is
+// still alive for the same thread and role (#1007 C), nil when there is none or
+// when the request carries the explicit confirmation flag.
+func (s *OrchestrationService) checkLaunchChainBusy(ctx context.Context, actor domain.Actor, in LaunchSessionInput) *domain.Refusal {
+	if in.Confirm || in.ThreadID <= 0 {
+		return nil
+	}
+	var reqAgentID, reqSessionID *int64
+	if actor.AgentID > 0 {
+		v := actor.AgentID
+		reqAgentID = &v
+	}
+	if actor.SessionID > 0 {
+		v := actor.SessionID
+		reqSessionID = &v
+	}
+	act, alive, err := s.repo.FindAliveChainLaunch(ctx, requesterKindOf(actor), reqAgentID, reqSessionID, in.ThreadID, strings.TrimSpace(in.Role))
+	if err != nil {
+		// A read failure is not a reason to double-launch, but it is not a 409
+		// either: let the launch proceed and be judged on its own merits.
+		return nil
+	}
+	if !alive {
+		return nil
+	}
+	return domain.ChainBusyRefusal(act, in.Role)
+}
+
 func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.Actor, in LaunchSessionInput) (LaunchSessionResult, error) {
 	prepared, err := s.launchPrepareActor(ctx, actor, in)
 	if err != nil {
@@ -54,6 +82,12 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		originThreadID: prepared.originThreadID,
 		role:           strings.TrimSpace(in.Role),
 		machineName:    prepared.machineName,
+	}
+	// #1007 C: while a launch chain of this requester is alive for this thread
+	// and role, a new ask for the same role is a 409, not a double launch. The
+	// explicit confirmation flag passes, as for the other 409s.
+	if ref := s.checkLaunchChainBusy(ctx, actor, in); ref != nil {
+		return LaunchSessionResult{}, ref
 	}
 	if err := s.launchCheckLiaison(ctx, actor, earlyRC, prepared.sel); err != nil {
 		return LaunchSessionResult{}, err

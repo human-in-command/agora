@@ -3,12 +3,15 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/shared/apiv3"
 )
 
 type chainClose struct {
@@ -199,6 +202,12 @@ func TestReportTurnFailureChainStopsWhenEveryCandidateIsTried(t *testing.T) {
 	line := repo.sysMsgs[0].content
 	if !strings.Contains(line, "Gemini free refused: quota exhausted") || !strings.Contains(line, "anthropic refused: network unreachable") {
 		t.Errorf("the failure line must list the refusals and causes, got %q", line)
+	}
+	// The event's refusals carry only the attempts before this one: the line
+	// already gives the last cause, it must not be said twice (#1007 B).
+	evRefusals, _ := repo.sysMsgs[0].eventData["refusals"].([]any)
+	if len(evRefusals) != 1 || evRefusals[0].(map[string]any)["provider"] != "google" {
+		t.Errorf("event refusals must hold only the prior attempts, got %+v", evRefusals)
 	}
 }
 
@@ -432,5 +441,50 @@ func TestSpawnJoinMessageCarriesChainRefusals(t *testing.T) {
 	content2, _ := buildSpawnJoinMessage(act2, sess, spawnAttachParams{})
 	if strings.Contains(content2, "started with") {
 		t.Errorf("a plain launch must not carry a chain note, got %q", content2)
+	}
+}
+
+// #1007 C: while a launch chain of the requester is alive for the thread and
+// role, the same ask again is a 409 — unless the confirmation flag is set.
+func TestLaunchSession409WhileChainAlive(t *testing.T) {
+	ctx := context.Background()
+	installations := []domain.Installation{
+		{ID: 1, MachineID: 10, Tool: "claude-code", Capabilities: []byte(`{"models":["claude-sonnet-5-5"]}`),
+			Accounts: []domain.InstallationAccount{{ToolAccountID: 7, Models: []byte(`["claude-sonnet-5-5"]`)}}},
+	}
+	svc, repo, _ := newSpawnCatalogTestEnv(installations, map[int64]domain.Thread{101: {ID: 101}}, nil)
+	repo.toolAccounts = []domain.ToolAccount{
+		{ID: 7, OwnerUserID: 1, Provider: "anthropic", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierPaid},
+	}
+	repo.aliveChainLaunch = &domain.Action{
+		ID: 42, State: domain.ActionStateRequested,
+		Parameters: []byte(`{"tool":"claude-code","model":"claude-sonnet-5-5","choice":"odea","thread_id":101,"role":"Builder"}`),
+	}
+	actor := domain.Actor{Kind: domain.ActorOperator, UserID: 1}
+	in := LaunchSessionInput{ThreadID: 101, Machine: "workstation", Level: "standard", Role: "Builder"}
+
+	_, err := svc.LaunchSession(ctx, actor, in)
+	var ref *domain.Refusal
+	if !errors.As(err, &ref) || ref.HTTPStatus() != http.StatusConflict || ref.Code != apiv3.CodeLaunchChainRunning {
+		t.Fatalf("LaunchSession while the chain is alive: err = %v, want 409 launch_chain_running", err)
+	}
+	if !strings.Contains(ref.Why, "Builder") || !strings.Contains(ref.Why, "#42") {
+		t.Errorf("why must say what Odea is already trying: %q", ref.Why)
+	}
+	if !strings.Contains(ref.WhatToDo, "confirm=true") {
+		t.Errorf("what_to_do must name the confirmation flag: %q", ref.WhatToDo)
+	}
+
+	// The explicit confirmation flag passes.
+	inConfirm := in
+	inConfirm.Confirm = true
+	if _, err := svc.LaunchSession(ctx, actor, inConfirm); err != nil {
+		t.Fatalf("confirmed launch refused: %v", err)
+	}
+
+	// No alive chain: the same ask launches normally.
+	repo.aliveChainLaunch = nil
+	if _, err := svc.LaunchSession(ctx, actor, in); err != nil {
+		t.Fatalf("launch without an alive chain refused: %v", err)
 	}
 }

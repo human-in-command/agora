@@ -407,6 +407,23 @@ func TestCreditFailoverDuplicateRelaunchEndsSession(t *testing.T) {
 	}
 }
 
+// #1007 C: the emergency relay leaves the sessions of a running launch chain
+// alone — the chain answers the failure with its own next launch.
+func TestCreditFailoverLeavesRunningChainSessionsAlone(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	repo, eph := failoverScenario(now)
+	repo.creditSess[1][0].ChainRunning = true
+	svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+	if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+		t.Fatalf("RunCreditFailoverTick: %v", err)
+	}
+	if len(repo.handoffs) != 0 || len(repo.actions) != 0 {
+		t.Fatalf("a running chain's session was relayed or ended: %d handoffs, actions %+v", len(repo.handoffs), repo.actions)
+	}
+}
+
 // Two nearly exhausted subscriptions and several sessions: the previous rule moved
 // them back and forth, each move changing the thresholds of both subscriptions.
 func TestCreditFailoverNoBackAndForthNearTheLimit(t *testing.T) {

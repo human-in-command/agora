@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"agora/shared/apiv3"
@@ -57,6 +58,48 @@ func RetryableFirstTurnFailure(kind apiv3.TurnFailureKind, choice string) bool {
 		return true
 	}
 	return false
+}
+
+// ChainBusyRefusal builds the 409 returned when the same requester asks for the
+// same role in the same thread while a launch chain is still alive (#1007 C): a
+// launch of the chain is requested, or its session has not finished its first
+// turn. The explicit confirmation flag (confirm=true) passes, as for the other
+// 409s; the refusal says so.
+func ChainBusyRefusal(act Action, role string) *Refusal {
+	tool, model := ParamsToolModel(act.Parameters)
+	what := strings.TrimSpace(tool)
+	if m := strings.TrimSpace(model); m != "" {
+		if what != "" {
+			what += "/" + m
+		} else {
+			what = m
+		}
+	}
+	roleText := strings.TrimSpace(role)
+	if roleText == "" {
+		roleText = "this role"
+	}
+	why := fmt.Sprintf("Odea is already trying to launch %s in this thread (launch #%d", roleText, act.ID)
+	if what != "" {
+		why += " on " + what
+	}
+	why += ")."
+	return PreFlightRequired(
+		apiv3.CodeLaunchChainRunning,
+		why,
+		"Wait for the single answer in the thread; retry with confirm=true to launch anyway.",
+	)
+}
+
+// ParamsToolModel reads the resolved tool and model of an action's parameters.
+func ParamsToolModel(params []byte) (string, string) {
+	var m map[string]any
+	if err := json.Unmarshal(params, &m); err != nil {
+		return "", ""
+	}
+	tool, _ := m["tool"].(string)
+	model, _ := m["model"].(string)
+	return tool, model
 }
 
 // TriedAttempt is one attempt of a launch chain: the account, plus the model when

@@ -232,7 +232,10 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 				content += "; " + formatted
 				var ev map[string]any
 				_ = json.Unmarshal(evData, &ev)
-				ev["refusals"] = refusals
+				// The sentence already gives this attempt's cause: the event's
+				// refusals list only the attempts before it, so the interface
+				// does not say the last one twice (#1007 B).
+				ev["refusals"] = domain.RefusalsOfParams(act.Parameters)
 				evData, _ = json.Marshal(ev)
 			}
 		}

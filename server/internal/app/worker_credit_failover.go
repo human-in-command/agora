@@ -203,6 +203,11 @@ func (s *WorkerService) classifyCreditBlockedSession(ctx context.Context, sess p
 	if sess.HasPendingTerminate || (sess.HasActiveHandoff && !c.handoffWaiting) {
 		return creditBlockedSession{}, false // already leaving
 	}
+	// #1007 C: the emergency relay leaves the sessions of a running launch chain
+	// alone — the chain already answers the failure with its next launch.
+	if sess.ChainRunning {
+		return creditBlockedSession{}, false
+	}
 	awaited := domain.MessageAwaitsSession(sess.WaitingSince, now)
 	if c.cause == domain.UnavailableCauseSuspended {
 		awaited = domain.MessageHeldBySuspension(inputs.heldMessages[sess.SessionID].Since, *c.suspendedAt)
