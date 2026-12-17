@@ -422,21 +422,6 @@ func AbandonFiles(t Turn, outputDir string) {
 }
 
 // DeleteOutputs: delete the output files of a persisted turn.
-// MemorizePrompt: record the turn's prompt file on the persisted record, so it
-// is deleted with the turn's outputs — also after a restart (an old state that
-// still carries prompt_file has its file removed too).
-func MemorizePrompt[C Conv](s Spine[C], c C, path string) {
-	if path == "" {
-		return
-	}
-	s.SpineLock()
-	if ev := c.SpinePersisted(); ev != nil {
-		ev.PromptFile = path
-	}
-	s.SpineUnlock()
-	s.SpinePersist()
-}
-
 func DeleteOutputs(ev *Persisted) {
 	if ev == nil {
 		return

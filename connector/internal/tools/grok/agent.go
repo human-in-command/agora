@@ -325,13 +325,11 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if len(env) == 0 {
 		env = a.confEnv()
 	}
-	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, a.turnEnv(env, l.Role, sup...)); err != nil {
-		if promptFile != "" {
-			_ = os.Remove(promptFile)
-		}
+	// the prompt file goes to LaunchTurn, which records it on the persisted
+	// turn before the first turn can end (and deletes it if the start fails)
+	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, a.turnEnv(env, l.Role, sup...), promptFile); err != nil {
 		return nil, err
 	}
-	turnspine.MemorizePrompt(&a.Core, c, promptFile)
 	a.journal("spawn %s: turn started in %s (session %d, model %s, uuid %s)",
 		job, root, c.SpineSID(), model, c.SessionUUID)
 	return &contract.LaunchedSession{Job: job, Name: l.Name, Via: "grok -p", SessionKey: job}, nil

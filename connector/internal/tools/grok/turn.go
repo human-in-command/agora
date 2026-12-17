@@ -166,21 +166,21 @@ func (u usageFields) normalized() (in, out, cacheRead, cacheWrite, total int64) 
 
 // streamEvent: one NDJSON line emitted by `grok --output-format streaming-json`.
 type streamEvent struct {
-	Type        string       `json:"type"`
-	SessionID   string       `json:"sessionId"`
-	SessionIDSC string       `json:"session_id"`
-	Model       string       `json:"model"`
-	Text        string       `json:"text"`
-	Content     string       `json:"content"`
-	Delta       string       `json:"delta"`
-	Data        string       `json:"data"` // grok 1.0.92 streams text chunks as {"type":"text","data":"…"}
-	StopReason  string       `json:"stopReason"`
-	StopSC      string       `json:"stop_reason"`
-	Message     string       `json:"message"`
-	Status      int          `json:"status"`
-	StatusCode  int          `json:"statusCode"`
-	StatusSC    int          `json:"status_code"`
-	Usage       *usageFields `json:"usage"`
+	Type        string          `json:"type"`
+	SessionID   string          `json:"sessionId"`
+	SessionIDSC string          `json:"session_id"`
+	Model       string          `json:"model"`
+	Text        string          `json:"text"`
+	Content     string          `json:"content"`
+	Delta       string          `json:"delta"`
+	Data        json.RawMessage `json:"data"` // grok 1.0.92 streams text chunks as {"type":"text","data":"…"}; another event may carry an object there
+	StopReason  string          `json:"stopReason"`
+	StopSC      string          `json:"stop_reason"`
+	Message     string          `json:"message"`
+	Status      int             `json:"status"`
+	StatusCode  int             `json:"statusCode"`
+	StatusSC    int             `json:"status_code"`
+	Usage       *usageFields    `json:"usage"`
 	// Top-level token fields (emitted on `end` or flat `usage` events).
 	usageFields
 	Error *struct {
@@ -274,8 +274,13 @@ func ParseOutput(output string) Result {
 			if chunk == "" {
 				chunk = e.Content
 			}
-			if chunk == "" {
-				chunk = e.Data
+			if chunk == "" && len(e.Data) > 0 && e.Data[0] == '"' {
+				// only a JSON string is text; an object in `data` (another
+				// event kind) must not make the line unreadable
+				var s string
+				if json.Unmarshal(e.Data, &s) == nil {
+					chunk = s
+				}
 			}
 			textBuf.WriteString(chunk)
 		case "usage":

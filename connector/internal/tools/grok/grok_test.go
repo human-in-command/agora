@@ -52,6 +52,12 @@ func TestParseOutputDataField(t *testing.T) {
 	if r.Text != "pong" || !r.Ended || r.Session != testUUID {
 		t.Fatalf("data-field stream: %+v", r)
 	}
+	// an object in `data` (another event kind) must not make the line
+	// unreadable: the error event is still parsed
+	r2 := ParseOutput(`{"type":"error","message":"boom","statusCode":500,"data":{"nested":true}}` + "\n")
+	if r2.ErrMessage != "boom" || r2.ErrStatus != 500 {
+		t.Fatalf("error event with an object data: %+v", r2)
+	}
 }
 
 func TestParseOutputRendered(t *testing.T) {
