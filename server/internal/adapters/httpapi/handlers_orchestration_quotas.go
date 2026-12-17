@@ -141,11 +141,16 @@ type turnFailureResponseJSON struct {
 	Wait bool `json:"wait"`
 }
 
+type turnSuccessResponseJSON struct {
+	OK bool `json:"ok"`
+}
+
 func (rt *Router) handlePostConnectorTurnFailure(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	var body struct {
 		SessionKey string `json:"session_key"`
 		Cause      string `json:"cause"`
+		Kind       string `json:"kind"`
 		SignIn     bool   `json:"sign_in"`
 		FirstTurn  bool   `json:"first_turn"`
 		GaveUp     bool   `json:"gave_up"`
@@ -155,13 +160,31 @@ func (rt *Router) handlePostConnectorTurnFailure(w http.ResponseWriter, r *http.
 		return
 	}
 	res, err := rt.deps.Orchestration.ReportTurnFailure(r.Context(), actor, app.TurnFailureInput{
-		SessionKey: body.SessionKey, Cause: body.Cause, SignIn: body.SignIn, FirstTurn: body.FirstTurn, GaveUp: body.GaveUp,
+		SessionKey: body.SessionKey, Cause: body.Cause, Kind: body.Kind, SignIn: body.SignIn, FirstTurn: body.FirstTurn, GaveUp: body.GaveUp,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, turnFailureResponseJSON{Said: res.Said, Wait: res.Wait})
+}
+
+// handlePostConnectorTurnSuccess: a turn really succeeded — the only report
+// that clears a 'turn' failure state on the session.
+func (rt *Router) handlePostConnectorTurnSuccess(w http.ResponseWriter, r *http.Request) {
+	actor, _ := ActorFromContext(r.Context())
+	var body struct {
+		SessionKey string `json:"session_key"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if err := rt.deps.Orchestration.ReportTurnSuccess(r.Context(), actor, body.SessionKey); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, turnSuccessResponseJSON{OK: true})
 }
 
 type modelSelectionCandidateJSON struct {

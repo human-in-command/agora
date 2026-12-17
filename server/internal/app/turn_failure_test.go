@@ -27,6 +27,25 @@ type turnFailureRepo struct {
 	spawn      domain.Action
 	wakeThread int64
 	written    bool
+	blockage   []turnBlockage
+	cleared    []int64
+}
+
+type turnBlockage struct {
+	sessionID int64
+	cause     string
+}
+
+// SetTurnFailureBlockage records the 'turn'-authored state on the session.
+func (r *turnFailureRepo) SetTurnFailureBlockage(_ context.Context, sessionID int64, cause string, _ time.Time) error {
+	r.blockage = append(r.blockage, turnBlockage{sessionID, cause})
+	return nil
+}
+
+// ClearTurnBlockage records a success report's clearing.
+func (r *turnFailureRepo) ClearTurnBlockage(_ context.Context, sessionID int64) error {
+	r.cleared = append(r.cleared, sessionID)
+	return nil
 }
 
 func (r *turnFailureRepo) SessionHasWritten(context.Context, int64) (bool, error) {
@@ -66,7 +85,7 @@ func TestReportTurnFailure(t *testing.T) {
 		origin := int64(101)
 		repo := &turnFailureRepo{spawnCatalogTestOrchRepo: base, wakeThread: 202, spawn: domain.Action{
 			ID: 7, Type: domain.ActionTypeSessionSpawn, State: domain.ActionStateDone, OriginThreadID: &origin,
-			Parameters: []byte(`{"machine":"workstation","tool":"cursor-agent","role":"Builder","thread_id":101}`),
+			Parameters: []byte(`{"machine":"workstation","tool":"cursor-agent","role":"Builder","thread_id":101,"origin_thread_id":101}`),
 		}}
 		sessions := &turnFailureSessions{}
 		if declared {
@@ -134,11 +153,35 @@ func TestReportTurnFailure(t *testing.T) {
 		}
 		in.GaveUp = true
 		res, err = svc.ReportTurnFailure(ctx, conn, in)
-		if err != nil || !res.Said || len(repo.sysMsgs) != 1 || repo.sysMsgs[0].eventData["par"] != "wake_failed" {
+		if err != nil || !res.Said || len(repo.sysMsgs) != 2 || repo.sysMsgs[0].eventData["par"] != "wake_failed" {
 			t.Fatalf("no attempt left, it must be said: res=%+v err=%v lines=%+v", res, err, repo.sysMsgs)
+		}
+		// the wake thread, then the launch's origin thread
+		if repo.sysMsgs[0].threadID != 202 || repo.sysMsgs[1].threadID != 101 {
+			t.Fatalf("the wake thread and the launch origin thread: %+v", repo.sysMsgs)
 		}
 		if repo.spawn.State != domain.ActionStateDone {
 			t.Fatalf("the spawn must be left alone, got %q", repo.spawn.State)
+		}
+	})
+
+	t.Run("a gave-up wake-up also tells the launch's origin thread, once", func(t *testing.T) {
+		svc, repo := newEnv(true)
+		in := TurnFailureInput{SessionKey: "key", Cause: "exit status 1", GaveUp: true}
+		if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo.sysMsgs) != 2 || repo.sysMsgs[0].threadID != 202 || repo.sysMsgs[1].threadID != 101 {
+			t.Fatalf("the wake thread, then the launch's origin thread: %+v", repo.sysMsgs)
+		}
+		// when both are the same thread, the line is said once
+		svc2, repo2 := newEnv(true)
+		repo2.wakeThread = 101
+		if _, err := svc2.ReportTurnFailure(ctx, conn, in); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo2.sysMsgs) != 1 || repo2.sysMsgs[0].threadID != 101 {
+			t.Fatalf("the same thread on both sides must be said once: %+v", repo2.sysMsgs)
 		}
 	})
 
@@ -157,4 +200,143 @@ func TestReportTurnFailure(t *testing.T) {
 			t.Fatalf("unexpected lines: %+v", repo.sysMsgs)
 		}
 	})
+}
+
+func TestReportTurnFailureSetsSessionState(t *testing.T) {
+	ctx := context.Background()
+	conn := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "workstation"}
+	newEnv := func(declared bool) (*OrchestrationService, *turnFailureRepo) {
+		svc, base, _ := newSpawnCatalogTestEnv(nil, map[int64]domain.Thread{101: {ID: 101}, 202: {ID: 202}}, nil)
+		origin := int64(101)
+		repo := &turnFailureRepo{spawnCatalogTestOrchRepo: base, wakeThread: 202, spawn: domain.Action{
+			ID: 7, Type: domain.ActionTypeSessionSpawn, State: domain.ActionStateDone, OriginThreadID: &origin,
+			Parameters: []byte(`{"machine":"workstation","tool":"cursor-agent","role":"Builder","thread_id":101,"origin_thread_id":101}`),
+		}}
+		sessions := &turnFailureSessions{}
+		if declared {
+			sessions.sess = &domain.SessionDetail{
+				Session:   domain.Session{ID: 5, Code: "abcde", SessionKey: "key", Adapter: "cursor-agent"},
+				AgentName: "builder", MachineID: 10, MachineName: "workstation",
+			}
+		}
+		svc.repo, svc.sessions = repo, sessions
+		return svc, repo
+	}
+
+	t.Run("a wake failure sets the state on the known session", func(t *testing.T) {
+		svc, repo := newEnv(true)
+		in := TurnFailureInput{SessionKey: "key", Cause: "exit status 1", Kind: "network"}
+		if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo.blockage) != 1 || repo.blockage[0].sessionID != 5 || repo.blockage[0].cause != "exit status 1" {
+			t.Fatalf("the failure must be on the session (author turn): %+v", repo.blockage)
+		}
+	})
+
+	t.Run("a failed first turn sets the state too when the session is known", func(t *testing.T) {
+		svc, repo := newEnv(true)
+		in := TurnFailureInput{SessionKey: "key", Cause: "exit status 1", FirstTurn: true, Kind: "network"}
+		if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo.blockage) != 1 || repo.blockage[0].sessionID != 5 {
+			t.Fatalf("a failed first turn on a known session sets the state: %+v", repo.blockage)
+		}
+	})
+
+	t.Run("a session that never declared itself gets no state", func(t *testing.T) {
+		svc, repo := newEnv(false)
+		in := TurnFailureInput{SessionKey: "key", Cause: "exit status 1", FirstTurn: true, Kind: "network"}
+		if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo.blockage) != 0 {
+			t.Fatalf("no session row, no state: %+v", repo.blockage)
+		}
+	})
+
+	t.Run("the state is set even with no thread to write in", func(t *testing.T) {
+		svc, repo := newEnv(true)
+		repo.wakeThread = 0 // ThreadForWakeFailure finds nothing
+		in := TurnFailureInput{SessionKey: "key", Cause: "exit status 1", Kind: "network"}
+		res, err := svc.ReportTurnFailure(ctx, conn, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Said {
+			t.Fatal("no thread: nothing said")
+		}
+		if len(repo.blockage) != 1 || repo.blockage[0].sessionID != 5 {
+			t.Fatalf("the state does not depend on a thread: %+v", repo.blockage)
+		}
+	})
+
+	t.Run("an older connector (no kind) keeps today's behaviour: no state", func(t *testing.T) {
+		svc, repo := newEnv(true)
+		in := TurnFailureInput{SessionKey: "key", Cause: "exit status 1"} // no Kind
+		if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo.blockage) != 0 {
+			t.Fatalf("a report without a kind must not set the state: %+v", repo.blockage)
+		}
+	})
+
+	t.Run("an unknown kind is refused, an empty kind is other", func(t *testing.T) {
+		svc, _ := newEnv(true)
+		if _, err := svc.ReportTurnFailure(ctx, conn, TurnFailureInput{SessionKey: "key", Cause: "x", Kind: "banana"}); err == nil {
+			t.Fatal("an unknown kind must be refused")
+		}
+		if _, err := svc.ReportTurnFailure(ctx, conn, TurnFailureInput{SessionKey: "key", Cause: "x"}); err != nil {
+			t.Fatalf("empty kind (older connector) must be accepted as other: %v", err)
+		}
+	})
+
+	t.Run("model_gone: the line says relaunch with another model, no credit backoff", func(t *testing.T) {
+		svc, repo := newEnv(true)
+		// the real sentence, model id in the middle; the backoff trigger would
+		// match on it — the kind skips the backoff instead.
+		in := TurnFailureInput{SessionKey: "key", Cause: "Not Found: The requested model demo-7b does not exist (HTTP 404)", Kind: "model_gone"}
+		if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo.sysMsgs) != 1 || !strings.Contains(repo.sysMsgs[0].content, domain.ModelGoneHint) {
+			t.Fatalf("the line must carry the relaunch hint: %+v", repo.sysMsgs)
+		}
+		// the state carries what to do BEFORE the cause, within 200 chars
+		if len(repo.blockage) != 1 || !strings.HasPrefix(repo.blockage[0].cause, "The model no longer exists on its provider: relaunch the session with another model.") ||
+			!strings.Contains(repo.blockage[0].cause, "Not Found: The requested model demo-7b does not exist (HTTP 404)") {
+			t.Fatalf("state cause must be hint then cause: %+v", repo.blockage)
+		}
+	})
+}
+
+func TestReportTurnSuccessClearsOnlyTurnState(t *testing.T) {
+	ctx := context.Background()
+	conn := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "workstation"}
+	svc, base, _ := newSpawnCatalogTestEnv(nil, nil, nil)
+	repo := &turnFailureRepo{spawnCatalogTestOrchRepo: base}
+	sessions := &turnFailureSessions{sess: &domain.SessionDetail{
+		Session:   domain.Session{ID: 5, Code: "abcde", SessionKey: "key", Adapter: "cursor-agent"},
+		AgentName: "builder", MachineID: 10, MachineName: "workstation",
+	}}
+	svc.repo, svc.sessions = repo, sessions
+	if err := svc.ReportTurnSuccess(ctx, conn, "key"); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.cleared) != 1 || repo.cleared[0] != 5 {
+		t.Fatalf("the success must clear the turn state of the session: %+v", repo.cleared)
+	}
+	// an unknown session: no-op, no error
+	if err := svc.ReportTurnSuccess(ctx, conn, "other-key"); err != nil {
+		t.Fatalf("unknown session is a no-op: %v", err)
+	}
+	if len(repo.cleared) != 1 {
+		t.Fatalf("nothing more to clear: %+v", repo.cleared)
+	}
+	// a non-machine actor is refused
+	if err := svc.ReportTurnSuccess(ctx, domain.Actor{Kind: domain.ActorSession, UserID: 1, SessionID: 5}, "key"); err == nil {
+		t.Fatal("a session actor must be refused")
+	}
 }

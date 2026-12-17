@@ -10,6 +10,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
+	"agora/shared/apiv3"
 )
 
 // DeclareLaunch: retains a fresh conversation for the spawn job, declares it
@@ -116,7 +117,13 @@ func RenderFirstTurn[C BaseConv](c *Core[C], cv C, output string, errTurn error,
 	if !done {
 		ReportQuota(c, f)
 		err := WithErrors(fmt.Errorf("%w (%s)", errors.New(cause), code), errs)
-		if c.Resumable(cv) {
+		if contract.ClassifyFailure(cause) == apiv3.TurnFailureModelGone {
+			// the provider withdrew the model: no retry, the state on the
+			// session says to relaunch with another model
+			c.SpineJournal("spawn %s: first turn failed, model gone: %v",
+				cv.SpineName(), contract.JournalCause(err.Error()))
+			c.TurnGaveUp(cv.SpineKey(), true, err.Error())
+		} else if c.Resumable(cv) {
 			c.SpineJournal("spawn %s: first turn failed, session resumable: %v",
 				cv.SpineName(), contract.JournalCause(err.Error()))
 			c.TurnFailed(cv.SpineKey(), true, err.Error())
@@ -141,7 +148,9 @@ func RenderReadopted[C BaseConv](c *Core[C], cv C, ev *Persisted, output, errs s
 		err := WithErrors(fmt.Errorf("%w (readopted)", errors.New(cause)), errs)
 		c.SpineJournal("conversation %s: readopted turn failed, %d message(s) to retry: %v",
 			cv.SpineName(), len(ev.Messages), contract.JournalCause(err.Error()))
-		if !f.RateLimited {
+		if contract.ClassifyFailure(cause) == apiv3.TurnFailureModelGone {
+			c.TurnGaveUp(cv.SpineKey(), false, err.Error())
+		} else if !f.RateLimited {
 			c.TurnFailed(cv.SpineKey(), false, err.Error())
 		}
 		return
@@ -315,6 +324,12 @@ func ReportTurn[C BaseConv](c *Core[C], prep TurnPrep[C], t Turn, batch []Entry,
 		err := WithErrors(fmt.Errorf("%w (%s)", errors.New(cause), code), errs)
 		c.SpineJournal("conversation %s: turn failed (%s), %d message(s) requeued: %v",
 			cv.SpineName(), code, len(batch), contract.JournalCause(err.Error()))
+		if contract.ClassifyFailure(cause) == apiv3.TurnFailureModelGone {
+			// no retry: the batch is dropped by the queue (TurnGaveUp), the
+			// failure is on the session state with what to do
+			c.TurnGaveUp(cv.SpineKey(), false, err.Error())
+			return BatchResult{Outcome: TurnGaveUp}
+		}
 		if !f.RateLimited {
 			c.TurnFailed(cv.SpineKey(), false, err.Error())
 		}

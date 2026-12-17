@@ -285,3 +285,36 @@ func TestQueueHonorsTheTurnsOwnRetryFacts(t *testing.T) {
 	}
 	_ = q.Close()
 }
+
+// TurnGaveUp: the batch is dropped — not requeued, not acknowledged — and
+// the failure counter resets. After a restart the unacknowledged ids come
+// back once, which is the single allowed attempt.
+func TestQueueGaveUpDropsBatch(t *testing.T) {
+	t.Parallel()
+	h := newFakeHooks()
+	h.outcome = TurnGaveUp
+	h.convs["k"] = &fakeConv{key: "k"}
+	q := NewQueue(h, "k")
+	h.deliv.Keep("k", q)
+	if err := q.Deliver("m", map[string]any{"id": "9", "fil": "42"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.batches) != 1 {
+		t.Fatalf("the batch ran once: %d", len(h.batches))
+	}
+	if q.Pending() != 0 {
+		t.Fatalf("a gave-up batch must not be requeued: pending=%d", q.Pending())
+	}
+	if got := q.Entered(); len(got) != 0 {
+		t.Fatalf("a gave-up batch is not acknowledged: %v", got)
+	}
+	// a later deliver works normally again (failures reset, no backoff wait)
+	h.outcome = TurnEntered
+	if err := q.Deliver("m2", map[string]any{"id": "10", "fil": "42"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.batches) != 2 || q.Pending() != 0 {
+		t.Fatalf("after a gave-up batch the queue runs normally: batches=%d pending=%d", len(h.batches), q.Pending())
+	}
+	_ = q.Close()
+}

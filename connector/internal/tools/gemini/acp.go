@@ -1315,97 +1315,6 @@ func (a *Agent) noteACPInjection(c *conversation) {
 	}
 }
 
-// followFirstACPTurn: runs the first turn of a spawn in `agy acp`, keeps the
-// engine alive for its background tasks / subagents and the following turns, then
-// wakes delivery if messages were waiting.
-func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []string, extraEnv map[string]string, initialMCP []map[string]any) {
-	promptID := nextPromptID()
-	a.beginACPTurn(c, promptID, true, nil, -1)
-	evicted := false
-	defer func() {
-		if evicted {
-			a.finishEvictedACPTurn(c, promptID)
-			a.mu.Lock()
-			c.awaitsFirst = false
-			a.mu.Unlock()
-			return
-		}
-		a.finishACPTurn(c, promptID)
-		a.mu.Lock()
-		c.awaitsFirst = false
-		stillActive := c.inACPTurn
-		a.mu.Unlock()
-		if !stillActive {
-			if l, ok := a.deliveries.ByKey(c.Key).(*agentDelivery); ok {
-				l.restart()
-			}
-		}
-	}()
-
-	m, sessionID, err := a.ensureACPEngine(c, bin, c.Folder, c.Role, args, extraEnv, initialMCP)
-	if err != nil {
-		a.mu.Lock()
-		finished := c.Terminated
-		a.mu.Unlock()
-		if finished {
-			a.journal("spawn %s: ended during acp startup", c.Job)
-			return
-		}
-		a.journal("spawn %s: failed to start first acp turn: %v", c.Job, contract.JournalCause(err.Error()))
-		a.TurnFailed(c.Key, true, err.Error())
-		return
-	}
-	// As soon as `session/new` succeeds, `c.Conversation` is attached: lifting
-	// `awaitsFirst` and reading `acpStepBefore` also allows immediate steering if the
-	// first turn itself starts a background task then writes `Done.`.
-	stepBefore := a.lastTranscriptStep(sessionID)
-	a.mu.Lock()
-	if c.promptIDACP == promptID {
-		c.acpStepBefore = stepBefore
-		if c.ACPRelay != nil {
-			sa := stepBefore
-			c.ACPRelay.InFlightTurn = true
-			c.ACPRelay.First = true
-			c.ACPRelay.PromptID = promptID
-			c.ACPRelay.StepBefore = &sa
-		}
-	}
-	c.awaitsFirst = false
-	a.mu.Unlock()
-	a.persist()
-
-	ch, err := m.Prompt(promptID, sessionID, prompt, nil)
-	if err != nil {
-		m.Close()
-		a.forgetACPEngine(c, m)
-		a.journal("spawn %s: failed to send first acp prompt (conversation %s): %v", c.Job, sessionID, contract.JournalCause(err.Error()))
-		a.TurnFailed(c.Key, true, err.Error())
-		return
-	}
-	resp := <-ch
-	a.mu.Lock()
-	finished := c.Terminated
-	a.mu.Unlock()
-	if finished {
-		a.journal("spawn %s: ended during first acp turn", c.Job)
-		return
-	}
-	if resp.Err != nil {
-		if !m.Alive() {
-			evicted = a.liveACPRelay(c)
-			a.forgetACPEngineIfDead(c, m)
-		}
-		a.journal("spawn %s: first acp turn failed (conversation %s): %v", c.Job, sessionID, contract.JournalCause(resp.Err.Error()))
-		if !evicted {
-			a.TurnFailed(c.Key, true, resp.Err.Error())
-		}
-		return
-	}
-	a.noteACPTokens(c, resp.Usage)
-	a.noteModel(c)
-	a.journal("launch %s: first turn completed (acp, conversation %s, %s)", c.Job, sessionID, a.saidReply(c, resp.Text))
-}
-
 // acpTurn: delivers a batch of messages through `session/prompt` on the
 // conversation's ACP server (started and resumed by `session/resume` if it was not
 // running yet; or sent as steering if the previous prompt was waiting for a
@@ -1428,6 +1337,9 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 			return turnAbandon
 		}
 		a.journal("conversation %s: acp resume failed (%v)", l.key, contract.JournalCause(err.Error()))
+		if a.GaveUpOnModelGone(l.key, false, err.Error()) {
+			return turnAbandon // model gone: the batch is dropped, not requeued
+		}
 		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
@@ -1447,6 +1359,10 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 		a.finishACPTurn(c, promptID)
 		m.Close()
 		a.forgetACPEngine(c, m)
+		if a.GaveUpOnModelGone(l.key, false, err.Error()) {
+			a.journal("conversation %s: acp prompt send failed, model gone (%v), %d message(s) dropped", l.key, contract.JournalCause(err.Error()), len(ids))
+			return turnAbandon
+		}
 		a.journal("conversation %s: acp prompt send failed (%v), %d message(s) requeued", l.key, contract.JournalCause(err.Error()), len(ids))
 		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
@@ -1491,6 +1407,12 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 				return
 			}
 			if evicted {
+				l.releaseInFlight(batch)
+				return
+			}
+			if a.GaveUpOnModelGone(l.key, false, resp.Err.Error()) {
+				a.journal("conversation %s: acp turn failed, model gone (conversation %s), %d message(s) dropped: %v",
+					l.key, sessionID, len(ids), contract.JournalCause(resp.Err.Error()))
 				l.releaseInFlight(batch)
 				return
 			}
@@ -1668,7 +1590,7 @@ func (a *Agent) adoptACPRelay(c *conversation) {
 					a.forgetACPEngineIfDead(c, cli)
 				}
 				a.journal("conversation %s: readopted acp turn failed: %v", c.Key, contract.JournalCause(resp.Err.Error()))
-				if first || !OutOfCreditSign(resp.Err.Error()) {
+				if !a.GaveUpOnModelGone(c.Key, first, resp.Err.Error()) && (first || !OutOfCreditSign(resp.Err.Error())) {
 					a.TurnFailed(c.Key, first, resp.Err.Error())
 				}
 			}

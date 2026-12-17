@@ -13,6 +13,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/tools/turnspine"
+	"agora/shared/apiv3"
 )
 
 // OpenDelivery: contract.Delivers.
@@ -225,6 +226,11 @@ func (a *Agent) runBatch(key string, batch []turnspine.Entry) int {
 		err = withErrors(fmt.Errorf("%w (%s)", err, code), errs)
 		a.journal("conversation %s: resume turn failed (%s, session %s), %d message(s) requeued: %v",
 			key, code, plan.resumed, len(file), contract.JournalCause(err.Error()))
+		if contract.ClassifyFailure(err.Error()) == apiv3.TurnFailureModelGone {
+			// the model is gone: the batch is dropped, not requeued
+			a.TurnGaveUp(key, false, err.Error())
+			return turnspine.TurnGaveUp
+		}
 		if !r.RateLimited() {
 			a.TurnFailed(key, false, err.Error())
 		}

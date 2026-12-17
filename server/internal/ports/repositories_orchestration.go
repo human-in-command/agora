@@ -114,6 +114,11 @@ type OrchestrationRepository interface {
 	GetDeliverySessionState(ctx context.Context, sessionID int64) (domain.DeliverySessionState, error)
 	GetDeliverySessionStates(ctx context.Context, sessionIDs []int64) (map[int64]domain.DeliverySessionState, error)
 	UpdateDeliveryHeartbeat(ctx context.Context, sessionID int64, blocked *string, now time.Time) error
+	// SetTurnFailureBlockage records a failed turn on the session: author
+	// 'turn'. ClearTurnBlockage clears only a 'turn' state (no-op otherwise):
+	// only a turn that really succeeds lifts a turn failure.
+	SetTurnFailureBlockage(ctx context.Context, sessionID int64, cause string, now time.Time) error
+	ClearTurnBlockage(ctx context.Context, sessionID int64) error
 	FetchUndeliveredItems(ctx context.Context, st domain.DeliverySessionState, afterMsgID, afterBCID int64, limit int) ([]domain.DeliveryItem, error)
 	AdvanceDeliveryCursor(ctx context.Context, sessionID int64, msgCursor, bcCursor int64, mode string, now time.Time) (int64, int64, error)
 	CreateTurnWait(ctx context.Context, sessionID, threadID, lineID int64, messageIDs []int64, since, now time.Time) (domain.TurnWait, error)

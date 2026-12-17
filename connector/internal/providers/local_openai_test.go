@@ -103,7 +103,9 @@ func TestLocalOpenAIPollStatusAndZeroInference(t *testing.T) {
 	}
 
 	acc := accs[0]
-	if acc.Provider != "local-llm" || acc.Type != "local" || acc.BillingTier != "local" || acc.Label != "Local Inference" {
+	// The provider of a local account is always "local"; the endpoint id
+	// ("local-llm") stays in the identifier and in the model prefixes.
+	if acc.Provider != "local" || acc.Type != "local" || acc.BillingTier != "local" || acc.Label != "Local Inference" {
 		t.Fatalf("unexpected account fields: %+v", acc)
 	}
 	id := p.Identifier(acc)

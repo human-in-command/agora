@@ -278,3 +278,19 @@ func TestOnPlanExhaustedReported(t *testing.T) {
 		t.Fatalf("non-quota failure should call TurnFailed once, got %d", turnFailures)
 	}
 }
+
+// TestFirstTurnWithdrawnModelReportsExactlyOneGiveUp: a first turn failing
+// with the real 404 sentence is reported once — GaveUpOnModelGone reports,
+// the branch must not report again.
+func TestFirstTurnWithdrawnModelReportsExactlyOneGiveUp(t *testing.T) {
+	a := NewAgent(&fakeMachine{name: "linux"}, nil, nil)
+	var events []contract.TurnResult
+	a.OnTurn(func(r contract.TurnResult) { events = append(events, r) })
+
+	c := &conversation{Key: "cursor-1-1", Job: "cursor-1-1", Conversation: agentKey}
+	goneJSON := `{"type":"result","subtype":"error","is_error":true,"result":"Not Found: The requested model demo/some-1.1:free does not exist. Please use an exact model id as listed on the provider's page (HTTP 404)","session_id":""}`
+	a.renderFirstTurn(c, goneJSON, errors.New("exit status 1"), "")
+	if len(events) != 1 || !events[0].GaveUp || !events[0].First || events[0].Key != "cursor-1-1" {
+		t.Fatalf("events = %+v, want exactly one gave-up first-turn event for cursor-1-1", events)
+	}
+}

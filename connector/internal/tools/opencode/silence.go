@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"agora/connector/internal/contract"
 	"agora/connector/internal/turnwatch"
 )
 
@@ -80,9 +81,12 @@ func isLogLine(l string) bool {
 	return strings.HasPrefix(l, "level=") || strings.HasPrefix(l, "timestamp=") && strings.Contains(l, " level=")
 }
 
+// modelGone: the shared classifier covers the sentences that name the model
+// ("model … not found / does not exist", quoted ids, the was/is/has been
+// forms). The bare ": not found" suffix is wider — a log line sometimes
+// carries only the id — and stays here.
 func modelGone(lower string) bool {
-	return strings.HasSuffix(lower, ": not found") ||
-		strings.Contains(lower, "model not found") || strings.Contains(lower, "model does not exist")
+	return strings.HasSuffix(lower, ": not found") || contract.ModelGone(lower)
 }
 
 // stopEvent (pure): the error event that records why a turn was stopped.
