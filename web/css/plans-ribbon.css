@@ -121,20 +121,6 @@
   opacity: .76;
   border-style: dashed;
 }
-.pl-card.has-short-warn {
-  box-shadow: inset 0 -2px 0 var(--warn-strong);
-}
-.pl-card.has-short-crit,
-.pl-card.has-short-blocked {
-  box-shadow: inset 0 -2px 0 var(--bad);
-}
-.pl-card[aria-expanded="true"].has-short-warn {
-  box-shadow: inset 0 -2px 0 var(--warn-strong), 0 0 0 1px rgba(var(--accent-rgb), .32), 0 8px 20px -12px rgba(var(--accent-rgb), .65);
-}
-.pl-card[aria-expanded="true"].has-short-crit,
-.pl-card[aria-expanded="true"].has-short-blocked {
-  box-shadow: inset 0 -2px 0 var(--bad), 0 0 0 1px rgba(var(--accent-rgb), .32), 0 8px 20px -12px rgba(var(--accent-rgb), .65);
-}
 
 .pl-top {
   display: flex;
@@ -202,11 +188,6 @@
   border: 1px solid var(--edging);
   overflow: hidden;
 }
-.pl-gauge-bar.pl-gauge-short {
-  height: 3.5px;
-  border-width: 0;
-  background: var(--line);
-}
 .pl-gauge-fill {
   display: block;
   height: 100%;
@@ -221,39 +202,47 @@
   background: repeating-linear-gradient(135deg, var(--faint) 0 4px, transparent 4px 8px);
 }
 
-.pl-meta {
+/* The one card's state line (#911): the state word in its tone, and when it comes back. */
+.pl-state {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 5px;
+  min-width: 0;
   font: 500 10.5px var(--mono);
   color: var(--faint);
   line-height: 1.15;
 }
-.pl-sub {
+.pl-state-word {
+  font-weight: 650;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pl-reset {
+.pl-state-word.is-open { color: var(--live); }
+.pl-state-word.is-warm { color: var(--warn); }
+.pl-state-word.is-warn { color: var(--warn-strong); }
+.pl-state-word.is-crit,
+.pl-state-word.is-blocked { color: var(--bad); }
+.pl-state-word.is-stale { color: var(--faint); font-weight: 500; }
+.pl-when {
   white-space: nowrap;
   flex: none;
 }
-.pl-card.is-blocked .pl-reset,
-.pl-card.is-crit .pl-reset { color: var(--bad); font-weight: 650; }
-.pl-card.is-warn .pl-reset { color: var(--warn-strong); font-weight: 650; }
-.pl-short-alert {
-  font-weight: 650;
-}
-.pl-short-alert.is-warn { color: var(--warn-strong); }
-.pl-short-alert.is-crit,
-.pl-short-alert.is-blocked { color: var(--bad); }
-.pl-long-meta {
+.pl-card.is-blocked .pl-when,
+.pl-card.is-crit .pl-when { color: var(--bad); font-weight: 650; }
+.pl-card.is-warn .pl-when { color: var(--warn-strong); font-weight: 650; }
+.pl-volume {
+  font: 500 10.5px var(--mono);
   color: var(--faint);
-  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Collapsed single-line chip: dot + name + longest-window usage (+ urgent reset or free tag). */
+/* Collapsed single-line chip: dot + name + longest-window usage (+ state word when it is
+   not the ordinary "available"). */
 .pl-chip {
   position: relative;
   flex: none;
@@ -300,66 +289,6 @@
   border-style: dashed;
 }
 
-/* Suspended provider (#121, #147): the whole item greyed out, under one thin neutral line.
-   No opacity: the theme test measures token colors, not a contrast lowered by opacity. */
-.pl-chip.is-suspended,
-.pl-card.is-suspended {
-  position: relative;
-  border-color: var(--edging);
-  background: var(--panel-2);
-}
-.pl-card.is-suspended {
-  flex: none;
-  min-width: 0;
-  justify-content: center;
-}
-.pl-chip.is-suspended .pl-chip-name,
-.pl-card.is-suspended .pl-name {
-  color: var(--faint);
-  font-weight: 500;
-}
-.pl-chip.is-suspended::after,
-.pl-card.is-suspended::after {
-  content: '';
-  position: absolute;
-  inset: calc(50% - 1px) 5px auto; /* clear of the edges, through the middle of the letters */
-  border-top: 1px solid var(--faint);
-  pointer-events: none;
-}
-.pl-bare { cursor: default; }
-/* A connected account no window measures: its name under a dashed edge, with no gauge nor
-   percentage. A link to the Subscriptions screen: it keeps the pointer and the focus ring
-   of a control. No opacity: the theme test measures token colors. */
-.pl-card.is-unmeasured,
-.pl-chip.is-unmeasured {
-  flex: none;
-  min-width: 0;
-  border-style: dashed;
-  text-decoration: none;
-}
-.pl-card.is-unmeasured .pl-name,
-.pl-chip.is-unmeasured .pl-chip-name {
-  color: var(--muted);
-  font-weight: 500;
-}
-.pl-unmeasured {
-  font: 500 10.5px var(--mono);
-  color: var(--faint);
-  white-space: nowrap;
-}
-/* Visually hidden text that still joins the accessible name. */
-.pl-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 .pl-dot {
   width: 7px;
   height: 7px;
@@ -393,35 +322,37 @@
 .pl-chip.is-warn .pl-chip-pct { color: var(--warn-strong); }
 .pl-chip.is-stale .pl-chip-pct { color: var(--faint); }
 
-.pl-chip-extra {
-  font: 600 10.5px var(--mono);
-  color: var(--faint);
-}
-.pl-chip.is-blocked .pl-chip-extra,
-.pl-chip.is-crit .pl-chip-extra { color: var(--bad); }
-.pl-chip.is-warn .pl-chip-extra { color: var(--warn-strong); }
-.pl-chip-short {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 5px;
+/* The folded chip carries the state word only when it is not the ordinary "available". */
+.pl-chip-state {
   font: 650 10.5px var(--mono);
-  font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  color: var(--faint);
   white-space: nowrap;
 }
-.pl-chip-short.is-warn {
-  background: rgba(var(--warn-strong-rgb), .15);
-  color: var(--warn-strong);
-  border: 1px solid rgba(var(--warn-strong-rgb), .42);
+.pl-chip-state.is-warn { color: var(--warn-strong); }
+.pl-chip-state.is-crit,
+.pl-chip-state.is-blocked { color: var(--bad); }
+
+/* The popover head: the state line and the volume block (#911), in the same tokens as the
+   card. */
+.pl-pop-state {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 2px;
 }
-.pl-chip-short.is-crit,
-.pl-chip-short.is-blocked {
-  background: rgba(var(--bad-rgb), .16);
-  color: var(--bad);
-  border: 1px solid rgba(var(--bad-rgb), .42);
+.pl-pop-state .pl-state-word { font-size: 12px; }
+.pl-pop-volume {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0 2px;
+  border-top: 1px dashed var(--ligne-forte);
+  font: 500 11px var(--mono);
 }
+.pl-pop-vol-line { display: flex; justify-content: space-between; gap: 8px; }
+.pl-pop-vol-lbl { color: var(--faint); }
+.pl-pop-vol-val { color: var(--text); font-variant-numeric: tabular-nums; }
 
 .pl-pop-secondary {
   display: flex;

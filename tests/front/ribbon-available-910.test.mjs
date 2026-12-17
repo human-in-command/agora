@@ -279,14 +279,17 @@ test('the #910 keys read in FR and EN, the old group texts are gone', () => {
 test('the ribbon gives a refused provider the sober entry, and the group head the available sentence', () => {
   const plans = readFileSync(STATIC + 'js/plans.js', 'utf8');
   const tiles = readFileSync(STATIC + 'js/plans-tiles.js', 'utf8');
+  const popover = readFileSync(STATIC + 'js/plans-popover.js', 'utf8');
   const subs = readFileSync(STATIC + 'js/subscriptions.js', 'utf8');
   // Only a provider with a real meter gets a measured card.
   assert.match(plans, /providerHasMeter\(cs\)\s*\n\s*\? buildProviderModel\(cs, histLast, usage, manualOnlyIds, nowMs\)/);
   // The group head says "N of M available", folded and unfolded alike; the old texts are gone.
   assert.match(tiles, /tn\('forfaits\.group_avail', avail, \{ total \}\)/);
   assert.doesNotMatch(tiles, /group_avg|group_full|group_active_plus|group_saturated|group_count/);
-  // The refused tile answers with its next try, not a guessed gauge.
-  assert.match(tiles, /tp\('forfaits\.refusing_retry', \{ duree: retry\.duree \|\| '' \}\)/);
+  // The refused provider answers with its state and next try (#911: the one card reads the
+  // pure content model), not a guessed gauge.
+  assert.match(tiles, /pl-state-word is-\$\{model\.tone\}/);
+  assert.match(popover, /tp\('forfaits\.refusing_retry', \{ duree: item\.retry\.duree \|\| '' \}\)/);
   // The Subscriptions card shows the same line.
   assert.match(subs, /noMeterRestLine\(c\)/);
 });

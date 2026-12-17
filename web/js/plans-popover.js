@@ -1,9 +1,10 @@
 /*
  * Odea v2 — the user's interface, plans-popover.js:
- * floating detail popover opened from a ribbon card or collapsed chip: primary/secondary
- * scope groups, 7-day / period SVG credit sparklines, daily request progression curves,
- * stacked per-scope curves, recent burn pills, server forecasts, and viewport-clamped
- * popover positioning.
+ * the one floating detail popover (#911) opened from every ribbon card or collapsed chip,
+ * whatever the account kind: its state and when it comes back, its 24 h / 7 d volumes,
+ * the 7-day curve (credit burn, daily requests, or plain consumption), the primary/secondary
+ * scope groups of the provider's own meter when it has one, recent burn pills, server
+ * forecasts, and viewport-clamped positioning.
  *
  * Imports `plans-shared.js`; never imports `plans.js` or `plans-tiles.js`.
  */
@@ -15,7 +16,8 @@ import { AGG_WEEK, DAYS_WEEK, SLICES_WEEK, creditCurveSummary, stackedScopeCurve
 import { shortDueDate } from './model-selection-pure.js';
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatTokensShort, formatPercent } from './formats-pure.js';
-import { SVG_NS, dueDate, reliabilityLabel, tagLabel } from './plans-shared.js';
+import { SVG_NS, compactDue, dueDate, reliabilityLabel, tagLabel } from './plans-shared.js';
+import { ribbonCardModel, volumeLine } from './ribbon-card-pure.js';
 
 const HISTO_H = 28;
 const HISTO_PX = 160;
@@ -26,12 +28,48 @@ function burnPill(v, period) {
   return h('span', { class: 'f-delta', text: tn('forfaits.burned', n, { n: formatDecimal(n, 1), periode: period }) });
 }
 
-function tierBadgeLabel(tier) {
-  if (tier === 'blocked') return tp('forfaits.state_blocked');
-  if (tier === 'warn') return tp('forfaits.state_warn');
-  if (tier === 'stale') return tp('forfaits.state_stale');
-  if (tier === 'warm') return tp('forfaits.state_warm');
-  return tp('forfaits.state_open');
+/**
+ * The 7-day consumption sparkline of an account without a credit curve (#911): the daily
+ * series as one line on its own peak scale, the last point dotted. Strictly the days the
+ * series holds — nothing invented.
+ */
+function usageCurveSvg(daily) {
+  const width = 70;
+  const values = daily.map((v) => Math.max(0, Number(v) || 0));
+  const n = values.length;
+  const peak = Math.max(1, ...values);
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${width} ${HISTO_H}`);
+  svg.setAttribute('width', String(HISTO_PX));
+  svg.setAttribute('height', String(HISTO_H));
+  svg.setAttribute('class', 'f-curve');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', tp('forfaits.activity_days', { n }));
+  const base = document.createElementNS(SVG_NS, 'line');
+  base.setAttribute('x1', '0'); base.setAttribute('x2', String(width));
+  base.setAttribute('y1', String(HISTO_H - 1)); base.setAttribute('y2', String(HISTO_H - 1));
+  base.setAttribute('class', 'fc-base');
+  svg.appendChild(base);
+  const X = (k) => (n > 1 ? width * k / (n - 1) : width);
+  const Y = (v) => (HISTO_H - 3) * (1 - v / peak) + 1.5;
+  if (n > 1) {
+    const d = values.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
+    const area = document.createElementNS(SVG_NS, 'path');
+    area.setAttribute('d', `${d}L${X(n - 1).toFixed(1)} ${HISTO_H - 1}L0 ${HISTO_H - 1}Z`);
+    area.setAttribute('class', 'fc-area');
+    svg.appendChild(area);
+    const line = document.createElementNS(SVG_NS, 'path');
+    line.setAttribute('d', d);
+    line.setAttribute('class', 'fc-line');
+    svg.appendChild(line);
+  }
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', X(n - 1).toFixed(1));
+  dot.setAttribute('cy', Y(values[n - 1]).toFixed(1));
+  dot.setAttribute('r', '1.8');
+  dot.setAttribute('class', 'fc-point fc-point-end');
+  svg.appendChild(dot);
+  return svg;
 }
 
 /** Runs of consecutive readable buckets of `points` within [from, to). */
@@ -291,7 +329,11 @@ function renderPopoverGroup(g, role, item, nowMs) {
   return grp;
 }
 
-/** Floating detail popover opened when clicking a card or a collapsed chip. */
+/**
+ * The one floating detail popover (#911), opened from every card and collapsed chip: the
+ * state and when it comes back, the 24 h / 7 d volumes, the 7-day curve, the provider's own
+ * meter when it has one, and the link to set the account up in Subscriptions.
+ */
 export function renderDetailPopover(item, nowMs, onClose) {
   const pop = h('div', {
     class: 'pl-pop',
@@ -299,26 +341,55 @@ export function renderDetailPopover(item, nowMs, onClose) {
     'aria-label': tp('forfaits.detail_aria', { nom: item.name }),
   });
   const sub = item.fullLabel !== item.name ? item.fullLabel : (item.plan || '');
+  const model = ribbonCardModel(item, nowMs);
   pop.appendChild(h('div', { class: 'pl-pop-head' },
     h('div', { class: 'pl-pop-title' },
       h('b', { text: item.name }),
       sub ? h('span', { class: 'pl-pop-sub', text: sub }) : null),
     item.suspended ? h('span', { class: 'pl-badge is-suspended', text: tp('forfaits.suspended_tag') })
       : item.manualOnly ? h('span', { class: 'pl-badge is-manual', text: tp('forfaits.manual_tag') }) : null,
-    h('span', { class: `pl-badge is-${item.longState}`, text: tierBadgeLabel(item.longState) }),
+    h('span', { class: `pl-badge is-${model.tone}`, text: model.stateText }),
     h('button', {
       class: 'pl-pop-close', type: 'button',
       'aria-label': tp('forfaits.close'), text: '✕', onclick: onClose,
     })));
 
   const body = h('div', { class: 'pl-pop-body' });
-  const hasSecondary = item.secondaryPools.length > 0;
+  // 1. The state, and when it comes back (#911): every kind, first. A refusal answers with
+  // its whole sentence; a full window with its reset.
+  const refusingSentence = model.state === 'refusing' && item.retry && item.retry.active
+    ? tp('forfaits.refusing_retry', { duree: item.retry.duree || '' })
+    : null;
+  const whenTxt = model.whenText
+    || (model.whenIso ? `↻ ${compactDue(model.whenIso, nowMs) || dueDate(model.whenIso) || ''}`.trim() : null);
+  body.appendChild(h('div', { class: 'pl-pop-state' },
+    h('span', { class: `pl-state-word is-${model.tone}`, text: refusingSentence || model.stateText }),
+    refusingSentence || !whenTxt ? null : h('span', { class: 'pl-when', text: whenTxt })));
+  // 2. The volumes (#911): 24 h and 7 d, never for an out-of-service account, and a
+  // missing figure never shown as zero.
+  const outOfService = model.state === 'suspended' || model.state === 'unconnected'
+    || model.state === 'offline';
+  if (!outOfService) {
+    const vol7 = volumeLine(item.usage7d, { sessions: true });
+    if (model.volume || vol7) {
+      body.appendChild(h('div', { class: 'pl-pop-volume' },
+        model.volume ? h('div', { class: 'pl-pop-vol-line' },
+          h('span', { class: 'pl-pop-vol-lbl', text: tp('forfaits.vol_24h') }),
+          h('span', { class: 'pl-pop-vol-val', text: model.volume })) : null,
+        vol7 ? h('div', { class: 'pl-pop-vol-line' },
+          h('span', { class: 'pl-pop-vol-lbl', text: tp('forfaits.vol_7d') }),
+          h('span', { class: 'pl-pop-vol-val', text: vol7 })) : null));
+    }
+  }
+  // 4. The provider's own meter, when it has one.
+  const secondaryPools = Array.isArray(item.secondaryPools) ? item.secondaryPools : [];
+  const hasSecondary = secondaryPools.length > 0;
   if (item.primaryGroup) {
     body.appendChild(renderPopoverGroup(item.primaryGroup, hasSecondary ? 'primary' : null, item, nowMs));
   }
   if (hasSecondary) {
     const secWrap = h('div', { class: 'pl-pop-secondary' });
-    for (const g of item.secondaryPools) {
+    for (const g of secondaryPools) {
       secWrap.appendChild(renderPopoverGroup(g, 'secondary', item, nowMs));
     }
     secWrap.appendChild(h('p', { class: 'pl-pop-sec-note', text: tp('forfaits.secondary_pool_note') }));
@@ -334,14 +405,24 @@ export function renderDetailPopover(item, nowMs, onClose) {
   const dayHead = !curve && item.dayRequests ? dayCurveHeading(item.dayRequests) : null;
   const dayCurve = dayHead ? dayRequestsCurve(item.dayRequests, nowMs) : null;
   const dayHeadRight = dayHead ? dayHead.right : null;
-  if (curve || dayCurve || item.deltas.length || item.forecasts.length) {
+  // 3. The 7-day curve (#911): the credit burn when the meter draws one, else the plain
+  // daily consumption series of the account, when it holds two days or more.
+  const usageDaily = item.usage7d && Array.isArray(item.usage7d.daily) ? item.usage7d.daily : null;
+  const usageCurve = !curve && usageDaily && usageDaily.length >= 2 ? usageCurveSvg(usageDaily) : null;
+  const deltas = Array.isArray(item.deltas) ? item.deltas : [];
+  const forecasts = Array.isArray(item.forecasts) ? item.forecasts : [];
+  if (curve || dayCurve || usageCurve || deltas.length || forecasts.length) {
     const trend = h('div', { class: 'pl-pop-trend' });
     const headRight = curve
       ? tp('forfaits.credit_peak', { pic: formatPercent(curve.pic, 1), pas: curve.step })
       : tp('forfaits.recent_deltas');
     const tokensTip = item.tokens7d > 0 ? tp('forfaits.tokens_7d_tip', { total: formatTokensShort(item.tokens7d) }) : null;
     trend.appendChild(h('div', { class: 'pl-pop-trend-head', title: scopesDraw ? tokensTip : null },
-      h('strong', { text: curve ? tp('forfaits.activity_days', { n: curve.days }) : dayHead ? dayHead.title : tp('forfaits.recent_deltas') }),
+      h('strong', { text: curve
+        ? tp('forfaits.activity_days', { n: curve.days })
+        : dayHead ? dayHead.title
+          : usageCurve ? tp('forfaits.activity_days', { n: usageDaily.length })
+            : tp('forfaits.recent_deltas') }),
       curve && !scopesDraw ? h('span', { text: headRight, title: tokensTip })
         : dayHeadRight ? h('span', { text: dayHeadRight }) : null));
     if (scopesDraw) {
@@ -374,11 +455,18 @@ export function renderDetailPopover(item, nowMs, onClose) {
           h('span', { class: 'fc-rep fc-rep-7j', text: '00h UTC' }),
           h('span', { class: 'fc-rep fc-rep-24h', text: tp('forfaits.now_short') }))));
     }
-    if (item.deltas.length) {
-      trend.appendChild(h('div', { class: 'pl-pop-deltas' },
-        ...item.deltas.map(([d, tag]) => burnPill(d, tag))));
+    if (usageCurve && !curve && !dayCurve) {
+      trend.appendChild(h('div', { class: 'pl-pop-curve' },
+        h('span', { class: 'f-curve-frame' },
+          usageCurve,
+          h('span', { class: 'fc-rep fc-rep-7j', text: tp('forfaits.days_short', { n: usageDaily.length }) }),
+          h('span', { class: 'fc-rep fc-rep-24h', text: '24h' }))));
     }
-    for (const f of item.forecasts) {
+    if (deltas.length) {
+      trend.appendChild(h('div', { class: 'pl-pop-deltas' },
+        ...deltas.map(([d, tag]) => burnPill(d, tag))));
+    }
+    for (const f of forecasts) {
       const scope = item.forecasts.length > 1
         ? `${f.scope ? scopeLabel(f.scope, { short: true }) : tp('forfaits.scope_general_short')} : ` : '';
       trend.appendChild(h('div', { class: 'pl-pop-pace' }, scope, h('b', { text: f.text }), f.sub ? ` · ${f.sub}` : ''));
@@ -401,10 +489,14 @@ export function renderDetailPopover(item, nowMs, onClose) {
   // No recent Codex session (#518): a neutral muted line, never the red failure one;
   // the last observed figure stays, with its age.
   const observedTxt = item.lastObserved ? tp('forfaits.cause_codex_no_recent_observed_short') : null;
+  // An account without a meter or out of service says why, in its own words (#911).
+  const bareTxt = item.suspended ? tp('forfaits.suspended_tip')
+    : item.unmeasured ? tp(item.unconnected === true ? 'forfaits.unconnected_tip' : 'forfaits.unmeasured_tip')
+      : null;
   body.appendChild(h('div', { class: 'pl-pop-foot' },
     item.causeDetail || item.cause
       ? h('span', { class: 'pl-pop-err', text: tp('forfaits.measure_failing', { cause: item.causeDetail || item.cause }) })
-      : h('span', { text: [observedTxt, measuredTxt].filter(Boolean).join(' · ') }),
+      : h('span', { text: [bareTxt, observedTxt, measuredTxt].filter(Boolean).join(' · ') }),
     relTxt ? h('span', { text: relTxt }) : null));
   // The screen of the subscriptions holds what the sheet sums up: each account, its
   // machines, "Manual only", the attachments. Following the link closes the sheet.

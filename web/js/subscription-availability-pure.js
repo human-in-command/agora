@@ -68,20 +68,41 @@ function mainScopeWindows(c) {
 }
 
 /**
- * Whether any window of the account's main scope is full and still running: 100 % (the
- * blocked threshold), a reading not older than STALE_S, and a reset that has not elapsed.
- * A full 5 h window stops the subscription even while the week has room; a full secondary
- * scope, a missing or old reading, and a window that has ended all stay available.
+ * Whether one window is full and still running: 100 % (the blocked threshold), a reading
+ * not older than STALE_S, and a reset that has not elapsed.
+ */
+function isFullRunningWindow(q, nowMs) {
+  const pct = quotaPercent(q);
+  if (pct == null || pct < 100) return false;
+  const t = parseIsoTime(q.measured_at);
+  if (t != null && (nowMs - t) / 1000 > STALE_S) return false;
+  return !isQuotaWindowReset(q, nowMs);
+}
+
+/**
+ * Whether any window of the account's main scope is full and still running: a full 5 h
+ * window stops the subscription even while the week has room; a full secondary scope, a
+ * missing or old reading, and a window that has ended all stay available.
  */
 function mainScopeFull(c, nowMs) {
-  return mainScopeWindows(c).some((q) => {
-    const pct = quotaPercent(q);
-    if (pct == null || pct < 100) return false;
-    const t = parseIsoTime(q.measured_at);
-    if (t != null && (nowMs - t) / 1000 > STALE_S) return false;
-    if (isQuotaWindowReset(q, nowMs)) return false;
-    return true;
-  });
+  return mainScopeWindows(c).some((q) => isFullRunningWindow(q, nowMs));
+}
+
+/**
+ * The reset of the main-scope window that is full and still running and comes back first,
+ * as its `resets_at` string, or null: the answer to "when does it come back" of a full
+ * subscription (#911). A full window without a reset signal has no date to give.
+ */
+export function mainScopeFullReset(cs, nowMs = Date.now()) {
+  let earliest = null;
+  for (const c of Array.isArray(cs) ? cs : (cs ? [cs] : [])) {
+    for (const q of mainScopeWindows(c)) {
+      if (!isFullRunningWindow(q, nowMs)) continue;
+      const r = parseIsoTime(q.resets_at);
+      if (r != null && (earliest == null || r < earliest.ms)) earliest = { ms: r, iso: q.resets_at };
+    }
+  }
+  return earliest ? earliest.iso : null;
 }
 
 /** The verdict of one account: available, or why not, and whether it is out of both numbers. */

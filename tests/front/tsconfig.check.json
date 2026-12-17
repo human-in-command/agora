@@ -85,6 +85,7 @@
     "../../web/js/reconnect-pure.js",
     "../../web/js/refs-pure.js",
     "../../web/js/repositories-pure.js",
+    "../../web/js/ribbon-card-pure.js",
     "../../web/js/secret-pure.js",
     "../../web/js/session-actions-pure.js",
     "../../web/js/session-answer-pure.js",
