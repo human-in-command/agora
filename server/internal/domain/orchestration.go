@@ -308,6 +308,10 @@ type Arbiter struct {
 	Weights map[string]LaunchWeight
 	// PreferredTools is the tool its owner set on each subscription (PreferredToolsOf).
 	PreferredTools map[string]string
+	// LastLaunch is the date of the last launch on each provider, read from the
+	// launches already recorded: free subscriptions without a quota reading take
+	// turns by it (#970).
+	LastLaunch map[string]time.Time
 	// AccountTiers maps each provider to its billing tier (local, free, paid).
 	// Absent defaults to paid.
 	AccountTiers map[string]BillingTier
@@ -339,6 +343,7 @@ func NewDefaultArbiter() Arbiter {
 		ZDRAllowed:       map[string]bool{},
 		Weights:          map[string]LaunchWeight{},
 		PreferredTools:   map[string]string{},
+		LastLaunch:       map[string]time.Time{},
 		AccountTiers:     map[string]BillingTier{},
 		LocalUnavailable: map[string]string{},
 		QuotaPaused:      map[string]bool{},

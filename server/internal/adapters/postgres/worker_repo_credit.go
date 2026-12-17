@@ -131,6 +131,10 @@ func (r *WorkerRepo) ListOpenSessionsForArbitration(ctx context.Context, ownerUs
 	return NewOrchestrationRepo(r.pool).ListOpenSessionsForArbitration(ctx, ownerUserID)
 }
 
+func (r *WorkerRepo) ListProviderLastLaunches(ctx context.Context, ownerUserID int64) ([]domain.ProviderLastLaunch, error) {
+	return NewOrchestrationRepo(r.pool).ListProviderLastLaunches(ctx, ownerUserID)
+}
+
 func (r *WorkerRepo) ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error) {
 	return NewOrchestrationRepo(r.pool).ListUserLevelOverrides(ctx, ownerUserID)
 }

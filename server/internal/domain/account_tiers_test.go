@@ -142,11 +142,12 @@ func TestAutoChoiceOrderLocalThenFreeThenPaidAndNativeFirst(t *testing.T) {
 		t.Fatalf("expected local first, got %+v", c)
 	}
 
-	// 2. When local is full, free (measured) beats free (unmeasured) and paid.
+	// 2. When local is full, the free subscription without a reading (unmeasured,
+	// opted in via auto_pick) takes its turn before the measured one and paid (#970).
 	arb.LocalUnavailable["local"] = "local_full"
 	c = arb.Choose(models, quotas, StandardRank, nil)
-	if c == nil || c.Model.Account != "openrouter" {
-		t.Fatalf("expected measured free (openrouter) before unmeasured free and paid, got %+v", c)
+	if c == nil || c.Model.Account != "opencode" {
+		t.Fatalf("expected unmeasured free (opencode) before measured free and paid, got %+v", c)
 	}
 
 	// 3. When both free providers are measured, native provider (opencode) beats non-native (openrouter).

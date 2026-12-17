@@ -86,8 +86,9 @@ func (a Arbiter) tierOf(provider string) BillingTier {
 
 // compareCandidates orders two eligible candidates according to the automatic
 // choice policy: non-saturated before saturated, billing tier order (local ->
-// free -> paid), measured before unmeasured within free, room before nearly-full,
-// native provider first within a family, and then tie-breakers (notch/pace/rank).
+// free -> paid), free subscriptions without a reading first (each in turn, the
+// least recently launched first #970), then room before nearly-full, native
+// provider first within a family, and then tie-breakers (notch/pace/rank).
 func (a Arbiter) compareCandidates(mi, mj AvailableModel, pi, pj LaunchPlace, rank int, checkNotch bool) int {
 	satI, satJ := boolToInt(pi.tier == tierFull), boolToInt(pj.tier == tierFull)
 	if satI != satJ {
@@ -98,10 +99,17 @@ func (a Arbiter) compareCandidates(mi, mj AvailableModel, pi, pj LaunchPlace, ra
 		return ri - rj
 	}
 	if ti == BillingTierFree {
-		// Within free: measured first, then unmeasured (opted in via auto_pick).
+		// Within free: the ones without a reading first, each in turn — the one
+		// launched least recently comes first, a never-launched one first of all
+		// (#970); the ones with a reading follow, as before by the room left.
 		ui, uj := boolToInt(pi.tier == tierUnread), boolToInt(pj.tier == tierUnread)
 		if ui != uj {
-			return ui - uj
+			return uj - ui
+		}
+		if ui == 1 {
+			if c := turnsBefore(a.lastLaunchOf(mi.Account), a.lastLaunchOf(mj.Account)); c != 0 {
+				return c
+			}
 		}
 	}
 	if pi.tier != pj.tier {
@@ -127,6 +135,27 @@ func (a Arbiter) compareCandidates(mi, mj AvailableModel, pi, pj LaunchPlace, ra
 		return c
 	}
 	return rankDistance(mi, rank) - rankDistance(mj, rank)
+}
+
+// turnsBefore orders two free candidates without a reading by their turn: the one
+// launched least recently comes first, a never-launched one first of all.
+func turnsBefore(i, j time.Time) int {
+	switch {
+	case i.Equal(j):
+		return 0
+	case i.IsZero():
+		return -1
+	case j.IsZero():
+		return 1
+	case i.Before(j):
+		return -1
+	default:
+		return 1
+	}
+}
+
+func (a Arbiter) lastLaunchOf(provider string) time.Time {
+	return a.LastLaunch[strings.ToLower(strings.TrimSpace(provider))]
 }
 
 func rankDistance(m AvailableModel, rank int) int {

@@ -38,6 +38,7 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	}
 	activeByProv, idleByProv := s.modelSelectionSessionCounts(ctx, actor.UserID, installations, accounts, now)
 	accViews, quotaAccounts, arb := buildModelSelectionAccountViews(accounts, quotas, installations, activeByProv, idleByProv, now)
+	arb.LastLaunch = s.lastLaunchByProvider(ctx, actor.UserID)
 	var legacy []domain.UserLevelOverride
 	if ovs, ovErr := s.repo.ListUserLevelOverrides(ctx, actor.UserID); ovErr == nil {
 		legacy = ovs
