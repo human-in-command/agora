@@ -4,7 +4,7 @@ package grok
 //
 //	grok --output-format streaming-json --always-approve --no-subagents
 //	  [-s <uuid> | --resume <uuid>] [--model <id>]
-//	  [--prompt-file <path> | -p <prompt>]
+//	  -p <prompt>
 //
 // `--output-format streaming-json` writes newline-delimited JSON events:
 //
@@ -19,27 +19,24 @@ package grok
 // Each `usage` event marks one model response; a turn with tool calls emits
 // several. The last `usage` event's total gives the real context fill level of
 // the last model call, while per-step counts are summed into turn usage.
+//
+// The turn process itself (start, output files, pid) lives in the shared
+// spine (tools/turnspine/process.go).
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"regexp"
 	"slices"
 	"strings"
-	"sync"
-	"time"
-	"unicode"
-	"unicode/utf8"
+
+	"agora/connector/internal/tools/turnspine"
 )
 
 // Turn: what a turn asks of the `grok` CLI.
 type Turn struct {
 	Invite     string
-	PromptFile string // when set, passed via `--prompt-file` instead of `-p`
+	PromptFile string // when set, passed via `--prompt-file` instead of `-p` (a command line is readable by every local user)
 	Folder     string
 	SessionID  string   // initial UUID fixed by the connector (`-s <uuid>`)
 	Resumption string   // existing session UUID (`--resume <uuid>`)
@@ -55,58 +52,6 @@ var placedOptions = []string{
 	"--model", "-m", "--yolo", "--always-approve", "--permission-mode",
 	"--no-auto-update", "--auto-update", "--no-subagents", "--subagents", "--agents",
 	"--telemetry", "--trace-upload", "--workspace-teleport", "--error-reporting", "--config",
-}
-
-// maxPrompt: safe command-line limit when passing the prompt inline via `-p`.
-func maxPrompt(goos string) int {
-	if goos == "windows" {
-		return 20_000
-	}
-	return 120_000
-}
-
-func promptSize(text, goos string) int {
-	if goos == "windows" {
-		return utf8.RuneCountInString(text)
-	}
-	return len(text)
-}
-
-func promptUnit(goos string) string {
-	if goos == "windows" {
-		return "car."
-	}
-	return "bytes"
-}
-
-func startThatHolds(text string, n int, goos string) string {
-	if n <= 0 {
-		return ""
-	}
-	if promptSize(text, goos) <= n {
-		return text
-	}
-	if goos == "windows" {
-		return string([]rune(text)[:n])
-	}
-	i := n
-	for i > 0 && !utf8.RuneStart(text[i]) {
-		i--
-	}
-	return text[:i]
-}
-
-// cleanPrompt ensures the prompt is never empty and never starts with `-` when
-// passed as an argument to `-p`.
-func cleanPrompt(text string) string {
-	t := strings.ReplaceAll(text, "\x00", "")
-	if strings.TrimSpace(t) == "" {
-		t = "Session opened from Odea."
-	}
-	if strings.HasPrefix(strings.TrimSpace(t), "-") {
-		t = "Instruction: " + t
-	}
-	return t
 }
 
 // argsWithoutPlaced filters connector-managed options out of user args.
@@ -277,7 +222,6 @@ func (e *streamEvent) usageBlock() *usageFields {
 	return nil
 }
 
-// turnUsage: tokens summed across all model responses of a turn.
 type turnUsage struct {
 	Input, Output, CacheRead, CacheWrite, Requests int64
 }
@@ -420,9 +364,9 @@ func ParseOutput(output string) Result {
 func (r Result) Err() error {
 	switch {
 	case r.ErrMessage != "" && r.ErrStatus > 0:
-		return fmt.Errorf("grok: %s (HTTP %d)", summary(r.ErrMessage, "error"), r.ErrStatus)
+		return fmt.Errorf("grok: %s (HTTP %d)", turnspine.Summary(r.ErrMessage, "error"), r.ErrStatus)
 	case r.ErrMessage != "":
-		return fmt.Errorf("grok: %s", summary(r.ErrMessage, "error"))
+		return fmt.Errorf("grok: %s", turnspine.Summary(r.ErrMessage, "error"))
 	case !r.Ended && r.Steps == 0:
 		return errors.New("grok: no turn-end event in JSON output")
 	}
@@ -441,7 +385,7 @@ func (r Result) RateLimited() bool {
 func QuotaExhaustion(r Result, errs string) (window, detail string, exhausted bool) {
 	msg := r.ErrMessage
 	if msg == "" && OutOfCreditSign(errs) {
-		msg = endErrors(errs)
+		msg = turnspine.EndErrors(errs)
 	}
 	if r.ErrStatus != 429 && !OutOfCreditSign(msg) {
 		return "", "", false
@@ -482,197 +426,4 @@ func OutOfCreditSign(s string) bool {
 		}
 	}
 	return false
-}
-
-// summary: a short single line for logs or action details.
-func summary(s, fallback string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if s == "" {
-		return fallback
-	}
-	if r := []rune(s); len(r) > 160 {
-		return string(r[:160]) + "…"
-	}
-	return s
-}
-
-var reAnsi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)?`)
-
-const frame = "│┃║|╭╮╰╯┌┐└┘╔╗╚╝─━═ \t"
-
-func endErrors(s string) string {
-	var useful []string
-	for _, l := range strings.Split(reAnsi.ReplaceAllString(s, ""), "\n") {
-		l = strings.Trim(strings.TrimSpace(l), frame)
-		if strings.IndexFunc(l, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
-			useful = append(useful, summary(l, ""))
-		}
-	}
-	switch len(useful) {
-	case 0:
-		return ""
-	case 1:
-		return useful[0]
-	}
-	return useful[0] + " … " + useful[len(useful)-1]
-}
-
-func exitCode(err error) string {
-	var ee *exec.ExitError
-	switch {
-	case err == nil:
-		return "code 0"
-	case errors.As(err, &ee) && ee.ExitCode() >= 0:
-		return fmt.Sprintf("code %d", ee.ExitCode())
-	}
-	return err.Error()
-}
-
-func withErrors(err error, errs string) error {
-	if f := endErrors(errs); f != "" {
-		return fmt.Errorf("%v; stderr: %s", err, f)
-	}
-	return err
-}
-
-// currentTurn: a running turn (replaceable by tests).
-type currentTurn interface {
-	Finished() <-chan struct{}
-	Result() (string, error)
-	Errors() string
-	Active() bool
-	Stop() error
-}
-
-type boundedBuffer struct {
-	mu  sync.Mutex
-	b   bytes.Buffer
-	max int
-}
-
-func (t *boundedBuffer) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.b.Write(p)
-	if t.b.Len() > t.max {
-		rest := append([]byte(nil), t.b.Bytes()[t.b.Len()-t.max:]...)
-		t.b.Reset()
-		t.b.Write(rest)
-	}
-	return len(p), nil
-}
-
-func (t *boundedBuffer) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.b.String()
-}
-
-type turnProcess struct {
-	cmd        *exec.Cmd
-	output     *boundedBuffer
-	errs       *boundedBuffer
-	outputPath string
-	errorsPath string
-	promptPath string
-	done       chan struct{}
-	err        error
-}
-
-var outputsWait = 5 * time.Second
-
-func startTurn(argv []string, folder string, env []string) (currentTurn, error) {
-	c := exec.Command(argv[0], argv[1:]...)
-	c.Dir, c.Env = folder, env
-	c.WaitDelay = outputsWait
-	t := &turnProcess{cmd: c, output: &boundedBuffer{max: 1 << 20}, errs: &boundedBuffer{max: 64 << 10},
-		done: make(chan struct{})}
-	c.Stdout, c.Stderr = t.output, t.errs
-	prepareTree(c)
-	if err := c.Start(); err != nil {
-		return nil, err
-	}
-	go func() {
-		t.err = c.Wait()
-		close(t.done)
-	}()
-	return t, nil
-}
-
-func startTurnOnFiles(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
-	so, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	se, err := os.OpenFile(errs, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		so.Close()
-		return nil, err
-	}
-	c := exec.Command(argv[0], argv[1:]...)
-	c.Dir, c.Env = folder, env
-	c.Stdout, c.Stderr = so, se
-	t := &turnProcess{cmd: c, outputPath: output, errorsPath: errs, done: make(chan struct{})}
-	prepareTree(c)
-	if err := c.Start(); err != nil {
-		so.Close()
-		se.Close()
-		os.Remove(output)
-		os.Remove(errs)
-		return nil, err
-	}
-	so.Close()
-	se.Close()
-	go func() {
-		t.err = c.Wait()
-		if c.Process != nil {
-			waitWriters(c.Process.Pid)
-		}
-		close(t.done)
-	}()
-	return t, nil
-}
-
-func (t *turnProcess) Finished() <-chan struct{} { return t.done }
-
-func (t *turnProcess) Result() (string, error) {
-	<-t.done
-	if t.outputPath != "" {
-		return readQueue(t.outputPath, 1<<20), t.err
-	}
-	return t.output.String(), t.err
-}
-
-func (t *turnProcess) Errors() string {
-	<-t.done
-	if t.errorsPath != "" {
-		return readQueue(t.errorsPath, 64<<10)
-	}
-	return t.errs.String()
-}
-
-func (t *turnProcess) Fingerprint() (int, string, string) {
-	pid := 0
-	if t.cmd != nil && t.cmd.Process != nil {
-		pid = t.cmd.Process.Pid
-	}
-	return pid, t.outputPath, t.errorsPath
-}
-
-func (t *turnProcess) Active() bool {
-	select {
-	case <-t.done:
-		return false
-	default:
-	}
-	return activeTree(t.cmd)
-}
-
-func (t *turnProcess) Stop() error {
-	select {
-	case <-t.done:
-		return nil
-	default:
-	}
-	return stopTree(t.cmd, t.done)
 }

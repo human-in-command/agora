@@ -24,6 +24,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
+	"agora/connector/internal/tools/turnspine"
 )
 
 const (
@@ -35,6 +36,8 @@ const (
 )
 
 // modelRe: a valid Grok Build model identifier (matches Odea's model regex).
+var reAnsi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)?`)
+
 var modelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$`)
 
 // modelWindows: known context windows (in tokens) for xAI Grok Build models.
@@ -413,7 +416,7 @@ func readCLIModels(bin string) (string, error) {
 	cmd, end := machine.CommandWithTimeout(30*time.Second, bin, "models")
 	defer end()
 	cmd.Env = machine.LaunchEnv(os.Environ(), discardedEnv, nil, "", hardenedEnv...)
-	hideWindow(cmd)
+	turnspine.HideWindow(cmd)
 	out, err := cmd.Output()
 	return string(out), err
 }
@@ -484,7 +487,7 @@ func (a *Agent) homeStamp() catalogStamp {
 // CatalogModels: contract.ModelCatalog. Machine configuration first, then CLI
 // models merged with `config.toml` (cached), falling back to built-in defaults.
 func (a *Agent) CatalogModels() []contract.CatalogModel {
-	if l := contract.ConfModels(a.conf); l != nil {
+	if l := contract.ConfModels(a.Conf); l != nil {
 		var kept []contract.CatalogModel
 		for _, m := range l {
 			if ModelAllowed(m.ID) == nil {
@@ -552,7 +555,7 @@ func (a *Agent) windowOf(model string) int {
 	a.mmu.Lock()
 	l := append([]contract.CatalogModel(nil), a.modelsRead...)
 	a.mmu.Unlock()
-	if c := contract.ConfModels(a.conf); c != nil {
+	if c := contract.ConfModels(a.Conf); c != nil {
 		l = c
 	}
 	for _, m := range l {

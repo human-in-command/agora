@@ -3,9 +3,12 @@ package grok
 // The Grok Build adapter: spawn, message delivery, termination, and state
 // persistence. Each turn runs with the session's Odea identity
 // (`ODEA_SESSION_ID`, `ODEA_SESSION_CODE`) and hardened privacy environment.
+//
+// The shared agent core (turnspine.Core, embedded below) and the conversation's
+// embedded turnspine.Record carry what the turn-based adapters share; this file
+// keeps the tool's own names over the shared base.
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,75 +17,38 @@ import (
 	"time"
 
 	"agora/connector/internal/contract"
-	"agora/connector/internal/deliveries"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/state"
+	"agora/connector/internal/tools/turnspine"
 	"agora/shared/toolcompat"
 )
 
 // conversation: a Grok Build conversation spawned by the connector (persisted).
 // Key is the Odea session key (the spawn job); SessionUUID is the UUID fixed
-// by the connector for `-s`; Conversation is the attached UUID once turn 1
-// writes output or finishes (resumed via `--resume`).
+// by the connector for `-s`; Conversation is the attached UUID once a turn
+// writes it (resumed via `--resume`). The shared state is the embedded
+// turnspine.Record (same JSON tags as every tool, so a state file written by
+// an older connector is read and continued); grok adds its own fields.
 type conversation struct {
-	Key           string  `json:"key"`
-	Job           string  `json:"job"`
-	SessionUUID   string  `json:"session_uuid,omitempty"`
-	Conversation  string  `json:"conversation,omitempty"`
-	Folder        string  `json:"folder"`
-	Repository    string  `json:"repository,omitempty"`
-	Role          string  `json:"role,omitempty"`
-	SID           int64   `json:"session_id,omitempty"`
-	Code          string  `json:"code,omitempty"`
-	Terminated    bool    `json:"terminated,omitempty"`
-	Model         string  `json:"model,omitempty"`
-	TurnModel     string  `json:"turn_model,omitempty"`
-	TurnSince     string  `json:"turn_since,omitempty"`
-	TurnEnd       string  `json:"turn_end,omitempty"`
-	Tokens        *tokens `json:"tokens,omitempty"`
-	turn          currentTurn
-	awaitsFirst   bool
-	Persisted     *persistedTurn `json:"persisted_turn,omitempty"`
-	ToAcknowledge []string       `json:"to_acknowledge,omitempty"`
+	turnspine.Record
+	SessionUUID  string  `json:"session_uuid,omitempty"` // the `-s` UUID fixed at spawn
+	Conversation string  `json:"conversation,omitempty"` // the attached Grok session UUID
+	Tokens       *tokens `json:"tokens,omitempty"`
 }
 
-// Agent: the Grok Build tool adapter.
+// Agent: the Grok Build tool adapter — the embedded turnspine.Core is the
+// shared agent core; grok adds its own (welcome sheet, version cache, model
+// catalog, privacy configuration).
 type Agent struct {
-	contract.TurnReporter
+	turnspine.Core[*conversation]
 
-	machine contract.Machine
-	conf    *pyjson.Object
-	goos    string
+	sheet func(sid int64, short bool) (string, error) // the short welcome sheet (prompt.go)
 
-	// Replaceable by tests.
-	candidates  func() []string
-	gitRoot     func(string) string
-	workRoot    func(string) string
-	start       func(argv []string, folder string, env []string) (currentTurn, error)
-	launchFile  func(argv []string, folder string, env []string, output, errs string) (currentTurn, error)
-	offService  func(cmd []string, unit string) []string
-	turnsFolder string
-	followStep  time.Duration
-	fileState   string
-	home        string
-	declare     func(sig contract.Signal) (contract.Declared, error)
-	sheet       func(sid int64, short bool) (string, error)
-	trust       func(folder string) bool
-	checked     func(repo string) bool
-	genUUID     func() string
+	vmu     sync.Mutex
+	version versionCache
 
-	jobs sync.WaitGroup
-
-	mu         sync.Mutex
-	convs      map[string]*conversation
-	byJob      map[string]*conversation
-	number     int
-	vmu        sync.Mutex
-	version    versionCache
-	deliveries deliveries.Deliveries
-	onPlan     func(provider, window string, resumed time.Time, detail string)
-
+	// The model catalog (models.go): its reader (replaceable by tests) and its cache.
 	readModels    func(bin string) (string, error)
 	mmu           sync.Mutex
 	modelsRead    []contract.CatalogModel
@@ -91,43 +57,46 @@ type Agent struct {
 	modelsStamp   catalogStamp
 	modelsTriedAt time.Time
 
-	Journal func(string)
+	// Replaceable by tests.
+	genUUID    func() string
+	windowOfFn func(model string) int // the context window; nil: windowOf
 }
 
 // New creates the Grok Build adapter (`conf`: the `outils.grok` section, nil
 // for defaults).
 func New(m contract.Machine, conf *pyjson.Object, journal func(string)) *Agent {
-	if conf == nil {
-		conf = pyjson.New()
-	}
 	a := &Agent{
-		machine:     m,
-		conf:        conf,
-		goos:        m.Name(),
-		gitRoot:     machine.GitRoot,
-		workRoot:    machine.WorkRoot,
-		start:       startTurn,
-		launchFile:  startTurnOnFiles,
-		offService:  machine.OutsideService,
-		turnsFolder: filepath.Join(machine.Expand(state.StateDir()), "grok-tours"),
-		followStep:  time.Second,
-		fileState:   filepath.Join(machine.Expand(state.StateDir()), "grok.json"),
-		home:        machine.PersonalFolder(),
-		convs:       map[string]*conversation{},
-		byJob:       map[string]*conversation{},
-		Journal:     journal,
-		readModels:  readCLIModels,
-		genUUID:     newSessionUUID,
+		Core:       turnspine.NewCore[*conversation](Tool, m, conf, journal),
+		readModels: readCLIModels,
+		genUUID:    newSessionUUID,
 	}
-	a.candidates = func() []string {
-		c := agentCandidates(a.goos, a.home)
+	st := state.StateDir()
+	a.Home = machine.PersonalFolder()
+	a.TurnsFolder = filepath.Join(machine.Expand(st), "grok-tours")
+	a.FileState = filepath.Join(machine.Expand(st), "grok.json")
+	a.KeyRe = KeyRe
+	a.Discarded = discardedEnv
+	// The CLI is a native binary: no shell wrapping.
+	a.Wrap = func(argv []string, _ *[]string) []string { return argv }
+	a.Candidates = func() []string {
+		c := agentCandidates(a.Goos, a.Home)
 		if p := machine.FindExecutable("grok"); p != "" {
 			c = append(c, p)
 		}
 		return c
 	}
-	a.load()
+	a.wire()
+	a.Load()
 	return a
+}
+
+// wire: the grok hooks of the shared base (the only parts that differ).
+func (a *Agent) wire() {
+	a.NewConv = a.newConv
+	a.CollectFacts = a.collectFacts
+	a.Resumable = a.resumable
+	a.PrepareTurn = a.prepareTurn
+	a.QuotaReport = a.quotaReportHook
 }
 
 func (*Agent) Name() string      { return Tool }
@@ -142,16 +111,16 @@ func (*Agent) TestedRange() toolcompat.VersionRange {
 
 // WireTrust: contract.TrustByConnector.
 func (a *Agent) WireTrust(judge func(folder string) bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.trust = judge
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	a.Trust = judge
 }
 
 // WireApproval: contract.RepositoryApproval.
 func (a *Agent) WireApproval(checked func(repo string) bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.checked = checked
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	a.Checked = checked
 }
 
 // ApprovalJudge: contract.ApprovalJudge.
@@ -159,18 +128,9 @@ func (a *Agent) ApprovalJudge() func(string) bool {
 	return func(path string) bool { return a.approved(path) == nil }
 }
 
+// approved: the repository has the human's trust, otherwise the refusal.
 func (a *Agent) approved(repo string) error {
-	a.mu.Lock()
-	judge, checked := a.trust, a.checked
-	a.mu.Unlock()
-	if judge == nil || !judge(repo) {
-		return contract.NewRefusal("project not approved for grok: %s is not under any confirmed root on this "+
-			"machine; check its root (odea install --review, or the Machines view)", repo)
-	}
-	if checked == nil || !checked(repo) {
-		return contract.NewRefusal("%s — %s (grok)", contract.RefusalRepositoryNotApproved, repo)
-	}
-	return nil
+	return turnspine.Approved(&a.Core, repo)
 }
 
 // AddFields: contract.DeclarationFields.
@@ -178,21 +138,15 @@ func (a *Agent) AddFields(contract.Signal) contract.ToolFields { return contract
 
 // WireDeclaration: contract.DeclaredByConnector.
 func (a *Agent) WireDeclaration(f func(sig contract.Signal) (contract.Declared, error)) {
-	a.mu.Lock()
-	a.declare = f
-	a.mu.Unlock()
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	a.Declare = f
 }
 
+// binary: the CLI, resolved each time (`binaire` configuration, otherwise the
+// known locations).
 func (a *Agent) binary(conf string) string {
-	if conf == "" {
-		if v := a.conf.Get("binaire"); pyjson.Truthy(v) {
-			conf = pyjson.Str(v)
-		}
-	}
-	if conf != "" {
-		return firstFile([]string{machine.Expand(conf)})
-	}
-	return firstFile(a.candidates())
+	return turnspine.Binary(&a.Core, conf)
 }
 
 // DetectInstallation: locates the `grok` binary and reads its version without
@@ -212,28 +166,12 @@ func (a *Agent) DetectInstallation() (*contract.Installation, error) {
 	return inst, nil
 }
 
-// LocalSession: returns a tracked Grok Build conversation spawned by this connector.
+// LocalSession: contract.Tool — the shared base, under the grok name.
 func (a *Agent) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *contract.No) {
-	key := strings.TrimSpace(ref.SessionKey)
-	if !KeyRe.MatchString(key) {
-		return nil, &contract.No{Reason: "grok session without readable key"}
-	}
-	a.mu.Lock()
-	c := a.convs[key]
-	a.mu.Unlock()
-	if c == nil {
-		return nil, &contract.No{Reason: "grok conversation unknown to this connector (only spawned ones are tracked)"}
-	}
-	if c.Terminated {
-		return nil, &contract.No{Reason: "grok conversation ended by Odea"}
-	}
-	s := &contract.LocalSession{Tool: Tool, Key: key, Folder: c.Folder}
-	if ref.SessionID != nil {
-		s.SessionID, s.WithSessionID = *ref.SessionID, true
-	}
-	return s, nil
+	return turnspine.LocalSession(&a.Core, ref)
 }
 
+// Version: that of the installation.
 func (a *Agent) Version(*contract.LocalSession) string {
 	if i, _ := a.DetectInstallation(); i != nil {
 		return i.Version
@@ -273,6 +211,7 @@ func (*Agent) WhyNot() map[string]string {
 	}
 }
 
+// LaunchCondition: contract.Launches.
 func (a *Agent) LaunchCondition(inst *contract.Installation) string {
 	if inst == nil || inst.Binary == "" {
 		return "grok not found on this machine"
@@ -283,136 +222,48 @@ func (a *Agent) LaunchCondition(inst *contract.Installation) string {
 	return ""
 }
 
+// TerminateCondition: contract.Terminates.
 func (a *Agent) TerminateCondition(inst *contract.Installation) string {
 	return a.LaunchCondition(inst)
 }
 
+// DeliverCondition: contract.Delivers.
 func (a *Agent) DeliverCondition(s *contract.LocalSession) string {
-	if a.deliveries.De(s) != nil {
+	if a.Queues.De(s) != nil {
 		return ""
 	}
 	return "no deliverer: conversation is handed over to the connector at spawn"
 }
 
-func (a *Agent) journal(format string, x ...any) {
-	if a.Journal != nil {
-		a.Journal("grok : " + fmt.Sprintf(format, x...))
-	}
-}
+// journal: the service log, under the grok name.
+func (a *Agent) journal(format string, x ...any) { a.SpineJournal(format, x...) }
 
-// -- persisted state ----------------------------------------------------------
-
-func (a *Agent) load() {
-	b, err := os.ReadFile(a.fileState)
-	if err != nil {
-		return
-	}
-	var l []*conversation
-	if state.Unmarshal(b, &l) != nil {
-		return
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for _, c := range l {
-		if c != nil && KeyRe.MatchString(c.Key) {
-			a.convs[c.Key] = c
-			if c.Job != "" {
-				a.byJob[c.Job] = c
-			}
-		}
-	}
-}
-
-func (a *Agent) persist() {
-	a.mu.Lock()
-	l := make([]*conversation, 0, len(a.convs))
-	for _, c := range a.convs {
-		l = append(l, c)
-	}
-	b, err := json.MarshalIndent(l, "", "  ")
-	a.mu.Unlock()
-	if err != nil {
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(a.fileState), 0o700); err == nil {
-		if err := machine.WriteAtomic(a.fileState, b, 0o600); err != nil {
-			a.journal("state not written (%v)", err)
-		}
-	}
-}
-
-func (a *Agent) retain(c *conversation) {
-	a.mu.Lock()
-	a.convs[c.Key] = c
-	if c.Job != "" {
-		a.byJob[c.Job] = c
-	}
-	a.mu.Unlock()
-	a.persist()
-}
-
-// -- spawn --------------------------------------------------------------------
-
-func (a *Agent) samePath(x, y string) bool {
-	x, y = filepath.Clean(x), filepath.Clean(y)
-	if a.goos == "windows" {
-		return strings.EqualFold(x, y)
-	}
-	return x == y
-}
-
-func (a *Agent) chosenRepo(folder string) (mainTree, work string, err error) {
-	if folder != "" {
-		mainTree, work = a.gitRoot(folder), a.workRoot(folder)
-	}
-	if mainTree == "" || work == "" {
-		return "", "", contract.NewRefusal("never run grok outside a git project: %s is not in any project", folder)
-	}
-	for _, r := range []string{mainTree, work} {
-		if a.samePath(r, a.home) || filepath.Dir(filepath.Clean(r)) == filepath.Clean(r) {
-			return "", "", contract.NewRefusal("never run grok on %s: the home directory or a root, "+
-				"even if versioned, would include the entire profile", r)
-		}
-	}
-	return mainTree, work, nil
-}
-
-func (a *Agent) confEnv() map[string]string {
-	out := map[string]string{}
-	eo := pyjson.Obj(a.conf.Get("env"))
-	for _, k := range eo.Keys() {
-		out[k] = pyjson.Str(eo.Get(k))
-	}
-	return out
-}
-
-func (a *Agent) confArgs() []string {
-	var out []string
-	for _, x := range pyjson.List(a.conf.Get("args")) {
-		if s, ok := x.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
+// Used by the model-catalog reads: the machine configuration and the turn env.
+func (a *Agent) confEnv() map[string]string { return turnspine.ConfEnv(&a.Core) }
+func (a *Agent) confArgs() []string         { return turnspine.ConfArgs(&a.Core) }
 
 // turnEnv builds the environment for a Grok Build turn, always appending
 // `hardenedEnv` last so telemetry, trace uploads, auto-updates and subagents
 // remain disabled regardless of host or user env settings.
-func (a *Agent) turnEnv(extra map[string]string, role string, sup [][2]string) []string {
+func (a *Agent) turnEnv(extra map[string]string, role string, sup ...[2]string) []string {
 	allSup := make([][2]string, 0, len(sup)+len(hardenedEnv))
 	allSup = append(allSup, sup...)
 	allSup = append(allSup, hardenedEnv...)
-	return machine.LaunchEnv(os.Environ(), discardedEnv, extra, role, allSup...)
+	return turnspine.TurnEnv(&a.Core, extra, role, allSup...)
 }
 
-// Launch: contract.Launches.
+// -- spawn --------------------------------------------------------------------
+
+// Launch: contract.Launches — the grok-only prelude (privacy check, model
+// default, the prompt, the command validation, the job, the `-s` UUID); the
+// declare, launch, follow, fold and termination run in the shared base
+// (tools/turnspine).
 func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	bin := a.binary(l.Binary)
 	if bin == "" {
 		return nil, contract.NewRefusal("grok not found on this machine")
 	}
-	mainTree, root, err := a.chosenRepo(l.Folder)
+	mainTree, root, err := turnspine.ChosenRepo(&a.Core, l.Folder)
 	if err != nil {
 		return nil, err
 	}
@@ -426,178 +277,105 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if model == "" {
 		model = a.defaultModel()
 	}
-	a.mu.Lock()
-	declare := a.declare
-	a.number++
-	job := fmt.Sprintf("grok-%d-%d", time.Now().Unix(), a.number)
-	gen := a.genUUID
-	a.mu.Unlock()
+	a.Mu.Lock()
+	declare := a.Declare
+	a.Number++
+	job := fmt.Sprintf("grok-%d-%d", time.Now().Unix(), a.Number)
+	a.Mu.Unlock()
 	if declare == nil {
 		return nil, contract.NewRefusal("connector cannot declare this session (no hook fires in headless mode)")
 	}
-	if gen == nil {
-		gen = newSessionUUID
-	}
-	sessionUUID := gen()
-
+	// The command is checked BEFORE declaring anything — a refused model must
+	// not leave a declared session waiting forever — with a throwaway UUID.
 	resend := resendBrief(l.Thread, l.BriefMsg)
-	instruction, _ := firstPrompt("", nil, l.Instruction, resend, a.goos)
+	instruction, _ := firstPrompt("", nil, l.Instruction, resend, a.Goos)
 	args := append(a.confArgs(), l.Args...)
-	turn := Turn{Invite: instruction, Folder: root, SessionID: sessionUUID, Args: args, Model: model}
-	if _, err := GrokCommand(a.goos, bin, turn); err != nil {
+	if _, err := GrokCommand(a.Goos, bin, Turn{Invite: instruction, Folder: root, SessionID: newSessionUUID(), Args: args, Model: model}); err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}
-	c, d, err := a.declareLaunch(declare, job, sessionUUID, root, l, model)
+	c, d, err := turnspine.DeclareLaunch(&a.Core, job, root, l, model, "")
 	if err != nil {
 		return nil, contract.NewFailure("session not declared to Odea, grok not started: %v", err)
 	}
-	prompt, note := firstPrompt(d.Welcome, func() string { return a.shortSheet(c.SID) }, l.Instruction, resend, a.goos)
+	prompt, note := firstPrompt(d.Welcome, func() string { return a.shortSheet(c.SpineSID()) }, l.Instruction, resend, a.Goos)
 	if note != "" {
-		a.journal("launch %s: %s (session %d)", job, note, c.SID)
+		a.journal("launch %s: %s (session %d)", job, note, c.SpineSID())
 	}
-	unit := turnUnitName(c)
+	// The prompt goes to a private 0600 file: a command line is readable by
+	// every local user. Deleted with the turn's outputs.
 	promptFile := ""
-	if a.launchFile != nil {
-		if pf, err := a.writePromptFile(unit, prompt); err == nil {
-			promptFile = pf
-		}
+	if pf, err := a.writePromptFile(turnspine.TurnUnitName(Tool, job), prompt); err == nil {
+		promptFile = pf
 	}
-	turn.Invite = prompt
-	turn.PromptFile = promptFile
-	argv, err := GrokCommand(a.goos, bin, turn)
+	turn := Turn{Invite: prompt, PromptFile: promptFile, Folder: root, SessionID: c.SessionUUID, Args: args, Model: model}
+	argv, err := GrokCommand(a.Goos, bin, turn)
 	if err != nil {
 		if promptFile != "" {
-			os.Remove(promptFile)
+			_ = os.Remove(promptFile)
 		}
-		a.mu.Lock()
-		c.Terminated, c.awaitsFirst = true, false
-		a.mu.Unlock()
-		a.persist()
+		a.Mu.Lock()
+		c.SetSpineTerminated(true)
+		c.SetSpineAwaitsFirst(false)
+		a.Mu.Unlock()
+		a.Persist()
 		return nil, contract.NewRefusal("%v", err)
 	}
-	sup := append(identity(c), [2]string{"ODEA_GROK_JOB", job})
+	sup := append(turnspine.Identity(c), [2]string{"ODEA_GROK_JOB", job})
 	env := l.Env
 	if len(env) == 0 {
 		env = a.confEnv()
 	}
-	t, detached, err := a.launchProcess(argv, root, a.turnEnv(env, l.Role, sup), unit)
-	if err != nil {
+	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, a.turnEnv(env, l.Role, sup...)); err != nil {
 		if promptFile != "" {
-			os.Remove(promptFile)
+			_ = os.Remove(promptFile)
 		}
-		a.mu.Lock()
-		c.Terminated, c.awaitsFirst = true, false
-		a.mu.Unlock()
-		a.persist()
-		return nil, contract.NewFailure("grok failed to start: %v", err)
+		return nil, err
 	}
-	a.memorize(c, t, detached, true, promptFile, nil)
-	a.journal("spawn %s: turn started in %s (session %d, model %s, uuid %s)", job, root, c.SID, model, sessionUUID)
-	a.inBackground(func() { a.followFirstTurn(c, t) })
+	turnspine.MemorizePrompt(&a.Core, c, promptFile)
+	a.journal("spawn %s: turn started in %s (session %d, model %s, uuid %s)",
+		job, root, c.SpineSID(), model, c.SessionUUID)
 	return &contract.LaunchedSession{Job: job, Name: l.Name, Via: "grok -p", SessionKey: job}, nil
 }
 
-func (a *Agent) declareLaunch(declare func(contract.Signal) (contract.Declared, error), job, sessionUUID, root string,
-	l contract.Launch, model string) (*conversation, contract.Declared, error) {
-	c := &conversation{
-		Key:         job,
-		Job:         job,
-		SessionUUID: sessionUUID,
-		Folder:      root,
-		Repository:  strings.TrimSpace(l.Repository),
-		Role:        l.Role,
-		Model:       model,
-		awaitsFirst: true,
-	}
-	a.retain(c)
-	d, err := declare(contract.Signal{
-		Tool:       Tool,
-		Key:        job,
-		Cwd:        root,
-		Repository: c.Repository,
-		Role:       c.Role,
-		Source:     "startup",
-		Action:     l.Action,
-	})
-	if err != nil {
-		a.mu.Lock()
-		delete(a.convs, job)
-		delete(a.byJob, job)
-		a.mu.Unlock()
-		a.persist()
-		return nil, d, err
-	}
-	a.mu.Lock()
-	c.SID, c.Code = d.SessionID, d.Code
-	a.mu.Unlock()
-	a.persist()
-	a.journal("spawn %s declared (session %d); %s", job, d.SessionID, d.Wakeup)
-	return c, d, nil
+// Terminate: contract.Terminates — the shared base, under the grok name.
+func (a *Agent) Terminate(launched map[string]any) (string, error) {
+	return turnspine.Terminate(&a.Core, launched)
 }
 
-func identity(c *conversation) [][2]string {
-	out := [][2]string{{"ODEA_SESSION_ID", fmt.Sprint(c.SID)}}
-	if c.Code != "" {
-		out = append(out, [2]string{"ODEA_SESSION_CODE", c.Code})
-	}
-	return out
-}
-
-func (a *Agent) followFirstTurn(c *conversation, t currentTurn) {
-	output, errTurn := t.Result()
-	errs := t.Errors()
-	a.mu.Lock()
-	if c.turn == t {
-		c.turn = nil
-	}
-	finished := c.Terminated
-	a.mu.Unlock()
-	defer func() {
-		a.eraseTurn(c, t)
-		a.mu.Lock()
-		c.awaitsFirst = false
-		a.mu.Unlock()
-		if l, ok := a.deliveries.ByKey(c.Key).(*agentDelivery); ok {
-			l.restart()
-		}
-	}()
-	if finished {
-		a.journal("spawn %s: ended during its first turn (%s)", c.Job, exitCode(errTurn))
-		return
-	}
-	a.renderFirstTurn(c, output, errTurn, errs)
-}
-
+// attach: the Grok session of the conversation, persisted.
 func (a *Agent) attach(c *conversation, conv, source string) {
 	if !SessionRe.MatchString(conv) {
 		return
 	}
-	a.mu.Lock()
+	a.Mu.Lock()
 	already := c.Conversation == conv
 	previous := c.Conversation
 	c.Conversation = conv
-	a.mu.Unlock()
+	a.Mu.Unlock()
 	if already {
 		return
 	}
-	a.persist()
+	a.Persist()
 	if previous != "" {
 		a.journal("conversation %s: grok opened another session (%s, was %s), without prior context",
-			c.Key, conv, previous)
+			c.SpineKey(), conv, previous)
 		return
 	}
-	a.journal("spawn %s: Grok session %s attached (%s)", c.Job, conv, source)
+	a.journal("spawn %s: Grok session %s attached (%s)", c.SpineJob(), conv, source)
 }
 
+// conversationOf: the Grok session UUID to resume ("": not known yet) —
+// the attached one, otherwise the one the running first turn already wrote at
+// the head of its output, otherwise the UUID fixed at spawn.
 func (a *Agent) conversationOf(c *conversation) string {
-	a.mu.Lock()
+	a.Mu.Lock()
 	conv := c.Conversation
 	seed := c.SessionUUID
 	var out string
-	if c.Persisted != nil {
-		out = c.Persisted.Output
+	if c.SpinePersisted() != nil {
+		out = c.SpinePersisted().Output
 	}
-	a.mu.Unlock()
+	a.Mu.Unlock()
 	if conv != "" {
 		return conv
 	}
@@ -613,6 +391,8 @@ func (a *Agent) conversationOf(c *conversation) string {
 	return ""
 }
 
+// readHead: the start of a file, at most max bytes, cut at the last complete
+// line. Missing file: "".
 func readHead(path string, max int) string {
 	f, err := os.Open(path)
 	if err != nil {
@@ -628,416 +408,5 @@ func readHead(path string, max int) string {
 	return ""
 }
 
-// -- end ----------------------------------------------------------------------
-
-func done(t currentTurn) bool {
-	select {
-	case <-t.Finished():
-		return true
-	default:
-		return false
-	}
-}
-
-// Terminate: contract.Terminates.
-func (a *Agent) Terminate(launched map[string]any) (string, error) {
-	job, _ := launched["job"].(string)
-	key, _ := launched["session_key"].(string)
-	a.mu.Lock()
-	c := a.byJob[job]
-	if c == nil && key != "" {
-		c = a.convs[key]
-	}
-	if c == nil {
-		a.mu.Unlock()
-		if KeyRe.MatchString(key) {
-			a.retain(&conversation{Key: key, Terminated: true})
-			return "conversation " + key + ": no turn in progress, will not resume", nil
-		}
-		return "", contract.NewRefusal("spawn %s unknown to this connector", pyjson.Str(launched["job"]))
-	}
-	name := c.Key
-	if c.Terminated {
-		a.mu.Unlock()
-		return "conversation " + name + ": already ended, nothing to stop", nil
-	}
-	c.Terminated = true
-	t := c.turn
-	ev := c.Persisted
-	a.mu.Unlock()
-	a.persist()
-	if t != nil && !done(t) && t.Active() {
-		if err := t.Stop(); err != nil {
-			return "", contract.NewFailure("cannot stop turn for %s: %v", name, err)
-		}
-		a.eraseTurn(c, t)
-		return "conversation " + name + ": running turn stopped (process tree), will not resume", nil
-	}
-	if ev != nil && a.alive(ev.PID, ev.Start) {
-		if err := stopPid(ev.PID); err != nil {
-			return "", contract.NewFailure("cannot stop turn for %s: %v", name, err)
-		}
-		a.concludeTurn(c)
-		return "conversation " + name + ": running turn stopped (process tree), will not resume", nil
-	}
-	a.concludeTurn(c)
-	return "conversation " + name + ": turn already finished, no process to stop; will not resume", nil
-}
-
-// -- delivery -----------------------------------------------------------------
-
-// OpenDelivery: contract.Delivers.
-func (a *Agent) OpenDelivery(s *contract.LocalSession, sig contract.Signal) (contract.Delivery, error) {
-	a.mu.Lock()
-	c := a.convs[s.Key]
-	a.mu.Unlock()
-	if c == nil || c.Terminated {
-		return nil, contract.NewRefusal("grok conversation unknown or ended")
-	}
-	l := &agentDelivery{tool: a, key: s.Key}
-	if sig.WithSessionID {
-		l.sid = sig.SessionID
-	} else if s.WithSessionID {
-		l.sid = s.SessionID
-	}
-	g := a.deliveries.Keep(s.Key, l)
-	if la, ok := g.(*agentDelivery); ok {
-		la.resumeAcks()
-	}
-	return g, nil
-}
-
-type entry struct {
-	id     string
-	thread string
-	text   string
-}
-
-type agentDelivery struct {
-	tool *Agent
-	key  string
-
-	mu             sync.Mutex
-	sid            int64
-	file           []entry
-	entered        []string
-	inProgress     bool
-	restartPending bool
-	closed         bool
-	failures       int
-	next           time.Time
-}
-
-func (l *agentDelivery) Deliver(text string, msg map[string]any) error {
-	id, thread := "", ""
-	if msg != nil {
-		if v, ok := msg["id"]; ok && pyjson.Truthy(v) {
-			id = pyjson.Str(v)
-		}
-		if v, ok := msg["fil"]; ok && pyjson.Truthy(v) {
-			thread = pyjson.Str(v)
-		}
-	}
-	if id != "" && l.tool.alreadyAcked(l.key, id) {
-		l.mu.Lock()
-		l.entered = append(l.entered, id)
-		l.mu.Unlock()
-		l.tool.removeAck(l.key, id)
-		return nil
-	}
-	l.mu.Lock()
-	for _, e := range l.file {
-		if id != "" && e.id == id {
-			l.mu.Unlock()
-			return nil
-		}
-	}
-	for _, e := range l.entered {
-		if id != "" && e == id {
-			l.mu.Unlock()
-			return nil
-		}
-	}
-	l.file = append(l.file, entry{id, thread, text})
-	l.mu.Unlock()
-	l.restart()
-	return nil
-}
-
-func (a *Agent) inBackground(f func()) {
-	a.jobs.Add(1)
-	go func() {
-		defer a.jobs.Done()
-		f()
-	}()
-}
-
-func (l *agentDelivery) restart() { l.tool.inBackground(l.push) }
-
-func (l *agentDelivery) push() {
-	l.mu.Lock()
-	if l.inProgress {
-		l.restartPending = true
-		l.mu.Unlock()
-		return
-	}
-	if l.closed || len(l.file) == 0 || time.Now().Before(l.next) {
-		l.mu.Unlock()
-		return
-	}
-	l.restartPending = false
-	batch, waits, note := batchThatFits(l.file, batchBudget(l.tool.goos), l.tool.goos)
-	l.file = waits
-	l.inProgress = true
-	l.mu.Unlock()
-	if note != "" {
-		l.tool.journal("conversation %s : %s", l.key, note)
-	}
-	r := l.turn(batch)
-	ok := r != turnFailed && r != turnWaiting
-	l.mu.Lock()
-	l.inProgress = false
-	if r == turnWaiting && !l.closed {
-		l.file = append(batch, l.file...)
-		time.AfterFunc(resumeWait, l.push)
-		if l.restartPending {
-			l.restartPending = false
-			l.restart()
-		}
-	} else if !ok && !l.closed {
-		l.file = append(batch, l.file...)
-		l.failures++
-		d := 30 * time.Second << min(l.failures-1, 5)
-		d = min(d, 10*time.Minute)
-		l.next = time.Now().Add(d)
-		time.AfterFunc(d, l.push)
-	} else if r == turnEntered {
-		l.failures, l.next = 0, time.Time{}
-		for _, e := range batch {
-			if e.id != "" {
-				l.entered = append(l.entered, e.id)
-			}
-		}
-	}
-	rest := len(l.file) > 0 && ok
-	l.mu.Unlock()
-	if rest {
-		l.restart()
-	}
-}
-
-const (
-	turnFailed = iota
-	turnEntered
-	turnAbandon
-	turnWaiting
-)
-
-var resumeWait = 5 * time.Second
-
-func (l *agentDelivery) turn(batch []entry) int {
-	a := l.tool
-	a.mu.Lock()
-	c := a.convs[l.key]
-	if c == nil || c.Terminated {
-		a.mu.Unlock()
-		return turnAbandon
-	}
-	if a.turnBusy(c) {
-		a.mu.Unlock()
-		return turnWaiting
-	}
-	folder, role := c.Folder, c.Role
-	a.mu.Unlock()
-	resumed := a.conversationOf(c)
-	if resumed == "" {
-		a.journal("conversation %s: cannot resume, no Grok session attached", l.key)
-		a.TurnFailed(l.key, false, "cannot resume, no Grok session attached")
-		return turnFailed
-	}
-	a.mu.Lock()
-	id := *c
-	a.mu.Unlock()
-	if id.SID == 0 {
-		id.SID = l.SessionID()
-	}
-	bin := a.binary("")
-	if bin == "" {
-		a.journal("conversation %s: grok not found, delivery deferred", l.key)
-		a.TurnFailed(l.key, false, "grok not found, delivery deferred")
-		return turnFailed
-	}
-	mainTree, _, err := a.chosenRepo(folder)
-	if err != nil {
-		a.journal("conversation %s : %v", l.key, err)
-		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
-	}
-	if err := a.approved(mainTree); err != nil {
-		a.journal("conversation %s: resume deferred, %v", l.key, err)
-		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
-	}
-	if err := a.CheckPrivacyConfig(); err != nil {
-		a.journal("conversation %s: resume refused, %v", l.key, err)
-		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
-	}
-	name := id.Code
-	if name == "" {
-		name = fmt.Sprint(id.SID)
-	}
-	parts := []string{batchHeader(name)}
-	for _, e := range batch {
-		parts = append(parts, e.text)
-	}
-	prompt := strings.Join(parts, "\n\n")
-	unit := turnUnitName(c)
-	promptFile := ""
-	if a.launchFile != nil {
-		if pf, err := a.writePromptFile(unit, prompt); err == nil {
-			promptFile = pf
-		}
-	}
-	argv, err := GrokCommand(a.goos, bin, Turn{
-		Invite:     prompt,
-		PromptFile: promptFile,
-		Folder:     folder,
-		Resumption: resumed,
-		Args:       a.confArgs(),
-		Model:      id.Model,
-	})
-	if err != nil {
-		if promptFile != "" {
-			os.Remove(promptFile)
-		}
-		a.journal("conversation %s : %v", l.key, err)
-		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
-	}
-	t, detached, err := a.launchProcess(argv, folder, a.turnEnv(a.confEnv(), role, identity(&id)), unit)
-	if err != nil {
-		if promptFile != "" {
-			os.Remove(promptFile)
-		}
-		a.journal("conversation %s: resume failed (%v)", l.key, err)
-		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
-	}
-	a.mu.Lock()
-	if c.turn != nil || c.Terminated {
-		a.mu.Unlock()
-		_ = t.Stop()
-		abandonFiles(t, promptFile)
-		return turnWaiting
-	}
-	a.mu.Unlock()
-	var ids []string
-	for _, e := range batch {
-		if e.id != "" {
-			ids = append(ids, e.id)
-		}
-	}
-	a.memorize(c, t, detached, false, promptFile, ids)
-	defer a.eraseTurn(c, t)
-	a.journal("conversation %s: resume turn started (session %s)", l.key, resumed)
-	output, errTurn := t.Result()
-	errs := t.Errors()
-	code := exitCode(errTurn)
-	a.mu.Lock()
-	if c.turn == t {
-		c.turn = nil
-	}
-	finished := c.Terminated
-	a.mu.Unlock()
-	if finished {
-		a.journal("conversation %s: resume turn finished (%s, session %s)", l.key, code, resumed)
-		return turnAbandon
-	}
-	r := ParseOutput(output)
-	a.noteResult(c, r)
-	if err := r.Err(); err != nil {
-		a.reportRateLimit(r, errs)
-		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
-		a.journal("conversation %s: resume turn failed (%s, session %s), %d message(s) requeued: %v",
-			l.key, code, resumed, len(batch), contract.JournalCause(err.Error()))
-		if a.GaveUpOnModelGone(l.key, false, err.Error()) {
-			return turnAbandon // model gone: the batch is dropped, not requeued
-		}
-		if !r.RateLimited() {
-			a.TurnFailed(l.key, false, err.Error())
-		}
-		return turnFailed
-	}
-	a.journal("conversation %s: resume turn completed (%s, session %s, %s)",
-		l.key, code, resumed, a.saidReply(c, r.Text))
-	a.TurnSucceeded(l.key)
-	return turnEntered
-}
-
-func (l *agentDelivery) Entered() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	out := l.entered
-	l.entered = nil
-	return out
-}
-
-func (l *agentDelivery) Pulse() (bool, string, bool) {
-	a := l.tool
-	a.mu.Lock()
-	c := a.convs[l.key]
-	finished := c == nil || c.Terminated
-	inTurn := !finished && a.turnBusy(c)
-	a.mu.Unlock()
-	if finished {
-		return false, "conversation " + l.key + " ended by Odea", true
-	}
-	if a.conversationOf(c) != "" {
-		return true, "conversation resumed by connector on each message", false
-	}
-	if inTurn {
-		return true, "first turn in progress", false
-	}
-	return false, "launch " + l.key + ": first turn ended without a Grok session to resume", false
-}
-
-func (l *agentDelivery) Refresh(sig contract.Signal) {
-	if sig.WithSessionID {
-		l.mu.Lock()
-		l.sid = sig.SessionID
-		l.mu.Unlock()
-	}
-}
-
-func (l *agentDelivery) Detail() string {
-	return "by the machine connector: each message batch resumes the conversation (grok --resume)"
-}
-
-func (l *agentDelivery) SessionID() int64 {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.sid
-}
-
-func (l *agentDelivery) Close() error {
-	l.mu.Lock()
-	l.closed = true
-	l.mu.Unlock()
-	l.tool.deliveries.Forget(l.key, l)
-	return nil
-}
-
-var (
-	_ contract.Tool                 = (*Agent)(nil)
-	_ contract.Launches             = (*Agent)(nil)
-	_ contract.Terminates           = (*Agent)(nil)
-	_ contract.Delivers             = (*Agent)(nil)
-	_ contract.ReadsContext         = (*Agent)(nil)
-	_ contract.ReadsModel           = (*Agent)(nil)
-	_ contract.ReadsTurnState       = (*Agent)(nil)
-	_ contract.ReadsActivity        = (*Agent)(nil)
-	_ contract.ReadsTokens          = (*Agent)(nil)
-	_ contract.ReportsExhaustedPlan = (*Agent)(nil)
-	_ contract.ModelCatalog         = (*Agent)(nil)
-)
+// clock: now, replaceable by tests.
+func (a *Agent) clock() time.Time { return time.Now() }

@@ -26,15 +26,16 @@ import (
 
 // Persisted: a started turn, found again after a connector restart.
 type Persisted struct {
-	PID       int      `json:"pid,omitempty"`
-	Start     string   `json:"start,omitempty"`
-	Output    string   `json:"output,omitempty"`
-	Errors    string   `json:"errors,omitempty"`
-	OutputDir string   `json:"output_dir,omitempty"`
-	StartedAt string   `json:"started_at,omitempty"`
-	Detached  bool     `json:"detached,omitempty"`
-	First     bool     `json:"first,omitempty"`
-	Messages  []string `json:"messages,omitempty"`
+	PID        int      `json:"pid,omitempty"`
+	Start      string   `json:"start,omitempty"`
+	Output     string   `json:"output,omitempty"`
+	Errors     string   `json:"errors,omitempty"`
+	OutputDir  string   `json:"output_dir,omitempty"`
+	PromptFile string   `json:"prompt_file,omitempty"` // the turn's prompt file, deleted with the outputs
+	StartedAt  string   `json:"started_at,omitempty"`
+	Detached   bool     `json:"detached,omitempty"`
+	First      bool     `json:"first,omitempty"`
+	Messages   []string `json:"messages,omitempty"`
 }
 
 // Tail: what the persisted record of a turn says at connector startup.
@@ -361,13 +362,14 @@ func OutputPaths(turnsRoot, unit string) (string, string, error) {
 }
 
 // Memorize: persist a started turn on the conversation.
-func Memorize[C Conv](s Spine[C], c C, t Turn, detached, first bool, messages []string, outputDir string, startedAt time.Time) {
+func Memorize[C Conv](s Spine[C], c C, t Turn, detached, first bool, messages []string, outputDir, promptFile string, startedAt time.Time) {
 	ev := &Persisted{
-		Detached:  detached,
-		First:     first,
-		Messages:  append([]string(nil), messages...),
-		OutputDir: outputDir,
-		StartedAt: startedAt.UTC().Format(time.RFC3339Nano),
+		Detached:   detached,
+		First:      first,
+		Messages:   append([]string(nil), messages...),
+		OutputDir:  outputDir,
+		PromptFile: promptFile,
+		StartedAt:  startedAt.UTC().Format(time.RFC3339Nano),
 	}
 	ev.PID, ev.Output, ev.Errors = t.Fingerprint()
 	if ev.PID > 0 && s.SpineMachine() != nil {
@@ -420,6 +422,21 @@ func AbandonFiles(t Turn, outputDir string) {
 }
 
 // DeleteOutputs: delete the output files of a persisted turn.
+// MemorizePrompt: record the turn's prompt file on the persisted record, so it
+// is deleted with the turn's outputs — also after a restart (an old state that
+// still carries prompt_file has its file removed too).
+func MemorizePrompt[C Conv](s Spine[C], c C, path string) {
+	if path == "" {
+		return
+	}
+	s.SpineLock()
+	if ev := c.SpinePersisted(); ev != nil {
+		ev.PromptFile = path
+	}
+	s.SpineUnlock()
+	s.SpinePersist()
+}
+
 func DeleteOutputs(ev *Persisted) {
 	if ev == nil {
 		return
@@ -432,6 +449,9 @@ func DeleteOutputs(ev *Persisted) {
 	}
 	if ev.OutputDir != "" {
 		_ = os.RemoveAll(ev.OutputDir)
+	}
+	if ev.PromptFile != "" {
+		_ = os.Remove(ev.PromptFile)
 	}
 }
 

@@ -62,7 +62,7 @@ func LaunchTurn[C BaseConv](c *Core[C], cv C, argv []string, folder string, env 
 		c.SpinePersist()
 		return nil, contract.NewFailure("%s failed to start: %v", c.Tool, err)
 	}
-	Memorize(c, cv, t, detached, true, nil, "", startedAt)
+	Memorize(c, cv, t, detached, true, nil, "", "", startedAt)
 	c.SpineInBackground(func() { FollowFirstTurn(c, cv, t, argv, folder, env, startedAt) })
 	return t, nil
 }
@@ -106,7 +106,7 @@ func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder
 					c.TurnGaveUp(cv.SpineKey(), true, fmt.Sprintf("%s failed to restart: %v", c.Tool, err))
 					break
 				}
-				Memorize(c, cv, nt, detached, true, nil, "", startedAt)
+				Memorize(c, cv, nt, detached, true, nil, "", "", startedAt)
 				t = nt
 				continue
 			}
@@ -326,7 +326,7 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) BatchResult {
 			ids = append(ids, e.ID)
 		}
 	}
-	Memorize(c, cv, t, detached, false, ids, "", startedAt)
+	Memorize(c, cv, t, detached, false, ids, "", prep.PromptFile, startedAt)
 	defer EraseTurn(c, cv, t)
 	c.SpineJournal("conversation %s: turn started (session %s)", key, cv.SpineName())
 	return ReportTurn(c, prep, t, batch, startedAt)
