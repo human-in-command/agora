@@ -39,6 +39,7 @@ import {
   accountPrimaryQuota,
   groupSubscriptionSections,
   mergeQuotaTelemetry,
+  noMeterRestLine,
   readBoolPref,
   usageSparklineModel,
   writeBoolPref,
@@ -99,6 +100,12 @@ function restingGaugeBlock(c, primaryInfo, live) {
   const local = isLocalAccount(c);
   const unmeasured = quotaUnmeasured(c);
   if (local) return localStatusBlock(c);
+  // A provider whose rows all come from refusals has no meter (#910): never a guessed
+  // percentage nor a window — the backoff while it runs, else "Available".
+  const noMeter = noMeterRestLine(c);
+  if (noMeter) {
+    return h('div', { class: 'cp-unmeasured sp-card-unm', text: noMeter.text });
+  }
   if (primaryInfo.primary) {
     const q = primaryInfo.primary;
     const d = quotaDisplay(q, { style: 'full' });

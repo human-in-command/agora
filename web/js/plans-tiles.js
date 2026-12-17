@@ -10,7 +10,7 @@
 import { h, span, when } from './core.js';
 import { compactTokens, normalizeScope, scopeLabel, quotaDisplay } from './plan-metering.js';
 import { tn, tp } from './i18n-pure.js';
-import { formatInteger, formatPercent } from './formats-pure.js';
+import { formatInteger } from './formats-pure.js';
 import { chevronHorizSvg, dueDate, entryKey, fmtPctTight, windowName } from './plans-shared.js';
 
 /** Native hover summary so a quick mouseover shows exact reset times without even clicking. */
@@ -194,33 +194,36 @@ export function renderLocal(item, folded, onNavigate) {
     h('span', { class: 'pl-sub', text: item.summary })));
 }
 
+/** The reason key naming an excluded account in the group-head tooltip (#910). */
+const EXCLUSION_TIP_KEY = {
+  suspended: 'forfaits.suspended_tag',
+  unconnected: 'forfaits.unconnected_tag',
+  offline: 'abonnements.local_offline',
+};
+
+/** The group-head tooltip naming the accounts out of both numbers, with their reason. */
+function excludedTipText(summary) {
+  const list = summary && Array.isArray(summary.excluded) ? summary.excluded : [];
+  const named = list.filter((e) => e && EXCLUSION_TIP_KEY[e.reason]);
+  if (!named.length) return null;
+  return named.map((e) => `${e.name} — ${tp(EXCLUSION_TIP_KEY[e.reason])}`).join('\n');
+}
+
 /**
- * Collapsible horizontal billing-tier header (`GRATUIT` / `PAYANT` / `LOCAL`) with a mini
- * aggregated utilization bar and a `‹`/`›` chevron button to fold the whole tier in width.
+ * Collapsible horizontal billing-tier header (`GRATUIT` / `PAYANT` / `LOCAL`): the same
+ * "N of M available" sentence folded or unfolded (#910), a mini bar showing the available
+ * share, and a `‹`/`›` chevron button to fold the whole tier in width. The sentence tooltip
+ * names the accounts out of both numbers (suspended, unconnected, offline) with their reason.
  */
 export function renderGroupHead({ tier, label, summary, collapsed, folded, onToggle }) {
   const actionLabel = tp(collapsed ? 'forfaits.group_unfold' : 'forfaits.group_fold', { nom: label });
-  const pct = summary && summary.avgPct != null ? summary.avgPct : null;
-  const mixedFullActive = !!(
-    summary
-    && summary.measuredCount > 0
-    && summary.saturatedCount === summary.measuredCount
-    && summary.unmeasuredActiveCount > 0
-  );
-  const barWidth = mixedFullActive
-    ? Math.round((summary.saturatedCount / Math.max(1, summary.measuredCount + summary.unmeasuredActiveCount)) * 100)
-    : (pct != null ? Math.max(0, Math.min(100, pct))
-      : (summary && (summary.tokens24h > 0 || summary.requests24h > 0) ? 28 : 0));
+  const total = summary && summary.total > 0 ? summary.total : 0;
+  const avail = summary && summary.availableCount > 0 ? summary.availableCount : 0;
   const tone = (summary && summary.tier) || 'stale';
-  const mixedLabel = mixedFullActive
-    ? `${tn('forfaits.group_full', summary.saturatedCount)} · ${tn('forfaits.group_active_plus', summary.unmeasuredActiveCount)}`
-    : null;
-  const subLeft = pct != null
-    ? tp('forfaits.group_avg', { pct: formatPercent(pct, 0) })
-    : (summary && summary.tokens24h > 0 ? compactTokens(summary.tokens24h) : String(summary ? summary.count : 0));
-  const subRight = collapsed && summary && summary.saturatedCount > 0
-    ? h('span', { class: 'pl-group-sat', text: tn('forfaits.group_saturated', summary.saturatedCount) })
-    : h('span', { text: tn('forfaits.group_count', summary ? summary.count : 0) });
+  const barWidth = total > 0 ? Math.round((avail / total) * 100) : 0;
+  const sentenceAttrs = { text: tn('forfaits.group_avail', avail, { total }) };
+  const excludedTip = excludedTipText(summary);
+  if (excludedTip) sentenceAttrs.title = excludedTip;
 
   if (folded) {
     return h('button', {
@@ -233,21 +236,9 @@ export function renderGroupHead({ tier, label, summary, collapsed, folded, onTog
       onclick: onToggle,
     },
     h('span', { class: 'pl-group-lbl', text: label }),
-    mixedLabel
-      ? h('span', { class: `pl-group-mini-pct is-${tone}`, text: mixedLabel })
-      : (pct != null ? h('span', { class: `pl-group-mini-pct is-${tone}`, text: formatPercent(pct, 0) }) : null),
+    h('span', { class: `pl-group-mini-pct is-${tone}`, ...sentenceAttrs }),
     h('span', { class: 'pl-group-chev', 'aria-hidden': 'true' }, chevronHorizSvg(collapsed)));
   }
-
-  const subRow = mixedFullActive
-    ? h('span', { class: 'pl-group-sub' },
-      h('span', { class: 'pl-group-mixed' },
-        h('span', { class: 'pl-group-sat', text: tn('forfaits.group_full', summary.saturatedCount) }),
-        ' · ',
-        h('span', { class: 'pl-group-act', text: tn('forfaits.group_active_plus', summary.unmeasuredActiveCount) })))
-    : h('span', { class: 'pl-group-sub' },
-      h('span', { text: subLeft }),
-      subRight);
 
   return h('button', {
     class: `pl-group-head${collapsed ? ' is-collapsed' : ''}`,
@@ -263,7 +254,7 @@ export function renderGroupHead({ tier, label, summary, collapsed, folded, onTog
     h('span', { class: 'pl-group-chev', 'aria-hidden': 'true' }, chevronHorizSvg(collapsed))),
   h('span', { class: 'pl-group-bar', 'aria-hidden': 'true' },
     h('span', { class: `pl-group-fill is-${tone}`, style: `width:${barWidth}%` })),
-  subRow);
+  h('span', { class: 'pl-group-sub' }, h('span', sentenceAttrs)));
 }
 
 function renderUnconnected(item, folded, onNavigate, dot) {
@@ -292,6 +283,8 @@ export function renderUnmeasured(item, folded, onNavigate) {
   const u = item.usage24h;
   const hasUsage = !!(u && ((u.tokens || 0) > 0 || (u.requests || 0) > 0));
   const retry = item.retry && item.retry.active ? item.retry : null;
+  // A provider without a meter answers a refusal with its next try, not a guessed gauge (#910).
+  const retryTxt = retry ? tp('forfaits.refusing_retry', { duree: retry.duree || '' }) : null;
   const unconnected = item.unconnected === true;
   const dotState = unconnected || item.manualOnly ? 'stale' : (retry ? 'warn' : 'open');
   const dot = h('span', { class: `pl-dot is-${dotState}`, 'aria-hidden': 'true' });
@@ -331,7 +324,7 @@ export function renderUnmeasured(item, folded, onNavigate) {
     dot,
     h('span', { class: 'pl-chip-name', text: item.name }),
     tokTxt ? h('span', { class: 'pl-unm-val', text: tokTxt }) : null,
-    retry ? h('span', { class: 'pl-retry', text: retry.label }) : null,
+    retryTxt ? h('span', { class: 'pl-retry', text: retryTxt }) : null,
     h('span', { class: 'pl-sr', text: ` — ${tp('forfaits.unmeasured_tag')}` }));
   }
 
@@ -350,6 +343,6 @@ export function renderUnmeasured(item, folded, onNavigate) {
     tokTxt ? h('span', { class: 'pl-unm-val', text: tokTxt }) : null),
   h('div', { class: 'pl-meta' },
     reqTxt ? h('span', { class: 'pl-sub', text: reqTxt }) : h('span', { class: 'pl-sub', text: tp('forfaits.unmeasured_tag') }),
-    retry ? h('span', { class: 'pl-retry', text: retry.label }) : null),
+    retryTxt ? h('span', { class: 'pl-retry', text: retryTxt }) : null),
   h('span', { class: 'pl-sr', text: ` — ${tp('forfaits.unmeasured_tag')}` }));
 }

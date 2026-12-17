@@ -266,21 +266,6 @@ header.top .plans.pl-host.is-folded {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.pl-group-sat {
-  color: var(--warn-strong);
-  font-weight: 600;
-}
-.pl-group-mixed {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  white-space: nowrap;
-}
-.pl-group-act {
-  color: var(--live);
-  font-weight: 600;
-}
-
 .pl-group-head.is-folded {
   flex-direction: row;
   align-items: center;
