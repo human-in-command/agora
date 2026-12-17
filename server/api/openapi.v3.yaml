@@ -20353,6 +20353,22 @@ components:
       required:
       - session_id
       title: SessionActiviteIn
+    SessionAnswerPayload:
+      type: object
+      description: why a session will not answer for now (#895) — one state, one reason
+      properties:
+        reason:
+          type: string
+          enum:
+          - subscription_suspended
+          - subscription_paused
+        until:
+          description: end of the pause that stops the subscription, when a reading carries one
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - reason
     SessionEffortBody:
       properties:
         reasoning:
@@ -21772,6 +21788,8 @@ components:
       properties:
         agent: {}
         agent_type: {}
+        answer:
+          $ref: '#/components/schemas/SessionAnswerPayload'
         auto_handoff_excluded: {}
         billing_tier:
           description: Effective billing tier of the session's tool account, null without one
@@ -21872,6 +21890,7 @@ components:
           - listening
           - no_session
           - unreachable
+          - will_not_answer
         takeover_of:
           type: object
           properties:

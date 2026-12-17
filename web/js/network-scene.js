@@ -26,7 +26,8 @@ import { t as tr } from './i18n.js';
 import { duration, knownState, sessionActivityState, isBackgroundJobDetail, kTokens, tokensPerHourText } from './activity-pure.js';
 import { collectB2SharingModel, hasActiveSharing, isLiaison, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, teamLabel, threadLinks, who } from './share-pure.js';
 import { hoverNeighborhood } from './neighborhood-pure.js';
-import { isHibernatedSession } from './warm-hibernate-pure.js';
+import { showsHibernatedBadge } from './warm-hibernate-pure.js';
+import { sessionAnswerLine } from './session-answer-pure.js';
 import { modelPill } from './model-pure.js';
 import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide,
   arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced,
@@ -1259,7 +1260,7 @@ function sessionSceneColor(s) {
 
 function sessionSceneState(n) {
   const s = n && n.sess;
-  if (s && (isHibernatedSession(s) || s.state === 'hibernated')) return 'hibernated';
+  if (s && (showsHibernatedBadge(s) || s.state === 'hibernated')) return 'hibernated';
   const st = sessionState(s);
   if (s && s.is_mine === false && graph.b2Model && s.state !== 'ended') {
     if (n.__inOpenSharedThread || st === 'injoignable') return 'ecoute';
@@ -4172,7 +4173,7 @@ function resolveTagsG5(pending, wL, hTotal, hover, islands) {
  * context gauge, edge in the color of its account. Rebuilt only if what it shows changes.
  */
 function sessionTag(el, s) {
-  const state = isHibernatedSession(s) || s.state === 'hibernated' ? 'hibernated' : sessionState(s);
+  const state = showsHibernatedBadge(s) || s.state === 'hibernated' ? 'hibernated' : sessionState(s);
   const m = s.metrics;
   const pct = m && m.percent != null ? m.percent : null;
   const em = measureState(m);   // failure said, cumulative total never a %
@@ -5572,6 +5573,8 @@ function detailsSession(s) {
     h('div', { class: 'tt-state' }, statePill(state),
       textPresence(s) ? ` · ${textPresence(s)}` : '',
       view && s.state !== 'ended' ? ` · ${view}` : ''),
+    // one state, its reason: a session that will not answer for now says why (#895).
+    sessionAnswerLine(s.answer) ? h('div', { class: 'tt-ident', text: sessionAnswerLine(s.answer) }) : null,
     // what can be expected from the tool, in plain words.
     s.waiting ? h('div', { class: 'tt-waiting', text: s.waiting }) : null,
     s.warning ? h('div', { class: 'tt-warn', text: localizeServerText(s.warning) }) : null,

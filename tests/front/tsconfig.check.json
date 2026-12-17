@@ -87,6 +87,7 @@
     "../../web/js/repositories-pure.js",
     "../../web/js/secret-pure.js",
     "../../web/js/session-actions-pure.js",
+    "../../web/js/session-answer-pure.js",
     "../../web/js/sessions-gauges-pure.js",
     "../../web/js/sessions-pure.js",
     "../../web/js/sessions-usage-pure.js",

@@ -1412,6 +1412,8 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		sessionIDs = append(sessionIDs, id)
 	}
 	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, actor.UserID, agentIDs, sessionIDs)
+	// One grouped read for the whole thread (#895).
+	deliveryStates := rt.loadAnswerReadings(ctx, sessionIDs)
 	var teamsMap map[int64]threadTeamMeta
 	var teamAvailRefs map[int64]string
 	if th.Scope == "team" && th.TeamID != nil && *th.TeamID > 0 {
@@ -1738,6 +1740,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			requestedLevelVal any
 			warningVal        any
 			liveStateVal      any
+			answerVal         any
 			actObjVal         any
 			inTurnVal         any
 		)
@@ -1766,15 +1769,13 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 					presAt = nullableTime(si.presence.PresenceAt)
 					inTurn = si.presence.InTurn
 				}
-				liveStateVal = deriveSessionLiveStateFull(now, sessionLiveStateInput{
-					EndedAt:          si.endedAt,
-					Deliverer:        si.deliverer,
-					HeartbeatAt:      si.heartbeatAt,
-					LastSeenAt:       &si.lastSeenAt,
-					Presence:         si.presence,
-					HasDisconnection: si.hasDisconnection,
-					DeliveryBlocked:  si.deliveryBlocked,
-				})
+				answer := sessionAnswer(now, answerInputFor(sessionLiveStateInput{
+					EndedAt: si.endedAt, Deliverer: si.deliverer, HeartbeatAt: si.heartbeatAt,
+					LastSeenAt: &si.lastSeenAt, Presence: si.presence,
+					HasDisconnection: si.hasDisconnection, DeliveryBlocked: si.deliveryBlocked,
+				}, deliveryStates[*p.SessionID]))
+				liveStateVal = answer.State
+				answerVal = sessionAnswerJSON(answer)
 				actObj, actInTurn := buildSessionActivityView(now, si.endedAt, si.presence, si.caps)
 				actObjVal = actObj
 				inTurnVal = actInTurn
@@ -1883,6 +1884,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			"session_role":     sRole,
 			"is_mine":          actor.UserID > 0 && partOwnerID == actor.UserID,
 			"state":            liveStateVal,
+			"answer":           answerVal,
 			"hibernated":       hibernatedVal,
 			"handoff":          handoffVal,
 			"activity":         actObjVal,

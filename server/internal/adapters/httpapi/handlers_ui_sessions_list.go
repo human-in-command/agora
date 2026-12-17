@@ -20,6 +20,8 @@ type uiSessionBuildContext struct {
 	presences       map[int64]ports.SessionPresence
 	requestedLevels map[int64]string
 	levelOverrides  []domain.UserLevelOverride
+	// One grouped read for the whole list (#895).
+	deliveryStates map[int64]domain.DeliverySessionState
 }
 
 // supportsHotEffort reports whether a live session can change its reasoning
@@ -82,6 +84,7 @@ func (rt *Router) assembleUISessions(ctx context.Context, userID int64, contextM
 	if rt.deps.Orchestration != nil {
 		presences = rt.deps.Orchestration.GetSessionPresences(ctx, snap.SessionIDs)
 	}
+	deliveryStates := rt.loadAnswerReadings(ctx, snap.SessionIDs)
 	bCtx := uiSessionBuildContext{
 		now:             now,
 		snap:            snap,
@@ -90,6 +93,7 @@ func (rt *Router) assembleUISessions(ctx context.Context, userID int64, contextM
 		presences:       presences,
 		requestedLevels: rt.requestedSessionLevels(ctx, snap.SessionIDs),
 		levelOverrides:  rt.loadUserLevelOverridesByOwners(ctx, []int64{userID})[userID],
+		deliveryStates:  deliveryStates,
 	}
 	sessionsOut := make([]uiSessionItem, 0, len(snap.Sessions))
 	openCount := 0
@@ -125,14 +129,19 @@ func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) u
 		cp := p
 		presPtr = &cp
 	}
-	liveState := deriveSessionLiveStateFull(bCtx.now, sessionLiveStateInput{
+	subscription := bCtx.deliveryStates[sr.ID]
+	answer := sessionAnswer(bCtx.now, sessionLiveStateInput{
 		EndedAt:         sr.EndedAt,
 		Deliverer:       sr.Deliverer,
 		HeartbeatAt:     sr.HeartbeatAt,
 		LastSeenAt:      &sr.LastSeenAt,
 		Presence:        presPtr,
 		DeliveryBlocked: derefStrPtr(sr.DelivBlocked),
+		Hibernated:      sr.HandoffState != nil && *sr.HandoffState == "hibernated",
+		Suspended:       subscription.Suspended,
+		CreditPaused:    subscription.CreditPaused, CreditPausedUntil: subscription.CreditPausedUntil,
 	})
+	liveState := answer.State
 	if liveState == "working" {
 		liveState = "busy"
 	}
@@ -187,6 +196,7 @@ func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) u
 		LastSeenAt:      sr.LastSeenAt.UTC().Format(time.RFC3339Nano),
 		LastPulseAt:     usageTimeStrPtr(lastPulseAt),
 		State:           liveState,
+		Answer:          uiSessionAnswerFrom(answer),
 		DeliveryBlocked: sr.DelivBlocked,
 		StartedAt:       sr.StartedAt.UTC().Format(time.RFC3339Nano),
 		EndedAt:         usageTimeStrPtr(sr.EndedAt),
