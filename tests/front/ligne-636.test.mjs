@@ -21,8 +21,8 @@ function cas(nom, f) {
   try { f(); } catch (e) { echecs += 1; console.error(`ÉCHEC : ${nom}\n  ${e.message}`); }
 }
 
-const clara = { handle: 'clara@agora', agent_type: 'human' };
-const expert = { handle: 'ops-control-claude@sentinel', session_code: 'cugul' };
+const emma = { handle: 'emma@agora', agent_type: 'human' };
+const expert = { handle: 'demo-ops-claude@host', session_code: 'cugul' };
 const png = (id, nom) => ({ id, name: nom, type: 'image/png', size: 74000, archived: false });
 const porteur = (p, fil = 140) => `1 pièce jointe : ${p.name} (72 Ko, ${p.type}) — \`odea piece ${fil} ${p.id}\``;
 let seq = 11000;
@@ -59,27 +59,27 @@ cas('le libellé : « 1 image : capture.png », pluriel, genres mêlés', () => 
 });
 
 cas('pièce seule : la ligne des agents ne compte pas comme texte', () => {
-  assert.equal(P.singleAttachment(msg(clara, png(96, 'capture.png'))), true);
+  assert.equal(P.singleAttachment(msg(emma, png(96, 'capture.png'))), true);
   assert.equal(P.singleAttachment(msg(expert, png(93, '634-marge.png'))), true);
 });
 
 cas('pas seule : texte autour, réponse, résumé, archivée, masquée, effacée, en grand', () => {
   const p = png(5, 'x.png');
-  assert.equal(P.singleAttachment(msg(clara, p, { content: `${porteur(p)}\nRegarde ça` })), false);
-  assert.equal(P.singleAttachment(msg(clara, p, { reply_to: 10 })), false);
-  assert.equal(P.singleAttachment(msg(clara, p, { summary: 'r' })), false);
-  assert.equal(P.singleAttachment(msg(clara, { ...p, archived: true })), false);
-  assert.equal(P.singleAttachment(msg(clara, p, { hidden: true })), false);
-  assert.equal(P.singleAttachment(msg(clara, p, { deleted: true })), false);
-  assert.equal(P.singleAttachment(msg(clara, p, { display: 'large' })), false);
-  assert.equal(P.singleAttachment(msg(clara, null)), false);
+  assert.equal(P.singleAttachment(msg(emma, p, { content: `${porteur(p)}\nRegarde ça` })), false);
+  assert.equal(P.singleAttachment(msg(emma, p, { reply_to: 10 })), false);
+  assert.equal(P.singleAttachment(msg(emma, p, { summary: 'r' })), false);
+  assert.equal(P.singleAttachment(msg(emma, { ...p, archived: true })), false);
+  assert.equal(P.singleAttachment(msg(emma, p, { hidden: true })), false);
+  assert.equal(P.singleAttachment(msg(emma, p, { deleted: true })), false);
+  assert.equal(P.singleAttachment(msg(emma, p, { display: 'large' })), false);
+  assert.equal(P.singleAttachment(msg(emma, null)), false);
   assert.equal(P.singleAttachment({ kind: 'system', attachment: p }), false);
 });
 
 cas('trois captures collées d’un coup : une seule suite', () => {
-  const a = msg(clara, png(1, 'a.png'), { t: '2026-10-10T13:44:54Z' });
-  const b = msg(clara, png(2, 'b.png'), { t: '2026-10-10T13:44:56Z' });
-  const c = msg(clara, png(3, 'c.png'), { t: '2026-10-10T13:45:01Z' });
+  const a = msg(emma, png(1, 'a.png'), { t: '2026-10-10T13:44:54Z' });
+  const b = msg(emma, png(2, 'b.png'), { t: '2026-10-10T13:44:56Z' });
+  const c = msg(emma, png(3, 'c.png'), { t: '2026-10-10T13:45:01Z' });
   assert.equal(P.continuationOf(a, b), true);
   assert.equal(P.continuationOf(b, c), true);
 });
@@ -93,18 +93,18 @@ cas('image puis commentaire, en alternance — rien ne se regroupe', () => {
 });
 
 cas('auteurs différents, sessions différentes, écart de plus de 10 min : pas de suite', () => {
-  const a = msg(clara, png(1, 'a.png'));
+  const a = msg(emma, png(1, 'a.png'));
   assert.equal(P.continuationOf(a, msg(expert, png(2, 'b.png'))), false);
   const e1 = msg(expert, png(3, 'c.png'));
   assert.equal(P.continuationOf(e1, msg({ ...expert, session_code: 'higur' }, png(4, 'd.png'))), false);
-  assert.equal(P.continuationOf(a, msg(clara, png(5, 'e.png'), { t: '2026-10-10T13:55:00Z' })), false);
-  assert.equal(P.continuationOf(a, msg(clara, png(6, 'f.png'), { t: '2026-10-10T13:54:54Z' })), true);
+  assert.equal(P.continuationOf(a, msg(emma, png(5, 'e.png'), { t: '2026-10-10T13:55:00Z' })), false);
+  assert.equal(P.continuationOf(a, msg(emma, png(6, 'f.png'), { t: '2026-10-10T13:54:54Z' })), true);
 });
 
 cas('une pièce en grand coupe la suite', () => {
-  const a = msg(clara, png(1, 'a.png'));
-  const b = msg(clara, png(2, 'b.png'), { display: 'large' });
-  const c = msg(clara, png(3, 'c.png'));
+  const a = msg(emma, png(1, 'a.png'));
+  const b = msg(emma, png(2, 'b.png'), { display: 'large' });
+  const c = msg(emma, png(3, 'c.png'));
   assert.equal(P.continuationOf(a, b), false);
   assert.equal(P.continuationOf(b, c), false);
 });

@@ -210,6 +210,12 @@ func resolveDeclaredModelsForAccounts(installations []domain.Installation, accou
 func fallbackAllowedModels(catalog []domain.AvailableModel, localProvs map[string]bool) []domain.AvailableModel {
 	models := make([]domain.AvailableModel, 0, len(catalog))
 	for _, m := range catalog {
+		if localProvs[strings.ToLower(strings.TrimSpace(m.Account))] {
+			// No installation, no declaration: a local model is never offered
+			// here — only a declaration by the local account itself admits one
+			// (resolveLocal in the main path).
+			continue
+		}
 		if offerAllowedForAccounts(localProvs, m.Account, m.ID) {
 			models = append(models, m)
 		}

@@ -328,7 +328,7 @@ func TestLocalSubscriptionLaunchAndNextTurnAfterRestart(t *testing.T) {
 		Folder:      repo,
 		Provider:    "local",
 		Model:       "ep0/demo-7b",
-		Instruction: "dis bonjour",
+		Instruction: "say hello",
 	})
 	if err != nil {
 		t.Fatalf("a local subscription must not be refused: %v", err)
@@ -373,7 +373,7 @@ func TestLocalSubscriptionLaunchAndNextTurnAfterRestart(t *testing.T) {
 	if got := c2.SpineProvider(); got != "local" {
 		t.Fatalf("the record must keep the launch provider after a restart: %q", got)
 	}
-	prep, outcome, ok := a2.prepareTurn(key, []turnspine.Entry{{ID: "m2", Thread: "t1", Text: "suite"}})
+	prep, outcome, ok := a2.prepareTurn(key, []turnspine.Entry{{ID: "m2", Thread: "t1", Text: "next"}})
 	if !ok {
 		t.Fatalf("next turn after restart refused: outcome %d", outcome)
 	}

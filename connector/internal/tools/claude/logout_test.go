@@ -68,7 +68,7 @@ func TestWakeBlockedOnLoginKeepsMessage(t *testing.T) {
 		return code, out
 	}
 	l := b.delivery(bgKey, filepath.Join(t.TempDir(), "morte.sock"))
-	if err := l.Deliver("Où ça en est ? message de Clara", map[string]any{"id": 65036}); err != nil {
+	if err := l.Deliver("Où ça en est ? message de Emma", map[string]any{"id": 65036}); err != nil {
 		t.Fatal(err)
 	}
 	b.c.drive(l)

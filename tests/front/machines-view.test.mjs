@@ -65,7 +65,7 @@ const repo = (key, more = {}) => ({ key, path: key, name: key.split('/').pop(), 
 const host = (machine, more = {}) => ({ machine, connector: conn, sessions: [], installations: [], tool_accounts: [],
   inventory: { tools: [], roots: [] }, repositories: [], ...more });
 
-const busy = host('sentinel', {
+const busy = host('host', {
   id: 1,
   repositories: [repo('/src/zeta'), repo('/src/alpha'), repo('/src/done', { checked: true }),
     repo('/src/skip', { ignored: true }), repo('/src/gone', { declared: false }), repo('/ops/infra')],
@@ -74,8 +74,8 @@ const busy = host('sentinel', {
   tool_accounts: [7, 8],
 });
 const accounts = new Map([
-  [7, { id: 7, provider_label: 'Anthropic', label: 'pro', machines: [{ machine: 'sentinel', state: 'detected' }] }],
-  [8, { id: 8, provider_label: 'OpenAI', label: 'team', machines: [{ machine: 'sentinel', state: 'confirmed' }] }],
+  [7, { id: 7, provider_label: 'Anthropic', label: 'pro', machines: [{ machine: 'host', state: 'detected' }] }],
+  [8, { id: 8, provider_label: 'OpenAI', label: 'team', machines: [{ machine: 'host', state: 'confirmed' }] }],
 ]);
 const desk = { pending: { items: [{ user_code: 'K7Q-2LM', machine: 'ws-lab', requested_at: '2026-12-08T10:00:00Z' }] }, recent: { items: [] } };
 
@@ -84,9 +84,9 @@ test('pendingActions: kinds in order, tool accounts auto-confirmed, ignored and 
   const l = V.pendingActions([busy], accounts, desk);
   assert.deepEqual(l.map((x) => x.id), [
     'enrollment||K7Q-2LM',
-    'tool|sentinel|opencode',
-    'root|sentinel|/data',
-    'repository|sentinel|/src/alpha', 'repository|sentinel|/ops/infra', 'repository|sentinel|/src/zeta',
+    'tool|host|opencode',
+    'root|host|/data',
+    'repository|host|/src/alpha', 'repository|host|/ops/infra', 'repository|host|/src/zeta',
   ]);
   const enr = l[0];
   assert.equal(enr.body, null, 'an enrollment is examined, never decided in one click');

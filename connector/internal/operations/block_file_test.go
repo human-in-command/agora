@@ -35,7 +35,7 @@ func fileResponse(grouped bool) *pyjson.Object {
 	b.Set("contenu", nil)
 	b.Set("piece", pyjson.O("id", int64(90), "nom", "écran avant.png", "type", "image/png",
 		"taille", int64(245760), "supprimee", false))
-	return pyjson.O("bloc", b, "ligne", pyjson.O("id", int64(9500), "regroupee", grouped))
+	return pyjson.O("bloc", b, "ligne", pyjson.O("id", int64(95), "regroupee", grouped))
 }
 
 func TestBlockAddFile(t *testing.T) {
@@ -57,7 +57,7 @@ func TestBlockAddFile(t *testing.T) {
 	if string(e.bytesList) != "\x89PNG\r\n\x1a\nxx" {
 		t.Errorf("octets : %q", e.bytesList)
 	}
-	expected := "ok block #414 v1 · file #90 écran avant.png · 240 KB · deck #7 · position 2 · thread 88 (thread line #9500)"
+	expected := "ok block #414 v1 · file #90 écran avant.png · 240 KB · deck #7 · position 2 · thread 88 (thread line #95)"
 	if output.Text != expected {
 		t.Errorf("sortie\n got %q\nwant %q", output.Text, expected)
 	}
@@ -71,7 +71,7 @@ func TestBlockAddFileGrouped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(output.Text, "(thread line #9500, grouped)") {
+	if !strings.HasSuffix(output.Text, "(thread line #95, grouped)") {
 		t.Errorf("sortie : %q", output.Text)
 	}
 }

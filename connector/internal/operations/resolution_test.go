@@ -54,9 +54,9 @@ func TestBlockResolveAlready(t *testing.T) {
 func TestReadingMarksResolved(t *testing.T) {
 	b := block(412, 3)
 	b.Set("remarques", []any{
-		pyjson.O("id", int64(5), "texte", "Le titre est flou.", "par", pyjson.O("handle", "clara@humain"),
-			"le", "2026-10-09T18:10:00Z", "resolue_le", "2026-10-10T14:00:00Z", "resolue_par", "Clara"),
-		pyjson.O("id", int64(6), "texte", "Encore.", "par", pyjson.O("handle", "clara@humain"),
+		pyjson.O("id", int64(5), "texte", "Le titre est flou.", "par", pyjson.O("handle", "emma@humain"),
+			"le", "2026-10-09T18:10:00Z", "resolue_le", "2026-10-10T14:00:00Z", "resolue_par", "Emma"),
+		pyjson.O("id", int64(6), "texte", "Encore.", "par", pyjson.O("handle", "emma@humain"),
 			"le", "2026-10-09T18:12:00Z", "resolue_le", nil),
 	})
 	g, _ := fakeOperations(b, nil)

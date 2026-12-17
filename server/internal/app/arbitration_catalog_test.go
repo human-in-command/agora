@@ -142,3 +142,31 @@ func TestLocalAccountResolvesItsOwnEndpointPrefixedDeclarations(t *testing.T) {
 		}
 	}
 }
+
+// fallbackAllowedModels has no declaration at all (no known installation): a
+// local model is never offered there, bare grid id or endpoint-prefixed id —
+// only a declaration by the local account itself admits one.
+func TestFallbackAllowedModelsNeverOffersLocal(t *testing.T) {
+	localProvs := map[string]bool{"local": true}
+	catalog := []domain.AvailableModel{
+		{ID: "qwen4-35b-a3b", Account: "local", Tool: "pi", Rank: 1},
+		{ID: "ep0/qwen4-35b-a3b", Account: "local", Tool: "pi", Rank: 1},
+		{ID: "claude-sonnet-5-5", Account: "anthropic", Tool: "claude-code", Rank: 1},
+	}
+	got := fallbackAllowedModels(catalog, localProvs)
+	if len(got) != 1 || got[0].ID != "claude-sonnet-5-5" {
+		t.Fatalf("fallbackAllowedModels = %+v, want only the non-local line", got)
+	}
+
+	// end to end: no installation, one local account (provider "local") — the
+	// grid's local line is not offered
+	localID := int64(501)
+	accounts := []domain.ToolAccount{
+		{ID: localID, Provider: "local", Type: domain.AccountTypeLocal, BillingTier: domain.BillingTierLocal},
+	}
+	for _, m := range resolveArbitrableModelsForAccounts(nil, accounts, nil, nil) {
+		if strings.EqualFold(m.Account, "local") {
+			t.Fatalf("with no declaration a local model was offered: %+v", m)
+		}
+	}
+}

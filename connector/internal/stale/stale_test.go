@@ -33,7 +33,7 @@ var MediaServerRules = strings.Repeat("règle du dépôt\n", 4) + `## Agora
 Identité : le triplet (dépôt, outil, machine).
 Lancer agora-watch.sh en fond pour recevoir les messages.
 export AGORA_AUTHOR=media-server-claude
-Présence : curl http://agora.local:7820/presence?agent=media-server-claude
+Présence : curl http://host.local:7820/presence?agent=media-server-claude
 `
 
 func write(t *testing.T, path, content string) {
@@ -220,7 +220,7 @@ func TestImportsOneLevel(t *testing.T) {
 	if got := Guides([]string{repo}, h); len(got) != 0 {
 		t.Errorf("deux niveaux suivis : %+v", got)
 	}
-	l := Imports("voir `@x.md` et clara@agora\n```\n@y.md\n```\n(@z.md) puis @w.md,\n")
+	l := Imports("voir `@x.md` et emma@agora\n```\n@y.md\n```\n(@z.md) puis @w.md,\n")
 	if !reflect.DeepEqual(l, []string{"w.md"}) {
 		t.Errorf("%v", l)
 	}

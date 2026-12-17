@@ -14,8 +14,8 @@ import (
 // repositories (t.TempDir).
 
 const v1Agents = `# AGENTS.md
-Agora : s'identifier uniquement par l'en-tête X-Agora-Agent: alien-claude.
-curl http://agora.local:7820/conversations?status=active
+Agora : s'identifier uniquement par l'en-tête X-Agora-Agent: demo-claude.
+curl http://host.local:7820/conversations?status=active
 `
 
 func writeInstructions(t *testing.T, path, contents string) {

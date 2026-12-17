@@ -55,6 +55,91 @@ func isInstallationNotSpawnable(inst domain.Installation, decisions domain.ToolD
 	return capabilityStateExcludes(inst.Capabilities)
 }
 
+// ownerKeptOutState: the owner's decision that keeps an installed tool out of
+// the launchable set — "detected" (not accepted yet) or "excluded" — or "" when
+// the tool is launchable by the same rule as isInstallationNotSpawnable.
+func ownerKeptOutState(inst domain.Installation, choices []domain.InventoryChoice) string {
+	if st := domain.ToolDecisionsOf(choices).StateOf(inst.Tool); st != "" {
+		if n := normalizeChoiceState(st); choiceStateExcludes(n) {
+			return n
+		}
+		return ""
+	}
+	var caps map[string]any
+	if len(inst.Capabilities) == 0 || json.Unmarshal(inst.Capabilities, &caps) != nil {
+		return ""
+	}
+	for _, key := range []string{"state", "etat"} {
+		if v, ok := caps[key].(string); ok {
+			if n := normalizeChoiceState(v); choiceStateExcludes(n) {
+				return n
+			}
+		}
+	}
+	return ""
+}
+
+// ownerKeptOutRefusal: the launch names a tool installed on the machine that
+// the owner's decision keeps out (#971). The refusal says which tool, on which
+// machine, why, the gesture that unblocks it and who can do it: only the human
+// owner. Details carry the decision code; the interface writes its sentence.
+func ownerKeptOutRefusal(actor domain.Actor, machineName string, inst domain.Installation, state string) *domain.Refusal {
+	code := apiv3.CodeToolToConfirm
+	why := fmt.Sprintf("Tool %q on machine %q is installed and detected, but its owner has not accepted it yet.", inst.Tool, machineName)
+	whatToDo := "Only the human owner can accept it on the Machines page (Use), then launch again."
+	if actor.Kind != domain.ActorSession {
+		whatToDo = "Accept it on the Machines page (Use), then launch again."
+	}
+	if state == "excluded" {
+		code = apiv3.CodeToolExcluded
+		why = fmt.Sprintf("Tool %q on machine %q is excluded by its owner.", inst.Tool, machineName)
+		whatToDo = "Only the human owner can include it again on the Machines page (Use), then launch again."
+		if actor.Kind != domain.ActorSession {
+			whatToDo = "Include it again on the Machines page (Use), then launch again."
+		}
+	}
+	var ref *domain.Refusal
+	if actor.Kind == domain.ActorSession {
+		ref = domain.Forbidden(code, why, whatToDo)
+	} else {
+		ref = domain.Conflict(code, why, whatToDo)
+	}
+	ref.Details = map[string]any{
+		"reason_code": string(code),
+		"tool":        inst.Tool,
+		"machine":     machineName,
+	}
+	return ref
+}
+
+// refusalReasonCode: the machine-readable tool-decision code of a refusal, if
+// it carries one: its own code, else the reason_code of its details.
+func refusalReasonCode(ref *domain.Refusal) string {
+	if ref == nil {
+		return ""
+	}
+	if code := apiv3.NormalizeToolDecisionCode(string(ref.Code)); code != "" {
+		return string(code)
+	}
+	if v, ok := ref.Details["reason_code"].(string); ok {
+		if code := apiv3.NormalizeToolDecisionCode(v); code != "" {
+			return string(code)
+		}
+	}
+	return ""
+}
+
+// extractActionReasonCode: the tool-decision code a connector's action result
+// carries next to its human-readable reason; "" when it carries none.
+func extractActionReasonCode(payload map[string]any) string {
+	if v, ok := payload["reason_code"].(string); ok {
+		if code := apiv3.NormalizeToolDecisionCode(v); code != "" {
+			return string(code)
+		}
+	}
+	return ""
+}
+
 func filterAvailableInstallations(installations []domain.Installation, choices []domain.InventoryChoice) ([]domain.Installation, []domain.Installation, []string) {
 	decisions := domain.ToolDecisionsOf(choices)
 
@@ -254,7 +339,7 @@ func uniquePositiveThreadIDs(ids ...int64) []int64 {
 	return out
 }
 
-func formatSpawnRefusalMessage(role, machine, tool, model, reason string, targetThreadID, originThreadID int64) (string, []byte) {
+func formatSpawnRefusalMessage(role, machine, tool, model, reason, reasonCode string, targetThreadID, originThreadID int64) (string, []byte) {
 	role = strings.TrimSpace(role)
 	machine = strings.TrimSpace(machine)
 	tool = strings.TrimSpace(tool)
@@ -303,6 +388,9 @@ func formatSpawnRefusalMessage(role, machine, tool, model, reason string, target
 		"target_thread_id": targetThreadID,
 		"origin_thread_id": originThreadID,
 	}
+	if reasonCode != "" {
+		evMap["reason_code"] = reasonCode
+	}
 	evData, _ := json.Marshal(evMap)
 	return content, evData
 }
@@ -310,7 +398,7 @@ func formatSpawnRefusalMessage(role, machine, tool, model, reason string, target
 func (s *OrchestrationService) notifySpawnRefusal(
 	ctx context.Context,
 	targetThreadID, originThreadID int64,
-	role, machine, tool, model, reason string,
+	role, machine, tool, model, reason, reasonCode string,
 ) {
 	if s.repo == nil {
 		return
@@ -320,7 +408,7 @@ func (s *OrchestrationService) notifySpawnRefusal(
 		return
 	}
 	now := s.clock.Now().UTC()
-	content, evData := formatSpawnRefusalMessage(role, machine, tool, model, reason, targetThreadID, originThreadID)
+	content, evData := formatSpawnRefusalMessage(role, machine, tool, model, reason, reasonCode, targetThreadID, originThreadID)
 
 	type posted struct {
 		threadID int64
@@ -368,7 +456,7 @@ func (s *OrchestrationService) notifySpawnRefusal(
 	}
 }
 
-func formatSpawnFailureMessage(act domain.Action, reason string) (string, []byte) {
+func formatSpawnFailureMessage(act domain.Action, reason, reasonCode string) (string, []byte) {
 	var params struct {
 		Tool           string `json:"tool"`
 		Model          string `json:"model"`
@@ -418,6 +506,9 @@ func formatSpawnFailureMessage(act domain.Action, reason string) (string, []byte
 		"model":            model,
 		"target_thread_id": targetThreadID,
 		"origin_thread_id": originThreadID,
+	}
+	if reasonCode != "" {
+		evMap["reason_code"] = reasonCode
 	}
 	evData, _ := json.Marshal(evMap)
 	return content, evData

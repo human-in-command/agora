@@ -147,9 +147,9 @@ func fakeCall(scenario string, journal *[]recordedCall) Call {
 			if scenario == "sans_code" {
 				role = nil
 			}
-			r := pyjson.O("session_id", 61, "code", "dalor", "role", role, "identity", pyjson.O("machine", "sentinel",
-				"repo", "ops-control", "agent_type", "claude-code", "handle", "ops-control-claude",
-				"name", "ops-control-claude"), "wake_mode", "poussee")
+			r := pyjson.O("session_id", 61, "code", "dalor", "role", role, "identity", pyjson.O("machine", "host",
+				"repo", "demo-ops", "agent_type", "claude-code", "handle", "demo-ops-claude",
+				"name", "demo-ops-claude"), "wake_mode", "poussee")
 			if scenario == "sans_code" {
 				r.Del("code")
 			}
@@ -218,7 +218,7 @@ func TestWelcomeWitnesses(t *testing.T) {
 			if cwd == "/tmp/nulle-part" {
 				return ""
 			}
-			return "/home/alice/ops-control"
+			return "/home/alice/demo-ops"
 		}
 		if scenario == "exclu" {
 			a.ToolState = func(string) string { return "exclu" }

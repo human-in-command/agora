@@ -89,7 +89,7 @@ func TestLaunchModelWithoutMode(t *testing.T) {
 		body, _ = x.(*pyjson.Object)
 		return pyjson.O("id", int64(9), "etat", "demandee"), nil
 	})}
-	a := A{"thread": int64(3), "machine": "sentinel", "tool": "cursor-agent", "repo": "ws", "role": "r",
+	a := A{"thread": int64(3), "machine": "host", "tool": "cursor-agent", "repo": "ws", "role": "r",
 		"model": "gpt-5.3-codex"}
 	if _, err := g.launch(a, nil); err != nil {
 		t.Fatal(err)
@@ -111,13 +111,13 @@ func TestLaunchModelWithoutMode(t *testing.T) {
 func TestLaunchQuotesBrief(t *testing.T) {
 	rendered := pyjson.O("id", int64(9), "etat", "demandee", "fil", int64(3), "brief_msg", int64(812))
 	g := &Operations{call: v3fake.Call(t, func(m, c string, x any) (any, error) { return rendered, nil })}
-	a := A{"thread": int64(3), "machine": "sentinel", "tool": "claude-code", "repo": "ws", "role": "r"}
+	a := A{"thread": int64(3), "machine": "host", "tool": "claude-code", "repo": "ws", "role": "r"}
 	brief := "Relis le diff."
 	s, err := g.launch(a, &brief)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = "ok spawn requested (action 9, requested): claude-code on sentinel, role \"r\"; " +
+	const want = "ok spawn requested (action 9, requested): claude-code on host, role \"r\"; " +
 		"the session will join thread 3; brief posted at msg 812\n" +
 		// the follow-up command, with the action number.
 		"next: once its lot is delivered, keep it idle while feedback or follow-up is possible; " +
@@ -143,7 +143,7 @@ func TestLaunchNewThread(t *testing.T) {
 		calls++
 		return pyjson.O("id", int64(9), "etat", "demandee", "fil", int64(42)), nil
 	})}
-	a := A{"machine": "sentinel", "tool": "cursor-agent", "repo": "ws", "role": "Lot 602",
+	a := A{"machine": "host", "tool": "cursor-agent", "repo": "ws", "role": "Lot 602",
 		"new_thread": "Lot 602", "goal": "le fil du lot"}
 	s, err := g.launch(a, nil)
 	if err != nil {
@@ -184,7 +184,7 @@ func TestLaunchNewThread(t *testing.T) {
 // the tool's (`defaut` of the declared catalogue), or the tool's alone. An
 // installation that does not spawn has no such line.
 func TestMachinesModelWithoutModel(t *testing.T) {
-	const response = `{"postes": [{"machine": "sentinel", "connecteur": {"version": "1.4", "vivant": true},
+	const response = `{"postes": [{"machine": "host", "connecteur": {"version": "1.4", "vivant": true},
 	  "sessions": [], "installations": [
 	    {"outil": "zcode", "version": "2.0", "etat": "confirme",
 	     "capacites": {"agora/host.session.spawn": {"etat": "oui"}},
@@ -206,7 +206,7 @@ func TestMachinesModelWithoutModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = "sentinel · connector v1.4 alive · tools: zcode 2.0, cursor-agent 1.1, cursor-ide 3.0 · 0 session(s)\n" +
+	const want = "host · connector v1.4 alive · tools: zcode 2.0, cursor-agent 1.1, cursor-ide 3.0 · 0 session(s)\n" +
 		"  zcode · model without --model: GLM-5.3-Flash (Odea default); tool default: GLM-5.3\n" +
 		"  cursor-agent · model without --model: gpt-6 (tool default)"
 	if s.Text != want {
@@ -218,7 +218,7 @@ func TestMachinesModelWithoutModel(t *testing.T) {
 // the strongest according to the server's `descriptions_modeles`, grouping
 // the effort variants of a same base model.
 func TestMachinesModelCatalog(t *testing.T) {
-	const response = `{"postes": [{"machine": "sentinel", "connecteur": {"version": "1.4", "vivant": true},
+	const response = `{"postes": [{"machine": "host", "connecteur": {"version": "1.4", "vivant": true},
 	  "sessions": [], "installations": [
 	    {"outil": "gemini", "version": "2.0.19", "etat": "confirme",
 	     "capacites": {"agora/host.session.spawn": {"etat": "oui"}},
@@ -244,7 +244,7 @@ func TestMachinesModelCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = "sentinel · connector v1.4 alive · tools: gemini 2.0.19 · 0 session(s)\n" +
+	const want = "host · connector v1.4 alive · tools: gemini 2.0.19 · 0 session(s)\n" +
 		"  gemini · model without --model: gemini-4-neon-medium (Odea default); tool default: gemini-4-neon-medium\n" +
 		"    - gemini-4-hydrogen [≈ Haiku · € · 1 M] — Léger & rapide.\n" +
 		"    - gemini-4-neon-{medium,high} [★ Odea default · ≈ Sonnet · €€ · 1 M] — Polyvalent au milieu.\n" +
@@ -267,22 +267,22 @@ func TestLateMachines(t *testing.T) {
 		want     string
 	}{
 		{"cible absente",
-			`{"postes": [{"machine": "alien", "systeme": {"os": "windows", "version": "11", "arch": "amd64"},
+			`{"postes": [{"machine": "demo", "systeme": {"os": "windows", "version": "11", "arch": "amd64"},
 			   "connecteur": {"version": "0.1.92", "vivant": true}, "sessions": [], "installations": []}]}`,
 			`{"version": "0.1.96", "cibles": {"linux-amd64": {"sha256": "x"}}}`,
-			"alien (windows 11) · connector v0.1.92 alive · behind: no windows-amd64 binary in 0.1.96 · tools: none · 0 session(s)"},
+			"demo (windows 11) · connector v0.1.92 alive · behind: no windows-amd64 binary in 0.1.96 · tools: none · 0 session(s)"},
 		{"restreinte ailleurs",
-			`{"postes": [{"machine": "alien", "systeme": {"os": "windows", "version": "11", "arch": "amd64"},
+			`{"postes": [{"machine": "demo", "systeme": {"os": "windows", "version": "11", "arch": "amd64"},
 			   "connecteur": {"version": "0.1.92", "vivant": true}, "sessions": [], "installations": []}]}`,
-			`{"version": "0.1.96", "machines": ["sentinel"], "cibles": {"linux-amd64": {"sha256": "x"}}}`,
-			"alien (windows 11) · connector v0.1.92 alive · tools: none · 0 session(s)"},
+			`{"version": "0.1.96", "machines": ["host"], "cibles": {"linux-amd64": {"sha256": "x"}}}`,
+			"demo (windows 11) · connector v0.1.92 alive · tools: none · 0 session(s)"},
 		// uname's arch (x86_64) is brought back to amd64: a Linux served by
 		// linux-amd64 is not alerted (a false positive caught for real)
 		{"linux x86_64 servi, pas d'alerte",
-			`{"postes": [{"machine": "sentinel", "systeme": {"os": "linux", "version": "Ubuntu 24.04", "arch": "x86_64"},
+			`{"postes": [{"machine": "host", "systeme": {"os": "linux", "version": "Ubuntu 24.04", "arch": "x86_64"},
 			   "connecteur": {"version": "0.1.98", "vivant": true}, "sessions": [], "installations": []}]}`,
 			`{"version": "0.1.98", "cibles": {"linux-amd64": {"sha256": "x"}, "windows-amd64": {"sha256": "y"}}}`,
-			"sentinel (linux Ubuntu 24.04) · connector v0.1.98 alive · tools: none · 0 session(s)"},
+			"host (linux Ubuntu 24.04) · connector v0.1.98 alive · tools: none · 0 session(s)"},
 	}
 	for _, c := range cases {
 		p, err := pyjson.Load([]byte(c.machines))
@@ -314,7 +314,7 @@ func TestLateMachines(t *testing.T) {
 func TestLate(t *testing.T) {
 	served := pyjson.O("version", "0.1.96",
 		"cibles", pyjson.O("linux-amd64", pyjson.O("sha256", "x"), "windows-amd64", pyjson.O("sha256", "y")))
-	restricted := pyjson.O("version", "0.1.98", "machines", []any{"sentinel", "alien"},
+	restricted := pyjson.O("version", "0.1.98", "machines", []any{"host", "demo"},
 		"cibles", pyjson.O("linux-amd64", pyjson.O("sha256", "x")))
 	cases := []struct {
 		name    string
@@ -323,13 +323,13 @@ func TestLate(t *testing.T) {
 		machine string
 		want    string
 	}{
-		{"cible présente", served, "windows-amd64", "alien", ""},
+		{"cible présente", served, "windows-amd64", "demo", ""},
 		{"cible absente", served, "darwin-arm64", "nomade", "no darwin-arm64 binary in 0.1.96"},
 		{"restreinte ailleurs", restricted, "windows-amd64", "nomade", ""},
-		{"restreinte à lui sans sa cible", restricted, "windows-amd64", "alien",
+		{"restreinte à lui sans sa cible", restricted, "windows-amd64", "demo",
 			"no windows-amd64 binary in 0.1.98"},
-		{"rien de servi", nil, "windows-amd64", "alien", ""},
-		{"cible inconnue", served, "", "alien", ""},
+		{"rien de servi", nil, "windows-amd64", "demo", ""},
+		{"cible inconnue", served, "", "demo", ""},
 	}
 	for _, c := range cases {
 		var offered *pyjson.Object
@@ -380,7 +380,7 @@ func TestLaunchEmptyModelIsSent(t *testing.T) {
 		body, _ = x.(*pyjson.Object)
 		return pyjson.O("id", int64(9), "etat", "demandee"), nil
 	})}
-	base := []string{"lancer", "3", "--poste", "sentinel", "--outil", "zcode", "--depot", "ws", "--role", "r"}
+	base := []string{"lancer", "3", "--poste", "host", "--outil", "zcode", "--depot", "ws", "--role", "r"}
 	for _, cases := range []struct {
 		name   string
 		argv   []string

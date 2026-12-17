@@ -42,7 +42,7 @@ func TestDeclarationShellWithoutPID(t *testing.T) {
 }
 
 func TestReplyUnderPowerShell(t *testing.T) {
-	m := Message{Kind: "message", ID: "12", Thread: "230", Author: "clara@agora", Content: "Bonjour"}
+	m := Message{Kind: "message", ID: "12", Thread: "230", Author: "emma@agora", Content: "Bonjour"}
 	ps := FormatFor(m, false, true, "commande", true)
 	if !strings.HasSuffix(ps, "\nAnswer in the thread, without a pipe (PowerShell): the text in a UTF-8 file, then "+
 		"odea write 230 --text-file <path> — one line is enough, before any work; end your turn with \"Done.\"\nA question or a choice for them: odea question.") || strings.Contains(ps, "<<'EOF'") {
@@ -57,7 +57,7 @@ func TestReplyUnderPowerShell(t *testing.T) {
 // The footer of a human's message reminds of the question card; not that of
 // an agent's message, nor of a message without a footer.
 func TestQuestionReminderHumanFooter(t *testing.T) {
-	h := Message{Kind: "message", ID: "12", Thread: "230", Author: "clara@agora", Content: "Bonjour"}
+	h := Message{Kind: "message", ID: "12", Thread: "230", Author: "emma@agora", Content: "Bonjour"}
 	if !strings.HasSuffix(Format(h, false, true, "commande"), "\nA question or a choice for them: odea question.") {
 		t.Error("commande : rappel absent")
 	}
@@ -66,7 +66,7 @@ func TestQuestionReminderHumanFooter(t *testing.T) {
 		t.Error("api : rappel absent")
 	}
 	a := h
-	a.Author = "bob@sentinel"
+	a.Author = "bob@host"
 	if strings.Contains(Format(a, false, true, "commande"), "odea question") {
 		t.Error("message d'agent : rappel inattendu")
 	}
@@ -84,7 +84,7 @@ func TestGatewayGuestReminder(t *testing.T) {
 	if strings.Contains(f, "A question or a choice for them") || !strings.HasSuffix(f, GuestReminder) {
 		t.Errorf("invité : %q", f)
 	}
-	h := Message{Kind: "message", ID: "12", Thread: "230", Author: "clara@agora",
+	h := Message{Kind: "message", ID: "12", Thread: "230", Author: "emma@agora",
 		AuthorType: "humain", Content: "Bonjour"}
 	if !strings.HasSuffix(Format(h, false, true, "commande"), "\nA question or a choice for them: odea question.") {
 		t.Error("humain typé : rappel absent")

@@ -44,7 +44,7 @@ func TestParseEnglishAliases(t *testing.T) {
 		{[]string{"read", "42"}, "read"},
 		{[]string{"write", "42"}, "write"},
 		{[]string{"send", "42"}, "write"},
-		{[]string{"ask", "42", "--to", "clara@agora"}, "ask"},
+		{[]string{"ask", "42", "--to", "emma@agora"}, "ask"},
 		{[]string{"status", "12", "in_progress"}, "status"},
 		{[]string{"pulse"}, "pulse"},
 		{[]string{"me"}, "whoami"},

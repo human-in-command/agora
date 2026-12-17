@@ -22,7 +22,7 @@ function cas(nom, f) {
 
 const doc = (id, created_at, title = `doc ${id}`) => ({ id, title, created_at, author: { name: 'a' } });
 const pj = (id, created_at, type, nom = `p${id}`, taille = 100) => ({
-  id, nom, type, taille, created_at, message_id: id + 1000, author: { name: 'clara' } });
+  id, nom, type, taille, created_at, message_id: id + 1000, author: { name: 'emma' } });
 const trv = (id, modified_at, title = `travail ${id}`) => ({ id, title, created_at: '2026-10-01T10:00:00Z',
   modified_at, block_count: 4, owner: { name: 'agent' } });
 

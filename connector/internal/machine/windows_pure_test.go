@@ -133,15 +133,15 @@ func TestUTF16LE(t *testing.T) {
 }
 
 func TestUserPath(t *testing.T) {
-	profile := `C:\Users\clara`
-	bin := `C:\Users\clara\.odea\bin`
+	profile := `C:\Users\emma`
+	bin := `C:\Users\emma\.odea\bin`
 	// Added at the end, other entries and variables kept.
 	v, ch := AddToPath(`%USERPROFILE%\AppData\Local\Microsoft\WindowsApps;C:\outils;`, bin, profile)
 	if !ch || v != `%USERPROFILE%\AppData\Local\Microsoft\WindowsApps;C:\outils;`+bin {
 		t.Fatalf("ajout : %q", v)
 	}
 	// Idempotent, whatever the form already present.
-	for _, already := range []string{bin, strings.ToUpper(bin) + `\`, `%userprofile%\.odea\bin`, `"C:/Users/clara/.odea/bin"`} {
+	for _, already := range []string{bin, strings.ToUpper(bin) + `\`, `%userprofile%\.odea\bin`, `"C:/Users/emma/.odea/bin"`} {
 		if v2, ch := AddToPath(`C:\outils;`+already, bin, profile); ch || v2 != `C:\outils;`+already {
 			t.Errorf("%s déjà présent : réécrit en %q", already, v2)
 		}
@@ -156,7 +156,7 @@ func TestUserPath(t *testing.T) {
 		t.Errorf("retrait : %q", v)
 	}
 	// Proof by the negative: a neighbouring folder is never taken for ours.
-	for _, neighbor := range []string{`C:\Users\clara\.odea\bin2`, `C:\Users\clara\.odea`, `D:\Users\clara\.odea\bin`} {
+	for _, neighbor := range []string{`C:\Users\emma\.odea\bin2`, `C:\Users\emma\.odea`, `D:\Users\emma\.odea\bin`} {
 		if EntryPresent(neighbor, bin, profile) {
 			t.Errorf("%s pris pour %s", neighbor, bin)
 		}
@@ -167,8 +167,8 @@ func TestUserPath(t *testing.T) {
 }
 
 func TestDeferredErasureLine(t *testing.T) {
-	l := DeferredErasureLine(`C:\Windows\System32\cmd.exe`, `C:\Users\Clara M\.odea\bin`)
-	if l != `"C:\Windows\System32\cmd.exe" /d /c ping -n 4 127.0.0.1 >nul & rmdir /s /q "C:\Users\Clara M\.odea\bin"` {
+	l := DeferredErasureLine(`C:\Windows\System32\cmd.exe`, `C:\Users\Emma M\.odea\bin`)
+	if l != `"C:\Windows\System32\cmd.exe" /d /c ping -n 4 127.0.0.1 >nul & rmdir /s /q "C:\Users\Emma M\.odea\bin"` {
 		t.Fatalf("ligne : %s", l)
 	}
 }

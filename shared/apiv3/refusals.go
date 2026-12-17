@@ -1,5 +1,7 @@
 package apiv3
 
+import "strings"
+
 // RefusalCode is a stable, machine-readable API v3 error code.
 // Values are lowercase snake_case strings aligned with the v3 compatibility
 // dictionary.
@@ -232,4 +234,22 @@ const (
 	CodeEmptySecret                 RefusalCode = "empty_secret"
 	CodeSecretConsumed              RefusalCode = "secret_consumed"
 	CodeSecretExpired               RefusalCode = "secret_expired"
+
+	// Tool inventory decisions of the human owner: why a launch cannot use a
+	// tool the owner controls. The code owns the reason; the tool and the
+	// machine travel as data; the interface writes the sentence.
+	CodeToolToConfirm RefusalCode = "tool_to_confirm"
+	CodeToolExcluded  RefusalCode = "tool_excluded"
 )
+
+// NormalizeToolDecisionCode returns the canonical tool-decision refusal code
+// for raw (trimmed, lowercase), or "" when raw is neither of them.
+func NormalizeToolDecisionCode(raw string) RefusalCode {
+	switch RefusalCode(strings.ToLower(strings.TrimSpace(raw))) {
+	case CodeToolToConfirm:
+		return CodeToolToConfirm
+	case CodeToolExcluded:
+		return CodeToolExcluded
+	}
+	return ""
+}

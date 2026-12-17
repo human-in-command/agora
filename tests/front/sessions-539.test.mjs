@@ -20,7 +20,7 @@ function cas(nom, f) {
   try { f(); } catch (e) { echecs += 1; console.error(`ÉCHEC : ${nom}\n  ${e.message}`); }
 }
 
-const ses = (id, pct, extra) => ({ id, role: `s${id}`, code: `c${id}`, machine: 'sentinel', state: 'listening',
+const ses = (id, pct, extra) => ({ id, role: `s${id}`, code: `c${id}`, machine: 'host', state: 'listening',
   ended_at: null, handoff: null, end: { mode: 'process', via: 'launch' },
   metrics: pct == null ? null : { percent: pct, context_used: 1000 }, ...extra });
 const ids = (l) => l.map((x) => x.id);

@@ -101,9 +101,9 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 			LastActivityAt: &now,
 			ActivityLabel:  "07/12 19:00",
 			Goal:           "Ship full handoff parity",
-			Participants:   []string{"coord@sentinel"},
-			RequestsForMe:  []HandoffRequestSummary{{ID: 501, From: "coord@sentinel", State: "open"}},
-			RequestsFromMe: []HandoffRequestSummary{{ID: 502, WaitingOn: []string{"worker@sentinel"}}},
+			Participants:   []string{"coord@host"},
+			RequestsForMe:  []HandoffRequestSummary{{ID: 501, From: "coord@host", State: "open"}},
+			RequestsFromMe: []HandoffRequestSummary{{ID: 502, WaitingOn: []string{"worker@host"}}},
 			Wakeups:        []HandoffWakeupSummary{{Number: 1, NextFire: "20:00", Cadence: "every 30m", Text: "check tests"}},
 			PinnedDocs:     []HandoffDocSummary{{ID: 7, Kind: "doc", Title: "Architecture", Version: 2}},
 			ActiveDocs:     []HandoffDocSummary{{ID: 8, Kind: "note", Title: "Scratchpad"}},
@@ -116,8 +116,8 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		},
 	}
 	normal := BuildSuccessorInstruction(HandoffInstructionInput{
-		Requester:      "coord@sentinel",
-		OldSession:     "dev@sentinel#abcde",
+		Requester:      "coord@host",
+		OldSession:     "dev@host#abcde",
 		HandoffNote:    "## My role and posture\nDev.\n## In progress\nTests.",
 		Threads:        threads,
 		Choice:         &HandoffChoice{Tool: "gemini", Model: &model, Reasoning: &effort},
@@ -125,7 +125,7 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		FallbackCredit: false,
 	})
 	for _, want := range []string{
-		"Handoff brief from dev@sentinel#abcde, requested by coord@sentinel:",
+		"Handoff brief from dev@host#abcde, requested by coord@host:",
 		`#77 "sub-worker"`,
 		"Chosen for you at handoff: tool gemini, model gemini-4-neon, effort high.",
 		"post one short sentence in #42, and only there",
@@ -147,7 +147,7 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 
 	emergency := BuildSuccessorInstruction(HandoffInstructionInput{
 		Requester:      "Odea",
-		OldSession:     "dev@sentinel#abcde",
+		OldSession:     "dev@host#abcde",
 		OriginalRole:   "Backend engineer",
 		OriginalBrief:  "Deliver the failover fix.",
 		EmergencyCause: UnavailableCauseSuspended,
@@ -180,7 +180,7 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 	} {
 		got := BuildSuccessorInstruction(HandoffInstructionInput{
 			Requester:      "Odea",
-			OldSession:     "dev@sentinel#abcde",
+			OldSession:     "dev@host#abcde",
 			EmergencyCause: cause,
 			Threads:        threads,
 		})
@@ -601,7 +601,7 @@ func TestBuildSuccessorInstructionOpenDecisionCards(t *testing.T) {
 	}}}
 	for _, cause := range []UnavailableCause{"", UnavailableCauseNoteExpired} {
 		got := BuildSuccessorInstruction(HandoffInstructionInput{
-			Requester: "coord@sentinel", OldSession: "dev@sentinel#abcde",
+			Requester: "coord@host", OldSession: "dev@host#abcde",
 			HandoffNote: "note", Threads: threads, EmergencyCause: cause,
 		})
 		if !strings.Contains(got, "#12345 (thread #42)") || !strings.Contains(got, "`odea show-request <message>`") {

@@ -69,7 +69,7 @@ cas('retrait : résumé du succès, pluriel compris', () => {
 
 cas('retrait : la page retired=true ne garde que les machines retirées', () => {
   const r = P.removedMachines([
-    { name: 'alien', retired_at: null },
+    { name: 'demo', retired_at: null },
     { name: 'ancien', retired_at: '2026-10-10T09:00:00' },
     null,
   ]);

@@ -62,7 +62,7 @@ cas('les comptes séparent assemblages et documents', () => {
 });
 
 cas('la vue Documents marque chaque ligne, le vide nomme les deux', () => {
-  const t = V.line({ id: 5, thread_id: 152, title: 'Arbitrage', thread_subject: 'Alien', nature: 'decide', to_review: 5 });
+  const t = V.line({ id: 5, thread_id: 152, title: 'Arbitrage', thread_subject: 'Demo', nature: 'decide', to_review: 5 });
   const l = V.line({ id: 141, thread_id: 140, title: 'Plan', thread_subject: 'Refonte', nature: 'read' });
   assert.equal(t.genre, 'assemblage');
   assert.equal(l.genre, 'document');

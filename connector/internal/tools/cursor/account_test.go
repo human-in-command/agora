@@ -8,13 +8,13 @@ import (
 // Outputs measured on a Windows machine (cursor-agent 2026.10.01).
 const (
 	teamStatus = `{"status":"authenticated","isAuthenticated":true,"hasAccessToken":true,"hasRefreshToken":true,` +
-		`"userInfo":{"email":"clara@exemple.fr","firstName":"Clara","lastName":"M","userId":42,"teamId":7,` +
+		`"userInfo":{"email":"emma@exemple.fr","firstName":"Emma","lastName":"M","userId":42,"teamId":7,` +
 		`"teamName":"Acme Group","createdAt":"2025-01-02T03:04:05Z"}}`
 	personalStatus = `{"status":"authenticated","isAuthenticated":true,"hasAccessToken":true,"hasRefreshToken":true,` +
-		`"userInfo":{"email":"clara@exemple.fr","firstName":"Clara","lastName":"M","userId":42,"createdAt":"2025-01-02T03:04:05Z"}}`
+		`"userInfo":{"email":"emma@exemple.fr","firstName":"Emma","lastName":"M","userId":42,"createdAt":"2025-01-02T03:04:05Z"}}`
 	aboutEnterprise = `{"cliVersion":"2026.10.01-abc","latestVersion":"2026.10.01-abc","subscriptionTier":"Enterprise",` +
-		`"model":"auto","osPlatform":"win32","userEmail":"clara@exemple.fr"}`
-	aboutPro              = `{"cliVersion":"2026.10.01-abc","subscriptionTier":"Pro","userEmail":"clara@exemple.fr"}`
+		`"model":"auto","osPlatform":"win32","userEmail":"emma@exemple.fr"}`
+	aboutPro              = `{"cliVersion":"2026.10.01-abc","subscriptionTier":"Pro","userEmail":"emma@exemple.fr"}`
 	notLoggedInStatus     = "Error: Authentication required. Please run 'agent login' first, or set CURSOR_API_KEY"
 	notLoggedInStatusJSON = `{"status":"unauthenticated","isAuthenticated":false}`
 )

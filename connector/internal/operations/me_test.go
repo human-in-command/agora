@@ -75,7 +75,7 @@ func TestMeLaunched(t *testing.T) {
 	g := NewOnes(v3fake.Call(t, func(meth, path string, body any) (any, error) {
 		return object(t, `{"mesures": null, "lancees": [
 		  {"action_id": 5106, "session_id": 2762, "code": "juteh", "role": "Dev lot 2",
-		   "fil": {"id": 1838, "sujet": "Dev"}, "depuis_s": 3900, "declaree": true,
+		   "fil": {"id": 42, "sujet": "Dev"}, "depuis_s": 3900, "declaree": true,
 		   "activite_s": 745},
 		  {"action_id": 5110, "session_id": null, "code": null, "role": "Dev X", "fil": null,
 		   "depuis_s": 30, "declaree": false, "activite_s": null}]}`), nil
@@ -88,7 +88,7 @@ func TestMeLaunched(t *testing.T) {
 	want := "session #61 \"ralab\" (claude-code) — recognized by ancestry (process claude-code 1000)\n" +
 		"context: no measurement (the tool does not give it)\n" +
 		"sessions spawned, still alive (2) — to terminate when their lot is delivered: odea terminate --action <n>\n" +
-		"  #5106 \"Dev lot 2\" (#juteh) · thread 1838 · spawned 1 h 05 ago · active 12 min ago\n" +
+		"  #5106 \"Dev lot 2\" (#juteh) · thread 42 · spawned 1 h 05 ago · active 12 min ago\n" +
 		"  #5110 \"Dev X\" · spawned just now · not declared yet"
 	if s.Text != want {
 		t.Errorf("texte :\n%s\nveut :\n%s", s.Text, want)

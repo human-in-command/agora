@@ -63,13 +63,13 @@ test('un passage modifié se repère par son contexte encore là, sinon rien', (
   assert.equal(T.locate(texte, { quote: 'x', before: '', after: '' }), null);
 });
 
-const clara = { handle: 'clara@agora', name: 'clara', agent_type: 'human' };
-const agent = { handle: 'sc@sentinel', name: 'sc', agent_type: 'claude-code', session_code: 'kibat', session_role: 'Lot 634' };
-const R = (id, block, anchor, author = clara, etat = 'intact') => ({ id, block, body: `r${id}`, author, created_at: '2026-10-10T12:00:00Z',
+const emma = { handle: 'emma@agora', name: 'emma', agent_type: 'human' };
+const agent = { handle: 'sc@host', name: 'sc', agent_type: 'claude-code', session_code: 'kibat', session_role: 'Lot 634' };
+const R = (id, block, anchor, author = emma, etat = 'intact') => ({ id, block, body: `r${id}`, author, created_at: '2026-10-10T12:00:00Z',
   anchor, anchor_version: anchor ? 2 : null, anchor_state: anchor ? etat : null });
 
 test('une remarque de la liste garde son ancre, son état et sa version (rien de plus sans ancre)', () => {
-  const v = T.remarkList({ id: 5, block_id: 7, body: 't', by: clara, at: 'x', anchor: { quote: 'c', before: '', after: '' }, anchor_version: 3, anchor_state: 'modified' });
+  const v = T.remarkList({ id: 5, block_id: 7, body: 't', by: emma, at: 'x', anchor: { quote: 'c', before: '', after: '' }, anchor_version: 3, anchor_state: 'modified' });
   assert.deepEqual([v.block, v.anchor.quote, v.anchor_version, v.anchor_state], [7, 'c', 3, 'modified']);
   const w = T.remarkList({ id: 6, block: null, body: 't', anchor: null, anchor_state: null });
   assert.equal('anchor' in w || 'anchor_state' in w || 'anchor_version' in w, false);
@@ -79,7 +79,7 @@ test('les remarques d’un même passage forment une carte ; globales et remarqu
   const fils = T.remarkThreads([
     R(1, null, null), R(2, 9, { quote: 'La base  d’Odea', before: 'x', after: 'y' }),
     R(3, 9, null), R(4, 9, { quote: 'La base d’Odea' }, agent), R(5, 8, { quote: 'La base d’Odea' }),
-    R(6, null, null), R(7, 9, { quote: 'autre' }, clara, 'modified'),
+    R(6, null, null), R(7, 9, { quote: 'autre' }, emma, 'modified'),
   ]);
   assert.deepEqual(fils.map((f) => [f.genre, f.remarques.map((r) => r.id)]),
     [['global', [1]], ['passage', [2, 4]], ['bloc', [3]], ['passage', [5]], ['global', [6]], ['passage', [7]]]);
@@ -92,7 +92,7 @@ test('les remarques d’un même passage forment une carte ; globales et remarqu
 });
 
 test('un passage est modifié seulement si toutes ses remarques le disent', () => {
-  const [f] = T.remarkThreads([R(1, 9, { quote: 'c' }, clara, 'modified'), R(2, 9, { quote: 'c' }, agent, 'found')]);
+  const [f] = T.remarkThreads([R(1, 9, { quote: 'c' }, emma, 'modified'), R(2, 9, { quote: 'c' }, agent, 'found')]);
   assert.equal(f.etat, 'found');
   assert.equal(f.version, 2);
 });
@@ -137,11 +137,11 @@ test('le nombre de remarques sous chaque titre du texte', () => {
 
 test('ce que l’agent relit : la ligne de odea travail lire, la citation, le texte', () => {
   const maintenant = new Date('2026-10-10T15:00:00Z');
-  const r = R(12, 9, { quote: 'La base d’Odea' }, clara);
-  assert.deepEqual(T.agentView(r, maintenant), ['── remarque #12 · clara@agora · 14:00', 'sur « La base d’Odea »', 'r12']);
+  const r = R(12, 9, { quote: 'La base d’Odea' }, emma);
+  assert.deepEqual(T.agentView(r, maintenant), ['── remarque #12 · emma@agora · 14:00', 'sur « La base d’Odea »', 'r12']);
   const m = { ...R(13, 9, { quote: 'vieux' }, agent, 'modified'), created_at: '2026-10-09T08:05:00Z' };
-  assert.deepEqual(T.agentView(m, maintenant), ['── remarque #13 · sc@sentinel « Lot 634 » · 09/10 10:05', 'sur « vieux » · passage modifié', 'r13']);
-  assert.deepEqual(T.agentView(R(14, null, null), maintenant), ['── remarque #14 · clara@agora · 14:00', 'r14']);
+  assert.deepEqual(T.agentView(m, maintenant), ['── remarque #13 · sc@host « Lot 634 » · 09/10 10:05', 'sur « vieux » · passage modifié', 'r13']);
+  assert.deepEqual(T.agentView(R(14, null, null), maintenant), ['── remarque #14 · emma@agora · 14:00', 'r14']);
 });
 
 test('l’en-tête d’une carte de passage modifié dit depuis quelle version', () => {
@@ -152,23 +152,23 @@ test('l’en-tête d’une carte de passage modifié dit depuis quelle version',
 });
 
 test('« Résolue » : la liste garde resolue_le et resolue_par quand le serveur les donne (v67), rien sinon', () => {
-  const v = T.remarkList({ id: 5, block: 7, body: 't', resolved_at: '2026-10-10T14:00:00Z', resolved_by: 'clara' });
-  assert.deepEqual([v.resolved_at, v.resolved_by], ['2026-10-10T14:00:00Z', 'clara']);
+  const v = T.remarkList({ id: 5, block: 7, body: 't', resolved_at: '2026-10-10T14:00:00Z', resolved_by: 'emma' });
+  assert.deepEqual([v.resolved_at, v.resolved_by], ['2026-10-10T14:00:00Z', 'emma']);
   const o = T.remarkList({ id: 6, block: 7, body: 't', resolved_at: null, resolved_by: null });
   assert.deepEqual(['resolved_at' in o, o.resolved_at, o.resolved_by], [true, null, null]);
   assert.equal('resolved_at' in T.remarkList({ id: 7, block: 7, body: 't' }), false);
 });
 
 test('« Résolue » : une carte l’est quand toutes ses remarques le sont ; sans le champ, elle ne se résout pas', () => {
-  const a = { ...R(1, 9, { quote: 'x' }, clara), resolved_at: '2026-10-10T10:00:00Z', resolved_by: 'clara' };
+  const a = { ...R(1, 9, { quote: 'x' }, emma), resolved_at: '2026-10-10T10:00:00Z', resolved_by: 'emma' };
   const b = { ...R(2, 9, { quote: 'x' }, agent), resolved_at: null, resolved_by: null };
   const [f] = T.remarkThreads([a, b]);
   assert.deepEqual([f.resoluble, f.resolue], [true, false]);
   assert.deepEqual(T.toResolve(f.remarques, 'resolve'), [2], 'une à une, sans celles déjà résolues');
   assert.deepEqual(T.toResolve(f.remarques, 'reopen'), [1]);
-  const b2 = { ...b, resolved_at: '2026-10-10T12:00:00Z', resolved_by: 'sc@sentinel' };
+  const b2 = { ...b, resolved_at: '2026-10-10T12:00:00Z', resolved_by: 'sc@host' };
   const [g] = T.remarkThreads([a, b2]);
-  assert.deepEqual([g.resolue, g.resolue_par, g.resolue_le], [true, 'sc@sentinel', '2026-10-10T12:00:00Z'], 'par qui : la plus récente');
+  assert.deepEqual([g.resolue, g.resolue_par, g.resolue_le], [true, 'sc@host', '2026-10-10T12:00:00Z'], 'par qui : la plus récente');
   const [s] = T.remarkThreads([R(3, null, null)]);
   assert.deepEqual([s.resoluble, s.resolue], [false, false], 'un serveur sans v67 : pas de « Résoudre »');
   assert.deepEqual(T.toResolve(s.remarques, 'resolve'), []);
@@ -177,8 +177,8 @@ test('« Résolue » : une carte l’est quand toutes ses remarques le sont ; sa
 test('« Résolue » : le chemin du geste, la ligne repliée, ce que l’agent relit', () => {
   assert.equal(T.resolutionPath(98, 41, 'resolve'), '/api/v3/ui/threads/98/remarks/41/resolve');
   assert.equal(T.resolutionPath(98, 41, 'reopen'), '/api/v3/ui/threads/98/remarks/41/reopen');
-  assert.equal(T.resolvedLabel('clara', 'il y a 2 min'), 'Résolue par clara · il y a 2 min');
+  assert.equal(T.resolvedLabel('emma', 'il y a 2 min'), 'Résolue par emma · il y a 2 min');
   assert.equal(T.resolvedLabel(null, ''), 'Résolue');
-  const r = { ...R(12, 9, { quote: 'La base d’Odea' }, clara), resolved_at: '2026-10-10T14:00:00Z' };
-  assert.equal(T.agentView(r, new Date('2026-10-10T15:00:00Z'))[0], '── remarque #12 · clara@agora · 14:00 (résolue)');
+  const r = { ...R(12, 9, { quote: 'La base d’Odea' }, emma), resolved_at: '2026-10-10T14:00:00Z' };
+  assert.equal(T.agentView(r, new Date('2026-10-10T15:00:00Z'))[0], '── remarque #12 · emma@agora · 14:00 (résolue)');
 });

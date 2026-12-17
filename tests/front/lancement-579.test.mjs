@@ -13,10 +13,10 @@ const P = await import(fileURLToPath(new URL(
   '../../web/js/machines-pure.js', import.meta.url)));
 
 const refs = [
-  { machine: 'sentinel', tool: 'claude-code', deprecated: false, niveau: 6 },
-  { machine: 'sentinel', tool: 'cursor-agent', deprecated: false, niveau: 6 },
-  { machine: 'sentinel', tool: 'zcode', deprecated: false, niveau: 4 },
-  { machine: 'sentinel', tool: 'cursor-ide', deprecated: true, niveau: 0 },
+  { machine: 'host', tool: 'claude-code', deprecated: false, niveau: 6 },
+  { machine: 'host', tool: 'cursor-agent', deprecated: false, niveau: 6 },
+  { machine: 'host', tool: 'zcode', deprecated: false, niveau: 4 },
+  { machine: 'host', tool: 'cursor-ide', deprecated: true, niveau: 0 },
 ];
 
 test('l’ordre du serveur est gardé, même si un déprécié est rencontré d’abord', () => {

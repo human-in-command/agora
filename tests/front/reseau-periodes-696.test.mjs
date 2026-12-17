@@ -135,7 +135,7 @@ function fenetre7j() {
       fil(5, 2, [['v1', 2]]),              // small, but a live session speaks there
       fil(6, 1, [['t4', 1]], { recent: 1 }),  // small, but recent
     ],
-    humans: [{ handle: 'clara@x', messages: 9, threads: [{ thread_id: 1, messages: 5 }, { thread_id: 4, messages: 4 }] }],
+    humans: [{ handle: 'emma@x', messages: 9, threads: [{ thread_id: 1, messages: 5 }, { thread_id: 4, messages: 4 }] }],
   };
 }
 

@@ -29,7 +29,7 @@ cas('le compte suit l’outil, un modèle GLM l’emporte', () => {
 });
 
 cas('la machine : après le dernier @ du handle', () => {
-  assert.equal(R.machineOf('agora-claude@sentinel'), 'sentinel');
+  assert.equal(R.machineOf('agora-claude@host'), 'host');
   assert.equal(R.machineOf('x@y@nomade'), 'nomade');
   assert.equal(R.machineOf('without-machine'), '');
   assert.equal(R.machineOf('fin@'), '');
