@@ -4374,7 +4374,7 @@ export const DICT = {
     'act.thread_bg_job_agents': 'Job de fond : {agents}',
     'act.see_who': 'voir qui',
     'act.waiting': 'attend',
-    'act.idle': 'en veille',
+    'act.idle': 'au repos',
     'act.now_title': 'Activité maintenant',
     'act.now_sub': 'tokens produits sur la dernière heure',
     'act.none': 'Aucune session ne travaille.',

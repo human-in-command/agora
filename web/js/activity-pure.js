@@ -2,14 +2,14 @@
 /*
  * Odea v2 — the user's interface, activity-pure.js:
  * the logic of session activity: what the top bar says ("3 au travail · 1 attend"), the
- * thread (ring on the icon, "travaille" / "en veille" in Participants) and the "Au travail"
+ * thread (ring on the icon, "travaille" / "au repos" in Participants) and the "Au travail"
  * column of Sessions.
  *
  * Data: GET /v2 activity (v3): `{now, machines: [{machine, sessions: [{id, code, role, agent,
  * tool, repo, activity, tokens, last_hour}]}]}`. Activity comes from the connector:
  * `working`, `waiting`, `idle` or `unknown`; when too old, the server serves it as
  * `unknown` with `stale`. Nothing is assumed: an unknown or stale activity is not shown.
- * "en veille" is only a label for `idle`.
+ * "au repos" is only a label for `idle`.
  *
  * Tokens of the hour: the OUTPUT (cache reads would dwarf everything); the other counters on
  * hover.
