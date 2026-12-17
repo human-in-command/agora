@@ -1,15 +1,16 @@
 // @ts-check
 /*
- * Odea v2 — network-g5-layout-pure.js: the G5 layout itself: `layoutG5`, the orchestration that places the islands, the columns, the threads and the guests from the window. It reads every other G5 module; nothing reads it back: layer 5.
+ * Odea v2 — network-g5-layout-pure.js: the G5 layout itself: `layoutG5`, the orchestration that places the islands, the columns, the threads and the guests from the normalized window. It reads every other G5 module; nothing reads it back: layer 5.
  *
  * Pure logic: neither DOM nor network.
  */
 
 import { circularMeanAngle, resolveCompassSlots } from './network-g5-angles-pure.js';
 import { GLIDE, applyGlide, makeRoomForBite, membership, placesOf, planGlide, shrinkIsland, tightenRing } from './network-g5-glide-pure.js';
-import { arrange, arrangeIsland, arrangeSessionsOrganic, insertOrganicIsland, ownThreads, packCrown, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
-import { G5, NO_REPOSITORY, cmp, columnHead, extentOf, floorHeights, footprint, islandHeight, islandOrder, threadFloor } from './network-g5-measures-pure.js';
-import { layoutB2Perimeter, lentByTeam, lentPlaces, lentPlan, lentTeamOf, normKey } from './network-g5-perimeter-pure.js';
+import { arrange, arrangeIsland, arrangeSessionsOrganic, insertOrganicIsland, packCrown, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
+import { G5, cmp, columnHead, extentOf, floorHeights, islandHeight, islandOrder, threadFloor } from './network-g5-measures-pure.js';
+import { layoutB2Perimeter, lentByTeam, lentPlaces, lentPlan, normKey } from './network-g5-perimeter-pure.js';
+import { g5Model } from './network-g5-window-pure.js';
 
 /**
  * The G5 layout.
@@ -26,68 +27,14 @@ import { layoutB2Perimeter, lentByTeam, lentPlaces, lentPlan, lentTeamOf, normKe
  *  scene closes up), and an emptied island is listed with `n: 0` and its `fade`.
  */
 export function layoutG5(entry, settings = G5) {
-  /** @type {typeof G5 & {memoire?: *, now?: number|null, tighten?: boolean, glideMs?: number|null}} */
-  const r = { ...G5, ...settings };
-  const b2Active = Boolean(entry && entry.sharing);
-  const mem = r.memoire && r.memoire.iles && r.memoire.sessions ? r.memoire : null;
-  const allSessions = (entry.sessions || []).map((s) => ({
-    id: s.id, code: s.code || null, relais: s.relais || null,
-    repo: s.repo || NO_REPOSITORY, travaille: !!s.travaille, pct: s.pct, r: footprint(s.pct),
-    isMine: s.isMine !== false, ownerName: s.ownerName || null,
-    lentTeam: lentTeamOf(s, entry.sharing, b2Active),
-  }));
-  // my agents lent to one team sit in that team's quarter, not on a repository island
-  const sessions = b2Active ? allSessions.filter((s) => s.isMine && s.lentTeam == null) : allSessions;
-  const extSessions = b2Active ? allSessions.filter((s) => !s.isMine) : [];
-  const lentSessions = b2Active ? allSessions.filter((s) => s.isMine && s.lentTeam != null) : [];
-  const byId = new Map(allSessions.map((n) => [n.id, n]));
-  const ownById = new Map(sessions.map((n) => [n.id, n]));
-  const threads = (entry.fils || []).map((f) => {
-    const allPs = [...new Set(f.membres || [])].map((id) => byId.get(id)).filter(Boolean);
-    const ownPs = b2Active ? allPs.filter((p) => ownById.has(p.id)) : allPs;
-    // only someone else's sessions share a thread: mine lent to a team are on no island, yet
-    // they remain mine
-    const extPs = b2Active ? allPs.filter((p) => !p.isMine) : [];
-    return {
-      id: f.id, msgs: f.msgs || 0, humain: !!f.humain,
-      shared: Boolean(f.shared || extPs.length > 0),
-      teamId: f.teamId ?? null,
-      ps: ownPs,   // on my islands: they arrange them
-      mine: b2Active ? allPs.filter((p) => p.isMine) : allPs,   // the lent ones too: they place the thread
-      extPs,
-    };
-  });
-
-  // the affinity between repositories
-  const sharing = new Map();
-  for (const f of threads) {
-    const rs = [...new Set(f.ps.map((p) => p.repo))];
-    for (const a of rs) for (const b of rs) if (a !== b) sharing.set(a + '|' + b, (sharing.get(a + '|' + b) || 0) + 1);
-  }
-
-  // the islands
-  const byRepository = new Map();
-  for (const n of sessions) {
-    if (!byRepository.has(n.repo)) byRepository.set(n.repo, []);
-    byRepository.get(n.repo).push(n);
-  }
-  // repositories whose agents are lent to ONE team: their island straddles the circle
-  const lentShares = new Map(), lentTeams = new Map();
-  for (const ls of lentSessions) {
-    if (!lentTeams.has(ls.repo)) lentTeams.set(ls.repo, []);
-    lentTeams.get(ls.repo).push(ls.lentTeam);
-  }
-  for (const [repo, list] of lentTeams) {
-    const n = (byRepository.get(repo) || []).length;
-    if (n && new Set(list).size === 1) lentShares.set(repo, Math.min(0.5, Math.max(0.25, list.length / (n + list.length))));
-  }
+  const m = g5Model(entry, settings);
+  const { r, b2Active, mem, sessions, extSessions, lentSessions, threads, sharing, byRepository,
+    lentTeams, lentShares, ownOnes, now } = m;
   // the circle around my islands; one that straddles it, or that fades away, does not push it
   const circleOf = (islands) => {
     const there = islands.filter((island) => !island.ghost), home = there.filter((island) => !lentShares.has(island.repo));
     return Math.max(60, extentOf(home.length ? home : there)) + r.margeCercle;
   };
-  const ownOnes = ownThreads(b2Active ? threads.filter((f) => !f.shared) : threads);
-  const now = Number.isFinite(r.now) ? r.now : null;
   let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
   if (mem && mem.iles.size > 0) {
     // organic mode: existing islands and sessions stay anchored
