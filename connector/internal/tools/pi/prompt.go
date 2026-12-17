@@ -25,6 +25,13 @@ func (a *Agent) shortSheet(sid int64) string {
 	return strings.TrimSpace(t)
 }
 
+// entry: one queued message, in the pi prompt batching's terms.
+type entry struct {
+	id     string
+	thread string
+	text   string
+}
+
 func toSpine(in []entry) []turnspine.Entry {
 	out := make([]turnspine.Entry, len(in))
 	for i, e := range in {

@@ -48,13 +48,7 @@ func (a *Agent) SpineLaunchFile() func(argv []string, folder string, env []strin
 }
 
 // SpineConvs: call with the lock held.
-func (a *Agent) SpineConvs() []*conversation {
-	list := make([]*conversation, 0, len(a.convs))
-	for _, c := range a.convs {
-		list = append(list, c)
-	}
-	return list
-}
+func (a *Agent) SpineConvs() []*conversation { return turnspine.Convs(a.convs) }
 
 // ConvFor: call with the lock held.
 func (a *Agent) ConvFor(key string) *conversation { return a.convs[key] }

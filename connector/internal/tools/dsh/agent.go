@@ -6,13 +6,17 @@ package dsh
 // the session's Odea identity (ODEA_SESSION_ID, ODEA_SESSION_CODE) so `odea`
 // commands work from the very first turn (proven inside the workspace-write
 // sandbox: reads and the network pass, only writes are fenced).
+//
+// The shared agent base (tools/turnspine/base.go) holds what dsh and the
+// other turn-based adapters have in common — persisted state, spawn prelude,
+// declare/launch, the turn folds, termination, the delivery skeleton; this
+// file keeps the dsh names as thin wrappers over it (the tests construct the
+// Agent and the conversation directly).
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +25,7 @@ import (
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/state"
+	"agora/connector/internal/tools/turnspine"
 	"agora/shared/toolcompat"
 )
 
@@ -178,17 +183,7 @@ func (a *Agent) ApprovalJudge() func(string) bool {
 }
 
 func (a *Agent) approved(repo string) error {
-	a.mu.Lock()
-	judge, checked := a.trust, a.checked
-	a.mu.Unlock()
-	if judge == nil || !judge(repo) {
-		return contract.NewRefusal("project not approved for dsh: %s is not under any confirmed root on this "+
-			"machine; check its root (odea install --review, or the Machines view)", repo)
-	}
-	if checked == nil || !checked(repo) {
-		return contract.NewRefusal("%s — %s (dsh)", contract.RefusalRepositoryNotApproved, repo)
-	}
-	return nil
+	return turnspine.Approved(Tool, a.BaseTrust(), a.BaseChecked(), repo)
 }
 
 // AddFields: contract.DeclarationFields — a turn's process lives only for the
@@ -198,27 +193,20 @@ func (a *Agent) AddFields(contract.Signal) contract.ToolFields { return contract
 // WireDeclaration: contract.DeclaredByConnector.
 func (a *Agent) WireDeclaration(f func(sig contract.Signal) (contract.Declared, error)) {
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.declare = f
-	a.mu.Unlock()
 }
 
 // WireWelcomeSheet: contract.WelcomeSheetByConnector.
 func (a *Agent) WireWelcomeSheet(read func(sid int64, short bool) (string, error)) {
 	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.sheet = read
-	a.mu.Unlock()
 }
 
+// binary: the dsh binary — the configured one, else the first candidate.
 func (a *Agent) binary(conf string) string {
-	if conf == "" {
-		if v := a.conf.Get("binaire"); pyjson.Truthy(v) {
-			conf = pyjson.Str(v)
-		}
-	}
-	if conf != "" {
-		return firstFile([]string{machine.Expand(conf)})
-	}
-	return firstFile(a.candidates())
+	return turnspine.Binary(a.conf, conf, a.candidates)
 }
 
 // DetectInstallation: contract.Tool. The version probe runs under the
@@ -238,24 +226,7 @@ func (a *Agent) DetectInstallation() (*contract.Installation, error) {
 
 // LocalSession: contract.Tool.
 func (a *Agent) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *contract.No) {
-	key := strings.TrimSpace(ref.SessionKey)
-	if !KeyRe.MatchString(key) {
-		return nil, &contract.No{Reason: "dsh session without readable key"}
-	}
-	a.mu.Lock()
-	c := a.convs[key]
-	a.mu.Unlock()
-	if c == nil {
-		return nil, &contract.No{Reason: "dsh conversation unknown to this connector (only spawned ones are tracked)"}
-	}
-	if c.Terminated {
-		return nil, &contract.No{Reason: "dsh conversation ended by Odea"}
-	}
-	s := &contract.LocalSession{Tool: Tool, Key: key, Folder: c.Folder}
-	if ref.SessionID != nil {
-		s.SessionID, s.WithSessionID = *ref.SessionID, true
-	}
-	return s, nil
+	return turnspine.LocalSession(a, Tool, ref)
 }
 
 func (a *Agent) Version(*contract.LocalSession) string {
@@ -318,101 +289,20 @@ func (a *Agent) journal(format string, x ...any) {
 	}
 }
 
-// -- persisted state -----------------------------------------------------------------------
+// -- persisted state (the shared base) ------------------------------------------------------
 
-func (a *Agent) load() {
-	b, err := os.ReadFile(a.fileState)
-	if err != nil {
-		return
-	}
-	var l []*conversation
-	if state.Unmarshal(b, &l) != nil {
-		return
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for _, c := range l {
-		if c != nil && KeyRe.MatchString(c.Key) {
-			a.convs[c.Key] = c
-			if c.Job != "" {
-				a.byJob[c.Job] = c
-			}
-		}
-	}
-}
+func (a *Agent) load()                  { turnspine.Load(a) }
+func (a *Agent) persist()               { turnspine.Persist(a) }
+func (a *Agent) retain(c *conversation) { turnspine.Retain(a, c) }
 
-func (a *Agent) persist() {
-	a.mu.Lock()
-	l := make([]*conversation, 0, len(a.convs))
-	for _, c := range a.convs {
-		l = append(l, c)
-	}
-	b, err := json.MarshalIndent(l, "", "  ")
-	a.mu.Unlock()
-	if err != nil {
-		return
-	}
-	if err := os.MkdirAll(filepath.Dir(a.fileState), 0o700); err == nil {
-		if err := machine.WriteAtomic(a.fileState, b, 0o600); err != nil {
-			a.journal("state not written (%v)", err)
-		}
-	}
-}
-
-func (a *Agent) retain(c *conversation) {
-	a.mu.Lock()
-	a.convs[c.Key] = c
-	if c.Job != "" {
-		a.byJob[c.Job] = c
-	}
-	a.mu.Unlock()
-	a.persist()
-}
-
-// -- spawn ---------------------------------------------------------------------------------
-
-func (a *Agent) samePath(x, y string) bool {
-	x, y = filepath.Clean(x), filepath.Clean(y)
-	if a.goos == "windows" {
-		return strings.EqualFold(x, y)
-	}
-	return x == y
-}
+// -- spawn prelude (the shared base) ---------------------------------------------------------
 
 func (a *Agent) chosenRepo(folder string) (mainTree, work string, err error) {
-	if folder != "" {
-		mainTree, work = a.gitRoot(folder), a.workRoot(folder)
-	}
-	if mainTree == "" || work == "" {
-		return "", "", contract.NewRefusal("never run dsh outside a git project: %s is not in any project", folder)
-	}
-	for _, r := range []string{mainTree, work} {
-		if a.samePath(r, a.home) || filepath.Dir(filepath.Clean(r)) == filepath.Clean(r) {
-			return "", "", contract.NewRefusal("never run dsh on %s: the home directory or a root, "+
-				"even if versioned, would include the entire profile", r)
-		}
-	}
-	return mainTree, work, nil
+	return turnspine.ChosenRepo(a.goos, a.home, Tool, folder, a.gitRoot, a.workRoot)
 }
 
-func (a *Agent) confEnv() map[string]string {
-	out := map[string]string{}
-	eo := pyjson.Obj(a.conf.Get("env"))
-	for _, k := range eo.Keys() {
-		out[k] = pyjson.Str(eo.Get(k))
-	}
-	return out
-}
-
-func (a *Agent) confArgs() []string {
-	var out []string
-	for _, x := range pyjson.List(a.conf.Get("args")) {
-		if s, ok := x.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
+func (a *Agent) confEnv() map[string]string { return turnspine.ConfEnv(a.conf) }
+func (a *Agent) confArgs() []string         { return turnspine.ConfArgs(a.conf) }
 
 // turnEnv: the turn's environment — the connector's, minus the other
 // sessions'/tools' markers, plus dsh's own state (DSH_HOME, telemetry off),
@@ -424,5 +314,7 @@ func (a *Agent) turnEnv(extra map[string]string, role string, sup ...[2]string) 
 	}
 	ex["DSH_HOME"] = a.homeDir
 	ex["DSH_TELEMETRY_MODE"] = "DISABLED"
-	return machine.LaunchEnv(os.Environ(), discardedEnv, ex, role, sup...)
+	return turnspine.TurnEnv(discardedEnv, ex, role, sup...)
 }
+
+// Launch: contract.Launches.
