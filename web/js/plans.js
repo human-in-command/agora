@@ -40,8 +40,7 @@ import { currentAppLanguage, tp } from './i18n-pure.js';
 import { ribbonOverflowState, stableSnapshot } from './account-quota-pure.js';
 import { MONTH_WINDOWS, UI_ENTRY_KEYS, chevronSvg, compactDue, entryKey,
          tagLabel } from './plans-shared.js';
-import { renderCard, renderChip, renderGroupHead, renderLocal, renderSuspended,
-         renderUnmeasured } from './plans-tiles.js';
+import { renderCard, renderGroupHead } from './plans-tiles.js';
 import { positionPopover, renderDetailPopover } from './plans-popover.js';
 
 const POLL_MS = 60000;
@@ -226,12 +225,6 @@ function scopeForecasts(groups, cs, nowMs) {
   return out;
 }
 
-/**
- * Whether an entry of the ribbon has a detail sheet to open: a measured one, suspended or
- * not. Not what nothing measures, nor a suspended provider without a window.
- */
-const hasSheet = (item) => !item.unmeasured && !item.bare;
-
 /** Keeps the strip wrap's overflow marks (fade edges, scroll buttons) in step with its real scroll position. */
 function syncRibbonOverflow(wrap, track, btnL, btnR) {
   const s = ribbonOverflowState(track);
@@ -272,11 +265,6 @@ function renderRibbon(el, ordered, nowMs) {
   }
   const showTierTags = primaryTiers.size > 1;
   let currentTier = null;
-  const closeAll = () => {
-    openProvider = null;
-    levelsOpen = false;
-    if (lastDraw) lastDraw();
-  };
   const toggleGroup = (tier) => (ev) => {
     ev.stopPropagation();
     if (foldedGroups.has(tier)) foldedGroups.delete(tier);
@@ -327,11 +315,10 @@ function renderRibbon(el, ordered, nowMs) {
       levelsOpen = false;
       if (openProvider) readPopoverDetails(); if (lastDraw) lastDraw();
     };
-    const node = item.suspended ? renderSuspended(item, expanded, onToggle, folded)
-      : item.local ? renderLocal(item, folded, closeAll)
-        : item.unmeasured ? renderUnmeasured(item, folded, closeAll)
-          : folded ? renderChip(item, expanded, onToggle) : renderCard(item, expanded, onToggle);
-    if (expanded && hasSheet(item)) {
+    // Every kind of entry — metered, unmetered, local, suspended — is the same card and
+    // opens the same popover (#911).
+    const node = renderCard(item, expanded, onToggle, folded);
+    if (expanded) {
       activeAnchor = node;
       activeItem = item;
     }
@@ -509,7 +496,7 @@ function drawRibbon() {
   const ordered = orderProvidersByImportance(models);
   // A provider left without a sheet (nothing measures it anymore, or it is struck through
   // without a window) closes the open one: there would be nothing to show.
-  if (openProvider && !ordered.some((m) => entryKey(m) === openProvider && hasSheet(m))) openProvider = null;
+  if (openProvider && !ordered.some((m) => entryKey(m) === openProvider)) openProvider = null;
 
   lastDraw = () => renderRibbon(el, ordered, Date.now());
   lastDraw();

@@ -134,26 +134,23 @@ test('windowLengthRank orders 5h < day < week < cycle/month', () => {
   assert.equal(windowLengthRank('cycle'), windowLengthRank('month'));
 });
 
-test('plans.js and plans-ribbon.css wire dual-track ribbon, compact chip alert, and Primary/Secondary popover', () => {
+test('plans.js and plans-ribbon.css wire the unified ribbon card (#911) and the Primary/Secondary popover', () => {
   const plans = ['plans.js', 'plans-tiles.js', 'plans-popover.js']
     .map((f) => readFileSync(new URL(`../../web/js/${f}`, import.meta.url), 'utf8')).join('\n');
   const css = readFileSync(new URL('../../web/css/plans-ribbon.css', import.meta.url), 'utf8');
 
   assert.match(plans, /\bpartitionProviderQuotas\b/);
-  assert.match(plans, /\bisShortWindowTension\b/);
   assert.match(plans, /pl-sec-pill/);
   assert.match(plans, /pl-gauge-long/);
-  assert.match(plans, /pl-gauge-short/);
-  assert.match(plans, /pl-short-alert/);
-  assert.match(plans, /pl-chip-short/);
   assert.match(plans, /pl-pop-secondary/);
   assert.match(plans, /pl-role-badge is-primary/);
   assert.match(plans, /pl-role-badge is-secondary/);
-  assert.match(plans, /pl-badge is-\$\{item\.longState\}/);
+  // The one card reads the pure content model; every window, the short rail included,
+  // stays in the popover.
+  assert.match(plans, /ribbonCardModel\(item\)/);
+  assert.match(plans, /pl-badge is-\$\{model\.tone\}/);
 
-  assert.match(css, /\.pl-gauge-bar\.pl-gauge-short\s*\{[^}]*height:\s*3\.5px/);
   assert.match(css, /\.pl-sec-pill\s*\{/);
-  assert.match(css, /\.pl-chip-short\s*\{/);
   assert.match(css, /\.pl-pop-secondary\s*\{[^}]*border-top:\s*1px dashed var\(--ligne-forte\)/);
   const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(cssNoComments, /#[0-9a-f]{3,8}\b/i);

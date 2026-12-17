@@ -243,6 +243,7 @@ test('plans.js wires ribbonDisplayName, billingTier group tags, live local entry
   assert.match(plans, /const billingTier = providerBillingTier\(cs\);/);
   assert.match(plans, /ribbonTierLabel\(tier\)/);
   assert.match(plans, /bareLocalEntry\(cs, displayName\(cs\[0\]\), manualOnlyIds\)/);
-  assert.match(plans, /: item\.local \? renderLocal\(item,/);
+  // #911: one card for every kind, every kind a button opening the same popover.
+  assert.match(plans, /const node = renderCard\(item, expanded, onToggle, folded\);/);
   assert.match(plans, /item\.causeDetail \|\| item\.cause/);
 });

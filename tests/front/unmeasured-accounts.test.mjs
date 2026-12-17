@@ -180,33 +180,25 @@ test('orderProvidersByImportance: unmeasured accounts sit in their Free/Paid tie
   assert.deepEqual(entries.map((x) => x.provider), ['anthropic', 'xai', 'opencode', 'openai', 'custom', 'openrouter', 'zai'], 'the input stays untouched');
 });
 
-test('the ribbon draws the unmeasured account as a compact link to Subscriptions without repeating "not measured" inline', () => {
+test('the ribbon draws the unmeasured account with the one card of #911, opening the same popover', () => {
   const plans = readFileSync(STATIC + 'js/plans.js', 'utf8');
   const plansTiles = readFileSync(STATIC + 'js/plans-tiles.js', 'utf8');
+  const popover = readFileSync(STATIC + 'js/plans-popover.js', 'utf8');
   // a provider without a window: struck through when suspended, else the sober entry
   assert.match(plans, /import \{[^}]*\bbareUnmeasuredEntry\b[^}]*\} from '\.\/plan-metering\.js'/);
   assert.match(plans, /bareSuspendedEntry\(cs, displayName\(cs\[0\]\)\)/);
   assert.match(plans, /bareUnmeasuredEntry\(cs, displayName\(cs\[0\]\), manualOnlyIds\)/);
-  assert.match(plans, /: item\.unmeasured \? renderUnmeasured\(item,/);
-  const start = plansTiles.indexOf('export function renderUnmeasured(');
-  const nextFn = plansTiles.indexOf('\nexport function ', start + 1);
-  const fn = plansTiles.slice(start, nextFn === -1 ? undefined : nextFn);
-  assert.ok(start > 0 && fn.length < 3200, 'renderUnmeasured found and bounded');
-  // folded or unfolded alike; a link, since there is no detail to open
-  assert.match(fn, /class: `\$\{folded \? 'pl-chip' : 'pl-card'\} is-unmeasured`/);
-  assert.match(fn, /href: '\/subscriptions'/);
-  assert.match(fn, /title: tp\('forfaits\.unmeasured_tip'\)/);
-  assert.match(fn, /h\('span', \{ class: folded \? 'pl-chip-name' : 'pl-name', text: item\.name \}\)/);
-  // full explanation stays in tooltip and screen-reader label, never repeated visibly on every chip
-  assert.match(fn, /h\('span', \{ class: 'pl-sr', text: ` — \$\{tp\('forfaits\.unmeasured_tag'\)\}` \}\)/);
-  assert.doesNotMatch(fn, /pl-chip-extra|pl-unmeasured/);
-  // live ON/OFF status dot (`is-open` active, `is-warn` during `retry_at` cooldown, `is-stale` manual-only)
-  assert.match(fn, /class: `pl-dot is-\$\{dotState\}`/);
-  // nothing invented: no gauge, percentage, reset, nor a sheet to open
-  assert.doesNotMatch(fn, /pl-gauge|pl-pct|pl-chip-pct|pl-reset|fmtPct|aria-haspopup|onToggle|cardTitle/);
+  // one card for every kind, every kind a button opening the same popover
+  assert.match(plans, /const node = renderCard\(item, expanded, onToggle, folded\);/);
+  // the card never navigates away: the Subscriptions link lives in the popover
+  assert.doesNotMatch(plansTiles, /href: '\/subscriptions'/);
+  assert.match(popover, /href: '\/subscriptions'/);
+  // nothing invented: the gauge draws only with a real meter, the old variants are gone
+  assert.match(plansTiles, /model\.metered/);
+  assert.doesNotMatch(plansTiles, /renderUnmeasured|renderUnconnected|renderLocal|renderSuspended/);
 });
 
-test('the ribbon places unmeasured accounts inside their tier/group marks and opens no sheet on them', () => {
+test('the ribbon places unmeasured accounts inside their tier/group marks, every kind opening the popover', () => {
   const plans = readFileSync(STATIC + 'js/plans.js', 'utf8');
   const ribbon = plans.slice(plans.indexOf('function renderRibbon('));
   // Unmeasured manual-only accounts sort into the manual group after non-manual ones.
@@ -220,22 +212,21 @@ test('the ribbon places unmeasured accounts inside their tier/group marks and op
   assert.match(ribbon, /const hasNonManual = ordered\.some\(\(i\) => inGroup\(i\) && !i\.manualOnly\);/);
   assert.match(ribbon, /if \(inGroup\(item\) && !item\.manualOnly && item\.backup && hasPrimary && !separatedBackup\)/);
   assert.match(ribbon, /if \(inGroup\(item\) && item\.manualOnly && hasNonManual && !separatedManual\)/);
-  // An entry without a sheet — unmeasured, or suspended without a window — closes the open
-  // sheet of its provider and never opens one: there would be nothing to show.
-  assert.match(plans, /const hasSheet = \(item\) => !item\.unmeasured && !item\.bare;/);
-  assert.match(plans, /if \(openProvider && !ordered\.some\(\(m\) => entryKey\(m\) === openProvider && hasSheet\(m\)\)\) openProvider = null;/);
-  assert.match(ribbon, /if \(expanded && hasSheet\(item\)\) \{\s*activeAnchor = node;\s*activeItem = item;/);
+  // #911: every kind of entry opens the same popover — no sheet restriction remains.
+  assert.match(ribbon, /if \(expanded\) \{\s*activeAnchor = node;\s*activeItem = item;/);
+  assert.doesNotMatch(plans, /hasSheet/);
 });
 
-test('the unmeasured styles only speak in tokens, and never lower the opacity of a text', () => {
+test('the card state and volume styles only speak in tokens, and never lower the opacity of a text', () => {
   const noHardcodedColor = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/i;
-  const ribbon = readFileSync(STATIC + 'css/plans-ribbon.css', 'utf8');
-  const block = ribbon.slice(ribbon.indexOf('.pl-card.is-unmeasured,'), ribbon.indexOf('/* Visually hidden text'));
-  assert.ok(block.length > 100 && block.length < 2000, 'the unmeasured block of the ribbon');
-  assert.match(block, /\.pl-card\.is-unmeasured,\s*\.pl-chip\.is-unmeasured\s*\{/);
-  assert.match(block, /\.pl-unmeasured\s*\{/);
-  assert.doesNotMatch(block, noHardcodedColor);
-  assert.doesNotMatch(block, /opacity/);
+  // Comments may cite issue numbers (`#911`); the rules themselves may not carry a color.
+  const ribbon = readFileSync(STATIC + 'css/plans-ribbon.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  // #911: the one card reads its state and volume lines through the token classes.
+  assert.match(ribbon, /\.pl-state\s*\{/);
+  assert.match(ribbon, /\.pl-volume\s*\{/);
+  assert.doesNotMatch(ribbon, noHardcodedColor);
+  // The old unmeasured variants are gone, CSS included.
+  assert.doesNotMatch(ribbon, /pl-unmeasured|is-unconnected|pl-unm-val|pl-bare\b/);
   const card = readFileSync(STATIC + 'css/account-cards.css', 'utf8');
   const from = card.indexOf('.cp-unmeasured {');
   assert.ok(from > 0, 'the neutral line of the Subscriptions card');
@@ -250,7 +241,7 @@ test('the unmeasured styles only speak in tokens, and never lower the opacity of
 
 test('the new keys read in FR and EN, each in its own language', () => {
   for (const k of ['machines.quota_unmeasured', 'machines.quota_unmeasured_tip',
-    'forfaits.unmeasured_tag', 'forfaits.unmeasured_tip']) {
+    'forfaits.unmeasured_tip']) {
     assert.ok(DICT.fr[k], `missing FR key: ${k}`);
     assert.ok(DICT.en[k], `missing EN key: ${k}`);
     assert.notEqual(DICT.fr[k], DICT.en[k], `FR and EN alike: ${k}`);
@@ -258,6 +249,5 @@ test('the new keys read in FR and EN, each in its own language', () => {
   }
   assert.equal(translate('fr', 'machines.quota_unmeasured'), 'Quota non mesuré');
   assert.equal(translate('en', 'machines.quota_unmeasured'), 'Quota not measured');
-  assert.equal(translate('fr', 'forfaits.unmeasured_tag'), 'non mesuré');
-  assert.equal(translate('en', 'forfaits.unmeasured_tag'), 'not measured');
+
 });
