@@ -139,6 +139,41 @@ function g5AnchoredLayout(m, circleOf) {
   return { O, glide, glided, tightens };
 }
 
+/**
+ * Cold mode: no memory yet (or an empty one). The islands are arranged from scratch — the
+ * working sessions first — packed in a crown around the human, each one turning its threads
+ * towards the human and the islands drawn on their side.
+ */
+function g5ColdLayout(m) {
+  const { r, byRepository, sharing, threads, lentShares } = m;
+  const humains = m.entry.humains || [];
+  const islands = [];
+  for (const [repo, ms] of byRepository) {
+    // the order that breaks arrangement ties: working, then largest context, then id
+    ms.sort((a, b) => (b.travaille - a.travaille) || (b.r - a.r) || cmp(a.id, b.id));
+    const island = { repo, m: ms, x: 0, z: 0, R: r.rayonMin, travail: ms.filter((n) => n.travaille).length };
+    arrange(island, r);
+    islands.push(island);
+  }
+  const O = islandOrder(islands, sharing);
+  // the crown around the human; it does not depend on which session takes which place:
+  // once islands are placed, each arranges itself, its threads towards the human and other
+  // islands drawn on their side
+  packCrown(O, r, lentShares);
+  const islandOf = new Map(O.map((island) => [island.repo, island]));
+  const xHumain = 0;   // the humans, side by side around x = 0
+  for (const island of O) {
+    const fs = threads.filter((f) => f.ps.some((p) => p.repo === island.repo));
+    arrangeIsland(island, fs, (f) => {
+      const a = f.ps.filter((p) => p.repo !== island.repo).map((p) => seenRank(island, islandOf.get(p.repo).x));
+      if (f.humain) a.push(seenRank(island, xHumain));
+      return a;
+    });
+  }
+  refineIslands(O, threads, humains.filter((x) => !x.invite && !x.teammate), r);   // without the guests
+  return O;
+}
+
 export function layoutG5(entry, settings = G5) {
   const m = g5Model(entry, settings);
   const { r, b2Active, mem, sessions, extSessions, lentSessions, threads, sharing, byRepository,
@@ -148,30 +183,7 @@ export function layoutG5(entry, settings = G5) {
   if (mem && mem.iles.size > 0) {
     ({ O, glide, glided, tightens } = g5AnchoredLayout(m, circleOf));
   } else {
-    const islands = [];
-    for (const [repo, m] of byRepository) {
-      // the order that breaks arrangement ties: working, then largest context, then id
-      m.sort((a, b) => (b.travaille - a.travaille) || (b.r - a.r) || cmp(a.id, b.id));
-      const island = { repo, m, x: 0, z: 0, R: r.rayonMin, travail: m.filter((n) => n.travaille).length };
-      arrange(island, r);
-      islands.push(island);
-    }
-    O = islandOrder(islands, sharing);
-    // the crown around the human; it does not depend on which session takes which place:
-    // once islands are placed, each arranges itself, its threads towards the human and other
-    // islands drawn on their side
-    packCrown(O, r, lentShares);
-    const islandOf = new Map(O.map((island) => [island.repo, island]));
-    const xHumain = 0;   // the humans, side by side around x = 0
-    for (const island of O) {
-      const fs = threads.filter((f) => f.ps.some((p) => p.repo === island.repo));
-      arrangeIsland(island, fs, (f) => {
-        const a = f.ps.filter((p) => p.repo !== island.repo).map((p) => seenRank(island, islandOf.get(p.repo).x));
-        if (f.humain) a.push(seenRank(island, xHumain));
-        return a;
-      });
-    }
-    refineIslands(O, threads, (entry.humains || []).filter((x) => !x.invite && !x.teammate), r);   // without the guests
+    O = g5ColdLayout(m);
   }
   const posS = new Map();
   for (const island of O) for (const n of island.m) {
