@@ -106,6 +106,7 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		evData         []byte
 		posted         = map[int64]int64{}
 		retryAct       *domain.Action
+		retryTermAct   *domain.Action
 	)
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		clear(posted)
@@ -152,7 +153,38 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 					return txErr
 				}
 				if retry != nil && known {
-					if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, "retried_on_another_subscription", now); txErr != nil {
+					// The connector is told to end the failed session (it would
+					// otherwise keep a conversation that can wake up); the
+					// server-side close takes the only reason CloseSession knows,
+					// the real one is in the terminate action.
+					termParams, _ := json.Marshal(buildTerminateActionParams(terminatePayloadInput{
+						MachineID:  sess.MachineID,
+						SessionID:  sess.ID,
+						Tool:       sess.Adapter,
+						SessionKey: sess.SessionKey,
+						Code:       sess.Code,
+						PID:        sess.PID,
+						CWD:        sess.CWD,
+						Reason:     "retried on another subscription (launch chain)",
+						SpawnAct:   &act,
+					}))
+					termAct, txErr := s.repo.CreateAction(txCtx, domain.Action{
+						Type:            domain.ActionTypeSessionTerminate,
+						TargetSessionID: &sess.ID,
+						RequesterKind:   "operator",
+						RequesterHandle: "Odea",
+						OriginThreadID:  act.OriginThreadID,
+						ParentActionID:  &act.ID,
+						Depth:           act.Depth + 1,
+						State:           domain.ActionStateRequested,
+						Parameters:      termParams,
+						RequestedAt:     now,
+					})
+					if txErr != nil {
+						return txErr
+					}
+					retryTermAct = &termAct
+					if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, "detached", now); txErr != nil {
 						return txErr
 					}
 					if txErr = s.repo.RemoveSessionFromOpenThreads(txCtx, sess.ID); txErr != nil {
@@ -212,6 +244,12 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		s.publishMachineWake(ctx, actor.MachineID, "action.requested", map[string]any{
 			"action_id": retryAct.ID,
 			"type":      retryAct.Type,
+		})
+	}
+	if retryTermAct != nil {
+		s.publishMachineWake(ctx, actor.MachineID, "action.requested", map[string]any{
+			"action_id": retryTermAct.ID,
+			"type":      retryTermAct.Type,
 		})
 	}
 	// A failed turn sets the free account aside as a failed launch does: the

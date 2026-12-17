@@ -29,6 +29,12 @@ type turnFailureRepo struct {
 	written    bool
 	blockage   []turnBlockage
 	cleared    []int64
+	projIndex  *domain.ProjectIndex
+}
+
+// LoadMarkedProjects serves the fixture's project index, when it has one.
+func (r *turnFailureRepo) LoadMarkedProjects(_ context.Context, _ int64) (*domain.ProjectIndex, error) {
+	return r.projIndex, nil
 }
 
 type turnBlockage struct {

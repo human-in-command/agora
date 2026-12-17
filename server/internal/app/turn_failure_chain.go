@@ -12,10 +12,10 @@ import (
 
 // spawnChainRetry creates the next launch of a retry chain (#1007): the first
 // turn of an Odea-chosen launch failed with a retryable kind, so the same work —
-// thread, role, brief, level, project — is launched again on the next candidate of
-// the normal choice, without the subscriptions already tried. It runs inside the
-// caller's transaction; it returns nil when there is no candidate left (the
-// failure is then said as usual) or nothing to retry.
+// thread, role, brief, level, project — is planned again through the normal launch
+// path (planLaunch), with the subscriptions already tried excluded. It runs inside
+// the caller's transaction and returns nil when no candidate passes the guards (the
+// failure is then said as usual).
 func (s *OrchestrationService) spawnChainRetry(
 	txCtx context.Context,
 	actor domain.Actor,
@@ -32,84 +32,79 @@ func (s *OrchestrationService) spawnChainRetry(
 	model, _ := params["model"].(string)
 	tried = domain.AppendTried(tried, int64(accountNum), model, kind == apiv3.TurnFailureModelGone)
 
-	// The machine of the failed launch, from its own parameters.
-	machineID := chainMachineID(failedAct, params)
-	if machineID <= 0 {
-		return nil, nil
+	str := func(key string) string {
+		v, _ := params[key].(string)
+		return strings.TrimSpace(v)
 	}
-	snap, err := s.loadLaunchMachineSnapshot(txCtx, actor.UserID, machineID)
-	if err != nil {
-		return nil, err
+	num := func(key string) int64 {
+		v, _ := params[key].(float64)
+		return int64(v)
 	}
-
-	// Same project, same usable tools on the machine.
-	project := domain.ProjectMarks{}
-	usable := domain.WithoutSuspendedInstallations(snap.available, snap.ownerAccounts)
-	usable = domain.InstallationsForProject(usable, snap.ownerAccounts, project)
-
-	rank := domain.StandardRank
-	if r, ok := params["rank"].(float64); ok && int(r) > 0 {
-		rank = int(r)
-	}
-	board, err := s.loadArbitrationBoard(txCtx, actor.UserID, usable, false)
-	if err != nil {
-		return nil, err
-	}
-	board.arb = board.arb.ForProject(project, board.toolAccounts)
-	// The subscriptions already tried in this chain are out; the arbiter's tier
-	// order (local, then free, then paid) picks among the rest.
-	accByProv := make(map[string]int64, len(board.toolAccounts))
-	for _, acc := range board.toolAccounts {
-		prov := strings.ToLower(strings.TrimSpace(acc.Provider))
-		if _, seen := accByProv[prov]; !seen {
-			accByProv[prov] = acc.ID
+	origin := failedAct.OriginThreadID
+	if origin == nil || *origin <= 0 {
+		if o := num("origin_thread_id"); o > 0 {
+			origin = &o
 		}
 	}
-	kept := board.models[:0:0]
-	for _, m := range board.models {
-		if domain.TriedExcludes(tried, accByProv[strings.ToLower(strings.TrimSpace(m.Account))], m.ID) {
-			continue
-		}
-		kept = append(kept, m)
+	// The request again, with nothing imposed: a level only, so the whole
+	// selection pipeline (machine, project marks, choice, guards) runs as it did
+	// for the original launch.
+	in := LaunchSessionInput{
+		ThreadID:       num("thread_id"),
+		OriginThreadID: deref(origin),
+		Machine:        str("machine"),
+		Level:          str("level"),
+		Role:           str("role"),
+		Brief:          str("brief"),
+		Repo:           str("repo"),
+		CWD:            str("cwd"),
+		Confirm:        true,
 	}
-	board.models = kept
-	selected, reason := board.pick(rank)
-	if selected == nil {
-		return nil, nil // every candidate was tried: the failure is said as usual
+	prepared := launchPrepared{
+		originThreadID: in.OriginThreadID,
+		machineName:    in.Machine,
+		sel:            launchSelection{},
 	}
-	s.recordArbitration(txCtx, actor.UserID, rank, selected, reason, false, "spawn_retry")
-
-	var targetInst *domain.Installation
-	for i := range usable {
-		if usable[i].Tool == selected.Model.Tool {
-			targetInst = &usable[i]
-			break
-		}
+	reqActor := domain.Actor{UserID: actor.UserID, Kind: domain.ActorOperator}
+	if failedAct.RequesterKind == "agent" {
+		reqActor.Kind = domain.ActorSession
+		reqActor.SessionID = deref(failedAct.RequesterSessionID)
+		reqActor.AgentID = deref(failedAct.RequesterAgentID)
 	}
-	if targetInst == nil {
-		return nil, nil
+	// A retry's refusal is not posted: the failure line is already said.
+	rc := launchRefusalContext{role: in.Role, machineName: in.Machine}
+	plan, err := s.planLaunch(txCtx, reqActor, in, prepared, rc, tried)
+	if err != nil || plan == nil {
+		return nil, nil // no candidate left: the failure is said as usual
 	}
-	targetAccountID := accByProv[strings.ToLower(strings.TrimSpace(selected.Model.Account))]
 
 	// The next action carries the same work, its own choice fact ("odea", so the
-	// chain continues after a second failure) and the accumulated tried list.
-	next := make(map[string]any, len(params)+4)
+	// chain continues after a second failure) and the accumulated tried list. The
+	// effort is the new model's, not the failed attempt's.
+	next := make(map[string]any, len(params)+5)
 	for k, v := range params {
 		next[k] = v
 	}
-	next["tool"] = selected.Model.Tool
-	next["model"] = selected.Model.ID
+	next["tool"] = plan.sel.tool
+	next["model"] = plan.sel.model
+	next["machine_id"] = plan.mach.ID
+	next["machine"] = plan.mach.Name
 	next["choice"] = domain.ChoiceOdea
 	next["tried"] = tried
-	populateActionAccountParams(next, &targetAccountID, selected.Model.Account, board.toolAccounts)
+	if plan.sel.effort != "" {
+		next["reasoning"] = plan.sel.effort
+	} else {
+		delete(next, "reasoning")
+	}
+	populateActionAccountParams(next, plan.sel.targetAccountID, plan.sel.provider, plan.snap.ownerAccounts)
 	nextJSON, err := json.Marshal(next)
 	if err != nil {
 		return nil, err
 	}
 	created, err := s.repo.CreateAction(txCtx, domain.Action{
 		Type:                 domain.ActionTypeSessionSpawn,
-		TargetInstallationID: &targetInst.ID,
-		TargetToolAccountID:  &targetAccountID,
+		TargetInstallationID: plan.sel.targetInstID,
+		TargetToolAccountID:  plan.sel.targetAccountID,
 		RequesterKind:        failedAct.RequesterKind,
 		RequesterAgentID:     failedAct.RequesterAgentID,
 		RequesterSessionID:   failedAct.RequesterSessionID,
@@ -127,11 +122,9 @@ func (s *OrchestrationService) spawnChainRetry(
 	return &created, nil
 }
 
-// chainMachineID resolves the machine id of a failed launch action from its
-// parameters (the target installation's machine is the same one).
-func chainMachineID(act domain.Action, params map[string]any) int64 {
-	if mid, ok := params["machine_id"].(float64); ok && int64(mid) > 0 {
-		return int64(mid)
+func deref(p *int64) int64 {
+	if p == nil {
+		return 0
 	}
-	return 0
+	return *p
 }

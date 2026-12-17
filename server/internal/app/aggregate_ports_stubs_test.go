@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"agora/server/internal/domain"
@@ -286,6 +287,23 @@ func (r *lot1aOrchRepo) ListInstallationAccountsByInstallationIDs(context.Contex
 
 func (r *lot1aOrchRepo) ListOpenSessionsForArbitration(context.Context, int64) ([]domain.ArbitrationSession, error) {
 	return nil, nil
+}
+
+func (r *lot1aOrchRepo) UpsertToolAccount(_ context.Context, acc domain.ToolAccount) (domain.ToolAccount, error) {
+	return acc, nil
+}
+
+func (r *lot1aOrchRepo) GetToolAccountByOwnerAndProvider(_ context.Context, _ int64, provider string) (domain.ToolAccount, error) {
+	for _, a := range r.toolAccounts {
+		if strings.EqualFold(strings.TrimSpace(a.Provider), strings.TrimSpace(provider)) {
+			return a, nil
+		}
+	}
+	return domain.ToolAccount{}, domain.ErrNotFound
+}
+
+func (r *lot1aOrchRepo) GetMachineOwnership(_ context.Context, machineID int64) (int64, bool, error) {
+	return 1, false, nil
 }
 
 func (r *lot1aOrchRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {

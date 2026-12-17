@@ -68,41 +68,11 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		role:           strings.TrimSpace(in.Role),
 		machineName:    prepared.machineName,
 	}
-	sel := prepared.sel
-	rank, mach, machineName, err := s.launchResolveLevelAndMachine(ctx, actor, in, prepared, rc)
+	plan, err := s.planLaunch(ctx, actor, in, prepared, rc, nil)
 	if err != nil {
 		return LaunchSessionResult{}, err
 	}
-	rc.machineName = machineName
-	snap, err := s.loadLaunchMachineSnapshot(ctx, actor.UserID, mach.ID)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	projRes, err := s.launchMatchExplicitToolAndProject(ctx, actor, in, rc, mach, snap, sel, prepared)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	sel = projRes.sel
-	rank, sel, err = s.launchArbitrateUnsetToolModel(ctx, in, rc, mach.Name, actor.UserID, projRes.project, snap, projRes.usable, rank, sel)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	sel, err = s.launchPickTargetInstallation(ctx, rc, actor.UserID, mach.Name, projRes.project, snap, projRes.usable, sel)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	if err := s.launchValidateChosenTool(ctx, rc, mach.Name, projRes.project, snap, sel); err != nil {
-		return LaunchSessionResult{}, err
-	}
-	sel, err = s.launchPickModelForChosenTool(ctx, rc, actor.UserID, projRes.project, snap, projRes.usable, rank, sel)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	finalized, err := s.launchFinalizeSelection(ctx, actor, in, rc, mach, snap, rank, sel, projRes.project, projRes.resolvedRepo, projRes.resolvedCWD)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	sel = finalized.sel
+	rank, mach, snap, sel, finalized := plan.rank, plan.mach, plan.snap, plan.finalized.sel, plan.finalized
 	creation, err := s.launchCreateTargetThread(ctx, actor, in, actor.UserID, in.ThreadID)
 	if err != nil {
 		return LaunchSessionResult{}, err
@@ -154,6 +124,77 @@ type launchPrepared struct {
 	rawTool        string
 	normalizedTool string
 	sel            launchSelection
+}
+
+// launchPlan is a launch's final selection, before any write: the machine, the
+// resolved tool/model/account and the project marks, all guards passed.
+type launchPlan struct {
+	rank        int
+	mach        domain.Machine
+	machineName string
+	snap        launchMachineSnapshot
+	sel         launchSelection
+	finalized   launchFinalized
+}
+
+// planLaunch runs the launch's selection pipeline — machine, project marks,
+// arbitration, quadruplet, all the guards — from the request to the final
+// selection, without writing anything. exclude lists the (account, model)
+// attempts already tried by a retry chain (#1007); an empty model excludes the
+// whole account, a model_gone entry only that model. Read outside a transaction,
+// written inside, as the launch does.
+func (s *OrchestrationService) planLaunch(ctx context.Context, actor domain.Actor, in LaunchSessionInput, prepared launchPrepared, rc launchRefusalContext, exclude []domain.TriedAttempt) (*launchPlan, error) {
+	sel := prepared.sel
+	rank, mach, machineName, err := s.launchResolveLevelAndMachine(ctx, actor, in, prepared, rc)
+	if err != nil {
+		return nil, err
+	}
+	rc.machineName = machineName
+	snap, err := s.loadLaunchMachineSnapshot(ctx, actor.UserID, mach.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(exclude) > 0 {
+		// The tried subscriptions are out of the snapshot itself, so the board,
+		// the project filtering and the quadruplet all see the same reduced world.
+		snap.ownerAccounts = domain.FilterAccountsForTried(snap.ownerAccounts, exclude)
+		snap.installations = domain.FilterInstallationsForTried(snap.installations, exclude)
+		snap.declared = domain.FilterInstallationsForTried(snap.declared, exclude)
+		snap.available = domain.FilterInstallationsForTried(snap.available, exclude)
+		snap.unsuspended = domain.FilterInstallationsForTried(snap.unsuspended, exclude)
+	}
+	projRes, err := s.launchMatchExplicitToolAndProject(ctx, actor, in, rc, mach, snap, sel, prepared)
+	if err != nil {
+		return nil, err
+	}
+	sel = projRes.sel
+	rank, sel, err = s.launchArbitrateUnsetToolModel(ctx, in, rc, mach.Name, actor.UserID, projRes.project, snap, projRes.usable, rank, sel, exclude)
+	if err != nil {
+		return nil, err
+	}
+	sel, err = s.launchPickTargetInstallation(ctx, rc, actor.UserID, mach.Name, projRes.project, snap, projRes.usable, sel)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.launchValidateChosenTool(ctx, rc, mach.Name, projRes.project, snap, sel); err != nil {
+		return nil, err
+	}
+	sel, err = s.launchPickModelForChosenTool(ctx, rc, actor.UserID, projRes.project, snap, projRes.usable, rank, sel)
+	if err != nil {
+		return nil, err
+	}
+	finalized, err := s.launchFinalizeSelection(ctx, actor, in, rc, mach, snap, rank, sel, projRes.project, projRes.resolvedRepo, projRes.resolvedCWD)
+	if err != nil {
+		return nil, err
+	}
+	return &launchPlan{
+		rank:        rank,
+		mach:        mach,
+		machineName: machineName,
+		snap:        snap,
+		sel:         finalized.sel,
+		finalized:   finalized,
+	}, nil
 }
 
 func (s *OrchestrationService) launchPrepareActor(ctx context.Context, actor domain.Actor, in LaunchSessionInput) (launchPrepared, error) {

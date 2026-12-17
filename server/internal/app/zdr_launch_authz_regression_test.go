@@ -387,7 +387,7 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 	}
 
 	// 1b. arbitrateForRank: when ClientZDR is true, picks ZDR-marked claude-code, never unmarked codex.
-	choice, err := svc.arbitrateForRank(ctx, 1, domain.StandardRank, baseRepo.installations, domain.ProjectMarks{ClientZDR: true}, "spawn")
+	choice, err := svc.arbitrateForRank(ctx, 1, domain.StandardRank, baseRepo.installations, domain.ProjectMarks{ClientZDR: true}, "spawn", nil)
 	if err != nil || choice == nil || choice.Model.Account != "anthropic" {
 		t.Fatalf("arbitrateForRank(ClientZDR=true) = (%+v, %v), want anthropic ZDR model", choice, err)
 	}

@@ -83,11 +83,23 @@ func TestReportTurnFailureChainRetriesOnNextSubscription(t *testing.T) {
 	if repo.spawn.State != domain.ActionStateFailed {
 		t.Fatalf("the spawn must count as failed, got %q", repo.spawn.State)
 	}
+	// Two actions in the same transaction: the terminate that ends the failed
+	// session on the connector, and the chain's next launch.
 	created := repo.createdActions
-	if len(created) != 1 {
-		t.Fatalf("created actions = %d, want 1 (the chain's next launch)", len(created))
+	if len(created) != 2 {
+		t.Fatalf("created actions = %d, want 2 (terminate + next launch): %+v", len(created), created)
 	}
-	next := created[0]
+	var next domain.Action
+	for _, a := range created {
+		if a.Type == domain.ActionTypeSessionSpawn {
+			next = a
+		} else if a.Type == domain.ActionTypeSessionTerminate && (a.TargetSessionID == nil || *a.TargetSessionID != 5) {
+			t.Fatalf("terminate targets %v, want the failed session 5", a.TargetSessionID)
+		}
+	}
+	if next.ID == 0 {
+		t.Fatalf("no spawn action created: %+v", created)
+	}
 	if next.ParentActionID == nil || *next.ParentActionID != 7 {
 		t.Errorf("parent action = %v, want 7 (the chain link)", next.ParentActionID)
 	}
@@ -108,9 +120,10 @@ func TestReportTurnFailureChainRetriesOnNextSubscription(t *testing.T) {
 	if next.TargetToolAccountID == nil || *next.TargetToolAccountID != 8 {
 		t.Errorf("target account = %v, want 8", next.TargetToolAccountID)
 	}
-	// The failed session left the thread and ended, in the same transaction.
-	if len(sessions.closed) != 1 || sessions.closed[0].id != 5 {
-		t.Errorf("closed sessions = %+v, want session 5", sessions.closed)
+	// The failed session left the thread and ended, in the same transaction
+	// (CloseSession only knows "detached"; the real reason is in the terminate).
+	if len(sessions.closed) != 1 || sessions.closed[0].id != 5 || sessions.closed[0].reason != "detached" {
+		t.Errorf("closed sessions = %+v, want session 5 detached", sessions.closed)
 	}
 	if len(repo.removedSessions) != 1 || repo.removedSessions[0] != 5 {
 		t.Errorf("removed from threads = %+v, want session 5", repo.removedSessions)
@@ -119,8 +132,8 @@ func TestReportTurnFailureChainRetriesOnNextSubscription(t *testing.T) {
 	if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
 		t.Fatal(err)
 	}
-	if len(repo.createdActions) != 1 {
-		t.Errorf("a second report created another launch: %d actions", len(repo.createdActions))
+	if len(repo.createdActions) != 2 {
+		t.Errorf("a second report created another action: %d actions", len(repo.createdActions))
 	}
 }
 
@@ -164,5 +177,213 @@ func TestReportTurnFailureChainStopsWhenEveryCandidateIsTried(t *testing.T) {
 	}
 	if repo.spawn.State != domain.ActionStateFailed {
 		t.Fatalf("the spawn must count as failed, got %q", repo.spawn.State)
+	}
+}
+
+// chainFixture carries the world a chain test runs in.
+type chainFixture struct {
+	installations []domain.Installation
+	accounts      []domain.ToolAccount
+	quotas        []domain.QuotaWindow
+	projects      []domain.ProjectIndexRepo
+	presences     []domain.ProjectIndexPresence
+}
+
+func chainEnvF(t *testing.T, fx chainFixture, spawnParams string) (*OrchestrationService, *turnFailureRepo, *chainSessions) {
+	t.Helper()
+	if fx.installations == nil {
+		fx.installations = []domain.Installation{
+			{ID: 1, MachineID: 10, Tool: "claude-code", Capabilities: []byte(`{"models":["claude-sonnet-5-5"]}`),
+				Accounts: []domain.InstallationAccount{{ToolAccountID: 7, Models: []byte(`["claude-sonnet-5-5"]`)}}},
+			{ID: 2, MachineID: 10, Tool: "gemini", Capabilities: []byte(`{"models":["gemini-4-neon-medium"]}`),
+				Accounts: []domain.InstallationAccount{{ToolAccountID: 8, Models: []byte(`["gemini-4-neon-medium"]`)}}},
+		}
+	}
+	if fx.accounts == nil {
+		fx.accounts = []domain.ToolAccount{
+			{ID: 7, OwnerUserID: 1, Provider: "anthropic", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierPaid},
+			{ID: 8, OwnerUserID: 1, Provider: "google", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+		}
+	}
+	base := &lot1aOrchRepo{installations: fx.installations, toolAccounts: fx.accounts, quotas: fx.quotas}
+	repo := &turnFailureRepo{
+		spawnCatalogTestOrchRepo: &spawnCatalogTestOrchRepo{lot1aOrchRepo: *base, actions: map[int64]domain.Action{}},
+		wakeThread:               202,
+		spawn: domain.Action{
+			ID: 7, Type: domain.ActionTypeSessionSpawn, State: domain.ActionStateDone, Depth: 1,
+			OriginThreadID: func() *int64 { o := int64(101); return &o }(),
+			Parameters:     []byte(spawnParams),
+		},
+	}
+	if len(fx.projects) > 0 {
+		repo.projIndex = domain.NewProjectIndex(fx.projects, nil, nil, fx.presences)
+	}
+	sessions := &chainSessions{sess: &domain.SessionDetail{
+		Session:   domain.Session{ID: 5, Code: "abcde", SessionKey: "key", Adapter: "claude-code"},
+		AgentName: "builder", MachineID: 10, MachineName: "workstation",
+	}}
+	svc, _, _ := newSpawnCatalogTestEnv(fx.installations, map[int64]domain.Thread{101: {ID: 101}, 202: {ID: 202}}, nil)
+	svc.repo, svc.sessions = repo, sessions
+	return svc, repo, sessions
+}
+
+func chainSpawnOf(repo *turnFailureRepo) *domain.Action {
+	for i := range repo.createdActions {
+		if repo.createdActions[i].Type == domain.ActionTypeSessionSpawn {
+			return &repo.createdActions[i]
+		}
+	}
+	return nil
+}
+
+// A project that refuses supervised subscriptions, whose only remaining candidate
+// is supervised: no retry, the failure is said as usual.
+func TestChainRetryRefusedByNoSupervisedProject(t *testing.T) {
+	ctx := context.Background()
+	conn := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "workstation"}
+	repoCaps := []byte(`{"repositories":[{"name":"personal","path":"/home/dev/personal"}]}`)
+	fx := chainFixture{
+		installations: []domain.Installation{
+			{ID: 1, MachineID: 10, Tool: "claude-code", Capabilities: repoCaps,
+				Accounts: []domain.InstallationAccount{{ToolAccountID: 7, Models: []byte(`["claude-sonnet-5-5"]`)}}},
+			{ID: 2, MachineID: 10, Tool: "gemini", Capabilities: repoCaps,
+				Accounts: []domain.InstallationAccount{{ToolAccountID: 8, Models: []byte(`["gemini-4-neon-medium"]`)}}},
+		},
+		accounts: []domain.ToolAccount{
+			{ID: 7, OwnerUserID: 1, Provider: "anthropic", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierPaid, Supervised: true},
+			{ID: 8, OwnerUserID: 1, Provider: "google", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+		},
+		projects:  []domain.ProjectIndexRepo{{ID: 1, CanonicalKey: "personal", NoSupervised: true}},
+		presences: []domain.ProjectIndexPresence{{RepositoryID: 1, MachineID: 10, Path: "/home/dev/personal"}},
+	}
+	// The launch ran on the free google account, in the personal project.
+	params := `{"machine_id":10,"machine":"workstation","tool":"gemini","model":"gemini-4-neon-medium","tool_account_id":8,"level":"standard","rank":20,"role":"Builder","thread_id":101,"origin_thread_id":101,"repo":"personal","cwd":"/home/dev/personal","choice":"odea"}`
+	svc, repo, _ := chainEnvF(t, fx, params)
+	in := TurnFailureInput{SessionKey: "key", Cause: "quota exhausted", Kind: "quota", FirstTurn: true}
+	if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+		t.Fatal(err)
+	}
+	if spawn := chainSpawnOf(repo); spawn != nil {
+		t.Fatalf("a supervised subscription was retried for a NoSupervised project: %+v", spawn)
+	}
+	if repo.spawn.State != domain.ActionStateFailed {
+		t.Fatalf("the spawn must count as failed, got %q", repo.spawn.State)
+	}
+	if len(repo.sysMsgs) == 0 || repo.sysMsgs[0].event != "launch_failed" {
+		t.Fatalf("the failure must still be said: %+v", repo.sysMsgs)
+	}
+}
+
+// A client-data project: the only remaining candidate has no zero-retention mark,
+// no retry.
+func TestChainRetryRefusedByClientZDRProject(t *testing.T) {
+	ctx := context.Background()
+	conn := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "workstation"}
+	repoCaps := []byte(`{"repositories":[{"name":"client","path":"/home/dev/client"}]}`)
+	fx := chainFixture{
+		installations: []domain.Installation{
+			{ID: 1, MachineID: 10, Tool: "claude-code", Capabilities: repoCaps,
+				Accounts: []domain.InstallationAccount{{ToolAccountID: 7, Models: []byte(`["claude-sonnet-5-5"]`)}}},
+			{ID: 2, MachineID: 10, Tool: "gemini", Capabilities: repoCaps,
+				Accounts: []domain.InstallationAccount{{ToolAccountID: 8, Models: []byte(`["gemini-4-neon-medium"]`)}}},
+		},
+		accounts: []domain.ToolAccount{
+			{ID: 7, OwnerUserID: 1, Provider: "anthropic", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierPaid},
+			{ID: 8, OwnerUserID: 1, Provider: "google", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree, ZDR: domain.ZDRMarkYes},
+		},
+		projects:  []domain.ProjectIndexRepo{{ID: 1, CanonicalKey: "client", ClientZDR: true}},
+		presences: []domain.ProjectIndexPresence{{RepositoryID: 1, MachineID: 10, Path: "/home/dev/client"}},
+	}
+	params := `{"machine_id":10,"machine":"workstation","tool":"gemini","model":"gemini-4-neon-medium","tool_account_id":8,"level":"standard","rank":20,"role":"Builder","thread_id":101,"origin_thread_id":101,"repo":"client","cwd":"/home/dev/client","choice":"odea"}`
+	svc, repo, _ := chainEnvF(t, fx, params)
+	in := TurnFailureInput{SessionKey: "key", Cause: "quota exhausted", Kind: "quota", FirstTurn: true}
+	if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+		t.Fatal(err)
+	}
+	if spawn := chainSpawnOf(repo); spawn != nil {
+		t.Fatalf("a non-ZDR subscription was retried for a client-data project: %+v", spawn)
+	}
+	if repo.spawn.State != domain.ActionStateFailed {
+		t.Fatalf("the spawn must count as failed, got %q", repo.spawn.State)
+	}
+}
+
+// Two accounts of the same provider (xAI: 9 and 48427): the failure was on 48427,
+// the retry resolves the other one, not the tried account again.
+func TestChainRetryTwoAccountsSameProvider(t *testing.T) {
+	ctx := context.Background()
+	conn := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "workstation"}
+	fx := chainFixture{
+		installations: []domain.Installation{
+			{ID: 1, MachineID: 10, Tool: "grok", Capabilities: []byte(`{"models":["grok-4.7"]}`),
+				Accounts: []domain.InstallationAccount{
+					{ToolAccountID: 9, Models: []byte(`["grok-4.7"]`)},
+					{ToolAccountID: 48427, Models: []byte(`["grok-4.7"]`)},
+				}},
+		},
+		accounts: []domain.ToolAccount{
+			{ID: 9, OwnerUserID: 1, Provider: "xai", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+			{ID: 48427, OwnerUserID: 1, Provider: "xai", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+		},
+	}
+	params := `{"machine_id":10,"machine":"workstation","tool":"grok","model":"grok-4.7","tool_account_id":48427,"level":"standard","rank":20,"role":"Builder","thread_id":101,"origin_thread_id":101,"choice":"odea"}`
+	svc, repo, _ := chainEnvF(t, fx, params)
+	in := TurnFailureInput{SessionKey: "key", Cause: "quota exhausted", Kind: "quota", FirstTurn: true}
+	if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+		t.Fatal(err)
+	}
+	spawn := chainSpawnOf(repo)
+	if spawn == nil {
+		t.Fatalf("no retry: %+v", repo.createdActions)
+	}
+	if spawn.TargetToolAccountID == nil || *spawn.TargetToolAccountID != 9 {
+		t.Errorf("retry account = %v, want 9 (the other xAI account), not 48427", spawn.TargetToolAccountID)
+	}
+	var np map[string]any
+	_ = json.Unmarshal(spawn.Parameters, &np)
+	if np["tool"] != "grok" {
+		t.Errorf("retry tool = %v, want grok on the other account", np["tool"])
+	}
+}
+
+// A full free account is not retried: the paid one with room is taken instead.
+func TestChainRetryFullFreeAccountThenPaid(t *testing.T) {
+	ctx := context.Background()
+	conn := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "workstation"}
+	now := time.Date(2026, 12, 17, 15, 0, 0, 0, time.UTC)
+	full := 100.0
+	fx := chainFixture{
+		installations: []domain.Installation{
+			{ID: 1, MachineID: 10, Tool: "claude-code", Capabilities: []byte(`{"models":["claude-sonnet-5-5"]}`),
+				Accounts: []domain.InstallationAccount{{ToolAccountID: 7, Models: []byte(`["claude-sonnet-5-5"]`)}}},
+			{ID: 2, MachineID: 10, Tool: "gemini", Capabilities: []byte(`{"models":["gemini-4-hydrogen-medium"]}`),
+				Accounts: []domain.InstallationAccount{{ToolAccountID: 8, Models: []byte(`["gemini-4-hydrogen-medium"]`)}}},
+			{ID: 3, MachineID: 10, Tool: "pi", Capabilities: []byte(`{"models":["free"]}`),
+				Accounts: []domain.InstallationAccount{{ToolAccountID: 9, Models: []byte(`["free"]`)}}},
+		},
+		accounts: []domain.ToolAccount{
+			{ID: 7, OwnerUserID: 1, Provider: "anthropic", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierPaid},
+			{ID: 8, OwnerUserID: 1, Provider: "google", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+			{ID: 9, OwnerUserID: 1, Provider: "openrouter", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+		},
+		quotas: []domain.QuotaWindow{
+			// the other free account is at the wall
+			{ToolAccountID: 9, WindowName: "5h", Utilization: &full, MeasuredAt: now},
+		},
+	}
+	params := `{"machine_id":10,"machine":"workstation","tool":"gemini","model":"gemini-4-hydrogen-medium","tool_account_id":8,"level":"standard","rank":20,"role":"Builder","thread_id":101,"origin_thread_id":101,"choice":"odea"}`
+	svc, repo, _ := chainEnvF(t, fx, params)
+	in := TurnFailureInput{SessionKey: "key", Cause: "quota exhausted", Kind: "quota", FirstTurn: true}
+	if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+		t.Fatal(err)
+	}
+	spawn := chainSpawnOf(repo)
+	if spawn == nil {
+		t.Fatalf("no retry: %+v", repo.createdActions)
+	}
+	var np map[string]any
+	_ = json.Unmarshal(spawn.Parameters, &np)
+	if np["tool"] != "claude-code" || spawn.TargetToolAccountID == nil || *spawn.TargetToolAccountID != 7 {
+		t.Errorf("retry = tool %v account %v, want claude-code on the paid account 7 (the full free one is skipped)", np["tool"], spawn.TargetToolAccountID)
 	}
 }

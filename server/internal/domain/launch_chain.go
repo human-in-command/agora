@@ -116,3 +116,156 @@ func TriedExcludes(tried []TriedAttempt, accountID int64, model string) bool {
 	}
 	return false
 }
+
+// FilterAccountsForTried drops the accounts tried at the account level (an entry
+// with an empty model). Model-level entries (model_gone) keep their account: it
+// still works, another model of it may be tried.
+func FilterAccountsForTried(accounts []ToolAccount, tried []TriedAttempt) []ToolAccount {
+	if len(tried) == 0 {
+		return accounts
+	}
+	drop := make(map[int64]bool)
+	for _, t := range tried {
+		if t.Model == "" {
+			drop[t.Account] = true
+		}
+	}
+	if len(drop) == 0 {
+		return accounts
+	}
+	out := make([]ToolAccount, 0, len(accounts))
+	for _, a := range accounts {
+		if !drop[a.ID] {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// FilterInstallationsForTried applies the tried list to the installations' account
+// links: an account-level entry removes the whole link (the account is out, but
+// another account of the same provider stays); a model-level entry removes only
+// that model from the link's declared list.
+func FilterInstallationsForTried(installations []Installation, tried []TriedAttempt) []Installation {
+	if len(tried) == 0 {
+		return installations
+	}
+	dropAcc := make(map[int64]bool)
+	dropModel := make(map[int64]map[string]bool)
+	for _, t := range tried {
+		if t.Model == "" {
+			dropAcc[t.Account] = true
+		} else {
+			if dropModel[t.Account] == nil {
+				dropModel[t.Account] = make(map[string]bool)
+			}
+			dropModel[t.Account][modelKey(t.Model)] = true
+		}
+	}
+	if len(dropAcc) == 0 && len(dropModel) == 0 {
+		return installations
+	}
+	out := make([]Installation, 0, len(installations))
+	for _, inst := range installations {
+		cp := inst
+		cp.Accounts = filterInstallationAccounts(inst.Accounts, dropAcc, dropModel)
+		out = append(out, cp)
+	}
+	return out
+}
+
+func filterInstallationAccounts(ias []InstallationAccount, dropAcc map[int64]bool, dropModel map[int64]map[string]bool) []InstallationAccount {
+	if len(ias) == 0 {
+		return ias
+	}
+	out := make([]InstallationAccount, 0, len(ias))
+	for _, ia := range ias {
+		if dropAcc[ia.ToolAccountID] {
+			continue
+		}
+		cp := ia
+		if models := dropModel[ia.ToolAccountID]; len(models) > 0 && len(ia.Models) > 0 {
+			cp.Models = filterDeclaredModels(ia.Models, models)
+		}
+		out = append(out, cp)
+	}
+	return out
+}
+
+// modelKey normalizes a model id for comparison (lowercase, bare, dots to dashes).
+func modelKey(modelID string) string {
+	return strings.ReplaceAll(CanonicalModelID(BareModelID(modelID)), ".", "-")
+}
+
+// filterDeclaredModels removes the dropped model ids from a JSON array of strings.
+func filterDeclaredModels(raw []byte, drop map[string]bool) []byte {
+	var list []string
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return raw
+	}
+	kept := make([]string, 0, len(list))
+	for _, m := range list {
+		if !drop[modelKey(m)] {
+			kept = append(kept, m)
+		}
+	}
+	if len(kept) == len(list) {
+		return raw
+	}
+	out, err := json.Marshal(kept)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+// FilterModelsForTried drops the models no non-tried account can serve: a model
+// whose provider has no account left after the account-level tried entries, or
+// whose every remaining account tried this exact model (model_gone). Accounts of
+// the same provider that were not tried keep the model eligible.
+func FilterModelsForTried(models []AvailableModel, accounts []ToolAccount, tried []TriedAttempt) []AvailableModel {
+	if len(tried) == 0 || len(models) == 0 {
+		return models
+	}
+	triedAcc := make(map[int64]bool)
+	triedModel := make(map[int64]map[string]bool)
+	for _, t := range tried {
+		if t.Model == "" {
+			triedAcc[t.Account] = true
+		} else {
+			if triedModel[t.Account] == nil {
+				triedModel[t.Account] = make(map[string]bool)
+			}
+			triedModel[t.Account][modelKey(t.Model)] = true
+		}
+	}
+	// remaining accounts per provider
+	byProv := make(map[string][]ToolAccount)
+	for _, a := range accounts {
+		if triedAcc[a.ID] {
+			continue
+		}
+		prov := strings.ToLower(strings.TrimSpace(a.Provider))
+		byProv[prov] = append(byProv[prov], a)
+	}
+	out := make([]AvailableModel, 0, len(models))
+	for _, m := range models {
+		prov := strings.ToLower(strings.TrimSpace(m.Account))
+		accs := byProv[prov]
+		if len(accs) == 0 {
+			continue // no account of this provider left
+		}
+		drop := true
+		for _, a := range accs {
+			if triedModel[a.ID] == nil || !triedModel[a.ID][modelKey(m.ID)] {
+				drop = false
+				break
+			}
+		}
+		if drop {
+			continue // every remaining account tried this exact model
+		}
+		out = append(out, m)
+	}
+	return out
+}
