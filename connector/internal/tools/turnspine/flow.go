@@ -253,11 +253,13 @@ func TurnRefused[C BaseConv](c *Core[C], key string, err error) int {
 }
 
 // RunBatch: one batch as one turn — pre-flight, launch, busy re-check,
-// memorized turn, fold. Returns one of the Turn* queue outcomes.
-func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) int {
+// memorized turn, fold. Returns the queue outcome plus the retry facts the
+// turn itself read — they travel with the result, no memory is kept between
+// conversations.
+func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) BatchResult {
 	prep, outcome, ok := c.PrepareTurn(key, batch)
 	if !ok {
-		return outcome
+		return BatchResult{Outcome: outcome}
 	}
 	startedAt := time.Now()
 	t, detached, err := LaunchProcess(c, prep.Argv, prep.Folder, prep.Env,
@@ -265,7 +267,7 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) int {
 	if err != nil {
 		c.SpineJournal("conversation %s: turn failed to start (%v)", key, err)
 		c.TurnFailed(key, false, err.Error())
-		return TurnFailed
+		return BatchResult{Outcome: TurnFailed}
 	}
 	c.Mu.Lock()
 	cv := prep.Conv
@@ -273,7 +275,7 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) int {
 		c.Mu.Unlock()
 		_ = t.Stop()
 		AbandonFiles(t, "")
-		return TurnWaiting
+		return BatchResult{Outcome: TurnWaiting}
 	}
 	c.Mu.Unlock()
 	var ids []string
@@ -288,8 +290,9 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) int {
 	return ReportTurn(c, prep, t, batch, startedAt)
 }
 
-// ReportTurn: folds a finished batch turn in and reports the queue outcome.
-func ReportTurn[C BaseConv](c *Core[C], prep TurnPrep[C], t Turn, batch []Entry, startedAt time.Time) int {
+// ReportTurn: folds a finished batch turn in and reports the queue outcome
+// with the retry facts the turn's output carried.
+func ReportTurn[C BaseConv](c *Core[C], prep TurnPrep[C], t Turn, batch []Entry, startedAt time.Time) BatchResult {
 	cv := prep.Conv
 	output, errTurn := t.Result()
 	code := ExitCode(errTurn)
@@ -301,7 +304,7 @@ func ReportTurn[C BaseConv](c *Core[C], prep TurnPrep[C], t Turn, batch []Entry,
 	c.Mu.Unlock()
 	if finished {
 		c.SpineJournal("conversation %s: turn finished (%s)", cv.SpineName(), code)
-		return TurnAbandon
+		return BatchResult{Outcome: TurnAbandon}
 	}
 	errs := t.Errors()
 	f := foldFacts(c, cv, output, errs)
@@ -315,11 +318,11 @@ func ReportTurn[C BaseConv](c *Core[C], prep TurnPrep[C], t Turn, batch []Entry,
 		if !f.RateLimited {
 			c.TurnFailed(cv.SpineKey(), false, err.Error())
 		}
-		return TurnFailed
+		return BatchResult{Outcome: TurnFailed, RetryAfter: f.RetryAfter, Transient: f.Transient}
 	}
 	c.SpineJournal("conversation %s: turn completed (%s, %s)", cv.SpineName(), code, Reply(c, cv, f))
 	c.TurnSucceeded(cv.SpineKey())
-	return TurnEntered
+	return BatchResult{Outcome: TurnEntered}
 }
 
 // DeliveriesSID: the session number the open queue holds for this key.

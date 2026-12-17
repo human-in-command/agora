@@ -141,8 +141,8 @@ func TestRunBatchWithoutSessionIDNeverStartsFresh(t *testing.T) {
 	c := testConv(key, repo)
 	a.retain(c)
 	got := a.RunBatch(key, []turnspine.Entry{{ID: "m1", Thread: "42", Text: "hello"}})
-	if got != turnspine.TurnAbandon {
-		t.Fatalf("no session id: want TurnAbandon (never a fresh session without the brief), got %d", got)
+	if got.Outcome != turnspine.TurnAbandon {
+		t.Fatalf("no session id: want TurnAbandon (never a fresh session without the brief), got %+v", got)
 	}
 	if c.SessionID != "" {
 		t.Fatalf("a fresh session must not have been started: %q", c.SessionID)
