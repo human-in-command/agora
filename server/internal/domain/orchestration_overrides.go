@@ -110,7 +110,8 @@ func (a Arbiter) EvaluateLevelCandidates(
 		disabled := legacyDisabled(legacy, m) && !named
 		// A legacy-disabled model still shows, with reason "disabled", when its
 		// catalog default would have served the rank.
-		if !m.ServesRank(rank) && !(disabled && LevelsServedOf(m.Rank, m.UpToRank).Has(rank)) {
+		shown := m.ServesRank(rank) || (disabled && LevelsServedOf(m.Rank, m.UpToRank).Has(rank))
+		if !shown {
 			continue
 		}
 		it := levelEvalItem{model: m, defaultRank: m.Rank, overridden: named || legacyMatchesAny(legacy, m), disabled: disabled}

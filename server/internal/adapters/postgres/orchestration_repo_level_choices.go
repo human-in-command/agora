@@ -46,7 +46,7 @@ func (r *OrchestrationRepo) ListUserLevelModelChoices(ctx context.Context, owner
 }
 
 // UpsertUserLevelModelChoices writes the owner's per-level choices: resetKeys are
-// deleted first ("restore"), then each choice is upserted — model_id '' stored as
+// deleted first ("restore"), then each choice is upserted — model_id ” stored as
 // is means "no model at this level". Old user_level_overrides rows are untouched.
 func (r *OrchestrationRepo) UpsertUserLevelModelChoices(ctx context.Context, ownerUserID int64, choices []domain.LevelModelChoice, resetKeys []ports.LevelChoiceKey, now time.Time) error {
 	if ownerUserID <= 0 {

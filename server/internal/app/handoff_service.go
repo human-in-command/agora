@@ -16,13 +16,13 @@ import (
 
 // RequestHandoffInput holds parameters for initiating a session handoff.
 type RequestHandoffInput struct {
-	Reason           string
-	DelayMinutes     int
-	Tool             string
-	Model            string
-	Reasoning        string
-	Level            string
-	Confirm          bool
+	Reason       string
+	DelayMinutes int
+	Tool         string
+	Model        string
+	Reasoning    string
+	Level        string
+	Confirm      bool
 	// ConfirmExhausted approves an explicit handoff (tool or model named) toward
 	// a subscription exhausted or paused for quota, refused with 409
 	// account_exhausted otherwise (#912). Separate from Confirm.

@@ -1812,7 +1812,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				}
 			}
 			levelOverridesByOwner := rt.loadUserLevelOverridesByOwners(ctx, sessOwnerIDs)
-	levelChoicesByOwner := rt.loadUserLevelModelChoicesByOwners(ctx, sessOwnerIDs)
+			levelChoicesByOwner := rt.loadUserLevelModelChoicesByOwners(ctx, sessOwnerIDs)
 			requestedLevels := rt.requestedSessionLevels(ctx, sessionIDs)
 			for _, sr := range sList {
 				// Emit one node per handoff chain (the head session).

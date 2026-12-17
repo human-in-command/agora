@@ -204,7 +204,6 @@ func (r *stubWorkerRepo) ListUserLevelModelChoices(context.Context, int64) ([]do
 	return nil, nil
 }
 
-
 func (r *stubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64) ([]ports.WorkerCreditSession, error) {
 	return r.creditSess[ownerID], nil
 }

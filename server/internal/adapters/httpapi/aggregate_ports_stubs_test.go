@@ -244,7 +244,6 @@ func (r *handoffHTTPStubOrchRepo) ListUserLevelModelChoicesByOwners(context.Cont
 	return nil, nil
 }
 
-
 func (r *handoffHTTPStubOrchRepo) UpsertUserLevelOverrides(context.Context, int64, []domain.UserLevelOverride, [][3]string, time.Time) error {
 	return nil
 }
@@ -496,7 +495,6 @@ func (r *f1StubOrchRepo) ListUserLevelModelChoices(context.Context, int64) ([]do
 func (r *f1StubOrchRepo) ListUserLevelModelChoicesByOwners(context.Context, []int64) (map[int64][]domain.LevelModelChoice, error) {
 	return nil, nil
 }
-
 
 func (r *f1StubOrchRepo) UpsertUserLevelOverrides(context.Context, int64, []domain.UserLevelOverride, [][3]string, time.Time) error {
 	return nil

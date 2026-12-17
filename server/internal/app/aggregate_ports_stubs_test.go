@@ -247,7 +247,6 @@ func (r *lot1aOrchRepo) ListUserLevelModelChoicesByOwners(context.Context, []int
 	return nil, nil
 }
 
-
 func (r *lot1aOrchRepo) UpsertUserLevelOverrides(context.Context, int64, []domain.UserLevelOverride, [][3]string, time.Time) error {
 	return nil
 }
@@ -627,7 +626,6 @@ func (r *stubOrchRepo) ListUserLevelModelChoices(context.Context, int64) ([]doma
 func (r *stubOrchRepo) ListUserLevelModelChoicesByOwners(context.Context, []int64) (map[int64][]domain.LevelModelChoice, error) {
 	return nil, nil
 }
-
 
 func (r *stubOrchRepo) UpsertUserLevelOverrides(context.Context, int64, []domain.UserLevelOverride, [][3]string, time.Time) error {
 	return nil

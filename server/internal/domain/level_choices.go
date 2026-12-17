@@ -201,8 +201,17 @@ func choiceNamesModel(choices []LevelModelChoice, m AvailableModel) bool {
 // each model's served set in LevelsServed, which ServesRank reads.
 func ApplyLevelChoices(models []AvailableModel, choices []LevelModelChoice, legacy []UserLevelOverride) []AvailableModel {
 	out := make([]AvailableModel, 0, len(models)+len(choices))
-	// A choice is matched when a catalog model answers it; unmatched chosen
-	// models are materialized below.
+	matched := matchedChoices(models, choices)
+	for _, m := range models {
+		out = append(out, applyChoicesToModel(models, choices, legacy, m))
+	}
+	out = append(out, materializeUnmatchedChoices(choices, matched)...)
+	return out
+}
+
+// matchedChoices marks the choices a catalog model answers; the unmatched chosen
+// models are materialized by materializeUnmatchedChoices.
+func matchedChoices(models []AvailableModel, choices []LevelModelChoice) []bool {
 	matched := make([]bool, len(choices))
 	for i, c := range choices {
 		if c.ModelID == "" {
@@ -215,35 +224,40 @@ func ApplyLevelChoices(models []AvailableModel, choices []LevelModelChoice, lega
 			}
 		}
 	}
-	for _, m := range models {
-		m2 := m
-		if legacyDisabled(legacy, m2) && !choiceNamesModel(choices, m2) {
-			// An old rank-0 row still removes the model, until a choice names
-			// it. Rank keeps the catalog value: the max guardrail reads it.
-			m2.LevelsServed = levelsComputed // computed, serves nothing
-			out = append(out, m2)
+	return matched
+}
+
+// applyChoicesToModel applies one catalog model's choices and legacy rank-0 row
+// to its served set. Rank keeps the catalog value: the max guardrail reads it.
+func applyChoicesToModel(models []AvailableModel, choices []LevelModelChoice, legacy []UserLevelOverride, m AvailableModel) AvailableModel {
+	if legacyDisabled(legacy, m) && !choiceNamesModel(choices, m) {
+		// An old rank-0 row still removes the model, until a choice names it.
+		m.LevelsServed = levelsComputed // computed, serves nothing
+		return m
+	}
+	served := LevelsServedOf(m.Rank, m.UpToRank)
+	exact, wild := levelChoicesFor(choices, m.Tool, m.Account)
+	for rank, modelID := range exact {
+		applyLevelChoice(&served, choices, m, rank, modelID)
+	}
+	for rank, modelID := range wild {
+		// A wildcard choice naming a model applies only to the providers that
+		// offer it; elsewhere the catalog default stays. A wildcard "no model"
+		// empties the level for every provider of the tool.
+		if modelID != "" && !providerOffersModel(models, m.Tool, m.Account, modelID) {
 			continue
 		}
-		served := LevelsServedOf(m2.Rank, m2.UpToRank)
-		exact, wild := levelChoicesFor(choices, m2.Tool, m2.Account)
-		for rank, modelID := range exact {
-			applyLevelChoice(&served, choices, m2, rank, modelID)
-		}
-		for rank, modelID := range wild {
-			// A wildcard choice naming a model applies only to the providers
-			// that offer it; elsewhere the catalog default stays. A wildcard
-			// "no model" empties the level for every provider of the tool.
-			if modelID != "" && !providerOffersModel(models, m2.Tool, m2.Account, modelID) {
-				continue
-			}
-			applyLevelChoice(&served, choices, m2, rank, modelID)
-		}
-		served.MarkComputed()
-		m2.LevelsServed = served
-		out = append(out, m2)
+		applyLevelChoice(&served, choices, m, rank, modelID)
 	}
-	// A chosen model missing from the catalog stays a candidate, serving its
-	// chosen levels.
+	served.MarkComputed()
+	m.LevelsServed = served
+	return m
+}
+
+// materializeUnmatchedChoices keeps a chosen model missing from the catalog as a
+// candidate, serving its chosen levels.
+func materializeUnmatchedChoices(choices []LevelModelChoice, matched []bool) []AvailableModel {
+	var out []AvailableModel
 	for i, c := range choices {
 		if matched[i] || c.ModelID == "" {
 			continue
@@ -256,14 +270,7 @@ func ApplyLevelChoices(models []AvailableModel, choices []LevelModelChoice, lega
 		if normTool == "" || prov == "" {
 			continue
 		}
-		var served LevelsServed
-		for _, cc := range choices {
-			if strings.EqualFold(strings.TrimSpace(cc.ModelID), strings.TrimSpace(c.ModelID)) &&
-				strings.EqualFold(strings.ToLower(NormalizeToolAlias(cc.Tool)), strings.ToLower(normTool)) &&
-				strings.EqualFold(strings.ToLower(strings.TrimSpace(cc.Provider)), strings.ToLower(strings.TrimSpace(c.Provider))) {
-				served.Set(cc.LevelRank)
-			}
-		}
+		served := servedLevelsOfChoice(choices, c)
 		ranks := served.Ranks()
 		base := 0
 		if len(ranks) > 0 {
@@ -278,6 +285,19 @@ func ApplyLevelChoices(models []AvailableModel, choices []LevelModelChoice, lega
 		})
 	}
 	return out
+}
+
+// servedLevelsOfChoice is the served set of the model a choice names: every level
+// a choice names it for, on its (tool, provider).
+func servedLevelsOfChoice(choices []LevelModelChoice, c LevelModelChoice) (served LevelsServed) {
+	for _, cc := range choices {
+		if strings.EqualFold(strings.TrimSpace(cc.ModelID), strings.TrimSpace(c.ModelID)) &&
+			strings.EqualFold(strings.ToLower(NormalizeToolAlias(cc.Tool)), strings.ToLower(NormalizeToolAlias(c.Tool))) &&
+			strings.EqualFold(strings.ToLower(strings.TrimSpace(cc.Provider)), strings.ToLower(strings.TrimSpace(c.Provider))) {
+			served.Set(cc.LevelRank)
+		}
+	}
+	return served
 }
 
 // choiceModelMatchesID reports whether the choice of (m's tool/provider, rank)

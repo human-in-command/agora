@@ -130,35 +130,48 @@ func (s *OrchestrationService) legacyRank0ResetsForLevels(ctx context.Context, o
 	var out [][3]string
 	seen := make(map[[3]string]bool)
 	for _, in := range inputs {
-		tool := domain.NormalizeToolAlias(in.Tool)
-		prov := strings.ToLower(strings.TrimSpace(in.Provider))
-		if tool == "" || !domain.IsValidLevelRank(in.Rank) {
-			continue
-		}
-		for _, m := range catalog {
-			if !strings.EqualFold(domain.NormalizeToolAlias(m.Tool), tool) {
-				continue
-			}
-			if prov != "" && strings.ToLower(strings.TrimSpace(m.Account)) != prov {
-				continue
-			}
-			if !domain.LevelsServedOf(m.Rank, m.UpToRank).Has(in.Rank) {
-				continue
-			}
-			for _, ov := range stored {
-				if ov.Rank != 0 {
-					continue
-				}
-				if !domain.LegacyOverrideMatches(ov, m.Tool, m.Account, m.LevelID()) {
-					continue
-				}
-				key := [3]string{ov.Tool, ov.Provider, ov.ModelID}
-				if !seen[key] {
-					seen[key] = true
-					out = append(out, key)
-				}
+		for _, key := range legacyRank0ResetsForInput(catalog, stored, in) {
+			if !seen[key] {
+				seen[key] = true
+				out = append(out, key)
 			}
 		}
 	}
 	return out, nil
+}
+
+// legacyRank0ResetsForInput lists the legacy rank-0 rows one PUT item lifts: the
+// rows of the catalog models of its (tool, provider) whose default range covers
+// its level. A wildcard (provider "") input concerns every provider of the tool.
+func legacyRank0ResetsForInput(catalog []domain.AvailableModel, stored []domain.UserLevelOverride, in LevelChoiceInput) [][3]string {
+	tool := domain.NormalizeToolAlias(in.Tool)
+	prov := strings.ToLower(strings.TrimSpace(in.Provider))
+	if tool == "" || !domain.IsValidLevelRank(in.Rank) {
+		return nil
+	}
+	var out [][3]string
+	for _, m := range catalog {
+		if !catalogModelCoversLevel(m, tool, prov, in.Rank) {
+			continue
+		}
+		for _, ov := range stored {
+			if ov.Rank == 0 && domain.LegacyOverrideMatches(ov, m.Tool, m.Account, m.LevelID()) {
+				out = append(out, [3]string{ov.Tool, ov.Provider, ov.ModelID})
+			}
+		}
+	}
+	return out
+}
+
+// catalogModelCoversLevel reports whether a catalog model belongs to the
+// (tool, provider) of an input — wildcard provider included — and its default
+// range covers the input's level.
+func catalogModelCoversLevel(m domain.AvailableModel, tool, prov string, rank int) bool {
+	if !strings.EqualFold(domain.NormalizeToolAlias(m.Tool), tool) {
+		return false
+	}
+	if prov != "" && strings.ToLower(strings.TrimSpace(m.Account)) != prov {
+		return false
+	}
+	return domain.LevelsServedOf(m.Rank, m.UpToRank).Has(rank)
 }

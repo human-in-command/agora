@@ -51,16 +51,16 @@ func levelsPanelSessionIDs(view app.LevelsPanelView) []int64 {
 }
 
 type levelsPanelJSON struct {
-	Levels      []levelsPanelLevelJSON     `json:"levels"`
-	Models      []levelsPanelModelJSON     `json:"models"`
+	Levels []levelsPanelLevelJSON `json:"levels"`
+	Models []levelsPanelModelJSON `json:"models"`
 	// Choices are the owner's stored per-level model choices (#838).
 	Choices     []levelsPanelChoiceItemJSON `json:"choices"`
-	Accounts    []levelsPanelAccountJSON   `json:"accounts"`
-	NextLaunch  *levelsPanelNextLaunchJSON `json:"next_launch"`
-	Launches    []levelsPanelLaunchJSON    `json:"launches"`
-	Handoffs    []levelsPanelHandoffJSON   `json:"handoffs"`
-	Sessions    []levelsPanelSessionJSON   `json:"sessions"`
-	EvaluatedAt string                     `json:"evaluated_at"`
+	Accounts    []levelsPanelAccountJSON    `json:"accounts"`
+	NextLaunch  *levelsPanelNextLaunchJSON  `json:"next_launch"`
+	Launches    []levelsPanelLaunchJSON     `json:"launches"`
+	Handoffs    []levelsPanelHandoffJSON    `json:"handoffs"`
+	Sessions    []levelsPanelSessionJSON    `json:"sessions"`
+	EvaluatedAt string                      `json:"evaluated_at"`
 }
 
 // levelsPanelChoiceItemJSON is one stored per-level model choice (#838);

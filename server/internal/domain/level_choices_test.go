@@ -40,7 +40,7 @@ func TestApplyLevelChoices(t *testing.T) {
 		cat("claude-opus-5", "anthropic", AdvancedRank, 0),
 		cat("claude-haiku-5", "anthropic", BasicRank, 0),
 		cat("claude-sonnet-5-5", "openrouter", BasicRank, StandardRank), // same model, other subscription
-		cat("gpt-5", "openai", StandardRank, 0),                          // another tool's provider, other tool below
+		cat("gpt-5", "openai", StandardRank, 0),                         // another tool's provider, other tool below
 	}
 	otherTool := []AvailableModel{{ID: "claude-sonnet-5-5", Account: "anthropic", Tool: "codex", Rank: BasicRank}}
 
@@ -53,11 +53,11 @@ func TestApplyLevelChoices(t *testing.T) {
 		want    []string
 	}{
 		{
-			name: "1. a model chosen outside its range is served there, alone, and still serves its defaults",
-			models: catalog,
+			name:    "1. a model chosen outside its range is served there, alone, and still serves its defaults",
+			models:  catalog,
 			choices: []LevelModelChoice{choice("anthropic", AdvancedRank, "claude-sonnet-5-5")},
-			rank: AdvancedRank,
-			want: []string{"claude-sonnet-5-5"}, // alone at advanced; opus loses it
+			rank:    AdvancedRank,
+			want:    []string{"claude-sonnet-5-5"}, // alone at advanced; opus loses it
 		},
 		{
 			name:    "1b. same choice: its default levels still serve it",
@@ -109,7 +109,7 @@ func TestApplyLevelChoices(t *testing.T) {
 			want:    []string{"claude-sonnet-5-5", "gpt-5"}, // codex's sonnet is on anthropic account; codex choice does not touch claude-code
 		},
 		{
-			name: "5. the same model chosen at two levels, then one restored",
+			name:   "5. the same model chosen at two levels, then one restored",
 			models: catalog,
 			choices: []LevelModelChoice{
 				choice("anthropic", AdvancedRank, "claude-sonnet-5-5"),
@@ -126,10 +126,10 @@ func TestApplyLevelChoices(t *testing.T) {
 			want:    []string{},
 		},
 		{
-			name: "6. an exact provider choice wins over the wildcard",
+			name:   "6. an exact provider choice wins over the wildcard",
 			models: catalog,
 			choices: []LevelModelChoice{
-				choice("", BasicRank, "claude-haiku-5"),           // wildcard: haiku for basic everywhere
+				choice("", BasicRank, "claude-haiku-5"),              // wildcard: haiku for basic everywhere
 				choice("openrouter", BasicRank, "claude-sonnet-5-5"), // exact: sonnet for openrouter's basic
 			},
 			rank: BasicRank,
@@ -153,11 +153,11 @@ func TestApplyLevelChoices(t *testing.T) {
 			want:    []string{"glm-5.3|high"}, // only the high-effort entry, not the low one
 		},
 		{
-			name:    "9. an old rank=0 row still removes the model",
-			models:  catalog,
-			legacy:  []UserLevelOverride{legacy0("anthropic", "claude-haiku-5")},
-			rank:    BasicRank,
-			want:    []string{"claude-sonnet-5-5"},
+			name:   "9. an old rank=0 row still removes the model",
+			models: catalog,
+			legacy: []UserLevelOverride{legacy0("anthropic", "claude-haiku-5")},
+			rank:   BasicRank,
+			want:   []string{"claude-sonnet-5-5"},
 		},
 		{
 			name:    "9b. a choice naming it lifts the rank=0 row",

@@ -85,11 +85,11 @@ type LevelsPanelNextLaunch struct {
 
 // LevelsPanelView is the response model of GET /api/v3/ui/model-selection/panel.
 type LevelsPanelView struct {
-	Levels    []LevelsPanelLevel
-	Accounts  []LevelsPanelAccount
-	Launches  []domain.LevelsPanelLaunch
-	Handoffs  []domain.LevelsPanelHandoff
-	Sessions  []domain.LevelsPanelSession
+	Levels   []LevelsPanelLevel
+	Accounts []LevelsPanelAccount
+	Launches []domain.LevelsPanelLaunch
+	Handoffs []domain.LevelsPanelHandoff
+	Sessions []domain.LevelsPanelSession
 	// Choices are the owner's per-level model choices (#838); Overrides the
 	// legacy rank-0 rows still read.
 	Choices   []domain.LevelModelChoice
