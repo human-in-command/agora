@@ -28,6 +28,10 @@ function cardTitle(item, model) {
   }
   lines.push(model.stateText);
   if (item.manualOnly) lines.push(tp('forfaits.manual_tip'));
+  // An entry without a meter says why it has no gauge, in its own words (same as the popover).
+  if (item.unmeasured) {
+    lines.push(tp(item.unconnected === true ? 'forfaits.unconnected_tip' : 'forfaits.unmeasured_tip'));
+  }
   if (model.volume) lines.push(model.volume);
   return lines.join('\n');
 }
