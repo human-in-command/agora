@@ -541,7 +541,7 @@ export function eraseBody(kind, cause) {
 
 /**
  * The name of who hid: the author by their name if they hid their own, otherwise the
- * readable part of the handle (`clara@agora` → `clara`).
+ * readable part of the handle (`emma@agora` → `emma`).
  */
 export function hiderName(par, authorHandle, authorName) {
   if (!par) return tp('docs.someone');

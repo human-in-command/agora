@@ -104,7 +104,7 @@ export function parisParts(d) {
 }
 
 /**
- * Two-letter uppercase initials for a person or entity name (e.g. "Clara Moreau" -> "CM").
+ * Two-letter uppercase initials for a person or entity name (e.g. "Emma Moreau" -> "EM").
  * Optional `stopWords` Set filters connector words (used by the Network view).
  */
 /** @param {string|null|undefined} name @param {InitialsOptions|null|undefined} [opts] @returns {string} */
