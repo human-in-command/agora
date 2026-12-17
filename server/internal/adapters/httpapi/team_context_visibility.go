@@ -80,35 +80,44 @@ func (rt *Router) teamsVisibleUnder(ctx context.Context, userID int64, teamIDs [
 // the teams hidden under the filter. The default team, which holds everyone, always stays;
 // members and invitations are access management and are never filtered. No-op without a
 // filter.
-func filterPeopleByContext(orgs []map[string]any, teamVisible map[int64]bool) {
+func filterPeopleByContext(orgs []any, teamVisible map[int64]bool) {
 	if teamVisible == nil {
 		return
 	}
-	for _, o := range orgs {
-		teams, ok := o["teams"].([]map[string]any)
+	for i, o := range orgs {
+		org, ok := o.(uiPeopleOrg)
 		if !ok {
 			continue
 		}
-		kept := keepWhere(teams, func(t map[string]any) bool {
-			if def, _ := t["is_default"].(bool); def {
-				return true
+		kept := make([]uiPeopleTeam, 0, len(org.Teams))
+		for _, t := range org.Teams {
+			// The default team holds everyone: it always stays. (is_default
+			// is an int on the wire, so the bool assertion below never
+			// matches a production payload — kept as-is on purpose.)
+			if def, _ := t.IsDefault.(bool); def {
+				kept = append(kept, t)
+				continue
 			}
-			v, known := teamVisible[anyInt64(t["id"])]
-			return !known || v
-		})
-		if len(kept) != len(teams) {
-			o["teams"] = kept
+			v, known := teamVisible[t.ID]
+			if !known || v {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) != len(org.Teams) {
+			org.Teams = kept
+			orgs[i] = org
 		}
 	}
 }
 
 // peopleTeamIDs lists the team ids of a /ui/people payload.
-func peopleTeamIDs(orgs []map[string]any) []int64 {
+func peopleTeamIDs(orgs []any) []int64 {
 	ids := make([]int64, 0)
 	for _, o := range orgs {
-		teams, _ := o["teams"].([]map[string]any)
-		for _, t := range teams {
-			ids = append(ids, anyInt64(t["id"]))
+		if org, ok := o.(uiPeopleOrg); ok {
+			for _, t := range org.Teams {
+				ids = append(ids, t.ID)
+			}
 		}
 	}
 	return ids

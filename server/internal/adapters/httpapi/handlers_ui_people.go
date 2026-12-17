@@ -9,11 +9,6 @@ import (
 	"agora/server/internal/domain"
 )
 
-// peopleList names the peopleList payload slices of the People screen.
-// The entries stay untyped maps on purpose (typed in a dedicated PR); the alias
-// only avoids counting the same slice type once per helper signature.
-type peopleList = []map[string]any
-
 func (rt *Router) handleUIPeople(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -25,7 +20,7 @@ func (rt *Router) handleUIPeople(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	orgs := make(peopleList, 0)
+	orgs := make([]any, 0)
 	var mePayload *uiPeopleMe
 	if rt.deps.UI != nil {
 		if profile, err := rt.deps.UI.GetMe(r.Context(), actor); err == nil {
@@ -113,8 +108,8 @@ func (rt *Router) loadMyPeopleOrgs(ctx context.Context, userID int64) ([]peopleO
 
 // loadOrgMembers reads the members of one organization and returns the set of
 // their logins alongside.
-func (rt *Router) loadOrgMembers(ctx context.Context, orgID, userID int64) (peopleList, map[string]struct{}, error) {
-	members := make(peopleList, 0)
+func (rt *Router) loadOrgMembers(ctx context.Context, orgID, userID int64) ([]uiPeopleMember, map[string]struct{}, error) {
+	members := make([]uiPeopleMember, 0)
 	logins := make(map[string]struct{})
 	mRows, err := rt.deps.DB.Query(ctx, `
 		SELECT u.id, u.login, u.display_name, u.email, u.state, m.role, m.created_at
@@ -137,14 +132,14 @@ func (rt *Router) loadOrgMembers(ctx context.Context, orgID, userID int64) (peop
 			return nil, nil, err
 		}
 		logins[login] = struct{}{}
-		members = append(members, map[string]any{
-			"login":        login,
-			"display_name": dname,
-			"email":        email,
-			"state":        st,
-			"role":         rl,
-			"since":        joinedAt.UTC().Format(time.RFC3339Nano),
-			"is_me":        uid == userID,
+		members = append(members, uiPeopleMember{
+			Login:       login,
+			DisplayName: dname,
+			Email:       email,
+			State:       st,
+			Role:        rl,
+			Since:       joinedAt.UTC().Format(time.RFC3339Nano),
+			IsMe:        uid == userID,
 		})
 	}
 	mRows.Close()
@@ -156,8 +151,8 @@ func (rt *Router) loadOrgMembers(ctx context.Context, orgID, userID int64) (peop
 
 // loadOrgTeams reads the teams of one organization, then fills their context
 // tags and their member logins.
-func (rt *Router) loadOrgTeams(ctx context.Context, orgID int64) (peopleList, error) {
-	teams := make(peopleList, 0)
+func (rt *Router) loadOrgTeams(ctx context.Context, orgID int64) ([]uiPeopleTeam, error) {
+	teams := make([]uiPeopleTeam, 0)
 	teamIdx := make(map[int64]int)
 	teamIDs := make([]int64, 0)
 	tRows, err := rt.deps.DB.Query(ctx, `
@@ -188,14 +183,14 @@ func (rt *Router) loadOrgTeams(ctx context.Context, orgID int64) (peopleList, er
 		}
 		teamIdx[tid] = len(teams)
 		teamIDs = append(teamIDs, tid)
-		teams = append(teams, map[string]any{
-			"id":           tid,
-			"name":         tname,
-			"is_default":   isDefInt,
-			"thread_count": threadCount,
-			"context_tags": []string{},
-			"members":      make([]string, 0),
-			"created_at":   createdAt.UTC().Format(time.RFC3339Nano),
+		teams = append(teams, uiPeopleTeam{
+			ID:          tid,
+			Name:        tname,
+			IsDefault:   isDefInt,
+			ThreadCount: threadCount,
+			ContextTags: []string{},
+			Members:     make([]string, 0),
+			CreatedAt:   createdAt.UTC().Format(time.RFC3339Nano),
 		})
 	}
 	tRows.Close()
@@ -207,7 +202,7 @@ func (rt *Router) loadOrgTeams(ctx context.Context, orgID int64) (peopleList, er
 		return nil, err
 	}
 	for tid, idx := range teamIdx {
-		teams[idx]["context_tags"] = nonNilContextTags(teamTags[tid])
+		teams[idx].ContextTags = nonNilContextTags(teamTags[tid])
 	}
 	if err := rt.fillTeamMembers(ctx, orgID, teams, teamIdx); err != nil {
 		return nil, err
@@ -216,7 +211,7 @@ func (rt *Router) loadOrgTeams(ctx context.Context, orgID int64) (peopleList, er
 }
 
 // fillTeamMembers appends each team's member logins to its "members" list.
-func (rt *Router) fillTeamMembers(ctx context.Context, orgID int64, teams peopleList, teamIdx map[int64]int) error {
+func (rt *Router) fillTeamMembers(ctx context.Context, orgID int64, teams []uiPeopleTeam, teamIdx map[int64]int) error {
 	tmRows, err := rt.deps.DB.Query(ctx, `
 		SELECT tm.team_id, u.login
 		FROM team_members tm
@@ -236,7 +231,7 @@ func (rt *Router) fillTeamMembers(ctx context.Context, orgID int64, teams people
 			return err
 		}
 		if i, ok := teamIdx[tid]; ok {
-			teams[i]["members"] = append(teams[i]["members"].([]string), lg)
+			teams[i].Members = append(teams[i].Members, lg)
 		}
 	}
 	tmRows.Close()
@@ -245,10 +240,10 @@ func (rt *Router) fillTeamMembers(ctx context.Context, orgID int64, teams people
 
 // loadOrgInvitations reads the invitations of one organization (managers only)
 // and the former members that arrived through them.
-func (rt *Router) loadOrgInvitations(ctx context.Context, orgID int64, logins map[string]struct{}, now time.Time) (peopleList, peopleList, peopleList, error) {
-	invitations := make(peopleList, 0)
-	former := make(peopleList, 0)
-	suspended := make(peopleList, 0)
+func (rt *Router) loadOrgInvitations(ctx context.Context, orgID int64, logins map[string]struct{}, now time.Time) ([]uiPeopleInvitation, []uiPeopleFormer, []uiPeopleFormer, error) {
+	invitations := make([]uiPeopleInvitation, 0)
+	former := make([]uiPeopleFormer, 0)
+	suspended := make([]uiPeopleFormer, 0)
 	iRows, err := rt.deps.DB.Query(ctx, `
 		SELECT i.id, i.team_id, t.name, i.role, i.label, i.email, i.created_at, i.expires_at,
 		       i.used_at, i.revoked_at, cu.login, uu.login
@@ -284,27 +279,29 @@ func (rt *Router) loadOrgInvitations(ctx context.Context, orgID int64, logins ma
 		}
 		// Anonymize whoever is no longer a member: the platform admin who
 		// invited a first owner does not appear by login.
-		var createdByOut, usedByOut any
+		var createdByOut, usedByOut *string
 		if _, ok := logins[createdBy]; ok {
-			createdByOut = createdBy
+			cb := createdBy
+			createdByOut = &cb
 		}
 		if _, ok := logins[usedBy]; ok && usedBy != "" {
-			usedByOut = usedBy
+			ub := usedBy
+			usedByOut = &ub
 		}
-		invitations = append(invitations, map[string]any{
-			"id":         iid,
-			"team_id":    tid,
-			"team":       derefStrPtr(teamName),
-			"role":       role,
-			"label":      derefStrPtr(label),
-			"email":      derefStrPtr(email),
-			"created_at": createdAt.UTC().Format(time.RFC3339Nano),
-			"expires_at": expiresAt.UTC().Format(time.RFC3339Nano),
-			"used_at":    formatTimePtr(usedAt),
-			"revoked_at": formatTimePtr(revokedAt),
-			"state":      peopleInvitationState(revokedAt, usedAt, expiresAt, now),
-			"created_by": createdByOut,
-			"used_by":    usedByOut,
+		invitations = append(invitations, uiPeopleInvitation{
+			ID:        iid,
+			TeamID:    tid,
+			Team:      derefStrPtr(teamName),
+			Role:      role,
+			Label:     derefStrPtr(label),
+			Email:     derefStrPtr(email),
+			CreatedAt: createdAt.UTC().Format(time.RFC3339Nano),
+			ExpiresAt: expiresAt.UTC().Format(time.RFC3339Nano),
+			UsedAt:    timePtrStr(usedAt),
+			RevokedAt: timePtrStr(revokedAt),
+			State:     peopleInvitationState(revokedAt, usedAt, expiresAt, now),
+			CreatedBy: createdByOut,
+			UsedBy:    usedByOut,
 		})
 	}
 	iRows.Close()
@@ -335,12 +332,12 @@ func (rt *Router) loadOrgInvitations(ctx context.Context, orgID int64, logins ma
 			fRows.Close()
 			return nil, nil, nil, err
 		}
-		item := map[string]any{
-			"login":        login,
-			"display_name": dname,
-			"email":        email,
-			"state":        st,
-			"elsewhere":    others > 0,
+		item := uiPeopleFormer{
+			Login:       login,
+			DisplayName: dname,
+			Email:       email,
+			State:       st,
+			Elsewhere:   others > 0,
 		}
 		former = append(former, item)
 		if st == "suspended" {
@@ -356,7 +353,7 @@ func (rt *Router) loadOrgInvitations(ctx context.Context, orgID int64, logins ma
 
 // loadOtherOrgs lists every organization for the platform admin, skipping the
 // caller's own (already listed).
-func (rt *Router) loadOtherOrgs(ctx context.Context, seen map[int64]struct{}) (peopleList, error) {
+func (rt *Router) loadOtherOrgs(ctx context.Context, seen map[int64]struct{}) ([]any, error) {
 	oRows, err := rt.deps.DB.Query(ctx, `
 		SELECT o.id, o.name, o.state,
 		       (SELECT COUNT(*) FROM memberships mb WHERE mb.organization_id = o.id),
@@ -367,7 +364,7 @@ func (rt *Router) loadOtherOrgs(ctx context.Context, seen map[int64]struct{}) (p
 	if err != nil {
 		return nil, err
 	}
-	orgs := make(peopleList, 0)
+	orgs := make([]any, 0)
 	for oRows.Next() {
 		var (
 			id                     int64
@@ -381,14 +378,14 @@ func (rt *Router) loadOtherOrgs(ctx context.Context, seen map[int64]struct{}) (p
 		if _, ok := seen[id]; ok {
 			continue
 		}
-		orgs = append(orgs, map[string]any{
-			"id":           id,
-			"name":         name,
-			"state":        state,
-			"my_role":      nil,
-			"can_manage":   false,
-			"member_count": memberCount,
-			"team_count":   teamCount,
+		orgs = append(orgs, uiPeopleOrgAdmin{
+			ID:          id,
+			Name:        name,
+			State:       state,
+			MyRole:      nil,
+			CanManage:   false,
+			MemberCount: memberCount,
+			TeamCount:   teamCount,
 		})
 	}
 	oRows.Close()
@@ -399,30 +396,30 @@ func (rt *Router) loadOtherOrgs(ctx context.Context, seen map[int64]struct{}) (p
 }
 
 // ownOrgEntry builds the response object of one organization the caller belongs to.
-func ownOrgEntry(o peopleOrg, manager bool, members, teams, invitations, former, suspended peopleList) map[string]any {
-	return map[string]any{
-		"id":          o.id,
-		"name":        o.name,
-		"state":       o.state,
-		"my_role":     o.role,
-		"can_manage":  manager,
-		"members":     members,
-		"teams":       teams,
-		"invitations": invitations,
-		"former":      former,
-		"suspended":   suspended,
+func ownOrgEntry(o peopleOrg, manager bool, members []uiPeopleMember, teams []uiPeopleTeam, invitations []uiPeopleInvitation, former, suspended []uiPeopleFormer) uiPeopleOrg {
+	return uiPeopleOrg{
+		ID:          o.id,
+		Name:        o.name,
+		State:       o.state,
+		MyRole:      o.role,
+		CanManage:   manager,
+		Members:     members,
+		Teams:       teams,
+		Invitations: invitations,
+		Former:      former,
+		Suspended:   suspended,
 	}
 }
 
 // loadPeopleOrganizations builds the People screen: the caller's organizations
 // with their members, teams and invitations, plus every organization for the
 // platform admin.
-func (rt *Router) loadPeopleOrganizations(ctx context.Context, userID int64, platformAdmin bool, now time.Time) (peopleList, error) {
+func (rt *Router) loadPeopleOrganizations(ctx context.Context, userID int64, platformAdmin bool, now time.Time) ([]any, error) {
 	mine, err := rt.loadMyPeopleOrgs(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	orgs := make(peopleList, 0, len(mine))
+	orgs := make([]any, 0, len(mine))
 	seen := make(map[int64]struct{}, len(mine))
 	for _, o := range mine {
 		seen[o.id] = struct{}{}
@@ -436,9 +433,9 @@ func (rt *Router) loadPeopleOrganizations(ctx context.Context, userID int64, pla
 		if err != nil {
 			return nil, err
 		}
-		invitations := make(peopleList, 0)
-		former := make(peopleList, 0)
-		suspended := make(peopleList, 0)
+		invitations := make([]uiPeopleInvitation, 0)
+		former := make([]uiPeopleFormer, 0)
+		suspended := make([]uiPeopleFormer, 0)
 		if manager {
 			invitations, former, suspended, err = rt.loadOrgInvitations(ctx, o.id, logins, now)
 			if err != nil {
@@ -456,4 +453,13 @@ func (rt *Router) loadPeopleOrganizations(ctx context.Context, userID int64, pla
 		orgs = append(orgs, others...)
 	}
 	return orgs, nil
+}
+
+// timePtrStr formats a nullable timestamp: nil stays nil (JSON null).
+func timePtrStr(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.UTC().Format(time.RFC3339Nano)
+	return &s
 }

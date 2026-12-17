@@ -162,38 +162,42 @@ func TestFilterOverviewByContextHiddenTeam(t *testing.T) {
 	}
 }
 
+func ptrInt64(v int64) *int64 { return &v }
+
 func TestFilterPeopleByContext(t *testing.T) {
-	orgs := []map[string]any{{
-		"teams": []map[string]any{
-			{"id": int64(1), "name": "pro", "members": []string{"me", "ann", "bob"}},
-			{"id": int64(2), "name": "perso", "members": []string{"me", "bob", "cid"}},
+	orgs := []any{uiPeopleOrg{
+		Teams: []uiPeopleTeam{
+			{ID: 1, Name: "pro", Members: []string{"me", "ann", "bob"}},
+			{ID: 2, Name: "perso", Members: []string{"me", "bob", "cid"}},
 		},
-		"members": []map[string]any{
-			{"login": "me", "is_me": true}, {"login": "ann"}, {"login": "bob"}, {"login": "cid"}, {"login": "dan"},
+		Members: []uiPeopleMember{
+			{Login: "me", IsMe: true}, {Login: "ann"}, {Login: "bob"}, {Login: "cid"}, {Login: "dan"},
 		},
-		"invitations": []map[string]any{
-			{"id": int64(7), "team_id": int64(2), "team": "perso"},
-			{"id": int64(8), "team_id": (*int64)(nil), "team": "perso"},
-			{"id": int64(9), "team_id": int64(1), "team": "pro"},
+		Invitations: []uiPeopleInvitation{
+			{ID: 7, TeamID: ptrInt64(2), Team: "perso"},
+			{ID: 8, TeamID: nil, Team: "perso"},
+			{ID: 9, TeamID: ptrInt64(1), Team: "pro"},
 		},
 	}}
-	orgs[0]["teams"] = append(orgs[0]["teams"].([]map[string]any),
-		map[string]any{"id": int64(4), "name": "Général", "is_default": true, "members": []string{"me"}})
+	org := orgs[0].(uiPeopleOrg)
+	org.Teams = append(org.Teams,
+		uiPeopleTeam{ID: 4, Name: "Général", IsDefault: true, Members: []string{"me"}})
+	orgs[0] = org
 	filterPeopleByContext(orgs, map[int64]bool{1: true, 2: false, 4: false})
-	o := orgs[0]
+	o := orgs[0].(uiPeopleOrg)
 	teamIDs := []any{}
-	for _, team := range o["teams"].([]map[string]any) {
-		teamIDs = append(teamIDs, team["id"])
+	for _, team := range o.Teams {
+		teamIDs = append(teamIDs, team.ID)
 	}
 	// The hidden team's card leaves; the default team, which holds everyone, never does.
 	if !reflect.DeepEqual(teamIDs, []any{int64(1), int64(4)}) {
 		t.Errorf("teams = %v, want [1 4]", teamIDs)
 	}
 	// Members and invitations are access management: never filtered.
-	if got := len(o["members"].([]map[string]any)); got != 5 {
+	if got := len(o.Members); got != 5 {
 		t.Errorf("members = %d, want 5", got)
 	}
-	if got := len(o["invitations"].([]map[string]any)); got != 3 {
+	if got := len(o.Invitations); got != 3 {
 		t.Errorf("invitations = %d, want 3", got)
 	}
 }
