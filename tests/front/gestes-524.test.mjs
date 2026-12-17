@@ -207,6 +207,16 @@ test('session en veille : « Terminer » reste actif dans le menu, grisé sur un
   assert.match(finie.aide, /déjà terminée/);
 });
 
+test('session en veille : la cause dit « hibernée », jamais « terminée »', () => {
+  const veille = P.sessionItems(session({ ended_at: '2026-12-17T09:00:00Z',
+    handoff: { id: 3, state: 'hibernated' } }), tous);
+  assert.match(item(veille, 'Ouvrir').aide, /hibernée, réveillée par un message/);
+  assert.doesNotMatch(item(veille, 'Ouvrir').aide, /session terminée/);
+  // une session vraiment finie garde ses mots
+  const finie = P.sessionItems(session({ ended_at: '2026-12-17T09:00:00Z' }), tous);
+  assert.match(item(finie, 'Ouvrir').aide, /session terminée/);
+});
+
 test('session terminée : rien ne la termine, la cause du serveur est dite', () => {
   const s = session({ ended_at: '2026-12-17T09:00:00Z',
     end: { mode: 'none', reason_code: 'session_ended' } });
