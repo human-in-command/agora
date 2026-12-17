@@ -26,13 +26,41 @@ const MODELS = [
 beforeEach(() => setAppLanguage('en'));
 
 test('one line per level served, the others to add', () => {
-  const r = levelRows(MODELS, 'anthropic');
-  // opus chosen for standard keeps its default advanced level.
+  // opus chosen for standard (stored choice) keeps its default advanced level.
+  const own20 = [{ tool: 'claude-code', provider: 'anthropic', rank: 20, model_id: 'claude-opus-5-5' }];
+  const r = levelRows(MODELS, 'anthropic', '', own20);
   assert.deepEqual(r.rows.map((x) => [x.label, x.name, x.own]),
-    [['Basic', 'Haiku 5.5', false], ['Standard', 'Opus 5.5 · medium', true], ['Advanced', 'Opus 5.5 · medium', true], ['Expert', 'Opus 5.5 · high', false]]);
+    [['Basic', 'Haiku 5.5', false], ['Standard', 'Opus 5.5 · medium', true], ['Advanced', 'Opus 5.5 · medium', false], ['Expert', 'Opus 5.5 · high', false]]);
   assert.deepEqual(r.missing.map((x) => [x.label, x.own]), [['Max', false]]);
   assert.deepEqual([r.options.length, r.more.length, r.others], [3, 2, 2]);
   assert.deepEqual(levelRows(null, 'anthropic').rows, []);
+});
+
+test('own is solely the stored choice, never a rank difference', () => {
+  const moved = [m('claude-opus-5-5', 20, 30, true, 'medium', [20, 30])]; // rank != default_rank
+  const plain = levelRows(moved, 'anthropic');
+  assert.equal(plain.rows.find((x) => x.rank === 20).own, false);
+  assert.equal(plain.rows.find((x) => x.rank === 30).own, false);
+  const chosen = [{ tool: 'claude-code', provider: 'anthropic', rank: 20, model_id: 'claude-opus-5-5' }];
+  const withChoice = levelRows(moved, 'anthropic', '', chosen);
+  assert.equal(withChoice.rows.find((x) => x.rank === 20).own, true);
+  assert.equal(withChoice.rows.find((x) => x.rank === 30).own, false);
+  const mx = levelMatrix([{ id: 1, provider: 'anthropic', label: 'Pro' }], moved, chosen);
+  assert.equal(mx.rows[1].cells[0].own, true);
+  assert.equal(mx.rows[2].cells[0].own, false);
+});
+
+test('the level shows the model the choice names, even when another is current', () => {
+  const models = [
+    m('a-model', 10, 10, true, '', [10, 20]),
+    m('b-model', 10, 10, false, '', [20]),
+  ];
+  const choices = [{ tool: 'claude-code', provider: 'anthropic', rank: 20, model_id: 'b-model' }];
+  const rows = levelRows(models, 'anthropic', '', choices);
+  assert.equal(rows.rows.find((r) => r.rank === 20).current, 'claude-code|b-model');
+  assert.equal(rows.rows.find((r) => r.rank === 20).own, true);
+  // without a choice, the level shows the one arbitration gives now
+  assert.equal(levelRows(models, 'anthropic').rows.find((r) => r.rank === 20).current, 'claude-code|a-model');
 });
 
 test('the model shown is the one given now, not the first of its level', () => {
@@ -110,7 +138,8 @@ const ACCOUNTS = [
 
 test('levelMatrix builds the 5 tiers × all subscriptions in English, flagging suspended ones', () => {
   setAppLanguage('en');
-  const mx = levelMatrix(ACCOUNTS, MODELS);
+  const own20 = [{ tool: 'claude-code', provider: 'anthropic', rank: 20, model_id: 'claude-opus-5-5' }];
+  const mx = levelMatrix(ACCOUNTS, MODELS, own20);
   assert.deepEqual(
     mx.columns.map((c) => [c.id, c.provider, c.label, c.cardId, c.suspended, c.manualOnly, c.inactive]),
     [
@@ -140,8 +169,9 @@ test('levelMatrix builds the 5 tiers × all subscriptions in English, flagging s
       [['—', true, 'sp-account-1'], ['—', true, 'sp-account-2'], ['—', true, 'sp-account-3'], ['—', true, 'sp-account-4']],
     ],
   );
-  assert.equal(mx.rows[1].cells[0].own, true);
+  assert.equal(mx.rows[1].cells[0].own, true); // standard: the stored choice
   assert.equal(mx.rows[0].cells[0].own, false);
+  assert.equal(mx.rows[2].cells[0].own, false); // advanced: same model, no choice there
   assert.equal(tp('abonnements.matrix_title'), 'Models by level and subscription');
   assert.equal(tp('abonnements.matrix_level'), 'Level');
   assert.equal(tp('abonnements.matrix_goto', { nom: 'Claude' }), 'Go to Claude card');
@@ -369,4 +399,56 @@ test('mergeAccountDetails attaches multi-account opencode installation to second
 
   const toolOpts = accountToolOptions(merged[1]);
   assert.equal(toolOpts[1].value, 'opencode');
+});
+
+// End-to-end on RECORDED real server answers (#838): the fixtures are the projected
+// responses of a live preview copy (GET /api/v3/ui/model-selection/panel and the
+// PUT /api/v3/ui/model-selection/levels response) after choosing
+// vibe/mistral/standard = mistral-medium-3.5, then after restoring that level.
+const fixture = (name) => JSON.parse(readFileSync(
+  fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8'));
+
+test('recorded panel after a choice: the screen shows the chosen model at its level only', () => {
+  const fx = fixture('levels-panel-838-after-choice.json');
+  const rows = levelRows(fx.models, 'mistral', '', fx.choices);
+  const basic = rows.rows.find((r) => r.rank === 10);
+  const standard = rows.rows.find((r) => r.rank === 20);
+  assert.equal(basic.current, 'vibe|mistral-large-4-0');
+  assert.equal(basic.own, false);
+  assert.equal(standard.current, 'vibe|mistral-medium-3.5');
+  assert.equal(standard.own, true);
+  // the chosen model serves its default level too, but without a choice there the
+  // screen shows the model arbitration gives now, not the chosen one
+  assert.deepEqual(rows.rows.filter((r) => r.current === 'vibe|mistral-medium-3.5').map((r) => r.rank), [20]);
+  assert.equal(rows.rows.find((r) => r.rank === 10).current, 'vibe|mistral-large-4-0');
+
+  const mx = levelMatrix(fx.accounts, fx.models, fx.choices);
+  const col = mx.columns.findIndex((c) => c.provider === 'mistral');
+  assert.equal(mx.rows[0].cells[col].model, 'mistral-large-4-0');
+  assert.equal(mx.rows[0].cells[col].own, false);
+  assert.equal(mx.rows[1].cells[col].model, 'mistral-medium-3.5');
+  assert.equal(mx.rows[1].cells[col].own, true);
+});
+
+test('recorded panel after a restore: the level is back to the default model, no star', () => {
+  const fx = fixture('levels-panel-838-after-restore.json');
+  assert.ok(!fx.choices.some((c) => c.provider === 'mistral'));
+  const rows = levelRows(fx.models, 'mistral', '', fx.choices);
+  const standard = rows.rows.find((r) => r.rank === 20);
+  assert.equal(standard.current, 'vibe|mistral-large-4-0');
+  assert.equal(standard.own, false);
+  const mx = levelMatrix(fx.accounts, fx.models, fx.choices);
+  const col = mx.columns.findIndex((c) => c.provider === 'mistral');
+  assert.equal(mx.rows[1].cells[col].model, 'mistral-large-4-0');
+  assert.equal(mx.rows[1].cells[col].own, false);
+});
+
+test('recorded PUT response after a choice: the server serves only the chosen model at that level', () => {
+  const fx = fixture('levels-put-838-response.json');
+  assert.ok(fx.choices.some((c) => c.tool === 'vibe' && c.provider === 'mistral' && c.rank === 20 && c.model_id === 'mistral-medium-3.5'));
+  const vibe20 = fx.levels['20'].candidates.filter((c) => c.tool === 'vibe');
+  assert.deepEqual(vibe20.map((c) => c.model_id), ['mistral-medium-3.5']);
+  const large10 = fx.levels['10'].candidates.find((c) => c.model_id === 'mistral-large-4-0');
+  assert.deepEqual(large10.serves_ranks, [10]);
+  assert.equal(large10.selected, true);
 });

@@ -1,0 +1,142 @@
+{
+ "_recorded": "GET /api/v3/ui/model-selection/panel on the #838 preview copy (after PUT choice vibe/mistral/20=mistral-medium-3.5), projected to the fields the screen reads and to the mistral/kilo providers only",
+ "accounts": [
+  {
+   "id": 89842,
+   "provider": "kilo",
+   "label": "Kilo Gateway",
+   "provider_label": "Kilo Gateway",
+   "preferred_tool": null,
+   "suspended": false,
+   "manual_only": false
+  },
+  {
+   "id": 173827,
+   "provider": "mistral",
+   "label": "Mistral (Vibe)",
+   "provider_label": "Mistral",
+   "preferred_tool": null,
+   "suspended": false,
+   "manual_only": false
+  }
+ ],
+ "models": [
+  {
+   "provider": "kilo",
+   "tool": "opencode",
+   "model": "glm-5.3",
+   "effort": "",
+   "rank": 10,
+   "default_rank": 10,
+   "up_to_rank": 0,
+   "serves_ranks": [
+    10
+   ],
+   "current": true
+  },
+  {
+   "provider": "kilo",
+   "tool": "opencode",
+   "model": "free",
+   "effort": "",
+   "rank": 10,
+   "default_rank": 10,
+   "up_to_rank": 0,
+   "serves_ranks": [
+    10
+   ],
+   "current": false
+  },
+  {
+   "provider": "kilo",
+   "tool": "opencode",
+   "model": "openrouter/recursive/flint-v1.1:free",
+   "effort": "",
+   "rank": 10,
+   "default_rank": 10,
+   "up_to_rank": 0,
+   "serves_ranks": [
+    10
+   ],
+   "current": false
+  },
+  {
+   "provider": "mistral",
+   "tool": "vibe",
+   "model": "mistral-large-4-0",
+   "effort": "",
+   "rank": 10,
+   "default_rank": 10,
+   "up_to_rank": 20,
+   "serves_ranks": [
+    10
+   ],
+   "current": true
+  },
+  {
+   "provider": "mistral",
+   "tool": "vibe",
+   "model": "mistral-medium-3.5",
+   "effort": "",
+   "rank": 20,
+   "default_rank": 10,
+   "up_to_rank": 0,
+   "serves_ranks": [
+    10,
+    20
+   ],
+   "current": true
+  },
+  {
+   "provider": "mistral",
+   "tool": "vibe",
+   "model": "deepseek-v4-1-flash-1017",
+   "effort": "",
+   "rank": 10,
+   "default_rank": 10,
+   "up_to_rank": 20,
+   "serves_ranks": [
+    10
+   ],
+   "current": false
+  },
+  {
+   "provider": "kilo",
+   "tool": "opencode",
+   "model": "kilo/meta/muse-ember-1.1:free",
+   "effort": "",
+   "rank": 20,
+   "default_rank": 0,
+   "up_to_rank": 0,
+   "serves_ranks": [
+    20
+   ],
+   "current": true
+  },
+  {
+   "provider": "mistral",
+   "tool": "vibe",
+   "model": "zai-glm-5-3",
+   "effort": "",
+   "rank": 0,
+   "default_rank": 0,
+   "up_to_rank": 0,
+   "serves_ranks": null,
+   "current": false
+  }
+ ],
+ "choices": [
+  {
+   "tool": "opencode",
+   "provider": "kilo",
+   "rank": 20,
+   "model_id": "openrouter/meta/muse-ember-1.1:free"
+  },
+  {
+   "tool": "vibe",
+   "provider": "mistral",
+   "rank": 20,
+   "model_id": "mistral-medium-3.5"
+  }
+ ]
+}

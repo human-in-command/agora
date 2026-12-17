@@ -230,10 +230,23 @@ function modelsOf(models, provider, tool = '') {
 }
 
 /**
+ * The model a level shows: the one the owner's stored choice names for it, else
+ * the one arbitration gives now (`current`), else the first serving it.
+ */
+function shownAt(at, choices, provider, tool, rank) {
+  const ch = choiceAt(choices, provider, tool, rank);
+  if (ch && ch.model_id) {
+    const chosen = at.find((m) => m.model === ch.model_id);
+    if (chosen) return chosen;
+  }
+  return at.find((m) => m.current) || at[0];
+}
+
+/**
  * The levels of a subscription: `rows`, one `{rank, label, current, name, own}` per level it
- * serves (`own`: the owner chose this level); `missing`, the levels it does not serve
- * (`{rank, label, own}`); `options`, the models to choose from (`{key, name}`), those serving
- * a level first; `others`, how many run only when named.
+ * serves (`own`: a stored choice addresses this level — the single criterion); `missing`,
+ * the levels it does not serve (`{rank, label, own}`); `options`, the models to choose from
+ * (`{key, name}`), those serving a level first; `others`, how many run only when named.
  */
 export function levelRows(models, provider, tool = '', choices = []) {
   const mine = modelsOf(models, provider, tool);
@@ -241,9 +254,8 @@ export function levelRows(models, provider, tool = '', choices = []) {
   const missing = [];
   for (const { rank, label } of COGNITIVE_TIERS) {
     const at = mine.filter((m) => servesLevel(m, rank));
-    const shown = at.find((m) => m.current) || at[0];
-    const own = !!choiceAt(choices, provider, tool, rank)
-      || mine.some((m) => m.rank !== m.default_rank && (m.rank === rank || m.default_rank === rank));
+    const shown = shownAt(at, choices, provider, tool, rank);
+    const own = !!choiceAt(choices, provider, tool, rank);
     if (shown) rows.push({ rank, label, current: shown.key, name: shown.name, own });
     else missing.push({ rank, label, own });
   }
@@ -319,7 +331,10 @@ export function levelMatrix(accounts, models, choices = []) {
     cells: columns.map((col) => {
       const mine = byScope.get(`${col.provider}|${col.tool}`) || [];
       const at = mine.filter((m) => servesLevel(m, rank));
-      const shown = at.find((m) => m.rank === rank && m.current) || at.find((m) => m.rank === rank) || at[0];
+      const ch = choiceAt(choices, col.provider, col.tool, rank);
+      const chosen = ch && ch.model_id ? at.find((m) => m.model === ch.model_id) : null;
+      const shown = chosen || at.find((m) => m.rank === rank && m.current) || at.find((m) => m.rank === rank) || at[0];
+      const own = !!ch;
       if (!shown) {
         return {
           accountId: col.id,
@@ -329,12 +344,10 @@ export function levelMatrix(accounts, models, choices = []) {
           text: EM_DASH,
           model: '',
           effort: '',
-          own: !!choiceAt(choices, col.provider, col.tool, rank),
+          own,
           viaUpTo: false,
         };
       }
-      const own = !!choiceAt(choices, col.provider, col.tool, rank)
-        || mine.some((m) => m.rank !== m.default_rank && (m.rank === rank || m.default_rank === rank));
       return {
         accountId: col.id,
         cardId: col.cardId,

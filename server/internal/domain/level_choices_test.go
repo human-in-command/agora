@@ -2,6 +2,7 @@ package domain
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -274,5 +275,161 @@ func TestWildcardProviderChoice(t *testing.T) {
 		if m.ServesRank(ExpertRank) {
 			t.Fatalf("wildcard 'no model' at expert must empty it for provider %s, still served by %s", m.Account, m.LevelID())
 		}
+	}
+}
+
+func TestApplyLevelChoicesCoverWholeLevelBand(t *testing.T) {
+	// A choice addresses a level, so the level's canonical rank AND its
+	// sub-level notch (rank 19 is standard's notch) are set or cleared together;
+	// clearing the rank bit alone still leaves the notch, and the level keeps
+	// showing as served (#838).
+	catalog := []AvailableModel{
+		{ID: "mistral-large-4-0", Account: "mistral", Tool: "vibe", Rank: BasicRank, UpToRank: StandardRank},
+		{ID: "mistral-medium-3.5", Account: "mistral", Tool: "vibe", Rank: BasicRank},
+	}
+	choices := []LevelModelChoice{{Tool: "vibe", Provider: "mistral", LevelRank: StandardRank, ModelID: "mistral-medium-3.5"}}
+	got := ApplyLevelChoices(catalog, choices, nil)
+	byID := map[string]AvailableModel{}
+	for _, m := range got {
+		byID[m.LevelID()] = m
+	}
+	large := byID["mistral-large-4-0"]
+	if !large.ServesRank(BasicRank) || large.ServesRank(StandardRank) || large.ServesRank(StandardRank-1) {
+		t.Fatalf("large must serve basic only: levels=%v serves20=%v serves19=%v",
+			large.ServedLevels(), large.ServesRank(StandardRank), large.ServesRank(StandardRank-1))
+	}
+	if lv := large.ServedLevels(); !reflect.DeepEqual(lv, []int{BasicRank}) {
+		t.Fatalf("large ServedLevels = %v, want [10]", lv)
+	}
+	medium := byID["mistral-medium-3.5"]
+	if !medium.ServesRank(BasicRank) || !medium.ServesRank(StandardRank) || !medium.ServesRank(StandardRank-1) {
+		t.Fatalf("medium must serve basic and the whole standard band, got %v", medium.ServedLevels())
+	}
+	if lv := medium.ServedLevels(); !reflect.DeepEqual(lv, []int{BasicRank, StandardRank}) {
+		t.Fatalf("medium ServedLevels = %v, want [10 20]", lv)
+	}
+	// "no model" at a level clears the whole band too.
+	for _, m := range ApplyLevelChoices(catalog,
+		[]LevelModelChoice{{Tool: "vibe", Provider: "mistral", LevelRank: StandardRank, ModelID: ""}}, nil) {
+		if m.ServesRank(StandardRank) || m.ServesRank(StandardRank-1) {
+			t.Fatalf("%s still serves the standard band after 'no model': %v", m.LevelID(), m.ServedLevels())
+		}
+	}
+	// The single-entry named-model path agrees — on this test's own grid lines,
+	// never the shipped ones, which change with the catalog.
+	instanceModels(t, map[string]string{
+		"vibe.json": `{"provider":"mistral","models":[
+			{"model":"mistral-large-4-0","level":"basic","up_to":"standard"},
+			{"model":"mistral-medium-3.5","level":"basic"}]}`,
+	})
+	served := NamedModelServedLevels("vibe", "mistral-large-4-0", "", "mistral", choices, nil)
+	if lv := (AvailableModel{LevelsServed: served}).ServedLevels(); !reflect.DeepEqual(lv, []int{BasicRank}) {
+		t.Fatalf("NamedModelServedLevels(large) = %v, want [10]", lv)
+	}
+	served = NamedModelServedLevels("vibe", "mistral-medium-3.5", "", "mistral", choices, nil)
+	if lv := (AvailableModel{LevelsServed: served}).ServedLevels(); !reflect.DeepEqual(lv, []int{BasicRank, StandardRank}) {
+		t.Fatalf("NamedModelServedLevels(medium) = %v, want [10 20]", lv)
+	}
+}
+
+// oldServedLevels is the served-levels display of a raw catalog entry before
+// #838: the canonical levels its rank/up_to range covered.
+func oldServedLevels(m AvailableModel) []int {
+	r, u := LevelOfRank(m.Rank), LevelOfRank(m.UpToRank)
+	var out []int
+	for _, lv := range AllLevelRanks {
+		if r > 0 && (lv == r || (lv > r && lv <= u && lv < MaxRank)) {
+			out = append(out, lv)
+		}
+	}
+	return out
+}
+
+func TestNoChoiceKeepsExactCatalogServedSet(t *testing.T) {
+	// #838 promise: without any choice, every shipped grid line keeps exactly
+	// the served set it had before — ServesRank identical to the raw entry for
+	// every rank, and the same served levels.
+	full := make([]AvailableModel, 0, len(modelGrid))
+	for i := range modelGrid {
+		full = append(full, modelGrid[i].model)
+	}
+	got := ApplyLevelChoices(full, nil, nil)
+	if len(got) != len(full) {
+		t.Fatalf("no choice: %d catalog lines in, %d out", len(full), len(got))
+	}
+	for i, raw := range full {
+		m := got[i]
+		for r := 1; r <= MaxRank+2; r++ {
+			if m.ServesRank(r) != raw.ServesRank(r) {
+				t.Fatalf("line %s/%s rank=%d upTo=%d: ServesRank(%d) = %v, raw catalog = %v",
+					raw.Tool, raw.LevelID(), raw.Rank, raw.UpToRank, r, m.ServesRank(r), raw.ServesRank(r))
+			}
+		}
+		if lv, old := m.ServedLevels(), oldServedLevels(raw); !reflect.DeepEqual(lv, old) {
+			t.Fatalf("line %s/%s rank=%d upTo=%d: ServedLevels = %v, old display = %v",
+				raw.Tool, raw.LevelID(), raw.Rank, raw.UpToRank, lv, old)
+		}
+	}
+	// A model declared outside the grid, without choice: serves nothing, as before.
+	off := ApplyLevelChoices([]AvailableModel{{ID: "totally-unknown-9000", Tool: "opencode", Account: "openrouter"}}, nil, nil)
+	if len(off) != 1 || len(off[0].ServedLevels()) != 0 || off[0].ServesAny() {
+		t.Fatalf("off-grid declared model must serve nothing without choice: %+v", off[0])
+	}
+}
+
+func TestNamedModelResolvesWithinItsProvider(t *testing.T) {
+	// "free" is a line of several opencode providers with different levels
+	// (kilo: basic; openrouter: basic..standard): a named resolution scoped to a
+	// provider must take that provider's line, never the other's. Own grid
+	// lines, not the shipped ones.
+	instanceModels(t, map[string]string{
+		"opencode__openrouter.json": `{"provider":"openrouter","models":[{"model":"free","level":"basic","up_to":"standard"}]}`,
+		"opencode__kilo.json":       `{"provider":"kilo","models":[{"model":"free","level":"basic"}]}`,
+	})
+	ro, okRO := gridLineForProvider("opencode", "openrouter", "free", "")
+	ki, okKI := gridLineForProvider("opencode", "kilo", "free", "")
+	if !okRO || !okKI {
+		t.Fatalf("gridLineForProvider free: openrouter ok=%v kilo ok=%v", okRO, okKI)
+	}
+	if !strings.EqualFold(ro.Account, "openrouter") || !strings.EqualFold(ki.Account, "kilo") {
+		t.Fatalf("scoped resolution leaked across providers: openrouter->%q kilo->%q", ro.Account, ki.Account)
+	}
+	if ro.Rank != BasicRank || ro.UpToRank != StandardRank || ki.Rank != BasicRank || ki.UpToRank != 0 {
+		t.Fatalf("free lines: openrouter rank=%d upTo=%d (want 10/20), kilo rank=%d upTo=%d (want 10/0)",
+			ro.Rank, ro.UpToRank, ki.Rank, ki.UpToRank)
+	}
+	sRO := NamedModelServedLevels("opencode", "free", "", "openrouter", nil, nil)
+	sKI := NamedModelServedLevels("opencode", "free", "", "kilo", nil, nil)
+	if lv := (AvailableModel{LevelsServed: sRO}).ServedLevels(); !reflect.DeepEqual(lv, []int{BasicRank, StandardRank}) {
+		t.Fatalf("openrouter free served = %v, want [10 20]", lv)
+	}
+	if lv := (AvailableModel{LevelsServed: sKI}).ServedLevels(); !reflect.DeepEqual(lv, []int{BasicRank}) {
+		t.Fatalf("kilo free served = %v, want [10]", lv)
+	}
+	// Without a provider, the plain resolution is unchanged (launch path).
+	if _, ok := NamedModelEntry("opencode", "free", ""); !ok {
+		t.Fatalf("unscoped NamedModelEntry(opencode, free) must still resolve")
+	}
+}
+
+func TestOffGridDeclaredModelServesOnlyWhatAChoiceNames(t *testing.T) {
+	// A declared model outside the grid loop has no catalog line: its served set
+	// is a bare entry plus the choices/legacy rows — never a loosely matched
+	// line of another tool or provider (which invented ranges, #838 panel diff).
+	bare := []AvailableModel{{ID: "kilo/meta/muse-ember-1.1:free", Tool: "opencode", Account: "kilo"}}
+	choices := []LevelModelChoice{{Tool: "opencode", Provider: "kilo", LevelRank: StandardRank, ModelID: "openrouter/meta/muse-ember-1.1:free"}}
+	got := ApplyLevelChoices(bare, choices, nil)
+	if lv := got[0].ServedLevels(); !reflect.DeepEqual(lv, []int{StandardRank}) {
+		t.Fatalf("off-grid declared model named by a (bare-matching) choice: served %v, want [20]", lv)
+	}
+	// Same model, no choice: serves nothing, exactly as before #838.
+	none := ApplyLevelChoices(bare, nil, nil)
+	if len(none[0].ServedLevels()) != 0 {
+		t.Fatalf("off-grid declared model without choice must serve nothing, got %v", none[0].ServedLevels())
+	}
+	// A name another tool/provider ranks must not leak in.
+	other := []AvailableModel{{ID: "zai-glm-5-3", Tool: "vibe", Account: "mistral"}}
+	if lv := ApplyLevelChoices(other, nil, nil)[0].ServedLevels(); len(lv) != 0 {
+		t.Fatalf("zai-glm-5-3 declared on vibe/mistral must serve nothing without choice, got %v", lv)
 	}
 }

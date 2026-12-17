@@ -561,3 +561,37 @@ func TestLocalGridAccountIsolationAndBareIDRejection(t *testing.T) {
 		t.Fatalf("basic with local-gpu full and local-cpu empty = %+v (reason=%q), want opencode/muse-ember-1.1-free", basic.Chosen, basic.Reason)
 	}
 }
+
+func TestLevelsPanelModelsOffGridDeclaredModel(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 10, "google": 10, "zai": 10})
+	kiloID := int64(201)
+	b.toolAccounts = append(b.toolAccounts,
+		domain.ToolAccount{ID: kiloID, Provider: "kilo", Label: "Kilo Gateway", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree})
+	insts := []domain.Installation{{
+		Tool: "opencode",
+		Accounts: []domain.InstallationAccount{
+			{ToolAccountID: kiloID, Models: []byte(`["kilo/meta/muse-ember-1.1:free"]`)},
+		},
+	}}
+	byModel := func() map[string]LevelsPanelModel {
+		out := map[string]LevelsPanelModel{}
+		for _, m := range b.panelModels(insts) {
+			out[m.Provider+"|"+m.Model] = m
+		}
+		return out
+	}
+
+	// Without any choice, the off-grid declared model serves nothing — exactly
+	// the pre-#838 panel, with no line borrowed from another tool/provider.
+	b.choices = nil
+	if m := byModel()["kilo|kilo/meta/muse-ember-1.1:free"]; len(m.ServesRanks) != 0 {
+		t.Fatalf("off-grid declared model without choice must serve nothing, got %v", m.ServesRanks)
+	}
+
+	// A choice naming it (bare-matching id) makes it serve its chosen level.
+	b.choices = []domain.LevelModelChoice{{Tool: "opencode", Provider: "kilo", LevelRank: domain.StandardRank, ModelID: "openrouter/meta/muse-ember-1.1:free"}}
+	if m := byModel()["kilo|kilo/meta/muse-ember-1.1:free"]; len(m.ServesRanks) != 1 || m.ServesRanks[0] != domain.StandardRank || m.Rank != domain.StandardRank {
+		t.Fatalf("chosen off-grid declared model = %+v, want serves [20] rank 20", m)
+	}
+}

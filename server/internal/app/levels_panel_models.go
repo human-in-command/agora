@@ -38,8 +38,14 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 	// The model each subscription gives at each level.
 	offered := resolveDeclaredModelsForAccounts(installations, b.toolAccounts, b.choices, b.overrides)
 	byProvider := make(map[string][]domain.AvailableModel)
+	servedByKey := make(map[string]domain.LevelsServed, len(offered))
 	for _, m := range offered {
 		byProvider[m.Account] = append(byProvider[m.Account], m)
+		// The served set comes from the catalog entry of this very (tool,
+		// provider) line, as ApplyLevelChoices computed it — never re-resolved
+		// by bare name, which would leak another provider's line of the same
+		// tool when two providers share a model name (#838).
+		servedByKey[key(m.Tool, m.Account, m.ID, m.SettingsID)] = m.LevelsServed
 	}
 	arb := b.arb.ToolNamed()
 	arb.Suspended = nil
@@ -63,7 +69,15 @@ func (b *arbitrationBoard) panelModels(installations []domain.Installation) []Le
 		}
 		seen[k] = true
 		ids[key(m.Tool, m.Account, resolvedID, "")] = true
-		served := domain.NamedModelServedLevels(m.Tool, levelID, m.Effort, m.Account, b.choices, b.overrides)
+		served, ok := servedByKey[k]
+		if !ok {
+			// Declared outside the grid loop: it has no catalog line of its own
+			// here, so its served set is the choices and legacy rank-0 rows on a
+			// bare entry — never a loosely matched line of another tool or
+			// provider, which would invent a range the model does not have.
+			bare := []domain.AvailableModel{{ID: levelID, Tool: m.Tool, Account: m.Account, SettingsID: m.SettingsID}}
+			served = domain.ApplyLevelChoices(bare, b.choices, b.overrides)[0].LevelsServed
+		}
 		servesRanks := domain.AvailableModel{ID: levelID, Tool: m.Tool, Account: m.Account, SettingsID: m.SettingsID, Rank: m.Rank, UpToRank: m.UpToRank, LevelsServed: served}.ServedLevels()
 		rank := domain.LevelOfRank(m.Rank)
 		entry := domain.AvailableModel{ID: levelID, Tool: m.Tool, Account: m.Account, SettingsID: m.SettingsID}

@@ -40,6 +40,34 @@ func (s *LevelsServed) Clear(rank int) {
 	}
 }
 
+// ranksOfLevel returns every rank that belongs to the canonical level L:
+// L itself and its sub-level notch (LevelOfRank maps both to L).
+func ranksOfLevel(level int) []int {
+	var out []int
+	for r := 10; r <= MaxRank; r++ {
+		if LevelOfRank(r) == level {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// SetLevel adds every rank of the canonical level L to the set: a choice
+// addresses a level, so it must cover the level's notch too, else the level
+// still shows as served.
+func (s *LevelsServed) SetLevel(level int) {
+	for _, r := range ranksOfLevel(level) {
+		s.Set(r)
+	}
+}
+
+// ClearLevel removes every rank of the canonical level L from the set.
+func (s *LevelsServed) ClearLevel(level int) {
+	for _, r := range ranksOfLevel(level) {
+		s.Clear(r)
+	}
+}
+
 // Has reports whether rank is in the set.
 func (s LevelsServed) Has(rank int) bool {
 	return rank >= 10 && rank <= MaxRank && s&(1<<(rank-10)) != 0
@@ -153,20 +181,28 @@ func providerOffersModel(models []AvailableModel, tool, provider, modelID string
 			return true
 		}
 	}
+	// The static grid counts too, scoped to this provider's own lines: a
+	// named-model resolution runs on a one-entry catalog, but the grid still
+	// knows whether this provider offers the named model.
+	if entry, ok := gridLineForProvider(tool, provider, modelID, ""); ok &&
+		strings.ToLower(strings.TrimSpace(entry.Account)) == provider {
+		return true
+	}
 	return false
 }
 
-// applyLevelChoice applies one (tool, provider, rank) choice to the model's
+// applyLevelChoice applies one (tool, provider, level) choice to the model's
 // served set: the chosen model is added, every other model of the level is
-// removed, and "" ("no model") empties the level.
+// removed, and "" ("no model") empties the level. The whole level band is
+// set or cleared (canonical rank and its notch), never the rank bit alone.
 func applyLevelChoice(served *LevelsServed, choices []LevelModelChoice, m AvailableModel, rank int, modelID string) {
 	switch {
 	case modelID == "":
-		served.Clear(rank)
+		served.ClearLevel(rank)
 	case choiceModelMatchesID(choices, m, rank, modelID):
-		served.Set(rank)
+		served.SetLevel(rank)
 	default:
-		served.Clear(rank)
+		served.ClearLevel(rank)
 	}
 }
 
@@ -271,6 +307,7 @@ func materializeUnmatchedChoices(choices []LevelModelChoice, matched []bool) []A
 			continue
 		}
 		served := servedLevelsOfChoice(choices, c)
+		served.MarkComputed()
 		ranks := served.Ranks()
 		base := 0
 		if len(ranks) > 0 {
@@ -294,7 +331,7 @@ func servedLevelsOfChoice(choices []LevelModelChoice, c LevelModelChoice) (serve
 		if strings.EqualFold(strings.TrimSpace(cc.ModelID), strings.TrimSpace(c.ModelID)) &&
 			strings.EqualFold(strings.ToLower(NormalizeToolAlias(cc.Tool)), strings.ToLower(NormalizeToolAlias(c.Tool))) &&
 			strings.EqualFold(strings.ToLower(strings.TrimSpace(cc.Provider)), strings.ToLower(strings.TrimSpace(c.Provider))) {
-			served.Set(cc.LevelRank)
+			served.SetLevel(cc.LevelRank)
 		}
 	}
 	return served
@@ -409,18 +446,27 @@ func NamedModelEntry(tool, modelID, effort string) (AvailableModel, bool) {
 }
 
 // namedEntryOrBare resolves the entry of a named model, falling back to a bare
-// unranked entry when the grid does not know it.
+// unranked entry when the grid does not know it. With a provider, the provider's
+// own lines of the tool win over another provider's line of the same name.
 func namedEntryOrBare(tool, modelID, effort, provider string) AvailableModel {
-	if entry, ok := NamedModelEntry(tool, modelID, effort); ok {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	var entry AvailableModel
+	var ok bool
+	if provider != "" {
+		entry, ok = gridLineForProvider(tool, provider, modelID, effort)
+	} else {
+		entry, ok = NamedModelEntry(tool, modelID, effort)
+	}
+	if ok {
 		if provider != "" && entry.Account == "" {
-			entry.Account = strings.ToLower(strings.TrimSpace(provider))
+			entry.Account = provider
 		}
 		return entry
 	}
 	return AvailableModel{
 		ID:      strings.TrimSpace(modelID),
 		Tool:    NormalizeToolAlias(tool),
-		Account: strings.ToLower(strings.TrimSpace(provider)),
+		Account: provider,
 	}
 }
 

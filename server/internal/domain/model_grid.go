@@ -395,6 +395,22 @@ func compareVersions(a, b []int) int {
 // several efforts follows the heaviest one its effort reaches; the effort may be the suffix
 // of the model ID. A blank tool matches any.
 func gridLine(tool, modelID, effort string) (AvailableModel, bool) {
+	return gridLineForAccount(tool, "", modelID, effort)
+}
+
+// gridLineForProvider resolves a named model of one (tool, provider) strictly
+// within that provider's own lines of the tool: a name shared by two providers
+// of the same tool ("free" on opencode) never leaks the other provider's line,
+// and a name no line of this provider carries resolves to nothing.
+func gridLineForProvider(tool, provider, modelID, effort string) (AvailableModel, bool) {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	if provider == "" {
+		return gridLine(tool, modelID, effort)
+	}
+	return gridLineForAccount(tool, provider, modelID, effort)
+}
+
+func gridLineForAccount(tool, account, modelID, effort string) (AvailableModel, bool) {
 	id := normalizeModelID(modelID)
 	if id == "" {
 		return AvailableModel{}, false
@@ -411,7 +427,7 @@ func gridLine(tool, modelID, effort string) (AvailableModel, bool) {
 	for _, name := range names {
 		for _, n := range []string{name, name + "-medium"} {
 			for _, t := range tools {
-				if line, ok := bestGridLine(t, n, eff); ok {
+				if line, ok := bestGridLineForAccount(t, account, n, eff); ok {
 					return line, true
 				}
 			}
@@ -421,11 +437,18 @@ func gridLine(tool, modelID, effort string) (AvailableModel, bool) {
 }
 
 func bestGridLine(tool, name, effort string) (AvailableModel, bool) {
+	return bestGridLineForAccount(tool, "", name, effort)
+}
+
+func bestGridLineForAccount(tool, account, name, effort string) (AvailableModel, bool) {
 	var best *modelLine
 	base := "" // what the line matched, without what follows it in name
 	for i := range modelGrid {
 		l := &modelGrid[i]
 		if tool != "" && !strings.EqualFold(l.model.Tool, tool) {
+			continue
+		}
+		if account != "" && !strings.EqualFold(l.model.Account, account) {
 			continue
 		}
 		m := l.prefix.FindStringSubmatch(name)
