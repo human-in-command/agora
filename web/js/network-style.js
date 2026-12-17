@@ -217,6 +217,19 @@ export function drawRing(g, m, arc) {
 
 // -- the machine pill ---------------------------------------------------------------------
 
+/**
+ * The provider badge of a session: a colored round and its letter, drawn with the scene
+ * ground as ink (the letter keeps its ground readable on the badge, from afar).
+ */
+export function drawBadge(g, m, letter, fill, ink) {
+  g.beginPath(); g.arc(m, m, 54, 0, TAU);
+  g.fillStyle = fill; g.fill();
+  g.lineWidth = 4; g.strokeStyle = ink; g.stroke();
+  g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '700 58px "Geist Mono", "IBM Plex Mono", monospace';
+  g.fillText(letter, m, m + 4);
+}
+
 export function drawMachine(g, m, letter, background, vivid) {
   const tr = stroke();
   g.fillStyle = background; g.strokeStyle = vivid;

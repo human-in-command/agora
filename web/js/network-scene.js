@@ -40,11 +40,12 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
 import { formatAgentAddress } from './agent-address-pure.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
+import { sessionMarks } from './network-badge.js';
 import { paintColumn } from './network-column.js';
 import { createWaves } from './network-waves.js';
 import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
 import { DA, drawRing, drawRingHuman, drawFramePlate, drawSky, drawCrystal, drawDisk, drawBurst,
-  drawCrown, drawFut, drawEngraving, drawHaloSlot, drawMachine, drawHead,
+  drawCrown, drawFut, drawEngraving, drawHaloSlot, drawHead,
   drawSlice, drawGlass, makeIsland, makeUnite, vaultRotation, vault } from './network-style.js';
 import { G5, GLIDE, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
 import { humanPresenceLine, humanLastMessageText, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
@@ -648,11 +649,6 @@ function ringTexture(arc) {
  * The machine pill: its initial in a round, in theme colors (scene background, `--scene-vif`
  * light).
  */
-function textureMachine(letter) {
-  const P = paletteScene();
-  return icon(`m:${letter}:${P.version}`, (g, m) => drawMachine(g, m, letter, P.fond, P.vif));
-}
-
 // C, hologram: structures, not masses. Session as a wireframe icosahedron around a small
 // core, a scanning ring running over it when listening; unreachable: grey structure, no
 // core. Thread: double-structure crystal (the inside spins the other way). Human: meshed
@@ -684,16 +680,15 @@ const HOLO = {
       o.raycast = () => {};   // hover targets the sphere
       return o;
     };
-    const icon = sprite(iconTexture(toolOf(s.agent_type)), col);
+    const toolSprite = sprite(iconTexture(toolOf(s.agent_type)), col);
     const account = accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model));
     const ring = sprite(ringTexture(false), paletteScene().comptes[account] || paletteScene().comptes.autre);
     ring.userData.compte = account;
-    const letter = (machineOf(s.agent_handle)[0] || '?').toUpperCase();
-    const machineName = sprite(textureMachine(letter), '#ffffff');
-    machineName.center.set(-0.35, 1.35);   // bottom right of the icon
+    const [machineName, mark] = sessionMarks(s, toolOf(s.agent_type), paletteScene(), icon, sprite);
     sph.scale.setScalar(r);
-    grp.add(halo, sph, ring, icon, machineName);
-    return { grp, sph, halo, extras: [{ obj: icon, k: 2.3 }, { obj: ring, k: 3.1 }, { obj: machineName, k: 1.05 }] };
+    grp.add(halo, sph, ring, toolSprite, machineName, ...(mark ? [mark] : []));
+    return { grp, sph, halo, extras: [{ obj: toolSprite, k: 2.3 }, { obj: ring, k: 3.1 }, { obj: machineName, k: 1.05 },
+      ...(mark ? [{ obj: mark, k: 1.15 }] : [])] };
   },
   // the human is light: warm white core (deep ink on pearl), light mesh, ring in a violet ->
   // cyan gradient.
@@ -743,12 +738,14 @@ const HOLO = {
   // icon; unreachable or ended, greyed and dimmed.
   peindreSession(v, state) {
     const [icon, ring, machineName] = (v.extras || []).map((e) => e.obj);
+    const mark = ((v.extras || []).find((e) => e.obj.userData.badge) || {}).obj;
     v.sph.material.opacity = 0;
     v.halo.visible = false;
     if (!icon) return;
     const working = !!v.travaille, job = !working && !!v.jobDeFond;
     if (v.dim) {
       icon.material.opacity = 0.08; ring.material.opacity = 0.04; machineName.material.opacity = 0.06;
+      if (mark) mark.material.opacity = 0.06;
       return;
     }
     const off = state === 'injoignable', ended = sessionEnded(v);
@@ -764,6 +761,7 @@ const HOLO = {
     icon.material.opacity = hib ? 0.72 : ended ? 0.45 : off ? 0.85 : 1;
     ring.material.opacity = hib ? 0.55 : ended ? 0.22 : off ? 0.5 : working ? 1 : job ? 0.85 : 0.6;
     machineName.material.opacity = hib ? 0.75 : ended ? 0.45 : off ? 0.8 : 0.9;
+    if (mark) mark.material.opacity = machineName.material.opacity;
   },
   peindreHumain(v) {
     v.sph.material.opacity = v.dim ? 0.08 : 0.55;
@@ -850,9 +848,7 @@ const PLAIN = {
     const account = accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model));
     const ring = sprite(ringTexture(false), paletteScene().comptes[account] || paletteScene().comptes.autre);
     ring.userData.compte = account;
-    const machineName = sprite(textureMachine((machineOf(s.agent_handle)[0] || '?').toUpperCase()), '#ffffff');
-    machineName.center.set(-0.35, 1.35);   // bottom right of the icon, as in the Advanced
-                                       // rendering
+    const [machineName, mark] = sessionMarks(s, toolOf(s.agent_type), paletteScene(), icon, sprite);
     sph.scale.setScalar(r);
     // the session tops its column: a hexagonal shaft in the repository color, from ground to
     // head (height = context, repositioned at each frame by `setColumn`); a glow when
@@ -879,9 +875,11 @@ const PLAIN = {
       colArmature = { base: colBase, cap: colCap };
       grp.add(colBase, colCap);
     }
-    grp.add(column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, machineName);
+    grp.add(column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, machineName,
+      ...(mark ? [mark] : []));
     return { grp, sph, halo, colonne: column, aretes: edges, unite: unit, colArmature, extras: [{ obj: icosa, k: 2.5 }, { obj: ring, k: 3.2 },
-      { obj: machineName, k: 1.05 }, { obj: gleam, k: 6.5 }, { obj: burst, k: 2.5 }] };
+      { obj: machineName, k: 1.05 }, { obj: gleam, k: 6.5 }, { obj: burst, k: 2.5 },
+      ...(mark ? [{ obj: mark, k: 1.15 }] : [])] };
   },
   peindreSession(v, state) {
     HOLO.peindreSession(v, state);
