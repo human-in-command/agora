@@ -105,13 +105,27 @@ test('accountLiveUsage and ribbonGroupSummary aggregate telemetry with graceful 
   assert.equal(live.retry.active, true);
   assert.match(compactTokens(308000000), /308\s*M/);
 
+  // A measured ribbon entry carries its accounts (`cs`); the availability rule reads them.
+  const measuredItem = (id, pct, state) => ({
+    longPct: pct,
+    longState: state,
+    cs: [{
+      id,
+      provider: 'anthropic',
+      machines: [{ machine: 'm', tools: [], state: 'confirmed' }],
+      quotas: [{ scope: '', window: 'week', utilization: pct,
+        measured_at: '2026-12-14T09:55:00Z', resets_at: '2026-12-21T09:00:00Z' }],
+    }],
+  });
   const summary = ribbonGroupSummary([
-    { longPct: 0, longState: 'open' },
-    { longPct: 59, longState: 'open' },
-    { longPct: 100, longState: 'blocked' },
+    measuredItem(1, 0, 'open'),
+    measuredItem(2, 59, 'open'),
+    measuredItem(3, 100, 'blocked'),
     { unmeasured: true, usage24h: { tokens: 308000000, requests: 32 } },
-  ]);
-  assert.equal(summary.count, 4);
+  ], now);
+  assert.equal(summary.total, 4);
+  assert.equal(summary.availableCount, 3);
+  assert.deepEqual(summary.excluded, []);
   assert.equal(summary.measuredCount, 3);
   assert.equal(summary.avgPct, 53);
   assert.equal(summary.saturatedCount, 1);
@@ -146,10 +160,13 @@ test('accountLiveUsage and ribbonGroupSummary aggregate telemetry with graceful 
     assert.equal(blocked.tier, 'blocked');
   }
 
+  // The group sentence (#910): one rule, the three groups, FR and EN alike.
   setAppLanguage('fr');
-  assert.equal(`${tn('forfaits.group_full', 3)} · ${tn('forfaits.group_active_plus', 1)}`, '3 pleins · +1 actif');
+  assert.equal(tn('forfaits.group_avail', 2, { total: 5 }), '2 sur 5 disponibles');
+  assert.equal(tn('forfaits.group_avail', 1, { total: 5 }), '1 sur 5 disponible');
   setAppLanguage('en');
-  assert.equal(`${tn('forfaits.group_full', 3)} · ${tn('forfaits.group_active_plus', 1)}`, '3 full · +1 active');
+  assert.equal(tn('forfaits.group_avail', 2, { total: 5 }), '2 of 5 available');
+  assert.equal(tn('forfaits.group_avail', 1, { total: 5 }), '1 of 5 available');
   setAppLanguage('fr');
 });
 
@@ -339,8 +356,8 @@ test('all Lot 2 JS/CSS modules meet caps, sw.js/index.html registration, acyclic
   }
 
   for (const key of ['forfaits.group_fold', 'forfaits.group_unfold', 'forfaits.retry_in',
-    'forfaits.group_full_one', 'forfaits.group_full_many',
-    'forfaits.group_active_plus_one', 'forfaits.group_active_plus_many',
+    'forfaits.group_avail_one', 'forfaits.group_avail_many',
+    'forfaits.refusing_retry', 'abonnements.no_meter_available',
     'forfaits.unconnected_tag', 'forfaits.unconnected_tip',
     'abonnements.sec_local', 'abonnements.sec_inactive', 'abonnements.drawer_aria']) {
     assert.ok(DICT.fr[key], `missing FR key ${key}`);

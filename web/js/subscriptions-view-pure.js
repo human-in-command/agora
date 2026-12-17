@@ -3,8 +3,9 @@
  * Pure DOM-free view helpers for the Subscriptions screen: collapsible preference storage,
  * quota telemetry merge (`usage_24h`, `usage_7d`, `retry_at`), billing-section grouping
  * (`local` / `free` / `paid` / `inactive`), tool-icon resolution, primary-pool quota
- * partitioning (secondary pools never tint the card), closed-card governance badges, and
- * 7-day real consumption sparkline SVG paths.
+ * partitioning (secondary pools never tint the card), closed-card governance badges, the
+ * no-meter resting line of a provider refused out of credit (#910), and 7-day real
+ * consumption sparkline SVG paths.
  *
  * Native ES module, DOM-free pure logic, no build tool.
  */
@@ -17,10 +18,10 @@ import { groupByScope, isNoRecentRateLimit, localizeCause, quotaPercent, scopeLa
 import {
   accountLiveUsage,
   compactTokens,
-  isUnmeasuredConnected,
   partitionProviderQuotas,
   providerBillingTier,
 } from './plan-metering-ribbon-pure.js';
+import { isUnmeasuredConnected, providerHasMeter, subscriptionAvailable } from './subscription-availability-pure.js';
 // @ts-check
 
 /**
@@ -239,6 +240,30 @@ export function accountPrimaryQuota(c, nowMs = Date.now()) {
     pct,
     tier,
   };
+}
+
+/**
+ * The resting-card line of an account whose quota rows all come from refusals (#910): no
+ * meter, so no guessed percentage nor window — the backoff while it runs, "Not connected"
+ * when no machine declares it, else "Available". Null for every other account, whose gauge
+ * block keeps its own reading.
+ * @param {SubscriptionAccount|null|undefined} c
+ * @param {number} [nowMs]
+ * @returns {{kind: string, text: string}|null}
+ */
+export function noMeterRestLine(c, nowMs = Date.now()) {
+  if (!c || c.suspended === true || isLocalAccount(c)) return null;
+  const quotas = Array.isArray(c.quotas) ? c.quotas : [];
+  if (!quotas.length || providerHasMeter([c])) return null;
+  const verdict = subscriptionAvailable({ cs: [c] }, nowMs);
+  if (verdict.reason === 'unconnected') {
+    return { kind: 'stale', text: tp('forfaits.unconnected_tag') };
+  }
+  if (verdict.reason === 'retry') {
+    const live = accountLiveUsage(c, nowMs);
+    return { kind: 'retry', text: tp('forfaits.refusing_retry', { duree: live.retry ? live.retry.duree : '' }) };
+  }
+  return { kind: 'available', text: tp('abonnements.no_meter_available') };
 }
 
 /**

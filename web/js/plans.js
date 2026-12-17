@@ -27,7 +27,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, WEEK_MIN, SLICES_WEEK,
          tokensByProvider, windowSerie, prevails, mainScope, normalizeScope,
          readPlansFolded, writePlansFolded, readFoldedGroups, writeFoldedGroups,
          accountLiveUsage, ribbonGroupSummary, weeklyTokenTotal, isBackupProvider,
-         providerBillingTier, ribbonDisplayName, ribbonTierLabel,
+         providerBillingTier, providerHasMeter, ribbonDisplayName, ribbonTierLabel,
          isManualOnlyProvider, isSuspendedProvider, ribbonAccounts, ribbonKeepsAccount,
          bareLocalEntry, bareSuspendedEntry, bareUnmeasuredEntry,
          isRequestQuota, quotaPercent, dailyRequestSeries, longestQuota,
@@ -301,7 +301,7 @@ function renderRibbon(el, ordered, nowMs) {
         track.appendChild(renderGroupHead({
           tier,
           label: ribbonTierLabel(tier),
-          summary: ribbonGroupSummary(tItems),
+          summary: ribbonGroupSummary(tItems, nowMs),
           collapsed: foldedGroups.has(tier),
           folded,
           onToggle: toggleGroup(tier),
@@ -487,9 +487,13 @@ function drawRibbon() {
   }
   const nowMs = Date.now();
   // No quota window: live local readiness when local, struck-through when suspended, else
-  // the sober entry of a connected account nothing measures.
+  // the sober entry of a connected account nothing measures. A provider whose rows all come
+  // from refusals (`out_of_credit`, #910) has no meter: it never gets a gauge nor a window,
+  // only the sober entry, with its next try while a backoff runs.
   const models = [...providers.values()].map((cs) => {
-    const item = buildProviderModel(cs, histLast, usage, manualOnlyIds, nowMs)
+    const item = (providerHasMeter(cs)
+        ? buildProviderModel(cs, histLast, usage, manualOnlyIds, nowMs)
+        : null)
       || bareLocalEntry(cs, displayName(cs[0]), manualOnlyIds)
       || bareSuspendedEntry(cs, displayName(cs[0]))
       || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyIds);

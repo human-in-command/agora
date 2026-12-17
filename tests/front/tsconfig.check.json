@@ -94,6 +94,7 @@
     "../../web/js/sketch-pure.js",
     "../../web/js/sse-pure.js",
     "../../web/js/startup-pure.js",
+    "../../web/js/subscription-availability-pure.js",
     "../../web/js/subscription-models-pure.js",
     "../../web/js/subscriptions-view-pure.js",
     "../../web/js/summary-flip-pure.js",
