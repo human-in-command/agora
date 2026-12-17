@@ -146,7 +146,6 @@ html.lct-open, html.lct-open body { overflow: hidden; }
   border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top;
 }
 .lct-page-doc th, .lct-slide-table th { background: var(--panel-2); font-weight: 650; }
-.lct-doc-mark { background: rgba(var(--warn-rgb), .28); color: var(--text); border-radius: 3px; padding: 0 2px; }
 
 /* -- Spreadsheet (SheetJS .xlsx / .xls / .ods / .csv / .tsv)
    ----------------- */
@@ -222,7 +221,6 @@ html.lct-open, html.lct-open body { overflow: hidden; }
 }
 .lct-code-src { padding: 0 14px; white-space: pre; color: var(--text); vertical-align: top; }
 .lct-code-frame.wrap .lct-code-src { white-space: pre-wrap; overflow-wrap: anywhere; }
-.lct-code-bloc { margin: 0; padding: 14px 16px; overflow-x: auto; font: 12.5px/1.55 var(--mono); color: var(--text); }
 
 /* Highlight.js classes mapped to Halo tokens (>= 4.5:1 dark & light) */
 .lct-code-frame .hljs-keyword, .lct-code-frame .hljs-selector-tag, .lct-code-frame .hljs-built_in { color: var(--accent); font-weight: 600; }
@@ -277,20 +275,6 @@ html.lct-open, html.lct-open body { overflow: hidden; }
 .lct-svg-frame.clair { background: var(--text); }
 [data-theme="clair"] .lct-svg-frame.clair { background: var(--panel); }
 .lct-svg-img { max-width: 100%; max-height: min(70dvh, 720px); height: auto; object-fit: contain; display: block; transform-origin: center; }
-
-/* Enriched Office / PDF cards in Attachments & the thread */
-.fich-card .fich-apercu-btn {
-  width: 100%; min-height: 110px; border-radius: 10px; border: 1px solid var(--line);
-  background: var(--panel-2); color: var(--text); cursor: pointer; padding: 12px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
-}
-.fich-card .fich-apercu-btn:hover { border-color: var(--accent); background: rgba(var(--accent-rgb), .08); }
-.fich-card .fich-apercu-vig { max-height: 130px; max-width: 100%; border-radius: 6px; object-fit: contain; }
-.fich-card .fich-fmt-tag {
-  font: 700 11px var(--mono); letter-spacing: .06em; text-transform: uppercase;
-  padding: 3px 8px; border-radius: 6px; color: var(--accent);
-  background: rgba(var(--accent-rgb), .14); border: 1px solid rgba(var(--accent-rgb), .35);
-}
 
 /* ==================== VIEWER ALREADY OPEN IN PLACE (.lct-inline) ==================== */
 

@@ -303,9 +303,6 @@
   content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
   margin-right: 7px; vertical-align: middle; background: var(--or-jonc);
 }
-:root[data-palette="editorial"] #view-personnes .pp-main > .card:has(.pp-teams-list) {
-  background: none; border: 0; padding: 0; box-shadow: none;
-}
 /* Editorial theme, small finishes. Ending one session is a plain
    button with the alert colour on its text; only the batch action keeps the alert fill. */
 :root[data-palette="editorial"] #view-sessions .btn.danger.ss-end-one {

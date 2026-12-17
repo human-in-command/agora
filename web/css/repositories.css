@@ -340,13 +340,6 @@
   line-height: 1.45;
 }
 
-.rp-layout {
-  display: grid;
-  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
 .rp-side {
   display: flex;
   flex-direction: column;
@@ -388,14 +381,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.rp-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: calc(100dvh - 240px);
-  overflow-y: auto;
 }
 
 .rp-item {
