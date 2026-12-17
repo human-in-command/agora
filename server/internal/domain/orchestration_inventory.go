@@ -47,6 +47,43 @@ func normalizeInventoryState(state string) string {
 	}
 }
 
+// ToolDecisions is what the owner decided for the tools of one machine.
+type ToolDecisions map[string]string
+
+// ToolDecisionsOf reads the tool choices of one machine, under each tool's own name and
+// its canonical one.
+func ToolDecisionsOf(choices []InventoryChoice) ToolDecisions {
+	out := ToolDecisions{}
+	for _, c := range choices {
+		if normalizeInventoryKind(c.Kind) != "tool" {
+			continue
+		}
+		state := normalizeInventoryState(c.State)
+		for _, name := range []string{c.Key, NormalizeToolAlias(c.Key)} {
+			if k := strings.ToLower(strings.TrimSpace(name)); k != "" {
+				out[k] = state
+			}
+		}
+	}
+	return out
+}
+
+// StateOf returns the state of a tool: the recorded decision, or "detected" for a tool
+// found on a machine where the owner already decided for others: it waits for their
+// decision and the connector refuses to launch it. Without any decision on the machine the
+// state is unknown (""): the connector answers.
+func (d ToolDecisions) StateOf(tool string) string {
+	for _, name := range []string{tool, NormalizeToolAlias(tool)} {
+		if st, ok := d[strings.ToLower(strings.TrimSpace(name))]; ok {
+			return st
+		}
+	}
+	if len(d) == 0 {
+		return ""
+	}
+	return "detected"
+}
+
 // CheckRepositoryApproval checks whether repoKey (normalized absolute path) is
 // approved on a machine given its inventory choices. An explicit repository
 // choice ("confirmed" or "excluded") is authoritative; otherwise a confirmed

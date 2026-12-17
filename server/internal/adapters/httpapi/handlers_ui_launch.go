@@ -60,12 +60,12 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]launch
 		return nil, err
 	}
 
-	excludedTools, excludedRepos, confirmedRepos := buildLaunchInventoryFilters(snap.Choices)
+	toolDecisions, excludedRepos, confirmedRepos := buildLaunchInventoryFilters(snap.Choices)
 	idx := rt.loadProjectIndex(ctx, userID)
 
 	for _, entry := range snap.Offers {
 		inst := entry.Installation
-		if excludedTools[[2]any{inst.MachineID, strings.ToLower(strings.TrimSpace(inst.Tool))}] {
+		if st := toolDecisions[inst.MachineID].StateOf(inst.Tool); st == "excluded" || st == "detected" {
 			continue
 		}
 		var caps map[string]json.RawMessage
@@ -101,8 +101,8 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]launch
 	return offers, nil
 }
 
-func buildLaunchInventoryFilters(choices []ports.LaunchInventoryChoice) (map[[2]any]bool, map[int64]map[string]bool, map[int64][]string) {
-	excludedTools := make(map[[2]any]bool)
+func buildLaunchInventoryFilters(choices []ports.LaunchInventoryChoice) (map[int64]domain.ToolDecisions, map[int64]map[string]bool, map[int64][]string) {
+	toolChoices := make(map[int64][]domain.InventoryChoice)
 	excludedRepos := make(map[int64]map[string]bool)
 	confirmedRepos := make(map[int64][]string)
 	for _, c := range choices {
@@ -110,9 +110,7 @@ func buildLaunchInventoryFilters(choices []ports.LaunchInventoryChoice) (map[[2]
 		ns := normalizeInventoryState(c.State)
 		switch nk {
 		case "tool":
-			if ns == "excluded" {
-				excludedTools[[2]any{c.MachineID, strings.ToLower(strings.TrimSpace(c.Key))}] = true
-			}
+			toolChoices[c.MachineID] = append(toolChoices[c.MachineID], domain.InventoryChoice{Kind: c.Kind, Key: c.Key, State: c.State})
 		case "repository":
 			ck := domain.RepoPathKey(c.Key)
 			switch ns {
@@ -126,7 +124,11 @@ func buildLaunchInventoryFilters(choices []ports.LaunchInventoryChoice) (map[[2]
 			}
 		}
 	}
-	return excludedTools, excludedRepos, confirmedRepos
+	toolDecisions := make(map[int64]domain.ToolDecisions, len(toolChoices))
+	for machineID, choices := range toolChoices {
+		toolDecisions[machineID] = domain.ToolDecisionsOf(choices)
+	}
+	return toolDecisions, excludedRepos, confirmedRepos
 }
 
 func attachLaunchRepoSpaces(repos []launchRepoJSON, idx *domain.ProjectIndex, machineID int64) {

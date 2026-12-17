@@ -32,21 +32,6 @@ func choiceStateExcludes(state string) bool {
 	return state == "excluded" || state == "detected"
 }
 
-func toolChoiceState(toolChoices map[string]string, rawLower, normLower string) (string, bool) {
-	if toolChoices == nil {
-		return "", false
-	}
-	if st, ok := toolChoices[rawLower]; ok {
-		return st, true
-	}
-	if normLower != "" {
-		if st, ok := toolChoices[normLower]; ok {
-			return st, true
-		}
-	}
-	return "", false
-}
-
 func capabilityStateExcludes(rawCaps []byte) bool {
 	if len(rawCaps) == 0 {
 		return false
@@ -63,29 +48,15 @@ func capabilityStateExcludes(rawCaps []byte) bool {
 	return false
 }
 
-func isInstallationNotSpawnable(inst domain.Installation, toolChoices map[string]string) bool {
-	rawLower := strings.ToLower(strings.TrimSpace(inst.Tool))
-	normLower := strings.ToLower(domain.NormalizeToolAlias(inst.Tool))
-	if st, ok := toolChoiceState(toolChoices, rawLower, normLower); ok {
+func isInstallationNotSpawnable(inst domain.Installation, decisions domain.ToolDecisions) bool {
+	if st := decisions.StateOf(inst.Tool); st != "" {
 		return choiceStateExcludes(st)
 	}
 	return capabilityStateExcludes(inst.Capabilities)
 }
 
 func filterAvailableInstallations(installations []domain.Installation, choices []domain.InventoryChoice) ([]domain.Installation, []domain.Installation, []string) {
-	toolChoices := make(map[string]string)
-	for _, c := range choices {
-		if normalizeChoiceKind(c.Kind) == "tool" {
-			st := normalizeChoiceState(c.State)
-			k := strings.ToLower(strings.TrimSpace(c.Key))
-			if k != "" {
-				toolChoices[k] = st
-			}
-			if norm := strings.ToLower(domain.NormalizeToolAlias(c.Key)); norm != "" {
-				toolChoices[norm] = st
-			}
-		}
-	}
+	decisions := domain.ToolDecisionsOf(choices)
 
 	declared := make([]domain.Installation, 0, len(installations))
 	available := make([]domain.Installation, 0, len(installations))
@@ -97,7 +68,7 @@ func filterAvailableInstallations(installations []domain.Installation, choices [
 			continue
 		}
 		declared = append(declared, inst)
-		if isInstallationNotSpawnable(inst, toolChoices) {
+		if isInstallationNotSpawnable(inst, decisions) {
 			continue
 		}
 		available = append(available, inst)
