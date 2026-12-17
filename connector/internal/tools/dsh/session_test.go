@@ -34,7 +34,8 @@ func TestProjectKey(t *testing.T) {
 		{"/tmp/dsh-study.WOUXfB/work", "--tmp-dsh-study.WOUXfB-work--"},
 		{"/", "--root--"},
 		{"C:\\Users\\me\\proj", "--C-Users-me-proj--"},
-		{"/a b/c", "--a~0020-b-c--"},
+		{"/a b/c", "--a~0020b-c--"},
+		{"/a /c", "--a~0020-c--"},
 	}
 	for _, c := range cases {
 		if got := ProjectKey(c.in); got != c.want {
