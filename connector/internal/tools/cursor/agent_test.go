@@ -512,7 +512,7 @@ func TestMemorizeKeepsFingerprintOfNewAgentStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer turn.Stop()
-	turnspine.Memorize(&a.Core, conv, turn, detached, false, nil, "", time.Now())
+	turnspine.Memorize(&a.Core, conv, turn, detached, false, nil, "", "", time.Now())
 
 	ev := conv.SpinePersisted()
 	if ev == nil || ev.PID <= 0 || ev.Output == "" || ev.Errors == "" {
