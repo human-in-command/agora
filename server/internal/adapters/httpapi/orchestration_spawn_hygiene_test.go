@@ -545,7 +545,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 			t.Fatalf("insert terminate action: %v", err)
 		}
 
-		rows, err := workerRepo.ListOpenCreditSessions(ctx, ownerUserID)
+		rows, err := workerRepo.ListOpenCreditSessions(ctx, ownerUserID, time.Now())
 		if err != nil {
 			t.Fatalf("ListOpenCreditSessions: %v", err)
 		}
@@ -644,7 +644,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		`, midID, agID, ownerUserID, clk.now, declOut.SessionID); err != nil {
 			t.Fatalf("insert plain handoff: %v", err)
 		}
-		rows, err = workerRepo.ListOpenCreditSessions(ctx, ownerUserID)
+		rows, err = workerRepo.ListOpenCreditSessions(ctx, ownerUserID, time.Now())
 		if err != nil {
 			t.Fatalf("ListOpenCreditSessions: %v", err)
 		}

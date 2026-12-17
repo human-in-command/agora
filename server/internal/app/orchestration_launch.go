@@ -45,34 +45,6 @@ func (s *OrchestrationService) notifyLaunchRefusal(ctx context.Context, rc launc
 // LaunchSession validates level permissions, optionally creates a new thread,
 // arbitrates tool/model when omitted, persists a launch action, and notifies
 // the target machine connector via EventBus.
-// checkLaunchChainBusy returns the 409 when a chain started by this requester is
-// still alive for the same thread and role (#1007 C), nil when there is none or
-// when the request carries the explicit confirmation flag.
-func (s *OrchestrationService) checkLaunchChainBusy(ctx context.Context, actor domain.Actor, in LaunchSessionInput) *domain.Refusal {
-	if in.Confirm || in.ThreadID <= 0 {
-		return nil
-	}
-	var reqAgentID, reqSessionID *int64
-	if actor.AgentID > 0 {
-		v := actor.AgentID
-		reqAgentID = &v
-	}
-	if actor.SessionID > 0 {
-		v := actor.SessionID
-		reqSessionID = &v
-	}
-	act, alive, err := s.repo.FindAliveChainLaunch(ctx, requesterKindOf(actor), reqAgentID, reqSessionID, in.ThreadID, strings.TrimSpace(in.Role))
-	if err != nil {
-		// A read failure is not a reason to double-launch, but it is not a 409
-		// either: let the launch proceed and be judged on its own merits.
-		return nil
-	}
-	if !alive {
-		return nil
-	}
-	return domain.ChainBusyRefusal(act, in.Role)
-}
-
 func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.Actor, in LaunchSessionInput) (LaunchSessionResult, error) {
 	prepared, err := s.launchPrepareActor(ctx, actor, in)
 	if err != nil {
@@ -84,10 +56,14 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		machineName:    prepared.machineName,
 	}
 	// #1007 C: while a launch chain of this requester is alive for this thread
-	// and role, a new ask for the same role is a 409, not a double launch. The
-	// explicit confirmation flag passes, as for the other 409s.
-	if ref := s.checkLaunchChainBusy(ctx, actor, in); ref != nil {
-		return LaunchSessionResult{}, ref
+	// and role, a new ask for the same role is a 409, not a double launch. Its
+	// own confirmation flag (confirm_running) passes, as for the other 409s.
+	chainRef, chainErr := s.checkLaunchChainBusy(ctx, actor, in)
+	if chainErr != nil {
+		return LaunchSessionResult{}, chainErr
+	}
+	if chainRef != nil {
+		return LaunchSessionResult{}, chainRef
 	}
 	if err := s.launchCheckLiaison(ctx, actor, earlyRC, prepared.sel); err != nil {
 		return LaunchSessionResult{}, err
@@ -300,6 +276,33 @@ func (s *OrchestrationService) launchPrepareActor(ctx context.Context, actor dom
 		normalizedTool: normalizedTool,
 		sel:            sel,
 	}, nil
+}
+
+// checkLaunchChainBusy returns the 409 when a chain started by this requester is
+// still alive for the same thread and role (#1007 C), nil when there is none or
+// when the request carries its own confirmation flag (ConfirmRunning). A read
+// error goes up: it is not a reason to launch twice.
+func (s *OrchestrationService) checkLaunchChainBusy(ctx context.Context, actor domain.Actor, in LaunchSessionInput) (*domain.Refusal, error) {
+	if in.ConfirmRunning || in.ThreadID <= 0 {
+		return nil, nil
+	}
+	var reqAgentID, reqSessionID *int64
+	if actor.AgentID > 0 {
+		v := actor.AgentID
+		reqAgentID = &v
+	}
+	if actor.SessionID > 0 {
+		v := actor.SessionID
+		reqSessionID = &v
+	}
+	act, alive, err := s.repo.FindAliveChainLaunch(ctx, requesterKindOf(actor), reqAgentID, reqSessionID, in.ThreadID, strings.TrimSpace(in.Role), s.clock.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if !alive {
+		return nil, nil
+	}
+	return domain.ChainBusyRefusal(act, in.Role), nil
 }
 
 func (s *OrchestrationService) launchCheckLiaison(ctx context.Context, actor domain.Actor, rc launchRefusalContext, sel launchSelection) error {

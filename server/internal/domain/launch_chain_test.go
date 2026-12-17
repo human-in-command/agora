@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"agora/shared/apiv3"
 )
@@ -208,5 +209,31 @@ func TestChainBusyRefusal(t *testing.T) {
 	ref2 := ChainBusyRefusal(Action{ID: 7}, "")
 	if !strings.Contains(ref2.Why, "this role") || !strings.Contains(ref2.Why, "#7") {
 		t.Errorf("why without role: %q", ref2.Why)
+	}
+}
+
+func TestFirstTurnOverAndChainAlive(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	// The first turn is over as soon as the session wrote a message OR recorded
+	// a token request — some tools never record the latter.
+	if !FirstTurnOver(true, 0) {
+		t.Errorf("written, no tokens: first turn must be over")
+	}
+	if !FirstTurnOver(false, 3) {
+		t.Errorf("tokens, nothing written: first turn must be over")
+	}
+	if FirstTurnOver(false, 0) {
+		t.Errorf("neither: first turn is not over")
+	}
+	// Without a finished first turn, the chain dies ChainAliveMaxAge after the start.
+	started := now.Add(-ChainAliveMaxAge).Add(time.Second) // 9m59s ago
+	if !ChainAlive(false, started, now) {
+		t.Errorf("9m59s old, first turn not over: the chain must still be alive")
+	}
+	if ChainAlive(false, now.Add(-ChainAliveMaxAge), now) {
+		t.Errorf("exactly ChainAliveMaxAge old: the chain is no longer alive")
+	}
+	if ChainAlive(true, started, now) {
+		t.Errorf("first turn over: the chain is not alive however young")
 	}
 }

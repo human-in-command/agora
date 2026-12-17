@@ -332,7 +332,9 @@ type WorkerRepository interface {
 	// launch) — the duplicate-relaunch test of #1007.
 	CountLaterThreadLaunches(ctx context.Context, ownerUserID, threadID int64, role string, after time.Time, excludeActionID int64) (int, error)
 	ListHeldMessages(ctx context.Context, ownerUserID int64, since time.Time) (map[int64]WorkerHeldMessages, error)
-	ListOpenCreditSessions(ctx context.Context, ownerUserID int64) ([]WorkerCreditSession, error)
+	// ListOpenCreditSessions lists the owner's open non-human sessions; aliveCutoff
+	// is now minus domain.ChainAliveMaxAge, the backstop of the chain-alive rule.
+	ListOpenCreditSessions(ctx context.Context, ownerUserID int64, aliveCutoff time.Time) ([]WorkerCreditSession, error)
 	CreateAutoHandoff(ctx context.Context, h domain.Handoff) (domain.Handoff, error)
 	UpdateHandoffRescueLaunch(ctx context.Context, handoffID int64, note string, actionID int64, now time.Time) (bool, error)
 	CreateWorkerAction(ctx context.Context, a domain.Action) (domain.Action, error)

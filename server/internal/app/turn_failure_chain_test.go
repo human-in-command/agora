@@ -475,11 +475,22 @@ func TestLaunchSession409WhileChainAlive(t *testing.T) {
 		t.Errorf("what_to_do must name the confirmation flag: %q", ref.WhatToDo)
 	}
 
-	// The explicit confirmation flag passes.
+	// --confirm alone (long brief) does not pass this 409: it has its own flag.
+	inBrief := in
+	inBrief.Confirm = true
+	if _, err := svc.LaunchSession(ctx, actor, inBrief); err == nil {
+		t.Fatalf("Confirm alone must not skip the launch_chain_running 409")
+	} else {
+		var r2 *domain.Refusal
+		if !errors.As(err, &r2) || r2.Code != apiv3.CodeLaunchChainRunning {
+			t.Fatalf("Confirm alone: err = %v, want 409 launch_chain_running", err)
+		}
+	}
+	// The chain's own confirmation flag passes.
 	inConfirm := in
-	inConfirm.Confirm = true
+	inConfirm.ConfirmRunning = true
 	if _, err := svc.LaunchSession(ctx, actor, inConfirm); err != nil {
-		t.Fatalf("confirmed launch refused: %v", err)
+		t.Fatalf("confirm_running launch refused: %v", err)
 	}
 
 	// No alive chain: the same ask launches normally.

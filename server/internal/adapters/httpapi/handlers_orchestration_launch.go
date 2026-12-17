@@ -244,6 +244,7 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		Isolation        string          `json:"isolation"`
 		Confirm          bool            `json:"confirm"`
 		ConfirmExhausted bool            `json:"confirm_exhausted"`
+		ConfirmRunning   bool            `json:"confirm_running"`
 		DocIDs           []int64         `json:"doc_ids"`
 		DocReadOnly      bool            `json:"doc_readonly"`
 		ReadOnly         bool            `json:"readonly"`
@@ -285,6 +286,7 @@ func (rt *Router) handleLaunchThreadSession(w http.ResponseWriter, r *http.Reque
 		Isolation:        body.Isolation,
 		Confirm:          body.Confirm,
 		ConfirmExhausted: body.ConfirmExhausted,
+		ConfirmRunning:   body.ConfirmRunning,
 		DocIDs:           body.DocIDs,
 		DocReadOnly:      body.DocReadOnly || body.ReadOnly,
 		ApprovedBy:       body.ApprovedBy,
@@ -322,6 +324,7 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 		Isolation        string          `json:"isolation"`
 		Confirm          bool            `json:"confirm"`
 		ConfirmExhausted bool            `json:"confirm_exhausted"`
+		ConfirmRunning   bool            `json:"confirm_running"`
 		DocIDs           []int64         `json:"doc_ids"`
 		DocReadOnly      bool            `json:"doc_readonly"`
 		ReadOnly         bool            `json:"readonly"`
@@ -387,6 +390,7 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 		Isolation:        body.Isolation,
 		Confirm:          body.Confirm,
 		ConfirmExhausted: body.ConfirmExhausted,
+		ConfirmRunning:   body.ConfirmRunning,
 		DocIDs:           body.DocIDs,
 		DocReadOnly:      body.DocReadOnly || body.ReadOnly,
 		ApprovedBy:       body.ApprovedBy,

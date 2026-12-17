@@ -143,9 +143,14 @@ type LaunchSessionInput struct {
 	// account_exhausted otherwise (#912). Separate from Confirm, which approves
 	// a long brief: confirming one never confirms the other.
 	ConfirmExhausted bool
-	AvailabilityID   *int64
-	DocIDs           []int64
-	DocReadOnly      bool
+	// ConfirmRunning approves a launch while a chain of this requester is still
+	// alive for the same thread and role, refused with 409 launch_chain_running
+	// otherwise (#1007 C). Separate from Confirm, which approves a long brief:
+	// confirming one never confirms the other.
+	ConfirmRunning bool
+	AvailabilityID *int64
+	DocIDs         []int64
+	DocReadOnly    bool
 	// ApprovedBy is the id of the human message approving a max-tier launch
 	// requested by an agent (--approved-by); 0 when none is cited.
 	ApprovedBy int64

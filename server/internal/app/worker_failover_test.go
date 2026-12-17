@@ -132,7 +132,7 @@ func (r *failoverStubWorkerRepo) ListUserLevelModelChoices(context.Context, int6
 func (r *failoverStubWorkerRepo) ListHeldMessages(context.Context, int64, time.Time) (map[int64]ports.WorkerHeldMessages, error) {
 	return r.held, nil
 }
-func (r *failoverStubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64) ([]ports.WorkerCreditSession, error) {
+func (r *failoverStubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64, _ time.Time) ([]ports.WorkerCreditSession, error) {
 	return r.creditSess[ownerID], nil
 }
 func (r *failoverStubWorkerRepo) CreateAutoHandoff(_ context.Context, h domain.Handoff) (domain.Handoff, error) {

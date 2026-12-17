@@ -306,6 +306,9 @@ func (rt *Router) handleUILaunchInThread(w http.ResponseWriter, r *http.Request)
 		// ConfirmExhausted approves the launch on an exhausted or quota-paused
 		// subscription (409 account_exhausted otherwise, #912).
 		ConfirmExhausted bool `json:"confirm_exhausted"`
+		// ConfirmRunning approves the launch while a chain of this requester is
+		// still alive for the same thread and role (#1007 C).
+		ConfirmRunning bool `json:"confirm_running"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -325,6 +328,7 @@ func (rt *Router) handleUILaunchInThread(w http.ResponseWriter, r *http.Request)
 			Reasoning:        firstNonEmpty(body.Reasoning, body.Effort),
 			Isolation:        body.Isolation,
 			ConfirmExhausted: body.ConfirmExhausted,
+			ConfirmRunning:   body.ConfirmRunning,
 		})
 		if err != nil {
 			WriteError(w, r, rt.deps.Logger, err)

@@ -5001,6 +5001,22 @@
      "multiple": false
     },
     {
+     "nom": "confirmer_en_cours",
+     "en": "confirm_running",
+     "drapeaux": [
+      "--confirmer-en-cours"
+     ],
+     "en_drapeaux": [
+      "--confirm-running"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "launch anyway while Odea is already trying the same role in this thread (refused with 409 launch_chain_running otherwise); separate from --confirm, which approves a long brief",
+     "requis": false,
+     "multiple": false
+    },
+    {
      "nom": "fichier",
      "en": "file",
      "drapeaux": [

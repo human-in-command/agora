@@ -288,9 +288,9 @@ func (r *WorkerRepo) CreditPauseNoticeAlreadyPosted(ctx context.Context, threadI
 	return exists, nil
 }
 
-func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int64) ([]ports.WorkerCreditSession, error) {
+func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int64, aliveCutoff time.Time) ([]ports.WorkerCreditSession, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	rows, err := q.Query(ctx, listOpenCreditSessionsSQL, ownerUserID)
+	rows, err := q.Query(ctx, listOpenCreditSessionsSQL, ownerUserID, aliveCutoff.UTC())
 	if err != nil {
 		return nil, fmt.Errorf("list open credit sessions: %w", err)
 	}
@@ -321,7 +321,6 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 	}
 	return out, rows.Err()
 }
-
 
 // ListHeldMessages dates, per open session of an owner, the latest message or wake-up
 // since a date that was not delivered to it, with the threads it is in where one is held.

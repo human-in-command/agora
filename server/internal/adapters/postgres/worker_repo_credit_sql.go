@@ -5,7 +5,9 @@ package postgres
 
 // listOpenCreditSessionsSQL gathers, for one owner, every open non-human session
 // with its credit-switch lineage, handoff and termination state, message waits
-// and launch origin.
+// and launch origin. $2 is the chain-alive cutoff (now minus
+// domain.ChainAliveMaxAge); the first-turn-over fragment is shared with
+// FindAliveChainLaunch (firstTurnOverSQL).
 const listOpenCreditSessionsSQL = `
 
 		WITH RECURSIVE switched AS (
@@ -65,31 +67,22 @@ const listOpenCreditSessionsSQL = `
 		        WHERE la.target_session_id = s.id
 		          AND la.type IN ('agora/host.session.spawn', 'launch')
 		        ORDER BY la.id DESC LIMIT 1), ''),
-		       NOT EXISTS (
-		           SELECT 1 FROM messages msg
-		           WHERE msg.author_session = s.id
-		             AND msg.deleted_at IS NULL
-		             AND msg.kind <> 'system'
-		       )
-		       AND NOT EXISTS (
-		           SELECT 1 FROM session_metrics sm
-		           WHERE sm.session_id = s.id
-		             AND COALESCE(sm.tokens_request_count, 0) > 0
-		       ),
+		       NOT ` +
+	firstTurnOverSQL +
+	`,
 		       EXISTS (
 		           SELECT 1 FROM actions la
 		           WHERE la.target_session_id = s.id
 		             AND la.type IN ('agora/host.session.spawn', 'launch')
 		             AND la.parameters->>'choice' = 'odea'
 		             AND (
-		                 la.state IN ('requested', 'in_progress')
+		                 (la.state IN ('requested', 'in_progress') AND la.requested_at > $2)
 		                 OR (
 		                     la.state = 'done'
-		                     AND NOT EXISTS (
-		                         SELECT 1 FROM session_metrics sm
-		                         WHERE sm.session_id = s.id
-		                           AND COALESCE(sm.tokens_request_count, 0) > 0
-		                     )
+		                     AND NOT ` +
+	firstTurnOverSQL +
+	`
+		                     AND s.started_at > $2
 		                 )
 		             )
 		       )

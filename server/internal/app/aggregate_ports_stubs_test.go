@@ -289,7 +289,7 @@ func (r *lot1aOrchRepo) ListOpenSessionsForArbitration(context.Context, int64) (
 	return nil, nil
 }
 
-func (r *lot1aOrchRepo) FindAliveChainLaunch(_ context.Context, _ string, _, _ *int64, _ int64, _ string) (domain.Action, bool, error) {
+func (r *lot1aOrchRepo) FindAliveChainLaunch(_ context.Context, _ string, _, _ *int64, _ int64, _ string, _ time.Time) (domain.Action, bool, error) {
 	if r.aliveChainLaunch != nil {
 		return *r.aliveChainLaunch, true, nil
 	}

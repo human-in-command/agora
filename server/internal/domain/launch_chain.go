@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"agora/shared/apiv3"
 )
@@ -58,6 +59,29 @@ func RetryableFirstTurnFailure(kind apiv3.TurnFailureKind, choice string) bool {
 		return true
 	}
 	return false
+}
+
+// ChainAliveMaxAge bounds how long a launch chain counts as alive without a
+// finished first turn. Some tools never record a token request, so the age is
+// the backstop (#1007 C).
+const ChainAliveMaxAge = 10 * time.Minute
+
+// FirstTurnOver reports whether a session's first turn is over: as soon as the
+// session has written a message or recorded a token request. One single
+// definition, shared by the 409, the relay's ChainRunning and the
+// duplicate-relaunch rule's NeverWorked (#1007).
+func FirstTurnOver(wroteMessage bool, tokenRequests int64) bool {
+	return wroteMessage || tokenRequests > 0
+}
+
+// ChainAlive reports whether a launch chain is still alive at now: its first turn
+// is not over, and the start — the session's, or the launch request's when no
+// session declared yet — is less than ChainAliveMaxAge ago.
+func ChainAlive(firstTurnOver bool, startedAt, now time.Time) bool {
+	if firstTurnOver {
+		return false
+	}
+	return now.Sub(startedAt) < ChainAliveMaxAge
 }
 
 // ChainBusyRefusal builds the 409 returned when the same requester asks for the
