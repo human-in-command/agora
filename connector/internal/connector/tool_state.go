@@ -78,9 +78,9 @@ func action(tool, reason string) string {
 	case strings.Contains(reason, "not found") || strings.Contains(reason, "introuvable"):
 		return fmt.Sprintf("odea install --review (writes the path), or tools.%s.binary in ~/.odea/config.json, then restart the service", tool)
 	case reason == ToConfirm:
-		return "confirm it in Odea's Machines view"
+		return fmt.Sprintf("Odea's Machines view: only the owner can confirm %s (Use button)", tool)
 	case reason == IsExcluded:
-		return "include it in Odea's Machines view"
+		return fmt.Sprintf("Odea's Machines view: only the owner can include %s again (Use button)", tool)
 	}
 	return ""
 }

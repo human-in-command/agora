@@ -107,14 +107,14 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			}
 			act.State = domain.ActionStateFailed
 			event = "launch_failed"
-			content, evData = formatSpawnFailureMessage(act, cause)
+			content, evData = formatSpawnFailureMessage(act, cause, "")
 			var ev map[string]any
 			_ = json.Unmarshal(evData, &ev)
 			ev["sign_in"] = in.SignIn
 			evData, _ = json.Marshal(ev)
 			tool, _ := ev["tool"].(string)
 			machine, _ := ev["machine"].(string)
-			content, _ = formatSpawnFailureMessage(act, domain.TurnFailureLine(cause, tool, machine, in.SignIn))
+			content, _ = formatSpawnFailureMessage(act, domain.TurnFailureLine(cause, tool, machine, in.SignIn), "")
 			target, origin := extractSpawnActionThreads(act)
 			threadIDs = uniquePositiveThreadIDs(target, origin)
 		} else {
