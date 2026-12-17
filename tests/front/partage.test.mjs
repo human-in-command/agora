@@ -75,28 +75,5 @@ cas('qui : nom et propriétaire, jamais la machine', () => {
   assert.equal(P.who(null), '—');
 });
 
-cas('etatActivite : les quatre états d’une annonce', () => {
-  assert.equal(P.activityState('open'), 'à prendre');
-  assert.equal(P.activityState('taken'), 'prise');
-  assert.equal(P.activityState('released'), 'rendue');
-  assert.equal(P.activityState('revoked'), 'rendue au retrait');
-  assert.equal(P.activityState('autre'), 'autre');
-});
-
-cas('phraseActivite : qui a lancé, qui a pris', () => {
-  const lancee = { role: 'announcer', state: 'taken', author: { name: 'liaison', owner: 'Emma' },
-    taker: { name: 'essai-claude', owner: 'Essai' } };
-  assert.equal(P.activitySentence(lancee), 'Lancée par ton agent · prise par essai-claude (Essai)');
-  assert.equal(P.activitySentence({ ...lancee, state: 'open', taker: null }), 'Lancée par ton agent · personne ne l’a prise');
-  const prise = { role: 'taker', state: 'released', author: { name: 'essai-claude', owner: 'Essai' },
-    taker: { name: 'liaison', owner: 'Emma' } };
-  assert.equal(P.activitySentence(prise), 'Annonce de essai-claude (Essai) · prise par ton agent');
-});
-
-cas('titreActivite : « Activité Essai › Recette »', () => {
-  assert.equal(P.activityTitle({ team: EQ }), 'Activité Essai › Recette');
-  assert.equal(P.activityTitle({ team: { id: 1, name: 'Data' } }), 'Activité Data');
-});
-
 if (echecs) { console.error(`ROUGE — ${echecs}/${n} cas en échec`); process.exit(1); }
 console.log(`VERT — ${n} cas`);

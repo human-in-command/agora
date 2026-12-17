@@ -1,6 +1,7 @@
 // Unit tests for the redesigned Teams & Organization screen (/teams):
-// pure helpers, progressive disclosure architecture, removal of agent-lending
-// clutter from /teams, CSS color hygiene, and FR/EN i18n parity.
+// pure helpers, progressive disclosure architecture, the loans of the Manage
+// drawer (read once for the screen, open to whoever lent an agent to the team),
+// CSS color hygiene, and FR/EN i18n parity.
 //
 // COMMAND (from the repository root):
 //   node --test tests/front/teams-screen-redesign.test.mjs
@@ -112,13 +113,16 @@ test('availableInviteRoles includes member, admin, guest and gates owner to owne
   assert.deepEqual(P.availableInviteRoles(roles, true), ['owner', 'admin', 'member', 'guest']);
 });
 
-test('people.js removes agent-lending UI and wires 2-tab progressive disclosure + human presence', () => {
+test('people.js wires the loans in the team Manage drawer and the 2-tab progressive disclosure', () => {
   const js = ['js/people.js', 'js/people-members.js', 'js/people-ui.js']
     .map((p) => readFileSync(STATIC + p, 'utf8')).join('\n');
-  assert.doesNotMatch(js, /\bmyLentAgentsCard\b/);
-  assert.doesNotMatch(js, /\bteamAgentsSection\b/);
-  assert.doesNotMatch(js, /\ballMyAgents\b/);
-  assert.doesNotMatch(js, /\/api\/v3\/ui\/availabilities/);
+  // The loans: read once for the screen (never once per team), drawn in the Manage drawer,
+  // which opens to whoever lent an agent to the team — the old cards stay gone.
+  assert.match(js, /\breadDispositions\b/);
+  assert.match(js, /\blentAgentsBlock\b/);
+  assert.match(js, /\bcanOpenTeamManage\b/);
+  assert.doesNotMatch(js, /\/api\/v3\/ui\/teams\/\$\{team\.id\}\/agents/);
+  assert.doesNotMatch(js, /\bteamAgentsSection\b|\bteamAgentsPanel\b|\bmyLentAgentsCard\b|\bdispositionsBlock\b|\ballMyAgents\b/);
   assert.doesNotMatch(js, /\/api\/v3\/machines/);
 
   assert.match(js, /role:\s*'tablist'/);

@@ -18,7 +18,6 @@
  */
 
 /** "Essai › Recette"; '' without a team. */
-import { tp } from './i18n-pure.js';
 import { externalAgentDisplayName, publicNameSource, shouldAppendOwner } from './agent-name-pure.js';
 export function teamLabel(sharing) {
   const t = sharing && sharing.team;
@@ -82,20 +81,6 @@ export function who(x) {
   if (!shouldAppendOwner(x)) return name;
   return x.owner && x.owner !== name ? `${name} (${x.owner})` : name;
 }
-
-const STATES = { open: 'part.st_open', taken: 'part.st_taken', released: 'part.st_released', revoked: 'part.st_revoked' };
-
-export function activityState(state) { return STATES[state] ? tp(STATES[state]) : state; }
-
-/** The line of an announcement on the card: who made it, who took it. */
-export function activitySentence(x) {
-  const taker = x.role === 'taker' ? tp('part.your_agent') : (x.taker ? who(x.taker) : null);
-  const start = x.role === 'announcer' ? tp('part.posted_by_yours') : tp('part.posted_by', { qui: who(x.author) });
-  return `${start} · ${taker ? tp('part.taken_by', { qui: taker }) : tp('part.not_taken')}`;
-}
-
-/** The section title: "Essai › Recette activity". */
-export function activityTitle(d) { return tp('part.activity_title', { eq: teamLabel(d) }); }
 
 /** Default visibility toggles for the Network view sharing layers. */
 export const DEFAULT_NETWORK_LAYERS = Object.freeze({
