@@ -41,6 +41,18 @@ func (t *TurnReporter) TurnGaveUp(key string, first bool, cause string) {
 	t.failed(TurnResult{Key: key, First: first, Cause: cause, GaveUp: true})
 }
 
+// GaveUpOnModelGone: the provider withdrew the model — report the give-up
+// (TurnGaveUp) and return true, so the caller drops the batch and never
+// retries (after a restart the unacked ids come back once). False for any
+// other cause: the caller keeps its own handling.
+func (t *TurnReporter) GaveUpOnModelGone(key string, first bool, cause string) bool {
+	if !ModelGone(cause) {
+		return false
+	}
+	t.TurnGaveUp(key, first, cause)
+	return true
+}
+
 func (t *TurnReporter) failed(r TurnResult) {
 	if strings.TrimSpace(r.Cause) == "" {
 		r.Cause = "unknown error"

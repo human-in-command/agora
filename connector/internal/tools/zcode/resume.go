@@ -285,9 +285,7 @@ func (z *ZCode) followAdoptedTurn(r *launchedConversation, mt *heldEngine, ch ch
 		// its welcome instruction lived in the memory of the vanished connector: it is no
 		// longer anywhere to drop again — the conversation waits for a message, logged.
 		z.journal("held conversation %s: readopted first turn failed — welcome instruction lost with previous connector", key)
-		if contract.ModelGone((&errTurn{payload: payload}).Error()) {
-			z.TurnGaveUp(key, true, (&errTurn{payload: payload}).Error())
-		} else {
+		if !z.GaveUpOnModelGone(key, true, (&errTurn{payload: payload}).Error()) {
 			z.TurnFailed(key, true, (&errTurn{payload: payload}).Error())
 		}
 		return

@@ -568,35 +568,6 @@ func (a *Agent) followFirstTurn(c *conversation, t currentTurn) {
 	a.renderFirstTurn(c, output, errTurn, errs)
 }
 
-func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, errs string) {
-	code := exitCode(errTurn)
-	if errTurn == errProcessExited {
-		code = "readopted"
-	}
-	r := ParseOutput(output)
-	a.noteResult(c, r)
-	if err := r.Err(); err != nil {
-		a.reportRateLimit(r, errs)
-		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
-		if contract.ModelGone(err.Error()) {
-			a.journal("spawn %s: first turn failed, model gone: %v", c.Job, contract.JournalCause(err.Error()))
-			a.TurnGaveUp(c.Key, true, err.Error())
-		} else if a.conversationOf(c) != "" {
-			a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, contract.JournalCause(err.Error()))
-			a.TurnFailed(c.Key, true, err.Error())
-		} else {
-			a.journal("spawn %s: first turn failed, no conversation to resume: %v", c.Job, contract.JournalCause(err.Error()))
-			a.TurnGaveUp(c.Key, true, err.Error())
-		}
-		return
-	}
-	if errTurn != nil && errTurn != errProcessExited {
-		a.reportRateLimit(r, errs)
-	}
-	a.journal("launch %s: first turn completed (%s, conversation %s, %s)",
-		c.Job, code, a.conversationOf(c), a.saidReply(c, r.Text))
-}
-
 func (a *Agent) attach(c *conversation, conv, source string) {
 	if !SessionRe.MatchString(conv) {
 		return
@@ -990,11 +961,8 @@ func (l *agentDelivery) turn(batch []entry) int {
 		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
 		a.journal("conversation %s: resume turn failed (%s, session %s), %d message(s) requeued: %v",
 			l.key, code, resumed, len(batch), contract.JournalCause(err.Error()))
-		if contract.ModelGone(err.Error()) {
-			// the provider withdrew the model: no retry — the batch is dropped
-			// (turnAbandon), the session state says what to do
-			a.TurnGaveUp(l.key, false, err.Error())
-			return turnAbandon
+		if a.GaveUpOnModelGone(l.key, false, err.Error()) {
+			return turnAbandon // model gone: the batch is dropped, not requeued
 		}
 		if !r.RateLimited() {
 			a.TurnFailed(l.key, false, err.Error())
