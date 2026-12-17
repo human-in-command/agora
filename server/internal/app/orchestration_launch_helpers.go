@@ -491,6 +491,9 @@ func buildLaunchActionParams(input launchCreationInput, briefText, instruction s
 		"repository":  input.resolvedRepo,
 		"cwd":         input.resolvedCWD,
 		"folder":      input.resolvedCWD,
+		// who chose the tool and model, written before the resolution: the
+		// requester as soon as it imposed one, else Odea (#1007 chain)
+		"choice": domain.LaunchChoice(input.in.Tool, input.in.Model, input.in.Reasoning, input.in.AvailabilityID != nil && *input.in.AvailabilityID > 0),
 	}
 	populateActionAccountParams(paramsMap, input.sel.targetAccountID, input.sel.provider, input.ownerAccounts)
 	if input.newThreadSubject != "" {

@@ -78,12 +78,20 @@ type clientPick struct {
 	Kind          string
 	Project       domain.ProjectMarks
 	ToolNamed     bool
+	// Exclude lists the (account, model) attempts already tried by a retry chain (#1007).
+	Exclude []domain.TriedAttempt
 }
 
 // pickForClient picks the model serving a level among those a client project accepts; it
 // refuses when there is none, or no credit left.
 func (s *OrchestrationService) pickForClient(ctx context.Context, p clientPick) (*domain.ArbitrationChoice, error) {
-	board, err := s.loadArbitrationBoard(ctx, p.OwnerUserID, p.Installations, false)
+	var board *arbitrationBoard
+	var err error
+	if len(p.Exclude) > 0 {
+		board, err = s.boardExcludingTried(ctx, p.OwnerUserID, p.Installations, p.Exclude)
+	} else {
+		board, err = s.loadArbitrationBoard(ctx, p.OwnerUserID, p.Installations, false)
+	}
 	if err != nil {
 		return nil, err
 	}

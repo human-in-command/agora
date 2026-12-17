@@ -81,10 +81,10 @@ func TestCheckAccountNotExhausted(t *testing.T) {
 			blocked: true,
 		},
 		{
-			name:  "a free-tier account paused for quota blocks",
-			acc:   withCaps(freeAcc, pausedCaps),
-			tool:  "opencode",
-			model: "opencode/zen-free",
+			name:    "a free-tier account paused for quota blocks",
+			acc:     withCaps(freeAcc, pausedCaps),
+			tool:    "opencode",
+			model:   "opencode/zen-free",
 			blocked: true,
 		},
 		{

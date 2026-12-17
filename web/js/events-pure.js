@@ -35,7 +35,7 @@
 import { localizedPublicName } from './agent-name-pure.js';
 import { renderHandoffEvent } from './handoff-events-pure.js';
 import { tn, tp } from './i18n-pure.js';
-import { failureReason, formatSpawnRefusalHeadline, isStructuredSpawnRefusal, renderSpawnRefusal } from './spawn-refusal-pure.js';
+import { chainRefusalList, failureReason, formatSpawnRefusalHeadline, isStructuredSpawnRefusal, renderSpawnRefusal } from './spawn-refusal-pure.js';
 import { dateTime } from './wakeups-display-pure.js';
 
 // The parts of a "credit exhausted" line: the subscription, the window and when it resets.
@@ -111,6 +111,17 @@ const payload = (m) => (m && typeof m.event_data === 'object' && m.event_data) |
 function becauseNote(d) {
   const reason = d && typeof d.because === 'string' ? d.because.replace(/\s+/g, ' ').trim() : '';
   return reason ? tp('ev.because_note', { raison: reason }) : '';
+}
+
+/**
+ * The note of a launch chain's start line (#1007): the subscription the session started
+ * with, and what was refused before, each with its cause — ` : « … »`-style, appended to
+ * the arrival line. An older line has no `refusals`: nothing is invented.
+ */
+function chainNote(d) {
+  const provider = d && typeof d.provider === 'string' ? d.provider.trim() : '';
+  const liste = chainRefusalList(d);
+  return provider && liste ? tp('ev.chain_note', { fournisseur: provider, refus: liste }) : '';
 }
 
 /**
@@ -222,7 +233,7 @@ function groupRendering(members) {
     const launchedBy = launch ? tp('ev.launched_by', { qui: readableName(payload(launch).qui) }) : '';
     const who = sessionName(payload(invitationData).invite);
     return { famille: 'arrivee', ton: 'live', qui: who,
-      texte: tp('ev.joined_thread', { qui: who }) + launchedBy + becauseNote(payload(invitationData)) };
+      texte: tp('ev.joined_thread', { qui: who }) + launchedBy + becauseNote(payload(invitationData)) + chainNote(payload(invitationData)) };
   }
   // The end of a session: "X terminée par Y et sortie du fil".
   const endDone = members.find((m) => m.event === 'end_done');
@@ -361,7 +372,7 @@ function groupRendering(members) {
     case 'joined': {
       const who = readableName(d.qui);
       // A launched session whose launcher imposed a choice: by whom, and why.
-      const note = d.by === 'launch' ? becauseNote(d) : '';
+      const note = d.by === 'launch' ? becauseNote(d) + chainNote(d) : '';
       const launcher = note && d.who ? tp('ev.launched_by', { qui: readableName(d.who) }) : '';
       if (d.by === 'launch') {
         return { famille: 'arrivee', ton: 'live', qui: who,

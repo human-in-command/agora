@@ -29,65 +29,7 @@ type arbitrationBoard struct {
 }
 
 func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUserID int64, installations []domain.Installation, _ bool) (*arbitrationBoard, error) {
-	b := &arbitrationBoard{now: s.clock.Now().UTC(), arb: domain.NewDefaultArbiter()}
-	accounts, err := s.repo.ListToolAccountsByOwner(ctx, ownerUserID)
-	if err != nil {
-		return nil, err
-	}
-	b.toolAccounts = accounts
-	quotas, err := s.repo.ListQuotasByOwner(ctx, ownerUserID)
-	if err != nil {
-		return nil, err
-	}
-	if ovs, ovErr := s.repo.ListUserLevelOverrides(ctx, ownerUserID); ovErr == nil {
-		b.overrides = ovs
-	}
-	if chs, chErr := s.repo.ListUserLevelModelChoices(ctx, ownerUserID); chErr == nil {
-		b.choices = chs
-	}
-
-	quotasByAcc := make(map[int64][]domain.QuotaWindow)
-	for _, q := range quotas {
-		quotasByAcc[q.ToolAccountID] = append(quotasByAcc[q.ToolAccountID], q)
-	}
-	b.accounts = make(map[string]domain.QuotaAccount, len(accounts))
-	b.quotasByProv = make(map[string][]domain.QuotaWindow)
-	for _, acc := range accounts {
-		if acc.ManualOnly {
-			b.arb.ManualOnly[acc.Provider] = true
-		}
-		b.quotasByProv[acc.Provider] = append(b.quotasByProv[acc.Provider], quotasByAcc[acc.ID]...)
-	}
-	for prov, wins := range b.quotasByProv {
-		b.accounts[prov] = buildQuotaAccount(prov, wins, b.now)
-	}
-	b.arb.Suspended = domain.SuspendedProviders(accounts)
-	b.arb.Unknown = domain.UnknownFillings(accounts, quotas, b.now)
-	b.arb.Weights = domain.LaunchWeights(accounts)
-	b.arb.PreferredTools = domain.PreferredToolsOf(accounts)
-	b.arb.LastLaunch = s.lastLaunchByProvider(ctx, ownerUserID)
-	b.arb.AccountTiers = domain.BillingTiersOf(accounts)
-	b.arb.QuotaPaused = domain.QuotaPausedProviders(accounts, b.now)
-	var activeByAccount map[int64]int
-	hasLocal := false
-	for _, acc := range accounts {
-		if domain.EffectiveAccountBillingTier(acc) == domain.BillingTierLocal {
-			hasLocal = true
-			break
-		}
-	}
-	if hasLocal {
-		if openSessions, sessErr := s.repo.ListOpenSessionsForArbitration(ctx, ownerUserID); sessErr == nil {
-			activeByAccount = domain.CountActiveSessionsByAccount(openSessions)
-		}
-	}
-	b.arb.LocalUnavailable = domain.LocalUnavailableOf(installations, accounts, activeByAccount)
-	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts)
-	// The known installations go in unfiltered: filtering suspended ones here
-	// first would leave an empty list that no longer says whether any
-	// installation was known at all (#732).
-	b.models = resolveArbitrableModelsForAccounts(installations, accounts, b.choices, b.overrides)
-	return b, nil
+	return s.loadArbitrationBoardWithAccounts(ctx, ownerUserID, installations, nil)
 }
 
 // pick returns the model that serves a level, and why: "best_quota",
@@ -121,8 +63,14 @@ func (b *arbitrationBoard) candidates(rank int, choice *domain.ArbitrationChoice
 	)
 }
 
-func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation, project domain.ProjectMarks, kind string) (*domain.ArbitrationChoice, error) {
-	board, err := s.loadArbitrationBoard(ctx, ownerUserID, installations, false)
+func (s *OrchestrationService) arbitrateForRank(ctx context.Context, ownerUserID int64, rank int, installations []domain.Installation, project domain.ProjectMarks, kind string, exclude []domain.TriedAttempt) (*domain.ArbitrationChoice, error) {
+	var board *arbitrationBoard
+	var err error
+	if len(exclude) > 0 {
+		board, err = s.boardExcludingTried(ctx, ownerUserID, installations, exclude)
+	} else {
+		board, err = s.loadArbitrationBoard(ctx, ownerUserID, installations, false)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -457,7 +405,7 @@ func isValidCompatStatus(s string) bool {
 	}
 }
 
-func (s *OrchestrationService) launchArbitrateUnsetToolModel(ctx context.Context, in LaunchSessionInput, rc launchRefusalContext, machineName string, ownerUserID int64, project domain.ProjectMarks, snap launchMachineSnapshot, usableInstallations []domain.Installation, rank int, sel launchSelection) (int, launchSelection, error) {
+func (s *OrchestrationService) launchArbitrateUnsetToolModel(ctx context.Context, in LaunchSessionInput, rc launchRefusalContext, machineName string, ownerUserID int64, project domain.ProjectMarks, snap launchMachineSnapshot, usableInstallations []domain.Installation, rank int, sel launchSelection, exclude []domain.TriedAttempt) (int, launchSelection, error) {
 	if rank == 0 && sel.tool == "" && sel.model == "" {
 		rank = domain.StandardRank
 	}
@@ -486,10 +434,10 @@ func (s *OrchestrationService) launchArbitrateUnsetToolModel(ctx context.Context
 		var err error
 		if project.ClientZDR {
 			choice, err = s.pickForClient(ctx, clientPick{
-				OwnerUserID: ownerUserID, Rank: rank, Installations: usableInstallations, Kind: "spawn", Project: project,
+				OwnerUserID: ownerUserID, Rank: rank, Installations: usableInstallations, Kind: "spawn", Project: project, Exclude: exclude,
 			})
 		} else {
-			choice, err = s.arbitrateForRank(ctx, ownerUserID, rank, usableInstallations, project, "spawn")
+			choice, err = s.arbitrateForRank(ctx, ownerUserID, rank, usableInstallations, project, "spawn", exclude)
 		}
 		if ref := asRefusal(err); ref != nil {
 			s.notifyLaunchRefusal(ctx, rc, sel, ref)
@@ -508,6 +456,13 @@ func (s *OrchestrationService) launchArbitrateUnsetToolModel(ctx context.Context
 			if choice.Unavailable != "" {
 				sel.levelReason = choice.Unavailable
 			}
+		} else if len(exclude) > 0 {
+			// A retry chain (#1007 A): the arbitration found nothing among the
+			// subscriptions not yet tried — no candidate left, refuse at once
+			// instead of falling through to the first installation.
+			ref := domain.NoChainCandidateLeft(in.Role)
+			s.notifyLaunchRefusal(ctx, rc, sel, ref)
+			return rank, sel, ref
 		}
 	}
 	return rank, sel, nil

@@ -199,6 +199,16 @@ func buildSpawnJoinMessage(act domain.Action, sess domain.SessionDetail, params 
 		content += ", choice imposed because: " + because
 		joinData["because"] = because
 	}
+	// #1007 B: a chain's start line says what was refused before ("started with
+	// openrouter; grok refused: quota exhausted").
+	if refusals := domain.RefusalsOfParams(act.Parameters); len(refusals) > 0 {
+		var raw map[string]any
+		_ = json.Unmarshal(act.Parameters, &raw)
+		provider, _ := raw["provider"].(string)
+		content += ", " + domain.FormatChainStart(provider, refusals)
+		joinData["refusals"] = refusals
+		joinData["provider"] = strings.TrimSpace(provider)
+	}
 	evData, _ := json.Marshal(joinData)
 	return content, evData
 }

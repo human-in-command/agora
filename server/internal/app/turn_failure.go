@@ -105,6 +105,8 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		content, event string
 		evData         []byte
 		posted         = map[int64]int64{}
+		retryAct       *domain.Action
+		retryTermAct   *domain.Action
 	)
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		clear(posted)
@@ -142,6 +144,55 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			content, _ = formatSpawnFailureMessage(act, failureLine(cause, tool, machine, in.SignIn, kind), "")
 			target, origin := extractSpawnActionThreads(act)
 			threadIDs = uniquePositiveThreadIDs(target, origin)
+			// #1007 chain: an Odea-chosen launch whose first turn failed with a
+			// retryable kind is launched again on the next subscription, in this
+			// same transaction, and the failed session ends with it.
+			if domain.RetryableFirstTurnFailure(kind, domain.ChoiceOfParams(act.Parameters)) {
+				retry, txErr := s.spawnChainRetry(txCtx, actor, act, kind, cause, now)
+				if txErr != nil {
+					return txErr
+				}
+				if retry != nil && known {
+					// The connector is told to end the failed session (it would
+					// otherwise keep a conversation that can wake up); the
+					// server-side close takes the only reason CloseSession knows,
+					// the real one is in the terminate action.
+					termParams, _ := json.Marshal(buildTerminateActionParams(terminatePayloadInput{
+						MachineID:  sess.MachineID,
+						SessionID:  sess.ID,
+						Tool:       sess.Adapter,
+						SessionKey: sess.SessionKey,
+						Code:       sess.Code,
+						PID:        sess.PID,
+						CWD:        sess.CWD,
+						Reason:     "retried on another subscription (launch chain)",
+						SpawnAct:   &act,
+					}))
+					termAct, txErr := s.repo.CreateAction(txCtx, domain.Action{
+						Type:            domain.ActionTypeSessionTerminate,
+						TargetSessionID: &sess.ID,
+						RequesterKind:   "operator",
+						RequesterHandle: "Odea",
+						OriginThreadID:  act.OriginThreadID,
+						ParentActionID:  &act.ID,
+						Depth:           act.Depth + 1,
+						State:           domain.ActionStateRequested,
+						Parameters:      termParams,
+						RequestedAt:     now,
+					})
+					if txErr != nil {
+						return txErr
+					}
+					retryTermAct = &termAct
+					if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, "detached", now); txErr != nil {
+						return txErr
+					}
+					if txErr = s.repo.RemoveSessionFromOpenThreads(txCtx, sess.ID); txErr != nil {
+						return txErr
+					}
+				}
+				retryAct = retry
+			}
 		} else {
 			threadID, txErr := s.repo.ThreadForWakeFailure(txCtx, sess.ID)
 			if txErr != nil {
@@ -170,6 +221,24 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 				}
 			}
 		}
+		// #1007 B: no launch_failed line while the chain goes on — the attempts
+		// stay readable in the history, and the one failure line at the end
+		// lists them with their causes.
+		if spawned && retryAct != nil {
+			threadIDs = nil
+		} else if spawned && act.ParentActionID != nil {
+			refusals := domain.AppendRefusal(domain.RefusalsOfParams(act.Parameters), providerOfAction(act), "", cause)
+			if formatted := domain.FormatRefusalList(refusals); formatted != "" {
+				content += "; " + formatted
+				var ev map[string]any
+				_ = json.Unmarshal(evData, &ev)
+				// The sentence already gives this attempt's cause: the event's
+				// refusals list only the attempts before it, so the interface
+				// does not say the last one twice (#1007 B).
+				ev["refusals"] = domain.RefusalsOfParams(act.Parameters)
+				evData, _ = json.Marshal(ev)
+			}
+		}
 		for _, tid := range threadIDs {
 			mid, txErr := s.repo.PostThreadSystemMessage(txCtx, tid, content, event, evData, now)
 			if txErr != nil {
@@ -188,6 +257,18 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		s.messaging.PublishThreadWakeup(ctx, tid, "message_created", map[string]any{
 			"thread_id": tid, "message_id": mid, "event": event,
 		}, now)
+	}
+	if retryAct != nil {
+		s.publishMachineWake(ctx, actor.MachineID, "action.requested", map[string]any{
+			"action_id": retryAct.ID,
+			"type":      retryAct.Type,
+		})
+	}
+	if retryTermAct != nil {
+		s.publishMachineWake(ctx, actor.MachineID, "action.requested", map[string]any{
+			"action_id": retryTermAct.ID,
+			"type":      retryTermAct.Type,
+		})
 	}
 	// A failed turn sets the free account aside as a failed launch does: the
 	// account is the one the session was spawned on.

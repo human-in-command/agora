@@ -528,3 +528,16 @@ func TestQuotaDroppedBelowResumeAndResetWake(t *testing.T) {
 		t.Fatalf("OutOfCreditResetsAt(+2h) = %v, want %v", got, later)
 	}
 }
+
+func TestDuplicateRelaunch(t *testing.T) {
+	if DuplicateRelaunch(0, true) {
+		t.Error("DuplicateRelaunch(0, neverWorked) = true, want false")
+	}
+	if !DuplicateRelaunch(1, true) {
+		t.Error("DuplicateRelaunch(1, neverWorked) = false, want true")
+	}
+	// A session with real work (wrote or finished a turn) is never ended this way.
+	if DuplicateRelaunch(1, false) {
+		t.Error("DuplicateRelaunch(1, worked) = true, want false")
+	}
+}

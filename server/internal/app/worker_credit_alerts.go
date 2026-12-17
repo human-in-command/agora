@@ -355,7 +355,7 @@ func (s *WorkerService) loadCreditFailoverInputs(ctx context.Context, ownerID in
 	if len(quotas) == 0 && len(suspensions) == 0 && len(failingProviders) == 0 {
 		return nil, nil
 	}
-	sessions, err := s.repo.ListOpenCreditSessions(ctx, ownerID)
+	sessions, err := s.repo.ListOpenCreditSessions(ctx, ownerID, now.Add(-domain.ChainAliveMaxAge))
 	if err != nil || len(sessions) == 0 {
 		return nil, err
 	}

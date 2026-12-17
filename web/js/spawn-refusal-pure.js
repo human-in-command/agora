@@ -44,10 +44,27 @@ export function failureReason(d) {
   return reason;
 }
 
+/**
+ * #1007: the refusals a launch chain collected before its start or its final failure,
+ * rendered as a list ("grok a refusé : quota exhausted"), or '' when there are none.
+ */
+export function chainRefusalList(d) {
+  const refusals = d && Array.isArray(d.refusals) ? d.refusals : [];
+  return refusals
+    .map((r) => r && (r.label || r.provider)
+      ? tp('ev.chain_refused', { qui: String(r.label || r.provider).trim(), raison: String(r.cause || '').trim() })
+      : '')
+    .filter(Boolean)
+    .join(', ');
+}
+
 export function renderSpawnRefusal(d) {
   const isEn = currentAppLanguage() === 'en';
   const headline = formatSpawnRefusalHeadline(d);
-  const reason = failureReason(d);
+  let reason = failureReason(d);
+  // A chain's final failure also lists what was refused before (#1007 B).
+  const refusals = chainRefusalList(d);
+  if (refusals) reason = reason ? `${reason}. ${tp('ev.chain_failures', { liste: refusals })}` : tp('ev.chain_failures', { liste: refusals });
   const texte = reason ? (isEn ? `${headline}: ${reason}` : `${headline} : ${reason}`) : headline;
   return { famille: 'echec', ton: 'warn', qui: null, texte };
 }

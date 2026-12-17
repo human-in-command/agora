@@ -81,11 +81,13 @@ type failoverStubWorkerRepo struct {
 	threadless     []ports.WorkerThreadlessSession
 	warnedAt       map[int64]*time.Time
 
-	actions   []domain.Action
-	handoffs  []domain.Handoff
-	sysMsgs   int
-	bcMsgs    int
-	nextActID int64
+	actions        []domain.Action
+	handoffs       []domain.Handoff
+	sysMsgs        int
+	sysMsgContents []string
+	laterLaunches  int
+	bcMsgs         int
+	nextActID      int64
 }
 
 func (r *failoverStubWorkerRepo) WithAdvisoryLock(ctx context.Context, _ int64, fn func(context.Context) error) (bool, error) {
@@ -130,7 +132,7 @@ func (r *failoverStubWorkerRepo) ListUserLevelModelChoices(context.Context, int6
 func (r *failoverStubWorkerRepo) ListHeldMessages(context.Context, int64, time.Time) (map[int64]ports.WorkerHeldMessages, error) {
 	return r.held, nil
 }
-func (r *failoverStubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64) ([]ports.WorkerCreditSession, error) {
+func (r *failoverStubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64, _ time.Time) ([]ports.WorkerCreditSession, error) {
 	return r.creditSess[ownerID], nil
 }
 func (r *failoverStubWorkerRepo) CreateAutoHandoff(_ context.Context, h domain.Handoff) (domain.Handoff, error) {
@@ -156,8 +158,9 @@ func (r *failoverStubWorkerRepo) CreateWorkerAction(_ context.Context, a domain.
 	r.actions = append(r.actions, a)
 	return a, nil
 }
-func (r *failoverStubWorkerRepo) InsertSystemMessage(_ context.Context, _ int64, _, _ string, _ []byte, _, _ *int64, _ time.Time) (int64, bool, error) {
+func (r *failoverStubWorkerRepo) InsertSystemMessage(_ context.Context, _ int64, content, _ string, _ []byte, _, _ *int64, _ time.Time) (int64, bool, error) {
 	r.sysMsgs++
+	r.sysMsgContents = append(r.sysMsgContents, content)
 	return int64(r.sysMsgs), true, nil
 }
 func (r *failoverStubWorkerRepo) InsertBreadcrumb(_ context.Context, _ int64, _, _ *int64, _, _ string, _ *int64, _ time.Time) (int64, error) {
@@ -194,6 +197,10 @@ func (r *failoverStubWorkerRepo) ClearSessionWithoutThreadWarnedAt(_ context.Con
 	}
 	return nil
 }
+func (r *failoverStubWorkerRepo) CountLaterThreadLaunches(_ context.Context, _, _ int64, _ string, _ time.Time, _ int64) (int, error) {
+	return r.laterLaunches, nil
+}
+
 func (r *failoverStubWorkerRepo) FindSpawnActionForSession(context.Context, int64, int64, string) (domain.Action, error) {
 	return domain.Action{}, domain.ErrNotFound
 }
@@ -348,6 +355,72 @@ func TestCreditFailoverRule(t *testing.T) {
 				t.Errorf("alerts after a second tick = %d, want %d", repo.sysMsgs, before)
 			}
 		})
+	}
+}
+
+// #1007: when the requester launched the same work again in the same thread under
+// the same role, the failed session is ended, not relayed.
+func TestCreditFailoverDuplicateRelaunchEndsSession(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	repo, eph := failoverScenario(now)
+	repo.laterLaunches = 1                   // the requester relaunched the same role in thread 42
+	repo.creditSess[1][0].NeverWorked = true // never wrote, never finished a turn
+	svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+	if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+		t.Fatalf("RunCreditFailoverTick: %v", err)
+	}
+	if len(repo.handoffs) != 0 {
+		t.Fatalf("a duplicate relaunch was relayed: %d handoffs, want none", len(repo.handoffs))
+	}
+	if len(repo.actions) != 1 || repo.actions[0].Type != domain.ActionTypeSessionTerminate {
+		t.Fatalf("actions = %+v, want one terminate action", repo.actions)
+	}
+	if repo.actions[0].TargetSessionID == nil || *repo.actions[0].TargetSessionID != 100 {
+		t.Errorf("terminate target = %v, want session 100", repo.actions[0].TargetSessionID)
+	}
+	joined := strings.Join(repo.sysMsgContents, "\n")
+	if !strings.Contains(joined, "launched again in thread #42") {
+		t.Errorf("no end line in the origin thread, got %q", joined)
+	}
+	// Without a later launch, the same session is relayed as usual.
+	repo2, eph2 := failoverScenario(now)
+	svc2 := NewWorkerService(failoverStubTx{}, repo2, nil, eph2, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+	if _, err := svc2.RunCreditFailoverTick(ctx); err != nil {
+		t.Fatalf("second RunCreditFailoverTick: %v", err)
+	}
+	if len(repo2.actions) != 1 || repo2.actions[0].Type != domain.ActionTypeSessionSpawn {
+		t.Fatalf("without a duplicate, actions = %+v, want one spawn (relay)", repo2.actions)
+	}
+	// A session with real work (wrote or finished a turn) is not ended, even
+	// with a later launch of the same role.
+	repo3, eph3 := failoverScenario(now)
+	repo3.laterLaunches = 1
+	repo3.creditSess[1][0].NeverWorked = false
+	svc3 := NewWorkerService(failoverStubTx{}, repo3, nil, eph3, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+	if _, err := svc3.RunCreditFailoverTick(ctx); err != nil {
+		t.Fatalf("third RunCreditFailoverTick: %v", err)
+	}
+	if len(repo3.actions) != 1 || repo3.actions[0].Type != domain.ActionTypeSessionSpawn {
+		t.Fatalf("a worked session must be relayed, not ended: %+v", repo3.actions)
+	}
+}
+
+// #1007 C: the emergency relay leaves the sessions of a running launch chain
+// alone — the chain answers the failure with its own next launch.
+func TestCreditFailoverLeavesRunningChainSessionsAlone(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	repo, eph := failoverScenario(now)
+	repo.creditSess[1][0].ChainRunning = true
+	svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+	if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+		t.Fatalf("RunCreditFailoverTick: %v", err)
+	}
+	if len(repo.handoffs) != 0 || len(repo.actions) != 0 {
+		t.Fatalf("a running chain's session was relayed or ended: %d handoffs, actions %+v", len(repo.handoffs), repo.actions)
 	}
 }
 

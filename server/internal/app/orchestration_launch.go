@@ -55,6 +55,16 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		role:           strings.TrimSpace(in.Role),
 		machineName:    prepared.machineName,
 	}
+	// #1007 C: while a launch chain of this requester is alive for this thread
+	// and role, a new ask for the same role is a 409, not a double launch. Its
+	// own confirmation flag (confirm_running) passes, as for the other 409s.
+	chainRef, chainErr := s.checkLaunchChainBusy(ctx, actor, in)
+	if chainErr != nil {
+		return LaunchSessionResult{}, chainErr
+	}
+	if chainRef != nil {
+		return LaunchSessionResult{}, chainRef
+	}
 	if err := s.launchCheckLiaison(ctx, actor, earlyRC, prepared.sel); err != nil {
 		return LaunchSessionResult{}, err
 	}
@@ -68,41 +78,11 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		role:           strings.TrimSpace(in.Role),
 		machineName:    prepared.machineName,
 	}
-	sel := prepared.sel
-	rank, mach, machineName, err := s.launchResolveLevelAndMachine(ctx, actor, in, prepared, rc)
+	plan, err := s.planLaunch(ctx, actor, in, prepared, rc, nil)
 	if err != nil {
 		return LaunchSessionResult{}, err
 	}
-	rc.machineName = machineName
-	snap, err := s.loadLaunchMachineSnapshot(ctx, actor.UserID, mach.ID)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	projRes, err := s.launchMatchExplicitToolAndProject(ctx, actor, in, rc, mach, snap, sel, prepared)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	sel = projRes.sel
-	rank, sel, err = s.launchArbitrateUnsetToolModel(ctx, in, rc, mach.Name, actor.UserID, projRes.project, snap, projRes.usable, rank, sel)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	sel, err = s.launchPickTargetInstallation(ctx, rc, actor.UserID, mach.Name, projRes.project, snap, projRes.usable, sel)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	if err := s.launchValidateChosenTool(ctx, rc, mach.Name, projRes.project, snap, sel); err != nil {
-		return LaunchSessionResult{}, err
-	}
-	sel, err = s.launchPickModelForChosenTool(ctx, rc, actor.UserID, projRes.project, snap, projRes.usable, rank, sel)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	finalized, err := s.launchFinalizeSelection(ctx, actor, in, rc, mach, snap, rank, sel, projRes.project, projRes.resolvedRepo, projRes.resolvedCWD)
-	if err != nil {
-		return LaunchSessionResult{}, err
-	}
-	sel = finalized.sel
+	rank, mach, snap, sel, finalized := plan.rank, plan.mach, plan.snap, plan.finalized.sel, plan.finalized
 	creation, err := s.launchCreateTargetThread(ctx, actor, in, actor.UserID, in.ThreadID)
 	if err != nil {
 		return LaunchSessionResult{}, err
@@ -154,6 +134,77 @@ type launchPrepared struct {
 	rawTool        string
 	normalizedTool string
 	sel            launchSelection
+}
+
+// launchPlan is a launch's final selection, before any write: the machine, the
+// resolved tool/model/account and the project marks, all guards passed.
+type launchPlan struct {
+	rank        int
+	mach        domain.Machine
+	machineName string
+	snap        launchMachineSnapshot
+	sel         launchSelection
+	finalized   launchFinalized
+}
+
+// planLaunch runs the launch's selection pipeline — machine, project marks,
+// arbitration, quadruplet, all the guards — from the request to the final
+// selection, without writing anything. exclude lists the (account, model)
+// attempts already tried by a retry chain (#1007); an empty model excludes the
+// whole account, a model_gone entry only that model. Read outside a transaction,
+// written inside, as the launch does.
+func (s *OrchestrationService) planLaunch(ctx context.Context, actor domain.Actor, in LaunchSessionInput, prepared launchPrepared, rc launchRefusalContext, exclude []domain.TriedAttempt) (*launchPlan, error) {
+	sel := prepared.sel
+	rank, mach, machineName, err := s.launchResolveLevelAndMachine(ctx, actor, in, prepared, rc)
+	if err != nil {
+		return nil, err
+	}
+	rc.machineName = machineName
+	snap, err := s.loadLaunchMachineSnapshot(ctx, actor.UserID, mach.ID)
+	if err != nil {
+		return nil, err
+	}
+	if len(exclude) > 0 {
+		// The tried subscriptions are out of the snapshot itself, so the board,
+		// the project filtering and the quadruplet all see the same reduced world.
+		snap.ownerAccounts = domain.FilterAccountsForTried(snap.ownerAccounts, exclude)
+		snap.installations = domain.FilterInstallationsForTried(snap.installations, exclude)
+		snap.declared = domain.FilterInstallationsForTried(snap.declared, exclude)
+		snap.available = domain.FilterInstallationsForTried(snap.available, exclude)
+		snap.unsuspended = domain.FilterInstallationsForTried(snap.unsuspended, exclude)
+	}
+	projRes, err := s.launchMatchExplicitToolAndProject(ctx, actor, in, rc, mach, snap, sel, prepared)
+	if err != nil {
+		return nil, err
+	}
+	sel = projRes.sel
+	rank, sel, err = s.launchArbitrateUnsetToolModel(ctx, in, rc, mach.Name, actor.UserID, projRes.project, snap, projRes.usable, rank, sel, exclude)
+	if err != nil {
+		return nil, err
+	}
+	sel, err = s.launchPickTargetInstallation(ctx, rc, actor.UserID, mach.Name, projRes.project, snap, projRes.usable, sel)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.launchValidateChosenTool(ctx, rc, mach.Name, projRes.project, snap, sel); err != nil {
+		return nil, err
+	}
+	sel, err = s.launchPickModelForChosenTool(ctx, rc, actor.UserID, projRes.project, snap, projRes.usable, rank, sel)
+	if err != nil {
+		return nil, err
+	}
+	finalized, err := s.launchFinalizeSelection(ctx, actor, in, rc, mach, snap, rank, sel, projRes.project, projRes.resolvedRepo, projRes.resolvedCWD)
+	if err != nil {
+		return nil, err
+	}
+	return &launchPlan{
+		rank:        rank,
+		mach:        mach,
+		machineName: machineName,
+		snap:        snap,
+		sel:         finalized.sel,
+		finalized:   finalized,
+	}, nil
 }
 
 func (s *OrchestrationService) launchPrepareActor(ctx context.Context, actor domain.Actor, in LaunchSessionInput) (launchPrepared, error) {
@@ -225,6 +276,33 @@ func (s *OrchestrationService) launchPrepareActor(ctx context.Context, actor dom
 		normalizedTool: normalizedTool,
 		sel:            sel,
 	}, nil
+}
+
+// checkLaunchChainBusy returns the 409 when a chain started by this requester is
+// still alive for the same thread and role (#1007 C), nil when there is none or
+// when the request carries its own confirmation flag (ConfirmRunning). A read
+// error goes up: it is not a reason to launch twice.
+func (s *OrchestrationService) checkLaunchChainBusy(ctx context.Context, actor domain.Actor, in LaunchSessionInput) (*domain.Refusal, error) {
+	if in.ConfirmRunning || in.ThreadID <= 0 {
+		return nil, nil
+	}
+	var reqAgentID, reqSessionID *int64
+	if actor.AgentID > 0 {
+		v := actor.AgentID
+		reqAgentID = &v
+	}
+	if actor.SessionID > 0 {
+		v := actor.SessionID
+		reqSessionID = &v
+	}
+	act, alive, err := s.repo.FindAliveChainLaunch(ctx, requesterKindOf(actor), reqAgentID, reqSessionID, in.ThreadID, strings.TrimSpace(in.Role), s.clock.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if !alive {
+		return nil, nil
+	}
+	return domain.ChainBusyRefusal(act, in.Role), nil
 }
 
 func (s *OrchestrationService) launchCheckLiaison(ctx context.Context, actor domain.Actor, rc launchRefusalContext, sel launchSelection) error {

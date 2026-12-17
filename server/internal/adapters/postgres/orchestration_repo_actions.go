@@ -291,3 +291,65 @@ func (r *OrchestrationRepo) FindSpawnActionForSession(ctx context.Context, sessi
 	}
 	return out, nil
 }
+
+// FindAliveChainLaunch implements ports.OrchestrationRepo: the newest Odea-chosen
+// launch (#1007 C) of this requester, thread and role that is still alive per the
+// domain's ChainAlive: a launch requested less than ChainAliveMaxAge ago, or a
+// finished one whose session is open, has not finished its first turn
+// (firstTurnOverSQL, shared with ListOpenCreditSessions) and started less than
+// ChainAliveMaxAge ago.
+func (r *OrchestrationRepo) FindAliveChainLaunch(ctx context.Context, requesterKind string, requesterAgentID, requesterSessionID *int64, threadID int64, role string, now time.Time) (domain.Action, bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var out domain.Action
+	// The chain-alive rule is the domain's (FirstTurnOver + ChainAliveMaxAge); the
+	// first-turn-over fragment is shared with ListOpenCreditSessions, and $6 is the
+	// cutoff, now minus ChainAliveMaxAge.
+	cutoff := now.Add(-domain.ChainAliveMaxAge).UTC()
+	err := q.QueryRow(ctx, `
+		SELECT a.id, a.type, a.target_session_id, a.target_installation_id, a.target_tool_account_id,
+		       a.requester_kind, a.requester_agent_id, a.requester_session_id, a.requester_handle,
+		       a.origin_thread_id, a.parent_action_id, a.depth, a.state, a.parameters, a.result,
+		       a.requested_at, a.finished_at
+		FROM actions a
+		WHERE a.type IN ('agora/host.session.spawn', 'launch')
+		  AND a.parameters->>'choice' = 'odea'
+		  AND a.requester_kind = $1
+		  AND COALESCE(a.requester_agent_id, 0) = COALESCE($2, 0)
+		  AND COALESCE(a.requester_session_id, 0) = COALESCE($3, 0)
+		  AND a.parameters ? 'thread_id'
+		  AND (a.parameters->>'thread_id') ~ '^[0-9]+$'
+		  AND (a.parameters->>'thread_id')::bigint = $4
+		  AND COALESCE(a.parameters->>'role', '') = $5
+		  AND (
+		      (a.state IN ('requested', 'in_progress') AND a.requested_at > $6)
+		      OR (
+		          a.state = 'done'
+		          AND a.result IS NOT NULL
+		          AND (a.result->>'session_id') ~ '^[0-9]+$'
+		          AND EXISTS (
+		              SELECT 1 FROM sessions s
+		              WHERE s.id = (a.result->>'session_id')::bigint
+		                AND s.ended_at IS NULL
+		                AND NOT `+
+		firstTurnOverSQL+
+		`
+		                AND s.started_at > $6
+		          )
+		      )
+		  )
+		ORDER BY a.id DESC
+		LIMIT 1
+	`, requesterKind, requesterAgentID, requesterSessionID, threadID, role, cutoff).Scan(
+		&out.ID, &out.Type, &out.TargetSessionID, &out.TargetInstallationID, &out.TargetToolAccountID,
+		&out.RequesterKind, &out.RequesterAgentID, &out.RequesterSessionID, &out.RequesterHandle,
+		&out.OriginThreadID, &out.ParentActionID, &out.Depth, &out.State, &out.Parameters, &out.Result,
+		&out.RequestedAt, &out.FinishedAt,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.Action{}, false, nil
+		}
+		return domain.Action{}, false, fmt.Errorf("find alive chain launch: %w", err)
+	}
+	return out, true, nil
+}

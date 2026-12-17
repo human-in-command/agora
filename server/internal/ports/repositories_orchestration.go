@@ -56,6 +56,11 @@ type OrchestrationRepository interface {
 	ThreadForWakeFailure(ctx context.Context, sessionID int64) (int64, error)
 	FindUnattachedSpawnActionBySessionKey(ctx context.Context, machineID int64, sessionKey string) (domain.Action, error)
 	FindSpawnActionForSession(ctx context.Context, sessionID, machineID int64, sessionKey string) (domain.Action, error)
+	// FindAliveChainLaunch returns the newest Odea-chosen launch of the same
+	// requester, thread and role whose chain is still alive (#1007 C): a launch
+	// requested or in progress, or a finished one whose session is open and has
+	// not finished its first turn.
+	FindAliveChainLaunch(ctx context.Context, requesterKind string, requesterAgentID, requesterSessionID *int64, threadID int64, role string, now time.Time) (domain.Action, bool, error)
 	AttachSessionToSpawnAction(ctx context.Context, actionID, sessionID int64) (bool, error)
 	LinkAvailabilityLiaison(ctx context.Context, availabilityID, sessionID int64) error
 	AutoJoinSpawnedSession(ctx context.Context, threadID, agentID, sessionID int64, addedBy *int64, briefMessageID int64, systemContent string, eventData []byte, now time.Time) (bool, int64, error)
