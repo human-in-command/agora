@@ -188,21 +188,16 @@ function g5SessionPositions(O, r) {
   return posS;
 }
 
-export function layoutG5(entry, settings = G5) {
-  const m = g5Model(entry, settings);
-  const { r, b2Active, mem, sessions, extSessions, lentSessions, threads, sharing, byRepository,
-    lentTeams, lentShares, ownOnes, now } = m;
-  const circleOf = (islands) => g5CircleOf(islands, lentShares, r);
-  let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
-  if (mem && mem.iles.size > 0) {
-    ({ O, glide, glided, tightens } = g5AnchoredLayout(m, circleOf));
-  } else {
-    O = g5ColdLayout(m);
-  }
-  const posS = g5SessionPositions(O, r);
-
-  const islandByRepo = new Map(O.map((island) => [island.repo, island]));
-
+/**
+ * The perimeter drawn when a sharing exists: the radius of my circle, the display copies of the
+ * islands (a lent agent's bite and a pushed neighbor move only those, so the memoire stays
+ * anchored across refreshes), the team quarters, the satellite circles and the outer ring —
+ * and on them the lent agents, the sessions of others, and what a straddling island pushes
+ * aside, glide included.
+ */
+function g5Perimeter(m, O, posS, islandByRepo, circleOf, glide, glided) {
+  const { r, b2Active, extSessions, lentSessions, threads, lentTeams, lentShares } = m;
+  const entry = m.entry;
   // Display positions derived from the stored base positions of O: lent-agent bites and neighbor
   // displacements mutate only these display copies so `memory.iles` stays anchored across refreshes.
   const displayIslands = O.map((island) => ({ island, x: island.x, z: island.z, R: island.R, ghost: !!island.ghost }));
@@ -394,6 +389,26 @@ export function layoutG5(entry, settings = G5) {
       posS.set(s.id, { x: s.x, y: t.y, z: s.z, h: t.h });
     });
   }
+  return { b2, satByName, satById, quarterById, myCircleR, displayIslands };
+}
+
+export function layoutG5(entry, settings = G5) {
+  const m = g5Model(entry, settings);
+  const { r, b2Active, mem, sessions, extSessions, lentSessions, threads, sharing, byRepository,
+    lentTeams, lentShares, ownOnes, now } = m;
+  const circleOf = (islands) => g5CircleOf(islands, lentShares, r);
+  let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
+  if (mem && mem.iles.size > 0) {
+    ({ O, glide, glided, tightens } = g5AnchoredLayout(m, circleOf));
+  } else {
+    O = g5ColdLayout(m);
+  }
+  const posS = g5SessionPositions(O, r);
+
+  const islandByRepo = new Map(O.map((island) => [island.repo, island]));
+
+  const { b2, satByName, satById, quarterById, myCircleR, displayIslands } =
+    g5Perimeter(m, O, posS, islandByRepo, circleOf, glide, glided);
 
   // the human, at the center of the crown, under the thread floor (several: side by side)
   const hums = entry.humains || [];
