@@ -80,35 +80,44 @@ func (rt *Router) teamsVisibleUnder(ctx context.Context, userID int64, teamIDs [
 // the teams hidden under the filter. The default team, which holds everyone, always stays;
 // members and invitations are access management and are never filtered. No-op without a
 // filter.
-func filterPeopleByContext(orgs []map[string]any, teamVisible map[int64]bool) {
+func filterPeopleByContext(orgs []any, teamVisible map[int64]bool) {
 	if teamVisible == nil {
 		return
 	}
-	for _, o := range orgs {
-		teams, ok := o["teams"].([]map[string]any)
+	for i, o := range orgs {
+		org, ok := o.(uiPeopleOrg)
 		if !ok {
 			continue
 		}
-		kept := keepWhere(teams, func(t map[string]any) bool {
-			if def, _ := t["is_default"].(bool); def {
-				return true
+		kept := make([]uiPeopleTeam, 0, len(org.Teams))
+		for _, t := range org.Teams {
+			// The default team holds everyone: it always stays. (is_default
+			// is an int on the wire, so the bool assertion below never
+			// matches a production payload — kept as-is on purpose.)
+			if def, _ := t.IsDefault.(bool); def {
+				kept = append(kept, t)
+				continue
 			}
-			v, known := teamVisible[anyInt64(t["id"])]
-			return !known || v
-		})
-		if len(kept) != len(teams) {
-			o["teams"] = kept
+			v, known := teamVisible[t.ID]
+			if !known || v {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) != len(org.Teams) {
+			org.Teams = kept
+			orgs[i] = org
 		}
 	}
 }
 
 // peopleTeamIDs lists the team ids of a /ui/people payload.
-func peopleTeamIDs(orgs []map[string]any) []int64 {
+func peopleTeamIDs(orgs []any) []int64 {
 	ids := make([]int64, 0)
 	for _, o := range orgs {
-		teams, _ := o["teams"].([]map[string]any)
-		for _, t := range teams {
-			ids = append(ids, anyInt64(t["id"]))
+		if org, ok := o.(uiPeopleOrg); ok {
+			for _, t := range org.Teams {
+				ids = append(ids, t.ID)
+			}
 		}
 	}
 	return ids
@@ -116,27 +125,23 @@ func peopleTeamIDs(orgs []map[string]any) []int64 {
 
 // overviewTeamIDs lists the team ids an overview payload refers to (teams, sharing teams,
 // liaisons).
-func overviewTeamIDs(payload map[string]any) []int64 {
+func overviewTeamIDs(payload *uiOverviewResponse) []int64 {
 	seen := make(map[int64]bool)
 	ids := make([]int64, 0)
-	add := func(v any) {
-		if id := anyInt64(v); id > 0 && !seen[id] {
+	add := func(id int64) {
+		if id > 0 && !seen[id] {
 			seen[id] = true
 			ids = append(ids, id)
 		}
 	}
-	for _, t := range mapList(payload["teams"]) {
-		add(t["id"])
+	for _, t := range payload.Teams {
+		add(t.ID)
 	}
-	if sh, ok := payload["sharing"].(map[string]any); ok {
-		for _, t := range mapList(sh["teams"]) {
-			add(t["id"])
-		}
+	for _, t := range payload.Sharing.Teams {
+		add(t.ID)
 	}
-	for _, l := range mapList(payload["liaisons"]) {
-		if team, ok := l["team"].(map[string]any); ok {
-			add(team["id"])
-		}
+	for _, l := range payload.Liaisons {
+		add(l.Team.ID)
 	}
 	return ids
 }
@@ -146,33 +151,24 @@ func overviewTeamIDs(payload map[string]any) []int64 {
 // `keepRepo`: a repository the caller already chose (prefilled from a project), kept under any
 // filter. A thread's own launch read (/ui/threads/{id}/launch) is never filtered. No-op
 // without a filter.
-func filterLaunchOffersByContext(offers []map[string]any, mode, keepRepo string) {
+func filterLaunchOffersByContext(offers []launchOfferJSON, mode, keepRepo string) {
 	if mode == "" || mode == domain.SpaceKeyAll {
 		return
 	}
-	keep := func(item any) bool {
-		m, ok := item.(map[string]any)
-		if !ok {
+	keep := func(repo launchRepoJSON) bool {
+		if keepRepo != "" && repo.Name == keepRepo {
 			return true
 		}
-		if name, _ := m["name"].(string); keepRepo != "" && name == keepRepo {
-			return true
-		}
-		return domain.SpaceSetVisible(spaceSetOf(m), mode)
+		return domain.SpaceSetVisible(domain.SpaceSet{Keys: repo.Spaces, AllSpaces: repo.AllSpaces}, mode)
 	}
-	for _, o := range offers {
-		for _, key := range []string{"repositories", "repository_details"} {
-			list, ok := o[key].([]any)
-			if !ok {
-				continue
+	for i := range offers {
+		kept := make([]launchRepoJSON, 0, len(offers[i].Repositories))
+		for _, repo := range offers[i].Repositories {
+			if keep(repo) {
+				kept = append(kept, repo)
 			}
-			kept := make([]any, 0, len(list))
-			for _, it := range list {
-				if keep(it) {
-					kept = append(kept, it)
-				}
-			}
-			o[key] = kept
 		}
+		offers[i].Repositories = kept
+		offers[i].RepositoryDetails = kept
 	}
 }

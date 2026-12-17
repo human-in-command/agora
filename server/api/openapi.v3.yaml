@@ -6519,6 +6519,15 @@ paths:
         schema:
           type: integer
           title: Thread Id
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/JoinBody'
+              - type: 'null'
+              title: Body
       responses:
         '201':
           description: Successful response
@@ -8885,6 +8894,49 @@ paths:
       responses:
         '200':
           description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionPayload'
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/model-selection/levels:
+    put:
+      operationId: put_ui_model_selection_levels
+      summary: Choose the model of each level per (tool, provider) (UI)
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      - MachineToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                choices:
+                  type: array
+                  description: One item per (tool, provider, level) to set.
+                  items:
+                    type: object
+                    required: [tool, rank, model_id]
+                    properties:
+                      tool: {type: string}
+                      provider: {type: string, description: The subscription's provider; "" applies to every provider of the tool.}
+                      rank: {type: integer, enum: [10, 20, 30, 40, 50]}
+                      model_id:
+                        type: string
+                        nullable: true
+                        description: An id chooses that model for the level, "" means "no model at this level", null restores Odea's default.
+      responses:
+        '200':
+          description: The refreshed model selection
           content:
             application/json:
               schema:
@@ -13337,7 +13389,7 @@ paths:
                   account_id: {}
                   zdr:
                     type: string
-                    enum: ['yes', 'no', unknown]
+                    enum: ['yes', 'no']
                   supervised:
                     type: boolean
         4XX:
@@ -13393,10 +13445,10 @@ paths:
   /api/v3/ui/tool-accounts/{account_id}/billing-tier:
     post:
       operationId: post_ui_tool_accounts_account_id_billing_tier
-      summary: Override or restore the billing tier of a non-local tool account (UI)
-      description: Sets an operator billing tier override ('free' or 'paid') or clears
-        it (null) to restore connector-detected classification. Local accounts are
-        protected and return 409 local_billing_tier_protected. Connector syncs never
+      summary: Set the billing tier of a non-local tool account (UI)
+      description: Sets the operator billing tier override to the strict 2-state choice
+        'free' or 'paid' (null or empty is refused with 422 invalid_field). Local accounts
+        are protected and return 409 local_billing_tier_protected. Connector syncs never
         overwrite the operator override. Writes an audit_log entry.
       tags:
       - interface
@@ -13418,10 +13470,8 @@ paths:
               type: object
               properties:
                 billing_tier_override:
-                  type:
-                  - string
-                  - 'null'
-                  enum: [free, paid, null]
+                  type: string
+                  enum: [free, paid]
       responses:
         '200':
           description: Successful response
@@ -13556,7 +13606,7 @@ paths:
         required: false
         schema:
           type: string
-          pattern: ^(15m|1h|6h|24h|7d)$
+          pattern: ^(15m|1h|5h|24h|7d|30d|90d|all)$
           default: 24h
           title: Window
       responses:
@@ -16703,6 +16753,11 @@ components:
           type: boolean
           title: Confirm
           default: false
+        confirm_exhausted:
+          type: boolean
+          title: Confirm Exhausted
+          default: false
+          description: Approves an explicit launch or handoff on a subscription exhausted or paused for quota (refused with 409 account_exhausted otherwise). Separate from confirm.
       additionalProperties: false
       type: object
       title: HandoffIn
@@ -17315,6 +17370,11 @@ components:
           type: boolean
           title: Confirm
           default: false
+        confirm_exhausted:
+          type: boolean
+          title: Confirm Exhausted
+          default: false
+          description: Approves an explicit launch or handoff on a subscription exhausted or paused for quota (refused with 409 account_exhausted otherwise). Separate from confirm.
       additionalProperties: false
       type: object
       required:
@@ -17409,6 +17469,11 @@ components:
           type: boolean
           title: Confirm
           default: false
+        confirm_exhausted:
+          type: boolean
+          title: Confirm Exhausted
+          default: false
+          description: Approves an explicit launch or handoff on a subscription exhausted or paused for quota (refused with 409 account_exhausted otherwise). Separate from confirm.
         output_schema:
           anyOf:
           - type: object
@@ -17481,6 +17546,18 @@ components:
               type: object
             subject:
               type: object
+    JoinBody:
+      properties:
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: Why the caller enters. Required from an agent session, never from a person.
+          title: Reason
+      additionalProperties: false
+      type: object
+      title: JoinBody
     LeaveBody:
       properties:
         reason:
@@ -17801,7 +17878,7 @@ components:
       properties:
         zdr:
           type: string
-          enum: ['yes', 'no', unknown]
+          enum: ['yes', 'no']
           title: Zdr
         supervised:
           type: boolean
@@ -18824,6 +18901,8 @@ components:
           $ref: '#/components/schemas/MessagePayload'
         pending_delivery: {}
         pending_delivery_note: {}
+        unwoken_note:
+          type: string
         recipients_status:
           type: array
           items:
@@ -20073,7 +20152,11 @@ components:
               effort: {type: string}
               rank: {type: integer, description: "0: it only runs when named."}
               default_rank: {type: integer, description: The level the grid gives it; 0 when it gives none.}
-              up_to_rank: {type: integer, description: The inclusive highest level served by an up_to range; 0 when there is none or a user override applies.}
+              up_to_rank: {type: integer, description: The inclusive highest level served by an up_to range; 0 when there is none.}
+              serves_ranks:
+                type: array
+                items: {type: integer}
+                description: The levels the model serves under the owner's per-level choices (#838).
               current: {type: boolean, description: "At its level, the one its subscription gives now."}
         accounts:
           type: array
@@ -20155,6 +20238,31 @@ components:
     SelectionPayload:
       type: object
       properties:
+        choices:
+          type: array
+          description: The owner's per-level model choices (#838); model_id "" means "no model at this level".
+          items:
+            type: object
+            properties:
+              tool: {type: string}
+              provider: {type: string}
+              rank: {type: integer, enum: [10, 20, 30, 40, 50]}
+              model_id: {type: string}
+        tiers:
+          type: array
+          description: The cognitive levels with their candidates, the same entries as levels.
+          items:
+            type: object
+            properties:
+              rank: {type: integer}
+              candidates:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    serves_ranks:
+                      type: array
+                      items: {type: integer}
         levels:
           type: object
           additionalProperties:
@@ -20338,6 +20446,22 @@ components:
       required:
       - session_id
       title: SessionActiviteIn
+    SessionAnswerPayload:
+      type: object
+      description: why a session will not answer for now (#895) — one state, one reason
+      properties:
+        reason:
+          type: string
+          enum:
+          - subscription_suspended
+          - subscription_paused
+        until:
+          description: end of the pause that stops the subscription, when a reading carries one
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - reason
     SessionEffortBody:
       properties:
         reasoning:
@@ -21500,6 +21624,11 @@ components:
             maxLength: 40
           - type: 'null'
           title: Reasoning
+        confirm_exhausted:
+          type: boolean
+          title: Confirm Exhausted
+          default: false
+          description: Approves an explicit launch or handoff on a subscription exhausted or paused for quota (refused with 409 account_exhausted otherwise). Separate from confirm.
       additionalProperties: false
       type: object
       title: UiHandoffBody
@@ -21605,6 +21734,11 @@ components:
             maxLength: 20
           - type: 'null'
           title: Isolation
+        confirm_exhausted:
+          type: boolean
+          title: Confirm Exhausted
+          default: false
+          description: Approves an explicit launch or handoff on a subscription exhausted or paused for quota (refused with 409 account_exhausted otherwise). Separate from confirm.
       additionalProperties: false
       type: object
       required:
@@ -21747,7 +21881,15 @@ components:
       properties:
         agent: {}
         agent_type: {}
+        answer:
+          $ref: '#/components/schemas/SessionAnswerPayload'
         auto_handoff_excluded: {}
+        billing_tier:
+          description: Effective billing tier of the session's tool account, null without one
+          type:
+          - string
+          - 'null'
+          enum: [local, free, paid, null]
         code: {}
         compaction_requested: {}
         delivery_blocked:
@@ -21762,7 +21904,7 @@ components:
               type: object
             mode:
               type: object
-            reason:
+            reason_code:
               type: object
             via:
               type: object
@@ -21841,6 +21983,7 @@ components:
           - listening
           - no_session
           - unreachable
+          - will_not_answer
         takeover_of:
           type: object
           properties:
@@ -22113,6 +22256,12 @@ components:
                 type: array
                 items:
                   type: array
+              billing_tier:
+                description: Effective billing tier of the session's tool account, null without one
+                type:
+                - string
+                - 'null'
+                enum: [local, free, paid, null]
               by_reasoning:
                 description: Per-reasoning breakdown of the session usage in the window
                 type: array
@@ -22207,6 +22356,7 @@ components:
     VersionPayload:
       type: object
       properties:
+        modules: {}
         stylesheets: {}
         version: {}
     WaitIn:
@@ -22902,6 +23052,13 @@ components:
         history:
           type: boolean
           title: History
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: Why the caller brings this participant in. Required from an agent session, never from a person.
+          title: Reason
         role:
           anyOf:
           - type: string

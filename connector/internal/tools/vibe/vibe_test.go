@@ -135,7 +135,7 @@ func TestMergeResults31AndMeta(t *testing.T) {
 	if r.Text != "pong" || r.Steps != 2 {
 		t.Fatalf("text/steps: %+v", r)
 	}
-	if r.Usage.Input != 2483 || r.Usage.Output != 54 || r.Usage.CacheRead != 1200 || r.Usage.Requests != 2 {
+	if r.Usage.Input != 2483-1200 || r.Usage.Output != 54 || r.Usage.CacheRead != 1200 || r.Usage.Requests != 2 {
 		t.Fatalf("usage: %+v", r.Usage)
 	}
 	if r.Context != 11205 {
@@ -323,11 +323,12 @@ type fakeTurn struct {
 	err    error
 }
 
-func (f *fakeTurn) Finished() <-chan struct{} { return f.done }
-func (f *fakeTurn) Result() (string, error)   { <-f.done; return f.output, f.err }
-func (f *fakeTurn) Errors() string            { <-f.done; return f.errs }
-func (f *fakeTurn) Active() bool              { return false }
-func (f *fakeTurn) Stop() error               { return nil }
+func (f *fakeTurn) Finished() <-chan struct{}          { return f.done }
+func (f *fakeTurn) Result() (string, error)            { <-f.done; return f.output, f.err }
+func (f *fakeTurn) Errors() string                     { <-f.done; return f.errs }
+func (f *fakeTurn) Active() bool                       { return false }
+func (f *fakeTurn) Fingerprint() (int, string, string) { return 0, "", "" }
+func (f *fakeTurn) Stop() error                        { return nil }
 
 func TestLaunchResumeContextAndRateLimitLifecycle(t *testing.T) {
 	tmp := t.TempDir()
@@ -442,7 +443,7 @@ func TestLaunchResumeContextAndRateLimitLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := del.Deliver("hello from thread", map[string]any{"id": "100", "fil": "3254"}); err != nil {
+	if err := del.Deliver("hello from thread", map[string]any{"id": "100", "fil": "42"}); err != nil {
 		t.Fatal(err)
 	}
 	a.jobs.Wait()
@@ -457,12 +458,12 @@ func TestLaunchResumeContextAndRateLimitLifecycle(t *testing.T) {
 		t.Fatalf("context after turn 2: %+v", ctx2)
 	}
 	toks, _ := a.ReadTokens(ls)
-	if toks == nil || toks.Input != 2*2483 || toks.Output != 2*54 || toks.CacheRead != 2*1200 || toks.Requests != 4 {
+	if toks == nil || toks.Input != 2*(2483-1200) || toks.Output != 2*54 || toks.CacheRead != 2*1200 || toks.Requests != 4 {
 		t.Fatalf("tokens after 2 turns: %+v", toks)
 	}
 
 	// Deliver another message -> hits 429 on turn 3, triggers OnPlanExhausted and uses rotated UUID!
-	if err := del.Deliver("third turn", map[string]any{"id": "101", "fil": "3254"}); err != nil {
+	if err := del.Deliver("third turn", map[string]any{"id": "101", "fil": "42"}); err != nil {
 		t.Fatal(err)
 	}
 	a.jobs.Wait()

@@ -104,16 +104,24 @@ type WorkerCreditSession struct {
 	// switched on exhausted credit.
 	CreditSwitchedLineage bool
 	HasPendingTerminate   bool
-	AbandonedAutoCount    int
 	LastAbandonedAt       *time.Time
 	LastGlobalAutoAt      *time.Time
 	HasHumanThread        bool
 	LaunchedByAgora       bool
 	LaunchOriginThreadID  *int64
 	LaunchBrief           string
+	// NeverWorked: the session never wrote a message and never finished a turn
+	// (no own non-system message, no token request recorded). Only such a session
+	// is ended by the duplicate-relaunch rule (#1007).
+	NeverWorked bool
+	// ChainRunning: an Odea-chosen launch of this session is still alive (a
+	// launch requested or in progress, or a finished one whose session has not
+	// finished its first turn). The relay leaves such sessions alone (#1007 C).
+	ChainRunning bool
 }
 
-// WorkerThreadlessSession holds an open spawned session with no open threads.
+// WorkerThreadlessSession holds a spawned session with no open threads, either
+// open or asleep in a warm hibernation.
 type WorkerThreadlessSession struct {
 	SessionID             int64
 	AgentID               int64
@@ -134,6 +142,9 @@ type WorkerThreadlessSession struct {
 	HasOpenTerminate      bool
 	HasActiveHandoff      bool
 	IsLiaison             bool
+	// Sleeping is set when the session went to sleep in a warm hibernation:
+	// ended, holding a hibernated handoff, no process runs for it.
+	Sleeping bool
 }
 
 // WorkerSilentLaunch holds a completed spawn action with no attached session.
@@ -206,6 +217,7 @@ type WorkerActiveHandoff struct {
 	ActionResult []byte
 	SessionEnded bool
 	DueAt        *time.Time
+	TriggerKind  string
 }
 
 // WorkerPendingHandoffEnd holds a completed handoff waiting for a gentle end.
@@ -317,9 +329,16 @@ type WorkerRepository interface {
 	ListOwnerQuotas(ctx context.Context, ownerUserID int64) ([]domain.QuotaWindow, error)
 	ListOwnerInstallations(ctx context.Context, ownerUserID int64) ([]domain.Installation, error)
 	ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error)
+	ListUserLevelModelChoices(ctx context.Context, ownerUserID int64) ([]domain.LevelModelChoice, error)
 	ListRecentProviderLaunchOutcomes(ctx context.Context, ownerUserID int64, since time.Time) ([]domain.ProviderLaunchOutcome, error)
+	// CountLaterThreadLaunches counts one owner's spawn/launch actions in a thread
+	// under a role, requested after a moment, excluding one action (the session's own
+	// launch) — the duplicate-relaunch test of #1007.
+	CountLaterThreadLaunches(ctx context.Context, ownerUserID, threadID int64, role string, after time.Time, excludeActionID int64) (int, error)
 	ListHeldMessages(ctx context.Context, ownerUserID int64, since time.Time) (map[int64]WorkerHeldMessages, error)
-	ListOpenCreditSessions(ctx context.Context, ownerUserID int64) ([]WorkerCreditSession, error)
+	// ListOpenCreditSessions lists the owner's open non-human sessions; aliveCutoff
+	// is now minus domain.ChainAliveMaxAge, the backstop of the chain-alive rule.
+	ListOpenCreditSessions(ctx context.Context, ownerUserID int64, aliveCutoff time.Time) ([]WorkerCreditSession, error)
 	CreateAutoHandoff(ctx context.Context, h domain.Handoff) (domain.Handoff, error)
 	UpdateHandoffRescueLaunch(ctx context.Context, handoffID int64, note string, actionID int64, now time.Time) (bool, error)
 	CreateWorkerAction(ctx context.Context, a domain.Action) (domain.Action, error)
@@ -380,6 +399,23 @@ type WorkerRepository interface {
 
 	// 16. Stuck-session detection.
 	ListOpenSessionsForStuckCheck(ctx context.Context) ([]WorkerActiveSession, error)
+}
+
+// SilentSessionCandidate is one open session facing unanswered incoming
+// messages in one open thread, with the facts needed to decide silence.
+type SilentSessionCandidate struct {
+	SessionID          int64
+	AgentID            int64
+	Code               string
+	AgentName          string
+	MachineName        string
+	Adapter            string
+	AgentType          string
+	MachineLastSeenAt  time.Time
+	DeliveryBlocked    bool
+	ThreadID           int64
+	UnansweredCount    int
+	OldestUnansweredAt time.Time
 }
 
 // CreditAntiCascadeRepository provides the read queries used by the credit

@@ -9,6 +9,7 @@ import (
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/shared/apiv3"
 )
 
 var defaultSessionCapabilityKeys = []string{
@@ -24,9 +25,9 @@ var defaultSessionCapabilityKeys = []string{
 	"agora/session.terminate",
 	"agora/session.effort.set",
 	"agora/host.sessions.list",
+	"agora/host.models.list",
 	"agora/host.fs.browse",
 	"agora/account.quota.read",
-	"agora/account.models.list",
 }
 
 func defaultSessionCapabilitiesMap() map[string]any {
@@ -34,15 +35,16 @@ func defaultSessionCapabilitiesMap() map[string]any {
 	for _, k := range defaultSessionCapabilityKeys {
 		lvl := "session"
 		switch k {
-		case "agora/host.session.spawn", "agora/session.terminate", "agora/session.effort.set", "agora/host.sessions.list":
+		case "agora/host.session.spawn", "agora/session.terminate", "agora/session.effort.set", "agora/host.sessions.list", "agora/host.models.list":
 			lvl = "installation"
 		case "agora/host.fs.browse":
 			lvl = "machine"
-		case "agora/account.quota.read", "agora/account.models.list":
+		case "agora/account.quota.read":
 			lvl = "tool_account"
 		}
 		out[k] = map[string]any{
 			"state":  "no",
+			"kind":   string(apiv3.CapabilityUnavailable),
 			"reason": "not declared: no active connector",
 			"level":  lvl,
 		}
@@ -64,6 +66,10 @@ func engineFromAgentType(agentType string) string {
 	case strings.HasPrefix(t, "cursor"):
 		return "cursor"
 	case strings.HasPrefix(t, "opencode"):
+		return "openrouter"
+	case strings.HasPrefix(t, "pi"):
+		return "openrouter"
+	case strings.HasPrefix(t, "dsh"):
 		return "openrouter"
 	case strings.HasPrefix(t, "vibe"):
 		return "mistral"
@@ -113,9 +119,84 @@ type sessionLiveStateInput struct {
 	HasDisconnection bool
 	DeliveryBlocked  string
 	InactiveAfterMin int
+	// Hibernated: the session sleeps in a handoff, waiting to be woken.
+	Hibernated bool
+	// The subscription it draws on: what the answer rule needs to say a session
+	// will not answer for now (#895).
+	Suspended         bool
+	CreditPaused      bool
+	CreditPausedUntil *time.Time
 }
 
+// sessionAnswer applies the one answer rule (#895) to the state the runtime
+// gives, so every surface — the pulse, the session sheet, the interface — shows
+// the same answer and the same reason. The rule itself lives in the domain.
+func sessionAnswer(now time.Time, in sessionLiveStateInput) domain.SessionAnswer {
+	return domain.DecideSessionAnswer(domain.SessionAnswerInput{
+		Now:               now,
+		State:             structuralSessionLiveState(now, in),
+		Suspended:         in.Suspended,
+		CreditPaused:      in.CreditPaused,
+		CreditPausedUntil: in.CreditPausedUntil,
+	})
+}
+
+// sessionAnswerView is why a session will not answer for now (#895): one state,
+// one reason, and the end of it or its start when the readings carry one.
+type sessionAnswerView struct {
+	Reason string `json:"reason"`
+	Until  any    `json:"until"`
+}
+
+// sessionAnswerJSON: the reason to show, or nil when the session will answer. The
+// reason vocabulary is the domain's own.
+func sessionAnswerJSON(a domain.SessionAnswer) *sessionAnswerView {
+	if a.WillAnswer() || strings.TrimSpace(a.Reason) == "" {
+		return nil
+	}
+	return &sessionAnswerView{Reason: a.Reason, Until: nullableTime(a.Until)}
+}
+
+// answerInputFor fills the answer rule's inputs from the grouped readings of a
+// screen: the subscription the session draws on (#895).
+func answerInputFor(base sessionLiveStateInput, subscription domain.DeliverySessionState) sessionLiveStateInput {
+	base.Suspended = subscription.Suspended
+	base.CreditPaused = subscription.CreditPaused
+	base.CreditPausedUntil = subscription.CreditPausedUntil
+	return base
+}
+
+// loadAnswerReadings reads, for a whole screen at once, the subscription each
+// session draws on: one grouped read, never one query per session (#895).
+func (rt *Router) loadAnswerReadings(ctx context.Context, sessionIDs []int64) map[int64]domain.DeliverySessionState {
+	if rt.deps.Orchestration == nil || len(sessionIDs) == 0 {
+		return nil
+	}
+	states, err := rt.deps.Orchestration.GetDeliverySessionStates(ctx, sessionIDs)
+	if err != nil {
+		return nil
+	}
+	return states
+}
+
+// deriveSessionLiveStateFull: the state to show, answer rule included.
 func deriveSessionLiveStateFull(now time.Time, in sessionLiveStateInput) string {
+	return sessionAnswer(now, in).State
+}
+
+// structuralSessionLiveState: what the runtime alone says — a deliverer, a
+// heartbeat, a presence, a disconnection — before the answer rule looks at the
+// subscription and the measured progress.
+func structuralSessionLiveState(now time.Time, in sessionLiveStateInput) string {
+	if in.Hibernated {
+		// A sleeping session has ended its process on purpose: that is the
+		// hibernation, not a termination. Its host out of reach stays the fact
+		// to show, as everywhere else.
+		if in.HasDisconnection || strings.TrimSpace(in.DeliveryBlocked) != "" {
+			return "unreachable"
+		}
+		return "hibernated"
+	}
 	if in.EndedAt != nil {
 		return "ended"
 	}
@@ -335,6 +416,17 @@ func (rt *Router) loadUserLevelOverridesByOwners(ctx context.Context, ownerUserI
 	return out
 }
 
+func (rt *Router) loadUserLevelModelChoicesByOwners(ctx context.Context, ownerUserIDs []int64) map[int64][]domain.LevelModelChoice {
+	if rt.deps.Orchestration == nil || len(ownerUserIDs) == 0 {
+		return nil
+	}
+	out, err := rt.deps.Orchestration.ListUserLevelModelChoicesByOwners(ctx, ownerUserIDs)
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
 func effortStringFromVal(v any) string {
 	switch x := v.(type) {
 	case string:
@@ -355,12 +447,21 @@ func parseActionLaunchLevel(paramsRaw []byte) string {
 	return domain.ParseActionLaunchLevel(paramsRaw)
 }
 
-func resolvedSessionLevelVal(tool string, model *string, effort string, overrides []domain.UserLevelOverride) any {
+// resolvedSessionLevelPtr is the typed core: the resolved level, or nil when
+// the session has no model or no level resolves.
+func resolvedSessionLevelPtr(tool string, model *string, effort string, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) *string {
 	if model == nil || strings.TrimSpace(*model) == "" {
 		return nil
 	}
-	if lvl := domain.ResolveSessionLevel(tool, *model, effort, overrides); lvl != "" {
-		return lvl
+	if lvl := domain.ResolveSessionLevel(tool, *model, effort, choices, legacy); lvl != "" {
+		return &lvl
+	}
+	return nil
+}
+
+func resolvedSessionLevelVal(tool string, model *string, effort string, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) any {
+	if lvl := resolvedSessionLevelPtr(tool, model, effort, choices, legacy); lvl != nil {
+		return *lvl
 	}
 	return nil
 }

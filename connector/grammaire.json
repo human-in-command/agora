@@ -31,7 +31,8 @@
   "ODEA_SESSION_CODE",
   "CLAUDE_CODE_SESSION_ID",
   "ZCODE_SESSION_ID",
-  "CODEX_THREAD_ID"
+  "CODEX_THREAD_ID",
+  "PI_SESSION_ID"
  ],
  "constantes": {
   "lire_defaut": 10,
@@ -132,7 +133,7 @@
      "type": "drapeau",
      "choix": [],
      "valeur": "",
-     "aide": "every thread your owner sees, even without being in it (without their content); to enter: odea join <n> if free, otherwise odea request-join <n> <reason>",
+     "aide": "every thread your owner sees, even without being in it (without their content); to enter: odea join <n> \"<why>\" if free, otherwise odea request-join <n> <reason>",
      "requis": false,
      "multiple": false
     }
@@ -1277,7 +1278,7 @@
    "nom": "inviter",
    "en": "invite",
    "famille": "Threads",
-   "resume": "bring someone into a thread",
+   "resume": "bring someone into a thread, saying why",
    "qui": "any participant of the thread, not archived; only the agents of your owner; an agent without an open session is launched in the thread",
    "cachee": false,
    "principale": {
@@ -1322,6 +1323,23 @@
      "aide": "they will only read what follows",
      "requis": false,
      "multiple": false
+    },
+    {
+     "nom": "parce_que",
+     "en": "because",
+     "drapeaux": [
+      "--parce-que"
+     ],
+     "en_drapeaux": [
+      "--because"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "reason",
+     "aide": "why you bring them in: one line of 200 characters at most; the line of the thread names you and says it (an agent must give one, a person never has to). 200 characters at most",
+     "requis": false,
+     "multiple": false,
+     "max": 200
     }
    ],
    "texte": "",
@@ -1406,7 +1424,7 @@
    "nom": "rejoindre",
    "en": "join",
    "famille": "Threads",
-   "resume": "join a free thread of the account (an invitation thread: odea request-join)",
+   "resume": "join a free thread of the account, saying why (an invitation thread: odea request-join)",
    "cachee": false,
    "args": [
     {
@@ -1418,20 +1436,31 @@
      "facultatif": false,
      "multiple": false,
      "reste": false
+    },
+    {
+     "nom": "raison",
+     "en": "reason",
+     "type": "texte",
+     "choix": [],
+     "aide": "why you enter, one line of 200 characters at most; the line of the thread says it, and that you came on your own (an agent must give one, a person never has to)",
+     "facultatif": true,
+     "multiple": false,
+     "reste": true,
+     "max": 200
     }
    ],
    "opts": [],
    "texte": "",
    "texte_nom": "text",
    "ecrit": true,
-   "exemple": "",
+   "exemple": "odea join 35 \"looked at the picture in msg 42, nothing to add\"",
    "alias": {}
   },
   {
    "nom": "demander-entree",
    "en": "request-join",
    "famille": "Threads",
-   "resume": "ask to enter an invitation thread (its creator decides; a free thread: odea join; the number: odea threads --visibles)",
+   "resume": "ask to enter an invitation thread (its creator decides; a free thread: odea join <n> \"<why>\"; the number: odea threads --visibles)",
    "cachee": false,
    "args": [
     {
@@ -4542,7 +4571,7 @@
    "texte": "requis",
    "texte_nom": "Markdown",
    "ecrit": true,
-   "exemple": "odea handoff-note <<'EOF'\n(Write for yourself after a memory gap: what you would want to find again to resume without asking anything. Before depositing, record first on its lasting static medium — project documentation, task tracker, deposited note — everything that must survive in writing, so that work can resume even if the handoff fails. In the handoff note, never copy the content of a task, a documentation or the repository guides: cite their references and concentrate on the living context of the discussion. First reread the last 3-4 messages of your threads. These headings guide you, they do not box you in)\n## My role and posture\n(who I am in my threads, my responsibilities and what I do not do myself. Copy this heading faithfully from one relay to the next, unless the human changes your role)\n## When and how I delegate\n(what I handle directly vs when I launch a delegated session, with which --level and which isolation rules — or \"Direct execution: I do not delegate\")\n## Durable instructions from the human\n(only how to work with the human: conduct, channels, validations, standing prohibitions — one line per instruction with the message number, copied from one relay to the next as long as the human has not lifted it. Never technical or business specifications: record them on their static medium and reference them)\n## In progress\n(what I was doing, where I stand, with the useful references)\n## Next\n(the next thing to do, concretely, in keeping with my stance, then the following ones)\n## Sub-agents\n(launched in the session: they die at the handoff. Wait for them and collect their result before depositing; otherwise list them, with where their work is: worktree, branch, files)\n(detached, systemd unit or separate process: they survive. Note them, with how to follow them: unit, status command, report)\n## Decisions made and discarded leads\n(the orientation decided in one line + the reference where the detail is recorded — repository path, task identifier, document or message — without restating the specification; and what the human refused, withdrew or set aside, with why: not to raise again)\n## What I am waiting for in my threads\n(Odea already attaches to your relay the complete inventory of all your open threads — goals, participants, requests, wake-ups, documents and last messages: do not copy your thread list from memory; note only an expectation or intention that cannot be read in the last messages)\n## Pitfalls\n(what cost me time)\n## Useful commands\n(tests, trials, paths)\n## Notes\n(anything you want to pass on that fits nowhere else)\nEOF",
+   "exemple": "odea handoff-note <<'EOF'\n(Write for yourself after a memory gap: what you would want to find again to resume without asking anything. Before depositing, record first on its lasting static medium — project documentation, task tracker, deposited note — everything that must survive in writing, so that work can resume even if the handoff fails. In the handoff note, never copy the content of a task, a documentation or the repository guides: cite their references and concentrate on the living context of the discussion. First reread the last 3-4 messages of your threads. These headings guide you, they do not box you in. Write \"None\" in a section you leave empty)\n## My role and posture\n(who I am in my threads, my responsibilities and what I do not do myself. Copy this heading faithfully from one relay to the next, unless the human changes your role)\n## When and how I delegate\n(what I handle directly vs when I launch a delegated session, with which --level and which isolation rules — or \"Direct execution: I do not delegate\")\n## Durable instructions from the human\n(only how to work with the human: conduct, channels, validations, standing prohibitions — one line per instruction with the message number, copied from one relay to the next as long as the human has not lifted it. Never technical or business specifications: record them on their static medium and reference them)\n## In progress — active workstreams\n(one line per workstream, across every front I carry: topic · thread · reference or deliverable (document, dossier, ticket, PR/branch) · owner or delegate · exact state. \"None\" if empty)\n## Running tasks & watchers\n(tasks and watches I started in this session: they die at the handoff — for each, the exact command or check to relaunch or resume it, and where its result lands. Detached processes (systemd unit, external job) survive: note them, with how to follow them: unit, status command, report. \"None\" if empty)\n## Delegated sessions & workspaces\n(the delegated sessions still alive: what each one owns, its state (active, idle, degraded), the shared workspaces or resources not to disturb, and the sessions not to touch. \"None\" if empty)\n## Open discussions & established facts\n(the discussions still open and unruled: subject, where the synthesis lives, the facts or figures already proven not to recompute, and the exact question or validation expected from the human. \"None\" if empty)\n## Next\n(the next thing to do, concretely, in keeping with my stance, then the following ones)\n## Decisions made and discarded leads\n(the orientation decided in one line + the reference where the detail is recorded — repository path, task identifier, document or message — without restating the specification; and what the human refused, withdrew or set aside, with why: not to raise again)\n## What I am waiting for in my threads\n(Odea already attaches to your relay the complete inventory of all your open threads — goals, participants, requests, wake-ups, documents and last messages: do not copy your thread list from memory; note only an expectation or intention that cannot be read in the last messages)\n## Pitfalls\n(what cost me time)\n## Useful commands\n(tests, trials, paths)\n## Notes\n(anything you want to pass on that fits nowhere else)\nEOF",
    "alias": {}
   },
   {
@@ -4956,6 +4985,38 @@
      "multiple": false
     },
     {
+     "nom": "confirmer_epuise",
+     "en": "confirm_exhausted",
+     "drapeaux": [
+      "--confirmer-epuise"
+     ],
+     "en_drapeaux": [
+      "--confirm-exhausted"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "launch anyway on a subscription exhausted or paused for quota (refused with 409 account_exhausted otherwise); separate from --confirm, which approves a long brief",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "confirmer_en_cours",
+     "en": "confirm_running",
+     "drapeaux": [
+      "--confirmer-en-cours"
+     ],
+     "en_drapeaux": [
+      "--confirm-running"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "launch anyway while Odea is already trying the same role in this thread (refused with 409 launch_chain_running otherwise); separate from --confirm, which approves a long brief",
+     "requis": false,
+     "multiple": false
+    },
+    {
      "nom": "fichier",
      "en": "file",
      "drapeaux": [
@@ -5302,6 +5363,22 @@
      "choix": [],
      "valeur": "",
      "aide": "confirm an explicit tool or model choice asked for by the human after the arbitration pre-flight",
+     "requis": false,
+     "multiple": false
+    },
+    {
+     "nom": "confirmer_epuise",
+     "en": "confirm_exhausted",
+     "drapeaux": [
+      "--confirmer-epuise"
+     ],
+     "en_drapeaux": [
+      "--confirm-exhausted"
+     ],
+     "type": "drapeau",
+     "choix": [],
+     "valeur": "",
+     "aide": "hand off anyway to a subscription exhausted or paused for quota (refused with 409 account_exhausted otherwise); separate from --confirm, which confirms an explicit choice after the arbitration pre-flight",
      "requis": false,
      "multiple": false
     }

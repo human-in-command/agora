@@ -21,6 +21,10 @@ func TestCompareVersions(t *testing.T) {
 		{"0.1.39-essai.1", "0.1.39", -1}, // a pre-release precedes the version
 		{"0.1.39", "0.1.39-essai.1", 1},
 		{"0.1.39-a", "0.1.39-b", -1},
+		{"0.5.0-rc.2", "0.5.0-rc.10", -1}, // numeric identifiers, not lexical
+		{"0.5.0-rc.10", "0.5.0-rc.2", 1},
+		{"0.5.0-rc.2", "0.5.0", -1},
+		{"0.5.0-rc.1", "0.5.0-rc.1.1", -1},
 	} {
 		r, ok := CompareVersions(c.a, c.b)
 		if !ok || r != c.r {
@@ -39,13 +43,13 @@ func TestCompareVersions(t *testing.T) {
 }
 
 func TestAgoraImage(t *testing.T) {
-	bin := `C:\Users\clara\.odea\bin`
+	bin := `C:\Users\emma\.odea\bin`
 	for _, p := range []string{
-		`C:\Users\clara\.odea\bin\odea.exe`,
-		`c:\users\CLARA\.odea\bin\AGORA.EXE`, // Windows : casse indifférente
-		`C:\Users\clara\.odea\bin\odea.exe.precedent`,
-		`C:\Users\clara\.odea\bin\odea.exe.ancien-ab12`,
-		`C:/Users/clara/.odea/bin/odea.exe`,
+		`C:\Users\emma\.odea\bin\odea.exe`,
+		`c:\users\EMMA\.odea\bin\AGORA.EXE`, // Windows : casse indifférente
+		`C:\Users\emma\.odea\bin\odea.exe.precedent`,
+		`C:\Users\emma\.odea\bin\odea.exe.ancien-ab12`,
+		`C:/Users/emma/.odea/bin/odea.exe`,
 	} {
 		if !AgoraImage(p, bin) {
 			t.Errorf("%s : refusé", p)
@@ -54,13 +58,13 @@ func TestAgoraImage(t *testing.T) {
 	for _, p := range []string{
 		"",
 		`C:\Windows\System32\conhost.exe`,
-		`C:\Users\clara\.odea\bin\autre.exe`,
-		`C:\Users\clara\.odea\bin\agoraX.exe`,
-		`C:\Users\clara\.odea\odea.exe`,             // pas dans bin
-		`C:\Users\clara\.odea\bin\sous\odea.exe`,    // plus profond
-		`C:\Users\clara\.odea\bin-autre\odea.exe`,   // dossier voisin
-		`D:\essai\odea.exe`,                         // une compilation
-		`C:\Users\clara\.odea\bin\..\bin2\odea.exe`, // détour
+		`C:\Users\emma\.odea\bin\autre.exe`,
+		`C:\Users\emma\.odea\bin\agoraX.exe`,
+		`C:\Users\emma\.odea\odea.exe`,             // pas dans bin
+		`C:\Users\emma\.odea\bin\sous\odea.exe`,    // plus profond
+		`C:\Users\emma\.odea\bin-autre\odea.exe`,   // dossier voisin
+		`D:\essai\odea.exe`,                        // une compilation
+		`C:\Users\emma\.odea\bin\..\bin2\odea.exe`, // détour
 	} {
 		if AgoraImage(p, bin) {
 			t.Errorf("%s : accepté", p)
@@ -196,7 +200,7 @@ func TestPingVersion(t *testing.T) {
 		rep  map[string]any
 		v    string
 	}{
-		{"l'Alien : 0.1.36 répond « 1 »", map[string]any{"code": int64(0), "sortie": "pong", "connecteur": "1", "signaux": []any{}}, ""},
+		{"l'Demo : 0.1.36 répond « 1 »", map[string]any{"code": int64(0), "sortie": "pong", "connecteur": "1", "signaux": []any{}}, ""},
 		{"0.1.39 : « 1 » et le signal arreter", map[string]any{"connecteur": "1", "signaux": []any{"arreter"}}, ""},
 		{"à partir de 0.1.40 : le champ version", map[string]any{"connecteur": "1", "version": "0.1.40"}, "0.1.40"},
 		{"une préversion", map[string]any{"connecteur": "1", "version": "0.1.40-essai.1"}, "0.1.40-essai.1"},
@@ -215,24 +219,24 @@ func TestDecideHandoverSocketVersionOldProtocol(t *testing.T) {
 	// The observation on the Windows machine: 0.1.36 (pid 44540) holds the
 	// lock, its socket answers "1"; maj.json: 0.1.39 on trial, 0.1.36
 	// replaced.
-	alien := Holder{PID: 44540, Self: 43768, ImageInBin: true, Created: t0.Add(-50 * time.Minute), SocketVersion: "1"}
+	demo := Holder{PID: 44540, Self: 43768, ImageInBin: true, Created: t0.Add(-50 * time.Minute), SocketVersion: "1"}
 	trial := State{Trial: "0.1.39", Previous: "0.1.36", Since: t0}
-	if d := DecideHandover("0.1.39", alien, trial); d.Action != Finish || d.HolderVersion != "0.1.36" {
-		t.Fatalf("Alien 0.1.36 → 0.1.39 : %+v ; attendu terminer 0.1.36", d)
+	if d := DecideHandover("0.1.39", demo, trial); d.Action != Finish || d.HolderVersion != "0.1.36" {
+		t.Fatalf("Demo 0.1.36 → 0.1.39 : %+v ; attendu terminer 0.1.36", d)
 	}
 	// Same safeguards as with a silent socket: executable outside bin,
 	// started after the installation, trial of another version → refusal.
-	outsideBin := alien
+	outsideBin := demo
 	outsideBin.ImageInBin = false
 	if d := DecideHandover("0.1.39", outsideBin, trial); d.Action != Refuse || !strings.Contains(d.Reason, "never terminated") {
 		t.Errorf("hors de bin : %+v", d)
 	}
-	after := alien
+	after := demo
 	after.Created = t0.Add(time.Second)
 	if d := DecideHandover("0.1.39", after, trial); d.Action != Refuse || !strings.Contains(d.Reason, "unknown") {
 		t.Errorf("lancé après l'installation : %+v", d)
 	}
-	if d := DecideHandover("0.1.39", alien, State{}); d.Action != Refuse || !strings.Contains(d.Reason, "unknown") {
+	if d := DecideHandover("0.1.39", demo, State{}); d.Action != Refuse || !strings.Contains(d.Reason, "unknown") {
 		t.Errorf("sans essai noté : %+v", d)
 	}
 	// 0.1.39 → 0.1.40: 0.1.39 also says "1", but knows arreter.

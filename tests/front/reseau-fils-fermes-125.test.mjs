@@ -12,7 +12,7 @@ function cas(nom, f) {
 }
 
 /** Thread 1 open: a, b (b also member of closed thread 2). Thread 2 closed: b, c, d.
- *  Thread 3 closed: e alone, Clara wrote there. Thread 4 open: f mute member.
+ *  Thread 3 closed: e alone, Emma wrote there. Thread 4 open: f mute member.
  *  g: alive, without a thread over the period. */
 function fenetre() {
   const s = (code) => ({ code, session_id: code.charCodeAt(0), state: 'ecoute', messages: 1 });
@@ -21,10 +21,10 @@ function fenetre() {
     threads: [
       { id: 1, state: 'open', sessions: [{ code: 'a' }, { code: 'b' }], members: [], humans: [] },
       { id: 2, state: 'closed', sessions: [{ code: 'b' }, { code: 'c' }], members: ['d'], humans: [] },
-      { id: 3, state: 'closed', sessions: [{ code: 'e' }], members: [], humans: [{ handle: 'clara@agora' }] },
+      { id: 3, state: 'closed', sessions: [{ code: 'e' }], members: [], humans: [{ handle: 'emma@agora' }] },
       { id: 4, state: 'open', sessions: [], members: ['f'], humans: [] },
     ],
-    humans: [{ handle: 'clara@agora', threads: [{ thread_id: 1 }, { thread_id: 3 }] }],
+    humans: [{ handle: 'emma@agora', threads: [{ thread_id: 1 }, { thread_id: 3 }] }],
   };
 }
 const codes = (w) => w.sessions.map((s) => s.code).join('');

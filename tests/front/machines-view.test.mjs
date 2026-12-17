@@ -65,7 +65,7 @@ const repo = (key, more = {}) => ({ key, path: key, name: key.split('/').pop(), 
 const host = (machine, more = {}) => ({ machine, connector: conn, sessions: [], installations: [], tool_accounts: [],
   inventory: { tools: [], roots: [] }, repositories: [], ...more });
 
-const busy = host('sentinel', {
+const busy = host('host', {
   id: 1,
   repositories: [repo('/src/zeta'), repo('/src/alpha'), repo('/src/done', { checked: true }),
     repo('/src/skip', { ignored: true }), repo('/src/gone', { declared: false }), repo('/ops/infra')],
@@ -74,26 +74,26 @@ const busy = host('sentinel', {
   tool_accounts: [7, 8],
 });
 const accounts = new Map([
-  [7, { id: 7, provider_label: 'Anthropic', label: 'pro', machines: [{ machine: 'sentinel', state: 'detected' }] }],
-  [8, { id: 8, provider_label: 'OpenAI', label: 'team', machines: [{ machine: 'sentinel', state: 'confirmed' }] }],
+  [7, { id: 7, provider_label: 'Anthropic', label: 'pro', machines: [{ machine: 'host', state: 'detected' }] }],
+  [8, { id: 8, provider_label: 'OpenAI', label: 'team', machines: [{ machine: 'host', state: 'confirmed' }] }],
 ]);
 const desk = { pending: { items: [{ user_code: 'K7Q-2LM', machine: 'ws-lab', requested_at: '2026-12-08T10:00:00Z' }] }, recent: { items: [] } };
 
-test('pendingActions: kinds in order, ignored and no-longer-declared projects left out', () => {
+test('pendingActions: kinds in order, tool accounts auto-confirmed, ignored and no-longer-declared projects left out', () => {
+  assert.equal(V.PENDING_KINDS.includes('tool_account'), false, 'tool_account is removed from PENDING_KINDS');
   const l = V.pendingActions([busy], accounts, desk);
   assert.deepEqual(l.map((x) => x.id), [
     'enrollment||K7Q-2LM',
-    'tool|sentinel|opencode',
-    'tool_account|sentinel|7',
-    'root|sentinel|/data',
-    'repository|sentinel|/src/alpha', 'repository|sentinel|/ops/infra', 'repository|sentinel|/src/zeta',
+    'tool|host|opencode',
+    'root|host|/data',
+    'repository|host|/src/alpha', 'repository|host|/ops/infra', 'repository|host|/src/zeta',
   ]);
   const enr = l[0];
   assert.equal(enr.body, null, 'an enrollment is examined, never decided in one click');
   const infra = l.find((x) => x.key === '/ops/infra');
   assert.equal(infra.root, '/ops');
   assert.equal('zdr' in infra, false, 'legacy per-path zdr_required was removed in favor of project client_zdr');
-  assert.deepEqual(l.find((x) => x.kind === 'tool_account').body, { kind: 'tool_account', tool_account_id: 7 });
+  assert.equal(l.some((x) => x.kind === 'tool_account'), false, 'tool accounts are auto-confirmed and never await confirmation');
 });
 
 test('pendingActions uses case-sensitive root matching on Linux', () => {
@@ -131,14 +131,6 @@ test('pendingActions: nothing to decide gives an empty list', () => {
   assert.deepEqual(V.pendingActions([host('calm')], new Map(), { pending: { items: [] } }), []);
 });
 
-test('capPending, pendingFor share the same list', () => {
-  const l = V.pendingActions([busy], accounts, desk);
-  assert.deepEqual(V.capPending([]), { visible: [], rest: 0 });
-  assert.equal(V.capPending(l.slice(0, 5)).rest, 0);
-  assert.equal(V.capPending(l).rest, l.length - 5);
-  assert.equal(V.capPending(l).visible.length, 5);
-  assert.equal(V.pendingFor(l, 1), 6, 'the enrollment is not a machine\'s');
-});
 
 test('focusAfter: the next line, else the previous one, else the title', () => {
   const l = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
@@ -182,14 +174,6 @@ test('filterVisible: from 8, and it does not vanish under the user\'s hands', ()
   assert.equal(V.filterVisible({ n: 7, wasShown: true }), false);
 });
 
-test('mergeViewState: what names a machine that left is dropped; null keeps all', () => {
-  const prev = { sel: 2, panel: { id: 2, kind: 'details' }, query: 'ag', shown: true };
-  assert.deepEqual(V.mergeViewState(prev, [1, 2]), prev);
-  assert.deepEqual(V.mergeViewState(prev, null), prev);
-  assert.deepEqual(V.mergeViewState(prev, [1]), { ...prev, sel: null, panel: null });
-  const empty = { sel: null, panel: null, query: '', shown: false };
-  for (const bad of [null, 42, { panel: { id: 1, kind: 'nope' } }]) assert.deepEqual(V.mergeViewState(bad, [1]), empty);
-});
 
 // -- the beat is not stopped by a list filter (retouch after the demo captures)
 

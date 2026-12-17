@@ -239,26 +239,28 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 	}
 }
 
-func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
+func TestApplyLevelChoicesAndEvaluateCandidates(t *testing.T) {
 	now := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
 	arb := NewDefaultArbiter()
 	arb.ManualOnly["zai"] = true
 	arb.Unknown = map[string]bool{"openai": true}
 
-	overrides := []UserLevelOverride{
-		// Disable claude-haiku-5-5-high on claude-code (rank 0).
+	// Disable claude-haiku-5-5-high on claude-code (legacy rank 0); choose
+	// gemini-4-hydrogen-low for standard (was basic).
+	legacy := []UserLevelOverride{
 		{Tool: "claude-code", ModelID: "claude-haiku-5-5-high", Rank: 0},
-		// Promote gemini-4-hydrogen-low from basic (10) to standard (20).
-		{Tool: "gemini", ModelID: "gemini-4-hydrogen-low", Rank: StandardRank},
+	}
+	choices := []LevelModelChoice{
+		{Tool: "gemini", Provider: "google", LevelRank: StandardRank, ModelID: "gemini-4-hydrogen-low"},
 	}
 
-	effective := ApplyUserLevelOverrides(ShippedModels(), overrides, true)
+	effective := ApplyLevelChoices(ShippedModels(), choices, legacy)
 	for _, m := range effective {
-		if m.Tool == "claude-code" && m.LevelID() == "claude-haiku-5-5-high" {
-			t.Fatalf("disabled model claude-haiku-5-5-high should be excluded from effective models")
+		if m.Tool == "claude-code" && m.LevelID() == "claude-haiku-5-5-high" && len(m.ServedRanks()) != 0 {
+			t.Fatalf("disabled claude-haiku-5-5-high must serve nothing, got %v", m.ServedRanks())
 		}
-		if m.Tool == "gemini" && m.ID == "gemini-4-hydrogen-low" && m.Rank != StandardRank {
-			t.Fatalf("overridden gemini-4-hydrogen-low rank = %d, want %d", m.Rank, StandardRank)
+		if m.Tool == "gemini" && m.ID == "gemini-4-hydrogen-low" && !m.ServesRank(StandardRank) {
+			t.Fatalf("chosen gemini-4-hydrogen-low must serve standard")
 		}
 	}
 
@@ -274,7 +276,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 		t.Fatalf("expected gemini winner at standard rank after disabling claude-haiku-5-5-high, got %+v", choice)
 	}
 
-	cands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, StandardRank, choice, nil)
+	cands := arb.EvaluateLevelCandidates(ShippedModels(), choices, legacy, accounts, StandardRank, choice, nil)
 	reasons := map[string]string{}
 	selectedCount := 0
 	for _, c := range cands {
@@ -298,7 +300,7 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 
 	// Basic rank: zai is manual_only.
 	basicChoice := arb.Choose(effective, accounts, BasicRank, nil)
-	basicCands := arb.EvaluateLevelCandidates(ShippedModels(), overrides, accounts, BasicRank, basicChoice, nil)
+	basicCands := arb.EvaluateLevelCandidates(ShippedModels(), choices, legacy, accounts, BasicRank, basicChoice, nil)
 	foundManual := false
 	for _, c := range basicCands {
 		if c.Tool == "zcode" && c.ModelID == "glm-5.3-flash" && c.Reason == "manual_only" {
@@ -312,50 +314,52 @@ func TestApplyUserLevelOverridesAndEvaluateCandidates(t *testing.T) {
 
 func TestResolveSessionLevel(t *testing.T) {
 	// Built-in catalog resolution (with and without explicit effort).
-	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "medium", nil); got != "advanced" {
+	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "medium", nil, nil); got != "advanced" {
 		t.Fatalf("claude-opus-5-5 + medium = %q, want advanced", got)
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "medium", nil); got != "advanced" {
+	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "medium", nil, nil); got != "advanced" {
 		t.Fatalf("claude-sonnet-5-5 + medium = %q, want advanced", got)
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "", nil); got != "basic" {
+	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "", nil, nil); got != "basic" {
 		t.Fatalf("claude-haiku-5-5 = %q, want basic", got)
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "high", nil); got != "standard" {
+	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "high", nil, nil); got != "standard" {
 		t.Fatalf("claude-haiku-5-5 + high = %q, want standard", got)
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-fable-5-2", "max", nil); got != "max" {
+	if got := ResolveSessionLevel("claude-code", "claude-fable-5-2", "max", nil, nil); got != "max" {
 		t.Fatalf("claude-fable-5-2 + max = %q, want max", got)
 	}
 	// Effort-qualified Gemini models distinguish tiers.
-	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "medium", nil); got != "advanced" {
+	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "medium", nil, nil); got != "advanced" {
 		t.Fatalf("gemini-4-neon + medium = %q, want advanced", got)
 	}
-	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "high", nil); got != "advanced" {
+	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "high", nil, nil); got != "advanced" {
 		t.Fatalf("gemini-4-neon + high = %q, want advanced", got)
 	}
-	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "xhigh", nil); got != "expert" {
+	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "xhigh", nil, nil); got != "expert" {
 		t.Fatalf("gemini-4-neon + xhigh = %q, want expert", got)
 	}
-	if got := ResolveSessionLevel("gemini-cli", "gemini-4-neon-xhigh", "xhigh", nil); got != "expert" {
+	if got := ResolveSessionLevel("gemini-cli", "gemini-4-neon-xhigh", "xhigh", nil, nil); got != "expert" {
 		t.Fatalf("gemini-4-neon-xhigh = %q, want expert", got)
 	}
-	// User overrides take precedence, including rank 0 (disabled).
-	overrides := []UserLevelOverride{
-		{Tool: "claude-code", ModelID: "claude-opus-5-5", Rank: ExpertRank},
+	// The owner's choices take precedence, and a legacy rank-0 row disables.
+	choices := []LevelModelChoice{
+		{Tool: "claude-code", Provider: "anthropic", LevelRank: ExpertRank, ModelID: "claude-opus-5-5"},
+	}
+	legacy := []UserLevelOverride{
 		{Tool: "claude-code", ModelID: "claude-haiku-5-5", Rank: 0},
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "medium", overrides); got != "expert" {
-		t.Fatalf("overridden claude-opus-5-5 = %q, want expert", got)
+	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "medium", choices, nil); got != "expert" {
+		t.Fatalf("chosen claude-opus-5-5 = %q, want expert", got)
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "", overrides); got != "" {
+	if got := ResolveSessionLevel("claude-code", "claude-haiku-5-5", "", nil, legacy); got != "" {
 		t.Fatalf("disabled claude-haiku-5-5 = %q, want empty", got)
 	}
 	// Unknown or empty models return empty string.
-	if got := ResolveSessionLevel("claude-code", "unknown-model-9", "high", nil); got != "" {
+	if got := ResolveSessionLevel("claude-code", "unknown-model-9", "high", nil, nil); got != "" {
 		t.Fatalf("unknown model = %q, want empty", got)
 	}
-	if got := ResolveSessionLevel("claude-code", "", "high", nil); got != "" {
+	if got := ResolveSessionLevel("claude-code", "", "high", nil, nil); got != "" {
 		t.Fatalf("empty model = %q, want empty", got)
 	}
 }
@@ -454,7 +458,7 @@ func TestUpToRangeArbitrationAndOverrides(t *testing.T) {
 
 	// EvaluateLevelCandidates includes the up_to model on every rank it serves.
 	stdChoice := arb.Choose(catalog, accounts, StandardRank, nil)
-	cands := arb.EvaluateLevelCandidates(catalog, nil, accounts, StandardRank, stdChoice, nil)
+	cands := arb.EvaluateLevelCandidates(catalog, nil, nil, accounts, StandardRank, stdChoice, nil)
 	foundSelected := false
 	for _, c := range cands {
 		if c.ModelID == "model-range" && c.Selected && c.Reason == "best_quota" {
@@ -465,27 +469,25 @@ func TestUpToRangeArbitrationAndOverrides(t *testing.T) {
 		t.Fatalf("EvaluateLevelCandidates(standard) must show model-range as selected: %+v", cands)
 	}
 
-	// ApplyUserLevelOverrides clears UpToRank = 0 when moved, and excludes on disable (Rank = 0).
-	movedOv := []UserLevelOverride{{Tool: "claude-code", ModelID: "model-range", Rank: BasicRank}}
-	moved := ApplyUserLevelOverrides(catalog, movedOv, false)
-	if moved[0].Rank != BasicRank || moved[0].UpToRank != 0 {
-		t.Fatalf("moved model = %+v, want Rank=BasicRank UpToRank=0", moved[0])
+	// A choice names the model for that level; its default range is untouched,
+	// and at the chosen level every other model of the level gives way.
+	movedCh := []LevelModelChoice{{Tool: "claude-code", Provider: "anthropic", LevelRank: BasicRank, ModelID: "model-range"}}
+	moved := ApplyLevelChoices(catalog, movedCh, nil)
+	if !moved[0].ServesRank(BasicRank) || !moved[0].ServesRank(AdvancedRank) {
+		t.Fatalf("model chosen for basic keeps its default range, got %v", moved[0].ServedRanks())
 	}
-	if moved[0].ServesRank(StandardRank) {
-		t.Fatal("overridden model must no longer serve StandardRank")
-	}
-	if cat := arb.Category(moved, AdvancedRank, nil); len(cat) != 0 {
-		t.Fatalf("Category(advanced) after move override = %+v, want empty", cat)
+	if cat := arb.Category(moved, BasicRank, nil); len(cat) != 1 || cat[0].ID != "model-range" {
+		t.Fatalf("Category(basic) after the choice = %+v, want only model-range", cat)
 	}
 
 	disabledOv := []UserLevelOverride{{Tool: "claude-code", ModelID: "model-range", Rank: 0}}
-	disabled := ApplyUserLevelOverrides(catalog, disabledOv, false)
+	disabled := ApplyLevelChoices(catalog, nil, disabledOv)
 	for _, m := range disabled {
-		if m.ID == "model-range" {
-			t.Fatalf("disabled up_to model must be excluded from effective catalog")
+		if m.ID == "model-range" && len(m.ServedRanks()) != 0 {
+			t.Fatalf("disabled up_to model must serve nothing, got %v", m.ServedRanks())
 		}
 	}
-	disabledCands := arb.EvaluateLevelCandidates(catalog, disabledOv, accounts, StandardRank, nil, nil)
+	disabledCands := arb.EvaluateLevelCandidates(catalog, nil, disabledOv, accounts, StandardRank, nil, nil)
 	foundDisabled := false
 	for _, c := range disabledCands {
 		if c.ModelID == "model-range" && c.Reason == "disabled" {

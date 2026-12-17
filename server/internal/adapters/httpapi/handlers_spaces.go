@@ -14,12 +14,27 @@ func (rt *Router) registerSpaceRoutes() {
 	rt.mux.HandleFunc("DELETE /api/v3/ui/spaces/{key}", rt.handleDeleteSpace)
 }
 
-func spaceToJSON(sp domain.Space) map[string]any {
-	return map[string]any{
-		"key":           sp.Key,
-		"label":         sp.Label,
-		"is_default":    sp.IsDefault,
-		"project_count": sp.ProjectCount,
+type spaceJSON struct {
+	Key          string `json:"key"`
+	Label        string `json:"label"`
+	IsDefault    bool   `json:"is_default"`
+	ProjectCount int    `json:"project_count"`
+}
+
+type spacesListJSON struct {
+	Items []spaceJSON `json:"items"`
+}
+
+type spaceDeletedJSON struct {
+	Deleted string `json:"deleted"`
+}
+
+func spaceToJSON(sp domain.Space) spaceJSON {
+	return spaceJSON{
+		Key:          sp.Key,
+		Label:        sp.Label,
+		IsDefault:    sp.IsDefault,
+		ProjectCount: sp.ProjectCount,
 	}
 }
 
@@ -33,11 +48,11 @@ func (rt *Router) handleListSpaces(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	items := make([]map[string]any, 0, len(spaces))
+	items := make([]spaceJSON, 0, len(spaces))
 	for _, sp := range spaces {
 		items = append(items, spaceToJSON(sp))
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+	WriteJSON(w, http.StatusOK, spacesListJSON{Items: items})
 }
 
 func (rt *Router) handleCreateSpace(w http.ResponseWriter, r *http.Request) {
@@ -92,5 +107,5 @@ func (rt *Router) handleDeleteSpace(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"deleted": key})
+	WriteJSON(w, http.StatusOK, spaceDeletedJSON{Deleted: key})
 }

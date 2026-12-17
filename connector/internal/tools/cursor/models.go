@@ -24,6 +24,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // Rates of the catalog cache.
@@ -55,7 +56,7 @@ func outputModels(output string) []contract.CatalogModel {
 	var out []contract.CatalogModel
 	seenSet := map[string]bool{}
 	fallback := false
-	lines := strings.Split(reAnsi.ReplaceAllString(output, ""), "\n")
+	lines := strings.Split(turnspine.StripANSI(output), "\n")
 	skipFast := countModels(lines) > contract.MaxModels
 	for _, l := range lines {
 		id, label, ok := strings.Cut(strings.TrimSpace(invisibles.Replace(l)), " - ")
@@ -131,7 +132,7 @@ func LabelWindow(label string) int {
 func readCLIModels(bin string) (string, error) {
 	cmd, end := machine.CommandWithTimeout(30*time.Second, bin, "models")
 	defer end()
-	hideWindow(cmd)
+	turnspine.HideWindow(cmd)
 	out, err := cmd.Output()
 	return string(out), err
 }
@@ -139,7 +140,7 @@ func readCLIModels(bin string) (string, error) {
 // CatalogModels: contract.ModelCatalog. The machine configuration first,
 // then the CLI (cached), the fallback last.
 func (a *Agent) CatalogModels() []contract.CatalogModel {
-	if l := contract.ConfModels(a.conf); l != nil {
+	if l := contract.ConfModels(a.Conf); l != nil {
 		return l
 	}
 	bin := a.binary("")
@@ -156,7 +157,7 @@ func (a *Agent) CatalogModels() []contract.CatalogModel {
 		if l := outputModels(output); err == nil && len(l) > 0 {
 			a.modelsRead = l
 		} else {
-			a.journal("models not re-read (cursor-agent models: %s, %d readable line(s))", exitCode(err), len(l))
+			a.journal("models not re-read (cursor-agent models: %s, %d readable line(s))", turnspine.ExitCode(err), len(l))
 		}
 		a.binaryModels, a.modelsModTime, a.modelsTriedAt = bin, modTime, time.Now()
 	}
@@ -200,7 +201,7 @@ func routedModel(text string) string {
 // model), kept and persisted if it changes.
 func (a *Agent) noteModel(c *conversation, text string) {
 	m := routedModel(text)
-	a.mu.Lock()
+	a.Mu.Lock()
 	if m == "" && c.Model != AutoModel {
 		m = c.Model
 	}
@@ -208,7 +209,7 @@ func (a *Agent) noteModel(c *conversation, text string) {
 	if changed {
 		c.TurnModel = m
 	}
-	a.mu.Unlock()
+	a.Mu.Unlock()
 	if changed {
 		a.persist()
 	}
@@ -217,9 +218,9 @@ func (a *Agent) noteModel(c *conversation, text string) {
 // ReadModel: contract.ReadsModel — the model of the last finished turn ("": not
 // known yet).
 func (a *Agent) ReadModel(s *contract.LocalSession) (string, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if c := a.convs[s.Key]; c != nil {
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	if c := a.Convs[s.Key]; c != nil {
 		return c.TurnModel, nil
 	}
 	return "", nil

@@ -14,7 +14,7 @@ import { PROGRESS_CHECK } from './shortcuts-pure.js';
 import { gauge } from './participants.js';
 import { ALERT_THRESHOLD } from './sessions-pure.js';
 import { tn, tp } from './i18n-pure.js';
-import { handoffDate, abandonLine, handoffTitle } from './handoff-pure.js';
+import { handoffDate, abandonLine, handoffTitle, handoffMetaLine } from './handoff-pure.js';
 import { reconnectState, reconnectPaintKey } from './for-you-pure.js';
 import { isRequest, minutesLeft, threadInstruction } from './permission-pure.js';
 import { requestActions } from './thread-permission.js';
@@ -416,7 +416,7 @@ export function ptHandoff(list) {
       badge ? h('div', { class: 'pt-compact-head' },
         h('span', { class: 'pt-compact-name', text: abandonLine(r) }), badge)
         : h('p', { class: 'pt-compact-line', text: abandonLine(r) }),
-      h('div', { class: 'pt-qmeta', text: tp('pt.requested_by', { qui: humanAgent(r.requester || ''), ago: ago(handoffDate(r)) }) }),
+      h('div', { class: 'pt-qmeta', text: handoffMetaLine(r, humanAgent(r.requester || ''), ago(handoffDate(r))) }),
       h('div', { class: 'pt-compact-actions' }, seen,
         h('a', { class: 'link', href: '/sessions', text: tp('pt.see_sessions') })),
       stat));

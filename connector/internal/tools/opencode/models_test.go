@@ -45,18 +45,17 @@ func TestCatalogModelsRefusesTruncatedOutputAndRetries(t *testing.T) {
 
 	calls := 0
 	var logs []string
-	a := &Agent{
-		conf:       pyjson.New(),
-		candidates: func() []string { return []string{bin} },
-		Journal:    func(s string) { logs = append(logs, s) },
-		readModels: func(bin, provider string) (string, error) {
-			calls++
-			if calls == 1 {
-				// Truncated mid-JSON before the Free Models Router (GH #436).
-				return verbose + "openrouter/openrouter/free\n{\n  \"id\": \"openrouter/free\"", nil
-			}
-			return verbose + routerVerbose, nil
-		},
+	a := newTestAgent()
+	a.Conf = pyjson.New()
+	a.Candidates = func() []string { return []string{bin} }
+	a.Journal = func(s string) { logs = append(logs, s) }
+	a.readModels = func(bin, provider string) (string, error) {
+		calls++
+		if calls == 1 {
+			// Truncated mid-JSON before the Free Models Router (GH #436).
+			return verbose + "openrouter/openrouter/free\n{\n  \"id\": \"openrouter/free\"", nil
+		}
+		return verbose + routerVerbose, nil
 	}
 
 	if got := a.CatalogModels(); len(got) != 0 {

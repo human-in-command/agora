@@ -19,8 +19,10 @@
 // - navigation to a screen: network first (the served page is up to date by construction),
 //   the cached shell as a fallback. It is the same page for every screen path, stored under
 //   "/".
-// No update machinery: when a new SW activates, the old caches are dropped and
-// clients.claim() takes over. The standard browser cycle is enough.
+// Activation: install precaches the new shell atomically and then calls skipWaiting() so
+// open tabs and installed PWAs do not remain pinned to an obsolete SW across deployments
+// (notably when a release removes or renames an ES module). Activate drops older caches
+// and calls clients.claim().
 
 // Prefix distinct from the old SW (agora-shell): its removal empties its own cache without
 // touching this one.
@@ -35,33 +37,34 @@ const MODULES = ['app.js', 'app-auth.js', 'app-chrome.js', 'core.js', 'core-dom.
   'documents.js', 'documents-remarks.js', 'documents-pure.js', 'messages.js', 'messages-markdown.js', 'messages-events.js', 'messages-actions.js', 'messages-card.js', 'messages-stream.js', 'summary-flip-pure.js', 'summary-focus-sheet.js', 'admin.js', 'admin-logins.js', 'admin-console.js',
   'admin-console-pure.js', 'admin-conduct-pure.js', 'admin-commands-pure.js',
   'machines.js', 'machines-inventory.js', 'machines-cells.js',
-  'session-actions.js', 'session-actions-core.js', 'session-actions-strips.js', 'session-actions-pure.js', 'sessions.js', 'sessions-shared.js', 'sessions-cards.js', 'sessions-tables.js', 'usage.js', 'usage-controls.js', 'usage-panels.js', 'usage-investigation-pure.js', 'usage-pure.js', 'charts.js', 'filter-bar.js', 'filter-bar-pure.js', 'quota-forecast-pure.js', 'api-prices.js', 'plans.js', 'plans-shared.js', 'plans-tiles.js', 'plans-popover.js', 'levels-panel.js', 'levels-cascade-pure.js', 'levels-panel-pure.js', 'subscription-models-pure.js', 'account-quota-pure.js',
-  'plan-metering.js', 'plan-metering-core-pure.js', 'plan-metering-ribbon-pure.js', 'people.js', 'people-members.js', 'people-ui.js', 'people-pure.js', 'human-presence-pure.js', 'layouts.js', 'layout-pure.js',
+  'session-actions.js', 'session-actions-core.js', 'session-actions-strips.js', 'session-actions-pure.js', 'sessions.js', 'sessions-shared.js', 'sessions-cards.js', 'sessions-tables.js', 'usage.js', 'usage-controls.js', 'usage-panels.js', 'usage-cache-pure.js', 'usage-cache-panel.js', 'usage-investigation-pure.js', 'usage-metric-pure.js', 'usage-pure.js', 'usage-series-pure.js', 'usage-billing-pure.js', 'charts.js', 'filter-bar.js', 'filter-bar-pure.js', 'quota-forecast-pure.js', 'api-prices.js', 'plans.js', 'plans-shared.js', 'plans-tiles.js', 'plans-popover.js', 'ribbon-card-pure.js', 'levels-panel.js', 'levels-cascade-pure.js', 'levels-panel-pure.js', 'subscription-models-pure.js', 'account-quota-pure.js',
+  'plan-metering.js', 'plan-metering-core-pure.js', 'plan-metering-ribbon-pure.js', 'subscription-availability-pure.js', 'people.js', 'people-members.js', 'people-ui.js', 'people-pure.js', 'human-presence-pure.js', 'layouts.js', 'layout-pure.js',
   'one-to-one-thread-pure.js', 'share-pure.js', 'agent-name-pure.js', 'agent-address-pure.js', 'download-pure.js', 'thread-sections-pure.js', 'goal-pure.js',
-  'change-pure.js', 'sessions-pure.js', 'sessions-gauges-pure.js', 'handoff-pure.js', 'auto-handoff.js', 'auto-handoff-pure.js', 'warm-hibernate-pure.js', 'machines-pure.js', 'machines-view-pure.js', 'machines-board-pure.js', 'machine-sphere.js', 'machine-sphere-pure.js', 'tool-icons.js', 'tool-sheet.js', 'tool-sheet-pure.js', 'machine-connect.js', 'machine-connect-pure.js', 'attachments.js', 'attachments-media.js', 'attachments-cards.js', 'attachments-composer.js', 'attachments-pure.js', 'wakeups-pure.js',
-  'reconnect-pure.js', 'neighborhood-pure.js', 'logins-pure.js', 'passkeys-pure.js', 'for-you-pure.js',
+  'change-pure.js', 'sessions-pure.js', 'sessions-usage-pure.js', 'sessions-gauges-pure.js', 'handoff-pure.js', 'auto-handoff.js', 'auto-handoff-pure.js', 'warm-hibernate-pure.js', 'session-answer-pure.js', 'machines-accounts-pure.js', 'machines-effort-pure.js', 'machines-model-variants-pure.js', 'machines-models-pure.js', 'machines-participants-pure.js', 'machines-repos-pure.js', 'machines-session-marks-pure.js', 'machines-sheet-pure.js', 'machines-spawn-context-pure.js', 'machines-tools-pure.js', 'machines-withdraw-pure.js', 'machines-pure.js', 'machines-view-pure.js', 'machines-board-pure.js', 'machines-list-pure.js', 'machines-pending-pure.js', 'tool-icons.js', 'tool-sheet.js', 'tool-sheet-pure.js', 'tool-capabilities-pure.js', 'machine-connect.js', 'machine-connect-pure.js', 'attachments.js', 'attachments-media.js', 'attachments-cards.js', 'attachments-composer.js', 'attachments-types-pure.js', 'attachments-pure.js', 'attachments-carrier-pure.js', 'wakeups-pure.js',
+  'reconnect-pure.js', 'neighborhood-pure.js', 'logins-pure.js', 'passkeys-pure.js', 'for-you-pure.js', 'for-you-sections-pure.js',
   'secret.js', 'secret-pure.js', 'paths-pure.js', 'refs-pure.js', 'tints-pure.js', 'model-pure.js',
-  'shortcuts-pure.js', 'first-day-pure.js', 'presets-ui.js', 'markdown-pure.js', 'network-pure.js', 'network-cockpit-pure.js', 'network-filter.js', 'network-filter-pure.js', 'network-g5-pure.js', 'network-icons.js', 'network-column.js', 'network-waves.js', 'network-waves-pure.js', 'network-style.js', 'network-style-3d.js', 'outils.js', 'wakeups-ui.js', 'wakeups-ui-sections.js',
+  'shortcuts-pure.js', 'first-day-pure.js', 'presets-ui.js', 'markdown-pure.js', 'network-activity-pure.js', 'network-arrival-pure.js', 'network-curve-pure.js', 'network-electrons-pure.js', 'network-ended-pure.js', 'network-framing-pure.js', 'network-heat-pure.js', 'network-identity-pure.js', 'network-islets-pure.js', 'network-labels-pure.js', 'network-link-style-pure.js', 'network-liveliness-pure.js', 'network-long-periods-pure.js', 'network-resumption-pure.js', 'network-scene-state-pure.js', 'network-strip-pure.js', 'network-texts-pure.js', 'network-tree-pure.js', 'network-pure.js', 'network-cockpit-pure.js', 'network-filter.js', 'network-filter-pure.js', 'network-g5-angles-pure.js', 'network-g5-glide-pure.js', 'network-g5-islands-pure.js', 'network-g5-layout-pure.js', 'network-g5-measures-pure.js', 'network-g5-perimeter-pure.js', 'network-g5-pure.js', 'network-g5-vault-pure.js', 'network-g5-window-pure.js', 'network-icons.js', 'network-column.js', 'network-waves.js', 'network-waves-pure.js', 'network-style.js', 'network-style-3d.js', 'network-bands.js', 'network-bands-pure.js', 'outils.js', 'wakeups-ui.js', 'wakeups-ui-sections.js',
   'wakeups-display-pure.js', 'wakeups-display.js',
-  'viewer.js', 'viewer-deck-pane.js', 'viewer-pure.js', 'documents-screen.js', 'documents-screen-views.js', 'documents-screen-pure.js', 'decks-screen.js', 'decks-screen-shared.js', 'decks-screen-upload.js', 'decks-screen-dialogs.js', 'decks-screen-card-passages.js', 'decks-screen-grid.js', 'decks-screen-mobile.js', 'decks-margin.js', 'decks-margin-cards.js', 'decks-pure.js',
+  'viewer.js', 'viewer-deck-pane.js', 'viewer-pure.js', 'documents-screen.js', 'documents-screen-views.js', 'documents-screen-pure.js', 'decks-screen.js', 'decks-screen-shared.js', 'decks-screen-upload.js', 'decks-screen-dialogs.js', 'decks-screen-card-passages.js', 'decks-screen-grid.js', 'decks-screen-mobile.js', 'decks-margin.js', 'decks-margin-cards.js', 'decks-anchors-pure.js', 'decks-attachments-pure.js', 'decks-blocks-pure.js', 'decks-choices-pure.js', 'decks-filing-pure.js', 'decks-merge-pure.js', 'decks-proposals-pure.js', 'decks-pure.js', 'decks-readonly-pure.js', 'decks-remarks-pure.js', 'decks-review-pure.js',
   'anchor-pure.js', 'mounting-pure.js',
   'theme-pure.js', 'theme.js', 'theme-boot.js',
-  'departure-pure.js', 'document-card.js', 'all-documents.js', 'all-documents-pure.js',
-  'events-pure.js', 'handoff-events-pure.js', 'question-bubble-pure.js', 'activity.js', 'activity-pure.js',
-  'reactions.js', 'reactions-pure.js', 'reactions-catalog-pure.js', 'access-pure.js', 'permission-pure.js', 'thread-permission.js', 'quote-pure.js',
+  'departure-pure.js', 'document-card.js', 'all-documents.js', 'all-documents-basics-pure.js', 'all-documents-pure.js', 'all-documents-groups-pure.js',
+  'events-pure.js', 'handoff-events-pure.js', 'spawn-refusal-pure.js', 'question-bubble-pure.js', 'activity.js', 'activity-pure.js',  'reactions.js', 'reactions-pure.js', 'reactions-catalog-pure.js', 'access-pure.js', 'permission-pure.js', 'thread-permission.js', 'quote-pure.js',
   'gateway-pure.js', 'thread-gateway.js', 'guest-presence-pure.js', 'sketch.js', 'sketch-render.js', 'sketch-pure.js',
   'readers.js', 'readers-shared.js', 'readers-office.js', 'readers-text-archives.js', 'readers-pure.js', 'model-selection-pure.js', 'telemetry.js', 'telemetry-pure.js',
   'repositories.js', 'repositories-shared.js', 'repositories-catalog.js', 'repositories-cards.js',
   'repositories-governance.js', 'repositories-forms.js', 'repositories-pure.js', 'context-filter.js', 'context-filter-pure.js', 'subscriptions.js', 'subscriptions-drawer.js', 'subscriptions-view-pure.js',
   'i18n.js', 'i18n-pure.js', 'formats-pure.js',
   'state.js', 'poll.js', 'poll-pure.js', 'sse.js', 'sse-pure.js'];
-const SHELL = [PAGE, '/static/odea.css', '/static/icons/icon-64.png?v=3', ...MODULES.map((m) => '/static/js/' + m)];
-// The stylesheets split out of odea.css (static/css/) are not copied here: the front
-// version carries their list (`feuilles`), read at each navigation. An added stylesheet
-// changes the version, and the shell is precached again with it. Every /static/css/*.css
-// goes through the shell.
+const JS = '/static/js/';
+const SHELL_CORE = [PAGE, '/static/odea.css', '/static/icons/icon-64.png?v=3'];
+const SHELL = [...SHELL_CORE, ...MODULES.map((m) => JS + m)];
+// The stylesheets split out of odea.css (static/css/) and the live JS module set are read
+// from /api/v3/ui/version at each navigation. An added, renamed, or removed file changes
+// the version and lets even an older SW precache the live asset list without hitting 404s.
 const CSS = '/static/css/';
 let readSheets = [];
+let readModules = [];
 // Vendored by the instance, frozen (PROVENANCE.md in the vendor/ folders) and heavy (5.5 MB
 // for the three): not precached, kept as they are loaded, in a cache of their own that is
 // not dropped at each front version. Bump VENDOR_VERSION by hand when a PROVENANCE.md
@@ -109,10 +112,16 @@ async function cacheName() {
 
 async function readVersion() {
   const r = await fetch('/api/v3/ui/version', { cache: 'no-store' });
-  if (!r.ok) throw new Error('/api/v3/ui/version a répondu ' + r.status);
+  if (!r.ok) throw new Error('/api/v3/ui/version returned ' + r.status);
   const v = await r.json();
   readSheets = (v.stylesheets || []).filter((f) => f.startsWith(CSS));
+  readModules = (v.modules || []).filter((f) => f.startsWith(JS) && f.endsWith('.js'));
   return v.version;
+}
+
+function shellAssets() {
+  const mods = readModules.length ? readModules : MODULES.map((m) => JS + m);
+  return [...SHELL_CORE, ...mods, ...readSheets];
 }
 
 // A fresh version read, set as the promise of the load: its failure matters to those
@@ -142,7 +151,12 @@ async function currentCache() {
     if (!preload) {
       preload = (async () => {
         const cache = await caches.open(name);
-        await cache.addAll([...SHELL, ...readSheets]);  // atomic: the whole shell, or nothing
+        try {
+          await cache.addAll(shellAssets());  // atomic: the whole shell, or nothing
+        } catch (e) {
+          await caches.delete(name);
+          throw e;
+        }
         for (const key of await caches.keys())
           if (key.startsWith(PREFIX) && key !== name) await caches.delete(key);
         myCache = name;
@@ -161,8 +175,21 @@ async function serveShell(query, filePath) {
     try {
       cache = await currentCache();
     } catch (e) {
-      const name = await cacheName();
-      if (name) cache = await caches.open(name);
+      let freshVersion = null;
+      try { freshVersion = await versionPromise; } catch (_) {}
+      const staleName = await cacheName();
+      if (freshVersion && PREFIX + '-' + freshVersion !== staleName) {
+        // Online with a newer version live, but precaching failed (e.g. a removed module
+        // on an older SW): nudge SW update and prefer network over stale cached assets.
+        if (self.registration && self.registration.update) {
+          self.registration.update().catch(() => {});
+        }
+        try {
+          const live = await fetch(query);
+          if (live.ok) return live;
+        } catch (_) {}
+      }
+      if (staleName) cache = await caches.open(staleName);
     }
   }
   const inCache = cache && await cache.match(filePath);
@@ -188,9 +215,10 @@ async function serveNavigation(query) {
 }
 
 self.addEventListener('install', (event) => {
-  // The version first, the shell next: if the version cannot be read (offline), installation
-  // fails and the browser retries it.
-  event.waitUntil(currentCache());
+  // Precache the new shell first, then skipWaiting() so open tabs and installed PWAs do
+  // not stay pinned to an obsolete SW across deployments. If precaching fails (offline),
+  // installation fails and the browser keeps the previous active SW.
+  event.waitUntil(currentCache().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -215,7 +243,9 @@ self.addEventListener('fetch', (event) => {
     if (!RESERVED.some((p) => under(filePath, p))) event.respondWith(serveNavigation(event.request));
     return;  // /ui, /v2/ui/ and the rest: to the server (redirect, 404…)
   }
-  if (STATIC.has(filePath) || (filePath.startsWith(CSS) && filePath.endsWith('.css'))) {
+  if (STATIC.has(filePath)
+      || (filePath.startsWith(CSS) && filePath.endsWith('.css'))
+      || (filePath.startsWith(JS) && filePath.endsWith('.js'))) {
     event.respondWith(serveShell(event.request, filePath));
     return;
   }

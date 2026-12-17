@@ -39,7 +39,7 @@ test('libellés et dates', () => {
   assert.equal(stateLabel({ state: 'active' }), 'entré');
   assert.match(datesLine({ state: 'to_activate', expires_on: '2026-11-21T10:00:00Z' }, f), /usage unique/);
   assert.match(datesLine({ state: 'active', activated_at: '2026-11-20T10:00Z', expires_on: '2026-11-21T10:00Z' }, f), /^entré le 2026-11-20/);
-  assert.match(datesLine({ state: 'revoked', revoked_on: '2026-11-20T11:00Z', revoked_by: 'Clara' }, f), /par Clara$/);
+  assert.match(datesLine({ state: 'revoked', revoked_on: '2026-11-20T11:00Z', revoked_by: 'Emma' }, f), /par Emma$/);
 });
 
 test('durées et nom', () => {

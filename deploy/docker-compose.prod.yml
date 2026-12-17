@@ -1,0 +1,108 @@
+# Odea — Production stack (Go server + PostgreSQL 17 + MinIO S3 object storage)
+#
+# Usage:
+#   export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+#   export MINIO_ROOT_PASSWORD="$(openssl rand -hex 24)"
+#   export ODEA_SECRET_KEY="$(openssl rand -hex 32)"
+#   docker compose -f deploy/docker-compose.prod.yml up -d --build
+#   open http://127.0.0.1:8080
+#
+# Security defaults:
+# - PostgreSQL and MinIO are reachable only on the private Compose network.
+# - Odea binds to 127.0.0.1:8080 by default (place behind Caddy, Nginx, or Traefik for HTTPS).
+# - To expose on a trusted LAN, set ODEA_BIND_ADDR=0.0.0.0 or a specific interface IP.
+
+name: odea-prod
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-agora}
+      POSTGRES_USER: ${POSTGRES_USER:-agora}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or environment}
+    volumes:
+      - agora-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "${POSTGRES_USER:-agora}" -d "${POSTGRES_DB:-agora}"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  minio:
+    image: quay.io/minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-agora}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env or environment (min 8 chars)}
+    volumes:
+      - agora-minio:/data
+    healthcheck:
+      test:
+        - CMD
+        - mc
+        - ready
+        - local
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  odea:
+    image: ${ODEA_GO_IMAGE:-odea-go:latest}
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    ports:
+      - "${ODEA_BIND_ADDR:-127.0.0.1}:${ODEA_PORT:-8080}:8080"
+    environment:
+      ODEA_MODE: ${ODEA_MODE:-all}
+      ODEA_TIMEZONE: ${ODEA_TIMEZONE:-UTC}
+      ODEA_PROFILE: ${ODEA_PROFILE:-solo}
+      ODEA_LISTEN_ADDR: 0.0.0.0:8080
+      ODEA_DATABASE_URL: postgres://${POSTGRES_USER:-agora}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-agora}?sslmode=disable
+      ODEA_AUTO_MIGRATE: ${ODEA_AUTO_MIGRATE:-true}
+      ODEA_S3_ENDPOINT: minio:9000
+      ODEA_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-agora}
+      ODEA_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+      ODEA_S3_BUCKET: ${ODEA_S3_BUCKET:-agora-attachments}
+      ODEA_S3_REGION: ${ODEA_S3_REGION:-us-east-1}
+      ODEA_S3_USE_SSL: "false"
+      ODEA_SECRET_KEY: ${ODEA_SECRET_KEY:?Set ODEA_SECRET_KEY (64 hex chars, e.g. openssl rand -hex 32)}
+      ODEA_SECRET_KEY_ID: ${ODEA_SECRET_KEY_ID:-v1}
+      ODEA_STATIC_DIR: /app/static
+      ODEA_BINARIES_DIR: /data/poste
+      ODEA_MODELS_DIR: ${ODEA_MODELS_DIR:-}
+      ODEA_SHUTDOWN_TIMEOUT: ${ODEA_SHUTDOWN_TIMEOUT:-10s}
+    volumes:
+      - agora-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -fsS
+        - http://127.0.0.1:8080/healthz
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+# Explicit volume names preserve pre-rename data across the `agora-prod` -> `odea-prod` project rename.
+volumes:
+  agora-data:
+    name: agora-prod_agora-data
+  agora-pgdata:
+    name: agora-prod_agora-pgdata
+  agora-minio:
+    name: agora-prod_agora-minio

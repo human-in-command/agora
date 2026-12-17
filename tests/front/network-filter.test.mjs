@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOLD_MS, fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptForState, keptNodes, pressFilter,
-  scheduledThreads, seatedCodes } from '../../web/js/network-filter-pure.js';
+import { HOLD_MS, fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptForState, keptNodes,
+  pressFilter, scheduledThreads, seatedCodes } from '../../web/js/network-filter-pure.js';
 
 test('two filters add up, pressing again removes one, All empties the choice', () => {
   let on = pressFilter(new Set(), 'working');
@@ -13,7 +14,9 @@ test('two filters add up, pressing again removes one, All empties the choice', (
 
 test('each button carries its number', () => {
   assert.deepEqual(filterCounts([['working', 'scheduled'], [], ['job'], ['working']]),
-    { all: 4, working: 2, job: 1, scheduled: 1 });
+    { all: 4, working: 2, job: 1, scheduled: 1, hibernated: 0 });
+  assert.deepEqual(filterCounts([['hibernated'], ['hibernated'], []]),
+    { all: 3, working: 0, job: 0, scheduled: 0, hibernated: 2 });
 });
 
 test('a session that stops matching stays a while, and as long as it is hovered', () => {
@@ -62,6 +65,22 @@ test('a session shown for a wake-up only brings the threads that have one', () =
 test('working and scheduled: kept for its work only when Working is chosen', () => {
   assert.ok(!keptForState(['working', 'scheduled'], new Set(['scheduled'])));
   assert.ok(keptForState(['working', 'scheduled'], new Set(['working', 'scheduled'])));
+});
+
+test('a hibernated session is kept when the Hibernated filter is chosen', () => {
+  assert.ok(keptForState(['hibernated'], new Set(['hibernated'])));
+  assert.ok(!keptForState(['hibernated'], new Set(['working'])));
+  assert.ok(!keptForState(['scheduled'], new Set(['hibernated'])));
+});
+
+
+test('the scene and the monitor keep hibernated sessions out of the wrong buckets', () => {
+  const scene = readFileSync(new URL('../../web/js/network-scene.js', import.meta.url), 'utf8');
+  assert.match(scene, /linkShown\(l\) \* \(linked \? 1 : 0\.08\)/,
+    'updateBeams must fade the beams of hidden links with linkShown');
+  const monitor = readFileSync(new URL('../../web/js/network-monitor.js', import.meta.url), 'utf8');
+  assert.match(monitor, /!isHibernatedSession\(s\) && sessionState\(s\) === 'injoignable'/,
+    'the unreachable monitor must exclude hibernated sessions');
 });
 
 test('a fade never overshoots, and is instant without duration', () => {

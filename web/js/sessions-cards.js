@@ -11,11 +11,12 @@ import { ago, modelBadge, h, doSessionName, svgIcon, viewText } from './core.js'
 import { formatAgentAddress } from './agent-address-pure.js';
 import { threadAAddStrip, terminateStrip, menuButton, endEffect, openThreadWith } from './session-actions.js';
 import { blockedText } from './core-pure.js';
+import { sessionAnswerLine } from './session-answer-pure.js';
 import { activityOf, activitySession } from './activity.js';
 import { duration, kTokens, shortTool, stateText, tokensPerHourText, tokensTitle,
   totalTokensPerHour } from './activity-pure.js';
 import { flattenByThread, cleanButton, shownState, selectionEffect, groupByRepo, groupByThread,
-  limitTo } from './sessions-pure.js';
+  limitTo, sessionUsageText, sessionUsageTitle } from './sessions-pure.js';
 import { CAUSE, V2_STATE, allSlot, contextMarker, dotted, gauges, nameTitle, repo, ring,
   sessionSlot, tags, waitingLine } from './sessions-shared.js';
 
@@ -148,16 +149,20 @@ export function createSessionCards(ctx) {
    * exceptions as tags, its model and gauges, its actions. What is not measured is not shown.
    */
   function card(s, { under, figure = null, state = null, end = null }) {
+    // Cumulative tokens and estimated API cost, kept apart from the per-hour figure.
+    const usageText = sessionUsageText(s);
+    const usage = usageText ? h('span', { class: 'ss-tokens ss-usage', title: sessionUsageTitle(s), text: usageText }) : null;
     return h('div', { class: `ss-s st-${shownState(s)}` + (ctx.selected.has(s.id) ? ' sel' : '') + (ctx.checkable(s) ? '' : ' fige'),
       dataset: { id: String(s.id) } },
     sessionSlot(s, ctx),
     ring(s),
     h('div', { class: 'ss-s-t' },
-      h('div', { class: 'ss-s-h' }, h('b', { class: 'ss-name', title: nameTitle(s) }, doSessionName(s), contextMarker(s)), figure),
+      h('div', { class: 'ss-s-h' }, h('b', { class: 'ss-name', title: nameTitle(s) }, doSessionName(s), contextMarker(s)), figure || usage),
       h('small', {}, dotted(under))),
     menuButton(doSessionName(s), () => ctx.actionsList(s)),
     h('div', { class: 'ss-s-b' },
       state,
+      sessionAnswerLine(s.answer) ? h('div', { class: 'ss-blocked', text: sessionAnswerLine(s.answer) }) : null,
       waitingLine(s),
       tags(s, true, ctx.endRequested),
       h('div', { class: 'ss-meta' }, gauges(s)),

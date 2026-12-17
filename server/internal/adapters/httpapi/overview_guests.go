@@ -10,19 +10,15 @@ import (
 // (`messages`, `recent` since `recentCutoff`, and `threads: [{thread_id, messages}]`), so
 // the Network view styles its line to the thread by activity, like any other participant's.
 // A guest that has not written in the window keeps zero and no thread: a dotted member line.
-func (rt *Router) addGuestVolumes(ctx context.Context, guests []map[string]any, windowStart, recentCutoff time.Time) {
+func (rt *Router) addGuestVolumes(ctx context.Context, guests []uiOverviewGuest, windowStart, recentCutoff time.Time) {
 	if rt.deps.DB == nil || len(guests) == 0 {
 		return
 	}
 	agentIDs := make([]int64, 0, len(guests))
 	threadIDs := make([]int64, 0, len(guests))
 	for _, g := range guests {
-		aid, okA := g["agent_id"].(int64)
-		tid, okT := g["thread_id"].(int64)
-		if okA && okT {
-			agentIDs = append(agentIDs, aid)
-			threadIDs = append(threadIDs, tid)
-		}
+		agentIDs = append(agentIDs, g.AgentID)
+		threadIDs = append(threadIDs, g.ThreadID)
 	}
 	if len(agentIDs) == 0 {
 		return
@@ -52,15 +48,14 @@ func (rt *Router) addGuestVolumes(ctx context.Context, guests []map[string]any, 
 			vols[k] = v
 		}
 	}
-	for _, g := range guests {
-		aid, _ := g["agent_id"].(int64)
-		tid, _ := g["thread_id"].(int64)
-		v, ok := vols[key{aid, tid}]
+	for i := range guests {
+		g := &guests[i]
+		v, ok := vols[key{g.AgentID, g.ThreadID}]
 		if !ok || v.count == 0 {
 			continue
 		}
-		g["messages"] = v.count
-		g["recent"] = v.recent
-		g["threads"] = []map[string]any{{"thread_id": tid, "messages": v.count}}
+		g.Messages = v.count
+		g.Recent = v.recent
+		g.Threads = []uiOverviewGuestThread{{ThreadID: g.ThreadID, Messages: v.count}}
 	}
 }

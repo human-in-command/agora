@@ -59,7 +59,7 @@ func TestAgyQuotas(t *testing.T) {
 		t.Fatalf("gemini 5h: %+v", f)
 	}
 	if f := q.Windows[2]; f.Scope != "claude-gpt" || f.Window != "semaine" || f.Utilization != 0 || f.ResetAt != "" {
-		t.Fatalf("claude-gpt week (epoch sentinel must clear ResetAt): %+v", f)
+		t.Fatalf("claude-gpt week (epoch host must clear ResetAt): %+v", f)
 	}
 	if f := q.Windows[3]; f.Scope != "claude-gpt" || f.Window != "5h" || f.Utilization != 10 || f.ResetAt != "2026-11-28T19:01:47Z" {
 		t.Fatalf("claude-gpt 5h: %+v", f)

@@ -25,11 +25,6 @@ const (
 	WarmHibernateMaxFallbackTokens       = int64(100000000)
 	WarmHibernateMaxAbandons             = 2
 	WarmHibernateAbandonCooldown         = time.Hour
-	// WarmHibernateWakeLoopWindow is the minimum time a session woken from a
-	// hibernation must stay awake before it may be hibernated again: a wake that
-	// follows its hibernation by less than this window is a wake-up loop, and the
-	// successor it produced is kept awake instead of being put back to sleep.
-	WarmHibernateWakeLoopWindow = 2 * time.Hour
 )
 
 // WarmHibernateSettings holds the per-owner configuration for warm hibernation
@@ -127,15 +122,18 @@ func ValidateWarmHibernateSettingsUpdate(idleMinutes, contextMin, fallbackReques
 // WarmHibernateCandidate describes the observable state of a live session
 // evaluated for warm hibernation.
 type WarmHibernateCandidate struct {
-	SessionID                int64
-	SessionEnded             bool
-	AutoSuccessorExcluded    bool
-	LaunchedByAgora          bool
-	HasActiveHandoff         bool
-	AlreadyRelayed           bool
-	HasPendingTerminate      bool
-	HasOpenThread            bool
-	InTurn                   bool
+	SessionID             int64
+	SessionEnded          bool
+	AutoSuccessorExcluded bool
+	LaunchedByAgora       bool
+	HasActiveHandoff      bool
+	AlreadyRelayed        bool
+	HasPendingTerminate   bool
+	HasOpenThread         bool
+	InTurn                bool
+	// DeliverySkipReason: when non-empty, delivery to this session is not
+	// possible right now (WarmHibernateDeliverySkipReason); hibernation waits.
+	DeliverySkipReason       string
 	AbandonedHibernateCount  int
 	LastAbandonedHibernateAt *time.Time
 	LastActivityAt           time.Time
@@ -143,12 +141,6 @@ type WarmHibernateCandidate struct {
 	ContextUsed              *int
 	TokensRequestCount       *int
 	ActivityCumulativeToks   int64 // SUM(input_tokens + output_tokens + cache_write_tokens) since started_at
-	// StartedAt is when the session started; for a session born from a wake it
-	// is the wake time.
-	StartedAt time.Time
-	// HibernatedAt is the deposit time of the hibernated handoff this session
-	// was woken from; nil when the session was not born from a wake.
-	HibernatedAt *time.Time
 }
 
 // WarmHibernateDecision is the pure result of evaluating a session for warm
@@ -192,16 +184,15 @@ func EvaluateWarmHibernate(settings WarmHibernateSettings, cand WarmHibernateCan
 	if cand.InTurn {
 		return WarmHibernateDecision{SkipReason: "in_turn"}
 	}
+	if r := strings.TrimSpace(cand.DeliverySkipReason); r != "" {
+		return WarmHibernateDecision{SkipReason: r}
+	}
 	if cand.AbandonedHibernateCount >= WarmHibernateMaxAbandons {
 		return WarmHibernateDecision{SkipReason: "hibernate_breaker_tripped"}
 	}
 	if cand.LastAbandonedHibernateAt != nil && now.Before(cand.LastAbandonedHibernateAt.Add(WarmHibernateAbandonCooldown)) {
 		return WarmHibernateDecision{SkipReason: "hibernate_abandon_cooldown"}
 	}
-	if cand.HibernatedAt != nil && !cand.StartedAt.IsZero() && cand.StartedAt.Sub(*cand.HibernatedAt) < WarmHibernateWakeLoopWindow {
-		return WarmHibernateDecision{SkipReason: "recent_hibernate_wake"}
-	}
-
 	idleMin := settings.EffectiveIdleMinutes()
 	if cand.LastActivityAt.IsZero() || now.Sub(cand.LastActivityAt) < time.Duration(idleMin)*time.Minute {
 		return WarmHibernateDecision{SkipReason: "not_idle_enough"}
@@ -244,4 +235,26 @@ func EvaluateWarmHibernate(settings WarmHibernateSettings, cand WarmHibernateCan
 	}
 
 	return WarmHibernateDecision{SkipReason: "below_floor"}
+}
+
+// WarmHibernateDeliverySkipReason reports why delivery to a session is not
+// possible right now, mirroring the delivery contract of the connector
+// runtime; empty when the session is deliverable.
+func WarmHibernateDeliverySkipReason(st DeliverySessionState) string {
+	switch {
+	case st.EndedAt != nil:
+		return "session_ended"
+	case st.CreditPaused:
+		return "delivery_credit_paused"
+	case st.Suspended:
+		return "delivery_suspended"
+	case st.HeldAt != nil:
+		return "delivery_held"
+	case strings.TrimSpace(st.DeliveryBlocked) != "":
+		return "delivery_blocked"
+	case st.Deliverer != "connector":
+		return "delivery_unavailable"
+	default:
+		return ""
+	}
 }

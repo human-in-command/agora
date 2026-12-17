@@ -3,49 +3,57 @@ package ports
 import (
 	"context"
 	"time"
+
+	"agora/server/internal/domain"
 )
 
 // UISessionListRow holds the durable session, agent, machine, deliverer,
 // metric, and latest handoff fields needed by the UI sessions list endpoint.
 type UISessionListRow struct {
-	ID              int64
-	AgentID         int64
-	MachineID       int64
-	Code            string
-	Role            string
-	Agent           string
-	Handle          string
-	Machine         string
-	AgentType       string
-	Repo            string
-	CWD             string
-	StartedAt       time.Time
-	EndedAt         *time.Time
-	EndReason       *string
-	LastSeenAt      time.Time
-	Model           *string
-	Reasoning       *string
-	ToolAccountID   *int64
-	AccountProvider string
-	AccountLabel    string
-	DelivBlocked    *string
-	AutoExcl        bool
-	Deliverer       *string
-	HeartbeatAt     *time.Time
-	Caps            []byte
-	InstCaps        []byte
-	CtxUsed         *int
-	CtxMax          *int
-	MNature         *string
-	MState          *string
-	MReason         *string
-	MMeasuredAt     *time.Time
-	MMeasuredFor    *time.Time
-	HandoffID       *int64
-	HandoffState    *string
-	HandoffHasNote  *bool
-	HandoffTrigger  *string
-	HandoffReason   *string
+	ID               int64
+	AgentID          int64
+	MachineID        int64
+	Code             string
+	Role             string
+	Agent            string
+	Handle           string
+	Machine          string
+	AgentType        string
+	Repo             string
+	CWD              string
+	StartedAt        time.Time
+	EndedAt          *time.Time
+	EndReason        *string
+	LastSeenAt       time.Time
+	Model            *string
+	Reasoning        *string
+	ToolAccountID    *int64
+	AccountProvider  string
+	AccountLabel     string
+	BillingTier      domain.BillingTier
+	DelivBlocked     *string
+	AutoExcl         bool
+	Deliverer        *string
+	HeartbeatAt      *time.Time
+	Caps             []byte
+	InstCaps         []byte
+	CtxUsed          *int
+	CtxMax           *int
+	TokensInput      *int64
+	TokensOutput     *int64
+	TokensCacheRead  *int64
+	TokensCacheWrite *int64
+	TokensRequests   *int
+	MNature          *string
+	MState           *string
+	MReason          *string
+	MMeasuredAt      *time.Time
+	MMeasuredFor     *time.Time
+	HandoffID        *int64
+	HandoffState     *string
+	HandoffHasNote   *bool
+	HandoffTrigger   *string
+	HandoffReason    *string
 }
 
 // AgentThreadParticipationRow links an agent (and optionally a specific session)

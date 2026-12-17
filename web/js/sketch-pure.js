@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — sketch-pure.js:
  * pure rules of the quick sketch tool in a thread's composer:

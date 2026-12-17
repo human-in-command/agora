@@ -228,15 +228,31 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 			t.Fatalf("put installations status=%d body=%s", resp.StatusCode, string(raw))
 		}
 
-		// Detected claude-code must NOT be spawnable.
+		// Detected claude-code must NOT be spawnable: the owner's decision
+		// refuses it, with the tool, the machine and the gesture.
 		resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/sessions/launch", map[string]any{
 			"machine": "host-one",
 			"tool":    "claude-code",
 			"repo":    "demo",
 			"role":    "blocked-detected",
 		}, opHeaders)
-		if resp.StatusCode != http.StatusUnprocessableEntity {
-			t.Fatalf("detected tool spawn status=%d, want 422: %s", resp.StatusCode, string(raw))
+		if resp.StatusCode != http.StatusConflict {
+			t.Fatalf("detected tool spawn status=%d, want 409: %s", resp.StatusCode, string(raw))
+		}
+		var detectedResp struct {
+			Error    string `json:"error"`
+			Why      string `json:"why"`
+			WhatToDo string `json:"what_to_do"`
+		}
+		_ = json.Unmarshal(raw, &detectedResp)
+		if detectedResp.Error != "tool_to_confirm" {
+			t.Fatalf("detected tool spawn error=%q, want tool_to_confirm", detectedResp.Error)
+		}
+		if !strings.Contains(detectedResp.Why, "claude-code") || !strings.Contains(detectedResp.Why, "host-one") {
+			t.Fatalf("detected tool spawn why=%q, want the tool and the machine", detectedResp.Why)
+		}
+		if !strings.Contains(detectedResp.WhatToDo, "Machines") || !strings.Contains(detectedResp.WhatToDo, "Use") {
+			t.Fatalf("detected tool spawn what_to_do=%q, want the Machines page and the Use gesture", detectedResp.WhatToDo)
 		}
 
 		// Confirm claude-code tool, but leave /srv/work/demo unapproved.
@@ -529,7 +545,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 			t.Fatalf("insert terminate action: %v", err)
 		}
 
-		rows, err := workerRepo.ListOpenCreditSessions(ctx, ownerUserID)
+		rows, err := workerRepo.ListOpenCreditSessions(ctx, ownerUserID, time.Now())
 		if err != nil {
 			t.Fatalf("ListOpenCreditSessions: %v", err)
 		}
@@ -545,8 +561,8 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 			if !r.HasPendingTerminate {
 				t.Fatal("expected HasPendingTerminate=true")
 			}
-			if r.AbandonedAutoCount != 1 || r.LastAbandonedAt == nil {
-				t.Fatalf("expected AbandonedAutoCount=1 with LastAbandonedAt, got count=%d at=%v", r.AbandonedAutoCount, r.LastAbandonedAt)
+			if r.LastAbandonedAt == nil {
+				t.Fatal("expected LastAbandonedAt to be populated")
 			}
 			if r.LastGlobalAutoAt == nil {
 				t.Fatal("expected LastGlobalAutoAt to be populated")
@@ -628,7 +644,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		`, midID, agID, ownerUserID, clk.now, declOut.SessionID); err != nil {
 			t.Fatalf("insert plain handoff: %v", err)
 		}
-		rows, err = workerRepo.ListOpenCreditSessions(ctx, ownerUserID)
+		rows, err = workerRepo.ListOpenCreditSessions(ctx, ownerUserID, time.Now())
 		if err != nil {
 			t.Fatalf("ListOpenCreditSessions: %v", err)
 		}

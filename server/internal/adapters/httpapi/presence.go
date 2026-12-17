@@ -107,7 +107,7 @@ func (t *UserPresenceTracker) Known(userID int64) bool {
 // Snapshot returns the user's presence at `now`. `fallback` is an optional
 // persisted last-activity time used when it is more recent than the memory
 // record (for example right after a server restart).
-func (t *UserPresenceTracker) Snapshot(userID int64, now time.Time, fallback *time.Time) map[string]any {
+func (t *UserPresenceTracker) Snapshot(userID int64, now time.Time, fallback *time.Time) *uiUserPresence {
 	var lastSeen time.Time
 	streams := 0
 	if t != nil {
@@ -124,16 +124,20 @@ func (t *UserPresenceTracker) Snapshot(userID int64, now time.Time, fallback *ti
 	return buildPresence(lastSeen, streams, now)
 }
 
+// uiUserPresence is the public presence object of a human user: all four keys
+// are always on the wire, the nullable ones as null.
+type uiUserPresence struct {
+	State      string  `json:"state"`
+	LastSeenAt *string `json:"last_seen_at"`
+	SinceS     *int64  `json:"since_s"`
+	Online     bool    `json:"online"`
+}
+
 // buildPresence derives the public presence object from a last-activity time
 // and the number of live streams.
-func buildPresence(lastSeen time.Time, streams int, now time.Time) map[string]any {
+func buildPresence(lastSeen time.Time, streams int, now time.Time) *uiUserPresence {
 	if lastSeen.IsZero() && streams <= 0 {
-		return map[string]any{
-			"state":        PresenceOffline,
-			"last_seen_at": nil,
-			"since_s":      nil,
-			"online":       false,
-		}
+		return &uiUserPresence{State: PresenceOffline}
 	}
 	if lastSeen.IsZero() || lastSeen.After(now) {
 		lastSeen = now
@@ -146,11 +150,12 @@ func buildPresence(lastSeen time.Time, streams int, now time.Time) map[string]an
 	case now.Sub(lastSeen) <= presenceRecentWindow:
 		state = PresenceRecent
 	}
-	return map[string]any{
-		"state":        state,
-		"last_seen_at": lastSeen.UTC().Format(time.RFC3339Nano),
-		"since_s":      since,
-		"online":       state == PresenceOnline,
+	at := lastSeen.UTC().Format(time.RFC3339Nano)
+	return &uiUserPresence{
+		State:      state,
+		LastSeenAt: &at,
+		SinceS:     &since,
+		Online:     state == PresenceOnline,
 	}
 }
 
@@ -193,8 +198,8 @@ func (rt *Router) loadPersistedActivity(ctx context.Context, userIDs []int64) ma
 }
 
 // presenceForUsers returns the presence object of each requested user.
-func (rt *Router) presenceForUsers(ctx context.Context, userIDs []int64) map[int64]map[string]any {
-	out := make(map[int64]map[string]any, len(userIDs))
+func (rt *Router) presenceForUsers(ctx context.Context, userIDs []int64) map[int64]*uiUserPresence {
+	out := make(map[int64]*uiUserPresence, len(userIDs))
 	if len(userIDs) == 0 {
 		return out
 	}
@@ -221,7 +226,7 @@ func (rt *Router) presenceForUsers(ctx context.Context, userIDs []int64) map[int
 
 // formatLastMessageFields derives the public last_message_at (RFC3339 or nil)
 // and last_message_since_s (int64 seconds or nil) pair from an optional timestamp.
-func formatLastMessageFields(at *time.Time, now time.Time) (any, any) {
+func formatLastMessageFields(at *time.Time, now time.Time) (*string, *int64) {
 	if at == nil || at.IsZero() {
 		return nil, nil
 	}
@@ -229,7 +234,8 @@ func formatLastMessageFields(at *time.Time, now time.Time) (any, any) {
 	if since < 0 {
 		since = 0
 	}
-	return at.UTC().Format(time.RFC3339Nano), since
+	s := at.UTC().Format(time.RFC3339Nano)
+	return &s, &since
 }
 
 // lastMessageForUsers returns, for each requested user ID, the timestamp of

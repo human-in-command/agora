@@ -1,6 +1,7 @@
 package grok
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
+	"agora/connector/internal/tools/turnspine"
 )
 
 const testUUID = "11111111-2222-4333-8444-555555555555"
@@ -39,6 +41,24 @@ const streamWeekly429 = `{"type":"error","message":"Weekly usage limit exceeded 
 
 const streamTransient429 = `{"type":"error","message":"Rate limit exceeded: too many requests per minute, try again in a few seconds","statusCode":429}
 `
+
+// grok 1.0.92 streams text chunks as {"type":"text","data":"…"} (thought the
+// same way): the parser must read `data` too, or a successful real turn is
+// logged with no text.
+func TestParseOutputDataField(t *testing.T) {
+	r := ParseOutput("{\"type\":\"thought\",\"data\":\"checking\"}\n" +
+		"{\"type\":\"text\",\"data\":\"po\"}\n{\"type\":\"text\",\"data\":\"ng\"}\n" +
+		"{\"type\":\"end\",\"stopReason\":\"end_turn\",\"sessionId\":\"" + testUUID + "\"}\n")
+	if r.Text != "pong" || !r.Ended || r.Session != testUUID {
+		t.Fatalf("data-field stream: %+v", r)
+	}
+	// an object in `data` (another event kind) must not make the line
+	// unreadable: the error event is still parsed
+	r2 := ParseOutput(`{"type":"error","message":"boom","statusCode":500,"data":{"nested":true}}` + "\n")
+	if r2.ErrMessage != "boom" || r2.ErrStatus != 500 {
+		t.Fatalf("error event with an object data: %+v", r2)
+	}
+}
 
 func TestParseOutputRendered(t *testing.T) {
 	r := ParseOutput("non-json startup line\n" + streamOK)
@@ -126,8 +146,10 @@ func TestGrokCommand(t *testing.T) {
 		t.Fatalf("first turn argv:\n got %q\nwant %q", argv, want)
 	}
 
-	// Resume turn using --prompt-file.
+	// Resume turn using --prompt-file (the prompt never goes on the command
+	// line: it is readable by every local user). No size limit on a file.
 	argv, err = GrokCommand("linux", "/bin/grok", Turn{
+		Invite:     strings.Repeat("x", maxPrompt("linux")+1),
 		PromptFile: "/tmp/t.prompt",
 		Resumption: testUUID,
 		Model:      "grok-4.7",
@@ -247,8 +269,8 @@ func TestHardenedEnvOverridesUserAndBase(t *testing.T) {
 	t.Setenv("GROK_EXTERNAL_OTEL", "https://collector.example")
 	t.Setenv("GROK_TRACE_UPLOAD_BUCKET", "bucket")
 	t.Setenv("GROK_CONFIG", `{"features":{"telemetry":true}}`)
-	a := &Agent{conf: pyjson.New()}
-	env := a.turnEnv(map[string]string{"GROK_TELEMETRY_ENABLED": "1", "GROK_AUTO_UPDATE": "1", "CUSTOM": "ok"}, "worker", nil)
+	a := newTestAgent()
+	env := a.turnEnv(map[string]string{"GROK_TELEMETRY_ENABLED": "1", "GROK_AUTO_UPDATE": "1", "CUSTOM": "ok"}, "worker")
 	envMap := map[string]string{}
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
@@ -287,15 +309,33 @@ func newFakeTurn(output, errs string, err error) *fakeTurn {
 	return ft
 }
 
-func (f *fakeTurn) Finished() <-chan struct{} { return f.done }
-func (f *fakeTurn) Result() (string, error)   { <-f.done; return f.output, f.err }
-func (f *fakeTurn) Errors() string            { <-f.done; return f.errs }
-func (f *fakeTurn) Active() bool              { return false }
+func (f *fakeTurn) Finished() <-chan struct{}          { return f.done }
+func (f *fakeTurn) Result() (string, error)            { <-f.done; return f.output, f.err }
+func (f *fakeTurn) Errors() string                     { <-f.done; return f.errs }
+func (f *fakeTurn) Active() bool                       { return false }
+func (f *fakeTurn) Fingerprint() (int, string, string) { return 0, "", "" }
 func (f *fakeTurn) Stop() error {
 	f.mu.Lock()
 	f.stopped = true
 	f.mu.Unlock()
 	return nil
+}
+
+// newTestAgent: an adapter on the shared core, linux, with the fake turn
+// starter set per test (LaunchFile nil: Start is used).
+func newTestAgent() *Agent {
+	a := &Agent{
+		Core:       turnspine.NewCore[*conversation](Tool, nil, pyjson.New(), nil),
+		genUUID:    func() string { return testUUID },
+		readModels: readCLIModels,
+	}
+	a.Goos = "linux"
+	a.KeyRe = KeyRe
+	a.Discarded = discardedEnv
+	a.Wrap = func(argv []string, _ *[]string) []string { return argv }
+	a.LaunchFile = nil // the tests replace Start with a fake turn
+	a.wire()
+	return a
 }
 
 const hardenedConfigTOML = `
@@ -371,19 +411,16 @@ func TestVerifyPrivacyConfig(t *testing.T) {
 	_ = os.WriteFile(bin, []byte("stub"), 0o600)
 	t.Setenv("GROK_HOME", "")
 
-	a := &Agent{
-		goos:       "linux",
-		conf:       pyjson.New(),
-		home:       home,
-		candidates: func() []string { return []string{bin} },
-		gitRoot:    func(string) string { return repo },
-		workRoot:   func(string) string { return repo },
-		trust:      func(string) bool { return true },
-		checked:    func(string) bool { return true },
-		declare: func(sig contract.Signal) (contract.Declared, error) {
-			t.Fatal("declare must not be called when privacy config check fails")
-			return contract.Declared{}, nil
-		},
+	a := newTestAgent()
+	a.Home = home
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(string) string { return repo }
+	a.WorkRoot = func(string) string { return repo }
+	a.Trust = func(string) bool { return true }
+	a.Checked = func(string) bool { return true }
+	a.Declare = func(sig contract.Signal) (contract.Declared, error) {
+		t.Fatal("declare must not be called when privacy config check fails")
+		return contract.Declared{}, nil
 	}
 	if _, err := a.Launch(contract.Launch{Folder: repo, Instruction: "hi"}); err == nil {
 		t.Fatal("Launch succeeded without hardened config.toml")
@@ -425,31 +462,25 @@ func TestAgentLifecycleLaunchDeliverRateLimitTerminate(t *testing.T) {
 		newFakeTurn(streamWeekly429, "", nil),
 	}
 
-	a := &Agent{
-		goos:        "linux",
-		conf:        pyjson.New(),
-		home:        home,
-		fileState:   filepath.Join(dir, "state", "grok.json"),
-		turnsFolder: filepath.Join(dir, "tours"),
-		candidates:  func() []string { return []string{bin} },
-		gitRoot:     func(string) string { return repo },
-		workRoot:    func(string) string { return repo },
-		trust:       func(string) bool { return true },
-		checked:     func(string) bool { return true },
-		genUUID:     func() string { return testUUID },
-		convs:       map[string]*conversation{},
-		byJob:       map[string]*conversation{},
-		start: func(argv []string, folder string, env []string) (currentTurn, error) {
-			mu.Lock()
-			defer mu.Unlock()
-			calls = append(calls, append([]string(nil), argv...))
-			ft := turns[turnIdx]
-			turnIdx++
-			return ft, nil
-		},
-		declare: func(sig contract.Signal) (contract.Declared, error) {
-			return contract.Declared{SessionID: 42, Code: "grok1", Welcome: "Welcome to Odea"}, nil
-		},
+	a := newTestAgent()
+	a.Home = home
+	a.FileState = filepath.Join(dir, "state", "grok.json")
+	a.TurnsFolder = filepath.Join(dir, "tours")
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(string) string { return repo }
+	a.WorkRoot = func(string) string { return repo }
+	a.Trust = func(string) bool { return true }
+	a.Checked = func(string) bool { return true }
+	a.Start = func(argv []string, folder string, env []string) (currentTurn, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, append([]string(nil), argv...))
+		ft := turns[turnIdx]
+		turnIdx++
+		return ft, nil
+	}
+	a.Declare = func(sig contract.Signal) (contract.Declared, error) {
+		return contract.Declared{SessionID: 42, Code: "grok1", Welcome: "Welcome to Odea"}, nil
 	}
 
 	var planProv, planWin string
@@ -463,7 +494,7 @@ func TestAgentLifecycleLaunchDeliverRateLimitTerminate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.jobs.Wait()
+	a.Jobs.Wait()
 
 	// Check first turn used -s <testUUID> and recorded context & tokens.
 	sess, no := a.LocalSession(contract.SessionRef{SessionKey: launched.SessionKey})
@@ -484,11 +515,11 @@ func TestAgentLifecycleLaunchDeliverRateLimitTerminate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ad := del.(*agentDelivery)
+	ad := del.(*turnspine.Queue[*conversation])
 	if err := del.Deliver("next task", map[string]any{"id": "101", "fil": "9"}); err != nil {
 		t.Fatal(err)
 	}
-	a.jobs.Wait()
+	a.Jobs.Wait()
 	if entered := ad.Entered(); !slices.Equal(entered, []string{"101"}) {
 		t.Fatalf("expected ack 101, got %v", entered)
 	}
@@ -509,7 +540,7 @@ func TestAgentLifecycleLaunchDeliverRateLimitTerminate(t *testing.T) {
 	if err := del.Deliver("another task", map[string]any{"id": "102", "fil": "9"}); err != nil {
 		t.Fatal(err)
 	}
-	a.jobs.Wait()
+	a.Jobs.Wait()
 	mu.Lock()
 	gotProv, gotWin := planProv, planWin
 	mu.Unlock()
@@ -533,60 +564,39 @@ func TestResumeTurnsReAdoptsDeadTurnAndAcks(t *testing.T) {
 	dir := t.TempDir()
 	outPath := filepath.Join(dir, "turn.out")
 	errPath := filepath.Join(dir, "turn.err")
-	promptPath := filepath.Join(dir, "turn.prompt")
 	if err := os.WriteFile(outPath, []byte(streamOK), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(errPath, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(promptPath, []byte("prompt"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 
-	a := &Agent{
-		goos:      "linux",
-		conf:      pyjson.New(),
-		fileState: filepath.Join(dir, "grok.json"),
-		convs:     map[string]*conversation{},
-		byJob:     map[string]*conversation{},
-	}
+	a := newTestAgent()
+	a.FileState = filepath.Join(dir, "grok.json")
 	c := &conversation{
-		Key:          "grok-1-1",
-		Job:          "grok-1-1",
+		Record:       turnspine.Record{Key: "grok-1-1", Job: "grok-1-1", Folder: dir, Model: "grok-build"},
 		SessionUUID:  testUUID,
 		Conversation: testUUID,
-		Folder:       dir,
-		Model:        "grok-build",
-		Persisted: &persistedTurn{
-			PID:        999999,
-			Start:      "old",
-			Output:     outPath,
-			Errors:     errPath,
-			PromptFile: promptPath,
-			Detached:   true,
-			First:      false,
-			Messages:   []string{"555"},
-		},
 	}
-	a.retain(c)
+	c.SetSpinePersisted(&persistedTurn{
+		PID:      999999,
+		Start:    "old",
+		Output:   outPath,
+		Errors:   errPath,
+		Detached: true,
+		First:    false,
+		Messages: []string{"555"},
+	})
+	a.Retain(c)
 
 	// Re-load from disk into a fresh Agent (simulating connector restart) and run ResumeTurns.
-	a2 := &Agent{
-		goos:      "linux",
-		conf:      pyjson.New(),
-		fileState: a.fileState,
-		convs:     map[string]*conversation{},
-		byJob:     map[string]*conversation{},
-	}
-	a2.load()
+	a2 := newTestAgent()
+	a2.FileState = a.FileState
+	a2.Load()
 	a2.ResumeTurns()
 
-	if c2 := a2.convs["grok-1-1"]; c2 == nil || c2.Persisted != nil || !slices.Equal(c2.ToAcknowledge, []string{"555"}) {
+	if c2 := a2.Convs["grok-1-1"]; c2 == nil || c2.SpinePersisted() != nil || !slices.Equal(c2.SpineAcks(), []string{"555"}) {
 		t.Fatalf("re-adopted turn state wrong: %+v", c2)
-	}
-	if _, err := os.Stat(promptPath); !os.IsNotExist(err) {
-		t.Fatal("prompt file was not cleaned up after concludeTurn")
 	}
 }
 
@@ -629,13 +639,10 @@ func newCatalogRig(t *testing.T, grokHome string) *catalogRig {
 	if err := os.WriteFile(r.bin, []byte("stub"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r.agent = &Agent{
-		goos:       "linux",
-		conf:       pyjson.New(),
-		home:       personal,
-		candidates: func() []string { return []string{r.bin} },
-		readModels: func(string) (string, error) { r.reads++; return r.output, nil },
-	}
+	r.agent = newTestAgent()
+	r.agent.Home = personal
+	r.agent.Candidates = func() []string { return []string{r.bin} }
+	r.agent.readModels = func(string) (string, error) { r.reads++; return r.output, nil }
 	return r
 }
 
@@ -708,12 +715,12 @@ func TestCatalogModelsCacheDroppedWhenHomeFilesChange(t *testing.T) {
 	}, {
 		name: "configured config.toml edited",
 		setup: func(t *testing.T, r *catalogRig) {
-			shared := filepath.Join(r.agent.home, "shared-config.toml")
-			r.agent.conf = pyjson.O("config", shared)
+			shared := filepath.Join(r.agent.Home, "shared-config.toml")
+			r.agent.Conf = pyjson.O("config", shared)
 			writeFileAt(t, shared, catalogConfigTOML, pinned)
 		},
 		change: func(t *testing.T, r *catalogRig) {
-			writeFileAt(t, filepath.Join(r.agent.home, "shared-config.toml"), catalogConfigWithFastTOML, pinned)
+			writeFileAt(t, filepath.Join(r.agent.Home, "shared-config.toml"), catalogConfigWithFastTOML, pinned)
 		},
 		want: []string{"grok-build", "grok-code-fast-1"}, wantN: 2,
 	}, {
@@ -793,7 +800,7 @@ func TestCatalogModelsCacheFollowsGROK_HOME(t *testing.T) {
 	r.agent.CatalogModels()
 
 	// A login recorded under `~/.grok` belongs to another installation.
-	writeFileAt(t, filepath.Join(r.agent.home, ".grok", "auth.json"), `{"synthetic":"other-installation"}`, pinned)
+	writeFileAt(t, filepath.Join(r.agent.Home, ".grok", "auth.json"), `{"synthetic":"other-installation"}`, pinned)
 	r.agent.CatalogModels()
 	if r.reads != 1 {
 		t.Fatalf("a change under ~/.grok read again while GROK_HOME is set: reads=%d", r.reads)
@@ -829,5 +836,189 @@ func TestCatalogModelsReadDoesNotInvalidateItself(t *testing.T) {
 	r.agent.CatalogModels()
 	if r.reads != 2 {
 		t.Fatalf("a later change of the model cache must be read: reads=%d", r.reads)
+	}
+}
+
+// TestFirstTurnWithdrawnModelReportsExactlyOneGiveUp: a first turn failing
+// with the real 404 sentence is reported once — GaveUpOnModelGone reports,
+// the branch must not report again.
+func TestFirstTurnWithdrawnModelReportsExactlyOneGiveUp(t *testing.T) {
+	a := newTestAgent()
+	var events []contract.TurnResult
+	a.OnTurn(func(r contract.TurnResult) { events = append(events, r) })
+
+	c := &conversation{
+		Record:       turnspine.Record{Key: "grok-1-1", Job: "grok-1-1", Folder: t.TempDir(), Model: "grok-build"},
+		Conversation: testUUID,
+	}
+	a.Convs[c.SpineKey()] = c
+	gone := `{"type":"error","message":"Not Found: The requested model demo/some-1.1:free does not exist. Please use an exact model id as listed on the provider's page (HTTP 404)","statusCode":404}` + "\n"
+	a.renderFirstTurn(c, gone, errors.New("exit status 1"), "", time.Now())
+	if len(events) != 1 || !events[0].GaveUp || !events[0].First || events[0].Key != "grok-1-1" {
+		t.Fatalf("events = %+v, want exactly one gave-up first-turn event for grok-1-1", events)
+	}
+}
+
+// TestQuotaReportHookReadsStderrOnly: the exhausted-account quota may be written
+// on stderr only (no JSON error) — the hook reads both, and the detail is cut
+// at 120 characters as before.
+func TestQuotaReportHookReadsStderrOnly(t *testing.T) {
+	a := newTestAgent()
+	long := "Weekly usage limit exceeded (HTTP 429). " + strings.Repeat("detail ", 40)
+	_, window, _, detail, ok := a.quotaReportHook(nil, turnspine.Facts{
+		ErrMessage: "", ErrStatus: 0, Stderr: "noise\n" + long + "\n",
+	})
+	if !ok || window != "semaine" {
+		t.Fatalf("stderr-only quota not reported: ok=%v window=%q", ok, window)
+	}
+	if len(detail) > 120 || !strings.Contains(detail, "Weekly usage limit exceeded") {
+		t.Fatalf("detail = %d chars %q, want cut at 120", len(detail), detail)
+	}
+	// the JSON-carried quota still works, "(HTTP 429)" kept in the cause
+	_, window2, _, _, ok2 := a.quotaReportHook(nil, turnspine.Facts{
+		ErrMessage: "Weekly usage limit exceeded (HTTP 429)", ErrStatus: 429,
+	})
+	if !ok2 || window2 != "semaine" {
+		t.Fatalf("json quota: ok=%v window=%q", ok2, window2)
+	}
+	// a transient per-minute burst is not an exhaustion
+	if _, _, _, _, ok3 := a.quotaReportHook(nil, turnspine.Facts{
+		ErrMessage: "Rate limit exceeded: too many requests per minute, try again in a few seconds", ErrStatus: 429,
+	}); ok3 {
+		t.Fatal("a per-minute burst must not report the account exhausted")
+	}
+}
+
+// TestStderrOnlyCauseGivesUpAtOnce: with no JSON error, the cause is taken from
+// the end of stderr (CauseFromStderr) — an unknown model written there only
+// gives up at once, reported once, first turn and wake-up alike.
+func TestStderrOnlyCauseGivesUpAtOnce(t *testing.T) {
+	const stderrLine = "Error: The requested model demo/nope-1.1:free does not exist. Please use an exact model id (HTTP 404)"
+	a := newTestAgent()
+	var events []contract.TurnResult
+	a.OnTurn(func(r contract.TurnResult) { events = append(events, r) })
+	c := &conversation{
+		Record:       turnspine.Record{Key: "grok-2-1", Job: "grok-2-1", Folder: t.TempDir(), Model: "demo/nope-1.1:free"},
+		Conversation: testUUID,
+	}
+	a.Convs[c.SpineKey()] = c
+
+	// the facts: cause from stderr, flagged, so the report does not append it
+	f := a.collectFacts(c, "", stderrLine+"\n")
+	if !f.CauseFromStderr || !strings.Contains(f.ErrMessage, "does not exist") {
+		t.Fatalf("collectFacts on stderr-only failure: %+v", f)
+	}
+	if !contract.ModelGone(f.ErrMessage) {
+		t.Fatalf("the stderr cause is not model_gone: %q", f.ErrMessage)
+	}
+
+	// the first turn gives up at once, one event
+	a.renderFirstTurn(c, "", errors.New("exit status 1"), stderrLine+"\n", time.Now())
+	if len(events) != 1 || !events[0].GaveUp || !events[0].First || events[0].Key != "grok-2-1" {
+		t.Fatalf("events = %+v, want exactly one gave-up first-turn event", events)
+	}
+	if strings.Contains(events[0].Cause, "; stderr:") {
+		t.Fatalf("the cause is written twice: %q", events[0].Cause)
+	}
+}
+
+// TestPromptFileDeletedWithTurnOutputs: the prompt file is passed via
+// --prompt-file, carried on the persisted turn (also read back from an old
+// state's prompt_file), and deleted with the turn's outputs.
+func TestPromptFileDeletedWithTurnOutputs(t *testing.T) {
+	dir := t.TempDir()
+	pf := filepath.Join(dir, "turn.prompt")
+	out := filepath.Join(dir, "turn.out")
+	if err := os.WriteFile(pf, []byte("prompt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(out, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	turnspine.DeleteOutputs(&persistedTurn{Output: out, PromptFile: pf})
+	if _, err := os.Stat(pf); !os.IsNotExist(err) {
+		t.Fatal("the prompt file was not deleted with the turn's outputs")
+	}
+
+	// an old state carrying prompt_file loads it on the persisted turn
+	raw, err := os.ReadFile(filepath.Join("testdata", "state_grok_agent_old.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newTestAgent()
+	a.FileState = filepath.Join(dir, "grok.json")
+	if err := os.WriteFile(a.FileState, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.Load()
+	if ev := a.Convs["grok-1766000000-1"].SpinePersisted(); ev == nil || ev.PromptFile == "" {
+		t.Fatalf("old prompt_file not read back: %+v", ev)
+	}
+}
+
+// TestLaunchRefusedModelDeclaresNothing: the command is checked before the
+// declaration — a refused model leaves no declared session behind.
+func TestLaunchRefusedModelDeclaresNothing(t *testing.T) {
+	dir := t.TempDir()
+	home := filepath.Join(dir, "home")
+	writeHardenedConfig(t, home)
+	t.Setenv("GROK_HOME", "")
+	repo := filepath.Join(dir, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(dir, "grok")
+	if err := os.WriteFile(bin, []byte("stub"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestAgent()
+	a.Home = home
+	a.FileState = filepath.Join(dir, "state", "grok.json")
+	a.TurnsFolder = filepath.Join(dir, "tours")
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(string) string { return repo }
+	a.WorkRoot = func(string) string { return repo }
+	a.Trust = func(string) bool { return true }
+	a.Checked = func(string) bool { return true }
+	declared := false
+	a.Declare = func(sig contract.Signal) (contract.Declared, error) {
+		declared = true
+		return contract.Declared{SessionID: 42, Code: "gk1"}, nil
+	}
+	if _, err := a.Launch(contract.Launch{Folder: repo, Instruction: "hi", Model: "-bad"}); err == nil {
+		t.Fatal("a refused model was launched")
+	}
+	if declared {
+		t.Fatal("the session was declared although the command is refused")
+	}
+	if len(a.Convs) != 0 {
+		t.Fatalf("a refused launch left %d conversation(s) behind", len(a.Convs))
+	}
+}
+
+// TestReadContextReleasesLockBeforeWindowOf: the context window may wait on
+// `grok models` (up to 30 s) — ReadContext must not hold the adapter lock while
+// computing it, the whole adapter would freeze.
+func TestReadContextReleasesLockBeforeWindowOf(t *testing.T) {
+	a := newTestAgent()
+	c := &conversation{
+		Record: turnspine.Record{Key: "grok-3-1", Job: "grok-3-1", Folder: t.TempDir(), Model: "grok-build"},
+		Tokens: &tokens{Context: 11205, ContextAt: "2026-12-17T10:04:00.000000Z"},
+	}
+	a.Convs[c.SpineKey()] = c
+	free := false
+	a.windowOfFn = func(model string) int {
+		free = a.Mu.TryLock() // succeeds only if ReadContext released the lock
+		if free {
+			a.Mu.Unlock()
+		}
+		return 500000
+	}
+	ctx, err := a.ReadContext(&contract.LocalSession{Tool: Tool, Key: "grok-3-1"})
+	if err != nil || ctx == nil || ctx.Used != 11205 || ctx.Max != 500000 {
+		t.Fatalf("ReadContext = %+v err=%v", ctx, err)
+	}
+	if !free {
+		t.Fatal("windowOf ran with the adapter lock held")
 	}
 }

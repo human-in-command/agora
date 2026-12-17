@@ -7,43 +7,43 @@ import (
 
 func TestRepoPathKey(t *testing.T) {
 	cases := map[string]string{
-		`C:/Users/louis/alien-control`:  `c:\users\louis\alien-control`,
-		`c:\users\louis\alien-control`:  `c:\users\louis\alien-control`,
-		`C:\Users\Louis\Alien-Control\`: `c:\users\louis\alien-control`,
-		`C:/Sources/Cursor-WS//`:        `c:\sources\cursor-ws`,
-		` D:\Work `:                     `d:\work`,
-		`C:\`:                           `c:\`,
-		`\\Server\Share\Repo`:           `\\server\share\repo`,
-		`/home/Dev/Odea`:                `/home/Dev/Odea`,
-		`/home/Dev/Odea/`:               `/home/Dev/Odea`,
-		`/`:                             `/`,
-		`odea`:                          `odea`,
-		``:                              ``,
+		`C:/Users/alice/demo-control`:  `c:\users\alice\demo-control`,
+		`c:\users\alice\demo-control`:  `c:\users\alice\demo-control`,
+		`C:\Users\Alice\Demo-Control\`: `c:\users\alice\demo-control`,
+		`C:/Sources/Cursor-WS//`:       `c:\sources\cursor-ws`,
+		` D:\Work `:                    `d:\work`,
+		`C:\`:                          `c:\`,
+		`\\Server\Share\Repo`:          `\\server\share\repo`,
+		`/home/Dev/Odea`:               `/home/Dev/Odea`,
+		`/home/Dev/Odea/`:              `/home/Dev/Odea`,
+		`/`:                            `/`,
+		`odea`:                         `odea`,
+		``:                             ``,
 	}
 	for in, want := range cases {
 		if got := RepoPathKey(in); got != want {
 			t.Errorf("RepoPathKey(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if !SameRepoPath(`C:/Users/louis/alien-control`, `c:\users\louis\alien-control\`) {
+	if !SameRepoPath(`C:/Users/alice/demo-control`, `c:\users\alice\demo-control\`) {
 		t.Error("SameRepoPath must ignore case and separators on Windows")
 	}
 	if SameRepoPath(`/home/dev/Agora`, `/home/dev/agora`) {
 		t.Error("SameRepoPath must keep POSIX case")
 	}
-	if got := CanonicalRepoPathKey(`C:/Users/louis/alien-control/`); got != `c:\users\louis\alien-control` {
+	if got := CanonicalRepoPathKey(`C:/Users/alice/demo-control/`); got != `c:\users\alice\demo-control` {
 		t.Errorf("CanonicalRepoPathKey = %q", got)
 	}
 }
 
 func TestUnderRootPathWindowsSpellings(t *testing.T) {
-	if !UnderRootPath(`C:/Users/louis/alien-control`, `c:\users\louis`) {
+	if !UnderRootPath(`C:/Users/alice/demo-control`, `c:\users\alice`) {
 		t.Error("child under root must match across case and separators")
 	}
-	if UnderRootPath(`C:/Users/louisa/x`, `c:\users\louis`) {
+	if UnderRootPath(`C:/Users/alicea/x`, `c:\users\alice`) {
 		t.Error("sibling prefix must not match")
 	}
-	if UnderRootPath(`/c/users/louis/x`, `c:\users\louis`) {
+	if UnderRootPath(`/c/users/alice/x`, `c:\users\alice`) {
 		t.Error("POSIX and Windows paths never match")
 	}
 	if !PathUnderRoot(`C:/Sources/agora-essais/cursor-ws`, `C:\Sources`) {
@@ -52,13 +52,13 @@ func TestUnderRootPathWindowsSpellings(t *testing.T) {
 }
 
 func TestCheckRepositoryApprovalIgnoresWindowsSpelling(t *testing.T) {
-	choices := []InventoryChoice{{Kind: "repository", Key: `c:\users\louis\alien-control`, State: "confirmed"}}
-	for _, p := range []string{`C:/Users/louis/alien-control`, `C:\Users\louis\alien-control\`, `c:/users/louis/alien-control`} {
+	choices := []InventoryChoice{{Kind: "repository", Key: `c:\users\alice\demo-control`, State: "confirmed"}}
+	for _, p := range []string{`C:/Users/alice/demo-control`, `C:\Users\alice\demo-control\`, `c:/users/alice/demo-control`} {
 		if ok, _ := CheckRepositoryApproval(p, choices); !ok {
 			t.Errorf("CheckRepositoryApproval(%q) = false, want true", p)
 		}
 	}
-	if ok, _ := CheckRepositoryApproval(`/home/louis/alien-control`, choices); ok {
+	if ok, _ := CheckRepositoryApproval(`/home/alice/demo-control`, choices); ok {
 		t.Error("a POSIX path must not match a Windows key")
 	}
 	roots := []InventoryChoice{
@@ -74,20 +74,20 @@ func TestCollapseAndAlignChoiceSpellings(t *testing.T) {
 	old := time.Date(2026, 10, 9, 21, 0, 0, 0, time.UTC)
 	recent := old.Add(24 * time.Hour)
 	choices := []InventoryChoice{
-		{ID: 1, Kind: "trusted_root", Key: `C:\Users\louis`, State: "excluded", DecidedAt: old},
+		{ID: 1, Kind: "trusted_root", Key: `C:\Users\alice`, State: "excluded", DecidedAt: old},
 		{ID: 2, Kind: "tool", Key: "claude-code", State: "confirmed", DecidedAt: old},
-		{ID: 3, Kind: "trusted_root", Key: `c:\users\louis`, State: "confirmed", DecidedAt: recent},
-		{ID: 4, Kind: "root", Key: `C:\Users\louis`, State: "confirmed", DecidedAt: old},
+		{ID: 3, Kind: "trusted_root", Key: `c:\users\alice`, State: "confirmed", DecidedAt: recent},
+		{ID: 4, Kind: "root", Key: `C:\Users\alice`, State: "confirmed", DecidedAt: old},
 	}
 	got := CollapseChoiceSpellings(choices)
 	if len(got) != 3 || got[0].ID != 2 || got[1].ID != 3 || got[2].ID != 4 {
 		t.Fatalf("CollapseChoiceSpellings = %+v", got)
 	}
-	if ok, _ := CheckRepositoryApproval(`C:/Users/louis/alien-control`, choices); !ok {
+	if ok, _ := CheckRepositoryApproval(`C:/Users/alice/demo-control`, choices); !ok {
 		t.Error("the latest trusted_root decision must win")
 	}
 	aligned := AlignChoiceSpellings(choices)
-	if aligned[0].Key != `C:\Users\louis` || aligned[0].State != "confirmed" {
+	if aligned[0].Key != `C:\Users\alice` || aligned[0].State != "confirmed" {
 		t.Errorf("old spelling must carry the latest state, got %+v", aligned[0])
 	}
 	if choices[0].State != "excluded" {

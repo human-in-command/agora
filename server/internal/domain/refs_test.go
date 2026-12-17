@@ -7,14 +7,14 @@ import (
 
 func TestExtractTextRefs_ExplicitAndPlain(t *testing.T) {
 	got := ExtractTextRefs(
-		"See [[thread:4002]], [[msg:4002/150905]], [[card:4002/150910|decision]], [[doc:4002/12]], legacy [[msg:99]] and [[doc:7]].",
-		"Also msg 5913, message #12, fil 635, thread #9, Thread 400, doc #8.",
+		"See [[thread:42]], [[msg:42/17]], [[card:42/18|decision]], [[doc:42/12]], legacy [[msg:99]] and [[doc:7]].",
+		"Also msg 59, message #12, fil 635, thread #9, Thread 400, doc #8.",
 	)
 	if got.Empty() {
 		t.Fatalf("expected non-empty refs")
 	}
-	wantThreads := []int64{9, 400, 635, 4002}
-	wantMessages := []int64{12, 99, 5913, 150905, 150910}
+	wantThreads := []int64{9, 42, 400, 635}
+	wantMessages := []int64{12, 17, 18, 59, 99}
 	wantDocs := []int64{7, 8, 12}
 
 	if !reflect.DeepEqual(got.ThreadIDs, wantThreads) {

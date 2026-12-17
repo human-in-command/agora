@@ -50,153 +50,314 @@ func levelsPanelSessionIDs(view app.LevelsPanelView) []int64 {
 	return ids
 }
 
-func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) bool) map[string]any {
-	levels := make([]map[string]any, 0, len(view.Levels))
+type levelsPanelJSON struct {
+	Levels []levelsPanelLevelJSON `json:"levels"`
+	Models []levelsPanelModelJSON `json:"models"`
+	// Choices are the owner's stored per-level model choices (#838).
+	Choices     []levelsPanelChoiceItemJSON `json:"choices"`
+	Accounts    []levelsPanelAccountJSON    `json:"accounts"`
+	NextLaunch  *levelsPanelNextLaunchJSON  `json:"next_launch"`
+	Launches    []levelsPanelLaunchJSON     `json:"launches"`
+	Handoffs    []levelsPanelHandoffJSON    `json:"handoffs"`
+	Sessions    []levelsPanelSessionJSON    `json:"sessions"`
+	EvaluatedAt string                      `json:"evaluated_at"`
+}
+
+// levelsPanelChoiceItemJSON is one stored per-level model choice (#838);
+// model_id "" means "no model at this level".
+type levelsPanelChoiceItemJSON struct {
+	Tool     string `json:"tool"`
+	Provider string `json:"provider"`
+	Rank     int    `json:"rank"`
+	ModelID  string `json:"model_id"`
+}
+
+type levelsPanelLevelJSON struct {
+	Rank       int                        `json:"rank"`
+	Slug       string                     `json:"slug"`
+	Chosen     *levelsPanelChoiceJSON     `json:"chosen"`
+	Reason     string                     `json:"reason"`
+	Candidates []levelsPanelCandidateJSON `json:"candidates"`
+}
+
+type levelsPanelChoiceJSON struct {
+	Tool     string `json:"tool"`
+	Model    string `json:"model"`
+	Effort   string `json:"effort"`
+	Provider string `json:"provider"`
+	Rank     int    `json:"rank"`
+}
+
+type levelsPanelCandidateJSON struct {
+	Tool         string   `json:"tool"`
+	Model        string   `json:"model"`
+	Effort       string   `json:"effort"`
+	Provider     string   `json:"provider"`
+	BillingTier  string   `json:"billing_tier"`
+	Selected     bool     `json:"selected"`
+	Eligible     bool     `json:"eligible"`
+	Saturated    bool     `json:"saturated"`
+	Overridden   bool     `json:"overridden"`
+	Reason       string   `json:"reason"`
+	Filling      *float64 `json:"filling"`
+	Pace         *float64 `json:"pace"`
+	RetryAt      any      `json:"retry_at"`
+	RetryAttempt int      `json:"retry_attempt"`
+	RetryReason  any      `json:"retry_reason"`
+}
+
+type levelsPanelAccountJSON struct {
+	ID           int64               `json:"id"`
+	Provider     string              `json:"provider"`
+	Label        string              `json:"label"`
+	Order        *int                `json:"order"`
+	State        string              `json:"state"`
+	BillingTier  string              `json:"billing_tier"`
+	Weight       domain.LaunchWeight `json:"weight"`
+	Filling      *float64            `json:"filling"`
+	Pace         *float64            `json:"pace"`
+	Trend24h     *float64            `json:"trend_24h"`
+	History      []*float64          `json:"history"`
+	Used         *float64            `json:"used"`
+	ResetsAt     any                 `json:"resets_at"`
+	RetryAt      any                 `json:"retry_at"`
+	RetryAttempt int                 `json:"retry_attempt"`
+	RetryReason  any                 `json:"retry_reason"`
+}
+
+type levelsPanelLaunchJSON struct {
+	ID             int64  `json:"id"`
+	At             string `json:"at"`
+	Name           string `json:"name"`
+	Level          string `json:"level"`
+	RequestedLevel string `json:"requested_level"`
+	Model          string `json:"model"`
+	Effort         string `json:"effort"`
+	Fallback       bool   `json:"fallback"`
+	ThreadID       *int64 `json:"thread_id"`
+	SessionID      *int64 `json:"session_id"`
+}
+
+type levelsPanelModelEffortJSON struct {
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
+}
+
+type levelsPanelHandoffJSON struct {
+	ID        int64                      `json:"id"`
+	At        string                     `json:"at"`
+	Name      string                     `json:"name"`
+	Trigger   string                     `json:"trigger"`
+	From      levelsPanelModelEffortJSON `json:"from"`
+	To        levelsPanelModelEffortJSON `json:"to"`
+	ThreadID  *int64                     `json:"thread_id"`
+	SessionID *int64                     `json:"session_id"`
+}
+
+type levelsPanelSessionJSON struct {
+	ID             int64  `json:"id"`
+	Code           string `json:"code"`
+	Name           string `json:"name"`
+	Model          string `json:"model"`
+	Effort         string `json:"effort"`
+	Level          any    `json:"level"`
+	RequestedLevel any    `json:"requested_level"`
+}
+
+type levelsPanelModelJSON struct {
+	Provider    string `json:"provider"`
+	Tool        string `json:"tool"`
+	Model       string `json:"model"`
+	Effort      string `json:"effort"`
+	Rank        int    `json:"rank"`
+	DefaultRank int    `json:"default_rank"`
+	UpToRank    int    `json:"up_to_rank"`
+	ServesRanks []int  `json:"serves_ranks"`
+	Current     bool   `json:"current"`
+}
+
+type levelsPanelNextLaunchJSON struct {
+	Level    string `json:"level"`
+	Provider string `json:"provider"`
+}
+
+func levelsPanelLevelsJSON(view app.LevelsPanelView) []levelsPanelLevelJSON {
+	levels := make([]levelsPanelLevelJSON, 0, len(view.Levels))
 	for _, lv := range view.Levels {
-		var chosen any
+		var chosen *levelsPanelChoiceJSON
 		if c := lv.Chosen; c != nil {
-			chosen = map[string]any{
-				"tool":     c.Tool,
-				"model":    c.Model,
-				"effort":   c.Effort,
-				"provider": c.Provider,
-				"rank":     c.Rank,
+			chosen = &levelsPanelChoiceJSON{
+				Tool:     c.Tool,
+				Model:    c.Model,
+				Effort:   c.Effort,
+				Provider: c.Provider,
+				Rank:     c.Rank,
 			}
 		}
-		candidates := make([]map[string]any, 0, len(lv.Candidates))
+		candidates := make([]levelsPanelCandidateJSON, 0, len(lv.Candidates))
 		for _, c := range lv.Candidates {
-			candidates = append(candidates, map[string]any{
-				"tool":          c.Tool,
-				"model":         c.ModelID,
-				"effort":        c.Effort,
-				"provider":      c.Provider,
-				"billing_tier":  string(c.BillingTier),
-				"selected":      c.Selected,
-				"eligible":      c.Eligible,
-				"saturated":     c.Saturated,
-				"overridden":    c.Overridden,
-				"reason":        c.Reason,
-				"filling":       c.Filling,
-				"pace":          c.Pace,
-				"retry_at":      formatTimePtr(c.RetryAt),
-				"retry_attempt": c.RetryAttempt,
-				"retry_reason":  nullableString(c.RetryReason),
+			candidates = append(candidates, levelsPanelCandidateJSON{
+				Tool:         c.Tool,
+				Model:        c.ModelID,
+				Effort:       c.Effort,
+				Provider:     c.Provider,
+				BillingTier:  string(c.BillingTier),
+				Selected:     c.Selected,
+				Eligible:     c.Eligible,
+				Saturated:    c.Saturated,
+				Overridden:   c.Overridden,
+				Reason:       c.Reason,
+				Filling:      c.Filling,
+				Pace:         c.Pace,
+				RetryAt:      formatTimePtr(c.RetryAt),
+				RetryAttempt: c.RetryAttempt,
+				RetryReason:  nullableString(c.RetryReason),
 			})
 		}
-		levels = append(levels, map[string]any{
-			"rank":       lv.Rank,
-			"slug":       domain.LevelRoles[lv.Rank],
-			"chosen":     chosen,
-			"reason":     lv.Reason,
-			"candidates": candidates,
+		levels = append(levels, levelsPanelLevelJSON{
+			Rank:       lv.Rank,
+			Slug:       domain.LevelRoles[lv.Rank],
+			Chosen:     chosen,
+			Reason:     lv.Reason,
+			Candidates: candidates,
 		})
 	}
+	return levels
+}
 
-	accounts := make([]map[string]any, 0, len(view.Accounts))
+func levelsPanelAccountsJSON(view app.LevelsPanelView) []levelsPanelAccountJSON {
+	accounts := make([]levelsPanelAccountJSON, 0, len(view.Accounts))
 	for _, a := range view.Accounts {
-		var order any
+		var order *int
 		if a.Order > 0 {
-			order = a.Order
+			v := a.Order
+			order = &v
 		}
-		accounts = append(accounts, map[string]any{
-			"id":            a.ID,
-			"provider":      a.Provider,
-			"label":         a.Label,
-			"order":         order,
-			"state":         a.State,
-			"billing_tier":  string(a.BillingTier),
-			"weight":        a.Weight,
-			"filling":       a.Filling,
-			"pace":          a.Pace,
-			"trend_24h":     a.Trend24h,
-			"history":       a.History,
-			"used":          a.Used,
-			"resets_at":     formatTimePtr(a.ResetsAt),
-			"retry_at":      formatTimePtr(a.RetryAt),
-			"retry_attempt": a.RetryAttempt,
-			"retry_reason":  nullableString(a.RetryReason),
+		accounts = append(accounts, levelsPanelAccountJSON{
+			ID:           a.ID,
+			Provider:     a.Provider,
+			Label:        a.Label,
+			Order:        order,
+			State:        a.State,
+			BillingTier:  string(a.BillingTier),
+			Weight:       a.Weight,
+			Filling:      a.Filling,
+			Pace:         a.Pace,
+			Trend24h:     a.Trend24h,
+			History:      a.History,
+			Used:         a.Used,
+			ResetsAt:     formatTimePtr(a.ResetsAt),
+			RetryAt:      formatTimePtr(a.RetryAt),
+			RetryAttempt: a.RetryAttempt,
+			RetryReason:  nullableString(a.RetryReason),
 		})
 	}
+	return accounts
+}
 
-	launches := make([]map[string]any, 0, len(view.Launches))
+func levelsPanelLaunchesJSON(view app.LevelsPanelView, visible func(sessionID *int64) bool) []levelsPanelLaunchJSON {
+	launches := make([]levelsPanelLaunchJSON, 0, len(view.Launches))
 	for _, l := range view.Launches {
 		if !visible(l.SessionID) {
 			continue
 		}
-		launches = append(launches, map[string]any{
-			"id":              l.ActionID,
-			"at":              l.At.UTC().Format(time.RFC3339Nano),
-			"name":            l.Name,
-			"level":           l.Level,
-			"requested_level": l.RequestedLevel,
-			"model":           l.Model,
-			"effort":          l.Effort,
-			"fallback":        l.Fallback,
-			"thread_id":       l.ThreadID,
-			"session_id":      l.SessionID,
+		launches = append(launches, levelsPanelLaunchJSON{
+			ID:             l.ActionID,
+			At:             l.At.UTC().Format(time.RFC3339Nano),
+			Name:           l.Name,
+			Level:          l.Level,
+			RequestedLevel: l.RequestedLevel,
+			Model:          l.Model,
+			Effort:         l.Effort,
+			Fallback:       l.Fallback,
+			ThreadID:       l.ThreadID,
+			SessionID:      l.SessionID,
 		})
 	}
+	return launches
+}
 
-	handoffs := make([]map[string]any, 0, len(view.Handoffs))
+func levelsPanelHandoffsJSON(view app.LevelsPanelView, visible func(sessionID *int64) bool) []levelsPanelHandoffJSON {
+	handoffs := make([]levelsPanelHandoffJSON, 0, len(view.Handoffs))
 	for _, h := range view.Handoffs {
 		if !visible(h.SessionID) {
 			continue
 		}
-		handoffs = append(handoffs, map[string]any{
-			"id":         h.HandoffID,
-			"at":         h.At.UTC().Format(time.RFC3339Nano),
-			"name":       h.Name,
-			"trigger":    h.Trigger,
-			"from":       map[string]any{"model": h.FromModel, "effort": h.FromEffort},
-			"to":         map[string]any{"model": h.ToModel, "effort": h.ToEffort},
-			"thread_id":  h.ThreadID,
-			"session_id": h.SessionID,
+		handoffs = append(handoffs, levelsPanelHandoffJSON{
+			ID:        h.HandoffID,
+			At:        h.At.UTC().Format(time.RFC3339Nano),
+			Name:      h.Name,
+			Trigger:   h.Trigger,
+			From:      levelsPanelModelEffortJSON{Model: h.FromModel, Effort: h.FromEffort},
+			To:        levelsPanelModelEffortJSON{Model: h.ToModel, Effort: h.ToEffort},
+			ThreadID:  h.ThreadID,
+			SessionID: h.SessionID,
 		})
 	}
+	return handoffs
+}
 
-	sessions := make([]map[string]any, 0, len(view.Sessions))
+func levelsPanelSessionsJSON(view app.LevelsPanelView, visible func(sessionID *int64) bool) []levelsPanelSessionJSON {
+	sessions := make([]levelsPanelSessionJSON, 0, len(view.Sessions))
 	for _, s := range view.Sessions {
 		if !visible(&s.ID) {
 			continue
 		}
-		sessions = append(sessions, map[string]any{
-			"id":              s.ID,
-			"code":            s.Code,
-			"name":            s.Name,
-			"model":           s.Model,
-			"effort":          s.Effort,
-			"level":           resolvedSessionLevelVal(s.Tool, &s.Model, s.Effort, view.Overrides),
-			"requested_level": nullableString(s.RequestedLevel),
+		sessions = append(sessions, levelsPanelSessionJSON{
+			ID:             s.ID,
+			Code:           s.Code,
+			Name:           s.Name,
+			Model:          s.Model,
+			Effort:         s.Effort,
+			Level:          resolvedSessionLevelVal(s.Tool, &s.Model, s.Effort, view.Choices, view.Overrides),
+			RequestedLevel: nullableString(s.RequestedLevel),
 		})
 	}
+	return sessions
+}
 
-	models := make([]map[string]any, 0, len(view.Models))
+func levelsPanelModelsJSON(view app.LevelsPanelView) []levelsPanelModelJSON {
+	models := make([]levelsPanelModelJSON, 0, len(view.Models))
 	for _, m := range view.Models {
-		models = append(models, map[string]any{
-			"provider":     m.Provider,
-			"tool":         m.Tool,
-			"model":        m.Model,
-			"effort":       m.Effort,
-			"rank":         m.Rank,
-			"default_rank": m.DefaultRank,
-			"up_to_rank":   m.UpToRank,
-			"current":      m.Current,
+		models = append(models, levelsPanelModelJSON{
+			Provider:    m.Provider,
+			Tool:        m.Tool,
+			Model:       m.Model,
+			Effort:      m.Effort,
+			Rank:        m.Rank,
+			DefaultRank: m.DefaultRank,
+			UpToRank:    m.UpToRank,
+			ServesRanks: m.ServesRanks,
+			Current:     m.Current,
 		})
 	}
+	return models
+}
 
-	var nextLaunch any
+func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) bool) levelsPanelJSON {
+	var nextLaunch *levelsPanelNextLaunchJSON
 	if n := view.NextLaunch; n != nil {
-		nextLaunch = map[string]any{"level": n.Level, "provider": n.Provider}
+		nextLaunch = &levelsPanelNextLaunchJSON{Level: n.Level, Provider: n.Provider}
 	}
 
-	return map[string]any{
-		"levels":       levels,
-		"models":       models,
-		"accounts":     accounts,
-		"next_launch":  nextLaunch,
-		"launches":     launches,
-		"handoffs":     handoffs,
-		"sessions":     sessions,
-		"evaluated_at": view.EvaluatedAt.UTC().Format(time.RFC3339Nano),
+	choices := make([]levelsPanelChoiceItemJSON, 0, len(view.Choices))
+	for _, c := range view.Choices {
+		choices = append(choices, levelsPanelChoiceItemJSON{
+			Tool:     c.Tool,
+			Provider: c.Provider,
+			Rank:     c.LevelRank,
+			ModelID:  c.ModelID,
+		})
+	}
+	return levelsPanelJSON{
+		Levels:      levelsPanelLevelsJSON(view),
+		Models:      levelsPanelModelsJSON(view),
+		Choices:     choices,
+		Accounts:    levelsPanelAccountsJSON(view),
+		NextLaunch:  nextLaunch,
+		Launches:    levelsPanelLaunchesJSON(view, visible),
+		Handoffs:    levelsPanelHandoffsJSON(view, visible),
+		Sessions:    levelsPanelSessionsJSON(view, visible),
+		EvaluatedAt: view.EvaluatedAt.UTC().Format(time.RFC3339Nano),
 	}
 }

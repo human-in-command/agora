@@ -3,7 +3,7 @@
  * Progressive-disclosure side inspector drawer for the Subscriptions screen: opens on
  * clicking any subscription card without deforming neighboring cards. Carries arbitration
  * ("Auto | Manual | Suspended"), weight, primary & secondary quota pools, 7-day history,
- * per-level model overrides, preferred tool, billing tier, ZDR/Supervised marks, local
+ * per-level model choices (#838), preferred tool, billing tier, ZDR/Supervised marks, local
  * attachments, connected machines, and a direct jump to Usage.
  *
  * Leaf module: never imports `subscriptions.js`. Native ES module, no build tool.
@@ -58,7 +58,6 @@ const TILE_WINDOW = {
 };
 const WEIGHTS = ['less', 'normal', 'more'];
 const BILLING_TIER_OPTIONS = [
-  { value: null, key: 'abonnements.tier_auto' },
   { value: 'free', key: 'abonnements.tier_free' },
   { value: 'paid', key: 'abonnements.tier_paid' },
 ];
@@ -226,12 +225,9 @@ function preferredToolSelector(c, all, msg, onReload) {
 
 function billingTierChoice(c, all, msg, onReload) {
   if (isLocalAccount(c)) return null;
-  const currentOverride = c.billing_tier_override === 'free' || c.billing_tier_override === 'paid'
-    ? c.billing_tier_override
-    : null;
-  const detected = c.detected_billing_tier === 'free' ? 'free' : 'paid';
+  const effective = (c.effective_billing_tier || c.billing_tier) === 'free' ? 'free' : 'paid';
   const buttons = BILLING_TIER_OPTIONS.map((opt) => {
-    const on = currentOverride === opt.value;
+    const on = effective === opt.value;
     const b = h('button', {
       type: 'button',
       class: on ? 'on' : null,
@@ -244,11 +240,9 @@ function billingTierChoice(c, all, msg, onReload) {
     }, onReload));
     return b;
   });
-  const detectedLabel = tp(detected === 'free' ? 'abonnements.tier_free' : 'abonnements.tier_paid');
   return h('div', { class: 'sp-tier' },
     h('span', { class: 'sp-h', text: tp('abonnements.billing_tier') }),
-    h('div', { class: 'sp-seg', role: 'group', 'aria-label': tp('abonnements.billing_tier_aria', { compte: subscriptionShortName(c, all) }) }, buttons),
-    currentOverride === null ? h('span', { class: 'sp-tier-note', text: tp('abonnements.tier_detected', { tier: detectedLabel }) }) : null);
+    h('div', { class: 'sp-seg', role: 'group', 'aria-label': tp('abonnements.billing_tier_aria', { compte: subscriptionShortName(c, all) }) }, buttons));
 }
 
 function accountMarks(c, msg, onReload) {
@@ -262,14 +256,15 @@ function accountMarks(c, msg, onReload) {
       title: m.tip || marks.zdrTip,
       text: m.label,
     });
-    b.addEventListener('click', () => action([b], msg, () =>
-      api('POST', `/api/v3/ui/tool-accounts/${c.id}/marks`, m.body), onReload));
+    b.addEventListener('click', () => {
+      if (m.on && m.noopWhenOn) return;
+      action([b], msg, () => api('POST', `/api/v3/ui/tool-accounts/${c.id}/marks`, m.body), onReload);
+    });
     return b;
   };
   return h('div', { class: 'cp-marks' },
     h('span', { class: 'cp-mark-group', role: 'group', 'aria-label': marks.zdrTip, title: marks.zdrTip },
-      h('span', { class: 'cp-mark-name', text: 'ZDR' }), marks.zdr.map(button),
-      marks.zdrState === 'unknown' ? h('span', { class: 'cp-mark-name', text: tp('abonnements.zdr_default_non') }) : null),
+      h('span', { class: 'cp-mark-name', text: 'ZDR' }), marks.zdr.map(button)),
     button(marks.supervised),
     marks.supervised.on ? h('span', { class: 'cp-mark-name', text: tp('abonnements.supervised_note') }) : null);
 }
@@ -278,10 +273,10 @@ function levelModels(c, view, msg, onReload) {
   if (!view) return h('div', { class: 'sp-levels faint', text: tp('abonnements.models_failed') });
   const tool = c.preferred_tool || '';
   const scopeKey = `${c.provider}|${tool}`;
-  const { rows, missing, options, more, others } = levelRows(view.models, c.provider, tool);
+  const { rows, missing, options, more, others } = levelRows(view.models, c.provider, tool, view.choices);
   if (!options.length && !more.length) return null;
-  const send = (control, overrides) => action([control], msg, async () => {
-    await api('PUT', '/api/v3/ui/model-selection/levels', { overrides });
+  const send = (control, choices) => action([control], msg, async () => {
+    await api('PUT', '/api/v3/ui/model-selection/levels', { choices });
     refreshPlans();
   }, onReload);
   const option = (o) => h('option', { value: o.key, text: o.name });

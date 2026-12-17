@@ -70,19 +70,18 @@ func TestLevelsPanelToJSONExposesCascadeAndBackoffMetadata(t *testing.T) {
 	}
 
 	raw := levelsPanelToJSON(view, func(*int64) bool { return true })
-	levels := raw["levels"].([]map[string]any)
-	cands := levels[0]["candidates"].([]map[string]any)
+	cands := raw.Levels[0].Candidates
 	if len(cands) != 2 {
 		t.Fatalf("expected 2 candidates, got %d", len(cands))
 	}
-	if cands[0]["billing_tier"] != "free" || cands[0]["eligible"] != false || cands[0]["retry_at"] == nil || cands[0]["retry_attempt"] != 2 || cands[0]["retry_reason"] != "HTTP 503" {
+	if cands[0].BillingTier != "free" || cands[0].Eligible != false || cands[0].RetryAt == nil || cands[0].RetryAttempt != 2 || cands[0].RetryReason != "HTTP 503" {
 		t.Fatalf("unexpected paused candidate: %+v", cands[0])
 	}
-	if cands[1]["billing_tier"] != "paid" || cands[1]["selected"] != true || cands[1]["eligible"] != true || cands[1]["overridden"] != true {
+	if cands[1].BillingTier != "paid" || cands[1].Selected != true || cands[1].Eligible != true || cands[1].Overridden != true {
 		t.Fatalf("unexpected selected candidate: %+v", cands[1])
 	}
-	accs := raw["accounts"].([]map[string]any)
-	if accs[0]["retry_at"] == nil || accs[0]["retry_attempt"] != 2 || accs[0]["retry_reason"] != "HTTP 503" {
+	accs := raw.Accounts
+	if accs[0].RetryAt == nil || accs[0].RetryAttempt != 2 || accs[0].RetryReason != "HTTP 503" {
 		t.Fatalf("unexpected account retry metadata: %+v", accs[0])
 	}
 }

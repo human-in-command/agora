@@ -82,7 +82,7 @@ COPY server/db/migrations /app/migrations
 COPY web /app/static
 COPY connector/grammaire.json /app/connector/grammaire.json
 COPY tools/odea-publier /app/tools/odea-publier
-COPY docker-entrypoint-go.sh /usr/local/bin/docker-entrypoint-go.sh
+COPY deploy/docker-entrypoint-go.sh /usr/local/bin/docker-entrypoint-go.sh
 COPY --from=connector-builder /out /opt/odea/poste-dist
 
 RUN chmod +x /usr/local/bin/docker-entrypoint-go.sh /app/tools/odea-publier && \

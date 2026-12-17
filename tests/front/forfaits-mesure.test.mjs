@@ -26,7 +26,6 @@ import { REQUEST_HIST_MIN, QUOTA_READ_CODES, normalizeQuotaReadCode, shortCause,
          weekCreditBurn, creditCurveSummary, scopeCreditCurves, stackedScopeCurves,
          orderProvidersByImportance } from
   '../../web/js/plan-metering.js';
-import { accountManualOnlyToggle, accountQuotaScopes } from '../../web/js/machines-pure.js';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
 
 let echecs = 0;
@@ -185,6 +184,24 @@ egal('frais : un poste sans erreur mesure, pas de cause', [e.degrade, e.cause], 
 const mixte = [compte429, { ...sain, quotas: [q('5h', 20, 2), q('week', 88, 2)] }];
 e = blockState(mixte, NOW);
 egal('un autre compte mesure frais : pas de cause', [e.degrade, e.cause], [false, null]);
+// #518: no_recent_rate_limit (Codex without a recent session) is neutral, not a failure:
+// no error label (cause/causeDetail null so no red anywhere), lastObserved set, the
+// last figure stays visible muted through degrade/stale — and a real failure stays red.
+const codexSansRecent = { quotas: [q('5h', 42, 45), q('week', 60, 45)],
+  quota_readable: { state: 'no', code: 'no_recent_rate_limit', reason: 'no recent Codex session rate limit reported' },
+  machines: [] };
+e = blockState([codexSansRecent], NOW);
+egal('codex sans session récente : neutre, étiquette lastObserved, pas de cause rouge',
+  [e.degrade, e.perimee, e.causeCode, e.cause, e.causeDetail, e.lastObserved, e.quotaUnreadable],
+  [false, false, 'no_recent_rate_limit', null, null, true, true]);
+const codexPerime = { ...codexSansRecent, quotas: [q('5h', 42, 200), q('week', 60, 200)] };
+e = blockState([codexPerime], NOW);
+egal('codex sans session récente, mesure périmée : figure conservée en mode dégradé muet',
+  [e.degrade, e.perimee, e.cause, e.causeDetail, e.lastObserved],
+  [true, true, null, null, true]);
+e = blockState([{ ...compte429, quota_readable: { state: 'no', code: 'rate_limited', reason: 'HTTP 429' } }], NOW);
+egal('une vraie panne de lecture reste rouge', [e.degrade, e.causeCode, e.cause, e.causeDetail != null, e.lastObserved],
+  [true, 'rate_limited', '429', true, false]);
 
 // -- fenetreCourte: the shortest measured window ------------------------------
 egal('5h avant semaine (Claude, GLM)', shortWindow([{ quotas: [q('week', 87, 5), q('5h', 10, 5)] }]), '5h');
@@ -351,9 +368,6 @@ egal('windowSerie filtrée sur scope claude-gpt',
 egal('scopeLabel court et long',
   [scopeLabel(''), scopeLabel('fable'), scopeLabel('claude-gpt'), scopeLabel('claude-gpt', { short: true })],
   ['Tout l’abonnement', 'Fable', 'Claude et GPT', 'Cl·GPT']);
-egal('accountQuotaScopes groupe par portée pour Machines',
-  accountQuotaScopes(google[0].quotas).map((g) => [g.scope, g.label, g.quotas.length]),
-  [['gemini', 'Gemini', 2], ['claude-gpt', 'Claude et GPT', 2]]);
 
 // -- importance ordering, backup classification, binding window & fold storage ---
 egal('weeklyTokenTotal somme les tranches positives et ignore vide/null',
@@ -468,21 +482,9 @@ egal('orderProvidersByImportance places manual-only accounts at the far right af
   ['anthropic', 'zai', 'openrouter', 'cursor', 'custom']);
 
 setAppLanguage('fr');
-egal('accountManualOnlyToggle returns FR labels and next state',
-  [
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: false }).label,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: false }).next,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).label,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).next,
-  ],
-  ['Choisi d’office', true, 'Seulement si on le nomme', false]);
+
 setAppLanguage('en');
-egal('accountManualOnlyToggle returns EN labels',
-  [
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: false }).label,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).label,
-  ],
-  ['Picked by default', 'Only when named']);
+
 setAppLanguage('fr');
 
 // -- 7-day credit curve: percentage points burned per 4 h bucket ---------------------

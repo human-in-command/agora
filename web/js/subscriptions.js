@@ -39,6 +39,7 @@ import {
   accountPrimaryQuota,
   groupSubscriptionSections,
   mergeQuotaTelemetry,
+  noMeterRestLine,
   readBoolPref,
   usageSparklineModel,
   writeBoolPref,
@@ -99,6 +100,12 @@ function restingGaugeBlock(c, primaryInfo, live) {
   const local = isLocalAccount(c);
   const unmeasured = quotaUnmeasured(c);
   if (local) return localStatusBlock(c);
+  // A provider whose rows all come from refusals has no meter (#910): never a guessed
+  // percentage nor a window — the backoff while it runs, else "Available".
+  const noMeter = noMeterRestLine(c);
+  if (noMeter) {
+    return h('div', { class: 'cp-unmeasured sp-card-unm', text: noMeter.text });
+  }
   if (primaryInfo.primary) {
     const q = primaryInfo.primary;
     const d = quotaDisplay(q, { style: 'full' });
@@ -177,7 +184,7 @@ function restingCard(c, all, view, { isLocalRow = false, onSelect } = {}) {
 
 function levelSummaryTable(accounts, view, onPickAccount) {
   if (!view || !Array.isArray(view.models)) return null;
-  const matrix = levelMatrix(accounts, view.models);
+  const matrix = levelMatrix(accounts, view.models, view.choices);
   if (!matrix.columns.length) return null;
   const activeCount = matrix.columns.filter((c) => !c.suspended && !c.manualOnly).length;
   const colStatus = (col) => (col.suspended

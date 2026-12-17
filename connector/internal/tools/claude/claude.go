@@ -166,6 +166,7 @@ func New(m contract.Machine, conf *pyjson.Object, journal func(string)) *Claude 
 		conf = pyjson.New()
 	}
 	stateDir := state.StateDir()
+	removeLaunchLeftovers(stateDir)
 	c := &Claude{machine: m, conf: conf, root: ConfigFolder(conf),
 		stateDir: stateDir,
 		readings: map[string]*reading{}, start: startDetached, offService: machine.OutsideService, Journal: journal}

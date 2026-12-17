@@ -29,19 +29,14 @@ func TestResolveArbitrableModelsGivesTheRequestyWhitelistedModels(t *testing.T) 
 			requesty = append(requesty, m)
 		}
 	}
-	if len(requesty) != 4 {
-		t.Fatalf("requesty models = %+v, want the four whitelist models alone", requesty)
+	if len(requesty) != 1 {
+		t.Fatalf("requesty models = %+v, want Gemma alone, the one ranked model", requesty)
 	}
 	byID := map[string]domain.AvailableModel{}
 	for _, m := range requesty {
 		byID[m.ID] = m
 	}
-	for _, id := range []string{
-		"requesty/google/gemma-4-31b-it",
-		"requesty/nvidia/nemotron-3-ultra-550b-a55b",
-		"requesty/nvidia/nemotron-3.5-lightning-30b-a3b",
-		"requesty/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-	} {
+	for _, id := range []string{"requesty/google/gemma-4-31b-it"} {
 		m, ok := byID[id]
 		if !ok {
 			t.Errorf("no offered requesty model %q in %+v", id, requesty)
@@ -77,7 +72,7 @@ func TestResolveArbitrableModelsLeavesRequestyOutOfClientZDRProject(t *testing.T
 	accounts := []domain.ToolAccount{{ID: 7, Provider: "requesty", BillingTier: domain.BillingTierFree, ZDR: domain.ZDRMarkYes}}
 	client := domain.ProjectMarks{ClientZDR: true}
 	usable := domain.InstallationsForProject(insts, accounts, client)
-	models := domain.ModelsOffered(resolveArbitrableModelsForAccounts(usable, accounts, nil), usable, accounts, client, true)
+	models := domain.ModelsOffered(resolveArbitrableModelsForAccounts(usable, accounts, nil, nil), usable, accounts, client, true)
 	for _, m := range models {
 		if m.Account == "requesty" {
 			t.Fatalf("a client ZDR project is offered a Requesty model: %+v", m)

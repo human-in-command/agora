@@ -105,13 +105,27 @@ test('accountLiveUsage and ribbonGroupSummary aggregate telemetry with graceful 
   assert.equal(live.retry.active, true);
   assert.match(compactTokens(308000000), /308\s*M/);
 
+  // A measured ribbon entry carries its accounts (`cs`); the availability rule reads them.
+  const measuredItem = (id, pct, state) => ({
+    longPct: pct,
+    longState: state,
+    cs: [{
+      id,
+      provider: 'anthropic',
+      machines: [{ machine: 'm', tools: [], state: 'confirmed' }],
+      quotas: [{ scope: '', window: 'week', utilization: pct,
+        measured_at: '2026-12-14T09:55:00Z', resets_at: '2026-12-21T09:00:00Z' }],
+    }],
+  });
   const summary = ribbonGroupSummary([
-    { longPct: 0, longState: 'open' },
-    { longPct: 59, longState: 'open' },
-    { longPct: 100, longState: 'blocked' },
+    measuredItem(1, 0, 'open'),
+    measuredItem(2, 59, 'open'),
+    measuredItem(3, 100, 'blocked'),
     { unmeasured: true, usage24h: { tokens: 308000000, requests: 32 } },
-  ]);
-  assert.equal(summary.count, 4);
+  ], now);
+  assert.equal(summary.total, 4);
+  assert.equal(summary.availableCount, 3);
+  assert.deepEqual(summary.excluded, []);
   assert.equal(summary.measuredCount, 3);
   assert.equal(summary.avgPct, 53);
   assert.equal(summary.saturatedCount, 1);
@@ -146,10 +160,13 @@ test('accountLiveUsage and ribbonGroupSummary aggregate telemetry with graceful 
     assert.equal(blocked.tier, 'blocked');
   }
 
+  // The group sentence (#910): one rule, the three groups, FR and EN alike.
   setAppLanguage('fr');
-  assert.equal(`${tn('forfaits.group_full', 3)} · ${tn('forfaits.group_active_plus', 1)}`, '3 pleins · +1 actif');
+  assert.equal(tn('forfaits.group_avail', 2, { total: 5 }), '2 sur 5 disponibles');
+  assert.equal(tn('forfaits.group_avail', 1, { total: 5 }), '1 sur 5 disponible');
   setAppLanguage('en');
-  assert.equal(`${tn('forfaits.group_full', 3)} · ${tn('forfaits.group_active_plus', 1)}`, '3 full · +1 active');
+  assert.equal(tn('forfaits.group_avail', 2, { total: 5 }), '2 of 5 available');
+  assert.equal(tn('forfaits.group_avail', 1, { total: 5 }), '1 of 5 available');
   setAppLanguage('fr');
 });
 
@@ -209,6 +226,39 @@ test('isUnmeasuredConnected and bareUnmeasuredEntry exclude synthetic unconnecte
     id: 3, provider: 'mistral', billing_tier: 'free', filling_known: false, machines: [], quotas: [],
   });
   assert.equal(badgesEn.some((b) => b.kind === 'stale' && b.text === 'Not connected'), true);
+  setAppLanguage('fr');
+});
+
+test('no recent Codex session renders a neutral last-observed badge, real failures stay red (#518)', () => {
+  const codex = (quotas) => ({
+    id: 9, provider: 'openai', billing_tier: 'paid', machines: [], quotas,
+    quota_readable: { state: 'no', code: 'no_recent_rate_limit', reason: 'no recent Codex session rate limit reported' },
+  });
+  // A past measure exists: "observed during the last session", muted `stale` kind, exact cause as title.
+  setAppLanguage('fr');
+  let badges = accountHealthBadges(codex([{ window: 'week', utilization: 60, measured_at: '2026-12-14T09:00:00Z' }]));
+  let b = badges.find((x) => x.kind === 'stale' && x.text === 'observé lors de la dernière session');
+  assert.ok(b, 'FR neutral badge present');
+  assert.equal(b.title, 'aucune session Codex récente n’a remonté de quota');
+  assert.equal(badges.some((x) => x.kind === 'warn' || x.kind === 'err'), false);
+  setAppLanguage('en');
+  badges = accountHealthBadges(codex([{ window: 'week', utilization: 60, measured_at: '2026-12-14T09:00:00Z' }]));
+  b = badges.find((x) => x.kind === 'stale' && x.text === 'observed during the last session');
+  assert.ok(b, 'EN neutral badge present');
+  assert.equal(b.title, 'no recent Codex session reported a rate limit');
+  // No measure at all: the existing "no recent session" text, also neutral.
+  setAppLanguage('fr');
+  badges = accountHealthBadges(codex([]));
+  b = badges.find((x) => x.kind === 'stale' && x.text === 'aucune session récente');
+  assert.ok(b, 'FR no-measure neutral badge keeps the existing text');
+  // A genuine read failure keeps the red warning badge.
+  setAppLanguage('fr');
+  badges = accountHealthBadges({
+    id: 10, provider: 'openai', billing_tier: 'paid', machines: [], quotas: [],
+    quota_readable: { state: 'no', code: 'read_failed', reason: 'boom' },
+  });
+  assert.equal(badges.some((x) => x.kind === 'warn' && x.text === DICT.fr['abonnements.badge_read_err']), true);
+  assert.equal(badges.some((x) => x.kind === 'stale' && x.text === 'observé lors de la dernière session'), false);
   setAppLanguage('fr');
 });
 
@@ -306,8 +356,8 @@ test('all Lot 2 JS/CSS modules meet caps, sw.js/index.html registration, acyclic
   }
 
   for (const key of ['forfaits.group_fold', 'forfaits.group_unfold', 'forfaits.retry_in',
-    'forfaits.group_full_one', 'forfaits.group_full_many',
-    'forfaits.group_active_plus_one', 'forfaits.group_active_plus_many',
+    'forfaits.group_avail_one', 'forfaits.group_avail_many',
+    'forfaits.refusing_retry', 'abonnements.no_meter_available',
     'forfaits.unconnected_tag', 'forfaits.unconnected_tip',
     'abonnements.sec_local', 'abonnements.sec_inactive', 'abonnements.drawer_aria']) {
     assert.ok(DICT.fr[key], `missing FR key ${key}`);

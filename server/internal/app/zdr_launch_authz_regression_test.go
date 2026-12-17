@@ -25,9 +25,12 @@ type lot1aOrchRepo struct {
 	lineages      map[int64][]int64
 	termStates    map[int64]domain.SessionTerminationState
 	spawnActions  map[int64]domain.Action
-	handoffs      map[int64]domain.Handoff
-	autoCfg       domain.UserAutoSuccessorConfig
-	autoGuard     domain.AutoHandoffGuard
+	// aliveChainLaunch, when set, is the alive chain launch FindAliveChainLaunch
+	// returns (#1007 C tests).
+	aliveChainLaunch *domain.Action
+	handoffs         map[int64]domain.Handoff
+	autoCfg          domain.UserAutoSuccessorConfig
+	autoGuard        domain.AutoHandoffGuard
 
 	createdActions  []domain.Action
 	removedSessions []int64
@@ -387,7 +390,7 @@ func TestZDRLaunchHandoffDepositMetricsAndFailover(t *testing.T) {
 	}
 
 	// 1b. arbitrateForRank: when ClientZDR is true, picks ZDR-marked claude-code, never unmarked codex.
-	choice, err := svc.arbitrateForRank(ctx, 1, domain.StandardRank, baseRepo.installations, domain.ProjectMarks{ClientZDR: true}, "spawn")
+	choice, err := svc.arbitrateForRank(ctx, 1, domain.StandardRank, baseRepo.installations, domain.ProjectMarks{ClientZDR: true}, "spawn", nil)
 	if err != nil || choice == nil || choice.Model.Account != "anthropic" {
 		t.Fatalf("arbitrateForRank(ClientZDR=true) = (%+v, %v), want anthropic ZDR model", choice, err)
 	}

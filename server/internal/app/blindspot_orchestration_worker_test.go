@@ -153,6 +153,10 @@ type stubWorkerRepo struct {
 	nextMsgID    int64
 }
 
+func (r *stubWorkerRepo) CountLaterThreadLaunches(context.Context, int64, int64, string, time.Time, int64) (int, error) {
+	return 0, nil
+}
+
 func (r *stubWorkerRepo) WithAdvisoryLock(ctx context.Context, _ int64, fn func(ctx context.Context) error) (bool, error) {
 	return true, fn(ctx)
 }
@@ -200,7 +204,11 @@ func (r *stubWorkerRepo) ListUserLevelOverrides(context.Context, int64) ([]domai
 	return nil, nil
 }
 
-func (r *stubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64) ([]ports.WorkerCreditSession, error) {
+func (r *stubWorkerRepo) ListUserLevelModelChoices(context.Context, int64) ([]domain.LevelModelChoice, error) {
+	return nil, nil
+}
+
+func (r *stubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64, _ time.Time) ([]ports.WorkerCreditSession, error) {
 	return r.creditSess[ownerID], nil
 }
 

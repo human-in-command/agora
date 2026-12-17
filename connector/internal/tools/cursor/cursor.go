@@ -51,6 +51,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/shim"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // The two tools (agent_type) and their account provider.
@@ -77,7 +78,7 @@ func isLetter(c byte) bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 
 
 // NormalizeRoot: a `workspace_roots` directory as a system path. The IDE
 // gives it as a URI (`/c:/Sources/x`), the CLI as a Windows path
-// (`C:\Users\clara`), the case of the drive letter following the caller (spec
+// (`C:\Users\emma`), the case of the drive letter following the caller (spec
 // §2-3): on Windows, `C:\Sources\x` in all cases.
 func NormalizeRoot(r, goos string) string {
 	r = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(r), "file://"))
@@ -242,7 +243,7 @@ func (v *versionCache) read(binary string, read func() string) string {
 func versionOf(binary string, args ...string) string {
 	cmd, end := machine.CommandWithTimeout(20*time.Second, binary, append(args, "--version")...)
 	defer end()
-	hideWindow(cmd)
+	turnspine.HideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""

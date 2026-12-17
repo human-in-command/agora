@@ -1,8 +1,8 @@
 {
   "provider": "zai",
   "models": [
-    {"model": "glm-5.3-flash", "effort": "medium", "level": "basic"},
-    {"model": "glm-{version}-flash", "effort": "medium", "level": "basic"},
-    {"model": "glm-5.3", "effort": "medium", "level": "standard"}
+    {"model": "glm-5.3-flash", "effort": "low", "level": "basic"},
+    {"model": "glm-{version}-flash", "effort": "low", "level": "basic"},
+    {"model": "glm-5.3", "effort": "low", "level": "standard"}
   ]
 }

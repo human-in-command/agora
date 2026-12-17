@@ -23,7 +23,7 @@ func TestThreadsAndThreadShowGoalAndAge(t *testing.T) {
 		}`),
 		object(t, `{
 			"id": 259, "subject": "Assistant", "state": "ouvert", "palier": "frais",
-			"created_by": {"handle": "clara@agora"}, "created_at": "2026-10-12T13:59:00Z",
+			"created_by": {"handle": "emma@agora"}, "created_at": "2026-10-12T13:59:00Z",
 			"goal": "But initial", "goal_stale": true, "goal_date": "12/10",
 			"participants": [], "me": {"participant": true}
 		}`),
@@ -95,7 +95,7 @@ func TestGoalAndOpenDisplayHintWhenReturned(t *testing.T) {
 		if err != nil || out.Code != grammar.OK {
 			t.Fatalf("open: err=%v code=%d out=%s", err, out.Code, out.Text)
 		}
-		if !strings.Contains(out.Text, "ok thread #77") {
+		if !strings.Contains(out.Text, `ok thread "Release tracking" (#77)`) {
 			t.Errorf("missing ok line:\n%s", out.Text)
 		}
 		if !strings.Contains(out.Text, "  hint: "+sampleHint) {
@@ -110,7 +110,7 @@ func TestLaunchConfirm(t *testing.T) {
 		t.Fatal(err)
 	}
 	req, err := gr.Parse([]string{
-		"lancer", "--nouveau-fil", "Mission", "--poste", "sentinel",
+		"lancer", "--nouveau-fil", "Mission", "--poste", "host",
 		"--niveau", "standard", "--depot", "agora", "--role", "Ouvrier", "--confirmer",
 	})
 	if err != nil || req.Args["confirm"] != true {

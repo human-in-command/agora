@@ -237,7 +237,7 @@ export function compose(t, { getTrackingThread, goAtBottom }) {
     return { agent_type: HUMAN_TYPE, handle: hdl, name: hdl.split('@')[0] };
   }
 
-  async function post(content, btn, keepDraft, aAnswers) {
+  async function post(content, btn, keepDraft, aAnswers, keepPosition = false) {
     const trackedThread = getTrackingThread();
     const f = trackedThread && trackedThread.id === t.id ? trackedThread : null;
     if (!f || !f.box || !f.box.isConnected) {
@@ -271,7 +271,13 @@ export function compose(t, { getTrackingThread, goAtBottom }) {
     let localEl = messageEl(mLocal, msgsById);
     f.box.appendChild(localEl);
     renderMermaid();
-    goAtBottom(f.flux, true);
+    // A passage reply while reading higher up keeps the reading position
+    // (#711): no jump to the bottom, and the height stays frozen for the
+    // poll delivering the confirmed message (same window as an inline
+    // thread answer, thread-live.js) — the fresh pill at the bottom leads
+    // back down to the new replies.
+    if (keepPosition && !f.flux.__colle) f.flux.__reponseQuestion = Date.now();
+    else goAtBottom(f.flux, true);
 
     const runSend = async () => {
       const res = await ptPost(t.id, content, null, null, forTarget, aAnswers);
@@ -380,7 +386,7 @@ export function compose(t, { getTrackingThread, goAtBottom }) {
     if (c) {
       const r = imageAnswers.get(t.id);
       const content = r && r.citation != null ? withQuote(r.citation, c) : c;
-      post(content, send, false, r && r.message_id).then((ok) => {
+      post(content, send, false, r && r.message_id, !!(r && r.citation != null)).then((ok) => {
         if (ok && r) { imageAnswers.delete(t.id); updateAnswer(); }
       });
     }

@@ -187,6 +187,7 @@ func TestGatewayEnhancementsIntegration(t *testing.T) {
 	}
 
 	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/participants", threadID), map[string]any{
+		"reason":      "why this test brings the participant in",
 		"participant": "builder@devbox#b1001",
 		"history":     true,
 	}, opHeaders)

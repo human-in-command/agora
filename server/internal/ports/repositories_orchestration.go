@@ -56,6 +56,11 @@ type OrchestrationRepository interface {
 	ThreadForWakeFailure(ctx context.Context, sessionID int64) (int64, error)
 	FindUnattachedSpawnActionBySessionKey(ctx context.Context, machineID int64, sessionKey string) (domain.Action, error)
 	FindSpawnActionForSession(ctx context.Context, sessionID, machineID int64, sessionKey string) (domain.Action, error)
+	// FindAliveChainLaunch returns the newest Odea-chosen launch of the same
+	// requester, thread and role whose chain is still alive (#1007 C): a launch
+	// requested or in progress, or a finished one whose session is open and has
+	// not finished its first turn.
+	FindAliveChainLaunch(ctx context.Context, requesterKind string, requesterAgentID, requesterSessionID *int64, threadID int64, role string, now time.Time) (domain.Action, bool, error)
 	AttachSessionToSpawnAction(ctx context.Context, actionID, sessionID int64) (bool, error)
 	LinkAvailabilityLiaison(ctx context.Context, availabilityID, sessionID int64) error
 	AutoJoinSpawnedSession(ctx context.Context, threadID, agentID, sessionID int64, addedBy *int64, briefMessageID int64, systemContent string, eventData []byte, now time.Time) (bool, int64, error)
@@ -114,6 +119,11 @@ type OrchestrationRepository interface {
 	GetDeliverySessionState(ctx context.Context, sessionID int64) (domain.DeliverySessionState, error)
 	GetDeliverySessionStates(ctx context.Context, sessionIDs []int64) (map[int64]domain.DeliverySessionState, error)
 	UpdateDeliveryHeartbeat(ctx context.Context, sessionID int64, blocked *string, now time.Time) error
+	// SetTurnFailureBlockage records a failed turn on the session: author
+	// 'turn'. ClearTurnBlockage clears only a 'turn' state (no-op otherwise):
+	// only a turn that really succeeds lifts a turn failure.
+	SetTurnFailureBlockage(ctx context.Context, sessionID int64, cause string, now time.Time) error
+	ClearTurnBlockage(ctx context.Context, sessionID int64) error
 	FetchUndeliveredItems(ctx context.Context, st domain.DeliverySessionState, afterMsgID, afterBCID int64, limit int) ([]domain.DeliveryItem, error)
 	AdvanceDeliveryCursor(ctx context.Context, sessionID int64, msgCursor, bcCursor int64, mode string, now time.Time) (int64, int64, error)
 	CreateTurnWait(ctx context.Context, sessionID, threadID, lineID int64, messageIDs []int64, since, now time.Time) (domain.TurnWait, error)
@@ -146,13 +156,25 @@ type LaunchApprovalRepository interface {
 }
 
 // OrchestrationLevelRepository provides persistence for per-user cognitive tier
-// overrides (user_level_overrides) and automatic arbitration audit entries
+// overrides (user_level_overrides), per-level model choices
+// (user_level_model_choices, #838) and automatic arbitration audit entries
 // (arbitration_audit_log).
 type OrchestrationLevelRepository interface {
 	ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error)
 	ListUserLevelOverridesByOwners(ctx context.Context, ownerUserIDs []int64) (map[int64][]domain.UserLevelOverride, error)
 	UpsertUserLevelOverrides(ctx context.Context, ownerUserID int64, overrides []domain.UserLevelOverride, resetKeys [][3]string, now time.Time) error
+	ListUserLevelModelChoices(ctx context.Context, ownerUserID int64) ([]domain.LevelModelChoice, error)
+	ListUserLevelModelChoicesByOwners(ctx context.Context, ownerUserIDs []int64) (map[int64][]domain.LevelModelChoice, error)
+	UpsertUserLevelModelChoices(ctx context.Context, ownerUserID int64, choices []domain.LevelModelChoice, resetKeys []LevelChoiceKey, now time.Time) error
 	RecordArbitrationDecision(ctx context.Context, entry domain.ArbitrationAuditEntry) error
+}
+
+// LevelChoiceKey identifies one per-level model choice row (#838) for reset
+// ("restore Odea's default"): tool, provider ("" wildcard) and level rank.
+type LevelChoiceKey struct {
+	Tool     string
+	Provider string
+	Rank     int
 }
 
 // InstallationAccountsRepository manages N:M bindings between machine tool

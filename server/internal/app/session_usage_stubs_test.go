@@ -227,3 +227,24 @@ func (r *sessionActivityStubRepo) ListOwnerQuotaHistoryInRange(context.Context, 
 func (r *sessionActivityStubRepo) ListOwnerAccountUsageSummary(context.Context, int64, time.Time) (ports.OwnerAccountUsageSummary, error) {
 	return ports.OwnerAccountUsageSummary{}, nil
 }
+func (m *welcomeMockSessionRepo) ListUsageCacheMinutes(context.Context, []int64, time.Time, time.Time) (map[int64][]domain.UsageCacheMinute, error) {
+	return nil, nil
+}
+func (r *lot1aSessionRepo) ListUsageCacheMinutes(context.Context, []int64, time.Time, time.Time) (map[int64][]domain.UsageCacheMinute, error) {
+	return nil, nil
+}
+func (r *sessionRefStubRepo) ListUsageCacheMinutes(context.Context, []int64, time.Time, time.Time) (map[int64][]domain.UsageCacheMinute, error) {
+	return nil, nil
+}
+func (r *stubSessionRepo) ListUsageCacheMinutes(context.Context, []int64, time.Time, time.Time) (map[int64][]domain.UsageCacheMinute, error) {
+	return nil, nil
+}
+func (r *turnFailureSessions) ListUsageCacheMinutes(context.Context, []int64, time.Time, time.Time) (map[int64][]domain.UsageCacheMinute, error) {
+	return nil, nil
+}
+func (r *sessionCapsStubRepo) ListUsageCacheMinutes(context.Context, []int64, time.Time, time.Time) (map[int64][]domain.UsageCacheMinute, error) {
+	return nil, nil
+}
+func (r *sessionActivityStubRepo) ListUsageCacheMinutes(context.Context, []int64, time.Time, time.Time) (map[int64][]domain.UsageCacheMinute, error) {
+	return nil, nil
+}

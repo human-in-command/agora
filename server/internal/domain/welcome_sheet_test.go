@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -155,7 +156,7 @@ func TestWelcomeSheetAllBlocksCommandMode(t *testing.T) {
 
 	expectedSnippets := []string{
 		`Odea — you are claude@workstation (Claude Code, repository demo-repo), session "abc23" · Backend Dev (#42).`,
-		`Origin: spawned by lead@workstation from thread 77 "Release checklist", where you already are, model claude-sonnet-4-5 (requested). Your brief follows this sheet.`,
+		`Origin: spawned by lead@workstation from thread "Release checklist" (#77), where you already are, model claude-sonnet-4-5 (requested). Your brief follows this sheet.`,
 		`Who commands, in order: (1) the human, when they write`,
 		`Out of rank: your tool's limits (permissions, sandbox) are not negotiated`,
 		`Where Claude Code instructions differ from Odea:`,
@@ -168,10 +169,10 @@ func TestWelcomeSheetAllBlocksCommandMode(t *testing.T) {
 		`What not to believe here: these files describe the old Odea.`,
 		`~/projects/demo-repo/OLD_GUIDE.md l. 12-48: old Odea (legacy endpoint, old CLI); the sheet is authoritative.`,
 		`Ask Owner, only in a thread they are in (else via your parent session) — your card lands alone in "For you"`,
-		`Thread #88 "API review" has been waiting for you since`,
-		`Fresh threads (1): #77 "Release checklist" — mandate: you (floating) [stale goal, of 01/12: Ship v2.0 cleanly]`,
-		`Other open threads (1): #50 "Older design topic" · +2 more: odea threads`,
-		`To read: 2 messages in #77 "Release checklist" (odea read 77 --new); what precedes your arrival does not reach you on its own.`,
+		`Thread "API review" (#88) has been waiting for you since`,
+		`Fresh threads (1): "Release checklist" (#77) — mandate: you (floating) [stale goal, of 01/12: Ship v2.0 cleanly]`,
+		`Other open threads (1): "Older design topic" (#50) · +2 more: odea threads`,
+		`To read: 2 messages in "Release checklist" (#77) (odea read 77 --new); what precedes your arrival does not reach you on its own.`,
 		`Waiting on you (4): request #501 from lead@workstation in #77, 20 min ago — in progress (≈15 min) · +3 more: odea requests`,
 		`Ariane thread (2): lead@workstation reacted 👍 in #77 · +1 more: odea breadcrumbs`,
 		`Odea rules:`,
@@ -184,7 +185,17 @@ func TestWelcomeSheetAllBlocksCommandMode(t *testing.T) {
 			t.Errorf("welcome sheet missing expected snippet:\n  want: %s\n  got:\n%s", want, out)
 		}
 	}
+	// No section puts a code in front of a subject: a reader meets a name, and
+	// the code sits where a command takes it (GH #710).
+	for _, line := range strings.Split(out, "\n") {
+		if hit := codeBeforeSubject.FindString(line); hit != "" {
+			t.Errorf("code before the subject: %q in %q", hit, line)
+		}
+	}
 }
+
+// codeBeforeSubject catches the old shape "\#77 \"Release checklist\"".
+var codeBeforeSubject = regexp.MustCompile(`#\d+ "`)
 
 func TestWelcomeSheetProvisionalNameAndPowerShell(t *testing.T) {
 	now := time.Date(2026, 12, 7, 14, 30, 0, 0, time.UTC)
@@ -304,8 +315,8 @@ func TestWelcomeSheetRendersFullListsWithoutBudgetTruncation(t *testing.T) {
 	for _, want := range []string{
 		"Who commands, in order:",
 		"Critical gap → Always kept",
-		"Thread #201",
-		"Thread #225",
+		"(#201)",
+		"(#225)",
 		"#101",
 		"#125",
 	} {

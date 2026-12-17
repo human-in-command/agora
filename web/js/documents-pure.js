@@ -1,15 +1,14 @@
+// @ts-check
 /*
  * Odea v2 — documents-pure.js: the documents of a thread, pure rules side. Markdown
  * documents and review decks are mixed in a single list, most recent first; exchanged files
  * are no longer card lines but the bottom line ("N files exchanged in the thread"), which
  * opens the grid of the layer. Neither DOM nor network: testable by node alone
  * (tests/front/documents.test.mjs, tests/front/docs-fil-598.test.mjs).
- *
  * The rail has only ONE "Documents" card: all the documents of the thread (to decide or to
  * read), the 5 most recent and "+ N others" unfolding the list in the card; no more Images
  * or Other files cards, no more full-screen view with filters: everything opens in the
  * thread layer (documents-screen.js), a single layer.
- *
  * The label of news since the last visit (`ajoutes`, `modifies`, `remarques`, `reponses`). A
  * single function, shared by the document screen, the thread card and "For You".
  */
@@ -128,9 +127,6 @@ function lineSignOf(line) {
   return documentSign(lineNature(line), empty ? undefined : line && line.to_review, line, readKind(line));
 }
 
-/** The action that files a finished document into the archived ones. */
-export const DONE_LABEL = 'J’ai fini';
-export const HELP_DONE = 'Le ranger dans les archivés : il ne s’affiche plus dans le fil';
 export function finishedLabel() { return tp('docs.done_btn'); }
 export function doneHelp() { return tp('docs.done_tip'); }
 
@@ -542,7 +538,7 @@ export function eraseBody(kind, cause) {
 
 /**
  * The name of who hid: the author by their name if they hid their own, otherwise the
- * readable part of the handle (`clara@agora` → `clara`).
+ * readable part of the handle (`emma@agora` → `emma`).
  */
 export function hiderName(par, authorHandle, authorName) {
   if (!par) return tp('docs.someone');
@@ -788,6 +784,7 @@ export function fileAwayHelp(l) {
 /** The fingerprint of the card: the state of each line in addition to `signature`. */
 export function cardSignature(lines) {
   return (lines || []).map((l) => {
+    /** @type {{state?: string, comment?: string|null, filed_at?: string|null}} */
     const e = lineState(l) || {};
     return `${l.cle}:${l.titre}:${l.nature || ''}:${l.audience || ''}:${l.to_review ?? ''}:${e.state || ''}:${e.comment || ''}:`
       + `${e.filed_at || ''}:${l.seen_at ? 1 : 0}:${l.regard || ''}:${l.archived_at || ''}:${l.pinned_at || ''}`;
@@ -808,28 +805,6 @@ export function pageCategory(doc) {
   if (!doc) return 'pour_toi';
   if (doc.nature === 'decide') return 'trancher';
   return isNote(doc) ? 'note' : 'pour_toi';
-}
-
-/**
- * The tag next to the page title: "for you · opened", "agent note", "to decide · 1", "filed
- * · read", "archived". `e`: the state of the list (`lineState`), null if unknown.
- */
-export function pageTag(doc, e) {
-  if (doc && doc.archived_at) return { libelle: tp('core.palier_archive'), classe: 'range', aide: tp('docs.page_archived_tip') };
-  if (e && e.state === 'filed') {
-    const m = { read: 'docs.state_lu', unopened: 'docs.without_opening', automatic: 'docs.auto_word' };
-    const word = m[e.comment] ? tp(m[e.comment]) : '';
-    return { libelle: e.comment === 'decided' ? tp('docs.sign_tranche') : tp('docs.state_range') + (word ? ` · ${word}` : ''), classe: 'range',
-      aide: tp('docs.page_filed_tip') };
-  }
-  const cat = pageCategory(doc);
-  if (cat === 'trancher') {
-    const s = documentSign('decide', doc && doc.to_review, null, 'assemblage');
-    return { libelle: s.libelle, classe: s.classe, aide: s.aide };
-  }
-  if (cat === 'note') return { libelle: tp('docs.page_agent_note'), classe: 'note', aide: tp('docs.page_agent_note_tip') };
-  const word = e && STATE_WORDS[e.state] ? tp(STATE_WORDS[e.state]) : '';
-  return { libelle: tp('docs.for_you_low') + (word ? ` · ${word}` : ''), classe: 'pourtoi', aide: tp('docs.page_for_you_tip') };
 }
 
 /**

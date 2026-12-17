@@ -138,12 +138,16 @@ func (rt *Router) loadThreadActivityPermissionWaits(ctx context.Context, ownerUs
 // mergeThreadPermissionWaits keeps one entry per session of the thread, most
 // precise first: an open permission request, otherwise the wait card (seen or
 // not), otherwise the wait read from raw activity. Oldest wait first.
-func mergeThreadPermissionWaits(requests, waitCards []map[string]any, activity []map[string]any, inThread map[int64]struct{}) []map[string]any {
-	out := make([]map[string]any, 0, len(requests)+len(waitCards)+len(activity))
+func mergeThreadPermissionWaits(requests, waitCards, activity []any, inThread map[int64]struct{}) []any {
+	out := make([]any, 0, len(requests))
 	taken := map[int64]struct{}{}
-	add := func(list []map[string]any, filter bool) {
+	add := func(list []any, filter bool) {
 		for _, c := range list {
-			sid, _ := c["session_id"].(int64)
+			m, ok := c.(map[string]any)
+			if !ok {
+				continue
+			}
+			sid, _ := m["session_id"].(int64)
 			if filter {
 				if _, ok := inThread[sid]; !ok {
 					continue
@@ -164,14 +168,16 @@ func mergeThreadPermissionWaits(requests, waitCards []map[string]any, activity [
 	})
 	return out
 }
-
-func cardSince(c map[string]any) string {
-	if v, ok := c["since"].(string); ok {
+func cardSince(c any) string {
+	m, ok := c.(map[string]any)
+	if !ok {
+		return ""
+	}
+	if v, ok := m["since"].(string); ok {
 		return v
 	}
 	return ""
 }
-
 func isPermissionWaitType(t string) bool {
 	return strings.EqualFold(strings.TrimSpace(t), domain.ActionTypePermissionWait)
 }

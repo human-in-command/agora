@@ -91,15 +91,6 @@ test('projectRows: a name is a row, on every machine that has it; the ignored on
   assert.deepEqual(B.ignoredRepos(a).map((d) => d.name), ['skip']);
 });
 
-test('pendingRows: one row for the same thing on several machines; it leaves the rows below', () => {
-  const x = (id, kind, key, machineId, label = key) => ({ id, kind, key, label, machineId });
-  const rows = B.pendingRows([x('e', 'enrollment', 'K7'), x('t1', 'tool', 'codex', 1), x('t2', 'tool', 'codex', 2),
-    x('r1', 'repository', '/src/app', 1, 'App'), x('r2', 'repository', '/old/app', 1, 'app')]);
-  assert.deepEqual(rows.map((r) => [r.kind, r.key, r.items.size]),
-    [['enrollment', 'K7', 0], ['tool', 'codex', 2], ['repository', 'app', 1], ['repository', 'app', 1]]);
-  assert.deepEqual(B.withoutPending([{ tool: 'codex' }, { tool: 'gemini' }], rows, 'tool'), [{ tool: 'gemini' }]);
-  assert.deepEqual(B.withoutPending([{ key: 'app' }, { key: 'other' }], rows, 'repository'), [{ key: 'other' }]);
-});
 
 test('toolSessions, projectSessions: what unticking does to the open sessions', () => {
   const p = host(1, 'tower', { sessions: [

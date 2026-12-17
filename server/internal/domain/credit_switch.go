@@ -67,6 +67,7 @@ const (
 	UnavailableCauseExhausted      UnavailableCause = "exhausted"
 	UnavailableCauseSuspended      UnavailableCause = "suspended"
 	UnavailableCauseLaunchFailures UnavailableCause = "launch_failures"
+	UnavailableCauseNoteExpired    UnavailableCause = "note_deadline_expired"
 )
 
 // Label returns the fixed factual cause shown in the emergency handoff brief.
@@ -78,6 +79,8 @@ func (c UnavailableCause) Label() string {
 		return "subscription credit exhausted"
 	case UnavailableCauseLaunchFailures:
 		return "repeated launch failures"
+	case UnavailableCauseNoteExpired:
+		return "predecessor did not deposit a handoff note before the deadline"
 	default:
 		return "subscription unavailable"
 	}
@@ -416,19 +419,30 @@ type CreditSwitchHistory struct {
 	// LineageSwitched: the session, or one it succeeds, was already switched.
 	LineageSwitched bool
 	LaunchedByAgora bool
-	// Excluded: the human refused automatic handoffs for this session.
+	// Excluded: automatic handoffs are off for this session, by the human or by the
+	// breaker after repeated abandons. Once the human lifts it, old abandons no
+	// longer count.
 	Excluded        bool
 	AlreadyRelayed  bool
-	AbandonedCount  int
 	LastAbandonedAt *time.Time
 }
 
 // CreditSwitchAllowed reports whether the history of a session lets it be switched.
 func CreditSwitchAllowed(h CreditSwitchHistory, now time.Time) bool {
-	if h.LineageSwitched || !h.LaunchedByAgora || h.Excluded || h.AlreadyRelayed || AutoHandoffBreakerTripped(h.AbandonedCount) {
+	if h.LineageSwitched || !h.LaunchedByAgora || h.Excluded || h.AlreadyRelayed {
 		return false
 	}
 	return h.LastAbandonedAt == nil || !now.Before(h.LastAbandonedAt.Add(time.Hour))
+}
+
+// DuplicateRelaunch reports whether the requester launched the same work again in
+// the same thread under the same role after the blocked session started (#1007):
+// the failed session is then ended, not relayed. Only a session that never wrote
+// and never finished a turn is ended this way — one with real work is left alone —
+// and only a later launch still alive counts (the query already excludes failed
+// ones).
+func DuplicateRelaunch(laterAliveLaunches int, neverWorked bool) bool {
+	return neverWorked && laterAliveLaunches > 0
 }
 
 // ChooseCreditSwitchTarget picks the model a session of this level moves to, among

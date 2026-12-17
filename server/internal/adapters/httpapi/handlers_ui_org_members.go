@@ -5,6 +5,28 @@ import (
 	"strings"
 )
 
+type teamMemberAddedJSON struct {
+	TeamID int64  `json:"team_id"`
+	Login  string `json:"login"`
+}
+
+type teamMemberRemovedJSON struct {
+	TeamID      int64   `json:"team_id"`
+	Login       string  `json:"login"`
+	ThreadsLeft []int64 `json:"threads_left"`
+}
+
+type orgMemberRemovedJSON struct {
+	OrganizationID int64   `json:"organization_id"`
+	Login          string  `json:"login"`
+	ThreadsLeft    []int64 `json:"threads_left"`
+}
+
+type orgAccountStateJSON struct {
+	Login string `json:"login"`
+	State string `json:"state"`
+}
+
 func (rt *Router) handleUIAddTeamMember(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -31,9 +53,9 @@ func (rt *Router) handleUIAddTeamMember(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"team_id": teamID,
-		"login":   login,
+	WriteJSON(w, http.StatusOK, teamMemberAddedJSON{
+		TeamID: teamID,
+		Login:  login,
 	})
 }
 
@@ -57,10 +79,10 @@ func (rt *Router) handleUIRemoveTeamMember(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"team_id":      teamID,
-		"login":        res.Login,
-		"threads_left": res.ThreadsLeft,
+	WriteJSON(w, http.StatusOK, teamMemberRemovedJSON{
+		TeamID:      teamID,
+		Login:       res.Login,
+		ThreadsLeft: res.ThreadsLeft,
 	})
 }
 
@@ -83,10 +105,10 @@ func (rt *Router) handleUILeaveOrganization(w http.ResponseWriter, r *http.Reque
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"organization_id": orgID,
-		"login":           res.Login,
-		"threads_left":    res.ThreadsLeft,
+	WriteJSON(w, http.StatusOK, orgMemberRemovedJSON{
+		OrganizationID: orgID,
+		Login:          res.Login,
+		ThreadsLeft:    res.ThreadsLeft,
 	})
 }
 
@@ -109,10 +131,10 @@ func (rt *Router) handleUIRemoveOrgMember(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"organization_id": orgID,
-		"login":           res.Login,
-		"threads_left":    res.ThreadsLeft,
+	WriteJSON(w, http.StatusOK, orgMemberRemovedJSON{
+		OrganizationID: orgID,
+		Login:          res.Login,
+		ThreadsLeft:    res.ThreadsLeft,
 	})
 }
 
@@ -143,8 +165,8 @@ func (rt *Router) handleUISetAccountState(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"login": login,
-		"state": targetState,
+	WriteJSON(w, http.StatusOK, orgAccountStateJSON{
+		Login: login,
+		State: targetState,
 	})
 }

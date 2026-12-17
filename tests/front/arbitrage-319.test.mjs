@@ -79,10 +79,10 @@ test('cartes de rôles, saturation rang 40 et repli', () => {
     },
   };
   const offres = [
-    { machine: 'sentinel', tool: 'zcode', models: [{ id: 'glm-5.3' }] },
-    { machine: 'sentinel', tool: 'gemini', models: [{ id: 'gemini-4-carbon-medium', default: true }] },
+    { machine: 'host', tool: 'zcode', models: [{ id: 'glm-5.3' }] },
+    { machine: 'host', tool: 'gemini', models: [{ id: 'gemini-4-carbon-medium', default: true }] },
   ];
-  const cartes = modelSelectionRoleCards(vue, offres, 'sentinel');
+  const cartes = modelSelectionRoleCards(vue, offres, 'host');
   const agent = cartes.find((c) => c.rang === 20);
   assert.equal(agent.outil, 'zcode');
   assert.equal(agent.modeleId, 'glm-5.3');
@@ -105,8 +105,8 @@ test('trace d’arbitrage rendue dans la ligne de relais', () => {
     event: 'invited',
     event_data: {
       par: 'relais',
-      ancienne: 'agora-zcode@sentinel',
-      releve: 'agora-gemini@sentinel#miwiv',
+      ancienne: 'agora-zcode@host',
+      releve: 'agora-gemini@host#miwiv',
       outil: 'gemini',
       modele: 'gemini-4-neon-medium',
       arbitrage: 'gemini-4-neon (google, pression 3) ; écarté glm-5.3 (zai, pression 30)',
@@ -132,9 +132,9 @@ test('modelSelectionRoleCards prefers explicit target.tool over provider fallbac
     },
   };
   const offers = [
-    { machine: 'sentinel', tool: 'gemini', models: [{ id: 'claude-opus-5-5' }] },
+    { machine: 'host', tool: 'gemini', models: [{ id: 'claude-opus-5-5' }] },
   ];
-  const cards = modelSelectionRoleCards(view, offers, 'sentinel');
+  const cards = modelSelectionRoleCards(view, offers, 'host');
   const coord = cards.find((c) => c.rang === 30);
   assert.equal(coord.outil, 'gemini');
   assert.equal(coord.modeleId, 'claude-opus-5-5');

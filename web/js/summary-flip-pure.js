@@ -8,6 +8,8 @@
  * DOM-free ES module tested directly with `node --test`.
  */
 
+// @ts-check
+
 /** Fold threshold under the desktop breakpoint, in characters. */
 export const SUMMARY_FLIP_THRESHOLD = 1500;
 /** Fold threshold from the desktop breakpoint, in characters (GH #406): a wide screen shows
@@ -19,21 +21,56 @@ export const SUMMARY_FLIP_DESKTOP_MIN_WIDTH = 900;
 export const SUMMARY_FLIP_STORAGE_KEY = 'odea.summaryFlipExpanded';
 export const SUMMARY_FLIP_MAX_STORED = 500;
 
-/** Interactive descendants inside a full message whose clicks must not flip the card back. */
-export const SUMMARY_FLIP_INTERACTIVE_SELECTOR = [
-  'a',
-  'button',
-  'input',
-  'textarea',
-  'select',
-  'details',
-  'summary',
-  'label',
-  'audio',
-  'video',
-  '[contenteditable="true"]',
-  '[contenteditable=""]',
-].join(', ');
+/**
+ * Type contracts for the summary-flip helpers.
+ */
+/**
+ * @typedef {object} FlipRecipient
+ * @property {string} [agent_type]
+ * @property {(string|number)} [user_id]
+ * @property {(string|number)} [id]
+ * @property {string} [login]
+ * @property {string} [handle]
+ * @property {string} [recipient]
+ * @property {string} [address]
+ *
+ * @typedef {object} FlipMessage
+ * @property {string} [kind]
+ * @property {boolean} [deleted]
+ * @property {boolean} [hidden]
+ * @property {boolean} [secret]
+ * @property {boolean} [_local]
+ * @property {boolean} [for_human]
+ * @property {string} [removed_at]
+ * @property {({agent_type?: string}|null)} [author]
+ * @property {unknown} [request]
+ * @property {unknown[]} [options]
+ * @property {(Array<string|FlipRecipient>|null)} [recipients]
+ * @property {(Array<string|FlipRecipient>|null)} [to]
+ * @property {string} [summary]
+ * @property {string} [content]
+ *
+ * @typedef {object} FlipViewer
+ * @property {(string|number)} [id]
+ * @property {string} [login]
+ *
+ * @typedef {object} FlipEligibilityOpts
+ * @property {(FlipViewer|null)} [viewer]
+ * @property {number} [threshold]
+ * @property {number} [width]
+ * @property {string} [bodyText]
+ *
+ * @typedef {object} FlipStorage
+ * @property {((k: string) => (string|null))} getItem
+ * @property {((k: string, v: string) => void)} setItem
+ *
+ * @typedef {object} SummaryFlipStore
+ * @property {((id: unknown) => boolean)} isExpanded
+ * @property {((id: unknown, value: boolean) => boolean)} setExpanded
+ * @property {((id: unknown) => boolean)} toggle
+ * @property {(() => void)} clear
+ * @property {(() => number)} size
+ */
 
 /** Counts Unicode code points (matches Go's utf8.RuneCountInString). */
 export function charLength(text) {
@@ -136,6 +173,9 @@ export function shouldCollapseRestoreScroll(cardTop, containerTop) {
 /**
  * Creates a session-scoped store tracking which message IDs are currently flipped to full text.
  * Uses `storage` (e.g. `sessionStorage`) when available, with a silent in-memory fallback.
+ * @param {FlipStorage | null} storage
+ * @param {string} key
+ * @returns {SummaryFlipStore}
  */
 export function createSummaryFlipStore(storage = null, key = SUMMARY_FLIP_STORAGE_KEY) {
   const expanded = new Set();

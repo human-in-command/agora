@@ -186,9 +186,20 @@
 #thread-main .cmp-send { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 36px; padding: 0 16px; border-radius: 11px; font-size: 13.5px; }
 #thread-main .cmp-send svg { display: none; width: 19px; height: 19px; }
+/* When the bar wraps on a narrow thread column, Send lands alone on its
+   line: keep it at the right edge instead of the left. Scoped to the bar —
+   on the phone Send moves into the box row (`thumbMq`) and is untouched. */
+#thread-main .cmp-bar .cmp-send { margin-left: auto; }
 #thread-main .cmp-more { display: none; }
 #thread-main .cmp-rac-top .pt-more { display: none; }
 #thread-main .composer > .cmp-stat, #thread-main .composer > .secret-panneau { margin-top: 8px; }
+/* Between the phone (max-width: 899px, `thumbMq`) and wide desktop
+   (min-width: 1200px) the thread column is narrow: keep the bar on one line
+   by dropping the kbd hint and the tool labels (icon only, the `title`
+   stays). Same band as the rail breakpoint further down. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  #thread-main .cmp-kbd, #thread-main .cmp-tool > span { display: none; }
+}
 
 /* -- The right column: four cards, in this order (documents.js places its
    own last) -- */

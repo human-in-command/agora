@@ -10,6 +10,15 @@ import (
 // for free-tier providers (OpenRouter, OpenCode Zen, etc.). While now < Until,
 // QuotaPausedProviders keeps the provider out of automatic arbitration without
 // background probing; once now >= Until, the next real launch candidate retries it.
+//
+// An account carries two different pauses, each in its own capabilities key, so
+// that nothing reads one for the other (#942):
+//   - AccountBackoffKey: the account was refused (failed launch or turn, an
+//     out-of-credit notice). It can stop working, and the launch choice and the
+//     screens say so.
+//   - QuotaReadBackoffKey: the provider refused to be measured (a 429 on its
+//     usage endpoint). It only delays the next reading; the subscription keeps
+//     working with its last known measure.
 
 const (
 	// AccountBackoffBase is the first cooldown duration after a free provider failure.
@@ -20,6 +29,17 @@ const (
 	// occurred within this window after the previous cooldown expired.
 	AccountBackoffResetWindow = 2 * time.Hour
 	maxBackoffReasonRunes     = 120
+)
+
+const (
+	// AccountBackoffKey is the capabilities key of the account pause.
+	AccountBackoffKey = "backoff"
+	// accountBackoffLegacyKey is the former French key of the account pause; it is
+	// read and cleaned up, never written.
+	accountBackoffLegacyKey = "recul"
+	// QuotaReadBackoffKey is the capabilities key of the pause between two meter
+	// readings. No account reader looks at it.
+	QuotaReadBackoffKey = "read_backoff"
 )
 
 // AccountBackoff represents an account's scheduled cooldown retry_at state.
@@ -57,7 +77,7 @@ func ReadAccountBackoff(caps []byte) *AccountBackoff {
 	if err := json.Unmarshal(caps, &root); err != nil {
 		return nil
 	}
-	for _, key := range []string{"backoff", "recul"} {
+	for _, key := range []string{AccountBackoffKey, accountBackoffLegacyKey} {
 		raw, ok := root[key].(map[string]any)
 		if !ok {
 			continue
@@ -108,9 +128,9 @@ func WriteAccountBackoff(caps []byte, st *AccountBackoff) []byte {
 	if len(caps) > 0 {
 		_ = json.Unmarshal(caps, &root)
 	}
-	delete(root, "recul")
+	delete(root, accountBackoffLegacyKey)
 	if st == nil {
-		delete(root, "backoff")
+		delete(root, AccountBackoffKey)
 	} else {
 		entry := map[string]any{
 			"n":     st.N,
@@ -119,7 +139,7 @@ func WriteAccountBackoff(caps []byte, st *AccountBackoff) []byte {
 		if r := SanitizeBackoffReason(st.Reason); r != "" {
 			entry["reason"] = r
 		}
-		root["backoff"] = entry
+		root[AccountBackoffKey] = entry
 	}
 	b, err := json.Marshal(root)
 	if err != nil {
@@ -149,25 +169,28 @@ func AdvanceAccountBackoff(prev *AccountBackoff, reason string, now time.Time, m
 }
 
 // IsFreeFailureTriggeringBackoff reports whether a spawn or turn failure message
-// on a free-tier provider reflects quota exhaustion, rate limiting, or upstream
-// unavailability that warrants placing the account in a retry_at cooldown. A
+// on a free-tier provider reflects quota exhaustion or upstream
+// unavailability (a withdrawn model included) that warrants placing the account
+// in a retry_at cooldown. A
 // gateway refusing for too many concurrent requests (Requesty at a zero
-// balance) is such a wait, not a failure.
+// balance) is such a wait, not a failure. A bare 429 or "rate limit" is one
+// busy model and sets nothing aside: the account's other models still answer.
 func IsFreeFailureTriggeringBackoff(errText string) bool {
 	s := strings.ToLower(strings.TrimSpace(errText))
 	if s == "" {
 		return false
 	}
+	if strings.Contains(s, "model") && strings.Contains(s, "does not exist") {
+		return true
+	}
 	for _, needle := range []string{
-		"429",
 		"503",
 		"502",
-		"rate limit",
-		"rate_limit",
-		"ratelimit",
-		"too many requests",
-		"trop de requ",
 		"quota",
+		"per-day",
+		"per day",
+		"spending limit",
+		"key limit",
 		"usage limit",
 		"credit",
 		"insufficient",
@@ -193,4 +216,52 @@ func SanitizeBackoffReason(raw string) string {
 		return string(r[:maxBackoffReasonRunes])
 	}
 	return s
+}
+
+// BackoffQuotaWindows shows the pause of a free-tier account as a full quota
+// window that resets when the pause ends, so that everything reading quotas (the
+// credit switch, held deliveries, the wake on reset) treats the account as
+// exhausted until then. Only a pause for quota does: a gone model or an
+// unavailable upstream says nothing of the account's other models. A pause just over is still listed: its past reset is
+// what wakes the sessions it held.
+func BackoffQuotaWindows(accounts []ToolAccount, now time.Time) []QuotaWindow {
+	var out []QuotaWindow
+	for _, acc := range accounts {
+		if EffectiveAccountBillingTier(acc) != BillingTierFree {
+			continue
+		}
+		st := ReadAccountBackoff(acc.Capabilities)
+		if st == nil || !isQuotaPause(st.Reason) || now.Sub(st.Until) >= AccountBackoffResetWindow {
+			continue
+		}
+		full, until := 100.0, st.Until
+		// The measure of a finished pause predates its end: a measure after a
+		// reset would mean the reset is already known, and nothing would wake.
+		measured := now
+		if !now.Before(until) {
+			measured = until.Add(-time.Second)
+		}
+		out = append(out, QuotaWindow{
+			ToolAccountID: acc.ID, WindowName: "5h", Utilization: &full, ResetsAt: &until, MeasuredAt: measured,
+		})
+	}
+	return out
+}
+
+// isQuotaPause reports whether a pause comes from an exhausted plan. A limit
+// on concurrent requests is a short wait, whatever else its message says.
+func isQuotaPause(reason string) bool {
+	s := strings.ToLower(reason)
+	if strings.Contains(s, "concurren") {
+		return false
+	}
+	for _, needle := range []string{
+		"quota", "usage limit", "key limit", "spending limit", "credit", "insufficient",
+		"month", "per-day", "per day", "daily", "budget", "billing", "balance",
+	} {
+		if strings.Contains(s, needle) {
+			return true
+		}
+	}
+	return false
 }

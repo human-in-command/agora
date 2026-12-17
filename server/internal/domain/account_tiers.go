@@ -23,6 +23,23 @@ const (
 	AccountTypeLocal        = "local"
 )
 
+// LocalAccountProvider: the provider of every account of type local. The
+// machine's local endpoint has its own id (provider_id in the machine
+// configuration) — that id stays in the account's key and in the models'
+// prefix, never in the provider, whoever declares the account.
+const LocalAccountProvider = AccountTypeLocal
+
+// NormalizeToolAccount: the account rules that hold whoever declares the
+// account and whatever the connector's version — an account of type local
+// has the provider "local". Applied once, where every account input goes
+// through (the accounts upsert).
+func NormalizeToolAccount(acc ToolAccount) ToolAccount {
+	if strings.EqualFold(strings.TrimSpace(acc.Type), AccountTypeLocal) {
+		acc.Provider = LocalAccountProvider
+	}
+	return acc
+}
+
 // BillingTier classifies how an account is billed for ordered automatic choice:
 // local endpoints first, then free accounts, then paid accounts.
 type BillingTier string
@@ -32,6 +49,24 @@ const (
 	BillingTierFree  BillingTier = "free"
 	BillingTierPaid  BillingTier = "paid"
 )
+
+// AllBillingTiers returns every canonical billing tier value, in preference order for
+// ordered automatic account choice: local endpoints first, then free, then paid.
+func AllBillingTiers() []BillingTier {
+	return []BillingTier{BillingTierLocal, BillingTierFree, BillingTierPaid}
+}
+
+// ParseBillingTier normalizes raw (trimmed, lowercased) and reports whether it names one
+// of the canonical billing tiers; an empty or unknown value returns ("", false).
+func ParseBillingTier(raw string) (BillingTier, bool) {
+	t := BillingTier(strings.ToLower(strings.TrimSpace(raw)))
+	for _, v := range AllBillingTiers() {
+		if t == v {
+			return t, true
+		}
+	}
+	return "", false
+}
 
 // InstallationAccount represents one account bound to a machine tool installation
 // (row in installation_accounts).
@@ -71,7 +106,7 @@ func IsValidBillingTier(t string) bool {
 }
 
 // IsValidBillingTierOverride reports whether t is a valid operator override value
-// ('free' or 'paid'). An empty/null override restores automatic detection.
+// ('free' or 'paid' — the strict 2-state choice; empty is not accepted anymore).
 func IsValidBillingTierOverride(t string) bool {
 	switch BillingTier(strings.ToLower(strings.TrimSpace(t))) {
 	case BillingTierFree, BillingTierPaid:
@@ -121,8 +156,9 @@ func EffectiveAutoPick(choiceState string, effectiveTier BillingTier) bool {
 }
 
 // CheckBillingTierOverride validates an operator override change on a tool account.
-// Local accounts are protected with a deterministic 409 Conflict refusal; invalid
-// override values return a 422 invalid_field refusal.
+// Local accounts are protected with a deterministic 409 Conflict refusal; anything but
+// the strict 2-state choice ("free" or "paid", never empty) returns a 422 invalid_field
+// refusal.
 func CheckBillingTierOverride(detected BillingTier, accountType string, override BillingTier) *Refusal {
 	if NormalizeBillingTier(detected, accountType) == BillingTierLocal {
 		return Conflict(
@@ -131,11 +167,11 @@ func CheckBillingTierOverride(detected BillingTier, accountType string, override
 			"Only non-local accounts can be overridden to free or paid.",
 		)
 	}
-	if strings.TrimSpace(string(override)) != "" && !IsValidBillingTierOverride(string(override)) {
+	if !IsValidBillingTierOverride(string(override)) {
 		return InvalidInput(
 			apiv3.CodeInvalidField,
 			fmt.Sprintf("billing_tier_override %q is invalid.", override),
-			"Use \"free\", \"paid\", or null to restore automatic detection.",
+			"Use \"free\" or \"paid\".",
 		)
 	}
 	return nil
@@ -185,6 +221,8 @@ func billingTierRank(tier BillingTier) int {
 // in this phase (documented limitation).
 var parallelAccountTools = map[string]bool{
 	"opencode": true,
+	"pi":       true,
+	"dsh":      true,
 }
 
 // SupportsParallelAccounts reports whether tool supports attaching several

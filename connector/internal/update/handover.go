@@ -68,10 +68,45 @@ func CompareVersions(a, b string) (int, bool) {
 		return 1, true
 	case pb == "":
 		return -1, true
-	case pa < pb:
-		return -1, true
 	}
-	return 1, true
+	return comparePreRelease(pa, pb), true
+}
+
+// comparePreRelease orders two pre-release strings like SemVer: dot-separated
+// identifiers, numeric ones compared as numbers (rc.2 before rc.10), a numeric
+// identifier before an alphanumeric one, a shorter list before a longer one
+// that starts with it.
+func comparePreRelease(a, b string) int {
+	xa, xb := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(xa) && i < len(xb); i++ {
+		na, ea := strconv.Atoi(xa[i])
+		nb, eb := strconv.Atoi(xb[i])
+		switch {
+		case ea == nil && eb == nil:
+			if na != nb {
+				if na < nb {
+					return -1
+				}
+				return 1
+			}
+		case ea == nil:
+			return -1
+		case eb == nil:
+			return 1
+		case xa[i] != xb[i]:
+			if xa[i] < xb[i] {
+				return -1
+			}
+			return 1
+		}
+	}
+	switch {
+	case len(xa) < len(xb):
+		return -1
+	case len(xa) > len(xb):
+		return 1
+	}
+	return 0
 }
 
 // Older: a is readable and strictly older than b.

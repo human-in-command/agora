@@ -11,40 +11,6 @@ import { setAppLanguage, translate } from '../../web/js/i18n-pure.js';
 
 const M = 1e6;
 
-test('apiPriceSplit separates active spend from cache-read spend and keeps unpriced models null', () => {
-  // claude-opus-5-5: [4, 20, 8, 0.20] $ per million (input, output, cache_write, cache_read)
-  const s = {
-    model: 'claude-opus-5-5',
-    input: M,
-    output: 0.5 * M,
-    cache_write: M,
-    cache_read: 10 * M,
-  };
-  const split = P.apiPriceSplit(s);
-  assert.ok(split);
-  // active = 4 + 10 + 8 = 22 $, cacheRead = 2 $, total = 24 $
-  assert.ok(Math.abs(split.activeUsd - 22) < 1e-9);
-  assert.ok(Math.abs(split.cacheReadUsd - 2) < 1e-9);
-  assert.ok(Math.abs(split.totalUsd - 24) < 1e-9);
-  assert.ok(Math.abs(split.totalUsd - P.apiPrice(s)) < 1e-9);
-  assert.ok(Math.abs(split.activeShare - 22 / 24) < 1e-9);
-  assert.ok(Math.abs(split.cacheReadShare - 2 / 24) < 1e-9);
-
-  // Priced model with zero tokens yields 0 cost and null shares (no NaN).
-  const zero = P.apiPriceSplit({ model: 'claude-opus-5-5', input: 0, output: 0, cache_write: 0, cache_read: 0 });
-  assert.deepEqual(zero, {
-    totalUsd: 0,
-    activeUsd: 0,
-    cacheReadUsd: 0,
-    activeShare: null,
-    cacheReadShare: null,
-  });
-
-  // Unpriced models stay null (never forced to $0).
-  assert.equal(P.apiPriceSplit({ model: 'unknown-model-x', input: M, cache_read: M }), null);
-  assert.equal(P.apiPriceSplit({ model: 'openrouter/free', input: M }), null);
-  assert.equal(P.apiPriceSplit(null), null);
-});
 
 test('priceSummary aggregates activeUsd/cacheReadUsd and shares without breaking partial/unpriced handling', () => {
   const summary = P.priceSummary([
@@ -132,6 +98,37 @@ test('cacheRewriteSignal flags heavy cache rewrites and ignores low-volume or no
     cache_write: 500_000,
     cache_read: 20_000_000,
     context_used: null,
+  }), null);
+
+  // Cumulative context: a lifetime counter is never a divisor; a heavy rewrite is caught
+  // by the absolute floor even when cache reads dilute the share far below 20%.
+  const cumulative = P.cacheRewriteSignal({
+    cache_write: 8_000_000,
+    cache_read: 97_000_000,
+    context_used: 30_000_000,
+    context_nature: 'cumulative',
+  });
+  assert.ok(cumulative);
+  assert.equal(cumulative.mode, 'fallback');
+  assert.equal(cumulative.contextUsed, null);
+  assert.equal(cumulative.ratio, null);
+
+  // Cumulative context with a strong share still flags through the share guard.
+  const cumulativeShare = P.cacheRewriteSignal({
+    cache_write: 500_000,
+    cache_read: 900_000,
+    context_used: 1_500_000,
+    context_nature: 'cumulative',
+  });
+  assert.ok(cumulativeShare);
+  assert.equal(cumulativeShare.mode, 'fallback');
+
+  // Cumulative context with low cache_write stays quiet.
+  assert.equal(P.cacheRewriteSignal({
+    cache_write: 200_000,
+    cache_read: 100_000,
+    context_used: 5_000_000,
+    context_nature: 'cumulative',
   }), null);
 
   // countCacheRewrites sums only flagged sessions.

@@ -64,6 +64,29 @@ func LaunchWeights(accounts []ToolAccount) map[string]LaunchWeight {
 	return out
 }
 
+// ProviderLastLaunch is the date of the last launch on one provider, read from
+// the launches already recorded.
+type ProviderLastLaunch struct {
+	Provider string
+	At       time.Time
+}
+
+// LastLaunchByProvider maps each provider to the date of its last launch, so free
+// subscriptions without a reading take turns between launches (#970).
+func LastLaunchByProvider(launches []ProviderLastLaunch) map[string]time.Time {
+	out := make(map[string]time.Time, len(launches))
+	for _, l := range launches {
+		prov := strings.ToLower(strings.TrimSpace(l.Provider))
+		if prov == "" {
+			continue
+		}
+		if at, ok := out[prov]; !ok || l.At.After(at) {
+			out[prov] = l.At
+		}
+	}
+	return out
+}
+
 // Filling is how full an account is: its fullest window that was not reset since it was
 // read. A reading holds until then, however old. The second result is false without one.
 func (a QuotaAccount) Filling() (float64, bool) {

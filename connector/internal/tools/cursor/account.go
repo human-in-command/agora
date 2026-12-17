@@ -16,6 +16,7 @@ import (
 
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
+	"agora/connector/internal/tools/turnspine"
 )
 
 var (
@@ -160,7 +161,7 @@ func Probe(bin string) (*Account, error) {
 func output(bin, sub string) ([]byte, error) {
 	cmd, end := machine.CommandWithTimeout(probeTimeout, bin, sub, "--format", "json")
 	defer end()
-	hideWindow(cmd)
+	turnspine.HideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		var e *exec.ExitError
@@ -175,7 +176,7 @@ func output(bin, sub string) ([]byte, error) {
 func outputPlain(bin, sub string) ([]byte, error) {
 	cmd, end := machine.CommandWithTimeout(probeTimeout, bin, sub)
 	defer end()
-	hideWindow(cmd)
+	turnspine.HideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		var e *exec.ExitError
@@ -189,12 +190,12 @@ func outputPlain(bin, sub string) ([]byte, error) {
 // AccountBinary: the CLI resolved like that of the `cursor-agent` adapter
 // (`binaire` configuration, its known locations, the PATH); "" if absent.
 func AccountBinary(conf *pyjson.Object) string {
-	a := &Agent{conf: conf, goos: machine.LocalePath().Name(), home: machine.PersonalFolder()}
-	if a.conf == nil {
-		a.conf = pyjson.New()
+	a := &Agent{Conf: conf, Goos: machine.LocalePath().Name(), Home: machine.PersonalFolder()}
+	if a.Conf == nil {
+		a.Conf = pyjson.New()
 	}
-	a.candidates = func() []string {
-		c := agentCandidates(a.goos, os.Getenv("LOCALAPPDATA"), a.home)
+	a.Candidates = func() []string {
+		c := agentCandidates(a.Goos, os.Getenv("LOCALAPPDATA"), a.Home)
 		if p := machine.FindExecutable("cursor-agent"); p != "" {
 			c = append(c, p)
 		}

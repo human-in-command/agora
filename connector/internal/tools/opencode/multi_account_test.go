@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,8 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
+	"agora/connector/internal/tools/turnspine"
+	"agora/connector/internal/turnwatch"
 )
 
 type fakeTurn struct {
@@ -26,11 +29,12 @@ func newFakeTurn(output string, err error) *fakeTurn {
 	return &fakeTurn{output: output, err: err, done: done}
 }
 
-func (f *fakeTurn) Finished() <-chan struct{} { return f.done }
-func (f *fakeTurn) Result() (string, error)   { return f.output, f.err }
-func (f *fakeTurn) Errors() string            { return f.errs }
-func (f *fakeTurn) Active() bool              { return false }
-func (f *fakeTurn) Stop() error               { return nil }
+func (f *fakeTurn) Finished() <-chan struct{}          { return f.done }
+func (f *fakeTurn) Result() (string, error)            { return f.output, f.err }
+func (f *fakeTurn) Errors() string                     { return f.errs }
+func (f *fakeTurn) Active() bool                       { return false }
+func (f *fakeTurn) Fingerprint() (int, string, string) { return 0, "", "" }
+func (f *fakeTurn) Stop() error                        { return nil }
 
 const zenVerbose = `opencode/zen-free
 {
@@ -49,20 +53,19 @@ func TestSupportsParallelAccountsAndMultiAccountCatalog(t *testing.T) {
 	}
 
 	var calls []string
-	a := &Agent{
-		conf:       pyjson.New(),
-		candidates: func() []string { return []string{bin} },
-		readModels: func(_ string, provider string) (string, error) {
-			calls = append(calls, provider)
-			switch provider {
-			case "opencode":
-				return zenVerbose, nil
-			case "openrouter":
-				return verbose + routerVerbose, nil
-			default:
-				return "", nil
-			}
-		},
+	a := newTestAgent()
+	a.Conf = pyjson.New()
+	a.Candidates = func() []string { return []string{bin} }
+	a.readModels = func(_ string, provider string) (string, error) {
+		calls = append(calls, provider)
+		switch provider {
+		case "opencode":
+			return zenVerbose, nil
+		case "openrouter":
+			return verbose + routerVerbose, nil
+		default:
+			return "", nil
+		}
 	}
 
 	if !a.SupportsParallelAccounts() {
@@ -112,40 +115,37 @@ func TestParallelMultiAccountLaunchesWithoutInterference(t *testing.T) {
 	launchedArgs := map[string][]string{}
 	var nextSID int64 = 100
 
-	a := &Agent{
-		conf:        pyjson.New(),
-		goos:        "linux",
-		home:        filepath.Join(tmp, "home"),
-		fileState:   filepath.Join(tmp, "state", "opencode.json"),
-		turnsFolder: filepath.Join(tmp, "tours"),
-		candidates:  func() []string { return []string{bin} },
-		gitRoot:     func(string) string { return repo },
-		workRoot:    func(string) string { return repo },
-		offService:  func(cmd []string, _ string) []string { return cmd },
-		trust:       func(string) bool { return true },
-		checked:     func(string) bool { return true },
-		convs:       map[string]*conversation{},
-		byJob:       map[string]*conversation{},
-		declare: func(sig contract.Signal) (contract.Declared, error) {
-			mu.Lock()
-			nextSID++
-			sid := nextSID
-			mu.Unlock()
-			return contract.Declared{SessionID: sid, Code: sig.Key, Welcome: "welcome"}, nil
-		},
-		start: func(argv []string, _ string, _ []string) (currentTurn, error) {
-			modelArg := ""
-			for i := 0; i+1 < len(argv); i++ {
-				if argv[i] == "--model" {
-					modelArg = argv[i+1]
-					break
-				}
+	a := newTestAgent()
+	a.Conf = pyjson.New()
+	a.Goos = "linux"
+	a.Home = filepath.Join(tmp, "home")
+	a.FileState = filepath.Join(tmp, "state", "opencode.json")
+	a.TurnsFolder = filepath.Join(tmp, "tours")
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(string) string { return repo }
+	a.WorkRoot = func(string) string { return repo }
+	a.OffService = func(cmd []string, _ string) []string { return cmd }
+	a.Trust = func(string) bool { return true }
+	a.Checked = func(string) bool { return true }
+	a.Declare = func(sig contract.Signal) (contract.Declared, error) {
+		mu.Lock()
+		nextSID++
+		sid := nextSID
+		mu.Unlock()
+		return contract.Declared{SessionID: sid, Code: sig.Key, Welcome: "welcome"}, nil
+	}
+	a.Start = func(argv []string, _ string, _ []string) (currentTurn, error) {
+		modelArg := ""
+		for i := 0; i+1 < len(argv); i++ {
+			if argv[i] == "--model" {
+				modelArg = argv[i+1]
+				break
 			}
-			mu.Lock()
-			launchedArgs[modelArg] = append([]string(nil), argv...)
-			mu.Unlock()
-			return newFakeTurn(outputOK, nil), nil
-		},
+		}
+		mu.Lock()
+		launchedArgs[modelArg] = append([]string(nil), argv...)
+		mu.Unlock()
+		return newFakeTurn(outputOK, nil), nil
 	}
 
 	launches := []contract.Launch{
@@ -210,7 +210,7 @@ func TestParallelMultiAccountLaunchesWithoutInterference(t *testing.T) {
 	if len(seenJobs) != len(launches) {
 		t.Fatalf("expected %d distinct jobs, got %v", len(launches), seenJobs)
 	}
-	a.jobs.Wait()
+	a.Jobs.Wait()
 
 	wantModels := []string{"opencode/zen-free", FreeRouter, "local/coder-32b"}
 	for _, m := range wantModels {
@@ -225,11 +225,11 @@ func TestParallelMultiAccountLaunchesWithoutInterference(t *testing.T) {
 
 	// Verify each conversation retains its own provider and account metadata.
 	seenAccounts := map[string]string{}
-	a.mu.Lock()
-	for _, c := range a.convs {
+	a.Mu.Lock()
+	for _, c := range a.Convs {
 		seenAccounts[c.AccountKey] = c.Provider + "|" + c.AccountType + "|" + c.Model
 	}
-	a.mu.Unlock()
+	a.Mu.Unlock()
 	if seenAccounts["opencode:zen:free"] != "opencode|subscription|opencode/zen-free" {
 		t.Fatalf("zen conversation metadata mismatch: %q", seenAccounts["opencode:zen:free"])
 	}
@@ -263,8 +263,8 @@ func TestColdStartMarginAnd503ShortBackoffDistinctFrom429(t *testing.T) {
 	}
 
 	rDaily := ParseOutput(outputDaily)
-	if rDaily.TransientUnavailable() || !rDaily.RateLimited() || !rDaily.DailyQuotaSpent() {
-		t.Fatalf("daily 429 must be RateLimited/DailyQuotaSpent and not TransientUnavailable: %+v", rDaily)
+	if _, w, _, _, ok := quotaReport(nil, rDaily.RateLimited(), rDaily.ErrMessage, time.Now()); rDaily.TransientUnavailable() || !rDaily.RateLimited() || !ok || w != "jour" {
+		t.Fatalf("daily 429 must be RateLimited with a daily window and not TransientUnavailable: %+v", rDaily)
 	}
 
 	// 2. End-to-end cold-start retry on first turn: 503 with Retry-After: 5s,
@@ -286,40 +286,37 @@ func TestColdStartMarginAnd503ShortBackoffDistinctFrom429(t *testing.T) {
 	var exhaustedReports []string
 	now := time.Date(2026, 12, 13, 16, 0, 0, 0, time.UTC)
 
-	a := &Agent{
-		conf:        pyjson.New(),
-		goos:        "linux",
-		home:        filepath.Join(tmp, "home"),
-		fileState:   filepath.Join(tmp, "state", "opencode.json"),
-		turnsFolder: filepath.Join(tmp, "tours"),
-		candidates:  func() []string { return []string{bin} },
-		gitRoot:     func(string) string { return repo },
-		workRoot:    func(string) string { return repo },
-		offService:  func(cmd []string, _ string) []string { return cmd },
-		trust:       func(string) bool { return true },
-		checked:     func(string) bool { return true },
-		convs:       map[string]*conversation{},
-		byJob:       map[string]*conversation{},
-		now:         func() time.Time { return now },
-		sleep: func(d time.Duration) {
-			mu.Lock()
-			sleeps = append(sleeps, d)
-			now = now.Add(d)
-			mu.Unlock()
-		},
-		declare: func(sig contract.Signal) (contract.Declared, error) {
-			return contract.Declared{SessionID: 42, Code: "cold", Welcome: "welcome"}, nil
-		},
-		start: func(_ []string, _ string, _ []string) (currentTurn, error) {
-			mu.Lock()
-			attempts++
-			n := attempts
-			mu.Unlock()
-			if n == 1 {
-				return newFakeTurn(out503, nil), nil
-			}
-			return newFakeTurn(outputOK, nil), nil
-		},
+	a := newTestAgent()
+	a.Conf = pyjson.New()
+	a.Goos = "linux"
+	a.Home = filepath.Join(tmp, "home")
+	a.FileState = filepath.Join(tmp, "state", "opencode.json")
+	a.TurnsFolder = filepath.Join(tmp, "tours")
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(string) string { return repo }
+	a.WorkRoot = func(string) string { return repo }
+	a.OffService = func(cmd []string, _ string) []string { return cmd }
+	a.Trust = func(string) bool { return true }
+	a.Checked = func(string) bool { return true }
+	a.now = func() time.Time { return now }
+	a.sleep = func(d time.Duration) {
+		mu.Lock()
+		sleeps = append(sleeps, d)
+		now = now.Add(d)
+		mu.Unlock()
+	}
+	a.Declare = func(sig contract.Signal) (contract.Declared, error) {
+		return contract.Declared{SessionID: 42, Code: "cold", Welcome: "welcome"}, nil
+	}
+	a.Start = func(_ []string, _ string, _ []string) (currentTurn, error) {
+		mu.Lock()
+		attempts++
+		n := attempts
+		mu.Unlock()
+		if n == 1 {
+			return newFakeTurn(out503, nil), nil
+		}
+		return newFakeTurn(outputOK, nil), nil
 	}
 	a.OnPlanExhausted(func(provider, window string, _ time.Time, _ string) {
 		mu.Lock()
@@ -341,7 +338,7 @@ func TestColdStartMarginAnd503ShortBackoffDistinctFrom429(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Launch: %v", err)
 	}
-	a.jobs.Wait()
+	a.Jobs.Wait()
 
 	if attempts != 2 {
 		t.Fatalf("attempts = %d, want 2 (1 transient 503 + 1 success)", attempts)
@@ -354,7 +351,8 @@ func TestColdStartMarginAnd503ShortBackoffDistinctFrom429(t *testing.T) {
 	}
 
 	// 3. Verify 429 daily pause reports the conversation's own provider (not hardcoded openrouter).
-	a.reportRateLimitFor(&conversation{Provider: "opencode", Model: "opencode/zen-free"}, rDaily)
+	turnspine.ReportQuota(&a.Core, &conversation{Record: turnspine.Record{Provider: "opencode", Model: "opencode/zen-free"}},
+		turnspine.Facts{RateLimited: rDaily.RateLimited(), ErrMessage: rDaily.ErrMessage})
 	if len(exhaustedReports) != 1 || exhaustedReports[0] != "opencode:jour" {
 		t.Fatalf("daily 429 report = %v, want [opencode:jour]", exhaustedReports)
 	}
@@ -382,33 +380,28 @@ func TestResume503ReportsTurnFailureAndEscalatesBackoff(t *testing.T) {
 	var turnEvents []contract.TurnResult
 	var exhaustedReports []string
 	conv := &conversation{
-		Key:          "k503",
-		Job:          "k503",
-		Conversation: "ses_503loop",
-		Folder:       repo,
-		Role:         "worker",
-		SID:          77,
-		Code:         "c503",
-		Model:        "opencode/zen-free",
-		Provider:     "opencode",
-	}
-	a := &Agent{
-		conf:        pyjson.New(),
-		goos:        "linux",
-		home:        filepath.Join(tmp, "home"),
-		fileState:   filepath.Join(tmp, "state", "opencode.json"),
-		turnsFolder: filepath.Join(tmp, "tours"),
-		candidates:  func() []string { return []string{bin} },
-		gitRoot:     func(string) string { return repo },
-		workRoot:    func(string) string { return repo },
-		offService:  func(cmd []string, _ string) []string { return cmd },
-		trust:       func(string) bool { return true },
-		checked:     func(string) bool { return true },
-		convs:       map[string]*conversation{"k503": conv},
-		byJob:       map[string]*conversation{"k503": conv},
-		start: func(_ []string, _ string, _ []string) (currentTurn, error) {
-			return newFakeTurn(out503, nil), nil
+		Record: turnspine.Record{
+			Key: "k503", Job: "k503", Folder: repo, Role: "worker",
+			SID: 77, Code: "c503", Model: "opencode/zen-free", Provider: "opencode",
 		},
+		Conversation: "ses_503loop",
+	}
+	a := newTestAgent()
+	a.Conf = pyjson.New()
+	a.Goos = "linux"
+	a.Home = filepath.Join(tmp, "home")
+	a.FileState = filepath.Join(tmp, "state", "opencode.json")
+	a.TurnsFolder = filepath.Join(tmp, "tours")
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(string) string { return repo }
+	a.WorkRoot = func(string) string { return repo }
+	a.OffService = func(cmd []string, _ string) []string { return cmd }
+	a.Trust = func(string) bool { return true }
+	a.Checked = func(string) bool { return true }
+	a.Convs["k503"] = conv
+	a.ByJob["k503"] = conv
+	a.Start = func(_ []string, _ string, _ []string) (currentTurn, error) {
+		return newFakeTurn(out503, nil), nil
 	}
 	a.OnTurn(func(r contract.TurnResult) {
 		turnEvents = append(turnEvents, r)
@@ -417,11 +410,10 @@ func TestResume503ReportsTurnFailureAndEscalatesBackoff(t *testing.T) {
 		exhaustedReports = append(exhaustedReports, provider+":"+window)
 	})
 
-	d := &agentDelivery{tool: a, key: "k503", sid: 77}
 	for attempt := 1; attempt <= 3; attempt++ {
-		res, _ := d.turn([]entry{{id: "m1", text: "ping"}}, attempt)
-		if res != turnFailed {
-			t.Fatalf("attempt %d: res = %d, want turnFailed", attempt, res)
+		r := a.RunBatch("k503", []entry{{ID: "m1", Text: "ping"}})
+		if r.Outcome != turnspine.TurnFailed {
+			t.Fatalf("attempt %d: outcome = %d, want TurnFailed", attempt, r.Outcome)
 		}
 	}
 	if len(turnEvents) != 3 {
@@ -440,5 +432,142 @@ func TestResume503ReportsTurnFailureAndEscalatesBackoff(t *testing.T) {
 	a.renderPersistedResume(conv, &persistedTurn{Messages: []string{"m1"}}, out503, "")
 	if len(turnEvents) != 4 {
 		t.Fatalf("readopted 503 resume turn events = %d, want 4", len(turnEvents))
+	}
+}
+
+// TestWithdrawnModelGivesUpAtOnce: the real 404 sentence, replayed through a
+// wake-up, a first turn and a readopted resume — each gives up at once
+// (TurnGaveUp outcome / gave-up event); the wake-up's batch is dropped, one
+// attempt, no second one.
+func TestWithdrawnModelGivesUpAtOnce(t *testing.T) {
+	outGone := `{"type":"error","sessionID":"ses_gone0042","error":{"name":"APIError","data":{"message":"Not Found: The requested model demo/some-1.1:free does not exist. Please use an exact model id as listed on the provider's page (HTTP 404)","statusCode":404}}}` + "\n"
+
+	tmp := t.TempDir()
+	bin := filepath.Join(tmp, "opencode")
+	if err := os.WriteFile(bin, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(tmp, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var turnEvents []contract.TurnResult
+	conv := &conversation{
+		Record: turnspine.Record{
+			Key: "kgone", Job: "kgone", Folder: repo, Role: "worker",
+			SID: 42, Code: "cgone", Model: "demo/some-1.1:free", Provider: "opencode",
+		},
+		Conversation: "ses_gone0042",
+	}
+	a := newTestAgent()
+	a.Conf = pyjson.New()
+	a.Goos = "linux"
+	a.Home = filepath.Join(tmp, "home")
+	a.FileState = filepath.Join(tmp, "state", "opencode.json")
+	a.TurnsFolder = filepath.Join(tmp, "tours")
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(string) string { return repo }
+	a.WorkRoot = func(string) string { return repo }
+	a.OffService = func(cmd []string, _ string) []string { return cmd }
+	a.Trust = func(string) bool { return true }
+	a.Checked = func(string) bool { return true }
+	a.Convs["kgone"] = conv
+	a.ByJob["kgone"] = conv
+	a.Start = func(_ []string, _ string, _ []string) (currentTurn, error) {
+		return newFakeTurn(outGone, nil), nil
+	}
+	a.OnTurn(func(r contract.TurnResult) {
+		turnEvents = append(turnEvents, r)
+	})
+
+	// a wake-up: one attempt, the batch is dropped (TurnGaveUp), no requeue
+	r := a.RunBatch("kgone", []entry{{ID: "m1", Text: "ping"}})
+	if r.Outcome != turnspine.TurnGaveUp || r.RetryAfter != 0 {
+		t.Fatalf("wake-up on a withdrawn model: outcome=%d retryAfter=%v, want TurnGaveUp/0 (batch dropped, no second attempt)", r.Outcome, r.RetryAfter)
+	}
+	if len(turnEvents) != 1 || !turnEvents[0].GaveUp || turnEvents[0].First || turnEvents[0].Key != "kgone" {
+		t.Fatalf("wake-up events = %+v, want one gave-up non-first event for kgone", turnEvents)
+	}
+
+	// the first turn of a launch: gave up too, even with a conversation to resume
+	a.renderFirstTurn(conv, outGone, errors.New("exit status 1"), "", time.Now())
+	if len(turnEvents) != 2 || !turnEvents[1].GaveUp || !turnEvents[1].First {
+		t.Fatalf("first-turn event = %+v, want one gave-up first event", turnEvents[1])
+	}
+
+	// readopted after a connector restart: reported as gave up, not as a retried failure
+	a.renderPersistedResume(conv, &persistedTurn{Messages: []string{"m1"}}, outGone, "")
+	if len(turnEvents) != 3 || !turnEvents[2].GaveUp || turnEvents[2].First {
+		t.Fatalf("readopted event = %+v, want one gave-up non-first event", turnEvents[2])
+	}
+}
+
+// TestBareNotFoundGivesUpAtOnce: the free endpoint sometimes answers a bare
+// "AI_APICallError: Not Found" with no model name. refusalLine reads that
+// stream-error line as the model endpoint's 404 (the one local rule — the
+// shared classifier rightly refuses a bare "not found"), stopEvent writes
+// "model does not exist: …", and the base's shared classification ends the
+// turn as TurnGaveUp — on a wake-up and on a first turn alike.
+func TestBareNotFoundGivesUpAtOnce(t *testing.T) {
+	line := logLine("false", "AI_APICallError: Not Found")
+	reason, verdict := refusalLine(line)
+	if verdict != turnwatch.Stop {
+		t.Fatalf("refusalLine(%q) = %v, want Stop", line, verdict)
+	}
+	out := stopEvent(reason)
+
+	tmp := t.TempDir()
+	bin := filepath.Join(tmp, "opencode")
+	if err := os.WriteFile(bin, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(tmp, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var turnEvents []contract.TurnResult
+	conv := &conversation{
+		Record: turnspine.Record{
+			Key: "kbare", Job: "kbare", Folder: repo, Role: "worker",
+			SID: 42, Code: "cbare", Model: "demo/some-1.1:free", Provider: "opencode",
+		},
+		Conversation: "ses_bare0042",
+	}
+	a := newTestAgent()
+	a.Conf = pyjson.New()
+	a.Goos = "linux"
+	a.Home = filepath.Join(tmp, "home")
+	a.FileState = filepath.Join(tmp, "state", "opencode.json")
+	a.TurnsFolder = filepath.Join(tmp, "tours")
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(string) string { return repo }
+	a.WorkRoot = func(string) string { return repo }
+	a.OffService = func(cmd []string, _ string) []string { return cmd }
+	a.Trust = func(string) bool { return true }
+	a.Checked = func(string) bool { return true }
+	a.Convs["kbare"] = conv
+	a.ByJob["kbare"] = conv
+	a.Start = func(_ []string, _ string, _ []string) (currentTurn, error) {
+		return newFakeTurn(out, nil), nil
+	}
+	a.OnTurn(func(r contract.TurnResult) {
+		turnEvents = append(turnEvents, r)
+	})
+
+	// a wake-up: the batch is dropped (TurnGaveUp), one gave-up event
+	r := a.RunBatch("kbare", []entry{{ID: "m1", Text: "ping"}})
+	if r.Outcome != turnspine.TurnGaveUp {
+		t.Fatalf("wake-up on the bare 404: outcome=%d, want TurnGaveUp", r.Outcome)
+	}
+	if len(turnEvents) != 1 || !turnEvents[0].GaveUp || turnEvents[0].First || turnEvents[0].Key != "kbare" {
+		t.Fatalf("wake-up events = %+v, want one gave-up non-first event for kbare", turnEvents)
+	}
+
+	// the first turn of a launch: gave up too
+	a.renderFirstTurn(conv, out, errors.New("exit status 1"), "", time.Now())
+	if len(turnEvents) != 2 || !turnEvents[1].GaveUp || !turnEvents[1].First {
+		t.Fatalf("first-turn event = %+v, want one gave-up first event", turnEvents[1])
 	}
 }

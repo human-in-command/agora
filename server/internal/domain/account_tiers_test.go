@@ -142,11 +142,12 @@ func TestAutoChoiceOrderLocalThenFreeThenPaidAndNativeFirst(t *testing.T) {
 		t.Fatalf("expected local first, got %+v", c)
 	}
 
-	// 2. When local is full, free (measured) beats free (unmeasured) and paid.
+	// 2. When local is full, the free subscription without a reading (unmeasured,
+	// opted in via auto_pick) takes its turn before the measured one and paid (#970).
 	arb.LocalUnavailable["local"] = "local_full"
 	c = arb.Choose(models, quotas, StandardRank, nil)
-	if c == nil || c.Model.Account != "openrouter" {
-		t.Fatalf("expected measured free (openrouter) before unmeasured free and paid, got %+v", c)
+	if c == nil || c.Model.Account != "opencode" {
+		t.Fatalf("expected unmeasured free (opencode) before measured free and paid, got %+v", c)
 	}
 
 	// 3. When both free providers are measured, native provider (opencode) beats non-native (openrouter).
@@ -198,24 +199,24 @@ func TestUnknownFillingsRespectsLocalAndFreeAutoPick(t *testing.T) {
 	}
 }
 
-func TestProviderScopedUserLevelOverrides(t *testing.T) {
-	overrides := []UserLevelOverride{
-		{Tool: "opencode", Provider: "opencode", ModelID: "shared-model", Rank: AdvancedRank},
-		{Tool: "opencode", Provider: "openrouter", ModelID: "shared-model", Rank: BasicRank},
+func TestProviderScopedLevelChoices(t *testing.T) {
+	choices := []LevelModelChoice{
+		{Tool: "opencode", Provider: "opencode", LevelRank: AdvancedRank, ModelID: "shared-model"},
+		{Tool: "opencode", Provider: "openrouter", LevelRank: BasicRank, ModelID: "shared-model"},
 	}
 	models := []AvailableModel{
 		{Tool: "opencode", Account: "opencode", ID: "shared-model", Rank: StandardRank},
 		{Tool: "opencode", Account: "openrouter", ID: "shared-model", Rank: StandardRank},
 	}
-	got := ApplyUserLevelOverrides(models, overrides, false)
+	got := ApplyLevelChoices(models, choices, nil)
 	if len(got) != 2 {
 		t.Fatalf("len = %d, want 2", len(got))
 	}
-	if got[0].Account != "opencode" || got[0].Rank != AdvancedRank {
-		t.Errorf("opencode override = %+v, want rank %d", got[0], AdvancedRank)
+	if got[0].Account != "opencode" || !got[0].ServesRank(AdvancedRank) || got[0].ServesRank(BasicRank) {
+		t.Errorf("opencode choice: serves advanced, not basic: %+v", got[0])
 	}
-	if got[1].Account != "openrouter" || got[1].Rank != BasicRank {
-		t.Errorf("openrouter override = %+v, want rank %d", got[1], BasicRank)
+	if got[1].Account != "openrouter" || !got[1].ServesRank(BasicRank) || got[1].ServesRank(AdvancedRank) {
+		t.Errorf("openrouter choice: serves basic, not advanced: %+v", got[1])
 	}
 }
 
@@ -270,8 +271,8 @@ func TestEffectiveBillingTierAndOverrideGuardrail(t *testing.T) {
 	if ref := CheckBillingTierOverride(BillingTierPaid, AccountTypeSubscription, BillingTierFree); ref != nil {
 		t.Fatalf("valid override free refused: %+v", ref)
 	}
-	if ref := CheckBillingTierOverride(BillingTierFree, AccountTypeSubscription, ""); ref != nil {
-		t.Fatalf("clearing override (Auto) refused: %+v", ref)
+	if ref := CheckBillingTierOverride(BillingTierFree, AccountTypeSubscription, ""); ref == nil || ref.HTTPStatus() != 422 {
+		t.Fatalf("an empty override must be refused with 422, got %+v", ref)
 	}
 }
 
@@ -316,5 +317,66 @@ func TestEffectiveAutoPick(t *testing.T) {
 		if got := EffectiveAutoPick(tc.choiceState, tc.tier); got != tc.want {
 			t.Errorf("%s: EffectiveAutoPick(%q, %q) = %v, want %v", tc.name, tc.choiceState, tc.tier, got, tc.want)
 		}
+	}
+}
+
+func TestAllBillingTiers(t *testing.T) {
+	t.Parallel()
+	got := AllBillingTiers()
+	want := []BillingTier{BillingTierLocal, BillingTierFree, BillingTierPaid}
+	if len(got) != len(want) {
+		t.Fatalf("AllBillingTiers() = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("AllBillingTiers()[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestParseBillingTier(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{"local", "free", "paid"} {
+		got, ok := ParseBillingTier(raw)
+		if !ok || got != BillingTier(raw) {
+			t.Errorf("ParseBillingTier(%q) = (%q, %v), want (%q, true)", raw, got, ok, raw)
+		}
+	}
+	// Case and surrounding spaces are normalized away.
+	got, ok := ParseBillingTier("  PAID\t")
+	if !ok || got != BillingTierPaid {
+		t.Errorf(`ParseBillingTier("  PAID\t") = (%q, %v), want (%q, true)`, got, ok, BillingTierPaid)
+	}
+	for _, raw := range []string{"", "  ", "unknown", "freemium", "local,paid"} {
+		if got, ok := ParseBillingTier(raw); ok {
+			t.Errorf("ParseBillingTier(%q) = (%q, true), want (\"\", false)", raw, got)
+		}
+	}
+}
+
+func TestNormalizeToolAccountLocalProvider(t *testing.T) {
+	// A local account declared with the endpoint's id as provider (the
+	// installations declaration) and one declared with "local" (the
+	// connector's accounts push) normalize to the same row.
+	byEndpoint := NormalizeToolAccount(ToolAccount{Provider: "ep0", Type: AccountTypeLocal, Key: "local:ep0:abc"})
+	byConnector := NormalizeToolAccount(ToolAccount{Provider: "local", Type: AccountTypeLocal, Key: "local:ep0:abc"})
+	if byEndpoint.Provider != LocalAccountProvider || byConnector.Provider != LocalAccountProvider {
+		t.Fatalf("local account providers = %q / %q, want %q", byEndpoint.Provider, byConnector.Provider, LocalAccountProvider)
+	}
+	if byEndpoint.Provider != byConnector.Provider || byEndpoint.Type != byConnector.Type || byEndpoint.Key != byConnector.Key {
+		t.Fatalf("both declarations must normalize to the same account: %+v vs %+v", byEndpoint, byConnector)
+	}
+	// Case and blanks in the type do not hide a local account.
+	if got := NormalizeToolAccount(ToolAccount{Provider: "ep0", Type: " Local "}); got.Provider != LocalAccountProvider {
+		t.Fatalf("type %q normalized to provider %q, want %q", " Local ", got.Provider, LocalAccountProvider)
+	}
+	// Other account types keep their provider untouched.
+	sub := NormalizeToolAccount(ToolAccount{Provider: "mistral", Type: AccountTypeSubscription, Key: "sub:1"})
+	if sub.Provider != "mistral" {
+		t.Fatalf("subscription provider changed to %q", sub.Provider)
+	}
+	api := NormalizeToolAccount(ToolAccount{Provider: "ep0", Type: AccountTypeAPI, Key: "api:1"})
+	if api.Provider != "ep0" {
+		t.Fatalf("api account provider changed to %q, want it kept", api.Provider)
 	}
 }

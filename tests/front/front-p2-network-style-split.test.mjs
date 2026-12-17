@@ -1,6 +1,6 @@
 // Regression guard for P2 Wave 18a: splitting web/js/network-style.js (763 lines) into
 // two cohesive <= 600-line modules (network-style.js, network-style-3d.js) with acyclic
-// imports, sw.js parity, zero innerHTML, and all 23 public exports preserved.
+// imports, sw.js parity, zero innerHTML, and all 25 public exports preserved.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,7 +20,8 @@ const SPLIT_MODULES = [
 const PUBLIC_EXPORTS = [
   'DA',
   'currentTrack',
-  'drawBase',
+  
+  'drawBandBar',
   'drawBurst',
   'drawCrown',
   'drawCrystal',
@@ -31,7 +32,8 @@ const PUBLIC_EXPORTS = [
   'drawGlass',
   'drawHaloSlot',
   'drawHead',
-  'drawMachine',
+  'drawLintel',
+  'drawPlinth',
   'drawRing',
   'drawRingHuman',
   'drawSky',
@@ -80,7 +82,7 @@ test('network-style split modules introduce zero innerHTML/outerHTML/insertAdjac
   }
 });
 
-test('network-style.js preserves all 23 public exports in bare Node without DOM', async () => {
+test('network-style.js preserves all 25 public exports in bare Node without DOM', async () => {
   const NS = await import(new URL('../../web/js/network-style.js', import.meta.url));
   for (const sym of PUBLIC_EXPORTS) {
     assert.ok(sym in NS, `web/js/network-style.js is missing public export '${sym}'`);

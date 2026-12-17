@@ -89,15 +89,6 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 		       ) AS last_abandoned_hibernate_at,
 		       s.started_at,
 		       (
-		           SELECT hw.deposited_at
-		           FROM handoffs hw
-		           WHERE hw.successor_session_id = s.id
-		             AND hw.trigger_kind = 'hibernate'
-		             AND hw.deposited_at IS NOT NULL
-		           ORDER BY hw.id DESC
-		           LIMIT 1
-		       ) AS hibernated_at,
-		       (
 		           SELECT MAX(m.created_at)
 		           FROM messages m
 		           WHERE m.author_session = s.id
@@ -161,7 +152,6 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 			&row.AbandonedHibernateCount,
 			&row.LastAbandonedHibernateAt,
 			&row.StartedAt,
-			&row.HibernatedAt,
 			&row.LastMessageAt,
 			&row.LastActivityMinute,
 			&row.MetricNature,
@@ -209,14 +199,14 @@ func (r *OrchestrationRepo) UpdateHandoffNoteAndHibernate(
 		          parameters, handoff_note, action_id, successor_session_id, end_mode,
 		          end_action_id, reason, requested_at, due_at, deposited_at, done_at,
 		          abandoned_at, seen_at, trigger_kind, trigger_context, trigger_threshold,
-		          wait_ends_at
+		          wait_ends_at, note_signal_bc_id, note_signal_acked_at, note_reminded_at
 	`, handoffID, noteText, depositedAt).Scan(
 		&out.ID, &out.SessionID, &out.AgentID, &out.State, &out.RequesterKind, &out.RequesterAgentID,
 		&out.RequesterSessionID, &out.RequesterHandle, &reqName, &out.OwnerUserID,
 		&out.Parameters, &note, &out.ActionID, &out.SuccessorSessionID, &endMode,
 		&out.EndActionID, &reason, &out.RequestedAt, &out.DueAt, &out.DepositedAt, &out.DoneAt,
 		&out.AbandonedAt, &out.SeenAt, &out.TriggerKind, &out.TriggerContext, &out.TriggerThreshold,
-		&out.WaitEndsAt,
+		&out.WaitEndsAt, &out.NoteSignalBCID, &out.NoteSignalAckedAt, &out.NoteRemindedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -291,14 +281,14 @@ func (r *OrchestrationRepo) ClaimHibernatedHandoffForLaunch(
 		          parameters, handoff_note, action_id, successor_session_id, end_mode,
 		          end_action_id, reason, requested_at, due_at, deposited_at, done_at,
 		          abandoned_at, seen_at, trigger_kind, trigger_context, trigger_threshold,
-		          wait_ends_at
+		          wait_ends_at, note_signal_bc_id, note_signal_acked_at, note_reminded_at
 	`, handoffID, dueAt).Scan(
 		&out.ID, &out.SessionID, &out.AgentID, &out.State, &out.RequesterKind, &out.RequesterAgentID,
 		&out.RequesterSessionID, &out.RequesterHandle, &reqName, &out.OwnerUserID,
 		&out.Parameters, &note, &out.ActionID, &out.SuccessorSessionID, &endMode,
 		&out.EndActionID, &reason, &out.RequestedAt, &out.DueAt, &out.DepositedAt, &out.DoneAt,
 		&out.AbandonedAt, &out.SeenAt, &out.TriggerKind, &out.TriggerContext, &out.TriggerThreshold,
-		&out.WaitEndsAt,
+		&out.WaitEndsAt, &out.NoteSignalBCID, &out.NoteSignalAckedAt, &out.NoteRemindedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -330,14 +320,14 @@ func (r *OrchestrationRepo) SetHandoffLaunchAction(ctx context.Context, handoffI
 		          parameters, handoff_note, action_id, successor_session_id, end_mode,
 		          end_action_id, reason, requested_at, due_at, deposited_at, done_at,
 		          abandoned_at, seen_at, trigger_kind, trigger_context, trigger_threshold,
-		          wait_ends_at
+		          wait_ends_at, note_signal_bc_id, note_signal_acked_at, note_reminded_at
 	`, handoffID, actionID).Scan(
 		&out.ID, &out.SessionID, &out.AgentID, &out.State, &out.RequesterKind, &out.RequesterAgentID,
 		&out.RequesterSessionID, &out.RequesterHandle, &reqName, &out.OwnerUserID,
 		&out.Parameters, &note, &out.ActionID, &out.SuccessorSessionID, &endMode,
 		&out.EndActionID, &reason, &out.RequestedAt, &out.DueAt, &out.DepositedAt, &out.DoneAt,
 		&out.AbandonedAt, &out.SeenAt, &out.TriggerKind, &out.TriggerContext, &out.TriggerThreshold,
-		&out.WaitEndsAt,
+		&out.WaitEndsAt, &out.NoteSignalBCID, &out.NoteSignalAckedAt, &out.NoteRemindedAt,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -403,4 +393,39 @@ func (r *OrchestrationRepo) PostHandoffStageLines(
 		out = append(out, tr)
 	}
 	return out, rows.Err()
+}
+
+// HibernatedHandoffExists reports whether the session sleeps in a hibernated
+// handoff.
+func (r *OrchestrationRepo) HibernatedHandoffExists(ctx context.Context, sessionID int64) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var exists bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM handoffs WHERE session_id = $1 AND state = 'hibernated')
+	`, sessionID).Scan(&exists); err != nil {
+		return false, fmt.Errorf("check hibernated handoff for session %d: %w", sessionID, err)
+	}
+	return exists, nil
+}
+
+// AbandonHibernatedHandoff cancels a sleep. Only a row still hibernated moves, so
+// a wake-up that claimed it first is never undone: the caller learns it from the
+// false answer and refuses the gesture.
+func (r *OrchestrationRepo) AbandonHibernatedHandoff(ctx context.Context, sessionID int64, reason string, now time.Time) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	trimmed := domain.TruncateRunes(strings.TrimSpace(reason), 500)
+	tag, err := q.Exec(ctx, `
+		UPDATE handoffs
+		SET state = 'abandoned',
+		    due_at = NULL,
+		    abandoned_at = COALESCE(abandoned_at, $2),
+		    seen_at = COALESCE(seen_at, $2),
+		    reason = COALESCE(NULLIF($3, ''), NULLIF(reason, ''), 'sleep ended')
+		WHERE session_id = $1
+		  AND state = 'hibernated'
+	`, sessionID, now, trimmed)
+	if err != nil {
+		return false, fmt.Errorf("abandon hibernated handoff of session %d: %w", sessionID, err)
+	}
+	return tag.RowsAffected() > 0, nil
 }

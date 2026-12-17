@@ -114,6 +114,8 @@ function place(el, anchor) {
   const top = el.offsetHeight || 120;
   let y = r.bottom + 4;
   if (y + top > window.innerHeight - 8 && r.top - top - 4 > 8) y = r.top - top - 4;
+  // Neither below nor above: slide it up, so that its last items stay reachable.
+  y = Math.min(y, window.innerHeight - top - 8);
   el.style.setProperty('left', `${left}px`);
   el.style.setProperty('top', `${Math.max(8, y)}px`);
 }

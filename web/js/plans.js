@@ -27,7 +27,7 @@ import { REQUEST_HIST_MIN, SINCE_HIST_MIN, WEEK_MIN, SLICES_WEEK,
          tokensByProvider, windowSerie, prevails, mainScope, normalizeScope,
          readPlansFolded, writePlansFolded, readFoldedGroups, writeFoldedGroups,
          accountLiveUsage, ribbonGroupSummary, weeklyTokenTotal, isBackupProvider,
-         providerBillingTier, ribbonDisplayName, ribbonTierLabel,
+         providerBillingTier, providerHasMeter, ribbonDisplayName, ribbonTierLabel,
          isManualOnlyProvider, isSuspendedProvider, ribbonAccounts, ribbonKeepsAccount,
          bareLocalEntry, bareSuspendedEntry, bareUnmeasuredEntry,
          isRequestQuota, quotaPercent, dailyRequestSeries, longestQuota,
@@ -40,8 +40,7 @@ import { currentAppLanguage, tp } from './i18n-pure.js';
 import { ribbonOverflowState, stableSnapshot } from './account-quota-pure.js';
 import { MONTH_WINDOWS, UI_ENTRY_KEYS, chevronSvg, compactDue, entryKey,
          tagLabel } from './plans-shared.js';
-import { renderCard, renderChip, renderGroupHead, renderLocal, renderSuspended,
-         renderUnmeasured } from './plans-tiles.js';
+import { renderCard, renderGroupHead } from './plans-tiles.js';
 import { positionPopover, renderDetailPopover } from './plans-popover.js';
 
 const POLL_MS = 60000;
@@ -83,11 +82,11 @@ function windowAccount(cs, win, scope = null) {
 
 /** Builds the display model of one provider from its accounts, quota history and 7-day usage. */
 function buildProviderModel(cs, hist, usage, manualOnlyIds, nowMs) {
-  const { qs, montrees: shown, groupes: groups, fraiche: fresh } = shownWindows(cs);
+  const { qs, montrees: shown, groupes: groups, fraiche: fresh } = shownWindows(cs, nowMs);
   if (!qs.length) return null;
   const prov = cs[0].provider;
   const name = displayName(cs[0]);
-  const { ageS, perimee: stale, cause, causeDetail, quotaUnreadable, degrade } = blockState(cs, nowMs);
+  const { ageS, perimee: stale, cause, causeDetail, quotaUnreadable, degrade, lastObserved } = blockState(cs, nowMs);
   // Partition into primary long window, optional primary 5 h short rail, and secondary
   // pools. The primary long window always drives the headline percentage, 6 px bar, tile
   // tint, and detail popover global status; the 5 h rail alerts independently at >= 85%
@@ -100,13 +99,13 @@ function buildProviderModel(cs, hist, usage, manualOnlyIds, nowMs) {
     : groups;
   const longWindow = partition.longWindow || longestQuota(shown) || shown[0];
   const longPct = quotaPercent(longWindow);
-  const longState = levelTier(longWindow, degrade);
+  const longState = levelTier(longWindow, degrade, nowMs);
   const longResetShort = longWindow ? compactDue(longWindow.resets_at, nowMs) : null;
   const longWindowTag = longWindow ? tagLabel(longWindow.window) : '';
 
   const shortWin = partition.shortWindow;
   const shortPct = shortWin ? quotaPercent(shortWin) : null;
-  const shortState = shortWin ? levelTier(shortWin, degrade) : null;
+  const shortState = shortWin ? levelTier(shortWin, degrade, nowMs) : null;
   const shortResetShort = shortWin ? compactDue(shortWin.resets_at, nowMs) : null;
   const shortTension = isShortWindowTension(shortWin, degrade);
 
@@ -199,6 +198,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyIds, nowMs) {
     causeDetail,
     quotaUnreadable,
     degrade,
+    lastObserved,
     credit,
     creditScopes,
     dayRequests,
@@ -224,12 +224,6 @@ function scopeForecasts(groups, cs, nowMs) {
   }
   return out;
 }
-
-/**
- * Whether an entry of the ribbon has a detail sheet to open: a measured one, suspended or
- * not. Not what nothing measures, nor a suspended provider without a window.
- */
-const hasSheet = (item) => !item.unmeasured && !item.bare;
 
 /** Keeps the strip wrap's overflow marks (fade edges, scroll buttons) in step with its real scroll position. */
 function syncRibbonOverflow(wrap, track, btnL, btnR) {
@@ -271,11 +265,6 @@ function renderRibbon(el, ordered, nowMs) {
   }
   const showTierTags = primaryTiers.size > 1;
   let currentTier = null;
-  const closeAll = () => {
-    openProvider = null;
-    levelsOpen = false;
-    if (lastDraw) lastDraw();
-  };
   const toggleGroup = (tier) => (ev) => {
     ev.stopPropagation();
     if (foldedGroups.has(tier)) foldedGroups.delete(tier);
@@ -300,7 +289,7 @@ function renderRibbon(el, ordered, nowMs) {
         track.appendChild(renderGroupHead({
           tier,
           label: ribbonTierLabel(tier),
-          summary: ribbonGroupSummary(tItems),
+          summary: ribbonGroupSummary(tItems, nowMs),
           collapsed: foldedGroups.has(tier),
           folded,
           onToggle: toggleGroup(tier),
@@ -326,11 +315,10 @@ function renderRibbon(el, ordered, nowMs) {
       levelsOpen = false;
       if (openProvider) readPopoverDetails(); if (lastDraw) lastDraw();
     };
-    const node = item.suspended ? renderSuspended(item, expanded, onToggle, folded)
-      : item.local ? renderLocal(item, folded, closeAll)
-        : item.unmeasured ? renderUnmeasured(item, folded, closeAll)
-          : folded ? renderChip(item, expanded, onToggle) : renderCard(item, expanded, onToggle);
-    if (expanded && hasSheet(item)) {
+    // Every kind of entry — metered, unmetered, local, suspended — is the same card and
+    // opens the same popover (#911).
+    const node = renderCard(item, expanded, onToggle, folded);
+    if (expanded) {
       activeAnchor = node;
       activeItem = item;
     }
@@ -486,9 +474,13 @@ function drawRibbon() {
   }
   const nowMs = Date.now();
   // No quota window: live local readiness when local, struck-through when suspended, else
-  // the sober entry of a connected account nothing measures.
+  // the sober entry of a connected account nothing measures. A provider whose rows all come
+  // from refusals (`out_of_credit`, #910) has no meter: it never gets a gauge nor a window,
+  // only the sober entry, with its next try while a backoff runs.
   const models = [...providers.values()].map((cs) => {
-    const item = buildProviderModel(cs, histLast, usage, manualOnlyIds, nowMs)
+    const item = (providerHasMeter(cs)
+        ? buildProviderModel(cs, histLast, usage, manualOnlyIds, nowMs)
+        : null)
       || bareLocalEntry(cs, displayName(cs[0]), manualOnlyIds)
       || bareSuspendedEntry(cs, displayName(cs[0]))
       || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyIds);
@@ -504,7 +496,7 @@ function drawRibbon() {
   const ordered = orderProvidersByImportance(models);
   // A provider left without a sheet (nothing measures it anymore, or it is struck through
   // without a window) closes the open one: there would be nothing to show.
-  if (openProvider && !ordered.some((m) => entryKey(m) === openProvider && hasSheet(m))) openProvider = null;
+  if (openProvider && !ordered.some((m) => entryKey(m) === openProvider)) openProvider = null;
 
   lastDraw = () => renderRibbon(el, ordered, Date.now());
   lastDraw();

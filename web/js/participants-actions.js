@@ -10,6 +10,7 @@ import { $, $$, all, api, SESSION_STATE, sessionState, h, navigate, agoView, HUM
   doSessionName } from './core.js';
 import { tp } from './i18n-pure.js';
 import { blockedText, POLL_DELAY_MS } from './core-pure.js';
+import { sessionAnswerLine } from './session-answer-pure.js';
 import { unfilteredPath } from './context-filter-pure.js';
 import { notePulseClock, getCurrentUser } from './state.js';
 import { participantsWindow, openNewThread } from './participant-picker.js';
@@ -211,8 +212,11 @@ function listeningLine(handle, sessionId) {
   const whenAt = state === 'injoignable' && (ses || sessionId == null) ? agoView(ses || a) : null;
   const blocking = sessionId != null ? blockedText(ses)
     : state === 'injoignable' ? [...a.sessions.values()].map(blockedText).find(Boolean) || null : null;
+  // one state, its reason: a session that will not answer for now says why (#895).
+  const answer = sessionId != null ? sessionAnswerLine(ses && ses.answer) : null;
   return { etat: state, blocage: blocking,
-    texte: tp('ppl.state_of', { etat: SESSION_STATE[state] }) + (whenAt ? ` · ${whenAt}` : '') + (blocking ? `\n${blocking}` : '') };
+    texte: tp('ppl.state_of', { etat: SESSION_STATE[state] }) + (whenAt ? ` · ${whenAt}` : '') +
+      (answer ? `\n${answer}` : '') + (blocking ? `\n${blocking}` : '') };
 }
 
 /**

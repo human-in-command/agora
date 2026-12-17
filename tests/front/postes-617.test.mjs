@@ -19,17 +19,6 @@ function cas(nom, f) {
   try { f(); } catch (e) { echecs += 1; console.error(`ÉCHEC : ${nom}\n  ${e.message}`); }
 }
 
-const SEUILS = { haut: 85, moyen: 50 };   // the single rule (sessions-pure.js)
-
-cas('niveau de jauge : seuils pile compris, sans mesure inconnue', () => {
-  assert.equal(P.gaugeLevel(49, SEUILS), 'bas');
-  assert.equal(P.gaugeLevel(50, SEUILS), 'moyen');
-  assert.equal(P.gaugeLevel(85, SEUILS), 'haut');
-  assert.equal(P.gaugeLevel(null, SEUILS), 'inconnue');
-  assert.equal(P.gaugeLevel(undefined, SEUILS), 'inconnue');
-  assert.equal(P.gaugeLevel('x', SEUILS), 'inconnue');
-});
-
 cas('initiales : deux premiers mots, chiffres compris ; un mot seul, ses deux lettres', () => {
   assert.equal(P.sessionInitials('Expert UX UI Odea'), 'EU');
   assert.equal(P.sessionInitials('Lot 617'), 'L6');

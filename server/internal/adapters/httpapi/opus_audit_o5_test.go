@@ -65,15 +65,9 @@ func TestCapabilitiesMarkdownPublicRoute(t *testing.T) {
 }
 
 func TestExtractLaunchOfferModelsAndRepos(t *testing.T) {
-	caps := map[string]any{
-		"models": []any{
-			"claude-sonnet-4-6",
-			map[string]any{"id": "claude-opus-4-6", "label": "Opus", "default": true},
-		},
-		"repositories": []any{
-			map[string]any{"name": "agora", "path": "/home/dev/agora"},
-			map[string]any{"name": "secret-repo", "path": "/home/dev/secret-repo"},
-		},
+	caps := map[string]json.RawMessage{
+		"models":       json.RawMessage(`["claude-sonnet-4-6", {"id": "claude-opus-4-6", "label": "Opus", "default": true}]`),
+		"repositories": json.RawMessage(`[{"name": "agora", "path": "/home/dev/agora"}, {"name": "secret-repo", "path": "/home/dev/secret-repo"}]`),
 	}
 	models := extractLaunchOfferModels(caps)
 	if len(models) != 2 {

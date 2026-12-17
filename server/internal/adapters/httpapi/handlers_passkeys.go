@@ -1,21 +1,16 @@
 package httpapi
 
 import (
-	"context"
-	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
-	"agora/server/internal/ports"
 	"agora/shared/apiv3"
 )
 
@@ -32,111 +27,6 @@ const (
 	ceremonyRegistration   passkeyCeremonyKind = "registration"
 	ceremonyAuthentication passkeyCeremonyKind = "authentication"
 )
-
-type passkeyCeremony struct {
-	Kind      passkeyCeremonyKind `json:"kind"`
-	Challenge []byte              `json:"challenge"`
-	UserID    int64               `json:"user_id"`
-	Label     string              `json:"label"`
-	ExpiresAt time.Time           `json:"expires_at"`
-}
-
-// passkeyCeremonyStore persists short-lived WebAuthn ceremonies in the shared
-// EphemeralStore when configured (cluster-ready via Valkey or PostgreSQL),
-// falling back to a process-local map only when EphemeralStore is nil
-// (lightweight unit tests).
-type passkeyCeremonyStore struct {
-	ephemeral ports.EphemeralStore
-	mu        sync.Mutex
-	items     map[string]passkeyCeremony
-}
-
-func newPasskeyCeremonyStore(ephemeral ports.EphemeralStore) *passkeyCeremonyStore {
-	return &passkeyCeremonyStore{
-		ephemeral: ephemeral,
-		items:     make(map[string]passkeyCeremony),
-	}
-}
-
-func (s *passkeyCeremonyStore) open(ctx context.Context, kind passkeyCeremonyKind, now time.Time, userID int64, label string) (string, []byte, error) {
-	var idBytes [16]byte
-	if _, err := rand.Read(idBytes[:]); err != nil {
-		return "", nil, err
-	}
-	challenge := make([]byte, 32)
-	if _, err := rand.Read(challenge); err != nil {
-		return "", nil, err
-	}
-	id := hex.EncodeToString(idBytes[:])
-	ceremony := passkeyCeremony{
-		Kind:      kind,
-		Challenge: challenge,
-		UserID:    userID,
-		Label:     label,
-		ExpiresAt: now.Add(passkeyCeremonyTTL),
-	}
-
-	if s.ephemeral != nil {
-		payload, err := json.Marshal(ceremony)
-		if err != nil {
-			return "", nil, err
-		}
-		if err := s.ephemeral.SetKV(ctx, passkeyCeremonyKeyPrefix+id, payload, passkeyCeremonyTTL); err != nil {
-			return "", nil, err
-		}
-		return id, challenge, nil
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for k, v := range s.items {
-		if !v.ExpiresAt.After(now) {
-			delete(s.items, k)
-		}
-	}
-	if len(s.items) >= passkeyMaxCeremonies {
-		for k := range s.items {
-			delete(s.items, k)
-			if len(s.items) < passkeyMaxCeremonies {
-				break
-			}
-		}
-	}
-	s.items[id] = ceremony
-	return id, challenge, nil
-}
-
-func (s *passkeyCeremonyStore) take(ctx context.Context, id string, kind passkeyCeremonyKind, now time.Time) (passkeyCeremony, bool) {
-	if id == "" {
-		return passkeyCeremony{}, false
-	}
-	if s.ephemeral != nil {
-		raw, ok, err := s.ephemeral.GetAndDeleteKV(ctx, passkeyCeremonyKeyPrefix+id)
-		if err != nil || !ok {
-			return passkeyCeremony{}, false
-		}
-		var c passkeyCeremony
-		if err := json.Unmarshal(raw, &c); err != nil {
-			return passkeyCeremony{}, false
-		}
-		if c.Kind != kind || !c.ExpiresAt.After(now) {
-			return passkeyCeremony{}, false
-		}
-		return c, true
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	c, ok := s.items[id]
-	if !ok {
-		return passkeyCeremony{}, false
-	}
-	delete(s.items, id)
-	if c.Kind != kind || !c.ExpiresAt.After(now) {
-		return passkeyCeremony{}, false
-	}
-	return c, true
-}
 
 func (rt *Router) registerPasskeyRoutes() {
 	// Public passkey sign-in routes
@@ -222,16 +112,16 @@ func (rt *Router) handlePasskeyLoginOptions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	rpID := rt.effectivePasskeyRPID(r)
-	opts := map[string]any{
-		"challenge":        base64.RawURLEncoding.EncodeToString(challenge),
-		"timeout":          int(passkeyCeremonyTTL.Milliseconds()),
-		"rpId":             rpID,
-		"userVerification": "required",
+	opts := passkeyLoginOptionsJSON{
+		Challenge:        base64.RawURLEncoding.EncodeToString(challenge),
+		Timeout:          int(passkeyCeremonyTTL.Milliseconds()),
+		RPID:             rpID,
+		UserVerification: "required",
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"ceremony": ceremonyID,
-		"options":  opts,
+	WriteJSON(w, http.StatusOK, passkeyLoginOptionsResponseJSON{
+		Ceremony: ceremonyID,
+		Options:  opts,
 	})
 }
 
@@ -322,16 +212,16 @@ func (rt *Router) handlePasskeyLoginVerify(w http.ResponseWriter, r *http.Reques
 	}
 
 	setInterfaceCookie(w, r, res.Session.CookieToken, res.Session.ExpiresAt)
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"authenticated": true,
-		"expires_in_s":  int(res.Session.ExpiresAt.Sub(now).Seconds()),
-		"user": map[string]any{
-			"id":             res.User.ID,
-			"login":          res.User.Login,
-			"display_name":   res.User.DisplayName,
-			"email":          res.User.Email,
-			"platform_admin": res.User.PlatformAdmin,
-			"code_court":     false,
+	WriteJSON(w, http.StatusOK, passkeyLoginResultJSON{
+		Authenticated: true,
+		ExpiresInS:    int(res.Session.ExpiresAt.Sub(now).Seconds()),
+		User: passkeyLoginUserJSON{
+			ID:            res.User.ID,
+			Login:         res.User.Login,
+			DisplayName:   res.User.DisplayName,
+			Email:         res.User.Email,
+			PlatformAdmin: res.User.PlatformAdmin,
+			CodeCourt:     false,
 		},
 	})
 }
@@ -357,7 +247,7 @@ func (rt *Router) handlePasskeyRegisterOptions(w http.ResponseWriter, r *http.Re
 
 	userName := actor.UserLogin
 	displayName := actor.UserLogin
-	exclude := make([]map[string]any, 0)
+	exclude := make([]passkeyExcludeCredentialJSON, 0)
 	if rt.deps.Auth != nil {
 		if err := rt.deps.Auth.VerifyUserCode(r.Context(), actor.UserID, actor.UserLogin, body.Code, clientIP(r), r.UserAgent()); err != nil {
 			WriteError(w, r, rt.deps.Logger, err)
@@ -367,7 +257,7 @@ func (rt *Router) handlePasskeyRegisterOptions(w http.ResponseWriter, r *http.Re
 		userName = prof.UserName
 		displayName = prof.DisplayName
 		for _, cid := range prof.ExcludeCredentialIDs {
-			exclude = append(exclude, map[string]any{"type": "public-key", "id": cid})
+			exclude = append(exclude, passkeyExcludeCredentialJSON{Type: "public-key", ID: cid})
 		}
 	}
 
@@ -387,35 +277,35 @@ func (rt *Router) handlePasskeyRegisterOptions(w http.ResponseWriter, r *http.Re
 	userHandle := []byte(fmt.Sprintf("agora-user-%d", actor.UserID))
 	rpID := rt.effectivePasskeyRPID(r)
 
-	opts := map[string]any{
-		"rp": map[string]any{
-			"id":   rpID,
-			"name": passkeyRPName,
+	opts := passkeyRegisterOptionsJSON{
+		RP: passkeyRPJSON{
+			ID:   rpID,
+			Name: passkeyRPName,
 		},
-		"user": map[string]any{
-			"id":          base64.RawURLEncoding.EncodeToString(userHandle),
-			"name":        userName,
-			"displayName": displayName,
+		User: passkeyUserJSON{
+			ID:          base64.RawURLEncoding.EncodeToString(userHandle),
+			Name:        userName,
+			DisplayName: displayName,
 		},
-		"challenge": base64.RawURLEncoding.EncodeToString(challenge),
-		"pubKeyCredParams": []map[string]any{
-			{"type": "public-key", "alg": -7},   // ES256
-			{"type": "public-key", "alg": -8},   // EdDSA
-			{"type": "public-key", "alg": -257}, // RS256
+		Challenge: base64.RawURLEncoding.EncodeToString(challenge),
+		PubKeyCredParams: []passkeyCredParamJSON{
+			{Type: "public-key", Alg: -7},   // ES256
+			{Type: "public-key", Alg: -8},   // EdDSA
+			{Type: "public-key", Alg: -257}, // RS256
 		},
-		"timeout": int(passkeyCeremonyTTL.Milliseconds()),
-		"authenticatorSelection": map[string]any{
-			"residentKey":      "required",
-			"userVerification": "required",
+		Timeout: int(passkeyCeremonyTTL.Milliseconds()),
+		AuthenticatorSelection: passkeyAuthenticatorSelectionJSON{
+			ResidentKey:      "required",
+			UserVerification: "required",
 		},
-		"attestation":        "none",
-		"excludeCredentials": exclude,
+		Attestation:        "none",
+		ExcludeCredentials: exclude,
 	}
 
 	w.Header().Set("Cache-Control", "no-store")
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"ceremony": ceremonyID,
-		"options":  opts,
+	WriteJSON(w, http.StatusOK, passkeyRegisterOptionsResponseJSON{
+		Ceremony: ceremonyID,
+		Options:  opts,
 	})
 }
 
@@ -480,9 +370,9 @@ func (rt *Router) handlePasskeyRegister(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"id":    factorID,
-		"label": c.Label,
+	WriteJSON(w, http.StatusCreated, passkeyIDLabelJSON{
+		ID:    factorID,
+		Label: c.Label,
 	})
 }
 
@@ -512,9 +402,9 @@ func (rt *Router) handlePasskeyRename(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":    factorID,
-		"label": label,
+	WriteJSON(w, http.StatusOK, passkeyIDLabelJSON{
+		ID:    factorID,
+		Label: label,
 	})
 }
 
@@ -550,9 +440,9 @@ func (rt *Router) handlePasskeyWithdraw(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":        factorID,
-		"withdrawn": true,
+	WriteJSON(w, http.StatusOK, passkeyWithdrawJSON{
+		ID:        factorID,
+		Withdrawn: true,
 	})
 }
 
@@ -574,5 +464,5 @@ func (rt *Router) handleAuthFactorAlertSeen(w http.ResponseWriter, r *http.Reque
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "id": alertID})
+	WriteJSON(w, http.StatusOK, passkeyAlertSeenJSON{OK: true, ID: alertID})
 }

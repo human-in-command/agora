@@ -32,7 +32,7 @@ func TestDataMarksIntegration(t *testing.T) {
 		{map[string]any{"zdr": "yes"}, "yes", false},
 		{map[string]any{"supervised": true}, "yes", true},
 		{map[string]any{"zdr": "no"}, "no", true},
-		{map[string]any{"zdr": "unknown", "supervised": false}, "unknown", false},
+		{map[string]any{"zdr": "no", "supervised": false}, "no", false},
 	} {
 		resp, raw := rtJSON(t, h.srv, http.MethodPost, marksPath, tc.body, h.opHeaders)
 		var out struct {
@@ -44,7 +44,7 @@ func TestDataMarksIntegration(t *testing.T) {
 			t.Fatalf("%v: status=%d body=%s, want zdr=%s supervised=%v", tc.body, resp.StatusCode, raw, tc.zdr, tc.supervised)
 		}
 	}
-	for _, body := range []map[string]any{{}, {"zdr": "maybe"}} {
+	for _, body := range []map[string]any{{}, {"zdr": "maybe"}, {"zdr": "unknown"}} {
 		if resp, raw := rtJSON(t, h.srv, http.MethodPost, marksPath, body, h.opHeaders); resp.StatusCode != http.StatusUnprocessableEntity {
 			t.Fatalf("%v: status=%d body=%s, want 422", body, resp.StatusCode, raw)
 		}

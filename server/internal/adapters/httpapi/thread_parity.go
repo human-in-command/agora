@@ -146,142 +146,36 @@ func maskReactionsForViewer(list []domain.Reaction, viewerUserID int64, agentsMa
 	return out
 }
 
-// masksForSystemMessage computes the exact foreign-agent text masks that apply
-// to one system message for viewerUserID. Explicit agent IDs (CausedByAgent and
-// event_data *_agent_id fields) take precedence so an homonymous agent owned by
-// the viewer stays unmasked on its own lines; unmatched legacy handles or bare
-// names (such as historical availability withdrawals) fall back to thread-scoped
-// agentsMap entries and mask whenever any foreign candidate matches (safe on
-// ambiguity).
-func masksForSystemMessage(
-	m domain.Message,
-	extraEventData []byte,
-	viewerUserID int64,
-	agentsMap map[int64]agentIdentityRow,
-) []domain.AgentTextMask {
-	if viewerUserID <= 0 || len(agentsMap) == 0 {
-		return nil
-	}
-	refs := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
-	if len(extraEventData) > 0 {
-		extra := domain.ExtractSystemEventAgentRefs(extraEventData, "")
-		refs.AgentIDs = append(refs.AgentIDs, extra.AgentIDs...)
-		refs.Handles = append(refs.Handles, extra.Handles...)
-		refs.BareNames = append(refs.BareNames, extra.BareNames...)
-	}
-
-	explicitIDs := make([]int64, 0, len(refs.AgentIDs)+1)
-	if m.CausedByAgent != nil && *m.CausedByAgent > 0 {
-		explicitIDs = append(explicitIDs, *m.CausedByAgent)
-	}
-	explicitIDs = append(explicitIDs, refs.AgentIDs...)
-
-	matchedHandles := make(map[string]struct{}, len(explicitIDs))
-	matchedBare := make(map[string]struct{}, len(explicitIDs))
-	maskSeen := make(map[int64]struct{})
-	var masks []domain.AgentTextMask
-
-	addMask := func(id int64, ident agentIdentityRow) {
-		if _, dup := maskSeen[id]; dup {
-			return
-		}
-		if !isForeignOwner(viewerUserID, ident.OwnerUserID) || isHumanAgentType(ident.AgentType) || isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
-			return
-		}
-		maskSeen[id] = struct{}{}
-		masks = append(masks, domain.AgentTextMask{
-			Handle:     ident.Handle,
-			Name:       ident.Name,
-			PublicName: ident.publicNameForForeign(),
-		})
-	}
-
-	for _, id := range explicitIDs {
-		if ident, ok := agentsMap[id]; ok {
-			if ident.Handle != "" {
-				matchedHandles[ident.Handle] = struct{}{}
-			}
-			if ident.Name != "" {
-				matchedBare[ident.Name] = struct{}{}
-			}
-			addMask(id, ident)
-		}
-	}
-	for _, h := range refs.Handles {
-		if _, ok := matchedHandles[h]; ok {
-			continue
-		}
-		// If the viewer already owns an agent with this exact handle in scope,
-		// leaving the handle unmasked leaks nothing and preserves the owner's
-		// own historical system lines.
-		viewerOwnsHandle := false
-		for _, ident := range agentsMap {
-			if ident.Handle == h && ident.OwnerUserID == viewerUserID {
-				viewerOwnsHandle = true
-				break
-			}
-		}
-		if viewerOwnsHandle {
-			continue
-		}
-		for id, ident := range agentsMap {
-			if ident.Handle == h {
-				addMask(id, ident)
-			}
-		}
-	}
-	for _, bn := range refs.BareNames {
-		if _, ok := matchedBare[bn]; ok {
-			continue
-		}
-		// Same rule for bare names (e.g. historical withdrawal lines): never
-		// replace a bare name the viewer already owns with a colleague's project.
-		viewerOwnsBare := false
-		for _, ident := range agentsMap {
-			if ident.Name == bn && ident.OwnerUserID == viewerUserID {
-				viewerOwnsBare = true
-				break
-			}
-		}
-		if viewerOwnsBare {
-			continue
-		}
-		for id, ident := range agentsMap {
-			if ident.Name == bn {
-				addMask(id, ident)
-			}
-		}
-	}
-	return masks
-}
-
+// sanitizeSystemEventDataWithMasks names the agents of a line's event data field
+// by field: the same handle can stand twice through two sessions of one agent,
+// and each field reads the role of its own session (#943).
 func sanitizeSystemEventDataWithMasks(data map[string]any, masks []domain.AgentTextMask) map[string]any {
 	if len(data) == 0 || len(masks) == 0 {
 		return data
 	}
 	out := make(map[string]any, len(data))
 	for k, v := range data {
-		out[k] = sanitizeSystemEventValueWithMasks(v, masks)
+		out[k] = sanitizeSystemEventValueWithMasks(v, masks, k)
 	}
 	return out
 }
 
-func sanitizeSystemEventValueWithMasks(v any, masks []domain.AgentTextMask) any {
+func sanitizeSystemEventValueWithMasks(v any, masks []domain.AgentTextMask, field string) any {
 	switch tv := v.(type) {
 	case string:
-		return domain.SanitizeSystemText(tv, masks)
+		return domain.SanitizeLineField(tv, masks, field)
 	case map[string]any:
 		return sanitizeSystemEventDataWithMasks(tv, masks)
 	case []any:
 		cp := make([]any, len(tv))
 		for i, elem := range tv {
-			cp[i] = sanitizeSystemEventValueWithMasks(elem, masks)
+			cp[i] = sanitizeSystemEventValueWithMasks(elem, masks, field)
 		}
 		return cp
 	case []string:
 		cp := make([]string, len(tv))
 		for i, s := range tv {
-			cp[i] = domain.SanitizeSystemText(s, masks)
+			cp[i] = domain.SanitizeLineField(s, masks, field)
 		}
 		return cp
 	default:
@@ -363,27 +257,32 @@ const (
 	gatewaySilentWindow = 15 * time.Minute
 )
 
-func buildGatewayPresence(seenAt, prevCallAt *time.Time, readUpto int64, now time.Time) map[string]any {
+// uiGatewayPresence is the public presence object of a code gateway (guest):
+// all four keys are always on the wire, the nullable ones as null.
+type uiGatewayPresence struct {
+	State    string `json:"state"`
+	SinceS   *int64 `json:"since_s"`
+	PaceS    *int64 `json:"pace_s"`
+	ReadUpto int64  `json:"read_up_to"`
+}
+
+func buildGatewayPresence(seenAt, prevCallAt *time.Time, readUpto int64, now time.Time) *uiGatewayPresence {
 	if seenAt == nil {
-		return map[string]any{
-			"state":      "never",
-			"since_s":    nil,
-			"pace_s":     nil,
-			"read_up_to": readUpto,
-		}
+		return &uiGatewayPresence{State: "never", ReadUpto: readUpto}
 	}
 	sinceDur := now.Sub(*seenAt)
 	if sinceDur < 0 {
 		sinceDur = 0
 	}
 	sinceS := int64((sinceDur + time.Second/2) / time.Second)
-	var paceS any
+	var paceS *int64
 	if prevCallAt != nil {
 		paceDur := seenAt.Sub(*prevCallAt)
 		if paceDur < 0 {
 			paceDur = 0
 		}
-		paceS = int64((paceDur + time.Second/2) / time.Second)
+		p := int64((paceDur + time.Second/2) / time.Second)
+		paceS = &p
 	}
 	state := "silent"
 	switch {
@@ -392,11 +291,11 @@ func buildGatewayPresence(seenAt, prevCallAt *time.Time, readUpto int64, now tim
 	case sinceDur < gatewaySilentWindow:
 		state = "seen"
 	}
-	return map[string]any{
-		"state":      state,
-		"since_s":    sinceS,
-		"pace_s":     paceS,
-		"read_up_to": readUpto,
+	return &uiGatewayPresence{
+		State:    state,
+		SinceS:   &sinceS,
+		PaceS:    paceS,
+		ReadUpto: readUpto,
 	}
 }
 
@@ -1412,6 +1311,8 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		sessionIDs = append(sessionIDs, id)
 	}
 	agentsMap, sessMap := rt.lookupAgentIdentities(ctx, actor.UserID, agentIDs, sessionIDs)
+	// One grouped read for the whole thread (#895).
+	deliveryStates := rt.loadAnswerReadings(ctx, sessionIDs)
 	var teamsMap map[int64]threadTeamMeta
 	var teamAvailRefs map[int64]string
 	if th.Scope == "team" && th.TeamID != nil && *th.TeamID > 0 {
@@ -1665,6 +1566,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		}
 	}
 	levelOverridesByOwner := rt.loadUserLevelOverridesByOwners(ctx, partOwnerIDs)
+	levelChoicesByOwner := rt.loadUserLevelModelChoicesByOwners(ctx, partOwnerIDs)
 	requestedLevels := rt.requestedSessionLevels(ctx, sessionIDs)
 	hibernatedBySession := make(map[int64]map[string]any)
 	if rt.deps.DB != nil && len(sessionIDs) > 0 {
@@ -1738,6 +1640,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			requestedLevelVal any
 			warningVal        any
 			liveStateVal      any
+			answerVal         any
 			actObjVal         any
 			inTurnVal         any
 		)
@@ -1757,7 +1660,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 				if partOID == 0 {
 					partOID = p.OwnerUserID
 				}
-				levelVal = resolvedSessionLevelVal(p.AgentType, si.model, effortStringFromVal(si.reasoning), levelOverridesByOwner[partOID])
+				levelVal = resolvedSessionLevelVal(p.AgentType, si.model, effortStringFromVal(si.reasoning), levelChoicesByOwner[partOID], levelOverridesByOwner[partOID])
 				requestedLevelVal = nullableString(requestedLevels[*p.SessionID])
 				var inTurn *bool
 				if si.presence != nil {
@@ -1766,15 +1669,13 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 					presAt = nullableTime(si.presence.PresenceAt)
 					inTurn = si.presence.InTurn
 				}
-				liveStateVal = deriveSessionLiveStateFull(now, sessionLiveStateInput{
-					EndedAt:          si.endedAt,
-					Deliverer:        si.deliverer,
-					HeartbeatAt:      si.heartbeatAt,
-					LastSeenAt:       &si.lastSeenAt,
-					Presence:         si.presence,
-					HasDisconnection: si.hasDisconnection,
-					DeliveryBlocked:  si.deliveryBlocked,
-				})
+				answer := sessionAnswer(now, answerInputFor(sessionLiveStateInput{
+					EndedAt: si.endedAt, Deliverer: si.deliverer, HeartbeatAt: si.heartbeatAt,
+					LastSeenAt: &si.lastSeenAt, Presence: si.presence,
+					HasDisconnection: si.hasDisconnection, DeliveryBlocked: si.deliveryBlocked,
+				}, deliveryStates[*p.SessionID]))
+				liveStateVal = answer.State
+				answerVal = sessionAnswerJSON(answer)
 				actObj, actInTurn := buildSessionActivityView(now, si.endedAt, si.presence, si.caps)
 				actObjVal = actObj
 				inTurnVal = actInTurn
@@ -1883,6 +1784,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 			"session_role":     sRole,
 			"is_mine":          actor.UserID > 0 && partOwnerID == actor.UserID,
 			"state":            liveStateVal,
+			"answer":           answerVal,
 			"hibernated":       hibernatedVal,
 			"handoff":          handoffVal,
 			"activity":         actObjVal,
@@ -2349,6 +2251,12 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 				agentIDSet[rx.AgentID] = struct{}{}
 			}
 		}
+		// The sessions an entry or departure line speaks of (#943).
+		for _, speaker := range domain.EntryLineSpeakers(m.EventData) {
+			if speaker.SessionID > 0 {
+				sessionIDSet[speaker.SessionID] = struct{}{}
+			}
+		}
 	}
 	var sysHandles []string
 	var sysBareNames []string
@@ -2778,7 +2686,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 
 	timer.mark("team_name")
 	items := make([]map[string]any, 0, len(page.Items))
-	reactionsMap := make(map[string][]map[string]any)
+	reactionsMap := make(map[string]any)
 	sessionRefs := map[string]string{}
 	for _, m := range page.Items {
 		ex := extras[m.ID]
@@ -2900,7 +2808,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		}
 		var sysMasks []domain.AgentTextMask
 		if m.Kind == domain.MessageKindSystem {
-			sysMasks = masksForSystemMessage(m, ex.eventDataRaw, actor.UserID, agentsMap)
+			sysMasks = masksForSystemMessage(m, ex.eventDataRaw, actor.UserID, agentsMap, sessMap)
 		}
 		if m.Event != "" {
 			rawEvtData := ex.eventData

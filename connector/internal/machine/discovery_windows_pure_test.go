@@ -15,7 +15,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-const testProfile = `C:\Users\clara`
+const testProfile = `C:\Users\emma`
 
 func TestWindowsPathThreeSpellings(t *testing.T) {
 	for _, p := range []string{`C:\Sources\acme\coher`, `C:/Sources/acme/coher`, `/c/Sources/acme/coher`,
@@ -36,7 +36,7 @@ func TestWindowsPathThreeSpellings(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"", "relatif", `relatif\a`, `C:relatif`, `\\serveur\partage`, `//serveur/partage`,
-		`\\?\C:\a`, `/home/clara`, `/cc/x`, `C:\a\..\b`, "C:\\a\x00b", `1:\a`} {
+		`\\?\C:\a`, `/home/emma`, `/cc/x`, `C:\a\..\b`, "C:\\a\x00b", `1:\a`} {
 		if c := WindowsPath(p); c != "" {
 			t.Errorf("%q accepté : %q", p, c)
 		}
@@ -46,7 +46,7 @@ func TestWindowsPathThreeSpellings(t *testing.T) {
 func TestUnderWindowsRoot(t *testing.T) {
 	roots := []string{testProfile, `C:\Sources`, `D:\`}
 	for path, expected := range map[string]string{
-		`C:\Sources\acme\coher`: `C:\Sources`, `c:/sources`: `C:\Sources`, `C:\Users\Clara\x`: testProfile,
+		`C:\Sources\acme\coher`: `C:\Sources`, `c:/sources`: `C:\Sources`, `C:\Users\Emma\x`: testProfile,
 		`D:\a\b`: `D:\`, `C:\Sources2\x`: "", `E:\Sources`: "", `C:\Users`: ""} {
 		r, ok := UnderWindowsRoot(path, roots)
 		if r != expected || ok != (expected != "") {
@@ -184,9 +184,9 @@ func (d *fakeDisk) repo(path string) {
 	d.git[WindowsKey(path)] = [2]string{strings.ReplaceAll(path, `\`, "/"), ".git"}
 }
 
-func alien() *fakeDisk {
+func demo() *fakeDisk {
 	d := newDisk(
-		testProfile+`\alien-control\.git\`,
+		testProfile+`\demo-control\.git\`,
 		testProfile+`\Desktop\Travel Planificator\common\flights-mcp-server\.git\`,
 		testProfile+`\AppData\Local\x\.git\`,
 		testProfile+`\scoop\buckets\main\.git\`,
@@ -208,7 +208,7 @@ func alien() *fakeDisk {
 	)
 	d.entries[WindowsKey(testProfile+`\Lien`)] = []WindowsEntry{{Name: "proj", Folder: true}}
 	d.entries[WindowsKey(testProfile+`\Lien\proj`)] = []WindowsEntry{{Name: ".git", Folder: true}}
-	for _, c := range []string{testProfile + `\alien-control`, testProfile + `\Desktop\Travel Planificator\common\flights-mcp-server`,
+	for _, c := range []string{testProfile + `\demo-control`, testProfile + `\Desktop\Travel Planificator\common\flights-mcp-server`,
 		`C:\Sources\acme\coher`, `C:\Sources\acme\knowledge base`, `C:\Sources\acme\web_portal`,
 		`C:\Sources\Agregio\Scale Vpp\dispatch`, `C:\Sources\perso\coher`, `C:\Sources\p1\p2\p3\p4\p5\a6`,
 		testProfile + `\AppData\Local\x`, testProfile + `\scoop\buckets\main`} {
@@ -220,7 +220,7 @@ func alien() *fakeDisk {
 }
 
 func TestFindWindowsRepositoriesAlien(t *testing.T) {
-	d := alien()
+	d := demo()
 	var journal []string
 	got := FindWindowsRepositories(testRules(), testProfile, d.disk(), func(s string) { journal = append(journal, s) })
 	expected := []WindowsRepository{
@@ -231,7 +231,7 @@ func TestFindWindowsRepositoriesAlien(t *testing.T) {
 		{`C:\Sources\Agregio\Scale Vpp\dispatch`, ""},
 		{`C:\Sources\p1\p2\p3\p4\p5\a6`, ""},
 		{`C:\Sources\perso\coher`, ""},
-		{testProfile + `\alien-control`, ""},
+		{testProfile + `\demo-control`, ""},
 		{testProfile + `\Desktop\Travel Planificator\common\flights-mcp-server`, ""},
 	}
 	if !reflect.DeepEqual(got, expected) {
@@ -253,7 +253,7 @@ func TestFindWindowsRepositoriesAlien(t *testing.T) {
 }
 
 func TestFindWindowsRepositoriesWithoutGit(t *testing.T) {
-	d := alien()
+	d := demo()
 	disk := d.disk()
 	disk.Git = nil
 	got := FindWindowsRepositories(testRules(), testProfile, disk, nil)
@@ -278,7 +278,7 @@ func TestWindowsGitArguments(t *testing.T) {
 }
 
 func TestDiscoverWindowsNamesAndConfig(t *testing.T) {
-	d := alien()
+	d := demo()
 	explicitList := []Pair{{"mien", `c:/sources/acme/coher`}, {"absent", `C:\Nulle\Part`}}
 	resolve := func(p string) (string, bool) {
 		c := WindowsPath(p)
@@ -299,7 +299,7 @@ func TestDiscoverWindowsNamesAndConfig(t *testing.T) {
 		"web_portal":         `C:\Sources\acme\web_portal (racine)`,
 		"web_portal_main":    `C:\Sources\acme\web_portal_main (racine)`,
 		"a6":                 `C:\Sources\p1\p2\p3\p4\p5\a6 (racine)`,
-		"alien-control":      testProfile + `\alien-control (racine)`,
+		"demo-control":       testProfile + `\demo-control (racine)`,
 		"flights-mcp-server": testProfile + `\Desktop\Travel Planificator\common\flights-mcp-server (racine)`,
 	}
 	if !reflect.DeepEqual(names, expected) {

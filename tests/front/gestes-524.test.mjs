@@ -18,7 +18,7 @@ const P = await import(fileURLToPath(new URL(
   '../../web/js/session-actions-pure.js', import.meta.url)));
 
 const f = () => {};
-const session = (x) => ({ id: 10, code: 'bobaj', handle: 'nexus-claude@sentinel', ended_at: null,
+const session = (x) => ({ id: 10, code: 'bobaj', handle: 'nexus-claude@host', ended_at: null,
   tool: 'zcode', hot_effort: true, requested_effort: null,
   end: { mode: 'process', via: 'lancement' }, threads: { open: [], closed: [] }, handoff: null, ...x });
 const tous = { ouvrirFil: f, ajouterAFil: f, renommer: f, effort: f, relayer: f, passation: f,
@@ -48,7 +48,8 @@ test('un séparateur avant Terminer, jamais en tête', () => {
 });
 
 test('session terminée : tout est grisé avec sa raison (sauf la retirer du fil), plus de « Reprendre »', () => {
-  const items = P.sessionItems(session({ ended_at: '2026-10-09T10:00:00Z' }), tous);
+  const items = P.sessionItems(session({ ended_at: '2026-10-09T10:00:00Z',
+    end: { mode: 'none', reason_code: 'session_ended' } }), tous);
   assert.deepEqual(labels(items), ORDRE);
   assert.equal(item(items, 'Retirer').desactive, false);
   for (const i of items) {
@@ -167,9 +168,13 @@ test('fin demandée : le relais aussi est grisé', () => {
   assert.match(r.aide, /fin déjà demandée/);
 });
 
-test('fin impossible : « impossible : » devant la raison', () => {
-  const e = P.endEffect(session({ end: { mode: 'none', reason: 'pas de poste' } }));
-  assert.equal(P.endText(e), 'impossible : pas de poste');
+test('fin impossible : la cause est un code du serveur, les mots sont écrits ici', () => {
+  const finie = P.endEffect(session({ end: { mode: 'none', reason_code: 'session_ended' } }));
+  assert.equal(P.endText(finie), 'impossible : la session est déjà terminée');
+  const autre = P.endEffect(session({ end: { mode: 'none', reason_code: 'inconnu' } }));
+  assert.equal(P.endText(autre), 'impossible : fin impossible');
+  const muet = P.endEffect(session({ end: { mode: 'none' } }));
+  assert.equal(P.endText(muet), 'impossible : fin impossible');
 });
 
 test('effetFin : elle quitte ses fils à son nom seulement', () => {
@@ -181,15 +186,54 @@ test('effetFin : elle quitte ses fils à son nom seulement', () => {
   assert.equal(P.openThreads(s).length, 2);
 });
 
+// -- #1000: a sleeping session is ended, a finished one is not ---------------------------
+
+test('session en veille : Terminer reste possible, le serveur le dit', () => {
+  const s = session({ ended_at: '2026-12-17T09:00:00Z',
+    end: { mode: 'agora_only', reason_code: 'session_asleep' } });
+  const e = P.endEffect(s);
+  assert.equal(e.actif, true);
+  assert.equal(e.mode, 'agora_only');
+  assert.doesNotMatch(P.endText(e), /déjà terminée/);
+});
+
+test('session en veille : « Terminer » reste actif dans le menu, grisé sur une terminée', () => {
+  const veille = item(P.sessionItems(session({ ended_at: '2026-12-17T09:00:00Z',
+    end: { mode: 'agora_only', reason_code: 'session_asleep' } }), tous), 'Terminer');
+  assert.equal(veille.desactive, false);
+  const finie = item(P.sessionItems(session({ ended_at: '2026-12-17T09:00:00Z',
+    end: { mode: 'none', reason_code: 'session_ended' } }), tous), 'Terminer');
+  assert.equal(finie.desactive, true);
+  assert.match(finie.aide, /déjà terminée/);
+});
+
+test('session en veille : la cause dit « hibernée », jamais « terminée »', () => {
+  const veille = P.sessionItems(session({ ended_at: '2026-12-17T09:00:00Z',
+    handoff: { id: 3, state: 'hibernated' } }), tous);
+  assert.match(item(veille, 'Ouvrir').aide, /hibernée, réveillée par un message/);
+  assert.doesNotMatch(item(veille, 'Ouvrir').aide, /session terminée/);
+  // une session vraiment finie garde ses mots
+  const finie = P.sessionItems(session({ ended_at: '2026-12-17T09:00:00Z' }), tous);
+  assert.match(item(finie, 'Ouvrir').aide, /session terminée/);
+});
+
+test('session terminée : rien ne la termine, la cause du serveur est dite', () => {
+  const s = session({ ended_at: '2026-12-17T09:00:00Z',
+    end: { mode: 'none', reason_code: 'session_ended' } });
+  const e = P.endEffect(s);
+  assert.equal(e.actif, false);
+  assert.equal(P.endText(e), 'impossible : la session est déjà terminée');
+});
+
 // -- C3: orphan sessions when closing a thread ------------------------------------------
 
 const fil = { id: 88, participants: [
-  { agent_type: 'human', handle: 'clara', session_id: null },
-  { agent_type: 'claude-code', handle: 'nexus-claude@sentinel', session_id: 10 },
-  { agent_type: 'claude-code', handle: 'nexus-claude@sentinel', session_id: 11 },
-  { agent_type: 'claude-code', handle: 'lien-claude@sentinel', session_id: 12 },
-  { agent_type: 'claude-code', handle: 'source-claude@sentinel', session_id: null },
-  { agent_type: 'claude-code', handle: 'glm@sentinel', session_id: 14 },
+  { agent_type: 'human', handle: 'emma', session_id: null },
+  { agent_type: 'claude-code', handle: 'nexus-claude@host', session_id: 10 },
+  { agent_type: 'claude-code', handle: 'nexus-claude@host', session_id: 11 },
+  { agent_type: 'claude-code', handle: 'lien-claude@host', session_id: 12 },
+  { agent_type: 'claude-code', handle: 'source-claude@host', session_id: null },
+  { agent_type: 'claude-code', handle: 'glm@host', session_id: 14 },
 ] };
 const dans = (...ids) => ({ open: ids.map((id) => ({ id, sujet: `f${id}`, participating: true, by_session: true })), closed: [] });
 
@@ -197,11 +241,11 @@ test('orphelines : sans autre fil ouvert, proposées ; dans un autre fil ouvert,
   const sessions = [
     session({ id: 10, threads: dans(88) }),                             // only this thread: orphan
     session({ id: 11, threads: dans(88, 90) }),                         // also in 90: no
-    session({ id: 12, handle: 'lien-claude@sentinel', threads: dans() }),  // thread already closed (re-read afterwards): orphan
-    session({ id: 13, handle: 'source-claude@sentinel', threads: dans(88) }), // through the line of its agent: orphan
-    session({ id: 15, handle: 'source-claude@sentinel', threads: dans(91) }), // agent line, but elsewhere too
-    session({ id: 14, handle: 'glm@sentinel', ended_at: '2026-10-09T10:00:00Z', threads: dans() }), // ended
-    session({ id: 20, handle: 'autre@sentinel', threads: dans() }),        // not of this thread
+    session({ id: 12, handle: 'lien-claude@host', threads: dans() }),  // thread already closed (re-read afterwards): orphan
+    session({ id: 13, handle: 'source-claude@host', threads: dans(88) }), // through the line of its agent: orphan
+    session({ id: 15, handle: 'source-claude@host', threads: dans(91) }), // agent line, but elsewhere too
+    session({ id: 14, handle: 'glm@host', ended_at: '2026-10-09T10:00:00Z', threads: dans() }), // ended
+    session({ id: 20, handle: 'autre@host', threads: dans() }),        // not of this thread
   ];
   assert.deepEqual(P.orphanSessions(fil, sessions).map((s) => s.id), [10, 12, 13]);
 });
@@ -226,7 +270,7 @@ test('orphelines : rien sans fil ni sessions', () => {
 
 test('fin cochée : seules les cochées et terminables partent', () => {
   const a = session({ id: 10 });
-  const b = session({ id: 12, end: { mode: 'none', reason: 'x' } });
+  const b = session({ id: 12, end: { mode: 'none', reason_code: 'session_ended' } });
   const c = session({ id: 13, requested_end: { action: 1 } });
   const d = session({ id: 16 });
   assert.deepEqual(P.toTerminate([a, b, c, d], new Set([10, 12, 13])).map((s) => s.id), [10]);
@@ -241,7 +285,7 @@ const fils = [
   { id: 92, subject: 'Déjà', state: 'open', last_activity_at: '2026-10-09T11:00:00Z', participants: [] },
   { id: 93, subject: 'Clos', state: 'ferme', last_activity_at: '2026-10-09T12:00:00Z', participants: [] },
   { id: 94, subject: 'Par code', state: 'open', last_activity_at: '2026-10-09T09:00:00Z',
-    participants: [{ agent_type: 'claude-code', handle: 'nexus-claude@sentinel', session_code: 'bobaj' }] },
+    participants: [{ agent_type: 'claude-code', handle: 'nexus-claude@host', session_code: 'bobaj' }] },
 ];
 
 test('fils où l’ajouter : ouverts, sans ceux où elle est déjà, les plus récents d’abord', () => {
@@ -251,7 +295,7 @@ test('fils où l’ajouter : ouverts, sans ceux où elle est déjà, les plus r�
 });
 
 test('référence de la session à ajouter : handle#code', () => {
-  assert.equal(P.refSession(session()), 'nexus-claude@sentinel#bobaj');
+  assert.equal(P.refSession(session()), 'nexus-claude@host#bobaj');
   assert.equal(P.refSession({ handle: 'x@y' }), null);
 });
 
@@ -269,10 +313,10 @@ test('1:1 existant : l’humain et cette session seulement', () => {
 // -- C2: Quitter ce fil in the ⋯ of one's own pill ----------------------------------------------
 
 test('Quitter : sur ma pastille seulement, jamais sur celle d’autrui', () => {
-  assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'human', handle: 'clara' }), true);
-  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: true }, { agent_type: 'human', handle: 'clara' }), true);
+  assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'human', handle: 'emma' }), true);
+  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: true }, { agent_type: 'human', handle: 'emma' }), true);
   assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: true }, { agent_type: 'human', handle: null, externe: true }), false);
-  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: false }, { agent_type: 'human', handle: 'clara' }), false);
+  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: false }, { agent_type: 'human', handle: 'emma' }), false);
   assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'claude-code', handle: 'x' }), false);
   // (G4): someone else's (masked) human is not me, even outside a team.
   assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'human', handle: null, externe: true }), false);

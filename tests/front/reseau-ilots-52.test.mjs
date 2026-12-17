@@ -12,10 +12,10 @@ function cas(nom, f) {
 
 const s = (id, machine, depot) => ({ id, machine, depot, r: 8 });
 const ENTREE = {
-  sessions: [s('a', 'sentinel', 'agora'), s('b', 'sentinel', 'agora'), s('c', 'sentinel', 'nexus'),
-    s('d', 'sentinel', 'assistant'), s('e', 'nomade', 'nomad-control'), s('f', 'alien', 'alien-control')],
-  humains: [{ id: 'clara', r: 10 }],
-  fils: [{ id: 't1', r: 9, members: ['a', 'b', 'clara'] }, { id: 't2', r: 6, members: ['c', 'e'] },
+  sessions: [s('a', 'host', 'agora'), s('b', 'host', 'agora'), s('c', 'host', 'nexus'),
+    s('d', 'host', 'assistant'), s('e', 'nomade', 'nomad-control'), s('f', 'demo', 'demo-control')],
+  humains: [{ id: 'emma', r: 10 }],
+  fils: [{ id: 't1', r: 9, members: ['a', 'b', 'emma'] }, { id: 't2', r: 6, members: ['c', 'e'] },
     { id: 't3', r: 6, members: [] }],
 };
 const dans = (p, c) => p.x >= c.x0 && p.x <= c.x1 && p.y >= c.y0 && p.y <= c.y1;
@@ -23,14 +23,14 @@ const dans = (p, c) => p.x >= c.x0 && p.x <= c.x1 && p.y >= c.y0 && p.y <= c.y1;
 cas('un îlot par machine, le plus peuplé d’abord, et la bande des humains', () => {
   const { cadres } = R.layoutIslets(ENTREE, 2);
   assert.deepEqual(cadres.map((c) => [c.type, c.nom, c.n]),
-    [['humains', 'Humains', 1], ['machine', 'sentinel', 4], ['machine', 'alien', 1], ['machine', 'nomade', 1]]);
+    [['humains', 'Humains', 1], ['machine', 'host', 4], ['machine', 'demo', 1], ['machine', 'nomade', 1]]);
 });
 
 cas('chaque session dans l’îlot de sa machine, chaque humain dans sa bande', () => {
   const { positions, cadres } = R.layoutIslets(ENTREE, 2);
   const cadre = (nom) => cadres.find((c) => c.nom === nom);
   for (const x of ENTREE.sessions) assert.ok(dans(positions.get(x.id), cadre(x.machine)), x.id);
-  assert.ok(dans(positions.get('clara'), cadre('Humains')));
+  assert.ok(dans(positions.get('emma'), cadre('Humains')));
 });
 
 cas('les îlots et la bande ne se recouvrent pas', () => {

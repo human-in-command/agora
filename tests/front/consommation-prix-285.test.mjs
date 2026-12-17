@@ -26,12 +26,6 @@ test('tarif : le suffixe d’effort retrouve son modèle, l’inconnu n’a pas 
   assert.equal(P.priceOf(null), null);
 });
 
-test('prix : chaque compteur à son tarif', () => {
-  // Opus 5.5: 4 / 20 / 8 (1 h cache) / 0.20 $ per million
-  const s = { model: 'claude-opus-5-5', input: M, output: M, cache_write: M, cache_read: 10 * M };
-  assert.ok(Math.abs(P.apiPrice(s) - (4 + 20 + 8 + 2)) < 1e-9);
-  assert.equal(P.apiPrice({ model: 'modele-inconnu-9', input: M }), null);
-});
 
 test('cache : relu à part, hors cache = entrée + sortie + cache écrit, et l’écart', () => {
   assert.deepEqual(P.cachedShares({ input: 1, output: 2, cache_write: 3, cache_read: 100 }),
@@ -60,34 +54,7 @@ test('format des dollars', () => {
   assert.equal(P.fmtUsd(6012.3), '6 012 $');
 });
 
-test('GLM tariffs: glm-5.4 and glm-5.3-flash resolve directly, case-insensitively and with prefixes', () => {
-  assert.deepEqual(API_PRICES['glm-5.4'], [1.40, 4.40, 1.40, 0.28]);
-  assert.deepEqual(API_PRICES['glm-5.3-flash'], [0.15, 0.50, 0.15, 0.03]);
-  assert.deepEqual(P.priceOf('glm-5.4'), API_PRICES['glm-5.4']);
-  assert.deepEqual(P.priceOf('GLM-5.4'), API_PRICES['glm-5.4']);
-  assert.deepEqual(P.priceOf('account:zai-individual-coding-plan/GLM-5.4'), API_PRICES['glm-5.4']);
-  assert.deepEqual(P.priceOf('GLM-5.3-Flash'), API_PRICES['glm-5.3-flash']);
-  assert.deepEqual(P.priceOf('account:zai-individual-coding-plan/GLM-5.3-Flash'), API_PRICES['glm-5.3-flash']);
 
-  const cost54 = P.apiPrice({ model: 'glm-5.4', input: M, output: M, cache_write: M, cache_read: 10 * M });
-  assert.ok(Math.abs(cost54 - (1.40 + 4.40 + 1.40 + 2.80)) < 1e-9);
-  const costFlash = P.apiPrice({ model: 'glm-5.3-flash', input: 2 * M, output: M, cache_write: 0, cache_read: 10 * M });
-  assert.ok(Math.abs(costFlash - (0.30 + 0.50 + 0.30)) < 1e-9);
-});
-
-test('free variants are never forced to 0: priced models keep their saved API value, unknown stay unpriced', () => {
-  assert.deepEqual(P.priceOf('gemini-2.5-flash:free'), API_PRICES['gemini-2.5-flash']);
-  assert.deepEqual(P.priceOf('openrouter/google/gemini-2.5-flash:free'), API_PRICES['gemini-2.5-flash']);
-  assert.deepEqual(P.priceOf('glm-5.3-flash:free'), API_PRICES['glm-5.3-flash']);
-  const saved = P.apiPrice({ model: 'openrouter/google/gemini-2.5-flash:free', input: M, output: M });
-  assert.ok(saved > 0);
-  assert.ok(Math.abs(saved - (0.30 + 2.50)) < 1e-9);
-
-  assert.equal(P.priceOf('openrouter/google/gemma-4-31b-it:free'), null);
-  assert.equal(P.apiPrice({ model: 'openrouter/google/gemma-4-31b-it:free', input: M }), null);
-  assert.equal(P.priceOf('openrouter/free'), null);
-  assert.equal(P.apiPrice({ model: 'openrouter/free', input: M }), null);
-});
 
 test('priced share and partial badge in FR and EN', () => {
   const full = P.priceSummary([{ model: 'glm-5.4', input: M }]);

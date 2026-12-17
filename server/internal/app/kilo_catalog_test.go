@@ -6,11 +6,11 @@ import (
 	"agora/server/internal/domain"
 )
 
-// A machine whose OpenCode declares the Kilo free models gets them from the
-// grid under the identifiers it declares, every one at basic only. A paid
-// Kilo model the machine declares is never offered — like OpenRouter, only
-// the free identifiers pass.
-func TestResolveArbitrableModelsGivesTheKiloFreeModels(t *testing.T) {
+// A machine whose OpenCode declares the Kilo free models gets the free
+// router alone from the grid, under the identifier it declares. A paid Kilo
+// model the machine declares is never offered — like OpenRouter, only the free
+// identifiers pass.
+func TestResolveArbitrableModelsGivesTheKiloFreeRouter(t *testing.T) {
 	models := opencodeModels(resolveArbitrableModels([]domain.Installation{
 		opencodeDeclaring(
 			"kilo/z-ai/glm-5.3:free",
@@ -28,21 +28,11 @@ func TestResolveArbitrableModelsGivesTheKiloFreeModels(t *testing.T) {
 			kilo = append(kilo, m)
 		}
 	}
-	if len(kilo) != 3 {
-		t.Fatalf("kilo models = %+v, want GLM, Nemotron and the router alone", kilo)
+	if len(kilo) != 1 || kilo[0].ID != domain.KiloFreeRouter {
+		t.Fatalf("kilo models = %+v, want the router alone", kilo)
 	}
-	byID := map[string]domain.AvailableModel{}
-	for _, m := range kilo {
-		byID[m.ID] = m
-	}
-	if m := byID["kilo/z-ai/glm-5.3:free"]; m.Rank != domain.BasicRank {
-		t.Errorf("GLM kilo model = %+v, want basic", m)
-	}
-	if m := byID["kilo/nvidia/nemotron-3-ultra-550b-a55b:free"]; m.Rank != domain.BasicRank {
-		t.Errorf("Nemotron kilo model = %+v, want basic", m)
-	}
-	if m := byID[domain.KiloFreeRouter]; m.Rank != domain.BasicRank || m.UpToRank != 0 {
-		t.Errorf("kilo router = %+v, want basic only", m)
+	if m := kilo[0]; m.Rank != domain.BasicRank || m.UpToRank != domain.StandardRank {
+		t.Errorf("kilo router = %+v, want basic to standard", m)
 	}
 }
 
@@ -68,7 +58,7 @@ func TestResolveArbitrableModelsLeavesKiloOutOfClientZDRProject(t *testing.T) {
 	accounts := []domain.ToolAccount{{ID: 7, Provider: "kilo", BillingTier: domain.BillingTierFree, ZDR: domain.ZDRMarkYes}}
 	client := domain.ProjectMarks{ClientZDR: true}
 	usable := domain.InstallationsForProject(insts, accounts, client)
-	models := domain.ModelsOffered(resolveArbitrableModelsForAccounts(usable, accounts, nil), usable, accounts, client, true)
+	models := domain.ModelsOffered(resolveArbitrableModelsForAccounts(usable, accounts, nil, nil), usable, accounts, client, true)
 	for _, m := range models {
 		if m.Account == "kilo" {
 			t.Fatalf("a client ZDR project is offered a Kilo model: %+v", m)

@@ -42,8 +42,8 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := rt.deps.Clock.Now().UTC()
-	machinesOut := make([]map[string]any, 0)
-	allToolAccounts := make([]map[string]any, 0)
+	machinesOut := make([]machineOverviewJSON, 0)
+	allToolAccounts := make([]overviewToolAccountJSON, 0)
 
 	if rt.deps.DB != nil && rt.deps.Machines != nil {
 		snap, err := rt.deps.Machines.GetMachinesOverviewSnapshot(r.Context(), actor.PlatformAdmin, actor.UserID)
@@ -60,19 +60,19 @@ func (rt *Router) handleMachinesParity(w http.ResponseWriter, r *http.Request) {
 		machinesOut, allToolAccounts = rt.assembleMachinesOverview(r.Context(), actor, contextMode, now, snap, marksByAccount)
 	}
 
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"vocabulary_version": 2,
-		"now":                now.Format(time.RFC3339Nano),
-		"machines":           machinesOut,
-		"tool_accounts":      allToolAccounts,
+	WriteJSON(w, http.StatusOK, machinesOverviewResponseJSON{
+		VocabularyVersion: 2,
+		Now:               now.Format(time.RFC3339Nano),
+		Machines:          machinesOut,
+		ToolAccounts:      allToolAccounts,
 	})
 }
 
-func (rt *Router) assembleMachinesOverview(ctx context.Context, actor domain.Actor, contextMode string, now time.Time, snap app.MachinesOverviewSnapshot, marksByAccount map[int64]accountMarks) ([]map[string]any, []map[string]any) {
+func (rt *Router) assembleMachinesOverview(ctx context.Context, actor domain.Actor, contextMode string, now time.Time, snap app.MachinesOverviewSnapshot, marksByAccount map[int64]accountMarks) ([]machineOverviewJSON, []overviewToolAccountJSON) {
 	idx := buildOverviewMachineIndexes(snap)
 	allToolAccounts := buildOverviewToolAccounts(now, snap, idx, marksByAccount)
 
-	machinesOut := make([]map[string]any, 0, len(snap.Machines))
+	machinesOut := make([]machineOverviewJSON, 0, len(snap.Machines))
 	var machIdx *domain.ProjectIndex // loaded on first need, under a context filter
 	for _, mr := range snap.Machines {
 		detail := snap.DetailsByMachine[mr.ID]
@@ -138,8 +138,8 @@ func buildOverviewAccountChoices(rows []ports.OverviewToolAccountChoiceRow) (map
 	return manualOnlyIDs, suspendedIDs, autoPickStates
 }
 
-func buildOverviewQuotas(rows []ports.OverviewQuotaRow) (map[int64][]map[string]any, map[int64]*time.Time, []domain.QuotaWindow) {
-	quotasByAccount := make(map[int64][]map[string]any)
+func buildOverviewQuotas(rows []ports.OverviewQuotaRow) (map[int64][]overviewQuotaJSON, map[int64]*time.Time, []domain.QuotaWindow) {
+	quotasByAccount := make(map[int64][]overviewQuotaJSON)
 	latestMeasuredByAccount := make(map[int64]*time.Time)
 	var quotaWindows []domain.QuotaWindow
 	for _, q := range rows {
@@ -154,30 +154,30 @@ func buildOverviewQuotas(rows []ports.OverviewQuotaRow) (map[int64][]map[string]
 		if strings.HasPrefix(winLower, "solde") || strings.HasPrefix(winLower, "balance") {
 			unit = "amount"
 		}
-		quotasByAccount[q.ToolAccountID] = append(quotasByAccount[q.ToolAccountID], map[string]any{
-			"scope":       q.Scope,
-			"window":      normalizeQuotaWindow(q.WindowName),
-			"utilization": q.Utilization,
-			"unit":        unit,
-			"resets_at":   formatTimePtr(q.ResetsAt),
-			"measured_at": q.MeasuredAt.UTC().Format(time.RFC3339Nano),
-			"source":      q.Source,
-			"reliability": normRel,
-			"official":    normRel == "official",
-			"machine":     derefStrPtr(q.Machine),
+		quotasByAccount[q.ToolAccountID] = append(quotasByAccount[q.ToolAccountID], overviewQuotaJSON{
+			Scope:       q.Scope,
+			Window:      normalizeQuotaWindow(q.WindowName),
+			Utilization: q.Utilization,
+			Unit:        unit,
+			ResetsAt:    formatTimePtr(q.ResetsAt),
+			MeasuredAt:  q.MeasuredAt.UTC().Format(time.RFC3339Nano),
+			Source:      q.Source,
+			Reliability: normRel,
+			Official:    normRel == "official",
+			Machine:     derefStrPtr(q.Machine),
 		})
 	}
 	return quotasByAccount, latestMeasuredByAccount, quotaWindows
 }
 
-func buildOverviewAliases(rows []ports.OverviewAccountAliasRow) (map[int64][]map[string]any, map[int64]map[string]bool) {
-	aliasesByAccount := make(map[int64][]map[string]any)
+func buildOverviewAliases(rows []ports.OverviewAccountAliasRow) (map[int64][]overviewAliasJSON, map[int64]map[string]bool) {
+	aliasesByAccount := make(map[int64][]overviewAliasJSON)
 	aliasMachinesByAccount := make(map[int64]map[string]bool)
 	for _, al := range rows {
-		aliasesByAccount[al.ToolAccountID] = append(aliasesByAccount[al.ToolAccountID], map[string]any{
-			"machine": al.Machine,
-			"set_at":  al.SetAt.UTC().Format(time.RFC3339Nano),
-			"set_by":  al.SetByUser,
+		aliasesByAccount[al.ToolAccountID] = append(aliasesByAccount[al.ToolAccountID], overviewAliasJSON{
+			Machine: al.Machine,
+			SetAt:   al.SetAt.UTC().Format(time.RFC3339Nano),
+			SetBy:   al.SetByUser,
 		})
 		if aliasMachinesByAccount[al.ToolAccountID] == nil {
 			aliasMachinesByAccount[al.ToolAccountID] = make(map[string]bool)
@@ -187,24 +187,24 @@ func buildOverviewAliases(rows []ports.OverviewAccountAliasRow) (map[int64][]map
 	return aliasesByAccount, aliasMachinesByAccount
 }
 
-func buildOverviewToolAccounts(now time.Time, snap app.MachinesOverviewSnapshot, idx *machinesOverviewIndexes, marksByAccount map[int64]accountMarks) []map[string]any {
+func buildOverviewToolAccounts(now time.Time, snap app.MachinesOverviewSnapshot, idx *machinesOverviewIndexes, marksByAccount map[int64]accountMarks) []overviewToolAccountJSON {
 	manualOnlyIDs, suspendedIDs, autoPickStates := buildOverviewAccountChoices(snap.AccountChoices)
 	quotasByAccount, latestMeasuredByAccount, quotaWindows := buildOverviewQuotas(snap.Quotas)
 	aliasesByAccount, aliasMachinesByAccount := buildOverviewAliases(snap.AccountAliases)
 
-	out := make([]map[string]any, 0, len(snap.ToolAccounts))
+	out := make([]overviewToolAccountJSON, 0, len(snap.ToolAccounts))
 	for _, ta := range snap.ToolAccounts {
 		idx.accountCaps[ta.ID] = ta.Capabilities
-		decl := make(map[string]any)
+		var decl map[string]json.RawMessage
 		if len(ta.Capabilities) > 0 {
 			_ = json.Unmarshal(ta.Capabilities, &decl)
 		}
-		provLabel := stringFromAnyMap(decl, "provider_libelle", "provider_label")
+		provLabel := stringFromRawMap(decl, "provider_libelle", "provider_label")
 		if provLabel == "" {
 			provLabel = providerDisplayLabel(ta.Provider)
 		}
 		var planVal any
-		if p := stringFromAnyMap(decl, "plan"); p != "" {
+		if p := stringFromRawMap(decl, "plan"); p != "" {
 			planVal = p
 		}
 		quotaReadable := buildQuotaReadableJSON(decl, latestMeasuredByAccount[ta.ID], now)
@@ -214,69 +214,75 @@ func buildOverviewToolAccounts(now time.Time, snap app.MachinesOverviewSnapshot,
 		stableID := ta.Key != "" && localTo == nil && !strings.Contains(ta.Key, ":ancien:")
 		attachedList := aliasesByAccount[ta.ID]
 		if attachedList == nil {
-			attachedList = make([]map[string]any, 0)
+			attachedList = make([]overviewAliasJSON, 0)
 		}
 		quotasList := quotasByAccount[ta.ID]
 		if quotasList == nil {
-			quotasList = make([]map[string]any, 0)
+			quotasList = make([]overviewQuotaJSON, 0)
 		}
-		cleanDecl := make(map[string]any)
+		cleanDecl := make(map[string]json.RawMessage)
 		for k, v := range decl {
 			switch k {
-			case "identifiant", "identifier", "postes", "machines", "recul", "backoff":
+			case "identifiant", "identifier", "postes", "machines", "recul",
+				domain.AccountBackoffKey, domain.QuotaReadBackoffKey:
 				continue
 			}
 			cleanDecl[k] = v
 		}
 
-		detectedTier := domain.NormalizeBillingTier(domain.BillingTier(ta.BillingTier), ta.Type)
-		effectiveTier := domain.EffectiveBillingTier(detectedTier, domain.BillingTier(ta.BillingTierOverride))
-		out = append(out, map[string]any{
-			"id":                       ta.ID,
-			"provider":                 ta.Provider,
-			"provider_label":           provLabel,
-			"label":                    ta.Label,
-			"type":                     ta.Type,
-			"billing_tier":             string(effectiveTier),
-			"detected_billing_tier":    string(detectedTier),
-			"billing_tier_override":    nullableString(ta.BillingTierOverride),
-			"effective_billing_tier":   string(effectiveTier),
-			"billing_tier_override_at": nullableTime(ta.BillingTierOverrideAt),
-			"preferred_tool":           nullableString(ta.PreferredTool),
-			"created_at":               ta.CreatedAt.UTC().Format(time.RFC3339Nano),
-			"plan":                     planVal,
-			"manual_only":              manualOnlyIDs[ta.ID],
-			"suspended":                suspendedIDs[ta.ID],
-			"auto_pick":                domain.EffectiveAutoPick(autoPickStates[ta.ID], effectiveTier),
-			"filling_known": domain.FillingKnown(
+		detectedTier := domain.NormalizeBillingTier(ta.BillingTier, ta.Type)
+		effectiveTier := domain.EffectiveBillingTier(detectedTier, ta.BillingTierOverride)
+		out = append(out, overviewToolAccountJSON{
+			ID:                    ta.ID,
+			Provider:              ta.Provider,
+			ProviderLabel:         provLabel,
+			Label:                 ta.Label,
+			Type:                  ta.Type,
+			BillingTier:           string(effectiveTier),
+			DetectedBillingTier:   string(detectedTier),
+			BillingTierOverride:   nullableBillingTier(ta.BillingTierOverride),
+			EffectiveBillingTier:  string(effectiveTier),
+			BillingTierOverrideAt: nullableTime(ta.BillingTierOverrideAt),
+			PreferredTool:         nullableString(ta.PreferredTool),
+			CreatedAt:             ta.CreatedAt.UTC().Format(time.RFC3339Nano),
+			Plan:                  planVal,
+			ManualOnly:            manualOnlyIDs[ta.ID],
+			Suspended:             suspendedIDs[ta.ID],
+			AutoPick:              domain.EffectiveAutoPick(autoPickStates[ta.ID], effectiveTier),
+			FillingKnown: domain.FillingKnown(
 				domain.ToolAccount{ID: ta.ID, Provider: ta.Provider, Type: ta.Type, Capabilities: ta.Capabilities},
 				quotaWindows,
 				now,
 			),
-			"zdr":               marksByAccount[ta.ID].ZDR.Wire(),
-			"supervised":        marksByAccount[ta.ID].Supervised,
-			"stable_identifier": stableID,
-			"local_to":          localTo,
-			"main":              mainVal,
-			"quota_readable":    quotaReadable,
-			"machines":          accMachines,
-			"attached":          attachedList,
-			"quotas":            quotasList,
-			"declaration":       cleanDecl,
+			ZDR:              marksByAccount[ta.ID].ZDR.Wire(),
+			Supervised:       marksByAccount[ta.ID].Supervised,
+			StableIdentifier: stableID,
+			LocalTo:          localTo,
+			Main:             mainVal,
+			QuotaReadable:    quotaReadable,
+			Machines:         accMachines,
+			Attached:         attachedList,
+			Quotas:           quotasList,
+			Declaration:      cleanDecl,
 		})
 	}
 	return out
 }
 
-func buildOverviewToolAccountMachines(ta ports.OverviewToolAccountRow, decl map[string]any, idx *machinesOverviewIndexes, aliasMachines map[string]bool) ([]map[string]any, any) {
-	postesMap, _ := decl["postes"].(map[string]any)
+func buildOverviewToolAccountMachines(ta ports.OverviewToolAccountRow, decl map[string]json.RawMessage, idx *machinesOverviewIndexes, aliasMachines map[string]bool) ([]toolAccountMachineEntryJSON, any) {
+	postesMap := rawSubMap(decl, "postes")
 	if postesMap == nil {
-		postesMap, _ = decl["machines"].(map[string]any)
+		postesMap = rawSubMap(decl, "machines")
 	}
-	mainName := stringFromAnyMap(decl, "principale", "main")
+	mainName := stringFromRawMap(decl, "principale", "main")
 	if mainName != "" {
-		if _, ok := postesMap[mainName].(map[string]any); !ok {
+		if _, ok := postesMap[mainName]; !ok {
 			mainName = ""
+		} else {
+			var probe map[string]json.RawMessage
+			if err := json.Unmarshal(postesMap[mainName], &probe); err != nil || probe == nil {
+				mainName = ""
+			}
 		}
 	}
 	var mainVal any
@@ -290,10 +296,10 @@ func buildOverviewToolAccountMachines(ta ports.OverviewToolAccountRow, decl map[
 	}
 	sort.Strings(mNames)
 
-	accMachines := make([]map[string]any, 0, len(mNames))
+	accMachines := make([]toolAccountMachineEntryJSON, 0, len(mNames))
 	for _, mn := range mNames {
-		pm, ok := postesMap[mn].(map[string]any)
-		if !ok {
+		var pm map[string]json.RawMessage
+		if err := json.Unmarshal(postesMap[mn], &pm); err != nil || pm == nil {
 			continue
 		}
 		entry, st := buildToolAccountMachineEntry(ta, mn, pm, decl, idx, aliasMachines[mn])
@@ -308,22 +314,23 @@ func buildOverviewToolAccountMachines(ta ports.OverviewToolAccountRow, decl map[
 	return accMachines, mainVal
 }
 
-func buildToolAccountMachineEntry(ta ports.OverviewToolAccountRow, mn string, pm, decl map[string]any, idx *machinesOverviewIndexes, attached bool) (map[string]any, string) {
+func buildToolAccountMachineEntry(ta ports.OverviewToolAccountRow, mn string, pm, decl map[string]json.RawMessage, idx *machinesOverviewIndexes, attached bool) (toolAccountMachineEntryJSON, string) {
 	toolsList := make([]string, 0)
-	rawTools, _ := pm["outils"].([]any)
-	if rawTools == nil {
-		rawTools, _ = pm["tools"].([]any)
+	rawTools, okTools := rawMessageList(pm, "outils")
+	if !okTools {
+		rawTools, _ = rawMessageList(pm, "tools")
 	}
 	for _, rtItem := range rawTools {
-		if s, ok := rtItem.(string); ok && s != "" {
+		var s string
+		if json.Unmarshal(rtItem, &s) == nil && s != "" {
 			toolsList = append(toolsList, s)
 		}
 	}
-	entryKey := stringFromAnyMap(pm, "cle", "key")
+	entryKey := stringFromRawMap(pm, "cle", "key")
 	if entryKey == "" {
 		entryKey = ta.Key
 	}
-	st := normalizeInventoryState(stringFromAnyMap(pm, "etat", "state"))
+	st := normalizeInventoryState(stringFromRawMap(pm, "etat", "state"))
 	if mid, ok := idx.machineIDByName[mn]; ok {
 		if mc := idx.choicesByMachine[mid]; mc != nil && mc["tool_account"] != nil {
 			if cs, found := mc["tool_account"][entryKey]; found {
@@ -333,69 +340,66 @@ func buildToolAccountMachineEntry(ta ports.OverviewToolAccountRow, mn string, pm
 			}
 		}
 	}
-	var seenVal, errVal, errCodeVal any
-	if v := stringFromAnyMap(pm, "vu_le", "seen_at"); v != "" {
-		seenVal = v
+	entry := toolAccountMachineEntryJSON{
+		Machine:  mn,
+		Tools:    toolsList,
+		State:    st,
+		Attached: attached,
 	}
-	if v := stringFromAnyMap(pm, "erreur", "error"); v != "" {
-		errVal = v
+	if v := stringFromRawMap(pm, "vu_le", "seen_at"); v != "" {
+		entry.SeenAt = &v
 	}
-	if ec := domain.ExtractMachineErrorCode(pm, decl); ec != "" {
-		errCodeVal = string(ec)
+	if v := stringFromRawMap(pm, "erreur", "error"); v != "" {
+		entry.Error = &v
 	}
-	return map[string]any{
-		"machine":    mn,
-		"tools":      toolsList,
-		"seen_at":    seenVal,
-		"error":      errVal,
-		"error_code": errCodeVal,
-		"state":      st,
-		"attached":   attached,
-	}, st
+	if ec := domain.ExtractMachineErrorCode(rawMapToAnyMap(pm), rawMapToAnyMap(decl)); ec != "" {
+		code := string(ec)
+		entry.ErrorCode = &code
+	}
+	return entry, st
 }
 
-func normalizeInstallationDeclarationModels(declMap map[string]any, tool string) map[string]any {
-	descs := make(map[string]any)
+func normalizeInstallationDeclarationModels(declMap map[string]json.RawMessage, tool string) map[string]modelDescriptionJSON {
+	descs := make(map[string]modelDescriptionJSON)
 	if declMap == nil {
 		return descs
 	}
-	rawList, _ := declMap["models"].([]any)
-	if rawList == nil {
-		rawList, _ = declMap["modeles"].([]any)
+	rawList, okModels := rawMessageList(declMap, "models")
+	if !okModels {
+		rawList, _ = rawMessageList(declMap, "modeles")
 	}
 	if len(rawList) == 0 {
 		return descs
 	}
-	normalized := make([]any, 0, len(rawList))
+	normalized := make([]installationModelJSON, 0, len(rawList))
 	for _, item := range rawList {
-		m, ok := item.(map[string]any)
-		if !ok {
+		var m map[string]json.RawMessage
+		if json.Unmarshal(item, &m) != nil || m == nil {
 			continue
 		}
-		id := strings.TrimSpace(stringFromAnyMap(m, "id"))
+		id := strings.TrimSpace(stringFromRawMap(m, "id"))
 		if id == "" {
 			continue
 		}
-		entry := map[string]any{
-			"id": id,
+		entry := installationModelJSON{ID: id}
+		var def bool
+		if rawDef, ok := m["default"]; ok && json.Unmarshal(rawDef, &def) == nil {
+			entry.Default = &def
+		} else if rawDef, ok := m["defaut"]; ok && json.Unmarshal(rawDef, &def) == nil {
+			entry.Default = &def
 		}
-		if def, ok := m["default"].(bool); ok {
-			entry["default"] = def
-		} else if def, ok := m["defaut"].(bool); ok {
-			entry["default"] = def
-		}
-		if w, ok := m["window"]; ok && w != nil {
-			entry["window"] = w
-		} else if w, ok := m["fenetre"]; ok && w != nil {
-			entry["window"] = w
+		if w, ok := m["window"]; ok && string(w) != "null" {
+			entry.Window = w
+		} else if w, ok := m["fenetre"]; ok && string(w) != "null" {
+			entry.Window = w
 		}
 		normalized = append(normalized, entry)
-		descs[id] = map[string]any{
-			"rank": domain.ModelRank(tool, id),
-		}
+		descs[id] = modelDescriptionJSON{Rank: domain.ModelRank(tool, id)}
 	}
 	if len(normalized) > 0 {
-		declMap["models"] = normalized
+		if b, err := json.Marshal(normalized); err == nil {
+			declMap["models"] = b
+		}
 	}
 	return descs
 }

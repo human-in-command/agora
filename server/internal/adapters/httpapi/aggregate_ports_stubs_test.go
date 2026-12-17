@@ -128,10 +128,6 @@ func (r *handoffHTTPStubOrchRepo) BuildSessionThreadInventory(context.Context, i
 	return nil, nil
 }
 
-func (r *handoffHTTPStubOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
-	return nil, nil
-}
-
 func (r *handoffHTTPStubOrchRepo) ListAliveSpawnedSessions(context.Context, int64) ([]domain.HandoffLaunchedSession, error) {
 	return nil, nil
 }
@@ -237,6 +233,14 @@ func (r *handoffHTTPStubOrchRepo) ListUserLevelOverrides(context.Context, int64)
 }
 
 func (r *handoffHTTPStubOrchRepo) ListUserLevelOverridesByOwners(context.Context, []int64) (map[int64][]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) ListUserLevelModelChoices(context.Context, int64) ([]domain.LevelModelChoice, error) {
+	return nil, nil
+}
+
+func (r *handoffHTTPStubOrchRepo) ListUserLevelModelChoicesByOwners(context.Context, []int64) (map[int64][]domain.LevelModelChoice, error) {
 	return nil, nil
 }
 
@@ -376,10 +380,6 @@ func (r *f1StubOrchRepo) BuildSessionThreadInventory(context.Context, int64, int
 	return nil, nil
 }
 
-func (r *f1StubOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
-	return nil, nil
-}
-
 func (r *f1StubOrchRepo) ListAliveSpawnedSessions(context.Context, int64) ([]domain.HandoffLaunchedSession, error) {
 	return nil, nil
 }
@@ -485,6 +485,14 @@ func (r *f1StubOrchRepo) ListUserLevelOverrides(context.Context, int64) ([]domai
 }
 
 func (r *f1StubOrchRepo) ListUserLevelOverridesByOwners(context.Context, []int64) (map[int64][]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) ListUserLevelModelChoices(context.Context, int64) ([]domain.LevelModelChoice, error) {
+	return nil, nil
+}
+
+func (r *f1StubOrchRepo) ListUserLevelModelChoicesByOwners(context.Context, []int64) (map[int64][]domain.LevelModelChoice, error) {
 	return nil, nil
 }
 

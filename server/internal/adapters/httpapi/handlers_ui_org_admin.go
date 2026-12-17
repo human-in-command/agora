@@ -7,6 +7,45 @@ import (
 	"agora/server/internal/app"
 )
 
+type orgCreatedJSON struct {
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	DefaultTeamID int64  `json:"default_team_id"`
+}
+
+type orgRenamedJSON struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type invitationCreatedJSON struct {
+	ID        int64  `json:"id"`
+	Code      string `json:"code"`
+	Role      string `json:"role"`
+	TeamID    *int64 `json:"team_id"`
+	Label     any    `json:"label"`
+	Email     any    `json:"email"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+type invitationRevokedJSON struct {
+	ID        int64  `json:"id"`
+	RevokedAt string `json:"revoked_at"`
+}
+
+type teamCreatedJSON struct {
+	ID             int64    `json:"id"`
+	Name           string   `json:"name"`
+	OrganizationID int64    `json:"organization_id"`
+	ContextTags    []string `json:"context_tags"`
+}
+
+type teamDeletedJSON struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Deleted bool   `json:"deleted"`
+}
+
 func (rt *Router) handleUICreateOrganization(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -28,10 +67,10 @@ func (rt *Router) handleUICreateOrganization(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"id":              res.ID,
-		"name":            res.Name,
-		"default_team_id": res.DefaultTeamID,
+	WriteJSON(w, http.StatusCreated, orgCreatedJSON{
+		ID:            res.ID,
+		Name:          res.Name,
+		DefaultTeamID: res.DefaultTeamID,
 	})
 }
 
@@ -61,9 +100,9 @@ func (rt *Router) handleUIRenameOrganization(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":   orgID,
-		"name": name,
+	WriteJSON(w, http.StatusOK, orgRenamedJSON{
+		ID:   orgID,
+		Name: name,
 	})
 }
 
@@ -104,14 +143,14 @@ func (rt *Router) handleUICreateInvitation(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"id":         res.ID,
-		"code":       res.Code,
-		"role":       res.Role,
-		"team_id":    res.TeamID,
-		"label":      nullableStringPtr(res.Label),
-		"email":      nullableStringPtr(res.Email),
-		"expires_at": res.ExpiresAt.Format(time.RFC3339Nano),
+	WriteJSON(w, http.StatusCreated, invitationCreatedJSON{
+		ID:        res.ID,
+		Code:      res.Code,
+		Role:      res.Role,
+		TeamID:    res.TeamID,
+		Label:     nullableStringPtr(res.Label),
+		Email:     nullableStringPtr(res.Email),
+		ExpiresAt: res.ExpiresAt.Format(time.RFC3339Nano),
 	})
 }
 
@@ -139,9 +178,9 @@ func (rt *Router) handleUIRevokeInvitation(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":         invID,
-		"revoked_at": revokedAt.Format(time.RFC3339Nano),
+	WriteJSON(w, http.StatusOK, invitationRevokedJSON{
+		ID:        invID,
+		RevokedAt: revokedAt.Format(time.RFC3339Nano),
 	})
 }
 
@@ -171,11 +210,11 @@ func (rt *Router) handleUICreateTeam(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"id":              res.ID,
-		"name":            res.Name,
-		"organization_id": res.OrganizationID,
-		"context_tags":    []string{},
+	WriteJSON(w, http.StatusCreated, teamCreatedJSON{
+		ID:             res.ID,
+		Name:           res.Name,
+		OrganizationID: res.OrganizationID,
+		ContextTags:    []string{},
 	})
 }
 
@@ -198,9 +237,9 @@ func (rt *Router) handleUIDeleteTeam(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":      res.ID,
-		"name":    res.Name,
-		"deleted": true,
+	WriteJSON(w, http.StatusOK, teamDeletedJSON{
+		ID:      res.ID,
+		Name:    res.Name,
+		Deleted: true,
 	})
 }

@@ -80,11 +80,6 @@ cas('vue Documents : vu_le et nouveautes de l’item', () => {
   assert.equal(T.line({ ...it, seen_at: '2026-10-10T09:55:42Z', news: { ...RIEN, remarks: 2 } }).signe, 'à lire');
 });
 
-cas('« J’ai fini » : le libellé et l’infobulle demandés', () => {
-  assert.equal(D.DONE_LABEL, 'J’ai fini');
-  assert.equal(D.HELP_DONE, 'Le ranger dans les archivés : il ne s’affiche plus dans le fil');
-});
-
 cas('carte du fil : la ligne porte a_voir, le signe et la classe le suivent', () => {
   const [l] = D.merge([], null, [{ id: 138, title: 't', nature: 'decide', to_review: 0, block_count: 3,
     created_at: '2026-10-10T08:00:00Z', owner: {} }]);

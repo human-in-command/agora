@@ -96,6 +96,20 @@ func addDeclaredIDs(dst map[string]map[string]string, key string, ids []string) 
 	}
 }
 
+// resolveLocal: resolution for a LOCAL account — only the models that
+// account's own provider declares on the installation (byToolProv), never
+// the byTool fallback shared with the other accounts of the tool: a model
+// another account declared (even with the same bare name) is not the local
+// account's. Whatever the prefix counts: on a local subscription the
+// model's prefix is the endpoint's id, not the provider's name.
+func (idx declaredModelIndex) resolveLocal(toolLower, provLower, modelID string) (string, bool) {
+	declared := idx.byToolProv[toolLower+"|"+provLower]
+	if len(declared) == 0 {
+		return "", false
+	}
+	return matchDeclaredModel(declared, modelID)
+}
+
 func (idx declaredModelIndex) resolve(toolLower, provLower, modelID string) (string, bool) {
 	if provLower != "" {
 		if declared := idx.byToolProv[toolLower+"|"+provLower]; len(declared) > 0 {
@@ -131,24 +145,43 @@ func localAccountProviders(accounts []domain.ToolAccount) map[string]bool {
 func offerAllowedForAccounts(localProvs map[string]bool, provider, modelID string) bool {
 	provLower := strings.ToLower(strings.TrimSpace(provider))
 	if localProvs[provLower] {
-		return domain.OfferModelAllowed("local", modelID) &&
-			strings.HasPrefix(strings.ToLower(strings.TrimSpace(modelID)), provLower+"/")
+		// A local account serves what it declared, whatever the prefix: on a
+		// local subscription the prefix is the endpoint's id, not the
+		// provider's name — only the shape is checked here (any "x/y"), the
+		// declaration itself is resolved by resolveLocal.
+		return domain.OfferModelAllowed("local", modelID)
 	}
 	return domain.OfferModelAllowed(provider, modelID)
 }
 
 func resolveArbitrableModels(installations []domain.Installation) []domain.AvailableModel {
-	return resolveArbitrableModelsWithOverrides(installations, nil)
+	return resolveArbitrableModelsWithChoices(installations, nil, nil)
 }
 
-func resolveArbitrableModelsWithOverrides(installations []domain.Installation, overrides []domain.UserLevelOverride) []domain.AvailableModel {
-	return resolveArbitrableModelsForAccounts(installations, nil, overrides)
+func resolveArbitrableModelsWithChoices(installations []domain.Installation, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) []domain.AvailableModel {
+	return resolveArbitrableModelsForAccounts(installations, nil, choices, legacy)
 }
 
-func resolveArbitrableModelsForAccounts(installations []domain.Installation, accounts []domain.ToolAccount, overrides []domain.UserLevelOverride) []domain.AvailableModel {
+// resolveArbitrableModelsForAccounts resolves the models automatic selection
+// may take from the known installations: installations of suspended providers
+// are left out, and when every known installation is suspended there is no
+// candidate at all. With no known installation the grid alone is offered, as
+// before (#732).
+func resolveArbitrableModelsForAccounts(installations []domain.Installation, accounts []domain.ToolAccount, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) []domain.AvailableModel {
+	if domain.AllKnownInstallationsSuspended(installations, accounts) {
+		return nil
+	}
+	usable := domain.WithoutSuspendedInstallations(installations, accounts)
+	return resolveDeclaredModelsForAccounts(usable, accounts, choices, legacy)
+}
+
+// resolveDeclaredModelsForAccounts resolves the declared models of the given
+// installations without applying any suspension: the levels panel lists what
+// a suspended subscription gives too, so it reads installations through this.
+func resolveDeclaredModelsForAccounts(installations []domain.Installation, accounts []domain.ToolAccount, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) []domain.AvailableModel {
 	idx := indexDeclaredModels(installations, accounts)
 	localProvs := localAccountProviders(accounts)
-	catalog := domain.ApplyUserLevelOverrides(domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts), overrides, true)
+	catalog := domain.ApplyLevelChoices(domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts), choices, legacy)
 
 	models := make([]domain.AvailableModel, 0, len(catalog))
 	for _, m := range catalog {
@@ -156,7 +189,12 @@ func resolveArbitrableModelsForAccounts(installations []domain.Installation, acc
 		if len(idx.installedTools) > 0 && !idx.installedTools[tl] {
 			continue
 		}
-		resolvedID, ok := idx.resolve(tl, strings.ToLower(strings.TrimSpace(m.Account)), m.ID)
+		prov := strings.ToLower(strings.TrimSpace(m.Account))
+		resolvedID, ok := idx.resolve(tl, prov, m.ID)
+		if localProvs[prov] {
+			// A local account resolves only against its own declarations.
+			resolvedID, ok = idx.resolveLocal(tl, prov, m.ID)
+		}
 		if !ok || !offerAllowedForAccounts(localProvs, m.Account, resolvedID) {
 			continue
 		}
@@ -172,6 +210,12 @@ func resolveArbitrableModelsForAccounts(installations []domain.Installation, acc
 func fallbackAllowedModels(catalog []domain.AvailableModel, localProvs map[string]bool) []domain.AvailableModel {
 	models := make([]domain.AvailableModel, 0, len(catalog))
 	for _, m := range catalog {
+		if localProvs[strings.ToLower(strings.TrimSpace(m.Account))] {
+			// No installation, no declaration: a local model is never offered
+			// here — only a declaration by the local account itself admits one
+			// (resolveLocal in the main path).
+			continue
+		}
 		if offerAllowedForAccounts(localProvs, m.Account, m.ID) {
 			models = append(models, m)
 		}

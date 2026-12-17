@@ -50,14 +50,35 @@ func alienCursor() *fakeMachine {
 	return &fakeMachine{name: "windows",
 		argv: map[int][]string{
 			300: {`C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe`, "-Command", "..."},
-			200: {`C:\Users\clara\AppData\Local\Programs\cursor\Cursor.exe`, "--type=utility", "--utility-sub-type=node.mojom.NodeService"},
-			100: {`C:\Users\clara\AppData\Local\Programs\cursor\Cursor.exe`},
+			200: {`C:\Users\emma\AppData\Local\Programs\cursor\Cursor.exe`, "--type=utility", "--utility-sub-type=node.mojom.NodeService"},
+			100: {`C:\Users\emma\AppData\Local\Programs\cursor\Cursor.exe`},
 			50:  {`C:\WINDOWS\Explorer.EXE`},
 		},
 		parents:  map[int]int{300: 200, 200: 100, 100: 50, 50: 4},
 		liveOnes: map[int]bool{100: true, 200: true},
 	}
 }
+
+// fakeTurn: a finished cursor-agent turn (replaceable by tests).
+type fakeTurn struct {
+	output string
+	errs   string
+	err    error
+	done   chan struct{}
+}
+
+func newFakeTurn(output string, err error, errs string) *fakeTurn {
+	done := make(chan struct{})
+	close(done)
+	return &fakeTurn{output: output, err: err, errs: errs, done: done}
+}
+
+func (f *fakeTurn) Finished() <-chan struct{}          { return f.done }
+func (f *fakeTurn) Result() (string, error)            { return f.output, f.err }
+func (f *fakeTurn) Errors() string                     { return f.errs }
+func (f *fakeTurn) Active() bool                       { return false }
+func (f *fakeTurn) Fingerprint() (int, string, string) { return 0, "", "" }
+func (f *fakeTurn) Stop() error                        { return nil }
 
 type fakeService struct {
 	mu              sync.Mutex

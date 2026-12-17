@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"agora/server/internal/domain"
@@ -151,10 +152,6 @@ func (r *lot1aOrchRepo) BuildSessionThreadInventory(context.Context, int64, int6
 	return nil, nil
 }
 
-func (r *lot1aOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
-	return nil, nil
-}
-
 func (r *lot1aOrchRepo) ListAliveSpawnedSessions(context.Context, int64) ([]domain.HandoffLaunchedSession, error) {
 	return nil, nil
 }
@@ -219,6 +216,23 @@ func (r *lot1aOrchRepo) ClaimHibernatedHandoffForLaunch(context.Context, int64, 
 	return domain.Handoff{}, nil
 }
 
+// A session sleeps only while its handoff is still hibernated: ending it asks
+// (#1000), so the fake answers for the handoffs it was given.
+func (r *lot1aOrchRepo) HibernatedHandoffExists(_ context.Context, sessionID int64) (bool, error) {
+	h, ok := r.handoffs[sessionID]
+	return ok && h.State == domain.HandoffStateHibernated, nil
+}
+
+func (r *lot1aOrchRepo) AbandonHibernatedHandoff(_ context.Context, sessionID int64, reason string, now time.Time) (bool, error) {
+	h, ok := r.handoffs[sessionID]
+	if !ok || h.State != domain.HandoffStateHibernated {
+		return false, nil
+	}
+	h.State, h.Reason, h.AbandonedAt = domain.HandoffStateAbandoned, reason, &now
+	r.handoffs[sessionID] = h
+	return true, nil
+}
+
 func (r *lot1aOrchRepo) SetHandoffLaunchAction(context.Context, int64, int64) (domain.Handoff, error) {
 	return domain.Handoff{}, nil
 }
@@ -240,6 +254,14 @@ func (r *lot1aOrchRepo) ListUserLevelOverrides(context.Context, int64) ([]domain
 }
 
 func (r *lot1aOrchRepo) ListUserLevelOverridesByOwners(context.Context, []int64) (map[int64][]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) ListUserLevelModelChoices(context.Context, int64) ([]domain.LevelModelChoice, error) {
+	return nil, nil
+}
+
+func (r *lot1aOrchRepo) ListUserLevelModelChoicesByOwners(context.Context, []int64) (map[int64][]domain.LevelModelChoice, error) {
 	return nil, nil
 }
 
@@ -265,6 +287,30 @@ func (r *lot1aOrchRepo) ListInstallationAccountsByInstallationIDs(context.Contex
 
 func (r *lot1aOrchRepo) ListOpenSessionsForArbitration(context.Context, int64) ([]domain.ArbitrationSession, error) {
 	return nil, nil
+}
+
+func (r *lot1aOrchRepo) FindAliveChainLaunch(_ context.Context, _ string, _, _ *int64, _ int64, _ string, _ time.Time) (domain.Action, bool, error) {
+	if r.aliveChainLaunch != nil {
+		return *r.aliveChainLaunch, true, nil
+	}
+	return domain.Action{}, false, nil
+}
+
+func (r *lot1aOrchRepo) UpsertToolAccount(_ context.Context, acc domain.ToolAccount) (domain.ToolAccount, error) {
+	return acc, nil
+}
+
+func (r *lot1aOrchRepo) GetToolAccountByOwnerAndProvider(_ context.Context, _ int64, provider string) (domain.ToolAccount, error) {
+	for _, a := range r.toolAccounts {
+		if strings.EqualFold(strings.TrimSpace(a.Provider), strings.TrimSpace(provider)) {
+			return a, nil
+		}
+	}
+	return domain.ToolAccount{}, domain.ErrNotFound
+}
+
+func (r *lot1aOrchRepo) GetMachineOwnership(_ context.Context, machineID int64) (int64, bool, error) {
+	return 1, false, nil
 }
 
 func (r *lot1aOrchRepo) LoadMarkedProjects(context.Context, int64) (*domain.ProjectIndex, error) {
@@ -507,10 +553,6 @@ func (r *stubOrchRepo) BuildSessionThreadInventory(context.Context, int64, int64
 	return nil, nil
 }
 
-func (r *stubOrchRepo) ListRecentThreadMessages(context.Context, int64, []int64, int) (map[int64][]domain.HandoffRecentMessage, error) {
-	return nil, nil
-}
-
 func (r *stubOrchRepo) ListAliveSpawnedSessions(context.Context, int64) ([]domain.HandoffLaunchedSession, error) {
 	return nil, nil
 }
@@ -575,6 +617,23 @@ func (r *stubOrchRepo) ClaimHibernatedHandoffForLaunch(context.Context, int64, t
 	return domain.Handoff{}, nil
 }
 
+// Ending a session asks whether it only sleeps (#1000): the stub answers for the
+// handoffs it was given, alone and for the gesture.
+func (r *stubOrchRepo) HibernatedHandoffExists(_ context.Context, sessionID int64) (bool, error) {
+	h, ok := r.handoffs[sessionID]
+	return ok && h.State == domain.HandoffStateHibernated, nil
+}
+
+func (r *stubOrchRepo) AbandonHibernatedHandoff(_ context.Context, sessionID int64, reason string, now time.Time) (bool, error) {
+	h, ok := r.handoffs[sessionID]
+	if !ok || h.State != domain.HandoffStateHibernated {
+		return false, nil
+	}
+	h.State, h.Reason, h.AbandonedAt = domain.HandoffStateAbandoned, reason, &now
+	r.handoffs[sessionID] = h
+	return true, nil
+}
+
 func (r *stubOrchRepo) SetHandoffLaunchAction(context.Context, int64, int64) (domain.Handoff, error) {
 	return domain.Handoff{}, nil
 }
@@ -616,6 +675,14 @@ func (r *stubOrchRepo) ListUserLevelOverrides(context.Context, int64) ([]domain.
 }
 
 func (r *stubOrchRepo) ListUserLevelOverridesByOwners(context.Context, []int64) (map[int64][]domain.UserLevelOverride, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) ListUserLevelModelChoices(context.Context, int64) ([]domain.LevelModelChoice, error) {
+	return nil, nil
+}
+
+func (r *stubOrchRepo) ListUserLevelModelChoicesByOwners(context.Context, []int64) (map[int64][]domain.LevelModelChoice, error) {
 	return nil, nil
 }
 

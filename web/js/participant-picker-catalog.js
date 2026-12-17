@@ -19,6 +19,7 @@ import {
   inviteCards as cardsGuest, launchSentence, missingRefusal, noSessionFold,
   sessionInitials, splitSessionsByRepo,
 } from './machines-pure.js';
+import { exhaustedRefusal } from './participant-picker-models.js';
 
 // The candidates name a human `human`; the routes not moved yet, `humain`.
 const isHumanType = (t) => t === 'human' || t === HUMAN_TYPE;
@@ -257,9 +258,58 @@ export function createCatalog(ctx) {
         await opts.lancer(reqBody);
       } catch (e) {
         if (e.status === 401) return;
+        const ex = exhaustedRefusal(e);
+        if (ex) { ctx.markExhausted(l.id, ex.why); return; }
         l.approbation = approvalRequested(e);
         l.erreur = missingRefusal(e, reqBody) || (e.body && e.body.why) || tp('cp.launch_refused');
         ctx.paintAll();
+        return;
+      }
+      ctx.withdraw(l.id);
+      if (opts.surLance) opts.surLance();
+      if (!lines.length) ctx.close();
+    });
+    update();
+    return el;
+  }
+
+  // A launch refused with 409 account_exhausted: the server's `why`, and a
+  // "Launch anyway" button that resends the same body with confirm_exhausted.
+  function exhaustedRequest(l) {
+    const yes = h('button', { class: 'btn primary small', type: 'button', text: tp('cp.exhausted_launch') });
+    const no = h('button', { class: 'btn small', type: 'button', text: tp('cp.cancel') });
+    const state = h('span', { class: 'ppl-err', role: 'status' });
+    const el = h('div', { class: 'cp-request', role: 'group', 'aria-label': tp('cp.exhausted_ask') },
+      h('div', { class: 'cp-dem-q', text: tp('cp.exhausted_ask') }),
+      h('div', { class: 'faint cp-dem-help', text: l.epuise || '' }),
+      h('div', { class: 'ppl-add-act' }, no, yes), state);
+    const update = () => {
+      el.hidden = !l.epuise;
+      yes.hidden = !opts.lancer;
+      yes.disabled = no.disabled = false;
+      state.textContent = '';
+    };
+    no.addEventListener('click', () => {
+      l.epuise = null;
+      l.erreur = tp('cp.cancelled_exhausted');
+      ctx.paintAll();
+    });
+    yes.addEventListener('click', async () => {
+      if (!l.epuise || !opts.lancer) return;
+      yes.disabled = no.disabled = true;
+      state.textContent = tp('cp.launching');
+      const reqBody = { ...ctx.launchBody(l), confirm_exhausted: true };
+      try {
+        await opts.lancer(reqBody);
+      } catch (e) {
+        if (e.status === 401) return;
+        const ex = exhaustedRefusal(e);
+        if (ex) ctx.markExhausted(l.id, ex.why);
+        else {
+          l.epuise = null;
+          l.erreur = missingRefusal(e, reqBody) || (e.body && e.body.why) || tp('cp.launch_refused');
+          ctx.paintAll();
+        }
         return;
       }
       ctx.withdraw(l.id);
@@ -306,7 +356,8 @@ export function createCatalog(ctx) {
             }) || '',
           })),
         error,
-        approvalRequest(l)));
+        approvalRequest(l),
+        exhaustedRequest(l)));
     }
   }
 

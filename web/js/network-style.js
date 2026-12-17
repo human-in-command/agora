@@ -6,6 +6,7 @@
  */
 
 import { icosaSign } from './network-icons.js';
+import { BANDS } from './network-bands-pure.js';
 import { normalizeFloor, normalizeStyle3d, DEFAULT_FLOOR, DEFAULT_STYLE_3D } from './theme-pure.js';
 import { buildIsland, buildUnite, vaultRotation } from './network-style-3d.js';
 
@@ -215,20 +216,60 @@ export function drawRing(g, m, arc) {
   g.globalAlpha = 1;
 }
 
-// -- the machine pill ---------------------------------------------------------------------
+// -- the name bands of a session -----------------------------------------------------------
 
-export function drawMachine(g, m, letter, background, vivid) {
-  const tr = stroke();
-  g.fillStyle = background; g.strokeStyle = vivid;
-  g.beginPath(); g.arc(m, m, 54, 0, TAU); g.globalAlpha = 0.96; g.fill();
-  g.globalAlpha = 1; g.lineWidth = tr === 'b' ? 2.4 : 3.6; g.stroke();
-  g.globalAlpha = 0.35; g.lineWidth = 1.2; g.beginPath(); g.arc(m, m, 46.5, 0, TAU); g.stroke();
-  if (tr === 'b') { g.globalAlpha = 0.7; index(g, m, 12, 48, 51.5, 1.4); }
-  if (tr === 'c') { g.globalAlpha = 0.9; index(g, m, 4, 54, 62, 2.4); }
-  g.globalAlpha = 1; g.fillStyle = vivid;
-  g.font = '600 60px "Geist Mono", "IBM Plex Mono", monospace';
+/**
+ * The plate of a band, traced on its canvas: `points` in head units (y upward), the
+ * canvas covering `[yMin, yMax]` vertically and the plate horizontally centered.
+ */
+function tracePlate(g, points, yMax, W) {
+  const p = BANDS.PXU;
+  g.beginPath();
+  points.forEach(([x, y], i) => {
+    const cy = (yMax - y) * p;
+    if (i === 0) g.moveTo(W / 2 + x * p, cy); else g.lineTo(W / 2 + x * p, cy);
+  });
+  g.closePath();
+}
+
+/**
+ * The lintel of a session: the plate resting on the roof of its head, matter of the
+ * former machine pill (theme ground, vivid stroke), the subscription name in its tint.
+ */
+export function drawLintel(g, W, H, profile, name, tint, ground, vivid) {
+  tracePlate(g, profile.points, profile.yMax, W);
+  g.fillStyle = ground; g.fill();
+  g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = vivid; g.stroke();
+  g.fillStyle = tint;
+  g.font = '700 84px "Geist Mono", "IBM Plex Mono", monospace';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(letter, m, m + 4);
+  g.fillText(name, W / 2, (profile.yMax - profile.textY) * BANDS.PXU);
+}
+
+/**
+ * The plinth of a session: the plate its head stands on, wider than the head, the
+ * machine name in the vivid ink of the theme.
+ */
+export function drawPlinth(g, W, H, profile, name, ground, vivid) {
+  tracePlate(g, profile.points, profile.yMax, W);
+  g.fillStyle = ground; g.fill();
+  g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = vivid; g.stroke();
+  g.fillStyle = vivid;
+  g.font = '700 84px "Geist Mono", "IBM Plex Mono", monospace';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(name, W / 2, (profile.yMax - profile.textY) * BANDS.PXU);
+}
+
+/**
+ * The band seen from afar, where the names no longer read: a white rounded bar the
+ * sprite colors (the tint of the subscription above, the vivid ink below).
+ */
+export function drawBandBar(g, W, H) {
+  const p = BANDS.PXU;
+  g.fillStyle = '#ffffff';
+  if (g.roundRect) g.roundRect(2 * p, 2 * p, W - 4 * p, H - 4 * p, (H - 4 * p) / 2);
+  else g.rect(2 * p, 2 * p, W - 4 * p, H - 4 * p);
+  g.fill();
 }
 
 // -- the crystal of a thread -----------------------------------------------------------
@@ -298,27 +339,6 @@ export function drawRingHuman(g, m) {
 }
 
 // -- the base of a column -----------------------------------------------------------------
-
-export function drawBase(g, m) {
-  const tr = stroke();
-  g.strokeStyle = '#ffffff';
-  const d = g.createRadialGradient(m, m, 10, m, m, 62);
-  d.addColorStop(0, 'rgba(255,255,255,0.3)'); d.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = d; g.beginPath(); g.arc(m, m, 62, 0, TAU); g.fill();
-  if (tr === 'b') {
-    g.lineWidth = 1.2; g.beginPath(); g.arc(m, m, 44, 0, TAU); g.stroke();
-    g.globalAlpha = 0.7; index(g, m, 24, 47, 52, 1, 6, 47, 2, 1);
-    g.globalAlpha = 0.35; g.lineWidth = 0.7; g.beginPath(); g.arc(m, m, 58, 0, TAU); g.stroke();
-  } else if (tr === 'c') {
-    g.lineWidth = 1.4; g.setLineDash([3, 4.07]); g.beginPath(); g.arc(m, m, 45, 0, TAU); g.stroke(); g.setLineDash([]);
-    g.lineWidth = 2; g.lineCap = 'butt';
-    for (let q = 0; q < 4; q++) { g.beginPath(); g.arc(m, m, 57, q * Math.PI / 2 - 0.22, q * Math.PI / 2 + 0.22); g.stroke(); }
-  } else {
-    g.lineWidth = 2.2; g.beginPath(); g.arc(m, m, 41, 0, TAU); g.stroke();
-    g.globalAlpha = 0.45; g.lineWidth = 0.9; g.beginPath(); g.arc(m, m, 55, 0, TAU); g.stroke();
-  }
-  g.globalAlpha = 1;
-}
 
 export function drawFut(g, W, H) {
   const [top, bottom] = DA.fut;

@@ -11,6 +11,7 @@
  * tests/front/reactions-680.test.mjs. Rendering: reactions.js.
  */
 
+// @ts-check
 
 import { tp } from './i18n-pure.js';
 import {
@@ -19,7 +20,47 @@ import {
 
 export { SET, LABELS, QUICK_SET, CATEGORIES_EMOJIS, ALL_LABELS };
 
-/** Label of an emoji in the active language. */
+/**
+ * Type contracts for emoji reactions.
+ */
+/**
+ * @typedef {object} ReactionPill
+ * @property {string} emoji
+ * @property {string} [libelle]
+ * @property {string} [label]
+ * @property {number} count
+ * @property {boolean} mine
+ * @property {Array<{name: string, me?: boolean}>} who
+ *
+ * @typedef {object} ReactableMessage
+ * @property {boolean} [_local]
+ * @property {(string|number|null)} [thread_id]
+ * @property {unknown} [author]
+ * @property {string} [kind]
+ * @property {boolean} [deleted]
+ * @property {boolean} [hidden]
+ *
+ * @typedef {object} FilteredEmojiCategory
+ * @property {string} id
+ * @property {string} titre
+ * @property {Array<[string, string, string]>} items
+ *
+ * @typedef {object} PaletteRect
+ * @property {number} top
+ * @property {number} bottom
+ * @property {number} left
+ * @property {number} right
+ *
+ * @typedef {object} PaletteSize
+ * @property {number} width
+ * @property {number} height
+ */
+
+/** Label of an emoji in the active language.
+ * @param {string} emoji
+ * @param {string | null | undefined} fallbackFold
+ * @returns {string}
+ */
 export function emojiLabel(emoji, fallbackFold) {
   if (fallbackFold && LABEL_KEYS[fallbackFold]) return tp(LABEL_KEYS[fallbackFold]);
   const fr = ALL_LABELS[emoji];
@@ -43,6 +84,9 @@ export function isSingleEmojiClient(s) {
   return /\p{Extended_Pictographic}/u.test(t);
 }
 
+/** @param {string | null | undefined} s
+ * @returns {string}
+ */
 function normalizeEmojiSearch(s) {
   return String(s || '')
     .normalize('NFKD')
@@ -55,6 +99,8 @@ function normalizeEmojiSearch(s) {
  * Filters emoji categories by French keyword (or returns all categories if the query is
  * empty). If the user pastes or types any Unicode emoji directly (even outside the
  * catalogue), it is offered first so that one can react with 100% of Unicode! Pure.
+ * @param {string | null | undefined} query
+ * @returns {FilteredEmojiCategory[]}
  */
 export function filterEmojis(query) {
   const raw = String(query || '').trim();
@@ -89,6 +135,11 @@ export function filterEmojis(query) {
 /**
  * Inserts `ajout` into `texte` at the selection `[debut, fin]` and returns `{ valeur,
  * curseur }`. Pure.
+ * @param {string} text
+ * @param {number} start
+ * @param {number} end
+ * @param {string} addition
+ * @returns {{valeur: string; curseur: number}}
  */
 export function insertAtCursor(text, start, end, addition) {
   const s = String(text || '');
@@ -153,6 +204,9 @@ export function fingerprint(pills) {
  * At the thread heartbeat: `affiches` (id -> signature of the messages on screen), `carte`
  * (id -> pills, the whole thread, returned by the server). Returns the ids, increasing,
  * whose pills change (absent from the map: empty).
+ * @param {Map<number, string>} displayed
+ * @param {Record<number, ReactionPill[] | undefined> | null | undefined} card
+ * @returns {number[]}
  */
 export function toRedraw(displayed, card) {
   const out = [];
@@ -167,6 +221,11 @@ export function toRedraw(displayed, card) {
  * reaction palette popover anchored to a trigger button. Places the popover below
  * the trigger when space permits, flips it above when near the bottom viewport
  * edge, and clamps both axes inside the viewport with `padding`. Pure.
+ * @param {PaletteRect} anchorRect
+ * @param {PaletteSize} paletteSize
+ * @param {PaletteSize} viewport
+ * @param {{gap?: number; padding?: number; align?: string}} [opts]
+ * @returns {{top: number; left: number; placement: string}}
  */
 export function computePalettePosition(
   anchorRect,

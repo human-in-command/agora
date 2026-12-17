@@ -541,7 +541,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#35 chantier \"Client Go\" · 3 part. · 2 open request(s)\n#36 closed \"\" · closed · ? part.\n#37 \"x\" · None part.\n+4 more",
+    "output": "\"Client Go\" (#35) chantier · 3 part. · 2 open request(s)\n\"\" (#36) closed · closed · ? part.\n\"x\" (#37) · None part.\n+4 more",
     "notes": []
    }
   },
@@ -603,7 +603,7 @@
       "palier": "chantier",
       "created_at": "2026-09-30T21:30:00Z",
       "created_by": {
-       "handle": "lien-claude@sentinel",
+       "handle": "lien-claude@host",
        "session_code": "dalor",
        "session_role": "relais"
       },
@@ -630,7 +630,7 @@
       ],
       "participants": [
        {
-        "handle": "lien-claude@sentinel",
+        "handle": "lien-claude@host",
         "session_code": "dalor",
         "session_role": "relais"
        },
@@ -689,7 +689,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#35 \"Client Go\" — open (chantier), opened by lien-claude@sentinel#dalor \"relais\" on 30/09 23:30 ; mandate: s@m \"orch\" (plein)\nGoal : livrer le binaire\nSteps: 1 [fait] conception · 2 [en_cours] lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 l…\nParticipants (2): lien-claude@sentinel#dalor \"relais\", z@m (absent) (closed)\nPending invitations: nexus (until 10:01)\nDecisions (12, latest): 10:01 d2 · 10:01 d3 · 10:01 d4\nMe: participant",
+    "output": "\"Client Go\" (#35) — open (chantier), opened by lien-claude@host#dalor \"relais\" on 30/09 23:30 ; mandate: s@m \"orch\" (plein)\nGoal : livrer le binaire\nSteps: 1 [fait] conception · 2 [en_cours] lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 l…\nParticipants (2): lien-claude@host#dalor \"relais\", z@m (absent) (closed)\nPending invitations: nexus (until 10:01)\nDecisions (12, latest): 10:01 d2 · 10:01 d3 · 10:01 d4\nMe: participant",
     "notes": []
    }
   },
@@ -726,7 +726,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#36 \"None\" — None, opened by Odea on ?\nGoal: none — odea goal 36 <sentence>\nParticipants (0): \nMe: not a participant",
+    "output": "\"None\" (#36) — None, opened by Odea on ?\nGoal: none — odea goal 36 <sentence>\nParticipants (0): \nMe: not a participant",
     "notes": []
    }
   },
@@ -765,7 +765,7 @@
         "reply_to": 2740,
         "reply_to_defaulted": false,
         "author": {
-         "handle": "lien-claude@sentinel",
+         "handle": "lien-claude@host",
          "session_code": "dalor",
          "session_role": "relais"
         },
@@ -791,17 +791,17 @@
          "session_code": "k"
         },
         "request": {
-         "text": "clara — pas encore reçu\r\nsuite"
+         "text": "emma — pas encore reçu\r\nsuite"
         }
        },
        {
         "id": 2743,
         "deleted": true,
-        "deleted_by": "clara",
+        "deleted_by": "emma",
         "deleted_reason": "doublon  ici",
         "created_at": "2026-10-01T08:01:00.000000Z",
         "author": {
-         "name": "Clara"
+         "name": "Emma"
         }
        },
        {
@@ -830,7 +830,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel#dalor \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m#k\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Odea\n",
+    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@host#dalor \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m#k\nA ou B ?\n  1. A\n  2. B (recommended)\n  → emma — pas encore reçu\n  → suite\n[#2743 10:01] Emma — deleted by emma (doublon ici)\n[#2744 ?] Odea\n",
     "notes": []
    }
   },
@@ -869,7 +869,7 @@
         "reply_to": 2740,
         "reply_to_defaulted": false,
         "author": {
-         "handle": "lien-claude@sentinel",
+         "handle": "lien-claude@host",
          "session_code": "dalor",
          "session_role": "relais"
         },
@@ -895,17 +895,17 @@
          "session_code": "k"
         },
         "request": {
-         "text": "clara — pas encore reçu\r\nsuite"
+         "text": "emma — pas encore reçu\r\nsuite"
         }
        },
        {
         "id": 2743,
         "deleted": true,
-        "deleted_by": "clara",
+        "deleted_by": "emma",
         "deleted_reason": "doublon  ici",
         "created_at": "2026-10-01T08:01:00.000000Z",
         "author": {
-         "name": "Clara"
+         "name": "Emma"
         }
        },
        {
@@ -934,7 +934,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@sentinel#dalor \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m#k\nA ou B ?\n  1. A\n  2. B (recommended)\n  → clara — pas encore reçu\n  → suite\n[#2743 10:01] Clara — deleted by clara (doublon ici)\n[#2744 ?] Odea\n\n(more: odea read 35 --since 2744)",
+    "output": "[#2740 10:01] · Fil ouvert par x\n[#2741 10:01] lien-claude@host#dalor \"relais\" · reply to #2740 · for you\nligne 1\nligne 2\n[#2742 30/09 23:30] x@m · request · for y@m#k\nA ou B ?\n  1. A\n  2. B (recommended)\n  → emma — pas encore reçu\n  → suite\n[#2743 10:01] Emma — deleted by emma (doublon ici)\n[#2744 ?] Odea\n\n(more: odea read 35 --since 2744)",
     "notes": []
    }
   },
@@ -1048,7 +1048,7 @@
         "reply_to": 2740,
         "reply_to_defaulted": false,
         "author": {
-         "handle": "lien-claude@sentinel",
+         "handle": "lien-claude@host",
          "session_code": "dalor",
          "session_role": "relais"
         },
@@ -1078,7 +1078,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "{\n \"items\": [\n  {\n   \"id\": 2741,\n   \"kind\": \"message\",\n   \"content\": \"ligne 1\\nligne 2\",\n   \"created_at\": \"2026-10-01T08:01:00.000000Z\",\n   \"reply_to\": 2740,\n   \"reply_to_defaulted\": false,\n   \"author\": {\n    \"handle\": \"lien-claude@sentinel\",\n    \"session_code\": \"dalor\",\n    \"session_role\": \"relais\"\n   },\n   \"for\": {\n    \"for_me\": true\n   }\n  }\n ],\n \"x\": 1.5,\n \"y\": 1e+20,\n \"z\": [\n  true,\n  null\n ]\n}",
+    "output": "{\n \"items\": [\n  {\n   \"id\": 2741,\n   \"kind\": \"message\",\n   \"content\": \"ligne 1\\nligne 2\",\n   \"created_at\": \"2026-10-01T08:01:00.000000Z\",\n   \"reply_to\": 2740,\n   \"reply_to_defaulted\": false,\n   \"author\": {\n    \"handle\": \"lien-claude@host\",\n    \"session_code\": \"dalor\",\n    \"session_role\": \"relais\"\n   },\n   \"for\": {\n    \"for_me\": true\n   }\n  }\n ],\n \"x\": 1.5,\n \"y\": 1e+20,\n \"z\": [\n  true,\n  null\n ]\n}",
     "notes": []
    }
   },
@@ -1492,7 +1492,7 @@
      "to": null,
      "summary": null
     },
-    "body": "Clara ?",
+    "body": "Emma ?",
     "json": false,
     "session": null,
     "hints": {}
@@ -1513,7 +1513,7 @@
      "POST",
      "/v2/threads/35/messages",
      {
-      "content": "Clara ?",
+      "content": "Emma ?",
       "request": {
        "question": true
       }
@@ -1537,10 +1537,10 @@
      "thread": 35,
      "option": [],
      "recommend": null,
-     "to": "thomas@sentinel",
+     "to": "thomas@host",
      "summary": null
     },
-    "body": "Clara ?",
+    "body": "Emma ?",
     "json": false,
     "session": null,
     "hints": {}
@@ -1561,11 +1561,11 @@
      "POST",
      "/v2/threads/35/messages",
      {
-      "content": "Clara ?",
+      "content": "Emma ?",
       "request": {
        "question": true,
        "recipients": [
-        "thomas@sentinel"
+        "thomas@host"
        ]
       }
      },
@@ -1608,7 +1608,7 @@
          "state": "en_cours"
         },
         "author": {
-         "handle": "lien-claude@sentinel",
+         "handle": "lien-claude@host",
          "session_code": "dalor",
          "session_role": "relais"
         },
@@ -1646,7 +1646,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#5 thread 35 \"Client Go\" · from lien-claude@sentinel#dalor \"relais\" 10:01 · me: in_progress — résumé\n#6 thread 36 · from Odea 30/09 23:30 · 2 open — contenu long\n#7 thread None · from Odea ? · ? open — \n+2 more",
+    "output": "#5 thread 35 \"Client Go\" · from lien-claude@host#dalor \"relais\" 10:01 · me: in_progress — résumé\n#6 thread 36 · from Odea 30/09 23:30 · 2 open — contenu long\n#7 thread None · from Odea ? · ? open — \n+2 more",
     "notes": []
    }
   },
@@ -1709,7 +1709,7 @@
        "subject": "S"
       },
       "author": {
-       "handle": "lien-claude@sentinel",
+       "handle": "lien-claude@host",
        "session_code": "dalor",
        "session_role": "relais"
       },
@@ -1725,7 +1725,7 @@
       },
       "reponse": {
        "repondu_par": {
-        "handle": "clara"
+        "handle": "emma"
        },
        "repondu_a": "2026-10-01T08:01:00.000000Z",
        "options": [
@@ -1752,7 +1752,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "request #2742 · thread 35 \"S\" · from lien-claude@sentinel#dalor \"relais\" 10:01\nA ou B ?\n  1. A (recommended)\n  2. B\n  → l1\n  → l2\nanswer from clara 10:01: A — va\nwithdrawn 10:01: plus utile",
+    "output": "request #2742 · thread 35 \"S\" · from lien-claude@host#dalor \"relais\" 10:01\nA ou B ?\n  1. A (recommended)\n  2. B\n  → l1\n  → l2\nanswer from emma 10:01: A — va\nwithdrawn 10:01: plus utile",
     "notes": []
    }
   },
@@ -1938,7 +1938,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok thread #50 \"Un sujet\"\nreminder sans_but: this thread has no goal — odea goal 50 <a measurable sentence>\nreminder x: y",
+    "output": "ok thread \"Un sujet\" (#50)\nreminder sans_but: this thread has no goal — odea goal 50 <a measurable sentence>\nreminder x: y",
     "notes": []
    }
   },
@@ -2004,7 +2004,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok thread #50 \"Un sujet\"\n  message #77: the text received on the input",
+    "output": "ok thread \"Un sujet\" (#50)\n  message #77: the text received on the input",
     "notes": []
    }
   },
@@ -2048,7 +2048,8 @@
       "nexus",
       "lien"
      ],
-     "no_history": true
+     "no_history": true,
+     "because": "the design review needs a second pair of eyes"
     },
     "body": null,
     "json": false,
@@ -2084,7 +2085,8 @@
      "/v2/threads/35/participants",
      {
       "agent": "nexus",
-      "history": false
+      "history": false,
+      "reason": "the design review needs a second pair of eyes"
      },
      61
     ],
@@ -2093,7 +2095,8 @@
      "/v2/threads/35/participants",
      {
       "agent": "lien",
-      "history": false
+      "history": false,
+      "reason": "the design review needs a second pair of eyes"
      },
      61
     ]
@@ -2102,6 +2105,54 @@
     "v": 2,
     "code": 1,
     "output": "nexus : refusal not_found: pas d'agent → vérifier\nok lien@m joins thread 35 (without the history) — invitation waiting for its next session\n  warning: attention x",
+    "notes": []
+   }
+  },
+  {
+   "nom": "inviter_sans_nom",
+   "requete": {
+    "v": 2,
+    "command": "invite",
+    "args": {
+     "thread": 35,
+     "addresses": [
+      "nexus"
+     ],
+     "no_history": false,
+     "because": "the owner asked me to bring it in"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "participant": {
+       "public_name_source": "owner"
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/participants",
+     {
+      "agent": "nexus",
+      "history": true,
+      "reason": "the owner asked me to bring it in"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok nexus joins thread 35",
     "notes": []
    }
   },
@@ -2115,7 +2166,8 @@
      "addresses": [
       "nexus"
      ],
-     "no_history": false
+     "no_history": false,
+     "because": "checking the plan with the writer"
     },
     "body": null,
     "json": true,
@@ -2141,7 +2193,8 @@
      "/v2/threads/35/participants",
      {
       "agent": "nexus",
-      "history": true
+      "history": true,
+      "reason": "checking the plan with the writer"
      },
      61
     ]
@@ -2150,6 +2203,34 @@
     "v": 2,
     "code": 1,
     "output": "[\n {\n  \"why\": \"w\",\n  \"error\": \"e\"\n }\n]",
+    "notes": []
+   }
+  },
+  {
+   "nom": "inviter_sans_raison",
+   "requete": {
+    "v": 2,
+    "command": "invite",
+    "args": {
+     "thread": 35,
+     "addresses": [
+      "nexus"
+     ],
+     "no_history": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: a reason is required: say in one line why you bring someone into this thread → odea invite 35 <addresses> --because \"why you bring them in, 200 characters at most\"",
     "notes": []
    }
   },
@@ -2197,7 +2278,8 @@
     "v": 2,
     "command": "join",
     "args": {
-     "thread": 35
+     "thread": 35,
+     "reason": "reading the picture in msg 42"
     },
     "body": null,
     "json": false,
@@ -2215,7 +2297,9 @@
     [
      "POST",
      "/v2/threads/35/join",
-     null,
+     {
+      "reason": "reading the picture in msg 42"
+     },
      61
     ]
    ],
@@ -2223,6 +2307,30 @@
     "v": 2,
     "code": 0,
     "output": "ok thread 35 joined (with the history)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "rejoindre_sans_raison",
+   "requete": {
+    "v": 2,
+    "command": "join",
+    "args": {
+     "thread": 35
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: a reason is required: say in one line why you enter → odea join 35 \"why you enter, 200 characters at most\"",
     "notes": []
    }
   },
@@ -2461,7 +2569,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok thread 35 \"Nouveau nom !\"",
+    "output": "ok thread \"Nouveau nom !\" (#35)",
     "notes": []
    }
   },
@@ -2484,7 +2592,7 @@
     {
      "ok": {
       "thread_id": 35,
-      "retire": "lien-claude@sentinel",
+      "retire": "lien-claude@host",
       "system_message_id": 90,
       "mandat_leve": false,
       "cree_passe_a": null
@@ -2528,10 +2636,10 @@
     {
      "ok": {
       "thread_id": 35,
-      "retire": "lien-claude@sentinel",
+      "retire": "lien-claude@host",
       "system_message_id": 91,
       "mandat_leve": true,
-      "cree_passe_a": "clara"
+      "cree_passe_a": "emma"
      }
     }
    ],
@@ -2549,7 +2657,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok thread 35 left (you can be invited again) ; the creation passes to clara ; the mandate you held is lifted",
+    "output": "ok thread 35 left (you can be invited again) ; the creation passes to emma ; the mandate you held is lifted",
     "notes": []
    }
   },
@@ -2572,12 +2680,12 @@
     {
      "ok": {
       "thread_id": 35,
-      "retire": "lien-claude@sentinel#ralab",
+      "retire": "lien-claude@host#ralab",
       "system_message_id": 92,
       "mandat_leve": false,
       "cree_passe_a": null,
       "emportees": [
-       "lien-claude@sentinel#Expert"
+       "lien-claude@host#Expert"
       ]
      }
     }
@@ -2596,7 +2704,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok thread 35 left (you can be invited again) ; leaves too, through your agent's line: lien-claude@sentinel#Expert",
+    "output": "ok thread 35 left (you can be invited again) ; leaves too, through your agent's line: lien-claude@host#Expert",
     "notes": []
    }
   },
@@ -2709,7 +2817,7 @@
        {
         "id": 1,
         "created_at": "2026-10-01T08:01:00.000000Z",
-        "author": "clara",
+        "author": "emma",
         "text": "go",
         "said_by_human": true
        },
@@ -2735,7 +2843,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#1 10:01 clara (said by the human) : go\n#2 30/09 23:30 Odea : ",
+    "output": "#1 10:01 emma (said by the human) : go\n#2 30/09 23:30 Odea : ",
     "notes": []
    }
   },
@@ -2760,7 +2868,7 @@
        {
         "id": 1,
         "created_at": "2026-10-01T08:01:00.000000Z",
-        "author": "clara",
+        "author": "emma",
         "text": "go",
         "said_by_human": true,
         "said_by": {
@@ -2790,7 +2898,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#1 10:01 clara (said by Ana) : go\n#2 30/09 23:30 Odea : ",
+    "output": "#1 10:01 emma (said by Ana) : go\n#2 30/09 23:30 Odea : ",
     "notes": []
    }
   },
@@ -3020,7 +3128,7 @@
         "id": 1,
         "title": "Conception",
         "author": {
-         "handle": "lien-claude@sentinel",
+         "handle": "lien-claude@host",
          "session_code": "dalor",
          "session_role": "relais"
         },
@@ -3042,7 +3150,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#1 \"Conception\" · lien-claude@sentinel#dalor \"relais\" · 10:01",
+    "output": "#1 \"Conception\" · lien-claude@host#dalor \"relais\" · 10:01",
     "notes": [
      "→ new name: odea doc <thread>"
     ]
@@ -3069,7 +3177,7 @@
       "id": 1,
       "title": "Conception",
       "author": {
-       "handle": "lien-claude@sentinel",
+       "handle": "lien-claude@host",
        "session_code": "dalor",
        "session_role": "relais"
       },
@@ -3090,7 +3198,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "# Conception (document #1 · lien-claude@sentinel#dalor \"relais\" · 10:01)\n# titre\ncorps",
+    "output": "# Conception (document #1 · lien-claude@host#dalor \"relais\" · 10:01)\n# titre\ncorps",
     "notes": [
      "→ new name: odea doc <thread> <n>"
     ]
@@ -3627,7 +3735,7 @@
     "v": 2,
     "command": "pulse",
     "args": {
-     "machine": "sentinel",
+     "machine": "host",
      "agent": null
     },
     "body": null,
@@ -3641,7 +3749,7 @@
      "ok": {
       "items": [
        {
-        "handle": "lien@sentinel",
+        "handle": "lien@host",
         "sessions": [
          {
           "session_id": 52,
@@ -3672,7 +3780,7 @@
    "appels": [
     [
      "GET",
-     "/v2/pulse?machine=sentinel&limit=200",
+     "/v2/pulse?machine=host&limit=200",
      null,
      61
     ]
@@ -3680,7 +3788,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "lien@sentinel \"relais\" #52 · actif · occupe (build)\nlien@sentinel#x · ?\n+2 agent(s) without an open session",
+    "output": "lien@host \"relais\" #52 · actif · occupe (build)\nlien@host#x · ?\n+2 agent(s) without an open session",
     "notes": []
    }
   },
@@ -4013,7 +4121,7 @@
      "ok": {
       "postes": [
        {
-        "machine": "sentinel",
+        "machine": "host",
         "systeme": {
          "os": "linux",
          "version": "Ubuntu 24.04"
@@ -4069,7 +4177,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "sentinel (linux Ubuntu 24.04) · connector v4 alive · tools: claude-code 2.1.286, zcode (detected) · 2 session(s)\nnomad (linux) · no connector · tools: none · 0 session(s)",
+    "output": "host (linux Ubuntu 24.04) · connector v4 alive · tools: claude-code 2.1.286, zcode (detected) · 2 session(s)\nnomad (linux) · no connector · tools: none · 0 session(s)",
     "notes": []
    }
   },
@@ -4115,9 +4223,9 @@
     "command": "spawn",
     "args": {
      "thread": 35,
-     "machine": "sentinel",
+     "machine": "host",
      "tool": "claude-code",
-     "repo": "ops-control",
+     "repo": "demo-ops",
      "folder": null,
      "role": "relais"
     },
@@ -4141,10 +4249,10 @@
      "POST",
      "/v2/threads/35/sessions",
      {
-      "machine": "sentinel",
+      "machine": "host",
       "outil": "claude-code",
       "role": "relais",
-      "depot": "ops-control",
+      "depot": "demo-ops",
       "brief": "le brief"
      },
      61
@@ -4153,7 +4261,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok spawn requested (action 77, en_attente): claude-code on sentinel, role \"relais\"; the session will join thread 35\nnext: once its lot is delivered, keep it idle while feedback or follow-up is possible; once the subject is closed, terminate it (odea terminate --action 77) and close the thread",
+    "output": "ok spawn requested (action 77, en_attente): claude-code on host, role \"relais\"; the session will join thread 35\nnext: once its lot is delivered, keep it idle while feedback or follow-up is possible; once the subject is closed, terminate it (odea terminate --action 77) and close the thread",
     "notes": []
    }
   },
@@ -4164,7 +4272,7 @@
     "command": "spawn",
     "args": {
      "thread": 35,
-     "machine": "sentinel",
+     "machine": "host",
      "tool": "claude-code",
      "repo": null,
      "folder": "/home/x",
@@ -4187,7 +4295,7 @@
      "POST",
      "/v2/threads/35/sessions",
      {
-      "machine": "sentinel",
+      "machine": "host",
       "outil": "claude-code",
       "role": "relais",
       "dossier": "/home/x"
@@ -4198,7 +4306,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok spawn requested (action ?, requested): claude-code on sentinel, role \"relais\"; the session will join thread 35\nnext: once its lot is delivered, keep it idle while feedback or follow-up is possible; once the subject is closed, terminate it (odea terminate --action <n>) and close the thread",
+    "output": "ok spawn requested (action ?, requested): claude-code on host, role \"relais\"; the session will join thread 35\nnext: once its lot is delivered, keep it idle while feedback or follow-up is possible; once the subject is closed, terminate it (odea terminate --action <n>) and close the thread",
     "notes": []
    }
   },
@@ -4295,16 +4403,16 @@
         "state": "ferme",
         "participants": [
          {
-          "handle": "a@sentinel",
+          "handle": "a@host",
           "role": "createur"
          },
          {
-          "handle": "b@sentinel",
+          "handle": "b@host",
           "role": "participant"
          }
         ],
         "created_by": {
-         "handle": "a@sentinel",
+         "handle": "a@host",
          "session_role": "Expert"
         },
         "entree": "demander"
@@ -4317,7 +4425,7 @@
         "state": "ouvert",
         "participants": [
          {
-          "handle": "x@sentinel",
+          "handle": "x@host",
           "role": "createur"
          }
         ],
@@ -4353,7 +4461,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#107 cold \"Le fil cherché\" · closed · 2 part. · created by a@sentinel \"Expert\" · odea request-join 107 <reason>\n  goal: Un but\n#88 fresh \"Implémentation\" · 1 part. · you are in\n#12 warm \"Équipe\" · 0 part. · created by liaison · team thread: through your link only\n+1 more",
+    "output": "\"Le fil cherché\" (#107) cold · closed · 2 part. · created by a@host \"Expert\" · odea request-join 107 <reason>\n  goal: Un but\n\"Implémentation\" (#88) fresh · 1 part. · you are in\n\"Équipe\" (#12) warm · 0 part. · created by liaison · team thread: through your link only\n+1 more",
     "notes": []
    }
   },
@@ -4415,7 +4523,7 @@
     {
      "ok": {
       "prevenus": [
-       "a@sentinel"
+       "a@host"
       ],
       "canal": "ariane"
      }
@@ -4435,7 +4543,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok entry request for thread 107: its creator a@sentinel is notified (Ariane thread) ; they invite you or not",
+    "output": "ok entry request for thread 107: its creator a@host is notified (Ariane thread) ; they invite you or not",
     "notes": []
    }
   },
@@ -4458,7 +4566,7 @@
     {
      "ok": {
       "prevenus": [
-       "clara@agora"
+       "emma@agora"
       ],
       "canal": "pour_toi"
      }
@@ -4478,7 +4586,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok entry request for thread 107: its creator clara@agora will read it in \"For you\" ; they invite you or not",
+    "output": "ok entry request for thread 107: its creator emma@agora will read it in \"For you\" ; they invite you or not",
     "notes": []
    }
   }

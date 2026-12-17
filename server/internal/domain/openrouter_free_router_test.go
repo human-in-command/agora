@@ -34,17 +34,19 @@ func TestOfferModelAllowedAcceptsTheFreeRouter(t *testing.T) {
 	}
 }
 
-// freeRouterLine is the router as the shipped grid ranks it. (Kilo Gateway
+// freeRouterLine is the router as the shipped grid ranks it under OpenCode
+// (several tools may list it under the openrouter account — pi, dsh — so the
+// line is looked up scoped to its tool, not by file order). (Kilo Gateway
 // ranks its own free router as "free" under the kilo account: the bare name
 // alone does not say which provider's router it is.)
 func freeRouterLine(t *testing.T) AvailableModel {
 	t.Helper()
 	for _, m := range ShippedModels() {
-		if m.ID == "free" && m.Account == "openrouter" {
+		if m.ID == "free" && m.Account == "openrouter" && m.Tool == "opencode" {
 			return m
 		}
 	}
-	t.Fatal("the shipped grid does not rank the free router")
+	t.Fatal("the shipped grid does not rank the free router under opencode")
 	return AvailableModel{}
 }
 
@@ -65,27 +67,27 @@ func TestShippedGridRanksTheFreeRouterAtStandard(t *testing.T) {
 		}
 	}
 	for tool, want := range map[string]string{"opencode": "basic", "open-code": "basic", "open_code": "basic"} {
-		if got := ResolveSessionLevel(tool, OpenRouterFreeRouter, "", nil); got != want {
+		if got := ResolveSessionLevel(tool, OpenRouterFreeRouter, "", nil, nil); got != want {
 			t.Errorf("%s router = %q, want %q", tool, got, want)
 		}
 	}
 	// The router has no effort variants: an effort changes nothing to its level.
-	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "high", nil); got != "basic" {
+	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "high", nil, nil); got != "basic" {
 		t.Errorf("router at high = %q, want basic", got)
 	}
 	if got := ModelRank("opencode", OpenRouterFreeRouter); got != BasicRank {
 		t.Errorf("router rank = %d, want %d", got, BasicRank)
 	}
-	if got := ToolOfModel(OpenRouterFreeRouter); got != "opencode" {
-		t.Errorf("the grid lists the router under %q, want opencode", got)
+	if line, ok := gridLine("opencode", OpenRouterFreeRouter, ""); !ok || line.Tool != "opencode" {
+		t.Errorf("the grid does not list the router under opencode: %+v ok=%v", line, ok)
 	}
 	// The owner's settings name it by its declared identifier or by the grid's.
-	moved := []UserLevelOverride{{Tool: "opencode", ModelID: "free", Rank: StandardRank}}
-	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "", moved); got != "standard" {
-		t.Errorf("router moved to standard = %q", got)
+	moved := []LevelModelChoice{{Tool: "opencode", LevelRank: StandardRank, ModelID: "free"}}
+	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "", moved, nil); got != "standard" {
+		t.Errorf("router chosen for standard = %q", got)
 	}
 	off := []UserLevelOverride{{Tool: "opencode", ModelID: OpenRouterFreeRouter, Rank: 0}}
-	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "", off); got != "" {
+	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "", nil, off); got != "" {
 		t.Errorf("a disabled router still has the level %q", got)
 	}
 }
@@ -159,7 +161,7 @@ func TestFreeRouterStaysOutOfAProjectThatRequiresZDR(t *testing.T) {
 	offered := func(usable []Installation, p ProjectMarks) []AvailableModel {
 		var out []AvailableModel
 		for _, m := range ModelsOffered(ModelsFor(usable), usable, accounts, p, true) {
-			if m.Tool == "opencode" && m.Account == "openrouter" {
+			if m.Tool == "opencode" && m.Account == "openrouter" && m.ID == "free" {
 				out = append(out, m)
 			}
 		}
@@ -172,7 +174,7 @@ func TestFreeRouterStaysOutOfAProjectThatRequiresZDR(t *testing.T) {
 	// The level view says why.
 	client := ProjectMarks{Name: "Client site", ClientZDR: true}
 	var seen bool
-	for _, c := range NewDefaultArbiter().ForProject(client, accounts).EvaluateLevelCandidates(ModelsFor(insts), nil, nil, StandardRank, nil, nil) {
+	for _, c := range NewDefaultArbiter().ForProject(client, accounts).EvaluateLevelCandidates(ModelsFor(insts), nil, nil, nil, StandardRank, nil, nil) {
 		if c.ModelID != "free" {
 			continue
 		}

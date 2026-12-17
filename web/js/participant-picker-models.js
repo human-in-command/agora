@@ -28,6 +28,18 @@ export function cachedQuotas() {
   return cacheQuotas.comptes;
 }
 
+/**
+ * The spawn or handoff refused because the targeted subscription is exhausted or
+ * paused for quota (409 `account_exhausted`): `{why}` to offer launching anyway
+ * with `confirm_exhausted: true`; null for any other refusal. `err`: the error
+ * of `api()` (`status`, `body`).
+ */
+export function exhaustedRefusal(err) {
+  const b = err && err.body;
+  if (!err || err.status !== 409 || !b || b.error !== 'account_exhausted') return null;
+  return { why: typeof b.why === 'string' ? b.why : '' };
+}
+
 /** The last arbitration view read, reused as the first paint of a new window. */
 export function cachedArbitration() {
   return arbitrationCache.vue;
@@ -96,11 +108,12 @@ export function createModels(ctx) {
     l.id = ++lineNumero;
     l.erreur = l.erreur || null;
     l.approbation = l.approbation || null;
+    l.epuise = l.epuise || null;
     l.modele = l.modele || '';
     l.niveau = l.niveau || '';
     l.effort = l.effort || '';
     l.effortCle = l.effortCle || null;
-    l.ouvert = !!(l.erreur || l.approbation);
+    l.ouvert = !!(l.erreur || l.approbation || l.epuise);
     lines.push(l);
   }
 
@@ -117,6 +130,18 @@ export function createModels(ctx) {
     l.erreur = error;
     l.approbation = (l.etat === 'nouvelle' && approval) || null;
     l.ouvert = !!(l.erreur || l.approbation);
+    ctx.paintAll();
+  }
+
+  // A launch refused with 409 account_exhausted: the line keeps the server's
+  // `why` and offers to launch anyway with confirm_exhausted: true.
+  function markExhausted(id, why) {
+    const l = lines.find((x) => x.id === id);
+    if (!l) return;
+    l.erreur = why;
+    l.epuise = why;
+    l.approbation = null;
+    l.ouvert = true;
     ctx.paintAll();
   }
 
@@ -200,6 +225,7 @@ export function createModels(ctx) {
             etat: 'nouvelle', machine: l.machine, outil: l.outil, depot: l.depot,
             dossier: l.dossier, role: effectiveRole, brief: l.brief, modele: l.modele,
             modeleCle: l.modeleCle, niveau: l.niveau, effort: l.effort, effortCle: l.effortCle,
+            epuise: l.epuise || null,
           },
         });
         continue;
@@ -376,7 +402,7 @@ export function createModels(ctx) {
 
   return {
     offerOf, deprecatedTool, toolLib, knownRecentsRepos, referenceRepo, draftAutoRole,
-    setLine, withdraw, mark, setLines, launchBody, embeddedDraft, linesAll, why, value,
+    setLine, withdraw, mark, markExhausted, setLines, launchBody, embeddedDraft, linesAll, why, value,
     modelPicker,
   };
 }

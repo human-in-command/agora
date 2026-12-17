@@ -201,7 +201,7 @@ func DecryptVault(value string) (string, error) {
 // fallback. The platform is NODE's (`os.platform()`: "win32" on Windows),
 // and the user name is Node's too (`os.userInfo()`: the name alone) — Go
 // returns the SAM form "DOMAIN\name" (GetUserName NameSamCompatible),
-// measured on Windows: node "clara", whoami "alien\clara".
+// measured on Windows: node "emma", whoami "host\emma".
 func vaultSecret() string {
 	if s := os.Getenv("ZCODE_CREDENTIAL_SECRET"); s != "" {
 		return s

@@ -15,13 +15,6 @@ import { OUTILS as TOOLS } from './outils.js';
 
 // -- labels --------------------------------------------------------------------------------
 
-// The states of a session: four, see `sessionState`.
-export const TIER = {
-  get fresh() { return tp('core.palier_frais'); },
-  get warm() { return tp('core.palier_tiede'); },
-  get cold() { return tp('core.palier_froid'); },
-  get archived() { return tp('core.palier_archive'); },
-};
 export const THREAD_STATE = {
   get open() { return tp('core.thread_open'); },
   get closed() { return tp('core.thread_closed'); },
@@ -187,12 +180,15 @@ export function sessionNameEl(x, cls, titleExtra) {
 }
 
 /**
- * The state of a session, among three. `s` carries `state` (derived by the server:
- * listening, busy, unreachable, ended): "will it read me if I write?" is the user's
- * question. A terminated or inactive session will receive nothing: unreachable.
+ * The state of a session, among four. `s` carries `state` (derived by the server:
+ * listening, busy, will_not_answer, unreachable, ended): "will it read me if I write?"
+ * is the user's question. A terminated or inactive session will receive nothing:
+ * unreachable. One that will not answer for now is open and reachable, and its reason
+ * (`s.answer`) says why (#895).
  */
 export function sessionState(s) {
   if (!s || s.state === 'ended') return 'injoignable';
+  if (s.state === 'will_not_answer') return 'sans_reponse';
   if (s.state === 'listening') return 'ecoute';
   if (s.state === 'busy') return 'occupee';
   return 'injoignable';
@@ -200,23 +196,28 @@ export function sessionState(s) {
 export const SESSION_STATE = {
   get ecoute() { return tp('core.st_ecoute'); },
   get occupee() { return tp('core.st_occupee'); },
+  get sans_reponse() { return tp('core.st_sans_reponse'); },
   get injoignable() { return tp('core.st_injoignable'); },
 };
 // The plural of each state ("4 do not receive"), for counters.
 export const PL_SESSION_STATE = {
   get ecoute() { return tp('core.st_ecoute'); },
   get occupee() { return tp('core.st_occupee'); },
+  get sans_reponse() { return tp('core.st_sans_reponse_pl'); },
   get injoignable() { return tp('core.st_injoignable_pl'); },
 };
-export const ORDER_STATE = { ecoute: 0, occupee: 1, injoignable: 2 };
+export const ORDER_STATE = { ecoute: 0, occupee: 1, sans_reponse: 2, injoignable: 3 };
+
+/** The same grey as a session out of reach: the word and the reason tell them apart. */
+const stateClass = (state) => (state === 'sans_reponse' ? 'injoignable' : state);
 
 /** The state pill: color dot and label. */
 export function statePill(state) {
-  return h('span', { class: `etat ${state}`, text: SESSION_STATE[state] || SESSION_STATE.injoignable });
+  return h('span', { class: `etat ${stateClass(state)}`, text: SESSION_STATE[state] || SESSION_STATE.injoignable });
 }
 /** The dot alone (dense lists); the label goes in the tooltip. */
 export function statePoint(state) {
-  return h('span', { class: `lm ${state || ''}`, 'aria-hidden': 'true' });
+  return h('span', { class: `lm ${stateClass(state) || ''}`, 'aria-hidden': 'true' });
 }
 
 /**

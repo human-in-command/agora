@@ -11,11 +11,21 @@
  * here. Unit tests in tests/front/demarrage-60.test.mjs.
  */
 
+// @ts-check
+
+/**
+ * @typedef {object} SessionAnswer
+ * @property {boolean} [authenticated]
+ */
+
 /**
  * The start: both reads leave at once, together. Returns `{ session, pourToi }`. `pourToi`
  * is only to be consumed AFTER a confirmed session (`demarrer`, below); its rejection is
  * already handled: for a visitor who is not signed in, the server refuses the read and it
  * must trigger nothing, even if nobody consumes it.
+ * @param {() => Promise<SessionAnswer>} readSession
+ * @param {() => Promise<unknown>} readForYou
+ * @returns {{session: Promise<SessionAnswer>, pourToi: Promise<unknown>}}
  */
 export function leave(readSession, readForYou) {
   const forYou = readForYou(); // leaves right away, without waiting for the session
@@ -30,6 +40,10 @@ export function leave(readSession, readForYou) {
  * confirmed, and it is the only path to the screen; `null`: nothing to open, an invitation
  * keeps control. A refused session goes up as is: the code screen is the caller's business.
  * Returns the session response.
+ * @param {() => Promise<SessionAnswer>} readSession
+ * @param {() => Promise<unknown>} readForYou
+ * @param {((answer: SessionAnswer, pourToi: Promise<unknown>) => void)|null} [open]
+ * @returns {Promise<SessionAnswer>}
  */
 export async function startUp(readSession, readForYou, open) {
   const { session, pourToi: forYou } = leave(readSession, readForYou);

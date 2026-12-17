@@ -1,12 +1,12 @@
 // Package opencode is the OpenCode adapter (`opencode run`), spawned by the
 // connector on the machine owner's OpenRouter key capped at $0.
 //
-// The shape is that of the cursor-agent adapter: the connector declares the
-// session itself before the first turn, under a provisional key (the spawn job);
-// a conversation only has a process for the duration of a turn; delivering to it
-// means resuming it (`--session <ses_…>`) with the messages as the prompt; ending
-// it means killing the tree of its turn and never resuming it again. A turn
-// survives a restart of the connector (survival.go).
+// The shape is the shared turn-agent base (tools/turnspine): the connector
+// declares the session itself before the first turn, under a provisional key
+// (the spawn job); a conversation only has a process for the duration of a
+// turn; delivering to it means resuming it (`--session <ses_…>`) with the
+// messages as the prompt; ending it means killing the tree of its turn and
+// never resuming it again. A turn survives a restart of the connector.
 //
 // What OpenCode gives: its session identifier on every JSON event, the tokens of
 // each model call (`step_finish`), whose last total is the fill level of the
@@ -14,9 +14,9 @@
 // the provider's refusals as `error` events, a 429 among them, reported at once
 // to Odea (OnPlanExhausted).
 //
-// Guard rails, the same as cursor-agent and gemini: never outside a git
-// repository, nor in the home directory; never outside a root confirmed in
-// Odea, nor in a repository that is not ticked there. And the zero-cost rule
+// Guard rails: never outside a git repository, nor in the home directory; never
+// outside a root confirmed in Odea, nor in a repository that is not ticked
+// there (the shared base's ChosenRepo/Approved). And the zero-cost rule
 // (models.go): only the free OpenRouter models, `:free` or the router.
 package opencode
 
@@ -29,6 +29,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // Tool: the agent_type (the server's `opencode` sheet).
@@ -76,63 +77,48 @@ func (*Agent) Gaps() []contract.Gap {
 // OnPlanExhausted: contract.ReportsExhaustedPlan — the callback called on a
 // provider's 429.
 func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Time, detail string)) {
-	a.mu.Lock()
-	a.onPlan = fn
-	a.mu.Unlock()
+	a.Mu.Lock()
+	a.OnPlan = fn
+	a.Mu.Unlock()
 }
 
-// reportRateLimit: a turn refused for quota or credit goes to Odea at once. A
-// refusal that only says one model is busy upstream ("temporarily rate-limited
-// upstream", overloaded) or a transient 502/503 is not an account quota pause:
-// the batch waits and is retried, nothing is reported as out-of-credit.
-func (a *Agent) reportRateLimit(r Result) {
-	a.reportRateLimitFor(nil, r)
-}
-
-func (a *Agent) reportRateLimitFor(c *conversation, r Result) {
-	if r.TransientUnavailable() {
-		return
+// quotaReport (pure): the (provider, window, resumed, detail) of a quota
+// refusal, or ok=false when it is not one (a busy upstream, a transient).
+func quotaReport(c *conversation, rateLimited bool, errMessage string, now time.Time) (provider, window string, resumed time.Time, detail string, ok bool) {
+	if !rateLimited {
+		return "", "", time.Time{}, "", false
 	}
-	window, resumed, ok := r.QuotaWindow(time.Now())
-	if !ok {
-		return
+	s := strings.ToLower(errMessage)
+	if isBusyModel(s) || !planExhausted(s) {
+		return "", "", time.Time{}, "", false
 	}
-	a.mu.Lock()
-	cb := a.onPlan
-	a.mu.Unlock()
-	if cb == nil {
-		return
+	switch {
+	case strings.Contains(s, "per-day") || strings.Contains(s, "per day") || strings.Contains(s, "daily"):
+		window, resumed = "jour", NextUTCMidnight(now)
+	case strings.Contains(s, "month") || strings.Contains(s, "budget") || strings.Contains(s, "credit") ||
+		strings.Contains(s, "billing") || strings.Contains(s, "balance") || strings.Contains(s, "insufficient") ||
+		strings.Contains(s, "key limit") || strings.Contains(s, "spending limit"):
+		window = "cycle"
+	default:
+		window = "5h"
 	}
-	provider := FreeProvider
+	provider = FreeProvider
 	if c != nil {
-		if p := strings.TrimSpace(c.Provider); p != "" {
+		if p := strings.TrimSpace(c.SpineProvider()); p != "" {
 			provider = p
 		} else if p, _, hasSlash := strings.Cut(strings.TrimSpace(c.Model), "/"); hasSlash && p != "" {
 			provider = p
 		}
 	}
-	detail := summary(r.ErrMessage, "429")
+	detail = turnspine.Summary(errMessage, "429")
 	if len(detail) > 120 {
 		detail = detail[:120]
 	}
-	cb(provider, window, resumed, detail)
+	return provider, window, resumed, detail, true
 }
 
 // NextUTCMidnight (pure): when OpenRouter's daily free quota comes back.
-func NextUTCMidnight(now time.Time) time.Time {
-	y, m, d := now.UTC().Date()
-	return time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC)
-}
-
-// firstFile: the first candidate that is a file.
-func firstFile(candidates []string) string {
-	for _, c := range candidates {
-		if c != "" && machine.IsRegularFile(c) {
-			return c
-		}
-	}
-	return ""
-}
+func NextUTCMidnight(now time.Time) time.Time { return turnspine.NextUTCMidnight(now) }
 
 // versionCache: the version read from a binary, kept as long as the binary does
 // not change (one hour at most).
@@ -159,7 +145,7 @@ func (v *versionCache) read(binary string, read func() string) string {
 func versionOf(binary string) string {
 	cmd, end := machine.CommandWithTimeout(20*time.Second, binary, "--version")
 	defer end()
-	hideWindow(cmd)
+	turnspine.HideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""

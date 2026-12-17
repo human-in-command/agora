@@ -14,6 +14,7 @@ import { tp } from './i18n-pure.js';
 import { formatApiError } from './core-pure.js';
 import { api, clear, errorBox, h } from './core.js';
 import { approvalRequested, creationModel, missingRefusal } from './machines-pure.js';
+import { exhaustedRefusal } from './participant-picker-models.js';
 
 export function createSubmit(ctx) {
   const {
@@ -127,9 +128,10 @@ export function createSubmit(ctx) {
       try {
         await api('POST', `/api/v3/ui/threads/${view.id}/launch`, l.corps);
       } catch (e) {
+        const ex = exhaustedRefusal(e);
         refused.push({
-          ...l.reprise, approbation: approvalRequested(e),
-          erreur: missingRefusal(e, l.corps) || (e.body && e.body.why)
+          ...l.reprise, approbation: approvalRequested(e), epuise: ex ? ex.why : null,
+          erreur: ex ? ex.why : missingRefusal(e, l.corps) || (e.body && e.body.why)
             || (e.status === 401 ? tp('cp.session_expired') : tp('cp.launch_refused')),
         });
       }
@@ -171,6 +173,8 @@ export function createSubmit(ctx) {
         ctx.withdraw(l.ligne);
       } catch (err) {
         if (err.status === 401) return;
+        const ex = exhaustedRefusal(err);
+        if (ex) { ctx.markExhausted(l.ligne, ex.why); refusal += 1; continue; }
         const a = approvalRequested(err);
         if (a) toApprove += 1; else refusal += 1;
         ctx.mark(l.ligne, missingRefusal(err, l.corps) || (err.body && err.body.why)

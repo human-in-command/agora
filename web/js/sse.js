@@ -18,4 +18,3 @@ const client = createSseClient({
 
 export const startSse = client.start;
 export const stopSse = client.stop;
-export const sseState = client.state;

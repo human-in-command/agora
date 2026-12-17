@@ -37,20 +37,20 @@ func TestFrontContractReactionWhoAndLabel(t *testing.T) {
 		t.Fatalf("expected 1 reaction group, got %d", len(got))
 	}
 	g := got[0]
-	if g["label"] != "Agree" {
-		t.Fatalf("label=%v, want Agree", g["label"])
+	if g.Label != "Agree" {
+		t.Fatalf("label=%v, want Agree", g.Label)
 	}
-	if g["mine"] != true {
-		t.Fatalf("mine=%v, want true", g["mine"])
+	if !g.Mine {
+		t.Fatalf("mine=%v, want true", g.Mine)
 	}
-	who, ok := g["who"].([]map[string]any)
-	if !ok || len(who) != 2 {
-		t.Fatalf("expected who with 2 entries, got %#v", g["who"])
+	who := g.Who
+	if len(who) != 2 {
+		t.Fatalf("expected who with 2 entries, got %#v", g.Who)
 	}
-	if who[0]["name"] != "operator" || who[0]["me"] != true {
+	if who[0].Name != "operator" || !who[0].Me {
 		t.Fatalf("who[0]=%#v, want name=operator me=true", who[0])
 	}
-	if who[1]["name"] != "worker" || who[1]["me"] != false {
+	if who[1].Name != "worker" || who[1].Me {
 		t.Fatalf("who[1]=%#v, want name=worker me=false", who[1])
 	}
 }
@@ -59,26 +59,26 @@ func TestFrontContractGatewayPresencePaceAndState(t *testing.T) {
 	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
 
 	never := buildGatewayPresence(nil, nil, 0, now)
-	if never["state"] != "never" || never["since_s"] != nil || never["pace_s"] != nil {
+	if never.State != "never" || never.SinceS != nil || never.PaceS != nil {
 		t.Fatalf("never presence=%#v", never)
 	}
 
 	seen := now.Add(-30 * time.Second)
 	prev := seen.Add(-45 * time.Second)
 	active := buildGatewayPresence(&seen, &prev, 120, now)
-	if active["state"] != "active" || active["since_s"] != int64(30) || active["pace_s"] != int64(45) || active["read_up_to"] != int64(120) {
+	if active.State != "active" || *active.SinceS != int64(30) || *active.PaceS != int64(45) || active.ReadUpto != int64(120) {
 		t.Fatalf("active presence=%#v", active)
 	}
 
 	seenMid := now.Add(-5 * time.Minute)
 	mid := buildGatewayPresence(&seenMid, nil, 55, now)
-	if mid["state"] != "seen" || mid["pace_s"] != nil {
+	if mid.State != "seen" || mid.PaceS != nil {
 		t.Fatalf("seen presence=%#v", mid)
 	}
 
 	seenOld := now.Add(-20 * time.Minute)
 	silent := buildGatewayPresence(&seenOld, nil, 55, now)
-	if silent["state"] != "silent" {
+	if silent.State != "silent" {
 		t.Fatalf("silent presence=%#v", silent)
 	}
 }
@@ -104,11 +104,11 @@ func TestFrontContractDeckInboxIncludesDeckStateAndRound(t *testing.T) {
 		activityAt: now,
 	}
 	got := item.toJSON()
-	if got["deck_state"] != "draft" {
-		t.Fatalf("deck_state=%v, want draft", got["deck_state"])
+	if got.DeckState != "draft" {
+		t.Fatalf("deck_state=%v, want draft", got.DeckState)
 	}
-	if got["round"] != 2 {
-		t.Fatalf("round=%v, want 2", got["round"])
+	if got.Round != 2 {
+		t.Fatalf("round=%v, want 2", got.Round)
 	}
 }
 
@@ -125,8 +125,8 @@ func TestFrontContractEnrollmentIncludesDecidedAt(t *testing.T) {
 		DecidedAt:   &decided,
 		DecidedBy:   "admin",
 	}, now)
-	if got["decided_at"] != decided.UTC().Format(time.RFC3339Nano) {
-		t.Fatalf("decided_at=%v, want %s", got["decided_at"], decided.UTC().Format(time.RFC3339Nano))
+	if got.DecidedAt != decided.UTC().Format(time.RFC3339Nano) {
+		t.Fatalf("decided_at=%v, want %s", got.DecidedAt, decided.UTC().Format(time.RFC3339Nano))
 	}
 
 	pending := enrollmentToJSON(domain.Enrollment{
@@ -137,8 +137,8 @@ func TestFrontContractEnrollmentIncludesDecidedAt(t *testing.T) {
 		RequestedAt: now.Add(-5 * time.Minute),
 		ExpiresAt:   now.Add(10 * time.Minute),
 	}, now)
-	if pending["decided_at"] != nil {
-		t.Fatalf("pending decided_at=%v, want nil", pending["decided_at"])
+	if pending.DecidedAt != nil {
+		t.Fatalf("pending decided_at=%v, want nil", pending.DecidedAt)
 	}
 }
 

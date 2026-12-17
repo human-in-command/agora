@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  sessionBusy,
   sessionWorking,
   sessionBackgroundJob,
   transitiveWorkingThreads,
@@ -22,14 +21,6 @@ import {
 } from '../../web/js/for-you-pure.js';
 import { setAppLanguage, currentAppLanguage } from '../../web/js/i18n-pure.js';
 
-test('sessionBusy treats both working turns and background jobs as busy', () => {
-  assert.equal(sessionBusy({ activity: { state: 'working', stale: false } }), true);
-  assert.equal(sessionBusy({ activity: { state: 'idle', detail: BACKGROUND_JOB, stale: false } }), true);
-  assert.equal(sessionBusy({ activity: { state: 'idle', detail: BACKGROUND_JOB_EN, stale: false } }), true);
-  assert.equal(sessionBusy({ activity: { state: 'idle', detail: '', stale: false } }), false);
-  assert.equal(sessionBusy({ activity: { state: 'idle', detail: BACKGROUND_JOB, stale: true } }), false);
-  assert.equal(sessionBusy({ in_turn: true }), true);
-});
 
 test('sessionWorking and sessionBackgroundJob cleanly separate active LLM work from background jobs', () => {
   const active = { activity: { state: 'working', stale: false } };
@@ -58,47 +49,25 @@ test('sessionWorking and sessionBackgroundJob cleanly separate active LLM work f
   assert.equal(sessionBackgroundJob(workingWithBg), false);
 });
 
-test('transitiveWorkingThreads propagates across arbitrary depth delegation chains without sideways leak', () => {
+test('transitiveWorkingThreads propagates up explicit parent chains (parent_thread_id / refers_to), cycle-safe', () => {
   const threads = [
-    // Human-facing root thread #100 with Dispatcher (session 10)
+    // Human-facing root thread #100 with a busy worker's ancestor chain and an idle bystander.
     {
-      id: 100, state: 'open',
+      id: 100, state: 'open', refers_to: 300, // cycle back down: must not loop
       participants: [
         { agent_type: 'human', handle: 'owner' },
-        { agent_type: 'agent', session_id: 10, handle: 'dispatcher' },
         { agent_type: 'agent', session_id: 99, handle: 'bystander' },
       ],
     },
-    // Agent-only delegation chain: 10 -> 20 -> 30 -> 40 (depth 4, plus cycle 40 -> 10)
+    // Explicit middle link: 200's parent is 100 via parent_thread_id.
     {
-      id: 101, state: 'open',
-      participants: [
-        { agent_type: 'agent', session_id: 10, handle: 'dispatcher' },
-        { agent_type: 'agent', session_id: 20, handle: 'worker-b' },
-      ],
+      id: 200, state: 'open', parent_thread_id: 100,
+      participants: [{ agent_type: 'agent', session_id: 10, handle: 'dispatcher' }],
     },
+    // Deepest link: 300 refers to 200; the busy worker (session 40) sits here.
     {
-      id: 102, state: 'open',
-      participants: [
-        { agent_type: 'agent', session_id: 20, handle: 'worker-b' },
-        { agent_type: 'agent', session_id: 30, handle: 'worker-c' },
-      ],
-    },
-    {
-      id: 103, state: 'open',
-      participants: [
-        { agent_type: 'agent', session_id: 30, handle: 'worker-c' },
-        { agent_type: 'agent', session_id: 40, handle: 'worker-d' },
-        { agent_type: 'agent', session_id: 10, handle: 'dispatcher' }, // cycle back to 10
-      ],
-    },
-    // Unrelated human-facing thread #200 sharing idle bystander (session 99) and using 'humain'
-    {
-      id: 200, state: 'open',
-      participants: [
-        { agent_type: 'humain', handle: 'owner' },
-        { agent_type: 'agent', session_id: 99, handle: 'bystander' },
-      ],
+      id: 300, state: 'open', refers_to: 200,
+      participants: [{ agent_type: 'agent', session_id: 40, handle: 'worker-d' }],
     },
   ];
 
@@ -106,15 +75,41 @@ test('transitiveWorkingThreads propagates across arbitrary depth delegation chai
   const names = new Map([[40, 'Worker D']]);
   const res = transitiveWorkingThreads(threads, busy, new Set(), names);
 
-  assert.equal(res.has(103), true);
-  assert.equal(res.get(103).direct, true);
-  assert.equal(res.has(102), true);
-  assert.equal(res.has(101), true);
+  assert.equal(res.has(300), true);
+  assert.equal(res.get(300).direct, true);
+  assert.equal(res.has(200), true);
+  assert.equal(res.get(200).direct, false);
+  assert.equal(res.get(200).via, 'Worker D');
   assert.equal(res.has(100), true);
   assert.equal(res.get(100).direct, false);
   assert.equal(res.get(100).via, 'Worker D');
-  // Unrelated human thread #200 must NOT light up sideways via idle bystander 99.
-  assert.equal(res.has(200), false);
+});
+
+test('transitiveWorkingThreads never propagates sideways between peers on a humanless thread', () => {
+  const threads = [
+    // Agent-only thread shared by a busy worker and an idle peer, no parent link.
+    {
+      id: 400, state: 'open',
+      participants: [
+        { agent_type: 'agent', session_id: 60, handle: 'worker' },
+        { agent_type: 'agent', session_id: 70, handle: 'peer' },
+      ],
+    },
+    // The idle peer's own human thread: must stay dark.
+    {
+      id: 401, state: 'open',
+      participants: [
+        { agent_type: 'humain', handle: 'owner' },
+        { agent_type: 'agent', session_id: 70, handle: 'peer' },
+      ],
+    },
+  ];
+
+  const res = transitiveWorkingThreads(threads, new Set([60]), new Set(), new Map([[60, 'Worker']]));
+
+  assert.equal(res.has(400), true);
+  assert.equal(res.get(400).direct, true);
+  assert.equal(res.has(401), false);
 });
 
 test('parseServerWorkingThreads parses authoritative map and returns null when absent', () => {

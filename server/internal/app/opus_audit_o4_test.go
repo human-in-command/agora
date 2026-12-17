@@ -317,7 +317,7 @@ func TestNonParticipantSessionCannotReadThreadOrLeaveReceipt(t *testing.T) {
 
 		// On a free thread, session B can explicitly join and then read normally.
 		if access == domain.ThreadAccessFree {
-			if _, err := svc.JoinThread(ctx, actorB, th.ID); err != nil {
+			if _, err := svc.JoinThread(ctx, actorB, th.ID, "auditing the free thread"); err != nil {
 				t.Fatalf("JoinThread on free thread: %v", err)
 			}
 			page, err := svc.ListMessages(ctx, actorB, ListMessagesInput{ThreadID: th.ID, Limit: 20})
@@ -328,7 +328,7 @@ func TestNonParticipantSessionCannotReadThreadOrLeaveReceipt(t *testing.T) {
 				t.Fatalf("expected messages after joining free thread")
 			}
 		} else {
-			_, err := svc.JoinThread(ctx, actorB, th.ID)
+			_, err := svc.JoinThread(ctx, actorB, th.ID, "auditing the invitation thread")
 			assertForbiddenNotParticipant(t, "JoinThread/invitation", err)
 		}
 	}

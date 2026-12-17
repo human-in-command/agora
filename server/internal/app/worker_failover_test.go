@@ -72,6 +72,7 @@ type failoverStubWorkerRepo struct {
 	installations  map[int64][]domain.Installation
 	choices        map[int64][]domain.InventoryChoice
 	overrides      []domain.UserLevelOverride
+	levelChoices   []domain.LevelModelChoice
 	launchOutcomes map[int64][]domain.ProviderLaunchOutcome
 	recentSwitches map[int64][]domain.RecentCreditSwitch
 	pausePosted    map[string]bool
@@ -80,11 +81,13 @@ type failoverStubWorkerRepo struct {
 	threadless     []ports.WorkerThreadlessSession
 	warnedAt       map[int64]*time.Time
 
-	actions   []domain.Action
-	handoffs  []domain.Handoff
-	sysMsgs   int
-	bcMsgs    int
-	nextActID int64
+	actions        []domain.Action
+	handoffs       []domain.Handoff
+	sysMsgs        int
+	sysMsgContents []string
+	laterLaunches  int
+	bcMsgs         int
+	nextActID      int64
 }
 
 func (r *failoverStubWorkerRepo) WithAdvisoryLock(ctx context.Context, _ int64, fn func(context.Context) error) (bool, error) {
@@ -123,10 +126,13 @@ func (r *failoverStubWorkerRepo) ListInventoryChoicesByMachine(_ context.Context
 func (r *failoverStubWorkerRepo) ListUserLevelOverrides(context.Context, int64) ([]domain.UserLevelOverride, error) {
 	return r.overrides, nil
 }
+func (r *failoverStubWorkerRepo) ListUserLevelModelChoices(context.Context, int64) ([]domain.LevelModelChoice, error) {
+	return r.levelChoices, nil
+}
 func (r *failoverStubWorkerRepo) ListHeldMessages(context.Context, int64, time.Time) (map[int64]ports.WorkerHeldMessages, error) {
 	return r.held, nil
 }
-func (r *failoverStubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64) ([]ports.WorkerCreditSession, error) {
+func (r *failoverStubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64, _ time.Time) ([]ports.WorkerCreditSession, error) {
 	return r.creditSess[ownerID], nil
 }
 func (r *failoverStubWorkerRepo) CreateAutoHandoff(_ context.Context, h domain.Handoff) (domain.Handoff, error) {
@@ -152,8 +158,9 @@ func (r *failoverStubWorkerRepo) CreateWorkerAction(_ context.Context, a domain.
 	r.actions = append(r.actions, a)
 	return a, nil
 }
-func (r *failoverStubWorkerRepo) InsertSystemMessage(_ context.Context, _ int64, _, _ string, _ []byte, _, _ *int64, _ time.Time) (int64, bool, error) {
+func (r *failoverStubWorkerRepo) InsertSystemMessage(_ context.Context, _ int64, content, _ string, _ []byte, _, _ *int64, _ time.Time) (int64, bool, error) {
 	r.sysMsgs++
+	r.sysMsgContents = append(r.sysMsgContents, content)
 	return int64(r.sysMsgs), true, nil
 }
 func (r *failoverStubWorkerRepo) InsertBreadcrumb(_ context.Context, _ int64, _, _ *int64, _, _ string, _ *int64, _ time.Time) (int64, error) {
@@ -190,12 +197,25 @@ func (r *failoverStubWorkerRepo) ClearSessionWithoutThreadWarnedAt(_ context.Con
 	}
 	return nil
 }
+func (r *failoverStubWorkerRepo) CountLaterThreadLaunches(_ context.Context, _, _ int64, _ string, _ time.Time, _ int64) (int, error) {
+	return r.laterLaunches, nil
+}
+
 func (r *failoverStubWorkerRepo) FindSpawnActionForSession(context.Context, int64, int64, string) (domain.Action, error) {
 	return domain.Action{}, domain.ErrNotFound
 }
 
 // failoverScenario is a session on an exhausted Claude subscription, at rest, with
 // a message waiting, while Gemini has room: it must be switched.
+// pauseSource makes the session's account a free one paused for reason, with no
+// measured window of its own.
+func pauseSource(repo *failoverStubWorkerRepo, now time.Time, reason string) {
+	acc := &repo.accounts[1][0]
+	acc.BillingTier = domain.BillingTierFree
+	acc.Capabilities = domain.WriteAccountBackoff(nil, &domain.AccountBackoff{N: 1, Until: now.Add(30 * time.Minute), Reason: reason})
+	repo.quotas[1] = repo.quotas[1][1:]
+}
+
 func failoverScenario(now time.Time) (*failoverStubWorkerRepo, *failoverStubEphemeral) {
 	waiting := now.Add(-time.Minute)
 	originTID := int64(42)
@@ -261,6 +281,8 @@ func TestCreditFailoverRule(t *testing.T) {
 		wantAlerts int
 	}{
 		{"all conditions hold", func(scenario) {}, "gemini", 0},
+		{"free account paused for quota", func(sc scenario) { pauseSource(sc.repo, now, "usage limit reached") }, "gemini", 0},
+		{"free account paused for a gone model", func(sc scenario) { pauseSource(sc.repo, now, "model does not exist (HTTP 404)") }, "", 0},
 		{"switch off: told, not switched", func(sc scenario) { sc.repo.autoSwitch[1] = false }, "", 2},
 		{"nearly exhausted", func(sc scenario) { setUtil(sc, 0, 99) }, "", 0},
 		{"old measure", func(sc scenario) { sc.repo.quotas[1][0].MeasuredAt = old }, "", 0},
@@ -269,12 +291,11 @@ func TestCreditFailoverRule(t *testing.T) {
 		{"lineage already switched", func(sc scenario) { sess(sc).CreditSwitchedLineage = true }, "", 2},
 		{"already relayed", func(sc scenario) { sess(sc).AlreadyRelayed = true }, "", 2},
 		{"pending terminate", func(sc scenario) { sess(sc).HasPendingTerminate = true }, "", 0},
-		{"repeated abandons", func(sc scenario) {
-			sess(sc).AbandonedAutoCount, sess(sc).LastAbandonedAt = 2, &longAgo
+		{"breaker tripped by repeated abandons", func(sc scenario) {
+			sess(sc).AutoSuccessorExcluded, sess(sc).LastAbandonedAt = true, &longAgo
 		}, "", 2},
-		{"recent abandon", func(sc scenario) {
-			sess(sc).AbandonedAutoCount, sess(sc).LastAbandonedAt = 1, &recent
-		}, "", 2},
+		{"re-enabled after old abandons", func(sc scenario) { sess(sc).LastAbandonedAt = &longAgo }, "gemini", 0},
+		{"recent abandon", func(sc scenario) { sess(sc).LastAbandonedAt = &recent }, "", 2},
 		{"another switch just now", func(sc scenario) { sess(sc).LastGlobalAutoAt = &justNow }, "", 0},
 		{"target above the limit", func(sc scenario) { setUtil(sc, 1, 71) }, "", 2},
 		{"target measure too old", func(sc scenario) { sc.repo.quotas[1][1].MeasuredAt = old }, "", 2},
@@ -334,6 +355,72 @@ func TestCreditFailoverRule(t *testing.T) {
 				t.Errorf("alerts after a second tick = %d, want %d", repo.sysMsgs, before)
 			}
 		})
+	}
+}
+
+// #1007: when the requester launched the same work again in the same thread under
+// the same role, the failed session is ended, not relayed.
+func TestCreditFailoverDuplicateRelaunchEndsSession(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	repo, eph := failoverScenario(now)
+	repo.laterLaunches = 1                   // the requester relaunched the same role in thread 42
+	repo.creditSess[1][0].NeverWorked = true // never wrote, never finished a turn
+	svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+	if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+		t.Fatalf("RunCreditFailoverTick: %v", err)
+	}
+	if len(repo.handoffs) != 0 {
+		t.Fatalf("a duplicate relaunch was relayed: %d handoffs, want none", len(repo.handoffs))
+	}
+	if len(repo.actions) != 1 || repo.actions[0].Type != domain.ActionTypeSessionTerminate {
+		t.Fatalf("actions = %+v, want one terminate action", repo.actions)
+	}
+	if repo.actions[0].TargetSessionID == nil || *repo.actions[0].TargetSessionID != 100 {
+		t.Errorf("terminate target = %v, want session 100", repo.actions[0].TargetSessionID)
+	}
+	joined := strings.Join(repo.sysMsgContents, "\n")
+	if !strings.Contains(joined, "launched again in thread #42") {
+		t.Errorf("no end line in the origin thread, got %q", joined)
+	}
+	// Without a later launch, the same session is relayed as usual.
+	repo2, eph2 := failoverScenario(now)
+	svc2 := NewWorkerService(failoverStubTx{}, repo2, nil, eph2, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+	if _, err := svc2.RunCreditFailoverTick(ctx); err != nil {
+		t.Fatalf("second RunCreditFailoverTick: %v", err)
+	}
+	if len(repo2.actions) != 1 || repo2.actions[0].Type != domain.ActionTypeSessionSpawn {
+		t.Fatalf("without a duplicate, actions = %+v, want one spawn (relay)", repo2.actions)
+	}
+	// A session with real work (wrote or finished a turn) is not ended, even
+	// with a later launch of the same role.
+	repo3, eph3 := failoverScenario(now)
+	repo3.laterLaunches = 1
+	repo3.creditSess[1][0].NeverWorked = false
+	svc3 := NewWorkerService(failoverStubTx{}, repo3, nil, eph3, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+	if _, err := svc3.RunCreditFailoverTick(ctx); err != nil {
+		t.Fatalf("third RunCreditFailoverTick: %v", err)
+	}
+	if len(repo3.actions) != 1 || repo3.actions[0].Type != domain.ActionTypeSessionSpawn {
+		t.Fatalf("a worked session must be relayed, not ended: %+v", repo3.actions)
+	}
+}
+
+// #1007 C: the emergency relay leaves the sessions of a running launch chain
+// alone — the chain answers the failure with its own next launch.
+func TestCreditFailoverLeavesRunningChainSessionsAlone(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	repo, eph := failoverScenario(now)
+	repo.creditSess[1][0].ChainRunning = true
+	svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+	if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
+		t.Fatalf("RunCreditFailoverTick: %v", err)
+	}
+	if len(repo.handoffs) != 0 || len(repo.actions) != 0 {
+		t.Fatalf("a running chain's session was relayed or ended: %d handoffs, actions %+v", len(repo.handoffs), repo.actions)
 	}
 }
 
@@ -462,14 +549,10 @@ func TestEndWithoutThreadNoticeTrailAntiLoop(t *testing.T) {
 
 type failoverStubRescueRepo struct {
 	failoverStubWorkerRepo
-	inventory       []domain.HandoffThreadInventory
-	launched        []domain.HandoffLaunchedSession
-	recent          map[int64][]domain.HandoffRecentMessage
-	decisions       map[int64][]domain.HandoffDecision
-	decisionThreads []int64
-	originalRole    string
-	originalBrief   string
-	lastN           int
+	inventory     []domain.HandoffThreadInventory
+	launched      []domain.HandoffLaunchedSession
+	originalRole  string
+	originalBrief string
 }
 
 func (r *failoverStubRescueRepo) BuildSessionThreadInventory(_ context.Context, _, _ int64, _ time.Time) ([]domain.HandoffThreadInventory, error) {
@@ -477,14 +560,6 @@ func (r *failoverStubRescueRepo) BuildSessionThreadInventory(_ context.Context, 
 }
 func (r *failoverStubRescueRepo) ListAliveSpawnedSessions(_ context.Context, _ int64) ([]domain.HandoffLaunchedSession, error) {
 	return r.launched, nil
-}
-func (r *failoverStubRescueRepo) ListRecentThreadMessages(_ context.Context, _ int64, _ []int64, perThread int) (map[int64][]domain.HandoffRecentMessage, error) {
-	r.lastN = perThread
-	return r.recent, nil
-}
-func (r *failoverStubRescueRepo) ListHandoffDecisions(_ context.Context, _ int64, threadIDs []int64) (map[int64][]domain.HandoffDecision, error) {
-	r.decisionThreads = threadIDs
-	return r.decisions, nil
 }
 func (r *failoverStubRescueRepo) ResolveHandoffOriginalContext(context.Context, int64) (string, string, error) {
 	return r.originalRole, r.originalBrief, nil
@@ -570,21 +645,6 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 				Attachments:    []domain.HandoffAttachment{{ID: 55, Name: "schema.sql", ContentType: "text/plain", SizeBytes: 1024}},
 			},
 		},
-		recent: map[int64][]domain.HandoffRecentMessage{
-			originTID: {
-				{
-					ID:          9001,
-					TimeLabel:   "22:58",
-					Author:      "coordinator@host-a",
-					Text:        "Please verify recent messages are included.",
-					Attachments: []domain.HandoffAttachment{{ID: 56, Name: "error.png", ContentType: "image/png", SizeBytes: 2048}},
-				},
-			},
-		},
-	}
-
-	repo.decisions = map[int64][]domain.HandoffDecision{
-		originTID: {{MessageID: 9001, Kind: "decision", Text: "Keep the rescue scoped to the failing provider.", Author: "coordinator@host-a", TimeLabel: "07/12 22:58", SaidByHuman: true}},
 	}
 
 	svc := NewWorkerService(failoverStubTx{}, repo, nil, failoverPresences(401, false), clk, logger, DefaultWorkerConfig())
@@ -594,12 +654,6 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 	}
 	if effects != 1 {
 		t.Fatalf("expected 1 failover launch effect, got %d", effects)
-	}
-	if repo.lastN != domain.HandoffFallbackLastN {
-		t.Fatalf("ListRecentThreadMessages perThread = %d, want %d", repo.lastN, domain.HandoffFallbackLastN)
-	}
-	if len(repo.decisionThreads) != 1 || repo.decisionThreads[0] != originTID {
-		t.Fatalf("ListHandoffDecisions threadIDs = %v, want [%d]", repo.decisionThreads, originTID)
 	}
 	if len(repo.actions) != 1 {
 		t.Fatalf("expected 1 spawn action, got %d", len(repo.actions))
@@ -629,13 +683,7 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 		"backend worker",
 		"## Original brief (verbatim)",
 		"Implement failover rescue context.",
-		"Architecture spec",
-		"Check status",
-		`#55 "schema.sql"`,
-		`#56 "error.png"`,
-		"Please verify recent messages are included.",
-		"Keep the rescue scoped to the failing provider.",
-		"[said by human]",
+		"## Fetch your context from Odea",
 	} {
 		if !strings.Contains(instr, want) {
 			t.Errorf("rescue instruction missing %q\nfull instruction:\n%s", want, instr)
@@ -750,7 +798,7 @@ func TestRepeatedLaunchFailuresSwitchSessions(t *testing.T) {
 		{"setting off stays put without alert", func(r *failoverStubWorkerRepo) { r.autoSwitch[1] = false }, false},
 		{"breaker tripped after two abandons", func(r *failoverStubWorkerRepo) {
 			old := now.Add(-2 * time.Hour)
-			r.creditSess[1][0].AbandonedAutoCount = domain.AutoHandoffMaxAbandons
+			r.creditSess[1][0].AutoSuccessorExcluded = true
 			r.creditSess[1][0].LastAbandonedAt = &old
 		}, false},
 		{"target provider also failing launches is skipped", func(r *failoverStubWorkerRepo) {

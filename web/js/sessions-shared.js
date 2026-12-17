@@ -36,6 +36,7 @@ export const endLabel = (reason) => (END_KEYS[reason] ? tp(END_KEYS[reason]) : r
 export const V2_STATE = {
   get ecoute() { return SESSION_STATE.ecoute; },
   get occupee() { return SESSION_STATE.occupee; },
+  get sans_reponse() { return SESSION_STATE.sans_reponse; },
   get injoignable() { return SESSION_STATE.injoignable; },
   get tour() { return tp('ss.state_turn'); },
 };

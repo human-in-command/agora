@@ -207,7 +207,7 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 	o := c.tool(name)
 	if o == nil || !contract.Contains(c.ServedTools(), name) {
 		if c.ToolState(name) == "exclu" {
-			return result("rejected", IsExcluded), nil
+			return rejectedByOwner(name), nil
 		}
 		return result("rejected", "tool "+pyjson.Str(p.Get("tool"))+" not served by this machine"), nil
 	}
@@ -419,8 +419,7 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 		yes, _ := e.(contract.Yes)
 		return c.terminateOutsideLaunch(a, p, name, o, yes)
 	}
-	detail, err := o.(contract.Terminates).Terminate(map[string]any{"job": p.Get("job"), "binaire": oc.Get("binaire"),
-		"session_key": p.Get("session_key"), "sans_session": p.Get("without_session")})
+	detail, err := c.terminateAfterFlush(name, o.(contract.Terminates), p, oc)
 	if err != nil {
 		if res, ok := errorStatus(err); ok {
 			return res, nil

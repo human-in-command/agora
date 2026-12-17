@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"agora/server/internal/domain"
@@ -135,74 +134,60 @@ func readOnboardingManifestFromDir(dir string) (*onboardingManifest, error) {
 	return nil, nil
 }
 
-func parseAndValidateManifest(raw []byte) (*onboardingManifest, error) {
-	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
-		return nil, errInvalidManifest{reason: "manifest JSON is unreadable"}
+func parseManifestPublicKey(doc map[string]json.RawMessage) (string, error) {
+	rawPK, exists := firstPresent(doc, "public_key", "cle_publique")
+	if !exists || string(rawPK) == "null" {
+		return "", nil
 	}
-
-	formatVal, ok := asInt64(doc["format"])
-	if !ok || formatVal != onboardingManifestFormat {
-		return nil, errInvalidManifest{reason: fmt.Sprintf("format %d expected", onboardingManifestFormat)}
+	var pkStr string
+	unmarshalErr := json.Unmarshal(rawPK, &pkStr)
+	pkStr = strings.TrimSpace(pkStr)
+	if unmarshalErr != nil || pkStr == "" {
+		return "", errInvalidManifest{reason: "public_key must be non-empty base64"}
 	}
-
-	version, _ := doc["version"].(string)
-	if !onboardingVersionRe.MatchString(version) {
-		return nil, errInvalidManifest{reason: fmt.Sprintf("invalid version %q", version)}
+	decoded, err := base64.StdEncoding.DecodeString(pkStr)
+	if err != nil {
+		return "", errInvalidManifest{reason: "public_key is invalid base64"}
 	}
-
-	publishedAt := firstString(doc, "published_at", "publie_le")
-	keyID := firstString(doc, "key_id", "cle")
-	if publishedAt == "" || keyID == "" {
-		return nil, errInvalidManifest{reason: "published_at and key_id are required"}
+	if len(decoded) != 32 {
+		return "", errInvalidManifest{reason: "public_key must decode to 32 bytes"}
 	}
+	return pkStr, nil
+}
 
-	var publicKey string
-	if rawPK, exists := firstPresent(doc, "public_key", "cle_publique"); exists && rawPK != nil {
-		pkStr, ok := rawPK.(string)
-		pkStr = strings.TrimSpace(pkStr)
-		if !ok || pkStr == "" {
-			return nil, errInvalidManifest{reason: "public_key must be non-empty base64"}
+func parseManifestMachines(doc map[string]json.RawMessage) ([]string, error) {
+	rawMachines, exists := doc["machines"]
+	if !exists || string(rawMachines) == "null" {
+		return nil, nil
+	}
+	var list []json.RawMessage
+	if err := json.Unmarshal(rawMachines, &list); err != nil || len(list) == 0 {
+		return nil, errInvalidManifest{reason: "machines must be a non-empty list of machine names"}
+	}
+	machines := make([]string, 0, len(list))
+	for _, item := range list {
+		var name string
+		if err := json.Unmarshal(item, &name); err != nil || !onboardingMachineRe.MatchString(name) {
+			return nil, errInvalidManifest{reason: "machines must contain valid machine names"}
 		}
-		decoded, err := base64.StdEncoding.DecodeString(pkStr)
-		if err != nil {
-			return nil, errInvalidManifest{reason: "public_key is invalid base64"}
-		}
-		if len(decoded) != 32 {
-			return nil, errInvalidManifest{reason: "public_key must decode to 32 bytes"}
-		}
-		publicKey = pkStr
+		machines = append(machines, name)
 	}
+	return machines, nil
+}
 
-	var machines []string
-	if rawMachines, exists := doc["machines"]; exists && rawMachines != nil {
-		list, ok := rawMachines.([]any)
-		if !ok || len(list) == 0 {
-			return nil, errInvalidManifest{reason: "machines must be a non-empty list of machine names"}
-		}
-		machines = make([]string, 0, len(list))
-		for _, item := range list {
-			name, ok := item.(string)
-			if !ok || !onboardingMachineRe.MatchString(name) {
-				return nil, errInvalidManifest{reason: "machines must contain valid machine names"}
-			}
-			machines = append(machines, name)
-		}
-	}
-
+func parseManifestTargets(doc map[string]json.RawMessage) (map[string]onboardingTarget, error) {
 	rawTargetsVal, _ := firstPresent(doc, "targets", "cibles")
-	rawTargets, ok := rawTargetsVal.(map[string]any)
-	if !ok || len(rawTargets) == 0 {
+	var rawTargets map[string]json.RawMessage
+	if err := json.Unmarshal(rawTargetsVal, &rawTargets); err != nil || len(rawTargets) == 0 {
 		return nil, errInvalidManifest{reason: "targets must contain at least one entry"}
 	}
-
 	targets := make(map[string]onboardingTarget, len(rawTargets))
 	for targetName, rawEntry := range rawTargets {
 		if !onboardingAllowedTargets[targetName] {
 			return nil, errInvalidManifest{reason: fmt.Sprintf("unknown target %q", targetName)}
 		}
-		entry, ok := rawEntry.(map[string]any)
-		if !ok {
+		var entry map[string]json.RawMessage
+		if err := json.Unmarshal(rawEntry, &entry); err != nil || entry == nil {
 			return nil, errInvalidManifest{reason: fmt.Sprintf("target %s must be an object", targetName)}
 		}
 		fileName := firstString(entry, "file", "fichier")
@@ -222,6 +207,46 @@ func parseAndValidateManifest(raw []byte) (*onboardingManifest, error) {
 			Signature: sig,
 		}
 	}
+	return targets, nil
+}
+
+func parseAndValidateManifest(raw []byte) (*onboardingManifest, error) {
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
+		return nil, errInvalidManifest{reason: "manifest JSON is unreadable"}
+	}
+
+	formatVal, ok := asInt64(doc["format"])
+	if !ok || formatVal != onboardingManifestFormat {
+		return nil, errInvalidManifest{reason: fmt.Sprintf("format %d expected", onboardingManifestFormat)}
+	}
+
+	var version string
+	if rawVersion, exists := doc["version"]; exists {
+		_ = json.Unmarshal(rawVersion, &version)
+	}
+	if !onboardingVersionRe.MatchString(version) {
+		return nil, errInvalidManifest{reason: fmt.Sprintf("invalid version %q", version)}
+	}
+
+	publishedAt := firstString(doc, "published_at", "publie_le")
+	keyID := firstString(doc, "key_id", "cle")
+	if publishedAt == "" || keyID == "" {
+		return nil, errInvalidManifest{reason: "published_at and key_id are required"}
+	}
+
+	publicKey, err := parseManifestPublicKey(doc)
+	if err != nil {
+		return nil, err
+	}
+	machines, err := parseManifestMachines(doc)
+	if err != nil {
+		return nil, err
+	}
+	targets, err := parseManifestTargets(doc)
+	if err != nil {
+		return nil, err
+	}
 
 	return &onboardingManifest{
 		Format:      int(formatVal),
@@ -234,7 +259,7 @@ func parseAndValidateManifest(raw []byte) (*onboardingManifest, error) {
 	}, nil
 }
 
-func firstPresent(m map[string]any, keys ...string) (any, bool) {
+func firstPresent(m map[string]json.RawMessage, keys ...string) (json.RawMessage, bool) {
 	for _, k := range keys {
 		if v, ok := m[k]; ok {
 			return v, true
@@ -243,23 +268,31 @@ func firstPresent(m map[string]any, keys ...string) (any, bool) {
 	return nil, false
 }
 
-func firstValue(m map[string]any, keys ...string) any {
+func firstValue(m map[string]json.RawMessage, keys ...string) json.RawMessage {
 	v, _ := firstPresent(m, keys...)
 	return v
 }
 
-func firstString(m map[string]any, keys ...string) string {
+func firstString(m map[string]json.RawMessage, keys ...string) string {
 	for _, k := range keys {
-		if s, ok := m[k].(string); ok && s != "" {
+		raw, ok := m[k]
+		if !ok {
+			continue
+		}
+		var s string
+		if json.Unmarshal(raw, &s) == nil && s != "" {
 			return s
 		}
 	}
 	return ""
 }
 
-func asInt64(v any) (int64, bool) {
-	f, ok := v.(float64)
-	if !ok {
+func asInt64(raw json.RawMessage) (int64, bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return 0, false
+	}
+	var f float64
+	if err := json.Unmarshal(raw, &f); err != nil {
 		return 0, false
 	}
 	i := int64(f)
@@ -333,35 +366,68 @@ func (rt *Router) manifestMachines(r *http.Request, m *onboardingManifest) []str
 	return []string{otherMachines}
 }
 
+type onboardingTargetJSON struct {
+	URL       string `json:"url"`
+	SHA256    string `json:"sha256"`
+	Size      int64  `json:"size"`
+	Signature string `json:"signature"`
+}
+
+type onboardingVersionsResponseJSON struct {
+	Format      int                             `json:"format"`
+	Version     string                          `json:"version"`
+	PublishedAt string                          `json:"published_at"`
+	KeyID       string                          `json:"key_id"`
+	PublicKey   *string                         `json:"public_key,omitempty"`
+	Machines    *[]string                       `json:"machines,omitempty"`
+	Targets     map[string]onboardingTargetJSON `json:"targets"`
+}
+
 func (rt *Router) handleOnboardingVersions(w http.ResponseWriter, r *http.Request) {
 	m, base, ok := rt.publishedManifest(w, r)
 	if !ok {
 		return
 	}
-	targets := make(map[string]any, len(m.Targets))
+	targets := make(map[string]onboardingTargetJSON, len(m.Targets))
 	for targetName, t := range m.Targets {
-		targets[targetName] = map[string]any{
-			"url":       onboardingBinaryURL(base, m.Version, targetName),
-			"sha256":    t.SHA256,
-			"size":      t.Size,
-			"signature": t.Signature,
+		targets[targetName] = onboardingTargetJSON{
+			URL:       onboardingBinaryURL(base, m.Version, targetName),
+			SHA256:    t.SHA256,
+			Size:      t.Size,
+			Signature: t.Signature,
 		}
 	}
 
-	resp := map[string]any{
-		"format":       m.Format,
-		"version":      m.Version,
-		"published_at": m.PublishedAt,
-		"key_id":       m.KeyID,
-		"targets":      targets,
+	resp := onboardingVersionsResponseJSON{
+		Format:      m.Format,
+		Version:     m.Version,
+		PublishedAt: m.PublishedAt,
+		KeyID:       m.KeyID,
+		Targets:     targets,
 	}
 	if m.PublicKey != "" {
-		resp["public_key"] = m.PublicKey
+		resp.PublicKey = &m.PublicKey
 	}
 	if machines := rt.manifestMachines(r, m); len(machines) > 0 {
-		resp["machines"] = machines
+		resp.Machines = &machines
 	}
 	WriteJSON(w, http.StatusOK, resp)
+}
+
+type onboardingFormerTargetJSON struct {
+	URL       string `json:"url"`
+	SHA256    string `json:"sha256"`
+	Taille    int64  `json:"taille"`
+	Signature string `json:"signature"`
+}
+
+type onboardingFormerVersionsResponseJSON struct {
+	Format   int                                   `json:"format"`
+	Version  string                                `json:"version"`
+	PublieLe string                                `json:"publie_le"`
+	Cle      string                                `json:"cle"`
+	Machines *[]string                             `json:"machines,omitempty"`
+	Cibles   map[string]onboardingFormerTargetJSON `json:"cibles"`
 }
 
 // handleFormerOnboardingVersions serves the same manifest to a connector older
@@ -372,114 +438,26 @@ func (rt *Router) handleFormerOnboardingVersions(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
-	targets := make(map[string]any, len(m.Targets))
+	targets := make(map[string]onboardingFormerTargetJSON, len(m.Targets))
 	for targetName, t := range m.Targets {
-		targets[targetName] = map[string]any{
-			"url":       onboardingBinaryURL(base, m.Version, targetName),
-			"sha256":    t.SHA256,
-			"taille":    t.Size,
-			"signature": t.Signature,
+		targets[targetName] = onboardingFormerTargetJSON{
+			URL:       onboardingBinaryURL(base, m.Version, targetName),
+			SHA256:    t.SHA256,
+			Taille:    t.Size,
+			Signature: t.Signature,
 		}
 	}
-	resp := map[string]any{
-		"format":    m.Format,
-		"version":   m.Version,
-		"publie_le": m.PublishedAt,
-		"cle":       m.KeyID,
-		"cibles":    targets,
+	resp := onboardingFormerVersionsResponseJSON{
+		Format:   m.Format,
+		Version:  m.Version,
+		PublieLe: m.PublishedAt,
+		Cle:      m.KeyID,
+		Cibles:   targets,
 	}
 	if machines := rt.manifestMachines(r, m); len(machines) > 0 {
-		resp["machines"] = machines
+		resp.Machines = &machines
 	}
 	WriteJSON(w, http.StatusOK, resp)
-}
-
-func (rt *Router) handleOnboardingBinary(w http.ResponseWriter, r *http.Request) {
-	version := r.PathValue("version")
-	target := r.PathValue("target")
-
-	unknownErr := domain.NotFound(
-		apiv3.CodeUnknownBinary,
-		fmt.Sprintf("No published binary for %s in version %s.", target, version),
-		"Read GET /api/v3/onboarding/agora/versions.",
-	)
-
-	if !onboardingAllowedTargets[target] || !onboardingVersionRe.MatchString(version) {
-		WriteError(w, r, rt.deps.Logger, unknownErr)
-		return
-	}
-	if strings.TrimSpace(rt.deps.BinariesDir) == "" {
-		WriteError(w, r, rt.deps.Logger, unknownErr)
-		return
-	}
-
-	versionDir := filepath.Join(rt.deps.BinariesDir, version)
-	m, err := readOnboardingManifestFromDir(versionDir)
-	if err != nil || m == nil || m.Version != version {
-		WriteError(w, r, rt.deps.Logger, unknownErr)
-		return
-	}
-	entry, ok := m.Targets[target]
-	if !ok {
-		WriteError(w, r, rt.deps.Logger, unknownErr)
-		return
-	}
-
-	rt.serveOnboardingBinaryFile(w, r, versionDir, version, target, entry)
-}
-
-func (rt *Router) handleOnboardingDownloadByFilename(w http.ResponseWriter, r *http.Request) {
-	filename := r.PathValue("filename")
-	unknownErr := domain.NotFound(
-		apiv3.CodeUnknownBinary,
-		fmt.Sprintf("No published binary matches %q.", filename),
-		"Read GET /api/v3/onboarding/agora/versions.",
-	)
-
-	m, err := readOnboardingManifestFromDir(rt.deps.BinariesDir)
-	if err != nil || m == nil {
-		WriteError(w, r, rt.deps.Logger, unknownErr)
-		return
-	}
-	for targetName, entry := range m.Targets {
-		if entry.File == filename {
-			versionDir := filepath.Join(rt.deps.BinariesDir, m.Version)
-			rt.serveOnboardingBinaryFile(w, r, versionDir, m.Version, targetName, entry)
-			return
-		}
-	}
-	WriteError(w, r, rt.deps.Logger, unknownErr)
-}
-
-func (rt *Router) serveOnboardingBinaryFile(w http.ResponseWriter, r *http.Request, versionDir, version, target string, entry onboardingTarget) {
-	fullPath := filepath.Join(versionDir, entry.File)
-	f, err := os.Open(fullPath)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
-			http.StatusServiceUnavailable,
-			apiv3.CodeCorruptBinary,
-			fmt.Sprintf("The binary %s %s does not match its manifest.", target, version),
-			"Republish this version with the release publisher tool.",
-		))
-		return
-	}
-	defer f.Close()
-
-	info, err := f.Stat()
-	if err != nil || info.IsDir() || info.Size() != entry.Size {
-		WriteError(w, r, rt.deps.Logger, domain.NewRefusal(
-			http.StatusServiceUnavailable,
-			apiv3.CodeCorruptBinary,
-			fmt.Sprintf("The binary %s %s does not match its manifest.", target, version),
-			"Republish this version with the release publisher tool.",
-		))
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", entry.File))
-	w.Header().Set("X-Agora-Sha256", entry.SHA256)
-	http.ServeContent(w, r, entry.File, info.ModTime(), f)
 }
 
 func (rt *Router) handleInstallerScript(w http.ResponseWriter, r *http.Request) {
@@ -513,119 +491,4 @@ func (rt *Router) handleInstallerScript(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(script))
-}
-
-func renderUnixInstallerScript(base string, m *onboardingManifest) string {
-	if m == nil {
-		return fmt.Sprintf("#!/bin/sh\necho \"odea: no client version is published on %s.\" >&2\nexit 1\n", base)
-	}
-	keys := make([]string, 0, len(m.Targets))
-	for k := range m.Targets {
-		if !strings.HasPrefix(k, "windows-") {
-			keys = append(keys, k)
-		}
-	}
-	sort.Strings(keys)
-	var cases []string
-	for _, k := range keys {
-		cases = append(cases, fmt.Sprintf("  %s) sha='%s' ;;", k, m.Targets[k].SHA256))
-	}
-	return fmt.Sprintf(`#!/bin/sh
-# Odea host client bootstrap script. No secrets in the URL: pass the
-# installation code as a script argument (sh -s -- <code>).
-set -eu
-URL='%s'
-VERSION='%s'
-code="${1:-}"
-case "$(uname -s)" in
-  Linux) os=linux ;;
-  Darwin) os=darwin ;;
-  *) echo "odea: unsupported OS: $(uname -s)" >&2; exit 1 ;;
-esac
-case "$(uname -m)" in
-  x86_64|amd64) arch=amd64 ;;
-  aarch64|arm64) arch=arm64 ;;
-  *) echo "odea: unsupported architecture: $(uname -m)" >&2; exit 1 ;;
-esac
-target="$os-$arch"
-case "$target" in
-%s
-  *) echo "odea: no $VERSION binary published for $target" >&2; exit 1 ;;
-esac
-umask 077
-dest="$HOME/.odea/bin"
-mkdir -p "$dest"
-chmod 700 "$HOME/.odea"
-tmp="$dest/odea.download"
-trap 'rm -f "$tmp"' EXIT
-curl -fsS "$URL/api/v3/onboarding/agora/$VERSION/$target" -o "$tmp"
-if command -v sha256sum >/dev/null 2>&1; then
-  got=$(sha256sum "$tmp" | cut -d' ' -f1)
-else
-  got=$(shasum -a 256 "$tmp" | cut -d' ' -f1)
-fi
-if [ "$got" != "$sha" ]; then
-  echo "odea: unexpected digest for $target $VERSION, refusing binary" >&2
-  exit 1
-fi
-chmod 755 "$tmp"
-if [ -f "$dest/odea" ]; then mv -f "$dest/odea" "$dest/odea.previous"; fi
-mv -f "$tmp" "$dest/odea"
-trap - EXIT
-if [ -n "$code" ]; then
-  set -- --url "$URL" --code "$code"
-else
-  set -- --url "$URL"
-fi
-if (: </dev/tty) 2>/dev/null; then
-  exec "$dest/odea" install "$@" </dev/tty
-fi
-exec "$dest/odea" install "$@"
-`, base, m.Version, strings.Join(cases, "\n"))
-}
-
-func renderWindowsInstallerScript(base string, m *onboardingManifest) string {
-	if m == nil {
-		return fmt.Sprintf("Write-Error \"odea: no client version is published on %s.\"\nexit 1\n", base)
-	}
-	keys := make([]string, 0, len(m.Targets))
-	for k := range m.Targets {
-		if strings.HasPrefix(k, "windows-") {
-			keys = append(keys, k)
-		}
-	}
-	sort.Strings(keys)
-	var entries []string
-	for _, k := range keys {
-		entries = append(entries, fmt.Sprintf("  '%s' = '%s'", k, m.Targets[k].SHA256))
-	}
-	return fmt.Sprintf(`# Odea host client bootstrap script for Windows.
-param([string]$Code = '')
-$ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
-$Url = '%s'
-$Version = '%s'
-$Digests = @{
-%s
-}
-switch ($env:PROCESSOR_ARCHITECTURE) {
-  'AMD64' { $Target = 'windows-amd64' }
-  'ARM64' { $Target = 'windows-arm64' }
-  default { throw "odea: unsupported architecture: $env:PROCESSOR_ARCHITECTURE" }
-}
-if (-not $Digests.ContainsKey($Target)) { throw "odea: no $Version binary published for $Target" }
-$Dest = Join-Path $env:USERPROFILE '.odea\bin'
-New-Item -ItemType Directory -Force -Path $Dest | Out-Null
-$Tmp = Join-Path $Dest 'odea.download'
-$Exe = Join-Path $Dest 'odea.exe'
-Invoke-WebRequest -UseBasicParsing -Uri "$Url/api/v3/onboarding/agora/$Version/$Target" -OutFile $Tmp
-$Got = (Get-FileHash -Algorithm SHA256 -Path $Tmp).Hash.ToLower()
-if ($Got -ne $Digests[$Target]) {
-  Remove-Item -Force $Tmp
-  throw "odea: unexpected digest for $Target $Version, refusing binary"
-}
-if (Test-Path $Exe) { Move-Item -Force $Exe (Join-Path $Dest 'odea.exe.previous') }
-Move-Item -Force $Tmp $Exe
-if ($Code) { & $Exe install --url $Url --code $Code } else { & $Exe install --url $Url }
-`, base, m.Version, strings.Join(entries, "\n"))
 }

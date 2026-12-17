@@ -1,7 +1,7 @@
 // Unit and regression tests for the /usage investigation mode redesign (#657):
 // - Extended presets (24h/7d/30d/90d/quota/all) + custom [from, to] queries
 // - Explicit metric modes (quota, active, sessions, requests, raw) & metric-aware bars
-// - Structured anomaly detection (0 msg, ctx >= 400k, cache rewrite) with zero prose regex
+// - Structured anomaly detection (0 msg, high context, cache rewrite) with zero prose regex
 // - Filtered 5-card KPIs, tier comparison & unit-cost insight, 3-segment breakdown bars
 // - Compact top provider ribbon with Google primary-pool isolation & live unmetered free usage
 // - Guardrails: line caps, sw.js & index.html parity, acyclic graph, zero innerHTML,
@@ -13,7 +13,9 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
+  HIGH_CONTEXT_RATIO,
   HIGH_CONTEXT_THRESHOLD,
+  isHighContextSession,
   TIER_SLOTS,
   USAGE_METRICS,
   USAGE_PRESETS,
@@ -56,7 +58,7 @@ function stripCssComments(src) {
 const NOW = Date.parse('2026-12-14T10:00:00Z');
 
 test('buildUsageApiQuery and computeQuotaWindowRange handle presets, quota window, and custom ranges', () => {
-  assert.deepEqual(USAGE_PRESETS, ['24h', '7d', '30d', '90d', 'quota', 'all']);
+  assert.deepEqual(USAGE_PRESETS, ['15m', '1h', '5h', '24h', '7d', '30d', '90d', 'quota', 'all']);
   assert.deepEqual(USAGE_METRICS, ['quota', 'active', 'sessions', 'requests', 'raw']);
   assert.equal(buildUsageApiQuery({ preset: '30d' }), '/api/v3/ui/usage?window=30d');
   assert.equal(buildUsageApiQuery({ preset: '90d' }), '/api/v3/ui/usage?window=90d');
@@ -100,11 +102,28 @@ test('sessionAnomalies and sessionStatusTags detect 0 msg, high context, and cac
   };
   assert.equal(isAnomalySession(healthy), false);
   assert.deepEqual(sessionStatusTags(healthy), ['ended']);
-  assert.equal(HIGH_CONTEXT_THRESHOLD, 400_000);
+  assert.equal(HIGH_CONTEXT_THRESHOLD, 300_000);
 
   // A cumulative counter is a token total, never a context peak.
   const cumulative = { ...healthy, context_used: 1_000_000, context_nature: 'cumulative' };
   assert.equal(sessionAnomalies(cumulative).some((a) => a.kind === 'high_ctx'), false);
+});
+
+test('isHighContextSession scales with the context window, with an absolute fallback', () => {
+  assert.equal(HIGH_CONTEXT_RATIO, 0.75);
+  assert.equal(HIGH_CONTEXT_THRESHOLD, 300_000);
+  // Known 1M window: 400k is normal, 750k fires.
+  assert.equal(isHighContextSession({ context_used: 400_000, context_max: 1_000_000 }), false);
+  assert.equal(isHighContextSession({ context_used: 750_000, context_max: 1_000_000 }), true);
+  // Known 200k window: 150k fires.
+  assert.equal(isHighContextSession({ context_used: 150_000, context_max: 200_000 }), true);
+  assert.equal(isHighContextSession({ context_used: 100_000, context_max: 200_000 }), false);
+  // No window: absolute fallback at >= 300k.
+  assert.equal(isHighContextSession({ context_used: 299_999 }), false);
+  assert.equal(isHighContextSession({ context_used: 300_000 }), true);
+  // Cumulative nature and missing session never fire.
+  assert.equal(isHighContextSession({ context_used: 900_000, context_max: 1_000_000, context_nature: 'cumulative' }), false);
+  assert.equal(isHighContextSession(null), false);
 });
 
 test('computeInvestigationKpis, computeTierComparison, tierInsight, and usageMetricBars reflect filtered rows across all metrics', () => {
@@ -204,6 +223,30 @@ test('buildUsageProviderRibbon isolates Google primary pool from saturated secon
   assert.equal(opencode.retry.active, true);
 });
 
+test('buildUsageProviderRibbon honors an explicit primary_scope over a first-ranked account-wide pool', () => {
+  const quotas = {
+    accounts: [
+      {
+        id: 3, provider: 'google', billing_tier: 'paid', primary_scope: 'gemini',
+        machines: [{ machine: 'host-b', tools: ['gemini'], state: 'confirmed' }],
+        quotas: [
+          // Account-wide pool ranks first in canonical scope order and is saturated:
+          // without the explicit primary_scope it would wrongly drive the tile.
+          { scope: '', window: 'week', utilization: 100, measured_at: '2026-12-14T09:55:00Z' },
+          { scope: 'gemini', window: 'week', utilization: 31, measured_at: '2026-12-14T09:55:00Z' },
+        ],
+      },
+    ],
+  };
+  const ribbon = buildUsageProviderRibbon(quotas, [], NOW);
+  const google = ribbon.ordered.find((e) => e.provider === 'google');
+  assert.equal(google.pct, 31);
+  assert.equal(google.state, 'open');
+  assert.ok(google.primaryScope, 'the explicit primary_scope pool must label the tile');
+  // The account-wide secondary pool has no name: it never produces a secondary note.
+  assert.equal(google.secondaryNote, null);
+});
+
 test('Lot 3 modules pass line caps, sw.js/index.html parity, zero innerHTML, zero emoji, and WCAG token-only CSS', () => {
   const jsMods = ['usage.js', 'usage-controls.js', 'usage-panels.js', 'usage-investigation-pure.js'];
   const sw = read('web/pwa/sw.js');
@@ -234,7 +277,7 @@ test('Lot 3 modules pass line caps, sw.js/index.html parity, zero innerHTML, zer
 
   for (const key of [
     'usage.win_30d', 'usage.win_90d', 'usage.win_quota', 'usage.win_all',
-    'usage.metric_quota', 'usage.metric_active', 'usage.quick_views', 'usage.facets_label',
+    'usage.metric_quota', 'usage.metric_active', 'usage.view_anomalies', 'usage.facets_label',
     'usage.kpi_quota_title', 'usage.kpi_anom_title', 'usage.tiers_title', 'usage.table_title',
     'usage.sig_zero_msg', 'usage.sig_high_ctx',
   ]) {

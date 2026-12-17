@@ -89,8 +89,8 @@ jobs:
 
           FRONTEND=$(match '^(web/|tests/front/|\.github/workflows/ci\.yml$)')
           CONNECTOR=$(match '^(connector/|shared/|go\.work(\.sum)?$|\.github/workflows/ci\.yml$)')
-          SERVER=$(match '^(server/|shared/|go\.work(\.sum)?$|\.github/workflows/ci\.yml$)')
-          DOCKER=$(match '^(Dockerfile$|docker-entrypoint-go\.sh$|server/|connector/|shared/|go\.work(\.sum)?$|tools/odea-publier$|\.github/workflows/ci\.yml$)')
+          SERVER=$(match '^(server/|shared/|go\.work(\.sum)?$|^[^/]+$|\.github/workflows/ci\.yml$)')
+          DOCKER=$(match '^(Dockerfile$|deploy/docker-entrypoint-go\.sh$|deploy/docker-compose\.prod\.yml$|server/|connector/|shared/|go\.work(\.sum)?$|tools/odea-publier$|\.github/workflows/ci\.yml$)')
           GO_HYGIENE=$(match '^(server/|connector/|shared/|go\.work(\.sum)?$|\.golangci\.yml$|server/internal/architecture_|\.github/workflows/ci\.yml$)')
 
           echo "frontend=$FRONTEND" | tee -a "$GITHUB_OUTPUT"
@@ -137,6 +137,9 @@ jobs:
 
       - name: Run Frontend pure-logic & theme tests
         run: node --test tests/front/*.test.mjs
+
+      - name: Run Frontend JSDoc typecheck (zero-bundler)
+        run: npx --yes -p typescript@5.8.3 tsc -p tests/front/tsconfig.check.json --noEmit
 
   go-connector:
     name: Go Host Connector (vet + test)
@@ -409,7 +412,7 @@ jobs:
           chmod 777 "$UPG_DATA"
           NET="odea-ci-net"
           cleanup() {
-            docker rm -f odea-ci-upg1 odea-ci-upg2 odea-ci-upg3 odea-ci-pg 2>/dev/null || true
+            docker rm -f odea-ci-upg1 odea-ci-upg2 odea-ci-upg3 odea-ci-upg4 odea-ci-pg 2>/dev/null || true
             docker network rm "$NET" 2>/dev/null || true
             rm -rf "$UPG_DATA" || true
           }
@@ -507,10 +510,26 @@ jobs:
             if curl -fsS http://127.0.0.1:7820/healthz >/dev/null 2>&1; then
               curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/versions | grep -q '"version":"0.4.0"'
               echo "Downgrade guard Go 0.1.9 kept 0.4.0 OK"
-              exit 0
+              break
             fi
             [ "$i" -eq 30 ] && { docker logs odea-ci-upg3; exit 1; }
             sleep 1
           done
-          echo "Container failed to become healthy" >&2
-          exit 1
+          docker rm -f odea-ci-upg3
+
+          # 4. Test versions, then their stable version: each one is published in its turn,
+          #    and a late test version must NOT clobber the stable one.
+          #    "<booted version>=<version served afterwards>"
+          for step in 0.5.0-rc.2=0.5.0-rc.2 0.5.0-rc.10=0.5.0-rc.10 0.5.0=0.5.0 0.5.0-rc.11=0.5.0; do
+            docker run -d --name odea-ci-upg4 --network "$NET" -p 127.0.0.1:7820:7820 \
+              -v "$UPG_DATA:/data" -e ODEA_VERSION="${step%%=*}" -e ODEA_DATABASE_URL="$DB_URL" odea:ci
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:7820/healthz >/dev/null 2>&1; then break; fi
+              [ "$i" -eq 30 ] && { docker logs odea-ci-upg4; exit 1; }
+              sleep 1
+            done
+            curl -fsS http://127.0.0.1:7820/api/v3/onboarding/agora/versions | grep -q "\"version\":\"${step#*=}\"" \
+              || { echo "booted ${step%%=*}, expected ${step#*=} to be served" >&2; docker logs odea-ci-upg4; exit 1; }
+            echo "Booted ${step%%=*}, serves ${step#*=} OK"
+            docker rm -f odea-ci-upg4
+          done

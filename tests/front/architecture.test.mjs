@@ -446,18 +446,14 @@ const FROZEN_AGORA_CSS_LINES = 2452;
 // shrinking passes CI with no table update. Lower an entry only by
 // refactoring the file at or below the cap, in the same change. Keys sorted.
 const FROZEN_JS_OVER_CAP = {
-  'all-documents-pure.js': 703,
-  'attachments-pure.js': 656,
   'decks-pure.js': 2433,
   'decks-screen.js': 3456,
   'documents-pure.js': 927,
   'events-pure.js': 956,
-  'for-you-pure.js': 733,
   'machines-pure.js': 1406,
   'network-g5-pure.js': 2084,
   'network-pure.js': 2049,
   'network-scene.js': 5856,
-  'usage-pure.js': 779,
 };
 
 const FROZEN_CSS_OVER_CAP = {};
@@ -507,5 +503,117 @@ test('guardrail 6: size caps for new files, frozen tables for pre-existing over-
     cssViolations,
     [],
     `web/css sheets may count at most ${CSS_CAP} lines, or their frozen count if pre-existing over-cap (shrinking passes, growing fails): ${cssViolations.join('; ')} - split the sheet instead of raising a frozen entry`,
+  );
+});
+
+// ---- Guardrail 7: frozen tier-suffix parsing (:free / -free) ----
+
+// Count heuristic third-tier suffix parsing on stripComments output (regex
+// literals survive comment stripping). Hits are regex literals containing
+// ":free" or "-free", and exact .endsWith/.includes checks on those suffix
+// strings. Class names, data attributes and prose ("data-poll-free",
+// ".pt-free", "is-free", "DOM-free") live in plain string literals or
+// identifiers and are never matched.
+function freeSuffixParsingHits(stripped) {
+  // The (?<!\?) lookbehind keeps non-capturing groups such as /^(?:free|trial)$/
+  // (whole-word free-plan matching, not suffix parsing) out of the count.
+  let count = [...stripped.matchAll(/\/[^/\n]*(?<!\?)[:\-]free[^/\n]*\//g)].length;
+  count += [...stripped.matchAll(/\.(?:endsWith|includes)\(\s*['"]([:\-]free)['"]\s*\)/g)].length;
+  return count;
+}
+
+test('unit: freeSuffixParsingHits catches :free/-free parsing but not class names, attributes or comments', () => {
+  const hit = (src) => freeSuffixParsingHits(stripComments(src));
+  assert.equal(hit('const a = /(?::free|-free)\\b/i;'), 1, 'regex literal with :free or -free is caught');
+  assert.equal(hit("if (/-free$/i.test(seg)) return seg.replace(/-free$/i, '');"), 2, 'test + replace regex literals both count');
+  assert.equal(hit("if (m.endsWith(':free')) return true;"), 1, ".endsWith(':free') is caught");
+  assert.equal(hit("if (m.includes('-free')) return true;"), 1, ".includes('-free') is caught");
+  assert.equal(hit("// if (m.endsWith(':free')) return /-free$/;"), 0, 'mentions in comments are ignored');
+  assert.equal(hit("h('input', { 'data-poll-free': true });"), 0, 'data-poll-free attribute is not parsing');
+  assert.equal(hit("h('div', { class: 'pt-free' });"), 0, 'pt-free class name is not parsing');
+  assert.equal(hit("const tier = c.billingTier === 'free' ? 'is-free' : '';"), 0, 'is-free class name is not parsing');
+  assert.equal(hit('/* DOM-free pure logic */'), 0, 'DOM-free in a comment is ignored');
+  assert.equal(hit('const FREE_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;'), 0, 'whole-word free-plan matching is not suffix parsing');
+});
+
+const FROZEN_FREE_SUFFIX_PARSING = {
+  'web/js/model-pure.js': 2,
+};
+
+test('guardrail 7: :free/-free suffix parsing never exceeds the frozen counts', () => {
+  assert.deepEqual(
+    Object.keys(FROZEN_FREE_SUFFIX_PARSING),
+    [...Object.keys(FROZEN_FREE_SUFFIX_PARSING)].sort(),
+    'FROZEN_FREE_SUFFIX_PARSING keys must stay sorted',
+  );
+  const violations = [];
+  for (const f of JS_FILES) {
+    const rel = `web/js/${f}`;
+    const count = freeSuffixParsingHits(stripComments(readText(path.join(JS_DIR, f))));
+    const limit = FROZEN_FREE_SUFFIX_PARSING[rel] ?? 0;
+    if (!withinFrozenCap(count, limit)) {
+      violations.push(`${rel}: ${count} > frozen ${limit}`);
+    }
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `:free/-free suffix parsing must never exceed the frozen counts ${JSON.stringify(FROZEN_FREE_SUFFIX_PARSING)}; tier display belongs to model-pure.js only (use explicit plan metadata instead): ${violations.join('; ')}`,
+  );
+});
+
+test('guardrail 8: every web/js/*-pure.js module is typechecked under tsconfig.check.json', () => {
+  const tsconfig = JSON.parse(readText(path.join(TEST_DIR, 'tsconfig.check.json')));
+  const listed = new Set(tsconfig.files);
+  const pureFiles = JS_FILES.filter((f) => f.endsWith('-pure.js'));
+  const missing = pureFiles.filter((f) => !listed.has(`../../web/js/${f}`));
+  assert.deepEqual(
+    missing,
+    [],
+    `pure modules absent from tsconfig.check.json: ${missing.join(', ')} — add them (sorted) to keep the 100% typecheck ratchet`,
+  );
+  const unchecked = pureFiles.filter((f) => !readText(path.join(JS_DIR, f)).match(/^\/\/ @ts-check/m));
+  assert.deepEqual(
+    unchecked,
+    [],
+    `pure modules without // @ts-check on line 1: ${unchecked.join(', ')}`,
+  );
+  const jsEntries = tsconfig.files.filter((f) => f.endsWith('.js'));
+  const sortedCopy = [...jsEntries].sort();
+  assert.deepEqual(
+    jsEntries,
+    sortedCopy,
+    'the ../../web/js/*.js entries of tsconfig.check.json must stay sorted',
+  );
+  assert.equal(tsconfig.files[tsconfig.files.length - 1], './types/api.d.ts', './types/api.d.ts must stay last');
+  const dead = tsconfig.files.filter((f) => f.endsWith('.js') && !existsSync(path.resolve(TEST_DIR, f)));
+  assert.deepEqual(dead, [], `dead tsconfig.check.json entries: ${dead.join(', ')}`);
+});
+
+test('guardrail 9: no import cycle between *-pure.js modules', () => {
+  // The dependency between pure modules goes one way: a shared concern
+  // descends into the module both sides read (or a small third one), never a
+  // pair of modules importing each other. No exception is declared.
+  const pureFiles = JS_FILES.filter((f) => f.endsWith('-pure.js'));
+  const importsOf = (f) =>
+    [...readText(path.join(JS_DIR, f)).matchAll(/from '\.\/([\w.-]+\.js)'/g)]
+      .map((m) => m[1])
+      .filter((d) => d.endsWith('-pure.js') && pureFiles.includes(d));
+  const graph = new Map(pureFiles.map((f) => [f, importsOf(f)]));
+  const cycles = [];
+  const walk = (node, trail) => {
+    for (const dep of graph.get(node) || []) {
+      if (trail.includes(dep)) {
+        cycles.push([...trail.slice(trail.indexOf(dep)), dep].join(' -> '));
+      } else if (trail.length < pureFiles.length) {
+        walk(dep, [...trail, dep]);
+      }
+    }
+  };
+  for (const f of pureFiles) walk(f, [f]);
+  assert.deepEqual(
+    cycles,
+    [],
+    `import cycles between pure modules: ${[...new Set(cycles)].join(' ; ')} — move what both sides need into the lower module, or a small third one`,
   );
 });

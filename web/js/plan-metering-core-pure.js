@@ -6,6 +6,14 @@
  *
  * Native ES module, DOM-free pure logic, no build tool.
  */
+// @ts-check
+
+/**
+ * Quota/account row shapes as served by /api/v3/ui/quotas.
+ * @typedef {import('../../tests/front/types/api.js').QuotaWindow} QuotaWindow
+ * @typedef {import('../../tests/front/types/api.js').QuotaAccount} QuotaAccount
+ * @typedef {import('../../tests/front/types/api.js').QuotaReadCode} QuotaReadCode
+ */
 
 import { tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatPercent } from './formats-pure.js';
@@ -33,6 +41,7 @@ const SCOPE_SHORT_KEY = {
 };
 
 /** Parses an ISO timestamp string (trimming sub-millisecond digits) to epoch ms, or null. */
+/** @param {string|null|undefined} iso @returns {number|null} */
 export function parseIsoTime(iso) {
   if (!iso) return null;
   const t = Date.parse(String(iso).replace(/(\.\d{3})\d+/, '$1'));
@@ -40,11 +49,13 @@ export function parseIsoTime(iso) {
 }
 
 /** Normalizes a quota scope (`""` for account-wide limits). */
+/** @param {string|null|undefined} scope @returns {string} */
 export function normalizeScope(scope) {
   return String(scope || '').trim().toLowerCase();
 }
 
 /** Display label of a quota scope (`short`: compact tag for the header). */
+/** @param {string|null|undefined} scope @param {{short?: boolean}} [opts] @returns {string} */
 export function scopeLabel(scope, { short = false } = {}) {
   const sc = normalizeScope(scope);
   if (!sc) return short ? '' : tp(SCOPE_KEY['']);
@@ -65,6 +76,7 @@ function windowRank(win) {
 }
 
 /** Comparator sorting quota rows by canonical scope order, then window order. */
+/** @param {QuotaWindow|null} a @param {QuotaWindow|null} b @returns {number} */
 export function compareQuotaOrder(a, b) {
   const sa = normalizeScope(a && a.scope), sb = normalizeScope(b && b.scope);
   if (sa !== sb) {
@@ -77,6 +89,7 @@ export function compareQuotaOrder(a, b) {
 }
 
 /** Numeric rank of a quota window's duration (`5h` < `day` < `week` < `cycle`/`month`). */
+/** @param {string|null|undefined} win @returns {number} */
 export function windowLengthRank(win) {
   return WINDOW_LENGTH_RANK[String(win || '').trim().toLowerCase()] || 0;
 }
@@ -93,12 +106,14 @@ export const QUOTA_READ_CODES = Object.freeze({
 });
 
 /** Normalizes a structured quota failure code to one of the 7 canonical codes, or null. */
+/** @param {string|null|undefined} code @returns {QuotaReadCode|null} */
 export function normalizeQuotaReadCode(code) {
   const k = String(code || '').trim().toLowerCase();
-  return Object.hasOwn(QUOTA_READ_CODES, k) ? k : null;
+  return Object.hasOwn(QUOTA_READ_CODES, k) ? /** @type {QuotaReadCode} */ (k) : null;
 }
 
 /** Resolves a structured quota failure code into a localized short or detail label (generic fallback, zero prose parsing). */
+/** @param {string|null|undefined} code @param {{short?: boolean}} [opts] @returns {string|null} */
 export function localizeCause(code, { short = false } = {}) {
   const raw = String(code || '').trim();
   if (!raw) return null;
@@ -108,11 +123,13 @@ export function localizeCause(code, { short = false } = {}) {
 }
 
 /** Short localized label of a structured quota failure code for the header ribbon. */
+/** @param {string|null|undefined} code @returns {string|null} */
 export function shortCause(code) {
   return localizeCause(code, { short: true });
 }
 
 /** Structured failure code explaining why an account's measure fails, or null. */
+/** @param {QuotaAccount|null} c @param {boolean} [stale] @returns {QuotaReadCode|null} */
 export function accountCause(c, stale = false) {
   if (!c) return null;
   const ql = c.quota_readable;
@@ -134,6 +151,7 @@ export function accountCause(c, stale = false) {
  * explicitly marked (`unit === 'requests'` or carrying a positive `limit`), or a
  * daily allowance window (`day` / `jour`, not an amount).
  */
+/** @param {QuotaWindow|null} q @returns {boolean} */
 export function isRequestQuota(q) {
   if (!q || q.unit === 'amount') return false;
   if (q.unit === 'requests') return true;
@@ -147,6 +165,7 @@ export function isRequestQuota(q) {
  * for an amount or unreadable reading. Prefers `q.utilization` when finite, otherwise
  * derives it from `used / limit`.
  */
+/** @param {QuotaWindow|null} q @returns {number|null} */
 export function quotaPercent(q) {
   if (!q || q.unit === 'amount') return null;
   if (q.utilization != null && Number.isFinite(Number(q.utilization))) {
@@ -164,6 +183,7 @@ export function quotaPercent(q) {
  * Raw request count `{ used, limit }` of a request-counted quota, or null when the quota
  * is not counted in requests or has no known limit.
  */
+/** @param {QuotaWindow|null} q @param {number} [defaultLimit] @returns {{used: number, limit: number}|null} */
 export function quotaRequestCount(q, defaultLimit = DEFAULT_DAILY_REQUEST_LIMIT) {
   if (!isRequestQuota(q)) return null;
   const explicitLimit = q.limit != null && Number.isFinite(Number(q.limit)) && Number(q.limit) > 0
@@ -184,6 +204,7 @@ export function quotaRequestCount(q, defaultLimit = DEFAULT_DAILY_REQUEST_LIMIT)
  * Formats a quota's display figures for cards, chips, detail sheets and tooltips:
  * `main`, `count`, `detail`, and numeric `pct`.
  */
+/** @param {QuotaWindow|null} q @param {{style?: string, defaultLimit?: number}} [opts] @returns {{main: string, count: string|null, detail: string|null, pct: number|null}} */
 export function quotaDisplay(q, { style = 'compact', defaultLimit = DEFAULT_DAILY_REQUEST_LIMIT } = {}) {
   if (!q) return { main: '—', count: null, detail: null, pct: null };
   if (q.unit === 'amount') {
@@ -207,6 +228,7 @@ export function quotaDisplay(q, { style = 'compact', defaultLimit = DEFAULT_DAIL
 }
 
 /** Numeric utilization value used to compare quotas of the same window. */
+/** @param {QuotaWindow|null} q @returns {number} */
 export function quotaOrderValue(q) {
   if (!q) return -1;
   if (q.unit === 'amount') return Number(q.utilization ?? -1);
@@ -218,6 +240,7 @@ export function quotaOrderValue(q) {
  * Whether measure `q` prevails over `cur` for the same window: more recent reading wins;
  * read at the same time, the most used one wins.
  */
+/** @param {QuotaWindow} q @param {QuotaWindow|null} cur @returns {boolean} */
 export function prevails(q, cur) {
   if (!cur) return true;
   const a = String(q.measured_at || ''), b = String(cur.measured_at || '');
@@ -229,6 +252,7 @@ export function prevails(q, cur) {
  * Per `(scope, window)`, the last known measure ordered by scope then window.
  * Removes nothing: a measure failing now keeps its last real value.
  */
+/** @param {QuotaAccount[]} cs @returns {QuotaWindow[]} */
 export function measureLast(cs) {
   const byKey = new Map();
   for (const c of cs) for (const q of c.quotas || []) {
@@ -247,6 +271,7 @@ const GONE_S = 6 * 3600;
  * Groups quota rows by normalized scope in canonical order (`""` first, then known model
  * families), keeping windows ordered (`5h`, `week`, others) inside each group.
  */
+/** @param {QuotaWindow[]|null} qs @returns {{scope: string, quotas: QuotaWindow[]}[]} */
 export function groupByScope(qs) {
   const byScope = new Map();
   for (const q of [...(qs || [])].sort(compareQuotaOrder)) {
@@ -258,13 +283,25 @@ export function groupByScope(qs) {
 }
 
 /**
+ * Whether a quota window's reset has already elapsed at `nowMs` (ms): the window restarted
+ * and no post-reset measure has replaced this row, so its reading carries no current signal.
+ */
+/** @param {QuotaWindow|null} q @param {number|null} [nowMs] @returns {boolean} */
+export function isQuotaWindowReset(q, nowMs) {
+  return nowMs != null && !!q && !!q.resets_at && (parseIsoTime(q.resets_at) ?? Infinity) <= nowMs;
+}
+
+/**
  * The windows shown in the header (grouped by scope), and the freshest of them.
  * A vanished window (GONE_S) is dropped; a measure failing entirely keeps its gauges.
+ * With `nowMs`, a window whose reset already elapsed is dropped (stale 100% pin).
  */
-export function shownWindows(cs) {
+/** @param {QuotaAccount[]} cs @param {number|null} [nowMs] @returns {{qs: QuotaWindow[], montrees: QuotaWindow[], groupes: {scope: string, quotas: QuotaWindow[]}[], fraiche: QuotaWindow|null}} */
+export function shownWindows(cs, nowMs = null) {
   const allOnes = measureLast(cs);
   const tMax = Math.max(...allOnes.map((q) => parseIsoTime(q.measured_at) ?? -Infinity));
   const qs = allOnes.filter((q) => {
+    if (nowMs != null && isQuotaWindowReset(q, nowMs)) return false;
     const t = parseIsoTime(q.measured_at);
     return t == null || (tMax - t) / 1000 <= GONE_S;
   });
@@ -283,6 +320,7 @@ export function shownWindows(cs) {
  * The primary scope of a provider: explicit `primary_scope` when present in `shownWindows`,
  * otherwise account-wide (`""`) when present, otherwise the first scope in `SCOPE_ORDER`.
  */
+/** @param {QuotaAccount[]} cs @returns {string} */
 export function mainScope(cs) {
   const { groupes } = shownWindows(cs);
   if (!groupes.length) return '';
@@ -294,13 +332,25 @@ export function mainScope(cs) {
   return groupes[0].scope;
 }
 
+/** Codes that say there is no quota to read, not that reading it broke (#518). */
+export const QUOTA_ABSENT_CODES = new Set(['no_endpoint', 'no_recent_rate_limit', 'unmeasured']);
+
+/** Whether the code is the Codex "no recent session" state, rendered neutrally (#518). */
+/** @param {string|null|undefined} code @returns {boolean} */
+export function isNoRecentRateLimit(code) {
+  return String(code || '').trim().toLowerCase() === 'no_recent_rate_limit';
+}
+
 /**
  * The state of a provider's block at instant `now` (ms): age of its measure, staleness,
- * short/detailed structured failure cause, and `degrade`.
+ * short/detailed structured failure cause, `degrade`, and `lastObserved` — set for the
+ * Codex "no recent session" code (#518): nothing failed, the figure is the last one
+ * observed, rendered neutral, never as a fresh reading.
  */
+/** @param {QuotaAccount[]} cs @param {number} now @returns {{ageS: number|null, perimee: boolean, causeCode: QuotaReadCode|null, cause: string|null, causeDetail: string|null, quotaUnreadable: boolean, degrade: boolean, lastObserved: boolean}} */
 export function blockState(cs, now) {
-  const { fraiche: fresh } = shownWindows(cs);
-  if (!fresh) return { ageS: null, perimee: false, causeCode: null, cause: null, causeDetail: null, quotaUnreadable: false, degrade: false };
+  const { fraiche: fresh } = shownWindows(cs, now);
+  if (!fresh) return { ageS: null, perimee: false, causeCode: null, cause: null, causeDetail: null, quotaUnreadable: false, degrade: false, lastObserved: false };
   const t = parseIsoTime(fresh.measured_at);
   const ageS = t == null ? null : (now - t) / 1000;
   const stale = ageS != null && ageS > STALE_S;
@@ -309,16 +359,21 @@ export function blockState(cs, now) {
   const qr = carrier && carrier.quota_readable;
   const quotaUnreadable = !!(qr && qr.state === 'no' && causeCode != null
     && (causeCode === normalizeQuotaReadCode(qr.code) || (!qr.code && qr.reason)));
-  const isNoRecentRateLimit = causeCode === 'no_recent_rate_limit';
-  const cause = isNoRecentRateLimit ? null : shortCause(causeCode);
-  const causeDetail = causeCode ? localizeCause(causeCode) : null;
+  const noRecent = isNoRecentRateLimit(causeCode);
+  // No recent Codex session is not a failure: no error label, no red, the last
+  // observed figure alone (muted via `degrade` = stale); `lastObserved` lets the
+  // popover and the Subscriptions badge say so neutrally (#518).
+  const cause = noRecent ? null : shortCause(causeCode);
+  const causeDetail = noRecent ? null : (causeCode ? localizeCause(causeCode) : null);
   return { ageS, perimee: stale, causeCode, cause, causeDetail, quotaUnreadable,
-    degrade: stale || (!isNoRecentRateLimit && (cause != null || causeDetail != null)) };
+    degrade: stale || (!noRecent && (cause != null || causeDetail != null)),
+    lastObserved: noRecent };
 }
 
 export const LEVEL_THRESHOLDS = QUOTA_LEVEL_THRESHOLDS;
 
 /** Visual tier of a percentage reading: stale, blocked (100 %), warn (85 %), warm (70 %), open. */
+/** @param {number|null} pct @param {boolean} [stale] @param {{darkOrange: number, orange: number}} [threshold] @returns {string} */
 export function quotaTier(pct, stale = false, threshold = LEVEL_THRESHOLDS) {
   if (stale) return 'stale';
   if (pct == null || !Number.isFinite(pct)) return 'open';
@@ -329,7 +384,9 @@ export function quotaTier(pct, stale = false, threshold = LEVEL_THRESHOLDS) {
 }
 
 /** Visual tier of a quota window from its consumed level only (an amount has no level). */
-export function levelTier(q, stale = false) {
+/** @param {QuotaWindow|null} q @param {boolean} [stale] @param {number|null} [nowMs] @returns {string} */
+export function levelTier(q, stale = false, nowMs = null) {
+  if (nowMs != null && isQuotaWindowReset(q, nowMs)) return 'stale';
   if (stale) return 'stale';
   if (!q || q.unit === 'amount') return 'open';
   return quotaTier(quotaPercent(q), false);
@@ -339,6 +396,7 @@ export function levelTier(q, stale = false) {
  * Whether a primary short window (`5h`) is in tension (`>= 85%`, i.e. `warn` or `blocked`)
  * and should trigger its independent rail/footer/chip alert without tinting the long window.
  */
+/** @param {QuotaWindow|null} shortWin @param {boolean} [stale] @returns {boolean} */
 export function isShortWindowTension(shortWin, stale = false) {
   if (!shortWin || stale) return false;
   const tier = levelTier(shortWin, false);

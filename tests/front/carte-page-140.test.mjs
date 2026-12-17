@@ -57,16 +57,6 @@ test('les mots d’une ligne : état, rangement', () => {
   assert.equal(P.filingFeedback(['A', 'B']), '2 documents rangés');
 });
 
-test('etiquettePage : ce qu’on attend de l’humain', () => {
-  const lib = (d, e) => P.pageTag(d, e).libelle;
-  assert.equal(lib({ nature: 'read', audience: 'human' }, { state: 'open' }), 'pour toi · ouvert');
-  assert.equal(lib({ nature: 'read', audience: 'agents' }, { state: 'new' }), 'note des agents');
-  assert.equal(lib({ nature: 'decide', audience: 'human', to_review: 1 }, null), 'à trancher · 1');
-  assert.equal(lib({ nature: 'read' }, { state: 'filed', comment: 'read' }), 'rangé · lu');
-  assert.equal(lib({ nature: 'decide' }, { state: 'filed', comment: 'decided' }), 'tranché');
-  assert.equal(lib({ nature: 'read', archived_at: 'x' }, { state: 'filed', comment: 'read' }), 'archivé');
-  assert.equal(P.pageCategory({ nature: 'decide', audience: 'agents' }), 'trancher');
-});
 
 test('suivantDeListe : l’ordre d’avant survit au rangement du document', () => {
   const x = (thread_id, id) => ({ thread_id, id });

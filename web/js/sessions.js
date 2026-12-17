@@ -40,7 +40,7 @@ import { endLabel, setSessionPalette, setTints } from './sessions-shared.js';
 import { createSessionCards } from './sessions-cards.js';
 import { createSessionTables } from './sessions-tables.js';
 
-const SORTS = [['activite', 'ss.sort_activity'], ['contexte', 'ss.sort_ctx']];
+const SORTS = [['activite', 'ss.sort_activity'], ['contexte', 'ss.sort_ctx'], ['tokens', 'ss.sort_tokens'], ['cost', 'ss.sort_cost']];
 const VIEWS = [['colonnes', 'ss.view_cols'], ['liste', 'ss.view_list']];
 // What there is to do with an open session, in the order of the columns ('': all of them).
 const STATES = [['', 'ss.all'], ['travail', 'ss.col_work'], ['veille', 'ss.col_idle'], ['nettoyer', 'ss.col_end']];
@@ -54,7 +54,8 @@ let tab = 'ouvertes';         // ouvertes | hibernees | terminees
 const ENDED_PAGE = 50;
 let endedPage = 1;
 let openView = readStore(VIEW_STORE) === 'liste' ? 'liste' : 'colonnes';
-let sortBy = readStore(SORT_STORE) === 'contexte' ? 'contexte' : 'activite';   // activity (server order) or context; remembered
+const SORT_MODES = new Set(SORTS.map(([id]) => id));
+let sortBy = SORT_MODES.has(readStore(SORT_STORE)) ? readStore(SORT_STORE) : 'activite';   // activity (server order), context, tokens or cost; remembered
 let filters = {};              // the choices of the filter bar (filter-bar-pure.js)
 let search = '';               // the words typed in it
 let oneColumn = '';            // the only column shown ('': the three of them)
@@ -158,11 +159,14 @@ function showLinkedSession() {
 }
 
 /**
- * Checkable: open, without an end already requested, and endable OR handoff-able (a session
- * held outside Odea cannot be ended from here but can be handed off).
+ * Checkable: without an end already requested, and endable OR handoff-able (a session held
+ * outside Odea cannot be ended from here but can be handed off). Whether ending is possible
+ * is the server's answer (`endEffect`), never `ended_at`: a session that is only asleep is
+ * ended from here, one that has really finished is not.
  */
 function checkable(s) {
-  return !s.ended_at && !requested.has(s.id) && (endEffect(s).actif || !noHandoffCause(s));
+  if (requested.has(s.id)) return false;
+  return endEffect(s).actif || (!s.ended_at && !noHandoffCause(s));
 }
 
 /**
@@ -173,7 +177,7 @@ function endRequested(s) { return !!s.requested_end || requested.has(s.id); }
 
 /** The dimensions of the filter bar, for the tab shown. */
 function dims() {
-  const dimensions = sessionDims(tab === 'terminees', { tool: toolName, model: modelLabel, baseModel: (m) => baseModel(m), end: endLabel });
+  const dimensions = sessionDims(tab === 'terminees', { tool: toolName, model: modelLabel, baseModel: (m) => baseModel(m), end: endLabel }, Date.now());
   return tab === 'hibernees' ? dimensions.filter((d) => d.key !== 'context' && d.key !== 'end') : dimensions;
 }
 

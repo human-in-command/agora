@@ -100,26 +100,15 @@
    cards". */
 .tag.nonoff { color: var(--warn); border-color: rgba(var(--warn-rgb),.4); }
 .warn-line { color: var(--warn); }
-.caps-list { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; display: grid; gap: 2px; }
-.caps-list .cap.oui::before { content: "✓ "; color: var(--live); }
-.caps-list .cap.non::before { content: "× "; color: var(--faint); }
 .account-summary { font-size: 12.5px; color: var(--muted); }
 .account-summary b { color: var(--text); font-weight: 600; }
 
-/* the inventory of a machine — tools, roots, accounts — each with its state
-   (the owner's choice) and its "Confirm" / "Exclude" actions. One line:
-   what it is, the state, the actions; it wraps on a phone (the actions
-   below, 44 px by finger). */
-.inventaire { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
 .inv-group + .inv-group { margin-top: 6px; }
 .inv-title { font-family: var(--mono); font-size: 11px; color: var(--faint); margin: 4px 0 2px; }
 .inv-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 0;
   font-size: 12.5px; color: var(--muted); border-top: 1px dashed var(--line); }
 .inv-group .inv-line:first-of-type { border-top: none; }
 .inv-line b { color: var(--text); font-weight: 600; }
-/* "deprecated" mark, sober and readable on the phone (same size as the
-   text, not a micro pill). */
-.tool-start { font-size: 14px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .inv-what { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .inv-path { font-size: 12px; color: var(--text); }
 .inv-actions { display: flex; gap: 6px; margin-left: auto; }
@@ -130,36 +119,11 @@
 .inv-line.exclu .inv-what, .inv-line.exclu .inv-what b { color: var(--muted); font-weight: 500; }
 .inv-msg { flex-basis: 100%; }
 .inv-msg:empty { display: none; }
-/* one checkbox per repository, filed under its root; the "Trust new
-   repositories" option at the head of the root. The box and the name form a
-   single label (the whole width can be touched by finger). */
-.dp-help { font-size: 12px; line-height: 1.4; margin: 2px 0 6px; }
 .dp-slot, .dp-option { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 140px; min-width: 0;
   cursor: pointer; }
 .dp-slot input, .dp-option input { flex: 0 0 auto; width: 16px; height: 16px; margin: 1px 0 0;
   accent-color: var(--accent); }
 .dp-slot input:disabled, .dp-option input:disabled { cursor: not-allowed; }
-.cp-manual { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
-  min-height: 24px; padding: 2px 9px; border-radius: 999px; font: 500 11.5px var(--sans);
-  line-height: 1.2; white-space: nowrap; cursor: pointer;
-  border: 1px solid var(--line); background: transparent; color: var(--muted);
-  transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
-.cp-manual:hover:not(:disabled) { border-color: var(--text); color: var(--text); }
-.cp-manual:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.cp-manual.on { border-color: rgba(var(--warn-rgb), .52); background: rgba(var(--warn-rgb), .13);
-  color: var(--warn); }
-.cp-manual.on:hover:not(:disabled) { border-color: var(--warn); background: rgba(var(--warn-rgb), .2); }
-.cp-manual:disabled { opacity: .5; cursor: not-allowed; }
-.cp-suspend { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
-  min-height: 24px; padding: 2px 9px; border-radius: 999px; font: 500 11.5px var(--sans);
-  line-height: 1.2; white-space: nowrap; cursor: pointer;
-  border: 1px solid var(--line); background: transparent; color: var(--muted);
-  transition: border-color .15s ease, color .15s ease, background-color .15s ease; }
-.cp-suspend:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
-.cp-suspend:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.cp-suspend.on { border-color: var(--faint); background: var(--panel-2); }
-.cp-suspend.on:hover:not(:disabled) { border-color: var(--text); color: var(--text); }
-.cp-suspend:disabled { opacity: .5; cursor: not-allowed; }
 /* The owner's marks on an account: ZDR yes / no, supervised. */
 .cp-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0 2px; }
 .cp-mark-group { display: inline-flex; align-items: center; gap: 4px; }
@@ -183,8 +147,6 @@
 .dp-under-title.attente { color: var(--accent); }
 .dp-ignores > summary { cursor: pointer; }
 .dp-ignores { margin-top: 6px; }
-.dp-root { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 2px 0 4px; }
-.dp-root .inv-title { flex-basis: 100%; }
 .dp-option { font-size: 12.5px; color: var(--text); flex: 0 1 auto; }
 /* ticked but missing from disk — the name greyed, the box stays filled (it
    can be unticked), the reason readable below. */
@@ -343,8 +305,6 @@
 :is(#view-postes, #view-abonnements) .cp-local-slots { font: 600 12.5px var(--mono); color: var(--muted); white-space: nowrap; }
 #view-abonnements .cp-tool-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; max-width: 100%; }
 #view-abonnements .cp-tool-sel { width: auto; min-width: 0; max-width: 100%; flex: 0 1 220px; }
-#view-abonnements .cp-autopick.on { border-color: rgba(var(--live-rgb), .52); background: rgba(var(--live-rgb), .12); }
-#view-abonnements .accounts-cards { align-items: start; }
 #view-abonnements .cp { scroll-margin-top: 20px; }
 #view-abonnements .sp-matrix { margin: 0; padding: 16px 20px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 #view-abonnements .sp-matrix-head h2 { margin: 0; }
@@ -373,13 +333,13 @@
 #view-abonnements :is(.sp-matrix-head-btn, .sp-matrix-cell-btn):hover { background: var(--panel-2); color: var(--text-strong); }
 #view-abonnements .sp-matrix-head-btn:hover .sp-matrix-col-name { color: var(--text-strong); }
 #view-abonnements :is(.sp-matrix-head-btn, .sp-matrix-cell-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-#view-abonnements .cp-tags .cp-suspend { margin-left: auto; }
 #view-abonnements .sp-h { font: 500 12px var(--sans); color: var(--muted); }
 #view-abonnements .sp-filling-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; font-size: 13px; }
 #view-abonnements .sp-filling-h b { margin-left: auto; color: var(--text-strong); }
 #view-abonnements .sp-filling-h i { font-style: normal; color: var(--muted); }
 #view-abonnements .sp-levels { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
 #view-abonnements .sp-l { display: grid; grid-template-columns: 84px minmax(0, 220px) 1fr; align-items: center; gap: 4px 10px; width: 100%; }
+#view-abonnements .sp-l .sp-own { grid-column: 1 / -1; }
 #view-abonnements .sp-lv { font-size: 13px; color: var(--muted); }
 #view-abonnements .sp-model { min-height: 32px; width: 100%; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--panel-2); color: var(--text); font: 500 13px var(--sans); }
@@ -393,7 +353,6 @@
 #view-abonnements .cp.is-suspended .sp-levels { opacity: .55; }
 #view-abonnements .sp-weight { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 #view-abonnements .sp-tier { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-#view-abonnements .sp-tier-note { font-size: 12.5px; color: var(--muted); }
 #view-abonnements .sp-seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 #view-abonnements .sp-seg button { min-height: 32px; padding: 0 16px; border: 0; border-right: 1px solid var(--line); background: transparent;
   color: var(--muted); font: 500 13px var(--sans); cursor: pointer; }
@@ -427,7 +386,7 @@
   #view-abonnements .sp-matrix { padding: 14px 16px; }
   #view-abonnements :is(.sp-matrix-head-btn, .sp-matrix-cell-btn) { min-height: 40px; padding: 8px 10px; }
   #view-abonnements .sp-l { grid-template-columns: 76px minmax(0, 1fr); }
-  #view-abonnements .sp-own { grid-column: 2; }
+  #view-abonnements .sp-l .sp-own { grid-column: 1 / -1; }
   :is(#view-postes, #view-abonnements) .cp-fen { padding: 12px; }
   :is(#view-postes, #view-abonnements) .cp-fen-h { flex-wrap: wrap; }
   :is(#view-postes, #view-abonnements) .cp-fen-h b { font-size: 18px; }

@@ -61,10 +61,10 @@ test('les flèches suivent les rangées de la grille ; une section ouvre une nou
 });
 
 test('l’aperçu d’un bloc texte : son titre, puis le début de son texte sans Markdown', () => {
-  const b = { id: 1, type: 'text', content: '## Contexte\n\nMesure **2026-10-09** sur `Alien`.\n\n| A | B |\n|---|---|\n| x | y |\n' };
+  const b = { id: 1, type: 'text', content: '## Contexte\n\nMesure **2026-10-09** sur `Demo`.\n\n| A | B |\n|---|---|\n| x | y |\n' };
   const a = T.textPreview(b);
   assert.equal(a.titre, 'Contexte');
-  assert.equal(a.extrait, 'Mesure 2026-10-09 sur Alien. A B x y');
+  assert.equal(a.extrait, 'Mesure 2026-10-09 sur Demo. A B x y');
   const long = T.textPreview({ id: 2, type: 'text', content: 'Sans titre ' + 'mot '.repeat(200) });
   assert.equal(long.titre, null);
   assert.ok(long.extrait.length <= T.PREVIEW_MAX + 1);

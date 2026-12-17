@@ -166,15 +166,41 @@ func (rt *Router) dispatchFiledDeckNotifications(
 	for _, n := range notifications {
 		if n.MsgID > 0 {
 			rt.publishThreadMessageWakeup(ctx, n.ThreadID, n.MsgID, domain.MessageKindSystem)
+			// Only a filed deck with actual feedback (a system message posted
+			// in the thread) justifies waking a hibernated session: a silent
+			// "read/filed" classification must let it sleep.
+			rt.wakeHibernatedThread(ctx, n.ThreadID)
 		}
 		if rt.deps.Content != nil {
 			if names, err := rt.deps.Content.WarnDeckEnd(ctx, actor, n.ThreadID, n.DeckID); err == nil {
 				woken = append(woken, names...)
 			}
 		}
-		rt.wakeHibernatedThread(ctx, n.ThreadID)
 	}
 	return woken
+}
+
+type fileDocumentsResponseJSON struct {
+	Filed   []int64  `json:"filed"`
+	Already []int64  `json:"already"`
+	Unknown []int64  `json:"unknown"`
+	At      string   `json:"at"`
+	Woken   []string `json:"woken"`
+}
+
+type takeOutDocumentsResponseJSON struct {
+	Done    []int64 `json:"done"`
+	Already []int64 `json:"already"`
+	Unknown []int64 `json:"unknown"`
+	At      string  `json:"at"`
+}
+
+type visitDeckResponseJSON struct {
+	DocumentID int64        `json:"document_id"`
+	ThreadID   int64        `json:"thread_id"`
+	SeenAt     string       `json:"seen_at"`
+	OpenedAt   string       `json:"opened_at"`
+	News       deckNewsJSON `json:"news"`
 }
 
 func (rt *Router) handleUIFileDocuments(w http.ResponseWriter, r *http.Request) {
@@ -221,12 +247,12 @@ func (rt *Router) handleUIFileDocuments(w http.ResponseWriter, r *http.Request) 
 	}
 
 	woken := rt.dispatchFiledDeckNotifications(r.Context(), actor, res.Notifications)
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"filed":   res.Filed,
-		"already": res.Already,
-		"unknown": unknown,
-		"at":      now.Format(time.RFC3339Nano),
-		"woken":   woken,
+	WriteJSON(w, http.StatusOK, fileDocumentsResponseJSON{
+		Filed:   res.Filed,
+		Already: res.Already,
+		Unknown: unknown,
+		At:      now.Format(time.RFC3339Nano),
+		Woken:   woken,
 	})
 }
 
@@ -284,11 +310,11 @@ func (rt *Router) handleUITakeOutDocuments(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"done":    res.Done,
-		"already": res.Already,
-		"unknown": unknown,
-		"at":      now.Format(time.RFC3339Nano),
+	WriteJSON(w, http.StatusOK, takeOutDocumentsResponseJSON{
+		Done:    res.Done,
+		Already: res.Already,
+		Unknown: unknown,
+		At:      now.Format(time.RFC3339Nano),
 	})
 }
 
@@ -342,11 +368,11 @@ func (rt *Router) handleUIVisitDeck(w http.ResponseWriter, r *http.Request) {
 	}
 
 	nowISO := now.Format(time.RFC3339Nano)
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"document_id": documentID,
-		"thread_id":   threadID,
-		"seen_at":     nowISO,
-		"opened_at":   nowISO,
-		"news":        news.toJSON(),
+	WriteJSON(w, http.StatusOK, visitDeckResponseJSON{
+		DocumentID: documentID,
+		ThreadID:   threadID,
+		SeenAt:     nowISO,
+		OpenedAt:   nowISO,
+		News:       news.toJSON(),
 	})
 }

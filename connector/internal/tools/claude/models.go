@@ -102,8 +102,7 @@ func (c *Claude) setModelsAttempt(l []contract.CatalogModel) {
 
 // AnthropicModels: the list of the account's models — the subscription's OAuth
 // token (~/.claude/.credentials.json), re-read on each read, in memory only,
-// never logged. Usable by the Anthropic provider (`internal/providers`, which
-// already imports this package) when it holds `agora/account.models.list`.
+// never logged.
 func AnthropicModels(path string) ([]contract.CatalogModel, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

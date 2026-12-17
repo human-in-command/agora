@@ -1,5 +1,5 @@
-// Pure unit tests: the logic of the availability screen (layout-pure.js — no
-// import, neither DOM nor network).
+// Pure unit tests: the logic of the loans of the Teams screen and the availability
+// bodies (layout-pure.js — no import, neither DOM nor network).
 //
 // COMMAND (from the repository root):
 //   node tests/front/disposition.test.mjs
@@ -18,48 +18,10 @@ function cas(nom, f) {
   try { f(); } catch (e) { echecs += 1; console.error(`ÉCHEC : ${nom}\n  ${e.message}`); }
 }
 
-const people = (equipes) => ({ me: { login: 'clara' }, organizations: [
-  { id: 1, name: 'Perso', my_role: 'owner', teams: equipes.perso || [] },
-  { id: 2, name: 'Acme', my_role: 'member', teams: equipes.acme || [] },
-  { id: 3, name: 'Autre', my_role: null, teams: [{ id: 99, name: 'Data', is_default: false, members: ['clara'] }] }] });
-const general = { id: 10, name: 'Général', is_default: true, members: ['clara'] };
-
-cas('equipesDisponibles : « Général » seul → aucune', () => {
-  assert.deepEqual(P.availableTeams(people({ perso: [general] })), []);
-});
-cas('equipesDisponibles : équipe dont je suis membre, hors Général et hors organisation étrangère', () => {
-  const r = P.availableTeams(people({
-    perso: [general],
-    acme: [{ id: 11, name: 'Data', is_default: false, members: ['clara', 'x'] },
-      { id: 12, name: 'Infra', is_default: false, members: ['x'] }] }));
-  assert.deepEqual(r, [{ id: 11, nom: 'Acme › Data' }]);
-});
-cas('peutMettreADisposition suit equipesDisponibles', () => {
-  assert.equal(P.canMakeAvailable([]), false);
-  assert.equal(P.canMakeAvailable([{ id: 1, nom: 'a' }]), true);
-});
-
-cas('agentsDuPoste : une entrée par agent, sessions comptées', () => {
-  const s = [{ name: 'src', machine: 'sentinel', agent_type: 'claude', repo: 'r', state: 'listening' },
-    { name: 'src', machine: 'sentinel', agent_type: 'claude', repo: 'r', state: 'ended' },
-    { name: 'autre', machine: 'sentinel', agent_type: 'claude', repo: null, state: 'busy' }];
-  const r = P.machineAgents(s);
-  assert.equal(r.length, 2);
-  assert.deepEqual(r.map((a) => [a.handle, a.sessions]), [['autre@sentinel', 1], ['src@sentinel', 2]]);
-});
-
 cas('libelleSens', () => {
   assert.equal(P.directionLabel('listen'), 'écoute');
   assert.equal(P.directionLabel('open'), 'ouverture');
   assert.equal(P.directionLabel('both'), 'écoute et ouverture');
-});
-
-cas('phraseCarte : sens, équipe, expiration en heure de Paris', () => {
-  const d = { team: { name: 'Recette', organization: 'Essai' }, direction: 'listen',
-    expires_at: '2026-10-31T22:30:00Z' };
-  assert.equal(P.cardSentence(d), 'À disposition de Essai › Recette · écoute · jusqu’au 31/10/2026 23:30');
-  assert.equal(P.cardSentence({ ...d, expires_at: null, direction: 'both' }),
-    'À disposition de Essai › Recette · écoute et ouverture');
 });
 
 cas('parisVersIso : été (UTC+2) et hiver (UTC+1)', () => {
@@ -67,17 +29,6 @@ cas('parisVersIso : été (UTC+2) et hiver (UTC+1)', () => {
   assert.equal(P.parisToIso('2026-11-10T12:00'), '2026-11-10T11:00:00Z');
   assert.equal(P.parisToIso(''), null);
   assert.equal(P.parisToIso('pas une date'), null);
-});
-
-cas('corpsCreation : aucun champ de budget, de plage ni de seuil', () => {
-  const c = P.creationBody({ handle: 'src@sentinel', teamId: 11, direction: 'both', expiration: '2026-10-10T12:00' });
-  assert.deepEqual(Object.keys(c).sort(), ['agent', 'direction', 'expires_at', 'liaison', 'team_id']);
-  assert.equal(c.liaison, 'launch');
-  assert.equal(c.expires_at, '2026-10-10T10:00:00Z');
-  assert.equal(P.creationBody({ handle: 'a@b', teamId: 1, direction: 'listen', expiration: '' }).expires_at, null);
-});
-cas('corpsCreation : un sens inconnu retombe sur l’écoute', () => {
-  assert.equal(P.creationBody({ handle: 'a@b', teamId: 1, direction: 'x', expiration: '' }).direction, 'listen');
 });
 
 cas('corpsModification : expires_at présent (null le retire) seulement si modifié', () => {
@@ -92,9 +43,9 @@ cas('versChampLocal : aller-retour avec parisVersIso', () => {
   assert.equal(P.toLocalField(null), '');
 });
 
-cas('texteRetrait : dit l’équipe, « oui » par défaut pour arrêter la liaison', () => {
+cas('texteRetrait : dit l’équipe ; la case à cocher seule parle de la session', () => {
   const d = { team: { name: 'Recette', organization: 'Essai' }, liaison: { open: true } };
-  assert.equal(P.withdrawalText(d), 'L’agent quittera les fils de Recette. Arrêter aussi la liaison ?');
+  assert.equal(P.withdrawalText(d), 'L’agent quittera les fils de Recette.');
   assert.equal(P.stopByDefault(d), true);
   assert.equal(P.stopByDefault({ ...d, liaison: { open: false } }), false);
   assert.equal(P.stopByDefault({ ...d, liaison: null }), false);
@@ -108,37 +59,29 @@ cas('arretLiaison : ne vise la session que si l’utilisateur le veut ET que le 
   assert.equal(P.liaisonStop({ session_id: 'x' }, true), null);
 });
 
-cas('implications : externe, compte du propriétaire, pas de garantie de périmètre', () => {
-  const t = P.IMPLICATIONS.join(' ');
-  assert.match(t, /externe/);
-  assert.match(t, /compte d’outil/);
-  assert.match(t, /ne garantit pas/);
-  assert.doesNotMatch(t, /budget|plafond|plage/i);
-});
-
 cas('optionsAgentsEquipe : à l’écoute sélectionnable, le reste grisé ; ni machine ni forfait', () => {
-  const items = [{ ref: 'dispo:1', name: 'src', owner: { login: 'clara', display_name: 'Clara' }, listening: true },
+  const items = [{ ref: 'dispo:1', name: 'src', owner: { login: 'emma', display_name: 'Emma' }, listening: true },
     { ref: 'dispo:2', name: 'zzz', owner: { login: 'essai', display_name: null }, listening: false }];
   const o = P.teamAgentOptions(items);
   assert.deepEqual(o.map((x) => [x.ref, x.libelle, x.actif]),
-    [['dispo:1', 'src · Clara', true], ['dispo:2', 'zzz · essai — pas à l’écoute', false]]);
+    [['dispo:1', 'src · Emma', true], ['dispo:2', 'zzz · essai — pas à l’écoute', false]]);
 });
 
 cas('titreParticipantEquipe : ni handle nom@machine, ni machine, ni dépôt', () => {
-  const p = { handle: 'src@sentinel', name: 'src', machine: 'sentinel', repo: 'depot', agent_type: 'claude',
+  const p = { handle: 'src@host', name: 'src', machine: 'host', repo: 'depot', agent_type: 'claude',
     session_role: 'Liaison Recette', session_code: 'abc' };
   const t = P.teamParticipantTitle(p);
-  assert.doesNotMatch(t, /@|sentinel|depot/);
+  assert.doesNotMatch(t, /@|host|depot/);
   assert.match(t, /Liaison Recette/);
 });
 
 cas('optionsHumainsEquipe — les membres de l’équipe, ni moi ni qui est déjà dans le fil', () => {
   const people = { organizations: [{ members: [
-    { login: 'clara', display_name: 'Clara', is_me: true },
+    { login: 'emma', display_name: 'Emma', is_me: true },
     { login: 'membre-essai', display_name: 'Membre Essai', is_me: false },
     { login: 'invite-essai', display_name: null, is_me: false },
     { login: 'autre', display_name: 'Autre', is_me: false }],
-  teams: [{ id: 7, members: ['invite-essai', 'clara', 'membre-essai'] }, { id: 8, members: ['autre'] }] }] };
+  teams: [{ id: 7, members: ['invite-essai', 'emma', 'membre-essai'] }, { id: 8, members: ['autre'] }] }] };
   assert.deepEqual(P.teamHumanOptions(people, 7, ['Membre-Essai']),
     [{ ref: 'invite-essai@agora', actif: true, humain: true, libelle: 'invite-essai' }]);
   assert.deepEqual(P.teamHumanOptions(people, 7, []).map((o) => o.libelle),
@@ -146,22 +89,42 @@ cas('optionsHumainsEquipe — les membres de l’équipe, ni moi ni qui est déj
   assert.deepEqual(P.teamHumanOptions(null, 7, []), []);
 });
 
-// (G6): designate an open session rather than spawn a liaison.
-cas('agentsDuPoste : les sessions ouvertes de chaque agent, à désigner', () => {
-  const s = [{ name: 'src', machine: 'm', code: 'ab12', role: 'Revue', state: 'listening' },
-    { name: 'src', machine: 'm', code: 'cd34', role: null, state: 'ended' }];
-  assert.deepEqual(P.machineAgents(s)[0].ouvertes, [{ code: 'ab12', role: 'Revue' }]);
+
+// The loans of the Manage drawer: one line per agent, the raw availability kept for the edit.
+cas('lignesPrêtées : une entrée par prêt de l’équipe, triées par nom d’agent', () => {
+  const avs = [
+    { id: 4, agent: { name: 'zeta', machine: 'alpha' }, team: { id: 10, name: 'Studio' }, direction: 'both',
+      expires_at: '2026-10-31T22:30:00Z', liaison: { open: true } },
+    { id: 2, agent: { name: 'alpha-bot', machine: 'beta' }, team: { id: 10, name: 'Studio' }, direction: 'listen',
+      expires_at: null, liaison: null },
+    { id: 3, agent: { name: 'autre', machine: 'beta' }, team: { id: 11, name: 'Ops' }, direction: 'listen',
+      expires_at: null, liaison: null },
+    { id: 9, agent: { name: 'sans-équipe' }, direction: 'listen' },
+  ];
+  const lignes = P.lentAgentLines(avs, 10);
+  assert.deepEqual(lignes.map((l) => [l.id, l.name, l.machine, l.expires_at !== null, l.raw === avs[1]]),
+    [[2, 'alpha-bot', 'beta', false, true], [4, 'zeta', 'alpha', true, false]]);
+  assert.deepEqual(P.lentAgentLines(avs, 11).map((l) => l.name), ['autre']);
+  assert.deepEqual(P.lentAgentLines(avs, 12), []);
+  assert.deepEqual(P.lentAgentLines(null, 10), []);
 });
-cas('corpsCreation : une session désignée part en designate, en texte', () => {
-  const c = P.creationBody({ handle: 'a@b', teamId: 1, direction: 'listen', expiration: '', session: 'ab12' });
-  assert.equal(c.liaison, 'designate');
-  assert.equal(c.session, 'ab12');
-  assert.equal(P.creationBody({ handle: 'a@b', teamId: 1, direction: 'listen', expiration: '', session: '' }).liaison, 'launch');
+
+cas('peutOuvrirGérer : les managers, et quiconque a prêté un agent à l’équipe', () => {
+  assert.equal(P.canOpenTeamManage(true, []), true);
+  assert.equal(P.canOpenTeamManage(true, [{ id: 1 }]), true);
+  assert.equal(P.canOpenTeamManage(false, [{ id: 1 }]), true);
+  assert.equal(P.canOpenTeamManage(false, []), false);
+  assert.equal(P.canOpenTeamManage(false, null), false);
 });
-cas('choixLiaison : lancer d’abord, puis chaque session ouverte', () => {
-  const c = P.liaisonChoice([{ code: 'ab12', role: 'Revue' }, { code: 'cd34', role: null }]);
-  assert.deepEqual(c.map((x) => x.valeur), ['', 'ab12', 'cd34']);
-  assert.equal(c[1].texte, 'Désigner « Revue » (ab12)');
+
+cas('prêtsDansÉquipes : un membre garde un tiroir ouvert tant qu’un de ses prêts y vit', () => {
+  const avs = [{ id: 1, team: { id: 11 } }, { id: 2, team: { id: 12 } }];
+  const equipes = [{ id: 11 }, { id: 13 }];
+  assert.equal(P.hasLoansInTeams(avs, equipes), true);
+  assert.equal(P.hasLoansInTeams([{ id: 1, team: { id: 99 } }], equipes), false);
+  assert.equal(P.hasLoansInTeams([], equipes), false);
+  assert.equal(P.hasLoansInTeams(avs, []), false);
+  assert.equal(P.hasLoansInTeams(null, null), false);
 });
 
 console.log(echecs ? `ROUGE — ${echecs} échec(s) sur ${n}` : `VERT — ${n} cas`);

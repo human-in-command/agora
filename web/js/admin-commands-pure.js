@@ -8,6 +8,20 @@
  * Pure logic (neither DOM nor network; imports only `currentAppLanguage` of
  * i18n-pure.js): unit tests in tests/front/admin-commands.test.mjs.
  */
+// @ts-check
+
+/**
+ * Telemetry block shapes of GET /api/v3/admin/telemetry/functional.
+ * @typedef {import('../../tests/front/types/api.js').AdminCommandsTelemetry} AdminCommandsTelemetry
+ */
+
+/**
+ * What the strict allowlist keeps of one window: no `totals`, only the rows the card draws.
+ * @typedef {object} SanitizedCommandWindow
+ * @property {number} days
+ * @property {Array.<{command: string, uses: number, refused: number, errors: number, top_error: string, p50_ms: number, p95_ms: number}>} by_command
+ * @property {Array.<{agent_id: number, handle: string, uses: number, refused: number, errors: number}>} by_agent
+ */
 
 import { currentAppLanguage } from './i18n-pure.js';
 
@@ -70,6 +84,7 @@ const LABELS = {
 export const MIN_USES_FOR_RATE = 20;
 
 /** A label of the card in the active language, with `{var}` interpolation. */
+/** @param {string} key @param {Record<string, string|number>|null} [vars] @returns {string} */
 export function commandsT(key, vars) {
   const lang = currentAppLanguage() === 'en' ? 'en' : 'fr';
   let txt = LABELS[lang][key] ?? LABELS.fr[key] ?? key;
@@ -117,6 +132,7 @@ function sanitizeWindow(raw, days) {
 }
 
 /** The `commands` block, reduced to what the card shows; null when absent. */
+/** @param {object|null} payload @returns {{window_7d: SanitizedCommandWindow, window_30d: SanitizedCommandWindow}|null} */
 export function sanitizeCommandUsage(payload) {
   const src = payload && payload.commands;
   if (!src || typeof src !== 'object') return null;
@@ -131,6 +147,7 @@ const decimal = (n) => {
 };
 
 /** A duration in milliseconds, short: "250 ms", "2,5 s", "2 min"; "—" for none. */
+/** @param {number} ms @returns {string} */
 export function formatMs(ms) {
   if (!ms) return '—';
   if (ms < 1000) return `${ms} ms`;
@@ -138,6 +155,7 @@ export function formatMs(ms) {
 }
 
 /** The share of failures; a rare one never reads "0 %". */
+/** @param {number} errors @param {number} uses @returns {string} */
 export function formatFailures(errors, uses) {
   if (!uses) return '—';
   if (!errors) return '0 %';
@@ -146,6 +164,7 @@ export function formatFailures(errors, uses) {
 }
 
 /** The tone of a failure rate; none below the uses that make it meaningful. */
+/** @param {number} errors @param {number} uses @returns {string} */
 export function failureTone(errors, uses) {
   if (uses < MIN_USES_FOR_RATE) return '';
   if (errors / uses >= 0.2) return 'bad';
@@ -160,6 +179,7 @@ const shown = (x) => ({
 });
 
 /** What the card draws, for the window '7d' or '30d'. */
+/** @param {{window_7d: SanitizedCommandWindow, window_30d: SanitizedCommandWindow}|null} sanitized @param {string} [windowKey] @param {{maxCommands?: number, maxAgents?: number}} [opts] @returns {object} */
 export function buildCommandsCardModel(sanitized, windowKey = '7d', { maxCommands = 15, maxAgents = 5 } = {}) {
   const key = windowKey === '30d' ? '30d' : '7d';
   const win = sanitized && sanitized['window_' + key];

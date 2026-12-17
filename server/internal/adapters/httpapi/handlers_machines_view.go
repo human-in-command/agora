@@ -20,7 +20,7 @@ type overviewRepoAccum struct {
 }
 
 type machineInstallationsResult struct {
-	instsOut          []map[string]any
+	instsOut          []machineInstallationJSON
 	instModels        map[machineToolKey][]DeclaredModelWindow
 	instLevelByTool   map[string]int
 	instCapsByTool    map[string][]byte
@@ -38,9 +38,9 @@ func (rt *Router) buildMachineOverviewJSON(
 	detail app.MachineOverviewDetail,
 	idx *machinesOverviewIndexes,
 	machIdx **domain.ProjectIndex,
-) map[string]any {
+) machineOverviewJSON {
 	mr := detail.Machine
-	var machDecl map[string]any
+	var machDecl map[string]json.RawMessage
 	if len(mr.Capabilities) > 0 {
 		_ = json.Unmarshal(mr.Capabilities, &machDecl)
 	}
@@ -76,31 +76,33 @@ func (rt *Router) buildMachineOverviewJSON(
 	// make (POST /api/v3/ui/machines/choices only accepts the owner). The platform
 	// administrator also sees other people's machines: `owner` names their owner.
 	mine := mr.OwnerUserID == actor.UserID
-	machineOut := map[string]any{
-		"id":                    mr.ID,
-		"machine":               mr.Name,
-		"mine":                  mine,
-		"kind":                  mr.Kind,
-		"system":                sysObj,
-		"connector":             connectorObj,
-		"access_cut":            accessCut,
-		"capabilities":          capsObj,
-		"roots":                 roots,
-		"inventory":             inventoryObj,
-		"installations":         instRes.instsOut,
-		"sessions":              sOut,
-		"repositories":          reposOut,
-		"missing_repositories":  missingRepos,
-		"repositories_to_check": reposToCheck,
-		"to_confirm":            toConfirmCount,
-		"tool_accounts":         machAccountIDs,
+	out := machineOverviewJSON{
+		ID:                  mr.ID,
+		Machine:             mr.Name,
+		Mine:                mine,
+		Kind:                mr.Kind,
+		System:              sysObj,
+		Connector:           connectorObj,
+		AccessCut:           accessCut,
+		Capabilities:        capsObj,
+		Roots:               roots,
+		Inventory:           inventoryObj,
+		Installations:       instRes.instsOut,
+		Sessions:            sOut,
+		Repositories:        reposOut,
+		MissingRepositories: missingRepos,
+		RepositoriesToCheck: reposToCheck,
+		ToConfirm:           toConfirmCount,
+		ToolAccounts:        machAccountIDs,
 	}
 	if !mine {
-		machineOut["owner"] = mr.OwnerLogin
+		owner := mr.OwnerLogin
+		out.Owner = &owner
 	} else if actor.Kind == domain.ActorOperator {
-		machineOut["launches_elsewhere"] = mr.LaunchesElsewhere
+		launches := mr.LaunchesElsewhere
+		out.LaunchesElsewhere = &launches
 	}
-	return machineOut
+	return out
 }
 
 func buildMachineInstallationsAndRepos(
@@ -109,7 +111,7 @@ func buildMachineInstallationsAndRepos(
 	idx *machinesOverviewIndexes,
 ) machineInstallationsResult {
 	res := machineInstallationsResult{
-		instsOut:          make([]map[string]any, 0),
+		instsOut:          make([]machineInstallationJSON, 0),
 		instModels:        make(map[machineToolKey][]DeclaredModelWindow),
 		instLevelByTool:   make(map[string]int),
 		instCapsByTool:    make(map[string][]byte),
@@ -123,7 +125,7 @@ func buildMachineInstallationsAndRepos(
 		if inst.ToolAccountID != nil {
 			res.instAccountByTool[strings.ToLower(inst.Tool)] = *inst.ToolAccountID
 		}
-		var declMap map[string]any
+		var declMap map[string]json.RawMessage
 		if len(inst.Capabilities) > 0 {
 			_ = json.Unmarshal(inst.Capabilities, &declMap)
 			if dm := parseInstallationModelsFromCaps(inst.Capabilities); len(dm) > 0 {
@@ -132,7 +134,7 @@ func buildMachineInstallationsAndRepos(
 		}
 		instState := idx.chosenState(machineID, "tool", inst.Tool)
 		if declMap != nil {
-			if rawSt := stringFromAnyMap(declMap, "etat", "state"); rawSt == "absent" {
+			if rawSt := stringFromRawMap(declMap, "etat", "state"); rawSt == "absent" {
 				instState = "absent"
 				res.absentTools[inst.Tool] = true
 			}
@@ -140,23 +142,23 @@ func buildMachineInstallationsAndRepos(
 		lvl, instCapsOut := collectInstallationDecl(inst.Tool, instState, declMap, res.reposByKey)
 		res.instLevelByTool[inst.Tool] = lvl
 		modelDescs := normalizeInstallationDeclarationModels(declMap, inst.Tool)
-		res.instsOut = append(res.instsOut, map[string]any{
-			"id":                 inst.ID,
-			"tool":               inst.Tool,
-			"version":            inst.Version,
-			"state":              instState,
-			"tool_account_id":    inst.ToolAccountID,
-			"capabilities":       instCapsOut,
-			"declaration":        declMap,
-			"agora_model":        nil,
-			"model_descriptions": modelDescs,
-			"measured_at":        nullableTime(inst.MeasuredAt),
-			"tested_min_version": inst.TestedMinVersion,
-			"tested_max_version": inst.TestedMaxVersion,
-			"compat_status":      inst.CompatStatus,
-			"family":             toolFamilyName(inst.Tool),
-			"level":              lvl,
-			"deprecated":         false,
+		res.instsOut = append(res.instsOut, machineInstallationJSON{
+			ID:                inst.ID,
+			Tool:              inst.Tool,
+			Version:           inst.Version,
+			State:             instState,
+			ToolAccountID:     inst.ToolAccountID,
+			Capabilities:      instCapsOut,
+			Declaration:       declMap,
+			AgoraModel:        nil,
+			ModelDescriptions: modelDescs,
+			MeasuredAt:        nullableTime(inst.MeasuredAt),
+			TestedMinVersion:  inst.TestedMinVersion,
+			TestedMaxVersion:  inst.TestedMaxVersion,
+			CompatStatus:      inst.CompatStatus,
+			Family:            toolFamilyName(inst.Tool),
+			Level:             lvl,
+			Deprecated:        false,
 		})
 	}
 	// Include repositories present in inventory_choices even if not currently declared.
@@ -177,25 +179,21 @@ func buildMachineInstallationsAndRepos(
 
 func collectInstallationDecl(
 	tool, instState string,
-	declMap map[string]any,
+	declMap map[string]json.RawMessage,
 	reposByKey map[string]*overviewRepoAccum,
-) (int, map[string]any) {
+) (int, map[string]capabilityEntryJSON) {
 	// Compute level (spawn=4, terminate=2) and collect declared repositories.
 	lvl := 0
-	instCapsOut := make(map[string]any)
+	instCapsOut := make(map[string]capabilityEntryJSON)
 	if declMap == nil {
 		return lvl, instCapsOut
 	}
-	pres, _ := declMap["presentes"].(map[string]any)
-	if pres == nil {
-		pres, _ = declMap["present"].(map[string]any)
-	}
-	abs, _ := declMap["absentes"].(map[string]any)
-	if abs == nil {
-		abs, _ = declMap["missing"].(map[string]any)
-	}
-	for cid := range pres {
-		instCapsOut[cid] = map[string]any{"state": "yes", "reason": nil, "level": "installation"}
+	pres := rawSubMap(declMap, "presentes", "present")
+	abs := rawSubMap(declMap, "absentes", "missing")
+	missingKinds := rawSubMap(declMap, "missing_kinds")
+	missingCodes := rawSubMap(declMap, "missing_codes")
+	for cid, rawVal := range pres {
+		instCapsOut[cid] = buildPresentCapabilityEntryFromRaw(cid, rawVal)
 		switch cid {
 		case "agora/host.session.spawn":
 			lvl += 4
@@ -203,9 +201,12 @@ func collectInstallationDecl(
 			lvl += 2
 		}
 	}
-	for cid, why := range abs {
+	for cid, whyRaw := range abs {
 		if _, exists := instCapsOut[cid]; !exists {
-			instCapsOut[cid] = map[string]any{"state": "no", "reason": why, "level": "installation"}
+			var reason string
+			_ = json.Unmarshal(whyRaw, &reason)
+			kind := resolveMissingCapabilityKindFromRaw(cid, reason, missingKinds, missingCodes)
+			instCapsOut[cid] = missingCapabilityEntry(string(kind), whyRaw, capabilityLevel(cid))
 		}
 	}
 	if instState != "excluded" && instState != "absent" {
@@ -214,21 +215,21 @@ func collectInstallationDecl(
 	return lvl, instCapsOut
 }
 
-func collectInstallationRepos(tool string, declMap map[string]any, reposByKey map[string]*overviewRepoAccum) {
+func collectInstallationRepos(tool string, declMap map[string]json.RawMessage, reposByKey map[string]*overviewRepoAccum) {
 	rawDeps := firstInstallationRepoList(declMap)
 	for _, item := range rawDeps {
-		dm, ok := item.(map[string]any)
-		if !ok {
+		var dm map[string]json.RawMessage
+		if json.Unmarshal(item, &dm) != nil || dm == nil {
 			continue
 		}
-		rawPath := stringFromAnyMap(dm, "chemin", "path")
+		rawPath := stringFromRawMap(dm, "chemin", "path")
 		key := domain.RepoPathKey(rawPath)
 		if key == "" {
 			continue
 		}
 		acc := reposByKey[key]
 		if acc == nil {
-			rName := stringFromAnyMap(dm, "nom", "name")
+			rName := stringFromRawMap(dm, "nom", "name")
 			if rName == "" {
 				rName = repoBaseName(key)
 			}
@@ -244,10 +245,10 @@ func collectInstallationRepos(tool string, declMap map[string]any, reposByKey ma
 	}
 }
 
-func firstInstallationRepoList(declMap map[string]any) []any {
+func firstInstallationRepoList(declMap map[string]json.RawMessage) []json.RawMessage {
 	for _, key := range []string{"depots_detail", "repositories_detail", "repositories", "depots"} {
-		if raw, ok := declMap[key].([]any); ok && raw != nil {
-			return raw
+		if list, ok := rawMessageList(declMap, key); ok {
+			return list
 		}
 	}
 	return nil
@@ -260,7 +261,7 @@ func (rt *Router) buildMachineRepositories(
 	reposByKey map[string]*overviewRepoAccum,
 	idx *machinesOverviewIndexes,
 	machIdx **domain.ProjectIndex,
-) ([]map[string]any, int, int) {
+) ([]machineRepositoryJSON, int, int) {
 	repoKeys := make([]string, 0, len(reposByKey))
 	for k := range reposByKey {
 		repoKeys = append(repoKeys, k)
@@ -272,7 +273,7 @@ func (rt *Router) buildMachineRepositories(
 		trustedRootsMap = mc["trusted_root"]
 	}
 
-	reposOut := make([]map[string]any, 0, len(repoKeys))
+	reposOut := make([]machineRepositoryJSON, 0, len(repoKeys))
 	reposToCheck := 0
 	missingRepos := 0
 	for _, key := range repoKeys {
@@ -295,17 +296,17 @@ func (rt *Router) buildMachineRepositories(
 		if missing {
 			missingRepos++
 		}
-		reposOut = append(reposOut, map[string]any{
-			"key":        key,
-			"path":       acc.path,
-			"name":       acc.name,
-			"tools":      tList,
-			"state":      st,
-			"checked":    checked,
-			"under_root": underRoot,
-			"declared":   declared,
-			"ignored":    ignored,
-			"missing":    missing,
+		reposOut = append(reposOut, machineRepositoryJSON{
+			Key:       key,
+			Path:      acc.path,
+			Name:      acc.name,
+			Tools:     tList,
+			State:     st,
+			Checked:   checked,
+			UnderRoot: underRoot,
+			Declared:  declared,
+			Ignored:   ignored,
+			Missing:   missing,
 		})
 	}
 	return reposOut, reposToCheck, missingRepos
@@ -336,10 +337,11 @@ func (rt *Router) isMachineRepoVisibleInContext(
 	return domain.SpaceSetVisible(set, contextMode)
 }
 
-func findTrustedRootForRepo(key string, trustedRootsMap map[string]string) any {
+func findTrustedRootForRepo(key string, trustedRootsMap map[string]string) *string {
 	for rk, rv := range trustedRootsMap {
 		if rv == "confirmed" && domain.UnderRootPath(key, rk) {
-			return rk
+			root := rk
+			return &root
 		}
 	}
 	return nil
@@ -357,55 +359,48 @@ func sortedMapKeys(m map[string]bool) []string {
 func buildMachineConnectorAndInventory(
 	machineID int64,
 	machineName string,
-	machDecl map[string]any,
+	machDecl map[string]json.RawMessage,
 	accessCut bool,
 	maxMeasuredAt *time.Time,
 	now time.Time,
 	instRes machineInstallationsResult,
 	idx *machinesOverviewIndexes,
-) (any, any, int) {
-	var connectorObj any
-	var inventoryObj any
+) (*machineConnectorJSON, *machineInventoryJSON, int) {
 	toConfirmCount := idx.detectedAccountsByMachine[machineName]
 	if machDecl == nil {
-		return connectorObj, inventoryObj, toConfirmCount
+		return nil, nil, toConfirmCount
 	}
 
-	co, _ := machDecl["connecteur"].(map[string]any)
-	if co == nil {
-		co, _ = machDecl["connector"].(map[string]any)
-	}
+	co := rawSubMap(machDecl, "connecteur", "connector")
 	alive := !accessCut && connectorAlive(maxMeasuredAt, now)
-	contractVal := machDecl["contract"]
-	if contractVal == nil {
-		contractVal = machDecl["contrat"]
+	contractRaw, hasContract := machDecl["contract"]
+	if !hasContract || string(contractRaw) == "null" {
+		contractRaw = machDecl["contrat"]
 	}
-	declaredAtVal := machDecl["declared_at"]
-	if declaredAtVal == nil {
-		declaredAtVal = machDecl["declare_le"]
+	declaredAtRaw, hasDeclared := machDecl["declared_at"]
+	if !hasDeclared || string(declaredAtRaw) == "null" {
+		declaredAtRaw = machDecl["declare_le"]
 	}
-	connectorObj = map[string]any{
-		"version":     stringFromAnyMap(co, "version"),
-		"fingerprint": stringFromAnyMap(co, "fingerprint", "empreinte"),
-		"contract":    contractVal,
-		"declared_at": declaredAtVal,
-		"seen_at":     nullableTime(maxMeasuredAt),
-		"alive":       alive,
+	connectorObj := &machineConnectorJSON{
+		Version:     stringFromRawMap(co, "version"),
+		Fingerprint: stringFromRawMap(co, "fingerprint", "empreinte"),
+		Contract:    contractRaw,
+		DeclaredAt:  declaredAtRaw,
+		SeenAt:      nullableTime(maxMeasuredAt),
+		Alive:       alive,
 	}
 
-	invRaw, hasInv := machDecl["inventory"].(map[string]any)
-	if !hasInv {
-		invRaw, hasInv = machDecl["inventaire"].(map[string]any)
-	}
-	if hasInv {
+	var inventoryObj *machineInventoryJSON
+	invRaw := rawSubMap(machDecl, "inventory", "inventaire")
+	if invRaw != nil {
 		invTools, toolConfirm := buildInventoryToolsJSON(machineID, invRaw, instRes, idx)
 		invRoots, rootConfirm := buildInventoryRootsJSON(machineID, invRaw, idx)
 		invAccounts := buildInventoryAccountsJSON(invRaw)
 		toConfirmCount += toolConfirm + rootConfirm
-		inventoryObj = map[string]any{
-			"tools":         invTools,
-			"roots":         invRoots,
-			"tool_accounts": invAccounts,
+		inventoryObj = &machineInventoryJSON{
+			Tools:        invTools,
+			Roots:        invRoots,
+			ToolAccounts: invAccounts,
 		}
 	}
 	return connectorObj, inventoryObj, toConfirmCount

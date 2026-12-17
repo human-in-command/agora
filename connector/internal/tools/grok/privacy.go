@@ -95,15 +95,15 @@ func (a *Agent) grokHome() string {
 	if gh := strings.TrimSpace(os.Getenv("GROK_HOME")); gh != "" {
 		return machine.Expand(gh)
 	}
-	if a.home == "" {
+	if a.Home == "" {
 		return ""
 	}
-	return filepath.Join(a.home, ".grok")
+	return filepath.Join(a.Home, ".grok")
 }
 
 // configPath resolves the path to Grok Build's `config.toml` without writing it.
 func (a *Agent) configPath() string {
-	if v := a.conf.Get("config"); pyjson.Truthy(v) {
+	if v := a.Conf.Get("config"); pyjson.Truthy(v) {
 		return machine.Expand(pyjson.Str(v))
 	}
 	if home := a.grokHome(); home != "" {

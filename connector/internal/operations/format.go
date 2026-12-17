@@ -109,6 +109,16 @@ func Who(ident any) string {
 	return h
 }
 
+// threadRef names a thread the way a human reads it — `"Release checklist"
+// (#77)` — the code only where a command takes it. The bare code when the
+// response carries no subject: a name is never invented.
+func threadRef(id string, subject any) string {
+	if subj := OneLine(subject, 100); subj != "" {
+		return "\"" + subj + "\" (#" + id + ")"
+	}
+	return id
+}
+
 // AgoraRefusal follows `refus_agora`: an Odea refusal in one line.
 func AgoraRefusal(e *api.Refusal) string {
 	c := e.PyBody
@@ -176,7 +186,7 @@ func fileLines(m *pyjson.Object) []string {
 			continue
 		}
 		n := pyjson.Str(f.Get("id"))
-		out = append(out, "File #"+n+": "+OneLine(f.Get("name"), 120)+" — to read it: odea file "+pyjson.Str(m.Get("thread_id"))+" "+n)
+		out = append(out, "File \""+OneLine(f.Get("name"), 120)+"\" (#"+n+") — to read it: odea file "+pyjson.Str(m.Get("thread_id"))+" "+n)
 	}
 	return out
 }

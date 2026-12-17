@@ -1,16 +1,19 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"sort"
 	"strings"
 	"time"
 
 	"agora/server/internal/domain"
-	"agora/server/internal/ports"
 )
 
-func extractAccountMachinesJSON(caps map[string]any) []map[string]any {
-	out := make([]map[string]any, 0)
+// The `caps map[string]any` inputs below decode arbitrary connector JSONB
+// (per-machine keys and values the server never defines); they are the strict
+// minimum of untyped maps kept for that decoding. Their outputs are typed.
+func extractAccountMachinesJSON(caps map[string]any) []uiQuotaMachineItem {
+	out := make([]uiQuotaMachineItem, 0)
 	hosts := firstAnyMap(caps, "postes", "machines")
 	if len(hosts) == 0 {
 		return out
@@ -28,23 +31,23 @@ func extractAccountMachinesJSON(caps map[string]any) []map[string]any {
 	return out
 }
 
-func accountMachineToJSON(name string, p, caps map[string]any) map[string]any {
+func accountMachineToJSON(name string, p, caps map[string]any) uiQuotaMachineItem {
 	tools := firstNonNil(p, "tools", "outils")
 	if tools == nil {
 		tools = []any{}
 	}
-	var errCodeVal any
+	var errCodeVal *string
 	if ec := domain.ExtractMachineErrorCode(p, caps); ec != "" {
-		errCodeVal = string(ec)
+		v := string(ec)
+		errCodeVal = &v
 	}
-	return map[string]any{
-		"machine":    name,
-		"tools":      tools,
-		"seen_at":    firstNonNil(p, "seen_at", "vu_le"),
-		"error":      firstNonNil(p, "error", "erreur"),
-		"error_code": errCodeVal,
-		"state":      normalizeAccountMachineState(firstMapString(p, "state", "etat")),
-		"attached":   false,
+	return uiQuotaMachineItem{
+		Machine:   name,
+		Tools:     tools,
+		SeenAt:    firstNonNil(p, "seen_at", "vu_le"),
+		Error:     firstNonNil(p, "error", "erreur"),
+		ErrorCode: errCodeVal,
+		State:     normalizeAccountMachineState(firstMapString(p, "state", "etat")),
 	}
 }
 
@@ -86,69 +89,38 @@ func normalizeAccountMachineState(raw string) string {
 	}
 }
 
-func buildQuotaReadableJSON(caps map[string]any, latestMeasured *time.Time, now time.Time) map[string]any {
-	qr := domain.EvaluateQuotaReadable(caps, latestMeasured, now)
-	var code any
-	if qr.Code != "" {
-		code = string(qr.Code)
+// rawMapToAnyMap decodes a raw declaration object into the decoded form the
+// domain quota readers consume. A nil or non-object input yields a nil map,
+// exactly as decoding it directly would.
+func rawMapToAnyMap(m map[string]json.RawMessage) (out map[string]any) {
+	b, err := json.Marshal(m)
+	if err != nil {
+		return nil
 	}
-	var reason any
-	if qr.Reason != "" {
-		reason = qr.Reason
-	}
-	return map[string]any{
-		"state":  qr.State,
-		"code":   code,
-		"reason": reason,
-	}
+	_ = json.Unmarshal(b, &out)
+	return out
 }
 
-// enrichQuotaAccountEntry attaches active failure->retry_at backoff fields and
-// trailing 24h / 7d real consumption summaries onto a GET /api/v3/ui/quotas entry.
-func enrichQuotaAccountEntry(
-	entry map[string]any,
-	accountID int64,
-	provider string,
-	capsRaw []byte,
-	usageSummary ports.OwnerAccountUsageSummary,
-	now time.Time,
-) {
-	if active := domain.ActiveAccountBackoff(capsRaw, now); active != nil {
-		entry["retry_at"] = active.Until.UTC().Format(time.RFC3339Nano)
-		entry["retry_attempt"] = active.N
-		entry["retry_reason"] = nullableString(active.Reason)
-	} else {
-		entry["retry_at"] = nil
-		entry["retry_attempt"] = 0
-		entry["retry_reason"] = nil
+// anyToRawMap round-trips a decoded value into a raw-message object map for
+// the raw quota readers. A marshal error or a non-object value yields nil.
+func anyToRawMap(v any) map[string]json.RawMessage {
+	var out map[string]json.RawMessage
+	if b, err := json.Marshal(v); err == nil {
+		_ = json.Unmarshal(b, &out)
 	}
+	return out
+}
 
-	var sum ports.AccountUsageSummary
-	if s, ok := usageSummary.ByAccount[accountID]; ok {
-		sum = s
-	} else if s, ok := usageSummary.ByProvider[strings.ToLower(strings.TrimSpace(provider))]; ok {
-		sum = s
+func buildQuotaReadableJSON(caps map[string]json.RawMessage, latestMeasured *time.Time, now time.Time) uiQuotaReadable {
+	qr := domain.EvaluateQuotaReadable(rawMapToAnyMap(caps), latestMeasured, now)
+	out := uiQuotaReadable{State: qr.State}
+	if qr.Code != "" {
+		v := string(qr.Code)
+		out.Code = &v
 	}
-
-	entry["usage_24h"] = map[string]any{
-		"tokens":      sum.Last24h.Tokens,
-		"input":       sum.Last24h.Input,
-		"output":      sum.Last24h.Output,
-		"cache_read":  sum.Last24h.CacheRead,
-		"cache_write": sum.Last24h.CacheWrite,
-		"requests":    sum.Last24h.Requests,
-		"sessions":    sum.Last24h.Sessions,
+	if qr.Reason != "" {
+		v := qr.Reason
+		out.Reason = &v
 	}
-	daily := make([]int64, 7)
-	copy(daily, sum.Daily7d[:])
-	entry["usage_7d"] = map[string]any{
-		"tokens":      sum.Last7d.Tokens,
-		"input":       sum.Last7d.Input,
-		"output":      sum.Last7d.Output,
-		"cache_read":  sum.Last7d.CacheRead,
-		"cache_write": sum.Last7d.CacheWrite,
-		"requests":    sum.Last7d.Requests,
-		"sessions":    sum.Last7d.Sessions,
-		"daily":       daily,
-	}
+	return out
 }

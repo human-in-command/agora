@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -58,20 +59,20 @@ func TestCLIContractWakeupPresentationAndFields(t *testing.T) {
 	}
 
 	got := wakeupToJSON(wk, now, nil)
-	if got["next_label"] == nil || got["next_label"] == "" {
-		t.Fatalf("expected non-empty next_label, got %v", got["next_label"])
+	if got.NextLabel == nil || got.NextLabel == "" {
+		t.Fatalf("expected non-empty next_label, got %v", got.NextLabel)
 	}
-	if cadence, ok := got["cadence"].(string); !ok || cadence == "" {
-		t.Fatalf("expected non-empty cadence, got %v", got["cadence"])
+	if got.Cadence == "" {
+		t.Fatalf("expected non-empty cadence, got %v", got.Cadence)
 	}
-	if got["times"] != 1 || got["fire_count"] != 1 {
-		t.Fatalf("expected times=1 and fire_count=1, got times=%v fire_count=%v", got["times"], got["fire_count"])
+	if got.Times != 1 || got.FireCount != 1 {
+		t.Fatalf("expected times=1 and fire_count=1, got times=%v fire_count=%v", got.Times, got.FireCount)
 	}
-	if got["max_times"] != 6 || got["max_fires"] != 6 {
-		t.Fatalf("expected max_times=6 and max_fires=6, got max_times=%v max_fires=%v", got["max_times"], got["max_fires"])
+	if got.MaxTimes != 6 || got.MaxFires != 6 {
+		t.Fatalf("expected max_times=6 and max_fires=6, got max_times=%v max_fires=%v", got.MaxTimes, got.MaxFires)
 	}
-	if got["set_by"] != "worker@host-a" {
-		t.Fatalf("set_by=%v, want worker@host-a", got["set_by"])
+	if got.SetBy != "worker@host-a" {
+		t.Fatalf("set_by=%v, want worker@host-a", got.SetBy)
 	}
 
 	oneShot := domain.Wakeup{
@@ -87,10 +88,10 @@ func TestCLIContractWakeupPresentationAndFields(t *testing.T) {
 		State:       "active",
 	}
 	oneGot := wakeupToJSON(oneShot, now, nil)
-	if oneGot["max_times"] != 1 {
-		t.Fatalf("one-shot max_times=%v, want 1", oneGot["max_times"])
+	if oneGot.MaxTimes != 1 {
+		t.Fatalf("one-shot max_times=%v, want 1", oneGot.MaxTimes)
 	}
-	if cadence, _ := oneGot["cadence"].(string); cadence == "" {
+	if oneGot.Cadence == "" {
 		t.Fatalf("one-shot cadence should not be empty")
 	}
 }
@@ -103,14 +104,14 @@ func TestCLIContractReactionChangeBool(t *testing.T) {
 		Set:       true,
 		Changed:   true,
 	})
-	if ch, ok := added["change"].(bool); !ok || !ch {
-		t.Fatalf("expected bool change=true, got %T (%v)", added["change"], added["change"])
+	if !added.Change {
+		t.Fatalf("expected bool change=true, got %T (%v)", added.Change, added.Change)
 	}
-	if added["label"] != "Approved" {
-		t.Fatalf("label=%v, want Approved", added["label"])
+	if added.Label != "Approved" {
+		t.Fatalf("label=%v, want Approved", added.Label)
 	}
-	if added["action"] != "added" {
-		t.Fatalf("action=%v, want added", added["action"])
+	if added.Action != "added" {
+		t.Fatalf("action=%v, want added", added.Action)
 	}
 
 	unchanged := reactionResultToJSON(app.ReactionResult{
@@ -120,11 +121,11 @@ func TestCLIContractReactionChangeBool(t *testing.T) {
 		Set:       true,
 		Changed:   false,
 	})
-	if ch, ok := unchanged["change"].(bool); !ok || ch {
-		t.Fatalf("expected bool change=false, got %T (%v)", unchanged["change"], unchanged["change"])
+	if unchanged.Change {
+		t.Fatalf("expected bool change=false, got %T (%v)", unchanged.Change, unchanged.Change)
 	}
-	if unchanged["action"] != "unchanged" {
-		t.Fatalf("action=%v, want unchanged", unchanged["action"])
+	if unchanged.Action != "unchanged" {
+		t.Fatalf("action=%v, want unchanged", unchanged.Action)
 	}
 }
 
@@ -141,14 +142,14 @@ func TestCLIContractRequestStatusTextAndDeliveryBlocked(t *testing.T) {
 	}
 	reason := "guard refused delivery"
 	since := time.Date(2026, 12, 7, 13, 0, 0, 0, time.UTC)
-	blocked, ok := deliveryBlockedToJSON(&reason, &since).(map[string]any)
-	if !ok {
-		t.Fatalf("expected map for delivery_blocked, got %T", deliveryBlockedToJSON(&reason, &since))
+	blocked := deliveryBlockedToJSON(&reason, &since)
+	if blocked == nil {
+		t.Fatalf("expected delivery_blocked, got nil")
 	}
-	if blocked["reason"] != reason {
-		t.Fatalf("reason=%v, want %q", blocked["reason"], reason)
+	if blocked.Reason != reason {
+		t.Fatalf("reason=%v, want %q", blocked.Reason, reason)
 	}
-	if blocked["since"] == nil {
+	if blocked.Since == nil {
 		t.Fatalf("expected non-nil since timestamp")
 	}
 }
@@ -165,27 +166,35 @@ func TestCLIContractCapabilitiesMetricsAgeAndMachinesModels(t *testing.T) {
 		ContextUsed: &used,
 		ContextMax:  &maxCtx,
 		MeasuredAt:  &measured,
-	}).(map[string]any)
+	}).(sessionMetricsMeasured)
 	if !ok {
-		t.Fatalf("expected metrics map, got nil")
+		t.Fatalf("expected measured metrics view, got nil")
 	}
-	if view["age_s"] != 12 {
-		t.Fatalf("age_s=%v, want 12", view["age_s"])
+	if view.AgeS == nil || *view.AgeS != 12 {
+		t.Fatalf("age_s=%v, want 12", view.AgeS)
 	}
 
-	decl := map[string]any{
+	declAny := map[string]any{
 		"modeles": []any{
 			map[string]any{"id": "claude-sonnet-4-6", "defaut": true, "fenetre": 200000},
 			map[string]any{"id": "claude-opus-4-6", "defaut": false, "fenetre": 1000000},
 		},
 	}
-	descs := normalizeInstallationDeclarationModels(decl, "claude-code")
-	models, ok := decl["models"].([]any)
-	if !ok || len(models) != 2 {
-		t.Fatalf("expected 2 normalized models, got %v", decl["models"])
+	declBytes, err := json.Marshal(declAny)
+	if err != nil {
+		t.Fatal(err)
 	}
-	firstModel := models[0].(map[string]any)
-	if firstModel["default"] != true || firstModel["window"] != 200000 {
+	var decl map[string]json.RawMessage
+	if err := json.Unmarshal(declBytes, &decl); err != nil {
+		t.Fatal(err)
+	}
+	descs := normalizeInstallationDeclarationModels(decl, "claude-code")
+	var models []map[string]any
+	if err := json.Unmarshal(decl["models"], &models); err != nil || len(models) != 2 {
+		t.Fatalf("expected 2 normalized models, got %v", string(decl["models"]))
+	}
+	firstModel := models[0]
+	if firstModel["default"] != true || firstModel["window"] != float64(200000) {
 		t.Fatalf("unexpected normalized first model: %v", firstModel)
 	}
 	if _, exists := descs["claude-sonnet-4-6"]; !exists {
@@ -197,8 +206,7 @@ func TestCLIContractCapabilitiesMetricsAgeAndMachinesModels(t *testing.T) {
 		ChosenTool: "codex",
 		ThreadID:   42,
 	})
-	actObj := launchOut["action"].(map[string]any)
-	if launchOut["tool"] != "codex" || actObj["tool"] != "codex" {
+	if launchOut.Tool != "codex" || launchOut.Action.Tool == nil || *launchOut.Action.Tool != "codex" {
 		t.Fatalf("expected tool=codex on top-level and action, got %v", launchOut)
 	}
 }

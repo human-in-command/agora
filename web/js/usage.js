@@ -1,12 +1,11 @@
 /*
  * Odea v2 — usage.js: the Consumption (`/usage`) investigation screen.
  * Top compact provider ribbon, extended periods + custom date range, explicit metric
- * selector, cleanly separated Quick Views vs combinable multi-facet filters (strictly
- * applied to every panel below), 5 always-visible KPIs, metric-reactive streamchart,
- * side-by-side tier comparison, and full-width investigation table.
- *
- * Pure math lives in `usage-pure.js` and `usage-investigation-pure.js`; visual panels
- * live in `usage-panels.js`. Native ES module, no build tool; lazy-loaded by `app.js`.
+ * selector, anomaly toggle and combinable multi-facet filters (applied to every
+ * panel below), 5 always-visible KPIs, metric-reactive streamchart, side-by-side tier
+ * comparison, and full-width investigation table. Pure math lives in `usage-pure.js`
+ * and `usage-investigation-pure.js`; visual panels live in `usage-panels.js`.
+ * Native ES module, no build tool; lazy-loaded by `app.js`.
  */
 
 import { tn, tp } from './i18n-pure.js';
@@ -15,30 +14,35 @@ import { $, ago, api, afterAction, appendAll, modelBadge, clear, errorBox, h, mo
 import { formatAgentAddress } from './agent-address-pure.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
-import { apiPriceSplit, assignSlots, baseModel, cacheRewriteBadge, cacheRewriteSignal,
-  countCacheRewrites, drilldownDims, effectiveReasoning, expandByReasoning, filterUsageRows,
-  fmtUsage, fmtUsd, groupRows, launchLevelLabel, modelReasoningKey, modelReasoningLabel,
-  providerSlots, reasoningAboveValues, reasoningFilterLabel, rowsInBar, sessionLaunchLevel,
-  sessionModelReasoningKeys, sessionReasoningLevels, sessionReasoningSummary } from './usage-pure.js';
-import { HIGH_CONTEXT_THRESHOLD, TIER_SLOTS, USAGE_METRICS, USAGE_PRESETS, buildUsageApiQuery,
-  buildUsageProviderRibbon, computeInvestigationKpis, computeTierComparison, formatMetricValue,
-  isAnomalySession, rowMetricValue, sessionAnomalies, sessionStatusTags, tierInsight,
-  tokenSplitBars, usageMetricBars } from './usage-investigation-pure.js';
+import { apiPriceSplit, assignSlots, baseModel, cacheRewriteBadge, cacheRewriteSignal, countCacheRewrites,
+  drilldownDims, effectiveReasoning, expandByReasoning, filterUsageRows, fmtUsage, fmtUsd,
+  launchLevelLabel, modelReasoningKey, modelReasoningLabel, providerSlots, reasoningAboveValues,
+  reasoningFilterLabel, rowsInBar, sessionLaunchLevel, sessionModelReasoningKeys,
+  sessionReasoningLevels, sessionReasoningSummary } from './usage-pure.js';
+import { keysByMetric, measuredMetric } from './usage-metric-pure.js';
+import { TIER_SLOTS, USAGE_METRICS, USAGE_PRESETS, buildUsageApiQuery, isHighContextSession,
+  buildUsageProviderRibbon, computeInvestigationKpis, computeTierComparison, formatMetricValue, isAnomalySession,
+  rowMetricValue, sessionAnomalies, sessionStatusTags, tierInsight, tokenSplitBars, usageMetricBars } from './usage-investigation-pure.js';
 import { applyFilters, hasFilters, pruneFilters, toggleValue } from './filter-bar-pure.js';
+import { USAGE_BILLING_SLOTS, billingTierLabel, computeBillingTierBreakdown, sessionBillingTier, sessionUsageAccountKey,
+  usageAccountLabel } from './usage-billing-pure.js';
 import { choiceChips, createFilterBar } from './filter-bar.js';
 import { providerName } from './outils.js';
 import { DATE_PRICES } from './api-prices.js';
 import { t as tr } from './i18n.js';
-import { renderBreadcrumb, renderPeriodAndMetricBar, renderQuickViews,
-  renderRhythmPanel } from './usage-controls.js';
-import { renderInvestigationKpis, renderProviderRibbon, renderTierComparison,
-  renderUsageRings, usageIconSvg } from './usage-panels.js';
+import { renderAnomalyToggle, renderBreadcrumb, renderPeriodAndMetricBar, renderRhythmPanel } from './usage-controls.js';
+import { renderBillingTierBreakdown, renderInvestigationKpis, renderProviderRibbon, renderTierComparison, renderUsageRings,
+  usageIconSvg } from './usage-panels.js';
+import { sessionStatusTagsWithCache, summarizeCacheEfficiency } from './usage-cache-pure.js';
+import { renderCacheEfficiencyPanel, renderColdReloadBadge } from './usage-cache-panel.js';
 
 const WINDOW_STORE = 'odea.conso.fenetre';
 const METRIC_STORE = 'odea.conso.metrique';
 const SPLIT_STORE = 'odea.conso.decoupe';
 const QUOTAS_EVERY_MS = 60e3;
 const LIMIT = 80;
+// Requests at/above which a session's call count is flagged red in the table (an unusually long session).
+const HIGH_REQUEST_THRESHOLD = 250;
 
 function readStore(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
 function writeStore(key, v) { try { localStorage.setItem(key, v); } catch (e) { /* ignore */ } }
@@ -53,8 +57,7 @@ let customTo = null;
 let rangeOpen = false;
 let rangeErr = '';
 const storedMetric = readStore(METRIC_STORE);
-let metric = USAGE_METRICS.includes(storedMetric) ? storedMetric : 'quota';
-let quickView = 'tier';
+let wantedMetric = USAGE_METRICS.includes(storedMetric) ? storedMetric : 'quota', metric = wantedMetric; // chosen, shown
 let filters = {};
 let split = readStore(SPLIT_STORE) || 'level';
 let picked = null;
@@ -66,10 +69,7 @@ let reqSeq = 0;
 
 function view() { return $('#view-consommation'); }
 
-function chosenProvider() {
-  const ps = filters.provider;
-  return Array.isArray(ps) && ps.length === 1 ? ps[0] : null;
-}
+function chosenProvider() { const ps = filters.provider; return Array.isArray(ps) && ps.length === 1 ? ps[0] : null; }
 
 // -- data loading -------------------------------------------------------------------------
 
@@ -96,9 +96,8 @@ export async function loadUsage(full, opts) {
   render();
 }
 
-function pointing() {
-  return !!(frame && matchMedia('(hover: hover)').matches && frame.body.querySelector('.ch-plot:hover'));
-}
+function pointing() { return !!(frame && matchMedia('(hover: hover)').matches && frame.body.querySelector('.ch-plot:hover')); }
+
 
 async function readQuotas(opts) {
   if (quotas && Date.now() - quotas.at < QUOTAS_EVERY_MS) return;
@@ -120,7 +119,12 @@ globalThis.addEventListener('odea:lang', () => { if (usage && frame) { frame = n
 
 // -- filter & split dimensions ------------------------------------------------------------
 
-const sessionTitle = (s) => s.role || s.agent || tp('ss.session_n', { id: s.id });
+const sessionTitle = (s) => {
+  if (s.role) return s.role;
+  const repoTool = [s.repository, s.agent_type || s.tool].filter(Boolean).join(' · ');
+  if (repoTool) return repoTool;
+  return s.agent || tp('ss.session_n', { id: s.id });
+};
 const rowOf = (id) => (usage && usage.sessions || []).find((s) => s.id === id);
 const threadTitle = (id) => {
   const s = (usage && usage.sessions || []).find((r) => r.thread_id === id && r.thread_subject);
@@ -128,17 +132,16 @@ const threadTitle = (id) => {
 };
 
 const STATUS_LABELS = {
-  open: 'usage.status_open',
-  ended: 'usage.status_ended',
-  anomaly: 'usage.status_anomaly',
-  zero_msg: 'usage.status_zero_msg',
-  high_ctx: 'usage.status_high_ctx',
-  cache_rewrite: 'usage.status_cache_rewrite',
+  open: 'usage.status_open', ended: 'usage.status_ended', anomaly: 'usage.status_anomaly',
+  zero_msg: 'usage.status_zero_msg', high_ctx: 'usage.status_high_ctx', cache_rewrite: 'usage.status_cache_rewrite',
+  cold_reload: 'usage.status_cold_reload',
 };
 
 function dims() {
   return [
+    { key: 'billing_tier', label: tr('usage.billing_tier'), of: sessionBillingTier, name: billingTierLabel },
     { key: 'provider', label: tr('usage.provider'), of: (s) => s.provider, name: providerName },
+    { key: 'account', label: tr('usage.account'), of: sessionUsageAccountKey, name: (k) => usageAccountLabel(k, providerName) },
     { key: 'project', label: tr('usage.repo'), of: (s) => s.repository, name: String },
     { key: 'level', label: tr('usage.level'), of: sessionLaunchLevel, name: (k) => launchLevelLabel(k) || String(k) },
     { key: 'model', label: tr('usage.model'),
@@ -147,7 +150,8 @@ function dims() {
       name: (k) => modelReasoningLabel(k, modelLabel),
       expanded: true },
     { key: 'role', label: tr('usage.role'), of: (s) => s.role || '', name: String },
-    { key: 'status', label: tr('usage.status'), of: sessionStatusTags, filterOf: sessionStatusTags,
+    { key: 'status', label: tr('usage.status'),
+      of: (s) => sessionStatusTagsWithCache(s, sessionStatusTags(s)), filterOf: (s) => sessionStatusTagsWithCache(s, sessionStatusTags(s)),
       name: (k) => (STATUS_LABELS[k] ? tr(STATUS_LABELS[k]) : String(k)), filterOnly: true },
     { key: 'thread', label: tr('usage.thread'), of: (s) => s.thread_id, name: threadTitle },
     { key: 'reasoning', label: tr('usage.reasoning'),
@@ -182,7 +186,6 @@ function setFilters(next) {
 function clearAllFilters() {
   filters = {};
   picked = null;
-  if (quickView === 'anomalies') quickView = 'tier';
   if (preset === 'quota') { loadUsage(true); return; }
   render();
 }
@@ -209,22 +212,8 @@ function choosePreset(nextPreset) {
 
 function chooseMetric(nextMetric) {
   if (nextMetric === metric) return;
-  metric = nextMetric;
-  writeStore(METRIC_STORE, metric);
-  render();
-}
-
-function chooseQuickView(mode) {
-  if (mode === 'anomalies') {
-    const hasAnom = (filters.status || []).includes('anomaly');
-    const next = toggleValue(filters, 'status', 'anomaly');
-    quickView = hasAnom ? 'tier' : 'anomalies';
-    setFilters(next);
-    return;
-  }
-  quickView = mode;
-  if (mode === 'tier') { split = 'level'; writeStore(SPLIT_STORE, 'level'); }
-  else if (mode === 'top') { split = 'session'; writeStore(SPLIT_STORE, 'session'); }
+  wantedMetric = nextMetric;
+  writeStore(METRIC_STORE, wantedMetric);
   render();
 }
 
@@ -299,6 +288,7 @@ function render() {
   if (!frame || !el.contains(frame.body)) layOut(el);
 
   const all = consuming();
+  metric = measuredMetric(all, wantedMetric);
   const fDims = filterDims();
   const sDims = splitDims();
   const scopeTxt = chosenProvider() ? providerName(chosenProvider()) : tr('usage.scope_all');
@@ -312,7 +302,8 @@ function render() {
   delete preStatusFilters.status;
   const rowsNoStatus = filterUsageRows(applyFilters(all, fDims, preStatusFilters), preStatusFilters);
   const anomCountPool = rowsNoStatus.filter(isAnomalySession).length;
-  renderQuickViews({ el: frame.viewsZone, quickView, filters, anomCount: anomCountPool, onQuickView: chooseQuickView });
+  renderAnomalyToggle({ el: frame.viewsZone, filters, anomCount: anomCountPool,
+    onToggle: () => setFilters(toggleValue(filters, 'status', 'anomaly')) });
 
   frame.bar.update({
     dims: fDims, rows: all, state: filters,
@@ -329,7 +320,7 @@ function render() {
     || offered[0] || sDims[0];
 
   const countedForChart = dim.expanded ? expandByReasoning(baseRows) : baseRows;
-  const slots = slotsFor(dim, countedForChart);
+  const slots = slotsFor(dim, countedForChart, metric);
   const bars = usageMetricBars(usage, countedForChart, dim.of, slots, metric);
   const barIdx = picked == null ? -1 : bars.findIndex((b) => b.from === picked);
   const pickedBar = barIdx >= 0 ? bars[barIdx] : null;
@@ -337,7 +328,7 @@ function render() {
   const sortedRows = [...activeRows].sort((a, b) => (rowMetricValue(b, metric) - rowMetricValue(a, metric)) || (b.tokens - a.tokens));
 
   renderBreadcrumb({
-    el: frame.crumbRow, fDims, filters, pickedBar, preset, quickView,
+    el: frame.crumbRow, fDims, filters, pickedBar, preset,
     onClearAll: clearAllFilters,
     onRemoveDim: (key) => { const n = { ...filters }; delete n[key]; setFilters(n); },
     onClearBar: () => { picked = null; render(); },
@@ -346,7 +337,10 @@ function render() {
   const kpis = computeInvestigationKpis(sortedRows, usage.quota_deltas || {}, chosenProvider());
   const tiers = computeTierComparison(sortedRows, metric);
   const insight = tierInsight(tiers, metric);
+  const billing = computeBillingTierBreakdown(sortedRows);
   const hasAnomFilter = (filters.status || []).includes('anomaly');
+  const cacheEff = summarizeCacheEfficiency(sortedRows);
+  const hasColdFilter = (filters.status || []).includes('cold_reload');
 
   frame.body.classList.toggle('is-waiting', preset !== 'custom' && preset !== 'quota' && usage.window !== preset);
   appendAll(clear(frame.body), sortedRows.length ? [
@@ -355,6 +349,13 @@ function render() {
       hasAnomalyFilter: hasAnomFilter,
       onFilterAnomalies: () => setFilters(toggleValue(filters, 'status', 'anomaly')),
     }),
+    renderBillingTierBreakdown({
+      breakdown: billing,
+      activeTiers: filters.billing_tier || [],
+      onToggleTier: (tier) => setFilters(toggleValue(filters, 'billing_tier', tier)),
+    }),
+    renderCacheEfficiencyPanel({ summary: cacheEff, hasColdReloadFilter: hasColdFilter,
+      onToggleColdReloadFilter: () => setFilters(toggleValue(filters, 'status', 'cold_reload')) }),
     h('div', { class: 'co-two' },
       renderRhythmPanel({
         usage, bars, dim, offered, slots, index: barIdx, metric, preset,
@@ -384,10 +385,12 @@ function render() {
 
 // -- chronological chart ------------------------------------------------------------------
 
-function slotsFor(dim, rows) {
-  if (dim.key === 'provider') return providerSlots((quotas && quotas.accounts || []).map((a) => a.provider));
+/** Rings count raw tokens, the chart the metric on the screen. */
+function slotsFor(dim, rows, shown = 'raw') {
+  if (dim.key === 'provider') return providerSlots(keysByMetric(rows, dim.of, shown));
+  if (dim.key === 'billing_tier') return new Map(Object.entries(USAGE_BILLING_SLOTS));
   if (dim.key === 'level') return new Map(Object.entries(TIER_SLOTS));
-  const slots = assignSlots(held[dim.key], groupRows(rows, dim.of).map((g) => g.key));
+  const slots = assignSlots(held[dim.key], keysByMetric(rows, dim.of, shown));
   held[dim.key] = new Map([...(held[dim.key] || []), ...slots]);
   return slots;
 }
@@ -469,7 +472,7 @@ function investigationRow(s, maxQuota) {
   const qTone = hasQ && qVal >= 5 ? 'is-bad' : (hasQ && qVal >= 2 ? 'is-warn' : 'is-open');
 
   const ctx = s.context_nature === 'cumulative' ? 0 : Number(s.context_used) || 0;
-  const ctxHigh = ctx >= HIGH_CONTEXT_THRESHOLD;
+  const ctxHigh = isHighContextSession(s);
   const priceTip = splitPrice ? `≈ ${fmtUsd(splitPrice.totalUsd)} (${tp('usage.api_rate_tip', { date: DATE_PRICES })})` : null;
 
   const signalNodes = [];
@@ -488,9 +491,9 @@ function investigationRow(s, maxQuota) {
       }));
     }
   }
-  if (rewrite) {
-    signalNodes.push(h('span', { class: 'co-rewrite-badge', title: rewrite.tip, text: rewrite.label }));
-  }
+  if (rewrite) signalNodes.push(h('span', { class: 'co-rewrite-badge', title: rewrite.tip, text: rewrite.label }));
+  const coldBadge = renderColdReloadBadge(s);
+  if (coldBadge) signalNodes.push(coldBadge);
 
   const addrFull = formatAgentAddress(s, { shortModel: false });
   const addrCompact = formatAgentAddress(s, { includeModel: false, includeId: false });
@@ -530,7 +533,7 @@ function investigationRow(s, maxQuota) {
         bars.cacheRead ? ` · ${fmtUsage(bars.cacheRead)} cache` : '')),
     // 5. Req · Peak ctx
     h('div', { class: 'co-req-cell' },
-      h('b', { class: (s.requests || 0) >= 250 ? 'is-bad' : null, text: s.requests ? `${formatInteger(s.requests)} req` : '—' }),
+      h('b', { class: (s.requests || 0) >= HIGH_REQUEST_THRESHOLD ? 'is-bad' : null, text: s.requests ? `${formatInteger(s.requests)} req` : '—' }),
       ctx > 0 ? h('small', { class: ctxHigh ? 'is-warn' : null, text: tp('usage.ctx_peak', { ctx: fmtUsage(ctx) }) }) : null),
     // 6. Signals
     h('div', { class: 'co-sigs' }, signalNodes.length ? signalNodes : h('span', { class: 'co-nc', text: '—' })),

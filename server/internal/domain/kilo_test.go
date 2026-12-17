@@ -60,98 +60,41 @@ func kiloGridLines(t *testing.T) map[string]AvailableModel {
 	return out
 }
 
-// The shipped Kilo grid: every ranked free model at basic only — never
-// higher. The GLM line is exact (not a `{version}` family line): a generic
-// GLM family
-// line would also rank other tools' GLM models in the cross-tool fallback.
-// The Nemotron VL free model carries no line: ranking its family would also
-// rank a retired OpenCode Zen model of the same family. It stays launchable
-// when named, like any unranked model.
-func TestKiloGridRanksItsFreeModels(t *testing.T) {
+// The shipped Kilo grid names the free router alone, basic to standard: the gateway adds
+// and withdraws free models within days, and still lists some it no longer serves. The free
+// models stay launchable when named, like any unranked model.
+func TestKiloGridRanksTheFreeRouterAlone(t *testing.T) {
 	lines := kiloGridLines(t)
-	if len(lines) != 5 {
-		t.Fatalf("kilo grid lines = %+v, want 5", lines)
+	m, ok := lines["free"]
+	if !ok || len(lines) != 1 {
+		t.Fatalf("kilo grid lines = %+v, want the router alone", lines)
 	}
-	for id, wantRank := range map[string]int{
-		"glm-5.3": BasicRank, // completed to kilo/z-ai/glm-5.3:free by the machine declaration
-		"kilo/nvidia/nemotron-3-ultra-550b-a55b:free": BasicRank,
-		"kilo/meta/muse-ember-1.1:free":               BasicRank,
-		"kilo/recursive/flint-v1.1:free":              BasicRank,
-		"free":                                        BasicRank, // the router, as the grid names it
-	} {
-		m, ok := lines[id]
-		if !ok {
-			t.Errorf("no kilo line for %q in %+v", id, lines)
-			continue
-		}
-		if m.Rank != wantRank {
-			t.Errorf("%s rank = %d, want %d", id, m.Rank, wantRank)
-		}
+	if m.Rank != BasicRank || !m.ServesRank(BasicRank) || !m.ServesRank(StandardRank) || m.ServesRank(AdvancedRank) {
+		t.Errorf("the router must serve basic and standard only: %+v", m)
 	}
-	for _, id := range []string{
-		"kilo/meta/muse-ember-1.1:free",
-		"kilo/recursive/flint-v1.1:free",
-		"free",
-	} {
-		m := lines[id]
-		if !m.ServesRank(BasicRank) || m.ServesRank(StandardRank) || m.ServesRank(AdvancedRank) {
-			t.Errorf("%s must serve basic only: %+v", id, m)
-		}
-		if m.UpToRank != 0 {
-			t.Errorf("%s up_to = %d, want none (basic only)", id, m.UpToRank)
-		}
-	}
-	for _, id := range []string{"glm-5.3", "kilo/nvidia/nemotron-3-ultra-550b-a55b:free"} {
-		m := lines[id]
-		if !m.ServesRank(BasicRank) || m.ServesRank(StandardRank) || m.ServesRank(AdvancedRank) {
-			t.Errorf("%s must serve basic only: %+v", id, m)
-		}
-	}
-	// A machine that declares no Kilo model gets no Kilo versioned line: only
-	// the two bare names the grid gives outright, held out by resolution.
-	if got := kiloGridLinesAt(t, nil); len(got) != 2 {
-		t.Fatalf("kilo lines without any declaration = %+v, want glm-5.3 and free alone", got)
-	}
-	// The unranked VL model and other tools' GLM models stay out of the Kilo
-	// lines: exact GLM, and no family line for the VL family.
-	if _, ok := lines["kilo/nvidia/nemotron-3.5-super-vl:free"]; ok {
-		t.Error("the VL free model must carry no Kilo grid line")
-	}
-}
-
-func kiloGridLinesAt(t *testing.T, insts []Installation) map[string]AvailableModel {
-	t.Helper()
-	out := map[string]AvailableModel{}
-	for _, m := range ModelsFor(insts) {
-		if m.Tool == "opencode" && m.Account == "kilo" {
-			out[m.ID] = m
-		}
-	}
-	return out
 }
 
 func TestKiloSessionLevels(t *testing.T) {
 	for id, want := range map[string]string{
-		"kilo/z-ai/glm-5.3:free":                      "basic",
-		"kilo/nvidia/nemotron-3-ultra-550b-a55b:free": "basic",
-		"kilo/meta/muse-ember-1.1:free":               "basic",
+		"kilo/z-ai/glm-5.3:free":                      "standard", // named: the level GLM-5.3 has elsewhere
+		"kilo/nvidia/nemotron-3-ultra-550b-a55b:free": "",
 		KiloFreeRouter:                                "basic",
 	} {
-		if got := ResolveSessionLevel("opencode", id, "", nil); got != want {
+		if got := ResolveSessionLevel("opencode", id, "", nil, nil); got != want {
 			t.Errorf("%s = %q, want %q", id, got, want)
 		}
 	}
 	// An unranked paid Kilo model has no level under OpenCode: naming it is
 	// the caller's explicit choice, never an automatic pick's.
-	if got := ResolveSessionLevel("opencode", "kilo/openai/gpt-5", "", nil); got != "" {
+	if got := ResolveSessionLevel("opencode", "kilo/openai/gpt-5", "", nil, nil); got != "" {
 		t.Errorf("paid kilo model level = %q, want none", got)
 	}
 	// No spillover onto other tools or providers: a ZCode GLM the grid
 	// retires, and a retired Zen model of the VL family, stay unranked.
-	if got := ResolveSessionLevel("zcode", "account:some-plan/GLM-5.4", "", nil); got != "" {
+	if got := ResolveSessionLevel("zcode", "account:some-plan/GLM-5.4", "", nil, nil); got != "" {
 		t.Errorf("zcode GLM-5.4 level = %q, want none", got)
 	}
-	if got := ResolveSessionLevel("opencode", "opencode/nemotron-3.5-super-vl-free", "", nil); got != "" {
+	if got := ResolveSessionLevel("opencode", "opencode/nemotron-3.5-super-vl-free", "", nil, nil); got != "" {
 		t.Errorf("retired zen VL model level = %q, want none", got)
 	}
 }
@@ -180,7 +123,7 @@ func TestKiloFreeAccountNeverZDR(t *testing.T) {
 
 	const repos = `"repositories":[{"name":"private-app","path":"/home/dev/private-app"}]`
 	insts := []Installation{
-		{ID: 1, MachineID: 10, Tool: "opencode", Capabilities: []byte(`{"models":["` + kiloDeclaredModels[0] + `","` + kiloDeclaredModels[1] + `"],` + repos + `}`)},
+		{ID: 1, MachineID: 10, Tool: "opencode", Capabilities: []byte(`{"models":["` + KiloFreeRouter + `","` + kiloDeclaredModels[1] + `"],` + repos + `}`)},
 		{ID: 2, MachineID: 10, Tool: "claude-code", Capabilities: []byte(`{` + repos + `}`)},
 	}
 	kiloOffered := func(usable []Installation, p ProjectMarks) []AvailableModel {
@@ -201,12 +144,12 @@ func TestKiloFreeAccountNeverZDR(t *testing.T) {
 		if m.Rank > BasicRank {
 			t.Errorf("offered kilo model %+v ranks above basic", m)
 		}
-		if (m.ID == kiloDeclaredModels[0] || m.ID == "glm-5.3") && m.Rank == BasicRank {
+		if (m.ID == KiloFreeRouter || m.ID == "free") && m.Rank == BasicRank {
 			basic = true
 		}
 	}
 	if !basic {
-		t.Fatalf("the Kilo GLM model is not offered at basic: %+v", got)
+		t.Fatalf("the Kilo router is not offered at basic: %+v", got)
 	}
 	client := ProjectMarks{Name: "Client site", ClientZDR: true}
 	usable := InstallationsForProject(insts, accounts, client)

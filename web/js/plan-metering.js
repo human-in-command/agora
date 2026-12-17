@@ -1,8 +1,9 @@
 /*
  * Odea v2 — the user's interface, plan-metering.js:
  * Pure logic of the plan indicator: 24 h trend series, 7-day credit burn and token curves,
- * plus preserved public re-exports from `plan-metering-core-pure.js` and
- * `plan-metering-ribbon-pure.js` (tested alone by `tests/front/forfaits-mesure.test.mjs`).
+ * plus preserved public re-exports from `plan-metering-core-pure.js`,
+ * `plan-metering-ribbon-pure.js` and `subscription-availability-pure.js` (tested alone by
+ * `tests/front/forfaits-mesure.test.mjs`).
  *
  * Native ES module, no build tool.
  */
@@ -23,6 +24,8 @@ export {
   scopeLabel,
   compareQuotaOrder,
   QUOTA_READ_CODES,
+  QUOTA_ABSENT_CODES,
+  isNoRecentRateLimit,
   normalizeQuotaReadCode,
   localizeCause,
   shortCause,
@@ -30,6 +33,7 @@ export {
   prevails,
   measureLast,
   groupByScope,
+  isQuotaWindowReset,
   shownWindows,
   mainScope,
   blockState,
@@ -63,7 +67,6 @@ export {
   isBackupProvider,
   isManualOnlyProvider,
   isSuspendedProvider,
-  isUnmeasuredConnected,
   ribbonAccounts,
   ribbonKeepsAccount,
   bareLocalEntry,
@@ -75,6 +78,12 @@ export {
   longestQuota,
   orderProvidersByImportance,
 } from './plan-metering-ribbon-pure.js';
+
+export {
+  isUnmeasuredConnected,
+  providerHasMeter,
+  subscriptionAvailable,
+} from './subscription-availability-pure.js';
 
 // -- the trend -----------------------------------------------------------------------
 

@@ -12,17 +12,18 @@ import { ago, modelBadge, h, doSessionName, textPresence, viewText, when } from 
 import { menuButton, openThreads } from './session-actions.js';
 import { hibernatedBadge } from './warm-hibernate-pure.js';
 import { blockedText } from './core-pure.js';
+import { sessionAnswerLine } from './session-answer-pure.js';
 import { activitySession } from './activity.js';
 import { duration, timePart } from './activity-pure.js';
 import { isOpen, shownState, measureState, groupOpen, groupByMachine, workGauge, ringLevel,
-  regroup, contextText, maxText, contextTitle } from './sessions-pure.js';
+  regroup, contextText, maxText, contextTitle, sessionUsageText, sessionUsageTitle } from './sessions-pure.js';
 import { V2_STATE, allSlot, contextMarker, endLabel, greyedMeta, linksThreads, nameTitle,
   originTitle, pct, repo, repoBaseValue, ring, sessionSlot, tags } from './sessions-shared.js';
 
 function header(terminated) {
   const cols = terminated
-    ? ['', tp('ss.col_session'), tp('ss.col_ended_at'), tp('ss.col_repo_model'), '']
-    : ['', tp('ss.col_session'), tp('ss.col_state'), tp('ss.gauge_ctx'), tp('ss.gauge_work'), tp('ss.col_repo_model'), tp('ss.col_open_threads'), ''];
+    ? ['', tp('ss.col_session'), tp('ss.col_ended_at'), tp('ss.col_usage'), tp('ss.col_repo_model'), '']
+    : ['', tp('ss.col_session'), tp('ss.col_state'), tp('ss.gauge_ctx'), tp('ss.col_usage'), tp('ss.gauge_work'), tp('ss.col_repo_model'), tp('ss.col_open_threads'), ''];
   return h('div', { class: 'ss-l ss-head', role: 'row' }, cols.map((c) => h('span', { role: 'columnheader', text: c })));
 }
 
@@ -93,10 +94,12 @@ export function createSessionTables(ctx) {
     const presence = unreachable ? null : textPresence(s);
     // the line says "delivery blocked" and the reason, in plain words.
     const blocking = blockedText(s);
+    const answer = sessionAnswerLine(s.answer);
     const saidState = blocking ? tp('ss.delivery_blocked') : V2_STATE[e];
     const aT = activitySession(s.id);
     const mpill = modelPill(s.model, s.effort, s);
     const jt = workGauge(aT ? timePart(aT) : null);
+    const usageText = sessionUsageText(s);
     if (aT && aT.last_hour && Number.isFinite(aT.last_hour.working_seconds)) jt.titre = tp('ss.worked_dur', { d: duration(aT.last_hour.working_seconds) });
     return h('div', { class: `ss-l st-${e}` + (ctx.selected.has(s.id) ? ' sel' : '') + (ctx.checkable(s) ? '' : ' fige'),
       role: 'row', dataset: { id: String(s.id) } },
@@ -111,6 +114,7 @@ export function createSessionTables(ctx) {
         h('small', { class: 'ss-neutral-m', text: [repo(s), mpill ? [mpill.modele, mpill.effort].filter(Boolean).join(' · ') : null]
           .filter(Boolean).join(' · ') }),
         blocking ? h('small', { class: 'ss-blocked', text: blocking }) : null,
+        answer ? h('small', { class: 'ss-blocked', text: answer }) : null,
         presence ? h('small', { class: 'ss-presence', text: presence }) : null,
         tags(s, false, ctx.endRequested))),
     h('div', { class: 'ss-c-state' }, h('b', { text: saidState }),
@@ -118,6 +122,8 @@ export function createSessionTables(ctx) {
     h('div', { class: `ss-c-ctx ${classCtx}`,
       title: m && (em === 'echec' || !unreachable) ? (contextTitle(m) || (max ? tp('ss.ctx_pct_of', { p, max }) : tp('ss.ctx_pct', { p }))) : '' },
       ctxTxt, max && (em === 'mesuree') && !unreachable ? h('small', { text: tp('ss.of_max', { max }) }) : null),
+    // Cumulative tokens and estimated API cost, kept apart from the context gauge above.
+    h('div', { class: 'ss-c-usage', title: sessionUsageTitle(s) }, usageText || '—'),
     h('div', { class: `ss-c-trav ${jt.niveau}`, title: jt.titre, text: jt.texte }),
     h('div', { class: 'ss-c-repo' }, h('b', { class: repoBaseValue(s.repo) ? 'teinte' : '',
       style: repoBaseValue(s.repo) ? `--c:${repoBaseValue(s.repo)}` : null, text: repo(s) }),
@@ -127,6 +133,7 @@ export function createSessionTables(ctx) {
     // Phones: state, activity, context, first thread.
     h('div', { class: 'ss-mob' },
       h('div', { class: 'ss-mob-l' }, h('span', { class: 'e', text: saidState }), h('span', { text: actTxt }),
+        usageText ? h('span', { class: 'm', title: sessionUsageTitle(s), text: usageText }) : null,
         unreachable ? null : h('span', { class: 'm', text: tp('ss.mob_ctx', { v: contextText(m) }) }),
         unreachable ? null : h('span', { class: 'm', text: tp('ss.mob_work', { v: jt.texte }) })),
       unreachable || !fo.length ? null : h('div', { class: 'ss-c-threads' }, ...linksThreads(fo, 1))));
@@ -173,14 +180,17 @@ export function createSessionTables(ctx) {
 
   function terminatedLine(s) {
     const txtEnd = endLabel(s.end_reason);
+    const usageText = sessionUsageText(s);
     return h('div', { class: 'ss-l terminee st-terminee', role: 'row', dataset: { id: String(s.id) } },
       h('span', { class: 'ss-c-slot' }),
       h('div', { class: 'ss-who' }, ring(s),
         h('div', { class: 'ss-who-t' },
           h('b', { class: 'ss-name', title: nameTitle(s), text: doSessionName(s) }),
           h('small', { class: 'ss-neutral', title: originTitle(s), text: greyedMeta(s, null) }),
-          h('small', { class: 'ss-neutral-m', text: [repo(s), `${txtEnd} ${when(s.ended_at)}`].join(' · ') }))),
+          h('small', { class: 'ss-neutral-m', text: [repo(s), usageText, `${txtEnd} ${when(s.ended_at)}`]
+            .filter((x) => x != null && x !== '').join(' · ') }))),
       h('div', { class: 'ss-c-act' }, when(s.ended_at), s.end_reason === 'detached' ? null : h('small', { text: txtEnd })),
+      h('div', { class: 'ss-c-usage', title: sessionUsageTitle(s) }, usageText || '—'),
       h('div', { class: 'ss-c-repo' }, h('b', { text: repo(s) }), modelBadge(s.model, s.effort, s)),
       h('span', { class: 'ss-c-menu' }, menuButton(doSessionName(s), () => ctx.actionsList(s))));
   }

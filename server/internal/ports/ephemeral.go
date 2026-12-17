@@ -22,6 +22,10 @@ type SessionPresence struct {
 	ActivityDetail string
 	ActivitySince  *time.Time
 	ActivityAt     *time.Time
+	// LastBusyAt is the last time the session was observed busy (in-turn,
+	// working activity, or alive_busy pulse), updated monotonically. The
+	// handoff-note reminder rule compares it with the signal acknowledgement.
+	LastBusyAt *time.Time
 }
 
 // RateLimitState tracks login/auth throttling for a single key.

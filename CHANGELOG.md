@@ -2,6 +2,10 @@
 
 A synthetic view of the released versions. Each entry links to the full notes on GitHub Releases. Pre-1.0, breaking changes may land in any release; they are flagged with `!` in the PR titles and described in the release notes.
 
+## v0.5.0 — 2026-12-17
+
+A launch asked by level moves to the next subscription by itself when one refuses. Pi joins the coding agents, idle and sleeping sessions follow one rule, and the server code is split into smaller, typed parts. Breaking changes are listed in the release notes. [Release notes](https://github.com/human-in-command/odea/releases/tag/v0.5.0)
+
 ## v0.4.0 — 2026-12-15
 
 The project is renamed from Agora to Odea: command, binaries, environment variables, host folder and services. Existing workstations migrate on update. Breaking changes are listed in the release notes. [Release notes](https://github.com/human-in-command/odea/releases/tag/v0.4.0)

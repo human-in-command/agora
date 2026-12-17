@@ -45,6 +45,55 @@ func TestWithoutSuspendedInstallations(t *testing.T) {
 	}
 }
 
+func TestAllKnownInstallationsSuspended(t *testing.T) {
+	one, two, four := int64(1), int64(2), int64(4)
+	cases := []struct {
+		name  string
+		insts []Installation
+		want  bool
+	}{
+		{"no installation", nil, false},
+		{"a blank tool names nothing", []Installation{{ID: 1, Tool: "  "}}, false},
+		{"linked to a suspended account", []Installation{{ID: 2, Tool: "claude-code", ToolAccountID: &one}}, true},
+		{"the tool's provider is suspended", []Installation{{ID: 3, Tool: "claude-code"}}, true},
+		{"one active installation", []Installation{{ID: 4, Tool: "codex", ToolAccountID: &two}}, false},
+		{
+			"every known installation suspended",
+			[]Installation{
+				{ID: 5, Tool: "claude-code", ToolAccountID: &one},
+				{ID: 6, Tool: "claude-code", ToolAccountID: &four},
+			},
+			true,
+		},
+		{
+			"one suspended and one active",
+			[]Installation{
+				{ID: 7, Tool: "claude-code", ToolAccountID: &one},
+				{ID: 8, Tool: "codex", ToolAccountID: &two},
+			},
+			false,
+		},
+		{
+			"a multi-account installation all suspended",
+			[]Installation{{ID: 9, Tool: "opencode", Accounts: []InstallationAccount{{ToolAccountID: one}, {ToolAccountID: four}}}},
+			true,
+		},
+		{
+			"a multi-account installation partly active",
+			[]Installation{{ID: 10, Tool: "opencode", Accounts: []InstallationAccount{{ToolAccountID: one}, {ToolAccountID: two}}}},
+			false,
+		},
+		{"an unknown tool with no provider", []Installation{{ID: 11, Tool: "custom-cli"}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := AllKnownInstallationsSuspended(c.insts, suspensionAccounts()); got != c.want {
+				t.Fatalf("AllKnownInstallationsSuspended = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 func TestCheckInstallationNotSuspended(t *testing.T) {
 	accs := suspensionAccounts()
 	one, two := int64(1), int64(2)
@@ -109,7 +158,7 @@ func TestEvaluateLevelCandidatesReportsSuspendedBeforeManualOnly(t *testing.T) {
 	a := NewDefaultArbiter()
 	a.Suspended = map[string]bool{"openai": true}
 	a.ManualOnly = map[string]bool{"openai": true}
-	got := a.EvaluateLevelCandidates(catalog, nil, nil, StandardRank, nil, nil)
+	got := a.EvaluateLevelCandidates(catalog, nil, nil, nil, StandardRank, nil, nil)
 	if len(got) != 1 || got[0].Reason != "suspended" || got[0].Eligible {
 		t.Fatalf("want one ineligible candidate with reason suspended, got %+v", got)
 	}

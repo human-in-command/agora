@@ -26,6 +26,8 @@ import { t as tr } from './i18n.js';
 import { duration, knownState, sessionActivityState, isBackgroundJobDetail, kTokens, tokensPerHourText } from './activity-pure.js';
 import { collectB2SharingModel, hasActiveSharing, isLiaison, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, teamLabel, threadLinks, who } from './share-pure.js';
 import { hoverNeighborhood } from './neighborhood-pure.js';
+import { showsHibernatedBadge } from './warm-hibernate-pure.js';
+import { sessionAnswerLine } from './session-answer-pure.js';
 import { modelPill } from './model-pure.js';
 import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide,
   arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced,
@@ -39,11 +41,12 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
 import { formatAgentAddress } from './agent-address-pure.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
+import { sessionBands, dressBands, LABEL_K } from './network-bands.js';
 import { paintColumn } from './network-column.js';
 import { createWaves } from './network-waves.js';
 import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
 import { DA, drawRing, drawRingHuman, drawFramePlate, drawSky, drawCrystal, drawDisk, drawBurst,
-  drawCrown, drawFut, drawEngraving, drawHaloSlot, drawMachine, drawHead,
+  drawCrown, drawFut, drawEngraving, drawHaloSlot, drawHead,
   drawSlice, drawGlass, makeIsland, makeUnite, vaultRotation, vault } from './network-style.js';
 import { G5, GLIDE, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
 import { humanPresenceLine, humanLastMessageText, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
@@ -159,9 +162,9 @@ function noWebglMessage() {
 }
 
 /**
- * Radius of a session ball (formula of the ticket): 3 + 13 x sqrt(messages / nmax), nmax =
- * the largest volume of the period, sessions and threads together: the scale stays the same
- * whatever the period. A mute session (alive, without message) keeps the floor, 3.
+ * Radius of a session ball: 3 + 13 x sqrt(messages / nmax), nmax = the largest volume of
+ * the period (sessions and threads): the scale stays the same whatever the period. A mute
+ * session (alive, without message) keeps the floor, 3.
  */
 function nodeRadius(n) {
   // the column head has a fixed size: height says context
@@ -183,9 +186,9 @@ function isB2SharedThread(n) {
 }
 
 /**
- * Radius of a thread diamond: 4.5 + 17 x sqrt(messages / nmax). At equal volume, a thread is
- * always bigger than a session (17 > 13, 4.5 > 3): hubs orient the graph, they read at least
- * as big. Shared-thread diamonds in B2 mode are scaled up (~1.4x) as bridge beacons.
+ * Radius of a thread diamond: 4.5 + 17 x sqrt(messages / nmax). At equal volume, a thread
+ * is always bigger than a session: hubs orient the graph, they read at least as big.
+ * Shared-thread diamonds in B2 mode are scaled up (~1.4x) as bridge beacons.
  */
 function threadRadius(n) {
   const base = 4.5 + 17 * part(volume(n, n.fil && n.fil.messages));
@@ -193,17 +196,15 @@ function threadRadius(n) {
 }
 
 /**
- * The volume giving size: that of the period, or during a replay, the messages up to the
- * chosen slice (`__vol`).
+ * The volume giving size: that of the period, or in replay the messages up to the slice.
  */
 function volume(o, period) {
   return (o.__vol !== null && o.__vol !== undefined ? o.__vol : period) || 0;
 }
 
 /**
- * Radius of a human: 5 + 12 x sqrt(messages / nmax). Higher floor than a session (5 > 3):
- * mute, the human stays well visible: they have no pulse that would make them disappear from
- * the period, and "I do not see myself" is exactly what must no longer happen.
+ * Radius of a human: 5 + 12 x sqrt(messages / nmax). Higher floor than a session: mute,
+ * the human stays well visible — "I do not see myself" is what must no longer happen.
  */
 function radiusHuman(n) {
   // a guest is seen from afar, even mute (higher floor).
@@ -231,8 +232,7 @@ function radiusOf(n) {
 function mat(V, o) { return new V.THREE.MeshBasicMaterial({ transparent: true, ...o }); }
 
 /**
- * Glow blending: additive on ink (light adds up), normal on pearl (additive would whiten
- * everything).
+ * Glow blending: additive on ink (light adds up), normal on pearl (no whitening).
  */
 function mix(V) { return paletteScene().additif ? V.THREE.AdditiveBlending : V.THREE.NormalBlending; }
 
@@ -593,8 +593,7 @@ function iconTexture(tool) {
 }
 
 /**
- * The dot of a session in the "Plain" rendering: a full disc, which the sprite tints like
- * the tool icon of the Advanced rendering.
+ * The dot of a session in the "Plain" rendering: a full disc, tinted like the tool icon.
  */
 function diskTexture() {
   return icon('disque', (g, m) => drawDisk(g, m));
@@ -647,15 +646,6 @@ function ringTexture(arc) {
   return icon(key, (g, m) => drawRing(g, m, arc));
 }
 
-/**
- * The machine pill: its initial in a round, in theme colors (scene background, `--scene-vif`
- * light).
- */
-function textureMachine(letter) {
-  const P = paletteScene();
-  return icon(`m:${letter}:${P.version}`, (g, m) => drawMachine(g, m, letter, P.fond, P.vif));
-}
-
 // C, hologram: structures, not masses. Session as a wireframe icosahedron around a small
 // core, a scanning ring running over it when listening; unreachable: grey structure, no
 // core. Thread: double-structure crystal (the inside spins the other way). Human: meshed
@@ -670,7 +660,8 @@ const HOLO = {
     return { bloom: P.lueur, decor: [] };
   },
   // mockup M1: a session is the icon of its tool, full, in the color of its repository; a
-  // ring in the color of its account; a pill with the initial of its machine. Sprites
+  // ring in the color of its account; its two name bands (`network-bands.js`): the
+  // machine as a plinth below, the subscription as a lintel above. Sprites
   // (always facing); the invisible sphere `sph` remains the hover target and gives the
   // scale, as before.
   agent(n, r, col) {
@@ -687,16 +678,15 @@ const HOLO = {
       o.raycast = () => {};   // hover targets the sphere
       return o;
     };
-    const icon = sprite(iconTexture(toolOf(s.agent_type)), col);
+    const toolSprite = sprite(iconTexture(toolOf(s.agent_type)), col);
     const account = accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model));
     const ring = sprite(ringTexture(false), paletteScene().comptes[account] || paletteScene().comptes.autre);
     ring.userData.compte = account;
-    const letter = (machineOf(s.agent_handle)[0] || '?').toUpperCase();
-    const machineName = sprite(textureMachine(letter), '#ffffff');
-    machineName.center.set(-0.35, 1.35);   // bottom right of the icon
+    const [plinth, lintel] = sessionBands(s, s.agent_type, paletteScene(), stripTexture, sprite);
     sph.scale.setScalar(r);
-    grp.add(halo, sph, ring, icon, machineName);
-    return { grp, sph, halo, extras: [{ obj: icon, k: 2.3 }, { obj: ring, k: 3.1 }, { obj: machineName, k: 1.05 }] };
+    grp.add(halo, sph, ring, toolSprite, plinth, ...(lintel ? [lintel] : []));
+    return { grp, sph, halo, extras: [{ obj: toolSprite, k: 2.3 }, { obj: ring, k: 3.1 }, { obj: plinth, k: 1.05 },
+      ...(lintel ? [{ obj: lintel, k: 1.15 }] : [])] };
   },
   // the human is light: warm white core (deep ink on pearl), light mesh, ring in a violet ->
   // cyan gradient.
@@ -745,27 +735,31 @@ const HOLO = {
   // Working (activity "travaille"), the ring becomes a spinning arc; listening or busy, full
   // icon; unreachable or ended, greyed and dimmed.
   peindreSession(v, state) {
-    const [icon, ring, machineName] = (v.extras || []).map((e) => e.obj);
+    const [icon, ring, plinth] = (v.extras || []).map((e) => e.obj);
+    const lintel = ((v.extras || []).find((e) => e.obj.userData.band === 'lintel') || {}).obj;
     v.sph.material.opacity = 0;
     v.halo.visible = false;
     if (!icon) return;
     const working = !!v.travaille, job = !working && !!v.jobDeFond;
     if (v.dim) {
-      icon.material.opacity = 0.08; ring.material.opacity = 0.04; machineName.material.opacity = 0.06;
+      icon.material.opacity = 0.08; ring.material.opacity = 0.04; plinth.material.opacity = 0.06;
+      if (lintel) lintel.material.opacity = 0.06;
       return;
     }
     const off = state === 'injoignable', ended = sessionEnded(v);
-    const painted = `${state}|${ended}|${working}|${job}|${v.sph.userData.col}`;
+    const hib = state === 'hibernated';   // repo hue stays, calm dotted ring, never dead grey
+    const painted = `${state}|${ended}|${working}|${job}|${hib}|${v.sph.userData.col}`;
     if (v.etatPeint !== painted) {
       v.etatPeint = painted;
-      icon.material.color.set(off ? (ended ? paletteScene().sessionEteinte : paletteScene().repos) : v.sph.userData.col);
-      const tex = ringTexture(working || (job ? 'points' : false));
+      icon.material.color.set(off && !hib ? (ended ? paletteScene().sessionEteinte : paletteScene().repos) : v.sph.userData.col);
+      const tex = ringTexture(working || (job || hib ? 'points' : false));
       if (ring.material.map !== tex) { ring.material.map = tex; ring.material.needsUpdate = true; }
       if (!working) ring.material.rotation = 0;
     }
-    icon.material.opacity = ended ? 0.45 : off ? 0.85 : 1;
-    ring.material.opacity = ended ? 0.22 : off ? 0.5 : working ? 1 : job ? 0.85 : 0.6;
-    machineName.material.opacity = ended ? 0.45 : off ? 0.8 : 0.9;
+    icon.material.opacity = hib ? 0.72 : ended ? 0.45 : off ? 0.85 : 1;
+    ring.material.opacity = hib ? 0.55 : ended ? 0.22 : off ? 0.5 : working ? 1 : job ? 0.85 : 0.6;
+    plinth.material.opacity = hib ? 0.75 : ended ? 0.45 : off ? 0.8 : 0.9;
+    if (lintel) lintel.material.opacity = plinth.material.opacity;
   },
   peindreHumain(v) {
     v.sph.material.opacity = v.dim ? 0.08 : 0.55;
@@ -852,9 +846,7 @@ const PLAIN = {
     const account = accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model));
     const ring = sprite(ringTexture(false), paletteScene().comptes[account] || paletteScene().comptes.autre);
     ring.userData.compte = account;
-    const machineName = sprite(textureMachine((machineOf(s.agent_handle)[0] || '?').toUpperCase()), '#ffffff');
-    machineName.center.set(-0.35, 1.35);   // bottom right of the icon, as in the Advanced
-                                       // rendering
+    const [plinth, lintel] = sessionBands(s, s.agent_type, paletteScene(), stripTexture, sprite);
     sph.scale.setScalar(r);
     // the session tops its column: a hexagonal shaft in the repository color, from ground to
     // head (height = context, repositioned at each frame by `setColumn`); a glow when
@@ -862,7 +854,7 @@ const PLAIN = {
     // (flat color: library lights whitened the shaft on pearl)
     const column = new V.THREE.Mesh(graph.geo.colonne, mat(V, { color: col, opacity: 0.55, map: textureFut(), depthWrite: false }));
     const edges = new V.THREE.LineSegments(graph.geo.colonneAretes, new V.THREE.LineBasicMaterial({ color: col,
-      transparent: true, opacity: 0.6 }));
+      transparent: true, opacity: 0.6, depthWrite: false }));   // they must not cut the plinth
     edges.raycast = () => {};
     const gleam = sprite(gleamTexture(), col);
     gleam.material.blending = mix(V);
@@ -874,26 +866,30 @@ const PLAIN = {
     // while keeping the shaft and head vivid in the repository color.
     let colArmature = null;
     if (P.editorial) {
-      const colBase = new V.THREE.Mesh(graph.geo.colCollar, editorialSilverMat(V, { opacity: 0.86, depthWrite: true }));
-      const colCap = new V.THREE.Mesh(graph.geo.colCap, editorialSilverMat(V, { opacity: 0.86, depthWrite: true }));
+      // no depth write: like the column edges, the silver capital must not cut the plinth
+      const colBase = new V.THREE.Mesh(graph.geo.colCollar, editorialSilverMat(V, { opacity: 0.86, depthWrite: false }));
+      const colCap = new V.THREE.Mesh(graph.geo.colCap, editorialSilverMat(V, { opacity: 0.86, depthWrite: false }));
       colBase.raycast = () => {};
       colCap.raycast = () => {};
       colArmature = { base: colBase, cap: colCap };
       grp.add(colBase, colCap);
     }
-    grp.add(column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, machineName);
+    grp.add(column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, plinth,
+      ...(lintel ? [lintel] : []));
     return { grp, sph, halo, colonne: column, aretes: edges, unite: unit, colArmature, extras: [{ obj: icosa, k: 2.5 }, { obj: ring, k: 3.2 },
-      { obj: machineName, k: 1.05 }, { obj: gleam, k: 6.5 }, { obj: burst, k: 2.5 }] };
+      { obj: plinth, k: 1.05 }, { obj: gleam, k: 6.5 }, { obj: burst, k: 2.5 },
+      ...(lintel ? [{ obj: lintel, k: 1.15 }] : [])] };
   },
   peindreSession(v, state) {
     HOLO.peindreSession(v, state);
     paintColumn(v, state);
     // the sparkle (sign and reflections) follows the head state
     const burst = v.extras && v.extras[4] && v.extras[4].obj;
-    if (burst) burst.material.opacity = v.dim ? 0.08 : sessionEnded(v) ? 0.3 : state === 'injoignable' ? 0.8 : 0.95;
+    if (burst) burst.material.opacity = v.dim ? 0.08 : state === 'hibernated' ? 0.55
+      : sessionEnded(v) ? 0.3 : state === 'injoignable' ? 0.8 : 0.95;
     if (v.colArmature) {
       const off = state === 'injoignable';
-      const op = v.dim ? 0.08 : sessionEnded(v) ? 0.32 : off ? 0.6 : v.travaille ? 0.96 : 0.78;
+      const op = v.dim ? 0.08 : state === 'hibernated' ? 0.52 : sessionEnded(v) ? 0.32 : off ? 0.6 : v.travaille ? 0.96 : 0.78;
       v.colArmature.base.material.opacity = op;
       v.colArmature.cap.material.opacity = op;
     }
@@ -1025,8 +1021,7 @@ function rendered() { return RENDERS[nameRendered] || RENDERS.avance; }
 
 /**
  * Change rendering: background and glow, then the objects of all nodes are remade (the
- * library calls `threeOf` again when the accessor is set again); positions, forces and
- * camera do not move.
+ * library calls `threeOf` again); positions, forces and camera do not move.
  */
 function applyRendered(name) {
   if (!RENDERS[name]) return;
@@ -1063,8 +1058,7 @@ function applyRendered(name) {
 
 /**
  * The "Plain" rendering puts the user at the center: a single human is pinned to the origin
- * (the `__epure` mark only pins what it pinned); outside the rendering, or with several
- * humans, they are released.
+ * (the `__epure` mark only pins what it pinned); otherwise they are released.
  */
 function pinHuman() {
   const humans = graph.humains || [];
@@ -1137,7 +1131,7 @@ function releaseIslets() {
 
 /**
  * The island frames: a barely tinted rectangle and its outline, in the scene; the title
- * ("MY-HOST · 2 working out of 18") as a label.
+ * ("MY-HOST · 2 working out of 18") as label.
  */
 function drawFrames(frames) {
   const V = graph.V, scene = graph.G.scene(), P = paletteScene();
@@ -1205,8 +1199,8 @@ function setScene(G, V) {
 }
 
 /**
- * The rendering glow, cut off in Simple mode (the pass no longer runs), and pixel density: 1
- * in Simple, that of the screen otherwise.
+ * The rendering glow, cut off in Simple mode (the pass no longer runs), and pixel density
+ * (1 in Simple, that of the screen otherwise).
  */
 function adjustGleam(conf) {
   const b = conf.bloom;
@@ -1240,8 +1234,8 @@ function nodeWorks(n, nowMs) {
 }
 
 /**
- * The turn is over, but a job runs in the background (Claude Code `shell`): this is not
- * work; returns since when (ISO), or null.
+ * The turn is over, but a job runs in the background (Claude Code `shell`): not work;
+ * returns since when (ISO), or null.
  */
 function backgroundJob(s) {
   const a = s && s.session_id != null ? activitySession(s.session_id) : null;
@@ -1264,6 +1258,7 @@ function sessionSceneColor(s) {
 
 function sessionSceneState(n) {
   const s = n && n.sess;
+  if (s && (showsHibernatedBadge(s) || s.state === 'hibernated')) return 'hibernated';
   const st = sessionState(s);
   if (s && s.is_mine === false && graph.b2Model && s.state !== 'ended') {
     if (n.__inOpenSharedThread || st === 'injoignable') return 'ecoute';
@@ -1284,9 +1279,8 @@ function sessionSceneWorks(n, nowMs) {
 }
 
 /**
- * The three group of a session ball: a full sphere, colored by the agent (server slot); the
- * old presence ring disappeared with its Ariadne node. The name lives in HTML, above the
- * canvas (.glabels layer), on hover only.
+ * The three group of a session ball: a full sphere, colored by the agent (server slot). The
+ * name lives in HTML, above the canvas (.glabels layer), on hover only.
  */
 function agentViz(n) {
   const r = nodeRadius(n);
@@ -1309,8 +1303,8 @@ function setWaves(v, t) {
 }
 
 /**
- * What `rendu().agent` freezes when making a session: its color, tool, account, machine. If
- * one changes, `rhabiller` redoes it.
+ * What `rendu().agent` freezes when making a session: its color, tool, account, machine
+ * (any change: `rhabiller` redoes it).
  */
 function agentLook(n) {
   const s = n.sess || {};
@@ -1375,12 +1369,15 @@ const sieve = {
 };
 
 /** How visible a node is under the filter, 0 to 1. */
-function shownOf(id) { return sieve.shown.size ? sieve.shown.get(id) ?? 1 : 1; }
+function shownOf(id) { return sieve.shown.has(id) ? sieve.shown.get(id) : (passes(id) ? 1 : 0); }
 
 /** False for what the filter hides: no label, no hover, no click. */
 function passes(id) { return !sieve.kept || sieve.kept.has(id); }
 
-function linkShown(l) { return sieve.shown.size ? Math.min(shownOf(l.source.id), shownOf(l.target.id)) : 1; }
+function linkShown(l) {
+  if (!sieve.kept && !sieve.shown.size) return 1;
+  return Math.min(shownOf(l.source.id), shownOf(l.target.id));
+}
 
 /**
  * Takes an object out of what the camera and the pointer see. Not `visible`: the rays of the
@@ -1859,9 +1856,8 @@ function linkWidth(l) {
   const outside = false; // width no longer moves on hover (it required a refresh: flicker)
   if (outside) return 0.3;
   // a hot line thickens (token --scene-trait-chaud: +35% at most on ink, more on pearl,
-  // where light does not carry).
-  // the library line is only the soft heart of the beam (filaments surround it,
-  // `updateBeams`): thinner, it thickens a bit when hot.
+  // where light does not carry); the library line is only the soft heart of the beam
+  // (filaments surround it, `updateBeams`): thinner, it thickens a bit when hot.
   const T = linkTemp(l);
   const w = (0.35 + 0.3 * Math.sqrt(Math.max(0, volume(l, l.msgs)))) * (1 + paletteScene().trait.chaud * T);
   return l === graph.hoverLink ? Math.min(2.6, w + 0.4) : Math.min(2.6, w);
@@ -2293,13 +2289,13 @@ function setG5() {
   const z = usefulZone(wL, earlyH);
   const format = wL / Math.max(120, earlyH - z.haut - z.bas);
   const inReplay = replayCut() !== null;
-  const memory = !inReplay && graph.g5Memoire
-    && Math.abs((graph.g5Memoire.format || format) - format) / format < 0.25 ? graph.g5Memoire : null;
+  const memory = !inReplay && graph.g5Memory
+    && Math.abs((graph.g5Memory.format || format) - format) / format < 0.25 ? graph.g5Memory : null;
   // the clock drives the glides; a replayed slice is always drawn afresh
   const now = Date.now(), glideMs = REDUCED ? 0 : GLIDE.ms;
   const lay = (from, at, tighten = false) => layoutG5(entry, { format, elevation: G5_CAMERA.elevation, memoire: from, now: at, glideMs, tighten });
   const d = lay(memory, inReplay ? undefined : now, !!graph.layersChanged);
-  if (!inReplay) graph.g5Memoire = d.memoire;
+  if (!inReplay) graph.g5Memory = d.memoire;
   scheduleGlide(d.gliding);
   // sessions left, or a layer changed: the view goes, in the same time, where the scene goes
   const follow = d.tightens;
@@ -3576,6 +3572,8 @@ function initGraph() {
       v.sph.scale.setScalar(v.base * kS);
       v.halo.scale.setScalar(v.base * kS * HALO_K);
       extrasScale(v, v.base * kS);
+      const headPx = v.base * kS * pxByUnite;   // the head, in px on screen
+      dressBands(v, v.base * kS, headPx);   // the bands carry the names, or their color from afar
       const R = rendered();
       v.travaille = sessionSceneWorks(v.n, Date.now());
       v.jobDeFond = backgroundJob(v.n.sess) !== null;
@@ -3586,7 +3584,7 @@ function initGraph() {
       if (R.g5) setWaves(v, t);
       // names always visible (role and repository, readable); on a long period, the main
       // ones only.
-      labelSet(v.n.id, pv, cam, camDir, v.base * kS * pxByUnite, hPx, wL, viewTag(v.n.id, hover), dN, pending);
+      labelSet(v.n.id, pv, cam, camDir, headPx * LABEL_K, hPx, wL, viewTag(v.n.id, hover), dN, pending);
     }
 
     graph.waves.end(t);
@@ -3800,7 +3798,7 @@ function updateBeams(t) {
     const vit = BEAM.vitMin + (BEAM.vitMax - BEAM.vitMin) * T;
     const linked = !l.__absent && (!graph.hlNode || (graph.hlLinks && graph.hlLinks.has(l)));
     const breathes = frozen ? 1 : 0.8 + 0.2 * Math.sin(tt / 900 + key.length);
-    const op = (P.additif ? 0.16 + 0.62 * T : 0.22 + 0.6 * T) * breathes * (linked ? 1 : 0.08);
+    const op = (P.additif ? 0.16 + 0.62 * T : 0.22 + 0.6 * T) * breathes * linkShown(l) * (linked ? 1 : 0.08);
     f.lignes.forEach((ln, j) => {
       const pos = ln.geometry.attributes.position;
       const phase = (j * Math.PI * 2) / f.lignes.length;
@@ -3839,7 +3837,7 @@ function clearBeams() {
 }
 
 /**
- * The label of a human: "clara · humain". No code nor repository: they have none; the name
+ * The label of a human: "emma · humain". No code nor repository: they have none; the name
  * is enough, the type says the rest. The machine lives in the tooltip (handle name@machine).
  */
 export function humLabel(x) {
@@ -4175,7 +4173,7 @@ function resolveTagsG5(pending, wL, hTotal, hover, islands) {
  * context gauge, edge in the color of its account. Rebuilt only if what it shows changes.
  */
 function sessionTag(el, s) {
-  const state = sessionState(s);
+  const state = showsHibernatedBadge(s) || s.state === 'hibernated' ? 'hibernated' : sessionState(s);
   const m = s.metrics;
   const pct = m && m.percent != null ? m.percent : null;
   const em = measureState(m);   // failure said, cumulative total never a %
@@ -4850,7 +4848,7 @@ export function updateGraph(rawOv) {
     if (d.recadrer && !discreet && !contextChanged) frameView(false, 400);
   }
   if (applyReset) {
-    graph.g5Memoire = null;
+    graph.g5Memory = null;
     graph.ilesSig = null;
     graph.ilesStyle = null;
     clearTimeout(graph.decayT);
@@ -5575,6 +5573,8 @@ function detailsSession(s) {
     h('div', { class: 'tt-state' }, statePill(state),
       textPresence(s) ? ` · ${textPresence(s)}` : '',
       view && s.state !== 'ended' ? ` · ${view}` : ''),
+    // one state, its reason: a session that will not answer for now says why (#895).
+    sessionAnswerLine(s.answer) ? h('div', { class: 'tt-ident', text: sessionAnswerLine(s.answer) }) : null,
     // what can be expected from the tool, in plain words.
     s.waiting ? h('div', { class: 'tt-waiting', text: s.waiting }) : null,
     s.warning ? h('div', { class: 'tt-warn', text: localizeServerText(s.warning) }) : null,

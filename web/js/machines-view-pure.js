@@ -10,7 +10,101 @@
  * tests in tests/front/machines-view.test.mjs.
  */
 
+// @ts-check
+
 import { foldCard, underRoot } from './machines-pure.js';
+
+/**
+ * Type contracts for the Machines screen view.
+ */
+/**
+ * @typedef {object} ToolInstall
+ * @property {string} [tool]
+ * @property {(string|null)} [version]
+ * @property {string} [state]
+ *
+ * @typedef {object} TrustRootIn
+ * @property {string} [state]
+ * @property {string} [path]
+ * @property {boolean} [trust_new]
+ *
+ * @typedef {object} RepoLike
+ * @property {boolean} [declared]
+ * @property {boolean} [checked]
+ * @property {string} [state]
+ * @property {boolean} [ignored]
+ * @property {string} [key]
+ * @property {string} [path]
+ * @property {string} [name]
+ * @property {string[]} [tools]
+ *
+ * @typedef {object} MachineView
+ * @property {(string|number)} [id]
+ * @property {string} [machine]
+ * @property {boolean} [mine]
+ * @property {({alive?: boolean}|null)} [connector]
+ * @property {boolean} [access_cut]
+ * @property {unknown[]} [sessions]
+ * @property {boolean} [launches_elsewhere]
+ * @property {ToolInstall[]} [installations]
+ * @property {({tools?: ToolInstall[], roots?: TrustRootIn[]}|null)} [inventory]
+ * @property {RepoLike[]} [repositories]
+ *
+ * @typedef {object} PendingActionItem
+ * @property {string} id
+ * @property {string} kind
+ * @property {string} machine
+ * @property {string} label
+ * @property {(string|number)} [machineId]
+ * @property {string} [key]
+ * @property {(string|null)} [detail]
+ * @property {(string|null)} [at]
+ * @property {({kind: string, key?: string}|null)} body
+ * @property {boolean} enabled
+ * @property {(string|null)} reason
+ * @property {(string|null)} [root]
+ * @property {string[]} [tools]
+ *
+ * @typedef {object} EnrollmentReq
+ * @property {string} [user_code]
+ * @property {string} [machine]
+ * @property {string} [requested_at]
+ *
+ * @typedef {object} EnrollmentsDesk
+ * @property {({items?: EnrollmentReq[]}|null)} [pending]
+ *
+ * @typedef {object} SavedElementState
+ * @property {string} [value]
+ * @property {number} [start]
+ * @property {number} [end]
+ * @property {boolean} [open]
+ * @property {boolean} [hidden]
+ *
+ * @typedef {object} TypingSkipInput
+ * @property {boolean} [tick]
+ * @property {boolean} [typing]
+ * @property {(number|null)} [waitingSince]
+ * @property {number} [now]
+ *
+ * @typedef {object} SameSkipInput
+ * @property {boolean} [tick]
+ * @property {boolean} [rendered]
+ * @property {boolean} [same]
+ * @property {number} [renderedAt]
+ * @property {number} [now]
+ *
+ * @typedef {object} FilterVisibleInput
+ * @property {number} [n]
+ * @property {string} [query]
+ * @property {boolean} [focused]
+ * @property {boolean} [wasShown]
+ *
+ * @typedef {object} ViewState
+ * @property {unknown} sel
+ * @property {({id: unknown, kind: string}|null)} panel
+ * @property {string} query
+ * @property {boolean} shown
+ */
 
 // -- the view's beat
 // ---------------------------------------------------------------------------------
@@ -46,6 +140,8 @@ export function sameSnapshot(prev, next) {
  * `tick`: the call comes from the beat (not from the user nor an action); `typing`: a
  * non-empty filter has the focus; `waitingSince`: when the first beat of this wait was
  * skipped (null: none yet); `now`: the clock (ms).
+ * @param {TypingSkipInput} input
+ * @returns {boolean}
  */
 export function typingSkip({ tick, typing, waitingSince = null, now = 0 } = {}) {
   if (!tick || !typing) return false;
@@ -55,6 +151,8 @@ export function typingSkip({ tick, typing, waitingSince = null, now = 0 } = {}) 
 /**
  * After reading: whether a beat leaves the view as it is. `rendered`: the view is drawn;
  * `same`: the snapshot did not change; `renderedAt`: when it was last drawn (ms).
+ * @param {SameSkipInput} input
+ * @returns {boolean}
  */
 export function sameSkip({ tick, rendered, same, renderedAt = 0, now = 0 } = {}) {
   return !!tick && !!rendered && !!same && now - renderedAt < MAX_SAME_AGE_MS;
@@ -88,17 +186,15 @@ export function restorable(saved, kind) {
 // -------------------------------------------------------------------------------
 //
 // What awaits a decision on the user's own machines, in one flat list: enrollments (platform
-// administrator only, the one line across owners), projects to approve, tools and accounts
-// to confirm, roots to confirm. One source for the rows at the top of the board and the
-// bead of each machine on a phone. A machine of someone else (`mine: false`, which only the platform
+// administrator only, the one line across owners), tools to confirm, roots to confirm, and
+// projects to approve. Tool accounts are auto-confirmed on first declaration and no longer
+// require confirmation here. One source for the pending box at the top of the screen and the
+// per-machine pending badge. A machine of someone else (`mine: false`, which only the platform
 // administrator sees) never enters it: inventory choices are accepted from the owner only.
 // A server that does not say `mine` lists only the caller's machines: absent counts as mine.
 
 /** The order of the kinds: the many projects of a new machine do not push the rest down. */
-export const PENDING_KINDS = ['enrollment', 'tool', 'tool_account', 'root', 'repository'];
-
-/** How many rows stand at the top before "See the N others". */
-export const PENDING_VISIBLE = 5;
+export const PENDING_KINDS = ['enrollment', 'tool', 'root', 'repository'];
 
 /** Whether the machine is the caller's (absent `mine`: yes). */
 export const isMine = (p) => !!p && p.mine !== false;
@@ -170,15 +266,6 @@ export function pendingActions(machines, accountsById, enrollments) {
       out.push({ ...base, id: `tool|${p.machine}|${o.tool}`, kind: 'tool', key: o.tool, label: o.tool,
         detail: o.version, body: { kind: 'tool', key: o.tool } });
     }
-    for (const id of p.tool_accounts || []) {
-      const c = accountsById && accountsById.get(id);
-      if (!c) continue;
-      const view = (c.machines || []).find((x) => x.machine === p.machine) || {};
-      if ((view.state || 'detected') !== 'detected') continue;
-      out.push({ ...base, id: `tool_account|${p.machine}|${c.id}`, kind: 'tool_account', key: String(c.id),
-        label: [c.provider_label, c.label].filter(Boolean).join(' · '), detail: null,
-        body: { kind: 'tool_account', tool_account_id: c.id } });
-    }
     for (const r of (p.inventory && p.inventory.roots) || []) {
       if (!r || r.state !== 'detected') continue;
       out.push({ ...base, id: `root|${p.machine}|${r.path}`, kind: 'root', key: r.path, label: r.path, detail: null,
@@ -187,17 +274,6 @@ export function pendingActions(machines, accountsById, enrollments) {
   }
   const rank = (k) => PENDING_KINDS.indexOf(k);
   return out.sort((a, b) => (rank(a.kind) - rank(b.kind)) || byText(a.machine, b.machine) || byText(a.label, b.label));
-}
-
-/** The rows at the top: the first `n` shown, the count of the others. */
-export function capPending(list, n = PENDING_VISIBLE) {
-  const l = list || [];
-  return { visible: l.slice(0, n), rest: Math.max(0, l.length - n) };
-}
-
-/** How many decisions await on one machine (its bead on a phone), from the same list. */
-export function pendingFor(list, machineId) {
-  return (list || []).filter((x) => x.kind !== 'enrollment' && x.machineId === machineId).length;
 }
 
 /**
@@ -260,19 +336,3 @@ export function filterVisible({ n = 0, query = '', focused = false, wasShown = f
   return n >= FILTER_FROM || (wasShown && (String(query).trim() !== '' || focused));
 }
 
-/** The panels a machine can open under the heads of the board. */
-export const PANELS = ['folders', 'details'];
-
-/**
- * The view state kept across rereads and for the browser session: the machine selected on a
- * phone (`sel`), the open panel (`panel`: `{id, kind}`), the project filter (`query`,
- * `shown`). What names a machine that left is dropped.
- * `ids`: the machines on screen; null keeps them all (a state read back from storage).
- */
-export function mergeViewState(prev, ids) {
-  const p = prev && typeof prev === 'object' ? prev : {};
-  const here = (id) => id != null && (ids == null || ids.some((x) => String(x) === String(id)));
-  const panel = p.panel && PANELS.includes(p.panel.kind) && here(p.panel.id) ? { id: p.panel.id, kind: p.panel.kind } : null;
-  return { sel: here(p.sel) ? p.sel : null, panel,
-    query: typeof p.query === 'string' ? p.query : '', shown: p.shown === true };
-}

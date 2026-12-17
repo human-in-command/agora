@@ -31,8 +31,11 @@ func (g *Operations) threads(a A, _ *string) (Output, error) {
 	var lines []string
 	for _, x := range items {
 		t := pyjson.Obj(x)
-		head := strings.TrimRight("#"+s(t.Get("id"))+" "+s(pyjson.Or(pyjson.Or(words.Wire(words.ThreadTier, t.Get("tier")), words.Wire(words.ThreadState, t.Get("state"))), "")), " ")
-		bits := []string{head + " \"" + OneLine(t.Get("subject"), 80) + "\""}
+		ref := "\"" + OneLine(t.Get("subject"), 80) + "\" (#" + s(t.Get("id")) + ")"
+		if state := s(pyjson.Or(pyjson.Or(words.Wire(words.ThreadTier, t.Get("tier")), words.Wire(words.ThreadState, t.Get("state"))), "")); state != "" {
+			ref += " " + state
+		}
+		bits := []string{ref}
 		if pyjson.Truthy(t.Get("state")) && !pyjson.Equal(t.Get("state"), "open") {
 			bits = append(bits, s(words.Wire(words.ThreadState, t.Get("state"))))
 		}
@@ -89,8 +92,11 @@ func (g *Operations) directory(currentState any, all bool) (Output, error) {
 	var lines []string
 	for _, x := range items {
 		t := pyjson.Obj(x)
-		head := strings.TrimRight("#"+s(t.Get("id"))+" "+s(pyjson.Or(pyjson.Or(words.Wire(words.ThreadTier, t.Get("tier")), words.Wire(words.ThreadState, t.Get("state"))), "")), " ")
-		bits := []string{head + " \"" + OneLine(t.Get("subject"), 80) + "\""}
+		ref := "\"" + OneLine(t.Get("subject"), 80) + "\" (#" + s(t.Get("id")) + ")"
+		if state := s(pyjson.Or(pyjson.Or(words.Wire(words.ThreadTier, t.Get("tier")), words.Wire(words.ThreadState, t.Get("state"))), "")); state != "" {
+			ref += " " + state
+		}
+		bits := []string{ref}
 		if pyjson.Truthy(t.Get("state")) && !pyjson.Equal(t.Get("state"), "open") {
 			bits = append(bits, s(words.Wire(words.ThreadState, t.Get("state"))))
 		}
@@ -102,7 +108,7 @@ func (g *Operations) directory(currentState any, all bool) (Output, error) {
 		case pyjson.Equal(t.Get("entry"), "participant"):
 			bits = append(bits, "you are in")
 		case pyjson.Equal(t.Get("entry"), "free"):
-			bits = append(bits, "open: odea join "+s(t.Get("id")))
+			bits = append(bits, "open: odea join "+s(t.Get("id"))+" \"why you enter\"")
 		case pyjson.Equal(t.Get("entry"), "request"):
 			bits = append(bits, "odea request-join "+s(t.Get("id"))+" <reason>")
 		default:
@@ -133,7 +139,7 @@ func (g *Operations) thread(a A, _ *string) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	head := "#" + s(t.Get("id")) + " \"" + s(t.Get("subject")) + "\" — " + s(words.Wire(words.ThreadState, t.Get("state")))
+	head := "\"" + s(t.Get("subject")) + "\" (#" + s(t.Get("id")) + ") — " + s(words.Wire(words.ThreadState, t.Get("state")))
 	if pyjson.Truthy(t.Get("tier")) {
 		head += " (" + s(words.Wire(words.ThreadTier, t.Get("tier"))) + ")"
 	}

@@ -66,7 +66,3 @@ test('dans un assemblage : une carte fichier, groupée comme un PDF', () => {
   assert.equal(D.attachmentKind(GEN), 'fichier');
 });
 
-test('les textes d’aide ne parlent plus d’une liste de types', () => {
-  assert.doesNotMatch(P.HELP_ADD, /PNG|ZIP/);
-  assert.match(P.HELP_ADD, /100 Mo/);
-});

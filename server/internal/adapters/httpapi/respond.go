@@ -25,9 +25,6 @@ const (
 
 // WriteJSON encodes payload as UTF-8 JSON with the given HTTP status code.
 func WriteJSON(w http.ResponseWriter, status int, payload any) {
-	if isLegacyCLIWriter(w) {
-		payload = adaptLegacyJSONPayload(payload)
-	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	enc := json.NewEncoder(w)

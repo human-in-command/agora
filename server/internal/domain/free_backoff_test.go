@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"bytes"
 	"encoding/json"
 	"testing"
 	"time"
@@ -75,20 +76,60 @@ func TestAccountBackoffCapabilitiesRoundTripAndActiveCheck(t *testing.T) {
 	}
 }
 
+// The pause between two meter readings lives in its own capabilities key: no
+// account reader mistakes it for a refusal (#942).
+func TestReadBackoffStaysOutOfTheAccountPause(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	// What the app layer writes after a 429 on the usage endpoint.
+	caps := []byte(`{"plan":"pro","read_backoff":{"n":1,"until":"2026-12-14T10:10:00Z"}}`)
+
+	if st := ReadAccountBackoff(caps); st != nil {
+		t.Fatalf("a refused reading is not an account refusal, got %+v", st)
+	}
+	if st := ActiveAccountBackoff(caps, now.Add(time.Minute)); st != nil {
+		t.Fatalf("a refused reading must not pause the account, got %+v", st)
+	}
+	if paused := QuotaPausedProviders([]ToolAccount{
+		{ID: 1, Provider: "opencode", BillingTier: BillingTierFree, Capabilities: caps},
+	}, now.Add(time.Minute)); paused["opencode"] {
+		t.Fatal("a refused reading must not take the provider out of automatic arbitration")
+	}
+	if windows := BackoffQuotaWindows([]ToolAccount{
+		{ID: 1, Provider: "opencode", BillingTier: BillingTierFree, Capabilities: caps},
+	}, now.Add(time.Minute)); len(windows) != 0 {
+		t.Fatalf("a refused reading must not read as an exhausted window, got %+v", windows)
+	}
+
+	// A refusal to write the account pause leaves the reading pause alone.
+	refused := AdvanceAccountBackoff(nil, "usage limit reached", now, nil)
+	written := WriteAccountBackoff(caps, &refused)
+	if !bytes.Contains(written, []byte(`"read_backoff"`)) {
+		t.Fatalf("WriteAccountBackoff dropped the reading pause: %s", string(written))
+	}
+	cleared := WriteAccountBackoff(caps, nil)
+	if !bytes.Contains(cleared, []byte(`"read_backoff"`)) {
+		t.Fatalf("clearing the account pause dropped the reading pause: %s", string(cleared))
+	}
+}
+
 func TestIsFreeFailureTriggeringBackoff(t *testing.T) {
 	t.Parallel()
 	for _, msg := range []string{
 		"HTTP 503 Service Unavailable",
 		"APIError (429) Rate limit exceeded: free-models-per-day",
 		"usage limit reached for grok",
+		"Free usage limit reached. Subscribe to keep going",
+		"Rate limit exceeded: free-models-per-day-high-balance",
 		"model overloaded, please retry",
 		"Requesty: limit of concurrent requests reached, please retry",
+		"opencode: Not Found: The requested model does not exist (HTTP 404)",
 	} {
 		if !IsFreeFailureTriggeringBackoff(msg) {
 			t.Fatalf("expected %q to trigger free backoff", msg)
 		}
 	}
-	for _, msg := range []string{"", "binary not found in PATH", "permission denied on workspace"} {
+	for _, msg := range []string{"Provider returned error (HTTP 429)", "too many requests", "", "binary not found in PATH", "permission denied on workspace", "folder does not exist"} {
 		if IsFreeFailureTriggeringBackoff(msg) {
 			t.Fatalf("expected %q NOT to trigger free backoff", msg)
 		}

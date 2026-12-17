@@ -45,7 +45,7 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 	machRepo := postgres.NewMachineRepo(pool)
 	sessRepo := postgres.NewSessionRepo(pool)
 	msgRepo := postgres.NewMessagingRepo(pool)
-	orchRepo := postgres.NewOrchestrationRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool).WithClock(clk)
 	workerRepo := postgres.NewWorkerRepo(pool)
 
 	msgSvc := app.NewMessagingService(tx, msgRepo, authRepo, bus, clk)
@@ -109,8 +109,8 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 	// Helper to seed an Odea-launched session with an open thread.
 	seedLaunchedSession := func(code, sessionKey, cwd string, startedAt time.Time) (sessID, threadID int64) {
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id)
-			VALUES ($1, $2, $3, 'claude-code', 'push', $4, $5, $6, $7, $8)
+			INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id, deliverer)
+			VALUES ($1, $2, $3, 'claude-code', 'push', $4, $5, $6, $7, $8, 'connector')
 			RETURNING id
 		`, agentID, code, sessionKey, startedAt, baseNow, cwd, instID, toolAccountID).Scan(&sessID); err != nil {
 			t.Fatalf("seed session %s: %v", code, err)
@@ -407,8 +407,8 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 	}
 	var sess4ID, thread4ID, h4ID int64
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, ended_at, end_reason, cwd, installation_id, tool_account_id)
-		VALUES ($1, 'hb004', 'sk-hb004', 'codex', 'push', $2, $2, $3, 'detached', '/work/private-app', $4, $5)
+		INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, ended_at, end_reason, cwd, installation_id, tool_account_id, deliverer)
+		VALUES ($1, 'hb004', 'sk-hb004', 'codex', 'push', $2, $2, $3, 'detached', '/work/private-app', $4, $5, 'connector')
 		RETURNING id
 	`, codexAgentID, baseNow.Add(-60*time.Minute), baseNow.Add(-5*time.Minute), codexInstID, codexAccID).Scan(&sess4ID); err != nil {
 		t.Fatalf("seed sess4: %v", err)
@@ -528,7 +528,7 @@ func TestWarmHibernateCloseAndExpiryPreserveParticipationAndPreventSelfWakePG17(
 	machRepo := postgres.NewMachineRepo(pool)
 	sessRepo := postgres.NewSessionRepo(pool)
 	msgRepo := postgres.NewMessagingRepo(pool)
-	orchRepo := postgres.NewOrchestrationRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool).WithClock(clk)
 	workerRepo := postgres.NewWorkerRepo(pool)
 
 	msgSvc := app.NewMessagingService(tx, msgRepo, authRepo, bus, clk)
@@ -590,8 +590,8 @@ func TestWarmHibernateCloseAndExpiryPreserveParticipationAndPreventSelfWakePG17(
 
 	seedSession := func(code, sessionKey string, startedAt time.Time) (sessID, threadID int64) {
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id)
-			VALUES ($1, $2, $3, 'claude-code', 'push', $4, $5, '/work/example-repo', $6, $7)
+			INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id, deliverer)
+			VALUES ($1, $2, $3, 'claude-code', 'push', $4, $5, '/work/example-repo', $6, $7, 'connector')
 			RETURNING id
 		`, agentID, code, sessionKey, startedAt, baseNow, instID, toolAccountID).Scan(&sessID); err != nil {
 			t.Fatalf("seed session %s: %v", code, err)
@@ -847,7 +847,7 @@ func TestWarmHibernateAttachSpawnBatchCapAndStageLinesPG17(t *testing.T) {
 	machRepo := postgres.NewMachineRepo(pool)
 	sessRepo := postgres.NewSessionRepo(pool)
 	msgRepo := postgres.NewMessagingRepo(pool)
-	orchRepo := postgres.NewOrchestrationRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool).WithClock(clk)
 	workerRepo := postgres.NewWorkerRepo(pool)
 
 	msgSvc := app.NewMessagingService(tx, msgRepo, authRepo, bus, clk)
@@ -914,8 +914,8 @@ func TestWarmHibernateAttachSpawnBatchCapAndStageLinesPG17(t *testing.T) {
 		t.Fatalf("seed observer agent: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id)
-		VALUES ($1, 'obs01', 'sk-obs01', 'claude-code', 'push', $2, $3, '/work/example-repo', $4, $5)
+		INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id, deliverer)
+		VALUES ($1, 'obs01', 'sk-obs01', 'claude-code', 'push', $2, $3, '/work/example-repo', $4, $5, 'connector')
 		RETURNING id
 	`, observerAgentID, baseNow.Add(-2*time.Hour), baseNow, instID, toolAccountID).Scan(&observerSessID); err != nil {
 		t.Fatalf("seed observer session: %v", err)
@@ -926,8 +926,8 @@ func TestWarmHibernateAttachSpawnBatchCapAndStageLinesPG17(t *testing.T) {
 		skey := fmt.Sprintf("claude-1799000-%d", i)
 		startedAt := baseNow.Add(-90 * time.Minute)
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO sessions (agent_id, code, role, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id)
-			VALUES ($1, $2, $3, $4, 'claude-code', 'push', $5, $6, '/work/example-repo', $7, $8)
+			INSERT INTO sessions (agent_id, code, role, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id, deliverer)
+			VALUES ($1, $2, $3, $4, 'claude-code', 'push', $5, $6, '/work/example-repo', $7, $8, 'connector')
 			RETURNING id
 		`, agentID, code, fmt.Sprintf("Worker %d", i), skey, startedAt, baseNow, instID, toolAccountID).Scan(&sessID); err != nil {
 			t.Fatalf("seed session %s: %v", code, err)
@@ -1093,4 +1093,200 @@ func TestWarmHibernateAttachSpawnBatchCapAndStageLinesPG17(t *testing.T) {
 	if len(stages) != 2 || stages[0] != domain.HandoffLineStageNoteDeposited || stages[1] != domain.HandoffLineStageLaunchRequested {
 		t.Fatalf("classic handoff stages = %v, want [%s %s]", stages, domain.HandoffLineStageNoteDeposited, domain.HandoffLineStageLaunchRequested)
 	}
+}
+
+// TestWarmHibernateSkipsDeliveryUnavailableSessionsPG17 verifies that the
+// warm-hibernation tick never triggers a hibernation handoff for a session
+// delivery cannot reach right now (credit-paused, suspended provider, blocked
+// delivery, missing deliverer, or held for a credit switch), and triggers it
+// cleanly once the blocker clears.
+func TestWarmHibernateSkipsDeliveryUnavailableSessionsPG17(t *testing.T) {
+	pool := startWorkerTestPostgres(t)
+	ctx := context.Background()
+
+	baseNow := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	clk := ports.NewFakeClock(baseNow)
+	tx := postgres.NewTxManager(pool)
+	bus := &fakeEventBus{}
+	eph := postgres.NewEphemeralStore(pool, clk)
+	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
+
+	authRepo := postgres.NewAuthRepo(pool)
+	machRepo := postgres.NewMachineRepo(pool)
+	sessRepo := postgres.NewSessionRepo(pool)
+	msgRepo := postgres.NewMessagingRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool).WithClock(clk)
+	workerRepo := postgres.NewWorkerRepo(pool)
+
+	msgSvc := app.NewMessagingService(tx, msgRepo, authRepo, bus, clk)
+	orchSvc := app.NewOrchestrationService(tx, orchRepo, machRepo, sessRepo, msgSvc, bus, clk)
+	orchSvc.SetEphemeralStore(eph)
+	orchSvc.SetLogger(logger)
+
+	workerCfg := app.DefaultWorkerConfig()
+	workerCfg.Location = time.UTC
+	workerSvc := app.NewWorkerService(tx, workerRepo, bus, eph, clk, logger, workerCfg)
+	workerSvc.SetWarmHibernateOrchestrator(orchSvc)
+
+	var ownerID, machineID, humanAgentID, agentID, toolAccountID, instID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users (login, display_name, email, platform_admin,
+			warm_hibernate_enabled, warm_hibernate_idle_minutes, warm_hibernate_context_min)
+		VALUES ('hib_del', 'Delivery Skip Operator', 'hib_del@example.test', TRUE, TRUE, 45, 50000)
+		RETURNING id
+	`).Scan(&ownerID); err != nil {
+		t.Fatalf("seed user: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO machines (owner_user_id, name, kind, is_operator)
+		VALUES ($1, 'hib-del-host', 'machine', TRUE) RETURNING id
+	`, ownerID).Scan(&machineID); err != nil {
+		t.Fatalf("seed machine: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo, user_id)
+		VALUES ($1, 'human', 'hib_del', '', $2) RETURNING id
+	`, machineID, ownerID).Scan(&humanAgentID); err != nil {
+		t.Fatalf("seed human agent: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key)
+		VALUES ($1, 'anthropic', 'Claude Sub', 'subscription', 'anthropic:hib-del') RETURNING id
+	`, ownerID).Scan(&toolAccountID); err != nil {
+		t.Fatalf("seed tool account: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO installations (machine_id, tool, version, tool_account_id, compat_status)
+		VALUES ($1, 'claude-code', '1.0.0', $2, 'supported') RETURNING id
+	`, machineID, toolAccountID).Scan(&instID); err != nil {
+		t.Fatalf("seed installation: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO agents (machine_id, agent_type, name, repo)
+		VALUES ($1, 'claude-code', 'hib-del-worker', 'example/repo') RETURNING id
+	`, machineID).Scan(&agentID); err != nil {
+		t.Fatalf("seed worker agent: %v", err)
+	}
+
+	// seedIdle seeds one idle fill-gauge session above the floor; deliverer
+	// stays NULL when the scenario needs an unreachable session.
+	seedIdle := func(code string, deliverer *string) int64 {
+		var sessID int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, cwd, installation_id, tool_account_id, deliverer)
+			VALUES ($1, $2, $3, 'claude-code', 'push', $4, $5, '/work/example-repo', $6, $7, $8)
+			RETURNING id
+		`, agentID, code, "sk-"+code, baseNow.Add(-50*time.Minute), baseNow, instID, toolAccountID, deliverer).Scan(&sessID); err != nil {
+			t.Fatalf("seed session %s: %v", code, err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO session_metrics (session_id, context_used, context_max, nature, metric_state, measured_at)
+			VALUES ($1, 80000, 200000, 'fill', 'ok', $2)
+		`, sessID, baseNow.Add(-5*time.Minute)); err != nil {
+			t.Fatalf("seed session_metrics %s: %v", code, err)
+		}
+		var threadID int64
+		resJSON, _ := json.Marshal(map[string]any{"session_id": "sk-" + code})
+		paramsJSON, _ := json.Marshal(map[string]any{"machine_id": machineID, "tool": "claude-code"})
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO actions (
+				type, target_installation_id, target_tool_account_id,
+				requester_kind, requester_handle, depth, state, parameters, result, requested_at, finished_at
+			) VALUES ('agora/host.session.spawn', $1, $2, 'operator', 'hib_del@agora', 1, 'done', $3, $4, $5, $5)
+		`, instID, toolAccountID, paramsJSON, resJSON, baseNow.Add(-50*time.Minute)); err != nil {
+			t.Fatalf("seed spawn action for %s: %v", code, err)
+		}
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO threads (subject, created_by, created_session, created_at, state, last_activity_at, scope, owner_user_id)
+			VALUES ('Delivery Skip ' || $1, $2, $3, $4, 'open', $4, 'personal', $5)
+			RETURNING id
+		`, code, agentID, sessID, baseNow.Add(-50*time.Minute), ownerID).Scan(&threadID); err != nil {
+			t.Fatalf("seed thread %s: %v", code, err)
+		}
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
+			VALUES ($1, $2, $3, 'creator', $4), ($1, $5, NULL, 'member', $4)
+		`, threadID, agentID, sessID, baseNow.Add(-50*time.Minute), humanAgentID); err != nil {
+			t.Fatalf("seed participants %s: %v", code, err)
+		}
+		return sessID
+	}
+	connector := "connector"
+	wantTick := func(want int, phase string) {
+		t.Helper()
+		triggered, err := workerSvc.RunWarmHibernateTick(ctx)
+		if err != nil {
+			t.Fatalf("%s: RunWarmHibernateTick: %v", phase, err)
+		}
+		if triggered != want {
+			t.Fatalf("%s: triggered = %d, want %d", phase, triggered, want)
+		}
+	}
+
+	// (a) Credit-paused (fresh quota at 100% with a future reset): skipped, then
+	// hibernated once the quota is no longer at the wall.
+	seedIdle("dela1", &connector)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO quotas (tool_account_id, scope, window_name, utilization, resets_at, measured_at, source, reliability)
+		VALUES ($1, '', '5h', 100.0, $2, $3, 'connector', 'official')
+	`, toolAccountID, baseNow.Add(2*time.Hour), baseNow); err != nil {
+		t.Fatalf("seed exhausted quota: %v", err)
+	}
+	wantTick(0, "credit paused")
+	if _, err := pool.Exec(ctx, `UPDATE quotas SET utilization = 10.0`); err != nil {
+		t.Fatalf("relax quota: %v", err)
+	}
+	wantTick(1, "credit resumed")
+
+	// (b) Suspended provider (switches sessions): skipped, then hibernated
+	// once the suspension is lifted.
+	seedIdle("dela2", &connector)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO tool_account_choices (tool_account_id, kind, state, decided_at, decided_by, switches_sessions)
+		VALUES ($1, 'suspended', 'confirmed', $2, 'operator', TRUE)
+	`, toolAccountID, baseNow); err != nil {
+		t.Fatalf("seed suspension: %v", err)
+	}
+	wantTick(0, "suspended")
+	if _, err := pool.Exec(ctx, `DELETE FROM tool_account_choices`); err != nil {
+		t.Fatalf("lift suspension: %v", err)
+	}
+	wantTick(1, "suspension lifted")
+
+	// (c) delivery_blocked set: skipped, then hibernated once cleared.
+	sessC := seedIdle("dela3", &connector)
+	if _, err := pool.Exec(ctx, `
+		UPDATE sessions SET delivery_blocked = 'guardrail refusal', delivery_blocked_at = $2 WHERE id = $1
+	`, sessC, baseNow); err != nil {
+		t.Fatalf("block delivery: %v", err)
+	}
+	wantTick(0, "delivery blocked")
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET delivery_blocked = NULL, delivery_blocked_at = NULL WHERE id = $1`, sessC); err != nil {
+		t.Fatalf("unblock delivery: %v", err)
+	}
+	wantTick(1, "delivery unblocked")
+
+	// (d) deliverer NULL: unreachable, then hibernated once the connector claims it.
+	sessD := seedIdle("dela4", nil)
+	wantTick(0, "no deliverer")
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET deliverer = 'connector' WHERE id = $1`, sessD); err != nil {
+		t.Fatalf("claim deliverer: %v", err)
+	}
+	wantTick(1, "deliverer claimed")
+
+	// (e) Held for an in-flight credit switch: skipped, then hibernated once
+	// the switch handoff is gone.
+	sessE := seedIdle("dela5", &connector)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO handoffs (session_id, agent_id, state, requester_kind, requester_handle,
+			owner_user_id, parameters, handoff_note, reason, requested_at, due_at, trigger_kind)
+		VALUES ($1, $2, 'launch', 'operator', 'hib_del@agora', $3, $4::jsonb, 'credit switch', 'credit', $5, $6, 'auto')
+	`, sessE, agentID, ownerID, `{"credit_switch": true}`, baseNow.Add(-10*time.Minute), baseNow.Add(50*time.Minute)); err != nil {
+		t.Fatalf("seed credit-switch handoff: %v", err)
+	}
+	wantTick(0, "credit switch held")
+	if _, err := pool.Exec(ctx, `DELETE FROM handoffs WHERE session_id = $1 AND state = 'launch'`, sessE); err != nil {
+		t.Fatalf("clear credit-switch handoff: %v", err)
+	}
+	wantTick(1, "credit switch done")
 }

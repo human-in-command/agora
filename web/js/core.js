@@ -28,7 +28,7 @@ export {
   byRepo, clearTints, DECISION_KIND, doSessionName, editorialSlotColors, ENROLL_STATE,
   hasRepo, HUMAN_TYPE, humanAgent, ident, identText, machineLabel, ORDER_STATE,
   PL_SESSION_STATE, repoHead, SESSION_STATE, sessionAddress, sessionNameEl, sessionState,
-  sessionStyle, statePill, statePoint, tag, textPresence, THREAD_STATE, TIER, toolLabel,
+  sessionStyle, statePill, statePoint, tag, textPresence, THREAD_STATE, toolLabel,
   toolName,
 } from './core-ident.js';
 

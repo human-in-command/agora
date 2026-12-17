@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — plan-metering-ribbon-pure.js:
  * Pure header-ribbon logic: billing tier classification, fold persistence, bare provider
@@ -11,6 +12,7 @@ import { tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatPercent } from './formats-pure.js';
 import { localAccountStatus } from './subscription-models-pure.js';
 import { canonicalAccountName, filterOrphanAccounts, isLocalAccount } from './account-quota-pure.js';
+import { isUnmeasuredConnected, providerHasMeter, subscriptionAvailable } from './subscription-availability-pure.js';
 import {
   DEFAULT_DAILY_REQUEST_LIMIT,
   normalizeScope,
@@ -33,7 +35,6 @@ const BILLING_TIER_KEY = {
 };
 const LOCAL_STATE_TIER = { ready: 'open', cold: 'warm', busy: 'warn', offline: 'stale' };
 const LOCAL_STATE_RANK = { ready: 0, cold: 1, busy: 2, offline: 3 };
-const BLOCKING_CONN_ERROR_CODES = new Set(['auth_failed', 'no_machine', 'unauthenticated', 'not_connected']);
 
 /** Display name for the header ribbon. */
 export function ribbonDisplayName(c, all = []) {
@@ -114,7 +115,8 @@ export function compactTokens(n) {
 
 /**
  * Formats an active post-failure backoff (`retry_at` in RFC3339) as a compact countdown
- * (`↻ dans 12 min` / `↻ in 12 min`), or null when absent or already elapsed.
+ * (`↻ dans 12 min` / `↻ in 12 min`), or null when absent or already elapsed. `duree` carries
+ * the bare duration, for callers phrasing the backoff themselves (#910).
  */
 export function retryCountdown(retryAt, nowMs = Date.now()) {
   const target = parseIsoTime(retryAt);
@@ -128,6 +130,7 @@ export function retryCountdown(retryAt, nowMs = Date.now()) {
     active: true,
     remainingMs,
     minutes: mins,
+    duree,
     label: tp('forfaits.retry_in', { duree }),
   };
 }
@@ -193,10 +196,13 @@ export function accountLiveUsage(csOrAccount, nowMs = Date.now()) {
 }
 
 /**
- * Computes the aggregated fill summary for a collapsible billing-tier group (`free` / `paid`
- * / `local`) in the header quota ribbon. Secondary pools never inflate the group summary.
+ * Computes the aggregated summary for a collapsible billing-tier group (`free` / `paid`
+ * / `local`) in the header quota ribbon (#910): the "N of M available" sentence shared by
+ * the three groups, the accounts out of both numbers (suspended, unconnected, offline) with
+ * their reason, plus the measured fill statistics that drive the bar tone. Secondary pools
+ * never inflate the group summary.
  */
-export function ribbonGroupSummary(items) {
+export function ribbonGroupSummary(items, nowMs = Date.now()) {
   const list = Array.isArray(items) ? items : [];
   let measuredCount = 0;
   let pctSum = 0;
@@ -205,14 +211,24 @@ export function ribbonGroupSummary(items) {
   let unmeasuredRetryCount = 0;
   let tokens24h = 0;
   let requests24h = 0;
+  let total = 0;
+  let availableCount = 0;
+  const excluded = [];
   for (const item of list) {
     if (!item) continue;
+    const verdict = subscriptionAvailable(item, nowMs);
+    if (verdict.excluded) {
+      excluded.push({ name: item.name || item.provider || '', reason: verdict.reason });
+      continue;
+    }
+    total += 1;
+    if (verdict.available) availableCount += 1;
     if (item.usage24h) {
       tokens24h += Number(item.usage24h.tokens) || 0;
       requests24h += Number(item.usage24h.requests) || 0;
     }
     if (item.unmeasured) {
-      if (item.suspended || item.manualOnly || item.unconnected) continue;
+      if (item.manualOnly) continue;
       if (item.retry && item.retry.active) {
         unmeasuredRetryCount += 1;
       } else {
@@ -221,6 +237,9 @@ export function ribbonGroupSummary(items) {
       continue;
     }
     if (item.local || item.longPct == null || !Number.isFinite(item.longPct)) continue;
+    // A window whose reset already elapsed carries no current signal: never let a
+    // stale 100% gauge count towards saturation or drive the group red.
+    if (item.longState === 'stale') continue;
     measuredCount += 1;
     const clamped = Math.max(0, Math.min(100, Number(item.longPct)));
     pctSum += clamped;
@@ -229,7 +248,7 @@ export function ribbonGroupSummary(items) {
   const avgPct = measuredCount > 0 ? Math.round(pctSum / measuredCount) : null;
   let tier = 'open';
   if (measuredCount === 0) {
-    if (unmeasuredActiveCount > 0 || tokens24h > 0 || requests24h > 0) tier = 'open';
+    if (availableCount > 0 || tokens24h > 0 || requests24h > 0) tier = 'open';
     else if (unmeasuredRetryCount > 0) tier = 'warn';
     else tier = 'stale';
   } else if (saturatedCount === measuredCount) {
@@ -240,7 +259,9 @@ export function ribbonGroupSummary(items) {
     tier = 'warm';
   }
   return {
-    count: list.length,
+    total,
+    availableCount,
+    excluded,
     measuredCount,
     avgPct,
     saturatedCount,
@@ -375,34 +396,13 @@ export function bareSuspendedEntry(cs, name) {
 }
 
 /**
- * Whether an unmeasured provider has at least one active, non-excluded machine without a
- * blocking auth/connection error. Synthetic unauthenticated accounts (`machines: []`) or
- * accounts whose machines are all excluded / auth-failed return `false`. Legacy fixtures
- * that omit the `machines` array altogether stay backward-compatible (`true`).
+ * The bare ribbon entry of a provider no window measures: no quota rows at all, or rows
+ * that all come from refusals (`source = out_of_credit`, #910) — a provider without a meter
+ * never gets a gauge nor a window, only the sober entry with its backoff when one runs.
  */
-export function isUnmeasuredConnected(csOrAccount) {
-  const list = Array.isArray(csOrAccount) ? csOrAccount : (csOrAccount ? [csOrAccount] : []);
-  if (!list.length) return false;
-  const hasMachinesField = list.some((c) => c && Array.isArray(c.machines));
-  if (!hasMachinesField) return true;
-  for (const c of list) {
-    if (!c || !Array.isArray(c.machines)) continue;
-    for (const m of c.machines) {
-      if (!m || typeof m !== 'object') continue;
-      const st = String(m.state || '').trim().toLowerCase();
-      if (st === 'excluded' || st === 'absent') continue;
-      const errCode = String(m.error_code || '').trim().toLowerCase();
-      if (BLOCKING_CONN_ERROR_CODES.has(errCode)) continue;
-      return true;
-    }
-  }
-  return false;
-}
-
-/** The bare ribbon entry of a provider no window measures. */
 export function bareUnmeasuredEntry(cs, name, manualOnlyIds) {
   if (!Array.isArray(cs) || !cs.length || isSuspendedProvider(cs)) return null;
-  if (cs.some((c) => c && (c.quotas || []).length > 0)) return null;
+  if (providerHasMeter(cs)) return null;
   const connected = isUnmeasuredConnected(cs);
   return {
     provider: cs[0].provider,

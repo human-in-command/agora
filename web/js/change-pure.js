@@ -16,7 +16,66 @@
  * tests/front/changement.test.mjs.
  */
 
+// @ts-check
+
+/**
+ * The scope of a successful call: which views it may make stale. `fil` is the thread
+ * number touched, "*" (the open thread, whichever it is) or null.
+ * @typedef {object} ChangeScope
+ * @property {boolean} fils
+ * @property {boolean} pourtoi
+ * @property {boolean} sessions
+ * @property {boolean} reseau
+ * @property {number|string|null} fil
+ * @property {boolean} [stream]
+ */
+
+/**
+ * A partial scope, completed by `scope()` with the "nothing" defaults.
+ * @typedef {object} PartialScope
+ * @property {boolean} [fils]
+ * @property {boolean} [pourtoi]
+ * @property {boolean} [sessions]
+ * @property {boolean} [reseau]
+ * @property {number|string} [fil]
+ * @property {boolean} [stream]
+ */
+
+/**
+ * The body of a call, as far as `actionScope` reads it (the write carries its thread).
+ * @typedef {object} ChangeBody
+ * @property {number} [thread_id]
+ */
+
+/**
+ * The reading context of `affectedViews`.
+ * @typedef {object} AffectedContext
+ * @property {string} [vue]
+ * @property {number|null} [filOuvert]
+ * @property {number|null} [docFil]
+ */
+
+/**
+ * The state of the reread gate at one instant.
+ * @typedef {object} RereadState
+ * @property {number|null} last
+ * @property {number} now
+ * @property {boolean} inFlight
+ * @property {number} [minGapMs]
+ */
+
+/**
+ * What `createRereadGate` injects: the read, the gap, and the clock/timer.
+ * @typedef {object} RereadGateOptions
+ * @property {() => Promise<void>|void} run
+ * @property {number} [minGapMs]
+ * @property {() => number} [now]
+ * @property {(fn: () => void, ms: number) => unknown} [setTimer]
+ */
+
+/** @type {ChangeScope} */
 const RIEN = { fils: false, pourtoi: false, sessions: false, reseau: false, fil: null };
+/** @param {PartialScope} x @returns {ChangeScope} */
 const scope = (x) => ({ ...RIEN, ...x });
 
 /**
@@ -24,6 +83,7 @@ const scope = (x) => ({ ...RIEN, ...x });
  * by the pattern. The first matching line wins. Screens that reread themselves and touch no
  * other view (People, machines, connectors, layouts, presets) are not listed.
  */
+/** @type {Array.<[string, RegExp, PartialScope]>} */
 const ACTIONS = [
   // The mark of a thread: arrangement only.
   ['*', /^\/api\/v3\/ui\/threads\/(\d+)\/pin$/, { fils: true, pourtoi: true }],
@@ -87,6 +147,7 @@ const ACTIONS = [
  * The scope of a successful call, or null if it changes nothing a view shows (read, or
  * screen that rereads itself).
  */
+/** @param {string|null|undefined} methodName @param {string|null|undefined} filePath @param {ChangeBody|null|undefined} body @returns {ChangeScope|null} */
 export function actionScope(methodName, filePath, body) {
   const m = String(methodName || 'GET').toUpperCase();
   if (m === 'GET' || m === 'HEAD') return null;
@@ -107,6 +168,7 @@ export function actionScope(methodName, filePath, body) {
  * Two scopes in one (actions close together: adding several participants, a batch of
  * sessions). Two different threads: "*".
  */
+/** @param {ChangeScope|null|undefined} a @param {ChangeScope|null|undefined} b @returns {ChangeScope|null} */
 export function mergeScopes(a, b) {
   if (!a) return b ? scope(b) : null;
   if (!b) return scope(a);
@@ -124,6 +186,7 @@ export function mergeScopes(a, b) {
  * badge lives in the tab, on every screen. A hidden view is not reread: going to it rereads
  * it. Returns a Set of 'pourtoi', 'liste', 'fil', 'sessions', 'reseau', 'document'.
  */
+/** @param {ChangeScope|null|undefined} p @param {AffectedContext} [ctx] @returns {Set<string>} */
 export function affectedViews(p, { vue: view, filOuvert: openThread = null, docFil: threadDoc = null } = {}) {
   const v = new Set();
   if (!p) return v;
@@ -153,6 +216,7 @@ export function affectedViews(p, { vue: view, filOuvert: openThread = null, docF
 export const REREAD_MIN_GAP_MS = 5000;
 export const REREAD_BUSY_RETRY_MS = 500;
 
+/** @param {RereadState} input @returns {{run: boolean, delayMs: number}} */
 export function rereadDecision({ last, now, inFlight, minGapMs = REREAD_MIN_GAP_MS }) {
   const gapLeft = last === null || last === undefined ? 0 : Math.max(0, last + minGapMs - now);
   if (inFlight) return { run: false, delayMs: Math.max(gapLeft, REREAD_BUSY_RETRY_MS) };
@@ -167,6 +231,7 @@ export function rereadDecision({ last, now, inFlight, minGapMs = REREAD_MIN_GAP_
  * (one read in flight, at least `minGapMs` between starts, one read waiting its turn, which
  * fetches the latest state). `run()` returns the promise of the read.
  */
+/** @param {RereadGateOptions} input @returns {{request: (s: ChangeScope|null|undefined) => Promise<void>|undefined}} */
 export function createRereadGate({ run, minGapMs = REREAD_MIN_GAP_MS, now = () => Date.now(),
   setTimer = (fn, ms) => setTimeout(fn, ms) }) {
   let last = null;

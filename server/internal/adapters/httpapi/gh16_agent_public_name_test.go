@@ -303,7 +303,8 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 
 	// Alice invites her own fallback agent by full handle (owner handle resolution preserved!).
 	resp, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", sharedTID), map[string]any{
-		"agent": "private-lab-gemini@alice-laptop",
+		"reason": "why this test brings the participant in",
+		"agent":  "private-lab-gemini@alice-laptop",
 	}, hdrAliceSheet)
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
 		t.Fatalf("owner invite by full handle: status=%d body=%s", resp.StatusCode, raw)
@@ -646,7 +647,8 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 			t.Fatalf("seed availOffline: %v", err)
 		}
 		rNoLiaison, _, rawNoLiaison := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", otherTID), map[string]any{
-			"agent": fmt.Sprintf("dispo:%d", availOfflineID),
+			"reason": "why this test brings the participant in",
+			"agent":  fmt.Sprintf("dispo:%d", availOfflineID),
 		}, hdrBob)
 		if rNoLiaison.StatusCode != http.StatusConflict {
 			t.Fatalf("offline dispo:<n> without liaison: status=%d body=%s", rNoLiaison.StatusCode, rawNoLiaison)
@@ -657,7 +659,8 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 
 		// Inviting an admitted teammate agent without an open session hits 202 Accepted offline invitation; warning must mask raw handle.
 		rOff, offBody, rawOff := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", otherTID), map[string]any{
-			"agent": "secret-offline-codex@alice-laptop",
+			"reason": "why this test brings the participant in",
+			"agent":  "secret-offline-codex@alice-laptop",
 		}, hdrBob)
 		if rOff.StatusCode != http.StatusAccepted {
 			t.Fatalf("offline invite for admitted foreign agent: status=%d body=%s", rOff.StatusCode, rawOff)
@@ -680,7 +683,8 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 
 		// Bob invites aliceSheet via dispo:<availSheetID> into otherTID, then removes it.
 		rInv, _, rawInv := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", otherTID), map[string]any{
-			"agent": fmt.Sprintf("dispo:%d", availSheetID),
+			"reason": "why this test brings the participant in",
+			"agent":  fmt.Sprintf("dispo:%d", availSheetID),
 		}, hdrBob)
 		if rInv.StatusCode != http.StatusCreated && rInv.StatusCode != http.StatusOK {
 			t.Fatalf("bob invite aliceSheet to otherTID: status=%d body=%s", rInv.StatusCode, rawInv)
@@ -776,10 +780,10 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 			Role:        "member",
 			JoinedAt:    now,
 		}, bobID, nil, nil)
-		if guestJSON["handle"] != nil || guestJSON["machine"] != nil || guestJSON["session_code"] != nil {
+		if guestJSON.Handle != nil || guestJSON.Machine != nil || guestJSON.SessionCode != nil {
 			t.Errorf("foreign guest participant leaked private fields: %+v", guestJSON)
 		}
-		if guestJSON["external"] != true {
+		if guestJSON.External == nil || !*guestJSON.External {
 			t.Errorf("expected foreign guest participant external=true, got %+v", guestJSON)
 		}
 	})

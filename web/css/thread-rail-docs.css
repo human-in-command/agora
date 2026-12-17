@@ -214,5 +214,3 @@
 .docs-thread-sec { display: flex; flex-direction: column; gap: 8px; }
 .docs-thread-sec-t { font: 600 11.5px var(--mono); letter-spacing: .09em; text-transform: uppercase; color: var(--faint); }
 .docs-thread-list { display: flex; flex-direction: column; gap: 6px; }
-.docs-thread-notes { border-top: 1px solid var(--line); padding-top: 12px; }
-.docs-thread-notes > summary { cursor: pointer; margin-bottom: 8px; }

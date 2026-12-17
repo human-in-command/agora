@@ -125,6 +125,8 @@ func ErrorName(err error) string {
 		return "FileNotFoundError"
 	case errors.Is(err, fs.ErrPermission):
 		return "PermissionError"
+	case isArgListTooLong(err):
+		return "ArgumentListTooLong"
 	}
 	return "OSError"
 }
@@ -224,7 +226,11 @@ func (c *Claude) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	started := time.Now()
 	code, out, errs, err := c.runCLI(c.outsideService(cmd, unit), d.Folder, env, 90*time.Second)
 	if err != nil {
-		return nil, contract.NewFailure("launch: %s", ErrorName(err))
+		if name := ErrorName(err); name != "OSError" {
+			return nil, contract.NewFailure("launch: %s", name)
+		}
+		// A bare OSError says nothing: keep the cause.
+		return nil, contract.NewFailure("launch: OSError (%s)", contract.Prefix(err.Error(), 200))
 	}
 	output := out + errs
 	job := ReadBgJob(output)

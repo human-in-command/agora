@@ -176,6 +176,9 @@ func (s *EphemeralStore) UpsertPresence(ctx context.Context, p ports.SessionPres
 	if p.ActivityAt != nil {
 		args = append(args, "activity_at", p.ActivityAt.UTC().Format(time.RFC3339Nano))
 	}
+	if p.LastBusyAt != nil {
+		args = append(args, "last_busy_at", p.LastBusyAt.UTC().Format(time.RFC3339Nano))
+	}
 
 	if err := replaceHashScript.Exec(ctx, s.client, []string{s.presenceKey(p.SessionID)}, args).Error(); err != nil {
 		return fmt.Errorf("valkey ephemeral: upsert presence %d: %w", p.SessionID, err)
@@ -415,6 +418,9 @@ func decodePresenceHash(sessionID int64, m map[string]string) (ports.SessionPres
 		return ports.SessionPresence{}, err
 	}
 	if p.ActivityAt, err = parseOptionalTime(m["activity_at"]); err != nil {
+		return ports.SessionPresence{}, err
+	}
+	if p.LastBusyAt, err = parseOptionalTime(m["last_busy_at"]); err != nil {
 		return ports.SessionPresence{}, err
 	}
 	if v, ok := m["in_turn"]; ok && v != "" {

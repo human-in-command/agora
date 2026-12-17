@@ -91,6 +91,9 @@ func (g *Operations) write(a A, text *string) (Output, error) {
 	if pyjson.Truthy(r.Get("pending_delivery_note")) {
 		lines = append(lines, OneLine(r.Get("pending_delivery_note"), 300))
 	}
+	if pyjson.Truthy(r.Get("unwoken_note")) {
+		lines = append(lines, OneLine(r.Get("unwoken_note"), 400))
+	}
 	return Output{Text: attached(lines), Raw: raw}, nil
 }
 

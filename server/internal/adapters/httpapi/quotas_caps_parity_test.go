@@ -521,6 +521,18 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 		t.Fatalf("host-a PUT tool-accounts status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
+	// A first declaration auto-confirms the account on the pushing machine.
+	var legacyDecidedBy string
+	if err := pool.QueryRow(ctx, `
+		SELECT decided_by FROM inventory_choices
+		WHERE machine_id = $1 AND kind = 'tool_account' AND key = 'legacyprov:org1:acc1'
+	`, m1.ID).Scan(&legacyDecidedBy); err != nil {
+		t.Fatalf("read auto-confirmed legacy choice: %v", err)
+	}
+	if legacyDecidedBy != "auto" {
+		t.Fatalf("legacy choice decided_by = %q, want auto", legacyDecidedBy)
+	}
+
 	// 2. GET /api/v3/machines exposes host-a for both accounts and hides internal keys from declaration.
 	rec, machBody := doJSON(http.MethodGet, "/api/v3/machines", nil, nil, uiTok)
 	if rec.Code != http.StatusOK {
@@ -541,6 +553,13 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 	if hmA["machine"] != "host-a" || hmA["state"] != "confirmed" || hmA["error"] != "not supported" {
 		t.Fatalf("unexpected host-a entry: %v", hmA)
 	}
+	legacyAccFirst := findAccount(machBody, "legacyprov")
+	if legacyAccFirst == nil {
+		t.Fatalf("legacyprov account missing from first GET /api/v3/machines: %v", machBody)
+	}
+	if lmf := legacyAccFirst["machines"].([]any)[0].(map[string]any); lmf["state"] != "confirmed" {
+		t.Fatalf("legacyprov auto-confirmed state = %v, want confirmed", lmf["state"])
+	}
 	toolAccountID := int64(xaiAcc["id"].(float64))
 	choiceRec, _ := doJSON(http.MethodPost, "/api/v3/ui/machines/choices", map[string]any{
 		"machine_id": m1.ID, "state": "excluded", "kind": "tool_account", "tool_account_id": toolAccountID,
@@ -549,7 +568,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 		t.Fatalf("POST tool account choice status=%d body=%s", choiceRec.Code, choiceRec.Body.String())
 	}
 	var storedChoiceKey, accountKey string
-	if err := pool.QueryRow(ctx, `SELECT key FROM inventory_choices WHERE machine_id = $1 AND kind = 'tool_account'`, m1.ID).Scan(&storedChoiceKey); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT key FROM inventory_choices WHERE machine_id = $1 AND kind = 'tool_account' AND state = 'excluded'`, m1.ID).Scan(&storedChoiceKey); err != nil {
 		t.Fatalf("read stored tool account choice key: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `SELECT key FROM tool_accounts WHERE id = $1`, toolAccountID).Scan(&accountKey); err != nil {
@@ -570,6 +589,12 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT id FROM tool_accounts WHERE owner_user_id = $1 AND provider = 'legacyprov'`, u1.ID).Scan(&legacyAccountID); err != nil {
 		t.Fatalf("read legacy tool account id: %v", err)
 	}
+	// Drop the auto-confirmed canonical choice so the legacy numeric fallback stays covered.
+	if _, err := pool.Exec(ctx, `
+		DELETE FROM inventory_choices WHERE machine_id = $1 AND kind = 'tool_account' AND key = 'legacyprov:org1:acc1'
+	`, m1.ID); err != nil {
+		t.Fatalf("delete canonical legacy choice: %v", err)
+	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO inventory_choices (machine_id, kind, key, state, decided_by)
 		VALUES ($1, 'tool_account', $2, 'excluded', 'legacy-test')
@@ -583,6 +608,34 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 	legacyAcc := findAccount(machBody, "legacyprov")
 	if legacyAcc == nil || len(legacyAcc["machines"].([]any)) != 1 || legacyAcc["machines"].([]any)[0].(map[string]any)["state"] != "excluded" {
 		t.Fatalf("GET /api/v3/machines did not apply legacy numeric tool account choice: %v", legacyAcc)
+	}
+
+	// Re-declaring an account excluded through its legacy numeric ID never overwrites the exclusion.
+	rec, _ = doJSON(http.MethodPut, "/api/v3/connector/tool-accounts", map[string]any{
+		"tool_accounts": []map[string]any{
+			{
+				"provider":       "legacyprov",
+				"provider_label": "Legacy Provider",
+				"label":          "Legacy Account",
+				"type":           "subscription",
+				"tools":          []string{"codex"},
+				"identifier":     "legacyprov:org1:acc1",
+				"state":          "detected",
+				"contract":       "agora/capabilities/v1",
+				"present":        map[string]any{},
+				"missing":        map[string]any{},
+			},
+		},
+	}, map[string]string{"X-Agora-Token": tok1}, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("legacy re-push status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var legacyChoiceState string
+	if err := pool.QueryRow(ctx, `SELECT state FROM inventory_choices WHERE machine_id = $1 AND kind = 'tool_account' AND key = $2`, m1.ID, fmt.Sprint(legacyAccountID)).Scan(&legacyChoiceState); err != nil {
+		t.Fatalf("read legacy numeric choice after re-push: %v", err)
+	}
+	if legacyChoiceState != "excluded" {
+		t.Fatalf("legacy numeric choice state = %q after re-push, want excluded", legacyChoiceState)
 	}
 	if tools := hmA["tools"].([]any); len(tools) != 1 || tools[0] != "grok-build" {
 		t.Fatalf("host-a tools = %v, want [grok-build]", tools)
@@ -682,6 +735,10 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 	}
 	if xaiMachines[0].(map[string]any)["machine"] != "host-a" || xaiMachines[1].(map[string]any)["machine"] != "host-b" {
 		t.Fatalf("unexpected machines order/names: %v", xaiMachines)
+	}
+	// host-a stays excluded: a re-declaration through the canonical key never overwrites the choice.
+	if st := xaiMachines[0].(map[string]any)["state"]; st != "excluded" {
+		t.Fatalf("host-a state = %v after re-declaration, want excluded", st)
 	}
 	decl = xaiAcc["declaration"].(map[string]any)
 	if _, leaked := decl["backoff"]; leaked {
@@ -850,5 +907,121 @@ func TestQuotaReadableStructuredCodesParity(t *testing.T) {
 		if oqr["state"] != "no" || oqr["code"] != "no_machine" {
 			t.Fatalf("%s orphan quota_readable = %v, want state=no code=no_machine", ep, oqr)
 		}
+	}
+}
+
+func TestUIQuotasOmitsElapsedResetWindows(t *testing.T) {
+	pool := startParityPG(t)
+	ctx := context.Background()
+
+	clk := &quotasTestClock{now: time.Date(2026, 12, 15, 20, 0, 0, 0, time.UTC)}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	txMgr := postgres.NewTxManager(pool)
+	authRepo := postgres.NewAuthRepo(pool)
+	machineRepo := postgres.NewMachineRepo(pool)
+	sessionRepo := postgres.NewSessionRepo(pool)
+	gatewayRepo := postgres.NewGatewayRepo(pool)
+	msgRepo := postgres.NewMessagingRepo(pool)
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	contentRepo := postgres.NewContentRepo(pool)
+	uiRepo := postgres.NewUIRepo(pool)
+	ephemeral := postgres.NewEphemeralStore(pool, clk)
+	objStore := s3.NewMemoryObjectStore()
+
+	secretKeys, err := domain.NewEphemeralSecretKeyRing("v1")
+	if err != nil {
+		t.Fatalf("secret key ring: %v", err)
+	}
+
+	authSvc := app.NewAuthService(txMgr, authRepo, machineRepo, sessionRepo, gatewayRepo, clk)
+	enrollSvc := app.NewEnrollmentService(txMgr, authRepo, machineRepo, clk)
+	machineSvc := app.NewMachineService(machineRepo)
+	sessionSvc := app.NewSessionService(txMgr, sessionRepo, ephemeral, clk, "test")
+	msgSvc := app.NewMessagingService(txMgr, msgRepo, authRepo, nil, clk)
+	orchSvc := app.NewOrchestrationService(txMgr, orchRepo, machineRepo, sessionRepo, msgSvc, nil, clk)
+	orchSvc.SetEphemeralStore(ephemeral)
+	contentSvc := app.NewContentService(txMgr, contentRepo, objStore, clk, secretKeys)
+	uiSvc := app.NewUIService(uiRepo, clk, "test")
+
+	router := httpapi.NewRouter(httpapi.Dependencies{
+		Version: "test", Auth: authSvc, Enrollment: enrollSvc, Machines: machineSvc,
+		Sessions: sessionSvc, Messaging: msgSvc, Orchestration: orchSvc,
+		Content: contentSvc, UI: uiSvc, DB: pool, Clock: clk, Logger: logger,
+	})
+
+	u1, err := authRepo.CreateUser(ctx, domain.User{Login: "elapsed_owner", Email: "elapsed@example.com", DisplayName: "Elapsed Owner"})
+	if err != nil {
+		t.Fatalf("create u1: %v", err)
+	}
+
+	uiTok := "ui-session-elapsed-owner"
+	if err := authRepo.CreateUISession(ctx, domain.UISession{
+		UserID:    u1.ID,
+		TokenHash: app.SHA256Hex(uiTok),
+		ExpiresAt: clk.Now().Add(24 * time.Hour),
+	}); err != nil {
+		t.Fatalf("create ui session: %v", err)
+	}
+
+	var accID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key)
+		VALUES ($1, 'xai', 'Elapsed', 'subscription', 'xai:org1:acc1')
+		RETURNING id
+	`, u1.ID).Scan(&accID); err != nil {
+		t.Fatalf("insert tool account: %v", err)
+	}
+
+	// Three windows on the same account: one reset two hours ago and still
+	// pinned at 100% (must be omitted), one active reset, one without a reset.
+	rows := []struct {
+		window   string
+		util     float64
+		resetsAt any
+	}{
+		{"week", 100.0, clk.Now().Add(-2 * time.Hour)},
+		{"5h", 16.0, clk.Now().Add(3 * time.Hour)},
+		{"day", 40.0, nil},
+	}
+	for _, r := range rows {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO quotas (tool_account_id, scope, window_name, utilization, resets_at, measured_at, source, reliability)
+			VALUES ($1, '', $2, $3, $4, $5, 'connector', 'observed')
+		`, accID, r.window, r.util, r.resetsAt, clk.Now().Add(-30*time.Minute)); err != nil {
+			t.Fatalf("insert quota %s: %v", r.window, err)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v3/ui/quotas", nil)
+	req.RemoteAddr = "127.0.0.1:1234"
+	req.AddCookie(&http.Cookie{Name: "odea_interface", Value: uiTok})
+	req.Header.Set("X-Agora-Interface", "1")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v3/ui/quotas status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+
+	accs := body["tool_accounts"].([]any)
+	if len(accs) != 1 {
+		t.Fatalf("expected 1 tool account, got %d", len(accs))
+	}
+	qList := accs[0].(map[string]any)["quotas"].([]any)
+	got := make(map[string]float64)
+	for _, rawQ := range qList {
+		qm := rawQ.(map[string]any)
+		util, _ := qm["utilization"].(float64)
+		got[qm["window"].(string)] = util
+	}
+	if _, ok := got["week"]; ok {
+		t.Fatalf("elapsed-reset week window (resets_at <= now) must be omitted, got %v", got)
+	}
+	if got["5h"] != 16.0 {
+		t.Fatalf("active 5h window must be kept at 16.0, got %v", got)
+	}
+	if got["day"] != 40.0 {
+		t.Fatalf("window without resets_at must be kept at 40.0, got %v", got)
 	}
 }

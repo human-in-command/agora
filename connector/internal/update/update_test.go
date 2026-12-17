@@ -79,23 +79,23 @@ func TestAfterShutdown(t *testing.T) {
 
 func TestPick(t *testing.T) {
 	m := &Manifest{Version: "9.9.9", Targets: map[string]Target{version.Target(): {URL: "u"}}}
-	if c, _ := Pick(m, "sentinel", State{}); c == nil {
+	if c, _ := Pick(m, "host", State{}); c == nil {
 		t.Fatal("nouvelle version")
 	}
-	if c, _ := Pick(m, "sentinel", State{RefusedList: []string{"9.9.9"}}); c != nil {
+	if c, _ := Pick(m, "host", State{RefusedList: []string{"9.9.9"}}); c != nil {
 		t.Fatal("version refusée")
 	}
-	m.Machines = []string{"sentinel"}
+	m.Machines = []string{"host"}
 	if c, _ := Pick(m, "thinkpad", State{}); c != nil {
-		t.Fatal("publiée pour sentinel seule")
+		t.Fatal("publiée pour host seule")
 	}
 	// What Odea answers a machine the version is not published for yet.
 	m.Machines = []string{"other machines"}
-	if c, _ := Pick(m, "sentinel", State{}); c != nil {
+	if c, _ := Pick(m, "host", State{}); c != nil {
 		t.Fatal("published for other machines")
 	}
 	m.Version = version.Version
-	if c, _ := Pick(m, "sentinel", State{}); c != nil {
+	if c, _ := Pick(m, "host", State{}); c != nil {
 		t.Fatal("à jour")
 	}
 }

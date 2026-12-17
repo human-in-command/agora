@@ -54,7 +54,7 @@ test('scene resets G5 memory and reframes on a context switch; the data come fil
   assert.match(VIEW, /noteOverviewMode\(ov, mode\);/);
   assert.match(SCENE, /const contextChanged = graph\.contextMode !== undefined && graph\.contextMode !== ctxMode;/);
   assert.match(SCENE, /if \(graph\.updating\) return;/);
-  assert.match(SCENE, /if \(applyReset\) \{\s*\n\s*graph\.g5Memoire = null;\s*\n\s*graph\.ilesSig = null;\s*\n\s*graph\.ilesStyle = null;\s*\n\s*clearTimeout\(graph\.decayT\);\s*\n\s*\}\s*\n[\s\S]*?if \(rendered\(\)\.g5\) setG5\(\);/);
+  assert.match(SCENE, /if \(applyReset\) \{\s*\n\s*graph\.g5Memory = null;\s*\n\s*graph\.ilesSig = null;\s*\n\s*graph\.ilesStyle = null;\s*\n\s*clearTimeout\(graph\.decayT\);\s*\n\s*\}\s*\n[\s\S]*?if \(rendered\(\)\.g5\) setG5\(\);/);
   assert.match(SCENE, /if \(contextChanged && !graph\.dragging && graph\.nodes\.size\) frameView\(true, 400\);/);
   // The Work / Personal filter applies on the server (agora#111): no client-side filtering.
   assert.doesNotMatch(SCENE, /contextFilterOverview|filterRecentByContext/);

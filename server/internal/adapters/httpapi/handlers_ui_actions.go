@@ -191,7 +191,7 @@ func (rt *Router) loadVisibleThread(ctx context.Context, userID, threadID int64)
 	return m, nil
 }
 
-func (rt *Router) publishUIEvent(ctx context.Context, eventType string, threadID int64, payload map[string]any) {
+func (rt *Router) publishUIEvent(ctx context.Context, eventType string, threadID int64, payload any) {
 	if rt.deps.EventBus == nil {
 		return
 	}
@@ -246,26 +246,36 @@ func (rt *Router) publishUIEvent(ctx context.Context, eventType string, threadID
 		}
 	}
 
+	rt.publishThreadParticipantChannels(ctx, threadID, publishOnce)
+}
+
+// publishThreadParticipantChannels routes UI updates to the machines and human
+// users participating in the thread, so their connectors wake up on the event.
+func (rt *Router) publishThreadParticipantChannels(ctx context.Context, threadID int64, publishOnce func(string)) {
+	if rt.deps.DB == nil {
+		return
+	}
 	rows, qErr := rt.deps.DB.Query(ctx, `
 		SELECT DISTINCT a.machine_id, a.user_id
 		FROM thread_participants tp
 		JOIN agents a ON a.id = tp.agent_id
 		WHERE tp.thread_id = $1
 	`, threadID)
-	if qErr == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var (
-				machineID *int64
-				userID    *int64
-			)
-			if scanErr := rows.Scan(&machineID, &userID); scanErr == nil {
-				if machineID != nil && *machineID > 0 {
-					publishOnce(fmt.Sprintf("machine_%d", *machineID))
-				}
-				if userID != nil && *userID > 0 {
-					publishOnce(UIUserEventChannel(*userID))
-				}
+	if qErr != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			machineID *int64
+			userID    *int64
+		)
+		if scanErr := rows.Scan(&machineID, &userID); scanErr == nil {
+			if machineID != nil && *machineID > 0 {
+				publishOnce(fmt.Sprintf("machine_%d", *machineID))
+			}
+			if userID != nil && *userID > 0 {
+				publishOnce(UIUserEventChannel(*userID))
 			}
 		}
 	}
@@ -484,7 +494,7 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = rt.deps.DB.Exec(r.Context(), `UPDATE threads SET last_message_id = $1, last_activity_at = $2 WHERE id = $3`, msgID, now, t.ID)
-	rt.publishUIEvent(r.Context(), "message.created", t.ID, map[string]any{"thread_id": t.ID, "message_id": msgID})
+	rt.publishUIEvent(r.Context(), "message.created", t.ID, uiMessageCreatedEvent{ThreadID: t.ID, MessageID: msgID})
 	rt.wakeHibernatedThread(r.Context(), t.ID)
 	authorLogin := strings.Split(humanHandle, "@")[0]
 	authorDisplay := authorLogin
@@ -494,31 +504,27 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 			authorDisplay = dn
 		}
 	}
-	authorObj := map[string]any{
-		"handle":       authorLogin + "@agora",
-		"name":         authorDisplay,
-		"display_name": authorDisplay,
-		"machine":      "interface-" + authorLogin,
-		"agent_type":   "human",
-		"repo":         "aucun",
-		"session_id":   nil,
-		"session_code": nil,
-		"session_role": nil,
-	}
-	resp := map[string]any{
-		"message": map[string]any{
-			"id":          msgID,
-			"thread_id":   t.ID,
-			"kind":        "message",
-			"author":      authorObj,
-			"content":     content,
-			"reply_to":    body.ReplyTo,
-			"viewing_doc": body.ViewingDoc,
-			"created_at":  now.Format(time.RFC3339Nano),
+	resp := uiPostMessageResponse{
+		Message: uiPostedMessage{
+			ID:       msgID,
+			ThreadID: t.ID,
+			Kind:     "message",
+			Author: uiPostedMessageAuthor{
+				Handle:      authorLogin + "@agora",
+				Name:        authorDisplay,
+				DisplayName: authorDisplay,
+				Machine:     "interface-" + authorLogin,
+				AgentType:   "human",
+				Repo:        "aucun",
+			},
+			Content:    content,
+			ReplyTo:    body.ReplyTo,
+			ViewingDoc: body.ViewingDoc,
+			CreatedAt:  now.Format(time.RFC3339Nano),
 		},
 	}
 	if refs := rt.resolveTextRefs(r.Context(), actor, content); refs != nil {
-		resp["refs"] = refs
+		resp.Refs = refs
 	}
 	WriteJSON(w, http.StatusCreated, resp)
 }
@@ -543,29 +549,25 @@ func (rt *Router) handleUITerminateSessionsBatch(w http.ResponseWriter, r *http.
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Provide between 1 and 50 session IDs.", "Adjust the selection."))
 		return
 	}
-	results := make([]map[string]any, 0, len(body.Sessions))
+	results := make([]uiTerminateBatchResult, 0, len(body.Sessions))
 	doneCount := 0
 	refusedCount := 0
 	for _, sid := range body.Sessions {
 		if rt.deps.Orchestration == nil {
 			refusedCount++
-			results = append(results, map[string]any{"session_id": sid, "ok": false, "status": 500, "code": "internal_error", "reason": "orchestration not configured"})
+			results = append(results, uiTerminateBatchResult{SessionID: sid, Status: 500, Code: "internal_error", Reason: "orchestration not configured"})
 			continue
 		}
 		res, err := rt.deps.Orchestration.TerminateSession(r.Context(), actor, sid, body.Comment)
 		if err != nil {
 			refusedCount++
-			results = append(results, map[string]any{"session_id": sid, "ok": false, "status": httpStatusFromErr(err), "reason": err.Error()})
+			results = append(results, uiTerminateBatchResult{SessionID: sid, Status: httpStatusFromErr(err), Reason: err.Error()})
 			continue
 		}
 		doneCount++
-		results = append(results, map[string]any{"session_id": sid, "ok": true, "state": res.State, "action_id": res.ID})
+		results = append(results, uiTerminateBatchResult{SessionID: sid, OK: true, State: res.State, ActionID: &res.ID})
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"results": results,
-		"done":    doneCount,
-		"refused": refusedCount,
-	})
+	WriteJSON(w, http.StatusOK, uiTerminateBatchResponse{Results: results, Done: doneCount, Refused: refusedCount})
 }
 
 func (rt *Router) handleUIHandoffsBatch(w http.ResponseWriter, r *http.Request) {
@@ -585,7 +587,7 @@ func (rt *Router) handleUIHandoffsBatch(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Provide between 1 and 10 session IDs.", "Adjust the selection."))
 		return
 	}
-	results := make([]map[string]any, 0, len(body.Sessions))
+	results := make([]uiHandoffBatchResult, 0, len(body.Sessions))
 	doneCount := 0
 	refusedCount := 0
 	seen := make(map[int64]struct{})
@@ -596,23 +598,19 @@ func (rt *Router) handleUIHandoffsBatch(w http.ResponseWriter, r *http.Request) 
 		seen[sid] = struct{}{}
 		if rt.deps.Orchestration == nil {
 			refusedCount++
-			results = append(results, map[string]any{"session_id": sid, "ok": false, "status": 500, "reason": "orchestration not configured"})
+			results = append(results, uiHandoffBatchResult{SessionID: sid, Status: 500, Reason: "orchestration not configured"})
 			continue
 		}
 		h, err := rt.deps.Orchestration.RequestHandoff(r.Context(), actor, sid, app.RequestHandoffInput{})
 		if err != nil {
 			refusedCount++
-			results = append(results, map[string]any{"session_id": sid, "ok": false, "status": httpStatusFromErr(err), "reason": err.Error()})
+			results = append(results, uiHandoffBatchResult{SessionID: sid, Status: httpStatusFromErr(err), Reason: err.Error()})
 			continue
 		}
 		doneCount++
-		results = append(results, map[string]any{"session_id": sid, "ok": true, "handoff_id": h.ID, "state": h.State})
+		results = append(results, uiHandoffBatchResult{SessionID: sid, OK: true, HandoffID: &h.ID, State: h.State})
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"results": results,
-		"done":    doneCount,
-		"refused": refusedCount,
-	})
+	WriteJSON(w, http.StatusOK, uiHandoffBatchResponse{Results: results, Done: doneCount, Refused: refusedCount})
 }
 
 func (rt *Router) handleUIGetHandoffNote(w http.ResponseWriter, r *http.Request) {
@@ -653,13 +651,13 @@ func (rt *Router) handleUIGetHandoffNote(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	noteText := derefStrPtr(note)
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":           handoffID,
-		"session_id":   sessionID,
-		"state":        state,
-		"body":         noteText,
-		"handoff_note": noteText,
-		"deposited_at": formatTimePtr(depositedAt),
+	WriteJSON(w, http.StatusOK, uiHandoffNoteResponse{
+		ID:          handoffID,
+		SessionID:   sessionID,
+		State:       state,
+		Body:        noteText,
+		HandoffNote: noteText,
+		DepositedAt: nilableTimeStr(depositedAt),
 	})
 }
 
@@ -707,12 +705,7 @@ func (rt *Router) handleUISetSessionRole(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("update session role %d: %w", sessionID, err))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":         sessionID,
-		"session_id": sessionID,
-		"code":       code,
-		"role":       role,
-	})
+	WriteJSON(w, http.StatusOK, uiSetSessionRoleResponse{ID: sessionID, SessionID: sessionID, Code: code, Role: role})
 }
 
 func (rt *Router) handleUISetSessionEffort(w http.ResponseWriter, r *http.Request) {
@@ -747,13 +740,7 @@ func (rt *Router) handleUISetSessionEffort(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":         act.ID,
-		"action_id":  act.ID,
-		"state":      act.State,
-		"session_id": sessionID,
-		"reasoning":  reasoning,
-	})
+	WriteJSON(w, http.StatusOK, uiSetSessionEffortResponse{ID: act.ID, ActionID: act.ID, State: act.State, SessionID: sessionID, Reasoning: reasoning})
 }
 
 func (rt *Router) handleUICloseAction(w http.ResponseWriter, r *http.Request) {
@@ -840,12 +827,7 @@ func (rt *Router) handleUICloseAction(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeAlreadyResolved, "Action is already seen or closed.", "Refresh the view."))
 			return
 		}
-		WriteJSON(w, http.StatusOK, map[string]any{
-			"id":    actionID,
-			"type":  actionType,
-			"state": domain.ActionStateRequested,
-			"seen":  true,
-		})
+		WriteJSON(w, http.StatusOK, uiCloseActionSeenResponse{ID: actionID, Type: actionType, State: domain.ActionStateRequested, Seen: true})
 		return
 	}
 	tag, err := rt.deps.DB.Exec(r.Context(), `
@@ -863,12 +845,7 @@ func (rt *Router) handleUICloseAction(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeAlreadyResolved, "Action is already closed.", "Refresh the view."))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":          actionID,
-		"type":        actionType,
-		"state":       st,
-		"finished_at": now.Format(time.RFC3339Nano),
-	})
+	WriteJSON(w, http.StatusOK, uiCloseActionResponse{ID: actionID, Type: actionType, State: st, FinishedAt: uiActionFinishedAt(now)})
 }
 
 func (rt *Router) handleUICreateInstallationCode(w http.ResponseWriter, r *http.Request) {
@@ -950,17 +927,17 @@ func (rt *Router) handleUICreateInstallationCode(w http.ResponseWriter, r *http.
 	base := fmt.Sprintf("%s://%s", scheme, r.Host)
 	unixCmd := fmt.Sprintf("curl -fsS %s/api/v3/installer | sh -s -- %s", base, displayCode)
 	winCmd := fmt.Sprintf("& ([scriptblock]::Create((irm %s/api/v3/installer?os=windows))) %s", base, displayCode)
-	resp := map[string]any{
-		"code":       displayCode,
-		"expires_at": expiresAt.Format(time.RFC3339Nano),
-		"expires_in": 600,
-		"commands": map[string]string{
+	resp := uiInstallationCodeResponse{
+		Code:      displayCode,
+		ExpiresAt: expiresAt.Format(time.RFC3339Nano),
+		ExpiresIn: 600,
+		Commands: map[string]string{
 			"unix":    unixCmd,
 			"windows": winCmd,
 		},
 	}
 	if mName := strings.TrimSpace(body.Machine); mName != "" {
-		resp["machine"] = mName
+		resp.Machine = mName
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	WriteJSON(w, http.StatusCreated, resp)

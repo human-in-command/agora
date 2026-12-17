@@ -15,6 +15,8 @@
  * input reads field by field, texts with their real line breaks.
  */
 
+// @ts-check
+
 import { tp } from './i18n-pure.js';
 export const REQUEST_TYPE = 'permission_request';
 
@@ -26,6 +28,7 @@ export function isRequest(p) {
 // The field carrying the command, per tool (the same as the server's,
 // `domain/permission_request._CHAMP_COMMANDE`): it goes first. Never `description`: a Bash
 // has it, the agent writes it, it stays one field among the others, under its name.
+/** @type {Record<string, string>} */
 const COMMAND_FIELD = {
   Bash: 'command', PowerShell: 'command',
   Edit: 'file_path', MultiEdit: 'file_path', Write: 'file_path', Read: 'file_path',
@@ -85,12 +88,14 @@ export function buttonsState(card, { deplie: expanded = false, enVol: inFlight =
  */
 export function answerBody(card, decision, reason) {
   if (decision !== 'allow' && decision !== 'deny') throw new Error(`décision inconnue : ${decision}`);
+  /** @type {PermissionAnswerBody} */
   const body = { decision, input_sha256: card.input_sha256 };
   const m = typeof reason === 'string' ? reason.trim() : '';
   if (decision === 'deny' && m) body.reason = m.slice(0, 500);
   return body;
 }
 
+/** @type {Record<string, string>} */
 const ERRORS = {
   already_closed_request: 'perm.err_closed',
   already_decided: 'perm.err_closed',
@@ -104,16 +109,18 @@ const ERRORS = {
 };
 
 /**
+ * @typedef {object} PermissionAnswerBody
+ * @property {string} decision
+ * @property {string} [input_sha256]
+ * @property {string} [reason]
+ */
+
+/**
  * The text of a server refusal, by its code; '': unknown code (the general error box says
  * it).
  */
 export function errorText(code) {
   return ERRORS[code] ? tp(ERRORS[code]) : '';
-}
-
-/** What follows the session name. */
-export function requestLine(p) {
-  return p && p.tool ? tp('perm.asks_tool', { outil: p.tool }) : tp('perm.asks_plain');
 }
 
 /** What the card says after an accepted answer. */

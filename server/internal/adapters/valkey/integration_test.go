@@ -29,6 +29,7 @@ func startTestValkey(t *testing.T) vk.Client {
 		if err != nil {
 			t.Fatalf("connect ODEA_TEST_VALKEY_ADDR: %v", err)
 		}
+		t.Cleanup(waitForDelayedRefresh)
 		t.Cleanup(client.Close)
 		return client
 	}
@@ -81,8 +82,32 @@ func startTestValkey(t *testing.T) vk.Client {
 	if client == nil {
 		t.Fatalf("valkey container did not become ready at %s", hostPort)
 	}
+	// Registered before Close: t.Cleanup runs last-in-first-out, so the wait
+	// runs after the client is closed.
+	t.Cleanup(waitForDelayedRefresh)
 	t.Cleanup(client.Close)
 	return client
+}
+
+// delayedRefreshMax is the longest sleep the client schedules for its own
+// topology refresh: clusterRefreshAutoMaxDelay returns one second below a
+// hundred nodes (valkey-go v1.0.80, cluster.go), and clusterRefreshStartDelay
+// draws at random below it.
+const delayedRefreshMax = time.Second
+
+// waitForDelayedRefresh waits for the client's scheduled topology refresh to
+// end before the leak check samples the binary.
+//
+// Closing a connection runs the client's close hook, which calls lazyRefresh:
+// DelayDo then sleeps in a goroutine of its own, and no public call joins it —
+// Close does not wait for it either (singleflight.go, DelayDo). The client
+// offers no way to ask whether that refresh is still pending, so wait out the
+// longest delay it can schedule; nothing else outlives Close.
+//
+// goleak retries for about 0.4 s, so a draw above that window used to fail the
+// package at random.
+func waitForDelayedRefresh() {
+	time.Sleep(delayedRefreshMax + 100*time.Millisecond)
 }
 
 func lastNonEmptyLine(out string) string {

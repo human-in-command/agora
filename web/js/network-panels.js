@@ -27,7 +27,8 @@ import {
 } from './session-actions.js';
 import { agentColor, fmtNum } from './network-palette.js';
 import { replayCut } from './network-timeline.js';
-import { hibernatedBadge, isHibernatedSession } from './warm-hibernate-pure.js';
+import { hibernatedBadge, showsHibernatedBadge } from './warm-hibernate-pure.js';
+import { sessionAnswerLine } from './session-answer-pure.js';
 
 const NS_SVG = 'http://www.w3.org/2000/svg';
 
@@ -242,7 +243,8 @@ export function renderOvSessions(w, ctx) {
     list.appendChild(h('div', {
       class: 'ov-srow clic', dataset: { code: s.code },
       onclick: () => ctx.openOvSessionSheet(s.session_id),
-      title: `${formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)} — ${SESSION_STATE[sessionState(s)]}` + liaisonText(s) +
+      title: `${formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)} — ${showsHibernatedBadge(s) ? hibernatedBadge(s).tip : SESSION_STATE[sessionState(s)]}` + liaisonText(s) +
+             (sessionAnswerLine(s.answer) ? `\n${sessionAnswerLine(s.answer)}` : '') +
              (blockedText(s) ? `\n${blockedText(s)}` : '') +
              (textPresence(s) ? `\n${textPresence(s)}` : '') +
              (s.metrics ? `\n${measuresText(s.metrics)}` : '') +
@@ -252,7 +254,7 @@ export function renderOvSessions(w, ctx) {
              (s.recent ? `\n${ctx.recentsText(s.recent)}` : ''),
       onmouseenter: () => ctx.hlSession(s.code), onmouseleave: () => ctx.hlSession(null),
     },
-      statePoint(sessionState(s)),
+      statePoint(showsHibernatedBadge(s) ? 'hibernated' : sessionState(s)),
       h('span', { class: 'nm' },
         h('span', { class: 'cl', style: `background:${agentColor(s)}`, 'aria-hidden': 'true' }),
         h('span', { class: 'rp', text: doSessionName(s) }),
@@ -443,7 +445,8 @@ function sheetSession(s, ctx) {
   });
   const body = h('div', { class: 'ov-fbody' },
     kv(tp('net.kv_address'), formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)),
-    kv(tp('net.kv_state'), statePill(state)),
+    kv(tp('net.kv_state'), h('div', null, statePill(state),
+      sessionAnswerLine(s.answer) ? h('div', { class: 'vu ss-blocked', text: sessionAnswerLine(s.answer) }) : null)),
     blockedText(s) ? kv(tp('net.kv_delivery'), blockedText(s).replace(/^(livraison |delivery )/i, ''), 'bloque') : null,
     kv(tp('net.kv_host'), formatAgentAddress(s, { includeModel: false, includeId: false }) || [s.machine || '—', toolName(s.agent_type)].filter(Boolean).join(' · ')),
     (s.liaisons || []).length ? kv(tp('net.kv_liaison'), s.liaisons.map((t) => teamLabel({ team: t })).join(', ')) : null,
@@ -505,7 +508,7 @@ function presenceTable(lines, complete) {
     return h('div', { class: 'empty',
       text: tp('net.no_sessions_yet') });
   }
-  const stateRank = (s) => (isHibernatedSession(s) ? 1.5 : ORDER_STATE[sessionState(s)]);
+  const stateRank = (s) => (showsHibernatedBadge(s) ? 1.5 : ORDER_STATE[sessionState(s)]);
   const rowList = lines.slice()
     .sort((x, y) => (stateRank(x.s) - stateRank(y.s)) ||
                     (lifeAgeS(x.s) - lifeAgeS(y.s)));
@@ -519,7 +522,8 @@ function presenceTable(lines, complete) {
 }
 
 function presenceRow(a, s) {
-  const hib = hibernatedBadge(s);
+  const hib = showsHibernatedBadge(s) ? hibernatedBadge(s) : null;
+  const answer = sessionAnswerLine(s.answer);
   const view = hib ? null : agoView(s);
   const sess = Object.assign({ agent_handle: a.handle, machine: a.machine, agent_type: a.agent_type }, s);
   const tips = [
@@ -534,6 +538,7 @@ function presenceRow(a, s) {
   return h('tr', { title: `${formatAgentAddress(sess, { shortModel: false }) || `${sessionAddress(sess)} · ${identText(a)}`}\n${tips}` },
     h('td', { class: 'st-td' },
       hib ? h('span', { class: 'ss-hib-badge', title: hib.tip, text: hib.text }) : statePill(sessionState(s)),
+      answer ? h('div', { class: 'vu ss-blocked', text: answer }) : null,
       view ? h('div', { class: 'vu', text: view }) : null,
       blockedText(s) ? h('div', { class: 'vu ss-blocked', text: blockedText(s) }) : null),
     h('td', { class: 'sess' }, h('span', { class: 'sess-name', text: doSessionName(sess) }),

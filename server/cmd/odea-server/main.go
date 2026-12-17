@@ -227,12 +227,12 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	publicURLFlag := fs.String("public-url", defaultPublicURL, "optional public base URL (used as WebAuthn passkey origin)")
 	staticDirFlag := fs.String("static-dir", defaultStaticDir, "optional directory of web UI static files")
 	binariesDirFlag := fs.String("binaries-dir", defaultBinariesDir, "optional directory of published connector binaries and manifests")
-	modelsDirFlag := fs.String("models-dir", defaultModelsDir, "optional directory of the instance's own model files (docs/models.md)")
+	modelsDirFlag := fs.String("models-dir", defaultModelsDir, "optional directory of the instance's own model files (docs/reference/models.md)")
 	migrateFlag := fs.Bool("auto-migrate", defaultMigrate, "apply SQL migrations on startup")
 	shutdownFlag := fs.Duration("shutdown-timeout", defaultShutdown, "graceful shutdown timeout")
 	workerFastFlag := fs.Duration("worker-fast-interval", defaultWorkerFastInterval, "optional fast worker loop interval override")
 	sessionExpiryFlag := fs.Duration("session-expiry", defaultSessionExpiry, "optional idle session expiry duration override (default 720h)")
-	stuckThresholdFlag := fs.Duration("stuck-session-threshold", defaultStuckThreshold, "optional stuck-session detection threshold override (default 15m)")
+	stuckThresholdFlag := fs.Duration("stuck-session-threshold", defaultStuckThreshold, "optional stuck-session detection threshold override (default 30m)")
 
 	timezoneFlag := fs.String("timezone", defaultTimezone, "IANA time zone of the instance, such as America/Montreal (default UTC)")
 
@@ -505,6 +505,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		}
 		workerSvc = app.NewWorkerService(txMgr, workerRepo, eventBus, ephemeral, clk, logger, workerCfg)
 		workerSvc.SetWarmHibernateOrchestrator(orchestrationSvc)
+		workerSvc.SetExpiredHandoffRescuer(orchestrationSvc)
 
 		metrics := httpapi.NewMetrics(func() httpapi.DBPoolStats {
 			st := pool.Stat()

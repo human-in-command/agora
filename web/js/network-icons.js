@@ -3,8 +3,8 @@
  * the drawing specific to each tool icon of the Network view sessions (split out of
  * network-scene.js, which keeps canvases, textures and their cache). Each function draws into
  * the 2D context `g` of a square canvas of center `m`, according to the icon (`outil`, the
- * `icone` of the tool sheet, outils.js: claude, cursor, zcode, codex, gemini; anything else:
- * `autre`).
+ * `icone` of the tool sheet, outils.js: claude, cursor, zcode, codex, gemini, opencode, vibe,
+ * grok; anything else: `autre`).
  *
  * DESSINS: per icon, `forme` (the full shape of the Advanced rendering; absent: that of
  * `autre`), `signe` (hollowed out of this shape) and `icosa` (the sign at the center of the
@@ -108,6 +108,96 @@ const DRAWINGS = {
       g.quadraticCurveTo(m - 4, m + 4, m - 28, m);
       g.quadraticCurveTo(m - 4, m - 4, m, m - 28);
       g.fill();
+    },
+  },
+  opencode: {
+    // the two brackets and the center square of the mark, hollowed out of the disc, well
+    // inside it: the rim of the disc stays whole around the sign
+    signe(g, m) {
+      g.lineWidth = 9;
+      g.beginPath();
+      g.moveTo(m - 8, m - 30); g.lineTo(m - 26, m - 30); g.lineTo(m - 26, m + 30); g.lineTo(m - 8, m + 30);
+      g.moveTo(m + 8, m - 30); g.lineTo(m + 26, m - 30); g.lineTo(m + 26, m + 30); g.lineTo(m + 8, m + 30);
+      g.stroke();
+      g.fillRect(m - 8, m - 11, 16, 22);
+    },
+    icosa(g, m) {
+      g.lineWidth = 6;
+      g.beginPath();
+      g.moveTo(m - 6, m - 22); g.lineTo(m - 20, m - 22); g.lineTo(m - 20, m + 22); g.lineTo(m - 6, m + 22);
+      g.moveTo(m + 6, m - 22); g.lineTo(m + 20, m - 22); g.lineTo(m + 20, m + 22); g.lineTo(m + 6, m + 22);
+      g.stroke();
+      g.fillRect(m - 5.5, m - 7.5, 11, 15);
+    },
+  },
+  pi: {
+    // the greek letter as the only shape of the icon: a top bar over two legs
+    forme(g, m) {
+      g.moveTo(m - 56, m - 48); g.lineTo(m + 56, m - 48); g.lineTo(m + 56, m - 28);
+      g.lineTo(m + 40, m - 28); g.lineTo(m + 40, m + 48); g.lineTo(m + 16, m + 48);
+      g.lineTo(m + 16, m - 28); g.lineTo(m - 16, m - 28); g.lineTo(m - 16, m + 48);
+      g.lineTo(m - 40, m + 48); g.lineTo(m - 40, m - 28); g.lineTo(m - 56, m - 28);
+    },
+    // the letter is full: nothing is hollowed out of it
+    signe() {},
+    icosa(g, m) {
+      g.lineWidth = 8;
+      g.beginPath();
+      g.moveTo(m - 46, m - 38); g.lineTo(m + 46, m - 38);
+      g.moveTo(m - 28, m - 38); g.lineTo(m - 28, m + 38);
+      g.moveTo(m + 28, m - 38); g.lineTo(m + 28, m + 38);
+      g.stroke();
+    },
+  },
+  dsh: {
+    // DeepSeek Harness as a lowercase d: a disc with a stem rising on the right
+    forme(g, m) {
+      g.arc(m - 8, m + 4, 44, 0, Math.PI * 2);
+      g.rect(m + 26, m - 62, 16, 124);
+    },
+    // the disc is hollowed out: a ring with the stem
+    signe(g, m) {
+      g.beginPath(); g.arc(m - 8, m + 4, 26, 0, Math.PI * 2); g.fill();
+    },
+    icosa(g, m) {
+      g.lineWidth = 8;
+      g.beginPath(); g.arc(m - 4, m + 4, 20, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(m + 22, m - 26); g.lineTo(m + 22, m + 26); g.stroke();
+    },
+  },
+  vibe: {
+    // the blocky M of the mark, the only shape of the icon
+    forme(g, m) {
+      g.moveTo(m - 56, m - 48);
+      g.lineTo(m - 34, m - 48); g.lineTo(m - 34, m - 28); g.lineTo(m - 12, m - 28); g.lineTo(m - 12, m - 8);
+      g.lineTo(m + 12, m - 8); g.lineTo(m + 12, m - 28); g.lineTo(m + 34, m - 28); g.lineTo(m + 34, m - 48);
+      g.lineTo(m + 56, m - 48); g.lineTo(m + 56, m + 48); g.lineTo(m + 34, m + 48); g.lineTo(m + 34, m + 2);
+      g.lineTo(m + 12, m + 2); g.lineTo(m + 12, m + 24); g.lineTo(m - 12, m + 24); g.lineTo(m - 12, m + 2);
+      g.lineTo(m - 34, m + 2); g.lineTo(m - 34, m + 48); g.lineTo(m - 56, m + 48);
+    },
+    // the M is full: nothing is hollowed out of it
+    signe() {},
+    icosa(g, m) {
+      g.beginPath();
+      g.moveTo(m - 28, m - 24);
+      g.lineTo(m - 17, m - 24); g.lineTo(m - 17, m - 14); g.lineTo(m - 6, m - 14); g.lineTo(m - 6, m - 4);
+      g.lineTo(m + 6, m - 4); g.lineTo(m + 6, m - 14); g.lineTo(m + 17, m - 14); g.lineTo(m + 17, m - 24);
+      g.lineTo(m + 28, m - 24); g.lineTo(m + 28, m + 24); g.lineTo(m + 17, m + 24); g.lineTo(m + 17, m + 1);
+      g.lineTo(m + 6, m + 1); g.lineTo(m + 6, m + 12); g.lineTo(m - 6, m + 12); g.lineTo(m - 6, m + 1);
+      g.lineTo(m - 17, m + 1); g.lineTo(m - 17, m + 24); g.lineTo(m - 28, m + 24);
+      g.fill();
+    },
+  },
+  grok: {
+    // the slash across the disc, beyond the ring it stands on in the mark
+    signe(g, m) {
+      g.lineWidth = 10;
+      g.beginPath(); g.moveTo(m - 52, m + 52); g.lineTo(m + 52, m - 52); g.stroke();
+    },
+    icosa(g, m) {
+      g.lineWidth = 7;
+      g.beginPath(); g.arc(m, m, 13, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(m - 15, m + 15); g.lineTo(m + 15, m - 15); g.stroke();
     },
   },
   autre: {

@@ -25,7 +25,7 @@ function cas(nom, f) {
 
 const lancee = { mode: 'process', via: 'launch' };
 const session = (x) => ({ id: 10, ended_at: null, origin: { agora: false }, end: { mode: 'none', code: 'pas_lancee' },
-  machine: 'sentinel', tool: 'claude-code', handoff: null, takeover_of: null, ...x });
+  machine: 'host', tool: 'claude-code', handoff: null, takeover_of: null, ...x });
 const relais = (x) => ({ id: 5, state: 'handoff_note', has_note: false, successor: null, previous: { id: 10, name: 'a#devops' },
   end_mode: null, reason: null, echeance: '2026-10-09T12:15:00Z', ...x });
 
@@ -80,7 +80,7 @@ cas('une relève dit de qui elle a pris la suite', () => {
 cas('l’effet dit ce qui arrivera à l’ancienne : terminée si Odea l’a lancée', () => {
   const e = P.handoffEffect(session({ origin: { agora: true }, end: lancee }));
   assert.match(e, /terminée/);
-  assert.match(e, /sentinel/);
+  assert.match(e, /host/);
   assert.match(e, /Claude Code|claude-code/);
 });
 
@@ -108,12 +108,12 @@ cas('résumé des fils repris dans « Lire la passation »', () => {
 
 cas('offres de relais sur la même machine et corps UI', () => {
   const offres = [
-    { machine: 'sentinel', tool: 'claude-code', repositories: ['assistant'], browse: true },
-    { machine: 'sentinel', tool: 'gemini', repositories: ['assistant'], browse: true },
-    { machine: 'sentinel', tool: 'cursor-agent', repositories: ['autre'], browse: false },
-    { machine: 'alien', tool: 'gemini', repositories: ['assistant'], browse: true },
+    { machine: 'host', tool: 'claude-code', repositories: ['assistant'], browse: true },
+    { machine: 'host', tool: 'gemini', repositories: ['assistant'], browse: true },
+    { machine: 'host', tool: 'cursor-agent', repositories: ['autre'], browse: false },
+    { machine: 'demo', tool: 'gemini', repositories: ['assistant'], browse: true },
   ];
-  const s = session({ machine: 'sentinel', tool: 'claude-code', repo: 'assistant', cwd: null });
+  const s = session({ machine: 'host', tool: 'claude-code', repo: 'assistant', cwd: null });
   assert.deepEqual(P.sessionHandoffOffers(offres, s).map((o) => o.tool), ['claude-code', 'gemini']);
   // same tool, without model nor effort: empty body
   assert.deepEqual(P.handoffBodyUI({ outilInitial: 'claude-code', outil: 'claude-code', modele: '', effort: '' }), {});
@@ -268,6 +268,34 @@ cas('l’étiquette de l’ancienne dit une relève muette', () => {
   const f = P.handoffTag(relais({ state: 'done', successor: { id: 11, name: 'a#kabu' },
     feedback: { state: 'silent' } }));
   assert.equal(f.texte, 'relayée par a#kabu · relève muette');
+});
+
+cas('« Pour toi » : la méta-ligne ne prête jamais une hibernation ou une passation auto à un humain', () => {
+  const prev = I.currentAppLanguage();
+  const agoText = 'il y a 2 h';
+  try {
+    I.setAppLanguage('fr');
+    const hibFr = P.handoffMetaLine(relais({ trigger_kind: 'hibernate' }), 'alice', agoText);
+    const autoFr = P.handoffMetaLine(relais({ trigger_kind: 'auto' }), 'alice', agoText);
+    assert.equal(hibFr, 'hibernation automatique · il y a 2 h');
+    assert.equal(autoFr, 'passation automatique · il y a 2 h');
+    assert.ok(!hibFr.includes('demandé par'), hibFr);
+    assert.ok(!autoFr.includes('demandé par'), autoFr);
+    assert.equal(P.handoffMetaLine(relais({ trigger_kind: 'manual' }), 'alice', agoText), 'demandé par alice · il y a 2 h');
+    assert.equal(P.handoffMetaLine(relais({}), 'alice', agoText), 'demandé par alice · il y a 2 h');
+
+    I.setAppLanguage('en');
+    const hibEn = P.handoffMetaLine(relais({ trigger_kind: 'hibernate' }), 'alice', agoText);
+    const autoEn = P.handoffMetaLine(relais({ trigger_kind: 'auto' }), 'alice', agoText);
+    assert.equal(hibEn, 'automatic hibernation · il y a 2 h');
+    assert.equal(autoEn, 'automatic handoff · il y a 2 h');
+    assert.ok(!hibEn.includes('requested by'), hibEn);
+    assert.ok(!autoEn.includes('requested by'), autoEn);
+    assert.equal(P.handoffMetaLine(relais({ trigger_kind: 'manual' }), 'alice', agoText), 'requested by alice · il y a 2 h');
+    assert.equal(P.handoffMetaLine(relais({}), 'alice', agoText), 'requested by alice · il y a 2 h');
+  } finally {
+    I.setAppLanguage(prev);
+  }
 });
 
 cas('le geste relit Sessions et « Pour toi »', () => {

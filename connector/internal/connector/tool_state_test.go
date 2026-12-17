@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
+	"agora/shared/apiv3"
 )
 
 // What the service knows about its tools, as lines for `odea etat` and the
@@ -26,7 +28,7 @@ func nomadView() []any {
 func TestToolLinesGap(t *testing.T) {
 	terminal := func(exe string) string {
 		if exe == "claude" {
-			return "/home/l/.nvm/versions/node/v22.14.0/bin/claude"
+			return "/home/alice/.nvm/versions/node/v22.14.0/bin/claude"
 		}
 		return "/usr/local/bin/zcode"
 	}
@@ -34,11 +36,11 @@ func TestToolLinesGap(t *testing.T) {
 	for _, pattern := range []string{
 		"claude-code (confirmed): binary not found by the service",
 		"spawn: no — claude binary not found",
-		"mismatch: this terminal finds claude at /home/l/.nvm/versions/node/v22.14.0/bin/claude, the service does not",
+		"mismatch: this terminal finds claude at /home/alice/.nvm/versions/node/v22.14.0/bin/claude, the service does not",
 		"odea install --review",
 		"zcode 0.16.9 (detected): /usr/local/bin/zcode",
-		"spawn: no — tool detected on this machine, to be confirmed",
-		"→ confirm it in Odea's Machines view",
+		"spawn: no — tool detected, waiting for its owner's confirmation in Odea's Machines view",
+		"→ Odea's Machines view: only the owner can confirm zcode (Use button)",
 	} {
 		if !strings.Contains(l, pattern) {
 			t.Errorf("manque %q dans :\n%s", pattern, l)
@@ -51,10 +53,10 @@ func TestToolLinesGap(t *testing.T) {
 
 func TestToolLinesAllYes(t *testing.T) {
 	v := []any{pyjson.O("tool", "claude-code", "executable", "claude", "state", "confirmed", "installed", true,
-		"binary", "/home/l/.nvm/versions/node/v22.14.0/bin/claude", "configured_binary", "/home/l/.nvm/versions/node/v22.14.0/bin/claude",
+		"binary", "/home/alice/.nvm/versions/node/v22.14.0/bin/claude", "configured_binary", "/home/alice/.nvm/versions/node/v22.14.0/bin/claude",
 		"version", "2.1.295", "launch", pyjson.O("yes", true), "terminate", pyjson.O("yes", true))}
 	l := strings.Join(ToolLines(v, func(string) string { return "" }), "\n")
-	if !strings.Contains(l, "claude-code 2.1.295 (confirmed): /home/l/.nvm/versions/node/v22.14.0/bin/claude (config.json)") ||
+	if !strings.Contains(l, "claude-code 2.1.295 (confirmed): /home/alice/.nvm/versions/node/v22.14.0/bin/claude (config.json)") ||
 		!strings.Contains(l, "spawn: yes · terminate: yes") || strings.Contains(l, "mismatch") {
 		t.Fatalf("%s", l)
 	}
@@ -82,5 +84,34 @@ func TestFinalVerification(t *testing.T) {
 	ok, l = VerifyCapabilities(v, map[string]bool{"zcode": true})
 	if ok || !strings.Contains(strings.Join(l, ""), "zcode: not seen by the service") {
 		t.Fatalf("outil retenu absent : %v %v", ok, l)
+	}
+
+	// Non-launcher tools (can_launch == false) emit an observation-only line
+	// and never fail installation verification.
+	obsView := []any{
+		pyjson.O("tool", "claude-code", "state", "confirmed", "installed", true, "can_launch", true,
+			"launch", pyjson.O("yes", true, "kind", "yes"), "terminate", pyjson.O("yes", true, "kind", "yes")),
+		pyjson.O("tool", "cursor-ide", "state", "confirmed", "installed", true, "can_launch", false,
+			"launch", pyjson.O("yes", false, "kind", "unsupported", "reason", "adapter cursor-ide does not implement lancer()"),
+			"terminate", pyjson.O("yes", false, "kind", "unsupported", "reason", "adapter cursor-ide does not implement terminer()")),
+	}
+	ok, l = VerifyCapabilities(obsView, map[string]bool{"claude-code": true, "cursor-ide": true})
+	if !ok {
+		t.Fatalf("non-launcher tool must not fail VerifyCapabilities: %v", l)
+	}
+	if !strings.Contains(strings.Join(l, "\n"), "cursor-ide: observation only") {
+		t.Fatalf("expected observation-only line for cursor-ide, got: %v", l)
+	}
+}
+
+func TestCapabilityViewKind(t *testing.T) {
+	if got := capabilityView(contract.Yes{}); got.Get("kind") != "yes" {
+		t.Fatalf("Yes kind = %v, want yes", got.Get("kind"))
+	}
+	if got := capabilityView(contract.No{Reason: ToConfirm, Kind: apiv3.CapabilityUnavailable}); got.Get("kind") != "unavailable" {
+		t.Fatalf("No unavailable kind = %v, want unavailable", got.Get("kind"))
+	}
+	if got := capabilityView(contract.No{Reason: "not implemented"}); got.Get("kind") != "unsupported" {
+		t.Fatalf("No default kind = %v, want unsupported", got.Get("kind"))
 	}
 }

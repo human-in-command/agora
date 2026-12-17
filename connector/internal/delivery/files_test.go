@@ -20,12 +20,12 @@ func TestMessageFilesAreNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := Format(m, false, true, "commande"); !strings.HasPrefix(got, "[Odea thread 230 · msg 12] bob@box\n"+
-		"File #7: plan.txt — to read it: odea file 230 7\n"+
-		"File #8: my shot.png — to read it: odea file 230 8\nAnswer in the thread") {
+		"File \"plan.txt\" (#7) — to read it: odea file 230 7\n"+
+		"File \"my shot.png\" (#8) — to read it: odea file 230 8\nAnswer in the thread") {
 		t.Errorf("command: %q", got)
 	}
 	m.Content = "Here."
-	if got := Format(m, false, false, "api"); !strings.Contains(got, "bob@box\nHere.\nFile #7: plan.txt — to read it: GET /api/v3/threads/230/attachments/7\n") {
+	if got := Format(m, false, false, "api"); !strings.Contains(got, "bob@box\nHere.\nFile \"plan.txt\" (#7) — to read it: GET /api/v3/threads/230/attachments/7\n") {
 		t.Errorf("api: %q", got)
 	}
 	m.Files = nil

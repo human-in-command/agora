@@ -237,18 +237,18 @@ func TestPyRepr(t *testing.T) {
 	}
 }
 
-// No more aliases named after a person — `question-clara`, `--clara-a` and
-// `--dit-par-clara` are refused.
+// No more aliases named after a person — `question-emma`, `--emma-a` and
+// `--dit-par-emma` are refused.
 func TestRetiredNamedAliases(t *testing.T) {
 	g := testGrammar(t)
-	if _, err := g.Parse([]string{"question-clara", "35"}); err == nil {
-		t.Error("question-clara analysée")
+	if _, err := g.Parse([]string{"question-emma", "35"}); err == nil {
+		t.Error("question-emma analysée")
 	}
-	if _, err := g.Parse([]string{"mandat", "35", "x", "--clara-a", "10:12"}); err == nil {
-		t.Error("--clara-a lu")
+	if _, err := g.Parse([]string{"mandat", "35", "x", "--emma-a", "10:12"}); err == nil {
+		t.Error("--emma-a lu")
 	}
-	if _, err := g.Parse([]string{"decider", "35", "go", "--dit-par-clara"}); err == nil {
-		t.Error("--dit-par-clara lu")
+	if _, err := g.Parse([]string{"decider", "35", "go", "--dit-par-emma"}); err == nil {
+		t.Error("--dit-par-emma lu")
 	}
 	r, err := g.Parse([]string{"mandat", "35", "x", "--humain-a", "10:12"})
 	if err != nil || r.Args["human"] != "10:12" {
@@ -466,7 +466,7 @@ func TestLaunchWithoutModeOption(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := []string{"lancer", "3", "--poste", "sentinel", "--outil", "cursor-agent", "--depot", "ws", "--role", "r"}
+	base := []string{"lancer", "3", "--poste", "host", "--outil", "cursor-agent", "--depot", "ws", "--role", "r"}
 	if _, err := g.Parse(base); err != nil {
 		t.Fatalf("sans --mode : %v", err)
 	}

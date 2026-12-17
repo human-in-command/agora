@@ -99,9 +99,9 @@ func TestAttachmentMIMEDetectionUnit(t *testing.T) {
 			SizeBytes:   128,
 			CreatedAt:   now,
 		})
-		if attJSON["content_type"] != tc.want || attJSON["type"] != tc.want {
+		if attJSON.ContentType != tc.want || attJSON.Type != tc.want {
 			t.Errorf("attachmentToJSON(%q, %q) = (content_type=%v, type=%v), want %q",
-				tc.name, tc.raw, attJSON["content_type"], attJSON["type"], tc.want)
+				tc.name, tc.raw, attJSON.ContentType, attJSON.Type, tc.want)
 		}
 
 		attID := int64(1)

@@ -7,8 +7,41 @@
  * `node --test tests/front/sse.test.mjs`.
  */
 
+// @ts-check
+
+/**
+ * @typedef {object} SseScope
+ * @property {boolean} fils
+ * @property {boolean} pourtoi
+ * @property {boolean} sessions
+ * @property {boolean} reseau
+ * @property {string} fil
+ *
+ * @typedef {object} SseEventSourceLike
+ * @property {(type: string, listener: (ev: {data?: string}) => void) => void} addEventListener
+ * @property {() => void} close
+ *
+ * @typedef {object} SseClientDeps
+ * @property {string} [url]
+ * @property {((url: string) => (SseEventSourceLike|null))} [createEventSource]
+ * @property {((b: boolean) => void)} [setSseConnected]
+ * @property {((s: SseScope) => void)} [dispatchChange]
+ *
+ * @typedef {object} SseClientState
+ * @property {boolean} connected
+ * @property {boolean} disabled
+ * @property {boolean} everOpened
+ * @property {boolean} active
+ *
+ * @typedef {object} SseClient
+ * @property {() => boolean} start
+ * @property {() => void} stop
+ * @property {() => SseClientState} state
+ */
+
 export const DEFAULT_SSE_URL = '/api/v3/ui/events';
 
+/** @type {SseScope} */
 const BROAD_SCOPE = Object.freeze({
   fils: true,
   pourtoi: true,

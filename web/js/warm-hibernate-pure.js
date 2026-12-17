@@ -10,6 +10,9 @@
  * - warm_hibernate_fallback_requests: 1..10000 (optional, effective default 15)
  * - warm_hibernate_fallback_tokens:   1000..100000000 (optional, effective default 150000)
  */
+// @ts-check
+
+/** @typedef {import('../../tests/front/types/api.js').WarmHibernateSettings} WarmHibernateSettings */
 
 import { tp } from './i18n-pure.js';
 
@@ -24,6 +27,15 @@ export const WARM_HIBERNATE_BOUNDS = Object.freeze({
  * True iff a session or thread participant represents a hibernated handoff
  * (process stopped, waiting for the next message or scheduled wake-up).
  */
+/** @param {object|null} s @returns {boolean} */
+/**
+ * Whether a sleeping session shows its hibernation badge: not when it will not answer for
+ * now — a subscription that cannot serve it is the fact to show then (#895).
+ */
+export function showsHibernatedBadge(s) {
+  return isHibernatedSession(s) && !(s && s.state === 'will_not_answer');
+}
+
 export function isHibernatedSession(s) {
   if (!s || typeof s !== 'object') return false;
   if (s.hibernated === true) return true;
@@ -34,6 +46,7 @@ export function isHibernatedSession(s) {
  * Partitions sessions into `{ open, hibernated, ended }` with strict ground truth:
  * a hibernated session is NEVER placed in `open`, even if `ended_at` is absent.
  */
+/** @param {object[]|null} sessions @returns {{open: object[], hibernated: object[], ended: object[]}} */
 export function splitSessionTabs(sessions) {
   const open = [];
   const hibernated = [];
@@ -62,6 +75,7 @@ function nullablePositiveInt(v) {
  * Normalizes a `GET /api/v3/ui/settings/auto-handoff` payload into UI-ready
  * warm hibernation values.
  */
+/** @param {WarmHibernateSettings|null} setting @returns {{enabled: boolean, idleMinutes: number, contextMin: number, fallbackRequests: number|null, fallbackTokens: number|null, effectiveFallbackRequests: number, effectiveFallbackTokens: number}} */
 export function warmHibernateState(setting) {
   const r = setting || {};
   const idleMinutes = positiveIntOr(r.warm_hibernate_idle_minutes, WARM_HIBERNATE_BOUNDS.idleMinutes.default);
@@ -102,6 +116,7 @@ function formatNum(n) {
  *
  * Returns `{ ok: true, payload }` or `{ ok: false, field, error }`.
  */
+/** @param {{idleMinutes?: string|number, contextMin?: string|number, fallbackRequests?: string|number|null, fallbackTokens?: string|number|null}} [draft] @returns {{ok: true, payload: object}|{ok: false, field: string, error: string}} */
 export function validateWarmHibernateForm(draft = {}) {
   const b = WARM_HIBERNATE_BOUNDS;
   const idle = parseStrictInt(draft.idleMinutes);
@@ -176,6 +191,7 @@ export function validateWarmHibernateForm(draft = {}) {
  * Computes the minimal PUT payload containing only fields that differ from the
  * current server state, or null when nothing changed.
  */
+/** @param {WarmHibernateSettings|null} currentSetting @param {object|null} validatedPayload @returns {object|null} */
 export function warmHibernatePayloadDiff(currentSetting, validatedPayload) {
   if (!validatedPayload) return null;
   const cur = warmHibernateState(currentSetting);
@@ -205,6 +221,7 @@ export function warmHibernatePayloadDiff(currentSetting, validatedPayload) {
  * Badge descriptor for a hibernated session or participant, or null when not
  * hibernated.
  */
+/** @param {object|null} s @returns {{text: string, tip: string, wakeNote: string}|null} */
 export function hibernatedBadge(s) {
   if (!isHibernatedSession(s)) return null;
   return {

@@ -109,6 +109,16 @@ const TOOL_STROKES = {
     'M8 9l3 3-3 3M13 15h3'],
   // Gemini as a four-pointed star with curved sides
   gemini: ['M12 3Q13.2 10.8 21 12Q13.2 13.2 12 21Q10.8 13.2 3 12Q10.8 10.8 12 3Z'],
+  // OpenCode as its two brackets around a center square
+  opencode: ['M9 3H4v18h5M15 3h5v18h-5', 'M10 9h4v6h-4z'],
+  // Pi as the greek letter: a top bar over two legs
+  pi: ['M4 5h16M9 5v14M15 5v14'],
+  // DeepSeek Harness as a lowercase d: a ring with a stem on the right
+  dsh: ['M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z', 'M17 5v14'],
+  // Mistral Vibe as its blocky M
+  vibe: ['M2 3h4v4h4v3h4V7h4V3h4v18h-4v-9h-4v5h-4v-5H6v9H2z'],
+  // Grok as its ring crossed by a slash
+  grok: ['M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z', 'M2 22L22 2'],
   autre: ['M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z', 'M12 12h.01'],
 };
 

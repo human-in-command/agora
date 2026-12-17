@@ -223,7 +223,9 @@ test('service worker, UI controllers, and CSS tokens wire warm hibernation clean
   assert.match(sess, /ss-hib-badge/);
 
   const ppl = readFileSync(web('js/participants.js'), 'utf8');
-  assert.match(ppl, /isHibernatedSession/);
+  // The badge goes through the predicate that lets a session which will not answer
+  // for now show its reason instead (#895).
+  assert.match(ppl, /showsHibernatedBadge/);
   assert.match(ppl, /ppl-hib/);
   assert.match(ppl, /lm hibernated/);
 
@@ -233,4 +235,38 @@ test('service worker, UI controllers, and CSS tokens wire warm hibernation clean
   assert.match(teamSharingCss, /\.ppl-hib\s*\{[^}]*var\(--accent-2/);
   assert.match(sessionsCss, /\.ss-hib-badge\s*\{[^}]*var\(--accent-2/);
   assert.match(headerWidgetsCss, /\.wh-input\s*\{[^}]*var\(--panel-2/);
+});
+
+// The lists of sessions all stack their columns on a phone (max-width: 640px): a list
+// that keeps the columns of the desktop grid pushes the "⋯" of its rows outside the
+// screen, and the session can no longer be ended from there (#1000).
+function cssBlocks(text) {
+  const out = [];
+  const stack = [];
+  let buf = '';
+  for (const ch of text) {
+    if (ch === '{') { stack.push(buf.trim()); buf = ''; }
+    else if (ch === '}') {
+      const selector = stack.pop();
+      if (selector) out.push({ selector, body: buf, context: stack.join(' ') });
+      buf = '';
+    } else buf += ch;
+  }
+  return out;
+}
+
+const phone = (b) => /max-width:\s*640px/.test(b.context);
+const selectors = (b) => b.selector.split(',').map((x) => x.replace(/\s+/g, ' ').trim());
+
+test('every session list stacks on a phone, so no "⋯" falls outside the screen', () => {
+  const blocks = cssBlocks(readFileSync(web('css/sessions.css'), 'utf8'))
+    .filter((b) => b.selector.includes('.ss-l') && /grid-template-columns/.test(b.body));
+  const desktop = blocks.filter((b) => !phone(b));
+  const stacked = new Set(blocks.filter(phone).flatMap(selectors));
+  assert.ok(desktop.length >= 3, 'the desktop lists of sessions');
+  for (const b of desktop) {
+    for (const sel of selectors(b)) {
+      assert.ok(stacked.has(sel), `${sel} keeps its desktop columns on a phone`);
+    }
+  }
 });

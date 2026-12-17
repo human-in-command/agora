@@ -68,6 +68,74 @@ func TestFilterForYouByContext(t *testing.T) {
 	}
 }
 
+func TestFilterForYouByContextProjectAlerts(t *testing.T) {
+	t.Parallel()
+	work := []string{"work"}
+	personal := []string{"personal"}
+	both := []string{"personal", "work"}
+	empty := []string{}
+	allSpaces := true
+	build := func() map[string]any {
+		return map[string]any{
+			"project_alerts": []forYouProjectAlertJSON{
+				{ID: 1, Spaces: &work},
+				{ID: 2, Spaces: &personal},
+				{ID: 3, Spaces: &both},
+				{ID: 4},
+				{ID: 5, Spaces: &personal, AllSpaces: &allSpaces},
+				{ID: 6, Spaces: &empty},
+			},
+			"badge": 6,
+		}
+	}
+	ids := func(payload map[string]any) []int64 {
+		list, ok := payload["project_alerts"].([]forYouProjectAlertJSON)
+		if !ok {
+			return nil
+		}
+		out := make([]int64, 0, len(list))
+		for _, a := range list {
+			out = append(out, a.ID)
+		}
+		return out
+	}
+	eq := func(got []int64, want ...int64) bool {
+		if len(got) != len(want) {
+			return false
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				return false
+			}
+		}
+		return true
+	}
+
+	all := build()
+	filterForYouByContext(all, domain.SpaceKeyAll)
+	if got := ids(all); !eq(got, 1, 2, 3, 4, 5, 6) || all["badge"] != 6 {
+		t.Fatalf("no filter: project_alerts %v badge %v, want all 6 and badge 6", got, all["badge"])
+	}
+
+	workPayload := build()
+	filterForYouByContext(workPayload, "work")
+	if got := ids(workPayload); !eq(got, 1, 3, 4, 5, 6) {
+		t.Errorf("work: project_alerts %v, want [1 3 4 5 6] (personal-only alert hidden)", got)
+	}
+	if workPayload["badge"] != 5 {
+		t.Errorf("work: badge %v, want 5 (one hidden project alert)", workPayload["badge"])
+	}
+
+	personalPayload := build()
+	filterForYouByContext(personalPayload, "personal")
+	if got := ids(personalPayload); !eq(got, 2, 3, 4, 5, 6) {
+		t.Errorf("personal: project_alerts %v, want [2 3 4 5 6] (work-only alert hidden)", got)
+	}
+	if personalPayload["badge"] != 5 {
+		t.Errorf("personal: badge %v, want 5 (one hidden project alert)", personalPayload["badge"])
+	}
+}
+
 func TestFilterSilentThreadsByContext(t *testing.T) {
 	t.Parallel()
 	thread := func(id int, spaces []string, sessions ...map[string]any) map[string]any {

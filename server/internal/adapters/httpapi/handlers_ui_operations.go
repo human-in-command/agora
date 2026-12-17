@@ -37,6 +37,66 @@ func uiPermissionRowFromPort(row ports.ThreadPermissionRow) uiPermissionRow {
 	}
 }
 
+type threadPermissionsJSON struct {
+	ThreadID int64 `json:"thread_id"`
+	Items    []any `json:"items"`
+}
+
+type reconnectStartedJSON struct {
+	ID           string `json:"id"`
+	Tool         string `json:"tool"`
+	Step         string `json:"step"`
+	URL          any    `json:"url"`
+	UserCode     any    `json:"user_code"`
+	AwaitingCode bool   `json:"awaiting_code"`
+	Message      any    `json:"message"`
+	ExpiresAt    string `json:"expires_at"`
+	ExpiresOn    string `json:"expires_on"`
+}
+
+type reconnectViewJSON struct {
+	ID           string  `json:"id"`
+	Tool         string  `json:"tool"`
+	Step         string  `json:"step"`
+	URL          *string `json:"url"`
+	UserCode     *string `json:"user_code"`
+	AwaitingCode bool    `json:"awaiting_code"`
+	Message      *string `json:"message"`
+	ExpiresAt    string  `json:"expires_at"`
+}
+
+type reconnectPasteJSON struct {
+	ID           string `json:"id"`
+	Tool         string `json:"tool"`
+	Step         string `json:"step"`
+	URL          any    `json:"url"`
+	UserCode     any    `json:"user_code"`
+	AwaitingCode bool   `json:"awaiting_code"`
+	Message      any    `json:"message"`
+}
+
+type reconnectCancelJSON struct {
+	ID           string `json:"id"`
+	Tool         string `json:"tool"`
+	Step         string `json:"step"`
+	AwaitingCode bool   `json:"awaiting_code"`
+	Message      any    `json:"message"`
+}
+
+type compactRequestJSON struct {
+	ID          int64  `json:"id"`
+	Type        string `json:"type"`
+	State       string `json:"state"`
+	SessionID   int64  `json:"session_id"`
+	Lane        any    `json:"lane"`
+	Reason      any    `json:"reason"`
+	HumanLine   any    `json:"human_line"`
+	Percentage  any    `json:"percentage"`
+	RequestedAt string `json:"requested_at"`
+	FinishedAt  any    `json:"finished_at"`
+	Result      any    `json:"result"`
+}
+
 func (rt *Router) handleUIThreadPermissions(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -52,7 +112,7 @@ func (rt *Router) handleUIThreadPermissions(w http.ResponseWriter, r *http.Reque
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	items := make([]map[string]any, 0)
+	items := make([]any, 0)
 	inThread := map[int64]struct{}{}
 	if rt.deps.DB != nil {
 		if !rt.ensureUIService(w, r) {
@@ -70,7 +130,7 @@ func (rt *Router) handleUIThreadPermissions(w http.ResponseWriter, r *http.Reque
 	}
 	// Priority per session: open request > wait card > raw activity.
 	now := rt.deps.Clock.Now().UTC()
-	var waitCards, activityCards []map[string]any
+	var waitCards, activityCards []any
 	for _, c := range rt.loadOpenPermissionWaitCards(r.Context(), actor.UserID) {
 		waitCards = append(waitCards, buildPermissionWaitCard(c, "action"))
 	}
@@ -78,9 +138,9 @@ func (rt *Router) handleUIThreadPermissions(w http.ResponseWriter, r *http.Reque
 		activityCards = append(activityCards, buildPermissionWaitCard(c, "activity"))
 	}
 	items = mergeThreadPermissionWaits(items, waitCards, activityCards, inThread)
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"thread_id": threadID,
-		"items":     items,
+	WriteJSON(w, http.StatusOK, threadPermissionsJSON{
+		ThreadID: threadID,
+		Items:    items,
 	})
 }
 
@@ -161,16 +221,16 @@ func (rt *Router) handleUIStartReconnect(w http.ResponseWriter, r *http.Request)
 		rt.deps.Orchestration.PublishReconnectWake(r.Context(), *machineID, "reconnect.requested", res.ID, res.Step, res.Tool)
 	}
 	expStr := res.ExpiresAt.Format(time.RFC3339Nano)
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":            res.ID,
-		"tool":          res.Tool,
-		"step":          res.Step,
-		"url":           nil,
-		"user_code":     nil,
-		"awaiting_code": false,
-		"message":       nil,
-		"expires_at":    expStr,
-		"expires_on":    expStr,
+	WriteJSON(w, http.StatusOK, reconnectStartedJSON{
+		ID:           res.ID,
+		Tool:         res.Tool,
+		Step:         res.Step,
+		URL:          nil,
+		UserCode:     nil,
+		AwaitingCode: false,
+		Message:      nil,
+		ExpiresAt:    expStr,
+		ExpiresOn:    expStr,
 	})
 }
 
@@ -189,15 +249,15 @@ func (rt *Router) handleUIGetReconnect(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":            view.ID,
-		"tool":          view.Tool,
-		"step":          view.Step,
-		"url":           view.URL,
-		"user_code":     view.UserCode,
-		"awaiting_code": view.AwaitingCode,
-		"message":       view.Message,
-		"expires_at":    view.ExpiresAt.UTC().Format(time.RFC3339Nano),
+	WriteJSON(w, http.StatusOK, reconnectViewJSON{
+		ID:           view.ID,
+		Tool:         view.Tool,
+		Step:         view.Step,
+		URL:          view.URL,
+		UserCode:     view.UserCode,
+		AwaitingCode: view.AwaitingCode,
+		Message:      view.Message,
+		ExpiresAt:    view.ExpiresAt.UTC().Format(time.RFC3339Nano),
 	})
 }
 
@@ -231,14 +291,14 @@ func (rt *Router) handleUIPasteReconnectCode(w http.ResponseWriter, r *http.Requ
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":            updated.ID,
-		"tool":          updated.Tool,
-		"step":          updated.Step,
-		"url":           nullableString(updated.URL),
-		"user_code":     nullableString(updated.UserCode),
-		"awaiting_code": updated.AwaitingCode,
-		"message":       nullableString(updated.Message),
+	WriteJSON(w, http.StatusOK, reconnectPasteJSON{
+		ID:           updated.ID,
+		Tool:         updated.Tool,
+		Step:         updated.Step,
+		URL:          nullableString(updated.URL),
+		UserCode:     nullableString(updated.UserCode),
+		AwaitingCode: updated.AwaitingCode,
+		Message:      nullableString(updated.Message),
 	})
 }
 
@@ -265,12 +325,12 @@ func (rt *Router) handleUICancelReconnect(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":            updated.ID,
-		"tool":          updated.Tool,
-		"step":          updated.Step,
-		"awaiting_code": updated.AwaitingCode,
-		"message":       nullableString(updated.Message),
+	WriteJSON(w, http.StatusOK, reconnectCancelJSON{
+		ID:           updated.ID,
+		Tool:         updated.Tool,
+		Step:         updated.Step,
+		AwaitingCode: updated.AwaitingCode,
+		Message:      nullableString(updated.Message),
 	})
 }
 
@@ -304,17 +364,17 @@ func (rt *Router) handleUIRequestCompact(w http.ResponseWriter, r *http.Request)
 	if res.Created {
 		status = http.StatusCreated
 	}
-	WriteJSON(w, status, map[string]any{
-		"id":           res.ID,
-		"type":         res.Type,
-		"state":        res.State,
-		"session_id":   res.SessionID,
-		"lane":         res.Lane,
-		"reason":       res.Reason,
-		"human_line":   res.HumanLine,
-		"percentage":   res.Percentage,
-		"requested_at": res.RequestedAt.Format(time.RFC3339Nano),
-		"finished_at":  nil,
-		"result":       nil,
+	WriteJSON(w, status, compactRequestJSON{
+		ID:          res.ID,
+		Type:        res.Type,
+		State:       res.State,
+		SessionID:   res.SessionID,
+		Lane:        res.Lane,
+		Reason:      res.Reason,
+		HumanLine:   res.HumanLine,
+		Percentage:  res.Percentage,
+		RequestedAt: res.RequestedAt.Format(time.RFC3339Nano),
+		FinishedAt:  nil,
+		Result:      nil,
 	})
 }

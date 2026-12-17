@@ -8,15 +8,29 @@
  * linkMaterial() of network-scene.js.
  */
 
+// @ts-check
+
+/**
+ * @typedef {object} HoverLink
+ * @property {string|{id: string}} source
+ * @property {string|{id: string}} target
+ */
+
+/** @param {string} id @returns {boolean} */
 const isThread = (id) => typeof id === 'string' && id.startsWith('t:');
 
 /**
  * `liens`: [{source, target}] where source/target are identifiers or nodes ({id}). Returns
  * {noeuds: Set of identifiers, liens: Set of highlighted links (same objects as received)}.
+ * @param {string} id
+ * @param {HoverLink[]} links
+ * @returns {{noeuds: Set<string>, liens: Set<HoverLink>}}
  */
 export function hoverNeighborhood(id, links) {
-  const ident = (x) => (x && typeof x === 'object' ? x.id : x);
+  /** @param {string|{id: string}} x @returns {string} */
+  const ident = (x) => /** @type {string} */ (x && typeof x === 'object' ? x.id : x);
   const nodeList = new Set([id]);
+  /** @type {Set<HoverLink>} */
   const highlighted = new Set();
   const threads = new Set([id]);
   if (!isThread(id)) {

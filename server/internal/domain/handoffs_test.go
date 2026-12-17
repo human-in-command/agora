@@ -80,8 +80,8 @@ func TestHandoffMemoryAidLines(t *testing.T) {
 		}
 	}
 	joined := strings.Join(lines, " ")
-	idx20 := strings.Index(joined, `#20 "Active work"`)
-	idx10 := strings.Index(joined, `#10 "Older thread"`)
+	idx20 := strings.Index(joined, `"Active work" (thread #20)`)
+	idx10 := strings.Index(joined, `"Older thread" (thread #10)`)
 	if idx20 < 0 || idx10 < 0 || idx20 > idx10 {
 		t.Fatalf("expected #20 before #10 (most recent first), got: %q", joined)
 	}
@@ -101,9 +101,9 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 			LastActivityAt: &now,
 			ActivityLabel:  "07/12 19:00",
 			Goal:           "Ship full handoff parity",
-			Participants:   []string{"coord@sentinel"},
-			RequestsForMe:  []HandoffRequestSummary{{ID: 501, From: "coord@sentinel", State: "open"}},
-			RequestsFromMe: []HandoffRequestSummary{{ID: 502, WaitingOn: []string{"worker@sentinel"}}},
+			Participants:   []string{"coord@host"},
+			RequestsForMe:  []HandoffRequestSummary{{ID: 501, From: "coord@host", State: "open"}},
+			RequestsFromMe: []HandoffRequestSummary{{ID: 502, WaitingOn: []string{"worker@host"}}},
 			Wakeups:        []HandoffWakeupSummary{{Number: 1, NextFire: "20:00", Cadence: "every 30m", Text: "check tests"}},
 			PinnedDocs:     []HandoffDocSummary{{ID: 7, Kind: "doc", Title: "Architecture", Version: 2}},
 			ActiveDocs:     []HandoffDocSummary{{ID: 8, Kind: "note", Title: "Scratchpad"}},
@@ -115,59 +115,43 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 			Alone:          true,
 		},
 	}
-	recent := map[int64][]HandoffRecentMessage{
-		42: {
-			{ID: 100, TimeLabel: "07/12 18:55", Author: "coord@sentinel", Text: "Please finish lot 2A."},
-			{ID: 101, TimeLabel: "07/12 18:58", Author: "dev@sentinel", Text: "On it."},
-		},
-	}
 	normal := BuildSuccessorInstruction(HandoffInstructionInput{
-		Requester:      "coord@sentinel",
-		OldSession:     "dev@sentinel#abcde",
+		Requester:      "coord@host",
+		OldSession:     "dev@host#abcde",
 		HandoffNote:    "## My role and posture\nDev.\n## In progress\nTests.",
 		Threads:        threads,
 		Choice:         &HandoffChoice{Tool: "gemini", Model: &model, Reasoning: &effort},
 		Launched:       []HandoffLaunchedSession{{ActionID: 77, Role: "sub-worker"}},
-		RecentMessages: recent,
 		FallbackCredit: false,
 	})
 	for _, want := range []string{
-		"Handoff brief from dev@sentinel#abcde, requested by coord@sentinel:",
+		"Handoff brief from dev@host#abcde, requested by coord@host:",
 		`#77 "sub-worker"`,
 		"Chosen for you at handoff: tool gemini, model gemini-4-neon, effort high.",
 		"post one short sentence in #42, and only there",
 		"It was alone in some threads (#43).",
-		"## 📌 Pinned documents to read before acting",
-		"`odea document 42 7`",
-		"## ⏰ Scheduled wake-ups (advisory)",
-		"## System inventory of your taken-over threads (most recent first)",
-		"Goal: Ship full handoff parity",
-		"Requests for you: #501 from coord@sentinel (open)",
-		"Requests you are waiting on: #502 → worker@sentinel",
-		`Active documents: note #8 "Scratchpad"`,
+		"## Fetch your context from Odea",
+		"`odea thread <thread>`",
 		"Handoff note:",
-		"Please finish lot 2A.",
 	} {
 		if !strings.Contains(normal, want) {
 			t.Errorf("normal instruction missing %q\n--- full ---\n%s", want, normal)
 		}
 	}
-
-	threads[0].Attachments = []HandoffAttachment{
-		{ID: 301, Name: "design-spec.pdf", ContentType: "application/pdf", SizeBytes: 4096},
-	}
-	recent[42][0].Attachments = []HandoffAttachment{
-		{ID: 302, Name: "screenshot.png", ContentType: "image/png", SizeBytes: 2048},
+	// What Odea serves is fetched, never copied.
+	for _, unwanted := range []string{"Ship full handoff parity", "check tests", "Architecture", "Scratchpad", "#501"} {
+		if strings.Contains(normal, unwanted) {
+			t.Errorf("normal instruction copies %q\n--- full ---\n%s", unwanted, normal)
+		}
 	}
 
 	emergency := BuildSuccessorInstruction(HandoffInstructionInput{
 		Requester:      "Odea",
-		OldSession:     "dev@sentinel#abcde",
+		OldSession:     "dev@host#abcde",
 		OriginalRole:   "Backend engineer",
 		OriginalBrief:  "Deliver the failover fix.",
 		EmergencyCause: UnavailableCauseSuspended,
 		Threads:        threads,
-		RecentMessages: recent,
 		FallbackCredit: true,
 	})
 	for _, want := range []string{
@@ -179,11 +163,8 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		"Backend engineer",
 		"## Original brief (verbatim)",
 		"Deliver the failover fix.",
-		"## Attachments on your taken-over threads (verbatim)",
-		`#301 "design-spec.pdf" (application/pdf, 4.0 KB) — ` + "`odea file 42 301`",
-		`#302 "screenshot.png" (image/png, 2.0 KB) — ` + "`odea file 42 302`",
-		"Recent thread history (expanded emergency excerpt provided by Odea)",
-		"Up to the 15 latest messages",
+		"the previous session had no time to write a handoff note",
+		"## Fetch your context from Odea",
 	} {
 		if !strings.Contains(emergency, want) {
 			t.Errorf("emergency instruction missing %q\n--- full ---\n%s", want, emergency)
@@ -195,10 +176,11 @@ func TestBuildSuccessorInstructionNormalAndEmergency(t *testing.T) {
 		UnavailableCauseExhausted:      "subscription credit exhausted",
 		UnavailableCauseSuspended:      "subscription suspended by the human",
 		UnavailableCauseLaunchFailures: "repeated launch failures",
+		UnavailableCauseNoteExpired:    "predecessor did not deposit a handoff note before the deadline",
 	} {
 		got := BuildSuccessorInstruction(HandoffInstructionInput{
 			Requester:      "Odea",
-			OldSession:     "dev@sentinel#abcde",
+			OldSession:     "dev@host#abcde",
 			EmergencyCause: cause,
 			Threads:        threads,
 		})
@@ -271,6 +253,51 @@ func TestResolveSuccessorModelEffortAndIsolation(t *testing.T) {
 	}
 	if iso := IsolationForSuccessor(prev, "gemini", true); iso != "" {
 		t.Fatalf("cross-tool isolation = %q, want empty", iso)
+	}
+}
+
+func TestReconcileModelEffort(t *testing.T) {
+	if r := ReconcileModelEffort("gemini-4-neon-high", "medium"); r != "" {
+		t.Fatalf("contradictory suffix effort = %q, want empty", r)
+	}
+	if r := ReconcileModelEffort("gemini-4-neon-high", "High"); r != "High" {
+		t.Fatalf("matching suffix effort = %q, want it kept (case-insensitive)", r)
+	}
+	if r := ReconcileModelEffort("claude-opus-5-5", "high"); r != "high" {
+		t.Fatalf("model without suffix = %q, want reasoning kept", r)
+	}
+	if r := ReconcileModelEffort("gemini-4-neon-high", ""); r != "" {
+		t.Fatalf("empty reasoning = %q, want empty", r)
+	}
+}
+
+func TestResolveSuccessorModelEffortSuffixReconciled(t *testing.T) {
+	// Same tool: an inherited medium effort must not survive on a model whose
+	// id already fixes the effort (gemini-4-neon-high).
+	neonHigh := "gemini-4-neon-high"
+	m, r := ResolveSuccessorModelEffort(
+		&HandoffChoice{Tool: "gemini", Model: &neonHigh},
+		"gemini-4-neon-medium", "medium", false, "gemini")
+	if m != "gemini-4-neon-high" || r != "" {
+		t.Fatalf("suffixed successor = (%q, %q), want (gemini-4-neon-high, \"\")", m, r)
+	}
+	if d := DetectLaunchConfigDrift("gemini", m, r, "gemini-4-neon-high", "high"); d != nil {
+		t.Fatalf("reconciled pair must not drift, got %+v", d)
+	}
+
+	// Same tool: an already coherent (model, effort) pair is preserved.
+	m, r = ResolveSuccessorModelEffort(nil, "gemini-4-neon-high", "high", false, "gemini")
+	if m != "gemini-4-neon-high" || r != "high" {
+		t.Fatalf("coherent suffixed pair = (%q, %q), want unchanged", m, r)
+	}
+	if d := DetectLaunchConfigDrift("gemini", m, r, "gemini-4-neon-high", "high"); d != nil {
+		t.Fatalf("coherent pair must not drift, got %+v", d)
+	}
+
+	// Model without a suffix keeps its reasoning untouched.
+	m, r = ResolveSuccessorModelEffort(nil, "claude-opus-5-5", "high", false, "claude-code")
+	if m != "claude-opus-5-5" || r != "high" {
+		t.Fatalf("unsuffixed pair = (%q, %q), want unchanged", m, r)
 	}
 }
 
@@ -543,5 +570,45 @@ func TestTruncateBreadcrumbLineMultiByteBoundaries(t *testing.T) {
 	long := TruncateBreadcrumbLine(strings.Repeat("é", HandoffBreadcrumbMax+100))
 	if !utf8.ValidString(long) || utf8.RuneCountInString(long) != HandoffBreadcrumbMax || !strings.HasSuffix(long, "...") {
 		t.Fatalf("all-multi-byte truncation wrong: %q", long)
+	}
+}
+
+func TestHandoffLineLaunchedLiveDetails(t *testing.T) {
+	legacy := []HandoffLaunchedSession{{ActionID: 77, Role: "sub-worker"}}
+	got := HandoffLineLaunched(legacy)
+	if !strings.HasSuffix(got, `#77 "sub-worker".`) {
+		t.Fatalf("legacy launched line must stay unchanged: %q", got)
+	}
+
+	tid := int64(4885)
+	full := []HandoffLaunchedSession{{ActionID: 12726, Role: "Worker", Code: "abcde", State: "working", PrimaryThreadID: &tid}}
+	got = HandoffLineLaunched(full)
+	if !strings.Contains(got, `#12726 "Worker" (abcde, working, #4885)`) {
+		t.Fatalf("enriched launched line wrong: %q", got)
+	}
+
+	partial := []HandoffLaunchedSession{{ActionID: 42, Role: "Worker", Code: "abcde", State: "idle"}}
+	got = HandoffLineLaunched(partial)
+	if !strings.Contains(got, `#42 "Worker" (abcde, idle)`) {
+		t.Fatalf("partial launched line wrong: %q", got)
+	}
+}
+
+func TestBuildSuccessorInstructionOpenDecisionCards(t *testing.T) {
+	now := time.Date(2026, 12, 15, 22, 10, 0, 0, time.UTC)
+	threads := []HandoffThreadInventory{{ID: 42, Subject: "Cards", LastActivityAt: &now, OpenCards: []HandoffCardSummary{
+		{MessageID: 12345, To: "human@host", PromptExcerpt: "Choose the deployment strategy."},
+	}}}
+	for _, cause := range []UnavailableCause{"", UnavailableCauseNoteExpired} {
+		got := BuildSuccessorInstruction(HandoffInstructionInput{
+			Requester: "coord@host", OldSession: "dev@host#abcde",
+			HandoffNote: "note", Threads: threads, EmergencyCause: cause,
+		})
+		if !strings.Contains(got, "#12345 (thread #42)") || !strings.Contains(got, "`odea show-request <message>`") {
+			t.Errorf("open card not named (cause %q):\n%s", cause, got)
+		}
+		if strings.Contains(got, "Choose the deployment strategy.") {
+			t.Errorf("card text copied (cause %q):\n%s", cause, got)
+		}
 	}
 }

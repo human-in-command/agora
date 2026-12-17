@@ -27,7 +27,7 @@ const act = (state, o = {}) => ({ state, detail: null, since: null, age_s: 20, s
 const heure = (sortie, o = {}) => ({ working_seconds: 600, input: 10, output: sortie, cache_read: 4100000, cache_write: 1200, requests: 9, ...o });
 const S = (id, o = {}) => ({ id, code: `c${id}`, role: `Session ${id}`, agent: 'depot-claude', tool: 'claude-code',
   repo: 'depot', activity: act('idle'), tokens: null, last_hour: null, ...o });
-const rep = (...sessions) => ({ now: new Date(NOW).toISOString(), machines: [{ machine: 'sentinel', sessions }] });
+const rep = (...sessions) => ({ now: new Date(NOW).toISOString(), machines: [{ machine: 'host', sessions }] });
 
 // -- states and labels -----------------------------------------------------------------------
 
@@ -128,12 +128,12 @@ cas('le total de la colonne : la somme des sorties mesurées ; aucune mesure, nu
 // -- index, agents, top bar --------------------------------------------------------------------
 
 cas('à plat, chaque session porte son poste et son handle agent@machine', () => {
-  const l = A.flatten({ machines: [{ machine: 'sentinel', sessions: [S(1)] }, { machine: 'portable', sessions: [S(2)] }] });
+  const l = A.flatten({ machines: [{ machine: 'host', sessions: [S(1)] }, { machine: 'portable', sessions: [S(2)] }] });
   assert.deepEqual(l.map((s) => [s.id, s.machine, s.handle]),
-    [[1, 'sentinel', 'depot-claude@sentinel'], [2, 'portable', 'depot-claude@portable']]);
-  const ix = A.indexItems({ machines: [{ machine: 'sentinel', sessions: [S(1), S(2)] }] });
+    [[1, 'host', 'depot-claude@host'], [2, 'portable', 'depot-claude@portable']]);
+  const ix = A.indexItems({ machines: [{ machine: 'host', sessions: [S(1), S(2)] }] });
   assert.equal(ix.parId.get(2).code, 'c2');
-  assert.deepEqual(ix.parHandle.get('depot-claude@sentinel').map((s) => s.id), [1, 2]);
+  assert.deepEqual(ix.parHandle.get('depot-claude@host').map((s) => s.id), [1, 2]);
   assert.equal(A.flatten(null).length, 0);
 });
 
@@ -170,18 +170,6 @@ cas('la barre du haut : « · M attend » omis à zéro ; périmée ou inconnue 
   assert.equal(A.topSummary(null, NOW).connue, false);
 });
 
-cas('le rappel de l\'en-tête du fil', () => {
-  assert.equal(A.threadText([{ nom: 'Expert UX', etat: 'working' }, { nom: 'Analyste', etat: 'idle' }]),
-    'Expert UX travaille');
-  assert.equal(A.threadText([{ nom: 'Expert UX', etat: 'working' }, { nom: 'Intégrateur', etat: 'working' }]),
-    'Expert UX, Intégrateur travaillent');
-  assert.equal(A.threadText([1, 2, 3].map((i) => ({ nom: `S${i}`, etat: 'working' }))), '3 travaillent');
-  assert.equal(A.threadText([{ nom: 'Expert UX', etat: 'working' }, { nom: 'T-513', etat: 'waiting' }]),
-    'Expert UX travaille · T-513 attend');
-  assert.equal(A.threadText([{ nom: 'Expert UX', etat: 'idle' }, null]), 'Expert UX au repos');
-  assert.equal(A.threadText([{ nom: 'A', etat: 'idle' }, { nom: 'B', etat: 'idle' }]), null);
-  assert.equal(A.threadText([null, null]), null);
-});
 
 cas('le nom d\'une session : son rôle, sinon « dépôt · code » ; l\'outil en clair', () => {
   assert.equal(A.activityName(S(1)), 'Session 1');
@@ -195,7 +183,7 @@ cas('le nom d\'une session : son rôle, sinon « dépôt · code » ; l\'outil e
 
 // -- Sessions: known activity arranges the columns --------------------------------------------
 
-const L = (id, o = {}) => ({ id, code: `c${id}`, role: `Session ${id}`, repo: 'depot-a', machine: 'sentinel',
+const L = (id, o = {}) => ({ id, code: `c${id}`, role: `Session ${id}`, repo: 'depot-a', machine: 'host',
   state: 'listening', ended_at: null, no_open_thread: false,
   fils: { ouverts: [{ id: 1, sujet: 'fil 1', participe: true }], fermes: [] },
   last_activity: { at: new Date(NOW - 60 * 60000).toISOString() }, metrics: { pourcentage: 20, in_turn: false }, ...o });

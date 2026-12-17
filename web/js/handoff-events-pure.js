@@ -6,9 +6,44 @@
  * Pure logic (neither DOM nor network).
  */
 
+// @ts-check
+
+/**
+ * The `event_data` of a handoff lifecycle system line.
+ * @typedef {object} HandoffEventData
+ * @property {string} [stage]
+ * @property {string} [ancienne]
+ * @property {string} [predecessor]
+ * @property {string} [releve]
+ * @property {string} [invited]
+ * @property {boolean} [hibernated]
+ * @property {string} [requested_by]
+ * @property {string} [requester]
+ * @property {string} [reason]
+ * @property {Record.<string, [string, string]>} [changes]
+ * @property {boolean} [account_switch]
+ * @property {string} [outil]
+ * @property {string} [modele]
+ * @property {string} [raisonnement]
+ * @property {string} [arbitrage]
+ * @property {string} [declencheur]
+ * @property {number} [contexte]
+ * @property {number} [seuil]
+ */
+
+/**
+ * The rendered system line.
+ * @typedef {object} HandoffEventView
+ * @property {string} famille
+ * @property {string|null} ton
+ * @property {string|null} qui
+ * @property {string} texte
+ */
+
 import { mentionText as autoHandoffMention } from './auto-handoff-pure.js';
 import { tp } from './i18n-pure.js';
 
+/** @param {HandoffEventData} d @param {(name: string) => string} readableName @returns {string} */
 function handoffReasonSuffix(d, readableName) {
   const asked = d.requested_by === 'agent' && !d.requester ? tp('ev.asked_by_itself')
     : d.requested_by ? tp('ev.asked_by', { qui: readableName(d.requester) }) : '';
@@ -16,11 +51,17 @@ function handoffReasonSuffix(d, readableName) {
   return asked + why;
 }
 
+/** @param {HandoffEventData} d @returns {string[]} */
 function handoffChangeParts(d) {
   return Object.entries(d.changes || {})
     .map(([what, [from, to]]) => tp('ev.changed_' + what, { avant: from, apres: to }));
 }
 
+/**
+ * @param {HandoffEventData} d
+ * @param {boolean} includeChanges
+ * @returns {string}
+ */
 function handoffExtraSuffix(d, includeChanges) {
   const parts = [
     d.account_switch ? tp('ev.account_switch') : autoHandoffMention(d),
@@ -36,6 +77,11 @@ function handoffExtraSuffix(d, includeChanges) {
 /**
  * Renders an `invited` handoff system line (`par === 'relais'` or `by === 'handoff'`).
  * Returns `{ famille, ton, qui, texte }`. Pure.
+ */
+/**
+ * @param {HandoffEventData} d
+ * @param {(name: string) => string} readableName
+ * @returns {HandoffEventView}
  */
 export function renderHandoffEvent(d, readableName) {
   const prev = String(d.ancienne || d.predecessor || '');

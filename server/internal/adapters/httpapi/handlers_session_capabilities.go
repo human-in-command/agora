@@ -114,6 +114,7 @@ func (rt *Router) handleGetSessionCapabilitiesFallback(w http.ResponseWriter, r 
 		wakeReason = "delivered by connector"
 		caps["agora/session.wake.push"] = map[string]any{
 			"state":  "yes",
+			"kind":   "yes",
 			"reason": nil,
 			"level":  "session",
 		}
@@ -300,12 +301,17 @@ type effectiveCapabilitiesInput struct {
 }
 
 func extractDeclarationMaps(raw []byte) (hostMap, presentMap, missingMap map[string]any) {
+	hostMap, presentMap, missingMap, _, _ = extractDeclarationParts(raw)
+	return hostMap, presentMap, missingMap
+}
+
+func extractDeclarationParts(raw []byte) (hostMap, presentMap, missingMap, missingKindsMap, missingCodesMap map[string]any) {
 	if len(raw) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil, nil
 	}
 	var root map[string]any
 	if json.Unmarshal(raw, &root) != nil || len(root) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil, nil
 	}
 	hostMap = root
 	if nested, ok := root["poste"].(map[string]any); ok {
@@ -321,12 +327,67 @@ func extractDeclarationMaps(raw []byte) (hostMap, presentMap, missingMap map[str
 	if missingMap == nil {
 		missingMap, _ = hostMap["absentes"].(map[string]any)
 	}
-	return hostMap, presentMap, missingMap
+	missingKindsMap, _ = hostMap["missing_kinds"].(map[string]any)
+	missingCodesMap, _ = hostMap["missing_codes"].(map[string]any)
+	return hostMap, presentMap, missingMap, missingKindsMap, missingCodesMap
+}
+
+func resolveMissingCapabilityKind(key, reason string, missingKinds, missingCodes map[string]any) apiv3.CapabilityAbsenceKind {
+	if missingKinds != nil {
+		if raw, ok := missingKinds[key].(string); ok {
+			if k := apiv3.NormalizeCapabilityAbsenceKind(raw); k != "" {
+				return k
+			}
+		}
+	}
+	if missingCodes != nil {
+		if raw, ok := missingCodes[key].(string); ok {
+			if code := apiv3.NormalizeQuotaReadCode(raw); code != "" {
+				if code == apiv3.QuotaReadUnmeasured {
+					return apiv3.CapabilityUnsupported
+				}
+				return apiv3.CapabilityUnavailable
+			}
+		}
+	}
+	return inferMissingCapabilityKind(reason)
+}
+
+func inferMissingCapabilityKind(reason string) apiv3.CapabilityAbsenceKind {
+	r := strings.ToLower(strings.TrimSpace(reason))
+	if r == "" {
+		return apiv3.CapabilityUnavailable
+	}
+	if strings.Contains(r, "does not implement") ||
+		strings.Contains(r, "n'implémente pas") ||
+		strings.Contains(r, "not supported") {
+		return apiv3.CapabilityUnsupported
+	}
+	if strings.HasPrefix(r, "not declared") ||
+		strings.HasPrefix(r, "session has ended") ||
+		strings.HasPrefix(r, "no account attached") ||
+		strings.HasPrefix(r, "tool detected") ||
+		strings.HasPrefix(r, "tool excluded") ||
+		r == "tool_to_confirm" ||
+		r == "tool_excluded" ||
+		strings.HasPrefix(r, "no connector") ||
+		strings.HasPrefix(r, "no deliverer") ||
+		strings.HasPrefix(r, "no recent ") ||
+		strings.HasPrefix(r, "unreadable ") ||
+		strings.Contains(r, "not found") ||
+		strings.Contains(r, "unreachable") ||
+		strings.Contains(r, "hook missing") ||
+		strings.Contains(r, "registry missing") ||
+		strings.Contains(r, "rate limit") {
+		return apiv3.CapabilityUnavailable
+	}
+	return apiv3.CapabilityUnsupported
 }
 
 func buildPresentCapabilityEntry(key string, rawVal any) map[string]any {
 	entry := map[string]any{
 		"state":  "yes",
+		"kind":   "yes",
 		"reason": nil,
 		"level":  capabilityLevel(key),
 	}
@@ -351,7 +412,7 @@ func buildPresentCapabilityEntry(key string, rawVal any) map[string]any {
 
 func applyCapabilityScopeDeclaration(caps map[string]any, scope string, raw []byte, allowAnyScope bool) (declaredKeys map[string]bool) {
 	declaredKeys = make(map[string]bool)
-	_, presentMap, missingMap := extractDeclarationMaps(raw)
+	_, presentMap, missingMap, missingKindsMap, missingCodesMap := extractDeclarationParts(raw)
 	for k, rawVal := range presentMap {
 		if !allowAnyScope && capabilityLevel(k) != scope {
 			continue
@@ -365,8 +426,10 @@ func applyCapabilityScopeDeclaration(caps map[string]any, scope string, raw []by
 		}
 		declaredKeys[k] = true
 		reason, _ := rawVal.(string)
+		kind := resolveMissingCapabilityKind(k, reason, missingKindsMap, missingCodesMap)
 		caps[k] = map[string]any{
 			"state":  "no",
+			"kind":   string(kind),
 			"reason": reason,
 			"level":  capabilityLevel(k),
 		}
@@ -407,6 +470,7 @@ func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[s
 		for k := range caps {
 			caps[k] = map[string]any{
 				"state":  "no",
+				"kind":   string(apiv3.CapabilityUnavailable),
 				"reason": "session has ended",
 				"level":  "session",
 			}
@@ -422,6 +486,7 @@ func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[s
 			if capabilityLevel(k) == "tool_account" {
 				caps[k] = map[string]any{
 					"state":  "no",
+					"kind":   string(apiv3.CapabilityUnavailable),
 					"reason": "no account attached to this session",
 					"level":  "tool_account",
 				}
@@ -440,6 +505,7 @@ func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[s
 	if !sessionDeclared["agora/session.wake.push"] && in.Deliverer != nil && *in.Deliverer == "connector" {
 		caps["agora/session.wake.push"] = map[string]any{
 			"state":  "yes",
+			"kind":   "yes",
 			"reason": nil,
 			"level":  "session",
 		}
@@ -447,21 +513,13 @@ func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[s
 	return caps, declObj, sourceVal
 }
 
-func buildSessionEffectiveCapabilities(capsRaw []byte, endedAt *time.Time, deliverer *string) (map[string]any, any, any) {
-	return buildSessionEffectiveCapabilitiesFull(effectiveCapabilitiesInput{
-		SessionCaps: capsRaw,
-		EndedAt:     endedAt,
-		Deliverer:   deliverer,
-	})
-}
-
 func capabilityLevel(key string) string {
 	switch key {
-	case "agora/host.session.spawn", "agora/session.terminate", "agora/session.effort.set", "agora/host.sessions.list":
+	case "agora/host.session.spawn", "agora/session.terminate", "agora/session.effort.set", "agora/host.sessions.list", "agora/host.models.list":
 		return "installation"
 	case "agora/host.fs.browse":
 		return "machine"
-	case "agora/account.quota.read", "agora/account.models.list":
+	case "agora/account.quota.read":
 		return "tool_account"
 	default:
 		return "session"

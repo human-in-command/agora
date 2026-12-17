@@ -26,6 +26,8 @@ import { workingOnes } from './activity.js';
 import { createFilterBar, filterKinds, networkFilter } from './network-filter.js';
 import { filterCounts, keptForState, scheduledThreads, seatedCodes } from './network-filter-pure.js';
 import { agentColor, colorsHuman, fmtNum, paletteScene, REDUCED } from './network-palette.js';
+import { hibernatedBadge, showsHibernatedBadge } from './warm-hibernate-pure.js';
+import { sessionAnswerLine } from './session-answer-pure.js';
 import { momentLabel, replayCut, sliceText } from './network-timeline.js';
 
 const LINES_MONITOR = 6;
@@ -125,7 +127,7 @@ function filteredMonitor(w, sessions, armed, ctx) {
  * opens its sheet (its threads, "End"). Six at first, "the N others" unfolds the list here.
  */
 function unreachableMonitor(w, ctx) {
-  const list = (w.sessions || []).filter((s) => s.state !== 'ended' && sessionState(s) === 'injoignable')
+  const list = (w.sessions || []).filter((s) => s.state !== 'ended' && !isHibernatedSession(s) && sessionState(s) === 'injoignable')
     .sort((a, b) => lifeAgeS(a) - lifeAgeS(b));
   if (!list.length) return null;
   const seenOnes = allUnreachable ? list : list.slice(0, LINES_MONITOR);
@@ -199,8 +201,9 @@ function whoMonitor(w, ctx) {
     actors.push({ nom: doSessionName(s), couleur: agentColor(s), serie: seriesEntry, occupe: state === 'occupee',
       recents: s.recent || 0, messages: s.messages || 0, derniere: lastSlice(seriesEntry),
       sous: threadOf({ code: s.code }) || textPresence(s) || s.machine || '',
-      etat: s.state === 'ended' ? tp('ss.fin_ended') : SESSION_STATE[state],
-      titre: `${formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)} — ${SESSION_STATE[state]}` + (textPresence(s) ? `\n${textPresence(s)}` : ''),
+      etat: showsHibernatedBadge(s) ? hibernatedBadge(s).text : s.state === 'ended' ? tp('ss.fin_ended') : SESSION_STATE[state],
+      titre: `${formatAgentAddress(s, { shortModel: false }) || sessionAddress(s)} — ${showsHibernatedBadge(s) ? hibernatedBadge(s).tip : SESSION_STATE[state]}` +
+        (sessionAnswerLine(s.answer) ? `\n${sessionAnswerLine(s.answer)}` : '') + (textPresence(s) ? `\n${textPresence(s)}` : ''),
       ouvrir: () => ctx.openOvSessionSheet(s.session_id) });
   }
   const totalCount = (w.sessions || []).length + (w.humans || []).length;

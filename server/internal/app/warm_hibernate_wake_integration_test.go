@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -220,18 +221,45 @@ func TestWarmHibernateWakeKeepsSetupAndFallsBackPG17(t *testing.T) {
 		Kind: domain.ActorSession, UserID: ownerID, MachineID: machineID, MachineName: "hib-wake-host",
 		AgentID: claudeAgentID, AgentName: "hib-wake-worker", SessionID: otherSessID,
 	}
-	if _, err := msgSvc.PostMessage(ctx, otherActor, app.PostMessageInput{
+	note, err := msgSvc.PostMessage(ctx, otherActor, app.PostMessageInput{
 		ThreadID: thread4,
 		Content:  "Unrelated status note.",
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("agent PostMessage: %v", err)
+	}
+	if !strings.Contains(note.UnwokenNote, "#hw004") {
+		t.Fatalf("unaddressed agent message: unwoken note = %q, want it to name #hw004", note.UnwokenNote)
 	}
 	if got := handoffState(h4); got != domain.HandoffStateHibernated {
 		t.Fatalf("unaddressed agent message: handoff state = %q, want hibernated", got)
 	}
-	humanPost(thread4, "A human wakes it.")
+	opActor := domain.Actor{Kind: domain.ActorOperator, UserID: ownerID, UserLogin: "hib_wake"}
+	human, err := msgSvc.PostMessage(ctx, opActor, app.PostMessageInput{ThreadID: thread4, Content: "A human wakes it."})
+	if err != nil || human.UnwokenNote != "" {
+		t.Fatalf("human PostMessage: note = %q, err = %v", human.UnwokenNote, err)
+	}
 	if got := handoffState(h4); got != domain.HandoffStateLaunch {
 		t.Fatalf("human message: handoff state = %q, want launch", got)
+	}
+
+	// An agent message that addresses the session wakes it and names nobody.
+	_, thread5, h5 := seedHibernated("hw005")
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
+		VALUES ($1, $2, $3, 'member', $4)
+	`, thread5, claudeAgentID, otherSessID, baseNow.Add(-30*time.Minute)); err != nil {
+		t.Fatalf("seed live session participant: %v", err)
+	}
+	addressed, err := msgSvc.PostMessage(ctx, otherActor, app.PostMessageInput{
+		ThreadID: thread5,
+		Content:  "@hib-wake-worker#hw005 your turn.",
+	})
+	if err != nil || addressed.UnwokenNote != "" {
+		t.Fatalf("addressed PostMessage: note = %q, err = %v", addressed.UnwokenNote, err)
+	}
+	if got := handoffState(h5); got != domain.HandoffStateLaunch {
+		t.Fatalf("addressed agent message: handoff state = %q, want launch", got)
 	}
 
 	// 3. Out of credit with no other tool: the wake is refused, the handoff stays hibernated.

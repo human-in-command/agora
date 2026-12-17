@@ -1,6 +1,6 @@
 /*
  * Odea v2 — usage-controls.js:
- * Period presets + custom date-range popover, explicit metric selector, Quick Views bar,
+ * Period presets + custom date-range popover, explicit metric selector, anomaly toggle,
  * clickable filter breadcrumb, and metric-reactive streamchart panel for `/usage`.
  *
  * Native ES module, no build tool; leaf module imported by `usage.js`.
@@ -9,7 +9,7 @@
 import { tp } from './i18n-pure.js';
 import { formatHourMinute, formatShortDay, formatShortDayTime } from './formats-pure.js';
 import { appendAll, clear, h } from './core.js';
-import { CHART_SLOTS, axisTop, streamLayers } from './usage-pure.js';
+import { CHART_SLOTS, axisTop, legendEntries, streamLayers } from './usage-pure.js';
 import { USAGE_METRICS, USAGE_PRESETS, formatMetricValue, toDateTimeLocal,
   usageAxisTicks } from './usage-investigation-pure.js';
 import { choiceChips } from './filter-bar.js';
@@ -27,7 +27,7 @@ export function barTimeLabel(bar, preset) {
   return bar.to - bar.from <= 60e3 ? formatHourMinute(from) : `${formatHourMinute(from)} – ${formatHourMinute(to)}`;
 }
 
-/** Row 1: period presets (`24h`..`all`), custom `[from, to]` popover, and metric selector. */
+/** Row 1: period presets (`15m`..`all`), custom `[from, to]` popover, and metric selector. */
 export function renderPeriodAndMetricBar({
   el, usage, preset, customFrom, customTo, rangeOpen, rangeErr, metric,
   onPreset, onToggleRange, onApplyRange, onResetRange, onMetric,
@@ -68,28 +68,20 @@ export function renderPeriodAndMetricBar({
   ]);
 }
 
-/** Left zone of Row 2: monochrome-SVG Quick Views (`Top consumers`, `By tier`, `Anomalies`). */
-export function renderQuickViews({ el, quickView, filters, anomCount, onQuickView }) {
-  const anomOn = (filters.status || []).includes('anomaly');
-  const btn = (id, icon, label, on, badge) => h('button', {
-    class: `co-qv-btn${on ? ' on' : ''}${id === 'anomalies' && anomCount ? ' has-anom' : ''}`,
+/** Left zone of Row 2: the one shortcut that filters, the sessions with an anomaly. */
+export function renderAnomalyToggle({ el, filters, anomCount, onToggle }) {
+  const on = (filters.status || []).includes('anomaly');
+  appendAll(clear(el), [h('button', {
+    class: `co-qv-btn${on ? ' on' : ''}${anomCount ? ' has-anom' : ''}`,
     type: 'button',
-    dataset: { quickView: id },
     'aria-pressed': on ? 'true' : 'false',
-    onclick: () => onQuickView(id),
-  }, usageIconSvg(icon, 13), h('span', { text: label }), badge ? h('em', { class: 'co-qv-n', text: String(badge) }) : null);
-
-  appendAll(clear(el), [
-    h('span', { class: 'co-zone-lbl', text: tr('usage.quick_views') }),
-    h('div', { class: 'co-qv-group', role: 'group', 'aria-label': tr('usage.quick_views') },
-      btn('top', 'bolt', tr('usage.view_top'), quickView === 'top' && !anomOn, null),
-      btn('tier', 'bars', tr('usage.view_tier'), quickView === 'tier' && !anomOn, null),
-      btn('anomalies', 'alert', tr('usage.view_anomalies'), anomOn, anomCount || null)),
-  ]);
+    onclick: onToggle,
+  }, usageIconSvg('alert', 13), h('span', { text: tr('usage.view_anomalies') }),
+  anomCount ? h('em', { class: 'co-qv-n', text: String(anomCount) }) : null)]);
 }
 
 /** Right zone of Row 2: clickable scope breadcrumb reflecting active filters & picked slice. */
-export function renderBreadcrumb({ el, fDims, filters, pickedBar, preset, quickView, onClearAll, onRemoveDim, onClearBar }) {
+export function renderBreadcrumb({ el, fDims, filters, pickedBar, preset, onClearAll, onRemoveDim, onClearBar }) {
   const parts = [h('button', { type: 'button', class: 'co-crumb-item', onclick: onClearAll, text: tr('usage.all') })];
   for (const d of fDims) {
     const vals = filters[d.key];
@@ -110,9 +102,6 @@ export function renderBreadcrumb({ el, fDims, filters, pickedBar, preset, quickV
       onclick: onClearBar,
       text: tp('usage.bar_picked', { when: barTimeLabel(pickedBar, preset) }),
     }));
-  } else if (parts.length === 1) {
-    parts.push(h('span', { class: 'co-crumb-sep', text: '›' }));
-    parts.push(h('span', { class: 'co-crumb-tail', text: tr(`usage.view_${quickView === 'anomalies' ? 'tier' : quickView}`) }));
   }
   clear(el).appendChild(h('nav', { class: 'co-crumb', 'aria-label': tr('usage.crumb_aria') }, parts));
 }
@@ -120,7 +109,8 @@ export function renderBreadcrumb({ el, fDims, filters, pickedBar, preset, quickV
 /** Metric-reactive chronological streamchart panel with color legend and drill-down buttons. */
 export function renderRhythmPanel({ usage, bars, dim, offered, slots, index, metric, preset, onSplit, onPick }) {
   if (!bars.length) return h('section', { class: 'panel co-rhythm' }, h('p', { class: 'co-empty', text: tr('usage.nothing') }));
-  const nameOf = (key) => (key == null ? tp('usage.others') : dim.name(key));
+  // Without a color: the small consumers, or, for the levels, the models that have none.
+  const nameOf = (key) => (key == null ? tp(dim.key === 'level' ? 'usage.tiers_unknown' : 'usage.others') : dim.name(key));
   const start = bars[0].from, end = bars[bars.length - 1].to;
   const since = usage.measured_since ? Date.parse(usage.measured_since) : null;
   const gap = since && since > bars[0].to ? Math.min(1, (since - start) / (end - start)) : 0;
@@ -138,8 +128,9 @@ export function renderRhythmPanel({ usage, bars, dim, offered, slots, index, met
     at: tk.at,
     label: tk.mode === 'day' ? formatShortDay(new Date(tk.ms)) : formatHourMinute(new Date(tk.ms)),
   }));
-  const legendItems = [...slots.entries()].slice(0, CHART_SLOTS);
-  const drillTargets = offered.filter((d) => ['level', 'project', 'model', 'thread', 'session'].includes(d.key));
+  const legendItems = legendEntries(bars, slots);
+  const drillTargets = offered.filter((d) =>
+    ['billing_tier', 'provider', 'account', 'level', 'project', 'model', 'thread', 'session'].includes(d.key));
 
   return h('section', { class: 'panel co-rhythm' },
     h('div', { class: 'co-chart-head' },
@@ -147,7 +138,7 @@ export function renderRhythmPanel({ usage, bars, dim, offered, slots, index, met
         h('h2', { text: tr(`usage.chart_title_${metric}`) }),
         h('span', { class: 'co-chart-sub', text: dim.label })),
       legendItems.length ? h('div', { class: 'co-chart-legend' },
-        legendItems.map(([k, slot]) => h('span', { class: 'co-leg-item' }, h('i', { class: `cs-${slot}` }), h('span', { text: nameOf(k) })))) : null),
+        legendItems.map(({ key, slot }) => h('span', { class: 'co-leg-item' }, h('i', { class: `cs-${slot}` }), h('span', { text: nameOf(key) })))) : null),
     drillTargets.length > 1 ? h('div', { class: 'co-drill', role: 'group', 'aria-label': tr('usage.drilldown_label') },
       h('span', { class: 'co-drill-label', text: tr('usage.split') }),
       drillTargets.map((t) => h('button', {

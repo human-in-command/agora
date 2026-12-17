@@ -8,6 +8,40 @@ import (
 	"agora/server/internal/domain"
 )
 
+type sessionWelcomeJSON struct {
+	SessionID             int64                      `json:"session_id"`
+	Code                  string                     `json:"code"`
+	Handle                string                     `json:"handle"`
+	Machine               string                     `json:"machine"`
+	Repo                  string                     `json:"repo"`
+	Role                  string                     `json:"role"`
+	Text                  string                     `json:"text"`
+	Welcome               string                     `json:"welcome"`
+	Lang                  string                     `json:"lang"`
+	Identity              domain.WelcomeIdentity     `json:"identity"`
+	Session               domain.WelcomeSessionInfo  `json:"session"`
+	Birth                 domain.WelcomeBirth        `json:"birth"`
+	Invitations           []domain.WelcomeInvitation `json:"invitations"`
+	Threads               domain.WelcomeThreads      `json:"threads"`
+	Requests              domain.WelcomeRequests     `json:"requests"`
+	Breadcrumbs           domain.WelcomeBreadcrumbs  `json:"breadcrumbs"`
+	Stale                 []domain.WelcomeStaleItem  `json:"stale"`
+	Gaps                  domain.WelcomeGaps         `json:"gaps"`
+	Repository            *domain.WelcomeRepository  `json:"repository"`
+	SharedExternalThreads []int64                    `json:"shared_external_threads"`
+	ClientZDRThreads      []int64                    `json:"client_zdr_threads"`
+	Rules                 []string                   `json:"rules"`
+	BaseRules             []string                   `json:"base_rules"`
+	Commands              string                     `json:"commands"`
+	Short                 bool                       `json:"short"`
+	Access                string                     `json:"access"`
+	BaseURL               string                     `json:"base_url"`
+	InboxPending          int                        `json:"inbox_pending"`
+	Waiting               domain.WelcomeWaiting      `json:"waiting"`
+	QuestionHuman         domain.WelcomeAskHuman     `json:"question_human"`
+	News                  []string                   `json:"news"`
+}
+
 func (rt *Router) handleSessionWelcome(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	sessionID, err := parsePositiveID(r.PathValue("session_id"), "session_id")
@@ -47,12 +81,14 @@ func (rt *Router) handleSessionWelcome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A launch brief too long for the command line is served by the full sheet.
+	if !short && sheet.Launch != nil {
+		sheet.Text = domain.AppendLaunchBrief(sheet.Text, rt.launchInstruction(r.Context(), *sheet.Launch))
+	}
+
 	format := strings.ToLower(strings.TrimSpace(q.Get("format")))
 	if format == "text" {
 		text := sheet.Text
-		if IsLegacyAgoraConnector(r) {
-			text = domain.AdaptLegacyCLIText(text)
-		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.WriteHeader(http.StatusOK)
@@ -60,39 +96,37 @@ func (rt *Router) handleSessionWelcome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	WriteJSON(w, http.StatusOK, map[string]any{
-		// Backward-compatible top-level fields.
-		"session_id": sheet.Session.ID,
-		"code":       sheet.Session.Code,
-		"handle":     sheet.Session.Handle(),
-		"machine":    sheet.Session.MachineName,
-		"repo":       sheet.Session.Repo,
-		"role":       sheet.Session.Role,
-		"text":       sheet.Text,
-		"welcome":    sheet.Text,
-		// Full structured v3 welcome fields.
-		"lang":                    sheet.Data.Lang,
-		"identity":                sheet.Data.Identity,
-		"session":                 sheet.Data.Session,
-		"birth":                   sheet.Data.Birth,
-		"invitations":             sheet.Data.Invitations,
-		"threads":                 sheet.Data.Threads,
-		"requests":                sheet.Data.Requests,
-		"breadcrumbs":             sheet.Data.Breadcrumbs,
-		"stale":                   sheet.Data.Stale,
-		"gaps":                    sheet.Data.Gaps,
-		"repository":              sheet.Data.Repository,
-		"shared_external_threads": sheet.Data.SharedExternalThreads,
-		"client_zdr_threads":      sheet.Data.ClientZDRThreads,
-		"rules":                   sheet.Data.Rules,
-		"base_rules":              sheet.Data.BaseRules,
-		"commands":                sheet.Data.Commands,
-		"short":                   sheet.Data.Short,
-		"access":                  sheet.Data.Access,
-		"base_url":                sheet.Data.BaseURL,
-		"inbox_pending":           sheet.Data.InboxPending,
-		"waiting":                 sheet.Data.Waiting,
-		"question_human":          sheet.Data.QuestionHuman,
-		"news":                    sheet.Data.News,
+	WriteJSON(w, http.StatusOK, sessionWelcomeJSON{
+		SessionID:             sheet.Session.ID,
+		Code:                  sheet.Session.Code,
+		Handle:                sheet.Session.Handle(),
+		Machine:               sheet.Session.MachineName,
+		Repo:                  sheet.Session.Repo,
+		Role:                  sheet.Session.Role,
+		Text:                  sheet.Text,
+		Welcome:               sheet.Text,
+		Lang:                  sheet.Data.Lang,
+		Identity:              sheet.Data.Identity,
+		Session:               sheet.Data.Session,
+		Birth:                 sheet.Data.Birth,
+		Invitations:           sheet.Data.Invitations,
+		Threads:               sheet.Data.Threads,
+		Requests:              sheet.Data.Requests,
+		Breadcrumbs:           sheet.Data.Breadcrumbs,
+		Stale:                 sheet.Data.Stale,
+		Gaps:                  sheet.Data.Gaps,
+		Repository:            sheet.Data.Repository,
+		SharedExternalThreads: sheet.Data.SharedExternalThreads,
+		ClientZDRThreads:      sheet.Data.ClientZDRThreads,
+		Rules:                 sheet.Data.Rules,
+		BaseRules:             sheet.Data.BaseRules,
+		Commands:              sheet.Data.Commands,
+		Short:                 sheet.Data.Short,
+		Access:                sheet.Data.Access,
+		BaseURL:               sheet.Data.BaseURL,
+		InboxPending:          sheet.Data.InboxPending,
+		Waiting:               sheet.Data.Waiting,
+		QuestionHuman:         sheet.Data.QuestionHuman,
+		News:                  sheet.Data.News,
 	})
 }

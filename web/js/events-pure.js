@@ -1,3 +1,4 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, events-pure.js: what the event lines of a thread say.
  * Each event carries its data (`event`, `event_data`): the readable sentence is built here,
@@ -5,9 +6,9 @@
  * address or the action number, which remain in the server's text (the unfoldable "detail").
  *
  * - `readableName`: an address ("ops-control-claude@workstation « Expert UX »", "…#Parti
- *   socialiste", "clara@agora") becomes a display name: the session's role, else the code
+ *   socialiste", "emma@agora") becomes a display name: the session's role, else the code
  *   after #, else the local part of the handle; a handle without a hyphen is a human's
- *   ("clara" -> "Clara"), agents always carry repository-tool (with hyphens).
+ *   ("emma" -> "Emma"), agents always carry repository-tool (with hyphens).
  * - `eventRendering`: the line of a kind (`{famille, ton, texte, qui}`), the 22 kinds of the
  *   database, an unknown kind or an older line (without `event`) keeping the server's text
  *   (family `neutre`). `qui` is the name that opens the sentence (the pill puts it in bold);
@@ -33,7 +34,8 @@
 
 import { localizedPublicName } from './agent-name-pure.js';
 import { renderHandoffEvent } from './handoff-events-pure.js';
-import { currentAppLanguage, tn, tp } from './i18n-pure.js';
+import { tn, tp } from './i18n-pure.js';
+import { chainRefusalList, failureReason, formatSpawnRefusalHeadline, isStructuredSpawnRefusal, renderSpawnRefusal } from './spawn-refusal-pure.js';
 import { dateTime } from './wakeups-display-pure.js';
 
 // The parts of a "credit exhausted" line: the subscription, the window and when it resets.
@@ -111,6 +113,28 @@ function becauseNote(d) {
   return reason ? tp('ev.because_note', { raison: reason }) : '';
 }
 
+/**
+ * The note of a launch chain's start line (#1007): the subscription the session started
+ * with, and what was refused before, each with its cause — ` : « … »`-style, appended to
+ * the arrival line. An older line has no `refusals`: nothing is invented.
+ */
+function chainNote(d) {
+  const provider = d && typeof d.provider === 'string' ? d.provider.trim() : '';
+  const liste = chainRefusalList(d);
+  return provider && liste ? tp('ev.chain_note', { fournisseur: provider, refus: liste }) : '';
+}
+
+/**
+ * Why a participant entered (`reason`, written by the server on the arrival line, `raison` once
+ * the interface has normalized it): `: …`, or nothing. An older line has no reason: the sentence
+ * then stops after the name, and no reason is invented (#943).
+ */
+function entryReason(d) {
+  const raw = d ? (typeof d.raison === 'string' ? d.raison : d.reason) : '';
+  const reason = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  return reason ? tp('ev.entry_reason', { raison: reason }) : '';
+}
+
 const invitationByLaunch = (m) =>
   m && m.event === 'invited' && payload(m).par === 'lancement';
 const withdrawalBySystem = (m) =>
@@ -120,9 +144,6 @@ const isDeckFileAddition = (m) => {
   const d = payload(m);
   return Number(d.fichiers) > 0 && d.document != null;
 };
-
-/** The label of a ⏳ line whose messages are delivered. */
-export const DELIVERED_LABEL = 'remis ✅';
 
 /**
  * Does the ⏳ line carry the session's ✅ (`reactions`: the pills of the message, `{emoji,
@@ -166,43 +187,6 @@ function gatewayRendering(event, d) {
   if (step === 'bientot') return line('echec', 'warn', null, 'bientot');
   if (step === 'expiree') return line('sortie', null, null, d.jamais_entre ? 'jamais' : 'expiree');
   return null;
-}
-
-function formatSpawnRefusalHeadline(d) {
-  const isEn = currentAppLanguage() === 'en';
-  const failed = d.state === 'failed';
-  const role = String(d.role || '').trim();
-  const machine = String(d.machine || '').trim();
-  const tool = String(d.tool || '').trim();
-  const model = String(d.model || '').trim();
-  const toolModel = tool && model ? `${tool}/${model}` : (tool || model);
-  let headline = isEn
-    ? (role ? `Spawn ${failed ? 'failed' : 'refused'} for "${role}"` : `Spawn ${failed ? 'failed' : 'refused'}`)
-    : `Lancement ${failed ? 'échoué' : 'refusé'}${role ? ` pour « ${role} »` : ''}`;
-  if (machine) headline += isEn ? ` on ${machine}` : ` sur ${machine}`;
-  if (toolModel) headline += ` (${toolModel})`;
-  return headline;
-}
-
-/** The cause of a failure, then what to do when Odea knows it. */
-function failureReason(d) {
-  const reason = String(d.reason || d.raison || '').trim();
-  if (!d.sign_in) return reason;
-  const what = tp('ev.sign_in_again', { outil: d.tool || '', suite: d.machine ? tp('ev.on_machine', { machine: d.machine }) : '' });
-  return reason ? `${reason}. ${what}` : what;
-}
-
-function renderSpawnRefusal(d) {
-  const isEn = currentAppLanguage() === 'en';
-  const headline = formatSpawnRefusalHeadline(d);
-  const reason = failureReason(d);
-  const texte = reason ? (isEn ? `${headline}: ${reason}` : `${headline} : ${reason}`) : headline;
-  return { famille: 'echec', ton: 'warn', qui: null, texte };
-}
-
-function isStructuredSpawnRefusal(event, d) {
-  if (event === 'spawn_refused') return true;
-  return event === 'launch_failed' && (d.kind === 'spawn_refused' || !!(d.role || d.tool || d.model));
 }
 
 /**
@@ -249,7 +233,7 @@ function groupRendering(members) {
     const launchedBy = launch ? tp('ev.launched_by', { qui: readableName(payload(launch).qui) }) : '';
     const who = sessionName(payload(invitationData).invite);
     return { famille: 'arrivee', ton: 'live', qui: who,
-      texte: tp('ev.joined_thread', { qui: who }) + launchedBy + becauseNote(payload(invitationData)) };
+      texte: tp('ev.joined_thread', { qui: who }) + launchedBy + becauseNote(payload(invitationData)) + chainNote(payload(invitationData)) };
   }
   // The end of a session: "X terminée par Y et sortie du fil".
   const endDone = members.find((m) => m.event === 'end_done');
@@ -262,7 +246,7 @@ function groupRendering(members) {
     return { famille: 'sortie', ton: null, qui: session,
       texte: tp('ev.ended', { qui: session }) + par + (withdrawal ? tp('ev.and_left') : '') };
   }
-  // The opening of the thread and its goal: "Clara a ouvert le fil — but : « … »".
+  // The opening of the thread and its goal: "Emma a ouvert le fil — but : « … »".
   const goal = members.find((m) => m.event === 'goal');
   if (goal && first.event === 'opened') {
     const who = readableName(d.qui);
@@ -378,20 +362,25 @@ function groupRendering(members) {
       if (d.attente === 'acceptee') {
         const who = readableName(d.invite);
         return { famille: 'arrivee', ton: 'live', qui: who,
-          texte: tp('ev.joined_thread_invited_by', { qui: who, par: readableName(d.qui) }) };
+          texte: tp('ev.invited_by', { qui: who, par: readableName(d.qui) }) + entryReason(d) };
       }
       const pendingWait = d.attente === 'posee' ? tp('ev.pending_dash') : '';
       const who = readableName(d.invite);
       return { famille: 'arrivee', ton: d.attente === 'posee' ? null : 'live', qui: who,
-        texte: tp('ev.invited_by', { qui: who, par: readableName(d.qui) }) + pendingWait };
+        texte: tp('ev.invited_by', { qui: who, par: readableName(d.qui) }) + entryReason(d) + pendingWait };
     }
     case 'joined': {
       const who = readableName(d.qui);
       // A launched session whose launcher imposed a choice: by whom, and why.
-      const note = d.by === 'launch' ? becauseNote(d) : '';
+      const note = d.by === 'launch' ? becauseNote(d) + chainNote(d) : '';
       const launcher = note && d.who ? tp('ev.launched_by', { qui: readableName(d.who) }) : '';
+      if (d.by === 'launch') {
+        return { famille: 'arrivee', ton: 'live', qui: who,
+          texte: tp('ev.joined_thread', { qui: who }) + launcher + note };
+      }
+      // Came in by itself: the line says so, and why (#943).
       return { famille: 'arrivee', ton: 'live', qui: who,
-        texte: tp('ev.joined_thread', { qui: who }) + launcher + note };
+        texte: tp('ev.came_on_own', { qui: who }) + entryReason(d) };
     }
     case 'removed': {
       const who = readableName(d.retire);
@@ -415,7 +404,7 @@ function groupRendering(members) {
         texte: tp('ev.end_failed', { session: sessionName(d.session), raison: d.raison }) };
     case 'closed': {
       const who = readableName(d.qui);
-      // Conclusion proposed, not required: without it, "Clara a fermé le fil", nothing
+      // Conclusion proposed, not required: without it, "Emma a fermé le fil", nothing
       // invented.
       return { famille: 'fermeture', ton: null, qui: who,
         texte: tp('ev.closed_thread', { qui: who }) + (d.conclusion ? tp('ev.conclusion', { texte: d.conclusion }) : '') };

@@ -116,12 +116,13 @@ func MetricToSend(lastOne, fresh *Metrics, sinceS float64) bool {
 
 // Item: the element of an open session (`element`).
 type Item struct {
-	SessionID any
-	Tool      string
-	Version   string
-	Present   *pyjson.Object
-	Missing   *pyjson.Object
-	Metrics   *Metrics
+	SessionID    any
+	Tool         string
+	Version      string
+	Present      *pyjson.Object
+	Missing      *pyjson.Object
+	MissingKinds *pyjson.Object
+	Metrics      *Metrics
 	// Activity: sent apart, by PUT /api/v3/connector/activity.
 	Activity *SessionActivity
 }
@@ -132,8 +133,13 @@ func (e *Item) View() *pyjson.Object {
 	if e.Version != "" {
 		v = e.Version
 	}
-	return pyjson.O("session_id", e.SessionID, "tool", e.Tool, "contract", contract.CONTRACT, "version", v,
-		"present", e.Present, "missing", e.Missing, "metrics", e.Metrics.View())
+	o := pyjson.O("session_id", e.SessionID, "tool", e.Tool, "contract", contract.CONTRACT, "version", v,
+		"present", e.Present, "missing", e.Missing)
+	if e.MissingKinds != nil && len(e.MissingKinds.Keys()) > 0 {
+		o.Set("missing_kinds", e.MissingKinds)
+	}
+	o.Set("metrics", e.Metrics.View())
+	return o
 }
 
 // ToRepeat follows `a_redire` (pure).
@@ -143,6 +149,7 @@ func ToRepeat(lastOne *Item, fresh *Item, sinceS float64) bool {
 	}
 	if pyjson.Dumps(lastOne.Present, -1) != pyjson.Dumps(fresh.Present, -1) ||
 		pyjson.Dumps(lastOne.Missing, -1) != pyjson.Dumps(fresh.Missing, -1) ||
+		pyjson.Dumps(lastOne.MissingKinds, -1) != pyjson.Dumps(fresh.MissingKinds, -1) ||
 		lastOne.Version != fresh.Version {
 		return true
 	}

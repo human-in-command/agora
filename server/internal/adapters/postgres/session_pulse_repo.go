@@ -156,7 +156,39 @@ func (r *SessionRepo) ListPulseOpenSessions(ctx context.Context, agentIDs []int6
 		return nil, nil
 	}
 	q := QuerierFromContext(ctx, r.pool)
-	rows, err := q.Query(ctx, `
+	rows, err := q.Query(ctx, pulseOpenSessionsQuery(), agentIDs, platformAdmin, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list pulse open sessions: %w", err)
+	}
+	defer rows.Close()
+
+	var out []ports.PulseOpenSessionRow
+	for rows.Next() {
+		var row ports.PulseOpenSessionRow
+		if err := rows.Scan(
+			&row.AgentID, &row.SessionID, &row.Code, &row.Role, &row.Adapter, &row.SessionKey,
+			&row.StartedAt, &row.LastSeenAt,
+			&row.WakeMode, &row.Deliverer, &row.HeartbeatAt,
+			&row.PID, &row.CWD, &row.DeliveryBlocked, &row.DeliveryBlockedAt, &row.Model,
+			&row.ToolAccountID, &row.AccountProvider, &row.AccountLabel,
+			&row.ContextUsed, &row.ContextMax, &row.MetricNature, &row.MetricState,
+			&row.MetricReason, &row.MetricMeasuredAt, &row.MetricMeasuredFor,
+			&row.Hibernated, &row.HandoffState,
+		); err != nil {
+			return nil, fmt.Errorf("scan pulse open session: %w", err)
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate pulse open sessions: %w", err)
+	}
+	return out, nil
+}
+
+// pulseOpenSessionsQuery builds the query text of ListPulseOpenSessions. What
+// exists is listed: a sleeping session keeps its place (#1020).
+func pulseOpenSessionsQuery() string {
+	return `
 		SELECT s.agent_id, s.id, s.code, COALESCE(s.role, ''), COALESCE(s.adapter, ''), COALESCE(s.session_key, ''),
 		       s.started_at, s.last_seen_at,
 		       s.wake_mode, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
@@ -204,31 +236,5 @@ func (r *SessionRepo) ListPulseOpenSessions(ctx context.Context, agentIDs []int6
 		    )
 		  )
 		ORDER BY s.agent_id ASC, s.id ASC
-	`, agentIDs, platformAdmin, userID)
-	if err != nil {
-		return nil, fmt.Errorf("list pulse open sessions: %w", err)
-	}
-	defer rows.Close()
-
-	var out []ports.PulseOpenSessionRow
-	for rows.Next() {
-		var row ports.PulseOpenSessionRow
-		if err := rows.Scan(
-			&row.AgentID, &row.SessionID, &row.Code, &row.Role, &row.Adapter, &row.SessionKey,
-			&row.StartedAt, &row.LastSeenAt,
-			&row.WakeMode, &row.Deliverer, &row.HeartbeatAt,
-			&row.PID, &row.CWD, &row.DeliveryBlocked, &row.DeliveryBlockedAt, &row.Model,
-			&row.ToolAccountID, &row.AccountProvider, &row.AccountLabel,
-			&row.ContextUsed, &row.ContextMax, &row.MetricNature, &row.MetricState,
-			&row.MetricReason, &row.MetricMeasuredAt, &row.MetricMeasuredFor,
-			&row.Hibernated, &row.HandoffState,
-		); err != nil {
-			return nil, fmt.Errorf("scan pulse open session: %w", err)
-		}
-		out = append(out, row)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate pulse open sessions: %w", err)
-	}
-	return out, nil
+	`
 }

@@ -1,14 +1,15 @@
+// @ts-check
 /*
  * Odea v2 — the user's interface, activity-pure.js:
  * the logic of session activity: what the top bar says ("3 au travail · 1 attend"), the
- * thread (ring on the icon, "travaille" / "en veille" in Participants) and the "Au travail"
+ * thread (ring on the icon, "travaille" / "au repos" in Participants) and the "Au travail"
  * column of Sessions.
  *
  * Data: GET /v2 activity (v3): `{now, machines: [{machine, sessions: [{id, code, role, agent,
  * tool, repo, activity, tokens, last_hour}]}]}`. Activity comes from the connector:
  * `working`, `waiting`, `idle` or `unknown`; when too old, the server serves it as
  * `unknown` with `stale`. Nothing is assumed: an unknown or stale activity is not shown.
- * "en veille" is only a label for `idle`.
+ * "au repos" is only a label for `idle`.
  *
  * Tokens of the hour: the OUTPUT (cache reads would dwarf everything); the other counters on
  * hover.
@@ -285,48 +286,66 @@ export function sessionBackgroundJob(s) {
 }
 
 /**
- * True if a session is actively working OR running a background job.
- */
-export function sessionBusy(s) {
-  return sessionWorking(s) || sessionBackgroundJob(s);
-}
-
-/**
- * Unlimited-depth cycle-safe BFS over open threads and active agent participants:
+ * Unlimited-depth cycle-safe walk over open threads and active agent participants:
  * returns a Map<threadId, { direct: boolean, via: string | null }> for every open thread
- * where at least one participant — or any agent reachable through an arbitrary-depth chain
- * of agent-to-agent / sub-threads — is currently busy (working or running a background job).
+ * where at least one participant is currently busy (working or running a background job),
+ * plus every thread reachable upward through explicit parent links (parent_thread_id,
+ * parent_id, refers_to), however deep.
  *
- * Traversal expands through delegation/agent-only/sub-threads and stops at human-facing
- * root threads so unrelated human threads do not leak sideways.
+ * The busy state never spreads sideways: two agents sharing an open thread without a human
+ * do not light each other's threads unless an explicit parent link connects them.
  */
 export function transitiveWorkingThreads(threads, busySessionIds, busyHandles = new Set(), sessionNames = new Map()) {
   const openThreads = (threads || []).filter((t) => t && t.state === 'open');
   const threadsByAgent = new Map();
-  const agentsByThread = new Map();
   const threadById = new Map();
 
   const isHuman = (p) => !!p && p.agent_type === 'human';
   const agentKey = (p) => (p.session_id != null ? `s:${p.session_id}` : null);
   const isActiveAgent = (p) => p && !isHuman(p) && p.session_id != null && !p.departed_at && !p.ended_at && !p.session_ended_at;
-  const hasHuman = (t) => (t.participants || []).some((p) => isHuman(p) && !p.departed_at);
-  const isDelegationThread = (t) => !hasHuman(t) || !!t.hidden || !!t.sous || t.parent_thread_id != null || t.parent_id != null;
+  const parentOf = (t) => t.parent_thread_id ?? t.parent_id ?? t.refers_to ?? null;
 
   for (const t of openThreads) {
     threadById.set(t.id, t);
-    const keys = [];
     for (const p of (t.participants || [])) {
       if (!isActiveAgent(p)) continue;
       const k = agentKey(p);
       if (!k) continue;
-      keys.push(k);
       if (!threadsByAgent.has(k)) threadsByAgent.set(k, []);
       threadsByAgent.get(k).push(t);
     }
-    agentsByThread.set(t.id, keys);
   }
 
   const result = new Map();
+  const merge = (tid, direct, sourceName) => {
+    const prev = result.get(tid);
+    if (!prev) {
+      result.set(tid, { direct, via: direct ? null : sourceName, agents: sourceName ? [sourceName] : [] });
+      return;
+    }
+    if (direct && !prev.direct) {
+      prev.direct = true;
+      prev.via = null;
+    }
+    if (sourceName && !prev.agents.includes(sourceName)) {
+      prev.agents.push(sourceName);
+    }
+  };
+  // Mark a thread and walk its explicit parent chain upward, cycle-safe; every ancestor
+  // is marked indirect.
+  const markWithParents = (t, direct, sourceName) => {
+    const seen = new Set();
+    let cur = t;
+    let curDirect = direct;
+    while (cur && !seen.has(cur.id)) {
+      seen.add(cur.id);
+      merge(cur.id, curDirect, sourceName);
+      const parentId = parentOf(cur);
+      cur = parentId != null && !seen.has(parentId) ? threadById.get(parentId) || null : null;
+      curDirect = false;
+    }
+  };
+
   const visitedAgents = new Set();
   const queue = [];
 
@@ -346,36 +365,9 @@ export function transitiveWorkingThreads(threads, busySessionIds, busyHandles = 
   let head = 0;
   while (head < queue.length) {
     const { key, direct, sourceName } = queue[head++];
+    // Direct participation only: peers sharing the thread are never re-enqueued.
     for (const t of (threadsByAgent.get(key) || [])) {
-      const prev = result.get(t.id);
-      if (!prev) {
-        result.set(t.id, { direct, via: direct ? null : sourceName, agents: sourceName ? [sourceName] : [] });
-      } else {
-        if (direct && !prev.direct) {
-          prev.direct = true;
-          prev.via = null;
-        }
-        if (sourceName && !prev.agents.includes(sourceName)) {
-          prev.agents.push(sourceName);
-        }
-      }
-      const parentId = t.parent_thread_id ?? t.parent_id ?? null;
-      if (parentId != null && threadById.has(parentId)) {
-        const prevParent = result.get(parentId);
-        if (!prevParent) {
-          result.set(parentId, { direct: false, via: sourceName, agents: sourceName ? [sourceName] : [] });
-        } else if (sourceName && !prevParent.agents.includes(sourceName)) {
-          prevParent.agents.push(sourceName);
-        }
-      }
-      if (isDelegationThread(t)) {
-        for (const otherKey of (agentsByThread.get(t.id) || [])) {
-          if (!visitedAgents.has(otherKey)) {
-            visitedAgents.add(otherKey);
-            queue.push({ key: otherKey, direct: false, sourceName });
-          }
-        }
-      }
+      markWithParents(t, direct, sourceName);
     }
   }
   return result;
@@ -520,26 +512,6 @@ export function topText(r) {
 }
 
 /**
- * The reminder in the thread header: who is working or waiting in it right now ("Expert UX
- * travaille", "Expert UX, Intégrateur travaillent", "3 travaillent"); a single known agent
- * at rest: "X en veille"; null otherwise. `lignes`: `[{nom, etat}]`, one per agent
- * participant.
- */
-export function threadText(lines) {
-  const knownOnes = (lines || []).filter((x) => x && x.etat);
-  const de = (state, one, several) => {
-    const names = knownOnes.filter((x) => x.etat === state).map((x) => x.nom);
-    if (!names.length) return null;
-    if (names.length === 1) return `${names[0]} ${one}`;
-    return names.length === 2 ? `${names.join(', ')} ${several}` : `${names.length} ${several}`;
-  };
-  const shares = [de('working', tp('act.working_one'), tp('act.working_many')),
-    de('waiting', tp('act.waiting'), tp('act.waiting_pl'))].filter(Boolean);
-  if (shares.length) return shares.join(' · ');
-  return knownOnes.length === 1 && knownOnes[0].etat === 'idle' ? `${knownOnes[0].nom} ${tp('act.resting')}` : null;
-}
-
-/**
  * The "Au travail" column: the total tokens of the hour of `sessions` (null if none measures
  * any).
  */
@@ -547,3 +519,4 @@ export function totalTokensPerHour(sessions) {
   const v = (sessions || []).map(tokensPerHour).filter((x) => x != null);
   return v.length ? v.reduce((a, b) => a + b, 0) : null;
 }
+

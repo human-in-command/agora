@@ -224,3 +224,23 @@ func (a *Agent) ReadReasoning(s *contract.LocalSession) string {
 
 // ReadModelCondition: contract.ReadsModel.
 func (*Agent) ReadModelCondition(*contract.LocalSession) string { return "" }
+
+// OutOfCreditSign: does the error of a Gemini turn carry a sign of an
+// exhausted quota or rate limit? Pure.
+func OutOfCreditSign(output string) bool {
+	s := strings.ToLower(output)
+	for _, m := range []string{
+		"resource_exhausted",
+		"quota exceeded",
+		"usage limit",
+		"rate limit",
+		"http 429",
+		"status 429",
+		"code 429",
+	} {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
+}

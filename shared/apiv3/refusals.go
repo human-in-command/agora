@@ -1,5 +1,7 @@
 package apiv3
 
+import "strings"
+
 // RefusalCode is a stable, machine-readable API v3 error code.
 // Values are lowercase snake_case strings aligned with the v3 compatibility
 // dictionary.
@@ -144,6 +146,8 @@ const (
 	CodeUnknownReplyTo          RefusalCode = "unknown_reply_to"
 	CodeNotReceived             RefusalCode = "not_received"
 	CodePendingRequests         RefusalCode = "pending_requests"
+	CodeLaunchChainRunning      RefusalCode = "launch_chain_running"
+	CodeNoChainCandidate       RefusalCode = "no_chain_candidate"
 	CodeConfirmationRequired    RefusalCode = "confirmation_required"
 	CodeSelfContainedConfirmReq RefusalCode = "self_contained_confirmation_required"
 	CodeMandateFixed            RefusalCode = "mandate_fixed"
@@ -175,6 +179,9 @@ const (
 	CodeSessionAmbiguous        RefusalCode = "session_ambiguous"
 	CodeSessionClosed           RefusalCode = "session_closed"
 	CodeSessionEnded            RefusalCode = "session_ended"
+	// CodeSessionWaking answers a gesture aimed at a sleeping session that a
+	// wake-up has already claimed: it is not "already ended", it is coming back.
+	CodeSessionWaking RefusalCode = "session_waking"
 	CodeForeignSession          RefusalCode = "foreign_session"
 	CodeOtherSession            RefusalCode = "other_session"
 	CodeTooManySessions         RefusalCode = "too_many_sessions"
@@ -232,4 +239,22 @@ const (
 	CodeEmptySecret                 RefusalCode = "empty_secret"
 	CodeSecretConsumed              RefusalCode = "secret_consumed"
 	CodeSecretExpired               RefusalCode = "secret_expired"
+
+	// Tool inventory decisions of the human owner: why a launch cannot use a
+	// tool the owner controls. The code owns the reason; the tool and the
+	// machine travel as data; the interface writes the sentence.
+	CodeToolToConfirm RefusalCode = "tool_to_confirm"
+	CodeToolExcluded  RefusalCode = "tool_excluded"
 )
+
+// NormalizeToolDecisionCode returns the canonical tool-decision refusal code
+// for raw (trimmed, lowercase), or "" when raw is neither of them.
+func NormalizeToolDecisionCode(raw string) RefusalCode {
+	switch RefusalCode(strings.ToLower(strings.TrimSpace(raw))) {
+	case CodeToolToConfirm:
+		return CodeToolToConfirm
+	case CodeToolExcluded:
+		return CodeToolExcluded
+	}
+	return ""
+}

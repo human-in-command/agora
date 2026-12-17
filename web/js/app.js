@@ -246,16 +246,43 @@ function startPolling() {
   });
 }
 
+function updateServiceWorker() {
+  if (!('serviceWorker' in navigator)) return Promise.resolve(null);
+  return navigator.serviceWorker.getRegistration()
+    .then((reg) => (reg ? reg.update().then(() => reg) : null))
+    .catch(() => null);
+}
+
+async function reloadWithFreshWorker() {
+  try {
+    const reg = await updateServiceWorker();
+    const pending = reg && (reg.installing || reg.waiting);
+    if (pending && pending.state !== 'activated' && pending.state !== 'redundant') {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 2500);
+        pending.addEventListener('statechange', () => {
+          if (pending.state === 'activated' || pending.state === 'redundant') {
+            clearTimeout(timer);
+            resolve();
+          }
+        });
+      });
+    }
+  } catch (e) { /* best effort: reload even if SW update is unavailable */ }
+  location.reload();
+}
+
 let viewVersion = null;
 async function verifyVersion() {
   let v;
   try { v = (await api('GET', '/api/v3/ui/version', undefined, POLL_DELAY)).version; } catch (e) { return; }
   if (viewVersion === null) { viewVersion = v; return; }
   if (v !== viewVersion && !$('#bandeau-version')) {
+    updateServiceWorker();
     document.body.appendChild(h('div', { id: 'bandeau-version', class: 'version-banner', role: 'status' },
       tp('app.new_ui_version'),
       h('button', { class: 'btn small primary', type: 'button', text: tp('app.reload'),
-        onclick: () => location.reload() })));
+        onclick: () => reloadWithFreshWorker() })));
   }
 }
 registerPoll('version', () => { versionGuard.passer(verifyVersion); }, {

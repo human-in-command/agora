@@ -19,14 +19,17 @@ type pulseSessionContext struct {
 	machineID      int64
 	thCount        int
 	hasOutage      bool
-	discoObj       any
+	discoObj       *pulseDisconnectionJSON
 	presences      map[int64]ports.SessionPresence
 	sessSpaces     map[int64]domain.SpaceSet
 	declaredModels map[machineToolKey][]DeclaredModelWindow
+	// One grouped read for the whole pulse (#895): the subscription each session
+	// draws on.
+	deliveryStates map[int64]domain.DeliverySessionState
 }
 
 func rankPulseAgentState(states []string) string {
-	order := []string{"listening", "busy", "hibernated", "unreachable", "inactive"}
+	order := []string{"listening", "busy", domain.SessionStateWillNotAnswer, "hibernated", "unreachable", "inactive"}
 	present := make(map[string]struct{}, len(states))
 	for _, st := range states {
 		present[st] = struct{}{}
@@ -39,16 +42,15 @@ func rankPulseAgentState(states []string) string {
 	return "no_session"
 }
 
-func deliveryBlockedToJSON(reason *string, since *time.Time) any {
+func deliveryBlockedToJSON(reason *string, since *time.Time) *pulseDeliveryBlockedJSON {
 	if reason == nil || strings.TrimSpace(*reason) == "" {
 		return nil
 	}
-	return map[string]any{
-		"reason": strings.TrimSpace(*reason),
-		"since":  nullableTime(since),
+	return &pulseDeliveryBlockedJSON{
+		Reason: strings.TrimSpace(*reason),
+		Since:  nullableTime(since),
 	}
 }
-
 func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	contextMode, err := rt.contextModeParam(r)
@@ -61,8 +63,8 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 	agentFilter := strings.TrimSpace(r.URL.Query().Get("agent"))
 	limit := parsePulseLimit(r.URL.Query().Get("limit"))
 
-	items := make([]map[string]any, 0)
-	byMachine := make(map[string]map[string]any)
+	items := make([]pulseAgentItemJSON, 0)
+	byMachine := make(map[string]*pulseMachineJSON)
 	machOrder := make([]string, 0)
 
 	if rt.deps.DB != nil && rt.deps.Sessions != nil {
@@ -77,22 +79,21 @@ func (rt *Router) handlePulseParity(w http.ResponseWriter, r *http.Request) {
 		items = items[:limit]
 		hasMore = true
 	}
-	machinesOut := make([]map[string]any, 0, len(machOrder))
+	machinesOut := make([]pulseMachineJSON, 0, len(machOrder))
 	for _, m := range machOrder {
-		machinesOut = append(machinesOut, byMachine[m])
+		machinesOut = append(machinesOut, *byMachine[m])
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"items":            items,
-		"total":            total,
-		"has_more":         hasMore,
-		"next_cursor":      nil,
-		"machines":         machinesOut,
-		"window_s":         45,
-		"expire_after_h":   720,
-		"sessions_by_type": map[string]any{"zcode": map[string]any{"inactive_after_min": 60.0, "expire_after_h": 720.0}},
+	WriteJSON(w, http.StatusOK, pulseResponseJSON{
+		Items:          items,
+		Total:          total,
+		HasMore:        hasMore,
+		NextCursor:     nil,
+		Machines:       machinesOut,
+		WindowS:        45,
+		ExpireAfterH:   720,
+		SessionsByType: pulseSessionsByTypeJSON{ZCode: pulseZCodeSessionLimitsJSON{InactiveAfterMin: 60.0, ExpireAfterH: 720.0}},
 	})
 }
-
 func parsePulseLimit(raw string) int {
 	rawLimit := strings.TrimSpace(raw)
 	if rawLimit == "" {
@@ -104,9 +105,9 @@ func parsePulseLimit(raw string) int {
 	return 0
 }
 
-func (rt *Router) assemblePulseItems(ctx context.Context, actor domain.Actor, contextMode, machineFilter, agentFilter string, now time.Time, snap app.PulseSnapshot) ([]map[string]any, map[string]map[string]any, []string) {
-	items := make([]map[string]any, 0, len(snap.Agents))
-	byMachine := make(map[string]map[string]any)
+func (rt *Router) assemblePulseItems(ctx context.Context, actor domain.Actor, contextMode, machineFilter, agentFilter string, now time.Time, snap app.PulseSnapshot) ([]pulseAgentItemJSON, map[string]*pulseMachineJSON, []string) {
+	items := make([]pulseAgentItemJSON, 0, len(snap.Agents))
+	byMachine := make(map[string]*pulseMachineJSON)
 	machOrder := make([]string, 0)
 
 	declaredModels := loadInstallationDeclaredModels(ctx, rt.deps.DB, snap.MachineIDs)
@@ -119,6 +120,7 @@ func (rt *Router) assemblePulseItems(ctx context.Context, actor domain.Actor, co
 	}
 	toolOutages := rt.loadActiveToolOutages(ctx, snap.MachineIDs, now)
 	sessSpaces := rt.loadSessionSpaces(ctx, actor.UserID, snap.AllOpenSessionIDs)
+	deliveryStates := rt.loadAnswerReadings(ctx, snap.AllOpenSessionIDs)
 	// Space filter. An own session: its project's spaces. Another user's
 	// session: like the Network view, it stays while it takes part in no thread or in
 	// one thread of the visible space.
@@ -144,9 +146,9 @@ func (rt *Router) assemblePulseItems(ctx context.Context, actor domain.Actor, co
 			machineID: ar.MachineID,
 			tool:      strings.ToLower(strings.TrimSpace(ar.AgentType)),
 		}]
-		var discoObj any
+		var discoObj *pulseDisconnectionJSON
 		if hasOutage && isOwned {
-			discoObj = map[string]any{"text": outage.Text, "since": nullableTime(outage.Since), "tool": outage.Tool, "machine": outage.Machine}
+			discoObj = &pulseDisconnectionJSON{Text: outage.Text, Since: nullableTime(outage.Since), Tool: outage.Tool, Machine: outage.Machine}
 		}
 		thCount := thCountByAgent[ar.ID]
 
@@ -161,14 +163,15 @@ func (rt *Router) assemblePulseItems(ctx context.Context, actor domain.Actor, co
 			presences:      presences,
 			sessSpaces:     sessSpaces,
 			declaredModels: declaredModels,
+			deliveryStates: deliveryStates,
 		}
-		sessList := make([]map[string]any, 0, len(psList))
+		sessList := make([]pulseSessionJSON, 0, len(psList))
 		sessStates := make([]string, 0, len(psList))
 		for _, pr := range psList {
 			sessJSON, liveState := buildPulseSessionJSON(pr, sctx)
 			sessStates = append(sessStates, liveState)
 			if isOwned && (liveState == "listening" || liveState == "busy") {
-				byMachine[ar.Machine]["listening"] = byMachine[ar.Machine]["listening"].(int) + 1
+				byMachine[ar.Machine].Listening++
 			}
 			sessList = append(sessList, sessJSON)
 		}
@@ -177,7 +180,6 @@ func (rt *Router) assemblePulseItems(ctx context.Context, actor domain.Actor, co
 	}
 	return items, byMachine, machOrder
 }
-
 func (rt *Router) countPulseAgentThreads(ctx context.Context, userID int64, contextMode string, snap app.PulseSnapshot) map[int64]int {
 	counts := make(map[int64]int, len(snap.Agents))
 	if len(snap.ThreadPairs) == 0 {
@@ -254,17 +256,17 @@ func filterPulseOpenSessions(
 	return kept, true
 }
 
-func recordPulseMachineAgent(byMachine map[string]map[string]any, machOrder []string, ar ports.PulseAgentRow) []string {
+func recordPulseMachineAgent(byMachine map[string]*pulseMachineJSON, machOrder []string, ar ports.PulseAgentRow) []string {
 	if _, ok := byMachine[ar.Machine]; !ok {
 		machOrder = append(machOrder, ar.Machine)
-		byMachine[ar.Machine] = map[string]any{
-			"machine":   ar.Machine,
-			"kind":      ar.MachineKind,
-			"agents":    []string{},
-			"listening": 0,
+		byMachine[ar.Machine] = &pulseMachineJSON{
+			Machine:   ar.Machine,
+			Kind:      ar.MachineKind,
+			Agents:    []string{},
+			Listening: 0,
 		}
 	}
-	byMachine[ar.Machine]["agents"] = append(byMachine[ar.Machine]["agents"].([]string), ar.Handle)
+	byMachine[ar.Machine].Agents = append(byMachine[ar.Machine].Agents, ar.Handle)
 	return machOrder
 }
 
@@ -294,7 +296,7 @@ func extractPulsePresence(presPtr *ports.SessionPresence, isOwned bool) pulsePre
 	return f
 }
 
-func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContext) (map[string]any, string) {
+func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContext) (pulseSessionJSON, string) {
 	var (
 		liveState    string
 		hasDeliverer bool
@@ -304,23 +306,26 @@ func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContex
 		wakeupReason string
 		pf           pulsePresenceFields
 	)
+	var presPtr *ports.SessionPresence
+	if p, ok := sctx.presences[pr.SessionID]; ok {
+		cp := p
+		presPtr = &cp
+	}
+	subscription := sctx.deliveryStates[pr.SessionID]
+	answer := sessionAnswer(sctx.now, sessionLiveStateInput{
+		Deliverer: pr.Deliverer, HeartbeatAt: pr.HeartbeatAt, LastSeenAt: &pr.LastSeenAt,
+		Presence: presPtr, HasDisconnection: sctx.hasOutage, DeliveryBlocked: derefStrPtr(pr.DeliveryBlocked),
+		Hibernated: pr.Hibernated, Suspended: subscription.Suspended,
+		CreditPaused: subscription.CreditPaused, CreditPausedUntil: subscription.CreditPausedUntil,
+	})
+	liveState = answer.State
 	if pr.Hibernated {
-		liveState = "hibernated"
 		hasDeliverer = true
 		effMode = "on_message"
 		wakeupMode = "on_message"
 		wakeupSource = "handoff"
-		wakeupReason = "hibernated — wakes automatically on message or invite"
+		wakeupReason = "hibernated — wakes on a human message, a request, a reply or a mention, or an invite"
 	} else {
-		var presPtr *ports.SessionPresence
-		if p, ok := sctx.presences[pr.SessionID]; ok {
-			cp := p
-			presPtr = &cp
-		}
-		liveState = deriveSessionLiveStateFull(sctx.now, sessionLiveStateInput{
-			Deliverer: pr.Deliverer, HeartbeatAt: pr.HeartbeatAt, LastSeenAt: &pr.LastSeenAt,
-			Presence: presPtr, HasDisconnection: sctx.hasOutage, DeliveryBlocked: derefStrPtr(pr.DeliveryBlocked),
-		})
 		hasDeliverer = pr.Deliverer != nil && *pr.Deliverer == "connector"
 		effMode, wakeupReason = "poll", "no active push deliverer"
 		if hasDeliverer && pr.WakeMode == "push" {
@@ -331,7 +336,8 @@ func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContex
 		pf = extractPulsePresence(presPtr, sctx.isOwned)
 	}
 	sessKeyVal, pidVal, cwdVal := "", (*int)(nil), (*string)(nil)
-	var metricsVal, delivBlockedVal, delivererVal any
+	var metricsVal, delivererVal any
+	var delivBlockedVal *pulseDeliveryBlockedJSON
 	if sctx.isOwned {
 		sessKeyVal, pidVal, cwdVal = pr.SessionKey, pr.PID, pr.CWD
 		if !pr.Hibernated {
@@ -345,53 +351,54 @@ func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContex
 			LastSeenAt: &pr.LastSeenAt, DeclaredModels: lookupDeclaredModelsForSession(sctx.declaredModels, sctx.machineID, sctx.agentType),
 		})
 	}
-	out := map[string]any{
-		"session_id":       pr.SessionID,
-		"code":             pr.Code,
-		"role":             nullableString(pr.Role),
-		"state":            liveState,
-		"in_turn":          pf.inTurn,
-		"wake_mode":        pr.WakeMode,
-		"effective_mode":   effMode,
-		"wakeup":           map[string]any{"mode": wakeupMode, "source": wakeupSource, "yes": hasDeliverer, "reason": wakeupReason},
-		"adapter":          pr.Adapter,
-		"session_key":      sessKeyVal,
-		"started_at":       pr.StartedAt.UTC().Format(time.RFC3339Nano),
-		"last_seen_at":     pr.LastSeenAt.UTC().Format(time.RFC3339Nano),
-		"last_pulse_at":    nullableTime(pf.lastPulseAt),
-		"pulse_state":      pf.pulseState,
-		"waiting_until":    nil,
-		"deliverer":        delivererVal,
-		"last_read_at":     nil,
-		"threads_listened": sctx.thCount,
-		"relaunch_of":      nil,
-		"relaunch_state":   "none",
-		"relaunch_of_code": nil,
-		"pid":              pidVal,
-		"cwd":              cwdVal,
-		"presence":         pf.presVal,
-		"presence_note":    pf.presNote,
-		"presence_at":      nullableTime(pf.presAt),
-		"metrics":          metricsVal,
-		"end":              nil,
-		"disconnection":    sctx.discoObj,
-		"delivery_blocked": delivBlockedVal,
-		"spaces":           nonNilStrings(sctx.sessSpaces[pr.SessionID].Keys),
-		"all_spaces":       sctx.sessSpaces[pr.SessionID].AllSpaces,
+	out := pulseSessionJSON{
+		SessionID:       pr.SessionID,
+		Code:            pr.Code,
+		Role:            nullableString(pr.Role),
+		State:           liveState,
+		InTurn:          pf.inTurn,
+		WakeMode:        pr.WakeMode,
+		EffectiveMode:   effMode,
+		Wakeup:          pulseWakeupJSON{Mode: wakeupMode, Source: wakeupSource, Yes: hasDeliverer, Reason: wakeupReason},
+		Adapter:         pr.Adapter,
+		SessionKey:      sessKeyVal,
+		StartedAt:       pr.StartedAt.UTC().Format(time.RFC3339Nano),
+		LastSeenAt:      pr.LastSeenAt.UTC().Format(time.RFC3339Nano),
+		LastPulseAt:     nullableTime(pf.lastPulseAt),
+		PulseState:      pf.pulseState,
+		WaitingUntil:    nil,
+		Deliverer:       delivererVal,
+		LastReadAt:      nil,
+		ThreadsListened: sctx.thCount,
+		RelaunchOf:      nil,
+		RelaunchState:   "none",
+		RelaunchOfCode:  nil,
+		PID:             pidVal,
+		CWD:             cwdVal,
+		Presence:        pf.presVal,
+		PresenceNote:    pf.presNote,
+		PresenceAt:      nullableTime(pf.presAt),
+		Metrics:         metricsVal,
+		End:             nil,
+		Disconnection:   sctx.discoObj,
+		DeliveryBlocked: delivBlockedVal,
+		Answer:          pulseAnswerFrom(answer),
+		Spaces:          nonNilStrings(sctx.sessSpaces[pr.SessionID].Keys),
+		AllSpaces:       sctx.sessSpaces[pr.SessionID].AllSpaces,
 	}
 	if pr.Hibernated {
 		handoffState := pr.HandoffState
 		if handoffState == "" {
 			handoffState = "hibernated"
 		}
-		out["hibernated"] = true
-		out["handoff"] = map[string]any{"state": handoffState}
+		hibernated := true
+		out.Hibernated = &hibernated
+		out.Handoff = &pulseHandoffStateJSON{State: handoffState}
 	}
-	applyOwnedSessionQuadruplet(out, sctx.isOwned, "", pr.ToolAccountID, pr.AccountProvider, pr.AccountLabel, pr.Model)
+	applyPulseOwnedQuadruplet(&out, sctx.isOwned, "", pr.ToolAccountID, pr.AccountProvider, pr.AccountLabel, pr.Model)
 	return out, liveState
 }
-
-func buildPulseAgentItem(ar ports.PulseAgentRow, isOwned bool, thCount, endedCount int, sessList []map[string]any, sessStates []string) map[string]any {
+func buildPulseAgentItem(ar ports.PulseAgentRow, isOwned bool, thCount, endedCount int, sessList []pulseSessionJSON, sessStates []string) pulseAgentItemJSON {
 	handleVal := ar.Handle
 	machVal := ar.Machine
 	repoVal := ar.Repo
@@ -400,17 +407,17 @@ func buildPulseAgentItem(ar ports.PulseAgentRow, isOwned bool, thCount, endedCou
 		machVal = ""
 		repoVal = ""
 	}
-	return map[string]any{
-		"handle":           handleVal,
-		"name":             ar.Name,
-		"machine":          machVal,
-		"agent_type":       ar.AgentType,
-		"repo":             repoVal,
-		"created_at":       ar.CreatedAt.UTC().Format(time.RFC3339Nano),
-		"last_seen_at":     ar.LastSeenAt.UTC().Format(time.RFC3339Nano),
-		"state":            rankPulseAgentState(sessStates),
-		"threads_listened": thCount,
-		"sessions":         sessList,
-		"sessions_ended":   endedCount,
+	return pulseAgentItemJSON{
+		Handle:          handleVal,
+		Name:            ar.Name,
+		Machine:         machVal,
+		AgentType:       ar.AgentType,
+		Repo:            repoVal,
+		CreatedAt:       ar.CreatedAt.UTC().Format(time.RFC3339Nano),
+		LastSeenAt:      ar.LastSeenAt.UTC().Format(time.RFC3339Nano),
+		State:           rankPulseAgentState(sessStates),
+		ThreadsListened: thCount,
+		Sessions:        sessList,
+		SessionsEnded:   endedCount,
 	}
 }

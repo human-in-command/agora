@@ -144,7 +144,7 @@ func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 		if choice == nil || choice.Model.ID != want {
 			t.Fatalf("rank %d: got %+v, want %s", rank, choice, want)
 		}
-		if f := NewLevelFallback(rank, "cursor-agent", want, "", nil, ""); f != nil {
+		if f := NewLevelFallback(rank, "cursor-agent", want, "", nil, nil, ""); f != nil {
 			t.Fatalf("rank %d: spurious fallback %q", rank, f.Line())
 		}
 	}
@@ -287,12 +287,17 @@ func TestMultiAccountInstallationFiltering(t *testing.T) {
 }
 
 func TestParseZDRMark(t *testing.T) {
-	for raw, want := range map[string]ZDRMark{"yes": ZDRMarkYes, " No ": ZDRMarkNo, "unknown": ZDRMarkUnknown} {
+	for raw, want := range map[string]ZDRMark{"yes": ZDRMarkYes, " No ": ZDRMarkNo} {
 		if got, ok := ParseZDRMark(raw); !ok || got != want {
 			t.Fatalf("ParseZDRMark(%q) = %q, %v", raw, got, ok)
 		}
 	}
-	if _, ok := ParseZDRMark("maybe"); ok {
-		t.Fatal("maybe is not a mark")
+	for _, raw := range []string{"unknown", "maybe", "", " "} {
+		if got, ok := ParseZDRMark(raw); ok {
+			t.Fatalf("ParseZDRMark(%q) = %q, true, want refused", raw, got)
+		}
+	}
+	if got := ZDRMark("").Wire(); got != "no" {
+		t.Fatalf("an unmarked account wires as %q, want no", got)
 	}
 }

@@ -15,10 +15,6 @@
 .breadcrumb-tools[data-mode="mobile"] .trv-past-pill,
 .trv[data-mode="mobile"] .trv-past-pill { display: none; }
 
-.trv-past-pill { flex: none; display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px;
-  border-radius: 999px; border: 1px solid rgba(var(--accent-2-rgb), .42); background: rgba(var(--accent-2-rgb), .10);
-  color: var(--accent-2); font: 600 11.5px var(--mono); white-space: nowrap; }
-
 /* -- Side by side Board mode (2 or 3 columns on desktop) */
 :root { --doc-nav-w: clamp(200px, 16vw, 280px); --doc-side-w: clamp(260px, 20vw, 340px); }
 .trv.board-multi .trv-body { grid-template-columns: var(--doc-nav-w) minmax(0, 1fr) var(--doc-side-w); }
@@ -38,14 +34,6 @@
   .trv.board-multi .trv-body { grid-template-columns: var(--doc-nav-w) minmax(0, 1fr) var(--doc-side-w); }
   .trv-row.multi.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-
-/* -- Direct entry of a remark right under the targeted card */
-.trv-inline-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px;
-  min-height: 30px; padding: 0 10px; border: 1px dashed var(--line); border-radius: 9px;
-  background: none; color: var(--faint); font: 500 12px var(--sans); cursor: pointer; }
-.trv-inline-add .trv-ic { width: 13px; height: 13px; }
-.trv-inline-add:hover { border-color: var(--accent-2); color: var(--text); background: rgba(var(--accent-2-rgb), .07); }
-.trv-inline-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .trv-inline-box { display: flex; flex-direction: column; gap: 6px; padding: 8px 9px;
   border: 1px solid rgba(var(--accent-2-rgb), .42); border-radius: 11px; background: var(--bg); }
@@ -112,7 +100,6 @@
 .trv-card.is-tile .trv-rs-r { padding: 6px 8px; border-left-width: 2px; border-radius: 0 6px 6px 0; }
 .trv-card.is-tile .trv-rs-c { font-size: 12.5px; line-height: 1.4; }
 .trv-card.is-tile .trv-rs-h { font-size: 11px; font-family: var(--mono); color: var(--faint); }
-.trv-card.is-tile .trv-inline-add { margin: 0 10px 8px; }
 .trv-card.is-tile .trv-inline-box { margin: 0 10px 10px; }
 .trv-card.is-tile .trv-note { margin: 0 10px 6px; }
 .trv-card.is-tile .trv-tile-meta { padding: 5px 10px 8px; border-top: 1px solid var(--edging); font-size: 11px; }

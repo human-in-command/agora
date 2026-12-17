@@ -102,6 +102,9 @@ type conversation struct {
 	// persisted. A restarted connector sets it again if ACPRelay says a first turn
 	// is still alive.
 	awaitsFirst bool
+	// stalledPromptID: the prompt of the last turn expired by the ACP idle
+	// timeout (in memory only); its incident is reported at most once.
+	stalledPromptID int64
 	// ToAcknowledge: messages of a re-adopted resume turn, to acknowledge then remove.
 	ToAcknowledge []string `json:"to_acknowledge,omitempty"`
 }
@@ -109,6 +112,10 @@ type conversation struct {
 // Agent: the adapter.
 type Agent struct {
 	contract.TurnReporter
+
+	// acpTurnIdleTimeout: how long an ACP turn with no progress keeps the
+	// conversation busy before being expired (0: defaultACPTurnIdleTimeout).
+	acpTurnIdleTimeout time.Duration
 
 	machine contract.Machine
 	conf    *pyjson.Object
@@ -175,26 +182,6 @@ func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Ti
 	a.mu.Lock()
 	a.onPlan = fn
 	a.mu.Unlock()
-}
-
-// OutOfCreditSign: does the error of a Gemini turn carry a sign of an
-// exhausted quota or rate limit? Pure.
-func OutOfCreditSign(output string) bool {
-	s := strings.ToLower(output)
-	for _, m := range []string{
-		"resource_exhausted",
-		"quota exceeded",
-		"usage limit",
-		"rate limit",
-		"http 429",
-		"status 429",
-		"code 429",
-	} {
-		if strings.Contains(s, m) {
-			return true
-		}
-	}
-	return false
 }
 
 // New: the agy adapter. `conf`: its section of the machine configuration

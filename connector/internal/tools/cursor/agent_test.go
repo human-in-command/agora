@@ -1,8 +1,11 @@
 package cursor
 
 import (
+	"agora/connector/internal/tools/turnspine"
 	"errors"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,7 +42,7 @@ func aBypass(t *testing.T, argv []string) {
 
 func TestAgentCommandWindowsNoInjection(t *testing.T) {
 	prompt := "Salut \"toi\" & del /q * %PATH% $(Remove-Item x)\nligne 2 \\"
-	argv, env, err := AgentCommand("windows", `C:\Users\clara\AppData\Local\cursor-agent\cursor-agent.cmd`,
+	argv, env, err := AgentCommand("windows", `C:\Users\emma\AppData\Local\cursor-agent\cursor-agent.cmd`,
 		Turn{Invite: prompt, Folder: `C:\Sources\ws`, Resumption: agentKey})
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +60,7 @@ func TestAgentCommandWindowsNoInjection(t *testing.T) {
 	for _, kv := range env {
 		values[kv[0]] = kv[1]
 	}
-	if values["ODEA_CURSOR_PS1"] != `C:\Users\clara\AppData\Local\cursor-agent\cursor-agent.ps1` {
+	if values["ODEA_CURSOR_PS1"] != `C:\Users\emma\AppData\Local\cursor-agent\cursor-agent.ps1` {
 		t.Fatalf("script %q", values["ODEA_CURSOR_PS1"])
 	}
 	var args []string
@@ -82,12 +85,12 @@ func TestAgentCommandWindowsNoInjection(t *testing.T) {
 }
 
 func TestAgentCommandUnix(t *testing.T) {
-	argv, env, err := AgentCommand("linux", "/home/clara/.local/bin/cursor-agent", Turn{Invite: "bonjour \"x\"", Folder: "/home/clara/p"})
+	argv, env, err := AgentCommand("linux", "/home/emma/.local/bin/cursor-agent", Turn{Invite: "bonjour \"x\"", Folder: "/home/emma/p"})
 	if err != nil || len(env) != 0 {
 		t.Fatal(err, env)
 	}
-	expected := []string{"/home/clara/.local/bin/cursor-agent", "-p", "bonjour \"x\"", "--output-format", "json", "--workspace",
-		"/home/clara/p", "--force", "--approve-mcps"}
+	expected := []string{"/home/emma/.local/bin/cursor-agent", "-p", "bonjour \"x\"", "--output-format", "json", "--workspace",
+		"/home/emma/p", "--force", "--approve-mcps"}
 	if strings.Join(argv, "|") != strings.Join(expected, "|") {
 		t.Fatalf("argv %q", argv)
 	}
@@ -99,18 +102,18 @@ func TestAgentCommandUnix(t *testing.T) {
 }
 
 func TestAgentCommandBypass(t *testing.T) {
-	for _, goos := range []string{"linux", "darwin", "windows"} {
+	for _, Goos := range []string{"linux", "darwin", "windows"} {
 		bin := "/b/cursor-agent"
-		if goos == "windows" {
+		if Goos == "windows" {
 			bin = `C:\b\cursor-agent.cmd`
 		}
 		for _, resumed := range []string{"", agentKey} {
-			argv, env, err := AgentCommand(goos, bin, Turn{Invite: "x", Folder: "/d", Resumption: resumed})
+			argv, env, err := AgentCommand(Goos, bin, Turn{Invite: "x", Folder: "/d", Resumption: resumed})
 			if err != nil {
-				t.Fatalf("%s reprise %q : %v", goos, resumed, err)
+				t.Fatalf("%s reprise %q : %v", Goos, resumed, err)
 			}
 			args := argv
-			if goos == "windows" {
+			if Goos == "windows" {
 				args = nil
 				for _, kv := range env {
 					args = append(args, kv[1])
@@ -118,10 +121,10 @@ func TestAgentCommandBypass(t *testing.T) {
 			}
 			aBypass(t, args)
 			if resumed == "" && optionCount(args, "--resume") != 0 {
-				t.Fatalf("%s : lancement avec --resume : %q", goos, args)
+				t.Fatalf("%s : lancement avec --resume : %q", Goos, args)
 			}
 			if resumed != "" && !containsTail(args, "--resume", resumed) {
-				t.Fatalf("%s : reprise absente : %q", goos, args)
+				t.Fatalf("%s : reprise absente : %q", Goos, args)
 			}
 		}
 	}
@@ -149,8 +152,8 @@ func TestReadResult(t *testing.T) {
 }
 
 func TestAgentCandidates(t *testing.T) {
-	c := agentCandidates("windows", `C:\Users\clara\AppData\Local`, `C:\Users\clara`)
-	if len(c) == 0 || c[0] != `C:\Users\clara\AppData\Local\cursor-agent\cursor-agent.cmd` {
+	c := agentCandidates("windows", `C:\Users\emma\AppData\Local`, `C:\Users\emma`)
+	if len(c) == 0 || c[0] != `C:\Users\emma\AppData\Local\cursor-agent\cursor-agent.cmd` {
 		t.Fatalf("%q", c)
 	}
 	for _, x := range c {
@@ -158,18 +161,18 @@ func TestAgentCandidates(t *testing.T) {
 			t.Fatalf("%q : jamais versions\\<v>", x)
 		}
 	}
-	if c := agentCandidates("linux", "", "/home/clara"); len(c) == 0 || c[0] != "/home/clara/.local/bin/cursor-agent" {
+	if c := agentCandidates("linux", "", "/home/emma"); len(c) == 0 || c[0] != "/home/emma/.local/bin/cursor-agent" {
 		t.Fatalf("%q", c)
 	}
-	if c := ideCandidates("windows", `C:\Users\clara\AppData\Local`, `C:\Program Files`, `C:\Users\clara`); len(c) < 2 ||
-		c[0] != `C:\Users\clara\AppData\Local\Programs\cursor\Cursor.exe` || c[1] != `C:\Program Files\Cursor\Cursor.exe` {
+	if c := ideCandidates("windows", `C:\Users\emma\AppData\Local`, `C:\Program Files`, `C:\Users\emma`); len(c) < 2 ||
+		c[0] != `C:\Users\emma\AppData\Local\Programs\cursor\Cursor.exe` || c[1] != `C:\Program Files\Cursor\Cursor.exe` {
 		t.Fatalf("IDE : %q (l'installation utilisateur d'abord)", c)
 	}
 }
 
 func TestMissingDetectionTolerated(t *testing.T) {
 	a := NewAgent(&fakeMachine{name: "linux"}, nil, nil)
-	a.candidates = func() []string { return []string{filepath.Join(t.TempDir(), "rien")} }
+	a.Candidates = func() []string { return []string{filepath.Join(t.TempDir(), "rien")} }
 	if i, err := a.DetectInstallation(); i != nil || err != nil {
 		t.Fatalf("%v %v", i, err)
 	}
@@ -198,10 +201,10 @@ func itoa(n int) string { return strconv.Itoa(n) }
 // on Windows, the CLI declares itself under PowerShell (the welcome sheet gives
 // the --fichier form there); elsewhere, no shell; never a pid.
 func TestShellDeclared(t *testing.T) {
-	if c := (&Agent{goos: "windows"}).AddFields(contract.Signal{}); c.Shell != "powershell" || c.PID != 0 {
+	if c := (&Agent{Goos: "windows"}).AddFields(contract.Signal{}); c.Shell != "powershell" || c.PID != 0 {
 		t.Errorf("windows : %+v", c)
 	}
-	if c := (&Agent{goos: "linux"}).AddFields(contract.Signal{}); c != (contract.ToolFields{}) {
+	if c := (&Agent{Goos: "linux"}).AddFields(contract.Signal{}); c != (contract.ToolFields{}) {
 		t.Errorf("linux : %+v", c)
 	}
 }
@@ -223,7 +226,7 @@ func TestOutOfCreditSign(t *testing.T) {
 	for _, neg := range []string{
 		"",
 		"Authentication required",
-		"cursor-agent: no JSON result (empty output)",
+		"no JSON result (empty output)",
 		"connection reset by peer",
 	} {
 		if OutOfCreditSign(neg) {
@@ -250,11 +253,11 @@ func TestOnPlanExhaustedReported(t *testing.T) {
 		}
 	})
 
-	c := &conversation{Key: "cursor-1-1", Job: "cursor-1-1", Conversation: agentKey}
+	c := &conversation{Record: turnspine.Record{Key: "cursor-1-1", Job: "cursor-1-1"}, Conversation: agentKey}
 
 	// First turn fails on an exhausted plan -> OnPlanExhausted is invoked.
 	exhaustedJSON := `{"type":"result","subtype":"error","is_error":true,"result":"You've hit your usage limit","session_id":""}`
-	a.renderFirstTurn(c, exhaustedJSON, errors.New("exit status 1"), "")
+	a.renderFirstTurn(c, exhaustedJSON, errors.New("exit status 1"), "", time.Now())
 	if calls != 1 || gotProvider != Provider || gotWindow != "cycle" || !strings.Contains(strings.ToLower(gotDetail), "usage limit") {
 		t.Fatalf("first turn exhausted: calls=%d provider=%q window=%q detail=%q", calls, gotProvider, gotWindow, gotDetail)
 	}
@@ -276,5 +279,249 @@ func TestOnPlanExhaustedReported(t *testing.T) {
 	}
 	if turnFailures != 1 {
 		t.Fatalf("non-quota failure should call TurnFailed once, got %d", turnFailures)
+	}
+}
+
+// TestFirstTurnWithdrawnModelReportsExactlyOneGiveUp: a first turn failing
+// with the real 404 sentence is reported once — GaveUpOnModelGone reports,
+// the branch must not report again.
+func TestFirstTurnWithdrawnModelReportsExactlyOneGiveUp(t *testing.T) {
+	a := NewAgent(&fakeMachine{name: "linux"}, nil, nil)
+	var events []contract.TurnResult
+	a.OnTurn(func(r contract.TurnResult) { events = append(events, r) })
+
+	c := &conversation{Record: turnspine.Record{Key: "cursor-1-1", Job: "cursor-1-1"}, Conversation: agentKey}
+	goneJSON := `{"type":"result","subtype":"error","is_error":true,"result":"Not Found: The requested model demo/some-1.1:free does not exist. Please use an exact model id as listed on the provider's page (HTTP 404)","session_id":""}`
+	a.renderFirstTurn(c, goneJSON, errors.New("exit status 1"), "", time.Now())
+	if len(events) != 1 || !events[0].GaveUp || !events[0].First || events[0].Key != "cursor-1-1" {
+		t.Fatalf("events = %+v, want exactly one gave-up first-turn event for cursor-1-1", events)
+	}
+}
+
+// TestUnknownModelOnStderrGivesUpAtOnce: cursor-agent answers an unknown model
+// with exit 1, an empty stdout and the cause only on stderr ("Cannot use this
+// model: …"). collectFacts takes the end of stderr as the cause, the shared
+// classifier reads it as model_gone, and the turn is given up at once — wake-up
+// and first turn alike.
+func TestUnknownModelOnStderrGivesUpAtOnce(t *testing.T) {
+	const stderrLine = "Cannot use this model: no-such-model-1.1. Available models: auto, demo/some-1.1:free"
+
+	tmp := t.TempDir()
+	repo := filepath.Join(tmp, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(tmp, "cursor-agent")
+	if err := os.WriteFile(bin, []byte("bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var events []contract.TurnResult
+	a := NewAgent(&fakeMachine{name: "linux"}, nil, nil)
+	a.attachments = tmp
+	a.cursorFolder = filepath.Join(tmp, "cursor-home", ".cursor") // never the real one
+	a.FileState = filepath.Join(tmp, "state.json")
+	a.TurnsFolder = filepath.Join(tmp, "turns")
+	a.Convs, a.ByJob = map[string]*conversation{}, map[string]*conversation{}
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(string) string { return repo }
+	a.WorkRoot = func(string) string { return repo }
+	a.Trust = func(string) bool { return true }
+	a.Checked = func(string) bool { return true }
+	a.Journal = func(s string) { t.Log(s) }
+	a.LaunchFile = nil // the test replaces Start with a fake turn
+	a.Start = func(_ []string, _ string, _ []string) (currentTurn, error) {
+		return newFakeTurn("", errors.New("exit status 1"), stderrLine+"\n"), nil
+	}
+	a.OnTurn(func(r contract.TurnResult) { events = append(events, r) })
+
+	conv := &conversation{
+		Record: turnspine.Record{
+			Key: "cursor-2-1", Job: "cursor-2-1", Folder: repo, Role: "worker",
+			SID: 42, Code: "cd34", Model: "demo/no-such-model-1.1", Provider: Provider,
+		},
+		Conversation: agentKey,
+	}
+	a.Convs[conv.SpineKey()] = conv
+	a.ByJob[conv.SpineJob()] = conv
+
+	// a wake-up: one attempt, the batch is dropped (TurnGaveUp), no requeue
+	r := a.RunBatch("cursor-2-1", []entry{{ID: "m1", Text: "ping"}})
+	if r.Outcome != turnspine.TurnGaveUp || r.RetryAfter != 0 {
+		t.Fatalf("wake-up on the stderr-only unknown model: outcome=%d retryAfter=%v, want TurnGaveUp/0", r.Outcome, r.RetryAfter)
+	}
+	if len(events) != 1 || !events[0].GaveUp || events[0].First || events[0].Key != "cursor-2-1" {
+		t.Fatalf("wake-up events = %+v, want one gave-up non-first event for cursor-2-1", events)
+	}
+	if !strings.Contains(events[0].Cause, "Cannot use this model") {
+		t.Fatalf("the cause must be the stderr line, got %q", events[0].Cause)
+	}
+	if strings.Contains(events[0].Cause, "cursor-agent: cursor-agent") {
+		t.Fatalf("the tool name is written twice: %q", events[0].Cause)
+	}
+	if strings.Contains(events[0].Cause, "Available models") {
+		t.Fatalf("the available-models list must be dropped: %q", events[0].Cause)
+	}
+
+	// the first turn of a launch: gave up too, cause read from stderr
+	a.renderFirstTurn(conv, "", errors.New("exit status 1"), stderrLine+"\n", time.Now())
+	if len(events) != 2 || !events[1].GaveUp || !events[1].First {
+		t.Fatalf("first-turn event = %+v, want one gave-up first event", events[1])
+	}
+	if !strings.Contains(events[1].Cause, "Cannot use this model") {
+		t.Fatalf("the cause must be the stderr line, got %q", events[1].Cause)
+	}
+	if strings.Contains(events[1].Cause, "cursor-agent: cursor-agent") || strings.Contains(events[1].Cause, "Available models") {
+		t.Fatalf("first-turn cause must carry one tool name and no model list: %q", events[1].Cause)
+	}
+}
+
+// TestAfterTurnRunsWhenTerminatedDuringTurn: a wake-up turn whose session was
+// terminated while the turn ran (ReportTurn sees the terminated flag) still
+// runs the AfterTurn hook — the cursor permissions are tightened after every
+// turn, whatever happened to it.
+func TestAfterTurnRunsWhenTerminatedDuringTurn(t *testing.T) {
+	tmp := t.TempDir()
+	repo := filepath.Join(tmp, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	a := NewAgent(&fakeMachine{name: "linux"}, nil, nil)
+	a.attachments = tmp
+	a.cursorFolder = filepath.Join(tmp, "cursor-home", ".cursor") // never the real one
+	a.FileState = filepath.Join(tmp, "state.json")
+	a.TurnsFolder = filepath.Join(tmp, "turns")
+	a.Convs, a.ByJob = map[string]*conversation{}, map[string]*conversation{}
+	a.Journal = func(string) {}
+
+	fired := 0
+	a.AfterTurn = func(c *conversation) { fired++ }
+
+	conv := &conversation{
+		Record: turnspine.Record{
+			Key: "cursor-3-1", Job: "cursor-3-1", Folder: repo, Role: "worker",
+			SID: 42, Code: "cd35", Model: "demo/some-1.1:free", Provider: Provider,
+		},
+		Conversation: agentKey,
+	}
+	a.Convs[conv.SpineKey()] = conv
+	a.ByJob[conv.SpineJob()] = conv
+
+	// the session was terminated while the turn ran
+	conv.SetSpineTerminated(true)
+	prep := turnspine.TurnPrep[*conversation]{Conv: conv, Folder: repo}
+	r := turnspine.ReportTurn(&a.Core, prep, newFakeTurn(pongResult, nil, ""), []entry{{ID: "m1", Text: "ping"}}, time.Now())
+	if r.Outcome != turnspine.TurnAbandon {
+		t.Fatalf("terminated-during-turn wake-up: outcome=%d, want TurnAbandon", r.Outcome)
+	}
+	if fired != 1 {
+		t.Fatalf("AfterTurn fired %d time(s), want exactly 1 even on an abandoned turn", fired)
+	}
+}
+
+// TestAttachOnce: a turn's session_id attaches the conversation only when none is
+// known — through attach, which sets the field, persists and journals; the same
+// id again does nothing; a different one is only journaled, the known one is
+// kept. An older session (key = conversation id, field empty) reads its known
+// id through conversationOf.
+func TestAttachOnce(t *testing.T) {
+	tmp := t.TempDir()
+	var logs []string
+	a := NewAgent(&fakeMachine{name: "linux"}, nil, func(s string) { logs = append(logs, s) })
+	a.attachments = tmp
+	a.cursorFolder = filepath.Join(tmp, "cursor-home", ".cursor") // never the real one
+	a.FileState = filepath.Join(tmp, "state.json")
+	a.TurnsFolder = filepath.Join(tmp, "turns")
+	a.Convs, a.ByJob = map[string]*conversation{}, map[string]*conversation{}
+
+	c1 := &conversation{Record: turnspine.Record{Key: "cursor-4-1", Job: "cursor-4-1"}}
+	a.Convs[c1.SpineKey()] = c1
+	a.ByJob[c1.SpineJob()] = c1
+
+	// none known: attach does the setting, persists, journals
+	a.attachOnce(c1, agentKey)
+	if c1.Conversation != agentKey {
+		t.Fatalf("Conversation = %q, want %q", c1.Conversation, agentKey)
+	}
+	if _, err := os.Stat(a.FileState); err != nil {
+		t.Fatalf("attach did not persist: %v", err)
+	}
+	if !strings.Contains(strings.Join(logs, "\n"), "attached") {
+		t.Fatalf("no attach journal line: %v", logs)
+	}
+
+	// the same id again: nothing happens
+	logs = nil
+	a.attachOnce(c1, agentKey)
+	if c1.Conversation != agentKey || len(logs) != 0 {
+		t.Fatalf("same id: Conversation=%q logs=%v, want unchanged and silent", c1.Conversation, logs)
+	}
+
+	// a different one: journaled, the known one is kept
+	a.attachOnce(c1, "ses_other0000000000ab")
+	if c1.Conversation != agentKey {
+		t.Fatalf("Conversation = %q, want the known one kept", c1.Conversation)
+	}
+	if !strings.Contains(strings.Join(logs, "\n"), "context not switched") {
+		t.Fatalf("no journal line for the different session_id: %v", logs)
+	}
+
+	// older session: the key is the conversation id, the field is empty — the
+	// known id comes from conversationOf, no attach, no journal
+	c2 := &conversation{Record: turnspine.Record{Key: agentKey, Job: "cursor-4-2"}}
+	a.Convs[c2.SpineKey()] = c2
+	a.ByJob[c2.SpineJob()] = c2
+	logs = nil
+	a.attachOnce(c2, agentKey)
+	if c2.Conversation != "" || len(logs) != 0 {
+		t.Fatalf("older session: Conversation=%q logs=%v, want field empty and silent", c2.Conversation, logs)
+	}
+}
+
+// TestMemorizeKeepsFingerprintOfNewAgentStart: a turn started by NewAgent's own
+// Start/LaunchFile carries its pid and its output paths into the persisted
+// state, so a restarted connector finds the running turn again. Fingerprint is
+// in the turnspine.Turn interface: a wrapper hiding it does not compile.
+func TestMemorizeKeepsFingerprintOfNewAgentStart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no /bin/sh")
+	}
+	tmp := t.TempDir()
+	repo := filepath.Join(tmp, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	a := NewAgent(&fakeMachine{name: "linux"}, nil, nil)
+	a.attachments = tmp
+	a.cursorFolder = filepath.Join(tmp, "cursor-home", ".cursor") // never the real one
+	a.FileState = filepath.Join(tmp, "state.json")
+	a.TurnsFolder = filepath.Join(tmp, "turns")
+	a.Convs, a.ByJob = map[string]*conversation{}, map[string]*conversation{}
+	a.OffService = nil // the command runs directly
+	// Start and LaunchFile stay NewAgent's own (turnspine.Start / StartOnFiles);
+	// the turn's command is /bin/sh, no script is written
+
+	conv := &conversation{Record: turnspine.Record{Key: "cursor-5-1", Job: "cursor-5-1", Folder: repo}}
+	a.Convs[conv.SpineKey()] = conv
+	a.ByJob[conv.SpineJob()] = conv
+
+	turn, detached, err := turnspine.LaunchProcess(&a.Core, []string{"/bin/sh", "-c", "sleep 30"}, repo, nil, "cursor-5-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer turn.Stop()
+	turnspine.Memorize(&a.Core, conv, turn, detached, false, nil, "", "", time.Now())
+
+	ev := conv.SpinePersisted()
+	if ev == nil || ev.PID <= 0 || ev.Output == "" || ev.Errors == "" {
+		t.Fatalf("persisted = %+v, want pid > 0 and the output paths (the turn would be lost on restart)", ev)
+	}
+	if _, err := os.Stat(ev.Output); err != nil {
+		t.Fatalf("the persisted output file does not exist: %v", err)
+	}
+	if turnspine.SameTurn(turn, ev) != true {
+		t.Fatal("the in-memory turn is not the persisted one")
 	}
 }

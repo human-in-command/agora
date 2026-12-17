@@ -3,6 +3,8 @@ package ports
 import (
 	"context"
 	"time"
+
+	"agora/server/internal/domain"
 )
 
 // OverviewMachineRow is the machine projection read for GET /api/v3/machines.
@@ -65,8 +67,8 @@ type OverviewToolAccountRow struct {
 	Provider              string
 	Label                 string
 	Type                  string
-	BillingTier           string
-	BillingTierOverride   string
+	BillingTier           domain.BillingTier
+	BillingTierOverride   domain.BillingTier
 	BillingTierOverrideAt *time.Time
 	PreferredTool         string
 	Key                   string

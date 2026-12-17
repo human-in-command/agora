@@ -132,11 +132,11 @@ func TestNewVersionInheritsTheLevelOfItsFamily(t *testing.T) {
 		{"claude-code", "claude-mystery-1", "", ""},
 		{"cursor-agent", "auto", "", ""},
 	} {
-		if got := ResolveSessionLevel(c.tool, c.model, c.effort, nil); got != c.want {
+		if got := ResolveSessionLevel(c.tool, c.model, c.effort, nil, nil); got != c.want {
 			t.Errorf("%s %s at %q = %q, want %q", c.tool, c.model, c.effort, got, c.want)
 		}
 	}
-	if r := GuardModelRank("claude-code", "claude-mystery-1", nil); r != MaxRank {
+	if r := GuardModelRank("claude-code", "claude-mystery-1", "", MaxRank, nil, nil); r != MaxRank {
 		t.Errorf("an unknown Claude model must still count as max, got %d", r)
 	}
 }
@@ -178,7 +178,7 @@ func TestInstanceModelsWinLineByLine(t *testing.T) {
 		{"claude-sonnet-9", "", "advanced"},       // added, over the shipped {version} line
 		{"claude-sonnet-5-5", "", "advanced"},     // shipped
 	} {
-		if got := ResolveSessionLevel("claude-code", c.model, c.effort, nil); got != c.level {
+		if got := ResolveSessionLevel("claude-code", c.model, c.effort, nil, nil); got != c.level {
 			t.Errorf("%s at %q = %q, want %q", c.model, c.effort, got, c.level)
 		}
 	}
@@ -191,7 +191,7 @@ func TestInstanceModelsWinLineByLine(t *testing.T) {
 			t.Errorf("settings id = %q", m.LevelID())
 		}
 	}
-	if got := ResolveSessionLevel("codex", "gpt-6-luna", "", nil); got != "basic" {
+	if got := ResolveSessionLevel("codex", "gpt-6-luna", "", nil, nil); got != "basic" {
 		t.Errorf("another tool changed: %q", got)
 	}
 }
@@ -206,10 +206,10 @@ func TestUnreadableInstanceModels(t *testing.T) {
 	if strings.Join(tools, " ") != "cursor-agent" || len(problems) != 2 {
 		t.Fatalf("tools %v, problems %v", tools, problems)
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "", nil); got != "advanced" {
+	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "", nil, nil); got != "advanced" {
 		t.Errorf("sonnet = %q, want the shipped level", got)
 	}
-	if got := ResolveSessionLevel("cursor-agent", "claude-sonnet-5-5-medium", "", nil); got != "advanced" {
+	if got := ResolveSessionLevel("cursor-agent", "claude-sonnet-5-5-medium", "", nil, nil); got != "advanced" {
 		t.Errorf("cursor's sonnet = %q, want the instance's level", got)
 	}
 	if _, problems := LoadInstanceModels(os.DirFS(t.TempDir() + "/absent")); len(problems) != 1 {
@@ -221,14 +221,14 @@ func TestUnreadableInstanceModels(t *testing.T) {
 // for each GLM model family. Asking an effort outside this set (or omitting it)
 // makes ZCode fall back silently to its engine default (max).
 var zcodeKnownEfforts = map[string][]string{
-	"glm-5.4":             {"low", "medium", "high", "max"},
-	"glm-5.3":             {"low", "medium", "high", "max"},
-	"glm-5.3-flash":       {"low", "medium", "high", "max"},
+	"glm-5.4":             {"low", "high", "max"},
+	"glm-5.3":             {"low", "high", "max"},
+	"glm-5.3-flash":       {"low", "high", "max"},
 	"glm-5.2":             {"disabled", "high", "max"},
 	"glm-5":               {"disabled", "enabled"},
 	"glm-5-turbo":         {"disabled", "enabled"},
-	"glm-{version}":       {"low", "medium", "high", "max"},
-	"glm-{version}-flash": {"low", "medium", "high", "max"},
+	"glm-{version}":       {"low", "high", "max"},
+	"glm-{version}-flash": {"low", "high", "max"},
 }
 
 func checkZCodeGridEfforts(file ModelFile) error {
@@ -261,9 +261,9 @@ func TestZCodeGridEffortsMatchToolCatalog(t *testing.T) {
 	}
 
 	wantLines := map[string]ModelFileLine{
-		"glm-5.3-flash":       {Model: "glm-5.3-flash", Effort: "medium", Level: "basic"},
-		"glm-{version}-flash": {Model: "glm-{version}-flash", Effort: "medium", Level: "basic"},
-		"glm-5.3":             {Model: "glm-5.3", Effort: "medium", Level: "standard"},
+		"glm-5.3-flash":       {Model: "glm-5.3-flash", Effort: "low", Level: "basic"},
+		"glm-{version}-flash": {Model: "glm-{version}-flash", Effort: "low", Level: "basic"},
+		"glm-5.3":             {Model: "glm-5.3", Effort: "low", Level: "standard"},
 	}
 	if len(file.Models) != len(wantLines) {
 		t.Fatalf("zcode.json has %d lines, want %d", len(file.Models), len(wantLines))
@@ -285,6 +285,7 @@ func TestZCodeGridEffortsMatchToolCatalog(t *testing.T) {
 	// Guard against regressions: unsupported or omitted efforts must be refused.
 	for name, line := range map[string]ModelFileLine{
 		"glm-5.4 disabled":    {Model: "glm-5.4", Effort: "disabled", Level: "standard"},
+		"glm-5.3 medium":      {Model: "glm-5.3", Effort: "medium", Level: "standard"},
 		"glm-{version} xhigh": {Model: "glm-{version}", Effort: "xhigh", Level: "standard"},
 		"glm-5.3 omitted":     {Model: "glm-5.3", Effort: "", Level: "basic"},
 		"glm-5.2 low":         {Model: "glm-5.2", Effort: "low", Level: "basic"},
@@ -304,7 +305,7 @@ func TestZCodeRetiresGLM54FromDefaultGrid(t *testing.T) {
 		{"glm-5.4", "high"},
 		{"account:some-plan/GLM-5.4", ""},
 	} {
-		if got := ResolveSessionLevel("zcode", c.model, c.effort, nil); got != "" {
+		if got := ResolveSessionLevel("zcode", c.model, c.effort, nil, nil); got != "" {
 			t.Errorf("ResolveSessionLevel(zcode, %q, %q) = %q, want empty", c.model, c.effort, got)
 		}
 	}
@@ -461,16 +462,16 @@ func TestVibeGridLines(t *testing.T) {
 		t.Errorf("vibe.json provider = %q, want mistral", file.Provider)
 	}
 	wantLines := map[string]ModelFileLine{
-		"mistral-large-4-0":        {Model: "mistral-large-4-0", Level: "basic"},
-		"mistral-large-{version}":  {Model: "mistral-large-{version}", Level: "basic"},
-		"mistral-medium-3.5":       {Model: "mistral-medium-3.5", Level: "basic"},
-		"mistral-medium-{version}": {Model: "mistral-medium-{version}", Level: "basic"},
+		"mistral-large-4-0":        {Model: "mistral-large-4-0", Level: "advanced"},
+		"mistral-large-{version}":  {Model: "mistral-large-{version}", Level: "advanced"},
+		"glm-5.3":                  {Model: "glm-5.3", Level: "standard"},
+		"deepseek-v4-1-flash-1017": {Model: "deepseek-v4-1-flash-1017", Level: "basic", UpTo: "standard"},
 	}
 	if len(file.Models) != len(wantLines) {
 		t.Fatalf("vibe.json has %d lines, want %d", len(file.Models), len(wantLines))
 	}
-	if file.Models[0].Model != "mistral-large-4-0" {
-		t.Errorf("vibe.json first line = %q, want mistral-large-4-0", file.Models[0].Model)
+	if file.Models[0].Model != "deepseek-v4-1-flash-1017" {
+		t.Errorf("vibe.json first line = %q, want deepseek-v4-1-flash-1017", file.Models[0].Model)
 	}
 	for _, l := range file.Models {
 		want, ok := wantLines[l.Model]
@@ -481,9 +482,23 @@ func TestVibeGridLines(t *testing.T) {
 		if l.Level != want.Level {
 			t.Errorf("vibe.json %s level = %q, want %q", l.Model, l.Level, want.Level)
 		}
+		if l.UpTo != want.UpTo {
+			t.Errorf("vibe.json %s up_to = %q, want %q", l.Model, l.UpTo, want.UpTo)
+		}
 		if l.Effort != "" {
 			t.Errorf("vibe.json %s effort = %q, want empty", l.Model, l.Effort)
 		}
+	}
+}
+
+// Vibe names its GLM "zai-glm-5-3": the line "glm-5.3" must reach it, and nothing else.
+func TestResolveOfferModelReadsAVendorInTheName(t *testing.T) {
+	offered := []string{"mistral-large-4-0", "deepseek-v4-1-flash-1017", "zai-glm-5-3"}
+	if got := ResolveOfferModel("glm-5.3", offered); got != "zai-glm-5-3" {
+		t.Errorf("glm-5.3 = %q, want zai-glm-5-3", got)
+	}
+	if got := ResolveOfferModel("glm-5.3", []string{"zai-glm-5-4", "glm-5.3-flash"}); got == "zai-glm-5-4" {
+		t.Errorf("glm-5.3 = %q: another version is another model", got)
 	}
 }
 
@@ -501,7 +516,6 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 	}
 	wantModels := []ModelFileLine{
 		{Model: "muse-ember-1.1-free", Level: "basic", UpTo: "standard"},
-		{Model: "hy4-flash-free", Level: "basic", UpTo: "standard"},
 		{Model: "deepseek-v4.1-flash-free", Level: "basic", UpTo: "standard"},
 	}
 	if !slices.Equal(file.Models, wantModels) {
@@ -511,20 +525,20 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 	// Validated OpenCode Zen models resolve to basic; retired slow/broken models are unranked.
 	for _, id := range []string{
 		"opencode/muse-ember-1.1-free",
-		"opencode/hy4-flash-free",
 		"opencode/deepseek-v4.1-flash-free",
 	} {
-		if got := ResolveSessionLevel("opencode", id, "", nil); got != "basic" {
+		if got := ResolveSessionLevel("opencode", id, "", nil, nil); got != "basic" {
 			t.Errorf("ResolveSessionLevel(opencode, %q) = %q, want basic", id, got)
 		}
 	}
 	for _, retired := range []string{
 		"opencode/big-pickle",
+		"opencode/hy4-flash-free",
 		"opencode/mimo-v2.6-flash-free",
 		"opencode/nemotron-3.5-super-vl-free",
 		"opencode/nemotron-3.5-lightning-free",
 	} {
-		if got := ResolveSessionLevel("opencode", retired, "", nil); got != "" {
+		if got := ResolveSessionLevel("opencode", retired, "", nil, nil); got != "" {
 			t.Errorf("ResolveSessionLevel(opencode, %q) = %q, want empty (retired)", retired, got)
 		}
 	}
@@ -537,8 +551,8 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 		t.Error("OfferModelAllowed must reject bare muse-ember-1.1-free without opencode/ prefix")
 	}
 
-	// Free OpenCode Zen trio wins over paid accounts across basic..standard,
-	// and never steals advanced from paid models.
+	// The free OpenCode Zen models win over paid accounts across basic..standard,
+	// and never take advanced from paid models.
 	inst := declaring("opencode", "opencode/muse-ember-1.1-free", "opencode/hy4-flash-free", "opencode/deepseek-v4.1-flash-free")
 	list := ModelsFor([]Installation{inst, declaring("claude-code", "claude-haiku-5-5", "claude-sonnet-5-5")})
 	var candidates []AvailableModel
@@ -626,7 +640,7 @@ func TestRecalibratedProviderGrids(t *testing.T) {
 		if c := arb.Choose(freeCodex, nil, rank, nil); c == nil || c.Model.ID != "gpt-6-luna" {
 			t.Errorf("codex free rank %d = %+v, want gpt-6-luna", rank, c)
 		}
-		if f := NewLevelFallback(rank, "codex", "gpt-6-luna", "", nil, ""); f != nil {
+		if f := NewLevelFallback(rank, "codex", "gpt-6-luna", "", nil, nil, ""); f != nil {
 			t.Errorf("codex free rank %d spurious fallback: %+v", rank, f)
 		}
 	}
@@ -717,7 +731,7 @@ func TestOpenCodeLocalGridAndExpansion(t *testing.T) {
 	if len(file.Models) != 1 || file.Models[0].Model != "qwen4-35b-a3b" || file.Models[0].Level != "basic" {
 		t.Fatalf("opencode__local.json models = %+v, want single qwen4-35b-a3b at basic", file.Models)
 	}
-	if got := ResolveSessionLevel("opencode", "local-llm/qwen4-35b-a3b", "", nil); got != "basic" {
+	if got := ResolveSessionLevel("opencode", "local-llm/qwen4-35b-a3b", "", nil, nil); got != "basic" {
 		t.Errorf("ResolveSessionLevel(opencode, local-llm/qwen4-35b-a3b) = %q, want basic", got)
 	}
 

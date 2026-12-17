@@ -12,6 +12,86 @@ import (
 	"agora/shared/apiv3"
 )
 
+type activityResponseJSON struct {
+	Now            string                            `json:"now"`
+	Machines       []activityMachineJSON             `json:"machines"`
+	WorkingThreads map[string]workingThreadStateJSON `json:"working_threads"`
+}
+
+type activityMachineJSON struct {
+	Machine  string                `json:"machine"`
+	Sessions []activitySessionJSON `json:"sessions"`
+}
+
+type activitySessionJSON struct {
+	ID            int64                 `json:"id"`
+	Code          string                `json:"code"`
+	Role          any                   `json:"role"`
+	Agent         string                `json:"agent"`
+	Tool          string                `json:"tool"`
+	Repo          string                `json:"repo"`
+	Spaces        []string              `json:"spaces"`
+	AllSpaces     bool                  `json:"all_spaces"`
+	Activity      any                   `json:"activity"`
+	Tokens        *activityTokensJSON   `json:"tokens"`
+	InTurn        bool                  `json:"in_turn"`
+	LastMessageAt any                   `json:"last_message_at"`
+	LastHour      *activityLastHourJSON `json:"last_hour"`
+	WhyNot        *activityWhyNotJSON   `json:"why_not,omitempty"`
+}
+
+type activityTokensJSON struct {
+	Input      *int64 `json:"input"`
+	Output     *int64 `json:"output"`
+	CacheRead  *int64 `json:"cache_read"`
+	CacheWrite *int64 `json:"cache_write"`
+	At         string `json:"at"`
+	Requests   *int   `json:"requests,omitempty"`
+}
+
+type activityLastHourJSON struct {
+	WorkingSeconds int   `json:"working_seconds"`
+	WorkingS       int   `json:"working_s"`
+	Input          int64 `json:"input"`
+	Output         int64 `json:"output"`
+	CacheRead      int64 `json:"cache_read"`
+	CacheWrite     int64 `json:"cache_write"`
+	Requests       int   `json:"requests"`
+}
+
+type activityWhyNotJSON struct {
+	Activity string `json:"activity,omitempty"`
+	Tokens   string `json:"tokens,omitempty"`
+}
+
+type activityHistoryResponseJSON struct {
+	Now      string                       `json:"now"`
+	Start    string                       `json:"start"`
+	StepMin  int                          `json:"step_min"`
+	Sessions []activityHistorySessionJSON `json:"sessions"`
+}
+
+type activityHistorySessionJSON struct {
+	ID      int64                      `json:"id"`
+	Code    string                     `json:"code"`
+	Role    any                        `json:"role"`
+	Agent   string                     `json:"agent"`
+	Tool    string                     `json:"tool"`
+	Machine string                     `json:"machine"`
+	Ended   bool                       `json:"ended"`
+	Slices  []activityHistorySliceJSON `json:"slices"`
+}
+
+type activityHistorySliceJSON struct {
+	Start          string `json:"start"`
+	WorkingSeconds int    `json:"working_seconds"`
+	Input          int64  `json:"input"`
+	Output         int64  `json:"output"`
+	CacheRead      int64  `json:"cache_read"`
+	CacheWrite     int64  `json:"cache_write"`
+	Requests       int    `json:"requests"`
+}
+
 func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	contextMode, err := rt.contextModeParam(r)
@@ -21,7 +101,7 @@ func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 	}
 	now := rt.deps.Clock.Now().UTC()
 	machineFilter := strings.TrimSpace(r.URL.Query().Get("machine"))
-	byMachine := make(map[string][]map[string]any)
+	byMachine := make(map[string][]activitySessionJSON)
 	machOrder := make([]string, 0)
 
 	if rt.deps.DB != nil && rt.deps.Sessions != nil {
@@ -51,20 +131,19 @@ func (rt *Router) handleActivityParity(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	machinesOut := make([]map[string]any, 0, len(machOrder))
+	machinesOut := make([]activityMachineJSON, 0, len(machOrder))
 	for _, mach := range machOrder {
-		machinesOut = append(machinesOut, map[string]any{
-			"machine":  mach,
-			"sessions": byMachine[mach],
+		machinesOut = append(machinesOut, activityMachineJSON{
+			Machine:  mach,
+			Sessions: byMachine[mach],
 		})
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"now":             now.Format(time.RFC3339Nano),
-		"machines":        machinesOut,
-		"working_threads": rt.visibleWorkingThreadsJSON(r.Context(), actor),
+	WriteJSON(w, http.StatusOK, activityResponseJSON{
+		Now:            now.Format(time.RFC3339Nano),
+		Machines:       machinesOut,
+		WorkingThreads: rt.visibleWorkingThreadsJSON(r.Context(), actor),
 	})
 }
-
 func buildActivitySessionEntry(
 	now time.Time,
 	ar ports.ActivitySessionRow,
@@ -73,7 +152,7 @@ func buildActivitySessionEntry(
 	presences map[int64]ports.SessionPresence,
 	lastMessages map[int64]time.Time,
 	hourMap map[int64]ports.ActivityHourSummary,
-) map[string]any {
+) activitySessionJSON {
 	repoVal := ar.Repo
 	if !isOwned {
 		repoVal = ""
@@ -91,47 +170,42 @@ func buildActivitySessionEntry(
 		lastMsgPtr = &t
 	}
 
-	entry := map[string]any{
-		"id":              ar.SessionID,
-		"code":            ar.Code,
-		"role":            nullableString(ar.Role),
-		"agent":           ar.AgentName,
-		"tool":            ar.AgentType,
-		"repo":            repoVal,
-		"spaces":          nonNilStrings(spaces.Keys),
-		"all_spaces":      spaces.AllSpaces,
-		"activity":        actObj,
-		"tokens":          buildActivityTokensJSON(ar, isOwned),
-		"in_turn":         inTurn,
-		"last_message_at": nullableTime(lastMsgPtr),
-		"last_hour":       buildActivityLastHourJSON(ar.SessionID, isOwned, hourMap),
+	entry := activitySessionJSON{
+		ID:            ar.SessionID,
+		Code:          ar.Code,
+		Role:          nullableString(ar.Role),
+		Agent:         ar.AgentName,
+		Tool:          ar.AgentType,
+		Repo:          repoVal,
+		Spaces:        nonNilStrings(spaces.Keys),
+		AllSpaces:     spaces.AllSpaces,
+		Activity:      actObj,
+		Tokens:        buildActivityTokensJSON(ar, isOwned),
+		InTurn:        inTurn,
+		LastMessageAt: nullableTime(lastMsgPtr),
+		LastHour:      buildActivityLastHourJSON(ar.SessionID, isOwned, hourMap),
 	}
 	if isOwned {
-		if whyNot := buildActivityWhyNotJSON(ar.CapabilitiesRaw); len(whyNot) > 0 {
-			entry["why_not"] = whyNot
+		if whyNot := buildActivityWhyNotJSON(ar.CapabilitiesRaw); whyNot.Activity != "" || whyNot.Tokens != "" {
+			entry.WhyNot = &whyNot
 		}
 	}
 	return entry
 }
-
-func buildActivityTokensJSON(ar ports.ActivitySessionRow, isOwned bool) any {
+func buildActivityTokensJSON(ar ports.ActivitySessionRow, isOwned bool) *activityTokensJSON {
 	if !isOwned || ar.TokensAt == nil {
 		return nil
 	}
-	tm := map[string]any{
-		"input":       ar.TokensInput,
-		"output":      ar.TokensOutput,
-		"cache_read":  ar.TokensCacheRead,
-		"cache_write": ar.TokensCacheWrite,
-		"at":          ar.TokensAt.UTC().Format(time.RFC3339Nano),
+	return &activityTokensJSON{
+		Input:      ar.TokensInput,
+		Output:     ar.TokensOutput,
+		CacheRead:  ar.TokensCacheRead,
+		CacheWrite: ar.TokensCacheWrite,
+		At:         ar.TokensAt.UTC().Format(time.RFC3339Nano),
+		Requests:   ar.TokensRequestCount,
 	}
-	if ar.TokensRequestCount != nil {
-		tm["requests"] = *ar.TokensRequestCount
-	}
-	return tm
 }
-
-func buildActivityLastHourJSON(sessionID int64, isOwned bool, hourMap map[int64]ports.ActivityHourSummary) any {
+func buildActivityLastHourJSON(sessionID int64, isOwned bool, hourMap map[int64]ports.ActivityHourSummary) *activityLastHourJSON {
 	if !isOwned {
 		return nil
 	}
@@ -139,28 +213,26 @@ func buildActivityLastHourJSON(sessionID int64, isOwned bool, hourMap map[int64]
 	if !ok {
 		return nil
 	}
-	return map[string]any{
-		"working_seconds": hs.WorkingSeconds,
-		"working_s":       hs.WorkingSeconds,
-		"input":           hs.InputTokens,
-		"output":          hs.OutputTokens,
-		"cache_read":      hs.CacheReadTokens,
-		"cache_write":     hs.CacheWriteTokens,
-		"requests":        hs.Requests,
+	return &activityLastHourJSON{
+		WorkingSeconds: hs.WorkingSeconds,
+		WorkingS:       hs.WorkingSeconds,
+		Input:          hs.InputTokens,
+		Output:         hs.OutputTokens,
+		CacheRead:      hs.CacheReadTokens,
+		CacheWrite:     hs.CacheWriteTokens,
+		Requests:       hs.Requests,
 	}
 }
-
-func buildActivityWhyNotJSON(capsRaw []byte) map[string]string {
-	whyNot := make(map[string]string)
+func buildActivityWhyNotJSON(capsRaw []byte) activityWhyNotJSON {
+	var whyNot activityWhyNotJSON
 	if r := extractCapabilityMissingReason(capsRaw, "agora/session.activity.read"); r != "" {
-		whyNot["activity"] = r
+		whyNot.Activity = r
 	}
 	if r := extractCapabilityMissingReason(capsRaw, "agora/session.tokens.read"); r != "" {
-		whyNot["tokens"] = r
+		whyNot.Tokens = r
 	}
 	return whyNot
 }
-
 func (rt *Router) handleActivityHistoryParity(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	contextMode, err := rt.contextModeParam(r)
@@ -179,7 +251,7 @@ func (rt *Router) handleActivityHistoryParity(w http.ResponseWriter, r *http.Req
 	baseStart := now.Add(-time.Duration(sinceMin) * time.Minute).Truncate(time.Minute)
 	startStr := baseStart.Format("2006-01-02T15:04Z")
 
-	sessionsOut := make([]map[string]any, 0)
+	sessionsOut := make([]activityHistorySessionJSON, 0)
 	if rt.deps.DB != nil && rt.deps.Sessions != nil {
 		histSessions, gotStart, err := rt.deps.Sessions.GetActivityHistory(r.Context(), actor, machineFilter, sinceMin, stepMin, now)
 		if err != nil {
@@ -207,11 +279,11 @@ func (rt *Router) handleActivityHistoryParity(w http.ResponseWriter, r *http.Req
 		}
 	}
 
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"now":      now.Format(time.RFC3339Nano),
-		"start":    startStr,
-		"step_min": stepMin,
-		"sessions": sessionsOut,
+	WriteJSON(w, http.StatusOK, activityHistoryResponseJSON{
+		Now:      now.Format(time.RFC3339Nano),
+		Start:    startStr,
+		StepMin:  stepMin,
+		Sessions: sessionsOut,
 	})
 }
 
@@ -255,28 +327,28 @@ func parseActivityHistoryParams(r *http.Request) (sinceMin, stepMin int, machine
 	return sinceMin, stepMin, strings.TrimSpace(r.URL.Query().Get("machine")), nil
 }
 
-func buildActivityHistorySessionJSON(hs app.ActivityHistorySession, baseStart time.Time, stepMin int) map[string]any {
-	slicesOut := make([]map[string]any, 0, len(hs.Slices))
+func buildActivityHistorySessionJSON(hs app.ActivityHistorySession, baseStart time.Time, stepMin int) activityHistorySessionJSON {
+	slicesOut := make([]activityHistorySliceJSON, 0, len(hs.Slices))
 	for _, sl := range hs.Slices {
 		sliceStart := baseStart.Add(time.Duration(sl.Index*stepMin) * time.Minute).Format("2006-01-02T15:04Z")
-		slicesOut = append(slicesOut, map[string]any{
-			"start":           sliceStart,
-			"working_seconds": sl.WorkingSeconds,
-			"input":           sl.InputTokens,
-			"output":          sl.OutputTokens,
-			"cache_read":      sl.CacheReadTokens,
-			"cache_write":     sl.CacheWriteTokens,
-			"requests":        sl.Requests,
+		slicesOut = append(slicesOut, activityHistorySliceJSON{
+			Start:          sliceStart,
+			WorkingSeconds: sl.WorkingSeconds,
+			Input:          sl.InputTokens,
+			Output:         sl.OutputTokens,
+			CacheRead:      sl.CacheReadTokens,
+			CacheWrite:     sl.CacheWriteTokens,
+			Requests:       sl.Requests,
 		})
 	}
-	return map[string]any{
-		"id":      hs.ID,
-		"code":    hs.Code,
-		"role":    nullableString(hs.Role),
-		"agent":   hs.Agent,
-		"tool":    hs.Tool,
-		"machine": hs.Machine,
-		"ended":   hs.Ended,
-		"slices":  slicesOut,
+	return activityHistorySessionJSON{
+		ID:      hs.ID,
+		Code:    hs.Code,
+		Role:    nullableString(hs.Role),
+		Agent:   hs.Agent,
+		Tool:    hs.Tool,
+		Machine: hs.Machine,
+		Ended:   hs.Ended,
+		Slices:  slicesOut,
 	}
 }

@@ -39,12 +39,12 @@ cas('les routes : /api, jamais /v2 ; masquer et effacer ne passent pas par DELET
 });
 
 cas('la ligne d’un message masqué dit qui et quand', () => {
-  assert.equal(D.hiderName('clara@agora', 'clara@agora', 'Clara'), 'Clara');
-  assert.equal(D.hiderName('clara@agora', 'claude@sentinel', 'Expert'), 'clara');
-  assert.equal(D.hiderName('operateur:sentinel'), 'l’opérateur');
+  assert.equal(D.hiderName('emma@agora', 'emma@agora', 'Emma'), 'Emma');
+  assert.equal(D.hiderName('emma@agora', 'claude@host', 'Expert'), 'emma');
+  assert.equal(D.hiderName('operateur:host'), 'l’opérateur');
   assert.equal(D.hiderName(null), 'quelqu’un');
-  assert.equal(D.hiddenLabel('Clara', '10/10 12:12'), 'Message masqué par Clara · 10/10 12:12');
-  assert.equal(D.hiddenLabel('Clara', ''), 'Message masqué par Clara');
+  assert.equal(D.hiddenLabel('Emma', '10/10 12:12'), 'Message masqué par Emma · 10/10 12:12');
+  assert.equal(D.hiddenLabel('Emma', ''), 'Message masqué par Emma');
 });
 
 cas('les pièces archivées sont à part, le filtre les compte', () => {
@@ -52,7 +52,7 @@ cas('les pièces archivées sont à part, le filtre les compte', () => {
   assert.deepEqual(p.vivantes.map((x) => x.id), [1, 3]);
   assert.deepEqual(p.archivees.map((x) => x.id), [2]);
   assert.equal(D.archivedOnesLabel(2), 'Archivées · 2');
-  assert.equal(D.archivedAttachmentLabel('clara@agora', '10/10 12:12'), 'Archivée par clara · 10/10 12:12');
+  assert.equal(D.archivedAttachmentLabel('emma@agora', '10/10 12:12'), 'Archivée par emma · 10/10 12:12');
   assert.equal(D.archiveReturn('plan.pdf'), '« plan.pdf » archivée');
   assert.equal(P.archivedLabel({ name: 'a.png' }), 'Pièce archivée · a.png');
   assert.equal(P.archivedLabel({}), 'Pièce archivée');

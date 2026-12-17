@@ -136,20 +136,20 @@ test('l’état courant d’un refus « périmé » : version_perimee (correctio
 
 test('l’historique : chaque version dit son geste, et celle issue d’une proposition le dit', () => {
   const nommer = (a) => a && a.name;
-  const v = (version, operation, extra = {}) => ({ version, operation, by: { name: 'Clara' }, at: '2026-10-10T09:00:00Z', proposal: null,
+  const v = (version, operation, extra = {}) => ({ version, operation, by: { name: 'Emma' }, at: '2026-10-10T09:00:00Z', proposal: null,
     status: 'to_review', archived: false, ...extra });
-  assert.equal(T.versionLine(v(1, 'add'), nommer).quoi, 'Ajouté par Clara');
-  assert.equal(T.versionLine(v(2, 'edit'), nommer).quoi, 'Modifié par Clara');
+  assert.equal(T.versionLine(v(1, 'add'), nommer).quoi, 'Ajouté par Emma');
+  assert.equal(T.versionLine(v(2, 'edit'), nommer).quoi, 'Modifié par Emma');
   assert.equal(T.versionLine(v(2, 'edit'), nommer).proposition, null);
   const p = T.versionLine(v(3, 'edit', { proposal: 15 }), nommer);
-  assert.equal(p.quoi, 'Modifié par Clara');
+  assert.equal(p.quoi, 'Modifié par Emma');
   assert.equal(p.proposition, 'issue de la proposition #15');
-  assert.equal(T.versionLine(v(4, 'archive', { proposal: 16 }), nommer).quoi, 'Archivé par Clara');
-  assert.equal(T.versionLine(v(5, 'status', { status: 'kept' }), nommer, T.DEFAULT_CHOICE).quoi, 'Garder par Clara');
-  assert.equal(T.versionLine(v(6, 'status', { status: 'to_review' }), nommer).quoi, 'Remis à voir par Clara');
-  assert.equal(T.versionLine(v(7, 'move'), nommer).quoi, 'Déplacé par Clara');
-  assert.equal(T.versionLine(v(8, 'restore'), nommer).quoi, 'Restauré par Clara');
-  assert.equal(T.versionLine(v(9, 'inconnu'), nommer).quoi, 'inconnu par Clara');
+  assert.equal(T.versionLine(v(4, 'archive', { proposal: 16 }), nommer).quoi, 'Archivé par Emma');
+  assert.equal(T.versionLine(v(5, 'status', { status: 'kept' }), nommer, T.DEFAULT_CHOICE).quoi, 'Garder par Emma');
+  assert.equal(T.versionLine(v(6, 'status', { status: 'to_review' }), nommer).quoi, 'Remis à voir par Emma');
+  assert.equal(T.versionLine(v(7, 'move'), nommer).quoi, 'Déplacé par Emma');
+  assert.equal(T.versionLine(v(8, 'restore'), nommer).quoi, 'Restauré par Emma');
+  assert.equal(T.versionLine(v(9, 'inconnu'), nommer).quoi, 'inconnu par Emma');
   // the most recent first
   assert.deepEqual(T.recentVersions([v(1, 'add'), v(3, 'status'), v(2, 'edit')]).map((x) => x.version), [3, 2, 1]);
 });
