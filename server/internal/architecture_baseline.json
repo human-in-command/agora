@@ -157,7 +157,8 @@
     "server/internal/adapters/httpapi/handlers_admin_console.go": 0,
     "server/internal/adapters/httpapi/handlers_admin_telemetry.go": 0,
     "server/internal/adapters/httpapi/handlers_command_usage.go": 0,
-    "server/internal/adapters/httpapi/handlers_content.go": 129,
+    "server/internal/adapters/httpapi/handlers_content.go": 101,
+    "server/internal/adapters/httpapi/handlers_content_attachments_dto.go": 1,
     "server/internal/adapters/httpapi/handlers_content_gateways_manage.go": 9,
     "server/internal/adapters/httpapi/handlers_content_gateways_runtime.go": 0,
     "server/internal/adapters/httpapi/handlers_content_secrets.go": 14,
@@ -245,7 +246,7 @@
     "server/internal/adapters/httpapi/warm_hibernate_wake.go": 0,
     "server/internal/adapters/httpapi/webauthn_verify.go": 0
   },
-  "httpapi_untyped_maps_total": 789,
+  "httpapi_untyped_maps_total": 762,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
@@ -276,7 +277,7 @@
     "server/cmd/odea-migrate/schema.go": 1753,
     "server/cmd/odea-server/main.go": 657,
     "server/internal/adapters/httpapi/events_parity.go": 917,
-    "server/internal/adapters/httpapi/handlers_content.go": 7107,
+    "server/internal/adapters/httpapi/handlers_content.go": 5769,
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": 2234,
     "server/internal/adapters/httpapi/handlers_ui.go": 3513,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 1026,
@@ -292,7 +293,8 @@
   ],
   "server_regexp_calls": {
     "server/internal/adapters/httpapi/for_you_repo_approvals.go": 1,
-    "server/internal/adapters/httpapi/handlers_content.go": 2,
+    "server/internal/adapters/httpapi/handlers_content.go": 0,
+    "server/internal/adapters/httpapi/handlers_content_attachments_media.go": 2,
     "server/internal/adapters/httpapi/handlers_content_gateways_manage.go": 0,
     "server/internal/adapters/httpapi/handlers_content_gateways_runtime.go": 0,
     "server/internal/adapters/httpapi/handlers_content_secrets.go": 0,
