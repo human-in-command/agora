@@ -85,7 +85,7 @@ func TestReportTurnFailure(t *testing.T) {
 		origin := int64(101)
 		repo := &turnFailureRepo{spawnCatalogTestOrchRepo: base, wakeThread: 202, spawn: domain.Action{
 			ID: 7, Type: domain.ActionTypeSessionSpawn, State: domain.ActionStateDone, OriginThreadID: &origin,
-			Parameters: []byte(`{"machine":"workstation","tool":"cursor-agent","role":"Builder","thread_id":101}`),
+			Parameters: []byte(`{"machine":"workstation","tool":"cursor-agent","role":"Builder","thread_id":101,"origin_thread_id":101}`),
 		}}
 		sessions := &turnFailureSessions{}
 		if declared {
@@ -153,11 +153,35 @@ func TestReportTurnFailure(t *testing.T) {
 		}
 		in.GaveUp = true
 		res, err = svc.ReportTurnFailure(ctx, conn, in)
-		if err != nil || !res.Said || len(repo.sysMsgs) != 1 || repo.sysMsgs[0].eventData["par"] != "wake_failed" {
+		if err != nil || !res.Said || len(repo.sysMsgs) != 2 || repo.sysMsgs[0].eventData["par"] != "wake_failed" {
 			t.Fatalf("no attempt left, it must be said: res=%+v err=%v lines=%+v", res, err, repo.sysMsgs)
+		}
+		// the wake thread, then the launch's origin thread
+		if repo.sysMsgs[0].threadID != 202 || repo.sysMsgs[1].threadID != 101 {
+			t.Fatalf("the wake thread and the launch origin thread: %+v", repo.sysMsgs)
 		}
 		if repo.spawn.State != domain.ActionStateDone {
 			t.Fatalf("the spawn must be left alone, got %q", repo.spawn.State)
+		}
+	})
+
+	t.Run("a gave-up wake-up also tells the launch's origin thread, once", func(t *testing.T) {
+		svc, repo := newEnv(true)
+		in := TurnFailureInput{SessionKey: "key", Cause: "exit status 1", GaveUp: true}
+		if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo.sysMsgs) != 2 || repo.sysMsgs[0].threadID != 202 || repo.sysMsgs[1].threadID != 101 {
+			t.Fatalf("the wake thread, then the launch's origin thread: %+v", repo.sysMsgs)
+		}
+		// when both are the same thread, the line is said once
+		svc2, repo2 := newEnv(true)
+		repo2.wakeThread = 101
+		if _, err := svc2.ReportTurnFailure(ctx, conn, in); err != nil {
+			t.Fatal(err)
+		}
+		if len(repo2.sysMsgs) != 1 || repo2.sysMsgs[0].threadID != 101 {
+			t.Fatalf("the same thread on both sides must be said once: %+v", repo2.sysMsgs)
 		}
 	})
 
@@ -186,7 +210,7 @@ func TestReportTurnFailureSetsSessionState(t *testing.T) {
 		origin := int64(101)
 		repo := &turnFailureRepo{spawnCatalogTestOrchRepo: base, wakeThread: 202, spawn: domain.Action{
 			ID: 7, Type: domain.ActionTypeSessionSpawn, State: domain.ActionStateDone, OriginThreadID: &origin,
-			Parameters: []byte(`{"machine":"workstation","tool":"cursor-agent","role":"Builder","thread_id":101}`),
+			Parameters: []byte(`{"machine":"workstation","tool":"cursor-agent","role":"Builder","thread_id":101,"origin_thread_id":101}`),
 		}}
 		sessions := &turnFailureSessions{}
 		if declared {
@@ -212,7 +236,7 @@ func TestReportTurnFailureSetsSessionState(t *testing.T) {
 
 	t.Run("a failed first turn sets the state too when the session is known", func(t *testing.T) {
 		svc, repo := newEnv(true)
-		in := TurnFailureInput{SessionKey: "key", Cause: "exit status 1", FirstTurn: true}
+		in := TurnFailureInput{SessionKey: "key", Cause: "exit status 1", FirstTurn: true, Kind: "network"}
 		if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
 			t.Fatal(err)
 		}

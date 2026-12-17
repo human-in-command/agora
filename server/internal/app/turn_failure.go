@@ -144,7 +144,7 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			threadIDs = uniquePositiveThreadIDs(target, origin)
 		} else {
 			threadID, txErr := s.repo.ThreadForWakeFailure(txCtx, sess.ID)
-			if txErr != nil || threadID == 0 {
+			if txErr != nil {
 				return txErr
 			}
 			label := sess.Handle() + "#" + sess.Code
@@ -159,7 +159,16 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 				"by": "wake_failed", "par": "wake_failed", "session": label, "session_id": sess.ID, "tool": sess.Adapter, "machine": sess.MachineName,
 				"reason": cause, "sign_in": in.SignIn,
 			})
-			threadIDs = []int64{threadID}
+			threadIDs = uniquePositiveThreadIDs(threadID)
+			if in.GaveUp {
+				// The connector gave up: whoever launched the session is
+				// told in the launch's origin thread too (once, and not twice
+				// if it is the same thread).
+				if sact, txErr := s.repo.FindSpawnActionForSession(txCtx, sess.ID, actor.MachineID, key); txErr == nil {
+					_, origin := extractSpawnActionThreads(sact)
+					threadIDs = uniquePositiveThreadIDs(append(threadIDs, origin)...)
+				}
+			}
 		}
 		for _, tid := range threadIDs {
 			mid, txErr := s.repo.PostThreadSystemMessage(txCtx, tid, content, event, evData, now)
