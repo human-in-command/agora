@@ -4,8 +4,10 @@
  * The one rule that decides whether a subscription can still work (#910): connected, not
  * suspended, no full main-scope window still running, no retry pause running. The header
  * quota ribbon and the Subscriptions screen both render; this decides, for the three groups
- * and every card alike. A window or a pause that has ended counts as available; a missing or
- * old reading never means full. A provider whose rows all come from refusals
+ * and every card alike. A window or a pause that has ended counts as available; a missing
+ * reading never means full, and an old one at 100 % stays full until its reset: a used
+ * share never goes down before the reset (#911 review, real data). A provider whose rows
+ * all come from refusals
  * (`source = out_of_credit`) has no meter: never a guessed percentage, never a window.
  *
  * Native ES module, DOM-free pure logic, no build tool.
@@ -14,13 +16,11 @@
 import { isLocalAccount, isUnmeasuredConnected } from './account-quota-pure.js';
 import { localAccountStatus } from './subscription-models-pure.js';
 import {
-  isQuotaWindowReset,
   mainScope,
   measureLast,
   normalizeScope,
   parseIsoTime,
   quotaPercent,
-  STALE_S,
 } from './plan-metering-core-pure.js';
 
 // The connection rule lives with the other account rules (`account-quota-pure.js`), so the
@@ -68,15 +68,16 @@ function mainScopeWindows(c) {
 }
 
 /**
- * Whether one window is full and still running: 100 % (the blocked threshold), a reading
- * not older than STALE_S, and a reset that has not elapsed.
+ * Whether one window is full and still running: 100 % (the blocked threshold) and a reset
+ * that has not elapsed. A used share never goes down before its reset, however old the
+ * reading is: an old 100 % reading with a reset still ahead stays full; a reset that
+ * elapsed, or no reset known at all, means the window ended or never said when: available.
  */
 function isFullRunningWindow(q, nowMs) {
   const pct = quotaPercent(q);
   if (pct == null || pct < 100) return false;
-  const t = parseIsoTime(q.measured_at);
-  if (t != null && (nowMs - t) / 1000 > STALE_S) return false;
-  return !isQuotaWindowReset(q, nowMs);
+  const r = parseIsoTime(q.resets_at);
+  return r != null && r > nowMs;
 }
 
 /**
@@ -91,7 +92,8 @@ function mainScopeFull(c, nowMs) {
 /**
  * The reset of the main-scope window that is full and still running and comes back first,
  * as its `resets_at` string, or null: the answer to "when does it come back" of a full
- * subscription (#911). A full window without a reset signal has no date to give.
+ * subscription (#911). A full window always names a reset still ahead — the rule requires
+ * one — so the date is always there; the null stays a safety net.
  */
 export function mainScopeFullReset(cs, nowMs = Date.now()) {
   let earliest = null;

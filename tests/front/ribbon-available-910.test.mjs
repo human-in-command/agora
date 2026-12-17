@@ -28,7 +28,7 @@ import { DICT, setAppLanguage, tn } from '../../web/js/i18n-pure.js';
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const NOW = Date.parse('2026-12-16T12:00:00Z');
 const FRESH = '2026-12-16T11:55:00Z';   // 5 min ago: a current reading
-const STALE = '2026-12-16T10:00:00Z';   // 2 h ago: an old reading, never "full"
+const STALE = '2026-12-16T10:00:00Z';   // 2 h ago: an old reading, full only while its reset is ahead
 const WEEK_RESET = '2026-12-23T09:00:00Z';
 const PAST_RESET = '2026-12-15T09:00:00Z';
 
@@ -98,9 +98,24 @@ test('subscriptionAvailable: a full main-scope window still running is not avail
   ] });
   assert.equal(subscriptionAvailable({ cs: [fullShortEnded] }, NOW).available, true);
 
-  // An old reading never means full.
+  // An old reading at 100 % stays full while its reset is still ahead: a used share never
+  // goes down before the reset (#911 review, real data).
   const oldFull = acct('anthropic', { quotas: [quota({ utilization: 100, measured_at: STALE })] });
-  assert.equal(subscriptionAvailable({ cs: [oldFull] }, NOW).available, true);
+  assert.equal(subscriptionAvailable({ cs: [oldFull] }, NOW).available, false);
+  assert.equal(subscriptionAvailable({ cs: [oldFull] }, NOW).reason, 'full');
+  // A reset that elapsed, or no reset known at all: the window ended or never said when —
+  // available, however full the old reading was.
+  const oldFullEnded = acct('anthropic', {
+    quotas: [quota({ utilization: 100, measured_at: STALE, resets_at: PAST_RESET })],
+  });
+  assert.equal(subscriptionAvailable({ cs: [oldFullEnded] }, NOW).available, true);
+  const oldFullNoReset = acct('anthropic', {
+    quotas: [quota({ utilization: 100, measured_at: STALE, resets_at: null })],
+  });
+  assert.equal(subscriptionAvailable({ cs: [oldFullNoReset] }, NOW).available, true);
+  // The same without age: a full reading that never named its reset is available too.
+  const freshNoReset = acct('anthropic', { quotas: [quota({ utilization: 100, resets_at: null })] });
+  assert.equal(subscriptionAvailable({ cs: [freshNoReset] }, NOW).available, true);
 });
 
 test('subscriptionAvailable: a running retry pause is not available, an ended one is', () => {
