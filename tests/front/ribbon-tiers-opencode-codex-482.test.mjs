@@ -183,7 +183,10 @@ test('Codex rate-limit unavailability code is localized in FR and EN without raw
     const stFr = blockState([codexAccount], NOW);
     assert.equal(stFr.degrade, true);
     assert.equal(stFr.cause, null, 'inline ribbon chip omits "aucune session récente"');
-    assert.equal(stFr.causeDetail, DICT.fr['forfaits.cause_codex_no_recent']);
+    // #518 contradicts the old assertion here: no recent session is neutral, so no
+    // red failure detail is carried anymore; the neutral lastObserved flag is.
+    assert.equal(stFr.causeDetail, null, 'no recent session: no red failure detail (#518)');
+    assert.equal(stFr.lastObserved, true);
 
     setAppLanguage('en');
     assert.equal(shortCause(CODE), DICT.en['forfaits.cause_codex_no_recent_short']);
@@ -195,7 +198,8 @@ test('Codex rate-limit unavailability code is localized in FR and EN without raw
     const stEn = blockState([codexAccount], NOW);
     assert.equal(stEn.degrade, true);
     assert.equal(stEn.cause, null, 'inline ribbon chip omits "no recent session"');
-    assert.equal(stEn.causeDetail, DICT.en['forfaits.cause_codex_no_recent']);
+    assert.equal(stEn.causeDetail, null, 'no recent session: no red failure detail (#518)');
+    assert.equal(stEn.lastObserved, true);
 
     // Other structured codes (rate_limited) resolve without parsing prose.
     assert.equal(shortCause('rate_limited'), '429');

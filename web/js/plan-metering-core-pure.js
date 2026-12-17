@@ -332,14 +332,31 @@ export function mainScope(cs) {
   return groupes[0].scope;
 }
 
+/** Codes that say there is no quota to read, not that reading it broke (#518). */
+export const QUOTA_ABSENT_CODES = new Set(['no_endpoint', 'no_recent_rate_limit', 'unmeasured']);
+
+/** Whether a structured code says "absent, not failed" (zero prose parsing). */
+/** @param {string|null|undefined} code @returns {boolean} */
+export function quotaAbsentCode(code) {
+  return QUOTA_ABSENT_CODES.has(String(code || '').trim().toLowerCase());
+}
+
+/** Whether the code is the Codex "no recent session" state, rendered neutrally (#518). */
+/** @param {string|null|undefined} code @returns {boolean} */
+export function isNoRecentRateLimit(code) {
+  return String(code || '').trim().toLowerCase() === 'no_recent_rate_limit';
+}
+
 /**
  * The state of a provider's block at instant `now` (ms): age of its measure, staleness,
- * short/detailed structured failure cause, and `degrade`.
+ * short/detailed structured failure cause, `degrade`, and `lastObserved` — set for the
+ * Codex "no recent session" code (#518): nothing failed, the figure is the last one
+ * observed, rendered neutral, never as a fresh reading.
  */
-/** @param {QuotaAccount[]} cs @param {number} now @returns {{ageS: number|null, perimee: boolean, causeCode: QuotaReadCode|null, cause: string|null, causeDetail: string|null, quotaUnreadable: boolean, degrade: boolean}} */
+/** @param {QuotaAccount[]} cs @param {number} now @returns {{ageS: number|null, perimee: boolean, causeCode: QuotaReadCode|null, cause: string|null, causeDetail: string|null, quotaUnreadable: boolean, degrade: boolean, lastObserved: boolean}} */
 export function blockState(cs, now) {
   const { fraiche: fresh } = shownWindows(cs, now);
-  if (!fresh) return { ageS: null, perimee: false, causeCode: null, cause: null, causeDetail: null, quotaUnreadable: false, degrade: false };
+  if (!fresh) return { ageS: null, perimee: false, causeCode: null, cause: null, causeDetail: null, quotaUnreadable: false, degrade: false, lastObserved: false };
   const t = parseIsoTime(fresh.measured_at);
   const ageS = t == null ? null : (now - t) / 1000;
   const stale = ageS != null && ageS > STALE_S;
@@ -348,11 +365,15 @@ export function blockState(cs, now) {
   const qr = carrier && carrier.quota_readable;
   const quotaUnreadable = !!(qr && qr.state === 'no' && causeCode != null
     && (causeCode === normalizeQuotaReadCode(qr.code) || (!qr.code && qr.reason)));
-  const isNoRecentRateLimit = causeCode === 'no_recent_rate_limit';
-  const cause = isNoRecentRateLimit ? null : shortCause(causeCode);
-  const causeDetail = causeCode ? localizeCause(causeCode) : null;
+  const noRecent = isNoRecentRateLimit(causeCode);
+  // No recent Codex session is not a failure: no error label, no red, the last
+  // observed figure alone (muted via `degrade` = stale); `lastObserved` lets the
+  // popover and the Subscriptions badge say so neutrally (#518).
+  const cause = noRecent ? null : shortCause(causeCode);
+  const causeDetail = noRecent ? null : (causeCode ? localizeCause(causeCode) : null);
   return { ageS, perimee: stale, causeCode, cause, causeDetail, quotaUnreadable,
-    degrade: stale || (!isNoRecentRateLimit && (cause != null || causeDetail != null)) };
+    degrade: stale || (!noRecent && (cause != null || causeDetail != null)),
+    lastObserved: noRecent };
 }
 
 export const LEVEL_THRESHOLDS = QUOTA_LEVEL_THRESHOLDS;
