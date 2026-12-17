@@ -50,8 +50,6 @@ func (r *OrchestrationRepo) ClearTurnBlockage(ctx context.Context, sessionID int
 }
 
 // UpdateDeliveryBlockageOnly updates delivery_blocked/delivery_blocked_at without
-// refreshing last_seen_at or session_deliverers.heartbeat_at (used when listening=false).
-// UpdateDeliveryBlockageOnly updates delivery_blocked/delivery_blocked_at without
 // refreshing last_seen_at or session_deliverers.heartbeat_at (used when
 // listening=false). Same author rule as the heartbeat: it writes only with
 // author 'delivery' and never overwrites or clears a 'turn' state.

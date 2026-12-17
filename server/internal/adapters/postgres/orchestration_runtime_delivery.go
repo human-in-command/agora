@@ -410,45 +410,16 @@ func (r *OrchestrationRepo) GetDeliverySessionStates(ctx context.Context, sessio
 // UpdateDeliveryHeartbeat: the heartbeat writes delivery_blocked only with
 // author 'delivery', and clears only its own state — an empty blocked never
 // erases a 'turn' failure, a non-empty one never overwrites it.
+// last_seen_at is always refreshed; only the three blocked columns depend on
+// the author (that part is UpdateDeliveryBlockageOnly's, already written).
 func (r *OrchestrationRepo) UpdateDeliveryHeartbeat(ctx context.Context, sessionID int64, blocked *string, now time.Time) error {
 	q := QuerierFromContext(ctx, r.pool)
-	if blocked == nil {
-		_, err := q.Exec(ctx, `UPDATE sessions SET last_seen_at = $2 WHERE id = $1`, sessionID, now)
-		if err != nil {
-			return fmt.Errorf("update delivery heartbeat for session %d: %w", sessionID, err)
-		}
-	} else {
-		// last_seen_at is always refreshed; only the three blocked columns
-		// depend on the author.
-		if _, err := q.Exec(ctx, `UPDATE sessions SET last_seen_at = $2 WHERE id = $1`, sessionID, now); err != nil {
-			return fmt.Errorf("update delivery heartbeat for session %d: %w", sessionID, err)
-		}
-		trimmed := strings.TrimSpace(*blocked)
-		var query string
-		var args []any
-		if trimmed != "" {
-			trimmed = domain.TruncateRunes(trimmed, 200)
-			// Never overwrite a turn-authored state.
-			query = `UPDATE sessions
-			         SET delivery_blocked = $3,
-			             delivery_blocked_at = $4,
-			             delivery_blocked_author = 'delivery'
-			         WHERE id = $1
-			           AND (delivery_blocked_author IS NULL OR delivery_blocked_author <> 'turn')`
-			args = []any{sessionID, now, trimmed, now}
-		} else {
-			// An empty heartbeat clears only a delivery-authored (or legacy
-			// NULL) state.
-			query = `UPDATE sessions
-			         SET delivery_blocked = NULL,
-			             delivery_blocked_at = NULL,
-			             delivery_blocked_author = NULL
-			         WHERE id = $1
-			           AND (delivery_blocked_author IS NULL OR delivery_blocked_author = 'delivery')`
-			args = []any{sessionID, now}
-		}
-		if _, err := q.Exec(ctx, query, args...); err != nil {
-			return fmt.Errorf("update delivery blockage for session %d: %w", sessionID, err)
+	if _, err := q.Exec(ctx, `UPDATE sessions SET last_seen_at = $2 WHERE id = $1`, sessionID, now); err != nil {
+		return fmt.Errorf("update delivery heartbeat for session %d: %w", sessionID, err)
+	}
+	if blocked != nil {
+		if err := r.UpdateDeliveryBlockageOnly(ctx, sessionID, *blocked, now); err != nil {
+			return err
 		}
 	}
 	_, _ = q.Exec(ctx, `UPDATE session_deliverers SET heartbeat_at = $2 WHERE session_id = $1`, sessionID, now)

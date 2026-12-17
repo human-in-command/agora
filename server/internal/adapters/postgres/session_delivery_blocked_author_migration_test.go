@@ -88,7 +88,8 @@ func TestSessionDeliveryBlockedAuthorMigration000058(t *testing.T) {
 
 	// The author rule, through the repository.
 	repo := postgres.NewOrchestrationRepo(pool)
-	now := time.Now().UTC()
+	// timestamptz stores microseconds: truncate so the round-trip compares equal.
+	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	// A failed turn sets author 'turn' on the plain session.
 	if err := repo.SetTurnFailureBlockage(ctx, plain, "the model is gone", now); err != nil {
