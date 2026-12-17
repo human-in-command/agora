@@ -9,6 +9,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
+	"agora/connector/internal/tools/turnspine"
 )
 
 func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
@@ -210,8 +211,8 @@ func (a *Agent) followFirstTurn(c *conversation, t currentTurn, startedAt time.T
 		c.awaitsFirst = false
 		a.signalFirstDone(c)
 		a.mu.Unlock()
-		if l, ok := a.deliveries.ByKey(c.Key).(*agentDelivery); ok {
-			l.restart()
+		if q, ok := a.deliveries.ByKey(c.Key).(*turnspine.Queue[*conversation]); ok {
+			q.Restart()
 		}
 	}()
 	if finished {

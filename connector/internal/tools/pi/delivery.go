@@ -1,13 +1,17 @@
 package pi
 
+// The pi delivery: the batch queue itself lives in the shared spine
+// (tools/turnspine); this file holds what is pi-only — opening the queue,
+// running one batch as a `pi --mode json --session-id` turn, the prompt-size
+// batching, and the liveness pulse.
+
 import (
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // -- delivery ----------------------------------------------------------------------------------
@@ -20,74 +24,17 @@ func (a *Agent) OpenDelivery(s *contract.LocalSession, sig contract.Signal) (con
 	if c == nil || c.Terminated {
 		return nil, contract.NewRefusal("pi conversation unknown or ended")
 	}
-	l := &agentDelivery{tool: a, key: s.Key}
+	q := turnspine.NewQueue(a, s.Key)
 	if sig.WithSessionID {
-		l.sid = sig.SessionID
+		q.SetSID(sig.SessionID)
 	} else if s.WithSessionID {
-		l.sid = s.SessionID
+		q.SetSID(s.SessionID)
 	}
-	g := a.deliveries.Keep(s.Key, l)
-	if la, ok := g.(*agentDelivery); ok {
-		la.resumeAcks()
+	g := a.deliveries.Keep(s.Key, q)
+	if qq, ok := g.(*turnspine.Queue[*conversation]); ok {
+		qq.ResumeAcks()
 	}
 	return g, nil
-}
-
-type entry struct {
-	id     string
-	thread string
-	text   string
-}
-
-type agentDelivery struct {
-	tool *Agent
-	key  string
-
-	mu             sync.Mutex
-	sid            int64
-	file           []entry
-	entered        []string
-	inProgress     bool
-	restartPending bool
-	closed         bool
-	failures       int
-	next           time.Time
-}
-
-func (l *agentDelivery) Deliver(text string, msg map[string]any) error {
-	id, thread := "", ""
-	if msg != nil {
-		if v, ok := msg["id"]; ok && pyjson.Truthy(v) {
-			id = pyjson.Str(v)
-		}
-		if v, ok := msg["fil"]; ok && pyjson.Truthy(v) {
-			thread = pyjson.Str(v)
-		}
-	}
-	if id != "" && l.tool.alreadyAcked(l.key, id) {
-		l.mu.Lock()
-		l.entered = append(l.entered, id)
-		l.mu.Unlock()
-		l.tool.removeAck(l.key, id)
-		return nil
-	}
-	l.mu.Lock()
-	for _, e := range l.file {
-		if id != "" && e.id == id {
-			l.mu.Unlock()
-			return nil
-		}
-	}
-	for _, e := range l.entered {
-		if id != "" && e == id {
-			l.mu.Unlock()
-			return nil
-		}
-	}
-	l.file = append(l.file, entry{id, thread, text})
-	l.mu.Unlock()
-	l.restart()
-	return nil
 }
 
 func (a *Agent) inBackground(f func()) {
@@ -98,68 +45,29 @@ func (a *Agent) inBackground(f func()) {
 	}()
 }
 
-func (l *agentDelivery) restart() { l.tool.inBackground(l.push) }
-
-func (l *agentDelivery) push() {
-	l.mu.Lock()
-	if l.inProgress {
-		l.restartPending = true
-		l.mu.Unlock()
-		return
-	}
-	if l.closed || len(l.file) == 0 || time.Now().Before(l.next) {
-		l.mu.Unlock()
-		return
-	}
-	l.restartPending = false
-	batch, waits, note := batchThatFits(l.file, batchBudget(l.tool.goos), l.tool.goos)
-	l.file = waits
-	l.inProgress = true
-	l.mu.Unlock()
-	if note != "" {
-		l.tool.journal("conversation %s : %s", l.key, note)
-	}
-	r := l.turn(batch)
-	ok := r != turnFailed && r != turnWaiting
-	l.mu.Lock()
-	l.inProgress = false
-	if r == turnWaiting && !l.closed {
-		l.file = append(batch, l.file...)
-		time.AfterFunc(resumeWait, l.push)
-		if l.restartPending {
-			l.restartPending = false
-			l.restart()
-		}
-	} else if !ok && !l.closed {
-		l.file = append(batch, l.file...)
-		l.failures++
-		d := 30 * time.Second << min(l.failures-1, 5)
-		d = min(d, 10*time.Minute)
-		l.next = time.Now().Add(d)
-		time.AfterFunc(d, l.push)
-	} else if r == turnEntered {
-		l.failures, l.next = 0, time.Time{}
-		for _, e := range batch {
-			if e.id != "" {
-				l.entered = append(l.entered, e.id)
-			}
-		}
-	}
-	rest := len(l.file) > 0 && ok
-	l.mu.Unlock()
-	if rest {
-		l.restart()
-	}
+// entry: one queued message, in the pi prompt batching's terms.
+type entry struct {
+	id     string
+	thread string
+	text   string
 }
 
-const (
-	turnFailed = iota
-	turnEntered
-	turnAbandon
-	turnWaiting
-)
-
-var resumeWait = 5 * time.Second
+// FitBatch: the pi prompt-size batching (prompt.go).
+func (a *Agent) FitBatch(file []turnspine.Entry) ([]turnspine.Entry, []turnspine.Entry, string) {
+	in := make([]entry, len(file))
+	for i, e := range file {
+		in[i] = entry{id: e.ID, thread: e.Thread, text: e.Text}
+	}
+	b, w, note := batchThatFits(in, batchBudget(a.goos), a.goos)
+	outB, outW := make([]turnspine.Entry, len(b)), make([]turnspine.Entry, len(w))
+	for i, e := range b {
+		outB[i] = turnspine.Entry{ID: e.id, Thread: e.thread, Text: e.text}
+	}
+	for i, e := range w {
+		outW[i] = turnspine.Entry{ID: e.id, Thread: e.thread, Text: e.text}
+	}
+	return outB, outW, note
+}
 
 // turnPlan: everything decided before the turn process starts.
 type turnPlan struct {
@@ -170,40 +78,78 @@ type turnPlan struct {
 	argv   []string
 }
 
+// RunBatch: one batch as a `pi --mode json --session-id <job>` turn. Returns
+// a turnspine.Turn* outcome for the shared queue.
+func (a *Agent) RunBatch(key string, batch []turnspine.Entry) int {
+	file := make([]entry, len(batch))
+	for i, e := range batch {
+		file[i] = entry{id: e.ID, thread: e.Thread, text: e.Text}
+	}
+	plan, outcome, ok := a.planTurn(key, file)
+	if !ok {
+		return outcome
+	}
+	sup := identity(&plan.id)
+	startedAt := time.Now()
+	t, detached, err := a.launchProcess(plan.argv, plan.folder, a.turnEnv(a.confEnv(), plan.role, sup...), turnUnitName(&plan.id))
+	if err != nil {
+		a.journal("conversation %s: turn failed to start (%v)", key, err)
+		a.TurnFailed(key, false, err.Error())
+		return turnspine.TurnFailed
+	}
+	a.mu.Lock()
+	if plan.c.turn != nil || plan.c.Terminated {
+		a.mu.Unlock()
+		_ = t.Stop()
+		abandonFiles(t)
+		return turnspine.TurnWaiting
+	}
+	a.mu.Unlock()
+	var ids []string
+	for _, e := range file {
+		if e.id != "" {
+			ids = append(ids, e.id)
+		}
+	}
+	a.memorize(plan.c, t, detached, false, ids, startedAt)
+	defer a.eraseTurn(plan.c, t)
+	a.journal("conversation %s: turn started (session %s)", key, plan.id.Key)
+	return a.reportTurn(plan, t, file, startedAt)
+}
+
 // planTurn: the pre-flight of a turn. ok=false with the outcome to return
 // when the turn must not start.
-func (l *agentDelivery) planTurn(batch []entry) (plan turnPlan, outcome int, ok bool) {
-	a := l.tool
+func (a *Agent) planTurn(key string, batch []entry) (plan turnPlan, outcome int, ok bool) {
 	a.mu.Lock()
-	c := a.convs[l.key]
+	c := a.convs[key]
 	if c == nil || c.Terminated {
 		a.mu.Unlock()
-		return turnPlan{}, turnAbandon, false
+		return turnPlan{}, turnspine.TurnAbandon, false
 	}
 	if a.turnBusy(c) {
 		a.mu.Unlock()
-		return turnPlan{}, turnWaiting, false
+		return turnPlan{}, turnspine.TurnWaiting, false
 	}
 	folder, role := c.Folder, c.Role
 	id := *c
 	a.mu.Unlock()
 	if id.SID == 0 {
-		id.SID = l.SessionID()
+		id.SID = a.deliveriesSid(key)
 	}
 	bin := a.binary("")
 	if bin == "" {
-		a.journal("conversation %s: pi not found, delivery deferred", l.key)
-		a.TurnFailed(l.key, false, "pi not found, delivery deferred")
-		return turnPlan{}, turnFailed, false
+		a.journal("conversation %s: pi not found, delivery deferred", key)
+		a.TurnFailed(key, false, "pi not found, delivery deferred")
+		return turnPlan{}, turnspine.TurnFailed, false
 	}
 	mainTree, _, err := a.chosenRepo(folder)
 	if err != nil {
-		return turnPlan{}, l.turnRefused(c, err), false
+		return turnPlan{}, a.turnRefused(key, err), false
 	}
 	if err := a.approved(mainTree); err != nil {
-		a.journal("conversation %s: turn deferred, %v", l.key, err)
-		a.TurnFailed(l.key, false, err.Error())
-		return turnPlan{}, turnFailed, false
+		a.journal("conversation %s: turn deferred, %v", key, err)
+		a.TurnFailed(key, false, err.Error())
+		return turnPlan{}, turnspine.TurnFailed, false
 	}
 	name := id.Code
 	if name == "" {
@@ -223,55 +169,20 @@ func (l *agentDelivery) planTurn(batch []entry) (plan turnPlan, outcome int, ok 
 		Thinking:   id.Thinking,
 	})
 	if err != nil {
-		return turnPlan{}, l.turnRefused(c, err), false
+		return turnPlan{}, a.turnRefused(key, err), false
 	}
 	return turnPlan{c: c, folder: folder, role: role, id: id, argv: argv}, 0, true
 }
 
 // turnRefused: journals and reports a pre-flight refusal.
-func (l *agentDelivery) turnRefused(c *conversation, err error) int {
-	l.tool.journal("conversation %s : %v", l.key, err)
-	l.tool.TurnFailed(l.key, false, err.Error())
-	return turnFailed
-}
-
-func (l *agentDelivery) turn(batch []entry) int {
-	plan, outcome, ok := l.planTurn(batch)
-	if !ok {
-		return outcome
-	}
-	a := l.tool
-	sup := identity(&plan.id)
-	startedAt := time.Now()
-	t, detached, err := a.launchProcess(plan.argv, plan.folder, a.turnEnv(a.confEnv(), plan.role, sup...), turnUnitName(&plan.id))
-	if err != nil {
-		a.journal("conversation %s: turn failed to start (%v)", l.key, err)
-		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
-	}
-	a.mu.Lock()
-	if plan.c.turn != nil || plan.c.Terminated {
-		a.mu.Unlock()
-		_ = t.Stop()
-		abandonFiles(t)
-		return turnWaiting
-	}
-	a.mu.Unlock()
-	var ids []string
-	for _, e := range batch {
-		if e.id != "" {
-			ids = append(ids, e.id)
-		}
-	}
-	a.memorize(plan.c, t, detached, false, ids, startedAt)
-	defer a.eraseTurn(plan.c, t)
-	a.journal("conversation %s: turn started (session %s)", l.key, plan.id.Key)
-	return l.reportTurn(plan, t, batch, startedAt)
+func (a *Agent) turnRefused(key string, err error) int {
+	a.journal("conversation %s : %v", key, err)
+	a.TurnFailed(key, false, err.Error())
+	return turnspine.TurnFailed
 }
 
 // reportTurn: folds the finished turn's result in and reports it.
-func (l *agentDelivery) reportTurn(plan turnPlan, t currentTurn, batch []entry, startedAt time.Time) int {
-	a := l.tool
+func (a *Agent) reportTurn(plan turnPlan, t currentTurn, batch []entry, startedAt time.Time) int {
 	c := plan.c
 	output, errTurn := t.Result()
 	code := exitCode(errTurn)
@@ -282,8 +193,8 @@ func (l *agentDelivery) reportTurn(plan turnPlan, t currentTurn, batch []entry, 
 	finished := c.Terminated
 	a.mu.Unlock()
 	if finished {
-		a.journal("conversation %s: turn finished (%s)", l.key, code)
-		return turnAbandon
+		a.journal("conversation %s: turn finished (%s)", plan.id.Key, code)
+		return turnspine.TurnAbandon
 	}
 	errs := t.Errors()
 	r := a.collectResult(c, output, errs, errTurn, startedAt)
@@ -297,34 +208,34 @@ func (l *agentDelivery) reportTurn(plan turnPlan, t currentTurn, batch []entry, 
 		a.reportRateLimit(r)
 		err = withErrors(fmt.Errorf("%w (%s)", err, code), errs)
 		a.journal("conversation %s: turn failed (%s), %d message(s) requeued: %v",
-			l.key, code, len(batch), contract.JournalCause(err.Error()))
+			plan.id.Key, code, len(batch), contract.JournalCause(err.Error()))
 		if !r.RateLimited() {
-			a.TurnFailed(l.key, false, err.Error())
+			a.TurnFailed(plan.id.Key, false, err.Error())
 		}
-		return turnFailed
+		return turnspine.TurnFailed
 	}
-	a.journal("conversation %s: turn completed (%s, %s)", l.key, code, a.saidReply(c, r.Text))
-	a.TurnSucceeded(l.key)
-	return turnEntered
+	a.journal("conversation %s: turn completed (%s, %s)", plan.id.Key, code, a.saidReply(c, r.Text))
+	a.TurnSucceeded(plan.id.Key)
+	return turnspine.TurnEntered
 }
 
-func (l *agentDelivery) Entered() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	out := l.entered
-	l.entered = nil
-	return out
+// deliveriesSid: the session number the open queue holds for this key.
+func (a *Agent) deliveriesSid(key string) int64 {
+	if q, ok := a.deliveries.ByKey(key).(*turnspine.Queue[*conversation]); ok {
+		return q.SessionID()
+	}
+	return 0
 }
 
-func (l *agentDelivery) Pulse() (bool, string, bool) {
-	a := l.tool
+// Pulse: the queue's liveness, pi's terms.
+func (a *Agent) Pulse(key string) (bool, string, bool) {
 	a.mu.Lock()
-	c := a.convs[l.key]
+	c := a.convs[key]
 	finished := c == nil || c.Terminated
 	inTurn := !finished && a.turnBusy(c)
 	a.mu.Unlock()
 	if finished {
-		return false, "conversation " + l.key + " ended by Odea", true
+		return false, "conversation " + key + " ended by Odea", true
 	}
 	if inTurn {
 		return true, "turn in progress", false
@@ -332,30 +243,9 @@ func (l *agentDelivery) Pulse() (bool, string, bool) {
 	return true, "conversation resumed by connector on each message", false
 }
 
-func (l *agentDelivery) Refresh(sig contract.Signal) {
-	if sig.WithSessionID {
-		l.mu.Lock()
-		l.sid = sig.SessionID
-		l.mu.Unlock()
-	}
-}
-
-func (l *agentDelivery) Detail() string {
+// DetailText: how pi delivers, one line without secret.
+func (a *Agent) DetailText() string {
 	return "by the machine connector: each message batch is one pi --mode json turn resuming the session (--session-id)"
-}
-
-func (l *agentDelivery) SessionID() int64 {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.sid
-}
-
-func (l *agentDelivery) Close() error {
-	l.mu.Lock()
-	l.closed = true
-	l.mu.Unlock()
-	l.tool.deliveries.Forget(l.key, l)
-	return nil
 }
 
 var (
