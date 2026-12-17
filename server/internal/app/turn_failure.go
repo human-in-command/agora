@@ -139,7 +139,7 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			evData, _ = json.Marshal(ev)
 			tool, _ := ev["tool"].(string)
 			machine, _ := ev["machine"].(string)
-			content, _ = formatSpawnFailureMessage(act, failureLine(cause, tool, machine, in.SignIn, kind))
+			content, _ = formatSpawnFailureMessage(act, failureLine(cause, tool, machine, in.SignIn, kind), "")
 			target, origin := extractSpawnActionThreads(act)
 			threadIDs = uniquePositiveThreadIDs(target, origin)
 		} else {
