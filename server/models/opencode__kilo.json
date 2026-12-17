@@ -2,7 +2,6 @@
   "provider": "kilo",
   "models": [
     {"model": "glm-5.3", "level": "basic"},
-    {"model": "nemotron-{version}-ultra-550b-a55b", "level": "basic"},
     {"model": "free", "level": "basic"},
     {"model": "flint-v{version}", "level": "basic"}
   ]

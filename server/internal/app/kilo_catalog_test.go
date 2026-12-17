@@ -28,8 +28,8 @@ func TestResolveArbitrableModelsGivesTheKiloFreeModels(t *testing.T) {
 			kilo = append(kilo, m)
 		}
 	}
-	if len(kilo) != 3 {
-		t.Fatalf("kilo models = %+v, want GLM, Nemotron and the router alone", kilo)
+	if len(kilo) != 2 {
+		t.Fatalf("kilo models = %+v, want GLM and the router alone", kilo)
 	}
 	byID := map[string]domain.AvailableModel{}
 	for _, m := range kilo {
@@ -37,9 +37,6 @@ func TestResolveArbitrableModelsGivesTheKiloFreeModels(t *testing.T) {
 	}
 	if m := byID["kilo/z-ai/glm-5.3:free"]; m.Rank != domain.BasicRank {
 		t.Errorf("GLM kilo model = %+v, want basic", m)
-	}
-	if m := byID["kilo/nvidia/nemotron-3-ultra-550b-a55b:free"]; m.Rank != domain.BasicRank {
-		t.Errorf("Nemotron kilo model = %+v, want basic", m)
 	}
 	if m := byID[domain.KiloFreeRouter]; m.Rank != domain.BasicRank || m.UpToRank != 0 {
 		t.Errorf("kilo router = %+v, want basic only", m)

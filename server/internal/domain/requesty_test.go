@@ -57,16 +57,13 @@ func requestyGridLines(t *testing.T, insts []Installation) map[string]AvailableM
 	return out
 }
 
-// The shipped Requesty grid: the four whitelisted models, named outright
-// (exact lines, like Kilo's GLM), every one at basic only. Named-outright
+// The shipped Requesty grid: Gemma alone among the whitelisted models, named
+// outright (an exact line, like Kilo's GLM), at basic only. Named-outright
 // lines ship without any declaration, as bare names; OfferModelAllowed
 // holds them out of automatic selection until a machine declares them.
-func TestRequestyGridRanksItsWhitelistedModels(t *testing.T) {
+func TestRequestyGridRanksGemmaAlone(t *testing.T) {
 	wantIDs := map[string]bool{
-		"gemma-4-31b-it":                         true,
-		"nemotron-3-ultra-550b-a55b":             true,
-		"nemotron-3.5-lightning-30b-a3b":         true,
-		"nemotron-3-nano-omni-30b-a3b-reasoning": true,
+		"gemma-4-31b-it": true,
 	}
 	for _, tc := range []struct {
 		name  string
@@ -99,9 +96,13 @@ func TestRequestyGridRanksItsWhitelistedModels(t *testing.T) {
 }
 
 func TestRequestySessionLevels(t *testing.T) {
-	for _, id := range requestyDeclaredModels {
-		if got := ResolveSessionLevel("opencode", id, "", nil); got != "basic" {
-			t.Errorf("%s = %q, want basic", id, got)
+	for i, id := range requestyDeclaredModels {
+		want := "" // whitelisted, launchable by name, never picked
+		if i == 0 {
+			want = "basic"
+		}
+		if got := ResolveSessionLevel("opencode", id, "", nil); got != want {
+			t.Errorf("%s = %q, want %q", id, got, want)
 		}
 	}
 	// A non-whitelisted Requesty model has no level under OpenCode: naming
@@ -109,11 +110,6 @@ func TestRequestySessionLevels(t *testing.T) {
 	// the connector refuses it outright.
 	if got := ResolveSessionLevel("opencode", "requesty/openai/gpt-5", "", nil); got != "" {
 		t.Errorf("non-whitelisted requesty model level = %q, want none", got)
-	}
-	// No spillover onto a Kilo model of the same family: its own grid ranks
-	// it, at basic like every Kilo free model now.
-	if got := ResolveSessionLevel("opencode", "kilo/nvidia/nemotron-3-ultra-550b-a55b:free", "", nil); got != "basic" {
-		t.Errorf("kilo ultra level = %q, want basic", got)
 	}
 }
 
