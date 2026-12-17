@@ -30,7 +30,8 @@ func TestRefusalLine(t *testing.T) {
 	}{
 		{logLine("false", "AI_APICallError: Free usage limit reached. Subscribe to keep going"), turnwatch.Stop, 429},
 		{logLine("false", "AI_APICallError: Key limit exceeded (total limit)."), turnwatch.Stop, 429},
-		{logLine("false", "AI_APICallError: Not Found"), turnwatch.Stop, 404},
+		{logLine("false", "AI_APICallError: Not Found"), turnwatch.Ignore, 0}, // no "model": not a withdrawn model
+		{logLine("false", "AI_APICallError: Not Found: The requested model demo/some-1.1:free does not exist (HTTP 404)"), turnwatch.Stop, 404},
 		{logLine("false", "AI_APICallError: Too Many Requests"), turnwatch.Refused, 0},
 		{logLine("false", "AI_APICallError: Rate limit reached, retry in 20s"), turnwatch.Refused, 0},
 		{logLine("false", "AI_APICallError: m is temporarily rate-limited upstream. Please retry shortly"), turnwatch.Ignore, 0},

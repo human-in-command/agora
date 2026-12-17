@@ -1,0 +1,41 @@
+[
+  {
+    "key": "opencode-1766000000-1",
+    "job": "opencode-1766000000-1",
+    "conversation": "ses_0123456789ab",
+    "folder": "/repo",
+    "repository": "demo",
+    "role": "worker",
+    "session_id": 42,
+    "code": "ab12",
+    "terminated": false,
+    "provider": "local",
+    "account_key": "local:ep0:abc",
+    "account_type": "local",
+    "model": "ep0/coder-32b",
+    "variant": "high",
+    "turn_model": "ep0/coder-32b",
+    "turn_since": "2026-12-17T10:00:00.000000Z",
+    "turn_end": "2026-12-17T10:05:00.000000Z",
+    "tokens": {
+      "input": 100,
+      "output": 5,
+      "cache_read": 80,
+      "cache_write": 0,
+      "requests": 1,
+      "turns": 1,
+      "context": 11205,
+      "context_at": "2026-12-17T10:05:00.000000Z"
+    },
+    "persisted_turn": {
+      "pid": 4242,
+      "start": "12345",
+      "output": "/state/opencode-tours/odea-opencode-opencode-1766000000-1-1.out",
+      "errors": "/state/opencode-tours/odea-opencode-opencode-1766000000-1-1.err",
+      "detached": true,
+      "first": false,
+      "messages": ["17"]
+    },
+    "to_acknowledge": ["18"]
+  }
+]

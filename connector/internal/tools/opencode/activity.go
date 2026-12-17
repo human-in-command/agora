@@ -8,9 +8,8 @@ package opencode
 // reads the previous turn back from the cache).
 
 import (
-	"time"
-
 	"agora/connector/internal/contract"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // tokens: the persisted total of a conversation.
@@ -56,38 +55,35 @@ func (a *Agent) noteResult(c *conversation, r Result) {
 	if r.Steps == 0 {
 		return
 	}
-	a.mu.Lock()
-	c.Tokens = addResult(c.Tokens, r, nowISO())
-	if c.Model != "" {
-		c.TurnModel = c.Model
+	a.Mu.Lock()
+	c.Tokens = addResult(c.Tokens, r, turnspine.NowISO())
+	if m := c.Model; m != "" {
+		c.TurnModel = m
 	}
-	a.mu.Unlock()
+	a.Mu.Unlock()
 	a.persist()
 }
 
-func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000000Z") }
+func nowISO() string { return turnspine.NowISO() }
 
 // saidReply: what the log says of a turn's reply.
 func (a *Agent) saidReply(c *conversation, text string) string {
-	a.mu.Lock()
-	since := c.TurnSince
-	a.mu.Unlock()
-	return contract.JournalReply(text, since, time.Now())
+	return turnspine.Reply(&a.Core, c, turnspine.Facts{Text: text})
 }
 
 // ReadTurnState: contract.ReadsTurnState — a turn started by the connector is
 // still running. Each reading first reconciles a re-adopted turn whose end would
 // have been lost.
 func (a *Agent) ReadTurnState(s *contract.LocalSession) (bool, bool, error) {
-	a.mu.Lock()
-	c := a.convs[s.Key]
-	a.mu.Unlock()
+	a.Mu.Lock()
+	c := a.Convs[s.Key]
+	a.Mu.Unlock()
 	if c == nil {
 		return false, false, nil
 	}
 	a.reconcileTurn(c)
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
 	return a.turnBusy(c), true, nil
 }
 
@@ -98,14 +94,14 @@ func (a *Agent) ReadTurnStateCondition(s *contract.LocalSession) string {
 // ReadActivity: contract.ReadsActivity — working during a turn, idle between
 // two. No permission wait: `--auto` answers them.
 func (a *Agent) ReadActivity(s *contract.LocalSession) (contract.Activity, bool, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.convs[s.Key]
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	c := a.Convs[s.Key]
 	if c == nil {
 		return contract.Activity{}, false, nil
 	}
 	if a.turnBusy(c) {
-		return contract.Activity{State: contract.ActivityWorking, Detail: "tour", Since: c.TurnSince}, true, nil
+		return contract.Activity{State: contract.ActivityWorking, Detail: "tour", Since: c.SpineTurnSince()}, true, nil
 	}
 	return contract.Activity{State: contract.ActivityIdle, Since: c.TurnEnd}, true, nil
 }
@@ -115,9 +111,9 @@ func (a *Agent) ReadActivityCondition(s *contract.LocalSession) string { return 
 // ReadTokens: contract.ReadsTokens — the total of the finished turns, model
 // calls included (one per step).
 func (a *Agent) ReadTokens(s *contract.LocalSession) (*contract.Tokens, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.convs[s.Key]
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	c := a.Convs[s.Key]
 	if c == nil || c.Tokens == nil {
 		return nil, nil
 	}
@@ -132,14 +128,14 @@ func (a *Agent) ReadTokensCondition(s *contract.LocalSession) string { return a.
 // against the window the catalog gives for the served model (0: unknown, the
 // gauge takes the one Odea declares).
 func (a *Agent) ReadContext(s *contract.LocalSession) (*contract.Context, error) {
-	a.mu.Lock()
-	c := a.convs[s.Key]
+	a.Mu.Lock()
+	c := a.Convs[s.Key]
 	if c == nil || c.Tokens == nil || c.Tokens.Context <= 0 {
-		a.mu.Unlock()
+		a.Mu.Unlock()
 		return nil, nil
 	}
 	used, at, model := c.Tokens.Context, c.Tokens.ContextAt, c.Model
-	a.mu.Unlock()
+	a.Mu.Unlock()
 	return &contract.Context{Used: used, Max: int64(a.windowOf(model)), At: at, Nature: contract.NatureFill}, nil
 }
 
@@ -147,14 +143,14 @@ func (a *Agent) ReadContextCondition(s *contract.LocalSession) string { return a
 
 // ReadModel: contract.ReadsModel — the model of the spawn, served on each turn.
 func (a *Agent) ReadModel(s *contract.LocalSession) (string, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.convs[s.Key]
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	c := a.Convs[s.Key]
 	if c == nil {
 		return "", nil
 	}
-	if c.TurnModel != "" {
-		return c.TurnModel, nil
+	if m := c.TurnModel; m != "" {
+		return m, nil
 	}
 	return c.Model, nil
 }
@@ -166,9 +162,9 @@ func (a *Agent) followedCondition(s *contract.LocalSession) string {
 	if s == nil {
 		return "unreadable session"
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.convs[s.Key] == nil {
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	if a.Convs[s.Key] == nil {
 		return "conversation not spawned by this connector"
 	}
 	return ""

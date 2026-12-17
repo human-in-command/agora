@@ -141,7 +141,8 @@ func TestModelAllowedAcceptsTheFreeRouter(t *testing.T) {
 // The machine configuration replaces the CLI catalogue: the router is kept
 // there as well, a paid OpenRouter model still is not.
 func TestCatalogModelsKeepTheRouterFromTheConfiguration(t *testing.T) {
-	a := &Agent{conf: pyjson.O("modeles", []any{FreeRouter, "openrouter/openai/gpt-4o-mini"})}
+	a := newTestAgent()
+	a.Conf = pyjson.O("modeles", []any{FreeRouter, "openrouter/openai/gpt-4o-mini"})
 	if l := a.CatalogModels(); len(l) != 1 || l[0].ID != FreeRouter {
 		t.Fatalf("configured catalogue = %+v, want the free router alone", l)
 	}
@@ -336,15 +337,14 @@ func TestCatalogModelsFollowsWiredProvider(t *testing.T) {
 	if err := os.WriteFile(bin, nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a := &Agent{
-		conf:       pyjson.New(),
-		candidates: func() []string { return []string{bin} },
-		readModels: func(bin, provider string) (string, error) {
-			if provider == "groq" {
-				return groqVerbose, nil
-			}
-			return verbose, nil
-		},
+	a := newTestAgent()
+	a.Conf = pyjson.New()
+	a.Candidates = func() []string { return []string{bin} }
+	a.readModels = func(bin, provider string) (string, error) {
+		if provider == "groq" {
+			return groqVerbose, nil
+		}
+		return verbose, nil
 	}
 	if got := a.CatalogModels(); len(got) == 0 || !strings.HasPrefix(got[0].ID, "openrouter/") {
 		t.Fatalf("default provider catalogue: %+v", got)

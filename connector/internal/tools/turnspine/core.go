@@ -62,6 +62,15 @@ type Core[C BaseConv] struct {
 	CollectFacts func(c C, output, errs string) Facts
 	Resumable    func(c C) bool
 	PrepareTurn  func(key string, batch []Entry) (TurnPrep[C], int, bool)
+
+	// Declared options, nil by default: a watcher on a started turn (the
+	// watcher itself lives in the adapter), a retry of a transient first
+	// turn (a cold endpoint warming up), a custom quota window for the
+	// report, and the clock's wait (tests replace it).
+	Watch       func(c C, ev *Persisted)
+	FirstRetry  func(c C, output, errs string, attempt int, startedAt time.Time) time.Duration
+	QuotaReport func(c C, f Facts) (provider, window string, resumed time.Time, detail string, ok bool)
+	Sleep       func(time.Duration)
 }
 
 // NewCore: a core with the maps and standard plumbing wired.
@@ -78,7 +87,7 @@ func NewCore[C BaseConv](tool string, m contract.Machine, conf *pyjson.Object, j
 		Convs: map[string]C{}, ByJob: map[string]C{},
 		GitRoot: machine.GitRoot, WorkRoot: machine.WorkRoot,
 		Start: Start, LaunchFile: StartOnFiles, OffService: machine.OutsideService,
-		FollowStep: time.Second,
+		FollowStep: time.Second, Sleep: time.Sleep,
 	}
 }
 
@@ -145,6 +154,16 @@ func (c *Core[C]) SpineRestartDelivery(key string) {
 
 // SpineAfterFirst: signal the first turn's end (called with the lock held).
 func (c *Core[C]) SpineAfterFirst(cv C) { cv.SignalFirstDone() }
+
+// SpineWatch: the adapter's watcher, when it declared one.
+func (c *Core[C]) SpineWatch(cv C, ev *Persisted) {
+	c.Mu.Lock()
+	w := c.Watch
+	c.Mu.Unlock()
+	if w != nil {
+		w(cv, ev)
+	}
+}
 
 // ConvFor: call with the lock held. A missing key answers a fresh empty
 // record — never a nil one, promoted methods would panic on a typed nil.
