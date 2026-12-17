@@ -73,16 +73,16 @@ func TestMessagesEnterBetweenTwoTools(t *testing.T) {
 func TestUnconfirmedMessagesDeliveredAgain(t *testing.T) {
 	var tmu sync.Mutex
 	var timers []func()
-	old := turnspine.AfterFunc
-	turnspine.AfterFunc = func(_ time.Duration, f func()) *time.Timer {
+	a, _, l := agentInTurn(t)
+	// The queue's timers are captured, not fired: no real wait, deterministic.
+	// Injected on this queue alone — no package global is swapped while another
+	// test's goroutines may still read it.
+	l.SetAfterFunc(func(_ time.Duration, f func()) *time.Timer {
 		tmu.Lock()
 		timers = append(timers, f)
 		tmu.Unlock()
 		return nil
-	}
-	t.Cleanup(func() { turnspine.AfterFunc = old })
-
-	a, _, l := agentInTurn(t)
+	})
 	for _, m := range []string{"41", "42"} {
 		if err := l.Deliver("[msg "+m+"] emma", map[string]any{"id": m, "fil": "3"}); err != nil {
 			t.Fatal(err)
@@ -139,7 +139,12 @@ func TestNothingSlippedOutsideTheTurn(t *testing.T) {
 			t.Errorf("%s: %q", name, text)
 		}
 	}
-	c.SetSpineAwaitsFirst(false) // the turn is over: a late hook
+	// The turn is over: a late hook. Under the spine lock, as the production
+	// writers of awaitsFirst do — an unlocked write races the background
+	// push goroutine reading it in PreTurn.
+	a.Mu.Lock()
+	c.SetSpineAwaitsFirst(false)
+	a.Mu.Unlock()
 	if text, _ := a.betweenTools("cursor-1-1", agentKey); text != "" || len(l.Entered()) != 0 {
 		t.Fatalf("late hook: %q", text)
 	}
