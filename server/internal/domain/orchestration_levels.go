@@ -48,6 +48,7 @@ var (
 		"cursor-agent": "cursor",
 		"cursor-ide":   "cursor",
 		"opencode":     "openrouter",
+		"pi":           "openrouter",
 		"vibe":         "mistral",
 		"grok":         "xai",
 		"codex":        "openai",

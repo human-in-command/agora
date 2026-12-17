@@ -65,6 +65,24 @@ func freeModel(id string) bool {
 	return strings.HasSuffix(id, freeSuffix) || id == FreeRouter
 }
 
+// FreeRuleModel reports whether model is what a zero-cost Odea account of
+// provider may be launched on, for any tool served by that provider
+// (OpenCode, Pi): OpenRouter — a `:free` variant or the Free Models Router;
+// Kilo Gateway — a `:free` variant or the free auto-router; Requesty — its
+// zero-cost whitelist. Any other provider: true. Shared by the adapters of the
+// tools served on those accounts, so the rule lives here once.
+func FreeRuleModel(provider, model string) bool {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case FreeProvider:
+		return freeModel(model)
+	case KiloProvider:
+		return kiloFreeModel(model)
+	case RequestyProvider:
+		return requestyWhitelistedModel(model)
+	}
+	return true
+}
+
 // kiloFreeModel reports whether id is what the free Kilo Gateway account may
 // ask of Kilo: a `:free` variant, or the Kilo free auto-router.
 func kiloFreeModel(id string) bool {

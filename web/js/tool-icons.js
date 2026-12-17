@@ -34,6 +34,8 @@ const DRAWINGS = {
     ['c', 'M-28-22L-6 0L-28 22M6 24H30', 11]],
   gemini: [['f', 'M0-64Q8-8 64 0Q8 8 0 64Q-8 8-64 0Q-8-8 0-64z']],
   opencode: [['l', 'M-14-46H-44V46H-14M14-46H44V46H14', 13], ['f', 'M-13-18H13V18H-13z']],
+  // Pi as the greek letter: a top bar over two legs
+  pi: [['l', 'M-40-44H40M-20-44V48M20-44V48', 12]],
   vibe: [['f', 'M-56-48h22v20h22v20h24v-20h22v-20h22v96h-22v-46h-22v22h-24v-22h-22v46h-22z']],
   grok: [...RING, ['l', 'M-52 52L52-52', 11]],
 };

@@ -104,6 +104,7 @@ var welcomeToolLabels = map[string]string{
 	"copilot":        "Copilot",
 	"gemini":         "Gemini",
 	"opencode":       "OpenCode",
+	"pi":             "Pi",
 	"vibe":           "Mistral Vibe",
 	"grok":           "Grok Build",
 	"application":    "application",

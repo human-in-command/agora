@@ -81,7 +81,7 @@ const PROVIDER_ICON = {
 
 const KNOWN_TOOL_ICONS = new Set([
   'claude-code', 'claude-desktop', 'cursor', 'cursor-agent', 'cursor-ide',
-  'zcode', 'codex', 'gemini', 'opencode', 'vibe', 'grok',
+  'zcode', 'codex', 'gemini', 'opencode', 'pi', 'vibe', 'grok',
 ]);
 
 /** Reads a boolean UI preference from storage (returns `fallback` on missing/error). */

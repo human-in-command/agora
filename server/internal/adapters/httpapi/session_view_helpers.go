@@ -67,6 +67,8 @@ func engineFromAgentType(agentType string) string {
 		return "cursor"
 	case strings.HasPrefix(t, "opencode"):
 		return "openrouter"
+	case strings.HasPrefix(t, "pi"):
+		return "openrouter"
 	case strings.HasPrefix(t, "vibe"):
 		return "mistral"
 	case strings.HasPrefix(t, "grok"):

@@ -204,6 +204,7 @@ func billingTierRank(tier BillingTier) int {
 // in this phase (documented limitation).
 var parallelAccountTools = map[string]bool{
 	"opencode": true,
+	"pi":       true,
 }
 
 // SupportsParallelAccounts reports whether tool supports attaching several
