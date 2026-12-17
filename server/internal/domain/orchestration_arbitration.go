@@ -183,7 +183,7 @@ func (a Arbiter) Choose(
 		pi, pj := a.placeOfModel(mi, accounts), a.placeOfModel(mj, accounts)
 		return a.compareCandidates(mi, mj, pi, pj, rank, true) < 0
 	})
-	best := cat[0]
+	best := a.withBestTool(cat[0], cat, accounts)
 	return &ArbitrationChoice{
 		Model:   best,
 		Filling: a.fillingOfModel(best, accounts),
@@ -228,7 +228,7 @@ func (a Arbiter) Fallback(
 		pi, pj := a.placeOfModel(mi, accounts), a.placeOfModel(mj, accounts)
 		return a.compareCandidates(mi, mj, pi, pj, rank, false) < 0
 	})
-	best := neighbors[0]
+	best := a.withBestTool(neighbors[0], neighbors, accounts)
 	return &ArbitrationChoice{
 		Model:   best,
 		Filling: a.fillingOfModel(best, accounts),

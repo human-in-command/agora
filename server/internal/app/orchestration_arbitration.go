@@ -64,6 +64,7 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	b.arb.Suspended = domain.SuspendedProviders(accounts)
 	b.arb.Unknown = domain.UnknownFillings(accounts, quotas, b.now)
 	b.arb.Weights = domain.LaunchWeights(accounts)
+	b.arb.PreferredTools = domain.PreferredToolsOf(accounts)
 	b.arb.AccountTiers = domain.BillingTiersOf(accounts)
 	b.arb.QuotaPaused = domain.QuotaPausedProviders(accounts, b.now)
 	var activeByAccount map[int64]int
