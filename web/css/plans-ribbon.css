@@ -332,16 +332,8 @@
 .pl-chip-state.is-crit,
 .pl-chip-state.is-blocked { color: var(--bad); }
 
-/* The popover head: the state line and the volume block (#911), in the same tokens as the
-   card. */
-.pl-pop-state {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 2px;
-}
-.pl-pop-state .pl-state-word { font-size: 12px; }
+/* The popover volume block (#911), in the same tokens as the card. The state lives once in
+   the title badge, with when it comes back beside it (#911 review). */
 .pl-pop-volume {
   display: flex;
   flex-direction: column;

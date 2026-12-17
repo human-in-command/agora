@@ -29,6 +29,9 @@
 
 /* Luminous 7-day token sparkline inside the detail popover. */
 .pl-pop .f-curve { display: block; width: 100%; height: 36px; }
+/* The curves stretch to the full width of the sheet (the 7j / 24h marks land on the ends);
+   their strokes keep their width under the stretch. */
+.pl-pop .f-curve line, .pl-pop .f-curve path, .pl-pop .f-curve polyline { vector-effect: non-scaling-stroke; }
 .pl-pop .f-curve .fc-area { fill: var(--accent); opacity: .14; }
 .pl-pop .f-curve .fc-line { fill: none; stroke: var(--accent); opacity: .55; stroke-width: 1.15; stroke-linejoin: round; }
 .pl-pop .f-curve .fc-line-day { opacity: 1; stroke-width: 1.45; stroke: var(--accent-2); }

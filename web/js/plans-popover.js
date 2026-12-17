@@ -42,6 +42,9 @@ function usageCurveSvg(daily) {
   svg.setAttribute('viewBox', `0 0 ${width} ${HISTO_H}`);
   svg.setAttribute('width', String(HISTO_PX));
   svg.setAttribute('height', String(HISTO_H));
+  // The sheet stretches every curve to its full width (the 7j / 24h marks land on the ends);
+  // the strokes keep their width under the stretch (CSS, plans-popover.css).
+  svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('class', 'f-curve');
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', tp('forfaits.activity_days', { n }));
@@ -122,6 +125,7 @@ function curveSvg(extraClass, aria, hours = SLICES_WEEK) {
   svg.setAttribute('viewBox', `0 0 ${width} ${HISTO_H}`);
   svg.setAttribute('width', String(HISTO_PX));
   svg.setAttribute('height', String(HISTO_H));
+  svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('class', `f-curve${extraClass ? ` ${extraClass}` : ''}`);
   svg.setAttribute('role', 'img');
   if (aria) svg.setAttribute('aria-label', aria);
@@ -198,6 +202,7 @@ function dayRequestsCurve(series, nowMs) {
   svg.setAttribute('viewBox', `0 0 ${width} ${HISTO_H}`);
   svg.setAttribute('width', String(HISTO_PX));
   svg.setAttribute('height', String(HISTO_H));
+  svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('class', 'f-curve');
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', head.aria);
@@ -342,30 +347,31 @@ export function renderDetailPopover(item, nowMs, onClose) {
   });
   const sub = item.fullLabel !== item.name ? item.fullLabel : (item.plan || '');
   const model = ribbonCardModel(item, nowMs);
+  // The state once, in the title badge, with when it comes back beside it (#911 review):
+  // « Plein · ↻ 3j », « Refuse · ↻ dans 12 min ». A refusal's whole sentence stays in the
+  // footer, where the sheet explains itself.
+  const whenTxt = model.whenText
+    || (model.whenIso ? `↻ ${compactDue(model.whenIso, nowMs) || dueDate(model.whenIso) || ''}`.trim() : null);
   pop.appendChild(h('div', { class: 'pl-pop-head' },
     h('div', { class: 'pl-pop-title' },
       h('b', { text: item.name }),
       sub ? h('span', { class: 'pl-pop-sub', text: sub }) : null),
     item.suspended ? h('span', { class: 'pl-badge is-suspended', text: tp('forfaits.suspended_tag') })
       : item.manualOnly ? h('span', { class: 'pl-badge is-manual', text: tp('forfaits.manual_tag') }) : null,
-    h('span', { class: `pl-badge is-${model.tone}`, text: model.stateText }),
+    h('span', {
+      class: `pl-badge is-${model.tone}`,
+      text: whenTxt ? `${model.stateText} · ${whenTxt}` : model.stateText,
+    }),
     h('button', {
       class: 'pl-pop-close', type: 'button',
       'aria-label': tp('forfaits.close'), text: '✕', onclick: onClose,
     })));
 
   const body = h('div', { class: 'pl-pop-body' });
-  // 1. The state, and when it comes back (#911): every kind, first. A refusal answers with
-  // its whole sentence; a full window with its reset.
   const refusingSentence = model.state === 'refusing' && item.retry && item.retry.active
     ? tp('forfaits.refusing_retry', { duree: item.retry.duree || '' })
     : null;
-  const whenTxt = model.whenText
-    || (model.whenIso ? `↻ ${compactDue(model.whenIso, nowMs) || dueDate(model.whenIso) || ''}`.trim() : null);
-  body.appendChild(h('div', { class: 'pl-pop-state' },
-    h('span', { class: `pl-state-word is-${model.tone}`, text: refusingSentence || model.stateText }),
-    refusingSentence || !whenTxt ? null : h('span', { class: 'pl-when', text: whenTxt })));
-  // 2. The volumes (#911): 24 h and 7 d, never for an out-of-service account, and a
+  // 1. The volumes (#911): 24 h and 7 d, never for an out-of-service account, and a
   // missing figure never shown as zero.
   const outOfService = model.state === 'suspended' || model.state === 'unconnected'
     || model.state === 'offline';
@@ -381,7 +387,7 @@ export function renderDetailPopover(item, nowMs, onClose) {
           h('span', { class: 'pl-pop-vol-val', text: vol7 })) : null));
     }
   }
-  // 4. The provider's own meter, when it has one.
+  // 2. The provider's own meter, when it has one.
   const secondaryPools = Array.isArray(item.secondaryPools) ? item.secondaryPools : [];
   const hasSecondary = secondaryPools.length > 0;
   if (item.primaryGroup) {
@@ -496,7 +502,7 @@ export function renderDetailPopover(item, nowMs, onClose) {
   body.appendChild(h('div', { class: 'pl-pop-foot' },
     item.causeDetail || item.cause
       ? h('span', { class: 'pl-pop-err', text: tp('forfaits.measure_failing', { cause: item.causeDetail || item.cause }) })
-      : h('span', { text: [bareTxt, observedTxt, measuredTxt].filter(Boolean).join(' · ') }),
+      : h('span', { text: [refusingSentence, bareTxt, observedTxt, measuredTxt].filter(Boolean).join(' · ') }),
     relTxt ? h('span', { text: relTxt }) : null));
   // The screen of the subscriptions holds what the sheet sums up: each account, its
   // machines, "Manual only", the attachments. Following the link closes the sheet.
