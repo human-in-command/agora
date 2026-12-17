@@ -16,8 +16,9 @@
 // startup ($DSH_HOME/sessions/<encoded-cwd>/<id>/ plus a plain-JSON
 // projection $DSH_HOME/storages/session_projcache/sessions/<id>.json), so a
 // turn killed after its first event resumes as turn 2; killed before it,
-// nothing exists and the turn is relaunched fresh (no orphan, the flock is
-// released on death).
+// nothing exists on disk and the first turn is GIVEN UP (TurnGaveUp) — a fresh
+// session is never started without the brief (RunBatch refuses when no
+// session id is known). No orphan in any case: the flock is released on death.
 //
 // `--json` writes NDJSON run events on stdout (session/status/thinking/text/
 // tool_call/tool_result/final), diagnostics on stderr; the process exits 0
