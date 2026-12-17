@@ -130,6 +130,25 @@ const DRAWINGS = {
       g.fillRect(m - 5.5, m - 7.5, 11, 15);
     },
   },
+  pi: {
+    // the greek letter as the only shape of the icon: a top bar over two legs
+    forme(g, m) {
+      g.moveTo(m - 56, m - 48); g.lineTo(m + 56, m - 48); g.lineTo(m + 56, m - 28);
+      g.lineTo(m + 40, m - 28); g.lineTo(m + 40, m + 48); g.lineTo(m + 16, m + 48);
+      g.lineTo(m + 16, m - 28); g.lineTo(m - 16, m - 28); g.lineTo(m - 16, m + 48);
+      g.lineTo(m - 40, m + 48); g.lineTo(m - 40, m - 28); g.lineTo(m - 56, m - 28);
+    },
+    // the letter is full: nothing is hollowed out of it
+    signe() {},
+    icosa(g, m) {
+      g.lineWidth = 8;
+      g.beginPath();
+      g.moveTo(m - 46, m - 38); g.lineTo(m + 46, m - 38);
+      g.moveTo(m - 28, m - 38); g.lineTo(m - 28, m + 38);
+      g.moveTo(m + 28, m - 38); g.lineTo(m + 28, m + 38);
+      g.stroke();
+    },
+  },
   vibe: {
     // the blocky M of the mark, the only shape of the icon
     forme(g, m) {
