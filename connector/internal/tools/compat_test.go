@@ -86,6 +86,13 @@ func TestAdaptersTestedRanges(t *testing.T) {
 			aboveMax:  "2.0.0",
 			unknown:   []string{"", "preview"},
 		},
+		{
+			tool:      "pi",
+			supported: []string{"1.10.0", "1.10.5", "1.99.0"},
+			belowMin:  "1.9.9",
+			aboveMax:  "2.0.0",
+			unknown:   []string{"", "dev"},
+		},
 	}
 
 	for _, tc := range tests {

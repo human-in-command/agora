@@ -31,7 +31,8 @@
   "ODEA_SESSION_CODE",
   "CLAUDE_CODE_SESSION_ID",
   "ZCODE_SESSION_ID",
-  "CODEX_THREAD_ID"
+  "CODEX_THREAD_ID",
+  "PI_SESSION_ID"
  ],
  "constantes": {
   "lire_defaut": 10,
