@@ -324,7 +324,7 @@ func (rt *Router) resolveOverviewThreadPublicNames(ctx context.Context, actor do
 
 // loadOverviewHumanPresence preloads the human participant presence across all open threads
 // in a single batch.
-func (rt *Router) loadOverviewHumanPresence(ctx context.Context, thList []overviewThreadRow, batch overviewThreadBatch) map[int64]map[string]any {
+func (rt *Router) loadOverviewHumanPresence(ctx context.Context, thList []overviewThreadRow, batch overviewThreadBatch) map[int64]*uiUserPresence {
 	var allHPIDs []int64
 	allHPSeen := make(map[int64]struct{})
 	add := func(uid int64) {
@@ -353,20 +353,20 @@ func (rt *Router) loadOverviewHumanPresence(ctx context.Context, thList []overvi
 func buildOverviewLast3Entry(userID int64, r overviewLast3Row, l3Pub map[int64]domain.PublicAgentName) uiOverviewLast3 {
 	isForeign := isForeignOwner(userID, r.authorOwner)
 	isExternal := isForeign || r.aType == "invite" || r.aType == "guest"
-	var codeVal any = r.aCode
+	codeVal := r.aCode
 	authorName := r.aName
-	var pubSrc any
+	var pubSrc *string
 	if isExternal {
 		codeVal = nil
 	}
 	if isForeign && r.agentID > 0 && !isHumanAgentType(r.aType) && !domain.IsGuestAgentType(r.aType) {
 		if pn, ok := l3Pub[r.agentID]; ok {
 			authorName = pn.Name
-			pubSrc = pn.Source
+			pubSrc = &pn.Source
 		} else {
 			pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{AgentType: r.aType})
 			authorName = pn.Name
-			pubSrc = pn.Source
+			pubSrc = &pn.Source
 		}
 	}
 	entry := uiOverviewLast3{
@@ -379,13 +379,11 @@ func buildOverviewLast3Entry(userID int64, r overviewLast3Row, l3Pub map[int64]d
 		entry.External = true
 		entry.Externe = true
 	}
-	if pubSrc != nil {
-		entry.PublicNameSource = pubSrc
-	}
+	entry.PublicNameSource = pubSrc
 	if r.summary != "" {
-		entry.Summary = r.summary
+		entry.Summary = &r.summary
 	} else {
-		entry.Excerpt = r.excerpt
+		entry.Excerpt = &r.excerpt
 	}
 	return entry
 }

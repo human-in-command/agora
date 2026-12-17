@@ -49,8 +49,7 @@ func filterOverviewLiaisons(list []uiOverviewLiaison, hiddenCodes map[string]boo
 		if teamHidden(l.Team.ID) {
 			continue
 		}
-		c, _ := l.SessionCode.(string)
-		if c != "" && hiddenCodes[c] {
+		if c := derefStrPtr(l.SessionCode); c != "" && hiddenCodes[c] {
 			continue
 		}
 		keptLiaisons = append(keptLiaisons, l)
@@ -95,8 +94,7 @@ func filterOverviewTeams(list []uiOverviewTeam, hiddenThreadIDs map[int64]bool, 
 func filterOverviewTeamAgents(agents []uiOverviewTeamAgent, hiddenCodes map[string]bool) []uiOverviewTeamAgent {
 	keptAgents := make([]uiOverviewTeamAgent, 0, len(agents))
 	for _, a := range agents {
-		c, _ := a.SessionCode.(string)
-		if c == "" || !hiddenCodes[c] {
+		if c := derefStrPtr(a.SessionCode); c == "" || !hiddenCodes[c] {
 			keptAgents = append(keptAgents, a)
 		}
 	}

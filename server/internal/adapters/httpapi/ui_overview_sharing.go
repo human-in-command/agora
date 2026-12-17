@@ -124,20 +124,20 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 		opening := openLiaison && (r.direction == "open" || r.direction == "both")
 
 		displayName := r.agentName
-		var pubSrc any
-		var sessCodeVal any = r.liaisonCode
+		var pubSrc *string
+		sessCodeVal := r.liaisonCode
 		if !isMine && !domain.IsHumanAgentType(r.agentType) && !domain.IsGuestAgentType(r.agentType) {
 			sessCodeVal = nil
 			if pn, ok := pubNames[r.agentID]; ok {
 				displayName = pn.Name
-				pubSrc = pn.Source
+				pubSrc = &pn.Source
 			} else {
 				pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
 					OwnerDisplayName: r.ownerDisplayName,
 					AgentType:        r.agentType,
 				})
 				displayName = pn.Name
-				pubSrc = pn.Source
+				pubSrc = &pn.Source
 			}
 		}
 
@@ -154,9 +154,9 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 			}
 		}
 
-		var sessionRole any
+		var sessionRole *string
 		if r.liaisonSessionID != nil {
-			sessionRole = nullableString(r.liaisonRole)
+			sessionRole = nullableStrPtr(r.liaisonRole)
 		}
 
 		liaisonEntry := uiOverviewLiaison{
@@ -173,17 +173,15 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 				Organization:   r.orgName,
 				ContextTags:    nonNilContextTags(teamTagsByID[r.teamID]),
 			},
-			Direction:   r.direction,
-			ExpiresAt:   nullableTime(r.expiresAt),
-			Listening:   listening,
-			Opening:     opening,
-			Open:        openLiaison,
-			SessionID:   r.liaisonSessionID,
-			SessionCode: sessCodeVal,
-			SessionRole: sessionRole,
-		}
-		if pubSrc != nil {
-			liaisonEntry.PublicNameSource = pubSrc
+			Direction:        r.direction,
+			ExpiresAt:        nullableTimeStr(r.expiresAt),
+			Listening:        listening,
+			Opening:          opening,
+			Open:             openLiaison,
+			SessionID:        r.liaisonSessionID,
+			SessionCode:      sessCodeVal,
+			SessionRole:      sessionRole,
+			PublicNameSource: pubSrc,
 		}
 		out.topLevelLiaisons = append(out.topLevelLiaisons, liaisonEntry)
 
@@ -198,10 +196,8 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 			Opening:          opening,
 			Open:             openLiaison,
 			SessionCode:      sessCodeVal,
-			ExpiresAt:        nullableTime(r.expiresAt),
-		}
-		if pubSrc != nil {
-			teamAgentEntry.PublicNameSource = pubSrc
+			ExpiresAt:        nullableTimeStr(r.expiresAt),
+			PublicNameSource: pubSrc,
 		}
 		out.agentsByTeam[r.teamID] = append(out.agentsByTeam[r.teamID], teamAgentEntry)
 	}

@@ -286,7 +286,7 @@ func (a *overviewThreadAcc) accumulateHumanMessage(mr overviewThMsgRow, isRecent
 
 // buildOverviewThreadEntry assembles one `window.threads` line from the accumulated stats
 // and the batch data.
-func (rt *Router) buildOverviewThreadEntry(ot overviewThreadRow, acc *overviewThreadAcc, batch overviewThreadBatch, ovTeamTags map[int64][]string, allHPPresence map[int64]map[string]any, sharedThreadsByTeam map[int64][]overviewSharedThreadSummary) uiOverviewThread {
+func (rt *Router) buildOverviewThreadEntry(ot overviewThreadRow, acc *overviewThreadAcc, batch overviewThreadBatch, ovTeamTags map[int64][]string, allHPPresence map[int64]*uiUserPresence, sharedThreadsByTeam map[int64][]overviewSharedThreadSummary) uiOverviewThread {
 	thSessions := threadSessionLines(acc, batch.sessMembersByThread[ot.id])
 	thHumans := threadHumanEntries(acc.humOrder, acc.humMap, batch.humanMembersByThread[ot.id])
 	members := threadMemberCodes(acc, batch.sessMembersByThread[ot.id])
@@ -383,7 +383,7 @@ func threadHumanMemberRefs(acc *overviewThreadAcc, humanMembers []humanMemberRow
 // threadHumanParticipants builds `threads[].human_participants` (teammates included):
 // everyone who joined the thread or wrote in it during the window, keyed by user, even
 // without any agent.
-func threadHumanParticipants(ot overviewThreadRow, acc *overviewThreadAcc, batch overviewThreadBatch, allHPPresence map[int64]map[string]any) []uiOverviewHumanParticipant {
+func threadHumanParticipants(ot overviewThreadRow, acc *overviewThreadAcc, batch overviewThreadBatch, allHPPresence map[int64]*uiUserPresence) []uiOverviewHumanParticipant {
 	humanParticipants := make([]uiOverviewHumanParticipant, 0)
 	hpSeen := make(map[int64]int)
 	addHumanParticipant := func(uid int64, name string, msgs int) {

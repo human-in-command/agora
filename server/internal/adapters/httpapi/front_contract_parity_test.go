@@ -59,26 +59,26 @@ func TestFrontContractGatewayPresencePaceAndState(t *testing.T) {
 	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
 
 	never := buildGatewayPresence(nil, nil, 0, now)
-	if never["state"] != "never" || never["since_s"] != nil || never["pace_s"] != nil {
+	if never.State != "never" || never.SinceS != nil || never.PaceS != nil {
 		t.Fatalf("never presence=%#v", never)
 	}
 
 	seen := now.Add(-30 * time.Second)
 	prev := seen.Add(-45 * time.Second)
 	active := buildGatewayPresence(&seen, &prev, 120, now)
-	if active["state"] != "active" || active["since_s"] != int64(30) || active["pace_s"] != int64(45) || active["read_up_to"] != int64(120) {
+	if active.State != "active" || *active.SinceS != int64(30) || *active.PaceS != int64(45) || active.ReadUpto != int64(120) {
 		t.Fatalf("active presence=%#v", active)
 	}
 
 	seenMid := now.Add(-5 * time.Minute)
 	mid := buildGatewayPresence(&seenMid, nil, 55, now)
-	if mid["state"] != "seen" || mid["pace_s"] != nil {
+	if mid.State != "seen" || mid.PaceS != nil {
 		t.Fatalf("seen presence=%#v", mid)
 	}
 
 	seenOld := now.Add(-20 * time.Minute)
 	silent := buildGatewayPresence(&seenOld, nil, 55, now)
-	if silent["state"] != "silent" {
+	if silent.State != "silent" {
 		t.Fatalf("silent presence=%#v", silent)
 	}
 }

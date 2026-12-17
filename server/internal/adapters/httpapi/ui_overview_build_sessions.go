@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func (rt *Router) overviewWindowBounds(ctx context.Context, actor domain.Actor, windowH int, now time.Time, allTime bool) (windowStart time.Time, bucketMin, buckets int, sinceVal any) {
+func (rt *Router) overviewWindowBounds(ctx context.Context, actor domain.Actor, windowH int, now time.Time, allTime bool) (windowStart time.Time, bucketMin, buckets int, sinceVal *string) {
 	if allTime {
 		var firstMsg *time.Time
 		if rt.deps.DB != nil && actor.UserID > 0 {
@@ -35,7 +35,7 @@ func (rt *Router) overviewWindowBounds(ctx context.Context, actor domain.Actor, 
 		if buckets < 1 {
 			buckets = 1
 		}
-		sinceVal = windowStart.Format(time.RFC3339)
+		sinceVal = ptrOf(windowStart.Format(time.RFC3339))
 	} else {
 		windowStart, bucketMin, buckets, sinceVal = computeOverviewPeriod(now, windowH)
 	}
@@ -357,7 +357,7 @@ func (b *overviewSessionBuild) buildOverviewSessionEntry(sr overviewSessRow) uiO
 	sessEntry := uiOverviewSession{
 		SessionID:        sr.id,
 		Code:             sr.code,
-		Role:             nullableString(sr.role),
+		Role:             nullableStrPtr(sr.role),
 		Name:             name,
 		Presence:         presVal,
 		PresenceNote:     presNote,
@@ -365,7 +365,7 @@ func (b *overviewSessionBuild) buildOverviewSessionEntry(sr overviewSessRow) uiO
 		Model:            vf.modelVal,
 		Effort:           vf.effortVal,
 		Level:            vf.levelVal,
-		RequestedLevel:   nullableString(b.requestedLevels[sr.id]),
+		RequestedLevel:   nullableStrPtr(b.requestedLevels[sr.id]),
 		InTurn:           inTurn,
 		Warning:          warningVal,
 		AgentHandle:      vf.agentHandleVal,
@@ -380,13 +380,13 @@ func (b *overviewSessionBuild) buildOverviewSessionEntry(sr overviewSessRow) uiO
 		State:            liveState,
 		Answer:           sessionAnswerJSON(answer),
 		Hibernated:       sr.hibernated,
-		HibernatedAt:     nullableTime(sr.hibernatedAt),
+		HibernatedAt:     nullableTimeStr(sr.hibernatedAt),
 		DeliveryBlocked:  vf.delivBlockedVal,
 		Waiting:          nil,
 		StartedAt:        chainStarted.UTC().Format(time.RFC3339Nano),
-		EndedAt:          nullableTime(sr.endedAt),
+		EndedAt:          nullableTimeStr(sr.endedAt),
 		WakeMode:         wakeMode,
-		LastPulseAt:      nullableTime(lastPulseAt),
+		LastPulseAt:      nullableTimeStr(lastPulseAt),
 		WaitingUntil:     nil,
 		LastSeenAt:       sr.lastSeenAt.UTC().Format(time.RFC3339Nano),
 		Messages:         msgCnt,
@@ -395,9 +395,7 @@ func (b *overviewSessionBuild) buildOverviewSessionEntry(sr overviewSessRow) uiO
 		HandedOff:        b.fold.HandedOff[sr.id],
 		Chain:            chainCode,
 		HandoffCodes:     handoffCodes,
-	}
-	if vf.pubSrcVal != nil {
-		sessEntry.PublicNameSource = vf.pubSrcVal
+		PublicNameSource: vf.pubSrcVal,
 	}
 	sessEntry.applyQuadruplet(isOwned, sr.machine, sr.toolAccountID, sr.accountProvider, sr.accountLabel, nil)
 	return sessEntry
@@ -476,19 +474,19 @@ func (b *overviewSessionBuild) sessionLiveState(sr overviewSessRow, presPtr *por
 }
 
 // sessionWarning: the no-active-deliverer warning of an owned live session.
-func (b *overviewSessionBuild) sessionWarning(sr overviewSessRow, isOwned, hasDeliverer bool) any {
+func (b *overviewSessionBuild) sessionWarning(sr overviewSessRow, isOwned, hasDeliverer bool) *string {
 	if isOwned && sr.endedAt == nil && !sr.hibernated && !hasDeliverer {
-		return "Session has no active push deliverer."
+		return ptrOf("Session has no active push deliverer.")
 	}
 	return nil
 }
 
 // sessionPresenceFields extracts the presence fields of the entry.
-func (b *overviewSessionBuild) sessionPresenceFields(sr overviewSessRow, presPtr *ports.SessionPresence, isOwned bool) (presVal, presNote any, lastPulseAt *time.Time, inTurn *bool) {
+func (b *overviewSessionBuild) sessionPresenceFields(sr overviewSessRow, presPtr *ports.SessionPresence, isOwned bool) (presVal, presNote *string, lastPulseAt *time.Time, inTurn *bool) {
 	if presPtr != nil {
-		presVal = nullableString(presPtr.Presence)
+		presVal = nullableStrPtr(presPtr.Presence)
 		if isOwned {
-			presNote = nullableString(presPtr.PresenceNote)
+			presNote = nullableStrPtr(presPtr.PresenceNote)
 		}
 		lastPulseAt = presPtr.LastPulseAt
 		inTurn = presPtr.InTurn
@@ -498,15 +496,15 @@ func (b *overviewSessionBuild) sessionPresenceFields(sr overviewSessRow, presPtr
 
 // overviewSessionViewer holds the owned/foreign-dependent fields of a session entry.
 type overviewSessionViewer struct {
-	metricsVal      any
-	modelVal        any
-	effortVal       any
-	levelVal        any
+	metricsVal      sessionMetricsView
+	modelVal        *string
+	effortVal       *string
+	levelVal        *string
 	agentHandleVal  string
 	agentNameVal    string
-	pubSrcVal       any
+	pubSrcVal       *string
 	repoVal         string
-	delivBlockedVal any
+	delivBlockedVal *string
 }
 
 // sessionViewerFields fills the fields that depend on whether the viewer owns the session:
@@ -531,7 +529,7 @@ func (b *overviewSessionBuild) sessionViewerFields(sr overviewSessRow, isOwned b
 		})
 		vf.modelVal = sr.model
 		vf.effortVal = sr.reasoning
-		vf.levelVal = resolvedSessionLevelVal(sr.agentType, sr.model, effortStringFromVal(sr.reasoning), b.levelChoicesByOwner[sr.ownerUserID], b.levelOverridesByOwner[sr.ownerUserID])
+		vf.levelVal = resolvedSessionLevelPtr(sr.agentType, sr.model, effortStringFromVal(sr.reasoning), b.levelChoicesByOwner[sr.ownerUserID], b.levelOverridesByOwner[sr.ownerUserID])
 		vf.agentHandleVal = sr.handle
 		vf.agentNameVal = sr.agentName
 		vf.repoVal = sr.repo
@@ -541,7 +539,7 @@ func (b *overviewSessionBuild) sessionViewerFields(sr overviewSessRow, isOwned b
 	if pn, ok := b.foreignSessPubNames[sr.agentID]; ok {
 		vf.agentHandleVal = pn.Name
 		vf.agentNameVal = pn.Name
-		vf.pubSrcVal = pn.Source
+		vf.pubSrcVal = &pn.Source
 	} else {
 		pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
 			OwnerDisplayName: sr.ownerDisplayName,
@@ -549,17 +547,17 @@ func (b *overviewSessionBuild) sessionViewerFields(sr overviewSessRow, isOwned b
 		})
 		vf.agentHandleVal = pn.Name
 		vf.agentNameVal = pn.Name
-		vf.pubSrcVal = pn.Source
+		vf.pubSrcVal = &pn.Source
 	}
 	vf.repoVal = ""
 	return vf
 }
 
 // sessionColorHex returns the custom repo color of an owned session, when set.
-func (b *overviewSessionBuild) sessionColorHex(sr overviewSessRow, isOwned bool) any {
+func (b *overviewSessionBuild) sessionColorHex(sr overviewSessRow, isOwned bool) *string {
 	if isOwned {
 		if c, ok := b.repoColors[sr.repo]; ok {
-			return c
+			return &c
 		}
 	}
 	return nil

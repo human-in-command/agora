@@ -4,9 +4,11 @@ import "strings"
 
 // Typed payload of GET /api/v3/ui/overview (the Network view). It replaces the
 // former map[string]any tree one object at a time; every struct below pins the
-// exact wire keys of the map literals it replaces, including the conditional
-// ones (omitempty on an `any` omits only a nil interface, so a set-but-empty
-// value still serializes, exactly like the old map).
+// exact wire keys of the map literals it replaces. Nullable values are pointer
+// fields: a nil pointer encodes to null on a key that is always present, and
+// with omitempty to an absent key when the old map added it only conditionally
+// (omitempty on a pointer omits only nil, so a set-but-empty value still
+// serializes, exactly like the old conditional map insert).
 
 // uiOverviewResponse is the top-level answer.
 type uiOverviewResponse struct {
@@ -23,7 +25,7 @@ type uiOverviewWindow struct {
 	H          int                  `json:"h"`
 	BucketMin  int                  `json:"bucket_min"`
 	Buckets    int                  `json:"buckets"`
-	Since      any                  `json:"since"`
+	Since      *string              `json:"since"`
 	Series     []int                `json:"series"`
 	Recent     uiOverviewRecentMeta `json:"recent"`
 	Counts     uiOverviewCounts     `json:"counts"`
@@ -57,24 +59,26 @@ type uiOverviewThresholds struct {
 	RecentMin       int `json:"recent_min"`
 }
 
-// uiOverviewSession is one line of `window.sessions`. The nullable fields stay
-// `any`: null when unset, like the former map values. public_name_source and
-// the quadruplet keys are present only when set (omitempty: an `any` holding a
-// value, even "", still serializes; a string omits "").
+// uiOverviewSession is one line of `window.sessions`. Nullable scalars are
+// pointers (null when unset, like the former map values); `waiting` and
+// `waiting_until` are always null in this payload today, typed for the day the
+// server fills them. public_name_source and the quadruplet keys are present
+// only when set (omitempty on a pointer omits only nil, so a set-but-empty
+// value still serializes).
 type uiOverviewSession struct {
 	SessionID        int64                      `json:"session_id"`
 	Code             string                     `json:"code"`
-	Role             any                        `json:"role"`
+	Role             *string                    `json:"role"`
 	Name             string                     `json:"name"`
-	Presence         any                        `json:"presence"`
-	PresenceNote     any                        `json:"presence_note"`
-	Metrics          any                        `json:"metrics"`
-	Model            any                        `json:"model"`
-	Effort           any                        `json:"effort"`
-	Level            any                        `json:"level"`
-	RequestedLevel   any                        `json:"requested_level"`
+	Presence         *string                    `json:"presence"`
+	PresenceNote     *string                    `json:"presence_note"`
+	Metrics          sessionMetricsView         `json:"metrics"`
+	Model            *string                    `json:"model"`
+	Effort           *string                    `json:"effort"`
+	Level            *string                    `json:"level"`
+	RequestedLevel   *string                    `json:"requested_level"`
 	InTurn           *bool                      `json:"in_turn"`
-	Warning          any                        `json:"warning"`
+	Warning          *string                    `json:"warning"`
 	AgentHandle      string                     `json:"agent_handle"`
 	AgentName        string                     `json:"agent_name"`
 	OwnerDisplayName string                     `json:"owner_display_name"`
@@ -82,19 +86,19 @@ type uiOverviewSession struct {
 	Repo             string                     `json:"repo"`
 	AgentType        string                     `json:"agent_type"`
 	ColorSlot        int                        `json:"color_slot"`
-	ColorHex         any                        `json:"color_hex"`
+	ColorHex         *string                    `json:"color_hex"`
 	Liaisons         []uiOverviewSessionLiaison `json:"liaisons"`
 	State            string                     `json:"state"`
 	Answer           *sessionAnswerView         `json:"answer"`
 	Hibernated       bool                       `json:"hibernated"`
-	HibernatedAt     any                        `json:"hibernated_at"`
-	DeliveryBlocked  any                        `json:"delivery_blocked"`
-	Waiting          any                        `json:"waiting"`
+	HibernatedAt     *string                    `json:"hibernated_at"`
+	DeliveryBlocked  *string                    `json:"delivery_blocked"`
+	Waiting          *bool                      `json:"waiting"`
 	StartedAt        string                     `json:"started_at"`
-	EndedAt          any                        `json:"ended_at"`
+	EndedAt          *string                    `json:"ended_at"`
 	WakeMode         string                     `json:"wake_mode"`
-	LastPulseAt      any                        `json:"last_pulse_at"`
-	WaitingUntil     any                        `json:"waiting_until"`
+	LastPulseAt      *string                    `json:"last_pulse_at"`
+	WaitingUntil     *string                    `json:"waiting_until"`
 	LastSeenAt       string                     `json:"last_seen_at"`
 	Messages         int                        `json:"messages"`
 	Recent           int                        `json:"recent"`
@@ -102,7 +106,7 @@ type uiOverviewSession struct {
 	HandedOff        int                        `json:"handed_off"`
 	Chain            string                     `json:"chain"`
 	HandoffCodes     []string                   `json:"handoff_codes"`
-	PublicNameSource any                        `json:"public_name_source,omitempty"`
+	PublicNameSource *string                    `json:"public_name_source,omitempty"`
 	Machine          string                     `json:"machine,omitempty"`
 	ToolAccountID    int64                      `json:"tool_account_id,omitempty"`
 	Provider         string                     `json:"provider,omitempty"`
@@ -134,7 +138,7 @@ func (s *uiOverviewSession) applyQuadruplet(isOwned bool, machine string, toolAc
 	}
 	if model != nil {
 		if mv := strings.TrimSpace(*model); mv != "" {
-			s.Model = mv
+			s.Model = &mv
 		}
 	}
 }
@@ -192,12 +196,12 @@ type uiOverviewHumanMemberRef struct {
 
 // uiOverviewHumanParticipant is one of `threads[].human_participants`.
 type uiOverviewHumanParticipant struct {
-	UserID      int64  `json:"user_id"`
-	AgentType   string `json:"agent_type"`
-	DisplayName string `json:"display_name"`
-	IsMe        bool   `json:"is_me"`
-	Messages    int    `json:"messages"`
-	Presence    any    `json:"presence"`
+	UserID      int64           `json:"user_id"`
+	AgentType   string          `json:"agent_type"`
+	DisplayName string          `json:"display_name"`
+	IsMe        bool            `json:"is_me"`
+	Messages    int             `json:"messages"`
+	Presence    *uiUserPresence `json:"presence"`
 }
 
 // uiOverviewThreadSharing is the `sharing` block of a team thread (null otherwise).
@@ -257,15 +261,15 @@ type uiOverviewThreadHuman struct {
 // external authors; summary or excerpt is always present (excerpt may be "");
 // public_name_source only when resolved.
 type uiOverviewLast3 struct {
-	ID               int64  `json:"id"`
-	AuthorCode       any    `json:"author_code"`
-	AuthorName       string `json:"author_name"`
-	CreatedAt        string `json:"created_at"`
-	External         bool   `json:"external,omitempty"`
-	Externe          bool   `json:"externe,omitempty"`
-	PublicNameSource any    `json:"public_name_source,omitempty"`
-	Summary          any    `json:"summary,omitempty"`
-	Excerpt          any    `json:"excerpt,omitempty"`
+	ID               int64   `json:"id"`
+	AuthorCode       *string `json:"author_code"`
+	AuthorName       string  `json:"author_name"`
+	CreatedAt        string  `json:"created_at"`
+	External         bool    `json:"external,omitempty"`
+	Externe          bool    `json:"externe,omitempty"`
+	PublicNameSource *string `json:"public_name_source,omitempty"`
+	Summary          *string `json:"summary,omitempty"`
+	Excerpt          *string `json:"excerpt,omitempty"`
 }
 
 // uiOverviewHuman is one line of `window.humans` (the user's own human agents).
@@ -306,7 +310,7 @@ type uiOverviewGuest struct {
 	DisplayName string                  `json:"display_name"`
 	ThreadID    int64                   `json:"thread_id"`
 	Active      bool                    `json:"active"`
-	Presence    any                     `json:"presence"`
+	Presence    *uiGatewayPresence      `json:"presence"`
 }
 
 // uiOverviewGuestThread is the single thread line a guest carries once it wrote.
@@ -325,14 +329,14 @@ type uiOverviewLiaison struct {
 	IsMine           bool                  `json:"is_mine"`
 	Team             uiOverviewLiaisonTeam `json:"team"`
 	Direction        string                `json:"direction"`
-	ExpiresAt        any                   `json:"expires_at"`
+	ExpiresAt        *string               `json:"expires_at"`
 	Listening        bool                  `json:"listening"`
 	Opening          bool                  `json:"opening"`
 	Open             bool                  `json:"open"`
 	SessionID        *int64                `json:"session_id"`
-	SessionCode      any                   `json:"session_code"`
-	SessionRole      any                   `json:"session_role"`
-	PublicNameSource any                   `json:"public_name_source,omitempty"`
+	SessionCode      *string               `json:"session_code"`
+	SessionRole      *string               `json:"session_role"`
+	PublicNameSource *string               `json:"public_name_source,omitempty"`
 }
 
 // uiOverviewLiaisonTeam is the team block of a liaison.
@@ -346,29 +350,29 @@ type uiOverviewLiaisonTeam struct {
 
 // uiOverviewTeamAgent is one of `teams[].agents` (a lent agent).
 type uiOverviewTeamAgent struct {
-	AvailabilityID   int64  `json:"availability_id"`
-	Name             string `json:"name"`
-	AgentType        string `json:"agent_type"`
-	OwnerDisplayName string `json:"owner_display_name"`
-	IsMine           bool   `json:"is_mine"`
-	Direction        string `json:"direction"`
-	Listening        bool   `json:"listening"`
-	Opening          bool   `json:"opening"`
-	Open             bool   `json:"open"`
-	SessionCode      any    `json:"session_code"`
-	ExpiresAt        any    `json:"expires_at"`
-	PublicNameSource any    `json:"public_name_source,omitempty"`
+	AvailabilityID   int64   `json:"availability_id"`
+	Name             string  `json:"name"`
+	AgentType        string  `json:"agent_type"`
+	OwnerDisplayName string  `json:"owner_display_name"`
+	IsMine           bool    `json:"is_mine"`
+	Direction        string  `json:"direction"`
+	Listening        bool    `json:"listening"`
+	Opening          bool    `json:"opening"`
+	Open             bool    `json:"open"`
+	SessionCode      *string `json:"session_code"`
+	ExpiresAt        *string `json:"expires_at"`
+	PublicNameSource *string `json:"public_name_source,omitempty"`
 }
 
 // uiOverviewTeamMember is one of `teams[].members`.
 type uiOverviewTeamMember struct {
-	UserID            int64  `json:"user_id"`
-	DisplayName       string `json:"display_name"`
-	HasMachine        bool   `json:"has_machine"`
-	IsMe              bool   `json:"is_me"`
-	Presence          any    `json:"presence"`
-	LastMessageAt     any    `json:"last_message_at"`
-	LastMessageSinceS any    `json:"last_message_since_s"`
+	UserID            int64           `json:"user_id"`
+	DisplayName       string          `json:"display_name"`
+	HasMachine        bool            `json:"has_machine"`
+	IsMe              bool            `json:"is_me"`
+	Presence          *uiUserPresence `json:"presence"`
+	LastMessageAt     *string         `json:"last_message_at"`
+	LastMessageSinceS *int64          `json:"last_message_since_s"`
 }
 
 // uiOverviewSharedThread is one of `teams[].shared_threads`.

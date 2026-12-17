@@ -1142,14 +1142,14 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 					LastSeenAt:     &cr.lastSeen,
 					DeclaredModels: lookupDeclaredModelsForSession(csDeclared, cr.machID, cr.aType),
 				})
-				mMap, ok := mObj.(map[string]any)
-				if !ok {
+				if mObj == nil {
 					continue
 				}
-				pctVal, ok := mMap["percent"].(int)
-				if !ok {
+				pctPtr := mObj.metricsPercent()
+				if pctPtr == nil {
 					continue
 				}
+				pctVal := *pctPtr
 				var compReq any
 				if cid, ok := compactionBySession[cr.sessID]; ok {
 					compReq = cid
@@ -1165,7 +1165,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 						"agent_type":           cr.aType,
 						"repo":                 nullableString(cr.repo),
 						"compaction_requested": compReq,
-						"metrics":              mMap,
+						"metrics":              mObj,
 					},
 				})
 			}
@@ -1482,7 +1482,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 	return out
 }
 
-func computeOverviewPeriod(now time.Time, windowH int) (windowStart time.Time, bucketMin int, buckets int, sinceVal any) {
+func computeOverviewPeriod(now time.Time, windowH int) (windowStart time.Time, bucketMin int, buckets int, sinceVal *string) {
 	alignGrid := func(bMin, count int) time.Time {
 		stepSec := int64(bMin * 60)
 		gridUnix := (now.UTC().Unix() / stepSec) * stepSec
@@ -1498,7 +1498,7 @@ func computeOverviewPeriod(now time.Time, windowH int) (windowStart time.Time, b
 		return alignGrid(240, 42), 240, 42, nil
 	case 720:
 		ws := now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -29)
-		return ws, 1440, 30, ws.Format(time.RFC3339)
+		return ws, 1440, 30, ptrOf(ws.Format(time.RFC3339))
 	default:
 		if windowH <= 0 {
 			return alignGrid(5, 36), 5, 36, nil

@@ -32,9 +32,9 @@ func overviewFixture() *uiOverviewResponse {
 			},
 			Guests: []uiOverviewGuest{{ThreadID: 10}, {ThreadID: 20}},
 		},
-		Liaisons: []uiOverviewLiaison{{SessionCode: "w1"}, {SessionCode: "p1"}},
+		Liaisons: []uiOverviewLiaison{{SessionCode: strPtr("w1")}, {SessionCode: strPtr("p1")}},
 		Teams: []uiOverviewTeam{
-			{ID: 1, OrganizationID: 5, Agents: []uiOverviewTeamAgent{{SessionCode: "p1"}}, SharedThreads: []uiOverviewSharedThread{}},
+			{ID: 1, OrganizationID: 5, Agents: []uiOverviewTeamAgent{{SessionCode: strPtr("p1")}}, SharedThreads: []uiOverviewSharedThread{}},
 			{ID: 2, OrganizationID: 6, Agents: []uiOverviewTeamAgent{}, SharedThreads: []uiOverviewSharedThread{{ID: 10, State: "open"}}},
 			{ID: 3, OrganizationID: 6, Agents: []uiOverviewTeamAgent{}, SharedThreads: []uiOverviewSharedThread{}},
 		},
@@ -109,7 +109,7 @@ func TestFilterOverviewByContext(t *testing.T) {
 	}
 	gotLiaisons := []any{}
 	for _, l := range p.Liaisons {
-		gotLiaisons = append(gotLiaisons, l.SessionCode)
+		gotLiaisons = append(gotLiaisons, derefStrPtr(l.SessionCode))
 	}
 	if !reflect.DeepEqual(gotLiaisons, []any{"w1"}) {
 		t.Errorf("liaisons = %v", gotLiaisons)
