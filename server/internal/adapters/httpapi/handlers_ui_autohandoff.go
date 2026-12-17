@@ -14,7 +14,7 @@ import (
 	"agora/shared/apiv3"
 )
 
-func (rt *Router) buildAutoHandoffPayload(ctx context.Context, userID int64) (autoHandoffSettingsResponse, error) {
+func (rt *Router) buildAutoHandoffPayload(ctx context.Context, userID int64) (*autoHandoffSettingsResponse, error) {
 	active := false
 	threshold := autoHandoffDefaultThreshold
 	onUnavailable := false
@@ -40,7 +40,7 @@ func (rt *Router) buildAutoHandoffPayload(ctx context.Context, userID int64) (au
 			&warmHibernateFallbackRequests, &warmHibernateFallbackTokens,
 		)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return autoHandoffSettingsResponse{}, fmt.Errorf("read auto-handoff settings: %w", err)
+			return nil, fmt.Errorf("read auto-handoff settings: %w", err)
 		}
 		if dbThreshold != nil && *dbThreshold > 0 {
 			threshold = *dbThreshold
@@ -59,7 +59,7 @@ func (rt *Router) buildAutoHandoffPayload(ctx context.Context, userID int64) (au
 		`, userID, dayStart).Scan(&todayCount)
 	}
 
-	return autoHandoffSettingsResponse{
+	return &autoHandoffSettingsResponse{
 		Active:                        active,
 		Threshold:                     threshold,
 		OnUnavailable:                 onUnavailable,
