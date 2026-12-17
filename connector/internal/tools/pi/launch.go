@@ -154,8 +154,17 @@ func (a *Agent) collectResult(c *conversation, output, errs string, exitErr erro
 		}
 		a.noteSession(c, info)
 	}
-	if r.ErrMessage == "" && exitErr != nil {
+	// A re-adopted turn always carries errProcessExited: that alone is no
+	// error — the output decides (like Vibe, MergeResults). And the reverse
+	// holds: an output cut before Pi's last event (agent_settled) is not a
+	// finished turn — its messages are kept (not acknowledged, requeued).
+	switch {
+	case r.outcome == "" && exitErr != nil && !errors.Is(exitErr, errProcessExited):
 		r.ErrMessage = withErrors(fmt.Errorf("%s", exitCode(exitErr)), errs).Error()
+		r.outcome = "error"
+	case !r.Settled && r.outcome != "error" && r.outcome != "aborted":
+		r.ErrMessage = "pi: turn not finished (output cut before agent_settled)"
+		r.ErrStatus = 0
 		r.outcome = "error"
 	}
 	return r
