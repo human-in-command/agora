@@ -70,6 +70,10 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if provider == "" && model != "" {
 		provider, _, _ = strings.Cut(model, "/")
 	}
+	// A local subscription: the model's prefix is the endpoint's id, not a
+	// provider name — the Odea provider stays "local" (the rule lives once in
+	// turnspine).
+	provider = turnspine.OdeaProvider(provider, model)
 	if provider != "" && model == "" {
 		return nil, contract.NewRefusal("a model is required for dsh on provider %s (provider/model)", provider)
 	}
@@ -100,7 +104,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if provider != "" && !a.dshReadable(provider, env) {
 		return nil, contract.NewRefusal("no credential readable by dsh for provider %s (the route's environment variable in the launch environment, or a custom route in the headless profile): spawn refused", provider)
 	}
-	patch, err := a.writePatch(job, model)
+	patch, err := a.writePatch(job, provider, model)
 	if err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}

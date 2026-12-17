@@ -37,6 +37,9 @@ var modelRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,39}/[~A-Za-z0-9][A-Za-z
 // routeFor (pure): the dsh route serving an Odea provider — "local" is served
 // by the deepseek-official route pointed at the local endpoint through
 // DEEPSEEK_BASE_URL; the others name the llm-pi-ai builtin of the same name.
+// The route always comes from the Odea provider, never from the model's
+// prefix: on a local subscription that prefix is the endpoint's id (see
+// turnspine.LocalProvider).
 func routeFor(provider string) string {
 	if strings.ToLower(strings.TrimSpace(provider)) == "local" {
 		return "deepseek-official"
@@ -225,16 +228,23 @@ func modelPatch(path string) (string, error) {
 }
 
 // writePatch: writes the model patch overlay of one conversation and returns
-// its path ("" when no model was requested — dsh's own default serves).
-func (a *Agent) writePatch(key, model string) (string, error) {
+// its path ("" when no model was requested — dsh's own default serves). The
+// route is routeFor(provider), the Odea provider of the launch — "local" on a
+// local subscription; the model written is the reference without its first
+// segment, which there is the provider's name or the endpoint's id, never
+// the dsh route.
+func (a *Agent) writePatch(key, provider, model string) (string, error) {
 	if model == "" {
 		return "", nil
 	}
 	if err := ModelAllowed(model); err != nil {
 		return "", err
 	}
-	provider, rest, _ := strings.Cut(model, "/")
 	route := routeFor(provider)
+	_, rest, _ := strings.Cut(model, "/")
+	if rest == "" {
+		rest = model
+	}
 	body := "- id: agent-default-model\n  config:\n    provider: " + route + "\n    model: " + rest + "\n"
 	if err := os.MkdirAll(a.patchesDir, 0o700); err != nil {
 		return "", err

@@ -27,9 +27,11 @@ func (c *conversation) SpineFirstPending() bool { return c == nil || c.SessionID
 // newConv: a fresh dsh conversation for a spawn job (the first turn runs
 // without --session-id; dsh's own id is adopted from its first `session` event).
 func (a *Agent) newConv(job, root string, l contract.Launch, model, _ string) *conversation {
-	return &conversation{
+	c := &conversation{
 		Record: turnspine.NewRecord(job, job, root, strings.TrimSpace(l.Repository), l.Role, model),
 	}
+	c.SetSpineProvider(strings.TrimSpace(l.Provider))
+	return c
 }
 
 // collectFacts: parses the turn's event stream, adopts the dsh session id
@@ -101,14 +103,19 @@ func (a *Agent) prepareTurn(key string, batch []turnspine.Entry) (turnspine.Turn
 		return empty, outcome, false
 	}
 	a.Mu.Lock()
-	provider := a.AccountProvider
+	account := a.AccountProvider
 	id := *c
 	a.Mu.Unlock()
-	if id.Model != "" {
-		if p, _, ok := strings.Cut(id.Model, "/"); ok {
-			provider = p
-		}
+	// The Odea provider of this conversation: the one chosen at spawn, kept on
+	// the record so a connector restart remembers it (fallback: the wired
+	// account's). On a local subscription the model's prefix is the endpoint's
+	// id, not a provider name: the provider stays "local" whatever the
+	// prefix — the rule lives once in turnspine.
+	provider := id.SpineProvider()
+	if provider == "" {
+		provider = account
 	}
+	provider = turnspine.OdeaProvider(provider, id.Model)
 	guardEnv, rerr := a.routeEnv(a.turnEnv(turnspine.ConfEnv(&a.Core), id.Role, turnspine.Identity(&id)...), provider)
 	if rerr != nil {
 		return empty, turnspine.TurnRefused(&a.Core, key, rerr), false
@@ -116,7 +123,7 @@ func (a *Agent) prepareTurn(key string, batch []turnspine.Entry) (turnspine.Turn
 	if err := a.nodeGuard(bin, guardEnv); err != nil {
 		return empty, turnspine.TurnRefused(&a.Core, key, err), false
 	}
-	patch, err := a.writePatch(id.Key, id.Model)
+	patch, err := a.writePatch(id.Key, provider, id.Model)
 	if err != nil {
 		return empty, turnspine.TurnRefused(&a.Core, key, err), false
 	}

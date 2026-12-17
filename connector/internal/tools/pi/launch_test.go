@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"agora/connector/internal/contract"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // seedSessionFile: writes a Pi session file for `key` in the agent's session
@@ -91,5 +92,75 @@ func TestFirstTurn429KeepsTheBrief(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second): // safety net only
 		t.Fatal("the 429 was not reported as a quota window")
+	}
+}
+
+// hasArgvPair: whether argv carries flag followed by want.
+func hasArgvPair(argv []string, flag, want string) bool {
+	for i := 0; i+1 < len(argv); i++ {
+		if argv[i] == flag && argv[i+1] == want {
+			return true
+		}
+	}
+	return false
+}
+
+// A local subscription (provider "local", model "<endpoint-id>/<model>"):
+// Pi must not refuse it — the prefix is the endpoint's id, not a provider
+// name — and the credential is checked on that id. First turn (Launch) and
+// next turn (prepareTurn) both carry the model as-is.
+func TestLocalSubscriptionLaunchAndNextTurn(t *testing.T) {
+	t.Parallel()
+	a, _ := newTestAgent(t)
+	// the local endpoint's key is in Pi's own models.json: the credential is
+	// read on the endpoint's id (the model's prefix)
+	a.readAuth = func() map[string]bool { return map[string]bool{"turbine": true} }
+	repo := filepath.Join(a.Home, "repo")
+	var firstArgv []string
+	orig := a.LaunchFile
+	a.LaunchFile = func(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
+		if firstArgv == nil {
+			firstArgv = append([]string(nil), argv...)
+		}
+		return orig(argv, folder, env, output, errs)
+	}
+	launched, err := a.Launch(contract.Launch{
+		Folder:      repo,
+		Provider:    "local",
+		Model:       "turbine/qwen4-35b-a3b",
+		Instruction: "dis bonjour",
+	})
+	if err != nil {
+		t.Fatalf("a local subscription must not be refused: %v", err)
+	}
+	a.Mu.Lock()
+	c := a.Convs[launched.SessionKey]
+	a.Mu.Unlock()
+	if c == nil {
+		t.Fatal("launched conversation missing")
+	}
+	if got := c.SpineProvider(); got != "local" {
+		t.Fatalf("the record keeps the launch provider: %q", got)
+	}
+	select {
+	case <-c.FirstDone:
+	case <-time.After(5 * time.Second): // safety net only
+		t.Fatal("first turn did not conclude")
+	}
+	// first turn: the model goes to pi as-is (its own models.json knows the
+	// endpoint's id as a provider)
+	if !hasArgvPair(firstArgv, "--model", "turbine/qwen4-35b-a3b") {
+		t.Fatalf("first turn argv has no --model turbine/qwen4-35b-a3b: %v", firstArgv)
+	}
+	// next turn: same model, resumed session
+	prep, outcome, ok := a.prepareTurn(launched.SessionKey, []turnspine.Entry{{ID: "m1", Thread: "4941", Text: "salut"}})
+	if !ok {
+		t.Fatalf("next turn refused: outcome %d", outcome)
+	}
+	if !hasArgvPair(prep.Argv, "--model", "turbine/qwen4-35b-a3b") {
+		t.Fatalf("next turn argv has no --model turbine/qwen4-35b-a3b: %v", prep.Argv)
+	}
+	if !hasArgvPair(prep.Argv, "--session-id", launched.SessionKey) {
+		t.Fatalf("next turn argv has no --session-id: %v", prep.Argv)
 	}
 }

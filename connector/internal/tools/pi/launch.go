@@ -36,14 +36,15 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if provider := strings.TrimSpace(l.Provider); provider != "" && model == "" {
 		return nil, contract.NewRefusal("a model is required for pi on provider %s (provider/model)", provider)
 	}
-	if provider := strings.TrimSpace(l.Provider); provider != "" && model != "" && !strings.HasPrefix(model, provider+"/") {
+	if provider := strings.TrimSpace(l.Provider); provider != "" && model != "" && !turnspine.ServesModel(provider, model) {
 		return nil, contract.NewRefusal("model %q is not served by provider %s", model, provider)
 	}
 	// Pi uses its own credentials (auth.json, models.json, provider env var):
 	// a provider without a key readable by Pi is refused here, no key is ever
-	// copied from another tool's configuration.
+	// copied from another tool's configuration. On a local subscription the
+	// model's prefix is the endpoint's id: the credential is checked on it.
 	if model != "" {
-		if p, _, ok := strings.Cut(model, "/"); ok && !a.piReadable(p) {
+		if p := turnspine.ModelPrefix(model); p != "" && !a.piReadable(p) {
 			return nil, contract.NewRefusal("no credential readable by Pi for provider %s (auth.json, models.json or its environment variable): spawn refused", p)
 		}
 	}
