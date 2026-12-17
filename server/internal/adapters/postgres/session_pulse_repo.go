@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"agora/server/internal/ports"
+	"agora/server/internal/sqllisting"
 )
 
 var _ ports.SessionPulseRepository = (*SessionRepo)(nil)
@@ -156,55 +157,7 @@ func (r *SessionRepo) ListPulseOpenSessions(ctx context.Context, agentIDs []int6
 		return nil, nil
 	}
 	q := QuerierFromContext(ctx, r.pool)
-	rows, err := q.Query(ctx, `
-		SELECT s.agent_id, s.id, s.code, COALESCE(s.role, ''), COALESCE(s.adapter, ''), COALESCE(s.session_key, ''),
-		       s.started_at, s.last_seen_at,
-		       s.wake_mode, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
-		       s.pid, s.cwd, s.delivery_blocked, s.delivery_blocked_at, s.model,
-		       s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, ''),
-		       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
-		       hh.state IS NOT NULL AS hibernated, COALESCE(hh.state, '') AS handoff_state
-		FROM sessions s
-		JOIN agents a ON a.id = s.agent_id
-		JOIN machines m ON m.id = a.machine_id
-		LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
-		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
-		LEFT JOIN session_metrics sm ON sm.session_id = s.id
-		LEFT JOIN LATERAL (
-			SELECT h.state
-			FROM handoffs h
-			WHERE h.session_id = s.id
-			  AND h.state IN ('hibernated', 'launch')
-			ORDER BY h.id DESC
-			LIMIT 1
-		) hh ON TRUE
-		WHERE s.agent_id = ANY($1::bigint[])
-		  AND " + sessionListedSQL("hh.state", "(s.ended_at IS NULL OR hh.state IS NOT NULL)") + "
-		  AND (
-		    $2::boolean
-		    OR m.owner_user_id = $3
-		    OR EXISTS (
-		      SELECT 1
-		      FROM thread_participants tp
-		      JOIN threads t ON t.id = tp.thread_id
-		      WHERE tp.session_id = s.id
-		        AND t.state = 'open'
-		        AND (
-		          t.owner_user_id = $3
-		          OR EXISTS (
-		            SELECT 1
-		            FROM team_members tm
-		            JOIN teams team ON team.id = tm.team_id
-		            LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
-		            WHERE tm.team_id = t.team_id
-		              AND tm.user_id = $3
-		              AND COALESCE(mb.role, 'member') <> 'guest'
-		          )
-		        )
-		    )
-		  )
-		ORDER BY s.agent_id ASC, s.id ASC
-	`, agentIDs, platformAdmin, userID)
+	rows, err := q.Query(ctx, pulseOpenSessionsQuery(), agentIDs, platformAdmin, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list pulse open sessions: %w", err)
 	}
@@ -231,4 +184,59 @@ func (r *SessionRepo) ListPulseOpenSessions(ctx context.Context, agentIDs []int6
 		return nil, fmt.Errorf("iterate pulse open sessions: %w", err)
 	}
 	return out, nil
+}
+
+// pulseOpenSessionsQuery is the query text of ListPulseOpenSessions. It is a
+// function so a test can read the text without a database: the listing rule has
+// to be concatenated into the statement, never quoted inside it.
+func pulseOpenSessionsQuery() string {
+	return `
+		SELECT s.agent_id, s.id, s.code, COALESCE(s.role, ''), COALESCE(s.adapter, ''), COALESCE(s.session_key, ''),
+		       s.started_at, s.last_seen_at,
+		       s.wake_mode, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
+		       s.pid, s.cwd, s.delivery_blocked, s.delivery_blocked_at, s.model,
+		       s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, ''),
+		       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
+		       hh.state IS NOT NULL AS hibernated, COALESCE(hh.state, '') AS handoff_state
+		FROM sessions s
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
+		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
+		LEFT JOIN session_metrics sm ON sm.session_id = s.id
+		LEFT JOIN LATERAL (
+			SELECT h.state
+			FROM handoffs h
+			WHERE h.session_id = s.id
+			  AND h.state IN ('hibernated', 'launch')
+			ORDER BY h.id DESC
+			LIMIT 1
+		) hh ON TRUE
+		WHERE s.agent_id = ANY($1::bigint[])
+		  AND ` + sqllisting.SessionListed("hh.state", "(s.ended_at IS NULL OR hh.state IS NOT NULL)") + `
+		  AND (
+		    $2::boolean
+		    OR m.owner_user_id = $3
+		    OR EXISTS (
+		      SELECT 1
+		      FROM thread_participants tp
+		      JOIN threads t ON t.id = tp.thread_id
+		      WHERE tp.session_id = s.id
+		        AND t.state = 'open'
+		        AND (
+		          t.owner_user_id = $3
+		          OR EXISTS (
+		            SELECT 1
+		            FROM team_members tm
+		            JOIN teams team ON team.id = tm.team_id
+		            LEFT JOIN memberships mb ON mb.organization_id = team.organization_id AND mb.user_id = tm.user_id
+		            WHERE tm.team_id = t.team_id
+		              AND tm.user_id = $3
+		              AND COALESCE(mb.role, 'member') <> 'guest'
+		          )
+		        )
+		    )
+		  )
+		ORDER BY s.agent_id ASC, s.id ASC
+	`
 }
