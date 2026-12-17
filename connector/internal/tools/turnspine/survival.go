@@ -26,15 +26,16 @@ import (
 
 // Persisted: a started turn, found again after a connector restart.
 type Persisted struct {
-	PID       int      `json:"pid,omitempty"`
-	Start     string   `json:"start,omitempty"`
-	Output    string   `json:"output,omitempty"`
-	Errors    string   `json:"errors,omitempty"`
-	OutputDir string   `json:"output_dir,omitempty"`
-	StartedAt string   `json:"started_at,omitempty"`
-	Detached  bool     `json:"detached,omitempty"`
-	First     bool     `json:"first,omitempty"`
-	Messages  []string `json:"messages,omitempty"`
+	PID        int      `json:"pid,omitempty"`
+	Start      string   `json:"start,omitempty"`
+	Output     string   `json:"output,omitempty"`
+	Errors     string   `json:"errors,omitempty"`
+	OutputDir  string   `json:"output_dir,omitempty"`
+	PromptFile string   `json:"prompt_file,omitempty"` // the turn's prompt file, deleted with the outputs
+	StartedAt  string   `json:"started_at,omitempty"`
+	Detached   bool     `json:"detached,omitempty"`
+	First      bool     `json:"first,omitempty"`
+	Messages   []string `json:"messages,omitempty"`
 }
 
 // Tail: what the persisted record of a turn says at connector startup.
@@ -301,8 +302,11 @@ func ConcludeTurn[C Conv](s Spine[C], c C) {
 		// same order as FollowFirstTurn: no lock held around the hooks
 		s.SpineLock()
 		c.SetSpineAwaitsFirst(false)
+		if bc, ok := any(c).(BaseConv); ok {
+			bc.SignalFirstDone() // bookkeeping: under the lock
+		}
 		s.SpineUnlock()
-		s.SpineAfterFirst(c)
+		s.SpineAfterFirst(c) // the hook alone, no lock held
 		s.SpineRestartDelivery(c.SpineKey())
 		s.SpineAfterTurn(c) // every turn's end, also a first turn taken back after a restart
 	} else if finished {
@@ -358,13 +362,14 @@ func OutputPaths(turnsRoot, unit string) (string, string, error) {
 }
 
 // Memorize: persist a started turn on the conversation.
-func Memorize[C Conv](s Spine[C], c C, t Turn, detached, first bool, messages []string, outputDir string, startedAt time.Time) {
+func Memorize[C Conv](s Spine[C], c C, t Turn, detached, first bool, messages []string, outputDir, promptFile string, startedAt time.Time) {
 	ev := &Persisted{
-		Detached:  detached,
-		First:     first,
-		Messages:  append([]string(nil), messages...),
-		OutputDir: outputDir,
-		StartedAt: startedAt.UTC().Format(time.RFC3339Nano),
+		Detached:   detached,
+		First:      first,
+		Messages:   append([]string(nil), messages...),
+		OutputDir:  outputDir,
+		PromptFile: promptFile,
+		StartedAt:  startedAt.UTC().Format(time.RFC3339Nano),
 	}
 	ev.PID, ev.Output, ev.Errors = t.Fingerprint()
 	if ev.PID > 0 && s.SpineMachine() != nil {
@@ -429,6 +434,9 @@ func DeleteOutputs(ev *Persisted) {
 	}
 	if ev.OutputDir != "" {
 		_ = os.RemoveAll(ev.OutputDir)
+	}
+	if ev.PromptFile != "" {
+		_ = os.Remove(ev.PromptFile)
 	}
 }
 

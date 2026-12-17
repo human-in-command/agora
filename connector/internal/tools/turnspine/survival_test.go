@@ -192,6 +192,13 @@ func TestConcludeTurnFirstRunsHooksWithoutLock(t *testing.T) {
 		if afterFirst != 1 || afterTurn != 1 {
 			t.Fatalf("terminated=%v: AfterFirst=%d AfterTurn=%d, want 1 and 1", terminated, afterFirst, afterTurn)
 		}
+		// the first-done signal ran (bookkeeping, under the lock at the call
+		// site — here structural), the hook ran with no lock held
+		select {
+		case <-conv.FirstDone:
+		default:
+			t.Fatalf("terminated=%v: FirstDone was not signaled", terminated)
+		}
 		if !firstFree || !turnFree {
 			t.Fatalf("terminated=%v: a hook ran with the lock held (firstFree=%v turnFree=%v)", terminated, firstFree, turnFree)
 		}
@@ -213,5 +220,75 @@ func TestWithErrorsKeepsStderrOnce(t *testing.T) {
 	other := WithErrors(errors.New("toolx: boom"), "line one\nline two\n")
 	if !strings.Contains(other.Error(), "; stderr:") {
 		t.Fatalf("a distinct stderr end is still appended: %q", other.Error())
+	}
+}
+
+// blockingTurn: a turn that never finishes (Result blocks), so the persisted
+// record stays in place while the test reads it.
+type blockingTurn struct{ done chan struct{} }
+
+func (t *blockingTurn) Finished() <-chan struct{}          { return t.done }
+func (t *blockingTurn) Result() (string, error)            { <-t.done; return "", nil }
+func (t *blockingTurn) Errors() string                     { return "" }
+func (t *blockingTurn) Active() bool                       { return true }
+func (t *blockingTurn) Stop() error                        { return nil }
+func (t *blockingTurn) Fingerprint() (int, string, string) { return 4242, "", "" }
+
+// TestLaunchTurnRecordsPromptFile: the prompt file path goes to LaunchTurn,
+// which hands it to Memorize — recorded on the persisted turn before the first
+// turn can end, so it is deleted with the turn's outputs even if the turn ends
+// at once.
+func TestLaunchTurnRecordsPromptFile(t *testing.T) {
+	tmp := t.TempDir()
+	pf := filepath.Join(tmp, "turn.prompt")
+	if err := os.WriteFile(pf, []byte("prompt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	core := NewCore[*recConv]("toolx", nil, nil, nil)
+	core.FileState = filepath.Join(tmp, "state.json")
+	core.Wrap = func(argv []string, _ *[]string) []string { return argv }
+	core.CollectFacts = func(_ *recConv, _, _ string) Facts { return Facts{} }
+	core.Resumable = func(_ *recConv) bool { return false }
+	conv := &recConv{Record: Record{Key: "k1", Job: "k1", FirstDone: make(chan struct{})}}
+	conv.SetSpineAwaitsFirst(true)
+	core.Convs["k1"] = conv
+	bt := &blockingTurn{done: make(chan struct{})}
+	core.Start = func(_ []string, _ string, _ []string) (Turn, error) { return bt, nil }
+	core.LaunchFile = nil
+	if _, err := LaunchTurn(&core, conv, []string{"/bin/tool"}, tmp, nil, pf); err != nil {
+		t.Fatal(err)
+	}
+	ev := conv.SpinePersisted()
+	if ev == nil || ev.PromptFile != pf {
+		t.Fatalf("persisted = %+v, want PromptFile %q", ev, pf)
+	}
+	close(bt.done) // let the background follow finish before the test ends
+	core.Jobs.Wait()
+}
+
+// TestRunBatchDeletesPromptFileOnFailure: when the turn fails to start, the
+// batch's prompt file is deleted (the old adapter did it in both failure cases).
+func TestRunBatchDeletesPromptFileOnFailure(t *testing.T) {
+	tmp := t.TempDir()
+	pf := filepath.Join(tmp, "turn.prompt")
+	if err := os.WriteFile(pf, []byte("prompt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	core := NewCore[*recConv]("toolx", nil, nil, nil)
+	core.FileState = filepath.Join(tmp, "state.json")
+	core.Wrap = func(argv []string, _ *[]string) []string { return argv }
+	conv := &recConv{Record: Record{Key: "k1", Job: "k1", FirstDone: make(chan struct{})}}
+	core.Convs["k1"] = conv
+	core.PrepareTurn = func(key string, batch []Entry) (TurnPrep[*recConv], int, bool) {
+		return TurnPrep[*recConv]{Conv: conv, Folder: tmp, Argv: []string{"/bin/tool"}, PromptFile: pf}, 0, true
+	}
+	core.Start = func(_ []string, _ string, _ []string) (Turn, error) { return nil, errors.New("no binary") }
+	core.LaunchFile = nil
+	r := RunBatch(&core, "k1", []Entry{{ID: "1", Text: "hi"}})
+	if r.Outcome != TurnFailed {
+		t.Fatalf("outcome = %d, want TurnFailed", r.Outcome)
+	}
+	if _, err := os.Stat(pf); !os.IsNotExist(err) {
+		t.Fatal("the prompt file was not deleted on the failed start")
 	}
 }

@@ -78,7 +78,8 @@ type Spine[C Conv] interface {
 	// SpineRenderReadopted: fold a later turn readopted from disk.
 	SpineRenderReadopted(c C, ev *Persisted, output, errs string, startedAt time.Time)
 	SpineRestartDelivery(key string)
-	// SpineAfterFirst: called with no lock held, once awaitsFirst is false.
+	// SpineAfterFirst: the end-of-first-turn hook, called with no lock held,
+	// once awaitsFirst is false (the first-done signal ran under the lock).
 	SpineAfterFirst(c C)
 	// SpineAfterTurn: every turn's end — no lock held, also when the session
 	// was terminated during the turn.

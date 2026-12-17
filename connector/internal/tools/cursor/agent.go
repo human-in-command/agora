@@ -360,7 +360,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	sup = append(sup, [2]string{"ODEA_CURSOR_JOB", job}, [2]string{turnKeyVar, job})
 	sup = append(sup, mcpEnv...)
 	a.tightenCursor() // at spawn, before the turn
-	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, a.turnEnv(l.Env, l.Role, sup)); err != nil {
+	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, a.turnEnv(l.Env, l.Role, sup), ""); err != nil {
 		return nil, err
 	}
 	a.journal("launch %s: turn started in %s (session %d%s)", job, root, c.SpineSID(), launchChoice(turn))

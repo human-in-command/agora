@@ -6,6 +6,7 @@ package turnspine
 import (
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"agora/connector/internal/contract"
@@ -51,10 +52,13 @@ func Identity[C BaseConv](cv C) [][2]string {
 
 // LaunchTurn: starts the first turn of a spawn; on start failure the
 // conversation is ended, else the turn is memorized and followed in background.
-func LaunchTurn[C BaseConv](c *Core[C], cv C, argv []string, folder string, env []string) (Turn, error) {
+func LaunchTurn[C BaseConv](c *Core[C], cv C, argv []string, folder string, env []string, promptFile string) (Turn, error) {
 	startedAt := time.Now()
 	t, detached, err := LaunchProcess(c, argv, folder, env, TurnUnitName(c.Tool, cv.SpineName()))
 	if err != nil {
+		if promptFile != "" {
+			_ = os.Remove(promptFile)
+		}
 		c.Mu.Lock()
 		cv.SetSpineTerminated(true)
 		cv.SetSpineAwaitsFirst(false)
@@ -62,8 +66,8 @@ func LaunchTurn[C BaseConv](c *Core[C], cv C, argv []string, folder string, env 
 		c.SpinePersist()
 		return nil, contract.NewFailure("%s failed to start: %v", c.Tool, err)
 	}
-	Memorize(c, cv, t, detached, true, nil, "", startedAt)
-	c.SpineInBackground(func() { FollowFirstTurn(c, cv, t, argv, folder, env, startedAt) })
+	Memorize(c, cv, t, detached, true, nil, "", promptFile, startedAt)
+	c.SpineInBackground(func() { FollowFirstTurn(c, cv, t, argv, folder, env, promptFile, startedAt) })
 	return t, nil
 }
 
@@ -71,7 +75,7 @@ func LaunchTurn[C BaseConv](c *Core[C], cv C, argv []string, folder string, env 
 // the adapter wired FirstRetry, a transient failure of the first turn (a cold
 // endpoint warming up) is retried with the same command, within the delay the
 // hook returns, before the failure is folded in.
-func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder string, env []string, startedAt time.Time) {
+func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder string, env []string, promptFile string, startedAt time.Time) {
 	attempt := 0
 	for {
 		output, errTurn := t.Result()
@@ -106,7 +110,7 @@ func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder
 					c.TurnGaveUp(cv.SpineKey(), true, fmt.Sprintf("%s failed to restart: %v", c.Tool, err))
 					break
 				}
-				Memorize(c, cv, nt, detached, true, nil, "", startedAt)
+				Memorize(c, cv, nt, detached, true, nil, "", promptFile, startedAt)
 				t = nt
 				continue
 			}
@@ -117,8 +121,9 @@ func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder
 	}
 	c.Mu.Lock()
 	cv.SetSpineAwaitsFirst(false)
+	cv.SignalFirstDone() // bookkeeping: under the lock
 	c.Mu.Unlock()
-	c.SpineAfterFirst(cv) // no lock held: the hook may touch files
+	c.SpineAfterFirst(cv) // the hook alone, no lock held: it may touch files
 	c.SpineRestartDelivery(cv.SpineKey())
 	c.SpineAfterTurn(cv)
 }
@@ -306,6 +311,9 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) BatchResult {
 	t, detached, err := LaunchProcess(c, prep.Argv, prep.Folder, prep.Env,
 		TurnUnitName(c.Tool, prep.Conv.SpineName()))
 	if err != nil {
+		if prep.PromptFile != "" {
+			_ = os.Remove(prep.PromptFile)
+		}
 		c.SpineJournal("conversation %s: turn failed to start (%v)", key, err)
 		c.TurnFailed(key, false, err.Error())
 		return BatchResult{Outcome: TurnFailed}
@@ -316,6 +324,9 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) BatchResult {
 		c.Mu.Unlock()
 		_ = t.Stop()
 		AbandonFiles(t, "")
+		if prep.PromptFile != "" {
+			_ = os.Remove(prep.PromptFile)
+		}
 		return BatchResult{Outcome: TurnWaiting}
 	}
 	c.Mu.Unlock()
@@ -325,7 +336,7 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) BatchResult {
 			ids = append(ids, e.ID)
 		}
 	}
-	Memorize(c, cv, t, detached, false, ids, "", startedAt)
+	Memorize(c, cv, t, detached, false, ids, "", prep.PromptFile, startedAt)
 	defer EraseTurn(c, cv, t)
 	c.SpineJournal("conversation %s: turn started (session %s)", key, cv.SpineName())
 	return ReportTurn(c, prep, t, batch, startedAt)

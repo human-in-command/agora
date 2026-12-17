@@ -1,0 +1,39 @@
+[
+  {
+    "key": "grok-1766000000-1",
+    "job": "grok-1766000000-1",
+    "session_uuid": "11111111-2222-4333-8444-555555555555",
+    "conversation": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+    "folder": "/repo",
+    "repository": "demo",
+    "role": "worker",
+    "session_id": 42,
+    "code": "ab12",
+    "terminated": false,
+    "model": "grok-build",
+    "turn_model": "grok-build",
+    "turn_since": "2026-12-17T10:00:00.000000Z",
+    "turn_end": "2026-12-17T10:05:00.000000Z",
+    "tokens": {
+      "input": 100,
+      "output": 5,
+      "cache_read": 8600,
+      "cache_write": 100,
+      "requests": 1,
+      "turns": 1,
+      "context": 11205,
+      "context_at": "2026-12-17T10:04:00.000000Z"
+    },
+    "persisted_turn": {
+      "pid": 4242,
+      "start": "424242",
+      "output": "/state/grok-tours/grok-1766000000-1.out",
+      "errors": "/state/grok-tours/grok-1766000000-1.err",
+      "prompt_file": "/state/grok-tours/grok-1766000000-1.prompt",
+      "detached": true,
+      "first": false,
+      "messages": ["17"]
+    },
+    "to_acknowledge": ["18"]
+  }
+]

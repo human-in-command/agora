@@ -74,7 +74,7 @@ func (a *Agent) exportDirFor(unit string) string {
 }
 
 func (a *Agent) memorize(c *conversation, t currentTurn, detached, first bool, messages []string, outputDir string, startedAt time.Time) {
-	turnspine.Memorize(a, c, t, detached, first, messages, outputDir, startedAt)
+	turnspine.Memorize(a, c, t, detached, first, messages, outputDir, "", startedAt)
 }
 
 func (a *Agent) eraseTurn(c *conversation, t currentTurn) { turnspine.EraseTurn(a, c, t) }

@@ -43,10 +43,11 @@ type BaseConv interface {
 
 // TurnPrep: a batch turn prepared by the adapter, ready to launch.
 type TurnPrep[C BaseConv] struct {
-	Conv   C
-	Folder string
-	Argv   []string
-	Env    []string // the checked environment — what is checked is what runs
+	Conv       C
+	Folder     string
+	Argv       []string
+	Env        []string // the checked environment — what is checked is what runs
+	PromptFile string   // the turn's prompt file, when the prompt does not go on the command line
 }
 
 // Load: reads the adapter's persisted conversations (connector restart).
