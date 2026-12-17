@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"agora/server/internal/ports"
+	"agora/server/internal/sqllisting"
 )
 
 var _ ports.SessionUIListRepository = (*SessionRepo)(nil)
@@ -14,40 +15,7 @@ var _ ports.SessionUIListRepository = (*SessionRepo)(nil)
 // owned by ownerUserID ordered by open status then session ID.
 func (r *SessionRepo) ListUISessions(ctx context.Context, ownerUserID int64) ([]ports.UISessionListRow, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	rows, err := q.Query(ctx, `
-		SELECT s.id, s.agent_id, m.id, s.code, COALESCE(s.role, ''), a.name,
-		       a.name || '@' || m.name, m.name, a.agent_type,
-		       COALESCE(NULLIF(a.repo, ''), 'aucun'),
-		       COALESCE(s.cwd, ''),
-		       s.started_at, s.ended_at, s.end_reason, s.last_seen_at,
-		       s.model, s.reasoning, s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, ''),
-		       CASE WHEN LOWER(COALESCE(ta.type, '')) = 'local' THEN 'local'
-		            ELSE COALESCE(NULLIF(ta.billing_tier_override, ''), NULLIF(ta.billing_tier, ''), '') END,
-		       s.delivery_blocked,
-		       s.auto_successor_excluded, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
-		       s.capabilities,
-		       (SELECT i.capabilities FROM installations i
-		        WHERE i.machine_id = m.id AND LOWER(i.tool) = LOWER(a.agent_type) LIMIT 1),
-		       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
-		       sm.tokens_input, sm.tokens_output, sm.tokens_cache_read, sm.tokens_cache_write, sm.tokens_request_count,
-		       h.id, h.state, h.has_note, h.trigger_kind, h.reason
-		FROM sessions s
-		JOIN agents a ON a.id = s.agent_id
-		JOIN machines m ON m.id = a.machine_id
-		LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
-		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
-		LEFT JOIN session_metrics sm ON sm.session_id = s.id
-		LEFT JOIN LATERAL (
-			SELECT id, state, (handoff_note IS NOT NULL AND handoff_note <> '') AS has_note, trigger_kind, reason
-			FROM handoffs
-			WHERE session_id = s.id AND state IN ('handoff_note', 'launch', 'hibernated')
-			ORDER BY id DESC
-			LIMIT 1
-		) h ON TRUE
-		WHERE m.owner_user_id = $1
-		  AND (s.ended_at IS NULL OR s.ended_at >= now() - interval '7 days' OR h.state = 'hibernated')
-		ORDER BY (s.ended_at IS NOT NULL) ASC, s.id ASC
-	`, ownerUserID)
+	rows, err := q.Query(ctx, uiSessionsListQuery(), ownerUserID)
 	if err != nil {
 		return nil, fmt.Errorf("list ui sessions: %w", err)
 	}
@@ -235,4 +203,44 @@ func (r *SessionRepo) ListSpawnedSessionIDs(ctx context.Context, sessionIDs []in
 		return nil, fmt.Errorf("iterate spawned session ids: %w", err)
 	}
 	return out, nil
+}
+
+// uiSessionsListQuery is the query text of ListUISessions. It is a function so a
+// test can read the text without a database: the listing rule has to be
+// concatenated into the statement, never quoted inside it.
+func uiSessionsListQuery() string {
+	return `
+		SELECT s.id, s.agent_id, m.id, s.code, COALESCE(s.role, ''), a.name,
+		       a.name || '@' || m.name, m.name, a.agent_type,
+		       COALESCE(NULLIF(a.repo, ''), 'aucun'),
+		       COALESCE(s.cwd, ''),
+		       s.started_at, s.ended_at, s.end_reason, s.last_seen_at,
+		       s.model, s.reasoning, s.tool_account_id, COALESCE(ta.provider, ''), COALESCE(ta.label, ''),
+		       CASE WHEN LOWER(COALESCE(ta.type, '')) = 'local' THEN 'local'
+		            ELSE COALESCE(NULLIF(ta.billing_tier_override, ''), NULLIF(ta.billing_tier, ''), '') END,
+		       s.delivery_blocked,
+		       s.auto_successor_excluded, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
+		       s.capabilities,
+		       (SELECT i.capabilities FROM installations i
+		        WHERE i.machine_id = m.id AND LOWER(i.tool) = LOWER(a.agent_type) LIMIT 1),
+		       sm.context_used, sm.context_max, sm.nature, sm.metric_state, sm.metric_reason, sm.measured_at, sm.measured_for,
+		       sm.tokens_input, sm.tokens_output, sm.tokens_cache_read, sm.tokens_cache_write, sm.tokens_request_count,
+		       h.id, h.state, h.has_note, h.trigger_kind, h.reason
+		FROM sessions s
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN tool_accounts ta ON ta.id = s.tool_account_id
+		LEFT JOIN session_deliverers sd ON sd.session_id = s.id
+		LEFT JOIN session_metrics sm ON sm.session_id = s.id
+		LEFT JOIN LATERAL (
+			SELECT id, state, (handoff_note IS NOT NULL AND handoff_note <> '') AS has_note, trigger_kind, reason
+			FROM handoffs
+			WHERE session_id = s.id AND state IN ('handoff_note', 'launch', 'hibernated')
+			ORDER BY id DESC
+			LIMIT 1
+		) h ON TRUE
+		WHERE m.owner_user_id = $1
+		  AND ` + sqllisting.SessionListed("h.state", "(s.ended_at IS NULL OR s.ended_at >= now() - interval '7 days')") + `
+		ORDER BY (s.ended_at IS NOT NULL) ASC, s.id ASC
+	`
 }

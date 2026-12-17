@@ -48,7 +48,8 @@ test('un séparateur avant Terminer, jamais en tête', () => {
 });
 
 test('session terminée : tout est grisé avec sa raison (sauf la retirer du fil), plus de « Reprendre »', () => {
-  const items = P.sessionItems(session({ ended_at: '2026-10-09T10:00:00Z' }), tous);
+  const items = P.sessionItems(session({ ended_at: '2026-10-09T10:00:00Z',
+    end: { mode: 'none', reason_code: 'session_ended' } }), tous);
   assert.deepEqual(labels(items), ORDRE);
   assert.equal(item(items, 'Retirer').desactive, false);
   for (const i of items) {
@@ -167,9 +168,13 @@ test('fin demandée : le relais aussi est grisé', () => {
   assert.match(r.aide, /fin déjà demandée/);
 });
 
-test('fin impossible : « impossible : » devant la raison', () => {
-  const e = P.endEffect(session({ end: { mode: 'none', reason: 'pas de poste' } }));
-  assert.equal(P.endText(e), 'impossible : pas de poste');
+test('fin impossible : la cause est un code du serveur, les mots sont écrits ici', () => {
+  const finie = P.endEffect(session({ end: { mode: 'none', reason_code: 'session_ended' } }));
+  assert.equal(P.endText(finie), 'impossible : la session est déjà terminée');
+  const autre = P.endEffect(session({ end: { mode: 'none', reason_code: 'inconnu' } }));
+  assert.equal(P.endText(autre), 'impossible : fin impossible');
+  const muet = P.endEffect(session({ end: { mode: 'none' } }));
+  assert.equal(P.endText(muet), 'impossible : fin impossible');
 });
 
 test('effetFin : elle quitte ses fils à son nom seulement', () => {
@@ -179,6 +184,35 @@ test('effetFin : elle quitte ses fils à son nom seulement', () => {
     { id: 3, sujet: 'c', participating: false } ], closed: [] } });
   assert.match(P.endEffect(s).long, /quittera 1 fil ouvert$/);
   assert.equal(P.openThreads(s).length, 2);
+});
+
+// -- #1000: a sleeping session is ended, a finished one is not ---------------------------
+
+test('session en veille : Terminer reste possible, le serveur le dit', () => {
+  const s = session({ ended_at: '2026-12-17T09:00:00Z',
+    end: { mode: 'agora_only', reason_code: 'session_asleep' } });
+  const e = P.endEffect(s);
+  assert.equal(e.actif, true);
+  assert.equal(e.mode, 'agora_only');
+  assert.doesNotMatch(P.endText(e), /déjà terminée/);
+});
+
+test('session en veille : « Terminer » reste actif dans le menu, grisé sur une terminée', () => {
+  const veille = item(P.sessionItems(session({ ended_at: '2026-12-17T09:00:00Z',
+    end: { mode: 'agora_only', reason_code: 'session_asleep' } }), tous), 'Terminer');
+  assert.equal(veille.desactive, false);
+  const finie = item(P.sessionItems(session({ ended_at: '2026-12-17T09:00:00Z',
+    end: { mode: 'none', reason_code: 'session_ended' } }), tous), 'Terminer');
+  assert.equal(finie.desactive, true);
+  assert.match(finie.aide, /déjà terminée/);
+});
+
+test('session terminée : rien ne la termine, la cause du serveur est dite', () => {
+  const s = session({ ended_at: '2026-12-17T09:00:00Z',
+    end: { mode: 'none', reason_code: 'session_ended' } });
+  const e = P.endEffect(s);
+  assert.equal(e.actif, false);
+  assert.equal(P.endText(e), 'impossible : la session est déjà terminée');
 });
 
 // -- C3: orphan sessions when closing a thread ------------------------------------------
@@ -226,7 +260,7 @@ test('orphelines : rien sans fil ni sessions', () => {
 
 test('fin cochée : seules les cochées et terminables partent', () => {
   const a = session({ id: 10 });
-  const b = session({ id: 12, end: { mode: 'none', reason: 'x' } });
+  const b = session({ id: 12, end: { mode: 'none', reason_code: 'session_ended' } });
   const c = session({ id: 13, requested_end: { action: 1 } });
   const d = session({ id: 16 });
   assert.deepEqual(P.toTerminate([a, b, c, d], new Set([10, 12, 13])).map((s) => s.id), [10]);

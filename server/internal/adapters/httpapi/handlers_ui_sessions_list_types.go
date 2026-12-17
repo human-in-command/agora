@@ -48,10 +48,12 @@ type uiSessionLastActivity struct {
 }
 
 // uiSessionEndPolicy is the "end" object describing how the session may end.
+// ReasonCode is a code from a closed list, never prose: the screen writes the
+// sentence, in the language of the reader.
 type uiSessionEndPolicy struct {
-	Mode   string `json:"mode"`
-	Via    string `json:"via,omitempty"`
-	Reason string `json:"reason"`
+	Mode       string `json:"mode"`
+	Via        string `json:"via,omitempty"`
+	ReasonCode string `json:"reason_code,omitempty"`
 }
 
 // uiSessionActionRef references a pending action targeting the session.

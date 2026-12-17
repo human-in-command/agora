@@ -203,7 +203,7 @@ func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) u
 		StartedAt:       sr.StartedAt.UTC().Format(time.RFC3339Nano),
 		EndedAt:         usageTimeStrPtr(sr.EndedAt),
 		EndReason:       sr.EndReason,
-		End:             buildUISessionEndPolicy(isSpawned, sr.Deliverer),
+		End:             buildUISessionEndPolicy(sr, isSpawned, sr.Deliverer),
 		RequestedEnd:    reqEndVal,
 		Metrics: buildSessionMetricsView(bCtx.now, SessionMetricsInput{
 			Model:          sr.Model,
@@ -330,23 +330,39 @@ func buildUISessionHandoff(sr ports.UISessionListRow) *uiSessionHandoff {
 	}
 }
 
-func buildUISessionEndPolicy(isSpawned bool, deliverer *string) uiSessionEndPolicy {
+// buildUISessionEndPolicy says what ending would do, and whether it can be done at
+// all: a session that is only asleep can be ended (the sleep is cancelled and
+// nothing runs on a host), a session that has really finished cannot.
+func buildUISessionEndPolicy(sr ports.UISessionListRow, isSpawned bool, deliverer *string) uiSessionEndPolicy {
+	hibernated := sr.HandoffState != nil && *sr.HandoffState == "hibernated"
+	if !domain.SessionEndable(sr.EndedAt, hibernated) {
+		return uiSessionEndPolicy{
+			Mode:       "none",
+			ReasonCode: "session_ended",
+		}
+	}
+	if hibernated {
+		return uiSessionEndPolicy{
+			Mode:       "agora_only",
+			ReasonCode: "session_asleep",
+		}
+	}
 	if isSpawned {
 		return uiSessionEndPolicy{
-			Mode:   "process",
-			Via:    "launch",
-			Reason: "session spawned by Odea",
+			Mode:       "process",
+			Via:        "launch",
+			ReasonCode: "session_spawned",
 		}
 	}
 	if deliverer != nil && strings.TrimSpace(*deliverer) != "" {
 		return uiSessionEndPolicy{
-			Mode:   "agora_only",
-			Reason: "process started outside Odea: session closes in Odea only",
+			Mode:       "agora_only",
+			ReasonCode: "process_external",
 		}
 	}
 	return uiSessionEndPolicy{
-		Mode:   "agora_only",
-		Reason: "process not wakeable: session closes in Odea only",
+		Mode:       "agora_only",
+		ReasonCode: "process_not_wakeable",
 	}
 }
 

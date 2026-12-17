@@ -394,3 +394,38 @@ func (r *OrchestrationRepo) PostHandoffStageLines(
 	}
 	return out, rows.Err()
 }
+
+// HibernatedHandoffExists reports whether the session sleeps in a hibernated
+// handoff.
+func (r *OrchestrationRepo) HibernatedHandoffExists(ctx context.Context, sessionID int64) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	var exists bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM handoffs WHERE session_id = $1 AND state = 'hibernated')
+	`, sessionID).Scan(&exists); err != nil {
+		return false, fmt.Errorf("check hibernated handoff for session %d: %w", sessionID, err)
+	}
+	return exists, nil
+}
+
+// AbandonHibernatedHandoff cancels a sleep. Only a row still hibernated moves, so
+// a wake-up that claimed it first is never undone: the caller learns it from the
+// false answer and refuses the gesture.
+func (r *OrchestrationRepo) AbandonHibernatedHandoff(ctx context.Context, sessionID int64, reason string, now time.Time) (bool, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	trimmed := domain.TruncateRunes(strings.TrimSpace(reason), 500)
+	tag, err := q.Exec(ctx, `
+		UPDATE handoffs
+		SET state = 'abandoned',
+		    due_at = NULL,
+		    abandoned_at = COALESCE(abandoned_at, $2),
+		    seen_at = COALESCE(seen_at, $2),
+		    reason = COALESCE(NULLIF($3, ''), NULLIF(reason, ''), 'sleep ended')
+		WHERE session_id = $1
+		  AND state = 'hibernated'
+	`, sessionID, now, trimmed)
+	if err != nil {
+		return false, fmt.Errorf("abandon hibernated handoff of session %d: %w", sessionID, err)
+	}
+	return tag.RowsAffected() > 0, nil
+}

@@ -157,7 +157,7 @@ export interface UISessionRow {
   cwd?: string | null;
   has_folder?: boolean;
   /** The end policy of the session: how "end" behaves on it. */
-  end?: { mode: string; via?: string; reason?: string } | null;
+  end?: { mode: string; via?: string; reason_code?: string } | null;
   /** The handoff in progress or done (buildUISessionHandoff). */
   handoff?: {
     id: number;

@@ -48,4 +48,12 @@ type WarmHibernateHandoffRepository interface {
 	ClaimHibernatedHandoffForLaunch(ctx context.Context, handoffID int64, dueAt time.Time) (domain.Handoff, error)
 	SetHandoffLaunchAction(ctx context.Context, handoffID, actionID int64) (domain.Handoff, error)
 	PostHandoffStageLines(ctx context.Context, predecessorSessionID int64, content string, eventData []byte, now time.Time) ([]domain.HandoffTransferredThread, error)
+	// HibernatedHandoffExists reports whether the session sleeps in a hibernated
+	// handoff, the only state a wake-up can take.
+	HibernatedHandoffExists(ctx context.Context, sessionID int64) (bool, error)
+	// AbandonHibernatedHandoff cancels a sleep: the handoff becomes abandoned with
+	// the reason it was given, its note stays readable, and no later message wakes
+	// the session. It reports false when there was no sleep to cancel — a wake-up
+	// that claimed the row first wins, and the caller must not pretend otherwise.
+	AbandonHibernatedHandoff(ctx context.Context, sessionID int64, reason string, now time.Time) (bool, error)
 }

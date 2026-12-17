@@ -21904,7 +21904,7 @@ components:
               type: object
             mode:
               type: object
-            reason:
+            reason_code:
               type: object
             via:
               type: object

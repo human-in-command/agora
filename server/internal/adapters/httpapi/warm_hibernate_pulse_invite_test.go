@@ -22,7 +22,9 @@ import (
 // real PostgreSQL 17 that:
 //  1. GET /api/v3/pulse includes warm-hibernated sessions with
 //     state="hibernated", hibernated=true, handoff.state="hibernated", and
-//     does not count them in sessions_ended or machine listening counts.
+//     does not count them in sessions_ended or machine listening counts. The
+//     session slept in an open thread; one that sleeps in none leaves the pulse
+//     (#1000), which is why only the first agent is expected there.
 //  2. POST /api/v3/threads with a hibernated session code resolves it (instead
 //     of returning 409 session_ended) and wakes the hibernated handoff.
 //  3. POST /api/v3/threads/{id}/participants targeting a bare agent@machine
@@ -169,6 +171,25 @@ func TestWarmHibernatePulseVisibilityAndInviteWakePG17(t *testing.T) {
 
 	sess1ID, handoff1ID := seedHibernated(worker1ID, "hp001", "Product Owner")
 	_, handoff2ID := seedHibernated(worker2ID, "hp002", "Reviewer")
+
+	// One open thread holds worker1's session: a sleeping session is listed while one
+	// of its threads is open, so it stays in the pulse. worker2's sleeps in none and
+	// leaves it, yet an invitation by its code still wakes it — part 3 proves that, and
+	// it is why "no open thread" means "not listed", never "cannot be woken".
+	var openThreadID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO threads (subject, created_by, created_session, state, scope, owner_user_id, last_activity_at)
+		VALUES ('Where worker1 wakes', $1, $2, 'open', 'personal', $3, $4)
+		RETURNING id
+	`, worker1ID, sess1ID, ownerID, clk.Now().UTC()).Scan(&openThreadID); err != nil {
+		t.Fatalf("seed open thread: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, joined_at)
+		VALUES ($1, $2, $3, 'creator', $4)
+	`, openThreadID, worker1ID, sess1ID, clk.Now().UTC()); err != nil {
+		t.Fatalf("seed participant: %v", err)
+	}
 
 	// Seed a truly ended session (no hibernated handoff) to verify 409 session_ended stays intact.
 	startedAt := clk.Now().UTC().Add(-2 * time.Hour)

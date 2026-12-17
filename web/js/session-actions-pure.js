@@ -121,10 +121,18 @@ export function openThreads(s) {
 // Keys, translated at use.
 const VIA = { launch: 'gs.via_launch', key: 'gs.via_key', pid: 'gs.via_pid' };
 
+// Why the gesture is refused, by the code the server sends (`end.reason_code`). The
+// server sends a code, never a sentence: the words are written here, in the language
+// of the reader.
+const CAUSE = { session_ended: 'gs.already_ended_long' };
+
 /**
  * What "end" would do to this session, in words: `mode`, `actif` (the action is possible),
- * `court` (a tag), `long` (the sentence of the confirmation). A session that is ended,
- * unknown to the view, or whose end is already requested from its machine, cannot be ended.
+ * `court` (a tag), `long` (the sentence of the confirmation). The server decides whether
+ * the gesture is possible — `end.mode` is "none" with the code of its reason when it is not,
+ * which is how a session that is only asleep stays endable while a finished one does not. A
+ * session unknown to the view, or whose end is already requested from its machine, cannot be
+ * ended.
  */
 /**
  * @param {UISessionRow|null|undefined} s
@@ -133,10 +141,9 @@ const VIA = { launch: 'gs.via_launch', key: 'gs.via_key', pid: 'gs.via_pid' };
 export function endEffect(s) {
   if (!s) return { mode: 'none', actif: false, court: 'impossible',
     long: tp('gs.fin_unknown_long') };
-  if (s.ended_at) return { mode: 'none', actif: false, court: tp('gs.already_ended'), long: tp('gs.already_ended_long') };
   if (s.requested_end) return { mode: 'requested', actif: false, court: tp('gs.end_requested'),
     long: tp('gs.end_requested_long') };
-  const f = /** @type {{mode?: string, via?: string, reason?: string}} */ (s.end || { mode: 'none' });
+  const f = /** @type {{mode?: string, via?: string, reason_code?: string}} */ (s.end || { mode: 'none' });
   // It leaves the threads where it is under its name; the row of its agent stays.
   const n = openThreads(s).filter((x) => x.by_session !== false).length;
   const leaves = n ? tp('gs.will_leave', { n, fils: tn('gs.n_open_threads', n) }) : '';
@@ -148,7 +155,8 @@ export function endEffect(s) {
     return { mode: 'agora_only', actif: true, court: tp('gs.fin_agora_short'),
       long: tp('gs.fin_agora', { quitte: leaves }) };
   }
-  return { mode: 'none', actif: false, court: 'impossible', long: f.reason || tp('gs.fin_impossible') };
+  return { mode: 'none', actif: false, court: 'impossible',
+    long: tp((f.reason_code && CAUSE[f.reason_code]) || 'gs.fin_impossible') };
 }
 
 /**
@@ -256,9 +264,10 @@ export function sessionItems(s, ctx) {
       ctx.retirerAide || tp('gs.remove_tip'),
       ctx.retirer ? null : tp('gs.remove_outside')));
   items.push('-');
-  if (agent || terminated) {
-    items.push(item(tp('gs.end_session'), null, null, agent ? fullAgent() : tp('gs.session_already_ended'),
-      { danger: true }));
+  // The end follows the server's policy, never `ended_at`: a session that is only
+  // asleep is ended, a session that has really finished is not.
+  if (agent) {
+    items.push(item(tp('gs.end_session'), null, null, fullAgent(), { danger: true }));
   } else {
     const e = endEffect(s);
     items.push(item(tp('gs.end_session'), ctx.terminer, e.long, e.actif ? null : endText(e), { danger: true }));
