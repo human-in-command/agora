@@ -1,6 +1,7 @@
 package pi
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -104,7 +105,7 @@ func (a *Agent) declareLaunch(declare func(contract.Signal) (contract.Declared, 
 	l contract.Launch, model, thinking string) (*conversation, contract.Declared, error) {
 	c := &conversation{
 		Key: job, Job: job, Folder: root, Repository: strings.TrimSpace(l.Repository), Role: l.Role,
-		Model: model, Thinking: thinking, awaitsFirst: true,
+		Model: model, Thinking: thinking, awaitsFirst: true, firstDone: make(chan struct{}),
 	}
 	a.retain(c)
 	d, err := declare(contract.Signal{
@@ -207,6 +208,7 @@ func (a *Agent) followFirstTurn(c *conversation, t currentTurn, startedAt time.T
 		a.eraseTurn(c, t)
 		a.mu.Lock()
 		c.awaitsFirst = false
+		a.signalFirstDone(c)
 		a.mu.Unlock()
 		if l, ok := a.deliveries.ByKey(c.Key).(*agentDelivery); ok {
 			l.restart()
@@ -221,7 +223,7 @@ func (a *Agent) followFirstTurn(c *conversation, t currentTurn, startedAt time.T
 
 func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, errs string, startedAt time.Time) {
 	code := exitCode(errTurn)
-	if errTurn == errProcessExited {
+	if errors.Is(errTurn, errProcessExited) {
 		code = "readopted"
 	}
 	r := a.collectResult(c, output, errs, errTurn, startedAt)
@@ -232,7 +234,7 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 	a.mu.Unlock()
 	if err := r.Err(); err != nil {
 		a.reportRateLimit(r)
-		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
+		err = withErrors(fmt.Errorf("%w (%s)", err, code), errs)
 		a.journal("spawn %s: first turn failed: %v", c.Job, contract.JournalCause(err.Error()))
 		a.TurnGaveUp(c.Key, true, err.Error())
 		return

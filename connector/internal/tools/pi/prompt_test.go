@@ -35,7 +35,7 @@ func TestBatchThatFits(t *testing.T) {
 	}
 	// one oversized message is cut with a pointer, never dropped silently
 	big := entry{id: "9", thread: "4941", text: strings.Repeat("x", 5000)}
-	batch, rest, note = batchThatFits([]entry{big}, 1000, "linux")
+	batch, rest, _ = batchThatFits([]entry{big}, 1000, "linux")
 	if len(batch) != 1 || len(rest) != 0 || !strings.Contains(batch[0].text, "truncated") {
 		t.Fatalf("oversized: batch=%d rest=%d text=%q", len(batch), len(rest), batch[0].text)
 	}

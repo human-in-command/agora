@@ -273,80 +273,94 @@ func ParseEvents(output string) Result {
 		if json.Unmarshal([]byte(line), &ev) != nil || ev.Type == "" {
 			continue
 		}
-		switch ev.Type {
-		case "session":
-			r.Session, r.Cwd = ev.ID, ev.Cwd
-		case "message_end":
-			if ev.Message == nil {
-				continue
-			}
-			m := ev.Message
-			if m.Role != "assistant" {
-				continue
-			}
-			if m.StopReason == "error" || m.StopReason == "aborted" {
-				r.outcome = m.StopReason
-				if m.ErrorMessage != "" {
-					r.ErrMessage = m.ErrorMessage
-					r.ErrStatus = structuredCode(m.ErrorMessage)
-				}
-				continue
-			}
-			r.outcome = "ok"
-			if m.Usage != nil {
-				r.Usage.Input += m.Usage.Input
-				r.Usage.Output += m.Usage.Output
-				r.Usage.CacheRead += m.Usage.CacheRead
-				r.Usage.CacheWrite += m.Usage.CacheWrite
-				r.Usage.Total += contextTokens(*m.Usage)
-				r.Requests++
-			}
-			if m.Provider != "" || m.Model != "" {
-				r.Provider = m.Provider
-				r.Model = m.Model
-				if m.Provider != "" {
-					r.Model = m.Provider + "/" + m.Model
-				}
-			}
-			if m.ThinkingLevel != "" {
-				r.Thinking = m.ThinkingLevel
-			}
-			if t := assistantText(m.Content); t != "" {
-				r.Text = t
-			}
-		case "auto_retry_start":
-			if ev.ErrorMessage != "" {
-				r.ErrMessage = ev.ErrorMessage
-				if c := structuredCode(ev.ErrorMessage); c != 0 {
-					r.ErrStatus = c
-				}
-			}
-		case "auto_retry_end":
-			if ev.Success != nil {
-				if *ev.Success {
-					r.outcome = "ok"
-				} else {
-					r.outcome = "error"
-					if ev.FinalError != "" {
-						r.ErrMessage = ev.FinalError
-					}
-					if c := structuredCode(r.ErrMessage); c != 0 {
-						r.ErrStatus = c
-					}
-				}
-			}
-		case "agent_settled":
-			r.Settled = true
-			if ev.Aborted != nil {
-				r.Aborted = *ev.Aborted
-			}
-		case "tool_execution_start":
-			if ev.ToolName != "" {
-				r.LastTool = ev.ToolName
-			}
-		}
+		applyEvent(&r, &ev)
 	}
 	return r
+}
+
+// applyEvent: folds one stream event into the result.
+func applyEvent(r *Result, ev *streamEvent) {
+	switch ev.Type {
+	case "session":
+		r.Session, r.Cwd = ev.ID, ev.Cwd
+	case "message_end":
+		applyMessageEnd(r, ev.Message)
+	case "auto_retry_start":
+		applyRetryStart(r, ev.ErrorMessage)
+	case "auto_retry_end":
+		applyRetryEnd(r, ev)
+	case "agent_settled":
+		r.Settled = true
+		if ev.Aborted != nil {
+			r.Aborted = *ev.Aborted
+		}
+	case "tool_execution_start":
+		if ev.ToolName != "" {
+			r.LastTool = ev.ToolName
+		}
+	}
+}
+
+// applyMessageEnd: the assistant message that ends a turn (or fails it).
+func applyMessageEnd(r *Result, m *streamMessage) {
+	if m == nil || m.Role != "assistant" {
+		return
+	}
+	if m.StopReason == "error" || m.StopReason == "aborted" {
+		r.outcome = m.StopReason
+		if m.ErrorMessage != "" {
+			r.ErrMessage = m.ErrorMessage
+			r.ErrStatus = structuredCode(m.ErrorMessage)
+		}
+		return
+	}
+	r.outcome = "ok"
+	if m.Usage != nil {
+		addUsage(&r.Usage, m.Usage)
+		r.Requests++
+	}
+	if m.Provider != "" || m.Model != "" {
+		r.Provider = m.Provider
+		r.Model = m.Model
+		if m.Provider != "" {
+			r.Model = m.Provider + "/" + m.Model
+		}
+	}
+	if m.ThinkingLevel != "" {
+		r.Thinking = m.ThinkingLevel
+	}
+	if t := assistantText(m.Content); t != "" {
+		r.Text = t
+	}
+}
+
+// applyRetryStart: a retry keeps the last error and its structured code.
+func applyRetryStart(r *Result, msg string) {
+	if msg == "" {
+		return
+	}
+	r.ErrMessage = msg
+	if c := structuredCode(msg); c != 0 {
+		r.ErrStatus = c
+	}
+}
+
+// applyRetryEnd: the retry verdict decides the final outcome.
+func applyRetryEnd(r *Result, ev *streamEvent) {
+	if ev.Success == nil {
+		return
+	}
+	if *ev.Success {
+		r.outcome = "ok"
+		return
+	}
+	r.outcome = "error"
+	if ev.FinalError != "" {
+		r.ErrMessage = ev.FinalError
+	}
+	if c := structuredCode(r.ErrMessage); c != 0 {
+		r.ErrStatus = c
+	}
 }
 
 // codeRe: the structured status embedded in a provider error

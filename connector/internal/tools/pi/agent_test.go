@@ -67,7 +67,8 @@ func newTestAgent(t *testing.T) (*Agent, *fakeMachine) {
 		Journal:     func(string) {},
 	}
 	bin := filepath.Join(d, "pi")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+	// placeholder only: the tests fake the launch, nothing ever executes it
+	if err := os.WriteFile(bin, []byte("fake pi\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	a.candidates = func() []string { return []string{bin} }
@@ -189,20 +190,16 @@ func TestLaunchTurnAndReadings(t *testing.T) {
 		t.Fatal(err)
 	}
 	// wait for the first turn to be followed to its end
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		a.mu.Lock()
-		c := a.convs[launched.SessionKey]
-		busy := c != nil && (c.turn != nil || c.awaitsFirst)
-		done := c != nil && !busy && c.TurnEnd != ""
-		a.mu.Unlock()
-		if done || time.Now().After(deadline) {
-			if !done {
-				t.Fatal("first turn did not conclude")
-			}
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
+	a.mu.Lock()
+	c := a.convs[launched.SessionKey]
+	a.mu.Unlock()
+	if c == nil {
+		t.Fatal("launched conversation missing")
+	}
+	select {
+	case <-c.firstDone:
+	case <-time.After(5 * time.Second): // safety net only
+		t.Fatal("first turn did not conclude")
 	}
 	s := &contract.LocalSession{Tool: Tool, Key: launched.SessionKey}
 	// model: what the turn's events reported

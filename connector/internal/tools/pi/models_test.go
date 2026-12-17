@@ -87,7 +87,8 @@ func testAgent(t *testing.T) *Agent {
 		fileState:   t.TempDir() + "/pi.json",
 	}
 	bin := filepath.Join(t.TempDir(), "pi")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
+	// placeholder only: the tests fake the launch, nothing ever executes it
+	if err := os.WriteFile(bin, []byte("fake pi\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	a.candidates = func() []string { return []string{bin} }

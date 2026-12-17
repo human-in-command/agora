@@ -39,8 +39,8 @@ func queryAvailableModels(bin string, env []string) ([]verboseModel, error) {
 		return nil, err
 	}
 	go func() {
-		stdin.Write([]byte(`{"id":"odea-q","type":"get_available_models"}` + "\n"))
-		stdin.Close()
+		_, _ = stdin.Write([]byte(`{"id":"odea-q","type":"get_available_models"}` + "\n"))
+		_ = stdin.Close()
 	}()
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 1<<20), 16<<20)

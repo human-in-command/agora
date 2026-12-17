@@ -49,6 +49,19 @@ type conversation struct {
 	Persisted     *persistedTurn `json:"persisted_turn,omitempty"`
 	ToAcknowledge []string       `json:"to_acknowledge,omitempty"`
 	LastTool      string         `json:"last_tool,omitempty"`
+
+	// firstDone: closed once when the first turn has been folded in.
+	firstDone     chan struct{}
+	firstSignaled bool
+}
+
+// signalFirstDone: closes c.firstDone once (the caller must hold a.mu).
+func (a *Agent) signalFirstDone(c *conversation) {
+	if c.firstDone == nil || c.firstSignaled {
+		return
+	}
+	c.firstSignaled = true
+	close(c.firstDone)
 }
 
 // Agent: the Pi adapter.

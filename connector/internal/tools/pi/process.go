@@ -84,7 +84,7 @@ func startTurnOnFiles(argv []string, folder string, env []string, output, errs s
 	}
 	se, err := os.OpenFile(errs, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
-		so.Close()
+		_ = so.Close()
 		return nil, err
 	}
 	c := exec.Command(argv[0], argv[1:]...)
@@ -93,14 +93,14 @@ func startTurnOnFiles(argv []string, folder string, env []string, output, errs s
 	t := &turnProcess{cmd: c, outputPath: output, errorsPath: errs, done: make(chan struct{})}
 	prepareTree(c)
 	if err := c.Start(); err != nil {
-		so.Close()
-		se.Close()
-		os.Remove(output)
-		os.Remove(errs)
+		_ = so.Close()
+		_ = se.Close()
+		_ = os.Remove(output)
+		_ = os.Remove(errs)
 		return nil, err
 	}
-	so.Close()
-	se.Close()
+	_ = so.Close()
+	_ = se.Close()
 	go func() {
 		t.err = c.Wait()
 		if c.Process != nil {
@@ -202,7 +202,7 @@ func exitCode(err error) string {
 
 func withErrors(err error, errs string) error {
 	if f := endErrors(errs); f != "" {
-		return fmt.Errorf("%v; stderr: %s", err, f)
+		return fmt.Errorf("%w; stderr: %s", err, f)
 	}
 	return err
 }
@@ -215,7 +215,7 @@ func readQueue(path string, max int) string {
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	st, err := f.Stat()
 	if err != nil {
 		return ""

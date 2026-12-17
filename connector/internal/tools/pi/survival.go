@@ -280,6 +280,7 @@ func (a *Agent) concludeTurn(c *conversation) {
 		a.renderFirstTurn(c, output, errProcessExited, errs, startedAt)
 		a.mu.Lock()
 		c.awaitsFirst = false
+		a.signalFirstDone(c)
 		a.mu.Unlock()
 		if l, ok := a.deliveries.ByKey(c.Key).(*agentDelivery); ok {
 			l.restart()
@@ -299,7 +300,7 @@ func (a *Agent) concludeTurn(c *conversation) {
 	}
 	if err := r.Err(); err != nil {
 		a.reportRateLimit(r)
-		err = withErrors(fmt.Errorf("%v (readopted)", err), errs)
+		err = withErrors(fmt.Errorf("%w (readopted)", err), errs)
 		a.journal("conversation %s: readopted turn failed, %d message(s) to retry: %v",
 			name, len(ev.Messages), contract.JournalCause(err.Error()))
 		if !r.RateLimited() {
@@ -514,10 +515,10 @@ func deleteOutputs(ev *persistedTurn) {
 		return
 	}
 	if ev.Output != "" {
-		os.Remove(ev.Output)
+		_ = os.Remove(ev.Output)
 	}
 	if ev.Errors != "" {
-		os.Remove(ev.Errors)
+		_ = os.Remove(ev.Errors)
 	}
 }
 

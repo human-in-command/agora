@@ -161,21 +161,30 @@ const (
 
 var resumeWait = 5 * time.Second
 
-func (l *agentDelivery) turn(batch []entry) int {
+// turnPlan: everything decided before the turn process starts.
+type turnPlan struct {
+	c      *conversation
+	folder string
+	role   string
+	id     conversation
+	argv   []string
+}
+
+// planTurn: the pre-flight of a turn. ok=false with the outcome to return
+// when the turn must not start.
+func (l *agentDelivery) planTurn(batch []entry) (plan turnPlan, outcome int, ok bool) {
 	a := l.tool
 	a.mu.Lock()
 	c := a.convs[l.key]
 	if c == nil || c.Terminated {
 		a.mu.Unlock()
-		return turnAbandon
+		return turnPlan{}, turnAbandon, false
 	}
 	if a.turnBusy(c) {
 		a.mu.Unlock()
-		return turnWaiting
+		return turnPlan{}, turnWaiting, false
 	}
 	folder, role := c.Folder, c.Role
-	a.mu.Unlock()
-	a.mu.Lock()
 	id := *c
 	a.mu.Unlock()
 	if id.SID == 0 {
@@ -185,18 +194,16 @@ func (l *agentDelivery) turn(batch []entry) int {
 	if bin == "" {
 		a.journal("conversation %s: pi not found, delivery deferred", l.key)
 		a.TurnFailed(l.key, false, "pi not found, delivery deferred")
-		return turnFailed
+		return turnPlan{}, turnFailed, false
 	}
 	mainTree, _, err := a.chosenRepo(folder)
 	if err != nil {
-		a.journal("conversation %s : %v", l.key, err)
-		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
+		return turnPlan{}, l.turnRefused(c, err), false
 	}
 	if err := a.approved(mainTree); err != nil {
 		a.journal("conversation %s: turn deferred, %v", l.key, err)
 		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
+		return turnPlan{}, turnFailed, false
 	}
 	name := id.Code
 	if name == "" {
@@ -216,20 +223,34 @@ func (l *agentDelivery) turn(batch []entry) int {
 		Thinking:   id.Thinking,
 	})
 	if err != nil {
-		a.journal("conversation %s : %v", l.key, err)
-		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
+		return turnPlan{}, l.turnRefused(c, err), false
 	}
-	sup := identity(&id)
+	return turnPlan{c: c, folder: folder, role: role, id: id, argv: argv}, 0, true
+}
+
+// turnRefused: journals and reports a pre-flight refusal.
+func (l *agentDelivery) turnRefused(c *conversation, err error) int {
+	l.tool.journal("conversation %s : %v", l.key, err)
+	l.tool.TurnFailed(l.key, false, err.Error())
+	return turnFailed
+}
+
+func (l *agentDelivery) turn(batch []entry) int {
+	plan, outcome, ok := l.planTurn(batch)
+	if !ok {
+		return outcome
+	}
+	a := l.tool
+	sup := identity(&plan.id)
 	startedAt := time.Now()
-	t, detached, err := a.launchProcess(argv, folder, a.turnEnv(a.confEnv(), role, sup...), turnUnitName(&id))
+	t, detached, err := a.launchProcess(plan.argv, plan.folder, a.turnEnv(a.confEnv(), plan.role, sup...), turnUnitName(&plan.id))
 	if err != nil {
 		a.journal("conversation %s: turn failed to start (%v)", l.key, err)
 		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}
 	a.mu.Lock()
-	if c.turn != nil || c.Terminated {
+	if plan.c.turn != nil || plan.c.Terminated {
 		a.mu.Unlock()
 		_ = t.Stop()
 		abandonFiles(t)
@@ -242,9 +263,16 @@ func (l *agentDelivery) turn(batch []entry) int {
 			ids = append(ids, e.id)
 		}
 	}
-	a.memorize(c, t, detached, false, ids, startedAt)
-	defer a.eraseTurn(c, t)
-	a.journal("conversation %s: turn started (session %s)", l.key, id.Key)
+	a.memorize(plan.c, t, detached, false, ids, startedAt)
+	defer a.eraseTurn(plan.c, t)
+	a.journal("conversation %s: turn started (session %s)", l.key, plan.id.Key)
+	return l.reportTurn(plan, t, batch, startedAt)
+}
+
+// reportTurn: folds the finished turn's result in and reports it.
+func (l *agentDelivery) reportTurn(plan turnPlan, t currentTurn, batch []entry, startedAt time.Time) int {
+	a := l.tool
+	c := plan.c
 	output, errTurn := t.Result()
 	code := exitCode(errTurn)
 	a.mu.Lock()
@@ -267,7 +295,7 @@ func (l *agentDelivery) turn(batch []entry) int {
 	a.persist()
 	if err := r.Err(); err != nil {
 		a.reportRateLimit(r)
-		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
+		err = withErrors(fmt.Errorf("%w (%s)", err, code), errs)
 		a.journal("conversation %s: turn failed (%s), %d message(s) requeued: %v",
 			l.key, code, len(batch), contract.JournalCause(err.Error()))
 		if !r.RateLimited() {
