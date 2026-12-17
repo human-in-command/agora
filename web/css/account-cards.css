@@ -380,6 +380,7 @@
 #view-abonnements .sp-filling-h i { font-style: normal; color: var(--muted); }
 #view-abonnements .sp-levels { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
 #view-abonnements .sp-l { display: grid; grid-template-columns: 84px minmax(0, 220px) 1fr; align-items: center; gap: 4px 10px; width: 100%; }
+#view-abonnements .sp-l .sp-own { grid-column: 1 / -1; }
 #view-abonnements .sp-lv { font-size: 13px; color: var(--muted); }
 #view-abonnements .sp-model { min-height: 32px; width: 100%; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--panel-2); color: var(--text); font: 500 13px var(--sans); }
@@ -426,7 +427,7 @@
   #view-abonnements .sp-matrix { padding: 14px 16px; }
   #view-abonnements :is(.sp-matrix-head-btn, .sp-matrix-cell-btn) { min-height: 40px; padding: 8px 10px; }
   #view-abonnements .sp-l { grid-template-columns: 76px minmax(0, 1fr); }
-  #view-abonnements .sp-own { grid-column: 2; }
+  #view-abonnements .sp-l .sp-own { grid-column: 1 / -1; }
   :is(#view-postes, #view-abonnements) .cp-fen { padding: 12px; }
   :is(#view-postes, #view-abonnements) .cp-fen-h { flex-wrap: wrap; }
   :is(#view-postes, #view-abonnements) .cp-fen-h b { font-size: 18px; }

@@ -184,7 +184,7 @@ function restingCard(c, all, view, { isLocalRow = false, onSelect } = {}) {
 
 function levelSummaryTable(accounts, view, onPickAccount) {
   if (!view || !Array.isArray(view.models)) return null;
-  const matrix = levelMatrix(accounts, view.models);
+  const matrix = levelMatrix(accounts, view.models, view.choices);
   if (!matrix.columns.length) return null;
   const activeCount = matrix.columns.filter((c) => !c.suspended && !c.manualOnly).length;
   const colStatus = (col) => (col.suspended

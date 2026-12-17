@@ -11,25 +11,27 @@ import { levelRows, levelMatrix, chooseModel, restoreLevel, subscriptionShortNam
   subscriptionToolPair, accountToolOptions, localAccountStatus, mergeAccountDetails } from '../../web/js/subscription-models-pure.js';
 import { setAppLanguage, tp } from '../../web/js/i18n-pure.js';
 
-const m = (model, rank, default_rank, current = false, effort = '') =>
-  ({ provider: 'anthropic', tool: 'claude-code', model, effort, rank, default_rank, current });
+const m = (model, rank, default_rank, current = false, effort = '', serves_ranks = null) =>
+  ({ provider: 'anthropic', tool: 'claude-code', model, effort, rank, default_rank, current,
+    ...(serves_ranks ? { serves_ranks } : {}) });
 const MODELS = [
-  m('claude-haiku-5-5', 10, 10, true),
-  m('claude-sonnet-5-5', 0, 20),
-  m('claude-opus-5-5', 20, 30, true, 'medium'),
-  m('claude-opus-5-5-high', 40, 40, true, 'high'),
-  m('claude-extra-1', 0, 0),
-  { provider: 'google', tool: 'gemini', model: 'gemini-4-hydrogen', rank: 10, default_rank: 10, current: true },
+  m('claude-haiku-5-5', 10, 10, true, '', [10]),
+  m('claude-sonnet-5-5', 0, 20, false, '', []), // disabled: serves nothing
+  m('claude-opus-5-5', 20, 30, true, 'medium', [20, 30]), // chosen for standard, keeps its default advanced
+  m('claude-opus-5-5-high', 40, 40, true, 'high', [40]),
+  m('claude-extra-1', 0, 0, false, '', []),
+  { provider: 'google', tool: 'gemini', model: 'gemini-4-hydrogen', rank: 10, default_rank: 10, current: true, serves_ranks: [10] },
 ];
 
 beforeEach(() => setAppLanguage('en'));
 
 test('one line per level served, the others to add', () => {
   const r = levelRows(MODELS, 'anthropic');
+  // opus chosen for standard keeps its default advanced level.
   assert.deepEqual(r.rows.map((x) => [x.label, x.name, x.own]),
-    [['Basic', 'Haiku 5.5', false], ['Standard', 'Opus 5.5 · medium', true], ['Expert', 'Opus 5.5 · high', false]]);
-  assert.deepEqual(r.missing.map((x) => [x.label, x.own]), [['Advanced', true], ['Max', false]]);
-  assert.deepEqual([r.options.length, r.more.length, r.others], [4, 1, 2]);
+    [['Basic', 'Haiku 5.5', false], ['Standard', 'Opus 5.5 · medium', true], ['Advanced', 'Opus 5.5 · medium', true], ['Expert', 'Opus 5.5 · high', false]]);
+  assert.deepEqual(r.missing.map((x) => [x.label, x.own]), [['Max', false]]);
+  assert.deepEqual([r.options.length, r.more.length, r.others], [3, 2, 2]);
   assert.deepEqual(levelRows(null, 'anthropic').rows, []);
 });
 
@@ -38,24 +40,60 @@ test('the model shown is the one given now, not the first of its level', () => {
   assert.equal(levelRows(two, 'anthropic').rows[0].current, 'claude-code|b');
 });
 
-test('a choice: the model chosen takes the level, the others leave it', () => {
+test('a choice sets only its own level: one PUT item per (tool, provider, level)', () => {
   assert.deepEqual(chooseModel(MODELS, 'anthropic', 10, 'claude-code|claude-extra-1'), [
-    { tool: 'claude-code', provider: 'anthropic', model_id: 'claude-haiku-5-5', rank: 0 },
-    { tool: 'claude-code', provider: 'anthropic', model_id: 'claude-extra-1', rank: 10 },
+    { tool: 'claude-code', provider: 'anthropic', rank: 10, model_id: 'claude-extra-1' },
   ]);
-  // Back to the shipped one: no setting is kept, the other goes back to its own level.
   assert.deepEqual(chooseModel(MODELS, 'anthropic', 20, 'claude-code|claude-sonnet-5-5'), [
-    { tool: 'claude-code', provider: 'anthropic', model_id: 'claude-sonnet-5-5', rank: null },
-    { tool: 'claude-code', provider: 'anthropic', model_id: 'claude-opus-5-5', rank: null },
+    { tool: 'claude-code', provider: 'anthropic', rank: 20, model_id: 'claude-sonnet-5-5' },
   ]);
-  // No model at all.
-  assert.deepEqual(chooseModel(MODELS, 'anthropic', 40, ''), [{ tool: 'claude-code', provider: 'anthropic', model_id: 'claude-opus-5-5-high', rank: 0 }]);
+  // No model at all: model_id "".
+  assert.deepEqual(chooseModel(MODELS, 'anthropic', 40, ''), [
+    { tool: 'claude-code', provider: 'anthropic', rank: 40, model_id: '' },
+  ]);
 });
 
-test('restoring a level forgets every setting that touches it', () => {
-  assert.deepEqual(restoreLevel(MODELS, 'anthropic', 20).map((o) => [o.model_id, o.rank]),
-    [['claude-sonnet-5-5', null], ['claude-opus-5-5', null]]);
-  assert.deepEqual(restoreLevel(MODELS, 'anthropic', 10), []);
+test('restoring a level sends model_id null for that level only', () => {
+  assert.deepEqual(restoreLevel(MODELS, 'anthropic', 20), [
+    { tool: 'claude-code', provider: 'anthropic', rank: 20, model_id: null },
+  ]);
+  assert.deepEqual(restoreLevel(MODELS, 'anthropic', 10), [
+    { tool: 'claude-code', provider: 'anthropic', rank: 10, model_id: null },
+  ]);
+});
+
+test('choosing for one level leaves the other levels untouched and not "chosen by you"', () => {
+  const choices = chooseModel(MODELS, 'anthropic', 20, 'claude-code|claude-sonnet-5-5');
+  assert.deepEqual(choices, [{ tool: 'claude-code', provider: 'anthropic', rank: 20, model_id: 'claude-sonnet-5-5' }]);
+  const rows = levelRows(MODELS, 'anthropic', '', choices);
+  const basic = rows.rows.find((r) => r.rank === 10);
+  assert.equal(basic.name, 'Haiku 5.5');
+  assert.equal(basic.own, false);
+  assert.equal(rows.rows.find((r) => r.rank === 20).own, true);
+});
+
+test('restoring one level leaves the choice on the other', () => {
+  const chosen = chooseModel(MODELS, 'anthropic', 20, 'claude-code|claude-sonnet-5-5');
+  const restored = restoreLevel(MODELS, 'anthropic', 30);
+  assert.deepEqual(restored, [{ tool: 'claude-code', provider: 'anthropic', rank: 30, model_id: null }]);
+  assert.ok(chosen.some((c) => c.rank === 20));
+  assert.ok(!restored.some((c) => c.rank === 20));
+});
+
+test('the same model chosen at two levels shows on both', () => {
+  const models = [
+    m('claude-haiku-5-5', 10, 10, true, '', [10]),
+    m('claude-sonnet-5-5', 0, 20, false, '', [20, 40]),
+  ];
+  const choices = [
+    { tool: 'claude-code', provider: 'anthropic', rank: 20, model_id: 'claude-sonnet-5-5' },
+    { tool: 'claude-code', provider: 'anthropic', rank: 40, model_id: 'claude-sonnet-5-5' },
+  ];
+  const rows = levelRows(models, 'anthropic', '', choices);
+  assert.equal(rows.rows.find((r) => r.rank === 20).name, 'Sonnet 5.5');
+  assert.equal(rows.rows.find((r) => r.rank === 40).name, 'Sonnet 5.5');
+  assert.equal(rows.rows.find((r) => r.rank === 20).own, true);
+  assert.equal(rows.rows.find((r) => r.rank === 40).own, true);
 });
 
 test('the module is in the offline shell', () => {
@@ -97,7 +135,7 @@ test('levelMatrix builds the 5 tiers × all subscriptions in English, flagging s
     [
       [['Haiku 5.5', false, 'sp-account-1'], ['Hydrogen 4', false, 'sp-account-2'], ['—', true, 'sp-account-3'], ['—', true, 'sp-account-4']],
       [['Opus 5.5 · medium', false, 'sp-account-1'], ['—', true, 'sp-account-2'], ['—', true, 'sp-account-3'], ['—', true, 'sp-account-4']],
-      [['—', true, 'sp-account-1'], ['—', true, 'sp-account-2'], ['—', true, 'sp-account-3'], ['—', true, 'sp-account-4']],
+      [['Opus 5.5 · medium', false, 'sp-account-1'], ['—', true, 'sp-account-2'], ['—', true, 'sp-account-3'], ['—', true, 'sp-account-4']],
       [['Opus 5.5 · high', false, 'sp-account-1'], ['—', true, 'sp-account-2'], ['—', true, 'sp-account-3'], ['—', true, 'sp-account-4']],
       [['—', true, 'sp-account-1'], ['—', true, 'sp-account-2'], ['—', true, 'sp-account-3'], ['—', true, 'sp-account-4']],
     ],
@@ -125,8 +163,10 @@ test('levelMatrix localizes tier labels and matrix strings in French', () => {
     ],
   );
   assert.equal(mx.rows[1].cells[0].text, 'Opus 5.5 · medium');
-  assert.equal(mx.rows[2].cells[0].text, '—');
-  assert.equal(mx.rows[2].cells[0].empty, true);
+  assert.equal(mx.rows[2].cells[0].text, 'Opus 5.5 · medium'); // advanced: the chosen model keeps its default level
+  assert.equal(mx.rows[2].cells[0].empty, false);
+  assert.equal(mx.rows[4].cells[0].text, '—');
+  assert.equal(mx.rows[4].cells[0].empty, true);
   assert.equal(tp('abonnements.matrix_title'), 'Modèles par niveau et abonnement');
   assert.equal(tp('abonnements.matrix_level'), 'Niveau');
   assert.equal(tp('abonnements.matrix_goto', { nom: 'Claude' }), 'Aller à la carte Claude');
@@ -206,7 +246,7 @@ test('per-level overrides and levelMatrix scope cleanly by (provider, tool)', ()
     [20, 'opencode|anthropic/claude-sonnet-5-5'],
   ]);
   assert.deepEqual(chooseModel(scoped, 'anthropic', 20, '', 'opencode'), [
-    { tool: 'opencode', provider: 'anthropic', model_id: 'anthropic/claude-sonnet-5-5', rank: 0 },
+    { tool: 'opencode', provider: 'anthropic', rank: 20, model_id: '' },
   ]);
 
   const accs = [
