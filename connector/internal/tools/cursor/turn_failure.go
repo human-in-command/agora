@@ -25,7 +25,6 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 	a.reportPlanExhausted(err.Error(), output, errs)
 	if a.GaveUpOnModelGone(c.Key, true, err.Error()) {
 		a.journal("spawn %s: first turn failed, model gone: %v", c.Job, contract.JournalCause(err.Error()))
-		a.TurnGaveUp(c.Key, true, err.Error())
 	} else if a.conversationOf(c) != "" {
 		a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, contract.JournalCause(err.Error()))
 		a.TurnFailed(c.Key, true, err.Error())

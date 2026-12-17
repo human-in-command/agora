@@ -1,6 +1,7 @@
 package grok
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -829,5 +830,25 @@ func TestCatalogModelsReadDoesNotInvalidateItself(t *testing.T) {
 	r.agent.CatalogModels()
 	if r.reads != 2 {
 		t.Fatalf("a later change of the model cache must be read: reads=%d", r.reads)
+	}
+}
+
+// TestFirstTurnWithdrawnModelReportsExactlyOneGiveUp: a first turn failing
+// with the real 404 sentence is reported once — GaveUpOnModelGone reports,
+// the branch must not report again.
+func TestFirstTurnWithdrawnModelReportsExactlyOneGiveUp(t *testing.T) {
+	a := &Agent{goos: "linux", conf: pyjson.New(), convs: map[string]*conversation{}, byJob: map[string]*conversation{}}
+	var events []contract.TurnResult
+	a.OnTurn(func(r contract.TurnResult) { events = append(events, r) })
+
+	c := &conversation{
+		Key: "grok-1-1", Job: "grok-1-1", Conversation: testUUID,
+		Folder: t.TempDir(), Model: "grok-build",
+	}
+	a.convs[c.Key] = c
+	gone := `{"type":"error","message":"Not Found: The requested model demo/some-1.1:free does not exist. Please use an exact model id as listed on the provider's page (HTTP 404)","statusCode":404}` + "\n"
+	a.renderFirstTurn(c, gone, errors.New("exit status 1"), "")
+	if len(events) != 1 || !events[0].GaveUp || !events[0].First || events[0].Key != "grok-1-1" {
+		t.Fatalf("events = %+v, want exactly one gave-up first-turn event for grok-1-1", events)
 	}
 }
