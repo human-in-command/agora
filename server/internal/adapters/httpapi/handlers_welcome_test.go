@@ -306,7 +306,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 		t.Errorf("full welcome sheet must not truncate threads list\nfull text:\n%s", textBody)
 	}
 	for _, want := range []string{
-		fmt.Sprintf(`Fresh threads (1): #%d "Integration thread" — mandate: you (floating) [goal: Deliver welcome parity]`, threadID),
+		fmt.Sprintf(`Fresh threads (1): "Integration thread" (#%d) — mandate: you (floating) [goal: Deliver welcome parity]`, threadID),
 		fmt.Sprintf(`To read: 1 message in #%d "Integration thread"`, threadID),
 	} {
 		if !strings.Contains(textBody, want) {
@@ -347,7 +347,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 	shortResp.Body.Close()
 	shortBody := string(shortBodyBytes)
 	for _, want := range []string{
-		fmt.Sprintf(`Fresh threads (1): #%d "Integration thread" — mandate: you (floating) [goal: Deliver welcome parity]`, threadID),
+		fmt.Sprintf(`Fresh threads (1): "Integration thread" (#%d) — mandate: you (floating) [goal: Deliver welcome parity]`, threadID),
 		fmt.Sprintf(`To read: 1 message in #%d "Integration thread"`, threadID),
 	} {
 		if !strings.Contains(shortBody, want) {

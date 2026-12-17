@@ -368,13 +368,13 @@ func FormatSpawnInstruction(threadID int64, subject, requester, brief string, br
 		return fmt.Sprintf("Spawned by %s, without a brief or source thread.", req)
 	}
 	if b == "" {
-		return fmt.Sprintf("Spawned by %s from thread %d %q, without a brief: read the thread (`odea read %d`) and follow its instructions.", req, threadID, subj, threadID)
+		return fmt.Sprintf("Spawned by %s from thread %q (#%d), without a brief: read the thread (`odea read %d`) and follow its instructions.", req, subj, threadID, threadID)
 	}
 	ref := ""
 	if briefMsgID > 0 {
 		ref = fmt.Sprintf(" (msg %d)", briefMsgID)
 	}
-	return fmt.Sprintf("Brief from %s, thread %d %q%s:\n\n%s", req, threadID, subj, ref, b)
+	return fmt.Sprintf("Brief from %s, thread %q (#%d)%s:\n\n%s", req, subj, threadID, ref, b)
 }
 
 func cleanRepoPathKey(raw string) string {
