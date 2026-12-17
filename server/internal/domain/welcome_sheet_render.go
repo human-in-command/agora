@@ -24,8 +24,8 @@ func renderWelcomeInvitations(d WelcomeData, cmd bool, bound int) []string {
 			readCmd = fmt.Sprintf("odea read %d", inv.ThreadID)
 		}
 		lines = append(lines, fmt.Sprintf(
-			"Thread #%d %q has been waiting for you since %s (invited by %s): your session joined it — %s.",
-			inv.ThreadID, welcomeCompactSubject(inv.Subject, WelcomeSubjectRoom),
+			"Thread %q (#%d) has been waiting for you since %s (invited by %s): your session joined it — %s.",
+			welcomeCompactSubject(inv.Subject, WelcomeSubjectRoom), inv.ThreadID,
 			inv.Since.In(LocationOrUTC(d.Location)).Format("02/01 15:04"),
 			inv.InvitedBy, readCmd))
 	}
@@ -67,7 +67,7 @@ func renderWelcomeThreads(th WelcomeThreads, cmd bool, bound int) []string {
 	if len(others) > 0 {
 		parts := make([]string, 0, len(others))
 		for _, t := range others {
-			parts = append(parts, fmt.Sprintf("#%d %q", t.ID, welcomeCompactSubject(t.Subject, WelcomeSubjectRoom)))
+			parts = append(parts, fmt.Sprintf("%q (#%d)", welcomeCompactSubject(t.Subject, WelcomeSubjectRoom), t.ID))
 		}
 		lines = append(lines, fmt.Sprintf("Other open threads (%d): %s", th.OthersTotal, strings.Join(parts, " · ")))
 	}
@@ -88,7 +88,7 @@ func renderWelcomeThreads(th WelcomeThreads, cmd bool, bound int) []string {
 
 // welcomeFreshThreadPart renders one fresh thread entry with its mandate and goal.
 func welcomeFreshThreadPart(t WelcomeFreshThread) string {
-	p := fmt.Sprintf("#%d %q", t.ID, welcomeCompactSubject(t.Subject, WelcomeFreshSubjectRoom))
+	p := fmt.Sprintf("%q (#%d)", welcomeCompactSubject(t.Subject, WelcomeFreshSubjectRoom), t.ID)
 	if t.Mandate != nil && t.Mandate.Holder != "" {
 		p += fmt.Sprintf(" — mandate: %s (%s)", t.Mandate.Holder, t.Mandate.Mode)
 	}
@@ -130,8 +130,8 @@ func renderWelcomeUnread(ur []WelcomeCompactThread, cmd bool, bound int) []strin
 		if cmd {
 			readCmd = fmt.Sprintf("odea read %d --new", t.ID)
 		}
-		parts = append(parts, fmt.Sprintf("%s#%d %q (%s)",
-			what, t.ID, welcomeCompactSubject(t.Subject, WelcomeSubjectRoom), readCmd))
+		parts = append(parts, fmt.Sprintf("%s%q (#%d) (%s)",
+			what, welcomeCompactSubject(t.Subject, WelcomeSubjectRoom), t.ID, readCmd))
 	}
 	if len(ur) > len(shownUR) {
 		n := len(ur) - len(shownUR)

@@ -80,8 +80,8 @@ func TestHandoffMemoryAidLines(t *testing.T) {
 		}
 	}
 	joined := strings.Join(lines, " ")
-	idx20 := strings.Index(joined, `#20 "Active work"`)
-	idx10 := strings.Index(joined, `#10 "Older thread"`)
+	idx20 := strings.Index(joined, `"Active work" (thread #20)`)
+	idx10 := strings.Index(joined, `"Older thread" (thread #10)`)
 	if idx20 < 0 || idx10 < 0 || idx20 > idx10 {
 		t.Fatalf("expected #20 before #10 (most recent first), got: %q", joined)
 	}

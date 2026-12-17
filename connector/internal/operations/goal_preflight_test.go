@@ -95,7 +95,7 @@ func TestGoalAndOpenDisplayHintWhenReturned(t *testing.T) {
 		if err != nil || out.Code != grammar.OK {
 			t.Fatalf("open: err=%v code=%d out=%s", err, out.Code, out.Text)
 		}
-		if !strings.Contains(out.Text, "ok thread #77") {
+		if !strings.Contains(out.Text, `ok thread "Release tracking" (#77)`) {
 			t.Errorf("missing ok line:\n%s", out.Text)
 		}
 		if !strings.Contains(out.Text, "  hint: "+sampleHint) {

@@ -86,7 +86,7 @@ func TestFormatSpawnSessionNameAndInstruction(t *testing.T) {
 	}
 
 	instr := domain.FormatSpawnInstruction(123, "Release prep", "coord@host", "Run the verification suite.", 456)
-	want := "Brief from coord@host, thread 123 \"Release prep\" (msg 456):\n\nRun the verification suite."
+	want := "Brief from coord@host, thread \"Release prep\" (#123) (msg 456):\n\nRun the verification suite."
 	if instr != want {
 		t.Fatalf("FormatSpawnInstruction = %q, want %q", instr, want)
 	}

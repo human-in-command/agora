@@ -252,9 +252,9 @@ func (g *Operations) docRead(thread, rawTarget string) (Output, error) {
 	}
 	if d.Has("is_origin") && !pyjson.Truthy(d.Get("is_origin")) {
 		if oid, ok := pyjson.Int(d.Get("origin_thread_id")); ok && oid > 0 {
-			meta := fmt.Sprintf("attached from thread #%d", oid)
+			meta := "attached from thread #" + strconv.FormatInt(oid, 10)
 			if subj := OneLine(d.Get("origin_thread_subject"), 80); subj != "" {
-				meta += " \"" + subj + "\""
+				meta = "attached from thread \"" + subj + "\" (#" + strconv.FormatInt(oid, 10) + ")"
 			}
 			if s(pyjson.Or(d.Get("effective_access_mode"), d.Get("access_mode"))) == "read" {
 				meta += " · read-only"

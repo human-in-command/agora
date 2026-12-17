@@ -541,7 +541,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#35 chantier \"Client Go\" · 3 part. · 2 open request(s)\n#36 closed \"\" · closed · ? part.\n#37 \"x\" · None part.\n+4 more",
+    "output": "\"Client Go\" (#35) chantier · 3 part. · 2 open request(s)\n\"\" (#36) closed · closed · ? part.\n\"x\" (#37) · None part.\n+4 more",
     "notes": []
    }
   },
@@ -689,7 +689,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#35 \"Client Go\" — open (chantier), opened by lien-claude@sentinel#dalor \"relais\" on 30/09 23:30 ; mandate: s@m \"orch\" (plein)\nGoal : livrer le binaire\nSteps: 1 [fait] conception · 2 [en_cours] lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 l…\nParticipants (2): lien-claude@sentinel#dalor \"relais\", z@m (absent) (closed)\nPending invitations: nexus (until 10:01)\nDecisions (12, latest): 10:01 d2 · 10:01 d3 · 10:01 d4\nMe: participant",
+    "output": "\"Client Go\" (#35) — open (chantier), opened by lien-claude@sentinel#dalor \"relais\" on 30/09 23:30 ; mandate: s@m \"orch\" (plein)\nGoal : livrer le binaire\nSteps: 1 [fait] conception · 2 [en_cours] lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 lot 1 l…\nParticipants (2): lien-claude@sentinel#dalor \"relais\", z@m (absent) (closed)\nPending invitations: nexus (until 10:01)\nDecisions (12, latest): 10:01 d2 · 10:01 d3 · 10:01 d4\nMe: participant",
     "notes": []
    }
   },
@@ -726,7 +726,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#36 \"None\" — None, opened by Odea on ?\nGoal: none — odea goal 36 <sentence>\nParticipants (0): \nMe: not a participant",
+    "output": "\"None\" (#36) — None, opened by Odea on ?\nGoal: none — odea goal 36 <sentence>\nParticipants (0): \nMe: not a participant",
     "notes": []
    }
   },
@@ -1938,7 +1938,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok thread #50 \"Un sujet\"\nreminder sans_but: this thread has no goal — odea goal 50 <a measurable sentence>\nreminder x: y",
+    "output": "ok thread \"Un sujet\" (#50)\nreminder sans_but: this thread has no goal — odea goal 50 <a measurable sentence>\nreminder x: y",
     "notes": []
    }
   },
@@ -2004,7 +2004,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok thread #50 \"Un sujet\"\n  message #77: the text received on the input",
+    "output": "ok thread \"Un sujet\" (#50)\n  message #77: the text received on the input",
     "notes": []
    }
   },
@@ -2461,7 +2461,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "ok thread 35 \"Nouveau nom !\"",
+    "output": "ok thread \"Nouveau nom !\" (#35)",
     "notes": []
    }
   },
@@ -4353,7 +4353,7 @@
    "reponse": {
     "v": 2,
     "code": 0,
-    "output": "#107 cold \"Le fil cherché\" · closed · 2 part. · created by a@sentinel \"Expert\" · odea request-join 107 <reason>\n  goal: Un but\n#88 fresh \"Implémentation\" · 1 part. · you are in\n#12 warm \"Équipe\" · 0 part. · created by liaison · team thread: through your link only\n+1 more",
+    "output": "\"Le fil cherché\" (#107) cold · closed · 2 part. · created by a@sentinel \"Expert\" · odea request-join 107 <reason>\n  goal: Un but\n\"Implémentation\" (#88) fresh · 1 part. · you are in\n\"Équipe\" (#12) warm · 0 part. · created by liaison · team thread: through your link only\n+1 more",
     "notes": []
    }
   },

@@ -17,7 +17,7 @@ func renderWelcomeBirthLaunched(b WelcomeBirth, role string, cmd bool, sid int64
 	}
 	txt := fmt.Sprintf("Origin: spawned by %s", signer)
 	if b.Thread != nil {
-		txt += fmt.Sprintf(" from thread %d %q", b.Thread.ID, welcomeCompactSubject(b.Thread.Subject, WelcomeFreshSubjectRoom))
+		txt += fmt.Sprintf(" from thread %q (#%d)", welcomeCompactSubject(b.Thread.Subject, WelcomeFreshSubjectRoom), b.Thread.ID)
 		if b.Thread.Participant {
 			txt += ", where you already are"
 		}

@@ -290,7 +290,7 @@ func TestDocListAndReadMultiThreadDisplay(t *testing.T) {
 		t.Fatalf("doc read failed: %s", r.Get("output"))
 	}
 	readOut := s(r.Get("output"))
-	if !strings.Contains(readOut, `attached from thread #7 "Partner Thread" · read-only`) {
+	if !strings.Contains(readOut, `attached from thread "Partner Thread" (#7) · read-only`) {
 		t.Errorf("expected attached origin header in doc read, got:\n%s", readOut)
 	}
 }

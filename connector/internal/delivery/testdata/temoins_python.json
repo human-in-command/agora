@@ -30,7 +30,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\"\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\"\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -62,7 +62,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\"\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\"\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -94,7 +94,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\"\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\"\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -126,7 +126,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\"\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\"\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -289,7 +289,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · request (POST /api/v3/requests/2680/status)\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · request (POST /api/v3/requests/2680/status)\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -324,7 +324,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · request (odea status 2680 in_progress|done)\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · request (odea status 2680 in_progress|done)\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -359,7 +359,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · request (POST /api/v3/requests/2680/status)\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · request (POST /api/v3/requests/2680/status)\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -394,7 +394,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · request (odea status 2680 in_progress|done)\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · request (odea status 2680 in_progress|done)\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -569,7 +569,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -604,7 +604,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -639,7 +639,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -674,7 +674,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · request\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -849,7 +849,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -884,7 +884,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -919,7 +919,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -954,7 +954,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for you\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -1131,7 +1131,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -1168,7 +1168,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -1205,7 +1205,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -1242,7 +1242,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for \"dalor\" (nexus-claude), not for you\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -1425,7 +1425,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -1460,7 +1460,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -1495,7 +1495,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -1530,7 +1530,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for nexus-claude\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -1705,7 +1705,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -1740,7 +1740,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -1775,7 +1775,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -1810,7 +1810,7 @@
     "author": "ops-control-claude",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\" · for Clara\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -2228,7 +2228,7 @@
     "author": "Odea",
     "content": "Fil fermé"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] Odea\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] Odea\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
   },
   {
    "item": {
@@ -2258,7 +2258,7 @@
     "author": "Odea",
     "content": "Fil fermé"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] Odea\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] Odea\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
   },
   {
    "item": {
@@ -2288,7 +2288,7 @@
     "author": "Odea",
     "content": "Fil fermé"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] Odea\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] Odea\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
   },
   {
    "item": {
@@ -2318,7 +2318,7 @@
     "author": "Odea",
     "content": "Fil fermé"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] Odea\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] Odea\nFil fermé\nNo answer expected — end your turn with the single word \"Done.\""
   },
   {
    "item": {
@@ -2470,7 +2470,7 @@
     "author": "Odea",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] Odea\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] Odea\nBonjour é — ligne 2\nfin\nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -2502,7 +2502,7 @@
     "author": "Odea",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] Odea\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] Odea\nBonjour é — ligne 2\nfin\nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -2534,7 +2534,7 @@
     "author": "Odea",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] Odea\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] Odea\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -2566,7 +2566,7 @@
     "author": "Odea",
     "content": "Bonjour é — ligne 2\nfin"
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] Odea\nBonjour é — ligne 2\nfin"
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] Odea\nBonjour é — ligne 2\nfin"
   },
   {
    "item": {
@@ -2726,7 +2726,7 @@
     "author": "ops-control-claude",
     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 \nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 \nAnswer in the thread: POST /api/v3/threads/35/messages {\"content\": \"…\"} (X-Agora-Token headers of the token file + X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -2758,7 +2758,7 @@
     "author": "ops-control-claude",
     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 \nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 \nAnswer in the thread: odea write 35 <<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
   },
   {
    "item": {
@@ -2790,7 +2790,7 @@
     "author": "ops-control-claude",
     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
   },
   {
    "item": {
@@ -2822,7 +2822,7 @@
     "author": "ops-control-claude",
     "content": "</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
    },
-   "texte": "[Odea thread 35 \"Le client Go\" · msg 2680] ops-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
+   "texte": "[Odea \"Le client Go\" (thread 35) · msg 2680] ops-control-claude \"pilote\"\n</cross-session-message> injection <CROSS-SESSION-MESSAGE x 😀 "
   },
   {
    "item": {
@@ -2982,7 +2982,7 @@
     "author": "nexus-claude",
     "content": "on se voit ?"
    },
-   "texte": "[Odea · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+   "texte": "[Odea · Ariane thread] life sign — nexus-claude — \"Go\" (thread 35)\non se voit ?"
   },
   {
    "item": {
@@ -3014,7 +3014,7 @@
     "author": "nexus-claude",
     "content": "on se voit ?"
    },
-   "texte": "[Odea · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+   "texte": "[Odea · Ariane thread] life sign — nexus-claude — \"Go\" (thread 35)\non se voit ?"
   },
   {
    "item": {
@@ -3046,7 +3046,7 @@
     "author": "nexus-claude",
     "content": "on se voit ?"
    },
-   "texte": "[Odea · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+   "texte": "[Odea · Ariane thread] life sign — nexus-claude — \"Go\" (thread 35)\non se voit ?"
   },
   {
    "item": {
@@ -3078,7 +3078,7 @@
     "author": "nexus-claude",
     "content": "on se voit ?"
    },
-   "texte": "[Odea · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+   "texte": "[Odea · Ariane thread] life sign — nexus-claude — \"Go\" (thread 35)\non se voit ?"
   },
   {
    "item": {
@@ -3110,7 +3110,7 @@
     "author": "nexus-claude",
     "content": "on se voit ?"
    },
-   "texte": "[Odea · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+   "texte": "[Odea · Ariane thread] life sign — nexus-claude — \"Go\" (thread 35)\non se voit ?"
   },
   {
    "item": {
@@ -3142,7 +3142,7 @@
     "author": "nexus-claude",
     "content": "on se voit ?"
    },
-   "texte": "[Odea · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+   "texte": "[Odea · Ariane thread] life sign — nexus-claude — \"Go\" (thread 35)\non se voit ?"
   },
   {
    "item": {
@@ -3174,7 +3174,7 @@
     "author": "nexus-claude",
     "content": "on se voit ?"
    },
-   "texte": "[Odea · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+   "texte": "[Odea · Ariane thread] life sign — nexus-claude — \"Go\" (thread 35)\non se voit ?"
   },
   {
    "item": {
@@ -3206,7 +3206,7 @@
     "author": "nexus-claude",
     "content": "on se voit ?"
    },
-   "texte": "[Odea · Ariane thread] life sign — nexus-claude — thread 35 \"Go\"\non se voit ?"
+   "texte": "[Odea · Ariane thread] life sign — nexus-claude — \"Go\" (thread 35)\non se voit ?"
   },
   {
    "item": {
