@@ -41,6 +41,18 @@ func (t *TurnReporter) TurnGaveUp(key string, first bool, cause string) {
 	t.failed(TurnResult{Key: key, First: first, Cause: cause, GaveUp: true})
 }
 
+// GaveUpOnModelGone: the provider withdrew the model — report the give-up
+// (TurnGaveUp) and return true, so the caller drops the batch and never
+// retries (after a restart the unacked ids come back once). False for any
+// other cause: the caller keeps its own handling.
+func (t *TurnReporter) GaveUpOnModelGone(key string, first bool, cause string) bool {
+	if !ModelGone(cause) {
+		return false
+	}
+	t.TurnGaveUp(key, first, cause)
+	return true
+}
+
 func (t *TurnReporter) failed(r TurnResult) {
 	if strings.TrimSpace(r.Cause) == "" {
 		r.Cause = "unknown error"
@@ -57,11 +69,8 @@ func (t *TurnReporter) TurnSucceeded(key string) {
 	}
 }
 
-// ModelGone (pure): does this error say that the model no longer exists?
-// Another attempt cannot help, so Odea hears of it at once.
-func ModelGone(cause string) bool {
-	return strings.Contains(strings.ToLower(cause), "model does not exist")
-}
+// ModelGone lives in failure_kind.go (anchored on "model", so a 404 on a
+// file or a page is never read as a missing model).
 
 // signInRe: the words of a tool whose sign-in is missing or expired.
 var signInRe = regexp.MustCompile(`(?i)authentication required|authentication_error|not (?:logged|signed) in|` +

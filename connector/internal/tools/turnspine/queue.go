@@ -28,6 +28,10 @@ const (
 	TurnEntered
 	TurnAbandon
 	TurnWaiting
+	// TurnGaveUp: the batch is dropped — not requeued, not acknowledged. The
+	// failure is on the session state (a withdrawn model); after a connector
+	// restart the unacknowledged messages come back once.
+	TurnGaveUp
 )
 
 // ResumeWait: how long to wait before re-pushing a batch that found the
@@ -153,6 +157,10 @@ func (q *Queue[C]) push() {
 			q.restartPending = false
 			q.Restart()
 		}
+	} else if r == TurnGaveUp && !q.closed {
+		// dropped, not requeued, not acknowledged; the failure is on the
+		// session state and says what to do
+		q.failures, q.next = 0, time.Time{}
 	} else if !ok && !q.closed {
 		q.file = append(batch, q.file...)
 		q.failures++

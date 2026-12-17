@@ -662,6 +662,12 @@ func (z *ZCode) holdFailure(r *launchedConversation, orElse string, why error) {
 		z.journal("conversation %s: terminal failure (%s: %s) — ended", r.Key, orElse, contract.JournalCause(why.Error()))
 		return
 	}
+	if contract.ModelGone(why.Error()) {
+		// model gone: no resume attempt — abandonHold reports TurnGaveUp and
+		// closes the session; the session state says to relaunch with another model
+		z.abandonHold(r, fmt.Sprintf("model gone (%s)", orElse), why)
+		return
+	}
 	if turnAlreadyRunning(why) {
 		z.waitTurnEnd(r, orElse, why)
 		return
@@ -690,15 +696,6 @@ func (z *ZCode) holdFailure(r *launchedConversation, orElse string, why error) {
 	}
 	z.journal("conversation %s: hold failure (%s): %s — messages kept in mailbox, resuming in %s (attempt %d/%d)",
 		r.Key, orElse, contract.JournalCause(why.Error()), pause, r.resumeAttempts, maxResumeAttempts)
-}
-
-// turnAlreadyRunning: the engine refuses a prompt because a turn of this session is
-// still running ("A prompt is already running for this session", seen on
-// session/send). Judged on the text, like noResumeWords — before any `retryable`,
-// since this refusal is a wait whatever it says.
-func turnAlreadyRunning(why error) bool {
-	return why != nil &&
-		strings.Contains(strings.ToLower(why.Error()), "prompt is already running")
 }
 
 // waitTurnEnd: a "prompt already running" is not a turn failure — the

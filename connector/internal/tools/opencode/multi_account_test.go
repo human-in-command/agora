@@ -1,6 +1,7 @@
 package opencode
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -440,5 +441,72 @@ func TestResume503ReportsTurnFailureAndEscalatesBackoff(t *testing.T) {
 	a.renderPersistedResume(conv, &persistedTurn{Messages: []string{"m1"}}, out503, "")
 	if len(turnEvents) != 4 {
 		t.Fatalf("readopted 503 resume turn events = %d, want 4", len(turnEvents))
+	}
+}
+
+// TestWithdrawnModelGivesUpAtOnce: the real 404 sentence, replayed through a
+// wake-up, a first turn and a readopted resume — each gives up at once
+// (TurnGaveUp), the wake-up's batch is dropped (turnAbandon: one attempt, no
+// second one).
+func TestWithdrawnModelGivesUpAtOnce(t *testing.T) {
+	outGone := `{"type":"error","sessionID":"ses_gone0042","error":{"name":"APIError","data":{"message":"Not Found: The requested model demo/some-1.1:free does not exist. Please use an exact model id as listed on the provider's page (HTTP 404)","statusCode":404}}}` + "\n"
+
+	tmp := t.TempDir()
+	bin := filepath.Join(tmp, "opencode")
+	if err := os.WriteFile(bin, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(tmp, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var turnEvents []contract.TurnResult
+	conv := &conversation{
+		Key: "kgone", Job: "kgone", Conversation: "ses_gone0042", Folder: repo, Role: "worker",
+		SID: 42, Code: "cgone", Model: "demo/some-1.1:free", Provider: "opencode",
+	}
+	a := &Agent{
+		conf:        pyjson.New(),
+		goos:        "linux",
+		home:        filepath.Join(tmp, "home"),
+		fileState:   filepath.Join(tmp, "state", "opencode.json"),
+		turnsFolder: filepath.Join(tmp, "tours"),
+		candidates:  func() []string { return []string{bin} },
+		gitRoot:     func(string) string { return repo },
+		workRoot:    func(string) string { return repo },
+		offService:  func(cmd []string, _ string) []string { return cmd },
+		trust:       func(string) bool { return true },
+		checked:     func(string) bool { return true },
+		convs:       map[string]*conversation{"kgone": conv},
+		byJob:       map[string]*conversation{"kgone": conv},
+		start: func(_ []string, _ string, _ []string) (currentTurn, error) {
+			return newFakeTurn(outGone, nil), nil
+		},
+	}
+	a.OnTurn(func(r contract.TurnResult) {
+		turnEvents = append(turnEvents, r)
+	})
+
+	// a wake-up: one attempt, the batch is dropped, nothing is requeued
+	d := &agentDelivery{tool: a, key: "kgone", sid: 42}
+	res, delay := d.turn([]entry{{id: "m1", text: "ping"}}, 1)
+	if res != turnAbandon || delay != 0 {
+		t.Fatalf("wake-up on a withdrawn model: res=%d delay=%v, want turnAbandon/0 (batch dropped, no second attempt)", res, delay)
+	}
+	if len(turnEvents) != 1 || !turnEvents[0].GaveUp || turnEvents[0].First || turnEvents[0].Key != "kgone" {
+		t.Fatalf("wake-up events = %+v, want one gave-up non-first event for kgone", turnEvents)
+	}
+
+	// the first turn of a launch: gave up too, even with a conversation to resume
+	a.renderFirstTurn(conv, outGone, errors.New("exit status 1"), "")
+	if len(turnEvents) != 2 || !turnEvents[1].GaveUp || !turnEvents[1].First {
+		t.Fatalf("first-turn event = %+v, want one gave-up first event", turnEvents[1])
+	}
+
+	// readopted after a connector restart: reported as gave up, not as a retried failure
+	a.renderPersistedResume(conv, &persistedTurn{Messages: []string{"m1"}}, outGone, "")
+	if len(turnEvents) != 3 || !turnEvents[2].GaveUp || turnEvents[2].First {
+		t.Fatalf("readopted event = %+v, want one gave-up non-first event", turnEvents[2])
 	}
 }
