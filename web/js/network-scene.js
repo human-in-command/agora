@@ -2289,13 +2289,13 @@ function setG5() {
   const z = usefulZone(wL, earlyH);
   const format = wL / Math.max(120, earlyH - z.haut - z.bas);
   const inReplay = replayCut() !== null;
-  const memory = !inReplay && graph.g5Memoire
-    && Math.abs((graph.g5Memoire.format || format) - format) / format < 0.25 ? graph.g5Memoire : null;
+  const memory = !inReplay && graph.g5Memory
+    && Math.abs((graph.g5Memory.format || format) - format) / format < 0.25 ? graph.g5Memory : null;
   // the clock drives the glides; a replayed slice is always drawn afresh
   const now = Date.now(), glideMs = REDUCED ? 0 : GLIDE.ms;
   const lay = (from, at, tighten = false) => layoutG5(entry, { format, elevation: G5_CAMERA.elevation, memoire: from, now: at, glideMs, tighten });
   const d = lay(memory, inReplay ? undefined : now, !!graph.layersChanged);
-  if (!inReplay) graph.g5Memoire = d.memoire;
+  if (!inReplay) graph.g5Memory = d.memoire;
   scheduleGlide(d.gliding);
   // sessions left, or a layer changed: the view goes, in the same time, where the scene goes
   const follow = d.tightens;
@@ -4848,7 +4848,7 @@ export function updateGraph(rawOv) {
     if (d.recadrer && !discreet && !contextChanged) frameView(false, 400);
   }
   if (applyReset) {
-    graph.g5Memoire = null;
+    graph.g5Memory = null;
     graph.ilesSig = null;
     graph.ilesStyle = null;
     clearTimeout(graph.decayT);

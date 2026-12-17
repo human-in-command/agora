@@ -537,7 +537,7 @@ function g5Guests(m, b2, satByName, satById, myCircleR, posFrom, islandByRepo) {
  * The memoire the next run anchors to: where each island stood, where each session sat, the
  * glide in flight, the circle drawn, and the last place of each code (five hundred at most).
  */
-function g5Memoire(m, O, glide, myCircleR, displayIslands) {
+function g5Memory(m, O, glide, myCircleR, displayIslands) {
   const { r, mem, sessions } = m;
   const byCode = new Map(mem && mem.parCode ? mem.parCode : []);
   for (const n of sessions) {
@@ -581,7 +581,7 @@ export function layoutG5(entry, settings = G5) {
     z: zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 0,
     hmax: r.hauteurMax, socle: r.socle,
   };
-  const memory = g5Memoire(m, O, glide, myCircleR, displayIslands);
+  const memory = g5Memory(m, O, glide, myCircleR, displayIslands);
   return {
     sessions: posS, fils: posFrom, humains: posH, regle: rule, etage: r.etage, etages: floors, memoire: memory,
     iles: displayIslands.map(({ island, x, z }) => ({ repo: island.repo, x, z, R: island.R, n: island.m.length, travail: island.travail,
