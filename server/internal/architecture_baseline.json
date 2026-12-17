@@ -52,6 +52,9 @@
     "server/internal/adapters/httpapi/handlers_ui.go": {
       "github.com/jackc/pgx/v5": 1
     },
+    "server/internal/adapters/httpapi/handlers_ui_autohandoff.go": {
+      "github.com/jackc/pgx/v5": 1
+    },
     "server/internal/adapters/httpapi/handlers_ui_actions.go": {
       "github.com/jackc/pgx/v5": 1
     },
@@ -98,7 +101,8 @@
     "server/internal/adapters/httpapi/handlers_passkeys.go": 0,
     "server/internal/adapters/httpapi/handlers_projects.go": 0,
     "server/internal/adapters/httpapi/handlers_spaces.go": 0,
-    "server/internal/adapters/httpapi/handlers_ui.go": 48,
+    "server/internal/adapters/httpapi/handlers_ui.go": 38,
+    "server/internal/adapters/httpapi/handlers_ui_autohandoff.go": 10,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 27,
     "server/internal/adapters/httpapi/handlers_ui_message_thread.go": 2,
     "server/internal/adapters/httpapi/handlers_welcome.go": 0,
@@ -184,7 +188,7 @@
     "server/internal/adapters/httpapi/handlers_spaces.go": 0,
     "server/internal/adapters/httpapi/handlers_thread_entry_mandate.go": 0,
     "server/internal/adapters/httpapi/handlers_tool_account_actions.go": 0,
-    "server/internal/adapters/httpapi/handlers_ui.go": 112,
+    "server/internal/adapters/httpapi/handlers_ui.go": 108,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_actions_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_availabilities_read.go": 0,
@@ -249,7 +253,7 @@
     "server/internal/adapters/httpapi/warm_hibernate_wake.go": 0,
     "server/internal/adapters/httpapi/webauthn_verify.go": 0
   },
-  "httpapi_untyped_maps_total": 757,
+  "httpapi_untyped_maps_total": 753,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
@@ -282,7 +286,7 @@
     "server/internal/adapters/httpapi/events_parity.go": 917,
     "server/internal/adapters/httpapi/handlers_content.go": 5412,
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": 2234,
-    "server/internal/adapters/httpapi/handlers_ui.go": 3513,
+    "server/internal/adapters/httpapi/handlers_ui.go": 3109,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 1026,
     "server/internal/adapters/httpapi/thread_parity.go": 3223,
     "server/internal/adapters/httpapi/ui_parity.go": 2802
