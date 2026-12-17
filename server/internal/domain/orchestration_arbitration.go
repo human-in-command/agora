@@ -282,6 +282,12 @@ func ResolveOfferModel(catalogKey string, offeredIDs []string) string {
 			return id
 		}
 	}
+	// A host may put the vendor in the name itself: "zai-glm-5-3" offers "glm-5.3".
+	for _, id := range offeredIDs {
+		if norm(CanonicalModelID(id)) == keyN {
+			return id
+		}
+	}
 	if id := offeredEffortFallback(keyN, offeredIDs, norm); id != "" {
 		return id
 	}
