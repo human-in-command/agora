@@ -103,7 +103,7 @@ cas('invitation : lancée, relais, en attente, expirée, acceptée, simple', () 
     'Scribe invité par Clara — en attente');
   assert.equal(phrase('invited',
     { attente: 'acceptee', depuis: '10/12 09:00', invite: 'cursor-ws-cursor-agent@alien « Scribe »', qui: 'Clara' }),
-    'Scribe a rejoint le fil (invitation de Clara)');
+    'Scribe invité par Clara');
   assert.equal(phrase('invited',
     { attente: 'expiree', expire_le: '10/13 09:00', invite: 'cursor-ws-cursor-agent@alien « Scribe »', qui: 'Clara' }),
     'Invitation de Scribe par Clara expirée');
@@ -112,7 +112,7 @@ cas('invitation : lancée, relais, en attente, expirée, acceptée, simple', () 
 });
 
 cas('jointure : un humain qui entre', () => {
-  assert.equal(phrase('joined', { par: 'humain', qui: 'clara@sentinel' }), 'Clara a rejoint le fil');
+  assert.equal(phrase('joined', { par: 'humain', qui: 'clara@sentinel' }), 'Clara est venu de lui-même');
 });
 
 cas('retrait : toutes les portes, au nom d’affichage', () => {

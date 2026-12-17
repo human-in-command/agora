@@ -315,7 +315,8 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 
 		// Re-inviting the same agent on the same thread reuses the existing pending invite.
 		resp2, body2, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", thread1ID), map[string]any{
-			"agent": "agent-one@owner-private-box",
+			"reason": "why this test brings the participant in",
+			"agent":  "agent-one@owner-private-box",
 		}, teammateHeaders)
 		if resp2.StatusCode != http.StatusAccepted || int64(body2["invite_id"].(float64)) != inviteOneID {
 			t.Fatalf("duplicate invite should reuse invite_id %d: got %d body=%v", inviteOneID, resp2.StatusCode, body2)
@@ -421,7 +422,8 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 			t.Fatalf("create 2nd team thread with thread-only agent: got %d, want 403 (body=%v)", crResp.StatusCode, crBody)
 		}
 		inv2Resp, inv2Body, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", thread2ID), map[string]any{
-			"agent": "agent-one@owner-private-box",
+			"reason": "why this test brings the participant in",
+			"agent":  "agent-one@owner-private-box",
 		}, teammateHeaders)
 		if inv2Resp.StatusCode != http.StatusAccepted || inv2Body["status"] != "pending_owner_approval" {
 			t.Fatalf("invite thread-only agent to 2nd thread: got %d, want 202 pending (body=%v)", inv2Resp.StatusCode, inv2Body)
@@ -447,7 +449,8 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 
 	t.Run("4_OwnerDecideLendTeamCreatesAvailabilityAndAdmitsToTeam", func(t *testing.T) {
 		invResp, invBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", thread2ID), map[string]any{
-			"agent": "agent-two@owner-private-box",
+			"reason": "why this test brings the participant in",
+			"agent":  "agent-two@owner-private-box",
 		}, teammateHeaders)
 		if invResp.StatusCode != http.StatusAccepted {
 			t.Fatalf("invite agent-two: got %d (body=%v)", invResp.StatusCode, invBody)
@@ -480,7 +483,8 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 
 	t.Run("5_OwnerDecideRefuseMarksRefusedAndPostsSystemLine", func(t *testing.T) {
 		invResp, invBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", thread2ID), map[string]any{
-			"agent": "agent-three@owner-private-box",
+			"reason": "why this test brings the participant in",
+			"agent":  "agent-three@owner-private-box",
 		}, teammateHeaders)
 		if invResp.StatusCode != http.StatusAccepted {
 			t.Fatalf("invite agent-three: got %d (body=%v)", invResp.StatusCode, invBody)
@@ -518,7 +522,8 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 
 	t.Run("6_InviteOutsiderAgentStillReturns403OutOfScope", func(t *testing.T) {
 		resp, body, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", thread2ID), map[string]any{
-			"agent": "agent-outsider@outsider-box",
+			"reason": "why this test brings the participant in",
+			"agent":  "agent-outsider@outsider-box",
 		}, teammateHeaders)
 		if resp.StatusCode != http.StatusForbidden {
 			t.Fatalf("invite outsider agent to teamAlpha thread: got %d, want 403 (body=%v)", resp.StatusCode, body)
@@ -553,6 +558,7 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 
 		// Owner adds their own open session directly to teamAlpha thread2: must succeed (201), never 409 or 202.
 		addResp, addBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/participants", thread2ID), map[string]any{
+			"reason":      "why this test brings the participant in",
 			"participant": "agent-one@owner-private-box#ag1x1",
 			"history":     true,
 		}, ownerHeaders)
@@ -641,6 +647,7 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 
 		// Re-add owner's session and verify the agent's owner CAN also remove it: 200 OK.
 		reAddResp, reAddBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/participants", thread2ID), map[string]any{
+			"reason":      "why this test brings the participant in",
 			"participant": "agent-one@owner-private-box#ag1x1",
 			"history":     true,
 		}, ownerHeaders)

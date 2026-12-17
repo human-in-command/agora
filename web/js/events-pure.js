@@ -112,6 +112,17 @@ function becauseNote(d) {
   return reason ? tp('ev.because_note', { raison: reason }) : '';
 }
 
+/**
+ * Why a participant entered (`reason`, written by the server on the arrival line, `raison` once
+ * the interface has normalized it): `: …`, or nothing. An older line has no reason: the sentence
+ * then stops after the name, and no reason is invented (#943).
+ */
+function entryReason(d) {
+  const raw = d ? (typeof d.raison === 'string' ? d.raison : d.reason) : '';
+  const reason = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  return reason ? tp('ev.entry_reason', { raison: reason }) : '';
+}
+
 const invitationByLaunch = (m) =>
   m && m.event === 'invited' && payload(m).par === 'lancement';
 const withdrawalBySystem = (m) =>
@@ -379,20 +390,25 @@ function groupRendering(members) {
       if (d.attente === 'acceptee') {
         const who = readableName(d.invite);
         return { famille: 'arrivee', ton: 'live', qui: who,
-          texte: tp('ev.joined_thread_invited_by', { qui: who, par: readableName(d.qui) }) };
+          texte: tp('ev.invited_by', { qui: who, par: readableName(d.qui) }) + entryReason(d) };
       }
       const pendingWait = d.attente === 'posee' ? tp('ev.pending_dash') : '';
       const who = readableName(d.invite);
       return { famille: 'arrivee', ton: d.attente === 'posee' ? null : 'live', qui: who,
-        texte: tp('ev.invited_by', { qui: who, par: readableName(d.qui) }) + pendingWait };
+        texte: tp('ev.invited_by', { qui: who, par: readableName(d.qui) }) + entryReason(d) + pendingWait };
     }
     case 'joined': {
       const who = readableName(d.qui);
       // A launched session whose launcher imposed a choice: by whom, and why.
       const note = d.by === 'launch' ? becauseNote(d) : '';
       const launcher = note && d.who ? tp('ev.launched_by', { qui: readableName(d.who) }) : '';
+      if (d.by === 'launch') {
+        return { famille: 'arrivee', ton: 'live', qui: who,
+          texte: tp('ev.joined_thread', { qui: who }) + launcher + note };
+      }
+      // Came in by itself: the line says so, and why (#943).
       return { famille: 'arrivee', ton: 'live', qui: who,
-        texte: tp('ev.joined_thread', { qui: who }) + launcher + note };
+        texte: tp('ev.came_on_own', { qui: who }) + entryReason(d) };
     }
     case 'removed': {
       const who = readableName(d.retire);

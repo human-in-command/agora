@@ -108,7 +108,7 @@ func (g *Operations) directory(currentState any, all bool) (Output, error) {
 		case pyjson.Equal(t.Get("entry"), "participant"):
 			bits = append(bits, "you are in")
 		case pyjson.Equal(t.Get("entry"), "free"):
-			bits = append(bits, "open: odea join "+s(t.Get("id")))
+			bits = append(bits, "open: odea join "+s(t.Get("id"))+" \"why you enter\"")
 		case pyjson.Equal(t.Get("entry"), "request"):
 			bits = append(bits, "odea request-join "+s(t.Get("id"))+" <reason>")
 		default:

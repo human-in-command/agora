@@ -70,7 +70,7 @@ func TestThreadZDRSignalIntegration(t *testing.T) {
 	tid := h.openThread(t, "Client work", 0, "client-agent@workstation")
 	invite := func(tid int64) string {
 		t.Helper()
-		resp, raw := rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", tid), map[string]any{"agent": "home-agent@workstation"}, h.opHeaders)
+		resp, raw := rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", tid), map[string]any{"reason": "why this test brings the participant in", "agent": "home-agent@workstation"}, h.opHeaders)
 		if resp.StatusCode != http.StatusCreated {
 			t.Fatalf("invite: %d %s", resp.StatusCode, raw)
 		}

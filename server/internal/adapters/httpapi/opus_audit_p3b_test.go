@@ -373,7 +373,8 @@ func TestOpusAuditP3BFixesIntegration(t *testing.T) {
 
 		// Another team member (user2) inviting user1's unavailable agent queues 202 pending_owner_approval.
 		invResp, invBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", sharedTeamThreadID), map[string]any{
-			"agent": "worker-one@secret-workstation",
+			"reason": "why this test brings the participant in",
+			"agent":  "worker-one@secret-workstation",
 		}, user2Headers)
 		if invResp.StatusCode != http.StatusAccepted || invBody["status"] != "pending_owner_approval" {
 			t.Fatalf("invite unavailable team-member agent to team thread: got %d, want 202 pending_owner_approval (body=%v)", invResp.StatusCode, invBody)
@@ -389,7 +390,8 @@ func TestOpusAuditP3BFixesIntegration(t *testing.T) {
 
 		// Now inviting the explicit session a1b2c succeeds.
 		invResp, invBody, _ = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", sharedTeamThreadID), map[string]any{
-			"agent": "worker-one@secret-workstation#a1b2c",
+			"reason": "why this test brings the participant in",
+			"agent":  "worker-one@secret-workstation#a1b2c",
 		}, user1Headers)
 		if invResp.StatusCode != http.StatusOK && invResp.StatusCode != http.StatusCreated {
 			t.Fatalf("invite available agent to team thread: got %d (body=%v)", invResp.StatusCode, invBody)
@@ -432,7 +434,8 @@ func TestOpusAuditP3BFixesIntegration(t *testing.T) {
 
 		// PlatformAdmin User 1 cannot resolve or invite User 2's session (no availability granted).
 		invResp, invBody, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", sharedTeamThreadID), map[string]any{
-			"agent": "worker-two@member-laptop#e5f6g",
+			"reason": "why this test brings the participant in",
+			"agent":  "worker-two@member-laptop#e5f6g",
 		}, user1Headers)
 		if invResp.StatusCode != http.StatusNotFound && invResp.StatusCode != http.StatusForbidden {
 			t.Fatalf("platform_admin user1 invite user2 session: got %d, want 404 or 403 (body=%v)", invResp.StatusCode, invBody)

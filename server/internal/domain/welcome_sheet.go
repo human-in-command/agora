@@ -33,7 +33,7 @@ const (
 
 	WelcomeCommandsHeader = "Main commands (all of them: odea help):"
 	WelcomeDoubtLine      = "A command you are in doubt about: odea help <command> says what it does and who can use it; your brief may restrict it."
-	WelcomeDirectoryLine  = "  odea threads --visibles - the threads; to enter: join <thread> (free) or request-join <thread> <reason>"
+	WelcomeDirectoryLine  = "  odea threads --visibles - the threads; to enter: join <thread> \"<why>\" (free) or request-join <thread> <reason>"
 	WelcomeDirectoryWhen  = "For a topic that is not yours: read `odea projects`, open one or two project sheets (`odea projects show <name>`), then choose; \"nobody\" is a valid answer."
 	WelcomeProjectsLine   = "  odea projects [q] / who-handles <topic> — project directory. " + WelcomeDirectoryWhen
 	WelcomePSReminder     = "PowerShell: never text through a pipe to odea (PowerShell 5.1 turns accents into \"?\" before agora); the text in a UTF-8 file, then --file <path> - request, ask, deposit, attach, handoff-note, spawn; with write: --text-file <path>."
@@ -84,7 +84,7 @@ func WelcomeMainCommands() string {
 		"  odea doc <target> [<args>…] [+ text] — read, create, edit and deliver documents, panel by panel, each with its own choices or none",
 		"  odea file <target> [<args>…] — download, archive or restore a thread file",
 		"  odea open <subject>… [--with <address>…] [--goal <sentence>] [+ message] — open a thread (free, or --access invitation)",
-		"  odea invite <thread> <addresses>… — bring someone into a thread",
+		"  odea invite <thread> <addresses>… --because \"<why>\" — bring someone into a thread, saying why",
 		"  odea request <thread> [--to <address>…] + text — post a request",
 		"  odea status <message> <in_progress|done> [--result <line>] — where I stand on a request I received",
 		"  odea close <thread> <conclusion>… — close a thread",

@@ -2048,7 +2048,8 @@
       "nexus",
       "lien"
      ],
-     "no_history": true
+     "no_history": true,
+     "because": "the design review needs a second pair of eyes"
     },
     "body": null,
     "json": false,
@@ -2084,7 +2085,8 @@
      "/v2/threads/35/participants",
      {
       "agent": "nexus",
-      "history": false
+      "history": false,
+      "reason": "the design review needs a second pair of eyes"
      },
      61
     ],
@@ -2093,7 +2095,8 @@
      "/v2/threads/35/participants",
      {
       "agent": "lien",
-      "history": false
+      "history": false,
+      "reason": "the design review needs a second pair of eyes"
      },
      61
     ]
@@ -2115,7 +2118,8 @@
      "addresses": [
       "nexus"
      ],
-     "no_history": false
+     "no_history": false,
+     "because": "checking the plan with the writer"
     },
     "body": null,
     "json": true,
@@ -2141,7 +2145,8 @@
      "/v2/threads/35/participants",
      {
       "agent": "nexus",
-      "history": true
+      "history": true,
+      "reason": "checking the plan with the writer"
      },
      61
     ]
@@ -2150,6 +2155,34 @@
     "v": 2,
     "code": 1,
     "output": "[\n {\n  \"why\": \"w\",\n  \"error\": \"e\"\n }\n]",
+    "notes": []
+   }
+  },
+  {
+   "nom": "inviter_sans_raison",
+   "requete": {
+    "v": 2,
+    "command": "invite",
+    "args": {
+     "thread": 35,
+     "addresses": [
+      "nexus"
+     ],
+     "no_history": false
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: a reason is required: say in one line why you bring someone into this thread → odea invite 35 <addresses> --because \"why you bring them in, 200 characters at most\"",
     "notes": []
    }
   },
@@ -2197,7 +2230,8 @@
     "v": 2,
     "command": "join",
     "args": {
-     "thread": 35
+     "thread": 35,
+     "reason": "reading the picture in msg 42"
     },
     "body": null,
     "json": false,
@@ -2215,7 +2249,9 @@
     [
      "POST",
      "/v2/threads/35/join",
-     null,
+     {
+      "reason": "reading the picture in msg 42"
+     },
      61
     ]
    ],
@@ -2223,6 +2259,30 @@
     "v": 2,
     "code": 0,
     "output": "ok thread 35 joined (with the history)",
+    "notes": []
+   }
+  },
+  {
+   "nom": "rejoindre_sans_raison",
+   "requete": {
+    "v": 2,
+    "command": "join",
+    "args": {
+     "thread": 35
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [],
+   "etat_outil": null,
+   "appels": [],
+   "reponse": {
+    "v": 2,
+    "code": 2,
+    "output": "usage: a reason is required: say in one line why you enter → odea join 35 \"why you enter, 200 characters at most\"",
     "notes": []
    }
   },

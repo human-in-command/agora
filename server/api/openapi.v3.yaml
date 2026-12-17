@@ -6519,6 +6519,15 @@ paths:
         schema:
           type: integer
           title: Thread Id
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/JoinBody'
+              - type: 'null'
+              title: Body
       responses:
         '201':
           description: Successful response
@@ -17494,6 +17503,18 @@ components:
               type: object
             subject:
               type: object
+    JoinBody:
+      properties:
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: Why the caller enters. Required from an agent session, never from a person.
+          title: Reason
+      additionalProperties: false
+      type: object
+      title: JoinBody
     LeaveBody:
       properties:
         reason:
@@ -22940,6 +22961,13 @@ components:
         history:
           type: boolean
           title: History
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          description: Why the caller brings this participant in. Required from an agent session, never from a person.
+          title: Reason
         role:
           anyOf:
           - type: string

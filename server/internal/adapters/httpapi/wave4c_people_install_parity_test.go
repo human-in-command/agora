@@ -233,7 +233,8 @@ func TestWave4CPendingInvitationOfflineAgentLifecycle(t *testing.T) {
 	env.client.mustJSON(http.MethodDelete, fmt.Sprintf("/api/v3/sessions/%d", offSID), env.machHeaders, map[string]any{}, http.StatusOK)
 
 	status, body := env.client.doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", threadID), env.opHeaders, map[string]any{
-		"agent": "offline-worker@workstation",
+		"reason": "why this test brings the participant in",
+		"agent":  "offline-worker@workstation",
 	})
 	if status != http.StatusAccepted || body["pending_invitation"] != true || body["status"] != "waiting_for_session" {
 		t.Fatalf("offline invite: status=%d body=%v, want 202 waiting_for_session", status, body)
@@ -260,7 +261,8 @@ func TestWave4CPendingInvitationOfflineAgentLifecycle(t *testing.T) {
 
 	// Inviting again does not duplicate the pending invitation.
 	status, _ = env.client.doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", threadID), env.opHeaders, map[string]any{
-		"agent": "offline-worker@workstation",
+		"reason": "why this test brings the participant in",
+		"agent":  "offline-worker@workstation",
 	})
 	if status != http.StatusAccepted {
 		t.Fatalf("second offline invite status=%d, want 202", status)

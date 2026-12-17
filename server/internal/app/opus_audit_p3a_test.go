@@ -175,7 +175,7 @@ func TestReadsFromPreservesHistoryWhileReceiptsPreventReplayPostgres(t *testing.
 		AgentID:   agentBID,
 		SessionID: joinerSess.ID,
 	}
-	joinRes, err := msgSvc.JoinThread(ctx, joinerActor, threadID)
+	joinRes, err := msgSvc.JoinThread(ctx, joinerActor, threadID, "joining to read the thread")
 	if err != nil {
 		t.Fatalf("JoinThread: %v", err)
 	}
