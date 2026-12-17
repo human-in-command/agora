@@ -4,8 +4,6 @@
     {"model": "deepseek-v4-1-flash-1017", "level": "basic", "up_to": "standard"},
     {"model": "glm-5.3", "level": "standard"},
     {"model": "mistral-large-4-0", "level": "advanced"},
-    {"model": "mistral-large-{version}", "level": "advanced"},
-    {"model": "mistral-medium-3.5", "level": "basic"},
-    {"model": "mistral-medium-{version}", "level": "basic"}
+    {"model": "mistral-large-{version}", "level": "advanced"}
   ]
 }
