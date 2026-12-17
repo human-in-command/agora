@@ -61,8 +61,8 @@ func TestDeckChoiceUnmarshalLegacyAndCanonical(t *testing.T) {
 		Blocks:    []domain.Block{{ID: 3, Type: "text", Choices: legacy}},
 		CreatedAt: time.Unix(1700000000, 0).UTC(),
 	}, true)
-	choicesOut := deckJSON["choices"].([]map[string]any)
-	if choicesOut[1]["key"] != "a_reprendre" || choicesOut[1]["resume"] != true {
+	choicesOut := deckJSON.Choices
+	if choicesOut[1].Key != "a_reprendre" || choicesOut[1].Resume != true {
 		t.Fatalf("expected deckToJSON to preserve resume flag, got %+v", choicesOut[1])
 	}
 }
