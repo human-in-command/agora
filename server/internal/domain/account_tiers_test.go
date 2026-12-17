@@ -353,3 +353,30 @@ func TestParseBillingTier(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeToolAccountLocalProvider(t *testing.T) {
+	// A local account declared with the endpoint's id as provider (the
+	// installations declaration) and one declared with "local" (the
+	// connector's accounts push) normalize to the same row.
+	byEndpoint := NormalizeToolAccount(ToolAccount{Provider: "ep0", Type: AccountTypeLocal, Key: "local:ep0:abc"})
+	byConnector := NormalizeToolAccount(ToolAccount{Provider: "local", Type: AccountTypeLocal, Key: "local:ep0:abc"})
+	if byEndpoint.Provider != LocalAccountProvider || byConnector.Provider != LocalAccountProvider {
+		t.Fatalf("local account providers = %q / %q, want %q", byEndpoint.Provider, byConnector.Provider, LocalAccountProvider)
+	}
+	if byEndpoint.Provider != byConnector.Provider || byEndpoint.Type != byConnector.Type || byEndpoint.Key != byConnector.Key {
+		t.Fatalf("both declarations must normalize to the same account: %+v vs %+v", byEndpoint, byConnector)
+	}
+	// Case and blanks in the type do not hide a local account.
+	if got := NormalizeToolAccount(ToolAccount{Provider: "ep0", Type: " Local "}); got.Provider != LocalAccountProvider {
+		t.Fatalf("type %q normalized to provider %q, want %q", " Local ", got.Provider, LocalAccountProvider)
+	}
+	// Other account types keep their provider untouched.
+	sub := NormalizeToolAccount(ToolAccount{Provider: "mistral", Type: AccountTypeSubscription, Key: "sub:1"})
+	if sub.Provider != "mistral" {
+		t.Fatalf("subscription provider changed to %q", sub.Provider)
+	}
+	api := NormalizeToolAccount(ToolAccount{Provider: "ep0", Type: AccountTypeAPI, Key: "api:1"})
+	if api.Provider != "ep0" {
+		t.Fatalf("api account provider changed to %q, want it kept", api.Provider)
+	}
+}

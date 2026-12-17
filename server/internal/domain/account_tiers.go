@@ -23,6 +23,23 @@ const (
 	AccountTypeLocal        = "local"
 )
 
+// LocalAccountProvider: the provider of every account of type local. The
+// machine's local endpoint has its own id (provider_id in the machine
+// configuration) — that id stays in the account's key and in the models'
+// prefix, never in the provider, whoever declares the account.
+const LocalAccountProvider = AccountTypeLocal
+
+// NormalizeToolAccount: the account rules that hold whoever declares the
+// account and whatever the connector's version — an account of type local
+// has the provider "local". Applied once, where every account input goes
+// through (the accounts upsert).
+func NormalizeToolAccount(acc ToolAccount) ToolAccount {
+	if strings.EqualFold(strings.TrimSpace(acc.Type), AccountTypeLocal) {
+		acc.Provider = LocalAccountProvider
+	}
+	return acc
+}
+
 // BillingTier classifies how an account is billed for ordered automatic choice:
 // local endpoints first, then free accounts, then paid accounts.
 type BillingTier string
