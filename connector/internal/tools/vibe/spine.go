@@ -81,6 +81,9 @@ func (a *Agent) SpineRestartDelivery(key string) {
 // SpineAfterFirst: vibe has no first-turn signal beyond awaitsFirst.
 func (a *Agent) SpineAfterFirst(*conversation) {}
 
+// SpineAfterTurn: vibe has no end-of-turn housekeeping.
+func (a *Agent) SpineAfterTurn(*conversation) {}
+
 // Deliveries: the registry of the open queues.
 func (a *Agent) Deliveries() *deliveries.Deliveries { return &a.deliveries }
 

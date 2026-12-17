@@ -8,9 +8,9 @@ package cursor
 import (
 	"encoding/json"
 	"strings"
-	"time"
 
 	"agora/connector/internal/contract"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // cursorTokens: the persisted total of a conversation.
@@ -103,7 +103,7 @@ func (a *Agent) noteTokens(c *conversation, output string) {
 	if !ok {
 		return
 	}
-	a.mu.Lock()
+	a.Mu.Lock()
 	if c.Tokens == nil {
 		c.Tokens = &cursorTokens{}
 	}
@@ -114,33 +114,25 @@ func (a *Agent) noteTokens(c *conversation, output string) {
 	c.Tokens.Turns += u.Turns
 	c.Tokens.Context = ContextAfterTurn(c.Tokens.Context, u)
 	c.Tokens.ContextAt = nowISO()
-	a.mu.Unlock()
+	a.Mu.Unlock()
 	a.persist()
 }
 
-func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000000Z") }
-
-// saidReply: what the log says of a turn's reply.
-func (a *Agent) saidReply(c *conversation, text string) string {
-	a.mu.Lock()
-	since := c.TurnSince
-	a.mu.Unlock()
-	return contract.JournalReply(text, since, time.Now())
-}
+func nowISO() string { return turnspine.NowISO() }
 
 // ReadTurnState: contract.ReadsTurnState — a turn started by the connector is
 // still running. Each reading first reconciles a re-adopted turn whose end would
 // have been lost: its answer does not say "working" for a dead process.
 func (a *Agent) ReadTurnState(s *contract.LocalSession) (bool, bool, error) {
-	a.mu.Lock()
-	c := a.convs[s.Key]
-	a.mu.Unlock()
+	a.Mu.Lock()
+	c := a.Convs[s.Key]
+	a.Mu.Unlock()
 	if c == nil {
 		return false, false, nil
 	}
 	a.reconcileTurn(c)
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
 	return a.turnBusy(c), true, nil
 }
 
@@ -151,9 +143,9 @@ func (a *Agent) ReadTurnStateCondition(s *contract.LocalSession) string {
 // ReadActivity: contract.ReadsActivity — working during a turn, inactive between
 // two. A wait for permission does not exist in -p.
 func (a *Agent) ReadActivity(s *contract.LocalSession) (contract.Activity, bool, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.convs[s.Key]
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	c := a.Convs[s.Key]
 	if c == nil {
 		return contract.Activity{}, false, nil
 	}
@@ -168,9 +160,9 @@ func (a *Agent) ReadActivityCondition(s *contract.LocalSession) string { return 
 // ReadTokens: contract.ReadsTokens — the total of the finished turns. The model
 // requests of a turn are not counted by the CLI.
 func (a *Agent) ReadTokens(s *contract.LocalSession) (*contract.Tokens, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.convs[s.Key]
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	c := a.Convs[s.Key]
 	if c == nil || c.Tokens == nil {
 		return nil, nil
 	}
@@ -188,9 +180,9 @@ func (a *Agent) ReadTokensCondition(s *contract.LocalSession) string { return a.
 // seen: the estimate can overestimate (observed: 2.25 M for a 1 M window). A
 // cumulative value is never compared to a window.
 func (a *Agent) ReadContext(s *contract.LocalSession) (*contract.Context, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.convs[s.Key]
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	c := a.Convs[s.Key]
 	if c == nil || c.Tokens == nil || c.Tokens.Context <= 0 {
 		return nil, nil
 	}
@@ -205,9 +197,9 @@ func (a *Agent) followedCondition(s *contract.LocalSession) string {
 	if s == nil {
 		return "unreadable session"
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.convs[s.Key] == nil {
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	if a.Convs[s.Key] == nil {
 		return "conversation not spawned by this connector"
 	}
 	return ""

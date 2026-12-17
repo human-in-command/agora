@@ -8,23 +8,31 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
+	"agora/connector/internal/tools/turnspine"
 )
 
 const agentBin = "/home/emma/.odea/bin/odea"
 
 // agentInTurn: a spawned conversation whose turn runs, its delivery open.
-func agentInTurn(t *testing.T) (*Agent, *conversation, *agentDelivery) {
+func agentInTurn(t *testing.T) (*Agent, *conversation, *turnspine.Queue[*conversation]) {
 	t.Helper()
 	d := t.TempDir()
 	a := NewAgent(&fakeMachine{name: "linux"}, nil, nil)
-	a.fileState, a.attachments, a.cursorFolder = filepath.Join(d, "etat.json"), filepath.Join(d, "jobs"), d
-	a.convs, a.byJob = map[string]*conversation{}, map[string]*conversation{}
-	c := &conversation{Key: "cursor-1-1", Job: "cursor-1-1", Conversation: agentKey, Code: "ab2cd", SID: 7,
-		Folder: d, awaitsFirst: true, Persisted: &persistedTurn{Messages: []string{"40"}}}
-	a.retain(c)
-	l := &agentDelivery{tool: a, key: c.Key, sid: 7, next: time.Now().Add(time.Hour)}
-	a.deliveries.Keep(c.Key, l)
-	t.Cleanup(a.jobs.Wait)
+	a.FileState, a.attachments, a.cursorFolder = filepath.Join(d, "etat.json"), filepath.Join(d, "jobs"), d
+	a.Convs, a.ByJob = map[string]*conversation{}, map[string]*conversation{}
+	c := &conversation{
+		Record: turnspine.Record{
+			Key: "cursor-1-1", Job: "cursor-1-1", Code: "ab2cd", SID: 7, Folder: d,
+			Persisted: &persistedTurn{Messages: []string{"40"}},
+		},
+		Conversation: agentKey,
+	}
+	c.SetSpineAwaitsFirst(true)
+	turnspine.Retain(&a.Core, c)
+	l := turnspine.NewQueue(a, c.Key)
+	l.SetSID(7)
+	a.Queues.Keep(c.Key, l)
+	t.Cleanup(a.Jobs.Wait)
 	return a, c, l
 }
 
@@ -60,6 +68,12 @@ func TestMessagesEnterBetweenTwoTools(t *testing.T) {
 // The hook gave up before handing the messages to Cursor: not read, and
 // delivered again.
 func TestUnconfirmedMessagesDeliveredAgain(t *testing.T) {
+	// The hook never confirms: once the wait is out, a push puts the handed
+	// batch back at the head of the queue. The wait is read when the batch is
+	// handed, so it is shortened before anything is taken.
+	old := confirmWait
+	confirmWait = 50 * time.Millisecond
+	t.Cleanup(func() { confirmWait = old })
 	a, _, l := agentInTurn(t)
 	l.Deliver("[msg 41] emma", map[string]any{"id": "41"})
 	if text, _ := a.betweenTools("cursor-1-1", agentKey); !strings.Contains(text, "msg 41") {
@@ -69,14 +83,17 @@ func TestUnconfirmedMessagesDeliveredAgain(t *testing.T) {
 	if e := strings.Join(l.Entered(), ","); e != "40" {
 		t.Fatalf("entered %q", e)
 	}
-	l.mu.Lock()
-	l.reclaimLocked(time.Now()) // too early: the hook may still confirm
-	early := len(l.file)
-	l.reclaimLocked(time.Now().Add(confirmWait))
-	n, first := len(l.file), l.file[0].id
-	l.mu.Unlock()
-	if early != 1 || n != 2 || first != "41" {
-		t.Fatalf("queue %d then %d, head %q", early, n, first)
+	time.Sleep(3 * confirmWait)
+	l.Deliver("[msg 43] emma", map[string]any{"id": "43"}) // triggers a push, which reclaims
+	deadline := time.Now().Add(5 * time.Second)
+	for l.Pending() != 3 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if p := l.Pending(); p != 3 {
+		t.Fatalf("pending %d, want 3 (41 back at the head, 42, 43)", p)
+	}
+	if text, _ := a.betweenTools("cursor-1-1", agentKey); !strings.Contains(text, "msg 41") {
+		t.Fatalf("the unconfirmed batch is delivered again: %q", text)
 	}
 }
 
@@ -110,14 +127,14 @@ func TestNothingSlippedOutsideTheTurn(t *testing.T) {
 			t.Errorf("%s: %q", name, text)
 		}
 	}
-	c.awaitsFirst = false // the turn is over: a late hook
+	c.SetSpineAwaitsFirst(false) // the turn is over: a late hook
 	if text, _ := a.betweenTools("cursor-1-1", agentKey); text != "" || len(l.Entered()) != 0 {
 		t.Fatalf("late hook: %q", text)
 	}
 }
 
 func TestAgentShim(t *testing.T) {
-	a := &Agent{goos: "linux"}
+	a := &Agent{Goos: "linux"}
 	input := []byte(`{"conversation_id":"` + agentKey + `","hook_event_name":"postToolUse"}`)
 	run := func(svc *fakeService, env ...string) string {
 		var output, errs strings.Builder

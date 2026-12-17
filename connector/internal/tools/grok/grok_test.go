@@ -288,10 +288,11 @@ func newFakeTurn(output, errs string, err error) *fakeTurn {
 	return ft
 }
 
-func (f *fakeTurn) Finished() <-chan struct{} { return f.done }
-func (f *fakeTurn) Result() (string, error)   { <-f.done; return f.output, f.err }
-func (f *fakeTurn) Errors() string            { <-f.done; return f.errs }
-func (f *fakeTurn) Active() bool              { return false }
+func (f *fakeTurn) Finished() <-chan struct{}          { return f.done }
+func (f *fakeTurn) Result() (string, error)            { <-f.done; return f.output, f.err }
+func (f *fakeTurn) Errors() string                     { <-f.done; return f.errs }
+func (f *fakeTurn) Active() bool                       { return false }
+func (f *fakeTurn) Fingerprint() (int, string, string) { return 0, "", "" }
 func (f *fakeTurn) Stop() error {
 	f.mu.Lock()
 	f.stopped = true

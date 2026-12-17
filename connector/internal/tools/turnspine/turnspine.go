@@ -25,6 +25,10 @@ type Turn interface {
 	Errors() string
 	Active() bool
 	Stop() error
+	// Fingerprint: pid and output files of the process — what the persisted
+	// record saves, so a restarted connector finds the turn again. A wrapper
+	// that hides it does not compile.
+	Fingerprint() (int, string, string)
 }
 
 // Conv: the adapter's conversation record, as the spine sees it. The methods
@@ -74,8 +78,11 @@ type Spine[C Conv] interface {
 	// SpineRenderReadopted: fold a later turn readopted from disk.
 	SpineRenderReadopted(c C, ev *Persisted, output, errs string, startedAt time.Time)
 	SpineRestartDelivery(key string)
-	// SpineAfterFirst: called with the lock held, once awaitsFirst is false.
+	// SpineAfterFirst: called with no lock held, once awaitsFirst is false.
 	SpineAfterFirst(c C)
+	// SpineAfterTurn: every turn's end — no lock held, also when the session
+	// was terminated during the turn.
+	SpineAfterTurn(c C)
 }
 
 // Watcher: the optional Spine capability of a turn-based adapter with a watch

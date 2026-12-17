@@ -20,13 +20,13 @@ func hasOption(l []string, x string) bool {
 
 func TestForbiddenOptionsFromConfig(t *testing.T) {
 	for _, x := range []string{"--trust", "--trust=oui"} {
-		for _, goos := range []string{"linux", "windows"} {
+		for _, Goos := range []string{"linux", "windows"} {
 			bin := "/b/cursor-agent"
-			if goos == "windows" {
+			if Goos == "windows" {
 				bin = `C:\b\cursor-agent.cmd`
 			}
-			if _, _, err := AgentCommand(goos, bin, Turn{Invite: "x", Folder: "/d", Args: []string{"--model", "m", x}}); err == nil {
-				t.Errorf("%s (%s) : refusé dans outils.cursor-agent.args", x, goos)
+			if _, _, err := AgentCommand(Goos, bin, Turn{Invite: "x", Folder: "/d", Args: []string{"--model", "m", x}}); err == nil {
+				t.Errorf("%s (%s) : refusé dans outils.cursor-agent.args", x, Goos)
 			}
 		}
 	}

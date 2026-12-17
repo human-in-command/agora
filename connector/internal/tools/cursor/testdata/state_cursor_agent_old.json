@@ -1,0 +1,37 @@
+[
+  {
+    "key": "cursor-1766000000-1",
+    "job": "cursor-1766000000-1",
+    "conversation": "a1b2c3d4-e5f6-7890-abcd-ef0123456789",
+    "folder": "/repo",
+    "repository": "demo",
+    "role": "worker",
+    "session_id": 42,
+    "code": "ab2cd",
+    "terminated": false,
+    "mode": "ask",
+    "model": "demo/some-1.1:free",
+    "turn_model": "demo/some-1.1:free",
+    "turn_since": "2026-12-17T10:00:00.000000Z",
+    "turn_end": "2026-12-17T10:05:00.000000Z",
+    "tokens": {
+      "input": 100,
+      "output": 5,
+      "cache_read": 80,
+      "cache_write": 0,
+      "turns": 1,
+      "context": 11205,
+      "context_at": "2026-12-17T10:05:00.000000Z"
+    },
+    "persisted_turn": {
+      "pid": 4242,
+      "start": "12345",
+      "output": "/state/cursor-tours/odea-cursor-cursor-1766000000-1-1.out",
+      "errors": "/state/cursor-tours/odea-cursor-cursor-1766000000-1-1.err",
+      "detached": true,
+      "first": false,
+      "messages": ["17"]
+    },
+    "to_acknowledge": ["18"]
+  }
+]
