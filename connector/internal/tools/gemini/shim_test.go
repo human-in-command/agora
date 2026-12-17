@@ -244,19 +244,19 @@ func TestShimDeliveryMidTurnAndSubagent(t *testing.T) {
 	//    `odea ecrire` (`deny`).
 	callsBefore := svc.calls
 	out.Reset()
-	a.Run("avant-outil", []byte(`{"conversationId":"`+subConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"odea lire 1002"}}}`), agoraEnv, svc, &out, &errBuf)
+	a.Run("avant-outil", []byte(`{"conversationId":"`+subConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"odea lire 10"}}}`), agoraEnv, svc, &out, &errBuf)
 	if strings.TrimSpace(out.String()) != `{"decision":"allow"}` || svc.calls != callsBefore {
 		t.Fatalf("lecture agora a interrogé le service ou bloqué : out=%q appels=%d→%d", out.String(), callsBefore, svc.calls)
 	}
 	out.Reset()
-	a.Run("avant-outil", []byte(`{"conversationId":"`+subConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"odea ecrire 1002 <<'FIN'\nsalut\nFIN"}}}`), agoraEnv, svc, &out, &errBuf)
+	a.Run("avant-outil", []byte(`{"conversationId":"`+subConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"odea ecrire 10 <<'FIN'\nsalut\nFIN"}}}`), agoraEnv, svc, &out, &errBuf)
 	if !strings.Contains(out.String(), `"decision": "deny"`) && !strings.Contains(out.String(), `"decision":"deny"`) {
 		t.Fatalf("sous-agent écriture non refusée : %q", out.String())
 	}
 
 	// 4. Main agent: PreToolUse allows `odea ecrire` (`{"decision":"allow"}`).
 	out.Reset()
-	a.Run("avant-outil", []byte(`{"conversationId":"`+mainConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"odea ecrire 1002 <<'FIN'\nsalut\nFIN"}}}`), agoraEnv, svc, &out, &errBuf)
+	a.Run("avant-outil", []byte(`{"conversationId":"`+mainConv+`","toolCall":{"name":"run_command","args":{"CommandLine":"odea ecrire 10 <<'FIN'\nsalut\nFIN"}}}`), agoraEnv, svc, &out, &errBuf)
 	if strings.TrimSpace(out.String()) != `{"decision":"allow"}` {
 		t.Fatalf("agent principal bloqué à tort : %q", out.String())
 	}

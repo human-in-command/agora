@@ -93,7 +93,7 @@ func TestPostgresIntegration(t *testing.T) {
 				return host
 			})
 			if !errors.Is(innerErr, host) {
-				return fmt.Errorf("expected inner host, got %v", innerErr)
+				return fmt.Errorf("expected inner host, got %w", innerErr)
 			}
 			return nil
 		})

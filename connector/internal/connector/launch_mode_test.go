@@ -84,7 +84,7 @@ func TestLaunchWithModeIgnoredAndLogged(t *testing.T) {
 	}
 	// the thread and the message of the brief, for the pointer of a cut
 	// brief.
-	if o.received.Thread != 474 || o.received.BriefMsg != 21500 {
+	if o.received.Thread != 474 || o.received.BriefMsg != 17 {
 		t.Fatalf("fil %d, brief_msg %d", o.received.Thread, o.received.BriefMsg)
 	}
 	if !slices.ContainsFunc(journal, func(l string) bool {

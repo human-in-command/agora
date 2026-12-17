@@ -8,7 +8,7 @@ import (
 
 func TestRejectEntry(t *testing.T) {
 	rep := pyjson.O(
-		"thread_id", int64(2548),
+		"thread_id", int64(42),
 		"demande_id", int64(12),
 		"retirees", int64(1),
 		"prevenu", "assistant-gemini@host#assist",
@@ -16,7 +16,7 @@ func TestRejectEntry(t *testing.T) {
 	)
 	g, seenSet := fakeOperations(rep, nil)
 	out, err := Table["reject-join"](g, A{
-		"thread": int64(2548),
+		"thread": int64(42),
 		"target": "assistant-gemini@host",
 		"reason": "Fil perso de Emma",
 	}, nil)

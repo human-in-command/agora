@@ -13,8 +13,8 @@ func TestExtractTextRefs_ExplicitAndPlain(t *testing.T) {
 	if got.Empty() {
 		t.Fatalf("expected non-empty refs")
 	}
-	wantThreads := []int64{9, 400, 635, 4002}
-	wantMessages := []int64{12, 99, 5913, 150905, 150910}
+	wantThreads := []int64{9, 400, 635, 42}
+	wantMessages := []int64{12, 99, 59, 17, 18}
 	wantDocs := []int64{7, 8, 12}
 
 	if !reflect.DeepEqual(got.ThreadIDs, wantThreads) {

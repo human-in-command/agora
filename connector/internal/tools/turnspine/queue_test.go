@@ -225,7 +225,7 @@ func TestQueueAckNotDeliveredTwiceAcrossRestart(t *testing.T) {
 	}
 	// ack still pending (queue not opened yet): Deliver same id
 	h2 := newFakeHooks()
-	h2.convs["k"] = &fakeConv{key: "k", acks: []string{"191980"}}
+	h2.convs["k"] = &fakeConv{key: "k", acks: []string{"20"}}
 	q2 := NewQueue(h2, "k")
 	h2.deliv.Keep("k", q2)
 	if err := q2.Deliver("20", map[string]any{"id": "20"}); err != nil {

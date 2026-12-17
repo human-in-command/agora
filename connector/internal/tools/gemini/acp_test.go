@@ -830,8 +830,8 @@ func TestACPSteeringDuringBackgroundTaskAfterFinished(t *testing.T) {
 	}
 
 	ent := liv.(contract.Entered).Entered()
-	if !slices.Contains(ent, "100001") || !slices.Contains(ent, "100002") {
-		t.Fatalf("messages 100001/100002 non accusés : %v", ent)
+	if !slices.Contains(ent, "17") || !slices.Contains(ent, "18") {
+		t.Fatalf("messages 17/18 non accusés : %v", ent)
 	}
 	tok, err := a.ReadTokens(loc)
 	if err != nil || tok == nil || tok.Input != 4000 || tok.Output != 300 {
@@ -1432,8 +1432,8 @@ func TestCutACPTurnWithoutTranscriptClosureDoesNotLockSession(t *testing.T) {
 		t.Fatal("livraison de MSG-21 bloquée : aucun session/prompt parti")
 	}
 	a.jobs.Wait()
-	if ent := liv.(contract.Entered).Entered(); !slices.Contains(ent, "100003") {
-		t.Fatalf("message 100003 non accusé après reprise : %v", ent)
+	if ent := liv.(contract.Entered).Entered(); !slices.Contains(ent, "21") {
+		t.Fatalf("message 21 non accusé après reprise : %v", ent)
 	}
 
 	// 4. A real autonomous internal wake-up after the turn

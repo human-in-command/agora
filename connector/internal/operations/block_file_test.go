@@ -35,7 +35,7 @@ func fileResponse(grouped bool) *pyjson.Object {
 	b.Set("contenu", nil)
 	b.Set("piece", pyjson.O("id", int64(90), "nom", "écran avant.png", "type", "image/png",
 		"taille", int64(245760), "supprimee", false))
-	return pyjson.O("bloc", b, "ligne", pyjson.O("id", int64(9500), "regroupee", grouped))
+	return pyjson.O("bloc", b, "ligne", pyjson.O("id", int64(95), "regroupee", grouped))
 }
 
 func TestBlockAddFile(t *testing.T) {
