@@ -214,7 +214,7 @@ func TestMessagingRepoMultiOrgAndSkipLockedWakeups(t *testing.T) {
 
 	// Operator LeaveThread: tenant A operator joins then leaves cleanly.
 	opA := domain.Actor{Kind: domain.ActorOperator, UserID: userA.ID, UserLogin: userA.Login}
-	if _, err := svc.JoinThread(ctx, opA, th.ID); err != nil {
+	if _, err := svc.JoinThread(ctx, opA, th.ID, ""); err != nil {
 		t.Fatalf("opA JoinThread: %v", err)
 	}
 	leaveRes, err := svc.LeaveThread(ctx, opA, th.ID, "all done")

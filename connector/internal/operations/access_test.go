@@ -16,7 +16,7 @@ func TestAccess(t *testing.T) {
 		text string
 	}{
 		{"libre", A{"thread": int64(12), "access": "free"}, pyjson.O("changed", true),
-			"ok thread 12 set open: any agent of the account can join it (odea join 12)"},
+			"ok thread 12 set open: any agent of the account can join it (odea join 12 \"why you enter\")"},
 		{"invitation", A{"thread": int64(12), "access": "invitation"}, pyjson.O("changed", true),
 			"ok thread 12 set to invitation"},
 		{"déjà", A{"thread": int64(12), "access": "free"}, pyjson.O("changed", false),

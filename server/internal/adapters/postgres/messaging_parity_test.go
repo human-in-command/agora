@@ -208,7 +208,7 @@ func TestMessagingParitySuite(t *testing.T) {
 		}
 
 		bus.reset()
-		joinRes, err := svc.JoinThread(ctx, opA, th.ID)
+		joinRes, err := svc.JoinThread(ctx, opA, th.ID, "")
 		if err != nil {
 			t.Fatalf("opA JoinThread: %v", err)
 		}
@@ -232,7 +232,7 @@ func TestMessagingParitySuite(t *testing.T) {
 		`, th.ID).Scan(&joinContent, &joinEvent, &joinDataRaw); err != nil {
 			t.Fatalf("query joined system message: %v", err)
 		}
-		if joinContent != "alice_parity@agora joined the thread." {
+		if joinContent != "alice_parity@agora came on its own." {
 			t.Fatalf("joined content = %q", joinContent)
 		}
 		var joinData map[string]any
@@ -244,7 +244,7 @@ func TestMessagingParitySuite(t *testing.T) {
 		}
 
 		// Agent session joining must seed its receipt >= its own joined system message.
-		if _, err := svc.JoinThread(ctx, actorA1Alt, th.ID); err != nil {
+		if _, err := svc.JoinThread(ctx, actorA1Alt, th.ID, "reading the thread on my own"); err != nil {
 			t.Fatalf("actorA1Alt JoinThread: %v", err)
 		}
 		var selfJoinMsgID int64
@@ -358,7 +358,7 @@ func TestMessagingParitySuite(t *testing.T) {
 		}
 
 		// Re-join A1, close the thread, then A1 leaves the closed thread cleanly without posting a system line.
-		if _, err := svc.JoinThread(ctx, actorA1, th.ID); err != nil {
+		if _, err := svc.JoinThread(ctx, actorA1, th.ID, "re-joining to close the thread"); err != nil {
 			t.Fatalf("re-join A1: %v", err)
 		}
 		if _, err := svc.CloseThread(ctx, actorA2, app.CloseThreadInput{

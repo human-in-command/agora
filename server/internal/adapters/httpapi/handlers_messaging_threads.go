@@ -18,7 +18,16 @@ func (rt *Router) handleJoinThread(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	res, err := rt.deps.Messaging.JoinThread(r.Context(), actor, threadID)
+	var body struct {
+		Reason string `json:"reason"`
+	}
+	if r.Body != nil && r.ContentLength != 0 {
+		if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
+		}
+	}
+	res, err := rt.deps.Messaging.JoinThread(r.Context(), actor, threadID, body.Reason)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return

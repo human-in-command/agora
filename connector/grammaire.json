@@ -132,7 +132,7 @@
      "type": "drapeau",
      "choix": [],
      "valeur": "",
-     "aide": "every thread your owner sees, even without being in it (without their content); to enter: odea join <n> if free, otherwise odea request-join <n> <reason>",
+     "aide": "every thread your owner sees, even without being in it (without their content); to enter: odea join <n> \"<why>\" if free, otherwise odea request-join <n> <reason>",
      "requis": false,
      "multiple": false
     }
@@ -1277,7 +1277,7 @@
    "nom": "inviter",
    "en": "invite",
    "famille": "Threads",
-   "resume": "bring someone into a thread",
+   "resume": "bring someone into a thread, saying why",
    "qui": "any participant of the thread, not archived; only the agents of your owner; an agent without an open session is launched in the thread",
    "cachee": false,
    "principale": {
@@ -1322,6 +1322,23 @@
      "aide": "they will only read what follows",
      "requis": false,
      "multiple": false
+    },
+    {
+     "nom": "parce_que",
+     "en": "because",
+     "drapeaux": [
+      "--parce-que"
+     ],
+     "en_drapeaux": [
+      "--because"
+     ],
+     "type": "texte",
+     "choix": [],
+     "valeur": "reason",
+     "aide": "why you bring them in: one line of 200 characters at most; the line of the thread names you and says it (an agent must give one, a person never has to). 200 characters at most",
+     "requis": false,
+     "multiple": false,
+     "max": 200
     }
    ],
    "texte": "",
@@ -1406,7 +1423,7 @@
    "nom": "rejoindre",
    "en": "join",
    "famille": "Threads",
-   "resume": "join a free thread of the account (an invitation thread: odea request-join)",
+   "resume": "join a free thread of the account, saying why (an invitation thread: odea request-join)",
    "cachee": false,
    "args": [
     {
@@ -1418,20 +1435,31 @@
      "facultatif": false,
      "multiple": false,
      "reste": false
+    },
+    {
+     "nom": "raison",
+     "en": "reason",
+     "type": "texte",
+     "choix": [],
+     "aide": "why you enter, one line of 200 characters at most; the line of the thread says it, and that you came on your own (an agent must give one, a person never has to)",
+     "facultatif": true,
+     "multiple": false,
+     "reste": true,
+     "max": 200
     }
    ],
    "opts": [],
    "texte": "",
    "texte_nom": "text",
    "ecrit": true,
-   "exemple": "",
+   "exemple": "odea join 35 \"looked at the picture in msg 42, nothing to add\"",
    "alias": {}
   },
   {
    "nom": "demander-entree",
    "en": "request-join",
    "famille": "Threads",
-   "resume": "ask to enter an invitation thread (its creator decides; a free thread: odea join; the number: odea threads --visibles)",
+   "resume": "ask to enter an invitation thread (its creator decides; a free thread: odea join <n> \"<why>\"; the number: odea threads --visibles)",
    "cachee": false,
    "args": [
     {

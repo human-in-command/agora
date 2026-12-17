@@ -94,13 +94,20 @@ func (g *Operations) open(a A, text *string) (Output, error) {
 }
 
 func (g *Operations) invite(a A, _ *string) (Output, error) {
+	// Why you bring them in: the line names the inviter and says the reason.
+	// An agent must give one; a person never has to.
+	because := a.s("because")
+	if g.sid > 0 && because == "" {
+		return Output{}, usage("a reason is required: say in one line why you bring someone into this thread",
+			"odea invite "+a.s("thread")+" <addresses> --because \"why you bring them in, 200 characters at most\"")
+	}
 	var lines []string
 	raws := []any{}
 	code := grammar.OK
 	for _, addr := range pyjson.List(a.v("addresses")) {
 		address := s(addr)
 		r, raw, err := g.sending("POST", "/api/v3/threads/"+a.s("thread")+"/participants",
-			pyjson.O("agent", addr, "history", !a.b("no_history")))
+			pyjson.O("agent", addr, "history", !a.b("no_history"), "reason", because))
 		if err != nil {
 			if refusal, ok := err.(*api.Refusal); ok {
 				lines = append(lines, address+" : "+AgoraRefusal(refusal))
@@ -147,8 +154,16 @@ func (g *Operations) remove(a A, _ *string) (Output, error) {
 	return Output{Text: "ok " + s(pyjson.Or(r.Get("removed"), a.v("address"))) + " removed from thread " + a.s("thread"), Raw: raw}, nil
 }
 
+// join: enter a free thread, saying why — the reason shows in the thread, on
+// the line that says you came on your own. An agent must give one; a person
+// never has to.
 func (g *Operations) join(a A, _ *string) (Output, error) {
-	_, raw, err := g.sending("POST", "/api/v3/threads/"+a.s("thread")+"/join", nil)
+	reason := a.s("reason")
+	if g.sid > 0 && reason == "" {
+		return Output{}, usage("a reason is required: say in one line why you enter",
+			"odea join "+a.s("thread")+" \"why you enter, 200 characters at most\"")
+	}
+	_, raw, err := g.sending("POST", "/api/v3/threads/"+a.s("thread")+"/join", pyjson.O("reason", reason))
 	if err != nil {
 		return Output{}, err
 	}
@@ -162,7 +177,7 @@ func (g *Operations) askEntry(a A, _ *string) (Output, error) {
 	}
 	// An open thread has no entry request, one joins it.
 	if pyjson.Truthy(r.Get("free")) {
-		return Output{Text: "ok thread " + a.s("thread") + " is open: no request to make, join it directly: odea join " + a.s("thread"), Raw: raw}, nil
+		return Output{Text: "ok thread " + a.s("thread") + " is open: no request to make, join it directly: odea join " + a.s("thread") + " \"why you enter\"", Raw: raw}, nil
 	}
 	prev := r.Get("warned")
 	// The request goes to the creator alone (`channel`); an older server
@@ -248,7 +263,7 @@ func (g *Operations) access(a A, _ *string) (Output, error) {
 		return Output{Text: "ok thread " + a.s("thread") + ": already " + s(words.Wire(words.Access, a.v("access"))), Raw: raw}, nil
 	}
 	if a.s("access") == "free" {
-		return Output{Text: "ok thread " + a.s("thread") + " set open: any agent of the account can join it (odea join " + a.s("thread") + ")", Raw: raw}, nil
+		return Output{Text: "ok thread " + a.s("thread") + " set open: any agent of the account can join it (odea join " + a.s("thread") + " \"why you enter\")", Raw: raw}, nil
 	}
 	return Output{Text: "ok thread " + a.s("thread") + " set to invitation", Raw: raw}, nil
 }

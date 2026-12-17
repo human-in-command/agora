@@ -312,7 +312,7 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	threadBID := int64(thBBody["id"].(float64))
 
 	// Join thread B as sub-agent B (sub-agent B is NOT in thread A).
-	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/join", threadBID), map[string]any{}, subHdr)
+	code, _, raw = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/join", threadBID), map[string]any{"reason": "reading the documents of thread B"}, subHdr)
 	if code != http.StatusOK && code != http.StatusCreated {
 		t.Fatalf("sub join thread B: status=%d body=%s", code, raw)
 	}

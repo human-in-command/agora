@@ -490,6 +490,7 @@ func TestWave1Lot1A_LaunchAuthZGuards(t *testing.T) {
 	// It launches nothing there. Elsewhere it does, like a session added to the thread, and
 	// the team thread says nothing of it.
 	resp, raw = rtJSON(t, h.srv, http.MethodPost, fmt.Sprintf("/api/v3/ui/threads/%d/participants", teamTID), map[string]any{
+		"reason":      "why this test brings the participant in",
 		"participant": "member-a@workstation#" + memberCode, "history": true,
 	}, h.opHeaders)
 	if resp.StatusCode >= 300 {

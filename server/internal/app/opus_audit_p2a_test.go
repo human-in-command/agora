@@ -283,7 +283,7 @@ func TestHandoffForwardCursorsAndSpawnBriefDeliveryPostgres(t *testing.T) {
 		AgentID:   agentBID,
 		SessionID: joinerSess.ID,
 	}
-	joinRes, err := msgSvc.JoinThread(ctx, joinActor, thread1ID)
+	joinRes, err := msgSvc.JoinThread(ctx, joinActor, thread1ID, "joining to read the thread")
 	if err != nil {
 		t.Fatalf("JoinThread: %v", err)
 	}

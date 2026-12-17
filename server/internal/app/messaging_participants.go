@@ -19,6 +19,11 @@ func (s *MessagingService) InviteParticipant(ctx context.Context, actor domain.A
 	if !actor.IsAuthenticated() {
 		return InviteParticipantResult{}, domain.ErrUnauthorized
 	}
+	reason, err := validateEntryReason(actor, in.Reason, fmt.Sprintf("odea invite %d %s --because \"<why>\"", in.ThreadID, in.AgentRef))
+	if err != nil {
+		return InviteParticipantResult{}, err
+	}
+	in.Reason = reason
 	now := s.clock.Now().UTC()
 	result, err := s.inviteParticipantInTx(ctx, actor, in, now)
 	if err != nil {
@@ -87,7 +92,7 @@ func (s *MessagingService) inviteParticipantInTx(ctx context.Context, actor doma
 		if handled {
 			return nil
 		}
-		return s.finalizeDirectInvite(txCtx, th, target, inviter, readsFrom, now, &result)
+		return s.finalizeDirectInvite(txCtx, th, target, inviter, readsFrom, in.Reason, now, &result)
 	})
 	if err != nil {
 		return inviteTxResult{}, err
@@ -297,13 +302,19 @@ func (s *MessagingService) tryCreateOfflineInvite(txCtx context.Context, actor d
 		return false, cErr
 	}
 	if created {
-		evPayload, _ := json.Marshal(map[string]any{
+		by := s.actorEntry(txCtx, th.ID, inviter)
+		invited := newEntryActor(target.handle, target.sessionRole)
+		evMap := map[string]any{
 			"invite":      target.handle,
 			"agent_id":    target.agentID,
-			"by":          inviter.handle,
+			"by":          by.ref,
 			"by_agent_id": inviter.agentID,
 			"state":       "pending",
-		})
+		}
+		if reason := strings.TrimSpace(in.Reason); reason != "" {
+			evMap["reason"] = reason
+		}
+		evPayload, _ := json.Marshal(evMap)
 		sysMsg, msgErr := s.repo.CreateMessage(txCtx, domain.Message{
 			ThreadID:        th.ID,
 			OwnerUserID:     th.OwnerUserID,
@@ -311,7 +322,7 @@ func (s *MessagingService) tryCreateOfflineInvite(txCtx context.Context, actor d
 			Kind:            domain.MessageKindSystem,
 			CausedByAgent:   &inviter.agentID,
 			CausedBySession: inviter.sessionID,
-			Content:         fmt.Sprintf("%s invited %s: waiting for its next session.", inviter.handle, target.handle),
+			Content:         fmt.Sprintf("%s invited %s: waiting for its next session%s.", by.name, invited.name, entryReasonTail(in.Reason)),
 			Event:           "invited",
 			EventData:       evPayload,
 			CreatedAt:       now,
@@ -342,8 +353,8 @@ func (s *MessagingService) tryCreateOfflineInvite(txCtx context.Context, actor d
 }
 
 // finalizeDirectInvite adds the target directly and completes the result.
-func (s *MessagingService) finalizeDirectInvite(txCtx context.Context, th domain.Thread, target resolvedTarget, inviter resolvedActorIdentity, readsFrom int64, now time.Time, result *inviteTxResult) error {
-	p, wasAdded, updatedThread, err := s.addInviteParticipant(txCtx, th, target, inviter, readsFrom, now)
+func (s *MessagingService) finalizeDirectInvite(txCtx context.Context, th domain.Thread, target resolvedTarget, inviter resolvedActorIdentity, readsFrom int64, reason string, now time.Time, result *inviteTxResult) error {
+	p, wasAdded, updatedThread, err := s.addInviteParticipant(txCtx, th, target, inviter, readsFrom, reason, now)
 	if err != nil {
 		return err
 	}
@@ -359,8 +370,9 @@ func (s *MessagingService) finalizeDirectInvite(txCtx context.Context, th domain
 	return nil
 }
 
-// addInviteParticipant adds the target directly and posts the joined line.
-func (s *MessagingService) addInviteParticipant(txCtx context.Context, th domain.Thread, target resolvedTarget, inviter resolvedActorIdentity, readsFrom int64, now time.Time) (domain.ThreadParticipant, bool, domain.Thread, error) {
+// addInviteParticipant adds the target directly and posts the arrival line,
+// which names the inviter and says why (#943).
+func (s *MessagingService) addInviteParticipant(txCtx context.Context, th domain.Thread, target resolvedTarget, inviter resolvedActorIdentity, readsFrom int64, reason string, now time.Time) (domain.ThreadParticipant, bool, domain.Thread, error) {
 	p, wasAdded, err := s.repo.AddParticipant(txCtx, domain.ThreadParticipant{
 		ThreadID:  th.ID,
 		AgentID:   target.agentID,
@@ -375,12 +387,18 @@ func (s *MessagingService) addInviteParticipant(txCtx context.Context, th domain
 	}
 	if wasAdded {
 		inviteRef := target.displayRef()
-		evPayload, _ := json.Marshal(map[string]any{
+		invited := newEntryActor(target.handle, target.sessionRole)
+		by := s.actorEntry(txCtx, th.ID, inviter)
+		evMap := map[string]any{
 			"invite":      inviteRef,
 			"agent_id":    target.agentID,
-			"qui":         inviter.handle,
+			"qui":         by.ref,
 			"by_agent_id": inviter.agentID,
-		})
+		}
+		if reason != "" {
+			evMap["reason"] = reason
+		}
+		evPayload, _ := json.Marshal(evMap)
 		sysMsg, err := s.repo.CreateMessage(txCtx, domain.Message{
 			ThreadID:        th.ID,
 			OwnerUserID:     th.OwnerUserID,
@@ -388,7 +406,7 @@ func (s *MessagingService) addInviteParticipant(txCtx context.Context, th domain
 			Kind:            domain.MessageKindSystem,
 			CausedByAgent:   &inviter.agentID,
 			CausedBySession: inviter.sessionID,
-			Content:         fmt.Sprintf("%s joined the thread.", inviteRef),
+			Content:         fmt.Sprintf("%s invited by %s%s.", invited.name, by.name, entryReasonNote(reason)),
 			Event:           "invited",
 			EventData:       evPayload,
 			CreatedAt:       now,

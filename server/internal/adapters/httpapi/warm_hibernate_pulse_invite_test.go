@@ -272,7 +272,8 @@ func TestWarmHibernatePulseVisibilityAndInviteWakePG17(t *testing.T) {
 	// 3. POST /api/v3/threads/{id}/participants targeting bare handle hibp-worker2@hibp-host
 	// must resolve to hibernated session #hp002 and wake handoff2 (not create an offline invite).
 	invResp, invRaw := rtJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", openBody.ID), map[string]any{
-		"agent": "hibp-worker2@hibp-host",
+		"reason": "why this test brings the participant in",
+		"agent":  "hibp-worker2@hibp-host",
 	}, uiHeaders)
 	if invResp.StatusCode != http.StatusCreated && invResp.StatusCode != http.StatusOK {
 		t.Fatalf("POST participants (hibernated bare handle) status=%d body=%s", invResp.StatusCode, invRaw)
@@ -297,7 +298,8 @@ func TestWarmHibernatePulseVisibilityAndInviteWakePG17(t *testing.T) {
 
 	// 4. Truly ended session without hibernated handoff still returns 409 session_ended.
 	endResp, endRaw := rtJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", openBody.ID), map[string]any{
-		"agent": "#end99",
+		"reason": "why this test brings the participant in",
+		"agent":  "#end99",
 	}, uiHeaders)
 	if endResp.StatusCode != http.StatusConflict {
 		t.Fatalf("POST participants (#end99) status=%d want 409 body=%s", endResp.StatusCode, endRaw)

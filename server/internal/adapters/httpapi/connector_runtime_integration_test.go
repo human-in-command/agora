@@ -711,7 +711,8 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			t.Fatalf("unexpected leave response: %v", leave)
 		}
 		client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants", threadID), s1Headers, map[string]any{
-			"agent": "receiver@workstation",
+			"reason": "why this test brings the participant in",
+			"agent":  "receiver@workstation",
 		}, http.StatusCreated)
 		rem := client.mustJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/participants/removal", threadID), s1Headers, map[string]any{
 			"agent": "receiver@workstation",
