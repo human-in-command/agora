@@ -346,7 +346,9 @@ func (a *Agent) renderPersistedResume(c *conversation, ev *persistedTurn, output
 		outOfCredit := a.reportPlanExhausted(err.Error(), output, errs)
 		a.journal("conversation %s: readopted resume turn failed, %d message(s) to retry: %v",
 			name, len(ev.Messages), contract.JournalCause(err.Error()))
-		if !outOfCredit {
+		if contract.ModelGone(err.Error()) {
+			a.TurnGaveUp(c.Key, false, err.Error())
+		} else if !outOfCredit {
 			a.TurnFailed(c.Key, false, err.Error())
 		}
 		return

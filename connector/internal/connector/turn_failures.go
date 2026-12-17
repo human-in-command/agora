@@ -28,16 +28,18 @@ type turnTroubles struct {
 }
 
 type turnTrouble struct {
-	failures  int
-	reported  bool
-	triedAt   time.Time
-	succeeded bool // a success of this session was already seen since start
+	failures int  // the current failure series (wake threshold)
+	seq      int  // every failure seen, monotonic
+	reported bool // the current series was reported
+	triedAt  time.Time
+	well     bool // the ONE fact: does the server know this session is fine?
+	seqSent  int  // seq when a success report was sent (in flight)
+	inFlight bool // a success report is in flight
 }
 
 // due: records how a turn ended; true when Odea must hear of the failure now.
-// A success resets the failure series; whether the success is reported is
-// decided by successDue and marked by markSuccess — only once the server has
-// answered, so a lost success is sent again.
+// A success resets the failure series; whether a success is reported is
+// successDue, decided by the single fact "well".
 func (t *turnTroubles) due(id string, r contract.TurnResult, now time.Time) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -56,6 +58,7 @@ func (t *turnTroubles) due(id string, r contract.TurnResult, now time.Time) bool
 		t.bySession[id] = x
 	}
 	x.failures++
+	x.seq++
 	if x.reported || now.Sub(x.triedAt) < turnReportRetry {
 		return false
 	}
@@ -63,26 +66,23 @@ func (t *turnTroubles) due(id string, r contract.TurnResult, now time.Time) bool
 		return false
 	}
 	x.reported, x.triedAt = true, now
+	x.well = false // a reported failure: the server no longer knows the session is fine
 	return true
 }
 
-// successDue: a success is reported the FIRST time a session succeeds since
-// the connector started (so a restart never leaves a failure uncleared),
-// then only a success that follows a reported failure. It only peeks:
-// markSuccess is called once the server has answered, so a lost report is
-// sent again on the next success.
+// successDue: a success is reported exactly when the server does not know the
+// session is fine — the first success since the connector started, or any
+// success after a reported failure.
 func (t *turnTroubles) successDue(id string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	x := t.bySession[id]
-	if x == nil {
-		return true
-	}
-	return !x.succeeded || x.reported
+	return x == nil || !x.well
 }
 
-// markSuccess: the server answered the success report.
-func (t *turnTroubles) markSuccess(id string) {
+// beginSuccess: a success report is being sent; returns the failure counter
+// at send time, to compare when the answer arrives.
+func (t *turnTroubles) beginSuccess(id string) int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	x := t.bySession[id]
@@ -93,8 +93,24 @@ func (t *turnTroubles) markSuccess(id string) {
 		x = &turnTrouble{}
 		t.bySession[id] = x
 	}
-	x.succeeded = true
-	x.reported = false
+	x.inFlight = true
+	x.seqSent = x.seq
+	return x.seqSent
+}
+
+// endSuccess: the server answered the success report — set "well" only if no
+// failure arrived while the report was in flight; a lost call changes nothing.
+func (t *turnTroubles) endSuccess(id string, seqSent int, answered bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	x := t.bySession[id]
+	if x == nil {
+		return
+	}
+	x.inFlight = false
+	if answered && x.seq == seqSent {
+		x.well = true
+	}
 }
 
 // unsent: the report did not reach Odea, the next failure tries again.
@@ -127,14 +143,17 @@ func (c *Connector) NoteTurn(tool string, r contract.TurnResult) {
 		if !report {
 			return
 		}
+		seqSent := c.turns.beginSuccess(id)
 		go func() {
-			if _, err := c.Call("POST", "/api/v3/connector/turn-success",
-				pyjson.O("session_key", r.Key), 5*time.Second, 0); err != nil {
+			_, err := c.Call("POST", "/api/v3/connector/turn-success",
+				pyjson.O("session_key", r.Key), 5*time.Second, 0)
+			if err != nil {
 				// not marked: the next success reports again
+				c.turns.endSuccess(id, seqSent, false)
 				c.Journal(fmt.Sprintf("%s: successful turn not reported to Odea (%v)", tool, err))
 				return
 			}
-			c.turns.markSuccess(id)
+			c.turns.endSuccess(id, seqSent, true)
 		}()
 		return
 	}

@@ -6,13 +6,19 @@ import (
 	"agora/shared/apiv3"
 )
 
-// modelGoneRes: anchored on the word "model", then ONE optional id (no space;
-// quotes allowed — a dotted id like lab/some-1.1:free is one token), then the
-// verb. So the real sentence matches ("The requested model <id> does not
-// exist"), and a 404 on a file or a page — or "the model called a tool … was
-// not found" — never does.
+// modelGoneRes: anchored on the word "model", then ONE optional id (no space),
+// then the verb, optionally through "was / is / has been". Two shapes:
+//   - direct verb: the id must be quoted (backtick or quote) or carry a
+//     separator or a digit, so "model file not found" never matches;
+//   - through was/is/has been: any single-token id, so "model x is no longer
+//     available" matches.
+//
+// Either way the real sentences match ("The requested model lab/some-1.1:free
+// does not exist … (HTTP 404)"), and a 404 on a file or a page — or "the
+// model called a tool … was not found" — never does.
 var modelGoneRes = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\bmodel\b\s+(?:["'][^"'\s]{1,120}["']|[\w./:@~+-]{1,120})?\s*(?:does not exist|not found|no longer (?:exists|available)|withdrawn|retired)\b`),
+	regexp.MustCompile(`(?i)\bmodel\b\s+(?:` + "`[^`\\s]{1,120}`" + `|["'][^"'\s]{1,120}["']|[\w./:@~+-]*[./:@~+-][\w./:@~+-]*|[\w./:@~+-]*[0-9][\w./:@~+-]*)?\s*(?:does not exist|not found|no longer (?:exists|available)|withdrawn|retired)\b`),
+	regexp.MustCompile(`(?i)\bmodel\b\s+(?:` + "`[^`\\s]{1,120}`" + `|["'][^"'\s]{1,120}["']|[\w./:@~+-]{1,120})\s+(?:was|is|has been)\s+(?:does not exist|not found|no longer (?:exists|available)|withdrawn|retired)\b`),
 	regexp.MustCompile(`(?i)\b(?:model_not_found|unknown_model|unknown model|no_such_model|model_unavailable|model_retired)\b`),
 }
 

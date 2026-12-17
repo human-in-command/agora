@@ -662,6 +662,13 @@ func (z *ZCode) holdFailure(r *launchedConversation, orElse string, why error) {
 		z.journal("conversation %s: terminal failure (%s: %s) — ended", r.Key, orElse, contract.JournalCause(why.Error()))
 		return
 	}
+	if contract.ModelGone(why.Error()) {
+		// the provider withdrew the model: no resume attempt — the hold is
+		// abandoned at once (TurnGaveUp, the session closed), the session
+		// state says to relaunch with another model
+		z.abandonHold(r, fmt.Sprintf("model gone (%s)", orElse), why)
+		return
+	}
 	if turnAlreadyRunning(why) {
 		z.waitTurnEnd(r, orElse, why)
 		return

@@ -292,7 +292,9 @@ func (a *Agent) renderPersistedResume(c *conversation, ev *persistedTurn, output
 		err = withErrors(fmt.Errorf("%v (readopted)", err), errs)
 		a.journal("conversation %s: readopted resume turn failed, %d message(s) to retry: %v",
 			name, len(ev.Messages), contract.JournalCause(err.Error()))
-		if !r.RateLimited() {
+		if contract.ModelGone(err.Error()) {
+			a.TurnGaveUp(c.Key, false, err.Error())
+		} else if !r.RateLimited() {
 			a.TurnFailed(c.Key, false, err.Error())
 		}
 		return

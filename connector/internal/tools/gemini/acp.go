@@ -1352,7 +1352,11 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 			return
 		}
 		a.journal("spawn %s: failed to start first acp turn: %v", c.Job, contract.JournalCause(err.Error()))
-		a.TurnFailed(c.Key, true, err.Error())
+		if contract.ModelGone(err.Error()) {
+			a.TurnGaveUp(c.Key, true, err.Error())
+		} else {
+			a.TurnFailed(c.Key, true, err.Error())
+		}
 		return
 	}
 	// As soon as `session/new` succeeds, `c.Conversation` is attached: lifting
@@ -1379,7 +1383,11 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 		m.Close()
 		a.forgetACPEngine(c, m)
 		a.journal("spawn %s: failed to send first acp prompt (conversation %s): %v", c.Job, sessionID, contract.JournalCause(err.Error()))
-		a.TurnFailed(c.Key, true, err.Error())
+		if contract.ModelGone(err.Error()) {
+			a.TurnGaveUp(c.Key, true, err.Error())
+		} else {
+			a.TurnFailed(c.Key, true, err.Error())
+		}
 		return
 	}
 	resp := <-ch
@@ -1397,7 +1405,11 @@ func (a *Agent) followFirstACPTurn(c *conversation, bin, prompt string, args []s
 		}
 		a.journal("spawn %s: first acp turn failed (conversation %s): %v", c.Job, sessionID, contract.JournalCause(resp.Err.Error()))
 		if !evicted {
-			a.TurnFailed(c.Key, true, resp.Err.Error())
+			if contract.ModelGone(resp.Err.Error()) {
+				a.TurnGaveUp(c.Key, true, resp.Err.Error())
+			} else {
+				a.TurnFailed(c.Key, true, resp.Err.Error())
+			}
 		}
 		return
 	}
@@ -1428,6 +1440,12 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 			return turnAbandon
 		}
 		a.journal("conversation %s: acp resume failed (%v)", l.key, contract.JournalCause(err.Error()))
+		if contract.ModelGone(err.Error()) {
+			// the provider withdrew the model: no retry — the batch is dropped
+			// (turnAbandon), the session state says what to do
+			a.TurnGaveUp(l.key, false, err.Error())
+			return turnAbandon
+		}
 		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
 	}

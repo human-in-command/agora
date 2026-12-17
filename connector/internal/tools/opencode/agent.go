@@ -661,7 +661,10 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 	if err := r.Err(); err != nil {
 		a.reportRateLimitFor(c, r)
 		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
-		if a.conversationOf(c) != "" {
+		if contract.ModelGone(err.Error()) {
+			a.journal("spawn %s: first turn failed, model gone: %v", c.Job, contract.JournalCause(err.Error()))
+			a.TurnGaveUp(c.Key, true, err.Error())
+		} else if a.conversationOf(c) != "" {
 			a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, contract.JournalCause(err.Error()))
 			a.TurnFailed(c.Key, true, err.Error())
 		} else {
@@ -1061,6 +1064,13 @@ func (l *agentDelivery) turn(batch []entry, attempt int) (int, time.Duration) {
 		// Report non-rate-limit failures (including repeated HTTP 502/503) to
 		// TurnReporter; turnTroubles absorbs 1–2 transient wake failures before
 		// alerting Odea once per series, preventing silent infinite 503 loops.
+		if contract.ModelGone(err.Error()) {
+			// the provider withdrew the model: no retry — the batch is dropped
+			// (turnAbandon: not requeued, not acknowledged; after a restart the
+			// unacked ids come back once), the session state says what to do
+			a.TurnGaveUp(l.key, false, err.Error())
+			return turnAbandon, 0
+		}
 		if !r.RateLimited() {
 			a.TurnFailed(l.key, false, err.Error())
 		}

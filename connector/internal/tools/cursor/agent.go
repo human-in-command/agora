@@ -655,7 +655,10 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 	}
 	err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
 	a.reportPlanExhausted(err.Error(), output, errs)
-	if a.conversationOf(c) != "" {
+	if contract.ModelGone(err.Error()) {
+		a.journal("spawn %s: first turn failed, model gone: %v", c.Job, contract.JournalCause(err.Error()))
+		a.TurnGaveUp(c.Key, true, err.Error())
+	} else if a.conversationOf(c) != "" {
 		a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, contract.JournalCause(err.Error()))
 		a.TurnFailed(c.Key, true, err.Error())
 	} else {
@@ -1049,6 +1052,12 @@ func (l *agentDelivery) turn(batch []entry) int {
 		outOfCredit := a.reportPlanExhausted(err.Error(), output, errs)
 		a.journal("conversation %s: resume turn failed (%s, conversation %s), %d message(s) requeued: %v",
 			l.key, code, resumed, len(batch), contract.JournalCause(err.Error()))
+		if contract.ModelGone(err.Error()) {
+			// the provider withdrew the model: no retry — the batch is dropped
+			// (turnAbandon), the session state says what to do
+			a.TurnGaveUp(l.key, false, err.Error())
+			return turnAbandon
+		}
 		if !outOfCredit {
 			a.TurnFailed(l.key, false, err.Error())
 		}
