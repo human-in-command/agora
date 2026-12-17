@@ -42,6 +42,8 @@ When a launch asks for a cognitive level without naming a tool or model, Odea ev
 
 Within each family, a tool's native provider (for example `opencode` for OpenCode, `anthropic` for Claude Code) is preferred before third-party routers (such as `openrouter`).
 
+Once the subscription and the model are chosen, several tools may be able to carry the launch. Odea takes the **preferred tool** set on the subscription, then the tool made for that provider, then the default order from the lightest tool to the heaviest: Pi, OpenCode, DeepSeek Harness (`server/internal/domain/tool_preference.go`).
+
 ## Local OpenAI-compatible server contract (`GET /v1/status`)
 
 To let Odea monitor readiness and slot occupancy on a local OpenAI-compatible inference server (such as llama.cpp, vLLM, or a local proxy), expose a lightweight `GET /v1/status` endpoint returning `200 OK` with JSON:

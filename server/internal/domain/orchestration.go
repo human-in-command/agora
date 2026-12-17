@@ -306,6 +306,8 @@ type Arbiter struct {
 	ZDRAllowed map[string]bool
 	// Weights is how often the owner wants each provider picked (LaunchWeights).
 	Weights map[string]LaunchWeight
+	// PreferredTools is the tool its owner set on each subscription (PreferredToolsOf).
+	PreferredTools map[string]string
 	// AccountTiers maps each provider to its billing tier (local, free, paid).
 	// Absent defaults to paid.
 	AccountTiers map[string]BillingTier
@@ -336,6 +338,7 @@ func NewDefaultArbiter() Arbiter {
 		Unknown:          map[string]bool{},
 		ZDRAllowed:       map[string]bool{},
 		Weights:          map[string]LaunchWeight{},
+		PreferredTools:   map[string]string{},
 		AccountTiers:     map[string]BillingTier{},
 		LocalUnavailable: map[string]string{},
 		QuotaPaused:      map[string]bool{},

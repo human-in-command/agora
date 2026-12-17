@@ -250,6 +250,7 @@ func (s *WorkerService) buildCreditFailoverArbiter(ctx context.Context, ownerID 
 	arbiter.Suspended = domain.SuspendedProviders(inputs.accounts)
 	arbiter.Unknown = domain.UnknownFillings(inputs.accounts, inputs.quotas, now)
 	arbiter.Weights = domain.LaunchWeights(inputs.accounts)
+	arbiter.PreferredTools = domain.PreferredToolsOf(inputs.accounts)
 	arbiter.AccountTiers = domain.BillingTiersOf(inputs.accounts)
 	arbiter.QuotaPaused = domain.QuotaPausedProviders(inputs.accounts, now)
 	var activeByAccount map[int64]int
