@@ -60,9 +60,7 @@ func TestShippedGridRanksTheFreeRouterAtStandard(t *testing.T) {
 			line.ServesRank(BasicRank), line.ServesRank(StandardRank), line.ServesRank(AdvancedRank))
 	}
 	for _, m := range ShippedModels() {
-		// The one other line is the named model that serves basic before the router.
-		if m.Tool == "opencode" && m.Account == "openrouter" && m.ID != "free" &&
-			(m.ID != "nemotron-3-ultra-550b-a55b" || m.Rank != BasicRank || m.UpToRank != 0) {
+		if m.Tool == "opencode" && m.Account == "openrouter" && m.ID != "free" {
 			t.Errorf("another OpenRouter OpenCode line in the grid: %+v", m)
 		}
 	}
