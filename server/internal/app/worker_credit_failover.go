@@ -89,7 +89,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		}
 		// #1007: the requester launched the same work again in the same thread
 		// under the same role — the failed session is ended, not relayed.
-		if domain.DuplicateRelaunch(s.countLaterThreadLaunches(ctx, ownerID, c.sess)) {
+		if domain.DuplicateRelaunch(s.countLaterThreadLaunches(ctx, ownerID, c.sess), c.sess.NeverWorked) {
 			me, endErr := s.endDuplicateRelaunchSession(ctx, c, now)
 			if endErr != nil {
 				s.logger.Warn("credit failover: could not end a duplicate relaunch",

@@ -311,6 +311,7 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 			&cs.LastAbandonedAt, &cs.LastGlobalAutoAt,
 			&cs.HasHumanThread,
 			&cs.LaunchedByAgora, &cs.LaunchOriginThreadID, &cs.LaunchBrief,
+			&cs.NeverWorked,
 		); err != nil {
 			return nil, fmt.Errorf("scan credit session: %w", err)
 		}
@@ -381,7 +382,18 @@ const listOpenCreditSessionsSQL = `
 		       COALESCE((SELECT la.parameters->>'brief' FROM actions la
 		        WHERE la.target_session_id = s.id
 		          AND la.type IN ('agora/host.session.spawn', 'launch')
-		        ORDER BY la.id DESC LIMIT 1), '')
+		        ORDER BY la.id DESC LIMIT 1), ''),
+		       NOT EXISTS (
+		           SELECT 1 FROM messages msg
+		           WHERE msg.author_session = s.id
+		             AND msg.deleted_at IS NULL
+		             AND msg.kind <> 'system'
+		       )
+		       AND NOT EXISTS (
+		           SELECT 1 FROM session_metrics sm
+		           WHERE sm.session_id = s.id
+		             AND COALESCE(sm.tokens_request_count, 0) > 0
+		       )
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id

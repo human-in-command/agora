@@ -437,9 +437,12 @@ func CreditSwitchAllowed(h CreditSwitchHistory, now time.Time) bool {
 
 // DuplicateRelaunch reports whether the requester launched the same work again in
 // the same thread under the same role after the blocked session started (#1007):
-// the failed session is then ended, not relayed.
-func DuplicateRelaunch(laterSameThreadRoleLaunches int) bool {
-	return laterSameThreadRoleLaunches > 0
+// the failed session is then ended, not relayed. Only a session that never wrote
+// and never finished a turn is ended this way — one with real work is left alone —
+// and only a later launch still alive counts (the query already excludes failed
+// ones).
+func DuplicateRelaunch(laterAliveLaunches int, neverWorked bool) bool {
+	return neverWorked && laterAliveLaunches > 0
 }
 
 // ChooseCreditSwitchTarget picks the model a session of this level moves to, among

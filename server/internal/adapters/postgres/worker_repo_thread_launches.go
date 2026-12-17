@@ -28,6 +28,7 @@ func (r *WorkerRepo) CountLaterThreadLaunches(
 		  AND btrim(a.parameters->>'role') = btrim($3)
 		  AND a.requested_at > $4
 		  AND a.id <> $5
+		  AND a.state NOT IN ('failed', 'cancelled')
 	`, ownerUserID, threadID, role, after, excludeActionID).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count later thread launches (owner %d, thread %d): %w", ownerUserID, threadID, err)

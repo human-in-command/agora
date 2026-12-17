@@ -365,7 +365,8 @@ func TestCreditFailoverDuplicateRelaunchEndsSession(t *testing.T) {
 	now := time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	repo, eph := failoverScenario(now)
-	repo.laterLaunches = 1 // the requester relaunched the same role in thread 42
+	repo.laterLaunches = 1                   // the requester relaunched the same role in thread 42
+	repo.creditSess[1][0].NeverWorked = true // never wrote, never finished a turn
 	svc := NewWorkerService(failoverStubTx{}, repo, nil, eph, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
 	if _, err := svc.RunCreditFailoverTick(ctx); err != nil {
 		t.Fatalf("RunCreditFailoverTick: %v", err)
@@ -391,6 +392,18 @@ func TestCreditFailoverDuplicateRelaunchEndsSession(t *testing.T) {
 	}
 	if len(repo2.actions) != 1 || repo2.actions[0].Type != domain.ActionTypeSessionSpawn {
 		t.Fatalf("without a duplicate, actions = %+v, want one spawn (relay)", repo2.actions)
+	}
+	// A session with real work (wrote or finished a turn) is not ended, even
+	// with a later launch of the same role.
+	repo3, eph3 := failoverScenario(now)
+	repo3.laterLaunches = 1
+	repo3.creditSess[1][0].NeverWorked = false
+	svc3 := NewWorkerService(failoverStubTx{}, repo3, nil, eph3, &failoverStubClock{now: now}, logger, DefaultWorkerConfig())
+	if _, err := svc3.RunCreditFailoverTick(ctx); err != nil {
+		t.Fatalf("third RunCreditFailoverTick: %v", err)
+	}
+	if len(repo3.actions) != 1 || repo3.actions[0].Type != domain.ActionTypeSessionSpawn {
+		t.Fatalf("a worked session must be relayed, not ended: %+v", repo3.actions)
 	}
 }
 

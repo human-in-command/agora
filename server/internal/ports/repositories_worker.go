@@ -110,6 +110,10 @@ type WorkerCreditSession struct {
 	LaunchedByAgora       bool
 	LaunchOriginThreadID  *int64
 	LaunchBrief           string
+	// NeverWorked: the session never wrote a message and never finished a turn
+	// (no own non-system message, no token request recorded). Only such a session
+	// is ended by the duplicate-relaunch rule (#1007).
+	NeverWorked bool
 }
 
 // WorkerThreadlessSession holds an open spawned session with no open threads.
