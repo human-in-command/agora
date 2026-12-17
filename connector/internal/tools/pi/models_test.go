@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/tools/opencode"
@@ -14,7 +16,7 @@ func TestModelAllowed(t *testing.T) {
 	t.Parallel()
 	ok := []string{
 		"openrouter/google/gemma-4-26b-a4b-it:free", // zero-cost on a free account
-		"openrouter/openrouter/free",                  // the Free Models Router
+		"openrouter/openrouter/free",                // the Free Models Router
 		"kilo/glm-5.3:free",
 		"local/qwen4-35b-a3b",
 		"mistral/codestral-2508",
@@ -147,6 +149,48 @@ func TestWireAccountProvider(t *testing.T) {
 	cat := a.CatalogModels()
 	if len(cat) != 3 || cat[0].ID[:11] != "openrouter/" {
 		t.Fatalf("CatalogModels follows the wired provider: %+v", cat)
+	}
+}
+
+// The catalog query runs outside the lock, one at a time; while it runs, the
+// previous list is served — a slow Pi must not hold the readers (windowOf).
+func TestAllModelsServesPreviousListWhileQuerying(t *testing.T) {
+	t.Parallel()
+	a := testAgent(t)
+	bin := a.binary("")
+	st, err := os.Stat(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := []verboseModel{{ID: "old", Provider: "openrouter", ContextWindow: 1}}
+	a.mmu.Lock()
+	// a stale-but-ok cache: the next read must query again
+	a.cache = modelsCache{binary: bin, modTime: st.ModTime(), triedAt: time.Now().Add(-modelsFreshness - time.Minute), models: prev, ok: true}
+	a.mmu.Unlock()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls atomic.Int32
+	a.queryModels = func(string, []string) ([]verboseModel, error) {
+		calls.Add(1)
+		close(started)
+		<-release
+		return []verboseModel{{ID: "new", Provider: "openrouter", ContextWindow: 2}}, nil
+	}
+	done := make(chan []verboseModel, 1)
+	go func() { done <- a.allModels() }()
+	<-started // the query is in flight
+	if got := a.allModels(); len(got) != 1 || got[0].ID != "old" {
+		t.Fatalf("while a query runs, the previous list is served at once: %+v", got)
+	}
+	close(release)
+	if fresh := <-done; len(fresh) != 1 || fresh[0].ID != "new" {
+		t.Fatalf("the querying caller gets the fresh list: %+v", fresh)
+	}
+	if n := calls.Load(); n != 1 {
+		t.Fatalf("one query at a time: %d calls", n)
+	}
+	if again := a.allModels(); len(again) != 1 || again[0].ID != "new" || calls.Load() != 1 {
+		t.Fatalf("after the query the cache serves the fresh list, no new query: %+v calls=%d", again, calls.Load())
 	}
 }
 

@@ -23,14 +23,14 @@ type SessionInfo struct {
 }
 
 type sessionEntry struct {
-	Type    string         `json:"type"`
-	ID      string         `json:"id"`
-	Cwd     string         `json:"cwd"`
-	Message *streamMessage `json:"message"`
-	Usage   *usage         `json:"usage"`
-	Provider  string       `json:"provider"`
-	ModelID   string       `json:"modelId"`
-	ThinkingLevel string   `json:"thinkingLevel"`
+	Type          string         `json:"type"`
+	ID            string         `json:"id"`
+	Cwd           string         `json:"cwd"`
+	Message       *streamMessage `json:"message"`
+	Usage         *usage         `json:"usage"`
+	Provider      string         `json:"provider"`
+	ModelID       string         `json:"modelId"`
+	ThinkingLevel string         `json:"thinkingLevel"`
 }
 
 // ParseSessionFile (pure): parses a Pi session file (one JSON entry per line).
@@ -128,4 +128,3 @@ func sessionFileFor(dir, id string) string {
 	}
 	return dir + string(os.PathSeparator) + best
 }
-

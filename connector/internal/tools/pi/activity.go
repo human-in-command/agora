@@ -15,13 +15,13 @@ import (
 
 // tokens: persisted totals and latest context fill level of a conversation.
 type tokens struct {
-	Input     int64  `json:"input"`
-	Output    int64  `json:"output"`
-	CacheRead int64  `json:"cache_read"`
-	CacheWrite int64 `json:"cache_write"`
-	Requests  int64  `json:"requests"`
-	Context   int64  `json:"context,omitempty"`
-	ContextAt string `json:"context_at,omitempty"`
+	Input      int64  `json:"input"`
+	Output     int64  `json:"output"`
+	CacheRead  int64  `json:"cache_read"`
+	CacheWrite int64  `json:"cache_write"`
+	Requests   int64  `json:"requests"`
+	Context    int64  `json:"context,omitempty"`
+	ContextAt  string `json:"context_at,omitempty"`
 }
 
 func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000000Z") }

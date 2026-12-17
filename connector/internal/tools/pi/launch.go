@@ -235,8 +235,16 @@ func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, e
 	if err := r.Err(); err != nil {
 		a.reportRateLimit(r)
 		err = withErrors(fmt.Errorf("%w (%s)", err, code), errs)
-		a.journal("spawn %s: first turn failed: %v", c.Job, contract.JournalCause(err.Error()))
-		a.TurnGaveUp(c.Key, true, err.Error())
+		// The session id is ours: once Pi wrote the session file, the next
+		// message resumes it — a failed first turn is not lost (a 429 first
+		// turn included: the brief is in the session file).
+		if sessionFileFor(a.sessionsDir, c.Key) != "" {
+			a.journal("spawn %s: first turn failed, session resumable: %v", c.Job, contract.JournalCause(err.Error()))
+			a.TurnFailed(c.Key, true, err.Error())
+		} else {
+			a.journal("spawn %s: first turn failed, no session file to resume: %v", c.Job, contract.JournalCause(err.Error()))
+			a.TurnGaveUp(c.Key, true, err.Error())
+		}
 		return
 	}
 	a.journal("launch %s: first turn completed (%s, session %s, %s)", c.Job, code, r.Session, a.saidReply(c, r.Text))

@@ -241,4 +241,3 @@ func readQueue(path string, max int) string {
 	}
 	return string(b)
 }
-

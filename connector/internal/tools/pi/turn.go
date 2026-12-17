@@ -192,19 +192,19 @@ func contextTokens(u usage) int64 {
 
 // Result: what a turn's event stream says.
 type Result struct {
-	Session   string // session header id
-	Cwd       string
-	Model     string // `provider/modelId` of the last assistant message
-	Provider  string
-	Thinking  string
-	Text      string // last assistant text
-	Usage     usage  // summed over the turn's assistant messages
-	Requests  int64
-	LastTool  string // last tool_execution_start toolName (activity detail)
+	Session    string // session header id
+	Cwd        string
+	Model      string // `provider/modelId` of the last assistant message
+	Provider   string
+	Thinking   string
+	Text       string // last assistant text
+	Usage      usage  // summed over the turn's assistant messages
+	Requests   int64
+	LastTool   string // last tool_execution_start toolName (activity detail)
 	ErrMessage string
 	ErrStatus  int // structured code, when the output carries one
-	Settled   bool
-	Aborted   bool
+	Settled    bool
+	Aborted    bool
 	// outcome: the last word of the turn — "ok", "error", "aborted", ""
 	// (a 429 followed by a successful retry is a success: last writer wins).
 	outcome string
@@ -218,10 +218,10 @@ type streamEvent struct {
 	// message_start / message_end
 	Message *streamMessage `json:"message"`
 	// auto_retry_start / auto_retry_end
-	Attempt     int    `json:"attempt"`
-	Success     *bool  `json:"success"`
+	Attempt      int    `json:"attempt"`
+	Success      *bool  `json:"success"`
 	ErrorMessage string `json:"errorMessage"`
-	FinalError  string `json:"finalError"`
+	FinalError   string `json:"finalError"`
 	// agent_settled
 	Aborted *bool `json:"aborted"`
 	// tool_execution_start
@@ -229,14 +229,14 @@ type streamEvent struct {
 }
 
 type streamMessage struct {
-	Role       string          `json:"role"`
-	Content    json.RawMessage `json:"content"`
-	Provider   string          `json:"provider"`
-	Model      string          `json:"model"`
-	Usage      *usage          `json:"usage"`
-	StopReason string          `json:"stopReason"`
-	ErrorMessage string        `json:"errorMessage"`
-	ThinkingLevel string       `json:"thinkingLevel"`
+	Role          string          `json:"role"`
+	Content       json.RawMessage `json:"content"`
+	Provider      string          `json:"provider"`
+	Model         string          `json:"model"`
+	Usage         *usage          `json:"usage"`
+	StopReason    string          `json:"stopReason"`
+	ErrorMessage  string          `json:"errorMessage"`
+	ThinkingLevel string          `json:"thinkingLevel"`
 }
 
 // assistantText (pure): the text blocks of an assistant message's content.
@@ -432,5 +432,3 @@ func (r Result) QuotaWindow(now time.Time) (window string, resumed time.Time, re
 		return "5h", now.Add(5 * time.Minute), true
 	}
 }
-
-

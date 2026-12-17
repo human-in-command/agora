@@ -171,6 +171,8 @@ type modelsCache struct {
 	triedAt time.Time
 	models  []verboseModel
 	ok      bool
+	// querying: a catalog query is in flight (guarded by Agent.mmu).
+	querying bool
 }
 
 const (
@@ -178,7 +180,10 @@ const (
 	modelsRetry     = 5 * time.Minute
 )
 
-// allModels: the models Pi lists, cached (nil when unreadable for now).
+// allModels: the models Pi lists, cached (nil when unreadable for now). The
+// query runs OUTSIDE the lock and one at a time; while it runs (it can take
+// tens of seconds), the previous list is served — a slow Pi must not hold
+// every reading of every session (windowOf goes through here).
 func (a *Agent) allModels() []verboseModel {
 	bin := a.binary("")
 	if bin == "" {
@@ -189,16 +194,28 @@ func (a *Agent) allModels() []verboseModel {
 		modTime = st.ModTime()
 	}
 	a.mmu.Lock()
-	defer a.mmu.Unlock()
 	if a.cache.binary == bin && a.cache.modTime.Equal(modTime) && time.Since(a.cache.triedAt) < modelsFreshness && a.cache.ok {
-		return a.cache.models
+		models := a.cache.models
+		a.mmu.Unlock()
+		return models
 	}
 	if a.cache.binary == bin && a.cache.modTime.Equal(modTime) && time.Since(a.cache.triedAt) < modelsRetry && !a.cache.ok {
+		a.mmu.Unlock()
 		return nil
 	}
+	if a.cache.querying {
+		// one query at a time: serve the previous list meanwhile
+		models := a.cache.models
+		a.mmu.Unlock()
+		return models
+	}
+	a.cache.querying = true
+	a.mmu.Unlock()
 	env := a.turnEnv(a.confEnv(), "")
 	models, err := a.queryModels(bin, env)
+	a.mmu.Lock()
 	a.cache = modelsCache{binary: bin, modTime: modTime, triedAt: time.Now(), models: models, ok: err == nil}
+	a.mmu.Unlock()
 	return models
 }
 

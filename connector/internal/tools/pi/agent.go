@@ -40,8 +40,8 @@ type conversation struct {
 	Thinking  string `json:"thinking,omitempty"`   // requested at spawn
 	TurnModel string `json:"turn_model,omitempty"` // what the session really ran on
 
-	TurnSince string `json:"turn_since,omitempty"`
-	TurnEnd   string `json:"turn_end,omitempty"`
+	TurnSince string  `json:"turn_since,omitempty"`
+	TurnEnd   string  `json:"turn_end,omitempty"`
 	Tokens    *tokens `json:"tokens,omitempty"`
 
 	turn          currentTurn
@@ -93,15 +93,15 @@ type Agent struct {
 
 	jobs sync.WaitGroup
 
-	mu         sync.Mutex
-	convs      map[string]*conversation
-	byJob      map[string]*conversation
-	number     int
+	mu              sync.Mutex
+	convs           map[string]*conversation
+	byJob           map[string]*conversation
+	number          int
 	accountProvider string
-	mmu        sync.Mutex
-	cache      modelsCache
-	deliveries deliveries.Deliveries
-	onPlan     func(provider, window string, resumed time.Time, detail string)
+	mmu             sync.Mutex
+	cache           modelsCache
+	deliveries      deliveries.Deliveries
+	onPlan          func(provider, window string, resumed time.Time, detail string)
 
 	Journal func(string)
 }
@@ -274,12 +274,12 @@ func (*Agent) AllMeans() map[string]contract.Means {
 			"--session-id <job> [--model <provider/id>] -- <prompt>, declared by the connector before its first turn", Reliability: contract.Observed},
 		"agora/session.wake.push": {Via: "one pi --mode json --session-id <job> turn per batch of messages; " +
 			"batches arriving during a turn wait for the next one", Reliability: contract.Observed},
-		"agora/session.terminate": {Via: "current turn process tree killed, no more turns (the session file stays)", Reliability: contract.Assumed},
+		"agora/session.terminate":  {Via: "current turn process tree killed, no more turns (the session file stays)", Reliability: contract.Assumed},
 		"agora/session.model.read": {Via: "model_change entry / assistant message of the session file (provider/modelId)", Reliability: contract.Observed},
-		"agora/session.busy.read": {Via: "the pi turn started by the connector is still running (tracked process)", Reliability: contract.Observed},
+		"agora/session.busy.read":  {Via: "the pi turn started by the connector is still running (tracked process)", Reliability: contract.Observed},
 		"agora/session.activity.read": {Via: "working during a turn (detail: last tool_execution_start toolName), idle between turns; " +
 			"Pi asks no tool approval, --no-approve keeps project resources out", Reliability: contract.Observed},
-		"agora/session.tokens.read": {Via: "cumulative usage of the session file (assistant messages + usage entries)", Reliability: contract.Observed},
+		"agora/session.tokens.read":  {Via: "cumulative usage of the session file (assistant messages + usage entries)", Reliability: contract.Observed},
 		"agora/session.context.read": {Via: "last valid assistant usage totalTokens of the session file (Pi's calculateContextTokens)", Reliability: contract.Observed},
 	}
 }

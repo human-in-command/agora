@@ -40,11 +40,11 @@ func newFakeTurn(output string) *fakeTurn {
 	return &fakeTurn{output: output, done: ch}
 }
 
-func (t *fakeTurn) Finished() <-chan struct{}      { return t.done }
-func (t *fakeTurn) Result() (string, error)         { return t.output, nil }
-func (t *fakeTurn) Errors() string                 { return t.errs }
-func (t *fakeTurn) Active() bool                     { return false }
-func (t *fakeTurn) Stop() error                     { return nil }
+func (t *fakeTurn) Finished() <-chan struct{}          { return t.done }
+func (t *fakeTurn) Result() (string, error)            { return t.output, nil }
+func (t *fakeTurn) Errors() string                     { return t.errs }
+func (t *fakeTurn) Active() bool                       { return false }
+func (t *fakeTurn) Stop() error                        { return nil }
 func (t *fakeTurn) Fingerprint() (int, string, string) { return 0, "", "" }
 
 // newTestAgent: an adapter on temp dirs, with a fake machine, a fake turn
@@ -173,9 +173,9 @@ func TestLaunchTurnAndReadings(t *testing.T) {
 		t.Fatal(err)
 	}
 	launched, err := a.Launch(contract.Launch{
-		Folder:     filepath.Join(a.home, "repo"),
-		Model:      "openrouter/google/gemma-4-26b-a4b-it:free",
-		Reasoning:  "low",
+		Folder:      filepath.Join(a.home, "repo"),
+		Model:       "openrouter/google/gemma-4-26b-a4b-it:free",
+		Reasoning:   "low",
 		Instruction: "dis bonjour",
 	})
 	if err != nil {
