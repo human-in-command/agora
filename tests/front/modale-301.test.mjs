@@ -47,7 +47,7 @@ test('machinePourDepot : déduit host seul pour agora, et préfère le poste le 
 
 test('depotsOrdonnes : place les projets récents/actifs en tête sans doublon', () => {
   const l = P.orderedRepos(OFFRES, ['agora', 'demo-ops', 'agora', 'inconnu']);
-  assert.deepEqual(l.map((d) => d.nom), ['agora', 'demo-ops', 'demo-control', 'commun']);
+  assert.deepEqual(l.map((d) => d.nom), ['agora', 'demo-ops', 'commun', 'demo-control']);
   assert.equal(l[0].recent, true);
   assert.equal(l[2].recent, false);
 });

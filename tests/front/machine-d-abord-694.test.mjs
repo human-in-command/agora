@@ -14,7 +14,7 @@ const P = await import(fileURLToPath(new URL(
   '../../web/js/machines-pure.js', import.meta.url)));
 
 const OFFRES = [
-  { machine: 'demo', tool: 'claude-code', repositories: ['demo-control', 'commun'] },
+  { machine: 'demo', tool: 'claude-code', repositories: ['commun', 'demo-control'] },
   { machine: 'demo', tool: 'cursor-agent', repositories: ['demo-control'], modes: ['plan', 'ask'],
     models: [{ id: 'm1' }] },
   { machine: 'host', tool: 'claude-code', repositories: ['demo-ops', 'commun'] },
@@ -30,7 +30,7 @@ test('les machines connectées : une par machine ayant une offre, dans l’ordre
 
 test('les dépôts d’une machine : ceux de cette machine seulement, jamais mélangés', () => {
   const demo = P.machineRepos(OFFRES, 'demo');
-  assert.deepEqual(demo.map((d) => d.nom), ['demo-control', 'commun']);
+  assert.deepEqual(demo.map((d) => d.nom), ['commun', 'demo-control']);
   assert.ok(demo.every((d) => d.machines.length === 1 && d.machines[0] === 'demo'));
   const host = P.machineRepos(OFFRES, 'host');
   assert.deepEqual(host.map((d) => d.nom), ['commun', 'demo-ops']);

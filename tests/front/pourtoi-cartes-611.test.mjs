@@ -162,7 +162,7 @@ cas('qui attend : un, deux, beaucoup ; le retard', () => {
 
 cas('initiales', () => {
   assert.equal(P.initials('Expert Odea'), 'EO');
-  assert.equal(P.initials('demo-ops · jaket'), 'OC');
+  assert.equal(P.initials('demo-ops · jaket'), 'DO');
   assert.equal(P.initials('mabor'), 'MA');
   assert.equal(P.initials('Écrivain'), 'ÉC');
   assert.equal(P.initials(''), '?');

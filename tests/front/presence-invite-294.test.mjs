@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { presenceLine, guestsSig } from '../../web/js/guest-presence-pure.js';
 
 test('présence de l\'invité', () => {
-  assert.equal(presenceLine({ etat: 'active', presence: { etat: 'ecoute', rythme_s: 50, lu_jusqu: 1000 } }).texte,
+  assert.equal(presenceLine({ etat: 'active', presence: { etat: 'ecoute', rythme_s: 50, lu_jusqu: 99 } }).texte,
     'en écoute · relève toutes les ~50 s · a lu jusqu\'au msg 99');
   assert.equal(presenceLine({ etat: 'active', presence: { etat: 'muet', depuis_s: 3900 } }).texte, 'Dernier appel il y a 1 h 05');
   assert.equal(presenceLine({ state: 'a_activer' }).texte, 'code pas encore utilisé');

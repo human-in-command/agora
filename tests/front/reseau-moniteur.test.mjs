@@ -109,7 +109,7 @@ cas('initiales : deux lettres du nom, sans les mots-outils ni la ponctuation', (
   assert.equal(R.initials('Intégrateur — Thomas'), 'IT');
   assert.equal(R.initials('Lot 616'), 'L6');
   assert.equal(R.initials('Expert UX UI Odea'), 'EU');
-  assert.equal(R.initials('emma'), 'CL');
+  assert.equal(R.initials('emma'), 'EM');
   assert.equal(R.initials('Étude de la scène'), 'ÉS');
   assert.equal(R.initials(''), '?');
   assert.equal(R.initials(null), '?');
