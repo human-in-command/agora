@@ -123,7 +123,9 @@ const VIA = { launch: 'gs.via_launch', key: 'gs.via_key', pid: 'gs.via_pid' };
 
 /**
  * What "end" would do to this session, in words: `mode`, `actif` (the action is possible),
- * `court` (a tag), `long` (the sentence of the confirmation). A session that is ended,
+ * `court` (a tag), `long` (the sentence of the confirmation). The server decides whether
+ * the gesture is possible — `end.mode` is "none" with its reason when it is not, which is
+ * how a session that is only asleep stays endable while a finished one does not. A session
  * unknown to the view, or whose end is already requested from its machine, cannot be ended.
  */
 /**
@@ -133,7 +135,6 @@ const VIA = { launch: 'gs.via_launch', key: 'gs.via_key', pid: 'gs.via_pid' };
 export function endEffect(s) {
   if (!s) return { mode: 'none', actif: false, court: 'impossible',
     long: tp('gs.fin_unknown_long') };
-  if (s.ended_at) return { mode: 'none', actif: false, court: tp('gs.already_ended'), long: tp('gs.already_ended_long') };
   if (s.requested_end) return { mode: 'requested', actif: false, court: tp('gs.end_requested'),
     long: tp('gs.end_requested_long') };
   const f = /** @type {{mode?: string, via?: string, reason?: string}} */ (s.end || { mode: 'none' });

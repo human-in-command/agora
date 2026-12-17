@@ -203,7 +203,7 @@ func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) u
 		StartedAt:       sr.StartedAt.UTC().Format(time.RFC3339Nano),
 		EndedAt:         usageTimeStrPtr(sr.EndedAt),
 		EndReason:       sr.EndReason,
-		End:             buildUISessionEndPolicy(isSpawned, sr.Deliverer),
+		End:             buildUISessionEndPolicy(sr, isSpawned, sr.Deliverer),
 		RequestedEnd:    reqEndVal,
 		Metrics: buildSessionMetricsView(bCtx.now, SessionMetricsInput{
 			Model:          sr.Model,
@@ -330,7 +330,23 @@ func buildUISessionHandoff(sr ports.UISessionListRow) *uiSessionHandoff {
 	}
 }
 
-func buildUISessionEndPolicy(isSpawned bool, deliverer *string) uiSessionEndPolicy {
+// buildUISessionEndPolicy says what ending would do, and whether it can be done at
+// all: a session that is only asleep can be ended (the sleep is cancelled and
+// nothing runs on a host), a session that has really finished cannot.
+func buildUISessionEndPolicy(sr ports.UISessionListRow, isSpawned bool, deliverer *string) uiSessionEndPolicy {
+	hibernated := sr.HandoffState != nil && *sr.HandoffState == "hibernated"
+	if !domain.SessionEndable(sr.EndedAt, hibernated) {
+		return uiSessionEndPolicy{
+			Mode:   "none",
+			Reason: "session ended",
+		}
+	}
+	if hibernated {
+		return uiSessionEndPolicy{
+			Mode:   "agora_only",
+			Reason: "session asleep: ending it cancels the sleep, nothing runs on a host",
+		}
+	}
 	if isSpawned {
 		return uiSessionEndPolicy{
 			Mode:   "process",

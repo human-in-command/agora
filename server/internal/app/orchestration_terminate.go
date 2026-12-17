@@ -325,7 +325,7 @@ func (s *OrchestrationService) endSleepingSession(ctx context.Context, actor dom
 		}
 		if !moved {
 			return domain.Conflict(
-				apiv3.CodeSessionEnded,
+				apiv3.CodeSessionWaking,
 				fmt.Sprintf("Session %d is waking up.", sess.ID),
 				"Nothing to end: a wake-up already took this session. Retry once it is running.",
 			)

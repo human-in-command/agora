@@ -47,7 +47,7 @@ func TestUISessionsListJSONContract(t *testing.T) {
 			LastActivity: uiSessionLastActivity{At: at.Format(time.RFC3339Nano), Source: "message"},
 			LastSeenAt:   at.Format(time.RFC3339Nano),
 			StartedAt:    at.Format(time.RFC3339Nano),
-			End:          buildUISessionEndPolicy(true, nil),
+			End:          buildUISessionEndPolicy(ports.UISessionListRow{}, true, nil),
 			Origin:       uiSessionOrigin{Agora: true},
 			RequestedEffort: &uiSessionActionRef{ID: 11, State: "requested",
 				RequestedAt: at.Format(time.RFC3339Nano), Level: "advanced"},
@@ -93,7 +93,7 @@ func TestUISessionsListJSONContract(t *testing.T) {
 	}
 
 	// End policy without the spawned variant must omit "via".
-	plain := buildUISessionEndPolicy(false, nil)
+	plain := buildUISessionEndPolicy(ports.UISessionListRow{}, false, nil)
 	rawP, _ := json.Marshal(plain)
 	if strings.Contains(string(rawP), `"via"`) || !strings.Contains(string(rawP), `"mode":"agora_only"`) {
 		t.Fatalf("plain end policy: %s", rawP)

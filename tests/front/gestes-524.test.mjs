@@ -181,6 +181,24 @@ test('effetFin : elle quitte ses fils à son nom seulement', () => {
   assert.equal(P.openThreads(s).length, 2);
 });
 
+// -- #1000: a sleeping session is ended, a finished one is not ---------------------------
+
+test('session en veille : Terminer reste possible, le serveur le dit', () => {
+  const s = session({ ended_at: '2026-12-17T09:00:00Z',
+    end: { mode: 'agora_only', reason: 'session asleep: ending it cancels the sleep' } });
+  const e = P.endEffect(s);
+  assert.equal(e.actif, true);
+  assert.equal(e.mode, 'agora_only');
+  assert.doesNotMatch(P.endText(e), /déjà terminée/);
+});
+
+test('session terminée : rien ne la termine, la raison du serveur est dite', () => {
+  const s = session({ ended_at: '2026-12-17T09:00:00Z', end: { mode: 'none', reason: 'session ended' } });
+  const e = P.endEffect(s);
+  assert.equal(e.actif, false);
+  assert.equal(P.endText(e), 'impossible : session ended');
+});
+
 // -- C3: orphan sessions when closing a thread ------------------------------------------
 
 const fil = { id: 88, participants: [

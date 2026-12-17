@@ -177,6 +177,9 @@ const (
 	CodeSessionAmbiguous        RefusalCode = "session_ambiguous"
 	CodeSessionClosed           RefusalCode = "session_closed"
 	CodeSessionEnded            RefusalCode = "session_ended"
+	// CodeSessionWaking answers a gesture aimed at a sleeping session that a
+	// wake-up has already claimed: it is not "already ended", it is coming back.
+	CodeSessionWaking RefusalCode = "session_waking"
 	CodeForeignSession          RefusalCode = "foreign_session"
 	CodeOtherSession            RefusalCode = "other_session"
 	CodeTooManySessions         RefusalCode = "too_many_sessions"

@@ -306,6 +306,9 @@ export function formatApiError(e, fallbackWhy) {
   const b = (e && e.body) || {};
   const rawWhy = typeof b.why === 'string' ? b.why.trim() : '';
   const rawHint = typeof b.what_to_do === 'string' ? b.what_to_do.trim() : '';
+  if (b.error === 'session_waking') {
+    return { why: tp('core.err_session_waking_why'), whatToDo: tp('core.err_session_waking_hint') };
+  }
   const isSessionEnded = b.error === 'session_ended'
     || (e && e.status === 409 && /^Session .+ has ended\.?$/i.test(rawWhy));
   if (isSessionEnded) {
