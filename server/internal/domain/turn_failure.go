@@ -17,6 +17,9 @@ func TurnFailureCause(raw string) string {
 	return s
 }
 
+// ModelGoneHint: appended to the line of a failure whose kind is model_gone.
+const ModelGoneHint = " The model no longer exists on its provider: relaunch the session with another model."
+
 // TurnFailureLine is the cause followed by what to do, when Odea knows it.
 func TurnFailureLine(cause, tool, machine string, signIn bool) string {
 	if !signIn {
