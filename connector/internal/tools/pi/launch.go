@@ -1,9 +1,8 @@
 package pi
 
-// Spawn and termination of a Pi conversation — the pi-only prelude (model
-// and credential checks, the prompt, the CLI); the declare, the launch of
-// the first turn, its follow and fold, and the termination run in the shared
-// base (tools/turnspine/base.go), which this file calls under the pi names.
+// Spawn and termination of a Pi conversation — the pi-only prelude (model and
+// credential checks, the prompt, the CLI); the declare, launch, follow, fold
+// and termination run in the shared base (tools/turnspine).
 
 import (
 	"fmt"
@@ -21,11 +20,11 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if bin == "" {
 		return nil, contract.NewRefusal("pi not found on this machine")
 	}
-	mainTree, root, err := a.chosenRepo(l.Folder)
+	mainTree, root, err := turnspine.ChosenRepo(&a.Core, l.Folder)
 	if err != nil {
 		return nil, err
 	}
-	if err := a.approved(mainTree); err != nil {
+	if err := turnspine.Approved(&a.Core, mainTree); err != nil {
 		return nil, err
 	}
 	model := strings.TrimSpace(l.Model)
@@ -50,20 +49,20 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	thinking := strings.ToLower(strings.TrimSpace(l.Reasoning))
 	if thinking != "" && !thinkingLevels[thinking] {
-		a.journal("launch: reasoning level %q unknown to pi, left to its default", thinking)
+		a.SpineJournal("launch: reasoning level %q unknown to pi, left to its default", thinking)
 		thinking = ""
 	}
-	a.mu.Lock()
-	declare := a.declare
-	a.number++
-	job := fmt.Sprintf("pi-%d-%d", time.Now().Unix(), a.number)
-	a.mu.Unlock()
+	a.Mu.Lock()
+	declare := a.Declare
+	a.Number++
+	job := fmt.Sprintf("pi-%d-%d", time.Now().Unix(), a.Number)
+	a.Mu.Unlock()
 	if declare == nil {
 		return nil, contract.NewRefusal("connector cannot declare this session (no hook fires in pi --mode json)")
 	}
 	resend := resendBrief(l.Thread, l.BriefMsg)
-	instruction, _ := firstPrompt("", nil, l.Instruction, resend, a.goos)
-	args := append(a.confArgs(), l.Args...)
+	instruction, _ := firstPrompt("", nil, l.Instruction, resend, a.Goos)
+	args := append(turnspine.ConfArgs(&a.Core), l.Args...)
 	turn := Turn{
 		Invite:     instruction,
 		Folder:     root,
@@ -73,33 +72,30 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 		Model:      model,
 		Thinking:   thinking,
 	}
-	if _, err := PiCommand(a.goos, bin, turn); err != nil {
+	if _, err := PiCommand(a.Goos, bin, turn); err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}
-	c, d, err := turnspine.DeclareLaunch(a, job, root, l, model, thinking)
+	c, d, err := turnspine.DeclareLaunch(&a.Core, job, root, l, model, thinking)
 	if err != nil {
 		return nil, contract.NewFailure("session not declared to Odea, pi not started: %v", err)
 	}
-	prompt, note := firstPrompt(d.Welcome, func() string { return a.shortSheet(c.SID) }, l.Instruction, resend, a.goos)
+	prompt, note := firstPrompt(d.Welcome, func() string { return a.shortSheet(c.SID) }, l.Instruction, resend, a.Goos)
 	if note != "" {
-		a.journal("launch %s: %s (session %d)", job, note, c.SID)
+		a.SpineJournal("launch %s: %s (session %d)", job, note, c.SID)
 	}
 	turn.Invite = prompt
-	argv, _ := PiCommand(a.goos, bin, turn)
-	sup := append(identity(c), [2]string{"ODEA_PI_JOB", job})
+	argv, _ := PiCommand(a.Goos, bin, turn)
+	sup := append(turnspine.Identity(c), [2]string{"ODEA_PI_JOB", job})
 	env := l.Env
 	if len(env) == 0 {
-		env = a.confEnv()
+		env = turnspine.ConfEnv(&a.Core)
 	}
-	if _, err := turnspine.LaunchTurn(a, c, argv, root, a.turnEnv(env, l.Role, sup...)); err != nil {
+	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, turnspine.TurnEnv(&a.Core, env, l.Role, sup...)); err != nil {
 		return nil, err
 	}
-	a.journal("spawn %s: turn started in %s (session %d, model %s)", job, root, c.SID, model)
+	a.SpineJournal("spawn %s: turn started in %s (session %d, model %s)", job, root, c.SID, model)
 	return &contract.LaunchedSession{Job: job, Name: l.Name, Via: "pi --mode json", SessionKey: job}, nil
 }
-
-// identity: the Odea session identity the turn's process carries.
-func identity(c *conversation) [][2]string { return turnspine.Identity(c) }
 
 // readSessionFile: parses the session file of `key` in the connector's
 // session store.
@@ -117,7 +113,7 @@ func (a *Agent) readSessionFile(key string) SessionInfo {
 
 // noteSession: records the session file's durable readings on the conversation.
 func (a *Agent) noteSession(c *conversation, info SessionInfo) {
-	a.mu.Lock()
+	a.Mu.Lock()
 	if info.Model != "" {
 		c.TurnModel = info.Model
 	}
@@ -132,17 +128,11 @@ func (a *Agent) noteSession(c *conversation, info SessionInfo) {
 		t.Context, t.ContextAt = info.Context, nowISO()
 	}
 	c.Tokens = t
-	a.mu.Unlock()
-	a.persist()
-}
-
-// renderFirstTurn: folds the first turn in (live or readopted from disk) —
-// in the shared base, under the pi name.
-func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, errs string, startedAt time.Time) {
-	turnspine.RenderFirstTurn(a, c, output, errTurn, errs, startedAt)
+	a.Mu.Unlock()
+	a.Persist()
 }
 
 // Terminate: contract.Terminates — the shared base, under the pi name.
 func (a *Agent) Terminate(launched map[string]any) (string, error) {
-	return turnspine.Terminate(a, launched)
+	return turnspine.Terminate(&a.Core, launched)
 }

@@ -1,0 +1,38 @@
+[
+  {
+    "key": "dsh-1766000000-1",
+    "job": "dsh-1766000000-1",
+    "folder": "/repo",
+    "repository": "human-in-command/odea",
+    "role": "dev",
+    "session_id": 7,
+    "code": "abc",
+    "model": "deepseek/deepseek-v3",
+    "dsh_session_id": "session-11111111-2222-4333-8444-555555555555",
+    "turn_model": "deepseek/deepseek-v3",
+    "turn_since": "2026-01-01T00:00:00.000000Z",
+    "turn_end": "2026-01-01T00:01:00.000000Z",
+    "tokens": {
+      "input": 2031,
+      "output": 303,
+      "cache_read": 3840,
+      "cache_write": 12,
+      "context": 1544,
+      "window": 262144,
+      "context_at": "2026-01-01T00:01:00.000000Z"
+    },
+    "persisted_turn": {
+      "pid": 4242,
+      "start": "1",
+      "output": "/tmp/turn.out",
+      "errors": "/tmp/turn.err",
+      "started_at": "2026-01-01T00:00:00.000000Z",
+      "detached": true,
+      "first": true,
+      "messages": ["m1"]
+    },
+    "to_acknowledge": ["m1"],
+    "last_tool": "bash",
+    "last_phase": "turn_end"
+  }
+]

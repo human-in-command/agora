@@ -25,12 +25,14 @@ func TestRunBatchSecondTurnRunsTheCheckedEnv(t *testing.T) {
 		confEnv := pyjson.New()
 		confEnv.Set("DEEPSEEK_BASE_URL", "http://local-endpoint/v1")
 		confEnv.Set("DEEPSEEK_API_KEY", "set")
-		a.conf.Set("env", confEnv)
+		a.Conf.Set("env", confEnv)
 		key := "dsh-1766000000-21"
-		repo := filepath.Join(a.home, "repo")
-		a.retain(&conversation{Key: key, Job: key, Folder: repo, SessionID: id, firstDone: make(chan struct{})})
+		repo := filepath.Join(a.Home, "repo")
+		c := testConv(key, repo)
+		c.SessionID = id
+		a.retain(c)
 		var gotArgv, gotEnv []string
-		a.launchFile = func(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
+		a.LaunchFile = func(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
 			gotArgv = append([]string(nil), argv...)
 			gotEnv = append([]string(nil), env...)
 			return newFakeTurn(loadFixture(t, "turn_resume.jsonl")), nil

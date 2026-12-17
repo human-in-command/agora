@@ -1,45 +1,16 @@
 package pi
 
-// The pi delivery: the batch queue, its skeleton (RunBatch) and the folds
-// live in the shared base (tools/turnspine); this file holds what is pi-only
-// — opening the queue, the prompt-size batching over the queue's entries,
-// and the liveness pulse — under the pi names.
+// The delivery: the queue and its skeleton live in the shared base
+// (tools/turnspine); what is tool-only stays here under its names.
 
 import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/tools/turnspine"
 )
 
-// -- delivery ----------------------------------------------------------------------------------
-
 // OpenDelivery: contract.Delivers.
 func (a *Agent) OpenDelivery(s *contract.LocalSession, sig contract.Signal) (contract.Delivery, error) {
-	return turnspine.OpenDelivery(a, Tool, s, sig)
-}
-
-func (a *Agent) inBackground(f func()) {
-	a.jobs.Add(1)
-	go func() {
-		defer a.jobs.Done()
-		f()
-	}()
-}
-
-// FitBatch: the prompt-size batching (shared, over the queue's entries).
-func (a *Agent) FitBatch(file []turnspine.Entry) ([]turnspine.Entry, []turnspine.Entry, string) {
-	return turnspine.BatchThatFits(file, turnspine.BatchBudget(a.goos), a.goos)
-}
-
-// RunBatch: one batch as a `pi --mode json --session-id <job>` turn — the
-// shared skeleton (tools/turnspine.RunBatch), under the pi name. Returns a
-// turnspine.Turn* outcome for the shared queue.
-func (a *Agent) RunBatch(key string, batch []turnspine.Entry) int {
-	return turnspine.RunBatch(a, key, batch)
-}
-
-// Pulse: the queue's liveness, pi's terms.
-func (a *Agent) Pulse(key string) (bool, string, bool) {
-	return turnspine.Pulse(a, key)
+	return turnspine.OpenDelivery(&a.Core, a, s, sig)
 }
 
 // DetailText: how pi delivers, one line without secret.

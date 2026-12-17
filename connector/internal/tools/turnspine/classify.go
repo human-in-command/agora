@@ -1,17 +1,11 @@
 package turnspine
 
-// The single place where a turn is declared done, failed or unfinished.
-//
-// A turn-based adapter (pi, dsh) reads its own output format and reports only
-// the facts it read (Facts); the verdict is computed here, once, for every
-// tool:
-//
-//   - errProcessExited alone is no error (a re-adopted turn always carries
-//     it) — the output decides; a real exit code counts only when the output
-//     did not decide (no outcome);
-//   - an output cut before the turn's last event (Facts.Settled false) is NOT
-//     a finished turn — its messages are kept (not acknowledged, requeued);
-//   - an outcome of error/aborted, or no assistant reply at all, is failed.
+// The single place where a turn is declared done, failed or unfinished. A
+// turn-based adapter (pi, dsh) reports only the facts it read (Facts); the
+// verdict is computed here, once, for every tool: errProcessExited alone is
+// no error (the output decides); a real exit code counts only when the output
+// did not decide; an output cut before the last event is not a finished turn
+// (messages kept); an error/aborted outcome, or no reply, is failed.
 
 import (
 	"errors"

@@ -43,9 +43,9 @@ func runReadopt(t *testing.T, tc readoptCase) {
 	if tc.first {
 		seedSessionFile(t, a, key) // the session file exists once Pi ran
 	}
-	output := filepath.Join(a.turnsFolder, "readopt.out")
-	errsPath := filepath.Join(a.turnsFolder, "readopt.err")
-	if err := os.MkdirAll(a.turnsFolder, 0o700); err != nil {
+	output := filepath.Join(a.TurnsFolder, "readopt.out")
+	errsPath := filepath.Join(a.TurnsFolder, "readopt.err")
+	if err := os.MkdirAll(a.TurnsFolder, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	content := loadFixture(t, tc.fixture)
@@ -58,7 +58,7 @@ func runReadopt(t *testing.T, tc readoptCase) {
 	if err := os.WriteFile(errsPath, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c := &conversation{Key: key, Job: key, Folder: "/repo", firstDone: make(chan struct{})}
+	c := testConv(key, "/repo")
 	c.Persisted = &persistedTurn{
 		PID: 4242, Start: "1", Output: output, Errors: errsPath,
 		StartedAt: time.Now().UTC().Format(time.RFC3339Nano),
@@ -97,7 +97,7 @@ func runReadopt(t *testing.T, tc readoptCase) {
 	}
 	if tc.first {
 		select {
-		case <-c.firstDone:
+		case <-c.FirstDone:
 		case <-time.After(5 * time.Second): // safety net only
 			t.Fatal("firstDone not signaled")
 		}

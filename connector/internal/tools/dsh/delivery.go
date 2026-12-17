@@ -1,46 +1,16 @@
 package dsh
 
-// The dsh delivery: the batch queue, its skeleton (RunBatch) and the folds
-// live in the shared base (tools/turnspine); this file holds what is dsh-only
-// — opening the queue, the prompt-size batching, and the liveness pulse —
-// under the dsh names.
+// The delivery: the queue and its skeleton live in the shared base
+// (tools/turnspine); what is tool-only stays here under its names.
 
 import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/tools/turnspine"
 )
 
-// -- delivery ----------------------------------------------------------------------------------
-
 // OpenDelivery: contract.Delivers.
 func (a *Agent) OpenDelivery(s *contract.LocalSession, sig contract.Signal) (contract.Delivery, error) {
-	return turnspine.OpenDelivery(a, Tool, s, sig)
-}
-
-func (a *Agent) inBackground(f func()) {
-	a.jobs.Add(1)
-	go func() {
-		defer a.jobs.Done()
-		f()
-	}()
-}
-
-// FitBatch: the shared prompt-size batching (turnspine), over the queue's
-// entries directly.
-func (a *Agent) FitBatch(file []turnspine.Entry) ([]turnspine.Entry, []turnspine.Entry, string) {
-	return turnspine.BatchThatFits(file, turnspine.BatchBudget(a.goos), a.goos)
-}
-
-// RunBatch: one batch as a `dsh headless --json` turn resuming the dsh
-// session (--session-id) — the shared skeleton (tools/turnspine.RunBatch),
-// under the dsh name. Returns a turnspine.Turn* outcome for the shared queue.
-func (a *Agent) RunBatch(key string, batch []turnspine.Entry) int {
-	return turnspine.RunBatch(a, key, batch)
-}
-
-// Pulse: the queue's liveness, dsh's terms.
-func (a *Agent) Pulse(key string) (bool, string, bool) {
-	return turnspine.Pulse(a, key)
+	return turnspine.OpenDelivery(&a.Core, a, s, sig)
 }
 
 // DetailText: how dsh delivers, one line without secret.

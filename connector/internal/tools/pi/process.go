@@ -1,18 +1,10 @@
 package pi
 
 // The turn process lives in the shared spine (tools/turnspine); this file
-// keeps the pi names the adapter's construction uses.
+// keeps the pi name the adapter's construction and tests use.
 
 import (
 	"agora/connector/internal/tools/turnspine"
 )
 
 type currentTurn = turnspine.Turn
-
-func startTurn(argv []string, folder string, env []string) (currentTurn, error) {
-	return turnspine.Start(argv, folder, env)
-}
-
-func startTurnOnFiles(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
-	return turnspine.StartOnFiles(argv, folder, env, output, errs)
-}

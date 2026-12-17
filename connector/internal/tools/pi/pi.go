@@ -34,6 +34,7 @@
 package pi
 
 import (
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -99,9 +100,9 @@ func (*Agent) Gaps() []contract.Gap {
 // turn fails on a provider 429 / exhausted quota. The reporting itself is
 // the shared base's (turnspine.ReportQuota), reading the callback wired here.
 func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Time, detail string)) {
-	a.mu.Lock()
-	a.onPlan = fn
-	a.mu.Unlock()
+	a.Mu.Lock()
+	a.OnPlan = fn
+	a.Mu.Unlock()
 }
 
 // NextUTCMidnight (pure): next UTC midnight.
@@ -128,3 +129,6 @@ func versionOf(binary string) string {
 	}
 	return parseVersion(string(out))
 }
+
+// hideWindow: the spine's window-hiding, under the pi name.
+func hideWindow(c *exec.Cmd) { turnspine.HideWindow(c) }

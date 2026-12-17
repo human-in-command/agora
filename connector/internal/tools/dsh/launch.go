@@ -1,21 +1,14 @@
 package dsh
 
-// Spawn and termination of a dsh conversation — the dsh-only prelude (the
-// provider/model normalization, the route environment, the Node guard, the
-// credential check, the patch, the two-phase prompt); the declare, the launch
-// of the first turn, its follow and fold, and the termination run in the
-// shared base (tools/turnspine/base.go), which this file calls under the dsh
-// names.
+// Spawn and termination of a dsh conversation — the dsh-only prelude (provider
+// normalization, route environment, Node guard, credential check, patch,
+// two-phase prompt); the rest runs in the shared base (tools/turnspine).
 //
-// The first turn runs without `--session-id`; the dsh session id is read
-// from the first `session` event of the turn's output and recorded on the
-// conversation. The three cases of a connector death between the launch and
-// that event (kill-tested on dsh): PID alive → the output file is tailed, the
-// id appears in its first line; PID dead with the session line present → the id
-// is adopted, the session is durable on disk, the next turn resumes it
-// (`--session-id`); PID dead without the line → no session directory exists,
-// nothing to resume, the turn is given up (the flock is released on death —
-// no orphan).
+// The first turn runs without `--session-id`; the dsh session id is read from
+// the first `session` event of the output (kill-tested: PID alive → the id
+// appears in the tailed output; PID dead with the line → adopted, the session
+// is durable, the next turn resumes it; PID dead without it → nothing on
+// disk, the turn is given up, no orphan).
 
 import (
 	"fmt"
@@ -57,11 +50,11 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if bin == "" {
 		return nil, contract.NewRefusal("dsh not found on this machine")
 	}
-	mainTree, root, err := a.chosenRepo(l.Folder)
+	mainTree, root, err := turnspine.ChosenRepo(&a.Core, l.Folder)
 	if err != nil {
 		return nil, err
 	}
-	if err := a.approved(mainTree); err != nil {
+	if err := turnspine.Approved(&a.Core, mainTree); err != nil {
 		return nil, err
 	}
 	provider := strings.ToLower(strings.TrimSpace(l.Provider))
@@ -80,17 +73,17 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if provider != "" && model == "" {
 		return nil, contract.NewRefusal("a model is required for dsh on provider %s (provider/model)", provider)
 	}
-	a.mu.Lock()
-	declare := a.declare
-	a.number++
-	job := fmt.Sprintf("dsh-%d-%d", time.Now().Unix(), a.number)
-	a.mu.Unlock()
+	a.Mu.Lock()
+	declare := a.Declare
+	a.Number++
+	job := fmt.Sprintf("dsh-%d-%d", time.Now().Unix(), a.Number)
+	a.Mu.Unlock()
 	if declare == nil {
 		return nil, contract.NewRefusal("connector cannot declare this session (no hook fires in dsh headless)")
 	}
 	env0 := l.Env
 	if len(env0) == 0 {
-		env0 = a.confEnv()
+		env0 = turnspine.ConfEnv(&a.Core)
 	}
 	// The guards judge on the environment the turn will really have (the
 	// connector's, plus the machine configuration's `env`, plus the launch's).
@@ -112,35 +105,32 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 		return nil, contract.NewRefusal("%v", err)
 	}
 	resend := turnspine.ResendBrief(l.Thread, l.BriefMsg)
-	instruction, _ := turnspine.FirstPrompt("", nil, l.Instruction, resend, a.goos)
-	args := append(a.confArgs(), l.Args...)
+	instruction, _ := turnspine.FirstPrompt("", nil, l.Instruction, resend, a.Goos)
+	args := append(turnspine.ConfArgs(&a.Core), l.Args...)
 	turn := Turn{Invite: instruction, Folder: root, Patch: patch, Args: args}
-	if _, err := DshCommand(a.goos, bin, turn); err != nil {
+	if _, err := DshCommand(a.Goos, bin, turn); err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}
-	c, d, err := turnspine.DeclareLaunch(a, job, root, l, model, "")
+	c, d, err := turnspine.DeclareLaunch(&a.Core, job, root, l, model, "")
 	if err != nil {
 		return nil, contract.NewFailure("session not declared to Odea, dsh not started: %v", err)
 	}
-	prompt, note := turnspine.FirstPrompt(d.Welcome, func() string { return a.shortSheet(c.SID) }, l.Instruction, resend, a.goos)
+	prompt, note := turnspine.FirstPrompt(d.Welcome, func() string { return a.shortSheet(c.SID) }, l.Instruction, resend, a.Goos)
 	if note != "" {
-		a.journal("launch %s: %s (session %d)", job, note, c.SID)
+		a.SpineJournal("launch %s: %s (session %d)", job, note, c.SID)
 	}
 	turn.Invite = prompt
-	argv, _ := DshCommand(a.goos, bin, turn)
-	finalEnv, rerr := a.routeEnv(a.turnEnv(env0, l.Role, append(identity(c), [2]string{"ODEA_DSH_JOB", job})...), provider)
+	argv, _ := DshCommand(a.Goos, bin, turn)
+	finalEnv, rerr := a.routeEnv(a.turnEnv(env0, l.Role, append(turnspine.Identity(c), [2]string{"ODEA_DSH_JOB", job})...), provider)
 	if rerr != nil {
 		return nil, rerr
 	}
-	if _, err := turnspine.LaunchTurn(a, c, argv, root, finalEnv); err != nil {
+	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, finalEnv); err != nil {
 		return nil, err
 	}
-	a.journal("spawn %s: turn started in %s (session %d, model %s)", job, root, c.SID, model)
+	a.SpineJournal("spawn %s: turn started in %s (session %d, model %s)", job, root, c.SID, model)
 	return &contract.LaunchedSession{Job: job, Name: l.Name, Via: "dsh headless --json", SessionKey: job}, nil
 }
-
-// identity: the Odea session identity the turn's process carries.
-func identity(c *conversation) [][2]string { return turnspine.Identity(c) }
 
 // sessionOnDisk: dsh wrote the session somewhere under DSH_HOME (the session
 // log directory, or the plain-JSON projection) — the session resumes.
@@ -181,7 +171,7 @@ func (a *Agent) noteSession(c *conversation, info Projection, ok bool) {
 	if !ok {
 		return
 	}
-	a.mu.Lock()
+	a.Mu.Lock()
 	if info.Model != "" {
 		c.TurnModel = info.Model
 	}
@@ -196,17 +186,11 @@ func (a *Agent) noteSession(c *conversation, info Projection, ok bool) {
 		t.Window = info.Window
 	}
 	c.Tokens = t
-	a.mu.Unlock()
+	a.Mu.Unlock()
 	a.persist()
-}
-
-// renderFirstTurn: folds the first turn in (live or readopted from disk) —
-// in the shared base, under the dsh name.
-func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, errs string, startedAt time.Time) {
-	turnspine.RenderFirstTurn(a, c, output, errTurn, errs, startedAt)
 }
 
 // Terminate: contract.Terminates — the shared base, under the dsh name.
 func (a *Agent) Terminate(launched map[string]any) (string, error) {
-	return turnspine.Terminate(a, launched)
+	return turnspine.Terminate(&a.Core, launched)
 }

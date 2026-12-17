@@ -4,24 +4,15 @@ package dsh
 // the id of the first `session` event, termination, and the readings
 // (activity, tokens, context, model) from what dsh writes. Each turn carries
 // the session's Odea identity (ODEA_SESSION_ID, ODEA_SESSION_CODE) so `odea`
-// commands work from the very first turn (proven inside the workspace-write
-// sandbox: reads and the network pass, only writes are fenced).
-//
-// The shared agent base (tools/turnspine/base.go) holds what dsh and the
-// other turn-based adapters have in common — persisted state, spawn prelude,
-// declare/launch, the turn folds, termination, the delivery skeleton; this
-// file keeps the dsh names as thin wrappers over it (the tests construct the
-// Agent and the conversation directly).
+// The shared agent core (turnspine.Core, embedded below) and the conversation's
+// embedded turnspine.Record carry what the turn-based adapters share; this
+// file keeps the tool's own names over the shared base.
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
-	"time"
 
 	"agora/connector/internal/contract"
-	"agora/connector/internal/deliveries"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/state"
@@ -32,125 +23,64 @@ import (
 // conversation: a dsh session spawned by the connector (persisted). Key is
 // the provisional spawn job; SessionID is dsh's own session id, read from the
 // first turn's first `session` event ("" until then — the first turn runs
-// without `--session-id`, a later turn resumes with it).
+// without `--session-id`, a later turn resumes with it). The shared state is
+// the embedded turnspine.Record (same JSON tags as every tool); dsh adds its
+// own fields.
 type conversation struct {
-	Key        string `json:"key"`
-	Job        string `json:"job"`
-	Folder     string `json:"folder"`
-	Repository string `json:"repository,omitempty"`
-	Role       string `json:"role,omitempty"`
-	SID        int64  `json:"session_id,omitempty"`
-	Code       string `json:"code,omitempty"`
-	Terminated bool   `json:"terminated,omitempty"`
-
-	Model     string `json:"model,omitempty"`          // requested at spawn (provider/model)
-	SessionID string `json:"dsh_session_id,omitempty"` // dsh's own id (first session event)
-	TurnModel string `json:"turn_model,omitempty"`     // what the session really ran on
-
-	TurnSince string  `json:"turn_since,omitempty"`
-	TurnEnd   string  `json:"turn_end,omitempty"`
+	turnspine.Record
+	SessionID string  `json:"dsh_session_id,omitempty"` // dsh's own id (first session event)
+	LastPhase string  `json:"last_phase,omitempty"`
 	Tokens    *tokens `json:"tokens,omitempty"`
-
-	turn          currentTurn
-	awaitsFirst   bool
-	Persisted     *persistedTurn `json:"persisted_turn,omitempty"`
-	ToAcknowledge []string       `json:"to_acknowledge,omitempty"`
-	LastTool      string         `json:"last_tool,omitempty"`
-	LastPhase     string         `json:"last_phase,omitempty"`
-
-	// firstDone: closed once when the first turn has been folded in.
-	firstDone     chan struct{}
-	firstSignaled bool
 }
 
-// signalFirstDone: closes c.firstDone once (the caller must hold a.mu).
-func (a *Agent) signalFirstDone(c *conversation) {
-	if c.firstDone == nil || c.firstSignaled {
-		return
-	}
-	c.firstSignaled = true
-	close(c.firstDone)
-}
-
-// Agent: the dsh adapter.
+// Agent: the dsh adapter — the embedded turnspine.Core is the shared agent
+// core; dsh adds its own (home, patches, version probes, routes, welcome sheet).
 type Agent struct {
-	contract.TurnReporter
+	turnspine.Core[*conversation]
 
-	machine contract.Machine
-	conf    *pyjson.Object
-	goos    string
-	// Replaceable by tests.
-	candidates  func() []string
-	gitRoot     func(string) string
-	workRoot    func(string) string
-	start       func(argv []string, folder string, env []string) (currentTurn, error)
-	launchFile  func(argv []string, folder string, env []string, output, errs string) (currentTurn, error)
-	offService  func(cmd []string, unit string) []string
+	homeDir     string // dsh's own state (DSH_HOME), connector-owned
+	patchesDir  string
+	sheet       func(sid int64, short bool) (string, error)
 	versionOf   func(binary string, env []string) string
 	nodeVersion func(env []string) string
 	readRoutes  func() map[string]bool
-	turnsFolder string
-	homeDir     string // dsh's own state (DSH_HOME), connector-owned
-	fileState   string
-	patchesDir  string
-	home        string
-	followStep  time.Duration
-	declare     func(sig contract.Signal) (contract.Declared, error)
-	sheet       func(sid int64, short bool) (string, error)
-	trust       func(folder string) bool
-	checked     func(repo string) bool
-
-	jobs sync.WaitGroup
-
-	mu              sync.Mutex
-	convs           map[string]*conversation
-	byJob           map[string]*conversation
-	number          int
-	accountProvider string
-	deliveries      deliveries.Deliveries
-	onPlan          func(provider, window string, resumed time.Time, detail string)
-
-	Journal func(string)
 }
 
 // New: creates the dsh adapter.
 func New(m contract.Machine, conf *pyjson.Object, journal func(string)) *Agent {
-	if conf == nil {
-		conf = pyjson.New()
-	}
 	st := state.StateDir()
 	a := &Agent{
-		machine:     m,
-		conf:        conf,
-		goos:        m.Name(),
-		gitRoot:     machine.GitRoot,
-		workRoot:    machine.WorkRoot,
-		start:       startTurn,
-		launchFile:  startTurnOnFiles,
-		offService:  machine.OutsideService,
+		Core:        turnspine.NewCore[*conversation](Tool, m, conf, journal),
+		homeDir:     filepath.Join(machine.Expand(st), "dsh-home"),
+		patchesDir:  filepath.Join(machine.Expand(st), "dsh-patches"),
 		versionOf:   versionOf,
 		nodeVersion: nodeVersion,
-		readRoutes:  nil,
-		turnsFolder: filepath.Join(machine.Expand(st), "dsh-tours"),
-		homeDir:     filepath.Join(machine.Expand(st), "dsh-home"),
-		fileState:   filepath.Join(machine.Expand(st), "dsh.json"),
-		patchesDir:  filepath.Join(machine.Expand(st), "dsh-patches"),
-		home:        machine.PersonalFolder(),
-		followStep:  time.Second,
-		convs:       map[string]*conversation{},
-		byJob:       map[string]*conversation{},
-		Journal:     journal,
 	}
-	a.candidates = func() []string {
-		c := agentCandidates(a.goos, a.home)
+	a.Home = machine.PersonalFolder()
+	a.TurnsFolder = filepath.Join(machine.Expand(st), "dsh-tours")
+	a.FileState = filepath.Join(machine.Expand(st), "dsh.json")
+	a.KeyRe = KeyRe
+	a.Discarded = discardedEnv
+	a.Wrap = wrapCommand
+	a.Candidates = func() []string {
+		c := agentCandidates(a.Goos, a.Home)
 		if p := machine.FindExecutable("dsh"); p != "" {
 			c = append(c, p)
 		}
 		return c
 	}
+	a.wire()
 	a.readRoutes = a.readProfileRoutes
-	a.load()
+	a.Load()
 	return a
+}
+
+// wire: the dsh hooks of the shared base (the only parts that differ).
+func (a *Agent) wire() {
+	a.NewConv = a.newConv
+	a.CollectFacts = a.collectFacts
+	a.Resumable = a.resumable
+	a.PrepareTurn = a.prepareTurn
 }
 
 func (*Agent) Name() string      { return Tool }
@@ -165,16 +95,16 @@ func (*Agent) TestedRange() toolcompat.VersionRange {
 
 // WireTrust: contract.TrustByConnector.
 func (a *Agent) WireTrust(judge func(folder string) bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.trust = judge
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	a.Trust = judge
 }
 
 // WireApproval: contract.RepositoryApproval.
 func (a *Agent) WireApproval(checked func(repo string) bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.checked = checked
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	a.Checked = checked
 }
 
 // ApprovalJudge: contract.ApprovalJudge.
@@ -183,7 +113,7 @@ func (a *Agent) ApprovalJudge() func(string) bool {
 }
 
 func (a *Agent) approved(repo string) error {
-	return turnspine.Approved(Tool, a.BaseTrust(), a.BaseChecked(), repo)
+	return turnspine.Approved(&a.Core, repo)
 }
 
 // AddFields: contract.DeclarationFields — a turn's process lives only for the
@@ -192,21 +122,21 @@ func (a *Agent) AddFields(contract.Signal) contract.ToolFields { return contract
 
 // WireDeclaration: contract.DeclaredByConnector.
 func (a *Agent) WireDeclaration(f func(sig contract.Signal) (contract.Declared, error)) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.declare = f
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	a.Declare = f
 }
 
 // WireWelcomeSheet: contract.WelcomeSheetByConnector.
 func (a *Agent) WireWelcomeSheet(read func(sid int64, short bool) (string, error)) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
 	a.sheet = read
 }
 
 // binary: the dsh binary — the configured one, else the first candidate.
 func (a *Agent) binary(conf string) string {
-	return turnspine.Binary(a.conf, conf, a.candidates)
+	return turnspine.Binary(&a.Core, conf)
 }
 
 // DetectInstallation: contract.Tool. The version probe runs under the
@@ -226,7 +156,7 @@ func (a *Agent) DetectInstallation() (*contract.Installation, error) {
 
 // LocalSession: contract.Tool.
 func (a *Agent) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *contract.No) {
-	return turnspine.LocalSession(a, Tool, ref)
+	return turnspine.LocalSession(&a.Core, ref)
 }
 
 func (a *Agent) Version(*contract.LocalSession) string {
@@ -277,32 +207,19 @@ func (a *Agent) TerminateCondition(inst *contract.Installation) string {
 }
 
 func (a *Agent) DeliverCondition(s *contract.LocalSession) string {
-	if a.deliveries.De(s) != nil {
+	if a.Queues.De(s) != nil {
 		return ""
 	}
 	return "no deliverer: conversation is handed over to the connector at spawn"
 }
 
-func (a *Agent) journal(format string, x ...any) {
-	if a.Journal != nil {
-		a.Journal("dsh : " + fmt.Sprintf(format, x...))
-	}
-}
-
 // -- persisted state (the shared base) ------------------------------------------------------
 
-func (a *Agent) load()                  { turnspine.Load(a) }
-func (a *Agent) persist()               { turnspine.Persist(a) }
-func (a *Agent) retain(c *conversation) { turnspine.Retain(a, c) }
+func (a *Agent) load()                  { a.Load() }
+func (a *Agent) persist()               { a.Persist() }
+func (a *Agent) retain(c *conversation) { a.Retain(c) }
 
 // -- spawn prelude (the shared base) ---------------------------------------------------------
-
-func (a *Agent) chosenRepo(folder string) (mainTree, work string, err error) {
-	return turnspine.ChosenRepo(a.goos, a.home, Tool, folder, a.gitRoot, a.workRoot)
-}
-
-func (a *Agent) confEnv() map[string]string { return turnspine.ConfEnv(a.conf) }
-func (a *Agent) confArgs() []string         { return turnspine.ConfArgs(a.conf) }
 
 // turnEnv: the turn's environment — the connector's, minus the other
 // sessions'/tools' markers, plus dsh's own state (DSH_HOME, telemetry off),
@@ -314,7 +231,7 @@ func (a *Agent) turnEnv(extra map[string]string, role string, sup ...[2]string) 
 	}
 	ex["DSH_HOME"] = a.homeDir
 	ex["DSH_TELEMETRY_MODE"] = "DISABLED"
-	return turnspine.TurnEnv(discardedEnv, ex, role, sup...)
+	return turnspine.TurnEnv(&a.Core, ex, role, sup...)
 }
 
 // Launch: contract.Launches.

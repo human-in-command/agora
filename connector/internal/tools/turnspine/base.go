@@ -1,30 +1,18 @@
 package turnspine
 
-// The shared agent base of the turn-based adapters (pi, dsh): the persisted
-// conversations, the spawn prelude, the declare/launch of the first turn,
-// the folds of a finished turn (first, delivered, readopted) around the single
-// verdict of Classify, the termination, and the delivery batch skeleton.
-//
-// Each adapter keeps its Agent and conversation structs and its own names as
-// thin wrappers over these functions (its callers and its tests construct
-// the structs directly and call the methods); it supplies only what is its
-// own: the output format it reads (CollectFacts), the durable session it
-// resumes from (Resumable), the command it builds (PrepareTurn), and the
-// fields its conversation carries. The on-disk state does not change: same
-// file names, same JSON fields.
-//
-// Lock discipline: the Spine hooks run with the adapter's lock held when the
-// spine holds it; the Base getter hooks (BaseDeclare, BaseTrust, …) lock
-// the adapter themselves and are called WITHOUT the lock held; the map hooks
-// (BaseConvs, BaseByJob) are called WITH the lock held. The Conv methods are
-// nil-safe, so no nil guard is needed anywhere — a typed nil in an interface
-// is not nil, and `any(c) == nil` would not catch it.
+// The shared agent base of the turn-based adapters (pi, dsh): persisted
+// state, spawn prelude, delivery pre-flight checks. Each adapter's Agent
+// embeds Core[C], its conversation embeds Record; the adapter wires only
+// the four hooks that differ. The on-disk state does not change. Locks: the
+// Spine hooks run with the core's lock held when the spine holds it; the
+// maps are read WITH the lock held; the Record methods are nil-safe (no
+// `any(c) == nil` guard — it would not catch a typed nil).
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
@@ -34,8 +22,8 @@ import (
 	"agora/connector/internal/state"
 )
 
-// BaseConv: the adapter's conversation record, as the base sees it — Conv
-// plus the fields the base reads and writes. All methods nil-safe.
+// BaseConv: the conversation as the base sees it — Conv plus the fields the
+// base reads and writes. Record implements it.
 type BaseConv interface {
 	Conv
 	SpineJob() string
@@ -49,6 +37,8 @@ type BaseConv interface {
 	SpineLastTool() string
 	SetSpineLastTool(string)
 	SetSpineTerminated(bool)
+	SpineTurnSince() string
+	SignalFirstDone()
 }
 
 // TurnPrep: a batch turn prepared by the adapter, ready to launch.
@@ -59,54 +49,9 @@ type TurnPrep[C BaseConv] struct {
 	Env    []string // the checked environment — what is checked is what runs
 }
 
-// Base: the adapter hooks the shared base drives.
-type Base[C BaseConv] interface {
-	Spine[C]
-	QueueHooks[C]
-	BaseTool() string
-	BaseKeyRe() *regexp.Regexp
-	BaseConf() *pyjson.Object
-	BaseHome() string
-	BaseFileState() string
-	BaseCandidates() func() []string
-	BaseGitRoot() func(string) string
-	BaseWorkRoot() func(string) string
-	// The getter hooks lock the adapter themselves — call WITHOUT the lock.
-	BaseDeclare() func(contract.Signal) (contract.Declared, error)
-	BaseTrust() func(folder string) bool
-	BaseChecked() func(repo string) bool
-	BaseAccountProvider() string
-	BaseOnPlan() func(provider, window string, resumed time.Time, detail string)
-	// The map hooks are called WITH the lock held.
-	BaseConvs() map[string]C
-	BaseByJob() map[string]C
-	// NewConv: a fresh conversation for a spawn (the per-tool fields set).
-	NewConv(job, root string, l contract.Launch, model, thinking string) C
-	// NewEnded: a terminated placeholder for an unknown key.
-	NewEnded(key string) C
-	// CollectFacts: read the turn's facts from its output (the per-tool
-	// format), recording the durable readings on the conversation.
-	CollectFacts(c C, output, errs string) Facts
-	// Resumable: a failed first turn can be resumed (a durable session
-	// exists on disk).
-	Resumable(c C) bool
-	// Reply: the one-line journal reply of a turn.
-	Reply(c C, f Facts) string
-	// PrepareTurn: the per-tool pre-flight of a batch turn (guards, argv,
-	// checked env). ok=false with the queue outcome when the turn must not
-	// start.
-	PrepareTurn(key string, batch []Entry) (TurnPrep[C], int, bool)
-	// The turn-report hooks (contract.TurnReporter).
-	BaseTurnFailed(key string, first bool, cause string)
-	BaseTurnGaveUp(key string, first bool, cause string)
-	BaseTurnSucceeded(key string)
-}
-
-// -- persisted state -----------------------------------------------------------------------
-
 // Load: reads the adapter's persisted conversations (connector restart).
-func Load[C BaseConv](b Base[C]) {
-	raw, err := os.ReadFile(b.BaseFileState())
+func Load[C BaseConv](c *Core[C]) {
+	raw, err := os.ReadFile(c.FileState)
 	if err != nil {
 		return
 	}
@@ -114,77 +59,75 @@ func Load[C BaseConv](b Base[C]) {
 	if state.Unmarshal(raw, &l) != nil {
 		return
 	}
-	b.SpineLock()
-	defer b.SpineUnlock()
-	for _, c := range l {
-		if key := c.SpineKey(); key != "" && b.BaseKeyRe().MatchString(key) {
-			b.BaseConvs()[key] = c
-			if j := c.SpineJob(); j != "" {
-				b.BaseByJob()[j] = c
+	c.Mu.Lock()
+	defer c.Mu.Unlock()
+	for _, cv := range l {
+		if key := cv.SpineKey(); key != "" && c.KeyRe.MatchString(key) {
+			c.Convs[key] = cv
+			if j := cv.SpineJob(); j != "" {
+				c.ByJob[j] = cv
 			}
 		}
 	}
 }
 
 // Persist: writes the adapter's conversations (atomic).
-func Persist[C BaseConv](b Base[C]) {
-	b.SpineLock()
-	l := make([]C, 0, len(b.BaseConvs()))
-	for _, c := range b.BaseConvs() {
-		l = append(l, c)
+func Persist[C BaseConv](c *Core[C]) {
+	c.Mu.Lock()
+	l := make([]C, 0, len(c.Convs))
+	for _, cv := range c.Convs {
+		l = append(l, cv)
 	}
 	raw, err := json.MarshalIndent(l, "", "  ")
-	b.SpineUnlock()
+	c.Mu.Unlock()
 	if err != nil {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(b.BaseFileState()), 0o700); err == nil {
-		if err := machine.WriteAtomic(b.BaseFileState(), raw, 0o600); err != nil {
-			b.SpineJournal("state not written (%v)", err)
+	if err := os.MkdirAll(filepath.Dir(c.FileState), 0o700); err == nil {
+		if err := machine.WriteAtomic(c.FileState, raw, 0o600); err != nil {
+			c.SpineJournal("state not written (%v)", err)
 		}
 	}
 }
 
 // Retain: adds a conversation to the adapter's maps and persists.
-func Retain[C BaseConv](b Base[C], c C) {
-	b.SpineLock()
-	b.BaseConvs()[c.SpineKey()] = c
-	if j := c.SpineJob(); j != "" {
-		b.BaseByJob()[j] = c
+func Retain[C BaseConv](c *Core[C], cv C) {
+	c.Mu.Lock()
+	c.Convs[cv.SpineKey()] = cv
+	if j := cv.SpineJob(); j != "" {
+		c.ByJob[j] = cv
 	}
-	b.SpineUnlock()
-	Persist(b)
+	c.Mu.Unlock()
+	Persist(c)
 }
 
 // Convs: the map's values as a slice (call with the lock held).
 func Convs[C Conv](m map[string]C) []C {
 	list := make([]C, 0, len(m))
-	for _, c := range m {
-		list = append(list, c)
+	for _, cv := range m {
+		list = append(list, cv)
 	}
 	return list
 }
 
-// -- spawn prelude -------------------------------------------------------------------------
-
 // Binary: the tool's binary — the configured one (expanded) when it is a
 // regular file, else the first candidate that is one, "" if none.
-func Binary(conf *pyjson.Object, configured string, candidates func() []string) string {
+func Binary[C BaseConv](c *Core[C], configured string) string {
 	if configured == "" {
-		if v := conf.Get("binaire"); pyjson.Truthy(v) {
+		if v := c.Conf.Get("binaire"); pyjson.Truthy(v) {
 			configured = pyjson.Str(v)
 		}
 	}
 	if configured != "" {
 		return FirstFile([]string{machine.Expand(configured)})
 	}
-	return FirstFile(candidates())
+	return FirstFile(c.Candidates())
 }
 
 // ConfEnv: the machine configuration's `env` object as a map.
-func ConfEnv(conf *pyjson.Object) map[string]string {
+func ConfEnv[C BaseConv](c *Core[C]) map[string]string {
 	out := map[string]string{}
-	eo := pyjson.Obj(conf.Get("env"))
+	eo := pyjson.Obj(c.Conf.Get("env"))
 	for _, k := range eo.Keys() {
 		out[k] = pyjson.Str(eo.Get(k))
 	}
@@ -192,9 +135,9 @@ func ConfEnv(conf *pyjson.Object) map[string]string {
 }
 
 // ConfArgs: the machine configuration's `args` list.
-func ConfArgs(conf *pyjson.Object) []string {
+func ConfArgs[C BaseConv](c *Core[C]) []string {
 	var out []string
-	for _, x := range pyjson.List(conf.Get("args")) {
+	for _, x := range pyjson.List(c.Conf.Get("args")) {
 		if s, ok := x.(string); ok {
 			out = append(out, s)
 		}
@@ -202,10 +145,10 @@ func ConfArgs(conf *pyjson.Object) []string {
 	return out
 }
 
-// TurnEnv: the turn's environment — the connector's, minus `discarded`,
-// plus extra, the role and the session identity.
-func TurnEnv(discarded []string, extra map[string]string, role string, sup ...[2]string) []string {
-	return machine.LaunchEnv(os.Environ(), discarded, extra, role, sup...)
+// TurnEnv: the turn's environment — the connector's, minus the discarded
+// prefixes, plus extra, the role and the session identity.
+func TurnEnv[C BaseConv](c *Core[C], extra map[string]string, role string, sup ...[2]string) []string {
+	return machine.LaunchEnv(os.Environ(), c.Discarded, extra, role, sup...)
 }
 
 // SamePath (pure): path equality per OS (case-insensitive on Windows).
@@ -217,54 +160,105 @@ func SamePath(goos, x, y string) bool {
 	return x == y
 }
 
-// ChosenRepo: the git root and the work root of `folder`, with the guard
-// rails — never outside a git project, never the home directory or a root.
-func ChosenRepo(goos, home, tool, folder string, gitRoot, workRoot func(string) string) (mainTree, work string, err error) {
+// ChosenRepo: the git root and work root of `folder`, with the guard rails —
+// never outside a git project, never the home directory or a root.
+func ChosenRepo[C BaseConv](c *Core[C], folder string) (mainTree, work string, err error) {
 	if folder != "" {
-		mainTree, work = gitRoot(folder), workRoot(folder)
+		mainTree, work = c.GitRoot(folder), c.WorkRoot(folder)
 	}
 	if mainTree == "" || work == "" {
-		return "", "", contract.NewRefusal("never run %s outside a git project: %s is not in any project", tool, folder)
+		return "", "", contract.NewRefusal("never run %s outside a git project: %s is not in any project", c.Tool, folder)
 	}
 	for _, r := range []string{mainTree, work} {
-		if SamePath(goos, r, home) || filepath.Dir(filepath.Clean(r)) == filepath.Clean(r) {
+		if SamePath(c.Goos, r, c.Home) || filepath.Dir(filepath.Clean(r)) == filepath.Clean(r) {
 			return "", "", contract.NewRefusal("never run %s on %s: the home directory or a root, "+
-				"even if versioned, would include the entire profile", tool, r)
+				"even if versioned, would include the entire profile", c.Tool, r)
 		}
 	}
 	return mainTree, work, nil
 }
 
 // Approved: the repository is under a confirmed root and approved in Odea.
-func Approved(tool string, trust, checked func(string) bool, repo string) error {
-	if trust == nil || !trust(repo) {
+func Approved[C BaseConv](c *Core[C], repo string) error {
+	if c.Trust == nil || !c.Trust(repo) {
 		return contract.NewRefusal("project not approved for %s: %s is not under any confirmed root on this "+
-			"machine; check its root (odea install --review, or the Machines view)", tool, repo)
+			"machine; check its root (odea install --review, or the Machines view)", c.Tool, repo)
 	}
-	if checked == nil || !checked(repo) {
-		return contract.NewRefusal("%s — %s (%s)", contract.RefusalRepositoryNotApproved, repo, tool)
+	if c.Checked == nil || !c.Checked(repo) {
+		return contract.NewRefusal("%s — %s (%s)", contract.RefusalRepositoryNotApproved, repo, c.Tool)
 	}
 	return nil
 }
 
 // LocalSession: contract.Tool — the local view of a spawned conversation.
-func LocalSession[C BaseConv](b Base[C], tool string, ref contract.SessionRef) (*contract.LocalSession, *contract.No) {
+func LocalSession[C BaseConv](c *Core[C], ref contract.SessionRef) (*contract.LocalSession, *contract.No) {
 	key := strings.TrimSpace(ref.SessionKey)
-	if !b.BaseKeyRe().MatchString(key) {
-		return nil, &contract.No{Reason: tool + " session without readable key"}
+	if !c.KeyRe.MatchString(key) {
+		return nil, &contract.No{Reason: c.Tool + " session without readable key"}
 	}
-	b.SpineLock()
-	c := b.ConvFor(key)
-	b.SpineUnlock()
-	if c.SpineKey() == "" {
-		return nil, &contract.No{Reason: tool + " conversation unknown to this connector (only spawned ones are tracked)"}
+	c.Mu.Lock()
+	cv, ok := c.Convs[key]
+	c.Mu.Unlock()
+	if !ok {
+		return nil, &contract.No{Reason: c.Tool + " conversation unknown to this connector (only spawned ones are tracked)"}
 	}
-	if c.SpineTerminated() {
-		return nil, &contract.No{Reason: tool + " conversation ended by Odea"}
+	if cv.SpineTerminated() {
+		return nil, &contract.No{Reason: c.Tool + " conversation ended by Odea"}
 	}
-	s := &contract.LocalSession{Tool: tool, Key: key, Folder: c.SpineFolder()}
+	s := &contract.LocalSession{Tool: c.Tool, Key: key, Folder: cv.SpineFolder()}
 	if ref.SessionID != nil {
 		s.SessionID, s.WithSessionID = *ref.SessionID, true
 	}
 	return s, nil
+}
+
+// Checked: the shared checks after PreTurn — binary present, repo chosen and
+// approved. ok=false with the queue outcome when the turn must not start.
+func Checked[C BaseConv](c *Core[C], key string, cv C) (folder, bin, name string, ok bool, outcome int) {
+	c.Mu.Lock()
+	folder = cv.SpineFolder()
+	sid := cv.SpineSID()
+	code := cv.SpineCode()
+	c.Mu.Unlock()
+	if sid == 0 {
+		sid = DeliveriesSID(c, key)
+	}
+	bin = Binary(c, "")
+	if bin == "" {
+		c.SpineJournal("conversation %s: %s not found, delivery deferred", key, c.Tool)
+		c.TurnFailed(key, false, c.Tool+" not found, delivery deferred")
+		return "", "", "", false, TurnFailed
+	}
+	mainTree, _, err := ChosenRepo(c, folder)
+	if err != nil {
+		return "", "", "", false, TurnRefused(c, key, err)
+	}
+	if err := Approved(c, mainTree); err != nil {
+		c.SpineJournal("conversation %s: turn deferred, %v", key, err)
+		c.TurnFailed(key, false, err.Error())
+		return "", "", "", false, TurnFailed
+	}
+	name = code
+	if name == "" {
+		name = fmt.Sprint(sid)
+	}
+	return folder, bin, name, true, 0
+}
+
+// PreTurnChecked: PreTurn + Checked.
+func PreTurnChecked[C BaseConv](c *Core[C], key string) (cv C, folder, bin, name string, ok bool, outcome int) {
+	cv, ok, outcome = PreTurn(c, key)
+	if !ok {
+		return cv, "", "", "", false, outcome
+	}
+	folder, bin, name, ok, outcome = Checked(c, key, cv)
+	return cv, folder, bin, name, ok, outcome
+}
+
+// Reply: what the log says of a turn's reply.
+func Reply[C BaseConv](c *Core[C], cv C, f Facts) string {
+	c.Mu.Lock()
+	since := cv.SpineTurnSince()
+	c.Mu.Unlock()
+	return contract.JournalReply(f.Text, since, time.Now())
 }

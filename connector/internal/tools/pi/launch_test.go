@@ -31,7 +31,7 @@ func TestFirstTurnFailedSessionFilePresent(t *testing.T) {
 	a.OnTurn(func(tr contract.TurnResult) { results = append(results, tr) })
 	key := "pi-1766000000-1"
 	seedSessionFile(t, a, key)
-	c := &conversation{Key: key, Job: key, Folder: "/repo", firstDone: make(chan struct{})}
+	c := testConv(key, "/repo")
 	a.retain(c)
 	a.renderFirstTurn(c, loadFixture(t, "turn_429_final.jsonl"), nil, "", time.Now())
 	if len(results) != 1 {
@@ -53,7 +53,7 @@ func TestFirstTurnFailedNoSessionFile(t *testing.T) {
 	if err := os.MkdirAll(a.sessionsDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	c := &conversation{Key: key, Job: key, Folder: "/repo", firstDone: make(chan struct{})}
+	c := testConv(key, "/repo")
 	a.retain(c)
 	a.renderFirstTurn(c, loadFixture(t, "turn_429_final.jsonl"), nil, "", time.Now())
 	if len(results) != 1 || !results[0].GaveUp || !results[0].First || results[0].Key != key {
@@ -78,7 +78,7 @@ func TestFirstTurn429KeepsTheBrief(t *testing.T) {
 	a.WireAccountProvider("openrouter")
 	key := "pi-1766000000-3"
 	seedSessionFile(t, a, key)
-	c := &conversation{Key: key, Job: key, Folder: "/repo", firstDone: make(chan struct{})}
+	c := testConv(key, "/repo")
 	a.retain(c)
 	a.renderFirstTurn(c, loadFixture(t, "turn_429_final.jsonl"), nil, "", time.Now())
 	if len(results) != 1 || results[0].GaveUp {

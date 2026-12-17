@@ -11,15 +11,15 @@ import (
 
 // shortSheet: the short welcome sheet of the session, "" if unreachable.
 func (a *Agent) shortSheet(sid int64) string {
-	a.mu.Lock()
+	a.Mu.Lock()
 	read := a.sheet
-	a.mu.Unlock()
+	a.Mu.Unlock()
 	if read == nil || sid <= 0 {
 		return ""
 	}
 	t, err := read(sid, true)
 	if err != nil {
-		a.journal("session %d: short sheet unreachable (%v)", sid, err)
+		a.SpineJournal("session %d: short sheet unreachable (%v)", sid, err)
 		return ""
 	}
 	return strings.TrimSpace(t)

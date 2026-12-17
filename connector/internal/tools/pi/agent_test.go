@@ -10,6 +10,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // fakeMachine: embeds the interface, overrides what the adapter touches.
@@ -48,38 +49,39 @@ func (t *fakeTurn) Stop() error                        { return nil }
 func (t *fakeTurn) Fingerprint() (int, string, string) { return 0, "", "" }
 
 // newTestAgent: an adapter on temp dirs, with a fake machine, a fake turn
-// starter and a faked Pi session file for the key it will spawn.
+// starter and a faked Pi session file for the key it will spawn. The Agent is
+// built through its embedded core (the shared fields), then the pi hooks.
 func newTestAgent(t *testing.T) (*Agent, *fakeMachine) {
 	t.Helper()
 	d := t.TempDir()
 	m := &fakeMachine{live: map[int]bool{}}
 	a := &Agent{
-		machine:     m,
-		conf:        pyjson.New(),
-		goos:        "linux",
-		home:        d,
-		convs:       map[string]*conversation{},
-		byJob:       map[string]*conversation{},
-		turnsFolder: filepath.Join(d, "pi-tours"),
+		Core:        turnspine.NewCore[*conversation](Tool, m, pyjson.New(), func(string) {}),
 		sessionsDir: filepath.Join(d, "pi-sessions"),
-		fileState:   filepath.Join(d, "pi.json"),
-		followStep:  time.Millisecond,
-		Journal:     func(string) {},
 	}
+	a.wire()
+	a.Goos = "linux"
+	a.Home = d
+	a.TurnsFolder = filepath.Join(d, "pi-tours")
+	a.FileState = filepath.Join(d, "pi.json")
+	a.FollowStep = time.Millisecond
+	a.KeyRe = KeyRe
+	a.Discarded = discardedEnv
+	a.Wrap = wrapCommand
 	bin := filepath.Join(d, "pi")
 	// placeholder only: the tests fake the launch, nothing ever executes it
 	if err := os.WriteFile(bin, []byte("fake pi\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a.candidates = func() []string { return []string{bin} }
-	a.gitRoot = func(cwd string) string {
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(cwd string) string {
 		if strings.HasPrefix(cwd, filepath.Join(d, "repo")) {
 			return filepath.Join(d, "repo")
 		}
 		return ""
 	}
-	a.workRoot = a.gitRoot
-	a.launchFile = func(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
+	a.WorkRoot = a.GitRoot
+	a.LaunchFile = func(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
 		if err := os.MkdirAll(filepath.Dir(output), 0o700); err != nil {
 			return nil, err
 		}
@@ -92,18 +94,23 @@ func newTestAgent(t *testing.T) (*Agent, *fakeMachine) {
 		writeSessionAtStart(t, a, argv)
 		return newFakeTurn(loadFixture(t, "turn_success.jsonl")), nil
 	}
-	a.offService = nil
-	a.declare = func(sig contract.Signal) (contract.Declared, error) {
+	a.OffService = nil
+	a.Declare = func(sig contract.Signal) (contract.Declared, error) {
 		return contract.Declared{SessionID: 7, Code: "abc", Welcome: "bienvenue", Served: true, Wakeup: "réveil"}, nil
 	}
-	a.trust = func(folder string) bool { return true }
-	a.checked = func(repo string) bool { return true }
+	a.Trust = func(folder string) bool { return true }
+	a.Checked = func(repo string) bool { return true }
 	a.queryModels = func(bin string, env []string) ([]verboseModel, error) {
 		return ParseModelsRecord([]byte(loadFixture(t, "models_record.json")))
 	}
 	a.readAuth = func() map[string]bool { return map[string]bool{"openrouter": true} }
 	a.getenv = func(string) string { return "" }
 	return a, m
+}
+
+// testConv: a conversation as the tests build them (the embedded record armed).
+func testConv(key, folder string) *conversation {
+	return &conversation{Record: turnspine.NewRecord(key, key, folder, "", "", "")}
 }
 
 // writeSessionAtStart: writes the Pi session file of the turn's `--session-id`
@@ -132,7 +139,7 @@ func writeSessionAtStart(t *testing.T, a *Agent, argv []string) {
 func TestDetectInstallationNoBinary(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAgent(t)
-	a.candidates = func() []string { return nil }
+	a.Candidates = func() []string { return nil }
 	if inst, err := a.DetectInstallation(); inst != nil || err != nil {
 		t.Fatalf("no pi: %v %v", inst, err)
 	}
@@ -144,7 +151,7 @@ func TestDetectInstallationNoBinary(t *testing.T) {
 func TestLocalSessionAndPersist(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAgent(t)
-	a.retain(&conversation{Key: "pi-1-1", Job: "pi-1-1", Folder: "/repo"})
+	a.retain(testConv("pi-1-1", "/repo"))
 	sid := int64(7)
 	s, no := a.LocalSession(contract.SessionRef{SessionKey: "pi-1-1", SessionID: &sid})
 	if no != nil || s == nil || s.Tool != "pi" || s.SessionID != 7 || !s.WithSessionID {
@@ -158,7 +165,7 @@ func TestLocalSessionAndPersist(t *testing.T) {
 	}
 	// the state survives a reload (connector restart)
 	a2, _ := newTestAgent(t)
-	a2.fileState = a.fileState
+	a2.FileState = a.FileState
 	a2.load()
 	if s, no := a2.LocalSession(contract.SessionRef{SessionKey: "pi-1-1"}); no != nil || s == nil {
 		t.Fatalf("after reload: %+v no=%v", s, no)
@@ -168,19 +175,19 @@ func TestLocalSessionAndPersist(t *testing.T) {
 func TestLaunchRefusals(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAgent(t)
-	repo := filepath.Join(a.home, "repo")
+	repo := filepath.Join(a.Home, "repo")
 	// outside any git project
 	if _, err := a.Launch(contract.Launch{Folder: "/nowhere", Model: "openrouter/x:free"}); err == nil ||
 		!strings.Contains(err.Error(), "git project") {
 		t.Fatalf("outside git: %v", err)
 	}
 	// repository not approved
-	a.checked = nil
+	a.Checked = nil
 	if _, err := a.Launch(contract.Launch{Folder: repo, Model: "openrouter/x:free"}); err == nil ||
 		!strings.Contains(err.Error(), "not approved") {
 		t.Fatalf("not approved: %v", err)
 	}
-	a.checked = func(string) bool { return true }
+	a.Checked = func(string) bool { return true }
 	// paid model on the free openrouter account
 	if _, err := a.Launch(contract.Launch{Folder: repo, Model: "openrouter/paid-model"}); err == nil {
 		t.Fatal("expected refusal for a paid model on a free account")
@@ -199,7 +206,7 @@ func TestLaunchTurnAndReadings(t *testing.T) {
 		t.Fatal(err)
 	}
 	launched, err := a.Launch(contract.Launch{
-		Folder:      filepath.Join(a.home, "repo"),
+		Folder:      filepath.Join(a.Home, "repo"),
 		Model:       "openrouter/google/gemma-4-26b-a4b-it:free",
 		Reasoning:   "low",
 		Instruction: "dis bonjour",
@@ -213,14 +220,14 @@ func TestLaunchTurnAndReadings(t *testing.T) {
 	// the session file was written by the fake at turn start (like the real
 	// pi at process start), so the follow reads it deterministically
 	// wait for the first turn to be followed to its end
-	a.mu.Lock()
-	c := a.convs[launched.SessionKey]
-	a.mu.Unlock()
+	a.Mu.Lock()
+	c := a.Convs[launched.SessionKey]
+	a.Mu.Unlock()
 	if c == nil {
 		t.Fatal("launched conversation missing")
 	}
 	select {
-	case <-c.firstDone:
+	case <-c.FirstDone:
 	case <-time.After(5 * time.Second): // safety net only
 		t.Fatal("first turn did not conclude")
 	}

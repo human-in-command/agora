@@ -104,10 +104,10 @@ func (a *Agent) agentDir() string {
 			return machine.Expand(d)
 		}
 	}
-	if a.home == "" {
+	if a.Home == "" {
 		return ""
 	}
-	return filepath.Join(a.home, ".pi", "agent")
+	return filepath.Join(a.Home, ".pi", "agent")
 }
 
 // readAuthProviders: the providers Pi can authenticate or call itself — the
@@ -222,16 +222,16 @@ func (a *Agent) allModels() []verboseModel {
 // WireAccountProvider: contract.AccountProvider — the provider of the single
 // subscription account this installation draws on.
 func (a *Agent) WireAccountProvider(provider string) {
-	a.mu.Lock()
-	a.accountProvider = strings.ToLower(strings.TrimSpace(provider))
-	a.mu.Unlock()
+	a.Mu.Lock()
+	a.AccountProvider = strings.ToLower(strings.TrimSpace(provider))
+	a.Mu.Unlock()
 }
 
 // CatalogModels: contract.ModelCatalog — the catalog of the wired provider.
 func (a *Agent) CatalogModels() []contract.CatalogModel {
-	a.mu.Lock()
-	prov := a.accountProvider
-	a.mu.Unlock()
+	a.Mu.Lock()
+	prov := a.AccountProvider
+	a.Mu.Unlock()
 	if prov == "" {
 		prov = a.defaultProvider()
 	}
@@ -247,7 +247,7 @@ func (a *Agent) CatalogModelsFor(provider string) []contract.CatalogModel {
 	if provider == "" {
 		return nil
 	}
-	if l := contract.ConfModels(a.conf); l != nil {
+	if l := contract.ConfModels(a.Conf); l != nil {
 		var kept []contract.CatalogModel
 		for _, m := range l {
 			if strings.HasPrefix(m.ID, provider+"/") && ModelAllowed(m.ID) == nil {
@@ -300,9 +300,9 @@ func (a *Agent) CatalogModelsFor(provider string) []contract.CatalogModel {
 // defaultProvider: the wired provider, else the first provider Pi can
 // authenticate (deterministic order).
 func (a *Agent) defaultProvider() string {
-	a.mu.Lock()
-	prov := a.accountProvider
-	a.mu.Unlock()
+	a.Mu.Lock()
+	prov := a.AccountProvider
+	a.Mu.Unlock()
 	if prov != "" {
 		return prov
 	}

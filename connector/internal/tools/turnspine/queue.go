@@ -34,12 +34,18 @@ const (
 // conversation busy.
 var ResumeWait = 5 * time.Second
 
-// QueueHooks: what the shared queue needs from the adapter. Spine[C] carries
-// the lock, the journal, the background goroutines, the persist and the
-// conversations.
-type QueueHooks[C Conv] interface {
+// AckHooks: what the acknowledgement helpers need — the spine plus the
+// conversation lookup and the queue registry (the embedded Core provides
+// all of it).
+type AckHooks[C Conv] interface {
 	Spine[C]
 	ConvFor(key string) C // call with the lock held
+	Deliveries() *deliveries.Deliveries
+}
+
+// QueueHooks: what the shared queue needs from the adapter.
+type QueueHooks[C Conv] interface {
+	AckHooks[C]
 	// RunBatch: the adapter's turn for one batch (pre-flight, launch, fold
 	// the result) — returns one of the Turn* outcomes.
 	RunBatch(key string, batch []Entry) int
@@ -47,7 +53,6 @@ type QueueHooks[C Conv] interface {
 	FitBatch(file []Entry) (batch, waits []Entry, note string)
 	Pulse(key string) (bool, string, bool)
 	DetailText() string
-	Deliveries() *deliveries.Deliveries
 }
 
 // Queue: the shared batch queue of one conversation (contract.Delivery).
@@ -210,7 +215,7 @@ func (q *Queue[C]) ResumeAcks() {
 // Acknowledge: persist the messages a turn entered, so a restarted connector
 // reports them as entered (nothing lost) and never re-delivers them (nothing
 // twice).
-func Acknowledge[C Conv](h QueueHooks[C], key string, ids []string) {
+func Acknowledge[C Conv](h AckHooks[C], key string, ids []string) {
 	clean := make([]string, 0, len(ids))
 	seen := map[string]bool{}
 	for _, id := range ids {
@@ -235,7 +240,7 @@ func Acknowledge[C Conv](h QueueHooks[C], key string, ids []string) {
 
 // AlreadyAcked: the message id is in the conversation's persisted
 // acknowledgements.
-func AlreadyAcked[C Conv](h QueueHooks[C], key, id string) bool {
+func AlreadyAcked[C Conv](h AckHooks[C], key, id string) bool {
 	if id == "" {
 		return false
 	}
@@ -251,7 +256,7 @@ func AlreadyAcked[C Conv](h QueueHooks[C], key, id string) bool {
 }
 
 // RemoveAck: drop one persisted acknowledgement.
-func RemoveAck[C Conv](h QueueHooks[C], key, id string) {
+func RemoveAck[C Conv](h AckHooks[C], key, id string) {
 	h.SpineLock()
 	c := h.ConvFor(key)
 	rest := c.SpineAcks()[:0]
