@@ -114,7 +114,7 @@ test('a local account of the same provider is never hidden', () => {
   const local = {
     id: 10,
     provider: 'anthropic',
-    label: 'Turbine',
+    label: 'Local server',
     type: 'local',
     machines: machine,
     installations: [],

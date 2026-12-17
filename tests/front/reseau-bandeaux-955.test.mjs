@@ -56,8 +56,8 @@ test('OpenCode: the account it runs on, "?" when none is known', () => {
 
 test('a local account says its name, an unknown subscription says "?"', () => {
   // the account label only names a local account
-  assert.deepEqual(subscriptionOf({ provider: 'local', account_label: 'Turbine' }, 'opencode'),
-    { text: 'Turbine', tint: 'depot-6' });
+  assert.deepEqual(subscriptionOf({ provider: 'local', account_label: 'Local server' }, 'opencode'),
+    { text: 'Local server', tint: 'depot-6' });
   assert.deepEqual(subscriptionOf({ provider: 'ollama', account_label: 'Atelier' }, 'opencode'),
     { text: 'Atelier', tint: 'depot-6' });
   for (const [p, nom] of [['ollama', 'Ollama'], ['local', 'Local'], ['lm-studio', 'LM Studio'],

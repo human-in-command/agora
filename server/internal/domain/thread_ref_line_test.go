@@ -24,7 +24,7 @@ func TestThreadRefLineShortensTheSubjectNotTheLine(t *testing.T) {
 	}{
 		{"invitation", "Invited to ", ""},
 		{"approval", "Approved for ", ""},
-		{"filing", "louis@sentinel filed 3 document(s) in ", "."},
+		{"filing", "alice@host filed 3 document(s) in ", "."},
 	} {
 		line := ThreadRefLine(tc.before, subject, 42, tc.after)
 		if n := utf8.RuneCountInString(line); n > ThreadRefLineMax {
