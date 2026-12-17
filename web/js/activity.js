@@ -21,15 +21,15 @@
 
 import { currentContextFilter } from './context-filter.js';
 import { isFiltering, unfilteredPath } from './context-filter-pure.js';
-import { $, $$, api, appendAll, afterAction, clear, h, HUMAN_TYPE, navigate } from './core.js';
+import { $, $$, api, appendAll, clear, h, HUMAN_TYPE, navigate } from './core.js';
 import { registerPoll } from './poll.js';
 import { createRereadGate } from './change-pure.js';
 import { t as tr } from './i18n.js';
 import { tp } from './i18n-pure.js';
-import { duration, agentState, knownState, sessionActivityState, sessionWorking, sessionBackgroundJob,
+import { duration, agentState, sessionActivityState, sessionWorking, sessionBackgroundJob,
   transitiveWorkingThreads, parseServerWorkingThreads, parseServerBackgroundJobThreads,
   workingDiamondLabel, backgroundJobLabel, workingIds, indexItems, kTokens, STATE_LABEL, stateLine,
-  activityName, topSummary, carrierSession, stateText, threadText, topText, tokensTitle, tokensPerHour } from './activity-pure.js';
+  activityName, topSummary, carrierSession, stateText, topText, tokensTitle, tokensPerHour } from './activity-pure.js';
 
 const POLL_MS = 4000;
 
@@ -263,35 +263,6 @@ function setMark(el, m) {
 export function working(sessionId) {
   const s = sessionId != null ? index.parId.get(sessionId) : null;
   return !!s && sessionActivityState(s) === 'working';
-}
-
-/** The header reminder for `participants` (those of the thread). */
-const TRAILING_PUNCT = /[\s.,;:·…]+$/;
-
-/**
- * Whether the header text is only the "<name> idle" presence pill: on desktop the right-hand
- * Participants panel already shows it, so the pill is hidden there (CSS) and kept on narrow
- * viewports where that panel is collapsed.
- */
-export function isIdleOnly(text) {
-  return !!text && text.replace(TRAILING_PUNCT, '').endsWith(tr('act.idle'));
-}
-
-export function headInText(participants, nameOf) {
-  const items = (participants || []).filter((p) => p.agent_type !== HUMAN_TYPE).map((p) => {
-    const e = participantState(p.session_id, p.handle);
-    return e ? { nom: nameOf(p), etat: e.etat } : null;
-  }).filter(Boolean);
-  const fr = threadText(items);
-  if (!fr) return fr;
-  const trv = items.filter((x) => x.etat === 'working');
-  const waiting = items.filter((x) => x.etat === 'waiting');
-  const fmt = (arr, k1, kN) => !arr.length ? null
-    : arr.length > 2 ? `${arr.length} ${tr(kN)}` : `${arr.map((x) => x.nom).join(', ')} ${tr(arr.length > 1 ? kN : k1)}`;
-  const shares = [fmt(trv, 'act.working_one', 'act.working_many'), fmt(waiting, 'act.waiting', 'act.waiting')].filter(Boolean);
-  if (shares.length) return shares.join(' · ');
-  if (items.length === 1 && items[0].etat === 'idle') return `${items[0].nom} ${tr('act.idle')}`.replace(TRAILING_PUNCT, '');
-  return fr;
 }
 
 let knownThreads = [];

@@ -114,7 +114,6 @@ export {
 
 export {
   drawnText,
-  openClosedText,
   timelineSeries
 } from './network-texts-pure.js';
 

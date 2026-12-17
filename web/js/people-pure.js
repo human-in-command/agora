@@ -37,9 +37,6 @@
  * @property {PeopleMember|null} member
  */
 
-/** @type {readonly string[]} */
-export const PEOPLE_TABS = Object.freeze(['teams', 'members']);
-
 /**
  * Normalize the active tab name to one of the two supported tabs.
  * @param {string|null|undefined} tab

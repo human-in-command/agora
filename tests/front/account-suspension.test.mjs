@@ -10,7 +10,6 @@ import assert from 'node:assert/strict';
 
 import { isSuspendedProvider, orderProvidersByImportance, ribbonKeepsAccount,
          bareSuspendedEntry } from '../../web/js/plan-metering.js';
-import { accountSuspendToggle } from '../../web/js/machines-pure.js';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
 
 test('isSuspendedProvider: suspension holds per provider', () => {
@@ -51,18 +50,3 @@ test('orderProvidersByImportance places suspended providers last, after manual-o
   assert.deepEqual(ordered.map((x) => x.provider), ['zai', 'openrouter', 'custom', 'anthropic']);
 });
 
-test('accountSuspendToggle names the provider, gives the next state and pressed class', () => {
-  setAppLanguage('fr');
-  const off = accountSuspendToggle({ provider_label: 'Claude', label: 'Max', suspended: false });
-  const on = accountSuspendToggle({ provider_label: 'Claude', label: 'Max', suspended: true });
-  assert.equal(off.label, 'Suspendre Claude');
-  assert.equal(off.next, true);
-  assert.equal(off.cssClass, 'cp-suspend');
-  assert.equal(on.label, 'Claude suspendu');
-  assert.equal(on.next, false);
-  assert.equal(on.cssClass, 'cp-suspend on');
-  assert.match(on.ariaLabel, /Claude/);
-  setAppLanguage('en');
-  assert.equal(accountSuspendToggle({ provider: 'openai', suspended: false }).label, 'Suspend openai');
-  assert.equal(accountSuspendToggle({ provider_label: 'Codex', suspended: true }).label, 'Codex suspended');
-});

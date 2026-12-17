@@ -123,11 +123,6 @@ export function errorText(code) {
   return ERRORS[code] ? tp(ERRORS[code]) : '';
 }
 
-/** What follows the session name. */
-export function requestLine(p) {
-  return p && p.tool ? tp('perm.asks_tool', { outil: p.tool }) : tp('perm.asks_plain');
-}
-
 /** What the card says after an accepted answer. */
 export function doneText(decision) {
   return decision === 'allow' ? tp('perm.allowed_done')

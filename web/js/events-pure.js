@@ -34,7 +34,7 @@
 
 import { localizedPublicName } from './agent-name-pure.js';
 import { renderHandoffEvent } from './handoff-events-pure.js';
-import { currentAppLanguage, tn, tp } from './i18n-pure.js';
+import { tn, tp } from './i18n-pure.js';
 import { failureReason, formatSpawnRefusalHeadline, isStructuredSpawnRefusal, renderSpawnRefusal } from './spawn-refusal-pure.js';
 import { dateTime } from './wakeups-display-pure.js';
 
@@ -133,9 +133,6 @@ const isDeckFileAddition = (m) => {
   const d = payload(m);
   return Number(d.fichiers) > 0 && d.document != null;
 };
-
-/** The label of a ⏳ line whose messages are delivered. */
-export const DELIVERED_LABEL = 'remis ✅';
 
 /**
  * Does the ⏳ line carry the session's ✅ (`reactions`: the pills of the message, `{emoji,

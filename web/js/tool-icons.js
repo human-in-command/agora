@@ -42,9 +42,6 @@ const DRAWINGS = {
   grok: [...RING, ['l', 'M-52 52L52-52', 11]],
 };
 
-/** Whether `tool` has a mark of its own. */
-export const hasToolIcon = (tool) => Object.hasOwn(DRAWINGS, tool);
-
 /** The mark of `tool` (its identifier), decorative: the name stands beside it. */
 export function toolIcon(tool) {
   const svg = document.createElementNS(NS, 'svg');

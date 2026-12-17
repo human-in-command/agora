@@ -36,7 +36,6 @@ import {
   docPreviewAttachmentIds,
   docExcerpt,
   matchesContentType,
-  filterByDocPill,
   filterBy,
 } from '../../web/js/all-documents-pure.js';
 import {
@@ -272,30 +271,6 @@ test('viewer choice shortcuts map G/R/E for default 3 choices and 1-4 for custom
   assert.equal(viewerKeyStroke('e', customChoices), null);
 });
 
-test('documents view filters exclude drafts and agent notes by default, and compute progress + round', () => {
-  assert.deepEqual(
-    DOC_FILTERS.map((f) => f.cle),
-    ['to_decide', 'to_read', 'files', 'agent_notes', 'drafts', 'archived'],
-  );
-  const items = [
-    { id: 1, nature: 'decide', audience: 'human', state: 'ready', blocks: 5, to_review: 2, round: 2 },
-    { id: 2, nature: 'read', audience: 'human', state: 'ready', blocks: 1, round: 1 },
-    { id: 3, nature: 'read', audience: 'agents', state: 'ready', blocks: 1 },
-    { id: 4, nature: 'decide', audience: 'human', state: 'draft', blocks: 2 },
-    { id: 5, nature: 'read', audience: 'human', state: 'ready', archived_at: '2026-12-01T00:00:00Z' },
-  ];
-  assert.deepEqual(filterByDocPill(items, '').map((i) => i.id), [1, 2]);
-  assert.deepEqual(filterByDocPill(items, 'to_decide').map((i) => i.id), [1]);
-  assert.deepEqual(filterByDocPill(items, 'to_read').map((i) => i.id), [2]);
-  assert.deepEqual(filterByDocPill(items, 'agent_notes').map((i) => i.id), [3]);
-  assert.deepEqual(filterByDocPill(items, 'drafts').map((i) => i.id), [4]);
-  assert.deepEqual(filterByDocPill(items, 'archived').map((i) => i.id), [5]);
-
-  assert.deepEqual(docProgress(items[0]), { decided: 3, total: 5, pct: 60 });
-  assert.equal(docProgress(items[1]), null);
-  assert.equal(docRound(items[0]), 2);
-  assert.equal(docRound(items[1]), null);
-});
 
 test('deckRoundTabs returns tabs only for multi-round documents', () => {
   assert.deepEqual(deckRoundTabs({ round: 1, rounds: [{ n: 1 }] }), []);

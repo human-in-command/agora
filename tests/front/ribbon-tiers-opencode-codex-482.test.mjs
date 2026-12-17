@@ -25,7 +25,7 @@ import {
   shortCause,
 } from '../../web/js/plan-metering.js';
 import { subscriptionShortName } from '../../web/js/subscription-models-pure.js';
-import { COMPTES, providerName, subscriptionToolPair, toolDisplayName } from '../../web/js/outils.js';
+import { providerName, subscriptionToolPair, toolDisplayName } from '../../web/js/outils.js';
 import { DICT, setAppLanguage } from '../../web/js/i18n-pure.js';
 
 const NOW = Date.parse('2026-10-07T18:40:00Z');
@@ -92,19 +92,6 @@ test('ribbonTierLabel localizes Local, Free and Paid in FR and EN', () => {
   }
 });
 
-test('opencode subscription provider renders as OpenCode Zen, distinct from the OpenCode tool', () => {
-  assert.equal(providerName('opencode'), 'OpenCode Zen');
-  assert.equal(COMPTES.opencode, 'OpenCode Zen');
-  assert.equal(toolDisplayName('opencode'), 'OpenCode');
-  assert.equal(subscriptionToolPair(providerName('opencode'), 'opencode'), 'OpenCode Zen · OpenCode');
-  assert.equal(subscriptionShortName({ provider: 'opencode', provider_label: 'OpenCode', label: 'OpenCode Zen' }, []), 'OpenCode Zen');
-  assert.equal(subscriptionShortName({ provider: 'opencode' }, []), 'OpenCode Zen');
-  assert.equal(ribbonDisplayName({ provider: 'opencode', label: 'OpenCode Zen', provider_label: 'OpenCode Zen' }), 'OpenCode Zen');
-  assert.equal(ribbonDisplayName({ provider: 'opencode', label: 'OpenCode' }), 'OpenCode Zen');
-  assert.equal(ribbonDisplayName({ provider: 'openrouter', label: 'OpenRouter' }), 'OpenRouter');
-  assert.equal(ribbonDisplayName({ provider: 'cursor', provider_label: 'Cursor', label: 'Acme Corp' }), 'Cursor');
-  assert.equal(ribbonDisplayName({ provider: 'anthropic', label: 'Claude Max' }), 'Claude');
-});
 
 test('bareLocalEntry surfaces live local readiness and slots in the Local tier (not unmeasured)', () => {
   const localAcc = (binding, extra = {}) => ({

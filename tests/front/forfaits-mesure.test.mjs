@@ -26,7 +26,6 @@ import { REQUEST_HIST_MIN, QUOTA_READ_CODES, normalizeQuotaReadCode, shortCause,
          weekCreditBurn, creditCurveSummary, scopeCreditCurves, stackedScopeCurves,
          orderProvidersByImportance } from
   '../../web/js/plan-metering.js';
-import { accountManualOnlyToggle, accountQuotaScopes } from '../../web/js/machines-pure.js';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
 
 let echecs = 0;
@@ -369,9 +368,6 @@ egal('windowSerie filtrée sur scope claude-gpt',
 egal('scopeLabel court et long',
   [scopeLabel(''), scopeLabel('fable'), scopeLabel('claude-gpt'), scopeLabel('claude-gpt', { short: true })],
   ['Tout l’abonnement', 'Fable', 'Claude et GPT', 'Cl·GPT']);
-egal('accountQuotaScopes groupe par portée pour Machines',
-  accountQuotaScopes(google[0].quotas).map((g) => [g.scope, g.label, g.quotas.length]),
-  [['gemini', 'Gemini', 2], ['claude-gpt', 'Claude et GPT', 2]]);
 
 // -- importance ordering, backup classification, binding window & fold storage ---
 egal('weeklyTokenTotal somme les tranches positives et ignore vide/null',
@@ -486,21 +482,9 @@ egal('orderProvidersByImportance places manual-only accounts at the far right af
   ['anthropic', 'zai', 'openrouter', 'cursor', 'custom']);
 
 setAppLanguage('fr');
-egal('accountManualOnlyToggle returns FR labels and next state',
-  [
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: false }).label,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: false }).next,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).label,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).next,
-  ],
-  ['Choisi d’office', true, 'Seulement si on le nomme', false]);
+
 setAppLanguage('en');
-egal('accountManualOnlyToggle returns EN labels',
-  [
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: false }).label,
-    accountManualOnlyToggle({ label: 'Cursor', manual_only: true }).label,
-  ],
-  ['Picked by default', 'Only when named']);
+
 setAppLanguage('fr');
 
 // -- 7-day credit curve: percentage points burned per 4 h bucket ---------------------

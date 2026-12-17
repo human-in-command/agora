@@ -14,14 +14,9 @@
 // the screen: the dimensions filters and charts read, the bars, the pie slices (the
 // geometry, not the drawing) and the formats. Pie charts are the user's choice.
 
-import { currentAppLanguage, tp, translate } from './i18n-pure.js';
-import { formatDecimal, formatPercent, formatShare, formatUsage, formatUsd, parisParts } from './formats-pure.js';
+import { currentAppLanguage, translate } from './i18n-pure.js';
 import { sessionLevelInfo } from './model-pure.js';
-import { API_PRICES } from './api-prices.js';
 import { baseModel, groupRows } from './usage-series-pure.js';
-
-/** The windows served. */
-export const USAGE_WINDOWS = ['15m', '1h', '5h', '24h', '7d'];
 
 /** The colors a chart can tell apart; what does not fit goes to "others" (0, a grey). */
 export const CHART_SLOTS = 6;
@@ -38,12 +33,6 @@ const LAUNCH_LEVEL_RANKS = { basic: 10, standard: 20, advanced: 30, expert: 40, 
 export function normalizeLaunchLevel(raw) {
   const info = sessionLevelInfo(raw);
   return info ? info.key : '';
-}
-
-/** Rank of a launch level (1..5), or 0 when unknown. */
-export function launchLevelRank(level) {
-  const idx = LAUNCH_LEVEL_ORDER.indexOf(normalizeLaunchLevel(level));
-  return idx >= 0 ? idx + 1 : 0;
 }
 
 /** Effective launch level slug of a session row ('basic'..'max'), or '' when unknown. */
@@ -394,5 +383,5 @@ export function rowsInBar(rows, index) {
  */
 
 export {
-  baseModel, groupRows, usageBars, streamLayers, legendEntries, axisTop, axisTimes, pieShares, sumRows, pieArcs, fmtPart, fmtUsage, priceOf, cachedShares, apiPriceSplit, apiPrice, priceSummary, CACHE_REWRITE_MIN_TOKENS, CACHE_REWRITE_MIN_RATIO, CACHE_REWRITE_FALLBACK_MIN_TOKENS, CACHE_REWRITE_FALLBACK_MIN_SHARE, CACHE_REWRITE_ABSOLUTE_MIN_TOKENS, cacheRewriteSignal, cacheRewriteBadge, countCacheRewrites, partialPriceBadge, fmtUsd,
+  baseModel, groupRows, streamLayers, legendEntries, axisTop, pieShares, sumRows, pieArcs, fmtPart, fmtUsage, priceOf, cachedShares, apiPriceSplit, priceSummary, CACHE_REWRITE_MIN_TOKENS, CACHE_REWRITE_MIN_RATIO, CACHE_REWRITE_FALLBACK_MIN_TOKENS, CACHE_REWRITE_FALLBACK_MIN_SHARE, CACHE_REWRITE_ABSOLUTE_MIN_TOKENS, cacheRewriteSignal, cacheRewriteBadge, countCacheRewrites, partialPriceBadge, fmtUsd,
 } from './usage-series-pure.js';

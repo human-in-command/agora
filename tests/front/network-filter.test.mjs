@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOLD_MS, fadeStep, filterCounts, heldSessions, inDisc, inWedge, isLinkVisible, keptForState, keptNodes,
+import { HOLD_MS, fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptForState, keptNodes,
   pressFilter, scheduledThreads, seatedCodes } from '../../web/js/network-filter-pure.js';
 
 test('two filters add up, pressing again removes one, All empties the choice', () => {
@@ -73,13 +73,6 @@ test('a hibernated session is kept when the Hibernated filter is chosen', () => 
   assert.ok(!keptForState(['scheduled'], new Set(['hibernated'])));
 });
 
-test('a link stays drawn only when both of its ends are kept', () => {
-  const l = { from: 's1', to: 't1' };
-  assert.equal(isLinkVisible(l, null), true, 'without a filter, everything is drawn');
-  assert.equal(isLinkVisible(l, new Set(['s1', 't1'])), true);
-  assert.equal(isLinkVisible(l, new Set(['s1'])), false, 'a link to a hidden node leaves');
-  assert.equal(isLinkVisible(l, new Set()), false);
-});
 
 test('the scene and the monitor keep hibernated sessions out of the wrong buckets', () => {
   const scene = readFileSync(new URL('../../web/js/network-scene.js', import.meta.url), 'utf8');

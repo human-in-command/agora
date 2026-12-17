@@ -29,21 +29,6 @@ function fade(id, stops) {
     ...stops.map(([offset, opacity]) => svg('stop', { class: 'ch-stop', offset, 'stop-opacity': opacity }))));
 }
 
-/** The curve of a quota: what was measured, then where it is heading (quotaCurve). */
-export function quotaChart(curve) {
-  const id = `ch-fade-${++gradients}`;
-  return h('span', { class: 'ch-quota', 'aria-hidden': 'true' },
-    (curve.holes || []).map(([x, width]) => h('i', { class: 'ch-hole', style: `left:${x}%;width:${width}%` })),
-    stretched('ch-quota-svg', fade(id, [[0, 0.3], [1, 0.03]]),
-      curve.fan ? svg('path', { class: 'ch-fan', d: curve.fan }) : null,
-      curve.area ? svg('path', { class: 'ch-under', fill: `url(#${id})`, d: curve.area }) : null,
-      curve.mid ? svg('path', { class: 'ch-mid', d: curve.mid }) : null,
-      svg('path', { class: 'ch-past', d: curve.past })),
-    curve.nowX < 99.5 ? h('i', { class: 'ch-now', style: `left:${curve.nowX}%` }) : null,
-    h('i', { class: 'ch-dot', style: `left:${curve.last[0]}%;top:${curve.last[1]}%` }),
-    curve.fullX != null ? h('i', { class: 'ch-dot is-full', style: `left:${curve.fullX}%;top:0` }) : null);
-}
-
 /**
  * The use over time, in stacked layers.
  *   bars    [{ total, label }], the moments that can be read and held
@@ -104,3 +89,4 @@ export function ringChart(arcs, slots, label) {
   return svg('svg', { viewBox: '0 0 42 42', class: 'co-ring', role: 'img', 'aria-label': label },
     ...arcs.map((a, i) => svg('path', { d: a.d, fill: 'none', 'stroke-width': 5.5, class: `co-arc cs-${slots[i]}` })));
 }
+

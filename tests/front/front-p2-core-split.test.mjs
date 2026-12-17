@@ -20,7 +20,7 @@ const SPLIT_MODULES = [
 
 const PUBLIC_EXPORTS = [
   '$', '$$', 'DECISION_KIND', 'ENROLL_STATE', 'HUMAN_TYPE', 'ORDER_STATE',
-  'PL_SESSION_STATE', 'SESSION_STATE', 'THREAD_STATE', 'TIER', 'afterAction',
+
   'ageS', 'ago', 'agoView', 'all', 'api', 'appendAll', 'byRepo', 'call', 'clear',
   'clearTints', 'copyButton', 'copyNotice', 'copyText', 'doSessionName',
   'editorialSlotColors', 'errorBox', 'fmtHM', 'fmtHMS', 'h', 'hasRepo',

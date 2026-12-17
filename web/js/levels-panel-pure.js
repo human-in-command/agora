@@ -73,8 +73,6 @@
 
 import { tp } from './i18n-pure.js';
 import { briefLabel, sessionLevelInfo } from './model-pure.js';
-import { COGNITIVE_TIERS } from './model-selection-pure.js';
-import { subscriptionToolPair } from './outils.js';
 import { canonicalAccountName } from './account-quota-pure.js';
 
 const RE_EFFORT_SUFFIX = /-(low|medium|high|xhigh|max)$/i;
@@ -119,107 +117,6 @@ export function accountName(provider, label, names) {
 function levelLabel(level) {
   const l = sessionLevelInfo(level);
   return l ? l.label : '';
-}
-
-const WHY = {
-  suspended: 'levels.why_suspended',
-  saturated: 'levels.why_saturated',
-  manual_only: 'levels.why_manual',
-};
-
-/** Billing-tier priority, the ordered automatic choice's: local before free before paid. */
-const TIER_RANK = { local: 0, free: 1, paid: 2 };
-
-/** The tier rank of a provider, paid when the panel says nothing about it (the server's default). */
-/** @param {Map.<string|number, string>} tiers @param {string|number|null|undefined} provider @returns {number} */
-function tierRankOf(tiers, provider) {
-  const t = String((tiers && tiers.get(provider)) || '').trim().toLowerCase();
-  return Object.hasOwn(TIER_RANK, t) ? TIER_RANK[t] : TIER_RANK.paid;
-}
-
-/**
- * "Claude · Claude Code, because Google is almost full": the subscription · tool of a level, and why that one.
- * The "because" clause blames the first blocked provider that truly explains the choice: one with no healthy
- * candidate on this level (it could have served it), sitting on a billing tier at least as prioritary as the
- * winner's (a free or local winner was picked regardless of a paid provider's state). Blocked providers
- * failing either rule are skipped, not the whole note.
- */
-/**
- * @param {LevelsPanelLevel} level
- * @param {((provider: string, id: number|null) => string)} nameOf
- * @param {Map.<string|number, string>} tiers
- * @returns {string}
- */
-function levelNote(level, nameOf, tiers) {
-  const chosenId = level.chosen.tool_account_id ?? level.chosen.account_id;
-  const account = subscriptionToolPair(nameOf(level.chosen.provider, chosenId), level.chosen.tool);
-  if (level.reason === 'saturated_best_quota') return tp('levels.at_wall', { nom: account });
-  const candidates = level.candidates || [];
-  const healthy = new Set(candidates
-    .filter((c) => c.reason === 'runner_up' || c.reason === 'best_quota')
-    .map((c) => c.tool_account_id ?? c.account_id ?? c.provider));
-  const chosenTier = tierRankOf(tiers, level.chosen.tool_account_id ?? level.chosen.account_id ?? level.chosen.provider);
-  const blocked = candidates.find((c) => {
-    const id = c.tool_account_id ?? c.account_id;
-    const key = id ?? c.provider;
-    const chosenKey = chosenId ?? level.chosen.provider;
-    return WHY[c.reason] && key !== chosenKey && !healthy.has(key)
-      && tierRankOf(tiers, key) <= chosenTier;
-  });
-  return blocked ? tp(WHY[blocked.reason], { nom: account,
-    autre: nameOf(blocked.provider, blocked.tool_account_id ?? blocked.account_id) }) : account;
-}
-
-/** The name of each account served by the view: `provider → name`, by account id when known. */
-/**
- * @param {LevelsPanelView|null|undefined} view
- * @param {NameMap|null} names
- * @returns {((provider: string, id: number|null) => string)}
- */
-function nameResolver(view, names) {
-  const accounts = (view && view.accounts) || [];
-  const labels = new Map(accounts.map((a) => [a.provider, a.label]));
-  return (provider, id) => {
-    if (id != null && names && names.get(id)) return names.get(id);
-    const account = accounts.find((a) => id != null && a.id === id) || accounts.find((a) => a.provider === provider);
-    // Several accounts of one provider: the provider alone is ambiguous, so the canonical
-    // name (provider and label) says which one it is.
-    const shared = account && accounts.filter((a) => a.provider === account.provider).length > 1;
-    if (shared) return canonicalAccountName(account, accounts);
-    return names && names.get(provider) || (account ? canonicalAccountName(account, accounts)
-      : accountName(provider, labels.get(provider), names));
-  };
-}
-
-/**
- * The line of each level: `{rank, label, help, model, note, warn}`. `help`: what the level is
- * for, the very text the agents read (tier.<rank>.help); `warn`: no model, or not one of this
- * level.
- */
-/**
- * @param {LevelsPanelView|null|undefined} view
- * @param {NameMap|null} names
- * @returns {Array.<{rank: number, label: string, help: string, model: string, note: string, warn: boolean}>}
- */
-export function levelLines(view, names) {
-  const nameOf = nameResolver(view, names);
-  /** @type {Array.<[string|number, string]>} */
-  const pairs = ((view && view.accounts) || []).flatMap((a) => [[a.id, a.billing_tier], [a.provider, a.billing_tier]]);
-  const tiers = new Map(pairs);
-  const byRank = new Map(((view && view.levels) || []).map((l) => [l.rank, l]));
-  return COGNITIVE_TIERS.map((tier) => {
-    const level = byRank.get(tier.rank);
-    const line = { rank: tier.rank, label: tier.label, help: tier.help };
-    if (!level || !level.chosen) return { ...line, model: '—', note: tp('levels.none'), warn: true };
-    return {
-      ...line,
-      model: modelName(level.chosen.model, level.chosen.effort),
-      note: [levelNote(level, nameOf, tiers),
-        level.reason === 'fallback' ? tp('levels.fallback', { niveau: levelLabel(level.chosen.rank) }) : '',
-        tier.rank === 50 ? tp('levels.on_approval') : ''].filter(Boolean).join(', '),
-      warn: level.reason === 'fallback' || level.reason === 'saturated_best_quota',
-    };
-  });
 }
 
 /** "↗ +4", "↘ −12" or "=" over 24 h; '' without a reference point. */

@@ -6,17 +6,8 @@
  */
 
 import { tn, tp } from './i18n-pure.js';
-import { groupByScope, QUOTA_ABSENT_CODES, scopeLabel } from './plan-metering.js';
+import { QUOTA_ABSENT_CODES } from './plan-metering.js';
 import { filterOrphanAccounts, isLocalAccount, QUOTA_RELIABILITY_KEYS } from './account-quota-pure.js';
-
-/** Groups an account's quota rows by scope, each with its localized label. */
-export function accountQuotaScopes(quotas) {
-  return groupByScope(quotas).map(({ scope, quotas: items }) => ({
-    scope,
-    label: scopeLabel(scope),
-    quotas: items,
-  }));
-}
 
 export { isLocalAccount };
 
@@ -54,65 +45,6 @@ export function quotaUnmeasured(c) {
 /** Whether a machine entry of an account reports a real read failure. */
 export function machineReadFailed(m) {
   return !!m && !!(m.error_code || m.error) && !QUOTA_ABSENT_CODES.has(m.error_code);
-}
-
-/**
- * Per-account toggle for automatic selection on unmeasured free accounts:
- * wired to POST /api/v3/ui/tool-accounts/{id}/auto-pick. Paid accounts never
- * use auto_pick (they require measured quotas), so the toggle is hidden on paid
- * and local accounts while remaining visible on unmeasured free accounts to
- * allow opting out (`excluded`).
- */
-export function accountAutoPickToggle(c) {
-  const effectiveTier = String(c?.effective_billing_tier || c?.billing_tier || '').trim().toLowerCase();
-  const visible = !isLocalAccount(c) && quotaUnmeasured(c) && effectiveTier === 'free';
-  const autoPick = c?.auto_pick === true;
-  const compte = c?.label || c?.provider_label || c?.provider || '';
-  return {
-    visible,
-    autoPick,
-    next: !autoPick,
-    label: `${autoPick ? '✓' : '+'} ${tp('abonnements.auto_pick')}`,
-    ariaLabel: tp('abonnements.auto_pick_aria', { compte }),
-    tip: tp(autoPick ? 'abonnements.auto_pick_on_tip' : 'abonnements.auto_pick_off_tip'),
-    cssClass: autoPick ? 'cp-mark cp-autopick on' : 'cp-mark cp-autopick',
-  };
-}
-
-/**
- * Per-account manual-only toggle: accounts are eligible for automatic arbitration by
- * default unless the owner explicitly sets `manual_only: true`.
- */
-export function accountManualOnlyToggle(c) {
-  const manualOnly = c?.manual_only === true;
-  const label = c?.label || c?.provider_label || c?.provider || '';
-  return {
-    manualOnly,
-    next: !manualOnly,
-    label: tp(manualOnly ? 'machines.manual_only_on' : 'machines.manual_only_off'),
-    ariaLabel: tp(manualOnly ? 'machines.manual_only_disable_aria' : 'machines.manual_only_enable_aria', { compte: label }),
-    tip: tp(manualOnly ? 'machines.manual_only_on_tip' : 'machines.manual_only_off_tip'),
-    cssClass: manualOnly ? 'cp-manual on' : 'cp-manual',
-  };
-}
-
-/**
- * Provider suspension toggle shown on each account card (#121): suspension holds for the
- * whole provider (every card of that provider shows it), and a suspended provider is never
- * used by Odea, neither by arbitration nor by an explicit --tool / --model, until the
- * owner resumes it.
- */
-export function accountSuspendToggle(c) {
-  const suspended = c?.suspended === true;
-  const fournisseur = c?.provider_label || c?.provider || c?.label || '';
-  return {
-    suspended,
-    next: !suspended,
-    label: tp(suspended ? 'machines.suspended_on' : 'machines.suspended_off', { fournisseur }),
-    ariaLabel: tp(suspended ? 'machines.suspended_resume_aria' : 'machines.suspended_suspend_aria', { fournisseur }),
-    tip: tp(suspended ? 'machines.suspended_on_tip' : 'machines.suspended_off_tip', { fournisseur }),
-    cssClass: suspended ? 'cp-suspend on' : 'cp-suspend',
-  };
 }
 
 /**

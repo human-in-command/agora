@@ -196,9 +196,6 @@ export function restorable(saved, kind) {
 /** The order of the kinds: the many projects of a new machine do not push the rest down. */
 export const PENDING_KINDS = ['enrollment', 'tool', 'root', 'repository'];
 
-/** How many rows stand at the top before "See the N others". */
-export const PENDING_VISIBLE = 5;
-
 /** Whether the machine is the caller's (absent `mine`: yes). */
 export const isMine = (p) => !!p && p.mine !== false;
 
@@ -279,17 +276,6 @@ export function pendingActions(machines, accountsById, enrollments) {
   return out.sort((a, b) => (rank(a.kind) - rank(b.kind)) || byText(a.machine, b.machine) || byText(a.label, b.label));
 }
 
-/** The rows at the top: the first `n` shown, the count of the others. */
-export function capPending(list, n = PENDING_VISIBLE) {
-  const l = list || [];
-  return { visible: l.slice(0, n), rest: Math.max(0, l.length - n) };
-}
-
-/** How many decisions await on one machine (its bead on a phone), from the same list. */
-export function pendingFor(list, machineId) {
-  return (list || []).filter((x) => x.kind !== 'enrollment' && x.machineId === machineId).length;
-}
-
 /**
  * Where the focus goes once the line `id` is decided and the view reread: the line that
  * follows it in the list read before the action, else the one before, else null (the
@@ -350,19 +336,3 @@ export function filterVisible({ n = 0, query = '', focused = false, wasShown = f
   return n >= FILTER_FROM || (wasShown && (String(query).trim() !== '' || focused));
 }
 
-/** The panels a machine can open under the heads of the board. */
-export const PANELS = ['folders', 'details'];
-
-/**
- * The view state kept across rereads and for the browser session: the machine selected on a
- * phone (`sel`), the open panel (`panel`: `{id, kind}`), the project filter (`query`,
- * `shown`). What names a machine that left is dropped.
- * `ids`: the machines on screen; null keeps them all (a state read back from storage).
- */
-export function mergeViewState(prev, ids) {
-  const p = prev && typeof prev === 'object' ? prev : {};
-  const here = (id) => id != null && (ids == null || ids.some((x) => String(x) === String(id)));
-  const panel = p.panel && PANELS.includes(p.panel.kind) && here(p.panel.id) ? { id: p.panel.id, kind: p.panel.kind } : null;
-  return { sel: here(p.sel) ? p.sel : null, panel,
-    query: typeof p.query === 'string' ? p.query : '', shown: p.shown === true };
-}

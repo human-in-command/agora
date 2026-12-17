@@ -100,14 +100,6 @@ const LIGNES = [
   { id: 3, provider: 'zai', bars: [[9, 1, 1, 1, 1]] },          // outside the window: ignored
 ];
 
-cas('barres : une par tranche, empilées, les vides restent vides', () => {
-  const b = P.usageBars(CONSO, LIGNES, (s) => s.provider, new Map([['anthropic', 1]]));
-  assert.deepEqual(b.map((x) => x.total), [10, 0, 100, 0]);
-  assert.deepEqual(b[2].parts, [{ key: 'anthropic', value: 10 }, { key: null, value: 90 }]);
-  assert.equal(b[1].from, Date.parse('2026-12-08T10:01:00Z'));
-  assert.equal(b[1].to - b[1].from, 60_000);
-});
-
 cas('stream: one layer per key that used something, through the real totals', () => {
   const bars = [[4, 0], [10, 30], [0, 0]].map(([a, b]) => ({
     parts: [{ key: 'a', value: a }, { key: null, value: b }].filter((p) => p.value) }));
@@ -124,12 +116,6 @@ cas('axe : un sommet rond juste au-dessus', () => {
   assert.equal(P.axisTop(197), 200);
   assert.equal(P.axisTop(213e6), 240e6);
   assert.equal(P.axisTop(0), 1);
-});
-
-cas('axe : les heures rondes de Paris', () => {
-  const t = P.axisTimes('24h', Date.parse('2026-12-08T09:10:00Z'), Date.parse('2026-12-09T09:10:00Z'));
-  assert.equal(new Date(t[0]).toISOString(), '2026-12-08T11:00:00.000Z');     // noon in Paris
-  assert.equal(t[1] - t[0], 4 * 3600e3);
 });
 
 cas('splits: only what tells the rows apart', () => {

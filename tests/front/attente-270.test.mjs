@@ -23,8 +23,3 @@ test('en attente : le texte du serveur, sans étiquette', () => {
   assert.equal(r.libelle, null);
 });
 
-test('remis : « remis ✅ » sur la ligne', () => {
-  const r = E.eventRendering(ligne([{ emoji: '✅', count: 1 }]));
-  assert.equal(r.libelle, E.DELIVERED_LABEL);
-  assert.equal(E.awaitingDelivery(ligne([{ emoji: '👍', count: 1 }])), false);
-});

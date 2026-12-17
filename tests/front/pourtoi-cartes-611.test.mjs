@@ -151,15 +151,6 @@ cas('un doigt qui a glissé puis est revenu ne vaut pas un clic', () => {
 
 // -- texts -----------------------------------------------------------------------
 
-cas('qui attend : un, deux, beaucoup ; le retard', () => {
-  assert.equal(P.whoWaits(['Expert Odea']), 'Expert Odea attend ta réponse.');
-  assert.equal(P.whoWaits(['A', 'B', 'A']), 'A et B attendent ta réponse.');
-  assert.equal(P.whoWaits(['A', 'B', 'C', 'D', 'E']), 'A, B et 3 autres attendent ta réponse.');
-  assert.equal(P.whoWaits(['A'], 1), 'A attend ta réponse. Une est en retard.');
-  assert.equal(P.whoWaits(['A', 'B'], 2), 'A et B attendent ta réponse. 2 sont en retard.');
-  assert.equal(P.whoWaits([]), '');
-});
-
 cas('initiales', () => {
   assert.equal(P.initials('Expert Odea'), 'EO');
   assert.equal(P.initials('demo-ops · jaket'), 'DO');

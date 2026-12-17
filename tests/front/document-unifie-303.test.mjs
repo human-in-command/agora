@@ -24,14 +24,6 @@ const section = (id, titre) => ({
   id, type: 'section', content: titre, status: 'to_review', version: 1, archived: false, remarks: [],
 });
 
-test('modeAffichageDocument : défaut par nature et bascule libre Page / Planche / Grille', () => {
-  assert.equal(T.documentDisplayMode(true, 'liste', null), 'page');
-  assert.equal(T.documentDisplayMode(true, 'liste', 'planche'), 'planche');
-  assert.equal(T.documentDisplayMode(true, 'grille', 'grille'), 'page'); // a to-read doc has no grid
-  assert.equal(T.documentDisplayMode(false, 'liste', null), 'planche');
-  assert.equal(T.documentDisplayMode(false, 'grille', null), 'grille');
-  assert.equal(T.documentDisplayMode(false, 'liste', 'page'), 'page');
-});
 
 test('versionMaxDocument : plus haute version des blocs vivants', () => {
   assert.equal(T.maxDocumentVersion([]), 1);
@@ -51,15 +43,6 @@ test('rangees(blocs, colonnes) : 1 colonne par défaut, 2 ou 3 cartes côte à c
   assert.deepEqual(T.rows(blocs, 3).map((r) => r.map((b) => b.id)), [[1, 2, 3], [4], [5, 6]]);
 });
 
-test('colonnesPlancheGardees : défaut intelligent selon le nombre de cartes et persistance', () => {
-  const mem = new Map();
-  const st = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-  assert.equal(T.keptBoardColumns(st, [piece(1)]), 1);
-  assert.equal(T.keptBoardColumns(st, [piece(1), piece(2)]), 2);
-  assert.equal(T.keptBoardColumns(st, [piece(1), piece(2), piece(3)]), 3);
-  T.keepBoardColumns(st, 2);
-  assert.equal(T.keptBoardColumns(st, [piece(1), piece(2), piece(3)]), 2);
-});
 
 test('corpsRemarque et libellePasse : passe silencieuse et auto_resume', () => {
   assert.deepEqual(T.remarkBody('Trop sombre', null, { silent: true, auto_resume: true }), {

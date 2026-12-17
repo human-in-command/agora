@@ -131,14 +131,6 @@ test('pendingActions: nothing to decide gives an empty list', () => {
   assert.deepEqual(V.pendingActions([host('calm')], new Map(), { pending: { items: [] } }), []);
 });
 
-test('capPending, pendingFor share the same list', () => {
-  const l = V.pendingActions([busy], accounts, desk);
-  assert.deepEqual(V.capPending([]), { visible: [], rest: 0 });
-  assert.equal(V.capPending(l.slice(0, 5)).rest, 0);
-  assert.equal(V.capPending(l).rest, l.length - 5);
-  assert.equal(V.capPending(l).visible.length, 5);
-  assert.equal(V.pendingFor(l, 1), 5, 'the enrollment is not a machine\'s');
-});
 
 test('focusAfter: the next line, else the previous one, else the title', () => {
   const l = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
@@ -182,14 +174,6 @@ test('filterVisible: from 8, and it does not vanish under the user\'s hands', ()
   assert.equal(V.filterVisible({ n: 7, wasShown: true }), false);
 });
 
-test('mergeViewState: what names a machine that left is dropped; null keeps all', () => {
-  const prev = { sel: 2, panel: { id: 2, kind: 'details' }, query: 'ag', shown: true };
-  assert.deepEqual(V.mergeViewState(prev, [1, 2]), prev);
-  assert.deepEqual(V.mergeViewState(prev, null), prev);
-  assert.deepEqual(V.mergeViewState(prev, [1]), { ...prev, sel: null, panel: null });
-  const empty = { sel: null, panel: null, query: '', shown: false };
-  for (const bad of [null, 42, { panel: { id: 1, kind: 'nope' } }]) assert.deepEqual(V.mergeViewState(bad, [1]), empty);
-});
 
 // -- the beat is not stopped by a list filter (retouch after the demo captures)
 

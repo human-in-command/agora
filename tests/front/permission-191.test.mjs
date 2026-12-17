@@ -88,14 +88,6 @@ test('les refus du serveur se disent en clair ; un code inconnu laisse la boîte
   assert.equal(P.errorText('autre_chose'), '');
 });
 
-test('lignes de la carte', () => {
-  assert.equal(P.requestLine(demande()), 'demande ta permission pour Bash :');
-  assert.match(P.doneText('allow'), /cette commande seulement/);
-  assert.match(P.doneText('deny'), /Refusé/);
-  assert.equal(P.minutesLeft(demande(), Date.parse('2026-11-12T12:00:00Z')), 55);
-  assert.equal(P.minutesLeft(demande(), Date.parse('2026-11-12T13:00:00Z')), 0);
-  assert.equal(P.minutesLeft(demande({ expires_on: null }), 0), null);
-});
 
 test('une autre entrée redessine la carte ; l’âge non', () => {
   const base = { questions: [], threads: [], permissions: [demande()] };

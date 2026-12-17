@@ -6,7 +6,7 @@
  */
 
 import { currentAppLanguage, tp, translate } from './i18n-pure.js';
-import { formatDecimal, formatPercent, formatShare, formatUsage, formatUsd, parisParts } from './formats-pure.js';
+import { formatDecimal, formatPercent, formatShare, formatUsage, formatUsd } from './formats-pure.js';
 import { API_PRICES } from './api-prices.js';
 
 /**
@@ -32,28 +32,6 @@ export function groupRows(rows, keyOf) {
     by.set(key, g);
   }
   return [...by.values()].sort((a, b) => b.tokens - a.tokens);
-}
-
-
-export function usageBars(usage, rows, keyOf, slots) {
-  const start = Date.parse(usage.since);
-  const step = (usage.step_s || 60) * 1000;
-  const order = [...slots.keys(), null];
-  const bars = Array.from({ length: usage.bar_count || 0 }, (_, i) => ({
-    from: start + i * step, to: start + (i + 1) * step, total: 0, byKey: new Map() }));
-  for (const row of rows || []) {
-    const own = keyOf(row);
-    const key = slots.has(own) ? own : null;
-    for (const [i, ...counts] of row.bars || []) {
-      const bar = bars[i];
-      if (!bar) continue;
-      const value = counts.reduce((a, b) => a + b, 0);
-      bar.total += value;
-      bar.byKey.set(key, (bar.byKey.get(key) || 0) + value);
-    }
-  }
-  return bars.map(({ byKey, ...bar }) => ({ ...bar,
-    parts: order.filter((k) => byKey.get(k)).map((k) => ({ key: k, value: byKey.get(k) })) }));
 }
 
 /** A soft line through points: flat at each of them, so it never leaves the two it joins. */
@@ -110,20 +88,6 @@ export function axisTop(v) {
   if (!(v > 0)) return 1;
   const unit = 10 ** Math.floor(Math.log10(v));
   return [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10].map((k) => k * unit).find((k) => k >= v * 0.999);
-}
-
-const TICK_MIN = { '15m': 5, '1h': 15, '5h': 60, '24h': 240, '7d': 1440 };
-
-/** The times marked under the chart, on round local hours: `[ms, …]`. */
-export function axisTimes(window, fromMs, toMs) {
-  const step = (TICK_MIN[window] || 240) * 60e3;
-  const p = parisParts(new Date(fromMs));
-  const num = (v) => Number(v || 0);
-  const local = Date.UTC(num(p.year), num(p.month) - 1, num(p.day), num(p.hour), num(p.minute), num(p.second));
-  const shift = local - Math.floor(fromMs / 1000) * 1000;
-  const out = [];
-  for (let t = Math.ceil((fromMs + shift) / step) * step - shift; t <= toMs; t += step) out.push(t);
-  return out;
 }
 
 /**
@@ -254,14 +218,6 @@ export function apiPriceSplit(s, prices = API_PRICES) {
     activeShare: totalUsd > 0 ? activeUsd / totalUsd : null,
     cacheReadShare: totalUsd > 0 ? cacheReadUsd / totalUsd : null,
   };
-}
-
-/**
- * The API price equivalent of a session, in $; null if its model has no rate.
- */
-export function apiPrice(s, prices = API_PRICES) {
-  const split = apiPriceSplit(s, prices);
-  return split ? split.totalUsd : null;
 }
 
 /**

@@ -42,6 +42,3 @@ test('outil factice : scène, activité, effort, forfaits, relève', () => {
   assert.ok(RA.TOOLS.includes('factice'));
 });
 
-test('chaque icône de la fiche a son dessin', () => {
-  for (const icone of Object.keys(O.ICONES)) assert.ok(I.DRAWN_ICONS.includes(icone), icone);
-});

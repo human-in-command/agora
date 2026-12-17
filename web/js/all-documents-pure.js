@@ -14,14 +14,9 @@ import { hasFilters, pruneFilters } from './filter-bar-pure.js';
 import { API_VIEWS, DEFAULT_VIEW, VIEW_KEYS, isAgentNote, isDraftDocument, isReading, viewState } from './all-documents-basics-pure.js';
 import { documentDims } from './all-documents-groups-pure.js';
 
-
 export { whatsNewLabel } from './documents-pure.js';
 
 export const HEADING = 'Documents';
-export const LOADING_LABEL = 'Chargement…';
-export const ERROR_LABEL = 'La liste n’a pas pu être lue.';
-export const FILE_AWAY_LABEL = 'Ranger';
-export const HELP_FILE_AWAY = 'Ranger : hors de ta liste, l’auteur saura « rangé sans ouvrir » (« lu » si tu l’as ouvert)';
 export const UNDO_MS = 6000;
 // Beyond this, the list is read in pages of LIMITE (the server's ceiling).
 export const LIMIT = 200;
@@ -35,35 +30,6 @@ export const DOC_FILTERS = [
   { cle: 'drafts', key: 'docs.flt_drafts' },
   { cle: 'archived', key: 'docs.flt_archived' },
 ];
-
-/**
- * Filters a list of document items by the selected Lot 3 filter pill.
- * Excludes `draft` documents and `agents`-audience notes by default unless their filter is selected.
- */
-export function filterByDocPill(items, pillKey) {
-  const list = items || [];
-  if (!pillKey) {
-    return list.filter((i) => !isDraftDocument(i) && !isAgentNote(i) && !(i && i.archived_at));
-  }
-  switch (pillKey) {
-    case 'to_decide':
-      return list.filter((i) => !isDraftDocument(i) && !isAgentNote(i) && !(i && i.archived_at) && !isReading(i && i.nature));
-    case 'to_read':
-      return list.filter((i) => !isDraftDocument(i) && !isAgentNote(i) && !(i && i.archived_at) && isReading(i && i.nature));
-    case 'files':
-      return list.filter((i) => !isDraftDocument(i) && !(i && i.archived_at)
-        && !!(i && (i.has_files || i.kind === 'file' || Number(i.files_count) > 0)));
-    case 'agent_notes':
-      return list.filter((i) => isAgentNote(i) && !(i && i.archived_at));
-    case 'drafts':
-      return list.filter((i) => isDraftDocument(i) && !(i && i.archived_at));
-    case 'archived':
-      return list.filter((i) => !!(i && i.archived_at));
-    default:
-      return list.filter((i) => !isDraftDocument(i) && !isAgentNote(i));
-  }
-}
-
 
 // -- the state of the view
 // --------------------------------------------------------------------
@@ -108,11 +74,8 @@ export function badge(page) {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
-
 // -- a line
 // ------------------------------------------------------------------------------------
-
-
 
 /**
  * The sign of an item in the human's list (`state`): archived; filed (read, unopened,
