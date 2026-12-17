@@ -50,6 +50,16 @@ func validateEntryReason(actor domain.Actor, raw, command string) (string, error
 	return reason, nil
 }
 
+// withLineSession records the session a line speaks of, next to the agent it
+// names: an agent is not a session, and the role a line reads is that one's
+// (#943). A nil session says nothing, and a line without a session reads no role.
+func withLineSession(ev map[string]any, key string, sessionID *int64) {
+	if sessionID == nil || *sessionID <= 0 {
+		return
+	}
+	ev[key] = *sessionID
+}
+
 // entryReasonNote is the tail a sentence adds when a reason is known.
 func entryReasonNote(reason string) string {
 	if reason == "" {

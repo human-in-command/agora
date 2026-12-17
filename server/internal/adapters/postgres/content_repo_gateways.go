@@ -300,6 +300,7 @@ func (r *ContentRepo) ListGatewayMessages(ctx context.Context, threadID int64, s
 			sysBatch = append(sysBatch, systemMessageToSanitize{
 				ThreadID:      threadID,
 				CausedByAgent: causedByAgent,
+				Event:         row.Event,
 				EventData:     evtRaw,
 				Content:       row.Message.Content,
 			})

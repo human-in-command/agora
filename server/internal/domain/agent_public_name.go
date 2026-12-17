@@ -3,11 +3,8 @@ package domain
 import (
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 // Public name sources identify how an agent's public display label was derived
@@ -138,14 +135,6 @@ func ResolvePublicAgentName(in PublicAgentNameInput) PublicAgentName {
 		Tool:   tool,
 		Owner:  owner,
 	}
-}
-
-// AgentTextMask maps a foreign non-human agent's private handle and raw
-// folder-derived name to its public display name for sanitizing system text.
-type AgentTextMask struct {
-	Handle     string
-	Name       string
-	PublicName string
 }
 
 // SystemEventAgentRefs holds agent identifiers extracted from a system
@@ -294,120 +283,4 @@ func cleanHandleToken(tok string) string {
 		return ""
 	}
 	return name + "@" + rest
-}
-
-// SanitizeSystemText replaces every foreign agent's handle (including an
-// optional #session_code suffix) and standalone bare folder-derived name in
-// text with its public name. After a handle, the name of a session (#name)
-// stays whole: only its code is dropped. A bare name is NEVER replaced when immediately
-// followed by '@' (or adjacent to identifier characters), so an homonymous
-// owner handle like "agora-claude@bob-pc" is never corrupted.
-func SanitizeSystemText(text string, masks []AgentTextMask) string {
-	if text == "" || len(masks) == 0 {
-		return text
-	}
-	ordered := make([]AgentTextMask, 0, len(masks))
-	for _, m := range masks {
-		if strings.TrimSpace(m.PublicName) == "" {
-			continue
-		}
-		ordered = append(ordered, m)
-	}
-	if len(ordered) == 0 {
-		return text
-	}
-	sort.SliceStable(ordered, func(i, j int) bool {
-		if len(ordered[i].Handle) != len(ordered[j].Handle) {
-			return len(ordered[i].Handle) > len(ordered[j].Handle)
-		}
-		return len(ordered[i].Name) > len(ordered[j].Name)
-	})
-	out := text
-	for _, m := range ordered {
-		pub := strings.TrimSpace(m.PublicName)
-		if m.Handle != "" && strings.Contains(out, m.Handle) {
-			out = replaceHandleWithOptionalCode(out, m.Handle, pub)
-		}
-		if m.Name != "" && m.Name != pub && strings.Contains(out, m.Name) {
-			out = replaceBareAgentName(out, m.Name, pub)
-		}
-	}
-	return out
-}
-
-func replaceHandleWithOptionalCode(text, handle, replacement string) string {
-	var b strings.Builder
-	b.Grow(len(text))
-	i := 0
-	for {
-		idx := strings.Index(text[i:], handle)
-		if idx < 0 {
-			b.WriteString(text[i:])
-			break
-		}
-		pos := i + idx
-		b.WriteString(text[i:pos])
-		b.WriteString(replacement)
-		end := pos + len(handle)
-		if end < len(text) && text[end] == '#' {
-			end += sessionCodeSuffixLen(text[end:])
-		}
-		i = end
-	}
-	return b.String()
-}
-
-func replaceBareAgentName(text, name, replacement string) string {
-	var b strings.Builder
-	b.Grow(len(text))
-	i := 0
-	for {
-		idx := strings.Index(text[i:], name)
-		if idx < 0 {
-			b.WriteString(text[i:])
-			break
-		}
-		pos := i + idx
-		end := pos + len(name)
-		prev, _ := utf8.DecodeLastRuneInString(text[:pos])
-		next, _ := utf8.DecodeRuneInString(text[end:])
-		if !isNameRune(prev) && prev != '@' && !isNameRune(next) && next != '@' {
-			b.WriteString(text[i:pos])
-			b.WriteString(replacement)
-		} else {
-			b.WriteString(text[i:end])
-		}
-		i = end
-	}
-	return b.String()
-}
-
-// sessionCodeLen is the length of a session code.
-const sessionCodeLen = 5
-
-// sessionCodeSuffixLen returns the length of the "#code" at the start of s, or
-// 0 when what follows "#" is not a code (the name of a session).
-func sessionCodeSuffixLen(s string) int {
-	end := 1 + sessionCodeLen
-	if len(s) < end {
-		return 0
-	}
-	for _, c := range []byte(s[1:end]) {
-		if (c < 'a' || c > 'z') && (c < '0' || c > '9') {
-			return 0
-		}
-	}
-	if next, _ := utf8.DecodeRuneInString(s[end:]); isNameRune(next) {
-		return 0
-	}
-	return end
-}
-
-// isNameRune reports whether r can be part of a name: a letter (accented or
-// not), a digit, '_' or '-'.
-func isNameRune(r rune) bool {
-	if r == utf8.RuneError {
-		return false
-	}
-	return unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsDigit(r) || r == '_' || r == '-'
 }

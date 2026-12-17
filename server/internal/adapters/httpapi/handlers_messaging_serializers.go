@@ -45,7 +45,7 @@ func collectMessageIdentityIDs(msgs []domain.Message) (map[int64]struct{}, map[i
 		if m.CausedBySession != nil && *m.CausedBySession > 0 {
 			sessSet[*m.CausedBySession] = struct{}{}
 		}
-		collectSystemMessageRefs(m, agentSet, handlesByThread, bareByThread)
+		collectSystemMessageRefs(m, agentSet, sessSet, handlesByThread, bareByThread)
 		for _, rs := range m.RequestStatuses {
 			if rs.AgentID > 0 {
 				agentSet[rs.AgentID] = struct{}{}
@@ -60,13 +60,20 @@ func collectMessageIdentityIDs(msgs []domain.Message) (map[int64]struct{}, map[i
 	return agentSet, sessSet, handlesByThread, bareByThread
 }
 
-func collectSystemMessageRefs(m domain.Message, agentSet map[int64]struct{}, handlesByThread, bareByThread map[int64][]string) {
+func collectSystemMessageRefs(m domain.Message, agentSet, sessSet map[int64]struct{}, handlesByThread, bareByThread map[int64][]string) {
 	if m.Kind != domain.MessageKindSystem {
 		return
 	}
 	refs := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
 	for _, id := range refs.AgentIDs {
 		agentSet[id] = struct{}{}
+	}
+	// The sessions an entry or departure line speaks of: their roles are read
+	// with the line (#943).
+	for _, speaker := range domain.EntryLineSpeakers(m.EventData) {
+		if speaker.SessionID > 0 {
+			sessSet[speaker.SessionID] = struct{}{}
+		}
 	}
 	if m.ThreadID > 0 {
 		if len(refs.Handles) > 0 {
@@ -108,7 +115,7 @@ func messageToJSONForViewer(m domain.Message, actor domain.Actor, agentsMap map[
 	}
 	msgContent := m.Content
 	if m.Kind == domain.MessageKindSystem {
-		msgContent = domain.SanitizeSystemText(m.Content, masksForSystemMessage(m, nil, actor.UserID, agentsMap))
+		msgContent = domain.SanitizeSystemText(m.Content, masksForSystemMessage(m, nil, actor.UserID, agentsMap, sessMap))
 	}
 	maskedRx := maskReactionsForViewer(m.Reactions, actor.UserID, agentsMap)
 	out := messageJSON{

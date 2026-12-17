@@ -146,142 +146,36 @@ func maskReactionsForViewer(list []domain.Reaction, viewerUserID int64, agentsMa
 	return out
 }
 
-// masksForSystemMessage computes the exact foreign-agent text masks that apply
-// to one system message for viewerUserID. Explicit agent IDs (CausedByAgent and
-// event_data *_agent_id fields) take precedence so an homonymous agent owned by
-// the viewer stays unmasked on its own lines; unmatched legacy handles or bare
-// names (such as historical availability withdrawals) fall back to thread-scoped
-// agentsMap entries and mask whenever any foreign candidate matches (safe on
-// ambiguity).
-func masksForSystemMessage(
-	m domain.Message,
-	extraEventData []byte,
-	viewerUserID int64,
-	agentsMap map[int64]agentIdentityRow,
-) []domain.AgentTextMask {
-	if viewerUserID <= 0 || len(agentsMap) == 0 {
-		return nil
-	}
-	refs := domain.ExtractSystemEventAgentRefs(m.EventData, m.Content)
-	if len(extraEventData) > 0 {
-		extra := domain.ExtractSystemEventAgentRefs(extraEventData, "")
-		refs.AgentIDs = append(refs.AgentIDs, extra.AgentIDs...)
-		refs.Handles = append(refs.Handles, extra.Handles...)
-		refs.BareNames = append(refs.BareNames, extra.BareNames...)
-	}
-
-	explicitIDs := make([]int64, 0, len(refs.AgentIDs)+1)
-	if m.CausedByAgent != nil && *m.CausedByAgent > 0 {
-		explicitIDs = append(explicitIDs, *m.CausedByAgent)
-	}
-	explicitIDs = append(explicitIDs, refs.AgentIDs...)
-
-	matchedHandles := make(map[string]struct{}, len(explicitIDs))
-	matchedBare := make(map[string]struct{}, len(explicitIDs))
-	maskSeen := make(map[int64]struct{})
-	var masks []domain.AgentTextMask
-
-	addMask := func(id int64, ident agentIdentityRow) {
-		if _, dup := maskSeen[id]; dup {
-			return
-		}
-		if !isForeignOwner(viewerUserID, ident.OwnerUserID) || isHumanAgentType(ident.AgentType) || isGatewayParticipant(ident.AgentType, ident.Machine, ident.Handle) {
-			return
-		}
-		maskSeen[id] = struct{}{}
-		masks = append(masks, domain.AgentTextMask{
-			Handle:     ident.Handle,
-			Name:       ident.Name,
-			PublicName: ident.publicNameForForeign(),
-		})
-	}
-
-	for _, id := range explicitIDs {
-		if ident, ok := agentsMap[id]; ok {
-			if ident.Handle != "" {
-				matchedHandles[ident.Handle] = struct{}{}
-			}
-			if ident.Name != "" {
-				matchedBare[ident.Name] = struct{}{}
-			}
-			addMask(id, ident)
-		}
-	}
-	for _, h := range refs.Handles {
-		if _, ok := matchedHandles[h]; ok {
-			continue
-		}
-		// If the viewer already owns an agent with this exact handle in scope,
-		// leaving the handle unmasked leaks nothing and preserves the owner's
-		// own historical system lines.
-		viewerOwnsHandle := false
-		for _, ident := range agentsMap {
-			if ident.Handle == h && ident.OwnerUserID == viewerUserID {
-				viewerOwnsHandle = true
-				break
-			}
-		}
-		if viewerOwnsHandle {
-			continue
-		}
-		for id, ident := range agentsMap {
-			if ident.Handle == h {
-				addMask(id, ident)
-			}
-		}
-	}
-	for _, bn := range refs.BareNames {
-		if _, ok := matchedBare[bn]; ok {
-			continue
-		}
-		// Same rule for bare names (e.g. historical withdrawal lines): never
-		// replace a bare name the viewer already owns with a colleague's project.
-		viewerOwnsBare := false
-		for _, ident := range agentsMap {
-			if ident.Name == bn && ident.OwnerUserID == viewerUserID {
-				viewerOwnsBare = true
-				break
-			}
-		}
-		if viewerOwnsBare {
-			continue
-		}
-		for id, ident := range agentsMap {
-			if ident.Name == bn {
-				addMask(id, ident)
-			}
-		}
-	}
-	return masks
-}
-
+// sanitizeSystemEventDataWithMasks names the agents of a line's event data field
+// by field: the same handle can stand twice through two sessions of one agent,
+// and each field reads the role of its own session (#943).
 func sanitizeSystemEventDataWithMasks(data map[string]any, masks []domain.AgentTextMask) map[string]any {
 	if len(data) == 0 || len(masks) == 0 {
 		return data
 	}
 	out := make(map[string]any, len(data))
 	for k, v := range data {
-		out[k] = sanitizeSystemEventValueWithMasks(v, masks)
+		out[k] = sanitizeSystemEventValueWithMasks(v, masks, k)
 	}
 	return out
 }
 
-func sanitizeSystemEventValueWithMasks(v any, masks []domain.AgentTextMask) any {
+func sanitizeSystemEventValueWithMasks(v any, masks []domain.AgentTextMask, field string) any {
 	switch tv := v.(type) {
 	case string:
-		return domain.SanitizeSystemText(tv, masks)
+		return domain.SanitizeLineField(tv, masks, field)
 	case map[string]any:
 		return sanitizeSystemEventDataWithMasks(tv, masks)
 	case []any:
 		cp := make([]any, len(tv))
 		for i, elem := range tv {
-			cp[i] = sanitizeSystemEventValueWithMasks(elem, masks)
+			cp[i] = sanitizeSystemEventValueWithMasks(elem, masks, field)
 		}
 		return cp
 	case []string:
 		cp := make([]string, len(tv))
 		for i, s := range tv {
-			cp[i] = domain.SanitizeSystemText(s, masks)
+			cp[i] = domain.SanitizeLineField(s, masks, field)
 		}
 		return cp
 	default:
@@ -2352,6 +2246,12 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 				agentIDSet[rx.AgentID] = struct{}{}
 			}
 		}
+		// The sessions an entry or departure line speaks of (#943).
+		for _, speaker := range domain.EntryLineSpeakers(m.EventData) {
+			if speaker.SessionID > 0 {
+				sessionIDSet[speaker.SessionID] = struct{}{}
+			}
+		}
 	}
 	var sysHandles []string
 	var sysBareNames []string
@@ -2903,7 +2803,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 		}
 		var sysMasks []domain.AgentTextMask
 		if m.Kind == domain.MessageKindSystem {
-			sysMasks = masksForSystemMessage(m, ex.eventDataRaw, actor.UserID, agentsMap)
+			sysMasks = masksForSystemMessage(m, ex.eventDataRaw, actor.UserID, agentsMap, sessMap)
 		}
 		if m.Event != "" {
 			rawEvtData := ex.eventData

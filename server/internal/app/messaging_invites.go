@@ -140,6 +140,9 @@ func (s *MessagingService) postJoinThreadMessage(txCtx context.Context, th domai
 		"who":      me.handle,
 		"agent_id": me.agentID,
 	}
+	// The session the line speaks of: the role it reads is that one's, never the
+	// role of another session of the same agent (#943).
+	withLineSession(evMap, "session_id", me.sessionID)
 	if reason != "" {
 		evMap["reason"] = reason
 	}

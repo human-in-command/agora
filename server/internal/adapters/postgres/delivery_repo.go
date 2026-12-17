@@ -110,6 +110,7 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 
 	type sysMsgMeta struct {
 		causedByAgent int64
+		event         string
 		eventData     []byte
 	}
 	sysMetaByMsgID := make(map[int64]sysMsgMeta)
@@ -139,6 +140,7 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 			it.Quiet = domain.IsQuietSystemEvent(event, eventData)
 			sysMetaByMsgID[it.MessageID] = sysMsgMeta{
 				causedByAgent: causedByAgent,
+				event:         event,
 				eventData:     eventData,
 			}
 		}
@@ -277,6 +279,7 @@ func (r *OrchestrationRepo) FetchUndeliveredItems(
 			sysBatch = append(sysBatch, systemMessageToSanitize{
 				ThreadID:      items[i].ThreadID,
 				CausedByAgent: meta.causedByAgent,
+				Event:         meta.event,
 				EventData:     meta.eventData,
 				Content:       items[i].Content,
 			})
