@@ -26,111 +26,127 @@ import { g5Model } from './network-g5-window-pure.js';
  *  result then says `gliding` (lay out again soon) and `tightens` (sessions just left, the
  *  scene closes up), and an emptied island is listed with `n: 0` and its `fade`.
  */
+/**
+ * The circle around my islands; one that straddles it, or that fades away, does not push it.
+ */
+function g5CircleOf(islands, lentShares, r) {
+  const there = islands.filter((island) => !island.ghost), home = there.filter((island) => !lentShares.has(island.repo));
+  return Math.max(60, extentOf(home.length ? home : there)) + r.margeCercle;
+}
+
+/**
+ * Organic mode: the islands of the previous run stay anchored. A known island keeps its place
+ * and radius, an emptied one fades where it was, new ones are inserted where the threads pull
+ * them, and what changes glides from where things were to where they now go.
+ */
+function g5AnchoredLayout(m, circleOf) {
+  const { r, mem, byRepository, sharing, threads, lentShares, now } = m;
+  const humains = m.entry.humains || [];
+  let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
+  const knownIslands = [], newIslands = [];
+  for (const [repo, m2] of byRepository) {
+    const islandMemory = mem.iles.get(repo);
+    const island = { repo, m: m2, x: islandMemory ? islandMemory.x : 0, z: islandMemory ? islandMemory.z : 0,
+      R: islandMemory ? islandMemory.R : r.rayonMin, pas: islandMemory ? islandMemory.pas : 0,
+      travail: m2.filter((n) => n.travaille).length };
+    if (islandMemory) knownIslands.push(island);
+    else {
+      m2.sort((a, b) => (b.r - a.r) || cmp(a.id, b.id));
+      arrange(island, r);
+      newIslands.push(island);
+    }
+  }
+  if (now !== null) {
+    // an emptied island fades where it was
+    for (const [repo, islandMemory] of mem.iles) {
+      if (byRepository.has(repo)) continue;
+      knownIslands.push({ repo, m: [], x: islandMemory.x, z: islandMemory.z, R: islandMemory.R,
+        pas: islandMemory.pas, travail: 0, ghost: true, fade: islandMemory.fade ?? 1 });
+    }
+  }
+  // who lost a session: a handoff, whose heir takes the place, loses none
+  const lost = new Set();
+  let changed = newIslands.length > 0;
+  for (const island of knownIslands) {
+    const was = mem.iles.get(island.repo).ids;
+    if (was === membership(island)) continue;
+    changed = true;
+    const here = new Set(island.m.map((n) => n.id));
+    const heirs = island.m.filter((n) => !mem.sessions.has(n.id)
+      && (n.relais || []).some((code) => (mem.parCode && mem.parCode.get(code) || {}).repo === island.repo)).length;
+    if (was.split(' ').filter((id) => id && !here.has(id)).length > heirs) lost.add(island.repo);
+  }
+  glide = now !== null ? mem.glide || null : null;
+  if (r.tighten && now !== null) changed = true;   // a layer changed: the crown may close up
+  if (glide && changed) {
+    // someone arrives or leaves meanwhile: a new glide, from where things are
+    for (const repo of glide.lost || []) lost.add(repo);
+    glide = null;
+  }
+  const closing = now !== null && (lost.size > 0 || !!r.tighten);
+  const placed = [...knownIslands];
+  newIslands.sort((a, b) => b.m.length - a.m.length || cmp(a.repo, b.repo));
+  for (const island of newIslands) {
+    insertOrganicIsland(island, placed, sharing, r, lentShares);
+    placed.push(island);
+  }
+  O = placed;
+  const standing = O.filter((island) => !island.ghost);
+  const islandOf = new Map(O.map((island) => [island.repo, island]));
+  for (const island of knownIslands) {
+    if (glide || island.ghost) continue;
+    const islandMemory = mem.iles.get(island.repo);
+    arrangeSessionsOrganic(island, islandMemory, mem, threads, islandOf, r);
+    // with a clock, a disc only shrinks by losing a session
+    if (now !== null) island.R = Math.max(island.R, islandMemory.R);
+  }
+  if (glide) {
+    for (const island of knownIslands) {
+      for (const n of island.m) { const p = mem.sessions.get(n.id); n.lx = p.lx; n.lz = p.lz; }
+    }
+  }
+  for (const island of newIslands) {
+    const fs = threads.filter((f) => f.ps.some((p) => p.repo === island.repo));
+    arrangeIsland(island, fs, (f) => {
+      const a = f.ps.filter((p) => p.repo !== island.repo && islandOf.has(p.repo)).map((p) => seenRank(island, islandOf.get(p.repo).x));
+      if (f.humain) a.push(seenRank(island, 0));
+      return a;
+    });
+  }
+  if (newIslands.some((island) => island.m.length >= 2)) {
+    refineIslands(standing, threads, humains.filter((x) => !x.invite && !x.teammate), r, new Set(newIslands));
+  }
+  if (!glide) {
+    if (now !== null) for (const island of standing) if (lost.has(island.repo)) shrinkIsland(island, r);
+    separateIslandCollisions(standing, r);
+    if (closing) {
+      for (const island of standing) island.H = islandHeight(island, r);
+      tightenRing(standing, r, lentShares);
+    }
+    tightens = closing;
+    if (now !== null && changed) {
+      for (const island of O) if (island.ghost) island.fade = 0;
+      const to = { ...placesOf(O), circle: circleOf(O) };
+      glide = planGlide({ islands: mem.iles, sessions: mem.sessions, circle: mem.circle, shown: mem.shown }, to, now,
+        lentShares.size > 0);   // what a straddling island pushes aside is only known once shown
+      if (glide) glide.lost = lost;
+    }
+  }
+  if (glide) {
+    glided = applyGlide(O, glide, now, r.glideMs ?? GLIDE.ms);
+    if (glided >= 1) { O = standing; glide = null; }
+  } else if (now !== null) O = standing;
+  return { O, glide, glided, tightens };
+}
+
 export function layoutG5(entry, settings = G5) {
   const m = g5Model(entry, settings);
   const { r, b2Active, mem, sessions, extSessions, lentSessions, threads, sharing, byRepository,
     lentTeams, lentShares, ownOnes, now } = m;
-  // the circle around my islands; one that straddles it, or that fades away, does not push it
-  const circleOf = (islands) => {
-    const there = islands.filter((island) => !island.ghost), home = there.filter((island) => !lentShares.has(island.repo));
-    return Math.max(60, extentOf(home.length ? home : there)) + r.margeCercle;
-  };
+  const circleOf = (islands) => g5CircleOf(islands, lentShares, r);
   let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
   if (mem && mem.iles.size > 0) {
-    // organic mode: existing islands and sessions stay anchored
-    const knownIslands = [], newIslands = [];
-    for (const [repo, m] of byRepository) {
-      const islandMemory = mem.iles.get(repo);
-      const island = { repo, m, x: islandMemory ? islandMemory.x : 0, z: islandMemory ? islandMemory.z : 0,
-        R: islandMemory ? islandMemory.R : r.rayonMin, pas: islandMemory ? islandMemory.pas : 0,
-        travail: m.filter((n) => n.travaille).length };
-      if (islandMemory) knownIslands.push(island);
-      else {
-        m.sort((a, b) => (b.r - a.r) || cmp(a.id, b.id));
-        arrange(island, r);
-        newIslands.push(island);
-      }
-    }
-    if (now !== null) {
-      // an emptied island fades where it was
-      for (const [repo, islandMemory] of mem.iles) {
-        if (byRepository.has(repo)) continue;
-        knownIslands.push({ repo, m: [], x: islandMemory.x, z: islandMemory.z, R: islandMemory.R,
-          pas: islandMemory.pas, travail: 0, ghost: true, fade: islandMemory.fade ?? 1 });
-      }
-    }
-    // who lost a session: a handoff, whose heir takes the place, loses none
-    const lost = new Set();
-    let changed = newIslands.length > 0;
-    for (const island of knownIslands) {
-      const was = mem.iles.get(island.repo).ids;
-      if (was === membership(island)) continue;
-      changed = true;
-      const here = new Set(island.m.map((n) => n.id));
-      const heirs = island.m.filter((n) => !mem.sessions.has(n.id)
-        && (n.relais || []).some((code) => (mem.parCode && mem.parCode.get(code) || {}).repo === island.repo)).length;
-      if (was.split(' ').filter((id) => id && !here.has(id)).length > heirs) lost.add(island.repo);
-    }
-    glide = now !== null ? mem.glide || null : null;
-    if (r.tighten && now !== null) changed = true;   // a layer changed: the crown may close up
-    if (glide && changed) {
-      // someone arrives or leaves meanwhile: a new glide, from where things are
-      for (const repo of glide.lost || []) lost.add(repo);
-      glide = null;
-    }
-    const closing = now !== null && (lost.size > 0 || !!r.tighten);
-    const placed = [...knownIslands];
-    newIslands.sort((a, b) => b.m.length - a.m.length || cmp(a.repo, b.repo));
-    for (const island of newIslands) {
-      insertOrganicIsland(island, placed, sharing, r, lentShares);
-      placed.push(island);
-    }
-    O = placed;
-    const standing = O.filter((island) => !island.ghost);
-    const islandOf = new Map(O.map((island) => [island.repo, island]));
-    for (const island of knownIslands) {
-      if (glide || island.ghost) continue;
-      const islandMemory = mem.iles.get(island.repo);
-      arrangeSessionsOrganic(island, islandMemory, mem, threads, islandOf, r);
-      // with a clock, a disc only shrinks by losing a session
-      if (now !== null) island.R = Math.max(island.R, islandMemory.R);
-    }
-    if (glide) {
-      for (const island of knownIslands) {
-        for (const n of island.m) { const p = mem.sessions.get(n.id); n.lx = p.lx; n.lz = p.lz; }
-      }
-    }
-    for (const island of newIslands) {
-      const fs = threads.filter((f) => f.ps.some((p) => p.repo === island.repo));
-      arrangeIsland(island, fs, (f) => {
-        const a = f.ps.filter((p) => p.repo !== island.repo && islandOf.has(p.repo)).map((p) => seenRank(island, islandOf.get(p.repo).x));
-        if (f.humain) a.push(seenRank(island, 0));
-        return a;
-      });
-    }
-    if (newIslands.some((island) => island.m.length >= 2)) {
-      refineIslands(standing, threads, (entry.humains || []).filter((x) => !x.invite && !x.teammate), r, new Set(newIslands));
-    }
-    if (!glide) {
-      if (now !== null) for (const island of standing) if (lost.has(island.repo)) shrinkIsland(island, r);
-      separateIslandCollisions(standing, r);
-      if (closing) {
-        for (const island of standing) island.H = islandHeight(island, r);
-        tightenRing(standing, r, lentShares);
-      }
-      tightens = closing;
-      if (now !== null && changed) {
-        for (const island of O) if (island.ghost) island.fade = 0;
-        const to = { ...placesOf(O), circle: circleOf(O) };
-        glide = planGlide({ islands: mem.iles, sessions: mem.sessions, circle: mem.circle, shown: mem.shown }, to, now,
-          lentShares.size > 0);   // what a straddling island pushes aside is only known once shown
-        if (glide) glide.lost = lost;
-      }
-    }
-    if (glide) {
-      glided = applyGlide(O, glide, now, r.glideMs ?? GLIDE.ms);
-      if (glided >= 1) { O = standing; glide = null; }
-    } else if (now !== null) O = standing;
+    ({ O, glide, glided, tightens } = g5AnchoredLayout(m, circleOf));
   } else {
     const islands = [];
     for (const [repo, m] of byRepository) {
