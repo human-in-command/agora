@@ -513,14 +513,6 @@ func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[s
 	return caps, declObj, sourceVal
 }
 
-func buildSessionEffectiveCapabilities(capsRaw []byte, endedAt *time.Time, deliverer *string) (map[string]any, any, any) {
-	return buildSessionEffectiveCapabilitiesFull(effectiveCapabilitiesInput{
-		SessionCaps: capsRaw,
-		EndedAt:     endedAt,
-		Deliverer:   deliverer,
-	})
-}
-
 func capabilityLevel(key string) string {
 	switch key {
 	case "agora/host.session.spawn", "agora/session.terminate", "agora/session.effort.set", "agora/host.sessions.list", "agora/host.models.list":

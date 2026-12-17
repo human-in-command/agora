@@ -39,21 +39,6 @@ type listAdminMachinesResponseJSON struct {
 	NextCursor any                 `json:"next_cursor"`
 }
 
-func (rt *Router) handleListMachines(w http.ResponseWriter, r *http.Request) {
-	actor, _ := ActorFromContext(r.Context())
-	includeRetired := r.URL.Query().Get("retired") == "true" || r.URL.Query().Get("retired") == "1"
-	list, err := rt.deps.Machines.ListMachines(r.Context(), actor, includeRetired)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	items := make([]machineRecordJSON, 0, len(list))
-	for _, m := range list {
-		items = append(items, machineToJSON(m))
-	}
-	WriteJSON(w, http.StatusOK, listMachinesResponseJSON{Machines: items})
-}
-
 type listMachinesResponseJSON struct {
 	Machines []machineRecordJSON `json:"machines"`
 }
@@ -200,17 +185,6 @@ func (rt *Router) handleListSessions(w http.ResponseWriter, r *http.Request) {
 type listUISessionsResponseJSON struct {
 	Sessions []sessionJSON `json:"sessions"`
 	Items    []sessionJSON `json:"items"`
-}
-
-func (rt *Router) handleListUISessions(w http.ResponseWriter, r *http.Request) {
-	actor, _ := ActorFromContext(r.Context())
-	list, err := rt.deps.Sessions.ListUISessions(r.Context(), actor)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	items := sessionsToJSON(list)
-	WriteJSON(w, http.StatusOK, listUISessionsResponseJSON{Sessions: items, Items: items})
 }
 
 func (rt *Router) handleGetSessionMe(w http.ResponseWriter, r *http.Request) {
