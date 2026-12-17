@@ -1038,11 +1038,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   .top { padding-left: 14px; padding-right: 14px; }
   .nav .tab { padding: 8px 10px; font-size: 13px; }
   .plan .gauge .jg-bar { width: 30px; }
-  .plan .f-gauges { min-width: 220px; }
-}
-@media (min-width: 900px) and (max-width: 1160px) {
-  .plan .f-tag { display: none; }
-  .plan .f-gauges { min-width: 170px; }
 }
 
 /* The overview occupies the screen at full width (desktop first); the
@@ -1326,8 +1321,6 @@ button.link {
 .confirm { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .confirm .faint { font-size: 12.5px; margin-top: 4px; }
 .messages { margin-top: 4px; }
-
-
 
 /* ===== Overview: one screen, one period ===== */
 
@@ -2378,17 +2371,6 @@ a.ref-link { color: var(--accent-2); }
    right of Sessions) on a large screen, as an "Options" tab; elsewhere, the
    ⋯ button alone at the end of the header. */
 .menu-btn .menu-btn-name { display: none; }
-@media (min-width: 1840px) {
-  .top .nav .menu-wrap.in-nav { grid-row: 2; grid-column: 4; display: flex; }
-  .top .nav .menu-wrap.in-nav .menu-btn { width: auto; height: auto; flex: 1; justify-content: flex-start;
-    gap: 6px; padding: 6px 10px 6px 9px; border: 1px solid transparent; border-radius: 8px; background: none;
-    font-family: var(--mono); font-weight: 500; font-size: 12.5px; color: var(--muted); }
-  .top .nav .menu-wrap.in-nav .menu-btn:hover,
-  .top .nav .menu-wrap.in-nav .menu-btn[aria-expanded="true"] { color: var(--text); border-color: var(--line); }
-  .top .nav .menu-wrap.in-nav .menu-btn-points { width: 14px; text-align: center; font-size: 15px; }
-  .top .nav .menu-wrap.in-nav .menu-btn-name { display: inline; }
-  .top .nav .menu-wrap.in-nav .menu-pop { left: 0; right: auto; }
-}
 
 /* Editorial Network 3D scene chrome and labels: crisp obsidian/alabaster
    legibility, flat hairline borders, paper backing in light blueprint mode. */

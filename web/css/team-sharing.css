@@ -14,7 +14,6 @@
 .pp-team { padding: 8px 0; border-top: 1px solid var(--line); }
 .pp-team:first-of-type { border-top: none; }
 .pp-team-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
-.pp-team-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pp-teams-hint, .pp-invite-hint { margin: 0 0 8px; }
 .pp-members { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .pp-member { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px;

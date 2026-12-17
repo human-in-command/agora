@@ -118,11 +118,6 @@
 .trv.no-toc .trv-body { grid-template-columns: minmax(0, 1fr); }
 .trv-right[hidden] { display: none; }
 .trv-left { min-height: 0; overflow-y: auto; padding: 16px 12px 24px 16px; border-right: 1px solid var(--line); }
-.trv-summary { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line);
-  border-radius: 14px; background: var(--panel); }
-.trv-summary-t { display: flex; align-items: baseline; gap: 8px; }
-.trv-summary-t b { font-size: 22px; font-weight: 650; letter-spacing: -.02em; }
-.trv-summary-t span { font-size: 13px; color: var(--muted); }
 .trv-cpt { display: flex; flex-wrap: wrap; gap: 6px; }
 /* counters, not buttons: neither outline nor hover */
 .trv-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 8px 0 0;

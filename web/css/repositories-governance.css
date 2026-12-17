@@ -205,9 +205,6 @@
   .rp-alias-form {
     grid-template-columns: 1fr;
   }
-  .rp-list {
-    max-height: 45dvh;
-  }
 }
 
 @media (max-width: 640px) {

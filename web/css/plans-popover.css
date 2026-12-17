@@ -391,12 +391,6 @@
   background: linear-gradient(180deg, rgba(var(--bad-rgb), .10), rgba(var(--bad-rgb), .02)), var(--panel);
   border-color: rgba(var(--bad-rgb), .46);
 }
-:root[data-palette="editorial"] .pl-card.has-short-warn {
-  box-shadow: inset 0 -2px 0 var(--bad);
-}
-:root[data-palette="editorial"] .pl-card[aria-expanded="true"].has-short-warn {
-  box-shadow: inset 0 -2px 0 var(--bad), 0 0 0 1px rgba(var(--accent-rgb), .32), 0 8px 20px -12px rgba(var(--accent-rgb), .65);
-}
 :root[data-palette="editorial"] .pl-card.is-warn .pl-pct,
 :root[data-palette="editorial"] .pl-chip.is-warn .pl-chip-pct,
 :root[data-palette="editorial"] .pl-pop-pct.is-warn,
@@ -417,22 +411,6 @@
    ============================================================================ */
 
 .lv-empty { margin: 8px 0; font-size: 12.5px; color: var(--muted); }
-.lv-lines { margin: 10px 0 12px; }
-.lv-line {
-  display: grid;
-  grid-template-columns: 90px minmax(0, 1fr);
-  gap: 12px;
-  align-items: baseline;
-  padding: 9px 0;
-  border-top: 1px solid var(--edging);
-}
-.lv-line:first-child { border-top: 0; }
-.lv-line dt { font-size: 13px; color: var(--muted); }
-.lv-line dd { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; }
-.lv-line b { font-weight: 650; color: var(--text-strong); }
-.lv-line span { font-size: 13px; color: var(--muted); }
-/* what the level is for: the very text the agents read, said once under the model line */
-.lv-line .lv-help { grid-column: 1 / -1; display: block; font-size: 12.5px; color: var(--muted); }
 .lv-line .warn,
 .lv-what .warn { color: var(--warn-strong); }
 .lv-set { display: inline-block; font-size: 13px; color: var(--text); text-decoration: underline; }

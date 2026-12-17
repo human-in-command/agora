@@ -144,8 +144,6 @@ html.video-open, html.video-open body { overflow: hidden; overscroll-behavior: n
   font-size: 12px; color: var(--muted); }
 .video-vo-rh b { color: var(--text); font-weight: 600; }
 .video-vo-rt { margin: 4px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-.video-vo-footer { position: relative; flex: none; display: flex; flex-direction: column; gap: 8px;
-  padding: 10px 12px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .video-choice { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .video-choice.many { display: flex; align-items: center; flex-wrap: wrap; }
 .video-choice[hidden] { display: none; }
