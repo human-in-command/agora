@@ -105,6 +105,7 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		content, event string
 		evData         []byte
 		posted         = map[int64]int64{}
+		retryAct       *domain.Action
 	)
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		clear(posted)
@@ -142,6 +143,24 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			content, _ = formatSpawnFailureMessage(act, failureLine(cause, tool, machine, in.SignIn, kind), "")
 			target, origin := extractSpawnActionThreads(act)
 			threadIDs = uniquePositiveThreadIDs(target, origin)
+			// #1007 chain: an Odea-chosen launch whose first turn failed with a
+			// retryable kind is launched again on the next subscription, in this
+			// same transaction, and the failed session ends with it.
+			if domain.RetryableFirstTurnFailure(kind, domain.ChoiceOfParams(act.Parameters)) {
+				retry, txErr := s.spawnChainRetry(txCtx, actor, act, kind, now)
+				if txErr != nil {
+					return txErr
+				}
+				if retry != nil && known {
+					if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, "retried_on_another_subscription", now); txErr != nil {
+						return txErr
+					}
+					if txErr = s.repo.RemoveSessionFromOpenThreads(txCtx, sess.ID); txErr != nil {
+						return txErr
+					}
+				}
+				retryAct = retry
+			}
 		} else {
 			threadID, txErr := s.repo.ThreadForWakeFailure(txCtx, sess.ID)
 			if txErr != nil {
@@ -188,6 +207,12 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		s.messaging.PublishThreadWakeup(ctx, tid, "message_created", map[string]any{
 			"thread_id": tid, "message_id": mid, "event": event,
 		}, now)
+	}
+	if retryAct != nil {
+		s.publishMachineWake(ctx, actor.MachineID, "action.requested", map[string]any{
+			"action_id": retryAct.ID,
+			"type":      retryAct.Type,
+		})
 	}
 	// A failed turn sets the free account aside as a failed launch does: the
 	// account is the one the session was spawned on.
