@@ -327,7 +327,7 @@ func ParseExportJSON(raw []byte) Result {
 		r.Model = strings.TrimSpace(doc.Config.ActiveModel)
 	}
 	if u := doc.Usage; u != nil {
-		r.Usage.Input = u.InputTokens
+		r.Usage.Input = max(u.InputTokens-u.CachedInputTokens, 0) // the cached part is inside
 		r.Usage.Output = u.OutputTokens
 		r.Usage.CacheRead = u.CachedInputTokens
 		if r.Steps > 0 {
@@ -349,7 +349,7 @@ func ParseExportJSON(raw []byte) Result {
 		if r.Steps == 0 && s.Steps > 0 {
 			r.Steps = s.Steps
 		}
-		if r.Usage.Input == 0 && s.SessionPromptTokens > 0 {
+		if doc.Usage == nil && s.SessionPromptTokens > 0 {
 			r.Usage.Input = s.SessionPromptTokens
 		}
 		if r.Usage.Output == 0 && s.SessionCompletionTokens > 0 {
