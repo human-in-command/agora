@@ -183,7 +183,10 @@ test('Codex rate-limit unavailability code is localized in FR and EN without raw
     const stFr = blockState([codexAccount], NOW);
     assert.equal(stFr.degrade, true);
     assert.equal(stFr.cause, null, 'inline ribbon chip omits "aucune session récente"');
-    assert.equal(stFr.causeDetail, DICT.fr['forfaits.cause_codex_no_recent']);
+    // #518 contradicts the old assertion here: no recent session is neutral, so no
+    // red failure detail is carried anymore; the neutral lastObserved flag is.
+    assert.equal(stFr.causeDetail, null, 'no recent session: no red failure detail (#518)');
+    assert.equal(stFr.lastObserved, true);
 
     setAppLanguage('en');
     assert.equal(shortCause(CODE), DICT.en['forfaits.cause_codex_no_recent_short']);
@@ -195,7 +198,8 @@ test('Codex rate-limit unavailability code is localized in FR and EN without raw
     const stEn = blockState([codexAccount], NOW);
     assert.equal(stEn.degrade, true);
     assert.equal(stEn.cause, null, 'inline ribbon chip omits "no recent session"');
-    assert.equal(stEn.causeDetail, DICT.en['forfaits.cause_codex_no_recent']);
+    assert.equal(stEn.causeDetail, null, 'no recent session: no red failure detail (#518)');
+    assert.equal(stEn.lastObserved, true);
 
     // Other structured codes (rate_limited) resolve without parsing prose.
     assert.equal(shortCause('rate_limited'), '429');
@@ -203,6 +207,29 @@ test('Codex rate-limit unavailability code is localized in FR and EN without raw
   } finally {
     setAppLanguage('fr');
   }
+});
+
+test('#518 chain: from an account to the popover neutral line (lastObserved flows through plans.js)', () => {
+  // Account with no recent Codex session but a past measure: blockState marks it
+  // lastObserved, no error label.
+  const codexAccount = {
+    provider: 'openai',
+    quotas: [{ window: '5h', utilization: 15, measured_at: minsAgo(90) }],
+    quota_readable: { state: 'no', code: 'no_recent_rate_limit', reason: 'no recent Codex session rate limit reported' },
+    machines: [],
+  };
+  const st = blockState([codexAccount], NOW);
+  assert.equal(st.lastObserved, true);
+  assert.equal(st.cause, null);
+  assert.equal(st.causeDetail, null);
+  // plans.js must carry it into the item (the two lines the PO allowed) — otherwise
+  // the popover never sees it.
+  const plansSrc = readFileSync(new URL('../../web/js/plans.js', import.meta.url), 'utf8');
+  assert.match(plansSrc, /lastObserved \} = blockState\(cs, nowMs\);/, 'plans.js must unpack lastObserved from blockState');
+  assert.match(plansSrc, /degrade,\s*\n\s*lastObserved,/, 'plans.js must fill item.lastObserved');
+  // and the popover renders the neutral line from item.lastObserved.
+  const popSrc = readFileSync(new URL('../../web/js/plans-popover.js', import.meta.url), 'utf8');
+  assert.match(popSrc, /item\.lastObserved \? tp\('forfaits\.cause_codex_no_recent_observed_short'\)/);
 });
 
 test('plans.js wires ribbonDisplayName, billingTier group tags, live local entry, and localized causeDetail', () => {

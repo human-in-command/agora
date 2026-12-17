@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"agora/connector/internal/contract"
+	"agora/shared/apiv3"
 )
 
 func openAIJWT(payload string) string {
@@ -124,6 +125,14 @@ func TestOpenAIReadQuotas(t *testing.T) {
 	if _, err := o.ReadQuotas(acc); !errors.As(err, &failure) {
 		t.Fatalf("without source: want *contract.Failure, got %v", err)
 	}
+	// #518: the refusal carries the distinct structured code, so the UI can render
+	// it neutrally instead of as a generic read failure.
+	if failure.Code != apiv3.QuotaReadNoRecentRateLimit {
+		t.Fatalf("without source: want code %q, got %q", apiv3.QuotaReadNoRecentRateLimit, failure.Code)
+	}
+	if code := o.ReadQuotasConditionCode(acc); code != apiv3.QuotaReadNoRecentRateLimit {
+		t.Fatalf("ReadQuotasConditionCode: want %q, got %q", apiv3.QuotaReadNoRecentRateLimit, code)
+	}
 
 	// Source wired, but no recent measurement yet.
 	var current *contract.Quotas
@@ -133,6 +142,12 @@ func TestOpenAIReadQuotas(t *testing.T) {
 	}
 	if _, err := o.ReadQuotas(acc); !errors.As(err, &failure) {
 		t.Fatalf("without recent measure: want *contract.Failure, got %v", err)
+	}
+	if failure.Code != apiv3.QuotaReadNoRecentRateLimit {
+		t.Fatalf("without recent measure: want code %q, got %q", apiv3.QuotaReadNoRecentRateLimit, failure.Code)
+	}
+	if code := o.ReadQuotasConditionCode(acc); code != apiv3.QuotaReadNoRecentRateLimit {
+		t.Fatalf("ReadQuotasConditionCode: want %q, got %q", apiv3.QuotaReadNoRecentRateLimit, code)
 	}
 
 	// Recent measurement available: plan falls back to account Conf when absent.

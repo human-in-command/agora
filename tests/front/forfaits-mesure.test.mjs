@@ -185,6 +185,24 @@ egal('frais : un poste sans erreur mesure, pas de cause', [e.degrade, e.cause], 
 const mixte = [compte429, { ...sain, quotas: [q('5h', 20, 2), q('week', 88, 2)] }];
 e = blockState(mixte, NOW);
 egal('un autre compte mesure frais : pas de cause', [e.degrade, e.cause], [false, null]);
+// #518: no_recent_rate_limit (Codex without a recent session) is neutral, not a failure:
+// no error label (cause/causeDetail null so no red anywhere), lastObserved set, the
+// last figure stays visible muted through degrade/stale — and a real failure stays red.
+const codexSansRecent = { quotas: [q('5h', 42, 45), q('week', 60, 45)],
+  quota_readable: { state: 'no', code: 'no_recent_rate_limit', reason: 'no recent Codex session rate limit reported' },
+  machines: [] };
+e = blockState([codexSansRecent], NOW);
+egal('codex sans session récente : neutre, étiquette lastObserved, pas de cause rouge',
+  [e.degrade, e.perimee, e.causeCode, e.cause, e.causeDetail, e.lastObserved, e.quotaUnreadable],
+  [false, false, 'no_recent_rate_limit', null, null, true, true]);
+const codexPerime = { ...codexSansRecent, quotas: [q('5h', 42, 200), q('week', 60, 200)] };
+e = blockState([codexPerime], NOW);
+egal('codex sans session récente, mesure périmée : figure conservée en mode dégradé muet',
+  [e.degrade, e.perimee, e.cause, e.causeDetail, e.lastObserved],
+  [true, true, null, null, true]);
+e = blockState([{ ...compte429, quota_readable: { state: 'no', code: 'rate_limited', reason: 'HTTP 429' } }], NOW);
+egal('une vraie panne de lecture reste rouge', [e.degrade, e.causeCode, e.cause, e.causeDetail != null, e.lastObserved],
+  [true, 'rate_limited', '429', true, false]);
 
 // -- fenetreCourte: the shortest measured window ------------------------------
 egal('5h avant semaine (Claude, GLM)', shortWindow([{ quotas: [q('week', 87, 5), q('5h', 10, 5)] }]), '5h');

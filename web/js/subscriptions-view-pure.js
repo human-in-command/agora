@@ -13,7 +13,7 @@ import { tn, tp } from './i18n-pure.js';
 import { formatInteger } from './formats-pure.js';
 import { accountArbitrationMode, isLocalAccount, quotaLevelTier } from './account-quota-pure.js';
 import { machineReadFailed, quotaUnmeasured } from './machines-pure.js';
-import { groupByScope, localizeCause, quotaPercent, scopeLabel } from './plan-metering-core-pure.js';
+import { groupByScope, isNoRecentRateLimit, localizeCause, quotaPercent, scopeLabel, shortCause } from './plan-metering-core-pure.js';
 import {
   accountLiveUsage,
   compactTokens,
@@ -271,9 +271,21 @@ export function accountHealthBadges(c, nowMs = Date.now(), primaryInfo = null) {
   const readable = c.quota_readable && c.quota_readable.state === 'yes';
   const failedMachine = (c.machines || []).find(machineReadFailed);
   if (!local && !unmeasured && !readable) {
-    const reason = (c.quota_readable && localizeCause(c.quota_readable.code || (c.quota_readable.reason ? 'read_failed' : null)))
-      || tp('machines.reason_unknown');
-    badges.push({ kind: 'warn', text: tp('abonnements.badge_read_err'), title: reason });
+    const code = c.quota_readable && (c.quota_readable.code || (c.quota_readable.reason ? 'read_failed' : null));
+    const reason = localizeCause(code) || tp('machines.reason_unknown');
+    if (isNoRecentRateLimit(code)) {
+      // No recent Codex session is not a failure (#518): a neutral badge, the exact
+      // cause as title; "observed during the last session" only when a past measure
+      // exists, the existing "no recent session" text otherwise.
+      const hasPast = (c.quotas || []).length > 0;
+      badges.push({
+        kind: 'stale',
+        text: hasPast ? tp('forfaits.cause_codex_no_recent_observed_short') : shortCause(code),
+        title: reason,
+      });
+    } else {
+      badges.push({ kind: 'warn', text: tp('abonnements.badge_read_err'), title: reason });
+    }
   } else if (failedMachine) {
     badges.push({
       kind: 'err',

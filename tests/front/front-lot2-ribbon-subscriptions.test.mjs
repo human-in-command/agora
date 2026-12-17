@@ -212,6 +212,39 @@ test('isUnmeasuredConnected and bareUnmeasuredEntry exclude synthetic unconnecte
   setAppLanguage('fr');
 });
 
+test('no recent Codex session renders a neutral last-observed badge, real failures stay red (#518)', () => {
+  const codex = (quotas) => ({
+    id: 9, provider: 'openai', billing_tier: 'paid', machines: [], quotas,
+    quota_readable: { state: 'no', code: 'no_recent_rate_limit', reason: 'no recent Codex session rate limit reported' },
+  });
+  // A past measure exists: "observed during the last session", muted `stale` kind, exact cause as title.
+  setAppLanguage('fr');
+  let badges = accountHealthBadges(codex([{ window: 'week', utilization: 60, measured_at: '2026-12-14T09:00:00Z' }]));
+  let b = badges.find((x) => x.kind === 'stale' && x.text === 'observé lors de la dernière session');
+  assert.ok(b, 'FR neutral badge present');
+  assert.equal(b.title, 'aucune session Codex récente n’a remonté de quota');
+  assert.equal(badges.some((x) => x.kind === 'warn' || x.kind === 'err'), false);
+  setAppLanguage('en');
+  badges = accountHealthBadges(codex([{ window: 'week', utilization: 60, measured_at: '2026-12-14T09:00:00Z' }]));
+  b = badges.find((x) => x.kind === 'stale' && x.text === 'observed during the last session');
+  assert.ok(b, 'EN neutral badge present');
+  assert.equal(b.title, 'no recent Codex session reported a rate limit');
+  // No measure at all: the existing "no recent session" text, also neutral.
+  setAppLanguage('fr');
+  badges = accountHealthBadges(codex([]));
+  b = badges.find((x) => x.kind === 'stale' && x.text === 'aucune session récente');
+  assert.ok(b, 'FR no-measure neutral badge keeps the existing text');
+  // A genuine read failure keeps the red warning badge.
+  setAppLanguage('fr');
+  badges = accountHealthBadges({
+    id: 10, provider: 'openai', billing_tier: 'paid', machines: [], quotas: [],
+    quota_readable: { state: 'no', code: 'read_failed', reason: 'boom' },
+  });
+  assert.equal(badges.some((x) => x.kind === 'warn' && x.text === DICT.fr['abonnements.badge_read_err']), true);
+  assert.equal(badges.some((x) => x.kind === 'stale' && x.text === 'observé lors de la dernière session'), false);
+  setAppLanguage('fr');
+});
+
 test('subscriptions-view-pure isolates primary pool tone (Google Gemini never tinted red by secondary Claude/GPT)', () => {
   const google = {
     id: 10,

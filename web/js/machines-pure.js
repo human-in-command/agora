@@ -24,7 +24,7 @@
  */
 
 import { tn, tp } from './i18n-pure.js';
-import { groupByScope, prevails, scopeLabel } from './plan-metering.js';
+import { groupByScope, prevails, QUOTA_ABSENT_CODES, scopeLabel } from './plan-metering.js';
 import { filterOrphanAccounts, isLocalAccount, quotaGaugeClass, QUOTA_RELIABILITY_KEYS } from './account-quota-pure.js';
 
 /** Groups an account's quota rows by scope, each with its localized label. */
@@ -67,9 +67,6 @@ export function shownAccounts(accounts) {
 export function quotaUnmeasured(c) {
   return !!c && c.filling_known === false && (c.quotas || []).length === 0;
 }
-
-/** Codes that say there is no quota to read, not that reading it broke. */
-const QUOTA_ABSENT_CODES = new Set(['no_endpoint', 'no_recent_rate_limit', 'unmeasured']);
 
 /** Whether a machine entry of an account reports a real read failure. */
 export function machineReadFailed(m) {

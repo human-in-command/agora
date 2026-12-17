@@ -398,10 +398,13 @@ export function renderDetailPopover(item, nowMs, onClose) {
     ? reliabilityLabel(item.fresh.reliability)
       + (item.fresh.reliability === 'assumed' ? tp('forfaits.estimate_note') : '')
     : '';
+  // No recent Codex session (#518): a neutral muted line, never the red failure one;
+  // the last observed figure stays, with its age.
+  const observedTxt = item.lastObserved ? tp('forfaits.cause_codex_no_recent_observed_short') : null;
   body.appendChild(h('div', { class: 'pl-pop-foot' },
     item.causeDetail || item.cause
       ? h('span', { class: 'pl-pop-err', text: tp('forfaits.measure_failing', { cause: item.causeDetail || item.cause }) })
-      : h('span', { text: measuredTxt }),
+      : h('span', { text: [observedTxt, measuredTxt].filter(Boolean).join(' · ') }),
     relTxt ? h('span', { text: relTxt }) : null));
   // The screen of the subscriptions holds what the sheet sums up: each account, its
   // machines, "Manual only", the attachments. Following the link closes the sheet.
