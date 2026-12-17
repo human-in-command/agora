@@ -446,18 +446,14 @@ const FROZEN_AGORA_CSS_LINES = 2452;
 // shrinking passes CI with no table update. Lower an entry only by
 // refactoring the file at or below the cap, in the same change. Keys sorted.
 const FROZEN_JS_OVER_CAP = {
-  'all-documents-pure.js': 703,
-  'attachments-pure.js': 656,
   'decks-pure.js': 2433,
   'decks-screen.js': 3456,
   'documents-pure.js': 927,
   'events-pure.js': 956,
-  'for-you-pure.js': 733,
   'machines-pure.js': 1406,
   'network-g5-pure.js': 2084,
   'network-pure.js': 2049,
   'network-scene.js': 5856,
-  'usage-pure.js': 779,
 };
 
 const FROZEN_CSS_OVER_CAP = {};
