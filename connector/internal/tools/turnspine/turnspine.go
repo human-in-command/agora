@@ -77,3 +77,10 @@ type Spine[C Conv] interface {
 	// SpineAfterFirst: called with the lock held, once awaitsFirst is false.
 	SpineAfterFirst(c C)
 }
+
+// Watcher: the optional Spine capability of a turn-based adapter with a watch
+// on its started turns (a turn that must not hang forever). Type-asserted at
+// the call sites: adapters without a watcher do not implement it.
+type Watcher[C Conv] interface {
+	SpineWatch(c C, ev *Persisted)
+}

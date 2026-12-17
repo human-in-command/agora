@@ -87,7 +87,10 @@ func Start(argv []string, folder string, env []string) (Turn, error) {
 // StartOnFiles: runs a turn, its output written to files (re-read after a
 // connector restart).
 func StartOnFiles(argv []string, folder string, env []string, output, errs string) (Turn, error) {
-	so, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	// O_APPEND with O_TRUNC: truncated at open, then every write (the
+	// child's and an appended stop event's) goes to the end — a late writer
+	// cannot overwrite what was appended.
+	so, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -182,11 +185,19 @@ func Summary(s, fallback string) string {
 	return s
 }
 
-// EndErrors: the useful lines of a stderr tail, without ANSI frames.
+// isLogLine: a line of a --print-logs style log; not part of a failure message.
+func isLogLine(l string) bool {
+	return strings.HasPrefix(l, "level=") || strings.HasPrefix(l, "timestamp=") && strings.Contains(l, " level=")
+}
+
+// EndErrors: the useful lines of a stderr tail, without ANSI frames or log lines.
 func EndErrors(s string) string {
 	var useful []string
 	for _, l := range strings.Split(reAnsi.ReplaceAllString(s, ""), "\n") {
 		l = strings.Trim(strings.TrimSpace(l), frame)
+		if isLogLine(l) {
+			continue
+		}
 		if strings.IndexFunc(l, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
 			useful = append(useful, Summary(l, ""))
 		}

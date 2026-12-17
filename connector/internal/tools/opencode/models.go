@@ -34,6 +34,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
+	"agora/connector/internal/tools/turnspine"
 )
 
 const (
@@ -263,7 +264,7 @@ func readCLIModels(bin, provider string) (string, error) {
 	return readStdoutViaTempFile("", func(stdout *os.File) error {
 		cmd, end := machine.CommandWithTimeout(60*time.Second, bin, "models", provider, "--verbose")
 		defer end()
-		hideWindow(cmd)
+		turnspine.HideWindow(cmd)
 		cmd.Stdout = stdout
 		return cmd.Run()
 	})
@@ -306,8 +307,8 @@ type providerCatalogCache struct {
 // read. "" (no unique account known) reads the default provider's catalogue.
 func (a *Agent) WireAccountProvider(provider string) {
 	a.mmu.Lock()
-	if provider != a.accountProvider {
-		a.accountProvider = provider
+	if provider != a.AccountProvider {
+		a.AccountProvider = provider
 		a.modelsRead = nil // another provider's catalogue must not serve as this one's
 		a.modelsProvider = ""
 	}
@@ -318,17 +319,17 @@ func (a *Agent) WireAccountProvider(provider string) {
 func (a *Agent) catalogProvider() string {
 	a.mmu.Lock()
 	defer a.mmu.Unlock()
-	if a.accountProvider == "" {
+	if a.AccountProvider == "" {
 		return FreeProvider
 	}
-	return a.accountProvider
+	return a.AccountProvider
 }
 
 // CatalogModels: contract.ModelCatalog. The machine configuration first (its
 // entries held to ModelAllowed), then the CLI catalogue of the wired
 // provider (cached per provider).
 func (a *Agent) CatalogModels() []contract.CatalogModel {
-	if l := contract.ConfModels(a.conf); l != nil {
+	if l := contract.ConfModels(a.Conf); l != nil {
 		var kept []contract.CatalogModel
 		for _, m := range l {
 			if ModelAllowed(m.ID) == nil {
@@ -348,7 +349,7 @@ func (a *Agent) CatalogModelsFor(provider string) []contract.CatalogModel {
 	if provider == "" {
 		provider = FreeProvider
 	}
-	if l := contract.ConfModels(a.conf); l != nil {
+	if l := contract.ConfModels(a.Conf); l != nil {
 		var kept []contract.CatalogModel
 		for _, m := range l {
 			if ModelAllowed(m.ID) == nil && strings.HasPrefix(m.ID, provider+"/") {
@@ -389,9 +390,9 @@ func (a *Agent) CatalogModelsFor(provider string) []contract.CatalogModel {
 		if err == nil && parseErr == nil && len(l) > 0 {
 			entry.models = l
 		} else if parseErr != nil {
-			a.journal("models not re-read (opencode models: %v, for %s)", parseErr, provider)
+			a.SpineJournal("models not re-read (opencode models: %v, for %s)", parseErr, provider)
 		} else {
-			a.journal("models not re-read (opencode models: %s, %d readable model(s) for %s)", exitCode(err), len(l), provider)
+			a.SpineJournal("models not re-read (opencode models: %s, %d readable model(s) for %s)", turnspine.ExitCode(err), len(l), provider)
 		}
 		now := time.Now()
 		entry.binary, entry.modTime, entry.triedAt = bin, modTime, now
@@ -431,7 +432,7 @@ func (a *Agent) windowOf(model string) int {
 	if model == "" {
 		return 0
 	}
-	if c := contract.ConfModels(a.conf); c != nil {
+	if c := contract.ConfModels(a.Conf); c != nil {
 		for _, m := range c {
 			if m.ID == model {
 				return m.Window

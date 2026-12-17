@@ -169,6 +169,9 @@ func ResumeOne[C Conv](s Spine[C], c C) {
 		}
 		s.SpineUnlock()
 		s.SpineJournal("spawn %s: turn readopted (pid %d)", name, ev.PID)
+		if w, ok := any(s).(Watcher[C]); ok {
+			w.SpineWatch(c, ev)
+		}
 		s.SpineInBackground(func() { FollowToEnd(s, c) })
 		s.SpineInBackground(func() { ReapIfChild(s, c, ev.PID) })
 		return
@@ -370,6 +373,9 @@ func Memorize[C Conv](s Spine[C], c C, t Turn, detached, first bool, messages []
 	c.SetSpineTurnSince(s.SpineNowISO())
 	s.SpineUnlock()
 	s.SpinePersist()
+	if w, ok := any(s).(Watcher[C]); ok {
+		w.SpineWatch(c, ev)
+	}
 }
 
 // EraseTurn: the in-memory turn is over — drop it and its persisted record.
