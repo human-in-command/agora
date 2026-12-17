@@ -87,7 +87,7 @@
     "server/internal/adapters/httpapi/handlers_content.go": 92,
     "server/internal/adapters/httpapi/handlers_content_gateways_manage.go": 1,
     "server/internal/adapters/httpapi/handlers_content_gateways_runtime.go": 0,
-    "server/internal/adapters/httpapi/handlers_content_documents_lifecycle.go": 4,
+    "server/internal/adapters/httpapi/handlers_content_documents_lifecycle.go": 0,
     "server/internal/adapters/httpapi/handlers_content_secrets.go": 2,
     "server/internal/adapters/httpapi/handlers_handoffs.go": 0,
     "server/internal/adapters/httpapi/handlers_incidents.go": 0,
@@ -137,7 +137,7 @@
     "server/internal/adapters/httpapi/ui_overview_sharing.go": 4,
     "server/internal/adapters/httpapi/ui_parity.go": 34
   },
-  "httpapi_sql_total": 342,
+  "httpapi_sql_total": 338,
   "httpapi_untyped_maps": {
     "server/internal/adapters/httpapi/agent_public_names.go": 0,
     "server/internal/adapters/httpapi/block_panels.go": 0,

@@ -81,6 +81,9 @@ type ContentRepository interface {
 		actorLabel string,
 		now time.Time,
 	) (domain.Document, error)
+	// SetDocumentArchived writes the archive markers of one document; a nil
+	// timestamp and author restore it.
+	SetDocumentArchived(ctx context.Context, threadID, docID int64, archivedAt *time.Time, archivedBy *string) error
 
 	// Attachments.
 	CreateAttachment(ctx context.Context, att domain.Attachment, now time.Time) (domain.Attachment, error)
@@ -116,6 +119,9 @@ type ContentRepository interface {
 	ListBlockProposals(ctx context.Context, threadID, blockID int64) ([]domain.BlockProposal, error)
 
 	// Multi-thread document attachments (deck_threads).
+	// SetDeckPinnedForThread writes the pin markers on the deck and on its link to
+	// one thread, so a document and the deck backing it never disagree.
+	SetDeckPinnedForThread(ctx context.Context, deckID, threadID int64, pinnedAt *time.Time, pinnedBy *string) error
 	ResolveDeckID(ctx context.Context, rawID int64) (int64, error)
 	ResolveLegacyDocumentDeckID(ctx context.Context, legacyDocID int64) (int64, error)
 	GetThreadDeckPolicy(ctx context.Context, threadID int64, now time.Time) (domain.ThreadDeckPolicy, error)
