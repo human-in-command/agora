@@ -1,6 +1,6 @@
 //go:build windows
 
-package vibe
+package turnspine
 
 // The process tree of a turn on Windows: `taskkill /T /F` on the turn's pid.
 
@@ -16,17 +16,22 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func prepareTree(c *exec.Cmd) { hideWindow(c) }
+// Prepare: the turn runs without a console window.
+func Prepare(c *exec.Cmd) { HideWindow(c) }
 
-func hideWindow(c *exec.Cmd) {
+// HideWindow: no console window for the turn's process.
+func HideWindow(c *exec.Cmd) {
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 }
 
-func reapChild(int) error { return errors.New("no child to reap on Windows") }
+// ReapChild: no child to reap on Windows.
+func ReapChild(int) error { return errors.New("no child to reap on Windows") }
 
-func waitWriters(int) {}
+// WaitWriters: no-op on Windows.
+func WaitWriters(int) {}
 
-func stopPid(pid int) error {
+// StopPid: taskkill /T /F on a pid.
+func StopPid(pid int) error {
 	if pid <= 0 {
 		return nil
 	}
@@ -35,17 +40,18 @@ func stopPid(pid int) error {
 		tk = filepath.Join(r, "System32", "taskkill.exe")
 	}
 	k := exec.Command(tk, "/PID", strconv.Itoa(pid), "/T", "/F")
-	hideWindow(k)
+	HideWindow(k)
 	return k.Run()
 }
 
-func stopTree(c *exec.Cmd, done <-chan struct{}) error {
+// StopTree: taskkill /T /F on the turn's process tree.
+func StopTree(c *exec.Cmd, done <-chan struct{}) error {
 	tk := "taskkill.exe"
 	if r := os.Getenv("SystemRoot"); r != "" {
 		tk = filepath.Join(r, "System32", "taskkill.exe")
 	}
 	k := exec.Command(tk, "/PID", strconv.Itoa(c.Process.Pid), "/T", "/F")
-	hideWindow(k)
+	HideWindow(k)
 	err := k.Run()
 	select {
 	case <-done:
@@ -58,7 +64,8 @@ func stopTree(c *exec.Cmd, done <-chan struct{}) error {
 	return c.Process.Kill()
 }
 
-func activeTree(c *exec.Cmd) bool {
+// ActiveTree: whether the turn's process is still running.
+func ActiveTree(c *exec.Cmd) bool {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(c.Process.Pid))
 	if err != nil {
 		return false
