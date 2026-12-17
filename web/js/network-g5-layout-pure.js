@@ -5,7 +5,7 @@
  * Pure logic: neither DOM nor network.
  */
 
-import { circularMeanAngle, resolveCompassSlots } from './network-g5-angles-pure.js';
+import { circularMeanAngle, g5PointAngle, g5ThreadAngle, resolveCompassSlots } from './network-g5-angles-pure.js';
 import { GLIDE, applyGlide, makeRoomForBite, membership, placesOf, planGlide, shrinkIsland, tightenRing } from './network-g5-glide-pure.js';
 import { arrange, arrangeIsland, arrangeSessionsOrganic, insertOrganicIsland, packCrown, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
 import { G5, cmp, columnHead, extentOf, floorHeights, islandHeight, islandOrder, threadFloor } from './network-g5-measures-pure.js';
@@ -174,6 +174,20 @@ function g5ColdLayout(m) {
   return O;
 }
 
+/**
+ * The absolute positions of the sessions: each one on its island, its column height read from
+ * its context percentage.
+ */
+function g5SessionPositions(O, r) {
+  const posS = new Map();
+  for (const island of O) for (const n of island.m) {
+    n.x = island.x + n.lx; n.z = island.z + n.lz;
+    const t = columnHead(n.pct, r);
+    posS.set(n.id, { x: n.x, y: t.y, z: n.z, h: t.h });
+  }
+  return posS;
+}
+
 export function layoutG5(entry, settings = G5) {
   const m = g5Model(entry, settings);
   const { r, b2Active, mem, sessions, extSessions, lentSessions, threads, sharing, byRepository,
@@ -185,26 +199,9 @@ export function layoutG5(entry, settings = G5) {
   } else {
     O = g5ColdLayout(m);
   }
-  const posS = new Map();
-  for (const island of O) for (const n of island.m) {
-    n.x = island.x + n.lx; n.z = island.z + n.lz;
-    const t = columnHead(n.pct, r);
-    posS.set(n.id, { x: n.x, y: t.y, z: n.z, h: t.h });
-  }
+  const posS = g5SessionPositions(O, r);
 
   const islandByRepo = new Map(O.map((island) => [island.repo, island]));
-  const localPointAngle = (p) => {
-    if (!p) return null;
-    if (Math.hypot(p.x, p.z) > 1e-3) return Math.atan2(p.z, p.x);
-    const il = islandByRepo.get(p.repo);
-    if (il && Math.hypot(il.x, il.z) > 1e-3) return Math.atan2(il.z, il.x);
-    return null;
-  };
-  const threadLocalAngle = (f) => {
-    if (!f || !f.ps || !f.ps.length) return null;
-    const angs = f.ps.map(localPointAngle).filter(Number.isFinite);
-    return circularMeanAngle(angs);
-  };
 
   // Display positions derived from the stored base positions of O: lent-agent bites and neighbor
   // displacements mutate only these display copies so `memory.iles` stays anchored across refreshes.
@@ -246,7 +243,7 @@ export function layoutG5(entry, settings = G5) {
       map.get(key).push(ang);
     };
     for (const f of threads) {
-      const ang = threadLocalAngle(f);
+      const ang = g5ThreadAngle(f, islandByRepo);
       if (!Number.isFinite(ang)) continue;
       const threadPeers = new Set();
       for (const p of f.extPs || []) {
@@ -270,7 +267,7 @@ export function layoutG5(entry, settings = G5) {
     const lentVotes = new Map();
     for (const ls of lentSessions) {
       const il = islandByRepo.get(ls.repo);
-      const ang = il ? localPointAngle({ x: il.x, z: il.z, repo: ls.repo }) : null;
+      const ang = il ? g5PointAngle({ x: il.x, z: il.z, repo: ls.repo }, islandByRepo) : null;
       if (!Number.isFinite(ang)) continue;
       if (!lentVotes.has(ls.lentTeam)) lentVotes.set(ls.lentTeam, new Map());
       lentVotes.get(ls.lentTeam).set(ls.repo, ang);
@@ -289,7 +286,7 @@ export function layoutG5(entry, settings = G5) {
     const teamAngles = new Map();
     // the quarter of a team faces the island that straddles it
     for (const [repo] of lentShares) {
-      const il = islandByRepo.get(repo), ang = il && localPointAngle({ x: il.x, z: il.z, repo });
+      const il = islandByRepo.get(repo), ang = il && g5PointAngle({ x: il.x, z: il.z, repo }, islandByRepo);
       if (Number.isFinite(ang)) teamRawAngles.set(lentTeams.get(repo)[0], [ang]);
     }
     for (const [tid, list] of teamRawAngles) {
@@ -491,7 +488,7 @@ export function layoutG5(entry, settings = G5) {
       const angs = [];
       for (const tid of g.fils || []) {
         const f = threadById.get(tid);
-        const la = threadLocalAngle(f);
+        const la = g5ThreadAngle(f, islandByRepo);
         if (Number.isFinite(la)) {
           angs.push(la);
           continue;
@@ -526,7 +523,7 @@ export function layoutG5(entry, settings = G5) {
         const f = threadById.get(tid);
         if (!f) continue;
         // a thread without session is in front of the human
-        const a = f.ps.length ? threadLocalAngle(f) : Math.PI / 2;
+        const a = f.ps.length ? g5ThreadAngle(f, islandByRepo) : Math.PI / 2;
         if (Number.isFinite(a)) angs.push(a);
       }
       return { id: g.id, span: 0, target: circularMeanAngle(angs) };
