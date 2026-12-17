@@ -902,6 +902,7 @@
     "args": {
      "goal": null,
      "confirm": false,
+     "confirm_exhausted": false,
      "repo": null,
      "folder": null,
      "effort": null,
@@ -946,6 +947,7 @@
     "args": {
      "goal": "le fil du lot",
      "confirm": false,
+     "confirm_exhausted": false,
      "repo": "d",
      "folder": null,
      "effort": null,
@@ -965,6 +967,73 @@
      "output_schema": null
     },
     "commande": "spawn",
+    "json": false,
+    "session": null
+   },
+   "usage": null
+  },
+  {
+   "argv": [
+    "lancer",
+    "35",
+    "--poste",
+    "p",
+    "--outil",
+    "o",
+    "--role",
+    "r",
+    "--confirmer-epuise"
+   ],
+   "requete": {
+    "args": {
+     "goal": null,
+     "confirm": false,
+     "confirm_exhausted": true,
+     "repo": null,
+     "folder": null,
+     "effort": null,
+     "file": null,
+     "thread": 35,
+     "isolation": null,
+     "model": null,
+     "level": null,
+     "new_thread": null,
+     "tool": "o",
+     "machine": "p",
+     "role": "r",
+     "doc": [],
+     "readonly": false,
+     "approved_by": null,
+     "because": null,
+     "output_schema": null
+    },
+    "commande": "spawn",
+    "json": false,
+    "session": null
+   },
+   "usage": null
+  },
+  {
+   "argv": [
+    "relais",
+    "12",
+    "--reason",
+    "why",
+    "--confirm-exhausted"
+   ],
+   "requete": {
+    "args": {
+     "reason": "why",
+     "tool": null,
+     "model": null,
+     "effort": null,
+     "level": null,
+     "confirm": false,
+     "confirm_exhausted": true,
+     "approved_by": null,
+     "session": "12"
+    },
+    "commande": "handoff",
     "json": false,
     "session": null
    },
