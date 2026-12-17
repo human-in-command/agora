@@ -34,17 +34,19 @@ func TestOfferModelAllowedAcceptsTheFreeRouter(t *testing.T) {
 	}
 }
 
-// freeRouterLine is the router as the shipped grid ranks it. (Kilo Gateway
+// freeRouterLine is the router as the shipped grid ranks it under OpenCode
+// (several tools may list it under the openrouter account — pi, dsh — so the
+// line is looked up scoped to its tool, not by file order). (Kilo Gateway
 // ranks its own free router as "free" under the kilo account: the bare name
 // alone does not say which provider's router it is.)
 func freeRouterLine(t *testing.T) AvailableModel {
 	t.Helper()
 	for _, m := range ShippedModels() {
-		if m.ID == "free" && m.Account == "openrouter" {
+		if m.ID == "free" && m.Account == "openrouter" && m.Tool == "opencode" {
 			return m
 		}
 	}
-	t.Fatal("the shipped grid does not rank the free router")
+	t.Fatal("the shipped grid does not rank the free router under opencode")
 	return AvailableModel{}
 }
 
@@ -76,8 +78,8 @@ func TestShippedGridRanksTheFreeRouterAtStandard(t *testing.T) {
 	if got := ModelRank("opencode", OpenRouterFreeRouter); got != BasicRank {
 		t.Errorf("router rank = %d, want %d", got, BasicRank)
 	}
-	if got := ToolOfModel(OpenRouterFreeRouter); got != "opencode" {
-		t.Errorf("the grid lists the router under %q, want opencode", got)
+	if line, ok := gridLine("opencode", OpenRouterFreeRouter, ""); !ok || line.Tool != "opencode" {
+		t.Errorf("the grid does not list the router under opencode: %+v ok=%v", line, ok)
 	}
 	// The owner's settings name it by its declared identifier or by the grid's.
 	moved := []LevelModelChoice{{Tool: "opencode", LevelRank: StandardRank, ModelID: "free"}}
