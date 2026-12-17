@@ -302,12 +302,10 @@ func (s *MessagingService) tryCreateOfflineInvite(txCtx context.Context, actor d
 		return false, cErr
 	}
 	if created {
-		by := s.actorEntry(txCtx, th.ID, inviter)
-		invited := newEntryActor(target.handle, target.sessionRole)
 		evMap := map[string]any{
 			"invite":      target.handle,
 			"agent_id":    target.agentID,
-			"by":          by.ref,
+			"by":          inviter.handle,
 			"by_agent_id": inviter.agentID,
 			"state":       "pending",
 		}
@@ -322,7 +320,7 @@ func (s *MessagingService) tryCreateOfflineInvite(txCtx context.Context, actor d
 			Kind:            domain.MessageKindSystem,
 			CausedByAgent:   &inviter.agentID,
 			CausedBySession: inviter.sessionID,
-			Content:         fmt.Sprintf("%s invited %s: waiting for its next session%s.", by.name, invited.name, entryReasonTail(in.Reason)),
+			Content:         fmt.Sprintf("%s invited %s: waiting for its next session%s.", inviter.handle, target.handle, entryReasonTail(in.Reason)),
 			Event:           "invited",
 			EventData:       evPayload,
 			CreatedAt:       now,
@@ -387,12 +385,10 @@ func (s *MessagingService) addInviteParticipant(txCtx context.Context, th domain
 	}
 	if wasAdded {
 		inviteRef := target.displayRef()
-		invited := newEntryActor(target.handle, target.sessionRole)
-		by := s.actorEntry(txCtx, th.ID, inviter)
 		evMap := map[string]any{
 			"invite":      inviteRef,
 			"agent_id":    target.agentID,
-			"qui":         by.ref,
+			"qui":         inviter.handle,
 			"by_agent_id": inviter.agentID,
 		}
 		if reason != "" {
@@ -406,7 +402,7 @@ func (s *MessagingService) addInviteParticipant(txCtx context.Context, th domain
 			Kind:            domain.MessageKindSystem,
 			CausedByAgent:   &inviter.agentID,
 			CausedBySession: inviter.sessionID,
-			Content:         fmt.Sprintf("%s invited by %s%s.", invited.name, by.name, entryReasonNote(reason)),
+			Content:         fmt.Sprintf("%s invited by %s%s.", inviteRef, inviter.handle, entryReasonNote(reason)),
 			Event:           "invited",
 			EventData:       evPayload,
 			CreatedAt:       now,

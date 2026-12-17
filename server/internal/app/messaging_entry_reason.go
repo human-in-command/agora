@@ -4,7 +4,6 @@ package app
 // with the event and said in its line (#943).
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -49,36 +48,6 @@ func validateEntryReason(actor domain.Actor, raw, command string) (string, error
 		)
 	}
 	return reason, nil
-}
-
-// entryActor is who a join or invite line names: the role first, the handle in
-// the detail. ref keeps the role after '#', the form the interface reads; name
-// is what a sentence says.
-type entryActor struct {
-	ref  string
-	name string
-}
-
-func newEntryActor(handle, role string) entryActor {
-	handle = strings.TrimSpace(handle)
-	role = strings.TrimSpace(role)
-	if role == "" {
-		return entryActor{ref: handle, name: handle}
-	}
-	return entryActor{ref: handle + "#" + role, name: role}
-}
-
-// actorEntry names the acting session; its role comes from its participant row.
-func (s *MessagingService) actorEntry(ctx context.Context, threadID int64, me resolvedActorIdentity) entryActor {
-	handle := strings.TrimSpace(me.handle)
-	if handle == "" || threadID <= 0 || me.sessionID == nil || *me.sessionID <= 0 {
-		return newEntryActor(handle, "")
-	}
-	p, found, err := s.repo.FindParticipant(ctx, threadID, me.agentID, me.sessionID)
-	if err != nil || !found {
-		return newEntryActor(handle, "")
-	}
-	return newEntryActor(handle, p.SessionRole)
 }
 
 // entryReasonNote is the tail a sentence adds when a reason is known.
