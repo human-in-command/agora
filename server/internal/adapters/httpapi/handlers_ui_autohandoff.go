@@ -139,56 +139,56 @@ func (rt *Router) handleUIAutoHandoffSettings(w http.ResponseWriter, r *http.Req
 	WriteJSON(w, http.StatusOK, payload)
 }
 
-func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.Request) {
-	actor, err := rt.requireUIOperator(r)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
+// autoHandoffSettingsRequest is the decoded body of PUT /api/v3/ui/settings/auto-handoff.
+type autoHandoffSettingsRequest struct {
+	Active                        *bool  `json:"active"`
+	Enabled                       *bool  `json:"enabled"`
+	Threshold                     *int   `json:"threshold"`
+	OnUnavailable                 *bool  `json:"on_unavailable"`
+	WakeupsPaused                 *bool  `json:"wakeups_paused"`
+	WarmHibernateEnabled          *bool  `json:"warm_hibernate_enabled"`
+	WarmHibernateIdleMinutes      *int   `json:"warm_hibernate_idle_minutes"`
+	WarmHibernateContextMin       *int   `json:"warm_hibernate_context_min"`
+	WarmHibernateFallbackRequests *int   `json:"warm_hibernate_fallback_requests"`
+	WarmHibernateFallbackTokens   *int64 `json:"warm_hibernate_fallback_tokens"`
+}
+
+// activeValue resolves the "active" flag, accepting the legacy "enabled" alias.
+func (b autoHandoffSettingsRequest) activeValue() *bool {
+	if b.Active != nil {
+		return b.Active
 	}
-	var body struct {
-		Active                        *bool  `json:"active"`
-		Enabled                       *bool  `json:"enabled"`
-		Threshold                     *int   `json:"threshold"`
-		OnUnavailable                 *bool  `json:"on_unavailable"`
-		WakeupsPaused                 *bool  `json:"wakeups_paused"`
-		WarmHibernateEnabled          *bool  `json:"warm_hibernate_enabled"`
-		WarmHibernateIdleMinutes      *int   `json:"warm_hibernate_idle_minutes"`
-		WarmHibernateContextMin       *int   `json:"warm_hibernate_context_min"`
-		WarmHibernateFallbackRequests *int   `json:"warm_hibernate_fallback_requests"`
-		WarmHibernateFallbackTokens   *int64 `json:"warm_hibernate_fallback_tokens"`
-	}
+	return b.Enabled
+}
+
+// empty reports whether no setting field was provided at all.
+func (b autoHandoffSettingsRequest) empty() bool {
+	return b.activeValue() == nil && b.Threshold == nil && b.OnUnavailable == nil &&
+		b.WakeupsPaused == nil && b.WarmHibernateEnabled == nil &&
+		b.WarmHibernateIdleMinutes == nil && b.WarmHibernateContextMin == nil &&
+		b.WarmHibernateFallbackRequests == nil && b.WarmHibernateFallbackTokens == nil
+}
+
+// parseAutoHandoffSettingsRequest decodes the request body and checks it.
+func parseAutoHandoffSettingsRequest(w http.ResponseWriter, r *http.Request) (autoHandoffSettingsRequest, error) {
+	var body autoHandoffSettingsRequest
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
+		return body, err
 	}
-	activeVal := body.Active
-	if activeVal == nil {
-		activeVal = body.Enabled
-	}
-	if activeVal == nil &&
-		body.Threshold == nil &&
-		body.OnUnavailable == nil &&
-		body.WakeupsPaused == nil &&
-		body.WarmHibernateEnabled == nil &&
-		body.WarmHibernateIdleMinutes == nil &&
-		body.WarmHibernateContextMin == nil &&
-		body.WarmHibernateFallbackRequests == nil &&
-		body.WarmHibernateFallbackTokens == nil {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+	if body.empty() {
+		return body, domain.InvalidInput(
 			apiv3.CodeInvalidField,
 			"At least one setting field must be provided.",
 			"Send active, threshold, on_unavailable, wakeups_paused, or a warm_hibernate_* setting.",
-		))
-		return
+		)
 	}
 	if body.Threshold != nil && (*body.Threshold < autoHandoffMinThreshold || *body.Threshold > autoHandoffMaxThreshold) {
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
+		return body, domain.InvalidInput(
 			apiv3.CodeInvalidField,
 			fmt.Sprintf("threshold must be between %d and %d.", autoHandoffMinThreshold, autoHandoffMaxThreshold),
 			"Choose a context threshold between 150000 and 900000 tokens.",
 			apiv3.FieldProblem{Name: "threshold", Problem: "out of range"},
-		))
-		return
+		)
 	}
 	if err := domain.ValidateWarmHibernateSettingsUpdate(
 		body.WarmHibernateIdleMinutes,
@@ -196,61 +196,72 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 		body.WarmHibernateFallbackRequests,
 		body.WarmHibernateFallbackTokens,
 	); err != nil {
+		return body, err
+	}
+	return body, nil
+}
+
+// buildAutoHandoffSettingsUpdate builds the UPDATE users statement carrying
+// exactly the fields the request provided, owner id last.
+func buildAutoHandoffSettingsUpdate(body autoHandoffSettingsRequest, userID int64) (string, []any) {
+	var sets []string
+	var args []any
+	add := func(field string, val any) {
+		args = append(args, val)
+		sets = append(sets, fmt.Sprintf("%s = $%d", field, len(args)))
+	}
+	if activeVal := body.activeValue(); activeVal != nil {
+		add("auto_successor", *activeVal)
+	}
+	if body.Threshold != nil {
+		add("auto_successor_threshold", *body.Threshold)
+	}
+	if body.OnUnavailable != nil {
+		add("auto_switch_on_unavailable", *body.OnUnavailable)
+	}
+	if body.WakeupsPaused != nil {
+		add("wakeups_paused", *body.WakeupsPaused)
+	}
+	if body.WarmHibernateEnabled != nil {
+		add("warm_hibernate_enabled", *body.WarmHibernateEnabled)
+	}
+	if body.WarmHibernateIdleMinutes != nil {
+		add("warm_hibernate_idle_minutes", *body.WarmHibernateIdleMinutes)
+	}
+	if body.WarmHibernateContextMin != nil {
+		add("warm_hibernate_context_min", *body.WarmHibernateContextMin)
+	}
+	if body.WarmHibernateFallbackRequests != nil {
+		add("warm_hibernate_fallback_requests", *body.WarmHibernateFallbackRequests)
+	}
+	if body.WarmHibernateFallbackTokens != nil {
+		add("warm_hibernate_fallback_tokens", *body.WarmHibernateFallbackTokens)
+	}
+	args = append(args, userID)
+	return fmt.Sprintf("UPDATE users SET %s WHERE id = $%d", strings.Join(sets, ", "), len(args)), args
+}
+
+func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	body, err := parseAutoHandoffSettingsRequest(w, r)
+	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	if rt.deps.DB != nil {
-		var sets []string
-		var args []any
-		if activeVal != nil {
-			args = append(args, *activeVal)
-			sets = append(sets, fmt.Sprintf("auto_successor = $%d", len(args)))
-		}
-		if body.Threshold != nil {
-			args = append(args, *body.Threshold)
-			sets = append(sets, fmt.Sprintf("auto_successor_threshold = $%d", len(args)))
-		}
-		if body.OnUnavailable != nil {
-			args = append(args, *body.OnUnavailable)
-			sets = append(sets, fmt.Sprintf("auto_switch_on_unavailable = $%d", len(args)))
-		}
-		if body.WakeupsPaused != nil {
-			args = append(args, *body.WakeupsPaused)
-			sets = append(sets, fmt.Sprintf("wakeups_paused = $%d", len(args)))
-		}
-		if body.WarmHibernateEnabled != nil {
-			args = append(args, *body.WarmHibernateEnabled)
-			sets = append(sets, fmt.Sprintf("warm_hibernate_enabled = $%d", len(args)))
-		}
-		if body.WarmHibernateIdleMinutes != nil {
-			args = append(args, *body.WarmHibernateIdleMinutes)
-			sets = append(sets, fmt.Sprintf("warm_hibernate_idle_minutes = $%d", len(args)))
-		}
-		if body.WarmHibernateContextMin != nil {
-			args = append(args, *body.WarmHibernateContextMin)
-			sets = append(sets, fmt.Sprintf("warm_hibernate_context_min = $%d", len(args)))
-		}
-		if body.WarmHibernateFallbackRequests != nil {
-			args = append(args, *body.WarmHibernateFallbackRequests)
-			sets = append(sets, fmt.Sprintf("warm_hibernate_fallback_requests = $%d", len(args)))
-		}
-		if body.WarmHibernateFallbackTokens != nil {
-			args = append(args, *body.WarmHibernateFallbackTokens)
-			sets = append(sets, fmt.Sprintf("warm_hibernate_fallback_tokens = $%d", len(args)))
-		}
-		args = append(args, actor.UserID)
-		query := fmt.Sprintf("UPDATE users SET %s WHERE id = $%d", strings.Join(sets, ", "), len(args))
-
+		query, args := buildAutoHandoffSettingsUpdate(body, actor.UserID)
 		if body.WakeupsPaused == nil {
 			if _, err := rt.deps.DB.Exec(r.Context(), query, args...); err != nil {
 				WriteError(w, r, rt.deps.Logger, fmt.Errorf("update auto-handoff settings: %w", err))
 				return
 			}
-		} else {
-			if err := rt.updateSettingsWithWakeupPauseTransition(r.Context(), actor.UserID, *body.WakeupsPaused, query, args); err != nil {
-				WriteError(w, r, rt.deps.Logger, err)
-				return
-			}
+		} else if err := rt.updateSettingsWithWakeupPauseTransition(r.Context(), actor.UserID, *body.WakeupsPaused, query, args); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
+			return
 		}
 	}
 	payload, err := rt.buildAutoHandoffPayload(r.Context(), actor.UserID)
@@ -259,6 +270,88 @@ func (rt *Router) handleSetUIAutoHandoffSettings(w http.ResponseWriter, r *http.
 		return
 	}
 	WriteJSON(w, http.StatusOK, payload)
+}
+
+// lockWakeupsPaused reads and row-locks the owner's wakeups_paused inside the tx.
+func lockWakeupsPaused(ctx context.Context, tx pgx.Tx, userID int64) (bool, error) {
+	var wasPaused bool
+	if err := tx.QueryRow(ctx, `SELECT wakeups_paused FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&wasPaused); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, domain.ErrNotFound
+		}
+		return false, fmt.Errorf("lock user wakeups_paused %d: %w", userID, err)
+	}
+	return wasPaused, nil
+}
+
+// listOverdueWakeupsForResume reads the overdue active wake-ups of the owner,
+// locked, in fire order.
+func listOverdueWakeupsForResume(ctx context.Context, tx pgx.Tx, userID int64, now time.Time) ([]domain.PausedWakeup, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT w.id, w.first_fire_at, w.interval_seconds, COALESCE(w.days, ''), w.ends_at, w.next_fire_at
+		FROM wakeups w
+		JOIN threads t ON t.id = w.thread_id
+		JOIN agents a ON a.id = w.set_by_agent
+		JOIN machines m ON m.id = a.machine_id
+		WHERE m.owner_user_id = $1
+		  AND w.state = 'active'
+		  AND t.state = 'open'
+		  AND w.next_fire_at IS NOT NULL
+		  AND w.next_fire_at <= $2
+		ORDER BY w.next_fire_at ASC, w.id ASC
+		FOR UPDATE OF w
+	`, userID, now)
+	if err != nil {
+		return nil, fmt.Errorf("list overdue wakeups on pause exit: %w", err)
+	}
+	defer rows.Close()
+	var overdue []domain.PausedWakeup
+	for rows.Next() {
+		var item domain.PausedWakeup
+		if err := rows.Scan(
+			&item.ID,
+			&item.FirstFireAt,
+			&item.IntervalSeconds,
+			&item.Days,
+			&item.EndsAt,
+			&item.NextFireAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan overdue wakeup on pause exit: %w", err)
+		}
+		overdue = append(overdue, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate overdue wakeups on pause exit: %w", err)
+	}
+	return overdue, nil
+}
+
+// applyWakeupResumeActions applies the planned reschedule/stop actions in the tx.
+func applyWakeupResumeActions(ctx context.Context, tx pgx.Tx, actions []domain.WakeupResumeAction, now time.Time) error {
+	for _, act := range actions {
+		switch act.Kind {
+		case domain.WakeupResumeReschedule:
+			if _, err := tx.Exec(ctx, `
+				UPDATE wakeups
+				SET next_fire_at = $1
+				WHERE id = $2 AND state = 'active'
+			`, *act.NextFireAt, act.ID); err != nil {
+				return fmt.Errorf("reschedule wakeup %d on pause exit: %w", act.ID, err)
+			}
+		case domain.WakeupResumeStop:
+			if _, err := tx.Exec(ctx, `
+				UPDATE wakeups
+				SET state = $1,
+				    end_reason = $2,
+				    next_fire_at = NULL,
+				    finished_at = $3
+				WHERE id = $4 AND state = 'active'
+			`, domain.WakeupStateStopped, act.EndReason, now, act.ID); err != nil {
+				return fmt.Errorf("stop wakeup %d on pause exit: %w", act.ID, err)
+			}
+		}
+	}
+	return nil
 }
 
 // updateSettingsWithWakeupPauseTransition atomically updates the owner's settings
@@ -277,12 +370,9 @@ func (rt *Router) updateSettingsWithWakeupPauseTransition(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var wasPaused bool
-	if err := tx.QueryRow(ctx, `SELECT wakeups_paused FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&wasPaused); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return domain.ErrNotFound
-		}
-		return fmt.Errorf("lock user wakeups_paused %d: %w", userID, err)
+	wasPaused, err := lockWakeupsPaused(ctx, tx, userID)
+	if err != nil {
+		return err
 	}
 
 	if _, err := tx.Exec(ctx, updateQuery, updateArgs...); err != nil {
@@ -291,68 +381,13 @@ func (rt *Router) updateSettingsWithWakeupPauseTransition(
 
 	if wasPaused && !nextPaused {
 		now := rt.deps.Clock.Now().UTC()
-		rows, err := tx.Query(ctx, `
-			SELECT w.id, w.first_fire_at, w.interval_seconds, COALESCE(w.days, ''), w.ends_at, w.next_fire_at
-			FROM wakeups w
-			JOIN threads t ON t.id = w.thread_id
-			JOIN agents a ON a.id = w.set_by_agent
-			JOIN machines m ON m.id = a.machine_id
-			WHERE m.owner_user_id = $1
-			  AND w.state = 'active'
-			  AND t.state = 'open'
-			  AND w.next_fire_at IS NOT NULL
-			  AND w.next_fire_at <= $2
-			ORDER BY w.next_fire_at ASC, w.id ASC
-			FOR UPDATE OF w
-		`, userID, now)
+		overdue, err := listOverdueWakeupsForResume(ctx, tx, userID, now)
 		if err != nil {
-			return fmt.Errorf("list overdue wakeups on pause exit: %w", err)
+			return err
 		}
-		var overdue []domain.PausedWakeup
-		for rows.Next() {
-			var item domain.PausedWakeup
-			if err := rows.Scan(
-				&item.ID,
-				&item.FirstFireAt,
-				&item.IntervalSeconds,
-				&item.Days,
-				&item.EndsAt,
-				&item.NextFireAt,
-			); err != nil {
-				rows.Close()
-				return fmt.Errorf("scan overdue wakeup on pause exit: %w", err)
-			}
-			overdue = append(overdue, item)
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return fmt.Errorf("iterate overdue wakeups on pause exit: %w", err)
-		}
-		rows.Close()
-
 		actions := domain.PlanWakeupsResume(overdue, now, rt.deps.Location)
-		for _, act := range actions {
-			switch act.Kind {
-			case domain.WakeupResumeReschedule:
-				if _, err := tx.Exec(ctx, `
-					UPDATE wakeups
-					SET next_fire_at = $1
-					WHERE id = $2 AND state = 'active'
-				`, *act.NextFireAt, act.ID); err != nil {
-					return fmt.Errorf("reschedule wakeup %d on pause exit: %w", act.ID, err)
-				}
-			case domain.WakeupResumeStop:
-				if _, err := tx.Exec(ctx, `
-					UPDATE wakeups
-					SET state = $1,
-					    end_reason = $2,
-					    next_fire_at = NULL,
-					    finished_at = $3
-					WHERE id = $4 AND state = 'active'
-				`, domain.WakeupStateStopped, act.EndReason, now, act.ID); err != nil {
-					return fmt.Errorf("stop wakeup %d on pause exit: %w", act.ID, err)
-				}
-			}
+		if err := applyWakeupResumeActions(ctx, tx, actions, now); err != nil {
+			return err
 		}
 	}
 
