@@ -87,6 +87,23 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			AlreadyRelayed:  c.sess.AlreadyRelayed,
 			LastAbandonedAt: c.sess.LastAbandonedAt,
 		}
+		// #1007: the requester launched the same work again in the same thread
+		// under the same role — the failed session is ended, not relayed.
+		if domain.DuplicateRelaunch(s.countLaterThreadLaunches(ctx, ownerID, c.sess)) {
+			me, endErr := s.endDuplicateRelaunchSession(ctx, c, now)
+			if endErr != nil {
+				s.logger.Warn("credit failover: could not end a duplicate relaunch",
+					slog.Int64("session_id", c.sess.SessionID),
+					slog.String("error", endErr.Error()),
+				)
+				continue
+			}
+			if me != nil {
+				machineEvents = append(machineEvents, *me)
+			}
+			effects++
+			continue
+		}
 		targetInst, target := s.selectCreditFailoverTarget(ctx, c, inputs, arbiterCtx, switchHistory, now)
 		var chosenTarget *domain.ArbitrationChoice
 		if targetInst != nil {
@@ -292,6 +309,98 @@ func (s *WorkerService) buildCreditFailoverArbiter(ctx context.Context, ownerID 
 		targetInstallations: targetInstallations,
 		activeByAccount:     activeByAccount,
 	}
+}
+
+// countLaterThreadLaunches counts the launches the requester made again in the
+// blocked session's origin thread under its role, after the session started
+// (#1007). Without an origin thread or a role there is nothing to compare.
+func (s *WorkerService) countLaterThreadLaunches(ctx context.Context, ownerID int64, sess ports.WorkerCreditSession) int {
+	if sess.LaunchOriginThreadID == nil || *sess.LaunchOriginThreadID <= 0 || strings.TrimSpace(sess.Role) == "" {
+		return 0
+	}
+	exclude := int64(0)
+	if spawnAct, err := s.repo.FindSpawnActionForSession(ctx, sess.SessionID, sess.MachineID, sess.SessionKey); err == nil {
+		exclude = spawnAct.ID
+	}
+	n, err := s.repo.CountLaterThreadLaunches(ctx, ownerID, *sess.LaunchOriginThreadID, sess.Role, sess.StartedAt, exclude)
+	if err != nil {
+		s.logger.Warn("credit failover: later thread launches unreadable, no duplicate assumed",
+			slog.Int64("session_id", sess.SessionID),
+			slog.String("error", err.Error()),
+		)
+		return 0
+	}
+	return n
+}
+
+// endDuplicateRelaunchSession ends a failed session whose work was launched again in
+// the same thread (#1007): a terminate action on its machine, and a line in the
+// origin thread saying why.
+func (s *WorkerService) endDuplicateRelaunchSession(ctx context.Context, c creditBlockedSession, now time.Time) (*pendingMachineEvent, error) {
+	sess := c.sess
+	var parentActionID *int64
+	var spawnActPtr *domain.Action
+	if spawnAct, err := s.repo.FindSpawnActionForSession(ctx, sess.SessionID, sess.MachineID, sess.SessionKey); err == nil {
+		id := spawnAct.ID
+		parentActionID = &id
+		cp := spawnAct
+		spawnActPtr = &cp
+	}
+	label := fmt.Sprintf("%s@%s#%s", sess.AgentName, sess.MachineName, sess.Code)
+	params, _ := json.Marshal(buildTerminateActionParams(terminatePayloadInput{
+		MachineID:  sess.MachineID,
+		SessionID:  sess.SessionID,
+		Tool:       c.tool,
+		SessionKey: sess.SessionKey,
+		Code:       sess.Code,
+		CWD:        sess.CWD,
+		Reason:     "the same work was launched again in the same thread",
+		SpawnAct:   spawnActPtr,
+	}))
+	var act domain.Action
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		var txErr error
+		act, txErr = s.repo.CreateWorkerAction(txCtx, domain.Action{
+			Type:            domain.ActionTypeSessionTerminate,
+			TargetSessionID: &sess.SessionID,
+			RequesterKind:   "operator",
+			RequesterHandle: "Odea",
+			OriginThreadID:  sess.LaunchOriginThreadID,
+			ParentActionID:  parentActionID,
+			Depth:           1,
+			State:           domain.ActionStateRequested,
+			Parameters:      params,
+			RequestedAt:     now,
+		})
+		if txErr != nil {
+			return txErr
+		}
+		if sess.LaunchOriginThreadID != nil {
+			evData, _ := json.Marshal(map[string]any{
+				"session": label,
+				"action":  act.ID,
+				"reason":  "relaunched_in_thread",
+			})
+			content := fmt.Sprintf("End requested for %s: the same work was launched again in thread #%d (action #%d).",
+				label, *sess.LaunchOriginThreadID, act.ID)
+			if _, _, txErr = s.repo.InsertSystemMessage(txCtx, *sess.LaunchOriginThreadID, content, "end_requested", evData, nil, nil, now); txErr != nil {
+				return txErr
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &pendingMachineEvent{
+		MachineID: sess.MachineID,
+		EventType: "action.created",
+		Payload: map[string]any{
+			"action_id":  act.ID,
+			"machine_id": sess.MachineID,
+			"type":       act.Type,
+		},
+	}, nil
 }
 
 // selectCreditFailoverTarget finds the best failover target for a blocked

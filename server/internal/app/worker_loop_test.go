@@ -18,6 +18,10 @@ type lockStubWorkerRepo struct {
 	acquired bool
 }
 
+func (r *lockStubWorkerRepo) CountLaterThreadLaunches(context.Context, int64, int64, string, time.Time, int64) (int, error) {
+	return 0, nil
+}
+
 func (r *lockStubWorkerRepo) WithAdvisoryLock(_ context.Context, _ int64, fn func(ctx context.Context) error) (bool, error) {
 	if !r.acquired {
 		return false, nil

@@ -20,6 +20,10 @@ type fakeStuckWorkerRepo struct {
 	sessions []ports.WorkerActiveSession
 }
 
+func (r *fakeStuckWorkerRepo) CountLaterThreadLaunches(context.Context, int64, int64, string, time.Time, int64) (int, error) {
+	return 0, nil
+}
+
 func (f *fakeStuckWorkerRepo) ListOpenSessionsForStuckCheck(_ context.Context) ([]ports.WorkerActiveSession, error) {
 	return f.sessions, nil
 }

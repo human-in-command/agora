@@ -319,6 +319,10 @@ type WorkerRepository interface {
 	ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error)
 	ListUserLevelModelChoices(ctx context.Context, ownerUserID int64) ([]domain.LevelModelChoice, error)
 	ListRecentProviderLaunchOutcomes(ctx context.Context, ownerUserID int64, since time.Time) ([]domain.ProviderLaunchOutcome, error)
+	// CountLaterThreadLaunches counts one owner's spawn/launch actions in a thread
+	// under a role, requested after a moment, excluding one action (the session's own
+	// launch) — the duplicate-relaunch test of #1007.
+	CountLaterThreadLaunches(ctx context.Context, ownerUserID, threadID int64, role string, after time.Time, excludeActionID int64) (int, error)
 	ListHeldMessages(ctx context.Context, ownerUserID int64, since time.Time) (map[int64]WorkerHeldMessages, error)
 	ListOpenCreditSessions(ctx context.Context, ownerUserID int64) ([]WorkerCreditSession, error)
 	CreateAutoHandoff(ctx context.Context, h domain.Handoff) (domain.Handoff, error)

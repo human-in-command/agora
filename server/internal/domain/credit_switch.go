@@ -435,6 +435,13 @@ func CreditSwitchAllowed(h CreditSwitchHistory, now time.Time) bool {
 	return h.LastAbandonedAt == nil || !now.Before(h.LastAbandonedAt.Add(time.Hour))
 }
 
+// DuplicateRelaunch reports whether the requester launched the same work again in
+// the same thread under the same role after the blocked session started (#1007):
+// the failed session is then ended, not relayed.
+func DuplicateRelaunch(laterSameThreadRoleLaunches int) bool {
+	return laterSameThreadRoleLaunches > 0
+}
+
 // ChooseCreditSwitchTarget picks the model a session of this level moves to, among
 // the available ones; nil when no other subscription has room at the same level
 // or every candidate is still in its post-switch cooldown.

@@ -153,6 +153,10 @@ type stubWorkerRepo struct {
 	nextMsgID    int64
 }
 
+func (r *stubWorkerRepo) CountLaterThreadLaunches(context.Context, int64, int64, string, time.Time, int64) (int, error) {
+	return 0, nil
+}
+
 func (r *stubWorkerRepo) WithAdvisoryLock(ctx context.Context, _ int64, fn func(ctx context.Context) error) (bool, error) {
 	return true, fn(ctx)
 }

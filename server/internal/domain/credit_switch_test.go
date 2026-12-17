@@ -528,3 +528,12 @@ func TestQuotaDroppedBelowResumeAndResetWake(t *testing.T) {
 		t.Fatalf("OutOfCreditResetsAt(+2h) = %v, want %v", got, later)
 	}
 }
+
+func TestDuplicateRelaunch(t *testing.T) {
+	if DuplicateRelaunch(0) {
+		t.Error("DuplicateRelaunch(0) = true, want false")
+	}
+	if !DuplicateRelaunch(1) {
+		t.Error("DuplicateRelaunch(1) = false, want true")
+	}
+}
