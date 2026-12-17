@@ -59,9 +59,11 @@ should_publish() {
 import json, re, sys
 from pathlib import Path
 
+# A pre-release comes before its stable version: 0.5.0-rc.2 < 0.5.0-rc.10 < 0.5.0.
 def parse_ver(v):
-    nums = [int(x) for x in re.findall(r"\d+", str(v or ""))]
-    return tuple(nums) if nums else (0,)
+    core, _, pre = str(v or "").partition("-")
+    nums = lambda part: tuple(int(x) for x in re.findall(r"\d+", part))
+    return (nums(core) or (0,), not pre, nums(pre))
 
 try:
     cur = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")).get("version", "")
