@@ -29,9 +29,12 @@ const (
 	quotaBackoffBase            = 10 * time.Minute
 	quotaBackoffCap             = time.Hour
 	quotaReadSlotDuration       = 2 * time.Minute
-	sessionPresenceTTL          = 15 * time.Minute
-	maxActivityDetailRunes      = 40
-	activityWorkMaxDuration     = 150 * time.Second
+	// quotaReadBackoffKey is the capabilities key of the pause between two meter
+	// readings, kept apart from the account pause (#942).
+	quotaReadBackoffKey     = domain.QuotaReadBackoffKey
+	sessionPresenceTTL      = 15 * time.Minute
+	maxActivityDetailRunes  = 40
+	activityWorkMaxDuration = 150 * time.Second
 )
 
 type quotaReadSlot struct {
@@ -115,6 +118,9 @@ func advanceQuotaBackoff(prev *quotaBackoffState, now time.Time) quotaBackoffSta
 	}
 }
 
+// readQuotaBackoff reads the pause between two meter readings. It reads its own
+// key only: a `backoff` left by a previous version, or written by a refusal,
+// belongs to the account and never delays nor excuses a reading (#942).
 func readQuotaBackoff(caps []byte) *quotaBackoffState {
 	if len(caps) == 0 {
 		return nil
@@ -123,44 +129,41 @@ func readQuotaBackoff(caps []byte) *quotaBackoffState {
 	if err := json.Unmarshal(caps, &root); err != nil {
 		return nil
 	}
-	for _, key := range []string{"backoff", "recul"} {
-		raw, ok := root[key].(map[string]any)
-		if !ok {
-			continue
-		}
-		untilStr, _ := raw["until"].(string)
-		if untilStr == "" {
-			untilStr, _ = raw["jusqua"].(string)
-		}
-		if untilStr == "" {
-			continue
-		}
-		parsed, err := time.Parse(time.RFC3339Nano, untilStr)
-		if err != nil {
-			parsed, err = time.Parse(time.RFC3339, untilStr)
-			if err != nil {
-				continue
-			}
-		}
-		n := 0
-		if nf, ok := raw["n"].(float64); ok && nf > 0 {
-			n = int(nf)
-		}
-		return &quotaBackoffState{N: n, Until: parsed.UTC()}
+	raw, ok := root[quotaReadBackoffKey].(map[string]any)
+	if !ok {
+		return nil
 	}
-	return nil
+	untilStr, _ := raw["until"].(string)
+	if strings.TrimSpace(untilStr) == "" {
+		return nil
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, untilStr)
+	if err != nil {
+		parsed, err = time.Parse(time.RFC3339, untilStr)
+		if err != nil {
+			return nil
+		}
+	}
+	n := 0
+	if nf, ok := raw["n"].(float64); ok && nf > 0 {
+		n = int(nf)
+	}
+	return &quotaBackoffState{N: n, Until: parsed.UTC()}
 }
 
+// writeQuotaBackoff writes or removes the reading pause, leaving every other
+// capability key alone: the account pause (`backoff`, `recul`) belongs to
+// domain.WriteAccountBackoff, and a successful reading says nothing of the
+// account's ability to work (#942).
 func writeQuotaBackoff(caps []byte, st *quotaBackoffState) []byte {
 	root := make(map[string]any)
 	if len(caps) > 0 {
 		_ = json.Unmarshal(caps, &root)
 	}
-	delete(root, "recul")
 	if st == nil {
-		delete(root, "backoff")
+		delete(root, quotaReadBackoffKey)
 	} else {
-		root["backoff"] = map[string]any{
+		root[quotaReadBackoffKey] = map[string]any{
 			"n":     st.N,
 			"until": st.Until.UTC().Format(time.RFC3339Nano),
 		}

@@ -51,7 +51,8 @@ export { isLocalAccount };
  * owner always shows.
  */
 export function shownAccounts(accounts) {
-  const deduped = filterOrphanAccounts(accounts);
+  // An account nothing connects stays here, where its owner acts on it (#942).
+  const deduped = filterOrphanAccounts(accounts, { keepUnconnectedSiblings: true });
   if (new Set(deduped.map((c) => c.provider)).size <= 1) return deduped;
   const known = new Set(deduped.filter((c) => c.filling_known !== false).map((c) => c.provider));
   return deduped.filter((c) => known.has(c.provider) || isLocalAccount(c)

@@ -223,7 +223,8 @@ func buildOverviewToolAccounts(now time.Time, snap app.MachinesOverviewSnapshot,
 		cleanDecl := make(map[string]json.RawMessage)
 		for k, v := range decl {
 			switch k {
-			case "identifiant", "identifier", "postes", "machines", "recul", "backoff":
+			case "identifiant", "identifier", "postes", "machines", "recul",
+				domain.AccountBackoffKey, domain.QuotaReadBackoffKey:
 				continue
 			}
 			cleanDecl[k] = v
