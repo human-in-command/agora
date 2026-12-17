@@ -13,6 +13,7 @@ export const OUTILS = {
   "gemini": {"famille": "gemini", "nom": "Gemini", "icone": "gemini", "fournisseur": "google", "releve_auto": true},
   "opencode": {"famille": "opencode", "nom": "OpenCode", "icone": "opencode", "compte": "openrouter", "fournisseur": "openrouter", "releve_auto": true},
   "pi": {"famille": "pi", "nom": "Pi", "icone": "pi", "compte": "openrouter", "fournisseur": "openrouter", "releve_auto": true},
+  "dsh": {"famille": "dsh", "nom": "DeepSeek Harness", "icone": "dsh", "compte": "openrouter", "fournisseur": "openrouter", "releve_auto": true},
   "vibe": {"famille": "vibe", "nom": "Mistral Vibe", "icone": "vibe", "compte": "mistral", "fournisseur": "mistral", "releve_auto": true},
   "grok": {"famille": "grok", "nom": "Grok Build", "icone": "grok", "compte": "xai", "fournisseur": "xai", "releve_auto": true},
   "application": {"nom": "application", "nom_libre": true},
@@ -38,6 +39,7 @@ export const ICONES = {
   "gemini": {"compte": "google"},
   "opencode": {"compte": "openrouter"},
   "pi": {"compte": "openrouter"},
+  "dsh": {"compte": "openrouter"},
   "vibe": {"compte": "mistral"},
   "grok": {"compte": "xai"},
   "autre": {"compte": "autre"}

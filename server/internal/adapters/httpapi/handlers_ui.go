@@ -344,7 +344,7 @@ func (rt *Router) buildAutoHandoffPayload(ctx context.Context, userID int64) (ma
 		"min":                              autoHandoffMinThreshold,
 		"max":                              autoHandoffMaxThreshold,
 		"proposed":                         []int{150000, 200000, 250000, 300000, 400000, 500000, 600000},
-		"tools":                            []string{"claude-code", "gemini", "opencode", "pi", "vibe", "grok", "zcode"},
+		"tools":                            []string{"claude-code", "gemini", "opencode", "pi", "dsh", "vibe", "grok", "zcode"},
 		"today":                            todayCount,
 	}, nil
 }

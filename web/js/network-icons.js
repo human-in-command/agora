@@ -149,6 +149,22 @@ const DRAWINGS = {
       g.stroke();
     },
   },
+  dsh: {
+    // DeepSeek Harness as a lowercase d: a disc with a stem rising on the right
+    forme(g, m) {
+      g.arc(m - 8, m + 4, 44, 0, Math.PI * 2);
+      g.rect(m + 26, m - 62, 16, 124);
+    },
+    // the disc is hollowed out: a ring with the stem
+    signe(g, m) {
+      g.beginPath(); g.arc(m - 8, m + 4, 26, 0, Math.PI * 2); g.fill();
+    },
+    icosa(g, m) {
+      g.lineWidth = 8;
+      g.beginPath(); g.arc(m - 4, m + 4, 20, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.moveTo(m + 22, m - 26); g.lineTo(m + 22, m + 26); g.stroke();
+    },
+  },
   vibe: {
     // the blocky M of the mark, the only shape of the icon
     forme(g, m) {

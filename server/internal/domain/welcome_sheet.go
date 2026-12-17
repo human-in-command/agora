@@ -105,6 +105,7 @@ var welcomeToolLabels = map[string]string{
 	"gemini":         "Gemini",
 	"opencode":       "OpenCode",
 	"pi":             "Pi",
+	"dsh":            "DeepSeek Harness",
 	"vibe":           "Mistral Vibe",
 	"grok":           "Grok Build",
 	"application":    "application",

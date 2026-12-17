@@ -36,6 +36,8 @@ const DRAWINGS = {
   opencode: [['l', 'M-14-46H-44V46H-14M14-46H44V46H14', 13], ['f', 'M-13-18H13V18H-13z']],
   // Pi as the greek letter: a top bar over two legs
   pi: [['l', 'M-40-44H40M-20-44V48M20-44V48', 12]],
+  // DeepSeek Harness as a lowercase d: a ring with a stem on the right
+  dsh: [...RING, ['l', 'M34-54V54', 12]],
   vibe: [['f', 'M-56-48h22v20h22v20h24v-20h22v-20h22v96h-22v-46h-22v22h-24v-22h-22v46h-22z']],
   grok: [...RING, ['l', 'M-52 52L52-52', 11]],
 };

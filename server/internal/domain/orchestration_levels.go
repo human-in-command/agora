@@ -49,6 +49,7 @@ var (
 		"cursor-ide":   "cursor",
 		"opencode":     "openrouter",
 		"pi":           "openrouter",
+		"dsh":          "openrouter",
 		"vibe":         "mistral",
 		"grok":         "xai",
 		"codex":        "openai",

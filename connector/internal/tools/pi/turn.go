@@ -22,7 +22,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 // Turn: what a turn asks of the `pi` CLI.
@@ -50,40 +49,6 @@ var placedOptions = []string{
 var thinkingLevels = map[string]bool{
 	"off": true, "minimal": true, "low": true, "medium": true,
 	"high": true, "xhigh": true, "max": true,
-}
-
-func maxPrompt(goos string) int {
-	if goos == "windows" {
-		return 20_000
-	}
-	return 120_000
-}
-
-func promptSize(text, goos string) int {
-	if goos == "windows" {
-		return utf8.RuneCountInString(text)
-	}
-	return len(text)
-}
-
-func promptUnit(goos string) string {
-	if goos == "windows" {
-		return "car."
-	}
-	return "bytes"
-}
-
-// cleanPrompt: non-empty, NUL-free, never starting with `-` (never parsed as
-// an option).
-func cleanPrompt(text string) string {
-	t := strings.ReplaceAll(text, "\x00", "")
-	if strings.TrimSpace(t) == "" {
-		t = "Session opened from Odea."
-	}
-	if strings.HasPrefix(strings.TrimSpace(t), "-") {
-		t = "Instruction: " + t
-	}
-	return t
 }
 
 func argsWithoutPlaced(args []string) []string {

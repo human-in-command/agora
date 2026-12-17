@@ -29,7 +29,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"agora/connector/internal/tools/turnspine"
 )
@@ -59,57 +58,6 @@ var placedOptions = []string{
 
 // thinkingRe: valid thinking level token (`off`, `low`, `medium`, `high`, `xhigh`, `max`).
 var thinkingRe = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,19}$`)
-
-func maxPrompt(goos string) int {
-	if goos == "windows" {
-		return 20_000
-	}
-	return 120_000
-}
-
-func promptSize(text, goos string) int {
-	if goos == "windows" {
-		return utf8.RuneCountInString(text)
-	}
-	return len(text)
-}
-
-func promptUnit(goos string) string {
-	if goos == "windows" {
-		return "car."
-	}
-	return "bytes"
-}
-
-func startThatHolds(text string, n int, goos string) string {
-	if n <= 0 {
-		return ""
-	}
-	if promptSize(text, goos) <= n {
-		return text
-	}
-	if goos == "windows" {
-		return string([]rune(text)[:n])
-	}
-	i := n
-	for i > 0 && !utf8.RuneStart(text[i]) {
-		i--
-	}
-	return text[:i]
-}
-
-// cleanPrompt: ensures the prompt is non-empty, NUL-free, and never starts
-// with `-` (so argparse/clap never interprets it as an option).
-func cleanPrompt(text string) string {
-	t := strings.ReplaceAll(text, "\x00", "")
-	if strings.TrimSpace(t) == "" {
-		t = "Session opened from Odea."
-	}
-	if strings.HasPrefix(strings.TrimSpace(t), "-") {
-		t = "Instruction: " + t
-	}
-	return t
-}
 
 func argsWithoutPlaced(args []string) []string {
 	takesValue := map[string]bool{
