@@ -367,6 +367,8 @@ func ParseExportJSON(raw []byte) Result {
 			r.Context = s.LastTurnPromptTokens + s.LastTurnCompletionTokens
 		}
 	}
+	// Vibe counts the tokens read from the cache in its input: Input keeps the fresh ones only.
+	r.Usage.Input = max(r.Usage.Input-r.Usage.CacheRead, 0)
 	return r
 }
 

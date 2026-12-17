@@ -135,7 +135,7 @@ func TestMergeResults31AndMeta(t *testing.T) {
 	if r.Text != "pong" || r.Steps != 2 {
 		t.Fatalf("text/steps: %+v", r)
 	}
-	if r.Usage.Input != 2483 || r.Usage.Output != 54 || r.Usage.CacheRead != 1200 || r.Usage.Requests != 2 {
+	if r.Usage.Input != 2483-1200 || r.Usage.Output != 54 || r.Usage.CacheRead != 1200 || r.Usage.Requests != 2 {
 		t.Fatalf("usage: %+v", r.Usage)
 	}
 	if r.Context != 11205 {
@@ -457,7 +457,7 @@ func TestLaunchResumeContextAndRateLimitLifecycle(t *testing.T) {
 		t.Fatalf("context after turn 2: %+v", ctx2)
 	}
 	toks, _ := a.ReadTokens(ls)
-	if toks == nil || toks.Input != 2*2483 || toks.Output != 2*54 || toks.CacheRead != 2*1200 || toks.Requests != 4 {
+	if toks == nil || toks.Input != 2*(2483-1200) || toks.Output != 2*54 || toks.CacheRead != 2*1200 || toks.Requests != 4 {
 		t.Fatalf("tokens after 2 turns: %+v", toks)
 	}
 
