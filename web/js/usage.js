@@ -15,11 +15,11 @@ import { formatAgentAddress } from './agent-address-pure.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
 import { apiPriceSplit, assignSlots, baseModel, cacheRewriteBadge, cacheRewriteSignal, countCacheRewrites,
-  drilldownDims, effectiveReasoning, expandByReasoning, filterUsageRows, fmtUsage, fmtUsd, groupRows,
+  drilldownDims, effectiveReasoning, expandByReasoning, filterUsageRows, fmtUsage, fmtUsd,
   launchLevelLabel, modelReasoningKey, modelReasoningLabel, providerSlots, reasoningAboveValues,
   reasoningFilterLabel, rowsInBar, sessionLaunchLevel, sessionModelReasoningKeys,
   sessionReasoningLevels, sessionReasoningSummary } from './usage-pure.js';
-import { measuredMetric } from './usage-metric-pure.js';
+import { keysByMetric, measuredMetric } from './usage-metric-pure.js';
 import { TIER_SLOTS, USAGE_METRICS, USAGE_PRESETS, buildUsageApiQuery, isHighContextSession,
   buildUsageProviderRibbon, computeInvestigationKpis, computeTierComparison, formatMetricValue, isAnomalySession,
   rowMetricValue, sessionAnomalies, sessionStatusTags, tierInsight, tokenSplitBars, usageMetricBars } from './usage-investigation-pure.js';
@@ -335,7 +335,7 @@ function render() {
     || offered[0] || sDims[0];
 
   const countedForChart = dim.expanded ? expandByReasoning(baseRows) : baseRows;
-  const slots = slotsFor(dim, countedForChart);
+  const slots = slotsFor(dim, countedForChart, metric);
   const bars = usageMetricBars(usage, countedForChart, dim.of, slots, metric);
   const barIdx = picked == null ? -1 : bars.findIndex((b) => b.from === picked);
   const pickedBar = barIdx >= 0 ? bars[barIdx] : null;
@@ -400,11 +400,12 @@ function render() {
 
 // -- chronological chart ------------------------------------------------------------------
 
-function slotsFor(dim, rows) {
-  if (dim.key === 'provider') return providerSlots((quotas && quotas.accounts || []).map((a) => a.provider));
+/** Rings count raw tokens, the chart the metric on the screen. */
+function slotsFor(dim, rows, shown = 'raw') {
+  if (dim.key === 'provider') return providerSlots(keysByMetric(rows, dim.of, shown));
   if (dim.key === 'billing_tier') return new Map(Object.entries(USAGE_BILLING_SLOTS));
   if (dim.key === 'level') return new Map(Object.entries(TIER_SLOTS));
-  const slots = assignSlots(held[dim.key], groupRows(rows, dim.of).map((g) => g.key));
+  const slots = assignSlots(held[dim.key], keysByMetric(rows, dim.of, shown));
   held[dim.key] = new Map([...(held[dim.key] || []), ...slots]);
   return slots;
 }

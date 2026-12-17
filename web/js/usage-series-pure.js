@@ -93,6 +93,18 @@ export function streamLayers(bars, keys, top) {
   return out;
 }
 
+/**
+ * The legend of the bars: `[{ key, slot }]`, only what the chart really shows, the biggest first;
+ * what has no color of its own (`key` null, slot 0) comes last, so that the grey is always named.
+ */
+export function legendEntries(bars, slots) {
+  const sums = new Map();
+  for (const bar of bars || []) for (const p of bar.parts) sums.set(p.key, (sums.get(p.key) || 0) + p.value);
+  return [...sums].filter(([, total]) => total > 0)
+    .sort(([a, x], [b, y]) => Number(a == null) - Number(b == null) || y - x)
+    .map(([key]) => ({ key, slot: slots.get(key) || 0 }));
+}
+
 /** The round number just above `v`, for the top of an axis. */
 export function axisTop(v) {
   if (!(v > 0)) return 1;

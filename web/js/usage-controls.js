@@ -9,7 +9,7 @@
 import { tp } from './i18n-pure.js';
 import { formatHourMinute, formatShortDay, formatShortDayTime } from './formats-pure.js';
 import { appendAll, clear, h } from './core.js';
-import { CHART_SLOTS, axisTop, streamLayers } from './usage-pure.js';
+import { CHART_SLOTS, axisTop, legendEntries, streamLayers } from './usage-pure.js';
 import { USAGE_METRICS, USAGE_PRESETS, formatMetricValue, toDateTimeLocal,
   usageAxisTicks } from './usage-investigation-pure.js';
 import { choiceChips } from './filter-bar.js';
@@ -120,7 +120,8 @@ export function renderBreadcrumb({ el, fDims, filters, pickedBar, preset, quickV
 /** Metric-reactive chronological streamchart panel with color legend and drill-down buttons. */
 export function renderRhythmPanel({ usage, bars, dim, offered, slots, index, metric, preset, onSplit, onPick }) {
   if (!bars.length) return h('section', { class: 'panel co-rhythm' }, h('p', { class: 'co-empty', text: tr('usage.nothing') }));
-  const nameOf = (key) => (key == null ? tp('usage.others') : dim.name(key));
+  // Without a color: the small consumers, or, for the levels, the models that have none.
+  const nameOf = (key) => (key == null ? tp(dim.key === 'level' ? 'usage.no_level' : 'usage.others') : dim.name(key));
   const start = bars[0].from, end = bars[bars.length - 1].to;
   const since = usage.measured_since ? Date.parse(usage.measured_since) : null;
   const gap = since && since > bars[0].to ? Math.min(1, (since - start) / (end - start)) : 0;
@@ -138,7 +139,7 @@ export function renderRhythmPanel({ usage, bars, dim, offered, slots, index, met
     at: tk.at,
     label: tk.mode === 'day' ? formatShortDay(new Date(tk.ms)) : formatHourMinute(new Date(tk.ms)),
   }));
-  const legendItems = [...slots.entries()].slice(0, CHART_SLOTS);
+  const legendItems = legendEntries(bars, slots);
   const drillTargets = offered.filter((d) =>
     ['billing_tier', 'provider', 'account', 'level', 'project', 'model', 'thread', 'session'].includes(d.key));
 
@@ -148,7 +149,7 @@ export function renderRhythmPanel({ usage, bars, dim, offered, slots, index, met
         h('h2', { text: tr(`usage.chart_title_${metric}`) }),
         h('span', { class: 'co-chart-sub', text: dim.label })),
       legendItems.length ? h('div', { class: 'co-chart-legend' },
-        legendItems.map(([k, slot]) => h('span', { class: 'co-leg-item' }, h('i', { class: `cs-${slot}` }), h('span', { text: nameOf(k) })))) : null),
+        legendItems.map(({ key, slot }) => h('span', { class: 'co-leg-item' }, h('i', { class: `cs-${slot}` }), h('span', { text: nameOf(key) })))) : null),
     drillTargets.length > 1 ? h('div', { class: 'co-drill', role: 'group', 'aria-label': tr('usage.drilldown_label') },
       h('span', { class: 'co-drill-label', text: tr('usage.split') }),
       drillTargets.map((t) => h('button', {

@@ -27,7 +27,7 @@ export const USAGE_WINDOWS = ['15m', '1h', '5h', '24h', '7d'];
 export const CHART_SLOTS = 6;
 
 // A provider keeps its color whatever is on the screen.
-const PROVIDER_SLOTS = { google: 1, openai: 2, anthropic: 3, zai: 4, cursor: 5 };
+const PROVIDER_SLOTS = { google: 1, openai: 2, anthropic: 3, zai: 4, cursor: 5, mistral: 6 };
 
 /** The launch intelligence levels ordered from lightest to heaviest. */
 export const LAUNCH_LEVEL_ORDER = ['basic', 'standard', 'advanced', 'expert', 'max'];
@@ -345,13 +345,18 @@ export function assignSlots(held, keys) {
   return out;
 }
 
-/** The colors of the providers: the known ones keep theirs, the others share what is left. */
+/**
+ * The colors of the providers that consumed, `keys` from the biggest to the smallest: only the
+ * biggest get one, so that "others" never hides a main consumer. The known ones keep theirs, the
+ * rest share what is left.
+ */
 export function providerSlots(keys) {
-  const out = new Map(keys.filter((k) => PROVIDER_SLOTS[k]).map((k) => [k, PROVIDER_SLOTS[k]]));
+  const top = keys.slice(0, CHART_SLOTS);
+  const out = new Map(top.filter((k) => PROVIDER_SLOTS[k]).map((k) => [k, PROVIDER_SLOTS[k]]));
   const taken = new Set(out.values());
   const free = [];
   for (let slot = CHART_SLOTS; slot >= 1; slot--) if (!taken.has(slot)) free.push(slot);
-  for (const key of keys) if (!out.has(key) && free.length) out.set(key, free.shift());
+  for (const key of top) if (!out.has(key)) out.set(key, free.shift());
   return out;
 }
 
@@ -389,5 +394,5 @@ export function rowsInBar(rows, index) {
  */
 
 export {
-  baseModel, groupRows, usageBars, streamLayers, axisTop, axisTimes, pieShares, sumRows, pieArcs, fmtPart, fmtUsage, priceOf, cachedShares, apiPriceSplit, apiPrice, priceSummary, CACHE_REWRITE_MIN_TOKENS, CACHE_REWRITE_MIN_RATIO, CACHE_REWRITE_FALLBACK_MIN_TOKENS, CACHE_REWRITE_FALLBACK_MIN_SHARE, CACHE_REWRITE_ABSOLUTE_MIN_TOKENS, cacheRewriteSignal, cacheRewriteBadge, countCacheRewrites, partialPriceBadge, fmtUsd,
+  baseModel, groupRows, usageBars, streamLayers, legendEntries, axisTop, axisTimes, pieShares, sumRows, pieArcs, fmtPart, fmtUsage, priceOf, cachedShares, apiPriceSplit, apiPrice, priceSummary, CACHE_REWRITE_MIN_TOKENS, CACHE_REWRITE_MIN_RATIO, CACHE_REWRITE_FALLBACK_MIN_TOKENS, CACHE_REWRITE_FALLBACK_MIN_SHARE, CACHE_REWRITE_ABSOLUTE_MIN_TOKENS, cacheRewriteSignal, cacheRewriteBadge, countCacheRewrites, partialPriceBadge, fmtUsd,
 } from './usage-series-pure.js';
