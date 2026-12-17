@@ -34,7 +34,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 					"session_id": int64(1), "code": "w1", "role": "owner", "name": "w1", "presence": "online",
 					"presence_note": nil, "metrics": nil, "model": "m1", "effort": "high", "level": nil,
 					"requested_level": nil, "in_turn": true, "warning": nil, "agent_handle": "w1@box",
-					"agent_name": "w1", "owner_display_name": "Louis", "is_mine": true, "repo": "odea",
+					"agent_name": "w1", "owner_display_name": "Owner", "is_mine": true, "repo": "odea",
 					"agent_type": "claude-code", "color_slot": 2, "color_hex": "#fff",
 					"liaisons": []map[string]any{{"id": int64(10), "name": "pro", "organization": "Acme", "context_tags": []string{"work"}}},
 					"state":    "listening", "answer": nil, "hibernated": false, "hibernated_at": nil,
@@ -66,8 +66,8 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 			"threads": []map[string]any{
 				{
 					"id": int64(10), "subject": "Spec", "state": "open", "team_id": teamID,
-					"members": []string{"w1"}, "human_members": []map[string]any{{"agent_id": int64(7), "handle": "louis@agora"}},
-					"human_participants": []map[string]any{{"user_id": int64(1), "agent_type": "human", "display_name": "Louis", "is_me": true, "messages": 2, "presence": nil}},
+					"members": []string{"w1"}, "human_members": []map[string]any{{"agent_id": int64(7), "handle": "owner@agora"}},
+					"human_participants": []map[string]any{{"user_id": int64(1), "agent_type": "human", "display_name": "Owner", "is_me": true, "messages": 2, "presence": nil}},
 					"type":               "team", "last_activity_at": "2026-12-15T00:00:00Z",
 					"sharing": map[string]any{
 						"team":       map[string]any{"id": int64(10), "name": "pro", "organization": "Acme", "context_tags": []string{"work"}},
@@ -80,7 +80,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 					"messages": 3, "messages_total": 9, "recent": 1,
 					"next_wakeup": map[string]any{"at": "2026-12-16T00:00:00Z", "body": "hi", "recurring": true},
 					"sessions":    []map[string]any{{"code": "w1", "messages": 3, "recent": 1, "series": []int{1, 0}, "member": true}},
-					"humans":      []map[string]any{{"agent_id": int64(7), "handle": "louis@agora", "name": "Louis", "messages": 2, "recent": 1, "series": []int{1, 1}, "member": true}},
+					"humans":      []map[string]any{{"agent_id": int64(7), "handle": "owner@agora", "name": "Owner", "messages": 2, "recent": 1, "series": []int{1, 1}, "member": true}},
 					"guests":      1, "series": []int{1, 0}, "recent_series": []int{0, 1},
 					"last3": []map[string]any{
 						{"id": int64(100), "author_code": "w1", "author_name": "w1", "created_at": "2026-12-15T00:00:00Z", "summary": "s"},
@@ -100,7 +100,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 				},
 			},
 			"humans": []map[string]any{
-				{"agent_id": int64(7), "handle": "louis@agora", "name": "Louis", "machine": "box", "repo": "odea",
+				{"agent_id": int64(7), "handle": "owner@agora", "name": "Owner", "machine": "box", "repo": "odea",
 					"agent_type": "human", "last_seen_at": "2026-12-15T00:00:00Z", "messages": 2, "recent": 1,
 					"threads": []map[string]any{{"thread_id": int64(10), "messages": 2, "member": true}}},
 			},
@@ -114,7 +114,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 		"liaisons": []map[string]any{
 			{
 				"availability_id": int64(5), "agent_id": int64(3), "agent_name": "c1", "agent_type": "claude-code",
-				"owner_display_name": "Louis", "is_mine": true,
+				"owner_display_name": "Owner", "is_mine": true,
 				"team":      map[string]any{"id": int64(10), "name": "pro", "organization_id": int64(1), "organization": "Acme", "context_tags": []string{"work"}},
 				"direction": "both", "expires_at": nil, "listening": true, "opening": true, "open": true,
 				"session_id": &sessID, "session_code": "w1", "session_role": "owner",
@@ -134,8 +134,8 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 				{
 					"id": int64(10), "name": "pro", "organization_id": int64(1), "organization": "Acme",
 					"is_default": false, "context_tags": []string{"work"},
-					"members":        []map[string]any{{"user_id": int64(1), "display_name": "Louis", "has_machine": true, "is_me": true, "presence": nil, "last_message_at": nil, "last_message_since_s": nil}},
-					"agents":         []map[string]any{{"availability_id": int64(5), "name": "c1", "agent_type": "claude-code", "owner_display_name": "Louis", "is_mine": true, "direction": "both", "listening": true, "opening": true, "open": true, "session_code": "w1", "expires_at": nil}},
+					"members":        []map[string]any{{"user_id": int64(1), "display_name": "Owner", "has_machine": true, "is_me": true, "presence": nil, "last_message_at": nil, "last_message_since_s": nil}},
+					"agents":         []map[string]any{{"availability_id": int64(5), "name": "c1", "agent_type": "claude-code", "owner_display_name": "Owner", "is_mine": true, "direction": "both", "listening": true, "opening": true, "open": true, "session_code": "w1", "expires_at": nil}},
 					"shared_threads": []map[string]any{{"id": int64(10), "subject": "Spec", "visibility": "team", "state": "open"}},
 				},
 			},
@@ -145,8 +145,8 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 			{
 				"id": int64(10), "name": "pro", "organization_id": int64(1), "organization": "Acme",
 				"is_default": false, "context_tags": []string{"work"},
-				"members":        []map[string]any{{"user_id": int64(1), "display_name": "Louis", "has_machine": true, "is_me": true, "presence": nil, "last_message_at": nil, "last_message_since_s": nil}},
-				"agents":         []map[string]any{{"availability_id": int64(5), "name": "c1", "agent_type": "claude-code", "owner_display_name": "Louis", "is_mine": true, "direction": "both", "listening": true, "opening": true, "open": true, "session_code": "w1", "expires_at": nil}},
+				"members":        []map[string]any{{"user_id": int64(1), "display_name": "Owner", "has_machine": true, "is_me": true, "presence": nil, "last_message_at": nil, "last_message_since_s": nil}},
+				"agents":         []map[string]any{{"availability_id": int64(5), "name": "c1", "agent_type": "claude-code", "owner_display_name": "Owner", "is_mine": true, "direction": "both", "listening": true, "opening": true, "open": true, "session_code": "w1", "expires_at": nil}},
 				"shared_threads": []map[string]any{{"id": int64(10), "subject": "Spec", "visibility": "team", "state": "open"}},
 			},
 		},
@@ -168,7 +168,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 					SessionID: 1, Code: "w1", Role: strPtr("owner"), Name: "w1", Presence: strPtr("online"),
 					PresenceNote: nil, Metrics: nil, Model: strPtr("m1"), Effort: strPtr("high"), Level: nil,
 					RequestedLevel: nil, InTurn: &inTurn, Warning: nil, AgentHandle: "w1@box",
-					AgentName: "w1", OwnerDisplayName: "Louis", IsMine: true, Repo: "odea",
+					AgentName: "w1", OwnerDisplayName: "Owner", IsMine: true, Repo: "odea",
 					AgentType: "claude-code", ColorSlot: 2, ColorHex: strPtr("#fff"),
 					Liaisons: []uiOverviewSessionLiaison{{ID: 10, Name: "pro", Organization: "Acme", ContextTags: []string{"work"}}},
 					State:    "listening", Answer: nil, Hibernated: false, HibernatedAt: nil,
@@ -200,8 +200,8 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 			Threads: []uiOverviewThread{
 				{
 					ID: 10, Subject: "Spec", State: "open", TeamID: &teamID,
-					Members: []string{"w1"}, HumanMembers: []uiOverviewHumanMemberRef{{AgentID: 7, Handle: "louis@agora"}},
-					HumanParticipants: []uiOverviewHumanParticipant{{UserID: 1, AgentType: "human", DisplayName: "Louis", IsMe: true, Messages: 2, Presence: nil}},
+					Members: []string{"w1"}, HumanMembers: []uiOverviewHumanMemberRef{{AgentID: 7, Handle: "owner@agora"}},
+					HumanParticipants: []uiOverviewHumanParticipant{{UserID: 1, AgentType: "human", DisplayName: "Owner", IsMe: true, Messages: 2, Presence: nil}},
 					Type:              "team", LastActivityAt: "2026-12-15T00:00:00Z",
 					Sharing: &uiOverviewThreadSharing{
 						Team:       uiOverviewTeamRef{ID: 10, Name: "pro", Organization: "Acme", ContextTags: []string{"work"}},
@@ -214,7 +214,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 					Messages: 3, MessagesTotal: 9, Recent: 1,
 					NextWakeup: &uiOverviewWakeup{At: "2026-12-16T00:00:00Z", Body: "hi", Recurring: true},
 					Sessions:   []uiOverviewThreadSession{{Code: "w1", Messages: 3, Recent: 1, Series: []int{1, 0}, Member: true}},
-					Humans:     []uiOverviewThreadHuman{{AgentID: 7, Handle: "louis@agora", Name: "Louis", Messages: 2, Recent: 1, Series: []int{1, 1}, Member: true}},
+					Humans:     []uiOverviewThreadHuman{{AgentID: 7, Handle: "owner@agora", Name: "Owner", Messages: 2, Recent: 1, Series: []int{1, 1}, Member: true}},
 					Guests:     1, Series: []int{1, 0}, RecentSeries: []int{0, 1},
 					Last3: []uiOverviewLast3{
 						{ID: 100, AuthorCode: strPtr("w1"), AuthorName: "w1", CreatedAt: "2026-12-15T00:00:00Z", Summary: strPtr("s")},
@@ -234,7 +234,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 				},
 			},
 			Humans: []uiOverviewHuman{
-				{AgentID: 7, Handle: "louis@agora", Name: "Louis", Machine: "box", Repo: "odea",
+				{AgentID: 7, Handle: "owner@agora", Name: "Owner", Machine: "box", Repo: "odea",
 					AgentType: "human", LastSeenAt: "2026-12-15T00:00:00Z", Messages: 2, Recent: 1,
 					Threads: []uiOverviewHumanThread{{ThreadID: 10, Messages: 2, Member: boolPtr(true)}}},
 			},
@@ -248,7 +248,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 		Liaisons: []uiOverviewLiaison{
 			{
 				AvailabilityID: 5, AgentID: 3, AgentName: "c1", AgentType: "claude-code",
-				OwnerDisplayName: "Louis", IsMine: true,
+				OwnerDisplayName: "Owner", IsMine: true,
 				Team:      uiOverviewLiaisonTeam{ID: 10, Name: "pro", OrganizationID: 1, Organization: "Acme", ContextTags: []string{"work"}},
 				Direction: "both", ExpiresAt: nil, Listening: true, Opening: true, Open: true,
 				SessionID: &sessID, SessionCode: strPtr("w1"), SessionRole: strPtr("owner"),
@@ -268,8 +268,8 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 				{
 					ID: 10, Name: "pro", OrganizationID: 1, Organization: "Acme",
 					IsDefault: false, ContextTags: []string{"work"},
-					Members:       []uiOverviewTeamMember{{UserID: 1, DisplayName: "Louis", HasMachine: true, IsMe: true, Presence: nil, LastMessageAt: nil, LastMessageSinceS: nil}},
-					Agents:        []uiOverviewTeamAgent{{AvailabilityID: 5, Name: "c1", AgentType: "claude-code", OwnerDisplayName: "Louis", IsMine: true, Direction: "both", Listening: true, Opening: true, Open: true, SessionCode: strPtr("w1"), ExpiresAt: nil}},
+					Members:       []uiOverviewTeamMember{{UserID: 1, DisplayName: "Owner", HasMachine: true, IsMe: true, Presence: nil, LastMessageAt: nil, LastMessageSinceS: nil}},
+					Agents:        []uiOverviewTeamAgent{{AvailabilityID: 5, Name: "c1", AgentType: "claude-code", OwnerDisplayName: "Owner", IsMine: true, Direction: "both", Listening: true, Opening: true, Open: true, SessionCode: strPtr("w1"), ExpiresAt: nil}},
 					SharedThreads: []uiOverviewSharedThread{{ID: 10, Subject: "Spec", Visibility: "team", State: "open"}},
 				},
 			},
@@ -279,8 +279,8 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 			{
 				ID: 10, Name: "pro", OrganizationID: 1, Organization: "Acme",
 				IsDefault: false, ContextTags: []string{"work"},
-				Members:       []uiOverviewTeamMember{{UserID: 1, DisplayName: "Louis", HasMachine: true, IsMe: true, Presence: nil, LastMessageAt: nil, LastMessageSinceS: nil}},
-				Agents:        []uiOverviewTeamAgent{{AvailabilityID: 5, Name: "c1", AgentType: "claude-code", OwnerDisplayName: "Louis", IsMine: true, Direction: "both", Listening: true, Opening: true, Open: true, SessionCode: strPtr("w1"), ExpiresAt: nil}},
+				Members:       []uiOverviewTeamMember{{UserID: 1, DisplayName: "Owner", HasMachine: true, IsMe: true, Presence: nil, LastMessageAt: nil, LastMessageSinceS: nil}},
+				Agents:        []uiOverviewTeamAgent{{AvailabilityID: 5, Name: "c1", AgentType: "claude-code", OwnerDisplayName: "Owner", IsMine: true, Direction: "both", Listening: true, Opening: true, Open: true, SessionCode: strPtr("w1"), ExpiresAt: nil}},
 				SharedThreads: []uiOverviewSharedThread{{ID: 10, Subject: "Spec", Visibility: "team", State: "open"}},
 			},
 		},
