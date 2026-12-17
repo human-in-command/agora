@@ -56,6 +56,22 @@ cas('colors: a known provider keeps its own, an unknown one gets one too', () =>
   assert.equal(P.providerSlots(['google']).get('google'), P.providerSlots(['google', 'acme']).get('google'));
 });
 
+cas('colors: the biggest providers get one, known or not, never the same twice', () => {
+  const keys = ['mistral', 'local', 'anthropic', 'xai', 'kilo', 'openrouter', 'google', 'cursor'];
+  const m = P.providerSlots(keys);
+  assert.deepEqual([...m.keys()].sort(), keys.slice(0, P.CHART_SLOTS).sort());
+  assert.equal(new Set(m.values()).size, P.CHART_SLOTS);
+  assert.deepEqual([m.get('anthropic'), m.get('mistral')], [3, 6]);
+});
+
+cas('legend: what the chart shows, the biggest first, the grey named last', () => {
+  const slots = new Map([['a', 1], ['b', 2], ['idle', 3]]);
+  const bars = [{ parts: [{ key: 'a', value: 5 }, { key: null, value: 90 }] }, { parts: [{ key: 'b', value: 9 }] }];
+  assert.deepEqual(P.legendEntries(bars, slots), [{ key: 'b', slot: 2 }, { key: 'a', slot: 1 }, { key: null, slot: 0 }]);
+  assert.deepEqual(P.legendEntries([{ parts: [{ key: 'a', value: 5 }] }], slots), [{ key: 'a', slot: 1 }]);
+  assert.deepEqual(P.legendEntries([], slots), []);
+});
+
 cas('couleurs : jamais plus que ce qui se distingue, jamais deux fois la même', () => {
   const m = P.assignSlots(null, Array.from({ length: 9 }, (_, i) => `k${i}`));
   assert.equal(m.size, P.CHART_SLOTS);

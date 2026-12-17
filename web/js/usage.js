@@ -1,7 +1,7 @@
 /*
  * Odea v2 — usage.js: the Consumption (`/usage`) investigation screen.
  * Top compact provider ribbon, extended periods + custom date range, explicit metric
- * selector, separated Quick Views vs combinable multi-facet filters (applied to every
+ * selector, anomaly toggle and combinable multi-facet filters (applied to every
  * panel below), 5 always-visible KPIs, metric-reactive streamchart, side-by-side tier
  * comparison, and full-width investigation table. Pure math lives in `usage-pure.js`
  * and `usage-investigation-pure.js`; visual panels live in `usage-panels.js`.
@@ -15,11 +15,11 @@ import { formatAgentAddress } from './agent-address-pure.js';
 import { threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
   sessionItems, readSessions, forgetSessions, openThreadWith } from './session-actions.js';
 import { apiPriceSplit, assignSlots, baseModel, cacheRewriteBadge, cacheRewriteSignal, countCacheRewrites,
-  drilldownDims, effectiveReasoning, expandByReasoning, filterUsageRows, fmtUsage, fmtUsd, groupRows,
+  drilldownDims, effectiveReasoning, expandByReasoning, filterUsageRows, fmtUsage, fmtUsd,
   launchLevelLabel, modelReasoningKey, modelReasoningLabel, providerSlots, reasoningAboveValues,
   reasoningFilterLabel, rowsInBar, sessionLaunchLevel, sessionModelReasoningKeys,
   sessionReasoningLevels, sessionReasoningSummary } from './usage-pure.js';
-import { measuredMetric } from './usage-metric-pure.js';
+import { keysByMetric, measuredMetric } from './usage-metric-pure.js';
 import { TIER_SLOTS, USAGE_METRICS, USAGE_PRESETS, buildUsageApiQuery, isHighContextSession,
   buildUsageProviderRibbon, computeInvestigationKpis, computeTierComparison, formatMetricValue, isAnomalySession,
   rowMetricValue, sessionAnomalies, sessionStatusTags, tierInsight, tokenSplitBars, usageMetricBars } from './usage-investigation-pure.js';
@@ -30,7 +30,7 @@ import { choiceChips, createFilterBar } from './filter-bar.js';
 import { providerName } from './outils.js';
 import { DATE_PRICES } from './api-prices.js';
 import { t as tr } from './i18n.js';
-import { renderBreadcrumb, renderPeriodAndMetricBar, renderQuickViews, renderRhythmPanel } from './usage-controls.js';
+import { renderAnomalyToggle, renderBreadcrumb, renderPeriodAndMetricBar, renderRhythmPanel } from './usage-controls.js';
 import { renderBillingTierBreakdown, renderInvestigationKpis, renderProviderRibbon, renderTierComparison, renderUsageRings,
   usageIconSvg } from './usage-panels.js';
 import { sessionStatusTagsWithCache, summarizeCacheEfficiency } from './usage-cache-pure.js';
@@ -58,7 +58,6 @@ let rangeOpen = false;
 let rangeErr = '';
 const storedMetric = readStore(METRIC_STORE);
 let wantedMetric = USAGE_METRICS.includes(storedMetric) ? storedMetric : 'quota', metric = wantedMetric; // chosen, shown
-let quickView = 'tier';
 let filters = {};
 let split = readStore(SPLIT_STORE) || 'level';
 let picked = null;
@@ -187,7 +186,6 @@ function setFilters(next) {
 function clearAllFilters() {
   filters = {};
   picked = null;
-  if (quickView === 'anomalies') quickView = 'tier';
   if (preset === 'quota') { loadUsage(true); return; }
   render();
 }
@@ -216,20 +214,6 @@ function chooseMetric(nextMetric) {
   if (nextMetric === metric) return;
   wantedMetric = nextMetric;
   writeStore(METRIC_STORE, wantedMetric);
-  render();
-}
-
-function chooseQuickView(mode) {
-  if (mode === 'anomalies') {
-    const hasAnom = (filters.status || []).includes('anomaly');
-    const next = toggleValue(filters, 'status', 'anomaly');
-    quickView = hasAnom ? 'tier' : 'anomalies';
-    setFilters(next);
-    return;
-  }
-  quickView = mode;
-  if (mode === 'tier') { split = 'level'; writeStore(SPLIT_STORE, 'level'); }
-  else if (mode === 'top') { split = 'session'; writeStore(SPLIT_STORE, 'session'); }
   render();
 }
 
@@ -318,7 +302,8 @@ function render() {
   delete preStatusFilters.status;
   const rowsNoStatus = filterUsageRows(applyFilters(all, fDims, preStatusFilters), preStatusFilters);
   const anomCountPool = rowsNoStatus.filter(isAnomalySession).length;
-  renderQuickViews({ el: frame.viewsZone, quickView, filters, anomCount: anomCountPool, onQuickView: chooseQuickView });
+  renderAnomalyToggle({ el: frame.viewsZone, filters, anomCount: anomCountPool,
+    onToggle: () => setFilters(toggleValue(filters, 'status', 'anomaly')) });
 
   frame.bar.update({
     dims: fDims, rows: all, state: filters,
@@ -335,7 +320,7 @@ function render() {
     || offered[0] || sDims[0];
 
   const countedForChart = dim.expanded ? expandByReasoning(baseRows) : baseRows;
-  const slots = slotsFor(dim, countedForChart);
+  const slots = slotsFor(dim, countedForChart, metric);
   const bars = usageMetricBars(usage, countedForChart, dim.of, slots, metric);
   const barIdx = picked == null ? -1 : bars.findIndex((b) => b.from === picked);
   const pickedBar = barIdx >= 0 ? bars[barIdx] : null;
@@ -343,7 +328,7 @@ function render() {
   const sortedRows = [...activeRows].sort((a, b) => (rowMetricValue(b, metric) - rowMetricValue(a, metric)) || (b.tokens - a.tokens));
 
   renderBreadcrumb({
-    el: frame.crumbRow, fDims, filters, pickedBar, preset, quickView,
+    el: frame.crumbRow, fDims, filters, pickedBar, preset,
     onClearAll: clearAllFilters,
     onRemoveDim: (key) => { const n = { ...filters }; delete n[key]; setFilters(n); },
     onClearBar: () => { picked = null; render(); },
@@ -400,11 +385,12 @@ function render() {
 
 // -- chronological chart ------------------------------------------------------------------
 
-function slotsFor(dim, rows) {
-  if (dim.key === 'provider') return providerSlots((quotas && quotas.accounts || []).map((a) => a.provider));
+/** Rings count raw tokens, the chart the metric on the screen. */
+function slotsFor(dim, rows, shown = 'raw') {
+  if (dim.key === 'provider') return providerSlots(keysByMetric(rows, dim.of, shown));
   if (dim.key === 'billing_tier') return new Map(Object.entries(USAGE_BILLING_SLOTS));
   if (dim.key === 'level') return new Map(Object.entries(TIER_SLOTS));
-  const slots = assignSlots(held[dim.key], groupRows(rows, dim.of).map((g) => g.key));
+  const slots = assignSlots(held[dim.key], keysByMetric(rows, dim.of, shown));
   held[dim.key] = new Map([...(held[dim.key] || []), ...slots]);
   return slots;
 }
