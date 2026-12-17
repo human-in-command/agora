@@ -16,12 +16,13 @@ func TestDeckHumanStateCommentShape(t *testing.T) {
 	e := newWave4aEnv(t)
 	ctx := context.Background()
 
-	noRow := e.seedDeck(t, "No read row", "read", "ready", "human")
-	e.seedBlock(t, noRow, "Body", nil)
-	noComment := e.seedDeck(t, "Read without comment", "read", "ready", "human")
-	e.seedBlock(t, noComment, "Body", nil)
-	withComment := e.seedDeck(t, "Read with comment", "read", "ready", "human")
-	e.seedBlock(t, withComment, "Body", nil)
+	review := "to_review"
+	noRow := e.seedDeck(t, "No read row", "decide", "ready", "human")
+	e.seedBlock(t, noRow, "Option A", &review)
+	noComment := e.seedDeck(t, "Read without comment", "decide", "ready", "human")
+	e.seedBlock(t, noComment, "Option A", &review)
+	withComment := e.seedDeck(t, "Read with comment", "decide", "ready", "human")
+	e.seedBlock(t, withComment, "Option A", &review)
 
 	if _, err := e.pool.Exec(ctx, `INSERT INTO deck_reads (user_id, deck_id, seen_at, opened_at, filed_at, filed_comment, max_block_id)
 		VALUES ($1, $2, $3, $3, $3, NULL, (SELECT COALESCE(MAX(id), 0) FROM blocks WHERE deck_id = $2))`,
@@ -29,12 +30,13 @@ func TestDeckHumanStateCommentShape(t *testing.T) {
 		t.Fatalf("seed deck_reads without comment: %v", err)
 	}
 	if _, err := e.pool.Exec(ctx, `INSERT INTO deck_reads (user_id, deck_id, seen_at, opened_at, filed_at, filed_comment, max_block_id)
-		VALUES ($1, $2, $3, $3, $3, 'Kept as it is', (SELECT COALESCE(MAX(id), 0) FROM blocks WHERE deck_id = $2))`,
+		VALUES ($1, $2, $3, $3, $3, 'decided', (SELECT COALESCE(MAX(id), 0) FROM blocks WHERE deck_id = $2))`,
 		e.userID, withComment, e.now.Add(time.Hour)); err != nil {
 		t.Fatalf("seed deck_reads with comment: %v", err)
 	}
 
-	want := map[int64]any{noRow: nil, noComment: "", withComment: "Kept as it is"}
+	// deck_reads.filed_comment is a closed list: NULL, 'read', 'unopened', 'decided'.
+	want := map[int64]any{noRow: nil, noComment: "", withComment: "decided"}
 	tid := strconv.FormatInt(e.threadID, 10)
 
 	// The detail path reads one deck's state.
