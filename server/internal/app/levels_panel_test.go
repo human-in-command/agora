@@ -595,3 +595,69 @@ func TestLevelsPanelModelsOffGridDeclaredModel(t *testing.T) {
 		t.Fatalf("chosen off-grid declared model = %+v, want serves [20] rank 20", m)
 	}
 }
+
+// The local subscription whose provider is exactly "local": the declared
+// model carries the endpoint's id as prefix (ep0/qwen4-35b-a3b), not
+// "local/…". It is offered under that prefix, chosen first at basic and
+// standard while the local endpoint has a free place, and not chosen when
+// it is full — even though another account of the same tool declares a
+// model with the same bare name.
+func TestLevelsPanelLocalProviderEndpointPrefix(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 10, "google": 10, "zai": 10})
+	opencodeID := int64(601)
+	localID := int64(602)
+	orID := int64(603)
+	b.toolAccounts = append(b.toolAccounts,
+		domain.ToolAccount{ID: opencodeID, Provider: "opencode", Label: "OpenCode Zen", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+		domain.ToolAccount{ID: localID, Provider: "local", Label: "Local endpoint", Type: domain.AccountTypeLocal, BillingTier: domain.BillingTierLocal},
+		domain.ToolAccount{ID: orID, Provider: "openrouter", Label: "OpenRouter", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree},
+	)
+	b.arb.AccountTiers = domain.BillingTiersOf(b.toolAccounts)
+	insts := []domain.Installation{
+		{
+			Tool:          "opencode",
+			ToolAccountID: &opencodeID,
+			Capabilities:  []byte(`{"models":["opencode/muse-ember-1.1-free","ep0/qwen4-35b-a3b","openrouter/qwen4-35b-a3b"]}`),
+			Accounts: []domain.InstallationAccount{
+				{ToolAccountID: opencodeID, Models: []byte(`["opencode/muse-ember-1.1-free"]`)},
+				{ToolAccountID: localID, Models: []byte(`["ep0/qwen4-35b-a3b"]`)},
+				{ToolAccountID: orID, Models: []byte(`["openrouter/qwen4-35b-a3b"]`)},
+			},
+		},
+	}
+	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(insts), b.toolAccounts)
+	b.models = resolveArbitrableModelsForAccounts(insts, b.toolAccounts, nil, nil)
+
+	// offered under the endpoint's prefix, never as the remote same-bare-name model
+	foundLocal := false
+	for _, m := range b.models {
+		if m.Account != "local" {
+			continue
+		}
+		foundLocal = true
+		if m.ID != "ep0/qwen4-35b-a3b" {
+			t.Fatalf("local model = %q, want the declared ep0/qwen4-35b-a3b (never openrouter/qwen4-35b-a3b)", m.ID)
+		}
+	}
+	if !foundLocal {
+		t.Fatalf("the local account's declared model ep0/qwen4-35b-a3b is not offered: %+v", b.models)
+	}
+
+	// chosen first at basic and standard while the local endpoint has a free place
+	for _, rank := range []int{domain.BasicRank, domain.StandardRank} {
+		lv := b.panelLevel(rank)
+		if lv.Reason != "best_quota" || lv.Chosen == nil || lv.Chosen.Provider != "local" || lv.Chosen.Model != "ep0/qwen4-35b-a3b" {
+			t.Fatalf("rank %d = %+v (reason=%q), want local ep0/qwen4-35b-a3b first", rank, lv.Chosen, lv.Reason)
+		}
+	}
+
+	// not chosen when the local endpoint is full
+	b.arb.LocalUnavailable["local"] = "local_full"
+	for _, rank := range []int{domain.BasicRank, domain.StandardRank} {
+		lv := b.panelLevel(rank)
+		if lv.Chosen != nil && lv.Chosen.Provider == "local" {
+			t.Fatalf("rank %d: the local endpoint was chosen while full: %+v", rank, lv.Chosen)
+		}
+	}
+}

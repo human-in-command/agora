@@ -96,6 +96,20 @@ func addDeclaredIDs(dst map[string]map[string]string, key string, ids []string) 
 	}
 }
 
+// resolveLocal: resolution for a LOCAL account — only the models that
+// account's own provider declares on the installation (byToolProv), never
+// the byTool fallback shared with the other accounts of the tool: a model
+// another account declared (even with the same bare name) is not the local
+// account's. Whatever the prefix counts: on a local subscription the
+// model's prefix is the endpoint's id, not the provider's name.
+func (idx declaredModelIndex) resolveLocal(toolLower, provLower, modelID string) (string, bool) {
+	declared := idx.byToolProv[toolLower+"|"+provLower]
+	if len(declared) == 0 {
+		return "", false
+	}
+	return matchDeclaredModel(declared, modelID)
+}
+
 func (idx declaredModelIndex) resolve(toolLower, provLower, modelID string) (string, bool) {
 	if provLower != "" {
 		if declared := idx.byToolProv[toolLower+"|"+provLower]; len(declared) > 0 {
@@ -131,8 +145,11 @@ func localAccountProviders(accounts []domain.ToolAccount) map[string]bool {
 func offerAllowedForAccounts(localProvs map[string]bool, provider, modelID string) bool {
 	provLower := strings.ToLower(strings.TrimSpace(provider))
 	if localProvs[provLower] {
-		return domain.OfferModelAllowed("local", modelID) &&
-			strings.HasPrefix(strings.ToLower(strings.TrimSpace(modelID)), provLower+"/")
+		// A local account serves what it declared, whatever the prefix: on a
+		// local subscription the prefix is the endpoint's id, not the
+		// provider's name — only the shape is checked here (any "x/y"), the
+		// declaration itself is resolved by resolveLocal.
+		return domain.OfferModelAllowed("local", modelID)
 	}
 	return domain.OfferModelAllowed(provider, modelID)
 }
@@ -172,7 +189,12 @@ func resolveDeclaredModelsForAccounts(installations []domain.Installation, accou
 		if len(idx.installedTools) > 0 && !idx.installedTools[tl] {
 			continue
 		}
-		resolvedID, ok := idx.resolve(tl, strings.ToLower(strings.TrimSpace(m.Account)), m.ID)
+		prov := strings.ToLower(strings.TrimSpace(m.Account))
+		resolvedID, ok := idx.resolve(tl, prov, m.ID)
+		if localProvs[prov] {
+			// A local account resolves only against its own declarations.
+			resolvedID, ok = idx.resolveLocal(tl, prov, m.ID)
+		}
 		if !ok || !offerAllowedForAccounts(localProvs, m.Account, resolvedID) {
 			continue
 		}
