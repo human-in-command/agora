@@ -105,28 +105,32 @@ func DshCommand(goos, bin string, t Turn) ([]string, error) {
 // usage: the provider-reported usage of one step (step_end). cacheRead is
 // separate from input (verified on recorded output).
 type usage struct {
-	InputTokens    int64 `json:"inputTokens"`
-	OutputTokens   int64 `json:"outputTokens"`
+	InputTokens      int64 `json:"inputTokens"`
+	OutputTokens     int64 `json:"outputTokens"`
 	CacheReadTokens  int64 `json:"cacheReadTokens"`
 	CacheWriteTokens int64 `json:"cacheWriteTokens"`
-	TotalTokens    int64 `json:"totalTokens"`
+	TotalTokens      int64 `json:"totalTokens"`
 }
 
 // Result: what a turn's event stream says.
 type Result struct {
-	Session   string // the first `session` event's sessionId
-	Cwd       string
-	Text      string // last `text` event (the final answer)
-	Usage     usage  // summed over the turn's step_end events
-	LastTool  string // last tool_call tool (activity detail)
-	LastPhase string // last status phase (activity detail)
-	Provider  string // from the structured error / the projection fallback
+	Session    string // the first `session` event's sessionId
+	Cwd        string
+	Text       string // last `text` event (the final answer)
+	Usage      usage  // summed over the turn's step_end events
+	LastTool   string // last tool_call tool (activity detail)
+	LastPhase  string // last status phase (activity detail)
+	Provider   string // from the structured error / the projection fallback
 	ErrMessage string
-	ErrCode   string // structured code of the failure ("RATE_LIMIT", …)
-	ErrStatus int    // structured HTTP-like status, when the output carries one
+	ErrCode    string // structured code of the failure ("RATE_LIMIT", …)
+	ErrStatus  int    // structured HTTP-like status, when the output carries one
 	// outcome: the last word of the turn — "ok", "error" (last writer wins:
 	// dsh retries internally, the final event decides).
 	outcome string
+	// sawFinal: a `final` or pre-run `error` event closed the turn. dsh always
+	// ends a run with one of them: without it the turn did NOT finish,
+	// whatever the exit code (a killed or silently-stopped process included).
+	sawFinal bool
 }
 
 type streamEvent struct {
@@ -135,9 +139,9 @@ type streamEvent struct {
 	SessionID string `json:"sessionId"`
 	Cwd       string `json:"cwd"`
 	// status
-	Phase string  `json:"phase"`
-	Turn  int     `json:"turn"`
-	Usage *usage  `json:"usage"`
+	Phase  string  `json:"phase"`
+	Turn   int     `json:"turn"`
+	Usage  *usage  `json:"usage"`
 	Reason *reason `json:"reason"`
 	// text / thinking
 	Text string `json:"text"`
@@ -149,7 +153,7 @@ type streamEvent struct {
 }
 
 type reason struct {
-	Kind  string      `json:"kind"`
+	Kind  string       `json:"kind"`
 	Error *streamError `json:"error"`
 }
 
@@ -203,6 +207,7 @@ func applyEvent(r *Result, ev *streamEvent) {
 			r.LastTool = ev.Tool
 		}
 	case "final":
+		r.sawFinal = true
 		if ev.Reason != nil {
 			applyReason(r, ev.Reason)
 		}
@@ -210,6 +215,8 @@ func applyEvent(r *Result, ev *streamEvent) {
 			r.Text = ev.Text
 		}
 	case "error":
+		// a pre-run error (unknown --session-id, …): the turn is closed, failed
+		r.sawFinal = true
 		r.outcome = "error"
 		r.ErrMessage = ev.Message
 	}
@@ -242,7 +249,9 @@ func addUsage(t *usage, u *usage) {
 	t.TotalTokens += u.TotalTokens
 }
 
-// Err: non-nil when the turn did not complete cleanly.
+// Err: non-nil when the turn did not complete cleanly. The output decides:
+// dsh always closes a run with a `final` (or pre-run `error`) event — without
+// one the turn did not finish, whatever the exit code.
 func (r Result) Err() error {
 	if r.outcome == "error" {
 		if r.ErrMessage != "" {
@@ -250,8 +259,9 @@ func (r Result) Err() error {
 		}
 		return errors.New("dsh: turn ended on an error")
 	}
-	if r.outcome == "" && r.Text == "" && r.Session == "" {
-		return errors.New("dsh: no event in the output (a Node too old stops dsh without a word)")
+	if !r.sawFinal {
+		return errors.New("dsh: no final event in the output: the turn did not finish " +
+			"(killed mid-turn, or a Node too old stopped dsh without a word)")
 	}
 	return nil
 }

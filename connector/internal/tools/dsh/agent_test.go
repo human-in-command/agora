@@ -97,7 +97,6 @@ func newTestAgent(t *testing.T) (*Agent, *fakeMachine) {
 	}
 	a.trust = func(folder string) bool { return true }
 	a.checked = func(repo string) bool { return true }
-	a.getenv = func(string) string { return "" }
 	return a, m
 }
 

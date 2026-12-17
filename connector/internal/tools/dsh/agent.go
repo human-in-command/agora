@@ -38,9 +38,9 @@ type conversation struct {
 	Code       string `json:"code,omitempty"`
 	Terminated bool   `json:"terminated,omitempty"`
 
-	Model     string `json:"model,omitempty"`      // requested at spawn (provider/model)
+	Model     string `json:"model,omitempty"`          // requested at spawn (provider/model)
 	SessionID string `json:"dsh_session_id,omitempty"` // dsh's own id (first session event)
-	TurnModel string `json:"turn_model,omitempty"` // what the session really ran on
+	TurnModel string `json:"turn_model,omitempty"`     // what the session really ran on
 
 	TurnSince string  `json:"turn_since,omitempty"`
 	TurnEnd   string  `json:"turn_end,omitempty"`
@@ -84,7 +84,6 @@ type Agent struct {
 	versionOf   func(binary string, env []string) string
 	nodeVersion func(env []string) string
 	readRoutes  func() map[string]bool
-	getenv      func(string) string
 	turnsFolder string
 	homeDir     string // dsh's own state (DSH_HOME), connector-owned
 	fileState   string
@@ -127,7 +126,6 @@ func New(m contract.Machine, conf *pyjson.Object, journal func(string)) *Agent {
 		versionOf:   versionOf,
 		nodeVersion: nodeVersion,
 		readRoutes:  nil,
-		getenv:      os.Getenv,
 		turnsFolder: filepath.Join(machine.Expand(st), "dsh-tours"),
 		homeDir:     filepath.Join(machine.Expand(st), "dsh-home"),
 		fileState:   filepath.Join(machine.Expand(st), "dsh.json"),
@@ -283,7 +281,7 @@ func (*Agent) AllMeans() map[string]contract.Means {
 		"agora/session.busy.read":  {Via: "the dsh turn started by the connector is still running (tracked process)", Reliability: contract.Observed},
 		"agora/session.activity.read": {Via: "working during a turn (detail: last status phase / tool), idle between turns; " +
 			"headless approvals fail closed, workspace-write fences writes only", Reliability: contract.Observed},
-		"agora/session.tokens.read": {Via: "tokenUsage.totals of the projection file (no request counter: declared missing)", Reliability: contract.Observed},
+		"agora/session.tokens.read":  {Via: "tokenUsage.totals of the projection file (no request counter: declared missing)", Reliability: contract.Observed},
 		"agora/session.context.read": {Via: "contextPressure of the projection file (pressureTokens / contextWindow)", Reliability: contract.Observed},
 	}
 }
@@ -428,4 +426,3 @@ func (a *Agent) turnEnv(extra map[string]string, role string, sup ...[2]string) 
 	ex["DSH_TELEMETRY_MODE"] = "DISABLED"
 	return machine.LaunchEnv(os.Environ(), discardedEnv, ex, role, sup...)
 }
-

@@ -110,6 +110,14 @@ func (a *Agent) planTurn(key string, batch []turnspine.Entry) (plan turnPlan, ou
 		a.mu.Unlock()
 		return turnPlan{}, turnspine.TurnWaiting, false
 	}
+	if c.SessionID == "" {
+		// The first turn never reached its first `session` event: it was given
+		// up, nothing is on disk. A fresh session is NEVER started without the
+		// brief — the batch is abandoned, not run.
+		a.mu.Unlock()
+		a.journal("conversation %s: no dsh session id (the first turn gave up), batch abandoned", key)
+		return turnPlan{}, turnspine.TurnAbandon, false
+	}
 	folder, role := c.Folder, c.Role
 	id := *c
 	a.mu.Unlock()
@@ -131,7 +139,17 @@ func (a *Agent) planTurn(key string, batch []turnspine.Entry) (plan turnPlan, ou
 		a.TurnFailed(key, false, err.Error())
 		return turnPlan{}, turnspine.TurnFailed, false
 	}
-	if err := a.nodeGuard(bin, a.turnEnv(a.confEnv(), role, identity(&id)...)); err != nil {
+	provider := a.accountProvider
+	if id.Model != "" {
+		if p, _, ok := strings.Cut(id.Model, "/"); ok {
+			provider = p
+		}
+	}
+	guardEnv, rerr := a.routeEnv(a.turnEnv(a.confEnv(), role, identity(&id)...), provider)
+	if rerr != nil {
+		return turnPlan{}, a.turnRefused(key, rerr), false
+	}
+	if err := a.nodeGuard(bin, guardEnv); err != nil {
 		return turnPlan{}, a.turnRefused(key, err), false
 	}
 	patch, err := a.writePatch(id.Key, id.Model)

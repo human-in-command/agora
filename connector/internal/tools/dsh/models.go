@@ -82,26 +82,70 @@ var routeEnvVars = map[string][]string{
 	"minimax":           {"MINIMAX_API_KEY"},
 }
 
-// dshReadable: whether dsh can authenticate the Odea `provider` itself — a
-// custom route in the headless profile, or the route's environment variable
-// set in the launch environment (a local endpoint: DEEPSEEK_BASE_URL set).
-// No key is copied or printed — only the presence is read.
-func (a *Agent) dshReadable(provider string) bool {
+// envValue: the value of `key` in an `os.Environ()`-form list, "" when absent.
+func envValue(env []string, key string) string {
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		if k == key {
+			return v
+		}
+	}
+	return ""
+}
+
+// routeEnv: the route environment rules for the turn env `env`:
+//   - provider "local" REQUIRES DEEPSEEK_BASE_URL (the local endpoint's
+//     address): without it dsh would call the deepseek-official default
+//     address — the launch is refused with the reason, never silently sent
+//     to the paid API;
+//   - any other named provider: DEEPSEEK_BASE_URL is stripped, so a
+//     deepseek-official account never inherits a local address.
+func (a *Agent) routeEnv(env []string, provider string) ([]string, error) {
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	if provider == "local" {
+		if strings.TrimSpace(envValue(env, "DEEPSEEK_BASE_URL")) == "" {
+			return nil, contract.NewRefusal("the local account requires DEEPSEEK_BASE_URL (the local endpoint's address) " +
+				"in the launch environment (outils.dsh.env, or the spawn's env): refused rather than calling the default DeepSeek API address")
+		}
+		return env, nil
+	}
+	if provider == "" {
+		return env, nil
+	}
+	var out []string
+	stripped := false
+	for _, kv := range env {
+		if k, _, _ := strings.Cut(kv, "="); k == "DEEPSEEK_BASE_URL" {
+			stripped = true
+			continue
+		}
+		out = append(out, kv)
+	}
+	if stripped {
+		a.journal("DEEPSEEK_BASE_URL stripped from the turn environment: provider %s is not the local account", provider)
+	}
+	return out, nil
+}
+
+// dshReadable: whether dsh can authenticate the Odea `provider` itself, judged
+// on the environment the turn will really have (`env`) — a custom route in
+// the headless profile, or the route's environment variable set there (a
+// local endpoint: DEEPSEEK_BASE_URL set). No key is copied or printed — only
+// the presence is read.
+func (a *Agent) dshReadable(provider string, env []string) bool {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	if provider == "" {
 		return false
 	}
 	if provider == "local" {
-		if a.getenv != nil && strings.TrimSpace(a.getenv("DEEPSEEK_BASE_URL")) != "" {
+		if strings.TrimSpace(envValue(env, "DEEPSEEK_BASE_URL")) != "" {
 			return true
 		}
 	}
 	route := routeFor(provider)
-	if a.getenv != nil {
-		for _, env := range routeEnvVars[route] {
-			if strings.TrimSpace(a.getenv(env)) != "" {
-				return true
-			}
+	for _, name := range routeEnvVars[route] {
+		if strings.TrimSpace(envValue(env, name)) != "" {
+			return true
 		}
 	}
 	if a.readRoutes != nil {

@@ -33,16 +33,16 @@ func (a *Agent) shortSheet(sid int64) string {
 	return strings.TrimSpace(t)
 }
 
-func maxPrompt(goos string) int        { return turnspine.MaxPrompt(goos) }
-func promptSize(text, goos string) int { return turnspine.PromptSize(text, goos) }
-func promptUnit(goos string) string    { return turnspine.PromptUnit(goos) }
-func cleanPrompt(text string) string   { return turnspine.CleanPrompt(text) }
-func resendBrief(t, b int64) string    { return turnspine.ResendBrief(t, b) }
-func joinPrompt(w, i string) string    { return turnspine.JoinPrompt(w, i) }
+func maxPrompt(goos string) int              { return turnspine.MaxPrompt(goos) }
+func promptSize(text, goos string) int       { return turnspine.PromptSize(text, goos) }
+func promptUnit(goos string) string          { return turnspine.PromptUnit(goos) }
+func cleanPrompt(text string) string         { return turnspine.CleanPrompt(text) }
+func resendBrief(t, b int64) string          { return turnspine.ResendBrief(t, b) }
+func joinPrompt(w, i string) string          { return turnspine.JoinPrompt(w, i) }
 func joinWelcome(ident, sheet string) string { return turnspine.JoinWelcome(ident, sheet) }
-func batchHeader(name string) string   { return turnspine.BatchHeader(name) }
-func batchBudget(goos string) int      { return turnspine.BatchBudget(goos) }
-func orNotice(id string) string        { return turnspine.OrNotice(id) }
+func batchHeader(name string) string         { return turnspine.BatchHeader(name) }
+func batchBudget(goos string) int            { return turnspine.BatchBudget(goos) }
+func orNotice(id string) string              { return turnspine.OrNotice(id) }
 func startThatHolds(text string, n int, goos string) string {
 	return turnspine.StartThatHolds(text, n, goos)
 }

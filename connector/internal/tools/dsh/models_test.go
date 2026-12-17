@@ -78,29 +78,51 @@ func TestWritePatchAndModelPatch(t *testing.T) {
 func TestDshReadable(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAgent(t)
-	a.getenv = func(k string) string {
-		if k == "OPENROUTER_API_KEY" {
-			return "set"
-		}
-		return ""
+	env := []string{"OPENROUTER_API_KEY=set", "PATH=/usr/bin"}
+	if !a.dshReadable("openrouter", env) {
+		t.Fatal("openrouter readable via its env var in the turn environment")
 	}
-	if !a.dshReadable("openrouter") {
-		t.Fatal("openrouter readable via its env var")
-	}
-	if a.dshReadable("anthropic") {
+	if a.dshReadable("anthropic", env) {
 		t.Fatal("anthropic not readable without its env var")
 	}
-	a.getenv = func(k string) string {
-		if k == "DEEPSEEK_BASE_URL" {
-			return "http://local-endpoint/v1"
-		}
-		return ""
+	localEnv := []string{"DEEPSEEK_BASE_URL=http://local-endpoint/v1", "DEEPSEEK_API_KEY=set"}
+	if !a.dshReadable("local", localEnv) {
+		t.Fatal("local readable via DEEPSEEK_BASE_URL (the local endpoint's address)")
 	}
-	if !a.dshReadable("local") {
-		t.Fatal("local readable via DEEPSEEK_BASE_URL (the route's base URL)")
+	// judged on the turn environment, not the connector's own: without the
+	// base URL, local is NOT readable (it would reach the paid API)
+	if a.dshReadable("local", []string{"DEEPSEEK_API_KEY=set"}) {
+		t.Fatal("local without DEEPSEEK_BASE_URL is NOT readable (it would reach the paid API)")
 	}
 }
 
+func TestRouteEnv(t *testing.T) {
+	t.Parallel()
+	a, _ := newTestAgent(t)
+	env := []string{"DEEPSEEK_BASE_URL=http://local-endpoint/v1", "DEEPSEEK_API_KEY=set", "PATH=/usr/bin"}
+	// local: base URL present, env kept
+	out, err := a.routeEnv(env, "local")
+	if err != nil || len(out) != len(env) {
+		t.Fatalf("local with base URL: out=%v err=%v", out, err)
+	}
+	// local: no base URL → refusal with the reason (never the paid API)
+	if _, err := a.routeEnv([]string{"DEEPSEEK_API_KEY=set"}, "local"); err == nil {
+		t.Fatal("local without DEEPSEEK_BASE_URL must be refused")
+	}
+	// another named account: the local address is stripped
+	out, err = a.routeEnv(env, "deepseek-official")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if envValue(out, "DEEPSEEK_BASE_URL") != "" || len(out) != len(env)-1 {
+		t.Fatalf("deepseek-official must not inherit the local address: %v", out)
+	}
+	// no account named: the tool's own environment is left alone
+	out, err = a.routeEnv(env, "")
+	if err != nil || len(out) != len(env) {
+		t.Fatalf("no provider: env unchanged: %v %v", out, err)
+	}
+}
 func TestCatalogModelsForConfOnly(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAgent(t)

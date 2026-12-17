@@ -75,12 +75,6 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if provider != "" && model == "" {
 		return nil, contract.NewRefusal("a model is required for dsh on provider %s (provider/model)", provider)
 	}
-	// dsh uses its own credentials (the route's environment variable in the
-	// launch environment): a provider without a key readable by dsh is
-	// refused here, no key is ever copied from another tool's configuration.
-	if provider != "" && !a.dshReadable(provider) {
-		return nil, contract.NewRefusal("no credential readable by dsh for provider %s (the route's environment variable in the launch environment, or a custom route in the headless profile): spawn refused", provider)
-	}
 	a.mu.Lock()
 	declare := a.declare
 	a.number++
@@ -93,9 +87,20 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if len(env0) == 0 {
 		env0 = a.confEnv()
 	}
-	turnEnv := a.turnEnv(env0, l.Role)
-	if err := a.nodeGuard(bin, turnEnv); err != nil {
+	// The guards judge on the environment the turn will really have (the
+	// connector's, plus the machine configuration's `env`, plus the launch's).
+	env, err := a.routeEnv(a.turnEnv(env0, l.Role), provider)
+	if err != nil {
 		return nil, err
+	}
+	if err := a.nodeGuard(bin, env); err != nil {
+		return nil, err
+	}
+	// dsh uses its own credentials (the route's environment variable in the
+	// turn environment): a provider without a key readable by dsh is refused
+	// here, no key is ever copied from another tool's configuration.
+	if provider != "" && !a.dshReadable(provider, env) {
+		return nil, contract.NewRefusal("no credential readable by dsh for provider %s (the route's environment variable in the launch environment, or a custom route in the headless profile): spawn refused", provider)
 	}
 	patch, err := a.writePatch(job, model)
 	if err != nil {
@@ -118,9 +123,12 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	turn.Invite = prompt
 	argv, _ := DshCommand(a.goos, bin, turn)
-	sup := append(identity(c), [2]string{"ODEA_DSH_JOB", job})
+	finalEnv, rerr := a.routeEnv(a.turnEnv(env0, l.Role, append(identity(c), [2]string{"ODEA_DSH_JOB", job})...), provider)
+	if rerr != nil {
+		return nil, rerr
+	}
 	startedAt := time.Now()
-	t, detached, err := a.launchProcess(argv, root, a.turnEnv(env0, l.Role, sup...), turnUnitName(c))
+	t, detached, err := a.launchProcess(argv, root, finalEnv, turnUnitName(c))
 	if err != nil {
 		a.mu.Lock()
 		c.Terminated, c.awaitsFirst = true, false
@@ -201,13 +209,18 @@ func (a *Agent) collectResult(c *conversation, output, errs string, exitErr erro
 	}
 	a.mu.Unlock()
 	if id != "" {
-		info := a.readProjection(id)
-		if info.Model != "" {
-			r.Provider = strings.ToLower(strings.SplitN(info.Model, "/", 2)[0])
+		if info, ok := a.readProjection(id); ok {
+			if info.Model != "" {
+				r.Provider = strings.ToLower(strings.SplitN(info.Model, "/", 2)[0])
+			}
+			a.noteSession(c, info, true)
 		}
-		a.noteSession(c, info)
 	}
-	if r.ErrMessage == "" && exitErr != nil {
+	// The output decides. A re-adopted turn always carries errProcessExited:
+	// that alone is no error — a turn that finished well is done, and a turn
+	// cut before its `final` event is not finished (Result.Err), whatever the
+	// exit code. A real exit error only counts when no `final` closed the run.
+	if !r.sawFinal && exitErr != nil && !errors.Is(exitErr, errProcessExited) {
 		r.ErrMessage = withErrors(fmt.Errorf("%s", exitCode(exitErr)), errs).Error()
 		r.outcome = "error"
 	}
@@ -215,21 +228,27 @@ func (a *Agent) collectResult(c *conversation, output, errs string, exitErr erro
 }
 
 // readProjection: parses the projection file of `id` in the connector's dsh
-// home (zero value when unreadable — a missing reading is declared missing).
-func (a *Agent) readProjection(id string) Projection {
+// home. ok=false when unreadable — a missing reading is declared missing and
+// leaves the former values alone.
+func (a *Agent) readProjection(id string) (Projection, bool) {
 	path := projectionFor(a.homeDir, id)
 	if path == "" {
-		return Projection{}
+		return Projection{}, false
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return Projection{}
+		return Projection{}, false
 	}
-	return ParseProjection(raw)
+	return ParseProjection(raw), true
 }
 
 // noteSession: records the projection's durable readings on the conversation.
-func (a *Agent) noteSession(c *conversation, info Projection) {
+// An unreadable projection changes nothing; within a readable one, a reading the
+// file does not carry (context 0, empty model) leaves the former value alone.
+func (a *Agent) noteSession(c *conversation, info Projection, ok bool) {
+	if !ok {
+		return
+	}
 	a.mu.Lock()
 	if info.Model != "" {
 		c.TurnModel = info.Model

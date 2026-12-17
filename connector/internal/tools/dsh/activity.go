@@ -18,10 +18,10 @@ import (
 
 // tokens: persisted totals and latest context fill of a conversation.
 type tokens struct {
-	Input      int64  `json:"input"`
-	Output     int64  `json:"output"`
-	CacheRead  int64  `json:"cache_read"`
-	CacheWrite int64  `json:"cache_write"`
+	Input      int64 `json:"input"`
+	Output     int64 `json:"output"`
+	CacheRead  int64 `json:"cache_read"`
+	CacheWrite int64 `json:"cache_write"`
 	// Context: the fill level (contextPressure.pressureTokens); Window: the
 	// model's context window (contextPressure.contextWindow).
 	Context   int64  `json:"context,omitempty"`
