@@ -1,0 +1,376 @@
+package turnspine
+
+// The turn lifecycle and delivery of the shared base (base.go), running on
+// the adapter's embedded Core; the tool's hooks are read from its fields.
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"agora/connector/internal/contract"
+	"agora/connector/internal/pyjson"
+)
+
+// DeclareLaunch: retains a fresh conversation for the spawn job, declares it
+// to Odea, and records the session id / code on it.
+func DeclareLaunch[C BaseConv](c *Core[C], job, root string, l contract.Launch, model, thinking string) (C, contract.Declared, error) {
+	cv := c.NewConv(job, root, l, model, thinking)
+	Retain(c, cv)
+	d, err := c.Declare(contract.Signal{
+		Tool: c.Tool, Key: job, Cwd: root, Repository: cv.SpineRepository(), Role: cv.SpineRole(),
+		Source: "startup", Action: l.Action,
+	})
+	if err != nil {
+		c.Mu.Lock()
+		delete(c.Convs, job)
+		delete(c.ByJob, job)
+		c.Mu.Unlock()
+		c.SpinePersist()
+		var zero C
+		return zero, d, err
+	}
+	c.Mu.Lock()
+	cv.SetSpineSID(d.SessionID)
+	cv.SetSpineCode(d.Code)
+	c.Mu.Unlock()
+	c.SpinePersist()
+	c.SpineJournal("spawn %s declared (session %d); %s", job, d.SessionID, d.Wakeup)
+	return cv, d, nil
+}
+
+// Identity: the Odea session identity a turn's process carries.
+func Identity[C BaseConv](cv C) [][2]string {
+	out := [][2]string{{"ODEA_SESSION_ID", fmt.Sprint(cv.SpineSID())}}
+	if code := cv.SpineCode(); code != "" {
+		out = append(out, [2]string{"ODEA_SESSION_CODE", code})
+	}
+	return out
+}
+
+// LaunchTurn: starts the first turn of a spawn; on start failure the
+// conversation is ended, else the turn is memorized and followed in background.
+func LaunchTurn[C BaseConv](c *Core[C], cv C, argv []string, folder string, env []string) (Turn, error) {
+	startedAt := time.Now()
+	t, detached, err := LaunchProcess(c, argv, folder, env, TurnUnitName(c.Tool, cv.SpineName()))
+	if err != nil {
+		c.Mu.Lock()
+		cv.SetSpineTerminated(true)
+		cv.SetSpineAwaitsFirst(false)
+		c.Mu.Unlock()
+		c.SpinePersist()
+		return nil, contract.NewFailure("%s failed to start: %v", c.Tool, err)
+	}
+	Memorize(c, cv, t, detached, true, nil, "", startedAt)
+	c.SpineInBackground(func() { FollowFirstTurn(c, cv, t, startedAt) })
+	return t, nil
+}
+
+// FollowFirstTurn: follows the first turn to its end, then folds it in.
+func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, startedAt time.Time) {
+	output, errTurn := t.Result()
+	errs := t.Errors()
+	c.Mu.Lock()
+	if cv.SpineTurn() == t {
+		cv.SetSpineTurn(nil)
+	}
+	finished := cv.SpineTerminated()
+	c.Mu.Unlock()
+	defer func() {
+		EraseTurn(c, cv, t)
+		c.Mu.Lock()
+		cv.SetSpineAwaitsFirst(false)
+		c.SpineAfterFirst(cv)
+		c.Mu.Unlock()
+		c.SpineRestartDelivery(cv.SpineKey())
+	}()
+	if finished {
+		c.SpineJournal("spawn %s: ended during its first turn (%s)", cv.SpineName(), ExitCode(errTurn))
+		return
+	}
+	RenderFirstTurn(c, cv, output, errTurn, errs, startedAt)
+}
+
+// foldFacts: reads the turn's facts (the tool's CollectFacts hook) and records
+// the activity detail (last tool) on the conversation.
+func foldFacts[C BaseConv](c *Core[C], cv C, output, errs string) Facts {
+	f := c.CollectFacts(cv, output, errs)
+	c.Mu.Lock()
+	if f.LastTool != "" {
+		cv.SetSpineLastTool(f.LastTool)
+	}
+	c.Mu.Unlock()
+	return f
+}
+
+// RenderFirstTurn: folds the first turn in (live or readopted). A failed
+// first turn is resumable (TurnFailed) exactly when the tool's durable session
+// exists (the Resumable hook), else given up.
+func RenderFirstTurn[C BaseConv](c *Core[C], cv C, output string, errTurn error, errs string, startedAt time.Time) {
+	code := ExitCode(errTurn)
+	if errors.Is(errTurn, ErrProcessExited) {
+		code = "readopted"
+	}
+	f := foldFacts(c, cv, output, errs)
+	done, cause := Classify(f, errTurn)
+	if !done {
+		ReportQuota(c, f)
+		err := WithErrors(fmt.Errorf("%w (%s)", errors.New(cause), code), errs)
+		if c.Resumable(cv) {
+			c.SpineJournal("spawn %s: first turn failed, session resumable: %v",
+				cv.SpineName(), contract.JournalCause(err.Error()))
+			c.TurnFailed(cv.SpineKey(), true, err.Error())
+		} else {
+			c.SpineJournal("spawn %s: first turn failed, no session to resume: %v",
+				cv.SpineName(), contract.JournalCause(err.Error()))
+			c.TurnGaveUp(cv.SpineKey(), true, err.Error())
+		}
+		return
+	}
+	c.SpineJournal("launch %s: first turn completed (%s, session %s, %s)",
+		cv.SpineName(), code, f.Session, Reply(c, cv, f))
+}
+
+// RenderReadopted: folds a later turn readopted from disk in.
+func RenderReadopted[C BaseConv](c *Core[C], cv C, ev *Persisted, output, errs string, startedAt time.Time) {
+	f := foldFacts(c, cv, output, errs)
+	c.SpinePersist()
+	done, cause := Classify(f, ErrProcessExited)
+	if !done {
+		ReportQuota(c, f)
+		err := WithErrors(fmt.Errorf("%w (readopted)", errors.New(cause)), errs)
+		c.SpineJournal("conversation %s: readopted turn failed, %d message(s) to retry: %v",
+			cv.SpineName(), len(ev.Messages), contract.JournalCause(err.Error()))
+		if !f.RateLimited {
+			c.TurnFailed(cv.SpineKey(), false, err.Error())
+		}
+		return
+	}
+	c.SpineJournal("conversation %s: readopted turn completed (%s)", cv.SpineName(), Reply(c, cv, f))
+	Acknowledge(c, cv.SpineKey(), ev.Messages)
+}
+
+// Done: the turn process has finished.
+func Done(t Turn) bool {
+	select {
+	case <-t.Finished():
+		return true
+	default:
+		return false
+	}
+}
+
+// Terminate: contract.Terminates — the shared body.
+func Terminate[C BaseConv](c *Core[C], launched map[string]any) (string, error) {
+	job, _ := launched["job"].(string)
+	key, _ := launched["session_key"].(string)
+	c.Mu.Lock()
+	cv, ok := c.ByJob[job]
+	if !ok && key != "" {
+		cv, ok = c.Convs[key]
+	}
+	if !ok {
+		c.Mu.Unlock()
+		if c.KeyRe.MatchString(key) {
+			ended := c.NewConv(key, "", contract.Launch{}, "", "")
+			ended.SetSpineTerminated(true)
+			Retain(c, ended)
+			return "conversation " + key + ": no turn in progress, will not resume", nil
+		}
+		return "", contract.NewRefusal("spawn %s unknown to this connector", pyjson.Str(launched["job"]))
+	}
+	name := cv.SpineKey()
+	if cv.SpineTerminated() {
+		c.Mu.Unlock()
+		return "conversation " + name + ": already ended, nothing to stop", nil
+	}
+	cv.SetSpineTerminated(true)
+	t := cv.SpineTurn()
+	ev := cv.SpinePersisted()
+	c.Mu.Unlock()
+	c.SpinePersist()
+	if t != nil && !Done(t) && t.Active() {
+		if err := t.Stop(); err != nil {
+			return "", contract.NewFailure("cannot stop turn for %s: %v", name, err)
+		}
+		EraseTurn(c, cv, t)
+		return "conversation " + name + ": running turn stopped (process tree), will not resume", nil
+	}
+	if ev != nil && Alive(c.Machine, ev.PID, ev.Start) {
+		if err := StopPid(ev.PID); err != nil {
+			return "", contract.NewFailure("cannot stop turn for %s: %v", name, err)
+		}
+		ConcludeTurn(c, cv)
+		return "conversation " + name + ": running turn stopped (process tree), will not resume", nil
+	}
+	ConcludeTurn(c, cv)
+	return "conversation " + name + ": turn already finished, no process to stop; will not resume", nil
+}
+
+// OpenDelivery: contract.Delivers — opens the shared queue of a conversation.
+func OpenDelivery[C BaseConv](c *Core[C], h QueueHooks[C], s *contract.LocalSession, sig contract.Signal) (contract.Delivery, error) {
+	c.Mu.Lock()
+	cv, ok := c.Convs[s.Key]
+	c.Mu.Unlock()
+	if !ok || cv.SpineTerminated() {
+		return nil, contract.NewRefusal("%s conversation unknown or ended", c.Tool)
+	}
+	q := NewQueue[C](h, s.Key)
+	if sig.WithSessionID {
+		q.SetSID(sig.SessionID)
+	} else if s.WithSessionID {
+		q.SetSID(s.SessionID)
+	}
+	g := c.Queues.Keep(s.Key, q)
+	if qq, ok := g.(*Queue[C]); ok {
+		qq.ResumeAcks()
+	}
+	return g, nil
+}
+
+// PreTurn: the shared pre-flight of a batch turn — the conversation exists,
+// is not terminated, has no turn in flight. ok=false: outcome is the answer.
+func PreTurn[C BaseConv](c *Core[C], key string) (C, bool, int) {
+	c.Mu.Lock()
+	cv, ok := c.Convs[key]
+	if !ok || cv.SpineTerminated() {
+		c.Mu.Unlock()
+		return cv, false, TurnAbandon
+	}
+	if TurnBusy(c, cv) {
+		c.Mu.Unlock()
+		return cv, false, TurnWaiting
+	}
+	c.Mu.Unlock()
+	return cv, true, 0
+}
+
+// TurnRefused: journals and reports a pre-flight refusal.
+func TurnRefused[C BaseConv](c *Core[C], key string, err error) int {
+	c.SpineJournal("conversation %s : %v", key, err)
+	c.TurnFailed(key, false, err.Error())
+	return TurnFailed
+}
+
+// RunBatch: one batch as one turn — pre-flight, launch, busy re-check,
+// memorized turn, fold. Returns one of the Turn* queue outcomes.
+func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) int {
+	prep, outcome, ok := c.PrepareTurn(key, batch)
+	if !ok {
+		return outcome
+	}
+	startedAt := time.Now()
+	t, detached, err := LaunchProcess(c, prep.Argv, prep.Folder, prep.Env,
+		TurnUnitName(c.Tool, prep.Conv.SpineName()))
+	if err != nil {
+		c.SpineJournal("conversation %s: turn failed to start (%v)", key, err)
+		c.TurnFailed(key, false, err.Error())
+		return TurnFailed
+	}
+	c.Mu.Lock()
+	cv := prep.Conv
+	if cv.SpineTurn() != nil || cv.SpineTerminated() {
+		c.Mu.Unlock()
+		_ = t.Stop()
+		AbandonFiles(t, "")
+		return TurnWaiting
+	}
+	c.Mu.Unlock()
+	var ids []string
+	for _, e := range batch {
+		if e.ID != "" {
+			ids = append(ids, e.ID)
+		}
+	}
+	Memorize(c, cv, t, detached, false, ids, "", startedAt)
+	defer EraseTurn(c, cv, t)
+	c.SpineJournal("conversation %s: turn started (session %s)", key, cv.SpineName())
+	return ReportTurn(c, prep, t, batch, startedAt)
+}
+
+// ReportTurn: folds a finished batch turn in and reports the queue outcome.
+func ReportTurn[C BaseConv](c *Core[C], prep TurnPrep[C], t Turn, batch []Entry, startedAt time.Time) int {
+	cv := prep.Conv
+	output, errTurn := t.Result()
+	code := ExitCode(errTurn)
+	c.Mu.Lock()
+	if cv.SpineTurn() == t {
+		cv.SetSpineTurn(nil)
+	}
+	finished := cv.SpineTerminated()
+	c.Mu.Unlock()
+	if finished {
+		c.SpineJournal("conversation %s: turn finished (%s)", cv.SpineName(), code)
+		return TurnAbandon
+	}
+	errs := t.Errors()
+	f := foldFacts(c, cv, output, errs)
+	c.SpinePersist()
+	done, cause := Classify(f, errTurn)
+	if !done {
+		ReportQuota(c, f)
+		err := WithErrors(fmt.Errorf("%w (%s)", errors.New(cause), code), errs)
+		c.SpineJournal("conversation %s: turn failed (%s), %d message(s) requeued: %v",
+			cv.SpineName(), code, len(batch), contract.JournalCause(err.Error()))
+		if !f.RateLimited {
+			c.TurnFailed(cv.SpineKey(), false, err.Error())
+		}
+		return TurnFailed
+	}
+	c.SpineJournal("conversation %s: turn completed (%s, %s)", cv.SpineName(), code, Reply(c, cv, f))
+	c.TurnSucceeded(cv.SpineKey())
+	return TurnEntered
+}
+
+// DeliveriesSID: the session number the open queue holds for this key.
+func DeliveriesSID[C BaseConv](c *Core[C], key string) int64 {
+	if q, ok := c.Queues.ByKey(key).(*Queue[C]); ok {
+		return q.SessionID()
+	}
+	return 0
+}
+
+// Pulse: the queue's liveness, the shared wording.
+func Pulse[C BaseConv](c *Core[C], key string) (bool, string, bool) {
+	c.Mu.Lock()
+	cv, ok := c.Convs[key]
+	finished := !ok || cv.SpineTerminated()
+	inTurn := !finished && TurnBusy(c, cv)
+	c.Mu.Unlock()
+	if finished {
+		return false, "conversation " + key + " ended by Odea", true
+	}
+	if inTurn {
+		return true, "turn in progress", false
+	}
+	return true, "conversation resumed by connector on each message", false
+}
+
+// ReportQuota: reports a rate-limited turn to Odea at once (provider: the
+// model's, fallback the wired account provider).
+func ReportQuota[C BaseConv](c *Core[C], f Facts) {
+	window, resumed, ok := QuotaWindow(f.RateLimited, f.ErrMessage, time.Now())
+	if !ok {
+		return
+	}
+	provider := f.Provider
+	if provider == "" {
+		c.Mu.Lock()
+		provider = c.AccountProvider
+		c.Mu.Unlock()
+	}
+	if provider == "" {
+		return
+	}
+	c.Mu.Lock()
+	cb := c.OnPlan
+	c.Mu.Unlock()
+	if cb == nil {
+		return
+	}
+	detail := Summary(f.ErrMessage, "429")
+	if len(detail) > 120 {
+		detail = detail[:120]
+	}
+	cb(provider, window, resumed, detail)
+}

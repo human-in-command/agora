@@ -249,43 +249,40 @@ func addUsage(t *usage, u *usage) {
 	t.TotalTokens += u.TotalTokens
 }
 
+// facts: what the turn's event stream says, as the shared base reads it.
+// dsh reports no request counter: a reply is counted as one.
+func (r Result) facts() turnspine.Facts {
+	requests := int64(0)
+	if r.Text != "" {
+		requests = 1
+	}
+	return turnspine.Facts{
+		Tool: Tool, Settled: r.sawFinal, Outcome: r.outcome,
+		ErrMessage: r.ErrMessage, ErrStatus: r.ErrStatus,
+		Requests: requests, Text: r.Text,
+	}
+}
+
 // Err: non-nil when the turn did not complete cleanly. The output decides:
 // dsh always closes a run with a `final` (or pre-run `error`) event — without
-// one the turn did not finish, whatever the exit code.
+// one the turn did NOT finish, whatever the exit code. The verdict is the
+// shared Classify's (turnspine), here with no exit error — the tests read the
+// output alone.
 func (r Result) Err() error {
-	if r.outcome == "error" {
-		if r.ErrMessage != "" {
-			return fmt.Errorf("dsh: %s", summary(r.ErrMessage, "error"))
-		}
-		return errors.New("dsh: turn ended on an error")
+	done, cause := turnspine.Classify(r.facts(), nil)
+	if done {
+		return nil
 	}
-	if !r.sawFinal {
-		return errors.New("dsh: no final event in the output: the turn did not finish " +
-			"(killed mid-turn, or a Node too old stopped dsh without a word)")
-	}
-	return nil
+	return errors.New(cause)
 }
 
 // RateLimited: the turn FAILED on a provider 429 — only the structured
 // `status` of the error decides, never the prose.
 func (r Result) RateLimited() bool {
-	return r.outcome == "error" && r.ErrStatus == 429
+	return turnspine.RateLimited(r.outcome, r.ErrStatus)
 }
 
 // QuotaWindow (pure): maps a rate-limited turn to the Odea (window, resumeAt).
 func (r Result) QuotaWindow(now time.Time) (window string, resumed time.Time, report bool) {
-	if !r.RateLimited() {
-		return "", time.Time{}, false
-	}
-	s := strings.ToLower(r.ErrMessage)
-	switch {
-	case strings.Contains(s, "per-day") || strings.Contains(s, "per day") || strings.Contains(s, "daily"):
-		return "jour", NextUTCMidnight(now), true
-	case strings.Contains(s, "month") || strings.Contains(s, "budget") || strings.Contains(s, "credit") ||
-		strings.Contains(s, "billing") || strings.Contains(s, "balance") || strings.Contains(s, "insufficient"):
-		return "cycle", NextUTCMidnight(now), true
-	default:
-		// Transient upstream 429 (shared free pool): mark saturated briefly.
-		return "5h", now.Add(5 * time.Minute), true
-	}
+	return turnspine.QuotaWindow(r.RateLimited(), r.ErrMessage, now)
 }

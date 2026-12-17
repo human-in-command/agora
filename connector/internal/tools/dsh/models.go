@@ -122,7 +122,7 @@ func (a *Agent) routeEnv(env []string, provider string) ([]string, error) {
 		out = append(out, kv)
 	}
 	if stripped {
-		a.journal("DEEPSEEK_BASE_URL stripped from the turn environment: provider %s is not the local account", provider)
+		a.SpineJournal("DEEPSEEK_BASE_URL stripped from the turn environment: provider %s is not the local account", provider)
 	}
 	return out, nil
 }
@@ -249,16 +249,16 @@ func (a *Agent) writePatch(key, model string) (string, error) {
 // WireAccountProvider: contract.AccountProvider — the provider of the single
 // subscription account this installation draws on.
 func (a *Agent) WireAccountProvider(provider string) {
-	a.mu.Lock()
-	a.accountProvider = strings.ToLower(strings.TrimSpace(provider))
-	a.mu.Unlock()
+	a.Mu.Lock()
+	a.AccountProvider = strings.ToLower(strings.TrimSpace(provider))
+	a.Mu.Unlock()
 }
 
 // CatalogModels: contract.ModelCatalog — the catalog of the wired provider.
 func (a *Agent) CatalogModels() []contract.CatalogModel {
-	a.mu.Lock()
-	prov := a.accountProvider
-	a.mu.Unlock()
+	a.Mu.Lock()
+	prov := a.AccountProvider
+	a.Mu.Unlock()
 	if prov == "" {
 		prov = "openrouter"
 	}
@@ -275,7 +275,7 @@ func (a *Agent) CatalogModelsFor(provider string) []contract.CatalogModel {
 	if provider == "" {
 		return nil
 	}
-	l := contract.ConfModels(a.conf)
+	l := contract.ConfModels(a.Conf)
 	if l == nil {
 		return nil
 	}

@@ -10,6 +10,7 @@ import (
 
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/tools/opencode"
+	"agora/connector/internal/tools/turnspine"
 )
 
 func TestModelAllowed(t *testing.T) {
@@ -79,21 +80,21 @@ func TestParseModelsRecord(t *testing.T) {
 func testAgent(t *testing.T) *Agent {
 	t.Helper()
 	a := &Agent{
-		conf:        pyjson.New(),
-		goos:        "linux",
-		home:        "/home/tester",
-		convs:       map[string]*conversation{},
-		byJob:       map[string]*conversation{},
+		Core:        turnspine.NewCore[*conversation](Tool, nil, pyjson.New(), func(string) {}),
 		sessionsDir: t.TempDir(),
-		turnsFolder: t.TempDir(),
-		fileState:   t.TempDir() + "/pi.json",
 	}
+	a.wire()
+	a.Goos = "linux"
+	a.Home = "/home/tester"
+	a.TurnsFolder = t.TempDir()
+	a.FileState = t.TempDir() + "/pi.json"
+	a.KeyRe = KeyRe
 	bin := filepath.Join(t.TempDir(), "pi")
 	// placeholder only: the tests fake the launch, nothing ever executes it
 	if err := os.WriteFile(bin, []byte("fake pi\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a.candidates = func() []string { return []string{bin} }
+	a.Candidates = func() []string { return []string{bin} }
 	a.queryModels = func(bin string, env []string) ([]verboseModel, error) {
 		return ParseModelsRecord([]byte(loadFixture(t, "models_record.json")))
 	}
@@ -219,7 +220,7 @@ func TestReadAuthProvidersKeysOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := testAgent(t)
-	a.home = dir // agentDir() = <home>/.pi/agent — write there instead
+	a.Home = dir // agentDir() = <home>/.pi/agent — write there instead
 	piDir := dir + "/.pi/agent"
 	if err := os.MkdirAll(piDir, 0o700); err != nil {
 		t.Fatal(err)

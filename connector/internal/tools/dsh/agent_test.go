@@ -10,6 +10,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // fakeMachine: embeds the interface, overrides what the adapter touches.
@@ -48,39 +49,40 @@ func (t *fakeTurn) Stop() error                        { return nil }
 func (t *fakeTurn) Fingerprint() (int, string, string) { return 0, "", "" }
 
 // newTestAgent: an adapter on temp dirs, with a fake machine, a fake turn
-// starter and a fake dsh home.
+// starter and a fake dsh home. The Agent is built through its embedded core
+// (the shared fields), then the dsh hooks.
 func newTestAgent(t *testing.T) (*Agent, *fakeMachine) {
 	t.Helper()
 	d := t.TempDir()
 	m := &fakeMachine{live: map[int]bool{}}
 	a := &Agent{
-		machine:     m,
-		conf:        pyjson.New(),
-		goos:        "linux",
-		home:        d,
-		convs:       map[string]*conversation{},
-		byJob:       map[string]*conversation{},
-		turnsFolder: filepath.Join(d, "dsh-tours"),
-		homeDir:     filepath.Join(d, "dsh-home"),
-		fileState:   filepath.Join(d, "dsh.json"),
-		patchesDir:  filepath.Join(d, "dsh-patches"),
-		followStep:  time.Millisecond,
-		Journal:     func(string) {},
+		Core:       turnspine.NewCore[*conversation](Tool, m, pyjson.New(), func(string) {}),
+		homeDir:    filepath.Join(d, "dsh-home"),
+		patchesDir: filepath.Join(d, "dsh-patches"),
 	}
+	a.wire()
+	a.Goos = "linux"
+	a.Home = d
+	a.TurnsFolder = filepath.Join(d, "dsh-tours")
+	a.FileState = filepath.Join(d, "dsh.json")
+	a.FollowStep = time.Millisecond
+	a.KeyRe = KeyRe
+	a.Discarded = discardedEnv
+	a.Wrap = wrapCommand
 	bin := filepath.Join(d, "dsh")
 	// placeholder only: the tests fake the launch, nothing ever executes it
 	if err := os.WriteFile(bin, []byte("fake dsh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a.candidates = func() []string { return []string{bin} }
-	a.gitRoot = func(cwd string) string {
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(cwd string) string {
 		if strings.HasPrefix(cwd, filepath.Join(d, "repo")) {
 			return filepath.Join(d, "repo")
 		}
 		return ""
 	}
-	a.workRoot = a.gitRoot
-	a.launchFile = func(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
+	a.WorkRoot = a.GitRoot
+	a.LaunchFile = func(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
 		if err := os.MkdirAll(filepath.Dir(output), 0o700); err != nil {
 			return nil, err
 		}
@@ -89,21 +91,26 @@ func newTestAgent(t *testing.T) (*Agent, *fakeMachine) {
 		}
 		return newFakeTurn(loadFixture(t, "turn_success.jsonl")), nil
 	}
-	a.offService = nil
+	a.OffService = nil
 	a.versionOf = func(binary string, env []string) string { return "0.3.0-rc.3" }
 	a.nodeVersion = func(env []string) string { return "v22.20.0" }
-	a.declare = func(sig contract.Signal) (contract.Declared, error) {
+	a.Declare = func(sig contract.Signal) (contract.Declared, error) {
 		return contract.Declared{SessionID: 7, Code: "abc", Welcome: "bienvenue", Served: true, Wakeup: "réveil"}, nil
 	}
-	a.trust = func(folder string) bool { return true }
-	a.checked = func(repo string) bool { return true }
+	a.Trust = func(folder string) bool { return true }
+	a.Checked = func(repo string) bool { return true }
 	return a, m
+}
+
+// testConv: a conversation as the tests build them (the embedded record armed).
+func testConv(key, folder string) *conversation {
+	return &conversation{Record: turnspine.NewRecord(key, key, folder, "", "", "")}
 }
 
 func TestDetectInstallationNoBinary(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAgent(t)
-	a.candidates = func() []string { return nil }
+	a.Candidates = func() []string { return nil }
 	if inst, err := a.DetectInstallation(); inst != nil || err != nil {
 		t.Fatalf("no dsh: %v %v", inst, err)
 	}
@@ -116,7 +123,7 @@ func TestLocalSessionAndPersist(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAgent(t)
 	key := "dsh-1766000000-1"
-	a.retain(&conversation{Key: key, Job: key, Folder: "/repo"})
+	a.retain(testConv(key, "/repo"))
 	s, no := a.LocalSession(contract.SessionRef{SessionKey: key})
 	if no != nil || s == nil || s.Tool != Tool || s.Key != key {
 		t.Fatalf("local session: %v %v", s, no)
@@ -126,9 +133,9 @@ func TestLocalSessionAndPersist(t *testing.T) {
 	}
 	// persisted and reloaded
 	a2, _ := newTestAgent(t)
-	a2.fileState = a.fileState
+	a2.FileState = a.FileState
 	a2.load()
-	if a2.convs[key] == nil {
+	if a2.Convs[key] == nil {
 		t.Fatal("conversation not reloaded from the state file")
 	}
 }
@@ -168,8 +175,8 @@ func TestFirstTurnFailedSessionOnDisk(t *testing.T) {
 	id := "session-66666666-7777-4888-8999-000000000000"
 	seedDshSession(t, a, filepath.Join(t.TempDir(), "repo"), id) // any cwd: durability is what counts here
 	// the conversation's folder is the repo the fake gitRoot knows
-	repo := filepath.Join(a.home, "repo")
-	c := &conversation{Key: key, Job: key, Folder: repo, firstDone: make(chan struct{})}
+	repo := filepath.Join(a.Home, "repo")
+	c := testConv(key, repo)
 	a.retain(c)
 	a.renderFirstTurn(c, loadFixture(t, "turn_429_final.jsonl"), nil, "", time.Now())
 	if len(results) != 1 {
@@ -190,7 +197,7 @@ func TestFirstTurnFailedSessionLineButNothingOnDisk(t *testing.T) {
 	var results []contract.TurnResult
 	a.OnTurn(func(tr contract.TurnResult) { results = append(results, tr) })
 	key := "dsh-1766000000-2"
-	c := &conversation{Key: key, Job: key, Folder: filepath.Join(a.home, "repo"), firstDone: make(chan struct{})}
+	c := testConv(key, filepath.Join(a.Home, "repo"))
 	a.retain(c)
 	// 429 output carries the session line, but no session dir / projection
 	a.renderFirstTurn(c, loadFixture(t, "turn_429_final.jsonl"), nil, "", time.Now())
@@ -208,7 +215,7 @@ func TestFirstTurnFailedNoSessionEvent(t *testing.T) {
 	var results []contract.TurnResult
 	a.OnTurn(func(tr contract.TurnResult) { results = append(results, tr) })
 	key := "dsh-1766000000-3"
-	c := &conversation{Key: key, Job: key, Folder: filepath.Join(a.home, "repo"), firstDone: make(chan struct{})}
+	c := testConv(key, filepath.Join(a.Home, "repo"))
 	a.retain(c)
 	// killed before the first event: empty output, nothing on disk
 	a.renderFirstTurn(c, "", nil, "", time.Now())
@@ -227,9 +234,9 @@ func TestFirstTurnSuccessAdoptsIdAndReadsProjection(t *testing.T) {
 	a.OnTurn(func(tr contract.TurnResult) { results = append(results, tr) })
 	key := "dsh-1766000000-4"
 	id := "session-11111111-2222-4333-8444-555555555555"
-	repo := filepath.Join(a.home, "repo")
+	repo := filepath.Join(a.Home, "repo")
 	seedDshSession(t, a, repo, id)
-	c := &conversation{Key: key, Job: key, Folder: repo, firstDone: make(chan struct{})}
+	c := testConv(key, repo)
 	a.retain(c)
 	a.renderFirstTurn(c, loadFixture(t, "turn_success.jsonl"), nil, "", time.Now())
 	if len(results) != 0 {
@@ -251,7 +258,7 @@ func TestNodeGuardRefusesSilentNode(t *testing.T) {
 	a, _ := newTestAgent(t)
 	a.versionOf = func(binary string, env []string) string { return "" } // silent no-op
 	a.nodeVersion = func(env []string) string { return "v20.20.2" }
-	bin := filepath.Join(a.home, "dsh")
+	bin := filepath.Join(a.Home, "dsh")
 	err := a.nodeGuard(bin, []string{"PATH=/usr/bin"})
 	if err == nil {
 		t.Fatal("expected refusal when dsh prints no version")

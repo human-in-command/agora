@@ -20,9 +20,9 @@ func seedPersistedTurn(t *testing.T, a *Agent, c *conversation, fixture string, 
 		t.Fatal(err)
 	}
 	ev := &persistedTurn{PID: 424242, Start: "1", Output: out, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), Messages: messages}
-	a.mu.Lock()
+	a.Mu.Lock()
 	c.Persisted = ev
-	a.mu.Unlock()
+	a.Mu.Unlock()
 	return ev
 }
 
@@ -36,9 +36,10 @@ func TestReadoptedLaterTurnCompletedAcksOnce(t *testing.T) {
 	a.OnTurn(func(tr contract.TurnResult) { results = append(results, tr) })
 	key := "dsh-1766000000-10"
 	id := "session-11111111-2222-4333-8444-555555555555"
-	repo := filepath.Join(a.home, "repo")
+	repo := filepath.Join(a.Home, "repo")
 	seedDshSession(t, a, repo, id)
-	c := &conversation{Key: key, Job: key, Folder: repo, SessionID: id, firstDone: make(chan struct{})}
+	c := testConv(key, repo)
+	c.SessionID = id
 	a.retain(c)
 	seedPersistedTurn(t, a, c, "turn_resume.jsonl", []string{"m1", "m2"})
 	turnspine.ConcludeTurn(a, c) // the real re-adoption path
@@ -64,9 +65,10 @@ func TestReadoptedLaterTurnCutBeforeFinalKeepsMessages(t *testing.T) {
 	a.OnTurn(func(tr contract.TurnResult) { results = append(results, tr) })
 	key := "dsh-1766000000-11"
 	id := "session-11111111-2222-4333-8444-555555555555"
-	repo := filepath.Join(a.home, "repo")
+	repo := filepath.Join(a.Home, "repo")
 	seedDshSession(t, a, repo, id)
-	c := &conversation{Key: key, Job: key, Folder: repo, SessionID: id, firstDone: make(chan struct{})}
+	c := testConv(key, repo)
+	c.SessionID = id
 	a.retain(c)
 	seedPersistedTurn(t, a, c, "turn_cut_before_final.jsonl", []string{"m1"})
 	turnspine.ConcludeTurn(a, c)
@@ -87,9 +89,9 @@ func TestReadoptedFirstTurnCompleted(t *testing.T) {
 	a.OnTurn(func(tr contract.TurnResult) { results = append(results, tr) })
 	key := "dsh-1766000000-12"
 	id := "session-11111111-2222-4333-8444-555555555555"
-	repo := filepath.Join(a.home, "repo")
+	repo := filepath.Join(a.Home, "repo")
 	seedDshSession(t, a, repo, id)
-	c := &conversation{Key: key, Job: key, Folder: repo, firstDone: make(chan struct{})}
+	c := testConv(key, repo)
 	a.retain(c)
 	a.renderFirstTurn(c, loadFixture(t, "turn_success.jsonl"), errProcessExited, "", time.Now())
 	if len(results) != 0 {
@@ -108,10 +110,10 @@ func TestReadoptedFirstTurnCutBeforeFinal(t *testing.T) {
 	a, _ := newTestAgent(t)
 	var results []contract.TurnResult
 	a.OnTurn(func(tr contract.TurnResult) { results = append(results, tr) })
-	repo := filepath.Join(a.home, "repo")
+	repo := filepath.Join(a.Home, "repo")
 	id := "session-11111111-2222-4333-8444-555555555555"
 	seedDshSession(t, a, repo, id)
-	c := &conversation{Key: "dsh-1766000000-13", Job: "dsh-1766000000-13", Folder: repo, firstDone: make(chan struct{})}
+	c := testConv("dsh-1766000000-13", repo)
 	a.retain(c)
 	a.renderFirstTurn(c, loadFixture(t, "turn_cut_before_final.jsonl"), errProcessExited, "", time.Now())
 	if len(results) != 1 || results[0].GaveUp || !results[0].First {
@@ -121,7 +123,7 @@ func TestReadoptedFirstTurnCutBeforeFinal(t *testing.T) {
 	a2, _ := newTestAgent(t)
 	var results2 []contract.TurnResult
 	a2.OnTurn(func(tr contract.TurnResult) { results2 = append(results2, tr) })
-	c2 := &conversation{Key: "dsh-1766000000-14", Job: "dsh-1766000000-14", Folder: repo, firstDone: make(chan struct{})}
+	c2 := testConv("dsh-1766000000-14", repo)
 	a2.retain(c2)
 	a2.renderFirstTurn(c2, loadFixture(t, "turn_cut_before_final.jsonl"), errProcessExited, "", time.Now())
 	if len(results2) != 1 || !results2[0].GaveUp || !results2[0].First {
@@ -135,8 +137,8 @@ func TestRunBatchWithoutSessionIDNeverStartsFresh(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAgent(t)
 	key := "dsh-1766000000-15"
-	repo := filepath.Join(a.home, "repo")
-	c := &conversation{Key: key, Job: key, Folder: repo, SessionID: "", firstDone: make(chan struct{})}
+	repo := filepath.Join(a.Home, "repo")
+	c := testConv(key, repo)
 	a.retain(c)
 	got := a.RunBatch(key, []turnspine.Entry{{ID: "m1", Thread: "4944", Text: "hello"}})
 	if got != turnspine.TurnAbandon {

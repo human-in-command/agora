@@ -41,6 +41,7 @@
 package dsh
 
 import (
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -49,6 +50,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
+	"agora/connector/internal/tools/turnspine"
 )
 
 const (
@@ -105,48 +107,16 @@ func (*Agent) Gaps() []contract.Gap {
 }
 
 // OnPlanExhausted: contract.ReportsExhaustedPlan — callback invoked when a
-// turn fails on a provider 429 / exhausted quota.
+// turn fails on a provider 429 / exhausted quota. The reporting itself is
+// the shared base's (turnspine.ReportQuota), reading the callback wired here.
 func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Time, detail string)) {
-	a.mu.Lock()
-	a.onPlan = fn
-	a.mu.Unlock()
-}
-
-// reportRateLimit: reports a 429 / quota exhaustion seen in a turn to Odea at
-// once. The provider is the one of the model the turn ran on (fallback: the
-// wired account provider).
-func (a *Agent) reportRateLimit(r Result) {
-	window, resumed, ok := r.QuotaWindow(time.Now())
-	if !ok {
-		return
-	}
-	provider := r.Provider
-	if provider == "" {
-		a.mu.Lock()
-		provider = a.accountProvider
-		a.mu.Unlock()
-	}
-	if provider == "" {
-		return
-	}
-	a.mu.Lock()
-	cb := a.onPlan
-	a.mu.Unlock()
-	if cb == nil {
-		return
-	}
-	detail := summary(r.ErrMessage, "429")
-	if len(detail) > 120 {
-		detail = detail[:120]
-	}
-	cb(provider, window, resumed, detail)
+	a.Mu.Lock()
+	a.OnPlan = fn
+	a.Mu.Unlock()
 }
 
 // NextUTCMidnight (pure): next UTC midnight.
-func NextUTCMidnight(now time.Time) time.Time {
-	y, m, d := now.UTC().Date()
-	return time.Date(y, m, d+1, 0, 0, 0, 0, time.UTC)
-}
+func NextUTCMidnight(now time.Time) time.Time { return turnspine.NextUTCMidnight(now) }
 
 // parseVersion (pure): the first version-like token in `dsh --version`
 // output. Empty when the output carries none — on a Node too old for dsh,
@@ -202,12 +172,5 @@ func nodeTooOld(version string) bool {
 	return err != nil || n < 22
 }
 
-// firstFile: the first candidate that is a regular file.
-func firstFile(candidates []string) string {
-	for _, c := range candidates {
-		if c != "" && machine.IsRegularFile(c) {
-			return c
-		}
-	}
-	return ""
-}
+// hideWindow: the spine's window-hiding, under the dsh name.
+func hideWindow(c *exec.Cmd) { turnspine.HideWindow(c) }
