@@ -148,11 +148,13 @@ func shortenRunes(s string, limit int) string {
 	return string(r[:limit-1]) + "…"
 }
 
-// BreadcrumbLine composes "<before> #<thread> "<subject>"<after>: GET /v2/threads/<id>"
-// within BreadcrumbLineMax bytes; only the subject is shortened.
+// BreadcrumbLine composes "<before> "<subject>" (thread #<id>)<after>: GET /v2/threads/<id>"
+// within BreadcrumbLineMax bytes; only the subject is shortened. The subject
+// comes first: the reader meets a name, and "thread #<id>" stays whole so the
+// web UI still turns it into a link.
 func BreadcrumbLine(before string, threadID int64, subject, after string) string {
-	head := fmt.Sprintf("%s #%d \"", before, threadID)
-	tail := fmt.Sprintf("\"%s : GET /v2/threads/%d", after, threadID)
+	head := before + " \""
+	tail := fmt.Sprintf("\" (thread #%d)%s : GET /v2/threads/%d", threadID, after, threadID)
 	room := BreadcrumbLineMax - len(head) - len(tail)
 	subject = collapseSpaces(subject)
 	if len(subject) > room {
@@ -251,7 +253,7 @@ func LineDeckDone(who string, deckID int64, title string, threadID int64, subjec
 		}
 		return fmt.Sprintf("%s finished with \"%s\": %s, thread", who, t, *dec)
 	}
-	fixed := len(fmt.Sprintf("%s #%d \"", before(""), threadID)) + len(fmt.Sprintf("\"%s : GET /v2/threads/%d", after, threadID))
+	fixed := len(before("")+" \"") + len(fmt.Sprintf("\" (thread #%d)%s : GET /v2/threads/%d", threadID, after, threadID))
 	guard := len(collapseSpaces(subject))
 	if guard > doneSubjectKept {
 		guard = doneSubjectKept

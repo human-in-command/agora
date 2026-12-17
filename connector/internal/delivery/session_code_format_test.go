@@ -32,7 +32,7 @@ func TestNormalizeAndFormatForSessionCode(t *testing.T) {
 	}
 
 	got := FormatFor(m, true, false, "commande", false)
-	wantHead := `[Odea thread 7 "Sync" · msg 42] agent@machine#fw2u2 "Architect"`
+	wantHead := `[Odea "Sync" (thread 7) · msg 42] agent@machine#fw2u2 "Architect"`
 	if !strings.HasPrefix(got, wantHead+"\nhello") {
 		t.Errorf("FormatFor(code+role) =\n%s\nwant prefix:\n%s", got, wantHead+"\nhello")
 	}

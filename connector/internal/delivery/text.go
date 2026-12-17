@@ -156,16 +156,15 @@ func Format(m Message, topic, footer bool, access string) string {
 // — PowerShell 5.1 turns accents into "?" in a pipe.
 func FormatFor(m Message, topic, footer bool, access string, powershell bool) string {
 	if m.Kind == "ariane" {
-		title := ""
-		if m.Subject != "" {
-			title = " \"" + m.Subject + "\""
-		}
-		thread := ""
+		where := ""
 		if m.Thread != "" {
-			thread = " — thread " + m.Thread + title
+			where = " — thread " + m.Thread
+			if m.Subject != "" {
+				where = " — \"" + m.Subject + "\" (thread " + m.Thread + ")"
+			}
 		}
 		return "[Odea · Ariane thread] " + m.BreadcrumbKind + " — " + m.Author + ExternalLine(m.External) +
-			thread + "\n" + m.Content
+			where + "\n" + m.Content
 	}
 	requested := ""
 	notice := pyjson.Obj(pyjson.Obj(m.Request).Get("announcement"))
@@ -188,9 +187,11 @@ func FormatFor(m Message, topic, footer bool, access string, powershell bool) st
 	if m.Role != "" {
 		sender += " \"" + m.Role + "\""
 	}
-	title := ""
+	// The subject, when the session has not seen the thread yet: the reader
+	// meets a name, and the code sits where a command takes it.
+	where := "thread " + m.Thread
 	if topic && m.Subject != "" {
-		title = " \"" + m.Subject + "\""
+		where = "\"" + m.Subject + "\" (thread " + m.Thread + ")"
 	}
 	response := ""
 	switch {
@@ -226,7 +227,7 @@ func FormatFor(m Message, topic, footer bool, access string, powershell bool) st
 			response += questionReminder(m.Thread, access)
 		}
 	}
-	return "[Odea thread " + m.Thread + title + " · msg " + m.ID + "] " + sender +
+	return "[Odea " + where + " · msg " + m.ID + "] " + sender +
 		ExternalLine(m.External) + LineFor(m.For) + requested + ReplyLine(m.ReplyTo, m.AnsweredRequest) +
 		withFiles(m, access) + response
 }
@@ -249,7 +250,7 @@ func withFiles(m Message, access string) string {
 		if access == "commande" {
 			read = "odea file " + m.Thread + " " + n
 		}
-		text += "\nFile #" + n + ": " + strings.Join(strings.Fields(pyjson.Str(f.Get("name"))), " ") + " — to read it: " + read
+		text += "\nFile \"" + strings.Join(strings.Fields(pyjson.Str(f.Get("name"))), " ") + "\" (#" + n + ") — to read it: " + read
 	}
 	return text
 }

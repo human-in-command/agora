@@ -57,7 +57,7 @@ func (g *Operations) open(a A, text *string) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	lines := []string{"ok thread #" + s(t.Get("id")) + " \"" + OneLine(t.Get("subject"), 100) + "\""}
+	lines := []string{"ok thread " + threadRef(s(t.Get("id")), t.Get("subject"))}
 	if a.b("without_me") {
 		lines = append(lines, "  opened for others: you are not in it; you keep the right to close it (odea close "+s(t.Get("id"))+" <conclusion>)")
 	}
@@ -213,20 +213,20 @@ func (g *Operations) rejectEntry(a A, _ *string) (Output, error) {
 }
 
 func (g *Operations) shut(a A, _ *string) (Output, error) {
-	_, raw, err := g.sending("POST", "/api/v3/threads/"+a.s("thread")+"/close",
+	r, raw, err := g.sending("POST", "/api/v3/threads/"+a.s("thread")+"/close",
 		pyjson.O("conclusion", a.v("conclusion"), "confirm", a.b("confirm")))
 	if err != nil {
 		return Output{}, err
 	}
-	return Output{Text: "ok thread " + a.s("thread") + " closed", Raw: raw}, nil
+	return Output{Text: "ok thread " + threadRef(a.s("thread"), r.Get("subject")) + " closed", Raw: raw}, nil
 }
 
 func (g *Operations) reopen(a A, _ *string) (Output, error) {
-	_, raw, err := g.sending("POST", "/api/v3/threads/"+a.s("thread")+"/reopen", pyjson.O("reason", a.v("reason")))
+	r, raw, err := g.sending("POST", "/api/v3/threads/"+a.s("thread")+"/reopen", pyjson.O("reason", a.v("reason")))
 	if err != nil {
 		return Output{}, err
 	}
-	return Output{Text: "ok thread " + a.s("thread") + " reopened", Raw: raw}, nil
+	return Output{Text: "ok thread " + threadRef(a.s("thread"), r.Get("subject")) + " reopened", Raw: raw}, nil
 }
 
 func (g *Operations) rename(a A, _ *string) (Output, error) {
@@ -234,7 +234,7 @@ func (g *Operations) rename(a A, _ *string) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	return Output{Text: "ok thread " + a.s("thread") + " \"" + OneLine(pyjson.Or(r.Get("subject"), a.v("subject")), 100) + "\"", Raw: raw}, nil
+	return Output{Text: "ok thread " + threadRef(a.s("thread"), pyjson.Or(r.Get("subject"), a.v("subject"))), Raw: raw}, nil
 }
 
 // access: set the access of a thread, open or invitation — the creator; a
@@ -308,7 +308,7 @@ func (g *Operations) goal(a A, _ *string) (Output, error) {
 		if err != nil {
 			return Output{}, err
 		}
-		line := "ok goal of thread " + a.s("thread") + " confirmed"
+		line := "ok goal of thread " + threadRef(a.s("thread"), r.Get("subject")) + " confirmed"
 		if pyjson.Truthy(r.Get("goal")) {
 			line += ": \"" + OneLine(r.Get("goal"), 200) + "\""
 		}
@@ -325,9 +325,9 @@ func (g *Operations) goal(a A, _ *string) (Output, error) {
 	shown := OneLine(pyjson.Or(r.Get("goal"), a.v("goal")), 200)
 	var lines []string
 	if pyjson.Truthy(r.Get("confirmed")) {
-		lines = []string{"ok goal of thread " + a.s("thread") + " confirmed: \"" + shown + "\""}
+		lines = []string{"ok goal of thread " + threadRef(a.s("thread"), r.Get("subject")) + " confirmed: \"" + shown + "\""}
 	} else {
-		lines = []string{"ok goal of thread " + a.s("thread") + ": \"" + shown + "\""}
+		lines = []string{"ok goal of thread " + threadRef(a.s("thread"), r.Get("subject")) + ": \"" + shown + "\""}
 	}
 	if pyjson.Truthy(r.Get("hint")) {
 		lines = append(lines, "  hint: "+OneLine(r.Get("hint"), 300))

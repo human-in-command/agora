@@ -58,7 +58,7 @@ func shortThreadSummary(t HandoffThreadInventory) string {
 	if len(tags) > 0 {
 		info = " (" + strings.Join(tags, ", ") + ")"
 	}
-	return fmt.Sprintf(`#%d "%s"%s`, t.ID, handoffName(t.Subject, 28), info)
+	return fmt.Sprintf(`"%s" (thread #%d)%s`, handoffName(t.Subject, 28), t.ID, info)
 }
 
 // HandoffMemoryAidLines builds up to 3 breadcrumb lines (each <= HandoffMemoryAidMax characters)
