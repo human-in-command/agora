@@ -25,13 +25,13 @@ const configWithSecret = `{
 `
 
 func TestCLIConfigPath(t *testing.T) {
-	if g := CLIConfigPath(`C:\Users\clara`, "windows"); g != `C:\Users\clara\.cursor\cli-config.json` {
+	if g := CLIConfigPath(`C:\Users\emma`, "windows"); g != `C:\Users\emma\.cursor\cli-config.json` {
 		t.Fatalf("windows : %s", g)
 	}
-	if g := CLIConfigPath("/home/clara", "linux"); g != "/home/clara/.cursor/cli-config.json" {
+	if g := CLIConfigPath("/home/emma", "linux"); g != "/home/emma/.cursor/cli-config.json" {
 		t.Fatalf("linux : %s", g)
 	}
-	if g := CLIConfigPath("/home/clara", "darwin"); g != "/home/clara/.cursor/cli-config.json" {
+	if g := CLIConfigPath("/home/emma", "darwin"); g != "/home/emma/.cursor/cli-config.json" {
 		t.Fatalf("darwin : %s", g)
 	}
 }

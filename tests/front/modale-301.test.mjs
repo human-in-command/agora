@@ -12,42 +12,42 @@ const P = await import(fileURLToPath(new URL(
   '../../web/js/machines-pure.js', import.meta.url)));
 
 const OFFRES = [
-  { machine: 'alien', tool: 'claude-code', repositories: ['alien-control', 'commun'] },
-  { machine: 'alien', tool: 'cursor-agent', repositories: ['alien-control'] },
-  { machine: 'sentinel', tool: 'claude-code', repositories: ['agora', 'ops-control', 'commun'] },
-  { machine: 'sentinel', tool: 'gemini', repositories: ['agora', 'ops-control'] },
-  { machine: 'sentinel', tool: 'zcode', repositories: ['agora', 'ops-control', 'commun'] },
+  { machine: 'demo', tool: 'claude-code', repositories: ['demo-control', 'commun'] },
+  { machine: 'demo', tool: 'cursor-agent', repositories: ['demo-control'] },
+  { machine: 'host', tool: 'claude-code', repositories: ['agora', 'demo-ops', 'commun'] },
+  { machine: 'host', tool: 'gemini', repositories: ['agora', 'demo-ops'] },
+  { machine: 'host', tool: 'zcode', repositories: ['agora', 'demo-ops', 'commun'] },
 ];
 
 test('contexteDuFil : hérite du dépôt et du poste de la session active du fil', () => {
   const ctx = P.threadContext([
-    { agent_type: 'human', name: 'clara' },
-    { agent_type: 'gemini', repo: 'agora', machine: 'sentinel', session_id: 3617, session_ended_at: null },
+    { agent_type: 'human', name: 'emma' },
+    { agent_type: 'gemini', repo: 'agora', machine: 'host', session_id: 3617, session_ended_at: null },
   ], OFFRES);
-  assert.deepEqual(ctx, { depot: 'agora', machine: 'sentinel' });
+  assert.deepEqual(ctx, { depot: 'agora', machine: 'host' });
 });
 
 test('contexteDuFil : privilégie les sessions vivantes face aux terminées', () => {
   const ctx = P.threadContext([
-    { agent_type: 'claude-code', repo: 'alien-control', machine: 'alien', session_id: 10, session_ended_at: '2026-11-20T00:00:00Z' },
-    { agent_type: 'claude-code', repo: 'alien-control', machine: 'alien', session_id: 11, session_ended_at: '2026-11-20T00:00:00Z' },
-    { agent_type: 'zcode', repo: 'ops-control', machine: 'sentinel', session_id: 12, session_ended_at: null },
+    { agent_type: 'claude-code', repo: 'demo-control', machine: 'demo', session_id: 10, session_ended_at: '2026-11-20T00:00:00Z' },
+    { agent_type: 'claude-code', repo: 'demo-control', machine: 'demo', session_id: 11, session_ended_at: '2026-11-20T00:00:00Z' },
+    { agent_type: 'zcode', repo: 'demo-ops', machine: 'host', session_id: 12, session_ended_at: null },
   ], OFFRES);
-  assert.deepEqual(ctx, { depot: 'ops-control', machine: 'sentinel' });
+  assert.deepEqual(ctx, { depot: 'demo-ops', machine: 'host' });
 });
 
-test('machinePourDepot : déduit sentinel seul pour agora, et préfère le poste le mieux outillé sur un dépôt partagé', () => {
-  assert.equal(P.machineForRepo(OFFRES, 'agora'), 'sentinel');
-  assert.equal(P.machineForRepo(OFFRES, 'alien-control'), 'alien');
-  // On `commun` (present on alien and sentinel), sentinel offers 2 tools vs 1 on alien:
-  assert.equal(P.machineForRepo(OFFRES, 'commun'), 'sentinel');
+test('machinePourDepot : déduit host seul pour agora, et préfère le poste le mieux outillé sur un dépôt partagé', () => {
+  assert.equal(P.machineForRepo(OFFRES, 'agora'), 'host');
+  assert.equal(P.machineForRepo(OFFRES, 'demo-control'), 'demo');
+  // On `commun` (present on demo and host), host offers 2 tools vs 1 on demo:
+  assert.equal(P.machineForRepo(OFFRES, 'commun'), 'host');
   // But keeps the explicit choice of the user if allowed:
-  assert.equal(P.machineForRepo(OFFRES, 'commun', 'alien'), 'alien');
+  assert.equal(P.machineForRepo(OFFRES, 'commun', 'demo'), 'demo');
 });
 
 test('depotsOrdonnes : place les projets récents/actifs en tête sans doublon', () => {
-  const l = P.orderedRepos(OFFRES, ['agora', 'ops-control', 'agora', 'inconnu']);
-  assert.deepEqual(l.map((d) => d.nom), ['agora', 'ops-control', 'alien-control', 'commun']);
+  const l = P.orderedRepos(OFFRES, ['agora', 'demo-ops', 'agora', 'inconnu']);
+  assert.deepEqual(l.map((d) => d.nom), ['agora', 'demo-ops', 'commun', 'demo-control']);
   assert.equal(l[0].recent, true);
   assert.equal(l[2].recent, false);
 });
@@ -80,7 +80,7 @@ test('roleAutoLancement : garde le rôle saisi, sinon génère un nom clair et b
 });
 
 test('inclureBrouillonAuto : embarque le brouillon complet sans double bouton, sans piéger les autres onglets', () => {
-  const b = { machine: 'sentinel', outil: 'gemini', depot: 'agora', dossier: null, role: '', brief: '', touche: false };
+  const b = { machine: 'host', outil: 'gemini', depot: 'agora', dossier: null, role: '', brief: '', touche: false };
   // Spawn tab, no chip: embedded directly!
   assert.equal(P.includeAutoDraft({ porte: 'lancer', lignesCount: 0, brouillon: b, offres: OFFRES }), true);
   // Sessions tab, draft untouched: does NOT add a parasite agent when inviting an existing session!
@@ -108,14 +108,14 @@ test('separerSessionsParDepot et trierFilsParDepot : même dépôt en tête', ()
 
 test('quotaOutil : lit la jauge du compte associé à l’outil', () => {
   const comptes = [
-    { provider: 'anthropic', machines: [{ machine: 'sentinel', state: 'confirmed', tools: ['claude-code'] }],
+    { provider: 'anthropic', machines: [{ machine: 'host', state: 'confirmed', tools: ['claude-code'] }],
       quotas: [{ window: 'week', utilization: 97, measured_at: '2026-11-21T23:00:00Z' }] },
-    { provider: 'google', machines: [{ machine: 'sentinel', state: 'detected', tools: ['gemini'] }],
+    { provider: 'google', machines: [{ machine: 'host', state: 'detected', tools: ['gemini'] }],
       quotas: [{ window: 'week', utilization: 14, measured_at: '2026-11-21T23:39:00Z' }] },
   ];
-  assert.deepEqual(P.toolQuota(comptes, 'claude-code', 'sentinel'), { texte: 'sem. 97\u00a0%', niveau: 'haut' });
-  assert.deepEqual(P.toolQuota(comptes, 'gemini', 'sentinel'), { texte: 'sem. 14\u00a0%', niveau: 'bas' });
-  assert.equal(P.toolQuota(comptes, 'inconnu', 'sentinel'), null);
+  assert.deepEqual(P.toolQuota(comptes, 'claude-code', 'host'), { texte: 'sem. 97\u00a0%', niveau: 'haut' });
+  assert.deepEqual(P.toolQuota(comptes, 'gemini', 'host'), { texte: 'sem. 14\u00a0%', niveau: 'bas' });
+  assert.equal(P.toolQuota(comptes, 'inconnu', 'host'), null);
 });
 
 test('tri du plus léger au plus fort et résumé descriptif du modèle', () => {

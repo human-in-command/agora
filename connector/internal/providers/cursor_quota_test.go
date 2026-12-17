@@ -31,11 +31,11 @@ func TestCursorAuthPaths(t *testing.T) {
 	tests := []struct {
 		goos, home, xdg, appdata, expected string
 	}{
-		{"linux", "/home/clara", "", "", "/home/clara/.config/cursor/auth.json"},
-		{"linux", "/home/clara", "/conf", "", "/conf/cursor/auth.json"},
-		{"darwin", "/Users/clara", "/ignore", "", "/Users/clara/.cursor/auth.json"},
-		{"windows", `C:\Users\clara`, "", "", `C:\Users\clara\AppData\Roaming\Cursor\auth.json`},
-		{"windows", `C:\Users\clara`, "", `D:\Profils\Clara`, `D:\Profils\Clara\Cursor\auth.json`},
+		{"linux", "/home/emma", "", "", "/home/emma/.config/cursor/auth.json"},
+		{"linux", "/home/emma", "/conf", "", "/conf/cursor/auth.json"},
+		{"darwin", "/Users/emma", "/ignore", "", "/Users/emma/.cursor/auth.json"},
+		{"windows", `C:\Users\emma`, "", "", `C:\Users\emma\AppData\Roaming\Cursor\auth.json`},
+		{"windows", `C:\Users\emma`, "", `D:\Profils\Emma`, `D:\Profils\Emma\Cursor\auth.json`},
 	}
 	for _, tt := range tests {
 		if got := cursorAuthPathFor(tt.goos, tt.home, tt.xdg, tt.appdata); got != tt.expected {

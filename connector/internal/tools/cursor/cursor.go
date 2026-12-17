@@ -77,7 +77,7 @@ func isLetter(c byte) bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 
 
 // NormalizeRoot: a `workspace_roots` directory as a system path. The IDE
 // gives it as a URI (`/c:/Sources/x`), the CLI as a Windows path
-// (`C:\Users\clara`), the case of the drive letter following the caller (spec
+// (`C:\Users\emma`), the case of the drive letter following the caller (spec
 // §2-3): on Windows, `C:\Sources\x` in all cases.
 func NormalizeRoot(r, goos string) string {
 	r = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(r), "file://"))

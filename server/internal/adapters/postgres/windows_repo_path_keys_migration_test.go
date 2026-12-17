@@ -62,8 +62,8 @@ func TestWindowsRepoPathKeysMigration000021(t *testing.T) {
 		at               time.Time
 	}{
 		// Two spellings of one repository: the recent decision must win.
-		{"repository", `C:/Users/dev/alien-control`, "excluded", old},
-		{"repository", `c:\users\dev\alien-control`, "confirmed", recent},
+		{"repository", `C:/Users/dev/demo-control`, "excluded", old},
+		{"repository", `c:\users\dev\demo-control`, "confirmed", recent},
 		// One spelling only, not canonical: folded.
 		{"repository_zdr", `C:\Sources\Cursor-WS\`, "excluded", old},
 		// Roots keep their stored spelling; POSIX and tools are untouched.
@@ -107,7 +107,7 @@ func TestWindowsRepoPathKeysMigration000021(t *testing.T) {
 		rows.Close()
 		want := []string{
 			`repository|/home/Dev/Odea|confirmed`,
-			`repository|c:\users\dev\alien-control|confirmed`,
+			`repository|c:\users\dev\demo-control|confirmed`,
 			`repository_zdr|c:\sources\cursor-ws|excluded`,
 			`root|C:\Sources|confirmed`,
 			`tool|Claude-Code|confirmed`,

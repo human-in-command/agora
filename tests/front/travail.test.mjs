@@ -333,8 +333,8 @@ test('les choix d’un panneau : les siens seulement ; aucun raccourci de décis
   assert.deepEqual(T.keyStroke('c', []), { remarque: true });
 });
 
-const humain = (id, block) => ({ id, block, body: 'vu', author: { agent_type: 'human', handle: 'clara@agora' }, created_at: '2026-10-10T00:00:00Z' });
-const agent = (id) => ({ id, body: 'note', by: { agent_type: 'claude', handle: 'a@sentinel' }, at: '2026-10-10T00:00:00Z' });
+const humain = (id, block) => ({ id, block, body: 'vu', author: { agent_type: 'human', handle: 'emma@agora' }, created_at: '2026-10-10T00:00:00Z' });
+const agent = (id) => ({ id, body: 'note', by: { agent_type: 'claude', handle: 'a@host' }, at: '2026-10-10T00:00:00Z' });
 
 test('un bloc commenté par un humain compte comme traité et sort de « à voir »', () => {
   const blocs = [
@@ -370,5 +370,5 @@ test('la saisie est globale, ou rattachée au bloc choisi', () => {
   assert.equal(T.onBlockLabel(84, '  '), 'sur le bloc #84');
   const poste = { id: 3, block_id: 85, body: 'ici', by: { agent_type: 'human' }, at: 't' };
   assert.deepEqual(T.remarkList(poste), { id: 3, block: 85, body: 'ici', author: { agent_type: 'human' }, created_at: 't' });
-  assert.equal(T.remarkList({ id: 4, block: null, body: 'glob', author: { handle: 'clara@agora' }, created_at: 'u' }).block, null);
+  assert.equal(T.remarkList({ id: 4, block: null, body: 'glob', author: { handle: 'emma@agora' }, created_at: 'u' }).block, null);
 });

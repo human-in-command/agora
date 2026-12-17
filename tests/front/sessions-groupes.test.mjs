@@ -26,15 +26,15 @@ const tout = () => true;
 // -- grouping by machine ------------------------------------------------------------
 
 cas('groupes par poste : ordre alphabétique des postes, ordre reçu gardé dans le groupe', () => {
-  const r = P.groupByMachine([s(1, 'thinkpad'), s(2, 'alien'), s(3, 'thinkpad'), s(4, 'alien')]);
-  assert.deepEqual(r.map((g) => g.titre), ['alien', 'thinkpad']);
+  const r = P.groupByMachine([s(1, 'thinkpad'), s(2, 'demo'), s(3, 'thinkpad'), s(4, 'demo')]);
+  assert.deepEqual(r.map((g) => g.titre), ['demo', 'thinkpad']);
   assert.deepEqual(ids(r[0].lignes), [2, 4]);
   assert.deepEqual(ids(r[1].lignes), [1, 3]);
 });
 
 cas('groupes : la clé est stable et préfixée, distincte du titre', () => {
-  const r = P.groupByMachine([s(1, 'alien')]);
-  assert.equal(r[0].cle, 'poste:alien');
+  const r = P.groupByMachine([s(1, 'demo')]);
+  assert.equal(r[0].cle, 'poste:demo');
 });
 
 cas('groupes : une session sans poste va dans « sans poste », en dernier', () => {

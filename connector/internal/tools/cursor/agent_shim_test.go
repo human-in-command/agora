@@ -10,7 +10,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-const agentBin = "/home/clara/.odea/bin/odea"
+const agentBin = "/home/emma/.odea/bin/odea"
 
 // agentInTurn: a spawned conversation whose turn runs, its delivery open.
 func agentInTurn(t *testing.T) (*Agent, *conversation, *agentDelivery) {
@@ -31,7 +31,7 @@ func agentInTurn(t *testing.T) (*Agent, *conversation, *agentDelivery) {
 func TestMessagesEnterBetweenTwoTools(t *testing.T) {
 	a, _, l := agentInTurn(t)
 	for _, m := range []string{"41", "42"} {
-		if err := l.Deliver("[msg "+m+"] clara", map[string]any{"id": m, "fil": "3"}); err != nil {
+		if err := l.Deliver("[msg "+m+"] emma", map[string]any{"id": m, "fil": "3"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -61,11 +61,11 @@ func TestMessagesEnterBetweenTwoTools(t *testing.T) {
 // delivered again.
 func TestUnconfirmedMessagesDeliveredAgain(t *testing.T) {
 	a, _, l := agentInTurn(t)
-	l.Deliver("[msg 41] clara", map[string]any{"id": "41"})
+	l.Deliver("[msg 41] emma", map[string]any{"id": "41"})
 	if text, _ := a.betweenTools("cursor-1-1", agentKey); !strings.Contains(text, "msg 41") {
 		t.Fatalf("slipped text %q", text)
 	}
-	l.Deliver("[msg 42] clara", map[string]any{"id": "42"})
+	l.Deliver("[msg 42] emma", map[string]any{"id": "42"})
 	if e := strings.Join(l.Entered(), ","); e != "40" {
 		t.Fatalf("entered %q", e)
 	}

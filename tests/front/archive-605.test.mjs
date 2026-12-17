@@ -25,20 +25,20 @@ function cas(nom, f) {
 }
 
 cas('le bandeau et la route', () => {
-  assert.equal(D.archiveBannerLabel('Clara', '10/10 02:14'), 'Archivé par Clara, le 10/10 02:14');
+  assert.equal(D.archiveBannerLabel('Emma', '10/10 02:14'), 'Archivé par Emma, le 10/10 02:14');
   assert.equal(D.archiveBannerLabel(null, '—'), 'Archivé par quelqu’un, le —');
   assert.equal(D.archivePath(88, 'texte', 41, 'archive'), '/api/v3/ui/threads/88/documents/41/archive');
   assert.equal(D.archivePath(140, 'travail', 6, 'restore'), '/api/v3/ui/threads/140/decks/6/restore');
 });
 
 cas('la ligne d’archive n’est pas un dépôt', () => {
-  const md = ligne({ archive_doc: 'archiver', titre: 'Notes', qui: 'Clara', document: 41 });
+  const md = ligne({ archive_doc: 'archiver', titre: 'Notes', qui: 'Emma', document: 41 });
   const tr = ligne({ archive_doc: 'restaurer', titre: 'Plan', qui: 'Expert', document: 6, travail: true });
   assert.equal(D.isArchiveLine(md), true);
   assert.equal(D.isArchiveLine(tr), true);
   assert.equal(D.isDepositLine(md), false);
   assert.equal(T.isDeckLine(tr), false);
-  assert.equal(D.isDepositLine(ligne({ titre: 'Notes', qui: 'Clara' })), true);
+  assert.equal(D.isDepositLine(ligne({ titre: 'Notes', qui: 'Emma' })), true);
   assert.equal(T.isDeckLine(ligne({ titre: 'Plan', travail: true, qui: 'Expert' })), true);
   assert.equal(D.isArchiveLine(ligne({ titre: 'Notes', archive_doc: 'autre' })), false);
 });

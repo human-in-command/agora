@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 const dossier = '../../web/js/';
 const D = await import(fileURLToPath(new URL(dossier + 'startup-pure.js', import.meta.url)));
 
-const AUTHENTIFIEE = { authenticated: true, user: { login: 'clara' } };
+const AUTHENTIFIEE = { authenticated: true, user: { login: 'emma' } };
 const VISITEUR = { authenticated: false, login_required: false };
 
 test('les deux lectures partent ensemble, sans attendre l\'une l\'autre', () => {

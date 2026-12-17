@@ -22,17 +22,17 @@ function cas(nom, f) {
 // -- the author of a card --------------------------------------------------
 
 cas('un agent à soi : le rôle en clair, adresse complète et dépôt en petit', () => {
-  const a = P.cardAuthor({ handle: 'forge-demo-claude@sentinel', session_code: 'zuduc',
+  const a = P.cardAuthor({ handle: 'forge-demo-claude@host', session_code: 'zuduc',
     session_role: 'devops', repo: 'forge-demo' });
   assert.equal(a.nom, 'devops');
-  assert.equal(a.adresse, 'forge-demo-claude@sentinel#zuduc');
+  assert.equal(a.adresse, 'forge-demo-claude@host#zuduc');
   assert.equal(a.depot, 'forge-demo');
 });
 
 cas('sans rôle, le code nomme la session', () => {
-  const a = P.cardAuthor({ handle: 'x-claude@sentinel', session_code: 'k4f2' });
+  const a = P.cardAuthor({ handle: 'x-claude@host', session_code: 'k4f2' });
   assert.equal(a.nom, 'k4f2');
-  assert.equal(a.adresse, 'x-claude@sentinel#k4f2');
+  assert.equal(a.adresse, 'x-claude@host#k4f2');
 });
 
 cas('un agent d’autrui : sans machine ni dépôt, rien n’est réinventé', () => {
@@ -45,9 +45,9 @@ cas('un agent d’autrui : sans machine ni dépôt, rien n’est réinventé', (
 });
 
 cas('sans session : le nom de l’agent, l’adresse est le handle', () => {
-  const a = P.cardAuthor({ handle: 'forge-demo-claude@sentinel' });
+  const a = P.cardAuthor({ handle: 'forge-demo-claude@host' });
   assert.equal(a.nom, 'forge-demo-claude');
-  assert.equal(a.adresse, 'forge-demo-claude@sentinel');
+  assert.equal(a.adresse, 'forge-demo-claude@host');
 });
 
 cas('sans rien : « un agent », pas d’adresse', () => {
@@ -64,8 +64,8 @@ cas('la petite ligne : l’adresse seule (le dépôt est en en-tête)', () => {
 });
 
 cas('l’en-tête : le nom, puis le dépôt s’il y en a un', () => {
-  assert.deepEqual(P.cardHead('Expert Odea', { nom: 'x', adresse: 'a', depot: 'ops-control' }),
-    { nom: 'Expert Odea', depot: 'ops-control' });
+  assert.deepEqual(P.cardHead('Expert Odea', { nom: 'x', adresse: 'a', depot: 'demo-ops' }),
+    { nom: 'Expert Odea', depot: 'demo-ops' });
   assert.deepEqual(P.cardHead('Expert Odea', { nom: 'x', adresse: 'a', depot: null }),
     { nom: 'Expert Odea', depot: null });
   assert.deepEqual(P.cardHead('', { depot: 'd' }), { nom: 'un agent', depot: 'd' });

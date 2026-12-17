@@ -129,7 +129,7 @@ func TestWakeAgoraRefusal(t *testing.T) {
 func TestWakesList(t *testing.T) {
 	active := pyjson.O("numero", int64(1), "etat", "actif", "prochain", "20:40",
 		"cadence", "toutes les 20 min, de 20:20 à 23:00 (9 occurrences au plus)",
-		"fois", int64(2), "fois_max", int64(9), "pose_par", "forge@sentinel", "texte", "regarder le run")
+		"fois", int64(2), "fois_max", int64(9), "pose_par", "forge@host", "texte", "regarder le run")
 	done := pyjson.O("numero", int64(2), "etat", "retire", "fin_raison", "retire",
 		"cadence", "une fois, à 21:00", "fois", int64(0), "fois_max", int64(1), "pose_par", nil, "texte", "t")
 	g, seenSet := fakeOperations(pyjson.O("items", []any{active, done}), nil)
@@ -140,7 +140,7 @@ func TestWakesList(t *testing.T) {
 	if (*seenSet)[0].path != "/v2/threads/88/reveils?tous=true" || (*seenSet)[0].method != "GET" {
 		t.Errorf("appel : %+v", (*seenSet)[0])
 	}
-	want := "#1 · next 20:40 · toutes les 20 min, de 20:20 à 23:00 (9 occurrences au plus) · 2/9 done · set by forge@sentinel : regarder le run\n" +
+	want := "#1 · next 20:40 · toutes les 20 min, de 20:20 à 23:00 (9 occurrences au plus) · 2/9 done · set by forge@host : regarder le run\n" +
 		"#2 withdrawn (retire) · une fois, à 21:00 · 0/1 done : t"
 	if output.Text != want {
 		t.Errorf("sortie\n got %q\nwant %q", output.Text, want)

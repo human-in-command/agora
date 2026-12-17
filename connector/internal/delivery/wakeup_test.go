@@ -39,19 +39,19 @@ func TestClaudeCarriesFooter(t *testing.T) {
 	f := &fakeDelivery{alive: true}
 	s := &Served{SessionID: 61, Tool: "claude-code", Key: "k", Signal: contract.Signal{Access: "commande"},
 		Delivery: f, seenThreads: map[string]bool{}, entries: map[string]string{}, backoff: 1}
-	system := pyjson.O("kind", "message", "cursor", "2681.0", "message", pyjson.O("id", 2681,
+	system := pyjson.O("kind", "message", "cursor", "27.0", "message", pyjson.O("id", 27,
 		"thread", pyjson.O("id", 482, "subject", "lot 4"), "author", nil, "kind", "systeme",
-		"content", "agora-claude@sentinel « Accueil lot 4 » est entrée", "created_at", "t"))
-	l.Deposit(s, []any{item(2680, 482, "lot 4"), system})
+		"content", "agora-claude@host « Accueil lot 4 » est entrée", "created_at", "t"))
+	l.Deposit(s, []any{item(26, 482, "lot 4"), system})
 	if len(f.depositedList) != 2 {
 		t.Fatalf("déposés : %q", f.depositedList)
 	}
-	agent := "[Odea \"lot 4\" (thread 482) · msg 2680] clara\nc\nAnswer in the thread: odea write 482 " +
+	agent := "[Odea \"lot 4\" (thread 482) · msg 26] emma\nc\nAnswer in the thread: odea write 482 " +
 		"<<'EOF' … EOF — one line is enough, before any work; end your turn with \"Done.\""
 	if f.depositedList[0] != agent {
 		t.Errorf("message d'agent :\n%q\nattendu :\n%q", f.depositedList[0], agent)
 	}
-	line := "[Odea thread 482 · msg 2681] Odea\nagora-claude@sentinel « Accueil lot 4 » est entrée\n" +
+	line := "[Odea thread 482 · msg 27] Odea\nagora-claude@host « Accueil lot 4 » est entrée\n" +
 		"No answer expected — end your turn with the single word \"Done.\""
 	if f.depositedList[1] != line {
 		t.Errorf("ligne système :\n%q\nattendu :\n%q", f.depositedList[1], line)

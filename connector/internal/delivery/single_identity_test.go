@@ -16,7 +16,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-const serverSheet = "Odea — tu es ops-control-claude (Claude Code, dépôt ops-control), " +
+const serverSheet = "Odea — tu es demo-ops-claude (Claude Code, dépôt demo-ops), " +
 	"session « dalor » · pilote (n° 61), réveil : poussée.\nNaissance : ouverte à la main.\nRègles d'Odea :\n"
 
 // welcomeSheetOf: a welcome for which Odea returns `fiche` (or the error
@@ -27,8 +27,8 @@ func welcomeSheetOf(t *testing.T, sheet string, err error) *Welcome {
 		switch {
 		case m == "POST" && ch == "/v2/sessions":
 			return pyjson.O("session_id", 61, "code", "dalor", "role", "pilote", "identity",
-				pyjson.O("machine", "sentinel", "repo", "ops-control", "agent_type", "claude-code",
-					"handle", "ops-control-claude", "name", "ops-control-claude"),
+				pyjson.O("machine", "host", "repo", "demo-ops", "agent_type", "claude-code",
+					"handle", "demo-ops-claude", "name", "demo-ops-claude"),
 				"wake_mode", "poussee"), nil
 		case m == "GET":
 			if err != nil {
@@ -40,7 +40,7 @@ func welcomeSheetOf(t *testing.T, sheet string, err error) *Welcome {
 		return nil, nil
 	}), fakeMachine{parents: map[int]int{999: 4242}}, nil)
 	a.Tools = []contract.Tool{&fakeTool{name: "claude-code", label: "Claude Code"}}
-	a.Root = func(string) string { return "/home/alice/ops-control" }
+	a.Root = func(string) string { return "/home/alice/demo-ops" }
 	return a
 }
 
@@ -51,7 +51,7 @@ func agoraLines(output string) (server, connector int) {
 		switch {
 		case strings.HasPrefix(l, "Odea — tu es"):
 			server++
-		case strings.HasPrefix(l, "Odea — sentinel ›"):
+		case strings.HasPrefix(l, "Odea — host ›"):
 			connector++
 		}
 	}
@@ -68,7 +68,7 @@ func TestHookSingleIdentityLine(t *testing.T) {
 	}
 	// The session spawned by the connector (cursor-agent): likewise.
 	d, err := welcomeSheetOf(t, serverSheet, nil).DeclareLaunched(contract.Signal{Tool: "claude-code",
-		Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab", Cwd: "/home/alice/ops-control", Source: "startup"})
+		Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab", Cwd: "/home/alice/demo-ops", Source: "startup"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,12 +88,12 @@ func TestHookWithoutSheetKeepsConnectorIdentity(t *testing.T) {
 		if s, c := agoraLines(output); s != 0 || c != 1 {
 			t.Errorf("%s : serveur %d, connecteur %d :\n%s", name, s, c, output)
 		}
-		if !strings.HasPrefix(output, "Odea — sentinel › ops-control › Claude Code · session \"dalor\" · pilote (#61") {
+		if !strings.HasPrefix(output, "Odea — host › demo-ops › Claude Code · session \"dalor\" · pilote (#61") {
 			t.Errorf("%s :\n%s", name, output)
 		}
 	}
 	d, err := welcomeSheetOf(t, "", &api.Unreachable{}).DeclareLaunched(contract.Signal{Tool: "claude-code",
-		Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab", Cwd: "/home/alice/ops-control", Source: "startup"})
+		Key: "3c5d7e9f-aaaa-4bbb-8ccc-0123456789ab", Cwd: "/home/alice/demo-ops", Source: "startup"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -82,7 +82,7 @@ func TestRescueExpiredManualHandoff_LaunchesEmergencySuccessor(t *testing.T) {
 	svc, repo := rescueTestService(t, domain.Handoff{
 		ID: 9, SessionID: 201, AgentID: 11,
 		State: domain.HandoffStateNote, TriggerKind: domain.HandoffTriggerManual,
-		RequesterHandle: "coord@sentinel", DueAt: &due,
+		RequesterHandle: "coord@host", DueAt: &due,
 	}, false, false)
 
 	rescued, err := svc.RescueExpiredManualHandoff(context.Background(), 9)

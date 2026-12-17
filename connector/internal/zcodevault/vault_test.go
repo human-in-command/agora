@@ -65,7 +65,7 @@ func TestNodePlatform(t *testing.T) {
 // A vault encrypted by ZCode's fallback on Windows ("win32") must be
 // decrypted by ours on that same machine: same derivation chain.
 func TestVaultWindowsFallback(t *testing.T) {
-	secret := "zcode-credential-fallback:win32:C:\\Users\\clara:clara"
+	secret := "zcode-credential-fallback:win32:C:\\Users\\emma:emma"
 	vector := EncryptVault("cle-du-plan", secret)
 	t.Setenv("ZCODE_CREDENTIAL_SECRET", secret)
 	plain, err := DecryptVault(vector)
@@ -75,11 +75,11 @@ func TestVaultWindowsFallback(t *testing.T) {
 }
 
 // bareName: Node (os.userInfo) returns the name alone; Go the SAM form
-// "DOMAIN\name" (measured on Windows: node "clara", whoami "alien\clara").
+// "DOMAIN\name" (measured on Windows: node "emma", whoami "demo\emma").
 func TestBareName(t *testing.T) {
 	for _, cases := range []struct{ entry, expected string }{
-		{`alien\clara`, "clara"},
-		{"clara", "clara"},
+		{`demo\emma`, "emma"},
+		{"emma", "emma"},
 		{`DOM\nom\compose`, "compose"},
 	} {
 		if had := bareName(cases.entry); had != cases.expected {

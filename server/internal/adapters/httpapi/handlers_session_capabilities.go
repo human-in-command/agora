@@ -368,6 +368,8 @@ func inferMissingCapabilityKind(reason string) apiv3.CapabilityAbsenceKind {
 		strings.HasPrefix(r, "no account attached") ||
 		strings.HasPrefix(r, "tool detected") ||
 		strings.HasPrefix(r, "tool excluded") ||
+		r == "tool_to_confirm" ||
+		r == "tool_excluded" ||
 		strings.HasPrefix(r, "no connector") ||
 		strings.HasPrefix(r, "no deliverer") ||
 		strings.HasPrefix(r, "no recent ") ||

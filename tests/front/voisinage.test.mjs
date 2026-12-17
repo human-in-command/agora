@@ -19,18 +19,18 @@ function cas(nom, f) {
 }
 
 // A speaks in t:1 and t:2, B in t:1, C in t:2, D in t:3 (outside the neighborhood),
-// the human h:clara in t:1.
+// the human h:emma in t:1.
 const liens = [
   { source: 'A', target: 't:1' }, { source: 'A', target: 't:2' },
   { source: 'B', target: 't:1' }, { source: 'C', target: 't:2' },
-  { source: 'D', target: 't:3' }, { source: 'h:clara', target: 't:1' },
+  { source: 'D', target: 't:3' }, { source: 'h:emma', target: 't:1' },
 ];
 const lien = (s, t) => liens.find((l) => l.source === s && l.target === t);
 const tri = (s) => [...s].sort();
 
 cas('survol d\'une session : elle, ses fils, les participants de ces fils', () => {
   const v = P.hoverNeighborhood('A', liens);
-  assert.deepEqual(tri(v.noeuds), ['A', 'B', 'C', 'h:clara', 't:1', 't:2']);
+  assert.deepEqual(tri(v.noeuds), ['A', 'B', 'C', 'h:emma', 't:1', 't:2']);
 });
 
 cas('survol d\'une session : les liens des fils surlignés, pas les autres', () => {
@@ -40,8 +40,8 @@ cas('survol d\'une session : les liens des fils surlignés, pas les autres', () 
 });
 
 cas('survol de l\'humain : mêmes deux niveaux', () => {
-  const v = P.hoverNeighborhood('h:clara', liens);
-  assert.deepEqual(tri(v.noeuds), ['A', 'B', 'h:clara', 't:1']);
+  const v = P.hoverNeighborhood('h:emma', liens);
+  assert.deepEqual(tri(v.noeuds), ['A', 'B', 'h:emma', 't:1']);
   assert.ok(v.liens.has(lien('B', 't:1')));
   assert.ok(!v.liens.has(lien('C', 't:2')) && !v.liens.has(lien('A', 't:2')));
 });

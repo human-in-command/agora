@@ -28,7 +28,7 @@ func nomadView() []any {
 func TestToolLinesGap(t *testing.T) {
 	terminal := func(exe string) string {
 		if exe == "claude" {
-			return "/home/l/.nvm/versions/node/v22.14.0/bin/claude"
+			return "/home/alice/.nvm/versions/node/v22.14.0/bin/claude"
 		}
 		return "/usr/local/bin/zcode"
 	}
@@ -36,11 +36,11 @@ func TestToolLinesGap(t *testing.T) {
 	for _, pattern := range []string{
 		"claude-code (confirmed): binary not found by the service",
 		"spawn: no — claude binary not found",
-		"mismatch: this terminal finds claude at /home/l/.nvm/versions/node/v22.14.0/bin/claude, the service does not",
+		"mismatch: this terminal finds claude at /home/alice/.nvm/versions/node/v22.14.0/bin/claude, the service does not",
 		"odea install --review",
 		"zcode 0.16.9 (detected): /usr/local/bin/zcode",
-		"spawn: no — tool detected on this machine, to be confirmed",
-		"→ confirm it in Odea's Machines view",
+		"spawn: no — tool detected, waiting for its owner's confirmation in Odea's Machines view",
+		"→ Odea's Machines view: only the owner can confirm zcode (Use button)",
 	} {
 		if !strings.Contains(l, pattern) {
 			t.Errorf("manque %q dans :\n%s", pattern, l)
@@ -53,10 +53,10 @@ func TestToolLinesGap(t *testing.T) {
 
 func TestToolLinesAllYes(t *testing.T) {
 	v := []any{pyjson.O("tool", "claude-code", "executable", "claude", "state", "confirmed", "installed", true,
-		"binary", "/home/l/.nvm/versions/node/v22.14.0/bin/claude", "configured_binary", "/home/l/.nvm/versions/node/v22.14.0/bin/claude",
+		"binary", "/home/alice/.nvm/versions/node/v22.14.0/bin/claude", "configured_binary", "/home/alice/.nvm/versions/node/v22.14.0/bin/claude",
 		"version", "2.1.295", "launch", pyjson.O("yes", true), "terminate", pyjson.O("yes", true))}
 	l := strings.Join(ToolLines(v, func(string) string { return "" }), "\n")
-	if !strings.Contains(l, "claude-code 2.1.295 (confirmed): /home/l/.nvm/versions/node/v22.14.0/bin/claude (config.json)") ||
+	if !strings.Contains(l, "claude-code 2.1.295 (confirmed): /home/alice/.nvm/versions/node/v22.14.0/bin/claude (config.json)") ||
 		!strings.Contains(l, "spawn: yes · terminate: yes") || strings.Contains(l, "mismatch") {
 		t.Fatalf("%s", l)
 	}

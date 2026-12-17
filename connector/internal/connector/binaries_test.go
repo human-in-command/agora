@@ -33,10 +33,10 @@ func TestSamePath(t *testing.T) {
 		a, b, goos string
 		same       bool
 	}{
-		{`C:\Users\clara\.local\bin\claude.exe`, `c:\users\CLARA\.local\bin\Claude.EXE`, "windows", true},
-		{`C:\Users\clara\.local\bin\claude.exe`, `C:/Users/clara/.local/bin/claude.exe`, "windows", true},
-		{`C:\Users\clara\.local\bin\claude.exe`, `C:\Users\clara\.local\bin\.\claude.exe`, "windows", true},
-		{`C:\Users\clara\.local\bin\claude.exe`, `C:\Users\clara\AppData\claude.exe`, "windows", false},
+		{`C:\Users\emma\.local\bin\claude.exe`, `c:\users\EMMA\.local\bin\Claude.EXE`, "windows", true},
+		{`C:\Users\emma\.local\bin\claude.exe`, `C:/Users/emma/.local/bin/claude.exe`, "windows", true},
+		{`C:\Users\emma\.local\bin\claude.exe`, `C:\Users\emma\.local\bin\.\claude.exe`, "windows", true},
+		{`C:\Users\emma\.local\bin\claude.exe`, `C:\Users\emma\AppData\claude.exe`, "windows", false},
 		{"/home/x/bin/claude", "/home/x/bin//claude", "linux", true},
 		{"/home/x/bin/claude", "/home/x/bin/./claude", "linux", true},
 		{"/home/x/bin/claude", "/home/x/bin/Claude", "linux", false},

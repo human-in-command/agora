@@ -1,6 +1,6 @@
 package machine
 
-// The folder browser on Windows, on the fake disk of discovery (alien(),
+// The folder browser on Windows, on the fake disk of discovery (demo(),
 // discovery_windows_pure_test.go): compiled and tested everywhere.
 
 import (
@@ -32,7 +32,7 @@ func browseDisk(d *fakeDisk) WindowsDisk {
 
 func listUnder(t *testing.T, path string, approved func(string) bool) *contract.Tree {
 	t.Helper()
-	a, err := ListWindowsDir(path, testRules(), testProfile, browseDisk(alien()), approved)
+	a, err := ListWindowsDir(path, testRules(), testProfile, browseDisk(demo()), approved)
 	if err != nil {
 		t.Fatalf("%q : %v", path, err)
 	}
@@ -89,7 +89,7 @@ func TestBrowseWindowsPruningAndReparse(t *testing.T) {
 	a := listUnder(t, testProfile, nil)
 	// AppData, scoop, OneDrive, .cache, node_modules pruned; Lien (junction)
 	// never listed.
-	if expected := []string{"alien-control (dépôt)", "Desktop"}; !reflect.DeepEqual(names(a), expected) {
+	if expected := []string{"demo-control (dépôt)", "Desktop"}; !reflect.DeepEqual(names(a), expected) {
 		t.Errorf("profil : %v", names(a))
 	}
 	// A `.git` file (worktree) is not a "depot" repository.
@@ -99,7 +99,7 @@ func TestBrowseWindowsPruningAndReparse(t *testing.T) {
 }
 
 func TestBrowseWindowsRefusal(t *testing.T) {
-	d := browseDisk(alien())
+	d := browseDisk(demo())
 	for _, path := range []string{
 		`\\serveur\partage`, `//serveur/partage`, `\\?\C:\Sources`, `C:\Sources\..\Windows`, "relatif", `C:Sources`,
 		`C:\Windows`, `C:\Sources2`, `D:\Sources`, `C:\Users`,
@@ -141,7 +141,7 @@ func TestBrowseWindowsApproval(t *testing.T) {
 }
 
 func TestBrowseWindowsTruncated(t *testing.T) {
-	d := alien()
+	d := demo()
 	var many []WindowsEntry
 	for i := 0; i <= MaxEntries; i++ {
 		many = append(many, WindowsEntry{Name: fmt.Sprintf("d%04d", i), Folder: true})
@@ -158,7 +158,7 @@ func TestBrowseWindowsTruncated(t *testing.T) {
 }
 
 func TestBrowseWindowsUnreadableDisk(t *testing.T) {
-	d := browseDisk(alien())
+	d := browseDisk(demo())
 	read := d.Read
 	d.Read = func(p string) ([]WindowsEntry, error) {
 		if WindowsKey(p) == WindowsKey(`C:\Sources\acme`) {
@@ -177,7 +177,7 @@ func TestBrowseWindowsUnreadableDisk(t *testing.T) {
 // root (which filepath.EvalSymlinks no longer resolves since Go 1.23) is
 // never the folder of a session, nor what it contains.
 func TestWindowsAllowedPathBrowserRule(t *testing.T) {
-	f := alien()
+	f := demo()
 	// A junction under C:\Sources whose target (outside the roots) can be
 	// read through it, as on the real disk.
 	f.entries[WindowsKey(`C:\Sources\acme`)] = append(f.entries[WindowsKey(`C:\Sources\acme`)],

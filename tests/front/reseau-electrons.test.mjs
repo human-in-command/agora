@@ -219,11 +219,11 @@ cas('la durée du trajet et l\'ordonnancement ne changent pas', () => {
 // line between their node and the thread (they wrote there, or are a mute member of
 // it). Their own message does not come back to them.
 const humMsg = (fil, auteur) => ({ thread_id: fil, auteur });
-const parts = new Map([['clara@sentinel', new Set([88, 90])]]);
+const parts = new Map([['emma@host', new Set([88, 90])]]);
 
 cas('567 : un message dans un fil où l\'humain participe remonte vers lui', () => {
   assert.deepEqual(R.humanDeliveries([humMsg(88, null), humMsg(88, null), humMsg(90, null)], parts),
-    [{ hum: 'clara@sentinel', thread_id: 88, n: 2 }, { hum: 'clara@sentinel', thread_id: 90, n: 1 }]);
+    [{ hum: 'emma@host', thread_id: 88, n: 2 }, { hum: 'emma@host', thread_id: 90, n: 1 }]);
 });
 
 cas('567 : un fil où il ne participe pas : rien', () => {
@@ -231,18 +231,18 @@ cas('567 : un fil où il ne participe pas : rien', () => {
 });
 
 cas('567 : son propre message ne lui revient pas ; celui d\'un autre humain, si', () => {
-  assert.deepEqual(R.humanDeliveries([humMsg(88, 'clara@sentinel')], parts), []);
-  const deux = new Map([['clara@sentinel', new Set([88])], ['alice@x', new Set([88])]]);
+  assert.deepEqual(R.humanDeliveries([humMsg(88, 'emma@host')], parts), []);
+  const deux = new Map([['emma@host', new Set([88])], ['alice@x', new Set([88])]]);
   assert.deepEqual(R.humanDeliveries([humMsg(88, 'alice@x')], deux),
-    [{ hum: 'clara@sentinel', thread_id: 88, n: 1 }]);
+    [{ hum: 'emma@host', thread_id: 88, n: 1 }]);
 });
 
 cas('567 : les participations se lisent sur les traits humain–fil du graphe', () => {
   const p = R.humanParticipations([
-    { __hum: 'clara@sentinel', __tid: 88 }, { __hum: 'clara@sentinel', __tid: 90 },
+    { __hum: 'emma@host', __tid: 88 }, { __hum: 'emma@host', __tid: 90 },
     { __tid: 88 },   // line of a session: ignored
   ]);
-  assert.deepEqual([...p.get('clara@sentinel')].sort(), [88, 90]);
+  assert.deepEqual([...p.get('emma@host')].sort(), [88, 90]);
   assert.equal(p.size, 1);
 });
 

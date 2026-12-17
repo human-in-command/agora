@@ -96,7 +96,7 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 	}
 
 	enrResp, enrBody := rtJSON(t, srv, http.MethodPost, "/api/v3/enroll", map[string]any{
-		"machine": "alien",
+		"machine": "demo",
 		"account": "owner",
 		"kind":    "machine",
 	}, nil)
@@ -122,11 +122,11 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
 
 	var machineID int64
-	if err := pool.QueryRow(ctx, `SELECT id FROM machines WHERE owner_user_id = $1 AND name = 'alien'`, ownerUserID).Scan(&machineID); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT id FROM machines WHERE owner_user_id = $1 AND name = 'demo'`, ownerUserID).Scan(&machineID); err != nil {
 		t.Fatalf("lookup machine id: %v", err)
 	}
 
-	// Declare an agent session on alien.
+	// Declare an agent session on demo.
 	declResp, declBody := rtJSON(t, srv, http.MethodPost, "/api/v3/sessions", map[string]any{
 		"agent_type":  "claude-code",
 		"name":        "dev-agent",
@@ -153,7 +153,7 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 			"capabilities": map[string]any{
 				"state": "confirmed",
 				"repositories": []map[string]any{
-					{"name": "alien-control", "path": "C:/Users/dev/alien-control", "source": "root"},
+					{"name": "demo-control", "path": "C:/Users/dev/demo-control", "source": "root"},
 				},
 			},
 		}},
@@ -168,7 +168,7 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 		t.Fatalf("confirm tool status=%d body=%s", resp.StatusCode, string(raw))
 	}
 
-	launch := map[string]any{"machine": "alien", "tool": "claude-code", "repository": "alien-control", "role": "Agent Worker", "because": "test"}
+	launch := map[string]any{"machine": "demo", "tool": "claude-code", "repository": "demo-control", "role": "Agent Worker", "because": "test"}
 	resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/sessions/launch", launch, agentHeaders)
 	if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(raw), "repository_not_approved") {
 		t.Fatalf("before approval status=%d body=%s, want 403 repository_not_approved", resp.StatusCode, string(raw))
@@ -176,7 +176,7 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 
 	// Approve from the interface with another spelling than the declaration.
 	resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/ui/machines/choices", map[string]any{
-		"machine_id": machineID, "kind": "repository", "key": `c:\users\dev\alien-control`, "state": "confirmed",
+		"machine_id": machineID, "kind": "repository", "key": `c:\users\dev\demo-control`, "state": "confirmed",
 	}, opHeaders)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("approve status=%d body=%s", resp.StatusCode, string(raw))
@@ -185,7 +185,7 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT key FROM inventory_choices WHERE machine_id = $1 AND kind = 'repository'`, machineID).Scan(&stored); err != nil {
 		t.Fatalf("read stored key: %v", err)
 	}
-	if stored != `c:\users\dev\alien-control` {
+	if stored != `c:\users\dev\demo-control` {
 		t.Fatalf("stored key = %q, want the canonical key", stored)
 	}
 
@@ -215,17 +215,17 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 		t.Fatalf("decode machines: %v", err)
 	}
 	for _, m := range view.Machines {
-		if m.Machine != "alien" {
+		if m.Machine != "demo" {
 			continue
 		}
 		if len(m.Repositories) != 1 {
-			t.Fatalf("alien repositories = %+v, want one row", m.Repositories)
+			t.Fatalf("demo repositories = %+v, want one row", m.Repositories)
 		}
 		r := m.Repositories[0]
-		if !r.Checked || !r.Declared || r.State != "confirmed" || r.Path != "C:/Users/dev/alien-control" || m.RepositoriesToCheck != 0 {
-			t.Fatalf("alien row = %+v (to check %d), want one declared, confirmed row showing the declared path", r, m.RepositoriesToCheck)
+		if !r.Checked || !r.Declared || r.State != "confirmed" || r.Path != "C:/Users/dev/demo-control" || m.RepositoriesToCheck != 0 {
+			t.Fatalf("demo row = %+v (to check %d), want one declared, confirmed row showing the declared path", r, m.RepositoriesToCheck)
 		}
 		return
 	}
-	t.Fatal("machine alien missing from /api/v3/machines")
+	t.Fatal("machine demo missing from /api/v3/machines")
 }

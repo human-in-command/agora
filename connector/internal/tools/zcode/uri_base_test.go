@@ -19,18 +19,18 @@ func TestBaseURI(t *testing.T) {
 		path  string
 		want  string
 	}{
-		{"lecteur Windows", "windows", `C:\Users\clara\.zcode\cli\db\db.sqlite`,
-			"file:///C:/Users/clara/.zcode/cli/db/db.sqlite"},
+		{"lecteur Windows", "windows", `C:\Users\emma\.zcode\cli\db\db.sqlite`,
+			"file:///C:/Users/emma/.zcode/cli/db/db.sqlite"},
 		{"espaces et accents", "windows", `C:\Programmes éssai\ma base.db`,
 			"file:///C:/Programmes%20%C3%A9ssai/ma%20base.db"},
 		{"UNC", "windows", `\\hote\partage\base.db`,
 			"file://hote/partage/base.db"},
-		{"déjà à barres obliques", "windows", `C:/Users/clara/base.db`,
-			"file:///C:/Users/clara/base.db"},
-		{"linux", "linux", "/home/clara/.zcode/cli/db/db.sqlite",
-			"file:///home/clara/.zcode/cli/db/db.sqlite"},
-		{"macOS", "darwin", "/Users/clara/.zcode/cli/db/db.sqlite",
-			"file:///Users/clara/.zcode/cli/db/db.sqlite"},
+		{"déjà à barres obliques", "windows", `C:/Users/emma/base.db`,
+			"file:///C:/Users/emma/base.db"},
+		{"linux", "linux", "/home/emma/.zcode/cli/db/db.sqlite",
+			"file:///home/emma/.zcode/cli/db/db.sqlite"},
+		{"macOS", "darwin", "/Users/emma/.zcode/cli/db/db.sqlite",
+			"file:///Users/emma/.zcode/cli/db/db.sqlite"},
 	}
 	for _, c := range cases {
 		if seen := baseURI(c.osNom, c.path); seen != c.want {

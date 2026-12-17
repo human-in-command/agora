@@ -76,7 +76,7 @@ test('readOnlyCause and readOnlyReason cover all five read-only causes in FR and
 });
 
 test('threadBannerState and threadReopenPath expose closed reopen action and archived read-only banner', () => {
-  assert.equal(threadReopenPath(3670), '/api/v3/admin/threads/3670/reopen');
+  assert.equal(threadReopenPath(42), '/api/v3/admin/threads/42/reopen');
   assert.equal(threadBannerState(null), null);
   assert.equal(threadBannerState({ state: 'open' }), null);
 

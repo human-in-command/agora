@@ -18,7 +18,7 @@ const P = await import(fileURLToPath(new URL(
   '../../web/js/session-actions-pure.js', import.meta.url)));
 
 const f = () => {};
-const session = (x) => ({ id: 10, code: 'bobaj', handle: 'nexus-claude@sentinel', ended_at: null,
+const session = (x) => ({ id: 10, code: 'bobaj', handle: 'nexus-claude@host', ended_at: null,
   tool: 'zcode', hot_effort: true, requested_effort: null,
   end: { mode: 'process', via: 'lancement' }, threads: { open: [], closed: [] }, handoff: null, ...x });
 const tous = { ouvrirFil: f, ajouterAFil: f, renommer: f, effort: f, relayer: f, passation: f,
@@ -184,12 +184,12 @@ test('effetFin : elle quitte ses fils à son nom seulement', () => {
 // -- C3: orphan sessions when closing a thread ------------------------------------------
 
 const fil = { id: 88, participants: [
-  { agent_type: 'human', handle: 'clara', session_id: null },
-  { agent_type: 'claude-code', handle: 'nexus-claude@sentinel', session_id: 10 },
-  { agent_type: 'claude-code', handle: 'nexus-claude@sentinel', session_id: 11 },
-  { agent_type: 'claude-code', handle: 'lien-claude@sentinel', session_id: 12 },
-  { agent_type: 'claude-code', handle: 'source-claude@sentinel', session_id: null },
-  { agent_type: 'claude-code', handle: 'glm@sentinel', session_id: 14 },
+  { agent_type: 'human', handle: 'emma', session_id: null },
+  { agent_type: 'claude-code', handle: 'nexus-claude@host', session_id: 10 },
+  { agent_type: 'claude-code', handle: 'nexus-claude@host', session_id: 11 },
+  { agent_type: 'claude-code', handle: 'lien-claude@host', session_id: 12 },
+  { agent_type: 'claude-code', handle: 'source-claude@host', session_id: null },
+  { agent_type: 'claude-code', handle: 'glm@host', session_id: 14 },
 ] };
 const dans = (...ids) => ({ open: ids.map((id) => ({ id, sujet: `f${id}`, participating: true, by_session: true })), closed: [] });
 
@@ -197,11 +197,11 @@ test('orphelines : sans autre fil ouvert, proposées ; dans un autre fil ouvert,
   const sessions = [
     session({ id: 10, threads: dans(88) }),                             // only this thread: orphan
     session({ id: 11, threads: dans(88, 90) }),                         // also in 90: no
-    session({ id: 12, handle: 'lien-claude@sentinel', threads: dans() }),  // thread already closed (re-read afterwards): orphan
-    session({ id: 13, handle: 'source-claude@sentinel', threads: dans(88) }), // through the line of its agent: orphan
-    session({ id: 15, handle: 'source-claude@sentinel', threads: dans(91) }), // agent line, but elsewhere too
-    session({ id: 14, handle: 'glm@sentinel', ended_at: '2026-10-09T10:00:00Z', threads: dans() }), // ended
-    session({ id: 20, handle: 'autre@sentinel', threads: dans() }),        // not of this thread
+    session({ id: 12, handle: 'lien-claude@host', threads: dans() }),  // thread already closed (re-read afterwards): orphan
+    session({ id: 13, handle: 'source-claude@host', threads: dans(88) }), // through the line of its agent: orphan
+    session({ id: 15, handle: 'source-claude@host', threads: dans(91) }), // agent line, but elsewhere too
+    session({ id: 14, handle: 'glm@host', ended_at: '2026-10-09T10:00:00Z', threads: dans() }), // ended
+    session({ id: 20, handle: 'autre@host', threads: dans() }),        // not of this thread
   ];
   assert.deepEqual(P.orphanSessions(fil, sessions).map((s) => s.id), [10, 12, 13]);
 });
@@ -241,7 +241,7 @@ const fils = [
   { id: 92, subject: 'Déjà', state: 'open', last_activity_at: '2026-10-09T11:00:00Z', participants: [] },
   { id: 93, subject: 'Clos', state: 'ferme', last_activity_at: '2026-10-09T12:00:00Z', participants: [] },
   { id: 94, subject: 'Par code', state: 'open', last_activity_at: '2026-10-09T09:00:00Z',
-    participants: [{ agent_type: 'claude-code', handle: 'nexus-claude@sentinel', session_code: 'bobaj' }] },
+    participants: [{ agent_type: 'claude-code', handle: 'nexus-claude@host', session_code: 'bobaj' }] },
 ];
 
 test('fils où l’ajouter : ouverts, sans ceux où elle est déjà, les plus récents d’abord', () => {
@@ -251,7 +251,7 @@ test('fils où l’ajouter : ouverts, sans ceux où elle est déjà, les plus r�
 });
 
 test('référence de la session à ajouter : handle#code', () => {
-  assert.equal(P.refSession(session()), 'nexus-claude@sentinel#bobaj');
+  assert.equal(P.refSession(session()), 'nexus-claude@host#bobaj');
   assert.equal(P.refSession({ handle: 'x@y' }), null);
 });
 
@@ -269,10 +269,10 @@ test('1:1 existant : l’humain et cette session seulement', () => {
 // -- C2: Quitter ce fil in the ⋯ of one's own pill ----------------------------------------------
 
 test('Quitter : sur ma pastille seulement, jamais sur celle d’autrui', () => {
-  assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'human', handle: 'clara' }), true);
-  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: true }, { agent_type: 'human', handle: 'clara' }), true);
+  assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'human', handle: 'emma' }), true);
+  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: true }, { agent_type: 'human', handle: 'emma' }), true);
   assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: true }, { agent_type: 'human', handle: null, externe: true }), false);
-  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: false }, { agent_type: 'human', handle: 'clara' }), false);
+  assert.equal(P.isMyLine({ id: 1, scope: 'team', me_participant: false }, { agent_type: 'human', handle: 'emma' }), false);
   assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'claude-code', handle: 'x' }), false);
   // (G4): someone else's (masked) human is not me, even outside a team.
   assert.equal(P.isMyLine({ id: 1, scope: 'personnel' }, { agent_type: 'human', handle: null, externe: true }), false);
