@@ -7,7 +7,7 @@
 
 import { circularMeanAngle, g5PointAngle, g5ThreadAngle, resolveCompassSlots } from './network-g5-angles-pure.js';
 import { GLIDE, applyGlide, makeRoomForBite, membership, placesOf, planGlide, shrinkIsland, tightenRing } from './network-g5-glide-pure.js';
-import { arrange, arrangeIsland, arrangeSessionsOrganic, g5SessionPositions, insertOrganicIsland, packCrown, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
+import { arrange, arrangeIsland, arrangeSessionsOrganic, g5CircleOf, g5SessionPositions, insertOrganicIsland, packCrown, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
 import { G5, cmp, columnHead, extentOf, floorHeights, islandHeight, islandOrder, threadFloor } from './network-g5-measures-pure.js';
 import { layoutB2Perimeter, lentByTeam, lentPlaces, lentPlan, normKey } from './network-g5-perimeter-pure.js';
 import { g5Model } from './network-g5-window-pure.js';
@@ -26,14 +26,6 @@ import { g5Model } from './network-g5-window-pure.js';
  *  result then says `gliding` (lay out again soon) and `tightens` (sessions just left, the
  *  scene closes up), and an emptied island is listed with `n: 0` and its `fade`.
  */
-/**
- * The circle around my islands; one that straddles it, or that fades away, does not push it.
- */
-function g5CircleOf(islands, lentShares, r) {
-  const there = islands.filter((island) => !island.ghost), home = there.filter((island) => !lentShares.has(island.repo));
-  return Math.max(60, extentOf(home.length ? home : there)) + r.margeCercle;
-}
-
 /**
  * Organic mode: the islands of the previous run stay anchored. A known island keeps its place
  * and radius, an emptied one fades where it was, new ones are inserted where the threads pull
@@ -544,10 +536,9 @@ function g5Guests(m, b2, satByName, satById, myCircleR, posFrom, islandByRepo) {
 export function layoutG5(entry, settings = G5) {
   const m = g5Model(entry, settings);
   const { r, mem, sessions, threads, lentShares } = m;
-  const circleOf = (islands) => g5CircleOf(islands, lentShares, r);
   let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
   if (mem && mem.iles.size > 0) {
-    ({ O, glide, glided, tightens } = g5AnchoredLayout(m, circleOf));
+    ({ O, glide, glided, tightens } = g5AnchoredLayout(m, (islands) => g5CircleOf(islands, lentShares, r)));
   } else {
     O = g5ColdLayout(m);
   }
@@ -556,7 +547,7 @@ export function layoutG5(entry, settings = G5) {
   const islandByRepo = new Map(O.map((island) => [island.repo, island]));
 
   const { b2, satByName, satById, quarterById, myCircleR, displayIslands } =
-    g5Perimeter(m, O, posS, islandByRepo, circleOf, glide, glided);
+    g5Perimeter(m, O, posS, islandByRepo, (islands) => g5CircleOf(islands, lentShares, r), glide, glided);
 
 
   const { posFrom, floors } = g5ThreadPlacement(m, b2, satByName, quarterById);
