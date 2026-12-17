@@ -19,6 +19,8 @@
 
 // @ts-check
 
+import { isHibernatedSession } from './warm-hibernate-pure.js';
+
 /**
  * A session row of GET /api/v3/ui/sessions.
  * @typedef {import('../../tests/front/types/api.js').UISessionRow} UISessionRow
@@ -227,8 +229,12 @@ export function noHotEffortCause(tool) {
 export function sessionItems(s, ctx) {
   const agent = !!ctx.agent;
   const terminated = !!(s && s.ended_at);
+  // A sleeping session is ended too, and it is not finished: it wakes on a message in
+  // one of its open threads, so say that instead of "session ended".
+  const sleeping = isHibernatedSession(s);
+  const closedCause = sleeping ? tp('ra.why_hibernated') : tp('ra.why_ended');
   const unknownOne = !s && !agent ? tp('ra.why_unknown') : null;
-  const cause = (extra) => (agent ? fullAgent() : terminated ? tp('ra.why_ended') : extra || null);
+  const cause = (extra) => (agent ? fullAgent() : terminated ? closedCause : extra || null);
   /** @type {Array.<MenuItem|'-'>} */
   const items = [];
   items.push(item(tp('gs.open_thread_with'), ctx.ouvrirFil, tp('gs.open_thread_tip'),
@@ -257,7 +263,7 @@ export function sessionItems(s, ctx) {
   // The "Do not hand off automatically" exception (and lifting it).
   const auto = autoHandoffItem(s);
   items.push(item(auto.label, ctx.releveAuto, auto.aide,
-    agent ? fullAgent() : terminated ? tp('ra.why_ended') : auto.raison));
+    agent ? fullAgent() : terminated ? closedCause : auto.raison));
   items.push(agent
     ? item(tp('gs.remove_from_thread'), ctx.retirer, tp('gs.remove_agent_tip'), null)
     : item(tp('gs.remove_from_thread'), ctx.retirer,

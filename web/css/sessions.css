@@ -297,7 +297,8 @@
   #view-sessions .ss-col { padding: 14px 12px; border-radius: 18px; }
   #view-sessions .ss-list { padding: 2px 4px 6px; border-radius: 18px; }
   #view-sessions .ss-head { display: none; }
-  #view-sessions .ss-l, #view-sessions .ss-list.terminees .ss-l { grid-template-columns: auto minmax(0, 1fr) auto;
+  #view-sessions .ss-l, #view-sessions .ss-list.terminees .ss-l,
+  #view-sessions .ss-list.terminees.hibernees .ss-l { grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: "case qui menu" ". mob mob"; column-gap: 10px; row-gap: 6px; padding: 12px 8px; }
   #view-sessions .ss-l > .ss-c-slot { grid-area: case; }
   #view-sessions .ss-l > .ss-who { grid-area: qui; gap: 12px; }
