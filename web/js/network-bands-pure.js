@@ -18,6 +18,7 @@
 // @ts-check
 
 import { OUTILS, providerName } from './outils.js';
+import { canonicalAccountName } from './account-quota-pure.js';
 import { machineOf } from './network-pure.js';
 
 /** The tint of a subscription, by provider key (`depot-<n>` slot, `compte-<x>`, else neutral). */
@@ -63,32 +64,32 @@ function sheetOf(toolKey) {
 
 /**
  * The subscription band of a session: `{ text, tint }`, or null when the tool already
- * says it (single-vendor tool running on its own subscription). The account label the
- * server sends wins; then the provider; a tool without account info falls back to its
- * vendor, except a multi-provider tool, which shows "?". The model never decides: a
- * Vibe session on a GLM model draws "Mistral".
+ * says it (single-vendor tool running on its own subscription). The provider decides —
+ * the short name is that of the subscriptions ribbon (`canonicalAccountName`), never the
+ * account label: the label only names a local account. A tool without account info falls
+ * back to its vendor, except a multi-provider tool, which shows "?". The model never
+ * decides: a Vibe session on a GLM model draws "Mistral".
  * @param {object} s the session (`provider`, `account_label`, `tool_account_label`)
  * @param {string} toolKey the tool id of the session (`agent_type`)
  * @returns {{text: string, tint: string}|null}
  */
 export function subscriptionOf(s, toolKey) {
-  const label = s && (s.account_label || s.tool_account_label);
-  if (typeof label === 'string' && label.trim()) {
-    return { text: label.trim(), tint: NEUTRAL };   // a name: it keeps its case
-  }
   const provider = clean(s && s.provider);
   const tool = sheetOf(toolKey);
   const own = clean(tool.fournisseur);
-  let key = provider;
+  let key = provider === 'lm-studio' ? 'lmstudio' : provider;
   if (!key && !NEVER_GUESS.has(toolKey)) key = own;   // the tool runs on its vendor's account
   if (!key) return { text: '?', tint: NEUTRAL };     // no account known: not the machine
-  if (key !== own && !Object.hasOwn(LOCAL, key) && providerName(key) === key) {
-    return { text: '?', tint: NEUTRAL };             // an unknown subscription says "?"
-  }
+  const local = Object.hasOwn(LOCAL, key);
+  if (!local && providerName(key) === key) return { text: '?', tint: NEUTRAL };   // unknown
   // a single-vendor tool running on its own subscription says it by its icon alone
   if (tool.compte === undefined && key === own) return null;
-  if (Object.hasOwn(LOCAL, key)) return { text: LOCAL[key], tint: LOCAL_TINT };
-  return { text: providerName(key), tint: TINTS[key] || NEUTRAL };
+  // the ribbon's short name; the account label only names a local account
+  const label = String((s && (s.account_label || s.tool_account_label)) || '').trim();
+  const account = local
+    ? { provider: key, label: label || LOCAL[key], type: 'local' }
+    : { provider: key, label };
+  return { text: canonicalAccountName(account, []) || '?', tint: local ? LOCAL_TINT : TINTS[key] || NEUTRAL };
 }
 
 /**
@@ -131,10 +132,29 @@ export const BANDS = {
   // the plinth: wider than the head, the bottom point of the head planted in it
   PLINTH: { top: -54, bottom: -78, chamfer: 12, margin: 20, min: 64.2, max: 108, textY: -66 },
   // from afar the names go: the lintel keeps the color of the subscription, the plinth a
-  // line (`headPx`: the radius of the head in px on screen — the dial of the distance)
-  FAR: { headPx: 14, lintel: { y: 62, w: 56, h: 10 }, plinth: { y: -62, w: 48, h: 7 } },
+  // line. The text is 0.36 of the radius tall: under `headPx` (the radius of the head in
+  // px on screen) it is noise; `hysteresis` is the margin to come back near, so nothing
+  // blinks at the limit.
+  FAR: { headPx: 28, hysteresis: 2, lintel: { y: 62, w: 56, h: 10 }, plinth: { y: -62, w: 48, h: 7 } },
   HEAD_K: 2.5 / 128,      // a head unit, in multiples of the node radius r
 };
+
+/**
+ * Whether the bands of a session show their names at this apparent size: the switch has
+ * a small hysteresis (`prev` = the state of the previous frame), so a head sitting at the
+ * limit does not blink.
+ * @param {boolean|null} prev @param {number} headPx @returns {boolean}
+ */
+export function bandsFar(prev, headPx) {
+  const threshold = BANDS.FAR.headPx + (prev ? BANDS.FAR.hysteresis : 0);
+  return headPx < threshold;
+}
+
+/**
+ * The radius the session labels count for a head wearing its bands: they sit above the
+ * lintel (its canvas top, stroke included), never on it.
+ */
+export const LABEL_K = (BANDS.LINTEL.top + 3) * BANDS.HEAD_K;
 
 /**
  * A name bounded to its band: never cut in its middle without a sign — past the width it
@@ -156,7 +176,7 @@ export function fitName(text, maxUnits, measure) {
  * `wU`: the width of the name, in head units.
  * @param {number} wU
  */
-export function linterProfile(wU) {
+export function lintelProfile(wU) {
   const B = BANDS.LINTEL;
   const half = Math.min(Math.max(B.min, wU / 2 + B.margin), B.max);
   const yMin = BANDS.SY - 3, yMax = B.top + 3;

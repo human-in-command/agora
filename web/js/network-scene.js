@@ -41,7 +41,7 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
 import { formatAgentAddress } from './agent-address-pure.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
-import { sessionBands, dressBands } from './network-bands.js';
+import { sessionBands, dressBands, LABEL_K } from './network-bands.js';
 import { paintColumn } from './network-column.js';
 import { createWaves } from './network-waves.js';
 import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
@@ -854,7 +854,7 @@ const PLAIN = {
     // (flat color: library lights whitened the shaft on pearl)
     const column = new V.THREE.Mesh(graph.geo.colonne, mat(V, { color: col, opacity: 0.55, map: textureFut(), depthWrite: false }));
     const edges = new V.THREE.LineSegments(graph.geo.colonneAretes, new V.THREE.LineBasicMaterial({ color: col,
-      transparent: true, opacity: 0.6 }));
+      transparent: true, opacity: 0.6, depthWrite: false }));   // they must not cut the plinth
     edges.raycast = () => {};
     const gleam = sprite(gleamTexture(), col);
     gleam.material.blending = mix(V);
@@ -3583,7 +3583,7 @@ function initGraph() {
       if (R.g5) setWaves(v, t);
       // names always visible (role and repository, readable); on a long period, the main
       // ones only.
-      labelSet(v.n.id, pv, cam, camDir, headPx, hPx, wL, viewTag(v.n.id, hover), dN, pending);
+      labelSet(v.n.id, pv, cam, camDir, headPx * LABEL_K, hPx, wL, viewTag(v.n.id, hover), dN, pending);
     }
 
     graph.waves.end(t);

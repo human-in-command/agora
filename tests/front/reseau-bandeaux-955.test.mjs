@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const {
-  BANDS, bandsOf, bandTint, farProfile, fitName, linterProfile, plinthProfile, subscriptionOf,
+  BANDS, LABEL_K, bandsFar, bandsOf, bandTint, farProfile, fitName, lintelProfile, plinthProfile,
+  subscriptionOf,
 } = await import(STATIC + 'js/network-bands-pure.js');
 
 test('a single-vendor tool on its own subscription keeps no lintel', () => {
@@ -23,19 +24,24 @@ test('a single-vendor tool on its own subscription keeps no lintel', () => {
   assert.equal(subscriptionOf({ provider: 'zai' }, 'zcode'), null);
   assert.equal(subscriptionOf({ provider: 'cursor' }, 'cursor-ide'), null);
   assert.equal(subscriptionOf({}, 'cursor'), null, 'through its family, the plain id');
-  assert.equal(subscriptionOf({}, 'claude-desktop'), null, 'the desktop app says it too');
 });
 
-test('the same subscription behind another tool keeps its band', () => {
-  assert.deepEqual(subscriptionOf({ provider: 'anthropic' }, 'opencode'), { text: 'Claude', tint: 'depot-1' });
-  assert.deepEqual(subscriptionOf({ provider: 'anthropic' }, 'vibe'), { text: 'Claude', tint: 'depot-1' });
+test('the account label never decides: the provider does, with the ribbon short name', () => {
+  // real session shapes: every real session carries an account label
+  assert.equal(subscriptionOf({ provider: 'anthropic', account_label: 'Claude' }, 'claude-code'), null);
+  assert.equal(subscriptionOf({ provider: 'google', account_label: 'Google (Antigravity)' }, 'gemini'), null);
+  const mistral = { text: 'Mistral', tint: 'depot-10' };
+  assert.deepEqual(subscriptionOf({ provider: 'mistral', account_label: 'Mistral (Vibe)' }, 'vibe'), mistral);
+  assert.deepEqual(subscriptionOf({ account_label: 'Mistral (Vibe)' }, 'vibe'), mistral, 'no provider: its own');
+  assert.deepEqual(subscriptionOf({ provider: 'openrouter', account_label: 'OpenRouter (compte)' }, 'opencode'),
+    { text: 'OpenRouter', tint: 'depot-4' });
+  assert.deepEqual(subscriptionOf({ provider: 'mistral', account_label: 'Mistral (Vibe)' }, 'opencode'), mistral);
 });
 
 test('always the subscription, never the model: Vibe on GLM says Mistral', () => {
-  const mistral = { text: 'Mistral', tint: 'depot-10' };
-  assert.deepEqual(subscriptionOf({ provider: 'mistral', model: 'zai-glm-5-3' }, 'vibe'), mistral);
-  assert.deepEqual(subscriptionOf({ model: 'zai-glm-5-3' }, 'vibe'), mistral, 'no account: its own');
-  assert.deepEqual(subscriptionOf({}, 'vibe'), mistral);
+  assert.deepEqual(subscriptionOf({ provider: 'mistral', model: 'zai-glm-5-3' }, 'vibe'),
+    { text: 'Mistral', tint: 'depot-10' });
+  assert.deepEqual(subscriptionOf({ model: 'zai-glm-5-3' }, 'vibe'), { text: 'Mistral', tint: 'depot-10' });
 });
 
 test('OpenCode: the account it runs on, "?" when none is known', () => {
@@ -44,17 +50,21 @@ test('OpenCode: the account it runs on, "?" when none is known', () => {
   assert.deepEqual(subscriptionOf({ provider: 'opencode' }, 'opencode'), { text: 'OpenCode Zen', tint: 'depot-2' });
   assert.deepEqual(subscriptionOf({ provider: 'zai' }, 'opencode'), { text: 'GLM', tint: 'depot-0' });
   assert.deepEqual(subscriptionOf({ provider: 'deepseek' }, 'opencode'), { text: 'DeepSeek', tint: 'depot-5' });
-  assert.deepEqual(subscriptionOf({}, 'opencode'), { text: '?', tint: 'compte-autre' }, 'never a guess');
+  assert.deepEqual(subscriptionOf({ account_label: 'Kilo Gateway' }, 'opencode'),
+    { text: '?', tint: 'compte-autre' }, 'a label is not an account: never a guess');
 });
 
 test('a local account says its name, an unknown subscription says "?"', () => {
+  // the account label only names a local account
+  assert.deepEqual(subscriptionOf({ provider: 'local', account_label: 'Turbine' }, 'opencode'),
+    { text: 'Turbine', tint: 'depot-6' });
+  assert.deepEqual(subscriptionOf({ provider: 'ollama', account_label: 'Atelier' }, 'opencode'),
+    { text: 'Atelier', tint: 'depot-6' });
   for (const [p, nom] of [['ollama', 'Ollama'], ['local', 'Local'], ['lm-studio', 'LM Studio'],
     ['vllm', 'vLLM'], ['llamacpp', 'llama.cpp']]) {
     assert.deepEqual(subscriptionOf({ provider: p }, 'opencode'), { text: nom, tint: 'depot-6' }, p);
   }
   assert.deepEqual(subscriptionOf({ provider: 'acme' }, 'opencode'), { text: '?', tint: 'compte-autre' });
-  assert.deepEqual(subscriptionOf({ account_label: 'Mon gateway' }, 'opencode'),
-    { text: 'Mon gateway', tint: 'compte-autre' }, 'the account label the server sends wins');
 });
 
 test('the plinth says the machine of the handle', () => {
@@ -76,7 +86,7 @@ test('the tints read the scene palette', () => {
 });
 
 test('the plates ride on the head: measured, not by eye', () => {
-  const l = linterProfile(100);
+  const l = lintelProfile(100);
   assert.equal(l.anchorY, BANDS.APEX, 'the lintel rides on the apex');
   assert.ok(l.points.some(([x, y]) => x === 0 && y === BANDS.APEX), 'its notch follows the roof');
   assert.ok(l.points.every(([x, y]) => l.points.some(([X, Y]) => X === -x && Y === y)),
@@ -87,9 +97,9 @@ test('the plates ride on the head: measured, not by eye', () => {
   assert.ok(p.points.every(([x, y]) => p.points.some(([X, Y]) => X === -x && Y === y)),
     'the plinth is centered on the head');
   // both bands stay within their bound, whatever the name
-  assert.equal(linterProfile(1e4).half, BANDS.LINTEL.max);
+  assert.equal(lintelProfile(1e4).half, BANDS.LINTEL.max);
   assert.equal(plinthProfile(1e4).half, BANDS.PLINTH.max);
-  assert.equal(linterProfile(0).half, BANDS.LINTEL.min);
+  assert.equal(lintelProfile(0).half, BANDS.LINTEL.min);
   assert.equal(plinthProfile(0).half, BANDS.PLINTH.min);
 });
 
@@ -101,12 +111,23 @@ test('a long name is bounded, never cut in its middle without a sign', () => {
   assert.equal(fitName('', 50, w), '?');
 });
 
-test('from afar: the color above, a neutral line below', () => {
+test('from afar: the color above, a neutral line below, and no blinking at the limit', () => {
   const h = farProfile('lintel'), b = farProfile('plinth');
   assert.ok(h.anchorY > BANDS.APEX, 'the lintel bar sits above the apex');
   assert.equal(h.cyFrac, 1, 'its bottom edge rests against the anchor');
   assert.ok(b.anchorY < -BANDS.APEX, 'the plinth bar sits below the point');
   assert.equal(b.cyFrac, 0, 'its top edge rests against the anchor');
+  // the names go when the head is too small on screen; a hysteresis holds the switch
+  assert.equal(bandsFar(false, 27), true, 'a small head drops the names');
+  assert.equal(bandsFar(false, 29), false, 'a readable head keeps them');
+  assert.equal(bandsFar(true, 29), true, 'inside the hysteresis, no blinking back');
+  assert.equal(bandsFar(true, 31), false, 'past it, the names return');
+  assert.equal(BANDS.FAR.headPx, 28);
+});
+
+test('the session label sits above the lintel, never on it', () => {
+  assert.ok(LABEL_K >= (BANDS.LINTEL.top + 3) * BANDS.HEAD_K,
+    'the label radius counts the lintel as part of the head');
 });
 
 test('the pill and the badge are gone, the bands stand in their place', () => {
@@ -115,6 +136,10 @@ test('the pill and the badge are gone, the bands stand in their place', () => {
   const count = (src, needle) => src.split(needle).length - 1;
   assert.equal(count(scene, 'sessionBands(s,'), 2, 'the two session builders');
   assert.equal(count(scene, 'dressBands(v,'), 1, 'the bands follow the distance each frame');
+  assert.equal(count(scene, 'labelSet(v.n.id, pv, cam, camDir, headPx * LABEL_K,'), 1,
+    'the label counts the bands');
+  assert.ok(scene.includes('depthWrite: false }));   // they must not cut the plinth'),
+    'the column edges no longer write depth over the plinth');
   for (const gone of ['network-badge.js', 'provider-badge-pure.js', 'sessionMarks', 'drawBadge', 'drawMachine']) {
     assert.equal(count(scene, gone), 0, `${gone} left in the scene`);
     assert.equal(count(sw, gone), 0, `${gone} left in the service worker`);

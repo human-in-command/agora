@@ -32,7 +32,7 @@ const PUBLIC_EXPORTS = [
   'drawGlass',
   'drawHaloSlot',
   'drawHead',
-  'drawLinter',
+  'drawLintel',
   'drawPlinth',
   'drawRing',
   'drawRingHuman',

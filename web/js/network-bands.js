@@ -14,8 +14,10 @@
  * Native ES module, no build tool; leaf module imported by `network-scene.js`.
  */
 
-import { BANDS, bandsOf, bandTint, farProfile, fitName, linterProfile, plinthProfile } from './network-bands-pure.js';
-import { drawBandBar, drawLinter, drawPlinth } from './network-style.js';
+import { BANDS, bandsFar, bandsOf, bandTint, farProfile, fitName, lintelProfile, plinthProfile } from './network-bands-pure.js';
+import { drawBandBar, drawLintel, drawPlinth } from './network-style.js';
+
+export { LABEL_K } from './network-bands-pure.js';   // the scene counts the bands in its labels
 
 const FONT = '700 84px "Geist Mono", "IBM Plex Mono", monospace';
 let measure = null;
@@ -49,14 +51,14 @@ export function sessionBands(s, toolKey, P, strip, sprite) {
 
 /** @param {string} text @param {'lintel'|'plinth'} kind @param {string|null} tint */
 function bandSprite(text, kind, P, strip, sprite, tint = null) {
-  const profileOf = kind === 'lintel' ? linterProfile : plinthProfile;
+  const profileOf = kind === 'lintel' ? lintelProfile : plinthProfile;
   const B = kind === 'lintel' ? BANDS.LINTEL : BANDS.PLINTH;
   const name = fitName(text, 2 * (B.max - B.margin), nameUnits);
   const profile = profileOf(nameUnits(name));
   const far = farProfile(kind);
   const key = kind === 'lintel' ? `lintel:${name}:${tint}:${P.version}` : `plinth:${name}:${P.version}`;
   const paint = (g, W, H) => (kind === 'lintel'
-    ? drawLinter(g, W, H, profile, name, bandTint(P, tint), P.fond, P.vif)
+    ? drawLintel(g, W, H, profile, name, bandTint(P, tint), P.fond, P.vif)
     : drawPlinth(g, W, H, profile, name, P.fond, P.vif));
   const plate = strip(key, Math.ceil(profile.wU * BANDS.PXU), Math.ceil(profile.hU * BANDS.PXU), paint);
   const bar = strip(`${kind}:bar:${P.version}`, Math.ceil(far.wU * BANDS.PXU),
@@ -76,7 +78,7 @@ function bandSprite(text, kind, P, strip, sprite, tint = null) {
  * Places the bands of a session at each frame: near (`s`, the world radius of the
  * head) they carry the names; when the head falls under `BANDS.FAR.headPx` on screen
  * (`headPx`) the names go — the lintel keeps the color of the subscription, the plinth
- * a neutral line.
+ * a neutral line. The switch carries a hysteresis (`bandsFar`), so nothing blinks.
  * @param {{extras?: Array.<{obj: object}>}} v a visible session of the scene
  * @param {number} s @param {number} headPx
  */
@@ -84,7 +86,7 @@ export function dressBands(v, s, headPx) {
   for (const e of v.extras || []) {
     const o = e.obj;
     if (!o.userData || !o.userData.band) continue;
-    const far = headPx < BANDS.FAR.headPx;
+    const far = bandsFar(o.userData.far || false, headPx);   // hysteresis: no blinking
     if (o.userData.far !== far) {
       o.userData.far = far;
       o.material.needsUpdate = true;

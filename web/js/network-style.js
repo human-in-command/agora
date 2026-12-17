@@ -236,7 +236,7 @@ function tracePlate(g, points, yMax, W) {
  * The lintel of a session: the plate resting on the roof of its head, matter of the
  * former machine pill (theme ground, vivid stroke), the subscription name in its tint.
  */
-export function drawLinter(g, W, H, profile, name, tint, ground, vivid) {
+export function drawLintel(g, W, H, profile, name, tint, ground, vivid) {
   tracePlate(g, profile.points, profile.yMax, W);
   g.fillStyle = ground; g.fill();
   g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = vivid; g.stroke();
