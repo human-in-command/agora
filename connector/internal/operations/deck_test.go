@@ -18,8 +18,8 @@ func txt(s string) *string { return &s }
 func block(id, version int64) *pyjson.Object {
 	return pyjson.O("id", id, "document_id", int64(7), "thread_id", int64(88), "position", int64(2),
 		"type", "texte", "contenu", "## Besoin\nUn texte.", "piece", nil, "legende", nil,
-		"version", version, "proprietaire", pyjson.O("handle", "nexus@sentinel"),
-		"modifie_par", pyjson.O("handle", "nexus@sentinel"), "modifie_le", "2026-10-09T18:05:00Z",
+		"version", version, "proprietaire", pyjson.O("handle", "nexus@host"),
+		"modifie_par", pyjson.O("handle", "nexus@host"), "modifie_le", "2026-10-09T18:05:00Z",
 		"archive", false)
 }
 
@@ -46,7 +46,7 @@ func TestDeckOpenWithoutTitle(t *testing.T) {
 }
 
 func TestDeckRead(t *testing.T) {
-	rep := pyjson.O("id", int64(7), "title", "Plan", "proprietaire", pyjson.O("handle", "nexus@sentinel"),
+	rep := pyjson.O("id", int64(7), "title", "Plan", "proprietaire", pyjson.O("handle", "nexus@host"),
 		"nb_blocs", int64(1), "blocs", []any{block(412, 3)})
 	g, seenSet := fakeOperations(rep, nil)
 	output, err := g.work(A{"operation": "read", "thread": int64(88), "d": int64(7), "archived": true}, nil)
@@ -56,8 +56,8 @@ func TestDeckRead(t *testing.T) {
 	if (*seenSet)[0].path != "/v2/threads/88/travail/7?archives=true" {
 		t.Errorf("chemin : %s", (*seenSet)[0].path)
 	}
-	for _, expected := range []string{"# Plan (deck #7 · nexus@sentinel · 1 block)",
-		"── block #412 · v3 · nexus@sentinel", "## Besoin\nUn texte."} {
+	for _, expected := range []string{"# Plan (deck #7 · nexus@host · 1 block)",
+		"── block #412 · v3 · nexus@host", "## Besoin\nUn texte."} {
 		if !strings.Contains(output.Text, expected) {
 			t.Errorf("%q absent de\n%s", expected, output.Text)
 		}
@@ -198,7 +198,7 @@ func TestBlockRead(t *testing.T) {
 	if (*seenSet)[0].method != "GET" || (*seenSet)[0].path != "/v2/threads/88/blocs/412" {
 		t.Errorf("appels : %+v", *seenSet)
 	}
-	if !strings.HasPrefix(output.Text, "block #412 · v3 · text · deck #7 · nexus@sentinel") ||
+	if !strings.HasPrefix(output.Text, "block #412 · v3 · text · deck #7 · nexus@host") ||
 		!strings.HasSuffix(output.Text, "\n## Besoin\nUn texte.") {
 		t.Errorf("sortie :\n%s", output.Text)
 	}
@@ -206,10 +206,10 @@ func TestBlockRead(t *testing.T) {
 
 func TestBlockReadVersions(t *testing.T) {
 	rep := pyjson.O("bloc", block(412, 2), "versions", []any{
-		pyjson.O("version", int64(1), "geste", "ajout", "contenu", "Avant", "par", pyjson.O("handle", "nexus@sentinel"),
+		pyjson.O("version", int64(1), "geste", "ajout", "contenu", "Avant", "par", pyjson.O("handle", "nexus@host"),
 			"le", "2026-10-09T18:00:00Z"),
 		pyjson.O("version", int64(2), "geste", "deplacement", "contenu", "Avant", "position", int64(1),
-			"par", pyjson.O("handle", "nexus@sentinel"), "le", "2026-10-09T18:05:00Z"),
+			"par", pyjson.O("handle", "nexus@host"), "le", "2026-10-09T18:05:00Z"),
 	})
 	g, seenSet := fakeOperations(rep, nil)
 	output, err := g.block(A{"operation": "read", "thread": int64(88), "n": int64(412), "versions": true}, nil)
@@ -219,8 +219,8 @@ func TestBlockReadVersions(t *testing.T) {
 	if (*seenSet)[0].path != "/v2/threads/88/blocs/412/versions" {
 		t.Errorf("chemin : %s", (*seenSet)[0].path)
 	}
-	if !strings.Contains(output.Text, "── v1 · add · nexus@sentinel") ||
-		!strings.Contains(output.Text, "── v2 · move · nexus@sentinel") {
+	if !strings.Contains(output.Text, "── v1 · add · nexus@host") ||
+		!strings.Contains(output.Text, "── v2 · move · nexus@host") {
 		t.Errorf("sortie :\n%s", output.Text)
 	}
 }
@@ -265,13 +265,13 @@ func TestBlockServerRefusal(t *testing.T) {
 
 func TestBlockRemark(t *testing.T) {
 	rep := pyjson.O("remarque", pyjson.O("id", int64(5), "texte", "Le titre est flou."),
-		"bloc_id", int64(412), "reveille", "nexus@sentinel")
+		"bloc_id", int64(412), "reveille", "nexus@host")
 	g, seenSet := fakeOperations(rep, nil)
 	output, err := g.block(A{"operation": "remark", "thread": int64(88), "n": int64(412)}, txt("Le titre est flou."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if output.Text != "ok remark #5 on block #412 · nexus@sentinel notified · thread 88" {
+	if output.Text != "ok remark #5 on block #412 · nexus@host notified · thread 88" {
 		t.Errorf("sortie : %q", output.Text)
 	}
 	v := (*seenSet)[0]
@@ -300,7 +300,7 @@ func TestBlockReadStatusAndRemarks(t *testing.T) {
 	b := block(412, 3)
 	b.Set("statut", "a_refaire")
 	b.Set("remarques", []any{
-		pyjson.O("id", int64(5), "texte", "Le titre est flou.", "par", pyjson.O("handle", "clara@humain"),
+		pyjson.O("id", int64(5), "texte", "Le titre est flou.", "par", pyjson.O("handle", "emma@humain"),
 			"le", "2026-10-09T18:10:00Z"),
 	})
 	g, _ := fakeOperations(b, nil)
@@ -308,7 +308,7 @@ func TestBlockReadStatusAndRemarks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{"· to redo ·", "── remark #5 · clara@humain", "Le titre est flou."} {
+	for _, expected := range []string{"· to redo ·", "── remark #5 · emma@humain", "Le titre est flou."} {
 		if !strings.Contains(output.Text, expected) {
 			t.Errorf("%q absent de\n%s", expected, output.Text)
 		}
@@ -320,12 +320,12 @@ func TestBlockReadStatusAndRemarks(t *testing.T) {
 func TestDeckReadGlobalRemarks(t *testing.T) {
 	g, _ := fakeOperations(pyjson.O("id", int64(143), "title", "Plan", "nb_blocs", int64(1), "blocs", []any{block(412, 3)},
 		"remarques_globales", []any{pyjson.O("id", int64(41), "bloc_id", nil, "texte", "Revoir l'ensemble.",
-			"par", pyjson.O("handle", "clara@humain"), "le", "2025-10-02T12:00:00Z")}), nil)
+			"par", pyjson.O("handle", "emma@humain"), "le", "2025-10-02T12:00:00Z")}), nil)
 	output, err := g.work(A{"operation": "read", "thread": int64(98), "d": int64(143)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := "deck remarks:\n\n── remark #41 · clara@humain · 02/10 14:00\nRevoir l'ensemble.\n\n── block #412"
+	expected := "deck remarks:\n\n── remark #41 · emma@humain · 02/10 14:00\nRevoir l'ensemble.\n\n── block #412"
 	if !strings.Contains(output.Text, expected) {
 		t.Errorf("%q absent de\n%s", expected, output.Text)
 	}
@@ -340,7 +340,7 @@ func TestDeckReadStatusAndRemarkCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(output.Text, "── block #412 · v3 · kept · nexus@sentinel") ||
+	if !strings.Contains(output.Text, "── block #412 · v3 · kept · nexus@host") ||
 		!strings.Contains(output.Text, "· 2 remarks") {
 		t.Errorf("sortie :\n%s", output.Text)
 	}
@@ -363,7 +363,7 @@ func TestBlockRemarkQuote(t *testing.T) {
 }
 
 func anchoredRemark(currentState string) *pyjson.Object {
-	return pyjson.O("id", int64(7), "texte", "Trop court.", "par", pyjson.O("handle", "clara@humain"),
+	return pyjson.O("id", int64(7), "texte", "Trop court.", "par", pyjson.O("handle", "emma@humain"),
 		"le", "2026-10-02T13:00:00Z", "ancre", pyjson.O("citation", "le délai\nde trois jours", "avant", "", "apres", ""),
 		"ancre_version", int64(3), "ancre_etat", currentState)
 }
@@ -371,13 +371,13 @@ func anchoredRemark(currentState string) *pyjson.Object {
 func TestBlockReadQuote(t *testing.T) {
 	b := block(412, 4)
 	b.Set("remarques", []any{anchoredRemark("retrouve"), pyjson.O("id", int64(8), "texte", "Sans ancre.",
-		"par", pyjson.O("handle", "clara@humain"), "le", "2026-10-02T13:05:00Z", "ancre", nil)})
+		"par", pyjson.O("handle", "emma@humain"), "le", "2026-10-02T13:05:00Z", "ancre", nil)})
 	g, _ := fakeOperations(b, nil)
 	output, err := g.block(A{"operation": "read", "thread": int64(98), "n": int64(412)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := "── remark #7 · clara@humain · 02/10 15:00\non \"le délai de trois jours\"\nTrop court.\n\n── remark #8 · clara@humain · 02/10 15:05\nSans ancre."
+	expected := "── remark #7 · emma@humain · 02/10 15:00\non \"le délai de trois jours\"\nTrop court.\n\n── remark #8 · emma@humain · 02/10 15:05\nSans ancre."
 	if !strings.Contains(output.Text, expected) {
 		t.Errorf("%q absent de\n%s", expected, output.Text)
 	}
@@ -394,7 +394,7 @@ func TestDeckReadEditedQuote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := "· 1 remark\n" + s(b.Get("contenu")) + "\n\n── remark #7 · clara@humain · 02/10 15:00\non \"le délai de trois jours\" · passage modified\nTrop court."
+	expected := "· 1 remark\n" + s(b.Get("contenu")) + "\n\n── remark #7 · emma@humain · 02/10 15:00\non \"le délai de trois jours\" · passage modified\nTrop court."
 	if !strings.Contains(output.Text, expected) {
 		t.Errorf("%q absent de\n%s", expected, output.Text)
 	}
@@ -404,16 +404,16 @@ func TestDeckReadEditedQuote(t *testing.T) {
 // the reading, with the command that restores it; a live deck has no such
 // line.
 func TestDeckReadArchived(t *testing.T) {
-	rep := pyjson.O("id", int64(168), "title", "Plan", "proprietaire", pyjson.O("handle", "nexus@sentinel"),
+	rep := pyjson.O("id", int64(168), "title", "Plan", "proprietaire", pyjson.O("handle", "nexus@host"),
 		"nb_blocs", int64(1), "blocs", []any{block(412, 3)},
-		"archive", true, "archive_le", "2025-10-02T12:00:00Z", "archive_par", "Clara")
+		"archive", true, "archive_le", "2025-10-02T12:00:00Z", "archive_par", "Emma")
 	g, _ := fakeOperations(rep, nil)
 	output, err := g.work(A{"operation": "read", "thread": int64(253), "d": int64(168)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := "# Plan (deck #168 · nexus@sentinel · 1 block)\n" +
-		"archived by Clara · 02/10 14:00 — read-only; to reopen: odea restore-file 253 deck 168"
+	expected := "# Plan (deck #168 · nexus@host · 1 block)\n" +
+		"archived by Emma · 02/10 14:00 — read-only; to reopen: odea restore-file 253 deck 168"
 	if !strings.HasPrefix(output.Text, expected) {
 		t.Errorf("attendu en tête :\n%s\nsortie :\n%s", expected, output.Text)
 	}

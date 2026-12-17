@@ -28,11 +28,39 @@ const (
 	TurnEntered
 	TurnAbandon
 	TurnWaiting
+	// TurnGaveUp: the batch is dropped — not requeued, not acknowledged. The
+	// failure is on the session state (a withdrawn model); after a connector
+	// restart the unacknowledged messages come back once.
+	TurnGaveUp
 )
 
 // ResumeWait: how long to wait before re-pushing a batch that found the
 // conversation busy.
 var ResumeWait = 5 * time.Second
+
+// backoff (pure): the delay before re-pushing a failed batch, from the
+// retry facts of that failed turn alone. The table:
+//   - transient with a requested delay: min(retryAfter, 5m)
+//   - transient: 5s doubling per failure, capped at 10m
+//   - a requested delay on any other failure (e.g. Retry-After on a 429):
+//     honored as the provider asked, capped at 24h — a wrong header (a date
+//     in ten years, a value in the wrong unit) must not sleep a session forever
+//   - otherwise: 30s doubling per failure, capped at 10m
+func backoff(failures int, retryAfter time.Duration, transient bool) time.Duration {
+	if failures < 1 {
+		failures = 1
+	}
+	switch {
+	case transient && retryAfter > 0:
+		return min(retryAfter, 5*time.Minute)
+	case transient:
+		return min(5*time.Second<<min(failures-1, 7), 10*time.Minute)
+	case retryAfter > 0:
+		return min(retryAfter, 24*time.Hour)
+	default:
+		return min(30*time.Second<<min(failures-1, 5), 10*time.Minute)
+	}
+}
 
 // AckHooks: what the acknowledgement helpers need — the spine plus the
 // conversation lookup and the queue registry (the embedded Core provides
@@ -44,11 +72,21 @@ type AckHooks[C Conv] interface {
 }
 
 // QueueHooks: what the shared queue needs from the adapter.
+// BatchResult: what RunBatch reports for one batch — the queue outcome plus
+// the retry facts the turn's own output carried. They travel with the
+// result: no memory is kept on the spine, so one conversation's delay never
+// applies to another.
+type BatchResult struct {
+	Outcome    int
+	RetryAfter time.Duration // the delay the turn asked for (Retry-After), 0: none
+	Transient  bool          // the tool reported a transient unavailability
+}
+
 type QueueHooks[C Conv] interface {
 	AckHooks[C]
 	// RunBatch: the adapter's turn for one batch (pre-flight, launch, fold
-	// the result) — returns one of the Turn* outcomes.
-	RunBatch(key string, batch []Entry) int
+	// the result) — returns the outcome and the turn's retry facts.
+	RunBatch(key string, batch []Entry) BatchResult
 	// FitBatch: the adapter's prompt-size batching of the queued entries.
 	FitBatch(file []Entry) (batch, waits []Entry, note string)
 	Pulse(key string) (bool, string, bool)
@@ -143,24 +181,27 @@ func (q *Queue[C]) push() {
 		q.hooks.SpineJournal("conversation %s : %s", q.key, note)
 	}
 	r := q.hooks.RunBatch(q.key, batch)
-	ok := r != TurnFailed && r != TurnWaiting
+	ok := r.Outcome != TurnFailed && r.Outcome != TurnWaiting
 	q.mu.Lock()
 	q.inProgress = false
-	if r == TurnWaiting && !q.closed {
+	if r.Outcome == TurnWaiting && !q.closed {
 		q.file = append(batch, q.file...)
 		time.AfterFunc(ResumeWait, q.push)
 		if q.restartPending {
 			q.restartPending = false
 			q.Restart()
 		}
+	} else if r.Outcome == TurnGaveUp && !q.closed {
+		// dropped, not requeued, not acknowledged; the failure is on the
+		// session state and says what to do
+		q.failures, q.next = 0, time.Time{}
 	} else if !ok && !q.closed {
 		q.file = append(batch, q.file...)
+		d := backoff(q.failures+1, r.RetryAfter, r.Transient)
 		q.failures++
-		d := 30 * time.Second << min(q.failures-1, 5)
-		d = min(d, 10*time.Minute)
 		q.next = time.Now().Add(d)
 		time.AfterFunc(d, q.push)
-	} else if r == TurnEntered {
+	} else if r.Outcome == TurnEntered {
 		q.failures, q.next = 0, time.Time{}
 		for _, e := range batch {
 			if e.ID != "" {

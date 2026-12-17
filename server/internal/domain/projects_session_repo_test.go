@@ -13,7 +13,7 @@ func TestSessionRepoNameAndIsolationAcrossSameToolSessions(t *testing.T) {
 		t.Fatalf("SessionRepoName(empty) = %q, want fallback-repo", got)
 	}
 
-	// Two sessions of the same tool (e.g. gemini@sentinel) in different projects:
+	// Two sessions of the same tool (e.g. gemini@host) in different projects:
 	// shared agentRepo was overwritten to "tactique", but session CWDs are authoritative.
 	agoraPaths := []string{"/home/alice/projects/agora"}
 	tactiquePaths := []string{"/home/alice/projects/tactique"}

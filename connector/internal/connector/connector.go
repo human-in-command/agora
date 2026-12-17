@@ -40,6 +40,7 @@ import (
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/stale"
 	"agora/connector/internal/tools"
+	"agora/shared/apiv3"
 )
 
 // Settings taken from the Python.
@@ -88,8 +89,12 @@ const (
 	// the hook shim side) before declaring the session.
 	GitRepositoryS = time.Second
 
-	ToConfirm  = "tool detected on this machine, to be confirmed by the owner in Odea's Machines view"
-	IsExcluded = "tool excluded by the owner in Odea's Machines view"
+	// Tool decision codes, shared with Odea (apiv3): the reason a capability
+	// or a spawn is refused because the owner has not accepted the tool yet
+	// (ToConfirm) or has excluded it (IsExcluded). The interface writes the
+	// sentence from the code; the tool and the machine travel as data.
+	ToConfirm  = string(apiv3.CodeToolToConfirm)
+	IsExcluded = string(apiv3.CodeToolExcluded)
 )
 
 // Operations: the capabilities held back as long as the user has not confirmed

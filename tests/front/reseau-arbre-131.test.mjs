@@ -12,7 +12,7 @@ function cas(nom, f) {
   try { f(); } catch (e) { echecs += 1; console.log(`# ÉCHEC : ${nom}\n#   ${e.message.split('\n')[0]}`); }
 }
 
-/** Clara — thread 1 — a, b; Clara — thread 2 — c, and c also in thread 3 (a link
+/** Emma — thread 1 — a, b; Emma — thread 2 — c, and c also in thread 3 (a link
  *  outside the tree). b carries a thread 3 with d. */
 function scene() {
   const noeuds = [
@@ -28,7 +28,7 @@ const placer = (noeuds, pos) => {
   return new Map(noeuds.map((n) => [n.id, n]));
 };
 
-cas('l’arbre expose le parent de chaque nœud (null pour Clara)', () => {
+cas('l’arbre expose le parent de chaque nœud (null pour Emma)', () => {
   const { noeuds, liens } = scene();
   const h = R.sceneHierarchy(noeuds, liens);
   assert.equal(h.get('L').parent, null);
@@ -79,7 +79,7 @@ cas('le grand-parent repousse son petit-enfant, sans bouger lui-même', () => {
   const h = R.sceneHierarchy(noeuds, liens);
   const p = placer(noeuds, { L: { x: 0 }, f1: { x: 40 }, a: { x: 30, y: 30 }, b: { x: 200, y: 200 }, f2: { x: -300 } });
   const f = R.treeStrength(() => h); f.initialize(noeuds); f(1);
-  assert.ok(p.get('a').vx > 0 && p.get('a').vy > 0, 'a s’éloigne de Clara');
+  assert.ok(p.get('a').vx > 0 && p.get('a').vy > 0, 'a s’éloigne de Emma');
   assert.equal(p.get('L').vx, 0);
 });
 
@@ -88,10 +88,10 @@ cas('un nœud à cheval sur deux branches est moins poussé par son grand-parent
   const h = R.sceneHierarchy(noeuds, liens);
   assert.equal(h.get('c').transverses, 1);   // c, of thread 2, is also in thread 3
   assert.equal(h.get('a').transverses, 0);
-  // a and c at the same distance from Clara, each far from its sibling or alone
+  // a and c at the same distance from Emma, each far from its sibling or alone
   const p = placer(noeuds, { L: { x: 0 }, f1: { x: -900 }, f2: { x: 900 }, a: { x: 30 }, c: { y: 30 }, b: { x: -2000 }, f3: { x: 5000 } });
   const f = R.treeStrength(() => h); f.initialize(noeuds); f(1);
-  assert.ok(p.get('c').vy > 0, 'c s’éloigne quand même de Clara');
+  assert.ok(p.get('c').vy > 0, 'c s’éloigne quand même de Emma');
   assert.ok(Math.abs(p.get('a').vx / p.get('c').vy - 2) < 0.05, 'deux fois moins pour c');
 });
 

@@ -38,7 +38,7 @@ func TestDepositAskedAudience(t *testing.T) {
 	for _, c := range []struct {
 		flag, expected string
 	}{{"note", "agents"}, {"for_human", "humain"}} {
-		g, seenSet := responses(repo(c.expected, "demande", "Clara"))
+		g, seenSet := responses(repo(c.expected, "demande", "Emma"))
 		output, err := g.deposit(A{"thread": int64(88), "title": "Brief", c.flag: true}, &text)
 		if err != nil {
 			t.Fatal(err)
@@ -54,7 +54,7 @@ func TestDepositAskedAudience(t *testing.T) {
 
 func TestDepositWithoutAudienceLetsServerInfer(t *testing.T) {
 	text := "le brief"
-	g, seenSet := responses(repo("humain", "humain_dans_le_fil", "Clara"))
+	g, seenSet := responses(repo("humain", "humain_dans_le_fil", "Emma"))
 	output, err := g.deposit(A{"thread": int64(88), "title": "Brief"}, &text)
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestDepositWithoutAudienceLetsServerInfer(t *testing.T) {
 	if sentBody(t, seenSet).Get("destinataire") != nil {
 		t.Error("le corps ne devrait rien dire")
 	}
-	expected := "ok document #498 \"Brief\" · thread 88 · for Clara (they are in the thread; for an agent note: --note)"
+	expected := "ok document #498 \"Brief\" · thread 88 · for Emma (they are in the thread; for an agent note: --note)"
 	if output.Text != expected {
 		t.Errorf("sortie : %q", output.Text)
 	}
@@ -123,8 +123,8 @@ func TestDeckToDecideIsForHuman(t *testing.T) {
 
 func documentList() *pyjson.Object {
 	doc := func(id int64, title, dest string) *pyjson.Object {
-		return pyjson.O("id", id, "title", title, "destinataire", dest, "destinataire_humain", "Clara",
-			"created_at", "2026-10-30T10:00:00Z", "author", pyjson.O("name", "nexus", "machine", "sentinel"))
+		return pyjson.O("id", id, "title", title, "destinataire", dest, "destinataire_humain", "Emma",
+			"created_at", "2026-10-30T10:00:00Z", "author", pyjson.O("name", "nexus", "machine", "host"))
 	}
 	return pyjson.O("items", []any{doc(1, "Étude", "humain"), doc(2, "Brief", "agents")})
 }
@@ -136,7 +136,7 @@ func TestDocumentsMarkAndFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(output.Text, "\n")
-	if len(lines) != 2 || !strings.HasSuffix(lines[0], " · for Clara") || !strings.HasSuffix(lines[1], " · note") {
+	if len(lines) != 2 || !strings.HasSuffix(lines[0], " · for Emma") || !strings.HasSuffix(lines[1], " · note") {
 		t.Errorf("sortie : %q", output.Text)
 	}
 	for flag, rest := range map[string]string{"notes": "Brief", "for_human": "Étude"} {

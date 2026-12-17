@@ -24,7 +24,7 @@ function cas(nom, f) {
 const mes = (pct, extra) => ({ percent: pct, context_used: 1000, ...extra });
 // "For You" still serves the former shape.
 const ctx = (id, pct, extra) => ({ session_id: id, role: `s${id}`, metrics: { percent: pct }, compaction_requested: null, ...extra });
-const ses = (id, extra) => ({ id, role: `s${id}`, code: `c${id}`, machine: 'sentinel', state: 'listening',
+const ses = (id, extra) => ({ id, role: `s${id}`, code: `c${id}`, machine: 'host', state: 'listening',
   ended_at: null, metrics: null, ...extra });
 const ids = (l) => l.map((x) => x.id ?? x.session_id);
 
@@ -126,7 +126,7 @@ cas('fils abrégés : les premiers, et le reste en nombre', () => {
 // -- filter by machine (link from Machines) -----------------------------------------
 
 cas('filtre : /sessions/machine/<nom> filtre sur la machine ; sinon rien', () => {
-  assert.equal(P.machineFromPath('/sessions/machine/sentinel'), 'sentinel');
+  assert.equal(P.machineFromPath('/sessions/machine/host'), 'host');
   assert.equal(P.machineFromPath('/sessions/machine/workstation-p52'), 'workstation-p52');
   assert.equal(P.machineFromPath('/sessions/machine/a%20b'), 'a b');
   assert.equal(P.machineFromPath('/sessions'), null);
@@ -136,7 +136,7 @@ cas('filtre : /sessions/machine/<nom> filtre sur la machine ; sinon rien', () =>
 });
 
 cas('filtre : le lien et sa lecture font l’aller-retour', () => {
-  for (const m of ['sentinel', 'a b', 'é/x']) assert.equal(P.machineFromPath(P.machineSessionsPath(m)), m);
+  for (const m of ['host', 'a b', 'é/x']) assert.equal(P.machineFromPath(P.machineSessionsPath(m)), m);
 });
 
 // -- the exception of "terminer" ---------------------------------------------------------

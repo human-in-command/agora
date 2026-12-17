@@ -181,7 +181,7 @@
 .co-range-btn:hover { border-color: var(--muted); }
 .co-range-btn.on { border-color: var(--accent); background: var(--panel-2); color: var(--text-strong); }
 
-/* ---- Row 2: Clearly separated Quick Views vs Combinable Multi-Facet Filters ---- */
+/* ---- Row 2: Anomaly toggle and combinable multi-facet filters ---- */
 .co-controls {
   display: flex;
   flex-wrap: wrap;
@@ -206,7 +206,6 @@
 }
 .co-facets-zone { flex: 1 1 320px; }
 .co-facets-zone .fb { gap: 6px; }
-.co-qv-group { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .co-qv-btn {
   display: inline-flex;
   align-items: center;
@@ -257,7 +256,6 @@
 .co-crumb-item:hover { color: var(--text-strong); text-decoration: underline; }
 .co-crumb-item.on { color: var(--text-strong); font-weight: 600; }
 .co-crumb-sep { color: var(--faint); }
-.co-crumb-tail { color: var(--muted); }
 
 /* ---- 5 always-visible investigation KPI cards ---- */
 .co-kpis {
@@ -376,6 +374,7 @@
 .ch-bar i { position: absolute; left: 50%; width: 7px; height: 7px; margin: 0 0 -3.5px -3.5px; border-radius: 50%; background: var(--text); opacity: 0; }
 .ch-bar:is(:hover, :focus-visible, .on) i { opacity: 1; }
 .ch-stream { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ch-stop { stop-color: var(--cs); }
 .ch-edge { fill: none; stroke: var(--cs); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .ch-gap { position: absolute; inset: 0 auto 0 0; color: var(--muted); font-size: 12px; background: repeating-linear-gradient(135deg, var(--panel-2) 0 6px, transparent 6px 12px); }
 .ch-gap span { position: absolute; top: 6px; left: 4px; white-space: nowrap; padding: 2px 8px; background: var(--panel); border-radius: 5px; }

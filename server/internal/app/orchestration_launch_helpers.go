@@ -36,6 +36,16 @@ func (s *OrchestrationService) launchMatchExplicitToolAndProject(ctx context.Con
 					return launchProjectResult{}, ref
 				}
 			}
+			// The tool is declared on the machine but the owner's decision
+			// keeps it out (#971): the refusal names the gesture and who can
+			// do it, instead of the generic "not served".
+			if inst := matchInstalledTool(prepared.rawTool, prepared.normalizedTool, snap.declared); inst != nil {
+				if state := ownerKeptOutState(*inst, snap.choices); state != "" {
+					ref := ownerKeptOutRefusal(actor, mach.Name, *inst, state)
+					s.notifyLaunchRefusal(ctx, rc, sel, ref)
+					return launchProjectResult{}, ref
+				}
+			}
 			why := fmt.Sprintf("Tool %q is not served by machine %q (no available tools).", sel.tool, mach.Name)
 			whatToDo := fmt.Sprintf("Verify tool installations and exclusions on machine %q.", mach.Name)
 			if len(snap.availableTools) > 0 {

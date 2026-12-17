@@ -39,7 +39,7 @@ func launchNotifyTarget(writable bool, threadID int64) int64 {
 }
 
 func (s *OrchestrationService) notifyLaunchRefusal(ctx context.Context, rc launchRefusalContext, sel launchSelection, ref *domain.Refusal) {
-	s.notifySpawnRefusal(ctx, rc.notifyTarget, rc.originThreadID, rc.role, rc.machineName, sel.tool, sel.model, ref.Why)
+	s.notifySpawnRefusal(ctx, rc.notifyTarget, rc.originThreadID, rc.role, rc.machineName, sel.tool, sel.model, ref.Why, refusalReasonCode(ref))
 }
 
 // LaunchSession validates level permissions, optionally creates a new thread,

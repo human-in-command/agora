@@ -77,3 +77,79 @@ func TestActionDetailInTheLog(t *testing.T) {
 		t.Errorf("rejected: %q", got)
 	}
 }
+
+// One fact only: does the server know this session is fine? A reported
+// failure sets it to no; only the server's answer to a success sets it to
+// yes — a lost success stays due, and a failure that arrives while a success
+// report is in flight wins over the late answer.
+func TestSuccessReportedUntilTheServerAnswers(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	ok := contract.TurnResult{Key: "k"}
+	gaveUp := contract.TurnResult{Key: "k", Cause: "Not Found: The requested model demo-7b does not exist (HTTP 404)", GaveUp: true}
+
+	var w turnTroubles
+	// first success since start: due
+	if !w.successDue("k") {
+		t.Fatal("the first success since start must be reported")
+	}
+	w.due("k", ok, now) // resets the failure series, but does NOT set "well"
+	// the call did not reach the server: still due
+	seq := w.beginSuccess("k")
+	w.endSuccess("k", seq, false)
+	if !w.successDue("k") {
+		t.Fatal("a success the server never took must stay due")
+	}
+	seq = w.beginSuccess("k")
+	w.endSuccess("k", seq, true) // the server answered
+	if w.successDue("k") {
+		t.Fatal("once the server answered, a plain success is not reported again")
+	}
+	// a reported failure, then a success: due again until the server answers
+	if !w.due("k", gaveUp, now.Add(10*time.Hour)) {
+		t.Fatal("a gave-up failure must be reported at once")
+	}
+	if !w.successDue("k") {
+		t.Fatal("a success after a reported failure must be reported")
+	}
+	w.due("k", ok, now.Add(11*time.Hour))
+	seq = w.beginSuccess("k")
+	w.endSuccess("k", seq, false)
+	if !w.successDue("k") {
+		t.Fatal("still unanswered: must stay due until the server answers")
+	}
+	seq = w.beginSuccess("k")
+	w.endSuccess("k", seq, true)
+	if w.successDue("k") {
+		t.Fatal("answered now: not due anymore")
+	}
+}
+
+// The crossing: a failure arrives while a success report is in flight — the
+// late answer must not write "well".
+func TestFailureDuringInFlightSuccessWins(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	ok := contract.TurnResult{Key: "k"}
+	gaveUp := contract.TurnResult{Key: "k", Cause: "Not Found: The requested model demo-7b does not exist (HTTP 404)", GaveUp: true}
+
+	var w turnTroubles
+	if !w.due("k", gaveUp, now) {
+		t.Fatal("the first failure must be reported")
+	}
+	w.due("k", ok, now.Add(time.Minute)) // a success comes
+	seqSent := w.beginSuccess("k")       // its report goes out
+	// meanwhile another failure is seen and reported
+	if !w.due("k", gaveUp, now.Add(2*time.Minute)) {
+		t.Fatal("a new failure after a reported one must be reported again")
+	}
+	w.endSuccess("k", seqSent, true) // the late answer arrives
+	if !w.successDue("k") {
+		t.Fatal("a failure arrived while the success was in flight: the late answer must not mark the session well")
+	}
+	// the next success is reported again and clears it for good
+	w.due("k", ok, now.Add(3*time.Minute))
+	seqSent = w.beginSuccess("k")
+	w.endSuccess("k", seqSent, true)
+	if w.successDue("k") {
+		t.Fatal("no failure since the report: the answered success must mark the session well")
+	}
+}

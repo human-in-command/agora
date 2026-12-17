@@ -478,7 +478,10 @@ func (l *LocalOpenAI) MachineAccounts() ([]contract.LocalAccount, error) {
 	for _, ep := range l.endpoints {
 		key := endpointKey(ep)
 		acc := contract.LocalAccount{
-			Provider:    ep.ProviderID,
+			// The provider of a local account is always "local"; the
+			// endpoint's id stays in the account key (endpointKey) and in
+			// the models' prefix, never sent as the provider.
+			Provider:    DefaultLocalProviderID,
 			Label:       ep.Label,
 			Type:        "local",
 			BillingTier: "local",

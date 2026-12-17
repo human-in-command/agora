@@ -21,7 +21,7 @@ func TestDeliveryAcksAcrossRestart(t *testing.T) {
 		byJob:     map[string]*conversation{},
 		fileState: filepath.Join(d, "vibe.json"),
 	}
-	old := `[{"key":"vibe-1766000000-1","job":"vibe-1766000000-1","folder":"/repo","to_acknowledge":["191977"]}]`
+	old := `[{"key":"vibe-1766000000-1","job":"vibe-1766000000-1","folder":"/repo","to_acknowledge":["17"]}]`
 	if err := os.WriteFile(a.fileState, []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -32,14 +32,14 @@ func TestDeliveryAcksAcrossRestart(t *testing.T) {
 	}
 	q := a.deliveries.ByKey("vibe-1766000000-1").(*turnspine.Queue[*conversation])
 	// not twice: re-delivering the acknowledged id queues nothing
-	if err := del.Deliver("again", map[string]any{"id": "191977", "fil": "4941"}); err != nil {
+	if err := del.Deliver("again", map[string]any{"id": "17", "fil": "42"}); err != nil {
 		t.Fatal(err)
 	}
 	if q.Pending() != 0 {
 		t.Fatalf("delivered twice: %d message(s) queued", q.Pending())
 	}
 	// not lost: the reopened queue reports the persisted ack as entered
-	if got := del.(interface{ Entered() []string }).Entered(); len(got) != 1 || got[0] != "191977" {
+	if got := del.(interface{ Entered() []string }).Entered(); len(got) != 1 || got[0] != "17" {
 		t.Fatalf("the ack was lost across the restart: %v", got)
 	}
 }

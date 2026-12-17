@@ -2,11 +2,14 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
+	"agora/shared/apiv3"
 )
 
 func TestParseLevelBasicSlugAndModelRankMax(t *testing.T) {
@@ -199,13 +202,64 @@ func TestNormalizeToolAliasAndSpawnFailureFormatting(t *testing.T) {
 		State:      domain.ActionStateFailed,
 		Parameters: []byte(`{"tool":"claude-code","machine":"worker-host","role":"reviewer"}`),
 	}
-	content, evData := formatSpawnFailureMessage(act, "binary missing")
+	content, evData := formatSpawnFailureMessage(act, "binary missing", "")
 	wantContent := "Session launch failed (action #42, claude-code on worker-host, role: reviewer): binary missing"
 	if content != wantContent {
 		t.Fatalf("formatSpawnFailureMessage content = %q, want %q", content, wantContent)
 	}
-	if len(evData) == 0 {
-		t.Fatal("expected non-empty event_data JSON")
+	var ev map[string]any
+	if err := json.Unmarshal(evData, &ev); err != nil {
+		t.Fatalf("unmarshal event_data: %v", err)
+	}
+	if _, ok := ev["reason_code"]; ok {
+		t.Fatalf("no reason_code without a code: %v", ev)
+	}
+	_, evData = formatSpawnFailureMessage(act, "tool excluded", "tool_excluded")
+	_ = json.Unmarshal(evData, &ev)
+	if got := ev["reason_code"]; got != "tool_excluded" {
+		t.Fatalf("reason_code = %v, want tool_excluded", got)
+	}
+	if got := extractActionReasonCode(map[string]any{"reason_code": "tool_to_confirm"}); got != "tool_to_confirm" {
+		t.Fatalf("extractActionReasonCode = %q, want tool_to_confirm", got)
+	}
+	if got := extractActionReasonCode(map[string]any{"reason_code": "not a code"}); got != "" {
+		t.Fatalf("extractActionReasonCode = %q, want empty for an unknown code", got)
+	}
+}
+
+// A launch that names a tool the owner keeps out says which tool, which
+// machine, the gesture and who can do it — and carries the decision code.
+func TestOwnerKeptOutRefusal(t *testing.T) {
+	inst := domain.Installation{Tool: "claude-code"}
+	agent := domain.Actor{Kind: domain.ActorSession}
+	ref := ownerKeptOutRefusal(agent, "worker-host", inst, "detected")
+	if ref.Code != apiv3.CodeToolToConfirm {
+		t.Fatalf("code = %q, want tool_to_confirm", ref.Code)
+	}
+	for _, want := range []string{"claude-code", "worker-host", "Only the human owner", "Machines page (Use)"} {
+		if !strings.Contains(ref.Why+" "+ref.WhatToDo, want) {
+			t.Fatalf("missing %q in %q / %q", want, ref.Why, ref.WhatToDo)
+		}
+	}
+	if got := refusalReasonCode(ref); got != "tool_to_confirm" {
+		t.Fatalf("refusalReasonCode = %q, want tool_to_confirm", got)
+	}
+	human := domain.Actor{Kind: domain.ActorOperator}
+	ref = ownerKeptOutRefusal(human, "worker-host", inst, "excluded")
+	if ref.Code != apiv3.CodeToolExcluded {
+		t.Fatalf("code = %q, want tool_excluded", ref.Code)
+	}
+	if ref.Status != 409 || strings.Contains(ref.WhatToDo, "Only the human owner") {
+		t.Fatalf("a human is the owner: %d %q", ref.Status, ref.WhatToDo)
+	}
+	// The owner's choice alone keeps the tool out; a confirmed tool launches.
+	inst.Capabilities = []byte(`{"state":"confirmed"}`)
+	if got := ownerKeptOutState(inst, nil); got != "" {
+		t.Fatalf("ownerKeptOutState(confirmed) = %q, want empty", got)
+	}
+	inst.Capabilities = []byte(`{"state":"excluded"}`)
+	if got := ownerKeptOutState(inst, nil); got != "excluded" {
+		t.Fatalf("ownerKeptOutState(excluded) = %q, want excluded", got)
 	}
 }
 

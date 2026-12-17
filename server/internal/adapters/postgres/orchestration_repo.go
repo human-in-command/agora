@@ -61,6 +61,9 @@ func nullableJSON(b []byte) []byte {
 
 func (r *OrchestrationRepo) UpsertToolAccount(ctx context.Context, acc domain.ToolAccount) (domain.ToolAccount, error) {
 	q := QuerierFromContext(ctx, r.pool)
+	// One rule, applied where every account input goes through: a local
+	// account's provider is "local", never the endpoint's id.
+	acc = domain.NormalizeToolAccount(acc)
 	accType := strings.ToLower(strings.TrimSpace(acc.Type))
 	if !domain.IsValidAccountType(accType) {
 		accType = domain.AccountTypeSubscription

@@ -29,14 +29,14 @@ func TestTurnTail(t *testing.T) {
 func TestPersistedJSONFields(t *testing.T) {
 	t.Parallel()
 	raw := `{"pid":12345,"start":"424242","output":"o.out","errors":"e.err",` +
-		`"output_dir":"x.dir","started_at":"2026-01-02T03:04:05Z","detached":true,"first":true,"messages":["191977"]}`
+		`"output_dir":"x.dir","started_at":"2026-01-02T03:04:05Z","detached":true,"first":true,"messages":["77"]}`
 	var p Persisted
 	if err := json.Unmarshal([]byte(raw), &p); err != nil {
 		t.Fatal(err)
 	}
 	if p.PID != 12345 || p.Start != "424242" || p.Output != "o.out" || p.Errors != "e.err" ||
 		p.OutputDir != "x.dir" || p.StartedAt != "2026-01-02T03:04:05Z" || !p.Detached || !p.First ||
-		len(p.Messages) != 1 || p.Messages[0] != "191977" {
+		len(p.Messages) != 1 || p.Messages[0] != "77" {
 		t.Fatalf("parsed: %+v", p)
 	}
 	b, err := json.Marshal(p)

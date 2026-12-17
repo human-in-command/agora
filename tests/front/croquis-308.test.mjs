@@ -69,7 +69,7 @@ describe('sketch-pure (chunk PNG bi-couche, lissage et gomme par objet)', () => 
     assert.match(sketchName(new Date('2026-11-22T08:45:12Z')), /^croquis-2026-11-22-\d{6}\.png$/);
   });
 
-  it('masque les lignes [croquis] pour Clara dans l’UI tout en gardant pieceSeule', () => {
+  it('masque les lignes [croquis] pour Emma dans l’UI tout en gardant pieceSeule', () => {
     const contenu = [
       '1 pièce jointe : croquis-2026-11-22-094512.png (34 Ko, image/png) — `odea piece 2517 2215`',
       '  [croquis] Toile 960×540 — 1 cadre, 1 flèche :',

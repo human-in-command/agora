@@ -34,7 +34,7 @@ func servedWelcome(t *testing.T, complete, short int, put func(path string, body
 	a := NewWelcome(v3fake.TimedCall(t, func(m, ch string, body any, _ time.Duration, _ int64) (any, error) {
 		switch {
 		case m == "POST" && ch == "/v2/sessions":
-			return pyjson.O("session_id", 61, "code", "dalor", "identity", pyjson.O("machine", "sentinel",
+			return pyjson.O("session_id", 61, "code", "dalor", "identity", pyjson.O("machine", "host",
 				"repo", "agora", "agent_type", "claude-code", "handle", "agora-claude", "name", "agora-claude"),
 				"wake_mode", "poussee"), nil
 		case m == "GET" && strings.Contains(ch, "court=true"):
@@ -63,7 +63,7 @@ func TestTooLongSheetShortOneServed(t *testing.T) {
 	}
 	// the identity is that of the welcome sheet (here, dummy); the connector
 	// no longer prefixes its own. The wake-up remains.
-	if strings.HasPrefix(output, "Odea — sentinel › agora") || !strings.Contains(output, "\nWake-up: ") {
+	if strings.HasPrefix(output, "Odea — host › agora") || !strings.Contains(output, "\nWake-up: ") {
 		t.Errorf("fiche puis réveil : %.200q", output)
 	}
 	// The log gives the size of the full welcome, the one that exceeded.
@@ -83,7 +83,7 @@ func TestEvenShortOneExceedsOneLine(t *testing.T) {
 	}
 	// the connector's identity line precedes the line put in place of the
 	// welcome sheet (the server's one left with it).
-	if !strings.HasPrefix(output, "Odea — sentinel › agora › Claude Code · session \"dalor\" (#61") ||
+	if !strings.HasPrefix(output, "Odea — host › agora › Claude Code · session \"dalor\" (#61") ||
 		!strings.Contains(output, "\nOdea — welcome sheet too long for Claude Code (") ||
 		!strings.Contains(output, " chars): run `odea welcome` to read it\n") {
 		t.Errorf("la ligne : %q", output)

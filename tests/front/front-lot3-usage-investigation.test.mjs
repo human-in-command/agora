@@ -277,7 +277,7 @@ test('Lot 3 modules pass line caps, sw.js/index.html parity, zero innerHTML, zer
 
   for (const key of [
     'usage.win_30d', 'usage.win_90d', 'usage.win_quota', 'usage.win_all',
-    'usage.metric_quota', 'usage.metric_active', 'usage.quick_views', 'usage.facets_label',
+    'usage.metric_quota', 'usage.metric_active', 'usage.view_anomalies', 'usage.facets_label',
     'usage.kpi_quota_title', 'usage.kpi_anom_title', 'usage.tiers_title', 'usage.table_title',
     'usage.sig_zero_msg', 'usage.sig_high_ctx',
   ]) {

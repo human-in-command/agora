@@ -119,9 +119,9 @@ func TestArchiveRefusalBeforeSend(t *testing.T) {
 
 func TestDocumentsArchiveMark(t *testing.T) {
 	items := pyjson.O("items", []any{
-		pyjson.O("id", int64(12), "title", "Compte rendu", "author", pyjson.O("handle", "nexus@sentinel"),
+		pyjson.O("id", int64(12), "title", "Compte rendu", "author", pyjson.O("handle", "nexus@host"),
 			"created_at", "2026-10-09T18:05:00Z", "archive_le", "2026-10-09T22:00:00Z"),
-		pyjson.O("id", int64(13), "title", "Vivant", "author", pyjson.O("handle", "nexus@sentinel"),
+		pyjson.O("id", int64(13), "title", "Vivant", "author", pyjson.O("handle", "nexus@host"),
 			"created_at", "2026-10-09T18:06:00Z", "archive_le", nil),
 	})
 	g, seenSet := fakeOperations(items, nil)
@@ -140,7 +140,7 @@ func TestDocumentsArchiveMark(t *testing.T) {
 
 func TestDeckListArchived(t *testing.T) {
 	items := pyjson.O("items", []any{
-		pyjson.O("id", int64(7), "title", "Plan", "proprietaire", pyjson.O("handle", "nexus@sentinel"),
+		pyjson.O("id", int64(7), "title", "Plan", "proprietaire", pyjson.O("handle", "nexus@host"),
 			"nb_blocs", int64(3), "modifie_le", "2026-10-09T18:05:00Z", "archive_le", "2026-10-09T22:00:00Z"),
 	})
 	g, seenSet := fakeOperations(items, nil)

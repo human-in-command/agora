@@ -50,8 +50,8 @@ func alienCursor() *fakeMachine {
 	return &fakeMachine{name: "windows",
 		argv: map[int][]string{
 			300: {`C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe`, "-Command", "..."},
-			200: {`C:\Users\clara\AppData\Local\Programs\cursor\Cursor.exe`, "--type=utility", "--utility-sub-type=node.mojom.NodeService"},
-			100: {`C:\Users\clara\AppData\Local\Programs\cursor\Cursor.exe`},
+			200: {`C:\Users\emma\AppData\Local\Programs\cursor\Cursor.exe`, "--type=utility", "--utility-sub-type=node.mojom.NodeService"},
+			100: {`C:\Users\emma\AppData\Local\Programs\cursor\Cursor.exe`},
 			50:  {`C:\WINDOWS\Explorer.EXE`},
 		},
 		parents:  map[int]int{300: 200, 200: 100, 100: 50, 50: 4},

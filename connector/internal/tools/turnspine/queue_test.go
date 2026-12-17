@@ -83,12 +83,14 @@ func (c *fakeConv) SetSpineAcks(ids []string) {
 
 // fakeHooks: the adapter side of the queue, faked.
 type fakeHooks struct {
-	mu      sync.Mutex
-	convs   map[string]*fakeConv
-	deliv   deliveries.Deliveries
-	outcome int
-	batches [][]Entry
-	now     string
+	mu         sync.Mutex
+	convs      map[string]*fakeConv
+	deliv      deliveries.Deliveries
+	outcome    int
+	retryAfter time.Duration
+	transient  bool
+	batches    [][]Entry
+	now        string
 }
 
 func newFakeHooks() *fakeHooks {
@@ -130,9 +132,9 @@ func (h *fakeHooks) SpineRenderReadopted(*fakeConv, *Persisted, string, string, 
 }
 func (h *fakeHooks) SpineRestartDelivery(string) {}
 func (h *fakeHooks) SpineAfterFirst(*fakeConv)   {}
-func (h *fakeHooks) RunBatch(_ string, batch []Entry) int {
+func (h *fakeHooks) RunBatch(_ string, batch []Entry) BatchResult {
 	h.batches = append(h.batches, append([]Entry(nil), batch...))
-	return h.outcome
+	return BatchResult{Outcome: h.outcome, RetryAfter: h.retryAfter, Transient: h.transient}
 }
 func (h *fakeHooks) FitBatch(file []Entry) ([]Entry, []Entry, string) {
 	return append([]Entry(nil), file...), nil, ""
@@ -147,14 +149,14 @@ func TestQueueDeliverDedupsAndEnters(t *testing.T) {
 	h.convs["k"] = &fakeConv{key: "k"}
 	q := NewQueue(h, "k")
 	h.deliv.Keep("k", q)
-	if err := q.Deliver("m1", map[string]any{"id": "1", "fil": "4941"}); err != nil {
+	if err := q.Deliver("m1", map[string]any{"id": "1", "fil": "42"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.batches) != 1 || len(h.batches[0]) != 1 || h.batches[0][0].ID != "1" {
 		t.Fatalf("one batch of one entry: %+v", h.batches)
 	}
 	// the same id again before Entered() is consumed: not queued again
-	if err := q.Deliver("m1 again", map[string]any{"id": "1", "fil": "4941"}); err != nil {
+	if err := q.Deliver("m1 again", map[string]any{"id": "1", "fil": "42"}); err != nil {
 		t.Fatal(err)
 	}
 	if q.Pending() != 0 || len(h.batches) != 1 {
@@ -173,12 +175,12 @@ func TestQueueDeliverDedupsAndEnters(t *testing.T) {
 func TestQueueAckNotLostAcrossRestart(t *testing.T) {
 	t.Parallel()
 	h := newFakeHooks()
-	h.convs["k"] = &fakeConv{key: "k", acks: []string{"191977"}} // to_acknowledge on disk
+	h.convs["k"] = &fakeConv{key: "k", acks: []string{"17"}} // to_acknowledge on disk
 	// "restart": a fresh queue and a fresh registry, same persisted state
 	q := NewQueue(h, "k")
 	h.deliv.Keep("k", q)
 	q.ResumeAcks()
-	if got := q.Entered(); len(got) != 1 || got[0] != "191977" {
+	if got := q.Entered(); len(got) != 1 || got[0] != "17" {
 		t.Fatalf("the ack was lost: %v", got)
 	}
 	if len(h.convs["k"].acks) != 0 {
@@ -187,20 +189,20 @@ func TestQueueAckNotLostAcrossRestart(t *testing.T) {
 	// no queue open (connector down): the ack stays persisted on disk
 	h2 := newFakeHooks()
 	h2.convs["k"] = &fakeConv{key: "k"}
-	Acknowledge(h2, "k", []string{"191978", "191978", ""})
-	if got := h2.convs["k"].acks; len(got) != 1 || got[0] != "191978" {
+	Acknowledge(h2, "k", []string{"18", "18", ""})
+	if got := h2.convs["k"].acks; len(got) != 1 || got[0] != "18" {
 		t.Fatalf("ack not persisted (deduped): %v", got)
 	}
 	// the restart: a fresh queue resumes it
 	q2 := NewQueue(h2, "k")
 	h2.deliv.Keep("k", q2)
 	q2.ResumeAcks()
-	if got := q2.Entered(); len(got) != 1 || got[0] != "191978" {
+	if got := q2.Entered(); len(got) != 1 || got[0] != "18" {
 		t.Fatalf("the new ack was lost: %v", got)
 	}
 	// with a queue open, the ack is consumed at once
-	Acknowledge(h, "k", []string{"191979"})
-	if got := q.Entered(); len(got) != 1 || got[0] != "191979" {
+	Acknowledge(h, "k", []string{"19"})
+	if got := q.Entered(); len(got) != 1 || got[0] != "19" {
 		t.Fatalf("live ack not consumed: %v", got)
 	}
 }
@@ -212,12 +214,12 @@ func TestQueueAckNotDeliveredTwiceAcrossRestart(t *testing.T) {
 	t.Parallel()
 	// resumed into the reopened queue, not yet consumed by Entered()
 	h := newFakeHooks()
-	h.convs["k"] = &fakeConv{key: "k", acks: []string{"191977"}}
+	h.convs["k"] = &fakeConv{key: "k", acks: []string{"17"}}
 	q := NewQueue(h, "k")
 	h.deliv.Keep("k", q)
 	q.ResumeAcks()
 	// the server re-delivers the same message after the restart
-	if err := q.Deliver("191977 again", map[string]any{"id": "191977", "fil": "4941"}); err != nil {
+	if err := q.Deliver("17 again", map[string]any{"id": "17", "fil": "42"}); err != nil {
 		t.Fatal(err)
 	}
 	if q.Pending() != 0 || len(h.batches) != 0 {
@@ -225,10 +227,10 @@ func TestQueueAckNotDeliveredTwiceAcrossRestart(t *testing.T) {
 	}
 	// ack still pending (queue not opened yet): Deliver same id
 	h2 := newFakeHooks()
-	h2.convs["k"] = &fakeConv{key: "k", acks: []string{"191980"}}
+	h2.convs["k"] = &fakeConv{key: "k", acks: []string{"20"}}
 	q2 := NewQueue(h2, "k")
 	h2.deliv.Keep("k", q2)
-	if err := q2.Deliver("191980", map[string]any{"id": "191980"}); err != nil {
+	if err := q2.Deliver("20", map[string]any{"id": "20"}); err != nil {
 		t.Fatal(err)
 	}
 	if q2.Pending() != 0 || len(h2.batches) != 0 {
@@ -256,4 +258,63 @@ func TestQueueRequeuesOnFailure(t *testing.T) {
 		t.Fatalf("the failed batch was not requeued: pending=%d", q.Pending())
 	}
 	_ = q.Close() // the backoff timer must not push after close
+}
+
+// The retry facts travel with the batch result: a turn that asked for a
+// three-hour delay sets the queue's next push three hours out, and counts one
+// failure (the progression keeps growing on later failures).
+func TestQueueHonorsTheTurnsOwnRetryFacts(t *testing.T) {
+	t.Parallel()
+	h := newFakeHooks()
+	h.outcome = TurnFailed
+	h.retryAfter = 3 * time.Hour
+	h.convs["k"] = &fakeConv{key: "k"}
+	q := NewQueue(h, "k")
+	h.deliv.Keep("k", q)
+	if err := q.Deliver("m", map[string]any{"id": "9"}); err != nil {
+		t.Fatal(err)
+	}
+	q.mu.Lock()
+	next, failures := q.next, q.failures
+	q.mu.Unlock()
+	if failures != 1 {
+		t.Fatalf("failures = %d, want 1 (a requested delay still counts)", failures)
+	}
+	if d := time.Until(next); d < 3*time.Hour-time.Minute || d > 3*time.Hour {
+		t.Fatalf("next push in %s, want about 3h (the turn's own requested delay)", d)
+	}
+	_ = q.Close()
+}
+
+// TurnGaveUp: the batch is dropped — not requeued, not acknowledged — and
+// the failure counter resets. After a restart the unacknowledged ids come
+// back once, which is the single allowed attempt.
+func TestQueueGaveUpDropsBatch(t *testing.T) {
+	t.Parallel()
+	h := newFakeHooks()
+	h.outcome = TurnGaveUp
+	h.convs["k"] = &fakeConv{key: "k"}
+	q := NewQueue(h, "k")
+	h.deliv.Keep("k", q)
+	if err := q.Deliver("m", map[string]any{"id": "9", "fil": "42"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.batches) != 1 {
+		t.Fatalf("the batch ran once: %d", len(h.batches))
+	}
+	if q.Pending() != 0 {
+		t.Fatalf("a gave-up batch must not be requeued: pending=%d", q.Pending())
+	}
+	if got := q.Entered(); len(got) != 0 {
+		t.Fatalf("a gave-up batch is not acknowledged: %v", got)
+	}
+	// a later deliver works normally again (failures reset, no backoff wait)
+	h.outcome = TurnEntered
+	if err := q.Deliver("m2", map[string]any{"id": "10", "fil": "42"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.batches) != 2 || q.Pending() != 0 {
+		t.Fatalf("after a gave-up batch the queue runs normally: batches=%d pending=%d", len(h.batches), q.Pending())
+	}
+	_ = q.Close()
 }

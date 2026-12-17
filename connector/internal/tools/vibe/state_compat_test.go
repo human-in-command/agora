@@ -42,7 +42,7 @@ func TestOldStateFileWithPersistedTurn(t *testing.T) {
 		ev.Errors != "/state/vibe-tours/odea-vibe-vibe-1766000000-1-1766000000000000001.err" ||
 		ev.OutputDir != "/state/vibe-tours/odea-vibe-vibe-1766000000-1-1766000000000000001.dir" ||
 		ev.StartedAt != "2026-01-02T03:04:05.000000000Z" || !ev.Detached || !ev.First ||
-		len(ev.Messages) != 1 || ev.Messages[0] != "191977" {
+		len(ev.Messages) != 1 || ev.Messages[0] != "17" {
 		t.Fatalf("persisted turn: %+v", ev)
 	}
 	// the re-adoption classification reads it: alive with the same start time

@@ -351,6 +351,17 @@ func groupDeltasByProvider(deltas map[int64]AccountQuotaDelta, sumByAcc map[int6
 	return byProvider
 }
 
+// multiProviderTool reports whether a tool's sessions may carry a model of any
+// provider: one of the known remote providers by prefix, or a local endpoint's
+// id as prefix (e.g. ep0/qwen4-35b-a3b on a local subscription).
+func multiProviderTool(tool string) bool {
+	switch NormalizeToolAlias(tool) {
+	case "opencode", "pi", "dsh":
+		return true
+	}
+	return false
+}
+
 // ResolveUsageSessionProvider determines which provider a usage session draws on,
 // preferring the bound tool account provider (distinguishing opencode, openrouter,
 // kilo, requesty and local providers) before falling back to model prefixes and tool defaults.
@@ -359,19 +370,23 @@ func ResolveUsageSessionProvider(accountProvider, model, agentType, adapter stri
 		return p
 	}
 	m := strings.ToLower(strings.TrimSpace(model))
-	if strings.EqualFold(strings.TrimSpace(adapter), "opencode") || strings.EqualFold(strings.TrimSpace(agentType), "opencode") {
-		switch {
-		case strings.HasPrefix(m, "opencode/"):
-			return "opencode"
-		case strings.HasPrefix(m, "openrouter/"):
-			return "openrouter"
-		case strings.HasPrefix(m, "kilo/"):
-			return "kilo"
-		case strings.HasPrefix(m, "requesty/"):
-			return "requesty"
-		case strings.HasPrefix(m, "local/"), strings.HasPrefix(m, "local-"), strings.HasPrefix(m, "ollama/"):
-			return "local"
+	if multiProviderTool(adapter) || multiProviderTool(agentType) {
+		if prefix, _, hasSlash := strings.Cut(m, "/"); hasSlash {
+			switch prefix {
+			case "opencode":
+				return "opencode"
+			case "openrouter":
+				return "openrouter"
+			case "kilo":
+				return "kilo"
+			case "requesty":
+				return "requesty"
+			default:
+				// any other prefix is a local endpoint's id, not a provider name
+				return "local"
+			}
 		}
+		// a bare id: the tool's own default decides, as before
 	}
 	if p := ProviderOfTool(agentType); p != "" {
 		return p

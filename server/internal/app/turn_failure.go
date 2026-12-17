@@ -16,9 +16,10 @@ import (
 type TurnFailureInput struct {
 	SessionKey string
 	Cause      string
-	SignIn     bool // the tool must be signed in again
-	FirstTurn  bool // the first turn of a spawn
-	GaveUp     bool // the connector will not try again
+	Kind       string // apiv3.TurnFailureKind; "" from an older connector means "other"
+	SignIn     bool   // the tool must be signed in again
+	FirstTurn  bool   // the first turn of a spawn
+	GaveUp     bool   // the connector will not try again
 }
 
 // TurnFailureResult says what Odea did with the report.
@@ -49,6 +50,15 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		)
 	}
 	cause := domain.TurnFailureCause(in.Cause)
+	kind, err := apiv3.ParseTurnFailureKind(in.Kind)
+	if err != nil {
+		return TurnFailureResult{}, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Unknown turn failure kind.",
+			"Send one of: other, model_gone, sign_in, quota, network.",
+			apiv3.FieldProblem{Name: "kind", Problem: "unknown"},
+		)
+	}
 
 	sess, err := s.sessions.FindActiveSessionByKey(ctx, actor.MachineID, key)
 	known := err == nil
@@ -98,6 +108,21 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 	)
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		clear(posted)
+		// One fact, one place, set first: the failure is on the session
+		// (author 'turn'), whatever else happens — even with no thread to
+		// write in, even if the spawn action was already failed. Only a
+		// report that carries a kind sets it: an older connector sends
+		// none and keeps today's behaviour (never a success to clear it).
+		if known && in.Kind != "" {
+			stateCause := cause
+			if kind == apiv3.TurnFailureModelGone {
+				// the state carries what to do, before the cause
+				stateCause = strings.TrimSpace(domain.ModelGoneHint) + " " + cause
+			}
+			if txErr := s.repo.SetTurnFailureBlockage(txCtx, sess.ID, stateCause, now); txErr != nil {
+				return txErr
+			}
+		}
 		var threadIDs []int64
 		if spawned {
 			result, _ := json.Marshal(map[string]any{"detail": cause, "first_turn_failed": true})
@@ -107,19 +132,19 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			}
 			act.State = domain.ActionStateFailed
 			event = "launch_failed"
-			content, evData = formatSpawnFailureMessage(act, cause)
+			content, evData = formatSpawnFailureMessage(act, cause, "")
 			var ev map[string]any
 			_ = json.Unmarshal(evData, &ev)
 			ev["sign_in"] = in.SignIn
 			evData, _ = json.Marshal(ev)
 			tool, _ := ev["tool"].(string)
 			machine, _ := ev["machine"].(string)
-			content, _ = formatSpawnFailureMessage(act, domain.TurnFailureLine(cause, tool, machine, in.SignIn))
+			content, _ = formatSpawnFailureMessage(act, failureLine(cause, tool, machine, in.SignIn, kind), "")
 			target, origin := extractSpawnActionThreads(act)
 			threadIDs = uniquePositiveThreadIDs(target, origin)
 		} else {
 			threadID, txErr := s.repo.ThreadForWakeFailure(txCtx, sess.ID)
-			if txErr != nil || threadID == 0 {
+			if txErr != nil {
 				return txErr
 			}
 			label := sess.Handle() + "#" + sess.Code
@@ -129,12 +154,21 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			// An alert about a participant, like the one on exhausted credit.
 			event = "invited"
 			content = fmt.Sprintf("%s can no longer be woken, its messages wait: %s", label,
-				domain.TurnFailureLine(cause, sess.Adapter, sess.MachineName, in.SignIn))
+				failureLine(cause, sess.Adapter, sess.MachineName, in.SignIn, kind))
 			evData, _ = json.Marshal(map[string]any{
 				"by": "wake_failed", "par": "wake_failed", "session": label, "session_id": sess.ID, "tool": sess.Adapter, "machine": sess.MachineName,
 				"reason": cause, "sign_in": in.SignIn,
 			})
-			threadIDs = []int64{threadID}
+			threadIDs = uniquePositiveThreadIDs(threadID)
+			if in.GaveUp {
+				// The connector gave up: whoever launched the session is
+				// told in the launch's origin thread too (once, and not twice
+				// if it is the same thread).
+				if sact, txErr := s.repo.FindSpawnActionForSession(txCtx, sess.ID, actor.MachineID, key); txErr == nil {
+					_, origin := extractSpawnActionThreads(sact)
+					threadIDs = uniquePositiveThreadIDs(append(threadIDs, origin)...)
+				}
+			}
 		}
 		for _, tid := range threadIDs {
 			mid, txErr := s.repo.PostThreadSystemMessage(txCtx, tid, content, event, evData, now)
@@ -164,8 +198,48 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		}
 		spawned = err == nil
 	}
-	if spawned {
+	if spawned && kind != apiv3.TurnFailureModelGone {
+		// A withdrawn model is not a credit event: never "credit paused" for it.
 		s.recordFreeAccountFailureBackoff(ctx, actor.UserID, actor.MachineID, act, cause, nil, now)
 	}
 	return TurnFailureResult{Said: len(posted) > 0}, nil
+}
+
+// failureLine: the cause line plus, for a withdrawn model, what to do.
+func failureLine(cause, tool, machine string, signIn bool, kind apiv3.TurnFailureKind) string {
+	line := domain.TurnFailureLine(cause, tool, machine, signIn)
+	if kind == apiv3.TurnFailureModelGone {
+		line += domain.ModelGoneHint
+	}
+	return line
+}
+
+// ReportTurnSuccess: a connector reports a turn that really succeeded. Only
+// this clears a 'turn' failure state on the session; clearing nothing (unknown
+// or ended session, no state, a 'delivery' state) is a no-op.
+func (s *OrchestrationService) ReportTurnSuccess(ctx context.Context, actor domain.Actor, sessionKey string) error {
+	if actor.Kind != domain.ActorMachine || actor.MachineID <= 0 {
+		return domain.Forbidden(
+			apiv3.CodeConnectorOnly,
+			"Only enrolled machine connectors may report successful turns.",
+			"Authenticate with a machine X-Agora-Token.",
+		)
+	}
+	key := strings.TrimSpace(sessionKey)
+	if key == "" {
+		return domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"A session key is required to report a successful turn.",
+			"Provide 'session_key' in the request body.",
+			apiv3.FieldProblem{Name: "session_key", Problem: "required"},
+		)
+	}
+	sess, err := s.sessions.FindActiveSessionByKey(ctx, actor.MachineID, key)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return s.repo.ClearTurnBlockage(ctx, sess.ID)
 }

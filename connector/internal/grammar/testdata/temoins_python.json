@@ -834,7 +834,7 @@
    "argv": [
     "mandat",
     "35",
-    "Clara",
+    "Emma",
     "a",
     "dit"
    ],
@@ -1083,12 +1083,12 @@
    "argv": [
     "pouls",
     "--machine",
-    "sentinel"
+    "host"
    ],
    "requete": {
     "args": {
      "agent": null,
-     "machine": "sentinel"
+     "machine": "host"
     },
     "commande": "pulse",
     "json": false,

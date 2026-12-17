@@ -639,31 +639,6 @@ func (a *Agent) followFirstTurn(c *conversation, t currentTurn) {
 	a.renderFirstTurn(c, output, errTurn, errs)
 }
 
-// renderFirstTurn: the result of a first turn (pipe or re-read file).
-func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, errs string) {
-	code := exitCode(errTurn)
-	if errTurn == errProcessExited {
-		code = "readopted"
-	}
-	a.noteTokens(c, output)
-	conv, text, err := readResult(output)
-	if err == nil {
-		a.attach(c, conv, "first turn result")
-		a.noteModel(c, text)
-		a.journal("launch %s: first turn completed (%s, conversation %s, %s)", c.Job, code, conv, a.saidReply(c, text))
-		return
-	}
-	err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
-	a.reportPlanExhausted(err.Error(), output, errs)
-	if a.conversationOf(c) != "" {
-		a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, contract.JournalCause(err.Error()))
-		a.TurnFailed(c.Key, true, err.Error())
-	} else {
-		a.journal("spawn %s: first turn failed, no conversation to resume: %v", c.Job, contract.JournalCause(err.Error()))
-		a.TurnGaveUp(c.Key, true, err.Error())
-	}
-}
-
 // attach: Cursor's session_id of the conversation, persisted.
 func (a *Agent) attach(c *conversation, conv, source string) {
 	a.mu.Lock()
@@ -1049,6 +1024,9 @@ func (l *agentDelivery) turn(batch []entry) int {
 		outOfCredit := a.reportPlanExhausted(err.Error(), output, errs)
 		a.journal("conversation %s: resume turn failed (%s, conversation %s), %d message(s) requeued: %v",
 			l.key, code, resumed, len(batch), contract.JournalCause(err.Error()))
+		if a.GaveUpOnModelGone(l.key, false, err.Error()) {
+			return turnAbandon // model gone: the batch is dropped, not requeued
+		}
 		if !outOfCredit {
 			a.TurnFailed(l.key, false, err.Error())
 		}

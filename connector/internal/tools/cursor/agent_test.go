@@ -39,7 +39,7 @@ func aBypass(t *testing.T, argv []string) {
 
 func TestAgentCommandWindowsNoInjection(t *testing.T) {
 	prompt := "Salut \"toi\" & del /q * %PATH% $(Remove-Item x)\nligne 2 \\"
-	argv, env, err := AgentCommand("windows", `C:\Users\clara\AppData\Local\cursor-agent\cursor-agent.cmd`,
+	argv, env, err := AgentCommand("windows", `C:\Users\emma\AppData\Local\cursor-agent\cursor-agent.cmd`,
 		Turn{Invite: prompt, Folder: `C:\Sources\ws`, Resumption: agentKey})
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestAgentCommandWindowsNoInjection(t *testing.T) {
 	for _, kv := range env {
 		values[kv[0]] = kv[1]
 	}
-	if values["ODEA_CURSOR_PS1"] != `C:\Users\clara\AppData\Local\cursor-agent\cursor-agent.ps1` {
+	if values["ODEA_CURSOR_PS1"] != `C:\Users\emma\AppData\Local\cursor-agent\cursor-agent.ps1` {
 		t.Fatalf("script %q", values["ODEA_CURSOR_PS1"])
 	}
 	var args []string
@@ -82,12 +82,12 @@ func TestAgentCommandWindowsNoInjection(t *testing.T) {
 }
 
 func TestAgentCommandUnix(t *testing.T) {
-	argv, env, err := AgentCommand("linux", "/home/clara/.local/bin/cursor-agent", Turn{Invite: "bonjour \"x\"", Folder: "/home/clara/p"})
+	argv, env, err := AgentCommand("linux", "/home/emma/.local/bin/cursor-agent", Turn{Invite: "bonjour \"x\"", Folder: "/home/emma/p"})
 	if err != nil || len(env) != 0 {
 		t.Fatal(err, env)
 	}
-	expected := []string{"/home/clara/.local/bin/cursor-agent", "-p", "bonjour \"x\"", "--output-format", "json", "--workspace",
-		"/home/clara/p", "--force", "--approve-mcps"}
+	expected := []string{"/home/emma/.local/bin/cursor-agent", "-p", "bonjour \"x\"", "--output-format", "json", "--workspace",
+		"/home/emma/p", "--force", "--approve-mcps"}
 	if strings.Join(argv, "|") != strings.Join(expected, "|") {
 		t.Fatalf("argv %q", argv)
 	}
@@ -149,8 +149,8 @@ func TestReadResult(t *testing.T) {
 }
 
 func TestAgentCandidates(t *testing.T) {
-	c := agentCandidates("windows", `C:\Users\clara\AppData\Local`, `C:\Users\clara`)
-	if len(c) == 0 || c[0] != `C:\Users\clara\AppData\Local\cursor-agent\cursor-agent.cmd` {
+	c := agentCandidates("windows", `C:\Users\emma\AppData\Local`, `C:\Users\emma`)
+	if len(c) == 0 || c[0] != `C:\Users\emma\AppData\Local\cursor-agent\cursor-agent.cmd` {
 		t.Fatalf("%q", c)
 	}
 	for _, x := range c {
@@ -158,11 +158,11 @@ func TestAgentCandidates(t *testing.T) {
 			t.Fatalf("%q : jamais versions\\<v>", x)
 		}
 	}
-	if c := agentCandidates("linux", "", "/home/clara"); len(c) == 0 || c[0] != "/home/clara/.local/bin/cursor-agent" {
+	if c := agentCandidates("linux", "", "/home/emma"); len(c) == 0 || c[0] != "/home/emma/.local/bin/cursor-agent" {
 		t.Fatalf("%q", c)
 	}
-	if c := ideCandidates("windows", `C:\Users\clara\AppData\Local`, `C:\Program Files`, `C:\Users\clara`); len(c) < 2 ||
-		c[0] != `C:\Users\clara\AppData\Local\Programs\cursor\Cursor.exe` || c[1] != `C:\Program Files\Cursor\Cursor.exe` {
+	if c := ideCandidates("windows", `C:\Users\emma\AppData\Local`, `C:\Program Files`, `C:\Users\emma`); len(c) < 2 ||
+		c[0] != `C:\Users\emma\AppData\Local\Programs\cursor\Cursor.exe` || c[1] != `C:\Program Files\Cursor\Cursor.exe` {
 		t.Fatalf("IDE : %q (l'installation utilisateur d'abord)", c)
 	}
 }
@@ -276,5 +276,21 @@ func TestOnPlanExhaustedReported(t *testing.T) {
 	}
 	if turnFailures != 1 {
 		t.Fatalf("non-quota failure should call TurnFailed once, got %d", turnFailures)
+	}
+}
+
+// TestFirstTurnWithdrawnModelReportsExactlyOneGiveUp: a first turn failing
+// with the real 404 sentence is reported once — GaveUpOnModelGone reports,
+// the branch must not report again.
+func TestFirstTurnWithdrawnModelReportsExactlyOneGiveUp(t *testing.T) {
+	a := NewAgent(&fakeMachine{name: "linux"}, nil, nil)
+	var events []contract.TurnResult
+	a.OnTurn(func(r contract.TurnResult) { events = append(events, r) })
+
+	c := &conversation{Key: "cursor-1-1", Job: "cursor-1-1", Conversation: agentKey}
+	goneJSON := `{"type":"result","subtype":"error","is_error":true,"result":"Not Found: The requested model demo/some-1.1:free does not exist. Please use an exact model id as listed on the provider's page (HTTP 404)","session_id":""}`
+	a.renderFirstTurn(c, goneJSON, errors.New("exit status 1"), "")
+	if len(events) != 1 || !events[0].GaveUp || !events[0].First || events[0].Key != "cursor-1-1" {
+		t.Fatalf("events = %+v, want exactly one gave-up first-turn event for cursor-1-1", events)
 	}
 }

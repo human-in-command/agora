@@ -43,7 +43,7 @@ function sceneActive() {
     { id: 't:4', msgs: 15, membres: ['s:nexus#nx08', 's:tactique#tac0'], humain: false },
     { id: 't:5', msgs: 30, membres: ['s:agora#ago0'], humain: true },
   );
-  return { sessions, fils, humains: [{ id: 'h:clara' }] };
+  return { sessions, fils, humains: [{ id: 'h:emma' }] };
 }
 
 function ecartMaxXZ(avantMap, apresMap, ids) {
