@@ -866,8 +866,9 @@ const PLAIN = {
     // while keeping the shaft and head vivid in the repository color.
     let colArmature = null;
     if (P.editorial) {
-      const colBase = new V.THREE.Mesh(graph.geo.colCollar, editorialSilverMat(V, { opacity: 0.86, depthWrite: true }));
-      const colCap = new V.THREE.Mesh(graph.geo.colCap, editorialSilverMat(V, { opacity: 0.86, depthWrite: true }));
+      // no depth write: like the column edges, the silver capital must not cut the plinth
+      const colBase = new V.THREE.Mesh(graph.geo.colCollar, editorialSilverMat(V, { opacity: 0.86, depthWrite: false }));
+      const colCap = new V.THREE.Mesh(graph.geo.colCap, editorialSilverMat(V, { opacity: 0.86, depthWrite: false }));
       colBase.raycast = () => {};
       colCap.raycast = () => {};
       colArmature = { base: colBase, cap: colCap };
