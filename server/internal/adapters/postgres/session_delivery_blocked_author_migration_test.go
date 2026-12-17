@@ -51,8 +51,8 @@ func TestSessionDeliveryBlockedAuthorMigration000058(t *testing.T) {
 		}
 		return id
 	}
-	legacyBlocked := seedSession("s0058a", "signed out of the tool")
-	plain := seedSession("s0058b", "")
+	legacyBlocked := seedSession("s0058", "signed out of the tool")
+	plain := seedSession("s0059", "")
 
 	// Apply 000058 and re-run it to verify idempotency.
 	if err := postgres.MigrateFromFS(ctx, pool, migrations.FS); err != nil {
