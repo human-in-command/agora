@@ -51,27 +51,28 @@ func (a *Agent) FitBatch(file []turnspine.Entry) ([]turnspine.Entry, []turnspine
 	return turnspine.BatchThatFits(file, turnspine.BatchBudget(a.goos), a.goos)
 }
 
-// turnPlan: everything decided before the turn process starts.
+// turnPlan: everything decided before the turn process starts. env is the
+// checked turn environment — what is checked is what runs.
 type turnPlan struct {
 	c      *conversation
 	folder string
-	role   string
 	id     conversation
 	argv   []string
+	env    []string
 }
 
-// RunBatch: one batch as a `dsh headless --json` turn — with `--session-id`
-// when the dsh session id is known (every turn after the first), without it
-// when the first turn never reached its first `session` event (relaunch
-// fresh: no session was created). Returns a turnspine.Turn* outcome.
+// RunBatch: one batch as a `dsh headless --json` turn resuming the dsh session
+// (`--session-id` — always known here: a conversation whose first turn never
+// reached its first `session` event is abandoned in planTurn, never relaunched
+// fresh without its brief). The process runs with the very environment
+// planTurn checked. Returns a turnspine.Turn* outcome.
 func (a *Agent) RunBatch(key string, batch []turnspine.Entry) int {
 	plan, outcome, ok := a.planTurn(key, batch)
 	if !ok {
 		return outcome
 	}
-	sup := identity(&plan.id)
 	startedAt := time.Now()
-	t, detached, err := a.launchProcess(plan.argv, plan.folder, a.turnEnv(a.confEnv(), plan.role, sup...), turnUnitName(&plan.id))
+	t, detached, err := a.launchProcess(plan.argv, plan.folder, plan.env, turnUnitName(&plan.id))
 	if err != nil {
 		a.journal("conversation %s: turn failed to start (%v)", key, err)
 		a.TurnFailed(key, false, err.Error())
@@ -119,6 +120,7 @@ func (a *Agent) planTurn(key string, batch []turnspine.Entry) (plan turnPlan, ou
 		return turnPlan{}, turnspine.TurnAbandon, false
 	}
 	folder, role := c.Folder, c.Role
+	provider := a.accountProvider
 	id := *c
 	a.mu.Unlock()
 	if id.SID == 0 {
@@ -139,7 +141,6 @@ func (a *Agent) planTurn(key string, batch []turnspine.Entry) (plan turnPlan, ou
 		a.TurnFailed(key, false, err.Error())
 		return turnPlan{}, turnspine.TurnFailed, false
 	}
-	provider := a.accountProvider
 	if id.Model != "" {
 		if p, _, ok := strings.Cut(id.Model, "/"); ok {
 			provider = p
@@ -167,14 +168,14 @@ func (a *Agent) planTurn(key string, batch []turnspine.Entry) (plan turnPlan, ou
 	argv, err := DshCommand(a.goos, bin, Turn{
 		Invite:    strings.Join(parts, "\n\n"),
 		Folder:    folder,
-		SessionID: id.SessionID, // "" until the first session event: fresh turn
+		SessionID: id.SessionID, // always set here: a delivered turn resumes the session
 		Patch:     patch,
 		Args:      a.confArgs(),
 	})
 	if err != nil {
 		return turnPlan{}, a.turnRefused(key, err), false
 	}
-	return turnPlan{c: c, folder: folder, role: role, id: id, argv: argv}, 0, true
+	return turnPlan{c: c, folder: folder, id: id, argv: argv, env: guardEnv}, 0, true
 }
 
 // turnRefused: journals and reports a pre-flight refusal.
