@@ -452,23 +452,17 @@ function g5ThreadPlacement(m, b2, satByName, quarterById) {
   return { posFrom, floors };
 }
 
-export function layoutG5(entry, settings = G5) {
-  const m = g5Model(entry, settings);
-  const { r, mem, sessions, threads, lentShares } = m;
-  const circleOf = (islands) => g5CircleOf(islands, lentShares, r);
-  let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
-  if (mem && mem.iles.size > 0) {
-    ({ O, glide, glided, tightens } = g5AnchoredLayout(m, circleOf));
-  } else {
-    O = g5ColdLayout(m);
-  }
-  const posS = g5SessionPositions(O, r);
-
-  const islandByRepo = new Map(O.map((island) => [island.repo, island]));
-
-  const { b2, satByName, satById, quarterById, myCircleR, displayIslands } =
-    g5Perimeter(m, O, posS, islandByRepo, circleOf, glide, glided);
-
+/**
+ * The humans and the guests of the window: the human at the center of the crown (several:
+ * side by side), each teammate at the center of their satellite circle, and the guests on a
+ * ring — outside the organization ring when there is one, at the edge of the islands
+ * otherwise, in the direction of their threads. The human center is independent of the
+ * thread floor (it only writes `posH`, which the floor never reads), so it runs here with
+ * the guests, after the threads.
+ */
+function g5Guests(m, b2, satByName, satById, myCircleR, posFrom, islandByRepo) {
+  const { r, threads } = m;
+  const entry = m.entry;
   // the human, at the center of the crown, under the thread floor (several: side by side)
   const hums = entry.humains || [];
   const posH = new Map();
@@ -487,7 +481,6 @@ export function layoutG5(entry, settings = G5) {
     }
   }
 
-  const { posFrom, floors } = g5ThreadPlacement(m, b2, satByName, quarterById);
   if (b2 && (b2.quarters.length || b2.satellites.length)) {
     // External guests sit strictly OUTSIDE the outer organization dotted ring, oriented at
     // the circular barycenter of the repos/threads they participate in, with clean minimum
@@ -545,6 +538,29 @@ export function layoutG5(entry, settings = G5) {
     // Without sharing, teammates gravitate near their threads.
     if (!b2) setGuests(peers, posFrom, posH, truthy.length, r);
   }
+  return posH;
+}
+
+export function layoutG5(entry, settings = G5) {
+  const m = g5Model(entry, settings);
+  const { r, mem, sessions, threads, lentShares } = m;
+  const circleOf = (islands) => g5CircleOf(islands, lentShares, r);
+  let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
+  if (mem && mem.iles.size > 0) {
+    ({ O, glide, glided, tightens } = g5AnchoredLayout(m, circleOf));
+  } else {
+    O = g5ColdLayout(m);
+  }
+  const posS = g5SessionPositions(O, r);
+
+  const islandByRepo = new Map(O.map((island) => [island.repo, island]));
+
+  const { b2, satByName, satById, quarterById, myCircleR, displayIslands } =
+    g5Perimeter(m, O, posS, islandByRepo, circleOf, glide, glided);
+
+
+  const { posFrom, floors } = g5ThreadPlacement(m, b2, satByName, quarterById);
+  const posH = g5Guests(m, b2, satByName, satById, myCircleR, posFrom, islandByRepo);
 
   // the ruler, left of the first rank
   const xs = O.map((island) => island.x - island.R), zs = sessions.map((n) => n.z);
