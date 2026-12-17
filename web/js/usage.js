@@ -57,8 +57,7 @@ let customTo = null;
 let rangeOpen = false;
 let rangeErr = '';
 const storedMetric = readStore(METRIC_STORE);
-let wantedMetric = USAGE_METRICS.includes(storedMetric) ? storedMetric : 'quota';
-let metric = wantedMetric;   // the one shown (`measuredMetric`)
+let wantedMetric = USAGE_METRICS.includes(storedMetric) ? storedMetric : 'quota', metric = wantedMetric; // chosen, shown
 let quickView = 'tier';
 let filters = {};
 let split = readStore(SPLIT_STORE) || 'level';
