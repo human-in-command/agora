@@ -55,6 +55,9 @@
     "server/internal/adapters/httpapi/handlers_ui.go": {
       "github.com/jackc/pgx/v5": 1
     },
+    "server/internal/adapters/httpapi/handlers_ui_presets.go": {
+      "github.com/jackc/pgx/v5": 1
+    },
     "server/internal/adapters/httpapi/handlers_ui_autohandoff.go": {
       "github.com/jackc/pgx/v5": 1
     },
@@ -173,8 +176,10 @@
     "server/internal/adapters/httpapi/handlers_ui_home.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_home_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_recent.go": 1,
-    "server/internal/adapters/httpapi/handlers_ui_admin.go": 6,
-    "server/internal/adapters/httpapi/handlers_ui_admin_types.go": 0
+    "server/internal/adapters/httpapi/handlers_ui_enrollments.go": 1,
+    "server/internal/adapters/httpapi/handlers_ui_enrollments_types.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_presets.go": 5,
+    "server/internal/adapters/httpapi/handlers_ui_presets_types.go": 0
   },
   "httpapi_sql_total": 332,
   "httpapi_untyped_maps": {
@@ -300,8 +305,10 @@
     "server/internal/adapters/httpapi/handlers_ui_home.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_home_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_recent.go": 6,
-    "server/internal/adapters/httpapi/handlers_ui_admin.go": 0,
-    "server/internal/adapters/httpapi/handlers_ui_admin_types.go": 0
+    "server/internal/adapters/httpapi/handlers_ui_enrollments.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_enrollments_types.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_presets.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_presets_types.go": 0
   },
   "httpapi_untyped_maps_total": 669,
   "large_files": {
