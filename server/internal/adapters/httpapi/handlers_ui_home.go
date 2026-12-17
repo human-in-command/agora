@@ -166,9 +166,9 @@ func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {
 	payload := rt.buildUIOverviewJSON(r.Context(), actor, windowH)
 	var teamVisible map[int64]bool
 	if contextMode != domain.SpaceKeyAll {
-		teamVisible = rt.teamsVisibleUnder(r.Context(), actor.UserID, overviewTeamIDs(payload), contextMode)
+		teamVisible = rt.teamsVisibleUnder(r.Context(), actor.UserID, overviewTeamIDs(&payload), contextMode)
 	}
-	filterOverviewByContext(payload, contextMode, teamVisible)
+	filterOverviewByContext(&payload, contextMode, teamVisible)
 	timer.mark("assemble")
 	WriteJSON(w, http.StatusOK, payload)
 	timer.mark("write_json")

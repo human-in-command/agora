@@ -125,27 +125,23 @@ func peopleTeamIDs(orgs []any) []int64 {
 
 // overviewTeamIDs lists the team ids an overview payload refers to (teams, sharing teams,
 // liaisons).
-func overviewTeamIDs(payload map[string]any) []int64 {
+func overviewTeamIDs(payload *uiOverviewResponse) []int64 {
 	seen := make(map[int64]bool)
 	ids := make([]int64, 0)
-	add := func(v any) {
-		if id := anyInt64(v); id > 0 && !seen[id] {
+	add := func(id int64) {
+		if id > 0 && !seen[id] {
 			seen[id] = true
 			ids = append(ids, id)
 		}
 	}
-	for _, t := range mapList(payload["teams"]) {
-		add(t["id"])
+	for _, t := range payload.Teams {
+		add(t.ID)
 	}
-	if sh, ok := payload["sharing"].(map[string]any); ok {
-		for _, t := range mapList(sh["teams"]) {
-			add(t["id"])
-		}
+	for _, t := range payload.Sharing.Teams {
+		add(t.ID)
 	}
-	for _, l := range mapList(payload["liaisons"]) {
-		if team, ok := l["team"].(map[string]any); ok {
-			add(team["id"])
-		}
+	for _, l := range payload.Liaisons {
+		add(l.Team.ID)
 	}
 	return ids
 }

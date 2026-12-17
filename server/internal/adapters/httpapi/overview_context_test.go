@@ -7,39 +7,39 @@ import (
 	"agora/server/internal/domain"
 )
 
-func overviewFixture() map[string]any {
-	return map[string]any{
-		"window": map[string]any{
-			"series": []int{3, 4},
-			"counts": map[string]any{"messages": 7, "threads": 3, "listening": 3, "busy": 0, "silent": 0, "humans": 1, "guests": 2, "keep": 9},
-			"sessions": []map[string]any{
-				{"session_id": int64(1), "code": "w1", "is_mine": true, "state": "listening", "spaces": []string{"work"},
-					"threads": []map[string]any{{"thread_id": int64(10)}, {"thread_id": int64(20)}}},
-				{"session_id": int64(2), "code": "p1", "is_mine": true, "state": "listening", "spaces": []string{"personal"},
-					"handoff_codes": []string{"p0"}, "threads": []map[string]any{{"thread_id": int64(20)}}},
-				{"session_id": int64(3), "code": "u1", "is_mine": true, "state": "listening", "spaces": []string{}},
+func overviewFixture() *uiOverviewResponse {
+	return &uiOverviewResponse{
+		Window: uiOverviewWindow{
+			Series: []int{3, 4},
+			Counts: uiOverviewCounts{Messages: 7, Threads: 3, Listening: 3, Busy: 0, Silent: 0, Humans: 1, Guests: 2},
+			Sessions: []uiOverviewSession{
+				{SessionID: 1, Code: "w1", IsMine: true, State: "listening", Spaces: []string{"work"},
+					Threads: []uiOverviewSessionThread{{ThreadID: 10}, {ThreadID: 20}}},
+				{SessionID: 2, Code: "p1", IsMine: true, State: "listening", Spaces: []string{"personal"},
+					HandoffCodes: []string{"p0"}, Threads: []uiOverviewSessionThread{{ThreadID: 20}}},
+				{SessionID: 3, Code: "u1", IsMine: true, State: "listening", Spaces: []string{}},
 			},
-			"threads": []map[string]any{
-				{"id": int64(10), "state": "open", "messages": 3, "series": []int{1, 2}, "spaces": []string{"work"},
-					"sessions": []map[string]any{{"code": "w1"}, {"code": "p1"}}, "members": []string{"w1", "p1", "p0"},
-					"humans": []map[string]any{{"handle": "op@h", "recent": 1, "member": false}}},
-				{"id": int64(20), "state": "open", "messages": 4, "series": []int{2, 2}, "spaces": []string{"personal"}},
-				{"id": int64(30), "state": "open", "messages": 0, "series": []int{0, 0}, "spaces": []string{}},
+			Threads: []uiOverviewThread{
+				{ID: 10, State: "open", Messages: 3, Series: []int{1, 2}, Spaces: []string{"work"},
+					Sessions: []uiOverviewThreadSession{{Code: "w1"}, {Code: "p1"}}, Members: []string{"w1", "p1", "p0"},
+					Humans: []uiOverviewThreadHuman{{Handle: "op@h", Recent: 1, Member: false}}},
+				{ID: 20, State: "open", Messages: 4, Series: []int{2, 2}, Spaces: []string{"personal"}},
+				{ID: 30, State: "open", Messages: 0, Series: []int{0, 0}, Spaces: []string{}},
 			},
-			"humans": []map[string]any{
-				{"handle": "op@h", "messages": 5, "recent": 3, "threads": []map[string]any{
-					{"thread_id": int64(10), "messages": 2, "member": false}, {"thread_id": int64(20), "messages": 3, "member": true}}},
+			Humans: []uiOverviewHuman{
+				{Handle: "op@h", Messages: 5, Recent: 3, Threads: []uiOverviewHumanThread{
+					{ThreadID: 10, Messages: 2, Member: boolPtr(false)}, {ThreadID: 20, Messages: 3, Member: boolPtr(true)}}},
 			},
-			"guests": []map[string]any{{"thread_id": int64(10)}, {"thread_id": int64(20)}},
+			Guests: []uiOverviewGuest{{ThreadID: 10}, {ThreadID: 20}},
 		},
-		"liaisons": []map[string]any{{"session_code": "w1"}, {"session_code": "p1"}},
-		"teams": []map[string]any{
-			{"id": int64(1), "organization_id": int64(5), "agents": []map[string]any{{"session_code": "p1"}}, "shared_threads": []map[string]any{}},
-			{"id": int64(2), "organization_id": int64(6), "agents": []map[string]any{}, "shared_threads": []map[string]any{{"id": int64(10), "state": "open"}}},
-			{"id": int64(3), "organization_id": int64(6), "agents": []map[string]any{}, "shared_threads": []map[string]any{}},
+		Liaisons: []uiOverviewLiaison{{SessionCode: "w1"}, {SessionCode: "p1"}},
+		Teams: []uiOverviewTeam{
+			{ID: 1, OrganizationID: 5, Agents: []uiOverviewTeamAgent{{SessionCode: "p1"}}, SharedThreads: []uiOverviewSharedThread{}},
+			{ID: 2, OrganizationID: 6, Agents: []uiOverviewTeamAgent{}, SharedThreads: []uiOverviewSharedThread{{ID: 10, State: "open"}}},
+			{ID: 3, OrganizationID: 6, Agents: []uiOverviewTeamAgent{}, SharedThreads: []uiOverviewSharedThread{}},
 		},
-		"organizations": []map[string]any{{"id": int64(5)}, {"id": int64(6)}},
-		"sharing":       map[string]any{"active": true},
+		Organizations: []uiOverviewOrg{{ID: 5}, {ID: 6}},
+		Sharing:       uiOverviewSharing{Active: true},
 	}
 }
 
@@ -52,57 +52,84 @@ func TestFilterOverviewByContext(t *testing.T) {
 
 	p := overviewFixture()
 	filterOverviewByContext(p, "work", nil)
-	w := p["window"].(map[string]any)
-	codes := func(list []map[string]any, key string) []any {
+	w := &p.Window
+	sessionCodes := func(list []uiOverviewSession) []any {
 		out := []any{}
 		for _, it := range list {
-			out = append(out, it[key])
+			out = append(out, it.Code)
 		}
 		return out
 	}
-	if got := codes(w["sessions"].([]map[string]any), "code"); !reflect.DeepEqual(got, []any{"w1", "u1"}) {
+	threadIDs := func(list []uiOverviewThread) []any {
+		out := []any{}
+		for _, it := range list {
+			out = append(out, it.ID)
+		}
+		return out
+	}
+	if got := sessionCodes(w.Sessions); !reflect.DeepEqual(got, []any{"w1", "u1"}) {
 		t.Errorf("sessions = %v", got)
 	}
-	if got := codes(w["threads"].([]map[string]any), "id"); !reflect.DeepEqual(got, []any{int64(10), int64(30)}) {
+	if got := threadIDs(w.Threads); !reflect.DeepEqual(got, []any{int64(10), int64(30)}) {
 		t.Errorf("threads = %v", got)
 	}
-	s1 := w["sessions"].([]map[string]any)[0]
-	if got := codes(s1["threads"].([]map[string]any), "thread_id"); !reflect.DeepEqual(got, []any{int64(10)}) {
-		t.Errorf("session w1 threads = %v", got)
+	s1 := w.Sessions[0]
+	gotThreadIDs := []any{}
+	for _, th := range s1.Threads {
+		gotThreadIDs = append(gotThreadIDs, th.ThreadID)
 	}
-	t10 := w["threads"].([]map[string]any)[0]
-	if got := codes(t10["sessions"].([]map[string]any), "code"); !reflect.DeepEqual(got, []any{"w1"}) {
-		t.Errorf("thread 10 sessions = %v", got)
+	if !reflect.DeepEqual(gotThreadIDs, []any{int64(10)}) {
+		t.Errorf("session w1 threads = %v", gotThreadIDs)
 	}
-	if got := t10["members"].([]string); !reflect.DeepEqual(got, []string{"w1"}) {
-		t.Errorf("thread 10 members = %v (handoff code of a hidden session must leave too)", got)
+	t10 := w.Threads[0]
+	codes := []any{}
+	for _, s := range t10.Sessions {
+		codes = append(codes, s.Code)
 	}
-	hum := w["humans"].([]map[string]any)[0]
-	if hum["messages"] != 2 || hum["recent"] != 1 {
-		t.Errorf("human: messages %v recent %v, want 2 and 1", hum["messages"], hum["recent"])
+	if !reflect.DeepEqual(codes, []any{"w1"}) {
+		t.Errorf("thread 10 sessions = %v", codes)
 	}
-	if got := len(w["guests"].([]map[string]any)); got != 1 {
+	if !reflect.DeepEqual(t10.Members, []string{"w1"}) {
+		t.Errorf("thread 10 members = %v (handoff code of a hidden session must leave too)", t10.Members)
+	}
+	hum := w.Humans[0]
+	if hum.Messages != 2 || hum.Recent != 1 {
+		t.Errorf("human: messages %v recent %v, want 2 and 1", hum.Messages, hum.Recent)
+	}
+	if got := len(w.Guests); got != 1 {
 		t.Errorf("guests = %d, want 1", got)
 	}
-	c := w["counts"].(map[string]any)
-	want := map[string]any{"messages": 3, "threads": 2, "listening": 2, "busy": 0, "silent": 0, "humans": 1, "guests": 1, "keep": 9}
-	if !reflect.DeepEqual(c, want) {
-		t.Errorf("counts = %v, want %v", c, want)
+	c := w.Counts
+	want := uiOverviewCounts{Messages: 3, Threads: 2, Listening: 2, Busy: 0, Silent: 0, Humans: 1, Guests: 1}
+	if c != want {
+		t.Errorf("counts = %+v, want %+v", c, want)
 	}
-	if got := w["series"].([]int); !reflect.DeepEqual(got, []int{1, 2}) {
-		t.Errorf("series = %v", got)
+	if !reflect.DeepEqual(w.Series, []int{1, 2}) {
+		t.Errorf("series = %v", w.Series)
 	}
-	if got := codes(p["liaisons"].([]map[string]any), "session_code"); !reflect.DeepEqual(got, []any{"w1"}) {
-		t.Errorf("liaisons = %v", got)
+	gotLiaisons := []any{}
+	for _, l := range p.Liaisons {
+		gotLiaisons = append(gotLiaisons, l.SessionCode)
+	}
+	if !reflect.DeepEqual(gotLiaisons, []any{"w1"}) {
+		t.Errorf("liaisons = %v", gotLiaisons)
 	}
 	// Team 1's only activity was the hidden session: it leaves; team 3 had none: it stays.
-	if got := codes(p["teams"].([]map[string]any), "id"); !reflect.DeepEqual(got, []any{int64(2), int64(3)}) {
-		t.Errorf("teams = %v", got)
+	teamIDs := []any{}
+	for _, team := range p.Teams {
+		teamIDs = append(teamIDs, team.ID)
 	}
-	if got := codes(p["organizations"].([]map[string]any), "id"); !reflect.DeepEqual(got, []any{int64(6)}) {
-		t.Errorf("organizations = %v", got)
+	if !reflect.DeepEqual(teamIDs, []any{int64(2), int64(3)}) {
+		t.Errorf("teams = %v", teamIDs)
 	}
-	if p["sharing"].(map[string]any)["active"] != true {
+	orgIDs := []any{}
+	for _, o := range p.Organizations {
+		orgIDs = append(orgIDs, o.ID)
+	}
+	if !reflect.DeepEqual(orgIDs, []any{int64(6)}) {
+		t.Errorf("organizations = %v", orgIDs)
+	}
+	if !p.Sharing.Active {
 		t.Errorf("sharing.active: want true (a liaison stays)")
 	}
 }
@@ -113,38 +140,37 @@ func TestFilterOverviewByContext(t *testing.T) {
 func TestFilterOverviewByContextKeepsHumanMemberFlags(t *testing.T) {
 	p := overviewFixture()
 	filterOverviewByContext(p, "work", nil)
-	w := p["window"].(map[string]any)
+	w := &p.Window
 	// The human left thread 10 (kept) and still takes part in thread 20 (hidden).
-	t10 := w["threads"].([]map[string]any)[0]
-	if got := t10["humans"].([]map[string]any)[0]["member"]; got != false {
+	t10 := w.Threads[0]
+	if got := t10.Humans[0].Member; got != false {
 		t.Errorf("thread 10 humans[0].member = %v, want false (kept as is)", got)
 	}
-	threads := w["humans"].([]map[string]any)[0]["threads"].([]map[string]any)
-	want := []map[string]any{{"thread_id": int64(10), "messages": 2, "member": false}}
+	threads := w.Humans[0].Threads
+	want := []uiOverviewHumanThread{{ThreadID: 10, Messages: 2, Member: boolPtr(false)}}
 	if !reflect.DeepEqual(threads, want) {
 		t.Errorf("human threads = %v, want %v", threads, want)
 	}
 }
 
-// A user alone: no liaison, no team, threads without a team (a typed nil pointer in `any`,
-// as the overview builds it). Under a filter, sharing stays inactive.
+// A user alone: no liaison, no team, threads without a team (a nil pointer, as the
+// overview builds it). Under a filter, sharing stays inactive.
 func TestFilterOverviewByContextSharingAloneStaysInactive(t *testing.T) {
-	var noTeam *int64
-	p := map[string]any{
-		"window": map[string]any{
-			"sessions": []map[string]any{},
-			"threads": []map[string]any{
-				{"id": int64(10), "state": "open", "team_id": noTeam, "sharing": nil, "spaces": []string{"work"}},
+	p := &uiOverviewResponse{
+		Window: uiOverviewWindow{
+			Sessions: []uiOverviewSession{},
+			Threads: []uiOverviewThread{
+				{ID: 10, State: "open", TeamID: nil, Sharing: nil, Spaces: []string{"work"}},
 			},
 		},
-		"liaisons":      []map[string]any{},
-		"teams":         []map[string]any{},
-		"organizations": []map[string]any{},
-		"sharing":       map[string]any{"active": false},
+		Liaisons:      []uiOverviewLiaison{},
+		Teams:         []uiOverviewTeam{},
+		Organizations: []uiOverviewOrg{},
+		Sharing:       uiOverviewSharing{Active: false},
 	}
 	filterOverviewByContext(p, "work", nil)
-	if p["sharing"].(map[string]any)["active"] != false {
-		t.Errorf("sharing.active: want false for a user alone (team_id is a nil pointer)")
+	if p.Sharing.Active {
+		t.Errorf("sharing.active: want false for a user alone (team_id is nil)")
 	}
 }
 
@@ -153,8 +179,8 @@ func TestFilterOverviewByContextHiddenTeam(t *testing.T) {
 	p := overviewFixture()
 	filterOverviewByContext(p, "work", map[int64]bool{1: true, 2: false, 3: true})
 	ids := []any{}
-	for _, team := range p["teams"].([]map[string]any) {
-		ids = append(ids, team["id"])
+	for _, team := range p.Teams {
+		ids = append(ids, team.ID)
 	}
 	// The team rule decides: 1 stays although its activity left, 2 is hidden.
 	if !reflect.DeepEqual(ids, []any{int64(1), int64(3)}) {

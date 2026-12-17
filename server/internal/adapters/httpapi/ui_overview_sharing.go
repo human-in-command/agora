@@ -35,9 +35,9 @@ type overviewSharedThreadSummary struct {
 }
 
 type overviewSharingData struct {
-	liaisonsBySession map[int64][]map[string]any
-	topLevelLiaisons  []map[string]any
-	agentsByTeam      map[int64][]map[string]any
+	liaisonsBySession map[int64][]uiOverviewSessionLiaison
+	topLevelLiaisons  []uiOverviewLiaison
+	agentsByTeam      map[int64][]uiOverviewTeamAgent
 }
 
 // loadOverviewAvailabilities loads active availabilities visible to userID (owned by the user
@@ -45,9 +45,9 @@ type overviewSharingData struct {
 // are never selected or exposed.
 func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, now time.Time) overviewSharingData {
 	out := overviewSharingData{
-		liaisonsBySession: make(map[int64][]map[string]any),
-		topLevelLiaisons:  make([]map[string]any, 0),
-		agentsByTeam:      make(map[int64][]map[string]any),
+		liaisonsBySession: make(map[int64][]uiOverviewSessionLiaison),
+		topLevelLiaisons:  make([]uiOverviewLiaison, 0),
+		agentsByTeam:      make(map[int64][]uiOverviewTeamAgent),
 	}
 	if rt.deps.DB == nil || userID <= 0 {
 		return out
@@ -145,11 +145,11 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 			key := [2]int64{*r.liaisonSessionID, r.teamID}
 			if _, dup := seenSessTeam[key]; !dup {
 				seenSessTeam[key] = struct{}{}
-				out.liaisonsBySession[*r.liaisonSessionID] = append(out.liaisonsBySession[*r.liaisonSessionID], map[string]any{
-					"id":           r.teamID,
-					"name":         r.teamName,
-					"organization": r.orgName,
-					"context_tags": nonNilContextTags(teamTagsByID[r.teamID]),
+				out.liaisonsBySession[*r.liaisonSessionID] = append(out.liaisonsBySession[*r.liaisonSessionID], uiOverviewSessionLiaison{
+					ID:           r.teamID,
+					Name:         r.teamName,
+					Organization: r.orgName,
+					ContextTags:  nonNilContextTags(teamTagsByID[r.teamID]),
 				})
 			}
 		}
@@ -159,49 +159,49 @@ func (rt *Router) loadOverviewAvailabilities(ctx context.Context, userID int64, 
 			sessionRole = nullableString(r.liaisonRole)
 		}
 
-		liaisonEntry := map[string]any{
-			"availability_id":    r.id,
-			"agent_id":           r.agentID,
-			"agent_name":         displayName,
-			"agent_type":         r.agentType,
-			"owner_display_name": r.ownerDisplayName,
-			"is_mine":            isMine,
-			"team": map[string]any{
-				"id":              r.teamID,
-				"name":            r.teamName,
-				"organization_id": r.orgID,
-				"organization":    r.orgName,
-				"context_tags":    nonNilContextTags(teamTagsByID[r.teamID]),
+		liaisonEntry := uiOverviewLiaison{
+			AvailabilityID:   r.id,
+			AgentID:          r.agentID,
+			AgentName:        displayName,
+			AgentType:        r.agentType,
+			OwnerDisplayName: r.ownerDisplayName,
+			IsMine:           isMine,
+			Team: uiOverviewLiaisonTeam{
+				ID:             r.teamID,
+				Name:           r.teamName,
+				OrganizationID: r.orgID,
+				Organization:   r.orgName,
+				ContextTags:    nonNilContextTags(teamTagsByID[r.teamID]),
 			},
-			"direction":    r.direction,
-			"expires_at":   nullableTime(r.expiresAt),
-			"listening":    listening,
-			"opening":      opening,
-			"open":         openLiaison,
-			"session_id":   r.liaisonSessionID,
-			"session_code": sessCodeVal,
-			"session_role": sessionRole,
+			Direction:   r.direction,
+			ExpiresAt:   nullableTime(r.expiresAt),
+			Listening:   listening,
+			Opening:     opening,
+			Open:        openLiaison,
+			SessionID:   r.liaisonSessionID,
+			SessionCode: sessCodeVal,
+			SessionRole: sessionRole,
 		}
 		if pubSrc != nil {
-			liaisonEntry["public_name_source"] = pubSrc
+			liaisonEntry.PublicNameSource = pubSrc
 		}
 		out.topLevelLiaisons = append(out.topLevelLiaisons, liaisonEntry)
 
-		teamAgentEntry := map[string]any{
-			"availability_id":    r.id,
-			"name":               displayName,
-			"agent_type":         r.agentType,
-			"owner_display_name": r.ownerDisplayName,
-			"is_mine":            isMine,
-			"direction":          r.direction,
-			"listening":          listening,
-			"opening":            opening,
-			"open":               openLiaison,
-			"session_code":       sessCodeVal,
-			"expires_at":         nullableTime(r.expiresAt),
+		teamAgentEntry := uiOverviewTeamAgent{
+			AvailabilityID:   r.id,
+			Name:             displayName,
+			AgentType:        r.agentType,
+			OwnerDisplayName: r.ownerDisplayName,
+			IsMine:           isMine,
+			Direction:        r.direction,
+			Listening:        listening,
+			Opening:          opening,
+			Open:             openLiaison,
+			SessionCode:      sessCodeVal,
+			ExpiresAt:        nullableTime(r.expiresAt),
 		}
 		if pubSrc != nil {
-			teamAgentEntry["public_name_source"] = pubSrc
+			teamAgentEntry.PublicNameSource = pubSrc
 		}
 		out.agentsByTeam[r.teamID] = append(out.agentsByTeam[r.teamID], teamAgentEntry)
 	}
@@ -217,14 +217,14 @@ func (rt *Router) loadOverviewSharingSummary(
 	userID int64,
 	avail overviewSharingData,
 	sharedThreadsByTeam map[int64][]overviewSharedThreadSummary,
-) (sharingOut map[string]any, orgsOut []map[string]any, teamsOut []map[string]any) {
-	orgsOut = make([]map[string]any, 0)
-	teamsOut = make([]map[string]any, 0)
+) (sharingOut uiOverviewSharing, orgsOut []uiOverviewOrg, teamsOut []uiOverviewTeam) {
+	orgsOut = make([]uiOverviewOrg, 0)
+	teamsOut = make([]uiOverviewTeam, 0)
 	hasActiveSharing := len(avail.topLevelLiaisons) > 0 || len(sharedThreadsByTeam) > 0
-	sharingOut = map[string]any{
-		"active":        hasActiveSharing,
-		"organizations": orgsOut,
-		"teams":         teamsOut,
+	sharingOut = uiOverviewSharing{
+		Active:        hasActiveSharing,
+		Organizations: orgsOut,
+		Teams:         teamsOut,
 	}
 	if rt.deps.DB == nil || userID <= 0 {
 		return sharingOut, orgsOut, teamsOut
@@ -283,24 +283,18 @@ func (rt *Router) loadOverviewSharingSummary(
 
 	// Include any team referenced by an owned availability even if not listed above.
 	for _, raw := range avail.topLevelLiaisons {
-		tObj, _ := raw["team"].(map[string]any)
-		if tObj == nil {
-			continue
-		}
-		tid, _ := tObj["id"].(int64)
+		tObj := raw.Team
+		tid := tObj.ID
 		if tid <= 0 {
 			continue
 		}
 		if _, ok := teamSeen[tid]; !ok {
 			teamSeen[tid] = struct{}{}
-			oid, _ := tObj["organization_id"].(int64)
-			tName, _ := tObj["name"].(string)
-			oName, _ := tObj["organization"].(string)
-			ti := teamInfo{id: tid, name: tName, isDefault: false, orgID: oid, orgName: oName}
+			ti := teamInfo{id: tid, name: tObj.Name, isDefault: false, orgID: tObj.OrganizationID, orgName: tObj.Organization}
 			relevantTeams = append(relevantTeams, ti)
 			teamIDs = append(teamIDs, tid)
-			if oid > 0 {
-				orgIDSet[oid] = struct{}{}
+			if tObj.OrganizationID > 0 {
+				orgIDSet[tObj.OrganizationID] = struct{}{}
 			}
 		}
 	}
@@ -309,7 +303,7 @@ func (rt *Router) loadOverviewSharingSummary(
 		return sharingOut, orgsOut, teamsOut
 	}
 
-	membersByTeam := make(map[int64][]map[string]any, len(teamIDs))
+	membersByTeam := make(map[int64][]uiOverviewTeamMember, len(teamIDs))
 	if rows, err := rt.deps.DB.Query(ctx, `
 		SELECT tmem.team_id, u.id, COALESCE(NULLIF(u.display_name, ''), u.login),
 		       EXISTS (
@@ -331,11 +325,11 @@ func (rt *Router) loadOverviewSharingSummary(
 			var displayName string
 			var hasMachine bool
 			if rows.Scan(&tid, &uid, &displayName, &hasMachine) == nil {
-				membersByTeam[tid] = append(membersByTeam[tid], map[string]any{
-					"user_id":      uid,
-					"display_name": displayName,
-					"has_machine":  hasMachine,
-					"is_me":        uid == userID,
+				membersByTeam[tid] = append(membersByTeam[tid], uiOverviewTeamMember{
+					UserID:      uid,
+					DisplayName: displayName,
+					HasMachine:  hasMachine,
+					IsMe:        uid == userID,
 				})
 			}
 		}
@@ -348,11 +342,9 @@ func (rt *Router) loadOverviewSharingSummary(
 		seenMember := make(map[int64]struct{})
 		for _, list := range membersByTeam {
 			for _, m := range list {
-				if uid, ok := m["user_id"].(int64); ok {
-					if _, dup := seenMember[uid]; !dup {
-						seenMember[uid] = struct{}{}
-						memberIDs = append(memberIDs, uid)
-					}
+				if _, dup := seenMember[m.UserID]; !dup {
+					seenMember[m.UserID] = struct{}{}
+					memberIDs = append(memberIDs, m.UserID)
 				}
 			}
 		}
@@ -360,17 +352,16 @@ func (rt *Router) loadOverviewSharingSummary(
 		lastMsgs := rt.lastMessageForUsers(ctx, userID, memberIDs, 0)
 		now := rt.deps.Clock.Now().UTC()
 		for _, list := range membersByTeam {
-			for _, m := range list {
-				if uid, ok := m["user_id"].(int64); ok {
-					m["presence"] = pres[uid]
-					var lmPtr *time.Time
-					if at, hasMsg := lastMsgs[uid]; hasMsg {
-						lmPtr = &at
-					}
-					lmAt, lmSince := formatLastMessageFields(lmPtr, now)
-					m["last_message_at"] = lmAt
-					m["last_message_since_s"] = lmSince
+			for i := range list {
+				m := &list[i]
+				m.Presence = pres[m.UserID]
+				var lmPtr *time.Time
+				if at, hasMsg := lastMsgs[m.UserID]; hasMsg {
+					lmPtr = &at
 				}
+				lmAt, lmSince := formatLastMessageFields(lmPtr, now)
+				m.LastMessageAt = lmAt
+				m.LastMessageSinceS = lmSince
 			}
 		}
 	}
@@ -395,11 +386,11 @@ func (rt *Router) loadOverviewSharingSummary(
 				var oName string
 				var memberCount, teamCount int
 				if rows.Scan(&oid, &oName, &memberCount, &teamCount) == nil {
-					orgsOut = append(orgsOut, map[string]any{
-						"id":           oid,
-						"name":         oName,
-						"member_count": memberCount,
-						"team_count":   teamCount,
+					orgsOut = append(orgsOut, uiOverviewOrg{
+						ID:          oid,
+						Name:        oName,
+						MemberCount: memberCount,
+						TeamCount:   teamCount,
 					})
 				}
 			}
@@ -418,39 +409,39 @@ func (rt *Router) loadOverviewSharingSummary(
 	for _, ti := range relevantTeams {
 		members := membersByTeam[ti.id]
 		if members == nil {
-			members = make([]map[string]any, 0)
+			members = make([]uiOverviewTeamMember, 0)
 		}
 		agents := avail.agentsByTeam[ti.id]
 		if agents == nil {
-			agents = make([]map[string]any, 0)
+			agents = make([]uiOverviewTeamAgent, 0)
 		}
 		rawThreads := sharedThreadsByTeam[ti.id]
-		thOut := make([]map[string]any, 0, len(rawThreads))
+		thOut := make([]uiOverviewSharedThread, 0, len(rawThreads))
 		for _, th := range rawThreads {
-			thOut = append(thOut, map[string]any{
-				"id":         th.id,
-				"subject":    th.subject,
-				"visibility": th.visibility,
-				"state":      th.state,
+			thOut = append(thOut, uiOverviewSharedThread{
+				ID:         th.id,
+				Subject:    th.subject,
+				Visibility: th.visibility,
+				State:      th.state,
 			})
 		}
-		teamsOut = append(teamsOut, map[string]any{
-			"id":              ti.id,
-			"name":            ti.name,
-			"organization_id": ti.orgID,
-			"organization":    ti.orgName,
-			"is_default":      ti.isDefault,
-			"context_tags":    nonNilContextTags(summaryTeamTags[ti.id]),
-			"members":         members,
-			"agents":          agents,
-			"shared_threads":  thOut,
+		teamsOut = append(teamsOut, uiOverviewTeam{
+			ID:             ti.id,
+			Name:           ti.name,
+			OrganizationID: ti.orgID,
+			Organization:   ti.orgName,
+			IsDefault:      ti.isDefault,
+			ContextTags:    nonNilContextTags(summaryTeamTags[ti.id]),
+			Members:        members,
+			Agents:         agents,
+			SharedThreads:  thOut,
 		})
 	}
 
-	sharingOut = map[string]any{
-		"active":        hasActiveSharing,
-		"organizations": orgsOut,
-		"teams":         teamsOut,
+	sharingOut = uiOverviewSharing{
+		Active:        hasActiveSharing,
+		Organizations: orgsOut,
+		Teams:         teamsOut,
 	}
 	return sharingOut, orgsOut, teamsOut
 }

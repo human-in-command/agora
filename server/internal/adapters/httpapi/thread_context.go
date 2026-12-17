@@ -243,108 +243,136 @@ func nonNilContextTags(tags []string) []string {
 // foreign session its context derived from the threads it takes part in (a team's own tags play
 // no part), and each thread its context (`context_tags`, `context_projects`, `awaits_me`,
 // `my_wakeup`).
-func (rt *Router) addOverviewContexts(ctx context.Context, userID int64, sessions, threads []map[string]any) {
+func (rt *Router) addOverviewContexts(ctx context.Context, userID int64, sessions []uiOverviewSession, threads []uiOverviewThread) {
+	contexts, threadIDsByCode := rt.addOverviewThreadContexts(ctx, userID, threads)
+	rt.addOverviewSessionContexts(ctx, userID, sessions, contexts, threadIDsByCode)
+}
+
+// addOverviewThreadContexts derives each thread's context and indexes the threads by the
+// codes of their session lines and members.
+func (rt *Router) addOverviewThreadContexts(ctx context.Context, userID int64, threads []uiOverviewThread) (map[int64]threadContext, map[string][]int64) {
 	threadIDs := make([]int64, 0, len(threads))
 	for _, t := range threads {
-		if id, ok := t["id"].(int64); ok {
-			threadIDs = append(threadIDs, id)
-		}
+		threadIDs = append(threadIDs, t.ID)
 	}
 	contexts := rt.loadThreadContexts(ctx, userID, threadIDs)
 	threadIDsByCode := make(map[string][]int64)
-	for _, t := range threads {
-		id, _ := t["id"].(int64)
-		for k, v := range threadContextJSON(contexts[id]) {
-			t[k] = v
-		}
-		if id <= 0 {
+	for i := range threads {
+		t := &threads[i]
+		setThreadContextFields(t, contexts[t.ID])
+		if t.ID <= 0 {
 			continue
 		}
-		if sessEntries, ok := t["sessions"].([]map[string]any); ok {
-			for _, p := range sessEntries {
-				if code, ok := p["code"].(string); ok && code != "" {
-					threadIDsByCode[code] = append(threadIDsByCode[code], id)
-				}
+		for _, p := range t.Sessions {
+			if p.Code != "" {
+				threadIDsByCode[p.Code] = append(threadIDsByCode[p.Code], t.ID)
 			}
 		}
-		if memCodes, ok := t["members"].([]string); ok {
-			for _, code := range memCodes {
-				if code != "" {
-					threadIDsByCode[code] = append(threadIDsByCode[code], id)
-				}
+		for _, code := range t.Members {
+			if code != "" {
+				threadIDsByCode[code] = append(threadIDsByCode[code], t.ID)
 			}
 		}
 	}
+	return contexts, threadIDsByCode
+}
 
+// addOverviewSessionContexts attaches each session's derived `spaces`: the user's own project
+// for their own sessions, the union of the threads' contexts for a foreign session.
+func (rt *Router) addOverviewSessionContexts(ctx context.Context, userID int64, sessions []uiOverviewSession, contexts map[int64]threadContext, threadIDsByCode map[string][]int64) {
 	sessionIDs := make([]int64, 0, len(sessions))
 	for _, s := range sessions {
-		if id, ok := s["session_id"].(int64); ok {
-			sessionIDs = append(sessionIDs, id)
-		}
+		sessionIDs = append(sessionIDs, s.SessionID)
 	}
-	spacesBySession := make(map[int64]domain.SpaceSet, len(sessionIDs))
-	if rt.deps.DB != nil && userID > 0 && len(sessionIDs) > 0 {
-		idx := rt.loadProjectIndex(ctx, userID)
-		if rows, err := rt.deps.DB.Query(ctx, `
-			SELECT s.id, `+sessionProjectColumnsSQL+`
-			FROM sessions s
-			`+sessionProjectJoinsSQL+`
-			WHERE s.id = ANY($1::bigint[])
-		`, sessionIDs); err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var sid int64
-				var sp sessionProjectRow
-				if err := rows.Scan(append([]any{&sid}, sp.dest()...)...); err != nil {
-					continue
-				}
-				if p, ok := sp.resolve(userID, idx); ok {
-					spacesBySession[sid] = domain.SpaceSet{
-						Keys:      domain.UnionSpaceKeys([][]string{p.Spaces}),
-						AllSpaces: p.AllSpaces,
-					}
-				}
-			}
-		}
-	}
-	for _, s := range sessions {
-		isMine, hasMine := s["is_mine"].(bool)
-		if hasMine && !isMine {
-			var affiliations []domain.SpaceSet
-			seenTh := make(map[int64]struct{})
-			addThread := func(tid int64) {
-				if tid <= 0 {
-					return
-				}
-				if _, dup := seenTh[tid]; dup {
-					return
-				}
-				seenTh[tid] = struct{}{}
-				affiliations = append(affiliations, contexts[tid].spaces)
-			}
-			if thRefs, ok := s["threads"].([]map[string]any); ok {
-				for _, tr := range thRefs {
-					if tid, ok := tr["thread_id"].(int64); ok {
-						addThread(tid)
-					}
-				}
-			}
-			if code, ok := s["code"].(string); ok && code != "" {
-				for _, tid := range threadIDsByCode[code] {
-					addThread(tid)
-				}
-			}
-			if handoffs, ok := s["handoff_codes"].([]string); ok {
-				for _, hc := range handoffs {
-					for _, tid := range threadIDsByCode[hc] {
-						addThread(tid)
-					}
-				}
-			}
-			setItemSpaces(s, domain.ForeignSessionSpaceSet(affiliations))
+	spacesBySession := rt.loadOverviewSessionSpaces(ctx, userID, sessionIDs)
+	for i := range sessions {
+		s := &sessions[i]
+		if !s.IsMine {
+			setOverviewSessionSpaces(s, domain.ForeignSessionSpaceSet(overviewSessionAffiliations(s, contexts, threadIDsByCode)))
 			continue
 		}
-		id, _ := s["session_id"].(int64)
-		setItemSpaces(s, spacesBySession[id])
+		setOverviewSessionSpaces(s, spacesBySession[s.SessionID])
 	}
+}
+
+// loadOverviewSessionSpaces resolves each session's own project space set.
+func (rt *Router) loadOverviewSessionSpaces(ctx context.Context, userID int64, sessionIDs []int64) map[int64]domain.SpaceSet {
+	spacesBySession := make(map[int64]domain.SpaceSet, len(sessionIDs))
+	if rt.deps.DB == nil || userID <= 0 || len(sessionIDs) == 0 {
+		return spacesBySession
+	}
+	idx := rt.loadProjectIndex(ctx, userID)
+	if rows, err := rt.deps.DB.Query(ctx, `
+		SELECT s.id, `+sessionProjectColumnsSQL+`
+		FROM sessions s
+		`+sessionProjectJoinsSQL+`
+		WHERE s.id = ANY($1::bigint[])
+	`, sessionIDs); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var sid int64
+			var sp sessionProjectRow
+			if err := rows.Scan(append([]any{&sid}, sp.dest()...)...); err != nil {
+				continue
+			}
+			if p, ok := sp.resolve(userID, idx); ok {
+				spacesBySession[sid] = domain.SpaceSet{
+					Keys:      domain.UnionSpaceKeys([][]string{p.Spaces}),
+					AllSpaces: p.AllSpaces,
+				}
+			}
+		}
+	}
+	return spacesBySession
+}
+
+// overviewSessionAffiliations lists the contexts of the threads a foreign session takes
+// part in (its own thread lines, its code, its handoff codes).
+func overviewSessionAffiliations(s *uiOverviewSession, contexts map[int64]threadContext, threadIDsByCode map[string][]int64) []domain.SpaceSet {
+	var affiliations []domain.SpaceSet
+	seenTh := make(map[int64]struct{})
+	addThread := func(tid int64) {
+		if tid <= 0 {
+			return
+		}
+		if _, dup := seenTh[tid]; dup {
+			return
+		}
+		seenTh[tid] = struct{}{}
+		affiliations = append(affiliations, contexts[tid].spaces)
+	}
+	for _, tr := range s.Threads {
+		addThread(tr.ThreadID)
+	}
+	if s.Code != "" {
+		for _, tid := range threadIDsByCode[s.Code] {
+			addThread(tid)
+		}
+	}
+	for _, hc := range s.HandoffCodes {
+		for _, tid := range threadIDsByCode[hc] {
+			addThread(tid)
+		}
+	}
+	return affiliations
+}
+
+// setThreadContextFields is the typed twin of the threadContextJSON merge: the
+// same five keys, with the same non-nil defaults.
+func setThreadContextFields(t *uiOverviewThread, c threadContext) {
+	projects := c.projects
+	if projects == nil {
+		projects = []string{}
+	}
+	t.Spaces = nonNilStrings(c.spaces.Keys)
+	t.AllSpaces = c.spaces.AllSpaces
+	t.ContextProjects = projects
+	t.AwaitsMe = c.awaitsMe
+	t.MyWakeup = c.myWakeup
+}
+
+// setOverviewSessionSpaces is the typed twin of setItemSpaces for overview sessions.
+func setOverviewSessionSpaces(s *uiOverviewSession, set domain.SpaceSet) {
+	s.Spaces = nonNilStrings(set.Keys)
+	s.AllSpaces = set.AllSpaces
 }

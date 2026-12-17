@@ -1512,7 +1512,81 @@ func computeOverviewPeriod(now time.Time, windowH int) (windowStart time.Time, b
 	}
 }
 
-func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, windowH int) map[string]any {
+type overviewSessRow struct {
+	id, agentID, machineID, ownerUserID    int64
+	ownerDisplayName, code, role           string
+	handle, agentName, repo, agentType     string
+	startedAt, lastSeenAt                  time.Time
+	endedAt                                *time.Time
+	wakeMode                               string
+	model, reasoning, delivBlocked         *string
+	deliverer                              *string
+	delivererAt, heartbeatAt               *time.Time
+	ctxUsed, ctxMax                        *int
+	mNature, mState, mReason               *string
+	mMeasuredAt, mMeasuredFor              *time.Time
+	relaunchOf, toolAccountID              *int64
+	machine, accountProvider, accountLabel string
+	hibernated                             bool
+	hibernatedAt                           *time.Time
+}
+
+type overviewSessThCount struct {
+	threadID int64
+	count    int
+	recent   int
+}
+
+type overviewThreadRow struct {
+	id             int64
+	subj           string
+	state          string
+	thType         string
+	lastAct        time.Time
+	scope          string
+	teamID         *int64
+	teamVisibility string
+	teamName       string
+	orgName        string
+}
+
+type overviewThMsgRow struct {
+	ts               time.Time
+	sCode            string
+	aID              *int64
+	aType            string
+	aName            string
+	mName            string
+	ownerUserID      int64
+	ownerDisplayName string
+}
+
+type overviewLast3Row struct {
+	tid, mid, agentID, authorOwner int64
+	aCode                          *string
+	aName, aType, summary, excerpt string
+	ts                             time.Time
+}
+
+type overviewExtAuthor struct {
+	name             string
+	owner            string
+	agentType        string
+	publicNameSource string
+	human            bool
+	messages         int
+}
+
+type overviewHumRow struct {
+	aid      int64
+	handle   string
+	name     string
+	mach     string
+	repo     string
+	lastSeen time.Time
+}
+
+func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, windowH int) uiOverviewResponse {
 	if windowH < 0 {
 		windowH = 3
 	}
@@ -1523,58 +1597,24 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 	presenceCut := now.Add(-time.Duration(silentDeadMin) * time.Minute)
 	allTime := windowH == 0
 
-	var (
-		windowStart time.Time
-		bucketMin   int
-		buckets     int
-		sinceVal    any
-	)
-	if allTime {
-		var firstMsg *time.Time
-		if rt.deps.DB != nil && actor.UserID > 0 {
-			_ = rt.deps.DB.QueryRow(ctx, `
-				SELECT MIN(m.created_at)
-				FROM messages m
-				JOIN threads t ON t.id = m.thread_id
-				WHERE m.kind <> 'system' AND m.deleted_at IS NULL AND m.archived_at IS NULL
-				  AND `+userSeesThreadSQL("t", "$1")+`
-			`, actor.UserID).Scan(&firstMsg)
-		}
-		today := now.UTC().Truncate(24 * time.Hour)
-		startDay := today
-		if firstMsg != nil && !firstMsg.IsZero() {
-			fmDay := firstMsg.UTC().Truncate(24 * time.Hour)
-			if fmDay.Before(startDay) {
-				startDay = fmDay
-			}
-		}
-		windowStart = startDay
-		bucketMin = 1440
-		buckets = int(today.Sub(startDay)/(24*time.Hour)) + 1
-		if buckets < 1 {
-			buckets = 1
-		}
-		sinceVal = windowStart.Format(time.RFC3339)
-	} else {
-		windowStart, bucketMin, buckets, sinceVal = computeOverviewPeriod(now, windowH)
-	}
+	windowStart, bucketMin, buckets, sinceVal := rt.overviewWindowBounds(ctx, actor, windowH, now, allTime)
 	series := make([]int, buckets)
-	sessionsOut := make([]map[string]any, 0)
-	threadsOut := make([]map[string]any, 0)
-	humansOut := make([]map[string]any, 0)
-	guestsOut := make([]map[string]any, 0)
+	sessionsOut := make([]uiOverviewSession, 0)
+	threadsOut := make([]uiOverviewThread, 0)
+	humansOut := make([]uiOverviewHuman, 0)
+	guestsOut := make([]uiOverviewGuest, 0)
 	availData := overviewSharingData{
-		liaisonsBySession: make(map[int64][]map[string]any),
-		topLevelLiaisons:  make([]map[string]any, 0),
-		agentsByTeam:      make(map[int64][]map[string]any),
+		liaisonsBySession: make(map[int64][]uiOverviewSessionLiaison),
+		topLevelLiaisons:  make([]uiOverviewLiaison, 0),
+		agentsByTeam:      make(map[int64][]uiOverviewTeamAgent),
 	}
 	sharedThreadsByTeam := make(map[int64][]overviewSharedThreadSummary)
-	orgsOut := make([]map[string]any, 0)
-	teamsOut := make([]map[string]any, 0)
-	sharingSummary := map[string]any{
-		"active":        false,
-		"organizations": orgsOut,
-		"teams":         teamsOut,
+	orgsOut := make([]uiOverviewOrg, 0)
+	teamsOut := make([]uiOverviewTeam, 0)
+	sharingSummary := uiOverviewSharing{
+		Active:        false,
+		Organizations: orgsOut,
+		Teams:         teamsOut,
 	}
 
 	totalMsgs := 0
@@ -1582,1218 +1622,70 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 	listeningCount := 0
 	busyCount := 0
 	silentCount := 0
+	var resolveChainCode func(string) string
 
 	if rt.deps.DB != nil && actor.UserID > 0 {
 		availData = rt.loadOverviewAvailabilities(ctx, actor.UserID, now)
 		// Count non-system messages in window and aggregate directly into series buckets in SQL.
-		if rows, err := rt.deps.DB.Query(ctx, `
-			SELECT LEAST($3::int - 1, GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (m.created_at - $2::timestamptz)) / ($4::double precision * 60.0))::int)) AS bucket,
-			       COUNT(*)
-			FROM messages m
-			JOIN threads t ON t.id = m.thread_id
-			WHERE m.kind <> 'system' AND m.deleted_at IS NULL AND m.archived_at IS NULL
-			  AND m.created_at >= $2
-			  AND `+userSeesThreadSQL("t", "$1")+`
-			GROUP BY 1
-		`, actor.UserID, windowStart, buckets, bucketMin); err == nil {
-			for rows.Next() {
-				var idx, cnt int
-				if err := rows.Scan(&idx, &cnt); err == nil {
-					if idx < 0 {
-						idx = 0
-					}
-					if idx >= buckets {
-						idx = buckets - 1
-					}
-					series[idx] += cnt
-					totalMsgs += cnt
-				}
-			}
-			rows.Close()
-		}
+		series, totalMsgs = rt.loadOverviewWindowSeries(ctx, actor, series, windowStart, buckets, bucketMin)
 
 		timer.mark("window_series")
 
 		// Load repo color slots and optional custom colors for the current user.
-		repoSlots := make(map[string]int)
-		repoColors := make(map[string]string)
-		if rows, err := rt.deps.DB.Query(ctx, `SELECT repo, slot, color FROM repo_colors WHERE owner_user_id = $1`, actor.UserID); err == nil {
-			for rows.Next() {
-				var rName string
-				var slot int
-				var hexColor *string
-				if err := rows.Scan(&rName, &slot, &hexColor); err == nil {
-					repoSlots[rName] = slot
-					if hexColor != nil && *hexColor != "" {
-						repoColors[rName] = *hexColor
-					}
-				}
-			}
-			rows.Close()
-		}
+		repoSlots, repoColors := rt.loadRepoColorSlots(ctx, actor.UserID)
 
 		timer.mark("repo_colors")
 
-		// Load open sessions (alive within silent_dead_min or active in window)
-		// plus ended sessions that had non-system messages in the window.
-		codeToHeadCode := make(map[string]string)
-		resolveChainCode := func(code string) string {
-			if hc, ok := codeToHeadCode[code]; ok && hc != "" {
-				return hc
-			}
-			return code
-		}
-		if rows, err := rt.deps.DB.Query(ctx, uiOverviewSessionsSQL(),
-			actor.UserID, now, presenceCut, windowStart, allTime); err == nil {
-			type sessRow struct {
-				id, agentID, machineID, ownerUserID    int64
-				ownerDisplayName, code, role           string
-				handle, agentName, repo, agentType     string
-				startedAt, lastSeenAt                  time.Time
-				endedAt                                *time.Time
-				wakeMode                               string
-				model, reasoning, delivBlocked         *string
-				deliverer                              *string
-				delivererAt, heartbeatAt               *time.Time
-				ctxUsed, ctxMax                        *int
-				mNature, mState, mReason               *string
-				mMeasuredAt, mMeasuredFor              *time.Time
-				relaunchOf, toolAccountID              *int64
-				machine, accountProvider, accountLabel string
-				hibernated                             bool
-				hibernatedAt                           *time.Time
-			}
-			var sList []sessRow
-			var sids []int64
-			machSet := make(map[int64]struct{})
-			for rows.Next() {
-				var sr sessRow
-				if err := rows.Scan(
-					&sr.id, &sr.agentID, &sr.machineID, &sr.ownerUserID, &sr.ownerDisplayName,
-					&sr.code, &sr.role, &sr.handle, &sr.agentName, &sr.repo, &sr.agentType,
-					&sr.startedAt, &sr.endedAt, &sr.lastSeenAt,
-					&sr.wakeMode, &sr.model, &sr.reasoning, &sr.delivBlocked,
-					&sr.deliverer, &sr.delivererAt, &sr.heartbeatAt,
-					&sr.ctxUsed, &sr.ctxMax, &sr.mNature, &sr.mState, &sr.mReason, &sr.mMeasuredAt, &sr.mMeasuredFor,
-					&sr.relaunchOf, &sr.machine, &sr.toolAccountID, &sr.accountProvider, &sr.accountLabel,
-					&sr.hibernated, &sr.hibernatedAt,
-				); err == nil {
-					sList = append(sList, sr)
-					sids = append(sids, sr.id)
-					machSet[sr.machineID] = struct{}{}
-				}
-			}
-			rows.Close()
-
-			machIDs := make([]int64, 0, len(machSet))
-			for mid := range machSet {
-				machIDs = append(machIDs, mid)
-			}
-			declaredModels := loadInstallationDeclaredModels(ctx, rt.deps.DB, machIDs)
-			toolOutages := rt.loadActiveToolOutages(ctx, machIDs, now)
-
-			var presences map[int64]ports.SessionPresence
-			if rt.deps.Orchestration != nil && len(sids) > 0 {
-				presences = rt.deps.Orchestration.GetSessionPresences(ctx, sids)
-			}
-			deliveryStates := rt.loadAnswerReadings(ctx, sids)
-
-			// Load full relaunch_of lineage for handoff chain folding.
-			precedent := make(map[int64]int64, len(sids))
-			codeByID := make(map[int64]string, len(sids))
-			for _, sr := range sList {
-				codeByID[sr.id] = sr.code
-				if sr.relaunchOf != nil && *sr.relaunchOf > 0 {
-					precedent[sr.id] = *sr.relaunchOf
-				}
-			}
-			if len(sids) > 0 {
-				if aRows, aErr := rt.deps.DB.Query(ctx, `
-					WITH RECURSIVE anc AS (
-						SELECT id, code, relaunch_of FROM sessions WHERE id = ANY($1::bigint[])
-						UNION
-						SELECT p.id, p.code, p.relaunch_of FROM sessions p JOIN anc a ON p.id = a.relaunch_of
-					)
-					SELECT id, code, relaunch_of FROM anc
-				`, sids); aErr == nil {
-					for aRows.Next() {
-						var aid int64
-						var acode string
-						var aprev *int64
-						if aRows.Scan(&aid, &acode, &aprev) == nil {
-							codeByID[aid] = acode
-							if aprev != nil && *aprev > 0 {
-								precedent[aid] = *aprev
-							}
-						}
-					}
-					aRows.Close()
-				}
-			}
-			fold := domain.FoldChains(precedent, sids)
-			for _, sr := range sList {
-				headID := fold.Head[sr.id]
-				if headCode := codeByID[headID]; headCode != "" {
-					codeToHeadCode[sr.code] = headCode
-				}
-			}
-
-			// Batch-load per-session message counts (full window + 10-min recent window) to avoid N+1 scans.
-			type sessThCount struct {
-				threadID int64
-				count    int
-				recent   int
-			}
-			sessCountsByID := make(map[int64][]sessThCount, len(sids))
-			if len(sids) > 0 {
-				if mRows, mErr := rt.deps.DB.Query(ctx, `
-					WITH counts AS (
-						SELECT m.author_session, m.thread_id,
-						       COUNT(*) AS cnt,
-						       COUNT(*) FILTER (WHERE m.created_at >= $4) AS recent_cnt
-						FROM messages m
-						WHERE m.author_session = ANY($1::bigint[]) AND m.kind != 'system' AND m.deleted_at IS NULL AND m.archived_at IS NULL
-						  AND ($5::boolean OR m.created_at >= $2)
-						GROUP BY m.author_session, m.thread_id
-					)
-					SELECT c.author_session, c.thread_id, c.cnt, c.recent_cnt
-					FROM counts c
-					JOIN threads t ON t.id = c.thread_id
-					WHERE `+userSeesThreadSQL("t", "$3")+`
-					ORDER BY c.author_session ASC, c.thread_id ASC
-				`, sids, windowStart, actor.UserID, recentCutoff, allTime); mErr == nil {
-					for mRows.Next() {
-						var sid, tid int64
-						var c, rc int
-						if mRows.Scan(&sid, &tid, &c, &rc) == nil {
-							sessCountsByID[sid] = append(sessCountsByID[sid], sessThCount{threadID: tid, count: c, recent: rc})
-						}
-					}
-					mRows.Close()
-				}
-			}
-
-			// Accumulate message counts, recent counts, per-thread counts, and earliest started_at per chain head.
-			headMsgCount := make(map[int64]int, len(sList))
-			headRecentCount := make(map[int64]int, len(sList))
-			headThreadCounts := make(map[int64]map[int64]int, len(sList))
-			headStartedAt := make(map[int64]time.Time, len(sList))
-			for _, sr := range sList {
-				headID := fold.Head[sr.id]
-				if prevStart, ok := headStartedAt[headID]; !ok || sr.startedAt.Before(prevStart) {
-					headStartedAt[headID] = sr.startedAt
-				}
-				for _, sc := range sessCountsByID[sr.id] {
-					headMsgCount[headID] += sc.count
-					headRecentCount[headID] += sc.recent
-					if headThreadCounts[headID] == nil {
-						headThreadCounts[headID] = make(map[int64]int)
-					}
-					headThreadCounts[headID][sc.threadID] += sc.count
-				}
-			}
-
-			var foreignSessAgentIDs []int64
-			foreignSessByAgent := make(map[int64]int64)
-			for _, sr := range sList {
-				if sr.ownerUserID != actor.UserID && sr.agentID > 0 && !domain.IsHumanAgentType(sr.agentType) && !domain.IsGuestAgentType(sr.agentType) {
-					foreignSessAgentIDs = append(foreignSessAgentIDs, sr.agentID)
-					foreignSessByAgent[sr.agentID] = sr.id
-				}
-			}
-			foreignSessPubNames := rt.resolvePublicAgentNames(ctx, foreignSessAgentIDs, foreignSessByAgent)
-
-			nextSlot := len(repoSlots)
-			sessOwnerIDs := make([]int64, 0, len(sList))
-			sessionIDs := make([]int64, 0, len(sList))
-			for _, sr := range sList {
-				sessionIDs = append(sessionIDs, sr.id)
-				if sr.ownerUserID > 0 {
-					sessOwnerIDs = append(sessOwnerIDs, sr.ownerUserID)
-				}
-			}
-			levelOverridesByOwner := rt.loadUserLevelOverridesByOwners(ctx, sessOwnerIDs)
-			levelChoicesByOwner := rt.loadUserLevelModelChoicesByOwners(ctx, sessOwnerIDs)
-			requestedLevels := rt.requestedSessionLevels(ctx, sessionIDs)
-			for _, sr := range sList {
-				// Emit one node per handoff chain (the head session).
-				if fold.Head[sr.id] != sr.id {
-					continue
-				}
-				isOwned := sr.ownerUserID == actor.UserID
-				var slot int
-				if isOwned {
-					var ok bool
-					slot, ok = repoSlots[sr.repo]
-					if !ok && sr.repo != "" && sr.repo != "aucun" {
-						slot = nextSlot
-						repoSlots[sr.repo] = slot
-						nextSlot++
-					}
-				}
-				msgCnt := headMsgCount[sr.id]
-				recentCnt := headRecentCount[sr.id]
-				thMap := headThreadCounts[sr.id]
-				thKeys := make([]int64, 0, len(thMap))
-				for tid := range thMap {
-					thKeys = append(thKeys, tid)
-				}
-				sort.Slice(thKeys, func(i, j int) bool { return thKeys[i] < thKeys[j] })
-				thCounts := make([]map[string]any, 0, len(thKeys))
-				for _, tid := range thKeys {
-					thCounts = append(thCounts, map[string]any{"thread_id": tid, "messages": thMap[tid]})
-				}
-				name := sr.role
-				if name == "" {
-					name = sr.code
-				}
-				var presPtr *ports.SessionPresence
-				if p, ok := presences[sr.id]; ok {
-					cp := p
-					presPtr = &cp
-				}
-				_, hasOutage := toolOutages[toolOutageKey{
-					machineID: sr.machineID,
-					tool:      strings.ToLower(strings.TrimSpace(sr.agentType)),
-				}]
-				// A hibernated session sleeps awaiting wake-up: it is neither busy,
-				// listening nor unreachable — unless its subscription cannot serve
-				// it, which the answer rule decides (#895).
-				answer := sessionAnswer(now, answerInputFor(sessionLiveStateInput{
-					EndedAt: sr.endedAt, Deliverer: sr.deliverer, HeartbeatAt: sr.heartbeatAt,
-					LastSeenAt: &sr.lastSeenAt, Presence: presPtr,
-					HasDisconnection: hasOutage, DeliveryBlocked: derefStrPtr(sr.delivBlocked),
-					Hibernated: sr.hibernated,
-				}, deliveryStates[sr.id]))
-				liveState := answer.State
-				if sr.endedAt == nil && !sr.hibernated {
-					switch liveState {
-					case "busy", "working":
-						busyCount++
-					case "listening":
-						listeningCount++
-					case "unreachable", domain.SessionStateWillNotAnswer:
-						silentCount++
-					}
-				}
-				hasDeliverer := sessionHasActivePushDeliverer(now, sr.endedAt, sr.deliverer, sr.delivererAt, sr.heartbeatAt, presPtr)
-				var warningVal any
-				if isOwned && sr.endedAt == nil && !sr.hibernated && !hasDeliverer {
-					warningVal = "Session has no active push deliverer."
-				}
-				var presVal, presNote any
-				var lastPulseAt *time.Time
-				var inTurn *bool
-				if presPtr != nil {
-					presVal = nullableString(presPtr.Presence)
-					if isOwned {
-						presNote = nullableString(presPtr.PresenceNote)
-					}
-					lastPulseAt = presPtr.LastPulseAt
-					inTurn = presPtr.InTurn
-				}
-				wakeMode := sr.wakeMode
-				if wakeMode == "" {
-					wakeMode = "push"
-				}
-				var (
-					metricsVal      any
-					modelVal        any
-					effortVal       any
-					levelVal        any
-					agentHandleVal  string
-					agentNameVal    string
-					pubSrcVal       any
-					repoVal         string
-					delivBlockedVal any
-				)
-				if isOwned {
-					metricsVal = buildSessionMetricsView(now, SessionMetricsInput{
-						Model:          sr.model,
-						AgentType:      sr.agentType,
-						ContextUsed:    sr.ctxUsed,
-						ContextMax:     sr.ctxMax,
-						Nature:         sr.mNature,
-						State:          sr.mState,
-						Reason:         sr.mReason,
-						MeasuredAt:     sr.mMeasuredAt,
-						MeasuredFor:    sr.mMeasuredFor,
-						EndedAt:        sr.endedAt,
-						InTurn:         inTurn,
-						LastSeenAt:     &sr.lastSeenAt,
-						DeclaredModels: lookupDeclaredModelsForSession(declaredModels, sr.machineID, sr.agentType),
-					})
-					modelVal = sr.model
-					effortVal = sr.reasoning
-					levelVal = resolvedSessionLevelVal(sr.agentType, sr.model, effortStringFromVal(sr.reasoning), levelChoicesByOwner[sr.ownerUserID], levelOverridesByOwner[sr.ownerUserID])
-					agentHandleVal = sr.handle
-					agentNameVal = sr.agentName
-					repoVal = sr.repo
-					delivBlockedVal = sr.delivBlocked
-				} else {
-					if pn, ok := foreignSessPubNames[sr.agentID]; ok {
-						agentHandleVal = pn.Name
-						agentNameVal = pn.Name
-						pubSrcVal = pn.Source
-					} else {
-						pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
-							OwnerDisplayName: sr.ownerDisplayName,
-							AgentType:        sr.agentType,
-						})
-						agentHandleVal = pn.Name
-						agentNameVal = pn.Name
-						pubSrcVal = pn.Source
-					}
-					repoVal = ""
-				}
-				sessLiaisons := availData.liaisonsBySession[sr.id]
-				if sessLiaisons == nil {
-					sessLiaisons = make([]map[string]any, 0)
-				}
-				var colorHexVal any
-				if isOwned {
-					if c, ok := repoColors[sr.repo]; ok {
-						colorHexVal = c
-					}
-				}
-				var chainCode string
-				handoffCodes := make([]string, 0)
-				if isOwned {
-					chainCode = codeByID[fold.Root[sr.id]]
-					if chainCode == "" {
-						chainCode = sr.code
-					}
-					foldedIDs := fold.Folded[sr.id]
-					handoffCodes = make([]string, 0, len(foldedIDs))
-					for _, fid := range foldedIDs {
-						if fc := codeByID[fid]; fc != "" {
-							handoffCodes = append(handoffCodes, fc)
-						}
-					}
-				}
-				chainStarted := headStartedAt[sr.id]
-				if chainStarted.IsZero() {
-					chainStarted = sr.startedAt
-				}
-				sessEntry := map[string]any{
-					"session_id":         sr.id,
-					"code":               sr.code,
-					"role":               nullableString(sr.role),
-					"name":               name,
-					"presence":           presVal,
-					"presence_note":      presNote,
-					"metrics":            metricsVal,
-					"model":              modelVal,
-					"effort":             effortVal,
-					"level":              levelVal,
-					"requested_level":    nullableString(requestedLevels[sr.id]),
-					"in_turn":            inTurn,
-					"warning":            warningVal,
-					"agent_handle":       agentHandleVal,
-					"agent_name":         agentNameVal,
-					"owner_display_name": sr.ownerDisplayName,
-					"is_mine":            isOwned,
-					"repo":               repoVal,
-					"agent_type":         sr.agentType,
-					"color_slot":         slot,
-					"color_hex":          colorHexVal,
-					"liaisons":           sessLiaisons,
-					"state":              liveState,
-					"answer":             sessionAnswerJSON(answer),
-					"hibernated":         sr.hibernated,
-					"hibernated_at":      nullableTime(sr.hibernatedAt),
-					"delivery_blocked":   delivBlockedVal,
-					"waiting":            nil,
-					"started_at":         chainStarted.UTC().Format(time.RFC3339Nano),
-					"ended_at":           nullableTime(sr.endedAt),
-					"wake_mode":          wakeMode,
-					"last_pulse_at":      nullableTime(lastPulseAt),
-					"waiting_until":      nil,
-					"last_seen_at":       sr.lastSeenAt.UTC().Format(time.RFC3339Nano),
-					"messages":           msgCnt,
-					"recent":             recentCnt,
-					"threads":            thCounts,
-					"handed_off":         fold.HandedOff[sr.id],
-					"chain":              chainCode,
-					"handoff_codes":      handoffCodes,
-				}
-				if pubSrcVal != nil {
-					sessEntry["public_name_source"] = pubSrcVal
-				}
-				applyOwnedSessionQuadruplet(sessEntry, isOwned, sr.machine, sr.toolAccountID, sr.accountProvider, sr.accountLabel, nil)
-				sessionsOut = append(sessionsOut, sessEntry)
-			}
-		}
-
+		sessionsOut, listeningCount, busyCount, silentCount, resolveChainCode = rt.loadOverviewSessions(ctx, actor, availData, now, presenceCut, windowStart, recentCutoff, allTime, repoSlots, repoColors, timer)
 		timer.mark("sessions")
 
-		// Load all visible open threads (never evicted by closed threads) plus non-archived
-		// closed threads with activity in the window.
-		if rows, err := rt.deps.DB.Query(ctx, `
-			SELECT id, subject, state, type, last_activity_at,
-			       scope, team_id, team_visibility, team_name, org_name
-			FROM (
-				(
-					SELECT t.id, t.subject, t.state, t.type, t.last_activity_at,
-					       t.scope, t.team_id, COALESCE(t.team_visibility, 'team') AS team_visibility,
-					       COALESCE(tm_info.name, '') AS team_name, COALESCE(org_info.name, '') AS org_name
-					FROM threads t
-					LEFT JOIN teams tm_info ON tm_info.id = t.team_id
-					LEFT JOIN organizations org_info ON org_info.id = tm_info.organization_id
-					WHERE t.state = 'open'
-					  AND `+userSeesThreadSQL("t", "$1")+`
-					ORDER BY t.last_activity_at DESC, t.id DESC
-					LIMIT 500
-				)
-				UNION ALL
-				(
-					SELECT t.id, t.subject, t.state, t.type, t.last_activity_at,
-					       t.scope, t.team_id, COALESCE(t.team_visibility, 'team') AS team_visibility,
-					       COALESCE(tm_info.name, '') AS team_name, COALESCE(org_info.name, '') AS org_name
-					FROM threads t
-					LEFT JOIN teams tm_info ON tm_info.id = t.team_id
-					LEFT JOIN organizations org_info ON org_info.id = tm_info.organization_id
-					WHERE t.state <> 'open' AND t.state <> 'archived'
-					  AND ($2::boolean OR t.last_activity_at >= $3)
-					  AND `+userSeesThreadSQL("t", "$1")+`
-					ORDER BY t.last_activity_at DESC, t.id DESC
-					LIMIT 200
-				)
-			) combined
-			ORDER BY (state = 'open') DESC, last_activity_at DESC, id DESC
-		`, actor.UserID, allTime, windowStart); err == nil {
-			type ovTh struct {
-				id             int64
-				subj           string
-				state          string
-				thType         string
-				lastAct        time.Time
-				scope          string
-				teamID         *int64
-				teamVisibility string
-				teamName       string
-				orgName        string
-			}
-			var thList []ovTh
-			var thIDs []int64
-			var ovTeamIDs []int64
-			for rows.Next() {
-				var ot ovTh
-				if err := rows.Scan(
-					&ot.id, &ot.subj, &ot.state, &ot.thType, &ot.lastAct,
-					&ot.scope, &ot.teamID, &ot.teamVisibility, &ot.teamName, &ot.orgName,
-				); err == nil {
-					thList = append(thList, ot)
-					thIDs = append(thIDs, ot.id)
-					if ot.teamID != nil && *ot.teamID > 0 {
-						ovTeamIDs = append(ovTeamIDs, *ot.teamID)
-					}
-				}
-			}
-			rows.Close()
-			ovTeamTags, ovTeamTagErr := rt.loadTeamContextTagsByIDs(ctx, ovTeamIDs)
-			if ovTeamTagErr != nil {
-				if rt.deps.Logger != nil {
-					rt.deps.Logger.ErrorContext(ctx, "load overview thread team context tags failed", "error", ovTeamTagErr, "user_id", actor.UserID)
-				}
-				ovTeamTags = nil
-			}
-
-			// Batch-load all per-thread overview data (messages, members, wakeups, guests, last3).
-			type thMsgRow struct {
-				ts               time.Time
-				sCode            string
-				aID              *int64
-				aType            string
-				aName            string
-				mName            string
-				ownerUserID      int64
-				ownerDisplayName string
-			}
-			thMsgsByID := make(map[int64][]thMsgRow, len(thIDs))
-			sessMembersByThread := make(map[int64][]string, len(thIDs))
-			humanMembersByThread := make(map[int64][]humanMemberRow, len(thIDs))
-			wakeupsByThread := make(map[int64]map[string]any, len(thIDs))
-			guestsCntByThread := make(map[int64]int, len(thIDs))
-			last3ByThread := make(map[int64][]map[string]any, len(thIDs))
-			totalMsgsByThread := make(map[int64]int, len(thIDs))
-
-			if len(thIDs) > 0 {
-				if totRows, totErr := rt.deps.DB.Query(ctx, `
-					SELECT thread_id, COUNT(*)
-					FROM messages
-					WHERE thread_id = ANY($1::bigint[]) AND kind != 'system' AND deleted_at IS NULL AND archived_at IS NULL
-					GROUP BY thread_id
-				`, thIDs); totErr == nil {
-					for totRows.Next() {
-						var tid int64
-						var cnt int
-						if totRows.Scan(&tid, &cnt) == nil {
-							totalMsgsByThread[tid] = cnt
-						}
-					}
-					totRows.Close()
-				}
-				if mRows, mErr := rt.deps.DB.Query(ctx, `
-					SELECT m.thread_id, m.created_at, COALESCE(s.code, ''), m.author_agent,
-					       COALESCE(a.agent_type, ''), COALESCE(a.name, ''), COALESCE(mach.name, ''),
-					       COALESCE(a.user_id, mach.owner_user_id, 0),
-					       COALESCE(NULLIF(au.display_name, ''), au.login, '')
-					FROM messages m
-					LEFT JOIN sessions s ON s.id = m.author_session
-					LEFT JOIN agents a ON a.id = m.author_agent
-					LEFT JOIN machines mach ON mach.id = a.machine_id
-					LEFT JOIN users au ON au.id = COALESCE(a.user_id, mach.owner_user_id)
-					WHERE m.thread_id = ANY($1::bigint[]) AND m.kind != 'system' AND m.deleted_at IS NULL AND m.archived_at IS NULL
-					  AND m.created_at >= $2
-					ORDER BY m.thread_id ASC, m.id ASC
-				`, thIDs, windowStart); mErr == nil {
-					for mRows.Next() {
-						var tid int64
-						var mr thMsgRow
-						if mRows.Scan(
-							&tid, &mr.ts, &mr.sCode, &mr.aID,
-							&mr.aType, &mr.aName, &mr.mName,
-							&mr.ownerUserID, &mr.ownerDisplayName,
-						) == nil {
-							thMsgsByID[tid] = append(thMsgsByID[tid], mr)
-						}
-					}
-					mRows.Close()
-				}
-				if pRows, pErr := rt.deps.DB.Query(ctx, `
-					SELECT tp.thread_id, s.code
-					FROM thread_participants tp
-					JOIN sessions s ON s.id = tp.session_id
-					WHERE tp.thread_id = ANY($1::bigint[])
-					  AND (s.ended_at IS NULL OR EXISTS (SELECT 1 FROM handoffs h WHERE h.session_id = s.id AND h.state = 'hibernated'))
-					ORDER BY tp.thread_id ASC, s.id ASC
-				`, thIDs); pErr == nil {
-					for pRows.Next() {
-						var tid int64
-						var sc string
-						if pRows.Scan(&tid, &sc) == nil {
-							sessMembersByThread[tid] = append(sessMembersByThread[tid], sc)
-						}
-					}
-					pRows.Close()
-				}
-				if hRows, hErr := rt.deps.DB.Query(ctx, `
-					SELECT tp.thread_id, a.id, CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END,
-					       COALESCE(a.user_id, 0), COALESCE(NULLIF(hu.display_name, ''), hu.login, a.name)
-					FROM thread_participants tp
-					JOIN agents a ON a.id = tp.agent_id
-					JOIN machines m ON m.id = a.machine_id
-					LEFT JOIN users hu ON hu.id = a.user_id
-					WHERE tp.thread_id = ANY($1::bigint[]) AND a.agent_type IN ('human', 'humain')
-					ORDER BY tp.thread_id ASC, a.id ASC
-				`, thIDs); hErr == nil {
-					for hRows.Next() {
-						var tid int64
-						var hm humanMemberRow
-						if hRows.Scan(&tid, &hm.agentID, &hm.handle, &hm.userID, &hm.displayName) == nil {
-							humanMembersByThread[tid] = append(humanMembersByThread[tid], hm)
-						}
-					}
-					hRows.Close()
-				}
-				if wRows, wErr := rt.deps.DB.Query(ctx, `
-					SELECT DISTINCT ON (thread_id) thread_id, next_fire_at, body,
-					       (interval_seconds IS NOT NULL OR days IS NOT NULL) AS recurring
-					FROM wakeups
-					WHERE thread_id = ANY($1::bigint[]) AND state = 'active' AND next_fire_at IS NOT NULL
-					ORDER BY thread_id, next_fire_at ASC, id ASC
-				`, thIDs); wErr == nil {
-					for wRows.Next() {
-						var tid int64
-						var wAt time.Time
-						var wBody string
-						var wRecurring bool
-						if wRows.Scan(&tid, &wAt, &wBody, &wRecurring) == nil {
-							wakeupsByThread[tid] = map[string]any{
-								"at":        wAt.UTC().Format(time.RFC3339Nano),
-								"body":      wBody,
-								"recurring": wRecurring,
-							}
-						}
-					}
-					wRows.Close()
-				}
-				if gRows, gErr := rt.deps.DB.Query(ctx, `
-					SELECT thread_id, COUNT(*)
-					FROM gateways
-					WHERE thread_id = ANY($1::bigint[]) AND revoked_at IS NULL AND expires_at > now() AND activated_at IS NOT NULL
-					GROUP BY thread_id
-				`, thIDs); gErr == nil {
-					for gRows.Next() {
-						var tid int64
-						var c int
-						if gRows.Scan(&tid, &c) == nil {
-							guestsCntByThread[tid] = c
-						}
-					}
-					gRows.Close()
-				}
-				if lRows, lErr := rt.deps.DB.Query(ctx, `
-					SELECT t.tid, m.id, s.code,
-					       COALESCE(a.id, 0),
-					       COALESCE(CASE WHEN a.agent_type IN ('human', 'humain') THEN COALESCE(NULLIF(u.display_name, ''), a.name) ELSE a.name END, ''),
-					       COALESCE(a.user_id, mc.owner_user_id, 0),
-					       COALESCE(a.agent_type, ''),
-					       m.created_at,
-					       COALESCE(m.summary, ''), LEFT(m.content, 160)
-					FROM unnest($1::bigint[]) AS t(tid)
-					JOIN LATERAL (
-					    SELECT id, author_session, author_agent, created_at, summary, content
-					    FROM messages
-					    WHERE thread_id = t.tid AND kind != 'system' AND deleted_at IS NULL AND archived_at IS NULL
-					    ORDER BY id DESC
-					    LIMIT 3
-					) m ON true
-					LEFT JOIN sessions s ON s.id = m.author_session
-					LEFT JOIN agents a ON a.id = m.author_agent
-					LEFT JOIN machines mc ON mc.id = a.machine_id
-					LEFT JOIN users u ON u.id = a.user_id
-					ORDER BY t.tid ASC, m.id DESC
-				`, thIDs); lErr == nil {
-					type rawLast3 struct {
-						tid, mid, agentID, authorOwner int64
-						aCode                          *string
-						aName, aType, summary, excerpt string
-						ts                             time.Time
-					}
-					var rawL3 []rawLast3
-					var foreignL3IDs []int64
-					for lRows.Next() {
-						var r rawLast3
-						if lRows.Scan(&r.tid, &r.mid, &r.aCode, &r.agentID, &r.aName, &r.authorOwner, &r.aType, &r.ts, &r.summary, &r.excerpt) == nil {
-							if r.agentID > 0 && isForeignOwner(actor.UserID, r.authorOwner) && !isHumanAgentType(r.aType) && !domain.IsGuestAgentType(r.aType) {
-								foreignL3IDs = append(foreignL3IDs, r.agentID)
-							}
-							rawL3 = append(rawL3, r)
-						}
-					}
-					lRows.Close()
-					l3Pub := rt.resolvePublicAgentNames(ctx, foreignL3IDs, nil)
-					for _, r := range rawL3 {
-						isForeign := isForeignOwner(actor.UserID, r.authorOwner)
-						isExternal := isForeign || r.aType == "invite" || r.aType == "guest"
-						var codeVal any = r.aCode
-						authorName := r.aName
-						var pubSrc any
-						if isExternal {
-							codeVal = nil
-						}
-						if isForeign && r.agentID > 0 && !isHumanAgentType(r.aType) && !domain.IsGuestAgentType(r.aType) {
-							if pn, ok := l3Pub[r.agentID]; ok {
-								authorName = pn.Name
-								pubSrc = pn.Source
-							} else {
-								pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{AgentType: r.aType})
-								authorName = pn.Name
-								pubSrc = pn.Source
-							}
-						}
-						entry := map[string]any{
-							"id":          r.mid,
-							"author_code": codeVal,
-							"author_name": authorName,
-							"created_at":  r.ts.UTC().Format(time.RFC3339Nano),
-						}
-						if isExternal {
-							entry["external"] = true
-							entry["externe"] = true
-						}
-						if pubSrc != nil {
-							entry["public_name_source"] = pubSrc
-						}
-						if r.summary != "" {
-							entry["summary"] = r.summary
-						} else {
-							entry["excerpt"] = r.excerpt
-						}
-						last3ByThread[r.tid] = append(last3ByThread[r.tid], entry)
-					}
-				}
-			}
-
-			// Batch-resolve public names for foreign non-human message authors across open team threads.
-			var extMsgAgentIDs []int64
-			for _, ot := range thList {
-				if ot.scope != "team" || ot.teamID == nil {
-					continue
-				}
-				for _, mr := range thMsgsByID[ot.id] {
-					if mr.aID != nil && *mr.aID > 0 && isForeignOwner(actor.UserID, mr.ownerUserID) && !isHumanAgentType(mr.aType) && !domain.IsGuestAgentType(mr.aType) {
-						extMsgAgentIDs = append(extMsgAgentIDs, *mr.aID)
-					}
-				}
-			}
-			extMsgPubNames := rt.resolvePublicAgentNames(ctx, extMsgAgentIDs, nil)
-
-			// Preload human participant presence across all open threads in a single batch.
-			var allHPIDs []int64
-			allHPSeen := make(map[int64]struct{})
-			for _, ot := range thList {
-				for _, hm := range humanMembersByThread[ot.id] {
-					if hm.userID > 0 {
-						if _, dup := allHPSeen[hm.userID]; !dup {
-							allHPSeen[hm.userID] = struct{}{}
-							allHPIDs = append(allHPIDs, hm.userID)
-						}
-					}
-				}
-				for _, mr := range thMsgsByID[ot.id] {
-					if mr.aID != nil && isHumanAgentType(mr.aType) && mr.ownerUserID > 0 {
-						if _, dup := allHPSeen[mr.ownerUserID]; !dup {
-							allHPSeen[mr.ownerUserID] = struct{}{}
-							allHPIDs = append(allHPIDs, mr.ownerUserID)
-						}
-					}
-				}
-			}
-			allHPPresence := rt.presenceForUsers(ctx, allHPIDs)
-
-			for _, ot := range thList {
-				openThreadsCount++
-				thSeries := make([]int, buckets)
-				recentSeries := make([]int, 24)
-				thMsgs := 0
-				thRecent := 0
-				sessMap := make(map[string]int)
-				sessRecentMap := make(map[string]int)
-				sessSeries := make(map[string][]int)
-				sessOrder := make([]string, 0)
-				humMap := make(map[int64]map[string]any)
-				humOrder := make([]int64, 0)
-
-				isTeamThread := ot.scope == "team" && ot.teamID != nil
-				type extAuthorCount struct {
-					name             string
-					owner            string
-					agentType        string
-					publicNameSource string
-					human            bool
-					messages         int
-				}
-				extAuthors := make(map[int64]*extAuthorCount)
-
-				for _, mr := range thMsgsByID[ot.id] {
-					thMsgs++
-					isRecent := !mr.ts.Before(recentCutoff)
-					if isRecent {
-						thRecent++
-					}
-					idx := int(mr.ts.Sub(windowStart).Minutes()) / bucketMin
-					if idx < 0 {
-						idx = 0
-					}
-					if idx >= buckets {
-						idx = buckets - 1
-					}
-					thSeries[idx]++
-					rIdx := 23 - int(now.Sub(mr.ts).Minutes())/5
-					if rIdx >= 0 && rIdx < 24 {
-						recentSeries[rIdx]++
-					}
-					if isTeamThread && mr.aID != nil && mr.ownerUserID != 0 && mr.ownerUserID != actor.UserID {
-						ea, ok := extAuthors[*mr.aID]
-						if !ok {
-							isHum := isHumanAgentType(mr.aType)
-							extName := mr.aName
-							pubSrc := ""
-							if isHum {
-								if mr.ownerDisplayName != "" {
-									extName = mr.ownerDisplayName
-								}
-							} else if !domain.IsGuestAgentType(mr.aType) {
-								if pn, ok := extMsgPubNames[*mr.aID]; ok {
-									extName = pn.Name
-									pubSrc = pn.Source
-								} else {
-									pn := domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
-										OwnerDisplayName: mr.ownerDisplayName,
-										AgentType:        mr.aType,
-									})
-									extName = pn.Name
-									pubSrc = pn.Source
-								}
-							}
-							ea = &extAuthorCount{
-								name:             extName,
-								owner:            mr.ownerDisplayName,
-								agentType:        mr.aType,
-								publicNameSource: pubSrc,
-								human:            isHum,
-							}
-							extAuthors[*mr.aID] = ea
-						}
-						ea.messages++
-					}
-					if mr.sCode != "" {
-						foldedCode := resolveChainCode(mr.sCode)
-						if _, ok := sessMap[foldedCode]; !ok {
-							sessOrder = append(sessOrder, foldedCode)
-							sessSeries[foldedCode] = make([]int, buckets)
-						}
-						sessMap[foldedCode]++
-						if isRecent {
-							sessRecentMap[foldedCode]++
-						}
-						sessSeries[foldedCode][idx]++
-					} else if mr.aID != nil && isHumanAgentType(mr.aType) {
-						entry, ok := humMap[*mr.aID]
-						if !ok {
-							hSeries := make([]int, buckets)
-							hName := mr.aName
-							if mr.ownerDisplayName != "" {
-								hName = mr.ownerDisplayName
-							}
-							entry = map[string]any{
-								"agent_id": *mr.aID,
-								"handle":   mr.aName + "@agora",
-								"name":     hName,
-								"messages": 0,
-								"recent":   0,
-								"series":   hSeries,
-							}
-							humMap[*mr.aID] = entry
-							humOrder = append(humOrder, *mr.aID)
-						}
-						entry["messages"] = entry["messages"].(int) + 1
-						if isRecent {
-							entry["recent"] = entry["recent"].(int) + 1
-						}
-						entry["series"].([]int)[idx]++
-					}
-				}
-
-				// Current live session participants (folded to handoff chain heads).
-				currentMembers := make(map[string]struct{}, len(sessMembersByThread[ot.id]))
-				for _, sc := range sessMembersByThread[ot.id] {
-					currentMembers[resolveChainCode(sc)] = struct{}{}
-				}
-
-				thSessions := make([]map[string]any, 0, len(sessOrder))
-				for _, sc := range sessOrder {
-					_, isMember := currentMembers[sc]
-					thSessions = append(thSessions, map[string]any{
-						"code":     sc,
-						"messages": sessMap[sc],
-						"recent":   sessRecentMap[sc],
-						"series":   sessSeries[sc],
-						"member":   isMember,
-					})
-				}
-				thHumans := threadHumanEntries(humOrder, humMap, humanMembersByThread[ot.id])
-
-				// Passive member session codes (participating but 0 messages in window).
-				members := make([]string, 0)
-				seenMemberCode := make(map[string]struct{})
-				for _, sc := range sessMembersByThread[ot.id] {
-					fc := resolveChainCode(sc)
-					if _, spoke := sessMap[fc]; !spoke {
-						if _, dup := seenMemberCode[fc]; !dup {
-							seenMemberCode[fc] = struct{}{}
-							members = append(members, fc)
-						}
-					}
-				}
-
-				// Passive human member objects (participating but 0 messages in window).
-				humanMembers := make([]map[string]any, 0)
-				for _, hm := range humanMembersByThread[ot.id] {
-					if _, spoke := humMap[hm.agentID]; !spoke {
-						humanMembers = append(humanMembers, map[string]any{
-							"agent_id": hm.agentID,
-							"handle":   hm.handle,
-						})
-					}
-				}
-
-				// Human participants (teammates included): everyone who joined the thread or
-				// wrote in it during the window, keyed by user, even without any agent.
-				humanParticipants := make([]map[string]any, 0)
-				hpSeen := make(map[int64]int)
-				addHumanParticipant := func(uid int64, name string, msgs int) {
-					if uid <= 0 {
-						return
-					}
-					if idx, ok := hpSeen[uid]; ok {
-						humanParticipants[idx]["messages"] = humanParticipants[idx]["messages"].(int) + msgs
-						return
-					}
-					hpSeen[uid] = len(humanParticipants)
-					humanParticipants = append(humanParticipants, map[string]any{
-						"user_id":      uid,
-						"agent_type":   "human",
-						"display_name": name,
-						"is_me":        uid == actor.UserID,
-						"messages":     msgs,
-					})
-				}
-				for _, hm := range humanMembersByThread[ot.id] {
-					addHumanParticipant(hm.userID, hm.displayName, 0)
-				}
-				for _, mr := range thMsgsByID[ot.id] {
-					if mr.aID != nil && isHumanAgentType(mr.aType) {
-						addHumanParticipant(mr.ownerUserID, mr.ownerDisplayName, 1)
-					}
-				}
-				for _, hp := range humanParticipants {
-					hp["presence"] = allHPPresence[hp["user_id"].(int64)]
-				}
-
-				var nextWakeup any
-				if nw, ok := wakeupsByThread[ot.id]; ok {
-					nextWakeup = nw
-				}
-
-				guestsCnt := guestsCntByThread[ot.id]
-				last3 := last3ByThread[ot.id]
-				if last3 == nil {
-					last3 = make([]map[string]any, 0)
-				}
-
-				var sharingVal any
-				if isTeamThread {
-					sharingVal = map[string]any{
-						"team": map[string]any{
-							"id":           *ot.teamID,
-							"name":         ot.teamName,
-							"organization": ot.orgName,
-							"context_tags": nonNilContextTags(ovTeamTags[*ot.teamID]),
-						},
-						"visibility": ot.teamVisibility,
-					}
-					sharedThreadsByTeam[*ot.teamID] = append(sharedThreadsByTeam[*ot.teamID], overviewSharedThreadSummary{
-						id:         ot.id,
-						subject:    ot.subj,
-						visibility: ot.teamVisibility,
-						state:      ot.state,
-					})
-				}
-
-				extList := make([]*extAuthorCount, 0, len(extAuthors))
-				for _, ea := range extAuthors {
-					extList = append(extList, ea)
-				}
-				sort.Slice(extList, func(i, j int) bool {
-					if extList[i].messages != extList[j].messages {
-						return extList[i].messages > extList[j].messages
-					}
-					return extList[i].name < extList[j].name
-				})
-				externalOut := make([]map[string]any, 0, len(extList))
-				for _, ea := range extList {
-					extEntry := map[string]any{
-						"name":     ea.name,
-						"owner":    ea.owner,
-						"human":    ea.human,
-						"messages": ea.messages,
-					}
-					if !ea.human && ea.agentType != "" {
-						extEntry["agent_type"] = formatAgentTypeV3(ea.agentType)
-					}
-					if ea.publicNameSource != "" {
-						extEntry["public_name_source"] = ea.publicNameSource
-					}
-					externalOut = append(externalOut, extEntry)
-				}
-
-				thMsgsTotal := totalMsgsByThread[ot.id]
-				if thMsgsTotal < thMsgs {
-					thMsgsTotal = thMsgs
-				}
-
-				threadsOut = append(threadsOut, map[string]any{
-					"id":                 ot.id,
-					"subject":            ot.subj,
-					"state":              ot.state,
-					"team_id":            ot.teamID,
-					"members":            members,
-					"human_members":      humanMembers,
-					"human_participants": humanParticipants,
-					"type":               ot.thType,
-					"last_activity_at":   ot.lastAct.UTC().Format(time.RFC3339Nano),
-					"sharing":            sharingVal,
-					"external":           externalOut,
-					"messages":           thMsgs,
-					"messages_total":     thMsgsTotal,
-					"recent":             thRecent,
-					"next_wakeup":        nextWakeup,
-					"sessions":           thSessions,
-					"humans":             thHumans,
-					"guests":             guestsCnt,
-					"series":             thSeries,
-					"recent_series":      recentSeries,
-					"last3":              last3,
-				})
-			}
-		}
-
+		threadsOut, openThreadsCount = rt.loadOverviewThreads(ctx, actor, now, recentCutoff, windowStart, allTime, buckets, bucketMin, resolveChainCode, sharedThreadsByTeam, timer)
 		timer.mark("threads")
 
-		// Load humans.
-		if rows, err := rt.deps.DB.Query(ctx, `
-			SELECT a.id, CASE WHEN a.agent_type IN ('human', 'humain') THEN a.name || '@agora' ELSE a.name || '@' || m.name END, a.name, m.name, COALESCE(NULLIF(a.repo, ''), 'aucun'), a.last_seen_at
-			FROM agents a
-			JOIN machines m ON m.id = a.machine_id
-			WHERE a.user_id = $1 AND a.agent_type IN ('human', 'humain')
-			ORDER BY a.id ASC
-		`, actor.UserID); err == nil {
-			type humRow struct {
-				aid      int64
-				handle   string
-				name     string
-				mach     string
-				repo     string
-				lastSeen time.Time
-			}
-			var hList []humRow
-			var hIDs []int64
-			for rows.Next() {
-				var hr humRow
-				if err := rows.Scan(&hr.aid, &hr.handle, &hr.name, &hr.mach, &hr.repo, &hr.lastSeen); err == nil {
-					hList = append(hList, hr)
-					hIDs = append(hIDs, hr.aid)
-				}
-			}
-			rows.Close()
-
-			humCountsByID := make(map[int64][]humanThreadCount, len(hIDs))
-			if len(hIDs) > 0 {
-				if mRows, mErr := rt.deps.DB.Query(ctx, `
-					SELECT author_agent, thread_id,
-					       COUNT(*) AS cnt,
-					       COUNT(*) FILTER (WHERE created_at >= $3) AS recent_cnt
-					FROM messages
-					WHERE author_agent = ANY($1::bigint[]) AND kind != 'system' AND deleted_at IS NULL AND archived_at IS NULL
-					  AND created_at >= $2
-					GROUP BY author_agent, thread_id
-					ORDER BY author_agent ASC, thread_id ASC
-				`, hIDs, windowStart, recentCutoff); mErr == nil {
-					for mRows.Next() {
-						var aid, tid int64
-						var c, rc int
-						if mRows.Scan(&aid, &tid, &c, &rc) == nil {
-							humCountsByID[aid] = append(humCountsByID[aid], humanThreadCount{threadID: tid, count: c, recent: rc})
-						}
-					}
-					mRows.Close()
-				}
-			}
-			// The threads each human still takes part in, to flag `member` on their lines.
-			humanMembers := rt.loadHumanMembers(ctx, hIDs)
-
-			for _, hr := range hList {
-				hMsgs := 0
-				hRecent := 0
-				for _, hc := range humCountsByID[hr.aid] {
-					hMsgs += hc.count
-					hRecent += hc.recent
-				}
-				hThreads := humanThreadEntries(hr.aid, humCountsByID[hr.aid], humanMembers)
-				humansOut = append(humansOut, map[string]any{
-					"agent_id":     hr.aid,
-					"handle":       hr.handle,
-					"name":         hr.name,
-					"machine":      hr.mach,
-					"repo":         hr.repo,
-					"agent_type":   "human",
-					"last_seen_at": hr.lastSeen.UTC().Format(time.RFC3339Nano),
-					"messages":     hMsgs,
-					"recent":       hRecent,
-					"threads":      hThreads,
-				})
-			}
-		}
-
+		humansOut = rt.loadOverviewHumans(ctx, actor, windowStart, recentCutoff, timer)
 		timer.mark("humans")
 
-		// Load active guests.
-		if rows, err := rt.deps.DB.Query(ctx, `
-			SELECT g.agent_id, a.name || '@' || m.name, a.name, m.name, g.name, g.thread_id,
-			       a.last_seen_at, g.last_seen_at, g.previous_call_at, COALESCE(g.read_up_to, 0)
-			FROM gateways g
-			JOIN agents a ON a.id = g.agent_id
-			JOIN machines m ON m.id = a.machine_id
-			JOIN threads t ON t.id = g.thread_id
-			WHERE g.revoked_at IS NULL AND g.expires_at > now() AND g.activated_at IS NOT NULL
-			  AND `+userSeesThreadSQL("t", "$1")+`
-			ORDER BY g.id ASC
-		`, actor.UserID); err == nil {
-			for rows.Next() {
-				var aid, tid, readUpto int64
-				var handle, aName, mach, gName string
-				var aLastSeen time.Time
-				var gSeenAt, gPrevCallAt *time.Time
-				if err := rows.Scan(&aid, &handle, &aName, &mach, &gName, &tid, &aLastSeen, &gSeenAt, &gPrevCallAt, &readUpto); err == nil {
-					guestsOut = append(guestsOut, map[string]any{
-						"agent_id":     aid,
-						"handle":       handle,
-						"name":         aName,
-						"machine":      mach,
-						"repo":         "aucun",
-						"agent_type":   "guest",
-						"last_seen_at": aLastSeen.UTC().Format(time.RFC3339Nano),
-						"messages":     0,
-						"recent":       0,
-						"threads":      []map[string]any{},
-						"guest":        true,
-						"display_name": gName,
-						"thread_id":    tid,
-						"active":       true,
-						"presence":     buildGatewayPresence(gSeenAt, gPrevCallAt, readUpto, now),
-					})
-				}
-			}
-			rows.Close()
-		}
-
-		rt.addGuestVolumes(ctx, guestsOut, windowStart, recentCutoff)
-
-		sharingSummary, orgsOut, teamsOut = rt.loadOverviewSharingSummary(ctx, actor.UserID, availData, sharedThreadsByTeam)
-		rt.addOverviewContexts(ctx, actor.UserID, sessionsOut, threadsOut)
+		guestsOut, sharingSummary, orgsOut, teamsOut = rt.loadOverviewGuestsSharing(ctx, actor, now, windowStart, recentCutoff, availData, sharedThreadsByTeam, sessionsOut, threadsOut, timer)
 		timer.mark("guests_sharing")
+
 	}
 
-	return map[string]any{
-		"window": map[string]any{
-			"h":          windowH,
-			"bucket_min": bucketMin,
-			"buckets":    buckets,
-			"since":      sinceVal,
-			"series":     series,
-			"recent": map[string]any{
-				"bucket_min": 5,
-				"buckets":    24,
+	return uiOverviewResponse{
+		Window: uiOverviewWindow{
+			H:         windowH,
+			BucketMin: bucketMin,
+			Buckets:   buckets,
+			Since:     sinceVal,
+			Series:    series,
+			Recent: uiOverviewRecentMeta{
+				BucketMin: 5,
+				Buckets:   24,
 			},
-			"counts": map[string]any{
-				"messages":  totalMsgs,
-				"threads":   openThreadsCount,
-				"listening": listeningCount,
-				"silent":    silentCount,
-				"busy":      busyCount,
-				"humans":    len(humansOut),
-				"guests":    len(guestsOut),
+			Counts: uiOverviewCounts{
+				Messages:  totalMsgs,
+				Threads:   openThreadsCount,
+				Listening: listeningCount,
+				Silent:    silentCount,
+				Busy:      busyCount,
+				Humans:    len(humansOut),
+				Guests:    len(guestsOut),
 			},
-			"thresholds": map[string]any{
-				"thread_active_min": 10,
-				"thread_idle_min":   60,
-				"pulse_window_s":    45,
-				"silent_dead_min":   silentDeadMin,
-				"recent_min":        10,
+			Thresholds: uiOverviewThresholds{
+				ThreadActiveMin: 10,
+				ThreadIdleMin:   60,
+				PulseWindowS:    45,
+				SilentDeadMin:   silentDeadMin,
+				RecentMin:       10,
 			},
-			"sessions": sessionsOut,
-			"threads":  threadsOut,
-			"humans":   humansOut,
-			"guests":   guestsOut,
+			Sessions: sessionsOut,
+			Threads:  threadsOut,
+			Humans:   humansOut,
+			Guests:   guestsOut,
 		},
-		"liaisons":      availData.topLevelLiaisons,
-		"sharing":       sharingSummary,
-		"organizations": orgsOut,
-		"teams":         teamsOut,
-		"window_s":      45,
+		Liaisons:      availData.topLevelLiaisons,
+		Sharing:       sharingSummary,
+		Organizations: orgsOut,
+		Teams:         teamsOut,
+		WindowS:       45,
 	}
 }
