@@ -72,8 +72,10 @@ function sheetOf(toolKey) {
  * @returns {{text: string, tint: string}|null}
  */
 export function subscriptionOf(s, toolKey) {
-  const label = clean(s && (s.account_label || s.tool_account_label));
-  if (label) return { text: label, tint: NEUTRAL };
+  const label = s && (s.account_label || s.tool_account_label);
+  if (typeof label === 'string' && label.trim()) {
+    return { text: label.trim(), tint: NEUTRAL };   // a name: it keeps its case
+  }
   const provider = clean(s && s.provider);
   const tool = sheetOf(toolKey);
   const own = clean(tool.fournisseur);
