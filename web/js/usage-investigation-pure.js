@@ -44,7 +44,6 @@ import {
 
 export const USAGE_PRESETS = Object.freeze(['15m', '1h', '5h', '24h', '7d', '30d', '90d', 'quota', 'all']);
 export const USAGE_METRICS = Object.freeze(['quota', 'active', 'sessions', 'requests', 'raw']);
-export const USAGE_VIEWS = Object.freeze(['top', 'tier', 'anomalies']);
 // `high_ctx` peak-context flag: relative to the session's context window when known,
 // absolute fallback otherwise (mirrors the server auto-handoff default of 300k).
 export const HIGH_CONTEXT_THRESHOLD = 300_000;

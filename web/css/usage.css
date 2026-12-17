@@ -181,7 +181,7 @@
 .co-range-btn:hover { border-color: var(--muted); }
 .co-range-btn.on { border-color: var(--accent); background: var(--panel-2); color: var(--text-strong); }
 
-/* ---- Row 2: Clearly separated Quick Views vs Combinable Multi-Facet Filters ---- */
+/* ---- Row 2: Anomaly toggle and combinable multi-facet filters ---- */
 .co-controls {
   display: flex;
   flex-wrap: wrap;
@@ -206,7 +206,6 @@
 }
 .co-facets-zone { flex: 1 1 320px; }
 .co-facets-zone .fb { gap: 6px; }
-.co-qv-group { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .co-qv-btn {
   display: inline-flex;
   align-items: center;
@@ -257,7 +256,6 @@
 .co-crumb-item:hover { color: var(--text-strong); text-decoration: underline; }
 .co-crumb-item.on { color: var(--text-strong); font-weight: 600; }
 .co-crumb-sep { color: var(--faint); }
-.co-crumb-tail { color: var(--muted); }
 
 /* ---- 5 always-visible investigation KPI cards ---- */
 .co-kpis {
