@@ -26,10 +26,12 @@ func (c *conversation) SpineFirstPending() bool { return c == nil || c.TurnModel
 // newConv: a fresh pi conversation for a spawn job (the job is also the Pi
 // `--session-id`).
 func (a *Agent) newConv(job, root string, l contract.Launch, model, thinking string) *conversation {
-	return &conversation{
+	c := &conversation{
 		Record:   turnspine.NewRecord(job, job, root, strings.TrimSpace(l.Repository), l.Role, model),
 		Thinking: thinking,
 	}
+	c.SetSpineProvider(strings.TrimSpace(l.Provider))
+	return c
 }
 
 // collectFacts: parses the turn's event stream, then reads the session file

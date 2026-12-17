@@ -15,6 +15,7 @@ type Record struct {
 	Folder        string     `json:"folder"`
 	Repository    string     `json:"repository,omitempty"`
 	Role          string     `json:"role,omitempty"`
+	Provider      string     `json:"provider,omitempty"`   // the Odea provider chosen at spawn (LocalProvider on a local subscription)
 	Model         string     `json:"model,omitempty"`      // requested at spawn
 	TurnModel     string     `json:"turn_model,omitempty"` // what the session really ran on
 	SID           int64      `json:"session_id,omitempty"`
@@ -180,6 +181,20 @@ func (r *Record) SpineRole() string {
 		return ""
 	}
 	return r.Role
+}
+
+func (r *Record) SpineProvider() string {
+	if r == nil {
+		return ""
+	}
+	return r.Provider
+}
+
+func (r *Record) SetSpineProvider(p string) {
+	if r == nil {
+		return
+	}
+	r.Provider = p
 }
 
 func (r *Record) SpineSID() int64 {

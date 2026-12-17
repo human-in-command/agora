@@ -272,3 +272,123 @@ func TestNodeGuardRefusesSilentNode(t *testing.T) {
 		t.Fatalf("healthy node must pass: %v", err)
 	}
 }
+
+// argvValue: the argument after flag in argv, "" when absent.
+func argvValue(argv []string, flag string) string {
+	for i := 0; i+1 < len(argv); i++ {
+		if argv[i] == flag {
+			return argv[i+1]
+		}
+	}
+	return ""
+}
+
+// assertLocalPatch: the patch routes deepseek-official at demo-7b —
+// the endpoint's id appears nowhere in it.
+func assertLocalPatch(t *testing.T, path string) {
+	t.Helper()
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(body)
+	if !strings.Contains(s, "provider: deepseek-official") || !strings.Contains(s, "model: demo-7b") {
+		t.Fatalf("patch must be deepseek-official/demo-7b: %q", s)
+	}
+	if strings.Contains(s, "ep0") {
+		t.Fatalf("the endpoint's id must not appear in the patch: %q", s)
+	}
+}
+
+// A local subscription (provider "local", model "<endpoint-id>/<model>"):
+// the first turn (Launch) and the next ones — prepareTurn, after a connector
+// restart too, the record alone remembering the subscription — always take
+// the local route: the deepseek-official route pointed at the endpoint by
+// DEEPSEEK_BASE_URL, never the paid DeepSeek address, whatever the model's
+// prefix.
+func TestLocalSubscriptionLaunchAndNextTurnAfterRestart(t *testing.T) {
+	t.Parallel()
+	a, _ := newTestAgent(t)
+	// the local endpoint's address comes from the machine configuration — it
+	// survives a restart, a spawn's env would not
+	a.Conf = pyjson.O("env", pyjson.O(
+		"DEEPSEEK_BASE_URL", "http://127.0.0.1:8080/v1",
+		"DEEPSEEK_API_KEY", "local-key",
+	))
+	repo := filepath.Join(a.Home, "repo")
+	var firstArgv []string
+	orig := a.LaunchFile
+	a.LaunchFile = func(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
+		if firstArgv == nil {
+			firstArgv = append([]string(nil), argv...)
+		}
+		return orig(argv, folder, env, output, errs)
+	}
+	launched, err := a.Launch(contract.Launch{
+		Folder:      repo,
+		Provider:    "local",
+		Model:       "ep0/demo-7b",
+		Instruction: "dis bonjour",
+	})
+	if err != nil {
+		t.Fatalf("a local subscription must not be refused: %v", err)
+	}
+	key := launched.SessionKey
+	a.Mu.Lock()
+	c := a.Convs[key]
+	a.Mu.Unlock()
+	if c == nil {
+		t.Fatal("launched conversation missing")
+	}
+	select {
+	case <-c.FirstDone:
+	case <-time.After(5 * time.Second): // safety net only
+		t.Fatal("first turn did not conclude")
+	}
+	// first turn: the patch routes deepseek-official at the model without the
+	// endpoint's id — no endpoint id in the patch, no NO_ADAPTER
+	patch := argvValue(firstArgv, "--patch")
+	if patch == "" {
+		t.Fatalf("first turn argv has no --patch: %v", firstArgv)
+	}
+	assertLocalPatch(t, patch)
+
+	// connector restart: a fresh agent on the same state file. The account
+	// provider is NOT re-wired on purpose — the conversation's record alone
+	// must remember the local subscription.
+	a2, _ := newTestAgent(t)
+	a2.FileState = a.FileState
+	a2.Conf = a.Conf
+	a2.Home = a.Home
+	a2.GitRoot = a.GitRoot
+	a2.WorkRoot = a.WorkRoot
+	a2.patchesDir = filepath.Join(t.TempDir(), "patches")
+	a2.load()
+	a2.Mu.Lock()
+	c2 := a2.Convs[key]
+	a2.Mu.Unlock()
+	if c2 == nil {
+		t.Fatal("conversation not reloaded from the state file")
+	}
+	if got := c2.SpineProvider(); got != "local" {
+		t.Fatalf("the record must keep the launch provider after a restart: %q", got)
+	}
+	prep, outcome, ok := a2.prepareTurn(key, []turnspine.Entry{{ID: "m2", Thread: "t1", Text: "suite"}})
+	if !ok {
+		t.Fatalf("next turn after restart refused: outcome %d", outcome)
+	}
+	// the local route: the endpoint's address is kept in the turn env,
+	// never stripped toward the paid API
+	if envValue(prep.Env, "DEEPSEEK_BASE_URL") == "" {
+		t.Fatalf("DEEPSEEK_BASE_URL stripped from the turn env: %v", prep.Env)
+	}
+	// the next turn's patch is the local route too, and resumes the session
+	patch = argvValue(prep.Argv, "--patch")
+	if patch == "" {
+		t.Fatalf("next turn argv has no --patch: %v", prep.Argv)
+	}
+	assertLocalPatch(t, patch)
+	if got := argvValue(prep.Argv, "--session-id"); got == "" || got != c2.SessionID {
+		t.Fatalf("next turn must resume the dsh session %q: %v", c2.SessionID, prep.Argv)
+	}
+}

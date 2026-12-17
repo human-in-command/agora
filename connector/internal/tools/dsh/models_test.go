@@ -3,6 +3,7 @@ package dsh
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -37,7 +38,7 @@ func TestWritePatchAndModelPatch(t *testing.T) {
 	d := t.TempDir()
 	a, _ := newTestAgent(t)
 	a.patchesDir = filepath.Join(d, "patches")
-	patch, err := a.writePatch("dsh-1766000000-1", "openrouter/google/gemma-4-26b-a4b-it:free")
+	patch, err := a.writePatch("dsh-1766000000-1", "openrouter", "openrouter/google/gemma-4-26b-a4b-it:free")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,8 +49,9 @@ func TestWritePatchAndModelPatch(t *testing.T) {
 	if got != "openrouter/google/gemma-4-26b-a4b-it:free" {
 		t.Fatalf("modelPatch = %q", got)
 	}
-	// local goes through the deepseek-official route
-	patch, err = a.writePatch("dsh-1766000000-2", "local/qwen4-35b-a3b")
+	// local goes through the deepseek-official route — and on a local
+	// subscription the model's prefix is the endpoint's id, not "local"
+	patch, err = a.writePatch("dsh-1766000000-2", "local", "ep0/demo-7b")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,15 +59,25 @@ func TestWritePatchAndModelPatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "deepseek-official/qwen4-35b-a3b" {
-		t.Fatalf("local patch = %q, want deepseek-official/qwen4-35b-a3b", got)
+	if got != "deepseek-official/demo-7b" {
+		t.Fatalf("local patch = %q, want deepseek-official/demo-7b", got)
+	}
+	// the patch body names the route, never the endpoint's id
+	body, err := os.ReadFile(patch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "provider: deepseek-official") ||
+		!strings.Contains(string(body), "model: demo-7b") ||
+		strings.Contains(string(body), "ep0") {
+		t.Fatalf("patch body: %q", body)
 	}
 	// no model requested: no patch file
-	if p, err := a.writePatch("dsh-1766000000-3", ""); err != nil || p != "" {
+	if p, err := a.writePatch("dsh-1766000000-3", "local", ""); err != nil || p != "" {
 		t.Fatalf("empty model: patch %q err %v", p, err)
 	}
 	// a paid model is refused at the patch
-	if _, err := a.writePatch("dsh-1766000000-4", "openrouter/paid-model"); err == nil {
+	if _, err := a.writePatch("dsh-1766000000-4", "openrouter", "openrouter/paid-model"); err == nil {
 		t.Fatal("expected refusal for a paid model on a free account")
 	}
 	// the patch file must exist for modelPatch
