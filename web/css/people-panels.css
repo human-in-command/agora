@@ -115,6 +115,7 @@
 /* ===== Level 2: Inline team management panel ===== */
 #view-personnes .pp-team-manage {
   margin-top: 14px;
+  margin-bottom: 14px;
   padding-top: 12px;
   border-top: 1px dashed var(--line);
   display: flex;

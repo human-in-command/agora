@@ -18,7 +18,7 @@ import {
 } from '../../web/js/agent-name-pure.js';
 import { readableName } from '../../web/js/events-pure.js';
 import { who } from '../../web/js/share-pure.js';
-import { mergeTeamAgents, teamAgentOptions } from '../../web/js/layout-pure.js';
+import { teamAgentOptions } from '../../web/js/layout-pure.js';
 import { cardAuthor, questionAuthor, requestAuthor } from '../../web/js/for-you-pure.js';
 
 test('neutralAgentLabel localizes in French and English', () => {
@@ -114,7 +114,7 @@ test('share-pure who() avoids duplicating owner on neutral fallback', () => {
   assert.equal(shouldAppendOwner({ public_name_source: 'sheet' }), true);
 });
 
-test('layout-pure teamAgentOptions and mergeTeamAgents localize fallback without duplicating owner', () => {
+test('layout-pure teamAgentOptions localize fallback without duplicating owner', () => {
   setAppLanguage('fr');
   const items = [
     {
@@ -155,10 +155,6 @@ test('layout-pure teamAgentOptions and mergeTeamAgents localize fallback without
     ],
   );
 
-  const merged = mergeTeamAgents(items, [], 1, 'bob');
-  assert.equal(merged[0].name, 'my-own-folder-codex');
-  assert.equal(merged[1].name, 'agent de Alice · Gemini');
-  assert.equal(merged[2].name, 'Billing Platform · Claude Code');
 });
 
 test('for-you-pure masks external question and join request authors without leaking folder names', () => {

@@ -5,8 +5,9 @@
  * Progressive disclosure layout (3 levels):
  * - Level 1 (landing): single-line organization header (+ New team, + Invite) and
  *   a 2-tab bar separating daily usage (Teams grid) from administration (Members & Access).
- * - Level 2 (on click): inline team management drawer, plus + New team and + Invite drawers
- *   (people-members.js).
+ * - Level 2 (on click): inline team management drawer (open to managers, and to whoever
+ *   lent an agent to the team: their loans, each with Edit and Remove), plus + New team and
+ *   + Invite drawers (people-members.js).
  * - Level 3 (Members & Access tab, people-members.js): member directory with human presence
  *   and per-row overflow menus, invitations, former accounts, and Leave organization link.
  * - Shared form helpers, platform admin block, and guest arrival live in people-ui.js.
@@ -33,6 +34,8 @@ import {
 import { tn, tp } from './i18n-pure.js';
 import { t } from './i18n.js';
 import { ROLE, state, say, confirm, codeCard, platformView, linkCode, openInvitation } from './people-ui.js';
+import { readDispositions, lentAgentsBlock } from './layouts.js';
+import { canOpenTeamManage, hasLoansInTeams, lentAgentLines } from './layout-pure.js';
 import { ensureMenuDismissListeners, newTeamDrawer, inviteDrawer, membersTabView } from './people-members.js';
 
 export { linkCode, openInvitation };
@@ -44,6 +47,7 @@ let managingTeamId = null;   // team id currently expanded for Level 2 managemen
 let showsCode = null;        // { org, code, lien, role, label, email, expires_at, autoCopied }
 let lastPayload = null;      // last GET /api/v3/ui/people payload for instant local UI toggles
 let shownTeamIds = null;     // org id -> Set of team ids the filtered read kept; null without a filter
+let lastLoans = [];          // the user's availabilities (GET /api/v3/ui/availabilities), read once
 const recentInviteLinks = new Map(); // invitation id -> one-time link created in this session
 
 // -- the "Teams & Organization" screen ---------------------------------------------------
@@ -56,12 +60,14 @@ export async function loadPeople(opts) {
   const el = $('#view-personnes');
   let v;
   let scoped = null;
+  let loans = null;
   try {
     // Members, invitations, leaving and inviting are access management: never filtered. Under
     // a filter, a second read gives the team cards the server keeps (agora#111).
-    [v, scoped] = await Promise.all([
+    [v, scoped, loans] = await Promise.all([
       api('GET', unfilteredPath('/api/v3/ui/people'), undefined, opts),
       isFiltering(currentContextFilter()) ? api('GET', '/api/v3/ui/people', undefined, opts) : null,
+      readDispositions(opts),   // never refuses: without the loans the drawer shows the rest
     ]);
   } catch (e) {
     if (missedTick(e)) return; // a missed tick: the view stays, the next one starts again
@@ -69,14 +75,15 @@ export async function loadPeople(opts) {
     return;
   }
   lastPayload = v;
+  lastLoans = (loans && loans.items) || [];
   shownTeamIds = scoped
     ? new Map((scoped.organizations || []).map((o) => [o.id, new Set((o.teams || []).map((team) => team.id))]))
     : null;
-  renderPeople(v);
+  renderPeople(v, lastLoans);
 }
 
 function rerenderLocal() {
-  if (lastPayload) renderPeople(lastPayload);
+  if (lastPayload) renderPeople(lastPayload, lastLoans);
 }
 
 /** The organization as the Teams tab shows it: only the team cards the filtered read kept. */
@@ -128,7 +135,7 @@ const screenCtx = {
   recentInviteLinks,
 };
 
-function renderPeople(v) {
+function renderPeople(v, loans) {
   ensureMenuDismissListeners();
   const el = $('#view-personnes');
   // The Work / Personal filter applies on the server and only to the team cards; members
@@ -143,7 +150,8 @@ function renderPeople(v) {
   const org = mine.find((o) => o.id === chosen) || null;
   if (org && !org.can_manage) {
     openDrawer = null;
-    managingTeamId = null;
+    // A member who is not a manager keeps a drawer open while they have a loan in a team.
+    if (!hasLoansInTeams(loans, withShownTeams(org).teams)) managingTeamId = null;
   }
   if (org && managingTeamId != null && !(withShownTeams(org).teams || []).some((team) => team.id === managingTeamId)) {
     managingTeamId = null;
@@ -174,12 +182,12 @@ function renderPeople(v) {
       })));
   }
   if (org) {
-    el.appendChild(organisationView(org, v));
+    el.appendChild(organisationView(org, v, loans));
   } else el.appendChild(h('div', { class: 'empty', text: t('people.no_org') }));
   if (v.platform_admin) el.appendChild(platformView(others, screenCtx));
 }
 
-function organisationView(o, v) {
+function organisationView(o, v, loans) {
   const shown = withShownTeams(o);
   const stats = orgSummaryStats(shown);
   const drawer = o.can_manage && openDrawer === 'new-team'
@@ -190,7 +198,7 @@ function organisationView(o, v) {
 
   const panel = activeTab === 'members'
     ? membersTabView(o, screenCtx)
-    : teamsTabView(shown, v.me);
+    : teamsTabView(shown, v.me, loans);
 
   return h('div', { class: 'pp-org' },
     organisationHeader(o, stats),
@@ -318,22 +326,24 @@ function organisationTabs(stats) {
 
 // -- Tab 1: Teams grid (Level 1 + Level 2 inline Manage) ---------------------------------
 
-function teamsTabView(o, me) {
+function teamsTabView(o, me, loans) {
   const guests = new Set((o.members || []).filter((m) => m.role === 'guest').map((m) => m.login));
   const membersMap = memberLookup(o.members);
   const iAmGuest = o.my_role === 'guest';
 
-  const cards = (o.teams || []).map((team) => teamCard(o, team, me, membersMap, guests, iAmGuest));
+  const cards = (o.teams || []).map((team) => teamCard(o, team, me, membersMap, guests, iAmGuest, loans));
   const body = h('div', { class: 'pp-teams-grid' }, cards);
   return h('div', { class: 'pp-teams-pane' },
     iAmGuest ? h('p', { class: 'hint pp-note-guest', text: tp('people.guest_me') }) : null,
     body);
 }
 
-function teamCard(o, team, me, membersMap, guests, iAmGuest) {
+function teamCard(o, team, me, membersMap, guests, iAmGuest, loans) {
   const msg = state();
   const name = displayTeamName(team, tp('people.team_general'));
-  const isManaging = o.can_manage && managingTeamId === team.id;
+  const mine = lentAgentLines(loans, team.id);
+  const canManageDrawer = canOpenTeamManage(o.can_manage, mine);
+  const isManaging = canManageDrawer && managingTeamId === team.id;
   const isMyTeam = Boolean(me && me.login && (team.members || []).includes(me.login));
   const canOpen = canOpenTeamThread(o, team, me);
 
@@ -361,8 +371,9 @@ function teamCard(o, team, me, membersMap, guests, iAmGuest) {
 
   let manageDrawer = null;
   if (isManaging) {
-    const outside = (o.members || []).filter((m) => !(team.members || []).includes(m.login));
-    const addControl = !team.is_default && outside.length ? (() => {
+    const canManageOrg = !!o.can_manage;
+    const outside = canManageOrg ? (o.members || []).filter((m) => !(team.members || []).includes(m.login)) : [];
+    const addControl = canManageOrg && !team.is_default && outside.length ? (() => {
       const sel = h('select', { 'aria-label': tp('people.team_add_aria', { team: name }) },
         h('option', { value: '', text: tp('ppl.add') }),
         outside.map((m) => {
@@ -422,9 +433,10 @@ function teamCard(o, team, me, membersMap, guests, iAmGuest) {
     manageDrawer = h('div', { class: 'pp-team-manage' },
       team.is_default ? h('p', { class: 'faint pp-team-default-note', text: tp('people.team_default_note') }) : null,
       addControl,
-      h('div', { class: 'pp-team-manage-actions' }, copyInviteBtn, deleteBtn),
-      del ? del.bande : null,
-      del ? del.msg : null);
+      mine.length ? lentAgentsBlock(mine, loadPeople) : null,
+      canManageOrg ? h('div', { class: 'pp-team-manage-actions' }, copyInviteBtn, deleteBtn) : null,
+      canManageOrg && del ? del.bande : null,
+      canManageOrg && del ? del.msg : null);
   }
 
   const openThreadBtn = canOpen ? h('button', {
@@ -438,7 +450,7 @@ function teamCard(o, team, me, membersMap, guests, iAmGuest) {
     },
   }) : null;
 
-  const manageBtn = o.can_manage ? h('button', {
+  const manageBtn = canManageDrawer ? h('button', {
     class: `link pp-team-manage-btn${isManaging ? ' on' : ''}`,
     type: 'button',
     'aria-expanded': String(isManaging),
