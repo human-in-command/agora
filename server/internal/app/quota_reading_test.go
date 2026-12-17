@@ -97,7 +97,7 @@ func TestSharedQuotaReadingCadenceAndSlots(t *testing.T) {
 	}
 }
 
-func TestQuotaBackoff429AndLegacyJSON(t *testing.T) {
+func TestQuotaBackoff429ScheduleAndItsOwnKey(t *testing.T) {
 	now := time.Date(2026, 12, 2, 13, 0, 0, 0, time.UTC)
 
 	if !isQuotaRateLimitError("provider: too many requests (429)") {
