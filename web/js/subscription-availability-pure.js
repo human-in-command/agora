@@ -11,7 +11,7 @@
  * Native ES module, DOM-free pure logic, no build tool.
  */
 
-import { isLocalAccount } from './account-quota-pure.js';
+import { isLocalAccount, isUnmeasuredConnected } from './account-quota-pure.js';
 import { localAccountStatus } from './subscription-models-pure.js';
 import {
   isQuotaWindowReset,
@@ -23,6 +23,10 @@ import {
   STALE_S,
 } from './plan-metering-core-pure.js';
 
+// The connection rule lives with the other account rules (`account-quota-pure.js`), so the
+// ribbon's orphan filter can weigh it without an import cycle (#942).
+export { isUnmeasuredConnected };
+
 /**
  * The verdict of the availability rule.
  * @typedef {object} AvailabilityVerdict
@@ -32,33 +36,6 @@ import {
  * @property {number} [retryUntil] epoch ms of the running backoff, when the reason is 'retry'.
  * @property {boolean} [noMeter] the provider has no real meter, only refusal rows.
  */
-
-const BLOCKING_CONN_ERROR_CODES = new Set(['auth_failed', 'no_machine', 'unauthenticated', 'not_connected']);
-
-/**
- * Whether an unmeasured provider has at least one active, non-excluded machine without a
- * blocking auth/connection error. Synthetic unauthenticated accounts (`machines: []`) or
- * accounts whose machines are all excluded / auth-failed return `false`. Legacy fixtures
- * that omit the `machines` array altogether stay backward-compatible (`true`).
- */
-export function isUnmeasuredConnected(csOrAccount) {
-  const list = Array.isArray(csOrAccount) ? csOrAccount : (csOrAccount ? [csOrAccount] : []);
-  if (!list.length) return false;
-  const hasMachinesField = list.some((c) => c && Array.isArray(c.machines));
-  if (!hasMachinesField) return true;
-  for (const c of list) {
-    if (!c || !Array.isArray(c.machines)) continue;
-    for (const m of c.machines) {
-      if (!m || typeof m !== 'object') continue;
-      const st = String(m.state || '').trim().toLowerCase();
-      if (st === 'excluded' || st === 'absent') continue;
-      const errCode = String(m.error_code || '').trim().toLowerCase();
-      if (BLOCKING_CONN_ERROR_CODES.has(errCode)) continue;
-      return true;
-    }
-  }
-  return false;
-}
 
 /**
  * Whether a provider's quota rows include at least one real meter reading. Rows written

@@ -55,6 +55,35 @@ export function isLocalAccount(account) {
   return !!account && (account.type === 'local' || account.billing_tier === 'local');
 }
 
+const BLOCKING_CONN_ERROR_CODES = new Set(['auth_failed', 'no_machine', 'unauthenticated', 'not_connected']);
+
+/**
+ * Whether an unmeasured provider has at least one active, non-excluded machine without a
+ * blocking auth/connection error. Synthetic unauthenticated accounts (`machines: []`) or
+ * accounts whose machines are all excluded / auth-failed return `false`. Legacy fixtures
+ * that omit the `machines` array altogether stay backward-compatible (`true`).
+ * @param {object|object[]|null|undefined} csOrAccount
+ * @returns {boolean}
+ */
+export function isUnmeasuredConnected(csOrAccount) {
+  const list = Array.isArray(csOrAccount) ? csOrAccount : (csOrAccount ? [csOrAccount] : []);
+  if (!list.length) return false;
+  const hasMachinesField = list.some((c) => c && Array.isArray(c.machines));
+  if (!hasMachinesField) return true;
+  for (const c of list) {
+    if (!c || !Array.isArray(c.machines)) continue;
+    for (const m of c.machines) {
+      if (!m || typeof m !== 'object') continue;
+      const st = String(m.state || '').trim().toLowerCase();
+      if (st === 'excluded' || st === 'absent') continue;
+      const errCode = String(m.error_code || '').trim().toLowerCase();
+      if (BLOCKING_CONN_ERROR_CODES.has(errCode)) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Whether a quota row of this account comes from a real meter (not a refusal). */
 function accountHasMeter(account) {
   const rows = Array.isArray(account && account.quotas) ? account.quotas : [];
@@ -62,26 +91,24 @@ function accountHasMeter(account) {
 }
 
 /**
- * The accounts a header ribbon shows: the Subscriptions screen's `shownAccounts`
- * decides its own list and may keep everything (#942).
+ * Options of {@link filterOrphanAccounts}.
  * @typedef {object} OrphanFilterOptions
- * @property {boolean} [keepUnmeasuredSiblings] keep an account nothing measures
- *   beside a measured account of its provider (the Subscriptions screen, where
- *   the owner acts on it).
+ * @property {boolean} [keepUnconnectedSiblings] keep an account nothing connects, beside a
+ *   connected account of its provider (the Subscriptions screen, where its owner acts on it).
  */
 
 /**
  * Drops the rows that would show a provider twice in the ribbon:
  * - an unbound, non-suspended orphan when the same provider has a bound account;
- * - an account nothing measures (no meter row: a machine declared the tool
- *   without a key) when the same provider has a measured one, so a working
- *   subscription never sits beside a ghost. A local account and the only account
- *   of a provider always stay.
+ * - an unconnected account (no machine runs it: a machine declared the tool without a key)
+ *   when the same provider has a connected one, so a working subscription never sits beside
+ *   a ghost. An account carrying a real reading, a local one, a suspended one and the only
+ *   account of a provider always stay (#942).
  * @param {SubscriptionAccount[]|null|undefined} accounts
  * @param {OrphanFilterOptions} [options]
  * @returns {SubscriptionAccount[]}
  */
-export function filterOrphanAccounts(accounts, { keepUnmeasuredSiblings = false } = {}) {
+export function filterOrphanAccounts(accounts, { keepUnconnectedSiblings = false } = {}) {
   const all = Array.isArray(accounts) ? accounts : [];
   const boundProviders = new Set(all.filter((c) => c && c.suspended !== true
     && ((c.machines || []).length > 0 || (c.installations || []).length > 0)).map((c) => c.provider));
@@ -89,12 +116,15 @@ export function filterOrphanAccounts(accounts, { keepUnmeasuredSiblings = false 
     ? all.filter((c) => !(c && boundProviders.has(c.provider) && c.suspended !== true
       && (c.machines || []).length === 0 && (c.installations || []).length === 0))
     : all;
-  if (keepUnmeasuredSiblings) return bound;
-  const measuredProviders = new Set(bound.filter((c) => c && c.suspended !== true
-    && accountHasMeter(c)).map((c) => c.provider));
-  if (!measuredProviders.size) return bound;
-  return bound.filter((c) => !(c && measuredProviders.has(c.provider) && c.suspended !== true
-    && !isLocalAccount(c) && !accountHasMeter(c)));
+  if (keepUnconnectedSiblings) return bound;
+  // A ghost: nothing runs it (no machine, or a machine that could not authenticate) and
+  // nothing ever measured it. A suspended row is the owner's mark, not a ghost.
+  const ghost = (c) => !!c && c.suspended !== true && !isLocalAccount(c)
+    && !isUnmeasuredConnected([c]) && !accountHasMeter(c);
+  const living = (c) => !!c && c.suspended !== true && (isUnmeasuredConnected([c]) || accountHasMeter(c));
+  const connectedProviders = new Set(bound.filter(living).map((c) => c.provider));
+  if (!connectedProviders.size) return bound;
+  return bound.filter((c) => !(ghost(c) && connectedProviders.has(c.provider)));
 }
 
 /** @param {string|null|undefined} label @param {string|null|undefined} providerLabel @returns {boolean} */
@@ -123,7 +153,7 @@ export function canonicalAccountName(account, all = []) {
   name = String(name || '').trim();
   // The name tells an account from its siblings whether they show or not: the
   // Subscriptions screen keeps an unmeasured duplicate the ribbon hides (#942).
-  const visible = filterOrphanAccounts(all, { keepUnmeasuredSiblings: true });
+  const visible = filterOrphanAccounts(all, { keepUnconnectedSiblings: true });
   const duplicates = visible.filter((c) => c && c.provider === account.provider);
   const label = String(account.label || '').trim();
   if (duplicates.length > 1 && label && !isLocalAccount(account)) {
