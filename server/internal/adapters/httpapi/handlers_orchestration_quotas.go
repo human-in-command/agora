@@ -141,6 +141,10 @@ type turnFailureResponseJSON struct {
 	Wait bool `json:"wait"`
 }
 
+type turnSuccessResponseJSON struct {
+	OK bool `json:"ok"`
+}
+
 func (rt *Router) handlePostConnectorTurnFailure(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	var body struct {
@@ -180,7 +184,7 @@ func (rt *Router) handlePostConnectorTurnSuccess(w http.ResponseWriter, r *http.
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"ok": true})
+	WriteJSON(w, http.StatusOK, turnSuccessResponseJSON{OK: true})
 }
 
 type modelSelectionCandidateJSON struct {
