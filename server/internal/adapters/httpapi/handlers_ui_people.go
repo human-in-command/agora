@@ -21,10 +21,10 @@ func (rt *Router) handleUIPeople(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	orgs := make([]map[string]any, 0)
-	var mePayload any
+	var mePayload *uiPeopleMe
 	if rt.deps.UI != nil {
 		if profile, err := rt.deps.UI.GetMe(r.Context(), actor); err == nil {
-			mePayload = uiPeopleMe{
+			mePayload = &uiPeopleMe{
 				Login:       profile.User.Login,
 				DisplayName: profile.User.DisplayName,
 				Email:       profile.User.Email,
