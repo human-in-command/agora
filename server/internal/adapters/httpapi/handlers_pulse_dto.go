@@ -1,6 +1,10 @@
 package httpapi
 
-import "strings"
+import (
+	"strings"
+
+	"agora/server/internal/domain"
+)
 
 type pulseResponseJSON struct {
 	Items          []pulseAgentItemJSON    `json:"items"`
@@ -66,6 +70,21 @@ type pulseHandoffStateJSON struct {
 	State string `json:"state"`
 }
 
+// pulseAnswerJSON: why a session will not answer for now (#895) — one state,
+// one reason, and the end of it or its start when the readings carry one.
+type pulseAnswerJSON struct {
+	Reason string `json:"reason"`
+	Until  any    `json:"until"`
+}
+
+// pulseAnswerFrom: the answer to send, or nil when the session will answer.
+func pulseAnswerFrom(a domain.SessionAnswer) *pulseAnswerJSON {
+	if a.WillAnswer() || strings.TrimSpace(a.Reason) == "" {
+		return nil
+	}
+	return &pulseAnswerJSON{Reason: a.Reason, Until: nullableTime(a.Until)}
+}
+
 type pulseSessionJSON struct {
 	SessionID       int64                     `json:"session_id"`
 	Code            string                    `json:"code"`
@@ -97,6 +116,7 @@ type pulseSessionJSON struct {
 	End             any                       `json:"end"`
 	Disconnection   *pulseDisconnectionJSON   `json:"disconnection"`
 	DeliveryBlocked *pulseDeliveryBlockedJSON `json:"delivery_blocked"`
+	Answer          *pulseAnswerJSON          `json:"answer"`
 	Spaces          []string                  `json:"spaces"`
 	AllSpaces       bool                      `json:"all_spaces"`
 	Hibernated      *bool                     `json:"hibernated,omitempty"`

@@ -13,7 +13,8 @@ import { formatAgentAddress } from './agent-address-pure.js';
 import { localizeServerText, tp } from './i18n-pure.js';
 import { presenceLine, guestsSig, isGatewayParticipant } from './guest-presence-pure.js';
 import { humanPresenceLine, humanLastMessageText } from './human-presence-pure.js';
-import { hibernatedBadge, isHibernatedSession } from './warm-hibernate-pure.js';
+import { hibernatedBadge, showsHibernatedBadge } from './warm-hibernate-pure.js';
+import { sessionAnswerLine } from './session-answer-pure.js';
 import { getCurrentUser } from './state.js';
 import { authorName } from './messages.js';
 import { cognitiveTierForSession } from './model-selection-pure.js';
@@ -152,9 +153,11 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
   if (!p.session_code && codes && codes.get(p.handle))
     title.push(tp('ppl.sessions_spoke', { codes: [...codes.get(p.handle)].map((c) => tp('ev.quoted', { texte: c })).join(', ') }));
   if (p.metrics) title.push(measuresText(p.metrics));
-  const hibernated = !human && isHibernatedSession(p);
+  const hibernated = !human && showsHibernatedBadge(p);
   const hibBadge = hibernated ? hibernatedBadge(p) : null;
+  const answerLine = human ? null : sessionAnswerLine(p.answer);
   if (hibBadge) title.push(hibBadge.tip);
+  if (answerLine) title.push(answerLine);
   const text = team && !human
     ? [teamParticipantTitle(p), hibBadge ? hibBadge.tip : null].filter(Boolean).join('\n')
     : title.filter(Boolean).join('\n');

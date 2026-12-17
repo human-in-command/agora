@@ -154,20 +154,24 @@ type SessionDeliverer struct {
 
 // DeliverySessionState holds the server-side cursor and delivery metadata for a session.
 type DeliverySessionState struct {
-	SessionID       int64
-	AgentID         int64
-	MachineID       int64
-	OwnerUserID     int64
-	Code            string
-	WakeMode        string
-	Deliverer       string
-	HeldAt          *time.Time // delivery stopped: the session is being switched to another subscription
-	Suspended       bool       // delivery stopped: the session draws on a suspended subscription
-	CreditPaused    bool       // delivery stopped: the session draws on an exhausted subscription (>= 100%)
-	EndedAt         *time.Time
-	InboxMsgCursor  int64
-	InboxBCCursor   int64
-	DeliveryBlocked string
+	SessionID    int64
+	AgentID      int64
+	MachineID    int64
+	OwnerUserID  int64
+	Code         string
+	WakeMode     string
+	Deliverer    string
+	HeldAt       *time.Time // delivery stopped: the session is being switched to another subscription
+	Suspended    bool       // delivery stopped: the session draws on a suspended subscription
+	CreditPaused bool       // delivery stopped: the session draws on an exhausted subscription (>= 100%)
+	// CreditPausedUntil: the reset of the window that exhausts it, when the
+	// reading carries one. The session answers again at that time, whether or
+	// not the sweeper has run.
+	CreditPausedUntil *time.Time
+	EndedAt           *time.Time
+	InboxMsgCursor    int64
+	InboxBCCursor     int64
+	DeliveryBlocked   string
 }
 
 // DeliveryItem represents a single undelivered message or breadcrumb item for a session.

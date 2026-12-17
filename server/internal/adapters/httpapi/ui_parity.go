@@ -1696,6 +1696,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 			if rt.deps.Orchestration != nil && len(sids) > 0 {
 				presences = rt.deps.Orchestration.GetSessionPresences(ctx, sids)
 			}
+			deliveryStates := rt.loadAnswerReadings(ctx, sids)
 
 			// Load full relaunch_of lineage for handoff chain folding.
 			precedent := make(map[int64]int64, len(sids))
@@ -1854,27 +1855,23 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					machineID: sr.machineID,
 					tool:      strings.ToLower(strings.TrimSpace(sr.agentType)),
 				}]
-				liveState := deriveSessionLiveStateFull(now, sessionLiveStateInput{
-					EndedAt:          sr.endedAt,
-					Deliverer:        sr.deliverer,
-					HeartbeatAt:      sr.heartbeatAt,
-					LastSeenAt:       &sr.lastSeenAt,
-					Presence:         presPtr,
-					HasDisconnection: hasOutage,
-					DeliveryBlocked:  derefStrPtr(sr.delivBlocked),
-				})
-				if sr.hibernated {
-					// A hibernated session sleeps awaiting wake-up: it is neither busy,
-					// listening nor unreachable, and carries no deliverer warning.
-					liveState = "hibernated"
-				}
+				// A hibernated session sleeps awaiting wake-up: it is neither busy,
+				// listening nor unreachable — unless its subscription cannot serve
+				// it, which the answer rule decides (#895).
+				answer := sessionAnswer(now, answerInputFor(sessionLiveStateInput{
+					EndedAt: sr.endedAt, Deliverer: sr.deliverer, HeartbeatAt: sr.heartbeatAt,
+					LastSeenAt: &sr.lastSeenAt, Presence: presPtr,
+					HasDisconnection: hasOutage, DeliveryBlocked: derefStrPtr(sr.delivBlocked),
+					Hibernated: sr.hibernated,
+				}, deliveryStates[sr.id]))
+				liveState := answer.State
 				if sr.endedAt == nil && !sr.hibernated {
 					switch liveState {
 					case "busy", "working":
 						busyCount++
 					case "listening":
 						listeningCount++
-					case "unreachable":
+					case "unreachable", domain.SessionStateWillNotAnswer:
 						silentCount++
 					}
 				}
@@ -2001,6 +1998,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					"color_hex":          colorHexVal,
 					"liaisons":           sessLiaisons,
 					"state":              liveState,
+					"answer":             sessionAnswerJSON(answer),
 					"hibernated":         sr.hibernated,
 					"hibernated_at":      nullableTime(sr.hibernatedAt),
 					"delivery_blocked":   delivBlockedVal,

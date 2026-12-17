@@ -23,10 +23,13 @@ type pulseSessionContext struct {
 	presences      map[int64]ports.SessionPresence
 	sessSpaces     map[int64]domain.SpaceSet
 	declaredModels map[machineToolKey][]DeclaredModelWindow
+	// One grouped read for the whole pulse (#895): the subscription each session
+	// draws on.
+	deliveryStates map[int64]domain.DeliverySessionState
 }
 
 func rankPulseAgentState(states []string) string {
-	order := []string{"listening", "busy", "hibernated", "unreachable", "inactive"}
+	order := []string{"listening", "busy", domain.SessionStateWillNotAnswer, "hibernated", "unreachable", "inactive"}
 	present := make(map[string]struct{}, len(states))
 	for _, st := range states {
 		present[st] = struct{}{}
@@ -117,6 +120,7 @@ func (rt *Router) assemblePulseItems(ctx context.Context, actor domain.Actor, co
 	}
 	toolOutages := rt.loadActiveToolOutages(ctx, snap.MachineIDs, now)
 	sessSpaces := rt.loadSessionSpaces(ctx, actor.UserID, snap.AllOpenSessionIDs)
+	deliveryStates := rt.loadAnswerReadings(ctx, snap.AllOpenSessionIDs)
 	// Space filter. An own session: its project's spaces. Another user's
 	// session: like the Network view, it stays while it takes part in no thread or in
 	// one thread of the visible space.
@@ -159,6 +163,7 @@ func (rt *Router) assemblePulseItems(ctx context.Context, actor domain.Actor, co
 			presences:      presences,
 			sessSpaces:     sessSpaces,
 			declaredModels: declaredModels,
+			deliveryStates: deliveryStates,
 		}
 		sessList := make([]pulseSessionJSON, 0, len(psList))
 		sessStates := make([]string, 0, len(psList))
@@ -301,23 +306,26 @@ func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContex
 		wakeupReason string
 		pf           pulsePresenceFields
 	)
+	var presPtr *ports.SessionPresence
+	if p, ok := sctx.presences[pr.SessionID]; ok {
+		cp := p
+		presPtr = &cp
+	}
+	subscription := sctx.deliveryStates[pr.SessionID]
+	answer := sessionAnswer(sctx.now, sessionLiveStateInput{
+		Deliverer: pr.Deliverer, HeartbeatAt: pr.HeartbeatAt, LastSeenAt: &pr.LastSeenAt,
+		Presence: presPtr, HasDisconnection: sctx.hasOutage, DeliveryBlocked: derefStrPtr(pr.DeliveryBlocked),
+		Hibernated: pr.Hibernated, Suspended: subscription.Suspended,
+		CreditPaused: subscription.CreditPaused, CreditPausedUntil: subscription.CreditPausedUntil,
+	})
+	liveState = answer.State
 	if pr.Hibernated {
-		liveState = "hibernated"
 		hasDeliverer = true
 		effMode = "on_message"
 		wakeupMode = "on_message"
 		wakeupSource = "handoff"
 		wakeupReason = "hibernated — wakes on a human message, a request, a reply or a mention, or an invite"
 	} else {
-		var presPtr *ports.SessionPresence
-		if p, ok := sctx.presences[pr.SessionID]; ok {
-			cp := p
-			presPtr = &cp
-		}
-		liveState = deriveSessionLiveStateFull(sctx.now, sessionLiveStateInput{
-			Deliverer: pr.Deliverer, HeartbeatAt: pr.HeartbeatAt, LastSeenAt: &pr.LastSeenAt,
-			Presence: presPtr, HasDisconnection: sctx.hasOutage, DeliveryBlocked: derefStrPtr(pr.DeliveryBlocked),
-		})
 		hasDeliverer = pr.Deliverer != nil && *pr.Deliverer == "connector"
 		effMode, wakeupReason = "poll", "no active push deliverer"
 		if hasDeliverer && pr.WakeMode == "push" {
@@ -374,6 +382,7 @@ func buildPulseSessionJSON(pr ports.PulseOpenSessionRow, sctx pulseSessionContex
 		End:             nil,
 		Disconnection:   sctx.discoObj,
 		DeliveryBlocked: delivBlockedVal,
+		Answer:          pulseAnswerFrom(answer),
 		Spaces:          nonNilStrings(sctx.sessSpaces[pr.SessionID].Keys),
 		AllSpaces:       sctx.sessSpaces[pr.SessionID].AllSpaces,
 	}

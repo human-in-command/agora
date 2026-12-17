@@ -28,6 +28,14 @@ export const WARM_HIBERNATE_BOUNDS = Object.freeze({
  * (process stopped, waiting for the next message or scheduled wake-up).
  */
 /** @param {object|null} s @returns {boolean} */
+/**
+ * Whether a sleeping session shows its hibernation badge: not when it will not answer for
+ * now — a subscription that cannot serve it is the fact to show then (#895).
+ */
+export function showsHibernatedBadge(s) {
+  return isHibernatedSession(s) && !(s && s.state === 'will_not_answer');
+}
+
 export function isHibernatedSession(s) {
   if (!s || typeof s !== 'object') return false;
   if (s.hibernated === true) return true;

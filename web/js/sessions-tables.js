@@ -12,6 +12,7 @@ import { ago, modelBadge, h, doSessionName, textPresence, viewText, when } from 
 import { menuButton, openThreads } from './session-actions.js';
 import { hibernatedBadge } from './warm-hibernate-pure.js';
 import { blockedText } from './core-pure.js';
+import { sessionAnswerLine } from './session-answer-pure.js';
 import { activitySession } from './activity.js';
 import { duration, timePart } from './activity-pure.js';
 import { isOpen, shownState, measureState, groupOpen, groupByMachine, workGauge, ringLevel,
@@ -93,6 +94,7 @@ export function createSessionTables(ctx) {
     const presence = unreachable ? null : textPresence(s);
     // the line says "delivery blocked" and the reason, in plain words.
     const blocking = blockedText(s);
+    const answer = sessionAnswerLine(s.answer);
     const saidState = blocking ? tp('ss.delivery_blocked') : V2_STATE[e];
     const aT = activitySession(s.id);
     const mpill = modelPill(s.model, s.effort, s);
@@ -112,6 +114,7 @@ export function createSessionTables(ctx) {
         h('small', { class: 'ss-neutral-m', text: [repo(s), mpill ? [mpill.modele, mpill.effort].filter(Boolean).join(' · ') : null]
           .filter(Boolean).join(' · ') }),
         blocking ? h('small', { class: 'ss-blocked', text: blocking }) : null,
+        answer ? h('small', { class: 'ss-blocked', text: answer }) : null,
         presence ? h('small', { class: 'ss-presence', text: presence }) : null,
         tags(s, false, ctx.endRequested))),
     h('div', { class: 'ss-c-state' }, h('b', { text: saidState }),

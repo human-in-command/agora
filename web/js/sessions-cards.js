@@ -11,6 +11,7 @@ import { ago, modelBadge, h, doSessionName, svgIcon, viewText } from './core.js'
 import { formatAgentAddress } from './agent-address-pure.js';
 import { threadAAddStrip, terminateStrip, menuButton, endEffect, openThreadWith } from './session-actions.js';
 import { blockedText } from './core-pure.js';
+import { sessionAnswerLine } from './session-answer-pure.js';
 import { activityOf, activitySession } from './activity.js';
 import { duration, kTokens, shortTool, stateText, tokensPerHourText, tokensTitle,
   totalTokensPerHour } from './activity-pure.js';
@@ -161,6 +162,7 @@ export function createSessionCards(ctx) {
     menuButton(doSessionName(s), () => ctx.actionsList(s)),
     h('div', { class: 'ss-s-b' },
       state,
+      sessionAnswerLine(s.answer) ? h('div', { class: 'ss-blocked', text: sessionAnswerLine(s.answer) }) : null,
       waitingLine(s),
       tags(s, true, ctx.endRequested),
       h('div', { class: 'ss-meta' }, gauges(s)),

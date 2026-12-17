@@ -70,6 +70,9 @@ export function contextAlerts(list, threshold = ALERT_THRESHOLD) {
  */
 export function lineState(s) {
   if (!s || s.ended_at || isHibernatedSession(s)) return 'injoignable';
+  // Open and reachable, but it will not answer for now: its own state, with its
+  // reason (#895) — never "unreachable", which says nothing comes back.
+  if (s.state === 'will_not_answer') return 'sans_reponse';
   if (s.state === 'listening') return 'ecoute';
   if (s.state === 'busy') return 'occupee';
   return 'injoignable';
@@ -354,6 +357,7 @@ export function arrangeSessions(lines, now, workingOnes = null, states = null) {
  */
 export function shownState(s) {
   const e = lineState(s);
+  if (e === 'sans_reponse') return e;
   return e !== 'injoignable' && inTurn(s) ? 'tour' : e;
 }
 

@@ -265,8 +265,12 @@ func markCreditPausedSessions(metas []deliverySessionMeta, exhaustedByOwnerProv 
 		if prov == "" {
 			continue
 		}
-		if domain.CreditExhausted(byProv[prov], domain.ScopesForModel(tool, m.model, prov), now) != nil {
+		if exhausted := domain.CreditExhausted(byProv[prov], domain.ScopesForModel(tool, m.model, prov), now); exhausted != nil {
 			m.state.CreditPaused = true
+			if exhausted.ResetsAt != nil {
+				resetAt := exhausted.ResetsAt.UTC()
+				m.state.CreditPausedUntil = &resetAt
+			}
 		}
 	}
 }

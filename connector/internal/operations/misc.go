@@ -4,6 +4,7 @@ package operations
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/words"
@@ -23,6 +24,42 @@ var stateLabels = map[string]string{
 	"unreachable": "unreachable",
 	"inactive":    "unreachable",
 	"ended":       "ended",
+	// One state, its reason beside it (#895): an open session that cannot
+	// answer for now.
+	"will_not_answer": "will not answer for now",
+}
+
+// answerClause: why a session will not answer for now, in one clause. The
+// server decided and said why; this only puts it in words.
+func answerClause(a *pyjson.Object) string {
+	if a == nil {
+		return ""
+	}
+	switch s(a.Get("reason")) {
+	case "subscription_suspended":
+		return "its subscription is suspended by its owner"
+	case "subscription_paused":
+		if until := s(a.Get("until")); until != "" {
+			return "its subscription is out of credit or paused, until " + clockOf(until)
+		}
+		return "its subscription is out of credit or paused"
+	}
+	return ""
+}
+
+// clockOf: a moment at a glance, HH:MM (Paris time) the same day, the date and
+// the time otherwise; the value as is when it cannot be read.
+func clockOf(value string) string {
+	t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(value))
+	if err != nil {
+		return value
+	}
+	local := t.In(Paris)
+	now := Now().In(Paris)
+	if local.Year() == now.Year() && local.YearDay() == now.YearDay() {
+		return local.Format("15:04")
+	}
+	return local.Format("2006-01-02 15:04")
 }
 
 // stateLabel: the plain word, or the raw value if unknown (a never seen
@@ -95,7 +132,11 @@ func (g *Operations) pulse(a A, _ *string) (Output, error) {
 			if !hasCode {
 				t += " #" + s(pyjson.Or(se.Get("session_id"), se.Get("id")))
 			}
-			bits := []string{t, stateLabel(s(pyjson.Or(se.Get("state"), "?")))}
+			state := stateLabel(s(pyjson.Or(se.Get("state"), "?")))
+			if c := answerClause(pyjson.Obj(se.Get("answer"))); c != "" {
+				state += " : " + c
+			}
+			bits := []string{t, state}
 			if quad := sessionQuadruplet(ag, se); quad != "" {
 				bits = append(bits, quad)
 			}

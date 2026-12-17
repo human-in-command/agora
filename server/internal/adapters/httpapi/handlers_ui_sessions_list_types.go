@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"strings"
 	"time"
 
 	"agora/server/internal/domain"
@@ -61,6 +62,21 @@ type uiSessionActionRef struct {
 	Level       string `json:"level,omitempty"`
 }
 
+// uiSessionAnswer is why a session will not answer for now (#895): one state
+// in `state`, one reason here.
+type uiSessionAnswer struct {
+	Reason string  `json:"reason"`
+	Until  *string `json:"until"`
+}
+
+// uiSessionAnswerFrom: the answer to send, or nil when the session will answer.
+func uiSessionAnswerFrom(a domain.SessionAnswer) *uiSessionAnswer {
+	if a.WillAnswer() || strings.TrimSpace(a.Reason) == "" {
+		return nil
+	}
+	return &uiSessionAnswer{Reason: a.Reason, Until: usageTimeStrPtr(a.Until)}
+}
+
 // uiSessionHandoff summarizes the session's pending handoff, when any.
 type uiSessionHandoff struct {
 	ID      int64  `json:"id"`
@@ -112,6 +128,7 @@ type uiSessionItem struct {
 	LastPulseAt         *string               `json:"last_pulse_at"`
 	WaitingUntil        any                   `json:"waiting_until"`
 	State               string                `json:"state"`
+	Answer              *uiSessionAnswer      `json:"answer"`
 	DeliveryBlocked     *string               `json:"delivery_blocked"`
 	StartedAt           string                `json:"started_at"`
 	EndedAt             *string               `json:"ended_at"`
