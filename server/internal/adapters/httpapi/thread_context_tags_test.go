@@ -581,6 +581,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	exec(`INSERT INTO installations (machine_id, tool, capabilities) VALUES ($1, 'codex', '{"state":"detected"}'::jsonb)`, h.machineID)
 	exec(`INSERT INTO installations (machine_id, tool, capabilities) VALUES ($1, 'opencode', '{}'::jsonb)`, h.machineID)
 	exec(`INSERT INTO inventory_choices (machine_id, kind, key, state, decided_by) VALUES ($1, 'tool', 'open-code', 'excluded', 'test')`, h.machineID)
+	exec(`INSERT INTO inventory_choices (machine_id, kind, key, state, decided_by) VALUES ($1, 'tool', 'claude-code', 'confirmed', 'test')`, h.machineID)
 
 	exec(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('idle-perso', $1, 'claude-code', 'perso-game')`, h.machineID)
 	exec(`INSERT INTO agents (name, machine_id, agent_type, repo) VALUES ('idle-work', $1, 'claude', 'work-app')`, h.machineID)
