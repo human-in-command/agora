@@ -2109,6 +2109,54 @@
    }
   },
   {
+   "nom": "inviter_sans_nom",
+   "requete": {
+    "v": 2,
+    "command": "invite",
+    "args": {
+     "thread": 35,
+     "addresses": [
+      "nexus"
+     ],
+     "no_history": false,
+     "because": "the owner asked me to bring it in"
+    },
+    "body": null,
+    "json": false,
+    "session": null,
+    "hints": {}
+   },
+   "pid": 4242,
+   "script": [
+    {
+     "ok": {
+      "participant": {
+       "public_name_source": "owner"
+      }
+     }
+    }
+   ],
+   "etat_outil": null,
+   "appels": [
+    [
+     "POST",
+     "/v2/threads/35/participants",
+     {
+      "agent": "nexus",
+      "history": true,
+      "reason": "the owner asked me to bring it in"
+     },
+     61
+    ]
+   ],
+   "reponse": {
+    "v": 2,
+    "code": 0,
+    "output": "ok nexus joins thread 35",
+    "notes": []
+   }
+  },
+  {
    "nom": "inviter_json",
    "requete": {
     "v": 2,

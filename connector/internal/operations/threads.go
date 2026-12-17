@@ -119,9 +119,13 @@ func (g *Operations) invite(a A, _ *string) (Output, error) {
 		}
 		raws = append(raws, raw)
 		p := pyjson.Obj(orElse(r.Get("participant")))
+		// The answer names who was brought in — its role, or the address that was
+		// typed when the response carries no name (a pending invitation does not).
 		name := address
 		if p.Len() > 0 {
-			name = Who(p)
+			if got := Who(p); got != "?" {
+				name = got
+			}
 		}
 		line := "ok " + name + " joins thread " + a.s("thread")
 		pending := pyjson.Truthy(r.Get("pending_invitation")) || pyjson.Truthy(r.Get("pending"))

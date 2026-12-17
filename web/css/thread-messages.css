@@ -303,6 +303,11 @@ button.msg-sys-pill { cursor: pointer; }
 /* The sentence is shortened with an ellipsis; the time stays visible. */
 .msg-sys-x { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
+/* An arrival or a departure reads to the end: why a participant entered — or
+   left — is the point of the line, so it wraps instead of being cut, on a phone
+   too. The pill keeps its shape, the time and "detail" stay at the end. */
+.msg-sys.fam-arrivee .msg-sys-x, .msg-sys.fam-sortie .msg-sys-x {
+  white-space: normal; overflow-wrap: anywhere; }
 .msg-sys-t { flex: none; white-space: nowrap; font-family: var(--mono); font-size: 11px; color: var(--faint); opacity: .8; }
 /* wake-up lines (scheduled, delivered, stopped): routine, so quieter than other
    events — no pill, smaller, faint; only the clock keeps the cold cyan of wake-ups. */

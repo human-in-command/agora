@@ -133,10 +133,11 @@ func (s *MessagingService) postJoinThreadMessage(txCtx context.Context, th domai
 	if actor.Kind == domain.ActorOperator {
 		byKind = "human"
 	}
-	entry := s.actorEntry(txCtx, th.ID, me)
+	// The line names the handle, never a role: a foreign viewer must be able to
+	// read the public name in its place (#877), and the mask keys on the handle.
 	evMap := map[string]any{
 		"by":       byKind,
-		"who":      entry.ref,
+		"who":      me.handle,
 		"agent_id": me.agentID,
 	}
 	if reason != "" {
@@ -150,7 +151,7 @@ func (s *MessagingService) postJoinThreadMessage(txCtx context.Context, th domai
 		Kind:            domain.MessageKindSystem,
 		CausedByAgent:   &me.agentID,
 		CausedBySession: me.sessionID,
-		Content:         fmt.Sprintf("%s came on its own%s.", entry.name, entryReasonNote(reason)),
+		Content:         fmt.Sprintf("%s came on its own%s.", me.handle, entryReasonNote(reason)),
 		Event:           "joined",
 		EventData:       evData,
 		CreatedAt:       now,
