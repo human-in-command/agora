@@ -85,6 +85,6 @@ describe('a launch chain: the start line says the subscription and the refusals 
     } };
     const text = eventRendering(msg).texte;
     assert.match(text, /Spawn failed for "Builder"/);
-    assert.match(text, /network unreachable\. refused before: Grok free refused: quota exhausted, google refused: network unreachable$/);
+    assert.match(text, /network unreachable\. Refused before: Grok free refused: quota exhausted, google refused: network unreachable$/);
   });
 });
