@@ -261,8 +261,9 @@ type AvailableModel struct {
 	// LevelsServed is the set of ranks the model serves after the owner's
 	// per-level choices (ApplyLevelChoices, #838): the catalog range plus the
 	// chosen levels, minus the levels taken by another chosen model or emptied
-	// ("no model"). 0 means not computed yet — ServesRank then falls back to
-	// Rank/UpToRank; a model serving nothing has Rank 0.
+	// ("no model"). Not computed (0) — ServesRank then falls back to
+	// Rank/UpToRank; computed-but-empty — the model serves nothing, and Rank
+	// still carries the catalog rank (the max guardrail reads it).
 	LevelsServed LevelsServed
 }
 
@@ -271,7 +272,7 @@ type AvailableModel struct {
 // at its base level (including sub-level notches) or within its up_to range
 // (which never reaches MaxRank).
 func (m AvailableModel) ServesRank(rank int) bool {
-	if m.LevelsServed != 0 {
+	if m.LevelsServed.Computed() {
 		return m.LevelsServed.Has(rank)
 	}
 	if m.Rank <= 0 || rank <= 0 {

@@ -209,3 +209,70 @@ func TestMaxGuardRankWithChoices(t *testing.T) {
 		t.Fatalf("model chosen for max must not count as max at standard: got %d", got)
 	}
 }
+
+func TestMaxGuardRankStartsFromCatalogRank(t *testing.T) {
+	// "No model" at max, or a legacy rank-0 row, must not lift the confirmation
+	// on a hand-named max-catalog model: the guard starts from the catalog rank.
+	maxModel := AvailableModel{ID: "claude-fable-9", Account: "anthropic", Tool: "claude-code", Rank: MaxRank}
+	emptied := ApplyLevelChoices([]AvailableModel{maxModel},
+		[]LevelModelChoice{{Tool: "claude-code", Provider: "anthropic", LevelRank: MaxRank, ModelID: ""}}, nil)
+	if emptied[0].ServesRank(MaxRank) {
+		t.Fatalf("'no model' at max must empty the level")
+	}
+	if got := MaxGuardRank(emptied[0], MaxRank); got != MaxRank {
+		t.Fatalf("guard after 'no model' at max = %d, want %d (catalog rank)", got, MaxRank)
+	}
+	disabled := ApplyLevelChoices([]AvailableModel{maxModel}, nil,
+		[]UserLevelOverride{{Tool: "claude-code", Provider: "anthropic", ModelID: "claude-fable-9", Rank: 0}})
+	if disabled[0].ServesRank(MaxRank) {
+		t.Fatalf("legacy rank-0 must remove the model from serving")
+	}
+	if got := MaxGuardRank(disabled[0], MaxRank); got != MaxRank {
+		t.Fatalf("guard after legacy rank-0 = %d, want %d (catalog rank)", got, MaxRank)
+	}
+	// A chosen model missing from the catalog counts as max once one of its
+	// chosen levels is max.
+	missing := ApplyLevelChoices(nil,
+		[]LevelModelChoice{{Tool: "claude-code", Provider: "anthropic", LevelRank: MaxRank, ModelID: "claude-fable-9"}}, nil)
+	if len(missing) != 1 || !missing[0].ServesRank(MaxRank) {
+		t.Fatalf("missing chosen model must serve max, got %+v", missing)
+	}
+	if got := MaxGuardRank(missing[0], MaxRank); got != MaxRank {
+		t.Fatalf("missing-from-catalog chosen at max: guard = %d, want %d", got, MaxRank)
+	}
+}
+
+func TestWildcardProviderChoice(t *testing.T) {
+	// A wildcard (provider "") choice naming a model applies only to the
+	// providers offering it; a wildcard "no model" applies to all of them.
+	catalog := []AvailableModel{
+		{ID: "claude-sonnet-5-5", Account: "anthropic", Tool: "claude-code", Rank: BasicRank, UpToRank: StandardRank},
+		{ID: "claude-haiku-5", Account: "anthropic", Tool: "claude-code", Rank: StandardRank},
+		{ID: "gpt-5", Account: "openai", Tool: "claude-code", Rank: StandardRank}, // does not offer sonnet
+	}
+	servedAt := func(models []AvailableModel, rank int) map[string][]string {
+		out := map[string][]string{}
+		for _, m := range models {
+			if m.ServesRank(rank) {
+				out[m.Account] = append(out[m.Account], m.LevelID())
+			}
+		}
+		return out
+	}
+	got := ApplyLevelChoices(catalog,
+		[]LevelModelChoice{{Tool: "claude-code", Provider: "", LevelRank: StandardRank, ModelID: "claude-sonnet-5-5"}}, nil)
+	s := servedAt(got, StandardRank)
+	if len(s["anthropic"]) != 1 || s["anthropic"][0] != "claude-sonnet-5-5" {
+		t.Fatalf("anthropic at standard: %v, want only claude-sonnet-5-5", s["anthropic"])
+	}
+	if len(s["openai"]) != 1 || s["openai"][0] != "gpt-5" {
+		t.Fatalf("openai at standard must keep its catalog default gpt-5, got %v", s["openai"])
+	}
+	got2 := ApplyLevelChoices(catalog,
+		[]LevelModelChoice{{Tool: "claude-code", Provider: "", LevelRank: ExpertRank, ModelID: ""}}, nil)
+	for _, m := range got2 {
+		if m.ServesRank(ExpertRank) {
+			t.Fatalf("wildcard 'no model' at expert must empty it for provider %s, still served by %s", m.Account, m.LevelID())
+		}
+	}
+}

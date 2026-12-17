@@ -12,7 +12,19 @@ import (
 
 // LevelsServed is the set of cognitive tier ranks (10..50) a model serves, as a
 // bitmask (bit for rank r is 1 << (r - 10)). Small, comparable; ServesRank reads it.
+// Bit 62 is the computed marker: a zero LevelsServed means "not computed yet"
+// (ServesRank falls back to Rank/UpToRank); a set with only the marker means
+// "computed, serves nothing". The marker never collides with a rank bit (ranks
+// are 10..MaxRank, i.e. bits 0..40).
 type LevelsServed uint64
+
+const levelsComputed LevelsServed = 1 << 62
+
+// MarkComputed flags the set as computed by ApplyLevelChoices.
+func (s *LevelsServed) MarkComputed() { *s |= levelsComputed }
+
+// Computed reports whether the set was computed (even if empty).
+func (s LevelsServed) Computed() bool { return s&levelsComputed != 0 }
 
 // Set adds rank to the set (ranks outside 10..MaxRank are ignored).
 func (s *LevelsServed) Set(rank int) {
@@ -98,12 +110,13 @@ func choiceMatchesModel(c LevelModelChoice, m AvailableModel) bool {
 	return cBare != "" && cBare == mBare
 }
 
-// levelChoicesFor returns the choices of one (tool, provider-account), per rank:
-// an exact-provider choice wins over the wildcard (provider "") for that rank.
-func levelChoicesFor(choices []LevelModelChoice, tool, provider string) map[int]string {
+// levelChoicesFor returns the choices of one (tool, provider-account), per rank,
+// split into exact-provider choices and wildcard (provider "") ones: an exact
+// choice wins over the wildcard for that rank.
+func levelChoicesFor(choices []LevelModelChoice, tool, provider string) (exact, wild map[int]string) {
 	prov := strings.ToLower(strings.TrimSpace(provider))
-	exact := map[int]string{}
-	wild := map[int]string{}
+	exact = map[int]string{}
+	wild = map[int]string{}
 	for _, c := range choices {
 		if !strings.EqualFold(strings.ToLower(NormalizeToolAlias(c.Tool)), strings.ToLower(NormalizeToolAlias(tool))) {
 			continue
@@ -118,14 +131,43 @@ func levelChoicesFor(choices []LevelModelChoice, tool, provider string) map[int]
 			wild[c.LevelRank] = strings.TrimSpace(c.ModelID)
 		}
 	}
-	out := make(map[int]string, len(exact)+len(wild))
-	for r, id := range wild {
-		out[r] = id
+	return exact, wild
+}
+
+// providerOffersModel reports whether the catalog has a model of this
+// (tool, provider-account) with the given id (LevelID first, bare id fallback).
+func providerOffersModel(models []AvailableModel, tool, provider, modelID string) bool {
+	tool = strings.ToLower(NormalizeToolAlias(tool))
+	provider = strings.ToLower(strings.TrimSpace(provider))
+	for _, m := range models {
+		if strings.ToLower(NormalizeToolAlias(m.Tool)) != tool {
+			continue
+		}
+		if strings.ToLower(strings.TrimSpace(m.Account)) != provider {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(modelID), m.LevelID()) {
+			return true
+		}
+		if b, mb := BareModelID(modelID), BareModelID(m.LevelID()); b != "" && b == mb {
+			return true
+		}
 	}
-	for r, id := range exact {
-		out[r] = id
+	return false
+}
+
+// applyLevelChoice applies one (tool, provider, rank) choice to the model's
+// served set: the chosen model is added, every other model of the level is
+// removed, and "" ("no model") empties the level.
+func applyLevelChoice(served *LevelsServed, choices []LevelModelChoice, m AvailableModel, rank int, modelID string) {
+	switch {
+	case modelID == "":
+		served.Clear(rank)
+	case choiceModelMatchesID(choices, m, rank, modelID):
+		served.Set(rank)
+	default:
+		served.Clear(rank)
 	}
-	return out
 }
 
 // legacyDisabled reports whether a legacy user_level_overrides row of rank 0
@@ -176,26 +218,27 @@ func ApplyLevelChoices(models []AvailableModel, choices []LevelModelChoice, lega
 	for _, m := range models {
 		m2 := m
 		if legacyDisabled(legacy, m2) && !choiceNamesModel(choices, m2) {
-			// An old rank-0 row still removes the model, until a choice names it.
-			m2.Rank = 0
-			m2.LevelsServed = 0
+			// An old rank-0 row still removes the model, until a choice names
+			// it. Rank keeps the catalog value: the max guardrail reads it.
+			m2.LevelsServed = levelsComputed // computed, serves nothing
 			out = append(out, m2)
 			continue
 		}
 		served := LevelsServedOf(m2.Rank, m2.UpToRank)
-		for rank, modelID := range levelChoicesFor(choices, m2.Tool, m2.Account) {
-			switch {
-			case modelID == "":
-				served.Clear(rank) // "no model at this level"
-			case choiceModelMatchesID(choices, m2, rank, modelID):
-				served.Set(rank) // chosen for this level; keeps its default levels too
-			default:
-				served.Clear(rank) // another chosen model serves this level alone
+		exact, wild := levelChoicesFor(choices, m2.Tool, m2.Account)
+		for rank, modelID := range exact {
+			applyLevelChoice(&served, choices, m2, rank, modelID)
+		}
+		for rank, modelID := range wild {
+			// A wildcard choice naming a model applies only to the providers
+			// that offer it; elsewhere the catalog default stays. A wildcard
+			// "no model" empties the level for every provider of the tool.
+			if modelID != "" && !providerOffersModel(models, m2.Tool, m2.Account, modelID) {
+				continue
 			}
+			applyLevelChoice(&served, choices, m2, rank, modelID)
 		}
-		if served == 0 {
-			m2.Rank = 0
-		}
+		served.MarkComputed()
 		m2.LevelsServed = served
 		out = append(out, m2)
 	}
@@ -252,9 +295,12 @@ func choiceModelMatchesID(choices []LevelModelChoice, m AvailableModel, rank int
 }
 
 // MaxGuardRank is the rank the max-tier guardrail assumes for a model at a
-// requested level (#838): MaxRank when the model's catalog base level is max —
-// even if it is also chosen for a lower level — or when the requested level is
-// max and the model serves it (a choice for max counts as max).
+// requested level (#838). It always starts from the catalog rank (m.Rank is
+// never rewritten by choices, so "no model" at max cannot lift the guard):
+// MaxRank when the model's catalog base level is max — even if it is also
+// chosen for a lower level — or when the requested level is max and the model
+// serves it (a choice for max counts as max, including a chosen model missing
+// from the catalog).
 func MaxGuardRank(m AvailableModel, requestedRank int) int {
 	if LevelOfRank(m.Rank) == MaxRank {
 		return MaxRank
