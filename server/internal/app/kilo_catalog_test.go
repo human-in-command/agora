@@ -6,11 +6,11 @@ import (
 	"agora/server/internal/domain"
 )
 
-// A machine whose OpenCode declares the Kilo free models gets them from the
-// grid under the identifiers it declares, every one at basic only. A paid
-// Kilo model the machine declares is never offered — like OpenRouter, only
-// the free identifiers pass.
-func TestResolveArbitrableModelsGivesTheKiloFreeModels(t *testing.T) {
+// A machine whose OpenCode declares the Kilo free models gets the free
+// router alone from the grid, under the identifier it declares. A paid Kilo
+// model the machine declares is never offered — like OpenRouter, only the free
+// identifiers pass.
+func TestResolveArbitrableModelsGivesTheKiloFreeRouter(t *testing.T) {
 	models := opencodeModels(resolveArbitrableModels([]domain.Installation{
 		opencodeDeclaring(
 			"kilo/z-ai/glm-5.3:free",
@@ -28,18 +28,11 @@ func TestResolveArbitrableModelsGivesTheKiloFreeModels(t *testing.T) {
 			kilo = append(kilo, m)
 		}
 	}
-	if len(kilo) != 2 {
-		t.Fatalf("kilo models = %+v, want GLM and the router alone", kilo)
+	if len(kilo) != 1 || kilo[0].ID != domain.KiloFreeRouter {
+		t.Fatalf("kilo models = %+v, want the router alone", kilo)
 	}
-	byID := map[string]domain.AvailableModel{}
-	for _, m := range kilo {
-		byID[m.ID] = m
-	}
-	if m := byID["kilo/z-ai/glm-5.3:free"]; m.Rank != domain.BasicRank {
-		t.Errorf("GLM kilo model = %+v, want basic", m)
-	}
-	if m := byID[domain.KiloFreeRouter]; m.Rank != domain.BasicRank || m.UpToRank != 0 {
-		t.Errorf("kilo router = %+v, want basic only", m)
+	if m := kilo[0]; m.Rank != domain.BasicRank || m.UpToRank != domain.StandardRank {
+		t.Errorf("kilo router = %+v, want basic to standard", m)
 	}
 }
 
