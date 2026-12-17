@@ -39,10 +39,6 @@ const (
 // conversation busy.
 var ResumeWait = 5 * time.Second
 
-// AfterFunc: the timer behind the queue's re-pushes and reclaim waits — a var
-// so tests inject one and no test really waits.
-var AfterFunc = time.AfterFunc
-
 // backoff (pure): the delay before re-pushing a failed batch, from the
 // retry facts of that failed turn alone. The table:
 //   - transient with a requested delay: min(retryAfter, 5m)
@@ -103,7 +99,11 @@ type Queue[C Conv] struct {
 	hooks QueueHooks[C]
 	key   string
 
-	mu             sync.Mutex
+	mu sync.Mutex
+	// afterFunc is the timer behind the queue's re-pushes and reclaim waits.
+	// Tests inject their own per queue (SetAfterFunc), never a package global:
+	// another test's goroutines may still be reading while a test swaps it.
+	afterFunc      func(time.Duration, func()) *time.Timer
 	sid            int64
 	file           []Entry
 	entered        []string
@@ -135,7 +135,16 @@ type InTurnHandoff interface {
 
 // NewQueue: an empty queue for `key`.
 func NewQueue[C Conv](h QueueHooks[C], key string) *Queue[C] {
-	return &Queue[C]{hooks: h, key: key}
+	return &Queue[C]{hooks: h, key: key, afterFunc: time.AfterFunc}
+}
+
+// SetAfterFunc: inject this queue's timer factory (tests capture the callbacks
+// instead of really waiting). Per queue, so no global is swapped under running
+// goroutines of other tests.
+func (q *Queue[C]) SetAfterFunc(f func(time.Duration, func()) *time.Timer) {
+	q.mu.Lock()
+	q.afterFunc = f
+	q.mu.Unlock()
 }
 
 // SetSID: the Odea session number, when known.
@@ -211,7 +220,7 @@ func (q *Queue[C]) push() {
 	q.inProgress = false
 	if r.Outcome == TurnWaiting && !q.closed {
 		q.file = append(batch, q.file...)
-		AfterFunc(ResumeWait, q.push)
+		q.afterFunc(ResumeWait, q.push)
 		if q.restartPending {
 			q.restartPending = false
 			q.Restart()
@@ -225,7 +234,7 @@ func (q *Queue[C]) push() {
 		d := backoff(q.failures+1, r.RetryAfter, r.Transient)
 		q.failures++
 		q.next = time.Now().Add(d)
-		AfterFunc(d, q.push)
+		q.afterFunc(d, q.push)
 	} else if r.Outcome == TurnEntered {
 		q.failures, q.next = 0, time.Time{}
 		for _, e := range batch {
@@ -294,8 +303,9 @@ func (q *Queue[C]) TakeInTurn(confirmWait time.Duration) ([]Entry, string) {
 	q.hands++
 	hand := fmt.Sprintf("%d-%d", time.Now().UnixNano(), q.hands)
 	q.handed = append(q.handed, handedEntry{name: hand, at: time.Now(), wait: confirmWait, batch: batch})
+	af := q.afterFunc
 	q.mu.Unlock()
-	AfterFunc(confirmWait, q.push)
+	af(confirmWait, q.push)
 	if note != "" {
 		q.hooks.SpineJournal("conversation %s : %s", q.key, note)
 	}
