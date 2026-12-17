@@ -22,20 +22,14 @@ package cursor
 // spawned session works as a full agent.
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
-	"unicode"
-	"unicode/utf8"
+
+	"agora/connector/internal/tools/turnspine"
 )
 
 // Turn: what a turn asks of the CLI.
@@ -71,56 +65,6 @@ func forbiddenOption(args []string) string {
 		}
 	}
 	return ""
-}
-
-// maxPrompt: the limit of a prompt, according to the machine's system. On
-// Windows, 20,000 characters: AgentCommand passes each argument through an
-// environment variable, whose value holds 32,767 characters (limit of the Windows
-// environment, that of a command line too). Elsewhere, 120,000 bytes: Linux limits
-// each argument of an exec to MAX_ARG_STRLEN, 131,072 bytes (32 pages of 4 KiB).
-// What exceeds it does not go out silently cut: the first prompt and the batches
-// of messages are bounded before (prompt.go), AgentCommand refuses the rest.
-func maxPrompt(goos string) int {
-	if goos == "windows" {
-		return 20_000
-	}
-	return 120_000
-}
-
-// promptSize: the measure of a text with respect to maxPrompt — characters on
-// Windows, bytes elsewhere.
-func promptSize(text, goos string) int {
-	if goos == "windows" {
-		return utf8.RuneCountInString(text)
-	}
-	return len(text)
-}
-
-// promptUnit: the unit of promptSize, for the log.
-func promptUnit(goos string) string {
-	if goos == "windows" {
-		return "car."
-	}
-	return "octets"
-}
-
-// startThatHolds: the longest start of `texte` that measures `n` at most
-// (promptSize), cut between two characters; "" if n <= 0.
-func startThatHolds(text string, n int, goos string) string {
-	if n <= 0 {
-		return ""
-	}
-	if promptSize(text, goos) <= n {
-		return text
-	}
-	if goos == "windows" {
-		return string([]rune(text)[:n])
-	}
-	i := n
-	for i > 0 && !utf8.RuneStart(text[i]) {
-		i--
-	}
-	return text[:i]
 }
 
 // cleanPrompt: the prompt as it goes out. Never a leading `-` (the CLI would
@@ -227,6 +171,10 @@ func extension(p string) string {
 
 // readResult: the session_id and the text returned by a turn; error if the CLI
 // did not return a success (with what it said).
+// ErrNoJSONResult: the turn's output carried no result event — the cause, when
+// there is one, is on stderr.
+var ErrNoJSONResult = errors.New("no JSON result")
+
 func readResult(output string) (key, text string, err error) {
 	lines := strings.Split(strings.TrimSpace(output), "\n")
 	for n := len(lines) - 1; n >= 0; n-- {
@@ -249,14 +197,30 @@ func readResult(output string) (key, text string, err error) {
 			text = ""
 		}
 		if r.Subtype != "success" || r.IsError {
-			return "", text, fmt.Errorf("cursor-agent : %s", summary(text, r.Subtype))
+			return "", text, fmt.Errorf("%s", turnspine.Summary(text, r.Subtype))
 		}
 		if !ConversationRe.MatchString(r.SessionID) {
-			return "", text, fmt.Errorf("cursor-agent: unreadable session_id in result")
+			return "", text, fmt.Errorf("unreadable session_id in result")
 		}
 		return r.SessionID, text, nil
 	}
-	return "", "", fmt.Errorf("cursor-agent: no JSON result (%s)", summary(output, "empty output"))
+	return "", "", fmt.Errorf("%w (%s)", ErrNoJSONResult, turnspine.Summary(output, "empty output"))
+}
+
+// trimModelList (pure): the stderr of an unknown model ends with the list of
+// the provider's available models; keep the sentence itself ("Cannot use this
+// model: …") and drop the list — it fills the whole message.
+func trimModelList(errs string) string {
+	if !strings.Contains(strings.ToLower(errs), "cannot use this model") {
+		return errs
+	}
+	lines := strings.Split(errs, "\n")
+	for i, l := range lines {
+		if j := strings.Index(l, "Available models:"); j >= 0 {
+			lines[i] = strings.TrimSpace(l[:j])
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // OutOfCreditSign (pure): does a cursor-agent error or output carry a sign of
@@ -289,227 +253,4 @@ func OutOfCreditSign(s string) bool {
 		}
 	}
 	return false
-}
-
-// summary: a short line, for a log or an action detail.
-func summary(s, fallback string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if s == "" {
-		return fallback
-	}
-	if r := []rune(s); len(r) > 160 {
-		return string(r[:160]) + "…"
-	}
-	return s
-}
-
-// reAnsi: the color and title sequences of a terminal.
-var reAnsi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)?`)
-
-// frame: what frames a CLI message (boxes, borders).
-const frame = "│┃║|╭╮╰╯┌┐└┘╔╗╚╝─━═ \t"
-
-// endErrors: the error output of a turn reduced to one line: the first and last
-// useful lines (the title and the remedy of a CLI refusal), without color or
-// frame, each bounded. "": nothing useful.
-func endErrors(s string) string {
-	var useful []string
-	for _, l := range strings.Split(reAnsi.ReplaceAllString(s, ""), "\n") {
-		l = strings.Trim(strings.TrimSpace(l), frame)
-		if strings.IndexFunc(l, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
-			useful = append(useful, summary(l, ""))
-		}
-	}
-	switch len(useful) {
-	case 0:
-		return ""
-	case 1:
-		return useful[0]
-	}
-	return useful[0] + " … " + useful[len(useful)-1]
-}
-
-// exitCode: how a turn's process ended ("code 0", "code 2", otherwise the
-// end error: a signal…), for the log.
-func exitCode(err error) string {
-	var ee *exec.ExitError
-	switch {
-	case err == nil:
-		return "code 0"
-	case errors.As(err, &ee) && ee.ExitCode() >= 0:
-		return fmt.Sprintf("code %d", ee.ExitCode())
-	}
-	return err.Error()
-}
-
-// withErrors: the error of a turn, completed with the end of its error output.
-func withErrors(err error, errs string) error {
-	if f := endErrors(errs); f != "" {
-		return fmt.Errorf("%v; stderr: %s", err, f)
-	}
-	return err
-}
-
-// currentTurn: a started turn (replaceable by tests).
-type currentTurn interface {
-	Finished() <-chan struct{}
-	// Result: the standard output, and the end error (non-zero code…), once Finished is
-	// closed.
-	Result() (string, error)
-	// Errors: the end of the error output, once Finished is closed.
-	Errors() string
-	// Active: the turn's process is still running (Finished can be late on a process that
-	// has already exited; a zombie is not in progress).
-	Active() bool
-	// Stop: the turn's tree killed (the CLI's node and its worker).
-	Stop() error
-}
-
-// boundedBuffer: the kept output, at most `max` bytes (the JSON result is the last
-// line: the end is kept).
-type boundedBuffer struct {
-	mu  sync.Mutex
-	b   bytes.Buffer
-	max int
-}
-
-func (t *boundedBuffer) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.b.Write(p)
-	if t.b.Len() > t.max {
-		rest := append([]byte(nil), t.b.Bytes()[t.b.Len()-t.max:]...)
-		t.b.Reset()
-		t.b.Write(rest)
-	}
-	return len(p), nil
-}
-
-func (t *boundedBuffer) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.b.String()
-}
-
-type turnProcess struct {
-	cmd        *exec.Cmd
-	output     *boundedBuffer
-	errs       *boundedBuffer
-	outputPath string
-	errorsPath string
-	done       chan struct{}
-	err        error
-}
-
-// outputsWait: after the turn's process exits, how long we still wait for its
-// outputs (a grandchild that inherited them would keep them open) before observing
-// its end.
-var outputsWait = 5 * time.Second
-
-// startTurn: the started turn, followed until its end.
-func startTurn(argv []string, folder string, env []string) (currentTurn, error) {
-	c := exec.Command(argv[0], argv[1:]...)
-	c.Dir, c.Env = folder, env
-	c.WaitDelay = outputsWait
-	t := &turnProcess{cmd: c, output: &boundedBuffer{max: 1 << 20}, errs: &boundedBuffer{max: 64 << 10},
-		done: make(chan struct{})}
-	c.Stdout, c.Stderr = t.output, t.errs
-	prepareTree(c)
-	if err := c.Start(); err != nil {
-		return nil, err
-	}
-	go func() {
-		t.err = c.Wait()
-		close(t.done)
-	}()
-	return t, nil
-}
-
-// startTurnOnFiles: like startTurn, but the output goes into files.
-// The process holds them itself: they stay readable if the connector dies. The
-// memory buffer is no longer used.
-func startTurnOnFiles(argv []string, folder string, env []string, output, errs string) (currentTurn, error) {
-	so, err := os.OpenFile(output, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	se, err := os.OpenFile(errs, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		so.Close()
-		return nil, err
-	}
-	c := exec.Command(argv[0], argv[1:]...)
-	c.Dir, c.Env = folder, env
-	c.Stdout, c.Stderr = so, se
-	t := &turnProcess{cmd: c, outputPath: output, errorsPath: errs, done: make(chan struct{})}
-	prepareTree(c)
-	if err := c.Start(); err != nil {
-		so.Close()
-		se.Close()
-		os.Remove(output)
-		os.Remove(errs)
-		return nil, err
-	}
-	// The child has its own descriptors: we close ours.
-	so.Close()
-	se.Close()
-	go func() {
-		t.err = c.Wait()
-		if c.Process != nil {
-			waitWriters(c.Process.Pid)
-		}
-		close(t.done)
-	}()
-	return t, nil
-}
-
-func (t *turnProcess) Finished() <-chan struct{} { return t.done }
-
-func (t *turnProcess) Result() (string, error) {
-	<-t.done
-	if t.outputPath != "" {
-		return readQueue(t.outputPath, 1<<20), t.err
-	}
-	return t.output.String(), t.err
-}
-
-func (t *turnProcess) Errors() string {
-	<-t.done
-	if t.errorsPath != "" {
-		return readQueue(t.errorsPath, 64<<10)
-	}
-	return t.errs.String()
-}
-
-// Fingerprint: the leader's pid and the output files, so that a restarted
-// connector finds this turn again.
-func (t *turnProcess) Fingerprint() (int, string, string) {
-	pid := 0
-	if t.cmd != nil && t.cmd.Process != nil {
-		pid = t.cmd.Process.Pid
-	}
-	return pid, t.outputPath, t.errorsPath
-}
-
-// Active: the turn's process is still running. Finished closed, or the leader already
-// exited (zombie): no. Outside Windows, a child of the group is not enough if the
-// leader has exited.
-func (t *turnProcess) Active() bool {
-	select {
-	case <-t.done:
-		return false
-	default:
-	}
-	return activeTree(t.cmd)
-}
-
-// Stop: the turn's process is ours and has not been waited for: its pid
-// cannot have been reused.
-func (t *turnProcess) Stop() error {
-	select {
-	case <-t.done:
-		return nil
-	default:
-	}
-	return stopTree(t.cmd, t.done)
 }

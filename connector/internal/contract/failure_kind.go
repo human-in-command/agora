@@ -20,6 +20,8 @@ var modelGoneRes = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\bmodel\b\s+(?:` + "`[^`\\s]{1,120}`" + `|["'][^"'\s]{1,120}["']|[\w./:@~+-]*[./:@~+-][\w./:@~+-]*|[\w./:@~+-]*[0-9][\w./:@~+-]*)?\s*(?:does not exist|not found|no longer (?:exists|available)|withdrawn|retired)\b`),
 	regexp.MustCompile(`(?i)\bmodel\b\s+(?:` + "`[^`\\s]{1,120}`" + `|["'][^"'\s]{1,120}["']|[\w./:@~+-]{1,120})\s+(?:was|is|has been)\s+(?:does not exist|not found|no longer (?:exists|available)|withdrawn|retired)\b`),
 	regexp.MustCompile(`(?i)\b(?:model_not_found|unknown_model|unknown model|no_such_model|model_unavailable|model_retired)\b`),
+	// cursor-agent answers an unknown model only on stderr: "Cannot use this model: …".
+	regexp.MustCompile(`(?i)\bcannot use this model\b`),
 }
 
 // quotaRe / networkRe: the passable causes — the turn is retried at the

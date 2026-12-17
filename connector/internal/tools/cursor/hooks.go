@@ -178,7 +178,7 @@ func (a *Agent) Install(binary string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return AgentFile(a.cursorFolder).InstallHooks(AgentHooks(binary, a.goos), ch.Backups)
+	return AgentFile(a.cursorFolder).InstallHooks(AgentHooks(binary, a.Goos), ch.Backups)
 }
 
 // Verify: contrat.Hooks.
@@ -187,7 +187,7 @@ func (a *Agent) Verify() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return hooks.State(AgentFile(a.cursorFolder), AgentHooks(ch.Binary, a.goos)), nil
+	return hooks.State(AgentFile(a.cursorFolder), AgentHooks(ch.Binary, a.Goos)), nil
 }
 
 // Remove: contrat.Hooks — the CLI's entries only.

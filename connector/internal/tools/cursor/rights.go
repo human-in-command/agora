@@ -39,7 +39,7 @@ func wantedRights(path string, mode os.FileMode) os.FileMode {
 // tightenCursor: applies wantedRights to `~/.cursor` and, if it exists, to
 // `cli-config.json`. Windows: nothing (profile ACL, out of scope).
 func (a *Agent) tightenCursor() {
-	if a.goos != "linux" && a.goos != "darwin" {
+	if a.Goos != "linux" && a.Goos != "darwin" {
 		return
 	}
 	if a.cursorFolder == "" {

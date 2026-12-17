@@ -45,8 +45,8 @@ func (t *fakeTurn) Finished() <-chan struct{}          { return t.done }
 func (t *fakeTurn) Result() (string, error)            { return t.output, nil }
 func (t *fakeTurn) Errors() string                     { return t.errs }
 func (t *fakeTurn) Active() bool                       { return false }
-func (t *fakeTurn) Stop() error                        { return nil }
 func (t *fakeTurn) Fingerprint() (int, string, string) { return 0, "", "" }
+func (t *fakeTurn) Stop() error                        { return nil }
 
 // newTestAgent: an adapter on temp dirs, with a fake machine, a fake turn
 // starter and a faked Pi session file for the key it will spawn. The Agent is

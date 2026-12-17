@@ -173,6 +173,9 @@ var reAnsi = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x
 
 const frame = "│┃║|╭╮╰╯┌┐└┘╔╗╚╝─━═ \t"
 
+// StripANSI: the text without the color and title sequences of a terminal.
+func StripANSI(s string) string { return reAnsi.ReplaceAllString(s, "") }
+
 // Summary: one line of at most 160 runes, whitespace collapsed.
 func Summary(s, fallback string) string {
 	s = strings.Join(strings.Fields(s), " ")
@@ -224,8 +227,19 @@ func ExitCode(err error) string {
 }
 
 // WithErrors: err with the useful lines of its stderr appended.
+// causeError: the reported error of a failed turn. When the facts say the
+// cause was read from the stderr end, the stderr is not appended again.
+func causeError(cause, code, errs string, f Facts) error {
+	err := fmt.Errorf("%w (%s)", errors.New(cause), code)
+	if f.CauseFromStderr {
+		return err
+	}
+	return WithErrors(err, errs)
+}
+
 func WithErrors(err error, errs string) error {
-	if f := EndErrors(errs); f != "" {
+	// the cause already read from stderr is not appended a second time
+	if f := EndErrors(errs); f != "" && !strings.Contains(err.Error(), f) {
 		return fmt.Errorf("%w; stderr: %s", err, f)
 	}
 	return err

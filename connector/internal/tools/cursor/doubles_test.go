@@ -59,6 +59,27 @@ func alienCursor() *fakeMachine {
 	}
 }
 
+// fakeTurn: a finished cursor-agent turn (replaceable by tests).
+type fakeTurn struct {
+	output string
+	errs   string
+	err    error
+	done   chan struct{}
+}
+
+func newFakeTurn(output string, err error, errs string) *fakeTurn {
+	done := make(chan struct{})
+	close(done)
+	return &fakeTurn{output: output, err: err, errs: errs, done: done}
+}
+
+func (f *fakeTurn) Finished() <-chan struct{}          { return f.done }
+func (f *fakeTurn) Result() (string, error)            { return f.output, f.err }
+func (f *fakeTurn) Errors() string                     { return f.errs }
+func (f *fakeTurn) Active() bool                       { return false }
+func (f *fakeTurn) Fingerprint() (int, string, string) { return 0, "", "" }
+func (f *fakeTurn) Stop() error                        { return nil }
+
 type fakeService struct {
 	mu              sync.Mutex
 	commands        []string

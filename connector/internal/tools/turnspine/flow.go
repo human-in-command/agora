@@ -117,9 +117,10 @@ func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder
 	}
 	c.Mu.Lock()
 	cv.SetSpineAwaitsFirst(false)
-	c.SpineAfterFirst(cv)
 	c.Mu.Unlock()
+	c.SpineAfterFirst(cv) // no lock held: the hook may touch files
 	c.SpineRestartDelivery(cv.SpineKey())
+	c.SpineAfterTurn(cv)
 }
 
 // foldFacts: reads the turn's facts (the tool's CollectFacts hook) and records
@@ -146,7 +147,7 @@ func RenderFirstTurn[C BaseConv](c *Core[C], cv C, output string, errTurn error,
 	done, cause := Classify(f, errTurn)
 	if !done {
 		ReportQuota(c, cv, f)
-		err := WithErrors(fmt.Errorf("%w (%s)", errors.New(cause), code), errs)
+		err := causeError(cause, code, errs, f)
 		if contract.ClassifyFailure(cause) == apiv3.TurnFailureModelGone {
 			// the provider withdrew the model: no retry, the state on the
 			// session says to relaunch with another model
@@ -170,12 +171,13 @@ func RenderFirstTurn[C BaseConv](c *Core[C], cv C, output string, errTurn error,
 
 // RenderReadopted: folds a later turn readopted from disk in.
 func RenderReadopted[C BaseConv](c *Core[C], cv C, ev *Persisted, output, errs string, startedAt time.Time) {
+	defer c.SpineAfterTurn(cv) // every turn's end, also when the session was terminated during it
 	f := foldFacts(c, cv, output, errs)
 	c.SpinePersist()
 	done, cause := Classify(f, ErrProcessExited)
 	if !done {
 		ReportQuota(c, cv, f)
-		err := WithErrors(fmt.Errorf("%w (readopted)", errors.New(cause)), errs)
+		err := causeError(cause, "readopted", errs, f)
 		c.SpineJournal("conversation %s: readopted turn failed, %d message(s) to retry: %v",
 			cv.SpineName(), len(ev.Messages), contract.JournalCause(err.Error()))
 		if contract.ClassifyFailure(cause) == apiv3.TurnFailureModelGone {
@@ -333,6 +335,7 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) BatchResult {
 // with the retry facts the turn's output carried.
 func ReportTurn[C BaseConv](c *Core[C], prep TurnPrep[C], t Turn, batch []Entry, startedAt time.Time) BatchResult {
 	cv := prep.Conv
+	defer c.SpineAfterTurn(cv) // every turn's end, also when the session was terminated during it
 	output, errTurn := t.Result()
 	code := ExitCode(errTurn)
 	c.Mu.Lock()
@@ -351,7 +354,7 @@ func ReportTurn[C BaseConv](c *Core[C], prep TurnPrep[C], t Turn, batch []Entry,
 	done, cause := Classify(f, errTurn)
 	if !done {
 		ReportQuota(c, cv, f)
-		err := WithErrors(fmt.Errorf("%w (%s)", errors.New(cause), code), errs)
+		err := causeError(cause, code, errs, f)
 		c.SpineJournal("conversation %s: turn failed (%s), %d message(s) requeued: %v",
 			cv.SpineName(), code, len(batch), contract.JournalCause(err.Error()))
 		if contract.ClassifyFailure(cause) == apiv3.TurnFailureModelGone {

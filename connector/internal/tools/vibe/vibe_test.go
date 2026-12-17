@@ -323,11 +323,12 @@ type fakeTurn struct {
 	err    error
 }
 
-func (f *fakeTurn) Finished() <-chan struct{} { return f.done }
-func (f *fakeTurn) Result() (string, error)   { <-f.done; return f.output, f.err }
-func (f *fakeTurn) Errors() string            { <-f.done; return f.errs }
-func (f *fakeTurn) Active() bool              { return false }
-func (f *fakeTurn) Stop() error               { return nil }
+func (f *fakeTurn) Finished() <-chan struct{}          { return f.done }
+func (f *fakeTurn) Result() (string, error)            { <-f.done; return f.output, f.err }
+func (f *fakeTurn) Errors() string                     { <-f.done; return f.errs }
+func (f *fakeTurn) Active() bool                       { return false }
+func (f *fakeTurn) Fingerprint() (int, string, string) { return 0, "", "" }
+func (f *fakeTurn) Stop() error                        { return nil }
 
 func TestLaunchResumeContextAndRateLimitLifecycle(t *testing.T) {
 	tmp := t.TempDir()

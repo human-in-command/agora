@@ -132,6 +132,7 @@ func (h *fakeHooks) SpineRenderReadopted(*fakeConv, *Persisted, string, string, 
 }
 func (h *fakeHooks) SpineRestartDelivery(string) {}
 func (h *fakeHooks) SpineAfterFirst(*fakeConv)   {}
+func (h *fakeHooks) SpineAfterTurn(*fakeConv)    {}
 func (h *fakeHooks) RunBatch(_ string, batch []Entry) BatchResult {
 	h.batches = append(h.batches, append([]Entry(nil), batch...))
 	return BatchResult{Outcome: h.outcome, RetryAfter: h.retryAfter, Transient: h.transient}

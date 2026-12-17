@@ -71,6 +71,8 @@ type Core[C BaseConv] struct {
 	FirstRetry  func(c C, output, errs string, attempt int, startedAt time.Time) time.Duration
 	QuotaReport func(c C, f Facts) (provider, window string, resumed time.Time, detail string, ok bool)
 	Sleep       func(time.Duration)
+	AfterFirst  func(c C) // once the first turn is folded in (no lock held)
+	AfterTurn   func(c C) // after every turn is folded in (no lock held)
 }
 
 // NewCore: a core with the maps and standard plumbing wired.
@@ -152,8 +154,21 @@ func (c *Core[C]) SpineRestartDelivery(key string) {
 	}
 }
 
-// SpineAfterFirst: signal the first turn's end (called with the lock held).
-func (c *Core[C]) SpineAfterFirst(cv C) { cv.SignalFirstDone() }
+// SpineAfterFirst: the first turn's end — no lock held (the hook may touch
+// files).
+func (c *Core[C]) SpineAfterFirst(cv C) {
+	cv.SignalFirstDone()
+	if c.AfterFirst != nil {
+		c.AfterFirst(cv)
+	}
+}
+
+// SpineAfterTurn: every turn's end — no lock held.
+func (c *Core[C]) SpineAfterTurn(cv C) {
+	if c.AfterTurn != nil {
+		c.AfterTurn(cv)
+	}
+}
 
 // SpineWatch: the adapter's watcher, when it declared one.
 func (c *Core[C]) SpineWatch(cv C, ev *Persisted) {

@@ -2,6 +2,8 @@ package turnspine
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,5 +128,90 @@ func TestOutputPaths(t *testing.T) {
 	}
 	if _, err := os.Stat(base); err != nil {
 		t.Fatalf("turns root created: %v", err)
+	}
+}
+
+// recConv: a Record with the two BaseConv methods the adapters add (first-turn
+// pending, last tool).
+type recConv struct {
+	Record
+	pending  bool
+	lastTool string
+}
+
+func (c *recConv) SpineFirstPending() bool   { return c.pending }
+func (c *recConv) SpineLastTool() string     { return c.lastTool }
+func (c *recConv) SetSpineLastTool(t string) { c.lastTool = t }
+
+// TestConcludeTurnFirstRunsHooksWithoutLock: a first turn taken back after a
+// restart runs AfterFirst then AfterTurn, both with no lock held — the same
+// order as FollowFirstTurn — also when the session was terminated meanwhile.
+func TestConcludeTurnFirstRunsHooksWithoutLock(t *testing.T) {
+	t.Parallel()
+	for _, terminated := range []bool{false, true} {
+		tmp := t.TempDir()
+		out := filepath.Join(tmp, "turn.out")
+		errsF := filepath.Join(tmp, "turn.err")
+		if err := os.WriteFile(out, []byte("noise\n"+`{"type":"result","subtype":"success","result":"pong","session_id":"ses_0123456789ab"}`+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(errsF, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		core := NewCore[*recConv]("toolx", nil, nil, nil)
+		core.FileState = filepath.Join(tmp, "state.json")
+		conv := &recConv{Record: Record{Key: "k1", Job: "k1", FirstDone: make(chan struct{})}}
+		conv.SetSpineTerminated(terminated)
+		conv.SetSpineAwaitsFirst(true)
+		conv.SetSpinePersisted(&Persisted{Output: out, Errors: errsF, StartedAt: NowISO(), First: true})
+		core.Convs["k1"] = conv
+		core.CollectFacts = func(c *recConv, output, errs string) Facts {
+			return Facts{Tool: "toolx", Settled: true, Text: "pong", Session: "ses_0123456789ab"}
+		}
+		core.Resumable = func(c *recConv) bool { return false }
+
+		var afterFirst, afterTurn int
+		var firstFree, turnFree bool
+		core.AfterFirst = func(c *recConv) {
+			afterFirst++
+			firstFree = core.Mu.TryLock() // succeeds only if the hook runs unlocked
+			if firstFree {
+				core.Mu.Unlock()
+			}
+		}
+		core.AfterTurn = func(c *recConv) {
+			afterTurn++
+			turnFree = core.Mu.TryLock()
+			if turnFree {
+				core.Mu.Unlock()
+			}
+		}
+
+		ConcludeTurn(&core, conv)
+		if afterFirst != 1 || afterTurn != 1 {
+			t.Fatalf("terminated=%v: AfterFirst=%d AfterTurn=%d, want 1 and 1", terminated, afterFirst, afterTurn)
+		}
+		if !firstFree || !turnFree {
+			t.Fatalf("terminated=%v: a hook ran with the lock held (firstFree=%v turnFree=%v)", terminated, firstFree, turnFree)
+		}
+		if conv.SpinePersisted() != nil {
+			t.Fatalf("terminated=%v: the persisted turn was not cleared", terminated)
+		}
+	}
+}
+
+// TestWithErrorsKeepsStderrOnce: when the cause already comes from the stderr
+// end, WithErrors does not append it a second time.
+func TestWithErrorsKeepsStderrOnce(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("toolx: Cannot use this model: demo/nope-1.1")
+	err := WithErrors(fmt.Errorf("%w (exit status 1)", cause), "Cannot use this model: demo/nope-1.1\n")
+	if strings.Contains(err.Error(), "; stderr:") {
+		t.Fatalf("the stderr end is appended although the cause already carries it: %q", err.Error())
+	}
+	other := WithErrors(errors.New("toolx: boom"), "line one\nline two\n")
+	if !strings.Contains(other.Error(), "; stderr:") {
+		t.Fatalf("a distinct stderr end is still appended: %q", other.Error())
 	}
 }

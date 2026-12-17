@@ -6,6 +6,7 @@ package cursor
 // sessionStart), the resume and the end.
 
 import (
+	"agora/connector/internal/tools/turnspine"
 	"errors"
 	"os"
 	"path/filepath"
@@ -17,11 +18,7 @@ import (
 // log line goes out before the turn's defers (eraseTurn persists the state
 // through a temporary file): without this wait, the TempDir cleanup and that write
 // cross.
-func (l *agentDelivery) rests() bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return !l.inProgress
-}
+func rests(q *turnspine.Queue[*conversation]) bool { return !q.InProgress() }
 
 // cliSessionStart: the input of the sessionStart hook that cursor-agent
 // 2026.10.01 fires in -p.
@@ -72,10 +69,10 @@ func TestNoteAttachmentFirstOneWins(t *testing.T) {
 }
 
 func TestExitCode(t *testing.T) {
-	if got := exitCode(nil); got != "code 0" {
+	if got := turnspine.ExitCode(nil); got != "code 0" {
 		t.Fatal(got)
 	}
-	if got := exitCode(errors.New("signal: killed")); got != "signal: killed" {
+	if got := turnspine.ExitCode(errors.New("signal: killed")); got != "signal: killed" {
 		t.Fatal(got)
 	}
 }

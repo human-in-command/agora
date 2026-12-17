@@ -18,19 +18,22 @@ import (
 
 // Facts: what a tool read in its turn's output — and only that.
 type Facts struct {
-	Tool        string // the adapter ("pi", "dsh") — prefixes the causes
-	Session     string // the session id the output carries
-	Settled     bool   // the turn's last event was seen
-	Aborted     bool   // the turn was aborted
-	Outcome     string // "ok", "error", "aborted", "" (last writer wins)
-	ErrMessage  string // the error text the output carried
-	ErrStatus   int    // the structured code the output carried, 0 if none
-	Stderr      string // the turn's stderr tail
-	Requests    int64  // assistant replies seen in the output
-	Text        string // the last assistant text
-	LastTool    string // the last tool call seen (activity detail)
-	Provider    string // the provider the turn ran on
-	RateLimited bool   // the failure is a provider 429 / quota refusal
+	Tool       string // the adapter ("pi", "dsh") — prefixes the causes
+	Session    string // the session id the output carries
+	Settled    bool   // the turn's last event was seen
+	Aborted    bool   // the turn was aborted
+	Outcome    string // "ok", "error", "aborted", "" (last writer wins)
+	ErrMessage string // the error text the output carried
+	// CauseFromStderr: the cause was read from the stderr end — the reported
+	// error must not append the stderr again.
+	CauseFromStderr bool
+	ErrStatus       int    // the structured code the output carried, 0 if none
+	Stderr          string // the turn's stderr tail
+	Requests        int64  // assistant replies seen in the output
+	Text            string // the last assistant text
+	LastTool        string // the last tool call seen (activity detail)
+	Provider        string // the provider the turn ran on
+	RateLimited     bool   // the failure is a provider 429 / quota refusal
 	// RetryAfter: the delay the tool's own output asked for (Retry-After
 	// header) — the queue's backoff honors it over its fixed step. 0: none.
 	RetryAfter time.Duration

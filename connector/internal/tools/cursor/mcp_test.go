@@ -1,6 +1,7 @@
 package cursor
 
 import (
+	"agora/connector/internal/tools/turnspine"
 	"encoding/json"
 	"errors"
 	"os"
@@ -140,17 +141,17 @@ func TestCursorLaunchRefusesUnauthorizedGlobalMCPAndHelperFailure(t *testing.T) 
 	}
 	declared := false
 	a := &Agent{
-		machine:      &fakeMachine{name: "linux"},
-		conf:         pyjson.New(),
-		goos:         "linux",
-		home:         home,
+		Machine:      &fakeMachine{name: "linux"},
+		Conf:         pyjson.New(),
+		Goos:         "linux",
+		Home:         home,
 		cursorFolder: cursorDir,
-		fileState:    filepath.Join(home, "state.json"),
-		turnsFolder:  filepath.Join(home, "turns"),
-		gitRoot:      func(string) string { return repo },
-		workRoot:     func(string) string { return repo },
-		convs:        map[string]*conversation{},
-		byJob:        map[string]*conversation{},
+		FileState:    filepath.Join(home, "state.json"),
+		TurnsFolder:  filepath.Join(home, "turns"),
+		GitRoot:      func(string) string { return repo },
+		WorkRoot:     func(string) string { return repo },
+		Convs:        map[string]*conversation{},
+		ByJob:        map[string]*conversation{},
 	}
 	a.WireTrust(func(d string) bool { return d == repo })
 	a.WireApproval(func(d string) bool { return d == repo })
@@ -229,17 +230,17 @@ func TestCursorResumeTurnFailsVisiblyOnHelperFailure(t *testing.T) {
 	var logs []string
 	started := false
 	a := &Agent{
-		machine:      &fakeMachine{name: "linux"},
-		conf:         pyjson.New(),
-		goos:         "linux",
-		home:         home,
+		Machine:      &fakeMachine{name: "linux"},
+		Conf:         pyjson.New(),
+		Goos:         "linux",
+		Home:         home,
 		cursorFolder: cursorDir,
-		fileState:    filepath.Join(home, "state.json"),
-		turnsFolder:  filepath.Join(home, "turns"),
-		candidates:   func() []string { return []string{bin} },
-		gitRoot:      func(string) string { return repo },
-		workRoot:     func(string) string { return repo },
-		start: func(argv []string, folder string, env []string) (currentTurn, error) {
+		FileState:    filepath.Join(home, "state.json"),
+		TurnsFolder:  filepath.Join(home, "turns"),
+		Candidates:   func() []string { return []string{bin} },
+		GitRoot:      func(string) string { return repo },
+		WorkRoot:     func(string) string { return repo },
+		Start: func(argv []string, folder string, env []string) (currentTurn, error) {
 			started = true
 			return nil, errors.New("should not start")
 		},
@@ -247,16 +248,16 @@ func TestCursorResumeTurnFailsVisiblyOnHelperFailure(t *testing.T) {
 			return nil, errors.New("timeout")
 		},
 		Journal: func(s string) { logs = append(logs, s) },
-		convs:   map[string]*conversation{},
-		byJob:   map[string]*conversation{},
+		Convs:   map[string]*conversation{},
+		ByJob:   map[string]*conversation{},
 	}
+	a.wire()
 	a.WireTrust(func(d string) bool { return d == repo })
 	a.WireApproval(func(d string) bool { return d == repo })
-	c := &conversation{Key: "cursor-1-1", Job: "cursor-1-1", Conversation: agentKey, Folder: repo, SID: 9, Code: "c9"}
-	a.convs[c.Key] = c
-	del := &agentDelivery{tool: a, key: c.Key}
-	if status := del.turn([]entry{{id: "m1", text: "wake"}}); status != turnFailed {
-		t.Fatalf("expected turnFailed on resume helper failure, got %d", status)
+	c := &conversation{Record: turnspine.Record{Key: "cursor-1-1", Job: "cursor-1-1", Folder: repo, SID: 9, Code: "c9"}, Conversation: agentKey}
+	a.Convs[c.Key] = c
+	if r := a.RunBatch(c.Key, []entry{{ID: "m1", Text: "wake"}}); r.Outcome != turnspine.TurnFailed {
+		t.Fatalf("expected TurnFailed on resume helper failure, got %d", r.Outcome)
 	}
 	if started {
 		t.Fatal("resume turn must not start silently when headersHelper fails")
