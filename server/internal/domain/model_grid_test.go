@@ -466,6 +466,8 @@ func TestVibeGridLines(t *testing.T) {
 		"mistral-large-{version}":  {Model: "mistral-large-{version}", Level: "basic"},
 		"mistral-medium-3.5":       {Model: "mistral-medium-3.5", Level: "basic"},
 		"mistral-medium-{version}": {Model: "mistral-medium-{version}", Level: "basic"},
+		"glm-5.3":                  {Model: "glm-5.3", Level: "standard"},
+		"deepseek-v4-1-flash-1017": {Model: "deepseek-v4-1-flash-1017", Level: "basic", UpTo: "standard"},
 	}
 	if len(file.Models) != len(wantLines) {
 		t.Fatalf("vibe.json has %d lines, want %d", len(file.Models), len(wantLines))

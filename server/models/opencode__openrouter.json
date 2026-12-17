@@ -1,6 +1,7 @@
 {
   "provider": "openrouter",
   "models": [
+    {"model": "nemotron-3-ultra-550b-a55b", "level": "basic"},
     {"model": "free", "level": "basic", "up_to": "standard"}
   ]
 }
