@@ -50,27 +50,27 @@ test('groupe : un manquant garde sa place par nom, un plus déclaré reste en fi
 });
 
 const err = (body, status = 409) => ({ status, body });
-const WHY = 'Lancement refusé : le dépôt c:\\sources\\trading est coché sur alien mais absent de la dernière '
+const WHY = 'Lancement refusé : le dépôt c:\\sources\\trading est coché sur demo mais absent de la dernière '
   + 'découverte du poste (effacé ou déplacé ?) : il n\'est plus offert au lancement. Sa case est gardée : '
   + 'il revient s\'il réapparaît.';
 
 test('409 depot_manquant : par le dépôt choisi, en clair, sans point d’interrogation', () => {
-  const t = P.missingRefusal(err({ error: 'depot_manquant', why: WHY }), { machine: 'alien', repository: 'trading' });
-  assert.equal(t, 'Le projet « trading » n’est plus sur le disque de alien : choisir un autre projet. '
+  const t = P.missingRefusal(err({ error: 'depot_manquant', why: WHY }), { machine: 'demo', repository: 'trading' });
+  assert.equal(t, 'Le projet « trading » n’est plus sur le disque de demo : choisir un autre projet. '
     + 'Sa case reste cochée dans Projets ; il reviendra s’il réapparaît.');
   assert.doesNotMatch(t, /\?/);
 });
 
 test('409 depot_manquant : par un dossier, sinon la clé du message, sinon « Ce dépôt »', () => {
-  assert.match(P.missingRefusal(err({ error: 'depot_manquant', why: WHY }), { machine: 'alien', folder: 'C:\\Sources\\trading\\src' }),
-    /^Le projet du dossier C:\\Sources\\trading\\src n’est plus sur le disque de alien : /);
+  assert.match(P.missingRefusal(err({ error: 'depot_manquant', why: WHY }), { machine: 'demo', folder: 'C:\\Sources\\trading\\src' }),
+    /^Le projet du dossier C:\\Sources\\trading\\src n’est plus sur le disque de demo : /);
   assert.match(P.missingRefusal(err({ error: 'depot_manquant', why: WHY }), null),
     /^Le projet c:\\sources\\trading n’est plus sur le disque : /);
   assert.match(P.missingRefusal(err({ error: 'depot_manquant' }), {}), /^Ce projet n’est plus sur le disque : /);
 });
 
 test('409 depot_manquant : tout autre refus rend null', () => {
-  assert.equal(P.missingRefusal(err({ error: 'repository_needs_approval', machine: 'alien', key: 'x' }), {}), null);
+  assert.equal(P.missingRefusal(err({ error: 'repository_needs_approval', machine: 'demo', key: 'x' }), {}), null);
   assert.equal(P.missingRefusal(err({ error: 'depot_manquant' }, 400), {}), null);
   assert.equal(P.missingRefusal(null, {}), null);
   assert.equal(P.missingRefusal({ status: 409 }, {}), null);

@@ -24,7 +24,7 @@
 | **Plateforme** | `platform` | Une installation d'Odea : un serveur et une base. Elle héberge des utilisateurs, leurs machines et une ou plusieurs organisations. | Odea sur ton serveur. Demain, un Odea hébergé pour d'autres. |
 | **Organisation** | `organization` | Une entreprise, une association ou une personne. Elle regroupe des membres et des équipes. Elle ne possède pas de matériel. | Ta propre organisation. Demain, « Acme ». |
 | **Équipe** | `team` | Un groupe de membres d'une organisation, qui porte le travail en commun : ses fils partagés et leurs documents. Une équipe ne possède pas de matériel. | « Général » (l'équipe créée d'office). Demain, « Data » chez Acme. |
-| **Utilisateur** | `user` | Une personne qui a un compte et se connecte. Un seul compte par personne, même si elle est dans plusieurs organisations. | `clara`. |
+| **Utilisateur** | `user` | Une personne qui a un compte et se connecte. Un seul compte par personne, même si elle est dans plusieurs organisations. | `emma`. |
 | **Membre** | `membership` | Le lien entre un utilisateur et une organisation, avec un rôle : propriétaire, admin, membre ou invité. | Tu es propriétaire de ton organisation. |
 | **Facteur de connexion** | `auth_factor` | Ce qui prouve qu'on est l'utilisateur : un code personnel, une passkey ou un code de secours. | Ton code d'interface est ton facteur « code ». |
 | **Admin de plateforme** | `platform_admin` | Celui qui gère l'installation : il crée et suspend des organisations. Il ne lit pas le contenu des organisations. | Toi, sur ton serveur. |

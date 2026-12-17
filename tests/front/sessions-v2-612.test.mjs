@@ -23,7 +23,7 @@ function cas(nom, f) {
 const NOW = Date.parse('2026-10-10T10:00:00Z');
 const ilYa = (min) => new Date(NOW - min * 60000).toISOString();
 const fil = (id, subject = `fil ${id}`) => ({ id, subject, participating: true, by_session: true });
-const S = (id, o = {}) => ({ id, code: `c${id}`, role: `Session ${id}`, repo: 'depot-a', machine: 'sentinel',
+const S = (id, o = {}) => ({ id, code: `c${id}`, role: `Session ${id}`, repo: 'depot-a', machine: 'host',
   state: 'listening', ended_at: null, no_open_thread: false,
   threads: { open: [fil(1)], closed: [] }, last_activity: { at: ilYa(60), source: 'message' },
   metrics: { percent: 20, in_turn: false }, ...o });
@@ -124,18 +124,18 @@ cas('par dépôt : le plus fourni d’abord, puis l’alphabet, « sans dépôt 
 
 cas('recherche : chaque mot, casse et accents ignorés, sur nom, dépôt, machine, modèle, fil', () => {
   const l = [S(1, { role: 'Éprouveur dashboards', repo: 'web-portal' }),
-    S(2, { role: 'Lot 612', machine: 'alien', threads: { open: [fil(3, 'Refonte Sessions v2')], closed: [] } }),
+    S(2, { role: 'Lot 612', machine: 'demo', threads: { open: [fil(3, 'Refonte Sessions v2')], closed: [] } }),
     S(3, { role: null, code: 'kocat', repo: 'forge', model: 'claude-opus-5-5' })];
   assert.deepEqual(ids(P.searchSessions(l, 'eprouveur')), [1]);
-  assert.deepEqual(ids(P.searchSessions(l, 'SESSIONS alien')), [2]);
+  assert.deepEqual(ids(P.searchSessions(l, 'SESSIONS demo')), [2]);
   assert.deepEqual(ids(P.searchSessions(l, 'opus kocat')), [3]);
   assert.deepEqual(ids(P.searchSessions(l, '  ')), [1, 2, 3]);
   assert.deepEqual(ids(P.searchSessions(l, 'introuvable')), []);
 });
 
 cas('compteMachines : la plus fournie d’abord, puis l’alphabet', () => {
-  const l = [S(1, { machine: 'nomade' }), S(2), S(3, { machine: 'alien' }), S(4)];
-  assert.deepEqual(P.countMachines(l), [{ machine: 'sentinel', n: 2 }, { machine: 'alien', n: 1 }, { machine: 'nomade', n: 1 }]);
+  const l = [S(1, { machine: 'nomade' }), S(2), S(3, { machine: 'demo' }), S(4)];
+  assert.deepEqual(P.countMachines(l), [{ machine: 'host', n: 2 }, { machine: 'demo', n: 1 }, { machine: 'nomade', n: 1 }]);
 });
 
 cas('niveauAnneau : bas, moyen dès 50 %, haut au-delà de 85 %, inconnu sans mesure', () => {

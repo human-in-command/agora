@@ -50,7 +50,7 @@ cas('la ligne du fil ajoute « reçu par K » quand elle a été livrée', () =>
 
 const r = { number: 1, body: 'regarder le run', next_label: '20:40',
   cadence: 'toutes les 20 min, de 20:20 à 23:00 (9 occurrences au plus)', times: 2,
-  set_by: 'forge@sentinel', set_by_session: 'k3' };
+  set_by: 'forge@host', set_by_session: 'k3' };
 
 cas('la ligne d’un réveil actif : prochaine échéance, cadence, fois', () => {
   assert.equal(P.wakeupLine(r),
@@ -60,8 +60,8 @@ cas('la ligne d’un réveil actif : prochaine échéance, cadence, fois', () =>
 });
 
 cas('qui l’a posé', () => {
-  assert.equal(P.setBy(r), 'posé par forge@sentinel #k3');
-  assert.equal(P.setBy({ ...r, set_by_session: null }), 'posé par forge@sentinel');
+  assert.equal(P.setBy(r), 'posé par forge@host #k3');
+  assert.equal(P.setBy({ ...r, set_by_session: null }), 'posé par forge@host');
   assert.equal(P.setBy({ ...r, set_by: null }), '');
 });
 

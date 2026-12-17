@@ -25,7 +25,7 @@ func TestPinAndUnpinDocument(t *testing.T) {
 	if output.Text != "\"Cadre\" pinned (📌 given to read at handoffs)" {
 		t.Errorf("sortie : %q", output.Text)
 	}
-	if len(*seenSet) != 2 || (*seenSet)[0].path != "/v2/threads/2479/documents/954" || (*seenSet)[1].path != "/v2/threads/2479/documents/954/epingler" {
+	if len(*seenSet) != 2 || (*seenSet)[0].path != "/v2/threads/42/documents/954" || (*seenSet)[1].path != "/v2/threads/42/documents/954/epingler" {
 		t.Fatalf("appels : %+v", *seenSet)
 	}
 
@@ -39,15 +39,15 @@ func TestPinAndUnpinDocument(t *testing.T) {
 	if s3, err := g3.unpinDoc(A{"thread": int64(2479), "kind": "deck", "n": int64(7)}, nil); err != nil || s3.Text != "\"Plan\" unpinned" {
 		t.Fatalf("désépingler : %+v / %v", s3, err)
 	}
-	if (*seen3)[1].path != "/v2/threads/2479/travail/7/desepingler" {
+	if (*seen3)[1].path != "/v2/threads/42/travail/7/desepingler" {
 		t.Fatalf("chemin travail : %+v", (*seen3)[1])
 	}
 }
 
 func TestDocumentsPinnedFirstAndDepositPin(t *testing.T) {
 	items := pyjson.O("items", []any{
-		pyjson.O("id", int64(960), "title", "Note récente", "author", pyjson.O("handle", "a@sentinel"), "created_at", "2026-11-26T19:00:00Z"),
-		pyjson.O("id", int64(954), "title", "Cadre", "author", pyjson.O("handle", "b@sentinel"), "created_at", "2026-11-26T18:00:00Z", "epingle_le", "2026-11-26T18:50:00Z"),
+		pyjson.O("id", int64(960), "title", "Note récente", "author", pyjson.O("handle", "a@host"), "created_at", "2026-11-26T19:00:00Z"),
+		pyjson.O("id", int64(954), "title", "Cadre", "author", pyjson.O("handle", "b@host"), "created_at", "2026-11-26T18:00:00Z", "epingle_le", "2026-11-26T18:50:00Z"),
 	})
 	g, _ := responses(items)
 	output, err := g.documents(A{"thread": int64(2479)}, nil)

@@ -24,7 +24,7 @@
 | **Platform** | `platform` | Plateforme | One Odea installation: one server and one database. It hosts users, their machines and one or more organizations. | Odea on your home server. Later, an Odea hosted for others. |
 | **Organization** | `organization` | Organisation | A company, an association or a person. It groups members and teams. It owns no hardware. | Your own organization; later, "Acme". |
 | **Team** | `team` | Équipe | A group of members of an organization that carries work in common: its shared threads and their documents. A team owns no hardware. | "General" (created by default). Later, "Data" at Acme. |
-| **User** | `user` | Utilisateur | A person who has an account and signs in. One account per person, even across several organizations. | `clara`. |
+| **User** | `user` | Utilisateur | A person who has an account and signs in. One account per person, even across several organizations. | `emma`. |
 | **Member** | `membership` | Membre | The link between a user and an organization, with a role: owner, admin, member or guest. | You are the owner of your organization. |
 | **Authentication factor** | `auth_factor` | Facteur de connexion | What proves you are the user: a personal code, a passkey or a recovery code. | Your interface code is your "code" factor. |
 | **Platform admin** | `platform_admin` | Admin de plateforme | Whoever runs the installation: creates and suspends organizations. Does not read their content. | You, on your own server. |

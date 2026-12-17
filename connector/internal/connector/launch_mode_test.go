@@ -78,7 +78,7 @@ func TestLaunchWithModeIgnoredAndLogged(t *testing.T) {
 		repos:         map[string]repos{},
 		rules:         &contract.Rules{Roots: []string{root}}}
 	res, err := c.Run(servedAction(pyjson.O("id", "12", "type", CapLaunch, "parametres", pyjson.O("outil", o.Name(),
-		"dossier", folder, "nom", "n", "consigne", "Accueil", "mode", "ask", "fil", 474, "brief_msg", 21500))))
+		"dossier", folder, "nom", "n", "consigne", "Accueil", "mode", "ask", "fil", 474, "brief_msg", 17))))
 	if err != nil || res.Get("status") != "done" || o.received == nil {
 		t.Fatalf("lancement : %v %v", pyjson.Dumps(res, -1), err)
 	}

@@ -208,10 +208,10 @@ func TestShimDeliveryMidTurnAndSubagent(t *testing.T) {
 	}
 
 	// Two messages arrive during the turn in progress: they stay in the queue.
-	if err := liv.Deliver("[msg 101] Premier message", map[string]any{"id": "101", "fil": "1002"}); err != nil {
+	if err := liv.Deliver("[msg 101] Premier message", map[string]any{"id": "101", "fil": "10"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := liv.Deliver("[msg 102] Second message", map[string]any{"id": "102", "fil": "1002"}); err != nil {
+	if err := liv.Deliver("[msg 102] Second message", map[string]any{"id": "102", "fil": "10"}); err != nil {
 		t.Fatal(err)
 	}
 	a.jobs.Wait()

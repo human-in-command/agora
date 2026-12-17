@@ -22,15 +22,15 @@ function cas(nom, f) {
 }
 const TITRE = 'Réagir à un message par un émoji';
 const ligne = (data) => ({ id: 1, kind: 'system', event: 'document', event_data: data, content: 'texte du serveur' });
-const FINI = { archive_doc: 'archiver', document: 168, fini: true, par: 'humain', qui: 'Clara', titre: TITRE, travail: true };
-const ARCHIVE = { archive_doc: 'archiver', document: 168, par: 'humain', qui: 'Clara', titre: TITRE, travail: true };
+const FINI = { archive_doc: 'archiver', document: 168, fini: true, par: 'humain', qui: 'Emma', titre: TITRE, travail: true };
+const ARCHIVE = { archive_doc: 'archiver', document: 168, par: 'humain', qui: 'Emma', titre: TITRE, travail: true };
 
-cas('« J’ai fini » : « Clara a fini avec « … » »', () => {
-  assert.equal(E.eventRendering(ligne(FINI)).texte, `Clara a fini avec « ${TITRE} »`);
+cas('« J’ai fini » : « Emma a fini avec « … » »', () => {
+  assert.equal(E.eventRendering(ligne(FINI)).texte, `Emma a fini avec « ${TITRE} »`);
 });
 
 cas('un archivage sans « J’ai fini » reste « a archivé »', () => {
-  assert.equal(E.eventRendering(ligne(ARCHIVE)).texte, `Clara a archivé « ${TITRE} »`);
+  assert.equal(E.eventRendering(ligne(ARCHIVE)).texte, `Emma a archivé « ${TITRE} »`);
 });
 
 cas('la ligne du « J’ai fini » reste une ligne d’archive (pas un dépôt)', () => {

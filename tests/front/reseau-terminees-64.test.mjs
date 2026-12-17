@@ -21,7 +21,7 @@ const sess = (code, state, debut, fin, extra = {}) => ({ code, state, started_at
 
 /** 3 h, 5 min slots. a: listening; b: unreachable; x: ended at 60 min (born at 0);
  *  y: ended at 150 min (born at 90); z: ended at 30 min (born at 0).
- *  Thread 1: a and x. Thread 2: x alone. Thread 3: y alone, Clara wrote there.
+ *  Thread 1: a and x. Thread 2: x alone. Thread 3: y alone, Emma wrote there.
  *  Thread 4: z, and y as mute member. Thread 5: b alone. */
 function fenetre() {
   return {
@@ -31,11 +31,11 @@ function fenetre() {
     threads: [
       { id: 1, sessions: [{ code: 'a', messages: 2 }, { code: 'x', messages: 1 }], members: [], humans: [] },
       { id: 2, sessions: [{ code: 'x', messages: 3 }], members: [], humans: [] },
-      { id: 3, sessions: [{ code: 'y', messages: 1 }], members: [], humans: [{ handle: 'clara@agora', messages: 1 }] },
+      { id: 3, sessions: [{ code: 'y', messages: 1 }], members: [], humans: [{ handle: 'emma@agora', messages: 1 }] },
       { id: 4, sessions: [{ code: 'z', messages: 1 }], members: ['y'], humans: [] },
       { id: 5, sessions: [{ code: 'b', messages: 1 }], members: [], humans: [] },
     ],
-    humans: [{ handle: 'clara@agora', threads: [{ thread_id: 3, messages: 1 }] }],
+    humans: [{ handle: 'emma@agora', threads: [{ thread_id: 3, messages: 1 }] }],
   };
 }
 const codes = (w) => w.sessions.map((s) => s.code).sort().join(',');

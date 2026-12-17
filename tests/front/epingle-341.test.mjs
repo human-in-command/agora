@@ -22,8 +22,8 @@ const l = (id, plus = {}) => ({
 test('classerCarte : les épinglés vivants ont leur section dédiée, même rangés ou en note, et échappent à Pour toi / Tout ranger', () => {
   const c = D.classifyCard([
     l(10, { state: 'new' }),
-    l(953, { pinned_at: '2026-11-26T18:52:00Z', pinned_by: 'web-portal-claude@sentinel', audience: 'agents', state: 'open' }),
-    l(954, { pinned_at: '2026-11-26T18:50:00Z', pinned_by: 'clara@agora', state: 'filed', comment: 'read' }),
+    l(953, { pinned_at: '2026-11-26T18:52:00Z', pinned_by: 'web-portal-claude@host', audience: 'agents', state: 'open' }),
+    l(954, { pinned_at: '2026-11-26T18:50:00Z', pinned_by: 'emma@agora', state: 'filed', comment: 'read' }),
     l(11, { state: 'filed', comment: 'read' }),
     l(12, { archived_at: '2026-11-26T19:00:00Z', pinned_at: '2026-11-26T18:40:00Z' }),
   ]);
@@ -39,31 +39,31 @@ test('classerCarte : les épinglés vivants ont leur section dédiée, même ran
 
 test('fusionner, signatureCarte et cheminEpingle portent pinned_at / pinned_by', () => {
   const lignes = D.merge([], null, [
-    { id: 7, title: 'Cadre', owner: { handle: 'clara@agora' }, created_at: '2026-11-26T18:00:00Z',
-      nature: 'read', block_count: 1, pinned_at: '2026-11-26T18:10:00Z', pinned_by: 'clara@agora' },
+    { id: 7, title: 'Cadre', owner: { handle: 'emma@agora' }, created_at: '2026-11-26T18:00:00Z',
+      nature: 'read', block_count: 1, pinned_at: '2026-11-26T18:10:00Z', pinned_by: 'emma@agora' },
   ]);
   assert.equal(lignes[0].pinned_at, '2026-11-26T18:10:00Z');
-  assert.equal(lignes[0].pinned_by, 'clara@agora');
+  assert.equal(lignes[0].pinned_by, 'emma@agora');
 
   const sigAvant = D.cardSignature([{ ...lignes[0], pinned_at: null }]);
   const sigApres = D.cardSignature(lignes);
   assert.notEqual(sigAvant, sigApres);
 
-  assert.equal(D.pinPath(2479, 'travail', 1204, 'pin'), '/api/v3/ui/threads/2479/decks/1204/pin');
-  assert.equal(D.pinPath(2479, 'texte', 954, 'unpin'), '/api/v3/ui/threads/2479/documents/954/unpin');
+  assert.equal(D.pinPath(42, 'travail', 1204, 'pin'), '/api/v3/ui/threads/42/decks/1204/pin');
+  assert.equal(D.pinPath(42, 'texte', 954, 'unpin'), '/api/v3/ui/threads/42/documents/954/unpin');
 });
 
 test('lignes système epingle_doc : reconnues, jamais confondues avec un dépôt, et restent discrètes (Niveau 3)', () => {
   const sys = (event_data) => ({ id: 1, kind: 'system', event: 'document', event_data });
-  const epDoc = sys({ epingle_doc: 'epingler', qui: 'clara@agora', titre: 'Cadre', document: 954, travail_id: 1204 });
-  const desepTr = sys({ epingle_doc: 'desepingler', qui: 'assistant-claude@sentinel « Assistant »', titre: 'Plan', document: 7, travail: true });
+  const epDoc = sys({ epingle_doc: 'epingler', qui: 'emma@agora', titre: 'Cadre', document: 954, travail_id: 1204 });
+  const desepTr = sys({ epingle_doc: 'desepingler', qui: 'assistant-claude@host « Assistant »', titre: 'Plan', document: 7, travail: true });
 
   assert.equal(D.isPinLine(epDoc), true);
   assert.equal(D.isPinLine(desepTr), true);
   assert.equal(D.isDepositLine(epDoc), false);
   assert.equal(T.isDeckLine(desepTr), false);
 
-  assert.equal(E.eventRendering(epDoc).texte, 'Clara a épinglé « Cadre »');
+  assert.equal(E.eventRendering(epDoc).texte, 'Emma a épinglé « Cadre »');
   assert.equal(E.eventRendering(desepTr).texte, 'Assistant a désépinglé « Plan »');
   assert.equal(E.classifyEvent(epDoc), null);
   assert.equal(E.classifyEvent(desepTr), null);

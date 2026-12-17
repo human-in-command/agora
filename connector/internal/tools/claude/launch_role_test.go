@@ -166,8 +166,8 @@ func TestSessionRepository(t *testing.T) {
 		launched, daemon, inRepository bool
 		expected                       string
 	}{
-		{"devops", "ops-control", true, true, true, "ops-control"}, // the spawn wins
-		{"devops", "ops-control", true, true, false, "ops-control"},
+		{"devops", "demo-ops", true, true, true, "demo-ops"}, // the spawn wins
+		{"devops", "demo-ops", true, true, false, "demo-ops"},
 		{"devops", "", true, true, false, "aucun"}, // directory without git: the daemon's repository is ignored
 		{"devops", "", true, true, true, ""},       // directory in a repository: the hook shim deduces it
 		{"", "", true, true, false, "aucun"},       // the reported case: a spawn action with depot null

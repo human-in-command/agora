@@ -91,13 +91,13 @@ cas('lien interne : même origine, chemin d’écran seulement', () => {
 });
 
 cas('Sessions : le filtre par machine vit dans le chemin, aller-retour', () => {
-  assert.equal(S.machineFromPath('/sessions/machine/sentinel'), 'sentinel');
+  assert.equal(S.machineFromPath('/sessions/machine/host'), 'host');
   assert.equal(S.machineFromPath('/sessions/machine/a%20b'), 'a b');
   assert.equal(S.machineFromPath('/sessions'), null);
   assert.equal(S.machineFromPath('/sessions/machine/'), null);
   assert.equal(S.machineFromPath('/threads/12'), null);
   assert.equal(S.machineFromPath(''), null);
-  for (const m of ['sentinel', 'a b', 'é/x']) assert.equal(S.machineFromPath(S.machineSessionsPath(m)), m);
+  for (const m of ['host', 'a b', 'é/x']) assert.equal(S.machineFromPath(S.machineSessionsPath(m)), m);
 });
 
 console.log(`${n - echecs}/${n} cas`);

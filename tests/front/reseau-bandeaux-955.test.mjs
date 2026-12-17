@@ -68,7 +68,7 @@ test('a local account says its name, an unknown subscription says "?"', () => {
 });
 
 test('the plinth says the machine of the handle', () => {
-  assert.deepEqual(bandsOf({ agent_handle: 'worker@sentinel' }, 'vibe').plinth, { text: 'sentinel' });
+  assert.deepEqual(bandsOf({ agent_handle: 'worker@host' }, 'vibe').plinth, { text: 'host' });
   assert.deepEqual(bandsOf({ agent_handle: 'worker@helios', provider: 'openrouter' }, 'opencode'),
     { lintel: { text: 'OpenRouter', tint: 'depot-4' }, plinth: { text: 'helios' } });
   assert.deepEqual(bandsOf({ agent_handle: 'nowhere' }, 'opencode').plinth, { text: '?' });

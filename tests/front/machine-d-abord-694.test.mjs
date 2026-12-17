@@ -14,36 +14,36 @@ const P = await import(fileURLToPath(new URL(
   '../../web/js/machines-pure.js', import.meta.url)));
 
 const OFFRES = [
-  { machine: 'alien', tool: 'claude-code', repositories: ['alien-control', 'commun'] },
-  { machine: 'alien', tool: 'cursor-agent', repositories: ['alien-control'], modes: ['plan', 'ask'],
+  { machine: 'demo', tool: 'claude-code', repositories: ['demo-control', 'commun'] },
+  { machine: 'demo', tool: 'cursor-agent', repositories: ['demo-control'], modes: ['plan', 'ask'],
     models: [{ id: 'm1' }] },
-  { machine: 'sentinel', tool: 'claude-code', repositories: ['ops-control', 'commun'] },
-  { machine: 'sentinel', tool: 'zcode', repositories: ['ops-control'] },
+  { machine: 'host', tool: 'claude-code', repositories: ['demo-ops', 'commun'] },
+  { machine: 'host', tool: 'zcode', repositories: ['demo-ops'] },
 ];
 
 test('les machines connectées : une par machine ayant une offre, dans l’ordre du serveur', () => {
-  assert.deepEqual(P.connectedMachines(OFFRES), ['alien', 'sentinel']);
+  assert.deepEqual(P.connectedMachines(OFFRES), ['demo', 'host']);
   assert.deepEqual(P.connectedMachines([]), []);
   assert.deepEqual(P.connectedMachines(null), []);
   assert.deepEqual(P.connectedMachines([{ machine: '', tool: 'x' }, null]), []);
 });
 
 test('les dépôts d’une machine : ceux de cette machine seulement, jamais mélangés', () => {
-  const alien = P.machineRepos(OFFRES, 'alien');
-  assert.deepEqual(alien.map((d) => d.nom), ['alien-control', 'commun']);
-  assert.ok(alien.every((d) => d.machines.length === 1 && d.machines[0] === 'alien'));
-  const sentinel = P.machineRepos(OFFRES, 'sentinel');
-  assert.deepEqual(sentinel.map((d) => d.nom), ['commun', 'ops-control']);
+  const demo = P.machineRepos(OFFRES, 'demo');
+  assert.deepEqual(demo.map((d) => d.nom), ['demo-control', 'commun']);
+  assert.ok(demo.every((d) => d.machines.length === 1 && d.machines[0] === 'demo'));
+  const host = P.machineRepos(OFFRES, 'host');
+  assert.deepEqual(host.map((d) => d.nom), ['commun', 'demo-ops']);
   assert.deepEqual(P.machineRepos(OFFRES, 'nomade'), []);
   assert.deepEqual(P.machineRepos(OFFRES, ''), []);
 });
 
 test('la machine préchoisie : la courante si elle est connectée, sinon la première', () => {
-  assert.equal(P.initialMachine(['alien', 'sentinel'], 'sentinel'), 'sentinel');
-  assert.equal(P.initialMachine(['alien', 'sentinel'], 'nomade'), 'alien');
-  assert.equal(P.initialMachine(['alien', 'sentinel'], ''), 'alien');
-  assert.equal(P.initialMachine(['sentinel'], ''), 'sentinel');
-  assert.equal(P.initialMachine([], 'alien'), '');
+  assert.equal(P.initialMachine(['demo', 'host'], 'host'), 'host');
+  assert.equal(P.initialMachine(['demo', 'host'], 'nomade'), 'demo');
+  assert.equal(P.initialMachine(['demo', 'host'], ''), 'demo');
+  assert.equal(P.initialMachine(['host'], ''), 'host');
+  assert.equal(P.initialMachine([], 'demo'), '');
 });
 
 test('plus de mode à l’interface : le corps du lancement n’en porte jamais', () => {

@@ -142,18 +142,18 @@ test('block_status events handle canonical English status keys and localize defa
   const E = await import(STATIC + 'js/events-pure.js');
   const mk = (statut, libelle) => ({
     kind: 'system', event: 'block_status',
-    event_data: { bloc: 1, document: 2, extrait: 'Intro', libelle, par: 'human', qui: 'Clara', statut },
+    event_data: { bloc: 1, document: 2, extrait: 'Intro', libelle, par: 'human', qui: 'Emma', statut },
   });
   try {
     I.setAppLanguage('fr');
     const frKept = E.eventRendering(mk('kept', 'Retained'));
-    assert.equal(frKept.texte, 'Clara a retenu « Intro »');
+    assert.equal(frKept.texte, 'Emma a retenu « Intro »');
     assert.equal(frKept.libelle, 'Garder');
     const frRedo = E.eventRendering(mk('to_redo', 'To redo'));
-    assert.equal(frRedo.texte, 'Clara a mis « Intro » à refaire');
+    assert.equal(frRedo.texte, 'Emma a mis « Intro » à refaire');
     assert.equal(frRedo.libelle, 'Reprendre');
     const frDisc = E.eventRendering(mk('discarded', 'Discarded'));
-    assert.equal(frDisc.texte, 'Clara a écarté « Intro »');
+    assert.equal(frDisc.texte, 'Emma a écarté « Intro »');
     assert.equal(frDisc.libelle, 'Écarter');
 
     I.setAppLanguage('en');

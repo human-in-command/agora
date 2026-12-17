@@ -22,9 +22,9 @@ function cas(nom, f) {
   try { f(); } catch (e) { echecs += 1; console.error(`ÉCHEC : ${nom}\n  ${e.message}`); }
 }
 
-// The pill as the server renders it: Clara (me) and the Nexus session.
+// The pill as the server renders it: Emma (me) and the Nexus session.
 const pouce = { emoji: '👍', libelle: 'D’accord', count: 2, mine: true,
-  who: [{ name: 'Clara', me: true }, { name: 'Nexus', me: false }] };
+  who: [{ name: 'Emma', me: true }, { name: 'Nexus', me: false }] };
 const yeux = { emoji: '👀', libelle: 'Je regarde', count: 1, mine: false,
   who: [{ name: 'nexus · ab1cd', me: false }] };
 
@@ -41,7 +41,7 @@ cas('la réaction d’une session n’est pas la mienne : un clic pose la mienne
 });
 
 cas('une session qui réagit change la pastille : elle se redessine', () => {
-  const avant = { emoji: '👍', libelle: 'D’accord', count: 1, mine: true, who: [{ name: 'Clara', me: true }] };
+  const avant = { emoji: '👍', libelle: 'D’accord', count: 1, mine: true, who: [{ name: 'Emma', me: true }] };
   const affiches = new Map([[7, R.fingerprint([avant])]]);
   assert.deepEqual(R.toRedraw(affiches, { 7: [pouce] }), [7]);
 });

@@ -20,12 +20,12 @@ test('chaque fil est posé à la hauteur de son étage', () => {
     { id: 'a0', repo: 'a', pct: 50 }, { id: 'a1', repo: 'a', pct: 10 }, { id: 'b0', repo: 'b', pct: 90 },
   ];
   const fils = [
-    { id: 'clara', msgs: 3, membres: ['a0', 'b0'], humain: true },
+    { id: 'emma', msgs: 3, membres: ['a0', 'b0'], humain: true },
     { id: 'interne', msgs: 3, membres: ['a0', 'a1'], humain: false },
     { id: 'pont', msgs: 3, membres: ['a1', 'b0'], humain: false },
   ];
   const d = layoutG5({ sessions, fils, humains: [{ id: 'h' }] });
-  assert.equal(d.fils.get('clara').y, d.etages.humain);
+  assert.equal(d.fils.get('emma').y, d.etages.humain);
   assert.equal(d.fils.get('interne').y, d.etages.depot);
   assert.equal(d.fils.get('pont').y, d.etages.entre);
   assert.equal(d.fils.get('pont').y > d.fils.get('interne').y, true);   // between repositories higher than a single repository

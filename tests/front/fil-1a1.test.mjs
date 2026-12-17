@@ -54,8 +54,8 @@ cas('rangerSousAnnonce : ne modifie pas les objets reçus', () => {
 });
 
 cas('ligneVisibilite : « Visible de : … » pour un fil caché, rien sinon', () => {
-  assert.equal(P.visibilityLine({ ...cache(5, 1), visible_to: ['Essai', 'Clara'] }),
-    'Visible de : Essai, Clara');
+  assert.equal(P.visibilityLine({ ...cache(5, 1), visible_to: ['Essai', 'Emma'] }),
+    'Visible de : Essai, Emma');
   assert.equal(P.visibilityLine({ ...cache(5, 1), visible_to: [] }), 'Visible de : personne');
   assert.equal(P.visibilityLine(fil(1)), null);
 });
@@ -90,8 +90,8 @@ cas('hautApresAjout : les messages plus anciens ajoutés en haut ne déplacent p
 cas('initiales : deux lettres des deux premiers mots, ou d’un mot seul', () => {
   assert.equal(P.initials('Expert UX UI Odea'), 'EU');
   assert.equal(P.initials('nexus'), 'NE');
-  assert.equal(P.initials('Clara'), 'CL');
-  assert.equal(P.initials('ops-control-claude'), 'OC');
+  assert.equal(P.initials('Emma'), 'CL');
+  assert.equal(P.initials('demo-ops-claude'), 'OC');
   assert.equal(P.initials('Lot 613'), 'L6');
   assert.equal(P.initials('élise'), 'ÉL');
   assert.equal(P.initials(''), '?');

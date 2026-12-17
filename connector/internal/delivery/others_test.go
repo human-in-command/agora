@@ -46,8 +46,8 @@ func TestOthersBreadcrumbExternal(t *testing.T) {
 func TestOwnBreadcrumbUnchanged(t *testing.T) {
 	got := header(t, load(t, `{"kind": "ariane", "cursor": "0.3", "ariane": {"id": 3,
 		"thread": {"id": 4, "subject": "Recette"}, "kind": "signe", "line": "regarde",
-		"from": {"handle": "liaison@sentinel", "name": "liaison"}, "created_at": "x"}}`))
-	want := "[Odea · Ariane thread] life sign — liaison@sentinel — \"Recette\" (thread 4)"
+		"from": {"handle": "liaison@host", "name": "liaison"}, "created_at": "x"}}`))
+	want := "[Odea · Ariane thread] life sign — liaison@host — \"Recette\" (thread 4)"
 	if got != want {
 		t.Errorf("\n got : %q\nwant : %q", got, want)
 	}

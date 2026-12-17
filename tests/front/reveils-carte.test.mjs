@@ -32,7 +32,7 @@ cas('le titre de la carte : vide, actifs, terminés', () => {
 });
 
 const fini = { number: 2, body: 'appeler', end_label: 'terminé', finished_label: '16:01', times: 1,
-  set_by: 'clara@sentinel', set_by_session: null };
+  set_by: 'emma@host', set_by_session: null };
 
 cas('la ligne d’un réveil terminé : comment et quand', () => {
   assert.equal(P.terminatedLine(fini), 'terminé 16:01 · 1 fois');
