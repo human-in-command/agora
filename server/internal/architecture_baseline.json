@@ -46,9 +46,6 @@
     "server/internal/adapters/httpapi/handlers_content.go": {
       "github.com/jackc/pgx/v5": 1
     },
-    "server/internal/adapters/httpapi/handlers_content_decks.go": {
-      "github.com/jackc/pgx/v5": 1
-    },
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": {
       "github.com/jackc/pgx/v5": 1
     },
@@ -100,8 +97,8 @@
     "server/internal/adapters/httpapi/handlers_admin_telemetry.go": 0,
     "server/internal/adapters/httpapi/handlers_command_usage.go": 0,
     "server/internal/adapters/httpapi/handlers_content.go": 78,
-    "server/internal/adapters/httpapi/handlers_content_decks.go": 6,
-    "server/internal/adapters/httpapi/handlers_content_decks_lifecycle.go": 8,
+    "server/internal/adapters/httpapi/handlers_content_decks.go": 0,
+    "server/internal/adapters/httpapi/handlers_content_decks_lifecycle.go": 1,
     "server/internal/adapters/httpapi/handlers_content_gateways_manage.go": 1,
     "server/internal/adapters/httpapi/handlers_content_gateways_runtime.go": 0,
     "server/internal/adapters/httpapi/handlers_content_documents_lifecycle.go": 0,
@@ -194,7 +191,7 @@
     "server/internal/adapters/httpapi/handlers_ui_reconnects.go": 1,
     "server/internal/adapters/httpapi/handlers_ui_telemetry.go": 0
   },
-  "httpapi_sql_total": 332,
+  "httpapi_sql_total": 319,
   "httpapi_untyped_maps": {
     "server/internal/adapters/httpapi/agent_public_names.go": 0,
     "server/internal/adapters/httpapi/block_panels.go": 0,
