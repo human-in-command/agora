@@ -138,9 +138,16 @@ func (a *Agent) dshReadable(provider string, env []string) bool {
 		return false
 	}
 	if provider == "local" {
+		// local is readable ONLY with the local endpoint's address (or a custom
+		// "local" route in the headless profile): a bare DEEPSEEK_API_KEY would
+		// send the run to the paid DeepSeek API.
 		if strings.TrimSpace(envValue(env, "DEEPSEEK_BASE_URL")) != "" {
 			return true
 		}
+		if a.readRoutes != nil && a.readRoutes()["local"] {
+			return true
+		}
+		return false
 	}
 	route := routeFor(provider)
 	for _, name := range routeEnvVars[route] {
