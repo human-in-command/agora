@@ -72,22 +72,6 @@ export const SUMMARY_FLIP_MAX_STORED = 500;
  * @property {(() => number)} size
  */
 
-/** Interactive descendants inside a full message whose clicks must not flip the card back. */
-export const SUMMARY_FLIP_INTERACTIVE_SELECTOR = [
-  'a',
-  'button',
-  'input',
-  'textarea',
-  'select',
-  'details',
-  'summary',
-  'label',
-  'audio',
-  'video',
-  '[contenteditable="true"]',
-  '[contenteditable=""]',
-].join(', ');
-
 /** Counts Unicode code points (matches Go's utf8.RuneCountInString). */
 export function charLength(text) {
   if (typeof text !== 'string' || !text) return 0;

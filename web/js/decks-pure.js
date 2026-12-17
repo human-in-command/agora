@@ -9,8 +9,7 @@
 
 export {
   DEFAULT_CHOICE, LABELS, STATUS_API_NAMES, blockChoices, choiceShortcut, clickStatus,
-  defaultChoiceLabelKey, documentChoices, filterId, filtersOf, keyStroke, localizeChoiceLabel,
-  neighbor, nextAfter, pastLabel, statusClass, statusLabel, swiped,
+  defaultChoiceLabelKey, documentChoices, filterId, filtersOf, keyStroke, neighbor, nextAfter, pastLabel, statusClass, statusLabel, swiped,
   usefulFilters
 } from './decks-choices-pure.js';
 
@@ -68,9 +67,9 @@ export {
 
 export {
   BOARD_COLUMNS_KEY, PREVIEW_MAX, VIEW_KEY, accountLabel, blockDraftKey, currentBlock,
-  decideRestLabel, documentDisplayMode, documentDraftKey, documentFeedbackPath, drafts, filterBanner,
+  decideRestLabel, documentDraftKey, documentFeedbackPath, drafts, filterBanner,
   focusAfterDecision, followDraft, gridColumns, gridNeighbor, hiddenDrafts, isTouch,
-  keepBoardColumns, keepView, keptBeforeFilter, keptBoardColumns, keptView, laidOutRows,
+  keepBoardColumns, keepView, keptBeforeFilter, keptView, laidOutRows,
   leaveQuestion, maxDocumentVersion, rows, sendClears, stackBottom, summary,
   textPreview, visitOnOpen
 } from './decks-review-pure.js';

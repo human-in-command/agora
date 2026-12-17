@@ -97,9 +97,6 @@ export function readableSize(n) {
   return formatSize(n);
 }
 
-/** The help text of the add button and the drop zone. */
-export const HELP_ADD = `Tout fichier, ${readableSize(SIZE_MAX)} au plus : `
-  + 'images, PDF, vidéo et audio se montrent, le texte se lit, le reste se télécharge';
 export function addHelp() {
   return tp('pieces.add_help', { max: readableSize(SIZE_MAX) });
 }

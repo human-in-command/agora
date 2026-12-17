@@ -8,7 +8,7 @@ import { beforeEach, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { accountAutoPickToggle, isLocalAccount, shownAccounts } from '../../web/js/machines-pure.js';
+import { isLocalAccount, shownAccounts } from '../../web/js/machines-pure.js';
 import { formatAgentAddress } from '../../web/js/agent-address-pure.js';
 import { setAppLanguage, tp } from '../../web/js/i18n-pure.js';
 
@@ -25,42 +25,6 @@ test('isLocalAccount and shownAccounts keep local provider accounts visible', ()
   assert.deepEqual(shownAccounts([paid, local, ghost]).map((c) => c.id), [2, 1]);
 });
 
-test('accountAutoPickToggle is visible only on unmeasured free accounts and localizes in EN/FR', () => {
-  const unmeasuredFree = { id: 5, provider: 'opencode', label: 'OpenCode Zen', type: 'subscription', billing_tier: 'free', effective_billing_tier: 'free', filling_known: false, quotas: [], auto_pick: false };
-  const unmeasuredPaid = { id: 8, provider: 'xai', label: 'Grok', type: 'subscription', billing_tier: 'paid', effective_billing_tier: 'paid', filling_known: false, quotas: [], auto_pick: false };
-  const freeOverriddenPaid = { id: 9, provider: 'mistral', label: 'Mistral', type: 'subscription', billing_tier: 'paid', detected_billing_tier: 'free', effective_billing_tier: 'paid', filling_known: false, quotas: [], auto_pick: false };
-  const paidOverriddenFree = { id: 10, provider: 'cursor', label: 'Cursor', type: 'subscription', billing_tier: 'free', detected_billing_tier: 'paid', effective_billing_tier: 'free', filling_known: false, quotas: [], auto_pick: true };
-  const measured = { id: 6, provider: 'anthropic', label: 'Claude', type: 'subscription', billing_tier: 'paid', effective_billing_tier: 'paid', filling_known: true, quotas: [{ window: '5h', utilization: 10 }], auto_pick: false };
-  const local = { id: 7, provider: 'local-llm', label: 'Local', type: 'local', billing_tier: 'local', effective_billing_tier: 'local', filling_known: false, quotas: [], auto_pick: false };
-
-  setAppLanguage('en');
-  const off = accountAutoPickToggle(unmeasuredFree);
-  assert.equal(off.visible, true);
-  assert.equal(off.autoPick, false);
-  assert.equal(off.next, true);
-  assert.equal(off.label, '+ Allow in automatic selection');
-
-  const on = accountAutoPickToggle({ ...unmeasuredFree, auto_pick: true });
-  assert.equal(on.visible, true);
-  assert.equal(on.autoPick, true);
-  assert.equal(on.next, false);
-  assert.equal(on.label, '✓ Allow in automatic selection');
-  assert.match(on.cssClass, /\bon\b/);
-
-  // Paid accounts never show the ghost auto_pick toggle, even when unmeasured.
-  assert.equal(accountAutoPickToggle(unmeasuredPaid).visible, false);
-  assert.equal(accountAutoPickToggle(freeOverriddenPaid).visible, false);
-  // Paid account overridden to free shows the toggle so the owner can opt out.
-  assert.equal(accountAutoPickToggle(paidOverriddenFree).visible, true);
-  assert.equal(accountAutoPickToggle(paidOverriddenFree).autoPick, true);
-  assert.equal(accountAutoPickToggle(paidOverriddenFree).next, false);
-  assert.equal(accountAutoPickToggle(measured).visible, false);
-  assert.equal(accountAutoPickToggle(local).visible, false);
-
-  setAppLanguage('fr');
-  assert.equal(accountAutoPickToggle(unmeasuredFree).label, '+ Autoriser en choix automatique');
-  assert.equal(tp('abonnements.tool_used'), 'Outil utilisé');
-});
 
 test('formatAgentAddress formats tool and subscription cleanly for 3D Network view', () => {
   const opts = { includeMachine: false, includeModel: false, includeId: false };

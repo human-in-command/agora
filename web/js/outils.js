@@ -45,19 +45,6 @@ export const ICONES = {
   "autre": {"compte": "autre"}
 };
 
-export const COMPTES = {
-  "claude": "Claude",
-  "glm": "GLM",
-  "groupe": "Cursor",
-  "openai": "OpenAI",
-  "google": "Google",
-  "openrouter": "OpenRouter",
-  "opencode": "OpenCode Zen",
-  "mistral": "Mistral",
-  "xai": "xAI",
-  "autre": "autre compte"
-};
-
 const PROVIDERS = {
   "anthropic": "Claude",
   "google": "Google",

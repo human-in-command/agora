@@ -71,7 +71,7 @@ test('couverture EN complète des 5 écrans vitrine (zéro libellé FR résiduel
   const { readFileSync } = await import('node:fs');
   // 1. All the critical keys of the 5 views are translated into English (distinct from FR)
   const clesCritiques = [
-    'act.working_many', 'ra.label', 'ra.off', 'pt.to_decide', 'pt.later', 'pt.decided',
+    'ra.label', 'ra.off', 'pt.to_decide', 'pt.later', 'pt.decided',
     'pt.recommended_badge', 'pt.opt_placeholder', 'pt.send', 'pt.relance_concise',
     'pt.relance_context', 'pt.close_q', 'pt.await_many', 'threads.goal', 'threads.wakeups',
     'threads.no_wakeup', 'threads.schedule', 'threads.details', 'threads.compose_ph',

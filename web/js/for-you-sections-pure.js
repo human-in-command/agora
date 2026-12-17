@@ -7,7 +7,6 @@
 
 import { tn, tp, currentAppLanguage } from './i18n-pure.js';
 import { normalizePermissions, permissionLabel } from './gateway-pure.js';
-import { initials } from './formats-pure.js';
 import { contextAlerts } from './sessions-pure.js';
 import { permissionSignature } from './permission-pure.js';
 import { threadWorkingInfo, threadBackgroundJobInfo } from './activity-pure.js';
@@ -16,7 +15,6 @@ import { threadWorkingInfo, threadBackgroundJobInfo } from './activity-pure.js';
 export function later(tard, id) {
   return (tard || []).filter((x) => x !== id).concat([id]);
 }
-
 
 export const MAX_SEGMENTS = 16;
 
@@ -55,28 +53,6 @@ export function classifyGesture(dx, dy, traveled) {
   if (dy <= -GESTURE_THRESHOLD && ay > ax) return 'suivante';
   return 'rien';
 }
-
-/**
- * Who is waiting for an answer, in one sentence: the distinct names (three at most, then
- * "and N others"), and how many are overdue.
- */
-export function whoWaits(names, late) {
-  const u = [...new Set((names || []).filter(Boolean))];
-  if (!u.length) return '';
-  const list = u.length === 1 ? u[0]
-    : u.length <= 3 ? `${u.slice(0, -1).join(', ')}${tp('pt.and')}${u[u.length - 1]}`
-      : tp('pt.list_others', { liste: u.slice(0, 2).join(', '), n: u.length - 2 });
-  const sentence = u.length > 1 ? tp('pt.qui_attend_many', { liste: list }) : tp('pt.qui_attend_one', { liste: list });
-  if (!late) return sentence;
-  return `${sentence} ${tn('pt.late_count', late)}`;
-}
-
-/**
- * Two letters for an author's badge: the initials of the first two words, else the first two
- * letters of the only word.
- */
-/** The French plural of a count: "1 fil", "3 fils". */
-function account(n, one, several) { return `${n} ${n > 1 ? several : one}`; }
 
 /**
  * The "the rest" line under the pile on phones: what waits under the cards, as counts; empty

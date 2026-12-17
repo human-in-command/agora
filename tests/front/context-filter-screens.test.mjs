@@ -5,7 +5,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { topSummary } from '../../web/js/activity-pure.js';
 import { pruneDocumentFilters } from '../../web/js/all-documents-pure.js';
-import { repositoriesSummary } from '../../web/js/repositories-pure.js';
 import { pruneFilters } from '../../web/js/filter-bar-pure.js';
 import { repoIndex } from '../../web/js/machines-pure.js';
 
@@ -43,15 +42,6 @@ test('all-documents: pruneDocumentFilters drops the choices absent from scoped i
   );
   const kept = { ...e, filters: { author: ['alice'], thread: [10] } };
   assert.deepEqual(pruneDocumentFilters(kept, items), kept);
-});
-
-test('repositories: repositoriesSummary matches server summary counts on scoped items', () => {
-  const items = [
-    { id: 1, mark: 'to_review', sheet: { title: 'A' }, current_version: 1, stale: true },
-    { id: 2, mark: 'disputed', sheet: { title: 'B' }, current_version: 1, stale: false },
-    { id: 3, mark: null, sheet: null, current_version: 0, stale: true },
-  ];
-  assert.deepEqual(repositoriesSummary(items), { total: 3, to_review: 1, stale: 1 });
 });
 
 test('usage: pruneFilters drops the choices absent after context filter switch', () => {

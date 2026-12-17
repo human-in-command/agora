@@ -23,9 +23,6 @@
 
 import { tp } from './i18n-pure.js';
 
-/** The kinds a reference can name. A card is the message that carries it. */
-export const KINDS = ['thread', 'msg', 'doc', 'card'];
-
 const EXPLICIT = /\[\[(thread|msg|doc|card):(\d{1,12})(?:\/(\d{1,12}))?(?:\|([^\][\n]{1,80}))?\]\]/gi;
 const EXPLICIT_SOLE = /^\[\[(thread|msg|doc|card):(\d{1,12})(?:\/(\d{1,12}))?(?:\|([^\][\n]{1,80}))?\]\]$/i;
 

@@ -40,7 +40,7 @@
 /** @typedef {{quotas?: ForecastEntry[]}} ForecastData */
 
 import { tp } from './i18n-pure.js';
-import { formatDateTime, formatDayMonth, formatDecimal, formatHourMinute, formatPercent, formatShortDay, formatShortDayTime,
+import { formatDateTime, formatDayMonth, formatDecimal, formatHourMinute, formatPercent, formatShortDayTime,
   parisDayKey } from './formats-pure.js';
 import { BUCKETS_WEEK, normalizeScope } from './plan-metering.js';
 
@@ -66,34 +66,6 @@ export function byPressure(a, b) {
     return Number.isFinite(t) ? t : Infinity;
   };
   return rank(b) - rank(a) || (full(a) - full(b)) || (b.pct || 0) - (a.pct || 0);
-}
-
-/**
- * One card per subscription and scope, on its most pressing window, the most pressing card
- * first and the old readings (`isStale(measuredAt)`) last. `accounts`: the `tool_accounts` of
- * /ui/quotas; a suspended one has nothing to tell.
- */
-/** @param {QuotaAccount[]|null} accounts @param {ForecastData|null} data @param {(measuredAt: string|null) => boolean} [isStale] @returns {Array.<{key: string, account: QuotaAccount, scope: string, window: string, pct: number, measuredAt: string|null, resetsAt: string|null, readings: Array.<[number, number]>, forecast: QuotaForecast|null, gaps: Array.<[number, number]>, startsAt: string|null, stale: boolean}>} */
-export function quotaCards(accounts, data, isStale = () => false) {
-  const best = new Map();
-  for (const account of accounts || []) {
-    if (account.suspended) continue;
-    for (const q of account.quotas || []) {
-      if (q.unit === 'amount' || !Number.isFinite(Number(q.utilization))) continue;
-      const entry = forecastOf(data, account.id, q.scope, q.window);
-      const card = {
-        key: `${account.id}:${normalizeScope(q.scope)}`,
-        account, scope: normalizeScope(q.scope), window: q.window,
-        pct: Number(q.utilization), measuredAt: q.measured_at, resetsAt: q.resets_at,
-        readings: (entry && entry.readings) || [], forecast: (entry && entry.forecast) || null,
-        gaps: (entry && entry.gaps) || [], startsAt: (entry && entry.starts_at) || null,
-      };
-      const held = best.get(card.key);
-      if (!held || byPressure(card, held) < 0) best.set(card.key, card);
-    }
-  }
-  return [...best.values()].map((card) => ({ ...card, stale: isStale(card.measuredAt) }))
-    .sort((a, b) => (a.stale - b.stale) || byPressure(a, b));
 }
 
 /**
@@ -154,29 +126,6 @@ export function forecastSentence(f, resetsAt, nowMs, startsAt = null, { reset: s
   }
 }
 
-/** The day and the hour a quota comes back, and how long until then: "jeu. 17/12 06:00", "dans 5 j". */
-/** @param {string|null} resetsAt @param {number} nowMs @returns {{when: string, left: string}|null} */
-export function resetMoment(resetsAt, nowMs) {
-  const reset = resetsAt ? Date.parse(resetsAt) : null;
-  if (!(reset > nowMs)) return null;
-  // A reset is told a few milliseconds early as often as late: to the minute.
-  const at = new Date(Math.round(reset / 60e3) * 60e3), left = reset - nowMs;
-  return {
-    when: `${formatShortDay(at)} ${formatHourMinute(at)}`,
-    left: left >= 48 * HOUR ? tp('quota.in_days', { n: Math.floor(left / (24 * HOUR)) })
-      : left >= HOUR ? tp('quota.in_hours', { n: Math.floor(left / HOUR) })
-        : tp('quota.in_minutes', { n: Math.max(1, Math.round(left / 60e3)) }),
-  };
-}
-
-/** The pace of the last two hours, in points of the quota per hour; null when it is not known. */
-/** @param {QuotaForecast|null} forecast @returns {string|null} */
-export function recentPace(forecast) {
-  const pace = forecast && forecast.recent_pace;
-  if (!Number.isFinite(pace)) return null;
-  return pace > 0 ? tp('quota.pace', { n: formatDecimal(pace, 1) }) : tp('quota.pace_none');
-}
-
 /** The last day of a period: a reset at midnight falls on the next one, whatever the zone. */
 const lastDay = (reset) => reset - 2 * HOUR - 1;
 
@@ -226,58 +175,3 @@ export function periodBurn(entry, quota, nowMs) {
   return { points, step, days: Math.ceil(hours / 24) };
 }
 
-/**
- * The curve of a card, in percent of its frame: `x` from some hours ago to the reset, `y`
- * from 0 to 100 %. A period longer
- * than a week is drawn from its start. Returns `{ past, area, fan, mid, nowX, last, fullX, holes }`: SVG path data (`area`: what lies under `past`), the last point measured, where the
- * expected course reaches 100 % (or null), and the stretches without any measure (`[x, width]`);
- * null without two readings.
- */
-/** @param {{resetsAt: string|null, startsAt: string|null, readings: Array.<[number, number]>, gaps: Array.<[number, number]>, measuredAt: string|null, pct: number, forecast: QuotaForecast|null}} card @param {number} nowMs @returns {{past: string, area: string, fan: string|null, mid: string|null, nowX: number, last: Array.<number>, fullX: number|null, holes: Array.<[number, number]>}|null} */
-export function quotaCurve(card, nowMs) {
-  const reset = card.resetsAt ? Date.parse(card.resetsAt) : null;
-  const end = reset != null && reset > nowMs ? reset : nowMs;
-  const span = Math.min(Math.max((end - nowMs) * 0.8, 6 * HOUR), 7 * 24 * HOUR);
-  const start = card.startsAt ? Date.parse(card.startsAt) : nowMs - span;
-  const x = (ms) => Math.round(Math.max(0, Math.min(1, (ms - start) / (end - start))) * 1000) / 10;
-  const all = [...card.readings.map(([s, p]) => [s * 1000, p])];
-  const measured = card.measuredAt ? Date.parse(card.measuredAt) : null;
-  if (measured && (!all.length || measured > all[all.length - 1][0])) all.push([measured, card.pct]);
-  const before = all.filter(([ms]) => ms < start);
-  const inside = all.filter(([ms]) => ms >= start);
-  if (before.length) inside.unshift([start, before[before.length - 1][1]]);
-  if (inside.length < 2) return null;
-  const y = (pct) => Math.round((100 - Math.max(0, Math.min(100, pct))) * 10) / 10;
-  const line = (points) => points.map(([px, py], i) => `${i ? 'L' : 'M'}${px} ${py}`).join('');
-  const holes = (card.gaps || []).map(([a, b]) => [a * 1000, b * 1000]).filter(([, b]) => b > start);
-  if (card.startsAt && inside[0][0] - start > 3 * HOUR) holes.push([start, inside[0][0]]);
-  const runs = [[]];
-  inside.forEach(([ms, p], i) => {
-    if (i && holes.some(([a, b]) => a < ms && b > inside[i - 1][0])) runs.push([]);
-    runs[runs.length - 1].push([x(ms), y(p)]);
-  });
-  const points = (card.forecast && card.forecast.points) || [];
-  // A course stops where it reaches 100 %: past that, it says nothing more.
-  const upTo = (k) => {
-    const out = [];
-    for (const p of points) {
-      out.push([x(p[0] * 1000), y(p[k])]);
-      if (p[k] >= 100) break;
-    }
-    return out;
-  };
-  const course = upTo(2);
-  const reaches = points.length > 1 && points.some((p) => p[2] >= 100);
-  const low = points.map((p) => [x(p[0] * 1000), y(p[1])]);
-  const high = points.map((p) => [x(p[0] * 1000), y(p[3])]);
-  return {
-    past: runs.map(line).join(''),
-    area: runs.filter((r) => r.length > 1).map((r) => `${line(r)}L${r[r.length - 1][0]} 100L${r[0][0]} 100Z`).join(''),
-    last: runs[runs.length - 1][runs[runs.length - 1].length - 1],
-    fullX: reaches ? course[course.length - 1][0] : null,
-    fan: points.length > 1 ? `${line(high)}${line(low.reverse()).replace('M', 'L')}Z` : null,
-    mid: points.length > 1 ? line(course) : null,
-    nowX: x(nowMs),
-    holes: holes.map(([a, b]) => [x(a), Math.round((x(b) - x(a)) * 10) / 10]),
-  };
-}

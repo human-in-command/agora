@@ -170,18 +170,6 @@ cas('la barre du haut : « · M attend » omis à zéro ; périmée ou inconnue 
   assert.equal(A.topSummary(null, NOW).connue, false);
 });
 
-cas('le rappel de l\'en-tête du fil', () => {
-  assert.equal(A.threadText([{ nom: 'Expert UX', etat: 'working' }, { nom: 'Analyste', etat: 'idle' }]),
-    'Expert UX travaille');
-  assert.equal(A.threadText([{ nom: 'Expert UX', etat: 'working' }, { nom: 'Intégrateur', etat: 'working' }]),
-    'Expert UX, Intégrateur travaillent');
-  assert.equal(A.threadText([1, 2, 3].map((i) => ({ nom: `S${i}`, etat: 'working' }))), '3 travaillent');
-  assert.equal(A.threadText([{ nom: 'Expert UX', etat: 'working' }, { nom: 'T-513', etat: 'waiting' }]),
-    'Expert UX travaille · T-513 attend');
-  assert.equal(A.threadText([{ nom: 'Expert UX', etat: 'idle' }, null]), 'Expert UX au repos');
-  assert.equal(A.threadText([{ nom: 'A', etat: 'idle' }, { nom: 'B', etat: 'idle' }]), null);
-  assert.equal(A.threadText([null, null]), null);
-});
 
 cas('le nom d\'une session : son rôle, sinon « dépôt · code » ; l\'outil en clair', () => {
   assert.equal(A.activityName(S(1)), 'Session 1');

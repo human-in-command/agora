@@ -30,19 +30,13 @@
  * pourtoi-choisir-641.test.mjs and pourtoi-en-place-134.test.mjs.
  */
 
-import { tn, tp, currentAppLanguage } from './i18n-pure.js';
-import { normalizePermissions, permissionLabel } from './gateway-pure.js';
+import { tp } from './i18n-pure.js';
 import { initials } from './formats-pure.js';
-import { contextAlerts, displayName } from './sessions-pure.js';
+import { displayName } from './sessions-pure.js';
 import { externalAgentAddress, externalAgentDisplayName, isExternalAgent } from './agent-name-pure.js';
 export { initials };
 import { carrierSummary } from './attachments-pure.js';
-import { permissionSignature } from './permission-pure.js';
-import { threadWorkingInfo, threadBackgroundJobInfo } from './activity-pure.js';
 
-/** The reminder of the approval screen and of the "For You" alert. */
-export const ENROLLMENT_REMINDER = 'N’approuve que le code affiché sur ta machine : '
-  + 'si tu n’as rien lancé, refuse.';
 /** The enrollment reminder in the active language. */
 export function enrollmentReminder() { return tp('enrol.reminder'); }
 
@@ -272,5 +266,5 @@ export function keepAlive(tard, aliveList) {
 import { ageMinute } from './for-you-sections-pure.js';
 
 export {
-  later, MAX_SEGMENTS, progressValue, CLICK_THRESHOLD, GESTURE_THRESHOLD, classifyGesture, whoWaits, remainderSummary, enterSends, bodyMode, disconnectionsTitle, reconnectState, reconnectPaintKey, newQuestionsToNotify, forYouParts, questionSignature, threadSignature, compareKeys, cardAction, ageMinute, RESTARTS, forYouBadgeCount, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob, forYouThreadTakesPart, unapprovedRepositoryView, unapprovedRepositoriesTitle, unapprovedRepositoriesHero,
+  later, MAX_SEGMENTS, progressValue, CLICK_THRESHOLD, GESTURE_THRESHOLD, classifyGesture, remainderSummary, enterSends, bodyMode, disconnectionsTitle, reconnectState, reconnectPaintKey, newQuestionsToNotify, forYouParts, questionSignature, threadSignature, compareKeys, cardAction, ageMinute, RESTARTS, forYouBadgeCount, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob, forYouThreadTakesPart, unapprovedRepositoryView, unapprovedRepositoriesTitle, unapprovedRepositoriesHero,
 } from './for-you-sections-pure.js';

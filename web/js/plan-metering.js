@@ -25,7 +25,6 @@ export {
   compareQuotaOrder,
   QUOTA_READ_CODES,
   QUOTA_ABSENT_CODES,
-  quotaAbsentCode,
   isNoRecentRateLimit,
   normalizeQuotaReadCode,
   localizeCause,

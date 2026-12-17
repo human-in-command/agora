@@ -94,78 +94,7 @@ const SESSIONS = [
   },
 ];
 
-test('normalizeLaunchLevel, launchLevelRank, and launchLevelLabel handle all tiers in FR and EN', () => {
-  assert.deepEqual(P.LAUNCH_LEVEL_ORDER, ['basic', 'standard', 'advanced', 'expert', 'max']);
 
-  assert.equal(P.normalizeLaunchLevel('basic'), 'basic');
-  assert.equal(P.normalizeLaunchLevel('  EXPERT '), 'expert');
-  assert.equal(P.normalizeLaunchLevel(30), 'advanced');
-  assert.equal(P.normalizeLaunchLevel({ rank: 20 }), 'standard');
-  assert.equal(P.normalizeLaunchLevel({ key: 'max' }), 'max');
-  assert.equal(P.normalizeLaunchLevel('unknown'), '');
-  assert.equal(P.normalizeLaunchLevel(null), '');
-
-  assert.deepEqual(
-    P.LAUNCH_LEVEL_ORDER.map((lvl) => P.launchLevelRank(lvl)),
-    [1, 2, 3, 4, 5],
-  );
-  assert.equal(P.launchLevelRank('unknown'), 0);
-
-  assert.equal(P.sessionLaunchLevel(SESSIONS[0]), 'advanced');
-  assert.equal(P.sessionLaunchLevel(SESSIONS[3]), '');
-  assert.equal(P.sessionLaunchLevel(null), '');
-
-  assert.deepEqual(
-    P.LAUNCH_LEVEL_ORDER.map((lvl) => P.launchLevelLabel(lvl, 'fr')),
-    ['Basique', 'Standard', 'Avancé', 'Expert', 'Ultime'],
-  );
-  assert.deepEqual(
-    P.LAUNCH_LEVEL_ORDER.map((lvl) => P.launchLevelLabel(lvl, 'en')),
-    ['Basic', 'Standard', 'Advanced', 'Expert', 'Max'],
-  );
-  assert.equal(P.launchLevelLabel('unknown', 'en'), '');
-  assert.equal(P.launchLevelLabel(null, 'fr'), '');
-});
-
-test('level breakdown groups usage by launch level and skips unknown levels', () => {
-  const levelDim = {
-    key: 'level',
-    label: translate('en', 'usage.level'),
-    of: P.sessionLaunchLevel,
-    name: (k) => P.launchLevelLabel(k, 'en'),
-  };
-
-  const groups = P.groupRows(SESSIONS, levelDim.of);
-  assert.deepEqual(
-    groups.map((g) => [g.key, levelDim.name(g.key), g.tokens, g.sessions]),
-    [
-      ['advanced', 'Advanced', 3700, 1],
-      ['standard', 'Standard', 1500, 1],
-      ['expert', 'Expert', 900, 1],
-    ],
-  );
-
-  assert.deepEqual(P.splittingDims(SESSIONS, [levelDim]).map((d) => d.key), ['level']);
-  // A single launch level across all sessions offers no split.
-  assert.deepEqual(P.splittingDims([SESSIONS[0], SESSIONS[3]], [levelDim]), []);
-
-  const slots = P.assignSlots(null, groups.map((g) => g.key));
-  const bars = P.usageBars(
-    { since: '2026-12-13T10:00:00Z', step_s: 60, bar_count: 3 },
-    SESSIONS,
-    levelDim.of,
-    slots,
-  );
-  assert.deepEqual(bars[0].parts, [{ key: 'advanced', value: 1200 }]);
-  assert.deepEqual(bars[1].parts, [
-    { key: 'standard', value: 1500 },
-    { key: 'expert', value: 900 },
-  ]);
-  assert.deepEqual(bars[2].parts, [
-    { key: 'advanced', value: 2500 },
-    { key: null, value: 400 },
-  ]);
-});
 
 test('level filter narrows to one level or a set of levels, and composes with reasoning filters', () => {
   const dimsEn = [

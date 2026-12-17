@@ -21,4 +21,3 @@ export const registerPoll = registry.register;
 export const unregisterPoll = registry.unregister;
 export const setSseConnected = registry.setSseConnected;
 export const isSseConnected = registry.isSseConnected;
-export const listPolls = registry.list;

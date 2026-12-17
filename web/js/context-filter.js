@@ -66,11 +66,6 @@ function choose(mode, focusBtn = true) {
   render();
 }
 
-/** Switches the active space mode programmatically. */
-export function setContextMode(mode) {
-  choose(mode, false);
-}
-
 function fillPop(pop) {
   const labels = contextLabels();
   pop.setAttribute('aria-label', labels.group);

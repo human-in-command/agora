@@ -73,19 +73,6 @@ export function humanLastMessageText(lastMessageAt, lastMessageSinceS, { include
   return includeEmpty ? tp('hp.no_msg') : null;
 }
 
-/**
- * Combined sober status line for a human teammate: presence + last message
- * (e.g. "Online · Last message 12 min ago").
- */
-/** @param {HumanPresence|null|undefined} presence @param {string|null|undefined} lastMessageAt @param {number|null|undefined} lastMessageSinceS @param {LastMessageOptions} [opts] @returns {HumanPresenceLine|null} */
-export function humanDetailLine(presence, lastMessageAt, lastMessageSinceS, { includeEmpty = false } = {}) {
-  const pres = humanPresenceLine(presence);
-  const msg = humanLastMessageText(lastMessageAt, lastMessageSinceS, { includeEmpty });
-  const texte = [pres && pres.texte, msg].filter(Boolean).join(' · ');
-  if (!texte) return null;
-  return { etat: (pres && pres.etat) || 'offline', texte };
-}
-
 /** True when the presence says the human is online right now. */
 /** @param {HumanPresence|null|undefined} presence @returns {boolean} */
 export function isHumanOnline(presence) {

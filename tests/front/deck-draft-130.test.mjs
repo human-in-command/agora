@@ -27,12 +27,3 @@ test('delivered decks are not drafts', () => {
   assert.equal(T.isDraftDocument(null), false);
 });
 
-test('the default list keeps a deck in revision, drops a first draft', () => {
-  const items = [
-    { id: 1, deck_state: 'draft', round: 1, audience: 'human' },
-    { id: 2, deck_state: 'draft', round: 3, audience: 'human' },
-    { id: 3, deck_state: 'ready', round: 1, audience: 'human' },
-  ];
-  assert.deepEqual(T.filterByDocPill(items, '').map((i) => i.id), [2, 3]);
-  assert.deepEqual(T.filterByDocPill(items, 'drafts').map((i) => i.id), [1]);
-});

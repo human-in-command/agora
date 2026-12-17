@@ -20,7 +20,7 @@ const SPLIT_MODULES = [
 const PUBLIC_EXPORTS = [
   'DA',
   'currentTrack',
-  'drawBase',
+  
   'drawBandBar',
   'drawBurst',
   'drawCrown',

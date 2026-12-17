@@ -109,9 +109,5 @@ cas('une application se dit application ; IP absente : « adresse inconnue »', 
   assert.match(P.enrollmentText({ ...ENROL, requested_ip: null }, MONTRE), /adresse inconnue/);
 });
 
-cas('le rappel d’approbation est le même partout', () => {
-  assert.match(P.ENROLLMENT_REMINDER, /n’approuve que le code affiché sur ta machine/i);
-});
-
 console.log(`${n - echecs}/${n} cas verts`);
 process.exit(echecs ? 1 : 0);

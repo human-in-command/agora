@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
-import { byPressure, forecastOf, forecastSentence, moment, periodBurn, quotaCards, quotaCurve, resetMoment } from '../../web/js/quota-forecast-pure.js';
+import { byPressure, forecastOf, forecastSentence, moment, periodBurn } from '../../web/js/quota-forecast-pure.js';
 
 setAppLanguage('fr');
 const NOW = Date.parse('2026-12-08T12:00:00Z');            // 13:00 in Paris
@@ -33,12 +33,6 @@ test('an hour told next to another day says it is today', () => {
     /^au plus tôt aujourd’hui 21:00/);
 });
 
-test('when a quota comes back: its day, its hour, and how far', () => {
-  const plain = (r) => [r.when.replace(/\s/g, ' '), r.left.replace(/\s/g, ' ')];
-  assert.deepEqual(plain(resetMoment('2026-12-10T16:59:59.900Z', NOW)), ['jeu. 10/12 18:00', 'dans 2 j']);
-  assert.equal(plain(resetMoment(RESET, NOW))[1], 'dans 5 h');
-  assert.equal(resetMoment(at('11:00'), NOW), null);
-});
 
 test('nothing to say: no forecast, unknown, or a reset already past', () => {
   assert.equal(forecastSentence(null, RESET, NOW), null);
@@ -61,12 +55,6 @@ const DATA = { quotas: [
   { tool_account_id: 2, scope: '', window: 'semaine', readings: [[unix('10:00'), 40], [unix('11:00'), 60]],
     forecast: { verdict: 'runs_out', points: [[unix('11:00'), 60, 60, 60], [unix('17:00'), 101, 120, 150]] } }] };
 
-test('one card per subscription, on its most pressing window, the most pressing first', () => {
-  const cards = quotaCards(ACCOUNTS, DATA);
-  assert.deepEqual(cards.map((c) => [c.account.id, c.window]), [[2, 'week'], [1, 'week']]);
-  const stale = quotaCards(ACCOUNTS, DATA, (iso) => iso && cards[0].measuredAt === iso);
-  assert.ok(stale.every((c) => c.stale));
-});
 
 test('of two quotas under the same verdict, the first to be full comes first', () => {
   const card = (pct, verdict, full) => ({ pct, forecast: verdict ? { verdict, full_at: full ? at(full) : null } : null });
@@ -90,16 +78,6 @@ test('a window is found under its former spelling', () => {
   assert.equal(forecastOf(DATA, 1, '', 'week'), null);
 });
 
-test('the curve runs from the readings to the reset, and stops at 100 %', () => {
-  const [card] = quotaCards(ACCOUNTS, DATA);
-  const c = quotaCurve(card, NOW);
-  assert.ok(c.past.startsWith('M'));
-  assert.ok(c.mid.endsWith('100 0'));
-  assert.equal(c.fullX, 100);
-  assert.ok(c.area.includes(' 40') && c.area.endsWith('Z'), 'on the same scale from 0 to 100 %');
-  assert.ok(c.nowX > 40 && c.nowX < 70);
-  assert.equal(quotaCurve({ readings: [], forecast: null, pct: 5, resetsAt: RESET }, NOW), null);
-});
 
 // -- a limit longer than a week ----------------------------------------------------
 
@@ -149,9 +127,3 @@ test('the end of a month is told as a range', () => {
   assert.match(say([0, 25.4, 33, 41.2], null).text, /^Tient/);
 });
 
-test('the curve of a month starts with it, and a stretch without measure stays empty', () => {
-  const c = quotaCurve({ ...MONTH, startsAt: MONTH_START, pct: 9, measuredAt: MONTH_QUOTA.measured_at, resetsAt: MONTH_END }, NOW);
-  assert.ok(c.nowX > 20 && c.nowX < 30);
-  assert.equal(c.holes.length, 2, 'before the first measure, and the gap');
-  assert.equal(c.past.split('M').length - 1, 2, 'the line is broken there');
-});

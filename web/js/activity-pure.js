@@ -286,13 +286,6 @@ export function sessionBackgroundJob(s) {
 }
 
 /**
- * True if a session is actively working OR running a background job.
- */
-export function sessionBusy(s) {
-  return sessionWorking(s) || sessionBackgroundJob(s);
-}
-
-/**
  * Unlimited-depth cycle-safe walk over open threads and active agent participants:
  * returns a Map<threadId, { direct: boolean, via: string | null }> for every open thread
  * where at least one participant is currently busy (working or running a background job),
@@ -519,26 +512,6 @@ export function topText(r) {
 }
 
 /**
- * The reminder in the thread header: who is working or waiting in it right now ("Expert UX
- * travaille", "Expert UX, Intégrateur travaillent", "3 travaillent"); a single known agent
- * at rest: "X en veille"; null otherwise. `lignes`: `[{nom, etat}]`, one per agent
- * participant.
- */
-export function threadText(lines) {
-  const knownOnes = (lines || []).filter((x) => x && x.etat);
-  const de = (state, one, several) => {
-    const names = knownOnes.filter((x) => x.etat === state).map((x) => x.nom);
-    if (!names.length) return null;
-    if (names.length === 1) return `${names[0]} ${one}`;
-    return names.length === 2 ? `${names.join(', ')} ${several}` : `${names.length} ${several}`;
-  };
-  const shares = [de('working', tp('act.working_one'), tp('act.working_many')),
-    de('waiting', tp('act.waiting'), tp('act.waiting_pl'))].filter(Boolean);
-  if (shares.length) return shares.join(' · ');
-  return knownOnes.length === 1 && knownOnes[0].etat === 'idle' ? `${knownOnes[0].nom} ${tp('act.resting')}` : null;
-}
-
-/**
  * The "Au travail" column: the total tokens of the hour of `sessions` (null if none measures
  * any).
  */
@@ -546,3 +519,4 @@ export function totalTokensPerHour(sessions) {
   const v = (sessions || []).map(tokensPerHour).filter((x) => x != null);
   return v.length ? v.reduce((a, b) => a + b, 0) : null;
 }
+

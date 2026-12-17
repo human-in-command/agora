@@ -335,12 +335,6 @@ export function mainScope(cs) {
 /** Codes that say there is no quota to read, not that reading it broke (#518). */
 export const QUOTA_ABSENT_CODES = new Set(['no_endpoint', 'no_recent_rate_limit', 'unmeasured']);
 
-/** Whether a structured code says "absent, not failed" (zero prose parsing). */
-/** @param {string|null|undefined} code @returns {boolean} */
-export function quotaAbsentCode(code) {
-  return QUOTA_ABSENT_CODES.has(String(code || '').trim().toLowerCase());
-}
-
 /** Whether the code is the Codex "no recent session" state, rendered neutrally (#518). */
 /** @param {string|null|undefined} code @returns {boolean} */
 export function isNoRecentRateLimit(code) {

@@ -7,11 +7,7 @@
  * participants, then model-variants and spawn-context.
  */
 export {
-  accountAutoPickToggle,
   accountMarkToggles,
-  accountManualOnlyToggle,
-  accountQuotaScopes,
-  accountSuspendToggle,
   isLocalAccount,
   machineReadFailed,
   machineState,
@@ -52,7 +48,6 @@ export {
 } from './machines-tools-pure.js';
 
 export {
-  gaugeLevel,
   sessionInitials
 } from './machines-session-marks-pure.js';
 

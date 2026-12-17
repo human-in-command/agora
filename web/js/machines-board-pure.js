@@ -243,37 +243,6 @@ export function ignoredRepos(p) {
 // -- what awaits a decision
 // ---------------------------------------------------------------------------------
 
-/**
- * The pending decisions as rows of the board: the same tool, project, account or folder
- * awaiting on several machines is one row. `list`: `pendingActions()`. Each row: `{id, kind,
- * key, label, items}`, `items`: machine id -> its decision (none for an enrollment, which
- * carries it in `enrollment`).
- */
-export function pendingRows(list) {
-  /** @type {PendingRow[]} */
-  const rows = [];
-  for (const x of list || []) {
-    if (x.kind === 'enrollment') {
-      rows.push({ id: x.id, kind: x.kind, key: x.key, label: x.label, items: /** @type {Map<string | number, PendingItemIn>} */ (new Map()), enrollment: x });
-      continue;
-    }
-    const key = x.kind === 'tool' ? x.key : String(x.label).toLowerCase();
-    let row = rows.find((r) => r.kind === x.kind && r.key === key && !r.items.has(x.machineId));
-    if (!row) {
-      row = { id: x.id, kind: x.kind, key, label: x.label, items: /** @type {Map<string | number, PendingItemIn>} */ (new Map()), enrollment: null };
-      rows.push(row);
-    }
-    row.items.set(x.machineId, x);
-  }
-  return rows;
-}
-
-/** The rows that no pending decision already shows above. `kind`: 'tool' or 'repository'. */
-export function withoutPending(rows, pending, kind) {
-  const shown = new Set((pending || []).filter((r) => r.kind === kind).map((r) => r.key));
-  return (rows || []).filter((r) => !shown.has(kind === 'tool' ? r.tool : r.key));
-}
-
 // -- the sessions of a tool
 // ---------------------------------------------------------------------------------
 

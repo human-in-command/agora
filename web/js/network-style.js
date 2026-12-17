@@ -340,27 +340,6 @@ export function drawRingHuman(g, m) {
 
 // -- the base of a column -----------------------------------------------------------------
 
-export function drawBase(g, m) {
-  const tr = stroke();
-  g.strokeStyle = '#ffffff';
-  const d = g.createRadialGradient(m, m, 10, m, m, 62);
-  d.addColorStop(0, 'rgba(255,255,255,0.3)'); d.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = d; g.beginPath(); g.arc(m, m, 62, 0, TAU); g.fill();
-  if (tr === 'b') {
-    g.lineWidth = 1.2; g.beginPath(); g.arc(m, m, 44, 0, TAU); g.stroke();
-    g.globalAlpha = 0.7; index(g, m, 24, 47, 52, 1, 6, 47, 2, 1);
-    g.globalAlpha = 0.35; g.lineWidth = 0.7; g.beginPath(); g.arc(m, m, 58, 0, TAU); g.stroke();
-  } else if (tr === 'c') {
-    g.lineWidth = 1.4; g.setLineDash([3, 4.07]); g.beginPath(); g.arc(m, m, 45, 0, TAU); g.stroke(); g.setLineDash([]);
-    g.lineWidth = 2; g.lineCap = 'butt';
-    for (let q = 0; q < 4; q++) { g.beginPath(); g.arc(m, m, 57, q * Math.PI / 2 - 0.22, q * Math.PI / 2 + 0.22); g.stroke(); }
-  } else {
-    g.lineWidth = 2.2; g.beginPath(); g.arc(m, m, 41, 0, TAU); g.stroke();
-    g.globalAlpha = 0.45; g.lineWidth = 0.9; g.beginPath(); g.arc(m, m, 55, 0, TAU); g.stroke();
-  }
-  g.globalAlpha = 1;
-}
-
 export function drawFut(g, W, H) {
   const [top, bottom] = DA.fut;
   const d = g.createLinearGradient(0, 0, 0, H);

@@ -11,16 +11,6 @@
 // Its ring: initials, context as an arc, at the level of its context.
 
 /**
- * The level of a gauge: `bas`, `moyen`, `haut` (thresholds of the context gauge, `{moyen,
- * haut}`), `inconnue` without a measure.
- */
-export function gaugeLevel(pct, thresholds) {
-  if (pct == null || !Number.isFinite(Number(pct))) return 'inconnue';
-  const p = Number(pct);
-  return p >= thresholds.haut ? 'haut' : p >= thresholds.moyen ? 'moyen' : 'bas';
-}
-
-/**
  * Two letters for a session's ring: the initials of its first two words ("Expert UX UI" →
  * "EU", "Lot 617" → "L6"), or the first two letters of a single word ("cupuk" → "CU").
  */

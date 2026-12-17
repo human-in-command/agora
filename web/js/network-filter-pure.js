@@ -86,16 +86,6 @@ export function keptForState(kinds, chosen) {
 }
 
 /**
- * A link stays drawn only when both of its ends are kept (`kept` null: nothing filtered).
- * @param {FilterLink} link
- * @param {Set<string>|null|undefined} kept
- * @returns {boolean}
- */
-export function isLinkVisible(link, kept) {
-  return !kept || (kept.has(link.from) && kept.has(link.to));
-}
-
-/**
  * The sessions shown: those that match, and those that matched less than `HOLD_MS` ago; the
  * one under the pointer (`hovered`) does not leave. `memory` (id -> last match, ms) is
  * updated in place.

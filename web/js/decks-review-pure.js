@@ -19,7 +19,6 @@ export function visitOnOpen(doc) {
   return !!doc;
 }
 
-
 /**
  * "n / total decided", over the panels that ask a decision, and the parts of the bar (one
  * per choice, in order: kept, to redo, discarded by default), in rounded percentages. `classe`: the color of the part; an agent's
@@ -44,7 +43,6 @@ export function summary(blocks, choice = DEFAULT_CHOICE) {
   };
 }
 
-
 /**
  * The rows of a section: by default one block per row (1 column, contract `rangees(blocs)`
  * unchanged); in Board mode side by side (`colonnes` = 2 or 3), consecutive cards outside a
@@ -66,7 +64,6 @@ export function rows(blocks, columns = 1) {
   push();
   return out;
 }
-
 
 /**
  * The rows of a deck its agent laid out: a panel goes below the one before it, or beside
@@ -94,7 +91,6 @@ export function laidOutRows(blocks, all) {
   return out;
 }
 
-
 /**
  * The greatest current version among the live blocks of the document (at least 1).
  */
@@ -106,33 +102,7 @@ export function maxDocumentVersion(blocks) {
   return max;
 }
 
-
-/**
- * The effective display mode of a unified Document (`page`, `planche` or `grille`). Any
- * document (old Markdown `lire` as well as `trancher` deck) can switch between Page mode and
- * Board mode! Without an explicit override (`forcedMode`), `lire` opens as `page`, and
- * `trancher` follows `vue` (`grille` or `planche`).
- */
-export function documentDisplayMode(reading, view, forcedMode = null) {
-  if (forcedMode === 'page' || forcedMode === 'planche') return forcedMode;
-  if (forcedMode === 'grille' && !reading) return 'grille';
-  if (reading) return 'page';
-  return view === 'grille' ? 'grille' : 'planche';
-}
-
-
 export const BOARD_COLUMNS_KEY = 'odea.trv.cols';
-
-
-export function keptBoardColumns(storage, blocks = null) {
-  try {
-    const v = storage && Number(storage.getItem(BOARD_COLUMNS_KEY));
-    if (v === 1 || v === 2 || v === 3) return v;
-  } catch (e) { /* storage refused */ }
-  const nImages = (blocks || []).filter((b) => b && !b.archived && b.type === 'attachment').length;
-  return nImages >= 3 ? 3 : nImages === 2 ? 2 : 1;
-}
-
 
 export function keepBoardColumns(storage, cols) {
   try {
@@ -140,12 +110,10 @@ export function keepBoardColumns(storage, cols) {
   } catch (e) { /* storage refused */ }
 }
 
-
 /** unified exit path (`send` to the thread / `validate` & file). */
 export function documentFeedbackPath(tid, docId) {
   return `/api/v3/ui/threads/${tid}/decks/${docId}/feedback`;
 }
-
 
 /**
  * The end of the pile (phones, same grammar as "For You as cards"): the title, the summary
@@ -163,7 +131,6 @@ export function stackBottom(blocks, later, choice = DEFAULT_CHOICE) {
   };
 }
 
-
 /**
  * The key of a block draft in storage (the former one: a draft typed before this version is
  * read back).
@@ -177,13 +144,11 @@ export function stackBottom(blocks, later, choice = DEFAULT_CHOICE) {
 
 export const blockDraftKey = (id) => `odea.remb.${id}`;
 
-
 /**
  * The key of the draft of the document's global remark: one draft per target, the document
  * apart from blocks.
  */
 export const documentDraftKey = (id) => `odea.remd.${id}`;
-
 
 /**
  * Remark drafts, one per block: in memory first, copied into `stockage` (localStorage) to
@@ -239,7 +204,6 @@ export function drafts(storage) {
   };
 }
 
-
 /**
  * The block to find again when the filter changes: the one the person chose (`garde`) wins
  * over the one the screen took by default; failing that, the current one. A filter leaving
@@ -248,7 +212,6 @@ export function drafts(storage) {
 export function keptBeforeFilter(current, guard) {
   return guard ?? current ?? null;
 }
-
 
 /**
  * The current block in the shown list: the current one if still there, else the kept block
@@ -260,10 +223,8 @@ export function currentBlock(list, current, guard) {
   return list.length ? list[0] : null;
 }
 
-
 const NONE = { to_review: 'trv.none_to_see', kept: 'trv.none_kept', to_redo: 'trv.none_redo',
   discarded: 'trv.none_discarded', captures: 'trv.none_files' };
-
 
 /**
  * The banner of a set filter: what it shows, or, if it leaves no block, why the view is
@@ -284,7 +245,6 @@ export function filterBanner(filter, shown, total, filters = filtersOf()) {
     action: tp('trv.show_all') };
 }
 
-
 /**
  * "3 kept", "1 discarded", "2 to redo": a counter of the summary, which reads as a number
  * and not as a button. A choice set by the agent keeps its label: "2 Yes".
@@ -295,7 +255,6 @@ export function accountLabel(status, n, choice = DEFAULT_CHOICE) {
   return keys[status] ? tn(keys[status], n) : `${n} ${statusLabel(status, choice)}`;
 }
 
-
 /**
  * After a successful send of `envoye`, does the draft get erased? Yes if it still says the
  * same thing; no if the person typed again during the send (the rest stays a draft).
@@ -303,7 +262,6 @@ export function accountLabel(status, n, choice = DEFAULT_CHOICE) {
 export function sendClears(sent, draft) {
   return String(draft || '').trim() === String(sent || '').trim();
 }
-
 
 /**
  * Keeps as a draft what is typed in `ta`: `keep(text)`, only when the text differs from the
@@ -322,7 +280,6 @@ export function followDraft(ta, keep) {
   ta.addEventListener('change', sync);
 }
 
-
 /**
  * The question to ask before leaving the document, or null: only if storage refuses drafts
  * (`persistant` false) and a block of the document (`docIds`) carries a non-empty draft
@@ -340,7 +297,6 @@ export function leaveQuestion(persistent, hasDraft, docIds, documentDraft) {
     : tp('trv.leave_unsent_one');
 }
 
-
 /**
  * The banner of a draft waiting on a block the filter hides: `montres` (shown ids), `docIds`
  * (document blocks, in order), `hasDraft` (ids with a non-empty draft). null if the filter
@@ -357,7 +313,6 @@ export function hiddenDrafts(filter, shown, docIds, hasDraft) {
   return { id: ids[0], ids, texte: text, action: tp('trv.go_back_to_it') };
 }
 
-
 /**
  * Where focus goes after a decision on `id` (button `clique`): `avant` and `apres`, the ids
  * shown before and after. The next card still shown; without a next, the button itself if
@@ -372,7 +327,6 @@ export function focusAfterDecision(before, id, after, clicked) {
   return null;
 }
 
-
 /**
  * A tap, not a swipe: the finger did not move beyond the threshold (in pixels). On the image
  * of a card, a tap opens the viewer; beyond, it is a gesture (and the following click is
@@ -382,25 +336,20 @@ export function isTouch(dx, dy, threshold = 10) {
   return Math.hypot(dx || 0, dy || 0) < threshold;
 }
 
-
 // -- the grid of a document to decide -------------
 
 export const VIEW_KEY = 'odea.trv.vue';
-
 
 /** The view chosen last time (List or Grid); list by default. */
 export function keptView(storage) {
   try { return storage && storage.getItem(VIEW_KEY) === 'grille' ? 'grille' : 'liste'; } catch (e) { return 'liste'; }
 }
 
-
 export function keepView(storage, view) {
   try { if (storage) storage.setItem(VIEW_KEY, view === 'grille' ? 'grille' : 'liste'); } catch (e) { /* storage refused: the view lives for the life of the page */ }
 }
 
-
 export function gridColumns(mode) { return mode === 'mobile' ? 2 : 3; }
-
 
 /**
  * The neighboring thumbnail of `id` by an arrow: left and right in order, up and down from
@@ -423,12 +372,9 @@ export function gridNeighbor(groups, id, keyStroke, columns) {
   return target[Math.min(ranks[r].indexOf(id), target.length - 1)];
 }
 
-
 export const PREVIEW_MAX = 220;
 
-
 const CODE = /^\s{0,3}(```|~~~)/;
-
 
 /**
  * The preview of a text block on its thumbnail: its Markdown title (null without) and the
@@ -448,7 +394,6 @@ export function textPreview(b) {
   if (t.length > PREVIEW_MAX) t = `${t.slice(0, PREVIEW_MAX).trimEnd()}…`;
   return { titre: title, extrait: t };
 }
-
 
 /** The action of the grid footer on phones: switch to cards, on what remains to see. */
 export function decideRestLabel(n) {

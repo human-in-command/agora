@@ -15,13 +15,6 @@ import { OUTILS as TOOLS } from './outils.js';
 
 // -- labels --------------------------------------------------------------------------------
 
-// The states of a session: four, see `sessionState`.
-export const TIER = {
-  get fresh() { return tp('core.palier_frais'); },
-  get warm() { return tp('core.palier_tiede'); },
-  get cold() { return tp('core.palier_froid'); },
-  get archived() { return tp('core.palier_archive'); },
-};
 export const THREAD_STATE = {
   get open() { return tp('core.thread_open'); },
   get closed() { return tp('core.thread_closed'); },

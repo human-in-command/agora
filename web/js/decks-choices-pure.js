@@ -18,7 +18,6 @@ export const LABELS = {
   get to_redo() { return tp('trv.st_redo'); },
 };
 
-
 /** The choices of a document that set none (domain/decks.CHOIX_DEFAUT). */
 export const DEFAULT_CHOICE = Object.freeze([
   { cle: 'kept', get libelle() { return tp('trv.st_kept'); }, reprise: false },
@@ -26,26 +25,20 @@ export const DEFAULT_CHOICE = Object.freeze([
   { cle: 'discarded', get libelle() { return tp('trv.st_discarded'); }, reprise: false },
 ]);
 
-
 /**
  * Stored block statuses and the names the API gives them (compat/names.json, domain
  * `blocs.statut`): blocks carry the API names.
  */
 export const STATUS_API_NAMES = Object.freeze({ a_voir: 'to_review', retenu: 'kept', ecarte: 'discarded', a_refaire: 'to_redo' });
 
-
 const LETTERS = { kept: 'R', to_redo: 'F', discarded: 'E' };
-
 
 const PLURALS = { kept: 'trv.flt_kept', to_redo: 'trv.st_redo', discarded: 'trv.flt_discarded' };
 
-
 const RESERVED = new Set(['tout', 'to_review', 'captures']);
-
 
 /** The known color classes; a choice set by the agent is neutral. */
 const COLORS = new Set(['kept', 'to_redo', 'discarded', 'to_review', 'commente', 'archive']);
-
 
 const DEFAULT_CHOICE_I18N = {
   kept: { key: 'trv.st_kept', defaults: new Set(['kept', 'keep', 'retained', 'retenu', 'garder']) },
@@ -53,11 +46,9 @@ const DEFAULT_CHOICE_I18N = {
   discarded: { key: 'trv.st_discarded', defaults: new Set(['discarded', 'discard', 'ecarte', 'ecarter']) },
 };
 
-
 function foldChoiceLabel(label) {
   return String(label || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
-
 
 /**
  * Returns the i18n key for a canonical verdict choice when its label is a default
@@ -70,28 +61,14 @@ export function defaultChoiceLabelKey(canonicalKey, rawLabel) {
   return (!folded || entry.defaults.has(folded)) ? entry.key : null;
 }
 
-
-/**
- * Localizes a choice label when it matches a canonical default choice label,
- * preserving custom user-defined labels verbatim.
- */
-export function localizeChoiceLabel(key, label) {
-  const canonical = STATUS_API_NAMES[key] || key;
-  const i18nKey = defaultChoiceLabelKey(canonical, label);
-  return i18nKey ? tp(i18nKey) : String(label || canonical || '');
-}
-
-
 /**
  * The choices of the document: those its panels offer, all together, as the server gives
  * them; none for a document without any decision to take.
  */
 export function documentChoices(doc) { return readChoices(doc); }
 
-
 /** The choices of one panel: none when it asks no decision. */
 export function blockChoices(b) { return readChoices(b); }
-
 
 function readChoices(o) {
   const raw = o && Array.isArray(o.choices) ? o.choices : [];
@@ -116,13 +93,11 @@ function readChoices(o) {
   return out;
 }
 
-
 /**
  * The identifier of the filter (and counter) of a choice: its key, unless it takes the name
  * of a screen filter ("All" gives `tout`).
  */
 export function filterId(key) { return RESERVED.has(key) ? `ch_${key}` : key; }
-
 
 /** The view filters for these choices: All, To see, one per choice, Files. */
 export function filtersOf(choice = DEFAULT_CHOICE) {
@@ -130,7 +105,6 @@ export function filtersOf(choice = DEFAULT_CHOICE) {
     ...choice.map((c) => [filterId(c.cle), PLURALS[c.cle] ? tp(PLURALS[c.cle]) : c.libelle]),
     ['captures', tp('trv.flt_files')]];
 }
-
 
 /**
  * The filters worth a button: a deck whose panels offer different choices has many, so past
@@ -142,13 +116,11 @@ export function usefulFilters(filters, counts, current) {
   return filters.filter(([key]) => !many || fixed.includes(key) || key === current || counts[key] > 0);
 }
 
-
 /**
  * The color class of a status: the three default ones keep theirs, a choice set by the agent
  * is neutral.
  */
 export function statusClass(key) { return COLORS.has(key) ? key : 'neutre'; }
-
 
 /** The label of a status: that of the choice, else the former one. */
 export function statusLabel(status, choice = DEFAULT_CHOICE) {
@@ -156,7 +128,6 @@ export function statusLabel(status, choice = DEFAULT_CHOICE) {
   const c = (choice || []).find((x) => x.cle === status);
   return c ? c.libelle : (LABELS[status] || status);
 }
-
 
 /**
  * The shortcut of the choice of rank `i`: R, F, E for the default ones, the digit of its
@@ -168,7 +139,6 @@ export function choiceShortcut(c, i, choice = null) {
   return (letters && LETTERS[c.cle]) || String(i + 1);
 }
 
-
 /** short summary of the silent pass in progress ("My pass: 2 choices · 1 note"). */
 export function pastLabel(choiceCount, noteCount) {
   const shares = [];
@@ -176,7 +146,6 @@ export function pastLabel(choiceCount, noteCount) {
   if (noteCount > 0) shares.push(tn('trv.pass_notes', noteCount));
   return shares.length ? tp('trv.pass_prefix', { parts: shares.join(' · ') }) : '';
 }
-
 
 /**
  * The status to send when a button is touched: its own; the already set button puts the
@@ -186,7 +155,6 @@ export function clickStatus(current, clicked) {
   if (clicked === current) return clicked === 'to_review' ? null : 'to_review';
   return clicked;
 }
-
 
 /**
  * Desktop shortcuts: R keep, F redo, E discard, space later, J / K next / previous, C
@@ -213,7 +181,6 @@ export function keyStroke(key, choice = DEFAULT_CHOICE) {
   }
 }
 
-
 /**
  * The finger gesture on the card (phones): to the left the next card (1), to the right the
  * previous one (-1); null if too short or slanted. It never decides: the buttons do.
@@ -223,7 +190,6 @@ export function swiped(dx, dy, threshold = 80) {
   if (ax < threshold || ax < 1.5 * Math.abs(dy)) return null;
   return dx < 0 ? 1 : -1;
 }
-
 
 /**
  * The neighboring id in order (sens +1 / -1), without looping; a missing id leads to the
@@ -236,7 +202,6 @@ export function neighbor(ids, id, direction) {
   const j = i + direction;
   return j >= 0 && j < ids.length ? ids[j] : null;
 }
-
 
 /**
  * The card to show after an action that may have changed the list (a decided block leaves

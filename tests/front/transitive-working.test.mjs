@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  sessionBusy,
   sessionWorking,
   sessionBackgroundJob,
   transitiveWorkingThreads,
@@ -22,14 +21,6 @@ import {
 } from '../../web/js/for-you-pure.js';
 import { setAppLanguage, currentAppLanguage } from '../../web/js/i18n-pure.js';
 
-test('sessionBusy treats both working turns and background jobs as busy', () => {
-  assert.equal(sessionBusy({ activity: { state: 'working', stale: false } }), true);
-  assert.equal(sessionBusy({ activity: { state: 'idle', detail: BACKGROUND_JOB, stale: false } }), true);
-  assert.equal(sessionBusy({ activity: { state: 'idle', detail: BACKGROUND_JOB_EN, stale: false } }), true);
-  assert.equal(sessionBusy({ activity: { state: 'idle', detail: '', stale: false } }), false);
-  assert.equal(sessionBusy({ activity: { state: 'idle', detail: BACKGROUND_JOB, stale: true } }), false);
-  assert.equal(sessionBusy({ in_turn: true }), true);
-});
 
 test('sessionWorking and sessionBackgroundJob cleanly separate active LLM work from background jobs', () => {
   const active = { activity: { state: 'working', stale: false } };

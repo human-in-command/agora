@@ -39,7 +39,3 @@ test('thread header does not render or style the .th-act presence pill', () => {
   assert.match(activity, /\$\$?\('\.pt-thread\[data-tid\]'\)/);
 });
 
-test('isIdleOnly strips trailing punctuation', async () => {
-  assert.match(activity, /TRAILING_PUNCT/);
-  assert.match(activity, /export function isIdleOnly/);
-});

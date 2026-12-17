@@ -4,23 +4,21 @@
  * 5-card investigation KPI row (`renderInvestigationKpis`), tier comparison panel with
  * monochrome SVG insight (`renderTierComparison`), monochrome SVG icon builder
  * (`usageIconSvg`), plus legacy secondary breakdown rings (`renderUsageRings`) and
- * figures (`partialBadge`, `renderUsageFigures`, `computeSubscriptions`, `renderUsageSide`).
+ * figures (`partialBadge`).
  *
  * Native ES module, no build tool; leaf module imported by `usage.js`.
  */
 
 import { tn, tp } from './i18n-pure.js';
 import { formatDecimal, formatInteger, formatPercent } from './formats-pure.js';
-import { ago, clear, h, modelLabel } from './core.js';
-import { cachedShares, expandByReasoning, fmtPart, fmtUsage, fmtUsd, groupRows,
+import { clear, h, modelLabel } from './core.js';
+import { expandByReasoning, fmtPart, fmtUsage, fmtUsd, groupRows,
   partialPriceBadge, pieArcs, pieShares, priceSummary, sumRows } from './usage-pure.js';
 import { toggleValue } from './filter-bar-pure.js';
-import { forecastSentence, quotaCards, quotaCurve, recentPace, resetMoment } from './quota-forecast-pure.js';
-import { compactTokens, levelTier, scopeLabel, shownWindows, STALE_S } from './plan-metering.js';
+import { compactTokens, scopeLabel } from './plan-metering.js';
 import { formatMetricValue } from './usage-investigation-pure.js';
-import { quotaChart, ringChart } from './charts.js';
+import { ringChart } from './charts.js';
 import { providerName } from './outils.js';
-import { DATE_PRICES } from './api-prices.js';
 import { t as tr } from './i18n.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -358,53 +356,6 @@ export function renderBillingTierBreakdown({ breakdown, activeTiers, onToggleTie
 
 // -- legacy helpers kept intact for secondary collapsible rings & compatibility -----------
 
-const isStale = (at) => !at || Date.now() - Date.parse(at) > STALE_S * 1000;
-
-export function computeSubscriptions(quotas, consumingRows) {
-  const cards = quotas
-    ? quotaCards(quotas.accounts.map((a) => ({ ...a, quotas: shownWindows([a], Date.now()).qs })), quotas.forecasts, isStale)
-    : [];
-  const used = new Map(groupRows(consumingRows, (s) => s.provider).map((g) => [g.key, g.tokens]));
-  return [...new Set([...cards.map((c) => c.account.provider), ...used.keys()])].map((key) => ({
-    key,
-    cards: cards.filter((c) => c.account.provider === key),
-    tokens: used.get(key) || 0,
-  }));
-}
-
-export function renderUsageSide({ sideEl, subs, chosen, quotas, onChoose }) {
-  if (!sideEl) return;
-  const percent = (pct) => formatPercent(pct > 0 && pct < 10 ? pct : Math.round(pct), pct > 0 && pct < 10 ? 1 : 0);
-  const verdictOf = (card) => (card && !card.stale
-    ? forecastSentence(card.forecast, card.resetsAt, Date.now(), card.startsAt, { reset: false }) : null);
-  const toneOf = (card) => {
-    const v = verdictOf(card);
-    if (v) return `tone-${v.tone}`;
-    return { crit: 'tone-bad', blocked: 'tone-bad', warn: 'tone-warn', warm: 'tone-warn' }[levelTier({ utilization: card.pct }, card.stale)] || '';
-  };
-  sideEl.hidden = !subs.length;
-  clear(sideEl).appendChild(h('nav', { class: 'co-plans', 'aria-label': tr('usage.quotas_aria') },
-    subs.map((s) => {
-      const card = s.cards[0];
-      const on = chosen === s.key;
-      const curve = card && !card.stale ? quotaCurve(card, Date.now()) : null;
-      const reset = card ? resetMoment(card.resetsAt, Date.now()) : null;
-      const pace = card && !card.stale ? recentPace(card.forecast) : null;
-      return h('button', {
-        class: `co-plan${card ? ` ${toneOf(card)}` : ''}${on ? ' on' : ''}`,
-        type: 'button',
-        'aria-pressed': on ? 'true' : 'false',
-        onclick: () => onChoose(on ? null : s.key),
-      },
-      h('span', { class: 'co-plan-head' }, h('b', { text: providerName(s.key) }),
-        card ? h('em', { text: percent(card.pct) }) : null),
-      curve ? quotaChart(curve) : null,
-      reset ? h('span', { class: 'co-plan-sub', text: `${tp('quota.next_reset', { quand: reset.when })} · ${reset.left}` }) : null,
-      on && pace ? h('span', { class: 'co-plan-sub', text: `${tr('quota.recent_pace')} ${pace}` }) : null,
-      on && card && card.measuredAt ? h('span', { class: 'co-plan-sub', text: tp('quota.read_ago', { ago: ago(card.measuredAt) }) }) : null);
-    })));
-}
-
 export function partialBadge(price) {
   const text = partialPriceBadge(price);
   if (!text) return null;
@@ -412,27 +363,6 @@ export function partialBadge(price) {
     ? tp('usage.unpriced_tip', { v: fmtUsage(price.sansPrix.jetons), modeles: price.sansPrix.modeles.map(modelLabel).join(', ') })
     : null;
   return h('span', { class: 'co-partial', title: tip, text });
-}
-
-function figure(v, txt, title, badge) {
-  return h('div', { class: 'co-ch', title: title || null },
-    badge ? h('span', { class: 'co-ch-v' }, h('b', { text: String(v) }), badge) : h('b', { text: String(v) }),
-    h('span', { text: txt }));
-}
-
-export function renderUsageFigures(rows) {
-  const pc = cachedShares(sumRows(rows));
-  const price = priceSummary(rows);
-  const without = price.sansPrix.jetons
-    ? tp('usage.unpriced_tip', { v: fmtUsage(price.sansPrix.jetons), modeles: price.sansPrix.modeles.map(modelLabel).join(', ') }) : null;
-  return h('div', { class: 'co-figures' },
-    figure(fmtUsage(pc.brut), tr('usage.total_tokens')),
-    figure(fmtPart(pc.brut ? pc.cacheLu / pc.brut : 0), tr('usage.cache_read'), fmtUsage(pc.cacheLu)),
-    figure(fmtUsage(pc.horsCache), tr('usage.non_cache')),
-    figure(price.jetonsPrices ? `≈ ${fmtUsd(price.usd)}` : '—', tr('usage.api_equiv'),
-      [tp('usage.api_rate_tip', { date: DATE_PRICES }), without].filter(Boolean).join(' · '),
-      partialBadge(price)),
-    figure(rows.length, rows.length > 1 ? tr('usage.sessions_many') : tr('usage.sessions_one')));
 }
 
 function ring(title, rows, dim, windowTotal, { filters, slotsFor, onToggleFilter, priceOf, inert } = {}) {

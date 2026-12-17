@@ -9,7 +9,6 @@
 import { ago, parse, span } from './core.js';
 import { shortDueDate } from './model-selection-pure.js';
 import { tp } from './i18n-pure.js';
-import { formatDecimal } from './formats-pure.js';
 import { QUOTA_RELIABILITY_KEYS, QUOTA_WINDOW_KEYS } from './account-quota-pure.js';
 
 const WINDOW_KEY = QUOTA_WINDOW_KEYS;
@@ -52,12 +51,6 @@ export function compactDue(iso, nowMs) {
   const s = shortDueDate(iso, nowMs);
   if (!s) return null;
   return s.replace(/\u00a0min$/, 'm').replace(/\u00a0h$/, 'h').replace(/\u00a0j$/, 'j').replace(/\u00a0/g, '');
-}
-
-export function fmtPctTight(v) {
-  if (v == null) return '—';
-  const rounded = v >= 10 || Math.abs(v - Math.round(v)) < 0.05 ? Math.round(v) : Math.round(v * 10) / 10;
-  return `${formatDecimal(rounded, 1)}%`;
 }
 
 export function chevronSvg(up) {

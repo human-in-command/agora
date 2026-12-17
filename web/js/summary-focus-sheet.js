@@ -63,16 +63,6 @@ const closeCrossIcon = () => makeSvg(15, 'ic-sfs-close', ['M4 4l8 8', 'M12 4l-8 
 
 let activeSheet = null;
 
-/** Reports whether the Focus reading sheet is currently open. */
-export function isFocusSheetOpen() {
-  return !!activeSheet;
-}
-
-/** Closes the currently open Focus reading sheet, if any. */
-export function closeFocusSheet(opts = {}) {
-  if (activeSheet) activeSheet.close(opts);
-}
-
 /**
  * Extracts a cleaned non-empty passage from the browser's current Selection when that
  * selection lies inside `container`; returns `''` otherwise.
