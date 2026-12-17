@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"agora/connector/internal/pyjson"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // Outputs measured on OpenCode 1.19.6 (`opencode run --format json`), shortened.
@@ -48,51 +49,51 @@ func TestRateLimits(t *testing.T) {
 	now := time.Date(2026, 11, 30, 14, 0, 0, 0, time.UTC)
 
 	up := ParseOutput(output429)
-	if up.Err() == nil || !up.RateLimited() || up.DailyQuotaSpent() || up.Session == "" {
+	if up.Err() == nil || !up.RateLimited() || up.Session == "" {
 		t.Fatalf("upstream: %+v", up)
 	}
-	if _, _, report := up.QuotaWindow(now); report {
+	if _, _, _, _, report := quotaReport(nil, up.RateLimited(), up.ErrMessage, now); report {
 		t.Fatalf("upstream busy model must not be reported: %+v", up)
 	}
 
 	busy := ParseOutput(`{"type":"error","timestamp":1,"sessionID":"ses_ddb8f4e8cffeaC2ufxoX4aMJfp","error":{"name":"APIError","data":{"message":"Model is busy, please try again shortly","statusCode":429}}}` + "\n")
-	if _, _, report := busy.QuotaWindow(now); report {
+	if _, _, _, _, report := quotaReport(nil, busy.RateLimited(), busy.ErrMessage, now); report {
 		t.Fatalf("busy model must not be reported: %+v", busy)
 	}
 
 	day := ParseOutput(outputDaily)
-	if !day.RateLimited() || !day.DailyQuotaSpent() {
+	if !day.RateLimited() {
 		t.Fatalf("daily: %+v", day)
 	}
-	if w, resumed, report := day.QuotaWindow(now); !report || w != "jour" || !resumed.Equal(NextUTCMidnight(now)) {
-		t.Fatalf("daily QuotaWindow: w=%q resumed=%v report=%v", w, resumed, report)
+	if _, w, resumed, _, report := quotaReport(nil, day.RateLimited(), day.ErrMessage, now); !report || w != "jour" || !resumed.Equal(NextUTCMidnight(now)) {
+		t.Fatalf("daily quotaReport: w=%q resumed=%v report=%v", w, resumed, report)
 	}
 
 	// Non-daily 429 quota/credit refusals must be reported.
 	quota429 := ParseOutput(`{"type":"error","timestamp":1,"sessionID":"ses_ddb8f4e8cffeaC2ufxoX4aMJfp","error":{"name":"APIError","data":{"message":"Quota exceeded for organization","statusCode":429}}}` + "\n")
-	if w, _, report := quota429.QuotaWindow(now); !report || w != "5h" {
+	if _, w, _, _, report := quotaReport(nil, quota429.RateLimited(), quota429.ErrMessage, now); !report || w != "5h" {
 		t.Fatalf("quota 429: w=%q report=%v", w, report)
 	}
 
 	credit429 := ParseOutput(`{"type":"error","timestamp":1,"sessionID":"ses_ddb8f4e8cffeaC2ufxoX4aMJfp","error":{"name":"APIError","data":{"message":"Key limit exceeded: insufficient credits","statusCode":429}}}` + "\n")
-	if w, _, report := credit429.QuotaWindow(now); !report || w != "cycle" {
+	if _, w, _, _, report := quotaReport(nil, credit429.RateLimited(), credit429.ErrMessage, now); !report || w != "cycle" {
 		t.Fatalf("credit 429: w=%q report=%v", w, report)
 	}
 
-	// End-to-end callback check on Agent.reportRateLimit.
-	a := &Agent{}
+	// End-to-end through the base: ReportQuota calls the wired QuotaReport
+	// hook and then the OnPlan callback.
+	a := newTestAgent()
 	var reports []string
 	a.OnPlanExhausted(func(provider, window string, _ time.Time, _ string) {
 		reports = append(reports, provider+":"+window)
 	})
-	a.reportRateLimit(up)
-	a.reportRateLimit(busy)
-	a.reportRateLimit(day)
-	a.reportRateLimit(quota429)
-	a.reportRateLimit(credit429)
+	conv := &conversation{Record: turnspine.Record{Provider: FreeProvider}}
+	for _, r := range []Result{up, busy, day, quota429, credit429} {
+		turnspine.ReportQuota(&a.Core, conv, turnspine.Facts{RateLimited: r.RateLimited(), ErrMessage: r.ErrMessage})
+	}
 	wantReports := []string{FreeProvider + ":jour", FreeProvider + ":5h", FreeProvider + ":cycle"}
 	if !slices.Equal(reports, wantReports) {
-		t.Fatalf("reportRateLimit calls = %v, want %v", reports, wantReports)
+		t.Fatalf("ReportQuota calls = %v, want %v", reports, wantReports)
 	}
 
 	if ParseOutput("").Err() == nil {
@@ -141,7 +142,8 @@ func TestModelAllowedAcceptsTheFreeRouter(t *testing.T) {
 // The machine configuration replaces the CLI catalogue: the router is kept
 // there as well, a paid OpenRouter model still is not.
 func TestCatalogModelsKeepTheRouterFromTheConfiguration(t *testing.T) {
-	a := &Agent{conf: pyjson.O("modeles", []any{FreeRouter, "openrouter/openai/gpt-4o-mini"})}
+	a := newTestAgent()
+	a.Conf = pyjson.O("modeles", []any{FreeRouter, "openrouter/openai/gpt-4o-mini"})
 	if l := a.CatalogModels(); len(l) != 1 || l[0].ID != FreeRouter {
 		t.Fatalf("configured catalogue = %+v, want the free router alone", l)
 	}
@@ -336,15 +338,14 @@ func TestCatalogModelsFollowsWiredProvider(t *testing.T) {
 	if err := os.WriteFile(bin, nil, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	a := &Agent{
-		conf:       pyjson.New(),
-		candidates: func() []string { return []string{bin} },
-		readModels: func(bin, provider string) (string, error) {
-			if provider == "groq" {
-				return groqVerbose, nil
-			}
-			return verbose, nil
-		},
+	a := newTestAgent()
+	a.Conf = pyjson.New()
+	a.Candidates = func() []string { return []string{bin} }
+	a.readModels = func(bin, provider string) (string, error) {
+		if provider == "groq" {
+			return groqVerbose, nil
+		}
+		return verbose, nil
 	}
 	if got := a.CatalogModels(); len(got) == 0 || !strings.HasPrefix(got[0].ID, "openrouter/") {
 		t.Fatalf("default provider catalogue: %+v", got)

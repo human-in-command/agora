@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"agora/connector/internal/tools/turnspine"
 	"agora/connector/internal/turnwatch"
 )
 
@@ -23,6 +24,7 @@ func logLine(small, message string) string {
 }
 
 func TestRefusalLine(t *testing.T) {
+	a := newTestAgent()
 	for _, tc := range []struct {
 		line    string
 		verdict turnwatch.Verdict
@@ -30,7 +32,9 @@ func TestRefusalLine(t *testing.T) {
 	}{
 		{logLine("false", "AI_APICallError: Free usage limit reached. Subscribe to keep going"), turnwatch.Stop, 429},
 		{logLine("false", "AI_APICallError: Key limit exceeded (total limit)."), turnwatch.Stop, 429},
-		{logLine("false", "AI_APICallError: Not Found"), turnwatch.Stop, 404},
+		{logLine("false", "AI_APICallError: Not Found"), turnwatch.Stop, 404}, // the model endpoint's bare 404
+
+		{logLine("false", "AI_APICallError: Not Found: The requested model demo/some-1.1:free does not exist (HTTP 404)"), turnwatch.Stop, 404},
 		{logLine("false", "AI_APICallError: Too Many Requests"), turnwatch.Refused, 0},
 		{logLine("false", "AI_APICallError: Rate limit reached, retry in 20s"), turnwatch.Refused, 0},
 		{logLine("false", "AI_APICallError: m is temporarily rate-limited upstream. Please retry shortly"), turnwatch.Ignore, 0},
@@ -46,16 +50,17 @@ func TestRefusalLine(t *testing.T) {
 			continue
 		}
 		r := ParseOutput(stopEvent(reason))
-		if r.ErrStatus != tc.status || r.Err() == nil || retryAfterFailure(r, 1) != stoppedTurnRetry {
-			t.Fatalf("%s: %+v", tc.line, r)
+		f := a.collectFacts(nil, stopEvent(reason), "")
+		if r.ErrStatus != tc.status || r.Err() == nil || f.Outcome != "error" || f.RetryAfter != stoppedTurnRetry {
+			t.Fatalf("%s: %+v / facts %+v", tc.line, r, f)
 		}
 	}
 }
 
 func TestLogLinesStayOutOfTheFailureText(t *testing.T) {
 	errs := logLine("false", "boom") + "\nError: the cause\n" + logLine("false", "boom")
-	if got := endErrors(errs); got != "Error: the cause" {
-		t.Fatalf("endErrors = %q", got)
+	if got := turnspine.EndErrors(errs); got != "Error: the cause" {
+		t.Fatalf("EndErrors = %q", got)
 	}
 }
 
@@ -64,7 +69,7 @@ func TestSilentStopSetsTheSubscriptionAside(t *testing.T) {
 	if !r.RateLimited() || r.Err() == nil {
 		t.Fatalf("the stop must read as an exhausted subscription: %+v", r)
 	}
-	if _, _, report := r.QuotaWindow(time.Now()); !report {
+	if _, _, _, _, report := quotaReport(nil, r.RateLimited(), r.ErrMessage, time.Now()); !report {
 		t.Fatal("the subscription must be set aside")
 	}
 }
@@ -77,7 +82,7 @@ func TestOnlyAnExhaustedPlanIsReported(t *testing.T) {
 		"Rate limit exceeded: free-models-per-day-high-balance":                                   true,
 	} {
 		r := Result{ErrMessage: message, ErrStatus: 429}
-		if _, _, report := r.QuotaWindow(time.Now()); report != want {
+		if _, _, _, _, report := quotaReport(nil, r.RateLimited(), r.ErrMessage, time.Now()); report != want {
 			t.Fatalf("%q: report = %v", message, report)
 		}
 	}

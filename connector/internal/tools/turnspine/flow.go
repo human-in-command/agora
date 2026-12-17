@@ -63,33 +63,63 @@ func LaunchTurn[C BaseConv](c *Core[C], cv C, argv []string, folder string, env 
 		return nil, contract.NewFailure("%s failed to start: %v", c.Tool, err)
 	}
 	Memorize(c, cv, t, detached, true, nil, "", startedAt)
-	c.SpineInBackground(func() { FollowFirstTurn(c, cv, t, startedAt) })
+	c.SpineInBackground(func() { FollowFirstTurn(c, cv, t, argv, folder, env, startedAt) })
 	return t, nil
 }
 
-// FollowFirstTurn: follows the first turn to its end, then folds it in.
-func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, startedAt time.Time) {
-	output, errTurn := t.Result()
-	errs := t.Errors()
-	c.Mu.Lock()
-	if cv.SpineTurn() == t {
-		cv.SetSpineTurn(nil)
-	}
-	finished := cv.SpineTerminated()
-	c.Mu.Unlock()
-	defer func() {
-		EraseTurn(c, cv, t)
+// FollowFirstTurn: follows the first turn to its end, then folds it in. When
+// the adapter wired FirstRetry, a transient failure of the first turn (a cold
+// endpoint warming up) is retried with the same command, within the delay the
+// hook returns, before the failure is folded in.
+func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder string, env []string, startedAt time.Time) {
+	attempt := 0
+	for {
+		output, errTurn := t.Result()
+		errs := t.Errors()
 		c.Mu.Lock()
-		cv.SetSpineAwaitsFirst(false)
-		c.SpineAfterFirst(cv)
+		if cv.SpineTurn() == t {
+			cv.SetSpineTurn(nil)
+		}
+		finished := cv.SpineTerminated()
 		c.Mu.Unlock()
-		c.SpineRestartDelivery(cv.SpineKey())
-	}()
-	if finished {
-		c.SpineJournal("spawn %s: ended during its first turn (%s)", cv.SpineName(), ExitCode(errTurn))
-		return
+		if finished {
+			EraseTurn(c, cv, t)
+			c.SpineJournal("spawn %s: ended during its first turn (%s)", cv.SpineName(), ExitCode(errTurn))
+			break
+		}
+		if c.FirstRetry != nil {
+			if d := c.FirstRetry(cv, output, errs, attempt, startedAt); d > 0 {
+				EraseTurn(c, cv, t)
+				attempt++
+				c.SpineJournal("spawn %s: first turn failed transiently, retrying in %s (attempt %d)",
+					cv.SpineName(), d, attempt)
+				c.Sleep(d)
+				c.Mu.Lock()
+				terminated := cv.SpineTerminated()
+				c.Mu.Unlock()
+				if terminated {
+					break
+				}
+				nt, detached, err := LaunchProcess(c, argv, folder, env, TurnUnitName(c.Tool, cv.SpineName()))
+				if err != nil {
+					c.SpineJournal("spawn %s: first-turn retry failed to start: %v", cv.SpineName(), err)
+					c.TurnGaveUp(cv.SpineKey(), true, fmt.Sprintf("%s failed to restart: %v", c.Tool, err))
+					break
+				}
+				Memorize(c, cv, nt, detached, true, nil, "", startedAt)
+				t = nt
+				continue
+			}
+		}
+		RenderFirstTurn(c, cv, output, errTurn, errs, startedAt)
+		EraseTurn(c, cv, t) // after the fold: the persisted state carries what the fold read
+		break
 	}
-	RenderFirstTurn(c, cv, output, errTurn, errs, startedAt)
+	c.Mu.Lock()
+	cv.SetSpineAwaitsFirst(false)
+	c.SpineAfterFirst(cv)
+	c.Mu.Unlock()
+	c.SpineRestartDelivery(cv.SpineKey())
 }
 
 // foldFacts: reads the turn's facts (the tool's CollectFacts hook) and records
@@ -115,7 +145,7 @@ func RenderFirstTurn[C BaseConv](c *Core[C], cv C, output string, errTurn error,
 	f := foldFacts(c, cv, output, errs)
 	done, cause := Classify(f, errTurn)
 	if !done {
-		ReportQuota(c, f)
+		ReportQuota(c, cv, f)
 		err := WithErrors(fmt.Errorf("%w (%s)", errors.New(cause), code), errs)
 		if contract.ClassifyFailure(cause) == apiv3.TurnFailureModelGone {
 			// the provider withdrew the model: no retry, the state on the
@@ -144,7 +174,7 @@ func RenderReadopted[C BaseConv](c *Core[C], cv C, ev *Persisted, output, errs s
 	c.SpinePersist()
 	done, cause := Classify(f, ErrProcessExited)
 	if !done {
-		ReportQuota(c, f)
+		ReportQuota(c, cv, f)
 		err := WithErrors(fmt.Errorf("%w (readopted)", errors.New(cause)), errs)
 		c.SpineJournal("conversation %s: readopted turn failed, %d message(s) to retry: %v",
 			cv.SpineName(), len(ev.Messages), contract.JournalCause(err.Error()))
@@ -320,7 +350,7 @@ func ReportTurn[C BaseConv](c *Core[C], prep TurnPrep[C], t Turn, batch []Entry,
 	c.SpinePersist()
 	done, cause := Classify(f, errTurn)
 	if !done {
-		ReportQuota(c, f)
+		ReportQuota(c, cv, f)
 		err := WithErrors(fmt.Errorf("%w (%s)", errors.New(cause), code), errs)
 		c.SpineJournal("conversation %s: turn failed (%s), %d message(s) requeued: %v",
 			cv.SpineName(), code, len(batch), contract.JournalCause(err.Error()))
@@ -364,20 +394,29 @@ func Pulse[C BaseConv](c *Core[C], key string) (bool, string, bool) {
 	return true, "conversation resumed by connector on each message", false
 }
 
-// ReportQuota: reports a rate-limited turn to Odea at once (provider: the
-// model's, fallback the wired account provider).
-func ReportQuota[C BaseConv](c *Core[C], f Facts) {
-	window, resumed, ok := QuotaWindow(f.RateLimited, f.ErrMessage, time.Now())
-	if !ok {
-		return
+// ReportQuota: reports a rate-limited turn to Odea at once. The adapter may
+// declare its own window (QuotaReport); otherwise the shared one applies,
+// with the provider of the model's facts, fallback the wired account.
+func ReportQuota[C BaseConv](c *Core[C], cv C, f Facts) {
+	var provider, window string
+	var resumed time.Time
+	var detail string
+	var ok bool
+	if c.QuotaReport != nil {
+		provider, window, resumed, detail, ok = c.QuotaReport(cv, f)
+	} else {
+		window, resumed, ok = QuotaWindow(f.RateLimited, f.ErrMessage, time.Now())
+		if !ok {
+			return
+		}
+		provider = f.Provider
+		if provider == "" {
+			c.Mu.Lock()
+			provider = c.AccountProvider
+			c.Mu.Unlock()
+		}
 	}
-	provider := f.Provider
-	if provider == "" {
-		c.Mu.Lock()
-		provider = c.AccountProvider
-		c.Mu.Unlock()
-	}
-	if provider == "" {
+	if !ok || provider == "" {
 		return
 	}
 	c.Mu.Lock()
@@ -386,9 +425,11 @@ func ReportQuota[C BaseConv](c *Core[C], f Facts) {
 	if cb == nil {
 		return
 	}
-	detail := Summary(f.ErrMessage, "429")
-	if len(detail) > 120 {
-		detail = detail[:120]
+	if detail == "" {
+		detail = Summary(f.ErrMessage, "429")
+		if len(detail) > 120 {
+			detail = detail[:120]
+		}
 	}
 	cb(provider, window, resumed, detail)
 }

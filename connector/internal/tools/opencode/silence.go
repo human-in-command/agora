@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"agora/connector/internal/contract"
+	"agora/connector/internal/tools/turnspine"
 	"agora/connector/internal/turnwatch"
 )
 
@@ -54,7 +55,7 @@ func refusalLine(line string) (string, turnwatch.Verdict) {
 	switch {
 	case isBusyModel(s):
 		return "", turnwatch.Ignore
-	case modelGone(s) || OutOfCreditSign(s) && planExhausted(s):
+	case endpointGone(s) || OutOfCreditSign(s) && planExhausted(s):
 		return summary(quoted, "refused"), turnwatch.Stop
 	case OutOfCreditSign(s):
 		return summary(quoted, "refused"), turnwatch.Refused
@@ -75,24 +76,20 @@ func planExhausted(lower string) bool {
 	return false
 }
 
-// isLogLine: a line of the log --print-logs adds to the error output; it is
-// not part of the message of a failed turn.
-func isLogLine(l string) bool {
-	return strings.HasPrefix(l, "level=") || strings.HasPrefix(l, "timestamp=") && strings.Contains(l, " level=")
-}
-
-// modelGone: the shared classifier covers the sentences that name the model
-// ("model … not found / does not exist", quoted ids, the was/is/has been
-// forms). The bare ": not found" suffix is wider — a log line sometimes
-// carries only the id — and stays here.
-func modelGone(lower string) bool {
+// endpointGone: the model endpoint answered 404. The shared classifier
+// (contract.ModelGone) stays strict — a bare "not found" may be a file — so
+// here, in the stream-error context of refusalLine where the message can
+// only be the model call, a ": not found" suffix is the withdrawn model.
+// stopEvent then writes the explicit "model does not exist" the shared
+// classifier reads back, so the base still classifies it alone.
+func endpointGone(lower string) bool {
 	return strings.HasSuffix(lower, ": not found") || contract.ModelGone(lower)
 }
 
 // stopEvent (pure): the error event that records why a turn was stopped.
 func stopEvent(message string) string {
 	status := 429
-	if modelGone(strings.ToLower(message)) {
+	if endpointGone(strings.ToLower(message)) {
 		status, message = 404, "model does not exist: "+message
 	}
 	if !strings.HasPrefix(message, stoppedByConnector) {
@@ -109,18 +106,18 @@ func stopEvent(message string) string {
 // readopted) already reads. The output is opened in append mode, so a late
 // write of the process does not overwrite that event.
 func (a *Agent) watchTurn(c *conversation, ev *persistedTurn) {
-	a.mu.Lock()
-	since := c.TurnSince
-	a.mu.Unlock()
+	a.Mu.Lock()
+	since := c.SpineTurnSince()
+	a.Mu.Unlock()
 	start, err := time.Parse(time.RFC3339Nano, since)
 	if ev.PID <= 0 || ev.Output == "" || err != nil {
 		return
 	}
 	log := turnwatch.Watch{Path: ev.Errors, Match: refusalLine}
 	for {
-		a.mu.Lock()
-		current, turn, finished := c.Persisted == ev, c.turn, c.Terminated
-		a.mu.Unlock()
+		a.Mu.Lock()
+		current, turn, finished := c.SpinePersisted() == ev, c.SpineTurn(), c.SpineTerminated()
+		a.Mu.Unlock()
 		if !current || finished {
 			return
 		}
@@ -154,7 +151,7 @@ func (a *Agent) stopTurn(c *conversation, ev *persistedTurn, turn currentTurn, r
 	if err != nil {
 		return
 	}
-	a.journal("conversation %s: turn stopped (pid %d): %s", c.Job, ev.PID, reason)
+	a.journal("conversation %s: turn stopped (pid %d): %s", c.SpineJob(), ev.PID, reason)
 	if turn != nil {
 		_ = turn.Stop()
 		return
@@ -162,19 +159,4 @@ func (a *Agent) stopTurn(c *conversation, ev *persistedTurn, turn currentTurn, r
 	stopPID(ev.PID)
 }
 
-// retryAfterFailure: the wait before the batch of a failed resume is retried.
-func retryAfterFailure(r Result, attempt int) time.Duration {
-	s := strings.ToLower(r.ErrMessage)
-	if strings.HasPrefix(s, stoppedByConnector) && (modelGone(s) || planExhausted(s)) {
-		return stoppedTurnRetry
-	}
-	return r.RetryDelay(attempt)
-}
-
-func (a *Agent) waitTail() {
-	d := a.followStep
-	if d <= 0 {
-		d = time.Second
-	}
-	time.Sleep(d)
-}
+func (a *Agent) waitTail() { turnspine.WaitTail(&a.Core) }
