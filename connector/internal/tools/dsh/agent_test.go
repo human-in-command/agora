@@ -283,7 +283,7 @@ func argvValue(argv []string, flag string) string {
 	return ""
 }
 
-// assertLocalPatch: the patch routes deepseek-official at qwen4-35b-a3b —
+// assertLocalPatch: the patch routes deepseek-official at demo-7b —
 // the endpoint's id appears nowhere in it.
 func assertLocalPatch(t *testing.T, path string) {
 	t.Helper()
@@ -292,10 +292,10 @@ func assertLocalPatch(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 	s := string(body)
-	if !strings.Contains(s, "provider: deepseek-official") || !strings.Contains(s, "model: qwen4-35b-a3b") {
-		t.Fatalf("patch must be deepseek-official/qwen4-35b-a3b: %q", s)
+	if !strings.Contains(s, "provider: deepseek-official") || !strings.Contains(s, "model: demo-7b") {
+		t.Fatalf("patch must be deepseek-official/demo-7b: %q", s)
 	}
-	if strings.Contains(s, "turbine") {
+	if strings.Contains(s, "ep0") {
 		t.Fatalf("the endpoint's id must not appear in the patch: %q", s)
 	}
 }
@@ -327,7 +327,7 @@ func TestLocalSubscriptionLaunchAndNextTurnAfterRestart(t *testing.T) {
 	launched, err := a.Launch(contract.Launch{
 		Folder:      repo,
 		Provider:    "local",
-		Model:       "turbine/qwen4-35b-a3b",
+		Model:       "ep0/demo-7b",
 		Instruction: "dis bonjour",
 	})
 	if err != nil {
@@ -346,7 +346,7 @@ func TestLocalSubscriptionLaunchAndNextTurnAfterRestart(t *testing.T) {
 		t.Fatal("first turn did not conclude")
 	}
 	// first turn: the patch routes deepseek-official at the model without the
-	// endpoint's id — no "turbine" in the patch, no NO_ADAPTER
+	// endpoint's id — no endpoint id in the patch, no NO_ADAPTER
 	patch := argvValue(firstArgv, "--patch")
 	if patch == "" {
 		t.Fatalf("first turn argv has no --patch: %v", firstArgv)
@@ -373,7 +373,7 @@ func TestLocalSubscriptionLaunchAndNextTurnAfterRestart(t *testing.T) {
 	if got := c2.SpineProvider(); got != "local" {
 		t.Fatalf("the record must keep the launch provider after a restart: %q", got)
 	}
-	prep, outcome, ok := a2.prepareTurn(key, []turnspine.Entry{{ID: "m2", Thread: "4941", Text: "suite"}})
+	prep, outcome, ok := a2.prepareTurn(key, []turnspine.Entry{{ID: "m2", Thread: "t1", Text: "suite"}})
 	if !ok {
 		t.Fatalf("next turn after restart refused: outcome %d", outcome)
 	}

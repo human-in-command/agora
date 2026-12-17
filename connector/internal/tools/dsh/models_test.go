@@ -51,7 +51,7 @@ func TestWritePatchAndModelPatch(t *testing.T) {
 	}
 	// local goes through the deepseek-official route — and on a local
 	// subscription the model's prefix is the endpoint's id, not "local"
-	patch, err = a.writePatch("dsh-1766000000-2", "local", "turbine/qwen4-35b-a3b")
+	patch, err = a.writePatch("dsh-1766000000-2", "local", "ep0/demo-7b")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,8 +59,8 @@ func TestWritePatchAndModelPatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "deepseek-official/qwen4-35b-a3b" {
-		t.Fatalf("local patch = %q, want deepseek-official/qwen4-35b-a3b", got)
+	if got != "deepseek-official/demo-7b" {
+		t.Fatalf("local patch = %q, want deepseek-official/demo-7b", got)
 	}
 	// the patch body names the route, never the endpoint's id
 	body, err := os.ReadFile(patch)
@@ -68,8 +68,8 @@ func TestWritePatchAndModelPatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(body), "provider: deepseek-official") ||
-		!strings.Contains(string(body), "model: qwen4-35b-a3b") ||
-		strings.Contains(string(body), "turbine") {
+		!strings.Contains(string(body), "model: demo-7b") ||
+		strings.Contains(string(body), "ep0") {
 		t.Fatalf("patch body: %q", body)
 	}
 	// no model requested: no patch file

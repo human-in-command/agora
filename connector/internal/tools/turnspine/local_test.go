@@ -2,18 +2,18 @@ package turnspine
 
 import "testing"
 
-// The local subscription, with the exact parameters of a real launch: the
+// The local subscription, with neutral stand-in names: the
 // server sends provider "local" and model "<endpoint-id>/<model>" — the
 // prefix is the endpoint's id, never a provider name to compare with
 // "local".
 func TestLocalSubscriptionRule(t *testing.T) {
 	t.Parallel()
 	const provider = "local"
-	const model = "turbine/qwen4-35b-a3b"
+	const model = "ep0/demo-7b"
 	if !IsLocal(provider) || IsLocal("openrouter") || IsLocal("") {
 		t.Fatal("IsLocal")
 	}
-	if got := ModelPrefix(model); got != "turbine" {
+	if got := ModelPrefix(model); got != "ep0" {
 		t.Fatalf("ModelPrefix(%q) = %q, want the endpoint's id", model, got)
 	}
 	// a local subscription serves the model whatever its prefix
@@ -35,7 +35,7 @@ func TestLocalSubscriptionRule(t *testing.T) {
 	if got := OdeaProvider("openrouter", "openrouter/google/gemma-4-26b-a4b-it:free"); got != "openrouter" {
 		t.Fatalf("OdeaProvider = %q, want openrouter", got)
 	}
-	if got := OdeaProvider("", model); got != "turbine" {
+	if got := OdeaProvider("", model); got != "ep0" {
 		t.Fatalf("no subscription named: the prefix is all we have: %q", got)
 	}
 }

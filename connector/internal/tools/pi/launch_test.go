@@ -114,7 +114,7 @@ func TestLocalSubscriptionLaunchAndNextTurn(t *testing.T) {
 	a, _ := newTestAgent(t)
 	// the local endpoint's key is in Pi's own models.json: the credential is
 	// read on the endpoint's id (the model's prefix)
-	a.readAuth = func() map[string]bool { return map[string]bool{"turbine": true} }
+	a.readAuth = func() map[string]bool { return map[string]bool{"ep0": true} }
 	repo := filepath.Join(a.Home, "repo")
 	var firstArgv []string
 	orig := a.LaunchFile
@@ -127,7 +127,7 @@ func TestLocalSubscriptionLaunchAndNextTurn(t *testing.T) {
 	launched, err := a.Launch(contract.Launch{
 		Folder:      repo,
 		Provider:    "local",
-		Model:       "turbine/qwen4-35b-a3b",
+		Model:       "ep0/demo-7b",
 		Instruction: "dis bonjour",
 	})
 	if err != nil {
@@ -149,16 +149,16 @@ func TestLocalSubscriptionLaunchAndNextTurn(t *testing.T) {
 	}
 	// first turn: the model goes to pi as-is (its own models.json knows the
 	// endpoint's id as a provider)
-	if !hasArgvPair(firstArgv, "--model", "turbine/qwen4-35b-a3b") {
-		t.Fatalf("first turn argv has no --model turbine/qwen4-35b-a3b: %v", firstArgv)
+	if !hasArgvPair(firstArgv, "--model", "ep0/demo-7b") {
+		t.Fatalf("first turn argv has no --model ep0/demo-7b: %v", firstArgv)
 	}
 	// next turn: same model, resumed session
-	prep, outcome, ok := a.prepareTurn(launched.SessionKey, []turnspine.Entry{{ID: "m1", Thread: "4941", Text: "salut"}})
+	prep, outcome, ok := a.prepareTurn(launched.SessionKey, []turnspine.Entry{{ID: "m1", Thread: "t1", Text: "salut"}})
 	if !ok {
 		t.Fatalf("next turn refused: outcome %d", outcome)
 	}
-	if !hasArgvPair(prep.Argv, "--model", "turbine/qwen4-35b-a3b") {
-		t.Fatalf("next turn argv has no --model turbine/qwen4-35b-a3b: %v", prep.Argv)
+	if !hasArgvPair(prep.Argv, "--model", "ep0/demo-7b") {
+		t.Fatalf("next turn argv has no --model ep0/demo-7b: %v", prep.Argv)
 	}
 	if !hasArgvPair(prep.Argv, "--session-id", launched.SessionKey) {
 		t.Fatalf("next turn argv has no --session-id: %v", prep.Argv)
