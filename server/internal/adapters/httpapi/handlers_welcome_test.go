@@ -307,7 +307,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 	}
 	for _, want := range []string{
 		fmt.Sprintf(`Fresh threads (1): "Integration thread" (#%d) — mandate: you (floating) [goal: Deliver welcome parity]`, threadID),
-		fmt.Sprintf(`To read: 1 message in #%d "Integration thread"`, threadID),
+		fmt.Sprintf(`To read: 1 message in "Integration thread" (#%d)`, threadID),
 	} {
 		if !strings.Contains(textBody, want) {
 			t.Errorf("full welcome sheet missing %q\nfull text:\n%s", want, textBody)
@@ -315,7 +315,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 	}
 	for _, want := range []string{
 		`Odea — you are claude@devbox (Claude Code, repository demo-repo), session "` + sess1Code + `" · Backend`,
-		fmt.Sprintf(`Origin: spawned by peer@devbox from thread %d "Integration thread", where you already are, model claude-sonnet-4-5 (requested). Your brief follows this sheet.`, threadID),
+		fmt.Sprintf(`Origin: spawned by peer@devbox from thread "Integration thread" (#%d), where you already are, model claude-sonnet-4-5 (requested). Your brief follows this sheet.`, threadID),
 		`Who commands, in order:`,
 		`Where Claude Code instructions differ from Odea:`,
 		`Tool says commit → Follow Odea brief`,
@@ -348,7 +348,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 	shortBody := string(shortBodyBytes)
 	for _, want := range []string{
 		fmt.Sprintf(`Fresh threads (1): "Integration thread" (#%d) — mandate: you (floating) [goal: Deliver welcome parity]`, threadID),
-		fmt.Sprintf(`To read: 1 message in #%d "Integration thread"`, threadID),
+		fmt.Sprintf(`To read: 1 message in "Integration thread" (#%d)`, threadID),
 	} {
 		if !strings.Contains(shortBody, want) {
 			t.Errorf("short welcome text missing %q\nshort text:\n%s", want, shortBody)
