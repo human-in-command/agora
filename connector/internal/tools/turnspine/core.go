@@ -165,7 +165,7 @@ func (c *Core[C]) FitBatch(file []Entry) ([]Entry, []Entry, string) {
 }
 
 // RunBatch: one batch as one turn (the shared skeleton).
-func (c *Core[C]) RunBatch(key string, batch []Entry) int { return RunBatch(c, key, batch) }
+func (c *Core[C]) RunBatch(key string, batch []Entry) BatchResult { return RunBatch(c, key, batch) }
 
 // TurnsInFlight: contract.TurnsInFlight.
 func (c *Core[C]) TurnsInFlight() []string { return TurnsInFlight(c, c.Tool) }

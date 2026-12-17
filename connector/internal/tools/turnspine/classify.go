@@ -31,6 +31,13 @@ type Facts struct {
 	LastTool    string // the last tool call seen (activity detail)
 	Provider    string // the provider the turn ran on
 	RateLimited bool   // the failure is a provider 429 / quota refusal
+	// RetryAfter: the delay the tool's own output asked for (Retry-After
+	// header) — the queue's backoff honors it over its fixed step. 0: none.
+	RetryAfter time.Duration
+	// Transient: the tool reported a transient unavailability (cold
+	// endpoint): re-pushed soon on the transient progression; every failed
+	// batch counts a failure like any other.
+	Transient bool
 }
 
 // Classify (pure): the verdict on a turn, from the facts the tool read.

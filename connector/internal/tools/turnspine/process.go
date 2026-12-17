@@ -56,10 +56,19 @@ type Process struct {
 // OutputsWait: how long the process is given to flush its output files.
 var OutputsWait = 5 * time.Second
 
-// Start: runs a turn, its output captured bounded in memory.
-func Start(argv []string, folder string, env []string) (Turn, error) {
+// newCommand: the turn's process. Stdin stays nil on purpose: the child then
+// reads the null device, i.e. an already-closed stdin — `opencode run` waits
+// forever when its standard input stays open.
+func newCommand(argv []string, folder string, env []string) *exec.Cmd {
 	c := exec.Command(argv[0], argv[1:]...)
 	c.Dir, c.Env = folder, env
+	c.Stdin = nil // closed: a turn never reads the connector's stdin
+	return c
+}
+
+// Start: runs a turn, its output captured bounded in memory.
+func Start(argv []string, folder string, env []string) (Turn, error) {
+	c := newCommand(argv, folder, env)
 	c.WaitDelay = OutputsWait
 	t := &Process{cmd: c, output: &Bounded{max: 1 << 20}, errs: &Bounded{max: 64 << 10},
 		done: make(chan struct{})}
@@ -87,8 +96,7 @@ func StartOnFiles(argv []string, folder string, env []string, output, errs strin
 		_ = so.Close()
 		return nil, err
 	}
-	c := exec.Command(argv[0], argv[1:]...)
-	c.Dir, c.Env = folder, env
+	c := newCommand(argv, folder, env)
 	c.Stdout, c.Stderr = so, se
 	t := &Process{cmd: c, outputPath: output, errorsPath: errs, done: make(chan struct{})}
 	Prepare(c)

@@ -37,8 +37,8 @@ func TestRunBatchSecondTurnRunsTheCheckedEnv(t *testing.T) {
 			gotEnv = append([]string(nil), env...)
 			return newFakeTurn(loadFixture(t, "turn_resume.jsonl")), nil
 		}
-		if got := a.RunBatch(key, []turnspine.Entry{{ID: "m1", Thread: "42", Text: "hello"}}); got != turnspine.TurnEntered {
-			t.Fatalf("account %s: RunBatch = %d, want TurnEntered", account, got)
+		if got := a.RunBatch(key, []turnspine.Entry{{ID: "m1", Thread: "42", Text: "hello"}}); got.Outcome != turnspine.TurnEntered {
+			t.Fatalf("account %s: RunBatch = %+v, want TurnEntered", account, got)
 		}
 		return gotArgv, gotEnv
 	}

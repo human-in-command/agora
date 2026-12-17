@@ -164,9 +164,15 @@ func (a *Agent) refused(key string, err error) int {
 	return turnspine.TurnFailed
 }
 
-// RunBatch: one batch as a `vibe --resume` turn. Returns a turnspine.Turn*
-// outcome for the shared queue.
-func (a *Agent) RunBatch(key string, batch []turnspine.Entry) int {
+// RunBatch: one batch as a `vibe --resume` turn, for the shared queue — the
+// outcome in a BatchResult (vibe reads no retry facts from its output yet).
+func (a *Agent) RunBatch(key string, batch []turnspine.Entry) turnspine.BatchResult {
+	return turnspine.BatchResult{Outcome: a.runBatch(key, batch)}
+}
+
+// runBatch: one batch as a `vibe --resume` turn. Returns a turnspine.Turn*
+// outcome.
+func (a *Agent) runBatch(key string, batch []turnspine.Entry) int {
 	file := toEntries(batch)
 	plan, outcome, ok := a.planBatch(key, file)
 	if !ok {
