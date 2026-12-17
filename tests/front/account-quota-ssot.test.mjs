@@ -25,7 +25,7 @@ test('local account detection and canonical names are shared', () => {
   assert.equal(isLocalAccount({ type: 'local' }), true);
   assert.equal(isLocalAccount({ billing_tier: 'local' }), true);
   assert.equal(isLocalAccount({ provider: 'openai' }), false);
-  assert.equal(canonicalAccountName({ type: 'local', label: 'Turbine' }), 'Turbine');
+  assert.equal(canonicalAccountName({ type: 'local', label: 'Local server' }), 'Local server');
   assert.equal(canonicalAccountName({ type: 'local', provider_label: 'Local OpenAI', provider: 'openai' }), 'Local OpenAI');
   assert.equal(canonicalAccountName({ provider: 'openrouter', label: 'OpenRouter Free' }), 'OpenRouter');
   assert.equal(canonicalAccountName({ provider: 'opencode' }), 'OpenCode Zen');
