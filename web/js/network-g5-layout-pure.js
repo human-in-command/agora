@@ -533,6 +533,28 @@ function g5Guests(m, b2, satByName, satById, myCircleR, posFrom, islandByRepo) {
   return posH;
 }
 
+/**
+ * The memoire the next run anchors to: where each island stood, where each session sat, the
+ * glide in flight, the circle drawn, and the last place of each code (five hundred at most).
+ */
+function g5Memoire(m, O, glide, myCircleR, displayIslands) {
+  const { r, mem, sessions } = m;
+  const byCode = new Map(mem && mem.parCode ? mem.parCode : []);
+  for (const n of sessions) {
+    if (n.code) byCode.set(n.code, { repo: n.repo, lx: n.lx, lz: n.lz });
+  }
+  while (byCode.size > 500) byCode.delete(byCode.keys().next().value);
+  const memory = {
+    format: r.format || 16 / 9,
+    iles: new Map(O.map((island) => [island.repo, { x: island.x, z: island.z, R: island.R, pas: island.pas,
+      ids: membership(island), fade: island.fade ?? 1 }])),
+    glide, circle: myCircleR, shown: new Map(displayIslands.map((d) => [d.island.repo, { x: d.x, z: d.z }])),
+    sessions: new Map(sessions.map((n) => [n.id, { repo: n.repo, lx: n.lx, lz: n.lz }])),
+    parCode: byCode,
+  };
+  return memory;
+}
+
 export function layoutG5(entry, settings = G5) {
   const m = g5Model(entry, settings);
   const { r, mem, sessions, threads, lentShares } = m;
@@ -549,7 +571,6 @@ export function layoutG5(entry, settings = G5) {
   const { b2, satByName, satById, quarterById, myCircleR, displayIslands } =
     g5Perimeter(m, O, posS, islandByRepo, (islands) => g5CircleOf(islands, lentShares, r), glide, glided);
 
-
   const { posFrom, floors } = g5ThreadPlacement(m, b2, satByName, quarterById);
   const posH = g5Guests(m, b2, satByName, satById, myCircleR, posFrom, islandByRepo);
 
@@ -560,19 +581,7 @@ export function layoutG5(entry, settings = G5) {
     z: zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 0,
     hmax: r.hauteurMax, socle: r.socle,
   };
-  const byCode = new Map(mem && mem.parCode ? mem.parCode : []);
-  for (const n of sessions) {
-    if (n.code) byCode.set(n.code, { repo: n.repo, lx: n.lx, lz: n.lz });
-  }
-  while (byCode.size > 500) byCode.delete(byCode.keys().next().value);
-  const memory = {
-    format: r.format || 16 / 9,
-    iles: new Map(O.map((island) => [island.repo, { x: island.x, z: island.z, R: island.R, pas: island.pas,
-      ids: membership(island), fade: island.fade ?? 1 }])),
-    glide, circle: myCircleR, shown: new Map(displayIslands.map((d) => [d.island.repo, { x: d.x, z: d.z }])),
-    sessions: new Map(sessions.map((n) => [n.id, { repo: n.repo, lx: n.lx, lz: n.lz }])),
-    parCode: byCode,
-  };
+  const memory = g5Memoire(m, O, glide, myCircleR, displayIslands);
   return {
     sessions: posS, fils: posFrom, humains: posH, regle: rule, etage: r.etage, etages: floors, memoire: memory,
     iles: displayIslands.map(({ island, x, z }) => ({ repo: island.repo, x, z, R: island.R, n: island.m.length, travail: island.travail,
