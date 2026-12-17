@@ -17,6 +17,7 @@ import { handoffBodyUI, handoffEffect, shortHandoffEffect, batchHandoffEffect, s
   handoffBatch, handoffResult, handoffNoteThreadsText } from './handoff-pure.js';
 import { addableThreads, oneToOneThread, refSession } from './session-actions-pure.js';
 import { forgetSessions, strip } from './session-actions-core.js';
+import { exhaustedRefusal } from './participant-picker-models.js';
 
 /**
  * The "hand off" strip (optional choice of tool, model and effort on the same machine): the
@@ -105,9 +106,33 @@ export function handoffStrip(s, o) {
         modele: modelSel.value,
         effort: readEffort(),
       });
-      const r = await api('POST', `/api/v3/ui/sessions/${s.id}/handoffs`, body);
-      forgetSessions();
-      return r.line || tp('gs.handoff_requested_dot');
+      try {
+        const r = await api('POST', `/api/v3/ui/sessions/${s.id}/handoffs`, body);
+        forgetSessions();
+        return r.line || tp('gs.handoff_requested_dot');
+      } catch (e) {
+        // 409 account_exhausted: offer to hand off anyway (confirm_exhausted).
+        const ex = exhaustedRefusal(e);
+        if (ex && b) {
+          const yes = h('button', { class: 'btn primary small', type: 'button', text: tp('cp.exhausted_launch') });
+          b.appendChild(h('div', { class: 'gs-strip-act' },
+            h('span', { class: 'gs-status err', role: 'status', text: ex.why }),
+            h('span', { class: 'pt-fill' }), yes));
+          yes.addEventListener('click', async () => {
+            yes.disabled = true;
+            try {
+              await api('POST', `/api/v3/ui/sessions/${s.id}/handoffs`, { ...body, confirm_exhausted: true });
+            } catch (e2) {
+              if (e2 && e2.status !== 401) yes.disabled = false;
+              return;
+            }
+            forgetSessions();
+            o.fermer();
+            if (o.apres) o.apres();
+          });
+        }
+        throw e;
+      }
     },
     fermer: o.fermer, apres: o.apres,
   });

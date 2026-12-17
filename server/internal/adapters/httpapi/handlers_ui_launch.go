@@ -301,6 +301,9 @@ func (rt *Router) handleUILaunchInThread(w http.ResponseWriter, r *http.Request)
 		Reasoning  string `json:"reasoning"`
 		Effort     string `json:"effort"`
 		Isolation  string `json:"isolation"`
+		// ConfirmExhausted approves the launch on an exhausted or quota-paused
+		// subscription (409 account_exhausted otherwise, #912).
+		ConfirmExhausted bool `json:"confirm_exhausted"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -308,17 +311,18 @@ func (rt *Router) handleUILaunchInThread(w http.ResponseWriter, r *http.Request)
 	}
 	if rt.deps.Orchestration != nil {
 		res, err := rt.deps.Orchestration.LaunchSession(r.Context(), actor, app.LaunchSessionInput{
-			ThreadID:  threadID,
-			Machine:   body.Machine,
-			Tool:      body.Tool,
-			Repo:      body.Repository,
-			CWD:       body.Folder,
-			Role:      body.Role,
-			Brief:     body.Brief,
-			Model:     body.Model,
-			Level:     body.Level,
-			Reasoning: firstNonEmpty(body.Reasoning, body.Effort),
-			Isolation: body.Isolation,
+			ThreadID:         threadID,
+			Machine:          body.Machine,
+			Tool:             body.Tool,
+			Repo:             body.Repository,
+			CWD:              body.Folder,
+			Role:             body.Role,
+			Brief:            body.Brief,
+			Model:            body.Model,
+			Level:            body.Level,
+			Reasoning:        firstNonEmpty(body.Reasoning, body.Effort),
+			Isolation:        body.Isolation,
+			ConfirmExhausted: body.ConfirmExhausted,
 		})
 		if err != nil {
 			WriteError(w, r, rt.deps.Logger, err)

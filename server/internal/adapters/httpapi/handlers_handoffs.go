@@ -71,9 +71,12 @@ func (rt *Router) handleRequestHandoff(w http.ResponseWriter, r *http.Request) {
 		Effort       string `json:"effort"`
 		Level        string `json:"level"`
 		Confirm      bool   `json:"confirm"`
-		HandoffNote  string `json:"handoff_note"`
-		TriggerKind  string `json:"trigger_kind"`
-		ApprovedBy   int64  `json:"approved_by"`
+		// ConfirmExhausted approves the handoff toward an exhausted or
+		// quota-paused subscription (409 account_exhausted otherwise, #912).
+		ConfirmExhausted bool   `json:"confirm_exhausted"`
+		HandoffNote      string `json:"handoff_note"`
+		TriggerKind      string `json:"trigger_kind"`
+		ApprovedBy       int64  `json:"approved_by"`
 	}
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -84,16 +87,17 @@ func (rt *Router) handleRequestHandoff(w http.ResponseWriter, r *http.Request) {
 		reasoning = strings.TrimSpace(body.Effort)
 	}
 	h, err := rt.deps.Orchestration.RequestHandoff(r.Context(), actor, sessionID, app.RequestHandoffInput{
-		Reason:       body.Reason,
-		DelayMinutes: body.DelayMinutes,
-		Tool:         body.Tool,
-		Model:        body.Model,
-		Reasoning:    reasoning,
-		Level:        body.Level,
-		Confirm:      body.Confirm,
-		HandoffNote:  body.HandoffNote,
-		TriggerKind:  body.TriggerKind,
-		ApprovedBy:   body.ApprovedBy,
+		Reason:           body.Reason,
+		DelayMinutes:     body.DelayMinutes,
+		Tool:             body.Tool,
+		Model:            body.Model,
+		Reasoning:        reasoning,
+		Level:            body.Level,
+		Confirm:          body.Confirm,
+		ConfirmExhausted: body.ConfirmExhausted,
+		HandoffNote:      body.HandoffNote,
+		TriggerKind:      body.TriggerKind,
+		ApprovedBy:       body.ApprovedBy,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
