@@ -101,9 +101,9 @@ cas('sans masquage CSS, le champ reste masqué (type password) même éteint', (
 // -- the icon replaces the emoji on display ------------
 
 cas('annonce : l\'emoji de tête disparaît, le reste est intact', () => {
-  assert.equal(P.withoutLockEmoji('🔒 Secret confié par Clara — jeton'), 'Secret confié par Clara — jeton');
-  assert.equal(P.withoutLockEmoji('🔒\uFE0F Secret confié par Clara'), 'Secret confié par Clara');
-  assert.equal(P.withoutLockEmoji('Secret confié par Clara'), 'Secret confié par Clara');
+  assert.equal(P.withoutLockEmoji('🔒 Secret confié par Emma — jeton'), 'Secret confié par Emma — jeton');
+  assert.equal(P.withoutLockEmoji('🔒\uFE0F Secret confié par Emma'), 'Secret confié par Emma');
+  assert.equal(P.withoutLockEmoji('Secret confié par Emma'), 'Secret confié par Emma');
   assert.equal(P.withoutLockEmoji('note avec 🔒 au milieu'), 'note avec 🔒 au milieu');
   assert.equal(P.withoutLockEmoji(null), '');
 });
@@ -117,7 +117,7 @@ cas('secret_for_human event rendering in FR and EN, never undefined', () => {
     const fr = E.eventRendering({
       kind: 'system',
       event: 'secret_for_human',
-      event_data: { secret_id: 42, label: 'Temporary Keycloak password', qui: 'nexus-gemini@sentinel', ttl_minutes: 15 },
+      event_data: { secret_id: 42, label: 'Temporary Keycloak password', qui: 'nexus-gemini@host', ttl_minutes: 15 },
     });
     assert.equal(fr.famille, 'secret');
     assert.equal(fr.ton, 'accent');
@@ -128,7 +128,7 @@ cas('secret_for_human event rendering in FR and EN, never undefined', () => {
     const frBare = E.eventRendering({
       kind: 'system',
       event: 'secret_for_human',
-      event_data: { secret_id: 43, qui: 'ops-claude@sentinel' },
+      event_data: { secret_id: 43, qui: 'ops-claude@host' },
     });
     assert.equal(frBare.texte, 'ops-claude t’a confié un secret chiffré');
     assert.ok(!frBare.texte.includes('undefined'));
@@ -137,7 +137,7 @@ cas('secret_for_human event rendering in FR and EN, never undefined', () => {
     const en = E.eventRendering({
       kind: 'system',
       event: 'secret_for_human',
-      event_data: { secret_id: 42, label: 'Temporary Keycloak password', qui: 'nexus-gemini@sentinel', ttl_minutes: 15 },
+      event_data: { secret_id: 42, label: 'Temporary Keycloak password', qui: 'nexus-gemini@host', ttl_minutes: 15 },
     });
     assert.equal(en.texte, 'nexus-gemini entrusted an encrypted secret to you: “Temporary Keycloak password”');
     assert.ok(!en.texte.includes('undefined'));
@@ -145,7 +145,7 @@ cas('secret_for_human event rendering in FR and EN, never undefined', () => {
     const enBare = E.eventRendering({
       kind: 'system',
       event: 'secret_for_human',
-      event_data: { secret_id: 43, qui: 'ops-claude@sentinel' },
+      event_data: { secret_id: 43, qui: 'ops-claude@host' },
     });
     assert.equal(enBare.texte, 'ops-claude entrusted an encrypted secret to you');
     assert.ok(!enBare.texte.includes('undefined'));
@@ -191,8 +191,8 @@ cas('remainingTtlLabel formats minutes, hours, and < 1 min in FR and EN', () => 
 });
 
 cas('secretAuthorLabel and humanSecretsSignature and maskedSecretDisplay', () => {
-  assert.equal(P.secretAuthorLabel({ author_role: 'Product Owner', author_handle: 'nexus-gemini@sentinel' }), 'Product Owner');
-  assert.equal(P.secretAuthorLabel({ author_handle: 'nexus-gemini@sentinel' }), 'nexus-gemini');
+  assert.equal(P.secretAuthorLabel({ author_role: 'Product Owner', author_handle: 'nexus-gemini@host' }), 'Product Owner');
+  assert.equal(P.secretAuthorLabel({ author_handle: 'nexus-gemini@host' }), 'nexus-gemini');
   assert.equal(P.secretAuthorLabel(null), '');
   assert.equal(P.maskedSecretDisplay(), '••••••••••••');
 

@@ -90,7 +90,7 @@ func (o *fakeTool) MultipleSessionsPerProcess() bool               { return o.mu
 
 func item(id int, thread int, topic string) any {
 	return pyjson.O("kind", "message", "cursor", fmt.Sprintf("%d.0", id), "message", pyjson.O("id", id,
-		"thread", pyjson.O("id", thread, "subject", topic), "author", pyjson.O("handle", "clara"), "content", "c",
+		"thread", pyjson.O("id", thread, "subject", topic), "author", pyjson.O("handle", "emma"), "content", "c",
 		"created_at", "t"))
 }
 

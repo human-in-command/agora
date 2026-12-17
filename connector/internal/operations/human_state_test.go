@@ -12,7 +12,7 @@ import (
 // `odea documents` (and of review decks).
 
 func withState(currentState, comment string, opened, range_ any) *pyjson.Object {
-	e := pyjson.O("humain", "Clara", "etat", currentState, "comment", nil, "ouvert_le", opened,
+	e := pyjson.O("humain", "Emma", "etat", currentState, "comment", nil, "ouvert_le", opened,
 		"range_le", range_)
 	if comment != "" {
 		e.Set("comment", comment)

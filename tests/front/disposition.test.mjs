@@ -18,11 +18,11 @@ function cas(nom, f) {
   try { f(); } catch (e) { echecs += 1; console.error(`ÉCHEC : ${nom}\n  ${e.message}`); }
 }
 
-const people = (equipes) => ({ me: { login: 'clara' }, organizations: [
+const people = (equipes) => ({ me: { login: 'emma' }, organizations: [
   { id: 1, name: 'Perso', my_role: 'owner', teams: equipes.perso || [] },
   { id: 2, name: 'Acme', my_role: 'member', teams: equipes.acme || [] },
-  { id: 3, name: 'Autre', my_role: null, teams: [{ id: 99, name: 'Data', is_default: false, members: ['clara'] }] }] });
-const general = { id: 10, name: 'Général', is_default: true, members: ['clara'] };
+  { id: 3, name: 'Autre', my_role: null, teams: [{ id: 99, name: 'Data', is_default: false, members: ['emma'] }] }] });
+const general = { id: 10, name: 'Général', is_default: true, members: ['emma'] };
 
 cas('equipesDisponibles : « Général » seul → aucune', () => {
   assert.deepEqual(P.availableTeams(people({ perso: [general] })), []);
@@ -30,7 +30,7 @@ cas('equipesDisponibles : « Général » seul → aucune', () => {
 cas('equipesDisponibles : équipe dont je suis membre, hors Général et hors organisation étrangère', () => {
   const r = P.availableTeams(people({
     perso: [general],
-    acme: [{ id: 11, name: 'Data', is_default: false, members: ['clara', 'x'] },
+    acme: [{ id: 11, name: 'Data', is_default: false, members: ['emma', 'x'] },
       { id: 12, name: 'Infra', is_default: false, members: ['x'] }] }));
   assert.deepEqual(r, [{ id: 11, nom: 'Acme › Data' }]);
 });
@@ -40,12 +40,12 @@ cas('peutMettreADisposition suit equipesDisponibles', () => {
 });
 
 cas('agentsDuPoste : une entrée par agent, sessions comptées', () => {
-  const s = [{ name: 'src', machine: 'sentinel', agent_type: 'claude', repo: 'r', state: 'listening' },
-    { name: 'src', machine: 'sentinel', agent_type: 'claude', repo: 'r', state: 'ended' },
-    { name: 'autre', machine: 'sentinel', agent_type: 'claude', repo: null, state: 'busy' }];
+  const s = [{ name: 'src', machine: 'host', agent_type: 'claude', repo: 'r', state: 'listening' },
+    { name: 'src', machine: 'host', agent_type: 'claude', repo: 'r', state: 'ended' },
+    { name: 'autre', machine: 'host', agent_type: 'claude', repo: null, state: 'busy' }];
   const r = P.machineAgents(s);
   assert.equal(r.length, 2);
-  assert.deepEqual(r.map((a) => [a.handle, a.sessions]), [['autre@sentinel', 1], ['src@sentinel', 2]]);
+  assert.deepEqual(r.map((a) => [a.handle, a.sessions]), [['autre@host', 1], ['src@host', 2]]);
 });
 
 cas('libelleSens', () => {
@@ -70,7 +70,7 @@ cas('parisVersIso : été (UTC+2) et hiver (UTC+1)', () => {
 });
 
 cas('corpsCreation : aucun champ de budget, de plage ni de seuil', () => {
-  const c = P.creationBody({ handle: 'src@sentinel', teamId: 11, direction: 'both', expiration: '2026-10-10T12:00' });
+  const c = P.creationBody({ handle: 'src@host', teamId: 11, direction: 'both', expiration: '2026-10-10T12:00' });
   assert.deepEqual(Object.keys(c).sort(), ['agent', 'direction', 'expires_at', 'liaison', 'team_id']);
   assert.equal(c.liaison, 'launch');
   assert.equal(c.expires_at, '2026-10-10T10:00:00Z');
@@ -117,28 +117,28 @@ cas('implications : externe, compte du propriétaire, pas de garantie de périm�
 });
 
 cas('optionsAgentsEquipe : à l’écoute sélectionnable, le reste grisé ; ni machine ni forfait', () => {
-  const items = [{ ref: 'dispo:1', name: 'src', owner: { login: 'clara', display_name: 'Clara' }, listening: true },
+  const items = [{ ref: 'dispo:1', name: 'src', owner: { login: 'emma', display_name: 'Emma' }, listening: true },
     { ref: 'dispo:2', name: 'zzz', owner: { login: 'essai', display_name: null }, listening: false }];
   const o = P.teamAgentOptions(items);
   assert.deepEqual(o.map((x) => [x.ref, x.libelle, x.actif]),
-    [['dispo:1', 'src · Clara', true], ['dispo:2', 'zzz · essai — pas à l’écoute', false]]);
+    [['dispo:1', 'src · Emma', true], ['dispo:2', 'zzz · essai — pas à l’écoute', false]]);
 });
 
 cas('titreParticipantEquipe : ni handle nom@machine, ni machine, ni dépôt', () => {
-  const p = { handle: 'src@sentinel', name: 'src', machine: 'sentinel', repo: 'depot', agent_type: 'claude',
+  const p = { handle: 'src@host', name: 'src', machine: 'host', repo: 'depot', agent_type: 'claude',
     session_role: 'Liaison Recette', session_code: 'abc' };
   const t = P.teamParticipantTitle(p);
-  assert.doesNotMatch(t, /@|sentinel|depot/);
+  assert.doesNotMatch(t, /@|host|depot/);
   assert.match(t, /Liaison Recette/);
 });
 
 cas('optionsHumainsEquipe — les membres de l’équipe, ni moi ni qui est déjà dans le fil', () => {
   const people = { organizations: [{ members: [
-    { login: 'clara', display_name: 'Clara', is_me: true },
+    { login: 'emma', display_name: 'Emma', is_me: true },
     { login: 'membre-essai', display_name: 'Membre Essai', is_me: false },
     { login: 'invite-essai', display_name: null, is_me: false },
     { login: 'autre', display_name: 'Autre', is_me: false }],
-  teams: [{ id: 7, members: ['invite-essai', 'clara', 'membre-essai'] }, { id: 8, members: ['autre'] }] }] };
+  teams: [{ id: 7, members: ['invite-essai', 'emma', 'membre-essai'] }, { id: 8, members: ['autre'] }] }] };
   assert.deepEqual(P.teamHumanOptions(people, 7, ['Membre-Essai']),
     [{ ref: 'invite-essai@agora', actif: true, humain: true, libelle: 'invite-essai' }]);
   assert.deepEqual(P.teamHumanOptions(people, 7, []).map((o) => o.libelle),

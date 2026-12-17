@@ -23,9 +23,9 @@ const ZCODE = [
   { id: 'account:zai-individual-coding-plan/GLM-5.3', label: null, default: false },
   { id: 'account:zai-individual-coding-plan/GLM-5.3-Flash', label: null, default: false },
 ];
-const OFFRE_CURSOR = { machine: 'sentinel', tool: 'cursor-agent', models: CURSOR,
+const OFFRE_CURSOR = { machine: 'host', tool: 'cursor-agent', models: CURSOR,
   agora_model: 'claude-sonnet-5-5-high' };
-const OFFRE_ZCODE = { machine: 'sentinel', tool: 'zcode', models: ZCODE,
+const OFFRE_ZCODE = { machine: 'host', tool: 'zcode', models: ZCODE,
   agora_model: 'account:zai-individual-coding-plan/GLM-5.3-Flash' };
 
 test('le modèle initial est le défaut d’Odea, s’il est au catalogue', () => {

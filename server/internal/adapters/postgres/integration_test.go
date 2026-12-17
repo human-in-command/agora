@@ -67,16 +67,16 @@ func TestPostgresIntegration(t *testing.T) {
 		}
 
 		// Rollback on error.
-		sentinel := errors.New("boom")
+		host := errors.New("boom")
 		err = txm.WithinTx(ctx, func(txCtx context.Context) error {
 			q := postgres.QuerierFromContext(txCtx, pool)
 			if _, err := q.Exec(txCtx, `INSERT INTO tx_probe_items (id, label) VALUES (2, 'rolled_back')`); err != nil {
 				return err
 			}
-			return sentinel
+			return host
 		})
-		if !errors.Is(err, sentinel) {
-			t.Fatalf("expected sentinel error, got %v", err)
+		if !errors.Is(err, host) {
+			t.Fatalf("expected host error, got %v", err)
 		}
 
 		// Nested savepoint: inner error rolls back only inner work.
@@ -90,10 +90,10 @@ func TestPostgresIntegration(t *testing.T) {
 				if _, err := iq.Exec(innerCtx, `INSERT INTO tx_probe_items (id, label) VALUES (4, 'inner_rolled_back')`); err != nil {
 					return err
 				}
-				return sentinel
+				return host
 			})
-			if !errors.Is(innerErr, sentinel) {
-				return fmt.Errorf("expected inner sentinel, got %v", innerErr)
+			if !errors.Is(innerErr, host) {
+				return fmt.Errorf("expected inner host, got %w", innerErr)
 			}
 			return nil
 		})

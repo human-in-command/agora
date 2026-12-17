@@ -43,7 +43,7 @@ func messages(n, size int) []entry {
 	var out []entry
 	for i := range n {
 		id := fmt.Sprint(101 + i)
-		head := "[fil 100, msg " + id + "] clara : "
+		head := "[fil 100, msg " + id + "] emma : "
 		out = append(out, entry{id: id, thread: "100", text: head + strings.Repeat("m", size-len(head))})
 	}
 	return out

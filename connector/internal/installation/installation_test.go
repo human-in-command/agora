@@ -27,7 +27,7 @@ func testDetection() *Detection {
 		{ID: "racine:0", Kind: KindRoot, Key: "/home/l", Checked: true},
 		{ID: "compte:0", Kind: KindAccount, Key: "anthropic:a:b", Checked: true},
 		{ID: "compte:1", Kind: KindAccount, Key: "zai:machine:poste", Checked: true},
-		{ID: "env:0", Kind: KindEnvironment, Key: "/home/l/.local/share/docker", Checked: true},
+		{ID: "env:0", Kind: KindEnvironment, Key: "/home/alice/.local/share/docker", Checked: true},
 	}}
 }
 
@@ -56,7 +56,7 @@ func TestTextPrompt(t *testing.T) {
 	}
 	body := ChoicesBody(d, dc)
 	if body["outils"]["zcode"] != "exclu" || body["racines"]["/home/l"] != "exclu" || body["comptes"]["zai:machine:poste"] != "confirme" ||
-		body["outils"]["claude-code"] != "confirme" || body["racines"]["/home/l/.local/share/docker"] != "exclu" {
+		body["outils"]["claude-code"] != "confirme" || body["racines"]["/home/alice/.local/share/docker"] != "exclu" {
 		t.Fatalf("corps : %v", body)
 	}
 	if !strings.Contains(List(d, dc), " 2 [ ]") || !strings.Contains(List(d, dc), " 1 [x]") {

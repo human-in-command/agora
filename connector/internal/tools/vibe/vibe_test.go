@@ -442,7 +442,7 @@ func TestLaunchResumeContextAndRateLimitLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := del.Deliver("hello from thread", map[string]any{"id": "100", "fil": "3254"}); err != nil {
+	if err := del.Deliver("hello from thread", map[string]any{"id": "100", "fil": "42"}); err != nil {
 		t.Fatal(err)
 	}
 	a.jobs.Wait()
@@ -462,7 +462,7 @@ func TestLaunchResumeContextAndRateLimitLifecycle(t *testing.T) {
 	}
 
 	// Deliver another message -> hits 429 on turn 3, triggers OnPlanExhausted and uses rotated UUID!
-	if err := del.Deliver("third turn", map[string]any{"id": "101", "fil": "3254"}); err != nil {
+	if err := del.Deliver("third turn", map[string]any{"id": "101", "fil": "42"}); err != nil {
 		t.Fatal(err)
 	}
 	a.jobs.Wait()

@@ -15,7 +15,7 @@ const { setAppLanguage, tp } = await import(STATIC + 'js/i18n-pure.js');
 
 const sample = {
   id: 5, thread_id: 42, thread_subject: 'Design review', name: 'Guest reviewer',
-  duration_h: 168, history_scope: 'all', requester_handle: 'gemini@sentinel',
+  duration_h: 168, history_scope: 'all', requester_handle: 'gemini@host',
 };
 
 test('gatewayProposalView formats create, rearm, extend and read cursor', () => {

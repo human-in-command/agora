@@ -9,7 +9,7 @@ import (
 // The checkboxes of repositories arrive in the served configuration
 // (`depots`, by normalized key); only `confirme` is ticked.
 func TestRepositoryChoices(t *testing.T) {
-	cfg := pyjson.O("machine", "alien", "depots", pyjson.O(
+	cfg := pyjson.O("machine", "demo", "depots", pyjson.O(
 		`C:\Src\W`, "confirme", "/h/a", "exclu", "/h/b", "confirme", "/h/c", "detecte"))
 	ch := ReadChoices(servedConfig(cfg))
 	if len(ch["depots"]) != 3 || ch["depots"][`c:\src\w`] != "confirme" {
@@ -29,7 +29,7 @@ func TestRepositoryChoices(t *testing.T) {
 	if c.ApplyConfig(servedConfig(cfg)) {
 		t.Fatal("même configuration : rien n'a changé")
 	}
-	if !c.ApplyConfig(servedConfig(pyjson.O("machine", "alien", "depots", pyjson.O("/h/b", "exclu")))) {
+	if !c.ApplyConfig(servedConfig(pyjson.O("machine", "demo", "depots", pyjson.O("/h/b", "exclu")))) {
 		t.Fatal("une case décochée est un changement")
 	}
 	if c.RepositoryApproved("/h/b") {

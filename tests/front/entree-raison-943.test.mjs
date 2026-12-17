@@ -11,13 +11,13 @@ const line = (event, data) => eventRendering(sys(event, data)).texte;
 test('an agent that came on its own says why it entered', () => {
   setAppLanguage('fr');
   assert.equal(
-    line('joined', { by: 'agent', qui: 'odeo-vibe@sentinel', raison: 'voir la capture du msg 42' }),
+    line('joined', { by: 'agent', qui: 'odeo-vibe@host', raison: 'voir la capture du msg 42' }),
     'odeo-vibe est venu de lui-même : voir la capture du msg 42',
   );
 
   setAppLanguage('en');
   assert.equal(
-    line('joined', { by: 'agent', qui: 'odeo-vibe@sentinel', raison: 'looking at the picture in msg 42' }),
+    line('joined', { by: 'agent', qui: 'odeo-vibe@host', raison: 'looking at the picture in msg 42' }),
     'odeo-vibe came on its own: looking at the picture in msg 42',
   );
 });
@@ -25,7 +25,7 @@ test('an agent that came on its own says why it entered', () => {
 test('the raw key the server stores (reason) says the same as the normalized one (raison)', () => {
   setAppLanguage('en');
   assert.equal(
-    line('joined', { by: 'agent', qui: 'odeo-vibe@sentinel', reason: 'looking at the picture in msg 42' }),
+    line('joined', { by: 'agent', qui: 'odeo-vibe@host', reason: 'looking at the picture in msg 42' }),
     'odeo-vibe came on its own: looking at the picture in msg 42',
   );
 });
@@ -33,16 +33,16 @@ test('the raw key the server stores (reason) says the same as the normalized one
 test('the role comes first, the handle stays in the detail', () => {
   setAppLanguage('en');
   assert.equal(
-    line('joined', { by: 'agent', qui: 'odeo-vibe@sentinel#Night watch', raison: 'relaying the note' }),
+    line('joined', { by: 'agent', qui: 'odeo-vibe@host#Night watch', raison: 'relaying the note' }),
     'Night watch came on its own: relaying the note',
   );
 });
 
 test('an older event without a reason stops after the name, and nothing is invented', () => {
   setAppLanguage('fr');
-  assert.equal(line('joined', { by: 'agent', qui: 'odeo-vibe@sentinel' }), 'odeo-vibe est venu de lui-même');
+  assert.equal(line('joined', { by: 'agent', qui: 'odeo-vibe@host' }), 'odeo-vibe est venu de lui-même');
   setAppLanguage('en');
-  assert.equal(line('joined', { by: 'agent', qui: 'odeo-vibe@sentinel' }), 'odeo-vibe came on its own');
+  assert.equal(line('joined', { by: 'agent', qui: 'odeo-vibe@host' }), 'odeo-vibe came on its own');
 });
 
 test('an invited participant names the inviter and says why', () => {

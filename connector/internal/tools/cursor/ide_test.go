@@ -37,13 +37,13 @@ const (
 
 	cliStartInput = `{"conversation_id":"9a8b7c6d-1111-4222-8333-944455556666","generation_id":"9a8b7c6d-1111-4222-8333-944455556666",` +
 		`"model":"composer-2.5-fast","is_background_agent":false,"session_id":"9a8b7c6d-1111-4222-8333-944455556666",` +
-		`"hook_event_name":"sessionStart","cursor_version":"2026.05.20-2b5dd59","workspace_roots":["C:\\Users\\clara"],` +
+		`"hook_event_name":"sessionStart","cursor_version":"2026.05.20-2b5dd59","workspace_roots":["C:\\Users\\emma"],` +
 		`"user_email":"x@example.com","transcript_path":null}`
 )
 
 // environment inherited from a Claude Code session (spec §3, "Héritage").
 var inheritedEnv = []string{
-	"ODEA_SESSION_ID=42", "ODEA_SESSION_CODE=ops-control-claude", "ODEA_REPO=ops-control",
+	"ODEA_SESSION_ID=42", "ODEA_SESSION_CODE=demo-ops-claude", "ODEA_REPO=demo-ops",
 	"ODEA_ROLE=chef", "CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=abc", "CURSOR_PROJECT_DIR=C:\\ailleurs",
 	"CURSOR_VERSION=3.24.9",
 }
@@ -72,13 +72,13 @@ func execute(t *testing.T, i *IDE, evt, entry string, environ []string, svc cont
 func TestNormalizeRoot(t *testing.T) {
 	cases := []struct{ goos, raw, expected string }{
 		{"windows", "/c:/Sources/Acme/DemoApp", `C:\Sources\Acme\DemoApp`},
-		{"windows", `C:\Users\clara`, `C:\Users\clara`},
+		{"windows", `C:\Users\emma`, `C:\Users\emma`},
 		{"windows", `c:\Sources\Acme\DemoApp\`, `C:\Sources\Acme\DemoApp`},
 		{"windows", "/c%3A/Sources/x", `C:\Sources\x`},
 		{"windows", "file:///d:/projets/p", `D:\projets\p`},
 		{"windows", "/c:/", `C:\`},
-		{"linux", "/home/clara/p/", "/home/clara/p"},
-		{"darwin", "/Users/clara/p", "/Users/clara/p"},
+		{"linux", "/home/emma/p/", "/home/emma/p"},
+		{"darwin", "/Users/emma/p", "/Users/emma/p"},
 		{"linux", "  ", ""},
 	}
 	for _, c := range cases {
@@ -101,12 +101,12 @@ func TestDatedCLIVersion(t *testing.T) {
 
 func TestIsCursorProcess(t *testing.T) {
 	yes := [][]string{
-		{`C:\Users\clara\AppData\Local\Programs\cursor\Cursor.exe`, "--type=utility"},
+		{`C:\Users\emma\AppData\Local\Programs\cursor\Cursor.exe`, "--type=utility"},
 		{"/Applications/Cursor.app/Contents/MacOS/Cursor"},
 		{"/tmp/.mount_CursorX/cursor", "--no-sandbox"},
 		{"/Applications/Cursor.app/Contents/Frameworks/Cursor Helper (Plugin).app/Contents/MacOS/Cursor Helper (Plugin)"},
 	}
-	no := [][]string{{}, {"powershell.exe"}, {`C:\Users\clara\AppData\Local\cursor-agent\versions\x\node.exe`, "index.js"},
+	no := [][]string{{}, {"powershell.exe"}, {`C:\Users\emma\AppData\Local\cursor-agent\versions\x\node.exe`, "index.js"},
 		{"/usr/bin/cursor-agent"}}
 	for _, a := range yes {
 		if !IsCursorProcess(a) {
@@ -132,7 +132,7 @@ func TestMainCursorPID(t *testing.T) {
 
 // -- hooks.json ---------------------------------------------------------------------------
 
-const windowsBin = `C:\Users\clara\.odea\bin\odea.exe`
+const windowsBin = `C:\Users\emma\.odea\bin\odea.exe`
 
 func readJSON(t *testing.T, path string) *pyjson.Object {
 	t.Helper()
@@ -164,14 +164,14 @@ func TestCursorHooksCommands(t *testing.T) {
 	}
 	for _, x := range h {
 		evt := expectedSet[x.Event]
-		if x.Command != `& 'C:\Users\clara\.odea\bin\odea.exe' shim cursor-ide `+evt {
+		if x.Command != `& 'C:\Users\emma\.odea\bin\odea.exe' shim cursor-ide `+evt {
 			t.Errorf("%s : %q (powershell lance le hook : un chemin cité doit être appelé par &)", x.Event, x.Command)
 		}
 		if !hooks.IsOurs(x.Command) {
 			t.Errorf("%q non reconnue comme nôtre", x.Command)
 		}
 	}
-	if c := CursorHooks("/home/clara/.odea/bin/odea", "linux")[0].Command; c != "/home/clara/.odea/bin/odea shim cursor-ide start" {
+	if c := CursorHooks("/home/emma/.odea/bin/odea", "linux")[0].Command; c != "/home/emma/.odea/bin/odea shim cursor-ide start" {
 		t.Errorf("linux : %q", c)
 	}
 }
@@ -182,7 +182,7 @@ func TestHooksJSONMergedNeverOverwritten(t *testing.T) {
 	before := `{
   "version": 1,
   "hooks": {
-    "stop": [{"command": "C:\\Users\\clara\\scripts\\notifier.ps1", "timeout": 5}],
+    "stop": [{"command": "C:\\Users\\emma\\scripts\\notifier.ps1", "timeout": 5}],
     "afterFileEdit": [{"command": "prettier --write"}]
   },
   "autre": {"garde": true}
@@ -201,8 +201,8 @@ func TestHooksJSONMergedNeverOverwritten(t *testing.T) {
 		t.Fatalf("le reste du fichier doit rester : %s", pyjson.Dumps(r, -1))
 	}
 	stop := commands(t, r, "stop")
-	if len(stop) != 2 || stop[0] != `C:\Users\clara\scripts\notifier.ps1` || !strings.HasSuffix(stop[1], "shim cursor-ide stop") {
-		t.Fatalf("stop : %q (celui de Clara d'abord, le nôtre ajouté)", stop)
+	if len(stop) != 2 || stop[0] != `C:\Users\emma\scripts\notifier.ps1` || !strings.HasSuffix(stop[1], "shim cursor-ide stop") {
+		t.Fatalf("stop : %q (celui de Emma d'abord, le nôtre ajouté)", stop)
 	}
 	if c := commands(t, r, "afterFileEdit"); len(c) != 1 || c[0] != "prettier --write" {
 		t.Fatalf("afterFileEdit : %q", c)
@@ -233,11 +233,11 @@ func TestHooksJSONMergedNeverOverwritten(t *testing.T) {
 		t.Fatalf("retrait : %q, %v", l, err)
 	}
 	r = readJSON(t, path)
-	if stop := commands(t, r, "stop"); len(stop) != 1 || stop[0] != `C:\Users\clara\scripts\notifier.ps1` {
+	if stop := commands(t, r, "stop"); len(stop) != 1 || stop[0] != `C:\Users\emma\scripts\notifier.ps1` {
 		t.Fatalf("stop après retrait : %q", stop)
 	}
 	if pyjson.Str(pyjson.Obj(pyjson.List(pyjson.Obj(r.Get("hooks")).Get("stop"))[0]).Get("timeout")) != "5" {
-		t.Fatal("les réglages du hook de Clara doivent rester")
+		t.Fatal("les réglages du hook de Emma doivent rester")
 	}
 	for _, evt := range []string{"sessionStart", "beforeSubmitPrompt", "postToolUse"} {
 		if pyjson.Obj(r.Get("hooks")).Has(evt) {
@@ -271,7 +271,7 @@ func TestEmptyHooksJSONDeletedOnRemoval(t *testing.T) {
 	d := t.TempDir()
 	f := CursorFile(d)
 	backup := filepath.Join(d, "s")
-	if _, err := f.InstallHooks(CursorHooks("/home/clara/.odea/bin/odea", "linux"), backup); err != nil {
+	if _, err := f.InstallHooks(CursorHooks("/home/emma/.odea/bin/odea", "linux"), backup); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(f.Path); err != nil {
@@ -293,7 +293,7 @@ func TestEmptyHooksJSONDeletedOnRemoval(t *testing.T) {
 	if err := os.WriteFile(other, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.InstallHooks(CursorHooks("/home/clara/.odea/bin/odea", "linux"), backup); err != nil {
+	if _, err := f.InstallHooks(CursorHooks("/home/emma/.odea/bin/odea", "linux"), backup); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.InstallHooks(nil, backup); err != nil {
@@ -438,14 +438,14 @@ func TestIDEDeliveryByStopAndPostToolUse(t *testing.T) {
 	i, m := newTrialIDE(t)
 	writeSession(mailboxOf(i.mailboxes, ideConv), "controlwindows-cursor-ide")
 	l := openIDEDelivery(t, i)
-	if err := l.Deliver("[fil 12] clara : tu peux relire ?", map[string]any{"id": "m-81"}); err != nil {
+	if err := l.Deliver("[fil 12] emma : tu peux relire ?", map[string]any{"id": "m-81"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Deliver("[fil 12] clara : merci", map[string]any{"id": "m-82"}); err != nil {
+	if err := l.Deliver("[fil 12] emma : merci", map[string]any{"id": "m-82"}); err != nil {
 		t.Fatal(err)
 	}
 	// Dropped again (same id): never duplicated.
-	l.Deliver("[fil 12] clara : tu peux relire ?", map[string]any{"id": "m-81"})
+	l.Deliver("[fil 12] emma : tu peux relire ?", map[string]any{"id": "m-81"})
 	v := execute(t, i, "stop", ideStopInput, nil, &fakeService{})
 	f, _ := v["followup_message"].(string)
 	if strings.Count(f, "tu peux relire") != 1 || !strings.Contains(f, "merci") ||
@@ -462,7 +462,7 @@ func TestIDEDeliveryByStopAndPostToolUse(t *testing.T) {
 	if v := execute(t, i, "stop", ideStopInput, nil, &fakeService{}); len(v) != 0 {
 		t.Fatalf("plus rien à livrer : %v", v)
 	}
-	l.Deliver("[fil 12] clara : encore une", map[string]any{"id": "m-83"})
+	l.Deliver("[fil 12] emma : encore une", map[string]any{"id": "m-83"})
 	v = execute(t, i, "apres-outil", idePromptInput, nil, &fakeService{})
 	if c, _ := v["additional_context"].(string); !strings.Contains(c, "encore une") {
 		t.Fatalf("postToolUse : %v", v)

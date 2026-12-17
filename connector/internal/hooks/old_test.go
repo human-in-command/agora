@@ -16,17 +16,17 @@ const settingsP52 = `{
   "model": "opus",
   "hooks": {
     "SessionStart": [
-      {"hooks": [{"type": "command", "command": "/home/l/.agora/bin/agora cale claude demarrer"}]},
-      {"hooks": [{"type": "command", "command": "/home/l/.local/share/agora/agora-hook SessionStart", "timeout": 5}]},
-      {"hooks": [{"type": "command", "command": "/home/l/bin/mon-hook"}]}
+      {"hooks": [{"type": "command", "command": "/home/alice/.agora/bin/agora cale claude demarrer"}]},
+      {"hooks": [{"type": "command", "command": "/home/alice/.local/share/agora/agora-hook SessionStart", "timeout": 5}]},
+      {"hooks": [{"type": "command", "command": "/home/alice/bin/mon-hook"}]}
     ],
     "PreCompact": [
-      {"hooks": [{"type": "command", "command": "/home/l/.local/share/agora/agora-hook PreCompact"}]}
+      {"hooks": [{"type": "command", "command": "/home/alice/.local/share/agora/agora-hook PreCompact"}]}
     ],
     "PreToolUse": [
       {"matcher": "Bash", "hooks": [
-        {"type": "command", "command": "/home/l/bin/garde-bash"},
-        {"type": "command", "command": "AGORA_URL=http://192.0.2.10:7820 python3 /home/l/.local/share/agora/agora-relay.py --once"}
+        {"type": "command", "command": "/home/alice/bin/garde-bash"},
+        {"type": "command", "command": "AGORA_URL=http://192.0.2.10:7820 python3 /home/alice/.local/share/agora/agora-relay.py --once"}
       ]}
     ]
   },
@@ -35,7 +35,7 @@ const settingsP52 = `{
 
 func TestOldHook(t *testing.T) {
 	oldOnes := []string{
-		"/home/l/.local/share/agora/agora-hook SessionStart",
+		"/home/alice/.local/share/agora/agora-hook SessionStart",
 		"python3 ~/projects/perso/agora/clients/agora-hook",
 		"AGORA_URL=x /usr/bin/Agora-relay",
 	}
@@ -45,10 +45,10 @@ func TestOldHook(t *testing.T) {
 		}
 	}
 	guards := []string{
-		"/home/l/.agora/bin/agora cale claude demarrer", // the Go binary's hook shim
-		"agora cale claude pause",                       // the hook shim through the PATH link
+		"/home/alice/.agora/bin/agora cale claude demarrer", // the Go binary's hook shim
+		"agora cale claude pause",                           // the hook shim through the PATH link
 		"'/home/l l/.agora/bin/agora' cale zcode demarrer",
-		"/home/l/bin/mon-hook",
+		"/home/alice/bin/mon-hook",
 		"",
 	}
 	for _, c := range guards {
@@ -73,7 +73,7 @@ func TestRemoveOldInMemory(t *testing.T) {
         "hooks": [
           {
             "type": "command",
-            "command": "/home/l/.agora/bin/agora cale claude demarrer"
+            "command": "/home/alice/.agora/bin/agora cale claude demarrer"
           }
         ]
       },
@@ -81,7 +81,7 @@ func TestRemoveOldInMemory(t *testing.T) {
         "hooks": [
           {
             "type": "command",
-            "command": "/home/l/bin/mon-hook"
+            "command": "/home/alice/bin/mon-hook"
           }
         ]
       }
@@ -92,7 +92,7 @@ func TestRemoveOldInMemory(t *testing.T) {
         "hooks": [
           {
             "type": "command",
-            "command": "/home/l/bin/garde-bash"
+            "command": "/home/alice/bin/garde-bash"
           }
         ]
       }

@@ -24,7 +24,7 @@ func version(n int64, audience, human string, unchanged bool) *pyjson.Object {
 
 func TestReplaceSendsVersion(t *testing.T) {
 	text := "le texte à jour"
-	g, seenSet := responses(version(3, "humain", "Clara", false))
+	g, seenSet := responses(version(3, "humain", "Emma", false))
 	output, err := g.deposit(A{"thread": int64(98), "replaces": int64(396)}, &text)
 	if err != nil {
 		t.Fatal(err)
@@ -36,14 +36,14 @@ func TestReplaceSendsVersion(t *testing.T) {
 	if c.Get("content") != "le texte à jour" || c.Get("title") != nil {
 		t.Errorf("corps : %+v", c)
 	}
-	if output.Text != "ok document #396 v3 · thread 98 (Clara will see it modified)" {
+	if output.Text != "ok document #396 v3 · thread 98 (Emma will see it modified)" {
 		t.Errorf("sortie : %q", output.Text)
 	}
 }
 
 func TestReplaceChangesTitle(t *testing.T) {
 	text := "x"
-	g, seenSet := responses(version(2, "humain", "Clara", false))
+	g, seenSet := responses(version(2, "humain", "Emma", false))
 	if _, err := g.deposit(A{"thread": int64(98), "replaces": int64(396), "title": "Plan v2"}, &text); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestReplaceNoteAndUnchanged(t *testing.T) {
 	if err != nil || output.Text != "ok document #396 v2 · thread 98 (agent note)" {
 		t.Errorf("note : %q / %v", output.Text, err)
 	}
-	g, _ = responses(version(1, "humain", "Clara", true))
+	g, _ = responses(version(1, "humain", "Emma", true))
 	output, err = g.deposit(A{"thread": int64(98), "replaces": int64(396)}, &text)
 	if err != nil || !strings.Contains(output.Text, "v1 · thread 98 · unchanged") || strings.Contains(output.Text, "modified") {
 		t.Errorf("inchangé : %q / %v", output.Text, err)
@@ -97,8 +97,8 @@ func TestDepositWithoutTitleNorReplaceRefused(t *testing.T) {
 func TestVersionShownInLists(t *testing.T) {
 	doc := func(id, v int64) *pyjson.Object {
 		return pyjson.O("id", id, "title", "Plan", "version", v, "created_at", "2026-10-30T10:00:00Z",
-			"author", pyjson.O("name", "nexus", "machine", "sentinel"), "destinataire", "humain",
-			"destinataire_humain", "Clara")
+			"author", pyjson.O("name", "nexus", "machine", "host"), "destinataire", "humain",
+			"destinataire_humain", "Emma")
 	}
 	g, _ := responses(pyjson.O("items", []any{doc(1, 1), doc(2, 3)}))
 	output, err := g.documents(A{"thread": int64(98)}, nil)
@@ -110,7 +110,7 @@ func TestVersionShownInLists(t *testing.T) {
 		t.Errorf("liste : %q", output.Text)
 	}
 	g, _ = responses(pyjson.O("id", int64(2), "title", "Plan", "version", int64(3), "content", "texte",
-		"created_at", "2026-10-30T10:00:00Z", "author", pyjson.O("name", "nexus", "machine", "sentinel")))
+		"created_at", "2026-10-30T10:00:00Z", "author", pyjson.O("name", "nexus", "machine", "host")))
 	output, err = g.document(A{"thread": int64(98), "d": int64(2)}, nil)
 	if err != nil || !strings.Contains(output.Text, "(document #2 · v3 · ") {
 		t.Errorf("document : %q / %v", output.Text, err)

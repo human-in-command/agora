@@ -131,7 +131,7 @@ func TestMistralAccountFromKeyFileAndEnvOverride(t *testing.T) {
 }
 
 func TestMistralQuotasNormal(t *testing.T) {
-	budget := []byte(`{"vibe_budget": {"initial_budget": 8.5, "usage_percentage": 6.06, "windows": [{"name": "month", "usage_percentage": 6.06, "resets_at": "2027-01-13T00:00:00Z"}]}}`)
+	budget := []byte(`{"vibe_budget": {"initial_budget": 10, "usage_percentage": 25, "windows": [{"name": "month", "usage_percentage": 25, "resets_at": "2027-01-01T00:00:00Z"}]}}`)
 	sub := []byte(`{"plan_name": "FREE", "payg_enabled": false, "vibe_payg_enabled": false}`)
 	q, err := MistralQuotas(budget, nil, sub, nil)
 	if err != nil || q == nil {
@@ -141,7 +141,7 @@ func TestMistralQuotasNormal(t *testing.T) {
 		t.Fatalf("expected 1 window, got %d: %+v", len(q.Windows), q.Windows)
 	}
 	w := q.Windows[0]
-	if w.Window != "month" || w.Utilization != 6.06 || w.ResetAt != "2027-01-13T00:00:00Z" {
+	if w.Window != "month" || w.Utilization != 25 || w.ResetAt != "2027-01-01T00:00:00Z" {
 		t.Fatalf("window mismatch: %+v", w)
 	}
 	if q.Plan != "free" {
@@ -274,7 +274,7 @@ func TestMistralQuotasClampUtilization(t *testing.T) {
 }
 
 func TestMistralQuotasSubscriptionFailureKeepsBudget(t *testing.T) {
-	budget := []byte(`{"vibe_budget": {"initial_budget": 8.5, "usage_percentage": 6.06, "windows": [{"name": "month", "usage_percentage": 6.06, "resets_at": "2027-01-13T00:00:00Z"}]}}`)
+	budget := []byte(`{"vibe_budget": {"initial_budget": 10, "usage_percentage": 25, "windows": [{"name": "month", "usage_percentage": 25, "resets_at": "2027-01-01T00:00:00Z"}]}}`)
 	subErr := &contract.Failure{Reason: "Mistral /v1/billing/subscription: HTTP 500", Code: apiv3.QuotaReadReadFailed}
 	q, err := MistralQuotas(budget, nil, nil, subErr)
 	if err != nil {

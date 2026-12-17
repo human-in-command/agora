@@ -12,14 +12,14 @@ function cas(nom, f) {
 }
 
 // A thread t1 (at the center) and its two sessions a, b of the agora repository; a
-// thread t2 on the right with session c; the human clara in t1.
+// thread t2 on the right with session c; the human emma in t1.
 const pose = (id, x, y, o = {}) => ({ id, x, y, z: 0, epingle: false, fil: false, depot: null, ...o });
 const SCENE = [
   pose('t1', 0, 0, { fil: true }), pose('a', -40, 0, { depot: 'agora' }), pose('b', 0, 40, { depot: 'agora' }),
-  pose('t2', 200, 0, { fil: true }), pose('c', 240, 0, { depot: 'nexus' }), pose('clara', 0, -40),
+  pose('t2', 200, 0, { fil: true }), pose('c', 240, 0, { depot: 'nexus' }), pose('emma', 0, -40),
 ];
 const LIENS = [{ a: 'a', b: 't1', cle: 't1|a' }, { a: 'b', b: 't1', cle: 't1|b' }, { a: 'c', b: 't2', cle: 't2|c' },
-  { a: 'clara', b: 't1', cle: 't1|clara' }];
+  { a: 'emma', b: 't1', cle: 't1|emma' }];
 const CONNUS = new Set(SCENE.map((x) => x.id));
 const LIENS_CONNUS = new Set(LIENS.map((l) => l.cle));
 const neuf = (id, o = {}) => ({ id, x: undefined, y: undefined, z: undefined, epingle: false, fil: false, depot: null, ...o });
@@ -71,9 +71,9 @@ cas('une participation neuve : seule la session (pas le fil) se déplace', () =>
 });
 
 cas('un humain qui écrit dans un nouveau fil bouge, un nœud épinglé à la main jamais', () => {
-  const liens = [...LIENS, { a: 'clara', b: 't2', cle: 't2|clara' }];
-  assert.deepEqual([...R.arrivalPlan(SCENE, liens, { connus: CONNUS, liensConnus: LIENS_CONNUS }).mobiles], ['clara']);
-  const epingle = SCENE.map((x) => (x.id === 'clara' ? { ...x, epingle: true } : x));
+  const liens = [...LIENS, { a: 'emma', b: 't2', cle: 't2|emma' }];
+  assert.deepEqual([...R.arrivalPlan(SCENE, liens, { connus: CONNUS, liensConnus: LIENS_CONNUS }).mobiles], ['emma']);
+  const epingle = SCENE.map((x) => (x.id === 'emma' ? { ...x, epingle: true } : x));
   assert.equal(R.arrivalPlan(epingle, liens, { connus: CONNUS, liensConnus: LIENS_CONNUS }).mobiles.size, 0);
 });
 

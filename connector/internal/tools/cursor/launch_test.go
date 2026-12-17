@@ -26,7 +26,7 @@ func (l *agentDelivery) rests() bool {
 // cliSessionStart: the input of the sessionStart hook that cursor-agent
 // 2026.10.01 fires in -p.
 const cliSessionStart = `{"conversation_id":"` + agentKey + `","generation_id":"g","model":"auto",` +
-	`"hook_event_name":"sessionStart","cursor_version":"2026.10.01-e373342","workspace_roots":["/home/clara/ws"]}`
+	`"hook_event_name":"sessionStart","cursor_version":"2026.10.01-e373342","workspace_roots":["/home/emma/ws"]}`
 
 func trialIDE(t *testing.T, folder string) (*IDE, *fakeService) {
 	i := NewIDE(&fakeMachine{name: "linux"}, nil, nil)

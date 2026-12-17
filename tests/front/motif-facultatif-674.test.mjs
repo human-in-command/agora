@@ -1,5 +1,5 @@
 // Pure unit tests: leaving or closing a thread without a reason — the sentence stays
-// "Clara a quitté / fermé le fil", nothing made up; with a reason, the former texts
+// "Emma a quitté / fermé le fil", nothing made up; with a reason, the former texts
 // do not change.
 //
 // COMMAND (from the repository root):
@@ -27,36 +27,36 @@ const phrase = (event, data, extra) => E.eventRendering(evt(event, data, extra))
 
 // -- closing without a conclusion ---------------------------------------------
 
-cas('fermeture : sans conclusion, « Clara a fermé le fil »', () => {
-  assert.equal(phrase('closed', { par: 'operateur', qui: 'Clara', conclusion: null }),
-    'Clara a fermé le fil');
-  assert.equal(phrase('closed', { par: 'operateur', qui: 'Clara', conclusion: '' }),
-    'Clara a fermé le fil');
-  assert.equal(phrase('closed', { par: 'operateur', qui: 'Clara' }),
-    'Clara a fermé le fil');
+cas('fermeture : sans conclusion, « Emma a fermé le fil »', () => {
+  assert.equal(phrase('closed', { par: 'operateur', qui: 'Emma', conclusion: null }),
+    'Emma a fermé le fil');
+  assert.equal(phrase('closed', { par: 'operateur', qui: 'Emma', conclusion: '' }),
+    'Emma a fermé le fil');
+  assert.equal(phrase('closed', { par: 'operateur', qui: 'Emma' }),
+    'Emma a fermé le fil');
 });
 
 cas('fermeture : avec conclusion, le texte d’avant (régression)', () => {
   assert.equal(
-    phrase('closed', { par: 'operateur', qui: 'Clara', conclusion: 'Travail terminé.' }),
-    'Clara a fermé le fil — conclusion : « Travail terminé. »');
+    phrase('closed', { par: 'operateur', qui: 'Emma', conclusion: 'Travail terminé.' }),
+    'Emma a fermé le fil — conclusion : « Travail terminé. »');
 });
 
 // -- leaving without a reason --------------------------------------------------
 
-cas('départ : sans raison, « Clara a quitté le fil »', () => {
+cas('départ : sans raison, « Emma a quitté le fil »', () => {
   const d = D.departureOf(evt('left',
-    { qui: { nom: 'Clara', handle: 'clara@sentinel' }, auto: false }));
+    { qui: { nom: 'Emma', handle: 'emma@host' }, auto: false }));
   assert.equal(d.raison, null);
-  assert.equal(D.departureText(d), 'Clara a quitté le fil');
+  assert.equal(D.departureText(d), 'Emma a quitté le fil');
 });
 
 cas('départ : avec raison, le texte d’avant (régression)', () => {
   const d = D.departureOf(evt('left',
-    { qui: { nom: 'Clara', handle: 'clara@sentinel' }, raison: 'ma part est faite',
+    { qui: { nom: 'Emma', handle: 'emma@host' }, raison: 'ma part est faite',
       auto: false }));
   assert.equal(d.raison, 'ma part est faite');
-  assert.equal(D.departureText(d), 'Clara a quitté le fil — raison : ma part est faite');
+  assert.equal(D.departureText(d), 'Emma a quitté le fil — raison : ma part est faite');
 });
 
 console.log(`${n - echecs}/${n} cas passent`);

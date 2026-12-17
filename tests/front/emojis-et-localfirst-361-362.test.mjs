@@ -53,9 +53,9 @@ test('insererAuCurseur insère proprement au milieu ou remplace la sélection', 
 test('creerMessageLocal génère une bulle non réagissable pendant le vol', () => {
   const m = createLocalMessage({
     localKey: 'local-1',
-    threadId: 2613,
+    threadId: 42,
     content: 'Haha excellent 😂',
-    author: { agent_type: 'humain', name: 'Clara', handle: 'clara@agora' },
+    author: { agent_type: 'humain', name: 'Emma', handle: 'emma@agora' },
   });
   assert.equal(m._local, true);
   assert.equal(m._etatLocal, 'envoi');

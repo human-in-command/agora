@@ -36,7 +36,7 @@ test('une session d’un fil avec l’humain prend le côté qui regarde le cent
   const D = donnees();
   // the most populated is at the back, in the middle: the "autre" island is looked at,
   // on one side; "y2" is the last of its received order
-  D.fils.push({ id: 'avec-clara', msgs: 4, membres: ['y2'], humain: true });
+  D.fils.push({ id: 'avec-emma', msgs: 4, membres: ['y2'], humain: true });
   const { il, gauche, droite } = cote(layoutG5(D), 'autre', 'y2');
   assert.ok(Math.abs(il.x) > il.R, `autre en ${il.x}`);
   assert.ok(il.x > 0 ? gauche : droite, `autre en ${il.x}`);

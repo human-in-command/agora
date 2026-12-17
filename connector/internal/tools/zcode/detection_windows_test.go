@@ -101,7 +101,7 @@ func TestCLILine(t *testing.T) {
 		{`C:\z\zcode.exe`, "", "windows", []string{`C:\z\zcode.exe`}},
 		{"/opt/ZCode/zcode", "/opt/ZCode/resources/glm/zcode.cjs", "linux",
 			[]string{"/opt/ZCode/zcode", "/opt/ZCode/resources/glm/zcode.cjs"}},
-		{"/home/l/.local/bin/zcode", "", "linux", []string{"/home/l/.local/bin/zcode"}},
+		{"/home/alice/.local/bin/zcode", "", "linux", []string{"/home/alice/.local/bin/zcode"}},
 	} {
 		had := cliLine(cases.binary, cases.script, cases.goos)
 		if strings.Join(had, " ") != strings.Join(cases.expected, " ") {
