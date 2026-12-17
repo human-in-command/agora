@@ -87,6 +87,9 @@ func newTestAgent(t *testing.T) (*Agent, *fakeMachine) {
 		if err := os.WriteFile(output, []byte(loadFixture(t, "turn_success.jsonl")), 0o600); err != nil {
 			return nil, err
 		}
+		// like the real pi: the session file exists from the start of the
+		// turn (before it is returned, so before the turn is followed)
+		writeSessionAtStart(t, a, argv)
 		return newFakeTurn(loadFixture(t, "turn_success.jsonl")), nil
 	}
 	a.offService = nil
@@ -101,6 +104,29 @@ func newTestAgent(t *testing.T) (*Agent, *fakeMachine) {
 	a.readAuth = func() map[string]bool { return map[string]bool{"openrouter": true} }
 	a.getenv = func(string) string { return "" }
 	return a, m
+}
+
+// writeSessionAtStart: writes the Pi session file of the turn's `--session-id`
+// under the agent's session store — what the real pi does at process start,
+// before any turn result can be read back.
+func writeSessionAtStart(t *testing.T, a *Agent, argv []string) {
+	t.Helper()
+	id := ""
+	for i, x := range argv {
+		if x == "--session-id" && i+1 < len(argv) {
+			id = argv[i+1]
+		}
+	}
+	if id == "" {
+		t.Fatal("no --session-id in the turn argv")
+	}
+	if err := os.MkdirAll(a.sessionsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	name := "2026-01-01T00_00_00_000Z_" + id + ".jsonl"
+	if err := os.WriteFile(filepath.Join(a.sessionsDir, name), []byte(loadFixture(t, "session_file.jsonl")), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestDetectInstallationNoBinary(t *testing.T) {
@@ -184,11 +210,8 @@ func TestLaunchTurnAndReadings(t *testing.T) {
 	if !KeyRe.MatchString(launched.SessionKey) || launched.Job != launched.SessionKey {
 		t.Fatalf("launched: %+v", launched)
 	}
-	// the session file appears under the key once Pi runs (here: pre-seeded)
-	if err := os.WriteFile(filepath.Join(a.sessionsDir, "2026-01-01T00_00_00_000Z_"+launched.SessionKey+".jsonl"),
-		[]byte(loadFixture(t, "session_file.jsonl")), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	// the session file was written by the fake at turn start (like the real
+	// pi at process start), so the follow reads it deterministically
 	// wait for the first turn to be followed to its end
 	a.mu.Lock()
 	c := a.convs[launched.SessionKey]
