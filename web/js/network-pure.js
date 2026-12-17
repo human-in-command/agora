@@ -1,6 +1,6 @@
 // @ts-check
 /*
- * Odea v2 — network-pure.js: the nineteen modules of the Network view, kept under one
+ * Odea v2 — network-pure.js: the eighteen modules of the Network view, kept under one
  * name for their importers. Every symbol moved to the module that owns its concern, none
  * rewritten; this file only re-exports them. The dependency goes one way, bottom to top:
  * scene-state, arrival, electrons, strip, liveliness, long-periods, labels, framing,
