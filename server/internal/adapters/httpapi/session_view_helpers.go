@@ -447,12 +447,21 @@ func parseActionLaunchLevel(paramsRaw []byte) string {
 	return domain.ParseActionLaunchLevel(paramsRaw)
 }
 
-func resolvedSessionLevelVal(tool string, model *string, effort string, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) any {
+// resolvedSessionLevelPtr is the typed core: the resolved level, or nil when
+// the session has no model or no level resolves.
+func resolvedSessionLevelPtr(tool string, model *string, effort string, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) *string {
 	if model == nil || strings.TrimSpace(*model) == "" {
 		return nil
 	}
 	if lvl := domain.ResolveSessionLevel(tool, *model, effort, choices, legacy); lvl != "" {
-		return lvl
+		return &lvl
+	}
+	return nil
+}
+
+func resolvedSessionLevelVal(tool string, model *string, effort string, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) any {
+	if lvl := resolvedSessionLevelPtr(tool, model, effort, choices, legacy); lvl != nil {
+		return *lvl
 	}
 	return nil
 }

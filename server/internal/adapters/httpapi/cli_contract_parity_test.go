@@ -166,12 +166,12 @@ func TestCLIContractCapabilitiesMetricsAgeAndMachinesModels(t *testing.T) {
 		ContextUsed: &used,
 		ContextMax:  &maxCtx,
 		MeasuredAt:  &measured,
-	}).(map[string]any)
+	}).(sessionMetricsMeasured)
 	if !ok {
-		t.Fatalf("expected metrics map, got nil")
+		t.Fatalf("expected measured metrics view, got nil")
 	}
-	if view["age_s"] != 12 {
-		t.Fatalf("age_s=%v, want 12", view["age_s"])
+	if view.AgeS == nil || *view.AgeS != 12 {
+		t.Fatalf("age_s=%v, want 12", view.AgeS)
 	}
 
 	declAny := map[string]any{

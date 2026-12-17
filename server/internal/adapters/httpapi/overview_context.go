@@ -16,342 +16,265 @@ import (
 // filterOverviewByContext filters a built overview payload in place. No-op without a filter.
 // `teamVisible`: each team's visibility (`teamsVisibleUnder`); a team it marks hidden leaves
 // with its liaisons, whatever its activity. Nil: teams are judged on their activity only.
-func filterOverviewByContext(payload map[string]any, mode string, teamVisible map[int64]bool) {
+func filterOverviewByContext(payload *uiOverviewResponse, mode string, teamVisible map[int64]bool) {
 	if mode == "" || mode == domain.SpaceKeyAll || payload == nil {
 		return
 	}
-	win, _ := payload["window"].(map[string]any)
-	if win == nil {
-		return
-	}
-	rawSessions, _ := win["sessions"].([]map[string]any)
-	rawThreads, _ := win["threads"].([]map[string]any)
+	win := &payload.Window
+	keptThreadIDs, hiddenThreadIDs, threads := filterOverviewThreads(win.Threads, mode)
+	sessions, _, hiddenCodes := filterOverviewSessions(win.Sessions, win.Threads, mode, keptThreadIDs)
+	filterOverviewCrossRefs(sessions, threads, keptThreadIDs, hiddenCodes)
+	humans, guests := filterOverviewHumansGuests(win, threads, keptThreadIDs)
+	filterOverviewCountsSeries(win, sessions, threads, humans, guests)
+	filterOverviewSharing(payload, sessions, threads, hiddenThreadIDs, hiddenCodes, teamVisible)
+}
 
-	// Threads: their derived tags.
-	keptThreadIDs := make(map[int64]bool, len(rawThreads))
-	hiddenThreadIDs := make(map[int64]bool)
-	threads := make([]map[string]any, 0, len(rawThreads))
+// filterOverviewThreads keeps the threads of the selected context and reports the kept and
+// hidden thread ids.
+func filterOverviewThreads(rawThreads []uiOverviewThread, mode string) (keptThreadIDs, hiddenThreadIDs map[int64]bool, threads []uiOverviewThread) {
+	keptThreadIDs = make(map[int64]bool, len(rawThreads))
+	hiddenThreadIDs = make(map[int64]bool)
+	threads = make([]uiOverviewThread, 0, len(rawThreads))
 	for _, t := range rawThreads {
-		id := anyInt64(t["id"])
-		if domain.SpaceSetVisible(spaceSetOf(t), mode) {
-			keptThreadIDs[id] = true
+		if domain.SpaceSetVisible(domain.SpaceSet{Keys: t.Spaces, AllSpaces: t.AllSpaces}, mode) {
+			keptThreadIDs[t.ID] = true
 			threads = append(threads, t)
 		} else {
-			hiddenThreadIDs[id] = true
+			hiddenThreadIDs[t.ID] = true
 		}
 	}
+	return keptThreadIDs, hiddenThreadIDs, threads
+}
 
-	// Sessions: their own tags; a foreign session (another user's, whose tags come from the
-	// threads it takes part in) also leaves when every thread it takes part in left.
-	threadsOfCode := make(map[string][]int64)
-	for _, t := range rawThreads {
-		id := anyInt64(t["id"])
-		for _, p := range mapList(t["sessions"]) {
-			if c, _ := p["code"].(string); c != "" {
-				threadsOfCode[c] = append(threadsOfCode[c], id)
-			}
-		}
-		for _, c := range stringList(t["members"]) {
-			threadsOfCode[c] = append(threadsOfCode[c], id)
-		}
-	}
-	sessions := make([]map[string]any, 0, len(rawSessions))
-	keptCodes := make(map[string]bool)
+// filterOverviewSessions keeps the sessions of the selected context — a foreign session also
+// leaves when every thread it takes part in left — and reports the kept and hidden session
+// codes. `rawThreads` feeds the code-to-threads index.
+func filterOverviewSessions(rawSessions []uiOverviewSession, rawThreads []uiOverviewThread, mode string, keptThreadIDs map[int64]bool) (sessions []uiOverviewSession, keptCodes, hiddenCodes map[string]bool) {
+	threadsOfCode := overviewThreadsOfCode(rawThreads)
+	sessions = make([]uiOverviewSession, 0, len(rawSessions))
+	keptCodes = make(map[string]bool)
 	for _, s := range rawSessions {
-		if !domain.SpaceSetVisible(spaceSetOf(s), mode) {
+		if !domain.SpaceSetVisible(domain.SpaceSet{Keys: s.Spaces, AllSpaces: s.AllSpaces}, mode) {
 			continue
 		}
-		if mine, ok := s["is_mine"].(bool); ok && !mine && !foreignSessionStays(s, threadsOfCode, keptThreadIDs) {
+		if !s.IsMine && !foreignSessionStays(&s, threadsOfCode, keptThreadIDs) {
 			continue
 		}
 		sessions = append(sessions, s)
-		if c, _ := s["code"].(string); c != "" {
-			keptCodes[c] = true
+		if s.Code != "" {
+			keptCodes[s.Code] = true
 		}
-		for _, c := range stringList(s["handoff_codes"]) {
-			keptCodes[c] = true
+		for _, c := range s.HandoffCodes {
+			if c != "" {
+				keptCodes[c] = true
+			}
 		}
 	}
-	hiddenCodes := make(map[string]bool)
+	hiddenCodes = make(map[string]bool)
 	for _, s := range rawSessions {
-		if c, _ := s["code"].(string); c != "" && !keptCodes[c] {
-			hiddenCodes[c] = true
+		if s.Code != "" && !keptCodes[s.Code] {
+			hiddenCodes[s.Code] = true
 		}
-		for _, c := range stringList(s["handoff_codes"]) {
-			if !keptCodes[c] {
+		for _, c := range s.HandoffCodes {
+			if c != "" && !keptCodes[c] {
 				hiddenCodes[c] = true
 			}
 		}
 	}
+	return sessions, keptCodes, hiddenCodes
+}
 
-	// Cross-references: a kept session lists only kept threads, a kept thread only kept
-	// sessions.
-	for i, s := range sessions {
-		if ths, ok := s["threads"].([]map[string]any); ok {
-			kept := keepWhere(ths, func(p map[string]any) bool { return keptThreadIDs[anyInt64(p["thread_id"])] })
-			if len(kept) != len(ths) {
-				sessions[i] = copyWith(s, "threads", kept)
+// overviewThreadsOfCode indexes each thread by the codes of its session lines and members.
+func overviewThreadsOfCode(rawThreads []uiOverviewThread) map[string][]int64 {
+	threadsOfCode := make(map[string][]int64)
+	for _, t := range rawThreads {
+		for _, p := range t.Sessions {
+			if p.Code != "" {
+				threadsOfCode[p.Code] = append(threadsOfCode[p.Code], t.ID)
+			}
+		}
+		for _, c := range t.Members {
+			if c != "" {
+				threadsOfCode[c] = append(threadsOfCode[c], t.ID)
 			}
 		}
 	}
-	for i, t := range threads {
+	return threadsOfCode
+}
+
+// filterOverviewCrossRefs: a kept session lists only kept threads, a kept thread only kept
+// sessions and members.
+func filterOverviewCrossRefs(sessions []uiOverviewSession, threads []uiOverviewThread, keptThreadIDs map[int64]bool, hiddenCodes map[string]bool) {
+	for i := range sessions {
+		ths := sessions[i].Threads
+		kept := make([]uiOverviewSessionThread, 0, len(ths))
+		for _, p := range ths {
+			if keptThreadIDs[p.ThreadID] {
+				kept = append(kept, p)
+			}
+		}
+		if len(kept) != len(ths) {
+			sessions[i].Threads = kept
+		}
+	}
+	for i := range threads {
 		if len(hiddenCodes) == 0 {
 			break
 		}
-		c := t
-		if ts, ok := t["sessions"].([]map[string]any); ok {
-			kept := keepWhere(ts, func(p map[string]any) bool { c, _ := p["code"].(string); return !hiddenCodes[c] })
-			if len(kept) != len(ts) {
-				c = copyWith(c, "sessions", kept)
-			}
-		}
-		if mem, ok := t["members"].([]string); ok {
-			kept := make([]string, 0, len(mem))
-			for _, code := range mem {
-				if !hiddenCodes[code] {
-					kept = append(kept, code)
-				}
-			}
-			if len(kept) != len(mem) {
-				c = copyWith(c, "members", kept)
-			}
-		}
-		threads[i] = c
+		filterOverviewThreadCrossRefs(&threads[i], hiddenCodes)
 	}
+}
 
-	// Humans: only their messages in kept threads.
+// filterOverviewThreadCrossRefs keeps in one thread only the sessions and members whose
+// code is not hidden.
+func filterOverviewThreadCrossRefs(t *uiOverviewThread, hiddenCodes map[string]bool) {
+	if len(t.Sessions) > 0 {
+		kept := make([]uiOverviewThreadSession, 0, len(t.Sessions))
+		for _, p := range t.Sessions {
+			if !hiddenCodes[p.Code] {
+				kept = append(kept, p)
+			}
+		}
+		if len(kept) != len(t.Sessions) {
+			t.Sessions = kept
+		}
+	}
+	if len(t.Members) > 0 {
+		kept := make([]string, 0, len(t.Members))
+		for _, code := range t.Members {
+			if !hiddenCodes[code] {
+				kept = append(kept, code)
+			}
+		}
+		if len(kept) != len(t.Members) {
+			t.Members = kept
+		}
+	}
+}
+
+// filterOverviewHumansGuests filters the human lines (only their messages in kept threads,
+// with recomputed counts) and keeps the guests of kept threads only.
+func filterOverviewHumansGuests(win *uiOverviewWindow, threads []uiOverviewThread, keptThreadIDs map[int64]bool) (humans []uiOverviewHuman, guests []uiOverviewGuest) {
 	recentByHandle := make(map[string]int)
 	for _, t := range threads {
-		for _, hx := range mapList(t["humans"]) {
-			if hd, _ := hx["handle"].(string); hd != "" {
-				recentByHandle[hd] += int(anyInt64(hx["recent"]))
+		for _, hx := range t.Humans {
+			if hx.Handle != "" {
+				recentByHandle[hx.Handle] += hx.Recent
 			}
 		}
 	}
-	rawHumans, _ := win["humans"].([]map[string]any)
-	humans := make([]map[string]any, 0, len(rawHumans))
+	rawHumans := win.Humans
+	humans = make([]uiOverviewHuman, 0, len(rawHumans))
 	for _, x := range rawHumans {
-		ths, ok := x["threads"].([]map[string]any)
-		if !ok {
-			humans = append(humans, x)
-			continue
-		}
-		kept := keepWhere(ths, func(p map[string]any) bool { return keptThreadIDs[anyInt64(p["thread_id"])] })
-		if len(kept) == len(ths) {
-			humans = append(humans, x)
-			continue
-		}
-		msgs := 0
-		for _, p := range kept {
-			msgs += int(anyInt64(p["messages"]))
-		}
-		recent := 0
-		if hd, _ := x["handle"].(string); hd != "" {
-			if n, ok := recentByHandle[hd]; ok {
-				recent = n
-			} else if msgs > 0 {
-				recent = min(int(anyInt64(x["recent"])), msgs)
-			}
-		}
-		c := copyWith(x, "threads", kept)
-		c["messages"] = msgs
-		c["recent"] = recent
-		humans = append(humans, c)
+		humans = append(humans, filterOverviewHuman(x, recentByHandle, keptThreadIDs))
 	}
-
-	// Gateway guests: those of a kept thread.
-	rawGuests, _ := win["guests"].([]map[string]any)
-	guests := keepWhere(rawGuests, func(g map[string]any) bool {
-		if _, ok := g["thread_id"]; ok && g["thread_id"] != nil {
-			return keptThreadIDs[anyInt64(g["thread_id"])]
+	rawGuests := win.Guests
+	guests = make([]uiOverviewGuest, 0, len(rawGuests))
+	for _, g := range rawGuests {
+		if keptThreadIDs[g.ThreadID] {
+			guests = append(guests, g)
 		}
-		return true
-	})
+	}
+	return humans, guests
+}
 
-	// Counts and series, from what stays.
+// filterOverviewHuman filters one human line's threads and recomputes its counts.
+func filterOverviewHuman(x uiOverviewHuman, recentByHandle map[string]int, keptThreadIDs map[int64]bool) uiOverviewHuman {
+	ths := x.Threads
+	if ths == nil {
+		return x
+	}
+	kept := make([]uiOverviewHumanThread, 0, len(ths))
+	for _, p := range ths {
+		if keptThreadIDs[p.ThreadID] {
+			kept = append(kept, p)
+		}
+	}
+	if len(kept) == len(ths) {
+		return x
+	}
+	msgs := 0
+	for _, p := range kept {
+		msgs += p.Messages
+	}
+	recent := 0
+	if x.Handle != "" {
+		if n, ok := recentByHandle[x.Handle]; ok {
+			recent = n
+		} else if msgs > 0 {
+			recent = min(x.Recent, msgs)
+		}
+	}
+	c := x
+	c.Threads = kept
+	c.Messages = msgs
+	c.Recent = recent
+	return c
+}
+
+// filterOverviewCountsSeries recomputes the counts and the series from what stays, and
+// stores the filtered lists back into the window.
+func filterOverviewCountsSeries(win *uiOverviewWindow, sessions []uiOverviewSession, threads []uiOverviewThread, humans []uiOverviewHuman, guests []uiOverviewGuest) {
 	listening, busy, silent, messages := 0, 0, 0, 0
 	for _, s := range sessions {
-		if s["ended_at"] != nil || s["state"] == "ended" {
+		if s.EndedAt != nil || s.State == "ended" {
 			continue
 		}
 		switch {
-		case s["state"] == "busy" || s["state"] == "working":
+		case s.State == "busy" || s.State == "working":
 			busy++
-		case s["state"] == "listening":
+		case s.State == "listening":
 			listening++
-		case s["state"] == "unreachable" || s["state"] == "silent":
+		case s.State == "unreachable" || s.State == "silent":
 			silent++
 		}
 	}
 	for _, t := range threads {
-		messages += int(anyInt64(t["messages"]))
+		messages += t.Messages
 	}
-	counts := map[string]any{}
-	if old, ok := win["counts"].(map[string]any); ok {
-		for k, v := range old {
-			counts[k] = v
-		}
-	}
-	counts["messages"] = messages
-	counts["threads"] = len(threads)
-	counts["listening"] = listening
-	counts["busy"] = busy
-	counts["silent"] = silent
-	counts["humans"] = len(humans)
-	counts["guests"] = len(guests)
-	if series, ok := win["series"].([]int); ok {
-		out := make([]int, len(series))
+	counts := win.Counts
+	counts.Messages = messages
+	counts.Threads = len(threads)
+	counts.Listening = listening
+	counts.Busy = busy
+	counts.Silent = silent
+	counts.Humans = len(humans)
+	counts.Guests = len(guests)
+	if win.Series != nil {
+		out := make([]int, len(win.Series))
 		for _, t := range threads {
-			if ts, ok := t["series"].([]int); ok {
-				for i, n := range ts {
-					if i < len(out) {
-						out[i] += n
-					}
+			for i, n := range t.Series {
+				if i < len(out) {
+					out[i] += n
 				}
 			}
 		}
-		win["series"] = out
+		win.Series = out
 	}
-	win["sessions"] = sessions
-	win["threads"] = threads
-	win["humans"] = humans
-	win["guests"] = guests
-	win["counts"] = counts
-
-	// Sharing: liaisons of hidden sessions leave, so do team agents of hidden sessions and
-	// shared threads that left; a team whose whole activity left goes too.
-	teamHidden := func(id any) bool {
-		v, known := teamVisible[anyInt64(id)]
-		return known && !v
-	}
-	if ls, ok := payload["liaisons"].([]map[string]any); ok {
-		payload["liaisons"] = keepWhere(ls, func(l map[string]any) bool {
-			if team, ok := l["team"].(map[string]any); ok && teamHidden(team["id"]) {
-				return false
-			}
-			c, _ := l["session_code"].(string)
-			return c == "" || !hiddenCodes[c]
-		})
-	}
-	for i, s := range sessions {
-		if ls, ok := s["liaisons"].([]map[string]any); ok && len(ls) > 0 {
-			kept := keepWhere(ls, func(l map[string]any) bool { return !teamHidden(l["id"]) })
-			if len(kept) != len(ls) {
-				sessions[i] = copyWith(s, "liaisons", kept)
-			}
-		}
-	}
-	filterTeams := func(list []map[string]any) []map[string]any {
-		out := make([]map[string]any, 0, len(list))
-		for _, team := range list {
-			if teamHidden(team["id"]) {
-				continue
-			}
-			agents, _ := team["agents"].([]map[string]any)
-			shared, _ := team["shared_threads"].([]map[string]any)
-			keptAgents := keepWhere(agents, func(a map[string]any) bool {
-				c, _ := a["session_code"].(string)
-				return c == "" || !hiddenCodes[c]
-			})
-			keptShared := keepWhere(shared, func(th map[string]any) bool { return !hiddenThreadIDs[anyInt64(th["id"])] })
-			// The team rule (`teamVisible`, shared with the Teams tab) decides when it is
-			// known; only without it does a team whose whole activity left go.
-			hadActivity := len(agents) > 0 || len(shared) > 0
-			if teamVisible == nil && hadActivity && len(keptAgents) == 0 && len(keptShared) == 0 {
-				continue
-			}
-			if len(keptAgents) == len(agents) && len(keptShared) == len(shared) {
-				out = append(out, team)
-				continue
-			}
-			c := copyWith(team, "agents", keptAgents)
-			c["shared_threads"] = keptShared
-			out = append(out, c)
-		}
-		return out
-	}
-	liaisons, _ := payload["liaisons"].([]map[string]any)
-	teams, hasTeams := payload["teams"].([]map[string]any)
-	if hasTeams {
-		teams = filterTeams(teams)
-		payload["teams"] = teams
-	}
-	keptOrgIDs := make(map[int64]bool)
-	for _, t := range teams {
-		if t["organization_id"] != nil {
-			keptOrgIDs[anyInt64(t["organization_id"])] = true
-		}
-	}
-	for _, l := range liaisons {
-		if team, ok := l["team"].(map[string]any); ok && team["organization_id"] != nil {
-			keptOrgIDs[anyInt64(team["organization_id"])] = true
-		}
-	}
-	filterOrgs := func(list []map[string]any) []map[string]any {
-		if hasTeams && len(teams) == 0 && len(liaisons) == 0 {
-			return []map[string]any{}
-		}
-		if len(keptOrgIDs) == 0 {
-			return list
-		}
-		return keepWhere(list, func(o map[string]any) bool { return keptOrgIDs[anyInt64(o["id"])] })
-	}
-	if orgs, ok := payload["organizations"].([]map[string]any); ok {
-		payload["organizations"] = filterOrgs(orgs)
-	}
-	if sh, ok := payload["sharing"].(map[string]any); ok {
-		c := make(map[string]any, len(sh))
-		for k, v := range sh {
-			c[k] = v
-		}
-		if st, ok := sh["teams"].([]map[string]any); ok {
-			c["teams"] = filterTeams(st)
-		}
-		if so, ok := sh["organizations"].([]map[string]any); ok {
-			c["organizations"] = filterOrgs(so)
-		}
-		active := len(liaisons) > 0
-		for _, t := range teams {
-			if active {
-				break
-			}
-			if len(mapList(t["agents"])) > 0 {
-				active = true
-			}
-			for _, th := range mapList(t["shared_threads"]) {
-				if openThreadState(th["state"]) {
-					active = true
-				}
-			}
-		}
-		for _, t := range threads {
-			if !active && openThreadState(t["state"]) && (!isNilValue(t["sharing"]) || !isNilValue(t["team_id"])) {
-				active = true
-			}
-		}
-		c["active"] = active
-		payload["sharing"] = c
-	}
+	win.Sessions = sessions
+	win.Threads = threads
+	win.Humans = humans
+	win.Guests = guests
+	win.Counts = counts
 }
 
 // foreignSessionStays: a foreign session with no thread and no team liaison stays; otherwise
 // it stays while it has a liaison or one of its threads stays.
-func foreignSessionStays(s map[string]any, threadsOfCode map[string][]int64, keptThreadIDs map[int64]bool) bool {
-	liaisons := mapList(s["liaisons"])
-	if len(liaisons) > 0 {
+func foreignSessionStays(s *uiOverviewSession, threadsOfCode map[string][]int64, keptThreadIDs map[int64]bool) bool {
+	if len(s.Liaisons) > 0 {
 		return true
 	}
 	ids := make([]int64, 0)
-	for _, p := range mapList(s["threads"]) {
-		if p["thread_id"] != nil {
-			ids = append(ids, anyInt64(p["thread_id"]))
+	for _, p := range s.Threads {
+		ids = append(ids, p.ThreadID)
+	}
+	if s.Code != "" {
+		ids = append(ids, threadsOfCode[s.Code]...)
+	}
+	for _, hc := range s.HandoffCodes {
+		if hc != "" {
+			ids = append(ids, threadsOfCode[hc]...)
 		}
-	}
-	if c, _ := s["code"].(string); c != "" {
-		ids = append(ids, threadsOfCode[c]...)
-	}
-	for _, hc := range stringList(s["handoff_codes"]) {
-		ids = append(ids, threadsOfCode[hc]...)
 	}
 	if len(ids) == 0 {
 		return true

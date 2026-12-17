@@ -13,17 +13,17 @@ import (
 
 func TestThreadHumanEntriesFlagMember(t *testing.T) {
 	// What the per-thread pass accumulates: one entry per human who wrote in the window.
-	byID := map[int64]map[string]any{
-		7: {"agent_id": int64(7), "handle": "stays@agora", "messages": 3, "recent": 1, "series": []int{1, 2}},
-		9: {"agent_id": int64(9), "handle": "left@agora", "messages": 2, "recent": 0, "series": []int{2, 0}},
+	byID := map[int64]*uiOverviewThreadHuman{
+		7: {AgentID: 7, Handle: "stays@agora", Messages: 3, Recent: 1, Series: []int{1, 2}},
+		9: {AgentID: 9, Handle: "left@agora", Messages: 2, Recent: 0, Series: []int{2, 0}},
 	}
 	members := []humanMemberRow{{agentID: 7, handle: "stays@agora"}, {agentID: 12, handle: "mute@agora"}}
 
 	got := threadHumanEntries([]int64{9, 7}, byID, members)
 
-	want := []map[string]any{
-		{"agent_id": int64(9), "handle": "left@agora", "messages": 2, "recent": 0, "series": []int{2, 0}, "member": false},
-		{"agent_id": int64(7), "handle": "stays@agora", "messages": 3, "recent": 1, "series": []int{1, 2}, "member": true},
+	want := []uiOverviewThreadHuman{
+		{AgentID: 9, Handle: "left@agora", Messages: 2, Recent: 0, Series: []int{2, 0}, Member: false},
+		{AgentID: 7, Handle: "stays@agora", Messages: 3, Recent: 1, Series: []int{1, 2}, Member: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("threads[].humans =\n%v\nwant\n%v", got, want)
@@ -32,14 +32,14 @@ func TestThreadHumanEntriesFlagMember(t *testing.T) {
 
 // Nobody takes part in the thread any more: the authors stay, all flagged false.
 func TestThreadHumanEntriesWithoutCurrentMember(t *testing.T) {
-	byID := map[int64]map[string]any{9: {"agent_id": int64(9), "messages": 2}}
+	byID := map[int64]*uiOverviewThreadHuman{9: {AgentID: 9, Messages: 2}}
 	for _, members := range [][]humanMemberRow{nil, {}} {
 		got := threadHumanEntries([]int64{9}, byID, members)
-		if len(got) != 1 || got[0]["member"] != false || got[0]["messages"] != 2 {
+		if len(got) != 1 || got[0].Member != false || got[0].Messages != 2 {
 			t.Errorf("members %v: threads[].humans = %v, want one entry, member=false, messages=2", members, got)
 		}
 	}
-	if got := threadHumanEntries(nil, map[int64]map[string]any{}, nil); len(got) != 0 {
+	if got := threadHumanEntries(nil, map[int64]*uiOverviewThreadHuman{}, nil); len(got) != 0 {
 		t.Errorf("without human author: threads[].humans = %v, want none", got)
 	}
 }
@@ -51,9 +51,9 @@ func TestHumanThreadEntriesFlagMember(t *testing.T) {
 
 	got := humanThreadEntries(7, counts, members)
 
-	want := []map[string]any{
-		{"thread_id": int64(10), "messages": 5, "member": true},
-		{"thread_id": int64(11), "messages": 2, "member": false},
+	want := []uiOverviewHumanThread{
+		{ThreadID: 10, Messages: 5, Member: boolPtr(true)},
+		{ThreadID: 11, Messages: 2, Member: boolPtr(false)},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("humans[].threads =\n%v\nwant\n%v", got, want)
@@ -64,7 +64,7 @@ func TestHumanThreadEntriesFlagMember(t *testing.T) {
 // drawn, as with an older server.
 func TestHumanThreadEntriesWithoutMembersCarryNoFlag(t *testing.T) {
 	got := humanThreadEntries(7, []humanThreadCount{{threadID: 11, count: 2}}, nil)
-	want := []map[string]any{{"thread_id": int64(11), "messages": 2}}
+	want := []uiOverviewHumanThread{{ThreadID: 11, Messages: 2}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("humans[].threads = %v, want %v (no member flag)", got, want)
 	}

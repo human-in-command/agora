@@ -257,27 +257,32 @@ const (
 	gatewaySilentWindow = 15 * time.Minute
 )
 
-func buildGatewayPresence(seenAt, prevCallAt *time.Time, readUpto int64, now time.Time) map[string]any {
+// uiGatewayPresence is the public presence object of a code gateway (guest):
+// all four keys are always on the wire, the nullable ones as null.
+type uiGatewayPresence struct {
+	State    string `json:"state"`
+	SinceS   *int64 `json:"since_s"`
+	PaceS    *int64 `json:"pace_s"`
+	ReadUpto int64  `json:"read_up_to"`
+}
+
+func buildGatewayPresence(seenAt, prevCallAt *time.Time, readUpto int64, now time.Time) *uiGatewayPresence {
 	if seenAt == nil {
-		return map[string]any{
-			"state":      "never",
-			"since_s":    nil,
-			"pace_s":     nil,
-			"read_up_to": readUpto,
-		}
+		return &uiGatewayPresence{State: "never", ReadUpto: readUpto}
 	}
 	sinceDur := now.Sub(*seenAt)
 	if sinceDur < 0 {
 		sinceDur = 0
 	}
 	sinceS := int64((sinceDur + time.Second/2) / time.Second)
-	var paceS any
+	var paceS *int64
 	if prevCallAt != nil {
 		paceDur := seenAt.Sub(*prevCallAt)
 		if paceDur < 0 {
 			paceDur = 0
 		}
-		paceS = int64((paceDur + time.Second/2) / time.Second)
+		p := int64((paceDur + time.Second/2) / time.Second)
+		paceS = &p
 	}
 	state := "silent"
 	switch {
@@ -286,11 +291,11 @@ func buildGatewayPresence(seenAt, prevCallAt *time.Time, readUpto int64, now tim
 	case sinceDur < gatewaySilentWindow:
 		state = "seen"
 	}
-	return map[string]any{
-		"state":      state,
-		"since_s":    sinceS,
-		"pace_s":     paceS,
-		"read_up_to": readUpto,
+	return &uiGatewayPresence{
+		State:    state,
+		SinceS:   &sinceS,
+		PaceS:    paceS,
+		ReadUpto: readUpto,
 	}
 }
 

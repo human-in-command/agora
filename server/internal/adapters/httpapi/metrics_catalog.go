@@ -281,21 +281,67 @@ func derefString(p *string) string {
 	return *p
 }
 
+// sessionMetricsView is the `metrics` object of a session line. The measured
+// shape carries all seventeen keys; the failed shape only the eight shared
+// ones, so the two wire shapes are two structs behind one interface. A nil
+// interface encodes to null, exactly like the former nil map value.
+type sessionMetricsView interface {
+	isSessionMetricsView()
+	metricsPercent() *int
+}
+
+// sessionMetricsMeasured is the measured shape: every key is always present,
+// the nullable ones as null.
+type sessionMetricsMeasured struct {
+	Model                 *string `json:"model"`
+	Nature                string  `json:"nature"`
+	State                 string  `json:"state"`
+	Reason                *string `json:"reason"`
+	ContextUsed           *int    `json:"context_used"`
+	ContextMax            *int    `json:"context_max"`
+	ContextMaxSource      *string `json:"context_max_source"`
+	ContextMaxReliability *string `json:"context_max_reliability"`
+	ContextMaxNote        *string `json:"context_max_note"`
+	Percent               *int    `json:"percent"`
+	InTurnMeasured        *bool   `json:"in_turn_measured"`
+	InTurn                *bool   `json:"in_turn"`
+	MeasuredAt            *string `json:"measured_at"`
+	MeasuredFor           *string `json:"measured_for"`
+	AgeS                  *int    `json:"age_s"`
+	Stale                 bool    `json:"stale"`
+	ValueStale            bool    `json:"value_stale"`
+}
+
+func (sessionMetricsMeasured) isSessionMetricsView()  {}
+func (m sessionMetricsMeasured) metricsPercent() *int { return m.Percent }
+
+// sessionMetricsFailed is the failed shape: only the eight shared keys appear.
+type sessionMetricsFailed struct {
+	Model       *string `json:"model"`
+	Nature      string  `json:"nature"`
+	State       string  `json:"state"`
+	Reason      *string `json:"reason"`
+	MeasuredAt  *string `json:"measured_at"`
+	ContextUsed *int    `json:"context_used"`
+	ContextMax  *int    `json:"context_max"`
+	Percent     *int    `json:"percent"`
+}
+
+func (sessionMetricsFailed) isSessionMetricsView()  {}
+func (m sessionMetricsFailed) metricsPercent() *int { return m.Percent }
+
 // buildSessionMetricsView returns the enriched metrics JSON object matching the UI contract,
 // or nil when no measurement or failure has been recorded.
-func buildSessionMetricsView(now time.Time, in SessionMetricsInput) any {
+func buildSessionMetricsView(now time.Time, in SessionMetricsInput) sessionMetricsView {
 	state := normalizeMetricState(derefString(in.State))
 	nature := normalizeMetricNature(derefString(in.Nature), in.AgentType)
 	if state == "failed" {
-		return map[string]any{
-			"model":        in.Model,
-			"nature":       nature,
-			"state":        "failed",
-			"reason":       in.Reason,
-			"measured_at":  nullableTime(in.MeasuredAt),
-			"context_used": nil,
-			"context_max":  nil,
-			"percent":      nil,
+		return sessionMetricsFailed{
+			Model:      in.Model,
+			Nature:     nature,
+			State:      "failed",
+			Reason:     in.Reason,
+			MeasuredAt: nullableTimeStr(in.MeasuredAt),
 		}
 	}
 	if in.MeasuredAt == nil && in.ContextUsed == nil && in.ContextMax == nil &&
@@ -305,15 +351,15 @@ func buildSessionMetricsView(now time.Time, in SessionMetricsInput) any {
 
 	win := resolveContextWindow(derefString(in.Model), in.ContextMax, in.DeclaredModels)
 
-	var pct any
+	var pct *int
 	if nature != "cumulative" && in.ContextUsed != nil && win.Value != nil && *win.Value > 0 {
 		p := int(math.Round(100.0 * float64(*in.ContextUsed) / float64(*win.Value)))
 		if p <= 100 {
-			pct = p
+			pct = &p
 		}
 	}
 
-	var freshInTurn any
+	var freshInTurn *bool
 	if in.InTurn != nil {
 		fresh := false
 		if *in.InTurn {
@@ -325,17 +371,17 @@ func buildSessionMetricsView(now time.Time, in SessionMetricsInput) any {
 				fresh = true
 			}
 		}
-		freshInTurn = fresh
+		freshInTurn = &fresh
 	}
 
 	stale := false
-	var ageS any
+	var ageS *int
 	if in.MeasuredAt != nil {
 		secs := int(math.Round(now.Sub(*in.MeasuredAt).Seconds()))
 		if secs < 0 {
 			secs = 0
 		}
-		ageS = secs
+		ageS = &secs
 		if in.EndedAt == nil && now.Sub(*in.MeasuredAt) > metricStaleReception {
 			stale = true
 		}
@@ -347,24 +393,24 @@ func buildSessionMetricsView(now time.Time, in SessionMetricsInput) any {
 	}
 	valueStale := valueRef != nil && now.Sub(*valueRef) > metricStaleValue
 
-	return map[string]any{
-		"model":                   in.Model,
-		"nature":                  nature,
-		"state":                   state,
-		"reason":                  in.Reason,
-		"context_used":            in.ContextUsed,
-		"context_max":             win.Value,
-		"context_max_source":      nullableString(win.Source),
-		"context_max_reliability": nullableString(win.Reliability),
-		"context_max_note":        nullableString(win.Note),
-		"percent":                 pct,
-		"in_turn_measured":        in.InTurn,
-		"in_turn":                 freshInTurn,
-		"measured_at":             nullableTime(in.MeasuredAt),
-		"measured_for":            nullableTime(in.MeasuredFor),
-		"age_s":                   ageS,
-		"stale":                   stale,
-		"value_stale":             valueStale,
+	return sessionMetricsMeasured{
+		Model:                 in.Model,
+		Nature:                nature,
+		State:                 state,
+		Reason:                in.Reason,
+		ContextUsed:           in.ContextUsed,
+		ContextMax:            win.Value,
+		ContextMaxSource:      nullableStrPtr(win.Source),
+		ContextMaxReliability: nullableStrPtr(win.Reliability),
+		ContextMaxNote:        nullableStrPtr(win.Note),
+		Percent:               pct,
+		InTurnMeasured:        in.InTurn,
+		InTurn:                freshInTurn,
+		MeasuredAt:            nullableTimeStr(in.MeasuredAt),
+		MeasuredFor:           nullableTimeStr(in.MeasuredFor),
+		AgeS:                  ageS,
+		Stale:                 stale,
+		ValueStale:            valueStale,
 	}
 }
 

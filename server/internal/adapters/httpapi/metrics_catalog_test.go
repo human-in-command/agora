@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -97,27 +98,27 @@ func TestBuildSessionMetricsViewPercentAndFlags(t *testing.T) {
 			{ID: "gemini-4-neon-medium", Window: 1_048_576},
 		},
 	})
-	m, ok := raw.(map[string]any)
+	m, ok := raw.(sessionMetricsMeasured)
 	if !ok {
-		t.Fatalf("expected metrics map, got %T", raw)
+		t.Fatalf("expected measured metrics view, got %T", raw)
 	}
-	if got := m["context_max"].(*int); got == nil || *got != 1_048_576 {
-		t.Fatalf("expected context_max 1048576, got %v", m["context_max"])
+	if m.ContextMax == nil || *m.ContextMax != 1_048_576 {
+		t.Fatalf("expected context_max 1048576, got %v", m.ContextMax)
 	}
-	if got, _ := m["percent"].(int); got != 8 {
-		t.Fatalf("expected percent 8, got %v", m["percent"])
+	if m.Percent == nil || *m.Percent != 8 {
+		t.Fatalf("expected percent 8, got %v", m.Percent)
 	}
-	if m["context_max_source"] != "connector" {
-		t.Fatalf("expected context_max_source connector, got %v", m["context_max_source"])
+	if derefStrPtr(m.ContextMaxSource) != "connector" {
+		t.Fatalf("expected context_max_source connector, got %v", m.ContextMaxSource)
 	}
-	if m["stale"] != false {
-		t.Fatalf("expected stale=false, got %v", m["stale"])
+	if m.Stale != false {
+		t.Fatalf("expected stale=false, got %v", m.Stale)
 	}
-	if m["value_stale"] != true {
-		t.Fatalf("expected value_stale=true for 2h-old measured_for, got %v", m["value_stale"])
+	if m.ValueStale != true {
+		t.Fatalf("expected value_stale=true for 2h-old measured_for, got %v", m.ValueStale)
 	}
-	if m["in_turn"] != true {
-		t.Fatalf("expected fresh in_turn=true, got %v", m["in_turn"])
+	if m.InTurn == nil || *m.InTurn != true {
+		t.Fatalf("expected fresh in_turn=true, got %v", m.InTurn)
 	}
 
 	// Cumulative tool (cursor-agent) must never emit percent.
@@ -127,9 +128,12 @@ func TestBuildSessionMetricsViewPercentAndFlags(t *testing.T) {
 		ContextUsed: intPtr(500_000),
 		MeasuredAt:  &freshAt,
 	})
-	cum := cumRaw.(map[string]any)
-	if cum["nature"] != "cumulative" || cum["percent"] != nil {
-		t.Fatalf("expected cumulative with nil percent, got %v", cum)
+	cum, ok := cumRaw.(sessionMetricsMeasured)
+	if !ok {
+		t.Fatalf("expected measured metrics view, got %T", cumRaw)
+	}
+	if cum.Nature != "cumulative" || cum.Percent != nil {
+		t.Fatalf("expected cumulative with nil percent, got %+v", cum)
 	}
 
 	// Failed metric returns failure shape with nil gauge fields.
@@ -140,8 +144,74 @@ func TestBuildSessionMetricsViewPercentAndFlags(t *testing.T) {
 		Reason:     strPtr("transcript unreadable"),
 		MeasuredAt: &freshAt,
 	})
-	fail := failRaw.(map[string]any)
-	if fail["state"] != "failed" || fail["percent"] != nil || fail["context_used"] != nil {
-		t.Fatalf("unexpected failed metrics view: %v", fail)
+	fail, ok := failRaw.(sessionMetricsFailed)
+	if !ok {
+		t.Fatalf("expected failed metrics view, got %T", failRaw)
+	}
+	if fail.State != "failed" || fail.Percent != nil || fail.ContextUsed != nil {
+		t.Fatalf("unexpected failed metrics view: %+v", fail)
+	}
+}
+
+// TestSessionMetricsWireShapes pins the exact JSON keys of both metrics shapes:
+// the measured one carries all seventeen keys, the failed one only the eight
+// shared ones — the wire must not drift between them.
+func TestSessionMetricsWireShapes(t *testing.T) {
+	now := time.Date(2026, 12, 2, 13, 30, 0, 0, time.UTC)
+	measuredAt := now.Add(-30 * time.Second)
+	used := 88_768
+	maxCtx := 1_048_576
+
+	measured := buildSessionMetricsView(now, SessionMetricsInput{
+		Model: strPtr("gemini-4-neon-medium"), AgentType: "gemini",
+		ContextUsed: &used, ContextMax: &maxCtx, MeasuredAt: &measuredAt, InTurn: boolPtr(true),
+	})
+	mb, err := json.Marshal(measured)
+	if err != nil {
+		t.Fatalf("marshal measured: %v", err)
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(mb, &m); err != nil {
+		t.Fatalf("unmarshal measured: %v", err)
+	}
+	wantMeasuredKeys := []string{
+		"model", "nature", "state", "reason", "context_used", "context_max",
+		"context_max_source", "context_max_reliability", "context_max_note",
+		"percent", "in_turn_measured", "in_turn", "measured_at", "measured_for",
+		"age_s", "stale", "value_stale",
+	}
+	if len(m) != len(wantMeasuredKeys) {
+		t.Fatalf("measured shape has %d keys, want %d: %s", len(m), len(wantMeasuredKeys), mb)
+	}
+	for _, k := range wantMeasuredKeys {
+		if _, ok := m[k]; !ok {
+			t.Fatalf("measured shape missing key %q: %s", k, mb)
+		}
+	}
+
+	failed := buildSessionMetricsView(now, SessionMetricsInput{
+		Model: strPtr("m"), AgentType: "gemini", State: strPtr("failed"), MeasuredAt: &measuredAt,
+	})
+	fb, err := json.Marshal(failed)
+	if err != nil {
+		t.Fatalf("marshal failed: %v", err)
+	}
+	var f map[string]json.RawMessage
+	if err := json.Unmarshal(fb, &f); err != nil {
+		t.Fatalf("unmarshal failed: %v", err)
+	}
+	wantFailedKeys := []string{"model", "nature", "state", "reason", "measured_at", "context_used", "context_max", "percent"}
+	if len(f) != len(wantFailedKeys) {
+		t.Fatalf("failed shape has %d keys, want %d: %s", len(f), len(wantFailedKeys), fb)
+	}
+	for _, k := range wantFailedKeys {
+		if _, ok := f[k]; !ok {
+			t.Fatalf("failed shape missing key %q: %s", k, fb)
+		}
+	}
+
+	// A nil view encodes to null, like the former nil map value.
+	if nb, _ := json.Marshal(buildSessionMetricsView(now, SessionMetricsInput{})); string(nb) != "null" {
+		t.Fatalf("empty metrics view = %s, want null", nb)
 	}
 }
