@@ -45,12 +45,12 @@ func TestResolveArbitrableModelsGivesTheFreeRouterWhereItIsDeclared(t *testing.T
 		m.Rank != domain.BasicRank || m.UpToRank != domain.StandardRank || m.Effort != "" {
 		t.Fatalf("router = %+v", m)
 	}
-	// The owner's setting moves it, by either of its names.
+	// The owner's choice moves it, by either of its names.
 	for _, id := range []string{"free", domain.OpenRouterFreeRouter} {
-		moved := []domain.UserLevelOverride{{Tool: "opencode", ModelID: id, Rank: domain.StandardRank}}
-		models := opencodeModels(resolveArbitrableModelsWithOverrides([]domain.Installation{opencodeDeclaring(domain.OpenRouterFreeRouter)}, moved))
-		if len(models) != 1 || models[0].ID != domain.OpenRouterFreeRouter || models[0].Rank != domain.StandardRank {
-			t.Errorf("router moved by %q = %+v", id, models)
+		chosen := []domain.LevelModelChoice{{Tool: "opencode", Provider: "openrouter", LevelRank: domain.StandardRank, ModelID: id}}
+		models := opencodeModels(resolveArbitrableModelsWithChoices([]domain.Installation{opencodeDeclaring(domain.OpenRouterFreeRouter)}, chosen, nil))
+		if len(models) != 1 || models[0].ID != domain.OpenRouterFreeRouter || !models[0].ServesRank(domain.StandardRank) {
+			t.Errorf("router chosen for standard by %q = %+v", id, models)
 		}
 	}
 }
@@ -78,8 +78,8 @@ func TestResolveArbitrableModelsChangesNothingWithoutTheFreeRouter(t *testing.T)
 	}
 	// What the owner adds follows the same rule: a paid OpenRouter model is never
 	// offered, though nothing on the machine declares a catalog.
-	paid := []domain.UserLevelOverride{{Tool: "opencode", ModelID: "openrouter/openai/gpt-4o-mini", Rank: domain.StandardRank}}
-	if models := opencodeModels(resolveArbitrableModelsWithOverrides([]domain.Installation{opencodeDeclaring()}, paid)); len(models) != 0 {
+	paid := []domain.LevelModelChoice{{Tool: "opencode", Provider: "openrouter", LevelRank: domain.StandardRank, ModelID: "openrouter/openai/gpt-4o-mini"}}
+	if models := opencodeModels(resolveArbitrableModelsWithChoices([]domain.Installation{opencodeDeclaring()}, paid, nil)); len(models) != 0 {
 		t.Errorf("a paid OpenRouter model the owner adds is offered: %+v", models)
 	}
 }
@@ -90,7 +90,7 @@ func TestResolveArbitrableModelsLeavesTheFreeRouterOutOfClientZDRProject(t *test
 	accounts := []domain.ToolAccount{{ID: 7, Provider: "openrouter"}}
 	client := domain.ProjectMarks{ClientZDR: true}
 	usable := domain.InstallationsForProject(insts, accounts, client)
-	models := domain.ModelsOffered(resolveArbitrableModelsForAccounts(usable, accounts, nil), usable, accounts, client, true)
+	models := domain.ModelsOffered(resolveArbitrableModelsForAccounts(usable, accounts, nil, nil), usable, accounts, client, true)
 	if len(models) != 0 {
 		t.Fatalf("a client ZDR project is offered %+v", models)
 	}

@@ -71,7 +71,7 @@ func TestResolveArbitrableModelsForAccountsKnownInstallationsSuspended(t *testin
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			models := resolveArbitrableModelsForAccounts(c.insts, c.accounts, nil)
+			models := resolveArbitrableModelsForAccounts(c.insts, c.accounts, nil, nil)
 			if c.wantEmpty {
 				if len(models) != 0 {
 					t.Fatalf("models = %+v, want no candidate", models)

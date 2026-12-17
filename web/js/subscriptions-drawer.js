@@ -3,7 +3,7 @@
  * Progressive-disclosure side inspector drawer for the Subscriptions screen: opens on
  * clicking any subscription card without deforming neighboring cards. Carries arbitration
  * ("Auto | Manual | Suspended"), weight, primary & secondary quota pools, 7-day history,
- * per-level model overrides, preferred tool, billing tier, ZDR/Supervised marks, local
+ * per-level model choices (#838), preferred tool, billing tier, ZDR/Supervised marks, local
  * attachments, connected machines, and a direct jump to Usage.
  *
  * Leaf module: never imports `subscriptions.js`. Native ES module, no build tool.
@@ -273,10 +273,10 @@ function levelModels(c, view, msg, onReload) {
   if (!view) return h('div', { class: 'sp-levels faint', text: tp('abonnements.models_failed') });
   const tool = c.preferred_tool || '';
   const scopeKey = `${c.provider}|${tool}`;
-  const { rows, missing, options, more, others } = levelRows(view.models, c.provider, tool);
+  const { rows, missing, options, more, others } = levelRows(view.models, c.provider, tool, view.choices);
   if (!options.length && !more.length) return null;
-  const send = (control, overrides) => action([control], msg, async () => {
-    await api('PUT', '/api/v3/ui/model-selection/levels', { overrides });
+  const send = (control, choices) => action([control], msg, async () => {
+    await api('PUT', '/api/v3/ui/model-selection/levels', { choices });
     refreshPlans();
   }, onReload);
   const option = (o) => h('option', { value: o.key, text: o.name });

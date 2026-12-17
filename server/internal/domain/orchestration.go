@@ -258,12 +258,23 @@ type AvailableModel struct {
 	// SettingsID names the entry in the level settings when one model serves
 	// several levels by effort (see LevelID); "" when ID is enough.
 	SettingsID string
+	// LevelsServed is the set of ranks the model serves after the owner's
+	// per-level choices (ApplyLevelChoices, #838): the catalog range plus the
+	// chosen levels, minus the levels taken by another chosen model or emptied
+	// ("no model"). Not computed (0) — ServesRank then falls back to
+	// Rank/UpToRank; computed-but-empty — the model serves nothing, and Rank
+	// still carries the catalog rank (the max guardrail reads it).
+	LevelsServed LevelsServed
 }
 
-// ServesRank reports whether m natively serves the requested cognitive tier rank,
-// either at its base level (including sub-level notches) or within its up_to range
+// ServesRank reports whether m serves the requested cognitive tier rank: from
+// LevelsServed when the owner's level choices were applied (#838), else natively
+// at its base level (including sub-level notches) or within its up_to range
 // (which never reaches MaxRank).
 func (m AvailableModel) ServesRank(rank int) bool {
+	if m.LevelsServed.Computed() {
+		return m.LevelsServed.Has(rank)
+	}
 	if m.Rank <= 0 || rank <= 0 {
 		return false
 	}

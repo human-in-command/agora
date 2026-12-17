@@ -412,6 +412,17 @@ func (rt *Router) loadUserLevelOverridesByOwners(ctx context.Context, ownerUserI
 	return out
 }
 
+func (rt *Router) loadUserLevelModelChoicesByOwners(ctx context.Context, ownerUserIDs []int64) map[int64][]domain.LevelModelChoice {
+	if rt.deps.Orchestration == nil || len(ownerUserIDs) == 0 {
+		return nil
+	}
+	out, err := rt.deps.Orchestration.ListUserLevelModelChoicesByOwners(ctx, ownerUserIDs)
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
 func effortStringFromVal(v any) string {
 	switch x := v.(type) {
 	case string:
@@ -432,11 +443,11 @@ func parseActionLaunchLevel(paramsRaw []byte) string {
 	return domain.ParseActionLaunchLevel(paramsRaw)
 }
 
-func resolvedSessionLevelVal(tool string, model *string, effort string, overrides []domain.UserLevelOverride) any {
+func resolvedSessionLevelVal(tool string, model *string, effort string, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) any {
 	if model == nil || strings.TrimSpace(*model) == "" {
 		return nil
 	}
-	if lvl := domain.ResolveSessionLevel(tool, *model, effort, overrides); lvl != "" {
+	if lvl := domain.ResolveSessionLevel(tool, *model, effort, choices, legacy); lvl != "" {
 		return lvl
 	}
 	return nil

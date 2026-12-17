@@ -19,6 +19,7 @@ type uiSessionBuildContext struct {
 	sessionSpaces   map[int64]domain.SpaceSet
 	presences       map[int64]ports.SessionPresence
 	requestedLevels map[int64]string
+	levelChoices    []domain.LevelModelChoice
 	levelOverrides  []domain.UserLevelOverride
 	// One grouped read for the whole list (#895).
 	deliveryStates map[int64]domain.DeliverySessionState
@@ -92,6 +93,7 @@ func (rt *Router) assembleUISessions(ctx context.Context, userID int64, contextM
 		sessionSpaces:   rt.loadSessionSpaces(ctx, userID, snap.SessionIDs),
 		presences:       presences,
 		requestedLevels: rt.requestedSessionLevels(ctx, snap.SessionIDs),
+		levelChoices:    rt.loadUserLevelModelChoicesByOwners(ctx, []int64{userID})[userID],
 		levelOverrides:  rt.loadUserLevelOverridesByOwners(ctx, []int64{userID})[userID],
 		deliveryStates:  deliveryStates,
 	}
@@ -179,7 +181,7 @@ func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) u
 		BillingTier:     sessionBillingTierPtr(sr.BillingTier),
 		Model:           sr.Model,
 		Effort:          effort,
-		Level:           resolvedSessionLevelVal(sr.AgentType, sr.Model, effortLevel, bCtx.levelOverrides),
+		Level:           resolvedSessionLevelVal(sr.AgentType, sr.Model, effortLevel, bCtx.levelChoices, bCtx.levelOverrides),
 		RequestedLevel:  usageStrPtr(bCtx.requestedLevels[sr.ID]),
 		HotEffort:       supportsHotEffort(sr.InstCaps, sr.Caps),
 		RequestedEffort: reqEffortVal,

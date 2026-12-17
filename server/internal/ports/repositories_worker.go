@@ -317,6 +317,7 @@ type WorkerRepository interface {
 	ListOwnerQuotas(ctx context.Context, ownerUserID int64) ([]domain.QuotaWindow, error)
 	ListOwnerInstallations(ctx context.Context, ownerUserID int64) ([]domain.Installation, error)
 	ListUserLevelOverrides(ctx context.Context, ownerUserID int64) ([]domain.UserLevelOverride, error)
+	ListUserLevelModelChoices(ctx context.Context, ownerUserID int64) ([]domain.LevelModelChoice, error)
 	ListRecentProviderLaunchOutcomes(ctx context.Context, ownerUserID int64, since time.Time) ([]domain.ProviderLaunchOutcome, error)
 	ListHeldMessages(ctx context.Context, ownerUserID int64, since time.Time) (map[int64]WorkerHeldMessages, error)
 	ListOpenCreditSessions(ctx context.Context, ownerUserID int64) ([]WorkerCreditSession, error)

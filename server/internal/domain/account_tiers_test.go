@@ -198,24 +198,24 @@ func TestUnknownFillingsRespectsLocalAndFreeAutoPick(t *testing.T) {
 	}
 }
 
-func TestProviderScopedUserLevelOverrides(t *testing.T) {
-	overrides := []UserLevelOverride{
-		{Tool: "opencode", Provider: "opencode", ModelID: "shared-model", Rank: AdvancedRank},
-		{Tool: "opencode", Provider: "openrouter", ModelID: "shared-model", Rank: BasicRank},
+func TestProviderScopedLevelChoices(t *testing.T) {
+	choices := []LevelModelChoice{
+		{Tool: "opencode", Provider: "opencode", LevelRank: AdvancedRank, ModelID: "shared-model"},
+		{Tool: "opencode", Provider: "openrouter", LevelRank: BasicRank, ModelID: "shared-model"},
 	}
 	models := []AvailableModel{
 		{Tool: "opencode", Account: "opencode", ID: "shared-model", Rank: StandardRank},
 		{Tool: "opencode", Account: "openrouter", ID: "shared-model", Rank: StandardRank},
 	}
-	got := ApplyUserLevelOverrides(models, overrides, false)
+	got := ApplyLevelChoices(models, choices, nil)
 	if len(got) != 2 {
 		t.Fatalf("len = %d, want 2", len(got))
 	}
-	if got[0].Account != "opencode" || got[0].Rank != AdvancedRank {
-		t.Errorf("opencode override = %+v, want rank %d", got[0], AdvancedRank)
+	if got[0].Account != "opencode" || !got[0].ServesRank(AdvancedRank) || got[0].ServesRank(BasicRank) {
+		t.Errorf("opencode choice: serves advanced, not basic: %+v", got[0])
 	}
-	if got[1].Account != "openrouter" || got[1].Rank != BasicRank {
-		t.Errorf("openrouter override = %+v, want rank %d", got[1], BasicRank)
+	if got[1].Account != "openrouter" || !got[1].ServesRank(BasicRank) || got[1].ServesRank(AdvancedRank) {
+		t.Errorf("openrouter choice: serves basic, not advanced: %+v", got[1])
 	}
 }
 

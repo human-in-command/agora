@@ -134,21 +134,21 @@ func TestKiloSessionLevels(t *testing.T) {
 		"kilo/nvidia/nemotron-3-ultra-550b-a55b:free": "",
 		KiloFreeRouter:                                "basic",
 	} {
-		if got := ResolveSessionLevel("opencode", id, "", nil); got != want {
+		if got := ResolveSessionLevel("opencode", id, "", nil, nil); got != want {
 			t.Errorf("%s = %q, want %q", id, got, want)
 		}
 	}
 	// An unranked paid Kilo model has no level under OpenCode: naming it is
 	// the caller's explicit choice, never an automatic pick's.
-	if got := ResolveSessionLevel("opencode", "kilo/openai/gpt-5", "", nil); got != "" {
+	if got := ResolveSessionLevel("opencode", "kilo/openai/gpt-5", "", nil, nil); got != "" {
 		t.Errorf("paid kilo model level = %q, want none", got)
 	}
 	// No spillover onto other tools or providers: a ZCode GLM the grid
 	// retires, and a retired Zen model of the VL family, stay unranked.
-	if got := ResolveSessionLevel("zcode", "account:some-plan/GLM-5.4", "", nil); got != "" {
+	if got := ResolveSessionLevel("zcode", "account:some-plan/GLM-5.4", "", nil, nil); got != "" {
 		t.Errorf("zcode GLM-5.4 level = %q, want none", got)
 	}
-	if got := ResolveSessionLevel("opencode", "opencode/nemotron-3.5-super-vl-free", "", nil); got != "" {
+	if got := ResolveSessionLevel("opencode", "opencode/nemotron-3.5-super-vl-free", "", nil, nil); got != "" {
 		t.Errorf("retired zen VL model level = %q, want none", got)
 	}
 }

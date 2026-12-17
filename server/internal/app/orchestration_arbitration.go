@@ -16,6 +16,9 @@ import (
 type arbitrationBoard struct {
 	now          time.Time
 	toolAccounts []domain.ToolAccount
+	// choices are the owner's per-level model choices (#838); overrides the
+	// legacy rank-0 rows still read from user_level_overrides.
+	choices      []domain.LevelModelChoice
 	overrides    []domain.UserLevelOverride
 	quotasByProv map[string][]domain.QuotaWindow
 	accounts     map[string]domain.QuotaAccount
@@ -38,6 +41,9 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	}
 	if ovs, ovErr := s.repo.ListUserLevelOverrides(ctx, ownerUserID); ovErr == nil {
 		b.overrides = ovs
+	}
+	if chs, chErr := s.repo.ListUserLevelModelChoices(ctx, ownerUserID); chErr == nil {
+		b.choices = chs
 	}
 
 	quotasByAcc := make(map[int64][]domain.QuotaWindow)
@@ -78,7 +84,7 @@ func (s *OrchestrationService) loadArbitrationBoard(ctx context.Context, ownerUs
 	// The known installations go in unfiltered: filtering suspended ones here
 	// first would leave an empty list that no longer says whether any
 	// installation was known at all (#732).
-	b.models = resolveArbitrableModelsForAccounts(installations, accounts, b.overrides)
+	b.models = resolveArbitrableModelsForAccounts(installations, accounts, b.choices, b.overrides)
 	return b, nil
 }
 
@@ -108,7 +114,7 @@ func (b *arbitrationBoard) pick(rank int) (*domain.ArbitrationChoice, string) {
 // when none of them does.
 func (b *arbitrationBoard) candidates(rank int, choice *domain.ArbitrationChoice) []domain.LevelCandidate {
 	return b.arb.EvaluateLevelCandidates(
-		b.catalog, b.overrides, b.accounts, rank, choice,
+		b.catalog, b.choices, b.overrides, b.accounts, rank, choice,
 		func(tool, modelID string) bool { return offersModel(b.models, tool, modelID) },
 	)
 }
@@ -145,7 +151,7 @@ func (s *OrchestrationService) arbitrateForTool(ctx context.Context, ownerUserID
 	if rank < domain.MaxRank {
 		kept := board.models[:0:0]
 		for _, m := range board.models {
-			if m.Rank < domain.MaxRank {
+			if domain.MaxGuardRank(m, rank) < domain.MaxRank {
 				kept = append(kept, m)
 			}
 		}
@@ -561,7 +567,7 @@ func (s *OrchestrationService) launchPickDeclaredToolModel(ctx context.Context, 
 	}
 	// No model Odea may pick (none, or only a max one nobody asked for): the tool keeps
 	// its own choice, and the max-tier guardrail below judges it as before.
-	if choice != nil && (choice.Model.Rank < domain.MaxRank || pickRank >= domain.MaxRank) {
+	if choice != nil && (domain.MaxGuardRank(choice.Model, pickRank) < domain.MaxRank || pickRank >= domain.MaxRank) {
 		sel.model = choice.Model.ID
 		if p := strings.ToLower(strings.TrimSpace(choice.Model.Account)); p != "" {
 			sel.provider = p

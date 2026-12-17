@@ -65,7 +65,7 @@ func TestUnknownFillingIsNeverPickedByItself(t *testing.T) {
 			t.Errorf("rank %d fell back on %s", rank, c.Model.ID)
 		}
 	}
-	if got := arb.EvaluateLevelCandidates(models, nil, nil, BasicRank, nil, nil); len(got) != 1 || got[0].Reason != "unknown_filling" || got[0].Eligible {
+	if got := arb.EvaluateLevelCandidates(models, nil, nil, nil, BasicRank, nil, nil); len(got) != 1 || got[0].Reason != "unknown_filling" || got[0].Eligible {
 		t.Errorf("candidates = %+v", got)
 	}
 	if c := arb.ToolNamed().Choose(models, nil, StandardRank, nil); c == nil || c.Model.ID != "gpt-y" {

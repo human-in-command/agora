@@ -172,8 +172,8 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 			Model      string           `json:"model"`
 			Candidates []map[string]any `json:"candidates"`
 		} `json:"levels"`
-		Tiers     []map[string]any `json:"tiers"`
-		Overrides []map[string]any `json:"overrides"`
+		Tiers   []map[string]any `json:"tiers"`
+		Choices []map[string]any `json:"choices"`
 	}
 	if err := json.Unmarshal(msBody, &ms); err != nil {
 		t.Fatalf("unmarshal model-selection: %v", err)
@@ -198,24 +198,24 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 		t.Fatalf("baseline standard winner = %q, want claude-haiku-5-5-high", ms.Levels["20"].Model)
 	}
 
-	// 3. PUT /api/v3/ui/model-selection/levels rejects invalid rank (422) and non-operator (403).
+	// 3. PUT /api/v3/ui/model-selection/levels rejects an invalid level rank (422) and non-operator (403).
 	badResp, _ := rtJSON(t, srv, http.MethodPut, "/api/v3/ui/model-selection/levels", map[string]any{
-		"overrides": []map[string]any{{"tool": "claude-code", "model_id": "claude-haiku-5-5-high", "rank": 25}},
+		"choices": []map[string]any{{"tool": "claude-code", "provider": "anthropic", "rank": 25, "model_id": "claude-haiku-5-5-high"}},
 	}, opHeaders)
 	if badResp.StatusCode != http.StatusUnprocessableEntity {
 		t.Fatalf("invalid rank status = %d, want 422", badResp.StatusCode)
 	}
 	forbResp, _ := rtJSON(t, srv, http.MethodPut, "/api/v3/ui/model-selection/levels", map[string]any{
-		"overrides": []map[string]any{{"tool": "claude-code", "model_id": "claude-haiku-5-5-high", "rank": 0}},
+		"choices": []map[string]any{{"tool": "claude-code", "provider": "anthropic", "rank": 20, "model_id": "claude-haiku-5-5-high"}},
 	}, machHeaders)
 	if forbResp.StatusCode != http.StatusForbidden {
 		t.Fatalf("machine token PUT levels status = %d, want 403", forbResp.StatusCode)
 	}
 
-	// 4. Disable claude-haiku-5-5-high (rank 0) -> standard tier switches to gemini-4-hydrogen-medium!
+	// 4. "No model" at standard for (claude-code, anthropic) -> the standard tier switches to gemini.
 	putResp, putBody := rtJSON(t, srv, http.MethodPut, "/api/v3/ui/model-selection/levels", map[string]any{
-		"overrides": []map[string]any{
-			{"tool": "claude-code", "model_id": "claude-haiku-5-5-high", "rank": 0},
+		"choices": []map[string]any{
+			{"tool": "claude-code", "provider": "anthropic", "rank": 20, "model_id": ""},
 		},
 	}, opHeaders)
 	if putResp.StatusCode != http.StatusOK {
@@ -225,22 +225,22 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 		t.Fatalf("unmarshal PUT response: %v", err)
 	}
 	if ms.Levels["20"].Tool != "gemini" {
-		t.Fatalf("standard winner after disabling claude-haiku-5-5-high = %s/%s, want gemini", ms.Levels["20"].Tool, ms.Levels["20"].Model)
+		t.Fatalf("standard winner after emptying it for anthropic = %s/%s, want gemini", ms.Levels["20"].Tool, ms.Levels["20"].Model)
 	}
-	if len(ms.Overrides) != 1 {
-		t.Fatalf("overrides len = %d, want 1", len(ms.Overrides))
+	if len(ms.Choices) != 1 || ms.Choices[0]["model_id"] != "" || ms.Choices[0]["rank"] != 20.0 {
+		t.Fatalf("choices = %+v, want one no-model choice at rank 20", ms.Choices)
 	}
-	foundDisabled := false
+	claudeEligible := false
 	for _, c := range ms.Levels["20"].Candidates {
-		if c["tool"] == "claude-code" && c["model_id"] == "claude-haiku-5-5-high" && c["reason"] == "disabled" {
-			foundDisabled = true
+		if c["tool"] == "claude-code" && c["eligible"] == true {
+			claudeEligible = true
 		}
 	}
-	if !foundDisabled {
-		t.Fatalf("expected disabled reason for claude-haiku-5-5-high in standard candidates: %+v", ms.Levels["20"].Candidates)
+	if claudeEligible {
+		t.Fatalf("no claude-code model may stay eligible at standard: %+v", ms.Levels["20"].Candidates)
 	}
 
-	// 5. Launch a session at --level standard -> must respect override (pick gemini)
+	// 5. Launch a session at --level standard -> must respect the choice (pick gemini)
 	// and record a row in arbitration_audit_log!
 	launchResp, launchBody := rtJSON(t, srv, http.MethodPost, "/api/v3/sessions/launch", map[string]any{
 		"machine": "workstation-levels",
@@ -267,10 +267,10 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 		t.Fatalf("unexpected arbitration_audit_log row: kind=%q level=%q tool=%q model=%q reason=%q", auditKind, auditLevel, auditTool, auditModel, auditReason)
 	}
 
-	// 6. Reset override (rank: null) -> claude-haiku-5-5 wins standard again.
+	// 6. Restore the level (model_id: null) -> claude-haiku-5-5-high wins standard again.
 	resetResp, resetBody := rtJSON(t, srv, http.MethodPut, "/api/v3/ui/model-selection/levels", map[string]any{
-		"overrides": []map[string]any{
-			{"tool": "claude-code", "model_id": "claude-haiku-5-5-high", "rank": nil},
+		"choices": []map[string]any{
+			{"tool": "claude-code", "provider": "anthropic", "rank": 20, "model_id": nil},
 		},
 	}, opHeaders)
 	if resetResp.StatusCode != http.StatusOK {
@@ -279,28 +279,29 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	if err := json.Unmarshal(resetBody, &ms); err != nil {
 		t.Fatalf("unmarshal reset response: %v", err)
 	}
-	if len(ms.Overrides) != 0 || ms.Levels["20"].Model != "claude-haiku-5-5-high" {
-		t.Fatalf("after reset: overrides=%d model=%q, want 0 and claude-haiku-5-5-high", len(ms.Overrides), ms.Levels["20"].Model)
+	if len(ms.Choices) != 0 || ms.Levels["20"].Model != "claude-haiku-5-5-high" {
+		t.Fatalf("after reset: choices=%d model=%q, want 0 and claude-haiku-5-5-high", len(ms.Choices), ms.Levels["20"].Model)
 	}
+	// A legacy rank-0 row on a model whose catalog default covers standard is
+	// deleted by a restore on that level.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO user_level_overrides (owner_user_id, tool, provider, model_id, rank, updated_at)
-		VALUES (1, 'gemini', '', 'gemini-4-hydrogen-medium', 10, $1),
-		       (1, 'gemini', '', 'google/gemini-4-hydrogen-medium', 10, $1)
+		VALUES (1, 'gemini', 'google', 'gemini-4-hydrogen-medium', 0, $1)
 	`, clk.now); err != nil {
-		t.Fatalf("seed legacy overrides: %v", err)
+		t.Fatalf("seed legacy rank-0 row: %v", err)
 	}
 	legacyResetResp, legacyResetBody := rtJSON(t, srv, http.MethodPut, "/api/v3/ui/model-selection/levels", map[string]any{
-		"overrides": []map[string]any{{"tool": "gemini", "provider": "google", "model_id": "gemini-4-hydrogen-medium", "rank": nil}},
+		"choices": []map[string]any{{"tool": "gemini", "provider": "google", "rank": 20, "model_id": nil}},
 	}, opHeaders)
 	if legacyResetResp.StatusCode != http.StatusOK {
 		t.Fatalf("legacy reset PUT status=%d body=%s", legacyResetResp.StatusCode, string(legacyResetBody))
 	}
 	var legacyRows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM user_level_overrides WHERE owner_user_id = 1 AND provider = ''`).Scan(&legacyRows); err != nil {
-		t.Fatalf("count legacy overrides: %v", err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM user_level_overrides WHERE owner_user_id = 1 AND provider = 'google' AND rank = 0`).Scan(&legacyRows); err != nil {
+		t.Fatalf("count legacy rank-0 rows: %v", err)
 	}
 	if legacyRows != 0 {
-		t.Fatalf("legacy override rows remaining = %d, want 0", legacyRows)
+		t.Fatalf("legacy rank-0 rows remaining = %d, want 0", legacyRows)
 	}
 
 	// 7. GET /api/v3/ui/model-selection/panel: operators only, the model really picked,

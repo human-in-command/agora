@@ -135,6 +135,10 @@ func (r *WorkerRepo) ListUserLevelOverrides(ctx context.Context, ownerUserID int
 	return NewOrchestrationRepo(r.pool).ListUserLevelOverrides(ctx, ownerUserID)
 }
 
+func (r *WorkerRepo) ListUserLevelModelChoices(ctx context.Context, ownerUserID int64) ([]domain.LevelModelChoice, error) {
+	return NewOrchestrationRepo(r.pool).ListUserLevelModelChoices(ctx, ownerUserID)
+}
+
 // ListRecentProviderLaunchOutcomes returns finished launch actions for an owner
 // since a timestamp so the domain can detect providers suffering repeated launch
 // failures. Emergency-switch launches are excluded so they cannot feed back into

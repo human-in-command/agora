@@ -278,7 +278,9 @@ func TestLevelsPanelModels(t *testing.T) {
 	b.arb.Suspended = map[string]bool{"anthropic": true}
 	b.overrides = []domain.UserLevelOverride{
 		{Tool: "claude-code", ModelID: "claude-sonnet-5-5", Rank: 0},
-		{Tool: "claude-code", ModelID: "claude-opus-5-5", Rank: domain.StandardRank},
+	}
+	b.choices = []domain.LevelModelChoice{
+		{Tool: "claude-code", Provider: "anthropic", LevelRank: domain.StandardRank, ModelID: "claude-opus-5-5"},
 	}
 	got := map[string]LevelsPanelModel{}
 	for _, m := range b.panelModels([]domain.Installation{{
@@ -289,9 +291,9 @@ func TestLevelsPanelModels(t *testing.T) {
 	// Suspended or not, the list says what the subscription gives.
 	for id, want := range map[string][3]int{
 		"claude-haiku-5-5":      {domain.BasicRank, domain.BasicRank, 1},
-		"claude-haiku-5-5-high": {domain.StandardRank, domain.StandardRank, 1},
-		"claude-sonnet-5-5":     {0, domain.AdvancedRank, 0},
-		"claude-opus-5-5":       {domain.StandardRank, domain.AdvancedRank, 0},
+		"claude-haiku-5-5-high": {0, domain.StandardRank, 0}, // standard is chosen for opus: haiku-high only runs when named
+		"claude-sonnet-5-5":     {0, domain.AdvancedRank, 0}, // legacy rank-0 disable
+		"claude-opus-5-5":       {domain.StandardRank, domain.AdvancedRank, 1},
 		"claude-opus-5-5-high":  {domain.ExpertRank, domain.ExpertRank, 1},
 		"claude-extra-1":        {0, 0, 0},
 	} {
@@ -403,12 +405,12 @@ func TestLevelsPanelUpToServesLevelsWithoutFallbackBadge(t *testing.T) {
 	if gotModels["claude-range-1"].UpToRank != domain.StandardRank {
 		t.Fatalf("claude-range-1 up_to_rank = %d, want StandardRank", gotModels["claude-range-1"].UpToRank)
 	}
-	b.overrides = []domain.UserLevelOverride{{Tool: "claude-code", Provider: "anthropic", ModelID: "claude-range-1", Rank: domain.AdvancedRank}}
+	b.choices = []domain.LevelModelChoice{{Tool: "claude-code", Provider: "anthropic", LevelRank: domain.AdvancedRank, ModelID: "claude-range-1"}}
 	for _, m := range b.panelModels([]domain.Installation{{
 		Tool: "claude-code", Capabilities: []byte(`{"models":["claude-first-1","claude-range-1"]}`),
 	}}) {
-		if m.Model == "claude-range-1" && (m.Rank != domain.AdvancedRank || m.UpToRank != 0) {
-			t.Fatalf("overridden claude-range-1 = %+v, want advanced and no up_to", m)
+		if m.Model == "claude-range-1" && (m.Rank != domain.AdvancedRank || m.UpToRank != domain.StandardRank) {
+			t.Fatalf("chosen claude-range-1 = %+v, want advanced rank with its default up_to kept", m)
 		}
 	}
 }
@@ -461,7 +463,7 @@ func TestLevelsPanelLocalGridBasicFirstAndLocalUnavailable(t *testing.T) {
 		},
 	}
 	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(insts), b.toolAccounts)
-	b.models = resolveArbitrableModelsForAccounts(insts, b.toolAccounts, nil)
+	b.models = resolveArbitrableModelsForAccounts(insts, b.toolAccounts, nil, nil)
 
 	// Local endpoint ranks #1 on basic when healthy.
 	basic := b.panelLevel(domain.BasicRank)
@@ -515,7 +517,7 @@ func TestLocalGridAccountIsolationAndBareIDRejection(t *testing.T) {
 		"undeclared opencode": undeclaredInsts,
 		"no installations":    nil,
 	} {
-		for _, m := range resolveArbitrableModelsForAccounts(insts, localAccounts, nil) {
+		for _, m := range resolveArbitrableModelsForAccounts(insts, localAccounts, nil, nil) {
 			if m.Account == "local-gpu" || m.Account == "local" {
 				t.Fatalf("%s: bare local model must be rejected, got %+v", name, m)
 			}
@@ -547,7 +549,7 @@ func TestLocalGridAccountIsolationAndBareIDRejection(t *testing.T) {
 		},
 	}
 	b.catalog = domain.ExpandLocalGridModels(domain.ModelsFor(insts), b.toolAccounts)
-	b.models = resolveArbitrableModelsForAccounts(insts, b.toolAccounts, nil)
+	b.models = resolveArbitrableModelsForAccounts(insts, b.toolAccounts, nil, nil)
 
 	for _, m := range b.models {
 		if m.Account == "local-cpu" {
@@ -557,5 +559,39 @@ func TestLocalGridAccountIsolationAndBareIDRejection(t *testing.T) {
 	basic := b.panelLevel(domain.BasicRank)
 	if basic.Reason != "best_quota" || basic.Chosen == nil || basic.Chosen.Provider != "opencode" || basic.Chosen.Model != "opencode/muse-ember-1.1-free" {
 		t.Fatalf("basic with local-gpu full and local-cpu empty = %+v (reason=%q), want opencode/muse-ember-1.1-free", basic.Chosen, basic.Reason)
+	}
+}
+
+func TestLevelsPanelModelsOffGridDeclaredModel(t *testing.T) {
+	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
+	b := levelsPanelBoard(now, map[string]float64{"anthropic": 10, "google": 10, "zai": 10})
+	kiloID := int64(201)
+	b.toolAccounts = append(b.toolAccounts,
+		domain.ToolAccount{ID: kiloID, Provider: "kilo", Label: "Kilo Gateway", Type: domain.AccountTypeSubscription, BillingTier: domain.BillingTierFree})
+	insts := []domain.Installation{{
+		Tool: "opencode",
+		Accounts: []domain.InstallationAccount{
+			{ToolAccountID: kiloID, Models: []byte(`["kilo/meta/muse-ember-1.1:free"]`)},
+		},
+	}}
+	byModel := func() map[string]LevelsPanelModel {
+		out := map[string]LevelsPanelModel{}
+		for _, m := range b.panelModels(insts) {
+			out[m.Provider+"|"+m.Model] = m
+		}
+		return out
+	}
+
+	// Without any choice, the off-grid declared model serves nothing — exactly
+	// the pre-#838 panel, with no line borrowed from another tool/provider.
+	b.choices = nil
+	if m := byModel()["kilo|kilo/meta/muse-ember-1.1:free"]; len(m.ServesRanks) != 0 {
+		t.Fatalf("off-grid declared model without choice must serve nothing, got %v", m.ServesRanks)
+	}
+
+	// A choice naming it (bare-matching id) makes it serve its chosen level.
+	b.choices = []domain.LevelModelChoice{{Tool: "opencode", Provider: "kilo", LevelRank: domain.StandardRank, ModelID: "openrouter/meta/muse-ember-1.1:free"}}
+	if m := byModel()["kilo|kilo/meta/muse-ember-1.1:free"]; len(m.ServesRanks) != 1 || m.ServesRanks[0] != domain.StandardRank || m.Rank != domain.StandardRank {
+		t.Fatalf("chosen off-grid declared model = %+v, want serves [20] rank 20", m)
 	}
 }

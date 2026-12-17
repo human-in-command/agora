@@ -180,14 +180,14 @@ func (s *OrchestrationService) launchFinalizeSelection(ctx context.Context, acto
 		return launchFinalized{}, ref
 	}
 	// Max-tier guardrail on the final model (explicit, arbitrated, or the
-	// installation's declared default), ranked with the owner's settings.
-	levelOverrides := s.levelOverridesOf(ctx, actor.UserID)
+	// installation's declared default), ranked with the owner's level settings.
+	choices, legacy := s.levelConfigOf(ctx, actor.UserID)
 	var levelFallback *domain.LevelFallback
 	if strings.TrimSpace(in.Level) != "" {
-		levelFallback = domain.NewLevelFallback(rank, sel.tool, sel.model, sel.effort, levelOverrides, sel.levelReason)
+		levelFallback = domain.NewLevelFallback(rank, sel.tool, sel.model, sel.effort, choices, legacy, sel.levelReason)
 	}
 	finalModelRank, unknownModel := guardedModelRank(sel.tool, sel.model, sel.effort,
-		findInstallationByIDOrTool(snap.available, sel.targetInstID, sel.tool), levelOverrides)
+		findInstallationByIDOrTool(snap.available, sel.targetInstID, sel.tool), rank, choices, legacy)
 	approvedBy, permErr := s.checkMaxLevelApproval(ctx, actor, in.ApprovedBy, unknownModel, rank, finalModelRank)
 	if permErr != nil {
 		var permRef *domain.Refusal

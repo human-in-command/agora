@@ -11,14 +11,14 @@ func TestOpusLevelFollowsItsEffort(t *testing.T) {
 		"": "advanced", "low": "advanced", "medium": "advanced",
 		"high": "expert", "xhigh": "expert", "max": "expert",
 	} {
-		if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", effort, nil); got != want {
+		if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", effort, nil, nil); got != want {
 			t.Errorf("opus at %q = %q, want %q", effort, got, want)
 		}
-		if got := ResolveSessionLevel("claude-code", "claude-fable-5-2", effort, nil); got != "max" {
+		if got := ResolveSessionLevel("claude-code", "claude-fable-5-2", effort, nil, nil); got != "max" {
 			t.Errorf("fable at %q = %q, want max", effort, got)
 		}
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "xhigh", nil); got != "advanced" {
+	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "xhigh", nil, nil); got != "advanced" {
 		t.Errorf("sonnet at xhigh = %q, want advanced", got)
 	}
 }
@@ -41,30 +41,31 @@ func TestOpusEffortsHaveSeparateSettings(t *testing.T) {
 	count := func(models []AvailableModel, rank int) int {
 		n := 0
 		for _, m := range models {
-			if m.Tool == "claude-code" && m.ID == "claude-opus-5-5" && m.Rank == rank {
+			if m.Tool == "claude-code" && m.ID == "claude-opus-5-5" && m.ServesRank(rank) {
 				n++
 			}
 		}
 		return n
 	}
-	high := func(rank int) []UserLevelOverride {
-		return []UserLevelOverride{{Tool: "claude-code", ModelID: "claude-opus-5-5-high", Rank: rank}}
+	highChoice := func(rank int) []LevelModelChoice {
+		return []LevelModelChoice{{Tool: "claude-code", Provider: "anthropic", LevelRank: rank, ModelID: "claude-opus-5-5-high"}}
 	}
-	// Disabled, then moved: medium stays where it is.
-	off := ApplyUserLevelOverrides(ShippedModels(), high(0), true)
+	highLegacyOff := []UserLevelOverride{{Tool: "claude-code", ModelID: "claude-opus-5-5-high", Rank: 0}}
+	// Disabled, then chosen elsewhere: medium stays where it is.
+	off := ApplyLevelChoices(ShippedModels(), nil, highLegacyOff)
 	if count(off, ExpertRank) != 0 || count(off, AdvancedRank) != 1 {
 		t.Fatal("disabling opus high must leave only opus medium, at advanced")
 	}
-	moved := ApplyUserLevelOverrides(ShippedModels(), high(StandardRank), true)
+	moved := ApplyLevelChoices(ShippedModels(), highChoice(StandardRank), nil)
 	if count(moved, StandardRank) != 1 || count(moved, AdvancedRank) != 1 || len(moved) != len(ShippedModels()) {
-		t.Fatal("moving opus high must not move opus medium nor add a model")
+		t.Fatal("choosing opus high for standard must not move opus medium nor add a model")
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "xhigh", high(StandardRank)); got != "standard" {
-		t.Errorf("opus xhigh follows the setting of opus high, got %q", got)
+	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "xhigh", highChoice(StandardRank), nil); got != "standard" {
+		t.Errorf("opus xhigh follows the choice of opus high, got %q", got)
 	}
 	// And the other way round.
 	medium := []UserLevelOverride{{Tool: "claude-code", ModelID: "claude-opus-5-5", Rank: 0}}
-	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "high", medium); got != "expert" {
+	if got := ResolveSessionLevel("claude-code", "claude-opus-5-5", "high", nil, medium); got != "expert" {
 		t.Errorf("disabling opus medium must not touch opus high, got %q", got)
 	}
 
@@ -74,7 +75,7 @@ func TestOpusEffortsHaveSeparateSettings(t *testing.T) {
 	a.Suspended = map[string]bool{"google": true}
 	choice := a.Choose(ShippedModels(), nil, ExpertRank, nil)
 	found := false
-	for _, c := range a.EvaluateLevelCandidates(ShippedModels(), nil, nil, ExpertRank, choice, nil) {
+	for _, c := range a.EvaluateLevelCandidates(ShippedModels(), nil, nil, nil, ExpertRank, choice, nil) {
 		found = found || (c.ModelID == "claude-opus-5-5-high" && c.Selected)
 	}
 	if !found {
@@ -83,29 +84,29 @@ func TestOpusEffortsHaveSeparateSettings(t *testing.T) {
 }
 
 func TestEffortVariantRankForTheMaxGuardrail(t *testing.T) {
-	ov := []UserLevelOverride{{Tool: "claude-code", ModelID: "claude-opus-5-5-high", Rank: MaxRank}}
-	if r, ok := EffortVariantRank("claude-code", "claude-opus-5-5", "xhigh", ov); !ok || r != MaxRank {
-		t.Errorf("opus high moved to max = %d %v", r, ok)
+	ch := []LevelModelChoice{{Tool: "claude-code", Provider: "anthropic", LevelRank: MaxRank, ModelID: "claude-opus-5-5-high"}}
+	if r, ok := EffortVariantRank("claude-code", "claude-opus-5-5", "xhigh", ch, nil); !ok || r != MaxRank {
+		t.Errorf("opus high chosen for max = %d %v", r, ok)
 	}
-	if _, ok := EffortVariantRank("claude-code", "claude-opus-5-5", "medium", ov); ok {
+	if _, ok := EffortVariantRank("claude-code", "claude-opus-5-5", "medium", ch, nil); ok {
 		t.Error("opus medium has no entry of its own effort")
 	}
-	if r := ContinuationRank("claude-code", "claude-opus-5-5", "high", ov); r != ExpertRank {
-		t.Errorf("a continuation is never raised to max by a setting, got %d", r)
+	if r := ContinuationRank("claude-code", "claude-opus-5-5", "high", ch, nil); r != ExpertRank {
+		t.Errorf("a continuation is never raised to max by a choice, got %d", r)
 	}
-	if r := ContinuationRank("claude-code", "claude-opus-5-5", "high", nil); r != ExpertRank {
+	if r := ContinuationRank("claude-code", "claude-opus-5-5", "high", nil, nil); r != ExpertRank {
 		t.Errorf("continuation of opus high = %d, want expert", r)
 	}
-	if r := ContinuationRank("claude-code", "unknown", "high", nil); r != 0 {
+	if r := ContinuationRank("claude-code", "unknown", "high", nil, nil); r != 0 {
 		t.Errorf("continuation of an unknown model = %d, want 0", r)
 	}
 }
 
 func TestLevelFallbackIsStated(t *testing.T) {
-	if f := NewLevelFallback(ExpertRank, "claude-code", "claude-opus-5-5", "high", nil, "x"); f != nil {
+	if f := NewLevelFallback(ExpertRank, "claude-code", "claude-opus-5-5", "high", nil, nil, "x"); f != nil {
 		t.Fatalf("the level is served, got %+v", f)
 	}
-	f := NewLevelFallback(ExpertRank, "claude-code", "claude-opus-5-5", "medium", nil, "gemini-4-neon-xhigh (subscription saturated)")
+	f := NewLevelFallback(ExpertRank, "claude-code", "claude-opus-5-5", "medium", nil, nil, "gemini-4-neon-xhigh (subscription saturated)")
 	want := "Level expert requested, advanced obtained: gemini-4-neon-xhigh (subscription saturated)."
 	if f.Line() != want {
 		t.Fatalf("line = %q, want %q", f.Line(), want)
@@ -126,7 +127,7 @@ func TestLevelFallbackIsStated(t *testing.T) {
 	a := NewDefaultArbiter()
 	a.Unknown = map[string]bool{"openai": true}
 	a.Suspended = map[string]bool{"anthropic": true}
-	cands := a.EvaluateLevelCandidates(ShippedModels(), nil, nil, ExpertRank, nil, func(string, string) bool { return false })
+	cands := a.EvaluateLevelCandidates(ShippedModels(), nil, nil, nil, ExpertRank, nil, func(string, string) bool { return false })
 	why := LevelUnavailableReason(cands)
 	for _, part := range []string{
 		"claude-opus-5-5-high (subscription suspended)",
@@ -151,30 +152,34 @@ func TestNewLevelFallbackHonorsUpToAndOverrides(t *testing.T) {
 
 	// Covered by up_to without override: no false fallback warning.
 	for _, rank := range []int{BasicRank, StandardRank, AdvancedRank} {
-		if f := NewLevelFallback(rank, "cursor-agent", "range-model", "", nil, "x"); f != nil {
+		if f := NewLevelFallback(rank, "cursor-agent", "range-model", "", nil, nil, "x"); f != nil {
 			t.Errorf("rank %d covered by up_to: got unexpected fallback %+v", rank, f)
 		}
 	}
 	// Above up_to (expert, max): genuine fallback warning.
 	for _, rank := range []int{ExpertRank, MaxRank} {
-		f := NewLevelFallback(rank, "cursor-agent", "range-model", "", nil, "no higher model")
+		f := NewLevelFallback(rank, "cursor-agent", "range-model", "", nil, nil, "no higher model")
 		if f == nil || f.Requested != LevelRoles[rank] || f.Obtained != "basic" {
 			t.Errorf("rank %d above up_to: got %+v, want fallback from %s to basic", rank, f, LevelRoles[rank])
 		}
 	}
 
-	// An explicit user override clears up_to: pinning to basic makes standard a fallback.
-	pinnedBasic := []UserLevelOverride{{Tool: "cursor-agent", ModelID: "range-model", Rank: BasicRank}}
-	if f := NewLevelFallback(BasicRank, "cursor-agent", "range-model", "", pinnedBasic, "x"); f != nil {
-		t.Errorf("pinned basic on basic: unexpected fallback %+v", f)
+	// A choice for a level decides there: "no model" at standard makes it a
+	// fallback to the base level.
+	noneAtStandard := []LevelModelChoice{{Tool: "cursor-agent", LevelRank: StandardRank, ModelID: ""}}
+	if f := NewLevelFallback(StandardRank, "cursor-agent", "range-model", "", noneAtStandard, nil, "x"); f == nil || f.Obtained != "basic" {
+		t.Errorf("no model at standard: got %+v, want fallback to basic", f)
 	}
-	if f := NewLevelFallback(StandardRank, "cursor-agent", "range-model", "", pinnedBasic, "x"); f == nil || f.Obtained != "basic" {
-		t.Errorf("pinned basic on standard: got %+v, want fallback to basic", f)
+	// Chosen for basic, the model keeps its default up_to range: no fallback at
+	// standard.
+	chosenBasic := []LevelModelChoice{{Tool: "cursor-agent", LevelRank: BasicRank, ModelID: "range-model"}}
+	if f := NewLevelFallback(StandardRank, "cursor-agent", "range-model", "", chosenBasic, nil, "x"); f != nil {
+		t.Errorf("chosen for basic on standard: unexpected fallback %+v", f)
 	}
 
 	// Disabling the model clears up_to as well.
 	disabled := []UserLevelOverride{{Tool: "cursor-agent", ModelID: "range-model", Rank: 0}}
-	if f := NewLevelFallback(BasicRank, "cursor-agent", "range-model", "", disabled, "x"); f == nil || f.Obtained != "" {
+	if f := NewLevelFallback(BasicRank, "cursor-agent", "range-model", "", nil, disabled, "x"); f == nil || f.Obtained != "" {
 		t.Errorf("disabled on basic: got %+v, want unranked fallback", f)
 	}
 }

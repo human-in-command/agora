@@ -16,13 +16,13 @@ import (
 
 // RequestHandoffInput holds parameters for initiating a session handoff.
 type RequestHandoffInput struct {
-	Reason           string
-	DelayMinutes     int
-	Tool             string
-	Model            string
-	Reasoning        string
-	Level            string
-	Confirm          bool
+	Reason       string
+	DelayMinutes int
+	Tool         string
+	Model        string
+	Reasoning    string
+	Level        string
+	Confirm      bool
 	// ConfirmExhausted approves an explicit handoff (tool or model named) toward
 	// a subscription exhausted or paused for quota, refused with 409
 	// account_exhausted otherwise (#912). Separate from Confirm.
@@ -138,12 +138,12 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	arbitratedEffort := ""
 	arbitratedProvider := ""
 	levelReason := ""
-	levelOverrides := s.levelOverridesOf(ctx, sess.OwnerUserID)
+	levelChoices, levelLegacy := s.levelConfigOf(ctx, sess.OwnerUserID)
 	// A model already resolved (the delayed launch of a handoff) is not arbitrated again.
 	if sess.OwnerUserID > 0 && reqModel == "" {
 		rankToArbitrate := targetRank
 		if rankToArbitrate == 0 {
-			rankToArbitrate = domain.ContinuationRank(currentTool, inheritedModel, inheritedReasoning, levelOverrides)
+			rankToArbitrate = domain.ContinuationRank(currentTool, inheritedModel, inheritedReasoning, levelChoices, levelLegacy)
 		}
 		if rankToArbitrate == 0 {
 			rankToArbitrate = in.UnknownRank
@@ -301,7 +301,7 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 		if levelReason == "" && reqReasoning != "" {
 			levelReason = "effort " + reqReasoning + " was asked"
 		}
-		levelFallback = domain.NewLevelFallback(targetRank, targetTool, finalModel, finalReasoning, levelOverrides, levelReason)
+		levelFallback = domain.NewLevelFallback(targetRank, targetTool, finalModel, finalReasoning, levelChoices, levelLegacy, levelReason)
 		setChoice().Fallback = levelFallback
 	}
 	isolation := domain.IsolationForSuccessor(prevSpawnParams, targetTool, toolChanged)

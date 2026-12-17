@@ -18,8 +18,30 @@ import { canonicalAccountName, isLocalAccount } from './account-quota-pure.js';
 export { subscriptionToolPair, toolDisplayName };
 
 const keyOf = (m) => `${m.tool}|${m.model}`;
-const override = (m, rank) => ({ tool: m.tool, provider: m.provider || '', model_id: m.model, rank });
 const EM_DASH = '—';
+
+/** Whether a model serves a level: from serves_ranks (#838), else its rank/up_to range. */
+const servesLevel = (m, rank) => Array.isArray(m.serves_ranks)
+  ? m.serves_ranks.includes(rank)
+  : (m.rank === rank || (m.rank > 0 && rank > m.rank && m.up_to_rank >= rank && m.up_to_rank < 50));
+
+/** Whether a model serves anything at all. */
+const servesAny = (m) => Array.isArray(m.serves_ranks) ? m.serves_ranks.length > 0 : !!(m.default_rank || m.rank);
+
+/**
+ * The stored per-level choice for one (provider, tool, level): an exact provider
+ * wins over the wildcard (provider ""). Null when the level has no choice.
+ */
+export function choiceAt(choices, provider, tool, rank) {
+  let wild = null;
+  for (const c of choices || []) {
+    if (!c || c.rank !== rank) continue;
+    if (tool && c.tool !== tool) continue;
+    if (c.provider === provider) return c;
+    if (!c.provider && !wild) wild = c;
+  }
+  return wild;
+}
 
 /** DOM id of an account card on the Subscriptions screen. */
 export const subscriptionCardId = (id) => `sp-account-${id}`;
@@ -208,19 +230,32 @@ function modelsOf(models, provider, tool = '') {
 }
 
 /**
- * The levels of a subscription: `rows`, one `{rank, label, current, name, own}` per level it
- * serves (`own`: the owner changed this level); `missing`, the levels it does not serve
- * (`{rank, label, own}`); `options`, the models to choose from (`{key, name}`), those a level
- * takes first; `others`, how many run only when named.
+ * The model a level shows: the one the owner's stored choice names for it, else
+ * the one arbitration gives now (`current`), else the first serving it.
  */
-export function levelRows(models, provider, tool = '') {
+function shownAt(at, choices, provider, tool, rank) {
+  const ch = choiceAt(choices, provider, tool, rank);
+  if (ch && ch.model_id) {
+    const chosen = at.find((m) => m.model === ch.model_id);
+    if (chosen) return chosen;
+  }
+  return at.find((m) => m.current) || at[0];
+}
+
+/**
+ * The levels of a subscription: `rows`, one `{rank, label, current, name, own}` per level it
+ * serves (`own`: a stored choice addresses this level — the single criterion); `missing`,
+ * the levels it does not serve (`{rank, label, own}`); `options`, the models to choose from
+ * (`{key, name}`), those serving a level first; `others`, how many run only when named.
+ */
+export function levelRows(models, provider, tool = '', choices = []) {
   const mine = modelsOf(models, provider, tool);
   const rows = [];
   const missing = [];
   for (const { rank, label } of COGNITIVE_TIERS) {
-    const at = mine.filter((m) => m.rank === rank);
-    const shown = at.find((m) => m.current) || at[0];
-    const own = mine.some((m) => m.rank !== m.default_rank && (m.rank === rank || m.default_rank === rank));
+    const at = mine.filter((m) => servesLevel(m, rank));
+    const shown = shownAt(at, choices, provider, tool, rank);
+    const own = !!choiceAt(choices, provider, tool, rank);
     if (shown) rows.push({ rank, label, current: shown.key, name: shown.name, own });
     else missing.push({ rank, label, own });
   }
@@ -228,30 +263,32 @@ export function levelRows(models, provider, tool = '') {
   return {
     rows,
     missing,
-    options: mine.filter((m) => m.default_rank || m.rank).map(option),
-    more: mine.filter((m) => !m.default_rank && !m.rank).map(option),
-    others: mine.filter((m) => !m.rank).length,
+    options: mine.filter(servesAny).map(option),
+    more: mine.filter((m) => !servesAny(m)).map(option),
+    others: mine.filter((m) => !servesAny(m)).length,
   };
 }
 
 /**
- * What to send so that the model `key` alone serves the level `rank` of a subscription; ''
- * for no model. A model serves one level: it leaves the one it served.
+ * The PUT items so that the model `key` alone serves the level `rank` of a subscription;
+ * '' for no model. One item per (tool, provider, level): the chosen model stays available
+ * at its other levels — only this level is set.
  */
 export function chooseModel(models, provider, rank, key, tool = '') {
-  const out = [];
-  for (const m of scopedModels(models, provider, tool)) {
-    if (keyOf(m) === key) out.push(override(m, m.default_rank === rank ? null : rank));
-    else if (m.rank === rank) out.push(override(m, m.default_rank === rank || !m.default_rank ? 0 : null));
-  }
-  return out;
+  const mine = scopedModels(models, provider, tool);
+  const chosen = key ? mine.find((m) => keyOf(m) === key) : null;
+  const modelID = chosen ? chosen.model : '';
+  const tools = [...new Set(mine.map((m) => m.tool).filter(Boolean))];
+  if (!tools.length) tools.push(tool || '');
+  return tools.map((t) => ({ tool: t, provider: provider || '', rank, model_id: modelID }));
 }
 
-/** What to send to give a level of a subscription back the models Odea ships for it. */
+/** The PUT items restoring Odea's default for one level of a subscription (model_id null). */
 export function restoreLevel(models, provider, rank, tool = '') {
-  return scopedModels(models, provider, tool)
-    .filter((m) => m.rank !== m.default_rank && (m.rank === rank || m.default_rank === rank))
-    .map((m) => override(m, null));
+  const mine = scopedModels(models, provider, tool);
+  const tools = [...new Set(mine.map((m) => m.tool).filter(Boolean))];
+  if (!tools.length) tools.push(tool || '');
+  return tools.map((t) => ({ tool: t, provider: provider || '', rank, model_id: null }));
 }
 
 /**
@@ -262,7 +299,7 @@ export function restoreLevel(models, provider, rank, tool = '') {
  * automatic arbitration). Each cell holds the model + effective effort provided at that
  * level, or an em dash (`—`) when none is assigned.
  */
-export function levelMatrix(accounts, models) {
+export function levelMatrix(accounts, models, choices = []) {
   const all = Array.isArray(accounts) ? accounts.filter(Boolean) : [];
   if (!all.length) return { columns: [], rows: [] };
   const columns = all.map((c) => {
@@ -293,9 +330,11 @@ export function levelMatrix(accounts, models) {
     label,
     cells: columns.map((col) => {
       const mine = byScope.get(`${col.provider}|${col.tool}`) || [];
-      const native = mine.filter((m) => m.rank === rank);
-      const viaUpTo = mine.filter((m) => m.rank > 0 && rank > m.rank && m.up_to_rank >= rank && m.up_to_rank < 50);
-      const shown = native.find((m) => m.current) || native[0] || viaUpTo[0];
+      const at = mine.filter((m) => servesLevel(m, rank));
+      const ch = choiceAt(choices, col.provider, col.tool, rank);
+      const chosen = ch && ch.model_id ? at.find((m) => m.model === ch.model_id) : null;
+      const shown = chosen || at.find((m) => m.rank === rank && m.current) || at.find((m) => m.rank === rank) || at[0];
+      const own = !!ch;
       if (!shown) {
         return {
           accountId: col.id,
@@ -305,11 +344,10 @@ export function levelMatrix(accounts, models) {
           text: EM_DASH,
           model: '',
           effort: '',
-          own: false,
+          own,
           viaUpTo: false,
         };
       }
-      const own = mine.some((m) => m.rank !== m.default_rank && (m.rank === rank || m.default_rank === rank));
       return {
         accountId: col.id,
         cardId: col.cardId,
@@ -319,7 +357,7 @@ export function levelMatrix(accounts, models) {
         model: shown.model,
         effort: shown.effort || '',
         own,
-        viaUpTo: !native.includes(shown),
+        viaUpTo: !!shown.default_rank && shown.default_rank !== rank && rank > shown.default_rank,
       };
     }),
   }));

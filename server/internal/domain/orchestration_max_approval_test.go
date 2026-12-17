@@ -87,49 +87,51 @@ func TestGuardModelRank(t *testing.T) {
 			t.Fatalf("CanonicalModelID(%q) = %q, want %q", in, got, want)
 		}
 	}
-	if r := GuardModelRank("claude-code", "anthropic.claude-fable-5-2", nil); r != MaxRank {
+	if r := GuardModelRank("claude-code", "anthropic.claude-fable-5-2", "", MaxRank, nil, nil); r != MaxRank {
 		t.Fatalf("a prefixed max model must rank max, got %d", r)
 	}
-	if r := GuardModelRank("claude-code", "claude-opus-5-5", nil); r == MaxRank || r == 0 {
+	if r := GuardModelRank("claude-code", "claude-opus-5-5", "", MaxRank, nil, nil); r == MaxRank || r == 0 {
 		t.Fatalf("a known lower model must keep its rank, got %d", r)
 	}
 	for _, claude := range []string{"claude-mystery-1", "anthropic.mystery-1", "fable"} {
-		if r := GuardModelRank("claude-code", claude, nil); r != MaxRank {
+		if r := GuardModelRank("claude-code", claude, "", MaxRank, nil, nil); r != MaxRank {
 			t.Fatalf("an unranked Anthropic model must not slip under the threshold, %s got %d", claude, r)
 		}
 	}
 	// Connectors declare unranked defaults outside the Anthropic family.
 	for tool, model := range map[string]string{"cursor": "auto", "grok": "grok-build", "vibe": "some-unranked-vibe-model", "opencode": "some-unranked-model"} {
-		if r := GuardModelRank(tool, model, nil); r != 0 {
+		if r := GuardModelRank(tool, model, "", MaxRank, nil, nil); r != 0 {
 			t.Fatalf("an unranked non-Anthropic model must pass, %s/%s got %d", tool, model, r)
 		}
 	}
 	for _, lower := range []string{"claude-opus-4-6", "claude-sonnet-4-5", "anthropic.claude-haiku-9", "opus", "codex-5", "gpt-5.3-codex"} {
-		if r := GuardModelRank("claude-code", lower, nil); r == MaxRank {
+		if r := GuardModelRank("claude-code", lower, "", MaxRank, nil, nil); r == MaxRank {
 			t.Fatalf("an unlisted version of a family below max must stay below, %s got %d", lower, r)
 		}
 	}
-	if r := GuardModelRank("claude-code", "claude-fable-6", nil); r != MaxRank {
+	if r := GuardModelRank("claude-code", "claude-fable-6", "", MaxRank, nil, nil); r != MaxRank {
 		t.Fatalf("an unlisted version of the max family must rank max, got %d", r)
 	}
-	if r := GuardModelRank("claude-code", "", nil); r != 0 {
+	if r := GuardModelRank("claude-code", "", "", MaxRank, nil, nil); r != 0 {
 		t.Fatalf("a blank model ranks 0, got %d", r)
 	}
-	// The owner's settings rank models: a raise to max, an added model, and
-	// a disabled override that does not lower the model.
-	overrides := []UserLevelOverride{
-		{Tool: "claude-code", ModelID: "claude-opus-5-5", Rank: MaxRank},
-		{Tool: "cursor", ModelID: "some-unranked-model", Rank: StandardRank},
+	// The owner's choices rank models: a choice for max, an added model, and
+	// a legacy disabled row that does not lower the model.
+	choices := []LevelModelChoice{
+		{Tool: "claude-code", Provider: "anthropic", LevelRank: MaxRank, ModelID: "claude-opus-5-5"},
+		{Tool: "cursor", LevelRank: StandardRank, ModelID: "some-unranked-model"},
+	}
+	legacy := []UserLevelOverride{
 		{Tool: "claude-code", ModelID: "claude-fable-5-2", Rank: 0},
 	}
-	if r := GuardModelRank("claude-code", "claude-opus-5-5", overrides); r != MaxRank {
-		t.Fatalf("an owner raise to max must count, got %d", r)
+	if r := GuardModelRank("claude-code", "claude-opus-5-5", "", MaxRank, choices, legacy); r != MaxRank {
+		t.Fatalf("an owner choice for max must count, got %d", r)
 	}
-	if r := GuardModelRank("cursor", "some-unranked-model", overrides); r != StandardRank {
-		t.Fatalf("an owner-ranked model must use its rank, got %d", r)
+	if r := GuardModelRank("cursor", "some-unranked-model", "", StandardRank, choices, legacy); r != StandardRank {
+		t.Fatalf("an owner-chosen model must use its level, got %d", r)
 	}
-	if r := GuardModelRank("claude-code", "claude-fable-5-2", overrides); r != MaxRank {
-		t.Fatalf("a disabled override must not lower a max model, got %d", r)
+	if r := GuardModelRank("claude-code", "claude-fable-5-2", "", MaxRank, nil, legacy); r != MaxRank {
+		t.Fatalf("a disabled legacy row must not lower a max model, got %d", r)
 	}
 }
 

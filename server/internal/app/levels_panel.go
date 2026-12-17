@@ -85,11 +85,14 @@ type LevelsPanelNextLaunch struct {
 
 // LevelsPanelView is the response model of GET /api/v3/ui/model-selection/panel.
 type LevelsPanelView struct {
-	Levels    []LevelsPanelLevel
-	Accounts  []LevelsPanelAccount
-	Launches  []domain.LevelsPanelLaunch
-	Handoffs  []domain.LevelsPanelHandoff
-	Sessions  []domain.LevelsPanelSession
+	Levels   []LevelsPanelLevel
+	Accounts []LevelsPanelAccount
+	Launches []domain.LevelsPanelLaunch
+	Handoffs []domain.LevelsPanelHandoff
+	Sessions []domain.LevelsPanelSession
+	// Choices are the owner's per-level model choices (#838); Overrides the
+	// legacy rank-0 rows still read.
+	Choices   []domain.LevelModelChoice
 	Overrides []domain.UserLevelOverride
 	Models    []LevelsPanelModel
 	// NextLaunch is nil when nothing can be started.
@@ -129,7 +132,7 @@ func (s *OrchestrationService) GetLevelsPanel(ctx context.Context, actor domain.
 		board.models = nil
 	}
 
-	view := LevelsPanelView{EvaluatedAt: board.now, Overrides: board.overrides}
+	view := LevelsPanelView{EvaluatedAt: board.now, Overrides: board.overrides, Choices: board.choices}
 	for _, rank := range domain.AllLevelRanks {
 		view.Levels = append(view.Levels, board.usualBoard(rank).panelLevel(rank))
 	}
@@ -352,7 +355,7 @@ func panelBillingTier(tiers map[string]domain.BillingTier, acc domain.ToolAccoun
 func (b *arbitrationBoard) panelScopes(provider string) []string {
 	var best []string
 	var bestPlace domain.LaunchPlace
-	for _, m := range domain.ApplyUserLevelOverrides(domain.ExpandLocalGridModels(b.catalog, b.toolAccounts), b.overrides, true) {
+	for _, m := range domain.ApplyLevelChoices(domain.ExpandLocalGridModels(b.catalog, b.toolAccounts), b.choices, b.overrides) {
 		lvl := domain.LevelOfRank(m.Rank)
 		if m.Account != provider || lvl == 0 || lvl == domain.MaxRank {
 			continue

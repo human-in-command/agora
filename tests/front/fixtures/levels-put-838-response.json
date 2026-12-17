@@ -1,0 +1,118 @@
+{
+ "_recorded": "PUT /api/v3/ui/model-selection/levels {choices:[{tool:vibe,provider:mistral,rank:20,model_id:mistral-medium-3.5}]} response on the #838 preview copy, projected to the mistral/kilo candidates",
+ "choices": [
+  {
+   "tool": "opencode",
+   "provider": "kilo",
+   "rank": 20,
+   "model_id": "openrouter/meta/muse-ember-1.1:free"
+  },
+  {
+   "tool": "vibe",
+   "provider": "mistral",
+   "rank": 20,
+   "model_id": "mistral-medium-3.5"
+  }
+ ],
+ "levels": {
+  "10": {
+   "candidates": [
+    {
+     "tool": "vibe",
+     "model_id": "mistral-large-4-0",
+     "provider": "mistral",
+     "serves_ranks": [
+      10
+     ],
+     "selected": true,
+     "reason": "best_quota"
+    },
+    {
+     "tool": "vibe",
+     "model_id": "deepseek-v4-1-flash-1017",
+     "provider": "mistral",
+     "serves_ranks": [
+      10
+     ],
+     "selected": false,
+     "reason": "runner_up"
+    },
+    {
+     "tool": "vibe",
+     "model_id": "mistral-medium-3.5",
+     "provider": "mistral",
+     "serves_ranks": [
+      10,
+      20
+     ],
+     "selected": false,
+     "reason": "runner_up"
+    },
+    {
+     "tool": "opencode",
+     "model_id": "free",
+     "provider": "kilo",
+     "serves_ranks": [
+      10
+     ],
+     "selected": false,
+     "reason": "runner_up"
+    },
+    {
+     "tool": "opencode",
+     "model_id": "glm-5.3",
+     "provider": "kilo",
+     "serves_ranks": [
+      10
+     ],
+     "selected": false,
+     "reason": "runner_up"
+    },
+    {
+     "tool": "opencode",
+     "model_id": "openrouter/recursive/flint-v1.1:free",
+     "provider": "kilo",
+     "serves_ranks": [
+      10
+     ],
+     "selected": false,
+     "reason": "runner_up"
+    }
+   ]
+  },
+  "20": {
+   "candidates": [
+    {
+     "tool": "vibe",
+     "model_id": "mistral-medium-3.5",
+     "provider": "mistral",
+     "serves_ranks": [
+      10,
+      20
+     ],
+     "selected": true,
+     "reason": "best_quota"
+    },
+    {
+     "tool": "opencode",
+     "model_id": "openrouter/meta/muse-ember-1.1:free",
+     "provider": "kilo",
+     "serves_ranks": [
+      20
+     ],
+     "selected": false,
+     "reason": "runner_up"
+    }
+   ]
+  },
+  "30": {
+   "candidates": []
+  },
+  "40": {
+   "candidates": []
+  },
+  "50": {
+   "candidates": []
+  }
+ }
+}

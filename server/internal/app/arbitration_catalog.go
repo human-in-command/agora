@@ -138,11 +138,11 @@ func offerAllowedForAccounts(localProvs map[string]bool, provider, modelID strin
 }
 
 func resolveArbitrableModels(installations []domain.Installation) []domain.AvailableModel {
-	return resolveArbitrableModelsWithOverrides(installations, nil)
+	return resolveArbitrableModelsWithChoices(installations, nil, nil)
 }
 
-func resolveArbitrableModelsWithOverrides(installations []domain.Installation, overrides []domain.UserLevelOverride) []domain.AvailableModel {
-	return resolveArbitrableModelsForAccounts(installations, nil, overrides)
+func resolveArbitrableModelsWithChoices(installations []domain.Installation, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) []domain.AvailableModel {
+	return resolveArbitrableModelsForAccounts(installations, nil, choices, legacy)
 }
 
 // resolveArbitrableModelsForAccounts resolves the models automatic selection
@@ -150,21 +150,21 @@ func resolveArbitrableModelsWithOverrides(installations []domain.Installation, o
 // are left out, and when every known installation is suspended there is no
 // candidate at all. With no known installation the grid alone is offered, as
 // before (#732).
-func resolveArbitrableModelsForAccounts(installations []domain.Installation, accounts []domain.ToolAccount, overrides []domain.UserLevelOverride) []domain.AvailableModel {
+func resolveArbitrableModelsForAccounts(installations []domain.Installation, accounts []domain.ToolAccount, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) []domain.AvailableModel {
 	if domain.AllKnownInstallationsSuspended(installations, accounts) {
 		return nil
 	}
 	usable := domain.WithoutSuspendedInstallations(installations, accounts)
-	return resolveDeclaredModelsForAccounts(usable, accounts, overrides)
+	return resolveDeclaredModelsForAccounts(usable, accounts, choices, legacy)
 }
 
 // resolveDeclaredModelsForAccounts resolves the declared models of the given
 // installations without applying any suspension: the levels panel lists what
 // a suspended subscription gives too, so it reads installations through this.
-func resolveDeclaredModelsForAccounts(installations []domain.Installation, accounts []domain.ToolAccount, overrides []domain.UserLevelOverride) []domain.AvailableModel {
+func resolveDeclaredModelsForAccounts(installations []domain.Installation, accounts []domain.ToolAccount, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) []domain.AvailableModel {
 	idx := indexDeclaredModels(installations, accounts)
 	localProvs := localAccountProviders(accounts)
-	catalog := domain.ApplyUserLevelOverrides(domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts), overrides, true)
+	catalog := domain.ApplyLevelChoices(domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts), choices, legacy)
 
 	models := make([]domain.AvailableModel, 0, len(catalog))
 	for _, m := range catalog {

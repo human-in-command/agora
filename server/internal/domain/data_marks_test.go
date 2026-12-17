@@ -144,7 +144,7 @@ func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 		if choice == nil || choice.Model.ID != want {
 			t.Fatalf("rank %d: got %+v, want %s", rank, choice, want)
 		}
-		if f := NewLevelFallback(rank, "cursor-agent", want, "", nil, ""); f != nil {
+		if f := NewLevelFallback(rank, "cursor-agent", want, "", nil, nil, ""); f != nil {
 			t.Fatalf("rank %d: spurious fallback %q", rank, f.Line())
 		}
 	}
