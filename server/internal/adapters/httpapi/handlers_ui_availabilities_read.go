@@ -91,7 +91,7 @@ func (rt *Router) loadAvailabilityViewByID(ctx context.Context, userID, availabi
 	return formatAvailabilityItem(item), nil
 }
 
-func (rt *Router) handleUIAvailabilitiesO6(w http.ResponseWriter, r *http.Request) {
+func (rt *Router) handleUIAvailabilities(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
