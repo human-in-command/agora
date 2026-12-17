@@ -55,6 +55,9 @@
     "server/internal/adapters/httpapi/handlers_ui.go": {
       "github.com/jackc/pgx/v5": 1
     },
+    "server/internal/adapters/httpapi/handlers_ui_autohandoff.go": {
+      "github.com/jackc/pgx/v5": 1
+    },
     "server/internal/adapters/httpapi/handlers_ui_actions.go": {
       "github.com/jackc/pgx/v5": 1
     },
