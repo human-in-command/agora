@@ -46,6 +46,9 @@
     "server/internal/adapters/httpapi/handlers_content.go": {
       "github.com/jackc/pgx/v5": 1
     },
+    "server/internal/adapters/httpapi/handlers_content_decks.go": {
+      "github.com/jackc/pgx/v5": 1
+    },
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": {
       "github.com/jackc/pgx/v5": 1
     },

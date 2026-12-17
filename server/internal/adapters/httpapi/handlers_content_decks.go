@@ -125,7 +125,7 @@ func (rt *Router) lookupDeckHumanState(ctx context.Context, userID, deckID int64
 	}
 	state.OpenedAt = optionalTimeString(openedAt)
 	state.FiledAt = optionalTimeString(filedAt)
-	state.Comment = filedComment
+	state.Comment = deckHumanComment(filedComment)
 	if filedAt != nil {
 		state.State = "filed"
 	} else if openedAt != nil {
@@ -216,6 +216,16 @@ func defaultDeckHumanState(humanName string) deckHumanState {
 	return deckHumanState{Human: optionalString(humanName), State: "new"}
 }
 
+// deckHumanComment keeps the answer of a read row a string, empty when the human
+// wrote no comment; only the absence of a row leaves the comment null.
+func deckHumanComment(filedComment *string) *string {
+	comment := ""
+	if filedComment != nil {
+		comment = *filedComment
+	}
+	return &comment
+}
+
 func (rt *Router) lookupDeckHumanStatesBulk(ctx context.Context, userID int64, deckIDs []int64, humanName string) (map[int64]deckHumanState, error) {
 	out := make(map[int64]deckHumanState, len(deckIDs))
 	if rt.deps.DB == nil || userID <= 0 || len(deckIDs) == 0 {
@@ -243,7 +253,7 @@ func (rt *Router) lookupDeckHumanStatesBulk(ctx context.Context, userID int64, d
 		state := defaultDeckHumanState(humanName)
 		state.OpenedAt = optionalTimeString(openedAt)
 		state.FiledAt = optionalTimeString(filedAt)
-		state.Comment = filedComment
+		state.Comment = deckHumanComment(filedComment)
 		if filedAt != nil {
 			state.State = "filed"
 		} else if openedAt != nil {
