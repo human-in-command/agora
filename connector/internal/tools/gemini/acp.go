@@ -1465,6 +1465,13 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 		a.finishACPTurn(c, promptID)
 		m.Close()
 		a.forgetACPEngine(c, m)
+		if contract.ModelGone(err.Error()) {
+			// the provider withdrew the model: no retry — the batch is dropped
+			// (turnAbandon), the session state says what to do
+			a.journal("conversation %s: acp prompt send failed, model gone (%v), %d message(s) dropped", l.key, contract.JournalCause(err.Error()), len(ids))
+			a.TurnGaveUp(l.key, false, err.Error())
+			return turnAbandon
+		}
 		a.journal("conversation %s: acp prompt send failed (%v), %d message(s) requeued", l.key, contract.JournalCause(err.Error()), len(ids))
 		a.TurnFailed(l.key, false, err.Error())
 		return turnFailed
@@ -1509,6 +1516,16 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 				return
 			}
 			if evicted {
+				l.releaseInFlight(batch)
+				return
+			}
+			if contract.ModelGone(resp.Err.Error()) {
+				// the provider withdrew the model: no retry — gave up, and the
+				// batch is dropped (released: not requeued, not acknowledged;
+				// after a restart the unacked ids come back once)
+				a.journal("conversation %s: acp turn failed, model gone (conversation %s), %d message(s) dropped: %v",
+					l.key, sessionID, len(ids), contract.JournalCause(resp.Err.Error()))
+				a.TurnGaveUp(l.key, false, resp.Err.Error())
 				l.releaseInFlight(batch)
 				return
 			}
@@ -1686,7 +1703,10 @@ func (a *Agent) adoptACPRelay(c *conversation) {
 					a.forgetACPEngineIfDead(c, cli)
 				}
 				a.journal("conversation %s: readopted acp turn failed: %v", c.Key, contract.JournalCause(resp.Err.Error()))
-				if first || !OutOfCreditSign(resp.Err.Error()) {
+				switch {
+				case contract.ModelGone(resp.Err.Error()):
+					a.TurnGaveUp(c.Key, first, resp.Err.Error())
+				case first || !OutOfCreditSign(resp.Err.Error()):
 					a.TurnFailed(c.Key, first, resp.Err.Error())
 				}
 			}

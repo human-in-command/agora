@@ -33,8 +33,6 @@ type turnTrouble struct {
 	reported bool // the current series was reported
 	triedAt  time.Time
 	well     bool // the ONE fact: does the server know this session is fine?
-	seqSent  int  // seq when a success report was sent (in flight)
-	inFlight bool // a success report is in flight
 }
 
 // due: records how a turn ended; true when Odea must hear of the failure now.
@@ -93,9 +91,7 @@ func (t *turnTroubles) beginSuccess(id string) int {
 		x = &turnTrouble{}
 		t.bySession[id] = x
 	}
-	x.inFlight = true
-	x.seqSent = x.seq
-	return x.seqSent
+	return x.seq
 }
 
 // endSuccess: the server answered the success report — set "well" only if no
@@ -107,7 +103,6 @@ func (t *turnTroubles) endSuccess(id string, seqSent int, answered bool) {
 	if x == nil {
 		return
 	}
-	x.inFlight = false
 	if answered && x.seq == seqSent {
 		x.well = true
 	}
