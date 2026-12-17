@@ -128,7 +128,7 @@ func TestLocalSubscriptionLaunchAndNextTurn(t *testing.T) {
 		Folder:      repo,
 		Provider:    "local",
 		Model:       "ep0/demo-7b",
-		Instruction: "dis bonjour",
+		Instruction: "say hello",
 	})
 	if err != nil {
 		t.Fatalf("a local subscription must not be refused: %v", err)
@@ -153,7 +153,7 @@ func TestLocalSubscriptionLaunchAndNextTurn(t *testing.T) {
 		t.Fatalf("first turn argv has no --model ep0/demo-7b: %v", firstArgv)
 	}
 	// next turn: same model, resumed session
-	prep, outcome, ok := a.prepareTurn(launched.SessionKey, []turnspine.Entry{{ID: "m1", Thread: "t1", Text: "salut"}})
+	prep, outcome, ok := a.prepareTurn(launched.SessionKey, []turnspine.Entry{{ID: "m1", Thread: "t1", Text: "hi"}})
 	if !ok {
 		t.Fatalf("next turn refused: outcome %d", outcome)
 	}
