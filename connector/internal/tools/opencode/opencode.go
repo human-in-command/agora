@@ -82,25 +82,6 @@ func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Ti
 	a.Mu.Unlock()
 }
 
-// reportRateLimit: a turn refused for quota or credit goes to Odea at once.
-func (a *Agent) reportRateLimit(r Result) { a.reportRateLimitFor(nil, r) }
-
-// reportRateLimitFor: a turn refused for quota or credit goes to Odea at once
-// (the declared QuotaReport of the base). A refusal that only says one model
-// is busy upstream ("temporarily rate-limited upstream", overloaded) or a
-// transient 502/503 is not an account quota pause: the batch waits and is
-// retried, nothing is reported as out-of-credit.
-func (a *Agent) reportRateLimitFor(c *conversation, r Result) {
-	a.Mu.Lock()
-	cb := a.OnPlan
-	a.Mu.Unlock()
-	provider, window, resumed, detail, ok := quotaReport(c, r.RateLimited(), r.ErrMessage, time.Now())
-	if !ok || cb == nil {
-		return
-	}
-	cb(provider, window, resumed, detail)
-}
-
 // quotaReport (pure): the (provider, window, resumed, detail) of a quota
 // refusal, or ok=false when it is not one (a busy upstream, a transient).
 func quotaReport(c *conversation, rateLimited bool, errMessage string, now time.Time) (provider, window string, resumed time.Time, detail string, ok bool) {
@@ -138,9 +119,6 @@ func quotaReport(c *conversation, rateLimited bool, errMessage string, now time.
 
 // NextUTCMidnight (pure): when OpenRouter's daily free quota comes back.
 func NextUTCMidnight(now time.Time) time.Time { return turnspine.NextUTCMidnight(now) }
-
-// firstFile: the first candidate that is a file.
-func firstFile(candidates []string) string { return turnspine.FirstFile(candidates) }
 
 // versionCache: the version read from a binary, kept as long as the binary does
 // not change (one hour at most).

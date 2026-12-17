@@ -13,6 +13,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/tools/turnspine"
+	"agora/connector/internal/turnwatch"
 )
 
 type fakeTurn struct {
@@ -261,8 +262,8 @@ func TestColdStartMarginAnd503ShortBackoffDistinctFrom429(t *testing.T) {
 	}
 
 	rDaily := ParseOutput(outputDaily)
-	if rDaily.TransientUnavailable() || !rDaily.RateLimited() || !rDaily.DailyQuotaSpent() {
-		t.Fatalf("daily 429 must be RateLimited/DailyQuotaSpent and not TransientUnavailable: %+v", rDaily)
+	if _, w, _, _, ok := quotaReport(nil, rDaily.RateLimited(), rDaily.ErrMessage, time.Now()); rDaily.TransientUnavailable() || !rDaily.RateLimited() || !ok || w != "jour" {
+		t.Fatalf("daily 429 must be RateLimited with a daily window and not TransientUnavailable: %+v", rDaily)
 	}
 
 	// 2. End-to-end cold-start retry on first turn: 503 with Retry-After: 5s,
@@ -349,7 +350,8 @@ func TestColdStartMarginAnd503ShortBackoffDistinctFrom429(t *testing.T) {
 	}
 
 	// 3. Verify 429 daily pause reports the conversation's own provider (not hardcoded openrouter).
-	a.reportRateLimitFor(&conversation{Record: turnspine.Record{Provider: "opencode", Model: "opencode/zen-free"}}, rDaily)
+	turnspine.ReportQuota(&a.Core, &conversation{Record: turnspine.Record{Provider: "opencode", Model: "opencode/zen-free"}},
+		turnspine.Facts{RateLimited: rDaily.RateLimited(), ErrMessage: rDaily.ErrMessage})
 	if len(exhaustedReports) != 1 || exhaustedReports[0] != "opencode:jour" {
 		t.Fatalf("daily 429 report = %v, want [opencode:jour]", exhaustedReports)
 	}
@@ -497,5 +499,74 @@ func TestWithdrawnModelGivesUpAtOnce(t *testing.T) {
 	a.renderPersistedResume(conv, &persistedTurn{Messages: []string{"m1"}}, outGone, "")
 	if len(turnEvents) != 3 || !turnEvents[2].GaveUp || turnEvents[2].First {
 		t.Fatalf("readopted event = %+v, want one gave-up non-first event", turnEvents[2])
+	}
+}
+
+// TestBareNotFoundGivesUpAtOnce: the free endpoint sometimes answers a bare
+// "AI_APICallError: Not Found" with no model name. refusalLine reads that
+// stream-error line as the model endpoint's 404 (the one local rule — the
+// shared classifier rightly refuses a bare "not found"), stopEvent writes
+// "model does not exist: …", and the base's shared classification ends the
+// turn as TurnGaveUp — on a wake-up and on a first turn alike.
+func TestBareNotFoundGivesUpAtOnce(t *testing.T) {
+	line := logLine("false", "AI_APICallError: Not Found")
+	reason, verdict := refusalLine(line)
+	if verdict != turnwatch.Stop {
+		t.Fatalf("refusalLine(%q) = %v, want Stop", line, verdict)
+	}
+	out := stopEvent(reason)
+
+	tmp := t.TempDir()
+	bin := filepath.Join(tmp, "opencode")
+	if err := os.WriteFile(bin, nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo := filepath.Join(tmp, "repo")
+	if err := os.MkdirAll(repo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var turnEvents []contract.TurnResult
+	conv := &conversation{
+		Record: turnspine.Record{
+			Key: "kbare", Job: "kbare", Folder: repo, Role: "worker",
+			SID: 42, Code: "cbare", Model: "demo/some-1.1:free", Provider: "opencode",
+		},
+		Conversation: "ses_bare0042",
+	}
+	a := newTestAgent()
+	a.Conf = pyjson.New()
+	a.Goos = "linux"
+	a.Home = filepath.Join(tmp, "home")
+	a.FileState = filepath.Join(tmp, "state", "opencode.json")
+	a.TurnsFolder = filepath.Join(tmp, "tours")
+	a.Candidates = func() []string { return []string{bin} }
+	a.GitRoot = func(string) string { return repo }
+	a.WorkRoot = func(string) string { return repo }
+	a.OffService = func(cmd []string, _ string) []string { return cmd }
+	a.Trust = func(string) bool { return true }
+	a.Checked = func(string) bool { return true }
+	a.Convs["kbare"] = conv
+	a.ByJob["kbare"] = conv
+	a.Start = func(_ []string, _ string, _ []string) (currentTurn, error) {
+		return newFakeTurn(out, nil), nil
+	}
+	a.OnTurn(func(r contract.TurnResult) {
+		turnEvents = append(turnEvents, r)
+	})
+
+	// a wake-up: the batch is dropped (TurnGaveUp), one gave-up event
+	r := a.RunBatch("kbare", []entry{{ID: "m1", Text: "ping"}})
+	if r.Outcome != turnspine.TurnGaveUp {
+		t.Fatalf("wake-up on the bare 404: outcome=%d, want TurnGaveUp", r.Outcome)
+	}
+	if len(turnEvents) != 1 || !turnEvents[0].GaveUp || turnEvents[0].First || turnEvents[0].Key != "kbare" {
+		t.Fatalf("wake-up events = %+v, want one gave-up non-first event for kbare", turnEvents)
+	}
+
+	// the first turn of a launch: gave up too
+	a.renderFirstTurn(conv, out, errors.New("exit status 1"), "", time.Now())
+	if len(turnEvents) != 2 || !turnEvents[1].GaveUp || !turnEvents[1].First {
+		t.Fatalf("first-turn event = %+v, want one gave-up first event", turnEvents[1])
 	}
 }

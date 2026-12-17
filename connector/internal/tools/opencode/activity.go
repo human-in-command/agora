@@ -64,13 +64,6 @@ func (a *Agent) noteResult(c *conversation, r Result) {
 	a.persist()
 }
 
-func nowISO() string { return turnspine.NowISO() }
-
-// saidReply: what the log says of a turn's reply.
-func (a *Agent) saidReply(c *conversation, text string) string {
-	return turnspine.Reply(&a.Core, c, turnspine.Facts{Text: text})
-}
-
 // ReadTurnState: contract.ReadsTurnState — a turn started by the connector is
 // still running. Each reading first reconciles a re-adopted turn whose end would
 // have been lost.

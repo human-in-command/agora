@@ -249,9 +249,7 @@ func (a *Agent) journal(format string, x ...any) { a.SpineJournal(format, x...) 
 
 // -- persisted state (the shared base) ------------------------------------------------------
 
-func (a *Agent) load()                  { a.Load() }
-func (a *Agent) persist()               { a.Persist() }
-func (a *Agent) retain(c *conversation) { a.Retain(c) }
+func (a *Agent) persist() { a.Persist() }
 
 // Used by the model-catalog reads: the machine configuration and the turn env.
 func (a *Agent) confEnv() map[string]string { return turnspine.ConfEnv(&a.Core) }

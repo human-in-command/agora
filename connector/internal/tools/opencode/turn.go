@@ -341,42 +341,6 @@ func isBusyModel(s string) bool {
 	return false
 }
 
-// DailyQuotaSpent: the refusal is the account's daily quota of free requests
-// (OpenRouter: "Rate limit exceeded: free-models-per-day"), not a busy model.
-func (r Result) DailyQuotaSpent() bool {
-	if !r.RateLimited() {
-		return false
-	}
-	s := strings.ToLower(r.ErrMessage)
-	if isBusyModel(s) {
-		return false
-	}
-	return strings.Contains(s, "per-day") || strings.Contains(s, "per day") || strings.Contains(s, "daily")
-}
-
-// QuotaWindow (pure): maps a quota or credit refusal to the Odea
-// (window, resumed, report) reported via OnPlanExhausted. A busy model upstream
-// is still excluded.
-func (r Result) QuotaWindow(now time.Time) (window string, resumed time.Time, report bool) {
-	if !r.RateLimited() {
-		return "", time.Time{}, false
-	}
-	s := strings.ToLower(r.ErrMessage)
-	if isBusyModel(s) || !planExhausted(s) {
-		return "", time.Time{}, false
-	}
-	switch {
-	case strings.Contains(s, "per-day") || strings.Contains(s, "per day") || strings.Contains(s, "daily"):
-		return "jour", NextUTCMidnight(now), true
-	case strings.Contains(s, "month") || strings.Contains(s, "budget") || strings.Contains(s, "credit") ||
-		strings.Contains(s, "billing") || strings.Contains(s, "balance") || strings.Contains(s, "insufficient") ||
-		strings.Contains(s, "key limit") || strings.Contains(s, "spending limit"):
-		return "cycle", time.Time{}, true
-	default:
-		return "5h", time.Time{}, true
-	}
-}
-
 // OutOfCreditSign (pure): does an error carry a sign of an exhausted quota,
 // credit, or rate limit?
 func OutOfCreditSign(s string) bool {
@@ -399,7 +363,3 @@ func OutOfCreditSign(s string) bool {
 
 // summary: a short line, for a log or an action detail.
 func summary(s, fallback string) string { return turnspine.Summary(s, fallback) }
-
-// endErrors: the error output of a turn reduced to one line (the spine's, which
-// also drops --print-logs log lines).
-func endErrors(s string) string { return turnspine.EndErrors(s) }
