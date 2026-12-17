@@ -516,7 +516,6 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 	}
 	wantModels := []ModelFileLine{
 		{Model: "muse-ember-1.1-free", Level: "basic", UpTo: "standard"},
-		{Model: "hy4-flash-free", Level: "basic", UpTo: "standard"},
 		{Model: "deepseek-v4.1-flash-free", Level: "basic", UpTo: "standard"},
 	}
 	if !slices.Equal(file.Models, wantModels) {
@@ -526,7 +525,6 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 	// Validated OpenCode Zen models resolve to basic; retired slow/broken models are unranked.
 	for _, id := range []string{
 		"opencode/muse-ember-1.1-free",
-		"opencode/hy4-flash-free",
 		"opencode/deepseek-v4.1-flash-free",
 	} {
 		if got := ResolveSessionLevel("opencode", id, "", nil, nil); got != "basic" {
@@ -535,6 +533,7 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 	}
 	for _, retired := range []string{
 		"opencode/big-pickle",
+		"opencode/hy4-flash-free",
 		"opencode/mimo-v2.6-flash-free",
 		"opencode/nemotron-3.5-super-vl-free",
 		"opencode/nemotron-3.5-lightning-free",
@@ -552,8 +551,8 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 		t.Error("OfferModelAllowed must reject bare muse-ember-1.1-free without opencode/ prefix")
 	}
 
-	// Free OpenCode Zen trio wins over paid accounts across basic..standard,
-	// and never steals advanced from paid models.
+	// The free OpenCode Zen models win over paid accounts across basic..standard,
+	// and never take advanced from paid models.
 	inst := declaring("opencode", "opencode/muse-ember-1.1-free", "opencode/hy4-flash-free", "opencode/deepseek-v4.1-flash-free")
 	list := ModelsFor([]Installation{inst, declaring("claude-code", "claude-haiku-5-5", "claude-sonnet-5-5")})
 	var candidates []AvailableModel

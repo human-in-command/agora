@@ -31,6 +31,7 @@ Its name is the tool's (`claude-code.json`, `codex.json`, `cursor-agent.json`, `
 - Between subscriptions equally full, the first line is picked first (within a tier, list the strongest suitable model first; placing a dedicated tier line before a lower-tier `up_to` line lets the dedicated model win when declared while the `up_to` model still covers the tier on plans that only expose it).
 - A model no line matches is never picked automatically; it runs when someone names it.
 - A line names a model without its path, and a machine's declaration completes it: when a tool declares its models, the line is offered there only as one of them. `opencode__openrouter.json` ranks OpenRouter's Free Models Router as `{"model": "free", "level": "basic", "up_to": "standard"}`; a machine offers it as `openrouter/openrouter/free`, which OpenCode takes as `--model`.
+- Free models come and go within days. When a provider has a free router, its grid names only the router (OpenRouter, and Kilo Gateway as `kilo/kilo-auto/free`), so that a model withdrawn by the provider needs no change here.
 
 ## Automatic selection order
 

@@ -1,8 +1,6 @@
 {
   "provider": "kilo",
   "models": [
-    {"model": "glm-5.3", "level": "basic"},
-    {"model": "free", "level": "basic"},
-    {"model": "flint-v{version}", "level": "basic"}
+    {"model": "free", "level": "basic", "up_to": "standard"}
   ]
 }
