@@ -3837,7 +3837,7 @@ function clearBeams() {
 }
 
 /**
- * The label of a human: "clara · humain". No code nor repository: they have none; the name
+ * The label of a human: "emma · humain". No code nor repository: they have none; the name
  * is enough, the type says the rest. The machine lives in the tooltip (handle name@machine).
  */
 export function humLabel(x) {

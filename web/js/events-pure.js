@@ -6,9 +6,9 @@
  * address or the action number, which remain in the server's text (the unfoldable "detail").
  *
  * - `readableName`: an address ("ops-control-claude@workstation « Expert UX »", "…#Parti
- *   socialiste", "clara@agora") becomes a display name: the session's role, else the code
+ *   socialiste", "emma@agora") becomes a display name: the session's role, else the code
  *   after #, else the local part of the handle; a handle without a hyphen is a human's
- *   ("clara" -> "Clara"), agents always carry repository-tool (with hyphens).
+ *   ("emma" -> "Emma"), agents always carry repository-tool (with hyphens).
  * - `eventRendering`: the line of a kind (`{famille, ton, texte, qui}`), the 22 kinds of the
  *   database, an unknown kind or an older line (without `event`) keeping the server's text
  *   (family `neutre`). `qui` is the name that opens the sentence (the pill puts it in bold);
@@ -238,7 +238,7 @@ function groupRendering(members) {
     return { famille: 'sortie', ton: null, qui: session,
       texte: tp('ev.ended', { qui: session }) + par + (withdrawal ? tp('ev.and_left') : '') };
   }
-  // The opening of the thread and its goal: "Clara a ouvert le fil — but : « … »".
+  // The opening of the thread and its goal: "Emma a ouvert le fil — but : « … »".
   const goal = members.find((m) => m.event === 'goal');
   if (goal && first.event === 'opened') {
     const who = readableName(d.qui);
@@ -396,7 +396,7 @@ function groupRendering(members) {
         texte: tp('ev.end_failed', { session: sessionName(d.session), raison: d.raison }) };
     case 'closed': {
       const who = readableName(d.qui);
-      // Conclusion proposed, not required: without it, "Clara a fermé le fil", nothing
+      // Conclusion proposed, not required: without it, "Emma a fermé le fil", nothing
       // invented.
       return { famille: 'fermeture', ton: null, qui: who,
         texte: tp('ev.closed_thread', { qui: who }) + (d.conclusion ? tp('ev.conclusion', { texte: d.conclusion }) : '') };
