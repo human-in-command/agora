@@ -112,7 +112,8 @@ type WorkerCreditSession struct {
 	LaunchBrief           string
 }
 
-// WorkerThreadlessSession holds an open spawned session with no open threads.
+// WorkerThreadlessSession holds a spawned session with no open threads, either
+// open or asleep in a warm hibernation.
 type WorkerThreadlessSession struct {
 	SessionID             int64
 	AgentID               int64
@@ -133,6 +134,9 @@ type WorkerThreadlessSession struct {
 	HasOpenTerminate      bool
 	HasActiveHandoff      bool
 	IsLiaison             bool
+	// Sleeping is set when the session went to sleep in a warm hibernation:
+	// ended, holding a hibernated handoff, no process runs for it.
+	Sleeping bool
 }
 
 // WorkerSilentLaunch holds a completed spawn action with no attached session.

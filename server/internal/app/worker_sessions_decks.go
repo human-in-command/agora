@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"math"
 	"strings"
 	"time"
@@ -17,8 +18,8 @@ import (
 // --- 5. End-Without-Thread Loop ---
 
 // RunEndWithoutThreadTick tracks spawned sessions that have no remaining open
-// threads, warns once at the start of the grace period, and requests
-// termination once the grace period elapses.
+// threads, open or asleep in a warm hibernation (#1020), warns once at the
+// start of the grace period, and ends them once the grace period elapses.
 func (s *WorkerService) RunEndWithoutThreadTick(ctx context.Context) (int, error) {
 	if s.cfg.EndWithoutThreadGrace <= 0 {
 		return 0, nil
@@ -109,6 +110,15 @@ func (s *WorkerService) processThreadlessCandidate(ctx context.Context, c ports.
 	if now.Sub(*c.WithoutThreadWarnedAt) < s.cfg.EndWithoutThreadGrace {
 		return 0, nil, nil, nil
 	}
+	if c.Sleeping {
+		// Grace elapsed on a sleeping session: end it through the orchestration
+		// path, without a host action and without a breadcrumb (#1020).
+		delta, err := s.endSleepingThreadlessCandidate(ctx, c, now)
+		if err != nil {
+			return 0, nil, nil, err
+		}
+		return delta, nil, nil, nil
+	}
 	// Grace elapsed: request session termination.
 	event, err := s.requestThreadlessTermination(ctx, c, label, now)
 	if err != nil {
@@ -164,8 +174,14 @@ func (s *WorkerService) warnThreadlessCandidate(ctx context.Context, c ports.Wor
 		if c.LaunchOriginThreadID != nil {
 			_, _, _ = s.repo.InsertSystemMessage(txCtx, *c.LaunchOriginThreadID, content, "end_warned", evData, nil, nil, now)
 		}
-		_, txErr = s.repo.InsertBreadcrumb(txCtx, c.AgentID, &c.SessionID, c.LaunchOriginThreadID, domain.BreadcrumbKindSignal, content, nil, now)
-		return txErr
+		// A sleeping session has no process to receive the warning: no breadcrumb
+		// goes to it, and the line stays in the thread's history (#1020).
+		if !c.Sleeping {
+			if _, txErr = s.repo.InsertBreadcrumb(txCtx, c.AgentID, &c.SessionID, c.LaunchOriginThreadID, domain.BreadcrumbKindSignal, content, nil, now); txErr != nil {
+				return txErr
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return 0, nil, err
@@ -254,6 +270,28 @@ func (s *WorkerService) requestThreadlessTermination(ctx context.Context, c port
 			"type":       act.Type,
 		},
 	}, nil
+}
+
+// endSleepingThreadlessCandidate ends a sleeping candidate whose grace period
+// elapsed. The sleep is abandoned through the orchestration path — the gesture
+// the screen uses — so nothing is asked of a host and no breadcrumb goes to the
+// session: no process runs. A wake-up that took the session first wins, and the
+// candidate is left alone.
+func (s *WorkerService) endSleepingThreadlessCandidate(ctx context.Context, c ports.WorkerThreadlessSession, now time.Time) (int, error) {
+	if s.warmHibernate == nil {
+		s.logger.Warn("end-without-thread cannot end a sleeping session: no warm-hibernate orchestrator attached",
+			slog.Int64("session_id", c.SessionID),
+		)
+		return 0, nil
+	}
+	moved, err := s.warmHibernate.EndSleepingSession(ctx, c.SessionID, "no open thread left", now)
+	if err != nil {
+		return 0, fmt.Errorf("end sleeping session %d without thread: %w", c.SessionID, err)
+	}
+	if !moved {
+		return 0, nil
+	}
+	return 1, nil
 }
 
 // --- 6. Silent Launches Loop ---

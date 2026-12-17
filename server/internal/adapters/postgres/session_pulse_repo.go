@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"agora/server/internal/ports"
-	"agora/server/internal/sqllisting"
 )
 
 var _ ports.SessionPulseRepository = (*SessionRepo)(nil)
@@ -186,9 +185,8 @@ func (r *SessionRepo) ListPulseOpenSessions(ctx context.Context, agentIDs []int6
 	return out, nil
 }
 
-// pulseOpenSessionsQuery is the query text of ListPulseOpenSessions. It is a
-// function so a test can read the text without a database: the listing rule has
-// to be concatenated into the statement, never quoted inside it.
+// pulseOpenSessionsQuery builds the query text of ListPulseOpenSessions. What
+// exists is listed: a sleeping session keeps its place (#1020).
 func pulseOpenSessionsQuery() string {
 	return `
 		SELECT s.agent_id, s.id, s.code, COALESCE(s.role, ''), COALESCE(s.adapter, ''), COALESCE(s.session_key, ''),
@@ -213,7 +211,7 @@ func pulseOpenSessionsQuery() string {
 			LIMIT 1
 		) hh ON TRUE
 		WHERE s.agent_id = ANY($1::bigint[])
-		  AND ` + sqllisting.SessionListed("hh.state", "(s.ended_at IS NULL OR hh.state IS NOT NULL)") + `
+		  AND (s.ended_at IS NULL OR hh.state IS NOT NULL)
 		  AND (
 		    $2::boolean
 		    OR m.owner_user_id = $3

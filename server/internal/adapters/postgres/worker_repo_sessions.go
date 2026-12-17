@@ -16,6 +16,9 @@ import (
 // pending filings, thread freshness and stuck-session checks.
 
 // --- 5. End-Without-Thread ---
+// ListThreadlessSessions selects spawned sessions with no open thread, open or
+// asleep: a sleeping session — ended, with a hibernated handoff — follows the
+// same rule as an open one (#1020).
 func (r *WorkerRepo) ListThreadlessSessions(ctx context.Context) ([]ports.WorkerThreadlessSession, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
@@ -53,11 +56,18 @@ func (r *WorkerRepo) ListThreadlessSessions(ctx context.Context) ([]ports.Worker
 		           SELECT 1 FROM availabilities av
 		           WHERE av.liaison_session_id = s.id
 		             AND av.revoked_at IS NULL
-		       )
+		       ),
+		       (s.ended_at IS NOT NULL) AS sleeping
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
-		WHERE s.ended_at IS NULL
+		WHERE (
+		        s.ended_at IS NULL
+		        OR EXISTS (
+		            SELECT 1 FROM handoffs hs
+		            WHERE hs.session_id = s.id AND hs.state = 'hibernated'
+		        )
+		    )
 		  AND a.agent_type <> 'human'
 		  AND m.retired_at IS NULL
 		  AND EXISTS (
@@ -89,7 +99,7 @@ func (r *WorkerRepo) ListThreadlessSessions(ctx context.Context) ([]ports.Worker
 			&ts.Code, &ts.Role, &ts.Adapter, &ts.AgentType, &ts.SessionKey,
 			&ts.PID, &ts.CWD, &ts.WithoutThreadWarnedAt, &ts.LastActivityAt,
 			&ts.StartedAt, &ts.LaunchOriginThreadID,
-			&ts.HasOpenTerminate, &ts.HasActiveHandoff, &ts.IsLiaison,
+			&ts.HasOpenTerminate, &ts.HasActiveHandoff, &ts.IsLiaison, &ts.Sleeping,
 		); err != nil {
 			return nil, fmt.Errorf("scan threadless session: %w", err)
 		}
@@ -129,7 +139,13 @@ func (r *WorkerRepo) ClearWithoutThreadWarnedForActiveThreadSessions(ctx context
 	_, err := q.Exec(ctx, `
 		UPDATE sessions s
 		SET without_thread_warned_at = NULL
-		WHERE s.ended_at IS NULL
+		WHERE (
+		        s.ended_at IS NULL
+		        OR EXISTS (
+		            SELECT 1 FROM handoffs hs
+		            WHERE hs.session_id = s.id AND hs.state = 'hibernated'
+		        )
+		    )
 		  AND s.without_thread_warned_at IS NOT NULL
 		  AND EXISTS (
 		      SELECT 1

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"agora/server/internal/ports"
-	"agora/server/internal/sqllisting"
 )
 
 var _ ports.SessionUIListRepository = (*SessionRepo)(nil)
@@ -205,9 +204,9 @@ func (r *SessionRepo) ListSpawnedSessionIDs(ctx context.Context, sessionIDs []in
 	return out, nil
 }
 
-// uiSessionsListQuery is the query text of ListUISessions. It is a function so a
-// test can read the text without a database: the listing rule has to be
-// concatenated into the statement, never quoted inside it.
+// uiSessionsListQuery builds the query text of ListUISessions. What exists is
+// listed: a sleeping session keeps its place whatever the ended window is
+// (#1020).
 func uiSessionsListQuery() string {
 	return `
 		SELECT s.id, s.agent_id, m.id, s.code, COALESCE(s.role, ''), a.name,
@@ -240,7 +239,7 @@ func uiSessionsListQuery() string {
 			LIMIT 1
 		) h ON TRUE
 		WHERE m.owner_user_id = $1
-		  AND ` + sqllisting.SessionListed("h.state", "(s.ended_at IS NULL OR s.ended_at >= now() - interval '7 days')") + `
+		  AND (s.ended_at IS NULL OR s.ended_at >= now() - interval '7 days' OR h.state = 'hibernated')
 		ORDER BY (s.ended_at IS NOT NULL) ASC, s.id ASC
 	`
 }

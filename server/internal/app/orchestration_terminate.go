@@ -27,9 +27,31 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 	}
 	// A sleeping session is ended, but its sleep is what has to be cancelled: the
 	// dead-session path would close the row and leave the hibernated handoff behind,
-	// so its threads would never be left (#1000).
+	// so its threads would never be left (#1000). A wake-up that claimed the row
+	// first wins: the gesture is refused with session_waking.
 	if sleeping {
-		return s.endSleepingSession(ctx, actor, sess, reason, now, termCtx)
+		created, moved, endErr := s.endSleepingSession(ctx, sleepingEndInput{
+			SessionID:          sess.ID,
+			Reason:             reason,
+			CancelReason:       sleepCancelReason(termCtx.handle, reason),
+			RequesterKind:      requesterKindOf(actor),
+			RequesterAgentID:   termCtx.reqAgentID,
+			RequesterSessionID: termCtx.reqSessionID,
+			RequesterHandle:    termCtx.handle,
+			OriginThreadID:     termCtx.originThreadID,
+			ParentActionID:     termCtx.parentActionID,
+		}, now)
+		if endErr != nil {
+			return domain.Action{}, endErr
+		}
+		if !moved {
+			return domain.Action{}, domain.Conflict(
+				apiv3.CodeSessionWaking,
+				fmt.Sprintf("Session %d is waking up.", sess.ID),
+				"Nothing to end: a wake-up already took this session. Retry once it is running.",
+			)
+		}
+		return created, nil
 	}
 	if s.isDeadSessionForTermination(ctx, sess, now) {
 		return s.closeDeadSessionTermination(ctx, actor, sess, reason, now, termCtx)
@@ -290,55 +312,73 @@ func agoraOnlyTerminatePayloads(detail string, sessionID int64, comment string) 
 	return agoraParamsJSON, agoraResultJSON, nil
 }
 
+// sleepingEndInput is what a sleeping-session end gesture carries: the session
+// it closes, the gesture's reason, and the requester the done action records.
+type sleepingEndInput struct {
+	SessionID          int64
+	Reason             string
+	CancelReason       string
+	RequesterKind      string
+	RequesterAgentID   *int64
+	RequesterSessionID *int64
+	RequesterHandle    string
+	OriginThreadID     *int64
+	ParentActionID     *int64
+}
+
+// sleepCancelReason is the reason kept on the abandoned handoff: who cancelled
+// the sleep, and why.
+func sleepCancelReason(handle, reason string) string {
+	cancelReason := strings.TrimSpace(reason)
+	if handle != "" {
+		if cancelReason == "" {
+			cancelReason = fmt.Sprintf("sleep cancelled by %s", handle)
+		} else {
+			cancelReason = fmt.Sprintf("sleep cancelled by %s: %s", handle, cancelReason)
+		}
+	}
+	if cancelReason == "" {
+		cancelReason = "sleep cancelled"
+	}
+	return cancelReason
+}
+
 // endSleepingSession ends a session that went to sleep in a warm hibernation. No
 // process runs, so nothing is asked of a host and the answer carries the existing
 // agora_only mode. The sleep is cancelled and the session closed in one
 // transaction: the handoff becomes abandoned — who asked and why, its note kept
 // readable, seen_at set so it is never reported as left in place — and only then
 // does the session leave its threads, which the close does for an ordinary
-// session but skips while a hibernated handoff remains. A wake-up that claimed the
-// row first wins: the abandon moves nothing, and the gesture is refused.
-func (s *OrchestrationService) endSleepingSession(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, reason string, now time.Time, termCtx terminationContext) (domain.Action, error) {
+// session but skips while a hibernated handoff remains. moved is false when a
+// wake-up claimed the row first: the wake-up wins, and nothing was moved.
+func (s *OrchestrationService) endSleepingSession(ctx context.Context, in sleepingEndInput, now time.Time) (domain.Action, bool, error) {
 	detail := "sleeping session: sleep cancelled, ended in Odea only"
-	paramsJSON, resultJSON, err := agoraOnlyTerminatePayloads(detail, sess.ID, reason)
+	paramsJSON, resultJSON, err := agoraOnlyTerminatePayloads(detail, in.SessionID, in.Reason)
 	if err != nil {
-		return domain.Action{}, err
+		return domain.Action{}, false, err
 	}
-	cancelReason := strings.TrimSpace(reason)
-	if termCtx.handle != "" {
-		if cancelReason == "" {
-			cancelReason = fmt.Sprintf("sleep cancelled by %s", termCtx.handle)
-		} else {
-			cancelReason = fmt.Sprintf("sleep cancelled by %s: %s", termCtx.handle, cancelReason)
-		}
-	}
-	if cancelReason == "" {
-		cancelReason = "sleep cancelled"
-	}
-	sid := sess.ID
+	sid := in.SessionID
 	finishedAt := now
 	var created domain.Action
+	var moved bool
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		moved, aErr := s.repo.AbandonHibernatedHandoff(txCtx, sess.ID, cancelReason, now)
+		var aErr error
+		moved, aErr = s.repo.AbandonHibernatedHandoff(txCtx, in.SessionID, in.CancelReason, now)
 		if aErr != nil {
 			return aErr
 		}
 		if !moved {
-			return domain.Conflict(
-				apiv3.CodeSessionWaking,
-				fmt.Sprintf("Session %d is waking up.", sess.ID),
-				"Nothing to end: a wake-up already took this session. Retry once it is running.",
-			)
+			return nil
 		}
 		c, txErr := s.repo.CreateAction(txCtx, domain.Action{
 			Type:               domain.ActionTypeSessionTerminate,
 			TargetSessionID:    &sid,
-			RequesterKind:      requesterKindOf(actor),
-			RequesterAgentID:   termCtx.reqAgentID,
-			RequesterSessionID: termCtx.reqSessionID,
-			RequesterHandle:    termCtx.handle,
-			OriginThreadID:     termCtx.originThreadID,
-			ParentActionID:     termCtx.parentActionID,
+			RequesterKind:      in.RequesterKind,
+			RequesterAgentID:   in.RequesterAgentID,
+			RequesterSessionID: in.RequesterSessionID,
+			RequesterHandle:    in.RequesterHandle,
+			OriginThreadID:     in.OriginThreadID,
+			ParentActionID:     in.ParentActionID,
 			Depth:              1,
 			State:              domain.ActionStateDone,
 			Parameters:         paramsJSON,
@@ -349,19 +389,54 @@ func (s *OrchestrationService) endSleepingSession(ctx context.Context, actor dom
 		if txErr != nil {
 			return txErr
 		}
-		if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, "detached", now); txErr != nil {
+		if _, txErr = s.sessions.CloseSession(txCtx, in.SessionID, "detached", now); txErr != nil {
 			return txErr
 		}
-		if txErr = s.repo.RemoveSessionFromOpenThreads(txCtx, sess.ID); txErr != nil {
+		if txErr = s.repo.RemoveSessionFromOpenThreads(txCtx, in.SessionID); txErr != nil {
 			return txErr
 		}
 		created = c
 		return nil
 	})
 	if err != nil {
-		return domain.Action{}, err
+		return domain.Action{}, false, err
 	}
-	return created, nil
+	return created, moved, nil
+}
+
+// EndSleepingSession ends a session that went to sleep in a warm hibernation on
+// behalf of the end-without-thread loop: the same gesture as the screen's end —
+// the sleep is abandoned with the reason, the session is closed in Odea only —
+// but without an actor: the loop asks as Odea. It reports false when the session
+// is gone or a wake-up claimed the handoff first: the wake-up wins, and there is
+// nothing left to end.
+func (s *OrchestrationService) EndSleepingSession(ctx context.Context, sessionID int64, reason string, now time.Time) (bool, error) {
+	sess, err := s.sessions.GetSessionByID(ctx, sessionID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	var parentActionID, originThreadID *int64
+	if spawnAct, spawnErr := s.repo.FindSpawnActionForSession(ctx, sess.ID, sess.MachineID, sess.SessionKey); spawnErr == nil {
+		parentActionID = &spawnAct.ID
+		originThreadID = spawnAct.OriginThreadID
+	}
+	const handle = "Odea"
+	_, moved, err := s.endSleepingSession(ctx, sleepingEndInput{
+		SessionID:       sess.ID,
+		Reason:          reason,
+		CancelReason:    sleepCancelReason(handle, reason),
+		RequesterKind:   "operator",
+		RequesterHandle: handle,
+		OriginThreadID:  originThreadID,
+		ParentActionID:  parentActionID,
+	}, now)
+	if err != nil {
+		return false, err
+	}
+	return moved, nil
 }
 
 func (s *OrchestrationService) queueTerminateAction(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, tool, reason string, now time.Time, termCtx terminationContext) (domain.Action, error) {
