@@ -297,9 +297,9 @@
     "server/internal/adapters/httpapi/handlers_ui_helpers.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_home.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_home_types.go": 0,
-    "server/internal/adapters/httpapi/handlers_ui_recent.go": 5
+    "server/internal/adapters/httpapi/handlers_ui_recent.go": 6
   },
-  "httpapi_untyped_maps_total": 675,
+  "httpapi_untyped_maps_total": 676,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
