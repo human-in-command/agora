@@ -589,3 +589,31 @@ test('guardrail 8: every web/js/*-pure.js module is typechecked under tsconfig.c
   const dead = tsconfig.files.filter((f) => f.endsWith('.js') && !existsSync(path.resolve(TEST_DIR, f)));
   assert.deepEqual(dead, [], `dead tsconfig.check.json entries: ${dead.join(', ')}`);
 });
+
+test('guardrail 9: no import cycle between *-pure.js modules', () => {
+  // The dependency between pure modules goes one way: a shared concern
+  // descends into the module both sides read (or a small third one), never a
+  // pair of modules importing each other. No exception is declared.
+  const pureFiles = JS_FILES.filter((f) => f.endsWith('-pure.js'));
+  const importsOf = (f) =>
+    [...readText(path.join(JS_DIR, f)).matchAll(/from '\.\/([\w.-]+\.js)'/g)]
+      .map((m) => m[1])
+      .filter((d) => d.endsWith('-pure.js') && pureFiles.includes(d));
+  const graph = new Map(pureFiles.map((f) => [f, importsOf(f)]));
+  const cycles = [];
+  const walk = (node, trail) => {
+    for (const dep of graph.get(node) || []) {
+      if (trail.includes(dep)) {
+        cycles.push([...trail.slice(trail.indexOf(dep)), dep].join(' -> '));
+      } else if (trail.length < pureFiles.length) {
+        walk(dep, [...trail, dep]);
+      }
+    }
+  };
+  for (const f of pureFiles) walk(f, [f]);
+  assert.deepEqual(
+    cycles,
+    [],
+    `import cycles between pure modules: ${[...new Set(cycles)].join(' ; ')} — move what both sides need into the lower module, or a small third one`,
+  );
+});

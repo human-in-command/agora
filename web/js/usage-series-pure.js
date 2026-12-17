@@ -9,7 +9,31 @@ import { currentAppLanguage, tp, translate } from './i18n-pure.js';
 import { formatDecimal, formatPercent, formatShare, formatUsage, formatUsd, parisParts } from './formats-pure.js';
 import { API_PRICES } from './api-prices.js';
 
-import { baseModel, groupRows } from './usage-pure.js';
+/**
+ * The identifier of a model without its effort level: the connector sometimes returns
+ * `claude-sonnet-5-5-medium` for the same session as `claude-sonnet-5-5`. Effort does not
+ * make another model ("Sonnet 5.5" and "Sonnet 5.5 Medium" read as two models, and the ring
+ * painted them in the same color). The other suffixes ("fast") stay: those are models.
+ */
+export function baseModel(model) {
+  return String(model || '').replace(/-(low|medium|high|xhigh|max)$/i, '');
+}
+
+/** The rows added up by `keyOf(row)`: `{ key, tokens, sessions, rows }`, the biggest first. */
+export function groupRows(rows, keyOf) {
+  const by = new Map();
+  for (const row of rows || []) {
+    const key = keyOf(row);
+    if (key == null || key === '') continue;
+    const g = by.get(key) || { key, tokens: 0, sessions: 0, rows: [] };
+    g.tokens += row.tokens || 0;
+    g.sessions += 1;
+    g.rows.push(row);
+    by.set(key, g);
+  }
+  return [...by.values()].sort((a, b) => b.tokens - a.tokens);
+}
+
 
 export function usageBars(usage, rows, keyOf, slots) {
   const start = Date.parse(usage.since);

@@ -256,11 +256,6 @@ export function afterWithdrawal(ids, id) {
   return i >= 0 && i < remainder.length ? remainder[i] : remainder[0];
 }
 
-/** Put `id` "later": it goes last. */
-export function later(tard, id) {
-  return (tard || []).filter((x) => x !== id).concat([id]);
-}
-
 /** Bring `id` back from "later" into the pile. */
 export function bringBackLate(tard, id) {
   return (tard || []).filter((x) => x !== id);
@@ -277,5 +272,5 @@ export function keepAlive(tard, aliveList) {
 import { ageMinute } from './for-you-sections-pure.js';
 
 export {
-  MAX_SEGMENTS, progressValue, CLICK_THRESHOLD, GESTURE_THRESHOLD, classifyGesture, whoWaits, remainderSummary, enterSends, bodyMode, disconnectionsTitle, reconnectState, reconnectPaintKey, newQuestionsToNotify, forYouParts, questionSignature, threadSignature, compareKeys, cardAction, ageMinute, RESTARTS, forYouBadgeCount, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob, forYouThreadTakesPart, unapprovedRepositoryView, unapprovedRepositoriesTitle, unapprovedRepositoriesHero,
+  later, MAX_SEGMENTS, progressValue, CLICK_THRESHOLD, GESTURE_THRESHOLD, classifyGesture, whoWaits, remainderSummary, enterSends, bodyMode, disconnectionsTitle, reconnectState, reconnectPaintKey, newQuestionsToNotify, forYouParts, questionSignature, threadSignature, compareKeys, cardAction, ageMinute, RESTARTS, forYouBadgeCount, pendingInviteView, gatewayProposalView, forYouThreadWorking, forYouThreadBackgroundJob, forYouThreadTakesPart, unapprovedRepositoryView, unapprovedRepositoriesTitle, unapprovedRepositoriesHero,
 } from './for-you-sections-pure.js';

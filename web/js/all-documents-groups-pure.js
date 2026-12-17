@@ -6,17 +6,13 @@
  */
 
 import { tn, tp } from './i18n-pure.js';
-import { formatDayMonth, formatHourMinute } from './formats-pure.js';
+import { formatDayMonth, formatHourMinute, formatWeekday, parisDayKey } from './formats-pure.js';
 import { applyFilters, holdsWords } from './filter-bar-pure.js';
 import { readKind, documentSign, whatsNewLabel, attachedThreadsBadge, attachedThreadsCount, attachedThreadsList } from './documents-pure.js';
 
-import { API_VIEWS } from './all-documents-pure.js';
+import { API_VIEWS, docExcerpt, docPreviewAttachmentIds, isAgentNote, isDraftDocument, isReading, modified, viewState } from './all-documents-basics-pure.js';
 
-import {
-  NO_AUTHOR, day, dayLabel, docExcerpt, docPreviewAttachmentIds, docProgress, docRound,
-  documentDims, documentPath, inPeriod, isAgentNote, isDraftDocument, isReading, modified,
-  viewState, whenAt,
-} from './all-documents-pure.js';
+
 
 export function lineSign(item, kind) {
   const g = kind || itemKind(item);
@@ -400,4 +396,113 @@ export function viewCount(accounts, view) {
 function integer(n) {
   if (typeof n === 'string' && /^\d+$/.test(n)) n = Number(n);
   return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+// -- the row, its dates and its filters, read from the basics
+
+export const NO_AUTHOR = 'Auteur inconnu';
+/** Content-type sub-filter options for the Documents view. */
+export const CONTENT_TYPES = [
+  { cle: '', key: 'docs.ct_all' },
+  { cle: 'images', key: 'docs.ct_images' },
+  { cle: 'text', key: 'docs.ct_text' },
+  { cle: 'files', key: 'docs.ct_files' },
+];
+/**
+ * Returns true if a document list item matches the selected content-type sub-filter.
+ */
+export function matchesContentType(item, contentType) {
+  if (!contentType) return true;
+  if (!item) return false;
+  const previewIds = docPreviewAttachmentIds(item);
+  const hasImages = item.has_images === true || previewIds.length > 0 || Number(item.images_count) > 0;
+  const hasFiles = item.has_files === true || item.kind === 'file' || Number(item.files_count) > 0 || hasImages;
+  const hasText = item.has_text === true || docExcerpt(item).length > 0 || (isReading(item.nature) && !hasImages);
+  if (contentType === 'images') return hasImages;
+  if (contentType === 'text') return hasText;
+  if (contentType === 'files') return hasFiles;
+  return true;
+}
+export function docRound(item) {
+  return Number.isInteger(item && item.round) && item.round > 1 ? item.round : null;
+}
+/**
+ * Progress of a `to_decide` document: `{ decided, total, pct }` or null when not applicable.
+ */
+export function docProgress(item) {
+  if (!item || isReading(item.nature)) return null;
+  const total = Number.isInteger(item.total_blocks) ? item.total_blocks
+    : (Number.isInteger(item.blocks) ? item.blocks : 0);
+  if (!(total > 0)) return null;
+  let decided = null;
+  if (Number.isInteger(item.decided_blocks)) decided = item.decided_blocks;
+  else if (Number.isInteger(item.decided)) decided = item.decided;
+  else if (Number.isInteger(item.to_review)) decided = Math.max(0, total - item.to_review);
+  if (decided === null) return null;
+  const clamped = Math.min(total, Math.max(0, decided));
+  return { decided: clamped, total, pct: Math.round((clamped / total) * 100) };
+}
+/** The kinds of content of a document: images, text, files (several at once). */
+export function contentKinds(item) {
+  return CONTENT_TYPES.map((c) => c.cle).filter((k) => k && matchesContentType(item, k));
+}
+/** What the filter bar filters on, for a list of documents. */
+export function documentDims(items) {
+  const subjects = new Map((items || []).map((i) => [integer(i && i.thread_id), (i && i.thread_subject) || '']));
+  return [
+    { key: 'kind', label: tp('docs.ct_aria'), inline: true, of: contentKinds, name: (k) => tp(`docs.ct_${k}`) },
+    { key: 'project', label: tp('usage.repo'), of: (i) => (i && i.context_projects) || [], name: String },
+    { key: 'author', label: tp('dt.flt_author'), of: authorOf, name: String },
+    { key: 'thread', label: tp('dt.flt_thread'), of: (i) => integer(i && i.thread_id),
+      name: (id) => `#${id} ${subjects.get(id) || ''}`.trim() },
+  ];
+}
+/** The screen already in place: /fils/<thread_id>/doc/t<id>. */
+export function documentPath(item) {
+  const thread = integer(item && item.thread_id);
+  const id = integer(item && item.id);
+  if (!thread || !id) return null;
+  return `/threads/${thread}/doc/t${id}`;
+}
+function parseIso(iso) {
+  if (!iso) return null;
+  const d = new Date(String(iso).replace(/(\.\d{3})\d+/, '$1'));
+  return isNaN(d.getTime()) ? null : d;
+}
+function ref(now) {
+  return now instanceof Date && !isNaN(now.getTime()) ? now : new Date();
+}
+/** "09:04" the same day, otherwise "09/10 18:30", Paris time. */
+export function whenAt(iso, now = new Date()) {
+  const d = parseIso(iso);
+  if (!d) return '—';
+  return parisDayKey(d) === parisDayKey(ref(now)) ? formatHourMinute(d) : `${formatDayMonth(d)} ${formatHourMinute(d)}`;
+}
+/** The Paris day of an instant, "2026-10-30"; '' without a date. */
+export function day(iso) {
+  const d = parseIso(iso);
+  return d ? parisDayKey(d) : '';
+}
+/** The divider of a day: "Aujourd’hui", "Hier", otherwise "jeudi 28/10". */
+export function dayLabel(key, now = new Date()) {
+  if (!key) return tp('dt.no_date');
+  const r = ref(now);
+  if (key === parisDayKey(r)) return tp('docs.periode_jour');
+  if (key === parisDayKey(new Date(r.getTime() - 86400e3))) return tp('dt.yesterday');
+  const d = new Date(`${key}T12:00:00Z`);
+  const t = formatWeekday(d);
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+/**
+ * Does the activity fall within the period? `jour`: the Paris day; `7j`, `30j`: the last 24
+ * h × N. Without a date: only "all".
+ */
+export function inPeriod(iso, period, now = new Date()) {
+  if (!period) return true;
+  const d = parseIso(iso);
+  if (!d) return false;
+  const r = ref(now);
+  if (period === 'jour') return parisDayKey(d) === parisDayKey(r);
+  const n = period === '7j' ? 7 : period === '30j' ? 30 : null;
+  return n === null ? true : r.getTime() - d.getTime() <= n * 86400e3;
 }

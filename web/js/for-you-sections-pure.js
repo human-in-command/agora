@@ -12,7 +12,11 @@ import { contextAlerts } from './sessions-pure.js';
 import { permissionSignature } from './permission-pure.js';
 import { threadWorkingInfo, threadBackgroundJobInfo } from './activity-pure.js';
 
-import { later } from './for-you-pure.js';
+/** Put `id` "later": it goes last. */
+export function later(tard, id) {
+  return (tard || []).filter((x) => x !== id).concat([id]);
+}
+
 
 export const MAX_SEGMENTS = 16;
 
@@ -471,4 +475,3 @@ export function unapprovedRepositoriesHero(lang = currentAppLanguage()) {
     ? 'Approuve ou ignore ces dépôts pour autoriser ou bloquer les sessions agents dessus.'
     : 'Approve or ignore these repositories to allow or block agent sessions on them.';
 }
-

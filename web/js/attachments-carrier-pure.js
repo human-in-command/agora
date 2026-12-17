@@ -9,7 +9,7 @@
 import { tn, tp } from './i18n-pure.js';
 import { formatSize, parisParts } from './formats-pure.js';
 
-import { GENERIC, rendered } from './attachments-pure.js';
+import { GENERIC, rendered } from './attachments-types-pure.js';
 
 export const SEEN_FILES = 6;
 
