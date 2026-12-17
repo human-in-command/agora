@@ -154,10 +154,10 @@ func (c *Core[C]) SpineRestartDelivery(key string) {
 	}
 }
 
-// SpineAfterFirst: the first turn's end — no lock held (the hook may touch
-// files).
+// SpineAfterFirst: the end-of-first-turn hook — no lock held (it may touch
+// files). The first-done signal is bookkeeping, not a hook: the call sites run
+// it under the lock, then unlock, then call this.
 func (c *Core[C]) SpineAfterFirst(cv C) {
-	cv.SignalFirstDone()
 	if c.AfterFirst != nil {
 		c.AfterFirst(cv)
 	}

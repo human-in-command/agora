@@ -192,6 +192,13 @@ func TestConcludeTurnFirstRunsHooksWithoutLock(t *testing.T) {
 		if afterFirst != 1 || afterTurn != 1 {
 			t.Fatalf("terminated=%v: AfterFirst=%d AfterTurn=%d, want 1 and 1", terminated, afterFirst, afterTurn)
 		}
+		// the first-done signal ran (bookkeeping, under the lock at the call
+		// site — here structural), the hook ran with no lock held
+		select {
+		case <-conv.FirstDone:
+		default:
+			t.Fatalf("terminated=%v: FirstDone was not signaled", terminated)
+		}
 		if !firstFree || !turnFree {
 			t.Fatalf("terminated=%v: a hook ran with the lock held (firstFree=%v turnFree=%v)", terminated, firstFree, turnFree)
 		}

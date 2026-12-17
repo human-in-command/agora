@@ -117,8 +117,9 @@ func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder
 	}
 	c.Mu.Lock()
 	cv.SetSpineAwaitsFirst(false)
+	cv.SignalFirstDone() // bookkeeping: under the lock
 	c.Mu.Unlock()
-	c.SpineAfterFirst(cv) // no lock held: the hook may touch files
+	c.SpineAfterFirst(cv) // the hook alone, no lock held: it may touch files
 	c.SpineRestartDelivery(cv.SpineKey())
 	c.SpineAfterTurn(cv)
 }

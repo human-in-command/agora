@@ -301,8 +301,11 @@ func ConcludeTurn[C Conv](s Spine[C], c C) {
 		// same order as FollowFirstTurn: no lock held around the hooks
 		s.SpineLock()
 		c.SetSpineAwaitsFirst(false)
+		if bc, ok := any(c).(BaseConv); ok {
+			bc.SignalFirstDone() // bookkeeping: under the lock
+		}
 		s.SpineUnlock()
-		s.SpineAfterFirst(c)
+		s.SpineAfterFirst(c) // the hook alone, no lock held
 		s.SpineRestartDelivery(c.SpineKey())
 		s.SpineAfterTurn(c) // every turn's end, also a first turn taken back after a restart
 	} else if finished {
