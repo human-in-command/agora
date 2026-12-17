@@ -1,7 +1,7 @@
 {
   "provider": "mistral",
   "models": [
-    {"model": "mistral-large-4-0", "level": "basic"},
+    {"model": "mistral-large-4-0", "level": "basic", "up_to": "standard"},
     {"model": "mistral-large-{version}", "level": "basic"},
     {"model": "mistral-medium-3.5", "level": "basic"},
     {"model": "mistral-medium-{version}", "level": "basic"}
