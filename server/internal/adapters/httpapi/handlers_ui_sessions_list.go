@@ -337,32 +337,32 @@ func buildUISessionEndPolicy(sr ports.UISessionListRow, isSpawned bool, delivere
 	hibernated := sr.HandoffState != nil && *sr.HandoffState == "hibernated"
 	if !domain.SessionEndable(sr.EndedAt, hibernated) {
 		return uiSessionEndPolicy{
-			Mode:   "none",
-			Reason: "session ended",
+			Mode:       "none",
+			ReasonCode: "session_ended",
 		}
 	}
 	if hibernated {
 		return uiSessionEndPolicy{
-			Mode:   "agora_only",
-			Reason: "session asleep: ending it cancels the sleep, nothing runs on a host",
+			Mode:       "agora_only",
+			ReasonCode: "session_asleep",
 		}
 	}
 	if isSpawned {
 		return uiSessionEndPolicy{
-			Mode:   "process",
-			Via:    "launch",
-			Reason: "session spawned by Odea",
+			Mode:       "process",
+			Via:        "launch",
+			ReasonCode: "session_spawned",
 		}
 	}
 	if deliverer != nil && strings.TrimSpace(*deliverer) != "" {
 		return uiSessionEndPolicy{
-			Mode:   "agora_only",
-			Reason: "process started outside Odea: session closes in Odea only",
+			Mode:       "agora_only",
+			ReasonCode: "process_external",
 		}
 	}
 	return uiSessionEndPolicy{
-		Mode:   "agora_only",
-		Reason: "process not wakeable: session closes in Odea only",
+		Mode:       "agora_only",
+		ReasonCode: "process_not_wakeable",
 	}
 }
 

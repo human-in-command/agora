@@ -159,11 +159,14 @@ function showLinkedSession() {
 }
 
 /**
- * Checkable: open, without an end already requested, and endable OR handoff-able (a session
- * held outside Odea cannot be ended from here but can be handed off).
+ * Checkable: without an end already requested, and endable OR handoff-able (a session held
+ * outside Odea cannot be ended from here but can be handed off). Whether ending is possible
+ * is the server's answer (`endEffect`), never `ended_at`: a session that is only asleep is
+ * ended from here, one that has really finished is not.
  */
 function checkable(s) {
-  return !s.ended_at && !requested.has(s.id) && (endEffect(s).actif || !noHandoffCause(s));
+  if (requested.has(s.id)) return false;
+  return endEffect(s).actif || (!s.ended_at && !noHandoffCause(s));
 }
 
 /**

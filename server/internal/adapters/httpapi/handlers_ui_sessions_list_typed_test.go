@@ -68,7 +68,7 @@ func TestUISessionsListJSONContract(t *testing.T) {
 		`"threads":{"open":[{"id":4,"subject":"s","participating":true,"by_session":false}],` +
 			`"closed":[{"id":5,"subject":"c","participating":true,"by_session":false,"state":"archived"}]}`,
 		`"origin":{"agora":true}`,
-		`"end":{"mode":"process","via":"launch","reason":"session spawned by Odea"}`,
+		`"end":{"mode":"process","via":"launch","reason_code":"session_spawned"}`,
 		`"handoff":{"id":12,"state":"deposited","has_note":true,"trigger":"context"}`,
 		`"takeover_of":null`,
 	} {
