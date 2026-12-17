@@ -55,8 +55,8 @@ func isHumanAgentType(agentType string) bool {
 // and subject, truncating only the subject with an ellipsis if needed to fit within
 // BreadcrumbLineMax runes.
 func FormatThreadBreadcrumbLine(before string, threadID int64, subject, after string) string {
-	head := fmt.Sprintf("%s #%d « ", before, threadID)
-	tail := fmt.Sprintf(" »%s", after)
+	head := before + " \""
+	tail := fmt.Sprintf("\" (thread #%d)%s", threadID, after)
 	room := BreadcrumbLineMax - utf8.RuneCountInString(head) - utf8.RuneCountInString(tail)
 	cleanSubj := strings.Join(strings.Fields(subject), " ")
 	if room <= 0 {

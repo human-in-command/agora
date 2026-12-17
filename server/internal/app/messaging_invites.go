@@ -490,7 +490,7 @@ func (s *MessagingService) finalizePendingInviteDecision(txCtx context.Context, 
 		return domain.Message{}, err
 	}
 	if action == "thread_only" || action == "lend_team" {
-		line := domain.TruncateRunes(fmt.Sprintf("Approved for thread #%d: %s", th.ID, th.Subject), 200)
+		line := domain.TruncateRunes(fmt.Sprintf("Approved for thread \"%s\" (#%d)", th.Subject, th.ID), 200)
 		if _, err := s.repo.CreateBreadcrumb(txCtx, domain.Breadcrumb{
 			ToAgent:   inv.TargetAgentID,
 			ThreadID:  &th.ID,
