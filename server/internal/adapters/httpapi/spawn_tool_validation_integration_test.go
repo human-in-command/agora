@@ -188,13 +188,15 @@ func TestSpawnToolValidationAndAsyncFailureEchoIntegration(t *testing.T) {
 		}
 	}
 
-	// (b) Unknown tool and excluded tool must return 422 invalid_field listing available tools.
+	// (b) Unknown tool must return 422 invalid_field listing available tools;
+	// an excluded tool is the owner's decision refusing the launch: 409 with
+	// the tool, the machine and the gesture.
 	var threadsBefore int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM threads`).Scan(&threadsBefore); err != nil {
 		t.Fatalf("count threads before invalid launch: %v", err)
 	}
 
-	for _, badTool := range []string{"nonexistent-tool", "codex"} {
+	for _, badTool := range []string{"nonexistent-tool"} {
 		resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/sessions/launch", map[string]any{
 			"machine":    "worker-host",
 			"tool":       badTool,
@@ -225,6 +227,31 @@ func TestSpawnToolValidationAndAsyncFailureEchoIntegration(t *testing.T) {
 		if strings.Contains(errResp.Why, "available:") && strings.Contains(errResp.Why[strings.Index(errResp.Why, "available:"):], "codex") {
 			t.Fatalf("launch with %q why=%q must not list excluded tool codex as available", badTool, errResp.Why)
 		}
+	}
+
+	// The excluded tool says which tool, which machine, and what unblocks it.
+	resp, raw = rtJSON(t, srv, http.MethodPost, "/api/v3/sessions/launch", map[string]any{
+		"machine":    "worker-host",
+		"tool":       "codex",
+		"new_thread": map[string]any{"subject": "Should not be created"},
+	}, opHeaders)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("launch with excluded codex status = %d, want 409: %s", resp.StatusCode, raw)
+	}
+	var excludedResp struct {
+		Error    string `json:"error"`
+		Why      string `json:"why"`
+		WhatToDo string `json:"what_to_do"`
+	}
+	_ = json.Unmarshal(raw, &excludedResp)
+	if excludedResp.Error != "tool_excluded" {
+		t.Fatalf("launch with excluded codex error = %q, want tool_excluded", excludedResp.Error)
+	}
+	if !strings.Contains(excludedResp.Why, "codex") || !strings.Contains(excludedResp.Why, "worker-host") {
+		t.Fatalf("launch with excluded codex why=%q, want the tool and the machine", excludedResp.Why)
+	}
+	if !strings.Contains(excludedResp.WhatToDo, "Machines") || !strings.Contains(excludedResp.WhatToDo, "Use") {
+		t.Fatalf("launch with excluded codex what_to_do=%q, want the Machines page and the Use gesture", excludedResp.WhatToDo)
 	}
 
 	var threadsAfter int
