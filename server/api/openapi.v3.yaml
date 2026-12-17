@@ -13606,7 +13606,7 @@ paths:
         required: false
         schema:
           type: string
-          pattern: ^(15m|1h|6h|24h|7d)$
+          pattern: ^(15m|1h|5h|24h|7d|30d|90d|all)$
           default: 24h
           title: Window
       responses:

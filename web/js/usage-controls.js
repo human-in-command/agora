@@ -27,7 +27,7 @@ export function barTimeLabel(bar, preset) {
   return bar.to - bar.from <= 60e3 ? formatHourMinute(from) : `${formatHourMinute(from)} – ${formatHourMinute(to)}`;
 }
 
-/** Row 1: period presets (`24h`..`all`), custom `[from, to]` popover, and metric selector. */
+/** Row 1: period presets (`15m`..`all`), custom `[from, to]` popover, and metric selector. */
 export function renderPeriodAndMetricBar({
   el, usage, preset, customFrom, customTo, rangeOpen, rangeErr, metric,
   onPreset, onToggleRange, onApplyRange, onResetRange, onMetric,

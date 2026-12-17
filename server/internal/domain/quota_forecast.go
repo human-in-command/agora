@@ -328,7 +328,7 @@ func (w UsageWindow) Bars() int { return int(w.Span / w.Step) }
 var usageWindows = []UsageWindow{
 	{Name: "15m", Span: 15 * time.Minute, Step: time.Minute},
 	{Name: "1h", Span: time.Hour, Step: 2 * time.Minute},
-	{Name: "6h", Span: 6 * time.Hour, Step: 10 * time.Minute},
+	{Name: "5h", Span: 5 * time.Hour, Step: 10 * time.Minute},
 	{Name: "24h", Span: 24 * time.Hour, Step: 30 * time.Minute},
 	{Name: "7d", Span: 7 * 24 * time.Hour, Step: 4 * time.Hour},
 	{Name: "30d", Span: 30 * 24 * time.Hour, Step: 12 * time.Hour},

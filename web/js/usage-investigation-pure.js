@@ -42,7 +42,7 @@ import {
   ribbonTierLabel,
 } from './plan-metering-ribbon-pure.js';
 
-export const USAGE_PRESETS = Object.freeze(['24h', '7d', '30d', '90d', 'quota', 'all']);
+export const USAGE_PRESETS = Object.freeze(['15m', '1h', '5h', '24h', '7d', '30d', '90d', 'quota', 'all']);
 export const USAGE_METRICS = Object.freeze(['quota', 'active', 'sessions', 'requests', 'raw']);
 export const USAGE_VIEWS = Object.freeze(['top', 'tier', 'anomalies']);
 // `high_ctx` peak-context flag: relative to the session's context window when known,
@@ -204,7 +204,7 @@ export function buildUsageApiQuery({ preset = '24h', customFrom = null, customTo
     const params = new URLSearchParams({ from: range.from, to: range.to });
     return `/api/v3/ui/usage?${params.toString()}`;
   }
-  const win = ['15m', '1h', '6h', '24h', '7d', '30d', '90d', 'all'].includes(preset) ? preset : '24h';
+  const win = ['15m', '1h', '5h', '24h', '7d', '30d', '90d', 'all'].includes(preset) ? preset : '24h';
   return `/api/v3/ui/usage?window=${encodeURIComponent(win)}`;
 }
 

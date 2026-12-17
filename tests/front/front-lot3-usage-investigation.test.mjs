@@ -58,7 +58,7 @@ function stripCssComments(src) {
 const NOW = Date.parse('2026-12-14T10:00:00Z');
 
 test('buildUsageApiQuery and computeQuotaWindowRange handle presets, quota window, and custom ranges', () => {
-  assert.deepEqual(USAGE_PRESETS, ['24h', '7d', '30d', '90d', 'quota', 'all']);
+  assert.deepEqual(USAGE_PRESETS, ['15m', '1h', '5h', '24h', '7d', '30d', '90d', 'quota', 'all']);
   assert.deepEqual(USAGE_METRICS, ['quota', 'active', 'sessions', 'requests', 'raw']);
   assert.equal(buildUsageApiQuery({ preset: '30d' }), '/api/v3/ui/usage?window=30d');
   assert.equal(buildUsageApiQuery({ preset: '90d' }), '/api/v3/ui/usage?window=90d');
