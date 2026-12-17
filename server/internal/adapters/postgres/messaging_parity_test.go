@@ -248,10 +248,20 @@ func TestMessagingParitySuite(t *testing.T) {
 			t.Fatalf("actorA1Alt JoinThread: %v", err)
 		}
 		var selfJoinMsgID int64
+		var selfJoinData []byte
 		if err := pool.QueryRow(ctx, `
-			SELECT id FROM messages WHERE thread_id = $1 AND event = 'joined' ORDER BY id DESC LIMIT 1
-		`, th.ID).Scan(&selfJoinMsgID); err != nil {
+			SELECT id, event_data FROM messages WHERE thread_id = $1 AND event = 'joined' ORDER BY id DESC LIMIT 1
+		`, th.ID).Scan(&selfJoinMsgID, &selfJoinData); err != nil {
 			t.Fatalf("query self join msg id: %v", err)
+		}
+		// The line stores the session it speaks of: an agent is not a session, and
+		// the role it reads is the one of that session (#943).
+		var selfJoinEvent map[string]any
+		if err := json.Unmarshal(selfJoinData, &selfJoinEvent); err != nil {
+			t.Fatalf("unmarshal self join event_data: %v", err)
+		}
+		if got, ok := selfJoinEvent["session_id"].(float64); !ok || int64(got) != sessA1Alt.ID {
+			t.Fatalf("self join session_id = %v, want %d", selfJoinEvent["session_id"], sessA1Alt.ID)
 		}
 		receiptUpto, err := msgRepo.GetThreadReceiptUpto(ctx, sessA1Alt.ID, th.ID)
 		if err != nil {

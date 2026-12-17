@@ -309,6 +309,10 @@ func (s *MessagingService) tryCreateOfflineInvite(txCtx context.Context, actor d
 			"by_agent_id": inviter.agentID,
 			"state":       "pending",
 		}
+		// The sessions the line speaks of: the role it reads is that of the one who
+		// invites, and of the one that enters when it already has a session (#943).
+		withLineSession(evMap, "by_session_id", inviter.sessionID)
+		withLineSession(evMap, "session_id", target.sessionID)
 		if reason := strings.TrimSpace(in.Reason); reason != "" {
 			evMap["reason"] = reason
 		}
@@ -391,6 +395,10 @@ func (s *MessagingService) addInviteParticipant(txCtx context.Context, th domain
 			"qui":         inviter.handle,
 			"by_agent_id": inviter.agentID,
 		}
+		// The sessions the line speaks of: the one that enters and the one that
+		// brings it in, so each side reads its own role (#943).
+		withLineSession(evMap, "session_id", target.sessionID)
+		withLineSession(evMap, "by_session_id", inviter.sessionID)
 		if reason != "" {
 			evMap["reason"] = reason
 		}

@@ -412,6 +412,8 @@ func (s *MessagingService) createLeaveSystemMessageInTx(txCtx context.Context, a
 		"agent_id": ident.agentID,
 		"auto":     false,
 	}
+	// The session that leaves, so the line reads its role and not another's (#943).
+	withLineSession(evMap, "session_id", ident.sessionID)
 	if reason != "" {
 		evMap["reason"] = reason
 	}
