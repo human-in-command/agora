@@ -15,7 +15,7 @@ func section(id int64) *pyjson.Object {
 	return pyjson.O("id", id, "document_id", int64(7), "thread_id", int64(88), "position", int64(1),
 		"type", "section", "contenu", "## Contexte\n\nAvant de trancher.", "titre", "Contexte",
 		"description", "Avant de trancher.", "statut", nil, "version", int64(1),
-		"proprietaire", pyjson.O("handle", "nexus@sentinel"), "archive", false)
+		"proprietaire", pyjson.O("handle", "nexus@host"), "archive", false)
 }
 
 func TestBlockAddSection(t *testing.T) {
@@ -125,14 +125,14 @@ func TestDeckReadSectionAttachment(t *testing.T) {
 	sec.Set("piece", pyjson.O("id", int64(90), "nom", "avant.png", "type", "image/png",
 		"taille", int64(245760), "supprimee", false))
 	sec.Set("legende", "L'écran avant")
-	rep := pyjson.O("id", int64(9), "title", "Thème", "proprietaire", pyjson.O("handle", "nexus@sentinel"),
+	rep := pyjson.O("id", int64(9), "title", "Thème", "proprietaire", pyjson.O("handle", "nexus@host"),
 		"nb_blocs", int64(1), "blocs", []any{sec})
 	g, _ := fakeOperations(rep, nil)
 	output, err := g.work(A{"operation": "read", "thread": int64(88), "d": int64(9)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(output.Text, "══ section #414 · Contexte · v1 · nexus@sentinel\nAvant de trancher.\n[attachment #90 · avant.png · image/png] L'écran avant") {
+	if !strings.Contains(output.Text, "══ section #414 · Contexte · v1 · nexus@host\nAvant de trancher.\n[attachment #90 · avant.png · image/png] L'écran avant") {
 		t.Errorf("section à pièce absente de\n%s", output.Text)
 	}
 }
@@ -176,7 +176,7 @@ func TestDeckReadSections(t *testing.T) {
 	b.Set("choices", []any{
 		pyjson.O("key", "oui", "label", "Oui", "resume", false),
 		pyjson.O("key", "je_ne_sais_pas", "label", "Je ne sais pas", "resume", true)})
-	rep := pyjson.O("id", int64(9), "title", "Thème", "proprietaire", pyjson.O("handle", "nexus@sentinel"),
+	rep := pyjson.O("id", int64(9), "title", "Thème", "proprietaire", pyjson.O("handle", "nexus@host"),
 		"nb_blocs", int64(2), "blocs", []any{section(414), b})
 	g, seenSet := fakeOperations(rep, nil)
 	output, err := g.work(A{"operation": "read", "thread": int64(88), "d": int64(9), "section": int64(414)}, nil)
@@ -187,8 +187,8 @@ func TestDeckReadSections(t *testing.T) {
 		t.Errorf("chemin : %s", (*seenSet)[0].path)
 	}
 	for _, expected := range []string{"choices: Oui | Je ne sais pas*",
-		"══ section #414 · Contexte · v1 · nexus@sentinel\nAvant de trancher.",
-		"── block #415 · v2 · je ne sais pas · nexus@sentinel"} {
+		"══ section #414 · Contexte · v1 · nexus@host\nAvant de trancher.",
+		"── block #415 · v2 · je ne sais pas · nexus@host"} {
 		if !strings.Contains(output.Text, expected) {
 			t.Errorf("%q absent de\n%s", expected, output.Text)
 		}

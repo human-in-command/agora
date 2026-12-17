@@ -147,14 +147,14 @@ func TestQueueDeliverDedupsAndEnters(t *testing.T) {
 	h.convs["k"] = &fakeConv{key: "k"}
 	q := NewQueue(h, "k")
 	h.deliv.Keep("k", q)
-	if err := q.Deliver("m1", map[string]any{"id": "1", "fil": "4941"}); err != nil {
+	if err := q.Deliver("m1", map[string]any{"id": "1", "fil": "42"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.batches) != 1 || len(h.batches[0]) != 1 || h.batches[0][0].ID != "1" {
 		t.Fatalf("one batch of one entry: %+v", h.batches)
 	}
 	// the same id again before Entered() is consumed: not queued again
-	if err := q.Deliver("m1 again", map[string]any{"id": "1", "fil": "4941"}); err != nil {
+	if err := q.Deliver("m1 again", map[string]any{"id": "1", "fil": "42"}); err != nil {
 		t.Fatal(err)
 	}
 	if q.Pending() != 0 || len(h.batches) != 1 {
@@ -173,12 +173,12 @@ func TestQueueDeliverDedupsAndEnters(t *testing.T) {
 func TestQueueAckNotLostAcrossRestart(t *testing.T) {
 	t.Parallel()
 	h := newFakeHooks()
-	h.convs["k"] = &fakeConv{key: "k", acks: []string{"191977"}} // to_acknowledge on disk
+	h.convs["k"] = &fakeConv{key: "k", acks: []string{"17"}} // to_acknowledge on disk
 	// "restart": a fresh queue and a fresh registry, same persisted state
 	q := NewQueue(h, "k")
 	h.deliv.Keep("k", q)
 	q.ResumeAcks()
-	if got := q.Entered(); len(got) != 1 || got[0] != "191977" {
+	if got := q.Entered(); len(got) != 1 || got[0] != "17" {
 		t.Fatalf("the ack was lost: %v", got)
 	}
 	if len(h.convs["k"].acks) != 0 {
@@ -212,12 +212,12 @@ func TestQueueAckNotDeliveredTwiceAcrossRestart(t *testing.T) {
 	t.Parallel()
 	// resumed into the reopened queue, not yet consumed by Entered()
 	h := newFakeHooks()
-	h.convs["k"] = &fakeConv{key: "k", acks: []string{"191977"}}
+	h.convs["k"] = &fakeConv{key: "k", acks: []string{"17"}}
 	q := NewQueue(h, "k")
 	h.deliv.Keep("k", q)
 	q.ResumeAcks()
 	// the server re-delivers the same message after the restart
-	if err := q.Deliver("191977 again", map[string]any{"id": "191977", "fil": "4941"}); err != nil {
+	if err := q.Deliver("17 again", map[string]any{"id": "17", "fil": "42"}); err != nil {
 		t.Fatal(err)
 	}
 	if q.Pending() != 0 || len(h.batches) != 0 {
@@ -225,10 +225,10 @@ func TestQueueAckNotDeliveredTwiceAcrossRestart(t *testing.T) {
 	}
 	// ack still pending (queue not opened yet): Deliver same id
 	h2 := newFakeHooks()
-	h2.convs["k"] = &fakeConv{key: "k", acks: []string{"191980"}}
+	h2.convs["k"] = &fakeConv{key: "k", acks: []string{"20"}}
 	q2 := NewQueue(h2, "k")
 	h2.deliv.Keep("k", q2)
-	if err := q2.Deliver("191980", map[string]any{"id": "191980"}); err != nil {
+	if err := q2.Deliver("20", map[string]any{"id": "20"}); err != nil {
 		t.Fatal(err)
 	}
 	if q2.Pending() != 0 || len(h2.batches) != 0 {

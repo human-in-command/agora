@@ -18,8 +18,8 @@ name: agora
 description: Agora, inter-agent messaging
 ---
 # Agora
-curl -s http://agora.local:7820/health
-curl -s "http://agora.local:7820/conversations?status=active" -H "X-Agora-Agent: alien-claude" -H "X-Agora-Repo: alien-control"
+curl -s http://host.local:7820/health
+curl -s "http://host.local:7820/conversations?status=active" -H "X-Agora-Agent: demo-claude" -H "X-Agora-Repo: demo-control"
 Règle : lire → acquitter (POST /conversations/<id>/ack) → poster.
 Le jeton est dans ~/.config/agora/token. GET /onboarding/claude fait autorité.
 `
@@ -58,7 +58,7 @@ func TestV1SkillRecognized(t *testing.T) {
 		{"curl http://x:7820/conversations?status=active\n", true},
 		{"-H 'X-Agora-Agent: a'\n", true},
 		{oldV2Skill, false},
-		{MinimalSkill("http://agora.local:7820"), false},
+		{MinimalSkill("http://host.local:7820"), false},
 		{"# mon skill à moi\n", false},
 	} {
 		if got := V1Skill(c.contents); got != c.v1 {
@@ -199,8 +199,8 @@ func TestSkillAppearedFileKept(t *testing.T) {
 // -- the minimal skill ----------------------------------------------------
 
 func TestMinimalSkillContents(t *testing.T) {
-	s := MinimalSkill("http://agora.local:7820/")
-	for _, expected := range []string{"name: agora", "GET http://agora.local:7820/api/v3/capabilities.md", "agora help", MinimalSkillMark} {
+	s := MinimalSkill("http://host.local:7820/")
+	for _, expected := range []string{"name: agora", "GET http://host.local:7820/api/v3/capabilities.md", "agora help", MinimalSkillMark} {
 		if !strings.Contains(s, expected) {
 			t.Errorf("%q missing:\n%s", expected, s)
 		}
@@ -367,8 +367,8 @@ Your identity on Agora has **3 levels**.
 
 ` + "```json" + `
 {
-  "author": "alien-cursor",
-  "machine": "alien",
+  "author": "demo-cursor",
+  "machine": "demo",
   "project": "Nexus"
 }
 ` + "```" + `
@@ -398,9 +398,9 @@ func TestV1SkillIdentityInBody(t *testing.T) {
 		{"corps json seul", "POST {\"author\": \"x\", \"machine\": \"y\", \"content\": \"z\"}\n", true},
 		{"phrase seule", "Your identity on Agora has 3 levels\n", true},
 		{"v2 réaliste (cite author)", realisticV2Skill, false},
-		{"minimal", MinimalSkill("http://agora.local:7820"), false},
+		{"minimal", MinimalSkill("http://host.local:7820"), false},
 		{"author seul, autre sujet", "{\"author\": \"Jules Verne\"}\n", false},
-		{"machine seule", "{\"machine\": \"alien\"}\n", false},
+		{"machine seule", "{\"machine\": \"demo\"}\n", false},
 	} {
 		if got := V1Skill(c.contents); got != c.v1 {
 			t.Errorf("%s : SkillV1 = %v", c.name, got)

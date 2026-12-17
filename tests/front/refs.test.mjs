@@ -23,9 +23,9 @@ const RAW_REFS = {
   },
   messages: {
     12: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', author: 'agora-claude', created_at: SAME_DAY },
-    5913: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', author: 'operator', created_at: OTHER_DAY },
-    150705: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', author: 'agora-claude', created_at: SAME_DAY },
-    150910: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', author: 'agora-gemini', created_at: SAME_DAY },
+    59: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', author: 'operator', created_at: OTHER_DAY },
+    17: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', author: 'agora-claude', created_at: SAME_DAY },
+    18: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', author: 'agora-gemini', created_at: SAME_DAY },
   },
   documents: {
     7: { thread_id: 635, thread_title: 'Odea links: titles and full thread-scoped addresses', title: 'Architecture v2' },
@@ -48,7 +48,7 @@ const refs = (s, store = RAW_REFS) => R.splitRefs(s, store, NOW).filter((x) => x
 
 test('explicit full-address syntax resolves with type-prefixed FR labels and direct paths', () => {
   I.setAppLanguage('fr');
-  const segs = R.splitRefs('see [[thread:635]], [[msg:635/150705]], [[doc:635/12]] and [[card:635/150910]]', RAW_REFS, NOW);
+  const segs = R.splitRefs('see [[thread:635]], [[msg:635/17]], [[doc:635/12]] and [[card:635/18]]', RAW_REFS, NOW);
   const linked = segs.filter((x) => x.ref);
   assert.equal(linked.length, 4);
 
@@ -57,7 +57,7 @@ test('explicit full-address syntax resolves with type-prefixed FR labels and dir
   assert.equal(linked[0].ref.title, 'fil « Odea links: titles and full thread-scoped addresses »');
 
   assert.equal(linked[1].text, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-scop… »');
-  assert.equal(linked[1].ref.path, '/threads/635#m150705');
+  assert.equal(linked[1].ref.path, '/threads/635#m17');
   assert.equal(linked[1].ref.title, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-scoped addresses »');
 
   assert.equal(linked[2].text, 'document « Link specification » dans « Odea links: titles and full thread-… »');
@@ -65,14 +65,14 @@ test('explicit full-address syntax resolves with type-prefixed FR labels and dir
   assert.equal(linked[2].ref.title, 'document « Link specification » dans « Odea links: titles and full thread-scoped addresses »');
 
   assert.equal(linked[3].text, 'carte de agora-gemini dans « Odea links: titles and full thread-scop… »');
-  assert.equal(linked[3].ref.path, '/threads/635#m150910');
+  assert.equal(linked[3].ref.path, '/threads/635#m18');
   assert.equal(linked[3].ref.title, 'carte de agora-gemini dans « Odea links: titles and full thread-scoped addresses »');
 });
 
 test('type-prefixed labels localize cleanly in EN', () => {
   I.setAppLanguage('en');
   try {
-    const segs = R.splitRefs('see [[thread:635]], [[msg:635/150705]], [[doc:635/12]] and [[card:635/150910]]', RAW_REFS, NOW);
+    const segs = R.splitRefs('see [[thread:635]], [[msg:635/17]], [[doc:635/12]] and [[card:635/18]]', RAW_REFS, NOW);
     const linked = segs.filter((x) => x.ref);
     assert.equal(linked.length, 4);
     assert.equal(linked[0].text, 'thread “Odea links: titles and full thread-scoped addresses”');
@@ -101,21 +101,21 @@ test('unified decks resolve with /doc/t<id> across origin and attached threads',
 
 test('explicit syntax: custom label, legacy bare form, case-insensitive', () => {
   I.setAppLanguage('fr');
-  const [seg] = R.splitRefs('[[msg:635/150705|the launch]]', RAW_REFS, NOW);
+  const [seg] = R.splitRefs('[[msg:635/17|the launch]]', RAW_REFS, NOW);
   assert.equal(seg.text, 'the launch');
-  assert.equal(seg.ref.path, '/threads/635#m150705');
+  assert.equal(seg.ref.path, '/threads/635#m17');
   assert.equal(seg.ref.title, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-scoped addresses »');
 
   // Legacy bare explicit form still resolves for history.
-  const [legacy] = R.splitRefs('[[MSG:150705]]', RAW_REFS, NOW);
+  const [legacy] = R.splitRefs('[[MSG:17]]', RAW_REFS, NOW);
   assert.equal(legacy.text, 'message de agora-claude, 14:05 dans « Odea links: titles and full thread-scop… »');
-  assert.equal(legacy.ref.path, '/threads/635#m150705');
+  assert.equal(legacy.ref.path, '/threads/635#m17');
 });
 
 test('thread mismatch or server-checked missing references stay plain text', () => {
-  // Thread 400 exists, message 150705 exists in thread 635 -> mismatch stays plain text.
-  const mismatchMsg = R.splitRefs('see [[msg:400/150705]] here', RAW_REFS, NOW);
-  assert.deepEqual(mismatchMsg, [{ text: 'see [[msg:400/150705]] here' }]);
+  // Thread 400 exists, message 17 exists in thread 635 -> mismatch stays plain text.
+  const mismatchMsg = R.splitRefs('see [[msg:400/17]] here', RAW_REFS, NOW);
+  assert.deepEqual(mismatchMsg, [{ text: 'see [[msg:400/17]] here' }]);
 
   const mismatchDoc = R.splitRefs('see [[doc:400/12]] here', RAW_REFS, NOW);
   assert.deepEqual(mismatchDoc, [{ text: 'see [[doc:400/12]] here' }]);
@@ -131,20 +131,20 @@ test('thread mismatch or server-checked missing references stay plain text', () 
 test('unchecked references fall back to clickable titleless links (unenriched screens)', () => {
   // Without a store or on an unenriched screen (never passed to mergeRefs checkedTexts),
   // well-formed references stay clickable links without title, verified on click via /go/.
-  const segs = R.splitRefs('see [[thread:635]], [[msg:635/150705]], [[msg:635/150705|launch]] and msg 5913');
+  const segs = R.splitRefs('see [[thread:635]], [[msg:635/17]], [[msg:635/17|launch]] and msg 59');
   const linked = segs.filter((x) => x.ref);
   assert.equal(linked.length, 4);
   assert.deepEqual(linked.map((x) => [x.text, x.ref.path]), [
     ['thread 635', '/threads/635'],
-    ['msg 635/150705', '/go/msg/150705'],
-    ['launch', '/go/msg/150705'],
-    ['msg 5913', '/go/msg/5913'],
+    ['msg 635/17', '/go/msg/17'],
+    ['launch', '/go/msg/17'],
+    ['msg 59', '/go/msg/59'],
   ]);
 });
 
 test('plain forms are resolved with the same labels', () => {
-  assert.deepEqual(refs('msg 5913, message #12, fil 635, thread #9, Thread 400, doc #7'), [
-    ['msg', 5913, '/threads/635#m5913'],
+  assert.deepEqual(refs('msg 59, message #12, fil 635, thread #9, Thread 400, doc #7'), [
+    ['msg', 59, '/threads/635#m59'],
     ['msg', 12, '/threads/635#m12'],
     ['thread', 635, '/threads/635'],
     ['thread', 9, '/threads/9'],
@@ -153,7 +153,7 @@ test('plain forms are resolved with the same labels', () => {
   ]);
 
   // Message from another day includes DD/MM HH:MM.
-  const [otherDay] = R.splitRefs('msg 5913', RAW_REFS, NOW);
+  const [otherDay] = R.splitRefs('msg 59', RAW_REFS, NOW);
   assert.equal(otherDay.text, 'message de operator, 05/12 09:07 dans « Odea links: titles and full thread-scop… »');
 });
 
@@ -167,12 +167,12 @@ test('lookalikes and malformed refs stay plain text', () => {
 });
 
 test('text is preserved around references', () => {
-  const text = 'a msg 5913, then fil 999.';
+  const text = 'a msg 59, then fil 999.';
   const store = checkedStore([text]);
   const segs = R.splitRefs(text, store, NOW);
   assert.equal(segs.length, 3);
   assert.equal(segs[0].text, 'a ');
-  assert.equal(segs[1].ref.id, 5913);
+  assert.equal(segs[1].ref.id, 59);
   assert.equal(segs[2].text, ', then fil 999.');
   assert.deepEqual(R.splitRefs('nothing', store, NOW), [{ text: 'nothing' }]);
   assert.deepEqual(R.splitRefs('', store, NOW), [{ text: '' }]);
@@ -224,7 +224,7 @@ test('paths and go paths remain intact', () => {
   assert.equal(R.refPath('card', 3), '/go/msg/3');
   assert.equal(R.refPath('doc', 3), '/go/doc/3');
 
-  assert.deepEqual(R.parseGoPath('/go/msg/150705'), { kind: 'msg', id: 150705 });
+  assert.deepEqual(R.parseGoPath('/go/msg/17'), { kind: 'msg', id: 17 });
   assert.deepEqual(R.parseGoPath('/go/doc/4/'), { kind: 'doc', id: 4 });
   for (const p of ['/go', '/go/x/1', '/go/msg/', '/go/msg/a', '/threads/1', '', null]) {
     assert.equal(R.parseGoPath(p), null, String(p));

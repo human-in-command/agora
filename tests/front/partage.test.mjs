@@ -21,7 +21,7 @@ function cas(nom, f) {
 const RECETTE = { team: { id: 9, name: 'Recette', organization: 'Essai' }, visibility: 'team' };
 const UN_A_UN = { team: { id: 9, name: 'Recette', organization: 'Essai' }, visibility: 'participants' };
 const EQ = { id: 9, name: 'Recette', organization: 'Essai' };
-const sess = (code, extra) => ({ sess: { code, repo: 'ops-control', liaison: [], ...extra }, x: 0, y: 0, z: 0 });
+const sess = (code, extra) => ({ sess: { code, repo: 'demo-ops', liaison: [], ...extra }, x: 0, y: 0, z: 0 });
 const fil = (id, extra) => ({ fil: { id, state: 'ouvert', partage: null, ...extra }, x: 10, y: 0, z: 0 });
 
 cas('libelleEquipe : « Organisation › Équipe »', () => {
@@ -48,7 +48,7 @@ cas('groupesEquipe : la liaison et les fils partagés ouverts, par équipe', () 
   assert.equal(e.cx, (0 + 10 + 10) / 3);
 });
 
-cas('groupesEquipe : sans mise à disposition, aucun anneau (rien ne change chez Clara)', () => {
+cas('groupesEquipe : sans mise à disposition, aucun anneau (rien ne change chez Emma)', () => {
   assert.equal(P.teamGroups([sess('a'), sess('b'), fil(1), fil(2)]).size, 0);
   assert.equal(P.teamGroups([]).size, 0);
 });
@@ -64,8 +64,8 @@ cas('horsDepot : une liaison n’entre pas dans l’enveloppe de son dépôt', (
 });
 
 cas('liensDuFil : les traits de mes sessions vers un fil (boule d’un message externe)', () => {
-  const cles = ['t5|s:liaison@sentinel#liaiz', 't5|h:clara@sentinel', 't55|s:x@y#abcde', 't6|s:liaison@sentinel#liaiz'];
-  assert.deepEqual(P.threadLinks(cles, 5), ['t5|s:liaison@sentinel#liaiz']);
+  const cles = ['t5|s:liaison@host#liaiz', 't5|h:emma@host', 't55|s:x@y#abcde', 't6|s:liaison@host#liaiz'];
+  assert.deepEqual(P.threadLinks(cles, 5), ['t5|s:liaison@host#liaiz']);
   assert.deepEqual(P.threadLinks(cles, 7), []);
 });
 
@@ -84,12 +84,12 @@ cas('etatActivite : les quatre états d’une annonce', () => {
 });
 
 cas('phraseActivite : qui a lancé, qui a pris', () => {
-  const lancee = { role: 'announcer', state: 'taken', author: { name: 'liaison', owner: 'Clara' },
+  const lancee = { role: 'announcer', state: 'taken', author: { name: 'liaison', owner: 'Emma' },
     taker: { name: 'essai-claude', owner: 'Essai' } };
   assert.equal(P.activitySentence(lancee), 'Lancée par ton agent · prise par essai-claude (Essai)');
   assert.equal(P.activitySentence({ ...lancee, state: 'open', taker: null }), 'Lancée par ton agent · personne ne l’a prise');
   const prise = { role: 'taker', state: 'released', author: { name: 'essai-claude', owner: 'Essai' },
-    taker: { name: 'liaison', owner: 'Clara' } };
+    taker: { name: 'liaison', owner: 'Emma' } };
   assert.equal(P.activitySentence(prise), 'Annonce de essai-claude (Essai) · prise par ton agent');
 });
 

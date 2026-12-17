@@ -26,7 +26,7 @@ func TestResumePossible(t *testing.T) {
 		&errTurn{payload: map[string]any{"error": map[string]any{
 			"message": "bad credentials", "retryable": false}}},
 		errors.New("sentinelle : session/send → 401 Unauthorized"),
-		errors.New("account push: sentinel: authentication unavailable (no key)"),
+		errors.New("account push: host: authentication unavailable (no key)"),
 		errors.New("sentinelle : session/setModel → unknown model: provider/inconnu"),
 		errors.New("sentinelle : session/create → Invalid request: mode is required"),
 		nil,

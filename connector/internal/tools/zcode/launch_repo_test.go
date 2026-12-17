@@ -12,7 +12,7 @@ import (
 func fakeRepo(d string) string { return d }
 
 // like Claude Code, ZCode is not spawned outside a git repository (observed on a
-// Windows machine: C:\Users\clara) — refusal at spawn, no conversation created, no
+// Windows machine: C:\Users\emma) — refusal at spawn, no conversation created, no
 // engine started.
 func TestLaunchRefusedOutsideGitRepo(t *testing.T) {
 	z := &ZCode{machine: &simulatedMachine{}, launchedList: map[string]*launchedConversation{}, Journal: func(string) {},

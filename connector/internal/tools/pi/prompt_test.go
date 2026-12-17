@@ -24,9 +24,9 @@ func TestCleanPrompt(t *testing.T) {
 func TestBatchThatFits(t *testing.T) {
 	t.Parallel()
 	file := []entry{
-		{id: "1", thread: "4941", text: "first"},
-		{id: "2", thread: "4941", text: "second"},
-		{id: "3", thread: "4941", text: "third"},
+		{id: "1", thread: "42", text: "first"},
+		{id: "2", thread: "42", text: "second"},
+		{id: "3", thread: "42", text: "third"},
 	}
 	budget := promptSize("first", "linux") + promptSize("second", "linux") + 2 + 2
 	batch, rest, note := batchThatFits(file, budget, "linux")
@@ -34,12 +34,12 @@ func TestBatchThatFits(t *testing.T) {
 		t.Fatalf("batch=%d rest=%d note=%q", len(batch), len(rest), note)
 	}
 	// one oversized message is cut with a pointer, never dropped silently
-	big := entry{id: "9", thread: "4941", text: strings.Repeat("x", 5000)}
+	big := entry{id: "9", thread: "42", text: strings.Repeat("x", 5000)}
 	batch, rest, _ = batchThatFits([]entry{big}, 1000, "linux")
 	if len(batch) != 1 || len(rest) != 0 || !strings.Contains(batch[0].text, "truncated") {
 		t.Fatalf("oversized: batch=%d rest=%d text=%q", len(batch), len(rest), batch[0].text)
 	}
-	if !strings.Contains(batch[0].text, "odea read 4941") {
+	if !strings.Contains(batch[0].text, "odea read 42") {
 		t.Fatalf("the cut carries the pointer: %q", batch[0].text)
 	}
 }
@@ -54,8 +54,8 @@ func TestFirstPromptFits(t *testing.T) {
 	}
 	// over the limit: the brief is cut with the resend pointer, never silently
 	big := strings.Repeat("i", maxPrompt("linux")+50)
-	p, note = firstPrompt("", nil, big, "odea read 4941", "linux")
-	if !strings.Contains(note, "truncated") || !strings.Contains(p, "odea read 4941") {
+	p, note = firstPrompt("", nil, big, "odea read 42", "linux")
+	if !strings.Contains(note, "truncated") || !strings.Contains(p, "odea read 42") {
 		t.Fatalf("truncated: note=%q tail=%q", note, p[len(p)-60:])
 	}
 	if promptSize(p, "linux") > maxPrompt("linux") {

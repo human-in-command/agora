@@ -113,14 +113,14 @@ cas('PowerPoint OOXML : ordre des slides, coordonnées EMU → %, paragraphes, i
       </p:cSld>
     </p:sld>`;
   const slideRels = L.parseRelsXml('<Relationships><Relationship Id="rImg1" Target="../media/image1.png"/></Relationships>', 'ppt/slides');
-  const notesXml = '<p:notes><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Penser à citer Sentinel</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>';
+  const notesXml = '<p:notes><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Penser à citer Host</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>';
   const d = L.extractPptxSlideModel(slideXml, slideRels, meta, notesXml);
   assert.equal(d.titre, 'Architecture & Vision');
   assert.equal(d.elements.length, 2);
   assert.equal(d.elements[0].cadre.xPct, 10);
   assert.equal(d.elements[0].cadre.yPct, 10);
   assert.equal(d.elements[1].chemin, 'ppt/media/image1.png');
-  assert.equal(d.notes, 'Penser à citer Sentinel');
+  assert.equal(d.notes, 'Penser à citer Host');
 });
 
 cas('OpenDocument (.odt et .odp) : extraction des titres, paragraphes, listes et diapositives', () => {

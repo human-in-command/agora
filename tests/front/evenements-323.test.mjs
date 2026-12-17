@@ -7,28 +7,28 @@ import { parisDateTime } from '../../web/js/core-pure.js';
 const sys = (event, event_data = {}) => ({ id: 1, kind: 'system', event, event_data, content: '' });
 
 test('Niveau 1 (action) — fichiers ajoutés, assemblage ouvert, document déposé, nouvelle version', () => {
-  const f = classifyEvent(sys('document', { qui: 'cartes-gemini@sentinel', fichiers: 3, titre: 'Plateau Grimdark' }));
+  const f = classifyEvent(sys('document', { qui: 'cartes-gemini@host', fichiers: 3, titre: 'Plateau Grimdark' }));
   assert.equal(f.niveau, 'action');
   assert.equal(f.qui, 'cartes-gemini');
   assert.match(f.action, /3 fichiers/);
   assert.equal(f.sousTitre, 'Plateau Grimdark');
 
-  const t = classifyEvent(sys('document', { qui: 'agora-gemini@sentinel', travail: true, titre: 'Maquettes' }));
+  const t = classifyEvent(sys('document', { qui: 'agora-gemini@host', travail: true, titre: 'Maquettes' }));
   assert.equal(t.niveau, 'action');
   assert.equal(t.sousTitre, 'Maquettes');
 
-  const d = classifyEvent(sys('document', { qui: 'agora-gemini@sentinel', titre: 'Étude #835' }));
+  const d = classifyEvent(sys('document', { qui: 'agora-gemini@host', titre: 'Étude #835' }));
   assert.equal(d.niveau, 'action');
   assert.equal(d.sousTitre, 'Étude #835');
 
-  const v = classifyEvent(sys('document', { qui: 'agora-gemini@sentinel', version: 2, titre: 'Plan' }));
+  const v = classifyEvent(sys('document', { qui: 'agora-gemini@host', version: 2, titre: 'Plan' }));
   assert.equal(v.niveau, 'action');
   assert.match(v.action, /v2/);
 });
 
 test('Niveau 2 (alerte) — crédit épuisé, échec lancement/fin, fermeture froid, invitation expirée', () => {
   const c = classifyEvent(sys('invited', {
-    par: 'credit_epuise', session: 'web-portal-zcode@sentinel « Dev T-2425 »',
+    par: 'credit_epuise', session: 'web-portal-zcode@host « Dev T-2425 »',
     provider: 'zai', provider_libelle: 'GLM Coding Plan', fenetre: '5h',
     utilisation: 100.2, remise_paris: '01:29', outil_cible: 'gemini',
   }));
@@ -36,7 +36,7 @@ test('Niveau 2 (alerte) — crédit épuisé, échec lancement/fin, fermeture fr
   assert.match(c.action, /GLM Coding Plan/);
   assert.match(c.sousTitre, /01:29/);
   assert.equal(eventRendering(sys('invited', {
-    par: 'credit_epuise', session: 'web-portal-zcode@sentinel « Dev T-2425 »',
+    par: 'credit_epuise', session: 'web-portal-zcode@host « Dev T-2425 »',
     provider: 'zai', provider_libelle: 'GLM Coding Plan', fenetre: '5h', utilisation: 100,
   })).ton, 'warn');
 
@@ -52,18 +52,18 @@ test('Niveau 2 (alerte) — crédit épuisé, échec lancement/fin, fermeture fr
   assert.match(raw.texte, /semaine/);
   assert.match(raw.texte, /10\/12.* 06:00/);
 
-  assert.equal(classifyEvent(sys('launch_failed', { machine: 'sentinel', raison: 'poste muet' })).niveau, 'alerte');
+  assert.equal(classifyEvent(sys('launch_failed', { machine: 'host', raison: 'poste muet' })).niveau, 'alerte');
   assert.equal(classifyEvent(sys('end_failed', { session: 's@m « R »', raison: 'timeout' })).niveau, 'alerte');
   assert.equal(classifyEvent(sys('closed_cold', { jours: 7 })).niveau, 'alerte');
-  assert.equal(classifyEvent(sys('invited', { attente: 'expiree', invite: 'a@m', qui: 'clara@agora' })).niveau, 'alerte');
+  assert.equal(classifyEvent(sys('invited', { attente: 'expiree', invite: 'a@m', qui: 'emma@agora' })).niveau, 'alerte');
 });
 
 test('Niveau 3 (discret -> null) — retours humains, archives, notes, passations, entrées/sorties', () => {
-  assert.equal(classifyEvent(sys('document', { qui: 'clara@agora', retours: true, titre: 'Maquettes' })), null);
-  assert.equal(classifyEvent(sys('document', { qui: 'clara@agora', archive_doc: 'archiver', titre: 'Maquettes' })), null);
+  assert.equal(classifyEvent(sys('document', { qui: 'emma@agora', retours: true, titre: 'Maquettes' })), null);
+  assert.equal(classifyEvent(sys('document', { qui: 'emma@agora', archive_doc: 'archiver', titre: 'Maquettes' })), null);
   assert.equal(classifyEvent(sys('document', { qui: 'a@m', destinataire: 'note', titre: 'Brief interne' })), null);
   assert.equal(classifyEvent(sys('invited', { par: 'relais', ancienne: 'a@m', releve: 'b@m' })), null);
-  assert.equal(classifyEvent(sys('block_status', { qui: 'clara@agora', statut: 'retenu', extrait: 'X' })), null);
+  assert.equal(classifyEvent(sys('block_status', { qui: 'emma@agora', statut: 'retenu', extrait: 'X' })), null);
   assert.equal(classifyEvent(sys('waiting_turn', { session: 'a@m' })), null);
 });
 
@@ -80,15 +80,15 @@ test('document/assemblage déjà tranché, rangé, lu, archivé ou note redescen
 
   // Review deck #1148 already decided (a_voir = 0) → opening and file additions become
   // discreet again
-  const mOuv = sys('document', { qui: 'agora-gemini@sentinel', travail: true, document: 1148, titre: 'Maquettes' });
-  const mFich = sys('document', { qui: 'agora-gemini@sentinel', fichiers: 4, document: 1148, titre: 'Maquettes' });
+  const mOuv = sys('document', { qui: 'agora-gemini@host', travail: true, document: 1148, titre: 'Maquettes' });
+  const mFich = sys('document', { qui: 'agora-gemini@host', fichiers: 4, document: 1148, titre: 'Maquettes' });
   const s1148 = threadLineDocumentStatus(mOuv, index);
   assert.deepEqual(s1148, { regle: true, libelle: 'tranché', classe: 'tranche', nature: 'decide' });
   assert.equal(classifyEvent(mOuv, s1148), null);
   assert.equal(classifyEvent(mFich, threadLineDocumentStatus(mFich, index)), null);
 
   // Review deck #1149 still to decide (a_voir = 2) → stays at Level 1 (action)
-  const mActif = sys('document', { qui: 'agora-gemini@sentinel', travail: true, document: 1149, titre: 'En cours' });
+  const mActif = sys('document', { qui: 'agora-gemini@host', travail: true, document: 1149, titre: 'En cours' });
   const s1149 = threadLineDocumentStatus(mActif, index);
   assert.deepEqual(s1149, { regle: false, nature: 'decide' });
   assert.equal(classifyEvent(mActif, s1149).niveau, 'action');

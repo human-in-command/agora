@@ -36,8 +36,8 @@ describe('colonne de droite épurée (2 cartes utiles, 0 ligne grisée)', () => 
 
   it('route /threads/<id>/docs vers la couche plein écran des documents du fil', () => {
     assert.equal(validRef('docs'), true);
-    assert.equal(layerPath(2517, 'docs'), '/threads/2517/docs');
-    assert.equal(refFromPath(['threads', '2517', 'docs']), 'docs');
+    assert.equal(layerPath(42, 'docs'), '/threads/42/docs');
+    assert.equal(refFromPath(['threads', '42', 'docs']), 'docs');
   });
 
   it('trie les réveils actifs par prochaine échéance réelle et sépare vraies décisions / journal', () => {
@@ -59,23 +59,23 @@ describe('colonne de droite épurée (2 cartes utiles, 0 ligne grisée)', () => 
 });
 
 describe('pastille système discrète pour les retours envoyés au fil', () => {
-  it('rend une phrase centrée concise avec résumé pour Clara', () => {
+  it('rend une phrase centrée concise avec résumé pour Emma', () => {
     const r = eventRendering({
       kind: 'system',
       event: 'document',
       event_data: {
         par: 'humain',
-        qui: 'Clara',
+        qui: 'Emma',
         titre: 'Audit de la colonne de droite',
         document: 1069,
-        fil: 2517,
+        fil: 42,
         travail: true,
         retours: true,
         resume: '1 remarque',
       },
     });
     assert.equal(r.famille, 'document');
-    assert.equal(r.qui, 'Clara');
-    assert.equal(r.texte, 'Clara a envoyé ses retours sur « Audit de la colonne de droite » (1 remarque)');
+    assert.equal(r.qui, 'Emma');
+    assert.equal(r.texte, 'Emma a envoyé ses retours sur « Audit de la colonne de droite » (1 remarque)');
   });
 });

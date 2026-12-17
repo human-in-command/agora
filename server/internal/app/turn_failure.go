@@ -132,7 +132,7 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			}
 			act.State = domain.ActionStateFailed
 			event = "launch_failed"
-			content, evData = formatSpawnFailureMessage(act, cause)
+			content, evData = formatSpawnFailureMessage(act, cause, "")
 			var ev map[string]any
 			_ = json.Unmarshal(evData, &ev)
 			ev["sign_in"] = in.SignIn

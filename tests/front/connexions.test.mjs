@@ -58,9 +58,9 @@ cas('navigateur : nom et système, sinon le texte brut tronqué', () => {
 
 cas('ligne : réussie, échouée, IP nouvelle, compte inconnu', () => {
   const base = { id: 1, at: '2026-10-08T18:00:00.000000Z', ok: true, ip: '82.64.10.1', origin: 'public',
-    browser: 'curl/8.5.0', new_ip: false, login: 'clara', display_name: 'Clara' };
+    browser: 'curl/8.5.0', new_ip: false, login: 'emma', display_name: 'Emma' };
   assert.deepEqual(P.loginLine(base), {
-    statut: 'réussie', ko: false, qui: 'Clara', origine: 'Internet', nouvelle: false,
+    statut: 'réussie', ko: false, qui: 'Emma', origine: 'Internet', nouvelle: false,
     ip: '82.64.10.1', navigateur: 'curl/8.5.0' });
   const r = P.loginLine({ ...base, ok: false, login: null, display_name: null, origin: 'lan' });
   assert.equal(r.statut, 'échouée');

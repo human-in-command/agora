@@ -32,10 +32,10 @@ cas('la liste est triée de la plus ancienne à la plus récente, sans doublon',
 
 cas('une image revue complète l’ancienne sans perdre ses champs', () => {
   const l = V.mergeImages([img(1, '2026-10-01T10:00:00Z', { message_id: 9 })],
-    [img(1, '2026-10-01T10:00:00Z', { auteur: { name: 'clara' } })]);
+    [img(1, '2026-10-01T10:00:00Z', { auteur: { name: 'emma' } })]);
   assert.equal(l.length, 1);
   assert.equal(l[0].message_id, 9);
-  assert.equal(l[0].auteur.name, 'clara');
+  assert.equal(l[0].auteur.name, 'emma');
 });
 
 cas('seules les images entrent dans la liste', () => {
@@ -285,7 +285,7 @@ cas('distance et milieu de deux doigts', () => {
 });
 
 cas('legende : nom, auteur et date, sans trou', () => {
-  assert.equal(V.caption({ name: 'a.png' }, 'Clara', '09/10 14:02'), 'a.png · Clara · 09/10 14:02');
+  assert.equal(V.caption({ name: 'a.png' }, 'Emma', '09/10 14:02'), 'a.png · Emma · 09/10 14:02');
   assert.equal(V.caption({ name: 'a.png' }, '', '09/10 14:02'), 'a.png · 09/10 14:02');
   assert.equal(V.caption({ name: 'a.png' }, '', ''), 'a.png');
 });

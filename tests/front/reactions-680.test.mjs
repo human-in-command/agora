@@ -23,7 +23,7 @@ function cas(nom, f) {
 
 const p = (emoji, who, extra) => ({ emoji, libelle: R.LABELS[emoji] || emoji, count: who.length,
   mine: who.some((w) => w.me), who, ...extra });
-const moi = { name: 'Clara', me: true };
+const moi = { name: 'Emma', me: true };
 const cam = { name: 'Camille', me: false };
 const ana = { name: 'Ana', me: false };
 

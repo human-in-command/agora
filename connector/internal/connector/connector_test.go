@@ -51,7 +51,7 @@ func TestRestraint(t *testing.T) {
 
 func TestChoicesAndRules(t *testing.T) {
 	cfg, _ := pyjson.Load([]byte(`{"outils": {"claude-code": "confirme", "zcode": "bizarre"},
-		"racines": {"/a": "confirme", "/c": "exclu"}, "comptes": {}, "version": "v1", "machine": "sentinel"}`))
+		"racines": {"/a": "confirme", "/c": "exclu"}, "comptes": {}, "version": "v1", "machine": "host"}`))
 	ch := ReadChoices(servedConfig(cfg))
 	if ChosenState(ch, "outils", "claude-code") != "confirme" || ChosenState(ch, "outils", "zcode") != "detecte" {
 		t.Errorf("%v", ch)

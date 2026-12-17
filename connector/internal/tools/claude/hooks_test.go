@@ -8,7 +8,7 @@ import (
 	"agora/connector/internal/pyjson"
 )
 
-const bin = "/home/l/.odea/bin/odea"
+const bin = "/home/alice/.odea/bin/odea"
 
 func load(t *testing.T, s string) *pyjson.Object {
 	t.Helper()
@@ -26,11 +26,11 @@ const settingsSentinel = `{
   "cleanupPeriodDays": 7,
   "hooks": {
     "SessionStart": [
-      {"hooks": [{"type": "command", "command": "/home/l/.odea/bin/odea cale claude demarrer", "async": true}]},
-      {"hooks": [{"type": "command", "command": "/home/l/ops-control/services/sentinel-mcp/hook-demarrage"}]}
+      {"hooks": [{"type": "command", "command": "/home/alice/.odea/bin/odea cale claude demarrer", "async": true}]},
+      {"hooks": [{"type": "command", "command": "/home/alice/demo-ops/services/host-mcp/hook-demarrage"}]}
     ],
     "PreCompact": [
-      {"hooks": [{"type": "command", "command": "/home/l/.odea/bin/odea shim claude pause"}]}
+      {"hooks": [{"type": "command", "command": "/home/alice/.odea/bin/odea shim claude pause"}]}
     ],
     "PreToolUse": [
       {"matcher": "Edit", "hooks": [{"type": "command", "command": "autre-outil"}]}

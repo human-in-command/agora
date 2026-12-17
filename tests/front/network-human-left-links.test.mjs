@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const R = await import(fileURLToPath(new URL('../../web/js/network-pure.js', import.meta.url)));
 
-const ME = 'clara@agora';
+const ME = 'emma@agora';
 
 /** A human of the overview: three threads written in over the period, the second one left. */
 function human(extra = {}) {

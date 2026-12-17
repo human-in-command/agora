@@ -35,6 +35,7 @@
 import { localizedPublicName } from './agent-name-pure.js';
 import { renderHandoffEvent } from './handoff-events-pure.js';
 import { currentAppLanguage, tn, tp } from './i18n-pure.js';
+import { failureReason, formatSpawnRefusalHeadline, isStructuredSpawnRefusal, renderSpawnRefusal } from './spawn-refusal-pure.js';
 import { dateTime } from './wakeups-display-pure.js';
 
 // The parts of a "credit exhausted" line: the subscription, the window and when it resets.
@@ -178,43 +179,6 @@ function gatewayRendering(event, d) {
   if (step === 'bientot') return line('echec', 'warn', null, 'bientot');
   if (step === 'expiree') return line('sortie', null, null, d.jamais_entre ? 'jamais' : 'expiree');
   return null;
-}
-
-function formatSpawnRefusalHeadline(d) {
-  const isEn = currentAppLanguage() === 'en';
-  const failed = d.state === 'failed';
-  const role = String(d.role || '').trim();
-  const machine = String(d.machine || '').trim();
-  const tool = String(d.tool || '').trim();
-  const model = String(d.model || '').trim();
-  const toolModel = tool && model ? `${tool}/${model}` : (tool || model);
-  let headline = isEn
-    ? (role ? `Spawn ${failed ? 'failed' : 'refused'} for "${role}"` : `Spawn ${failed ? 'failed' : 'refused'}`)
-    : `Lancement ${failed ? 'échoué' : 'refusé'}${role ? ` pour « ${role} »` : ''}`;
-  if (machine) headline += isEn ? ` on ${machine}` : ` sur ${machine}`;
-  if (toolModel) headline += ` (${toolModel})`;
-  return headline;
-}
-
-/** The cause of a failure, then what to do when Odea knows it. */
-function failureReason(d) {
-  const reason = String(d.reason || d.raison || '').trim();
-  if (!d.sign_in) return reason;
-  const what = tp('ev.sign_in_again', { outil: d.tool || '', suite: d.machine ? tp('ev.on_machine', { machine: d.machine }) : '' });
-  return reason ? `${reason}. ${what}` : what;
-}
-
-function renderSpawnRefusal(d) {
-  const isEn = currentAppLanguage() === 'en';
-  const headline = formatSpawnRefusalHeadline(d);
-  const reason = failureReason(d);
-  const texte = reason ? (isEn ? `${headline}: ${reason}` : `${headline} : ${reason}`) : headline;
-  return { famille: 'echec', ton: 'warn', qui: null, texte };
-}
-
-function isStructuredSpawnRefusal(event, d) {
-  if (event === 'spawn_refused') return true;
-  return event === 'launch_failed' && (d.kind === 'spawn_refused' || !!(d.role || d.tool || d.model));
 }
 
 /**

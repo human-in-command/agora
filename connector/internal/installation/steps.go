@@ -196,7 +196,8 @@ var VerificationWait = 20 * time.Second
 // reason (binary not found…) is already the judgement, we do not repeat it.
 func choicesNotYetRead(lines []string) bool {
 	s := strings.Join(lines, "\n")
-	return strings.Contains(s, connector.ToConfirm) || strings.Contains(s, connector.IsExcluded)
+	return strings.Contains(s, connector.DecisionSentence(connector.ToConfirm)) ||
+		strings.Contains(s, connector.DecisionSentence(connector.IsExcluded))
 }
 
 // verify: can each selected tool spawn and terminate a session, seen from

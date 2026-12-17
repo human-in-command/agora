@@ -5,8 +5,8 @@ import "testing"
 // cmd.exe only understands double quotes; tools with a POSIX shell keep
 // single quotes, on Windows too.
 func TestQuoteForWindows(t *testing.T) {
-	const w = `C:\Users\clara\.odea\bin\odea.exe`
-	const cmd = `"C:\Users\clara\.odea\bin\odea.exe"`
+	const w = `C:\Users\emma\.odea\bin\odea.exe`
+	const cmd = `"C:\Users\emma\.odea\bin\odea.exe"`
 	for _, c := range []struct {
 		goos   string
 		viaCmd bool
