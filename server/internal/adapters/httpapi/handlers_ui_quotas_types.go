@@ -246,3 +246,24 @@ func enrichQuotaAccountEntry(
 		Daily:      daily,
 	}
 }
+
+// uiQuotaHistoryPoint is one measurement of GET /api/v3/ui/quotas/history.
+// utilization renders null when the row carried none; resets_at keeps the
+// any-typed formatTimePtr result (null when the row had no reset).
+type uiQuotaHistoryPoint struct {
+	AccountID     int64    `json:"account_id"`
+	ToolAccountID int64    `json:"tool_account_id"`
+	Scope         string   `json:"scope"`
+	Window        string   `json:"window"`
+	Utilization   *float64 `json:"utilization"`
+	ResetsAt      any      `json:"resets_at"`
+	MeasuredAt    string   `json:"measured_at"`
+}
+
+// uiQuotaHistoryResponse is the top-level GET /api/v3/ui/quotas/history payload.
+// measurements is [] when empty, never null.
+type uiQuotaHistoryResponse struct {
+	Now          string                `json:"now"`
+	SinceMin     int                   `json:"since_min"`
+	Measurements []uiQuotaHistoryPoint `json:"measurements"`
+}
