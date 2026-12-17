@@ -91,7 +91,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if len(env) == 0 {
 		env = turnspine.ConfEnv(&a.Core)
 	}
-	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, turnspine.TurnEnv(&a.Core, env, l.Role, sup...)); err != nil {
+	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, turnspine.TurnEnv(&a.Core, env, l.Role, sup...), ""); err != nil {
 		return nil, err
 	}
 	a.SpineJournal("spawn %s: turn started in %s (session %d, model %s)", job, root, c.SID, model)

@@ -5,9 +5,8 @@ package grok
 // context tracks the last `usage` event's total (real fill level).
 
 import (
-	"time"
-
 	"agora/connector/internal/contract"
+	"agora/connector/internal/tools/turnspine"
 )
 
 type tokens struct {
@@ -49,38 +48,36 @@ func (a *Agent) noteResult(c *conversation, r Result) {
 	if r.Steps == 0 {
 		return
 	}
-	a.mu.Lock()
-	c.Tokens = addResult(c.Tokens, r, nowISO())
+	a.Mu.Lock()
+	c.Tokens = addResult(c.Tokens, r, turnspine.NowISO())
 	if r.Model != "" {
 		c.TurnModel = r.Model
 	} else if c.Model != "" {
 		c.TurnModel = c.Model
 	}
-	a.mu.Unlock()
-	a.persist()
+	a.Mu.Unlock()
+	a.Persist()
 }
-
-func nowISO() string { return time.Now().UTC().Format("2006-01-02T15:04:05.000000Z") }
 
 // saidReply: what the log says of a turn's reply.
 func (a *Agent) saidReply(c *conversation, text string) string {
-	a.mu.Lock()
-	since := c.TurnSince
-	a.mu.Unlock()
-	return contract.JournalReply(text, since, time.Now())
+	a.Mu.Lock()
+	since := c.SpineTurnSince()
+	a.Mu.Unlock()
+	return contract.JournalReply(text, since, a.clock())
 }
 
 // ReadTurnState: contract.ReadsTurnState.
 func (a *Agent) ReadTurnState(s *contract.LocalSession) (bool, bool, error) {
-	a.mu.Lock()
-	c := a.convs[s.Key]
-	a.mu.Unlock()
+	a.Mu.Lock()
+	c := a.Convs[s.Key]
+	a.Mu.Unlock()
 	if c == nil {
 		return false, false, nil
 	}
 	a.reconcileTurn(c)
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
 	return a.turnBusy(c), true, nil
 }
 
@@ -90,14 +87,14 @@ func (a *Agent) ReadTurnStateCondition(s *contract.LocalSession) string {
 
 // ReadActivity: contract.ReadsActivity.
 func (a *Agent) ReadActivity(s *contract.LocalSession) (contract.Activity, bool, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.convs[s.Key]
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	c := a.Convs[s.Key]
 	if c == nil {
 		return contract.Activity{}, false, nil
 	}
 	if a.turnBusy(c) {
-		return contract.Activity{State: contract.ActivityWorking, Detail: "tour", Since: c.TurnSince}, true, nil
+		return contract.Activity{State: contract.ActivityWorking, Detail: "tour", Since: c.SpineTurnSince()}, true, nil
 	}
 	return contract.Activity{State: contract.ActivityIdle, Since: c.TurnEnd}, true, nil
 }
@@ -106,9 +103,9 @@ func (a *Agent) ReadActivityCondition(s *contract.LocalSession) string { return 
 
 // ReadTokens: contract.ReadsTokens.
 func (a *Agent) ReadTokens(s *contract.LocalSession) (*contract.Tokens, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.convs[s.Key]
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	c := a.Convs[s.Key]
 	if c == nil || c.Tokens == nil {
 		return nil, nil
 	}
@@ -127,27 +124,33 @@ func (a *Agent) ReadTokensCondition(s *contract.LocalSession) string { return a.
 
 // ReadContext: contract.ReadsContext — fill level of the last `usage` event.
 func (a *Agent) ReadContext(s *contract.LocalSession) (*contract.Context, error) {
-	a.mu.Lock()
-	c := a.convs[s.Key]
+	a.Mu.Lock()
+	c := a.Convs[s.Key]
 	if c == nil || c.Tokens == nil || c.Tokens.Context <= 0 {
-		a.mu.Unlock()
+		a.Mu.Unlock()
 		return nil, nil
 	}
 	used, at, model := c.Tokens.Context, c.Tokens.ContextAt, c.TurnModel
 	if model == "" {
 		model = c.Model
 	}
-	a.mu.Unlock()
-	return &contract.Context{Used: used, Max: int64(a.windowOf(model)), At: at, Nature: contract.NatureFill}, nil
+	a.Mu.Unlock()
+	// windowOf may wait on `grok models` (up to 30 s): never under the adapter
+	// lock, the whole adapter would freeze meanwhile.
+	window := a.windowOfFn
+	if window == nil {
+		window = a.windowOf
+	}
+	return &contract.Context{Used: used, Max: int64(window(model)), At: at, Nature: contract.NatureFill}, nil
 }
 
 func (a *Agent) ReadContextCondition(s *contract.LocalSession) string { return a.followedCondition(s) }
 
 // ReadModel: contract.ReadsModel.
 func (a *Agent) ReadModel(s *contract.LocalSession) (string, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.convs[s.Key]
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	c := a.Convs[s.Key]
 	if c == nil {
 		return "", nil
 	}
@@ -163,9 +166,9 @@ func (a *Agent) followedCondition(s *contract.LocalSession) string {
 	if s == nil {
 		return "unreadable session"
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.convs[s.Key] == nil {
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	if a.Convs[s.Key] == nil {
 		return "conversation not spawned by this connector"
 	}
 	return ""

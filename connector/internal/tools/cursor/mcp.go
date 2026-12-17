@@ -29,16 +29,16 @@ const (
 
 // WireAllowedGlobalMCPs: contract.GlobalMCPPolicy.
 func (a *Agent) WireAllowedGlobalMCPs(allowed []string) {
-	a.mu.Lock()
+	a.Mu.Lock()
 	a.allowedGlobals = mcpconf.CloneAllowedGlobals(allowed)
-	a.mu.Unlock()
+	a.Mu.Unlock()
 }
 
 func (a *Agent) allowedGlobalMCPs() []string {
-	a.mu.Lock()
+	a.Mu.Lock()
 	wired := mcpconf.CloneAllowedGlobals(a.allowedGlobals)
-	a.mu.Unlock()
-	return mcpconf.MergeAllowedGlobals(wired, mcpconf.ReadAllowedGlobals(a.conf))
+	a.Mu.Unlock()
+	return mcpconf.MergeAllowedGlobals(wired, mcpconf.ReadAllowedGlobals(a.Conf))
 }
 
 // checkGlobalMCP verifies `~/.cursor/mcp.json` against the opt-in

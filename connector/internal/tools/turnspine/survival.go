@@ -26,15 +26,16 @@ import (
 
 // Persisted: a started turn, found again after a connector restart.
 type Persisted struct {
-	PID       int      `json:"pid,omitempty"`
-	Start     string   `json:"start,omitempty"`
-	Output    string   `json:"output,omitempty"`
-	Errors    string   `json:"errors,omitempty"`
-	OutputDir string   `json:"output_dir,omitempty"`
-	StartedAt string   `json:"started_at,omitempty"`
-	Detached  bool     `json:"detached,omitempty"`
-	First     bool     `json:"first,omitempty"`
-	Messages  []string `json:"messages,omitempty"`
+	PID        int      `json:"pid,omitempty"`
+	Start      string   `json:"start,omitempty"`
+	Output     string   `json:"output,omitempty"`
+	Errors     string   `json:"errors,omitempty"`
+	OutputDir  string   `json:"output_dir,omitempty"`
+	PromptFile string   `json:"prompt_file,omitempty"` // the turn's prompt file, deleted with the outputs
+	StartedAt  string   `json:"started_at,omitempty"`
+	Detached   bool     `json:"detached,omitempty"`
+	First      bool     `json:"first,omitempty"`
+	Messages   []string `json:"messages,omitempty"`
 }
 
 // Tail: what the persisted record of a turn says at connector startup.
@@ -286,23 +287,31 @@ func ConcludeTurn[C Conv](s Spine[C], c C) {
 	s.SpineUnlock()
 	s.SpinePersist()
 	defer DeleteOutputs(ev)
-	if finished {
-		return
+	if !finished {
+		WaitQuietOutput(ev.Output)
+		output := ReadQueue(ev.Output, 1<<20)
+		errs := ReadQueue(ev.Errors, 64<<10)
+		startedAt, _ := time.Parse(time.RFC3339Nano, ev.StartedAt)
+		if ev.First {
+			s.SpineRenderFirst(c, output, errs, startedAt, ev.OutputDir)
+		} else {
+			s.SpineRenderReadopted(c, ev, output, errs, startedAt) // ends with SpineAfterTurn
+		}
 	}
-	WaitQuietOutput(ev.Output)
-	output := ReadQueue(ev.Output, 1<<20)
-	errs := ReadQueue(ev.Errors, 64<<10)
-	startedAt, _ := time.Parse(time.RFC3339Nano, ev.StartedAt)
 	if ev.First {
-		s.SpineRenderFirst(c, output, errs, startedAt, ev.OutputDir)
+		// same order as FollowFirstTurn: no lock held around the hooks
 		s.SpineLock()
 		c.SetSpineAwaitsFirst(false)
-		s.SpineAfterFirst(c)
+		if bc, ok := any(c).(BaseConv); ok {
+			bc.SignalFirstDone() // bookkeeping: under the lock
+		}
 		s.SpineUnlock()
+		s.SpineAfterFirst(c) // the hook alone, no lock held
 		s.SpineRestartDelivery(c.SpineKey())
-		return
+		s.SpineAfterTurn(c) // every turn's end, also a first turn taken back after a restart
+	} else if finished {
+		s.SpineAfterTurn(c) // terminated meanwhile: no render, still the turn's end
 	}
-	s.SpineRenderReadopted(c, ev, output, errs, startedAt)
 }
 
 // CommandOutsideGroup: wraps the command in the machine's outside service
@@ -353,19 +362,18 @@ func OutputPaths(turnsRoot, unit string) (string, string, error) {
 }
 
 // Memorize: persist a started turn on the conversation.
-func Memorize[C Conv](s Spine[C], c C, t Turn, detached, first bool, messages []string, outputDir string, startedAt time.Time) {
+func Memorize[C Conv](s Spine[C], c C, t Turn, detached, first bool, messages []string, outputDir, promptFile string, startedAt time.Time) {
 	ev := &Persisted{
-		Detached:  detached,
-		First:     first,
-		Messages:  append([]string(nil), messages...),
-		OutputDir: outputDir,
-		StartedAt: startedAt.UTC().Format(time.RFC3339Nano),
+		Detached:   detached,
+		First:      first,
+		Messages:   append([]string(nil), messages...),
+		OutputDir:  outputDir,
+		PromptFile: promptFile,
+		StartedAt:  startedAt.UTC().Format(time.RFC3339Nano),
 	}
-	if e, ok := t.(interface{ Fingerprint() (int, string, string) }); ok {
-		ev.PID, ev.Output, ev.Errors = e.Fingerprint()
-		if ev.PID > 0 && s.SpineMachine() != nil {
-			ev.Start, _ = s.SpineMachine().ProcessStart(ev.PID)
-		}
+	ev.PID, ev.Output, ev.Errors = t.Fingerprint()
+	if ev.PID > 0 && s.SpineMachine() != nil {
+		ev.Start, _ = s.SpineMachine().ProcessStart(ev.PID)
 	}
 	s.SpineLock()
 	c.SetSpineTurn(t)
@@ -403,19 +411,13 @@ func SameTurn(t Turn, ev *Persisted) bool {
 	if t == nil || ev == nil {
 		return false
 	}
-	if e, ok := t.(interface{ Fingerprint() (int, string, string) }); ok {
-		pid, so, _ := e.Fingerprint()
-		return pid == ev.PID && so == ev.Output
-	}
-	return ev.PID == 0 && ev.Output == ""
+	pid, so, _ := t.Fingerprint()
+	return pid == ev.PID && so == ev.Output
 }
 
 // AbandonFiles: delete the output files of an abandoned turn.
 func AbandonFiles(t Turn, outputDir string) {
-	var so, se string
-	if e, ok := t.(interface{ Fingerprint() (int, string, string) }); ok {
-		_, so, se = e.Fingerprint()
-	}
+	_, so, se := t.Fingerprint()
 	DeleteOutputs(&Persisted{Output: so, Errors: se, OutputDir: outputDir})
 }
 
@@ -432,6 +434,9 @@ func DeleteOutputs(ev *Persisted) {
 	}
 	if ev.OutputDir != "" {
 		_ = os.RemoveAll(ev.OutputDir)
+	}
+	if ev.PromptFile != "" {
+		_ = os.Remove(ev.PromptFile)
 	}
 }
 

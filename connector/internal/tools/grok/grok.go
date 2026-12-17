@@ -31,6 +31,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // Tool: the agent_type (matches the server's `grok` tool sheet).
@@ -106,31 +107,12 @@ func (*Agent) Gaps() []contract.Gap {
 }
 
 // OnPlanExhausted: contract.ReportsExhaustedPlan — plugs in the callback
-// invoked on an xAI 429 or exhausted quota refusal.
+// invoked on an xAI 429 or exhausted quota refusal (the shared base reports
+// through its QuotaReport hook, the grok quotaReportHook in base.go).
 func (a *Agent) OnPlanExhausted(fn func(provider, window string, resumed time.Time, detail string)) {
-	a.mu.Lock()
-	a.onPlan = fn
-	a.mu.Unlock()
-}
-
-// reportRateLimit notifies Odea immediately when a turn fails because the xAI
-// account's quota is exhausted (not a transient upstream/per-minute burst).
-func (a *Agent) reportRateLimit(r Result, errs string) {
-	window, detail, exhausted := QuotaExhaustion(r, errs)
-	if !exhausted {
-		return
-	}
-	a.mu.Lock()
-	cb := a.onPlan
-	a.mu.Unlock()
-	if cb == nil {
-		return
-	}
-	detail = summary(detail, "429")
-	if len(detail) > 120 {
-		detail = detail[:120]
-	}
-	cb(Provider, window, time.Time{}, detail)
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	a.OnPlan = fn
 }
 
 // newSessionUUID generates a random RFC 4122 UUIDv4 string for `-s <uuid>`.
@@ -151,14 +133,7 @@ func newSessionUUID() string {
 }
 
 // firstFile: the first candidate that exists as a regular file.
-func firstFile(candidates []string) string {
-	for _, c := range candidates {
-		if c != "" && machine.IsRegularFile(c) {
-			return c
-		}
-	}
-	return ""
-}
+func firstFile(candidates []string) string { return turnspine.FirstFile(candidates) }
 
 // versionCache: the version read from a binary, kept as long as the binary does
 // not change (one hour at most).
@@ -198,7 +173,7 @@ func ParseVersion(output string) string {
 func versionOf(binary string) string {
 	cmd, end := machine.CommandWithTimeout(20*time.Second, binary, "--version")
 	defer end()
-	hideWindow(cmd)
+	turnspine.HideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""

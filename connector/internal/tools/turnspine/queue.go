@@ -7,6 +7,7 @@ package turnspine
 // across a connector restart no message is lost and none is delivered twice.
 
 import (
+	"fmt"
 	"sync"
 	"time"
 
@@ -37,6 +38,10 @@ const (
 // ResumeWait: how long to wait before re-pushing a batch that found the
 // conversation busy.
 var ResumeWait = 5 * time.Second
+
+// AfterFunc: the timer behind the queue's re-pushes and reclaim waits — a var
+// so tests inject one and no test really waits.
+var AfterFunc = time.AfterFunc
 
 // backoff (pure): the delay before re-pushing a failed batch, from the
 // retry facts of that failed turn alone. The table:
@@ -102,11 +107,30 @@ type Queue[C Conv] struct {
 	sid            int64
 	file           []Entry
 	entered        []string
+	handed         []handedEntry
+	hands          int
 	inProgress     bool
 	restartPending bool
 	closed         bool
 	failures       int
 	next           time.Time
+}
+
+// handedEntry: a batch handed to a turn in flight (the tool's mid-turn
+// hook), entered once the hook confirms it.
+type handedEntry struct {
+	name  string
+	at    time.Time
+	wait  time.Duration
+	batch []Entry
+}
+
+// InTurnHandoff: optional — a queue that can hand waiting entries to a turn
+// in flight and take them for entered when the hook confirms them. *Queue
+// implements it; an adapter with a mid-turn hook type-asserts it.
+type InTurnHandoff interface {
+	TakeInTurn(confirmWait time.Duration) (batch []Entry, hand string)
+	ConfirmInTurn(hand string)
 }
 
 // NewQueue: an empty queue for `key`.
@@ -163,6 +187,7 @@ func (q *Queue[C]) Restart() { q.hooks.SpineInBackground(q.push) }
 
 func (q *Queue[C]) push() {
 	q.mu.Lock()
+	q.reclaimLocked(time.Now())
 	if q.inProgress {
 		q.restartPending = true
 		q.mu.Unlock()
@@ -186,7 +211,7 @@ func (q *Queue[C]) push() {
 	q.inProgress = false
 	if r.Outcome == TurnWaiting && !q.closed {
 		q.file = append(batch, q.file...)
-		time.AfterFunc(ResumeWait, q.push)
+		AfterFunc(ResumeWait, q.push)
 		if q.restartPending {
 			q.restartPending = false
 			q.Restart()
@@ -200,7 +225,7 @@ func (q *Queue[C]) push() {
 		d := backoff(q.failures+1, r.RetryAfter, r.Transient)
 		q.failures++
 		q.next = time.Now().Add(d)
-		time.AfterFunc(d, q.push)
+		AfterFunc(d, q.push)
 	} else if r.Outcome == TurnEntered {
 		q.failures, q.next = 0, time.Time{}
 		for _, e := range batch {
@@ -251,6 +276,72 @@ func (q *Queue[C]) ResumeAcks() {
 		q.file = rest
 	}
 	q.mu.Unlock()
+}
+
+// TakeInTurn: the waiting entries that fit, out of the queue and handed to
+// the turn in flight: the batch, and the name under which the hook confirms
+// them. Batches not confirmed within confirmWait go back at the head of the
+// queue on the next push.
+func (q *Queue[C]) TakeInTurn(confirmWait time.Duration) ([]Entry, string) {
+	q.mu.Lock()
+	q.reclaimLocked(time.Now())
+	if q.closed || len(q.file) == 0 {
+		q.mu.Unlock()
+		return nil, ""
+	}
+	batch, rest, note := q.hooks.FitBatch(q.file)
+	q.file = rest
+	q.hands++
+	hand := fmt.Sprintf("%d-%d", time.Now().UnixNano(), q.hands)
+	q.handed = append(q.handed, handedEntry{name: hand, at: time.Now(), wait: confirmWait, batch: batch})
+	q.mu.Unlock()
+	AfterFunc(confirmWait, q.push)
+	if note != "" {
+		q.hooks.SpineJournal("conversation %s : %s", q.key, note)
+	}
+	return batch, hand
+}
+
+// ConfirmInTurn: the hook gave this batch to the turn: its messages have
+// entered. A batch already taken back is ignored: it goes out again.
+func (q *Queue[C]) ConfirmInTurn(hand string) {
+	q.mu.Lock()
+	n := -1
+	for i, h := range q.handed {
+		if h.name == hand {
+			n = i
+		}
+	}
+	if n < 0 {
+		q.mu.Unlock()
+		return
+	}
+	batch := q.handed[n].batch
+	q.handed = append(q.handed[:n], q.handed[n+1:]...)
+	for _, e := range batch {
+		if e.ID != "" {
+			q.entered = append(q.entered, e.ID)
+		}
+	}
+	q.mu.Unlock()
+	q.hooks.SpineJournal("conversation %s: %d message(s) delivered during the turn (mid-turn hook)", q.key, len(batch))
+}
+
+// reclaimLocked: the batches never confirmed, back at the head of the queue.
+func (q *Queue[C]) reclaimLocked(now time.Time) {
+	var waiting []handedEntry
+	var back []Entry
+	for _, h := range q.handed {
+		if now.Sub(h.at) >= h.wait {
+			back = append(back, h.batch...)
+		} else {
+			waiting = append(waiting, h)
+		}
+	}
+	q.handed = waiting
+	if len(back) > 0 {
+		q.file = append(back, q.file...)
+	}
 }
 
 // Acknowledge: persist the messages a turn entered, so a restarted connector
@@ -312,6 +403,13 @@ func RemoveAck[C Conv](h AckHooks[C], key, id string) {
 }
 
 // Pending: how many messages are queued (test/observability accessor).
+// InProgress: a delivery turn of this queue is in flight.
+func (q *Queue[C]) InProgress() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.inProgress
+}
+
 func (q *Queue[C]) Pending() int {
 	q.mu.Lock()
 	defer q.mu.Unlock()

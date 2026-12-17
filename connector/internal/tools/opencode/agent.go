@@ -348,7 +348,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 		env = a.confEnv()
 	}
 	launchEnv := a.turnEnv(env, l.Role, sup...)
-	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, launchEnv); err != nil {
+	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, launchEnv, ""); err != nil {
 		return nil, err
 	}
 	if c.coldStartMargin > 0 {

@@ -1,10 +1,11 @@
 // @ts-check
 /*
  * Odea v2 — interface, layout-pure.js:
- * the pure logic of availability: which teams offer it, which agents a machine carries, the
- * sentences of the card, the request bodies, the conversion of a Paris time, the
- * confirmation of withdrawal. No imports, neither DOM nor network: tested by
- * tests/front/disposition.test.mjs.
+ * the pure logic of availability: the loans of the Teams screen (which agents the user
+ * lent to a team, who may open the Manage drawer), the request bodies of the edit, the
+ * conversion of a Paris time, the confirmation of withdrawal, and the selectors of a
+ * team thread. No imports of the DOM or the network: tested by
+ * tests/front/disposition.test.mjs and tests/front/team-sharing-ux.test.mjs.
  *
  * An availability carries the direction and an optional expiry, nothing else: no budget,
  * time window or threshold field.
@@ -12,72 +13,18 @@
  */
 
 const DIRECTION = { listen: 'disp.dir_listen', open: 'disp.dir_open', both: 'disp.dir_both' };
-const TIME_ZONE = 'Europe/Paris';
 
-/** What the availability implies, spelled out before it is granted. */
 import { tp } from './i18n-pure.js';
 import { parisParts } from './formats-pure.js';
 import { externalAgentDisplayName, publicNameSource, shouldAppendOwner } from './agent-name-pure.js';
-export const IMPLICATIONS = [
-  'Ce que l’agent lit dans l’équipe est externe : il le traite comme venant de l’extérieur.',
-  'Ses réponses se paient sur ton compte d’outil, sans limite : tu acceptes de payer.',
-  'Odea ne garantit pas le périmètre des sujets : l’agent répond à ce qu’on lui demande.',
-];
 
 export function directionLabel(direction) { return tp(DIRECTION[direction] || DIRECTION.listen); }
-
-/** The implications translated into the active language. */
-export function implications() {
-  return [tp('disp.imp_1'), tp('disp.imp_2'), tp('disp.imp_3')];
-}
-
-/**
- * The teams where an agent can be made available: those one is a member of, except "Général"
- * (the whole organization). `people`: GET /api/v3/ui/people.
- */
-export function availableTeams(people) {
-  const moi = people && people.me && people.me.login;
-  const out = [];
-  for (const o of (people && people.organizations) || []) {
-    if (!o.my_role) continue;
-    for (const t of o.teams || []) {
-      if (!t.is_default && (t.members || []).includes(moi)) out.push({ id: t.id, nom: `${o.name} › ${t.name}` });
-    }
-  }
-  return out;
-}
-
-export function canMakeAvailable(teams) { return (teams || []).length > 0; }
-
-/**
- * The agents of a machine, as its sessions tell them (the machine has no agent card of its
- * own): one per name, with the number of open sessions.
- */
-export function machineAgents(sessions) {
-  const par = new Map();
-  for (const s of sessions || []) {
-    if (!s.name || !s.machine) continue;
-    const handle = `${s.name}@${s.machine}`;
-    if (!par.has(handle)) par.set(handle, { handle, name: s.name, machine: s.machine, agent_type: s.agent_type, sessions: 0, ouvertes: [] });
-    par.get(handle).sessions += 1;
-    // Its open sessions, to designate as the liaison.
-    if (s.code && s.state !== 'ended') par.get(handle).ouvertes.push({ code: s.code, role: s.role || null });
-  }
-  return [...par.values()].sort((a, b) => a.handle.localeCompare(b.handle));
-}
 
 
 /** "31/10/2026 23:30", in Paris time. */
 function dayTime(iso) {
   const p = parisParts(new Date(iso));
   return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
-}
-
-/** "À disposition de Essai › Recette · écoute · jusqu'au 31/10/2026 23:30". */
-export function cardSentence(d) {
-  const eq = d.team ? [d.team.organization, d.team.name].filter(Boolean).join(' › ') : '';
-  return [tp('disp.avail_for', { eq }), directionLabel(d.direction),
-    d.expires_at ? tp('disp.until', { d: dayTime(d.expires_at) }) : null].filter(Boolean).join(' · ');
 }
 
 /** "2026-10-10T12:00" (Paris time, datetime-local field) -> ISO UTC; null if empty or
@@ -103,25 +50,6 @@ export function toLocalField(iso) {
 }
 
 const way = (d) => (d in DIRECTION ? d : 'listen');
-
-/** The body of POST /api/v3/ui/availabilities: the direction and the expiry, nothing else. */
-export function creationBody({ handle, teamId, direction, expiration: expiry, session }) {
-  const body = { agent: handle, team_id: teamId, direction: way(direction),
-    expires_at: parisToIso(expiry), liaison: 'launch' };
-  // A designated open session (its code) rather than a spawned liaison.
-  if (session) { body.liaison = 'designate'; body.session = String(session); }
-  return body;
-}
-
-/**
- * The liaison choices of an availability: spawn a new session (empty value), or designate an
- * open session (its code).
- */
-export function liaisonChoice(openOnes) {
-  return [{ valeur: '', texte: tp('disp.launch_new') },
-    ...(openOnes || []).map((s) => ({ valeur: s.code,
-      texte: s.role ? tp('disp.designate_role', { role: s.role, code: s.code }) : tp('disp.designate_code', { code: s.code }) }))];
-}
 
 /** The PATCH body: only what changes (`expires_at: null` removes the expiry). */
 export function changeBody(availability, { direction, expiration: expiry }) {
@@ -216,134 +144,41 @@ export function expiryLabel(iso) {
 }
 
 /**
- * Extracts all unique agents across all user machines (from GET /api/v3/machines),
- * preserving open sessions for liaison selection.
+ * The user's availabilities lent to one team, as the Manage drawer of the Teams screen
+ * lists them: one entry per loan — the agent, its machine, the end date or none — sorted
+ * by agent name. Every item of GET /api/v3/ui/availabilities is the user's own; `raw` is
+ * the availability itself, for the edit form and the withdrawal.
  */
-export function allMyAgents(machines) {
-  const byHandle = new Map();
-  for (const m of machines || []) {
-    for (const a of machineAgents(m && m.sessions)) {
-      if (!byHandle.has(a.handle)) {
-        byHandle.set(a.handle, { ...a, ouvertes: [...a.ouvertes] });
-      } else {
-        const cur = byHandle.get(a.handle);
-        cur.sessions += a.sessions;
-        const seen = new Set(cur.ouvertes.map((s) => s.code));
-        for (const s of a.ouvertes) {
-          if (!seen.has(s.code)) { cur.ouvertes.push(s); seen.add(s.code); }
-        }
-      }
-    }
-  }
-  return [...byHandle.values()].sort((a, b) => a.handle.localeCompare(b.handle));
-}
-
-/**
- * Returns the user's agents not yet lent to `teamId`.
- */
-export function availableAgentsForTeam(agents, myAvailabilities, teamId) {
-  const already = new Set(
-    (myAvailabilities || [])
-      .filter((d) => d.team && d.team.id === teamId && d.agent)
-      .map((d) => `${d.agent.name}@${d.agent.machine}`),
-  );
-  return (agents || []).filter((a) => !already.has(a.handle));
-}
-
-/**
- * Combines team agents (GET /api/v3/ui/teams/:id/agents) with the current user's
- * full availability objects (GET /api/v3/ui/availabilities) for a given team.
- * Current user's own shared agents are sorted first, then teammates' agents.
- */
-export function mergeTeamAgents(teamAgents, myAvailabilities, teamId, myLogin) {
-  const mineByTeam = (myAvailabilities || []).filter((d) => d.team && d.team.id === teamId);
-  const byId = new Map(mineByTeam.map((d) => [d.id, d]));
-  const byName = new Map(mineByTeam.map((d) => [d.agent && d.agent.name, d]));
-  const seenIds = new Set();
-  const out = [];
-
-  for (const a of teamAgents || []) {
-    const idMatch = typeof a.ref === 'string' && a.ref.startsWith('dispo:') ? Number(a.ref.slice(6)) : null;
-    const ownerLogin = (a.owner && a.owner.login) || null;
-    const ownerDisplay = (a.owner && (a.owner.display_name || a.owner.login)) || '—';
-    const av = (idMatch != null && byId.get(idMatch))
-      || (myLogin && ownerLogin === myLogin ? byName.get(a.name) : null)
-      || null;
-    if (av) seenIds.add(av.id);
-    const isMine = !!(av || (myLogin && ownerLogin === myLogin));
-    const displayName = (!isMine && publicNameSource(a)) ? externalAgentDisplayName(a) : a.name;
-    out.push({
-      name: displayName,
-      ref: a.ref || (av ? `dispo:${av.id}` : null),
-      ownerLogin,
-      ownerDisplay,
-      isMine,
-      publicNameSource: publicNameSource(a) || null,
-      listening: !!a.listening,
-      opening: !!a.opening,
-      direction: a.direction || (av && av.direction) || 'listen',
-      expires_at: a.expires_at != null ? a.expires_at : (av ? av.expires_at : null),
-      availability: av,
-    });
-  }
-
-  // Include any of the user's own availabilities for this team that may be inactive/expired
-  // so the user can still edit or remove them from the Teams view.
-  for (const av of mineByTeam) {
-    if (seenIds.has(av.id)) continue;
-    const open = !!(av.liaison && av.liaison.open);
-    out.push({
-      name: av.agent ? av.agent.name : '—',
-      ref: `dispo:${av.id}`,
-      ownerLogin: myLogin || null,
-      ownerDisplay: myLogin || '—',
-      isMine: true,
-      listening: open && (av.direction === 'listen' || av.direction === 'both'),
-      opening: open && (av.direction === 'open' || av.direction === 'both'),
-      direction: av.direction || 'listen',
-      expires_at: av.expires_at || null,
-      availability: av,
-    });
-  }
-
-  return out.sort((a, b) => (a.isMine === b.isMine ? a.name.localeCompare(b.name) : (a.isMine ? -1 : 1)));
-}
-
-/**
- * Builds the "My lent agents" summary across all teams from GET /api/v3/ui/availabilities.
- */
-export function myLentAgentsSummary(availabilities) {
-  const items = (availabilities || []).map((d) => {
-    const agentName = (d.agent && d.agent.name) || '—';
-    const machine = (d.agent && d.agent.machine) || '';
-    const handle = machine ? `${agentName}@${machine}` : agentName;
-    const liaison = d.liaison || null;
-    return {
+export function lentAgentLines(availabilities, teamId) {
+  return (availabilities || [])
+    .filter((d) => d && d.team && d.team.id === teamId && d.agent)
+    .map((d) => ({
       id: d.id,
-      agentName,
-      machine,
-      handle,
-      teamId: d.team ? d.team.id : null,
-      teamName: (d.team && d.team.name) || '',
-      orgName: (d.team && d.team.organization) || '',
+      name: d.agent.name,
+      machine: d.agent.machine,
       direction: d.direction || 'listen',
       expires_at: d.expires_at || null,
-      active: d.active !== false,
-      liaisonOpen: !!(liaison && liaison.open),
-      liaisonLabel: liaison ? (liaison.role || liaison.code || null) : null,
+      liaisonOpen: !!(d.liaison && d.liaison.open),
       raw: d,
-    };
-  }).sort((a, b) => a.agentName.localeCompare(b.agentName) || a.teamName.localeCompare(b.teamName));
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id);
+}
 
-  const uniqueAgents = new Set(items.map((x) => x.handle));
-  const uniqueTeams = new Set(items.filter((x) => x.teamId != null).map((x) => x.teamId));
-  const activeLiaisons = items.filter((x) => x.liaisonOpen).length;
-  return {
-    totalAgents: uniqueAgents.size,
-    totalTeams: uniqueTeams.size,
-    activeLiaisons,
-    items,
-  };
+/**
+ * Who may open the Manage drawer of a team card: the organization's managers, and whoever
+ * lent an agent to that team — a plain member sees only their own loans there.
+ */
+export function canOpenTeamManage(canManageOrg, loans) {
+  return !!canManageOrg || (loans || []).length > 0;
+}
+
+/**
+ * Whether any of `teams` (team objects of GET /api/v3/ui/people) carries a loan of the
+ * user: decides if a member who is not a manager keeps a drawer open.
+ */
+export function hasLoansInTeams(availabilities, teams) {
+  const ids = new Set((teams || []).map((t) => t && t.id));
+  return (availabilities || []).some((d) => d && d.team && ids.has(d.team.id));
 }
 
 /**

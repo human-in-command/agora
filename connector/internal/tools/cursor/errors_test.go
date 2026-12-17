@@ -1,6 +1,7 @@
 package cursor
 
 import (
+	"agora/connector/internal/tools/turnspine"
 	"strings"
 	"testing"
 )
@@ -18,7 +19,7 @@ const trustStderr = "\x1b[33m╭────────────────
 	"╰──────────────────────────────╯\n"
 
 func TestEndErrors(t *testing.T) {
-	got := endErrors(trustStderr)
+	got := turnspine.EndErrors(trustStderr)
 	if got != "Workspace Trust Required … Pass --trust, --yolo, or -f to trust this workspace." {
 		t.Fatalf("%q", got)
 	}
@@ -29,12 +30,12 @@ func TestEndErrors(t *testing.T) {
 		"un\r\ndeux\r\n":         "un … deux",
 		"\x1b]0;titre\x07seul\n": "seul",
 	} {
-		if g := endErrors(entry); g != expected {
+		if g := turnspine.EndErrors(entry); g != expected {
 			t.Errorf("%q : %q, attendu %q", entry, g, expected)
 		}
 	}
 	long := strings.Repeat("é", 1000) + "\n" + strings.Repeat("x", 1000)
-	if g := endErrors(long); len([]rune(g)) > 2*160+10 {
+	if g := turnspine.EndErrors(long); len([]rune(g)) > 2*160+10 {
 		t.Fatalf("bornée : %d caractères", len([]rune(g)))
 	}
 }

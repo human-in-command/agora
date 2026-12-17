@@ -6,6 +6,7 @@ package cursor
 // then cuts the brief with its pointer.
 
 import (
+	"agora/connector/internal/tools/turnspine"
 	"fmt"
 	"strings"
 	"testing"
@@ -19,10 +20,10 @@ func TestBoundPerSystem(t *testing.T) {
 		t.Fatal("caractères sous Windows, octets ailleurs")
 	}
 	// A cut never falls in the middle of a character.
-	if d := startThatHolds("aé€", 3, "linux"); d != "aé" {
+	if d := turnspine.StartThatHolds("aé€", 3, "linux"); d != "aé" {
 		t.Fatalf("%q", d)
 	}
-	if d := startThatHolds("aé€", 2, "windows"); d != "aé" {
+	if d := turnspine.StartThatHolds("aé€", 2, "windows"); d != "aé" {
 		t.Fatalf("%q", d)
 	}
 	// Beyond the limit, AgentCommand refuses: never a silent cut.
@@ -44,7 +45,7 @@ func messages(n, size int) []entry {
 	for i := range n {
 		id := fmt.Sprint(101 + i)
 		head := "[fil 100, msg " + id + "] emma : "
-		out = append(out, entry{id: id, thread: "100", text: head + strings.Repeat("m", size-len(head))})
+		out = append(out, entry{ID: id, Thread: "100", Text: head + strings.Repeat("m", size-len(head))})
 	}
 	return out
 }
@@ -56,12 +57,12 @@ func TestBatchThatFits(t *testing.T) {
 		t.Fatalf("Linux : %d + %d (%s)", len(batch), len(rest), note)
 	}
 	batch, rest, note = batchThatFits(l, batchBudget("windows"), "windows")
-	if len(batch) != 2 || len(rest) != 2 || batch[0].id != "101" || batch[1].id != "102" || rest[0].id != "103" ||
+	if len(batch) != 2 || len(rest) != 2 || batch[0].ID != "101" || batch[1].ID != "102" || rest[0].ID != "103" ||
 		!strings.Contains(note, "2 message(s) deferred to next turn") {
 		t.Fatalf("Windows : %d + %d (%s)", len(batch), len(rest), note)
 	}
 	for i, e := range batch {
-		if e.text != l[i].text {
+		if e.Text != l[i].Text {
 			t.Fatal("un message entier ne change pas")
 		}
 	}
@@ -76,8 +77,8 @@ func TestTooLongMessageCutWithItsNumber(t *testing.T) {
 	if len(batch) != 1 || len(rest) != 1 || !strings.Contains(note, "message 101") || !strings.Contains(note, "truncated") {
 		t.Fatalf("%d + %d (%s)", len(batch), len(rest), note)
 	}
-	x := batch[0].text
-	if len(x) > batchBudget("linux") || !strings.HasPrefix(x, l[0].text[:1000]) {
+	x := batch[0].Text
+	if len(x) > batchBudget("linux") || !strings.HasPrefix(x, l[0].Text[:1000]) {
 		t.Fatalf("coupé dans la place : %d", len(x))
 	}
 	guard := len([]rune(x[:strings.LastIndex(x, "\n[…")]))
@@ -88,10 +89,10 @@ func TestTooLongMessageCutWithItsNumber(t *testing.T) {
 	if strings.Contains(x, "tronqué par le connecteur") {
 		t.Fatal("jamais la marque sans n°")
 	}
-	// Without a known thread: the generic command, the number always.
-	e := cutMessage(entry{id: "7", text: strings.Repeat("é", 300)}, 200, "linux")
-	if len(e.text) > 200 || !strings.Contains(e.text, "[… msg 7 truncated at ") || !strings.Contains(e.text, "odea read <thread>") {
-		t.Fatalf("%q", e.text)
+	// Without a known Thread: the generic command, the number always.
+	e := turnspine.CutMessage(entry{ID: "7", Text: strings.Repeat("é", 300)}, 200, "linux")
+	if len(e.Text) > 200 || !strings.Contains(e.Text, "[… msg 7 truncated at ") || !strings.Contains(e.Text, "odea read <thread>") {
+		t.Fatalf("%q", e.Text)
 	}
 }
 
@@ -110,8 +111,4 @@ func TestFirstPromptWithoutRoom(t *testing.T) {
 }
 
 // busy: a resume turn is in progress.
-func (l *agentDelivery) busy() bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.inProgress
-}
+func busy(q *turnspine.Queue[*conversation]) bool { return q.InProgress() }

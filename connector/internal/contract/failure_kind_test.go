@@ -74,4 +74,8 @@ func TestModelGoneAnchored(t *testing.T) {
 	if !ModelGone("model x has been retired") {
 		t.Fatal("the has-been-form must match")
 	}
+	// the real stderr line of cursor-agent with an unknown model (exit 1, empty stdout)
+	if !ModelGone("Cannot use this model: no-such-model-1.1. Available models: auto, …") {
+		t.Fatal("cursor-agent's stderr sentence for an unknown model must be model_gone")
+	}
 }

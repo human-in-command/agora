@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 	"agora/shared/apiv3"
 )
 
@@ -415,4 +416,117 @@ func (s *ContentService) GetBlockDetail(ctx context.Context, actor domain.Actor,
 	b.Remarks = domain.FilterDeckRemarksByReadableThreads(b.Remarks, readable)
 	b.OpenProposals = domain.FilterBlockProposalsByReadableThreads(b.OpenProposals, readable)
 	return b, nil
+}
+
+// --- Reading state, aggregates and lifecycle gestures ---
+
+// DeckSystemEvent describes the system message that records a deck gesture,
+// passed next to the write it documents so both share one transaction.
+type DeckSystemEvent struct {
+	CausedByAgent int64
+	Content       string
+	EventData     map[string]any
+	Now           time.Time
+}
+
+// DeckReadState returns what one human has done with one deck; the second result
+// is false when they have no read row at all.
+func (s *ContentService) DeckReadState(ctx context.Context, userID, deckID int64) (ports.DeckReadState, bool, error) {
+	return s.repo.GetDeckReadState(ctx, userID, deckID)
+}
+
+// DeckReadStates returns the read states of several decks in one query.
+func (s *ContentService) DeckReadStates(ctx context.Context, userID int64, deckIDs []int64) (map[int64]ports.DeckReadState, error) {
+	return s.repo.ListDeckReadStates(ctx, userID, deckIDs)
+}
+
+// DeckBlockStats returns the block aggregates of several decks.
+func (s *ContentService) DeckBlockStats(ctx context.Context, deckIDs []int64) (map[int64]ports.DeckBlockStats, error) {
+	return s.repo.LoadDeckBlockStats(ctx, deckIDs)
+}
+
+// DeckRemarkCounts returns how many remarks each deck carries.
+func (s *ContentService) DeckRemarkCounts(ctx context.Context, deckIDs []int64) (map[int64]int, error) {
+	return s.repo.CountDeckRemarks(ctx, deckIDs)
+}
+
+// RecordDeckVisit marks the deck as seen and opened by the human at now.
+func (s *ContentService) RecordDeckVisit(ctx context.Context, userID, deckID, threadID int64, now time.Time) error {
+	found, err := s.repo.RecordDeckVisit(ctx, userID, deckID, threadID, now)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID and thread ID.")
+	}
+	return nil
+}
+
+// ArchiveDeck writes the archive markers of a deck and records the matching system
+// message in the same transaction. A nil archivedAt restores it.
+func (s *ContentService) ArchiveDeck(
+	ctx context.Context,
+	threadID, deckID int64,
+	archivedAt *time.Time,
+	archivedBy *string,
+	msg DeckSystemEvent,
+) (int64, error) {
+	var msgID int64
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.SetDeckArchived(txCtx, deckID, archivedAt, archivedBy); err != nil {
+			return err
+		}
+		thread, err := s.repo.GetThreadSummary(txCtx, threadID)
+		if err != nil {
+			return err
+		}
+		causedByAgent := msg.CausedByAgent
+		id, err := s.repo.AppendThreadSystemMessage(txCtx, thread, &causedByAgent, nil, msg.Content, "document", msg.EventData, msg.Now)
+		if err != nil {
+			return err
+		}
+		msgID = id
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return msgID, nil
+}
+
+// PinDeck pins or unpins a deck on its link to one thread and on the deck itself,
+// and records the matching system message, all in one transaction.
+func (s *ContentService) PinDeck(
+	ctx context.Context,
+	deckID, threadID int64,
+	pinnedAt *time.Time,
+	pinnedBy *string,
+	msg DeckSystemEvent,
+) (int64, error) {
+	var msgID int64
+	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.SetDeckPinnedForThread(txCtx, deckID, threadID, pinnedAt, pinnedBy); err != nil {
+			return err
+		}
+		thread, err := s.repo.GetThreadSummary(txCtx, threadID)
+		if err != nil {
+			return err
+		}
+		causedByAgent := msg.CausedByAgent
+		id, err := s.repo.AppendThreadSystemMessage(txCtx, thread, &causedByAgent, nil, msg.Content, "document", msg.EventData, msg.Now)
+		if err != nil {
+			return err
+		}
+		msgID = id
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return msgID, nil
+}
+
+// SetDeckAudience reclassifies a deck; it reports whether the stored value moved.
+func (s *ContentService) SetDeckAudience(ctx context.Context, deckID int64, audience string) (bool, error) {
+	return s.repo.UpdateDeckAudience(ctx, deckID, audience)
 }

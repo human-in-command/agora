@@ -70,7 +70,7 @@ func execute(t *testing.T, i *IDE, evt, entry string, environ []string, svc cont
 }
 
 func TestNormalizeRoot(t *testing.T) {
-	cases := []struct{ goos, raw, expected string }{
+	cases := []struct{ Goos, raw, expected string }{
 		{"windows", "/c:/Sources/Acme/DemoApp", `C:\Sources\Acme\DemoApp`},
 		{"windows", `C:\Users\emma`, `C:\Users\emma`},
 		{"windows", `c:\Sources\Acme\DemoApp\`, `C:\Sources\Acme\DemoApp`},
@@ -82,8 +82,8 @@ func TestNormalizeRoot(t *testing.T) {
 		{"linux", "  ", ""},
 	}
 	for _, c := range cases {
-		if got := NormalizeRoot(c.raw, c.goos); got != c.expected {
-			t.Errorf("%s %q : %q, attendu %q", c.goos, c.raw, got, c.expected)
+		if got := NormalizeRoot(c.raw, c.Goos); got != c.expected {
+			t.Errorf("%s %q : %q, attendu %q", c.Goos, c.raw, got, c.expected)
 		}
 	}
 }

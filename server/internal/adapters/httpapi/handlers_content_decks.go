@@ -4,16 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 	"agora/shared/apiv3"
 )
 
@@ -110,28 +108,11 @@ func (rt *Router) lookupDeckHumanState(ctx context.Context, userID, deckID int64
 	if rt.deps.DB == nil || userID <= 0 {
 		return state
 	}
-	var (
-		openedAt     *time.Time
-		filedAt      *time.Time
-		filedComment *string
-	)
-	err := rt.deps.DB.QueryRow(ctx, `
-		SELECT opened_at, filed_at, filed_comment
-		FROM deck_reads
-		WHERE user_id = $1 AND deck_id = $2
-	`, userID, deckID).Scan(&openedAt, &filedAt, &filedComment)
-	if err != nil {
+	read, found, err := rt.deps.Content.DeckReadState(ctx, userID, deckID)
+	if err != nil || !found {
 		return state
 	}
-	state.OpenedAt = optionalTimeString(openedAt)
-	state.FiledAt = optionalTimeString(filedAt)
-	state.Comment = deckHumanComment(filedComment)
-	if filedAt != nil {
-		state.State = "filed"
-	} else if openedAt != nil {
-		state.State = "open"
-	}
-	return state
+	return deckHumanStateFromRead(humanName, read)
 }
 
 type deckBlockStats struct {
@@ -150,70 +131,46 @@ func (rt *Router) loadDeckBlockStatsBulk(ctx context.Context, deckIDs []int64) (
 	if err != nil {
 		return nil, err
 	}
-	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT
-			deck_id,
-			COUNT(*) FILTER (WHERE panel_id IS NULL),
-			COALESCE(MAX(version), 1),
-			MAX(updated_at)
-		FROM blocks
-		WHERE deck_id = ANY($1::bigint[]) AND archived_at IS NULL
-		GROUP BY deck_id
-	`, deckIDs)
+	stats, err := rt.deps.Content.DeckBlockStats(ctx, deckIDs)
 	if err != nil {
-		return nil, fmt.Errorf("query deck block stats: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			deckID int64
-			st     deckBlockStats
-		)
-		if err := rows.Scan(&deckID, &st.blockCount, &st.versionMax, &st.maxUpdated); err != nil {
-			return nil, fmt.Errorf("scan deck block stats: %w", err)
+	for deckID, st := range stats {
+		out[deckID] = deckBlockStats{
+			blockCount: st.BlockCount,
+			toReview:   toReview[deckID],
+			versionMax: st.VersionMax,
+			maxUpdated: st.MaxUpdated,
 		}
-		st.toReview = toReview[deckID]
-		out[deckID] = st
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate deck block stats: %w", err)
 	}
 	return out, nil
 }
 
 func (rt *Router) loadDeckRemarkCountsBulk(ctx context.Context, deckIDs []int64) (map[int64]int, error) {
-	out := make(map[int64]int, len(deckIDs))
 	if rt.deps.DB == nil || len(deckIDs) == 0 {
-		return out, nil
+		return make(map[int64]int, len(deckIDs)), nil
 	}
-	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT deck_id, COUNT(*)
-		FROM block_remarks
-		WHERE deck_id = ANY($1::bigint[])
-		GROUP BY deck_id
-	`, deckIDs)
-	if err != nil {
-		return nil, fmt.Errorf("query deck remark counts: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			deckID int64
-			count  int
-		)
-		if err := rows.Scan(&deckID, &count); err != nil {
-			return nil, fmt.Errorf("scan deck remark count: %w", err)
-		}
-		out[deckID] = count
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate deck remark counts: %w", err)
-	}
-	return out, nil
+	return rt.deps.Content.DeckRemarkCounts(ctx, deckIDs)
 }
 
 func defaultDeckHumanState(humanName string) deckHumanState {
 	return deckHumanState{Human: optionalString(humanName), State: "new"}
+}
+
+// deckHumanStateFromRead fills the human state of one deck from its stored read
+// row: as soon as the row exists the comment is a string, empty when the human
+// wrote nothing.
+func deckHumanStateFromRead(humanName string, read ports.DeckReadState) deckHumanState {
+	state := defaultDeckHumanState(humanName)
+	state.OpenedAt = optionalTimeString(read.OpenedAt)
+	state.FiledAt = optionalTimeString(read.FiledAt)
+	state.Comment = deckHumanComment(read.Comment)
+	if read.FiledAt != nil {
+		state.State = "filed"
+	} else if read.OpenedAt != nil {
+		state.State = "open"
+	}
+	return state
 }
 
 // deckHumanComment keeps the answer of a read row a string, empty when the human
@@ -231,38 +188,12 @@ func (rt *Router) lookupDeckHumanStatesBulk(ctx context.Context, userID int64, d
 	if rt.deps.DB == nil || userID <= 0 || len(deckIDs) == 0 {
 		return out, nil
 	}
-	rows, err := rt.deps.DB.Query(ctx, `
-		SELECT deck_id, opened_at, filed_at, filed_comment
-		FROM deck_reads
-		WHERE user_id = $1 AND deck_id = ANY($2::bigint[])
-	`, userID, deckIDs)
+	reads, err := rt.deps.Content.DeckReadStates(ctx, userID, deckIDs)
 	if err != nil {
-		return nil, fmt.Errorf("query deck human states: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var (
-			deckID       int64
-			openedAt     *time.Time
-			filedAt      *time.Time
-			filedComment *string
-		)
-		if err := rows.Scan(&deckID, &openedAt, &filedAt, &filedComment); err != nil {
-			return nil, fmt.Errorf("scan deck human state: %w", err)
-		}
-		state := defaultDeckHumanState(humanName)
-		state.OpenedAt = optionalTimeString(openedAt)
-		state.FiledAt = optionalTimeString(filedAt)
-		state.Comment = deckHumanComment(filedComment)
-		if filedAt != nil {
-			state.State = "filed"
-		} else if openedAt != nil {
-			state.State = "open"
-		}
-		out[deckID] = state
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate deck human states: %w", err)
+	for deckID, read := range reads {
+		out[deckID] = deckHumanStateFromRead(humanName, read)
 	}
 	return out, nil
 }
@@ -500,26 +431,8 @@ func (rt *Router) handleUIDeckVisit(w http.ResponseWriter, r *http.Request) {
 	}
 	now := rt.deps.Clock.Now().UTC()
 	if rt.deps.DB != nil {
-		var exists bool
-		if err := rt.deps.DB.QueryRow(r.Context(), `
-			SELECT EXISTS(SELECT 1 FROM deck_threads WHERE deck_id = $1 AND thread_id = $2)
-		`, deckID, threadID).Scan(&exists); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("check deck %d: %w", deckID, err))
-			return
-		}
-		if !exists {
-			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Deck not found.", "Verify the deck ID and thread ID."))
-			return
-		}
-		_, err = rt.deps.DB.Exec(r.Context(), `
-			INSERT INTO deck_reads (user_id, deck_id, seen_at, opened_at)
-			VALUES ($1, $2, $3, $3)
-			ON CONFLICT (user_id, deck_id) DO UPDATE
-			SET seen_at = EXCLUDED.seen_at,
-			    opened_at = COALESCE(deck_reads.opened_at, EXCLUDED.opened_at)
-		`, actor.UserID, deckID, now)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("record deck visit %d: %w", deckID, err))
+		if err := rt.deps.Content.RecordDeckVisit(r.Context(), actor.UserID, deckID, threadID, now); err != nil {
+			WriteError(w, r, rt.deps.Logger, err)
 			return
 		}
 	}

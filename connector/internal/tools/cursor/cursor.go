@@ -51,6 +51,7 @@ import (
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
 	"agora/connector/internal/shim"
+	"agora/connector/internal/tools/turnspine"
 )
 
 // The two tools (agent_type) and their account provider.
@@ -242,7 +243,7 @@ func (v *versionCache) read(binary string, read func() string) string {
 func versionOf(binary string, args ...string) string {
 	cmd, end := machine.CommandWithTimeout(20*time.Second, binary, append(args, "--version")...)
 	defer end()
-	hideWindow(cmd)
+	turnspine.HideWindow(cmd)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""

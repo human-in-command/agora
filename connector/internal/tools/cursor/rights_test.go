@@ -134,9 +134,10 @@ type agentJournal struct {
 	lines []string
 }
 
-func placeAgent(dir, goos string) *agentJournal {
+func placeAgent(dir, Goos string) *agentJournal {
 	j := &agentJournal{}
-	j.goos = goos
+	j.Tool = AgentTool
+	j.Goos = Goos
 	j.cursorFolder = dir
 	j.Journal = func(s string) { j.lines = append(j.lines, s) }
 	return j

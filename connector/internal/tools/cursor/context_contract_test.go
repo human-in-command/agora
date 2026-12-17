@@ -12,7 +12,7 @@ import (
 )
 
 func TestReadContextIsACumulative(t *testing.T) {
-	a := &Agent{convs: map[string]*conversation{
+	a := &Agent{Convs: map[string]*conversation{
 		"c": {Key: "c", Tokens: &cursorTokens{Context: 2253319, ContextAt: "2026-10-26T22:17:00Z"}},
 	}}
 	cx, err := a.ReadContext(&contract.LocalSession{Key: "c"})

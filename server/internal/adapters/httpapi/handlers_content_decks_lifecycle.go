@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/shared/apiv3"
 )
@@ -111,8 +112,7 @@ func (rt *Router) handleRestoreDeck(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	th, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, true)
-	if err != nil {
+	if _, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, true); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -137,19 +137,6 @@ func (rt *Router) handleRestoreDeck(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := rt.deps.Clock.Now().UTC()
-	tx, err := rt.deps.DB.Begin(r.Context())
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin restore deck tx: %w", err))
-		return
-	}
-	defer func() { _ = tx.Rollback(r.Context()) }()
-
-	if _, err := tx.Exec(r.Context(), `
-		UPDATE decks SET archived_at = NULL, archived_by = NULL WHERE id = $1
-	`, deckID); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("restore deck %d: %w", deckID, err))
-		return
-	}
 	eventData := map[string]any{
 		"par":         "humain",
 		"qui":         whoName,
@@ -159,13 +146,14 @@ func (rt *Router) handleRestoreDeck(w http.ResponseWriter, r *http.Request) {
 		"travail":     true,
 		"archive_doc": "restaurer",
 	}
-	mid, err := rt.insertDeckSystemMessage(r.Context(), tx, th, actorAgentID, fmt.Sprintf("%s restored %q", whoName, deck.Title), eventData, now)
+	mid, err := rt.deps.Content.ArchiveDeck(r.Context(), threadID, deckID, nil, nil, app.DeckSystemEvent{
+		CausedByAgent: actorAgentID,
+		Content:       fmt.Sprintf("%s restored %q", whoName, deck.Title),
+		EventData:     eventData,
+		Now:           now,
+	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	if err := tx.Commit(r.Context()); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit restore deck tx: %w", err))
 		return
 	}
 	rt.publishThreadMessageWakeup(r.Context(), threadID, mid, domain.MessageKindSystem)
@@ -202,8 +190,7 @@ func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pi
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	th, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, true)
-	if err != nil {
+	if _, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, true); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -228,13 +215,6 @@ func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pi
 	}
 
 	now := rt.deps.Clock.Now().UTC()
-	tx, err := rt.deps.DB.Begin(r.Context())
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("begin pin deck tx: %w", err))
-		return
-	}
-	defer func() { _ = tx.Rollback(r.Context()) }()
-
 	var pinAt *time.Time
 	var pinBy *string
 	epingleVal := "desepingler"
@@ -245,20 +225,6 @@ func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pi
 		epingleVal = "epingler"
 		msgText = fmt.Sprintf("%s pinned %q", whoName, deck.Title)
 	}
-	if _, err := tx.Exec(r.Context(), `
-		UPDATE deck_threads SET pinned_at = $1, pinned_by = $2 WHERE deck_id = $3 AND thread_id = $4
-	`, pinAt, pinBy, deckID, threadID); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("toggle pin deck %d in thread %d: %w", deckID, threadID, err))
-		return
-	}
-	if deck.IsOrigin {
-		if _, err := tx.Exec(r.Context(), `
-			UPDATE decks SET pinned_at = $1, pinned_by = $2 WHERE id = $3
-		`, pinAt, pinBy, deckID); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("sync origin pin deck %d: %w", deckID, err))
-			return
-		}
-	}
 	eventData := map[string]any{
 		"par":         "humain",
 		"qui":         whoName,
@@ -268,13 +234,14 @@ func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pi
 		"travail":     true,
 		"epingle_doc": epingleVal,
 	}
-	mid, err := rt.insertDeckSystemMessage(r.Context(), tx, th, actorAgentID, msgText, eventData, now)
+	mid, err := rt.deps.Content.PinDeck(r.Context(), deckID, threadID, pinAt, pinBy, app.DeckSystemEvent{
+		CausedByAgent: actorAgentID,
+		Content:       msgText,
+		EventData:     eventData,
+		Now:           now,
+	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	if err := tx.Commit(r.Context()); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("commit pin deck tx: %w", err))
 		return
 	}
 	rt.publishThreadMessageWakeup(r.Context(), threadID, mid, domain.MessageKindSystem)
@@ -342,10 +309,8 @@ func (rt *Router) handleSetDeckAudience(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "A review deck to decide always targets the human.", "Keep audience as 'human'."))
 		return
 	}
-	if _, err := rt.deps.DB.Exec(r.Context(), `
-		UPDATE decks SET audience = $1 WHERE id = $2
-	`, aud, deck.ID); err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("update deck audience: %w", err))
+	if _, err := rt.deps.Content.SetDeckAudience(r.Context(), deck.ID, aud); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	updated, err := rt.deps.Content.GetDeck(r.Context(), actor, threadID, deckID, false)
@@ -387,49 +352,45 @@ type deckArchiveParams struct {
 // when a human closes the deck, the archive markers and their system message
 // otherwise. It returns the message id to publish, if any.
 func (rt *Router) applyDeckArchive(ctx context.Context, p deckArchiveParams) (*int64, error) {
-	tx, err := rt.deps.DB.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin archive deck tx: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	var msgIDPtr *int64
 	if p.Done && p.Actor.Kind == domain.ActorOperator {
+		tx, err := rt.deps.DB.Begin(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("begin archive deck tx: %w", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
 		msgID, _, exitErr := rt.finalizeDeckReviewExitInTx(
 			ctx, tx, p.Actor, p.Thread, p.Deck, p.ActorAgentID, p.WhoName, p.MyRemarks, p.EffectiveMode, p.Now,
 		)
 		if exitErr != nil {
 			return nil, exitErr
 		}
-		msgIDPtr = msgID
-	} else {
-		if err := rt.deps.Content.CanEditDeck(ctx, p.Actor, p.Deck.OwnerAgent); err != nil {
-			return nil, err
+		if err := tx.Commit(ctx); err != nil {
+			return nil, fmt.Errorf("commit archive deck tx: %w", err)
 		}
-		if _, err := tx.Exec(ctx, `
-			UPDATE decks SET archived_at = $1, archived_by = $2 WHERE id = $3
-		`, p.Now, p.WhoName, p.DeckID); err != nil {
-			return nil, fmt.Errorf("archive deck %d: %w", p.DeckID, err)
-		}
-		eventData := map[string]any{
-			"par":         "humain",
-			"qui":         p.WhoName,
-			"titre":       p.Deck.Title,
-			"document":    p.DeckID,
-			"fil":         p.ThreadID,
-			"travail":     true,
-			"archive_doc": "archiver",
-		}
-		mid, err := rt.insertDeckSystemMessage(ctx, tx, p.Thread, p.ActorAgentID, fmt.Sprintf("%s archived %q", p.WhoName, p.Deck.Title), eventData, p.Now)
-		if err != nil {
-			return nil, err
-		}
-		msgIDPtr = &mid
+		return msgID, nil
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit archive deck tx: %w", err)
+	if err := rt.deps.Content.CanEditDeck(ctx, p.Actor, p.Deck.OwnerAgent); err != nil {
+		return nil, err
 	}
-	return msgIDPtr, nil
+	eventData := map[string]any{
+		"par":         "humain",
+		"qui":         p.WhoName,
+		"titre":       p.Deck.Title,
+		"document":    p.DeckID,
+		"fil":         p.ThreadID,
+		"travail":     true,
+		"archive_doc": "archiver",
+	}
+	mid, err := rt.deps.Content.ArchiveDeck(ctx, p.ThreadID, p.DeckID, &p.Now, &p.WhoName, app.DeckSystemEvent{
+		CausedByAgent: p.ActorAgentID,
+		Content:       fmt.Sprintf("%s archived %q", p.WhoName, p.Deck.Title),
+		EventData:     eventData,
+		Now:           p.Now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &mid, nil
 }
 
 // deckArchivePrecheck applies the domain refusals of the archive gesture and loads

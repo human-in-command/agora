@@ -6,6 +6,7 @@ package turnspine
 import (
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"agora/connector/internal/contract"
@@ -51,10 +52,13 @@ func Identity[C BaseConv](cv C) [][2]string {
 
 // LaunchTurn: starts the first turn of a spawn; on start failure the
 // conversation is ended, else the turn is memorized and followed in background.
-func LaunchTurn[C BaseConv](c *Core[C], cv C, argv []string, folder string, env []string) (Turn, error) {
+func LaunchTurn[C BaseConv](c *Core[C], cv C, argv []string, folder string, env []string, promptFile string) (Turn, error) {
 	startedAt := time.Now()
 	t, detached, err := LaunchProcess(c, argv, folder, env, TurnUnitName(c.Tool, cv.SpineName()))
 	if err != nil {
+		if promptFile != "" {
+			_ = os.Remove(promptFile)
+		}
 		c.Mu.Lock()
 		cv.SetSpineTerminated(true)
 		cv.SetSpineAwaitsFirst(false)
@@ -62,8 +66,8 @@ func LaunchTurn[C BaseConv](c *Core[C], cv C, argv []string, folder string, env 
 		c.SpinePersist()
 		return nil, contract.NewFailure("%s failed to start: %v", c.Tool, err)
 	}
-	Memorize(c, cv, t, detached, true, nil, "", startedAt)
-	c.SpineInBackground(func() { FollowFirstTurn(c, cv, t, argv, folder, env, startedAt) })
+	Memorize(c, cv, t, detached, true, nil, "", promptFile, startedAt)
+	c.SpineInBackground(func() { FollowFirstTurn(c, cv, t, argv, folder, env, promptFile, startedAt) })
 	return t, nil
 }
 
@@ -71,7 +75,7 @@ func LaunchTurn[C BaseConv](c *Core[C], cv C, argv []string, folder string, env 
 // the adapter wired FirstRetry, a transient failure of the first turn (a cold
 // endpoint warming up) is retried with the same command, within the delay the
 // hook returns, before the failure is folded in.
-func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder string, env []string, startedAt time.Time) {
+func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder string, env []string, promptFile string, startedAt time.Time) {
 	attempt := 0
 	for {
 		output, errTurn := t.Result()
@@ -106,7 +110,7 @@ func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder
 					c.TurnGaveUp(cv.SpineKey(), true, fmt.Sprintf("%s failed to restart: %v", c.Tool, err))
 					break
 				}
-				Memorize(c, cv, nt, detached, true, nil, "", startedAt)
+				Memorize(c, cv, nt, detached, true, nil, "", promptFile, startedAt)
 				t = nt
 				continue
 			}
@@ -117,9 +121,11 @@ func FollowFirstTurn[C BaseConv](c *Core[C], cv C, t Turn, argv []string, folder
 	}
 	c.Mu.Lock()
 	cv.SetSpineAwaitsFirst(false)
-	c.SpineAfterFirst(cv)
+	cv.SignalFirstDone() // bookkeeping: under the lock
 	c.Mu.Unlock()
+	c.SpineAfterFirst(cv) // the hook alone, no lock held: it may touch files
 	c.SpineRestartDelivery(cv.SpineKey())
+	c.SpineAfterTurn(cv)
 }
 
 // foldFacts: reads the turn's facts (the tool's CollectFacts hook) and records
@@ -146,7 +152,7 @@ func RenderFirstTurn[C BaseConv](c *Core[C], cv C, output string, errTurn error,
 	done, cause := Classify(f, errTurn)
 	if !done {
 		ReportQuota(c, cv, f)
-		err := WithErrors(fmt.Errorf("%w (%s)", errors.New(cause), code), errs)
+		err := causeError(cause, code, errs, f)
 		if contract.ClassifyFailure(cause) == apiv3.TurnFailureModelGone {
 			// the provider withdrew the model: no retry, the state on the
 			// session says to relaunch with another model
@@ -170,12 +176,13 @@ func RenderFirstTurn[C BaseConv](c *Core[C], cv C, output string, errTurn error,
 
 // RenderReadopted: folds a later turn readopted from disk in.
 func RenderReadopted[C BaseConv](c *Core[C], cv C, ev *Persisted, output, errs string, startedAt time.Time) {
+	defer c.SpineAfterTurn(cv) // every turn's end, also when the session was terminated during it
 	f := foldFacts(c, cv, output, errs)
 	c.SpinePersist()
 	done, cause := Classify(f, ErrProcessExited)
 	if !done {
 		ReportQuota(c, cv, f)
-		err := WithErrors(fmt.Errorf("%w (readopted)", errors.New(cause)), errs)
+		err := causeError(cause, "readopted", errs, f)
 		c.SpineJournal("conversation %s: readopted turn failed, %d message(s) to retry: %v",
 			cv.SpineName(), len(ev.Messages), contract.JournalCause(err.Error()))
 		if contract.ClassifyFailure(cause) == apiv3.TurnFailureModelGone {
@@ -304,6 +311,9 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) BatchResult {
 	t, detached, err := LaunchProcess(c, prep.Argv, prep.Folder, prep.Env,
 		TurnUnitName(c.Tool, prep.Conv.SpineName()))
 	if err != nil {
+		if prep.PromptFile != "" {
+			_ = os.Remove(prep.PromptFile)
+		}
 		c.SpineJournal("conversation %s: turn failed to start (%v)", key, err)
 		c.TurnFailed(key, false, err.Error())
 		return BatchResult{Outcome: TurnFailed}
@@ -314,6 +324,9 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) BatchResult {
 		c.Mu.Unlock()
 		_ = t.Stop()
 		AbandonFiles(t, "")
+		if prep.PromptFile != "" {
+			_ = os.Remove(prep.PromptFile)
+		}
 		return BatchResult{Outcome: TurnWaiting}
 	}
 	c.Mu.Unlock()
@@ -323,7 +336,7 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) BatchResult {
 			ids = append(ids, e.ID)
 		}
 	}
-	Memorize(c, cv, t, detached, false, ids, "", startedAt)
+	Memorize(c, cv, t, detached, false, ids, "", prep.PromptFile, startedAt)
 	defer EraseTurn(c, cv, t)
 	c.SpineJournal("conversation %s: turn started (session %s)", key, cv.SpineName())
 	return ReportTurn(c, prep, t, batch, startedAt)
@@ -333,6 +346,7 @@ func RunBatch[C BaseConv](c *Core[C], key string, batch []Entry) BatchResult {
 // with the retry facts the turn's output carried.
 func ReportTurn[C BaseConv](c *Core[C], prep TurnPrep[C], t Turn, batch []Entry, startedAt time.Time) BatchResult {
 	cv := prep.Conv
+	defer c.SpineAfterTurn(cv) // every turn's end, also when the session was terminated during it
 	output, errTurn := t.Result()
 	code := ExitCode(errTurn)
 	c.Mu.Lock()
@@ -351,7 +365,7 @@ func ReportTurn[C BaseConv](c *Core[C], prep TurnPrep[C], t Turn, batch []Entry,
 	done, cause := Classify(f, errTurn)
 	if !done {
 		ReportQuota(c, cv, f)
-		err := WithErrors(fmt.Errorf("%w (%s)", errors.New(cause), code), errs)
+		err := causeError(cause, code, errs, f)
 		c.SpineJournal("conversation %s: turn failed (%s), %d message(s) requeued: %v",
 			cv.SpineName(), code, len(batch), contract.JournalCause(err.Error()))
 		if contract.ClassifyFailure(cause) == apiv3.TurnFailureModelGone {
