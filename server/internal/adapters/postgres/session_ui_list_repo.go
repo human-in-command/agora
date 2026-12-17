@@ -45,7 +45,7 @@ func (r *SessionRepo) ListUISessions(ctx context.Context, ownerUserID int64) ([]
 			LIMIT 1
 		) h ON TRUE
 		WHERE m.owner_user_id = $1
-		  AND (s.ended_at IS NULL OR s.ended_at >= now() - interval '7 days' OR h.state = 'hibernated')
+		  AND " + sessionListedSQL("h.state", "(s.ended_at IS NULL OR s.ended_at >= now() - interval '7 days')") + "
 		ORDER BY (s.ended_at IS NOT NULL) ASC, s.id ASC
 	`, ownerUserID)
 	if err != nil {

@@ -179,7 +179,7 @@ func (r *SessionRepo) ListPulseOpenSessions(ctx context.Context, agentIDs []int6
 			LIMIT 1
 		) hh ON TRUE
 		WHERE s.agent_id = ANY($1::bigint[])
-		  AND (s.ended_at IS NULL OR hh.state IS NOT NULL)
+		  AND " + sessionListedSQL("hh.state", "(s.ended_at IS NULL OR hh.state IS NOT NULL)") + "
 		  AND (
 		    $2::boolean
 		    OR m.owner_user_id = $3
