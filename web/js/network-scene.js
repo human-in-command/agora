@@ -41,7 +41,7 @@ import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue,
 import { formatAgentAddress } from './agent-address-pure.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
-import { sessionMarks } from './network-badge.js';
+import { sessionBands, dressBands, LABEL_K } from './network-bands.js';
 import { paintColumn } from './network-column.js';
 import { createWaves } from './network-waves.js';
 import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
@@ -646,10 +646,6 @@ function ringTexture(arc) {
   return icon(key, (g, m) => drawRing(g, m, arc));
 }
 
-/**
- * The machine pill: its initial in a round, in theme colors (scene background, `--scene-vif`
- * light).
- */
 // C, hologram: structures, not masses. Session as a wireframe icosahedron around a small
 // core, a scanning ring running over it when listening; unreachable: grey structure, no
 // core. Thread: double-structure crystal (the inside spins the other way). Human: meshed
@@ -664,7 +660,8 @@ const HOLO = {
     return { bloom: P.lueur, decor: [] };
   },
   // mockup M1: a session is the icon of its tool, full, in the color of its repository; a
-  // ring in the color of its account; a pill with the initial of its machine. Sprites
+  // ring in the color of its account; its two name bands (`network-bands.js`): the
+  // machine as a plinth below, the subscription as a lintel above. Sprites
   // (always facing); the invisible sphere `sph` remains the hover target and gives the
   // scale, as before.
   agent(n, r, col) {
@@ -685,11 +682,11 @@ const HOLO = {
     const account = accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model));
     const ring = sprite(ringTexture(false), paletteScene().comptes[account] || paletteScene().comptes.autre);
     ring.userData.compte = account;
-    const [machineName, mark] = sessionMarks(s, toolOf(s.agent_type), paletteScene(), icon, sprite);
+    const [plinth, lintel] = sessionBands(s, s.agent_type, paletteScene(), stripTexture, sprite);
     sph.scale.setScalar(r);
-    grp.add(halo, sph, ring, toolSprite, machineName, ...(mark ? [mark] : []));
-    return { grp, sph, halo, extras: [{ obj: toolSprite, k: 2.3 }, { obj: ring, k: 3.1 }, { obj: machineName, k: 1.05 },
-      ...(mark ? [{ obj: mark, k: 1.15 }] : [])] };
+    grp.add(halo, sph, ring, toolSprite, plinth, ...(lintel ? [lintel] : []));
+    return { grp, sph, halo, extras: [{ obj: toolSprite, k: 2.3 }, { obj: ring, k: 3.1 }, { obj: plinth, k: 1.05 },
+      ...(lintel ? [{ obj: lintel, k: 1.15 }] : [])] };
   },
   // the human is light: warm white core (deep ink on pearl), light mesh, ring in a violet ->
   // cyan gradient.
@@ -738,15 +735,15 @@ const HOLO = {
   // Working (activity "travaille"), the ring becomes a spinning arc; listening or busy, full
   // icon; unreachable or ended, greyed and dimmed.
   peindreSession(v, state) {
-    const [icon, ring, machineName] = (v.extras || []).map((e) => e.obj);
-    const mark = ((v.extras || []).find((e) => e.obj.userData.badge) || {}).obj;
+    const [icon, ring, plinth] = (v.extras || []).map((e) => e.obj);
+    const lintel = ((v.extras || []).find((e) => e.obj.userData.band === 'lintel') || {}).obj;
     v.sph.material.opacity = 0;
     v.halo.visible = false;
     if (!icon) return;
     const working = !!v.travaille, job = !working && !!v.jobDeFond;
     if (v.dim) {
-      icon.material.opacity = 0.08; ring.material.opacity = 0.04; machineName.material.opacity = 0.06;
-      if (mark) mark.material.opacity = 0.06;
+      icon.material.opacity = 0.08; ring.material.opacity = 0.04; plinth.material.opacity = 0.06;
+      if (lintel) lintel.material.opacity = 0.06;
       return;
     }
     const off = state === 'injoignable', ended = sessionEnded(v);
@@ -761,8 +758,8 @@ const HOLO = {
     }
     icon.material.opacity = hib ? 0.72 : ended ? 0.45 : off ? 0.85 : 1;
     ring.material.opacity = hib ? 0.55 : ended ? 0.22 : off ? 0.5 : working ? 1 : job ? 0.85 : 0.6;
-    machineName.material.opacity = hib ? 0.75 : ended ? 0.45 : off ? 0.8 : 0.9;
-    if (mark) mark.material.opacity = machineName.material.opacity;
+    plinth.material.opacity = hib ? 0.75 : ended ? 0.45 : off ? 0.8 : 0.9;
+    if (lintel) lintel.material.opacity = plinth.material.opacity;
   },
   peindreHumain(v) {
     v.sph.material.opacity = v.dim ? 0.08 : 0.55;
@@ -849,7 +846,7 @@ const PLAIN = {
     const account = accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model));
     const ring = sprite(ringTexture(false), paletteScene().comptes[account] || paletteScene().comptes.autre);
     ring.userData.compte = account;
-    const [machineName, mark] = sessionMarks(s, toolOf(s.agent_type), paletteScene(), icon, sprite);
+    const [plinth, lintel] = sessionBands(s, s.agent_type, paletteScene(), stripTexture, sprite);
     sph.scale.setScalar(r);
     // the session tops its column: a hexagonal shaft in the repository color, from ground to
     // head (height = context, repositioned at each frame by `setColumn`); a glow when
@@ -857,7 +854,7 @@ const PLAIN = {
     // (flat color: library lights whitened the shaft on pearl)
     const column = new V.THREE.Mesh(graph.geo.colonne, mat(V, { color: col, opacity: 0.55, map: textureFut(), depthWrite: false }));
     const edges = new V.THREE.LineSegments(graph.geo.colonneAretes, new V.THREE.LineBasicMaterial({ color: col,
-      transparent: true, opacity: 0.6 }));
+      transparent: true, opacity: 0.6, depthWrite: false }));   // they must not cut the plinth
     edges.raycast = () => {};
     const gleam = sprite(gleamTexture(), col);
     gleam.material.blending = mix(V);
@@ -869,18 +866,19 @@ const PLAIN = {
     // while keeping the shaft and head vivid in the repository color.
     let colArmature = null;
     if (P.editorial) {
-      const colBase = new V.THREE.Mesh(graph.geo.colCollar, editorialSilverMat(V, { opacity: 0.86, depthWrite: true }));
-      const colCap = new V.THREE.Mesh(graph.geo.colCap, editorialSilverMat(V, { opacity: 0.86, depthWrite: true }));
+      // no depth write: like the column edges, the silver capital must not cut the plinth
+      const colBase = new V.THREE.Mesh(graph.geo.colCollar, editorialSilverMat(V, { opacity: 0.86, depthWrite: false }));
+      const colCap = new V.THREE.Mesh(graph.geo.colCap, editorialSilverMat(V, { opacity: 0.86, depthWrite: false }));
       colBase.raycast = () => {};
       colCap.raycast = () => {};
       colArmature = { base: colBase, cap: colCap };
       grp.add(colBase, colCap);
     }
-    grp.add(column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, machineName,
-      ...(mark ? [mark] : []));
+    grp.add(column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, plinth,
+      ...(lintel ? [lintel] : []));
     return { grp, sph, halo, colonne: column, aretes: edges, unite: unit, colArmature, extras: [{ obj: icosa, k: 2.5 }, { obj: ring, k: 3.2 },
-      { obj: machineName, k: 1.05 }, { obj: gleam, k: 6.5 }, { obj: burst, k: 2.5 },
-      ...(mark ? [{ obj: mark, k: 1.15 }] : [])] };
+      { obj: plinth, k: 1.05 }, { obj: gleam, k: 6.5 }, { obj: burst, k: 2.5 },
+      ...(lintel ? [{ obj: lintel, k: 1.15 }] : [])] };
   },
   peindreSession(v, state) {
     HOLO.peindreSession(v, state);
@@ -3574,6 +3572,8 @@ function initGraph() {
       v.sph.scale.setScalar(v.base * kS);
       v.halo.scale.setScalar(v.base * kS * HALO_K);
       extrasScale(v, v.base * kS);
+      const headPx = v.base * kS * pxByUnite;   // the head, in px on screen
+      dressBands(v, v.base * kS, headPx);   // the bands carry the names, or their color from afar
       const R = rendered();
       v.travaille = sessionSceneWorks(v.n, Date.now());
       v.jobDeFond = backgroundJob(v.n.sess) !== null;
@@ -3584,7 +3584,7 @@ function initGraph() {
       if (R.g5) setWaves(v, t);
       // names always visible (role and repository, readable); on a long period, the main
       // ones only.
-      labelSet(v.n.id, pv, cam, camDir, v.base * kS * pxByUnite, hPx, wL, viewTag(v.n.id, hover), dN, pending);
+      labelSet(v.n.id, pv, cam, camDir, headPx * LABEL_K, hPx, wL, viewTag(v.n.id, hover), dN, pending);
     }
 
     graph.waves.end(t);
