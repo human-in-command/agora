@@ -462,8 +462,8 @@ func TestVibeGridLines(t *testing.T) {
 		t.Errorf("vibe.json provider = %q, want mistral", file.Provider)
 	}
 	wantLines := map[string]ModelFileLine{
-		"mistral-large-4-0":        {Model: "mistral-large-4-0", Level: "basic", UpTo: "standard"},
-		"mistral-large-{version}":  {Model: "mistral-large-{version}", Level: "basic"},
+		"mistral-large-4-0":        {Model: "mistral-large-4-0", Level: "advanced"},
+		"mistral-large-{version}":  {Model: "mistral-large-{version}", Level: "advanced"},
 		"mistral-medium-3.5":       {Model: "mistral-medium-3.5", Level: "basic"},
 		"mistral-medium-{version}": {Model: "mistral-medium-{version}", Level: "basic"},
 		"glm-5.3":                  {Model: "glm-5.3", Level: "standard"},
@@ -472,8 +472,8 @@ func TestVibeGridLines(t *testing.T) {
 	if len(file.Models) != len(wantLines) {
 		t.Fatalf("vibe.json has %d lines, want %d", len(file.Models), len(wantLines))
 	}
-	if file.Models[0].Model != "mistral-large-4-0" {
-		t.Errorf("vibe.json first line = %q, want mistral-large-4-0", file.Models[0].Model)
+	if file.Models[0].Model != "deepseek-v4-1-flash-1017" {
+		t.Errorf("vibe.json first line = %q, want deepseek-v4-1-flash-1017", file.Models[0].Model)
 	}
 	for _, l := range file.Models {
 		want, ok := wantLines[l.Model]
@@ -490,6 +490,17 @@ func TestVibeGridLines(t *testing.T) {
 		if l.Effort != "" {
 			t.Errorf("vibe.json %s effort = %q, want empty", l.Model, l.Effort)
 		}
+	}
+}
+
+// Vibe names its GLM "zai-glm-5-3": the line "glm-5.3" must reach it, and nothing else.
+func TestResolveOfferModelReadsAVendorInTheName(t *testing.T) {
+	offered := []string{"mistral-large-4-0", "deepseek-v4-1-flash-1017", "zai-glm-5-3"}
+	if got := ResolveOfferModel("glm-5.3", offered); got != "zai-glm-5-3" {
+		t.Errorf("glm-5.3 = %q, want zai-glm-5-3", got)
+	}
+	if got := ResolveOfferModel("glm-5.3", []string{"zai-glm-5-4", "glm-5.3-flash"}); got == "zai-glm-5-4" {
+		t.Errorf("glm-5.3 = %q: another version is another model", got)
 	}
 }
 
