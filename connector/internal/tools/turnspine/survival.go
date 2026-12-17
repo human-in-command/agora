@@ -97,8 +97,10 @@ func Alive(m interface {
 }
 
 // TurnBusy: the conversation has a turn in flight.
+// The Conv methods are nil-safe (a nil conversation answers zero values), so
+// no nil guard is needed here — `any(c) == nil` would not catch a typed nil.
 func TurnBusy[C Conv](s Spine[C], c C) bool {
-	if any(c) == nil || c.SpineTerminated() {
+	if c.SpineTerminated() {
 		return false
 	}
 	if c.SpineTurn() != nil || c.SpineAwaitsFirst() {
@@ -109,7 +111,7 @@ func TurnBusy[C Conv](s Spine[C], c C) bool {
 
 // WouldBeCut: the turn would not survive a connector restart.
 func WouldBeCut[C Conv](s Spine[C], c C) bool {
-	if any(c) == nil || c.SpineTerminated() {
+	if c.SpineTerminated() {
 		return false
 	}
 	if s.SpineGoos() == "linux" && c.SpinePersisted() != nil && c.SpinePersisted().Detached {
@@ -141,7 +143,7 @@ func ResumeTurns[C Conv](s Spine[C]) {
 	s.SpineLock()
 	var list []C
 	for _, c := range s.SpineConvs() {
-		if any(c) != nil && c.SpinePersisted() != nil && c.SpinePersisted().PID > 0 && !c.SpineTerminated() {
+		if c.SpinePersisted() != nil && c.SpinePersisted().PID > 0 && !c.SpineTerminated() {
 			list = append(list, c)
 		}
 	}
@@ -225,9 +227,6 @@ func StillOutput(path string) bool {
 // ReconcileTurn: a persisted turn with neither a live process nor a changing
 // output is finished — read it.
 func ReconcileTurn[C Conv](s Spine[C], c C) {
-	if any(c) == nil {
-		return
-	}
 	s.SpineLock()
 	ev := c.SpinePersisted()
 	inMemory := c.SpineTurn() != nil || c.SpineTerminated()

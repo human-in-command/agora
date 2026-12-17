@@ -105,99 +105,15 @@ func (a *Agent) renderReadopted(c *conversation, ev *persistedTurn, output, errs
 	a.acknowledgeMessages(c, ev.Messages)
 }
 
-// -- message acknowledgements (the delivery queue moves in a later PR) ------
+// -- message acknowledgements: in the shared spine (turnspine) ------------
 
 func (a *Agent) acknowledgeMessages(c *conversation, ids []string) {
-	clean := make([]string, 0, len(ids))
-	seen := map[string]bool{}
-	for _, id := range ids {
-		if id == "" || seen[id] {
-			continue
-		}
-		seen[id] = true
-		clean = append(clean, id)
-	}
-	if len(clean) == 0 {
-		return
-	}
-	a.mu.Lock()
-	c.ToAcknowledge = append(c.ToAcknowledge, clean...)
-	a.mu.Unlock()
-	a.persist()
-	if l, ok := a.deliveries.ByKey(c.Key).(*agentDelivery); ok {
-		l.resumeAcks()
-	}
+	turnspine.Acknowledge(a, c.SpineKey(), ids)
 }
 
-func (l *agentDelivery) resumeAcks() {
-	a := l.tool
-	a.mu.Lock()
-	c := a.convs[l.key]
-	if c == nil || len(c.ToAcknowledge) == 0 {
-		a.mu.Unlock()
-		return
-	}
-	ids := append([]string(nil), c.ToAcknowledge...)
-	c.ToAcknowledge = nil
-	a.mu.Unlock()
-	a.persist()
-	taken := map[string]bool{}
-	l.mu.Lock()
-	for _, id := range ids {
-		if id == "" || taken[id] {
-			continue
-		}
-		taken[id] = true
-		l.entered = append(l.entered, id)
-	}
-	if len(taken) > 0 {
-		rest := l.file[:0]
-		for _, e := range l.file {
-			if e.id != "" && taken[e.id] {
-				continue
-			}
-			rest = append(rest, e)
-		}
-		l.file = rest
-	}
-	l.mu.Unlock()
-}
+func (a *Agent) alreadyAcked(key, id string) bool { return turnspine.AlreadyAcked(a, key, id) }
 
-func (a *Agent) removeAck(key, id string) {
-	a.mu.Lock()
-	c := a.convs[key]
-	if c == nil {
-		a.mu.Unlock()
-		return
-	}
-	rest := c.ToAcknowledge[:0]
-	for _, x := range c.ToAcknowledge {
-		if x != id {
-			rest = append(rest, x)
-		}
-	}
-	c.ToAcknowledge = append([]string(nil), rest...)
-	a.mu.Unlock()
-	a.persist()
-}
-
-func (a *Agent) alreadyAcked(key, id string) bool {
-	if id == "" {
-		return false
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.convs[key]
-	if c == nil {
-		return false
-	}
-	for _, x := range c.ToAcknowledge {
-		if x == id {
-			return true
-		}
-	}
-	return false
-}
+func (a *Agent) removeAck(key, id string) { turnspine.RemoveAck(a, key, id) }
 
 var (
 	_ contract.TurnsInFlight = (*Agent)(nil)

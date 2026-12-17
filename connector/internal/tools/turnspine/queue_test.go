@@ -1,0 +1,259 @@
+package turnspine
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	"agora/connector/internal/contract"
+	"agora/connector/internal/deliveries"
+)
+
+// fakeConv: a conversation record for the queue tests.
+type fakeConv struct {
+	key     string
+	term    bool
+	acks    []string
+	pers    *Persisted
+	turn    Turn
+	awaits  bool
+	pending bool
+	since   string
+	end     string
+}
+
+func (c *fakeConv) SpineKey() string {
+	if c == nil {
+		return ""
+	}
+	return c.key
+}
+func (c *fakeConv) SpineName() string     { return c.SpineKey() }
+func (c *fakeConv) SpineTerminated() bool { return c == nil || c.term }
+func (c *fakeConv) SpineTurn() Turn {
+	if c == nil {
+		return nil
+	}
+	return c.turn
+}
+func (c *fakeConv) SetSpineTurn(t Turn) {
+	if c != nil {
+		c.turn = t
+	}
+}
+func (c *fakeConv) SpinePersisted() *Persisted {
+	if c == nil {
+		return nil
+	}
+	return c.pers
+}
+func (c *fakeConv) SetSpinePersisted(p *Persisted) {
+	if c != nil {
+		c.pers = p
+	}
+}
+func (c *fakeConv) SpineAwaitsFirst() bool { return c != nil && c.awaits }
+func (c *fakeConv) SetSpineAwaitsFirst(v bool) {
+	if c != nil {
+		c.awaits = v
+	}
+}
+func (c *fakeConv) SpineFirstPending() bool { return c == nil || c.pending }
+func (c *fakeConv) SetSpineTurnSince(s string) {
+	if c != nil {
+		c.since = s
+	}
+}
+func (c *fakeConv) SetSpineTurnEnd(s string) {
+	if c != nil {
+		c.end = s
+	}
+}
+func (c *fakeConv) SpineAcks() []string {
+	if c == nil {
+		return nil
+	}
+	return c.acks
+}
+func (c *fakeConv) SetSpineAcks(ids []string) {
+	if c != nil {
+		c.acks = ids
+	}
+}
+
+// fakeHooks: the adapter side of the queue, faked.
+type fakeHooks struct {
+	mu      sync.Mutex
+	convs   map[string]*fakeConv
+	deliv   deliveries.Deliveries
+	outcome int
+	batches [][]Entry
+	now     string
+}
+
+func newFakeHooks() *fakeHooks {
+	return &fakeHooks{convs: map[string]*fakeConv{}, outcome: TurnEntered, now: "2026-01-02T03:04:05Z"}
+}
+
+func (h *fakeHooks) SpineLock()                     { h.mu.Lock() }
+func (h *fakeHooks) SpineUnlock()                   { h.mu.Unlock() }
+func (h *fakeHooks) SpineJournal(string, ...any)    {}
+func (h *fakeHooks) SpineInBackground(fn func())    { fn() } // synchronous: deterministic
+func (h *fakeHooks) SpinePersist()                  {}
+func (h *fakeHooks) SpineGoos() string              { return "linux" }
+func (h *fakeHooks) SpineMachine() contract.Machine { return nil }
+func (h *fakeHooks) SpineFollowStep() time.Duration { return time.Millisecond }
+func (h *fakeHooks) SpineTurnsRoot() string         { return "/tmp/turns" }
+func (h *fakeHooks) SpineOffService() func([]string, string) []string {
+	return nil
+}
+func (h *fakeHooks) SpineWrap() func([]string, *[]string) []string {
+	return func(argv []string, _ *[]string) []string { return argv }
+}
+func (h *fakeHooks) SpineStart() func([]string, string, []string) (Turn, error) {
+	return nil
+}
+func (h *fakeHooks) SpineLaunchFile() func([]string, string, []string, string, string) (Turn, error) {
+	return nil
+}
+func (h *fakeHooks) SpineConvs() []*fakeConv {
+	l := make([]*fakeConv, 0, len(h.convs))
+	for _, c := range h.convs {
+		l = append(l, c)
+	}
+	return l
+}
+func (h *fakeHooks) ConvFor(key string) *fakeConv                                  { return h.convs[key] }
+func (h *fakeHooks) SpineNowISO() string                                           { return h.now }
+func (h *fakeHooks) SpineRenderFirst(*fakeConv, string, string, time.Time, string) {}
+func (h *fakeHooks) SpineRenderReadopted(*fakeConv, *Persisted, string, string, time.Time) {
+}
+func (h *fakeHooks) SpineRestartDelivery(string) {}
+func (h *fakeHooks) SpineAfterFirst(*fakeConv)   {}
+func (h *fakeHooks) RunBatch(_ string, batch []Entry) int {
+	h.batches = append(h.batches, append([]Entry(nil), batch...))
+	return h.outcome
+}
+func (h *fakeHooks) FitBatch(file []Entry) ([]Entry, []Entry, string) {
+	return append([]Entry(nil), file...), nil, ""
+}
+func (h *fakeHooks) Pulse(string) (bool, string, bool)  { return true, "ok", false }
+func (h *fakeHooks) DetailText() string                 { return "fake" }
+func (h *fakeHooks) Deliveries() *deliveries.Deliveries { return &h.deliv }
+
+func TestQueueDeliverDedupsAndEnters(t *testing.T) {
+	t.Parallel()
+	h := newFakeHooks()
+	h.convs["k"] = &fakeConv{key: "k"}
+	q := NewQueue(h, "k")
+	h.deliv.Keep("k", q)
+	if err := q.Deliver("m1", map[string]any{"id": "1", "fil": "4941"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.batches) != 1 || len(h.batches[0]) != 1 || h.batches[0][0].ID != "1" {
+		t.Fatalf("one batch of one entry: %+v", h.batches)
+	}
+	// the same id again before Entered() is consumed: not queued again
+	if err := q.Deliver("m1 again", map[string]any{"id": "1", "fil": "4941"}); err != nil {
+		t.Fatal(err)
+	}
+	if q.Pending() != 0 || len(h.batches) != 1 {
+		t.Fatalf("delivered twice: pending=%d batches=%d", q.Pending(), len(h.batches))
+	}
+	if got := q.Entered(); len(got) != 1 || got[0] != "1" {
+		t.Fatalf("entered: %v", got)
+	}
+	if got := q.Entered(); len(got) != 0 {
+		t.Fatalf("entered twice: %v", got)
+	}
+}
+
+// Across a connector restart, a persisted acknowledgement is resumed into the
+// reopened queue: the message is reported entered, not lost.
+func TestQueueAckNotLostAcrossRestart(t *testing.T) {
+	t.Parallel()
+	h := newFakeHooks()
+	h.convs["k"] = &fakeConv{key: "k", acks: []string{"191977"}} // to_acknowledge on disk
+	// "restart": a fresh queue and a fresh registry, same persisted state
+	q := NewQueue(h, "k")
+	h.deliv.Keep("k", q)
+	q.ResumeAcks()
+	if got := q.Entered(); len(got) != 1 || got[0] != "191977" {
+		t.Fatalf("the ack was lost: %v", got)
+	}
+	if len(h.convs["k"].acks) != 0 {
+		t.Fatalf("acks not consumed: %v", h.convs["k"].acks)
+	}
+	// no queue open (connector down): the ack stays persisted on disk
+	h2 := newFakeHooks()
+	h2.convs["k"] = &fakeConv{key: "k"}
+	Acknowledge(h2, "k", []string{"191978", "191978", ""})
+	if got := h2.convs["k"].acks; len(got) != 1 || got[0] != "191978" {
+		t.Fatalf("ack not persisted (deduped): %v", got)
+	}
+	// the restart: a fresh queue resumes it
+	q2 := NewQueue(h2, "k")
+	h2.deliv.Keep("k", q2)
+	q2.ResumeAcks()
+	if got := q2.Entered(); len(got) != 1 || got[0] != "191978" {
+		t.Fatalf("the new ack was lost: %v", got)
+	}
+	// with a queue open, the ack is consumed at once
+	Acknowledge(h, "k", []string{"191979"})
+	if got := q.Entered(); len(got) != 1 || got[0] != "191979" {
+		t.Fatalf("live ack not consumed: %v", got)
+	}
+}
+
+// Across a connector restart, a message already acknowledged is not delivered
+// again: Deliver dedups on the resumed (or still pending) ack and never
+// queues it.
+func TestQueueAckNotDeliveredTwiceAcrossRestart(t *testing.T) {
+	t.Parallel()
+	// resumed into the reopened queue, not yet consumed by Entered()
+	h := newFakeHooks()
+	h.convs["k"] = &fakeConv{key: "k", acks: []string{"191977"}}
+	q := NewQueue(h, "k")
+	h.deliv.Keep("k", q)
+	q.ResumeAcks()
+	// the server re-delivers the same message after the restart
+	if err := q.Deliver("191977 again", map[string]any{"id": "191977", "fil": "4941"}); err != nil {
+		t.Fatal(err)
+	}
+	if q.Pending() != 0 || len(h.batches) != 0 {
+		t.Fatalf("delivered twice: pending=%d batches=%d", q.Pending(), len(h.batches))
+	}
+	// ack still pending (queue not opened yet): Deliver same id
+	h2 := newFakeHooks()
+	h2.convs["k"] = &fakeConv{key: "k", acks: []string{"191980"}}
+	q2 := NewQueue(h2, "k")
+	h2.deliv.Keep("k", q2)
+	if err := q2.Deliver("191980", map[string]any{"id": "191980"}); err != nil {
+		t.Fatal(err)
+	}
+	if q2.Pending() != 0 || len(h2.batches) != 0 {
+		t.Fatalf("delivered twice (pending ack): pending=%d batches=%d", q2.Pending(), len(h2.batches))
+	}
+	if len(h2.convs["k"].acks) != 0 {
+		t.Fatalf("ack not removed: %v", h2.convs["k"].acks)
+	}
+}
+
+func TestQueueRequeuesOnFailure(t *testing.T) {
+	t.Parallel()
+	h := newFakeHooks()
+	h.outcome = TurnFailed
+	h.convs["k"] = &fakeConv{key: "k"}
+	q := NewQueue(h, "k")
+	h.deliv.Keep("k", q)
+	if err := q.Deliver("m", map[string]any{"id": "9"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.batches) != 1 {
+		t.Fatalf("the batch ran once: %d", len(h.batches))
+	}
+	if q.Pending() != 1 {
+		t.Fatalf("the failed batch was not requeued: pending=%d", q.Pending())
+	}
+	_ = q.Close() // the backoff timer must not push after close
+}

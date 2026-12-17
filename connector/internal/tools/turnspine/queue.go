@@ -1,0 +1,313 @@
+package turnspine
+
+// The shared delivery queue: the messages a conversation has to answer are
+// batched, one turn per batch; a batch that fails is requeued with a
+// backoff, a batch that enters marks its messages as entered. The
+// acknowledgements are persisted on the conversation (`to_acknowledge`), so
+// across a connector restart no message is lost and none is delivered twice.
+
+import (
+	"sync"
+	"time"
+
+	"agora/connector/internal/contract"
+	"agora/connector/internal/deliveries"
+	"agora/connector/internal/pyjson"
+)
+
+// Entry: one queued message.
+type Entry struct {
+	ID     string
+	Thread string
+	Text   string
+}
+
+// Queue outcomes (what the adapter's RunBatch reports).
+const (
+	TurnFailed = iota
+	TurnEntered
+	TurnAbandon
+	TurnWaiting
+)
+
+// ResumeWait: how long to wait before re-pushing a batch that found the
+// conversation busy.
+var ResumeWait = 5 * time.Second
+
+// QueueHooks: what the shared queue needs from the adapter. Spine[C] carries
+// the lock, the journal, the background goroutines, the persist and the
+// conversations.
+type QueueHooks[C Conv] interface {
+	Spine[C]
+	ConvFor(key string) C // call with the lock held
+	// RunBatch: the adapter's turn for one batch (pre-flight, launch, fold
+	// the result) — returns one of the Turn* outcomes.
+	RunBatch(key string, batch []Entry) int
+	// FitBatch: the adapter's prompt-size batching of the queued entries.
+	FitBatch(file []Entry) (batch, waits []Entry, note string)
+	Pulse(key string) (bool, string, bool)
+	DetailText() string
+	Deliveries() *deliveries.Deliveries
+}
+
+// Queue: the shared batch queue of one conversation (contract.Delivery).
+type Queue[C Conv] struct {
+	hooks QueueHooks[C]
+	key   string
+
+	mu             sync.Mutex
+	sid            int64
+	file           []Entry
+	entered        []string
+	inProgress     bool
+	restartPending bool
+	closed         bool
+	failures       int
+	next           time.Time
+}
+
+// NewQueue: an empty queue for `key`.
+func NewQueue[C Conv](h QueueHooks[C], key string) *Queue[C] {
+	return &Queue[C]{hooks: h, key: key}
+}
+
+// SetSID: the Odea session number, when known.
+func (q *Queue[C]) SetSID(sid int64) {
+	q.mu.Lock()
+	q.sid = sid
+	q.mu.Unlock()
+}
+
+// Deliver: contract.Delivery — queue one message (deduplicated by id).
+func (q *Queue[C]) Deliver(text string, msg map[string]any) error {
+	id, thread := "", ""
+	if msg != nil {
+		if v, ok := msg["id"]; ok && pyjson.Truthy(v) {
+			id = pyjson.Str(v)
+		}
+		if v, ok := msg["fil"]; ok && pyjson.Truthy(v) {
+			thread = pyjson.Str(v)
+		}
+	}
+	if id != "" && AlreadyAcked(q.hooks, q.key, id) {
+		q.mu.Lock()
+		q.entered = append(q.entered, id)
+		q.mu.Unlock()
+		RemoveAck(q.hooks, q.key, id)
+		return nil
+	}
+	q.mu.Lock()
+	for _, e := range q.file {
+		if id != "" && e.ID == id {
+			q.mu.Unlock()
+			return nil
+		}
+	}
+	for _, e := range q.entered {
+		if id != "" && e == id {
+			q.mu.Unlock()
+			return nil
+		}
+	}
+	q.file = append(q.file, Entry{ID: id, Thread: thread, Text: text})
+	q.mu.Unlock()
+	q.Restart()
+	return nil
+}
+
+// Restart: (re)start the push loop in the background.
+func (q *Queue[C]) Restart() { q.hooks.SpineInBackground(q.push) }
+
+func (q *Queue[C]) push() {
+	q.mu.Lock()
+	if q.inProgress {
+		q.restartPending = true
+		q.mu.Unlock()
+		return
+	}
+	if q.closed || len(q.file) == 0 || time.Now().Before(q.next) {
+		q.mu.Unlock()
+		return
+	}
+	q.restartPending = false
+	batch, waits, note := q.hooks.FitBatch(q.file)
+	q.file = waits
+	q.inProgress = true
+	q.mu.Unlock()
+	if note != "" {
+		q.hooks.SpineJournal("conversation %s : %s", q.key, note)
+	}
+	r := q.hooks.RunBatch(q.key, batch)
+	ok := r != TurnFailed && r != TurnWaiting
+	q.mu.Lock()
+	q.inProgress = false
+	if r == TurnWaiting && !q.closed {
+		q.file = append(batch, q.file...)
+		time.AfterFunc(ResumeWait, q.push)
+		if q.restartPending {
+			q.restartPending = false
+			q.Restart()
+		}
+	} else if !ok && !q.closed {
+		q.file = append(batch, q.file...)
+		q.failures++
+		d := 30 * time.Second << min(q.failures-1, 5)
+		d = min(d, 10*time.Minute)
+		q.next = time.Now().Add(d)
+		time.AfterFunc(d, q.push)
+	} else if r == TurnEntered {
+		q.failures, q.next = 0, time.Time{}
+		for _, e := range batch {
+			if e.ID != "" {
+				q.entered = append(q.entered, e.ID)
+			}
+		}
+	}
+	rest := len(q.file) > 0 && ok
+	q.mu.Unlock()
+	if rest {
+		q.Restart()
+	}
+}
+
+// ResumeAcks: move the conversation's persisted acknowledgements into the
+// queue (at (re)open, after a connector restart).
+func (q *Queue[C]) ResumeAcks() {
+	h := q.hooks
+	h.SpineLock()
+	c := h.ConvFor(q.key)
+	ids := append([]string(nil), c.SpineAcks()...)
+	if len(ids) > 0 {
+		c.SetSpineAcks(nil)
+	}
+	h.SpineUnlock()
+	if len(ids) == 0 {
+		return
+	}
+	h.SpinePersist()
+	taken := map[string]bool{}
+	q.mu.Lock()
+	for _, id := range ids {
+		if id == "" || taken[id] {
+			continue
+		}
+		taken[id] = true
+		q.entered = append(q.entered, id)
+	}
+	if len(taken) > 0 {
+		rest := q.file[:0]
+		for _, e := range q.file {
+			if e.ID != "" && taken[e.ID] {
+				continue
+			}
+			rest = append(rest, e)
+		}
+		q.file = rest
+	}
+	q.mu.Unlock()
+}
+
+// Acknowledge: persist the messages a turn entered, so a restarted connector
+// reports them as entered (nothing lost) and never re-delivers them (nothing
+// twice).
+func Acknowledge[C Conv](h QueueHooks[C], key string, ids []string) {
+	clean := make([]string, 0, len(ids))
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		clean = append(clean, id)
+	}
+	if len(clean) == 0 {
+		return
+	}
+	h.SpineLock()
+	c := h.ConvFor(key)
+	c.SetSpineAcks(append(c.SpineAcks(), clean...))
+	h.SpineUnlock()
+	h.SpinePersist()
+	if q, ok := h.Deliveries().ByKey(key).(*Queue[C]); ok {
+		q.ResumeAcks()
+	}
+}
+
+// AlreadyAcked: the message id is in the conversation's persisted
+// acknowledgements.
+func AlreadyAcked[C Conv](h QueueHooks[C], key, id string) bool {
+	if id == "" {
+		return false
+	}
+	h.SpineLock()
+	defer h.SpineUnlock()
+	c := h.ConvFor(key)
+	for _, x := range c.SpineAcks() {
+		if x == id {
+			return true
+		}
+	}
+	return false
+}
+
+// RemoveAck: drop one persisted acknowledgement.
+func RemoveAck[C Conv](h QueueHooks[C], key, id string) {
+	h.SpineLock()
+	c := h.ConvFor(key)
+	rest := c.SpineAcks()[:0]
+	for _, x := range c.SpineAcks() {
+		if x != id {
+			rest = append(rest, x)
+		}
+	}
+	c.SetSpineAcks(append([]string(nil), rest...))
+	h.SpineUnlock()
+	h.SpinePersist()
+}
+
+// Pending: how many messages are queued (test/observability accessor).
+func (q *Queue[C]) Pending() int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.file)
+}
+
+// Entered: the messages that entered the session since the last call.
+func (q *Queue[C]) Entered() []string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	out := q.entered
+	q.entered = nil
+	return out
+}
+
+// Pulse: contract.Delivery — delegated to the adapter (per-tool liveness).
+func (q *Queue[C]) Pulse() (bool, string, bool) { return q.hooks.Pulse(q.key) }
+
+// Refresh: contract.Delivery.
+func (q *Queue[C]) Refresh(sig contract.Signal) {
+	if sig.WithSessionID {
+		q.mu.Lock()
+		q.sid = sig.SessionID
+		q.mu.Unlock()
+	}
+}
+
+// Detail: contract.Delivery — delegated to the adapter.
+func (q *Queue[C]) Detail() string { return q.hooks.DetailText() }
+
+// SessionID: contract.Delivery.
+func (q *Queue[C]) SessionID() int64 {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.sid
+}
+
+// Close: contract.Delivery.
+func (q *Queue[C]) Close() error {
+	q.mu.Lock()
+	q.closed = true
+	q.mu.Unlock()
+	q.hooks.Deliveries().Forget(q.key, q)
+	return nil
+}

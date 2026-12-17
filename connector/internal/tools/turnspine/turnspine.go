@@ -44,6 +44,10 @@ type Conv interface {
 	SpineFirstPending() bool
 	SetSpineTurnSince(string)
 	SetSpineTurnEnd(string)
+	// The persisted acknowledgements of the messages a turn entered
+	// (`to_acknowledge` on disk) — nil-safe: a nil conversation answers nil.
+	SpineAcks() []string
+	SetSpineAcks([]string)
 }
 
 // Spine: the adapter hooks the shared engine drives.
