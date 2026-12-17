@@ -8895,6 +8895,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/model-selection/levels:
+    put:
+      operationId: put_ui_model_selection_levels
+      summary: Choose the model of each level per (tool, provider) (UI)
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      - MachineToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                choices:
+                  type: array
+                  description: One item per (tool, provider, level) to set.
+                  items:
+                    type: object
+                    required: [tool, rank, model_id]
+                    properties:
+                      tool: {type: string}
+                      provider: {type: string, description: The subscription's provider; "" applies to every provider of the tool.}
+                      rank: {type: integer, enum: [10, 20, 30, 40, 50]}
+                      model_id:
+                        type: string
+                        nullable: true
+                        description: An id chooses that model for the level, "" means "no model at this level", null restores Odea's default.
+      responses:
+        '200':
+          description: The refreshed model selection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelectionPayload'
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/ui/model-selection/panel:
     get:
       operationId: get_ui_model_selection_panel
@@ -20088,7 +20131,11 @@ components:
               effort: {type: string}
               rank: {type: integer, description: "0: it only runs when named."}
               default_rank: {type: integer, description: The level the grid gives it; 0 when it gives none.}
-              up_to_rank: {type: integer, description: The inclusive highest level served by an up_to range; 0 when there is none or a user override applies.}
+              up_to_rank: {type: integer, description: The inclusive highest level served by an up_to range; 0 when there is none.}
+              serves_ranks:
+                type: array
+                items: {type: integer}
+                description: The levels the model serves under the owner's per-level choices (#838).
               current: {type: boolean, description: "At its level, the one its subscription gives now."}
         accounts:
           type: array
@@ -20170,6 +20217,31 @@ components:
     SelectionPayload:
       type: object
       properties:
+        choices:
+          type: array
+          description: The owner's per-level model choices (#838); model_id "" means "no model at this level".
+          items:
+            type: object
+            properties:
+              tool: {type: string}
+              provider: {type: string}
+              rank: {type: integer, enum: [10, 20, 30, 40, 50]}
+              model_id: {type: string}
+        tiers:
+          type: array
+          description: The cognitive levels with their candidates, the same entries as levels.
+          items:
+            type: object
+            properties:
+              rank: {type: integer}
+              candidates:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    serves_ranks:
+                      type: array
+                      items: {type: integer}
         levels:
           type: object
           additionalProperties:

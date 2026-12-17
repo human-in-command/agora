@@ -138,17 +138,17 @@ func TestChooseCreditSwitchTargetKeepsTheLevel(t *testing.T) {
 	}
 	arb := NewDefaultArbiter()
 	arb.Unknown = map[string]bool{"openai": true}
-	others := func(overrides []UserLevelOverride) []AvailableModel {
+	others := func(choices []LevelModelChoice, legacy []UserLevelOverride) []AvailableModel {
 		var out []AvailableModel
-		for _, m := range ApplyUserLevelOverrides(ShippedModels(), overrides, true) {
+		for _, m := range ApplyLevelChoices(ShippedModels(), choices, legacy) {
 			if m.Account != "anthropic" {
 				out = append(out, m)
 			}
 		}
 		return out
 	}
-	pick := func(rank int, google, zai float64, overrides []UserLevelOverride) string {
-		c := arb.ChooseCreditSwitchTarget(others(overrides), nil, map[string][]QuotaWindow{
+	pick := func(rank int, google, zai float64, choices []LevelModelChoice, legacy []UserLevelOverride) string {
+		c := arb.ChooseCreditSwitchTarget(others(choices, legacy), nil, map[string][]QuotaWindow{
 			"google": windows(google), "zai": windows(zai), "openai": windows(0),
 		}, nil, rank, UnavailableCauseExhausted, now)
 		if c == nil {
@@ -156,27 +156,27 @@ func TestChooseCreditSwitchTargetKeepsTheLevel(t *testing.T) {
 		}
 		return c.Model.ID
 	}
-	if got := pick(ExpertRank, 20, 20, nil); got != "gemini-4-neon-xhigh" {
+	if got := pick(ExpertRank, 20, 20, nil, nil); got != "gemini-4-neon-xhigh" {
 		t.Errorf("expert target = %q, want gemini-4-neon-xhigh", got)
 	}
 	// Only a weaker model has room: the session stays where it is.
-	if got := pick(ExpertRank, 95, 5, nil); got != "" {
+	if got := pick(ExpertRank, 95, 5, nil, nil); got != "" {
 		t.Errorf("expert target with only a basic model free = %q, want none", got)
 	}
-	if got := pick(MaxRank, 5, 5, nil); got != "" {
+	if got := pick(MaxRank, 5, 5, nil, nil); got != "" {
 		t.Errorf("max target = %q, want none", got)
 	}
-	if got := pick(0, 5, 5, nil); got != "" {
+	if got := pick(0, 5, 5, nil, nil); got != "" {
 		t.Errorf("target of an unknown level = %q, want none", got)
 	}
-	// A model the owner disabled is never taken; one they ranked is.
+	// A model the owner disabled is never taken; one they chose for the level is.
 	off := []UserLevelOverride{{Tool: "gemini", ModelID: "gemini-4-neon-xhigh", Rank: 0}}
-	if got := pick(ExpertRank, 5, 5, off); got != "" {
+	if got := pick(ExpertRank, 5, 5, nil, off); got != "" {
 		t.Errorf("expert target once disabled = %q, want none", got)
 	}
-	ranked := append(off, UserLevelOverride{Tool: "zcode", ModelID: "glm-5.3", Rank: ExpertRank})
-	if got := pick(ExpertRank, 5, 5, ranked); got != "glm-5.3" {
-		t.Errorf("expert target ranked by the owner = %q, want glm-5.3", got)
+	chosen := []LevelModelChoice{{Tool: "zcode", Provider: "zai", LevelRank: ExpertRank, ModelID: "glm-5.3"}}
+	if got := pick(ExpertRank, 5, 5, chosen, off); got != "glm-5.3" {
+		t.Errorf("expert target chosen by the owner = %q, want glm-5.3", got)
 	}
 }
 

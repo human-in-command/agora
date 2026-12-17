@@ -26,19 +26,29 @@ func CanonicalModelID(modelID string) string {
 }
 
 // EffectiveModelRank returns the rank of (tool, modelID) for its owner: the
-// owner's level override when it gives a positive rank (an added model
-// included, as ApplyUserLevelOverrides does), else the grid. A
-// disabled override (rank 0) does not lower the model. known is false when
-// neither ranks it.
-func EffectiveModelRank(tool, modelID string, overrides []UserLevelOverride) (rank int, known bool) {
+// highest level a per-level choice names it for, else the grid. Legacy rank-0
+// rows do not lower the model. known is false when neither ranks it.
+func EffectiveModelRank(tool, modelID string, choices []LevelModelChoice, legacy []UserLevelOverride) (rank int, known bool) {
 	if strings.TrimSpace(modelID) == "" {
 		return 0, false
 	}
 	ids := []string{modelID, CanonicalModelID(modelID)}
+	normTool := NormalizeToolAlias(tool)
 	for _, id := range ids {
-		if ov, ok := LookupUserLevelOverride(overrides, tool, id); ok && ov.Rank > 0 {
-			return ov.Rank, true
+		for _, c := range choices {
+			if c.ModelID == "" || c.LevelRank <= rank {
+				continue
+			}
+			if strings.EqualFold(NormalizeToolAlias(c.Tool), normTool) &&
+				(strings.EqualFold(strings.TrimSpace(c.ModelID), strings.TrimSpace(id)) ||
+					BareModelID(c.ModelID) == BareModelID(id)) {
+				rank = c.LevelRank
+				known = true
+			}
 		}
+	}
+	if known {
+		return rank, true
 	}
 	for _, id := range ids {
 		if r := ModelRank(tool, id); r > 0 {
@@ -55,19 +65,26 @@ func EffectiveModelRank(tool, modelID string, overrides []UserLevelOverride) (ra
 var belowMaxClaudeFamilies = []string{"claude-opus", "claude-sonnet", "claude-haiku", "opus", "sonnet", "haiku"}
 
 // GuardModelRank is the rank the max-tier guardrail assumes for a launch's
-// final model: its effective rank when the owner's settings or the catalog
-// rank it. A model nobody ranks counts as MaxRank only in the Anthropic
-// family, the only one with a max model (Fable), so an unknown or prefixed
-// Claude id never slips under the threshold; an unlisted Opus, Sonnet or
-// Haiku stays below. Any other unranked model (cursor "auto", "grok-build",
-// a Mistral or OpenCode model) and a blank model (the tool's own default,
-// undeclared) rank 0.
-func GuardModelRank(tool, modelID string, overrides []UserLevelOverride) int {
+// final model at the requested level (#838): MaxGuardRank of the model's catalog
+// entry under the owner's per-level choices — the catalog rank always counts,
+// and a choice for level max counts as max when max is requested. A model
+// nobody ranks counts as MaxRank only in the Anthropic family, the only one
+// with a max model (Fable), so an unknown or prefixed Claude id never slips
+// under the threshold; an unlisted Opus, Sonnet or Haiku stays below. Any
+// other unranked model (cursor "auto", "grok-build", a Mistral or OpenCode
+// model) and a blank model (the tool's own default, undeclared) rank 0.
+func GuardModelRank(tool, modelID, effort string, requestedRank int, choices []LevelModelChoice, legacy []UserLevelOverride) int {
 	if strings.TrimSpace(modelID) == "" {
 		return 0
 	}
-	if r, ok := EffectiveModelRank(tool, modelID, overrides); ok {
-		return r
+	if entry, ok := NamedModelEntry(tool, modelID, effort); ok {
+		eff := ApplyLevelChoices([]AvailableModel{entry}, choices, legacy)
+		if len(eff) > 0 {
+			return MaxGuardRank(eff[0], requestedRank)
+		}
+	}
+	if r, ok := EffectiveModelRank(tool, modelID, choices, legacy); ok {
+		return MaxGuardRank(AvailableModel{ID: modelID, Rank: r, Tool: NormalizeToolAlias(tool)}, requestedRank)
 	}
 	raw := strings.ToLower(modelID)
 	name := CanonicalModelID(modelID)
@@ -107,51 +124,38 @@ func LevelOfRank(rank int) int {
 
 // ResolveSessionLevel returns the canonical Odea cognitive tier slug
 // ("basic", "standard", "advanced", "expert", "max") for a session's tool,
-// concrete model ID, and optional reasoning effort, honoring per-user level
-// overrides first and falling back to the grid. Returns "" when
-// the model is unknown or explicitly disabled by a user override.
-func ResolveSessionLevel(tool, modelID, effort string, overrides []UserLevelOverride) string {
-	rank, _ := sessionRank(NormalizeToolAlias(tool), modelID, effort, overrides)
-	return LevelRoles[LevelOfRank(rank)]
+// concrete model ID, and optional reasoning effort, honoring the owner's
+// per-level choices first and falling back to the grid. Returns "" when the
+// model is unknown or disabled by a legacy rank-0 row no choice lifts.
+func ResolveSessionLevel(tool, modelID, effort string, choices []LevelModelChoice, legacy []UserLevelOverride) string {
+	normTool := NormalizeToolAlias(tool)
+	if NamedModelDisabled(normTool, modelID, effort, "", choices, legacy) {
+		return ""
+	}
+	entry, ok := NamedModelEntry(normTool, modelID, effort)
+	if !ok {
+		return ""
+	}
+	if lvl := HighestChosenLevel(choices, entry); lvl > 0 {
+		return LevelRoles[lvl]
+	}
+	return LevelRoles[LevelOfRank(entry.Rank)]
 }
 
-// sessionRank is the rank behind ResolveSessionLevel, 0 when unknown or disabled.
-// A model served at several levels by effort follows the entry of its effort,
-// with the settings of that entry only.
-func sessionRank(normTool, modelID, effort string, overrides []UserLevelOverride) (rank int, disabled bool) {
-	rank, _, disabled = sessionModel(normTool, modelID, effort, overrides)
-	return rank, disabled
-}
-
-// sessionModel resolves the effective base rank and optional up_to upper rank
-// of (normTool, modelID, effort). When a user override matches, upToRank is 0
-// so the single-tier override takes precedence.
-func sessionModel(normTool, modelID, effort string, overrides []UserLevelOverride) (rank, upToRank int, disabled bool) {
-	m := strings.TrimSpace(modelID)
-	if m == "" {
-		return 0, 0, false
+// sessionRank is the catalog rank behind a session's model, 0 when unknown or
+// disabled by a legacy rank-0 row no choice lifts.
+func sessionRank(normTool, modelID, effort string, choices []LevelModelChoice, legacy []UserLevelOverride) (rank int, disabled bool) {
+	if strings.TrimSpace(modelID) == "" {
+		return 0, false
 	}
-	eff := strings.ToLower(strings.TrimSpace(effort))
-	withEffort := ""
-	if eff != "" && !strings.HasSuffix(strings.ToLower(m), "-"+eff) {
-		withEffort = m + "-" + eff
+	entry, ok := NamedModelEntry(normTool, modelID, effort)
+	if !ok {
+		return 0, false
 	}
-	if withEffort != "" {
-		if ov, ok := LookupUserLevelOverride(overrides, normTool, withEffort); ok {
-			return ov.Rank, 0, ov.Rank == 0
-		}
+	if NamedModelDisabled(normTool, modelID, effort, entry.Account, choices, legacy) {
+		return 0, true
 	}
-	if entry, ok := effortVariant(normTool, m, eff); ok {
-		if ov, has := LookupUserLevelOverride(overrides, entry.Tool, entry.LevelID()); has {
-			return ov.Rank, 0, ov.Rank == 0
-		}
-		return entry.Rank, entry.UpToRank, false
-	}
-	if ov, ok := LookupUserLevelOverride(overrides, normTool, m); ok {
-		return ov.Rank, 0, ov.Rank == 0
-	}
-	line, _ := gridLine(normTool, m, eff)
-	return line.Rank, line.UpToRank, false
+	return entry.Rank, false
 }
 
 // NormalizeToolAlias maps common CLI tool aliases to their canonical Odea tool name.

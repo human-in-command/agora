@@ -322,3 +322,103 @@ func ServedLevelIDs(models []AvailableModel, rank int) []string {
 	sort.Strings(out)
 	return out
 }
+
+// ServedLevels returns the sorted cognitive tier levels (10..50) the model
+// serves, sub-level notches mapped to their level.
+func (m AvailableModel) ServedLevels() []int {
+	seen := map[int]bool{}
+	var out []int
+	for _, r := range m.ServedRanks() {
+		lvl := LevelOfRank(r)
+		if lvl > 0 && !seen[lvl] {
+			seen[lvl] = true
+			out = append(out, lvl)
+		}
+	}
+	sort.Ints(out)
+	return out
+}
+
+// ServesAny reports whether the model serves at least one level.
+func (m AvailableModel) ServesAny() bool {
+	if m.LevelsServed.Computed() {
+		return len(m.LevelsServed.Ranks()) > 0
+	}
+	return LevelOfRank(m.Rank) != 0
+}
+
+// ServedRanks returns the sorted cognitive tier ranks the model serves: from
+// LevelsServed when the owner's choices were applied, else from Rank/UpToRank.
+func (m AvailableModel) ServedRanks() []int {
+	if m.LevelsServed.Computed() {
+		return m.LevelsServed.Ranks()
+	}
+	return LevelsServedOf(m.Rank, m.UpToRank).Ranks()
+}
+
+// legacyMatchesAny reports whether any legacy override row addresses the model.
+func legacyMatchesAny(legacy []UserLevelOverride, m AvailableModel) bool {
+	for i := range legacy {
+		if overrideMatchesModelForProvider(legacy[i], m.Tool, m.Account, m.LevelID()) {
+			return true
+		}
+	}
+	return false
+}
+
+// HighestChosenLevel returns the highest level rank at which a choice names the
+// model (wildcard or exact provider), 0 when no choice does.
+func HighestChosenLevel(choices []LevelModelChoice, m AvailableModel) int {
+	best := 0
+	for _, c := range choices {
+		if c.ModelID == "" || c.LevelRank <= best {
+			continue
+		}
+		if choiceMatchesModel(c, m) {
+			best = c.LevelRank
+		}
+	}
+	return best
+}
+
+// NamedModelEntry returns the catalog entry of an explicitly named
+// (tool, modelID, effort) from the grid; ok is false when the grid does not
+// rank it.
+func NamedModelEntry(tool, modelID, effort string) (AvailableModel, bool) {
+	return gridLine(NormalizeToolAlias(tool), modelID, effort)
+}
+
+// namedEntryOrBare resolves the entry of a named model, falling back to a bare
+// unranked entry when the grid does not know it.
+func namedEntryOrBare(tool, modelID, effort, provider string) AvailableModel {
+	if entry, ok := NamedModelEntry(tool, modelID, effort); ok {
+		if provider != "" && entry.Account == "" {
+			entry.Account = strings.ToLower(strings.TrimSpace(provider))
+		}
+		return entry
+	}
+	return AvailableModel{
+		ID:      strings.TrimSpace(modelID),
+		Tool:    NormalizeToolAlias(tool),
+		Account: strings.ToLower(strings.TrimSpace(provider)),
+	}
+}
+
+// NamedModelServedLevels returns the levels a named model serves under the
+// owner's choices and legacy rank-0 rows, applying ApplyLevelChoices to its
+// catalog entry. provider scopes the entry's provider; "" leaves the grid's.
+func NamedModelServedLevels(tool, modelID, effort, provider string, choices []LevelModelChoice, legacy []UserLevelOverride) LevelsServed {
+	entry := namedEntryOrBare(tool, modelID, effort, provider)
+	out := ApplyLevelChoices([]AvailableModel{entry}, choices, legacy)
+	if len(out) == 0 {
+		return 0
+	}
+	return out[0].LevelsServed
+}
+
+// NamedModelDisabled reports whether a named model is not used automatically: a
+// legacy rank-0 row addresses it and no choice names it.
+func NamedModelDisabled(tool, modelID, effort, provider string, choices []LevelModelChoice, legacy []UserLevelOverride) bool {
+	entry := namedEntryOrBare(tool, modelID, effort, provider)
+	return legacyDisabled(legacy, entry) && !choiceNamesModel(choices, entry)
+}

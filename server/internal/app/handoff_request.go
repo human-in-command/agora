@@ -21,19 +21,19 @@ func (s *OrchestrationService) checkHandoffMaxLevel(ctx context.Context, actor d
 	if !domain.RequiresMaxLevelApproval(actor, domain.MaxRank) {
 		return 0, nil
 	}
-	overrides := s.levelOverridesOf(ctx, sess.OwnerUserID)
+	choices, legacy := s.levelConfigOf(ctx, sess.OwnerUserID)
 	sameTool := strings.EqualFold(domain.NormalizeToolAlias(prep.Tool), domain.NormalizeToolAlias(prep.CurrentTool))
 	if sameTool && prep.Model != "" && domain.CanonicalModelID(prep.Model) == domain.CanonicalModelID(prep.CurrentModel) {
 		// Same model: a rise only when its effort is ranked max by the owner.
-		if r, ok := domain.EffortVariantRank(prep.Tool, prep.Model, prep.Reasoning, overrides); !ok || r != domain.MaxRank {
+		if r, ok := domain.EffortVariantRank(prep.Tool, prep.Model, prep.Reasoning, choices, legacy); !ok || r != domain.MaxRank {
 			return 0, nil
 		}
 	}
-	if r, ok := domain.EffortVariantRank(prep.CurrentTool, prep.CurrentModel, prep.CurrentEffort, overrides); ok {
+	if r, ok := domain.EffortVariantRank(prep.CurrentTool, prep.CurrentModel, prep.CurrentEffort, choices, legacy); ok {
 		if r == domain.MaxRank {
 			return 0, nil
 		}
-	} else if r, known := domain.EffectiveModelRank(prep.CurrentTool, prep.CurrentModel, overrides); known && r == domain.MaxRank {
+	} else if r, known := domain.EffectiveModelRank(prep.CurrentTool, prep.CurrentModel, choices, legacy); known && r == domain.MaxRank {
 		return 0, nil
 	}
 	var levelRank int
@@ -46,7 +46,7 @@ func (s *OrchestrationService) checkHandoffMaxLevel(ctx context.Context, actor d
 			inst = &found
 		}
 	}
-	modelRank, unknownModel := guardedModelRank(prep.Tool, prep.Model, prep.Reasoning, inst, overrides)
+	modelRank, unknownModel := guardedModelRank(prep.Tool, prep.Model, prep.Reasoning, inst, levelRank, choices, legacy)
 	return s.checkMaxLevelApproval(ctx, actor, in.ApprovedBy, unknownModel, levelRank, modelRank)
 }
 

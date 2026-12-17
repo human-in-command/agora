@@ -1665,6 +1665,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		}
 	}
 	levelOverridesByOwner := rt.loadUserLevelOverridesByOwners(ctx, partOwnerIDs)
+	levelChoicesByOwner := rt.loadUserLevelModelChoicesByOwners(ctx, partOwnerIDs)
 	requestedLevels := rt.requestedSessionLevels(ctx, sessionIDs)
 	hibernatedBySession := make(map[int64]map[string]any)
 	if rt.deps.DB != nil && len(sessionIDs) > 0 {
@@ -1757,7 +1758,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 				if partOID == 0 {
 					partOID = p.OwnerUserID
 				}
-				levelVal = resolvedSessionLevelVal(p.AgentType, si.model, effortStringFromVal(si.reasoning), levelOverridesByOwner[partOID])
+				levelVal = resolvedSessionLevelVal(p.AgentType, si.model, effortStringFromVal(si.reasoning), levelChoicesByOwner[partOID], levelOverridesByOwner[partOID])
 				requestedLevelVal = nullableString(requestedLevels[*p.SessionID])
 				var inTurn *bool
 				if si.presence != nil {

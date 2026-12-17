@@ -53,12 +53,23 @@ func levelsPanelSessionIDs(view app.LevelsPanelView) []int64 {
 type levelsPanelJSON struct {
 	Levels      []levelsPanelLevelJSON     `json:"levels"`
 	Models      []levelsPanelModelJSON     `json:"models"`
+	// Choices are the owner's stored per-level model choices (#838).
+	Choices     []levelsPanelChoiceItemJSON `json:"choices"`
 	Accounts    []levelsPanelAccountJSON   `json:"accounts"`
 	NextLaunch  *levelsPanelNextLaunchJSON `json:"next_launch"`
 	Launches    []levelsPanelLaunchJSON    `json:"launches"`
 	Handoffs    []levelsPanelHandoffJSON   `json:"handoffs"`
 	Sessions    []levelsPanelSessionJSON   `json:"sessions"`
 	EvaluatedAt string                     `json:"evaluated_at"`
+}
+
+// levelsPanelChoiceItemJSON is one stored per-level model choice (#838);
+// model_id "" means "no model at this level".
+type levelsPanelChoiceItemJSON struct {
+	Tool     string `json:"tool"`
+	Provider string `json:"provider"`
+	Rank     int    `json:"rank"`
+	ModelID  string `json:"model_id"`
 }
 
 type levelsPanelLevelJSON struct {
@@ -161,6 +172,7 @@ type levelsPanelModelJSON struct {
 	Rank        int    `json:"rank"`
 	DefaultRank int    `json:"default_rank"`
 	UpToRank    int    `json:"up_to_rank"`
+	ServesRanks []int  `json:"serves_ranks"`
 	Current     bool   `json:"current"`
 }
 
@@ -297,7 +309,7 @@ func levelsPanelSessionsJSON(view app.LevelsPanelView, visible func(sessionID *i
 			Name:           s.Name,
 			Model:          s.Model,
 			Effort:         s.Effort,
-			Level:          resolvedSessionLevelVal(s.Tool, &s.Model, s.Effort, view.Overrides),
+			Level:          resolvedSessionLevelVal(s.Tool, &s.Model, s.Effort, view.Choices, view.Overrides),
 			RequestedLevel: nullableString(s.RequestedLevel),
 		})
 	}
@@ -315,6 +327,7 @@ func levelsPanelModelsJSON(view app.LevelsPanelView) []levelsPanelModelJSON {
 			Rank:        m.Rank,
 			DefaultRank: m.DefaultRank,
 			UpToRank:    m.UpToRank,
+			ServesRanks: m.ServesRanks,
 			Current:     m.Current,
 		})
 	}
@@ -327,9 +340,19 @@ func levelsPanelToJSON(view app.LevelsPanelView, visible func(sessionID *int64) 
 		nextLaunch = &levelsPanelNextLaunchJSON{Level: n.Level, Provider: n.Provider}
 	}
 
+	choices := make([]levelsPanelChoiceItemJSON, 0, len(view.Choices))
+	for _, c := range view.Choices {
+		choices = append(choices, levelsPanelChoiceItemJSON{
+			Tool:     c.Tool,
+			Provider: c.Provider,
+			Rank:     c.LevelRank,
+			ModelID:  c.ModelID,
+		})
+	}
 	return levelsPanelJSON{
 		Levels:      levelsPanelLevelsJSON(view),
 		Models:      levelsPanelModelsJSON(view),
+		Choices:     choices,
 		Accounts:    levelsPanelAccountsJSON(view),
 		NextLaunch:  nextLaunch,
 		Launches:    levelsPanelLaunchesJSON(view, visible),

@@ -132,11 +132,11 @@ func TestNewVersionInheritsTheLevelOfItsFamily(t *testing.T) {
 		{"claude-code", "claude-mystery-1", "", ""},
 		{"cursor-agent", "auto", "", ""},
 	} {
-		if got := ResolveSessionLevel(c.tool, c.model, c.effort, nil); got != c.want {
+		if got := ResolveSessionLevel(c.tool, c.model, c.effort, nil, nil); got != c.want {
 			t.Errorf("%s %s at %q = %q, want %q", c.tool, c.model, c.effort, got, c.want)
 		}
 	}
-	if r := GuardModelRank("claude-code", "claude-mystery-1", nil); r != MaxRank {
+	if r := GuardModelRank("claude-code", "claude-mystery-1", "", MaxRank, nil, nil); r != MaxRank {
 		t.Errorf("an unknown Claude model must still count as max, got %d", r)
 	}
 }
@@ -178,7 +178,7 @@ func TestInstanceModelsWinLineByLine(t *testing.T) {
 		{"claude-sonnet-9", "", "advanced"},       // added, over the shipped {version} line
 		{"claude-sonnet-5-5", "", "advanced"},     // shipped
 	} {
-		if got := ResolveSessionLevel("claude-code", c.model, c.effort, nil); got != c.level {
+		if got := ResolveSessionLevel("claude-code", c.model, c.effort, nil, nil); got != c.level {
 			t.Errorf("%s at %q = %q, want %q", c.model, c.effort, got, c.level)
 		}
 	}
@@ -191,7 +191,7 @@ func TestInstanceModelsWinLineByLine(t *testing.T) {
 			t.Errorf("settings id = %q", m.LevelID())
 		}
 	}
-	if got := ResolveSessionLevel("codex", "gpt-6-luna", "", nil); got != "basic" {
+	if got := ResolveSessionLevel("codex", "gpt-6-luna", "", nil, nil); got != "basic" {
 		t.Errorf("another tool changed: %q", got)
 	}
 }
@@ -206,10 +206,10 @@ func TestUnreadableInstanceModels(t *testing.T) {
 	if strings.Join(tools, " ") != "cursor-agent" || len(problems) != 2 {
 		t.Fatalf("tools %v, problems %v", tools, problems)
 	}
-	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "", nil); got != "advanced" {
+	if got := ResolveSessionLevel("claude-code", "claude-sonnet-5-5", "", nil, nil); got != "advanced" {
 		t.Errorf("sonnet = %q, want the shipped level", got)
 	}
-	if got := ResolveSessionLevel("cursor-agent", "claude-sonnet-5-5-medium", "", nil); got != "advanced" {
+	if got := ResolveSessionLevel("cursor-agent", "claude-sonnet-5-5-medium", "", nil, nil); got != "advanced" {
 		t.Errorf("cursor's sonnet = %q, want the instance's level", got)
 	}
 	if _, problems := LoadInstanceModels(os.DirFS(t.TempDir() + "/absent")); len(problems) != 1 {
@@ -305,7 +305,7 @@ func TestZCodeRetiresGLM54FromDefaultGrid(t *testing.T) {
 		{"glm-5.4", "high"},
 		{"account:some-plan/GLM-5.4", ""},
 	} {
-		if got := ResolveSessionLevel("zcode", c.model, c.effort, nil); got != "" {
+		if got := ResolveSessionLevel("zcode", c.model, c.effort, nil, nil); got != "" {
 			t.Errorf("ResolveSessionLevel(zcode, %q, %q) = %q, want empty", c.model, c.effort, got)
 		}
 	}
@@ -531,7 +531,7 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 		"opencode/hy4-flash-free",
 		"opencode/deepseek-v4.1-flash-free",
 	} {
-		if got := ResolveSessionLevel("opencode", id, "", nil); got != "basic" {
+		if got := ResolveSessionLevel("opencode", id, "", nil, nil); got != "basic" {
 			t.Errorf("ResolveSessionLevel(opencode, %q) = %q, want basic", id, got)
 		}
 	}
@@ -541,7 +541,7 @@ func TestOpenCodeZenGridBasicSelection(t *testing.T) {
 		"opencode/nemotron-3.5-super-vl-free",
 		"opencode/nemotron-3.5-lightning-free",
 	} {
-		if got := ResolveSessionLevel("opencode", retired, "", nil); got != "" {
+		if got := ResolveSessionLevel("opencode", retired, "", nil, nil); got != "" {
 			t.Errorf("ResolveSessionLevel(opencode, %q) = %q, want empty (retired)", retired, got)
 		}
 	}
@@ -643,7 +643,7 @@ func TestRecalibratedProviderGrids(t *testing.T) {
 		if c := arb.Choose(freeCodex, nil, rank, nil); c == nil || c.Model.ID != "gpt-6-luna" {
 			t.Errorf("codex free rank %d = %+v, want gpt-6-luna", rank, c)
 		}
-		if f := NewLevelFallback(rank, "codex", "gpt-6-luna", "", nil, ""); f != nil {
+		if f := NewLevelFallback(rank, "codex", "gpt-6-luna", "", nil, nil, ""); f != nil {
 			t.Errorf("codex free rank %d spurious fallback: %+v", rank, f)
 		}
 	}
@@ -734,7 +734,7 @@ func TestOpenCodeLocalGridAndExpansion(t *testing.T) {
 	if len(file.Models) != 1 || file.Models[0].Model != "qwen4-35b-a3b" || file.Models[0].Level != "basic" {
 		t.Fatalf("opencode__local.json models = %+v, want single qwen4-35b-a3b at basic", file.Models)
 	}
-	if got := ResolveSessionLevel("opencode", "local-llm/qwen4-35b-a3b", "", nil); got != "basic" {
+	if got := ResolveSessionLevel("opencode", "local-llm/qwen4-35b-a3b", "", nil, nil); got != "basic" {
 		t.Errorf("ResolveSessionLevel(opencode, local-llm/qwen4-35b-a3b) = %q, want basic", got)
 	}
 

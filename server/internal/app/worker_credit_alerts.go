@@ -326,6 +326,7 @@ type creditFailoverInputs struct {
 	heldMessages     map[int64]ports.WorkerHeldMessages
 	autoSwitch       bool
 	installations    []domain.Installation
+	choices          []domain.LevelModelChoice
 	overrides        []domain.UserLevelOverride
 	presences        map[int64]ports.SessionPresence
 	accountByID      map[int64]domain.ToolAccount
@@ -374,6 +375,10 @@ func (s *WorkerService) loadCreditFailoverInputs(ctx context.Context, ownerID in
 	if err != nil {
 		return nil, err
 	}
+	choices, err := s.repo.ListUserLevelModelChoices(ctx, ownerID)
+	if err != nil {
+		return nil, err
+	}
 	accountByID, manualOnly, quotasByProv := creditAccountIndexes(accounts, quotas)
 	return &creditFailoverInputs{
 		accounts:         accounts,
@@ -384,6 +389,7 @@ func (s *WorkerService) loadCreditFailoverInputs(ctx context.Context, ownerID in
 		heldMessages:     heldMessages,
 		autoSwitch:       autoSwitch,
 		installations:    installations,
+		choices:          choices,
 		overrides:        overrides,
 		presences:        s.creditSessionPresences(ctx, sessions),
 		accountByID:      accountByID,

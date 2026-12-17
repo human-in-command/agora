@@ -65,7 +65,7 @@ func TestResolveArbitrableModelsLeavesKiloOutOfClientZDRProject(t *testing.T) {
 	accounts := []domain.ToolAccount{{ID: 7, Provider: "kilo", BillingTier: domain.BillingTierFree, ZDR: domain.ZDRMarkYes}}
 	client := domain.ProjectMarks{ClientZDR: true}
 	usable := domain.InstallationsForProject(insts, accounts, client)
-	models := domain.ModelsOffered(resolveArbitrableModelsForAccounts(usable, accounts, nil), usable, accounts, client, true)
+	models := domain.ModelsOffered(resolveArbitrableModelsForAccounts(usable, accounts, nil, nil), usable, accounts, client, true)
 	for _, m := range models {
 		if m.Account == "kilo" {
 			t.Fatalf("a client ZDR project is offered a Kilo model: %+v", m)

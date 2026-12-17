@@ -51,6 +51,10 @@ func (a Arbiter) isSaturatedModel(m AvailableModel, accounts map[string]QuotaAcc
 }
 
 func isNotchOf(m AvailableModel, rank int) bool {
+	if m.LevelsServed.Computed() {
+		// With the owner's choices applied, serving is decided by LevelsServed.
+		return m.Rank > 0 && !m.ServesRank(rank) && LevelOfRank(m.Rank) == rank
+	}
 	return m.Rank > 0 && m.Rank != rank && LevelOfRank(m.Rank) == rank
 }
 
@@ -145,7 +149,12 @@ func (a Arbiter) Category(models []AvailableModel, rank int, requiredCaps map[st
 		if m.Rank <= 0 {
 			continue
 		}
-		inRange := (m.Rank >= bottom && m.Rank <= top) || m.ServesRank(rank)
+		// With the owner's choices applied, only ServesRank decides; the raw rank
+		// window would resurrect a model a choice or a legacy row emptied.
+		inRange := m.ServesRank(rank)
+		if !m.LevelsServed.Computed() {
+			inRange = inRange || (m.Rank >= bottom && m.Rank <= top)
+		}
 		if !inRange {
 			continue
 		}
@@ -197,6 +206,9 @@ func (a Arbiter) Fallback(
 	var neighbors []AvailableModel
 	for _, m := range models {
 		if a.keepsOut(m.Account) {
+			continue
+		}
+		if m.LevelsServed.Computed() && !m.ServesAny() {
 			continue
 		}
 		lvl := LevelOfRank(m.Rank)

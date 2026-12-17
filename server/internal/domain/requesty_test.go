@@ -101,14 +101,14 @@ func TestRequestySessionLevels(t *testing.T) {
 		if i == 0 {
 			want = "basic"
 		}
-		if got := ResolveSessionLevel("opencode", id, "", nil); got != want {
+		if got := ResolveSessionLevel("opencode", id, "", nil, nil); got != want {
 			t.Errorf("%s = %q, want %q", id, got, want)
 		}
 	}
 	// A non-whitelisted Requesty model has no level under OpenCode: naming
 	// it is the caller's explicit choice, never an automatic pick's — and
 	// the connector refuses it outright.
-	if got := ResolveSessionLevel("opencode", "requesty/openai/gpt-5", "", nil); got != "" {
+	if got := ResolveSessionLevel("opencode", "requesty/openai/gpt-5", "", nil, nil); got != "" {
 		t.Errorf("non-whitelisted requesty model level = %q, want none", got)
 	}
 }

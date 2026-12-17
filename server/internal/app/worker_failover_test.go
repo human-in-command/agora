@@ -72,6 +72,7 @@ type failoverStubWorkerRepo struct {
 	installations  map[int64][]domain.Installation
 	choices        map[int64][]domain.InventoryChoice
 	overrides      []domain.UserLevelOverride
+	levelChoices   []domain.LevelModelChoice
 	launchOutcomes map[int64][]domain.ProviderLaunchOutcome
 	recentSwitches map[int64][]domain.RecentCreditSwitch
 	pausePosted    map[string]bool
@@ -122,6 +123,9 @@ func (r *failoverStubWorkerRepo) ListInventoryChoicesByMachine(_ context.Context
 }
 func (r *failoverStubWorkerRepo) ListUserLevelOverrides(context.Context, int64) ([]domain.UserLevelOverride, error) {
 	return r.overrides, nil
+}
+func (r *failoverStubWorkerRepo) ListUserLevelModelChoices(context.Context, int64) ([]domain.LevelModelChoice, error) {
+	return r.levelChoices, nil
 }
 func (r *failoverStubWorkerRepo) ListHeldMessages(context.Context, int64, time.Time) (map[int64]ports.WorkerHeldMessages, error) {
 	return r.held, nil

@@ -273,16 +273,6 @@ type ModelSelectionLevelView struct {
 	Candidates  []domain.LevelCandidate
 }
 
-// LevelOverrideInput carries one operator override item for
-// PUT /api/v3/ui/model-selection/levels. When Rank is nil, any existing
-// override for (Tool, Provider, ModelID) is removed (reset to catalog default).
-type LevelOverrideInput struct {
-	Tool     string
-	Provider string
-	ModelID  string
-	Rank     *int
-}
-
 // ToolAccountView pairs a tool account with its quotas, installations, and how full it is
 // (nil without a reading).
 type ToolAccountView struct {
@@ -302,8 +292,9 @@ type ModelSelectionView struct {
 	AutoSwitchOnUnavailable bool
 	Accounts                []ToolAccountView
 	Levels                  []ModelSelectionLevelView
-	Overrides               []domain.UserLevelOverride
-	EvaluatedAt             time.Time
+	// Choices are the owner's per-level model choices (#838).
+	Choices     []domain.LevelModelChoice
+	EvaluatedAt time.Time
 }
 
 func actionChannel(machineID int64) string {
@@ -388,32 +379,37 @@ func (s *OrchestrationService) consumeMaxLevelApproval(ctx context.Context, acto
 	return nil
 }
 
-// levelOverridesOf returns the owner's per-model level settings, empty when
+// levelConfigOf returns the owner's level settings — the per-level model
+// choices (#838) and the legacy rank-0 rows still read — empty when
 // unavailable.
-func (s *OrchestrationService) levelOverridesOf(ctx context.Context, ownerUserID int64) []domain.UserLevelOverride {
+func (s *OrchestrationService) levelConfigOf(ctx context.Context, ownerUserID int64) (choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) {
 	if ownerUserID > 0 {
 		if ovs, err := s.repo.ListUserLevelOverrides(ctx, ownerUserID); err == nil {
-			return ovs
+			legacy = ovs
+		}
+		if chs, err := s.repo.ListUserLevelModelChoices(ctx, ownerUserID); err == nil {
+			choices = chs
 		}
 	}
-	return nil
+	return choices, legacy
 }
 
 // guardedModelRank is the rank the max-tier guardrail gives the model that
-// will really run: the explicit or arbitrated model, else the default the
-// installation declares for itself, ranked with the owner's level settings.
-// It also returns that model when nobody ranks it. An effort with its own level
-// settings is ranked by them.
-func guardedModelRank(tool, model, effort string, inst *domain.Installation, overrides []domain.UserLevelOverride) (int, string) {
+// will really run at the requested level: the explicit or arbitrated model,
+// else the default the installation declares for itself, ranked with the
+// owner's level settings (per-level choices #838, legacy rank-0 rows).
+// It also returns that model when nobody ranks it. An effort with its own
+// level settings is ranked by them.
+func guardedModelRank(tool, model, effort string, inst *domain.Installation, requestedRank int, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) (int, string) {
 	final := strings.TrimSpace(model)
 	if final == "" && inst != nil {
 		final = declaredDefaultModel(inst.Capabilities)
 	}
-	if r, ok := domain.EffortVariantRank(tool, final, effort, overrides); ok {
+	if r, ok := domain.EffortVariantRank(tool, final, effort, choices, legacy); ok {
 		return r, ""
 	}
-	rank := domain.GuardModelRank(tool, final, overrides)
-	if _, known := domain.EffectiveModelRank(tool, final, overrides); !known && rank == domain.MaxRank {
+	rank := domain.GuardModelRank(tool, final, effort, requestedRank, choices, legacy)
+	if _, known := domain.EffectiveModelRank(tool, final, choices, legacy); !known && rank == domain.MaxRank {
 		return rank, final
 	}
 	return rank, ""

@@ -141,10 +141,10 @@ func normalizeDriftEffort(raw string) string {
 
 func isMaxTierDriftModel(tool, reqModel, appModel string) bool {
 	if reqModel != "" {
-		return GuardModelRank(tool, reqModel, nil) >= MaxRank
+		return GuardModelRank(tool, reqModel, "", MaxRank, nil, nil) >= MaxRank
 	}
 	if appModel != "" {
-		return GuardModelRank(tool, appModel, nil) >= MaxRank
+		return GuardModelRank(tool, appModel, "", MaxRank, nil, nil) >= MaxRank
 	}
 	return false
 }

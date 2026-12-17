@@ -76,12 +76,13 @@ func (rt *Router) handleUIUsageParity(w http.ResponseWriter, r *http.Request) {
 			measuredSince = snap.MeasuredSince
 			sessionSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, snap.SessionIDs)
 			levelOverrides := rt.loadUserLevelOverridesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
+			levelChoices := rt.loadUserLevelModelChoicesByOwners(r.Context(), []int64{actor.UserID})[actor.UserID]
 
 			rawList := filterUsageSessionsBySpace(snap.Sessions, sessionSpaces, contextMode)
 			sortUsageSessions(rawList)
-			quotaShares, byProv := computeUsageQuotaShares(rawList, snap, levelOverrides)
+			quotaShares, byProv := computeUsageQuotaShares(rawList, snap, levelChoices, levelOverrides)
 			quotaDeltas = byProv
-			accumulateUsageSessions(rawList, snap, sessionSpaces, levelOverrides, quotaShares, &acc, since, until, &toolCacheInputs)
+			accumulateUsageSessions(rawList, snap, sessionSpaces, levelChoices, levelOverrides, quotaShares, &acc, since, until, &toolCacheInputs)
 		}
 	}
 
@@ -186,6 +187,7 @@ func parseRFC3339Param(raw string) (time.Time, error) {
 func computeUsageQuotaShares(
 	rawList []ports.UsageSessionRow,
 	snap app.UIUsageSnapshot,
+	levelChoices []domain.LevelModelChoice,
 	levelOverrides []domain.UserLevelOverride,
 ) (map[int64]float64, map[string]domain.AccountQuotaDelta) {
 	deltas := domain.ComputeAccountQuotaDeltas(snap.QuotaHistory)
@@ -198,7 +200,7 @@ func computeUsageQuotaShares(
 		if r.Model != nil {
 			modelStr = strings.TrimSpace(*r.Model)
 		}
-		lvl := resolveUsageSessionLevelOnly(r, snap, levelOverrides)
+		lvl := resolveUsageSessionLevelOnly(r, snap, levelChoices, levelOverrides)
 		inputs = append(inputs, domain.SessionWeightInput{
 			SessionID:     r.ID,
 			ToolAccountID: r.ToolAccountID,
@@ -217,6 +219,7 @@ func computeUsageQuotaShares(
 func resolveUsageSessionLevelOnly(
 	r ports.UsageSessionRow,
 	snap app.UIUsageSnapshot,
+	levelChoices []domain.LevelModelChoice,
 	levelOverrides []domain.UserLevelOverride,
 ) string {
 	if li, ok := snap.Launches[r.ID]; ok {
@@ -225,7 +228,7 @@ func resolveUsageSessionLevelOnly(
 		}
 	}
 	rawReasoning := effortStringFromVal(r.Reasoning)
-	if v, ok := resolvedSessionLevelVal(r.Adapter, r.Model, rawReasoning, levelOverrides).(string); ok {
+	if v, ok := resolvedSessionLevelVal(r.Adapter, r.Model, rawReasoning, levelChoices, levelOverrides).(string); ok {
 		return v
 	}
 	return ""
@@ -293,6 +296,7 @@ func accumulateUsageSessions(
 	rawList []ports.UsageSessionRow,
 	snap app.UIUsageSnapshot,
 	sessionSpaces map[int64]domain.SpaceSet,
+	levelChoices []domain.LevelModelChoice,
 	levelOverrides []domain.UserLevelOverride,
 	quotaShares map[int64]float64,
 	acc *usageAccumulation,
@@ -314,7 +318,7 @@ func accumulateUsageSessions(
 		acc.sumReq += r.Requests
 		acc.engines[eng] += tok
 
-		launcherVal, threadIDVal, threadSubjVal, levelVal := resolveUsageSessionLaunch(r, snap, levelOverrides, tok, acc)
+		launcherVal, threadIDVal, threadSubjVal, levelVal := resolveUsageSessionLaunch(r, snap, levelChoices, levelOverrides, tok, acc)
 		addUsageAgg(acc.repoAgg, r.Repo, tok, r.Requests)
 
 		modelStr := ""
@@ -396,6 +400,7 @@ func accumulateUsageSessions(
 func resolveUsageSessionLaunch(
 	r ports.UsageSessionRow,
 	snap app.UIUsageSnapshot,
+	levelChoices []domain.LevelModelChoice,
 	levelOverrides []domain.UserLevelOverride,
 	tok int64,
 	acc *usageAccumulation,
@@ -420,7 +425,7 @@ func resolveUsageSessionLaunch(
 	}
 	if levelVal == nil {
 		rawReasoning := effortStringFromVal(r.Reasoning)
-		if v, ok := resolvedSessionLevelVal(r.Adapter, r.Model, rawReasoning, levelOverrides).(string); ok {
+		if v, ok := resolvedSessionLevelVal(r.Adapter, r.Model, rawReasoning, levelChoices, levelOverrides).(string); ok {
 			levelVal = &v
 		}
 	}

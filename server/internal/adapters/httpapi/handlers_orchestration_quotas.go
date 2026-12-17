@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"agora/server/internal/app"
 	"agora/server/internal/domain"
@@ -171,6 +170,7 @@ type modelSelectionCandidateJSON struct {
 	Provider    string   `json:"provider"`
 	Rank        int      `json:"rank"`
 	DefaultRank int      `json:"default_rank"`
+	ServesRanks []int    `json:"serves_ranks"`
 	Filling     *float64 `json:"filling"`
 	Saturated   bool     `json:"saturated"`
 	Selected    bool     `json:"selected"`
@@ -227,6 +227,7 @@ func renderModelSelectionLevelEntry(lv app.ModelSelectionLevelView) modelSelecti
 			Provider:    c.Provider,
 			Rank:        c.Rank,
 			DefaultRank: c.DefaultRank,
+			ServesRanks: c.ServesRanks,
 			Filling:     c.Filling,
 			Saturated:   c.Saturated,
 			Selected:    c.Selected,
@@ -279,19 +280,20 @@ func renderModelSelectionLevelEntry(lv app.ModelSelectionLevelView) modelSelecti
 	return entry
 }
 
-type modelSelectionOverrideJSON struct {
-	Tool      string `json:"tool"`
-	Provider  string `json:"provider"`
-	ModelID   string `json:"model_id"`
-	Rank      int    `json:"rank"`
-	UpdatedAt string `json:"updated_at"`
+// modelSelectionChoiceItemJSON is one stored per-level model choice (#838).
+// ModelID "" means "no model at this level".
+type modelSelectionChoiceItemJSON struct {
+	Tool     string `json:"tool"`
+	Provider string `json:"provider"`
+	Rank     int    `json:"rank"`
+	ModelID  string `json:"model_id"`
 }
 
 type modelSelectionViewJSON struct {
 	ToolAccounts []toolAccountViewJSON                   `json:"tool_accounts"`
 	Levels       map[string]modelSelectionLevelEntryJSON `json:"levels"`
 	Tiers        []modelSelectionLevelEntryJSON          `json:"tiers"`
-	Overrides    []modelSelectionOverrideJSON            `json:"overrides"`
+	Choices      []modelSelectionChoiceItemJSON          `json:"choices"`
 }
 
 func renderModelSelectionView(view app.ModelSelectionView) modelSelectionViewJSON {
@@ -308,21 +310,20 @@ func renderModelSelectionView(view app.ModelSelectionView) modelSelectionViewJSO
 			levels[strconv.Itoa(lv.Rank)] = entry
 		}
 	}
-	overrides := make([]modelSelectionOverrideJSON, 0, len(view.Overrides))
-	for _, ov := range view.Overrides {
-		overrides = append(overrides, modelSelectionOverrideJSON{
-			Tool:      ov.Tool,
-			Provider:  ov.Provider,
-			ModelID:   ov.ModelID,
-			Rank:      ov.Rank,
-			UpdatedAt: ov.UpdatedAt.UTC().Format(time.RFC3339),
+	choices := make([]modelSelectionChoiceItemJSON, 0, len(view.Choices))
+	for _, c := range view.Choices {
+		choices = append(choices, modelSelectionChoiceItemJSON{
+			Tool:     c.Tool,
+			Provider: c.Provider,
+			Rank:     c.LevelRank,
+			ModelID:  c.ModelID,
 		})
 	}
 	return modelSelectionViewJSON{
 		ToolAccounts: accounts,
 		Levels:       levels,
 		Tiers:        tiers,
-		Overrides:    overrides,
+		Choices:      choices,
 	}
 }
 
@@ -339,24 +340,24 @@ func (rt *Router) handleGetUIModelSelection(w http.ResponseWriter, r *http.Reque
 func (rt *Router) handlePutUIModelSelectionLevels(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	var body struct {
-		Overrides []struct {
-			Tool     string `json:"tool"`
-			Provider string `json:"provider"`
-			ModelID  string `json:"model_id"`
-			Rank     *int   `json:"rank"`
-		} `json:"overrides"`
+		Choices []struct {
+			Tool     string  `json:"tool"`
+			Provider string  `json:"provider"`
+			Rank     int     `json:"rank"`
+			ModelID  *string `json:"model_id"`
+		} `json:"choices"`
 	}
 	if err := decodeJSONBody(r, &body); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	inputs := make([]app.LevelOverrideInput, 0, len(body.Overrides))
-	for _, ov := range body.Overrides {
-		inputs = append(inputs, app.LevelOverrideInput{
-			Tool:     ov.Tool,
-			Provider: ov.Provider,
-			ModelID:  ov.ModelID,
-			Rank:     ov.Rank,
+	inputs := make([]app.LevelChoiceInput, 0, len(body.Choices))
+	for _, c := range body.Choices {
+		inputs = append(inputs, app.LevelChoiceInput{
+			Tool:     c.Tool,
+			Provider: c.Provider,
+			Rank:     c.Rank,
+			ModelID:  c.ModelID,
 		})
 	}
 	view, err := rt.deps.Orchestration.SetUIModelSelectionLevels(r.Context(), actor, inputs)

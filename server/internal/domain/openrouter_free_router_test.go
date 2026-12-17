@@ -65,12 +65,12 @@ func TestShippedGridRanksTheFreeRouterAtStandard(t *testing.T) {
 		}
 	}
 	for tool, want := range map[string]string{"opencode": "basic", "open-code": "basic", "open_code": "basic"} {
-		if got := ResolveSessionLevel(tool, OpenRouterFreeRouter, "", nil); got != want {
+		if got := ResolveSessionLevel(tool, OpenRouterFreeRouter, "", nil, nil); got != want {
 			t.Errorf("%s router = %q, want %q", tool, got, want)
 		}
 	}
 	// The router has no effort variants: an effort changes nothing to its level.
-	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "high", nil); got != "basic" {
+	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "high", nil, nil); got != "basic" {
 		t.Errorf("router at high = %q, want basic", got)
 	}
 	if got := ModelRank("opencode", OpenRouterFreeRouter); got != BasicRank {
@@ -80,12 +80,12 @@ func TestShippedGridRanksTheFreeRouterAtStandard(t *testing.T) {
 		t.Errorf("the grid lists the router under %q, want opencode", got)
 	}
 	// The owner's settings name it by its declared identifier or by the grid's.
-	moved := []UserLevelOverride{{Tool: "opencode", ModelID: "free", Rank: StandardRank}}
-	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "", moved); got != "standard" {
-		t.Errorf("router moved to standard = %q", got)
+	moved := []LevelModelChoice{{Tool: "opencode", LevelRank: StandardRank, ModelID: "free"}}
+	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "", moved, nil); got != "standard" {
+		t.Errorf("router chosen for standard = %q", got)
 	}
 	off := []UserLevelOverride{{Tool: "opencode", ModelID: OpenRouterFreeRouter, Rank: 0}}
-	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "", off); got != "" {
+	if got := ResolveSessionLevel("opencode", OpenRouterFreeRouter, "", nil, off); got != "" {
 		t.Errorf("a disabled router still has the level %q", got)
 	}
 }
@@ -172,7 +172,7 @@ func TestFreeRouterStaysOutOfAProjectThatRequiresZDR(t *testing.T) {
 	// The level view says why.
 	client := ProjectMarks{Name: "Client site", ClientZDR: true}
 	var seen bool
-	for _, c := range NewDefaultArbiter().ForProject(client, accounts).EvaluateLevelCandidates(ModelsFor(insts), nil, nil, StandardRank, nil, nil) {
+	for _, c := range NewDefaultArbiter().ForProject(client, accounts).EvaluateLevelCandidates(ModelsFor(insts), nil, nil, nil, StandardRank, nil, nil) {
 		if c.ModelID != "free" {
 			continue
 		}

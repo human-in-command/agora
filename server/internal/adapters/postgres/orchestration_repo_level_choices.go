@@ -74,3 +74,52 @@ func (r *OrchestrationRepo) UpsertUserLevelModelChoices(ctx context.Context, own
 	}
 	return nil
 }
+
+// ListUserLevelModelChoicesByOwners returns per-level model choices per owner in
+// one batch query (#838).
+func (r *OrchestrationRepo) ListUserLevelModelChoicesByOwners(ctx context.Context, ownerUserIDs []int64) (map[int64][]domain.LevelModelChoice, error) {
+	out := make(map[int64][]domain.LevelModelChoice)
+	if len(ownerUserIDs) == 0 {
+		return out, nil
+	}
+	seen := make(map[int64]struct{}, len(ownerUserIDs))
+	uniq := make([]int64, 0, len(ownerUserIDs))
+	for _, id := range ownerUserIDs {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		uniq = append(uniq, id)
+	}
+	if len(uniq) == 0 {
+		return out, nil
+	}
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT owner_user_id, tool, provider, level_rank, model_id, updated_at
+		FROM user_level_model_choices
+		WHERE owner_user_id = ANY($1::bigint[])
+		ORDER BY owner_user_id ASC, tool ASC, provider ASC, level_rank ASC
+	`, uniq)
+	if err != nil {
+		return nil, fmt.Errorf("list user level model choices by owners: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var ownerID int64
+		var c domain.LevelModelChoice
+		var updatedAt time.Time
+		if err := rows.Scan(&ownerID, &c.Tool, &c.Provider, &c.LevelRank, &c.ModelID, &updatedAt); err != nil {
+			return nil, fmt.Errorf("scan user level model choice: %w", err)
+		}
+		out[ownerID] = append(out[ownerID], c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate user level model choices by owners: %w", err)
+	}
+	return out, nil
+}

@@ -32,30 +32,31 @@ func effortVariant(tool, modelID, effort string) (AvailableModel, bool) {
 }
 
 // EffortVariantRank returns the rank of a model at an effort that has its own
-// catalog entry, ranked with the owner's settings of that entry. A disabled
-// setting (rank 0) does not lower it. ok is false when the effort changes
-// nothing to the model's rank.
-func EffortVariantRank(tool, modelID, effort string, overrides []UserLevelOverride) (rank int, ok bool) {
+// catalog entry. A per-level choice naming that entry for level max counts as
+// max; a legacy rank-0 row does not lower it. ok is false when the effort
+// changes nothing to the model's rank.
+func EffortVariantRank(tool, modelID, effort string, choices []LevelModelChoice, legacy []UserLevelOverride) (rank int, ok bool) {
 	entry, ok := effortVariant(tool, modelID, effort)
 	if !ok {
 		return 0, false
 	}
-	if ov, has := LookupUserLevelOverride(overrides, entry.Tool, entry.LevelID()); has && ov.Rank > 0 {
-		return ov.Rank, true
+	if lvl := HighestChosenLevel(choices, entry); lvl == MaxRank {
+		return MaxRank, true
 	}
 	return entry.Rank, true
 }
 
 // ContinuationRank returns the level a running session is at, to pick a
-// successor of the same level; 0 when unknown. The owner's settings count, but
-// never raise the session to max.
-func ContinuationRank(tool, modelID, effort string, overrides []UserLevelOverride) int {
+// successor of the same level; 0 when unknown. The owner's per-level choices
+// count, but never raise the session to max.
+func ContinuationRank(tool, modelID, effort string, choices []LevelModelChoice, legacy []UserLevelOverride) int {
+	normTool := NormalizeToolAlias(tool)
 	base := 0
-	if r, _ := sessionRank(NormalizeToolAlias(tool), modelID, effort, nil); r > 0 {
-		base = LevelOfRank(r)
-	}
-	if r, _ := sessionRank(NormalizeToolAlias(tool), modelID, effort, overrides); r > 0 {
-		if lvl := LevelOfRank(r); lvl > 0 && lvl < MaxRank {
+	if entry, ok := NamedModelEntry(normTool, modelID, effort); ok {
+		if lvl := LevelOfRank(entry.Rank); lvl > 0 {
+			base = lvl
+		}
+		if lvl := HighestChosenLevel(choices, entry); lvl > 0 && lvl < MaxRank {
 			return lvl
 		}
 	}
@@ -71,18 +72,26 @@ type LevelFallback struct {
 }
 
 // NewLevelFallback compares the level requested with the one the resolved
-// (tool, model, effort) gives; nil when they match or when the unoverridden
-// grid line covers requestedRank through its up_to range. reason says why.
-func NewLevelFallback(requestedRank int, tool, modelID, effort string, overrides []UserLevelOverride, reason string) *LevelFallback {
+// (tool, model, effort) gives under the owner's per-level choices; nil when
+// they match or when the model's served levels cover requestedRank. reason
+// says why.
+func NewLevelFallback(requestedRank int, tool, modelID, effort string, choices []LevelModelChoice, legacy []UserLevelOverride, reason string) *LevelFallback {
 	requested := LevelRoles[requestedRank]
 	if requested == "" {
 		return nil
 	}
-	rank, upToRank, _ := sessionModel(NormalizeToolAlias(tool), modelID, effort, overrides)
-	if (AvailableModel{Rank: rank, UpToRank: upToRank}).ServesRank(requestedRank) {
+	served := NamedModelServedLevels(tool, modelID, effort, "", choices, legacy)
+	if served.Computed() && served.Has(requestedRank) {
 		return nil
 	}
-	obtained := LevelRoles[LevelOfRank(rank)]
+	// The obtained level is the model's base level ("" when a legacy rank-0
+	// row disables it), as before: the up_to range stays part of its defaults.
+	obtained := ""
+	if ranks := served.Ranks(); len(ranks) == 0 {
+		obtained = ""
+	} else if entry, ok := NamedModelEntry(tool, modelID, effort); ok {
+		obtained = LevelRoles[LevelOfRank(entry.Rank)]
+	}
 	if obtained == requested {
 		return nil
 	}

@@ -312,7 +312,7 @@ func (s *WorkerService) selectCreditFailoverTarget(ctx context.Context, c credit
 			}
 		}
 	}
-	rank := domain.ContinuationRank(c.tool, c.sess.Model, c.sess.Reasoning, inputs.overrides)
+	rank := domain.ContinuationRank(c.tool, c.sess.Model, c.sess.Reasoning, inputs.choices, inputs.overrides)
 	sessInstallations := domain.InstallationsForProject(arbiterCtx.targetInstallations, inputs.accounts, c.project)
 	var onMachine []domain.Installation
 	for _, inst := range sessInstallations {
@@ -331,7 +331,7 @@ func (s *WorkerService) selectCreditFailoverTarget(ctx context.Context, c credit
 	}
 	// As for a launch, a model of the grid takes the exact ID its tool declares:
 	// the host connector refuses any other.
-	sessCatalog := resolveArbitrableModelsForAccounts(onMachine, inputs.accounts, inputs.overrides)
+	sessCatalog := resolveArbitrableModelsForAccounts(onMachine, inputs.accounts, inputs.choices, inputs.overrides)
 	if domain.AllKnownInstallationsSuspended(knownOnMachine, inputs.accounts) {
 		sessCatalog = nil
 	}

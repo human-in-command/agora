@@ -1812,6 +1812,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 				}
 			}
 			levelOverridesByOwner := rt.loadUserLevelOverridesByOwners(ctx, sessOwnerIDs)
+	levelChoicesByOwner := rt.loadUserLevelModelChoicesByOwners(ctx, sessOwnerIDs)
 			requestedLevels := rt.requestedSessionLevels(ctx, sessionIDs)
 			for _, sr := range sList {
 				// Emit one node per handoff chain (the head session).
@@ -1927,7 +1928,7 @@ func (rt *Router) buildUIOverviewJSON(ctx context.Context, actor domain.Actor, w
 					})
 					modelVal = sr.model
 					effortVal = sr.reasoning
-					levelVal = resolvedSessionLevelVal(sr.agentType, sr.model, effortStringFromVal(sr.reasoning), levelOverridesByOwner[sr.ownerUserID])
+					levelVal = resolvedSessionLevelVal(sr.agentType, sr.model, effortStringFromVal(sr.reasoning), levelChoicesByOwner[sr.ownerUserID], levelOverridesByOwner[sr.ownerUserID])
 					agentHandleVal = sr.handle
 					agentNameVal = sr.agentName
 					repoVal = sr.repo

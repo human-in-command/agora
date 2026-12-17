@@ -200,6 +200,11 @@ func (r *stubWorkerRepo) ListUserLevelOverrides(context.Context, int64) ([]domai
 	return nil, nil
 }
 
+func (r *stubWorkerRepo) ListUserLevelModelChoices(context.Context, int64) ([]domain.LevelModelChoice, error) {
+	return nil, nil
+}
+
+
 func (r *stubWorkerRepo) ListOpenCreditSessions(_ context.Context, ownerID int64) ([]ports.WorkerCreditSession, error) {
 	return r.creditSess[ownerID], nil
 }

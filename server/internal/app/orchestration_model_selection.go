@@ -38,19 +38,22 @@ func (s *OrchestrationService) GetUIModelSelection(ctx context.Context, actor do
 	}
 	activeByProv, idleByProv := s.modelSelectionSessionCounts(ctx, actor.UserID, installations, accounts, now)
 	accViews, quotaAccounts, arb := buildModelSelectionAccountViews(accounts, quotas, installations, activeByProv, idleByProv, now)
-	var overrides []domain.UserLevelOverride
+	var legacy []domain.UserLevelOverride
 	if ovs, ovErr := s.repo.ListUserLevelOverrides(ctx, actor.UserID); ovErr == nil {
-		overrides = ovs
+		legacy = ovs
+	}
+	var choices []domain.LevelModelChoice
+	if chs, chErr := s.repo.ListUserLevelModelChoices(ctx, actor.UserID); chErr == nil {
+		choices = chs
 	}
 	catalog := domain.ExpandLocalGridModels(domain.ModelsFor(installations), accounts)
-	effectiveCatalog := domain.ApplyUserLevelOverrides(catalog, overrides, true)
 	inCatalog := declaredModelCatalogFunc(installations)
-	levels := buildModelSelectionLevels(arb, catalog, effectiveCatalog, overrides, quotaAccounts, accounts, inCatalog)
+	levels := buildModelSelectionLevels(arb, catalog, choices, legacy, quotaAccounts, accounts, inCatalog)
 	return ModelSelectionView{
 		AutoSwitchOnUnavailable: autoSwitch,
 		Accounts:                accViews,
 		Levels:                  levels,
-		Overrides:               overrides,
+		Choices:                 choices,
 		EvaluatedAt:             now,
 	}, nil
 }
@@ -185,7 +188,8 @@ func declaredModelsByTool(installations []domain.Installation) map[string]map[st
 	return declaredByTool
 }
 
-func buildModelSelectionLevels(arb domain.Arbiter, catalog, effectiveCatalog []domain.AvailableModel, overrides []domain.UserLevelOverride, quotaAccounts map[string]domain.QuotaAccount, accounts []domain.ToolAccount, inCatalog func(tool, modelID string) bool) []ModelSelectionLevelView {
+func buildModelSelectionLevels(arb domain.Arbiter, catalog []domain.AvailableModel, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride, quotaAccounts map[string]domain.QuotaAccount, accounts []domain.ToolAccount, inCatalog func(tool, modelID string) bool) []ModelSelectionLevelView {
+	effectiveCatalog := domain.ApplyLevelChoices(catalog, choices, legacy)
 	ranks := domain.AllLevelRanks
 	levels := make([]ModelSelectionLevelView, 0, len(ranks))
 	// As a launch tied to no project would get, unless that gives nothing.
@@ -210,7 +214,7 @@ func buildModelSelectionLevels(arb domain.Arbiter, catalog, effectiveCatalog []d
 			}
 		}
 		slug := domain.LevelRoles[r]
-		candidates := arb.EvaluateLevelCandidates(catalog, overrides, quotaAccounts, r, choice, inCatalog)
+		candidates := arb.EvaluateLevelCandidates(catalog, choices, legacy, quotaAccounts, r, choice, inCatalog)
 		levels = append(levels, ModelSelectionLevelView{
 			Rank:        r,
 			Slug:        slug,
@@ -225,7 +229,7 @@ func buildModelSelectionLevels(arb domain.Arbiter, catalog, effectiveCatalog []d
 	return levels
 }
 
-// ListUserLevelOverridesByOwners loads per-owner cognitive tier overrides in a
+// ListUserLevelOverridesByOwners loads per-owner legacy level overrides in a
 // single batch query through OrchestrationLevelRepository.
 func (s *OrchestrationService) ListUserLevelOverridesByOwners(ctx context.Context, ownerUserIDs []int64) (map[int64][]domain.UserLevelOverride, error) {
 	if s == nil || s.repo == nil || len(ownerUserIDs) == 0 {
@@ -234,111 +238,13 @@ func (s *OrchestrationService) ListUserLevelOverridesByOwners(ctx context.Contex
 	return s.repo.ListUserLevelOverridesByOwners(ctx, ownerUserIDs)
 }
 
-// SetUIModelSelectionLevels persists per-user cognitive tier overrides for
-// PUT /api/v3/ui/model-selection/levels and returns the refreshed view.
-func (s *OrchestrationService) SetUIModelSelectionLevels(ctx context.Context, actor domain.Actor, inputs []LevelOverrideInput) (ModelSelectionView, error) {
-	if actor.Kind != domain.ActorOperator && !actor.CanAdmin() {
-		return ModelSelectionView{}, domain.Forbidden(
-			apiv3.CodeUIOnly,
-			"Model selection configuration is reserved for human operators.",
-			"Authenticate through the web interface.",
-		)
+// ListUserLevelModelChoicesByOwners loads per-owner per-level model choices
+// (#838) in a single batch query through OrchestrationLevelRepository.
+func (s *OrchestrationService) ListUserLevelModelChoicesByOwners(ctx context.Context, ownerUserIDs []int64) (map[int64][]domain.LevelModelChoice, error) {
+	if s == nil || s.repo == nil || len(ownerUserIDs) == 0 {
+		return nil, nil
 	}
-	now := s.clock.Now().UTC()
-	upserts, resets, err := parseLevelOverrideInputs(actor.UserID, inputs, now)
-	if err != nil {
-		return ModelSelectionView{}, err
-	}
-	if err := s.persistLevelOverrides(ctx, actor, upserts, resets, now); err != nil {
-		return ModelSelectionView{}, err
-	}
-	return s.GetUIModelSelection(ctx, actor)
-}
-
-func parseLevelOverrideInputs(ownerUserID int64, inputs []LevelOverrideInput, now time.Time) ([]domain.UserLevelOverride, [][3]string, error) {
-	var upserts []domain.UserLevelOverride
-	var resets [][3]string
-	for i, in := range inputs {
-		tool := domain.NormalizeToolAlias(in.Tool)
-		prov := strings.ToLower(strings.TrimSpace(in.Provider))
-		modelID := strings.TrimSpace(in.ModelID)
-		if tool == "" {
-			return nil, nil, domain.InvalidInput(
-				apiv3.CodeInvalidField,
-				fmt.Sprintf("overrides[%d].tool is required.", i),
-				"Specify a valid CLI tool name for each level override.",
-				apiv3.FieldProblem{Name: "overrides", Problem: "tool is required"},
-			)
-		}
-		if modelID == "" {
-			return nil, nil, domain.InvalidInput(
-				apiv3.CodeInvalidField,
-				fmt.Sprintf("overrides[%d].model_id is required.", i),
-				"Specify a valid model identifier for each level override.",
-				apiv3.FieldProblem{Name: "overrides", Problem: "model_id is required"},
-			)
-		}
-		if in.Rank == nil {
-			resets = append(resets, [3]string{tool, prov, modelID})
-			continue
-		}
-		if !domain.IsValidOverrideRank(*in.Rank) {
-			return nil, nil, domain.InvalidInput(
-				apiv3.CodeInvalidField,
-				fmt.Sprintf("overrides[%d].rank (%d) must be 0 (disabled) or one of 10, 20, 30, 40, 50.", i, *in.Rank),
-				"Use 0 to disable a model, or 10 (basic), 20 (standard), 30 (advanced), 40 (expert), 50 (max).",
-				apiv3.FieldProblem{Name: "overrides", Problem: "invalid rank"},
-			)
-		}
-		upserts = append(upserts, domain.UserLevelOverride{
-			OwnerUserID: ownerUserID,
-			Tool:        tool,
-			Provider:    prov,
-			ModelID:     modelID,
-			Rank:        *in.Rank,
-			UpdatedAt:   now,
-		})
-	}
-	return upserts, resets, nil
-}
-
-func (s *OrchestrationService) persistLevelOverrides(ctx context.Context, actor domain.Actor, upserts []domain.UserLevelOverride, resets [][3]string, now time.Time) error {
-	persist := func(txCtx context.Context) error {
-		return s.persistLevelOverridesInTx(txCtx, actor, upserts, resets, now)
-	}
-	if s.tx != nil {
-		return s.tx.WithinTx(ctx, persist)
-	}
-	return persist(ctx)
-}
-
-func (s *OrchestrationService) persistLevelOverridesInTx(txCtx context.Context, actor domain.Actor, upserts []domain.UserLevelOverride, resets [][3]string, now time.Time) error {
-	stored, err := s.repo.ListUserLevelOverrides(txCtx, actor.UserID)
-	if err != nil {
-		return err
-	}
-	resetKeys := levelOverrideResetKeys(stored, resets)
-	return s.repo.UpsertUserLevelOverrides(txCtx, actor.UserID, upserts, resetKeys, now)
-}
-
-func levelOverrideResetKeys(stored []domain.UserLevelOverride, resets [][3]string) [][3]string {
-	resetKeys := append([][3]string(nil), resets...)
-	seenReset := make(map[[3]string]bool, len(resetKeys))
-	for _, key := range resetKeys {
-		seenReset[key] = true
-	}
-	for _, reset := range resets {
-		for _, ov := range stored {
-			if domain.OverrideMatchesModelForProvider(ov, reset[0], reset[1], reset[2]) {
-				key := [3]string{ov.Tool, ov.Provider, ov.ModelID}
-				if !seenReset[key] {
-					resetKeys = append(resetKeys, key)
-					seenReset[key] = true
-				}
-			}
-		}
-	}
-	return resetKeys
+	return s.repo.ListUserLevelModelChoicesByOwners(ctx, ownerUserIDs)
 }
 
 // ListUIToolAccounts returns tool accounts with their quotas and installations for GET /api/v3/ui/tool-accounts.

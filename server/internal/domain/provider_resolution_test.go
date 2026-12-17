@@ -165,7 +165,7 @@ func TestEvaluateLevelCandidatesCrossPair(t *testing.T) {
 		{ID: 8, Provider: "anthropic", ZDR: ZDRMarkYes},
 	}
 	a := NewDefaultArbiter().ForProject(ProjectMarks{ClientZDR: true}, accounts)
-	got := byModel(a.EvaluateLevelCandidates(catalog, nil, nil, StandardRank, nil, nil))
+	got := byModel(a.EvaluateLevelCandidates(catalog, nil, nil, nil, StandardRank, nil, nil))
 	if c := got["claude-opus-5-5"]; c.Eligible || c.Reason != "zdr_excluded" {
 		t.Fatalf("claude-code on OpenRouter account = %+v, want ineligible zdr_excluded", c)
 	}
@@ -176,7 +176,7 @@ func TestEvaluateLevelCandidatesCrossPair(t *testing.T) {
 	// Suspended account: judged on the candidate's account either.
 	a = NewDefaultArbiter()
 	a.Suspended = map[string]bool{"openrouter": true}
-	got = byModel(a.EvaluateLevelCandidates(catalog, nil, nil, StandardRank, nil, nil))
+	got = byModel(a.EvaluateLevelCandidates(catalog, nil, nil, nil, StandardRank, nil, nil))
 	if c := got["claude-opus-5-5"]; c.Eligible || c.Reason != "suspended" {
 		t.Fatalf("claude-code on suspended OpenRouter account = %+v, want ineligible suspended", c)
 	}
