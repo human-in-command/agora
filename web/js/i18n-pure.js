@@ -4412,6 +4412,7 @@ export const DICT = {
     'admin.enroll_guide': 'Enrôler une nouvelle machine',
 
     'act.working_one': 'travaille',
+    'act.working_many': 'travaillent',
     'act.thread_working': 'Agent au travail dans ce fil',
     'act.thread_working_via': 'En cours via {via}',
     'act.thread_working_agents': 'Au travail : {agents}',
@@ -4475,6 +4476,7 @@ export const DICT = {
 
     'pt.await_one': '{liste} attend ta réponse.',
     'pt.await_many': '{liste} attendent ta réponse.',
+    'pt.and': ' et ',
     'pt.to_decide': 'À trancher',
     'pt.later': 'Plus tard',
     'pt.decided': 'Tranchées',
@@ -9340,6 +9342,7 @@ export const DICT = {
     'admin.enroll_guide': 'Enroll a new machine',
 
     'act.working_one': 'working',
+    'act.working_many': 'working',
     'act.thread_working': 'Agent working in this thread',
     'act.thread_working_via': 'In progress via {via}',
     'act.thread_working_agents': 'Working: {agents}',
@@ -9403,6 +9406,7 @@ export const DICT = {
 
     'pt.await_one': '{liste} awaits your answer.',
     'pt.await_many': '{liste} await your answer.',
+    'pt.and': ' and ',
     'pt.to_decide': 'To decide',
     'pt.later': 'Later',
     'pt.decided': 'Decided',

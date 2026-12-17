@@ -40,6 +40,120 @@ test('parité stricte des clés entre DICT.fr et DICT.en', () => {
   for (const k of fr) assert.equal(vars(I.DICT.en[k]), vars(I.DICT.fr[k]), `variables différentes : ${k}`);
 });
 
+test('toute clé littérale passée à t, tr, tp, tn existe dans les deux catalogues', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  // The comments go first: a '/*' inside a string must not swallow live code.
+  const stripComments = (raw) => {
+    let out = '', i = 0, q = null;
+    while (i < raw.length) {
+      const c = raw[i], n = raw[i + 1];
+      if (q) {
+        out += c;
+        if (c === '\\') { out += n ?? ''; i += 2; continue; }
+        if (c === q) q = null;
+        i += 1; continue;
+      }
+      if (c === '/' && n === '/') { while (i < raw.length && raw[i] !== '\n') i += 1; continue; }
+      if (c === '/' && n === '*') { i += 2; while (i < raw.length && !(raw[i] === '*' && raw[i + 1] === '/')) i += 1; i += 2; continue; }
+      if (c === "'" || c === '"' || c === '`') { q = c; out += c; i += 1; continue; }
+      out += c; i += 1;
+    }
+    return out;
+  };
+  // The keys of a first argument: one literal, or the branches of a ternary
+  // (`cond ? 'a' : 'b'`), or either side of a nullish/logical fallback
+  // (`x ?? 'k'`). The condition of a ternary never holds a key, and an
+  // argument that indexes, calls or concatenates is run time: no key.
+  const keysOf = (t) => {
+    t = t.trim();
+    if (!t) return [];
+    if (t.startsWith('(')) { // a fully parenthesised expression
+      let d = 0, q = null;
+      for (let i = 0; i < t.length; i += 1) {
+        const c = t[i];
+        if (q) { if (c === '\\') i += 1; else if (c === q) q = null; continue; }
+        if (c === "'" || c === '"' || c === '`') { q = c; continue; }
+        if (c === '(') d += 1;
+        else if (c === ')') { d -= 1; if (d === 0) { if (i === t.length - 1) return keysOf(t.slice(1, -1)); break; } }
+      }
+    }
+    if (t.startsWith("'")) { // one literal as the whole argument
+      const m = /^'(?:[^'\\]|\\.)*'$/.exec(t);
+      return m ? [m[0].slice(1, -1)] : [];
+    }
+    const chars = []; // the significant characters: outside strings, outside (), [], {}
+    { let q = null, d = 0;
+      for (let i = 0; i < t.length; i += 1) {
+        const c = t[i];
+        if (q) { if (c === '\\') i += 1; else if (c === q) q = null; continue; }
+        if (c === "'" || c === '"' || c === '`') { q = c; continue; }
+        if (c === '(' || c === '[' || c === '{') { d += 1; continue; }
+        if (c === ')' || c === ']' || c === '}') { d -= 1; continue; }
+        if (d === 0) chars.push([c, i]);
+      } }
+    const isTern = (j) => chars[j][0] === '?' && chars[j + 1] !== undefined && chars[j + 1][0] !== '?' && chars[j + 1][0] !== '.';
+    const q = chars.findIndex((_, j) => isTern(j));
+    if (q !== -1) { // cond ? a : b, with the branches as the only keys
+      let depth = 0, colon = -1;
+      for (let j = q + 1; j < chars.length; j += 1) {
+        const c = chars[j][0];
+        if (isTern(j)) depth += 1;
+        else if (c === ':') { if (depth === 0) { colon = chars[j][1]; break; } depth -= 1; }
+      }
+      if (colon !== -1) return [...keysOf(t.slice(chars[q][1] + 1, colon)), ...keysOf(t.slice(colon + 1))];
+      return [];
+    }
+    for (const op of ['??', '||', '&&']) { // a fallback: either side can be the key
+      const e = chars.findIndex((_, j) => chars[j][0] === op[0] && chars[j + 1] !== undefined && chars[j + 1][0] === op[1]);
+      if (e !== -1) return [...keysOf(t.slice(0, chars[e][1])), ...keysOf(t.slice(chars[e][1] + 2))];
+    }
+    return [];
+  };
+  // Every literal key in the first argument of each t/tr/tp/tn call; a key
+  // ending with '_' is a prefix, skipped. tn(base, n) reads `${base}_one`
+  // and `${base}_many` in the catalogs.
+  const CALL = /(?<![A-Za-z0-9_$."'])(?:t|tr|tp|tn)\(/g;
+  const seen = new Map();
+  for (const f of readdirSync(STATIC + 'js').filter((x) => x.endsWith('.js'))) {
+    const src = stripComments(readFileSync(STATIC + 'js/' + f, 'utf8'));
+    let m;
+    CALL.lastIndex = 0;
+    while ((m = CALL.exec(src))) {
+      let i = m.index + m[0].length, depth = 1, q = null, arg = '', closed = false;
+      while (i < src.length && !closed) {
+        const c = src[i], n = src[i + 1];
+        if (q) {
+          arg += c;
+          if (c === '\\') { arg += n ?? ''; i += 2; continue; }
+          if (c === q) q = null;
+          i += 1; continue;
+        }
+        if (c === "'" || c === '"' || c === '`') { q = c; arg += c; i += 1; continue; }
+        if (c === '(' || c === '[' || c === '{') { depth += 1; arg += c; i += 1; continue; }
+        if (c === ')' || c === ']' || c === '}') {
+          depth -= 1;
+          if (depth === 0) closed = true; else arg += c;
+          i += 1; continue;
+        }
+        if (c === ',' && depth === 1) { closed = true; i += 1; continue; }
+        arg += c;
+        i += 1;
+      }
+      const isTn = m[0].startsWith('tn');
+      for (const k of keysOf(arg)) {
+        if (k.endsWith('_')) continue;
+        for (const key of isTn ? [`${k}_one`, `${k}_many`] : [k]) {
+          if (!seen.has(key)) seen.set(key, new Set());
+          seen.get(key).add(f);
+        }
+      }
+    }
+  }
+  const absents = [...seen.keys()].filter((k) => !I.DICT.fr[k] || !I.DICT.en[k])
+    .map((k) => `${k} (${[...seen.get(k)].join(', ')})`);
+  assert.deepEqual(absents, [], `clés passées au t/tr/tp/tn mais absentes d'un catalogue : ${absents.join(' ; ')}`);
+});
+
 test('quota ribbon technical cause labels exist in French and English', () => {
   for (const key of ['forfaits.cause_quota_endpoint', 'forfaits.cause_quota_endpoint_short',
     'forfaits.cause_unknown', 'forfaits.cause_unknown_short']) {
@@ -71,7 +185,7 @@ test('couverture EN complète des 5 écrans vitrine (zéro libellé FR résiduel
   const { readFileSync } = await import('node:fs');
   // 1. All the critical keys of the 5 views are translated into English (distinct from FR)
   const clesCritiques = [
-    'ra.label', 'ra.off', 'pt.to_decide', 'pt.later', 'pt.decided',
+    'act.working_many', 'ra.label', 'ra.off', 'pt.to_decide', 'pt.later', 'pt.decided',
     'pt.recommended_badge', 'pt.opt_placeholder', 'pt.send', 'pt.relance_concise',
     'pt.relance_context', 'pt.close_q', 'pt.await_many', 'threads.goal', 'threads.wakeups',
     'threads.no_wakeup', 'threads.schedule', 'threads.details', 'threads.compose_ph',
