@@ -291,7 +291,7 @@
     "server/internal/adapters/httpapi/stage_timer_batch.go": 0,
     "server/internal/adapters/httpapi/stage_timer_route.go": 0,
     "server/internal/adapters/httpapi/static.go": 0,
-    "server/internal/adapters/httpapi/team_context_visibility.go": 8,
+    "server/internal/adapters/httpapi/team_context_visibility.go": 3,
     "server/internal/adapters/httpapi/telemetry.go": 21,
     "server/internal/adapters/httpapi/thread_activity.go": 0,
     "server/internal/adapters/httpapi/thread_context.go": 5,
@@ -309,8 +309,8 @@
     "server/internal/adapters/httpapi/handlers_ui_autohandoff_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_documents_dto.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_quotas.go": 1,
-    "server/internal/adapters/httpapi/handlers_ui_people.go": 8,
-    "server/internal/adapters/httpapi/handlers_ui_people_types.go": 1,
+    "server/internal/adapters/httpapi/handlers_ui_people.go": 0,
+    "server/internal/adapters/httpapi/handlers_ui_people_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_helpers.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_home.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_home_types.go": 0,
@@ -327,7 +327,7 @@
     "server/internal/adapters/httpapi/handlers_ui_reconnects.go": 3,
     "server/internal/adapters/httpapi/handlers_ui_telemetry.go": 2
   },
-  "httpapi_untyped_maps_total": 664,
+  "httpapi_untyped_maps_total": 650,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
