@@ -39,6 +39,10 @@ const (
 // conversation busy.
 var ResumeWait = 5 * time.Second
 
+// AfterFunc: the timer behind the queue's re-pushes and reclaim waits — a var
+// so tests inject one and no test really waits.
+var AfterFunc = time.AfterFunc
+
 // backoff (pure): the delay before re-pushing a failed batch, from the
 // retry facts of that failed turn alone. The table:
 //   - transient with a requested delay: min(retryAfter, 5m)
@@ -207,7 +211,7 @@ func (q *Queue[C]) push() {
 	q.inProgress = false
 	if r.Outcome == TurnWaiting && !q.closed {
 		q.file = append(batch, q.file...)
-		time.AfterFunc(ResumeWait, q.push)
+		AfterFunc(ResumeWait, q.push)
 		if q.restartPending {
 			q.restartPending = false
 			q.Restart()
@@ -221,7 +225,7 @@ func (q *Queue[C]) push() {
 		d := backoff(q.failures+1, r.RetryAfter, r.Transient)
 		q.failures++
 		q.next = time.Now().Add(d)
-		time.AfterFunc(d, q.push)
+		AfterFunc(d, q.push)
 	} else if r.Outcome == TurnEntered {
 		q.failures, q.next = 0, time.Time{}
 		for _, e := range batch {
@@ -291,7 +295,7 @@ func (q *Queue[C]) TakeInTurn(confirmWait time.Duration) ([]Entry, string) {
 	hand := fmt.Sprintf("%d-%d", time.Now().UnixNano(), q.hands)
 	q.handed = append(q.handed, handedEntry{name: hand, at: time.Now(), wait: confirmWait, batch: batch})
 	q.mu.Unlock()
-	time.AfterFunc(confirmWait, q.push)
+	AfterFunc(confirmWait, q.push)
 	if note != "" {
 		q.hooks.SpineJournal("conversation %s : %s", q.key, note)
 	}

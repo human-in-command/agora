@@ -485,13 +485,9 @@ func TestAttachOnce(t *testing.T) {
 // in the turnspine.Turn interface: a wrapper hiding it does not compile.
 func TestMemorizeKeepsFingerprintOfNewAgentStart(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("shell script")
+		t.Skip("no /bin/sh")
 	}
 	tmp := t.TempDir()
-	bin := filepath.Join(tmp, "cursor-agent")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	repo := filepath.Join(tmp, "repo")
 	if err := os.MkdirAll(repo, 0o755); err != nil {
 		t.Fatal(err)
@@ -503,15 +499,15 @@ func TestMemorizeKeepsFingerprintOfNewAgentStart(t *testing.T) {
 	a.FileState = filepath.Join(tmp, "state.json")
 	a.TurnsFolder = filepath.Join(tmp, "turns")
 	a.Convs, a.ByJob = map[string]*conversation{}, map[string]*conversation{}
-	a.Candidates = func() []string { return []string{bin} }
 	a.OffService = nil // the command runs directly
-	// Start and LaunchFile stay NewAgent's own (turnspine.Start / StartOnFiles)
+	// Start and LaunchFile stay NewAgent's own (turnspine.Start / StartOnFiles);
+	// the turn's command is /bin/sh, no script is written
 
 	conv := &conversation{Record: turnspine.Record{Key: "cursor-5-1", Job: "cursor-5-1", Folder: repo}}
 	a.Convs[conv.SpineKey()] = conv
 	a.ByJob[conv.SpineJob()] = conv
 
-	turn, detached, err := turnspine.LaunchProcess(&a.Core, []string{bin, "-p", "hi"}, repo, nil, "cursor-5-1")
+	turn, detached, err := turnspine.LaunchProcess(&a.Core, []string{"/bin/sh", "-c", "sleep 30"}, repo, nil, "cursor-5-1")
 	if err != nil {
 		t.Fatal(err)
 	}

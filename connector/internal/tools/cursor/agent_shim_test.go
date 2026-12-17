@@ -3,6 +3,7 @@ package cursor
 import (
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -65,35 +66,46 @@ func TestMessagesEnterBetweenTwoTools(t *testing.T) {
 	}
 }
 
-// The hook gave up before handing the messages to Cursor: not read, and
-// delivered again.
+// The hook never confirms: a batch handed to the turn in flight goes back at
+// the head of the queue on the next take, so it is delivered again. The takes
+// are direct calls with wait 0 (reclaimable at once) and the queue's timers
+// are captured, not fired: no real wait, deterministic.
 func TestUnconfirmedMessagesDeliveredAgain(t *testing.T) {
-	// The hook never confirms: once the wait is out, a push puts the handed
-	// batch back at the head of the queue. The wait is read when the batch is
-	// handed, so it is shortened before anything is taken.
-	old := confirmWait
-	confirmWait = 50 * time.Millisecond
-	t.Cleanup(func() { confirmWait = old })
+	var tmu sync.Mutex
+	var timers []func()
+	old := turnspine.AfterFunc
+	turnspine.AfterFunc = func(_ time.Duration, f func()) *time.Timer {
+		tmu.Lock()
+		timers = append(timers, f)
+		tmu.Unlock()
+		return nil
+	}
+	t.Cleanup(func() { turnspine.AfterFunc = old })
+
 	a, _, l := agentInTurn(t)
-	l.Deliver("[msg 41] emma", map[string]any{"id": "41"})
-	if text, _ := a.betweenTools("cursor-1-1", agentKey); !strings.Contains(text, "msg 41") {
-		t.Fatalf("slipped text %q", text)
+	for _, m := range []string{"41", "42"} {
+		if err := l.Deliver("[msg "+m+"] emma", map[string]any{"id": m, "fil": "3"}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	l.Deliver("[msg 42] emma", map[string]any{"id": "42"})
-	if e := strings.Join(l.Entered(), ","); e != "40" {
-		t.Fatalf("entered %q", e)
+	a.Jobs.Wait() // the pushes requeued everything: the turn is busy by construction
+	if p := l.Pending(); p != 2 {
+		t.Fatalf("pending %d, want 2", p)
 	}
-	time.Sleep(3 * confirmWait)
-	l.Deliver("[msg 43] emma", map[string]any{"id": "43"}) // triggers a push, which reclaims
-	deadline := time.Now().Add(5 * time.Second)
-	for l.Pending() != 3 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+	batch, hand := l.TakeInTurn(0)
+	if hand == "" || len(batch) != 2 {
+		t.Fatalf("first take: hand=%q batch=%+v, want a hand and the two messages", hand, batch)
 	}
-	if p := l.Pending(); p != 3 {
-		t.Fatalf("pending %d, want 3 (41 back at the head, 42, 43)", p)
+	// never confirmed: the next take reclaims the batch, back at the head
+	batch2, hand2 := l.TakeInTurn(0)
+	if hand2 == hand {
+		t.Fatal("the second take handed the same name")
 	}
-	if text, _ := a.betweenTools("cursor-1-1", agentKey); !strings.Contains(text, "msg 41") {
-		t.Fatalf("the unconfirmed batch is delivered again: %q", text)
+	if len(batch2) != 2 || batch2[0].ID != "41" || batch2[1].ID != "42" {
+		t.Fatalf("the unconfirmed batch is delivered again, at the head: %+v", batch2)
+	}
+	if e := l.Entered(); len(e) != 0 {
+		t.Fatalf("entered %q, want nothing (the hook never confirmed)", e)
 	}
 }
 
