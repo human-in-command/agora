@@ -1615,7 +1615,8 @@ export function framingCorrection(box, l, h, targeted = FRAMING.vise, margins = 
 
 /**
  * The tool of a session, as the icon draws it: `claude` (Claude Code), `cursor` (Cursor),
- * `zcode` (ZCode), `codex` (Codex), or `autre`: the `icone` of the tool sheet.
+ * `zcode` (ZCode), `codex` (Codex), `gemini` (Gemini), `opencode` (OpenCode), `vibe`
+ * (Mistral Vibe), `grok` (Grok Build), or `autre`: the `icone` of the tool sheet.
  */
 export function toolOf(agentKind) {
   const f = Object.hasOwn(TOOLS, agentKind) ? TOOLS[agentKind] : null;
