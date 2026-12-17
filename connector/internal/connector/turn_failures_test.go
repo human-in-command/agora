@@ -77,3 +77,42 @@ func TestActionDetailInTheLog(t *testing.T) {
 		t.Errorf("rejected: %q", got)
 	}
 }
+
+// A success is reported the first time a session succeeds since the connector
+// started, then only after a reported failure — and the session is marked
+// only once the server answered, so a lost success is sent again.
+func TestSuccessReportedUntilTheServerAnswers(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	ok := contract.TurnResult{Key: "k"}
+	gaveUp := contract.TurnResult{Key: "k", Cause: "Not Found: The requested model demo-7b does not exist (HTTP 404)", GaveUp: true}
+
+	var w turnTroubles
+	// first success since start: due
+	if !w.successDue("k") {
+		t.Fatal("the first success since start must be reported")
+	}
+	w.due("k", ok, now) // resets the failure series, but does NOT mark
+	// the call did not reach the server (no markSuccess): still due
+	if !w.successDue("k") {
+		t.Fatal("a success the server never took must stay due")
+	}
+	w.markSuccess("k") // the server answered
+	if w.successDue("k") {
+		t.Fatal("once marked, a plain success is not reported again")
+	}
+	// a reported failure, then a success: due again, marked after the answer
+	if !w.due("k", gaveUp, now.Add(10*time.Hour)) {
+		t.Fatal("a gave-up failure must be reported at once")
+	}
+	if !w.successDue("k") {
+		t.Fatal("a success after a reported failure must be reported")
+	}
+	w.due("k", ok, now.Add(11*time.Hour))
+	if !w.successDue("k") {
+		t.Fatal("still unmarked: must stay due until the server answers")
+	}
+	w.markSuccess("k")
+	if w.successDue("k") {
+		t.Fatal("marked now: not due anymore")
+	}
+}
