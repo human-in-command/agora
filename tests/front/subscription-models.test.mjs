@@ -314,6 +314,15 @@ test('accountToolOptions puts Automatic first, observed tools next, then remaini
   assert.deepEqual(accountToolOptions(null)[0], { value: '', label: 'Automatique' });
 });
 
+test('localAccountStatus counts the places of a local server once, however many tools reach it', () => {
+  const reading = { tool_account_id: 7, available: true, status: 'ready', warm: true, max_slots: 2, available_slots: 1 };
+  const st = localAccountStatus({
+    id: 7, type: 'local', billing_tier: 'local',
+    installations: ['opencode', 'pi', 'dsh'].map((tool) => ({ tool, accounts: [{ ...reading }] })),
+  });
+  assert.deepEqual([st.state, st.slotsUsed, st.slotsMax], ['ready', 1, 2]);
+});
+
 test('localAccountStatus computes Ready, Cold, Busy, Offline and X/Y slots in EN and FR', () => {
   assert.equal(localAccountStatus({ id: 1, type: 'subscription', billing_tier: 'paid' }), null);
 

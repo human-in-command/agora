@@ -166,11 +166,13 @@ export function localAccountStatus(account) {
   for (const ia of bindings) {
     const max = ia.max_slots != null ? Number(ia.max_slots) : 0;
     if (!Number.isFinite(max) || max <= 0) continue;
-    slotsMax += max;
+    // The places belong to the local server, not to each tool that reaches it: every
+    // binding reports the same ones, so they are read once, never added up.
+    slotsMax = Math.max(slotsMax, max);
     if (ia.available_slots != null && Number.isFinite(Number(ia.available_slots))) {
       anyReportedAvail = true;
       const avail = Math.max(0, Math.min(max, Number(ia.available_slots)));
-      slotsUsed += max - avail;
+      slotsUsed = Math.max(slotsUsed, max - avail);
     }
   }
   const activeSessions = account.active_sessions != null && Number.isFinite(Number(account.active_sessions))
