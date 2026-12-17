@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -120,6 +121,15 @@ func TestReportTurnFailureChainRetriesOnNextSubscription(t *testing.T) {
 	if next.TargetToolAccountID == nil || *next.TargetToolAccountID != 8 {
 		t.Errorf("target account = %v, want 8", next.TargetToolAccountID)
 	}
+	// B: no launch_failed line while the chain goes on; the refusal travels on
+	// the retry action.
+	if len(repo.sysMsgs) != 0 {
+		t.Errorf("a launch_failed line was posted while the chain runs: %+v", repo.sysMsgs)
+	}
+	refusals := domain.RefusalsOfParams(next.Parameters)
+	if len(refusals) != 1 || refusals[0].Provider != "anthropic" || refusals[0].Cause != "quota exhausted" {
+		t.Errorf("the retry must carry the refusal, got %+v", refusals)
+	}
 	// The failed session left the thread and ended, in the same transaction
 	// (CloseSession only knows "detached"; the real reason is in the terminate).
 	if len(sessions.closed) != 1 || sessions.closed[0].id != 5 || sessions.closed[0].reason != "detached" {
@@ -166,9 +176,13 @@ func TestReportTurnFailureChainSkippedWhenRequesterImposed(t *testing.T) {
 func TestReportTurnFailureChainStopsWhenEveryCandidateIsTried(t *testing.T) {
 	ctx := context.Background()
 	conn := domain.Actor{Kind: domain.ActorMachine, UserID: 1, MachineID: 10, MachineName: "workstation"}
-	params := `{"machine_id":10,"tool":"claude-code","model":"claude-sonnet-5-5","tool_account_id":7,"rank":20,"choice":"odea","thread_id":101,"origin_thread_id":101,"tried":[{"account":7},{"account":8}]}`
+	// The second link of a chain: it has a parent, carries the first refusal, and
+	// every account is tried.
+	parent := int64(6)
+	params := `{"machine_id":10,"tool":"claude-code","model":"claude-sonnet-5-5","tool_account_id":7,"rank":20,"choice":"odea","thread_id":101,"origin_thread_id":101,"provider":"anthropic","tried":[{"account":7},{"account":8}],"refusals":[{"provider":"google","label":"Gemini free","cause":"quota exhausted"}]}`
 	svc, repo, _ := chainEnv(t, params)
-	in := TurnFailureInput{SessionKey: "key", Cause: "quota exhausted", Kind: "quota", FirstTurn: true}
+	repo.spawn.ParentActionID = &parent
+	in := TurnFailureInput{SessionKey: "key", Cause: "network unreachable", Kind: "network", FirstTurn: true}
 	if _, err := svc.ReportTurnFailure(ctx, conn, in); err != nil {
 		t.Fatal(err)
 	}
@@ -177,6 +191,14 @@ func TestReportTurnFailureChainStopsWhenEveryCandidateIsTried(t *testing.T) {
 	}
 	if repo.spawn.State != domain.ActionStateFailed {
 		t.Fatalf("the spawn must count as failed, got %q", repo.spawn.State)
+	}
+	// B: exactly one failure line, listing the chain's refusals with their causes.
+	if len(repo.sysMsgs) != 1 || repo.sysMsgs[0].event != "launch_failed" {
+		t.Fatalf("one failure line at chain end, got %+v", repo.sysMsgs)
+	}
+	line := repo.sysMsgs[0].content
+	if !strings.Contains(line, "Gemini free refused: quota exhausted") || !strings.Contains(line, "anthropic refused: network unreachable") {
+		t.Errorf("the failure line must list the refusals and causes, got %q", line)
 	}
 }
 
@@ -385,5 +407,30 @@ func TestChainRetryFullFreeAccountThenPaid(t *testing.T) {
 	_ = json.Unmarshal(spawn.Parameters, &np)
 	if np["tool"] != "claude-code" || spawn.TargetToolAccountID == nil || *spawn.TargetToolAccountID != 7 {
 		t.Errorf("retry = tool %v account %v, want claude-code on the paid account 7 (the full free one is skipped)", np["tool"], spawn.TargetToolAccountID)
+	}
+}
+
+// B: the line announcing a chained session's start says what was refused before.
+func TestSpawnJoinMessageCarriesChainRefusals(t *testing.T) {
+	act := domain.Action{
+		ID:         9,
+		Parameters: []byte(`{"provider":"openrouter","refusals":[{"provider":"grok","label":"Grok free","cause":"quota exhausted"}]}`),
+	}
+	sess := domain.SessionDetail{Session: domain.Session{ID: 5, Code: "abcde"}}
+	sess.AgentName = "worker"
+	content, evData := buildSpawnJoinMessage(act, sess, spawnAttachParams{})
+	if !strings.Contains(content, "started with openrouter; Grok free refused: quota exhausted") {
+		t.Errorf("the start line must carry the refusals, got %q", content)
+	}
+	var ev map[string]any
+	_ = json.Unmarshal(evData, &ev)
+	if ev["provider"] != "openrouter" || ev["refusals"] == nil {
+		t.Errorf("the event data must carry provider and refusals, got %v", ev)
+	}
+	// Without a chain, the line is unchanged.
+	act2 := domain.Action{ID: 10, Parameters: []byte(`{"provider":"grok"}`)}
+	content2, _ := buildSpawnJoinMessage(act2, sess, spawnAttachParams{})
+	if strings.Contains(content2, "started with") {
+		t.Errorf("a plain launch must not carry a chain note, got %q", content2)
 	}
 }

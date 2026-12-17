@@ -142,20 +142,51 @@ func TestFilterModelsForTried(t *testing.T) {
 		{ID: "gemini-4-hydrogen-medium", Account: "google", Tool: "gemini"},
 		{ID: "grok-4.7", Account: "xai", Tool: "grok"},
 	}
-	// Account 8 tried: google has no account left, its model goes; xai keeps grok
-	// (account 9 was not tried).
-	got := FilterModelsForTried(models, accounts, []TriedAttempt{{Account: 8}})
+	grokBoth := []Installation{{ID: 1, Tool: "grok", Accounts: []InstallationAccount{
+		{ToolAccountID: 9, Models: []byte(`["grok-4.7"]`)},
+		{ToolAccountID: 48427, Models: []byte(`["grok-4.7"]`)},
+	}}}
+	grokOnly48427 := []Installation{{ID: 1, Tool: "grok", Accounts: []InstallationAccount{
+		{ToolAccountID: 48427, Models: []byte(`["grok-4.7"]`)},
+	}}}
+	geminiInst := []Installation{{ID: 2, Tool: "gemini", Accounts: []InstallationAccount{
+		{ToolAccountID: 8, Models: []byte(`["gemini-4-hydrogen-medium"]`)},
+	}}}
+	all := append(append([]Installation{}, grokBoth...), geminiInst...)
+
+	// Account 8 tried: google's only link is gone, its model goes; xai keeps grok.
+	got := FilterModelsForTried(models, accounts, FilterInstallationsForTried(all, []TriedAttempt{{Account: 8}}), []TriedAttempt{{Account: 8}})
 	if len(got) != 1 || got[0].ID != "grok-4.7" {
-		t.Fatalf("FilterModelsForTried(account 8 tried) = %+v, want grok-4.7 only", got)
+		t.Fatalf("account 8 tried = %+v, want grok-4.7 only", got)
 	}
-	// model_gone on (48427, grok-4.7): account 9 still serves grok-4.7, the model stays.
-	got = FilterModelsForTried(models, accounts, []TriedAttempt{{Account: 48427, Model: "grok-4.7"}})
+	// The PO's case: the machine's grok installation is linked to 48427 only, and
+	// 48427 failed — account 9 exists but no installation of this machine uses it,
+	// so grok is not a candidate even though the account exists.
+	got = FilterModelsForTried(models, accounts, FilterInstallationsForTried(append(grokOnly48427, geminiInst...), []TriedAttempt{{Account: 48427}}), []TriedAttempt{{Account: 48427}})
+	if len(got) != 1 || got[0].ID != "gemini-4-hydrogen-medium" {
+		t.Fatalf("unlinked remaining account must not keep the model = %+v, want gemini only", got)
+	}
+	// model_gone on (48427, grok-4.7) with account 9 linked: the model stays.
+	got = FilterModelsForTried(models, accounts, FilterInstallationsForTried(all, []TriedAttempt{{Account: 48427, Model: "grok-4.7"}}), []TriedAttempt{{Account: 48427, Model: "grok-4.7"}})
 	if len(got) != 2 {
-		t.Fatalf("model_gone with another account left must keep the model, got %+v", got)
+		t.Fatalf("model_gone with another linked account must keep the model, got %+v", got)
 	}
-	// model_gone on the only account of the provider: the model goes.
-	got = FilterModelsForTried(models, []ToolAccount{{ID: 8, Provider: "google"}}, []TriedAttempt{{Account: 8, Model: "gemini-4-hydrogen-medium"}})
-	if len(got) != 0 {
-		t.Fatalf("the model tried on its only account must go, got %+v", got)
+}
+
+func TestRefusalsHelpers(t *testing.T) {
+	params := []byte(`{"provider":"openrouter","refusals":[{"provider":"grok","label":"Grok free","cause":"quota exhausted"}]}`)
+	list := RefusalsOfParams(params)
+	if len(list) != 1 || list[0].Provider != "grok" || list[0].Cause != "quota exhausted" {
+		t.Fatalf("RefusalsOfParams = %+v", list)
+	}
+	list = AppendRefusal(list, "openrouter", "", "network")
+	if got := FormatRefusalList(list); got != "Grok free refused: quota exhausted, openrouter refused: network" {
+		t.Errorf("FormatRefusalList = %q", got)
+	}
+	if got := FormatChainStart("openrouter", list); got != "started with openrouter; Grok free refused: quota exhausted, openrouter refused: network" {
+		t.Errorf("FormatChainStart = %q", got)
+	}
+	if got := RefusalsOfParams([]byte(`{"provider":"grok"}`)); len(got) != 0 {
+		t.Errorf("RefusalsOfParams without refusals = %+v, want none", got)
 	}
 }

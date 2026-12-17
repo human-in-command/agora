@@ -95,9 +95,6 @@ func (s *OrchestrationService) pickForClient(ctx context.Context, p clientPick) 
 	if err != nil {
 		return nil, err
 	}
-	if err != nil {
-		return nil, err
-	}
 	usable := domain.WithoutSuspendedInstallations(p.Installations, board.toolAccounts)
 	usable = domain.InstallationsForProject(usable, board.toolAccounts, p.Project)
 	board.models = domain.ModelsOffered(board.models, usable, board.toolAccounts, p.Project, true)

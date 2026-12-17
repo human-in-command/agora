@@ -219,11 +219,12 @@ func filterDeclaredModels(raw []byte, drop map[string]bool) []byte {
 	return out
 }
 
-// FilterModelsForTried drops the models no non-tried account can serve: a model
-// whose provider has no account left after the account-level tried entries, or
-// whose every remaining account tried this exact model (model_gone). Accounts of
-// the same provider that were not tried keep the model eligible.
-func FilterModelsForTried(models []AvailableModel, accounts []ToolAccount, tried []TriedAttempt) []AvailableModel {
+// FilterModelsForTried keeps a model only when an installation of the machine is
+// still linked to a non-tried account of its provider that declares the model: an
+// account that exists but no installation of this machine uses is not a candidate
+// (#1007). accounts and installations are the tried-filtered views; the tried list
+// decides what "non-tried" means.
+func FilterModelsForTried(models []AvailableModel, accounts []ToolAccount, installations []Installation, tried []TriedAttempt) []AvailableModel {
 	if len(tried) == 0 || len(models) == 0 {
 		return models
 	}
@@ -239,33 +240,124 @@ func FilterModelsForTried(models []AvailableModel, accounts []ToolAccount, tried
 			triedModel[t.Account][modelKey(t.Model)] = true
 		}
 	}
-	// remaining accounts per provider
-	byProv := make(map[string][]ToolAccount)
+	accByID := make(map[int64]ToolAccount, len(accounts))
 	for _, a := range accounts {
-		if triedAcc[a.ID] {
-			continue
-		}
-		prov := strings.ToLower(strings.TrimSpace(a.Provider))
-		byProv[prov] = append(byProv[prov], a)
+		accByID[a.ID] = a
 	}
 	out := make([]AvailableModel, 0, len(models))
 	for _, m := range models {
-		prov := strings.ToLower(strings.TrimSpace(m.Account))
-		accs := byProv[prov]
-		if len(accs) == 0 {
-			continue // no account of this provider left
+		if modelServableOnMachine(m, installations, accByID, triedModel) {
+			out = append(out, m)
 		}
-		drop := true
-		for _, a := range accs {
-			if triedModel[a.ID] == nil || !triedModel[a.ID][modelKey(m.ID)] {
-				drop = false
-				break
-			}
-		}
-		if drop {
-			continue // every remaining account tried this exact model
-		}
-		out = append(out, m)
 	}
 	return out
+}
+
+// modelServableOnMachine reports whether some installation of the machine links the
+// model's provider to an account that was not tried at account level and did not
+// try this exact model (model_gone), and that still declares the model.
+func modelServableOnMachine(m AvailableModel, installations []Installation, accByID map[int64]ToolAccount, triedModel map[int64]map[string]bool) bool {
+	prov := strings.ToLower(strings.TrimSpace(m.Account))
+	tool := strings.ToLower(strings.TrimSpace(m.Tool))
+	for _, inst := range installations {
+		if strings.ToLower(strings.TrimSpace(inst.Tool)) != tool {
+			continue
+		}
+		for _, ia := range inst.Accounts {
+			a, ok := accByID[ia.ToolAccountID]
+			if !ok || strings.ToLower(strings.TrimSpace(a.Provider)) != prov {
+				continue
+			}
+			if models := triedModel[a.ID]; models != nil && models[modelKey(m.ID)] {
+				continue
+			}
+			if len(ia.Models) > 0 && !declaresModel(ia.Models, m.ID) {
+				continue
+			}
+			return true
+		}
+	}
+	return false
+}
+
+// declaresModel reports whether a JSON array of model ids contains modelID.
+func declaresModel(raw []byte, modelID string) bool {
+	var list []string
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return true // unreadable list: do not drop the model on a guess
+	}
+	key := modelKey(modelID)
+	for _, m := range list {
+		if modelKey(m) == key {
+			return true
+		}
+	}
+	return false
+}
+
+// RefusalEntry is one subscription a launch chain was refused by, with the cause.
+type RefusalEntry struct {
+	Provider string `json:"provider"`
+	Label    string `json:"label,omitempty"`
+	Cause    string `json:"cause"`
+}
+
+// RefusalsOfParams reads the accumulated refusals of a launch chain from action
+// parameters.
+func RefusalsOfParams(params []byte) []RefusalEntry {
+	var m map[string]any
+	if err := json.Unmarshal(params, &m); err != nil {
+		return nil
+	}
+	raw, ok := m["refusals"].([]any)
+	if !ok {
+		return nil
+	}
+	var out []RefusalEntry
+	for _, item := range raw {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		prov, _ := entry["provider"].(string)
+		label, _ := entry["label"].(string)
+		cause, _ := entry["cause"].(string)
+		if prov != "" || label != "" {
+			out = append(out, RefusalEntry{Provider: prov, Label: label, Cause: cause})
+		}
+	}
+	return out
+}
+
+// AppendRefusal returns the refusals list with one entry added.
+func AppendRefusal(list []RefusalEntry, provider, label, cause string) []RefusalEntry {
+	return append(list, RefusalEntry{Provider: strings.TrimSpace(provider), Label: strings.TrimSpace(label), Cause: strings.TrimSpace(cause)})
+}
+
+// FormatRefusalList renders the chain's refusals for a server-side line:
+// "grok refused: quota exhausted, openrouter refused: network".
+func FormatRefusalList(list []RefusalEntry) string {
+	parts := make([]string, 0, len(list))
+	for _, r := range list {
+		name := r.Label
+		if name == "" {
+			name = r.Provider
+		}
+		part := name + " refused"
+		if r.Cause != "" {
+			part += ": " + r.Cause
+		}
+		parts = append(parts, part)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// FormatChainStart renders the start line's chain note: "started with openrouter;
+// grok refused: quota exhausted".
+func FormatChainStart(currentProvider string, list []RefusalEntry) string {
+	s := "started with " + strings.TrimSpace(currentProvider)
+	if formatted := FormatRefusalList(list); formatted != "" {
+		s += "; " + formatted
+	}
+	return s
 }

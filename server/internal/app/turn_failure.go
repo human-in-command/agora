@@ -148,7 +148,7 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 			// retryable kind is launched again on the next subscription, in this
 			// same transaction, and the failed session ends with it.
 			if domain.RetryableFirstTurnFailure(kind, domain.ChoiceOfParams(act.Parameters)) {
-				retry, txErr := s.spawnChainRetry(txCtx, actor, act, kind, now)
+				retry, txErr := s.spawnChainRetry(txCtx, actor, act, kind, cause, now)
 				if txErr != nil {
 					return txErr
 				}
@@ -219,6 +219,21 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 					_, origin := extractSpawnActionThreads(sact)
 					threadIDs = uniquePositiveThreadIDs(append(threadIDs, origin)...)
 				}
+			}
+		}
+		// #1007 B: no launch_failed line while the chain goes on — the attempts
+		// stay readable in the history, and the one failure line at the end
+		// lists them with their causes.
+		if spawned && retryAct != nil {
+			threadIDs = nil
+		} else if spawned && act.ParentActionID != nil {
+			refusals := domain.AppendRefusal(domain.RefusalsOfParams(act.Parameters), providerOfAction(act), "", cause)
+			if formatted := domain.FormatRefusalList(refusals); formatted != "" {
+				content += "; " + formatted
+				var ev map[string]any
+				_ = json.Unmarshal(evData, &ev)
+				ev["refusals"] = refusals
+				evData, _ = json.Marshal(ev)
 			}
 		}
 		for _, tid := range threadIDs {

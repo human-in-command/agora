@@ -11,11 +11,14 @@ import (
 // models no remaining account can serve. The board itself keeps every account, so
 // billing tiers and quotas stay correct.
 func (s *OrchestrationService) boardExcludingTried(ctx context.Context, ownerUserID int64, installations []domain.Installation, exclude []domain.TriedAttempt) (*arbitrationBoard, error) {
-	board, err := s.loadArbitrationBoardWithAccounts(ctx, ownerUserID, domain.FilterInstallationsForTried(installations, exclude), nil)
+	filtered := domain.FilterInstallationsForTried(installations, exclude)
+	board, err := s.loadArbitrationBoardWithAccounts(ctx, ownerUserID, filtered, nil)
 	if err != nil {
 		return nil, err
 	}
-	board.models = domain.FilterModelsForTried(board.models, board.toolAccounts, exclude)
+	// A model stays only if an installation of this machine is still linked to a
+	// remaining account of its provider.
+	board.models = domain.FilterModelsForTried(board.models, board.toolAccounts, filtered, exclude)
 	return board, nil
 }
 
