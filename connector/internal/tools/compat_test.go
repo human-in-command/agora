@@ -93,6 +93,13 @@ func TestAdaptersTestedRanges(t *testing.T) {
 			aboveMax:  "2.0.0",
 			unknown:   []string{"", "dev"},
 		},
+		{
+			tool:      "dsh",
+			supported: []string{"0.3.0-rc.3", "0.3.0", "0.99.0"},
+			belowMin:  "0.2.9",
+			aboveMax:  "1.0.0",
+			unknown:   []string{"", "dev"},
+		},
 	}
 
 	for _, tc := range tests {

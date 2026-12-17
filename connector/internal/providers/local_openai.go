@@ -291,7 +291,7 @@ func ParseLocalEndpoints(raw any) []LocalEndpointConfig {
 		}
 		tools := texts(o.Get("tools"))
 		if len(tools) == 0 {
-			tools = []string{"opencode", "pi"}
+			tools = []string{"opencode", "pi", "dsh"}
 		}
 		var margin time.Duration
 		if sec, ok := pyjson.Number(o.Get("cold_start_margin_s")); ok && sec > 0 {

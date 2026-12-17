@@ -113,6 +113,8 @@ const TOOL_STROKES = {
   opencode: ['M9 3H4v18h5M15 3h5v18h-5', 'M10 9h4v6h-4z'],
   // Pi as the greek letter: a top bar over two legs
   pi: ['M4 5h16M9 5v14M15 5v14'],
+  // DeepSeek Harness as a lowercase d: a ring with a stem on the right
+  dsh: ['M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18Z', 'M17 5v14'],
   // Mistral Vibe as its blocky M
   vibe: ['M2 3h4v4h4v3h4V7h4V3h4v18h-4v-9h-4v5h-4v-5H6v9H2z'],
   // Grok as its ring crossed by a slash

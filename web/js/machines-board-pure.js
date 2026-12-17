@@ -284,7 +284,7 @@ export const sessionTool = (s) => (s.declaration && s.declaration.tool) || s.age
 // ---------------------------------------------------------------------------------
 
 // The tools whose open sessions stop answering in a project that is unticked.
-const STOPPED_WITH_PROJECT = new Set(['cursor-agent', 'gemini', 'grok', 'opencode', 'pi', 'vibe']);
+const STOPPED_WITH_PROJECT = new Set(['cursor-agent', 'gemini', 'grok', 'opencode', 'pi', 'dsh', 'vibe']);
 // The name of a project as the server compares it ("my-app" is "my_app").
 const sameName = (name) => String(name || '').trim().toLowerCase().replaceAll('-', '_');
 
