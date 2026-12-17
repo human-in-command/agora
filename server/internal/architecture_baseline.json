@@ -288,10 +288,10 @@
     "server/internal/adapters/httpapi/handlers_ui_autohandoff_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_documents_dto.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_quotas.go": 1,
-    "server/internal/adapters/httpapi/handlers_ui_people.go": 14,
+    "server/internal/adapters/httpapi/handlers_ui_people.go": 8,
     "server/internal/adapters/httpapi/handlers_ui_people_types.go": 1
   },
-  "httpapi_untyped_maps_total": 699,
+  "httpapi_untyped_maps_total": 693,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
