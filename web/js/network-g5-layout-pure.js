@@ -7,7 +7,7 @@
 
 import { circularMeanAngle, g5PointAngle, g5ThreadAngle, resolveCompassSlots } from './network-g5-angles-pure.js';
 import { GLIDE, applyGlide, makeRoomForBite, membership, placesOf, planGlide, shrinkIsland, tightenRing } from './network-g5-glide-pure.js';
-import { arrange, arrangeIsland, arrangeSessionsOrganic, insertOrganicIsland, packCrown, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
+import { arrange, arrangeIsland, arrangeSessionsOrganic, g5SessionPositions, insertOrganicIsland, packCrown, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
 import { G5, cmp, columnHead, extentOf, floorHeights, islandHeight, islandOrder, threadFloor } from './network-g5-measures-pure.js';
 import { layoutB2Perimeter, lentByTeam, lentPlaces, lentPlan, normKey } from './network-g5-perimeter-pure.js';
 import { g5Model } from './network-g5-window-pure.js';
@@ -172,20 +172,6 @@ function g5ColdLayout(m) {
   }
   refineIslands(O, threads, humains.filter((x) => !x.invite && !x.teammate), r);   // without the guests
   return O;
-}
-
-/**
- * The absolute positions of the sessions: each one on its island, its column height read from
- * its context percentage.
- */
-function g5SessionPositions(O, r) {
-  const posS = new Map();
-  for (const island of O) for (const n of island.m) {
-    n.x = island.x + n.lx; n.z = island.z + n.lz;
-    const t = columnHead(n.pct, r);
-    posS.set(n.id, { x: n.x, y: t.y, z: n.z, h: t.h });
-  }
-  return posS;
 }
 
 /**
