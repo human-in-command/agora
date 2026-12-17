@@ -7,10 +7,12 @@ package sqllisting
 // SessionListed is the rule, given the alias under which the query exposes the
 // session's latest active handoff state.
 //
-// A sleeping session — ended, with a hibernated handoff — is listed only while an
-// open, unarchived thread could still wake it; nothing else brings it back.
-// Nothing is deleted when it has none: a reopened thread lists it again. Any other
-// session keeps its own window, which the caller passes as `otherwise`.
+// A sleeping session — ended, with a hibernated handoff — is listed only while one
+// of its threads is open and unarchived: that is the place a message would reach it.
+// With none it is asleep for nobody, so it hides. That is a listing rule, not a claim
+// that nothing can wake it — an invitation by its code still does — and nothing is
+// deleted: a reopened thread lists it again. Any other session keeps its own window,
+// which the caller passes as `otherwise`.
 //
 // The same rule exists in Go, for the code that decides gestures rather than
 // listings: domain.SleepingSessionHiddenFromLists.

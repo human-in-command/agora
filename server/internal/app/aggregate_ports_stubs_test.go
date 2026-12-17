@@ -215,6 +215,23 @@ func (r *lot1aOrchRepo) ClaimHibernatedHandoffForLaunch(context.Context, int64, 
 	return domain.Handoff{}, nil
 }
 
+// A session sleeps only while its handoff is still hibernated: ending it asks
+// (#1000), so the fake answers for the handoffs it was given.
+func (r *lot1aOrchRepo) HibernatedHandoffExists(_ context.Context, sessionID int64) (bool, error) {
+	h, ok := r.handoffs[sessionID]
+	return ok && h.State == domain.HandoffStateHibernated, nil
+}
+
+func (r *lot1aOrchRepo) AbandonHibernatedHandoff(_ context.Context, sessionID int64, reason string, now time.Time) (bool, error) {
+	h, ok := r.handoffs[sessionID]
+	if !ok || h.State != domain.HandoffStateHibernated {
+		return false, nil
+	}
+	h.State, h.Reason, h.AbandonedAt = domain.HandoffStateAbandoned, reason, &now
+	r.handoffs[sessionID] = h
+	return true, nil
+}
+
 func (r *lot1aOrchRepo) SetHandoffLaunchAction(context.Context, int64, int64) (domain.Handoff, error) {
 	return domain.Handoff{}, nil
 }
@@ -573,6 +590,23 @@ func (r *stubOrchRepo) ListHibernatedHandoffIDsForThread(context.Context, int64,
 
 func (r *stubOrchRepo) ClaimHibernatedHandoffForLaunch(context.Context, int64, time.Time) (domain.Handoff, error) {
 	return domain.Handoff{}, nil
+}
+
+// Ending a session asks whether it only sleeps (#1000): the stub answers for the
+// handoffs it was given, alone and for the gesture.
+func (r *stubOrchRepo) HibernatedHandoffExists(_ context.Context, sessionID int64) (bool, error) {
+	h, ok := r.handoffs[sessionID]
+	return ok && h.State == domain.HandoffStateHibernated, nil
+}
+
+func (r *stubOrchRepo) AbandonHibernatedHandoff(_ context.Context, sessionID int64, reason string, now time.Time) (bool, error) {
+	h, ok := r.handoffs[sessionID]
+	if !ok || h.State != domain.HandoffStateHibernated {
+		return false, nil
+	}
+	h.State, h.Reason, h.AbandonedAt = domain.HandoffStateAbandoned, reason, &now
+	r.handoffs[sessionID] = h
+	return true, nil
 }
 
 func (r *stubOrchRepo) SetHandoffLaunchAction(context.Context, int64, int64) (domain.Handoff, error) {

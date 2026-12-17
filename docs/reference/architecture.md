@@ -14,7 +14,7 @@ This document explains how Odea is structured across its three components — **
   - `server/internal/ports/` — Storage, object-store, and event-bus interfaces decoupled from infrastructure.
   - `server/internal/app/` — Transactional orchestration combining domain rules and persistence.
   - `server/internal/adapters/` — Concrete adapters for PostgreSQL 17 (`postgres/`), HTTP + SSE (`httpapi/`), S3/MinIO (`s3/`), and optional Valkey pub-sub (`valkey/`).
-  - `server/internal/sqllisting/` — The one SQL rule two adapters share: a session sleeping in a hibernated handoff belongs to a list only while an open, unarchived thread could wake it. The sessions list, the Network view and `odea pulse` read it, so the three screens cannot drift apart; the Go mirror is `domain.SleepingSessionHiddenFromLists`.
+  - `server/internal/sqllisting/` — The one SQL rule two adapters share: a session sleeping in a hibernated handoff belongs to a list only while one of its threads is open and unarchived — where a message would reach it, though an invitation by its code still wakes it. The sessions list, the Network view and `odea pulse` read it, so the three screens cannot drift apart; the Go mirror is `domain.SleepingSessionHiddenFromLists`.
   - `server/db/migrations/` — Sequential, additive, embedded SQL migrations (`000001_baseline.sql`, `000002_...`, etc.).
   - **Sandboxed preview rendering**: Image and PDF attachment previews are rendered as raster images in an isolated process so untrusted PDFs never execute inside the authenticated browser origin.
 
