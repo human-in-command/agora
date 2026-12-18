@@ -23,6 +23,7 @@ export const SCENE_MODULES = [
   'network-one-to-one.js',
   'network-tracking.js',
   'network-sieve.js',
+  'network-birth.js',
   'network-session-state.js',
 ];
 
