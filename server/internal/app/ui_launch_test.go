@@ -36,6 +36,10 @@ func (s *stubUILaunchRepo) ListLaunchInstallations(context.Context, int64) ([]po
 func (s *stubUILaunchRepo) ListLaunchMachines(context.Context, int64) ([]ports.LaunchMachineRow, error) {
 	return nil, nil
 }
+func (s *stubUILaunchRepo) UserHasAnyThread(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
 
 
 func TestGetLaunchOffersSnapshotEmptyInstallations(t *testing.T) {

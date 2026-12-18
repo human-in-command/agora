@@ -2,6 +2,16 @@ package domain
 
 import "testing"
 
+func TestIsFirstThread(t *testing.T) {
+	t.Parallel()
+	if !IsFirstThread(false) {
+		t.Error("no thread yet: IsFirstThread(false) = false, want true")
+	}
+	if IsFirstThread(true) {
+		t.Error("a thread already exists: IsFirstThread(true) = true, want false")
+	}
+}
+
 func TestLaunchMachineBlocker(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

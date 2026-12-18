@@ -43,6 +43,8 @@ type launchOffersResponseJSON struct {
 	// MachinesWithoutOffer: connected machines that offer no launch, with
 	// why (no agent installed / no accepted tool) — never "no machine" (#1039).
 	MachinesWithoutOffer []launchMachineBlockerJSON `json:"machines_without_offer,omitempty"`
+	// HasThread: the user already has a thread, open or closed (#1039).
+	HasThread bool `json:"has_thread"`
 }
 
 type launchMachineBlockerJSON struct {
@@ -59,15 +61,15 @@ type launchActionJSON struct {
 	RequestedAt string `json:"requested_at"`
 }
 
-func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]launchOfferJSON, []launchMachineBlockerJSON, error) {
+func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]launchOfferJSON, []launchMachineBlockerJSON, bool, error) {
 	offers := make([]launchOfferJSON, 0)
 	if rt.deps.DB == nil || rt.deps.UI == nil {
-		return offers, nil, nil
+		return offers, nil, false, nil
 	}
 
 	snap, err := rt.deps.UI.GetLaunchOffersSnapshot(ctx, userID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 
 	toolDecisions, excludedRepos, confirmedRepos := buildLaunchInventoryFilters(snap.Choices)
@@ -109,7 +111,7 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]launch
 		}
 		offers = append(offers, offer)
 	}
-	return offers, launchMachinesWithoutOffer(snap.Machines, offers, rt.deps.Clock.Now().UTC()), nil
+	return offers, launchMachinesWithoutOffer(snap.Machines, offers, rt.deps.Clock.Now().UTC()), snap.HasThread, nil
 }
 
 // launchMachinesWithoutOffer names each connected machine that offers no
@@ -267,7 +269,7 @@ func (rt *Router) handleUIGetLaunchOffers(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	offers, withoutOffer, err := rt.queryLaunchOffers(r.Context(), actor.UserID)
+	offers, withoutOffer, hasThread, err := rt.queryLaunchOffers(r.Context(), actor.UserID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -278,6 +280,7 @@ func (rt *Router) handleUIGetLaunchOffers(w http.ResponseWriter, r *http.Request
 		Offers:               offers,
 		Unavailable:          []any{},
 		MachinesWithoutOffer: withoutOffer,
+		HasThread:            hasThread,
 	})
 }
 
@@ -296,7 +299,7 @@ func (rt *Router) handleUIGetThreadLaunch(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	offers, withoutOffer, err := rt.queryLaunchOffers(r.Context(), actor.UserID)
+	offers, withoutOffer, hasThread, err := rt.queryLaunchOffers(r.Context(), actor.UserID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -306,6 +309,7 @@ func (rt *Router) handleUIGetThreadLaunch(w http.ResponseWriter, r *http.Request
 		Offers:               offers,
 		Unavailable:          []any{},
 		MachinesWithoutOffer: withoutOffer,
+		HasThread:            hasThread,
 	})
 }
 

@@ -17367,6 +17367,8 @@ components:
                 enum:
                   - connected_no_agent
                   - connected_no_accepted_tool
+        has_thread:
+          type: boolean
     LaunchThreadNewIn:
       properties:
         machine:

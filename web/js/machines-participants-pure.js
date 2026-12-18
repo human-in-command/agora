@@ -165,6 +165,15 @@ export function connectedMachineBlockerLine(blockers) {
     { machine: b.machine });
 }
 
+/**
+ * Whether a creation is the user's very first thread (#1039): the server
+ * says whether any thread exists for them (`has_thread`); unknown (not yet
+ * loaded) never folds.
+ */
+export function isFirstThread(hasAnyThread) {
+  return hasAnyThread === false;
+}
+
 export function initialMachine(machineList, currentOne) {
   const l = machineList || [];
   return l.includes(currentOne) ? currentOne : (l[0] || '');

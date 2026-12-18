@@ -198,6 +198,8 @@ export function participantsWindow(opts) {
     lastOffersData: null,   // raw payload from /ui/launch or /ui/threads/{id}/launch
     offers: [],
     machinesWithoutOffer: [],
+    hasThread: undefined,
+    firstFolded: true,
     unavailableOnes: [],
     toolsRefs: [],
     quotasAccounts: cachedQuotas(),
@@ -277,6 +279,7 @@ export function participantsWindow(opts) {
     // repository; a thread's own launch read is never filtered).
     ctx.offers = rawActive;
     ctx.machinesWithoutOffer = (data && data.machines_without_offer) || [];
+    if (data && typeof data.has_thread === 'boolean') ctx.hasThread = data.has_thread;
     ctx.byName = repoIndex(ctx.offers);
     // A tool that knows no model it may run would be refused: said here, before sending.
     const blocked = offersWithoutModel(ctx.offers);
@@ -412,14 +415,22 @@ export function participantsWindow(opts) {
       ctx.modelDescEl));
   ctx.manualValue = manualValue;
   ctx.manualOverride = manualOverride;
+  // First thread only (#1039): project + question visible, the rest folded
+  // behind this toggle (shown by createLaunch when the server says the user
+  // has no thread yet); every other creation keeps the full form.
+  const firstFoldBtn = h('button', { class: 'btn small', type: 'button', hidden: true,
+    'aria-expanded': 'false', dataset: { key: 'first-fold-toggle' },
+    onclick: () => { ctx.firstFolded = !ctx.firstFolded; ctx.updateSteps(); } });
+  ctx.firstFoldBtn = firstFoldBtn;
   const launchPanel = h('div', { class: 'fp-porte-corp fp-launch-stream' },
     barPlace,
     projectsBlock,
     ctx.nav,
     ctx.arbitrationBlock,
     manualOverride,
+    h('div', { class: 'fp-first-bar' }, firstFoldBtn),
     h('div', { class: 'fp-input-grid' },
-      h('div', { class: 'fp-field-block' },
+      h('div', { class: 'fp-field-block fp-role-block' },
         h('div', { class: 'fp-field-head' },
           h('b', { text: tp('cp.name_in_thread') }),
           h('span', { class: 'fp-field-opt', text: tp('cp.optional') })),
@@ -432,6 +443,7 @@ export function participantsWindow(opts) {
         ctx.brief,
         ctx.briefWarning)),
     h('div', { class: 'fp-batch-bar' }, ctx.note, ctx.addOther));
+  ctx.launchPanel = launchPanel;
 
   reposQ.addEventListener('input', () => { ctx.repoQ = reposQ.value; ctx.updatePlaceUi(); });
   ctx.roleIn.addEventListener('input', () => { draft.role = ctx.roleIn.value; draft.touche = true; ctx.updateNote(); ctx.updateSentenceAndFooter(); });

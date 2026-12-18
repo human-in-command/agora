@@ -68,6 +68,25 @@ func (r *UIRepo) ListSuspendedProviders(ctx context.Context, userID int64) (map[
 	return suspended, nil
 }
 
+// UserHasAnyThread reports whether the user owns a thread or participates
+// in one through one of their agents, open or closed (#1039).
+func (r *UIRepo) UserHasAnyThread(ctx context.Context, userID int64) (bool, error) {
+	var has bool
+	err := r.q(ctx).QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM threads t WHERE t.owner_user_id = $1)
+		    OR EXISTS(
+		        SELECT 1
+		        FROM thread_participants tp
+		        JOIN agents a ON a.id = tp.agent_id
+		        WHERE a.user_id = $1
+		    )
+	`, userID).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("check user threads: %w", err)
+	}
+	return has, nil
+}
+
 // ListLaunchMachines returns the user's active machines with their latest
 // connector activity (installations measured_at, tokens last_used_at) and
 // declared installation count (#1039).

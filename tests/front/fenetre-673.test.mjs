@@ -164,6 +164,13 @@ test('repliSansSession : le filtre, s’il a du texte, déplie et y cherche', ()
   assert.equal(P.noSessionFold(true, 'demo'), false);
 });
 
+test('premier fil : replié seulement quand aucun fil n’existe encore (#1039)', () => {
+  assert.equal(P.isFirstThread(false), true);
+  assert.equal(P.isFirstThread(true), false);
+  assert.equal(P.isFirstThread(undefined), false);
+  assert.equal(P.isFirstThread(null), false);
+});
+
 test('poste connecté sans offre : la ligne dit le poste et ce qui lui manque (#1039)', () => {
   assert.equal(P.connectedMachineBlockerLine([]), null);
   assert.equal(P.connectedMachineBlockerLine(null), null);

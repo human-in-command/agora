@@ -91,6 +91,7 @@ export {
   footerText,
   initialMachine,
   inviteCards,
+  isFirstThread,
   launchSentence,
   machineForTool,
   machineRepos,

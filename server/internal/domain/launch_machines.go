@@ -12,6 +12,13 @@ const (
 // when it can (hasOffer) or the blocker is not a connected machine at all
 // (offline: nothing true to say beyond absence). installations counts the
 // machine's declared tools, accepted or still awaiting the owner's decision.
+// IsFirstThread reports whether this creation is the user's very first
+// thread: they have no thread yet, open or closed (#1039). Only then does
+// the new-thread form fold to project + question.
+func IsFirstThread(hasAnyThread bool) bool {
+	return !hasAnyThread
+}
+
 func LaunchMachineBlocker(alive bool, installations int, hasOffer bool) string {
 	if hasOffer || !alive {
 		return ""

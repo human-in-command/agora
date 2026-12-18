@@ -309,6 +309,10 @@ func (f *fakeUIRepo) ListLaunchInstallations(context.Context, int64) ([]ports.La
 func (f *fakeUIRepo) ListLaunchMachines(context.Context, int64) ([]ports.LaunchMachineRow, error) {
 	return nil, nil
 }
+func (f *fakeUIRepo) UserHasAnyThread(context.Context, int64) (bool, error) {
+	return false, nil
+}
+
 
 func (f *fakeUIRepo) FindParticipatingHumanForErase(context.Context, int64, int64) (int64, string, error) {
 	return 0, "", nil

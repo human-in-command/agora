@@ -43,4 +43,7 @@ type UILaunchRepository interface {
 	ListSuspendedProviders(ctx context.Context, userID int64) (map[string]bool, error)
 	ListLaunchInstallations(ctx context.Context, userID int64) ([]LaunchInstallationRow, error)
 	ListLaunchMachines(ctx context.Context, userID int64) ([]LaunchMachineRow, error)
+	// UserHasAnyThread: the user owns or participates in at least one thread,
+	// open or closed (#1039 first-thread folding).
+	UserHasAnyThread(ctx context.Context, userID int64) (bool, error)
 }
