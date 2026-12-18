@@ -42,6 +42,7 @@ import { detailsSession, hideTip, placeTip, showTipLink, showTipNode } from './n
 import { oneProposeForOne } from './network-one-to-one.js';
 import { tracking } from './network-tracking.js';
 import { backgroundJob, nodeWorks, sessionSceneColor, sessionSceneState, sessionSceneWorks, sessionWorks } from './network-session-state.js';
+import { linkShown, passes, shownOf, sieve, veil } from './network-sieve.js';
 export { closeDialogOneForOne } from './network-one-to-one.js';   // read by app.js, which loads the scene lazily
 export { graph };
 
@@ -447,42 +448,6 @@ function melt(v, t) {
     m.opacity *= f;
     u.fonduPose = m.opacity;
   });
-}
-
-// -- the quick filters -------------------------------------------------
-//
-// "Working", "Background job", "Scheduled" (network-filter.js): what does not match fades out in place.
-// The layout and the camera do not know about it: nothing moves.
-const sieve = {
-  memory: new Map(),   // session shown -> its last match (`heldSessions`)
-  seated: new Map(),   // the same, for the sessions shown for a wake-up
-  armed: new Map(),    // and for the threads with a wake-up
-  kept: null,          // ids drawn; null: everything
-  shown: new Map(),    // id -> 0..1, what is hidden or fading
-  repos: new Map(),    // repository -> 0..1, its most visible session
-  decks: null,         // repository -> sessions matching, the number of its plate
-  decksSig: 'all',
-  chosen: null,
-  t: 0,
-};
-
-/** How visible a node is under the filter, 0 to 1. */
-function shownOf(id) { return sieve.shown.has(id) ? sieve.shown.get(id) : (passes(id) ? 1 : 0); }
-
-/** False for what the filter hides: no label, no hover, no click. */
-function passes(id) { return !sieve.kept || sieve.kept.has(id); }
-
-function linkShown(l) {
-  if (!sieve.kept && !sieve.shown.size) return 1;
-  return Math.min(shownOf(l.source.id), shownOf(l.target.id));
-}
-
-/**
- * Takes an object out of what the camera and the pointer see. Not `visible`: the rays of the
- * pointer ignore it, and a hidden ball would still catch the hover of what is behind.
- */
-function veil(obj, hidden) {
-  obj.traverse((o) => { o.layers.mask = hidden ? 0 : 1; });
 }
 
 /** At each frame: who is shown, the numbers of the bar, the fades. */
