@@ -100,18 +100,6 @@ func TestPromptRejectedEndsTheTurn(t *testing.T) {
 	}
 }
 
-func TestLaunchMarkerIsSeenAsEnteredBrief(t *testing.T) {
-	t.Parallel()
-	m := launchMarker(197761, true)
-	line, _ := json.Marshal(map[string]any{"type": "message_start", "message": map[string]any{"role": "user", "content": m + "brief"}})
-	if !enteredIDs(string(line))["197761"] {
-		t.Fatalf("the launch marker must show the brief as entered: %q", m)
-	}
-	if launchMarker(197761, false) != "" || launchMarker(0, true) != "" {
-		t.Fatal("no marker outside relay mode or without a brief")
-	}
-}
-
 func TestWatcherIsWired(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAgent(t)
@@ -124,6 +112,7 @@ func TestWatcherIsWired(t *testing.T) {
 // plugging back into the relay holds it as pending and never hands it over again.
 func TestSteeredStateSurvivesARestart(t *testing.T) {
 	a, srv, turn, q, _ := steerBench(t, "")
+	defer func() { srv.hangUp(); <-turn.Finished() }()
 	if err := q.Deliver("hello there", map[string]any{"id": "191977"}); err != nil {
 		t.Fatal(err)
 	}
@@ -148,5 +137,18 @@ func TestSteeredStateSurvivesARestart(t *testing.T) {
 	}
 	if q.Pending() != 0 {
 		t.Fatalf("a message already handed over stays out of the queue, pending=%d", q.Pending())
+	}
+}
+
+// The brief message the launch prompt carries is acknowledged at launch: it is
+// a later delivery of it is skipped, never steered into the turn.
+func TestLaunchBriefIsNotDeliveredAgain(t *testing.T) {
+	a, _, _, q, _ := steerBench(t, "")
+	a.acknowledgeBrief("pi-1766000000-1", 197746)
+	if err := q.Deliver("the brief", map[string]any{"id": "197746"}); err != nil {
+		t.Fatal(err)
+	}
+	if q.Pending() != 0 {
+		t.Fatalf("a redelivered brief is skipped, pending=%d", q.Pending())
 	}
 }

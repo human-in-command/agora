@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -27,16 +26,6 @@ const steerConfirmWait = 30 * time.Minute
 func promptLine(invite string) string {
 	b, _ := json.Marshal(map[string]string{"id": "odea-prompt", "type": "prompt", "message": cleanPrompt(invite)})
 	return string(b)
-}
-
-// launchMarker (pure): a marker at the head of the launch prompt naming the brief
-// message the prompt already carries, so that the turn's events show it entered
-// and the queue never steers it a second time ("" outside relay mode).
-func launchMarker(brief int64, relay bool) string {
-	if !relay || brief <= 0 {
-		return ""
-	}
-	return handMarker("launch", []string{strconv.FormatInt(brief, 10)}) + "\n\n"
 }
 
 // steerLine (pure): the RPC command that inserts a message into the running turn.
