@@ -156,7 +156,7 @@ func (m *Mistral) key() string {
 func (m *Mistral) MachineAccounts() ([]contract.LocalAccount, error) {
 	k := m.key()
 	if k == "" {
-		return nil, nil
+		return m.unreadableKeyAccount(), nil
 	}
 	sum := sha256.Sum256([]byte(k))
 	k = ""
@@ -171,6 +171,28 @@ func (m *Mistral) MachineAccounts() ([]contract.LocalAccount, error) {
 		Tools:    []string{"vibe"},
 		Conf:     map[string]any{"cle": "mistral:key:" + hex.EncodeToString(sum[:8])},
 	}}, nil
+}
+
+// unreadableKeyAccount: Vibe is set up on this machine (its home folder exists)
+// but no key can be read. The account is returned without identity, so that the
+// connector says so once in its journal ("identity unreadable, no account
+// declared") instead of staying silent; nothing is declared to Odea. The label
+// names the places looked at, never a value.
+func (m *Mistral) unreadableKeyAccount() []contract.LocalAccount {
+	vh := m.vibeHome()
+	if vh == "" {
+		return nil
+	}
+	if st, err := os.Stat(vh); err != nil || !st.IsDir() {
+		return nil
+	}
+	return []contract.LocalAccount{{
+		Provider: "mistral",
+		Label:    "Mistral (Vibe): no key in cle_fichier, <VIBE_HOME>/.env or $" + m.envVarName(),
+		Type:     "subscription",
+		Tools:    []string{"vibe"},
+		Conf:     map[string]any{},
+	}}
 }
 
 // Identifier: `mistral:key:<digest>` — never the key nor its prefix.

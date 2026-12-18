@@ -277,6 +277,11 @@ func (s *OrchestrationService) upsertConnectorToolAccountInTx(txCtx context.Cont
 	if txErr != nil {
 		return connectorToolAccountUpsert{}, txErr
 	}
+	if !domain.IsDefaultAccountKey(norm.provider, norm.key) {
+		if txErr = s.reconcileDefaultAccount(txCtx, actor.UserID, norm.provider, now); txErr != nil {
+			return connectorToolAccountUpsert{}, txErr
+		}
+	}
 	return connectorToolAccountUpsert{acc: acc, savedQuotas: savedQuotas, backoff: backoff, confirmed: confirmed}, nil
 }
 

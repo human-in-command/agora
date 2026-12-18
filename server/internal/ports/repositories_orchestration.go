@@ -26,6 +26,7 @@ type OrchestrationRepository interface {
 	SecretReceiptRepository
 	ThreadZDRRepository
 	WarmHibernateHandoffRepository
+	AccountMergeRepository
 
 	// Tool accounts and quotas.
 	UpsertToolAccount(ctx context.Context, acc domain.ToolAccount) (domain.ToolAccount, error)

@@ -58,6 +58,9 @@ func (s *OrchestrationService) upsertConnectorInstallationsInTx(txCtx context.Co
 		if err != nil {
 			return nil, err
 		}
+		if err := s.reconcileInstallationProviders(txCtx, actor.UserID, item, tool, now); err != nil {
+			return nil, err
+		}
 		out = append(out, saved)
 	}
 	return out, nil
@@ -135,7 +138,7 @@ func (s *OrchestrationService) resolveInstallationAccountInTx(txCtx context.Cont
 	key := strings.TrimSpace(ai.AccountKey)
 	var acc domain.ToolAccount
 	if key == "" {
-		if existingAcc, lookupErr := s.repo.GetToolAccountByOwnerAndProvider(txCtx, actor.UserID, prov); lookupErr == nil {
+		if existingAcc, ok := s.soleProviderAccount(txCtx, actor.UserID, prov); ok {
 			acc = existingAcc
 		}
 	}
@@ -217,7 +220,7 @@ func (s *OrchestrationService) resolveInstallationLegacyAccountInTx(txCtx contex
 	var accID *int64
 	key := strings.TrimSpace(item.AccountKey)
 	if key == "" {
-		if existingAcc, lookupErr := s.repo.GetToolAccountByOwnerAndProvider(txCtx, actor.UserID, prov); lookupErr == nil {
+		if existingAcc, ok := s.soleProviderAccount(txCtx, actor.UserID, prov); ok {
 			id := existingAcc.ID
 			accID = &id
 		}
