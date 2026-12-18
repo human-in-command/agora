@@ -11,6 +11,7 @@ import (
 
 	"agora/connector/internal/contract"
 	"agora/connector/internal/machine"
+	"agora/connector/internal/pyjson"
 	"agora/connector/internal/tools/turnspine"
 )
 
@@ -199,4 +200,49 @@ func (c *Connector) withoutStarter(lines []machine.Row) []machine.Row {
 		return lines[:0:0]
 	}
 	return out
+}
+
+// launchFolder resolves where a launch works: the starter folder (on its own, and only if
+// this connector declared it can prepare it), an allowed folder, or a declared repository.
+// A non-nil result is the answer to give instead of launching; path is empty when nothing
+// was found.
+func (c *Connector) launchFolder(name string, e contract.State, p *pyjson.Object) (string, *pyjson.Object, error) {
+	if pyjson.Truthy(p.Get("starter")) {
+		if pyjson.Truthy(p.Get("folder")) || pyjson.Truthy(p.Get("repository")) {
+			return "", result("rejected", "starter folder: a launch names either the starter folder or a project, not both"), nil
+		}
+		if y, ok := e.(contract.Yes); !ok || !y.HasMode(StarterMode) {
+			return "", result("rejected", "starter folder not available for "+name+" on this machine"), nil
+		}
+		real, err := c.EnsureStarter()
+		if err != nil {
+			if res, ok := errorStatus(err); ok {
+				return "", res, nil
+			}
+			return "", nil, err
+		}
+		return real, nil, nil
+	}
+	if pyjson.Truthy(p.Get("folder")) {
+		ch, ok := c.AllowedFolder(p.Get("folder"))
+		if !ok {
+			// a vanished folder (worktree deleted before the successor)
+			// is not "outside the roots": say it as it is.
+			if d, _ := p.Get("folder").(string); filepath.IsAbs(d) && !machine.IsDir(d) {
+				return "", result("rejected", "folder "+d+" missing on this machine (deleted?)"), nil
+			}
+			return "", result("rejected", "folder "+pyjson.Str(p.Get("folder"))+" outside allowed roots on this machine"), nil
+		}
+		return ch, nil, nil
+	}
+	path := c.repoPath(name, p.Get("repository"))
+	if path == "" && pyjson.Truthy(p.Get("repository")) && c.Rules() != nil {
+		if c.Reread(true) {
+			if err := c.Declare(); err != nil {
+				return "", nil, err
+			}
+		}
+		path = c.repoPath(name, p.Get("repository"))
+	}
+	return path, nil, nil
 }

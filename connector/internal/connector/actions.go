@@ -259,45 +259,9 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 		return result("rejected", n.Reason), nil
 	}
 	if typ == CapLaunch {
-		var path string
-		if pyjson.Truthy(p.Get("starter")) {
-			// The starter folder of a newcomer's first thread: only on its own, and only if
-			// this connector declared it can prepare it.
-			if pyjson.Truthy(p.Get("folder")) || pyjson.Truthy(p.Get("repository")) {
-				return result("rejected", "starter folder: a launch names either the starter folder or a project, not both"), nil
-			}
-			if y, ok := e.(contract.Yes); !ok || !y.HasMode(StarterMode) {
-				return result("rejected", "starter folder not available for "+name+" on this machine"), nil
-			}
-			real, err := c.EnsureStarter()
-			if err != nil {
-				if res, ok := errorStatus(err); ok {
-					return res, nil
-				}
-				return nil, err
-			}
-			path = real
-		} else if pyjson.Truthy(p.Get("folder")) {
-			ch, ok := c.AllowedFolder(p.Get("folder"))
-			if !ok {
-				// a vanished folder (worktree deleted before the successor)
-				// is not "outside the roots": say it as it is.
-				if d, _ := p.Get("folder").(string); filepath.IsAbs(d) && !machine.IsDir(d) {
-					return result("rejected", "folder "+d+" missing on this machine (deleted?)"), nil
-				}
-				return result("rejected", "folder "+pyjson.Str(p.Get("folder"))+" outside allowed roots on this machine"), nil
-			}
-			path = ch
-		} else {
-			path = c.repoPath(name, p.Get("repository"))
-			if path == "" && pyjson.Truthy(p.Get("repository")) && c.Rules() != nil {
-				if c.Reread(true) {
-					if err := c.Declare(); err != nil {
-						return nil, err
-					}
-				}
-				path = c.repoPath(name, p.Get("repository"))
-			}
+		path, refusal, err := c.launchFolder(name, e, p)
+		if refusal != nil || err != nil {
+			return refusal, err
 		}
 		if path == "" {
 			return result("rejected", "repository "+pyjson.Str(p.Get("repository"))+" not allowed on this machine"), nil
