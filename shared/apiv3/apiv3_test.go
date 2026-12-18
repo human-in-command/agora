@@ -125,6 +125,7 @@ func TestNormalizeLaunchReasonCodeTranslatedCodes(t *testing.T) {
 		"tool_to_confirm":             CodeToolToConfirm,
 		"tool_excluded":               CodeToolExcluded,
 		"no_usable_model":             CodeNoUsableModel,
+		"starter_unavailable":         CodeStarterUnavailable,
 		"repository_needs_approval":   CodeRepositoryNeedsApproval,
 		"repository_not_approved":     CodeRepositoryNotApproved,
 		"account_exhausted":           CodeAccountExhausted,

@@ -319,6 +319,7 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 		Project          string          `json:"project"`
 		CWD              string          `json:"cwd"`
 		Folder           string          `json:"folder"`
+		Starter          bool            `json:"starter"`
 		Reasoning        string          `json:"reasoning"`
 		Effort           string          `json:"effort"`
 		Isolation        string          `json:"isolation"`
@@ -374,7 +375,14 @@ func (rt *Router) handleLaunchNewThreadSession(w http.ResponseWriter, r *http.Re
 	}
 	reqRepo := firstNonEmpty(body.Repository, body.Project, body.Repo)
 	reqCWD := firstNonEmpty(body.Folder, body.CWD)
+	if body.Starter {
+		if ref := rt.checkStarterRequest(r, actor, body.ThreadID, body.NewThread != nil, reqRepo, reqCWD); ref != nil {
+			WriteError(w, r, rt.deps.Logger, ref)
+			return
+		}
+	}
 	res, err := rt.deps.Orchestration.LaunchSession(r.Context(), actor, app.LaunchSessionInput{
+		Starter:          body.Starter,
 		ThreadID:         body.ThreadID,
 		OriginThreadID:   body.OriginThreadID,
 		NewThread:        spec,
@@ -491,5 +499,25 @@ func (rt *Router) handleTerminateSession(w http.ResponseWriter, r *http.Request)
 		ActionID:  act.ID,
 		SessionID: sessionID,
 		Mode:      mode,
+	})
+}
+
+// checkStarterRequest applies the starter folder rule of a launch: the person, from the
+// interface, for the thread the launch opens, while the newcomer guide is still shown. The
+// guide is read from the same place the screen reads it, so the two never disagree.
+func (rt *Router) checkStarterRequest(r *http.Request, actor domain.Actor, threadID int64, newThread bool, repo, cwd string) *domain.Refusal {
+	guideActive := false
+	if rt.deps.UI != nil && actor.Kind != domain.ActorSession {
+		if data, err := rt.deps.UI.GetForYou(r.Context(), actor); err == nil {
+			guideActive = data.Guide != nil
+		}
+	}
+	return domain.CheckStarterLaunch(domain.StarterLaunchRequest{
+		FromInterface: strings.HasPrefix(r.URL.Path, "/api/v3/ui/") && actor.Kind != domain.ActorSession,
+		NewThread:     newThread,
+		ThreadID:      threadID,
+		Repo:          repo,
+		CWD:           cwd,
+		GuideActive:   guideActive,
 	})
 }

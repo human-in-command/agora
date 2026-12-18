@@ -39,7 +39,7 @@ test('approvalBody is the existing tool approval', () => {
 test('askBody opens a thread with the approved agent and chooses nothing else', () => {
   const b = askBody(guide(), '  What does this folder do?\nMore detail  ');
   assert.deepEqual(b, { machine: 'laptop', tool: 'x-tool', brief: 'What does this folder do?\nMore detail',
-    new_thread: { subject: 'What does this folder do?' } });
+    starter: true, new_thread: { subject: 'What does this folder do?' } });
   assert.equal(askBody(guide(), ' a '), null);
   assert.equal(askBody(guide({ ask: null }), 'long enough'), null);
 });
@@ -65,6 +65,13 @@ test('a refused first question is said in the interface language, never the raw 
   assert.notEqual(model, other);
   const known = launchFailureText({ status: 409, body: { error: 'tool_to_confirm', tool: 'x', machine: 'm' } }, { tool: 'x', machine: 'm' }, 'X');
   assert.match(known, /m/);
+});
+
+test('a connector that cannot prepare the starter folder is told to update, in the interface language', () => {
+  const text = launchFailureText({ status: 409, body: { error: 'starter_unavailable', why: 'The connector of machine', details: { machine: 'laptop', tool: 't' } } }, {}, 'OpenCode');
+  assert.match(text, /laptop/);
+  assert.match(text, /OpenCode/);
+  assert.doesNotMatch(text, /The connector of machine/);
 });
 
 test('welcomeName falls back from display name to login', () => {
