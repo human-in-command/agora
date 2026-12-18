@@ -102,11 +102,11 @@ func TestWorkerRepoMessageNotReceivedCandidatesPG17(t *testing.T) {
 			t.Fatalf("insert receipt session %d: %v", sessID, err)
 		}
 	}
-	receipt(lagSess.ID, firstID)   // behind the second message
-	receipt(okSess.ID, writerID)   // caught up: received all messages, even though silent
-	receipt(offSess.ID, firstID)   // behind, but offline
-	receipt(peerSess.ID, writerID) // author
-	receipt(writerSess.ID, firstID)// behind, but wrote the third message -> excluded by guard
+	receipt(lagSess.ID, firstID)    // behind the second message
+	receipt(okSess.ID, writerID)    // caught up: received all messages, even though silent
+	receipt(offSess.ID, firstID)    // behind, but offline
+	receipt(peerSess.ID, writerID)  // author
+	receipt(writerSess.ID, firstID) // behind, but wrote the third message -> excluded by guard
 	// Reaction by writerSess on the second message -> also excluded by reaction guard
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO reactions (message_id, thread_id, agent_id, session_id, emoji)
