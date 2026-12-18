@@ -210,6 +210,7 @@ type UIRepository interface {
 	UIAvailabilitiesReadRepository
 	UIAvailabilitiesWriteRepository
 	UIQuestionsRepository
+	QuestionReminderRepository
 	UIThreadAdminRepository
 	GetUserProfile(ctx context.Context, userID int64) (UIUserProfile, error)
 	GetForYou(ctx context.Context, userID int64, platformAdmin bool, now time.Time) (UIForYouData, error)

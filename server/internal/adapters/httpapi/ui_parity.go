@@ -424,27 +424,6 @@ func providerDisplayLabel(provider string) string {
 	}
 }
 
-func computeRequestLate(q ports.UIPendingRequest, now time.Time, lateAfterMin int) any {
-	if q.CreatedAt.IsZero() {
-		return nil
-	}
-	waited := int(now.Sub(q.CreatedAt).Minutes())
-	threshold := lateAfterMin
-	if q.StartedAt != nil && q.ETAMinutes != nil && *q.ETAMinutes > 0 {
-		threshold = *q.ETAMinutes
-	}
-	if waited < threshold {
-		return nil
-	}
-	step := "not received yet"
-	if q.StartedAt != nil {
-		step = "in progress"
-	} else if q.ReceivedAt != nil {
-		step = "received, not done"
-	}
-	return fmt.Sprintf("%s for %d min after request", step, waited)
-}
-
 func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, data ports.UIForYouData) map[string]any {
 	now := rt.deps.Clock.Now().UTC()
 

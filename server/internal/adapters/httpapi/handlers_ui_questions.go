@@ -48,6 +48,13 @@ type questionWithdrawalJSON struct {
 	WithdrawnBy string `json:"withdrawn_by"`
 }
 
+type questionRemindJSON struct {
+	OK        bool   `json:"ok"`
+	RequestID int64  `json:"request_id"`
+	ThreadID  int64  `json:"thread_id"`
+	RemindAt  string `json:"remind_at"`
+}
+
 type requestActionJSON struct {
 	OK           bool   `json:"ok"`
 	RequestID    int64  `json:"request_id"`
@@ -239,10 +246,10 @@ func (rt *Router) handleUIRemindQuestion(w http.ResponseWriter, r *http.Request)
 		ThreadID:  res.ThreadID,
 		MessageID: res.SystemMessageID,
 	})
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"ok":         true,
-		"request_id": res.RequestID,
-		"thread_id":  res.ThreadID,
-		"remind_at":  res.RemindAt.UTC().Format(time.RFC3339),
+	WriteJSON(w, http.StatusOK, questionRemindJSON{
+		OK:        true,
+		RequestID: res.RequestID,
+		ThreadID:  res.ThreadID,
+		RemindAt:  res.RemindAt.UTC().Format(time.RFC3339),
 	})
 }

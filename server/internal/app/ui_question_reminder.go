@@ -12,9 +12,6 @@ import (
 	"agora/shared/apiv3"
 )
 
-// SetQuestionReminders wires the reminder store.
-func (s *UIService) SetQuestionReminders(r ports.QuestionReminderRepository) { s.reminders = r }
-
 // RemindUIQuestionResult is the outcome of RemindUIQuestion.
 type RemindUIQuestionResult struct {
 	RequestID       int64
@@ -33,9 +30,6 @@ func (s *UIService) RemindUIQuestion(ctx context.Context, actor domain.Actor, re
 	d, ok := domain.ReminderDelayDuration(delay)
 	if !ok {
 		return RemindUIQuestionResult{}, domain.InvalidInput(apiv3.CodeInvalidField, "delay must be one of 1h, 1d, 1w.", "Choose 1h, 1d or 1w.")
-	}
-	if s.reminders == nil {
-		return RemindUIQuestionResult{}, errors.New("question reminders not configured")
 	}
 	q, err := s.repo.GetUIQuestionForAction(ctx, actor.UserID, requestID)
 	if err != nil {
@@ -57,7 +51,7 @@ func (s *UIService) RemindUIQuestion(ctx context.Context, actor domain.Actor, re
 	now := s.clock.Now().UTC()
 	at := now.Add(d)
 	eventData, _ := json.Marshal(map[string]any{"request_id": requestID, "remind_at": at.Format(time.RFC3339)})
-	msgID, err := s.reminders.SetQuestionReminderTx(ctx, ports.SetQuestionReminderParams{
+	msgID, err := s.repo.SetQuestionReminderTx(ctx, ports.SetQuestionReminderParams{
 		RequestID:         requestID,
 		UserID:            actor.UserID,
 		ThreadID:          q.ThreadID,

@@ -61,3 +61,11 @@ func (s *stubUIRepo) TakeUIAnnouncement(context.Context, int64, int64, time.Time
 func (s *stubUIRepo) ReleaseUIAnnouncement(context.Context, int64, int64, time.Time) (bool, error) {
 	return false, nil
 }
+
+func (f *fakeUIRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
+
+func (s *stubUIRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}

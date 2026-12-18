@@ -71,7 +71,7 @@ func TestQuestionRemindersMigration000060(t *testing.T) {
 
 	// The real writer: the system line must satisfy messages_event_check.
 	var humanID int64
-	if err := pool.QueryRow(ctx, `INSERT INTO agents (machine_id, agent_type, name) VALUES ($1, 'human', 'owner60') RETURNING id`, machineID).Scan(&humanID); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO agents (machine_id, agent_type, name, repo, user_id) VALUES ($1, 'human', 'owner60', 'demo', $2) RETURNING id`, machineID, userID).Scan(&humanID); err != nil {
 		t.Fatalf("seed human agent: %v", err)
 	}
 	repo := postgres.NewUIRepo(pool)

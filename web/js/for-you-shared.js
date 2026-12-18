@@ -157,9 +157,9 @@ const ICONS = {
   fil: [['path', { d: 'M5 5h14v10H9l-4 4z' }]],
   suiv: [['path', { d: 'M12 19V5M6 11l6-6 6 6' }]],
   coche: [['path', { d: 'm5 12 5 5 9-10' }]],
-  // the alert as a line icon (instead of the ⚠ character, read as an emoji)
   // the bell of "Remind me"
   rappel: [['path', { d: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9' }], ['path', { d: 'M13.7 21a2 2 0 0 1-3.4 0' }]],
+  // the alert as a line icon (instead of the ⚠ character, read as an emoji)
   alerte: [['path', { d: 'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z' }],
     ['path', { d: 'M12 9v4' }], ['path', { d: 'M12 17h.01' }]],
 };
