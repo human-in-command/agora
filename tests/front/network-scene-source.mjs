@@ -19,6 +19,7 @@ export const SCENE_MODULES = [
   'network-curves.js',
   'network-caption.js',
   'network-names.js',
+  'network-tips.js',
 ];
 
 /** The text of one module of the scene. */

@@ -175,7 +175,8 @@ test('all aligned UI surfaces import formatAgentAddress or formatLaunchAddress f
     'js/sessions-shared.js',
     'js/sessions-cards.js',
     'js/network-panels.js',
-    'js/network-scene.js',
+    'js/network-tips.js',   // the scene's cards and tooltips (cut out of network-scene.js)
+    'js/network-curves.js',
     'js/network-monitor.js',
     'js/participants.js',
     'js/messages-card.js',

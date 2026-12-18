@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
+import { sceneSource } from './network-scene-source.mjs';
 import { fileURLToPath } from 'node:url';
 
 const js = (f) => fileURLToPath(new URL(`../../web/js/${f}`, import.meta.url));
@@ -93,7 +94,7 @@ test('a human-only teammate is oriented next to their shared thread', () => {
 });
 
 test('network scene wires golden thread links, compass feed and presence', () => {
-  const src = readFileSync(js('network-scene.js'), 'utf8');
+  const src = sceneSource();
   assert.match(src, /humanThreadIdsByUser\(threadList\)/);
   assert.match(src, /teamThreadIds: peerThreadIds/);
   assert.match(src, /existing\.teamThreadIds =/);

@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { sceneSource } from './network-scene-source.mjs';
 import { fileURLToPath } from 'node:url';
 
 const R = await import(fileURLToPath(new URL('../../web/js/network-pure.js', import.meta.url)));
-const scene = readFileSync(fileURLToPath(new URL('../../web/js/network-scene.js', import.meta.url)), 'utf8');
+const scene = sceneSource();   // the scene and the modules cut out of it
 
 test('faits : messages, récents, fils et geste', () => {
   const s = { messages: 12, recent: 4, threads: [1, 2], state: 'vivante' };
