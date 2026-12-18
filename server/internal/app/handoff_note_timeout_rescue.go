@@ -113,9 +113,16 @@ func (s *OrchestrationService) rescueHandoffSetup(
 		}
 		prep.Project = project
 	}
-	prep.LevelFallback = levelFallbackOf(handoffParams)
-	if prep.Choice != nil {
-		prep.Choice.Fallback = prep.LevelFallback
+	prep.LaunchChoice = domain.ChoiceOfMap(handoffParams)
+	rearbitrated, err := s.rearbitrateSetAsideChoice(ctx, sess, handoff, &prep, storedLevel)
+	if err != nil {
+		return preparedHandoff{}, err
+	}
+	if !rearbitrated {
+		prep.LevelFallback = levelFallbackOf(handoffParams)
+		if prep.Choice != nil {
+			prep.Choice.Fallback = prep.LevelFallback
+		}
 	}
 	if err := s.checkHandoffToolNotSuspended(ctx, sess, prep.Tool); err != nil {
 		return preparedHandoff{}, err
