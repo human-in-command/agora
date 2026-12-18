@@ -57,7 +57,7 @@ let customTo = null;
 let rangeOpen = false;
 let rangeErr = '';
 const storedMetric = readStore(METRIC_STORE);
-let wantedMetric = USAGE_METRICS.includes(storedMetric) ? storedMetric : 'quota', metric = wantedMetric; // chosen, shown
+let wantedMetric = USAGE_METRICS.includes(storedMetric) ? storedMetric : 'requests', metric = wantedMetric; // chosen, shown
 let filters = {};
 let split = readStore(SPLIT_STORE) || 'level';
 let picked = null;

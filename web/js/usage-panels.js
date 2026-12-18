@@ -309,7 +309,8 @@ export function renderTierComparison({ tiers, insight, metric, totalSessions, qu
 
 // -- billing tier breakdown band (free / paid / local) -------------------------------------
 
-/** Compact clickable breakdown band: per-tier tiles toggle the billing_tier filter. */
+/** Compact clickable breakdown band: per-tier tiles toggle the billing_tier filter.
+ * Each tile leads with its model calls; the token figures stay shown below them. */
 export function renderBillingTierBreakdown({ breakdown, activeTiers, onToggleTier }) {
   if (!breakdown || !breakdown.rows || !breakdown.rows.length) return null;
   const pctTxt = (share) => formatPercent(Math.round(share * 100), 0);
@@ -318,12 +319,16 @@ export function renderBillingTierBreakdown({ breakdown, activeTiers, onToggleTie
     const on = (activeTiers || []).includes(r.key);
     const content = [
       h('span', { class: 'co-bill-name' }, h('i', { class: `cs-${r.slot}` }), h('b', { text: r.label })),
+      h('span', { class: 'co-bill-figs' },
+        h('span', { class: 'co-bill-calls' },
+          h('b', { text: formatInteger(r.calls) }),
+          h('small', { text: pctTxt(r.callShare) })),
+        h('span', { class: 'co-bill-tok' },
+          h('b', { text: fmtUsage(r.activeTokens) }),
+          h('small', { text: `${pctTxt(r.activeShare)} · ${fmtUsage(r.tokens)}` }))),
       h('span', { class: 'co-bill-sess' },
         h('b', { text: formatInteger(r.sessions) }),
         h('small', { text: pctTxt(r.sessionShare) })),
-      h('span', { class: 'co-bill-tok' },
-        h('b', { text: fmtUsage(r.activeTokens) }),
-        h('small', { text: `${pctTxt(r.activeShare)} · ${fmtUsage(r.tokens)}` })),
     ];
     if (r.key === 'unclassified') return h('div', { class: 'co-bill-tile is-static' }, content);
     return h('button', {
@@ -343,7 +348,8 @@ export function renderBillingTierBreakdown({ breakdown, activeTiers, onToggleTie
         h('span', { class: 'co-bill-sub', text: tr('usage.billing_sub') })),
       h('span', { class: 'co-bill-bar' },
         breakdown.rows.map((r) => {
-          const share = breakdown.totalActiveTokens > 0 ? r.activeShare : r.sessionShare;
+          const share = breakdown.totalCalls > 0 ? r.callShare
+            : (breakdown.totalActiveTokens > 0 ? r.activeShare : r.sessionShare);
           if (!(share > 0)) return null;
           return h('i', {
             class: `cs-${r.slot}`,
