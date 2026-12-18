@@ -33,6 +33,7 @@ type Persisted struct {
 	OutputDir  string   `json:"output_dir,omitempty"`
 	PromptFile string   `json:"prompt_file,omitempty"` // the turn's prompt file, deleted with the outputs
 	StartedAt  string   `json:"started_at,omitempty"`
+	Socket     string   `json:"socket,omitempty"` // a relay's socket: the turn's input channel, plugged again after a restart
 	Detached   bool     `json:"detached,omitempty"`
 	First      bool     `json:"first,omitempty"`
 	Messages   []string `json:"messages,omitempty"`
