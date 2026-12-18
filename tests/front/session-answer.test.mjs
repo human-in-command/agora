@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { answerMoment, sessionAnswerLine } from '../../web/js/session-answer-pure.js';
+import { answerMoment, sessionAnswerLine, sessionAnswerState } from '../../web/js/session-answer-pure.js';
 
 const NOON = Date.parse('2026-01-01T12:00:00Z');
 
@@ -31,4 +31,11 @@ test('an answer the server did not give says nothing', () => {
   assert.equal(sessionAnswerLine(null, NOON), null);
   assert.equal(sessionAnswerLine({}, NOON), null);
   assert.equal(sessionAnswerLine({ reason: 'something_else' }, NOON), null);
+});
+
+test('sessionAnswerState names the subscription in the state column, never "Available"', () => {
+  assert.equal(sessionAnswerState({ reason: 'subscription_suspended' }), 'Abonnement suspendu');
+  assert.equal(sessionAnswerState({ reason: 'subscription_paused' }), 'Abonnement en pause');
+  assert.equal(sessionAnswerState({ reason: 'no_progress' }), null);
+  assert.equal(sessionAnswerState(null), null);
 });

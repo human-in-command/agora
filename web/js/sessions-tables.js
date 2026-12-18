@@ -12,7 +12,7 @@ import { ago, modelBadge, h, doSessionName, textPresence, viewText, when } from 
 import { menuButton, openThreads } from './session-actions.js';
 import { hibernatedBadge } from './warm-hibernate-pure.js';
 import { blockedText } from './core-pure.js';
-import { sessionAnswerLine } from './session-answer-pure.js';
+import { sessionAnswerLine, sessionAnswerState } from './session-answer-pure.js';
 import { activitySession } from './activity.js';
 import { duration, timePart } from './activity-pure.js';
 import { isOpen, shownState, measureState, groupOpen, groupByMachine, workGauge, ringLevel,
@@ -95,7 +95,8 @@ export function createSessionTables(ctx) {
     // the line says "delivery blocked" and the reason, in plain words.
     const blocking = blockedText(s);
     const answer = sessionAnswerLine(s.answer);
-    const saidState = blocking ? tp('ss.delivery_blocked') : V2_STATE[e];
+    // an open session that will not answer says why in its state, not "Available"
+    const saidState = blocking ? tp('ss.delivery_blocked') : (!unreachable && sessionAnswerState(s.answer)) || V2_STATE[e];
     const aT = activitySession(s.id);
     const mpill = modelPill(s.model, s.effort, s);
     const jt = workGauge(aT ? timePart(aT) : null);
