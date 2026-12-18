@@ -48,6 +48,28 @@ type Turn struct {
 	Model string
 	// Variant: the reasoning level of the spawn (`--variant`); empty: the model's.
 	Variant string
+	// Modern: the CLI is 2.x or later (see ModernCLI), whose `run` takes neither
+	// `--dir` nor `--variant`: the folder is the process's working directory,
+	// which the connector already sets, and the reasoning level is left to the model.
+	Modern bool
+}
+
+// ModernCLI (pure): whether a version as `opencode --version` returns it is 2.x
+// or later. An unreadable version is the measured 1.x.
+func ModernCLI(version string) bool {
+	n := 0
+	digits := false
+	for _, r := range version {
+		if r < '0' || r > '9' {
+			break
+		}
+		digits = true
+		n = n*10 + int(r-'0')
+		if n > 1000 {
+			break
+		}
+	}
+	return digits && n >= 2
 }
 
 // placedOptions: set by the connector on each turn; found in the machine
@@ -80,6 +102,17 @@ func argsWithoutPlaced(args []string) []string {
 
 // turnArgs: the CLI arguments; the prompt comes last.
 func turnArgs(t Turn) []string {
+	if t.Modern {
+		a := []string{"run", "--format", "json", "--print-logs", "--log-level", "ERROR", "--auto"}
+		if t.Resumption != "" {
+			a = append(a, "-s", t.Resumption)
+		}
+		if t.Model != "" {
+			a = append(a, "-m", t.Model)
+		}
+		a = append(a, argsWithoutPlaced(t.Args)...)
+		return append(a, cleanPrompt(t.Invite))
+	}
 	a := []string{"run", "--format", "json", "--print-logs", "--log-level", "ERROR", "--dir", t.Folder, "--auto"}
 	if t.Resumption != "" {
 		a = append(a, "--session", t.Resumption)

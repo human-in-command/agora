@@ -159,6 +159,14 @@ func (a *Agent) binary(conf string) string {
 	return turnspine.Binary(&a.Core, conf)
 }
 
+// modernCLI: whether the CLI at bin is 2.x or later, from `--version` (cached).
+func (a *Agent) modernCLI(bin string) bool {
+	a.vmu.Lock()
+	v := a.version.read(bin, func() string { return versionOf(bin) })
+	a.vmu.Unlock()
+	return ModernCLI(v)
+}
+
 // DetectInstallation: the CLI and its version (`--version`); absent: nil,
 // without error.
 func (a *Agent) DetectInstallation() (*contract.Installation, error) {
@@ -329,7 +337,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	resend := resendBrief(l.Thread, l.BriefMsg)
 	instruction, _ := firstPrompt("", nil, l.Instruction, resend, a.Goos)
 	args := append(a.confArgs(), l.Args...)
-	turn := Turn{Invite: instruction, Folder: root, Args: args, Model: model, Variant: strings.TrimSpace(l.Reasoning)}
+	turn := Turn{Invite: instruction, Folder: root, Args: args, Model: model, Variant: strings.TrimSpace(l.Reasoning), Modern: a.modernCLI(bin)}
 	if _, err := OpenCodeCommand(a.Goos, bin, turn); err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}

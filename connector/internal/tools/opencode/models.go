@@ -243,6 +243,55 @@ func VerboseModelsFor(provider, output string) ([]contract.CatalogModel, error) 
 	return out, nil
 }
 
+// ModelsFor (pure): the models of one provider in the output of `opencode
+// models`, whichever CLI wrote it: the verbose listing of 1.x (JSON objects), or
+// the plain `provider/id` lines of 2.x.
+func ModelsFor(provider, output string) ([]contract.CatalogModel, error) {
+	for _, l := range strings.Split(output, "\n") {
+		if strings.TrimSpace(l) == "{" {
+			return VerboseModelsFor(provider, output)
+		}
+	}
+	return PlainModelsFor(provider, output), nil
+}
+
+// PlainModelsFor (pure): the models of one provider in the plain listing of
+// 2.x, which announces neither cost, window nor capabilities: the zero-cost rule
+// goes by identifier. The providers held to it keep their own rule (OpenRouter and
+// Kilo: `:free` and the free router; Requesty: its whitelist); OpenCode Zen only
+// the identifiers ending in `-free`; another provider's list is what its
+// configuration serves. Stable order (identifier), contract.MaxModels at most.
+func PlainModelsFor(provider, output string) []contract.CatalogModel {
+	if provider == "" {
+		provider = KeylessProvider
+	}
+	var out []contract.CatalogModel
+	seen := map[string]bool{}
+	for _, raw := range strings.Split(output, "\n") {
+		id := strings.TrimSpace(raw)
+		if !strings.HasPrefix(id, provider+"/") || strings.ContainsAny(id, " \t{") || seen[id] || ModelAllowed(id) != nil {
+			continue
+		}
+		if provider == KeylessProvider && !strings.HasSuffix(id, "-free") && !strings.HasSuffix(id, freeSuffix) {
+			continue
+		}
+		if (provider == FreeProvider || provider == KiloProvider || provider == RequestyProvider) &&
+			!freeModel(id) && !kiloFreeModel(id) && !requestyWhitelistedModel(id) {
+			continue
+		}
+		seen[id] = true
+		out = append(out, contract.CatalogModel{ID: id})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	if len(out) > contract.MaxModels {
+		out = out[:contract.MaxModels]
+	}
+	if len(out) > 0 {
+		out[0].Default = true
+	}
+	return out
+}
+
 func hasNonBlankLine(lines []string) bool {
 	for _, l := range lines {
 		if strings.TrimSpace(l) != "" {
@@ -269,8 +318,13 @@ func readCLIModels(bin, provider string) (string, error) {
 	if provider == "" {
 		provider = KeylessProvider
 	}
+	// 2.x: `models` takes no option and lists every provider's `provider/id`.
+	args := []string{"models", provider, "--verbose"}
+	if ModernCLI(versionOf(bin)) {
+		args = []string{"models"}
+	}
 	return readStdoutViaTempFile("", func(stdout *os.File) error {
-		cmd, end := machine.CommandWithTimeout(60*time.Second, bin, "models", provider, "--verbose")
+		cmd, end := machine.CommandWithTimeout(60*time.Second, bin, args...)
 		defer end()
 		turnspine.HideWindow(cmd)
 		cmd.Stdout = stdout
@@ -393,7 +447,7 @@ func (a *Agent) CatalogModelsFor(provider string) []contract.CatalogModel {
 		var l []contract.CatalogModel
 		var parseErr error
 		if err == nil {
-			l, parseErr = VerboseModelsFor(provider, output)
+			l, parseErr = ModelsFor(provider, output)
 		}
 		if err == nil && parseErr == nil && len(l) > 0 {
 			entry.models = l
