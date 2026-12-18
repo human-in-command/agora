@@ -219,6 +219,9 @@ func primeConnector(m contract.Machine, o connectorOptions) (c *connector.Connec
 	c.TokenPath = tokenPath(conf)
 	c.ConfigFile = path
 	ch, _ = state.Here()
+	if ch.State != "" {
+		c.StarterState = filepath.Join(ch.State, "starter.json")
+	}
 	c.HooksOnConfirm = installedBinary(ch)
 	for _, path := range lockPaths(ch) {
 		lock, err := c.Machine.Lock(path)
@@ -370,10 +373,10 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 	// cursor-agent): otherwise neither spawn nor trust.
 	for _, o := range c.Tools {
 		if j, ok := o.(contract.TrustByConnector); ok {
-			j.WireTrust(c.UnderConfirmedRoot)
+			j.WireTrust(c.TrustForLaunch)
 		}
 		if j, ok := o.(contract.RepositoryApproval); ok {
-			j.WireApproval(c.RepositoryApproved)
+			j.WireApproval(c.ApprovedForLaunch)
 		}
 	}
 	// The sessions no hook declares (cursor-agent -p) are declared by the

@@ -260,7 +260,24 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 	}
 	if typ == CapLaunch {
 		var path string
-		if pyjson.Truthy(p.Get("folder")) {
+		if pyjson.Truthy(p.Get("starter")) {
+			// The starter folder of a newcomer's first thread: only on its own, and only if
+			// this connector declared it can prepare it.
+			if pyjson.Truthy(p.Get("folder")) || pyjson.Truthy(p.Get("repository")) {
+				return result("rejected", "starter folder: a launch names either the starter folder or a project, not both"), nil
+			}
+			if y, ok := e.(contract.Yes); !ok || !y.HasMode(StarterMode) {
+				return result("rejected", "starter folder not available for "+name+" on this machine"), nil
+			}
+			real, err := c.EnsureStarter()
+			if err != nil {
+				if res, ok := errorStatus(err); ok {
+					return res, nil
+				}
+				return nil, err
+			}
+			path = real
+		} else if pyjson.Truthy(p.Get("folder")) {
 			ch, ok := c.AllowedFolder(p.Get("folder"))
 			if !ok {
 				// a vanished folder (worktree deleted before the successor)
