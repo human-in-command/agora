@@ -338,6 +338,12 @@ func (c *Connector) Run(a *pyjson.Object) (out *pyjson.Object, err error) {
 		if id, ok := pyjson.Int(a.Get("id")); ok && id > 0 {
 			requested.Action = id
 		}
+		if requested.Isolation == "worktree" {
+			if pr, perr := machine.ResolveProject(path, c.ProjectRules()); perr == nil && pr.Kind == machine.ProjectFolder {
+				return result("rejected", "isolation worktree needs a project with versions: "+pr.Root+
+					" is a plain folder, so the session would work in the folder itself; launch without --isolation"), nil
+			}
+		}
 		launched, err := o.(contract.Launches).Launch(requested)
 		if notApproved(err) && c.rereadAfterNotApproved(pyjson.Str(a.Get("id"))) {
 			launched, err = o.(contract.Launches).Launch(requested)

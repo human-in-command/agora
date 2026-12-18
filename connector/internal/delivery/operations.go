@@ -78,7 +78,7 @@ func (a *Welcome) Start(raw any, peerPID int, aPID bool) *pyjson.Object {
 		}
 		return o
 	}
-	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.Root)
+	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.projectRoot)
 	r, err := a.Declare(*sig, repo)
 	if err != nil {
 		var inj *api.Unreachable
@@ -141,6 +141,11 @@ func (a *Welcome) Start(raw any, peerPID int, aPID bool) *pyjson.Object {
 
 // Declare: `POST /api/v3/sessions` with the machine's token.
 func (a *Welcome) Declare(sig contract.Signal, repo string) (any, error) {
+	if repo == "" {
+		return nil, api.NewRefusal(409, map[string]any{"error": "outside_project",
+			"why":        "this folder is not inside a project approved on this machine",
+			"what_to_do": "approve the folder in the Machines view (odea install --review), then start the session again"})
+	}
 	var sy contract.System
 	func() {
 		defer func() {
@@ -222,7 +227,7 @@ func (a *Welcome) Deliver(sig contract.Signal, sid int64, name, repo string, wak
 // within the connector's process (contract.DeclaredByConnector).
 func (a *Welcome) DeclareLaunched(sig contract.Signal) (contract.Declared, error) {
 	var d contract.Declared
-	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.Root)
+	repo := machine.EffectiveRepository(sig.Cwd, sig.Repository, a.projectRoot)
 	r, err := a.Declare(sig, repo)
 	if err != nil {
 		return d, err

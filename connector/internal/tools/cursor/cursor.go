@@ -19,7 +19,7 @@
 //
 // Guard rails (spec §5): identity comes from `conversation_id` or the returned
 // `session_id`, never from an inherited ODEA_SESSION_*; never cursor-agent
-// outside a chosen git repository; `--trust` only comes from the connector's
+// outside an approved project; `--trust` only comes from the connector's
 // judgement (confirmed root). Each turn carries `--force` and `--approve-mcps`;
 // the configuration may quote them, they are not repeated. `~/.cursor/mcp.json` is
 // never read nor written. Each turn translates the directory's `.mcp.json` into

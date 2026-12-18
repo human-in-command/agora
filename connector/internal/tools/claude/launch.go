@@ -402,18 +402,12 @@ func (c *Claude) WireApproval(checked func(repo string) bool) {
 	c.checked = checked
 }
 
-// checkedRepo: the directory's repository (its git root) is ticked in Odea,
-// otherwise the refusal.
+// checkedRepo: the folder's project (machine.ResolveProject) is ticked in
+// Odea, otherwise the refusal — the one rule of every tool.
 func (c *Claude) checkedRepo(folder string) error {
-	repo := c.root1(folder)
-	if repo == "" {
-		return contract.NewRefusal("never run Claude Code outside a git project from Odea: %s is not in any project "+
-			"(trust is only granted to an approved project)", folder)
-	}
-	if !c.ApprovalJudge()(repo) {
-		return contract.NewRefusal("%s — %s (claude-code)", contract.RefusalRepositoryNotApproved, repo)
-	}
-	return nil
+	judge := c.ApprovalJudge()
+	_, err := machine.CheckedProject(folder, machine.HostProjectRules(c.gitRoot, judge), judge)
+	return err
 }
 
 // ApprovalJudge: the repository's tick box in Odea — discovery counts "to

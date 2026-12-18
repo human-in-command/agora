@@ -101,8 +101,8 @@ func UndeclaredRemedy(tool string, tools []contract.Tool) string {
 		}
 	}
 	return `declare it from this shell by replaying the startup hook: echo "{\"session_id\":\"` + key +
-		`\"}" | odea shim ` + short + ` demarrer (outside a repository, it is declared with ODEA_REPO=aucun, ` +
-		`the default; after odea off, odea on first); a shim that declares nothing says why ` +
+		`\"}" | odea shim ` + short + ` demarrer (outside an approved project the session is not declared: ` +
+		`approve its folder in the Machines view; after odea off, odea on first); a shim that declares nothing says why ` +
 		`in ~/.odea/logs/odea.log ("hook ignored: …")`
 }
 

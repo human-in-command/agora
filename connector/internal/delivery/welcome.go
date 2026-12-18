@@ -39,9 +39,12 @@ type Welcome struct {
 	Journal   func(string)
 	Clock     func() float64
 	Root      func(string) string
-	Remote    func(string) string
-	Head      func(string) (string, string)
-	Merged    func(cwd, branch, sha string) (bool, string, int)
+	// Project: the declared project root of a folder (git root, or an approved
+	// plain folder); nil: Root.
+	Project func(string) string
+	Remote  func(string) string
+	Head    func(string) (string, string)
+	Merged  func(cwd, branch, sha string) (bool, string, int)
 	// URL: what the ZCode welcome quotes (its error messages).
 	URL string
 	// Binary: the path of `odea`, for the ZCode watch command.
@@ -123,7 +126,17 @@ func (a *Welcome) toolState(n string) string {
 
 // RootOf: contract.WelcomeContext — the repository root of `cwd` (the
 // Root field, named so as not to clash with it).
-func (a *Welcome) RootOf(cwd string) string { return a.Root(cwd) }
+func (a *Welcome) RootOf(cwd string) string { return a.projectRoot(cwd) }
+
+// projectRoot: the root of the project a session declares itself in — the
+// approved folder outside git (Project, wired by the connector), otherwise
+// the git root. "" when the folder is in no project.
+func (a *Welcome) projectRoot(cwd string) string {
+	if a.Project != nil {
+		return a.Project(cwd)
+	}
+	return a.Root(cwd)
+}
 
 // Do: contract.WelcomeContext — a call to Odea (the Call field).
 func (a *Welcome) Do(method, path string, body any, timeout time.Duration, session int64) (any, error) {

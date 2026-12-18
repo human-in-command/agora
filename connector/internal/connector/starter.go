@@ -183,7 +183,7 @@ func (c *Connector) TrustForLaunch(folder string) bool {
 // ApprovedForLaunch is the approval judge wired to the tools: an approved repository, or
 // exactly the starter folder.
 func (c *Connector) ApprovedForLaunch(repo string) bool {
-	return c.RepositoryApproved(repo) || c.starterStore().is(repo)
+	return c.ProjectApproved(repo)
 }
 
 // withoutStarter drops the starter folder from discovered repositories: the tools' history

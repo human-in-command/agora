@@ -228,8 +228,8 @@ func welcomeShim(data map[string]any, env map[string]string, liveWatch bool, svc
 	if source == "" {
 		source = "startup"
 	}
-	// Outside a repository: `aucun`, subject like any repository to ZCode's repository
-	// list (D5).
+	// Outside git the repository stays empty: the connector judges the folder's
+	// own approval, like any repository for ZCode's repository list (D5).
 	repo := machine.EffectiveRepository(cwd, env["ODEA_REPO"], machine.GitRoot)
 	pid := pidZCode(m)
 	if !repoAllowed(repo, cwd, pid, env, svc, errs) {

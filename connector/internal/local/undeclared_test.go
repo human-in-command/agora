@@ -16,7 +16,7 @@ func TestUndeclaredRefusalReachableRemedy(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	l := rl.Line()
-	for _, expected := range []string{"ODEA_REPO=aucun", `$CLAUDE_CODE_SESSION_ID`, "odea shim claude-code demarrer",
+	for _, expected := range []string{"is not declared: approve its folder in the Machines view", `$CLAUDE_CODE_SESSION_ID`, "odea shim claude-code demarrer",
 		"odea on", "~/.odea/logs/odea.log", "hook ignored"} {
 		if !strings.Contains(l, expected) {
 			t.Errorf("%q manque : %s", expected, l)

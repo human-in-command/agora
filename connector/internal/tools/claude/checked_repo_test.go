@@ -54,9 +54,9 @@ func TestLaunchUncheckedRepositoryRefused(t *testing.T) {
 		folder  string
 		text    string
 	}{
-		"décoché":   {func(x string) bool { judges = append(judges, x); return false }, filepath.Join(repo, "sous"), contract.RefusalRepositoryNotApproved},
-		"sans juge": {nil, repo, contract.RefusalRepositoryNotApproved},
-		"hors git":  {func(string) bool { return true }, outsideGit, "outside a git project"},
+		"décoché":            {func(x string) bool { judges = append(judges, x); return false }, filepath.Join(repo, "sous"), contract.RefusalRepositoryNotApproved},
+		"sans juge":          {nil, repo, contract.RefusalRepositoryNotApproved},
+		"hors git non coché": {func(x string) bool { return x == repo }, outsideGit, contract.RefusalRepositoryNotApproved},
 	} {
 		c.WireApproval(cases.checked)
 		var r *contract.Refusal
@@ -78,6 +78,12 @@ func TestLaunchUncheckedRepositoryRefused(t *testing.T) {
 	}
 	if !IsApproved(repo, Projects(f)) {
 		t.Fatal("coché : dossier approuvé pour Claude Code")
+	}
+	// a plain folder (outside git) the owner ticked launches like any project
+	c.WireApproval(func(x string) bool { return x == outsideGit })
+	var refusal *contract.Refusal
+	if err := launch(outsideGit); errors.As(err, &refusal) {
+		t.Fatalf("dossier hors git coché : refusé : %v", err)
 	}
 }
 

@@ -29,7 +29,7 @@
 // contextWindow}, modelSelection.lastUsed. A missing reading is declared
 // missing (no request counter exists in dsh).
 //
-// Guard rails: never outside a git repository, never in the home directory or
+// Guard rails: only in an approved project (git repository or plain folder), never in the home directory or
 // a filesystem root, never outside a root confirmed in Odea, never in a
 // repository not approved there, always `workspace-write` (the landlock
 // sandbox rooted at the repo — reads and the network pass, so `odea` works

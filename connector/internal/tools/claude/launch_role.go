@@ -125,7 +125,7 @@ func (c *Claude) FixSignal(sig contract.Signal) contract.Signal {
 	}
 	daemon := c.servedByDaemon(sig)
 	sig.Role = SessionRole(sig.Role, launchRole, daemon)
-	sig.Repository = SessionRepository(sig.Repository, launchRepo, launched, daemon, func() bool { return sig.Cwd == "" || c.root1(sig.Cwd) != "" })
+	sig.Repository = SessionRepository(sig.Repository, launchRepo, launched, daemon)
 	return sig
 }
 
@@ -182,29 +182,15 @@ func JobAction(root, job, key string) (int64, string) {
 	return n, ""
 }
 
-// root1: the git root of the directory, "" outside a repository.
-func (c *Claude) root1(cwd string) string {
-	if cwd == "" {
-		return ""
-	}
-	if c.gitRoot != nil {
-		return c.gitRoot(cwd)
-	}
-	return machine.GitRoot(cwd)
-}
-
 // SessionRepository: the repository to declare. Like the role, that of a
 // conversation spawned by Odea comes from its table: the ODEA_REPO of a session
 // served by the daemon is the daemon's. Without a spawn repository (spawn by
-// directory): the directory's git repository if there is one (returned empty, the
-// hook shim deduces it from the root), otherwise "aucun" — a session without a
-// repository, like a terminal that sets ODEA_REPO=aucun. A session served by the
-// daemon but absent from the table (the hook shim spoke before Start knew the
-// key, or a `claude --bg` started by hand) is treated the same way: its
-// ODEA_REPO is ignored, outside a git repository it is declared "aucun". A
-// terminal session, outside the table, keeps its signal as is.
-// inRepo: true if the directory is in a git repository (or unknown).
-func SessionRepository(signalRepo, launchRepo string, launched, daemon bool, inRepo func() bool) string {
+// directory) it is returned empty and the project of the directory decides at
+// declaration (its git root, or its approved folder): a session served by the
+// daemon but absent from the table (a `claude --bg` started by hand) is treated
+// the same way, its ODEA_REPO ignored. A terminal session, outside the table,
+// keeps its signal as is.
+func SessionRepository(signalRepo, launchRepo string, launched, daemon bool) string {
 	switch {
 	case !launched && !daemon:
 		return signalRepo
@@ -212,10 +198,8 @@ func SessionRepository(signalRepo, launchRepo string, launched, daemon bool, inR
 		return launchRepo
 	case !daemon && signalRepo != "":
 		return signalRepo
-	case inRepo():
-		return ""
 	}
-	return "aucun"
+	return ""
 }
 
 // servedByDaemon: ServedByDaemon on the signal's process and its parent; a

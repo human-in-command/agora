@@ -15,7 +15,7 @@
 // variables verified against the binary while stripping external OTEL,
 // trace-upload, and inline config overlay variables.
 //
-// Guard rails: never outside a git repository, never in the home directory or a
+// Guard rails: only in an approved project (git repository or plain folder), never in the home directory or a
 // filesystem root, never outside a root confirmed in Odea, and never in a
 // repository not approved there.
 package grok

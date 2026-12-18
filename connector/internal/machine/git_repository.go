@@ -140,15 +140,11 @@ func sameDir(a, b string) bool {
 	return a == b
 }
 
-// NoRepository: the repository of a session without a repository
-// (ODEA_REPO=aucun).
-const NoRepository = "aucun"
-
 // EffectiveRepository follows `depot_de` (formerly `livraison.DepotDe`): the
-// repository declared by the signal if set, otherwise the name of the git
-// root; outside a repository, NoRepository (the session is declared as with
-// ODEA_REPO=aucun, instead of not being declared — an agent has no way to
-// set the variable afterwards).
+// repository declared by the signal if set, otherwise the name of the project
+// root of the folder (git root, or approved folder: ProjectRootOf, which `root`
+// is wired to on the service side). "" when the folder is in no project: the
+// session is not declared — never declared as "no repository".
 func EffectiveRepository(cwd, repo string, root func(string) string) string {
 	if d := strings.TrimSpace(repo); d != "" {
 		return d
@@ -156,5 +152,5 @@ func EffectiveRepository(cwd, repo string, root func(string) string) string {
 	if r := root(cwd); r != "" {
 		return filepath.Base(r)
 	}
-	return NoRepository
+	return ""
 }
