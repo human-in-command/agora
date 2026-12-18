@@ -332,18 +332,19 @@ func (rt *Router) handleAddDeckRemark(w http.ResponseWriter, r *http.Request) {
 		byAgent   int64
 		bySession *int64
 	)
-	if actor.Kind == domain.ActorOperator {
+	switch actor.Kind {
+	case domain.ActorOperator:
 		agentID, _, err := rt.ensureHumanAgent(r.Context(), actor)
 		if err != nil {
 			WriteError(w, r, rt.deps.Logger, err)
 			return
 		}
 		byAgent = agentID
-	} else if actor.Kind == domain.ActorSession {
+	case domain.ActorSession:
 		byAgent = actor.AgentID
 		sid := actor.SessionID
 		bySession = &sid
-	} else {
+	default:
 		WriteError(w, r, rt.deps.Logger, domain.Forbidden(apiv3.CodeAccessDenied, "Only a session or human operator can post a deck remark.", "Authenticate with a session or UI cookie."))
 		return
 	}
