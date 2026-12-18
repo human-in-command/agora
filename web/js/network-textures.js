@@ -9,6 +9,7 @@
 
 import { DA, drawBurst, drawCrystal, drawDisk, drawFut, drawHead, drawRing, drawRingHuman, drawSky } from './network-style.js';
 import { graph } from './network-graph.js';
+import { LIGHT } from './network-pure.js';
 import { iconShape, iconSign } from './network-icons.js';
 import { paletteScene } from './network.js';
 
@@ -185,4 +186,23 @@ export function humanRingTexture() {
 export function ringTexture(arc) {
   const key = arc === 'points' ? 'anneau-points' : arc ? 'anneau-arc' : 'anneau';
   return icon(key, (g, m) => drawRing(g, m, arc));
+}
+
+/**
+ * The glow texture: a gradient disc, full at the center (`haloCoeur` of the radius) then
+ * faded to the edge. White: color comes from the material.
+ */
+let gleam = null;   // the glow texture, created on demand
+export function gleamTexture() {
+  if (gleam) return gleam;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const d = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  d.addColorStop(0, 'rgba(255,255,255,1)');
+  d.addColorStop(LIGHT.haloCoeur, 'rgba(255,255,255,0.45)');
+  d.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = d; g.fillRect(0, 0, 128, 128);
+  gleam = new graph.V.THREE.CanvasTexture(c);
+  return gleam;
 }

@@ -11,7 +11,7 @@ import { presenceLine } from './guest-presence-pure.js';
 import { $, sessionAddress, ago, all, api, appendAll, clear, errorBox, sessionState, agoView, h, navigate, HUMAN_TYPE, doSessionName, statePill, textPresence, toolLabel } from './core.js';
 import { current } from './state.js';
 import { unfilteredPath } from './context-filter-pure.js';
-import { agentColor, repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThread, fmtNum, HALO_K, hlRow, threadLiveliness, colorsHuman, openGuest, LINK_OP, loadNetwork, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, getNetworkLayers, periodLabel, REDUCED, renderNetwork, SLOT_COLORS, colorTemp, temperature, temperatureSerie, replayCut } from './network.js';
+import { agentColor, repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThread, fmtNum, HALO_K, hlRow, threadLiveliness, colorsHuman, LINK_OP, loadNetwork, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, getNetworkLayers, periodLabel, REDUCED, renderNetwork, SLOT_COLORS, colorTemp, temperature, temperatureSerie, replayCut } from './network.js';
 import { measureAge, GAUGE_THRESHOLD } from './participants.js';
 import { measureState, contextText } from './sessions-pure.js';
 import { readActivity, markGraph, activitySession } from './activity.js';
@@ -27,19 +27,20 @@ import { modelPill } from './model-pure.js';
 import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, drawnThreadSessions, drawnSessionThreadCount, drawnHumanThreads, drawnHumanThreadCount, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos, relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity, tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
 import { formatAgentAddress } from './agent-address-pure.js';
 import { repoBase, freeColor } from './tints-pure.js';
-import { sessionBands, dressBands, LABEL_K } from './network-bands.js';
-import { paintColumn } from './network-column.js';
+import { dressBands, LABEL_K } from './network-bands.js';
 import { createWaves } from './network-waves.js';
 import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
-import { DA, drawFramePlate, drawCrown, drawEngraving, drawHaloSlot, drawSlice, drawGlass, makeIsland, makeUnite, vault } from './network-style.js';
+import { DA, drawFramePlate, drawEngraving, drawSlice, drawGlass, makeIsland, vault } from './network-style.js';
 import { G5, GLIDE, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
 import { humanPresenceLine, humanLastMessageText, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
 import { clockIcon } from './wakeups-display.js';
 import { dateOrTime, wakeupTip } from './wakeups-display-pure.js';
 import { themeGroup } from './theme.js';
 import { graph } from './network-graph.js';
-import { backgroundTexture, burstTexture, crystalTexture, diskTexture, gradientRing, humanRingTexture, icon, iconTexture, ringTexture, stripTexture, textureFut, textureIcosa } from './network-textures.js';
-import { forgetMetalConfig, disposeEditorialPbr, editorialGoldMat, editorialMetalConfig, editorialSilverMat, syncEditorialPbr } from './network-metal.js';
+import { gleamTexture, backgroundTexture } from './network-textures.js';
+import { forgetMetalConfig, disposeEditorialPbr, editorialMetalConfig, editorialSilverMat, syncEditorialPbr } from './network-metal.js';
+import { mat, mix } from './network-render-kit.js';
+import { OFFERED_RENDERS, RENDERS, renderedName, selectRendered, rendered } from './network-renders.js';
 export { graph };
 
 // -- the 3D graph ------------------------------------------------------------------
@@ -175,404 +176,12 @@ function radiusOf(n) {
   return nodeRadius(n);
 }
 
-// -- scene renderings ---------------------------------------------
-//
-// The goal: compare several renderings LIVE, on real data. A rendering changes ONLY the
-// representation (materials, shapes, glow, background, animation): data, forces, controls,
-// panels, hover and labels are shared. Each rendering makes the three objects of a session,
-// a human and a thread with the SAME fields (`sph`, `halo`, `ring`, `faces`, `edges`) that
-// the `breathe` loop and hover read; what it adds lives in `extras` ({ obj, k }: scaled like
-// the ball, k in radii) and animates in `anime`. `peindre*` sets opacities and colors
-// according to the state (listening, dimmed by hover); `scene` sets background, mist and
-// glow. The choice is kept in the browser (`odea.rendu`).
-
-function mat(V, o) { return new V.THREE.MeshBasicMaterial({ transparent: true, ...o }); }
-
-/**
- * Glow blending: additive on ink (light adds up), normal on pearl (no whitening).
- */
-function mix(V) { return paletteScene().additif ? V.THREE.AdditiveBlending : V.THREE.NormalBlending; }
-
-// C, hologram: structures, not masses. Session as a wireframe icosahedron around a small
-// core, a scanning ring running over it when listening; unreachable: grey structure, no
-// core. Thread: double-structure crystal (the inside spins the other way). Human: meshed
-// sphere and ring. Mist, no ground plane.
-const HOLO = {
-  get nom() { return tp('net.rend_adv'); },
-  scene(G, V) {
-    const P = paletteScene();
-    G.scene().background = backgroundTexture(V);
-    G.scene().fog = P.brume ? new V.THREE.FogExp2(P.fond, P.brume) : null;
-    if (G.scene().fog) G.scene().fog.base = P.brume;  // density at the usual distance
-    return { bloom: P.lueur, decor: [] };
-  },
-  // mockup M1: a session is the icon of its tool, full, in the color of its repository; a
-  // ring in the color of its account; its two name bands (`network-bands.js`): the
-  // machine as a plinth below, the subscription as a lintel above. Sprites
-  // (always facing); the invisible sphere `sph` remains the hover target and gives the
-  // scale, as before.
-  agent(n, r, col) {
-    const V = graph.V;
-    const s = n.sess || {};
-    const grp = new V.THREE.Group();
-    const sph = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: col, opacity: 0, depthWrite: false }));
-    sph.userData.col = col;
-    const halo = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: col, opacity: 0, depthWrite: false }));
-    halo.visible = false;
-    const sprite = (tex, color) => {
-      const o = new V.THREE.Sprite(new V.THREE.SpriteMaterial({ map: tex, color: color, transparent: true,
-        depthWrite: false }));
-      o.raycast = () => {};   // hover targets the sphere
-      return o;
-    };
-    const toolSprite = sprite(iconTexture(toolOf(s.agent_type)), col);
-    const account = accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model));
-    const ring = sprite(ringTexture(false), paletteScene().comptes[account] || paletteScene().comptes.autre);
-    ring.userData.compte = account;
-    const [plinth, lintel] = sessionBands(s, s.agent_type, paletteScene(), stripTexture, sprite);
-    sph.scale.setScalar(r);
-    grp.add(halo, sph, ring, toolSprite, plinth, ...(lintel ? [lintel] : []));
-    return { grp, sph, halo, extras: [{ obj: toolSprite, k: 2.3 }, { obj: ring, k: 3.1 }, { obj: plinth, k: 1.05 },
-      ...(lintel ? [{ obj: lintel, k: 1.15 }] : [])] };
-  },
-  // the human is light: warm white core (deep ink on pearl), light mesh, ring in a violet ->
-  // cyan gradient.
-  humain(n, r) {
-    const V = graph.V;
-    const P = paletteScene();
-    const Hc = colorsHuman(n);
-    const grp = new V.THREE.Group();
-    if (P.editorial) {
-      const closedGuest = !!(n.invite && !openGuest(n));
-      const sph = new V.THREE.Mesh(graph.geo.sphMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.45 : 1, depthWrite: true }));
-      const ring = new V.THREE.Mesh(graph.geo.ringMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.35 : 0.96, depthWrite: true }));
-      ring.rotation.x = Math.PI / 2.6;
-      const halo = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: Hc.de, opacity: 0.05, depthWrite: false }));
-      const meridian = new V.THREE.Mesh(graph.geo.meridianMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.25 : 0.85, depthWrite: true }));
-      meridian.rotation.set(Math.PI / 5, Math.PI / 3, 0);
-      meridian.raycast = () => {};
-      sph.scale.setScalar(r); ring.scale.setScalar(r); halo.scale.setScalar(r * HALO_K);
-      grp.add(halo, sph, ring, meridian);
-      return { grp, sph, ring, halo, pbr: true, extras: [{ obj: meridian, k: 1 }] };
-    }
-    const sph = new V.THREE.Mesh(graph.geo.wsph, mat(V, { color: Hc.maille, wireframe: true }));
-    const ring = new V.THREE.Mesh(gradientRing(V, Hc), mat(V, {
-      color: '#ffffff', vertexColors: true, opacity: 0.95, side: V.THREE.DoubleSide }));
-    ring.rotation.x = Math.PI / 2.6;
-    const halo = new V.THREE.Mesh(graph.geo.sph, mat(V, {
-      color: Hc.de, opacity: 0.05, depthWrite: false }));
-    const core = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: Hc.coeur }));
-    sph.scale.setScalar(r); ring.scale.setScalar(r); halo.scale.setScalar(r * HALO_K);
-    grp.add(halo, sph, ring, core);
-    return { grp, sph, ring, halo, extras: [{ obj: core, k: 0.35 }] };
-  },
-  fil() {
-    const V = graph.V;
-    const grp = new V.THREE.Group();
-    const faces = new V.THREE.Mesh(graph.geo.octa, mat(V, { depthWrite: false }));
-    const edges = new V.THREE.LineSegments(graph.octaEdges,
-      new V.THREE.LineBasicMaterial({ transparent: true }));
-    const heart = new V.THREE.LineSegments(graph.octaEdges,
-      new V.THREE.LineBasicMaterial({ transparent: true, opacity: 0.6 }));
-    grp.add(faces, edges, heart);
-    return { grp, faces, edges, extras: [{ obj: heart, k: 0.5 }] };
-  },
-  // three readable states, one shape each: listening: core and scanning ring; busy: core
-  // alone (working, will read at end of turn);
-  // Working (activity "travaille"), the ring becomes a spinning arc; listening or busy, full
-  // icon; unreachable or ended, greyed and dimmed.
-  peindreSession(v, state) {
-    const [icon, ring, plinth] = (v.extras || []).map((e) => e.obj);
-    const lintel = ((v.extras || []).find((e) => e.obj.userData.band === 'lintel') || {}).obj;
-    v.sph.material.opacity = 0;
-    v.halo.visible = false;
-    if (!icon) return;
-    const working = !!v.travaille, job = !working && !!v.jobDeFond;
-    if (v.dim) {
-      icon.material.opacity = 0.08; ring.material.opacity = 0.04; plinth.material.opacity = 0.06;
-      if (lintel) lintel.material.opacity = 0.06;
-      return;
-    }
-    const off = state === 'injoignable', ended = sessionEnded(v);
-    const hib = state === 'hibernated';   // repo hue stays, calm dotted ring, never dead grey
-    const painted = `${state}|${ended}|${working}|${job}|${hib}|${v.sph.userData.col}`;
-    if (v.etatPeint !== painted) {
-      v.etatPeint = painted;
-      icon.material.color.set(off && !hib ? (ended ? paletteScene().sessionEteinte : paletteScene().repos) : v.sph.userData.col);
-      const tex = ringTexture(working || (job || hib ? 'points' : false));
-      if (ring.material.map !== tex) { ring.material.map = tex; ring.material.needsUpdate = true; }
-      if (!working) ring.material.rotation = 0;
-    }
-    icon.material.opacity = hib ? 0.72 : ended ? 0.45 : off ? 0.85 : 1;
-    ring.material.opacity = hib ? 0.55 : ended ? 0.22 : off ? 0.5 : working ? 1 : job ? 0.85 : 0.6;
-    plinth.material.opacity = hib ? 0.75 : ended ? 0.45 : off ? 0.8 : 0.9;
-    if (lintel) lintel.material.opacity = plinth.material.opacity;
-  },
-  peindreHumain(v) {
-    v.sph.material.opacity = v.dim ? 0.08 : 0.55;
-    v.halo.visible = false;
-    v.ring.material.opacity = v.dim ? 0.06 : 0.95;
-    const core = v.extras && v.extras[0] && v.extras[0].obj;
-    if (core) core.visible = !v.dim;
-  },
-  anime(v, type, t, dt) {
-    if (type === 'agent') {
-      // the account arc spins while the session works.
-      const ring = v.extras && v.extras[1] && v.extras[1].obj;
-      if (ring && v.travaille && !v.dim) ring.material.rotation -= dt * 0.0035;
-    } else if (type === 'humain') {
-      v.sph.rotation.y += dt * 0.0002;
-      v.ring.rotation.z += dt * 0.0004;
-    } else if (type === 'fil') {
-      const heart = v.extras && v.extras[0] && v.extras[0].obj;
-      if (heart) {
-        heart.rotation.y -= dt * 0.0006;
-        heart.rotation.x += dt * 0.0002;
-        heart.material.color.set(v.coeurCol || v.edges.material.color);
-        heart.material.opacity = v.dim ? 0.08 : v.etat === 'actif'
-          ? 0.45 + 0.35 * (0.5 + 0.5 * Math.sin(t / 480)) : 0.35;
-      }
-      if (!v.dim) { v.faces.material.opacity = v.opF * 0.4; v.faces.visible = v.opF > 0; }
-    }
-  },
-};
-
-// the hologram is THE rendering; the selector serves performance, and tomorrow other A/B
-// trials. Two modes, the same representation: "Advanced" (animations, glow, mist) and
-// "Simple" (same shapes and colors, frozen, no glow nor decor, one image per logical pixel)
-// for a modest machine.
-// The "Plain" rendering, carried over from the mockup artifact: the same data, cards,
-// sheets, strip, filters and hovers; drawing and layout change: a session is a wireframe
-// hexagon in the repository color (account ring only when working), a thread a diamond and
-// its cross tinted by heat, the user a light disc at the center circled by dashes, lines
-// thin and straight (hot ones: more marked), repository circles dotted without band, in
-// volume; forces are those of the mockup (`adjustForces`, `ecart`, `organiser`). Each drawn
-// thread carries its name (`graph.permanentes`).
-const PLAIN = {
-  ...HOLO,
-  get nom() { return tp('net.rend_clean'); },
-  epure: true,
-  // the G5 layout (`network-g5-pure.layoutG5`): islands in rows, columns = context, threads
-  // upstairs; places are computed, not simulated.
-  g5: true,
-  scene(G, V) {
-    HOLO.scene(G, V);
-    G.scene().fog = null;
-    return { bloom: null, decor: [] };
-  },
-  // the account arc spins while the session works; in Editorial, metallic human
-  // rings drift slowly so specular highlights shimmer across the gold.
-  anime(v, type, t, dt) {
-    if (type === 'agent') {
-      const ring = v.extras && v.extras[1] && v.extras[1].obj;
-      if (ring && v.travaille && !v.dim) ring.material.rotation -= dt * 0.0035;
-    } else if (type === 'humain' && v.pbr && !v.dim) {
-      v.ring.rotation.z += dt * 0.00035;
-      const meridian = v.extras && v.extras[0] && v.extras[0].obj;
-      if (meridian && meridian.isMesh) meridian.rotation.y -= dt * 0.00025;
-    }
-  },
-  agent(n, r, col) {
-    const V = graph.V;
-    const s = n.sess || {};
-    const grp = new V.THREE.Group();
-    const sph = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: col, opacity: 0, depthWrite: false }));
-    sph.userData.col = col;
-    const halo = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: col, opacity: 0, depthWrite: false }));
-    halo.visible = false;
-    const sprite = (tex, color) => {
-      const o = new V.THREE.Sprite(new V.THREE.SpriteMaterial({ map: tex, color: color, transparent: true,
-        depthWrite: false }));
-      o.raycast = () => {};
-      return o;
-    };
-    const icosa = sprite(textureIcosa(), col);
-    icosa.renderOrder = 3;
-    const burst = sprite(burstTexture(toolOf(s.agent_type)), '#ffffff');
-    burst.renderOrder = 4;
-    const account = accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model));
-    const ring = sprite(ringTexture(false), paletteScene().comptes[account] || paletteScene().comptes.autre);
-    ring.userData.compte = account;
-    const [plinth, lintel] = sessionBands(s, s.agent_type, paletteScene(), stripTexture, sprite);
-    sph.scale.setScalar(r);
-    // the session tops its column: a hexagonal shaft in the repository color, from ground to
-    // head (height = context, repositioned at each frame by `setColumn`); a glow when
-    // working. The shaft is hovered like it.
-    // (flat color: library lights whitened the shaft on pearl)
-    const column = new V.THREE.Mesh(graph.geo.colonne, mat(V, { color: col, opacity: 0.55, map: textureFut(), depthWrite: false }));
-    const edges = new V.THREE.LineSegments(graph.geo.colonneAretes, new V.THREE.LineBasicMaterial({ color: col,
-      transparent: true, opacity: 0.6, depthWrite: false }));   // they must not cut the plinth
-    edges.raycast = () => {};
-    const gleam = sprite(gleamTexture(), col);
-    gleam.material.blending = mix(V);
-    // the unit of the active 3D style (split G, leaves I, cage J)
-    const P = paletteScene();
-    const unit = makeUnite(V.THREE, G5.rayonColonne, col, { fut: textureFut(), lueur: gleamTexture(),
-      fente: stripTexture('fente', 64, 4, drawHaloSlot), couronne: icon('couronne', drawCrown) }, P.additif);
-    // In Editorial, add brushed silver structural collar and capital rings to the column
-    // while keeping the shaft and head vivid in the repository color.
-    let colArmature = null;
-    if (P.editorial) {
-      // no depth write: like the column edges, the silver capital must not cut the plinth
-      const colBase = new V.THREE.Mesh(graph.geo.colCollar, editorialSilverMat(V, { opacity: 0.86, depthWrite: false }));
-      const colCap = new V.THREE.Mesh(graph.geo.colCap, editorialSilverMat(V, { opacity: 0.86, depthWrite: false }));
-      colBase.raycast = () => {};
-      colCap.raycast = () => {};
-      colArmature = { base: colBase, cap: colCap };
-      grp.add(colBase, colCap);
-    }
-    grp.add(column, edges, ...(unit ? unit.objets : []), halo, sph, gleam, ring, icosa, burst, plinth,
-      ...(lintel ? [lintel] : []));
-    return { grp, sph, halo, colonne: column, aretes: edges, unite: unit, colArmature, extras: [{ obj: icosa, k: 2.5 }, { obj: ring, k: 3.2 },
-      { obj: plinth, k: 1.05 }, { obj: gleam, k: 6.5 }, { obj: burst, k: 2.5 },
-      ...(lintel ? [{ obj: lintel, k: 1.15 }] : [])] };
-  },
-  peindreSession(v, state) {
-    HOLO.peindreSession(v, state);
-    paintColumn(v, state);
-    // the sparkle (sign and reflections) follows the head state
-    const burst = v.extras && v.extras[4] && v.extras[4].obj;
-    if (burst) burst.material.opacity = v.dim ? 0.08 : state === 'hibernated' ? 0.55
-      : sessionEnded(v) ? 0.3 : state === 'injoignable' ? 0.8 : 0.95;
-    if (v.colArmature) {
-      const off = state === 'injoignable';
-      const op = v.dim ? 0.08 : state === 'hibernated' ? 0.52 : sessionEnded(v) ? 0.32 : off ? 0.6 : v.travaille ? 0.96 : 0.78;
-      v.colArmature.base.material.opacity = op;
-      v.colArmature.cap.material.opacity = op;
-    }
-  },
-  humain(n, r) {
-    const V = graph.V;
-    const P = paletteScene();
-    const Hc = colorsHuman(n);
-    const grp = new V.THREE.Group();
-    const sprite = (tex, color) => {
-      const o = new V.THREE.Sprite(new V.THREE.SpriteMaterial({ map: tex, color: color, transparent: true,
-        depthWrite: false }));
-      o.raycast = () => {};
-      return o;
-    };
-    if (P.editorial) {
-      // Editorial PBR: sculptural metallic gold sphere, halo torus, and meridian trim ring.
-      const closedGuest = !!(n.invite && !openGuest(n));
-      const sph = new V.THREE.Mesh(graph.geo.sphMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.45 : 1, depthWrite: true }));
-      const halo = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: Hc.de, opacity: 0, depthWrite: false }));
-      halo.visible = false;
-      const ring = new V.THREE.Mesh(graph.geo.ringMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.35 : 0.96, depthWrite: true }));
-      ring.rotation.x = Math.PI / 2.6;
-      ring.raycast = () => {};
-      const meridian = new V.THREE.Mesh(graph.geo.meridianMetal, editorialGoldMat(V, { opacity: closedGuest ? 0.25 : 0.85, depthWrite: true }));
-      meridian.rotation.set(Math.PI / 5, Math.PI / 3, 0);
-      meridian.raycast = () => {};
-      const gleam = sprite(gleamTexture(), Hc.de);
-      gleam.material.blending = mix(V);
-      sph.scale.setScalar(r); ring.scale.setScalar(r); halo.scale.setScalar(r * HALO_K);
-      grp.add(halo, gleam, sph, ring, meridian);
-      return { grp, sph, ring, halo, pbr: true, extras: [{ obj: meridian, k: 1 }, { obj: gleam, k: 3.4 }] };
-    }
-    const sph = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: Hc.coeur, opacity: 0, depthWrite: false }));
-    const halo = new V.THREE.Mesh(graph.geo.sph, mat(V, { color: Hc.de, opacity: 0, depthWrite: false }));
-    halo.visible = false;
-    // the gateway guest, all amber (disc, glow, ring); other palettes keep their light disc
-    // and white ring.
-    const disk = sprite(diskTexture(), n.invite ? Hc.de : P.electron.tete);
-    const gleam = sprite(gleamTexture(), Hc.de);
-    const ring = sprite(humanRingTexture(), n.invite ? Hc.a : P.vif);
-    sph.scale.setScalar(r); ring.scale.setScalar(r); halo.scale.setScalar(r * HALO_K);
-    grp.add(halo, gleam, sph, ring, disk);
-    return { grp, sph, ring, halo, extras: [{ obj: disk, k: 1.5 }, { obj: gleam, k: 4.2 }] };
-  },
-  fil() {
-    const V = graph.V;
-    const P = paletteScene();
-    const grp = new V.THREE.Group();
-    const faces = new V.THREE.Mesh(graph.geo.octa, mat(V, { depthWrite: false }));
-    faces.visible = false;
-    // the diamond is a sprite: `dressThread` sets color and opacity like on crystal edges
-    const edges = new V.THREE.Sprite(new V.THREE.SpriteMaterial({ map: crystalTexture(), transparent: true,
-      depthWrite: false }));
-    // a light flat ring around a thread the human writes in (`dressThread` shows or hides
-    // it). In Editorial, rendered in metallic gold.
-    const ringH = new V.THREE.Mesh(graph.geo.anneauFil, P.editorial
-      ? editorialGoldMat(V, { opacity: 0.92, depthWrite: true })
-      : mat(V, {
-        color: colorsHuman().coeur,
-        opacity: 0.85,
-        depthWrite: false,
-      }));
-    ringH.rotation.x = -Math.PI / 2;
-    ringH.raycast = () => {};
-    ringH.visible = false;
-    const gleam = new V.THREE.Sprite(new V.THREE.SpriteMaterial({
-      map: gleamTexture(), color: P.fil.actif, transparent: true, opacity: 0, depthWrite: false,
-      blending: mix(V),
-    }));
-    gleam.raycast = () => {};
-    gleam.visible = false;
-    grp.add(gleam, faces, edges, ringH);
-    return { grp, faces, edges, anneauH: ringH, gleam, extras: [{ obj: ringH, k: 0.8 }, { obj: gleam, k: 2.8 }] };
-  },
-  peindreHumain(v) {
-    if (v.pbr) {
-      const closedGuest = !!(v.n.invite && !openGuest(v.n));
-      v.sph.material.opacity = v.dim ? 0.14 : closedGuest ? 0.45 : 1;
-      v.halo.visible = false;
-      v.ring.material.opacity = v.dim ? 0.1 : closedGuest ? 0.35 : 0.96;
-      const [meridian, gleam] = (v.extras || []).map((e) => e.obj);
-      if (meridian) meridian.material.opacity = v.dim ? 0.08 : closedGuest ? 0.25 : 0.85;
-      if (gleam) gleam.material.opacity = v.dim ? 0.04 : v.n.invite ? (openGuest(v.n) ? 0.35 : 0.08) : 0.22;
-      return;
-    }
-    v.sph.material.opacity = 0;
-    v.halo.visible = false;
-    // disc, ring and glow of humans and guests lowered a notch: their dots remained the
-    // brightest of the scene.
-    v.ring.material.opacity = v.dim ? 0.08 : 0.75;
-    const [disk, gleam] = (v.extras || []).map((e) => e.obj);
-    if (disk) disk.material.opacity = v.dim ? 0.15 : 0.85;
-    // the glow of a guest, stronger (it must jump out)
-    if (gleam) gleam.material.opacity = v.dim ? 0.05 : v.n.invite ? (openGuest(v.n) ? 0.65 : 0.1) : 0.4;
-  },
-};
-
-const RENDERS = {
-  avance: HOLO,
-  simple: {
-    ...HOLO,
-    get nom() { return tp('net.rend_simple'); },
-    simple: true,
-    anime: undefined,
-    scene(G, V) {
-      G.scene().background = backgroundTexture(V);   // same background, same aurora, frozen
-      G.scene().fog = null;
-      return { bloom: null };
-    },
-  },
-  // the same objects as the hologram, on a fixed layout: one island per machine,
-  // repositories as clusters, the humans band (`setIslets`). Nothing moves from one refresh
-  // to the next.
-  ilots: {
-    ...HOLO,
-    get nom() { return tp('net.rend_islands'); },
-    ilots: true,
-  },
-  epure: PLAIN,
-};
-
-// Plain is the only rendering, and the default; others remain in RENDUS but nothing leads to
-// them (neither menu nor a choice kept from a previous visit). The "Rendering" menu comes
-// back with a 2nd offered rendering.
-const OFFERED_RENDERS = ['epure'];
-let nameRendered = OFFERED_RENDERS[0];
-function rendered() { return RENDERS[nameRendered] || RENDERS.avance; }
-
 /**
  * Change rendering: background and glow, then the objects of all nodes are remade (the
  * library calls `threeOf` again); positions, forces and camera do not move.
  */
 function applyRendered(name) {
-  if (!RENDERS[name]) return;
-  nameRendered = name;
+  if (!selectRendered(name)) return;
   pinHuman();
   if (!graph.G) return;
   adjustGleam(setScene(graph.G, graph.V));
@@ -813,11 +422,6 @@ function sessionSceneState(n) {
   return st;
 }
 
-/** Only an ended session pales; an open one its machine does not reach still reads. */
-function sessionEnded(v) {
-  return !!(v.n && v.n.sess && v.n.sess.state === 'ended');
-}
-
 function sessionSceneWorks(n, nowMs) {
   if (n && n.sess && n.sess.is_mine === false && graph.b2Model && n.sess.state !== 'ended' && n.__inOpenSharedThread) {
     return true;
@@ -855,7 +459,7 @@ function setWaves(v, t) {
  */
 function agentLook(n) {
   const s = n.sess || {};
-  return [nameRendered, sessionSceneColor(s), toolOf(s.agent_type), accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model)),
+  return [renderedName(), sessionSceneColor(s), toolOf(s.agent_type), accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model)),
     machineOf(s.agent_handle)[0] || '?'].join('|');
 }
 
@@ -2932,7 +2536,7 @@ function initGraph() {
   const renderedSel = h('select', { class: 'gtool', title: tp('net.render_tip'),
     'aria-label': tp('net.render_aria') },
     OFFERED_RENDERS.map((k) => h('option', { value: k, text: tp('net.render_opt', { nom: RENDERS[k].nom }) })));
-  renderedSel.value = nameRendered;
+  renderedSel.value = renderedName();
   renderedSel.addEventListener('change', () => applyRendered(renderedSel.value));
   // the graph alone: the full legend folds behind this button, a "?" icon (the heat ramp is
   // only in it); odea.css masks both below 900 px, where shapes read on hover.
@@ -3049,7 +2653,7 @@ function initGraph() {
         .linkVisibility((l) => !usesVaultArc(l))
         .linkCurvature(0);
     }
-    applyRendered(nameRendered);
+    applyRendered(renderedName());
     updateCaption(graph.dernieresSessions || []);
   });
   window.addEventListener('beforeunload', () => disposeEditorialPbr(graph.G));
@@ -5162,7 +4766,6 @@ const tracking = {
   relecture: createReread(),
   attente: createWaiter(),
   pool: [],                  // reused points (head and trail): { coeur, halo }
-  lueur: null,               // glow texture, created on demand
 };
 const ELECTRONS_BY_DELIVERY = 5; // a delivery of n messages: n electrons, at most 5
 
@@ -5312,24 +4915,6 @@ function resumeElectrons() {
     schedule(tracking.file, ready, now);
     saveImpacts(beforeIdx, now, false);
   }
-}
-
-/**
- * The glow texture: a gradient disc, full at the center (`haloCoeur` of the radius) then
- * faded to the edge. White: color comes from the material.
- */
-function gleamTexture() {
-  if (tracking.lueur) return tracking.lueur;
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  const d = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  d.addColorStop(0, 'rgba(255,255,255,1)');
-  d.addColorStop(LIGHT.haloCoeur, 'rgba(255,255,255,0.45)');
-  d.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = d; g.fillRect(0, 0, 128, 128);
-  tracking.lueur = new graph.V.THREE.CanvasTexture(c);
-  return tracking.lueur;
 }
 
 /**
