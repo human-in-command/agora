@@ -319,7 +319,9 @@ export function createModels(ctx) {
       if (!cat.length) { el.hidden = true; l.modele = ''; close(); return; }
       el.hidden = false;
       const key = `${l.machine}|${l.outil}`;
-      if (l.modeleCle !== key) { l.modeleCle = key; l.modele = initialModel(o); }
+      // A chosen level drives the model: never overwrite its model with the
+      // catalogue initial, or the form proposes one model and launches another (#1039).
+      if (l.modeleCle !== key) { l.modeleCle = key; l.modele = l.niveau ? l.modele : initialModel(o); }
       if (l.modele && !cat.some((m) => m.id === l.modele)) l.modele = '';
       const fCur = (o.model_descriptions || {})[l.modele || agora || ''];
       const repCur = fCur && fCur.benchmark ? ` (${fCur.benchmark})` : '';

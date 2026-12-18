@@ -115,13 +115,14 @@ test('plus aucun choix de mode exporté', () => {
   }
 });
 
-test('le corps de POST …/lancer omet le défaut, refuse hors catalogue, jamais de mode', () => {
+test('le corps de POST …/lancer envoie le défaut nommé, jamais de mode (#1039)', () => {
   const cat = catalogue(4);
-  assert.deepEqual(P.launchFields('', cat), {});
-  assert.deepEqual(P.launchFields('  ', cat), {});
+  // No choice: the form names the catalogue default ('auto'), the launch sends it.
+  assert.deepEqual(P.launchFields('', cat), { model: 'auto' });
+  assert.deepEqual(P.launchFields('  ', cat), { model: 'auto' });
   assert.deepEqual(P.launchFields('auto', cat), { model: 'auto' });
   assert.deepEqual(P.launchFields(' claude-fable ', cat), { model: 'claude-fable' });
-  assert.deepEqual(P.launchFields('absent', cat), {});
+  assert.deepEqual(P.launchFields('absent', cat), { model: 'auto' });
   assert.equal('mode' in P.launchFields('auto', cat), false);
 });
 
@@ -141,6 +142,6 @@ test('launchSelectionFields sends level alone when a tier is chosen, else model 
   );
   assert.deepEqual(
     P.launchSelectionFields({ level: '', model: '', catalogue: cat, effort: '' }),
-    {},
+    { model: 'auto' },
   );
 });

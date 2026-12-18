@@ -1,6 +1,7 @@
 // the "Lancer" door opens on Odea's default model (`modele_agora` of the offer, set
-// in odea.yaml); "Défaut de l'outil" remains a choice and then goes as an explicit
-// `modele: ""`, so that the server does not apply Odea's default. Pure logic of
+// in odea.yaml); "Défaut de l'outil" remains a choice and then goes as the catalogue
+// default the label names, so the proposed model is the launched model (#1039).
+// Pure logic of
 // machines-pure.js, neither DOM nor network.
 //
 // COMMAND (from the repository root):
@@ -53,20 +54,19 @@ test('le corps du lancement dit le choix, et « Défaut de l’outil » explicit
   const a = OFFRE_CURSOR.agora_model;
   assert.deepEqual(P.launchFields(a, CURSOR, a), { model: a });
   assert.deepEqual(P.launchFields('gpt-6', CURSOR, a), { model: 'gpt-6' });
-  // "Défaut de l'outil" when Odea has one: `modele: ""`, otherwise the server would
-  // apply Odea's default.
-  assert.deepEqual(P.launchFields('', CURSOR, a), { model: '' });
-  // Without an Odea default (or outside the catalog): nothing is sent, as before.
-  assert.deepEqual(P.launchFields('', CURSOR, null), {});
-  assert.deepEqual(P.launchFields('', CURSOR, 'parti'), {});
-  assert.deepEqual(P.launchFields('', CURSOR), {});
+  // "Défaut de l'outil" chosen: the catalogue default its label names ('auto').
+  assert.deepEqual(P.launchFields('', CURSOR, a), { model: 'auto' });
+  // Without an Odea default (or outside the catalog): still the named default.
+  assert.deepEqual(P.launchFields('', CURSOR, null), { model: 'auto' });
+  assert.deepEqual(P.launchFields('', CURSOR, 'parti'), { model: 'auto' });
+  assert.deepEqual(P.launchFields('', CURSOR), { model: 'auto' });
 });
 
 test('à la création d’un fil, le modèle par ref suit la même règle', () => {
   const a = OFFRE_CURSOR.agora_model;
   assert.equal(P.creationModel(a, CURSOR, a), a);
   assert.equal(P.creationModel('gpt-6', CURSOR, a), 'gpt-6');
-  assert.equal(P.creationModel('', CURSOR, a), '');
-  assert.equal(P.creationModel('', CURSOR, null), null);
-  assert.equal(P.creationModel('parti', CURSOR, null), null);
+  assert.equal(P.creationModel('', CURSOR, a), 'auto');
+  assert.equal(P.creationModel('', CURSOR, null), 'auto');
+  assert.equal(P.creationModel('parti', CURSOR, null), 'auto');
 });
