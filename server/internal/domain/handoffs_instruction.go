@@ -137,13 +137,13 @@ func successorFirstLine(threads []HandoffThreadInventory) string {
 		where = lastInsideThread(alone)
 	}
 	if where != nil {
-		return fmt.Sprintf("post one short sentence in #%d, and only there, in the language of the thread: what you do next. Do not announce the handoff, a system line already does.", where.ID)
+		return fmt.Sprintf("post one short sentence in #%d, and only there, in the language of the thread: what you do next. If #%d has been closed since, do not reopen it: post instead in the last of your threads still open (`odea threads`). If none is open, you have nothing to do: post nothing. Do not announce the handoff, a system line already does.", where.ID, where.ID)
 	}
 	whereText := "the last active of your threads (odea threads)"
 	if len(threads) > 0 {
 		whereText = fmt.Sprintf("#%d", threads[0].ID)
 	}
-	return fmt.Sprintf("post one short neutral sentence in %s, and only there, in the language of the thread, such as \"I am on it.\". People from outside may read that thread: say nothing of your other threads, of your note or of the handoff.", whereText)
+	return fmt.Sprintf("post one short neutral sentence in %s, and only there, in the language of the thread, such as \"I am on it.\". If %s has been closed since, do not reopen it: post instead in the last of your threads still open (`odea threads`). If none is open, you have nothing to do: post nothing. People from outside may read that thread: say nothing of your other threads, of your note or of the handoff.", whereText, whereText)
 }
 
 func successorAloneLines(threads []HandoffThreadInventory) []string {

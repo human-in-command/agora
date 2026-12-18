@@ -216,6 +216,11 @@ func TestSuccessorFirstSentenceStaysInside(t *testing.T) {
 			if neutral := strings.Contains(got, "one short neutral sentence"); neutral != tc.neutral {
 				t.Errorf("%s (emergency %v): neutral = %v, want %v", tc.name, emergency, neutral, tc.neutral)
 			}
+			// Race condition: a closed target thread must never be reopened.
+			wantClosed := "has been closed since, do not reopen it: post instead in the last of your threads still open (`odea threads`). If none is open, you have nothing to do: post nothing."
+			if !strings.Contains(got, wantClosed) {
+				t.Errorf("%s (emergency %v): missing closed-thread race condition\n%s", tc.name, emergency, got)
+			}
 			for _, want := range []string{"Odea waits for this message", "what it says of one must not reach another"} {
 				if !strings.Contains(got, want) {
 					t.Errorf("%s (emergency %v): missing %q", tc.name, emergency, want)
