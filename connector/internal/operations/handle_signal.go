@@ -94,45 +94,15 @@ func (sv *Service) localMetricOf(ident *local.Identification) (bool, *pyjson.Obj
 	if !ok {
 		return false, nil
 	}
-	sessions, err := sv.Sessions(FreshSessionsS)
+	line, err := sv.sessionLine(ident.SessionID)
 	if err != nil {
 		return true, nil
 	}
-	var line *pyjson.Object
-	for _, s := range sessions {
-		if n, ok := pyjson.Int(s.Get("session_id")); ok && n == ident.SessionID {
-			line = s
-			break
-		}
-	}
-	if line == nil {
-		if sessions, err = sv.Sessions(SessionsRereadS); err == nil {
-			for _, s := range sessions {
-				if n, ok := pyjson.Int(s.Get("session_id")); ok && n == ident.SessionID {
-					line = s
-					break
-				}
-			}
-		}
-	}
 	if line == nil {
 		return true, nil
 	}
-	key, _ := line.Get("session_key").(string)
-	sid := ident.SessionID
-	ref := contract.SessionRef{SessionKey: key, AgentType: ident.AgentType, SessionID: &sid}
-	if n, ok := pyjson.IntValue(line.Get("pid")); ok {
-		p := n
-		ref.PID = &p
-	}
-	var sl *contract.LocalSession
-	var no *contract.No
-	if ro, ok := tool.(contract.OpenableRegistry); ok {
-		sl, no = ro.LocalSessionWithRegistry(ref, ro.OpenRegistry())
-	} else {
-		sl, no = tool.LocalSession(ref)
-	}
-	if no != nil || sl == nil {
+	sl := localSessionOf(tool, ident, line)
+	if sl == nil {
 		return false, nil
 	}
 	if lc.ReadContextCondition(sl) != "" {
@@ -151,6 +121,58 @@ func (sv *Service) localMetricOf(ident *local.Identification) (bool, *pyjson.Obj
 	if cx.Used <= 0 {
 		return true, nil
 	}
+	return true, contextMetric(tool, cx, sl)
+}
+
+// sessionLine: the line of the session in the list served to this machine, re-read
+// once if it is not in the cached list. Nil when the session is unknown.
+func (sv *Service) sessionLine(sessionID int64) (*pyjson.Object, error) {
+	sessions, err := sv.Sessions(FreshSessionsS)
+	if err != nil {
+		return nil, err
+	}
+	if line := lineOfSession(sessions, sessionID); line != nil {
+		return line, nil
+	}
+	if sessions, err = sv.Sessions(SessionsRereadS); err == nil {
+		return lineOfSession(sessions, sessionID), nil
+	}
+	return nil, nil
+}
+
+func lineOfSession(sessions []*pyjson.Object, sessionID int64) *pyjson.Object {
+	for _, s := range sessions {
+		if n, ok := pyjson.Int(s.Get("session_id")); ok && n == sessionID {
+			return s
+		}
+	}
+	return nil
+}
+
+// localSessionOf: the tool's local session for the line; nil when it knows none.
+func localSessionOf(tool contract.Tool, ident *local.Identification, line *pyjson.Object) *contract.LocalSession {
+	key, _ := line.Get("session_key").(string)
+	sid := ident.SessionID
+	ref := contract.SessionRef{SessionKey: key, AgentType: ident.AgentType, SessionID: &sid}
+	if n, ok := pyjson.IntValue(line.Get("pid")); ok {
+		p := n
+		ref.PID = &p
+	}
+	var sl *contract.LocalSession
+	var no *contract.No
+	if ro, ok := tool.(contract.OpenableRegistry); ok {
+		sl, no = ro.LocalSessionWithRegistry(ref, ro.OpenRegistry())
+	} else {
+		sl, no = tool.LocalSession(ref)
+	}
+	if no != nil || sl == nil {
+		return nil
+	}
+	return sl
+}
+
+// contextMetric: the context reading served for a session whose context fill is known.
+func contextMetric(tool contract.Tool, cx *contract.Context, sl *contract.LocalSession) *pyjson.Object {
 	out := pyjson.O("context_used", cx.Used)
 	if cx.Nature != "" {
 		out.Set("nature", words.Wire(words.MetricNature, string(cx.Nature)))
@@ -180,5 +202,5 @@ func (sv *Service) localMetricOf(ident *local.Identification) (bool, *pyjson.Obj
 			out.Set("percent", pct)
 		}
 	}
-	return true, out
+	return out
 }
