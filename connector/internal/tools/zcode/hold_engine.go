@@ -117,7 +117,7 @@ func (z *ZCode) setEngineRelay(cfg SentinelConfig, folder string) (*Client, erro
 	pid := cmd.Process.Pid
 	start, err := z.machine.ProcessStart(pid)
 	if err != nil || start == "" {
-		return nil, fmt.Errorf("relay started (pid %d): unreadable start time %v", pid, err)
+		return nil, fmt.Errorf("relay started (pid %d): unreadable start time %w", pid, err)
 	}
 	if err := waitPath(socket, engineSocketTimeout); err != nil {
 		return nil, fmt.Errorf("relay exited (pid %d): %w", pid, err)
