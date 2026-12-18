@@ -175,7 +175,7 @@ export function tags(s, short, endRequested) {
   else if (!e.actif) l.push(tag(short ? tp('ss.tag_cant_end') : tp('ss.end_prefix', { texte: endText(e) }), 'nonoff', endText(e)));
   const r = handoffTag(s.handoff);
   if (r) l.push(tag(r.texte, 'nonoff', r.titre));
-  // "auto handoff", "no auto handoff".
+  // "auto handoff".
   for (const a of autoTags(s)) l.push(tag(a.texte, 'nonoff', a.titre));
   if (s.compaction_requested != null) {
     l.push(tag(tp('ss.tag_compact'), 'nonoff', tp('ss.tag_compact_tip')));

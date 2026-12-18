@@ -29,8 +29,8 @@ const item = (items, debut) => items.find((i) => i !== '-' && i.label.startsWith
 // -- C1: the full menu, the same everywhere ---------------------------------------------
 
 const ORDRE = ['Ouvrir un fil avec elle…', 'Ajouter à un fil…', 'Renommer la session…',
-  'Changer l’effort…', 'Passer le relais…', 'Ne pas relever automatiquement', 'Retirer de ce fil',
-  'Terminer la session…'];  // the exception of automatic collection
+  'Changer l’effort…', 'Passer le relais…', 'Retirer de ce fil',
+  'Terminer la session…'];
 
 test('menu complet : les mêmes verbes, dans le même ordre, avec ou sans fil', () => {
   assert.deepEqual(labels(P.sessionItems(session(), tous)), ORDRE);

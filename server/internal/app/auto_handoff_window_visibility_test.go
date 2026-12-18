@@ -260,11 +260,10 @@ func TestAutoHandoffBreakerCreatesVisibleIncidentPostgres(t *testing.T) {
 	}
 
 	var details struct {
-		Reason        string                           `json:"reason"`
-		SessionID     int64                            `json:"session_id"`
-		SessionCode   string                           `json:"session_code"`
-		AbandonedAuto int                              `json:"abandoned_auto"`
-		Action        domain.AutoHandoffReenableAction `json:"action"`
+		Reason        string `json:"reason"`
+		SessionID     int64  `json:"session_id"`
+		SessionCode   string `json:"session_code"`
+		AbandonedAuto int    `json:"abandoned_auto"`
 	}
 	if err := json.Unmarshal(inc.Details, &details); err != nil {
 		t.Fatalf("unmarshal incident details: %v", err)
@@ -275,17 +274,8 @@ func TestAutoHandoffBreakerCreatesVisibleIncidentPostgres(t *testing.T) {
 	if details.SessionID != sessBID || details.SessionCode != sessCode || details.AbandonedAuto != domain.AutoHandoffMaxAbandons {
 		t.Fatalf("unexpected incident details metadata: %+v", details)
 	}
-	wantPath := fmt.Sprintf("/api/v3/ui/sessions/%d/auto-handoff", sessBID)
-	if details.Action.Kind != domain.AutoHandoffReenableActionKind ||
-		details.Action.Method != "PUT" ||
-		details.Action.Path != wantPath {
-		t.Fatalf("unexpected re-enable action: %+v", details.Action)
-	}
-	if excl, ok := details.Action.Body["excluded"].(bool); !ok || excl {
-		t.Fatalf("details.action.body.excluded = %#v, want false", details.Action.Body["excluded"])
-	}
 
-	// Abandoning another auto handoff while already excluded must not duplicate the incident.
+	// Abandoning another auto handoff while already suspended must not duplicate the incident.
 	haExtra, err := orchRepo.CreateHandoff(ctx, domain.Handoff{
 		SessionID:       sessBID,
 		AgentID:         agentAID,
@@ -312,6 +302,6 @@ func TestAutoHandoffBreakerCreatesVisibleIncidentPostgres(t *testing.T) {
 		t.Fatalf("ListIncidents after extra abandon: %v", err)
 	}
 	if len(incidentsAfter) != 1 {
-		t.Fatalf("len(incidents) after already-excluded abandon = %d, want 1", len(incidentsAfter))
+		t.Fatalf("len(incidents) after already-suspended abandon = %d, want 1", len(incidentsAfter))
 	}
 }

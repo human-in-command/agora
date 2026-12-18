@@ -162,16 +162,5 @@ function setEffort(s) {
  */
 export function sessionItems(s, ctx) {
   const c = 'effort' in ctx ? ctx : { ...ctx, effort: s ? () => setEffort(s) : null };
-  return pureSessionItems(s, 'releveAuto' in c ? c
-    : { ...c, releveAuto: s ? () => toggleSuccessorAuto(s, ctx.apres) : null });
-}
-
-async function toggleSuccessorAuto(s, after) {
-  try {
-    await api('PUT', `/api/v3/ui/sessions/${s.id}/auto-handoff`, { excluded: !s.auto_handoff_excluded });
-  } catch (e) {
-    console.warn('relève automatique : exception non posée', e);
-  }
-  forgetSessions();
-  if (after) after();
+  return pureSessionItems(s, c);
 }

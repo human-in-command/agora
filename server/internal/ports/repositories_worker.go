@@ -93,17 +93,17 @@ type WorkerCreditSession struct {
 	LastOwnMessageAt *time.Time
 	// WaitingSince dates the latest message or wake-up the session has not
 	// answered, WaitingThreadIDs the threads it is in where one waits.
-	WaitingSince          *time.Time
-	WaitingThreadIDs      []int64
-	AutoSuccessorExcluded bool
-	HasActiveHandoff      bool
-	ActiveHandoffID       *int64
-	ActiveHandoffState    string
-	AlreadyRelayed        bool
+	WaitingSince       *time.Time
+	WaitingThreadIDs   []int64
+	HasActiveHandoff   bool
+	ActiveHandoffID    *int64
+	ActiveHandoffState string
+	AlreadyRelayed     bool
 	// CreditSwitchedLineage: the session, or one it succeeds, was already
 	// switched on exhausted credit.
 	CreditSwitchedLineage bool
 	HasPendingTerminate   bool
+	AbandonedAutoCount    int
 	LastAbandonedAt       *time.Time
 	LastGlobalAutoAt      *time.Time
 	HasHumanThread        bool

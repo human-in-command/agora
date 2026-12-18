@@ -76,7 +76,6 @@ type OrchestrationRepository interface {
 	CompleteHandoffAttachment(ctx context.Context, handoffID, predecessorSessionID, successorAgentID, successorSessionID int64, relayContent string, relayEventData []byte, now time.Time) (bool, []domain.HandoffTransferredThread, error)
 	SetAbandonedHandoffSuccessor(ctx context.Context, handoffID, successorSessionID int64) error
 	GetSessionAutoHandoffGuard(ctx context.Context, sessionID int64) (domain.AutoHandoffGuard, error)
-	SetSessionAutoSuccessorExcluded(ctx context.Context, sessionID int64, excluded bool) error
 	InsertSessionBreadcrumb(ctx context.Context, toAgent int64, toSession *int64, kind, line string, now time.Time) (int64, error)
 
 	// Connector configuration, folders, and inventory choices.
@@ -89,7 +88,6 @@ type OrchestrationRepository interface {
 	UpsertSessionMetrics(ctx context.Context, rec domain.SessionMetricRecord) error
 	UpsertActivityMinute(ctx context.Context, rec domain.ActivityMinuteRecord) error
 	GetUserAutoSuccessorConfig(ctx context.Context, userID int64) (domain.UserAutoSuccessorConfig, error)
-	IsSessionAutoSuccessorExcluded(ctx context.Context, sessionID int64) (bool, error)
 	UpsertServedWelcome(ctx context.Context, sw domain.ServedWelcome) (domain.ServedWelcome, error)
 	GetSessionRepositoryInfo(ctx context.Context, sessionID int64) (domain.SessionRepositoryInfo, error)
 	MarkSessionEndPrompted(ctx context.Context, sessionID int64, now time.Time) (bool, error)

@@ -119,9 +119,8 @@ func TestCreditSwitchAllowed(t *testing.T) {
 		"never switched":       {CreditSwitchHistory{LaunchedByAgora: true}, true},
 		"lineage switched":     {CreditSwitchHistory{LaunchedByAgora: true, LineageSwitched: true}, false},
 		"not launched by Odea": {CreditSwitchHistory{}, false},
-		"excluded":             {CreditSwitchHistory{LaunchedByAgora: true, Excluded: true}, false},
 		"already relayed":      {CreditSwitchHistory{LaunchedByAgora: true, AlreadyRelayed: true}, false},
-		"breaker tripped":      {CreditSwitchHistory{LaunchedByAgora: true, Excluded: true, LastAbandonedAt: &old}, false},
+		"breaker tripped":      {CreditSwitchHistory{LaunchedByAgora: true, AbandonedAutoCount: AutoHandoffMaxAbandons, LastAbandonedAt: &old}, false},
 		"abandoned just now":   {CreditSwitchHistory{LaunchedByAgora: true, LastAbandonedAt: &recent}, false},
 		"abandoned long ago":   {CreditSwitchHistory{LaunchedByAgora: true, LastAbandonedAt: &old}, true},
 	} {

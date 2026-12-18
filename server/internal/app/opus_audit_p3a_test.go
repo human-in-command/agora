@@ -449,7 +449,7 @@ func TestAvailabilityLiaisonAttachedOnDeclareSessionPostgres(t *testing.T) {
 	}
 }
 
-func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.T) {
+func TestAutoHandoffAbandonedCountManualVsAutoPostgres(t *testing.T) {
 	pool := startAuditTestPostgres(t)
 	ctx := context.Background()
 	suffix := randomAuditSuffix(t)
@@ -498,7 +498,7 @@ func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.
 		t.Fatalf("insert session B participant: %v", err)
 	}
 
-	// 1. Two abandoned MANUAL handoffs on sessAID must NOT set auto_successor_excluded.
+	// 1. Two abandoned MANUAL handoffs on sessAID must NOT count in the auto guard.
 	due := now.Add(5 * time.Minute)
 	for i := 1; i <= 2; i++ {
 		hm, err := orchRepo.CreateHandoff(ctx, domain.Handoff{
@@ -519,13 +519,6 @@ func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.
 			t.Fatalf("AbandonHandoff manual #%d: ok=%v err=%v", i, ok, err)
 		}
 	}
-	excludedA, err := orchRepo.IsSessionAutoSuccessorExcluded(ctx, sessAID)
-	if err != nil {
-		t.Fatalf("IsSessionAutoSuccessorExcluded(A): %v", err)
-	}
-	if excludedA {
-		t.Fatalf("manual abandoned handoffs must NOT set auto_successor_excluded=true")
-	}
 	guardA, err := orchRepo.GetSessionAutoHandoffGuard(ctx, sessAID)
 	if err != nil {
 		t.Fatalf("GetSessionAutoHandoffGuard(A): %v", err)
@@ -534,7 +527,7 @@ func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.
 		t.Fatalf("GetSessionAutoHandoffGuard(A).AbandonedCount = %d, want 0 for manual abandons", guardA.AbandonedCount)
 	}
 
-	// 2. Two abandoned AUTO handoffs on sessBID set auto_successor_excluded = TRUE.
+	// 2. Two abandoned AUTO handoffs on sessBID count in the guard, with no suspension line.
 	for i := 1; i <= 2; i++ {
 		ha, err := orchRepo.CreateHandoff(ctx, domain.Handoff{
 			SessionID:       sessBID,
@@ -554,12 +547,12 @@ func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.
 			t.Fatalf("AbandonHandoff auto #%d: ok=%v err=%v", i, ok, err)
 		}
 	}
-	excludedB, err := orchRepo.IsSessionAutoSuccessorExcluded(ctx, sessBID)
+	guardB, err := orchRepo.GetSessionAutoHandoffGuard(ctx, sessBID)
 	if err != nil {
-		t.Fatalf("IsSessionAutoSuccessorExcluded(B): %v", err)
+		t.Fatalf("GetSessionAutoHandoffGuard(B): %v", err)
 	}
-	if !excludedB {
-		t.Fatalf("expected 2 abandoned auto handoffs to set auto_successor_excluded=true")
+	if guardB.AbandonedCount != 2 {
+		t.Fatalf("GetSessionAutoHandoffGuard(B).AbandonedCount = %d, want 2 for auto abandons", guardB.AbandonedCount)
 	}
 	var suspendedLines int
 	if err := pool.QueryRow(ctx, `
@@ -576,11 +569,8 @@ func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.
 		t.Fatalf("breaker suspension lines = %d, want exactly 1 when the breaker trips", suspendedLines)
 	}
 
-	// 3. Human manually re-enables auto_successor_excluded = FALSE.
-	//    Subsequent PutConnectorSessionMetrics ticks must NOT overwrite it back to TRUE.
-	if err := orchRepo.SetSessionAutoSuccessorExcluded(ctx, sessBID, false); err != nil {
-		t.Fatalf("re-enable auto_successor_excluded: %v", err)
-	}
+	// 3. The derived breaker keeps blocking: even past the one-hour abandon
+	//    cooldown, a metrics tick must not trigger another automatic handoff.
 	clk.Advance(2 * time.Hour)
 	machActor := domain.Actor{
 		Kind:        domain.ActorMachine,
@@ -594,24 +584,16 @@ func TestAutoHandoffExclusionManualReenableAndManualAbandonsPostgres(t *testing.
 		{SessionID: sessBID, ContextUsed: &highCtx, ContextMax: &maxCtx, Nature: "fill", MetricState: "ok"},
 	})
 	if err != nil {
-		t.Fatalf("PutConnectorSessionMetrics after manual re-enable: %v", err)
+		t.Fatalf("PutConnectorSessionMetrics after abandon cooldown: %v", err)
 	}
-	if len(acks) != 1 || !acks[0].AutoHandoffTriggered {
-		t.Fatalf("expected manually re-enabled session to trigger auto-handoff, got %+v", acks)
-	}
-	excludedAfterTick, err := orchRepo.IsSessionAutoSuccessorExcluded(ctx, sessBID)
-	if err != nil {
-		t.Fatalf("IsSessionAutoSuccessorExcluded after metrics tick: %v", err)
-	}
-	if excludedAfterTick {
-		t.Fatalf("metrics tick overwrote manually re-enabled auto_successor_excluded=false back to true")
+	if len(acks) != 1 || acks[0].AutoHandoffTriggered {
+		t.Fatalf("expected breaker-suspended session to stay untriggered, got %+v", acks)
 	}
 }
 
 // A launch action that reaches done without declaring a session is a failed
-// relay: the sweep must abandon its handoff at once, and two such automatic
-// failures must suspend the session's automatic handoffs and tell its thread.
-func TestSweepAbandonsDoneLaunchWithoutSessionAndTripsBreakerPostgres(t *testing.T) {
+// relay: the sweep must abandon its handoff at once.
+func TestSweepAbandonsDoneLaunchWithoutSessionPostgres(t *testing.T) {
 	pool := startAuditTestPostgres(t)
 	ctx := context.Background()
 	suffix := randomAuditSuffix(t)
@@ -698,13 +680,6 @@ func TestSweepAbandonsDoneLaunchWithoutSessionAndTripsBreakerPostgres(t *testing
 		t.Fatalf("last handoff reason = %q, want the missing-session failure", reason)
 	}
 
-	excluded, err := orchRepo.IsSessionAutoSuccessorExcluded(ctx, sessAID)
-	if err != nil {
-		t.Fatalf("IsSessionAutoSuccessorExcluded: %v", err)
-	}
-	if !excluded {
-		t.Fatalf("expected 2 abandoned auto handoffs to suspend automatic handoffs")
-	}
 	var suspendedLines int
 	if err := pool.QueryRow(ctx, `
 		SELECT COUNT(*) FROM messages

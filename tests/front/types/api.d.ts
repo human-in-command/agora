@@ -174,7 +174,6 @@ export interface UISessionRow {
   } | null;
   /** The predecessor this session took over. */
   takeover_of?: { id: number; code?: string; name?: string, trigger?: string } | null;
-  auto_handoff_excluded?: boolean;
   handle?: string;
   origin?: { agora: boolean } | null;
   hot_effort?: boolean;

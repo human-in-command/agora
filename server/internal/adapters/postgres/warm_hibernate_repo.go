@@ -29,7 +29,6 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 		       u.login,
 		       ag.machine_id,
 		       (s.ended_at IS NOT NULL) AS session_ended,
-		       s.auto_successor_excluded,
 		       EXISTS (
 		           SELECT 1
 		           FROM actions la
@@ -143,7 +142,6 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 			&row.OwnerLogin,
 			&row.MachineID,
 			&row.SessionEnded,
-			&row.AutoSuccessorExcluded,
 			&row.LaunchedByAgora,
 			&row.HasActiveHandoff,
 			&row.AlreadyRelayed,

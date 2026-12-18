@@ -81,11 +81,11 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 		switchHistory := domain.CreditSwitchHistory{
 			// Once per lineage prevents back and forth on quota or launch failures.
 			// A suspension is a human act and never targets a suspended subscription.
-			LineageSwitched: c.sess.CreditSwitchedLineage && c.cause != domain.UnavailableCauseSuspended,
-			LaunchedByAgora: c.sess.LaunchedByAgora,
-			Excluded:        c.sess.AutoSuccessorExcluded,
-			AlreadyRelayed:  c.sess.AlreadyRelayed,
-			LastAbandonedAt: c.sess.LastAbandonedAt,
+			LineageSwitched:    c.sess.CreditSwitchedLineage && c.cause != domain.UnavailableCauseSuspended,
+			LaunchedByAgora:    c.sess.LaunchedByAgora,
+			AlreadyRelayed:     c.sess.AlreadyRelayed,
+			AbandonedAutoCount: c.sess.AbandonedAutoCount,
+			LastAbandonedAt:    c.sess.LastAbandonedAt,
 		}
 		// #1007: the requester launched the same work again in the same thread
 		// under the same role — the failed session is ended, not relayed.

@@ -75,7 +75,6 @@ import { isHibernatedSession } from './warm-hibernate-pure.js';
  * @property {(() => void)|null} [effort]
  * @property {(() => void)|null} [relayer]
  * @property {(() => void)|null} [passation]
- * @property {(() => void)|null} [releveAuto]
  * @property {(() => void)|null} [retirer]
  * @property {string|null} [retirerAide]
  * @property {(() => void)|null} [terminer]
@@ -103,7 +102,6 @@ import { isHibernatedSession } from './warm-hibernate-pure.js';
 
 import { tn, tp } from './i18n-pure.js';
 import { handoffNoteItem, handoffItem } from './handoff-pure.js';
-import { autoHandoffItem } from './auto-handoff-pure.js';
 import { FAMILLES as FAMILIES, OUTILS as TOOLS } from './outils.js';
 
 const HUMAN = 'human';
@@ -214,11 +212,11 @@ export function noHotEffortCause(tool) {
 
 /**
  * The items of a session menu, always the same, in the same order: Open a thread with it ·
- * Add to a thread · Rename the session · Change effort · Hand off (Read the handoff) · Do
- * not hand off automatically · Remove from this thread · — · End. `s`: its row of GET
+ * Add to a thread · Rename the session · Change effort · Hand off (Read the handoff) ·
+ * Remove from this thread · — · End. `s`: its row of GET
  * /api/v3/ui/sessions (null if unknown); `ctx`: the actions available at that place
- * (`ouvrirFil`, `ajouterAFil`, `renommer`, `effort`, `relayer`, `passation`, `releveAuto`,
- * `retirer`, `terminer`) and `agent` (the row of a thread that designates the whole agent,
+ * (`ouvrirFil`, `ajouterAFil`, `renommer`, `effort`, `relayer`, `passation`, `retirer`,
+ * `terminer`) and `agent` (the row of a thread that designates the whole agent,
  * without a session). A missing action greys the item with its reason.
  */
 /**
@@ -260,10 +258,6 @@ export function sessionItems(s, ctx) {
   else items.push(item(tp('gs.handoff'), null, null, cause(unknownOne)));
   const handoffNote = s && !agent ? handoffNoteItem(s) : null;
   if (handoffNote) items.push(item(handoffNote.label, ctx.passation, handoffNote.aide, null));
-  // The "Do not hand off automatically" exception (and lifting it).
-  const auto = autoHandoffItem(s);
-  items.push(item(auto.label, ctx.releveAuto, auto.aide,
-    agent ? fullAgent() : terminated ? closedCause : auto.raison));
   items.push(agent
     ? item(tp('gs.remove_from_thread'), ctx.retirer, tp('gs.remove_agent_tip'), null)
     : item(tp('gs.remove_from_thread'), ctx.retirer,

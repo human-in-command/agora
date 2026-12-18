@@ -145,7 +145,6 @@ type uiSessionItem struct {
 	PresenceAt          *string               `json:"presence_at"`
 	Handoff             *uiSessionHandoff     `json:"handoff"`
 	TakeoverOf          *uiSessionTakeoverOf  `json:"takeover_of"`
-	AutoHandoffExcluded bool                  `json:"auto_handoff_excluded"`
 }
 
 // uiSessionsListResponse is the top-level GET /api/v3/ui/sessions payload.

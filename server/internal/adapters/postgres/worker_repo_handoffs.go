@@ -202,11 +202,11 @@ func (r *WorkerRepo) maybeExcludeAfterRepeatedAbandons(ctx context.Context, sess
 
 // suspendAutoHandoffsAfterAbandon applies the automatic handoff circuit
 // breaker once a handoff was abandoned: when the session's abandoned
-// automatic relays reach the domain threshold, the session is excluded from
-// further automatic handoffs, each of its open threads is told, and a visible
-// incident carrying the re-enable action is persisted. The operator can lift
-// the exclusion; the next abandonment suspends it again, and only then are
-// the thread line and incident repeated.
+// automatic relays reach the domain threshold, the session receives no
+// further automatic handoffs (the guard derives that from the same count),
+// each of its open threads is told once, and a visible incident is
+// persisted. The persisted incident is the once-only marker: later
+// abandonments of an already-suspended session stay silent.
 func suspendAutoHandoffsAfterAbandon(ctx context.Context, q Querier, sessionID int64, now time.Time) error {
 	var (
 		abandoned   int
@@ -238,16 +238,16 @@ func suspendAutoHandoffsAfterAbandon(ctx context.Context, q Querier, sessionID i
 	if !domain.AutoHandoffBreakerTripped(abandoned) {
 		return nil
 	}
-	tag, err := q.Exec(ctx, `
-		UPDATE sessions
-		SET auto_successor_excluded = TRUE
-		WHERE id = $1
-		  AND NOT COALESCE(auto_successor_excluded, FALSE)
-	`, sessionID)
-	if err != nil {
-		return fmt.Errorf("exclude session %d after repeated handoff abandons: %w", sessionID, err)
+	var alreadySuspended bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (
+		    SELECT 1 FROM connector_incidents
+		    WHERE kind = $1 AND session_code = $2
+		)
+	`, domain.IncidentKindAutoHandoffSuspended, code).Scan(&alreadySuspended); err != nil {
+		return fmt.Errorf("check auto handoff breaker incident for session %d: %w", sessionID, err)
 	}
-	if tag.RowsAffected() == 0 {
+	if alreadySuspended {
 		return nil
 	}
 

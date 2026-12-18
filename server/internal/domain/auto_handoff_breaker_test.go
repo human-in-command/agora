@@ -30,6 +30,9 @@ func TestHandoffLineAutoSuspended(t *testing.T) {
 			t.Errorf("line %q misses %q", line, want)
 		}
 	}
+	if strings.Contains(line, "re-enable") {
+		t.Errorf("line %q must not promise a re-enable action", line)
+	}
 }
 
 func TestLaunchActionDeclaredSession(t *testing.T) {
@@ -109,11 +112,10 @@ func TestBuildAutoHandoffBreakerIncident(t *testing.T) {
 	}
 
 	var details struct {
-		Reason        string                    `json:"reason"`
-		SessionID     int64                     `json:"session_id"`
-		SessionCode   string                    `json:"session_code"`
-		AbandonedAuto int                       `json:"abandoned_auto"`
-		Action        AutoHandoffReenableAction `json:"action"`
+		Reason        string `json:"reason"`
+		SessionID     int64  `json:"session_id"`
+		SessionCode   string `json:"session_code"`
+		AbandonedAuto int    `json:"abandoned_auto"`
 	}
 	if err := json.Unmarshal(inc.Details, &details); err != nil {
 		t.Fatalf("unmarshal details: %v", err)
@@ -124,12 +126,7 @@ func TestBuildAutoHandoffBreakerIncident(t *testing.T) {
 	if details.SessionID != 77 || details.SessionCode != "ab12c" || details.AbandonedAuto != 2 {
 		t.Fatalf("unexpected details metadata: %+v", details)
 	}
-	if details.Action.Kind != AutoHandoffReenableActionKind ||
-		details.Action.Method != "PUT" ||
-		details.Action.Path != "/api/v3/ui/sessions/77/auto-handoff" {
-		t.Fatalf("unexpected re-enable action: %+v", details.Action)
-	}
-	if excl, ok := details.Action.Body["excluded"].(bool); !ok || excl {
-		t.Fatalf("details.action.body.excluded = %#v, want false", details.Action.Body["excluded"])
+	if strings.Contains(string(inc.Details), `"action"`) {
+		t.Fatalf("details %s must carry no re-enable action", inc.Details)
 	}
 }

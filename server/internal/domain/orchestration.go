@@ -207,15 +207,14 @@ type HandoffTransferredThread struct {
 // AutoHandoffGuard captures durable database state checked before triggering an
 // automatic context-threshold handoff.
 type AutoHandoffGuard struct {
-	SessionEnded          bool
-	AutoSuccessorExcluded bool
-	LaunchedByAgora       bool
-	HasActiveHandoff      bool
-	AlreadyRelayed        bool
-	HasPendingTerminate   bool
-	AbandonedCount        int
-	LastAbandonedAt       *time.Time
-	LastGlobalAutoAt      *time.Time
+	SessionEnded        bool
+	LaunchedByAgora     bool
+	HasActiveHandoff    bool
+	AlreadyRelayed      bool
+	HasPendingTerminate bool
+	AbandonedCount      int
+	LastAbandonedAt     *time.Time
+	LastGlobalAutoAt    *time.Time
 }
 
 // QuotaAccount is the pure view of a provider subscription consumed by the arbiter.

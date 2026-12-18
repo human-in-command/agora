@@ -281,7 +281,8 @@ func (s *OrchestrationService) autoHandoffBlocked(ctx context.Context, it Connec
 	onRefusalCooldown := s.isAutoHandoffRefusalOnCooldown(ctx, it.SessionID, now)
 	globalRateLimited := (guard.LastGlobalAutoAt != nil && now.Before(guard.LastGlobalAutoAt.Add(time.Minute))) ||
 		s.isAutoHandoffGlobalRateLimited(ctx, now)
-	return guard.SessionEnded || guard.AutoSuccessorExcluded || !guard.LaunchedByAgora ||
+	return guard.SessionEnded || !guard.LaunchedByAgora ||
+		domain.AutoHandoffBreakerTripped(guard.AbandonedCount) ||
 		guard.HasActiveHandoff || guard.AlreadyRelayed || guard.HasPendingTerminate ||
 		recentAbandon || onCooldown || onRefusalCooldown || globalRateLimited
 }

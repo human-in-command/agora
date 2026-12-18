@@ -253,19 +253,6 @@ func (r *OrchestrationRepo) GetUserAutoSuccessorConfig(ctx context.Context, user
 	return cfg, nil
 }
 
-func (r *OrchestrationRepo) IsSessionAutoSuccessorExcluded(ctx context.Context, sessionID int64) (bool, error) {
-	q := QuerierFromContext(ctx, r.pool)
-	var excluded bool
-	err := q.QueryRow(ctx, `SELECT auto_successor_excluded FROM sessions WHERE id = $1`, sessionID).Scan(&excluded)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, domain.ErrNotFound
-		}
-		return false, fmt.Errorf("check auto_successor_excluded for session %d: %w", sessionID, err)
-	}
-	return excluded, nil
-}
-
 func (r *OrchestrationRepo) UpsertServedWelcome(ctx context.Context, sw domain.ServedWelcome) (domain.ServedWelcome, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	var out domain.ServedWelcome
