@@ -46,17 +46,15 @@ func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now t
 		  AND s.delivery_blocked IS NULL
 		  AND s.last_seen_at >= $1
 		  AND NOT EXISTS (
-              SELECT 1 FROM messages wm 
-              WHERE wm.thread_id = tp.thread_id 
-                AND wm.author_session = s.id 
-                AND wm.id > COALESCE(r.received_upto, 0)
-          )
+		      SELECT 1 FROM messages wm
+		      WHERE wm.thread_id = tp.thread_id
+		        AND wm.author_session = s.id
+		        AND wm.id > COALESCE(r.received_upto, 0))
 		  AND NOT EXISTS (
-              SELECT 1 FROM reactions wr 
-              WHERE wr.thread_id = tp.thread_id 
-                AND wr.session_id = s.id 
-                AND wr.message_id > COALESCE(r.received_upto, 0)
-          )
+		      SELECT 1 FROM reactions wr
+		      WHERE wr.thread_id = tp.thread_id
+		        AND wr.session_id = s.id
+		        AND wr.message_id > COALESCE(r.received_upto, 0))
 		GROUP BY s.id, a.id, m.name, tp.thread_id
 		ORDER BY lagging_since ASC, s.id ASC, tp.thread_id ASC
 	`, now.Add(-maxOnlineAge))
