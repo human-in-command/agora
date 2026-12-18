@@ -29,12 +29,18 @@ func (r *OrchestrationRepo) SetAbandonedHandoffSuccessor(ctx context.Context, ha
 }
 
 // AbandonHandoff transitions an active handoff (handoff_note or launch) to
-// abandoned.
+// abandoned. An abandoned automatic relay then runs the auto handoff breaker:
+// repeated failures suspend the session's automatic handoffs and tell its
+// threads.
 func (r *OrchestrationRepo) AbandonHandoff(ctx context.Context, handoffID int64, reason string, now time.Time) (bool, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	trimmed := strings.TrimSpace(reason)
 	trimmed = domain.TruncateRunes(trimmed, 500)
-	tag, err := q.Exec(ctx, `
+	var (
+		sessionID   int64
+		triggerKind string
+	)
+	err := q.QueryRow(ctx, `
 		UPDATE handoffs
 		SET state = 'abandoned',
 		    reason = $2,
@@ -42,11 +48,20 @@ func (r *OrchestrationRepo) AbandonHandoff(ctx context.Context, handoffID int64,
 		    due_at = NULL
 		WHERE id = $1
 		  AND state IN ('handoff_note', 'launch')
-	`, handoffID, nullableText(trimmed), now)
+		RETURNING session_id, COALESCE(trigger_kind, 'manual')
+	`, handoffID, nullableText(trimmed), now).Scan(&sessionID, &triggerKind)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
 		return false, fmt.Errorf("abandon handoff %d: %w", handoffID, err)
 	}
-	return tag.RowsAffected() > 0, nil
+	if triggerKind == "auto" {
+		if err := suspendAutoHandoffsAfterAbandon(ctx, q, sessionID, now); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // SilentlyCancelPendingHandoffNotes cancels any pending non-hibernated

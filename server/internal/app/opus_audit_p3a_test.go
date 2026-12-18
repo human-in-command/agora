@@ -565,12 +565,12 @@ func TestAutoHandoffAbandonedCountManualVsAutoPostgres(t *testing.T) {
 	`, sessBThreadID, sessBID).Scan(&suspendedLines); err != nil {
 		t.Fatalf("count breaker suspension lines: %v", err)
 	}
-	if suspendedLines != 0 {
-		t.Fatalf("breaker suspension lines = %d, want 0: abandons no longer suspend automatic handoffs", suspendedLines)
+	if suspendedLines != 1 {
+		t.Fatalf("breaker suspension lines = %d, want exactly 1 when the breaker trips", suspendedLines)
 	}
 
-	// 3. Once the one-hour abandon cooldown has passed, a metrics tick may
-	//    trigger an automatic handoff again.
+	// 3. The derived breaker keeps blocking: even past the one-hour abandon
+	//    cooldown, a metrics tick must not trigger another automatic handoff.
 	clk.Advance(2 * time.Hour)
 	machActor := domain.Actor{
 		Kind:        domain.ActorMachine,
@@ -586,8 +586,8 @@ func TestAutoHandoffAbandonedCountManualVsAutoPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PutConnectorSessionMetrics after abandon cooldown: %v", err)
 	}
-	if len(acks) != 1 || !acks[0].AutoHandoffTriggered {
-		t.Fatalf("expected session to trigger auto-handoff after the abandon cooldown, got %+v", acks)
+	if len(acks) != 1 || acks[0].AutoHandoffTriggered {
+		t.Fatalf("expected breaker-suspended session to stay untriggered, got %+v", acks)
 	}
 }
 
@@ -691,7 +691,7 @@ func TestSweepAbandonsDoneLaunchWithoutSessionPostgres(t *testing.T) {
 	`, threadID, sessAID).Scan(&suspendedLines); err != nil {
 		t.Fatalf("count breaker suspension lines: %v", err)
 	}
-	if suspendedLines != 0 {
-		t.Fatalf("breaker suspension lines = %d, want 0: abandons no longer suspend automatic handoffs", suspendedLines)
+	if suspendedLines != 1 {
+		t.Fatalf("breaker suspension lines = %d, want exactly 1 when the breaker trips", suspendedLines)
 	}
 }

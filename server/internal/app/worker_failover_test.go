@@ -290,6 +290,9 @@ func TestCreditFailoverRule(t *testing.T) {
 		{"message left for hours", func(sc scenario) { sess(sc).WaitingSince = &old }, "", 0},
 		{"lineage already switched", func(sc scenario) { sess(sc).CreditSwitchedLineage = true }, "", 2},
 		{"already relayed", func(sc scenario) { sess(sc).AlreadyRelayed = true }, "", 2},
+		{"breaker tripped by repeated abandons", func(sc scenario) {
+			sess(sc).AbandonedAutoCount, sess(sc).LastAbandonedAt = domain.AutoHandoffMaxAbandons, &longAgo
+		}, "", 2},
 		{"pending terminate", func(sc scenario) { sess(sc).HasPendingTerminate = true }, "", 0},
 		{"re-enabled after old abandons", func(sc scenario) { sess(sc).LastAbandonedAt = &longAgo }, "gemini", 0},
 		{"recent abandon", func(sc scenario) { sess(sc).LastAbandonedAt = &recent }, "", 2},
@@ -793,6 +796,11 @@ func TestRepeatedLaunchFailuresSwitchSessions(t *testing.T) {
 			}
 		}, false},
 		{"setting off stays put without alert", func(r *failoverStubWorkerRepo) { r.autoSwitch[1] = false }, false},
+		{"breaker tripped after two abandons", func(r *failoverStubWorkerRepo) {
+			old := now.Add(-2 * time.Hour)
+			r.creditSess[1][0].AbandonedAutoCount = domain.AutoHandoffMaxAbandons
+			r.creditSess[1][0].LastAbandonedAt = &old
+		}, false},
 		{"target provider also failing launches is skipped", func(r *failoverStubWorkerRepo) {
 			r.launchOutcomes[1] = append(r.launchOutcomes[1], threeFailures("google")...)
 		}, false},

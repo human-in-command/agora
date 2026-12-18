@@ -1,6 +1,39 @@
 package domain
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestAutoHandoffBreakerTripped(t *testing.T) {
+	for name, tc := range map[string]struct {
+		abandonedAuto int
+		want          bool
+	}{
+		"no abandonment":       {0, false},
+		"one abandonment":      {1, false},
+		"max abandonments":     {AutoHandoffMaxAbandons, true},
+		"beyond the threshold": {7, true},
+	} {
+		if got := AutoHandoffBreakerTripped(tc.abandonedAuto); got != tc.want {
+			t.Errorf("%s: tripped = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+func TestHandoffLineAutoSuspended(t *testing.T) {
+	line := HandoffLineAutoSuspended("agent@machine#c1", 3)
+	for _, want := range []string{"agent@machine#c1", "3 failed attempts"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("line %q misses %q", line, want)
+		}
+	}
+	if strings.Contains(line, "re-enable") {
+		t.Errorf("line %q must not promise a re-enable action", line)
+	}
+}
 
 func TestLaunchActionDeclaredSession(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -38,5 +71,62 @@ func TestLaunchCompletedWithoutSession(t *testing.T) {
 		if got := LaunchCompletedWithoutSession(tc.state, tc.result); got != tc.want {
 			t.Errorf("%s: completed without session = %v, want %v", name, got, tc.want)
 		}
+	}
+}
+
+func TestBuildAutoHandoffBreakerIncident(t *testing.T) {
+	ownerID := int64(42)
+	now := time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)
+	inc := BuildAutoHandoffBreakerIncident(
+		77,
+		&ownerID,
+		"workstation",
+		"dev-agent",
+		"ab12c",
+		"gemini",
+		"dev-agent@workstation#ab12c (worker)",
+		2,
+		now,
+	)
+
+	if inc.Kind != IncidentKindAutoHandoffSuspended {
+		t.Fatalf("Kind = %q, want %q", inc.Kind, IncidentKindAutoHandoffSuspended)
+	}
+	if NormalizeIncidentKind(inc.Kind) != IncidentKindAutoHandoffSuspended {
+		t.Fatalf("NormalizeIncidentKind(%q) = %q, want %q", inc.Kind, NormalizeIncidentKind(inc.Kind), IncidentKindAutoHandoffSuspended)
+	}
+	if inc.Severity != IncidentSeverityError {
+		t.Fatalf("Severity = %q, want %q", inc.Severity, IncidentSeverityError)
+	}
+	if inc.OwnerUserID == nil || *inc.OwnerUserID != ownerID {
+		t.Fatalf("OwnerUserID = %v, want %d", inc.OwnerUserID, ownerID)
+	}
+	if inc.Machine != "workstation" || inc.Agent != "dev-agent" || inc.SessionCode != "ab12c" || inc.Tool != "gemini" {
+		t.Fatalf("unexpected identity fields: %+v", inc)
+	}
+	if !strings.Contains(inc.Message, "dev-agent@workstation#ab12c (worker)") || !strings.Contains(inc.Message, "2 failed attempts") {
+		t.Fatalf("Message = %q, missing label or count", inc.Message)
+	}
+	if !inc.OccurredAt.Equal(now) || !inc.CreatedAt.Equal(now) {
+		t.Fatalf("timestamps = (%v, %v), want %v", inc.OccurredAt, inc.CreatedAt, now)
+	}
+
+	var details struct {
+		Reason        string `json:"reason"`
+		SessionID     int64  `json:"session_id"`
+		SessionCode   string `json:"session_code"`
+		AbandonedAuto int    `json:"abandoned_auto"`
+	}
+	if err := json.Unmarshal(inc.Details, &details); err != nil {
+		t.Fatalf("unmarshal details: %v", err)
+	}
+	if details.Reason != AutoHandoffBreakerIncidentReason {
+		t.Fatalf("details.reason = %q, want %q", details.Reason, AutoHandoffBreakerIncidentReason)
+	}
+	if details.SessionID != 77 || details.SessionCode != "ab12c" || details.AbandonedAuto != 2 {
+		t.Fatalf("unexpected details metadata: %+v", details)
+	}
+	if strings.Contains(string(inc.Details), `"action"`) {
+		t.Fatalf("details %s must carry no re-enable action", inc.Details)
 	}
 }

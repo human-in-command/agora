@@ -3,8 +3,69 @@ package domain
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
+	"time"
 )
+
+// AutoHandoffMaxAbandons is the number of abandoned automatic handoffs after
+// which a session receives no further automatic relays. The count is derived
+// from the session's abandoned rows in handoffs (trigger_kind = 'auto'): a
+// successor session starts with its own count at zero, so no reset is needed.
+const (
+	AutoHandoffMaxAbandons           = 2
+	AutoHandoffBreakerIncidentReason = "auto_handoff_breaker_tripped"
+)
+
+// AutoHandoffBreakerTripped reports whether a session that abandoned
+// abandonedAutoHandoffs automatic relays must stop receiving new ones. A
+// completed handoff already blocks later automatic relays for its session,
+// so the count needs no reset: while relays keep failing, every new one
+// follows another abandonment.
+func AutoHandoffBreakerTripped(abandonedAutoHandoffs int) bool {
+	return abandonedAutoHandoffs >= AutoHandoffMaxAbandons
+}
+
+// BuildAutoHandoffBreakerIncident constructs the persisted incident emitted
+// when the automatic-succession circuit breaker suspends a session.
+func BuildAutoHandoffBreakerIncident(
+	sessionID int64,
+	ownerUserID *int64,
+	machine, agent, sessionCode, tool, label string,
+	abandonedAutoHandoffs int,
+	now time.Time,
+) ConnectorIncident {
+	msg := TruncateIncidentMessage(HandoffLineAutoSuspended(label, abandonedAutoHandoffs))
+	details, _ := json.Marshal(map[string]any{
+		"reason":         AutoHandoffBreakerIncidentReason,
+		"session_id":     sessionID,
+		"session_code":   strings.TrimSpace(sessionCode),
+		"abandoned_auto": abandonedAutoHandoffs,
+	})
+	ts := now.UTC()
+	return ConnectorIncident{
+		Kind:        IncidentKindAutoHandoffSuspended,
+		Severity:    IncidentSeverityError,
+		Machine:     strings.TrimSpace(machine),
+		OwnerUserID: ownerUserID,
+		Agent:       strings.TrimSpace(agent),
+		SessionCode: strings.TrimSpace(sessionCode),
+		Tool:        strings.TrimSpace(tool),
+		Message:     msg,
+		Details:     TruncateIncidentDetails(details),
+		OccurredAt:  ts,
+		CreatedAt:   ts,
+	}
+}
+
+// HandoffLineAutoSuspended builds the system line posted in a session's
+// threads when its automatic handoffs are suspended after repeated failures.
+func HandoffLineAutoSuspended(label string, abandonedAutoHandoffs int) string {
+	return fmt.Sprintf(
+		"Automatic handoffs for %s are suspended after %d failed attempts.",
+		label, abandonedAutoHandoffs,
+	)
+}
 
 // LaunchActionDeclaredSession extracts the session identifier that a launch
 // action reported in its result, as text. It returns "" when the result

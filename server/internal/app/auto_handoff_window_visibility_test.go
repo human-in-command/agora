@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -196,5 +197,111 @@ func TestAutoHandoffFailureLogsExplicitErrorPostgres(t *testing.T) {
 		if !strings.Contains(loggedRefusal, want) {
 			t.Fatalf("expected refusal log output to contain %q, got:\n%s", want, loggedRefusal)
 		}
+	}
+}
+
+func TestAutoHandoffBreakerCreatesVisibleIncidentPostgres(t *testing.T) {
+	pool := startAuditTestPostgres(t)
+	ctx := context.Background()
+	suffix := randomAuditSuffix(t)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	userID, _, _, agentAID, _, _, sessBID := seedO4UserAndAgents(t, ctx, pool, suffix)
+
+	clk := &p2aFakeClock{now: now}
+	orchRepo := postgres.NewOrchestrationRepo(pool)
+	workerRepo := postgres.NewWorkerRepo(pool)
+	incRepo := postgres.NewIncidentRepo(pool)
+
+	var sessCode string
+	if err := pool.QueryRow(ctx, `SELECT code FROM sessions WHERE id = $1`, sessBID).Scan(&sessCode); err != nil {
+		t.Fatalf("read session code: %v", err)
+	}
+
+	due := now.Add(5 * time.Minute)
+	for i := 1; i <= domain.AutoHandoffMaxAbandons; i++ {
+		ha, err := orchRepo.CreateHandoff(ctx, domain.Handoff{
+			SessionID:       sessBID,
+			AgentID:         agentAID,
+			State:           domain.HandoffStateNote,
+			RequesterKind:   "human",
+			RequesterHandle: "owner",
+			OwnerUserID:     &userID,
+			RequestedAt:     clk.Now(),
+			DueAt:           &due,
+			TriggerKind:     "auto",
+		})
+		if err != nil {
+			t.Fatalf("CreateHandoff auto #%d: %v", i, err)
+		}
+		if ok, err := workerRepo.AbandonHandoff(ctx, ha.ID, "auto expired", clk.Now()); err != nil || !ok {
+			t.Fatalf("AbandonHandoff auto #%d: ok=%v err=%v", i, ok, err)
+		}
+	}
+
+	incidents, err := incRepo.ListIncidents(ctx, domain.IncidentFilter{
+		OwnerUserID: &userID,
+		Kind:        domain.IncidentKindAutoHandoffSuspended,
+		SessionCode: sessCode,
+	})
+	if err != nil {
+		t.Fatalf("ListIncidents: %v", err)
+	}
+	if len(incidents) != 1 {
+		t.Fatalf("len(incidents) = %d, want 1 (%+v)", len(incidents), incidents)
+	}
+
+	inc := incidents[0]
+	if inc.Severity != domain.IncidentSeverityError {
+		t.Fatalf("incident severity = %q, want %q", inc.Severity, domain.IncidentSeverityError)
+	}
+	if inc.OwnerUserID == nil || *inc.OwnerUserID != userID {
+		t.Fatalf("incident owner_user_id = %v, want %d", inc.OwnerUserID, userID)
+	}
+
+	var details struct {
+		Reason        string `json:"reason"`
+		SessionID     int64  `json:"session_id"`
+		SessionCode   string `json:"session_code"`
+		AbandonedAuto int    `json:"abandoned_auto"`
+	}
+	if err := json.Unmarshal(inc.Details, &details); err != nil {
+		t.Fatalf("unmarshal incident details: %v", err)
+	}
+	if details.Reason != domain.AutoHandoffBreakerIncidentReason {
+		t.Fatalf("details.reason = %q, want %q", details.Reason, domain.AutoHandoffBreakerIncidentReason)
+	}
+	if details.SessionID != sessBID || details.SessionCode != sessCode || details.AbandonedAuto != domain.AutoHandoffMaxAbandons {
+		t.Fatalf("unexpected incident details metadata: %+v", details)
+	}
+
+	// Abandoning another auto handoff while already suspended must not duplicate the incident.
+	haExtra, err := orchRepo.CreateHandoff(ctx, domain.Handoff{
+		SessionID:       sessBID,
+		AgentID:         agentAID,
+		State:           domain.HandoffStateNote,
+		RequesterKind:   "human",
+		RequesterHandle: "owner",
+		OwnerUserID:     &userID,
+		RequestedAt:     clk.Now(),
+		DueAt:           &due,
+		TriggerKind:     "auto",
+	})
+	if err != nil {
+		t.Fatalf("CreateHandoff extra: %v", err)
+	}
+	if ok, err := workerRepo.AbandonHandoff(ctx, haExtra.ID, "auto expired again", clk.Now()); err != nil || !ok {
+		t.Fatalf("AbandonHandoff extra: ok=%v err=%v", ok, err)
+	}
+	incidentsAfter, err := incRepo.ListIncidents(ctx, domain.IncidentFilter{
+		OwnerUserID: &userID,
+		Kind:        domain.IncidentKindAutoHandoffSuspended,
+		SessionCode: sessCode,
+	})
+	if err != nil {
+		t.Fatalf("ListIncidents after extra abandon: %v", err)
+	}
+	if len(incidentsAfter) != 1 {
+		t.Fatalf("len(incidents) after already-suspended abandon = %d, want 1", len(incidentsAfter))
 	}
 }

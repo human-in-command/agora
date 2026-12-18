@@ -420,12 +420,17 @@ type CreditSwitchHistory struct {
 	LineageSwitched bool
 	LaunchedByAgora bool
 	AlreadyRelayed  bool
-	LastAbandonedAt *time.Time
+	// AbandonedAutoCount: abandoned automatic relays of this session; at the
+	// breaker threshold the session receives no further automatic relay,
+	// credit switches included.
+	AbandonedAutoCount int
+	LastAbandonedAt    *time.Time
 }
 
 // CreditSwitchAllowed reports whether the history of a session lets it be switched.
 func CreditSwitchAllowed(h CreditSwitchHistory, now time.Time) bool {
-	if h.LineageSwitched || !h.LaunchedByAgora || h.AlreadyRelayed {
+	if h.LineageSwitched || !h.LaunchedByAgora || h.AlreadyRelayed ||
+		AutoHandoffBreakerTripped(h.AbandonedAutoCount) {
 		return false
 	}
 	return h.LastAbandonedAt == nil || !now.Before(h.LastAbandonedAt.Add(time.Hour))
