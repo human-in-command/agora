@@ -33,7 +33,7 @@ func (s *OrchestrationService) updateFreeAccountBackoffAfterAction(
 	case domain.ActionStateDone:
 		// A launch that holds the single trial of its account is over only at its
 		// first successful turn (ReportTurnSuccess), not when the process started.
-		s.clearFreeAccountBackoffOnSuccess(ctx, actor.UserID, actor.MachineID, act, false)
+		s.clearFreeAccountBackoffOnSuccess(ctx, actor.UserID, actor.MachineID, act, false, now)
 	}
 }
 
@@ -65,6 +65,7 @@ func (s *OrchestrationService) clearFreeAccountBackoffOnSuccess(
 	ownerUserID, machineID int64,
 	act domain.Action,
 	afterTurn bool,
+	now time.Time,
 ) {
 	if ownerUserID <= 0 {
 		return
@@ -73,7 +74,7 @@ func (s *OrchestrationService) clearFreeAccountBackoffOnSuccess(
 	if !ok || domain.ReadAccountBackoff(acc.Capabilities) == nil {
 		return
 	}
-	if !afterTurn && domain.TrialUntil(acc.Capabilities, s.clock.Now().UTC()) != nil {
+	if !afterTurn && domain.TrialUntil(acc.Capabilities, now.UTC()) != nil {
 		return
 	}
 	cleared := domain.WriteAccountBackoff(acc.Capabilities, nil)
@@ -298,11 +299,12 @@ func (s *OrchestrationService) claimLaunchTrialInTx(txCtx context.Context, input
 }
 
 // clearFreeAccountBackoffAfterTurn ends the pause of a free account, and with it the
-// single trial, at the first successful turn of the session launched on it.
+// single trial, at the first successful turn of the session launched on it. A turn
+// clears unconditionally, so it needs no instant.
 func (s *OrchestrationService) clearFreeAccountBackoffAfterTurn(ctx context.Context, sess domain.SessionDetail) {
 	act, err := s.repo.FindSpawnActionForSession(ctx, sess.ID, sess.MachineID, sess.SessionKey)
 	if err != nil {
 		return
 	}
-	s.clearFreeAccountBackoffOnSuccess(ctx, sess.OwnerUserID, sess.MachineID, act, true)
+	s.clearFreeAccountBackoffOnSuccess(ctx, sess.OwnerUserID, sess.MachineID, act, true, time.Time{})
 }
