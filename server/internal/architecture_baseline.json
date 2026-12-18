@@ -152,7 +152,7 @@
     "server/internal/adapters/httpapi/telemetry.go": 0,
     "server/internal/adapters/httpapi/thread_activity.go": 4,
     "server/internal/adapters/httpapi/thread_context.go": 5,
-    "server/internal/adapters/httpapi/thread_parity.go": 34,
+    "server/internal/adapters/httpapi/thread_parity.go": 25,
     "server/internal/adapters/httpapi/thumbnail_cache.go": 0,
     "server/internal/adapters/httpapi/ui_overview_human_members.go": 1,
     "server/internal/adapters/httpapi/ui_overview_sessions_sql.go": 0,
@@ -205,7 +205,10 @@
     "server/internal/adapters/httpapi/ui_overview_build_threads.go": 8,
     "server/internal/adapters/httpapi/ui_overview_types.go": 0,
     "server/internal/adapters/httpapi/handlers_content_remarks.go": 7,
-    "server/internal/adapters/httpapi/thread_decisions.go": 2
+    "server/internal/adapters/httpapi/thread_decisions.go": 2,
+    "server/internal/adapters/httpapi/thread_teams.go": 1,
+    "server/internal/adapters/httpapi/thread_announcements.go": 1,
+    "server/internal/adapters/httpapi/thread_list.go": 7
   },
   "httpapi_sql_total": 318,
   "httpapi_untyped_maps": {
@@ -317,7 +320,7 @@
     "server/internal/adapters/httpapi/telemetry.go": 21,
     "server/internal/adapters/httpapi/thread_activity.go": 0,
     "server/internal/adapters/httpapi/thread_context.go": 2,
-    "server/internal/adapters/httpapi/thread_parity.go": 66,
+    "server/internal/adapters/httpapi/thread_parity.go": 48,
     "server/internal/adapters/httpapi/thumbnail_cache.go": 0,
     "server/internal/adapters/httpapi/ui_documents_inbox_model.go": 3,
     "server/internal/adapters/httpapi/ui_overview_human_members.go": 0,
@@ -356,7 +359,10 @@
     "server/internal/adapters/httpapi/handlers_content_remarks.go": 15,
     "server/internal/adapters/httpapi/handlers_content_remarks_dto.go": 2,
     "server/internal/adapters/httpapi/handlers_content_remarks_resolve.go": 0,
-    "server/internal/adapters/httpapi/thread_decisions.go": 0
+    "server/internal/adapters/httpapi/thread_decisions.go": 0,
+    "server/internal/adapters/httpapi/thread_teams.go": 2,
+    "server/internal/adapters/httpapi/thread_announcements.go": 5,
+    "server/internal/adapters/httpapi/thread_list.go": 11
   },
   "httpapi_untyped_maps_total": 497,
   "large_files": {
@@ -393,7 +399,7 @@
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": 2234,
     "server/internal/adapters/httpapi/handlers_ui.go": 729,
     "server/internal/adapters/httpapi/handlers_ui_actions.go": 1003,
-    "server/internal/adapters/httpapi/thread_parity.go": 2960,
+    "server/internal/adapters/httpapi/thread_parity.go": 2267,
     "server/internal/adapters/httpapi/ui_parity.go": 1691
   },
   "legacy_parity_files": [
