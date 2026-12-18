@@ -187,7 +187,7 @@ func (rt *Router) handleTakeThreadMandate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	view := rt.buildThreadDetailJSON(r.Context(), actor, res.Thread)
-	view["system_message_id"] = res.SystemMessageID
+	view.SystemMessageID = &res.SystemMessageID
 	WriteJSON(w, http.StatusOK, view)
 }
 
