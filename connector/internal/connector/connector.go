@@ -117,14 +117,19 @@ type Connector struct {
 	TokenPath string
 	// ConfigFile: path of `~/.odea/config.json` (TOFU pinning of the
 	// Ed25519 public key when reading `/api/v3/connector/config`).
-	ConfigFile  string
-	Machine     contract.Machine
-	Tools       []contract.Tool
-	Providers   []contract.Provider
-	QuotasS     float64
-	Metrics     *float64
-	Fingerprint string
-	wakeup      chan struct{}
+	ConfigFile string
+	// StarterState: the file recording the starter folder (cmd/odea: state/starter.json);
+	// empty: no starter folder on this connector.
+	StarterState string
+	starterOnce  sync.Once
+	starter      *starterStore
+	Machine      contract.Machine
+	Tools        []contract.Tool
+	Providers    []contract.Provider
+	QuotasS      float64
+	Metrics      *float64
+	Fingerprint  string
+	wakeup       chan struct{}
 
 	// a reconnectable tool says it is disconnected (last heartbeat of the
 	// connections): ReconnectionLoop queries Odea.

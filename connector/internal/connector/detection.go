@@ -178,6 +178,10 @@ func (c *Connector) InstallationCapabilities(name string) map[string]contract.St
 			states[k] = v
 		}
 	}
+	if y, ok := states[CapLaunch].(contract.Yes); ok && c.StarterSupported() && !y.HasMode(StarterMode) {
+		y.Modes = append(append([]string(nil), y.Modes...), StarterMode)
+		states[CapLaunch] = y
+	}
 	if currentState == "" {
 		currentState = "detecte"
 	}
@@ -257,6 +261,7 @@ func (c *Connector) Reread(withAgora bool) bool {
 			}
 			lines = guard
 		}
+		lines = c.withoutStarter(lines)
 		var judge func(string) bool
 		if j, ok := c.tool(name).(contract.ApprovalJudge); ok {
 			judge = j.ApprovalJudge()

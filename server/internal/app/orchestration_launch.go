@@ -83,6 +83,13 @@ func (s *OrchestrationService) LaunchSession(ctx context.Context, actor domain.A
 		return LaunchSessionResult{}, err
 	}
 	rank, mach, snap, sel, finalized := plan.rank, plan.mach, plan.snap, plan.finalized.sel, plan.finalized
+	if in.Starter {
+		// Before any thread exists: a connector that does not declare the starter folder
+		// is refused here, in the interface's words, not by a late system line.
+		if inst := findInstallationByIDOrTool(snap.installations, sel.targetInstID, sel.tool); inst == nil || !domain.InstallationOffersStarter(inst.Capabilities) {
+			return LaunchSessionResult{}, domain.StarterUnavailableRefusal(mach.Name, sel.tool)
+		}
+	}
 	creation, err := s.launchCreateTargetThread(ctx, actor, in, actor.UserID, in.ThreadID)
 	if err != nil {
 		return LaunchSessionResult{}, err

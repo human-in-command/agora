@@ -56,7 +56,7 @@ func TestGuideDetectedToolWaitsForApproval(t *testing.T) {
 		{Tool: "paid", Version: "1"},
 		{Tool: "gone", Absent: true},
 		{Tool: "free", Decision: "excluded"},
-		{Tool: "ide", CannotSpawn: true, Decision: "confirmed"},
+		{Tool: "ide", SpawnMissing: true, SpawnReason: "adapter ide does not implement lancer() : the IDE cannot be spawned remotely", Decision: "confirmed"},
 	}}}}
 	g := BuildNewcomerGuide(f, testCatalog())
 	if got := states(g); got != "dct" {
@@ -102,5 +102,22 @@ func TestParseToolCatalog(t *testing.T) {
 	}
 	if free == 0 {
 		t.Fatal("embedded catalog marks no free tool")
+	}
+}
+
+func TestGuideKeepsToolsWhoseSpawnIsOnlyWaitingForNow(t *testing.T) {
+	f := NewcomerFacts{Machines: []NewcomerMachine{{Name: "m", Tools: []NewcomerTool{
+		{Tool: "paid", SpawnMissing: true, SpawnReason: "tool_to_confirm"},
+		{Tool: "free", SpawnMissing: true, SpawnReason: "tool detected on this machine, to be confirmed by the owner"},
+		{Tool: "ide", SpawnMissing: true, SpawnReason: "whatever", SpawnKind: "unsupported"},
+		{Tool: "kind", SpawnMissing: true, SpawnReason: "tool_to_confirm", SpawnKind: "unavailable"},
+	}}}}
+	g := BuildNewcomerGuide(f, testCatalog())
+	got := []string{}
+	for _, a := range g.Agents {
+		got = append(got, a.Tool)
+	}
+	if len(got) != 3 || got[0] != "paid" || got[1] != "free" || got[2] != "kind" {
+		t.Fatalf("agents offered = %v, want paid, free, kind", got)
 	}
 }

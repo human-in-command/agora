@@ -496,6 +496,9 @@ func buildLaunchActionParams(input launchCreationInput, briefText, instruction s
 		"choice": domain.LaunchChoice(input.in.Tool, input.in.Model, input.in.Reasoning, input.in.AvailabilityID != nil && *input.in.AvailabilityID > 0),
 	}
 	populateActionAccountParams(paramsMap, input.sel.targetAccountID, input.sel.provider, input.ownerAccounts)
+	if input.in.Starter {
+		paramsMap["starter"] = true
+	}
 	if input.newThreadSubject != "" {
 		paramsMap["thread_subject"] = input.newThreadSubject
 	}

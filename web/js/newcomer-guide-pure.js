@@ -98,6 +98,8 @@ export function askBody(guide, text) {
     machine: guide.ask.machine,
     tool: guide.ask.tool,
     brief: question,
+    // No project yet: the connector prepares the starter folder this first thread works in.
+    starter: true,
     new_thread: { subject: subjectOf(question) },
   };
 }
@@ -112,7 +114,8 @@ export function launchedThread(res) {
  * What the guide says when the first question is refused: always a sentence of the interface
  * (never the server's raw text), with the gesture to make. The known refusals of a launch
  * (tool to confirm, excluded, no usable model, exhausted account) keep their own wording; a
- * model the person's subscriptions do not serve says so; anything else says to check the
+ * connector that cannot prepare the starter folder says to update it; a model the person's
+ * subscriptions do not serve says so; anything else says to check the
  * subscription on the Machines screen.
  * @param {any} err @param {object} body what was sent @param {string} agent
  */
@@ -120,6 +123,10 @@ export function launchFailureText(err, body, agent) {
   const known = launchRefusalText(err, body);
   if (known) return known;
   const b = (err && err.body) || {};
+  if (b.error === 'starter_unavailable') {
+    const machine = (b.details && b.details.machine) || (body && body.machine) || '';
+    return tp('guide.fail_starter', { agent, machine });
+  }
   const field = Array.isArray(b.fields) ? b.fields.map((f) => f && f.name) : [];
   if (b.error === 'invalid_field' && field.includes('model')) return tp('guide.fail_model', { agent });
   return tp('guide.fail_other', { agent });

@@ -1,6 +1,10 @@
 package domain
 
-import "strings"
+import (
+	"strings"
+
+	"agora/shared/apiv3"
+)
 
 // The three steps of the newcomer guide shown on For You, in order.
 const (
@@ -32,9 +36,25 @@ type NewcomerTool struct {
 	Version  string
 	Decision string
 	Absent   bool
-	// CannotSpawn: the installation declares it cannot start a session (an IDE has no
-	// process to launch); such a tool is never offered as an agent.
-	CannotSpawn bool
+	// SpawnMissing: the installation lists the spawn capability under `missing`;
+	// SpawnReason is the reason it gave and SpawnKind the kind it declared, if any.
+	SpawnMissing bool
+	SpawnReason  string
+	SpawnKind    string
+}
+
+// cannotSpawn: the tool is absent from the spawn capability for good, as an IDE is (its
+// adapter does not implement launching). A tool awaiting its owner's approval, or excluded,
+// is also listed as missing the capability, but for now only: it stays offered.
+func (t NewcomerTool) cannotSpawn() bool {
+	if !t.SpawnMissing {
+		return false
+	}
+	kind := apiv3.NormalizeCapabilityAbsenceKind(t.SpawnKind)
+	if kind == "" {
+		kind = InferMissingCapabilityKind(t.SpawnReason)
+	}
+	return kind == apiv3.CapabilityUnsupported
 }
 
 // NewcomerMachine is a machine of the person and its tools.
@@ -115,7 +135,7 @@ func BuildNewcomerGuide(f NewcomerFacts, catalog ToolCatalog) *NewcomerGuide {
 	var ready *GuideAgent
 	for _, m := range f.Machines {
 		for _, t := range m.Tools {
-			if t.Absent || t.CannotSpawn || t.Decision == "excluded" {
+			if t.Absent || t.cannotSpawn() || t.Decision == "excluded" {
 				continue
 			}
 			name := t.Tool

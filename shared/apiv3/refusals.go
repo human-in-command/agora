@@ -246,6 +246,11 @@ const (
 	CodeToolToConfirm RefusalCode = "tool_to_confirm"
 	CodeToolExcluded  RefusalCode = "tool_excluded"
 
+	// A first thread asked to start in the starter folder, on a machine whose connector
+	// cannot prepare it (too old, or without git): the tool and the machine travel as
+	// data; the interface writes the sentence.
+	CodeStarterUnavailable RefusalCode = "starter_unavailable"
+
 	// A spawn that asks for no model, on a tool that knows none it may run.
 	CodeNoUsableModel RefusalCode = "no_usable_model"
 
@@ -262,6 +267,8 @@ func NormalizeLaunchReasonCode(raw string) RefusalCode {
 		return CodeToolToConfirm
 	case CodeToolExcluded:
 		return CodeToolExcluded
+	case CodeStarterUnavailable:
+		return CodeStarterUnavailable
 	case CodeNoUsableModel:
 		return CodeNoUsableModel
 	case CodeRepositoryNeedsApproval:
