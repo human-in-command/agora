@@ -86,8 +86,8 @@ func TestBlockToJSONHydratesAttachmentAndSection(t *testing.T) {
 		CreatedAt: now,
 		UpdatedAt: now,
 	})
-	if secBlock["title"] != "Overview" || secBlock["description"] != "Detailed section description" {
-		t.Fatalf("unexpected section title/description: title=%v desc=%v", secBlock["title"], secBlock["description"])
+	if derefStr(secBlock.Title) != "Overview" || derefStr(secBlock.Description) != "Detailed section description" {
+		t.Fatalf("unexpected section title/description: title=%v desc=%v", derefStr(secBlock.Title), derefStr(secBlock.Description))
 	}
 
 	attBlock := blockToJSON(domain.Block{
@@ -115,19 +115,19 @@ func TestBlockToJSONHydratesAttachmentAndSection(t *testing.T) {
 		},
 	})
 
-	attObj, ok := attBlock["attachment"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected block.attachment to be a JSON object, got %T (%v)", attBlock["attachment"], attBlock["attachment"])
+	attObj := attBlock.Attachment
+	if attObj == nil {
+		t.Fatalf("expected block.attachment to be a JSON object, got nil")
 	}
-	if attObj["id"] != attID || attObj["name"] != "capture.png" || attObj["type"] != "image/png" || attObj["size"] != int64(12345) || attObj["deleted"] != false {
+	if attObj.ID != attID || attObj.Name != "capture.png" || attObj.Type != "image/png" || attObj.Size != int64(12345) || attObj.Deleted != false {
 		t.Fatalf("unexpected hydrated attachment object: %+v", attObj)
 	}
-	if gotSec, ok := attBlock["section"].(*int64); !ok || gotSec == nil || *gotSec != secID {
-		t.Fatalf("expected block.section=%d, got %v", secID, attBlock["section"])
+	if attBlock.Section == nil || *attBlock.Section != secID {
+		t.Fatalf("expected block.section=%d, got %v", secID, attBlock.Section)
 	}
-	openProps, ok := attBlock["open_proposals"].([]int64)
-	if !ok || len(openProps) != 1 || openProps[0] != 77 {
-		t.Fatalf("expected open_proposals=[77], got %#v", attBlock["open_proposals"])
+	openProps := attBlock.OpenProposals
+	if len(openProps) != 1 || openProps[0] != 77 {
+		t.Fatalf("expected open_proposals=[77], got %#v", attBlock.OpenProposals)
 	}
 }
 

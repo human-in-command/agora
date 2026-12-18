@@ -27,7 +27,7 @@ func derivePreviousVerdictAndContent(
 	currentStatus string,
 	currentContent string,
 	historyDesc []blockVersionSnapshot,
-) (prevVerdict map[string]any, prevContent *string) {
+) (prevVerdict *blockPreviousVerdictResponse, prevContent *string) {
 	curStatusPtr := &currentStatus
 	if currentStatus == "" {
 		curStatusPtr = nil
@@ -39,9 +39,9 @@ func derivePreviousVerdictAndContent(
 			continue
 		}
 		if !curDecided && prevVerdict == nil && domain.IsBlockDecided(h.Status) {
-			prevVerdict = map[string]any{
-				"status":  *h.Status,
-				"version": h.Version,
+			prevVerdict = &blockPreviousVerdictResponse{
+				Status:  *h.Status,
+				Version: h.Version,
 			}
 			if h.Content != nil && *h.Content != currentContent {
 				cp := *h.Content
@@ -60,19 +60,19 @@ func derivePreviousVerdictAndContent(
 }
 
 // enrichBlocksWithPreviousVerdicts attaches previous_verdict and
-// previous_content to serialized block maps in a single batch SQL query.
-func (rt *Router) enrichBlocksWithPreviousVerdicts(ctx context.Context, blocks []map[string]any) {
+// previous_content to serialized blocks in a single batch SQL query. It writes
+// through the slice index, so the caller sees the change in its own slice.
+func (rt *Router) enrichBlocksWithPreviousVerdicts(ctx context.Context, blocks []blockResponse) {
 	if rt.deps.DB == nil || len(blocks) == 0 {
 		return
 	}
 	var ids []int64
 	for _, b := range blocks {
-		ver, _ := b["version"].(int)
-		if ver <= 1 {
+		if b.Version <= 1 {
 			continue
 		}
-		if id, ok := b["id"].(int64); ok && id > 0 {
-			ids = append(ids, id)
+		if b.ID > 0 {
+			ids = append(ids, b.ID)
 		}
 	}
 	if len(ids) == 0 {
@@ -99,36 +99,18 @@ func (rt *Router) enrichBlocksWithPreviousVerdicts(ctx context.Context, blocks [
 			byBlock[bid] = append(byBlock[bid], sn)
 		}
 	}
-	for _, b := range blocks {
-		id, ok := b["id"].(int64)
-		if !ok {
-			continue
-		}
-		hist := byBlock[id]
+	for i := range blocks {
+		b := &blocks[i]
+		hist := byBlock[b.ID]
 		if len(hist) == 0 {
 			continue
 		}
-		ver, _ := b["version"].(int)
-		curStatus := mapStringVal(b, "status")
-		curContent := mapStringVal(b, "content")
-		prevVerdict, prevContent := derivePreviousVerdictAndContent(ver, curStatus, curContent, hist)
+		prevVerdict, prevContent := derivePreviousVerdictAndContent(b.Version, derefStr(b.Status), derefStr(b.Content), hist)
 		if prevVerdict != nil {
-			b["previous_verdict"] = prevVerdict
+			b.PreviousVerdict = prevVerdict
 		}
 		if prevContent != nil {
-			b["previous_content"] = *prevContent
+			b.PreviousContent = prevContent
 		}
 	}
-}
-
-func mapStringVal(m map[string]any, key string) string {
-	switch v := m[key].(type) {
-	case string:
-		return v
-	case *string:
-		if v != nil {
-			return *v
-		}
-	}
-	return ""
 }

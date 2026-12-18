@@ -223,7 +223,7 @@ func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	if deckID != nil && rt.deps.Content != nil {
 		if deck, dErr := rt.deps.Content.GetDeck(r.Context(), actor, threadID, *deckID, queryBool(r, "archived")); dErr == nil {
-			blocks := make([]map[string]any, 0, len(deck.Blocks))
+			blocks := make([]blockResponse, 0, len(deck.Blocks))
 			for _, b := range deck.Blocks {
 				blocks = append(blocks, blockToJSON(b))
 			}

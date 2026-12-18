@@ -91,7 +91,7 @@ type deckResponse struct {
 	PinnedAt               *string                  `json:"pinned_at"`
 	PinnedBy               *string                  `json:"pinned_by"`
 	BlockCount             int                      `json:"block_count"`
-	Blocks                 *[]map[string]any        `json:"blocks,omitempty"`
+	Blocks                 *[]blockResponse         `json:"blocks,omitempty"`
 	Rounds                 *[]deckRoundResponse     `json:"rounds,omitempty"`
 }
 
@@ -171,7 +171,7 @@ func deckToJSON(d domain.Deck, includeBlocks bool) deckResponse {
 		BlockCount:             panelCount,
 	}
 	if includeBlocks {
-		blocks := make([]map[string]any, 0, len(d.Blocks))
+		blocks := make([]blockResponse, 0, len(d.Blocks))
 		for _, b := range d.Blocks {
 			blocks = append(blocks, blockToJSON(b))
 		}

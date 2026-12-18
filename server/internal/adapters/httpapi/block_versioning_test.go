@@ -13,7 +13,7 @@ func TestDerivePreviousVerdictAndContent(t *testing.T) {
 	if pv == nil {
 		t.Fatalf("expected previous_verdict, got nil")
 	}
-	if pv["status"] != "kept" || pv["version"] != 2 {
+	if pv.Status != "kept" || pv.Version != 2 {
 		t.Fatalf("unexpected previous_verdict: %#v", pv)
 	}
 	if pc == nil || *pc != "Old text" {
@@ -32,42 +32,26 @@ func TestDerivePreviousVerdictAndContent(t *testing.T) {
 	}
 }
 
-func TestMapStringValHandlesPointersAndStrings(t *testing.T) {
+func TestDerefStrHandlesPointers(t *testing.T) {
 	kept := "kept"
-	content := "Updated text"
 	var nilPtr *string
 
-	m := map[string]any{
-		"status":      &kept,
-		"content":     &content,
-		"plain":       "hello",
-		"nil_pointer": nilPtr,
-		"missing_nil": nil,
-	}
-	if got := mapStringVal(m, "status"); got != "kept" {
+	if got := derefStr(&kept); got != "kept" {
 		t.Fatalf("expected 'kept' from *string, got %q", got)
 	}
-	if got := mapStringVal(m, "content"); got != "Updated text" {
-		t.Fatalf("expected 'Updated text' from *string, got %q", got)
-	}
-	if got := mapStringVal(m, "plain"); got != "hello" {
-		t.Fatalf("expected 'hello' from string, got %q", got)
-	}
-	if got := mapStringVal(m, "nil_pointer"); got != "" {
+	if got := derefStr(nilPtr); got != "" {
 		t.Fatalf("expected empty string from nil *string, got %q", got)
 	}
-	if got := mapStringVal(m, "missing_nil"); got != "" {
-		t.Fatalf("expected empty string from nil, got %q", got)
-	}
 
-	// Verify that passing *string fields as produced by blockToJSON clears previous_verdict once decided.
+	// The status and content of a block as the enrich step reads them: nil stays "".
 	hist := []blockVersionSnapshot{
 		{Version: 2, Status: strPtr("kept"), Content: strPtr("Old text")},
 		{Version: 1, Status: strPtr("to_review"), Content: strPtr("Old text")},
 	}
-	pv, pc := derivePreviousVerdictAndContent(3, mapStringVal(m, "status"), mapStringVal(m, "content"), hist)
+	content := "Updated text"
+	pv, pc := derivePreviousVerdictAndContent(3, derefStr(&kept), derefStr(&content), hist)
 	if pv != nil {
-		t.Fatalf("expected nil previous_verdict for decided *string status, got %#v", pv)
+		t.Fatalf("expected nil previous_verdict for decided status, got %#v", pv)
 	}
 	if pc == nil || *pc != "Old text" {
 		t.Fatalf("expected previous_content='Old text', got %v", pc)
