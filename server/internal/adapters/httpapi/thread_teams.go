@@ -48,32 +48,32 @@ func (rt *Router) lookupThreadTeams(ctx context.Context, teamIDs []int64) map[in
 	return teams
 }
 
-func threadTeamJSON(scope string, teamID *int64, teamsMap map[int64]threadTeamMeta) any {
+// threadTeamResponse is the team of a team-scoped thread. When the team could
+// not be loaded only its id and an empty tag list are known.
+type threadTeamResponse struct {
+	ContextTags  []string `json:"context_tags"`
+	ID           int64    `json:"id"`
+	Name         *string  `json:"name"`
+	OrgID        *int64   `json:"org_id"`
+	OrgName      *string  `json:"org_name"`
+	Organization *string  `json:"organization"`
+}
+
+func threadTeamJSON(scope string, teamID *int64, teamsMap map[int64]threadTeamMeta) *threadTeamResponse {
 	if scope != "team" || teamID == nil || *teamID <= 0 {
 		return nil
 	}
 	id := *teamID
 	meta, ok := teamsMap[id]
 	if !ok {
-		return map[string]any{
-			"id":           id,
-			"name":         nil,
-			"organization": nil,
-			"org_id":       nil,
-			"org_name":     nil,
-			"context_tags": []string{},
-		}
+		return &threadTeamResponse{ContextTags: []string{}, ID: id}
 	}
-	tags := meta.ContextTags
-	if tags == nil {
-		tags = []string{}
-	}
-	return map[string]any{
-		"id":           meta.ID,
-		"name":         nullableString(meta.Name),
-		"organization": nullableString(meta.OrgName),
-		"org_id":       meta.OrgID,
-		"org_name":     nullableString(meta.OrgName),
-		"context_tags": tags,
+	return &threadTeamResponse{
+		ContextTags:  nonNilContextTags(meta.ContextTags),
+		ID:           meta.ID,
+		Name:         nullableStrPtr(meta.Name),
+		OrgID:        ptrOf(meta.OrgID),
+		OrgName:      nullableStrPtr(meta.OrgName),
+		Organization: nullableStrPtr(meta.OrgName),
 	}
 }

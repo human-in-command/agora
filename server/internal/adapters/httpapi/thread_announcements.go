@@ -7,8 +7,27 @@ import (
 	"agora/server/internal/domain"
 )
 
-func (rt *Router) buildAnnouncementMap(ctx context.Context, actor domain.Actor, msgIDs []int64) map[int64]map[string]any {
-	out := make(map[int64]map[string]any)
+// announcementResponse is the announcement of a message: who took it, if
+// anyone. taken_by is the taker's identity object, or only their session id
+// when the agent is unknown; null while the announcement is open.
+type announcementResponse struct {
+	Mine           bool                 `json:"mine"`
+	State          string               `json:"state"`
+	TakenAt        *string              `json:"taken_at"`
+	TakenBy        any                  `json:"taken_by"`
+	TakenByAgent   *int64               `json:"taken_by_agent"`
+	TakenBySession *int64               `json:"taken_by_session"`
+	Team           announcementTeamJSON `json:"team"`
+	TeamID         int64                `json:"team_id"`
+}
+
+// announcementTakenBySession is taken_by when the taking agent could not be loaded.
+type announcementTakenBySession struct {
+	SessionID *int64 `json:"session_id"`
+}
+
+func (rt *Router) buildAnnouncementMap(ctx context.Context, actor domain.Actor, msgIDs []int64) map[int64]announcementResponse {
+	out := make(map[int64]announcementResponse)
 	if rt.deps.DB == nil || len(msgIDs) == 0 {
 		return out
 	}
@@ -81,9 +100,7 @@ func (rt *Router) buildAnnouncementMap(ctx context.Context, actor domain.Actor, 
 				}
 				takenByObj = ident.toJSONForViewer(actor.UserID)
 			} else {
-				takenByObj = map[string]any{
-					"session_id": r.takenBySession,
-				}
+				takenByObj = announcementTakenBySession{SessionID: r.takenBySession}
 			}
 			if actor.AgentID > 0 && *r.takenByAgent == actor.AgentID &&
 				((actor.SessionID == 0 && r.takenBySession == nil) || (r.takenBySession != nil && *r.takenBySession == actor.SessionID)) {
@@ -92,15 +109,15 @@ func (rt *Router) buildAnnouncementMap(ctx context.Context, actor domain.Actor, 
 				mine = true
 			}
 		}
-		out[r.msgID] = map[string]any{
-			"state":            state,
-			"team_id":          r.teamID,
-			"team":             map[string]any{"id": r.teamID, "name": r.teamName},
-			"taken_by":         takenByObj,
-			"taken_by_agent":   r.takenByAgent,
-			"taken_by_session": r.takenBySession,
-			"taken_at":         nullableTime(r.takenAt),
-			"mine":             mine,
+		out[r.msgID] = announcementResponse{
+			Mine:           mine,
+			State:          state,
+			TakenAt:        nullableTimeStr(r.takenAt),
+			TakenBy:        takenByObj,
+			TakenByAgent:   r.takenByAgent,
+			TakenBySession: r.takenBySession,
+			Team:           announcementTeamJSON{ID: r.teamID, Name: r.teamName},
+			TeamID:         r.teamID,
 		}
 	}
 	return out

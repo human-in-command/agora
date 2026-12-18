@@ -208,7 +208,8 @@
     "server/internal/adapters/httpapi/thread_decisions.go": 2,
     "server/internal/adapters/httpapi/thread_teams.go": 1,
     "server/internal/adapters/httpapi/thread_announcements.go": 1,
-    "server/internal/adapters/httpapi/thread_list.go": 7
+    "server/internal/adapters/httpapi/thread_list.go": 7,
+    "server/internal/adapters/httpapi/thread_list_dto.go": 0
   },
   "httpapi_sql_total": 318,
   "httpapi_untyped_maps": {
@@ -360,11 +361,12 @@
     "server/internal/adapters/httpapi/handlers_content_remarks_dto.go": 2,
     "server/internal/adapters/httpapi/handlers_content_remarks_resolve.go": 0,
     "server/internal/adapters/httpapi/thread_decisions.go": 0,
-    "server/internal/adapters/httpapi/thread_teams.go": 2,
-    "server/internal/adapters/httpapi/thread_announcements.go": 5,
-    "server/internal/adapters/httpapi/thread_list.go": 11
+    "server/internal/adapters/httpapi/thread_teams.go": 0,
+    "server/internal/adapters/httpapi/thread_announcements.go": 0,
+    "server/internal/adapters/httpapi/thread_list.go": 2,
+    "server/internal/adapters/httpapi/thread_list_dto.go": 1
   },
-  "httpapi_untyped_maps_total": 497,
+  "httpapi_untyped_maps_total": 482,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,

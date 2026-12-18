@@ -11,10 +11,10 @@ import (
 // buildThreadListItemsJSON renders a page of the thread list. `contexts` holds the threads'
 // derived work/personal contexts when the caller already loaded them (context filter); nil
 // loads them here.
-func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Actor, items []domain.ThreadDetail, contexts map[int64]threadContext) []map[string]any {
+func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Actor, items []domain.ThreadDetail, contexts map[int64]threadContext) []threadListItemResponse {
 	timer := stageTimerFromContext(ctx)
 	now := rt.deps.Clock.Now().UTC()
-	out := make([]map[string]any, 0, len(items))
+	out := make([]threadListItemResponse, 0, len(items))
 	if len(items) == 0 {
 		return out
 	}
@@ -72,7 +72,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 		kind   string
 		author *string
 	})
-	nextWakeups := make(map[int64]map[string]any)
+	nextWakeups := make(map[int64]threadNextWakeupResponse)
 	workingMap := rt.computeThreadsWorkingState(ctx, actor.UserID, threadIDs, false)
 	timer.mark("working_state")
 	humanAgentID := int64(0)
@@ -270,10 +270,10 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 				var body string
 				var recurring bool
 				if err := rows.Scan(&tid, &at, &body, &recurring); err == nil {
-					nextWakeups[tid] = map[string]any{
-						"at":        at.UTC().Format(time.RFC3339Nano),
-						"body":      body,
-						"recurring": recurring,
+					nextWakeups[tid] = threadNextWakeupResponse{
+						At:        at.UTC().Format(time.RFC3339Nano),
+						Body:      body,
+						Recurring: recurring,
 					}
 				}
 			}
@@ -311,7 +311,7 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 
 		meParticipant := false
 		callerParticipant := false
-		partsJSON := make([]map[string]any, 0, len(sortedParts))
+		partsJSON := make([]threadListParticipantResponse, 0, len(sortedParts))
 		for _, p := range sortedParts {
 			if humanAgentID > 0 && p.AgentID == humanAgentID {
 				meParticipant = true
@@ -329,128 +329,48 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			if isGatewayParticipant(p.AgentType, p.MachineName, handle) || isGatewayParticipant(ident.AgentType, ident.Machine, handle) {
 				continue
 			}
-			repo := ident.Repo
-			if repo == "" {
-				repo = "aucun"
-			}
-			var sCode, sRole, presVal, presNote, presAt any
+			var si *sessionRuntimeRow
 			if p.SessionID != nil {
-				if si, ok := sessMap[*p.SessionID]; ok {
-					if si.code != "" {
-						sCode = si.code
-					}
-					if si.role != "" {
-						sRole = si.role
-					}
-					if si.presence != nil {
-						presVal = nullableString(si.presence.Presence)
-						presNote = nullableString(si.presence.PresenceNote)
-						presAt = nullableTime(si.presence.PresenceAt)
-					}
+				if row, ok := sessMap[*p.SessionID]; ok {
+					si = &row
 				}
 			}
-			partOwnerID := ident.OwnerUserID
-			if partOwnerID == 0 {
-				partOwnerID = p.OwnerUserID
-			}
-			isForeign := isForeignOwner(actor.UserID, partOwnerID)
-			foreignAgent := isForeign && !isHumanAgentType(p.AgentType) && !isHumanAgentType(ident.AgentType)
-			partName := p.AgentName
-			if ident.Name != "" {
-				partName = ident.Name
-			}
-			var handleVal any = handle
-			var machineVal any = p.MachineName
-			var repoVal any = repo
-			if isForeign {
-				machineVal = nil
-				repoVal = nil
-			}
-			if foreignAgent {
-				handleVal = nil
-				sCode = nil
-				presNote = nil
-				partName = ident.publicNameForForeign()
-			}
-			partItem := map[string]any{
-				"handle":        handleVal,
-				"name":          partName,
-				"machine":       machineVal,
-				"agent_type":    formatAgentTypeV3(p.AgentType),
-				"repo":          repoVal,
-				"session_id":    p.SessionID,
-				"session_code":  sCode,
-				"session_role":  sRole,
-				"presence":      presVal,
-				"presence_note": presNote,
-				"presence_at":   presAt,
-				"role":          p.Role,
-				"messages":      partMsgCounts[[2]int64{th.ID, p.AgentID}],
-			}
-			if foreignAgent {
-				partItem["display_name"] = partName
-				partItem["public_name_source"] = ident.publicNameSourceForForeign()
-				if ident.OwnerDisplayName != "" {
-					partItem["owner_display_name"] = ident.OwnerDisplayName
-				}
-				if ref := ident.publicRefForForeign(); ref != "" {
-					partItem["ref"] = ref
-				}
-				partItem["external"] = true
-				partItem["externe"] = true
-			}
-			if !foreignAgent && p.SessionID != nil {
-				if si, ok := sessMap[*p.SessionID]; ok {
-					applyOwnedSessionQuadruplet(partItem, true, "", si.toolAccountID, si.provider, si.accountLabel, si.model)
-				}
-			}
-			partsJSON = append(partsJSON, partItem)
+			partsJSON = append(partsJSON, threadListParticipantToJSON(actor.UserID, p, handle, ident, si, partMsgCounts[[2]int64{th.ID, p.AgentID}]))
 		}
 
-		var teamVis any
+		var teamVis *string
 		if th.Scope == "team" && th.TeamVisibility != "" {
-			teamVis = th.TeamVisibility
+			teamVis = ptrOf(th.TeamVisibility)
 		}
 
 		reviewedAt := domain.GoalReviewedAt(th.Goal, th.GoalReviewedAt, th.CreatedAt)
-		var goalDate any
+		var goalDate *string
 		goalStale := false
 		goalMessagesSince := 0
 		if reviewedAt != nil {
-			goalDate = domain.GoalShortDate(reviewedAt)
+			goalDate = ptrOf(domain.GoalShortDate(reviewedAt))
 			goalMessagesSince = goalMsgsSince[th.ID]
 			goalStale = domain.GoalIsStale(th.Goal, reviewedAt, goalMessagesSince, now)
 		}
 
-		var markObj any
+		var markObj *threadMarkResponse
 		pinned := false
 		if pr, ok := pins[th.ID]; ok {
-			markObj = map[string]any{
-				"kind":  pr.kind,
-				"note":  pr.note,
-				"since": pr.pinnedAt.UTC().Format(time.RFC3339Nano),
-			}
+			markObj = threadMarkToJSON(pr.kind, pr.note, pr.pinnedAt)
 			pinned = pr.kind == "pin"
 		}
 
 		lm := lastMsgInfo[th.ID]
-		var lastMsgAuthor any
-		if lm.author != nil {
-			lastMsgAuthor = *lm.author
-		}
-		var lastMsgKind any
-		if lm.kind != "" {
-			lastMsgKind = lm.kind
-		}
-		var lastVisibleID any = th.LastMessageID
+		lastMsgKind := nullableStrPtr(lm.kind)
+		lastVisibleID := th.LastMessageID
 		if lm.id > 0 {
-			lastVisibleID = lm.id
+			lastVisibleID = ptrOf(lm.id)
 		}
 		lastMessageSilent := th.LastMessageID != nil && *th.LastMessageID > 0 && lm.id > 0 && *th.LastMessageID > lm.id
 
-		var nextWakeup any
+		var nextWakeup *threadNextWakeupResponse
 		if nw, ok := nextWakeups[th.ID]; ok {
-			nextWakeup = nw
+			nextWakeup = &nw
 		}
 
 		mandateMode := th.MandateMode
@@ -467,52 +387,49 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 			entryMode = "free"
 		}
 
-		out = append(out, map[string]any{
-			"id":                      th.ID,
-			"type":                    th.Type,
-			"subject":                 th.Subject,
-			"state":                   th.State,
-			"scope":                   th.Scope,
-			"team":                    threadTeamJSON(th.Scope, th.TeamID, teamsMap),
-			"team_visibility":         teamVis,
-			"refers_to":               th.RefersTo,
-			"me_participant":          meParticipant,
-			"dimmed":                  false,
-			"tier":                    computeThreadTier(th.LastActivityAt, now),
-			"access":                  normalizeAccessV3(th.Access),
-			"entry":                   entryMode,
-			"created_by":              createdByObj,
-			"created_at":              th.CreatedAt.UTC().Format(time.RFC3339Nano),
-			"last_message_id":         th.LastMessageID,
-			"last_message_author":     lastMsgAuthor,
-			"last_message_kind":       lastMsgKind,
-			"last_message_silent":     lastMessageSilent,
-			"last_visible_message_id": lastVisibleID,
-			"last_activity_at":        th.LastActivityAt.UTC().Format(time.RFC3339Nano),
-			"participants_count":      len(partsJSON),
-			"messages_count":          msgCounts[th.ID],
-			"participants":            partsJSON,
-			"participant":             callerParticipant,
-			"mandate": map[string]any{
-				"mode":   mandateMode,
-				"holder": nil,
-			},
-			"open_requests":         openReqs[th.ID],
-			"goal":                  nullableString(th.Goal),
-			"goal_stale":            goalStale,
-			"goal_date":             goalDate,
-			"goal_reviewed_at":      nullableTime(reviewedAt),
-			"goal_reviewed_by":      nullableString(th.GoalReviewedBy),
-			"goal_messages_since":   goalMessagesSince,
-			"next_wakeup":           nextWakeup,
-			"mark":                  markObj,
-			"pinned":                pinned,
-			"last_departure":        nil,
-			"has_working_agent":     workingMap[th.ID].HasWorkingAgent,
-			"working_via":           nullableString(workingMap[th.ID].Via),
-			"working_agents":        nonNilStrings(workingMap[th.ID].WorkingAgents),
-			"has_background_job":    workingMap[th.ID].HasBackgroundJob,
-			"background_job_agents": nonNilStrings(workingMap[th.ID].BackgroundJobAgents),
+		working := workingMap[th.ID]
+		out = append(out, threadListItemResponse{
+			Access:               normalizeAccessV3(th.Access),
+			Participant:          callerParticipant,
+			BackgroundJobAgents:  nonNilStrings(working.BackgroundJobAgents),
+			CreatedAt:            th.CreatedAt.UTC().Format(time.RFC3339Nano),
+			CreatedBy:            createdByObj,
+			Dimmed:               false,
+			Entry:                entryMode,
+			Goal:                 nullableStrPtr(th.Goal),
+			GoalDate:             goalDate,
+			GoalMessagesSince:    goalMessagesSince,
+			GoalReviewedAt:       nullableTimeStr(reviewedAt),
+			GoalReviewedBy:       nullableStrPtr(th.GoalReviewedBy),
+			GoalStale:            goalStale,
+			HasBackgroundJob:     working.HasBackgroundJob,
+			HasWorkingAgent:      working.HasWorkingAgent,
+			ID:                   th.ID,
+			LastActivityAt:       th.LastActivityAt.UTC().Format(time.RFC3339Nano),
+			LastMessageAuthor:    lm.author,
+			LastMessageID:        th.LastMessageID,
+			LastMessageKind:      lastMsgKind,
+			LastMessageSilent:    lastMessageSilent,
+			LastVisibleMessageID: lastVisibleID,
+			Mandate:              threadMandateResponse{Mode: mandateMode},
+			Mark:                 markObj,
+			MeParticipant:        meParticipant,
+			MessagesCount:        msgCounts[th.ID],
+			NextWakeup:           nextWakeup,
+			OpenRequests:         openReqs[th.ID],
+			Participants:         partsJSON,
+			ParticipantsCount:    len(partsJSON),
+			Pinned:               pinned,
+			RefersTo:             th.RefersTo,
+			Scope:                th.Scope,
+			State:                th.State,
+			Subject:              th.Subject,
+			Team:                 threadTeamJSON(th.Scope, th.TeamID, teamsMap),
+			TeamVisibility:       teamVis,
+			Tier:                 computeThreadTier(th.LastActivityAt, now),
+			Type:                 th.Type,
+			WorkingAgents:        nonNilStrings(working.WorkingAgents),
+			WorkingVia:           nullableStrPtr(working.Via),
 		})
 	}
 	timer.mark("per_thread_data")
@@ -521,9 +438,17 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 	}
 	timer.mark("contexts")
 	for i, th := range items {
-		for k, v := range threadContextJSON(contexts[th.ID]) {
-			out[i][k] = v
-		}
+		setThreadListItemContext(&out[i], contexts[th.ID])
 	}
 	return out
+}
+
+// setThreadListItemContext fills the context fields of a list item: the same
+// five keys, with the same non-nil defaults, as threadContextJSON.
+func setThreadListItemContext(item *threadListItemResponse, c threadContext) {
+	item.Spaces = nonNilStrings(c.spaces.Keys)
+	item.AllSpaces = c.spaces.AllSpaces
+	item.ContextProjects = nonNilStrings(c.projects)
+	item.AwaitsMe = c.awaitsMe
+	item.MyWakeup = c.myWakeup
 }
