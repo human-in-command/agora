@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"agora/connector/internal/machine"
 )
 
 // fakeStore: a starter store under a temporary home, whose "git init" only makes the
@@ -180,5 +182,32 @@ func TestStarterDeclaredAsLaunchMode(t *testing.T) {
 	}
 	if StarterMode != "starter" {
 		t.Fatalf("the declared mode is %q: the server reads it by this value", StarterMode)
+	}
+}
+
+func TestDiscoveryNeverOffersTheStarterFolder(t *testing.T) {
+	s, home := fakeStore(t)
+	c := &Connector{StarterState: s.statePath}
+	c.starterOnce.Do(func() {})
+	c.starter = s
+	path, err := s.ensure()
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(home, "work", "app")
+	lines := []machine.Row{
+		{Name: "first-thread", Path: path, Source: "session"},
+		{Name: "app", Path: project, Source: "session"},
+	}
+	got := c.withoutStarter(lines)
+	if len(got) != 1 || got[0].Path != project {
+		t.Fatalf("lines = %v; want only the project", got)
+	}
+	if len(c.withoutStarter(lines[:1])) != 0 {
+		t.Fatal("the starter folder alone must leave an empty list")
+	}
+	plain := &Connector{}
+	if len(plain.withoutStarter(lines)) != 2 {
+		t.Fatal("a connector without a starter store must keep every line")
 	}
 }

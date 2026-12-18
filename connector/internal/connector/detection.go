@@ -261,6 +261,7 @@ func (c *Connector) Reread(withAgora bool) bool {
 			}
 			lines = guard
 		}
+		lines = c.withoutStarter(lines)
 		var judge func(string) bool
 		if j, ok := c.tool(name).(contract.ApprovalJudge); ok {
 			judge = j.ApprovalJudge()

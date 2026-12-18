@@ -184,3 +184,19 @@ func (c *Connector) TrustForLaunch(folder string) bool {
 func (c *Connector) ApprovedForLaunch(repo string) bool {
 	return c.RepositoryApproved(repo) || c.starterStore().is(repo)
 }
+
+// withoutStarter drops the starter folder from discovered repositories: the tools' history
+// now holds it, but it is not a project of the machine and must never be offered for approval.
+func (c *Connector) withoutStarter(lines []machine.Row) []machine.Row {
+	s := c.starterStore()
+	var out []machine.Row
+	for _, l := range lines {
+		if !s.is(l.Path) {
+			out = append(out, l)
+		}
+	}
+	if out == nil {
+		return lines[:0:0]
+	}
+	return out
+}
