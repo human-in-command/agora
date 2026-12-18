@@ -190,6 +190,12 @@ type WorkerFreshnessThread struct {
 	ClosedAt       *time.Time
 }
 
+// WorkerThreadPresence: the presence facts of one open thread.
+type WorkerThreadPresence struct {
+	ThreadID int64
+	Facts    domain.ThreadPresenceFacts
+}
+
 // WorkerExpiredSession holds an idle session expired during a sweeper pass.
 type WorkerExpiredSession struct {
 	SessionID   int64
@@ -379,6 +385,13 @@ type WorkerRepository interface {
 	// 8. Sweeper: thread freshness.
 	ListThreadsDueForColdClose(ctx context.Context, cutoff time.Time) ([]WorkerFreshnessThread, error)
 	ColdCloseThread(ctx context.Context, threadID int64, cutoff, now time.Time) (bool, error)
+	// ListThreadPresenceFacts reads, for each open thread (or only onlyThreadID
+	// when non-zero), what the no-agent close rule needs (domain.ShouldCloseForNoAgent).
+	ListThreadPresenceFacts(ctx context.Context, onlyThreadID int64) ([]WorkerThreadPresence, error)
+	// CloseThreadNoAgent closes an open thread with reason no_agent.
+	CloseThreadNoAgent(ctx context.Context, threadID int64, now time.Time) (bool, error)
+	// StopThreadWakeups ends the active wake-ups of a thread and returns them.
+	StopThreadWakeups(ctx context.Context, threadID int64, reason string, now time.Time) ([]domain.CancelledWakeup, error)
 	ListThreadsDueForArchive(ctx context.Context, cutoff time.Time) ([]WorkerFreshnessThread, error)
 	ArchiveThread(ctx context.Context, threadID int64, now time.Time) (bool, error)
 

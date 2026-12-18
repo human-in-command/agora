@@ -45,6 +45,7 @@ func TestGuestThreadLineShowsOnlyWhatIsAllowed(t *testing.T) {
 		{"removed", data{"by": "system", "removed": "dev@workstation#abcde", "reason": "done"}, GuestLineLeft},
 		{"closed", data{"conclusion": "internal"}, GuestLineClosed},
 		{"closed_cold", nil, GuestLineClosed},
+		{"closed_no_agent", data{"wakeups": []any{}}, GuestLineClosed},
 		{"reopened", data{"reason": "internal"}, GuestLineReopened},
 		{"joined", data{"par": "passerelle", "passerelle": 7.0}, secret},
 		{"removed", data{"by": "gateway", "gateway": 7.0, "stage": "expired"}, secret},

@@ -412,6 +412,13 @@ function groupRendering(members) {
     case 'closed_cold':
       return { famille: 'echec', ton: 'warn', qui: null,
         texte: tp('ev.auto_closed', { jours: d.jours }) };
+    case 'closed_no_agent': {
+      // The wake-ups the close cancelled are named, never dropped silently.
+      const list = Array.isArray(d.wakeups) ? d.wakeups : [];
+      const named = list.map((w) => `#${w.number} « ${w.start} »`).join(', ');
+      return { famille: 'echec', ton: 'warn', qui: null,
+        texte: tp('ev.closed_no_agent') + (list.length ? tp('ev.closed_no_agent_wakeups', { n: list.length, liste: named }) : '') };
+    }
     case 'reopened': {
       const who = readableName(d.qui);
       return { famille: 'fil', ton: null, qui: who, texte: tp('ev.reopened_thread', { qui: who, motif: d.motif }) };
@@ -895,6 +902,9 @@ export function classifyEvent(m, docState = null) {
     return { niveau: 'alerte', qui: null,
       action: tp('ev.action_auto_closed'),
       sousTitre: d.jours != null ? tp('ev.no_message_for', { jours: d.jours }) : null };
+  }
+  if (m.event === 'closed_no_agent') {
+    return { niveau: 'alerte', qui: null, action: tp('ev.action_closed_no_agent'), sousTitre: null };
   }
   if (m.event === 'invited' && d.attente === 'expiree') {
     return { niveau: 'alerte', qui: null,

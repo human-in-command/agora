@@ -21,7 +21,7 @@ func GuestThreadLine(kind, event, content string, data map[string]any, gw Gatewa
 		return content, true
 	}
 	switch event {
-	case "closed", "closed_cold", "fermeture", "fermeture_froid":
+	case "closed", "closed_cold", "closed_no_agent", "fermeture", "fermeture_froid":
 		return GuestLineClosed, true
 	case "reopened", "reouverture":
 		return GuestLineReopened, true

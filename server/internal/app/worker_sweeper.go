@@ -38,6 +38,14 @@ func (s *WorkerService) RunSweeperTick(ctx context.Context) (int, error) {
 		effects += n
 		threadEvents = append(threadEvents, te...)
 
+		// 1b. Close open threads whose agents are all gone.
+		n, te, err = s.sweepThreadsWithoutAgent(lockCtx, now)
+		if err != nil {
+			return err
+		}
+		effects += n
+		threadEvents = append(threadEvents, te...)
+
 		// 2. Expire idle sessions and remove them cleanly from threads.
 		n, te, err = s.sweepIdleSessions(lockCtx, now)
 		if err != nil {
