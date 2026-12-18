@@ -413,11 +413,45 @@ func (d *StuckSessionDetector) evaluateMessageNotReceived(ctx context.Context, n
 		return 0, err
 	}
 	emitted := 0
+
+	// Each session's occupancy is read from its ephemeral presence, exactly
+	// like the message screen (buildSessionActivityView), so the detector
+	// and the screen share one busy rule and never diverge.
+	presences := map[int64]ports.SessionPresence{}
+	if d.ephemeral != nil {
+		ids := make([]int64, 0, len(candidates))
+		for _, c := range candidates {
+			ids = append(ids, c.SessionID)
+		}
+		presences, err = d.ephemeral.GetPresences(ctx, ids)
+		if err != nil {
+			return 0, err
+		}
+	}
+
 	for _, c := range candidates {
-		laggingSince := c.LaggingSince
+		p, _ := presences[c.SessionID]
+		// The delivery level and occupancy are decided in the domain, sharing
+		// one rule with the message screen (deliveryEl). delivered = LaggingMessageID
+		// > InboxMsgCursor, same rule as the screen.
+		busy := domain.SessionBusy(domain.PresenceFacts{
+			InTurn:        p.InTurn,
+			ActivityState: p.ActivityState,
+			ActivityAt:    p.ActivityAt,
+			LastSeenAt:    p.LastSeenAt,
+		}, now)
+		level := domain.MessageDeliveryLevel(domain.MessageDeliveryInput{
+			MessageID:      c.LaggingMessageID,
+			ReceivedUpto:   c.ReceivedUpto,
+			ReadsFrom:      0, // candidate is guaranteed > reads_from by the query
+			InboxMsgCursor: c.InboxMsgCursor,
+			Busy:           busy,
+		})
 		lag, behind := domain.EvaluateMessageNotReceived(domain.MessageNotReceivedInput{
 			LastSeenAt:   c.LastSeenAt,
-			LaggingSince: &laggingSince,
+			LaggingSince: &c.LaggingSince,
+			Level:        level,
+			LastBusyAt:   p.LastBusyAt,
 		}, now, domain.DefaultNotReceivedMaxOnlineAge, domain.DefaultNotReceivedMinLag)
 		if !behind {
 			continue

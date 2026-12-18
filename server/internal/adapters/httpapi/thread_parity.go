@@ -2608,13 +2608,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 						}
 						rRows.Close()
 					}
-					type boxRow struct {
-						sessionID int64
-						boxUpto   int64
-						readsFrom int64
-						busy      bool
-					}
-					var boxes []boxRow
+					var boxes []boxDelivery
 					if bRows, err := rt.deps.DB.Query(ctx, `
 						SELECT s.id, s.inbox_msg_cursor, MIN(p.reads_from)
 						FROM sessions s
@@ -2625,7 +2619,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 						GROUP BY s.id, s.inbox_msg_cursor
 					`, threadID, authorID); err == nil {
 						for bRows.Next() {
-							var br boxRow
+							var br boxDelivery
 							if bRows.Scan(&br.sessionID, &br.boxUpto, &br.readsFrom) == nil {
 								boxes = append(boxes, br)
 							}
@@ -2653,15 +2647,7 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 								break
 							}
 						}
-						isDelivered, isBusy := isRead, false
-						if !isDelivered {
-							for _, br := range boxes {
-								if mid >= br.readsFrom && mid > br.boxUpto {
-									isDelivered = true
-									isBusy = isBusy || br.busy
-								}
-							}
-						}
+						isDelivered, isBusy := messageDeliveryFlags(mid, isRead, boxes)
 						delivery[strconv.FormatInt(mid, 10)] = map[string]any{
 							"remis": isDelivered,
 							"lu":    isRead,

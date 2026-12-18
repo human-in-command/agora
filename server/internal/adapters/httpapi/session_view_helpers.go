@@ -84,8 +84,8 @@ func engineFromAgentType(agentType string) string {
 }
 
 const (
-	activityStaleWindow  = 600 * time.Second
-	inTurnBusyWindow     = 180 * time.Second
+	activityStaleWindow  = domain.ActivityStaleWindow
+	inTurnBusyWindow     = domain.InTurnBusyWindow
 	connectorPulseWindow = 90 * time.Second
 )
 
@@ -376,16 +376,13 @@ func computeActivityAgeAndStale(now time.Time, endedAt *time.Time, pres *ports.S
 
 func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.SessionPresence, rawCaps []byte) (any, bool) {
 	var actObj any
-	actWorking := false
 	if pres != nil && pres.ActivityState != "" {
-		outState := normalizeActivityState(pres.ActivityState)
+		outState := domain.NormalizeActivityState(pres.ActivityState)
 		ageSec, stale := computeActivityAgeAndStale(now, endedAt, pres)
 		detail := nullableString(pres.ActivityDetail)
 		if stale {
 			outState = "unknown"
 			detail = nil
-		} else if outState == "working" {
-			actWorking = true
 		}
 		actObj = map[string]any{
 			"state":       outState,
@@ -396,11 +393,16 @@ func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.Ses
 			"reliability": extractCapabilityReliability(rawCaps, "agora/session.activity.read"),
 		}
 	}
-	inTurn := actWorking
-	if !inTurn && pres != nil && pres.InTurn != nil && *pres.InTurn {
-		if !pres.LastSeenAt.IsZero() && now.Sub(pres.LastSeenAt) <= inTurnBusyWindow {
-			inTurn = true
-		}
+	// Occupancy is the screen's rule, decided by domain.SessionBusy.
+	inTurn := false
+	if pres != nil {
+		inTurn = domain.SessionBusy(domain.PresenceFacts{
+			InTurn:        pres.InTurn,
+			ActivityState: pres.ActivityState,
+			ActivityAt:    pres.ActivityAt,
+			LastSeenAt:    pres.LastSeenAt,
+			Ended:         endedAt != nil,
+		}, now)
 	}
 	return actObj, inTurn
 }
