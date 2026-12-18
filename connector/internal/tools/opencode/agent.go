@@ -20,6 +20,7 @@ import (
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/state"
 	"agora/connector/internal/tools/turnspine"
+	"agora/shared/apiv3"
 	"agora/shared/toolcompat"
 )
 
@@ -304,9 +305,9 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 		if model = a.defaultModelFor(provider); model == "" {
 			provLabel := provider
 			if provLabel == "" {
-				provLabel = FreeProvider
+				provLabel = a.catalogProvider()
 			}
-			return nil, contract.NewRefusal("no model known for opencode (opencode models %s --verbose "+
+			return nil, contract.NewCodedRefusal(apiv3.CodeNoUsableModel, "no model known for opencode (opencode models %s --verbose "+
 				"returned none): spawn refused rather than falling back to an unintended model", provLabel)
 		}
 	}

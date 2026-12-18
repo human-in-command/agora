@@ -49,6 +49,7 @@ func TestCatalogModelsRefusesTruncatedOutputAndRetries(t *testing.T) {
 	a.Conf = pyjson.New()
 	a.Candidates = func() []string { return []string{bin} }
 	a.Journal = func(s string) { logs = append(logs, s) }
+	a.WireAccountProvider("openrouter")
 	a.readModels = func(bin, provider string) (string, error) {
 		calls++
 		if calls == 1 {

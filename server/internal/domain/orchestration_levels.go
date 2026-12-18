@@ -47,7 +47,7 @@ var (
 		"zcode":        "zai",
 		"cursor-agent": "cursor",
 		"cursor-ide":   "cursor",
-		"opencode":     "openrouter",
+		"opencode":     "opencode", // served without any account
 		"pi":           "openrouter",
 		"dsh":          "openrouter",
 		"vibe":         "mistral",

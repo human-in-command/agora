@@ -14,12 +14,14 @@ import (
 )
 
 type launchOfferJSON struct {
-	InstallationID    int64            `json:"installation_id"`
-	Machine           string           `json:"machine"`
-	Tool              string           `json:"tool"`
-	Version           string           `json:"version"`
-	Capabilities      any              `json:"capabilities"`
-	Models            []any            `json:"models"`
+	InstallationID int64  `json:"installation_id"`
+	Machine        string `json:"machine"`
+	Tool           string `json:"tool"`
+	Version        string `json:"version"`
+	Capabilities   any    `json:"capabilities"`
+	Models         []any  `json:"models"`
+	// RequiresModel: the tool cannot be launched while Models is empty.
+	RequiresModel     bool             `json:"requires_model,omitempty"`
 	Repositories      []launchRepoJSON `json:"repositories"`
 	RepositoryDetails []launchRepoJSON `json:"repository_details"`
 	Provider          string           `json:"provider,omitempty"`
@@ -84,6 +86,7 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]launch
 			Version:           derefStrPtr(entry.Version),
 			Capabilities:      rawMapToAnyMap(caps),
 			Models:            models,
+			RequiresModel:     domain.RequiresKnownModel(inst.Tool),
 			Repositories:      repos,
 			RepositoryDetails: repos,
 		}

@@ -112,28 +112,28 @@ func ownerKeptOutRefusal(actor domain.Actor, machineName string, inst domain.Ins
 	return ref
 }
 
-// refusalReasonCode: the machine-readable tool-decision code of a refusal, if
+// refusalReasonCode: the machine-readable launch reason code of a refusal, if
 // it carries one: its own code, else the reason_code of its details.
 func refusalReasonCode(ref *domain.Refusal) string {
 	if ref == nil {
 		return ""
 	}
-	if code := apiv3.NormalizeToolDecisionCode(string(ref.Code)); code != "" {
+	if code := apiv3.NormalizeLaunchReasonCode(string(ref.Code)); code != "" {
 		return string(code)
 	}
 	if v, ok := ref.Details["reason_code"].(string); ok {
-		if code := apiv3.NormalizeToolDecisionCode(v); code != "" {
+		if code := apiv3.NormalizeLaunchReasonCode(v); code != "" {
 			return string(code)
 		}
 	}
 	return ""
 }
 
-// extractActionReasonCode: the tool-decision code a connector's action result
+// extractActionReasonCode: the launch reason code a connector's action result
 // carries next to its human-readable reason; "" when it carries none.
 func extractActionReasonCode(payload map[string]any) string {
 	if v, ok := payload["reason_code"].(string); ok {
-		if code := apiv3.NormalizeToolDecisionCode(v); code != "" {
+		if code := apiv3.NormalizeLaunchReasonCode(v); code != "" {
 			return string(code)
 		}
 	}

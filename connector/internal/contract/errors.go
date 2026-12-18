@@ -34,6 +34,9 @@ func IsNotSupported(err error) bool {
 type Refusal struct {
 	Reason string
 	Kind   string
+	// Code: what the interface writes its own translated sentence from, sent
+	// as the action result's reason_code; "" when the Reason is all there is.
+	Code apiv3.RefusalCode
 }
 
 func (e *Refusal) Error() string { return e.Reason }
@@ -58,6 +61,11 @@ func (e *Failure) Error() string { return e.Reason }
 
 // NewRefusal and NewFailure: with a format.
 func NewRefusal(format string, a ...any) error { return &Refusal{Reason: fmt.Sprintf(format, a...)} }
+
+// NewCodedRefusal: a refusal the interface translates, from its code.
+func NewCodedRefusal(code apiv3.RefusalCode, format string, a ...any) error {
+	return &Refusal{Reason: fmt.Sprintf(format, a...), Code: code}
+}
 
 func NewFailure(format string, a ...any) error { return &Failure{Reason: fmt.Sprintf(format, a...)} }
 

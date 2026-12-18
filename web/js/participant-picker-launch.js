@@ -388,6 +388,9 @@ export function createLaunch(ctx) {
 
   function updateNote() {
     clear(note);
+    const blocked = !draft.outil && (ctx.unavailableOnes || [])
+      .find((x) => x.noModel && (!draft.machine || x.machine === draft.machine));
+    if (blocked) { note.textContent = blocked.reason; return; }
     if (!draft.depot && !draft.dossier) {
       note.textContent = created
         ? tp('cp.click_project')
