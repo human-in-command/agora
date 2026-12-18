@@ -27,7 +27,7 @@ type DeliveryLevel string
 
 const (
 	DeliveryLevelWaiting   DeliveryLevel = "waiting"   // not yet delivered
-	DeliveryLevelDelivered DeliveryLevel = "delivered" // delivered to the connector
+	DeliveryLevelDelivered DeliveryLevel = "delivered" // delivered to a live session's inbox, not yet taken
 	DeliveryLevelBusy      DeliveryLevel = "busy"      // delivered, agent busy
 	DeliveryLevelRead      DeliveryLevel = "read"      // read
 )

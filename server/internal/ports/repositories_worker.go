@@ -420,7 +420,7 @@ type MessageNotReceivedCandidate struct {
 	// InboxMsgCursor is the session's delivery cursor, advanced by
 	// AdvanceDeliveryCursor when the connector takes a message (acknowledging
 	// it at the same time). A message above the cursor
-	// (LaggingMessageID > InboxMsgCursor) is remis: delivered to a live
+	// (LaggingMessageID > InboxMsgCursor) is delivered: delivered to a live
 	// session's inbox, waiting to be served by the agent. A message at or
 	// below the cursor has been taken.
 	InboxMsgCursor int64
