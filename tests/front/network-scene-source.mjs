@@ -35,6 +35,7 @@ export const SCENE_MODULES = [
   'network-plates.js',
   'network-perimeter.js',
   'network-islands.js',
+  'network-tags.js',
   'network-session-state.js',
 ];
 
