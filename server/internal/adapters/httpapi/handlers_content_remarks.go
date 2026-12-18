@@ -43,157 +43,207 @@ func (rt *Router) handleListDeckRemarks(w http.ResponseWriter, r *http.Request) 
 			afterID = parsed
 		}
 	}
-
-	items := make([]map[string]any, 0)
-	if rt.deps.DB != nil {
-		// Determine which threads with remarks on this deck are readable by actor.
-		var candidateTIDs []int64
-		tidRows, tidErr := rt.deps.DB.Query(r.Context(), `
-			SELECT DISTINCT thread_id FROM block_remarks WHERE deck_id = $1
-		`, deck.ID)
-		if tidErr != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("list deck remark threads %d: %w", deck.ID, tidErr))
-			return
-		}
-		for tidRows.Next() {
-			var tid int64
-			if scanErr := tidRows.Scan(&tid); scanErr == nil {
-				candidateTIDs = append(candidateTIDs, tid)
-			}
-		}
-		tidRows.Close()
-		readableMap, fErr := rt.deps.Content.FilterReadableThreadIDs(r.Context(), actor, threadID, candidateTIDs)
-		if fErr != nil {
-			WriteError(w, r, rt.deps.Logger, fErr)
-			return
-		}
-		readableTIDs := make([]int64, 0, len(readableMap))
-		for tid, ok := range readableMap {
-			if ok {
-				readableTIDs = append(readableTIDs, tid)
-			}
-		}
-
-		var total int
-		_ = rt.deps.DB.QueryRow(r.Context(), `
-			SELECT COUNT(*) FROM block_remarks WHERE deck_id = $1 AND thread_id = ANY($2::bigint[])
-		`, deck.ID, readableTIDs).Scan(&total)
-
-		rows, qErr := rt.deps.DB.Query(r.Context(), `
-			SELECT
-				br.id, br.block_id, br.thread_id, br.body, br.at, br.anchor, br.anchor_version,
-				br.resolved_at, br.resolved_by,
-				a.id, a.name, m.name, a.agent_type, a.repo,
-				br.by_session, s.code, s.role,
-				b.version
-			FROM block_remarks br
-			JOIN agents a ON a.id = br.by_agent
-			JOIN machines m ON m.id = a.machine_id
-			LEFT JOIN sessions s ON s.id = br.by_session
-			LEFT JOIN blocks b ON b.id = br.block_id
-			WHERE br.deck_id = $1 AND br.thread_id = ANY($2::bigint[]) AND br.id > $3
-			ORDER BY br.id ASC
-			LIMIT $4
-		`, deck.ID, readableTIDs, afterID, limit+1)
-		if qErr != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("list deck remarks %d: %w", deck.ID, qErr))
-			return
-		}
-		defer rows.Close()
-
-		for rows.Next() {
-			var (
-				id             int64
-				blockID        *int64
-				remarkThreadID int64
-				body           string
-				at             time.Time
-				anchorRaw      []byte
-				anchorVer      *int
-				resolvedAt     *time.Time
-				resolvedBy     *string
-				author         domain.ActorIdentity
-				sessionCode    *string
-				sessionRole    *string
-				blockVersion   *int
-			)
-			if err := rows.Scan(
-				&id, &blockID, &remarkThreadID, &body, &at, &anchorRaw, &anchorVer,
-				&resolvedAt, &resolvedBy,
-				&author.AgentID, &author.Name, &author.Machine, &author.AgentType, &author.Repo,
-				&author.SessionID, &sessionCode, &sessionRole,
-				&blockVersion,
-			); err != nil {
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan deck remark: %w", err))
-				return
-			}
-			if sessionCode != nil {
-				author.SessionCode = *sessionCode
-			}
-			if sessionRole != nil {
-				author.SessionRole = *sessionRole
-			}
-			var anchorObj any
-			var anchorState any
-			if len(anchorRaw) > 0 {
-				var parsed map[string]any
-				if json.Unmarshal(anchorRaw, &parsed) == nil && len(parsed) > 0 {
-					anchorObj = parsed
-					if anchorVer != nil && blockVersion != nil && *anchorVer != *blockVersion {
-						anchorState = "modified"
-					} else {
-						anchorState = "intact"
-					}
-				}
-			}
-			rt.maskActorIdentitiesForViewer(r.Context(), actor.UserID, &author)
-			items = append(items, map[string]any{
-				"id":             id,
-				"block":          blockID,
-				"block_id":       blockID,
-				"thread_id":      remarkThreadID,
-				"body":           body,
-				"author":         actorIdentityToJSON(author),
-				"created_at":     at.UTC().Format(time.RFC3339Nano),
-				"anchor":         anchorObj,
-				"anchor_version": anchorVer,
-				"anchor_state":   anchorState,
-				"resolved_at":    formatTimePtr(resolvedAt),
-				"resolved_by":    derefStrPtr(resolvedBy),
-			})
-		}
-		if err := rows.Err(); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate deck remarks: %w", err))
-			return
-		}
-		hasMore := len(items) > limit
-		var nextCursor any
-		if hasMore {
-			items = items[:limit]
-			nextCursor = strconv.FormatInt(items[len(items)-1]["id"].(int64), 10)
-		}
-		resp := map[string]any{
+	if rt.deps.DB == nil {
+		// In-memory fallback without direct DB pool.
+		items := inMemoryDeckRemarkItems(deck, afterID)
+		WriteJSON(w, http.StatusOK, map[string]any{
 			"items":       items,
-			"total":       total,
-			"has_more":    hasMore,
-			"next_cursor": nextCursor,
-		}
-		if len(items) > 0 {
-			refTexts := make([]string, 0, len(items))
-			for _, it := range items {
-				if b, ok := it["body"].(string); ok && b != "" {
-					refTexts = append(refTexts, b)
-				}
-			}
-			if refs := rt.resolveTextRefs(r.Context(), actor, refTexts...); refs != nil {
-				resp["refs"] = refs
-			}
-		}
-		WriteJSON(w, http.StatusOK, resp)
+			"total":       len(items),
+			"has_more":    false,
+			"next_cursor": nil,
+		})
 		return
 	}
 
-	// In-memory fallback without direct DB pool.
+	items, total, err := rt.loadDeckRemarkPage(r.Context(), actor, threadID, deck.ID, afterID, limit)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	hasMore := len(items) > limit
+	var nextCursor any
+	if hasMore {
+		items = items[:limit]
+		nextCursor = strconv.FormatInt(items[len(items)-1]["id"].(int64), 10)
+	}
+	resp := map[string]any{
+		"items":       items,
+		"total":       total,
+		"has_more":    hasMore,
+		"next_cursor": nextCursor,
+	}
+	if len(items) > 0 {
+		refTexts := make([]string, 0, len(items))
+		for _, it := range items {
+			if b, ok := it["body"].(string); ok && b != "" {
+				refTexts = append(refTexts, b)
+			}
+		}
+		if refs := rt.resolveTextRefs(r.Context(), actor, refTexts...); refs != nil {
+			resp["refs"] = refs
+		}
+	}
+	WriteJSON(w, http.StatusOK, resp)
+}
+
+// loadDeckRemarkPage reads one page of the remarks of a deck, in id order, from the
+// threads the actor can read. It returns the page, which holds one more row than
+// the limit when there is a next page, and the total number of remarks readable.
+func (rt *Router) loadDeckRemarkPage(ctx context.Context, actor domain.Actor, threadID, deckID, afterID int64, limit int) ([]map[string]any, int, error) {
+	candidateTIDs, err := rt.loadDeckRemarkThreadIDs(ctx, deckID)
+	if err != nil {
+		return nil, 0, err
+	}
+	readableTIDs, err := rt.readableRemarkThreadIDs(ctx, actor, threadID, candidateTIDs)
+	if err != nil {
+		return nil, 0, err
+	}
+	var total int
+	_ = rt.deps.DB.QueryRow(ctx, `
+		SELECT COUNT(*) FROM block_remarks WHERE deck_id = $1 AND thread_id = ANY($2::bigint[])
+	`, deckID, readableTIDs).Scan(&total)
+	items, err := rt.loadDeckRemarkItems(ctx, actor, deckID, readableTIDs, afterID, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+// loadDeckRemarkThreadIDs lists the threads holding remarks on a deck.
+func (rt *Router) loadDeckRemarkThreadIDs(ctx context.Context, deckID int64) ([]int64, error) {
+	tidRows, err := rt.deps.DB.Query(ctx, `
+		SELECT DISTINCT thread_id FROM block_remarks WHERE deck_id = $1
+	`, deckID)
+	if err != nil {
+		return nil, fmt.Errorf("list deck remark threads %d: %w", deckID, err)
+	}
+	defer tidRows.Close()
+	var candidateTIDs []int64
+	for tidRows.Next() {
+		var tid int64
+		if scanErr := tidRows.Scan(&tid); scanErr == nil {
+			candidateTIDs = append(candidateTIDs, tid)
+		}
+	}
+	tidRows.Close()
+	return candidateTIDs, nil
+}
+
+// readableRemarkThreadIDs keeps the candidate threads the actor may read.
+func (rt *Router) readableRemarkThreadIDs(ctx context.Context, actor domain.Actor, threadID int64, candidateTIDs []int64) ([]int64, error) {
+	readableMap, err := rt.deps.Content.FilterReadableThreadIDs(ctx, actor, threadID, candidateTIDs)
+	if err != nil {
+		return nil, err
+	}
+	readableTIDs := make([]int64, 0, len(readableMap))
+	for tid, ok := range readableMap {
+		if ok {
+			readableTIDs = append(readableTIDs, tid)
+		}
+	}
+	return readableTIDs, nil
+}
+
+// loadDeckRemarkItems reads the remarks of a deck after afterID, in id order, up to
+// limit+1 rows, and shapes each one as a list item.
+func (rt *Router) loadDeckRemarkItems(ctx context.Context, actor domain.Actor, deckID int64, readableTIDs []int64, afterID int64, limit int) ([]map[string]any, error) {
+	rows, err := rt.deps.DB.Query(ctx, `
+		SELECT
+			br.id, br.block_id, br.thread_id, br.body, br.at, br.anchor, br.anchor_version,
+			br.resolved_at, br.resolved_by,
+			a.id, a.name, m.name, a.agent_type, a.repo,
+			br.by_session, s.code, s.role,
+			b.version
+		FROM block_remarks br
+		JOIN agents a ON a.id = br.by_agent
+		JOIN machines m ON m.id = a.machine_id
+		LEFT JOIN sessions s ON s.id = br.by_session
+		LEFT JOIN blocks b ON b.id = br.block_id
+		WHERE br.deck_id = $1 AND br.thread_id = ANY($2::bigint[]) AND br.id > $3
+		ORDER BY br.id ASC
+		LIMIT $4
+	`, deckID, readableTIDs, afterID, limit+1)
+	if err != nil {
+		return nil, fmt.Errorf("list deck remarks %d: %w", deckID, err)
+	}
+	defer rows.Close()
+
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var (
+			id             int64
+			blockID        *int64
+			remarkThreadID int64
+			body           string
+			at             time.Time
+			anchorRaw      []byte
+			anchorVer      *int
+			resolvedAt     *time.Time
+			resolvedBy     *string
+			author         domain.ActorIdentity
+			sessionCode    *string
+			sessionRole    *string
+			blockVersion   *int
+		)
+		if err := rows.Scan(
+			&id, &blockID, &remarkThreadID, &body, &at, &anchorRaw, &anchorVer,
+			&resolvedAt, &resolvedBy,
+			&author.AgentID, &author.Name, &author.Machine, &author.AgentType, &author.Repo,
+			&author.SessionID, &sessionCode, &sessionRole,
+			&blockVersion,
+		); err != nil {
+			return nil, fmt.Errorf("scan deck remark: %w", err)
+		}
+		if sessionCode != nil {
+			author.SessionCode = *sessionCode
+		}
+		if sessionRole != nil {
+			author.SessionRole = *sessionRole
+		}
+		anchorObj, anchorState := deckRemarkAnchor(anchorRaw, anchorVer, blockVersion)
+		rt.maskActorIdentitiesForViewer(ctx, actor.UserID, &author)
+		items = append(items, map[string]any{
+			"id":             id,
+			"block":          blockID,
+			"block_id":       blockID,
+			"thread_id":      remarkThreadID,
+			"body":           body,
+			"author":         actorIdentityToJSON(author),
+			"created_at":     at.UTC().Format(time.RFC3339Nano),
+			"anchor":         anchorObj,
+			"anchor_version": anchorVer,
+			"anchor_state":   anchorState,
+			"resolved_at":    formatTimePtr(resolvedAt),
+			"resolved_by":    derefStrPtr(resolvedBy),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate deck remarks: %w", err)
+	}
+	return items, nil
+}
+
+// deckRemarkAnchor reads the stored anchor of a remark. Its state is "modified" when
+// the block moved on from the version the anchor was made on, "intact" otherwise.
+// Without a parsable, non-empty anchor both are nil.
+func deckRemarkAnchor(anchorRaw []byte, anchorVer, blockVersion *int) (any, any) {
+	if len(anchorRaw) == 0 {
+		return nil, nil
+	}
+	var parsed map[string]any
+	if json.Unmarshal(anchorRaw, &parsed) != nil || len(parsed) == 0 {
+		return nil, nil
+	}
+	if anchorVer != nil && blockVersion != nil && *anchorVer != *blockVersion {
+		return parsed, "modified"
+	}
+	return parsed, "intact"
+}
+
+// inMemoryDeckRemarkItems lists the remarks of a deck from its loaded state, for a
+// server without a database pool: the deck's global remarks, then each block's.
+func inMemoryDeckRemarkItems(deck domain.Deck, afterID int64) []map[string]any {
+	items := make([]map[string]any, 0)
 	for _, rm := range deck.GlobalRemarks {
 		if rm.ID <= afterID {
 			continue
@@ -232,12 +282,7 @@ func (rt *Router) handleListDeckRemarks(w http.ResponseWriter, r *http.Request) 
 			})
 		}
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"items":       items,
-		"total":       len(items),
-		"has_more":    false,
-		"next_cursor": nil,
-	})
+	return items
 }
 
 func (rt *Router) handleAddDeckRemark(w http.ResponseWriter, r *http.Request) {
