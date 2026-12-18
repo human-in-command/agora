@@ -94,3 +94,14 @@ func restorePanelContents(ctx context.Context, tx pgx.Tx, panelID, agentID int64
 	}
 	return nil
 }
+
+// isNoRows reports whether err is the pgx "no rows" sentinel. It lives in this
+// file, one of the httpapi files allowed to import pgx, so the block and remark
+// files stay free of the driver import.
+func isNoRows(err error) bool {
+	return errors.Is(err, pgx.ErrNoRows)
+}
+
+// contentTx is the transaction the content handlers run in. It is named here so
+// the block and remark files can pass it to their helpers without importing pgx.
+type contentTx = pgx.Tx

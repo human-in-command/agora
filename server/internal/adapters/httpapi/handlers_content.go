@@ -1863,13 +1863,6 @@ func computeInsertPosition(ctx context.Context, tx pgx.Tx, deckID int64, after *
 	return afterPos + 1, nil
 }
 
-// isNoRows reports whether err is the pgx "no rows" sentinel. It lives in this
-// file, the only httpapi content file allowed to import pgx, so the block files
-// stay free of the driver import.
-func isNoRows(err error) bool {
-	return errors.Is(err, pgx.ErrNoRows)
-}
-
 func derefStr(p *string) string {
 	if p == nil {
 		return ""
