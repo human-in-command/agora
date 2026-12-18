@@ -255,6 +255,20 @@ func TestUIUsageReasoningBreakdownIntegration(t *testing.T) {
 		t.Fatalf("seed session_metrics: %v", err)
 	}
 
+	// Session 2 carries a measure without its window: the usage handler
+	// resolves the model's own window from the catalog (claude-opus-4-6: 1M,
+	// #1039) instead of leaving the screen to a fixed threshold.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO session_metrics (session_id, context_used, context_max, measured_at)
+		VALUES ($1, 400000, NULL, $2)
+		ON CONFLICT (session_id) DO UPDATE
+		SET context_used = EXCLUDED.context_used,
+		    context_max = EXCLUDED.context_max,
+		    measured_at = EXCLUDED.measured_at
+	`, sess2ID, clk.Now().UTC()); err != nil {
+		t.Fatalf("seed session_metrics session 2: %v", err)
+	}
+
 	// Query GET /api/v3/ui/usage?window=1h and check per-session reasoning,
 	// by_reasoning slices, legacy fallback, and model x reasoning breakdown.
 	resp, usageOut := doReq(http.MethodGet, "/api/v3/ui/usage?window=1h", nil, opCookie, nil)
@@ -300,11 +314,11 @@ func TestUIUsageReasoningBreakdownIntegration(t *testing.T) {
 	if s2["reasoning"] != "low" {
 		t.Fatalf("session 2 reasoning = %v, want low", s2["reasoning"])
 	}
-	if s2["context_used"] != nil {
-		t.Fatalf("session 2 context_used = %v, want nil", s2["context_used"])
+	if got, ok := s2["context_used"].(float64); !ok || int64(got) != 400000 {
+		t.Fatalf("session 2 context_used = %v, want 400000", s2["context_used"])
 	}
-	if s2["context_max"] != nil {
-		t.Fatalf("session 2 context_max = %v, want nil", s2["context_max"])
+	if got, ok := s2["context_max"].(float64); !ok || int64(got) != 1_000_000 {
+		t.Fatalf("session 2 context_max = %v, want 1000000 (catalog window of claude-opus-4-6)", s2["context_max"])
 	}
 	s2Slices, _ := s2["by_reasoning"].([]any)
 	if len(s2Slices) != 1 {
