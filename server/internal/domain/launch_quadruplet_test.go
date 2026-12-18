@@ -191,3 +191,24 @@ func TestResolveLaunchAccountRequestyAndKiloNotDefaultZen(t *testing.T) {
 		t.Fatalf("partial requesty resolution = %+v, want account %d (requesty)", resPartial, reqID)
 	}
 }
+
+func TestResolveLaunchAccountModelOfferedButNotServedByAnyOwnerAccount(t *testing.T) {
+	inst := Installation{
+		ID: 3, MachineName: "devbox", Tool: "claude-code",
+		Accounts: []InstallationAccount{{InstallationID: 3, ToolAccountID: 1, Models: []byte(`["claude-haiku-5-5"]`)}},
+	}
+	// The owner holds no account: the model is in the tool's catalog, so the refusal must
+	// not say it is missing from it.
+	res := ResolveLaunchAccount(LaunchAccountInput{Installation: inst, ModelID: "claude-haiku-5-5"})
+	if res.OutOfCatalog == nil {
+		t.Fatal("no refusal for a model no owner account serves")
+	}
+	if strings.Contains(res.OutOfCatalog.Why, "catalog") || !strings.Contains(res.OutOfCatalog.Why, "none of your accounts") {
+		t.Fatalf("refusal says %q", res.OutOfCatalog.Why)
+	}
+	// A model the tool does not offer keeps the catalog refusal.
+	res = ResolveLaunchAccount(LaunchAccountInput{Installation: inst, ModelID: "claude-unknown-9"})
+	if res.OutOfCatalog == nil || !strings.Contains(res.OutOfCatalog.Why, "catalog") {
+		t.Fatalf("unknown model refusal = %+v", res.OutOfCatalog)
+	}
+}

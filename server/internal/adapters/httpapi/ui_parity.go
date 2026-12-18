@@ -1444,7 +1444,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		"factor_changes":        factorChangesOut,
 		"pending_agent_invites": pendingAgentInvitesOut,
 		"gateway_proposals":     gatewayProposalsOut,
-		"welcome":               data.Welcome,
+		"guide":                 data.Guide,
 	}
 	if len(questions) > 0 {
 		refTexts := make([]string, 0, len(questions)*2)

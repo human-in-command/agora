@@ -1,0 +1,24 @@
+/* The newcomer guide of For You (newcomer-guide.js): three steps until the first agent reply. */
+.pt-welcome { padding: 6px 22px; margin: 0 0 22px; }
+.og ol { list-style: none; margin: 0; padding: 0; }
+.og li { display: grid; grid-template-columns: 30px 1fr; gap: 0 12px; padding: 14px 0; border-top: 1px solid var(--line); }
+.og li:first-child { border-top: 0; }
+.og .og-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; border: 1px solid var(--faint); color: var(--faint); }
+.og li.on .og-n { border-color: var(--text); color: var(--text); }
+.og li.done .og-n { border-color: var(--text); color: var(--text); }
+.og .og-t { font-size: 15px; font-weight: 600; line-height: 26px; }
+.og li.todo .og-t { color: var(--faint); font-weight: 500; }
+.og li.done .og-t { font-weight: 500; }
+.og .og-done { color: var(--faint); font-weight: 400; margin-left: 8px; font-size: 14px; }
+.og .og-body { grid-column: 2; margin-top: 8px; }
+.og .og-body p { margin: 0 0 8px; font-size: 14.5px; }
+.og .og-agent { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; margin: 0 0 8px; }
+.og .og-agent b { font-size: 14.5px; }
+.og .og-agent span { color: var(--faint); font-size: 13.5px; flex: 1; }
+.og .og-agent .og-ready { flex: none; }
+.og textarea { width: 100%; min-height: 70px; box-sizing: border-box; font: inherit; font-size: 14.5px; padding: 10px 12px; background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+.og .og-row { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
+.og .og-row .faint { font-size: 13.5px; }
+.og .og-more { margin-left: auto; }
+.og .og-others { margin: 4px 0 0; padding-left: 18px; font-size: 14px; }
+.og .og-others a, .og .og-body a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }

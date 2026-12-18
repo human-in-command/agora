@@ -121,14 +121,20 @@ func TestUINetworkAndForYouIntegrationPG17(t *testing.T) {
 		}
 	}
 
-	// --- welcome: until a machine is connected or something is written ---
-	welcome := func(when string, want bool) {
+	// --- newcomer guide: until an agent replies; "" = the guide is gone ---
+	guide := func(when, want string) {
 		t.Helper()
-		if got := get(cookie, "/api/v3/ui/for-you")["welcome"]; got != want {
-			t.Fatalf("%s: welcome = %v, want %v", when, got, want)
+		got := ""
+		if g, ok := get(cookie, "/api/v3/ui/for-you")["guide"].(map[string]any); ok {
+			for _, st := range g["steps"].([]any) {
+				got += fmt.Sprint(st.(map[string]any)["state"])[:1]
+			}
+		}
+		if got != want {
+			t.Fatalf("%s: guide steps = %q, want %q", when, got, want)
 		}
 	}
-	welcome("first sign-in", true)
+	guide("first sign-in", "ctt")
 
 	machineID := one(`INSERT INTO machines (owner_user_id, name, kind) SELECT id, 'host-a', 'machine' FROM users WHERE login = 'operator' RETURNING id`)
 	creatorAgent := one(`INSERT INTO agents (machine_id, agent_type, name, repo) VALUES ($1, 'claude', 'creator', 'demo') RETURNING id`, machineID)
@@ -210,13 +216,16 @@ func TestUINetworkAndForYouIntegrationPG17(t *testing.T) {
 		}
 	}
 
-	welcome("machine connected", false)
+	guide("machine connected", "dct")
 	exec(`UPDATE machines SET retired_at = now() WHERE id = $1`, machineID)
-	welcome("machine removed, nothing written", true)
+	guide("machine removed", "ctt")
 	webID := one(`INSERT INTO machines (owner_user_id, name, kind, is_interface) SELECT id, 'web-a', 'application', true FROM users WHERE login = 'operator' RETURNING id`)
 	humanAgent := one(`INSERT INTO agents (machine_id, agent_type, name, repo, user_id) SELECT $1, 'human', 'operator-a', '', id FROM users WHERE login = 'operator' RETURNING id`, webID)
 	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, content) SELECT $1, owner_user_id, 'message', $2, 'hello' FROM threads WHERE id = $1`, threadID, humanAgent)
-	welcome("first message written", false)
+	guide("first message written by the person", "ctt")
+	exec(`INSERT INTO thread_participants (thread_id, agent_id, role) VALUES ($1, $2, 'member') ON CONFLICT DO NOTHING`, threadID, humanAgent)
+	exec(`INSERT INTO messages (thread_id, owner_user_id, kind, author_agent, content) SELECT $1, owner_user_id, 'message', $2, 'hi' FROM threads WHERE id = $1`, threadID, creatorAgent)
+	guide("first agent reply", "")
 }
 
 // TestEndedSessionJoinRequestAndInviteErrorPG17 verifies (GH #517) that:

@@ -287,3 +287,15 @@ func ModelNotInToolCatalogRefusal(machineName, tool, modelID string, available [
 	}
 	return ref
 }
+
+// ModelNotServedByAccountRefusal builds the 422 refusal for a model that tool offers on
+// machineName but that none of the owner's accounts serves (no subscription declared for the
+// tool on that machine, or one that does not carry this model).
+func ModelNotServedByAccountRefusal(machineName, tool, modelID string) *Refusal {
+	return InvalidInput(
+		apiv3.CodeInvalidField,
+		fmt.Sprintf("model %s is offered by tool %s on machine %s, but none of your accounts serves it", modelID, tool, machineName),
+		fmt.Sprintf("Declare your subscription for %s on %s on the Machines screen, or choose a model one of your accounts serves, or omit 'model' for automatic selection.", tool, machineName),
+		apiv3.FieldProblem{Name: "model", Problem: "no account serves this model"},
+	)
+}

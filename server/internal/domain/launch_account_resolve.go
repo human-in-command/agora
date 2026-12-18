@@ -283,6 +283,11 @@ func resolveNamedModelAccount(
 		return selectFrom(matched)
 	}
 	if InstallationDeclaresCatalog(inst) {
+		// A model the tool offers, but that none of the owner's accounts serves, is not a
+		// model missing from the catalog: say what is true.
+		if _, offered := MatchInstallationModel(inst, modelID); offered {
+			return LaunchAccountResult{OutOfCatalog: ModelNotServedByAccountRefusal(inst.MachineName, inst.Tool, modelID)}
+		}
 		return LaunchAccountResult{
 			OutOfCatalog: ModelNotInToolCatalogRefusal(inst.MachineName, inst.Tool, modelID, InstallationAvailableModels(inst)),
 		}
