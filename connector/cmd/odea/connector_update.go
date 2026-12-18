@@ -277,45 +277,59 @@ func updateLoop(c *connector.Connector, ch state.Paths, shut func(), log func(st
 			continue
 		}
 		saidNoKey = false
-		if m, err := update.ReadManifest(c.URL, c.Token()); err == nil {
-			if target, reason := update.Pick(m, c.MachineName(), update.Read(ch.Update)); target != nil {
-				// The restart waits for the end of the turns in flight (at
-				// most update.MaxTurnsWait), between the trial and the
-				// replacement. The drain — delivery is suspended during the
-				// wait: no new turn starts, the turns in flight finish on
-				// their own, the wait converges.
-				wait := func() {
-					// Each step is said — called between the successful
-					// trial of the binary and its replacement. The wait
-					// covers all the turns in flight (it runs in the
-					// service, it is not an agent turn).
-					log("update " + m.Version + ": binary tested; replacing after draining turns in flight")
-					if deliverer != nil {
-						deliverer.Suspend("update " + m.Version)
-					}
-					update.AwaitTurns(func() []string { return turnsInFlight(c.Tools) },
-						update.MaxTurnsWait, update.TurnsWaitStep, nil, log)
-				}
-				if err := update.Install(m, target, ch, tryBinary, wait); err != nil {
-					log(fmt.Sprintf("update %s refused: %v", m.Version, err))
-					if deliverer != nil {
-						deliverer.Lift() // nothing was replaced: the machine does not stay mute
-					}
-				} else {
-					log(fmt.Sprintf("update: %s installed, restarting on new version", m.Version))
-					shut()
-					restartAfterUpdate(c.Machine, ch, m.Version, log)
-				}
-			} else if !strings.HasPrefix(reason, "up to date") {
-				log("update: " + reason)
-			}
-		}
+		checkForUpdate(c, ch, shut, log, deliverer)
 		select {
 		case <-wakeup:
 			log("update: served version announced by Odea: checking right away")
 		case <-time.After(betweenUpdates):
 		}
 	}
+}
+
+// checkForUpdate: one round — reads the published manifest and installs the update
+// if it applies.
+func checkForUpdate(c *connector.Connector, ch state.Paths, shut func(), log func(string), deliverer *delivery.Deliverer) {
+	m, err := update.ReadManifest(c.URL, c.Token())
+	if err != nil {
+		return
+	}
+	target, reason := update.Pick(m, c.MachineName(), update.Read(ch.Update))
+	if target == nil {
+		if !strings.HasPrefix(reason, "up to date") {
+			log("update: " + reason)
+		}
+		return
+	}
+	installUpdate(c, ch, shut, log, deliverer, m, target)
+}
+
+// installUpdate: replaces the binary and restarts the service on it. The restart waits
+// for the end of the turns in flight (at most update.MaxTurnsWait), between the trial
+// and the replacement. The drain — delivery is suspended during the wait: no new turn
+// starts, the turns in flight finish on their own, the wait converges.
+func installUpdate(c *connector.Connector, ch state.Paths, shut func(), log func(string), deliverer *delivery.Deliverer, m *update.Manifest, target *update.Target) {
+	wait := func() {
+		// Each step is said — called between the successful
+		// trial of the binary and its replacement. The wait
+		// covers all the turns in flight (it runs in the
+		// service, it is not an agent turn).
+		log("update " + m.Version + ": binary tested; replacing after draining turns in flight")
+		if deliverer != nil {
+			deliverer.Suspend("update " + m.Version)
+		}
+		update.AwaitTurns(func() []string { return turnsInFlight(c.Tools) },
+			update.MaxTurnsWait, update.TurnsWaitStep, nil, log)
+	}
+	if err := update.Install(m, target, ch, tryBinary, wait); err != nil {
+		log(fmt.Sprintf("update %s refused: %v", m.Version, err))
+		if deliverer != nil {
+			deliverer.Lift() // nothing was replaced: the machine does not stay mute
+		}
+		return
+	}
+	log(fmt.Sprintf("update: %s installed, restarting on new version", m.Version))
+	shut()
+	restartAfterUpdate(c.Machine, ch, m.Version, log)
 }
 
 // repairHooks: connector.RepairHooks, one log line per repaired tool.
