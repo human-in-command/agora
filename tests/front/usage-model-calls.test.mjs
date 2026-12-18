@@ -1,8 +1,9 @@
 // Model calls on the Usage screen: the billing tier breakdown leads each tile with the
-// number of model calls per tier (tokens below, every figure stack tooltipped), the
-// metric selector keeps quota first with model calls second, the chart defaults to
-// quota and falls back to model calls when no quota reading exists, and the
-// "active tokens" label reads "tokens outside cache" in both catalogs.
+// number of model calls per tier (tokens below, every figure stack tooltipped and carrying
+// a short visible label), the metric selector keeps quota first with model calls second,
+// the chart defaults to quota and falls back to model calls when no quota reading exists,
+// the "active tokens" label reads "tokens outside cache" in both catalogs, and the
+// requests KPI vocabulary aligns with the "model calls" metric name.
 // COMMAND (from repository root):
 //   node --test tests/front/usage-model-calls.test.mjs
 
@@ -73,7 +74,7 @@ test('the token rate chart draws a calls view by billing tier', () => {
   assert.match(controls, /'billing_tier', 'provider', 'account'/);
 });
 
-test('the billing band wires the calls figure, the call-share bar, and figure tooltips', () => {
+test('the billing band wires the calls figure, the call-share bar, and visible figure labels', () => {
   const panels = read('web/js/usage-panels.js');
   assert.match(panels, /co-bill-calls/);
   assert.match(panels, /r\.callShare/);
@@ -82,9 +83,25 @@ test('the billing band wires the calls figure, the call-share bar, and figure to
   assert.match(panels, /co-bill-calls', title: tr\('usage\.metric_requests'\)/);
   assert.match(panels, /co-bill-tok', title: tr\('usage\.metric_active'\)/);
   assert.match(panels, /co-bill-sess', title: tr\('usage\.metric_sessions'\)/);
+  // Each figure stack also carries a short visible label next to its number (no tooltip-only
+  // label: touch screens have no hover), inside the existing stacks, no extra grid column.
+  assert.match(panels, /co-bill-numrow/);
+  assert.match(panels, /co-bill-lbl', text: tr\('usage\.bill_lbl_calls'\)/);
+  assert.match(panels, /co-bill-lbl', text: tr\('usage\.bill_lbl_tok'\)/);
+  assert.match(panels, /co-bill-lbl', text: tr\('usage\.bill_lbl_sess'\)/);
   const css = read('web/css/usage-table.css');
   assert.match(css, /\.co-bill-figs/);
   assert.match(css, /\.co-bill-calls/);
+  assert.match(css, /\.co-bill-numrow/);
+  assert.match(css, /\.co-bill-lbl/);
+  assert.match(css, /grid-template-columns: minmax\(0, 1fr\) auto auto/);
+  // The short labels exist in both catalogs.
+  assert.equal(translate('en', 'usage.bill_lbl_calls'), 'calls');
+  assert.equal(translate('fr', 'usage.bill_lbl_calls'), 'appels');
+  assert.equal(translate('en', 'usage.bill_lbl_tok'), 'tokens');
+  assert.equal(translate('fr', 'usage.bill_lbl_tok'), 'jetons');
+  assert.equal(translate('en', 'usage.bill_lbl_sess'), 'sess.');
+  assert.equal(translate('fr', 'usage.bill_lbl_sess'), 'sess.');
 });
 
 test('the active tokens label reads tokens outside cache in both catalogs, tooltip included', () => {
@@ -98,4 +115,15 @@ test('the active tokens label reads tokens outside cache in both catalogs, toolt
   assert.match(translate('fr', 'usage.kpi_req_active_tip'), /hors cache/);
   assert.match(translate('en', 'usage.billing_sub'), /model calls/);
   assert.match(translate('fr', 'usage.billing_sub'), /appels modèle/);
+});
+
+test('the requests KPI vocabulary aligns with the model calls metric name', () => {
+  assert.equal(translate('en', 'usage.kpi_req_title'), 'Model calls · API equiv.');
+  assert.equal(translate('fr', 'usage.kpi_req_title'), 'Appels modèle · Équiv. API');
+  assert.match(translate('en', 'usage.kpi_req_sub', { sessions: '3 sessions', avg: '2.0' }), /calls\/sess\./);
+  assert.match(translate('fr', 'usage.kpi_req_sub', { sessions: '3 sessions', avg: '2,0' }), /appel\/sess\./);
+  assert.doesNotMatch(translate('en', 'usage.kpi_req_title'), /[Rr]equests/);
+  assert.doesNotMatch(translate('fr', 'usage.kpi_req_title'), /[Rr]equêtes/);
+  assert.doesNotMatch(translate('en', 'usage.kpi_req_sub', { sessions: 'x', avg: 'y' }), /req\/sess/);
+  assert.doesNotMatch(translate('fr', 'usage.kpi_req_sub', { sessions: 'x', avg: 'y' }), /req\/sess/);
 });

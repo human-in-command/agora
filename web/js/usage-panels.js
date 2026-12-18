@@ -311,7 +311,8 @@ export function renderTierComparison({ tiers, insight, metric, totalSessions, qu
 
 /** Compact clickable breakdown band: per-tier tiles toggle the billing_tier filter.
  * Each tile leads with its model calls; the token figures stay shown below them.
- * Every figure stack carries a tooltip naming what it measures. */
+ * Every figure stack carries a short visible label next to its number (tooltips keep
+ * the full metric name) so the figures stay readable on touch screens. */
 export function renderBillingTierBreakdown({ breakdown, activeTiers, onToggleTier }) {
   if (!breakdown || !breakdown.rows || !breakdown.rows.length) return null;
   const pctTxt = (share) => formatPercent(Math.round(share * 100), 0);
@@ -322,13 +323,19 @@ export function renderBillingTierBreakdown({ breakdown, activeTiers, onToggleTie
       h('span', { class: 'co-bill-name' }, h('i', { class: `cs-${r.slot}` }), h('b', { text: r.label })),
       h('span', { class: 'co-bill-figs' },
         h('span', { class: 'co-bill-calls', title: tr('usage.metric_requests') },
-          h('b', { text: formatInteger(r.calls) }),
+          h('span', { class: 'co-bill-numrow' },
+            h('b', { text: formatInteger(r.calls) }),
+            h('small', { class: 'co-bill-lbl', text: tr('usage.bill_lbl_calls') })),
           h('small', { text: pctTxt(r.callShare) })),
         h('span', { class: 'co-bill-tok', title: tr('usage.metric_active') },
-          h('b', { text: fmtUsage(r.activeTokens) }),
+          h('span', { class: 'co-bill-numrow' },
+            h('b', { text: fmtUsage(r.activeTokens) }),
+            h('small', { class: 'co-bill-lbl', text: tr('usage.bill_lbl_tok') })),
           h('small', { text: `${pctTxt(r.activeShare)} · ${fmtUsage(r.tokens)}` }))),
       h('span', { class: 'co-bill-sess', title: tr('usage.metric_sessions') },
-        h('b', { text: formatInteger(r.sessions) }),
+        h('span', { class: 'co-bill-numrow' },
+          h('b', { text: formatInteger(r.sessions) }),
+          h('small', { class: 'co-bill-lbl', text: tr('usage.bill_lbl_sess') })),
         h('small', { text: pctTxt(r.sessionShare) })),
     ];
     if (r.key === 'unclassified') return h('div', { class: 'co-bill-tile is-static' }, content);
