@@ -39,6 +39,7 @@ export const SCENE_MODULES = [
   'network-viz.js',
   'network-follow.js',
   'network-frame.js',
+  'network-arrival.js',
   'network-session-state.js',
 ];
 
