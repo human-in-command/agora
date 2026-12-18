@@ -82,5 +82,3 @@ func (s *stubUIThreadSettingsRepo) ListLaunchMachines(context.Context, int64) ([
 func (s *stubUIThreadSettingsRepo) UserHasAnyThread(context.Context, int64) (bool, error) {
 	return false, nil
 }
-
-
