@@ -5,6 +5,7 @@
 // COMMAND: node --test tests/front/reseau-bandeaux-955.test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { sceneSource } from './network-scene-source.mjs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -131,9 +132,7 @@ test('the session label sits above the lintel, never on it', () => {
 });
 
 test('the pill and the badge are gone, the bands stand in their place', () => {
-  // the scene and the renderings it draws with (the session builders live in the renderings)
-  const scene = ['network-scene.js', 'network-render-holo.js', 'network-render-plain.js']
-    .map((f) => readFileSync(STATIC + 'js/' + f, 'utf8')).join('\n');
+  const scene = sceneSource();   // the scene and the modules cut out of it
   const sw = readFileSync(STATIC + 'pwa/sw.js', 'utf8');
   const count = (src, needle) => src.split(needle).length - 1;
   assert.equal(count(scene, 'sessionBands(s,'), 2, 'the two session builders');
