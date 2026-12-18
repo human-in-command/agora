@@ -215,7 +215,9 @@ export function stackOrder(questions, tard) {
     const d = Date.parse(String(q.created_at || '').replace(/(\.\d{3})\d+/, '$1'));
     return Number.isFinite(d) ? d : -Infinity;
   };
-  const sortBy = (questions || []).slice().sort((a, b) => age(a) - age(b) || a.request_id - b.request_id);
+  // A card back from a reminder (`remind_back`, decided by the server) goes before the others.
+  const back = (q) => (q.remind_back ? 0 : 1);
+  const sortBy = (questions || []).slice().sort((a, b) => back(a) - back(b) || age(a) - age(b) || a.request_id - b.request_id);
   const rank = new Map((tard || []).map((id, i) => [id, i]));
   return {
     aTrancher: sortBy.filter((q) => !rank.has(q.request_id)),

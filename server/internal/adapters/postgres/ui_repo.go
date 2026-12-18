@@ -185,6 +185,13 @@ func (r *UIRepo) GetForYou(ctx context.Context, userID int64, platformAdmin bool
 	}
 	out.PendingRequests = items
 	r.applyForYouPublicRequestNames(ctx, out.PendingRequests, foreignReqs, foreignAgentIDs, userID, now)
+	visible := out.PendingRequests[:0]
+	for _, q := range out.PendingRequests {
+		if domain.ReminderRankAt(q.RemindAt, now) != domain.ReminderRankHidden {
+			visible = append(visible, q)
+		}
+	}
+	out.PendingRequests = visible
 
 	// 2. Pending machine enrollments (platform administrators only).
 	if platformAdmin {
@@ -254,11 +261,12 @@ func (r *UIRepo) loadForYouPendingRequests(ctx context.Context, userID int64) ([
 		       END,
 		       COALESCE(NULLIF(BTRIM(m.content), ''), NULLIF(BTRIM(m.summary), ''), ''),
 		       m.summary, m.options, m.recommended, m.created_at,
-		       rs.received_at, rs.started_at, rs.eta_minutes
+		       rs.received_at, rs.started_at, rs.eta_minutes, qr.remind_at
 		FROM messages m
 		JOIN threads t ON t.id = m.thread_id
 		JOIN request_statuses rs ON rs.message_id = m.id
 		JOIN agents ta ON ta.id = rs.agent_id
+		LEFT JOIN question_reminders qr ON qr.message_id = m.id AND qr.user_id = $1
 		LEFT JOIN agents aa ON aa.id = m.author_agent
 		LEFT JOIN machines am ON am.id = aa.machine_id
 		LEFT JOIN users au ON au.id = COALESCE(aa.user_id, am.owner_user_id)
@@ -299,7 +307,7 @@ func (r *UIRepo) loadForYouPendingRequests(ctx context.Context, userID int64) ([
 			&item.AuthorHandle, &item.AuthorSessionCode, &item.AuthorSessionRole, &item.AuthorRepo,
 			&item.Content, &summary, &item.Options,
 			&item.Recommended, &item.CreatedAt,
-			&item.ReceivedAt, &item.StartedAt, &item.ETAMinutes,
+			&item.ReceivedAt, &item.StartedAt, &item.ETAMinutes, &item.RemindAt,
 		); err != nil {
 			return nil, nil, nil, fmt.Errorf("scan pending request: %w", err)
 		}

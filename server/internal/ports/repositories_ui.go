@@ -53,6 +53,8 @@ type UIPendingRequest struct {
 	ReceivedAt             *time.Time
 	StartedAt              *time.Time
 	ETAMinutes             *int
+	// RemindAt is this person's reminder time on the card, nil without a reminder.
+	RemindAt *time.Time
 }
 
 // UIProjectAlert represents an unresolved project sheet alert.
@@ -208,6 +210,7 @@ type UIRepository interface {
 	UIAvailabilitiesReadRepository
 	UIAvailabilitiesWriteRepository
 	UIQuestionsRepository
+	QuestionReminderRepository
 	UIThreadAdminRepository
 	GetUserProfile(ctx context.Context, userID int64) (UIUserProfile, error)
 	GetForYou(ctx context.Context, userID int64, platformAdmin bool, now time.Time) (UIForYouData, error)

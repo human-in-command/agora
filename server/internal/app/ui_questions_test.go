@@ -236,3 +236,7 @@ func TestActOnUIAnnouncement(t *testing.T) {
 		assertUIQuestionErrCode(t, err, 404, apiv3.CodeNotFound)
 	})
 }
+
+func (s *stubUIQuestionsRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}

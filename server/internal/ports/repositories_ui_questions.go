@@ -64,3 +64,24 @@ type UIQuestionsRepository interface {
 	TakeUIAnnouncement(ctx context.Context, requestID, agentID int64, takenAt time.Time) (int64, bool, error)
 	ReleaseUIAnnouncement(ctx context.Context, requestID, agentID int64, releasedAt time.Time) (bool, error)
 }
+
+// SetQuestionReminderParams holds the parameters for SetQuestionReminderTx.
+type SetQuestionReminderParams struct {
+	RequestID         int64
+	UserID            int64
+	ThreadID          int64
+	ThreadOwnerUserID *int64
+	ThreadTeamID      *int64
+	HumanAgentID      int64
+	RemindAt          time.Time
+	SystemContent     string
+	EventDataJSON     []byte
+	Now               time.Time
+}
+
+// QuestionReminderRepository stores the per-person "Remind me" times of question cards.
+type QuestionReminderRepository interface {
+	// SetQuestionReminderTx upserts the reminder and writes one plain system line
+	// in the thread, atomically. It returns the system message ID.
+	SetQuestionReminderTx(ctx context.Context, p SetQuestionReminderParams) (int64, error)
+}

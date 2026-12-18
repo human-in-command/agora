@@ -7,7 +7,7 @@
  * Imports `for-you-shared.js`; never imports `for-you.js` or sibling `for-you-*.js` modules.
  */
 
-import { $, $$, sessionAddress, clear, h, navigate, sessionStyle } from './core.js';
+import { $, $$, api, sessionAddress, clear, h, navigate, sessionStyle } from './core.js';
 import { refNodes, refPlainText, renderText } from './messages.js';
 import { tn, tp } from './i18n-pure.js';
 import {
@@ -356,8 +356,45 @@ function stackActions(q, zone) {
     disabled: off || null, onclick: f }, h('span', { class: 'pt-circle' }, doIcon(icon)), h('span', { text: label }));
   return h('div', { class: 'pt-actions' },
     action('tard', t('pt.later'), 'tard', () => push('tard', zone)),
+    remindAction(q, zone),
     action('fil', t('pt.open_thread'), 'fil', () => navigate(`/threads/${q.thread_id}`)),
     action('suiv', t('pt.next_card'), 'suiv', () => push('suivante', zone), ptState.order.length < 2));
+}
+
+const REMIND_DELAYS = ['1h', '1d', '1w'];
+
+/**
+ * "Remind me": a separate button next to "Later". It offers three delays; the choice is stored
+ * on the server (for every device), and the card leaves the pile only once the server confirms.
+ */
+function remindAction(q, zone) {
+  const wrap = h('div', { class: 'pt-remind' });
+  const err = h('span', { class: 'pt-remind-err', role: 'alert' });
+  const main = h('button', { class: 'pt-g rappel', type: 'button', 'aria-expanded': 'false',
+    onclick: () => {
+      const open = wrap.classList.toggle('open');
+      main.setAttribute('aria-expanded', String(open));
+    } }, h('span', { class: 'pt-circle' }, doIcon('rappel')), h('span', { text: t('pt.remind_me') }));
+  const menu = h('div', { class: 'pt-remind-menu', role: 'group', 'aria-label': t('pt.remind_me') },
+    ...REMIND_DELAYS.map((d) => h('button', { class: 'btn', type: 'button', text: t(`pt.remind_${d}`),
+      onclick: async () => {
+        err.textContent = '';
+        try {
+          await api('POST', '/api/v3/ui/remind', { request_id: q.request_id, delay: d });
+        } catch (e) {
+          if (e.status !== 401) err.textContent = (e && e.message) || t('pt.remind_failed');
+          return;
+        }
+        const rid = q.request_id;
+        writeLater(bringBackLate(readLater(), rid)); // back from the reminder, it goes first, not last
+        ptState.current = afterWithdrawal(ptState.order, rid);
+        if (ptState.data && ptState.data.questions) {
+          ptState.data.questions = ptState.data.questions.filter((x) => x.request_id !== rid);
+        }
+        exitCard($('.pt-card.above', zone), 'gauche', () => drawStack(zone));
+      } })));
+  wrap.append(main, menu, err);
+  return wrap;
 }
 
 /**

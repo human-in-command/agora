@@ -224,6 +224,11 @@
   stroke-linecap: round; stroke-linejoin: round; }
 .pt-g.tard .pt-circle { color: var(--warn); border-color: rgba(var(--warn-rgb),.45); }
 .pt-g.fil .pt-circle { color: var(--text); }
+.pt-g.rappel .pt-circle { color: var(--accent); border-color: rgba(var(--accent-rgb),.45); }
+.pt-remind { position: relative; display: flex; flex-direction: column; align-items: center; }
+.pt-remind-menu { display: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); flex-direction: column; gap: 4px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; z-index: 5; white-space: nowrap; }
+.pt-remind.open .pt-remind-menu { display: flex; }
+.pt-remind-err { color: var(--warn); font-size: .8em; }
 .pt-g.suiv .pt-circle { color: var(--accent-2); border-color: rgba(var(--accent-2-rgb),.45); }
 .pt-g:hover:not(:disabled) { color: var(--muted); }
 .pt-g:hover:not(:disabled) .pt-circle { border-color: currentColor; }

@@ -295,3 +295,47 @@ func (s *stubUIAvailabilitiesWriteRepo) TakeUIAnnouncement(context.Context, int6
 func (s *stubUIAvailabilitiesWriteRepo) ReleaseUIAnnouncement(context.Context, int64, int64, time.Time) (bool, error) {
 	return false, nil
 }
+
+func (s *stubToolAccountUIRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
+
+func (s *stubMachineActionsUIRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
+
+func (s *stubUIOperationsRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
+
+func (s *stubUIThreadSettingsRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
+
+func (s *stubUILaunchRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
+
+func (s *stubUIEraseRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
+
+func (s *stubUIInvitationsRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
+
+func (s *stubUIOrgAdminRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
+
+func (s *stubUIOrgMembersRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
+
+func (s *stubUIAvailabilitiesReadRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
+
+func (s *stubUIAvailabilitiesWriteRepo) SetQuestionReminderTx(context.Context, ports.SetQuestionReminderParams) (int64, error) {
+	return 0, nil
+}
