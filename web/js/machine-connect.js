@@ -24,9 +24,11 @@ import { tn, tp } from './i18n-pure.js';
 const LOOK_EVERY_MS = 5000;
 const LOOK_TIMEOUT_MS = 4000;
 
-// { machine, code: {data, end} | null, busy, error }; `machine`: the one to reconnect, null
+// { machine, code: {data, end} | null, busy, error, view }; `machine`: the one to reconnect, null
 // for a new one, with then `system` (the gesture shown) and `before` (the machines that
-// already answered).
+// already answered). `view`: the view of the panel's last draw — a redraw of the screen draws
+// the panel again with a fresh view, and the code, the countdown and the looks answer to that
+// one, the card on the page, not to the first draw.
 let current = null;
 let timer = null;
 let lookedAt = 0;
@@ -47,6 +49,7 @@ async function prepare(view) {
   if (!state || state.busy) return;
   state.busy = true;
   state.error = null;
+  state.view = view;
   try {
     const data = await api('POST', '/api/v3/ui/installations',
       state.machine === null ? {} : { machine: state.machine });
@@ -56,36 +59,36 @@ async function prepare(view) {
   }
   state.busy = false;
   if (current !== state) return;  // closed, or opened on another machine meanwhile
-  if (state.code && !timer) timer = setInterval(() => tick(view), 1000);
-  view.redraw();
+  if (state.code && !timer) timer = setInterval(tick, 1000);
+  if (state.view) state.view.redraw();
 }
 
-function tick(view) {
+function tick() {
   const state = current;
   if (!state) { stopTimer(); return; }
   const s = left(state);
   if (!s) {
     state.code = null;
     stopTimer();
-    view.redraw();
+    if (state.view) state.view.redraw();
     return;
   }
   const box = document.getElementById(idOf(state.machine));
   const rest = box && box.querySelector('.inst-rest');
   if (rest) rest.textContent = tp('admin.valid_for', { duree: mmss(s) });
   const seen = box && box.offsetParent !== null && document.visibilityState === 'visible';
-  if (seen && !looking && Date.now() - lookedAt >= LOOK_EVERY_MS) look(state, view);
+  if (seen && !looking && Date.now() - lookedAt >= LOOK_EVERY_MS) look(state);
 }
 
 /** Whether the awaited machine answers: the screen is then reread. */
-async function look(state, view) {
+async function look(state) {
   looking = true;
   lookedAt = Date.now();
   try {
     const data = await api('GET', '/api/v3/machines', undefined, { delaiMs: LOOK_TIMEOUT_MS });
     const came = state.machine === null ? newcomer(data.machines, state.before)
       : answering(data.machines).includes(state.machine);
-    if (current === state && came) await view.reload();
+    if (current === state && came && state.view) await state.view.reload();
   } catch (e) { /* a missed look: the next one starts again */ }
   looking = false;
 }
@@ -197,6 +200,7 @@ export function connectButton(view) {
 export function connectPanel(view, nTools) {
   const state = current;
   if (!state || state.machine !== null) return null;
+  state.view = view;
   const box = (...content) => h('section', { class: 'card mc-reconnect mc-connect', id: idOf(null),
     'aria-label': tp('connect.button') }, content);
   if (state.system === 'phone') {
@@ -241,6 +245,7 @@ export function connectInline(view) {
     if (current.system !== 'phone') prepare(view);
   }
   const state = current;
+  state.view = view;
   if (state.system === 'phone') {
     return h('div', { id: idOf(null) }, h('p', null, h('b', { text: tp('connect.phone') })),
       commandLine(tp('connect.address'), location.origin));
@@ -292,6 +297,7 @@ export function returnControl(m, view) {
 export function reconnectPanel(p, view) {
   const state = current;
   if (!state || state.machine !== p.machine) return null;
+  state.view = view;
   const back = !!(p.connector && p.connector.alive);
   if (back) { state.code = null; stopTimer(); }
   const box = (...content) => h('section', { class: 'mc-reconnect', id: idOf(p.machine),
