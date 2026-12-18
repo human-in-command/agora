@@ -9,7 +9,7 @@
 import { tp } from './i18n-pure.js';
 import { $, appendAll, clear, sessionState, h, navigate, doSessionName } from './core.js';
 import { current } from './state.js';
-import { repoColor, STATE_THREAD, sceneWindow, colorsThread, HALO_K, hlRow, threadLiveliness, colorsHuman, LINK_OP, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, REDUCED, renderNetwork, temperature, temperatureSerie, replayCut } from './network.js';
+import { STATE_THREAD, sceneWindow, colorsThread, HALO_K, hlRow, threadLiveliness, colorsHuman, LINK_OP, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, REDUCED, renderNetwork, temperature, temperatureSerie, replayCut } from './network.js';
 import { measureAge, GAUGE_THRESHOLD } from './participants.js';
 import { measureState, contextText } from './sessions-pure.js';
 import { markGraph, activitySession } from './activity.js';
@@ -50,6 +50,7 @@ import { drawElectrons, resumeElectrons } from './network-electrons.js';
 import { currentZone, usefulZone } from './network-zone.js';
 import { FORCE_REPO, FORCE_TEAM, OFF_CENTER_REPO, envelopes, repoEnvelope, repoReminder, updateEnvelopes, repoGroups } from './network-envelopes.js';
 import { clearBeams, updateBeams } from './network-beams.js';
+import { G5_CAMERA, GLIDE_STEP_MS, PLATE_MIN_PX, pctOf, repoG5, reposTints } from './network-g5-facts.js';
 export { networkActivity } from './network-electrons.js';   // read by app.js, which loads the scene lazily
 export { closeDialogOneForOne } from './network-one-to-one.js';   // read by app.js, which loads the scene lazily
 export { graph };
@@ -571,54 +572,6 @@ function threeOf(n) {
   if (n.humain) return vizHuman(n);
   return agentViz(n);
 }
-
-// -- the G5 layout ------------------------------------------------
-//
-// The G5 mockup, chosen by the human, carried into the scene: `network-g5-pure.layoutG5`
-// computes places (islands in a crown around the human, columns, thread floor); each node is
-// pinned there (`fx`, `fy`, `fz`) and slides softly when it changes (force `g5`); the
-// simulation decides nothing any more. Islands, their plates, floor and ruler are scene
-// objects outside the graph (neither hover nor grab), redone when the layout changes
-// (`updateIslands`), the plate repositioned at each frame on the edge of its island facing the
-// camera (`followIslands`).
-
-/**
- * The G5 camera: long focal length, `G5.elevation` degrees above the ground at start (the
- * crown assumes it so that front islands do not hide the foot of back ones); polar angles
- * allowed (from vertical), never under the ground. It turns around the human's axis
- * (`cadrer`).
- */
-const G5_CAMERA = { fov: 18, elevation: G5.elevation, polaireMin: 0.25, polaireMax: 1.53 };
-/**
- * The minimal height of a repository plate on screen, in px: an island at the back of the
- * crown keeps a name readable from afar.
- */
-const PLATE_MIN_PX = 20;
-
-/** The context used of a session, in %, or null (also for a hibernated session). */
-function pctOf(s) {
-  const m = liveContextMetrics(s);
-  return m && m.percent != null && Number.isFinite(Number(m.percent)) ? Number(m.percent) : null;
-}
-
-/** The repository of a session node, as G5 files it (`SANS_DEPOT` without repository). */
-function repoG5(n) {
-  const r = n && n.sess && n.sess.repo;
-  return r && r !== 'aucun' ? r : NO_REPOSITORY;   // "aucun": declared without repository
-}
-
-/** The color of each repository of the scene (that of its sessions). */
-function reposTints() {
-  const out = new Map();
-  for (const n of graph.nodes.values()) {
-    if (!n.sess) continue;
-    const r = repoG5(n);
-    if (!out.has(r)) out.set(r, r !== NO_REPOSITORY ? repoColor(n.sess.color_slot, n.sess.color_hex) : paletteScene().gris);
-  }
-  return out;
-}
-
-const GLIDE_STEP_MS = 60;
 
 /**
  * Computes the G5 layout of the graph nodes and pins each: a new node is placed there right

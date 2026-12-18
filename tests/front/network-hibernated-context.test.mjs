@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { sceneSource } from './network-scene-source.mjs';
 import { liveContextMetrics } from '../../web/js/warm-hibernate-pure.js';
 
 const metrics = { percent: 92, model: 'm' };
@@ -22,7 +23,7 @@ test('no measure and no session give none', () => {
 });
 
 test('the network scene draws column height and label from that rule', () => {
-  const src = readFileSync(new URL('../../web/js/network-scene.js', import.meta.url), 'utf8');
+  const src = sceneSource();   // the scene and the modules cut out of it
   assert.match(src, /function pctOf\(s\) \{\n  const m = liveContextMetrics\(s\);/);
   assert.match(src, /const cm = liveContextMetrics\(s\)/);
 });
