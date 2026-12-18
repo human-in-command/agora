@@ -386,7 +386,6 @@ async function actionsList(s0) {
       // hand off, read the handoff.
       relayer: () => openStrip(handoffStrip(s, { fermer: closeStrip, apres: reread })),
       passation: s.handoff ? () => openStrip(handoffNoteStrip(s, { fermer: closeStrip })) : null,
-      // after "Do not hand off automatically", the screen rereads.
       apres: reread,
       renommer: s.code ? () => openStrip(renameStrip(s, { fermer: closeStrip, apres: reread })) : null,
       terminer: () => openStrip(terminateStrip([s], { fermer: closeStrip, apres: afterEnd })),

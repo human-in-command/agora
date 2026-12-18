@@ -318,7 +318,6 @@ func (r *OrchestrationRepo) GetSessionAutoHandoffGuard(ctx context.Context, sess
 	var out domain.AutoHandoffGuard
 	err := q.QueryRow(ctx, `
 		SELECT (s.ended_at IS NOT NULL) AS session_ended,
-		       COALESCE(s.auto_successor_excluded, FALSE) AS excluded,
 		       EXISTS (
 		           SELECT 1
 		           FROM actions la
@@ -382,7 +381,6 @@ func (r *OrchestrationRepo) GetSessionAutoHandoffGuard(ctx context.Context, sess
 		WHERE s.id = $1
 	`, sessionID).Scan(
 		&out.SessionEnded,
-		&out.AutoSuccessorExcluded,
 		&out.LaunchedByAgora,
 		&out.HasActiveHandoff,
 		&out.AlreadyRelayed,
@@ -398,18 +396,6 @@ func (r *OrchestrationRepo) GetSessionAutoHandoffGuard(ctx context.Context, sess
 		return domain.AutoHandoffGuard{}, fmt.Errorf("get auto handoff guard for session %d: %w", sessionID, err)
 	}
 	return out, nil
-}
-
-func (r *OrchestrationRepo) SetSessionAutoSuccessorExcluded(ctx context.Context, sessionID int64, excluded bool) error {
-	q := QuerierFromContext(ctx, r.pool)
-	if _, err := q.Exec(ctx, `
-		UPDATE sessions
-		SET auto_successor_excluded = $2
-		WHERE id = $1
-	`, sessionID, excluded); err != nil {
-		return fmt.Errorf("set auto_successor_excluded for session %d: %w", sessionID, err)
-	}
-	return nil
 }
 
 func (r *OrchestrationRepo) InsertSessionBreadcrumb(ctx context.Context, toAgent int64, toSession *int64, kind, line string, now time.Time) (int64, error) {

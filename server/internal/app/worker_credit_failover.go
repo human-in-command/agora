@@ -83,7 +83,6 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			// A suspension is a human act and never targets a suspended subscription.
 			LineageSwitched: c.sess.CreditSwitchedLineage && c.cause != domain.UnavailableCauseSuspended,
 			LaunchedByAgora: c.sess.LaunchedByAgora,
-			Excluded:        c.sess.AutoSuccessorExcluded,
 			AlreadyRelayed:  c.sess.AlreadyRelayed,
 			LastAbandonedAt: c.sess.LastAbandonedAt,
 		}

@@ -10617,44 +10617,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /api/v3/ui/sessions/{session_id}/auto-handoff:
-    put:
-      operationId: put_ui_sessions_session_id_auto_handoff
-      summary: Set or update sessions/<session_id>/auto-handoff (UI)
-      tags:
-      - interface
-      security:
-      - InterfaceCookie: []
-      - MachineToken: []
-      parameters:
-      - name: session_id
-        in: path
-        required: true
-        schema:
-          type: integer
-          title: Session Id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ExcludedBody'
-      responses:
-        '200':
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  excluded: {}
-                  session_id: {}
-        4XX:
-          description: Domain or validation refusal
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/ui/sessions/{session_id}/effort:
     post:
       operationId: post_ui_sessions_session_id_effort
@@ -16098,13 +16060,6 @@ components:
       required:
       - code
       title: ExchangeIn
-    ExcludedBody:
-      properties:
-        excluded:
-          title: Excluded
-      additionalProperties: false
-      type: object
-      title: ExcludedBody
     FactorAlertPayload:
       type: object
       properties:
@@ -21885,7 +21840,6 @@ components:
         agent_type: {}
         answer:
           $ref: '#/components/schemas/SessionAnswerPayload'
-        auto_handoff_excluded: {}
         billing_tier:
           description: Effective billing tier of the session's tool account, null without one
           type:

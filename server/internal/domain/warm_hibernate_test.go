@@ -130,7 +130,6 @@ func TestEvaluateWarmHibernate_Exclusions(t *testing.T) {
 	}{
 		{"disabled", func(s *WarmHibernateSettings, _ *WarmHibernateCandidate) { s.Enabled = false }, "disabled"},
 		{"ended", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.SessionEnded = true }, "session_ended"},
-		{"excluded", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.AutoSuccessorExcluded = true }, "excluded"},
 		{"not_launched_by_agora", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.LaunchedByAgora = false }, "not_launched_by_agora"},
 		{"active_handoff", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.HasActiveHandoff = true }, "active_handoff"},
 		{"already_relayed", func(_ *WarmHibernateSettings, c *WarmHibernateCandidate) { c.AlreadyRelayed = true }, "already_relayed"},

@@ -122,15 +122,14 @@ func ValidateWarmHibernateSettingsUpdate(idleMinutes, contextMin, fallbackReques
 // WarmHibernateCandidate describes the observable state of a live session
 // evaluated for warm hibernation.
 type WarmHibernateCandidate struct {
-	SessionID             int64
-	SessionEnded          bool
-	AutoSuccessorExcluded bool
-	LaunchedByAgora       bool
-	HasActiveHandoff      bool
-	AlreadyRelayed        bool
-	HasPendingTerminate   bool
-	HasOpenThread         bool
-	InTurn                bool
+	SessionID           int64
+	SessionEnded        bool
+	LaunchedByAgora     bool
+	HasActiveHandoff    bool
+	AlreadyRelayed      bool
+	HasPendingTerminate bool
+	HasOpenThread       bool
+	InTurn              bool
 	// DeliverySkipReason: when non-empty, delivery to this session is not
 	// possible right now (WarmHibernateDeliverySkipReason); hibernation waits.
 	DeliverySkipReason       string
@@ -162,9 +161,6 @@ func EvaluateWarmHibernate(settings WarmHibernateSettings, cand WarmHibernateCan
 	}
 	if cand.SessionEnded {
 		return WarmHibernateDecision{SkipReason: "session_ended"}
-	}
-	if cand.AutoSuccessorExcluded {
-		return WarmHibernateDecision{SkipReason: "excluded"}
 	}
 	if !cand.LaunchedByAgora {
 		return WarmHibernateDecision{SkipReason: "not_launched_by_agora"}

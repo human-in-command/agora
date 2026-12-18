@@ -1,8 +1,7 @@
 // Pure unit tests: the automatic handoff above a context threshold, interface side —
 // the header button (on/off and threshold), the threshold menu, the day's counter,
-// the "Ne pas relever automatiquement" item of the ⋯ menu (Cursor never, a session
-// outside a spawn greyed), the Sessions labels and the thread line
-// (auto-handoff-pure.js, session-actions-pure.js, events-pure.js).
+// the Sessions labels and the thread line
+// (auto-handoff-pure.js, events-pure.js).
 //
 // COMMAND (from the repository root):
 //   node --test tests/front/releve-auto-182.test.mjs
@@ -13,7 +12,6 @@ import { fileURLToPath } from 'node:url';
 
 const js = (f) => fileURLToPath(new URL(`../../web/js/${f}`, import.meta.url));
 const P = await import(js('auto-handoff-pure.js'));
-const G = await import(js('session-actions-pure.js'));
 const E = await import(js('events-pure.js'));
 
 const REGLAGE = { active: true, threshold: 300000, default: 300000, min: 150000, max: 900000,
@@ -46,41 +44,10 @@ test('le menu du threshold : les proposés, plus le seuil posé, triés', () => 
 });
 
 const session = (x) => ({ id: 10, code: 'bobaj', ended_at: null, tool: 'claude-code',
-  origin: { agora: true }, auto_handoff_excluded: false, end: { mode: 'process', via: 'launch' },
+  origin: { agora: true }, end: { mode: 'process', via: 'launch' },
   threads: { open: [], closed: [] }, handoff: null, ...x });
-const f = () => {};
-const tous = { ouvrirFil: f, ajouterAFil: f, renommer: f, effort: f, relayer: f, passation: f,
-  releveAuto: f, retirer: f, terminer: f };
-const item = (s, ctx = tous) => G.sessionItems(s, ctx).find((i) => i !== '-' && /relever automatiquement/i.test(i.label));
 
-test('menu ⋯ : « Ne pas relever automatiquement », puis sa levée', () => {
-  const i = item(session());
-  assert.equal(i.label, 'Ne pas relever automatiquement');
-  assert.equal(i.desactive, false);
-  const l = item(session({ auto_handoff_excluded: true }));
-  assert.equal(l.label, 'Relever automatiquement de nouveau');
-  assert.equal(l.desactive, false);
-  assert.equal(item(session({ tool: 'gemini' })).desactive, false);
-  assert.equal(item(session({ tool: 'zcode' })).desactive, false);
-});
-
-test('menu ⋯ : Cursor jamais, hors lancement et terminée grisés avec leur raison', () => {
-  const c = item(session({ tool: 'cursor-agent' }));
-  assert.equal(c.desactive, true);
-  assert.match(c.aide, /Cursor/);
-  const h = item(session({ origin: { agora: false } }));
-  assert.equal(h.desactive, true);
-  assert.match(h.aide, /hors d’Odea/);
-  const t = item(session({ ended_at: '2026-11-10T10:00:00Z' }));
-  assert.equal(t.desactive, true);
-  assert.equal(t.aide, 'session terminée');
-  const a = G.sessionItems(null, { agent: true, retirer: f })
-    .find((x) => x !== '-' && /relever/.test(x.label));
-  assert.equal(a.desactive, true);
-  assert.match(a.aide, /agent entier/);
-});
-
-test('étiquettes de Sessions : relève auto, pas de relève auto', () => {
+test('étiquettes de Sessions : relève auto', () => {
   assert.deepEqual(P.tags(session()), []);
   const en = P.tags(session({ handoff: { state: 'handoff_note', trigger: 'auto',
     triggered_context: 312000, triggered_threshold: 300000 } }));
@@ -89,7 +56,6 @@ test('étiquettes de Sessions : relève auto, pas de relève auto', () => {
   const rel = P.tags(session({ takeover_of: { id: 9, name: 'Dev', trigger: 'auto' } }));
   assert.equal(rel[0].texte, 'relais auto');
   assert.deepEqual(P.tags(session({ takeover_of: { id: 9, trigger: 'manuel' } })), []);
-  assert.equal(P.tags(session({ auto_handoff_excluded: true }))[0].texte, 'pas de relais auto');
 });
 
 test('la ligne du fil dit la relève automatique, sa mesure et son seuil', () => {

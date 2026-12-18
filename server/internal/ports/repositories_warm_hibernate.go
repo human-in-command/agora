@@ -15,7 +15,6 @@ type WarmHibernateCandidateRow struct {
 	OwnerLogin               string
 	MachineID                int64
 	SessionEnded             bool
-	AutoSuccessorExcluded    bool
 	LaunchedByAgora          bool
 	HasActiveHandoff         bool
 	AlreadyRelayed           bool

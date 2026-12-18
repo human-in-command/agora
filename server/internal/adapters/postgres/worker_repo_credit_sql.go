@@ -24,7 +24,7 @@ const listOpenCreditSessionsSQL = `
 		SELECT s.id, a.id, a.name, a.agent_type, m.id, m.name, m.owner_user_id,
 		       s.code, COALESCE(s.role, ''), s.adapter, s.tool_account_id, COALESCE(s.model, ''), COALESCE(s.reasoning, ''),
 		       COALESCE(a.repo, ''), COALESCE(s.cwd, ''), COALESCE(s.session_key, ''),
-		       s.started_at, s.auto_successor_excluded,
+		       s.started_at,
 		       own.at, waiting.since, waiting.thread_ids,
 		       h.id, COALESCE(h.state, ''),
 		       EXISTS (

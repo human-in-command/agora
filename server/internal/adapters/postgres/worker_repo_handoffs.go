@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -70,11 +69,7 @@ func (r *WorkerRepo) FailOrphanAction(ctx context.Context, actionID int64, expec
 
 func (r *WorkerRepo) AbandonHandoffByLaunchAction(ctx context.Context, actionID int64, reason string, now time.Time) (int64, bool, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	var (
-		handoffID   int64
-		sessionID   int64
-		triggerKind string
-	)
+	var handoffID int64
 	err := q.QueryRow(ctx, `
 		UPDATE handoffs
 		SET state = 'abandoned',
@@ -82,18 +77,13 @@ func (r *WorkerRepo) AbandonHandoffByLaunchAction(ctx context.Context, actionID 
 		    due_at = NULL,
 		    reason = $2
 		WHERE action_id = $3 AND state = 'launch'
-		RETURNING id, session_id, COALESCE(trigger_kind, 'manual')
-	`, now, reason, actionID).Scan(&handoffID, &sessionID, &triggerKind)
+		RETURNING id
+	`, now, reason, actionID).Scan(&handoffID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, false, nil
 		}
 		return 0, false, fmt.Errorf("abandon handoff by launch action %d: %w", actionID, err)
-	}
-	if triggerKind == "auto" {
-		if err := r.maybeExcludeAfterRepeatedAbandons(ctx, sessionID, now); err != nil {
-			return 0, false, err
-		}
 	}
 	return handoffID, true, nil
 }
@@ -147,36 +137,23 @@ func (r *WorkerRepo) ListActiveHandoffs(ctx context.Context) ([]ports.WorkerActi
 
 func (r *WorkerRepo) AbandonHandoff(ctx context.Context, handoffID int64, reason string, now time.Time) (bool, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	var (
-		sessionID   int64
-		triggerKind string
-	)
-	err := q.QueryRow(ctx, `
+	tag, err := q.Exec(ctx, `
 		UPDATE handoffs
 		SET state = 'abandoned',
 		    abandoned_at = $1,
 		    due_at = NULL,
 		    reason = $2
 		WHERE id = $3 AND state IN ('handoff_note', 'launch')
-		RETURNING session_id, COALESCE(trigger_kind, 'manual')
-	`, now, reason, handoffID).Scan(&sessionID, &triggerKind)
+	`, now, reason, handoffID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil
-		}
 		return false, fmt.Errorf("abandon handoff %d: %w", handoffID, err)
 	}
-	if triggerKind == "auto" {
-		if err := r.maybeExcludeAfterRepeatedAbandons(ctx, sessionID, now); err != nil {
-			return false, err
-		}
-	}
-	return true, nil
+	return tag.RowsAffected() > 0, nil
 }
 
 // SilentlyCancelHandoff transitions a pending handoff_note handoff on an
-// already-ended session to abandoned with seen_at set, without running the
-// automatic handoff circuit breaker or alerting the operator.
+// already-ended session to abandoned with seen_at set, without alerting the
+// operator.
 func (r *WorkerRepo) SilentlyCancelHandoff(ctx context.Context, handoffID int64, reason string, now time.Time) (bool, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	tag, err := q.Exec(ctx, `
@@ -194,142 +171,6 @@ func (r *WorkerRepo) SilentlyCancelHandoff(ctx context.Context, handoffID int64,
 		return false, fmt.Errorf("silently cancel handoff %d: %w", handoffID, err)
 	}
 	return tag.RowsAffected() > 0, nil
-}
-
-func (r *WorkerRepo) maybeExcludeAfterRepeatedAbandons(ctx context.Context, sessionID int64, now time.Time) error {
-	return suspendAutoHandoffsAfterAbandon(ctx, QuerierFromContext(ctx, r.pool), sessionID, now)
-}
-
-// suspendAutoHandoffsAfterAbandon applies the automatic handoff circuit
-// breaker once a handoff was abandoned: when the session's abandoned
-// automatic relays reach the domain threshold, the session is excluded from
-// further automatic handoffs, each of its open threads is told, and a visible
-// incident carrying the re-enable action is persisted. The operator can lift
-// the exclusion; the next abandonment suspends it again, and only then are
-// the thread line and incident repeated.
-func suspendAutoHandoffsAfterAbandon(ctx context.Context, q Querier, sessionID int64, now time.Time) error {
-	var (
-		abandoned   int
-		agentID     int64
-		ownerUserID int64
-		agentName   string
-		agentType   string
-		adapter     string
-		machineName string
-		code        string
-		role        *string
-	)
-	err := q.QueryRow(ctx, `
-		SELECT (SELECT COUNT(*)::int
-		        FROM handoffs ha
-		        WHERE ha.session_id = s.id
-		          AND ha.state = 'abandoned'
-		          AND ha.trigger_kind = 'auto'),
-		       s.agent_id, m.owner_user_id, ag.name, COALESCE(ag.agent_type, ''),
-		       COALESCE(s.adapter, ''), m.name, COALESCE(s.code, ''), s.role
-		FROM sessions s
-		JOIN agents ag ON ag.id = s.agent_id
-		JOIN machines m ON m.id = ag.machine_id
-		WHERE s.id = $1
-	`, sessionID).Scan(&abandoned, &agentID, &ownerUserID, &agentName, &agentType, &adapter, &machineName, &code, &role)
-	if err != nil {
-		return fmt.Errorf("load session %d for the auto handoff breaker: %w", sessionID, err)
-	}
-	if !domain.AutoHandoffBreakerTripped(abandoned) {
-		return nil
-	}
-	tag, err := q.Exec(ctx, `
-		UPDATE sessions
-		SET auto_successor_excluded = TRUE
-		WHERE id = $1
-		  AND NOT COALESCE(auto_successor_excluded, FALSE)
-	`, sessionID)
-	if err != nil {
-		return fmt.Errorf("exclude session %d after repeated handoff abandons: %w", sessionID, err)
-	}
-	if tag.RowsAffected() == 0 {
-		return nil
-	}
-
-	label := fmt.Sprintf("%s@%s#%s", agentName, machineName, code)
-	if role != nil && *role != "" {
-		label = fmt.Sprintf("%s (%s)", label, *role)
-	}
-	content := domain.HandoffLineAutoSuspended(label, abandoned)
-	data, _ := json.Marshal(map[string]any{
-		"session_id":     sessionID,
-		"abandoned_auto": abandoned,
-	})
-	rows, err := q.Query(ctx, `
-		SELECT t.id
-		FROM threads t
-		JOIN thread_participants tp ON tp.thread_id = t.id
-		WHERE tp.session_id = $1
-		  AND t.state = 'open'
-	`, sessionID)
-	if err != nil {
-		return fmt.Errorf("list open threads of session %d for the auto handoff breaker: %w", sessionID, err)
-	}
-	// Drain the cursor before writing: one connection cannot pipeline a
-	// reader and a writer.
-	var threadIDs []int64
-	for rows.Next() {
-		var threadID int64
-		if err := rows.Scan(&threadID); err != nil {
-			rows.Close()
-			return fmt.Errorf("scan open thread of session %d: %w", sessionID, err)
-		}
-		threadIDs = append(threadIDs, threadID)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, threadID := range threadIDs {
-		// The launch_failed event covers the outcome of the failed launches;
-		// the event vocabulary is closed by a schema check.
-		if _, _, err := insertSystemMessage(ctx, q, threadID, content, "launch_failed", data, &agentID, &sessionID, now); err != nil {
-			return err
-		}
-	}
-
-	var ownerPtr *int64
-	if ownerUserID > 0 {
-		uid := ownerUserID
-		ownerPtr = &uid
-	}
-	inc := domain.BuildAutoHandoffBreakerIncident(
-		sessionID,
-		ownerPtr,
-		machineName,
-		agentName,
-		code,
-		domain.SessionTool(adapter, agentType),
-		label,
-		abandoned,
-		now,
-	)
-	if _, err := q.Exec(ctx, `
-		INSERT INTO connector_incidents (
-			kind, severity, machine, owner_user_id, agent, session_code, tool,
-			message, details, occurred_at, created_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11)
-	`,
-		inc.Kind,
-		inc.Severity,
-		inc.Machine,
-		inc.OwnerUserID,
-		inc.Agent,
-		inc.SessionCode,
-		inc.Tool,
-		inc.Message,
-		string(inc.Details),
-		inc.OccurredAt,
-		inc.CreatedAt,
-	); err != nil {
-		return fmt.Errorf("record auto handoff breaker incident for session %d: %w", sessionID, err)
-	}
-	return nil
 }
 
 func (r *WorkerRepo) ListPendingHandoffEnds(ctx context.Context) ([]ports.WorkerPendingHandoffEnd, error) {

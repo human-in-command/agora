@@ -44,9 +44,3 @@ type autoHandoffSettingsFallbackResponse struct {
 	WarmHibernateFallbackRequests *int     `json:"warm_hibernate_fallback_requests"`
 	WarmHibernateFallbackTokens   *int64   `json:"warm_hibernate_fallback_tokens"`
 }
-
-// sessionAutoHandoffResponse is the answer of PUT /api/v3/ui/sessions/{id}/auto-handoff.
-type sessionAutoHandoffResponse struct {
-	SessionID int64 `json:"session_id"`
-	Excluded  bool  `json:"excluded"`
-}

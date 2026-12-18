@@ -226,7 +226,6 @@ func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) u
 		PresenceAt:          usageTimeStrPtr(presAt),
 		Handoff:             buildUISessionHandoff(sr),
 		TakeoverOf:          takeoverVal,
-		AutoHandoffExcluded: sr.AutoExcl,
 	}
 }
 

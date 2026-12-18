@@ -32,7 +32,6 @@ type UISessionListRow struct {
 	AccountLabel     string
 	BillingTier      domain.BillingTier
 	DelivBlocked     *string
-	AutoExcl         bool
 	Deliverer        *string
 	HeartbeatAt      *time.Time
 	Caps             []byte

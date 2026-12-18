@@ -28,7 +28,7 @@ func (r *SessionRepo) ListUISessions(ctx context.Context, ownerUserID int64) ([]
 			&sr.CWD,
 			&sr.StartedAt, &sr.EndedAt, &sr.EndReason, &sr.LastSeenAt,
 			&sr.Model, &sr.Reasoning, &sr.ToolAccountID, &sr.AccountProvider, &sr.AccountLabel, &sr.BillingTier, &sr.DelivBlocked,
-			&sr.AutoExcl, &sr.Deliverer, &sr.HeartbeatAt, &sr.Caps, &sr.InstCaps,
+			&sr.Deliverer, &sr.HeartbeatAt, &sr.Caps, &sr.InstCaps,
 			&sr.CtxUsed, &sr.CtxMax, &sr.MNature, &sr.MState, &sr.MReason, &sr.MMeasuredAt, &sr.MMeasuredFor,
 			&sr.TokensInput, &sr.TokensOutput, &sr.TokensCacheRead, &sr.TokensCacheWrite, &sr.TokensRequests,
 			&sr.HandoffID, &sr.HandoffState, &sr.HandoffHasNote, &sr.HandoffTrigger, &sr.HandoffReason,
@@ -218,7 +218,7 @@ func uiSessionsListQuery() string {
 		       CASE WHEN LOWER(COALESCE(ta.type, '')) = 'local' THEN 'local'
 		            ELSE COALESCE(NULLIF(ta.billing_tier_override, ''), NULLIF(ta.billing_tier, ''), '') END,
 		       s.delivery_blocked,
-		       s.auto_successor_excluded, COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
+		       COALESCE(sd.deliverer, s.deliverer), COALESCE(sd.heartbeat_at, s.deliverer_at),
 		       s.capabilities,
 		       (SELECT i.capabilities FROM installations i
 		        WHERE i.machine_id = m.id AND LOWER(i.tool) = LOWER(a.agent_type) LIMIT 1),

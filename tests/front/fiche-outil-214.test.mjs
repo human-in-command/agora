@@ -26,11 +26,10 @@ const R = await imp('network-pure.js');
 const A = await imp('activity-pure.js');
 const G = await imp('session-actions-pure.js');
 const F = await imp('plan-metering.js');
-const RA = await imp('auto-handoff-pure.js');
 const I = await imp('network-icons.js');
 const O = await imp('outils.js');
 
-test('outil factice : scène, activité, effort, forfaits, relève', () => {
+test('outil factice : scène, activité, effort, forfaits', () => {
   assert.equal(R.toolOf('factice'), 'codex');
   assert.equal(R.accountOf('factice', null), 'glm');
   assert.equal(A.shortTool('factice'), 'Fac');
@@ -39,6 +38,5 @@ test('outil factice : scène, activité, effort, forfaits, relève', () => {
   const hist = { start: '2026-11-13T00:00:00Z', step_min: 60,
     sessions: [{ tool: 'factice', slices: [{ t: '2026-11-13T00:00:00Z', input: 10, output: 5 }] }] };
   assert.deepEqual([...F.tokensByProvider(hist, 3).keys()], ['acme']);
-  assert.ok(RA.TOOLS.includes('factice'));
 });
 

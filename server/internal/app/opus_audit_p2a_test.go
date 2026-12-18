@@ -544,7 +544,7 @@ func TestAutoHandoffGuardsPostgres(t *testing.T) {
 		t.Fatalf("expected second session to trigger after 1 min global interval, got %+v", acks2Allowed)
 	}
 
-	// 4. Abandoning 2 handoffs on sessLaunched1ID automatically sets auto_successor_excluded = TRUE.
+	// 4. Abandoning 2 handoffs on sessLaunched1ID leaves the guard counting them.
 	var firstHandoffID int64
 	if err := pool.QueryRow(ctx, `
 		SELECT id FROM handoffs WHERE session_id = $1 AND state IN ('handoff_note', 'launch') ORDER BY id DESC LIMIT 1
@@ -573,12 +573,12 @@ func TestAutoHandoffGuardsPostgres(t *testing.T) {
 	if ok, err := workerRepo.AbandonHandoff(ctx, h2.ID, "expired 2", clk.Now()); err != nil || !ok {
 		t.Fatalf("AbandonHandoff #2: ok=%v err=%v", ok, err)
 	}
-	excluded, err := orchRepo.IsSessionAutoSuccessorExcluded(ctx, sessLaunched1ID)
+	guard, err := orchRepo.GetSessionAutoHandoffGuard(ctx, sessLaunched1ID)
 	if err != nil {
-		t.Fatalf("IsSessionAutoSuccessorExcluded: %v", err)
+		t.Fatalf("GetSessionAutoHandoffGuard: %v", err)
 	}
-	if !excluded {
-		t.Fatalf("expected auto_successor_excluded=true after 2 abandoned handoffs")
+	if guard.AbandonedCount != 2 {
+		t.Fatalf("guard.AbandonedCount = %d after 2 abandoned auto handoffs, want 2", guard.AbandonedCount)
 	}
 
 	// 5. Refusal cooldown: record a refusal and verify cooldown blocks immediate retry.

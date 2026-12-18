@@ -82,7 +82,6 @@ func (s *WorkerService) evaluateAndTriggerWarmHibernate(ctx context.Context, row
 	dec := domain.EvaluateWarmHibernate(row.Settings, domain.WarmHibernateCandidate{
 		SessionID:                row.SessionID,
 		SessionEnded:             row.SessionEnded,
-		AutoSuccessorExcluded:    row.AutoSuccessorExcluded,
 		LaunchedByAgora:          row.LaunchedByAgora,
 		HasActiveHandoff:         row.HasActiveHandoff,
 		AlreadyRelayed:           row.AlreadyRelayed,
