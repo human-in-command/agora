@@ -25,6 +25,7 @@ export const SCENE_MODULES = [
   'network-sieve.js',
   'network-birth.js',
   'network-sizes.js',
+  'network-forces.js',
   'network-session-state.js',
 ];
 

@@ -9,11 +9,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { sceneSource } from './network-scene-source.mjs';
 import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const R = await import(STATIC + 'js/network-pure.js');
-const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
+const SCENE = sceneSource();   // the scene and the modules cut out of it
 
 const thread = { id: 't:1', fil: { id: 1 } };
 const session = { id: 's:a', sess: { code: 'a' } };

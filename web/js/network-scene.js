@@ -21,7 +21,7 @@ import { collectB2SharingModel, hasActiveSharing, nodeVisibleUnderLayers, organi
 import { hoverNeighborhood } from './neighborhood-pure.js';
 import { liveContextMetrics, showsHibernatedBadge } from './warm-hibernate-pure.js';
 import { modelPill } from './model-pure.js';
-import { ARRIVAL, advance, startBase, createSwipe, createDeliveries, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos, accountOf, DAY_CURVE, lastActivity, layoutIslets, machineOf, toolOf, fogDensity, livelinessState, threadDressing, strokeTint, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
+import { ARRIVAL, advance, startBase, createSwipe, createDeliveries, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, visibleRepoName, longPeriod, separationOn, separateRepos, accountOf, DAY_CURVE, lastActivity, layoutIslets, machineOf, toolOf, fogDensity, livelinessState, threadDressing, strokeTint, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
 import { dressBands, LABEL_K } from './network-bands.js';
 import { createWaves } from './network-waves.js';
 import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
@@ -44,7 +44,8 @@ import { tracking } from './network-tracking.js';
 import { backgroundJob, nodeWorks, sessionSceneColor, sessionSceneState, sessionSceneWorks, sessionWorks } from './network-session-state.js';
 import { linkShown, passes, shownOf, sieve, veil } from './network-sieve.js';
 import { FADE_MS, born, melt } from './network-birth.js';
-import { isB2SharedThread, nodeRadius, part, radiusHuman, radiusOf, threadRadius, volume } from './network-sizes.js';
+import { isB2SharedThread, nodeRadius, radiusHuman, radiusOf, threadRadius, volume } from './network-sizes.js';
+import { AGENT_THREAD, FORCES_PLAIN, HUMAN_THREAD, LINKS, agentThread, humanThread, plainLink, plainLoad } from './network-forces.js';
 export { closeDialogOneForOne } from './network-one-to-one.js';   // read by app.js, which loads the scene lazily
 export { graph };
 
@@ -1972,45 +1973,6 @@ function adjustForces(G) {
     ? (plainLink(l) + radiusOf(l.source) + radiusOf(l.target)) * LINKS * (agentThread(l) ? AGENT_THREAD : humanThread(l) ? HUMAN_THREAD : 1) : 40))
     .strength((l) => (rendered().epure && treeLink(graph.hier, l) ? FORCES_PLAIN.tige
       : 1 / Math.max(1, Math.min(l.source.__deg || 1, l.target.__deg || 1))));
-}
-
-/**
- * (the user felt some sessions were too close, repulsion was lacking, it had gone too far):
- * between all, 70% of the former repulsion (-300 for a thread, -150 for a session, × the
- * subtree mass), up to 300; stems at 0.7.
- * Later (weaker repulsion: shorter links, tighter sessions): 35% instead of 70%. Then (go
- * lower down): 15%, and sisters repel half as much (`network-pure.TREE`).
- */
-const FORCES_PLAIN = { part: 0.15, portee: 300, tige: 0.7 };
-function plainLoad(n) {
-  return (n.fil ? -300 : -150) * FORCES_PLAIN.part * treeMass(graph.hier && graph.hier.get(n.id));
-}
-
-/**
- * (reduce by 1/5 the distance between thread and agents): a link between a thread and an
- * agent session is 4/5 of its length. Then: all links, the user's included, again × 4/5
- * (`LIENS`); a thread <-> session link is thus 0.64 of the original.
- * Then the user's link to their threads, also × 4/5 (`HUMAN_THREAD`). Then × 4/5 again
- * everywhere (`LIENS` 0.8 -> 0.64).
- */
-const LINKS = 0.64;
-const AGENT_THREAD = 0.8;
-const HUMAN_THREAD = 0.8;
-/** A line from a human (not a guest) to a thread: thin, in their colour (`threadLineKind`). */
-function humanThread(l) {
-  return threadLineKind(l.source, l.target) === 'human';
-}
-/** A line from a session or a guest to a thread (`threadLineKind`). */
-function agentThread(l) {
-  return threadLineKind(l.source, l.target) === 'agent';
-}
-/**
- * short lines, shortening as they move away from the user.
- */
-function plainLink(l) {
-  const p = (x) => { const h = graph.hier && graph.hier.get(typeof x === 'object' ? x.id : x); return h ? h.prof : 2; };
-  const depth = Math.max(p(l.source), p(l.target));
-  return depth <= 1 ? 60 : depth === 2 ? 40 : 28;
 }
 
 function initGraph() {
