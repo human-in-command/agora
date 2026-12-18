@@ -32,6 +32,7 @@ export const SCENE_MODULES = [
   'network-envelopes.js',
   'network-beams.js',
   'network-g5-facts.js',
+  'network-plates.js',
   'network-session-state.js',
 ];
 
