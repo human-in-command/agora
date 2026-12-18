@@ -24,7 +24,7 @@ import { hoverNeighborhood } from './neighborhood-pure.js';
 import { liveContextMetrics, showsHibernatedBadge } from './warm-hibernate-pure.js';
 import { sessionAnswerLine } from './session-answer-pure.js';
 import { modelPill } from './model-pure.js';
-import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, drawnThreadSessions, drawnSessionThreadCount, drawnHumanThreads, drawnHumanThreadCount, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos, relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity, tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
+import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos, relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity, tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
 import { formatAgentAddress } from './agent-address-pure.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { dressBands, LABEL_K } from './network-bands.js';
@@ -41,6 +41,7 @@ import { gleamTexture, backgroundTexture } from './network-textures.js';
 import { forgetMetalConfig, disposeEditorialPbr, editorialMetalConfig, editorialSilverMat, syncEditorialPbr } from './network-metal.js';
 import { mat, mix } from './network-render-kit.js';
 import { OFFERED_RENDERS, RENDERS, renderedName, selectRendered, rendered } from './network-renders.js';
+import { humKey, humanDrawnThreads, recentMin, relayedText, sessKey, sessionDrawnThreads } from './network-facts.js';
 export { graph };
 
 // -- the 3D graph ------------------------------------------------------------------
@@ -3394,16 +3395,6 @@ function sessionTag(el, s) {
     h('span', { class: 'gl-more' }, detailsSession(s))]);
 }
 
-/** Drawn threads currently linked to session `s` in the active scene. */
-function sessionDrawnThreads(s) {
-  return drawnSessionThreadCount(s, graph.sceneThreads, replayCut() !== null);
-}
-
-/** Threads currently linked to human `x` in the active scene. */
-function humanDrawnThreads(x) {
-  return drawnHumanThreadCount(x, graph.sceneThreads, replayCut() !== null);
-}
-
 /** What `detailsSession` reads, for the card signature. */
 function detailSig(s) {
   return [formatAgentAddress(s, { shortModel: false }) || sessionAddress(s), textPresence(s), agoView(s), s.waiting, s.warning,
@@ -3476,28 +3467,6 @@ addEventListener('odea:activite', () => {
     if (el) sessionTag(el, s);
   }
 });
-
-/**
- * The key of a session node: the handle keeps the visual identity (agent color), the session
- * code distinguishes the ball; fallback without code: the number, always present. A handoff
- * chain keeps the code of its first session (`chain`): the successor takes over the node,
- * its place and lines, without a node "popping".
- */
-function sessKey(s) { return `s:${s.agent_handle}#${s.chain || s.code || s.session_id}`; }
-
-/**
- * The key of a human node: the handle alone: a human has neither session nor code, and the
- * handle name@machine is unambiguous.
- */
-/**
- * The key of a human or guest. That of a guest changes with the state of their access: the
- * three node is built once, in its colors; a revocation must redo it (pale) without
- * reloading the page.
- */
-function humKey(x) {
-  const inv = x && x.invite ? (graph.invites || []).find((i) => i.handle === x.handle) : null;
-  return `h:${x.handle}${inv && !inv.active ? '|clos' : ''}`;
-}
 
 // The Work / Personal mode each overview read was filtered under: the scene resets its
 // layout when a read of another mode arrives, not when the selector moves (a replay of the
@@ -4768,18 +4737,6 @@ const tracking = {
   pool: [],                  // reused points (head and trail): { coeur, halo }
 };
 const ELECTRONS_BY_DELIVERY = 5; // a delivery of n messages: n electrons, at most 5
-
-/** "handed off 2 times": the trace of a handoff chain. */
-export function relayedText(s) {
-  const n = s.handed_off || 0;
-  return n ? tn('net.relayed_times', n) : '';
-}
-
-/** The window of the `recents` counters (minutes), server threshold. */
-export function recentMin() {
-  const thr = graph.thr || {};
-  return thr.recent_min != null ? thr.recent_min : 10;
-}
 
 /** Gateway guest agent types accepted across v2/v3 payloads. */
 const isGuestAgentType = (t) => t === 'guest' || t === 'invite';
