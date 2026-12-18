@@ -435,14 +435,16 @@ export function createLaunch(ctx) {
         : (c.outil === draft.outil
           && (!c.modeleId || draft.modele === c.modeleId)
           && (!c.effort || draft.effort === c.effort)));
-      const under = c.sature && c.entree.fallback
-        ? tp('cp.saturated_fallback', { role: modelSelectionRoleName(c.entree.fallback) })
-        : `${c.cible.model}${c.cible.filling == null ? '' : ` · ${Math.round(c.cible.filling)}\u00a0%`}${c.sature ? tp('cp.saturated_suffix') : ''}`;
+      const under = !c.cible.model
+        ? tp('cp.level_unavailable')
+        : c.sature && c.entree.fallback
+          ? tp('cp.saturated_fallback', { role: modelSelectionRoleName(c.entree.fallback) })
+          : `${c.modeleId || c.cible.model}${c.cible.filling == null ? '' : ` · ${Math.round(c.cible.filling)}\u00a0%`}${c.sature ? tp('cp.saturated_suffix') : ''}`;
       rolesGrid.appendChild(h('button', {
         type: 'button',
         class: 'fp-arb-role' + (isActive ? ' on' : '') + (c.sature ? ' sature' : ''),
         disabled: !c.disponible,
-        title: `${c.libelle} (${c.aide})\n${c.explication}`,
+        title: [`${c.libelle} (${c.aide})`, c.explication].filter(Boolean).join('\n'),
         onclick: () => {
           if (!c.disponible) return;
           applyLevelCard(c);
