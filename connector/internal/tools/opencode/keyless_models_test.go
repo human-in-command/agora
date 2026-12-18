@@ -78,3 +78,11 @@ func TestModernTurnArgsDropDirAndVariant(t *testing.T) {
 
 func joinArgs(a []string) string  { return strings.Join(a, " ") }
 func contains(s, sub string) bool { return strings.Contains(s, sub) }
+
+func TestVersionIn(t *testing.T) {
+	for out, want := range map[string]string{"1.19.6\n": "1.19.6", "opencode v2.6.3\n": "2.6.3", "v2.6.3": "2.6.3", "opencode\n": "", "": ""} {
+		if got := versionIn(out); got != want {
+			t.Errorf("versionIn(%q) = %q, want %q", out, got, want)
+		}
+	}
+}
