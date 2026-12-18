@@ -329,5 +329,11 @@ func (s *OrchestrationService) ReportTurnSuccess(ctx context.Context, actor doma
 	if err != nil {
 		return err
 	}
-	return s.repo.ClearTurnBlockage(ctx, sess.ID)
+	if err := s.repo.ClearTurnBlockage(ctx, sess.ID); err != nil {
+		return err
+	}
+	// The first successful turn of a session on a free account ends its pause (and
+	// the single trial it may hold).
+	s.clearFreeAccountBackoffAfterTurn(ctx, sess)
+	return nil
 }

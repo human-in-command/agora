@@ -455,6 +455,9 @@ func (s *OrchestrationService) createLaunchActionInTx(txCtx context.Context, inp
 	if err != nil {
 		return launchCreationResult{}, err
 	}
+	if err := s.claimLaunchTrialInTx(txCtx, input); err != nil {
+		return launchCreationResult{}, err
+	}
 	actionID := createdAction.ID
 	if err := s.consumeMaxLevelApproval(txCtx, input.actor, input.approvedBy, "spawn", &actionID, nil); err != nil {
 		return launchCreationResult{}, err

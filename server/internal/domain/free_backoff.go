@@ -185,6 +185,12 @@ func WriteAccountBackoff(caps []byte, st *AccountBackoff) []byte {
 		_ = json.Unmarshal(caps, &root)
 	}
 	delete(root, accountBackoffLegacyKey)
+	// Writing the pause ends the single trial: a new failure starts another
+	// pause, a success clears it. An explicit null, not a missing key, so that a
+	// writer holding an older read cannot be taken for one that kept the trial.
+	if _, ok := root[TrialKey]; ok {
+		root[TrialKey] = nil
+	}
 	if st == nil {
 		delete(root, AccountBackoffKey)
 	} else {
