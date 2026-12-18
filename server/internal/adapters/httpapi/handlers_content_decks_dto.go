@@ -247,7 +247,7 @@ type deckListResponse struct {
 type deckDetailResponse struct {
 	deckResponse
 	ModifiedAt    string           `json:"modified_at"`
-	GlobalRemarks []map[string]any `json:"global_remarks"`
+	GlobalRemarks []remarkResponse `json:"global_remarks"`
 	OpenProposals int              `json:"open_proposals"`
 	ToReview      int              `json:"to_review"`
 	HumanState    deckHumanState   `json:"human_state"`
