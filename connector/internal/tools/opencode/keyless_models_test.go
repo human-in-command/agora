@@ -86,3 +86,24 @@ func TestVersionIn(t *testing.T) {
 		}
 	}
 }
+
+func TestLogLevelIsLowercaseOnlyForTheModernCLI(t *testing.T) {
+	level := func(modern bool) string {
+		argv, err := OpenCodeCommand("linux", "/bin/opencode", Turn{Invite: "hi", Folder: "/r", Modern: modern})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, a := range argv {
+			if a == "--log-level" {
+				return argv[i+1]
+			}
+		}
+		return ""
+	}
+	if got := level(true); got != "error" {
+		t.Errorf("modern --log-level = %q, want error", got)
+	}
+	if got := level(false); got != "ERROR" {
+		t.Errorf("legacy --log-level = %q, want ERROR", got)
+	}
+}

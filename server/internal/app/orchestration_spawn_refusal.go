@@ -352,7 +352,7 @@ func formatSpawnRefusalMessage(role, machine, tool, model, reason, reasonCode st
 	meta := make([]string, 0, 3)
 	toolSpec := tool
 	if model != "" {
-		if toolSpec != "" {
+		if toolSpec != "" && !strings.HasPrefix(model, tool+"/") {
 			toolSpec += "/" + model
 		} else {
 			toolSpec = model

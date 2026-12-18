@@ -14,3 +14,12 @@ test('only a tool that needs a model and declares none is blocked', () => {
   assert.deepEqual(tools.get('a'), ['claude-code']);
   assert.deepEqual(tools.get('b'), ['opencode']);
 });
+
+import { formatSpawnRefusalHeadline } from '../../web/js/spawn-refusal-pure.js';
+
+test('a model already qualified by its provider is not prefixed by the tool again', () => {
+  const h = (tool, model) => formatSpawnRefusalHeadline({ tool, model, state: 'failed' });
+  assert.match(h('opencode', 'opencode/muse-ember-1.1-free'), /\(opencode\/muse-ember-1\.1-free\)/);
+  assert.doesNotMatch(h('opencode', 'opencode/muse-ember-1.1-free'), /opencode\/opencode/);
+  assert.match(h('opencode', 'openrouter/x:free'), /\(opencode\/openrouter\/x:free\)/);
+});

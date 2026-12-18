@@ -19,7 +19,8 @@ export function formatSpawnRefusalHeadline(d) {
   const machine = String(d.machine || '').trim();
   const tool = String(d.tool || '').trim();
   const model = String(d.model || '').trim();
-  const toolModel = tool && model ? `${tool}/${model}` : (tool || model);
+  // A model already qualified by the tool's own provider (`opencode/muse…`) is not prefixed again.
+  const toolModel = tool && model && !model.startsWith(`${tool}/`) ? `${tool}/${model}` : (model || tool);
   let headline = isEn
     ? (role ? `Spawn ${failed ? 'failed' : 'refused'} for "${role}"` : `Spawn ${failed ? 'failed' : 'refused'}`)
     : `Lancement ${failed ? 'échoué' : 'refusé'}${role ? ` pour « ${role} »` : ''}`;
