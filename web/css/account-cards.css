@@ -17,9 +17,6 @@
 @media (max-width: 640px) {
   .mwithdrawn .when { margin-left: 0; flex-basis: 100%; }
 }
-/* Enrolling a machine from the interface. */
-.enr-guide > summary { cursor: pointer; font-weight: 600; font-size: 14.5px; }
-.enr-steps { margin: 10px 0 2px 20px; font-size: 14px; color: var(--muted); display: flex; flex-direction: column; gap: 8px; }
 /* Connecting a machine: a line to paste. The lines
    wrap instead of scrolling: on the phone, one sees the whole command
    before copying it. */
@@ -253,9 +250,6 @@
 #view-postes .mc-admin .confirm { margin: 0; }
 #view-postes .mc-admin .mtoken .actions { margin-top: 8px; }
 #view-postes .mc-admin .idents { border-top: none; padding-top: 2px; }
-/* the enrollment desk, with the panel that connects a machine */
-#view-postes .machines-enroll { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 14px; }
-#view-postes .machines-enroll > .section-title, #view-postes .machines-enroll > .enr-guide { grid-column: 1 / -1; }
 #view-postes .enr-card { margin: 0; }
 #view-postes .mwithdrawn-list { border: 1px dashed var(--line); border-radius: 14px; padding: 4px 18px; }
 /* -- the accounts, plans as large gauges (Subscriptions) -- */
