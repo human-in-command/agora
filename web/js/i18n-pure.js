@@ -4906,6 +4906,7 @@ export const DICT = {
     'srv.warn_no_open_session': '{nom} n’a aucune session ouverte : il ne lira qu’à sa prochaine session',
     'srv.warn_ide_turn': '{nom} reçoit au prochain tour de l’IDE',
     'srv.warn_not_woken': '{nom} ne sera pas réveillée par Odea',
+    'srv.not_received': 'La session {code} ({qui}) n’a pas reçu le message #{id} dans ce fil depuis {duree} alors que son poste semble en ligne ; vérifie le connecteur sur ce poste.',
     'srv.warn_not_woken_reason': '{nom} ne sera pas réveillée par Odea : {raison}',
 
     'ref.thread': 'fil « {title} »',
@@ -9780,6 +9781,7 @@ export const DICT = {
     'srv.warn_no_open_session': '{nom} has no open session: it will only read on its next session',
     'srv.warn_ide_turn': '{nom} receives on the next IDE turn',
     'srv.warn_not_woken': '{nom} will not be woken by Odea',
+    'srv.not_received': 'Session {code} ({qui}) has not received message #{id} in this thread for {duree} while its machine appears online; check the connector on that machine.',
     'srv.warn_not_woken_reason': '{nom} will not be woken by Odea: {raison}',
 
     'ref.thread': 'thread “{title}”',
@@ -9823,6 +9825,8 @@ const SERVER_TEXT_KEYS = {
 
 /** @type {Array.<[RegExp, (m: RegExpMatchArray) => string]>} */
 const SERVER_TEXT_PATTERNS = [
+  [/^Session (.+?) \((.+?)\) has not received message (\d+) in this thread for (.+?) while its machine appears online; check the connector on that machine\.$/i,
+    (m) => tp('srv.not_received', { code: m[1], qui: m[2], id: m[3], duree: m[4] })],
   [/^(.+?)\s+has no open session\s*:\s*it will only read on its next session$/i,
     (m) => tp('srv.warn_no_open_session', { nom: m[1] })],
   [/^(.+?)\s+receives on the next IDE turn$/i,

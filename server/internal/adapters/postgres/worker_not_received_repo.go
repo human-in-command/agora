@@ -1,0 +1,85 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"agora/server/internal/ports"
+)
+
+// ListMessageNotReceivedCandidates returns, for each open and online session
+// participating in an open thread, the first message its thread receipts
+// have not reached (thread_receipts.received_upto behind it). The lag is
+// read from receipts only: a session that received the messages but stayed
+// silent is normal and never appears here (#1039). Reachability is the
+// session's own heartbeat (sessions.last_seen_at).
+func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now time.Time, maxOnlineAge time.Duration) ([]ports.MessageNotReceivedCandidate, error) {
+	q := QuerierFromContext(ctx, r.pool)
+	rows, err := q.Query(ctx, `
+		SELECT s.id, s.agent_id, COALESCE(s.code, ''), a.name, m.name,
+		       COALESCE(s.adapter, ''), a.agent_type, s.last_seen_at,
+		       tp.thread_id,
+		       MIN(msg.id) AS lagging_message_id,
+		       MIN(msg.created_at) AS lagging_since,
+		       COALESCE(MAX(r.received_upto), 0) AS received_upto
+		FROM sessions s
+		JOIN agents a ON a.id = s.agent_id
+		JOIN machines m ON m.id = a.machine_id
+		JOIN thread_participants tp ON tp.agent_id = a.id
+		     AND (tp.session_id IS NULL OR tp.session_id = s.id)
+		JOIN threads t ON t.id = tp.thread_id AND t.state = 'open'
+		LEFT JOIN thread_receipts r ON r.session_id = s.id AND r.thread_id = tp.thread_id
+		JOIN messages msg ON msg.thread_id = tp.thread_id
+		     AND msg.id > COALESCE(r.received_upto, 0)
+		     AND msg.id > tp.reads_from
+		     AND msg.kind <> 'system'
+		     AND msg.deleted_at IS NULL
+		     AND msg.archived_at IS NULL
+		     AND msg.author_session IS DISTINCT FROM s.id
+		WHERE s.ended_at IS NULL
+		  AND a.agent_type <> 'human'
+		  AND m.retired_at IS NULL
+		  AND s.push_paused_at IS NULL
+		  AND s.delivery_blocked IS NULL
+		  AND s.last_seen_at >= $1
+		GROUP BY s.id, a.id, m.name, tp.thread_id
+		ORDER BY lagging_since ASC, s.id ASC, tp.thread_id ASC
+	`, now.Add(-maxOnlineAge))
+	if err != nil {
+		return nil, fmt.Errorf("list message not received candidates: %w", err)
+	}
+	defer rows.Close()
+
+	var out []ports.MessageNotReceivedCandidate
+	for rows.Next() {
+		var c ports.MessageNotReceivedCandidate
+		if err := rows.Scan(
+			&c.SessionID, &c.AgentID, &c.Code, &c.AgentName, &c.MachineName,
+			&c.Adapter, &c.AgentType, &c.LastSeenAt,
+			&c.ThreadID, &c.LaggingMessageID, &c.LaggingSince, &c.ReceivedUpto,
+		); err != nil {
+			return nil, fmt.Errorf("scan message not received candidate: %w", err)
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate message not received candidates: %w", err)
+	}
+	return out, nil
+}
+
+// PostMessageNotReceivedAlertLine inserts the factual system line warning a thread
+// that one of its sessions has not received a message while appearing online.
+// It returns the inserted message id, or 0 when the thread no longer shows the
+// line (closed thread, filtered team line).
+func (r *WorkerRepo) PostMessageNotReceivedAlertLine(ctx context.Context, threadID, sessionID int64, body string, now time.Time) (int64, error) {
+	msgID, shown, err := insertSystemMessage(ctx, QuerierFromContext(ctx, r.pool), threadID, body, "", nil, nil, &sessionID, now)
+	if err != nil {
+		return 0, fmt.Errorf("post message not received alert line in thread %d: %w", threadID, err)
+	}
+	if !shown {
+		return 0, nil
+	}
+	return msgID, nil
+}
