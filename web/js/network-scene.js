@@ -21,7 +21,7 @@ import { collectB2SharingModel, nodeVisibleUnderLayers, organizationSummary, tea
 import { hoverNeighborhood } from './neighborhood-pure.js';
 import { liveContextMetrics, showsHibernatedBadge } from './warm-hibernate-pure.js';
 import { modelPill } from './model-pure.js';
-import { ARRIVAL, createSwipe, decide, arrivalBrake, arrivalPlan, outOfFrame, newIds, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, visibleRepoName, longPeriod, separationOn, separateRepos, accountOf, DAY_CURVE, lastActivity, layoutIslets, machineOf, toolOf, fogDensity, threadDressing, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins } from './network-pure.js';
+import { ARRIVAL, createSwipe, decide, arrivalBrake, arrivalPlan, outOfFrame, newIds, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, visibleRepoName, longPeriod, separationOn, separateRepos, accountOf, DAY_CURVE, lastActivity, layoutIslets, machineOf, toolOf, fogDensity, threadDressing, framingBox, FRAMING, framingCorrection, createSceneLoop } from './network-pure.js';
 import { dressBands, LABEL_K } from './network-bands.js';
 import { createWaves } from './network-waves.js';
 import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
@@ -47,6 +47,7 @@ import { isB2SharedThread, nodeRadius, radiusHuman, radiusOf, threadRadius } fro
 import { AGENT_THREAD, FORCES_PLAIN, HUMAN_THREAD, LINKS, agentThread, humanThread, plainLink, plainLoad } from './network-forces.js';
 import { activeLayers, discardGlow, linkColor, linkMaterial, linkTemp, linkWidth, livelinessOf, updateGlows, usesVaultArc } from './network-links.js';
 import { drawElectrons, resumeElectrons } from './network-electrons.js';
+import { currentZone, usefulZone } from './network-zone.js';
 export { networkActivity } from './network-electrons.js';   // read by app.js, which loads the scene lazily
 export { closeDialogOneForOne } from './network-one-to-one.js';   // read by app.js, which loads the scene lazily
 export { graph };
@@ -3446,33 +3447,6 @@ function screenContent(wL, earlyH) {
       w: (v && v.el.__w) || 60, h: (v && v.el.__h) || 14 });
   }
   return { els, noms: names };
-}
-
-// the bars laid on the scene: tools, period and listening on top; heat legend, strip and
-// counters at the bottom.
-const SCENE_BARS = '.graph-tools, #view-reseau .ov-bar, #view-reseau .ov-rampe, #ov-stats, #ov-frise';
-
-/**
- * what those bars take from the panel, read from the DOM at each framing (they move with
- * width and on mobile): `{haut, bas}` in px (`network-pure.zoneMargins`).
- */
-function usefulZone(wL, earlyH) {
-  if (!graph.host) return { haut: 0, bas: 0 };
-  const hr = graph.host.getBoundingClientRect();
-  const rectList = [];
-  for (const el of document.querySelectorAll(SCENE_BARS)) {
-    if (el.hidden) continue;
-    const q = el.getBoundingClientRect();
-    rectList.push({ x0: q.left - hr.left, y0: q.top - hr.top, x1: q.right - hr.left, y1: q.bottom - hr.top });
-  }
-  return zoneMargins(rectList, wL, earlyH);
-}
-
-/** `usefulZone` for the frame loop: reread at most twice a second. */
-function currentZone(wL, earlyH) {
-  const t = performance.now();
-  if (!graph.zone || t - graph.zone.t > 500) graph.zone = { t, ...usefulZone(wL, earlyH) };
-  return graph.zone;
 }
 
 /**
