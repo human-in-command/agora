@@ -17,9 +17,9 @@
 
 import { $, api, clear, errorBox, h, toolName } from './core.js';
 import { isPlatformAdmin, setBadge } from './state.js';
-import { enrollDesk, freshAnnouncement, readAdminMachines, readEnrollments,
+import { freshAnnouncement, readAdminMachines, readEnrollments,
   removedBlock } from './admin.js';
-import { connectButton, connecting, connectPanel, reconnectButton, reconnectPanel } from './machine-connect.js';
+import { connectButton, connectPanel, reconnectButton, reconnectPanel } from './machine-connect.js';
 import { tn, tp } from './i18n-pure.js';
 import { contextMode } from './context-filter-pure.js';
 import { currentContextFilter } from './context-filter.js';
@@ -197,7 +197,6 @@ function pageHeader(columns, m) {
 function openPanels(columns, m) {
   const out = [
     connectPanel(CONNECT_VIEW, (p) => machineTools(p).filter((o) => o.etat !== 'excluded' && o.etat !== 'absent').length),
-    connecting() && m.enrollments ? enrollDesk({ pending: { items: [] }, recent: m.enrollments.recent }, loadMachineScreen) : null,
     ...columns.map((c) => (c.host ? reconnectPanel(c.host, CONNECT_VIEW) : null)),
   ].filter(Boolean);
   return out.length ? h('div', { class: 'ml-panels' }, out) : null;

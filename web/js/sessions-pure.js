@@ -60,7 +60,9 @@ const pct = (x) => (x && x.metrics && x.metrics.percent != null ? x.metrics.perc
  * compaction already requested (those are under "To compact"), the fullest first.
  */
 export function contextAlerts(list, threshold = ALERT_THRESHOLD) {
-  return (list || []).filter((x) => pct(x) != null && pct(x) > threshold && x.compaction_requested == null)
+  // A hibernated session's measure predates its sleep: no live context alert (#1039).
+  return (list || []).filter((x) => pct(x) != null && pct(x) > threshold && x.compaction_requested == null
+    && !isHibernatedSession(x))
     .sort((a, b) => pct(b) - pct(a));
 }
 

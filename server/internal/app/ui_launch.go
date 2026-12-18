@@ -24,6 +24,11 @@ type LaunchOffersSnapshot struct {
 	Choices            []ports.LaunchInventoryChoice
 	SuspendedProviders map[string]bool
 	Offers             []LaunchOfferEntry
+	// Machines: every active machine with its connector activity, so the
+	// handler can name a connected machine that offers no launch (#1039).
+	Machines []ports.LaunchMachineRow
+	// HasThread: the user already has a thread, open or closed (#1039).
+	HasThread bool
 }
 
 // GetLaunchOffersSnapshot loads launch choices, filters suspended providers,
@@ -74,10 +79,21 @@ func (s *UIService) GetLaunchOffersSnapshot(ctx context.Context, userID int64) (
 		})
 	}
 
+	machines, err := s.repo.ListLaunchMachines(ctx, userID)
+	if err != nil {
+		return LaunchOffersSnapshot{}, fmt.Errorf("list launch machines: %w", err)
+	}
+	hasThread, err := s.repo.UserHasAnyThread(ctx, userID)
+	if err != nil {
+		return LaunchOffersSnapshot{}, fmt.Errorf("check user threads: %w", err)
+	}
+
 	return LaunchOffersSnapshot{
 		Choices:            choices,
 		SuspendedProviders: suspended,
 		Offers:             offers,
+		Machines:           machines,
+		HasThread:          hasThread,
 	}, nil
 }
 

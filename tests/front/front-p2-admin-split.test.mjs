@@ -1,6 +1,7 @@
 // Regression guard for P2 Wave 18b: splitting web/js/admin.js (646 lines) into two
 // cohesive <= 600-line modules (admin.js, admin-logins.js) with acyclic imports,
-// sw.js parity, zero innerHTML, and all 8 public exports preserved.
+// sw.js parity, zero innerHTML, and all 7 remaining public exports preserved
+// (enrollDesk left with #1039-5: one block to plug a machine, the connect panel).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,7 +20,6 @@ const SPLIT_MODULES = [
 
 const PUBLIC_EXPORTS = [
   'enrollCard',
-  'enrollDesk',
   'freshAnnouncement',
   'loadLogins',
   'machineAdmin',
@@ -65,7 +65,7 @@ test('admin split modules introduce zero innerHTML/outerHTML/insertAdjacentHTML'
   }
 });
 
-test('admin.js preserves all 8 public exports', () => {
+test('admin.js preserves all 7 public exports', () => {
   const src = read('web/js/admin.js');
   for (const sym of PUBLIC_EXPORTS) {
     const re = new RegExp(`(?:export\\s+(?:async\\s+)?function\\s+${sym}\\b|export\\s*\\{[^}]*\\b${sym}\\b[^}]*\\})`);

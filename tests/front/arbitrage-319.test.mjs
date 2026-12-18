@@ -141,6 +141,25 @@ test('modelSelectionRoleCards prefers explicit target.tool over provider fallbac
   assert.equal(coord.disponible, true);
 });
 
+test('une carte sans offre sur ce poste ne nomme aucun modèle étranger (#1039)', () => {
+  const view = {
+    levels: {
+      40: { role: 'expert', model: 'claude-fable-5-2', tool_account: 'anthropic', tool: 'claude-code', filling: 12, saturated: false, explanation: 'claude-fable-5-2 (anthropic)' },
+      20: { role: 'agent', model: 'opencode-big', tool_account: 'opencode', tool: 'opencode', filling: 3, saturated: false, explanation: 'opencode-big (opencode)' },
+    },
+  };
+  const offers = [{ machine: 'host', tool: 'opencode', models: [{ id: 'opencode-big' }] }];
+  const cards = modelSelectionRoleCards(view, offers, 'host');
+  const expert = cards.find((c) => c.rang === 40);
+  assert.equal(expert.disponible, false);
+  assert.equal(expert.cible.model, '');
+  assert.equal(expert.explication, '');
+  const agent = cards.find((c) => c.rang === 20);
+  assert.equal(agent.disponible, true);
+  assert.equal(agent.cible.model, 'opencode-big');
+  assert.match(agent.explication, /opencode-big/);
+});
+
 test('modelSelectionRoleCards carries the effort a model serves its level with', () => {
   const view = { levels: { 40: { model: 'claude-opus-5-5-high', effort: 'high', tool: 'claude-code' } } };
   const offers = [{ machine: 'host', tool: 'claude-code', models: [{ id: 'claude-opus-5-5' }] }];

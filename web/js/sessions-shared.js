@@ -15,7 +15,7 @@ import { formatAgentAddress } from './agent-address-pure.js';
 import { endEffect, endText } from './session-actions.js';
 import { handoffTag, noHandoffCause, successorOf } from './handoff-pure.js';
 import { tags as autoTags } from './auto-handoff-pure.js';
-import { isHibernatedSession } from './warm-hibernate-pure.js';
+import { hibernatedContextView, isHibernatedSession } from './warm-hibernate-pure.js';
 import { sessionInitials } from './machines-pure.js';
 import { blockedText } from './core-pure.js';
 import { repoBase, createTints, LIGHT_BACKGROUNDS, DARK_BACKGROUNDS, sessionFold } from './tints-pure.js';
@@ -151,6 +151,8 @@ function namedGauge(kind, j) {
  * nothing reaches any more.
  */
 export function gauges(s) {
+  // A hibernated session holds only its handoff note: no live context share (#1039).
+  if (isHibernatedSession(s)) return [namedGauge('contexte', hibernatedContextView())];
   if (shownState(s) === 'injoignable') return null;
   const a = activitySession(s.id);
   const jt = workGauge(a ? timePart(a) : null);

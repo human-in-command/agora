@@ -300,6 +300,15 @@ button.fp-chip-b { cursor: pointer; }
 .fp-manual-override.no-levels { border: none; padding: 0; }
 .fp-manual-override.no-levels > summary { display: none; }
 
+/* First thread (#1039): only project + question show; levels, manual
+   tool/model and role fold behind the toggle until asked for. */
+.fp-first-bar { display: flex; }
+.fp-first-bar [hidden] { display: none; }
+.fp-launch-stream.fp-first-thread .fp-arb-block,
+.fp-launch-stream.fp-first-thread .fp-manual-override,
+.fp-launch-stream.fp-first-thread .fp-role-block { display: none; }
+.fp-launch-stream.fp-first-thread .fp-input-grid { grid-template-columns: 1fr; }
+
 /* Model band + effort pills side by side */
 .fp-model-strip { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   flex-wrap: wrap; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }

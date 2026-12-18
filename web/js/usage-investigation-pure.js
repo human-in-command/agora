@@ -44,10 +44,7 @@ import {
 
 export const USAGE_PRESETS = Object.freeze(['15m', '1h', '5h', '24h', '7d', '30d', '90d', 'quota', 'all']);
 export const USAGE_METRICS = Object.freeze(['quota', 'active', 'sessions', 'requests', 'raw']);
-// `high_ctx` peak-context flag: relative to the session's context window when known,
-// absolute fallback otherwise (mirrors the server auto-handoff default of 300k).
-export const HIGH_CONTEXT_THRESHOLD = 300_000;
-/** Share of the context window above which `high_ctx` fires when `context_max` is known. */
+/** Share of the model's own context window above which `high_ctx` fires (#1039). */
 export const HIGH_CONTEXT_RATIO = 0.75;
 
 const WINDOW_SPAN_MS = {
@@ -70,14 +67,16 @@ export function sessionActiveTokens(s) {
   return (Number(s.input) || 0) + (Number(s.output) || 0);
 }
 
-/** Whether a session's peak context is high: `>= 75%` of `context_max` when known, else the absolute `>= 300k` fallback; never for cumulative natures. */
+/** Whether a session's peak context is high: `>= 75%` of the model's own window.
+ * Without a known window there is nothing to measure against, so no flag (#1039);
+ * never for cumulative natures. */
 /** @param {UIUsageSessionRow|null|undefined} s @returns {boolean} */
 export function isHighContextSession(s) {
   if (!s || s.context_nature === 'cumulative') return false;
   const ctx = Number(s.context_used) || 0;
   const max = Number(s.context_max) || 0;
-  if (max > 0) return ctx / max >= HIGH_CONTEXT_RATIO;
-  return ctx >= HIGH_CONTEXT_THRESHOLD;
+  if (max <= 0) return false;
+  return ctx / max >= HIGH_CONTEXT_RATIO;
 }
 
 /** Structured anomaly signals on one usage session row (zero prose regex): `zero_msg`, `high_ctx`, `cache_rewrite`. */

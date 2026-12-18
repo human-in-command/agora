@@ -1,20 +1,18 @@
 /*
  * Odea v2 — the user's interface, admin.js:
- * Machine administration & enrollment desk (`readEnrollments`, `enrollDesk`, `enrollCard`,
+ * Machine administration & enrollment cards (`readEnrollments`, `enrollCard`,
  * `freshAnnouncement`, `readAdminMachines`, `removedBlock`, `machineAdmin`), plus re-export
  * of the connection log & passkey manager (`admin-logins.js`).
  *
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { ago, all, api, byRepo, clear, ENROLL_STATE, errorBox, h, hasRepo, ident,
+import { ago, all, api, byRepo, clear, errorBox, h, hasRepo, ident,
   ageS, machineLabel, repoHead, span, tag, when } from './core.js';
-import { stamp } from './state.js';
 import { returnControl } from './machine-connect.js';
 import { mergeCandidates, mergeSummary, reasonCounter, refusalLabel,
   withdrawalCause, withdrawalSummary } from './machines-pure.js';
 import { enrollmentReminder } from './for-you-pure.js';
-import { t } from './i18n.js';
 import { tn, tp } from './i18n-pure.js';
 
 export { loadLogins } from './admin-logins.js';
@@ -29,47 +27,6 @@ export async function readEnrollments(opts) {
   const [pending, recent] = await Promise.all([all('/api/v3/admin/enrollments', opts),
     api('GET', '/api/v3/admin/enrollments?state=all&limit=15', undefined, opts)]);
   return { pending, recent };
-}
-
-/**
- * The enrollment desk, on the Machines screen (the platform admin alone sees it).
- */
-export function enrollDesk({ pending, recent }, reload) {
-  const decided = recent.items.filter((e) => e.state !== 'pending');
-  const box = h('section', { class: 'machines-enroll', 'aria-label': tp('menu.enroll') });
-  if (pending.items.length) {
-    box.appendChild(h('div', { class: 'section-title' },
-      h('span', { text: `${tp('menu.enroll')} · ${tp('admin.pending_codes')}` }),
-      h('span', { class: 'sub', text: stamp() })));
-    pending.items.forEach((e) => box.appendChild(enrollCard(e, reload)));
-  }
-  const guide = enrollGuide();
-  if (decided.length) {
-    const last = h('div', { class: 'card' });
-    decided.forEach((e) => last.appendChild(h('div', { class: 'decision' },
-      h('div', { class: 'row' },
-        h('span', { class: 'mono', text: e.user_code }),
-        machineLabel(e.machine),
-        tag(ENROLL_STATE[e.state] || e.state, e.state === 'rejected' ? 'warn' : '')),
-      h('div', { class: 'meta', text: [e.decided_by, e.decided_at ? when(e.decided_at) : when(e.requested_at),
-        e.requested_ip, e.decision_note].filter(Boolean).join(' · ') }))));
-    guide.append(h('div', { class: 'section-title' }, h('span', { text: t('admin.decided_recent') })), last);
-  }
-  box.appendChild(guide);
-  return box;
-}
-
-function enrollGuide() {
-  return h('details', { class: 'card enr-guide', dataset: { key: 'enroll-guide' } },
-    h('summary', { text: t('admin.enroll_guide') }),
-    h('ol', { class: 'enr-steps' },
-      h('li', null, tp('admin.guide_easy')),
-      h('li', null, tp('admin.guide_without_pre'),
-        h('code', { class: 'mono', text: tp('admin.enroll_cmd') }),
-        tp('admin.guide_without_mid', { codes: t('admin.pending_codes') }),
-        tp('admin.guide_without_post')),
-      h('li', null, tp('admin.guide_check')),
-      h('li', null, tp('admin.guide_open'))));
 }
 
 /**

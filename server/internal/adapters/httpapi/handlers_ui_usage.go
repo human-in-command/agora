@@ -344,6 +344,12 @@ func accumulateUsageSessions(
 		}
 		msgCounts := snap.MessageCounts[r.ID]
 		provider := domain.ResolveUsageSessionProvider(r.AccountProvider, modelStr, r.AgentType, r.Adapter)
+		// The model's own window, resolved when the measure carries none, so the
+		// usage screen measures context against it instead of a fixed threshold (#1039).
+		contextMax := r.ContextMax
+		if contextMax == nil {
+			contextMax = resolveContextWindow(modelStr, nil, nil).Value
+		}
 
 		acc.sessionsOut = append(acc.sessionsOut, uiUsageSessionItem{
 			ID:            r.ID,
@@ -377,7 +383,7 @@ func accumulateUsageSessions(
 			CacheRead:     r.CRTok,
 			CacheWrite:    r.CWTok,
 			ContextUsed:   r.ContextUsed,
-			ContextMax:    r.ContextMax,
+			ContextMax:    contextMax,
 			ContextNature: r.ContextNature,
 			Requests:      r.Requests,
 			Open:          isOpen,

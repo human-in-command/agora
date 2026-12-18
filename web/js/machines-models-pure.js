@@ -146,13 +146,17 @@ export function sentModel(model, catalogue) {
 }
 
 /**
- * The model of a spawn as the server must read it: the chosen id; '' ("Tool default" chosen
- * while Odea has a default for the tool: without it, the server would apply Odea's); or
- * null (no field: nothing to distinguish).
+ * The model of a spawn as the server must read it: the chosen id; when none is
+ * chosen, the catalogue default the form already names ("Tool default · X") —
+ * the proposed model is the launched model, never a server-side level pick
+ * the form did not show (#1039). '' only when Odea has a default and the
+ * catalogue names none; null when there is nothing to distinguish.
  */
 export function creationModel(model, catalogue, agora) {
   const mid = sentModel(model, catalogue);
   if (mid) return mid;
+  const d = modelCatalog(catalogue).find((m) => m.default);
+  if (d) return d.id;
   return agoraModel(catalogue, agora) ? '' : null;
 }
 

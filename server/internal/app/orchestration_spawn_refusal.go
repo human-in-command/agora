@@ -339,7 +339,7 @@ func uniquePositiveThreadIDs(ids ...int64) []int64 {
 	return out
 }
 
-func formatSpawnRefusalMessage(role, machine, tool, model, reason, reasonCode string, targetThreadID, originThreadID int64) (string, []byte) {
+func formatSpawnRefusalMessage(role, machine, tool, model, reason, reasonCode string, details map[string]any, targetThreadID, originThreadID int64) (string, []byte) {
 	role = strings.TrimSpace(role)
 	machine = strings.TrimSpace(machine)
 	tool = strings.TrimSpace(tool)
@@ -391,6 +391,13 @@ func formatSpawnRefusalMessage(role, machine, tool, model, reason, reasonCode st
 	if reasonCode != "" {
 		evMap["reason_code"] = reasonCode
 	}
+	// Structured refusal details the interface writes its sentence from
+	// (#1039): only the display facts, never identifiers.
+	for _, k := range []string{"repository", "path", "label", "provider", "window", "resets_at"} {
+		if v, ok := details[k].(string); ok && strings.TrimSpace(v) != "" {
+			evMap[k] = v
+		}
+	}
 	evData, _ := json.Marshal(evMap)
 	return content, evData
 }
@@ -399,6 +406,7 @@ func (s *OrchestrationService) notifySpawnRefusal(
 	ctx context.Context,
 	targetThreadID, originThreadID int64,
 	role, machine, tool, model, reason, reasonCode string,
+	details map[string]any,
 ) {
 	if s.repo == nil {
 		return
@@ -408,7 +416,7 @@ func (s *OrchestrationService) notifySpawnRefusal(
 		return
 	}
 	now := s.clock.Now().UTC()
-	content, evData := formatSpawnRefusalMessage(role, machine, tool, model, reason, reasonCode, targetThreadID, originThreadID)
+	content, evData := formatSpawnRefusalMessage(role, machine, tool, model, reason, reasonCode, details, targetThreadID, originThreadID)
 
 	type posted struct {
 		threadID int64

@@ -55,32 +55,32 @@ type stuckCooldownKey struct {
 	reason      string
 }
 
-// silentCandidateReader loads silent-unanswered candidates and posts their
-// thread alert lines. It is asserted from the worker repository instead of
-// extending ports.WorkerRepository, so existing implementations and mocks
-// keep compiling.
-type silentCandidateReader interface {
-	ListSilentUnansweredCandidates(ctx context.Context, now time.Time, maxMachineAge time.Duration) ([]ports.SilentSessionCandidate, error)
-	PostSilentSessionAlertLine(ctx context.Context, threadID, sessionID int64, body string, now time.Time) (int64, error)
+// notReceivedCandidateReader loads message-not-received candidates (receipt
+// lag only) and posts their thread alert lines. It is asserted from the
+// worker repository instead of extending ports.WorkerRepository, so existing
+// implementations and mocks keep compiling.
+type notReceivedCandidateReader interface {
+	ListMessageNotReceivedCandidates(ctx context.Context, now time.Time, maxOnlineAge time.Duration) ([]ports.MessageNotReceivedCandidate, error)
+	PostMessageNotReceivedAlertLine(ctx context.Context, threadID, sessionID int64, body string, now time.Time) (int64, error)
 }
 
-// silentEpisodeKey identifies one unanswered episode: once the session writes
-// or reacts, the oldest-unanswered watermark moves and a new episode starts.
-type silentEpisodeKey struct {
+// notReceivedEpisodeKey identifies one delivery-lag episode: once the
+// session's receipts pass the lagging message, a later lag is a new episode.
+type notReceivedEpisodeKey struct {
 	sessionID int64
 	threadID  int64
-	oldest    time.Time
+	messageID int64
 }
 
-// silentUnansweredDetails is the typed incident payload of a silent episode.
-type silentUnansweredDetails struct {
-	Reason          string `json:"reason"`
-	SessionID       int64  `json:"session_id"`
-	ThreadID        int64  `json:"thread_id"`
-	UnansweredCount int    `json:"unanswered_count"`
-	WaitedSeconds   int    `json:"waited_seconds"`
-	MinUnanswered   int    `json:"min_unanswered"`
-	MinWaitSeconds  int    `json:"min_wait_seconds"`
+// messageNotReceivedDetails is the typed incident payload of a lag episode.
+type messageNotReceivedDetails struct {
+	Reason           string `json:"reason"`
+	SessionID        int64  `json:"session_id"`
+	ThreadID         int64  `json:"thread_id"`
+	LaggingMessageID int64  `json:"lagging_message_id"`
+	ReceivedUpto     int64  `json:"received_upto"`
+	LagSeconds       int    `json:"lag_seconds"`
+	MinLagSeconds    int    `json:"min_lag_seconds"`
 }
 
 // StuckSessionDetector evaluates active sessions and recent failure incidents to
@@ -94,9 +94,9 @@ type StuckSessionDetector struct {
 	metrics      ports.IncidentMetrics
 	cfg          StuckSessionConfig
 
-	mu          sync.Mutex
-	cooldowns   map[stuckCooldownKey]time.Time
-	silentLines map[silentEpisodeKey]time.Time
+	mu               sync.Mutex
+	cooldowns        map[stuckCooldownKey]time.Time
+	notReceivedLines map[notReceivedEpisodeKey]time.Time
 }
 
 // NewStuckSessionDetector creates a StuckSessionDetector with its dependencies.
@@ -116,15 +116,15 @@ func NewStuckSessionDetector(
 		logger = slog.Default()
 	}
 	return &StuckSessionDetector{
-		workerRepo:   workerRepo,
-		incidentRepo: incidentRepo,
-		ephemeral:    ephemeral,
-		clock:        clk,
-		logger:       logger,
-		metrics:      metrics,
-		cfg:          cfg.withDefaults(),
-		cooldowns:    make(map[stuckCooldownKey]time.Time),
-		silentLines:  make(map[silentEpisodeKey]time.Time),
+		workerRepo:       workerRepo,
+		incidentRepo:     incidentRepo,
+		ephemeral:        ephemeral,
+		clock:            clk,
+		logger:           logger,
+		metrics:          metrics,
+		cfg:              cfg.withDefaults(),
+		cooldowns:        make(map[stuckCooldownKey]time.Time),
+		notReceivedLines: make(map[notReceivedEpisodeKey]time.Time),
 	}
 }
 
@@ -157,11 +157,11 @@ func (d *StuckSessionDetector) Evaluate(ctx context.Context) (int, error) {
 	}
 	emitted += nFail
 
-	nSilent, err := d.evaluateSilentUnanswered(ctx, open, now)
+	nLag, err := d.evaluateMessageNotReceived(ctx, now)
 	if err != nil {
 		return emitted, err
 	}
-	emitted += nSilent
+	emitted += nLag
 
 	d.pruneEndedSessionCooldowns(open)
 	return emitted, nil
@@ -282,9 +282,9 @@ func (d *StuckSessionDetector) pruneEndedSessionCooldowns(sessions []ports.Worke
 	for _, s := range sessions {
 		openIDs[s.SessionID] = true
 	}
-	for k := range d.silentLines {
+	for k := range d.notReceivedLines {
 		if !openIDs[k.sessionID] {
-			delete(d.silentLines, k)
+			delete(d.notReceivedLines, k)
 		}
 	}
 }
@@ -397,103 +397,87 @@ func busyStallDuration(sess ports.WorkerActiveSession, p ports.SessionPresence, 
 	return 0, false
 }
 
-// evaluateSilentUnanswered detects open sessions that look online (fresh
-// machine heartbeat, delivery not blocked, not busy in a turn) yet leave at
-// least two incoming thread messages unanswered for the configured wait. Each
-// confirmed episode emits a deduplicated critical session_stuck incident and,
-// at most once per episode, a system alert line in the waiting thread.
-func (d *StuckSessionDetector) evaluateSilentUnanswered(ctx context.Context, _ []ports.WorkerActiveSession, now time.Time) (int, error) {
-	reader, ok := d.workerRepo.(silentCandidateReader)
-	if !ok || d.ephemeral == nil {
+// evaluateMessageNotReceived detects open, online sessions whose thread
+// receipts stay behind a message of their open thread beyond a few minutes:
+// the one delivery fault worth an alert (#1039). A silent session is normal
+// and never appears here — candidates come from receipts only. Each confirmed
+// episode emits a deduplicated critical session_stuck incident and, at most
+// once per episode, a system alert line in the thread.
+func (d *StuckSessionDetector) evaluateMessageNotReceived(ctx context.Context, now time.Time) (int, error) {
+	reader, ok := d.workerRepo.(notReceivedCandidateReader)
+	if !ok {
 		return 0, nil
 	}
-	candidates, err := reader.ListSilentUnansweredCandidates(ctx, now, domain.DefaultSilentMaxMachineAge)
+	candidates, err := reader.ListMessageNotReceivedCandidates(ctx, now, domain.DefaultNotReceivedMaxOnlineAge)
 	if err != nil || len(candidates) == 0 {
-		return 0, err
-	}
-	ids := make([]int64, 0, len(candidates))
-	for _, c := range candidates {
-		ids = append(ids, c.SessionID)
-	}
-	presences, err := d.ephemeral.GetPresences(ctx, ids)
-	if err != nil {
 		return 0, err
 	}
 	emitted := 0
 	for _, c := range candidates {
-		p, ok := presences[c.SessionID]
-		// No ephemeral presence entry only means the session is not busy in a
-		// turn: a fresh DB heartbeat alone keeps it a silent-detection candidate.
-		if ok && isPresenceBusy(p) {
-			continue
-		}
-		oldest := c.OldestUnansweredAt
-		waited, silent := domain.EvaluateSilentUnanswered(domain.SilentSessionInput{
-			MachineLastSeenAt:  c.MachineLastSeenAt,
-			DeliveryBlocked:    c.DeliveryBlocked,
-			InTurn:             ok && p.InTurn != nil && *p.InTurn,
-			UnansweredCount:    c.UnansweredCount,
-			OldestUnansweredAt: &oldest,
-		}, now, domain.DefaultSilentMaxMachineAge, domain.DefaultSilentMinUnanswered, domain.DefaultSilentMinWait)
-		if !silent {
+		laggingSince := c.LaggingSince
+		lag, behind := domain.EvaluateMessageNotReceived(domain.MessageNotReceivedInput{
+			LastSeenAt:   c.LastSeenAt,
+			LaggingSince: &laggingSince,
+		}, now, domain.DefaultNotReceivedMaxOnlineAge, domain.DefaultNotReceivedMinLag)
+		if !behind {
 			continue
 		}
 		code := strings.TrimSpace(c.Code)
 		if code == "" {
 			code = fmt.Sprintf("session-%d", c.SessionID)
 		}
-		details, _ := json.Marshal(silentUnansweredDetails{
-			Reason:          domain.StuckReasonSilentUnanswered,
-			SessionID:       c.SessionID,
-			ThreadID:        c.ThreadID,
-			UnansweredCount: c.UnansweredCount,
-			WaitedSeconds:   int(waited.Seconds()),
-			MinUnanswered:   domain.DefaultSilentMinUnanswered,
-			MinWaitSeconds:  int(domain.DefaultSilentMinWait.Seconds()),
+		details, _ := json.Marshal(messageNotReceivedDetails{
+			Reason:           domain.StuckReasonMessageNotReceived,
+			SessionID:        c.SessionID,
+			ThreadID:         c.ThreadID,
+			LaggingMessageID: c.LaggingMessageID,
+			ReceivedUpto:     c.ReceivedUpto,
+			LagSeconds:       int(lag.Seconds()),
+			MinLagSeconds:    int(domain.DefaultNotReceivedMinLag.Seconds()),
 		})
 		msg := fmt.Sprintf(
-			"Session %s (%s@%s) has not answered %d messages in thread %d for %s while its machine appears online",
-			code, c.AgentName, c.MachineName, c.UnansweredCount, c.ThreadID, waited.Truncate(time.Second),
+			"Session %s (%s@%s) has not received message %d in thread %d for %s while its machine appears online",
+			code, c.AgentName, c.MachineName, c.LaggingMessageID, c.ThreadID, lag.Truncate(time.Second),
 		)
 		fired, err := d.recordStuckAlert(ctx, now, code, c.AgentName, c.MachineName,
-			inferSessionTool(c.Adapter, c.AgentType), domain.StuckReasonSilentUnanswered, msg, details)
+			inferSessionTool(c.Adapter, c.AgentType), domain.StuckReasonMessageNotReceived, msg, details)
 		if err != nil {
 			return emitted, err
 		}
 		if fired {
 			emitted++
-			d.postSilentAlertLineOnce(ctx, reader, c, code, waited, now)
+			d.postNotReceivedAlertLineOnce(ctx, reader, c, code, lag, now)
 		}
 	}
 	return emitted, nil
 }
 
-// postSilentAlertLineOnce posts the thread system line of a silent episode,
-// guarded by the episode key so a still-silent session is never spammed until
-// it writes or reacts in the thread again.
-func (d *StuckSessionDetector) postSilentAlertLineOnce(
+// postNotReceivedAlertLineOnce posts the thread system line of a lag episode,
+// guarded by the episode key (session, thread, lagging message) so a still-
+// lagging session is alerted once per episode, never repeated.
+func (d *StuckSessionDetector) postNotReceivedAlertLineOnce(
 	ctx context.Context,
-	reader silentCandidateReader,
-	c ports.SilentSessionCandidate,
+	reader notReceivedCandidateReader,
+	c ports.MessageNotReceivedCandidate,
 	code string,
-	waited time.Duration,
+	lag time.Duration,
 	now time.Time,
 ) {
-	key := silentEpisodeKey{sessionID: c.SessionID, threadID: c.ThreadID, oldest: c.OldestUnansweredAt}
+	key := notReceivedEpisodeKey{sessionID: c.SessionID, threadID: c.ThreadID, messageID: c.LaggingMessageID}
 	d.mu.Lock()
-	if _, seen := d.silentLines[key]; seen {
+	if _, seen := d.notReceivedLines[key]; seen {
 		d.mu.Unlock()
 		return
 	}
-	d.silentLines[key] = now
+	d.notReceivedLines[key] = now
 	d.mu.Unlock()
 
 	body := fmt.Sprintf(
-		"Session %s (%s@%s) has not answered %d messages in this thread for %s while its machine appears online; a manual handoff or check may be needed.",
-		code, c.AgentName, c.MachineName, c.UnansweredCount, waited.Truncate(time.Minute),
+		"Session %s (%s@%s) has not received message %d in this thread for %s while its machine appears online; check the connector on that machine.",
+		code, c.AgentName, c.MachineName, c.LaggingMessageID, lag.Truncate(time.Minute),
 	)
-	if _, err := reader.PostSilentSessionAlertLine(ctx, c.ThreadID, c.SessionID, body, now); err != nil {
-		d.logger.Warn("post silent session alert line failed",
+	if _, err := reader.PostMessageNotReceivedAlertLine(ctx, c.ThreadID, c.SessionID, body, now); err != nil {
+		d.logger.Warn("post message not received alert line failed",
 			slog.Int64("session_id", c.SessionID),
 			slog.Int64("thread_id", c.ThreadID),
 			slog.String("error", err.Error()),

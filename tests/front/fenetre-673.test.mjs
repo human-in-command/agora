@@ -164,6 +164,24 @@ test('repliSansSession : le filtre, s’il a du texte, déplie et y cherche', ()
   assert.equal(P.noSessionFold(true, 'demo'), false);
 });
 
+test('premier fil : replié seulement quand aucun fil n’existe encore (#1039)', () => {
+  assert.equal(P.isFirstThread(false), true);
+  assert.equal(P.isFirstThread(true), false);
+  assert.equal(P.isFirstThread(undefined), false);
+  assert.equal(P.isFirstThread(null), false);
+});
+
+test('poste connecté sans offre : la ligne dit le poste et ce qui lui manque (#1039)', () => {
+  assert.equal(P.connectedMachineBlockerLine([]), null);
+  assert.equal(P.connectedMachineBlockerLine(null), null);
+  const noAgent = P.connectedMachineBlockerLine([{ machine: 'host-a', reason_code: 'connected_no_agent' }]);
+  assert.match(noAgent, /host-a/);
+  assert.match(noAgent, /aucun agent/);
+  const noTool = P.connectedMachineBlockerLine([{ machine: 'host-b', reason_code: 'connected_no_accepted_tool' }]);
+  assert.match(noTool, /host-b/);
+  assert.match(noTool, /aucun outil accepté/);
+});
+
 test('an agent lent to the team is in its own group, neither a person nor an idle agent', () => {
   const g = P.inviteCards([{ ref: 'dispo:4', titre: 'Atlas', prete: true, humain: false, session_id: null },
     { ref: 'emma', titre: 'Emma', humain: true, session_id: null }]);

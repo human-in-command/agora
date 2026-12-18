@@ -15,11 +15,12 @@ import { api, clear, h, hasRepo, HUMAN_TYPE, doSessionName, toolName } from './c
 import { formatAgentAddress } from './agent-address-pure.js';
 import { working } from './activity.js';
 import {
-  agentName, approvalBody, approvalRequested, filterCards, footerText,
+  agentName, approvalBody, approvalRequested, connectedMachineBlockerLine, filterCards, footerText,
   inviteCards as cardsGuest, launchSentence, missingRefusal, noSessionFold,
   sessionInitials, splitSessionsByRepo,
 } from './machines-pure.js';
 import { exhaustedRefusal } from './participant-picker-models.js';
+import { launchRefusalText } from './spawn-refusal-pure.js';
 
 // The candidates name a human `human`; the routes not moved yet, `humain`.
 const isHumanType = (t) => t === 'human' || t === HUMAN_TYPE;
@@ -261,7 +262,7 @@ export function createCatalog(ctx) {
         const ex = exhaustedRefusal(e);
         if (ex) { ctx.markExhausted(l.id, ex.why); return; }
         l.approbation = approvalRequested(e);
-        l.erreur = missingRefusal(e, reqBody) || (e.body && e.body.why) || tp('cp.launch_refused');
+        l.erreur = missingRefusal(e, reqBody) || launchRefusalText(e, reqBody) || (e.body && e.body.why) || tp('cp.launch_refused');
         ctx.paintAll();
         return;
       }
@@ -307,7 +308,7 @@ export function createCatalog(ctx) {
         if (ex) ctx.markExhausted(l.id, ex.why);
         else {
           l.epuise = null;
-          l.erreur = missingRefusal(e, reqBody) || (e.body && e.body.why) || tp('cp.launch_refused');
+          l.erreur = missingRefusal(e, reqBody) || launchRefusalText(e, reqBody) || (e.body && e.body.why) || tp('cp.launch_refused');
           ctx.paintAll();
         }
         return;
@@ -376,7 +377,7 @@ export function createCatalog(ctx) {
       h('span', {
         class: 'fp-door-d',
         text: inLoading ? tp('cp.reading_machines')
-          : !launched ? tp('cp.no_machine')
+          : !launched ? (connectedMachineBlockerLine(ctx.machinesWithoutOffer) || tp('cp.no_machine'))
             : ctx.draft.depot ? tp('cp.ready_on', { depot: ctx.draft.depot }) : tp('cp.pick_project_model'),
       }),
     );

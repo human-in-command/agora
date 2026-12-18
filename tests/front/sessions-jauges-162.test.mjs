@@ -40,5 +40,8 @@ test('contexteTropGros : au-delà de 85 %, session ouverte seulement', () => {
   assert.equal(S.contextTooLarge(s(86)), true);
   assert.equal(S.contextTooLarge(s(85)), false);
   assert.equal(S.contextTooLarge(s(95, { ended_at: 'x' })), false);
+  // Hibernated: the measure predates the sleep, never a live red mark (#1039).
+  assert.equal(S.contextTooLarge(s(99, { hibernated: true })), false);
+  assert.equal(S.contextTooLarge(s(99, { handoff: { state: 'hibernated' } })), false);
   assert.equal(S.contextTooLarge({}), false);
 });

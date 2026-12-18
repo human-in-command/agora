@@ -23,10 +23,10 @@ const (
 	IncidentSeverityError    = "error"
 	IncidentSeverityCritical = "critical"
 
-	StuckReasonBusyTimeout      = "busy_timeout"
-	StuckReasonRepeatedFailures = "repeated_failures"
-	StuckReasonSilentUnanswered = "silent_unanswered"
-	StuckReasonOther            = "other"
+	StuckReasonBusyTimeout        = "busy_timeout"
+	StuckReasonRepeatedFailures   = "repeated_failures"
+	StuckReasonMessageNotReceived = "message_not_received"
+	StuckReasonOther              = "other"
 
 	MaxIncidentMessageRunes = 500
 	MaxIncidentDetailsBytes = 4096
@@ -120,8 +120,8 @@ func NormalizeStuckReason(raw string) string {
 		return StuckReasonBusyTimeout
 	case StuckReasonRepeatedFailures:
 		return StuckReasonRepeatedFailures
-	case StuckReasonSilentUnanswered:
-		return StuckReasonSilentUnanswered
+	case StuckReasonMessageNotReceived:
+		return StuckReasonMessageNotReceived
 	default:
 		return StuckReasonOther
 	}

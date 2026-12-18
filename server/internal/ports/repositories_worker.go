@@ -401,21 +401,22 @@ type WorkerRepository interface {
 	ListOpenSessionsForStuckCheck(ctx context.Context) ([]WorkerActiveSession, error)
 }
 
-// SilentSessionCandidate is one open session facing unanswered incoming
-// messages in one open thread, with the facts needed to decide silence.
-type SilentSessionCandidate struct {
-	SessionID          int64
-	AgentID            int64
-	Code               string
-	AgentName          string
-	MachineName        string
-	Adapter            string
-	AgentType          string
-	MachineLastSeenAt  time.Time
-	DeliveryBlocked    bool
-	ThreadID           int64
-	UnansweredCount    int
-	OldestUnansweredAt time.Time
+// MessageNotReceivedCandidate is one open, online session whose thread
+// receipts lag behind a message of one open thread, with the facts needed
+// to judge the delivery lag (#1039).
+type MessageNotReceivedCandidate struct {
+	SessionID        int64
+	AgentID          int64
+	Code             string
+	AgentName        string
+	MachineName      string
+	Adapter          string
+	AgentType        string
+	LastSeenAt       time.Time
+	ThreadID         int64
+	LaggingMessageID int64
+	LaggingSince     time.Time
+	ReceivedUpto     int64
 }
 
 // CreditAntiCascadeRepository provides the read queries used by the credit

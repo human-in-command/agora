@@ -269,19 +269,25 @@ export function modelSelectionRoleCards(view, offers = [], machineName = '') {
         || offerList.find((o) => o.tool === tool) || null)
       : null;
     const modelId = offer ? resolveModelInCatalog(target.model, offer.models || []) : '';
+    const disponible = !!offer && !(r.rang === 50 && saturated);
     return {
       ...r,
       slug,
       entree: entry,
       sature: saturated,
-      cible: target,
+      // The displayed target: the model resolved in this machine's offer
+      // catalogue, and never a model the user does not have — without an
+      // offer the card is greyed and names none (#1039).
+      cible: { ...target, model: offer ? (modelId || target.model || '') : '' },
       outil: tool,
       modeleId: modelId,
       // The reasoning effort the target serves the level with ('' = the tool's default).
       effort: target.effort || '',
       // The reserved level is never replaced: at the wall, it cannot be picked.
-      disponible: !!offer && !(r.rang === 50 && saturated),
-      explication: entry.explanation || '',
+      disponible,
+      // The server's explanation names its model: kept only when this machine
+      // can actually run the level.
+      explication: disponible ? (entry.explanation || '') : '',
     };
   });
 }

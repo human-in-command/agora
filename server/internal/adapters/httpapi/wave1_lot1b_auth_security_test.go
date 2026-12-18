@@ -498,6 +498,16 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 
 	// --- 5. Login Audit (new_ip) & Email Login ---
 	t.Run("email login and real new_ip login audit", func(t *testing.T) {
+		// The sign-in that created the account (setup above) is its first
+		// successful login: baseline address, never a "new address" alert (#1039).
+		var setupNewIP bool
+		if err := pool.QueryRow(ctx, `SELECT new_ip FROM ui_logins WHERE user_id = $1 AND ok = TRUE ORDER BY id ASC LIMIT 1`, adminUserID).Scan(&setupNewIP); err != nil {
+			t.Fatalf("query setup login new_ip: %v", err)
+		}
+		if setupNewIP {
+			t.Fatalf("expected first successful login (account creation) to have new_ip=false")
+		}
+
 		// Login by email address (mixed case) succeeds.
 		emailResp, emailBody := doJSON(http.MethodPost, "/api/v3/ui/login", map[string]any{
 			"login": "ADMIN@EXAMPLE.COM",

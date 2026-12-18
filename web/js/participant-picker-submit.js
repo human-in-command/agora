@@ -15,6 +15,7 @@ import { formatApiError } from './core-pure.js';
 import { api, clear, errorBox, h } from './core.js';
 import { approvalRequested, creationModel, missingRefusal } from './machines-pure.js';
 import { exhaustedRefusal } from './participant-picker-models.js';
+import { launchRefusalText } from './spawn-refusal-pure.js';
 
 export function createSubmit(ctx) {
   const {
@@ -131,7 +132,7 @@ export function createSubmit(ctx) {
         const ex = exhaustedRefusal(e);
         refused.push({
           ...l.reprise, approbation: approvalRequested(e), epuise: ex ? ex.why : null,
-          erreur: ex ? ex.why : missingRefusal(e, l.corps) || (e.body && e.body.why)
+          erreur: ex ? ex.why : missingRefusal(e, l.corps) || launchRefusalText(e, l.corps) || (e.body && e.body.why)
             || (e.status === 401 ? tp('cp.session_expired') : tp('cp.launch_refused')),
         });
       }
@@ -177,7 +178,7 @@ export function createSubmit(ctx) {
         if (ex) { ctx.markExhausted(l.ligne, ex.why); refusal += 1; continue; }
         const a = approvalRequested(err);
         if (a) toApprove += 1; else refusal += 1;
-        ctx.mark(l.ligne, missingRefusal(err, l.corps) || (err.body && err.body.why)
+        ctx.mark(l.ligne, missingRefusal(err, l.corps) || launchRefusalText(err, l.corps) || (err.body && err.body.why)
           || tp('cp.launch_refused'), a);
       }
     }

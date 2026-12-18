@@ -28,6 +28,7 @@
 
 import { tp } from './i18n-pure.js';
 import { decimalMark } from './formats-pure.js';
+import { isHibernatedSession } from './warm-hibernate-pure.js';
 
 /**
  * THE rule of context thresholds, a single source: neutral under `moyen` (50%), orange from
@@ -160,9 +161,10 @@ export function contextGauge(m, unreachable = false) {
     part: Math.max(0, Math.min(1, p / 100)), titre: contextTitle(m) || tp('ss.ctx_pct', { p }) };
 }
 
-/** The red mark next to the name: context beyond `ALERT_THRESHOLD`. */
+/** The red mark next to the name: context beyond `ALERT_THRESHOLD`. A hibernated
+ * session's measure predates its sleep: never a live alert (#1039). */
 /** @param {UISessionRow} s @returns {boolean} */
 export function contextTooLarge(s) {
   const p = s && s.metrics && s.metrics.percent != null ? s.metrics.percent : null;
-  return !s.ended_at && p != null && p > ALERT_THRESHOLD;
+  return !s.ended_at && !isHibernatedSession(s) && p != null && p > ALERT_THRESHOLD;
 }
