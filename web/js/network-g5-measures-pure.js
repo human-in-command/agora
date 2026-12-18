@@ -14,7 +14,7 @@ export const G5 = {
   ecartEtages: 30,     // from one thread floor to the next (floors 70 / 100 / 130)
   format: null,        // width / height of the panel; null: 16 / 9
   elevation: 34,       // camera elevation, in degrees (for proportion and what hides)
-  ecartIles: 18,       // air between two neighboring islands
+  ecartIles: 28,       // air between two neighboring islands
   rayonMin: 26,        // radius of a one-session island
   airSession: 30,      // air between two columns of an island (the columns do not touch)
   airParSession: 4,    // air added per session beyond `airPetiteIle`: a loaded island

@@ -67,11 +67,11 @@ export {
 } from './network-g5-perimeter-pure.js';
 
 export {
-  packFacing,
-  growSequence,
+  AROUND_VARIANTS,
   crossingsOf,
-  FACING_VARIANTS
-} from './network-g5-facing-pure.js';
+  growSequence,
+  packAround
+} from './network-g5-around-pure.js';
 
 export {
   countCrossings,
@@ -90,8 +90,7 @@ export {
   refineIslands,
   seenRank,
   separateIslandCollisions,
-  setGuests,
-  setOwnThreads
+  setGuests
 } from './network-g5-islands-pure.js';
 
 export {

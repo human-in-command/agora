@@ -63,3 +63,22 @@ export function countCrossings(entry, layout, elevation = G5.elevation) {
   for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) if (cross(lines[i], lines[j])) n++;
   return n;
 }
+
+/**
+ * The names a laid-out window hides: a column of another island standing, seen from the
+ * camera, in front of the name of an island (on its edge facing the camera). The sessions are
+ * arranged on their islands after the islands are placed, so this is read on the final layout.
+ * @param {{ sessions: Map<string, {x: number, z: number, h: number}>, iles: Array<{repo: string, x: number, z: number, R: number, membres: string[]}> }} layout
+ */
+export function hiddenNames(layout, r = G5) {
+  const reach = 1 / Math.tan(r.elevation * Math.PI / 180);
+  let n = 0;
+  for (const b of layout.iles) {
+    const own = new Set(b.membres), z = b.z + b.R, half = 30;   // a plate name is at most this wide, each side
+    for (const [id, p] of layout.sessions) {
+      if (own.has(id) || p.z <= z || Math.abs(p.x - b.x) >= half) continue;
+      if (p.z - reach * p.h < z) n++;
+    }
+  }
+  return n;
+}

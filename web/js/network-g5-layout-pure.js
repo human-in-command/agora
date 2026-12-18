@@ -8,7 +8,7 @@
 import { circularMeanAngle, g5PointAngle, g5ThreadAngle, resolveCompassSlots } from './network-g5-angles-pure.js';
 import { GLIDE, applyGlide, makeRoomForBite, membership, placesOf, planGlide, shrinkIsland, tightenRing } from './network-g5-glide-pure.js';
 import { arrange, arrangeIsland, arrangeSessionsOrganic, g5CircleOf, g5SessionPositions, insertOrganicIsland, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
-import { packFacing } from './network-g5-facing-pure.js';
+import { packAround } from './network-g5-around-pure.js';
 import { G5, cmp, columnHead, extentOf, floorHeights, islandHeight, islandOrder, threadFloor } from './network-g5-measures-pure.js';
 import { layoutB2Perimeter, lentByTeam, lentPlaces, lentPlan, normKey } from './network-g5-perimeter-pure.js';
 import { g5Model } from './network-g5-window-pure.js';
@@ -150,10 +150,10 @@ function g5ColdLayout(m) {
     islands.push(island);
   }
   const O = islandOrder(islands, sharing);
-  // the crown facing the human (a fan, or the disc if it crosses no more); it does not depend on which session takes which place:
+  // the crown around the human (the disc, its islands in an order); it does not depend on which session takes which place:
   // once islands are placed, each arranges itself, its threads towards the human and other
   // islands drawn on their side
-  packFacing(O, threads, owners, r, lentShares, sharing, r.facing ?? 'best');
+  packAround(O, threads, owners, r, lentShares, sharing, r.around ?? 'best');
   const islandOf = new Map(O.map((island) => [island.repo, island]));
   for (const island of O) {
     const fs = threads.filter((f) => f.ps.some((p) => p.repo === island.repo));
