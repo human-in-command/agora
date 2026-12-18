@@ -474,6 +474,9 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 			"created_at":          q.CreatedAt.UTC().Format(time.RFC3339Nano),
 			"late":                computeRequestLate(q, now, 15),
 		}
+		if domain.ReminderRankAt(q.RemindAt, now) == domain.ReminderRankTop {
+			qObj["remind_back"] = true
+		}
 		if q.AuthorExternal {
 			qObj["author_external"] = true
 			if q.AuthorAgentType != "" {

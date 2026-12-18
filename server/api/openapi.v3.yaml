@@ -7737,6 +7737,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v3/ui/remind:
+    post:
+      operationId: post_ui_remind
+      summary: Set a "Remind me" time on a question card (UI)
+      tags:
+      - interface
+      security:
+      - InterfaceCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id, delay]
+              properties:
+                request_id:
+                  type: integer
+                delay:
+                  type: string
+                  enum: ['1h', '1d', '1w']
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  request_id:
+                    type: integer
+                  thread_id:
+                    type: integer
+                  remind_at:
+                    type: string
+                    format: date-time
+        4XX:
+          description: Domain or validation refusal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/ui/auth-factors:
     get:
       operationId: get_ui_auth_factors

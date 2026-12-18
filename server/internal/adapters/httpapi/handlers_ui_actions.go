@@ -24,6 +24,7 @@ func (rt *Router) registerUIActionRoutes() {
 	// Messaging & For You
 	rt.mux.HandleFunc("POST /api/v3/ui/message", rt.handleUIPostMessage)
 	rt.mux.HandleFunc("POST /api/v3/ui/answer", rt.handleUIAnswerQuestion)
+	rt.mux.HandleFunc("POST /api/v3/ui/remind", rt.handleUIRemindQuestion)
 	rt.mux.HandleFunc("POST /api/v3/ui/question/{request_id}/close", rt.handleUICloseQuestion)
 	rt.mux.HandleFunc("POST /api/v3/ui/requests/{request_id}/{action}", rt.handleUIRequestAction)
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/pin", rt.handleUIPinThread)

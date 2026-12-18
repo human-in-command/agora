@@ -489,6 +489,7 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		sessionSvc.SetSpawnAttacher(orchestrationSvc)
 		projectsSvc := app.NewProjectsService(txMgr, projectsRepo, clk)
 		uiSvc := app.NewUIService(uiRepo, clk, ServerVersion)
+		uiSvc.SetQuestionReminders(uiRepo)
 		workerCfg := app.DefaultWorkerConfig()
 		workerCfg.Location = cfg.Location
 		if cfg.WorkerFastInterval > 0 {

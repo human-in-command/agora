@@ -53,6 +53,8 @@ type UIPendingRequest struct {
 	ReceivedAt             *time.Time
 	StartedAt              *time.Time
 	ETAMinutes             *int
+	// RemindAt is this person's reminder time on the card, nil without a reminder.
+	RemindAt *time.Time
 }
 
 // UIProjectAlert represents an unresolved project sheet alert.

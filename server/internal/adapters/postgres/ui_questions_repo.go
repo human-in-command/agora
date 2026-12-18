@@ -93,6 +93,9 @@ func (r *UIRepo) AnswerUIQuestionTx(ctx context.Context, params ports.AnswerUIQu
 	if updTag.RowsAffected() == 0 {
 		return 0, true, nil
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM question_reminders WHERE message_id = $1`, params.RequestID); err != nil {
+		return 0, false, fmt.Errorf("clear reminders of %d: %w", params.RequestID, err)
+	}
 
 	if _, err := tx.Exec(ctx, `
 		UPDATE request_statuses
@@ -142,6 +145,9 @@ func (r *UIRepo) CloseUIQuestionTx(ctx context.Context, params ports.CloseUIQues
 	}
 	if closeTag.RowsAffected() == 0 {
 		return 0, true, nil
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM question_reminders WHERE message_id = $1`, params.RequestID); err != nil {
+		return 0, false, fmt.Errorf("clear reminders of %d: %w", params.RequestID, err)
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -231,4 +237,39 @@ func (r *UIRepo) ReleaseUIAnnouncement(ctx context.Context, requestID, agentID i
 		return false, fmt.Errorf("release announcement %d: %w", requestID, err)
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+// SetQuestionReminderTx upserts the person's reminder on a question and writes one
+// plain system line in the thread (kind 'system': never delivered to agents).
+func (r *UIRepo) SetQuestionReminderTx(ctx context.Context, p ports.SetQuestionReminderParams) (int64, error) {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("begin set question reminder tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO question_reminders (message_id, user_id, remind_at, created_at)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (message_id, user_id) DO UPDATE SET remind_at = EXCLUDED.remind_at
+	`, p.RequestID, p.UserID, p.RemindAt, p.Now); err != nil {
+		return 0, fmt.Errorf("upsert reminder on %d: %w", p.RequestID, err)
+	}
+	var sysMsgID int64
+	if err := tx.QueryRow(ctx, `
+		INSERT INTO messages (thread_id, owner_user_id, team_id, kind, caused_by_agent, content, event, created_at)
+		VALUES ($1, $2, $3, 'system', $4, $5, 'question_reminder', $6)
+		RETURNING id
+	`, p.ThreadID, p.ThreadOwnerUserID, p.ThreadTeamID, p.HumanAgentID, p.SystemContent, p.Now).Scan(&sysMsgID); err != nil {
+		return 0, fmt.Errorf("insert reminder system message: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE threads SET last_message_id = $1, last_activity_at = $2 WHERE id = $3
+	`, sysMsgID, p.Now, p.ThreadID); err != nil {
+		return 0, fmt.Errorf("update thread %d last activity: %w", p.ThreadID, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("commit set question reminder: %w", err)
+	}
+	return sysMsgID, nil
 }

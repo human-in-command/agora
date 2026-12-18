@@ -210,3 +210,39 @@ func (rt *Router) handleUIRequestAction(w http.ResponseWriter, r *http.Request) 
 	}
 	WriteJSON(w, http.StatusOK, payload)
 }
+
+// handleUIRemindQuestion sets a "Remind me" time on a question card for the signed-in person.
+func (rt *Router) handleUIRemindQuestion(w http.ResponseWriter, r *http.Request) {
+	actor, err := rt.requireUIOperator(r)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	var body struct {
+		RequestID int64  `json:"request_id"`
+		Delay     string `json:"delay"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if rt.deps.UI == nil {
+		WriteError(w, r, rt.deps.Logger, errors.New("ui service not configured"))
+		return
+	}
+	res, err := rt.deps.UI.RemindUIQuestion(r.Context(), actor, body.RequestID, body.Delay)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	rt.publishUIEvent(r.Context(), "message.created", res.ThreadID, messageCreatedEventJSON{
+		ThreadID:  res.ThreadID,
+		MessageID: res.SystemMessageID,
+	})
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"request_id": res.RequestID,
+		"thread_id":  res.ThreadID,
+		"remind_at":  res.RemindAt.UTC().Format(time.RFC3339),
+	})
+}

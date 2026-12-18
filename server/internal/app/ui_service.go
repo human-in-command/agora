@@ -19,9 +19,10 @@ const (
 // UIService orchestrates read-only projections and self-documentation for the
 // web interface (/api/v3/ui/*) and /api/v3/selfdoc.
 type UIService struct {
-	repo    ports.UIRepository
-	clock   ports.Clock
-	version string
+	repo      ports.UIRepository
+	clock     ports.Clock
+	version   string
+	reminders ports.QuestionReminderRepository
 }
 
 // NewUIService constructs a UIService.
