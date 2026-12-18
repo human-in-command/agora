@@ -31,6 +31,48 @@
       "free_no_account": false,
       "install": {},
       "doc_url": "https://github.com/google-gemini/gemini-cli"
+    },
+    {
+      "tool": "cursor-agent",
+      "name": "Cursor CLI",
+      "free_no_account": false,
+      "install": {},
+      "doc_url": "https://cursor.com/cli"
+    },
+    {
+      "tool": "vibe",
+      "name": "Mistral Vibe",
+      "free_no_account": false,
+      "install": {},
+      "doc_url": "https://github.com/mistralai/mistral-vibe"
+    },
+    {
+      "tool": "pi",
+      "name": "Pi",
+      "free_no_account": false,
+      "install": {},
+      "doc_url": ""
+    },
+    {
+      "tool": "grok",
+      "name": "Grok Build",
+      "free_no_account": false,
+      "install": {},
+      "doc_url": ""
+    },
+    {
+      "tool": "zcode",
+      "name": "Z Code",
+      "free_no_account": false,
+      "install": {},
+      "doc_url": ""
+    },
+    {
+      "tool": "dsh",
+      "name": "DeepSeek Harness",
+      "free_no_account": false,
+      "install": {},
+      "doc_url": ""
     }
   ]
 }

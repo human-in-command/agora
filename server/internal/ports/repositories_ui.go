@@ -110,8 +110,8 @@ type UIForYouData struct {
 	ProjectAlerts      []UIProjectAlert
 	UnseenHandoffs     []UIUnseenHandoff
 	Drifts             []UIProjectDrift
-	// Welcome: the user has neither connected a machine nor written in a thread yet.
-	Welcome bool
+	// Guide: the three-step newcomer guide, nil once an agent has replied to the user.
+	Guide *domain.NewcomerGuide
 }
 
 // UIOverviewCounts holds aggregate counters for the UI overview view.

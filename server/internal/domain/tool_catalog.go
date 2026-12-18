@@ -21,7 +21,8 @@ type ToolCatalogEntry struct {
 	// Install maps an operating system (linux, macos, windows) to the official install
 	// line; an absent system has no line, only DocURL.
 	Install map[string]string `json:"install"`
-	// DocURL is the official documentation or repository page.
+	// DocURL is the official documentation or repository page; empty when no source is
+	// certain (the guide then points to the Machines screen).
 	DocURL string `json:"doc_url"`
 }
 
