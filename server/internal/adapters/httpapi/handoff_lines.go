@@ -9,19 +9,19 @@ import (
 // shareHandoffLines leaves the whole handoff line to the owner of the handoff;
 // every other reader only learns which session took over from which. It covers
 // the lines already written.
-func (rt *Router) shareHandoffLines(ctx context.Context, viewerUserID int64, items []map[string]any) {
+func (rt *Router) shareHandoffLines(ctx context.Context, viewerUserID int64, items []messageItemResponse) {
 	type line struct {
-		item map[string]any
+		item *messageItemResponse
 		data map[string]any
 	}
 	var lines []line
 	var ids []int64
-	for _, item := range items {
-		data, ok := item["event_data"].(map[string]any)
-		if !ok || item["kind"] != domain.MessageKindSystem || !domain.IsHandoffLine(data) {
+	for i := range items {
+		data, ok := items[i].EventData.(map[string]any)
+		if !ok || items[i].Kind != domain.MessageKindSystem || !domain.IsHandoffLine(data) {
 			continue
 		}
-		lines = append(lines, line{item, data})
+		lines = append(lines, line{&items[i], data})
 		if id := domain.HandoffLineID(data); id > 0 {
 			ids = append(ids, id)
 		}
@@ -50,7 +50,7 @@ func (rt *Router) shareHandoffLines(ctx context.Context, viewerUserID int64, ite
 	}
 	for _, l := range lines {
 		if !own[domain.HandoffLineID(l.data)] {
-			l.item["content"], l.item["event_data"] = domain.SharedHandoffLine(l.data)
+			l.item.Content, l.item.EventData = domain.SharedHandoffLine(l.data)
 		}
 	}
 }
