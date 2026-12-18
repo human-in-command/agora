@@ -147,7 +147,7 @@ const (
 	CodeNotReceived             RefusalCode = "not_received"
 	CodePendingRequests         RefusalCode = "pending_requests"
 	CodeLaunchChainRunning      RefusalCode = "launch_chain_running"
-	CodeNoChainCandidate       RefusalCode = "no_chain_candidate"
+	CodeNoChainCandidate        RefusalCode = "no_chain_candidate"
 	CodeConfirmationRequired    RefusalCode = "confirmation_required"
 	CodeSelfContainedConfirmReq RefusalCode = "self_contained_confirmation_required"
 	CodeMandateFixed            RefusalCode = "mandate_fixed"
@@ -173,15 +173,15 @@ const (
 	CodeSelfTarget              RefusalCode = "self_target"
 
 	// Sessions, machines, handoffs, wakeups, and repositories.
-	CodeSessionRequired         RefusalCode = "session_required"
-	CodeMissingSession          RefusalCode = "missing_session"
-	CodeUnknownSession          RefusalCode = "unknown_session"
-	CodeSessionAmbiguous        RefusalCode = "session_ambiguous"
-	CodeSessionClosed           RefusalCode = "session_closed"
-	CodeSessionEnded            RefusalCode = "session_ended"
+	CodeSessionRequired  RefusalCode = "session_required"
+	CodeMissingSession   RefusalCode = "missing_session"
+	CodeUnknownSession   RefusalCode = "unknown_session"
+	CodeSessionAmbiguous RefusalCode = "session_ambiguous"
+	CodeSessionClosed    RefusalCode = "session_closed"
+	CodeSessionEnded     RefusalCode = "session_ended"
 	// CodeSessionWaking answers a gesture aimed at a sleeping session that a
 	// wake-up has already claimed: it is not "already ended", it is coming back.
-	CodeSessionWaking RefusalCode = "session_waking"
+	CodeSessionWaking           RefusalCode = "session_waking"
 	CodeForeignSession          RefusalCode = "foreign_session"
 	CodeOtherSession            RefusalCode = "other_session"
 	CodeTooManySessions         RefusalCode = "too_many_sessions"
@@ -245,16 +245,21 @@ const (
 	// machine travel as data; the interface writes the sentence.
 	CodeToolToConfirm RefusalCode = "tool_to_confirm"
 	CodeToolExcluded  RefusalCode = "tool_excluded"
+
+	// A spawn that asks for no model, on a tool that knows none it may run.
+	CodeNoUsableModel RefusalCode = "no_usable_model"
 )
 
-// NormalizeToolDecisionCode returns the canonical tool-decision refusal code
-// for raw (trimmed, lowercase), or "" when raw is neither of them.
-func NormalizeToolDecisionCode(raw string) RefusalCode {
+// NormalizeLaunchReasonCode returns the canonical code of a launch refusal the
+// interface translates (trimmed, lowercase), or "" when raw is none of them.
+func NormalizeLaunchReasonCode(raw string) RefusalCode {
 	switch RefusalCode(strings.ToLower(strings.TrimSpace(raw))) {
 	case CodeToolToConfirm:
 		return CodeToolToConfirm
 	case CodeToolExcluded:
 		return CodeToolExcluded
+	case CodeNoUsableModel:
+		return CodeNoUsableModel
 	}
 	return ""
 }

@@ -114,7 +114,7 @@ func (a *Agent) prepareTurn(key string, batch []turnspine.Entry) (turnspine.Turn
 		parts = append(parts, e.Text)
 	}
 	argv, err := OpenCodeCommand(a.Goos, bin, Turn{Invite: strings.Join(parts, "\n\n"), Folder: folder,
-		Resumption: resumed, Args: a.confArgs(), Model: id.Model, Variant: id.Variant})
+		Resumption: resumed, Args: a.confArgs(), Model: id.Model, Variant: id.Variant, Modern: a.modernCLI(bin)})
 	if err != nil {
 		return empty, turnspine.TurnRefused(&a.Core, key, err), false
 	}

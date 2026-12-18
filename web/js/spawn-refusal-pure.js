@@ -3,8 +3,8 @@
 /*
  * Odea v2 — spawn-refusal-pure.js: pure rendering of the launch refusals and
  * failures a thread shows (spawn_refused, enriched launch_failed). The reason
- * of an owner's tool decision arrives as a code with the tool and the machine
- * as data (#971); the sentence is written here, in the interface's language.
+ * of an owner's tool decision, or of a launch with no usable model, arrives as
+ * a code with the tool and the machine as data (#971); the sentence is written here, in the interface's language.
  * Any other reason is shown as received.
  *
  * Pure logic (neither DOM nor network).
@@ -19,7 +19,8 @@ export function formatSpawnRefusalHeadline(d) {
   const machine = String(d.machine || '').trim();
   const tool = String(d.tool || '').trim();
   const model = String(d.model || '').trim();
-  const toolModel = tool && model ? `${tool}/${model}` : (tool || model);
+  // A model already qualified by the tool's own provider (`opencode/muse…`) is not prefixed again.
+  const toolModel = tool && model && !model.startsWith(`${tool}/`) ? `${tool}/${model}` : (model || tool);
   let headline = isEn
     ? (role ? `Spawn ${failed ? 'failed' : 'refused'} for "${role}"` : `Spawn ${failed ? 'failed' : 'refused'}`)
     : `Lancement ${failed ? 'échoué' : 'refusé'}${role ? ` pour « ${role} »` : ''}`;
@@ -38,7 +39,7 @@ export function failureReason(d) {
   // A tool the owner keeps out: the sentence comes from the code, with the
   // tool and the machine as data; the raw reason stays for any other case.
   const code = String(d.reason_code || '').trim();
-  if (code === 'tool_to_confirm' || code === 'tool_excluded') {
+  if (code === 'tool_to_confirm' || code === 'tool_excluded' || code === 'no_usable_model') {
     return tp(`ev.${code}`, { outil: d.tool || '', machine: d.machine || '' });
   }
   return reason;

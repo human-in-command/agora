@@ -37,7 +37,8 @@ import { tp } from './i18n-pure.js';
 import { api, h, navigate } from './core.js';
 import { lengthWarning } from './composer.js';
 import {
-  connectedMachines, initialMachine, machineForRepo, machineRepos, repoIndex, threadContext,
+  connectedMachines, initialMachine, machineForRepo, machineRepos, offersWithoutModel, repoIndex, threadContext,
+  withoutBlockedTools,
 } from './machines-pure.js';
 import {
   cachedArbitration, cachedQuotas, createModels, readArbitration, readQuotas,
@@ -275,6 +276,13 @@ export function participantsWindow(opts) {
     // repository; a thread's own launch read is never filtered).
     ctx.offers = rawActive;
     ctx.byName = repoIndex(ctx.offers);
+    // A tool that knows no model it may run would be refused: said here, before sending.
+    const blocked = offersWithoutModel(ctx.offers);
+    ctx.byName.outils = withoutBlockedTools(ctx.byName.outils, blocked);
+    ctx.unavailableOnes = [...ctx.unavailableOnes, ...blocked.map((o) => ({
+      machine: o.machine, tool: o.tool, noModel: true,
+      reason: tp('cp.no_usable_model', { outil: ctx.toolLib(o.tool), machine: o.machine }),
+    }))];
 
     const prefMach = (ctx.inheritedPlace && ctx.inheritedPlace.machine) || opts.machineInitiale || '';
     const m = draft.depot

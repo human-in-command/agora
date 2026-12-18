@@ -142,8 +142,12 @@ func (s *OrchestrationService) resolveInstallationAccountInTx(txCtx context.Cont
 	if acc.ID != 0 {
 		return acc, nil
 	}
+	tier := domain.BillingTier(strings.TrimSpace(ai.BillingTier))
 	if key == "" {
 		key = prov + ":default"
+		if tier == "" {
+			tier = domain.DefaultAccountBillingTier(prov)
+		}
 	}
 	label := strings.TrimSpace(ai.AccountLabel)
 	if label == "" {
@@ -154,7 +158,7 @@ func (s *OrchestrationService) resolveInstallationAccountInTx(txCtx context.Cont
 		Provider:    prov,
 		Label:       label,
 		Type:        accType,
-		BillingTier: domain.BillingTier(strings.TrimSpace(ai.BillingTier)),
+		BillingTier: tier,
 		Key:         key,
 	})
 }
@@ -221,8 +225,10 @@ func (s *OrchestrationService) resolveInstallationLegacyAccountInTx(txCtx contex
 	if accID != nil {
 		return accID, nil
 	}
+	var tier domain.BillingTier
 	if key == "" {
 		key = prov + ":default"
+		tier = domain.DefaultAccountBillingTier(prov)
 	}
 	label := strings.TrimSpace(item.AccountLabel)
 	if label == "" {
@@ -233,6 +239,7 @@ func (s *OrchestrationService) resolveInstallationLegacyAccountInTx(txCtx contex
 		Provider:    prov,
 		Label:       label,
 		Type:        item.AccountType,
+		BillingTier: tier,
 		Key:         key,
 	})
 	if err != nil {

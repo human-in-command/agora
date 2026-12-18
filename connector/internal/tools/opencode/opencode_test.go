@@ -347,8 +347,9 @@ func TestCatalogModelsFollowsWiredProvider(t *testing.T) {
 		}
 		return verbose, nil
 	}
+	a.WireAccountProvider("openrouter")
 	if got := a.CatalogModels(); len(got) == 0 || !strings.HasPrefix(got[0].ID, "openrouter/") {
-		t.Fatalf("default provider catalogue: %+v", got)
+		t.Fatalf("openrouter catalogue: %+v", got)
 	}
 	a.WireAccountProvider("groq")
 	if got := a.CatalogModels(); len(got) == 0 || got[0].ID != "groq/llama-4-scout" {

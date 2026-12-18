@@ -95,7 +95,9 @@ export {
   machineRepos,
   noSessionFold,
   offeredTools,
-  repoIndex
+  offersWithoutModel,
+  repoIndex,
+  withoutBlockedTools
 } from './machines-participants-pure.js';
 
 export {

@@ -16,7 +16,7 @@ package opencode
 //
 // The catalog is read from `opencode models <provider> --verbose` (measured on
 // 1.19.6), the provider wired by the connector from the account this
-// installation draws on (default: openrouter): for each model, a line
+// installation draws on (default: KeylessProvider): for each model, a line
 // `provider/<id>` followed by its JSON object (`cost`, `limit.context`,
 // `capabilities.toolcall`). For the zero-cost and Kilo providers only the
 // `:free` models and the free router, all at zero announced cost, are
@@ -41,6 +41,11 @@ const (
 	// FreeProvider: the provider whose models must be free (see freeModel).
 	FreeProvider = "openrouter"
 	freeSuffix   = ":free"
+	// KeylessProvider: the provider OpenCode serves without any account
+	// (OpenCode Zen). It is what the catalog and a spawn fall back to when the
+	// connector wires no account's provider, and then only its models at zero
+	// announced cost are read.
+	KeylessProvider = "opencode"
 	// FreeRouter: OpenRouter's Free Models Router, an exact identifier (it ends
 	// with "/free", not with the suffix). Each request goes to a free model
 	// available at call time, so a level given to it does not go stale as one
@@ -163,8 +168,8 @@ func VerboseModels(output string) ([]contract.CatalogModel, error) {
 // account's own rules stay keyed by the provider: for the zero-cost account
 // (FreeProvider) and for Kilo Gateway (KiloProvider) only the `:free`
 // variants and the free router, at zero announced cost, are offered; for
-// Requesty (RequestyProvider) only its whitelist, at zero announced cost;
-// another provider's catalogue is what the tool's own configuration serves.
+// Requesty (RequestyProvider) only its whitelist, at zero announced cost; for
+// OpenCode Zen (KeylessProvider) only models at zero announced cost; another provider's catalogue is what the tool's own configuration serves.
 // Returns an error if the output is truncated.
 func VerboseModelsFor(provider, output string) ([]contract.CatalogModel, error) {
 	if provider == "" {
@@ -208,6 +213,9 @@ func VerboseModelsFor(provider, output string) ([]contract.CatalogModel, error) 
 		if freeOnly && (!freeModel(id) && !kiloFreeModel(id) && !requestyWhitelistedModel(id) || v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0) {
 			continue
 		}
+		if provider == KeylessProvider && (v.Cost == nil || v.Cost.Input != 0 || v.Cost.Output != 0) {
+			continue
+		}
 		seen[id] = true
 		w := v.Limit.Context
 		if w < 0 || w > contract.MaxModelWindow {
@@ -235,6 +243,55 @@ func VerboseModelsFor(provider, output string) ([]contract.CatalogModel, error) 
 	return out, nil
 }
 
+// ModelsFor (pure): the models of one provider in the output of `opencode
+// models`, whichever CLI wrote it: the verbose listing of 1.x (JSON objects), or
+// the plain `provider/id` lines of 2.x.
+func ModelsFor(provider, output string) ([]contract.CatalogModel, error) {
+	for _, l := range strings.Split(output, "\n") {
+		if strings.TrimSpace(l) == "{" {
+			return VerboseModelsFor(provider, output)
+		}
+	}
+	return PlainModelsFor(provider, output), nil
+}
+
+// PlainModelsFor (pure): the models of one provider in the plain listing of
+// 2.x, which announces neither cost, window nor capabilities: the zero-cost rule
+// goes by identifier. The providers held to it keep their own rule (OpenRouter and
+// Kilo: `:free` and the free router; Requesty: its whitelist); OpenCode Zen only
+// the identifiers ending in `-free`; another provider's list is what its
+// configuration serves. Stable order (identifier), contract.MaxModels at most.
+func PlainModelsFor(provider, output string) []contract.CatalogModel {
+	if provider == "" {
+		provider = KeylessProvider
+	}
+	var out []contract.CatalogModel
+	seen := map[string]bool{}
+	for _, raw := range strings.Split(output, "\n") {
+		id := strings.TrimSpace(raw)
+		if !strings.HasPrefix(id, provider+"/") || strings.ContainsAny(id, " \t{") || seen[id] || ModelAllowed(id) != nil {
+			continue
+		}
+		if provider == KeylessProvider && !strings.HasSuffix(id, "-free") && !strings.HasSuffix(id, freeSuffix) {
+			continue
+		}
+		if (provider == FreeProvider || provider == KiloProvider || provider == RequestyProvider) &&
+			!freeModel(id) && !kiloFreeModel(id) && !requestyWhitelistedModel(id) {
+			continue
+		}
+		seen[id] = true
+		out = append(out, contract.CatalogModel{ID: id})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	if len(out) > contract.MaxModels {
+		out = out[:contract.MaxModels]
+	}
+	if len(out) > 0 {
+		out[0].Default = true
+	}
+	return out
+}
+
 func hasNonBlankLine(lines []string) bool {
 	for _, l := range lines {
 		if strings.TrimSpace(l) != "" {
@@ -259,10 +316,15 @@ func lastNonBlankLine(lines []string) string {
 // the end of the catalog (GH #436).
 func readCLIModels(bin, provider string) (string, error) {
 	if provider == "" {
-		provider = FreeProvider
+		provider = KeylessProvider
+	}
+	// 2.x: `models` takes no option and lists every provider's `provider/id`.
+	args := []string{"models", provider, "--verbose"}
+	if ModernCLI(versionOf(bin)) {
+		args = []string{"models"}
 	}
 	return readStdoutViaTempFile("", func(stdout *os.File) error {
-		cmd, end := machine.CommandWithTimeout(60*time.Second, bin, "models", provider, "--verbose")
+		cmd, end := machine.CommandWithTimeout(60*time.Second, bin, args...)
 		defer end()
 		turnspine.HideWindow(cmd)
 		cmd.Stdout = stdout
@@ -304,7 +366,7 @@ type providerCatalogCache struct {
 
 // WireAccountProvider (contract.AccountProvider): the provider of the account
 // this installation draws on, wired by the connector before the catalogue is
-// read. "" (no unique account known) reads the default provider's catalogue.
+// read. "" (no unique account known) reads the KeylessProvider catalogue.
 func (a *Agent) WireAccountProvider(provider string) {
 	a.mmu.Lock()
 	if provider != a.AccountProvider {
@@ -320,7 +382,7 @@ func (a *Agent) catalogProvider() string {
 	a.mmu.Lock()
 	defer a.mmu.Unlock()
 	if a.AccountProvider == "" {
-		return FreeProvider
+		return KeylessProvider
 	}
 	return a.AccountProvider
 }
@@ -347,7 +409,7 @@ func (a *Agent) CatalogModels() []contract.CatalogModel {
 func (a *Agent) CatalogModelsFor(provider string) []contract.CatalogModel {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	if provider == "" {
-		provider = FreeProvider
+		provider = KeylessProvider
 	}
 	if l := contract.ConfModels(a.Conf); l != nil {
 		var kept []contract.CatalogModel
@@ -385,7 +447,7 @@ func (a *Agent) CatalogModelsFor(provider string) []contract.CatalogModel {
 		var l []contract.CatalogModel
 		var parseErr error
 		if err == nil {
-			l, parseErr = VerboseModelsFor(provider, output)
+			l, parseErr = ModelsFor(provider, output)
 		}
 		if err == nil && parseErr == nil && len(l) > 0 {
 			entry.models = l

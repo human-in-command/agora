@@ -141,7 +141,7 @@ func (v *versionCache) read(binary string, read func() string) string {
 	return v.version
 }
 
-// versionOf: `<binary> --version`, the first word if it is a version.
+// versionOf: `<binary> --version`, the first word that is a version.
 func versionOf(binary string) string {
 	cmd, end := machine.CommandWithTimeout(20*time.Second, binary, "--version")
 	defer end()
@@ -150,8 +150,16 @@ func versionOf(binary string) string {
 	if err != nil {
 		return ""
 	}
-	if l := strings.Fields(string(out)); len(l) > 0 && VersionRe.MatchString(l[0]) {
-		return l[0]
+	return versionIn(string(out))
+}
+
+// versionIn (pure): the first word of `--version`'s output that is a version,
+// a leading `v` tolerated: `1.19.6` and `opencode v2.6.3` give `1.19.6` and `2.6.3`.
+func versionIn(output string) string {
+	for _, w := range strings.Fields(output) {
+		if w = strings.TrimPrefix(w, "v"); VersionRe.MatchString(w) {
+			return w
+		}
 	}
 	return ""
 }

@@ -18567,6 +18567,8 @@ components:
           type: array
           items:
             type: object
+        requires_model:
+          type: boolean
         roots: {}
         terminate: {}
         tool: {}

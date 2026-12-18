@@ -158,7 +158,7 @@ func errorStatus(err error) (*pyjson.Object, bool) {
 	var e *contract.Failure
 	switch {
 	case errors.As(err, &r):
-		return result("rejected", r.Reason), true
+		return refusalResult(r), true
 	case errors.As(err, &e):
 		return result("failed", e.Reason), true
 	}

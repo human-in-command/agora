@@ -111,6 +111,24 @@ export function repoIndex(offers) {
 }
 
 /**
+ * The offers that cannot launch: their tool needs a known model (`requires_model`) and
+ * neither the installation nor one of its accounts declares any.
+ */
+export function offersWithoutModel(offers) {
+  const some = (x) => !!(x && x.models && x.models.length);
+  return (offers || []).filter((o) => o && o.requires_model && !some(o) && !(o.accounts || []).some(some));
+}
+
+/** `tools` (the Map of `repoIndex`) without the tools of the `blocked` offers, per machine. */
+export function withoutBlockedTools(tools, blocked) {
+  const out = new Map(tools);
+  for (const b of blocked || []) {
+    out.set(b.machine, (out.get(b.machine) || []).filter((t) => t !== b.tool));
+  }
+  return out;
+}
+
+/**
  * The CONNECTED machines of the "Spawn" door: those that have an offer (the server only
  * serves live machines: `offers` of GET /v3/ui/launch). In the server's order, once each.
  */

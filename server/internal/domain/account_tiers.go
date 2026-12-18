@@ -205,6 +205,22 @@ func NormalizeBillingTier(tier BillingTier, accountType string) BillingTier {
 	return BillingTierPaid
 }
 
+// keylessProviders declares the providers a tool is served by without any
+// account, at no cost.
+var keylessProviders = map[string]bool{
+	"opencode": true,
+}
+
+// DefaultAccountBillingTier is the tier of the default account Odea opens for
+// provider when a machine names none: free for a keyless provider, else ""
+// (nothing detected, the account type decides).
+func DefaultAccountBillingTier(provider string) BillingTier {
+	if keylessProviders[strings.ToLower(strings.TrimSpace(provider))] {
+		return BillingTierFree
+	}
+	return ""
+}
+
 func billingTierRank(tier BillingTier) int {
 	switch tier {
 	case BillingTierLocal:
@@ -231,24 +247,28 @@ func SupportsParallelAccounts(tool string) bool {
 	return parallelAccountTools[strings.ToLower(NormalizeToolAlias(tool))]
 }
 
-// NativeProviderOfTool returns the tool's own native provider for within-family
-// ordering in automatic choice. For opencode this is "opencode" (before third-party
-// routers such as "openrouter"); for all other tools it matches ProviderOfTool.
-func NativeProviderOfTool(tool string) string {
-	norm := strings.ToLower(NormalizeToolAlias(tool))
-	if norm == "opencode" {
-		return "opencode"
-	}
-	return ProviderOfTool(norm)
-}
-
-// IsNativeProvider reports whether provider is the native provider of tool.
+// IsNativeProvider reports whether provider is the tool's own provider, the
+// one ahead of third-party routers in within-family ordering of automatic choice.
 func IsNativeProvider(tool, provider string) bool {
-	native := NativeProviderOfTool(tool)
+	native := ProviderOfTool(tool)
 	if native == "" {
 		return false
 	}
 	return strings.EqualFold(native, strings.TrimSpace(provider))
+}
+
+// requiresKnownModel declares the tools whose connector refuses a launch when no
+// model is known: they never fall back to their own default, which may be paid.
+var requiresKnownModel = map[string]bool{
+	"opencode": true,
+	"pi":       true,
+	"dsh":      true,
+}
+
+// RequiresKnownModel reports whether tool cannot be launched without a model
+// declared by its installation.
+func RequiresKnownModel(tool string) bool {
+	return requiresKnownModel[strings.ToLower(NormalizeToolAlias(tool))]
 }
 
 // LocalAccountHasCapacity checks whether a local account binding on an

@@ -20,6 +20,7 @@ import (
 	"agora/connector/internal/pyjson"
 	"agora/connector/internal/state"
 	"agora/connector/internal/tools/turnspine"
+	"agora/shared/apiv3"
 	"agora/shared/toolcompat"
 )
 
@@ -156,6 +157,14 @@ func (a *Agent) WireDeclaration(f func(sig contract.Signal) (contract.Declared, 
 // known locations).
 func (a *Agent) binary(conf string) string {
 	return turnspine.Binary(&a.Core, conf)
+}
+
+// modernCLI: whether the CLI at bin is 2.x or later, from `--version` (cached).
+func (a *Agent) modernCLI(bin string) bool {
+	a.vmu.Lock()
+	v := a.version.read(bin, func() string { return versionOf(bin) })
+	a.vmu.Unlock()
+	return ModernCLI(v)
 }
 
 // DetectInstallation: the CLI and its version (`--version`); absent: nil,
@@ -304,9 +313,9 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 		if model = a.defaultModelFor(provider); model == "" {
 			provLabel := provider
 			if provLabel == "" {
-				provLabel = FreeProvider
+				provLabel = a.catalogProvider()
 			}
-			return nil, contract.NewRefusal("no model known for opencode (opencode models %s --verbose "+
+			return nil, contract.NewCodedRefusal(apiv3.CodeNoUsableModel, "no model known for opencode (opencode models %s --verbose "+
 				"returned none): spawn refused rather than falling back to an unintended model", provLabel)
 		}
 	}
@@ -328,7 +337,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	resend := resendBrief(l.Thread, l.BriefMsg)
 	instruction, _ := firstPrompt("", nil, l.Instruction, resend, a.Goos)
 	args := append(a.confArgs(), l.Args...)
-	turn := Turn{Invite: instruction, Folder: root, Args: args, Model: model, Variant: strings.TrimSpace(l.Reasoning)}
+	turn := Turn{Invite: instruction, Folder: root, Args: args, Model: model, Variant: strings.TrimSpace(l.Reasoning), Modern: a.modernCLI(bin)}
 	if _, err := OpenCodeCommand(a.Goos, bin, turn); err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}
