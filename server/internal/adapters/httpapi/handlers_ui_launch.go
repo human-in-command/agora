@@ -40,6 +40,14 @@ type launchOffersResponseJSON struct {
 	Active      bool              `json:"active"`
 	Offers      []launchOfferJSON `json:"offers"`
 	Unavailable []any             `json:"unavailable"`
+	// MachinesWithoutOffer: connected machines that offer no launch, with
+	// why (no agent installed / no accepted tool) — never "no machine" (#1039).
+	MachinesWithoutOffer []launchMachineBlockerJSON `json:"machines_without_offer,omitempty"`
+}
+
+type launchMachineBlockerJSON struct {
+	Machine    string `json:"machine"`
+	ReasonCode string `json:"reason_code"`
 }
 
 type launchActionJSON struct {
@@ -51,15 +59,15 @@ type launchActionJSON struct {
 	RequestedAt string `json:"requested_at"`
 }
 
-func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]launchOfferJSON, error) {
+func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]launchOfferJSON, []launchMachineBlockerJSON, error) {
 	offers := make([]launchOfferJSON, 0)
 	if rt.deps.DB == nil || rt.deps.UI == nil {
-		return offers, nil
+		return offers, nil, nil
 	}
 
 	snap, err := rt.deps.UI.GetLaunchOffersSnapshot(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	toolDecisions, excludedRepos, confirmedRepos := buildLaunchInventoryFilters(snap.Choices)
@@ -101,7 +109,27 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]launch
 		}
 		offers = append(offers, offer)
 	}
-	return offers, nil
+	return offers, launchMachinesWithoutOffer(snap.Machines, offers, rt.deps.Clock.Now().UTC()), nil
+}
+
+// launchMachinesWithoutOffer names each connected machine that offers no
+// launch and what it still lacks (#1039), in machine order.
+func launchMachinesWithoutOffer(machines []ports.LaunchMachineRow, offers []launchOfferJSON, now time.Time) []launchMachineBlockerJSON {
+	withOffer := make(map[string]bool, len(offers))
+	for _, o := range offers {
+		withOffer[o.Machine] = true
+	}
+	var out []launchMachineBlockerJSON
+	for _, m := range machines {
+		if m.Kind != "machine" {
+			continue
+		}
+		alive := domain.IsMachineOnline(domain.MachineLiveness{ConnectorSeenAt: m.LastActivityAt}, now, domain.MachineConnectorWindow, domain.MachineSessionWindow)
+		if reason := domain.LaunchMachineBlocker(alive, m.Installations, withOffer[m.Name]); reason != "" {
+			out = append(out, launchMachineBlockerJSON{Machine: m.Name, ReasonCode: reason})
+		}
+	}
+	return out
 }
 
 func buildLaunchInventoryFilters(choices []ports.LaunchInventoryChoice) (map[int64]domain.ToolDecisions, map[int64]map[string]bool, map[int64][]string) {
@@ -239,16 +267,17 @@ func (rt *Router) handleUIGetLaunchOffers(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	offers, err := rt.queryLaunchOffers(r.Context(), actor.UserID)
+	offers, withoutOffer, err := rt.queryLaunchOffers(r.Context(), actor.UserID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	filterLaunchOffersByContext(offers, contextMode, strings.TrimSpace(r.URL.Query().Get("keep_repo")))
 	WriteJSON(w, http.StatusOK, launchOffersResponseJSON{
-		Active:      true,
-		Offers:      offers,
-		Unavailable: []any{},
+		Active:               true,
+		Offers:               offers,
+		Unavailable:          []any{},
+		MachinesWithoutOffer: withoutOffer,
 	})
 }
 
@@ -267,15 +296,16 @@ func (rt *Router) handleUIGetThreadLaunch(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	offers, err := rt.queryLaunchOffers(r.Context(), actor.UserID)
+	offers, withoutOffer, err := rt.queryLaunchOffers(r.Context(), actor.UserID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, launchOffersResponseJSON{
-		Active:      true,
-		Offers:      offers,
-		Unavailable: []any{},
+		Active:               true,
+		Offers:               offers,
+		Unavailable:          []any{},
+		MachinesWithoutOffer: withoutOffer,
 	})
 }
 

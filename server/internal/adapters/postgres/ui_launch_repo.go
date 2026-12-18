@@ -68,6 +68,40 @@ func (r *UIRepo) ListSuspendedProviders(ctx context.Context, userID int64) (map[
 	return suspended, nil
 }
 
+// ListLaunchMachines returns the user's active machines with their latest
+// connector activity (installations measured_at, tokens last_used_at) and
+// declared installation count (#1039).
+func (r *UIRepo) ListLaunchMachines(ctx context.Context, userID int64) ([]ports.LaunchMachineRow, error) {
+	rows, err := r.q(ctx).Query(ctx, `
+		SELECT m.id, m.name, m.kind,
+		       GREATEST(MAX(i.measured_at), MAX(mt.last_used_at)),
+		       COUNT(DISTINCT i.id)
+		FROM machines m
+		LEFT JOIN installations i ON i.machine_id = m.id
+		LEFT JOIN machine_tokens mt ON mt.machine_id = m.id AND mt.revoked_at IS NULL
+		WHERE m.owner_user_id = $1 AND m.retired_at IS NULL
+		GROUP BY m.id, m.name, m.kind
+		ORDER BY m.name ASC
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("query launch machines: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]ports.LaunchMachineRow, 0)
+	for rows.Next() {
+		var row ports.LaunchMachineRow
+		if err := rows.Scan(&row.MachineID, &row.Name, &row.Kind, &row.LastActivityAt, &row.Installations); err != nil {
+			return nil, fmt.Errorf("scan launch machine: %w", err)
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate launch machines: %w", err)
+	}
+	return out, nil
+}
+
 // ListLaunchInstallations returns active-machine installations and their
 // linked tool-account providers (including multi-account installation_accounts)
 // for userID.

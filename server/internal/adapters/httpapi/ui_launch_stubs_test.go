@@ -22,3 +22,7 @@ func (s *stubUIRepo) ListSuspendedProviders(context.Context, int64) (map[string]
 func (s *stubUIRepo) ListLaunchInstallations(context.Context, int64) ([]ports.LaunchInstallationRow, error) {
 	return nil, nil
 }
+func (s *stubUIRepo) ListLaunchMachines(context.Context, int64) ([]ports.LaunchMachineRow, error) {
+	return nil, nil
+}
+

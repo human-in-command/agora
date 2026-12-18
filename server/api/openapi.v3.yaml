@@ -17355,6 +17355,18 @@ components:
               machine: {}
               reason: {}
               tool: {}
+        machines_without_offer:
+          type: array
+          items:
+            type: object
+            properties:
+              machine:
+                type: string
+              reason_code:
+                type: string
+                enum:
+                  - connected_no_agent
+                  - connected_no_accepted_tool
     LaunchThreadNewIn:
       properties:
         machine:

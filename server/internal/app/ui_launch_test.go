@@ -33,6 +33,10 @@ func (s *stubUILaunchRepo) ListSuspendedProviders(context.Context, int64) (map[s
 func (s *stubUILaunchRepo) ListLaunchInstallations(context.Context, int64) ([]ports.LaunchInstallationRow, error) {
 	return s.installations, s.installErr
 }
+func (s *stubUILaunchRepo) ListLaunchMachines(context.Context, int64) ([]ports.LaunchMachineRow, error) {
+	return nil, nil
+}
+
 
 func TestGetLaunchOffersSnapshotEmptyInstallations(t *testing.T) {
 	t.Parallel()

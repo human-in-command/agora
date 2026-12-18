@@ -15,7 +15,7 @@ import { api, clear, h, hasRepo, HUMAN_TYPE, doSessionName, toolName } from './c
 import { formatAgentAddress } from './agent-address-pure.js';
 import { working } from './activity.js';
 import {
-  agentName, approvalBody, approvalRequested, filterCards, footerText,
+  agentName, approvalBody, approvalRequested, connectedMachineBlockerLine, filterCards, footerText,
   inviteCards as cardsGuest, launchSentence, missingRefusal, noSessionFold,
   sessionInitials, splitSessionsByRepo,
 } from './machines-pure.js';
@@ -376,7 +376,7 @@ export function createCatalog(ctx) {
       h('span', {
         class: 'fp-door-d',
         text: inLoading ? tp('cp.reading_machines')
-          : !launched ? tp('cp.no_machine')
+          : !launched ? (connectedMachineBlockerLine(ctx.machinesWithoutOffer) || tp('cp.no_machine'))
             : ctx.draft.depot ? tp('cp.ready_on', { depot: ctx.draft.depot }) : tp('cp.pick_project_model'),
       }),
     );

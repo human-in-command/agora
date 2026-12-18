@@ -306,6 +306,10 @@ func (f *fakeUIRepo) ListSuspendedProviders(context.Context, int64) (map[string]
 func (f *fakeUIRepo) ListLaunchInstallations(context.Context, int64) ([]ports.LaunchInstallationRow, error) {
 	return nil, nil
 }
+func (f *fakeUIRepo) ListLaunchMachines(context.Context, int64) ([]ports.LaunchMachineRow, error) {
+	return nil, nil
+}
+
 func (f *fakeUIRepo) FindParticipatingHumanForErase(context.Context, int64, int64) (int64, string, error) {
 	return 0, "", nil
 }

@@ -22,6 +22,10 @@ func (s *stubToolAccountUIRepo) ListSuspendedProviders(context.Context, int64) (
 func (s *stubToolAccountUIRepo) ListLaunchInstallations(context.Context, int64) ([]ports.LaunchInstallationRow, error) {
 	return nil, nil
 }
+func (s *stubToolAccountUIRepo) ListLaunchMachines(context.Context, int64) ([]ports.LaunchMachineRow, error) {
+	return nil, nil
+}
+
 
 func (s *stubMachineActionsUIRepo) ListLaunchInventoryChoices(context.Context, int64) ([]ports.LaunchInventoryChoice, error) {
 	return nil, nil
@@ -32,6 +36,10 @@ func (s *stubMachineActionsUIRepo) ListSuspendedProviders(context.Context, int64
 func (s *stubMachineActionsUIRepo) ListLaunchInstallations(context.Context, int64) ([]ports.LaunchInstallationRow, error) {
 	return nil, nil
 }
+func (s *stubMachineActionsUIRepo) ListLaunchMachines(context.Context, int64) ([]ports.LaunchMachineRow, error) {
+	return nil, nil
+}
+
 
 func (s *stubUIOperationsRepo) ListLaunchInventoryChoices(context.Context, int64) ([]ports.LaunchInventoryChoice, error) {
 	return nil, nil
@@ -42,6 +50,10 @@ func (s *stubUIOperationsRepo) ListSuspendedProviders(context.Context, int64) (m
 func (s *stubUIOperationsRepo) ListLaunchInstallations(context.Context, int64) ([]ports.LaunchInstallationRow, error) {
 	return nil, nil
 }
+func (s *stubUIOperationsRepo) ListLaunchMachines(context.Context, int64) ([]ports.LaunchMachineRow, error) {
+	return nil, nil
+}
+
 
 func (s *stubUIThreadSettingsRepo) ListLaunchInventoryChoices(context.Context, int64) ([]ports.LaunchInventoryChoice, error) {
 	return nil, nil
@@ -52,3 +64,7 @@ func (s *stubUIThreadSettingsRepo) ListSuspendedProviders(context.Context, int64
 func (s *stubUIThreadSettingsRepo) ListLaunchInstallations(context.Context, int64) ([]ports.LaunchInstallationRow, error) {
 	return nil, nil
 }
+func (s *stubUIThreadSettingsRepo) ListLaunchMachines(context.Context, int64) ([]ports.LaunchMachineRow, error) {
+	return nil, nil
+}
+

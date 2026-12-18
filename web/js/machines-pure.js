@@ -84,6 +84,7 @@ export {
 
 export {
   agentName,
+  connectedMachineBlockerLine,
   connectedMachines,
   filterCards,
   foldCard,

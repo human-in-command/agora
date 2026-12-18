@@ -197,6 +197,7 @@ export function participantsWindow(opts) {
     latest: null,           // {sessions, agents, equipe}
     lastOffersData: null,   // raw payload from /ui/launch or /ui/threads/{id}/launch
     offers: [],
+    machinesWithoutOffer: [],
     unavailableOnes: [],
     toolsRefs: [],
     quotasAccounts: cachedQuotas(),
@@ -275,6 +276,7 @@ export function participantsWindow(opts) {
     // The Work / Personal filter applies on the server (`/ui/launch` keeps the prefilled
     // repository; a thread's own launch read is never filtered).
     ctx.offers = rawActive;
+    ctx.machinesWithoutOffer = (data && data.machines_without_offer) || [];
     ctx.byName = repoIndex(ctx.offers);
     // A tool that knows no model it may run would be refused: said here, before sending.
     const blocked = offersWithoutModel(ctx.offers);

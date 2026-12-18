@@ -153,6 +153,18 @@ export function machineRepos(offers, machineName) {
  * The preselected machine: the current one if connected, else the first; '' without a
  * connected machine.
  */
+/**
+ * The "Spawn an agent" door line when a machine is connected but offers no
+ * launch (#1039): the first such machine and what it still lacks, in the
+ * interface language; null when no connected machine is waiting.
+ */
+export function connectedMachineBlockerLine(blockers) {
+  const b = (blockers || []).find((x) => x && x.machine);
+  if (!b) return null;
+  return tp(b.reason_code === 'connected_no_agent' ? 'cp.connected_no_agent' : 'cp.connected_no_tool',
+    { machine: b.machine });
+}
+
 export function initialMachine(machineList, currentOne) {
   const l = machineList || [];
   return l.includes(currentOne) ? currentOne : (l[0] || '');
