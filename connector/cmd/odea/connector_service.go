@@ -36,7 +36,64 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 		log(fmt.Sprintf("grammar: %v", err))
 		return grammar.USAGE
 	}
-	commands := &cmdusage.Collector{Send: func(totals []cmdusage.Total) error {
+	commands := newUsageCollector(c)
+	usageFile := filepath.Join(ch.State, "command_usage.json")
+	commands.Load(usageFile)
+	go commands.Loop()
+	service := newOperationsService(c, g, ch, commands, log)
+	// The reception of the hook shims (`demarrer`) and the delivery
+	// of messages — the sessions resumed at startup from the state (their
+	// cursors are at Odea's). "livraison": false: no push (the sessions are
+	// declared, they read their threads).
+	deliverer, accueil, watches := serviceDelivery(c, conf, log)
+	// `odea welcome` adds the connector's wake-up line for the session, like
+	// the hook.
+	service.Wakeup = accueil.WakeupOf
+	if deliverer != nil {
+		// Release (without detaching) the served session when the connector
+		// has just reported its termination action — see
+		// internal/connector.Connector.AfterTerminate.
+		c.AfterTerminate = func(tool, key, why string) { deliverer.DropByKey(tool, key, why) }
+	}
+	wireToolsToConnector(c, accueil)
+	registerCoreSignals(service, c, deliverer, accueil, log)
+	registerDrainSignals(service, c, deliverer, log)
+	registerToolSignals(service, c, log)
+	longOnes := map[string]local.LongCommand{}
+	if deliverer != nil {
+		longOnes[contract.SignalWait] = watches.Wait(deliverer, g.Protocol)
+	}
+	srv := serveLocal(service, c, g, longOnes, ch, errConf, log)
+	shutdown := make(chan os.Signal, 1)
+	signal.Notify(shutdown, syscall.SIGTERM, os.Interrupt)
+	c.Stop = func() { shutdown <- syscall.SIGTERM }
+	shut := func() {
+		if deliverer != nil {
+			deliverer.Shutdown() // the locks are released; the state remains, for resumption
+		}
+		srv.Stop()
+		if err := commands.Save(usageFile); err != nil {
+			log(fmt.Sprintf("command usage not kept: %v", err))
+		}
+		for _, v := range locks {
+			_ = v.Release()
+		}
+	}
+	closeService = shut
+	go func() {
+		<-shutdown
+		shut()
+		os.Exit(0)
+	}()
+	resumeDelivery(c, deliverer, log)
+	startServiceLoops(c, ch, shut, log, deliverer, accueil)
+	c.Loop()
+	return grammar.OK
+}
+
+// newUsageCollector: counts the commands run on this machine and sends the totals to Odea.
+func newUsageCollector(c *connector.Connector) *cmdusage.Collector {
+	return &cmdusage.Collector{Send: func(totals []cmdusage.Total) error {
 		list := make([]any, len(totals))
 		for i, t := range totals {
 			list[i] = pyjson.O("session_id", t.Session, "command", t.Command, "outcome", t.Outcome,
@@ -45,10 +102,11 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 		_, err := c.Call("POST", "/api/v3/connector/usage", pyjson.O("totals", list), 10*time.Second, 0)
 		return err
 	}}
-	usageFile := filepath.Join(ch.State, "command_usage.json")
-	commands.Load(usageFile)
-	go commands.Loop()
-	service := &operations.Service{
+}
+
+// newOperationsService: the operations served on the local socket, wired to the connector.
+func newOperationsService(c *connector.Connector, g *grammar.Grammar, ch state.Paths, commands *cmdusage.Collector, log func(string)) *operations.Service {
+	return &operations.Service{
 		Usage: commands,
 		API: func(m, ch string, body any, session int64) (any, error) {
 			rep, err := c.Call(m, ch, body, operations.CallS, session)
@@ -83,20 +141,10 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 			return c.DepositWithAlias(alias, ch, bytesList, operations.RepositoryType, 300*time.Second, session)
 		},
 	}
-	// The reception of the hook shims (`demarrer`) and the delivery
-	// of messages — the sessions resumed at startup from the state (their
-	// cursors are at Odea's). "livraison": false: no push (the sessions are
-	// declared, they read their threads).
-	deliverer, accueil, watches := serviceDelivery(c, conf, log)
-	// `odea welcome` adds the connector's wake-up line for the session, like
-	// the hook.
-	service.Wakeup = accueil.WakeupOf
-	if deliverer != nil {
-		// Release (without detaching) the served session when the connector
-		// has just reported its termination action — see
-		// internal/connector.Connector.AfterTerminate.
-		c.AfterTerminate = func(tool, key, why string) { deliverer.DropByKey(tool, key, why) }
-	}
+}
+
+// wireToolsToConnector: what the tools take from the connector (trust, approval, declaration).
+func wireToolsToConnector(c *connector.Connector, accueil *delivery.Welcome) {
 	// The trust of a folder (cursor-agent --trust) comes from the roots
 	// confirmed in Odea, nothing else. And the repository must be approved
 	// in Odea — ticked, or under a trusted root (claude-code,
@@ -120,6 +168,10 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 			f.WireWelcomeSheet(accueil.ReadWelcomeSheet)
 		}
 	}
+}
+
+// registerCoreSignals: the hook shim signals and the incident handler.
+func registerCoreSignals(service *operations.Service, c *connector.Connector, deliverer *delivery.Deliverer, accueil *delivery.Welcome, log func(string)) {
 	unsub := &delivery.Unsubscription{Call: accueil.Call, Deliverer: deliverer, Welcome: accueil, Journal: log,
 		Sessions:   func() ([]*pyjson.Object, error) { return service.Sessions(operations.SessionsRereadS) },
 		Identifier: service.Identifier}
@@ -132,6 +184,10 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 	}
 	hostname, _ := os.Hostname()
 	incidents.SetDefault(incidents.New(c.URL, c.Token, hostname))
+}
+
+// registerDrainSignals: the turns in flight and the suspension of delivery, for `odea update`.
+func registerDrainSignals(service *operations.Service, c *connector.Connector, deliverer *delivery.Deliverer, log func(string)) {
 	// The tools' turns in flight, which `odea update` (another process)
 	// waits for before restarting the service. The drain does not
 	// wait for itself — when the signal carries the update in progress
@@ -183,6 +239,10 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 		}
 		return pyjson.O("code", grammar.OK, "output", "delivery resumed"), nil
 	}
+}
+
+// registerToolSignals: the tools as the service sees them, and the signals specific to a tool.
+func registerToolSignals(service *operations.Service, c *connector.Connector, log func(string)) {
 	// The tools as the SERVICE sees them (paths, spawn and terminate
 	// capabilities), for `odea state` and the final check of `agora
 	// install`. And the files of the old Odea from its last detection
@@ -207,10 +267,10 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 	if runtime.GOOS == "windows" {
 		service.Signals[stopSignal] = shutdownSignal(c, log)
 	}
-	longOnes := map[string]local.LongCommand{}
-	if deliverer != nil {
-		longOnes[contract.SignalWait] = watches.Wait(deliverer, g.Protocol)
-	}
+}
+
+// serveLocal: the permissions the tools wait for, then the local socket; returns the server.
+func serveLocal(service *operations.Service, c *connector.Connector, g *grammar.Grammar, longOnes map[string]local.LongCommand, ch state.Paths, errConf error, log func(string)) *local.Server {
 	// The permission a tool is waiting for, declared to Odea by the
 	// service; the hook shim waits for the human's answer
 	// (internal/connector/permissions.go). The session: that of the hook
@@ -233,27 +293,11 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 	} else {
 		go markReady(c, ch, errConf == nil, log)
 	}
-	shutdown := make(chan os.Signal, 1)
-	signal.Notify(shutdown, syscall.SIGTERM, os.Interrupt)
-	c.Stop = func() { shutdown <- syscall.SIGTERM }
-	shut := func() {
-		if deliverer != nil {
-			deliverer.Shutdown() // the locks are released; the state remains, for resumption
-		}
-		srv.Stop()
-		if err := commands.Save(usageFile); err != nil {
-			log(fmt.Sprintf("command usage not kept: %v", err))
-		}
-		for _, v := range locks {
-			_ = v.Release()
-		}
-	}
-	closeService = shut
-	go func() {
-		<-shutdown
-		shut()
-		os.Exit(0)
-	}()
+	return srv
+}
+
+// resumeDelivery: re-adopts the surviving turns, resumes the sessions, starts delivery.
+func resumeDelivery(c *connector.Connector, deliverer *delivery.Deliverer, log func(string)) {
 	// Readopt the surviving cursor-agent turns before the deliverer judges
 	// their pulse (a first turn without session_id would be detached).
 	for _, o := range c.Tools {
@@ -274,6 +318,10 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 		log(fmt.Sprintf("delivery: %d session(s) resumed%s", len(resumedList), l))
 		deliverer.Start()
 	}
+}
+
+// startServiceLoops: the background loops of the service.
+func startServiceLoops(c *connector.Connector, ch state.Paths, shut func(), log func(string), deliverer *delivery.Deliverer, accueil *delivery.Welcome) {
 	go accueil.Loop()
 	go c.AccountsLoop()
 	go c.RotationLoop()     // the machine's token is renewed
@@ -286,8 +334,6 @@ func startConnectorService(c *connector.Connector, conf *pyjson.Object, locks []
 		go c.RestartLoop()
 		go updateLoop(c, ch, shut, log, deliverer)
 	}
-	c.Loop()
-	return grammar.OK
 }
 
 // signalOf: a hook shim signal (`accueil.Start`), in the
