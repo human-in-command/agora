@@ -200,7 +200,9 @@
     "server/internal/adapters/httpapi/ui_overview_build_acc.go": 3,
     "server/internal/adapters/httpapi/ui_overview_build_sessions.go": 6,
     "server/internal/adapters/httpapi/ui_overview_build_threads.go": 8,
-    "server/internal/adapters/httpapi/ui_overview_types.go": 0
+    "server/internal/adapters/httpapi/ui_overview_types.go": 0,
+    "server/internal/adapters/httpapi/handlers_content_remarks.go": 7,
+    "server/internal/adapters/httpapi/handlers_content_remarks_resolve.go": 3
   },
   "httpapi_sql_total": 318,
   "httpapi_untyped_maps": {
@@ -223,12 +225,12 @@
     "server/internal/adapters/httpapi/handlers_admin_console.go": 0,
     "server/internal/adapters/httpapi/handlers_admin_telemetry.go": 0,
     "server/internal/adapters/httpapi/handlers_command_usage.go": 0,
-    "server/internal/adapters/httpapi/handlers_content.go": 46,
+    "server/internal/adapters/httpapi/handlers_content.go": 32,
     "server/internal/adapters/httpapi/handlers_content_blocks.go": 6,
     "server/internal/adapters/httpapi/handlers_content_blocks_correct.go": 1,
-    "server/internal/adapters/httpapi/handlers_content_blocks_dto.go": 5,
-    "server/internal/adapters/httpapi/handlers_content_decks.go": 1,
-    "server/internal/adapters/httpapi/handlers_content_decks_dto.go": 4,
+    "server/internal/adapters/httpapi/handlers_content_blocks_dto.go": 3,
+    "server/internal/adapters/httpapi/handlers_content_decks.go": 0,
+    "server/internal/adapters/httpapi/handlers_content_decks_dto.go": 3,
     "server/internal/adapters/httpapi/handlers_content_decks_lifecycle.go": 3,
     "server/internal/adapters/httpapi/handlers_content_documents_dto.go": 2,
     "server/internal/adapters/httpapi/handlers_content_documents_lifecycle.go": 1,
@@ -344,9 +346,12 @@
     "server/internal/adapters/httpapi/ui_overview_build_acc.go": 0,
     "server/internal/adapters/httpapi/ui_overview_build_sessions.go": 0,
     "server/internal/adapters/httpapi/ui_overview_build_threads.go": 0,
-    "server/internal/adapters/httpapi/ui_overview_types.go": 0
+    "server/internal/adapters/httpapi/ui_overview_types.go": 0,
+    "server/internal/adapters/httpapi/handlers_content_remarks.go": 15,
+    "server/internal/adapters/httpapi/handlers_content_remarks_dto.go": 2,
+    "server/internal/adapters/httpapi/handlers_content_remarks_resolve.go": 0
   },
-  "httpapi_untyped_maps_total": 504,
+  "httpapi_untyped_maps_total": 503,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
