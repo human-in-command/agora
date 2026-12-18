@@ -69,6 +69,24 @@ func TestMistralNoCredentialDeclaresNothing(t *testing.T) {
 	}
 }
 
+func TestMistralVibeWithoutKeyIsSaidNotDeclared(t *testing.T) {
+	tmp := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(tmp, ".vibe"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m := &Mistral{conf: nil, home: tmp, getenv: func(string) string { return "" }}
+	accs, err := m.MachineAccounts()
+	if err != nil || len(accs) != 1 {
+		t.Fatalf("accounts=%+v err=%v", accs, err)
+	}
+	if id := m.Identifier(accs[0]); id != "" {
+		t.Fatalf("an account without a readable key must have no identity, got %q", id)
+	}
+	if !strings.Contains(accs[0].Label, "MISTRAL_API_KEY") || !strings.Contains(accs[0].Label, ".env") {
+		t.Fatalf("the label must name the places looked at: %q", accs[0].Label)
+	}
+}
+
 func TestMistralAccountFromDotEnvAndNeverLeaksKey(t *testing.T) {
 	tmp := t.TempDir()
 	vibeDir := filepath.Join(tmp, ".vibe")

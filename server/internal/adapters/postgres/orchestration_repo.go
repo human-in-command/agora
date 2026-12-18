@@ -64,6 +64,12 @@ func (r *OrchestrationRepo) UpsertToolAccount(ctx context.Context, acc domain.To
 	// One rule, applied where every account input goes through: a local
 	// account's provider is "local", never the endpoint's id.
 	acc = domain.NormalizeToolAccount(acc)
+	// A key that carries an alias reaches the account it was merged into.
+	if target, ok, err := r.aliasedToolAccount(ctx, acc.OwnerUserID, acc.Key); err != nil {
+		return domain.ToolAccount{}, err
+	} else if ok {
+		return target, nil
+	}
 	accType := strings.ToLower(strings.TrimSpace(acc.Type))
 	if !domain.IsValidAccountType(accType) {
 		accType = domain.AccountTypeSubscription
