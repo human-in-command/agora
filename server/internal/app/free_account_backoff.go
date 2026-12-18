@@ -31,7 +31,9 @@ func (s *OrchestrationService) updateFreeAccountBackoffAfterAction(
 		reason := extractActionFailureReason(in, payload)
 		s.recordFreeAccountFailureBackoff(ctx, actor.UserID, actor.MachineID, act, reason, nil, now)
 	case domain.ActionStateDone:
-		s.clearFreeAccountBackoffOnSuccess(ctx, actor.UserID, actor.MachineID, act)
+		// A launch that holds the single trial of its account is over only at its
+		// first successful turn (ReportTurnSuccess), not when the process started.
+		s.clearFreeAccountBackoffOnSuccess(ctx, actor.UserID, actor.MachineID, act, false)
 	}
 }
 
@@ -62,12 +64,16 @@ func (s *OrchestrationService) clearFreeAccountBackoffOnSuccess(
 	ctx context.Context,
 	ownerUserID, machineID int64,
 	act domain.Action,
+	afterTurn bool,
 ) {
 	if ownerUserID <= 0 {
 		return
 	}
 	acc, ok := s.resolveActionFreeAccount(ctx, ownerUserID, machineID, act)
 	if !ok || domain.ReadAccountBackoff(acc.Capabilities) == nil {
+		return
+	}
+	if !afterTurn && domain.TrialUntil(acc.Capabilities, s.clock.Now().UTC()) != nil {
 		return
 	}
 	cleared := domain.WriteAccountBackoff(acc.Capabilities, nil)
@@ -260,4 +266,43 @@ func matchInstallationToolAccount(inst domain.Installation, byID map[int64]domai
 		}
 	}
 	return domain.ToolAccount{}, false
+}
+
+// claimLaunchTrialInTx takes the single trial of a free account for a launch aimed at
+// it once its pause ended without a time the tool gave (domain/free_trial.go), in
+// the launch's own transaction. A launch that lost it to another is refused; one
+// that confirmed the exhausted account does not take it.
+func (s *OrchestrationService) claimLaunchTrialInTx(txCtx context.Context, input launchCreationInput) error {
+	if input.sel.targetAccountID == nil || input.in.ConfirmExhausted {
+		return nil
+	}
+	for _, acc := range input.ownerAccounts {
+		if acc.ID != *input.sel.targetAccountID {
+			continue
+		}
+		if domain.EffectiveAccountBillingTier(acc) != domain.BillingTierFree ||
+			domain.TrialOutcomeOf(acc.Capabilities, input.now) != domain.TrialClaimable {
+			return nil
+		}
+		until := input.now.Add(domain.TrialWindow)
+		claimed, err := s.repo.ClaimAccountTrial(txCtx, acc.ID, input.now, until)
+		if err != nil {
+			return err
+		}
+		if !claimed {
+			return domain.TrialRefusal(acc, until)
+		}
+		return nil
+	}
+	return nil
+}
+
+// clearFreeAccountBackoffAfterTurn ends the pause of a free account, and with it the
+// single trial, at the first successful turn of the session launched on it.
+func (s *OrchestrationService) clearFreeAccountBackoffAfterTurn(ctx context.Context, sess domain.SessionDetail) {
+	act, err := s.repo.FindSpawnActionForSession(ctx, sess.ID, sess.MachineID, sess.SessionKey)
+	if err != nil {
+		return
+	}
+	s.clearFreeAccountBackoffOnSuccess(ctx, sess.OwnerUserID, sess.MachineID, act, true)
 }

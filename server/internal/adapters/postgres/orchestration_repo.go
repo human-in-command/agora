@@ -84,7 +84,15 @@ func (r *OrchestrationRepo) UpsertToolAccount(ctx context.Context, acc domain.To
 		    type = EXCLUDED.type,
 		    billing_tier = CASE WHEN $9 THEN EXCLUDED.billing_tier ELSE tool_accounts.billing_tier END,
 		    preferred_tool = COALESCE(EXCLUDED.preferred_tool, tool_accounts.preferred_tool),
-		    capabilities = COALESCE(EXCLUDED.capabilities, tool_accounts.capabilities)
+		    -- a writer holding an older read has no "trial" key: it keeps the trial
+		    -- another launch took meanwhile; only an explicit null ends it
+		    capabilities = CASE
+		        WHEN EXCLUDED.capabilities IS NULL THEN tool_accounts.capabilities
+		        WHEN jsonb_typeof(tool_accounts.capabilities->'trial') = 'object'
+		             AND NOT (EXCLUDED.capabilities ? 'trial')
+		            THEN EXCLUDED.capabilities || jsonb_build_object('trial', tool_accounts.capabilities->'trial')
+		        ELSE EXCLUDED.capabilities
+		    END
 		RETURNING id, owner_user_id, provider, label, type, billing_tier, billing_tier_override, billing_tier_override_at, preferred_tool, capabilities, key, created_at
 	`, acc.OwnerUserID, acc.Provider, acc.Label, accType, string(tier), nullableText(acc.PreferredTool),
 		nullableJSON(acc.Capabilities), acc.Key, strings.TrimSpace(string(acc.BillingTier)) != "").Scan(

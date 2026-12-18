@@ -412,7 +412,7 @@ func QuotaPausedProviders(accounts []ToolAccount, now time.Time) map[string]bool
 		if EffectiveAccountBillingTier(acc) != BillingTierFree {
 			continue
 		}
-		if hasActiveQuotaBackoff(acc.Capabilities, now) {
+		if hasActiveQuotaBackoff(acc.Capabilities, now) || TrialHeld(acc.Capabilities, now) {
 			if prov := strings.ToLower(strings.TrimSpace(acc.Provider)); prov != "" {
 				out[prov] = true
 			}

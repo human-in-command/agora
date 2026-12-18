@@ -29,6 +29,9 @@ type OrchestrationRepository interface {
 
 	// Tool accounts and quotas.
 	UpsertToolAccount(ctx context.Context, acc domain.ToolAccount) (domain.ToolAccount, error)
+	// ClaimAccountTrial takes the single trial of a free account (domain/free_trial.go)
+	// until a moment, in one statement: false when another launch holds it.
+	ClaimAccountTrial(ctx context.Context, accountID int64, now, until time.Time) (bool, error)
 	ListToolAccountsByOwner(ctx context.Context, ownerUserID int64) ([]domain.ToolAccount, error)
 	GetToolAccountByOwnerAndProvider(ctx context.Context, ownerUserID int64, provider string) (domain.ToolAccount, error)
 	UpsertQuota(ctx context.Context, ownerUserID int64, q domain.QuotaWindow) (domain.QuotaWindow, error)
