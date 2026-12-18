@@ -94,7 +94,7 @@ test('the billing band wires the calls figure, the call-share bar, and visible f
   assert.match(css, /\.co-bill-calls/);
   assert.match(css, /\.co-bill-numrow/);
   assert.match(css, /\.co-bill-lbl/);
-  assert.match(css, /grid-template-columns: minmax\(0, 1fr\) auto auto/);
+  assert.match(css, /grid-template-columns: minmax\(0, 1fr\) 120px 64px/);
   // The short labels exist in both catalogs.
   assert.equal(translate('en', 'usage.bill_lbl_calls'), 'calls');
   assert.equal(translate('fr', 'usage.bill_lbl_calls'), 'appels');
