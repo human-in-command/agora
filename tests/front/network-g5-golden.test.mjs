@@ -1,5 +1,6 @@
 // The golden positions of layoutG5: the fixtures were captured from the function as it was
-// on main (tests/front/fixtures/g5-*.json), before any of its code moved. Every branch is
+// on main (tests/front/fixtures/g5-*.json), before any of its code moved; the cold ones were
+// recaptured when the crown began to order its islands around the human (network-g5-around-pure.js). Every branch is
 // covered — the cold crown, the cold B2 perimeter, the anchored second run, an island lost
 // (ghost, shrink, glide at start/mid/end), an island arriving, a tightened ring — and each
 // chain feeds the previous run's memoire back, like the view does between two ticks.
