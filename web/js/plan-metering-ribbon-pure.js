@@ -126,12 +126,17 @@ export function retryCountdown(retryAt, nowMs = Date.now()) {
   const duree = mins >= 60
     ? `${Math.floor(mins / 60)} h${mins % 60 ? ` ${mins % 60}` : ''}`
     : `${mins} min`;
+  // A pause of hours (a usage limit) says when the account comes back; beyond a day
+  // the hour alone would mislead, so the duration stays.
+  const pad = (n) => String(n).padStart(2, '0');
+  const at = new Date(target);
+  const heure = `${pad(at.getHours())}:${pad(at.getMinutes())}`;
   return {
     active: true,
     remainingMs,
     minutes: mins,
     duree,
-    label: tp('forfaits.retry_in', { duree }),
+    label: mins >= 60 && mins <= 24 * 60 ? tp('forfaits.retry_around', { heure }) : tp('forfaits.retry_in', { duree }),
   };
 }
 

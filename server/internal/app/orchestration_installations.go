@@ -458,6 +458,12 @@ func (s *OrchestrationService) outOfCreditProvider(ctx context.Context, actor do
 
 func (s *OrchestrationService) recordOutOfCredit(ctx context.Context, actor domain.Actor, in OutOfCreditInput, prov, scope, win string, resetsAt, now time.Time) error {
 	wall := domain.WallThreshold
+	// Only a reset time the tool gave counts as one: the default is Odea's own.
+	stated := domain.StatedReset(in.ResetsAt, now)
+	reliability := domain.QuotaReliabilityObserved
+	if stated != nil {
+		reliability = domain.QuotaReliabilityOfficial
+	}
 	return s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		acc, err := s.resolveOutOfCreditToolAccount(txCtx, actor, prov, in.Tool)
 		if err != nil {
@@ -470,13 +476,13 @@ func (s *OrchestrationService) recordOutOfCredit(ctx context.Context, actor doma
 			Utilization:   &wall,
 			ResetsAt:      &resetsAt,
 			MeasuredAt:    now,
-			Source:        "out_of_credit",
-			Reliability:   "observed",
+			Source:        domain.QuotaSourceOutOfCredit,
+			Reliability:   reliability,
 			Machine:       actor.MachineName,
 		}); err != nil {
 			return err
 		}
-		return s.recordFreeAccountBackoffInTx(txCtx, acc, in.Detail, &resetsAt, now)
+		return s.recordFreeAccountBackoffInTx(txCtx, acc, in.Detail, stated, now)
 	})
 }
 

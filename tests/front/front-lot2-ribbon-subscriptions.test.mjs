@@ -81,7 +81,12 @@ test('retryCountdown formats future backoff cleanly and returns null when absent
   assert.equal(r12.label, '↻ dans 12 min');
   setAppLanguage('en');
   assert.equal(retryCountdown('2026-12-14T10:12:00Z', now).label, '↻ in 12 min');
+  // A pause of an hour or more says when the account comes back.
+  assert.match(retryCountdown('2026-12-14T12:30:00Z', now).label, /^↻ back around \d\d:\d\d$/);
   setAppLanguage('fr');
+  assert.match(retryCountdown('2026-12-14T12:30:00Z', now).label, /^↻ retour vers \d\d:\d\d$/);
+  // Past a day, only the duration is true (a monthly limit).
+  assert.equal(retryCountdown('2026-12-17T10:00:00Z', now).label, '↻ dans 72 h');
 });
 
 test('accountLiveUsage and ribbonGroupSummary aggregate telemetry with graceful fallback', () => {

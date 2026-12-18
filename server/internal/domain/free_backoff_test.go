@@ -135,3 +135,92 @@ func TestIsFreeFailureTriggeringBackoff(t *testing.T) {
 		}
 	}
 }
+
+func TestUsageLimitBackoffUsesTheLongCurve(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	want := []time.Duration{time.Hour, 2 * time.Hour, 4 * time.Hour, 8 * time.Hour, 8 * time.Hour}
+	var prev *AccountBackoff
+	at := now
+	for i, w := range want {
+		b := AdvanceAccountBackoff(prev, "usage limit reached", at, nil)
+		if b.N != i+1 || b.Until.Sub(at) != w {
+			t.Fatalf("attempt %d = %+v, want +%v", i+1, b, w)
+		}
+		prev, at = &b, b.Until.Add(time.Minute)
+	}
+	// The tool's own reset time wins over the curve, later or earlier.
+	reset := now.Add(3 * time.Hour)
+	if b := AdvanceAccountBackoff(nil, "usage limit reached", now, &reset); !b.Until.Equal(reset) {
+		t.Fatalf("stated reset ignored: %+v", b)
+	}
+	// A success-free quiet window longer than the curve's own resets the counter.
+	if b := AdvanceAccountBackoff(prev, "usage limit reached", prev.Until.Add(UsageLimitBackoffResetWindow+time.Minute), nil); b.N != 1 {
+		t.Fatalf("counter not reset: %+v", b)
+	}
+}
+
+func TestTransientFailureKeepsTheShortCurve(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	for _, reason := range []string{"HTTP 503 Service Unavailable", "model overloaded", "too many concurrent requests"} {
+		if b := AdvanceAccountBackoff(nil, reason, now, nil); b.Until.Sub(now) != AccountBackoffBase {
+			t.Fatalf("%q = %+v, want the 10 minute curve", reason, b)
+		}
+	}
+}
+
+func TestStatedResetReplacesTheUsageLimitCurveBothWays(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	soon := now.Add(5 * time.Minute)
+	b := AdvanceAccountBackoff(nil, "usage limit reached", now, &soon)
+	if !b.Until.Equal(soon) || !b.Stated {
+		t.Fatalf("a reset 5 minutes away must win over the 1 h curve: %+v", b)
+	}
+	// A past or absent statement is no statement: the curve applies.
+	past := now.Add(-time.Minute)
+	if b := AdvanceAccountBackoff(nil, "usage limit reached", now, &past); b.Until.Sub(now) != time.Hour || b.Stated {
+		t.Fatalf("a past reset must be ignored: %+v", b)
+	}
+	// After another kind of failure it only lengthens the wait.
+	if b := AdvanceAccountBackoff(nil, "HTTP 503", now, &soon); b.Until.Sub(now) != AccountBackoffBase || b.Stated {
+		t.Fatalf("a reset must not shorten a transient pause: %+v", b)
+	}
+	// It survives the capabilities round trip.
+	caps := WriteAccountBackoff(nil, &AccountBackoff{N: 1, Until: soon, Reason: "usage limit", Stated: true})
+	if got := ReadAccountBackoff(caps); got == nil || !got.Stated {
+		t.Fatalf("stated flag lost: %+v", got)
+	}
+}
+
+func TestBackoffCounterRestartsWhenTheKindChanges(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	prev := &AccountBackoff{N: 3, Until: now.Add(-time.Minute), Reason: "HTTP 503"}
+	if b := AdvanceAccountBackoff(prev, "usage limit reached", now, nil); b.N != 1 || b.Until.Sub(now) != time.Hour {
+		t.Fatalf("a first usage limit after 503s starts at 1 h: %+v", b)
+	}
+	prev = &AccountBackoff{N: 3, Until: now.Add(-time.Minute), Reason: "usage limit reached"}
+	if b := AdvanceAccountBackoff(prev, "HTTP 503", now, nil); b.N != 1 || b.Until.Sub(now) != AccountBackoffBase {
+		t.Fatalf("a first 503 after usage limits starts at 10 min: %+v", b)
+	}
+}
+
+func TestResetIsStated(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		w    QuotaWindow
+		want bool
+	}{
+		"default after a refusal":       {QuotaWindow{Source: QuotaSourceOutOfCredit, Reliability: QuotaReliabilityObserved}, false},
+		"stated after a refusal":        {QuotaWindow{Source: QuotaSourceOutOfCredit, Reliability: QuotaReliabilityOfficial}, true},
+		"pause curve":                   {QuotaWindow{Source: QuotaSourceBackoff, Reliability: QuotaReliabilityObserved}, false},
+		"pause ending at a stated time": {QuotaWindow{Source: QuotaSourceBackoff, Reliability: QuotaReliabilityOfficial}, true},
+		"measured by the connector":     {QuotaWindow{Source: "connector", Reliability: QuotaReliabilityObserved}, true},
+	} {
+		if got := ResetIsStated(c.w); got != c.want {
+			t.Errorf("%s: got %v, want %v", name, got, c.want)
+		}
+	}
+}
