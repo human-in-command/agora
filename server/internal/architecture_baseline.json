@@ -85,7 +85,6 @@
     "server/internal/adapters/httpapi/block_panels.go": 4,
     "server/internal/adapters/httpapi/block_versioning.go": 1,
     "server/internal/adapters/httpapi/data_marks.go": 2,
-    "server/internal/adapters/httpapi/events_parity.go": 0,
     "server/internal/adapters/httpapi/for_you_context.go": 0,
     "server/internal/adapters/httpapi/for_you_join_requests.go": 1,
     "server/internal/adapters/httpapi/for_you_repo_approvals.go": 0,
@@ -229,7 +228,15 @@
     "server/internal/adapters/httpapi/thread_identity_lookup.go": 3,
     "server/internal/adapters/httpapi/thread_access.go": 0,
     "server/internal/adapters/httpapi/thread_event_masks.go": 0,
-    "server/internal/adapters/httpapi/thread_gateway_presence.go": 0
+    "server/internal/adapters/httpapi/thread_gateway_presence.go": 0,
+    "server/internal/adapters/httpapi/system_event_documents.go": 0,
+    "server/internal/adapters/httpapi/system_event_fields.go": 0,
+    "server/internal/adapters/httpapi/system_event_invited.go": 0,
+    "server/internal/adapters/httpapi/system_event_participants.go": 0,
+    "server/internal/adapters/httpapi/system_event_required.go": 0,
+    "server/internal/adapters/httpapi/system_event_sessions.go": 0,
+    "server/internal/adapters/httpapi/system_events.go": 0,
+    "server/internal/adapters/httpapi/system_event_thread.go": 0
   },
   "httpapi_sql_total": 317,
   "httpapi_untyped_maps": {
@@ -240,7 +247,6 @@
     "server/internal/adapters/httpapi/capabilities_markdown.go": 0,
     "server/internal/adapters/httpapi/data_marks.go": 2,
     "server/internal/adapters/httpapi/ephemeral_wiring.go": 0,
-    "server/internal/adapters/httpapi/events_parity.go": 36,
     "server/internal/adapters/httpapi/for_you_context.go": 12,
     "server/internal/adapters/httpapi/for_you_join_requests.go": 3,
     "server/internal/adapters/httpapi/for_you_repo_approvals.go": 5,
@@ -403,9 +409,17 @@
     "server/internal/adapters/httpapi/thread_identity_lookup.go": 0,
     "server/internal/adapters/httpapi/thread_access.go": 0,
     "server/internal/adapters/httpapi/thread_event_masks.go": 4,
-    "server/internal/adapters/httpapi/thread_gateway_presence.go": 0
+    "server/internal/adapters/httpapi/thread_gateway_presence.go": 0,
+    "server/internal/adapters/httpapi/system_event_documents.go": 0,
+    "server/internal/adapters/httpapi/system_event_fields.go": 0,
+    "server/internal/adapters/httpapi/system_event_invited.go": 0,
+    "server/internal/adapters/httpapi/system_event_participants.go": 2,
+    "server/internal/adapters/httpapi/system_event_required.go": 1,
+    "server/internal/adapters/httpapi/system_event_sessions.go": 0,
+    "server/internal/adapters/httpapi/system_events.go": 2,
+    "server/internal/adapters/httpapi/system_event_thread.go": 0
   },
-  "httpapi_untyped_maps_total": 434,
+  "httpapi_untyped_maps_total": 403,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
@@ -435,7 +449,6 @@
     "server/cmd/odea-migrate/migrator.go": 800,
     "server/cmd/odea-migrate/schema.go": 1753,
     "server/cmd/odea-server/main.go": 657,
-    "server/internal/adapters/httpapi/events_parity.go": 917,
     "server/internal/adapters/httpapi/handlers_content.go": 1778,
     "server/internal/adapters/httpapi/handlers_parity_gaps.go": 2234,
     "server/internal/adapters/httpapi/handlers_ui.go": 729,
@@ -443,7 +456,6 @@
     "server/internal/adapters/httpapi/ui_parity.go": 1691
   },
   "legacy_parity_files": [
-    "server/internal/adapters/httpapi/events_parity.go",
     "server/internal/adapters/httpapi/handlers_parity_gaps.go",
     "server/internal/adapters/httpapi/ui_parity.go",
     "server/internal/ports/repositories_wave3.go"
