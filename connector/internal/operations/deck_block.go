@@ -93,13 +93,8 @@ func (g *Operations) blockAdd(a A, text *string) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	if section && choices != nil {
-		return Output{}, usage("a section asks no decision: --choices goes on a block below it",
-			"odea block add "+thread+" "+doc+" --file screenshot.png --choices \"Keep|Redo*\"")
-	}
-	if section && a.b("beside") {
-		return Output{}, usage("a section spans the width of the deck: --beside goes on a block below it",
-			"odea block add "+thread+" "+doc+" --file screenshot.png --beside")
+	if err := checkBlockAddOptions(a, thread, doc, section, choices); err != nil {
+		return Output{}, err
 	}
 	if a.s("file") != "" && !section {
 		if hasText || a.v("attachment") != nil {
@@ -108,40 +103,12 @@ func (g *Operations) blockAdd(a A, text *string) (Output, error) {
 		}
 		return g.blockFile(a, choices)
 	}
-	var body *pyjson.Object
-	switch {
-	case section:
-		if a.s("file") != "" && a.v("attachment") != nil {
-			return Output{}, usage("a section carries a single attachment: --file <path> (attached to the thread) or --attachment <n> (already attached), not both",
-				"odea block add "+thread+" "+doc+" --section \"Context\" --file before.png")
-		}
-		contents := "## " + a.s("section")
-		if hasText {
-			contents += "\n\n" + strings.TrimSpace(*text)
-		}
-		body = pyjson.O("type", "section", "content", contents)
-		// the context image — the file attached to the thread, then the
-		// section that carries it (displayed next to its text, without a
-		// decision, outside the counter).
-		if a.s("file") != "" {
-			return g.fileSection(a, thread, doc, body)
-		}
-		if a.v("attachment") != nil {
-			body.Set("attachment", a.v("attachment"))
-		}
-		if a.v("caption") != nil {
-			body.Set("caption", a.v("caption"))
-		}
-	case hasText && a.v("attachment") == nil:
-		body = pyjson.O("type", "text", "content", *text)
-	case !hasText && a.v("attachment") != nil:
-		body = pyjson.O("type", "attachment", "attachment", a.v("attachment"))
-		if a.v("caption") != nil {
-			body.Set("caption", a.v("caption"))
-		}
-	default:
-		return Output{}, usage("add requires text (standard input), --file or --attachment, one of the three",
-			"odea block add "+thread+" "+doc+" <<'EOF' … EOF; or --file screenshot.png --caption \"…\" (deposited in the deck); or --attachment 43 (already attached to the thread)")
+	body, early, err := g.blockAddBody(a, thread, doc, text, section)
+	if early != nil {
+		return *early, err // a section filed with its attachment: its own output, error included
+	}
+	if err != nil {
+		return Output{}, err
 	}
 	if choices != nil {
 		body.Set("choices", choices)
@@ -166,6 +133,61 @@ func (g *Operations) blockAdd(a A, text *string) (Output, error) {
 	}
 	return Output{Text: "ok " + what + " #" + s(r.Get("id")) + " v" + s(r.Get("version")) + " · deck #" +
 		s(r.Get("document_id")) + " · position " + s(r.Get("position")) + " · thread " + thread, Raw: raw}, nil
+}
+
+// checkBlockAddOptions: the options a section does not take.
+func checkBlockAddOptions(a A, thread, doc string, section bool, choices []any) error {
+	if section && choices != nil {
+		return usage("a section asks no decision: --choices goes on a block below it",
+			"odea block add "+thread+" "+doc+" --file screenshot.png --choices \"Keep|Redo*\"")
+	}
+	if section && a.b("beside") {
+		return usage("a section spans the width of the deck: --beside goes on a block below it",
+			"odea block add "+thread+" "+doc+" --file screenshot.png --beside")
+	}
+	return nil
+}
+
+// blockAddBody: the body of the block or section to add. A section carrying a file is
+// filed at once (fileSection): its output comes back as `early`.
+func (g *Operations) blockAddBody(a A, thread, doc string, text *string, section bool) (body *pyjson.Object, early *Output, err error) {
+	hasText := text != nil && *text != ""
+	switch {
+	case section:
+		if a.s("file") != "" && a.v("attachment") != nil {
+			return nil, nil, usage("a section carries a single attachment: --file <path> (attached to the thread) or --attachment <n> (already attached), not both",
+				"odea block add "+thread+" "+doc+" --section \"Context\" --file before.png")
+		}
+		contents := "## " + a.s("section")
+		if hasText {
+			contents += "\n\n" + strings.TrimSpace(*text)
+		}
+		body = pyjson.O("type", "section", "content", contents)
+		// the context image — the file attached to the thread, then the
+		// section that carries it (displayed next to its text, without a
+		// decision, outside the counter).
+		if a.s("file") != "" {
+			out, err := g.fileSection(a, thread, doc, body)
+			return nil, &out, err
+		}
+		if a.v("attachment") != nil {
+			body.Set("attachment", a.v("attachment"))
+		}
+		if a.v("caption") != nil {
+			body.Set("caption", a.v("caption"))
+		}
+	case hasText && a.v("attachment") == nil:
+		body = pyjson.O("type", "text", "content", *text)
+	case !hasText && a.v("attachment") != nil:
+		body = pyjson.O("type", "attachment", "attachment", a.v("attachment"))
+		if a.v("caption") != nil {
+			body.Set("caption", a.v("caption"))
+		}
+	default:
+		return nil, nil, usage("add requires text (standard input), --file or --attachment, one of the three",
+			"odea block add "+thread+" "+doc+" <<'EOF' … EOF; or --file screenshot.png --caption \"…\" (deposited in the deck); or --attachment 43 (already attached to the thread)")
+	}
+	return body, nil, nil
 }
 
 // fileSection: the attachment first — the file attached to the thread
