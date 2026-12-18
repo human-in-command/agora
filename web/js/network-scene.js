@@ -9,19 +9,19 @@
 import { tn, tp } from './i18n-pure.js';
 import { $, appendAll, clear, sessionState, h, navigate, doSessionName } from './core.js';
 import { current } from './state.js';
-import { agentColor, repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThread, HALO_K, hlRow, threadLiveliness, colorsHuman, LINK_OP, loadNetwork, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, getNetworkLayers, REDUCED, renderNetwork, colorTemp, temperature, temperatureSerie, replayCut } from './network.js';
+import { repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThread, HALO_K, hlRow, threadLiveliness, colorsHuman, LINK_OP, loadNetwork, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, getNetworkLayers, REDUCED, renderNetwork, colorTemp, temperature, temperatureSerie, replayCut } from './network.js';
 import { measureAge, GAUGE_THRESHOLD } from './participants.js';
 import { measureState, contextText } from './sessions-pure.js';
 import { readActivity, markGraph, activitySession } from './activity.js';
 import { createFilterBar, filterKinds, networkFilter } from './network-filter.js';
 import { fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptForState, keptNodes, scheduledThreads, seatedCodes } from './network-filter-pure.js';
 import { t as tr } from './i18n.js';
-import { duration, knownState, sessionActivityState, isBackgroundJobDetail, kTokens, tokensPerHourText } from './activity-pure.js';
+import { duration, knownState, kTokens, tokensPerHourText } from './activity-pure.js';
 import { collectB2SharingModel, hasActiveSharing, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, threadLinks } from './share-pure.js';
 import { hoverNeighborhood } from './neighborhood-pure.js';
 import { liveContextMetrics, showsHibernatedBadge } from './warm-hibernate-pure.js';
 import { modelPill } from './model-pure.js';
-import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos, relativeSize, accountOf, DAY_CURVE, lastActivity, layoutIslets, machineOf, toolOf, fogDensity, livelinessState, threadDressing, strokeTint, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
+import { ARRIVAL, advance, startBase, createSwipe, createDeliveries, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos, relativeSize, accountOf, DAY_CURVE, lastActivity, layoutIslets, machineOf, toolOf, fogDensity, livelinessState, threadDressing, strokeTint, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
 import { dressBands, LABEL_K } from './network-bands.js';
 import { createWaves } from './network-waves.js';
 import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
@@ -40,6 +40,8 @@ import { updateCaption } from './network-caption.js';
 import { guestTag, humLabel, threadTag } from './network-names.js';
 import { detailsSession, hideTip, placeTip, showTipLink, showTipNode } from './network-tips.js';
 import { oneProposeForOne } from './network-one-to-one.js';
+import { tracking } from './network-tracking.js';
+import { backgroundJob, nodeWorks, sessionSceneColor, sessionSceneState, sessionSceneWorks, sessionWorks } from './network-session-state.js';
 export { closeDialogOneForOne } from './network-one-to-one.js';   // read by app.js, which loads the scene lazily
 export { graph };
 
@@ -372,61 +374,6 @@ function adjustGleam(conf) {
 /** Scaling of the extra objects of a rendering (`extras`). */
 function extrasScale(v, s) {
   for (const e of v.extras || []) e.obj.scale.setScalar(s * e.k);
-}
-
-/**
- * is the session working right now? The measured activity (GET /v2 activity, that of the top
- * "working" counter), not the listening state: "busy" only says it is not listening.
- */
-function sessionWorks(s) {
-  const a = s && s.session_id != null ? activitySession(s.session_id) : null;
-  return !!a && sessionActivityState(a) === 'working';
-}
-
-function nodeWorks(n, nowMs) {
-  const srv = sessionWorks(n && n.sess);
-  if (!n || replayCut() !== null) return srv;
-  return workingSynced(tracking.allumage, n.id, srv, nowMs);
-}
-
-/**
- * The turn is over, but a job runs in the background (Claude Code `shell`): not work;
- * returns since when (ISO), or null.
- */
-function backgroundJob(s) {
-  const a = s && s.session_id != null ? activitySession(s.session_id) : null;
-  const act = a && a.activity;
-  return act && knownState(act) === 'idle' && isBackgroundJobDetail(act.detail) ? (act.since || '') : null;
-}
-
-function sessionSceneColor(s) {
-  if (s && s.is_mine === false && graph.b2Model && s.color_slot == null && !s.color_hex) {
-    const P = paletteScene();
-    if (P.depots && P.depots.length) {
-      const seed = String(s.owner_display_name || s.agent_handle || s.code || '');
-      let h = 0;
-      for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-      return repoSlot(h % P.depots.length);
-    }
-  }
-  return agentColor(s);
-}
-
-function sessionSceneState(n) {
-  const s = n && n.sess;
-  if (s && (showsHibernatedBadge(s) || s.state === 'hibernated')) return 'hibernated';
-  const st = sessionState(s);
-  if (s && s.is_mine === false && graph.b2Model && s.state !== 'ended') {
-    if (n.__inOpenSharedThread || st === 'injoignable') return 'ecoute';
-  }
-  return st;
-}
-
-function sessionSceneWorks(n, nowMs) {
-  if (n && n.sess && n.sess.is_mine === false && graph.b2Model && n.sess.state !== 'ended' && n.__inOpenSharedThread) {
-    return true;
-  }
-  return nodeWorks(n, nowMs);
 }
 
 /**
@@ -4217,14 +4164,6 @@ function onLinkClick(l) {
 // the thread. Scheduling (slow trip, offset bursts, waiting for a new line, reread debounce)
 // is pure, in network-pure.js; here, line resolution and drawing.
 
-const tracking = {
-  livraisons: null,          // creerLivraisons: null before the first read
-  file: createQueue(),
-  allumage: createIgnition(), // causal synchronization electron -> column
-  relecture: createReread(),
-  attente: createWaiter(),
-  pool: [],                  // reused points (head and trail): { coeur, halo }
-};
 const ELECTRONS_BY_DELIVERY = 5; // a delivery of n messages: n electrons, at most 5
 
 /** Gateway guest agent types accepted across v2/v3 payloads. */
