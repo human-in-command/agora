@@ -65,7 +65,9 @@ func (r *UIRepo) loadNewcomerGuide(ctx context.Context, userID int64) (*domain.N
 		SELECT i.machine_id, i.tool, COALESCE(i.version, ''),
 		       COALESCE(c.state, ''),
 		       COALESCE(i.capabilities->>'etat', i.capabilities->>'state', '') = 'absent',
-		       COALESCE(jsonb_exists(i.capabilities->'missing', $2), false)
+		       COALESCE(jsonb_exists(i.capabilities->'missing', $2), false),
+		       COALESCE(i.capabilities->'missing'->>$2, ''),
+		       COALESCE(i.capabilities->'missing_kinds'->>$2, '')
 		FROM installations i
 		JOIN machines m ON m.id = i.machine_id
 		LEFT JOIN inventory_choices c
@@ -83,7 +85,7 @@ func (r *UIRepo) loadNewcomerGuide(ctx context.Context, userID int64) (*domain.N
 			machineID int64
 			t         domain.NewcomerTool
 		)
-		if err := tools.Scan(&machineID, &t.Tool, &t.Version, &t.Decision, &t.Absent, &t.CannotSpawn); err != nil {
+		if err := tools.Scan(&machineID, &t.Tool, &t.Version, &t.Decision, &t.Absent, &t.SpawnMissing, &t.SpawnReason, &t.SpawnKind); err != nil {
 			return nil, fmt.Errorf("scan newcomer tool: %w", err)
 		}
 		if i, ok := index[machineID]; ok {
