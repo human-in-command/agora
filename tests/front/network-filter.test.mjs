@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { sceneSource } from './network-scene-source.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { HOLD_MS, fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptForState, keptNodes,
@@ -75,7 +76,7 @@ test('a hibernated session is kept when the Hibernated filter is chosen', () => 
 
 
 test('the scene and the monitor keep hibernated sessions out of the wrong buckets', () => {
-  const scene = readFileSync(new URL('../../web/js/network-scene.js', import.meta.url), 'utf8');
+  const scene = sceneSource();   // the scene and the modules cut out of it
   assert.match(scene, /linkShown\(l\) \* \(linked \? 1 : 0\.08\)/,
     'updateBeams must fade the beams of hidden links with linkShown');
   const monitor = readFileSync(new URL('../../web/js/network-monitor.js', import.meta.url), 'utf8');
