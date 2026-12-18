@@ -7,6 +7,7 @@ import (
 
 	"agora/server/internal/adapters/postgres"
 	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 )
 
 // Receipt lag is the only fault the not-received alert reads (#1039): a
@@ -129,5 +130,36 @@ func TestWorkerRepoMessageNotReceivedCandidatesPG17(t *testing.T) {
 	}
 	if !c.LaggingSince.Equal(now.Add(-12 * time.Minute)) {
 		t.Fatalf("LaggingSince = %v, want %v", c.LaggingSince, now.Add(-12*time.Minute))
+	}
+
+	// A successor launched two minutes ago is not late on messages written
+	// before it existed: its lag starts at its own start.
+	succAgent, succSess := mkSession("succ-agent", "nr006", now.Add(-time.Minute))
+	succStart := now.Add(-2 * time.Minute)
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET started_at = $1 WHERE id = $2`, succStart, succSess.ID); err != nil {
+		t.Fatalf("set successor start: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO thread_participants (thread_id, agent_id, session_id, role)
+		VALUES ($1, $2, $3, 'member')
+	`, threadID, succAgent.ID, succSess.ID); err != nil {
+		t.Fatalf("insert successor participant: %v", err)
+	}
+	receipt(succSess.ID, firstID)
+	cands, err = workerRepo.ListMessageNotReceivedCandidates(ctx, now, 5*time.Minute)
+	if err != nil {
+		t.Fatalf("ListMessageNotReceivedCandidates (successor): %v", err)
+	}
+	var succ *ports.MessageNotReceivedCandidate
+	for i := range cands {
+		if cands[i].SessionID == succSess.ID {
+			succ = &cands[i]
+		}
+	}
+	if succ == nil {
+		t.Fatalf("candidates = %+v, want the successor listed", cands)
+	}
+	if !succ.LaggingSince.Equal(succStart) {
+		t.Fatalf("successor LaggingSince = %v, want its start %v", succ.LaggingSince, succStart)
 	}
 }

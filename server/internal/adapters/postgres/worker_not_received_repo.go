@@ -16,6 +16,10 @@ import (
 // session's own heartbeat (sessions.last_seen_at). Sessions that have written
 // or reacted in the thread after the lagging message are excluded, so a live
 // session reading messages without advancing its receipt is not falsely alerted.
+// Sessions whose delivery is held (HeldAt, Suspended, or CreditPaused) are also
+// excluded, per the same rule used by FetchUndeliveredItems. The lag never
+// starts before the session itself: a successor launched by a handoff is not
+// late on a message written before it existed.
 func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now time.Time, maxOnlineAge time.Duration) ([]ports.MessageNotReceivedCandidate, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
@@ -23,7 +27,7 @@ func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now t
 		       COALESCE(s.adapter, ''), a.agent_type, s.last_seen_at,
 		       tp.thread_id,
 		       MIN(msg.id) AS lagging_message_id,
-		       MIN(msg.created_at) AS lagging_since,
+		       GREATEST(MIN(msg.created_at), s.started_at) AS lagging_since,
 		       COALESCE(MAX(r.received_upto), 0) AS received_upto
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
@@ -64,6 +68,7 @@ func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now t
 	defer rows.Close()
 
 	var out []ports.MessageNotReceivedCandidate
+	sessionIDs := make([]int64, 0)
 	for rows.Next() {
 		var c ports.MessageNotReceivedCandidate
 		if err := rows.Scan(
@@ -74,10 +79,31 @@ func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now t
 			return nil, fmt.Errorf("scan message not received candidate: %w", err)
 		}
 		out = append(out, c)
+		sessionIDs = append(sessionIDs, c.SessionID)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate message not received candidates: %w", err)
 	}
+
+	// Load delivery states for all candidates to exclude held sessions (same rule
+	// as FetchUndeliveredItems: HeldAt, Suspended, or CreditPaused).
+	if len(sessionIDs) > 0 {
+		orch := NewOrchestrationRepo(r.pool)
+		deliveryStates, err := orch.GetDeliverySessionStates(ctx, sessionIDs)
+		if err != nil {
+			return nil, fmt.Errorf("load delivery states: %w", err)
+		}
+		filtered := make([]ports.MessageNotReceivedCandidate, 0, len(out))
+		for _, c := range out {
+			st, ok := deliveryStates[c.SessionID]
+			if ok && st.DeliveryHeld() {
+				continue // skip sessions whose delivery is held
+			}
+			filtered = append(filtered, c)
+		}
+		out = filtered
+	}
+
 	return out, nil
 }
 
