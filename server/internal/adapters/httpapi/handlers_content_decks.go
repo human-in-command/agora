@@ -341,7 +341,7 @@ func (rt *Router) buildDeckDetail(r *http.Request, actor domain.Actor, threadID 
 		}
 		openPropsTotal += len(b.OpenProposals)
 	}
-	globalRemarks := make([]map[string]any, 0, len(deck.GlobalRemarks))
+	globalRemarks := make([]remarkResponse, 0, len(deck.GlobalRemarks))
 	for _, rm := range deck.GlobalRemarks {
 		globalRemarks = append(globalRemarks, remarkToJSON(rm))
 	}

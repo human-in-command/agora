@@ -6,39 +6,64 @@ import (
 	"agora/server/internal/domain"
 )
 
-func remarkToJSON(rm domain.BlockRemark) map[string]any {
+// remarkResponse is the remark wire shape, on a deck and inside a block. Fields
+// follow the sorted JSON names, the order the former map encoder used.
+// anchor stays untyped: it is the remark's own JSON, returned as stored.
+type remarkResponse struct {
+	Anchor        any            `json:"anchor"`
+	AnchorState   *string        `json:"anchor_state"`
+	AnchorVersion *int           `json:"anchor_version"`
+	At            string         `json:"at"`
+	Author        map[string]any `json:"author"`
+	Block         *int64         `json:"block"`
+	BlockID       *int64         `json:"block_id"`
+	Body          string         `json:"body"`
+	By            map[string]any `json:"by"`
+	CreatedAt     string         `json:"created_at"`
+	ID            int64          `json:"id"`
+	ReplyTo       *int64         `json:"reply_to"`
+	ResolvedAt    *string        `json:"resolved_at"`
+	ResolvedBy    *string        `json:"resolved_by"`
+	Round         int            `json:"round"`
+	SecretLike    []any          `json:"secret_like"`
+}
+
+func remarkToJSON(rm domain.BlockRemark) remarkResponse {
 	return remarkToJSONWithBlockContext(rm, 0, "")
 }
 
-func remarkToJSONWithBlockContext(rm domain.BlockRemark, blockVersion int, blockText string) map[string]any {
+func remarkToJSONWithBlockContext(rm domain.BlockRemark, blockVersion int, blockText string) remarkResponse {
 	anchor := parseRawJSONOrNil(rm.Anchor)
-	var anchorState any
+	var anchorState *string
 	if anchor != nil {
 		quote := domain.ExtractAnchorQuote(rm.Anchor)
+		var state string
 		if quote != "" && rm.AnchorVersion != nil {
-			anchorState = domain.AnchorState(rm.AnchorVersion, blockVersion, quote, blockText)
+			state = domain.AnchorState(rm.AnchorVersion, blockVersion, quote, blockText)
 		} else if blockVersion > 0 && rm.AnchorVersion != nil && *rm.AnchorVersion != blockVersion {
-			anchorState = domain.AnchorStateModified
+			state = domain.AnchorStateModified
 		} else {
-			anchorState = domain.AnchorStateIntact
+			state = domain.AnchorStateIntact
 		}
+		anchorState = &state
 	}
-	return map[string]any{
-		"id":             rm.ID,
-		"block":          rm.BlockID,
-		"block_id":       rm.BlockID,
-		"round":          rm.Round,
-		"reply_to":       rm.ReplyTo,
-		"body":           rm.Body,
-		"by":             actorIdentityToJSON(rm.Author),
-		"author":         actorIdentityToJSON(rm.Author),
-		"at":             rm.At.UTC().Format(time.RFC3339Nano),
-		"created_at":     rm.At.UTC().Format(time.RFC3339Nano),
-		"anchor":         anchor,
-		"anchor_version": rm.AnchorVersion,
-		"anchor_state":   anchorState,
-		"resolved_at":    formatTimePtr(rm.ResolvedAt),
-		"resolved_by":    emptyToNil(rm.ResolvedBy),
-		"secret_like":    []any{},
+	at := rm.At.UTC().Format(time.RFC3339Nano)
+	return remarkResponse{
+		ID:            rm.ID,
+		Block:         rm.BlockID,
+		BlockID:       rm.BlockID,
+		Round:         rm.Round,
+		ReplyTo:       rm.ReplyTo,
+		Body:          rm.Body,
+		By:            actorIdentityToJSON(rm.Author),
+		Author:        actorIdentityToJSON(rm.Author),
+		At:            at,
+		CreatedAt:     at,
+		Anchor:        anchor,
+		AnchorVersion: rm.AnchorVersion,
+		AnchorState:   anchorState,
+		ResolvedAt:    optionalTimeString(rm.ResolvedAt),
+		ResolvedBy:    optionalString(rm.ResolvedBy),
+		SecretLike:    []any{},
 	}
 }

@@ -36,7 +36,7 @@ type blockResponse struct {
 	Position        int                           `json:"position"`
 	PreviousContent *string                       `json:"previous_content,omitempty"`
 	PreviousVerdict *blockPreviousVerdictResponse `json:"previous_verdict,omitempty"`
-	Remarks         []map[string]any              `json:"remarks"`
+	Remarks         []remarkResponse              `json:"remarks"`
 	Round           int                           `json:"round"`
 	SecretLike      []any                         `json:"secret_like"`
 	Section         *int64                        `json:"section"`
@@ -73,7 +73,7 @@ func blockToJSON(b domain.Block) blockResponse {
 	} else if b.Content != nil {
 		blockText = *b.Content
 	}
-	remarks := make([]map[string]any, 0, len(b.Remarks))
+	remarks := make([]remarkResponse, 0, len(b.Remarks))
 	for _, rm := range b.Remarks {
 		remarks = append(remarks, remarkToJSONWithBlockContext(rm, b.Version, blockText))
 	}
