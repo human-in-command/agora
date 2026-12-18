@@ -289,35 +289,45 @@ func foreignSessionStays(s *uiOverviewSession, threadsOfCode map[string][]int64,
 
 // filterRecentByContext drops from a GET /api/v3/ui/recent payload the messages and
 // deliveries of threads of the other context. No-op without a filter.
-func (rt *Router) filterRecentByContext(ctx context.Context, userID int64, payload map[string]any, mode string) {
+func (rt *Router) filterRecentByContext(ctx context.Context, userID int64, payload *uiRecentResponse, mode string) {
 	if mode == "" || mode == domain.SpaceKeyAll || payload == nil {
 		return
 	}
-	items, _ := payload["items"].([]map[string]any)
-	deliveries, _ := payload["deliveries"].([]map[string]any)
 	seen := make(map[int64]bool)
 	ids := make([]int64, 0)
-	for _, list := range [][]map[string]any{items, deliveries} {
-		for _, it := range list {
-			if id := anyInt64(it["thread_id"]); id > 0 && !seen[id] {
-				seen[id] = true
-				ids = append(ids, id)
-			}
+	addID := func(id int64) {
+		if id > 0 && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
 		}
+	}
+	for _, it := range payload.Items {
+		addID(it.ThreadID)
+	}
+	for _, d := range payload.Deliveries {
+		addID(d.ThreadID)
 	}
 	if len(ids) == 0 {
 		return
 	}
 	contexts := rt.loadThreadContexts(ctx, userID, ids)
-	visible := func(it map[string]any) bool {
-		return domain.SpaceSetVisible(contexts[anyInt64(it["thread_id"])].spaces, mode)
+	visible := func(threadID int64) bool {
+		return domain.SpaceSetVisible(contexts[threadID].spaces, mode)
 	}
-	if items != nil {
-		payload["items"] = keepWhere(items, visible)
+	items := make([]uiRecentItem, 0, len(payload.Items))
+	for _, it := range payload.Items {
+		if visible(it.ThreadID) {
+			items = append(items, it)
+		}
 	}
-	if deliveries != nil {
-		payload["deliveries"] = keepWhere(deliveries, visible)
+	deliveries := make([]uiRecentDelivery, 0, len(payload.Deliveries))
+	for _, d := range payload.Deliveries {
+		if visible(d.ThreadID) {
+			deliveries = append(deliveries, d)
+		}
 	}
+	payload.Items = items
+	payload.Deliveries = deliveries
 }
 
 func openThreadState(v any) bool {
