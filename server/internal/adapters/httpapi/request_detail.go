@@ -313,7 +313,9 @@ func buildRequestAnswer(q requestRow) *requestAnswerResponse {
 	opts := []int{}
 	if len(q.answerOptsRaw) > 0 {
 		var parsed []int
-		if json.Unmarshal(q.answerOptsRaw, &parsed) == nil && parsed != nil {
+		// A malformed array keeps whatever was decoded before the error.
+		_ = json.Unmarshal(q.answerOptsRaw, &parsed)
+		if parsed != nil {
 			opts = parsed
 		}
 	}
