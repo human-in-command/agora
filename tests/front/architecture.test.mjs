@@ -453,7 +453,7 @@ const FROZEN_JS_OVER_CAP = {
   'machines-pure.js': 1406,
   'network-g5-pure.js': 2084,
   'network-pure.js': 2049,
-  'network-scene.js': 4988,
+  'network-scene.js': 4434,
 };
 
 const FROZEN_CSS_OVER_CAP = {};
