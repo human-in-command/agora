@@ -69,6 +69,7 @@ export {
 export {
   packFacing,
   growSequence,
+  crossingsOf,
   FACING_VARIANTS
 } from './network-g5-facing-pure.js';
 

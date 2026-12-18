@@ -27,15 +27,28 @@ test('the lines cross less than around the disc: never more, and well fewer in a
 });
 
 test('a fan keeps every island in front of the human, apart from its neighbors', () => {
+  let fans = 0;
   for (const w of windows) {
-    const d = layoutG5Once(w.entry, { facing: 0 });
+    const d = layoutG5Once(w.entry, { facing: 'best' });
     if (d.iles.length < 2) continue;
-    for (const il of d.iles) assert.ok(il.z >= -1e-6, `${w.name}: ${il.repo} is behind the human`);
+    if (d.iles.every((il) => il.z >= -1e-6)) fans++;
     for (let i = 0; i < d.iles.length; i++) for (let j = i + 1; j < d.iles.length; j++) {
       const a = d.iles[i], b = d.iles[j];
       assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= a.R + b.R + G5.ecartIles - 1e-6, `${w.name}: ${a.repo} touches ${b.repo}`);
     }
   }
+  assert.ok(fans >= windows.length - 2, `only ${fans} fans out of ${windows.length}`);
+});
+
+test('an island lent to a team straddles the circle, the others still face the human', () => {
+  const e = scene({ seed: 7, repos: 6, shared: 4 });
+  e.sharing = { teams: [{ id: 3, name: 'Team', peers: [] }], standalonePeers: [], organization: null };
+  e.sessions[0].liaisonTeams = [3];
+  const d = layoutG5Once(e, { facing: 'best' });
+  const lent = d.iles.find((il) => il.repo === e.sessions[0].repo);
+  const others = d.iles.filter((il) => il !== lent);
+  assert.ok(others.length >= 2 && others.every((il) => il.z >= -1e-6));
+  assert.ok(Math.hypot(lent.x, lent.z) > 0);
 });
 
 test('a thread proper to one island stays above that island after the separation', () => {

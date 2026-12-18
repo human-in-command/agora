@@ -1,20 +1,19 @@
 // @ts-check
 /*
- * Odea v2 — network-g5-choose-pure.js: `layoutG5`, the entry point of the G5 layout. With no memory yet, the crown facing the human is tried in several ways (each fan of `packFacing`, then the disc around the human) and the layout whose lines — human → thread, thread → session — cross the least on screen is kept. It reads the layout and the crossings: layer 6.
+ * Odea v2 — network-g5-choose-pure.js: `layoutG5`, the entry point of the G5 layout. With no memory yet, the crown facing the human is tried in several ways (the two best fans of `packFacing`, then the disc around the human) and the layout whose lines — human → thread, thread → session — cross the least on screen is kept. It reads the layout and the crossings: layer 6.
  *
  * Pure logic: neither DOM nor network.
  */
 
 import { countCrossings } from './network-g5-crossings-pure.js';
-import { FACING_VARIANTS } from './network-g5-facing-pure.js';
 import { layoutG5Once } from './network-g5-layout-pure.js';
 import { G5 } from './network-g5-measures-pure.js';
 
 /**
  * The G5 layout (see `layoutG5Once` for its input and output). With no memory yet and at
- * least two repositories, every crown is laid out and the one whose lines cross the least on
+ * least two repositories, the two best fans and the disc are laid out and the one whose lines cross the least on
  * screen is kept; on a tie the first, a fan, wins. With a memory the islands stay where they
- * are: one run. `settings.facing` forces one crown (a fan number, or `'disc'`).
+ * are: one run. `settings.facing` forces one crown (a fan number, `'best'`, `'second'` or `'disc'`).
  */
 export function layoutG5(entry, settings = G5) {
   const mem = settings.memoire;
@@ -22,7 +21,7 @@ export function layoutG5(entry, settings = G5) {
   const repos = new Set((entry.sessions || []).map((s) => s.repo || '')).size;
   if (!cold || settings.facing !== undefined || repos < 2) return layoutG5Once(entry, settings);
   let best = null, bestCount = Infinity;
-  for (const facing of [...Array(FACING_VARIANTS).keys(), 'disc']) {
+  for (const facing of ['best', 'second', 'disc']) {
     const out = layoutG5Once(entry, { ...settings, facing });
     const count = countCrossings(entry, out, settings.elevation ?? G5.elevation);
     if (count < bestCount) { best = out; bestCount = count; }

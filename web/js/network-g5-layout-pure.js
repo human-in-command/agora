@@ -153,7 +153,7 @@ function g5ColdLayout(m) {
   // the crown facing the human (a fan, or the disc if it crosses no more); it does not depend on which session takes which place:
   // once islands are placed, each arranges itself, its threads towards the human and other
   // islands drawn on their side
-  packFacing(O, threads, r, lentShares, sharing, r.facing ?? 0);
+  packFacing(O, threads, owners, r, lentShares, sharing, r.facing ?? 'best');
   const islandOf = new Map(O.map((island) => [island.repo, island]));
   for (const island of O) {
     const fs = threads.filter((f) => f.ps.some((p) => p.repo === island.repo));
