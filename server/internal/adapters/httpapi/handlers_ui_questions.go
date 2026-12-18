@@ -203,7 +203,10 @@ func (rt *Router) handleUIRequestAction(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	ann := rt.buildAnnouncementMap(r.Context(), actor, []int64{reqID})[reqID]
+	var ann *announcementResponse
+	if a, ok := rt.buildAnnouncementMap(r.Context(), actor, []int64{reqID})[reqID]; ok {
+		ann = &a
+	}
 	payload := requestActionJSON{
 		OK:           true,
 		RequestID:    res.RequestID,

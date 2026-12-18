@@ -482,11 +482,11 @@ type releaseAnnouncementPayload struct {
 }
 
 type listThreadsPayload struct {
-	Items      any                  `json:"items"`
-	Total      any                  `json:"total"`
-	HasMore    bool                 `json:"has_more"`
-	NextCursor any                  `json:"next_cursor"`
-	Thresholds threadThresholdsJSON `json:"thresholds"`
+	Items      []threadListItemResponse `json:"items"`
+	Total      any                      `json:"total"`
+	HasMore    bool                     `json:"has_more"`
+	NextCursor any                      `json:"next_cursor"`
+	Thresholds threadThresholdsJSON     `json:"thresholds"`
 }
 
 type threadThresholdsJSON struct {
