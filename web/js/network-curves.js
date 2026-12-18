@@ -33,9 +33,16 @@ export function tokensCurve(seriesEntry, title = tp('net.curve_1h')) {
   const t = curvePath(seriesEntry, L, H);
   if (!t) return null;
   const el = h('span', { class: 'gl-curve', title: title });
-  el.innerHTML = `<svg width="${L}" height="${H}" viewBox="0 0 ${L} ${H}" aria-hidden="true">`
-    + `<path d="${t.aire}" class="aire"/><path d="${t.ligne}" class="ligne"/>`
-    + `<circle cx="${t.fin[0]}" cy="${t.fin[1]}" r="2" class="fin"/></svg>`;
+  const SVG = 'http://www.w3.org/2000/svg';
+  const node = (tag, attrs) => {
+    const n = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    return n;
+  };
+  const svg = node('svg', { width: L, height: H, viewBox: `0 0 ${L} ${H}`, 'aria-hidden': 'true' });
+  svg.append(node('path', { d: t.aire, class: 'aire' }), node('path', { d: t.ligne, class: 'ligne' }),
+    node('circle', { cx: t.fin[0], cy: t.fin[1], r: 2, class: 'fin' }));
+  el.append(svg);
   return el;
 }
 
