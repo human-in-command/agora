@@ -24,7 +24,7 @@
 // `totalTokens` for the context fill (the same formula Pi uses,
 // calculateContextTokens), the `model_change` entries for the model.
 //
-// Guard rails: never outside a git repository, never in the home directory or
+// Guard rails: only in an approved project (git repository or plain folder), never in the home directory or
 // a filesystem root, never outside a root confirmed in Odea, never in a
 // repository not approved there, and always `--no-approve` so project-local
 // `.pi` resources (extensions are executable code) never load in an unattended

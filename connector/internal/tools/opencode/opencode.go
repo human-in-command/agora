@@ -14,7 +14,7 @@
 // the provider's refusals as `error` events, a 429 among them, reported at once
 // to Odea (OnPlanExhausted).
 //
-// Guard rails: never outside a git repository, nor in the home directory; never
+// Guard rails: never outside an approved project (a git repository or a plain folder), nor in the home directory; never
 // outside a root confirmed in Odea, nor in a repository that is not ticked
 // there (the shared base's ChosenRepo/Approved). And the zero-cost rule
 // (models.go): only the free OpenRouter models, `:free` or the router.

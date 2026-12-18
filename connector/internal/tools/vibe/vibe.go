@@ -14,7 +14,7 @@
 // model selection falls back to `VIBE_ACTIVE_MODEL`, and session ID / context /
 // token stats are read from `$VIBE_HOME/logs/session/*/meta.json`).
 //
-// Guard rails: never outside a git repository, never in the home directory or a
+// Guard rails: only in an approved project (git repository or plain folder), never in the home directory or a
 // filesystem root, never outside a root confirmed in Odea, and never in a
 // repository not approved there.
 package vibe

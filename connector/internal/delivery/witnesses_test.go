@@ -207,6 +207,11 @@ func TestWelcomeWitnesses(t *testing.T) {
 	for _, x := range pyjson.List(tm.Get("accueils")) {
 		c := pyjson.Obj(x)
 		scenario := pyjson.Str(c.Get("scenario"))
+		if scenario == "sans_depot" {
+			// the Python declared such a session as "aucun"; a folder outside any
+			// project is no longer declared (TestWelcomeOutsideProjectIsNotDeclared).
+			continue
+		}
 		parents := map[int]int{999: 4242}
 		if scenario == "hors_ascendance" {
 			parents = map[int]int{999: 1}
@@ -258,5 +263,24 @@ func TestWelcomeWitnesses(t *testing.T) {
 		if err := os.WriteFile("testdata/temoins_python.json", []byte(pyjson.Dumps(tm, 1)), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A folder in no project (no git root, no approved folder) is never declared:
+// the session is refused with a reason and the connector makes no call to Odea.
+func TestWelcomeOutsideProjectIsNotDeclared(t *testing.T) {
+	var journal []recordedCall
+	a := NewWelcome(v3fake.TimedCall(t, fakeCall("sans_depot", &journal)), fakeMachine{parents: map[int]int{999: 4242}}, nil)
+	a.Tools = []contract.Tool{&fakeTool{name: "claude-code", label: "Claude Code", fields: addClaudeFields}}
+	a.Root = func(string) string { return "" }
+	sig := map[string]any{"outil": "claude-code", "cle": "8b0c-1", "pid": 4242, "cwd": "/tmp/nulle-part",
+		"mode": "bypassPermissions", "source": "startup", "socket": "/tmp/s.sock", "jeton": "j", "shell": "/bin/bash"}
+	r := a.Start(sig, 999, true)
+	o := pyjson.Obj(r)
+	if o == nil || o.Get("served") != false || pyjson.Str(o.Get("refusal")) != "outside_project" {
+		t.Fatalf("got %s", pyjson.Dumps(r, -1))
+	}
+	if len(journal) != 0 {
+		t.Fatalf("no call expected, got %d", len(journal))
 	}
 }

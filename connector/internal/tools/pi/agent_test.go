@@ -176,12 +176,13 @@ func TestLaunchRefusals(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAgent(t)
 	repo := filepath.Join(a.Home, "repo")
-	// outside any git project
+	// a folder outside git that nobody approved
+	a.Checked = func(p string) bool { return p == repo }
 	if _, err := a.Launch(contract.Launch{Folder: "/nowhere", Model: "openrouter/x:free"}); err == nil ||
-		!strings.Contains(err.Error(), "git project") {
+		!strings.Contains(err.Error(), "not approved") {
 		t.Fatalf("outside git: %v", err)
 	}
-	// repository not approved
+	// project not approved
 	a.Checked = nil
 	if _, err := a.Launch(contract.Launch{Folder: repo, Model: "openrouter/x:free"}); err == nil ||
 		!strings.Contains(err.Error(), "not approved") {

@@ -11,16 +11,15 @@ import (
 // fakeRepo: test directories (t.TempDir) count as repositories.
 func fakeRepo(d string) string { return d }
 
-// like Claude Code, ZCode is not spawned outside a git repository (observed on a
-// Windows machine: C:\Users\emma) — refusal at spawn, no conversation created, no
-// engine started.
-func TestLaunchRefusedOutsideGitRepo(t *testing.T) {
+// a folder outside git that the owner did not approve is refused at spawn — no
+// conversation created, no engine started; the same refusal as every tool.
+func TestLaunchRefusedOutsideGitRepoWhenNotApproved(t *testing.T) {
 	z := &ZCode{machine: &simulatedMachine{}, launchedList: map[string]*launchedConversation{}, Journal: func(string) {},
 		gitRoot: func(string) string { return "" }}
 	folder := t.TempDir()
 	_, err := z.Launch(contract.Launch{Folder: folder, Instruction: "Accueil", Binary: "/x/zcode"})
 	var refusal *contract.Refusal
-	if !errors.As(err, &refusal) || !strings.Contains(err.Error(), "never run ZCode outside a git project") || !strings.Contains(err.Error(), folder) {
+	if !errors.As(err, &refusal) || !strings.Contains(err.Error(), contract.RefusalRepositoryNotApproved) || !strings.Contains(err.Error(), folder) {
 		t.Fatalf("erreur : %v", err)
 	}
 	if len(z.launchedList) != 0 {

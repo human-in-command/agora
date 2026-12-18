@@ -627,6 +627,7 @@ func serviceDelivery(c *connector.Connector, conf *pyjson.Object, log func(strin
 	}
 	a := delivery.NewWelcome(call, c.Machine, l)
 	a.Tools = c.Tools
+	a.Project = c.DeclaredProjectRoot
 	a.ToolState, a.Journal, a.URL = c.ToolState, log, c.URL
 	a.OnDeclaration = func() { c.WakeSessions(true) }
 	// The mode of the spawn, for the "Permissions" line of a session born

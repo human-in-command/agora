@@ -158,32 +158,28 @@ func TestLinkedBeforeThisBatchNotAuthoritative(t *testing.T) {
 
 // the repository of a conversation spawned by Odea comes from its table, like
 // the role — the ODEA_REPO of a daemon session is the daemon's. Without a spawn
-// repository (a --dossier): the directory's git repository if there is one
-// (returned empty: the hook shim deduces it), otherwise "aucun".
+// repository (a --dossier) it is returned empty: the project of the directory
+// decides at declaration, never "aucun".
 func TestSessionRepository(t *testing.T) {
 	cases := []struct {
-		signal, launching              string
-		launched, daemon, inRepository bool
-		expected                       string
+		signal, launching string
+		launched, daemon  bool
+		expected          string
 	}{
-		{"devops", "demo-ops", true, true, true, "demo-ops"}, // the spawn wins
-		{"devops", "demo-ops", true, true, false, "demo-ops"},
-		{"devops", "", true, true, false, "aucun"}, // directory without git: the daemon's repository is ignored
-		{"devops", "", true, true, true, ""},       // directory in a repository: the hook shim deduces it
-		{"", "", true, true, false, "aucun"},       // the reported case: a spawn action with depot null
-		{"mien", "", true, false, false, "mien"},   // outside the daemon, the environment is authoritative
-		{"", "", true, false, false, "aucun"},
-		{"devops", "", false, false, false, "devops"}, // not spawned by Odea, outside the daemon: unchanged
-		{"", "", false, false, false, ""},             // negative proof: a terminal outside a repository without ODEA_REPO stays undeclared
-		{"", "", false, false, true, ""},
+		{"devops", "demo-ops", true, true, "demo-ops"}, // the spawn wins
+		{"devops", "", true, true, ""},                 // the daemon's repository is ignored
+		{"", "", true, true, ""},                       // a spawn action with no repository
+		{"mien", "", true, false, "mien"},              // outside the daemon, the environment is authoritative
+		{"", "", true, false, ""},
+		{"devops", "", false, false, "devops"}, // not spawned by Odea, outside the daemon: unchanged
+		{"", "", false, false, ""},
 		// Race seen in acceptance testing: the hook shim speaks before Start knows the
 		// key — served by the daemon, absent from the table.
-		{"devops", "", false, true, false, "aucun"}, // the daemon's ODEA_REPO is ignored, outside a git repository
-		{"", "", false, true, false, "aucun"},
-		{"devops", "", false, true, true, ""}, // in a git repository: the hook shim deduces it
+		{"devops", "", false, true, ""}, // the daemon's ODEA_REPO is ignored
+		{"", "", false, true, ""},
 	}
 	for _, x := range cases {
-		got := SessionRepository(x.signal, x.launching, x.launched, x.daemon, func() bool { return x.inRepository })
+		got := SessionRepository(x.signal, x.launching, x.launched, x.daemon)
 		if got != x.expected {
 			t.Errorf("%+v : %q", x, got)
 		}
@@ -207,7 +203,7 @@ func TestFixSignalRepository(t *testing.T) {
 	if d := c.FixSignal(contract.Signal{Key: keyA, PID: 10, WithPID: true, Repository: "devops", Cwd: "/d"}).Repository; d != "mon-depot" {
 		t.Errorf("dépôt du lancement : %q", d)
 	}
-	if d := c.FixSignal(contract.Signal{Key: keyB, PID: 10, WithPID: true, Repository: "devops", Cwd: "/sans/git"}).Repository; d != "aucun" {
+	if d := c.FixSignal(contract.Signal{Key: keyB, PID: 10, WithPID: true, Repository: "devops", Cwd: "/sans/git"}).Repository; d != "" {
 		t.Errorf("dossier sans dépôt : %q", d)
 	}
 	// Negative proof: the same spawn in a git repository does not receive "aucun"
@@ -218,7 +214,7 @@ func TestFixSignalRepository(t *testing.T) {
 	}
 	// Race: served by the daemon but absent from the table (the hook shim spoke
 	// before Start) — outside a git repository, "aucun".
-	if d := c.FixSignal(contract.Signal{Key: "f6f6f6f6-0000-0000-0000-000000000000", PID: 10, WithPID: true, Repository: "devops", Cwd: "/sans/git"}).Repository; d != "aucun" {
+	if d := c.FixSignal(contract.Signal{Key: "f6f6f6f6-0000-0000-0000-000000000000", PID: 10, WithPID: true, Repository: "devops", Cwd: "/sans/git"}).Repository; d != "" {
 		t.Errorf("démon, hors table, hors dépôt : %q", d)
 	}
 	if d := c.FixSignal(contract.Signal{Key: "f6f6f6f6-0000-0000-0000-000000000000", PID: 10, WithPID: true, Repository: "devops", Cwd: "/dans/un/depot"}).Repository; d != "" {
@@ -246,7 +242,8 @@ func TestRecordLaunchedKeepsRepository(t *testing.T) {
 // Acceptance test (a real spawn job): the hook shim speaks before Start knows
 // the key, from a spare of the daemon whose command line is that of /proc
 // (rewritten title). Served by the daemon, outside the table, in a directory
-// without a git repository: declared "aucun", without the daemon's role.
+// without a git repository: no repository named (the project of the directory
+// decides at declaration), without the daemon's role.
 func TestFixSignalReservedTitleRewritten(t *testing.T) {
 	c, m := ancestryBench(t)
 	c.gitRoot = func(string) string { return "" }
@@ -256,7 +253,7 @@ func TestFixSignalReservedTitleRewritten(t *testing.T) {
 	m.parents[30] = 29
 	sig := c.FixSignal(contract.Signal{Tool: "claude-code", Key: "7852c8aa-fbd0-4958-8cf6-23fcd5b18124",
 		PID: 30, WithPID: true, Role: "devops", Cwd: "/home/alice/projects/recette-509"})
-	if sig.Repository != "aucun" || sig.Role != "" {
+	if sig.Repository != "" || sig.Role != "" {
 		t.Errorf("réserve du démon, hors table, hors dépôt : dépôt %q, rôle %q", sig.Repository, sig.Role)
 	}
 	// Negative proof: a terminal in the same directory, without ODEA_REPO, stays

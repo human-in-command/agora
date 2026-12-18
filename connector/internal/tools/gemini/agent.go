@@ -13,7 +13,7 @@ package gemini
 // `PostInvocation` hook; `session/resume` if the server had to restart); ending
 // means stopping the `agy acp` server and its tree, and never resuming it again.
 //
-// Guard rails, those of cursor-agent: never outside a git repository, nor in the
+// Guard rails, those of cursor-agent: never outside an approved project, nor in the
 // home directory even if versioned; never outside a root confirmed in Odea, nor
 // in a repository that is not ticked there (the box counts as the human's
 // consent). Each session carries `--dangerously-skip-permissions` (the human's
@@ -93,7 +93,7 @@ type conversation struct {
 	acpMessages     []string
 	ACPRelay        *persistedACPRelay `json:"acp_relay,omitempty"`
 	// delivery to this conversation is blocked by a definitive refusal of the guard
-	// rail (never gemini outside a git repository…) — the reason and since when, to
+	// rail (never gemini outside an approved project…) — the reason and since when, to
 	// say it once and report it instead of replaying the refusal at each attempt.
 	BlockedBy    string `json:"blocked_by,omitempty"`
 	BlockedSince string `json:"blocked_since,omitempty"`
@@ -252,10 +252,7 @@ func (a *Agent) approved(repo string) error {
 		return contract.NewRefusal("project not approved for gemini: %s is not under any confirmed root on this "+
 			"machine; check its root (odea install --review, or the Machines view)", repo)
 	}
-	if checked == nil || !checked(repo) {
-		return contract.NewRefusal("%s — %s (gemini)", contract.RefusalRepositoryNotApproved, repo)
-	}
-	return nil
+	return machine.CheckProject(machine.Project{Root: repo}, checked)
 }
 
 // AddFields: contract.DeclarationFields — nothing more (no pid: the turn has
@@ -458,34 +455,20 @@ func (a *Agent) retain(c *conversation) {
 
 // -- spawn -------------------------------------------------------------------------------
 
-// samePath: two equal paths (case-insensitive on Windows).
-func (a *Agent) samePath(x, y string) bool {
-	x, y = filepath.Clean(x), filepath.Clean(y)
-	if a.goos == "windows" {
-		return strings.EqualFold(x, y)
-	}
-	return x == y
-}
-
-// chosenRepo: the MAIN repository of the requested directory (the one that is
-// approved and names the session) and the working root where the session runs
-// (the worktree, never moved up to the main repository), or the refusal (guard
-// rail 2) — never outside a git repository, never the home directory nor a root,
-// for either of them.
+// chosenRepo: the project of the requested directory (the one that is approved
+// and names the session) and the working root where the session runs (the
+// worktree, never moved up to the main repository), or the refusal — one rule
+// for every tool (machine.ResolveProject).
 func (a *Agent) chosenRepo(folder string) (mainTree, work string, err error) {
-	if folder != "" {
-		mainTree, work = a.gitRoot(folder), a.workRoot(folder)
+	a.mu.Lock()
+	checked := a.checked
+	a.mu.Unlock()
+	p, err := machine.ResolveProject(folder, machine.ProjectRules{Home: a.home, Goos: a.goos,
+		GitRoot: a.gitRoot, WorkRoot: a.workRoot, Real: machine.RealPath, Approved: checked})
+	if err != nil {
+		return "", "", err
 	}
-	if mainTree == "" || work == "" {
-		return "", "", contract.NewRefusal("never run gemini outside a git project: %s is not in any project", folder)
-	}
-	for _, r := range []string{mainTree, work} {
-		if a.samePath(r, a.home) || filepath.Dir(filepath.Clean(r)) == filepath.Clean(r) {
-			return "", "", contract.NewRefusal("never run gemini on %s: the home directory or a root, "+
-				"even if versioned, would include the entire profile", r)
-		}
-	}
-	return mainTree, work, nil
+	return p.Root, p.Work, nil
 }
 
 // environment: that of a turn.
@@ -1056,7 +1039,7 @@ const (
 var resumeWait = 5 * time.Second
 
 // finalRefusal: the failure comes from a guard rail (`contract.Refusal` — never
-// gemini outside a git repository…); retrying only helps if the world changes (the
+// gemini outside an approved project…); retrying only helps if the world changes (the
 // directory becomes a repository again, provisioning approves again).
 func finalRefusal(err error) bool {
 	var rf *contract.Refusal

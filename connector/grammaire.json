@@ -4905,7 +4905,7 @@
      "type": "texte",
      "choix": [],
      "valeur": "path",
-     "aide": "a folder under the machine's roots, git or not; outside a git repository the session is declared without project (none)",
+     "aide": "an approved folder under the machine's roots, git repository or not: outside git, the folder itself is the project (approve it in the Machines view)",
      "requis": false,
      "multiple": false
     },
@@ -4964,7 +4964,7 @@
       "none"
      ],
      "valeur": "worktree|none",
-     "aide": "claude-code only: none (the default) — the session starts on the project and writes in it; worktree — Claude Code isolates it in a worktree, to be chosen when several agents work on the same project. Refused for the other tools",
+     "aide": "claude-code only: none (the default) — the session starts on the project and writes in it; worktree — Claude Code isolates it in a worktree, to be chosen when several agents work on the same project; refused for a plain folder without versions. Refused for the other tools",
      "requis": false,
      "multiple": false
     },

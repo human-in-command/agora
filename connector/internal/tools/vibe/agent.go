@@ -173,10 +173,7 @@ func (a *Agent) approved(repo string) error {
 		return contract.NewRefusal("project not approved for vibe: %s is not under any confirmed root on this "+
 			"machine; check its root (odea install --review, or the Machines view)", repo)
 	}
-	if checked == nil || !checked(repo) {
-		return contract.NewRefusal("%s — %s (vibe)", contract.RefusalRepositoryNotApproved, repo)
-	}
-	return nil
+	return machine.CheckProject(machine.Project{Root: repo}, checked)
 }
 
 // AddFields: contract.DeclarationFields.
@@ -373,28 +370,16 @@ func (a *Agent) retain(c *conversation) {
 
 // -- spawn -------------------------------------------------------------------------------
 
-func (a *Agent) samePath(x, y string) bool {
-	x, y = filepath.Clean(x), filepath.Clean(y)
-	if a.goos == "windows" {
-		return strings.EqualFold(x, y)
-	}
-	return x == y
-}
-
 func (a *Agent) chosenRepo(folder string) (mainTree, work string, err error) {
-	if folder != "" {
-		mainTree, work = a.gitRoot(folder), a.workRoot(folder)
+	a.mu.Lock()
+	checked := a.checked
+	a.mu.Unlock()
+	p, err := machine.ResolveProject(folder, machine.ProjectRules{Home: a.home, Goos: a.goos,
+		GitRoot: a.gitRoot, WorkRoot: a.workRoot, Real: machine.RealPath, Approved: checked})
+	if err != nil {
+		return "", "", err
 	}
-	if mainTree == "" || work == "" {
-		return "", "", contract.NewRefusal("never run vibe outside a git project: %s is not in any project", folder)
-	}
-	for _, r := range []string{mainTree, work} {
-		if a.samePath(r, a.home) || filepath.Dir(filepath.Clean(r)) == filepath.Clean(r) {
-			return "", "", contract.NewRefusal("never run vibe on %s: the home directory or a root, "+
-				"even if versioned, would include the entire profile", r)
-		}
-	}
-	return mainTree, work, nil
+	return p.Root, p.Work, nil
 }
 
 func (a *Agent) confEnv() map[string]string {

@@ -26,17 +26,12 @@ func (z *ZCode) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	if strings.TrimSpace(d.Instruction) == "" || strings.HasPrefix(d.Instruction, "-") {
 		return nil, contract.NewRefusal("instruction empty or starts with a hyphen")
 	}
-	// like Claude Code, no spawn outside a git repository — the hook shim would refuse to
-	// declare the session ("dépôt aucun"), better say it at spawn than spawn a silent
-	// conversation.
-	root := z.root1(d.Folder)
-	if root == "" {
-		return nil, contract.NewRefusal("never run ZCode outside a git project from Odea: %s is not in any project "+
-			"(trust is only granted to an approved project)", d.Folder)
-	}
-	if err := z.checkedRepo(root); err != nil {
+	judge := z.ApprovalJudge()
+	project, err := machine.CheckedProject(d.Folder, machine.HostProjectRules(z.gitRoot, judge), judge)
+	if err != nil {
 		return nil, err
 	}
+	root := project.Root
 	if err := z.checkGlobalMCP(); err != nil {
 		return nil, contract.NewRefusal("%v", err)
 	}
@@ -72,14 +67,6 @@ func (z *ZCode) Launch(d contract.Launch) (*contract.LaunchedSession, error) {
 	z.persist()
 	z.lmu.Unlock()
 	return nil, contract.NewFailure("tenue : %v", err)
-}
-
-// root1: the git root of the directory, "" outside a repository.
-func (z *ZCode) root1(folder string) string {
-	if z.gitRoot != nil {
-		return z.gitRoot(folder)
-	}
-	return machine.GitRoot(folder)
 }
 
 func scopeCondition(m contract.Machine, i *contract.Installation) string {

@@ -161,34 +161,30 @@ func SamePath(goos, x, y string) bool {
 	return x == y
 }
 
-// ChosenRepo: the git root and work root of `folder`, with the guard rails —
-// never outside a git project, never the home directory or a root.
-func ChosenRepo[C BaseConv](c *Core[C], folder string) (mainTree, work string, err error) {
-	if folder != "" {
-		mainTree, work = c.GitRoot(folder), c.WorkRoot(folder)
-	}
-	if mainTree == "" || work == "" {
-		return "", "", contract.NewRefusal("never run %s outside a git project: %s is not in any project", c.Tool, folder)
-	}
-	for _, r := range []string{mainTree, work} {
-		if SamePath(c.Goos, r, c.Home) || filepath.Dir(filepath.Clean(r)) == filepath.Clean(r) {
-			return "", "", contract.NewRefusal("never run %s on %s: the home directory or a root, "+
-				"even if versioned, would include the entire profile", c.Tool, r)
-		}
-	}
-	return mainTree, work, nil
+// ProjectRules: what machine.ResolveProject reads from this adapter — its git
+// primitives, the machine's home and the owner's approval judge.
+func ProjectRules[C BaseConv](c *Core[C]) machine.ProjectRules {
+	return machine.ProjectRules{Home: c.Home, Goos: c.Goos, GitRoot: c.GitRoot, WorkRoot: c.WorkRoot,
+		Real: machine.RealPath, Approved: c.Checked}
 }
 
-// Approved: the repository is under a confirmed root and approved in Odea.
+// ChosenRepo: the project root and work root of `folder` (machine.ResolveProject:
+// one rule for every tool), never the home directory or a disk root.
+func ChosenRepo[C BaseConv](c *Core[C], folder string) (mainTree, work string, err error) {
+	p, err := machine.ResolveProject(folder, ProjectRules(c))
+	if err != nil {
+		return "", "", err
+	}
+	return p.Root, p.Work, nil
+}
+
+// Approved: the project is under a confirmed root and approved in Odea.
 func Approved[C BaseConv](c *Core[C], repo string) error {
 	if c.Trust == nil || !c.Trust(repo) {
 		return contract.NewRefusal("project not approved for %s: %s is not under any confirmed root on this "+
 			"machine; check its root (odea install --review, or the Machines view)", c.Tool, repo)
 	}
-	if c.Checked == nil || !c.Checked(repo) {
-		return contract.NewRefusal("%s — %s (%s)", contract.RefusalRepositoryNotApproved, repo, c.Tool)
-	}
-	return nil
+	return machine.CheckProject(machine.Project{Root: repo}, c.Checked)
 }
 
 // LocalSession: contract.Tool — the local view of a spawned conversation.

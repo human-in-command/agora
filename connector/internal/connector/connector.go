@@ -347,6 +347,11 @@ func (c *Connector) tool(name string) contract.Tool {
 // (allowedWorktree). The lock only covers the map reads: the git calls of
 // IsWorktreeOf (bounded, but slow) stay outside.
 func (c *Connector) RepositoryAllowed(tool, repo, cwd string) (allowed, known bool) {
+	if repo == "" {
+		// outside git the shim has no project name to give: the folder's own
+		// approval decides (a plain folder the owner ticked).
+		return c.ToolState(tool) != "exclu" && c.DeclaredProjectRoot(cwd) != "", true
+	}
 	c.mu.Lock()
 	if c.states[tool] == "exclu" {
 		c.mu.Unlock()
