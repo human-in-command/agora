@@ -118,6 +118,14 @@ type WorkerCreditSession struct {
 	// launch requested or in progress, or a finished one whose session has not
 	// finished its first turn). The relay leaves such sessions alone (#1007 C).
 	ChainRunning bool
+	// TurnCutAt dates the failed turn of kind quota the session has not got over
+	// (nil when its last turn ended normally); TurnWaitUntil, the time it waits for
+	// when the limit lifts within minutes.
+	TurnCutAt     *time.Time
+	TurnWaitUntil *time.Time
+	// WorkThreadIDs: the open threads the session takes part in, latest first —
+	// where a line or a wake-up reaches it, whatever the launch origin.
+	WorkThreadIDs []int64
 }
 
 // WorkerThreadlessSession holds a spawned session with no open threads, either
@@ -339,6 +347,14 @@ type WorkerRepository interface {
 	// ListOpenCreditSessions lists the owner's open non-human sessions; aliveCutoff
 	// is now minus domain.ChainAliveMaxAge, the backstop of the chain-alive rule.
 	ListOpenCreditSessions(ctx context.Context, ownerUserID int64, aliveCutoff time.Time) ([]WorkerCreditSession, error)
+	// ListLineageLeftAccounts lists the accounts the session's lineage was moved away
+	// from by an automatic credit switch since a moment (domain.LeftAccountsTried).
+	ListLineageLeftAccounts(ctx context.Context, sessionID int64, since time.Time) ([]domain.LeftAccount, error)
+	// SetSessionTurnWait dates the wait of a session whose turn a usage limit cut
+	// and that waits for the limit to lift; ClearSessionTurnCut ends the cut once
+	// the session was woken (the blockage text stays until a turn succeeds).
+	SetSessionTurnWait(ctx context.Context, sessionID int64, until time.Time) error
+	ClearSessionTurnCut(ctx context.Context, sessionID int64) error
 	CreateAutoHandoff(ctx context.Context, h domain.Handoff) (domain.Handoff, error)
 	UpdateHandoffRescueLaunch(ctx context.Context, handoffID int64, note string, actionID int64, now time.Time) (bool, error)
 	CreateWorkerAction(ctx context.Context, a domain.Action) (domain.Action, error)

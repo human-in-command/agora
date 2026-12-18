@@ -66,6 +66,10 @@ type preparedHandoff struct {
 	TargetInstID    *int64
 	TargetAccountID *int64
 	Provider        string
+	// LaunchChoice says who chose the setup: "odea" when the level arbitration
+	// did, so a failed first turn of the successor falls back to the next
+	// subscription; empty or "requester" otherwise.
+	LaunchChoice string
 }
 
 // checkHandoffToolNotSuspended refuses a successor whose tool belongs to a

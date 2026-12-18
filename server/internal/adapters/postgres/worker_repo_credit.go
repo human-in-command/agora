@@ -313,6 +313,7 @@ func (r *WorkerRepo) ListOpenCreditSessions(ctx context.Context, ownerUserID int
 			&cs.LaunchedByAgora, &cs.LaunchOriginThreadID, &cs.LaunchBrief,
 			&cs.NeverWorked,
 			&cs.ChainRunning,
+			&cs.TurnCutAt, &cs.TurnWaitUntil, &cs.WorkThreadIDs,
 		); err != nil {
 			return nil, fmt.Errorf("scan credit session: %w", err)
 		}

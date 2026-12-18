@@ -27,6 +27,24 @@ export function answerMoment(iso, nowMs) {
 }
 
 /**
+ * The state a session shows in its row when it will not answer for now ("Subscription
+ * suspended", not "Available"); null when it will answer or the server gave no reason.
+ * @param {{reason?: string}|null|undefined} answer
+ * @returns {string|null}
+ */
+export function sessionAnswerState(answer) {
+  if (!answer || typeof answer !== 'object') return null;
+  switch (String(answer.reason || '')) {
+    case 'subscription_suspended':
+      return tp('ss.answer_suspended');
+    case 'subscription_paused':
+      return tp('ss.answer_paused');
+    default:
+      return null;
+  }
+}
+
+/**
  * Why a session will not answer for now, in one sentence; null when it will answer or when
  * the server gave no reason (unknown is never "will not answer").
  * @param {{reason?: string, until?: string|null}|null|undefined} answer

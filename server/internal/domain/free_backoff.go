@@ -28,8 +28,38 @@ const (
 	// AccountBackoffResetWindow resets the exponential attempt counter if no failure
 	// occurred within this window after the previous cooldown expired.
 	AccountBackoffResetWindow = 2 * time.Hour
-	maxBackoffReasonRunes     = 120
+	// UsageLimitBackoffBase is the first cooldown after a usage-limit refusal: such
+	// a limit usually lasts hours, so trying again after minutes only fails again.
+	UsageLimitBackoffBase = time.Hour
+	// UsageLimitBackoffCap bounds the growth of the usage-limit cooldown.
+	UsageLimitBackoffCap = 8 * time.Hour
+	// UsageLimitBackoffResetWindow resets the usage-limit attempt counter, as
+	// AccountBackoffResetWindow does for a transient failure.
+	UsageLimitBackoffResetWindow = 12 * time.Hour
+	maxBackoffReasonRunes        = 120
 )
+
+const (
+	// QuotaSourceOutOfCredit marks a window written after a refusal, QuotaSourceBackoff
+	// the window a pause of a free account shows. The reset time of such a window is
+	// Odea's own (a default, the end of a pause curve) unless its reliability says
+	// the tool gave it (QuotaReliabilityOfficial).
+	QuotaSourceOutOfCredit = "out_of_credit"
+	QuotaSourceBackoff     = "backoff"
+	// QuotaReliabilityOfficial: the provider or tool stated the value.
+	QuotaReliabilityOfficial = "official"
+	QuotaReliabilityObserved = "observed"
+)
+
+// ResetIsStated reports whether a window's reset time is one a tool gave. A time
+// Odea computed (default after an out-of-credit refusal, end of a pause curve) says
+// nothing of when the limit really lifts.
+func ResetIsStated(w QuotaWindow) bool {
+	if w.Source == QuotaSourceOutOfCredit || w.Source == QuotaSourceBackoff {
+		return w.Reliability == QuotaReliabilityOfficial
+	}
+	return true
+}
 
 const (
 	// AccountBackoffKey is the capabilities key of the account pause.
@@ -47,6 +77,8 @@ type AccountBackoff struct {
 	N      int       `json:"n"`
 	Until  time.Time `json:"until"`
 	Reason string    `json:"reason,omitempty"`
+	// Stated: Until is a reset time the tool gave, not a time Odea computed.
+	Stated bool `json:"stated,omitempty"`
 }
 
 // AccountBackoffDelay computes the exponential cooldown delay for attempt n (1-based).
@@ -65,6 +97,28 @@ func AccountBackoffDelay(n int) time.Duration {
 		return AccountBackoffCap
 	}
 	return d
+}
+
+// UsageLimitBackoffDelay computes the cooldown for attempt n (1-based) after a
+// usage-limit refusal: 1 h, then 2 h, 4 h, at most 8 h.
+func UsageLimitBackoffDelay(n int) time.Duration {
+	d := UsageLimitBackoffBase
+	for i := 1; i < n; i++ {
+		d *= 2
+		if d >= UsageLimitBackoffCap {
+			return UsageLimitBackoffCap
+		}
+	}
+	return d
+}
+
+// BackoffDelayFor picks the curve of a failure: a plan that ran out (usage limit,
+// quota, credit) waits hours, anything else (503, overloaded) keeps the short curve.
+func BackoffDelayFor(reason string, n int) (delay, resetWindow time.Duration) {
+	if isQuotaPause(reason) {
+		return UsageLimitBackoffDelay(n), UsageLimitBackoffResetWindow
+	}
+	return AccountBackoffDelay(n), AccountBackoffResetWindow
 }
 
 // ReadAccountBackoff reads the persisted backoff (or legacy French recul) object
@@ -102,10 +156,12 @@ func ReadAccountBackoff(caps []byte) *AccountBackoff {
 			n = int(nf)
 		}
 		reason, _ := raw["reason"].(string)
+		stated, _ := raw["stated"].(bool)
 		return &AccountBackoff{
 			N:      n,
 			Until:  parsed.UTC(),
 			Reason: SanitizeBackoffReason(reason),
+			Stated: stated,
 		}
 	}
 	return nil
@@ -139,6 +195,9 @@ func WriteAccountBackoff(caps []byte, st *AccountBackoff) []byte {
 		if r := SanitizeBackoffReason(st.Reason); r != "" {
 			entry["reason"] = r
 		}
+		if st.Stated {
+			entry["stated"] = true
+		}
 		root[AccountBackoffKey] = entry
 	}
 	b, err := json.Marshal(root)
@@ -148,23 +207,42 @@ func WriteAccountBackoff(caps []byte, st *AccountBackoff) []byte {
 	return b
 }
 
-// AdvanceAccountBackoff computes the next retry_at cooldown after a failure.
-// When minUntil is supplied and lies later than the exponential delay (e.g. an
-// official provider resets_at), minUntil wins so Odea does not retry prematurely.
-func AdvanceAccountBackoff(prev *AccountBackoff, reason string, now time.Time, minUntil *time.Time) AccountBackoff {
+// StatedReset returns the reset time a tool gave, only when it lies in the future:
+// a zero or past value, or none, is no statement. Odea's own default (see
+// OutOfCreditResetsAt) is never passed here.
+func StatedReset(reported *time.Time, now time.Time) *time.Time {
+	if reported == nil || reported.IsZero() || !reported.UTC().After(now) {
+		return nil
+	}
+	t := reported.UTC()
+	return &t
+}
+
+// AdvanceAccountBackoff computes the next retry_at cooldown after a failure. The
+// curve depends on the reason (BackoffDelayFor) and its counter starts again at 1
+// when the kind of failure changes (a usage limit after 503s, or the reverse).
+// statedReset is a reset time the tool itself gave: after a usage limit it replaces
+// the curve, earlier or later, since the tool knows better; after any other
+// failure it only lengthens the wait.
+func AdvanceAccountBackoff(prev *AccountBackoff, reason string, now time.Time, statedReset *time.Time) AccountBackoff {
 	nowUTC := now.UTC()
 	n := 1
-	if prev != nil && prev.N > 0 && nowUTC.Sub(prev.Until) < AccountBackoffResetWindow {
+	_, window := BackoffDelayFor(reason, 1)
+	if prev != nil && prev.N > 0 && nowUTC.Sub(prev.Until) < window &&
+		isQuotaPause(prev.Reason) == isQuotaPause(reason) {
 		n = prev.N + 1
 	}
-	until := nowUTC.Add(AccountBackoffDelay(n))
-	if minUntil != nil && !minUntil.IsZero() && minUntil.UTC().After(until) {
-		until = minUntil.UTC()
+	delay, _ := BackoffDelayFor(reason, n)
+	until := nowUTC.Add(delay)
+	stated := false
+	if r := StatedReset(statedReset, nowUTC); r != nil && (isQuotaPause(reason) || r.After(until)) {
+		until, stated = *r, true
 	}
 	return AccountBackoff{
 		N:      n,
 		Until:  until,
 		Reason: SanitizeBackoffReason(reason),
+		Stated: stated,
 	}
 }
 
@@ -241,8 +319,13 @@ func BackoffQuotaWindows(accounts []ToolAccount, now time.Time) []QuotaWindow {
 		if !now.Before(until) {
 			measured = until.Add(-time.Second)
 		}
+		reliability := QuotaReliabilityObserved
+		if st.Stated {
+			reliability = QuotaReliabilityOfficial
+		}
 		out = append(out, QuotaWindow{
 			ToolAccountID: acc.ID, WindowName: "5h", Utilization: &full, ResetsAt: &until, MeasuredAt: measured,
+			Source: QuotaSourceBackoff, Reliability: reliability,
 		})
 	}
 	return out

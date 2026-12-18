@@ -13,7 +13,7 @@ import (
 )
 
 // SetTurnFailureBlockage: a failed turn sets the state with author 'turn'.
-func (r *OrchestrationRepo) SetTurnFailureBlockage(ctx context.Context, sessionID int64, cause string, now time.Time) error {
+func (r *OrchestrationRepo) SetTurnFailureBlockage(ctx context.Context, sessionID int64, cause, kind string, now time.Time) error {
 	q := QuerierFromContext(ctx, r.pool)
 	trimmed := domain.TruncateRunes(strings.TrimSpace(cause), 200)
 	if trimmed == "" {
@@ -23,9 +23,11 @@ func (r *OrchestrationRepo) SetTurnFailureBlockage(ctx context.Context, sessionI
 		UPDATE sessions
 		SET delivery_blocked = $2,
 		    delivery_blocked_at = $3,
-		    delivery_blocked_author = 'turn'
+		    delivery_blocked_author = 'turn',
+		    turn_failure_kind = NULLIF($4, ''),
+		    turn_wait_until = NULL
 		WHERE id = $1 AND ended_at IS NULL
-	`, sessionID, trimmed, now)
+	`, sessionID, trimmed, now, kind)
 	if err != nil {
 		return fmt.Errorf("set turn failure blockage for session %d: %w", sessionID, err)
 	}
@@ -40,7 +42,9 @@ func (r *OrchestrationRepo) ClearTurnBlockage(ctx context.Context, sessionID int
 		UPDATE sessions
 		SET delivery_blocked = NULL,
 		    delivery_blocked_at = NULL,
-		    delivery_blocked_author = NULL
+		    delivery_blocked_author = NULL,
+		    turn_failure_kind = NULL,
+		    turn_wait_until = NULL
 		WHERE id = $1 AND delivery_blocked_author = 'turn'
 	`, sessionID)
 	if err != nil {

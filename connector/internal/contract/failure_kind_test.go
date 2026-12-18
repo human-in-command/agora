@@ -79,3 +79,19 @@ func TestModelGoneAnchored(t *testing.T) {
 		t.Fatal("cursor-agent's stderr sentence for an unknown model must be model_gone")
 	}
 }
+
+func TestCutByLimit(t *testing.T) {
+	for cause, want := range map[string]bool{
+		"You've hit your limit · resets 5pm":  true,
+		"weekly limit reached":                true,
+		"insufficient credits on the account": true,
+		"rate limit exceeded":                 false,
+		"HTTP 429 too many requests":          false,
+		"connection reset by peer":            false,
+		"The requested model does not exist":  false,
+	} {
+		if got := CutByLimit(cause); got != want {
+			t.Errorf("CutByLimit(%q) = %v, want %v", cause, got, want)
+		}
+	}
+}

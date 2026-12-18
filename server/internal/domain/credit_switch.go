@@ -68,6 +68,7 @@ const (
 	UnavailableCauseSuspended      UnavailableCause = "suspended"
 	UnavailableCauseLaunchFailures UnavailableCause = "launch_failures"
 	UnavailableCauseNoteExpired    UnavailableCause = "note_deadline_expired"
+	UnavailableCauseTurnCut        UnavailableCause = "turn_cut"
 )
 
 // Label returns the fixed factual cause shown in the emergency handoff brief.
@@ -79,6 +80,8 @@ func (c UnavailableCause) Label() string {
 		return "subscription credit exhausted"
 	case UnavailableCauseLaunchFailures:
 		return "repeated launch failures"
+	case UnavailableCauseTurnCut:
+		return "turn cut by a usage limit"
 	case UnavailableCauseNoteExpired:
 		return "predecessor did not deposit a handoff note before the deadline"
 	default:
@@ -416,8 +419,6 @@ func MessageHeldBySuspension(heldSince, suspendedAt time.Time) bool {
 
 // CreditSwitchHistory is what already happened to a session on unavailability switch.
 type CreditSwitchHistory struct {
-	// LineageSwitched: the session, or one it succeeds, was already switched.
-	LineageSwitched bool
 	LaunchedByAgora bool
 	AlreadyRelayed  bool
 	// AbandonedAutoCount: abandoned automatic relays of this session; at the
@@ -428,8 +429,10 @@ type CreditSwitchHistory struct {
 }
 
 // CreditSwitchAllowed reports whether the history of a session lets it be switched.
+// A lineage may be switched again and again: what prevents going back and forth is
+// the accounts it left in the last day, which are no target (LeftAccountsTried).
 func CreditSwitchAllowed(h CreditSwitchHistory, now time.Time) bool {
-	if h.LineageSwitched || !h.LaunchedByAgora || h.AlreadyRelayed ||
+	if !h.LaunchedByAgora || h.AlreadyRelayed ||
 		AutoHandoffBreakerTripped(h.AbandonedAutoCount) {
 		return false
 	}

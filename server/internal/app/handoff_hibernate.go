@@ -320,6 +320,7 @@ func (s *OrchestrationService) wakeSetup(
 	if storedFallback {
 		prep.FallbackCredit = true
 	}
+	prep.LaunchChoice = domain.ChoiceOfMap(handoffParams)
 	prep.LevelFallback = levelFallbackOf(handoffParams)
 	if prep.Choice != nil {
 		prep.Choice.Fallback = prep.LevelFallback

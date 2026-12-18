@@ -168,6 +168,7 @@ func (s *OrchestrationService) prepareRequestedHandoff(ctx context.Context, acto
 	} else {
 		var prepErr error
 		prep, prepErr = s.prepareHandoffLaunch(ctx, sess, in)
+		prep.LaunchChoice = domain.HandoffLaunchChoice(handoffNamesExplicitChoice(in))
 		if prepErr != nil {
 			ownerID := sess.OwnerUserID
 			recordConductGuardrailBlock(ctx, s.conductRepo, s.logger, actor, 0, &ownerID, "request_handoff", s.clock.Now().UTC(), prepErr)
@@ -204,6 +205,10 @@ func (s *OrchestrationService) buildRequestHandoffParams(ctx context.Context, se
 	}
 	if prep.Level != "" {
 		paramsMap["level"] = prep.Level
+	}
+	if prep.LaunchChoice == domain.ChoiceOdea {
+		// who chose the setup, kept for the deposit that replays it
+		paramsMap["choice"] = domain.ChoiceOdea
 	}
 	if prep.LevelFallback != nil {
 		paramsMap["level_fallback"] = prep.LevelFallback

@@ -386,10 +386,20 @@ func (s *OrchestrationService) prepareHandoffDepositLaunch(ctx context.Context, 
 	if storedFallback {
 		prep.FallbackCredit = true
 	}
-	// The level was arbitrated at the request: what it said then still holds.
-	prep.LevelFallback = levelFallbackOf(handoffParams)
-	if prep.Choice != nil {
-		prep.Choice.Fallback = prep.LevelFallback
+	prep.LaunchChoice = domain.ChoiceOfMap(handoffParams)
+	// A setup the arbitration chose, whose subscription was set aside since the
+	// request (suspended, paused after a usage limit), is arbitrated again at the
+	// same level, as a launch would: one arbitration, not a second rule.
+	rearbitrated, err := s.rearbitrateSetAsideChoice(ctx, sess, handoff, &prep, storedLevel)
+	if err != nil {
+		return preparedHandoff{}, err
+	}
+	if !rearbitrated {
+		// The level was arbitrated at the request: what it said then still holds.
+		prep.LevelFallback = levelFallbackOf(handoffParams)
+		if prep.Choice != nil {
+			prep.Choice.Fallback = prep.LevelFallback
+		}
 	}
 	// The account may have been suspended since the handoff was requested.
 	if err := s.checkHandoffToolNotSuspended(ctx, sess, prep.Tool); err != nil {
@@ -528,4 +538,35 @@ func (s *OrchestrationService) launchHandoffDeposit(ctx context.Context, actor d
 		return domain.Handoff{}, domain.Action{}, nil, err
 	}
 	return updatedHandoff, launchAction, stageLines, nil
+}
+
+// rearbitrateSetAsideChoice replaces the stored setup of a handoff by a fresh
+// arbitration at the same level when the arbitration chose it and its
+// subscription is set aside now. It reports whether it did. When nothing else
+// serves the level, the stored setup stays and the suspension check that follows
+// refuses it as before.
+func (s *OrchestrationService) rearbitrateSetAsideChoice(ctx context.Context, sess domain.SessionDetail, handoff domain.Handoff, prep *preparedHandoff, level string) (bool, error) {
+	if prep.LaunchChoice != domain.ChoiceOdea || sess.OwnerUserID <= 0 {
+		return false, nil
+	}
+	_, _, provider, accounts := s.handoffSpawnActionTarget(ctx, sess, *prep)
+	if !domain.StoredChoiceNeedsArbitration(prep.LaunchChoice, provider, accounts, s.clock.Now().UTC()) {
+		return false, nil
+	}
+	alt, err := s.prepareHandoffLaunch(ctx, sess, RequestHandoffInput{
+		Level:       level,
+		Reason:      handoff.Reason,
+		TriggerKind: handoff.TriggerKind,
+		UnknownRank: domain.StandardRank,
+	})
+	if err != nil || strings.TrimSpace(alt.Tool) == "" {
+		return false, nil
+	}
+	alt.LaunchChoice = domain.ChoiceOdea
+	alt.FallbackCredit = alt.FallbackCredit || prep.FallbackCredit
+	if alt.Isolation == "" {
+		alt.Isolation = prep.Isolation
+	}
+	*prep = alt
+	return true, nil
 }

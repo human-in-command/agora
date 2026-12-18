@@ -233,6 +233,9 @@ func applyHandoffOptionalParams(paramsMap map[string]any, prep preparedHandoff, 
 	if approvedBy > 0 {
 		paramsMap["approved_by"] = approvedBy
 	}
+	if prep.LaunchChoice == domain.ChoiceOdea {
+		paramsMap["choice"] = domain.ChoiceOdea
+	}
 }
 
 // resolveHandoffTargetAccount resolves the target installation and account for
