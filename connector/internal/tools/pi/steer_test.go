@@ -119,3 +119,34 @@ func TestWatcherIsWired(t *testing.T) {
 		t.Fatal("the relay watcher must be wired on the shared core")
 	}
 }
+
+// A steered message not yet seen is persisted with the turn; a restarted connector
+// plugging back into the relay holds it as pending and never hands it over again.
+func TestSteeredStateSurvivesARestart(t *testing.T) {
+	a, srv, turn, q, _ := steerBench(t, "")
+	if err := q.Deliver("hello there", map[string]any{"id": "191977"}); err != nil {
+		t.Fatal(err)
+	}
+	srv.next(t)
+	a.Mu.Lock()
+	ev := a.Convs["pi-1766000000-1"].SpinePersisted()
+	var saved map[string][]string
+	if ev != nil {
+		saved = ev.Steered
+	}
+	a.Mu.Unlock()
+	if len(saved) != 1 {
+		t.Fatalf("the steered hand must be persisted before it is confirmed: %+v", saved)
+	}
+	ids := turn.pendingIDs()
+	if !ids["191977"] {
+		t.Fatalf("pending ids: %v", ids)
+	}
+	// Odea delivers it again after a restart: it must not be steered a second time.
+	if err := q.Deliver("hello there", map[string]any{"id": "191977"}); err != nil {
+		t.Fatal(err)
+	}
+	if q.Pending() != 0 {
+		t.Fatalf("a message already handed over stays out of the queue, pending=%d", q.Pending())
+	}
+}

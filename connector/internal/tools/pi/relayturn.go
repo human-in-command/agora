@@ -124,12 +124,19 @@ func (a *Agent) launchTurnFile(argv []string, folder string, env []string, outpu
 
 // plugTurn: waits for the relay socket, reads its banner and starts pumping.
 func (a *Agent) plugTurn(socket, output, errs string) (*relayTurn, error) {
+	return a.plugTurnRestoring(socket, output, errs, "", nil)
+}
+
+// plugTurnRestoring: plugTurn for a turn found again after a restart, whose
+// steered-but-unseen hands (hand → message ids, of conversation `key`) are
+// expected back in its events.
+func (a *Agent) plugTurnRestoring(socket, output, errs, key string, hands map[string][]string) (*relayTurn, error) {
 	if a.dial != nil {
 		conn, err := a.dial(socket)
 		if err != nil {
 			return nil, err
 		}
-		return a.plugConn(conn, socket, output, errs)
+		return a.plugConn(conn, socket, output, errs, key, hands)
 	}
 	end := time.Now().Add(relaySocketWait)
 	for {
@@ -145,11 +152,11 @@ func (a *Agent) plugTurn(socket, output, errs string) (*relayTurn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return a.plugConn(conn, socket, output, errs)
+	return a.plugConn(conn, socket, output, errs, key, hands)
 }
 
 // plugConn: reads the relay's banner on an open connection and starts pumping.
-func (a *Agent) plugConn(conn net.Conn, socket, output, errs string) (*relayTurn, error) {
+func (a *Agent) plugConn(conn net.Conn, socket, output, errs, key string, hands map[string][]string) (*relayTurn, error) {
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	r := bufio.NewReaderSize(conn, 1<<20)
 	line, err := r.ReadBytes('\n')
@@ -161,6 +168,9 @@ func (a *Agent) plugConn(conn net.Conn, socket, output, errs string) (*relayTurn
 	_ = conn.SetReadDeadline(time.Time{})
 	t := &relayTurn{a: a, banner: b, socket: socket, out: output, errs: errs, conn: conn,
 		pending: map[string]*steered{}, done: make(chan struct{})}
+	for hand, ids := range hands {
+		t.pending[hand] = &steered{key: key, ids: append([]string(nil), ids...)}
+	}
 	a.registerTurn(t)
 	go t.pump(r)
 	return t, nil

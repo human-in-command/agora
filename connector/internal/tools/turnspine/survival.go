@@ -37,6 +37,9 @@ type Persisted struct {
 	Detached   bool     `json:"detached,omitempty"`
 	First      bool     `json:"first,omitempty"`
 	Messages   []string `json:"messages,omitempty"`
+	// Steered: messages handed to the running turn (hand → Odea message ids) and not yet
+	// seen entering; kept so a restarted connector never hands them over again.
+	Steered map[string][]string `json:"steered,omitempty"`
 }
 
 // Tail: what the persisted record of a turn says at connector startup.

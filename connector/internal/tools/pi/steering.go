@@ -114,6 +114,13 @@ func (a *Agent) SteerWaiting(key string) bool {
 			}
 		}
 	}
+	// A message already handed to this turn and not yet seen (it enters at the end of
+	// the running tool, a restart may have lost the queue's account): never again.
+	if qq, ok := q.(*turnspine.Queue[*conversation]); ok {
+		if held := t.pendingIDs(); len(held) > 0 {
+			qq.DropSeen(held)
+		}
+	}
 	batch, hand := q.TakeInTurn(steerConfirmWait)
 	if len(batch) == 0 {
 		return true
@@ -134,10 +141,12 @@ func (a *Agent) SteerWaiting(key string) bool {
 	t.mu.Lock()
 	t.pending[hand] = &steered{key: key, ids: ids}
 	t.mu.Unlock()
+	a.recordSteered(key, hand, ids) // persisted before it is sent
 	if !t.send(steerLine(hand, steerText(hand, batchHeader(name), ids, texts))) {
 		t.mu.Lock()
 		delete(t.pending, hand)
 		t.mu.Unlock()
+		a.recordSteered(key, hand, nil)
 		q.ReleaseInTurn(hand)
 		return false
 	}
@@ -161,6 +170,7 @@ func (t *relayTurn) confirm(hand string) {
 // handEntered: persisted (a restarted connector never delivers them again), then
 // the queue's account closed.
 func (a *Agent) handEntered(s *steered, hand string) {
+	a.recordSteered(s.key, hand, nil)
 	turnspine.Acknowledge(&a.Core, s.key, s.ids)
 	if q, ok := a.Queues.ByKey(s.key).(turnspine.InTurnHandoff); ok {
 		q.ConfirmInTurn(hand)
@@ -185,10 +195,56 @@ func (t *relayTurn) finishSteers() {
 			t.a.handEntered(s, hand)
 			continue
 		}
+		t.a.recordSteered(s.key, hand, nil)
 		if q, ok := t.a.Queues.ByKey(s.key).(turnspine.InTurnHandoff); ok {
 			q.ReleaseInTurn(hand)
 		}
 	}
+}
+
+// pendingIDs: the message ids of the hands sent and not yet seen.
+func (t *relayTurn) pendingIDs() map[string]bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := map[string]bool{}
+	for _, s := range t.pending {
+		for _, id := range s.ids {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+// recordSteered: the steered-and-unseen state lives in the turn's persisted
+// record (ids nil: the hand is settled, out of it).
+func (a *Agent) recordSteered(key, hand string, ids []string) {
+	a.Mu.Lock()
+	c := a.Convs[key]
+	var ev *turnspine.Persisted
+	if c != nil {
+		ev = c.SpinePersisted()
+	}
+	if ev == nil {
+		a.Mu.Unlock()
+		return
+	}
+	if ids == nil {
+		if _, ok := ev.Steered[hand]; !ok {
+			a.Mu.Unlock()
+			return
+		}
+		delete(ev.Steered, hand)
+		if len(ev.Steered) == 0 {
+			ev.Steered = nil
+		}
+	} else {
+		if ev.Steered == nil {
+			ev.Steered = map[string][]string{}
+		}
+		ev.Steered[hand] = append([]string(nil), ids...)
+	}
+	a.Mu.Unlock()
+	a.Persist()
 }
 
 // -- re-plugging after a restart of the connector ----------------------------------------
@@ -212,12 +268,18 @@ func (a *Agent) SpineWatch(c *conversation, ev *turnspine.Persisted) {
 	if ev.Socket == "" || strings.TrimSpace(ev.Socket) == "" {
 		return
 	}
-	socket, out, errs := ev.Socket, ev.Output, ev.Errors
+	socket, out, errs, key := ev.Socket, ev.Output, ev.Errors, c.SpineKey()
+	a.Mu.Lock()
+	hands := make(map[string][]string, len(ev.Steered))
+	for h, ids := range ev.Steered {
+		hands[h] = append([]string(nil), ids...)
+	}
+	a.Mu.Unlock()
 	a.SpineInBackground(func() {
 		if _, err := os.Stat(socket); err != nil && a.dial == nil {
 			return
 		}
-		if _, err := a.plugTurn(socket, out, errs); err != nil {
+		if _, err := a.plugTurnRestoring(socket, out, errs, key, hands); err != nil {
 			a.SpineJournal("turn %s: relay not plugged back (%v)", filepath.Base(out), err)
 		}
 	})
