@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -345,10 +346,19 @@ func TestBuildMessagesPageJSONSystemEventParity(t *testing.T) {
 		Total: 3,
 	}
 
-	resp := rt.buildMessagesPageJSON(context.Background(), domain.Actor{Kind: domain.ActorOperator, UserID: 1}, 10, page)
-	items, ok := resp["items"].([]map[string]any)
-	if !ok || len(items) != 3 {
-		t.Fatalf("expected 3 items, got %#v", resp["items"])
+	raw, err := json.Marshal(rt.buildMessagesPageJSON(context.Background(), domain.Actor{Kind: domain.ActorOperator, UserID: 1}, 10, page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var resp struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		t.Fatal(err)
+	}
+	items := resp.Items
+	if len(items) != 3 {
+		t.Fatalf("expected 3 items, got %#v", items)
 	}
 
 	// Item 0: parsed document event with structured qui + titre.
