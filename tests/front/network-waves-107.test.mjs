@@ -53,7 +53,7 @@ test('a missing or absurd drawing falls back to a plain thin circle', () => {
 });
 
 test('the waves undulate only at work, and never under reduced motion', () => {
-  assert.match(read('js/network-scene.js'), /graph\.waves\.add\([\s\S]{0,400}working && !REDUCED, /);
+  assert.match(read('js/network-viz.js'), /graph\.waves\.add\([\s\S]{0,400}working && !REDUCED, /);
 });
 
 test('at work the crests never blink, and the waves stay countable (agora#202)', () => {
