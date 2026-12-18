@@ -26,7 +26,7 @@ import { t as tr } from './i18n.js';
 import { duration, knownState, sessionActivityState, isBackgroundJobDetail, kTokens, tokensPerHourText } from './activity-pure.js';
 import { collectB2SharingModel, hasActiveSharing, isLiaison, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, teamLabel, threadLinks, who } from './share-pure.js';
 import { hoverNeighborhood } from './neighborhood-pure.js';
-import { showsHibernatedBadge } from './warm-hibernate-pure.js';
+import { liveContextMetrics, showsHibernatedBadge } from './warm-hibernate-pure.js';
 import { sessionAnswerLine } from './session-answer-pure.js';
 import { modelPill } from './model-pure.js';
 import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide,
@@ -2187,9 +2187,9 @@ const G5_CAMERA = { fov: 18, elevation: G5.elevation, polaireMin: 0.25, polaireM
  */
 const PLATE_MIN_PX = 20;
 
-/** The context used of a session, in %, or null. */
+/** The context used of a session, in %, or null (also for a hibernated session). */
 function pctOf(s) {
-  const m = s && s.metrics;
+  const m = liveContextMetrics(s);
   return m && m.percent != null && Number.isFinite(Number(m.percent)) ? Number(m.percent) : null;
 }
 
@@ -4175,9 +4175,9 @@ function resolveTagsG5(pending, wL, hTotal, hover, islands) {
 function sessionTag(el, s) {
   const state = showsHibernatedBadge(s) || s.state === 'hibernated' ? 'hibernated' : sessionState(s);
   const m = s.metrics;
-  const pct = m && m.percent != null ? m.percent : null;
-  const em = measureState(m);   // failure said, cumulative total never a %
-  const age = measureAge(m);       // the label dates its figure
+  const cm = liveContextMetrics(s), pct = cm && cm.percent != null ? cm.percent : null;   // none when hibernated
+  const em = measureState(cm);   // failure said, cumulative total never a %
+  const age = measureAge(cm);       // the label dates its figure
   const act = s.session_id != null ? activitySession(s.session_id) : null;
   const working = !!act && knownState(act.activity) === 'working';
   // a single card shape, at work as at rest; at rest it is greyed (`repos`), the state dot
@@ -4230,14 +4230,14 @@ function sessionTag(el, s) {
     h('span', { class: 'gl-l2', title: pm ? pm.titre : null, text: [machineName, model].filter(Boolean).join(' · ') }),
     h('span', { class: 'gl-l3' },
       h('span', { class: 'gl-tk', text: tokens === '—' ? '' : tokens }),
-      pct != null ? h('span', { class: 'gl-gauge' + (m && m.stale ? ' perimee' : tier),
+      pct != null ? h('span', { class: 'gl-gauge' + (cm && cm.stale ? ' perimee' : tier),
         title: age ? `${tp('ss.ctx_pct', { p: pct })} · ${age}` : tp('ss.ctx_pct', { p: pct }) },
         h('i', { style: `width:${Math.max(3, Math.min(100, pct))}%` }))
         // then the user's decision: a cumulative total does not compare and its total
         // answers nothing: "not measurable".
         : em === 'echec' || em === 'cumul'
-          ? h('span', { class: `gl-jg ${em}`, title: contextText(m),
-            text: em === 'cumul' ? tp('ss.ctx_unmeasurable') : contextText(m) }) : null,
+          ? h('span', { class: `gl-jg ${em}`, title: contextText(cm),
+            text: em === 'cumul' ? tp('ss.ctx_unmeasurable') : contextText(cm) }) : null,
       pct != null && age ? h('span', { class: 'gl-age', text: `${pct} % · ${age}` }) : null),
     // what the tooltip said, visible on opening only.
     h('span', { class: 'gl-more' }, detailsSession(s))]);
