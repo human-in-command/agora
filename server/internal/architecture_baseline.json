@@ -356,9 +356,9 @@
     "server/internal/adapters/httpapi/handlers_content_remarks.go": 15,
     "server/internal/adapters/httpapi/handlers_content_remarks_dto.go": 2,
     "server/internal/adapters/httpapi/handlers_content_remarks_resolve.go": 0,
-    "server/internal/adapters/httpapi/thread_decisions.go": 6
+    "server/internal/adapters/httpapi/thread_decisions.go": 0
   },
-  "httpapi_untyped_maps_total": 503,
+  "httpapi_untyped_maps_total": 497,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,

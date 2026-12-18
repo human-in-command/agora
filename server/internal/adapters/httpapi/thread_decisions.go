@@ -8,13 +8,98 @@ import (
 	"time"
 )
 
-func (rt *Router) queryThreadDecisions(ctx context.Context, threadID int64, limit int) ([]map[string]any, int) {
+// threadDecisionResponse is one decision on the wire. Fields follow the
+// sorted JSON names, the order the former map encoder used. author is the
+// handle of the author or null; said_by is null unless a speaker was recorded.
+type threadDecisionResponse struct {
+	Author      *string                 `json:"author"`
+	CreatedAt   string                  `json:"created_at"`
+	ID          int64                   `json:"id"`
+	Kind        string                  `json:"kind"`
+	MessageID   *int64                  `json:"message_id"`
+	SaidBy      *decisionSaidByResponse `json:"said_by"`
+	SaidByHuman bool                    `json:"said_by_human"`
+	Text        string                  `json:"text"`
+	ThreadID    int64                   `json:"thread_id"`
+}
+
+// decisionSaidByResponse names who said a decision; machine and handle are
+// absent when the speaker has no machine.
+type decisionSaidByResponse struct {
+	Handle  string `json:"handle,omitempty"`
+	Machine string `json:"machine,omitempty"`
+	Name    string `json:"name"`
+}
+
+// threadDecisionListResponse is the envelope of GET /threads/{id}/decisions.
+type threadDecisionListResponse struct {
+	HasMore    bool                     `json:"has_more"`
+	Items      []threadDecisionResponse `json:"items"`
+	NextCursor *string                  `json:"next_cursor"`
+	Total      int                      `json:"total"`
+}
+
+// threadDecisionRow is one decision joined with the names the wire shape needs.
+type threadDecisionRow struct {
+	ID, ThreadID  int64
+	Kind, Text    string
+	SaidByHuman   bool
+	MessageID     *int64
+	CreatedAt     time.Time
+	AuthorName    *string
+	AuthorMachine *string
+	SessionCode   string
+	SaidByName    *string
+	SaidByMachine *string
+}
+
+func decisionAuthorHandle(r threadDecisionRow) *string {
+	if r.AuthorName == nil || *r.AuthorName == "" {
+		return nil
+	}
+	h := *r.AuthorName
+	if r.AuthorMachine != nil && *r.AuthorMachine != "" {
+		h += "@" + *r.AuthorMachine
+		if r.SessionCode != "" {
+			h += "#" + r.SessionCode
+		}
+	}
+	return &h
+}
+
+func decisionSaidBy(r threadDecisionRow) *decisionSaidByResponse {
+	if r.SaidByName == nil || *r.SaidByName == "" {
+		return nil
+	}
+	sb := &decisionSaidByResponse{Name: *r.SaidByName}
+	if r.SaidByMachine != nil && *r.SaidByMachine != "" {
+		sb.Machine = *r.SaidByMachine
+		sb.Handle = *r.SaidByName + "@" + *r.SaidByMachine
+	}
+	return sb
+}
+
+func threadDecisionToJSON(r threadDecisionRow) threadDecisionResponse {
+	return threadDecisionResponse{
+		Author:      decisionAuthorHandle(r),
+		CreatedAt:   r.CreatedAt.UTC().Format(time.RFC3339Nano),
+		ID:          r.ID,
+		Kind:        r.Kind,
+		MessageID:   r.MessageID,
+		SaidBy:      decisionSaidBy(r),
+		SaidByHuman: r.SaidByHuman,
+		Text:        r.Text,
+		ThreadID:    r.ThreadID,
+	}
+}
+
+func (rt *Router) queryThreadDecisions(ctx context.Context, threadID int64, limit int) ([]threadDecisionResponse, int) {
 	items, total, _ := rt.queryThreadDecisionsPage(ctx, threadID, 0, limit)
 	return items, total
 }
 
-func (rt *Router) queryThreadDecisionsPage(ctx context.Context, threadID int64, afterID int64, limit int) ([]map[string]any, int, bool) {
-	items := make([]map[string]any, 0)
+func (rt *Router) queryThreadDecisionsPage(ctx context.Context, threadID int64, afterID int64, limit int) ([]threadDecisionResponse, int, bool) {
+	items := make([]threadDecisionResponse, 0)
 	if rt.deps.DB == nil || threadID <= 0 {
 		return items, 0, false
 	}
@@ -50,57 +135,17 @@ func (rt *Router) queryThreadDecisionsPage(ctx context.Context, threadID int64, 
 	defer rows.Close()
 	for rows.Next() {
 		var (
-			id, tid       int64
-			kind, text    string
-			saidByHuman   bool
-			messageID     *int64
-			createdAt     time.Time
-			authorName    *string
-			authorMachine *string
-			authorType    *string
-			sessionCode   string
-			saidByName    *string
-			saidByMachine *string
+			r          threadDecisionRow
+			authorType *string
 		)
 		if err := rows.Scan(
-			&id, &tid, &kind, &text, &saidByHuman, &messageID, &createdAt,
-			&authorName, &authorMachine, &authorType, &sessionCode,
-			&saidByName, &saidByMachine,
+			&r.ID, &r.ThreadID, &r.Kind, &r.Text, &r.SaidByHuman, &r.MessageID, &r.CreatedAt,
+			&r.AuthorName, &r.AuthorMachine, &authorType, &r.SessionCode,
+			&r.SaidByName, &r.SaidByMachine,
 		); err != nil {
 			continue
 		}
-		var author any
-		if authorName != nil && *authorName != "" {
-			if authorMachine != nil && *authorMachine != "" {
-				h := *authorName + "@" + *authorMachine
-				if sessionCode != "" {
-					h += "#" + sessionCode
-				}
-				author = h
-			} else {
-				author = *authorName
-			}
-		}
-		var saidBy any
-		if saidByName != nil && *saidByName != "" {
-			sb := map[string]any{"name": *saidByName}
-			if saidByMachine != nil && *saidByMachine != "" {
-				sb["machine"] = *saidByMachine
-				sb["handle"] = *saidByName + "@" + *saidByMachine
-			}
-			saidBy = sb
-		}
-		items = append(items, map[string]any{
-			"id":            id,
-			"thread_id":     tid,
-			"kind":          kind,
-			"text":          text,
-			"said_by_human": saidByHuman,
-			"author":        author,
-			"said_by":       saidBy,
-			"message_id":    messageID,
-			"created_at":    createdAt.UTC().Format(time.RFC3339Nano),
-		})
+		items = append(items, threadDecisionToJSON(r))
 	}
 	hasMore := len(items) > limit
 	if hasMore {
@@ -141,16 +186,15 @@ func (rt *Router) handleListThreadDecisions(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	items, total, hasMore := rt.queryThreadDecisionsPage(r.Context(), threadID, afterID, limit)
-	var nextCursor any
+	var nextCursor *string
 	if hasMore && len(items) > 0 {
-		if lastID, ok := items[len(items)-1]["id"].(int64); ok {
-			nextCursor = strconv.FormatInt(lastID, 10)
-		}
+		c := strconv.FormatInt(items[len(items)-1].ID, 10)
+		nextCursor = &c
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"items":       items,
-		"total":       total,
-		"has_more":    hasMore,
-		"next_cursor": nextCursor,
+	WriteJSON(w, http.StatusOK, threadDecisionListResponse{
+		HasMore:    hasMore,
+		Items:      items,
+		NextCursor: nextCursor,
+		Total:      total,
 	})
 }
