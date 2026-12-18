@@ -536,3 +536,61 @@ func TestDuplicateRelaunch(t *testing.T) {
 		t.Error("DuplicateRelaunch(1, worked) = true, want false")
 	}
 }
+
+// A relay never puts a paid subscription ahead of a free or local one that cannot be
+// measured, and its cooldown only chooses between subscriptions of the same tier.
+func TestCreditSwitchTargetFreeAndLocalUnmeasured(t *testing.T) {
+	now := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	u20, u95 := 20.0, 95.0
+	paidRoom := map[string][]QuotaWindow{"openai": {{WindowName: "5h", Utilization: &u20, MeasuredAt: now}}}
+	cooling := map[string]time.Time{"google": now.Add(-2 * time.Minute)}
+	arb := func(tiers map[string]BillingTier) Arbiter {
+		a := NewDefaultArbiter()
+		a.AccountTiers = tiers
+		return a
+	}
+	var available []AvailableModel
+	for _, m := range ShippedModels() {
+		if m.Account != "anthropic" {
+			available = append(available, m)
+		}
+	}
+	pick := func(a Arbiter, windows map[string][]QuotaWindow, last map[string]time.Time) string {
+		c := a.ChooseCreditSwitchTarget(available, nil, windows, last, ExpertRank, UnavailableCauseTurnCut, now)
+		if c == nil {
+			return ""
+		}
+		return c.Model.Account
+	}
+	freeGoogle := map[string]BillingTier{"google": BillingTierFree, "openai": BillingTierPaid}
+
+	if got := pick(arb(freeGoogle), paidRoom, nil); got != "google" {
+		t.Fatalf("an unmeasured free subscription must come before a paid one, got %q", got)
+	}
+	if got := pick(arb(freeGoogle), paidRoom, cooling); got != "google" {
+		t.Fatalf("the cooldown must never put a paid subscription ahead of the only free one, got %q", got)
+	}
+	bothFree := map[string]BillingTier{"google": BillingTierFree, "openai": BillingTierFree}
+	if got := pick(arb(bothFree), nil, cooling); got != "openai" {
+		t.Fatalf("within a tier the cooldown picks the ready subscription, got %q", got)
+	}
+	// Paid keeps today's cooldown.
+	if got := pick(arb(map[string]BillingTier{"google": BillingTierPaid, "openai": BillingTierPaid}),
+		map[string][]QuotaWindow{"google": {{WindowName: "5h", Utilization: &u20, MeasuredAt: now.Add(-3 * time.Minute)}}},
+		cooling); got != "" {
+		t.Fatalf("a paid subscription inside its cooldown must wait, got %q", got)
+	}
+	// Not accepted when paused, or when its own measure says it is nearly full.
+	paused := arb(freeGoogle)
+	paused.QuotaPaused = map[string]bool{"google": true}
+	if got := pick(paused, paidRoom, nil); got != "openai" {
+		t.Fatalf("a paused free subscription is no target, got %q", got)
+	}
+	full := map[string][]QuotaWindow{
+		"google": {{Scope: "gemini", WindowName: "5h", Utilization: &u95, MeasuredAt: now, ResetsAt: ptrTime(now.Add(time.Hour))}},
+		"openai": paidRoom["openai"],
+	}
+	if got := pick(arb(freeGoogle), full, nil); got != "openai" {
+		t.Fatalf("a measured free subscription keeps the room rule, got %q", got)
+	}
+}

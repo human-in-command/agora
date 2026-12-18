@@ -219,7 +219,8 @@ func singleAccountHasRoomForCause(windows []QuotaWindow, scopes []string, cause 
 			return false
 		}
 		switch cause {
-		case UnavailableCauseExhausted:
+		case UnavailableCauseExhausted, UnavailableCauseTurnCut:
+			// a turn cut by a limit moves like an exhausted subscription
 			if *w.Utilization > CreditTargetMaxUtilization {
 				return false
 			}
@@ -467,17 +468,55 @@ func (a Arbiter) ChooseCreditSwitchTarget(
 		return nil
 	}
 	var withRoom []AvailableModel
+	inCooldown := make(map[int]bool)
+	readyOfTier := make(map[BillingTier]bool)
+	tierOfCandidate := make(map[int]BillingTier)
 	for _, m := range available {
 		scopes := a.scopesOf(m)
 		windows := windowsByProvider[m.Account]
-		if !CreditHasRoomForCause(windows, scopes, cause, now) {
+		tier := a.tierOf(m.Account)
+		// A local or free subscription that cannot be measured is accepted: it
+		// has no quota to run out of. Pause and repeated failures are already
+		// out of the candidates (Arbiter.keepsOut, the failing providers).
+		unmeasured := (tier == BillingTierLocal || tier == BillingTierFree) && !hasLiveWindow(windows, scopes, now)
+		if !unmeasured && !CreditHasRoomForCause(windows, scopes, cause, now) {
 			continue
 		}
 		provKey := strings.ToLower(strings.TrimSpace(m.Account))
-		if !CreditTargetReady(windows, scopes, lastSwitchByProvider[provKey], now) {
+		ready := unmeasured || CreditTargetReady(windows, scopes, lastSwitchByProvider[provKey], now)
+		if tier == BillingTierPaid && !ready {
+			continue // the paid tier keeps today's cooldown
+		}
+		idx := len(withRoom)
+		withRoom = append(withRoom, m)
+		tierOfCandidate[idx] = tier
+		if !ready {
+			inCooldown[idx] = true
+		} else {
+			readyOfTier[tier] = true
+		}
+	}
+	// The relay cooldown only chooses between subscriptions of the same tier: a
+	// free or local one in cooldown is dropped when another of its tier is ready,
+	// kept when it is the only one — never replaced by a paid one.
+	var kept []AvailableModel
+	for i, m := range withRoom {
+		if inCooldown[i] && readyOfTier[tierOfCandidate[i]] {
 			continue
 		}
-		withRoom = append(withRoom, m)
+		kept = append(kept, m)
 	}
+	withRoom = kept
 	return a.Choose(withRoom, accounts, level, nil)
+}
+
+// hasLiveWindow reports whether a subscription has a measured window, still running,
+// for these scopes: without one, nothing says how full it is.
+func hasLiveWindow(windows []QuotaWindow, scopes []string, now time.Time) bool {
+	for _, w := range filterWindowsByScopes(windows, scopes) {
+		if w.Utilization != nil && (w.ResetsAt == nil || w.ResetsAt.After(now)) {
+			return true
+		}
+	}
+	return false
 }
