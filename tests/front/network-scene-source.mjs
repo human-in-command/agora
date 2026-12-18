@@ -43,6 +43,7 @@ export const SCENE_MODULES = [
   'network-g5.js',
   'network-islets.js',
   'network-pointer.js',
+  'network-geometries.js',
   'network-session-state.js',
 ];
 
