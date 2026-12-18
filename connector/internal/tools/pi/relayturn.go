@@ -180,7 +180,7 @@ func (t *relayTurn) pump(r *bufio.Reader) {
 	if err != nil {
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	for {
 		line, err := r.ReadString('\n')
 		if line != "" {
