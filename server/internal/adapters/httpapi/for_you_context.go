@@ -55,29 +55,13 @@ func filterForYouByContext(payload map[string]any, mode string) {
 	}
 	removed := 0
 	for _, b := range forYouContextBuckets {
-		switch items := payload[b.key].(type) {
-		case []map[string]any:
-			kept := make([]map[string]any, 0, len(items))
-			for _, it := range items {
-				if domain.SpaceSetVisible(spaceSetOf(it), mode) {
-					kept = append(kept, it)
-				}
-			}
-			if b.badge {
-				removed += len(items) - len(kept)
-			}
-			payload[b.key] = kept
-		case []forYouProjectAlertJSON:
-			kept := make([]forYouProjectAlertJSON, 0, len(items))
-			for _, a := range items {
-				if domain.SpaceSetVisible(projectAlertSpaceSet(a), mode) {
-					kept = append(kept, a)
-				}
-			}
-			if b.badge {
-				removed += len(items) - len(kept)
-			}
-			payload[b.key] = kept
+		kept, dropped := filterForYouBucket(payload[b.key], mode)
+		if kept == nil {
+			continue
+		}
+		payload[b.key] = kept
+		if b.badge {
+			removed += dropped
 		}
 	}
 	if badge, ok := payload["badge"].(int); ok {
@@ -87,6 +71,44 @@ func filterForYouByContext(payload map[string]any, mode string) {
 		}
 		payload["badge"] = badge
 	}
+}
+
+// filterForYouBucket keeps the items of one list visible under the space
+// filter, and counts the dropped ones. A list of another type returns nil.
+func filterForYouBucket(items any, mode string) (any, int) {
+	switch items := items.(type) {
+	case []map[string]any:
+		kept := make([]map[string]any, 0, len(items))
+		for _, it := range items {
+			if domain.SpaceSetVisible(spaceSetOf(it), mode) {
+				kept = append(kept, it)
+			}
+		}
+		return kept, len(items) - len(kept)
+	case []forYouProjectAlertJSON:
+		kept := make([]forYouProjectAlertJSON, 0, len(items))
+		for _, a := range items {
+			if domain.SpaceSetVisible(projectAlertSpaceSet(a), mode) {
+				kept = append(kept, a)
+			}
+		}
+		return kept, len(items) - len(kept)
+	case []forYouQuestionJSON:
+		return keepVisibleCards(items, mode)
+	case []forYouThreadJSON:
+		return keepVisibleCards(items, mode)
+	case []forYouCompactionJSON:
+		return keepVisibleCards(items, mode)
+	case []forYouContextSessionJSON:
+		return keepVisibleCards(items, mode)
+	case []forYouHandoffJSON:
+		return keepVisibleCards(items, mode)
+	case []forYouAgentInviteJSON:
+		return keepVisibleCards(items, mode)
+	case []forYouGatewayProposalJSON:
+		return keepVisibleCards(items, mode)
+	}
+	return nil, 0
 }
 
 // filterSilentThreadsByContext keeps the silent-session groups of a thread visible under the

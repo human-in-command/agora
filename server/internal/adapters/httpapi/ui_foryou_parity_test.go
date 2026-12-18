@@ -91,31 +91,31 @@ func TestBuildUIForYouJSONPendingRequestParity(t *testing.T) {
 		t.Fatalf("badge = %v, want 4", got)
 	}
 
-	qs, ok := out["questions"].([]map[string]any)
+	qs, ok := out["questions"].([]forYouQuestionJSON)
 	if !ok || len(qs) != 2 {
 		t.Fatalf("questions len = %d, want 2", len(qs))
 	}
 
 	// First question: summary fallback, session metadata, overdue (25 min >= 15 min).
-	if qs[0]["content"] != "Choose deployment window" {
-		t.Fatalf("q0 content = %v, want summary fallback", qs[0]["content"])
+	if qs[0].Content != "Choose deployment window" {
+		t.Fatalf("q0 content = %v, want summary fallback", qs[0].Content)
 	}
-	if qs[0]["author_session_code"] == nil || *qs[0]["author_session_code"].(*string) != "ab12" {
-		t.Fatalf("q0 author_session_code = %v, want ab12", qs[0]["author_session_code"])
+	if qs[0].AuthorSessionCode == nil || *qs[0].AuthorSessionCode != "ab12" {
+		t.Fatalf("q0 author_session_code = %v, want ab12", qs[0].AuthorSessionCode)
 	}
-	if qs[0]["author_session_role"] == nil || *qs[0]["author_session_role"].(*string) != "architect" {
-		t.Fatalf("q0 author_session_role = %v, want architect", qs[0]["author_session_role"])
+	if qs[0].AuthorSessionRole == nil || *qs[0].AuthorSessionRole != "architect" {
+		t.Fatalf("q0 author_session_role = %v, want architect", qs[0].AuthorSessionRole)
 	}
-	if qs[0]["author_repo"] == nil || *qs[0]["author_repo"].(*string) != "agora" {
-		t.Fatalf("q0 author_repo = %v, want agora", qs[0]["author_repo"])
+	if qs[0].AuthorRepo == nil || *qs[0].AuthorRepo != "agora" {
+		t.Fatalf("q0 author_repo = %v, want agora", qs[0].AuthorRepo)
 	}
-	if qs[0]["late"] == nil {
+	if qs[0].Late == nil {
 		t.Fatalf("q0 late = nil, want overdue message")
 	}
 
 	// Second question: started with 30 min ETA and waited 20 min -> not late.
-	if qs[1]["late"] != nil {
-		t.Fatalf("q1 late = %v, want nil (within ETA)", qs[1]["late"])
+	if qs[1].Late != nil {
+		t.Fatalf("q1 late = %v, want nil (within ETA)", *qs[1].Late)
 	}
 
 	// Enrollment carries requested_ip for the alert banner.

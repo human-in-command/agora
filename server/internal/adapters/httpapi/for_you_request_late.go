@@ -7,7 +7,7 @@ import (
 	"agora/server/internal/ports"
 )
 
-func computeRequestLate(q ports.UIPendingRequest, now time.Time, lateAfterMin int) any {
+func computeRequestLate(q ports.UIPendingRequest, now time.Time, lateAfterMin int) *string {
 	if q.CreatedAt.IsZero() {
 		return nil
 	}
@@ -25,5 +25,6 @@ func computeRequestLate(q ports.UIPendingRequest, now time.Time, lateAfterMin in
 	} else if q.ReceivedAt != nil {
 		step = "received, not done"
 	}
-	return fmt.Sprintf("%s for %d min after request", step, waited)
+	late := fmt.Sprintf("%s for %d min after request", step, waited)
+	return &late
 }
