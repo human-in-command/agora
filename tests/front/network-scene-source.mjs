@@ -46,6 +46,7 @@ export const SCENE_MODULES = [
   'network-geometries.js',
   'network-toolbar.js',
   'network-loop.js',
+  'network-bundle.js',
   'network-filter-apply.js',
   'network-force-fields.js',
   'network-session-state.js',

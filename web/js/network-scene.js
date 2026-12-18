@@ -6,7 +6,6 @@
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { tp } from './i18n-pure.js';
 import { $, appendAll, clear, h } from './core.js';
 import { current } from './state.js';
 import { sceneWindow, threadLiveliness, LINK_OP, forgetPalette, paletteScene, dataClean, windowCleanH, renderNetwork, temperature, replayCut } from './network.js';
@@ -40,7 +39,9 @@ import { followNew, linkSerie, releaseArrival, setArrival, verifyNew } from './n
 import { finishG5, setColumn, setG5 } from './network-g5.js';
 import { releaseIslets, setIslets } from './network-islets.js';
 import { activateNode, highlight, onLinkClick, onLinkHover, onNodeHover, screenTarget } from './network-pointer.js';
+import { bundle3d, noWebglMessage, resumeScene, webglOk, whenBundle3d } from './network-bundle.js';
 export { networkActivity } from './network-electrons.js';   // read by app.js, which loads the scene lazily
+export { loadBundle3d, pauseScene, resumeScene } from './network-bundle.js';   // read by app.js, which loads the scene lazily
 export { closeDialogOneForOne } from './network-one-to-one.js';   // read by app.js, which loads the scene lazily
 export { graph };
 
@@ -52,75 +53,6 @@ export { graph };
 // thread: threads are the anchors (charge -150; short links), a radial force attracts active
 // ones to the center and pushes off ones to the edge; sessions group around the threads
 // where they speak, a very connected session places itself between several threads.
-
-// The 3D bundle, lazy: "For You" is the home, 3D a secondary tab; the vendor (~1.6 MB, one
-// week of server cache) only arrives at the first opening of the view. Injection of a
-// same-origin <script>: the CSP script-src 'self' accepts it.
-let bundle3d = 'absent';            // absent -> chargement -> pret | echec
-const bundle3dWaits = [];
-
-export function loadBundle3d() {
-  if (bundle3d !== 'absent') return;
-  // on phones, the activity monitor replaces the scene; the bundle only arrives if the
-  // screen switches to desktop format.
-  if (window.matchMedia('(max-width: 899px)').matches) return;
-  bundle3d = 'chargement';
-  const s = document.createElement('script');
-  s.src = '/static/vendor/agora-3d.js';
-  const end = (ok) => {
-    bundle3d = ok ? 'pret' : 'echec';
-    const waits = bundle3dWaits.splice(0);
-    for (const cb of waits) cb();
-  };
-  s.onload = () => end(true);
-  s.onerror = () => end(false);
-  document.head.appendChild(s);
-}
-
-/**
- * `cb` as soon as the bundle is there (right away if already); the request leaves as needed:
- * several waits make a single load.
- */
-function whenBundle3d(cb) {
-  if (bundle3d === 'pret') { cb(); return; }
-  bundle3dWaits.push(cb);
-  loadBundle3d();
-}
-
-export function resumeScene() {
-  if (graph.G) graph.G.resumeAnimation();
-  if (graph.boucle) graph.boucle.reveiller();
-}
-
-export function pauseScene() {
-  if (graph.boucle) graph.boucle.arreter();
-  if (graph.G) graph.G.pauseAnimation();
-}
-
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    if (graph.boucle) graph.boucle.arreter();
-  } else if (current === 'reseau') {
-    resumeScene();
-  }
-});
-
-function webglOk() {
-  try {
-    const c = document.createElement('canvas');
-    return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
-  } catch (e) { return false; }
-}
-
-function noWebglMessage() {
-  const w = $('#graph-wrap');
-  if ($('.no-webgl', w)) return;
-  w.appendChild(h('div', { class: 'no-webgl' },
-    h('b', { text: tp('net.webgl_title') }),
-    tp('net.webgl_missing'),
-    tp('net.webgl_fallback')));
-}
-
 /**
  * Change rendering: background and glow, then the objects of all nodes are remade (the
  * library calls `threeOf` again); positions, forces and camera do not move.
