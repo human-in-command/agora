@@ -189,7 +189,11 @@ test('hibernatedBadge and handoffTag localize cleanly in FR and EN', () => {
     assert.ok(bFr);
     assert.equal(bFr.text, 'Hibernée');
     assert.match(bFr.tip, /réveille/i);
+    assert.match(bFr.tip, /note de passation/i);
     assert.match(bFr.wakeNote, /message/i);
+    const vFr = WH.hibernatedContextView();
+    assert.equal(vFr.part, 0);
+    assert.match(vFr.texte, /note de passation/i);
     assert.equal(H.handoffTag(hib.handoff).texte, 'Hibernée');
 
     I.setAppLanguage('en');
@@ -197,7 +201,9 @@ test('hibernatedBadge and handoffTag localize cleanly in FR and EN', () => {
     assert.ok(bEn);
     assert.equal(bEn.text, 'Hibernated');
     assert.match(bEn.tip, /wakes/i);
+    assert.match(bEn.tip, /handoff note/i);
     assert.match(bEn.wakeNote, /message/i);
+    assert.match(WH.hibernatedContextView().texte, /handoff note/i);
     assert.equal(H.handoffTag(hib.handoff).texte, 'Hibernated');
     assert.notEqual(bEn.text, bFr.text);
     assert.notEqual(bEn.tip, bFr.tip);

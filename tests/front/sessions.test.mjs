@@ -44,6 +44,11 @@ cas('alerte : une session dont le compactage est déjà demandé est dans « À 
   assert.deepEqual(ids(r), [2]);
 });
 
+cas('alerte : une session hibernée ne sonne pas, sa mesure dort avec elle (#1039)', () => {
+  const r = P.contextAlerts([ctx(1, 99, { hibernated: true }), ctx(2, 95, { handoff: { state: 'hibernated' } }), ctx(3, 91)]);
+  assert.deepEqual(ids(r), [3]);
+});
+
 cas('alerte : rien mesuré, rien à dire', () => {
   assert.deepEqual(P.contextAlerts([]), []);
   assert.deepEqual(P.contextAlerts(null), []);

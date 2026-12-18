@@ -152,8 +152,10 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
       : tp('ppl.sees_all')];
   if (!p.session_code && codes && codes.get(p.handle))
     title.push(tp('ppl.sessions_spoke', { codes: [...codes.get(p.handle)].map((c) => tp('ev.quoted', { texte: c })).join(', ') }));
-  if (p.metrics) title.push(measuresText(p.metrics));
   const hibernated = !human && showsHibernatedBadge(p);
+  // A hibernated session's context measure predates its sleep: the badge tip
+  // (handoff note only) replaces it, never a live share in the tooltip (#1039).
+  if (p.metrics && !hibernated) title.push(measuresText(p.metrics));
   const hibBadge = hibernated ? hibernatedBadge(p) : null;
   const answerLine = human ? null : sessionAnswerLine(p.answer);
   if (hibBadge) title.push(hibBadge.tip);

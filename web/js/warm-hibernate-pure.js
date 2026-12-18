@@ -230,3 +230,13 @@ export function hibernatedBadge(s) {
     wakeNote: tp('wh.wake_short'),
   };
 }
+
+/**
+ * The context-gauge view of a hibernated session (#1039): no live share is
+ * shown — the process is stopped and only the handoff note subsists, so the
+ * pre-sleep measure is stale, never presented as current.
+ */
+export function hibernatedContextView() {
+  return { nom: tp('ss.gauge_ctx'), texte: tp('wh.only_handoff_note'), niveau: 'hibernee',
+    part: 0, titre: tp('wh.wake_tip') };
+}
