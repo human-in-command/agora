@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"agora/server/internal/domain"
 	"agora/server/internal/ports"
 )
 
@@ -44,40 +45,26 @@ func isPresenceActivityStale(now time.Time, pres *ports.SessionPresence) bool {
 // isSessionWorking reports whether an open session's live ephemeral presence
 // indicates real active LLM work (connector working state, active turn,
 // alive_busy pulse, or explicit busy presence), respecting staleness windows.
-// Idle sessions running only a background job return false.
+// Idle sessions running only a background job return false. Occupancy is
+// decided by domain.SessionBusy, shared with the detector and the message
+// screen, for a single rule that never diverges.
 func isSessionWorking(now time.Time, pres *ports.SessionPresence) bool {
 	if pres == nil {
 		return false
 	}
-
-	if pres.ActivityState != "" {
-		state := normalizeActivityState(pres.ActivityState)
-		if !isPresenceActivityStale(now, pres) && state == "working" {
-			return true
-		}
+	if domain.SessionBusy(domain.PresenceFacts{
+		InTurn:        pres.InTurn,
+		ActivityState: pres.ActivityState,
+		ActivityAt:    pres.ActivityAt,
+		LastSeenAt:    pres.LastSeenAt,
+		LastPulseAt:   pres.LastPulseAt,
+		PulseState:    pres.PulseState,
+	}, now) {
+		return true
 	}
-
-	if pres.InTurn != nil && *pres.InTurn {
-		if pres.LastSeenAt.IsZero() || now.Sub(pres.LastSeenAt) <= inTurnBusyWindow {
-			return true
-		}
-	}
-
-	if strings.EqualFold(strings.TrimSpace(pres.PulseState), "alive_busy") {
-		refAt := pres.LastPulseAt
-		if refAt == nil && !pres.LastSeenAt.IsZero() {
-			t := pres.LastSeenAt
-			refAt = &t
-		}
-		if refAt == nil || now.Sub(*refAt) <= inTurnBusyWindow {
-			return true
-		}
-	}
-
 	if strings.EqualFold(strings.TrimSpace(pres.Presence), "busy") {
 		return true
 	}
-
 	return false
 }
 

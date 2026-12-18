@@ -28,7 +28,8 @@ func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now t
 		       tp.thread_id,
 		       MIN(msg.id) AS lagging_message_id,
 		       GREATEST(MIN(msg.created_at), s.started_at) AS lagging_since,
-		       COALESCE(MAX(r.received_upto), 0) AS received_upto
+		       COALESCE(MAX(r.received_upto), 0) AS received_upto,
+		       MAX(s.inbox_msg_cursor) AS inbox_msg_cursor
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
@@ -59,7 +60,7 @@ func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now t
 		      WHERE wr.thread_id = tp.thread_id
 		        AND wr.session_id = s.id
 		        AND wr.message_id > COALESCE(r.received_upto, 0))
-		GROUP BY s.id, a.id, m.name, tp.thread_id
+		GROUP BY s.id, a.id, m.name, tp.thread_id, s.inbox_msg_cursor
 		ORDER BY lagging_since ASC, s.id ASC, tp.thread_id ASC
 	`, now.Add(-maxOnlineAge))
 	if err != nil {
@@ -75,6 +76,7 @@ func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now t
 			&c.SessionID, &c.AgentID, &c.Code, &c.AgentName, &c.MachineName,
 			&c.Adapter, &c.AgentType, &c.LastSeenAt,
 			&c.ThreadID, &c.LaggingMessageID, &c.LaggingSince, &c.ReceivedUpto,
+			&c.InboxMsgCursor,
 		); err != nil {
 			return nil, fmt.Errorf("scan message not received candidate: %w", err)
 		}

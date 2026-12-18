@@ -2656,9 +2656,18 @@ func (rt *Router) buildMessagesPageJSON(ctx context.Context, actor domain.Actor,
 						isDelivered, isBusy := isRead, false
 						if !isDelivered {
 							for _, br := range boxes {
-								if mid >= br.readsFrom && mid > br.boxUpto {
+								level := domain.MessageDeliveryLevel(domain.MessageDeliveryInput{
+									MessageID:      mid,
+									ReceivedUpto:   0, // read already computed above from the receipts
+									ReadsFrom:      br.readsFrom,
+									InboxMsgCursor: br.boxUpto,
+									Busy:           br.busy,
+								})
+								if level == domain.DeliveryLevelDelivered || level == domain.DeliveryLevelBusy {
 									isDelivered = true
-									isBusy = isBusy || br.busy
+								}
+								if level == domain.DeliveryLevelBusy {
+									isBusy = true
 								}
 							}
 						}

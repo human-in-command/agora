@@ -53,8 +53,9 @@ func lagCandidate(now time.Time) ports.MessageNotReceivedCandidate {
 	}
 }
 
-func newLagDetector(t *testing.T, now time.Time, candidates []ports.MessageNotReceivedCandidate, incidentRepo *fakeStuckIncidentRepo) (*StuckSessionDetector, *fakeNotReceivedWorkerRepo) {
+func newLagDetector(t *testing.T, now time.Time, candidates []ports.MessageNotReceivedCandidate, incidentRepo *fakeStuckIncidentRepo) (*StuckSessionDetector, *fakeNotReceivedWorkerRepo, *fakeStuckEphemeral) {
 	t.Helper()
+	ephemeral := &fakeStuckEphemeral{}
 	workerRepo := &fakeNotReceivedWorkerRepo{
 		fakeStuckWorkerRepo: fakeStuckWorkerRepo{
 			sessions: []ports.WorkerActiveSession{{SessionID: 301, Code: "laggy", AgentName: "dev-agent", MachineName: "workstation", Adapter: "claude-code", AgentType: "claude-code"}},
@@ -64,20 +65,20 @@ func newLagDetector(t *testing.T, now time.Time, candidates []ports.MessageNotRe
 	detector := NewStuckSessionDetector(
 		workerRepo,
 		incidentRepo,
-		&fakeStuckEphemeral{},
+		ephemeral,
 		ports.NewFakeClock(now),
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 		&fakeStuckMetrics{},
 		StuckSessionConfig{},
 	)
-	return detector, workerRepo
+	return detector, workerRepo, ephemeral
 }
 
 func TestStuckDetectorMessageNotReceivedAlertsOncePerEpisode(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 15, 16, 0, 0, 0, time.UTC)
 	incidentRepo := &fakeStuckIncidentRepo{}
-	detector, workerRepo := newLagDetector(t, now,
+	detector, workerRepo, _ := newLagDetector(t, now,
 		[]ports.MessageNotReceivedCandidate{lagCandidate(now)},
 		incidentRepo,
 	)
@@ -142,7 +143,7 @@ func TestStuckDetectorMessageNotReceivedGuards(t *testing.T) {
 	}
 	for name, candidate := range cases {
 		incidentRepo := &fakeStuckIncidentRepo{}
-		detector, workerRepo := newLagDetector(t, now, []ports.MessageNotReceivedCandidate{candidate}, incidentRepo)
+		detector, workerRepo, _ := newLagDetector(t, now, []ports.MessageNotReceivedCandidate{candidate}, incidentRepo)
 		emitted, err := detector.Evaluate(context.Background())
 		if err != nil {
 			t.Fatalf("%s: Evaluate: %v", name, err)
@@ -151,5 +152,79 @@ func TestStuckDetectorMessageNotReceivedGuards(t *testing.T) {
 			t.Errorf("%s: expected no alert, got emitted=%d incidents=%d lines=%d",
 				name, emitted, len(incidentRepo.inserted), len(workerRepo.alertLines))
 		}
+	}
+}
+
+func TestStuckDetectorMessageNotReceivedBusyAgentNeverAlerts(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 15, 16, 0, 0, 0, time.UTC)
+	inTurn := boolPtr(true)
+	incidentRepo := &fakeStuckIncidentRepo{}
+	detector, workerRepo, ephemeral := newLagDetector(t, now,
+		[]ports.MessageNotReceivedCandidate{lagCandidate(now)},
+		incidentRepo,
+	)
+	ephemeral.presences = map[int64]ports.SessionPresence{
+		301: {SessionID: 301, InTurn: inTurn, LastSeenAt: now.Add(-time.Minute)},
+	}
+
+	emitted, err := detector.Evaluate(context.Background())
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	if emitted != 0 || len(incidentRepo.inserted) != 0 || len(workerRepo.alertLines) != 0 {
+		t.Errorf("delivered · agent busy must never alert, got emitted=%d incidents=%d lines=%d",
+			emitted, len(incidentRepo.inserted), len(workerRepo.alertLines))
+	}
+}
+
+func TestStuckDetectorMessageNotReceivedDeliveredAtRest(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 15, 16, 0, 0, 0, time.UTC)
+	// delivered 12 minutes ago, agent returned to rest 6 minutes ago:
+	// the count runs from the return to rest => 6 min > 5 min -> alert.
+	lastBusyAt := now.Add(-6 * time.Minute)
+	incidentRepo := &fakeStuckIncidentRepo{}
+	detector, workerRepo, ephemeral := newLagDetector(t, now,
+		[]ports.MessageNotReceivedCandidate{lagCandidate(now)},
+		incidentRepo,
+	)
+	ephemeral.presences = map[int64]ports.SessionPresence{
+		301: {SessionID: 301, LastSeenAt: now.Add(-time.Minute), LastBusyAt: &lastBusyAt},
+	}
+
+	emitted, err := detector.Evaluate(context.Background())
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	if emitted != 1 || len(incidentRepo.inserted) != 1 || len(workerRepo.alertLines) != 1 {
+		t.Errorf("delivered + agent at rest for 6 min should alert, got emitted=%d incidents=%d lines=%d",
+			emitted, len(incidentRepo.inserted), len(workerRepo.alertLines))
+	}
+}
+
+func TestStuckDetectorMessageNotReceivedWaitingMessage(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 15, 16, 0, 0, 0, time.UTC)
+	// waiting (never delivered to the connector: InboxMsgCursor behind the
+	// message), alerts after 5 min even if the agent is busy.
+	c := lagCandidate(now)
+	c.InboxMsgCursor = c.LaggingMessageID // never delivered
+	incidentRepo := &fakeStuckIncidentRepo{}
+	detector, _, ephemeral := newLagDetector(t, now,
+		[]ports.MessageNotReceivedCandidate{c},
+		incidentRepo,
+	)
+	ephemeral.presences = map[int64]ports.SessionPresence{
+		301: {SessionID: 301, InTurn: boolPtr(true), LastSeenAt: now.Add(-time.Minute)},
+	}
+
+	emitted, err := detector.Evaluate(context.Background())
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	if emitted != 1 || len(incidentRepo.inserted) != 1 {
+		t.Errorf("waiting for 12 min should alert, got emitted=%d incidents=%d",
+			emitted, len(incidentRepo.inserted))
 	}
 }

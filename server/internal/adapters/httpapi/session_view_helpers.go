@@ -376,7 +376,6 @@ func computeActivityAgeAndStale(now time.Time, endedAt *time.Time, pres *ports.S
 
 func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.SessionPresence, rawCaps []byte) (any, bool) {
 	var actObj any
-	actWorking := false
 	if pres != nil && pres.ActivityState != "" {
 		outState := normalizeActivityState(pres.ActivityState)
 		ageSec, stale := computeActivityAgeAndStale(now, endedAt, pres)
@@ -384,8 +383,6 @@ func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.Ses
 		if stale {
 			outState = "unknown"
 			detail = nil
-		} else if outState == "working" {
-			actWorking = true
 		}
 		actObj = map[string]any{
 			"state":       outState,
@@ -396,11 +393,18 @@ func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.Ses
 			"reliability": extractCapabilityReliability(rawCaps, "agora/session.activity.read"),
 		}
 	}
-	inTurn := actWorking
-	if !inTurn && pres != nil && pres.InTurn != nil && *pres.InTurn {
-		if !pres.LastSeenAt.IsZero() && now.Sub(pres.LastSeenAt) <= inTurnBusyWindow {
-			inTurn = true
-		}
+	// Occupancy is decided by domain.SessionBusy, shared with the detector
+	// and isSessionWorking, for a single rule that never diverges.
+	inTurn := false
+	if pres != nil {
+		inTurn = domain.SessionBusy(domain.PresenceFacts{
+			InTurn:        pres.InTurn,
+			ActivityState: pres.ActivityState,
+			ActivityAt:    pres.ActivityAt,
+			LastSeenAt:    pres.LastSeenAt,
+			LastPulseAt:   pres.LastPulseAt,
+			PulseState:    pres.PulseState,
+		}, now)
 	}
 	return actObj, inTurn
 }
