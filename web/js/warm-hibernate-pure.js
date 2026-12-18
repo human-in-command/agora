@@ -43,6 +43,19 @@ export function isHibernatedSession(s) {
 }
 
 /**
+ * The measure of context a screen may draw for a session, or null. A hibernated session has
+ * no live context: its process is stopped, and the figure it kept from before the sleep
+ * (high, since it went to sleep for that) would show it nearly full. It is drawn like a
+ * session without a measure (#1039).
+ */
+/** @param {any} s @returns {any|null} */
+export function liveContextMetrics(s) {
+  if (!s || typeof s !== 'object') return null;
+  if (isHibernatedSession(s) || s.state === 'hibernated') return null;
+  return s.metrics || null;
+}
+
+/**
  * Partitions sessions into `{ open, hibernated, ended }` with strict ground truth:
  * a hibernated session is NEVER placed in `open`, even if `ended_at` is absent.
  */
