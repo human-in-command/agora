@@ -10,7 +10,7 @@ import { tp } from './i18n-pure.js';
 import { api, appendAll, clear, h } from './core.js';
 import { lengthWarning } from './composer.js';
 import { chosenModelLabel, completeDraft, connectedMachines, defaultToolChoice, effortField, extractModelEffort,
-  folderApproval, initialModel, isFirstThread, machineForRepo, machineForTool, machineRepos, modelCatalog, modelDescriptionSummary, offeredTools,
+  folderApproval, initialModel, machineForRepo, machineForTool, machineRepos, modelCatalog, modelDescriptionSummary, offeredTools,
   orderedRepos, regroupModelsByBase, toApproveNote, toolOrder, toolQuota } from './machines-pure.js';
 import { formatLaunchAddress, offerModelSubscription } from './agent-address-pure.js';
 import { compactLaunchAccountSummary, launchAccountChip, modelSelectionRoleCards, modelSelectionRoleName } from './model-selection-pure.js';
@@ -476,21 +476,8 @@ export function createLaunch(ctx) {
     ]);
   }
 
-  function updateFirstFold() {
-    // First thread (#1039): only project + question stand out; levels, manual
-    // tool/model and role fold behind the toggle. Any other creation: full form.
-    const first = created && isFirstThread(ctx.hasThread);
-    const folded = first && ctx.firstFolded !== false;
-    if (ctx.launchPanel) ctx.launchPanel.classList.toggle('fp-first-thread', folded);
-    if (ctx.firstFoldBtn) {
-      ctx.firstFoldBtn.hidden = !first;
-      ctx.firstFoldBtn.textContent = tp(folded ? 'cp.more_options' : 'cp.fewer_options');
-      ctx.firstFoldBtn.setAttribute('aria-expanded', String(!folded));
-    }
-  }
-
   function updateSteps() {
-    updateFirstFold();
+    if (ctx.updateFirstFold) ctx.updateFirstFold();
     ensureToolValid();
     updatePlaceUi();
     updateArbitrationUi();

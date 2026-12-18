@@ -37,7 +37,7 @@ import { tp } from './i18n-pure.js';
 import { api, h, navigate } from './core.js';
 import { lengthWarning } from './composer.js';
 import {
-  connectedMachines, initialMachine, machineForRepo, machineRepos, offersWithoutModel, repoIndex, threadContext,
+  connectedMachines, initialMachine, isFirstThread, machineForRepo, machineRepos, offersWithoutModel, repoIndex, threadContext,
   withoutBlockedTools,
 } from './machines-pure.js';
 import {
@@ -444,6 +444,16 @@ export function participantsWindow(opts) {
         ctx.briefWarning)),
     h('div', { class: 'fp-batch-bar' }, ctx.note, ctx.addOther));
   ctx.launchPanel = launchPanel;
+  // First thread (#1039): only project + question stand out; levels, manual
+  // tool/model and role fold behind the toggle. Any other creation: full form.
+  ctx.updateFirstFold = () => {
+    const first = created && isFirstThread(ctx.hasThread);
+    const folded = first && ctx.firstFolded !== false;
+    launchPanel.classList.toggle('fp-first-thread', folded);
+    firstFoldBtn.hidden = !first;
+    firstFoldBtn.textContent = tp(folded ? 'cp.more_options' : 'cp.fewer_options');
+    firstFoldBtn.setAttribute('aria-expanded', String(!folded));
+  };
 
   reposQ.addEventListener('input', () => { ctx.repoQ = reposQ.value; ctx.updatePlaceUi(); });
   ctx.roleIn.addEventListener('input', () => { draft.role = ctx.roleIn.value; draft.touche = true; ctx.updateNote(); ctx.updateSentenceAndFooter(); });
