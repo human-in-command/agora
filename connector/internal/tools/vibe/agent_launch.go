@@ -1,6 +1,7 @@
 package vibe
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -134,7 +135,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 		a.mu.Unlock()
 		a.persist()
 		if outputDir != "" {
-			os.RemoveAll(outputDir)
+			_ = os.RemoveAll(outputDir)
 		}
 		return nil, contract.NewFailure("vibe failed to start: %v", err)
 	}
@@ -241,14 +242,14 @@ func (a *Agent) followFirstTurn(c *conversation, t currentTurn, outputDir string
 
 func (a *Agent) renderFirstTurn(c *conversation, output string, errTurn error, errs string, outputDir string, startedAt time.Time) {
 	code := exitCode(errTurn)
-	if errTurn == errProcessExited {
+	if errors.Is(errTurn, errProcessExited) {
 		code = "readopted"
 	}
 	r := a.collectResult(c, output, errs, errTurn, outputDir, startedAt)
 	a.noteResult(c, r)
 	if err := r.Err(); err != nil {
 		a.reportRateLimit(r)
-		err = withErrors(fmt.Errorf("%v (%s)", err, code), errs)
+		err = withErrors(fmt.Errorf("%w (%s)", err, code), errs)
 		if a.conversationOf(c) != "" {
 			a.journal("spawn %s: first turn failed, conversation resumable: %v", c.Job, contract.JournalCause(err.Error()))
 			a.TurnFailed(c.Key, true, err.Error())
