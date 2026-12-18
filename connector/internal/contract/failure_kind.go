@@ -35,6 +35,18 @@ var (
 		`tls handshake|broken pipe|socket hang up|\bnetwork\b`)
 )
 
+// usageLimitRe: the quota causes that mean the plan itself ran out, not one busy
+// model or a momentary rate limit.
+var usageLimitRe = regexp.MustCompile(`(?i)quota|usage limit|hit your limit|weekly limit|` +
+	`out of credits|insufficient credits|credit balance|free-models-per-day`)
+
+// CutByLimit (pure): does this error say that a usage limit cut the turn? Odea hears
+// of it at once: the session has unfinished work and must not wait for a third
+// failure in a row.
+func CutByLimit(cause string) bool {
+	return ClassifyFailure(cause) == apiv3.TurnFailureQuota && usageLimitRe.MatchString(cause)
+}
+
 // ClassifyFailure (pure): the closed kind of a failed turn. Derived once
 // here from the cause text and sent with the turn-failure report; the server
 // validates the value against the closed list, it never re-classifies.

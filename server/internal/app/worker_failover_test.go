@@ -88,6 +88,8 @@ type failoverStubWorkerRepo struct {
 	laterLaunches  int
 	bcMsgs         int
 	nextActID      int64
+	left           []domain.LeftAccount
+	cutCleared     int
 }
 
 func (r *failoverStubWorkerRepo) WithAdvisoryLock(ctx context.Context, _ int64, fn func(context.Context) error) (bool, error) {
@@ -201,6 +203,27 @@ func (r *failoverStubWorkerRepo) CountLaterThreadLaunches(_ context.Context, _, 
 	return r.laterLaunches, nil
 }
 
+func (r *failoverStubWorkerRepo) ListLineageLeftAccounts(context.Context, int64, time.Time) ([]domain.LeftAccount, error) {
+	return r.left, nil
+}
+func (r *failoverStubWorkerRepo) SetSessionTurnWait(_ context.Context, sessionID int64, until time.Time) error {
+	for i := range r.creditSess[1] {
+		if r.creditSess[1][i].SessionID == sessionID {
+			r.creditSess[1][i].TurnWaitUntil = &until
+		}
+	}
+	return nil
+}
+func (r *failoverStubWorkerRepo) ClearSessionTurnCut(_ context.Context, sessionID int64) error {
+	for i := range r.creditSess[1] {
+		if r.creditSess[1][i].SessionID == sessionID {
+			r.creditSess[1][i].TurnCutAt, r.creditSess[1][i].TurnWaitUntil = nil, nil
+		}
+	}
+	r.cutCleared++
+	return nil
+}
+
 func (r *failoverStubWorkerRepo) FindSpawnActionForSession(context.Context, int64, int64, string) (domain.Action, error) {
 	return domain.Action{}, domain.ErrNotFound
 }
@@ -288,7 +311,7 @@ func TestCreditFailoverRule(t *testing.T) {
 		{"old measure", func(sc scenario) { sc.repo.quotas[1][0].MeasuredAt = old }, "", 0},
 		{"no message waiting", func(sc scenario) { sess(sc).WaitingSince = nil }, "", 0},
 		{"message left for hours", func(sc scenario) { sess(sc).WaitingSince = &old }, "", 0},
-		{"lineage already switched", func(sc scenario) { sess(sc).CreditSwitchedLineage = true }, "", 2},
+		{"lineage already switched, no account left", func(sc scenario) { sess(sc).CreditSwitchedLineage = true }, "gemini", 0},
 		{"already relayed", func(sc scenario) { sess(sc).AlreadyRelayed = true }, "", 2},
 		{"breaker tripped by repeated abandons", func(sc scenario) {
 			sess(sc).AbandonedAutoCount, sess(sc).LastAbandonedAt = domain.AutoHandoffMaxAbandons, &longAgo
@@ -711,8 +734,9 @@ func TestSuspendedSubscriptionSwitchesSessions(t *testing.T) {
 		{"resumed", func(r *failoverStubWorkerRepo) {
 			r.accounts[1][0].Suspended, r.accounts[1][0].SwitchesSessionsSince = false, nil
 		}, false, 0},
-		{"nothing received", func(r *failoverStubWorkerRepo) { r.held = nil }, false, 0},
-		{"message older than the suspension", func(r *failoverStubWorkerRepo) { r.held[100] = ports.WorkerHeldMessages{Since: before} }, false, 0},
+		// A suspension moves the session as soon as its turn ends: nothing needs to wait.
+		{"nothing received", func(r *failoverStubWorkerRepo) { r.held = nil }, true, 0},
+		{"message older than the suspension", func(r *failoverStubWorkerRepo) { r.held[100] = ports.WorkerHeldMessages{Since: before} }, true, 0},
 		{"target at 95% week still picked on suspension", func(r *failoverStubWorkerRepo) {
 			u5h, uWeek := 3.0, 95.0
 			r.quotas[1] = []domain.QuotaWindow{

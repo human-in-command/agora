@@ -117,7 +117,6 @@ func TestCreditSwitchAllowed(t *testing.T) {
 		want bool
 	}{
 		"never switched":       {CreditSwitchHistory{LaunchedByAgora: true}, true},
-		"lineage switched":     {CreditSwitchHistory{LaunchedByAgora: true, LineageSwitched: true}, false},
 		"not launched by Odea": {CreditSwitchHistory{}, false},
 		"already relayed":      {CreditSwitchHistory{LaunchedByAgora: true, AlreadyRelayed: true}, false},
 		"breaker tripped":      {CreditSwitchHistory{LaunchedByAgora: true, AbandonedAutoCount: AutoHandoffMaxAbandons, LastAbandonedAt: &old}, false},
@@ -471,9 +470,6 @@ func TestDecideCreditSwitchActionBreaker(t *testing.T) {
 	}
 	if got := DecideCreditSwitchAction(allowed, nil, now); got != CreditSwitchActionPause {
 		t.Fatalf("no healthy target = %q, want pause", got)
-	}
-	if got := DecideCreditSwitchAction(CreditSwitchHistory{LaunchedByAgora: true, LineageSwitched: true}, choice, now); got != CreditSwitchActionPause {
-		t.Fatalf("lineage already switched = %q, want pause", got)
 	}
 	if got := DecideCreditSwitchAction(CreditSwitchHistory{LaunchedByAgora: true, AlreadyRelayed: true}, choice, now); got != CreditSwitchActionPause {
 		t.Fatalf("already relayed = %q, want pause", got)

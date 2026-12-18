@@ -89,6 +89,18 @@ const listOpenCreditSessionsSQL = `
 		                     AND s.started_at > $2
 		                 )
 		             )
+		       ),
+		       CASE WHEN s.delivery_blocked_author = 'turn' AND s.turn_failure_kind = 'quota'
+		            THEN s.delivery_blocked_at END,
+		       s.turn_wait_until,
+		       ARRAY(
+		           SELECT wt.id FROM thread_participants wtp
+		           JOIN threads wt ON wt.id = wtp.thread_id
+		           WHERE wtp.agent_id = a.id
+		             AND (wtp.session_id IS NULL OR wtp.session_id = s.id)
+		             AND wt.state = 'open'
+		           ORDER BY wt.last_activity_at DESC, wt.id DESC
+		           LIMIT 3
 		       )
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id

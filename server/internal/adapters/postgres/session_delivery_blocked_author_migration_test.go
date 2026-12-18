@@ -92,7 +92,7 @@ func TestSessionDeliveryBlockedAuthorMigration000058(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	// A failed turn sets author 'turn' on the plain session.
-	if err := repo.SetTurnFailureBlockage(ctx, plain, "the model is gone", now); err != nil {
+	if err := repo.SetTurnFailureBlockage(ctx, plain, "the model is gone", "model_gone", now); err != nil {
 		t.Fatalf("SetTurnFailureBlockage: %v", err)
 	}
 	if b, a := readAuthor(plain); b == nil || *b != "the model is gone" || a == nil || *a != "turn" {
@@ -140,7 +140,7 @@ func TestSessionDeliveryBlockedAuthorMigration000058(t *testing.T) {
 
 	// On the legacy delivery-authored row: a non-empty heartbeat rewrites it
 	// (same author), an empty one clears it, and a turn success does NOT.
-	if err := repo.SetTurnFailureBlockage(ctx, legacyBlocked, "turn failure over heartbeat? no", now); err != nil {
+	if err := repo.SetTurnFailureBlockage(ctx, legacyBlocked, "turn failure over heartbeat? no", "other", now); err != nil {
 		t.Fatalf("SetTurnFailureBlockage on legacy row: %v", err)
 	}
 	if _, a := readAuthor(legacyBlocked); a == nil || *a != "turn" {
@@ -179,7 +179,7 @@ func TestSessionDeliveryBlockedAuthorMigration000058(t *testing.T) {
 		t.Fatalf("turn success must not clear a delivery state: blocked=%v author=%v", b, a)
 	}
 	// The non-listening stream writer follows the same rule.
-	if err := repo.SetTurnFailureBlockage(ctx, plain, "turn state", now); err != nil {
+	if err := repo.SetTurnFailureBlockage(ctx, plain, "turn state", "quota", now); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.UpdateDeliveryBlockageOnly(ctx, plain, "", now); err != nil {

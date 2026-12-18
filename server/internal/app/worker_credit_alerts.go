@@ -31,15 +31,12 @@ type creditResetWakeKey struct {
 // subscription is exhausted or suspended, once each time in each thread.
 func (s *WorkerService) postCreditAlert(
 	ctx context.Context,
-	sess ports.WorkerCreditSession,
-	provider string,
-	window domain.QuotaWindow,
-	suspendedAt *time.Time,
+	c creditBlockedSession,
 	heldThreadIDs []int64,
-	project domain.ProjectMarks,
 	now time.Time,
 ) (int, []pendingThreadEvent) {
-	content, evData, resetKey, threadIDs := creditAlertContent(sess, provider, window, suspendedAt, heldThreadIDs, project, now)
+	sess, provider, suspendedAt := c.sess, c.provider, c.suspendedAt
+	content, evData, resetKey, threadIDs := creditAlertContent(c, heldThreadIDs, now)
 	var (
 		posted int
 		events []pendingThreadEvent
@@ -87,7 +84,8 @@ func (s *WorkerService) postCreditAlert(
 
 // creditAlertContent builds the alert line, event data, dedupe reset key and
 // target threads for a credit alert.
-func creditAlertContent(sess ports.WorkerCreditSession, provider string, window domain.QuotaWindow, suspendedAt *time.Time, heldThreadIDs []int64, project domain.ProjectMarks, now time.Time) (string, []byte, string, []int64) {
+func creditAlertContent(c creditBlockedSession, heldThreadIDs []int64, now time.Time) (string, []byte, string, []int64) {
+	sess, provider, window, suspendedAt, project := c.sess, c.provider, c.window, c.suspendedAt, c.project
 	label := fmt.Sprintf("%s@%s#%s", sess.AgentName, sess.MachineName, sess.Code)
 	evMap := map[string]any{
 		"by":       "credit_exhausted",
@@ -96,9 +94,15 @@ func creditAlertContent(sess ports.WorkerCreditSession, provider string, window 
 	}
 	var resetKey, content string
 	threadIDs := sess.WaitingThreadIDs
+	if len(threadIDs) == 0 {
+		threadIDs = creditLineThreads(sess)
+	}
 	if suspendedAt != nil {
 		resetKey = "suspended:" + suspendedAt.UTC().Format(time.RFC3339)
 		content = fmt.Sprintf("Subscription suspended: messages for %s wait (%s).", label, provider)
+		if sess.WaitingSince == nil {
+			content = fmt.Sprintf("Subscription suspended: %s stays on %s, no other subscription takes it.", label, provider)
+		}
 		evMap["suspended"] = true
 		threadIDs = heldThreadIDs
 	} else {
@@ -114,7 +118,9 @@ func creditAlertContent(sess ports.WorkerCreditSession, provider string, window 
 		if window.Utilization != nil {
 			util = *window.Utilization
 		}
-		if window.ResetsAt != nil {
+		if c.cause == domain.UnavailableCauseTurnCut {
+			content = fmt.Sprintf("Usage limit reached for %s (%s): its last turn was cut, no other subscription takes it for now.", label, provider)
+		} else if window.ResetsAt != nil {
 			content = fmt.Sprintf(
 				"Credit paused for %s (%s %s at %.0f%%): context kept, expected resume at %s.",
 				label, provider, window.WindowName, util, window.ResetsAt.UTC().Format("15:04 UTC"),

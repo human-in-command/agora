@@ -79,9 +79,6 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 	for _, c := range blocked {
 		idle, idleKnown := creditSessionIdle(inputs.presences[c.sess.SessionID])
 		switchHistory := domain.CreditSwitchHistory{
-			// Once per lineage prevents back and forth on quota or launch failures.
-			// A suspension is a human act and never targets a suspended subscription.
-			LineageSwitched:    c.sess.CreditSwitchedLineage && c.cause != domain.UnavailableCauseSuspended,
 			LaunchedByAgora:    c.sess.LaunchedByAgora,
 			AlreadyRelayed:     c.sess.AlreadyRelayed,
 			AbandonedAutoCount: c.sess.AbandonedAutoCount,
@@ -104,6 +101,17 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			effects++
 			continue
 		}
+		if c.turnCut && inputs.autoSwitch && c.cause != domain.UnavailableCauseSuspended {
+			if done, n, events := s.applyTurnCut(ctx, c, inputs, now); done {
+				effects += n
+				threadEvents = append(threadEvents, events...)
+				continue
+			}
+		}
+		var triedOK bool
+		if c.tried, triedOK = s.lineageTried(ctx, c.sess, now); !triedOK {
+			continue
+		}
 		targetInst, target := s.selectCreditFailoverTarget(ctx, c, inputs, arbiterCtx, switchHistory, now)
 		var chosenTarget *domain.ArbitrationChoice
 		if targetInst != nil {
@@ -117,7 +125,7 @@ func (s *WorkerService) evaluateOwnerCreditFailover(
 			if c.cause == domain.UnavailableCauseLaunchFailures {
 				continue
 			}
-			n, events := s.postCreditAlert(ctx, c.sess, c.provider, c.window, c.suspendedAt, inputs.heldMessages[c.sess.SessionID].ThreadIDs, c.project, now)
+			n, events := s.postCreditAlert(ctx, c, creditAlertHeldThreads(c, inputs), now)
 			effects += n
 			threadEvents = append(threadEvents, events...)
 			continue
@@ -162,6 +170,10 @@ type creditBlockedSession struct {
 	// is not switched.
 	project    domain.ProjectMarks
 	projectErr error
+	// turnCut: a usage limit cut the session's last turn; tried: the accounts its
+	// lineage left in the last day, no target for it.
+	turnCut bool
+	tried   []domain.TriedAttempt
 }
 
 // collectCreditBlockedSessions collects the sessions stopped by an unavailable
@@ -196,9 +208,12 @@ func (s *WorkerService) classifyCreditBlockedSession(ctx context.Context, sess p
 		c.window = *window
 	} else if _, ok := inputs.failingProviders[provKey]; ok {
 		c.cause = domain.UnavailableCauseLaunchFailures
+	} else if domain.TurnCutAwaitsSession(sess.TurnCutAt, sess.NeverWorked) {
+		c.cause = domain.UnavailableCauseTurnCut
 	} else {
 		return creditBlockedSession{}, false
 	}
+	c.turnCut = domain.TurnCutAwaitsSession(sess.TurnCutAt, sess.NeverWorked)
 	c.handoffWaiting = sess.HasActiveHandoff && sess.ActiveHandoffID != nil && sess.ActiveHandoffState == domain.HandoffStateNote
 	if sess.HasPendingTerminate || (sess.HasActiveHandoff && !c.handoffWaiting) {
 		return creditBlockedSession{}, false // already leaving
@@ -208,10 +223,9 @@ func (s *WorkerService) classifyCreditBlockedSession(ctx context.Context, sess p
 	if sess.ChainRunning {
 		return creditBlockedSession{}, false
 	}
-	awaited := domain.MessageAwaitsSession(sess.WaitingSince, now)
-	if c.cause == domain.UnavailableCauseSuspended {
-		awaited = domain.MessageHeldBySuspension(inputs.heldMessages[sess.SessionID].Since, *c.suspendedAt)
-	}
+	// A suspension moves the session as soon as its turn ends, with nothing
+	// waiting; a turn a limit cut is unfinished work whatever the cause found.
+	awaited := domain.MessageAwaitsSession(sess.WaitingSince, now) || c.turnCut || c.cause == domain.UnavailableCauseSuspended
 	if !c.handoffWaiting && !awaited {
 		return creditBlockedSession{}, false
 	}
@@ -338,76 +352,6 @@ func (s *WorkerService) countLaterThreadLaunches(ctx context.Context, ownerID in
 	return n
 }
 
-// endDuplicateRelaunchSession ends a failed session whose work was launched again in
-// the same thread (#1007): a terminate action on its machine, and a line in the
-// origin thread saying why.
-func (s *WorkerService) endDuplicateRelaunchSession(ctx context.Context, c creditBlockedSession, now time.Time) (*pendingMachineEvent, error) {
-	sess := c.sess
-	var parentActionID *int64
-	var spawnActPtr *domain.Action
-	if spawnAct, err := s.repo.FindSpawnActionForSession(ctx, sess.SessionID, sess.MachineID, sess.SessionKey); err == nil {
-		id := spawnAct.ID
-		parentActionID = &id
-		cp := spawnAct
-		spawnActPtr = &cp
-	}
-	label := fmt.Sprintf("%s@%s#%s", sess.AgentName, sess.MachineName, sess.Code)
-	params, _ := json.Marshal(buildTerminateActionParams(terminatePayloadInput{
-		MachineID:  sess.MachineID,
-		SessionID:  sess.SessionID,
-		Tool:       c.tool,
-		SessionKey: sess.SessionKey,
-		Code:       sess.Code,
-		CWD:        sess.CWD,
-		Reason:     "the same work was launched again in the same thread",
-		SpawnAct:   spawnActPtr,
-	}))
-	var act domain.Action
-	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		var txErr error
-		act, txErr = s.repo.CreateWorkerAction(txCtx, domain.Action{
-			Type:            domain.ActionTypeSessionTerminate,
-			TargetSessionID: &sess.SessionID,
-			RequesterKind:   "operator",
-			RequesterHandle: "Odea",
-			OriginThreadID:  sess.LaunchOriginThreadID,
-			ParentActionID:  parentActionID,
-			Depth:           1,
-			State:           domain.ActionStateRequested,
-			Parameters:      params,
-			RequestedAt:     now,
-		})
-		if txErr != nil {
-			return txErr
-		}
-		if sess.LaunchOriginThreadID != nil {
-			evData, _ := json.Marshal(map[string]any{
-				"session": label,
-				"action":  act.ID,
-				"reason":  "relaunched_in_thread",
-			})
-			content := fmt.Sprintf("End requested for %s: the same work was launched again in thread #%d (action #%d).",
-				label, *sess.LaunchOriginThreadID, act.ID)
-			if _, _, txErr = s.repo.InsertSystemMessage(txCtx, *sess.LaunchOriginThreadID, content, "end_requested", evData, nil, nil, now); txErr != nil {
-				return txErr
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &pendingMachineEvent{
-		MachineID: sess.MachineID,
-		EventType: "action.created",
-		Payload: map[string]any{
-			"action_id":  act.ID,
-			"machine_id": sess.MachineID,
-			"type":       act.Type,
-		},
-	}, nil
-}
-
 // selectCreditFailoverTarget finds the best failover target for a blocked
 // session when its switch history allows a switch.
 func (s *WorkerService) selectCreditFailoverTarget(ctx context.Context, c creditBlockedSession, inputs *creditFailoverInputs, arbiterCtx creditFailoverArbiterContext, switchHistory domain.CreditSwitchHistory, now time.Time) (*domain.Installation, domain.AvailableModel) {
@@ -436,7 +380,8 @@ func (s *WorkerService) selectCreditFailoverTarget(ctx context.Context, c credit
 		}
 	}
 	rank := domain.ContinuationRank(c.tool, c.sess.Model, c.sess.Reasoning, inputs.choices, inputs.overrides)
-	sessInstallations := domain.InstallationsForProject(arbiterCtx.targetInstallations, inputs.accounts, c.project)
+	sessInstallations := domain.FilterInstallationsForTried(
+		domain.InstallationsForProject(arbiterCtx.targetInstallations, inputs.accounts, c.project), c.tried)
 	var onMachine []domain.Installation
 	for _, inst := range sessInstallations {
 		if inst.MachineID == c.sess.MachineID {
@@ -454,7 +399,8 @@ func (s *WorkerService) selectCreditFailoverTarget(ctx context.Context, c credit
 	}
 	// As for a launch, a model of the grid takes the exact ID its tool declares:
 	// the host connector refuses any other.
-	sessCatalog := resolveArbitrableModelsForAccounts(onMachine, inputs.accounts, inputs.choices, inputs.overrides)
+	sessCatalog := domain.FilterModelsForTried(
+		resolveArbitrableModelsForAccounts(onMachine, inputs.accounts, inputs.choices, inputs.overrides), inputs.accounts, onMachine, c.tried)
 	if domain.AllKnownInstallationsSuspended(knownOnMachine, inputs.accounts) {
 		sessCatalog = nil
 	}
@@ -535,7 +481,7 @@ func (s *WorkerService) executeCreditSwitch(ctx context.Context, ownerID int64, 
 		if !updated {
 			return domain.ErrConflict
 		}
-		return nil
+		return s.postMovedLinesTx(txCtx, c, targetInst.Tool, target.ID, now)
 	})
 	if err != nil {
 		return domain.Action{}, err

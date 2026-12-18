@@ -72,7 +72,9 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		if err != nil {
 			return TurnFailureResult{}, err
 		}
-		if written && !in.SignIn && !in.GaveUp {
+		// A turn a usage limit cut is never waited on: the session has unfinished
+		// work and the failure is its persistent state (below).
+		if written && !in.SignIn && !in.GaveUp && kind != apiv3.TurnFailureQuota {
 			return TurnFailureResult{Wait: true}, nil
 		}
 		firstTurn = !written
@@ -121,8 +123,13 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 				// the state carries what to do, before the cause
 				stateCause = strings.TrimSpace(domain.ModelGoneHint) + " " + cause
 			}
-			if txErr := s.repo.SetTurnFailureBlockage(txCtx, sess.ID, stateCause, now); txErr != nil {
+			if txErr := s.repo.SetTurnFailureBlockage(txCtx, sess.ID, stateCause, string(kind), now); txErr != nil {
 				return txErr
+			}
+			// A session that worked and was cut by a limit is said by the relay,
+			// which moves it or waits for it: no "can no longer be woken" here.
+			if !firstTurn && kind == apiv3.TurnFailureQuota {
+				return nil
 			}
 		}
 		var threadIDs []int64

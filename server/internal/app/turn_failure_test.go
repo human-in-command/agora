@@ -43,7 +43,7 @@ type turnBlockage struct {
 }
 
 // SetTurnFailureBlockage records the 'turn'-authored state on the session.
-func (r *turnFailureRepo) SetTurnFailureBlockage(_ context.Context, sessionID int64, cause string, _ time.Time) error {
+func (r *turnFailureRepo) SetTurnFailureBlockage(_ context.Context, sessionID int64, cause, _ string, _ time.Time) error {
 	r.blockage = append(r.blockage, turnBlockage{sessionID, cause})
 	return nil
 }
