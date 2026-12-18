@@ -73,7 +73,7 @@ func TestEvaluateMessageNotReceivedDeliveryLevels(t *testing.T) {
 		// delivered to an agent at rest, returned to rest 1 min ago: not at threshold yet.
 		"delivered at rest returned 1 min ago": {in: mk(DeliveryLevelDelivered, &t1, t1, online), want: false},
 		// waiting (never delivered): count from creation, even while busy.
-		"waiting busy": {in: mk(DeliveryLevelWaiting, nil, t10, online), wantLag: 10 * time.Minute, want: true},
+		"waiting busy":    {in: mk(DeliveryLevelWaiting, nil, t10, online), wantLag: 10 * time.Minute, want: true},
 		"waiting at rest": {in: mk(DeliveryLevelWaiting, nil, t10, online), wantLag: 10 * time.Minute, want: true},
 		// waiting, too recent.
 		"waiting recent": {in: mk(DeliveryLevelWaiting, nil, t2, online), want: false},
@@ -103,15 +103,15 @@ func TestMessageDeliveryLevel(t *testing.T) {
 	}
 
 	cases := map[string]struct {
-		in  MessageDeliveryInput
+		in   MessageDeliveryInput
 		want DeliveryLevel
 	}{
-		"read": {in: mk(100, 100, 0, 0, false), want: DeliveryLevelRead},
-		"delivered, not busy": {in: mk(100, 99, 0, 99, false), want: DeliveryLevelDelivered},
-		"delivered, busy": {in: mk(100, 99, 0, 99, true), want: DeliveryLevelBusy},
-		"waiting": {in: mk(100, 99, 0, 100, false), want: DeliveryLevelWaiting},
+		"read":                  {in: mk(100, 100, 0, 0, false), want: DeliveryLevelRead},
+		"delivered, not busy":   {in: mk(100, 99, 0, 99, false), want: DeliveryLevelDelivered},
+		"delivered, busy":       {in: mk(100, 99, 0, 99, true), want: DeliveryLevelBusy},
+		"waiting":               {in: mk(100, 99, 0, 100, false), want: DeliveryLevelWaiting},
 		"waiting, below cursor": {in: mk(100, 99, 0, 200, true), want: DeliveryLevelWaiting},
-		"below reads_from": {in: mk(50, 40, 60, 0, false), want: DeliveryLevelWaiting},
+		"below reads_from":      {in: mk(50, 40, 60, 0, false), want: DeliveryLevelWaiting},
 	}
 	for name, tc := range cases {
 		if got := MessageDeliveryLevel(tc.in); got != tc.want {
@@ -123,33 +123,32 @@ func TestMessageDeliveryLevel(t *testing.T) {
 func TestSessionBusy(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 15, 16, 0, 0, 0, time.UTC)
-
-	mk := func(activityState string, inTurn *bool, lastSeenAt time.Time, pulseState string) PresenceFacts {
-		return PresenceFacts{
-			InTurn:        inTurn,
-			ActivityState: activityState,
-			LastSeenAt:    lastSeenAt,
-			PulseState:    pulseState,
-		}
-	}
 	inTurn := true
+	notInTurn := false
 
 	cases := map[string]struct {
-		in  PresenceFacts
+		in   PresenceFacts
 		want bool
 	}{
-		"fresh working activity": {in: mk("working", nil, now, ""), want: true},
-		"fresh travaille activity": {in: mk("travaille", nil, now, ""), want: true},
-		"stale activity": {in: mk("working", nil, now.Add(-15*time.Minute), ""), want: false},
-		"fresh in_turn": {in: mk("idle", &inTurn, now, ""), want: true},
-		"stale in_turn": {in: mk("idle", &inTurn, now.Add(-10*time.Minute), ""), want: false},
-		"fresh alive_busy": {in: mk("idle", nil, now, "alive_busy"), want: true},
-		"nothing": {in: mk("idle", nil, now, ""), want: false},
-		"no presence": {in: PresenceFacts{}, want: false},
+		"fresh working activity":             {in: PresenceFacts{ActivityState: "working", LastSeenAt: now}, want: true},
+		"french working activity alias":      {in: PresenceFacts{ActivityState: "travaille", LastSeenAt: now}, want: true},
+		"stale working activity":             {in: PresenceFacts{ActivityState: "working", ActivityAt: ptrTime(now.Add(-15 * time.Minute)), LastSeenAt: now}, want: false},
+		"ended session never goes stale":     {in: PresenceFacts{ActivityState: "working", ActivityAt: ptrTime(now.Add(-15 * time.Minute)), LastSeenAt: now, Ended: true}, want: true},
+		"fresh in_turn":                      {in: PresenceFacts{InTurn: &inTurn, ActivityState: "idle", LastSeenAt: now}, want: true},
+		"stale in_turn":                      {in: PresenceFacts{InTurn: &inTurn, ActivityState: "idle", LastSeenAt: now.Add(-10 * time.Minute)}, want: false},
+		"in_turn without LastSeenAt":         {in: PresenceFacts{InTurn: &inTurn, ActivityState: "idle"}, want: false},
+		"alive_busy pulse alone is not busy": {in: PresenceFacts{ActivityState: "idle", LastSeenAt: now}, want: false},
+		"not in turn":                        {in: PresenceFacts{InTurn: &notInTurn, ActivityState: "idle", LastSeenAt: now}, want: false},
+		"no presence":                        {in: PresenceFacts{}, want: false},
 	}
 	for name, tc := range cases {
-		if got := SessionBusy(tc.in, now); got != tc.want {
-			t.Errorf("%s: got %v, want %v", name, got, tc.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := SessionBusy(tc.in, now); got != tc.want {
+				t.Fatalf("SessionBusy = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
+
+func ptrTime(v time.Time) *time.Time { return &v }

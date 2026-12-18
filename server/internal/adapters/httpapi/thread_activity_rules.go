@@ -16,18 +16,7 @@ func isBackgroundJobDetail(detail string) bool {
 }
 
 func normalizeActivityState(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "travaille":
-		return "working"
-	case "attend":
-		return "waiting"
-	case "inactif":
-		return "idle"
-	case "inconnu":
-		return "unknown"
-	default:
-		return strings.ToLower(strings.TrimSpace(raw))
-	}
+	return domain.NormalizeActivityState(raw)
 }
 
 func isPresenceActivityStale(now time.Time, pres *ports.SessionPresence) bool {
@@ -42,12 +31,11 @@ func isPresenceActivityStale(now time.Time, pres *ports.SessionPresence) bool {
 	return refAt != nil && now.Sub(*refAt) > activityStaleWindow
 }
 
-// isSessionWorking reports whether an open session's live ephemeral presence
-// indicates real active LLM work (connector working state, active turn,
-// alive_busy pulse, or explicit busy presence), respecting staleness windows.
-// Idle sessions running only a background job return false. Occupancy is
-// decided by domain.SessionBusy, shared with the detector and the message
-// screen, for a single rule that never diverges.
+// isSessionWorking reports whether an open session's live presence indicates
+// real active LLM work. It first applies the screen rule (domain.SessionBusy),
+// then the httpapi extras: an in_turn flag with no LastSeenAt, a fresh
+// alive_busy pulse, and an explicit busy presence. Idle sessions running only
+// a background job return false.
 func isSessionWorking(now time.Time, pres *ports.SessionPresence) bool {
 	if pres == nil {
 		return false
@@ -57,15 +45,23 @@ func isSessionWorking(now time.Time, pres *ports.SessionPresence) bool {
 		ActivityState: pres.ActivityState,
 		ActivityAt:    pres.ActivityAt,
 		LastSeenAt:    pres.LastSeenAt,
-		LastPulseAt:   pres.LastPulseAt,
-		PulseState:    pres.PulseState,
 	}, now) {
 		return true
 	}
-	if strings.EqualFold(strings.TrimSpace(pres.Presence), "busy") {
+	if pres.InTurn != nil && *pres.InTurn && pres.LastSeenAt.IsZero() {
 		return true
 	}
-	return false
+	if strings.EqualFold(strings.TrimSpace(pres.PulseState), "alive_busy") {
+		refAt := pres.LastPulseAt
+		if refAt == nil && !pres.LastSeenAt.IsZero() {
+			t := pres.LastSeenAt
+			refAt = &t
+		}
+		if refAt == nil || now.Sub(*refAt) <= inTurnBusyWindow {
+			return true
+		}
+	}
+	return strings.EqualFold(strings.TrimSpace(pres.Presence), "busy")
 }
 
 // isSessionBackgroundJob reports whether an open session has a fresh

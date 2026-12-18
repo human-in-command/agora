@@ -13,10 +13,11 @@ const (
 	DefaultNotReceivedMaxOnlineAge = 5 * time.Minute
 	DefaultNotReceivedMinLag       = 5 * time.Minute
 
-	// Windows mirroring the message card's buildSessionActivityView so the
-	// detector and the screen share one busy rule and never diverge.
-	notReceivedActivityStaleWindow = 600 * time.Second
-	notReceivedInTurnBusyWindow    = 180 * time.Second
+	// ActivityStaleWindow and InTurnBusyWindow are the activity windows shared
+	// by the message screen and the not-received detector, so both sides apply
+	// exactly one busy rule and never diverge.
+	ActivityStaleWindow = 600 * time.Second
+	InTurnBusyWindow    = 180 * time.Second
 )
 
 // DeliveryLevel is the delivery level of one message for one session,
@@ -25,10 +26,10 @@ const (
 type DeliveryLevel string
 
 const (
-	DeliveryLevelWaiting  DeliveryLevel = "waiting"  // en attente
-	DeliveryLevelDelivered DeliveryLevel = "delivered" // remis
-	DeliveryLevelBusy     DeliveryLevel = "busy"     // delivered · agent busy
-	DeliveryLevelRead     DeliveryLevel = "read"     // lu
+	DeliveryLevelWaiting   DeliveryLevel = "waiting"   // not yet delivered
+	DeliveryLevelDelivered DeliveryLevel = "delivered" // delivered to the connector
+	DeliveryLevelBusy      DeliveryLevel = "busy"      // delivered, agent busy
+	DeliveryLevelRead      DeliveryLevel = "read"      // read
 )
 
 // MessageDeliveryInput carries the facts needed to judge one message's
@@ -75,10 +76,11 @@ type MessageNotReceivedInput struct {
 // online (fresh heartbeat) and that message has waited at least minLag.
 //
 // Delivery levels mirror the message card (deliveryEl):
-//   - remis · agent busy is never a failure;
+//   - delivered, agent busy is never a failure;
 //   - a message waiting (never delivered) alerts after minLag;
 //   - a message delivered to an agent at rest alerts after minLag, counted
 //     from the return to rest (LastBusyAt), not from message creation.
+//
 // A read message cannot arrive here: the receipts already passed it.
 func EvaluateMessageNotReceived(in MessageNotReceivedInput, now time.Time, maxOnlineAge, minLag time.Duration) (time.Duration, bool) {
 	if in.LastSeenAt.IsZero() || now.Sub(in.LastSeenAt) > maxOnlineAge {
@@ -89,8 +91,8 @@ func EvaluateMessageNotReceived(in MessageNotReceivedInput, now time.Time, maxOn
 	}
 	switch in.Level {
 	case DeliveryLevelBusy:
-		// remis · agent busy is never a failure; the acknowledgement arrives at
-		// the end of the turn.
+		// delivered, agent busy: never a failure; the acknowledgement arrives
+		// at the end of the turn.
 		return 0, false
 	case DeliveryLevelRead:
 		// already read: the receipts already passed it.
@@ -109,48 +111,48 @@ func EvaluateMessageNotReceived(in MessageNotReceivedInput, now time.Time, maxOn
 }
 
 // PresenceFacts carries the volatile presence facts needed to judge whether a
-// session is currently occupied (in a turn or actively working), mirroring
-// buildSessionActivityView / isSessionWorking. The domain never reads a clock:
-// Now is handed in by the caller. The domain does not import ports, so the
-// facts are passed as a plain struct.
+// session is occupied. The domain never reads a clock: Now is handed in by the
+// caller, and the domain does not import ports, so the facts travel as a plain
+// struct.
 type PresenceFacts struct {
 	InTurn        *bool
 	ActivityState string
 	ActivityAt    *time.Time
 	LastSeenAt    time.Time
-	LastPulseAt   *time.Time
-	PulseState    string
+	// Ended reports whether the session has ended. An ended session's activity
+	// never goes stale.
+	Ended bool
 }
 
-// SessionBusy reports whether the session is currently occupied, read from
-// the presence exactly like buildSessionActivityView: a non-stale working
-// activity, an in-turn flag fresh enough to still cover the running turn, or
-// an alive_busy pulse. A session with no presence (offline / at rest) is not
-// busy.
-func SessionBusy(facts PresenceFacts, now time.Time) bool {
-	state := normalizeActivityState(facts.ActivityState)
-	if state != "" && !isPresenceStale(facts, now) && state == "working" {
+// SessionBusy is the message screen's busy rule: a fresh "working" activity,
+// or an in_turn flag whose LastSeenAt is non-zero and within InTurnBusyWindow.
+// The pulse alive_busy and the explicit busy presence are not part of this
+// rule; the httpapi layer adds them on top when it needs them.
+func SessionBusy(f PresenceFacts, now time.Time) bool {
+	if NormalizeActivityState(f.ActivityState) == "working" && !activityStale(f, now) {
 		return true
 	}
-	if facts.InTurn != nil && *facts.InTurn {
-		if !facts.LastSeenAt.IsZero() && now.Sub(facts.LastSeenAt) <= notReceivedInTurnBusyWindow {
-			return true
-		}
-	}
-	if strings.EqualFold(strings.TrimSpace(facts.PulseState), "alive_busy") {
-		refAt := facts.LastPulseAt
-		if refAt == nil && !facts.LastSeenAt.IsZero() {
-			t := facts.LastSeenAt
-			refAt = &t
-		}
-		if refAt == nil || now.Sub(*refAt) <= notReceivedInTurnBusyWindow {
-			return true
-		}
-	}
-	return false
+	return f.InTurn != nil && *f.InTurn && !f.LastSeenAt.IsZero() &&
+		now.Sub(f.LastSeenAt) <= InTurnBusyWindow
 }
 
-func normalizeActivityState(raw string) string {
+// activityStale reports whether the activity reference is older than
+// ActivityStaleWindow. An ended session is never stale.
+func activityStale(f PresenceFacts, now time.Time) bool {
+	if f.Ended {
+		return false
+	}
+	ref := f.ActivityAt
+	if ref == nil && !f.LastSeenAt.IsZero() {
+		t := f.LastSeenAt
+		ref = &t
+	}
+	return ref != nil && now.Sub(*ref) > ActivityStaleWindow
+}
+
+// NormalizeActivityState canonicalizes an activity state string shared by the
+// domain, the httpapi layer and the app layer.
+func NormalizeActivityState(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "travaille":
 		return "working"
@@ -163,13 +165,4 @@ func normalizeActivityState(raw string) string {
 	default:
 		return strings.ToLower(strings.TrimSpace(raw))
 	}
-}
-
-func isPresenceStale(facts PresenceFacts, now time.Time) bool {
-	refAt := facts.ActivityAt
-	if refAt == nil && !facts.LastSeenAt.IsZero() {
-		t := facts.LastSeenAt
-		refAt = &t
-	}
-	return refAt != nil && now.Sub(*refAt) > notReceivedActivityStaleWindow
 }
