@@ -84,7 +84,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if note != "" {
 		a.SpineJournal("launch %s: %s (session %d)", job, note, c.SID)
 	}
-	turn.Invite = prompt
+	turn.Invite = launchMarker(l.BriefMsg, a.relaysTurns()) + prompt
 	argv, promptFile, _ := a.turnArgvAndPrompt(a.Goos, bin, turn, job)
 	sup := append(turnspine.Identity(c), [2]string{"ODEA_PI_JOB", job})
 	env := l.Env

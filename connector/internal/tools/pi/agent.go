@@ -89,6 +89,7 @@ func (a *Agent) wire() {
 	a.Resumable = a.resumable
 	a.PrepareTurn = a.prepareTurn
 	a.LaunchFile = a.launchTurnFile
+	a.Watch = a.SpineWatch // records a turn's relay socket, plugs a found turn back
 }
 
 func (*Agent) Name() string      { return Tool }

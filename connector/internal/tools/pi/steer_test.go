@@ -99,3 +99,23 @@ func TestPromptRejectedEndsTheTurn(t *testing.T) {
 		}
 	}
 }
+
+func TestLaunchMarkerIsSeenAsEnteredBrief(t *testing.T) {
+	t.Parallel()
+	m := launchMarker(197761, true)
+	line, _ := json.Marshal(map[string]any{"type": "message_start", "message": map[string]any{"role": "user", "content": m + "brief"}})
+	if !enteredIDs(string(line))["197761"] {
+		t.Fatalf("the launch marker must show the brief as entered: %q", m)
+	}
+	if launchMarker(197761, false) != "" || launchMarker(0, true) != "" {
+		t.Fatal("no marker outside relay mode or without a brief")
+	}
+}
+
+func TestWatcherIsWired(t *testing.T) {
+	t.Parallel()
+	a, _ := newTestAgent(t)
+	if a.Watch == nil {
+		t.Fatal("the relay watcher must be wired on the shared core")
+	}
+}
