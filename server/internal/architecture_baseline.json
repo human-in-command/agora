@@ -228,7 +228,7 @@
     "server/internal/adapters/httpapi/handlers_admin_telemetry.go": 0,
     "server/internal/adapters/httpapi/handlers_command_usage.go": 0,
     "server/internal/adapters/httpapi/handlers_content.go": 23,
-    "server/internal/adapters/httpapi/handlers_content_proposals.go": 7,
+    "server/internal/adapters/httpapi/handlers_content_proposals.go": 0,
     "server/internal/adapters/httpapi/handlers_content_proposals_dto.go": 2,
     "server/internal/adapters/httpapi/handlers_content_blocks.go": 6,
     "server/internal/adapters/httpapi/handlers_content_blocks_correct.go": 1,

@@ -67,9 +67,9 @@ func (rt *Router) handleCreateBlockProposal(w http.ResponseWriter, r *http.Reque
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"proposal": proposalToJSON(prop),
-		"woken": rt.warnBlockAuthor(r.Context(), actor, threadID, blockID, func(who string, bid int64, subject string) string {
+	WriteJSON(w, http.StatusCreated, proposalCreateResponse{
+		Proposal: proposalToJSON(prop),
+		Woken: rt.warnBlockAuthor(r.Context(), actor, threadID, blockID, func(who string, bid int64, subject string) string {
 			return domain.LineBlockProposal(who, prop.ID, bid, threadID, subject)
 		}),
 	})
@@ -93,16 +93,11 @@ func (rt *Router) handleListBlockProposals(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	rt.maskProposalsForViewer(r.Context(), actor.UserID, list)
-	items := make([]map[string]any, 0, len(list))
+	items := make([]proposalResponse, 0, len(list))
 	for _, p := range list {
 		items = append(items, proposalToJSON(p))
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"items":       items,
-		"total":       len(items),
-		"has_more":    false,
-		"next_cursor": nil,
-	})
+	WriteJSON(w, http.StatusOK, proposalListResponse{Items: items, Total: len(items)})
 }
 
 func (rt *Router) maskProposalsForViewer(ctx context.Context, viewerUserID int64, list []domain.BlockProposal) {
@@ -116,7 +111,7 @@ func (rt *Router) maskProposalsForViewer(ctx context.Context, viewerUserID int64
 	rt.maskActorIdentitiesForViewer(ctx, viewerUserID, ptrs...)
 }
 
-func (rt *Router) loadProposalJSON(ctx context.Context, actor domain.Actor, threadID, proposalID int64) (map[string]any, error) {
+func (rt *Router) loadProposalJSON(ctx context.Context, actor domain.Actor, threadID, proposalID int64) (proposalDetailResponse, error) {
 	var (
 		p           domain.BlockProposal
 		authorName  string
@@ -149,34 +144,21 @@ func (rt *Router) loadProposalJSON(ctx context.Context, actor domain.Actor, thre
 	)
 	if err != nil {
 		if isNoRows(err) {
-			return nil, domain.NotFound(apiv3.CodeNotFound, "Proposal not found.", "Verify the proposal ID.")
+			return proposalDetailResponse{}, domain.NotFound(apiv3.CodeNotFound, "Proposal not found.", "Verify the proposal ID.")
 		}
-		return nil, fmt.Errorf("load proposal %d: %w", proposalID, err)
+		return proposalDetailResponse{}, fmt.Errorf("load proposal %d: %w", proposalID, err)
 	}
 	if rt.deps.Content != nil {
 		readable, rErr := rt.deps.Content.FilterReadableThreadIDs(ctx, actor, threadID, []int64{p.ThreadID})
 		if rErr != nil {
-			return nil, rErr
+			return proposalDetailResponse{}, rErr
 		}
 		if !readable[p.ThreadID] {
-			return nil, domain.NotFound(apiv3.CodeNotFound, "Proposal not found.", "Verify the proposal ID.")
+			return proposalDetailResponse{}, domain.NotFound(apiv3.CodeNotFound, "Proposal not found.", "Verify the proposal ID.")
 		}
 	}
 	p.Author = domain.ActorIdentity{AgentID: p.ByAgent, Name: authorName, AgentType: authorType}
-	out := proposalToJSON(p)
-	out["block_version"] = blockVer
-	out["stale"] = p.State == "open" && blockVer != p.VersionBase
-	if deciderName != nil {
-		out["decided_by"] = *deciderName
-	}
-	if p.Operation == "archive" {
-		out["diff"] = nil
-	} else if blockType == "attachment" {
-		out["diff"] = buildSimpleUnifiedDiff(derefStr(baseCaption), derefStr(p.Caption))
-	} else {
-		out["diff"] = buildSimpleUnifiedDiff(derefStr(baseContent), derefStr(p.Content))
-	}
-	return out, nil
+	return proposalDetailToJSON(p, blockVer, deciderName, proposalDiff(p, blockType, baseContent, baseCaption)), nil
 }
 
 func (rt *Router) handleGetProposal(w http.ResponseWriter, r *http.Request) {
@@ -399,10 +381,10 @@ func (rt *Router) handleAcceptProposal(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"proposal": propJSON,
-		"block":    blkJSON,
-		"woken":    rt.warnProposer(r.Context(), actor, threadID, proposalID, true),
+	WriteJSON(w, http.StatusOK, proposalAcceptResponse{
+		Proposal: propJSON,
+		Block:    blkJSON,
+		Woken:    rt.warnProposer(r.Context(), actor, threadID, proposalID, true),
 	})
 }
 
@@ -494,9 +476,9 @@ func (rt *Router) handleRejectProposal(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"proposal": propJSON,
-		"woken":    rt.warnProposer(r.Context(), actor, threadID, proposalID, false),
+	WriteJSON(w, http.StatusOK, proposalDecisionResponse{
+		Proposal: propJSON,
+		Woken:    rt.warnProposer(r.Context(), actor, threadID, proposalID, false),
 	})
 }
 
@@ -567,7 +549,5 @@ func (rt *Router) handleWithdrawProposal(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"proposal": propJSON,
-	})
+	WriteJSON(w, http.StatusOK, proposalWithdrawResponse{Proposal: propJSON})
 }
