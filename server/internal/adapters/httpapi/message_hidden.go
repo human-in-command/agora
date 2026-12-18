@@ -2,12 +2,9 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 
 	"agora/server/internal/domain"
 	"agora/shared/apiv3"
@@ -141,7 +138,7 @@ func (rt *Router) loadHideTarget(ctx context.Context, threadID, messageID int64)
 		&t.kind, &t.authorAgent, &t.authorSession, &t.authorUserID, &t.deletedAt, &t.archivedAt, &t.archivedBy,
 		&t.content, &t.summary, &t.replyTo, &t.createdAt, &t.authorName, &t.authorMach,
 	)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if isNoRows(err) {
 		return t, domain.NotFound(
 			apiv3.CodeNotFound,
 			fmt.Sprintf("Message %d was not found in thread %d.", messageID, threadID),

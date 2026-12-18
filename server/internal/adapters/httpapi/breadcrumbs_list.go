@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"agora/server/internal/domain"
 	"agora/shared/apiv3"
 )
@@ -57,13 +55,7 @@ func (rt *Router) handleListBreadcrumbs(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	rows, err := rt.queryBreadcrumbs(r.Context(), actor, afterID, limit)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("list breadcrumbs: %w", err))
-		return
-	}
-	defer rows.Close()
-	page, err := scanBreadcrumbsPage(rows, limit)
+	page, err := rt.listBreadcrumbs(r.Context(), actor, afterID, limit)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -105,11 +97,12 @@ func parseBreadcrumbsLimit(r *http.Request) (int, error) {
 	return min(v, breadcrumbsMaxLimit), nil
 }
 
-// queryBreadcrumbs lists the caller's breadcrumbs: a session sees the ones
-// addressed to its agent, anyone else the ones addressed to their human agent.
-func (rt *Router) queryBreadcrumbs(ctx context.Context, actor domain.Actor, afterID int64, limit int) (pgx.Rows, error) {
+// breadcrumbsQuery returns the query listing the caller's breadcrumbs: a
+// session sees the ones addressed to its agent, anyone else the ones addressed
+// to their human agent.
+func breadcrumbsQuery(actor domain.Actor, afterID int64, limit int) (string, []any) {
 	if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
-		return rt.deps.DB.Query(ctx, `
+		return `
 			SELECT b.id, b.kind, b.line, b.thread_id, b.created_at,
 			       fa.name, fm.name
 			FROM breadcrumbs b
@@ -120,9 +113,9 @@ func (rt *Router) queryBreadcrumbs(ctx context.Context, actor domain.Actor, afte
 			  AND b.id > $3
 			ORDER BY b.id ASC
 			LIMIT $4
-		`, actor.AgentID, actor.SessionID, afterID, limit+1)
+		`, []any{actor.AgentID, actor.SessionID, afterID, limit + 1}
 	}
-	return rt.deps.DB.Query(ctx, `
+	return `
 		SELECT b.id, b.kind, b.line, b.thread_id, b.created_at,
 		       fa.name, fm.name
 		FROM breadcrumbs b
@@ -134,12 +127,18 @@ func (rt *Router) queryBreadcrumbs(ctx context.Context, actor domain.Actor, afte
 		  AND b.id > $2
 		ORDER BY b.id ASC
 		LIMIT $3
-	`, actor.UserID, afterID, limit+1)
+	`, []any{actor.UserID, afterID, limit + 1}
 }
 
-// scanBreadcrumbsPage reads up to limit rows; one extra row means more pages.
-func scanBreadcrumbsPage(rows pgx.Rows, limit int) (breadcrumbsPageResponse, error) {
+// listBreadcrumbs reads up to limit rows; one extra row means more pages.
+func (rt *Router) listBreadcrumbs(ctx context.Context, actor domain.Actor, afterID int64, limit int) (breadcrumbsPageResponse, error) {
 	page := breadcrumbsPageResponse{Items: make([]breadcrumbResponse, 0, limit)}
+	query, args := breadcrumbsQuery(actor, afterID, limit)
+	rows, err := rt.deps.DB.Query(ctx, query, args...)
+	if err != nil {
+		return page, fmt.Errorf("list breadcrumbs: %w", err)
+	}
+	defer rows.Close()
 	for rows.Next() {
 		var (
 			item      breadcrumbResponse

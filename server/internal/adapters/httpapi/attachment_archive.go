@@ -2,12 +2,9 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 
 	"agora/server/internal/domain"
 	"agora/shared/apiv3"
@@ -112,7 +109,7 @@ func (rt *Router) loadArchiveTarget(ctx context.Context, threadID, attID int64) 
 		FROM attachments
 		WHERE id = $1 AND thread_id = $2
 	`, attID, threadID).Scan(&t.name, &t.createdBy, &t.archivedAt, &t.archivedBy)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if isNoRows(err) {
 		return t, domain.NotFound(
 			apiv3.CodeAttachmentMissing,
 			fmt.Sprintf("Attachment %d was not found in thread %d.", attID, threadID),
