@@ -31,7 +31,7 @@ const PAGE = '/';  // the page, the same for every screen path
 // The ES modules of the interface: the closed MODULES list of routes/ui.py, copied here. A
 // module added there must be added here, otherwise it is missing offline.
 const MODULES = ['app.js', 'app-auth.js', 'app-chrome.js', 'core.js', 'core-dom.js', 'core-ident.js', 'core-pure.js', 'startup-pure.js', 'for-you.js', 'for-you-shared.js', 'for-you-questions.js', 'for-you-stack.js', 'for-you-ops.js', 'for-you-governance.js', 'newcomer-guide.js', 'newcomer-guide-pure.js', 'composer.js', 'network.js', 'network-palette.js', 'network-timeline.js', 'network-monitor.js', 'network-panels.js',
-  'network-scene.js', 'thread-list.js', 'thread.js', 'thread-prefs.js', 'thread-rail.js', 'thread-panels.js', 'thread-composer.js', 'thread-live.js', 'participants.js', 'participants-gauge.js', 'participants-actions.js',
+  'network-scene.js', 'network-graph.js', 'network-textures.js', 'network-metal.js', 'network-render-kit.js', 'network-render-holo.js', 'network-render-plain.js', 'network-renders.js', 'thread-list.js', 'thread.js', 'thread-prefs.js', 'thread-rail.js', 'thread-panels.js', 'thread-composer.js', 'thread-live.js', 'participants.js', 'participants-gauge.js', 'participants-actions.js',
   'participant-picker.js', 'participant-picker-models.js', 'participant-picker-catalog.js',
   'participant-picker-launch.js', 'participant-picker-submit.js',
   'documents.js', 'documents-remarks.js', 'documents-pure.js', 'messages.js', 'messages-markdown.js', 'messages-events.js', 'messages-actions.js', 'messages-card.js', 'messages-stream.js', 'summary-flip-pure.js', 'summary-focus-sheet.js', 'admin.js', 'admin-logins.js', 'admin-console.js',

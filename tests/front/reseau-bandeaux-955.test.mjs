@@ -131,7 +131,9 @@ test('the session label sits above the lintel, never on it', () => {
 });
 
 test('the pill and the badge are gone, the bands stand in their place', () => {
-  const scene = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
+  // the scene and the renderings it draws with (the session builders live in the renderings)
+  const scene = ['network-scene.js', 'network-render-holo.js', 'network-render-plain.js']
+    .map((f) => readFileSync(STATIC + 'js/' + f, 'utf8')).join('\n');
   const sw = readFileSync(STATIC + 'pwa/sw.js', 'utf8');
   const count = (src, needle) => src.split(needle).length - 1;
   assert.equal(count(scene, 'sessionBands(s,'), 2, 'the two session builders');

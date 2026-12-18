@@ -11,7 +11,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
-const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
+// the PBR foundation lives in network-metal.js; the scene calls it
+const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8')
+  + readFileSync(STATIC + 'js/network-metal.js', 'utf8');
 
 test('Editorial PBR exposes all 5 CSS variable hooks with safe defaults', () => {
   for (const cssVar of [
