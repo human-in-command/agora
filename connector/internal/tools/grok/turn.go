@@ -4,7 +4,10 @@ package grok
 //
 //	grok --output-format streaming-json --always-approve --no-subagents
 //	  [-s <uuid> | --resume <uuid>] [--model <id>]
-//	  -p <prompt>
+//	  (--prompt-file <path> | -p <prompt>)
+//
+// When a prompt file is available, only its path appears in the process
+// arguments. Otherwise the adapter passes the prompt directly with -p.
 //
 // `--output-format streaming-json` writes newline-delimited JSON events:
 //
