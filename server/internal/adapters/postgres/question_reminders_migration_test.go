@@ -8,6 +8,7 @@ import (
 
 	"agora/server/db/migrations"
 	"agora/server/internal/adapters/postgres"
+	"agora/server/internal/ports"
 )
 
 // TestQuestionRemindersMigration000060 upgrades a populated database from
@@ -66,6 +67,24 @@ func TestQuestionRemindersMigration000060(t *testing.T) {
 	}
 	if n != 1 || !got.Equal(second) {
 		t.Fatalf("want one row at %v, got %d at %v", second, n, got)
+	}
+
+	// The real writer: the system line must satisfy messages_event_check.
+	var humanID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO agents (machine_id, agent_type, name) VALUES ($1, 'human', 'owner60') RETURNING id`, machineID).Scan(&humanID); err != nil {
+		t.Fatalf("seed human agent: %v", err)
+	}
+	repo := postgres.NewUIRepo(pool)
+	at := time.Now().Add(time.Hour).UTC()
+	if _, err := repo.SetQuestionReminderTx(ctx, ports.SetQuestionReminderParams{
+		RequestID: msgID, UserID: userID, ThreadID: threadID, ThreadOwnerUserID: &userID,
+		HumanAgentID: humanID, RemindAt: at, SystemContent: "A reminder was set.",
+		EventDataJSON: []byte(`{"request_id":1,"remind_at":"2026-12-18T13:00:00Z"}`), Now: time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("SetQuestionReminderTx: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM messages WHERE thread_id = $1 AND kind = 'system' AND event = 'question_reminder'`, threadID).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("want one reminder system line, got %d (%v)", n, err)
 	}
 
 	if _, err := pool.Exec(ctx, `DELETE FROM messages WHERE id = $1`, msgID); err != nil {

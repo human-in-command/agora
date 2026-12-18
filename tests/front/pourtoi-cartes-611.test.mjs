@@ -166,11 +166,11 @@ cas('le reste, en comptes', () => {
   assert.equal(P.remainderSummary({}), '');
 });
 
-console.log(`${n - echecs}/${n} cas passent`);
-if (echecs) process.exit(1);
-
 cas('une carte revenue d’un rappel passe en tête', () => {
   const q = (id, remindBack) => ({ request_id: id, created_at: `2026-01-0${id}T00:00:00Z`, remind_back: remindBack });
   const o = P.stackOrder([q(1), q(2), q(3, true)], []);
   assert.deepEqual(o.aTrancher.map((x) => x.request_id), [3, 1, 2]);
 });
+
+console.log(`${n - echecs}/${n} cas passent`);
+if (echecs) process.exit(1);

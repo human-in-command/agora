@@ -75,6 +75,7 @@ type SetQuestionReminderParams struct {
 	HumanAgentID      int64
 	RemindAt          time.Time
 	SystemContent     string
+	EventDataJSON     []byte
 	Now               time.Time
 }
 

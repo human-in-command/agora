@@ -34,7 +34,7 @@
 
 import { localizedPublicName } from './agent-name-pure.js';
 import { renderHandoffEvent } from './handoff-events-pure.js';
-import { tn, tp } from './i18n-pure.js';
+import { tn, tp, currentAppLanguage } from './i18n-pure.js';
 import { chainRefusalList, failureReason, formatSpawnRefusalHeadline, isStructuredSpawnRefusal, renderSpawnRefusal } from './spawn-refusal-pure.js';
 import { dateTime } from './wakeups-display-pure.js';
 
@@ -463,6 +463,16 @@ function groupRendering(members) {
           texte: tp('ev.wakeup_stopped', { n: d.n, raison: d.raison }) };
       }
       return { famille: 'reveil', ton: null, qui: null, texte: tp('ev.wakeup', { n: d.n, texte: d.texte }) };
+    }
+    case 'question_reminder': {
+      // `remind_at` in the event data, shown in local time; the raw content is only a fallback.
+      const at = d.remind_at ? new Date(d.remind_at) : null;
+      if (!at || Number.isNaN(at.getTime())) {
+        return { famille: 'question', ton: null, qui: null, texte: first.content || '' };
+      }
+      const when = at.toLocaleString(currentAppLanguage() === 'en' ? 'en-GB' : 'fr-FR',
+        { dateStyle: 'short', timeStyle: 'short' });
+      return { famille: 'question', ton: null, qui: null, texte: tp('ev.question_reminder', { quand: when }) };
     }
     case 'question_closed': {
       const who = readableName(d.qui);

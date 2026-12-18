@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -55,6 +56,7 @@ func (s *UIService) RemindUIQuestion(ctx context.Context, actor domain.Actor, re
 	}
 	now := s.clock.Now().UTC()
 	at := now.Add(d)
+	eventData, _ := json.Marshal(map[string]any{"request_id": requestID, "remind_at": at.Format(time.RFC3339)})
 	msgID, err := s.reminders.SetQuestionReminderTx(ctx, ports.SetQuestionReminderParams{
 		RequestID:         requestID,
 		UserID:            actor.UserID,
@@ -64,6 +66,7 @@ func (s *UIService) RemindUIQuestion(ctx context.Context, actor domain.Actor, re
 		HumanAgentID:      humanAgentID,
 		RemindAt:          at,
 		SystemContent:     fmt.Sprintf("A reminder was set on request #%d for %s.", requestID, at.Format("2006-01-02 15:04 UTC")),
+		EventDataJSON:     eventData,
 		Now:               now,
 	})
 	if err != nil {

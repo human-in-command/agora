@@ -386,6 +386,7 @@ function remindAction(q, zone) {
           return;
         }
         const rid = q.request_id;
+        writeLater(bringBackLate(readLater(), rid)); // back from the reminder, it goes first, not last
         ptState.current = afterWithdrawal(ptState.order, rid);
         if (ptState.data && ptState.data.questions) {
           ptState.data.questions = ptState.data.questions.filter((x) => x.request_id !== rid);

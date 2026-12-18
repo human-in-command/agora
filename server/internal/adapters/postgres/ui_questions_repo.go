@@ -257,10 +257,10 @@ func (r *UIRepo) SetQuestionReminderTx(ctx context.Context, p ports.SetQuestionR
 	}
 	var sysMsgID int64
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO messages (thread_id, owner_user_id, team_id, kind, caused_by_agent, content, event, created_at)
-		VALUES ($1, $2, $3, 'system', $4, $5, 'question_reminder', $6)
+		INSERT INTO messages (thread_id, owner_user_id, team_id, kind, caused_by_agent, content, event, event_data, created_at)
+		VALUES ($1, $2, $3, 'system', $4, $5, 'question_reminder', $6, $7)
 		RETURNING id
-	`, p.ThreadID, p.ThreadOwnerUserID, p.ThreadTeamID, p.HumanAgentID, p.SystemContent, p.Now).Scan(&sysMsgID); err != nil {
+	`, p.ThreadID, p.ThreadOwnerUserID, p.ThreadTeamID, p.HumanAgentID, p.SystemContent, p.EventDataJSON, p.Now).Scan(&sysMsgID); err != nil {
 		return 0, fmt.Errorf("insert reminder system message: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
