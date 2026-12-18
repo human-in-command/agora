@@ -32,6 +32,9 @@ type NewcomerTool struct {
 	Version  string
 	Decision string
 	Absent   bool
+	// CannotSpawn: the installation declares it cannot start a session (an IDE has no
+	// process to launch); such a tool is never offered as an agent.
+	CannotSpawn bool
 }
 
 // NewcomerMachine is a machine of the person and its tools.
@@ -40,6 +43,10 @@ type NewcomerMachine struct {
 	Name  string
 	Tools []NewcomerTool
 }
+
+// SpawnCapabilityKey is the key an installation lists under `missing` in its capabilities
+// when its adapter cannot start a session.
+const SpawnCapabilityKey = "agora/host.session.spawn"
 
 // NewcomerFacts is what the store knows about the person; the guide is decided from it.
 type NewcomerFacts struct {
@@ -108,7 +115,7 @@ func BuildNewcomerGuide(f NewcomerFacts, catalog ToolCatalog) *NewcomerGuide {
 	var ready *GuideAgent
 	for _, m := range f.Machines {
 		for _, t := range m.Tools {
-			if t.Absent || t.Decision == "excluded" {
+			if t.Absent || t.CannotSpawn || t.Decision == "excluded" {
 				continue
 			}
 			name := t.Tool

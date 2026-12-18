@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { stepViews, installLine, toolLink, approvalBody, subjectOf, askBody, launchedThread, welcomeName } from '../../web/js/newcomer-guide-pure.js';
+import { stepViews, installLine, toolLink, approvalBody, subjectOf, askBody, launchedThread, welcomeName, launchFailureText } from '../../web/js/newcomer-guide-pure.js';
 
 const guide = (over = {}) => ({
   steps: [{ id: 'connect', state: 'done' }, { id: 'agent', state: 'done' }, { id: 'ask', state: 'current' }],
@@ -53,6 +53,18 @@ test('launchedThread reads the thread of the launch answer', () => {
   assert.equal(launchedThread({ action: { thread_id: 12 } }), 12);
   assert.equal(launchedThread({ thread_id: 5 }), 5);
   assert.equal(launchedThread({}), null);
+});
+
+test('a refused first question is said in the interface language, never the raw server text', () => {
+  const raw = 'model claude-haiku-5-5 is not in tool claude-code catalog on machine nomade';
+  const model = launchFailureText({ status: 422, body: { error: 'invalid_field', why: raw, fields: [{ name: 'model', problem: 'not in tool catalog' }] } }, {}, 'Claude Code');
+  assert.doesNotMatch(model, /catalog|model claude/);
+  assert.match(model, /Claude Code/);
+  const other = launchFailureText({ status: 500, body: { error: 'internal', why: 'boom' } }, {}, 'Claude Code');
+  assert.doesNotMatch(other, /boom/);
+  assert.notEqual(model, other);
+  const known = launchFailureText({ status: 409, body: { error: 'tool_to_confirm', tool: 'x', machine: 'm' } }, { tool: 'x', machine: 'm' }, 'X');
+  assert.match(known, /m/);
 });
 
 test('welcomeName falls back from display name to login', () => {

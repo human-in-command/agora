@@ -6,6 +6,9 @@
  * buttons send. Pure: no DOM, no network. Unit tests: tests/front/newcomer-guide.test.mjs.
  */
 
+import { tp } from './i18n-pure.js';
+import { launchRefusalText } from './spawn-refusal-pure.js';
+
 /**
  * @typedef {{id: string, state: string}} GuideStep
  * @typedef {{machine_id: number, machine: string, tool: string, name: string, version?: string, state: string}} GuideAgent
@@ -103,6 +106,23 @@ export function askBody(guide, text) {
 export function launchedThread(res) {
   const id = res && ((res.action && res.action.thread_id) || res.thread_id);
   return Number(id) > 0 ? Number(id) : null;
+}
+
+/**
+ * What the guide says when the first question is refused: always a sentence of the interface
+ * (never the server's raw text), with the gesture to make. The known refusals of a launch
+ * (tool to confirm, excluded, no usable model, exhausted account) keep their own wording; a
+ * model the person's subscriptions do not serve says so; anything else says to check the
+ * subscription on the Machines screen.
+ * @param {any} err @param {object} body what was sent @param {string} agent
+ */
+export function launchFailureText(err, body, agent) {
+  const known = launchRefusalText(err, body);
+  if (known) return known;
+  const b = (err && err.body) || {};
+  const field = Array.isArray(b.fields) ? b.fields.map((f) => f && f.name) : [];
+  if (b.error === 'invalid_field' && field.includes('model')) return tp('guide.fail_model', { agent });
+  return tp('guide.fail_other', { agent });
 }
 
 /**

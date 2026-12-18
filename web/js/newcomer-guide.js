@@ -13,11 +13,11 @@ import { api, errorBox, h, navigate } from './core.js';
 import { tp } from './i18n-pure.js';
 import { browserSystem } from './machine-connect-pure.js';
 import { connectInline, stopConnect } from './machine-connect.js';
-import { approvalBody, askBody, installLine, launchedThread, stepViews, toolLink } from './newcomer-guide-pure.js';
+import { approvalBody, askBody, installLine, launchFailureText, launchedThread, stepViews, toolLink } from './newcomer-guide-pure.js';
 
 // What survives a redraw of the screen: the question being typed, a request in flight, the
 // error of the last one, the fold of "Other agents".
-const draft = { text: '', busy: false, error: null, othersOpen: false };
+const draft = { text: '', busy: false, error: null, failure: null, othersOpen: false };
 
 const CHECK = () => {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -105,20 +105,21 @@ function stepAsk(guide, view) {
   send.addEventListener('click', async () => {
     const body = askBody(guide, text.value);
     if (!body || draft.busy) return;
-    draft.busy = true; draft.error = null; send.disabled = true;
+    draft.busy = true; draft.failure = null; send.disabled = true;
     try {
       const res = await api('POST', '/api/v3/ui/sessions/launch', body);
       const id = launchedThread(res);
       draft.text = '';
       draft.busy = false;
       if (id) { navigate(`/threads/${id}`); return; }
-    } catch (e) { if (e.status !== 401) draft.error = e; }
+    } catch (e) { if (e.status !== 401) draft.failure = launchFailureText(e, body, guide.ask.name); }
     draft.busy = false;
     view.redraw();
   });
   return [text, h('div', { class: 'og-row' }, send,
     h('span', { class: 'faint', text: tp('guide.answers_in', { agent: guide.ask ? guide.ask.name : '' }) })),
-  draft.error ? errorBox(draft.error) : null];
+  draft.failure ? h('div', { class: 'error-line', role: 'alert' }, draft.failure, ' ',
+    h('a', { href: '/machines', text: tp('guide.fail_machines'), onclick: (e) => { e.preventDefault(); navigate('/machines'); } })) : null];
 }
 
 /**

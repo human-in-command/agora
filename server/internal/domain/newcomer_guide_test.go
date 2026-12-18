@@ -56,6 +56,7 @@ func TestGuideDetectedToolWaitsForApproval(t *testing.T) {
 		{Tool: "paid", Version: "1"},
 		{Tool: "gone", Absent: true},
 		{Tool: "free", Decision: "excluded"},
+		{Tool: "ide", CannotSpawn: true, Decision: "confirmed"},
 	}}}}
 	g := BuildNewcomerGuide(f, testCatalog())
 	if got := states(g); got != "dct" {
