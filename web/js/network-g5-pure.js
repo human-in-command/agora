@@ -67,6 +67,17 @@ export {
 } from './network-g5-perimeter-pure.js';
 
 export {
+  packFacing,
+  growSequence,
+  FACING_VARIANTS
+} from './network-g5-facing-pure.js';
+
+export {
+  countCrossings,
+  screenLines
+} from './network-g5-crossings-pure.js';
+
+export {
   arrange,
   arrangeIsland,
   arrangeSessionsOrganic,
@@ -95,8 +106,12 @@ export {
 } from './network-g5-glide-pure.js';
 
 export {
-  layoutG5
+  layoutG5Once
 } from './network-g5-layout-pure.js';
+
+export {
+  layoutG5
+} from './network-g5-choose-pure.js';
 
 export {
   insideEllipse,

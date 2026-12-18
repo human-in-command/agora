@@ -7,7 +7,8 @@
 
 import { circularMeanAngle, g5PointAngle, g5ThreadAngle, resolveCompassSlots } from './network-g5-angles-pure.js';
 import { GLIDE, applyGlide, makeRoomForBite, membership, placesOf, planGlide, shrinkIsland, tightenRing } from './network-g5-glide-pure.js';
-import { arrange, arrangeIsland, arrangeSessionsOrganic, g5CircleOf, g5SessionPositions, insertOrganicIsland, packCrown, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
+import { arrange, arrangeIsland, arrangeSessionsOrganic, g5CircleOf, g5SessionPositions, insertOrganicIsland, refineIslands, seenRank, separateIslandCollisions, setGuests, setOwnThreads } from './network-g5-islands-pure.js';
+import { packFacing } from './network-g5-facing-pure.js';
 import { G5, cmp, columnHead, extentOf, floorHeights, islandHeight, islandOrder, threadFloor } from './network-g5-measures-pure.js';
 import { layoutB2Perimeter, lentByTeam, lentPlaces, lentPlan, normKey } from './network-g5-perimeter-pure.js';
 import { g5Model } from './network-g5-window-pure.js';
@@ -139,6 +140,7 @@ function g5AnchoredLayout(m, circleOf) {
 function g5ColdLayout(m) {
   const { r, byRepository, sharing, threads, lentShares } = m;
   const humains = m.entry.humains || [];
+  const owners = humains.filter((x) => !x.invite && !x.teammate);
   const islands = [];
   for (const [repo, ms] of byRepository) {
     // the order that breaks arrangement ties: working, then largest context, then id
@@ -148,21 +150,20 @@ function g5ColdLayout(m) {
     islands.push(island);
   }
   const O = islandOrder(islands, sharing);
-  // the crown around the human; it does not depend on which session takes which place:
+  // the crown facing the human (a fan, or the disc if it crosses no more); it does not depend on which session takes which place:
   // once islands are placed, each arranges itself, its threads towards the human and other
   // islands drawn on their side
-  packCrown(O, r, lentShares);
+  packFacing(O, threads, r, lentShares, sharing, r.facing ?? 0);
   const islandOf = new Map(O.map((island) => [island.repo, island]));
-  const xHumain = 0;   // the humans, side by side around x = 0
   for (const island of O) {
     const fs = threads.filter((f) => f.ps.some((p) => p.repo === island.repo));
     arrangeIsland(island, fs, (f) => {
       const a = f.ps.filter((p) => p.repo !== island.repo).map((p) => seenRank(island, islandOf.get(p.repo).x));
-      if (f.humain) a.push(seenRank(island, xHumain));
+      if (f.humain) a.push(seenRank(island, 0)   /* the humans, side by side around x = 0 */);
       return a;
     });
   }
-  refineIslands(O, threads, humains.filter((x) => !x.invite && !x.teammate), r);   // without the guests
+  refineIslands(O, threads, owners, r);   // without the guests
   return O;
 }
 
@@ -373,9 +374,10 @@ function g5Perimeter(m, O, posS, islandByRepo, circleOf, glide, glided) {
 /**
  * The thread floor: each thread's radius from its message count, its place at the barycenter
  * of its sessions — perched on the bridge ring when it is shared — then three hundred rounds
- * of pairwise separation, and the floor it lands on.
+ * of pairwise separation, and the floor it lands on. A thread proper to one island stays above
+ * that island: the separation never pushes it past the island's edge.
  */
-function g5ThreadPlacement(m, b2, satByName, quarterById) {
+function g5ThreadPlacement(m, b2, satByName, quarterById, displayIslands) {
   const { r, threads, ownOnes } = m;
   // the thread floor
   const nmax = Math.max(1, ...threads.map((f) => f.msgs));
@@ -418,6 +420,9 @@ function g5ThreadPlacement(m, b2, satByName, quarterById) {
       f.x = 0; f.z = 24;
     }
   }
+  const above = new Map(displayIslands.filter((d) => !d.ghost).map((d) => [d.island.repo, d]));
+  const staying = threads.filter((f) => !(b2 && f.shared) && f.mine.length && new Set(f.mine.map((p) => p.repo)).size === 1
+    && above.has(f.mine[0].repo));
   for (let k = 0; k < 300; k++) {
     for (let i = 0; i < threads.length; i++) for (let j = i + 1; j < threads.length; j++) {
       const a = threads[i], b = threads[j];
@@ -433,6 +438,10 @@ function g5ThreadPlacement(m, b2, satByName, quarterById) {
       }
       const min = a.r + b.r + r.ecartFils;
       if (d < min) { const q = (min - d) / 2 / d; a.x -= dx * q; a.z -= dz * q; b.x += dx * q; b.z += dz * q; }
+    }
+    for (const f of staying) {
+      const home = above.get(f.mine[0].repo), ox = f.x - home.x, oz = f.z - home.z, od = Math.hypot(ox, oz);
+      if (od > home.R) { f.x = home.x + ox / od * home.R; f.z = home.z + oz / od * home.R; }
     }
   }
   const posFrom = new Map(threads.map((f) => [f.id, {
@@ -555,7 +564,7 @@ function g5Memory(m, O, glide, myCircleR, displayIslands) {
   return memory;
 }
 
-export function layoutG5(entry, settings = G5) {
+export function layoutG5Once(entry, settings = G5) {
   const m = g5Model(entry, settings);
   const { r, mem, sessions, threads, lentShares } = m;
   let O, glide = null, glided = 1, tightens = false;   // tightens: sessions just left
@@ -565,13 +574,12 @@ export function layoutG5(entry, settings = G5) {
     O = g5ColdLayout(m);
   }
   const posS = g5SessionPositions(O, r);
-
   const islandByRepo = new Map(O.map((island) => [island.repo, island]));
 
   const { b2, satByName, satById, quarterById, myCircleR, displayIslands } =
     g5Perimeter(m, O, posS, islandByRepo, (islands) => g5CircleOf(islands, lentShares, r), glide, glided);
 
-  const { posFrom, floors } = g5ThreadPlacement(m, b2, satByName, quarterById);
+  const { posFrom, floors } = g5ThreadPlacement(m, b2, satByName, quarterById, displayIslands);
   const posH = g5Guests(m, b2, satByName, satById, myCircleR, posFrom, islandByRepo);
 
   // the ruler, left of the first rank

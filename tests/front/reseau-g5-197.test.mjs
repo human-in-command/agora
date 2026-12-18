@@ -44,8 +44,8 @@ test('l’humain au centre de la couronne, au niveau des invités', () => {
   const h = d.humains.get('h');
   assert.deepEqual([h.x, h.z], [0, 0]);
   assert.equal(h.y, d.etages.humain + G5.dessusInvite);   // a thread with guests: at the level of the guests, above the floor of its threads
-  // the crown goes all around: islands in front, behind, left and right of the human
-  assert.ok(d.iles.some((il) => il.z > 0) && d.iles.some((il) => il.z < 0));
+  // the crown faces the human: islands in front, to the left and to the right (none behind: the camera looks from the front)
+  assert.ok(d.iles.some((il) => il.z > 0) && d.iles.every((il) => il.z > -1e-6));
   assert.ok(d.iles.some((il) => il.x > 0) && d.iles.some((il) => il.x < 0));
   for (const f of d.fils.values()) assert.ok(Number.isFinite(f.x) && Number.isFinite(f.z));
 });
