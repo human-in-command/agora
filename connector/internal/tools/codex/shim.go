@@ -156,7 +156,7 @@ func (c *Codex) shimStart(data map[string]any, env map[string]string, svc contra
 	if source == "resume" {
 		eraseEnd(c.mailboxes, thread)
 	}
-	// Outside a repository: `aucun`. The repository comes from the directory alone:
+	// Outside git the repository stays empty: the connector resolves the approved project. It comes from the directory alone:
 	// ODEA_REPO would be the daemon's, not the session's.
 	repo := machine.EffectiveRepository(cwd, "", machine.GitRoot)
 	sig := contract.Signal{Tool: Tool, Key: thread, PID: pid, WithPID: true, Cwd: cwd, Source: source, Repository: repo}

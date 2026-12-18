@@ -457,7 +457,7 @@
    "reponse": {
     "v": 2,
     "code": 1,
-    "output": "refusal undeclared_session: this shell belongs to a session claude-code (process 3000) that is not declared on Odea (ODEA_OFF, odea off, startup hook ignored, or declaration failed) → declare it from this shell by replaying the startup hook: echo \"{\\\"session_id\\\":\\\"<session key>\\\"}\" | odea shim claude demarrer (outside a repository, it is declared with ODEA_REPO=aucun, the default; after odea off, odea on first); a shim that declares nothing says why in ~/.odea/logs/odea.log (\"hook ignored: …\")",
+    "output": "refusal undeclared_session: this shell belongs to a session claude-code (process 3000) that is not declared on Odea (ODEA_OFF, odea off, startup hook ignored, or declaration failed) → declare it from this shell by replaying the startup hook: echo \"{\\\"session_id\\\":\\\"<session key>\\\"}\" | odea shim claude demarrer (outside an approved project the session is not declared: approve its folder in the Machines view; after odea off, odea on first); a shim that declares nothing says why in ~/.odea/logs/odea.log (\"hook ignored: …\")",
     "notes": []
    }
   },
