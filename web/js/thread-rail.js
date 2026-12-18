@@ -247,6 +247,7 @@ export function threadFacts(t) {
   if (t.state !== 'open' && t.closed_at) {
     row(tp('fil.closed'), `${when(t.closed_at)} · `,
       t.closed_reason === 'cold' ? tp('fil.closed_cold') :
+        t.closed_reason === 'no_agent' ? tp('fil.closed_no_agent') :
         t.closed_reason === 'operator'
           ? [tp('fil.closed_by_operator_word'), t.conclusion ? ` : ${tp('ev.quoted', { texte: t.conclusion })}` : '']
           : [t.closed_by ? person(t.closed_by) : '—', t.conclusion ? ` : ${tp('ev.quoted', { texte: t.conclusion })}` : '']);

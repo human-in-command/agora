@@ -49,6 +49,7 @@ type WorkerConfig struct {
 	SilentLaunchWindow      time.Duration
 	FilingBreadcrumbDelay   time.Duration
 	ColdCloseAfter          time.Duration
+	NoAgentCloseAfter       time.Duration
 	ArchiveAfter            time.Duration
 	SessionExpireAfter      time.Duration
 	SessionExpireByAdapter  map[string]time.Duration
@@ -76,6 +77,7 @@ func DefaultWorkerConfig() WorkerConfig {
 		SilentLaunchWindow:      30 * time.Minute,
 		FilingBreadcrumbDelay:   2 * time.Minute,
 		ColdCloseAfter:          72 * time.Hour,
+		NoAgentCloseAfter:       domain.NoAgentCloseAfter,
 		ArchiveAfter:            240 * time.Hour,
 		SessionExpireAfter:      720 * time.Hour,
 		OrphanRequestedTimeout:  10 * time.Minute,
@@ -116,6 +118,9 @@ func (c WorkerConfig) withDefaults() WorkerConfig {
 	}
 	if c.ColdCloseAfter <= 0 {
 		c.ColdCloseAfter = d.ColdCloseAfter
+	}
+	if c.NoAgentCloseAfter <= 0 {
+		c.NoAgentCloseAfter = d.NoAgentCloseAfter
 	}
 	if c.ArchiveAfter <= 0 {
 		c.ArchiveAfter = d.ArchiveAfter
