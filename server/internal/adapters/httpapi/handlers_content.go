@@ -1901,89 +1901,11 @@ func (rt *Router) handleRemarkResolution(w http.ResponseWriter, r *http.Request,
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if _, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, true); err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	actorAgentID, _, whoName, err := rt.lookupDeckActor(r.Context(), actor)
+	rm, already, err := rt.resolveRemark(r.Context(), actor, threadID, remarkID, resolve)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-
-	var (
-		rm           domain.BlockRemark
-		authorName   string
-		authorType   string
-		deckArchived *time.Time
-		deckOwner    int64
-		blockOwner   *int64
-	)
-	err = rt.deps.DB.QueryRow(r.Context(), `
-		SELECT r.id, r.block_id, r.deck_id, r.thread_id, r.body, r.by_agent, r.by_session, r.at,
-		       r.anchor, r.anchor_version, r.resolved_at, COALESCE(r.resolved_by, ''),
-		       COALESCE(a.name, ''), COALESCE(a.agent_type, ''),
-		       d.archived_at, d.owner_agent, b.owner_agent
-		FROM block_remarks r
-		JOIN decks d ON d.id = r.deck_id
-		JOIN deck_threads dt ON dt.deck_id = r.deck_id AND dt.thread_id = $2
-		LEFT JOIN blocks b ON b.id = r.block_id
-		LEFT JOIN agents a ON a.id = r.by_agent
-		WHERE r.id = $1
-	`, remarkID, threadID).Scan(
-		&rm.ID, &rm.BlockID, &rm.DeckID, &rm.ThreadID, &rm.Body, &rm.ByAgent, &rm.BySession, &rm.At,
-		&rm.Anchor, &rm.AnchorVersion, &rm.ResolvedAt, &rm.ResolvedBy,
-		&authorName, &authorType,
-		&deckArchived, &deckOwner, &blockOwner,
-	)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Remark not found.", "Verify the remark ID."))
-			return
-		}
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("load remark %d: %w", remarkID, err))
-		return
-	}
-	if deckArchived != nil {
-		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeDocumentArchived, "This deck is archived.", "Restore the deck first."))
-		return
-	}
-	if actor.Kind != domain.ActorOperator {
-		owner := deckOwner
-		if blockOwner != nil {
-			owner = *blockOwner
-		}
-		if actorAgentID != rm.ByAgent && actorAgentID != owner {
-			WriteError(w, r, rt.deps.Logger, domain.Forbidden(apiv3.CodeNotAuthor, "Only the remark author or block owner can resolve or reopen this remark.", "Ask the author or an operator."))
-			return
-		}
-	}
-	rm.Author = domain.ActorIdentity{AgentID: rm.ByAgent, Name: authorName, AgentType: authorType}
-
-	already := (resolve && rm.ResolvedAt != nil) || (!resolve && rm.ResolvedAt == nil)
-	if !already {
-		if resolve {
-			now := rt.deps.Clock.Now().UTC()
-			if _, err := rt.deps.DB.Exec(r.Context(), `
-				UPDATE block_remarks SET resolved_at = $1, resolved_by = $2 WHERE id = $3
-			`, now, whoName, remarkID); err != nil {
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve remark %d: %w", remarkID, err))
-				return
-			}
-			rm.ResolvedAt = &now
-			rm.ResolvedBy = whoName
-		} else {
-			if _, err := rt.deps.DB.Exec(r.Context(), `
-				UPDATE block_remarks SET resolved_at = NULL, resolved_by = NULL WHERE id = $1
-			`, remarkID); err != nil {
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("reopen remark %d: %w", remarkID, err))
-				return
-			}
-			rm.ResolvedAt = nil
-			rm.ResolvedBy = ""
-		}
-	}
-
 	WriteJSON(w, http.StatusOK, map[string]any{
 		"remark":  remarkToJSON(rm),
 		"already": already,
