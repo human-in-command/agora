@@ -49,31 +49,7 @@ func defaultBuiltin() string {
 // goes through here: a failure keeps the messages in the box and sets the pause
 // (holdFailure); the next wake-up retries the holding.
 func (z *ZCode) handleHold(r *launchedConversation, l *zcodeDelivery) {
-	z.lmu.Lock()
-	leftovers := append([]string(nil), r.Ongoing...)
-	z.lmu.Unlock()
-	if len(leftovers) > 0 && !z.adoptedTurnInFlight(r) {
-		// handleHold is the only writer and it is synchronous: a leftover "encours" on entry
-		// can only be orphaned (turn cut by a restart of the connector). Its messages go back
-		// into the box — this wake-up takes them up. Except if the turn is re-adopted — the
-		// watcher set at resume waits for its end in the detached engine that survived;
-		// returning the messages now would make two turns of the same conversation.
-		d := z.inProgressFolder(r.Key)
-		var renderedSet int
-		for _, name := range leftovers {
-			if move(filepath.Join(d, name), filepath.Join(l.unread, name)) == nil {
-				renderedSet++
-			}
-		}
-		z.lmu.Lock()
-		r.Ongoing = nil
-		z.persist()
-		z.lmu.Unlock()
-		if renderedSet > 0 {
-			z.journal("conversation %s: %d message(s) returned to mailbox (turn in flight interrupted by restart)",
-				r.Key, renderedSet)
-		}
-	}
+	z.returnOrphanedTurn(r, l)
 	// a first turn "in flight" that this process does not watch and whose engine is dead
 	// is a leftover of a vanished connector — lowered here, otherwise the next test would
 	// freeze the conversation at each wake-up, without a word.
@@ -92,21 +68,8 @@ func (z *ZCode) handleHold(r *launchedConversation, l *zcodeDelivery) {
 	if z.planSuspended() {
 		return // plan exhausted, the messages wait in the box
 	}
-	// the take (re)starts from the LIVE engine — a conversation still marked held whose
-	// engine is dead (cut, crash) has it restarted here, the session is resumed there;
-	// without this check, the wake-up would send into a gone engine and burn a pause for
-	// nothing.
-	z.holding.mu.Lock()
-	mt := z.holding.byFolder[r.Folder]
-	alive := mt != nil && mt.m.Alive()
-	z.holding.mu.Unlock()
-	if !r.Hold || !alive {
-		if _, orElse, err := z.startHold(r); err != nil {
-			// an engine that does not start (ZCode update, protocol changed): logged, resumed
-			// when the pause expires.
-			z.holdFailure(r, orElse, err)
-			return
-		}
+	if !z.ensureHeldEngine(r) {
+		return
 	}
 	msgs := agoraMessages(l.unread)
 	if len(msgs) == 0 {
@@ -116,6 +79,64 @@ func (z *ZCode) handleHold(r *launchedConversation, l *zcodeDelivery) {
 	if len(taken) == 0 {
 		return
 	}
+	z.deliverTaken(r, l, text, taken)
+}
+
+// returnOrphanedTurn: a leftover "encours" on entry can only be orphaned (turn cut by
+// a restart of the connector): its messages go back into the box.
+func (z *ZCode) returnOrphanedTurn(r *launchedConversation, l *zcodeDelivery) {
+	z.lmu.Lock()
+	leftovers := append([]string(nil), r.Ongoing...)
+	z.lmu.Unlock()
+	if len(leftovers) == 0 || z.adoptedTurnInFlight(r) {
+		return
+	}
+	// handleHold is the only writer and it is synchronous: a leftover "encours" on entry
+	// can only be orphaned (turn cut by a restart of the connector). Its messages go back
+	// into the box — this wake-up takes them up. Except if the turn is re-adopted — the
+	// watcher set at resume waits for its end in the detached engine that survived;
+	// returning the messages now would make two turns of the same conversation.
+	d := z.inProgressFolder(r.Key)
+	var renderedSet int
+	for _, name := range leftovers {
+		if move(filepath.Join(d, name), filepath.Join(l.unread, name)) == nil {
+			renderedSet++
+		}
+	}
+	z.lmu.Lock()
+	r.Ongoing = nil
+	z.persist()
+	z.lmu.Unlock()
+	if renderedSet > 0 {
+		z.journal("conversation %s: %d message(s) returned to mailbox (turn in flight interrupted by restart)",
+			r.Key, renderedSet)
+	}
+}
+
+// ensureHeldEngine: the take (re)starts from the LIVE engine — a conversation still
+// marked held whose engine is dead (cut, crash) has it restarted here, the session is
+// resumed there; without this check, the wake-up would send into a gone engine and
+// burn a pause for nothing. False when the engine does not start.
+func (z *ZCode) ensureHeldEngine(r *launchedConversation) bool {
+	z.holding.mu.Lock()
+	mt := z.holding.byFolder[r.Folder]
+	alive := mt != nil && mt.m.Alive()
+	z.holding.mu.Unlock()
+	if r.Hold && alive {
+		return true
+	}
+	if _, orElse, err := z.startHold(r); err != nil {
+		// an engine that does not start (ZCode update, protocol changed): logged, resumed
+		// when the pause expires.
+		z.holdFailure(r, orElse, err)
+		return false
+	}
+	return true
+}
+
+// deliverTaken: sends the taken messages as one turn and files them as read, or back
+// into the box on failure.
+func (z *ZCode) deliverTaken(r *launchedConversation, l *zcodeDelivery, text string, taken []string) {
 	d := z.inProgressFolder(r.Key)
 	if err := os.MkdirAll(d, 0o700); err != nil {
 		return
