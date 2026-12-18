@@ -82,6 +82,71 @@ func ParseOutput(output string) Result {
 	return r
 }
 
+// exportUsage: the `usage` object of `export.json`.
+type exportUsage struct {
+	InputTokens       int64 `json:"input_tokens"`
+	OutputTokens      int64 `json:"output_tokens"`
+	CachedInputTokens int64 `json:"cached_input_tokens"`
+	TotalTokens       int64 `json:"total_tokens"`
+}
+
+// applyTo: the cached part of the input is inside InputTokens; the context is only
+// read from a single-step turn.
+func (u *exportUsage) applyTo(r *Result) {
+	r.Usage.Input = max(u.InputTokens-u.CachedInputTokens, 0)
+	r.Usage.Output = u.OutputTokens
+	r.Usage.CacheRead = u.CachedInputTokens
+	if r.Steps > 0 {
+		r.Usage.Requests = int64(r.Steps)
+	} else if u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
+		r.Usage.Requests = 1
+	}
+	if r.Steps == 1 {
+		tot := u.TotalTokens
+		if tot <= 0 {
+			tot = u.InputTokens + u.OutputTokens
+		}
+		if tot > 0 {
+			r.Context = tot
+		}
+	}
+}
+
+// exportStats: the `stats` object of `export.json`.
+type exportStats struct {
+	Steps                    int     `json:"steps"`
+	SessionPromptTokens      int64   `json:"session_prompt_tokens"`
+	SessionCompletionTokens  int64   `json:"session_completion_tokens"`
+	ContextTokens            int64   `json:"context_tokens"`
+	LastTurnPromptTokens     int64   `json:"last_turn_prompt_tokens"`
+	LastTurnCompletionTokens int64   `json:"last_turn_completion_tokens"`
+	SessionCost              float64 `json:"session_cost"`
+}
+
+// applyTo: fills what `usage` did not give; noUsage tells the document had no usage.
+func (s *exportStats) applyTo(r *Result, noUsage bool) {
+	if r.Steps == 0 && s.Steps > 0 {
+		r.Steps = s.Steps
+	}
+	if noUsage && s.SessionPromptTokens > 0 {
+		r.Usage.Input = s.SessionPromptTokens
+	}
+	if r.Usage.Output == 0 && s.SessionCompletionTokens > 0 {
+		r.Usage.Output = s.SessionCompletionTokens
+	}
+	if r.Usage.Requests == 0 && s.Steps > 0 {
+		r.Usage.Requests = int64(s.Steps)
+	}
+	if r.Cost == 0 && s.SessionCost > 0 {
+		r.Cost = s.SessionCost
+	}
+	if s.ContextTokens > 0 {
+		r.Context = s.ContextTokens
+	} else if s.LastTurnPromptTokens+s.LastTurnCompletionTokens > 0 {
+		r.Context = s.LastTurnPromptTokens + s.LastTurnCompletionTokens
+	}
+}
+
 // ParseExportJSON (pure): parses Vibe 3.x `export.json` written into `--output-dir`.
 func ParseExportJSON(raw []byte) Result {
 	var doc struct {
@@ -95,21 +160,8 @@ func ParseExportJSON(raw []byte) Result {
 			Message string `json:"message"`
 			Code    string `json:"code"`
 		} `json:"error"`
-		Usage *struct {
-			InputTokens       int64 `json:"input_tokens"`
-			OutputTokens      int64 `json:"output_tokens"`
-			CachedInputTokens int64 `json:"cached_input_tokens"`
-			TotalTokens       int64 `json:"total_tokens"`
-		} `json:"usage"`
-		Stats *struct {
-			Steps                    int     `json:"steps"`
-			SessionPromptTokens      int64   `json:"session_prompt_tokens"`
-			SessionCompletionTokens  int64   `json:"session_completion_tokens"`
-			ContextTokens            int64   `json:"context_tokens"`
-			LastTurnPromptTokens     int64   `json:"last_turn_prompt_tokens"`
-			LastTurnCompletionTokens int64   `json:"last_turn_completion_tokens"`
-			SessionCost              float64 `json:"session_cost"`
-		} `json:"stats"`
+		Usage  *exportUsage `json:"usage"`
+		Stats  *exportStats `json:"stats"`
 		Config *struct {
 			ActiveModel string `json:"active_model"`
 		} `json:"config"`
@@ -144,45 +196,10 @@ func ParseExportJSON(raw []byte) Result {
 		r.Model = strings.TrimSpace(doc.Config.ActiveModel)
 	}
 	if u := doc.Usage; u != nil {
-		r.Usage.Input = max(u.InputTokens-u.CachedInputTokens, 0) // the cached part is inside
-		r.Usage.Output = u.OutputTokens
-		r.Usage.CacheRead = u.CachedInputTokens
-		if r.Steps > 0 {
-			r.Usage.Requests = int64(r.Steps)
-		} else if u.TotalTokens > 0 || u.InputTokens > 0 || u.OutputTokens > 0 {
-			r.Usage.Requests = 1
-		}
-		if r.Steps == 1 {
-			tot := u.TotalTokens
-			if tot <= 0 {
-				tot = u.InputTokens + u.OutputTokens
-			}
-			if tot > 0 {
-				r.Context = tot
-			}
-		}
+		u.applyTo(&r)
 	}
-	if s := doc.Stats; s != nil {
-		if r.Steps == 0 && s.Steps > 0 {
-			r.Steps = s.Steps
-		}
-		if doc.Usage == nil && s.SessionPromptTokens > 0 {
-			r.Usage.Input = s.SessionPromptTokens
-		}
-		if r.Usage.Output == 0 && s.SessionCompletionTokens > 0 {
-			r.Usage.Output = s.SessionCompletionTokens
-		}
-		if r.Usage.Requests == 0 && s.Steps > 0 {
-			r.Usage.Requests = int64(s.Steps)
-		}
-		if r.Cost == 0 && s.SessionCost > 0 {
-			r.Cost = s.SessionCost
-		}
-		if s.ContextTokens > 0 {
-			r.Context = s.ContextTokens
-		} else if s.LastTurnPromptTokens+s.LastTurnCompletionTokens > 0 {
-			r.Context = s.LastTurnPromptTokens + s.LastTurnCompletionTokens
-		}
+	if st := doc.Stats; st != nil {
+		st.applyTo(&r, doc.Usage == nil)
 	}
 	return r
 }
@@ -256,15 +273,7 @@ func MergeResults(streamRes, exportRes, metaRes Result, errs string, exitErr err
 	} else if metaRes.Steps > 0 {
 		r.Steps = metaRes.Steps
 	}
-	// Usage: export.json (single-run exact, includes cache read) > meta.json.
-	if exportRes.Usage.Input > 0 || exportRes.Usage.Output > 0 || exportRes.Usage.CacheRead > 0 {
-		r.Usage = exportRes.Usage
-		if r.Usage.Requests == 0 && r.Steps > 0 {
-			r.Usage.Requests = int64(r.Steps)
-		}
-	} else if metaRes.Usage.Input > 0 || metaRes.Usage.Output > 0 {
-		r.Usage = metaRes.Usage
-	}
+	mergeUsage(&r, exportRes, metaRes)
 	// Context fill level: meta.json's `stats.context_tokens` is exact even on
 	// multi-step turns; fall back to export.json.
 	if metaRes.Context > 0 {
@@ -282,6 +291,29 @@ func MergeResults(streamRes, exportRes, metaRes Result, errs string, exitErr err
 	r.ErrMessage = exportRes.ErrMessage
 	r.ErrCode = exportRes.ErrCode
 
+	mergeEndError(&r, errs, exitErr)
+	if r.ErrStatus == 0 && (strings.Contains(r.ErrMessage, "429") || strings.Contains(errs, "429")) {
+		r.ErrStatus = 429
+	}
+	return r
+}
+
+// mergeUsage: the usage of the turn, from the best source available.
+func mergeUsage(r *Result, exportRes, metaRes Result) {
+	// Usage: export.json (single-run exact, includes cache read) > meta.json.
+	if exportRes.Usage.Input > 0 || exportRes.Usage.Output > 0 || exportRes.Usage.CacheRead > 0 {
+		r.Usage = exportRes.Usage
+		if r.Usage.Requests == 0 && r.Steps > 0 {
+			r.Usage.Requests = int64(r.Steps)
+		}
+	} else if metaRes.Usage.Input > 0 || metaRes.Usage.Output > 0 {
+		r.Usage = metaRes.Usage
+	}
+}
+
+// mergeEndError: the error message of a turn that did not finish, from stderr or the
+// exit error when export.json did not report one.
+func mergeEndError(r *Result, errs string, exitErr error) {
 	// Error detection when export.json reported a non-finished outcome or was absent.
 	if r.Outcome != "" && r.Outcome != "finished" && r.ErrMessage == "" {
 		if f := endErrors(errs); f != "" {
@@ -289,7 +321,7 @@ func MergeResults(streamRes, exportRes, metaRes Result, errs string, exitErr err
 		} else {
 			r.ErrMessage = r.Outcome
 		}
-	} else if r.Outcome == "" && exitErr != nil && exitErr != errProcessExited {
+	} else if r.Outcome == "" && exitErr != nil && !errors.Is(exitErr, errProcessExited) {
 		if r.ErrMessage == "" {
 			if f := endErrors(errs); f != "" {
 				r.ErrMessage = f
@@ -298,10 +330,6 @@ func MergeResults(streamRes, exportRes, metaRes Result, errs string, exitErr err
 			}
 		}
 	}
-	if r.ErrStatus == 0 && (strings.Contains(r.ErrMessage, "429") || strings.Contains(errs, "429")) {
-		r.ErrStatus = 429
-	}
-	return r
 }
 
 // Err: non-nil when the turn did not complete cleanly.
