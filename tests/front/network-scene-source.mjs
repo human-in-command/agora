@@ -1,0 +1,32 @@
+// The source text of the 3D Network scene, split over several modules (lot B5): the
+// scene itself plus the modules cut out of it, one per object. Source-reading tests use
+// this union so their assertions keep following the code, wherever it lives.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const JS = fileURLToPath(new URL('../../web/js/', import.meta.url));
+
+export const SCENE_MODULES = [
+  'network-scene.js',
+  'network-graph.js',
+  'network-textures.js',
+  'network-metal.js',
+  'network-render-kit.js',
+  'network-render-holo.js',
+  'network-render-plain.js',
+  'network-renders.js',
+  'network-facts.js',
+  'network-curves.js',
+  'network-caption.js',
+  'network-names.js',
+];
+
+/** The text of one module of the scene. */
+export function moduleSource(name) {
+  return readFileSync(JS + name, 'utf8');
+}
+
+/** The text of the whole scene: the union of its modules. */
+export function sceneSource() {
+  return SCENE_MODULES.map(moduleSource).join('\n');
+}

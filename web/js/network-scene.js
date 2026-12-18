@@ -7,7 +7,6 @@
  */
 
 import { localizeServerText, tn, tp } from './i18n-pure.js';
-import { presenceLine } from './guest-presence-pure.js';
 import { $, sessionAddress, ago, all, api, appendAll, clear, errorBox, sessionState, agoView, h, navigate, HUMAN_TYPE, doSessionName, statePill, textPresence, toolLabel } from './core.js';
 import { current } from './state.js';
 import { agentColor, repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThread, fmtNum, HALO_K, hlRow, threadLiveliness, colorsHuman, LINK_OP, loadNetwork, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, getNetworkLayers, periodLabel, REDUCED, renderNetwork, colorTemp, temperature, temperatureSerie, replayCut } from './network.js';
@@ -32,7 +31,7 @@ import { DA, drawFramePlate, drawEngraving, drawSlice, drawGlass, makeIsland, va
 import { G5, GLIDE, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
 import { humanPresenceLine, humanLastMessageText, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
 import { clockIcon } from './wakeups-display.js';
-import { dateOrTime, wakeupTip } from './wakeups-display-pure.js';
+import { wakeupTip } from './wakeups-display-pure.js';
 import { themeGroup } from './theme.js';
 import { graph } from './network-graph.js';
 import { gleamTexture, backgroundTexture } from './network-textures.js';
@@ -42,6 +41,7 @@ import { OFFERED_RENDERS, RENDERS, renderedName, selectRendered, rendered } from
 import { humKey, humanDrawnThreads, recentMin, relayedText, sessKey, sessionDrawnThreads } from './network-facts.js';
 import { detailSig, readCurves, readCurvesDay, tokensCurve } from './network-curves.js';
 import { updateCaption } from './network-caption.js';
+import { guestTag, humLabel, threadTag } from './network-names.js';
 export { graph };
 
 // -- the 3D graph ------------------------------------------------------------------
@@ -2986,62 +2986,6 @@ function clearBeams() {
     for (const ln of f.lignes) { scene.remove(ln); ln.geometry.dispose(); ln.material.dispose(); }
   }
   graph.faisceaux.clear();
-}
-
-/**
- * The label of a human: "emma · humain". No code nor repository: they have none; the name
- * is enough, the type says the rest. The machine lives in the tooltip (handle name@machine).
- */
-export function humLabel(x) {
-  return x ? x.name.charAt(0).toUpperCase() + x.name.slice(1) : '';
-}
-
-/**
- * the label of a guest, "Jean" then "INVITÉ" in amber (redone only if the name changes).
- */
-const SHORT_STATE = { ecoute: 'en écoute', actif: 'actif', vu: 'vu récemment', muet: 'muet' };
-
-function guestTag(el, x) {
-  const name = x.display_name || humLabel(x);
-  // their presence ("listening", "silent for 40 min") reads there.
-  const near = x.active ? presenceLine({ presence: x.presence }) : null;
-  const sig = `${name}|${x.active ? 1 : 0}|${near ? near.etat : ''}`;
-  if (!el || el.dataset.inv === sig) return;
-  el.dataset.inv = sig;
-  // closed access, pale (they spoke in the period).
-  el.classList.toggle('clos', !x.active);
-  el.replaceChildren(...[document.createTextNode(name),
-    h('span', { class: 'gl-inv', text: x.active ? tr('net.guest') : tr('net.guest_closed') }),
-    near ? h('span', { class: `gl-pres ${near.etat}`, text: tr('net.guest_' + near.etat) || SHORT_STATE[near.etat] || '' }) : null].filter(Boolean));
-  el.title = near ? `${name} — ${near.texte}` : '';
-}
-
-/**
- * The subject of a thread, cut at 40 characters, then its number of messages over the
- * period, on hover only.
- */
-function labelThread(t) {
-  return t.subject.length > 34 ? t.subject.slice(0, 33) + '…' : t.subject;
-}
-
-/**
- * the label of a thread, and before its subject, if it has a coming wake-up, the clock and
- * its time ("13:01", or "16/11" another day), before the subject, so the ellipsis never cuts
- * it. No mark in 3D: a thread whose label is hidden (overlap) does not show it. Rebuilt only
- * when the time or subject changes.
- */
-function threadTag(el, t) {
-  const pr = armedWakeup(t);
-  const whenAt = pr ? dateOrTime(pr.at) : '';
-  const subject = labelThread(t);
-  const sig = `${whenAt}|${subject}`;
-  if (el.dataset.sig === sig) return;
-  el.dataset.sig = sig;
-  el.textContent = subject;
-  if (whenAt) {
-    el.prepend(h('span', { class: 'gl-wakeup', title: wakeupTip(pr) },
-      clockIcon(), whenAt));
-  }
 }
 
 /**
