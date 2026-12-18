@@ -124,19 +124,25 @@ function fetchHandler(path, query) {
   return Promise.resolve(ok({}));
 }
 
-globalThis.Node = FakeNode;
-globalThis.document = new FakeDocument();
-globalThis.navigator = { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' };
-globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
-globalThis.window = globalThis;
-globalThis.dispatchEvent = () => true;
-globalThis.CustomEvent = class CustomEvent {
+// Node 22 exposes some globals (navigator, ...) as getter-only accessors: plain assignment
+// throws there. Install every global with defineProperty so the test runs on Node 20 and 22.
+function installGlobal(name, value) {
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+
+installGlobal('Node', FakeNode);
+installGlobal('document', new FakeDocument());
+installGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' });
+installGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
+installGlobal('window', globalThis);
+installGlobal('dispatchEvent', () => true);
+installGlobal('CustomEvent', class CustomEvent {
   constructor(type, opts) { this.type = type; Object.assign(this, opts || {}); }
-};
-globalThis.location = { origin: 'http://odea.test', pathname: '/', search: '', hash: '' };
-globalThis.fetch = (path, query) => fetchHandler(path, query);
-globalThis.setInterval = (fn, ms) => { const id = nextInterval++; intervals.set(id, { fn, ms }); return id; };
-globalThis.clearInterval = (id) => { intervals.delete(id); };
+});
+installGlobal('location', { origin: 'http://odea.test', pathname: '/', search: '', hash: '' });
+installGlobal('fetch', (path, query) => fetchHandler(path, query));
+installGlobal('setInterval', (fn, ms) => { const id = nextInterval++; intervals.set(id, { fn, ms }); return id; });
+installGlobal('clearInterval', (id) => { intervals.delete(id); });
 Date.now = () => clock;
 
 const MC = await import('../../web/js/machine-connect.js');
