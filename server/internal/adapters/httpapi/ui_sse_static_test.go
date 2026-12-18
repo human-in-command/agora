@@ -313,7 +313,6 @@ func (f *fakeUIRepo) UserHasAnyThread(context.Context, int64) (bool, error) {
 	return false, nil
 }
 
-
 func (f *fakeUIRepo) FindParticipatingHumanForErase(context.Context, int64, int64) (int64, string, error) {
 	return 0, "", nil
 }

@@ -126,9 +126,9 @@ func TestUIRepoUserHasAnyThreadPG17(t *testing.T) {
 	}
 	var ownerAgentID, guestAgentID, threadID int64
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO agents (machine_id, name, agent_type, repo, user_id, created_at, last_seen_at)
-		VALUES ($1, 'owner-agent', 'claude-code', 'agora', $2, $3, $3) RETURNING id
-	`, mach.ID, owner.ID, now).Scan(&ownerAgentID); err != nil {
+		INSERT INTO agents (machine_id, name, agent_type, repo, created_at, last_seen_at)
+		VALUES ($1, 'owner-agent', 'claude-code', 'agora', $2, $2) RETURNING id
+	`, mach.ID, now).Scan(&ownerAgentID); err != nil {
 		t.Fatalf("insert owner agent: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `

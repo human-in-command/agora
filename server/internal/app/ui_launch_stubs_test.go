@@ -29,8 +29,6 @@ func (s *stubToolAccountUIRepo) UserHasAnyThread(context.Context, int64) (bool, 
 	return false, nil
 }
 
-
-
 func (s *stubMachineActionsUIRepo) ListLaunchInventoryChoices(context.Context, int64) ([]ports.LaunchInventoryChoice, error) {
 	return nil, nil
 }
@@ -47,8 +45,6 @@ func (s *stubMachineActionsUIRepo) UserHasAnyThread(context.Context, int64) (boo
 	return false, nil
 }
 
-
-
 func (s *stubUIOperationsRepo) ListLaunchInventoryChoices(context.Context, int64) ([]ports.LaunchInventoryChoice, error) {
 	return nil, nil
 }
@@ -64,8 +60,6 @@ func (s *stubUIOperationsRepo) ListLaunchMachines(context.Context, int64) ([]por
 func (s *stubUIOperationsRepo) UserHasAnyThread(context.Context, int64) (bool, error) {
 	return false, nil
 }
-
-
 
 func (s *stubUIThreadSettingsRepo) ListLaunchInventoryChoices(context.Context, int64) ([]ports.LaunchInventoryChoice, error) {
 	return nil, nil

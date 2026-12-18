@@ -40,8 +40,6 @@ func (s *stubUILaunchRepo) UserHasAnyThread(context.Context, int64) (bool, error
 	return false, nil
 }
 
-
-
 func TestGetLaunchOffersSnapshotEmptyInstallations(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 14, 7, 0, 0, 0, time.UTC)
