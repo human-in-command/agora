@@ -13,7 +13,9 @@ import (
 // have not reached (thread_receipts.received_upto behind it). The lag is
 // read from receipts only: a session that received the messages but stayed
 // silent is normal and never appears here (#1039). Reachability is the
-// session's own heartbeat (sessions.last_seen_at).
+// session's own heartbeat (sessions.last_seen_at). Sessions that have written
+// or reacted in the thread after the lagging message are excluded, so a live
+// session reading messages without advancing its receipt is not falsely alerted.
 func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now time.Time, maxOnlineAge time.Duration) ([]ports.MessageNotReceivedCandidate, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
@@ -43,6 +45,18 @@ func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now t
 		  AND s.push_paused_at IS NULL
 		  AND s.delivery_blocked IS NULL
 		  AND s.last_seen_at >= $1
+		  AND NOT EXISTS (
+              SELECT 1 FROM messages wm 
+              WHERE wm.thread_id = tp.thread_id 
+                AND wm.author_session = s.id 
+                AND wm.id > COALESCE(r.received_upto, 0)
+          )
+		  AND NOT EXISTS (
+              SELECT 1 FROM reactions wr 
+              WHERE wr.thread_id = tp.thread_id 
+                AND wr.session_id = s.id 
+                AND wr.message_id > COALESCE(r.received_upto, 0)
+          )
 		GROUP BY s.id, a.id, m.name, tp.thread_id
 		ORDER BY lagging_since ASC, s.id ASC, tp.thread_id ASC
 	`, now.Add(-maxOnlineAge))
