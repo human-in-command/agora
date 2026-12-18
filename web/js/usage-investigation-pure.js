@@ -43,7 +43,7 @@ import {
 } from './plan-metering-ribbon-pure.js';
 
 export const USAGE_PRESETS = Object.freeze(['15m', '1h', '5h', '24h', '7d', '30d', '90d', 'quota', 'all']);
-export const USAGE_METRICS = Object.freeze(['requests', 'quota', 'active', 'sessions', 'raw']);
+export const USAGE_METRICS = Object.freeze(['quota', 'requests', 'active', 'sessions', 'raw']);
 /** Share of the model's own context window above which `high_ctx` fires (#1039). */
 export const HIGH_CONTEXT_RATIO = 0.75;
 

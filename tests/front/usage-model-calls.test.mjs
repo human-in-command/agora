@@ -1,6 +1,8 @@
-// Model calls lead the Usage screen: the billing tier breakdown and the token rate
-// chart lead with the number of model calls per tier, tokens stay shown below, and
-// the "active tokens" label reads "tokens outside cache" in both catalogs.
+// Model calls on the Usage screen: the billing tier breakdown leads each tile with the
+// number of model calls per tier (tokens below, every figure stack tooltipped), the
+// metric selector keeps quota first with model calls second, the chart defaults to
+// quota and falls back to model calls when no quota reading exists, and the
+// "active tokens" label reads "tokens outside cache" in both catalogs.
 // COMMAND (from repository root):
 //   node --test tests/front/usage-model-calls.test.mjs
 
@@ -36,14 +38,14 @@ test('the billing tier breakdown leads each tier with its model calls, tokens be
   assert.ok(Math.abs(out.rows.reduce((a, r) => a + r.callShare, 0) - 1) < 1e-12);
 });
 
-test('the metric selector leads with model calls', () => {
-  assert.equal(USAGE_METRICS[0], 'requests');
+test('the metric selector keeps quota first, model calls second, and defaults to quota', () => {
+  assert.deepEqual(USAGE_METRICS, ['quota', 'requests', 'active', 'sessions', 'raw']);
   assert.equal(translate('en', 'usage.metric_requests'), 'Model calls');
   assert.equal(translate('fr', 'usage.metric_requests'), 'Appels modèle');
   assert.equal(translate('en', 'usage.chart_title_requests'), 'Model call pace');
   assert.equal(translate('fr', 'usage.chart_title_requests'), 'Rythme des appels modèle');
   const js = read('web/js/usage.js');
-  assert.match(js, /storedMetric : 'requests'/, 'the chart must default to the model calls metric');
+  assert.match(js, /storedMetric : 'quota'/, 'the chart must default to the quota metric');
 });
 
 test('the token rate chart falls back to model calls when quota is unmeasured', () => {
@@ -71,11 +73,15 @@ test('the token rate chart draws a calls view by billing tier', () => {
   assert.match(controls, /'billing_tier', 'provider', 'account'/);
 });
 
-test('the billing band wires the calls figure and the call-share bar', () => {
+test('the billing band wires the calls figure, the call-share bar, and figure tooltips', () => {
   const panels = read('web/js/usage-panels.js');
   assert.match(panels, /co-bill-calls/);
   assert.match(panels, /r\.callShare/);
   assert.match(panels, /breakdown\.totalCalls > 0 \? r\.callShare/);
+  // Each figure stack names what it measures via a tooltip reusing the metric catalog keys.
+  assert.match(panels, /co-bill-calls', title: tr\('usage\.metric_requests'\)/);
+  assert.match(panels, /co-bill-tok', title: tr\('usage\.metric_active'\)/);
+  assert.match(panels, /co-bill-sess', title: tr\('usage\.metric_sessions'\)/);
   const css = read('web/css/usage-table.css');
   assert.match(css, /\.co-bill-figs/);
   assert.match(css, /\.co-bill-calls/);
