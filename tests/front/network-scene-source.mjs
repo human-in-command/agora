@@ -29,6 +29,7 @@ export const SCENE_MODULES = [
   'network-links.js',
   'network-electrons.js',
   'network-zone.js',
+  'network-envelopes.js',
   'network-session-state.js',
 ];
 
