@@ -369,22 +369,35 @@ func (c *acpClient) handleLine(raw []byte) {
 	}
 }
 
+// acpUpdate: the part of a `session/update` notification the connector reads.
+type acpUpdate struct {
+	SessionUpdate string `json:"sessionUpdate"`
+	Used          *int64 `json:"used"`
+	Content       *struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"content"`
+}
+
+// usageKnown: a `usage_update` carrying a positive context fill.
+func (u *acpUpdate) usageKnown() bool {
+	return u.SessionUpdate == "usage_update" && u.Used != nil && *u.Used > 0
+}
+
+// showsActivity: the kinds of update that prove an in-flight prompt is running.
+func (u *acpUpdate) showsActivity() bool {
+	su := u.SessionUpdate
+	return su == "usage_update" || su == "agent_message_chunk" || su == "agent_thought_chunk" || su == "user_message_chunk" || su == "tool_call"
+}
+
 func (c *acpClient) handleUpdate(raw json.RawMessage) {
 	var p struct {
-		Update struct {
-			SessionUpdate string `json:"sessionUpdate"`
-			Used          *int64 `json:"used"`
-			Content       *struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
-			} `json:"content"`
-		} `json:"update"`
+		Update acpUpdate `json:"update"`
 	}
 	if json.Unmarshal(raw, &p) != nil {
 		return
 	}
-	su := p.Update.SessionUpdate
-	if su == "usage_update" && p.Update.Used != nil && *p.Update.Used > 0 {
+	if p.Update.usageKnown() {
 		used := *p.Update.Used
 		at := nowISO()
 		c.mu.Lock()
@@ -398,38 +411,43 @@ func (c *acpClient) handleUpdate(raw json.RawMessage) {
 	// messages and accumulate the start of the reply text for the log. If a new
 	// session/prompt has just made the previous turn yield (ACP steering), only the
 	// current prompt (highest id) receives the following chunks.
-	if su == "usage_update" || su == "agent_message_chunk" || su == "agent_thought_chunk" || su == "user_message_chunk" || su == "tool_call" {
-		var callback func()
-		c.mu.Lock()
-		var maxID int64
-		var att *acpPromptWait
-		for id, cand := range c.prompts {
-			if att == nil || id > maxID {
-				maxID, att = id, cand
-			}
-		}
-		if att != nil {
-			if su == "agent_message_chunk" && p.Update.Content != nil && p.Update.Content.Text != "" &&
-				att.text.Len() < acpSummaryText {
-				rest := acpSummaryText - att.text.Len()
-				txt := p.Update.Content.Text
-				if len(txt) > rest {
-					txt = txt[:rest]
-				}
-				att.text.WriteString(txt)
-			}
-			if att.onInput != nil && !att.seenEntry &&
-				((su == "usage_update" && p.Update.Used != nil && *p.Update.Used > 0) ||
-					su == "agent_message_chunk" || su == "agent_thought_chunk" || su == "user_message_chunk" || su == "tool_call") {
-				att.seenEntry = true
-				callback = att.onInput
-			}
-		}
-		c.mu.Unlock()
-		if callback != nil {
+	if p.Update.showsActivity() {
+		if callback := c.feedLatestPrompt(&p.Update); callback != nil {
 			callback()
 		}
 	}
+}
+
+// feedLatestPrompt: hands the update to the current prompt (highest id) and returns
+// the input callback to fire if this is its first sign of activity.
+func (c *acpClient) feedLatestPrompt(u *acpUpdate) func() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var maxID int64
+	var att *acpPromptWait
+	for id, cand := range c.prompts {
+		if att == nil || id > maxID {
+			maxID, att = id, cand
+		}
+	}
+	if att == nil {
+		return nil
+	}
+	if u.SessionUpdate == "agent_message_chunk" && u.Content != nil && u.Content.Text != "" &&
+		att.text.Len() < acpSummaryText {
+		rest := acpSummaryText - att.text.Len()
+		txt := u.Content.Text
+		if len(txt) > rest {
+			txt = txt[:rest]
+		}
+		att.text.WriteString(txt)
+	}
+	// A usage_update with no positive fill does not count as a sign of input.
+	if att.onInput != nil && !att.seenEntry && (u.SessionUpdate != "usage_update" || u.usageKnown()) {
+		att.seenEntry = true
+		return att.onInput
+	}
+	return nil
 }
 
 func (c *acpClient) closeAllPending(baseErr error) {
