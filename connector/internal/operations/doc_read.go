@@ -127,37 +127,7 @@ func (g *Operations) docRead(thread, rawTarget string) (Output, error) {
 			" · " + docStateLabel(d) + " · " + docNatureLabel(d) + " · " + docRoundLabel(d) +
 			" · " + nBlocks(d.Get("block_count")) + " · " + Who(d.Get("owner")) + audienceMark(d) + ")",
 	}
-	if d.Has("is_origin") && !pyjson.Truthy(d.Get("is_origin")) {
-		if oid, ok := pyjson.Int(d.Get("origin_thread_id")); ok && oid > 0 {
-			meta := "attached from thread #" + strconv.FormatInt(oid, 10)
-			if subj := OneLine(d.Get("origin_thread_subject"), 80); subj != "" {
-				meta = "attached from thread \"" + subj + "\" (#" + strconv.FormatInt(oid, 10) + ")"
-			}
-			if s(pyjson.Or(d.Get("effective_access_mode"), d.Get("access_mode"))) == "read" {
-				meta += " · read-only"
-			}
-			lines = append(lines, meta)
-		}
-	} else if attached := iterable(pyjson.Or(d.Get("attached_threads"), []any{})); len(attached) > 0 {
-		var shared []string
-		for _, ax := range attached {
-			ao := pyjson.Obj(ax)
-			if ao == nil {
-				continue
-			}
-			item := "#" + s(ao.Get("thread_id"))
-			if subj := OneLine(ao.Get("thread_subject"), 60); subj != "" {
-				item += " \"" + subj + "\""
-			}
-			if s(ao.Get("access_mode")) == "read" {
-				item += " [read-only]"
-			}
-			shared = append(shared, item)
-		}
-		if len(shared) > 0 {
-			lines = append(lines, "shared in: "+strings.Join(shared, ", "))
-		}
-	}
+	lines = append(lines, docOriginLines(d)...)
 	if pyjson.Truthy(d.Get("archived_at")) {
 		by := ""
 		if p := s(pyjson.Or(d.Get("archived_by"), "")); p != "" {
@@ -176,6 +146,45 @@ func (g *Operations) docRead(thread, rawTarget string) (Output, error) {
 		lines = append(lines, formatDocBlock(deckID, pos, b)...)
 	}
 	return Output{Text: attached(lines), Raw: raw}, nil
+}
+
+// docOriginLines: where the document comes from (attached from another thread) or
+// the threads it is shared in.
+func docOriginLines(d *pyjson.Object) []string {
+	if d.Has("is_origin") && !pyjson.Truthy(d.Get("is_origin")) {
+		oid, ok := pyjson.Int(d.Get("origin_thread_id"))
+		if !ok || oid <= 0 {
+			return nil
+		}
+		meta := "attached from thread #" + strconv.FormatInt(oid, 10)
+		if subj := OneLine(d.Get("origin_thread_subject"), 80); subj != "" {
+			meta = "attached from thread \"" + subj + "\" (#" + strconv.FormatInt(oid, 10) + ")"
+		}
+		if s(pyjson.Or(d.Get("effective_access_mode"), d.Get("access_mode"))) == "read" {
+			meta += " · read-only"
+		}
+		return []string{meta}
+	}
+	attached := iterable(pyjson.Or(d.Get("attached_threads"), []any{}))
+	var shared []string
+	for _, ax := range attached {
+		ao := pyjson.Obj(ax)
+		if ao == nil {
+			continue
+		}
+		item := "#" + s(ao.Get("thread_id"))
+		if subj := OneLine(ao.Get("thread_subject"), 60); subj != "" {
+			item += " \"" + subj + "\""
+		}
+		if s(ao.Get("access_mode")) == "read" {
+			item += " [read-only]"
+		}
+		shared = append(shared, item)
+	}
+	if len(shared) == 0 {
+		return nil
+	}
+	return []string{"shared in: " + strings.Join(shared, ", ")}
 }
 
 func formatDocBlock(deckID, pos string, b *pyjson.Object) []string {
