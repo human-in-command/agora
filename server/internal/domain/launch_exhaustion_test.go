@@ -137,6 +137,10 @@ func TestExhaustedRefusalCarriesResetInTextAndDetails(t *testing.T) {
 	if ref.Details["resets_at"] != "2026-01-01T14:00:00Z" {
 		t.Fatalf("details.resets_at = %v, want 2026-01-01T14:00:00Z", ref.Details["resets_at"])
 	}
+	// The interface writes its sentence from the label and tool as data (#1039).
+	if ref.Details["label"] != "Anthropic Pro" || ref.Details["tool"] != "claude-code" {
+		t.Fatalf("details label/tool = %v/%v, want Anthropic Pro/claude-code", ref.Details["label"], ref.Details["tool"])
+	}
 	if !strings.Contains(ref.WhatToDo, "--confirm-exhausted") {
 		t.Fatalf("what_to_do must name the flag, got %q", ref.WhatToDo)
 	}

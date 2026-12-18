@@ -227,6 +227,35 @@ func TestNormalizeToolAliasAndSpawnFailureFormatting(t *testing.T) {
 	}
 }
 
+// The refusal event carries the structured facts (repository, exhausted
+// account) the interface writes its translated sentence from (#1039), and
+// never identifiers like machine_id/key.
+func TestFormatSpawnRefusalMessageCarriesRefusalDetails(t *testing.T) {
+	details := map[string]any{
+		"repository": "odea", "path": "/home/dev/odea", "machine_id": int64(7), "key": "/home/dev/odea",
+		"label": "Anthropic Pro", "resets_at": "2026-01-01T14:00:00Z",
+	}
+	_, evData := formatSpawnRefusalMessage("reviewer", "host-a", "opencode", "", "raw why",
+		"repository_needs_approval", details, 55, 55)
+	var ev map[string]any
+	if err := json.Unmarshal(evData, &ev); err != nil {
+		t.Fatalf("unmarshal event_data: %v", err)
+	}
+	for k, want := range map[string]any{
+		"reason_code": "repository_needs_approval", "repository": "odea",
+		"path": "/home/dev/odea", "label": "Anthropic Pro", "resets_at": "2026-01-01T14:00:00Z",
+	} {
+		if ev[k] != want {
+			t.Errorf("ev[%q] = %v, want %v (ev=%v)", k, ev[k], want, ev)
+		}
+	}
+	for _, banned := range []string{"machine_id", "key"} {
+		if _, ok := ev[banned]; ok {
+			t.Errorf("ev must not carry %q: %v", banned, ev)
+		}
+	}
+}
+
 // A launch that names a tool the owner keeps out says which tool, which
 // machine, the gesture and who can do it — and carries the decision code.
 func TestOwnerKeptOutRefusal(t *testing.T) {

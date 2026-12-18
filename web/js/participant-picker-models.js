@@ -13,6 +13,7 @@
 import { tp } from './i18n-pure.js';
 import { api, clear, h, toolName } from './core.js';
 import { offerModelSubscription } from './agent-address-pure.js';
+import { launchRefusalText } from './spawn-refusal-pure.js';
 import {
   autoLaunchRole, chosenModelLabel, creationModel, currentIndex, includeAutoDraft,
   initialModel, launchSelectionFields, listText, modelCatalog, pickerKey,
@@ -37,7 +38,7 @@ export function cachedQuotas() {
 export function exhaustedRefusal(err) {
   const b = err && err.body;
   if (!err || err.status !== 409 || !b || b.error !== 'account_exhausted') return null;
-  return { why: typeof b.why === 'string' ? b.why : '' };
+  return { why: launchRefusalText(err) || (typeof b.why === 'string' ? b.why : '') };
 }
 
 /** The last arbitration view read, reused as the first paint of a new window. */

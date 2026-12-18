@@ -118,3 +118,24 @@ func TestRefusalCodeFormatting(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeLaunchReasonCodeTranslatedCodes(t *testing.T) {
+	t.Parallel()
+	translated := map[string]RefusalCode{
+		"tool_to_confirm":             CodeToolToConfirm,
+		"tool_excluded":               CodeToolExcluded,
+		"no_usable_model":             CodeNoUsableModel,
+		"repository_needs_approval":   CodeRepositoryNeedsApproval,
+		"repository_not_approved":     CodeRepositoryNotApproved,
+		"account_exhausted":           CodeAccountExhausted,
+		" Repository_Needs_Approval ": CodeRepositoryNeedsApproval,
+	}
+	for raw, want := range translated {
+		if got := NormalizeLaunchReasonCode(raw); got != want {
+			t.Errorf("NormalizeLaunchReasonCode(%q) = %q, want %q", raw, got, want)
+		}
+	}
+	if got := NormalizeLaunchReasonCode("something_else"); got != "" {
+		t.Errorf("unknown code normalized to %q, want empty (raw text path)", got)
+	}
+}

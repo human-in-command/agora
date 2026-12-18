@@ -248,6 +248,10 @@ const (
 
 	// A spawn that asks for no model, on a tool that knows none it may run.
 	CodeNoUsableModel RefusalCode = "no_usable_model"
+
+	// A spawn aimed at a subscription with no credit left (#912): the
+	// interface writes its sentence from the structured details.
+	CodeAccountExhausted RefusalCode = "account_exhausted"
 )
 
 // NormalizeLaunchReasonCode returns the canonical code of a launch refusal the
@@ -260,6 +264,12 @@ func NormalizeLaunchReasonCode(raw string) RefusalCode {
 		return CodeToolExcluded
 	case CodeNoUsableModel:
 		return CodeNoUsableModel
+	case CodeRepositoryNeedsApproval:
+		return CodeRepositoryNeedsApproval
+	case CodeRepositoryNotApproved:
+		return CodeRepositoryNotApproved
+	case CodeAccountExhausted:
+		return CodeAccountExhausted
 	}
 	return ""
 }

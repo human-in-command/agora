@@ -10,7 +10,7 @@ import (
 
 // CodeAccountExhausted is the 409 code for an explicit launch or handoff aimed at
 // a subscription with no credit left, or paused for quota (#912).
-const CodeAccountExhausted apiv3.RefusalCode = "account_exhausted"
+const CodeAccountExhausted apiv3.RefusalCode = apiv3.CodeAccountExhausted
 
 // ExhaustedRefusal is the deterministic 409 for an explicit launch or handoff
 // aimed at an exhausted or quota-paused subscription. The reset, when known, is
@@ -28,6 +28,8 @@ func ExhaustedRefusal(acc ToolAccount, tool string, w *QuotaWindow) *Refusal {
 		"provider":   prov,
 		"account_id": acc.ID,
 		"window":     window,
+		"label":      label,
+		"tool":       strings.TrimSpace(tool),
 	}
 	if w.ResetsAt != nil {
 		reset := w.ResetsAt.UTC()

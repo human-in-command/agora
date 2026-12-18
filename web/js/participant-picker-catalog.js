@@ -20,6 +20,7 @@ import {
   sessionInitials, splitSessionsByRepo,
 } from './machines-pure.js';
 import { exhaustedRefusal } from './participant-picker-models.js';
+import { launchRefusalText } from './spawn-refusal-pure.js';
 
 // The candidates name a human `human`; the routes not moved yet, `humain`.
 const isHumanType = (t) => t === 'human' || t === HUMAN_TYPE;
@@ -261,7 +262,7 @@ export function createCatalog(ctx) {
         const ex = exhaustedRefusal(e);
         if (ex) { ctx.markExhausted(l.id, ex.why); return; }
         l.approbation = approvalRequested(e);
-        l.erreur = missingRefusal(e, reqBody) || (e.body && e.body.why) || tp('cp.launch_refused');
+        l.erreur = missingRefusal(e, reqBody) || launchRefusalText(e, reqBody) || (e.body && e.body.why) || tp('cp.launch_refused');
         ctx.paintAll();
         return;
       }
@@ -307,7 +308,7 @@ export function createCatalog(ctx) {
         if (ex) ctx.markExhausted(l.id, ex.why);
         else {
           l.epuise = null;
-          l.erreur = missingRefusal(e, reqBody) || (e.body && e.body.why) || tp('cp.launch_refused');
+          l.erreur = missingRefusal(e, reqBody) || launchRefusalText(e, reqBody) || (e.body && e.body.why) || tp('cp.launch_refused');
           ctx.paintAll();
         }
         return;

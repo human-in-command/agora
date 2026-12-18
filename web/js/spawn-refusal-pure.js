@@ -11,6 +11,7 @@
  */
 
 import { currentAppLanguage, tp } from './i18n-pure.js';
+import { formatDateTime } from './formats-pure.js';
 
 export function formatSpawnRefusalHeadline(d) {
   const isEn = currentAppLanguage() === 'en';
@@ -29,6 +30,16 @@ export function formatSpawnRefusalHeadline(d) {
   return headline;
 }
 
+/** The exhausted-subscription sentence (#912, #1039): label/tool as data, remedy included. */
+export function exhaustedFailureText(d) {
+  const main = tp('ev.account_exhausted', { label: String(d.label || d.provider || '').trim(), outil: String(d.tool || '').trim() });
+  const reset = d.resets_at ? new Date(d.resets_at) : null;
+  if (reset && Number.isFinite(reset.getTime())) {
+    return `${main} ${tp('ev.account_exhausted_reset', { reset: formatDateTime(reset, currentAppLanguage()) })}`;
+  }
+  return main;
+}
+
 /** The cause of a failure, then what to do when Odea knows it. */
 export function failureReason(d) {
   const reason = String(d.reason || d.raison || '').trim();
@@ -36,13 +47,51 @@ export function failureReason(d) {
     const what = tp('ev.sign_in_again', { outil: d.tool || '', suite: d.machine ? tp('ev.on_machine', { machine: d.machine }) : '' });
     return reason ? `${reason}. ${what}` : what;
   }
-  // A tool the owner keeps out: the sentence comes from the code, with the
-  // tool and the machine as data; the raw reason stays for any other case.
+  // A known launch refusal: the sentence comes from the code, with its facts
+  // as data and the remedy in the interface language (#1039); the raw reason
+  // stays only for a code the interface does not know.
   const code = String(d.reason_code || '').trim();
   if (code === 'tool_to_confirm' || code === 'tool_excluded' || code === 'no_usable_model') {
     return tp(`ev.${code}`, { outil: d.tool || '', machine: d.machine || '' });
   }
+  if (code === 'repository_needs_approval' || code === 'repository_not_approved') {
+    return tp('ev.repository_needs_approval', {
+      repository: String(d.repository || d.path || '').trim(),
+      machine: d.machine || '', outil: d.tool || '',
+    });
+  }
+  if (code === 'account_exhausted') return exhaustedFailureText(d);
   return reason;
+}
+
+/**
+ * The interface-language sentence (with remedy) of a synchronous launch
+ * refusal, from its code and structured details; null when the code is not
+ * one the interface translates (#1039). `err`: the `api()` error
+ * (`{status, body}`); `body`: what was sent (`machine`, `tool`, `repository`).
+ */
+export function launchRefusalText(err, body) {
+  const b = err && err.body;
+  if (!b) return null;
+  const code = String(b.error || b.reason_code || '').trim();
+  const sent = body || {};
+  const val = (...keys) => {
+    for (const k of keys) { if (b[k]) return String(b[k]); if (sent[k]) return String(sent[k]); }
+    return '';
+  };
+  if (code === 'repository_needs_approval' || code === 'repository_not_approved') {
+    return tp('ev.repository_needs_approval', {
+      repository: val('path', 'repository', 'folder'),
+      machine: val('machine'), outil: val('tool'),
+    });
+  }
+  if (code === 'tool_to_confirm' || code === 'tool_excluded' || code === 'no_usable_model') {
+    return tp(`ev.${code}`, { outil: val('tool'), machine: val('machine') });
+  }
+  if (code === 'account_exhausted') {
+    return exhaustedFailureText({ label: val('label', 'provider'), tool: val('tool'), resets_at: b.resets_at || '' });
+  }
+  return null;
 }
 
 /**
