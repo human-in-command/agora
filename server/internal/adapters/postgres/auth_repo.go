@@ -307,18 +307,22 @@ func (r *AuthRepo) RecordUILogin(ctx context.Context, userID *int64, ok bool, ip
 	}
 	newIP := false
 	if ok && userID != nil && *userID > 0 {
-		var seen bool
+		var hasPrior, seen bool
 		err := q.QueryRow(ctx, `
 			SELECT EXISTS(
 				SELECT 1
 				FROM ui_logins
+				WHERE ok = TRUE AND user_id = $1
+			), EXISTS(
+				SELECT 1
+				FROM ui_logins
 				WHERE ok = TRUE AND user_id = $1 AND ip = $2
 			)
-		`, *userID, ip).Scan(&seen)
+		`, *userID, ip).Scan(&hasPrior, &seen)
 		if err != nil {
 			return fmt.Errorf("check known login ip user=%d: %w", *userID, err)
 		}
-		newIP = !seen
+		newIP = domain.IsNewLoginAddress(hasPrior, seen)
 	}
 	_, err := q.Exec(ctx, `
 		INSERT INTO ui_logins (ok, user_id, ip, origin, browser, new_ip, method)
