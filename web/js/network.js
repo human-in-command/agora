@@ -19,11 +19,12 @@ import {
 } from './core.js';
 import { appEl, current, lockVisible, notePulseClock, POLL_MS } from './state.js';
 import {
-  graph, highlight, oneProposeForOne, resumeScene,
+  graph, highlight, resumeScene,
   updateGraph, noteOverviewMode,
 } from './network-scene.js';
 import { recentMin, relayedText } from './network-facts.js';
 import { humLabel } from './network-names.js';
+import { oneProposeForOne } from './network-one-to-one.js';
 import { t as tr } from './i18n.js';
 import { missedTick } from './core-pure.js';
 import { DEFAULT_NETWORK_LAYERS } from './share-pure.js';
