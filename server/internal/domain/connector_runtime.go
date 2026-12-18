@@ -174,6 +174,14 @@ type DeliverySessionState struct {
 	DeliveryBlocked   string
 }
 
+// DeliveryHeld reports whether delivery to the session is stopped on purpose:
+// it is being switched to another subscription, or the subscription it draws
+// on is suspended or exhausted. A held session receiving nothing is not a
+// delivery fault (#1039).
+func (s DeliverySessionState) DeliveryHeld() bool {
+	return s.HeldAt != nil || s.Suspended || s.CreditPaused
+}
+
 // DeliveryItem represents a single undelivered message or breadcrumb item for a session.
 type DeliveryItem struct {
 	Kind                   string // "message" or "breadcrumb"

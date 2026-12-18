@@ -271,7 +271,7 @@ func (s *OrchestrationService) collectConnectorDeliveryPages(ctx context.Context
 	hasItems := false
 	for _, vs := range valid {
 		fresh, ok := freshStates[vs.state.SessionID]
-		if !ok || fresh.EndedAt != nil || fresh.Deliverer != "connector" || fresh.HeldAt != nil || fresh.Suspended || fresh.CreditPaused {
+		if !ok || fresh.EndedAt != nil || fresh.Deliverer != "connector" || fresh.DeliveryHeld() {
 			continue
 		}
 		items, err := s.repo.FetchUndeliveredItems(ctx, fresh, vs.afterMsg, vs.afterBC, limit)
