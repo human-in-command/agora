@@ -414,7 +414,7 @@ test('guardrail 5a: index.html has no inline on*= handler and no inline style=',
 
 const FROZEN_INNERHTML = {
   'web/js/messages.js': 2,
-  'web/js/network-scene.js': 1,
+  'web/js/network-curves.js': 1,
 };
 
 test('guardrail 5b: .innerHTML/.outerHTML/.insertAdjacentHTML never exceed the frozen counts', () => {

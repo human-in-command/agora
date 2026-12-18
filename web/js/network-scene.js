@@ -10,7 +10,6 @@ import { localizeServerText, tn, tp } from './i18n-pure.js';
 import { presenceLine } from './guest-presence-pure.js';
 import { $, sessionAddress, ago, all, api, appendAll, clear, errorBox, sessionState, agoView, h, navigate, HUMAN_TYPE, doSessionName, statePill, textPresence, toolLabel } from './core.js';
 import { current } from './state.js';
-import { unfilteredPath } from './context-filter-pure.js';
 import { agentColor, repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThread, fmtNum, HALO_K, hlRow, threadLiveliness, colorsHuman, LINK_OP, loadNetwork, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, getNetworkLayers, periodLabel, REDUCED, renderNetwork, SLOT_COLORS, colorTemp, temperature, temperatureSerie, replayCut } from './network.js';
 import { measureAge, GAUGE_THRESHOLD } from './participants.js';
 import { measureState, contextText } from './sessions-pure.js';
@@ -24,7 +23,7 @@ import { hoverNeighborhood } from './neighborhood-pure.js';
 import { liveContextMetrics, showsHibernatedBadge } from './warm-hibernate-pure.js';
 import { sessionAnswerLine } from './session-answer-pure.js';
 import { modelPill } from './model-pure.js';
-import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos, relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity, tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
+import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos, relativeSize, accountOf, DAY_CURVE, lastActivity, layoutIslets, machineOf, toolOf, fogDensity, tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
 import { formatAgentAddress } from './agent-address-pure.js';
 import { repoBase, freeColor } from './tints-pure.js';
 import { dressBands, LABEL_K } from './network-bands.js';
@@ -42,6 +41,7 @@ import { forgetMetalConfig, disposeEditorialPbr, editorialMetalConfig, editorial
 import { mat, mix } from './network-render-kit.js';
 import { OFFERED_RENDERS, RENDERS, renderedName, selectRendered, rendered } from './network-renders.js';
 import { humKey, humanDrawnThreads, recentMin, relayedText, sessKey, sessionDrawnThreads } from './network-facts.js';
+import { detailSig, readCurves, readCurvesDay, tokensCurve } from './network-curves.js';
 export { graph };
 
 // -- the 3D graph ------------------------------------------------------------------
@@ -3393,64 +3393,6 @@ function sessionTag(el, s) {
       pct != null && age ? h('span', { class: 'gl-age', text: `${pct} % · ${age}` }) : null),
     // what the tooltip said, visible on opening only.
     h('span', { class: 'gl-more' }, detailsSession(s))]);
-}
-
-/** What `detailsSession` reads, for the card signature. */
-function detailSig(s) {
-  return [formatAgentAddress(s, { shortModel: false }) || sessionAddress(s), textPresence(s), agoView(s), s.waiting, s.warning,
-    (s.liaisons || []).join(','), s.handed_off ? relayedText(s) : '', s.messages, s.recent,
-    sessionDrawnThreads(s), s.state, periodLabel(), recentMin()].join('~');
-}
-
-/**
- * The curve of tokens produced over the last hour, in 5 min slices: real data, where an
- * animation used to beat. Nothing while the session produced nothing.
- */
-function tokensCurve(seriesEntry, title = tp('net.curve_1h')) {
-  const L = 64, H = 16;
-  const t = curvePath(seriesEntry, L, H);
-  if (!t) return null;
-  const el = h('span', { class: 'gl-curve', title: title });
-  el.innerHTML = `<svg width="${L}" height="${H}" viewBox="0 0 ${L} ${H}" aria-hidden="true">`
-    + `<path d="${t.aire}" class="aire"/><path d="${t.ligne}" class="ligne"/>`
-    + `<circle cx="${t.fin[0]}" cy="${t.fin[1]}" r="2" class="fin"/></svg>`;
-  return el;
-}
-
-/**
- * The card curves: GET /api/v3/activity/history over the last hour, reread at most once a
- * minute (the measure is per minute), only when a card is on screen; cards redraw on
- * arrival. Never filtered: a displayed card shows its own session's consumption.
- */
-function readCurves() {
-  const c = graph.courbesLecture || (graph.courbesLecture = { lu: 0, enVol: false });
-  if (c.enVol || Date.now() - c.lu < 60000) return;
-  c.enVol = true;
-  api('GET', unfilteredPath(`/api/v3/activity/history?since=${TOKENS_CURVE.minutes}&step=${TOKENS_CURVE.pas}`))
-    .then((hist) => {
-      graph.courbes = tokenSeries(hist);
-      c.lu = Date.now();
-      dispatchEvent(new Event('odea:activite'));
-    }, () => { c.lu = Date.now(); })
-    .finally(() => { c.enVol = false; });
-}
-
-/**
- * the 24 h by 30 min, for the card of a session that produced nothing over the last hour;
- * reread at most every 5 min.
- */
-function readCurvesDay() {
-  const c = graph.courbesJourLecture || (graph.courbesJourLecture = { lu: 0, enVol: false });
-  if (c.enVol || Date.now() - c.lu < 300000) return;
-  c.enVol = true;
-  api('GET', unfilteredPath(`/api/v3/activity/history?since=${DAY_CURVE.minutes}&step=${DAY_CURVE.pas}`))
-    .then((hist) => {
-      graph.courbesJour = { series: tokenSeries(hist, DAY_CURVE.minutes / DAY_CURVE.pas),
-        debutMs: Date.parse(hist.start) };
-      c.lu = Date.now();
-      dispatchEvent(new Event('odea:activite'));
-    }, () => { c.lu = Date.now(); })
-    .finally(() => { c.enVol = false; });
 }
 
 /**

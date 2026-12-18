@@ -71,7 +71,7 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 - No inline event handlers (`on*=`), no inline `style=` in `index.html`; the CSP allows no inline
   script either. Wire everything from modules.
 - `.innerHTML` / `.outerHTML` / `.insertAdjacentHTML` may never exceed (after stripping comments
-  and strings) `web/js/messages.js`: 2, `web/js/network-scene.js`: 1 — 0 allowed everywhere else.
+  and strings) `web/js/messages.js`: 2, `web/js/network-curves.js`: 1 — 0 allowed everywhere else.
   Shrinking passes; prefer `textContent` and explicit DOM nodes.
 
 ## Size Ratchet Guardrails (`tests/front/architecture.test.mjs`)
