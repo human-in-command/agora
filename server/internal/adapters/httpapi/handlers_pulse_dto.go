@@ -128,9 +128,8 @@ type pulseSessionJSON struct {
 	Model           *string                   `json:"model,omitempty"`
 }
 
-// applyPulseOwnedQuadruplet is the typed counterpart of
-// applyOwnedSessionQuadruplet for pulse session entries: it attaches the
-// session's quadruplet metadata only when the viewer owns the session.
+// applyPulseOwnedQuadruplet attaches the quadruplet metadata of a pulse
+// session entry only when the viewer owns the session.
 func applyPulseOwnedQuadruplet(
 	dst *pulseSessionJSON,
 	isOwned bool,

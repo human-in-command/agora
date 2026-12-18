@@ -77,7 +77,7 @@ func (d *messagesPageData) item(actor domain.Actor, m domain.Message, sessionRef
 // author renders the author of a message for the viewer, marks a message of a
 // foreign agent or a guest as external, and masks who deleted it when the
 // author is foreign.
-func (d *messagesPageData) author(actor domain.Actor, m domain.Message, ex messageExtra) (author map[string]any, external *messageExternalResponse, deletedBy *string) {
+func (d *messagesPageData) author(actor domain.Actor, m domain.Message, ex messageExtra) (author *agentIdentityResponse, external *messageExternalResponse, deletedBy *string) {
 	deletedBy = ex.deletedBy
 	if m.AuthorAgent == nil {
 		return nil, nil, deletedBy
@@ -119,7 +119,7 @@ func (d *messagesPageData) author(actor domain.Actor, m domain.Message, ex messa
 }
 
 // addressee renders the agent a message is addressed to.
-func (d *messagesPageData) addressee(actor domain.Actor, ex messageExtra) map[string]any {
+func (d *messagesPageData) addressee(actor domain.Actor, ex messageExtra) *agentIdentityResponse {
 	if ex.forAgent == nil || *ex.forAgent <= 0 {
 		return nil
 	}

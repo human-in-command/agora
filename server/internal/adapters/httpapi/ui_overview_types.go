@@ -116,10 +116,8 @@ type uiOverviewSession struct {
 	AllSpaces bool     `json:"all_spaces"`
 }
 
-// applyQuadruplet is the typed twin of applyOwnedSessionQuadruplet (which keeps
-// serving the thread screens' maps): it attaches machine / subscription account /
-// provider / label / model only when the viewer owns the session and the value is
-// present — the same keys the map version added conditionally.
+// applyQuadruplet attaches machine / subscription account / provider / label /
+// model only when the viewer owns the session and the value is present.
 func (s *uiOverviewSession) applyQuadruplet(isOwned bool, machine string, toolAccountID *int64, provider, accountLabel string, model *string) {
 	if !isOwned {
 		return

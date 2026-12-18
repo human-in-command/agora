@@ -112,23 +112,14 @@ func (rt *Router) buildThreadListItemsJSON(ctx context.Context, actor domain.Act
 
 // createdBy is the identity object of the thread's creator, or a bare one
 // built from its handle when the agent is unknown.
-func (b *threadListBuilder) createdBy(th domain.ThreadDetail) map[string]any {
+func (b *threadListBuilder) createdBy(th domain.ThreadDetail) *agentIdentityResponse {
 	if ident, ok := b.agentsMap[th.CreatedBy]; ok {
 		return ident.toJSONForViewer(b.actor.UserID)
 	}
 	if th.CreatedByHandle == "" {
 		return nil
 	}
-	return map[string]any{
-		"handle":       th.CreatedByHandle,
-		"name":         th.CreatedByHandle,
-		"machine":      "",
-		"agent_type":   "",
-		"repo":         "aucun",
-		"session_id":   nil,
-		"session_code": nil,
-		"session_role": nil,
-	}
+	return bareIdentity(th.CreatedByHandle)
 }
 
 // participants renders the participants of a thread sorted by handle, and

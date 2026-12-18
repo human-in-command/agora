@@ -38,7 +38,7 @@ func threadDetailIDs(th domain.ThreadDetail) (agentIDs, sessionIDs []int64) {
 
 // identityWithSession renders an agent for the viewer with the code and role
 // of the session it acts through.
-func identityWithSession(viewerUserID int64, ident agentIdentityRow, sessionID *int64, sessMap map[int64]sessionRuntimeRow) map[string]any {
+func identityWithSession(viewerUserID int64, ident agentIdentityRow, sessionID *int64, sessMap map[int64]sessionRuntimeRow) *agentIdentityResponse {
 	if sessionID != nil {
 		ident.SessionID = sessionID
 		if si, ok := sessMap[*sessionID]; ok {
@@ -76,7 +76,7 @@ func (rt *Router) buildThreadDetailJSON(ctx context.Context, actor domain.Actor,
 		}
 	}
 
-	var createdByObj map[string]any
+	var createdByObj *agentIdentityResponse
 	if ident, ok := agentsMap[th.CreatedBy]; ok {
 		createdByObj = identityWithSession(actor.UserID, ident, th.CreatedSession, sessMap)
 	}
@@ -242,7 +242,7 @@ func threadMandateMode(th domain.ThreadDetail) string {
 }
 
 // threadMandateHolder renders the agent that holds the thread's mandate.
-func threadMandateHolder(viewerUserID int64, th domain.ThreadDetail, agentsMap map[int64]agentIdentityRow, sessMap map[int64]sessionRuntimeRow) map[string]any {
+func threadMandateHolder(viewerUserID int64, th domain.ThreadDetail, agentsMap map[int64]agentIdentityRow, sessMap map[int64]sessionRuntimeRow) *agentIdentityResponse {
 	if th.MandateHolder == nil || *th.MandateHolder <= 0 {
 		return nil
 	}

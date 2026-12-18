@@ -6,41 +6,6 @@ import (
 	"agora/server/internal/domain"
 )
 
-// applyOwnedSessionQuadruplet attaches the session's quadruplet metadata
-// (machine, subscription account, provider, label, optional model) to a JSON
-// map when the viewer owns the session. Foreign sessions never receive
-// owner-private machine or subscription details.
-func applyOwnedSessionQuadruplet(
-	dst map[string]any,
-	isOwned bool,
-	machine string,
-	toolAccountID *int64,
-	provider string,
-	accountLabel string,
-	model *string,
-) {
-	if dst == nil || !isOwned {
-		return
-	}
-	if m := strings.TrimSpace(machine); m != "" {
-		dst["machine"] = m
-	}
-	if toolAccountID != nil && *toolAccountID > 0 {
-		dst["tool_account_id"] = *toolAccountID
-	}
-	if p := strings.TrimSpace(provider); p != "" {
-		dst["provider"] = p
-	}
-	if l := strings.TrimSpace(accountLabel); l != "" {
-		dst["account_label"] = l
-	}
-	if model != nil {
-		if mv := strings.TrimSpace(*model); mv != "" {
-			dst["model"] = mv
-		}
-	}
-}
-
 // buildLaunchOfferAccounts projects an installation's linked accounts (with
 // their per-account model lists) for the UI launch and handoff pickers.
 func buildLaunchOfferAccounts(inst domain.Installation) []map[string]any {

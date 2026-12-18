@@ -18,7 +18,7 @@ type threadDetailResponse struct {
 	Conclusion         *string                           `json:"conclusion"`
 	ContextProjects    []string                          `json:"context_projects"`
 	CreatedAt          string                            `json:"created_at"`
-	CreatedBy          map[string]any                    `json:"created_by"`
+	CreatedBy          *agentIdentityResponse            `json:"created_by"`
 	CreatedByMe        bool                              `json:"created_by_me"`
 	Decisions          []threadDecisionResponse          `json:"decisions"`
 	DecisionsTotal     int                               `json:"decisions_total"`
@@ -187,9 +187,9 @@ type threadCallerResponse struct {
 
 // threadDetailMandateResponse is the mandate of a thread.
 type threadDetailMandateResponse struct {
-	Holder map[string]any `json:"holder"`
-	Mode   string         `json:"mode"`
-	Since  *string        `json:"since"`
+	Holder *agentIdentityResponse `json:"holder"`
+	Mode   string                 `json:"mode"`
+	Since  *string                `json:"since"`
 }
 
 // threadTintsResponse is the colour slots of the repos of a thread; takeovers is always empty.
