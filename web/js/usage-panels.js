@@ -201,29 +201,7 @@ export function renderInvestigationKpis({ kpis, hasAnomalyFilter, onFilterAnomal
         qDetail ? h('span', { class: 'co-kpi-aside', text: qDetail }) : null),
       h('div', { class: 'co-kpi-sub', text: qSub })),
 
-    // 2. Active tokens (input + output)
-    h('div', { class: 'co-kpi' },
-      h('div', { class: 'co-kpi-top' },
-        h('span', { class: 'co-kpi-lbl', text: tr('usage.kpi_active_title') }),
-        h('span', { class: 'co-kpi-pill', text: tr('usage.kpi_active_badge') })),
-      h('div', { class: 'co-kpi-main' },
-        h('b', { class: 'co-kpi-num', text: fmtUsage(act.total) }),
-        h('span', { class: 'co-kpi-aside', text: tp('usage.kpi_active_of_raw', { pct: fmtPart(act.shareOfRaw) }) })),
-      h('div', { class: 'co-kpi-sub', text: tp('usage.kpi_active_split', { in: fmtUsage(act.input), out: fmtUsage(act.output) }) })),
-
-    // 3. Cache read
-    h('div', { class: 'co-kpi' },
-      h('div', { class: 'co-kpi-top' },
-        h('span', { class: 'co-kpi-lbl', text: tr('usage.kpi_cache_title') }),
-        h('span', { class: 'co-kpi-pill', text: tp('usage.kpi_cache_raw', { total: fmtUsage(ca.rawTotal) }) })),
-      h('div', { class: 'co-kpi-main' },
-        h('b', { class: 'co-kpi-num', text: fmtPart(ca.shareOfRaw) }),
-        h('span', { class: 'co-kpi-aside', text: tp('usage.kpi_cache_read_vol', { vol: fmtUsage(ca.cacheRead) }) })),
-      h('div', { class: 'co-kpi-sub', text: ca.rewrites.count
-        ? `${tn('usage.cache_rewrite_count', ca.rewrites.count)} (${fmtUsage(ca.rewrites.cacheWrite)})`
-        : tr('usage.kpi_cache_no_rewrite') })),
-
-    // 4. Requests & API equivalent
+    // 2. Requests & API equivalent (matches selector order: quota, requests, active, ...)
     h('div', { class: 'co-kpi' },
       h('div', { class: 'co-kpi-top' },
         h('span', { class: 'co-kpi-lbl', text: tr('usage.kpi_req_title') }),
@@ -237,6 +215,28 @@ export function renderInvestigationKpis({ kpis, hasAnomalyFilter, onFilterAnomal
           rc.price.jetonsPrices ? `≈ ${fmtUsd(rc.price.usd)} API ` : tr('usage.unpriced'),
           partialBadge(rc.price))),
       h('div', { class: 'co-kpi-sub', text: tp('usage.kpi_req_sub', { sessions: tn('ss.n_sessions', rc.sessions), avg: avgReq }) })),
+
+    // 3. Active tokens (input + output)
+    h('div', { class: 'co-kpi' },
+      h('div', { class: 'co-kpi-top' },
+        h('span', { class: 'co-kpi-lbl', text: tr('usage.kpi_active_title') }),
+        h('span', { class: 'co-kpi-pill', text: tr('usage.kpi_active_badge') })),
+      h('div', { class: 'co-kpi-main' },
+        h('b', { class: 'co-kpi-num', text: fmtUsage(act.total) }),
+        h('span', { class: 'co-kpi-aside', text: tp('usage.kpi_active_of_raw', { pct: fmtPart(act.shareOfRaw) }) })),
+      h('div', { class: 'co-kpi-sub', text: tp('usage.kpi_active_split', { in: fmtUsage(act.input), out: fmtUsage(act.output) }) })),
+
+    // 4. Cache read
+    h('div', { class: 'co-kpi' },
+      h('div', { class: 'co-kpi-top' },
+        h('span', { class: 'co-kpi-lbl', text: tr('usage.kpi_cache_title') }),
+        h('span', { class: 'co-kpi-pill', text: tp('usage.kpi_cache_raw', { total: fmtUsage(ca.rawTotal) }) })),
+      h('div', { class: 'co-kpi-main' },
+        h('b', { class: 'co-kpi-num', text: fmtPart(ca.shareOfRaw) }),
+        h('span', { class: 'co-kpi-aside', text: tp('usage.kpi_cache_read_vol', { vol: fmtUsage(ca.cacheRead) }) })),
+      h('div', { class: 'co-kpi-sub', text: ca.rewrites.count
+        ? `${tn('usage.cache_rewrite_count', ca.rewrites.count)} (${fmtUsage(ca.rewrites.cacheWrite)})`
+        : tr('usage.kpi_cache_no_rewrite') })),
 
     // 5. Detected anomalies (clickable to toggle anomaly filter)
     h('div', { class: `co-kpi co-kpi-anom${an.count ? ' has-anom' : ''}${hasAnomalyFilter ? ' on' : ''}` },

@@ -268,9 +268,9 @@
 /* ---- Billing tier breakdown band (free / paid / local) ---- */
 .co-billing { display: flex; flex-direction: column; gap: 10px; }
 .co-bill-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.co-bill-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.co-bill-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; row-gap: 2px; }
 .co-bill-title h2 { margin: 0; font-size: 13.5px; }
-.co-bill-sub { font: 600 11px/1.2 var(--mono); color: var(--muted); white-space: nowrap; }
+.co-bill-sub { font: 600 11px/1.2 var(--mono); color: var(--muted); }
 .co-bill-bar { display: flex; flex: 1 1 180px; max-width: 320px; height: 8px; border-radius: 4px; overflow: hidden; border: 1px solid var(--line); background: var(--gauge-track); }
 .co-bill-bar i { height: 100%; background: var(--cs); }
 .co-billing-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }

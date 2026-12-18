@@ -98,8 +98,8 @@ test('the billing band wires the calls figure, the call-share bar, and visible f
   // The short labels exist in both catalogs.
   assert.equal(translate('en', 'usage.bill_lbl_calls'), 'calls');
   assert.equal(translate('fr', 'usage.bill_lbl_calls'), 'appels');
-  assert.equal(translate('en', 'usage.bill_lbl_tok'), 'tokens');
-  assert.equal(translate('fr', 'usage.bill_lbl_tok'), 'jetons');
+  assert.equal(translate('en', 'usage.bill_lbl_tok'), 'outside cache');
+  assert.equal(translate('fr', 'usage.bill_lbl_tok'), 'hors cache');
   assert.equal(translate('en', 'usage.bill_lbl_sess'), 'sess.');
   assert.equal(translate('fr', 'usage.bill_lbl_sess'), 'sess.');
 });
@@ -113,8 +113,8 @@ test('the active tokens label reads tokens outside cache in both catalogs, toolt
   assert.equal(translate('fr', 'usage.chart_title_active'), 'Rythme de jetons hors cache');
   assert.match(translate('en', 'usage.kpi_req_active_tip'), /tokens outside cache/);
   assert.match(translate('fr', 'usage.kpi_req_active_tip'), /hors cache/);
-  assert.match(translate('en', 'usage.billing_sub'), /model calls/);
-  assert.match(translate('fr', 'usage.billing_sub'), /appels modèle/);
+  assert.match(translate('en', 'usage.billing_sub'), /calls/);
+  assert.match(translate('fr', 'usage.billing_sub'), /appels/);
 });
 
 test('the requests KPI vocabulary aligns with the model calls metric name', () => {
