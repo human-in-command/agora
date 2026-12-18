@@ -15,7 +15,8 @@
 
 import { $, $$, ago, all, api, afterAction, clear, errorBox, fmtHM, h, navigate, doSessionName,
   now } from './core.js';
-import { appEl, current } from './state.js';
+import { appEl, current, getCurrentUser } from './state.js';
+import { welcomeName } from './newcomer-guide-pure.js';
 import { createRereadGate } from './change-pure.js';
 import { tracked } from './thread.js';
 import { contextAlerts, ALERT_THRESHOLD } from './sessions-pure.js';
@@ -32,8 +33,9 @@ import { spaceBadgeView } from './context-filter-pure.js';
 import {
   PT_STORE, ptState, ptRemaining, ptParts, updateForYouBadge, doIcon,
   measuredSessionName, ageQuestion, shortAge, excerptAge, doQuestionAuthor, excerptAuthor,
-  forYouTitle, heroSentence, welcomeCard,
+  forYouTitle, heroSentence,
 } from './for-you-shared.js';
+import { newcomerGuide } from './newcomer-guide.js';
 import { PROGRESS_CHECK, ptPost, ptQuestion, ptThreadsReplies } from './for-you-questions.js';
 import { afterStack, drawStack } from './for-you-stack.js';
 import {
@@ -255,7 +257,7 @@ export async function refreshForYou(navigation, opts, ready) {
     pending_agent_invites: data.pending_agent_invites || [],
     gateway_proposals: data.gateway_proposals || [],
     unapproved_repositories: data.unapproved_repositories || [],
-    welcome: !!data.welcome,
+    guide: data.guide || null,
     code_to_set: data.code_to_set || '' };
   ptState.data = ptData;
   ptState.readAt = new Date();
@@ -452,19 +454,26 @@ function renderForYou(navigation) {
   const nur = unapprovedRepos.length;
   const alerts = contextAlerts(data.context_sessions);
 
-  const main = h('div', { class: 'pt-main' + (data.welcome ? ' welcomed' : '') });
+  const main = h('div', { class: 'pt-main' + (data.guide ? ' welcomed' : '') });
   const bottom = h('div', { class: 'pt-bottom' });
   el.appendChild(h('div', { class: 'pt-layout' + (nq ? ' with-q' : '') }, main, bottom));
 
+  // Nothing waits and the guide is open: the welcome takes the place of "Nothing waiting for you".
+  let heroTitle = forYouTitle(nq, nc, not, notAvailable, np, deco, npa, npi, ngp, nur);
+  let heroLine = heroSentence(nq, nc, not, notAvailable, np, deco, npa, npi, ngp, nur);
+  if (data.guide && heroTitle === t('pt.nothing')) {
+    heroTitle = tp('guide.title', { nom: welcomeName(getCurrentUser()) });
+    heroLine = tp('guide.sub');
+  }
   const heroT = h('div', { class: 'pt-hero-t' },
-    h('h1', { class: 'pt-h1', text: forYouTitle(nq, nc, not, notAvailable, np, deco, npa, npi, ngp, nur) }),
-    h('p', { class: 'pt-ctx', text: heroSentence(nq, nc, not, notAvailable, np, deco, npa, npi, ngp, nur) }));
+    h('h1', { class: 'pt-h1', text: heroTitle }),
+    h('p', { class: 'pt-ctx', text: heroLine }));
   main.appendChild(h('div', { class: 'pt-hero' + (nq || nc || not || notAvailable || np || nd || npa || npi || ngp || nur ? '' : ' vide') }, heroT,
     h('span', { class: 'pt-fresh' + (ptState.err ? ' err' : '') },
       ptState.err ? null : h('span', { class: 'pt-empty-point', 'aria-hidden': 'true' }),
       ptState.err ? t('pt.refresh_failed')
         : t('pt.up_to_date', { heure: fmtHM.format(ptState.readAt || new Date()) }))));
-  if (data.welcome) main.appendChild(welcomeCard());
+  if (data.guide) main.appendChild(newcomerGuide(data.guide, { redraw: () => {}, reload: () => refreshForYou('geste') }));
   main.appendChild(h('div', { class: 'pt-erreur' }, ptState.err ? errorBox(ptState.err) : null));
 
   ptState.annexesThen = alertsPills(data, alerts);

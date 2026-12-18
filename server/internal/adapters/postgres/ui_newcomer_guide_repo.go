@@ -49,7 +49,7 @@ func (r *UIRepo) loadNewcomerGuide(ctx context.Context, userID int64) (*domain.N
 			return nil, fmt.Errorf("scan newcomer machine: %w", err)
 		}
 		index[id] = len(facts.Machines)
-		facts.Machines = append(facts.Machines, domain.NewcomerMachine{Name: name})
+		facts.Machines = append(facts.Machines, domain.NewcomerMachine{ID: id, Name: name})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

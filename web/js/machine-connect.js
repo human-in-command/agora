@@ -157,13 +157,13 @@ function gesture(system, name, data) {
  * The foot of a panel: how long the code still lives (or a new one), then "Close".
  * `waiting`: says also that the machine is awaited.
  */
-function panelActions(state, view, waiting = false) {
+function panelActions(state, view, waiting = false, closable = true) {
   return h('div', { class: 'actions inst-actions' },
     state.code && waiting ? h('span', { class: 'faint', role: 'status', text: tp('reconnect.waiting') }) : null,
     state.code ? h('span', { class: 'inst-rest', text: tp('admin.valid_for', { duree: mmss(left(state)) }) })
       : state.busy ? null : h('button', { class: 'btn small', type: 'button', text: tp('reconnect.prepare'),
         onclick: () => { prepare(view); view.redraw(); } }),
-    closeButton(view));
+    closable ? closeButton(view) : null);
 }
 
 function closeButton(view) {
@@ -211,7 +211,12 @@ export function connectPanel(view, nTools) {
     return box(h('div', { class: 'ok-line', role: 'status', text: [tp('connect.came', { machine: came.machine }),
       n ? tn('connect.tools', n) : null].filter(Boolean).join(' ') }), closeButton(view));
   }
-  return box(
+  return box(connectSteps(state, view, true));
+}
+
+/** The systems switch, the gesture and the foot of the open "Connect a machine" panel. */
+function connectSteps(state, view, closable) {
+  return [
     h('div', { class: 'mc-connect-systems', role: 'group', 'aria-label': tp('connect.which') },
       h('b', { text: tp('connect.which') }),
       Object.entries(SYSTEMS).map(([key, name]) => h('button', { class: 'btn small', type: 'button', text: name,
@@ -219,8 +224,32 @@ export function connectPanel(view, nTools) {
         onclick: () => { state.system = key; view.redraw(); } }))),
     state.code ? gesture(state.system, 'connect', state.code.data) : null,
     state.error ? errorBox(state.error) : null,
-    panelActions(state, view, true));
+    panelActions(state, view, true, closable)];
 }
+
+/**
+ * The same panel without its card and without "Close", for a screen that holds it open (the
+ * newcomer guide of For You). It opens itself on first call and keeps its code while the
+ * screen redraws; `view`: `{redraw, reload}`. Call `stopConnect` when the screen no longer
+ * shows it.
+ */
+export function connectInline(view) {
+  if (!current || current.machine !== null) {
+    closePanel();
+    current = { machine: null, code: null, busy: false, error: null,
+      system: browserSystem(navigator), before: [] };
+    if (current.system !== 'phone') prepare(view);
+  }
+  const state = current;
+  if (state.system === 'phone') {
+    return h('div', { id: idOf(null) }, h('p', null, h('b', { text: tp('connect.phone') })),
+      commandLine(tp('connect.address'), location.origin));
+  }
+  return h('div', { id: idOf(null), class: 'mc-connect' }, connectSteps(state, view, false));
+}
+
+/** Closes the inline panel and stops its timer. */
+export const stopConnect = closePanel;
 
 /**
  * The button "Reconnect" of a card; null for a machine that answers, or that is someone

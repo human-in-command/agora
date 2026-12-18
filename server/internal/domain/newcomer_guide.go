@@ -36,6 +36,7 @@ type NewcomerTool struct {
 
 // NewcomerMachine is a machine of the person and its tools.
 type NewcomerMachine struct {
+	ID    int64
 	Name  string
 	Tools []NewcomerTool
 }
@@ -55,11 +56,12 @@ type GuideStep struct {
 
 // GuideAgent is a tool found on one of the person's machines.
 type GuideAgent struct {
-	Machine string `json:"machine"`
-	Tool    string `json:"tool"`
-	Name    string `json:"name"`
-	Version string `json:"version,omitempty"`
-	State   string `json:"state"`
+	MachineID int64  `json:"machine_id"`
+	Machine   string `json:"machine"`
+	Tool      string `json:"tool"`
+	Name      string `json:"name"`
+	Version   string `json:"version,omitempty"`
+	State     string `json:"state"`
 }
 
 // GuideTool is a tool to install, from the catalog.
@@ -81,6 +83,8 @@ type GuideTarget struct {
 // good: an agent has replied.
 type NewcomerGuide struct {
 	Steps []GuideStep `json:"steps"`
+	// Machine: the first machine of the person, "" before one is connected.
+	Machine string `json:"machine"`
 	// Agents: tools found on the machines, approved or not (step 2).
 	Agents []GuideAgent `json:"agents"`
 	// Recommended: the tool to install when none was found, the first of the catalog marked
@@ -111,7 +115,7 @@ func BuildNewcomerGuide(f NewcomerFacts, catalog ToolCatalog) *NewcomerGuide {
 			if e, ok := catalog.Entry(t.Tool); ok {
 				name = e.Name
 			}
-			a := GuideAgent{Machine: m.Name, Tool: t.Tool, Name: name, Version: t.Version, State: GuideToolFound}
+			a := GuideAgent{MachineID: m.ID, Machine: m.Name, Tool: t.Tool, Name: name, Version: t.Version, State: GuideToolFound}
 			if t.Decision == "confirmed" {
 				a.State = GuideToolReady
 			}
@@ -125,6 +129,9 @@ func BuildNewcomerGuide(f NewcomerFacts, catalog ToolCatalog) *NewcomerGuide {
 		}
 	}
 	connected := len(f.Machines) > 0
+	if connected {
+		g.Machine = f.Machines[0].Name
+	}
 	done := []bool{connected, ready != nil, false}
 	current := true
 	for i, id := range []string{GuideStepConnect, GuideStepAgent, GuideStepAsk} {

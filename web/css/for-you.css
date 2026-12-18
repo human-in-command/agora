@@ -14,11 +14,6 @@
 .pt-main { width: 100%; max-width: 880px; margin-inline: auto; }
 .pt-bottom { margin-top: 22px; }
 /* the welcome of someone who arrives (for-you.js, `welcomeCard`). */
-.pt-welcome { padding: 18px 20px; margin: 0 0 22px; }
-.pt-welcome h2 { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
-.pt-welcome p { font-size: 14.5px; margin: 0; }
-.pt-welcome p + p { margin-top: 6px; }
-.pt-welcome a { color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 /* Consistent executive header: stacked title + subtitle on the left, live timestamp
    on the right, bottom hairline — identical geometry whether empty or carrying cards. */
 .pt-hero {

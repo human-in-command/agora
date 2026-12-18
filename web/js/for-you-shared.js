@@ -8,7 +8,7 @@
  * Leaf module: never imports `for-you.js` or any sibling `for-you-*.js` module.
  */
 
-import { $, $$, h, navigate, doSessionName, span, now } from './core.js';
+import { $, $$, h, doSessionName, span, now } from './core.js';
 import { tp } from './i18n-pure.js';
 import {
   ageMinute, cardHead, smallLine, forYouParts, disconnectionsTitle,
@@ -330,18 +330,4 @@ export function heroSentence(nq, nc, not, notAvailable = 0, np = 0, deco = [], n
   if (npa) return t('pt.hero_project_alert');
   if (!nc && !not) return accessAlerts() ? t('pt.hero_alert') : t('pt.hero_empty');
   return '';
-}
-
-/**
- * The welcome of someone who arrives: where their threads show up, where to connect their
- * agents. The server decides (`welcome`): it stays until they have written in a thread or
- * connected a machine.
- */
-export function welcomeCard() {
-  const [before, after] = tp('welcome.machines', { machines: '\n' }).split('\n');
-  return h('section', { class: 'card pt-welcome', 'aria-labelledby': 'pt-welcome-t' },
-    h('h2', { id: 'pt-welcome-t', text: tp('welcome.title') }),
-    h('p', { text: tp('welcome.threads') }),
-    h('p', null, before, h('a', { href: '/machines', text: tp('nav.postes'),
-      onclick: (e) => { e.preventDefault(); navigate('/machines'); } }), after));
 }
