@@ -1,6 +1,6 @@
 // @ts-check
 /*
- * Odea v2 — network-g5-around-pure.js: the islands around the human, in an order. The disc stays (the concentric circles are the sign of the view); what changes is who stands next to whom: islands that share threads are neighbors,. Several orders and starting angles are tried; the cheap measure (`crossingsOf`) ranks them, the caller lays out the best ones in full and keeps what crosses least on screen (`countCrossings`). It reads the measures and the islands: layer 4.
+ * Odea v2 — network-g5-around-pure.js: the islands around the human, in an order. The disc stays (the concentric circles are the sign of the view); what changes is who stands next to whom: islands that share threads are neighbors. Several orders and starting angles are tried; the cheap measure (`crossingsOf`) ranks them, the caller lays out the best ones in full and keeps what crosses least on screen (`countCrossings`). It reads the measures and the islands: layer 4.
  *
  * Pure logic: neither DOM nor network.
  */
@@ -163,7 +163,8 @@ export function packAround(O, threads, humans, r = G5, lent = new Map(), sharing
     return straddling(away, set, extentOf(home), lent, r, unit);
   };
   const ranked = [];
-  for (const v of ['best', 'second'].includes(variant) ? [...Array(AROUND_VARIANTS).keys()] : [variant]) {
+  const named = variant === 'best' || variant === 'second';
+  for (const v of named ? [...Array(AROUND_VARIANTS).keys()] : [Number(variant)]) {
     if (build(v) && extentOf(home) <= reach) ranked.push({ count: crossingsOf(O, threads, humans, r), extent: extentOf(O), places: O.map((i) => ({ x: i.x, z: i.z })) });
   }
   ranked.sort((a, b) => a.count - b.count || a.extent - b.extent);
