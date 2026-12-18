@@ -7,7 +7,64 @@ import (
 	"agora/server/internal/domain"
 )
 
-func blockToJSON(b domain.Block) map[string]any {
+// blockResponse is the block wire shape, shared by the deck, the block
+// handlers and the UI. Fields are declared in the order of their JSON names,
+// which is the order encoding/json gave the former map (keys sorted).
+// previous_content and previous_verdict are set afterwards by
+// enrichBlocksWithPreviousVerdicts, and only when a superseded version exists.
+type blockResponse struct {
+	Archived        bool                          `json:"archived"`
+	ArchivedAt      *string                       `json:"archived_at"`
+	Attachment      *blockAttachmentResponse      `json:"attachment"`
+	Author          map[string]any                `json:"author"`
+	Beside          *bool                         `json:"beside"`
+	Caption         *string                       `json:"caption"`
+	Choices         []deckChoiceResponse          `json:"choices"`
+	Content         *string                       `json:"content"`
+	CreatedAt       string                        `json:"created_at"`
+	DeckID          int64                         `json:"deck_id"`
+	Description     *string                       `json:"description"`
+	DocumentID      int64                         `json:"document_id"`
+	Heading         *string                       `json:"heading"`
+	HeadingOnly     bool                          `json:"heading_only"`
+	ID              int64                         `json:"id"`
+	ModifiedAt      string                        `json:"modified_at"`
+	ModifiedBy      map[string]any                `json:"modified_by"`
+	OpenProposals   []int64                       `json:"open_proposals"`
+	Owner           map[string]any                `json:"owner"`
+	Panel           *int64                        `json:"panel"`
+	Position        int                           `json:"position"`
+	PreviousContent *string                       `json:"previous_content,omitempty"`
+	PreviousVerdict *blockPreviousVerdictResponse `json:"previous_verdict,omitempty"`
+	Remarks         []map[string]any              `json:"remarks"`
+	Round           int                           `json:"round"`
+	SecretLike      []any                         `json:"secret_like"`
+	Section         *int64                        `json:"section"`
+	Status          *string                       `json:"status"`
+	ThreadID        int64                         `json:"thread_id"`
+	Title           *string                       `json:"title"`
+	Type            string                        `json:"type"`
+	Version         int                           `json:"version"`
+}
+
+// blockAttachmentResponse is the attachment object of a block. A block whose
+// attachment row is gone keeps the id with a deleted placeholder.
+type blockAttachmentResponse struct {
+	Deleted bool   `json:"deleted"`
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Size    int64  `json:"size"`
+	Type    string `json:"type"`
+}
+
+// blockPreviousVerdictResponse is the verdict a superseded version carried,
+// surfaced while the current version is still undecided.
+type blockPreviousVerdictResponse struct {
+	Status  string `json:"status"`
+	Version int    `json:"version"`
+}
+
+func blockToJSON(b domain.Block) blockResponse {
 	blockText := ""
 	if b.Type == "file" {
 		if b.Caption != nil {
@@ -24,37 +81,32 @@ func blockToJSON(b domain.Block) map[string]any {
 	for _, p := range b.OpenProposals {
 		openProposalIDs = append(openProposalIDs, p.ID)
 	}
-	var attObj any
+	var attachment *blockAttachmentResponse
 	if b.Attachment != nil {
-		attObj = map[string]any{
-			"id":      b.Attachment.ID,
-			"name":    b.Attachment.Name,
-			"type":    resolveAttachmentContentType(b.Attachment.Name, b.Attachment.ContentType, nil),
-			"size":    b.Attachment.SizeBytes,
-			"deleted": b.Attachment.Deleted,
+		attachment = &blockAttachmentResponse{
+			ID:      b.Attachment.ID,
+			Name:    b.Attachment.Name,
+			Type:    resolveAttachmentContentType(b.Attachment.Name, b.Attachment.ContentType, nil),
+			Size:    b.Attachment.SizeBytes,
+			Deleted: b.Attachment.Deleted,
 		}
 	} else if b.AttachmentID != nil {
-		attObj = map[string]any{
-			"id":      *b.AttachmentID,
-			"name":    "",
-			"type":    "application/octet-stream",
-			"size":    0,
-			"deleted": true,
+		attachment = &blockAttachmentResponse{
+			ID:      *b.AttachmentID,
+			Name:    "",
+			Type:    "application/octet-stream",
+			Size:    0,
+			Deleted: true,
 		}
 	}
-	var (
-		sectionTitle any
-		sectionDesc  any
-	)
+	var sectionTitle, sectionDesc *string
 	if b.Type == "section" && b.Content != nil {
 		t, d := domain.SplitSectionContent(*b.Content)
 		if clean := strings.TrimSpace(strings.TrimLeft(t, "#")); clean != "" {
 			t = clean
 		}
-		sectionTitle = t
-		if d != nil {
-			sectionDesc = *d
-		}
+		sectionTitle = &t
+		sectionDesc = d
 	}
 	owner := b.Owner
 	if owner.Name == "" {
@@ -68,36 +120,41 @@ func blockToJSON(b domain.Block) map[string]any {
 	if !domain.IsBlockDecided(status) {
 		status = domain.UndecidedBlockStatus(b.Choices)
 	}
-	return map[string]any{
-		"id":             b.ID,
-		"document_id":    b.DeckID,
-		"deck_id":        b.DeckID,
-		"thread_id":      b.ThreadID,
-		"position":       b.Position,
-		"round":          b.Round,
-		"type":           b.Type,
-		"content":        b.Content,
-		"heading":        sectionTitle,
-		"title":          sectionTitle,
-		"description":    sectionDesc,
-		"attachment":     attObj,
-		"caption":        b.Caption,
-		"section":        b.SectionID,
-		"status":         status,
-		"choices":        deckChoicesToJSON(b.Choices),
-		"heading_only":   domain.HeadingOnly(b),
-		"beside":         b.Beside,
-		"panel":          b.PanelID,
-		"version":        b.Version,
-		"author":         actorIdentityToJSON(b.Author),
-		"owner":          actorIdentityToJSON(owner),
-		"modified_by":    actorIdentityToJSON(updatedBy),
-		"created_at":     b.CreatedAt.UTC().Format(time.RFC3339Nano),
-		"modified_at":    b.UpdatedAt.UTC().Format(time.RFC3339Nano),
-		"archived":       b.ArchivedAt != nil,
-		"archived_at":    formatTimePtr(b.ArchivedAt),
-		"remarks":        remarks,
-		"open_proposals": openProposalIDs,
-		"secret_like":    []any{},
+	var archivedAt *string
+	if b.ArchivedAt != nil {
+		s := b.ArchivedAt.UTC().Format(time.RFC3339Nano)
+		archivedAt = &s
+	}
+	return blockResponse{
+		ID:            b.ID,
+		DocumentID:    b.DeckID,
+		DeckID:        b.DeckID,
+		ThreadID:      b.ThreadID,
+		Position:      b.Position,
+		Round:         b.Round,
+		Type:          b.Type,
+		Content:       b.Content,
+		Heading:       sectionTitle,
+		Title:         sectionTitle,
+		Description:   sectionDesc,
+		Attachment:    attachment,
+		Caption:       b.Caption,
+		Section:       b.SectionID,
+		Status:        status,
+		Choices:       deckChoicesToJSON(b.Choices),
+		HeadingOnly:   domain.HeadingOnly(b),
+		Beside:        b.Beside,
+		Panel:         b.PanelID,
+		Version:       b.Version,
+		Author:        actorIdentityToJSON(b.Author),
+		Owner:         actorIdentityToJSON(owner),
+		ModifiedBy:    actorIdentityToJSON(updatedBy),
+		CreatedAt:     b.CreatedAt.UTC().Format(time.RFC3339Nano),
+		ModifiedAt:    b.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		Archived:      b.ArchivedAt != nil,
+		ArchivedAt:    archivedAt,
+		Remarks:       remarks,
+		OpenProposals: openProposalIDs,
+		SecretLike:    []any{},
 	}
 }

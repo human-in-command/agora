@@ -121,12 +121,12 @@ func TestAttachmentMIMEDetectionUnit(t *testing.T) {
 			CreatedAt: now,
 			UpdatedAt: now,
 		})
-		attObj, ok := blkJSON["attachment"].(map[string]any)
-		if !ok {
-			t.Fatalf("blockToJSON(%q): expected attachment map, got %T", tc.name, blkJSON["attachment"])
+		attObj := blkJSON.Attachment
+		if attObj == nil {
+			t.Fatalf("blockToJSON(%q): expected attachment object, got nil", tc.name)
 		}
-		if attObj["type"] != tc.want {
-			t.Errorf("blockToJSON(%q, %q) attachment.type = %v, want %q", tc.name, tc.raw, attObj["type"], tc.want)
+		if attObj.Type != tc.want {
+			t.Errorf("blockToJSON(%q, %q) attachment.type = %v, want %q", tc.name, tc.raw, attObj.Type, tc.want)
 		}
 	}
 }

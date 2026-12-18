@@ -173,8 +173,8 @@ func (rt *Router) handleAddBlock(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	bJSON := blockToJSON(blk)
-	rt.enrichBlocksWithPreviousVerdicts(r.Context(), []map[string]any{bJSON})
+	blocks := []blockResponse{blockToJSON(blk)}
+	rt.enrichBlocksWithPreviousVerdicts(r.Context(), blocks)
 	WriteJSON(w, http.StatusCreated, map[string]any{
 		"id":          blk.ID,
 		"document_id": blk.DeckID,
@@ -182,7 +182,7 @@ func (rt *Router) handleAddBlock(w http.ResponseWriter, r *http.Request) {
 		"position":    blk.Position,
 		"round":       blk.Round,
 		"version":     blk.Version,
-		"block":       bJSON,
+		"block":       blocks[0],
 	})
 }
 
@@ -230,7 +230,7 @@ func (rt *Router) handleSetBlockStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (rt *Router) loadBlockJSON(ctx context.Context, actor domain.Actor, threadID, blockID int64) (map[string]any, error) {
+func (rt *Router) loadBlockJSON(ctx context.Context, actor domain.Actor, threadID, blockID int64) (blockResponse, error) {
 	var (
 		b         domain.Block
 		ownerName string
@@ -262,9 +262,9 @@ func (rt *Router) loadBlockJSON(ctx context.Context, actor domain.Actor, threadI
 	)
 	if err != nil {
 		if isNoRows(err) {
-			return nil, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID.")
+			return blockResponse{}, domain.NotFound(apiv3.CodeNotFound, "Block not found.", "Verify the block ID.")
 		}
-		return nil, fmt.Errorf("load block %d: %w", blockID, err)
+		return blockResponse{}, fmt.Errorf("load block %d: %w", blockID, err)
 	}
 	b.Owner = domain.ActorIdentity{AgentID: b.OwnerAgent, Name: ownerName}
 	b.UpdatedByActor = domain.ActorIdentity{AgentID: b.UpdatedBy, Name: updName}
@@ -280,7 +280,7 @@ func (rt *Router) loadBlockJSON(ctx context.Context, actor domain.Actor, threadI
 	if rt.deps.Content != nil {
 		detail, derr := rt.deps.Content.GetBlockDetail(ctx, actor, threadID, blockID)
 		if derr != nil {
-			return nil, derr
+			return blockResponse{}, derr
 		}
 		b.Author = detail.Author
 		b.Choices = detail.Choices
@@ -291,7 +291,7 @@ func (rt *Router) loadBlockJSON(ctx context.Context, actor domain.Actor, threadI
 		b.Remarks = detail.Remarks
 		b.OpenProposals = detail.OpenProposals
 	}
-	bJSON := blockToJSON(b)
-	rt.enrichBlocksWithPreviousVerdicts(ctx, []map[string]any{bJSON})
-	return bJSON, nil
+	blocks := []blockResponse{blockToJSON(b)}
+	rt.enrichBlocksWithPreviousVerdicts(ctx, blocks)
+	return blocks[0], nil
 }

@@ -24,14 +24,14 @@ func TestCLIContractSectionHeadingAndTitle(t *testing.T) {
 		UpdatedAt: time.Date(2026, 12, 7, 10, 5, 0, 0, time.UTC),
 	}
 	got := blockToJSON(blk)
-	if got["heading"] != "Architecture Overview" {
-		t.Fatalf("heading=%v, want %q", got["heading"], "Architecture Overview")
+	if derefStr(got.Heading) != "Architecture Overview" {
+		t.Fatalf("heading=%v, want %q", derefStr(got.Heading), "Architecture Overview")
 	}
-	if got["title"] != "Architecture Overview" {
-		t.Fatalf("title=%v, want %q", got["title"], "Architecture Overview")
+	if derefStr(got.Title) != "Architecture Overview" {
+		t.Fatalf("title=%v, want %q", derefStr(got.Title), "Architecture Overview")
 	}
-	if got["description"] != "Short summary paragraph." {
-		t.Fatalf("description=%v, want %q", got["description"], "Short summary paragraph.")
+	if derefStr(got.Description) != "Short summary paragraph." {
+		t.Fatalf("description=%v, want %q", derefStr(got.Description), "Short summary paragraph.")
 	}
 }
 
