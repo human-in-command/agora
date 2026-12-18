@@ -2,13 +2,13 @@
   "provider": "openai",
   "models": [
     {"model": "gpt-6.1-terra", "level": "standard"},
-    {"model": "gpt-6-luna", "level": "basic", "up_to": "standard"},
+    {"model": "gpt-6-luna", "level": "basic"},
     {"model": "gpt-6.2-sol", "level": "advanced"},
     {"model": "gpt-6.3-astra", "level": "expert"},
     {"model": "gpt-6.2-astra", "level": "expert"},
     {"model": "gpt-6.3-astra-max", "level": "max"},
     {"model": "gpt-{version}-terra", "level": "standard"},
-    {"model": "gpt-{version}-luna", "level": "basic", "up_to": "standard"},
+    {"model": "gpt-{version}-luna", "level": "basic"},
     {"model": "gpt-{version}-sol", "level": "advanced"},
     {"model": "gpt-{version}-astra", "level": "expert"},
     {"model": "gpt-{version}-astra-max", "level": "max"}

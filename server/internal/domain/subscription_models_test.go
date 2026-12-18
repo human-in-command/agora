@@ -73,8 +73,8 @@ func TestSharedModelsServeLevels(t *testing.T) {
 		subscribed(1, "s", `["claude-sonnet-5-5-medium"]`, now),
 		subscribed(2, "s", `["auto"]`, now),
 	})
-	if ids := modelsAt(ModelsFor(got[1:]), "cursor-agent", StandardRank); ids != "claude-sonnet-5-5-medium" {
-		t.Fatalf("standard = %q", ids)
+	if ids := modelsAt(ModelsFor(got[1:]), "cursor-agent", AdvancedRank); ids != "claude-sonnet-5-5-medium" {
+		t.Fatalf("advanced = %q", ids)
 	}
 }
 

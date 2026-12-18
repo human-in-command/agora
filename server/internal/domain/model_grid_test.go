@@ -146,8 +146,8 @@ func TestCursorIsPickedByItself(t *testing.T) {
 	list := ModelsFor([]Installation{declaring("cursor-agent",
 		"claude-haiku-5-5-medium", "claude-sonnet-5-5-medium", "claude-opus-5-5-medium", "claude-opus-5-5-high", "claude-fable-5-2-high")})
 	accounts := map[string]QuotaAccount{"cursor": filled(10), "anthropic": filled(50), "google": filled(50)}
-	if c := NewDefaultArbiter().Choose(list, accounts, StandardRank, nil); c == nil || c.Model.ID != "claude-sonnet-5-5-medium" {
-		t.Errorf("standard picked %+v, want the Cursor model of that level", c)
+	if c := NewDefaultArbiter().Choose(list, accounts, AdvancedRank, nil); c == nil || c.Model.ID != "claude-sonnet-5-5-medium" || c.Model.Tool != "cursor-agent" {
+		t.Errorf("advanced picked %+v, want the Cursor model of that level", c)
 	}
 }
 
@@ -585,18 +585,18 @@ func TestRecalibratedProviderGrids(t *testing.T) {
 	shipped := ShippedModels()
 
 	// gemini.json: basic -> hydrogen-low; standard -> hydrogen-medium;
-	// advanced -> neon-high, neon-medium before carbon-high, opus, sonnet, hydrogen-xhigh;
-	// expert -> neon-xhigh.
+	// advanced -> hydrogen-high, then opus and sonnet served by Google;
+	// expert -> neon-high first, then neon-medium, hydrogen-xhigh, carbon-high, neon-xhigh.
 	if got := modelsAt(shipped, "gemini", BasicRank); got != "gemini-4-hydrogen-low" {
 		t.Errorf("gemini basic = %q", got)
 	}
 	if got := modelsAt(shipped, "gemini", StandardRank); got != "gemini-4-hydrogen-medium" {
 		t.Errorf("gemini standard = %q", got)
 	}
-	if got := modelsAt(shipped, "gemini", AdvancedRank); got != "gemini-4-neon-high gemini-4-neon-medium gemini-4-carbon-high claude-opus-5-5 claude-sonnet-5-5 gemini-4-hydrogen-xhigh" {
+	if got := modelsAt(shipped, "gemini", AdvancedRank); got != "gemini-4-hydrogen-high claude-opus-5-5 claude-sonnet-5-5" {
 		t.Errorf("gemini advanced = %q", got)
 	}
-	if got := modelsAt(shipped, "gemini", ExpertRank); got != "gemini-4-neon-xhigh" {
+	if got := modelsAt(shipped, "gemini", ExpertRank); got != "gemini-4-neon-high gemini-4-neon-medium gemini-4-hydrogen-xhigh gemini-4-carbon-high gemini-4-neon-xhigh" {
 		t.Errorf("gemini expert = %q", got)
 	}
 
@@ -617,7 +617,7 @@ func TestRecalibratedProviderGrids(t *testing.T) {
 		t.Errorf("claude-code max = %q", got)
 	}
 
-	// codex.json: gpt-6.1-terra (standard) BEFORE gpt-6-luna (basic, up_to: standard);
+	// codex.json: gpt-6.1-terra (standard) BEFORE gpt-6-luna (basic only);
 	// gpt-6.3-astra before gpt-6.2-astra at expert; gpt-6.3-astra-max at max.
 	var codexModels []AvailableModel
 	for _, m := range shipped {
@@ -629,20 +629,21 @@ func TestRecalibratedProviderGrids(t *testing.T) {
 	if c := arb.Choose(codexModels, nil, StandardRank, nil); c == nil || c.Model.ID != "gpt-6.1-terra" {
 		t.Errorf("codex paid standard = %+v, want gpt-6.1-terra", c)
 	}
-	// ChatGPT Free declares only gpt-6-luna: it serves both basic and standard via up_to without fallback.
+	// ChatGPT Free declares only gpt-6-luna: basic only, standard falls back to it.
 	var freeCodex []AvailableModel
 	for _, m := range codexModels {
 		if m.ID == "gpt-6-luna" {
 			freeCodex = append(freeCodex, m)
 		}
 	}
-	for _, rank := range []int{BasicRank, StandardRank} {
-		if c := arb.Choose(freeCodex, nil, rank, nil); c == nil || c.Model.ID != "gpt-6-luna" {
-			t.Errorf("codex free rank %d = %+v, want gpt-6-luna", rank, c)
-		}
-		if f := NewLevelFallback(rank, "codex", "gpt-6-luna", "", nil, nil, ""); f != nil {
-			t.Errorf("codex free rank %d spurious fallback: %+v", rank, f)
-		}
+	if c := arb.Choose(freeCodex, nil, BasicRank, nil); c == nil || c.Model.ID != "gpt-6-luna" {
+		t.Errorf("codex free basic = %+v, want gpt-6-luna", c)
+	}
+	if c := arb.Choose(freeCodex, nil, StandardRank, nil); c != nil {
+		t.Errorf("codex free standard = %+v, want none", c)
+	}
+	if f := NewLevelFallback(StandardRank, "codex", "gpt-6-luna", "", nil, nil, ""); f == nil || f.Obtained != "basic" {
+		t.Errorf("codex free standard fallback = %+v, want basic obtained", f)
 	}
 	if got := modelsAt(shipped, "codex", AdvancedRank); got != "gpt-6.2-sol" {
 		t.Errorf("codex advanced = %q", got)
@@ -654,13 +655,12 @@ func TestRecalibratedProviderGrids(t *testing.T) {
 		t.Errorf("codex max = %q", got)
 	}
 
-	// cursor-agent.json: all 5 tiers covered with composer-2.5 first in advanced.
+	// cursor-agent.json: no standard tier; composer-2.5 first in advanced, then sonnet and opus.
 	cursorList := ModelsFor([]Installation{declaring("cursor-agent",
 		"claude-haiku-5-5-low", "claude-sonnet-5-5-medium", "composer-2.5",
 		"claude-opus-5-5-medium", "claude-opus-5-5-high", "claude-fable-5-2-high")})
 	for rank, wantFirst := range map[int]string{
 		BasicRank:    "claude-haiku-5-5-low",
-		StandardRank: "claude-sonnet-5-5-medium",
 		AdvancedRank: "composer-2.5",
 		ExpertRank:   "claude-opus-5-5-high",
 		MaxRank:      "claude-fable-5-2-high",

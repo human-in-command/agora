@@ -154,8 +154,8 @@ func TestChooseCreditSwitchTargetKeepsTheLevel(t *testing.T) {
 		}
 		return c.Model.ID
 	}
-	if got := pick(ExpertRank, 20, 20, nil, nil); got != "gemini-4-neon-xhigh" {
-		t.Errorf("expert target = %q, want gemini-4-neon-xhigh", got)
+	if got := pick(ExpertRank, 20, 20, nil, nil); got != "gemini-4-neon-high" {
+		t.Errorf("expert target = %q, want gemini-4-neon-high", got)
 	}
 	// Only a weaker model has room: the session stays where it is.
 	if got := pick(ExpertRank, 95, 5, nil, nil); got != "" {
@@ -168,7 +168,10 @@ func TestChooseCreditSwitchTargetKeepsTheLevel(t *testing.T) {
 		t.Errorf("target of an unknown level = %q, want none", got)
 	}
 	// A model the owner disabled is never taken; one they chose for the level is.
-	off := []UserLevelOverride{{Tool: "gemini", ModelID: "gemini-4-neon-xhigh", Rank: 0}}
+	var off []UserLevelOverride
+	for _, id := range []string{"gemini-4-neon-high", "gemini-4-neon-medium", "gemini-4-hydrogen-xhigh", "gemini-4-carbon-high", "gemini-4-neon-xhigh"} {
+		off = append(off, UserLevelOverride{Tool: "gemini", ModelID: id, Rank: 0})
+	}
 	if got := pick(ExpertRank, 5, 5, nil, off); got != "" {
 		t.Errorf("expert target once disabled = %q, want none", got)
 	}
@@ -264,14 +267,14 @@ func TestChooseCreditSwitchTargetSuspendedUsesTargetUpToWall(t *testing.T) {
 		}, nil, AdvancedRank, cause, now)
 	}
 
-	if c := pickGoogle(&uWeek85, UnavailableCauseSuspended); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-neon-high" {
-		t.Fatalf("suspended with Google 3%% 5h / 85%% week = %+v, want google/gemini-4-neon-high", c)
+	if c := pickGoogle(&uWeek85, UnavailableCauseSuspended); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-hydrogen-high" {
+		t.Fatalf("suspended with Google 3%% 5h / 85%% week = %+v, want google/gemini-4-hydrogen-high", c)
 	}
-	if c := pickGoogle(&uWeek95, UnavailableCauseSuspended); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-neon-high" {
-		t.Fatalf("suspended with Google 3%% 5h / 95%% week = %+v, want google/gemini-4-neon-high", c)
+	if c := pickGoogle(&uWeek95, UnavailableCauseSuspended); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-hydrogen-high" {
+		t.Fatalf("suspended with Google 3%% 5h / 95%% week = %+v, want google/gemini-4-hydrogen-high", c)
 	}
-	if c := pickGoogle(&uWeek85, UnavailableCauseLaunchFailures); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-neon-high" {
-		t.Fatalf("launch failures with Google 3%% 5h / 85%% week = %+v, want google/gemini-4-neon-high", c)
+	if c := pickGoogle(&uWeek85, UnavailableCauseLaunchFailures); c == nil || c.Model.Account != "google" || c.Model.ID != "gemini-4-hydrogen-high" {
+		t.Fatalf("launch failures with Google 3%% 5h / 85%% week = %+v, want google/gemini-4-hydrogen-high", c)
 	}
 	if c := pickGoogle(&uWeek95, UnavailableCauseLaunchFailures); c != nil {
 		t.Fatalf("launch failures with Google 3%% 5h / 95%% week = %+v, want nil (85%% margin applies)", c)

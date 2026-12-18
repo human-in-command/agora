@@ -136,8 +136,7 @@ func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 	}
 	arb := NewDefaultArbiter()
 	for rank, want := range map[int]string{
-		StandardRank: "claude-sonnet-5-5-medium",
-		AdvancedRank: "claude-opus-5-5-medium",
+		AdvancedRank: "claude-sonnet-5-5-medium",
 		ExpertRank:   "claude-opus-5-5-high",
 	} {
 		choice := arb.Choose(models, nil, rank, nil)
@@ -147,6 +146,10 @@ func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 		if f := NewLevelFallback(rank, "cursor-agent", want, "", nil, nil, ""); f != nil {
 			t.Fatalf("rank %d: spurious fallback %q", rank, f.Line())
 		}
+	}
+	// Cursor has no model of the standard level.
+	if choice := arb.Choose(models, nil, StandardRank, nil); choice != nil {
+		t.Fatalf("standard level picked %+v, want none", choice)
 	}
 	// The only model of the max level is declared as not ZDR.
 	if choice := arb.Choose(models, nil, MaxRank, nil); choice != nil {
