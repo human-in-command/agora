@@ -251,117 +251,157 @@ func (l *agentDelivery) acpTurn(c *conversation, bin, folder, role, text string,
 	a := l.tool
 	m, sessionID, err := a.ensureACPEngine(c, bin, folder, role, a.confArgs(), a.confEnv(), nil)
 	if err != nil {
-		a.mu.Lock()
-		finished := c.Terminated
-		a.mu.Unlock()
-		if finished {
-			return turnAbandon
-		}
-		a.journal("conversation %s: acp resume failed (%v)", l.key, contract.JournalCause(err.Error()))
-		if a.GaveUpOnModelGone(l.key, false, err.Error()) {
-			return turnAbandon // model gone: the batch is dropped, not requeued
-		}
-		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
+		return l.acpStartFailed(c, err)
 	}
 
 	stepBefore := a.lastTranscriptStep(sessionID)
 	promptID := nextPromptID()
 	a.beginACPTurn(c, promptID, false, ids, stepBefore)
 
-	var seenEntry atomic.Bool
-	confirm := func() {
-		if seenEntry.CompareAndSwap(false, true) {
-			l.confirmACPEntry(ids)
-		}
-	}
-	ch, err := m.Prompt(promptID, sessionID, text, confirm)
+	run := &acpTurnRun{l: l, c: c, m: m, promptID: promptID, sessionID: sessionID, ids: ids, batch: batch}
+	ch, err := m.Prompt(promptID, sessionID, text, run.confirm)
 	if err != nil {
-		a.finishACPTurn(c, promptID)
-		m.Close()
-		a.forgetACPEngine(c, m)
-		if a.GaveUpOnModelGone(l.key, false, err.Error()) {
-			a.journal("conversation %s: acp prompt send failed, model gone (%v), %d message(s) dropped", l.key, contract.JournalCause(err.Error()), len(ids))
-			return turnAbandon
-		}
-		a.journal("conversation %s: acp prompt send failed (%v), %d message(s) requeued", l.key, contract.JournalCause(err.Error()), len(ids))
-		a.TurnFailed(l.key, false, err.Error())
-		return turnFailed
+		return l.acpSendFailed(c, m, promptID, len(ids), err)
 	}
 	a.journal("conversation %s: acp turn started (conversation %s)", l.key, sessionID)
 
-	a.inBackground(func() {
-		evicted := false
-		defer func() {
-			if evicted {
-				a.finishEvictedACPTurn(c, promptID)
-				return
-			}
-			a.finishACPTurn(c, promptID)
-			a.mu.Lock()
-			stillActive := c.inACPTurn
-			a.mu.Unlock()
-			if !stillActive {
-				l.restart()
-			}
-		}()
-		resp := <-ch
-		a.mu.Lock()
-		finished := c.Terminated
-		replaces := c.lastACPPromptID > promptID
-		a.mu.Unlock()
-		if finished {
-			l.releaseInFlight(batch)
-			return
-		}
-		if resp.Err != nil {
-			if !m.Alive() {
-				evicted = a.liveACPRelay(c)
-				a.forgetACPEngineIfDead(c, m)
-			}
-			if replaces {
-				// This prompt had already finished its model step in transcript.jsonl when a
-				// later steering replaced it: its messages did enter, never stack them again nor
-				// penalize the queue.
-				confirm()
-				l.releaseInFlight(batch)
-				return
-			}
-			if evicted {
-				l.releaseInFlight(batch)
-				return
-			}
-			if a.GaveUpOnModelGone(l.key, false, resp.Err.Error()) {
-				a.journal("conversation %s: acp turn failed, model gone (conversation %s), %d message(s) dropped: %v",
-					l.key, sessionID, len(ids), contract.JournalCause(resp.Err.Error()))
-				l.releaseInFlight(batch)
-				return
-			}
-			if !OutOfCreditSign(resp.Err.Error()) {
-				a.TurnFailed(l.key, false, resp.Err.Error())
-			} else {
-				a.mu.Lock()
-				cb := a.onPlan
-				a.mu.Unlock()
-				if cb != nil {
-					detail := resp.Err.Error()
-					if len(detail) > 120 {
-						detail = detail[:120]
-					}
-					cb("google", "5h", time.Time{}, detail)
-				}
-			}
-			a.journal("conversation %s: acp turn failed (conversation %s), %d message(s): %v",
-				l.key, sessionID, len(ids), contract.JournalCause(resp.Err.Error()))
-			l.failInFlightACP(batch, seenEntry.Load())
-			return
-		}
-		confirm()
-		a.TurnSucceeded(l.key)
-		l.releaseInFlight(batch)
-		a.noteACPTokens(c, resp.Usage)
-		a.noteModel(c)
-		a.journal("conversation %s: acp turn completed (conversation %s, %s)", l.key, sessionID, a.saidReply(c, resp.Text))
-	})
+	a.inBackground(func() { run.settle(ch) })
 	return turnInFlight
+}
+
+// acpStartFailed: the ACP server could not be started or resumed.
+func (l *agentDelivery) acpStartFailed(c *conversation, err error) int {
+	a := l.tool
+	a.mu.Lock()
+	finished := c.Terminated
+	a.mu.Unlock()
+	if finished {
+		return turnAbandon
+	}
+	a.journal("conversation %s: acp resume failed (%v)", l.key, contract.JournalCause(err.Error()))
+	if a.GaveUpOnModelGone(l.key, false, err.Error()) {
+		return turnAbandon // model gone: the batch is dropped, not requeued
+	}
+	a.TurnFailed(l.key, false, err.Error())
+	return turnFailed
+}
+
+// acpSendFailed: `session/prompt` could not be sent.
+func (l *agentDelivery) acpSendFailed(c *conversation, m acpEngine, promptID int64, count int, err error) int {
+	a := l.tool
+	a.finishACPTurn(c, promptID)
+	m.Close()
+	a.forgetACPEngine(c, m)
+	if a.GaveUpOnModelGone(l.key, false, err.Error()) {
+		a.journal("conversation %s: acp prompt send failed, model gone (%v), %d message(s) dropped", l.key, contract.JournalCause(err.Error()), count)
+		return turnAbandon
+	}
+	a.journal("conversation %s: acp prompt send failed (%v), %d message(s) requeued", l.key, contract.JournalCause(err.Error()), count)
+	a.TurnFailed(l.key, false, err.Error())
+	return turnFailed
+}
+
+// acpTurnRun: one prompt sent on an ACP server, from its sending to its settlement.
+type acpTurnRun struct {
+	l         *agentDelivery
+	c         *conversation
+	m         acpEngine
+	promptID  int64
+	sessionID string
+	ids       []string
+	batch     []entry
+	seenEntry atomic.Bool
+	evicted   bool
+}
+
+// confirm: the messages entered the model (once).
+func (r *acpTurnRun) confirm() {
+	if r.seenEntry.CompareAndSwap(false, true) {
+		r.l.confirmACPEntry(r.ids)
+	}
+}
+
+// settle: waits for the response of the prompt and settles the turn.
+func (r *acpTurnRun) settle(ch <-chan acpPromptResponse) {
+	a := r.l.tool
+	defer func() {
+		if r.evicted {
+			a.finishEvictedACPTurn(r.c, r.promptID)
+			return
+		}
+		a.finishACPTurn(r.c, r.promptID)
+		a.mu.Lock()
+		stillActive := r.c.inACPTurn
+		a.mu.Unlock()
+		if !stillActive {
+			r.l.restart()
+		}
+	}()
+	resp := <-ch
+	a.mu.Lock()
+	finished := r.c.Terminated
+	replaces := r.c.lastACPPromptID > r.promptID
+	a.mu.Unlock()
+	if finished {
+		r.l.releaseInFlight(r.batch)
+		return
+	}
+	if resp.Err != nil {
+		r.failed(resp.Err, replaces)
+		return
+	}
+	r.confirm()
+	a.TurnSucceeded(r.l.key)
+	r.l.releaseInFlight(r.batch)
+	a.noteACPTokens(r.c, resp.Usage)
+	a.noteModel(r.c)
+	a.journal("conversation %s: acp turn completed (conversation %s, %s)", r.l.key, r.sessionID, a.saidReply(r.c, resp.Text))
+}
+
+func (r *acpTurnRun) failed(err error, replaces bool) {
+	l, a := r.l, r.l.tool
+	if !r.m.Alive() {
+		r.evicted = a.liveACPRelay(r.c)
+		a.forgetACPEngineIfDead(r.c, r.m)
+	}
+	if replaces {
+		// This prompt had already finished its model step in transcript.jsonl when a
+		// later steering replaced it: its messages did enter, never stack them again nor
+		// penalize the queue.
+		r.confirm()
+		l.releaseInFlight(r.batch)
+		return
+	}
+	if r.evicted {
+		l.releaseInFlight(r.batch)
+		return
+	}
+	if a.GaveUpOnModelGone(l.key, false, err.Error()) {
+		a.journal("conversation %s: acp turn failed, model gone (conversation %s), %d message(s) dropped: %v",
+			l.key, r.sessionID, len(r.ids), contract.JournalCause(err.Error()))
+		l.releaseInFlight(r.batch)
+		return
+	}
+	if !OutOfCreditSign(err.Error()) {
+		a.TurnFailed(l.key, false, err.Error())
+	} else {
+		a.noteOutOfCredit(err.Error())
+	}
+	a.journal("conversation %s: acp turn failed (conversation %s), %d message(s): %v",
+		l.key, r.sessionID, len(r.ids), contract.JournalCause(err.Error()))
+	l.failInFlightACP(r.batch, r.seenEntry.Load())
+}
+
+// noteOutOfCredit: tells the plan listener the Google 5h window is exhausted.
+func (a *Agent) noteOutOfCredit(detail string) {
+	a.mu.Lock()
+	cb := a.onPlan
+	a.mu.Unlock()
+	if cb == nil {
+		return
+	}
+	if len(detail) > 120 {
+		detail = detail[:120]
+	}
+	cb("google", "5h", time.Time{}, detail)
 }
