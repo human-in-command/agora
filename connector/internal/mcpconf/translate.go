@@ -30,7 +30,7 @@ func ToACP(servers []Server, resolved map[string]map[string]string, failures map
 				}
 			} else {
 				if err := SafeHeaders(s.Headers); err != nil {
-					return nil, fmt.Errorf("MCP server %q has invalid headers (%v)", s.Name, err)
+					return nil, fmt.Errorf("MCP server %q has invalid headers (%w)", s.Name, err)
 				}
 				hdrs = s.Headers
 			}
@@ -95,28 +95,10 @@ func TranslateCursor(servers []Server, resolved map[string]map[string]string, fa
 		}
 		switch s.Kind {
 		case "http", "sse":
-			h := map[string]string{}
-			if ents, ok := resolved[s.Name]; ok {
-				placeHeaders(s.Name, ents, h, &env, taken)
-			} else if s.Helper != "" {
-				notes = append(notes, s.Name+" ignored: headersHelper failed (no headers)")
+			m, note := cursorHTTPEntry(s, resolved, &env, taken)
+			if note != "" {
+				notes = append(notes, note)
 				continue
-			} else {
-				literals := map[string]string{}
-				for k, v := range s.Headers {
-					if SecretName(k) {
-						placeHeaders(s.Name, map[string]string{k: v}, h, &env, taken)
-					} else {
-						literals[k] = v
-					}
-				}
-				for k, v := range literals {
-					h[k] = v
-				}
-			}
-			m := map[string]any{"type": s.Kind, "url": s.URL}
-			if len(h) > 0 {
-				m["headers"] = h
 			}
 			out[s.Name] = m
 		case "stdio":
@@ -124,20 +106,54 @@ func TranslateCursor(servers []Server, resolved map[string]map[string]string, fa
 				notes = append(notes, s.Name+" omitted: secret env")
 				continue
 			}
-			m := map[string]any{"type": "stdio", "command": s.Command}
-			if len(s.Args) > 0 {
-				m["args"] = s.Args
-			}
-			if len(s.Env) > 0 {
-				m["env"] = s.Env
-			}
-			if s.Cwd != "" {
-				m["cwd"] = s.Cwd
-			}
-			out[s.Name] = m
+			out[s.Name] = cursorStdioEntry(s)
 		}
 	}
 	return map[string]any{CursorMarkKey: CursorMark, "mcpServers": out}, env, notes
+}
+
+// cursorHTTPEntry: the `.cursor/mcp.json` entry of an http or sse server; secret
+// headers go to turn environment variables. A non-empty note means the server is
+// ignored.
+func cursorHTTPEntry(s Server, resolved map[string]map[string]string, env *[][2]string, taken map[string]bool) (map[string]any, string) {
+	h := map[string]string{}
+	if ents, ok := resolved[s.Name]; ok {
+		placeHeaders(s.Name, ents, h, env, taken)
+	} else if s.Helper != "" {
+		return nil, s.Name + " ignored: headersHelper failed (no headers)"
+	} else {
+		literals := map[string]string{}
+		for k, v := range s.Headers {
+			if SecretName(k) {
+				placeHeaders(s.Name, map[string]string{k: v}, h, env, taken)
+			} else {
+				literals[k] = v
+			}
+		}
+		for k, v := range literals {
+			h[k] = v
+		}
+	}
+	m := map[string]any{"type": s.Kind, "url": s.URL}
+	if len(h) > 0 {
+		m["headers"] = h
+	}
+	return m, ""
+}
+
+// cursorStdioEntry: the `.cursor/mcp.json` entry of a stdio server.
+func cursorStdioEntry(s Server) map[string]any {
+	m := map[string]any{"type": "stdio", "command": s.Command}
+	if len(s.Args) > 0 {
+		m["args"] = s.Args
+	}
+	if len(s.Env) > 0 {
+		m["env"] = s.Env
+	}
+	if s.Cwd != "" {
+		m["cwd"] = s.Cwd
+	}
+	return m
 }
 
 func placeHeaders(server string, ents, dest map[string]string, env *[][2]string, taken map[string]bool) {

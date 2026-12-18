@@ -52,8 +52,10 @@ func ExcludeGitPath(folder, relPath string) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 	_, err = f.Write(buf.Bytes())
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
 	return err
 }
 
