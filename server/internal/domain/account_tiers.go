@@ -205,6 +205,22 @@ func NormalizeBillingTier(tier BillingTier, accountType string) BillingTier {
 	return BillingTierPaid
 }
 
+// keylessProviders declares the providers a tool is served by without any
+// account, at no cost.
+var keylessProviders = map[string]bool{
+	"opencode": true,
+}
+
+// DefaultAccountBillingTier is the tier of the default account Odea opens for
+// provider when a machine names none: free for a keyless provider, else ""
+// (nothing detected, the account type decides).
+func DefaultAccountBillingTier(provider string) BillingTier {
+	if keylessProviders[strings.ToLower(strings.TrimSpace(provider))] {
+		return BillingTierFree
+	}
+	return ""
+}
+
 func billingTierRank(tier BillingTier) int {
 	switch tier {
 	case BillingTierLocal:
