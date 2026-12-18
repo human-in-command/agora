@@ -3,13 +3,10 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 
 	"agora/server/internal/domain"
 	"agora/server/internal/ports"
@@ -147,7 +144,7 @@ func (rt *Router) loadBrowseTarget(ctx context.Context, actor domain.Actor, mach
 		  AND owner_user_id = $2
 		LIMIT 1
 	`, machineName, actor.UserID).Scan(&t.machineID, &capsRaw)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if isNoRows(err) {
 		return t, domain.NotFound(
 			apiv3.CodeNotFound,
 			fmt.Sprintf("Machine %q was not found.", machineName),
@@ -175,7 +172,7 @@ func (rt *Router) loadBrowseTarget(ctx context.Context, actor domain.Actor, mach
 			LIMIT 1
 		`, t.machineID).Scan(&t.instID, &t.instTool)
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
+	if isNoRows(err) {
 		return t, domain.Conflict(
 			apiv3.RefusalCode("browse_refused"),
 			fmt.Sprintf("No active installation found on machine %q for browsing.", machineName),
