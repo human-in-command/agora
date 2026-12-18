@@ -53,6 +53,8 @@ import { humanPresenceLine, humanLastMessageText, presenceHaloOpacity, humanThre
 import { clockIcon } from './wakeups-display.js';
 import { dateOrTime, wakeupTip } from './wakeups-display-pure.js';
 import { themeGroup } from './theme.js';
+import { graph } from './network-graph.js';
+export { graph };
 
 // -- the 3D graph ------------------------------------------------------------------
 //
@@ -114,36 +116,6 @@ document.addEventListener('visibilitychange', () => {
     resumeScene();
   }
 });
-
-export const graph = {
-  ok: null,            // WebGL available? null: not tested yet
-  G: null, V: null, geo: null, octaEdges: null, boucle: null,
-  nodes: new Map(),    // node key -> node object (position kept);
-                       // keys "s:<handle>#<code>" (a session; a handoff chain: the code of
-                       // its first), "t:<id>", "h:<handle>" (a human)
-  links: new Map(),    // key "t<id>|<node>" -> link
-  aviz: new Map(),     // ball key -> {n, sph, base, dim}
-  hviz: new Map(),     // human key -> {n, sph, ring, base, dim}
-  tviz: new Map(),     // diamond key ("t:<id>") -> {n, faces, edges, base, dim, ...}
-  byCode: new Map(),   // session code -> {s, node} (shared hover, links;
-                       // the folded codes of a handoff chain lead there too)
-  byHum: new Map(),    // human handle -> {x, node} (shared hover)
-  hoverNode: null, hoverLink: null,
-  rotT: null,
-  thr: null,           // window.thresholds (thread states)
-  nmax: 1,             // largest volume of the period, sessions and threads (neither human
-                       // nor aggregated ball)
-  longue: false,       // long period (7 days and more): log scale, reserved labels
-  permanentes: null,   // ids of always shown labels (long period), else null: all
-  decision: rebuildState(), // signatures of the last rebuild
-  differe: false,      // a rebuild waits for the end of a drag
-  dernierOv: null,     // last read rendered (replayed at the end of the drag)
-  idsConnus: null,     // node ids of the last rebuild
-  nouveaux: new Set(), // nodes appeared since the last framing by the user
-  lkeysConnus: new Set(), // link keys of the last rebuild
-  epingles: new Set(), // ids pinned while an arrival settles
-  mobiles: new Set(),  // ids settling (bounded speed)
-};
 
 function webglOk() {
   try {
@@ -227,7 +199,6 @@ function radiusOf(n) {
 // the ball, k in radii) and animates in `anime`. `peindre*` sets opacities and colors
 // according to the state (listening, dimmed by hover); `scene` sets background, mist and
 // glow. The choice is kept in the browser (`odea.rendu`).
-
 
 function mat(V, o) { return new V.THREE.MeshBasicMaterial({ transparent: true, ...o }); }
 
