@@ -124,7 +124,7 @@ func insertSystemMessage(
 		}
 		return 0, false, fmt.Errorf("load thread %d for system message: %w", threadID, err)
 	}
-	if state != domain.ThreadStateOpen && !(state == domain.ThreadStateClosed && domain.IsAutoCloseEvent(event)) {
+	if state != domain.ThreadStateOpen && (state != domain.ThreadStateClosed || !domain.IsAutoCloseEvent(event)) {
 		return 0, false, nil
 	}
 	if teamID != nil {
