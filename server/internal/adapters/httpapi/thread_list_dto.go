@@ -18,7 +18,7 @@ type threadListItemResponse struct {
 	BackgroundJobAgents  []string                        `json:"background_job_agents"`
 	ContextProjects      []string                        `json:"context_projects"`
 	CreatedAt            string                          `json:"created_at"`
-	CreatedBy            map[string]any                  `json:"created_by"`
+	CreatedBy            *agentIdentityResponse          `json:"created_by"`
 	Dimmed               bool                            `json:"dimmed"`
 	Entry                string                          `json:"entry"`
 	Goal                 *string                         `json:"goal"`
@@ -176,8 +176,8 @@ func threadListParticipantToJSON(viewerUserID int64, p domain.ThreadParticipant,
 	return item
 }
 
-// setOwnedSessionQuadruplet is the typed twin of applyOwnedSessionQuadruplet
-// for an own session: a blank value stays absent.
+// setOwnedSessionQuadruplet adds the account of an own session: a blank value
+// stays absent.
 func (p *threadListParticipantResponse) setOwnedSessionQuadruplet(toolAccountID *int64, provider, accountLabel string, model *string) {
 	if toolAccountID != nil && *toolAccountID > 0 {
 		p.ToolAccountID = ptrOf(*toolAccountID)

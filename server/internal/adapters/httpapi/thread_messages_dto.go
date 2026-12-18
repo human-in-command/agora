@@ -5,7 +5,7 @@ package httpapi
 // fields marked omitempty are absent unless the message has them.
 type messageItemResponse struct {
 	Attachment       *messageAttachmentResponse `json:"attachment,omitempty"`
-	Author           map[string]any             `json:"author"`
+	Author           *agentIdentityResponse     `json:"author"`
 	Carrier          bool                       `json:"carrier"`
 	Content          string                     `json:"content"`
 	CreatedAt        string                     `json:"created_at"`
@@ -20,7 +20,7 @@ type messageItemResponse struct {
 	Evidence         []any                      `json:"evidence"`
 	External         *messageExternalResponse   `json:"external,omitempty"`
 	Files            []messageFileResponse      `json:"files"`
-	For              map[string]any             `json:"for"`
+	For              *agentIdentityResponse     `json:"for"`
 	Hidden           bool                       `json:"hidden"`
 	HiddenAt         *string                    `json:"hidden_at"`
 	HiddenBy         *string                    `json:"hidden_by"`
