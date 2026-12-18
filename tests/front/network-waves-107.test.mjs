@@ -73,6 +73,6 @@ test('each session has its own place in the beat, the same from one frame to the
 });
 
 test('the legend names the waves, in both languages', () => {
-  assert.match(read('js/network-scene.js'), /tp\('net\.lg_waves'\)/);
+  assert.match(read('js/network-toolbar.js'), /tp\('net\.lg_waves'\)/);
   assert.equal([...read('js/i18n-pure.js').matchAll(/'net\.lg_waves':/g)].length, 2);
 });

@@ -44,6 +44,7 @@ export const SCENE_MODULES = [
   'network-islets.js',
   'network-pointer.js',
   'network-geometries.js',
+  'network-toolbar.js',
   'network-force-fields.js',
   'network-session-state.js',
 ];
