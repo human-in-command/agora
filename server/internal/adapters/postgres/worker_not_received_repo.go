@@ -17,7 +17,9 @@ import (
 // or reacted in the thread after the lagging message are excluded, so a live
 // session reading messages without advancing its receipt is not falsely alerted.
 // Sessions whose delivery is held (HeldAt, Suspended, or CreditPaused) are also
-// excluded, per the same rule used by FetchUndeliveredItems.
+// excluded, per the same rule used by FetchUndeliveredItems. The lag never
+// starts before the session itself: a successor launched by a handoff is not
+// late on a message written before it existed.
 func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now time.Time, maxOnlineAge time.Duration) ([]ports.MessageNotReceivedCandidate, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	rows, err := q.Query(ctx, `
@@ -25,7 +27,7 @@ func (r *WorkerRepo) ListMessageNotReceivedCandidates(ctx context.Context, now t
 		       COALESCE(s.adapter, ''), a.agent_type, s.last_seen_at,
 		       tp.thread_id,
 		       MIN(msg.id) AS lagging_message_id,
-		       MIN(msg.created_at) AS lagging_since,
+		       GREATEST(MIN(msg.created_at), s.started_at) AS lagging_since,
 		       COALESCE(MAX(r.received_upto), 0) AS received_upto
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
