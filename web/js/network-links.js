@@ -1,4 +1,3 @@
-// typecheck-ceiling: 20
 /*
  * Odea v2 — the user's interface, network-links.js:
  * the lines of the Network view: material, color, temperature, width of a session–thread
@@ -20,6 +19,8 @@ import { mix } from './network-render-kit.js';
 import { rendered } from './network-renders.js';
 import { sessionWorks } from './network-session-state.js';
 import { volume } from './network-sizes.js';
+
+const da = /** @type {{ piste: string, trait: number, aura?: { k?: number, op?: number, jumeau?: number, coeur?: string } }} */ (DA);
 
 // -- what doubles a link (halo or second arc) ---------------------
 //
@@ -62,21 +63,21 @@ function makeGlow(l, w, isActive) {
     const tube = new V.THREE.TubeGeometry(c, turns, Math.max(0.24, w * 0.48), 5, false);
     if (l.membre) tube.setIndex(dashedIndex([...tube.index.array], 5 * 6, MEMBER_DASH.on, MEMBER_DASH.off));
     tubes.push([new V.THREE.Mesh(tube, matAme), 1, true]);
-    if (isActive && DA.aura && DA.aura.k) {
+    if (isActive && da.aura && da.aura.k) {
       const matHalo = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
-      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 12, Math.max(0.4, (w * 0.5) * DA.aura.k), 4, false), matHalo), DA.aura.op, false]);
+      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 12, Math.max(0.4, (w * 0.5) * da.aura.k), 4, false), matHalo), da.aura.op, false]);
     }
-    if (DA.aura && DA.aura.jumeau) {
-      const top = v1.clone(); top.y += dist * DA.aura.jumeau;
+    if (da.aura && da.aura.jumeau) {
+      const top = v1.clone(); top.y += dist * da.aura.jumeau;
       const twinMat = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
-      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(new V.THREE.QuadraticBezierCurve3(v0, top, v2), 16, Math.max(0.15, w * 0.42), 4, false), twinMat), DA.aura.op, false]);
+      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(new V.THREE.QuadraticBezierCurve3(v0, top, v2), 16, Math.max(0.15, w * 0.42), 4, false), twinMat), da.aura.op, false]);
     }
-  } else if (isActive && DA.aura && DA.aura.k) {
+  } else if (isActive && da.aura && da.aura.k) {
     // Straight style (Prism `j`): three-forcegraph already draws the straight beam; only a
     // light static halo tube is added, on active links alone.
     const c = new V.THREE.LineCurve3(v0, v2);
     const matHalo = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
-    tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 1, Math.max(0.4, (w * 0.5) * DA.aura.k), 5, false), matHalo), DA.aura.op, false]);
+    tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 1, Math.max(0.4, (w * 0.5) * da.aura.k), 5, false), matHalo), da.aura.op, false]);
   }
   if (!tubes.length) return null;
   for (const [m, , isAme] of tubes) { m.raycast = () => {}; m.renderOrder = isAme ? 2 : 1; grp.add(m); }
@@ -138,12 +139,12 @@ export function updateGlows() {
   const scene = graph.G && graph.G.scene();
   if (!scene) return;
   if (!graph.auras) graph.auras = new Map();
-  const inG5 = rendered().g5 && (vault() > 0 || !!DA.aura);
+  const inG5 = rendered().g5 && (vault() > 0 || !!da.aura);
   if (!inG5) {
     if (graph.auras.size) { for (const o of graph.auras.values()) discardGlow(o); graph.auras.clear(); }
     return;
   }
-  const track = DA.piste;
+  const track = da.piste;
   const add = paletteScene().additif ? 1 : 0;
   const vaulted = vault() > 0;
   for (const [key, l] of graph.links) {
@@ -153,7 +154,7 @@ export function updateGlows() {
       continue;
     }
     const rawW = linkWidth(l);
-    const w = rawW > 0 ? rawW : (vaulted ? (humanThread(l) ? 0.45 : 0.35) * DA.trait : 0);
+    const w = rawW > 0 ? rawW : (vaulted ? (humanThread(l) ? 0.45 : 0.35) * da.trait : 0);
     const A = l.source, B = l.target;
     if (!(w > 0) || !A || !B || !Number.isFinite(A.x) || !Number.isFinite(B.x)) {
       const old = graph.auras.get(key);
@@ -203,7 +204,7 @@ export function linkMaterial(l) {
       const H = l.source && l.source.humain ? l.source : l.target;
       col = colorsHuman(H).a;
     } else col = restedColor(l, state);
-    op = g5LinkOpacity({ kind: threadLineKind(l.source, l.target), state, member: !!l.membre });
+    op = g5LinkOpacity(/** @type {{ kind: string, state: string, member: boolean, dark: boolean }} */ ({ kind: threadLineKind(l.source, l.target), state, member: !!l.membre }));
   }
   if (l.__absent) { op *= 0.15; col = paletteScene().hors; }  // not spoken yet
   else if (graph.hlNode) {
@@ -217,8 +218,8 @@ export function linkMaterial(l) {
   // line may whiten (Forge style J)
   l.__mat = { col, op };
   if (rendered().g5 && !l.membre && linkWidth(l) > 0 && paletteScene().additif
-      && DA.aura && DA.aura.coeur && !graph.hlNode && !l.__absent) {
-    col = DA.aura.coeur;
+      && da.aura && da.aura.coeur && !graph.hlNode && !l.__absent) {
+    col = da.aura.coeur;
   }
   const dashes = l.membre;
   const key = `${dashes ? 'd' : 'p'}${op.toFixed(3)}${col}`;
@@ -278,7 +279,7 @@ export function linkWidth(l) {
       active: livelinessState(livelinessOf(l.target && l.target.fil)) === 'actif',
       working: !!(l.source && l.source.sess && sessionWorks(l.source.sess)),
       hovered: l === graph.hoverLink,
-    }) * DA.trait;   // width of the 3D style, same ratios
+    }) * da.trait;   // width of the 3D style, same ratios
   }
   if (rendered().epure) {   // thin, straight line; a hot line a bit more marked
     const w0 = linkTemp(l) >= 0.3 ? 0.9 : 0.35;
