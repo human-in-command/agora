@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
+	"maps"
 
 	"odea/shared/apiv3"
 )
@@ -46,93 +48,102 @@ func normalizeMissingKindsRawMessage(raw json.RawMessage) map[string]string {
 	return out
 }
 
-func rawObjectToAny(m map[string]json.RawMessage) (any, error) {
-	b, err := json.Marshal(m)
-	if err != nil {
-		return nil, err
+func marshalCapField[T any](caps map[string]json.RawMessage, key string, val T) error {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(val); err != nil {
+		return err
 	}
-	var v any
-	if err := json.Unmarshal(b, &v); err != nil {
-		return nil, err
-	}
-	return v, nil
+	caps[key] = bytes.TrimRight(buf.Bytes(), "\n")
+	return nil
 }
 
 func buildInstallationCapsMap(
 	existing, present, missing map[string]json.RawMessage,
 	missingKinds map[string]string,
-	models []any,
+	models []json.RawMessage,
 	subscription string,
-	repositories []any,
+	repositories []json.RawMessage,
 	permission string,
-	stale, gaps []any,
-) (map[string]any, error) {
-	existingAny, err := rawObjectToAny(existing)
-	if err != nil {
-		return nil, err
-	}
-	existingMap, _ := existingAny.(map[string]any)
-	if len(existingMap) > 0 {
-		if _, exists := existingMap["missing_kinds"]; !exists {
+	stale, gaps []json.RawMessage,
+) (map[string]json.RawMessage, error) {
+	if len(existing) > 0 {
+		out := maps.Clone(existing)
+		if _, exists := out["missing_kinds"]; !exists {
 			if norm := normalizeMissingKindsMap(missingKinds); len(norm) > 0 {
-				existingMap["missing_kinds"] = norm
+				if err := marshalCapField(out, "missing_kinds", norm); err != nil {
+					return nil, err
+				}
 			}
 		}
-		return existingMap, nil
+		return out, nil
 	}
 	if len(present) == 0 && len(missing) == 0 && len(missingKinds) == 0 &&
 		len(models) == 0 && len(repositories) == 0 && permission == "" {
-		return existingMap, nil
+		return nil, nil
 	}
-	caps := make(map[string]any, 9)
+	caps := make(map[string]json.RawMessage, 9)
 	if len(present) > 0 {
-		v, err := rawObjectToAny(present)
-		if err != nil {
+		if err := marshalCapField(caps, "present", present); err != nil {
 			return nil, err
 		}
-		caps["present"] = v
 	}
 	if len(missing) > 0 {
-		v, err := rawObjectToAny(missing)
-		if err != nil {
+		if err := marshalCapField(caps, "missing", missing); err != nil {
 			return nil, err
 		}
-		caps["missing"] = v
 	}
 	if norm := normalizeMissingKindsMap(missingKinds); len(norm) > 0 {
-		caps["missing_kinds"] = norm
+		if err := marshalCapField(caps, "missing_kinds", norm); err != nil {
+			return nil, err
+		}
 	}
 	if len(models) > 0 {
-		caps["models"] = models
+		if err := marshalCapField(caps, "models", models); err != nil {
+			return nil, err
+		}
 	}
 	if subscription != "" {
-		caps["subscription"] = subscription
+		if err := marshalCapField(caps, "subscription", subscription); err != nil {
+			return nil, err
+		}
 	}
 	if len(repositories) > 0 {
-		caps["repositories"] = repositories
+		if err := marshalCapField(caps, "repositories", repositories); err != nil {
+			return nil, err
+		}
 	}
 	if permission != "" {
-		caps["permission"] = permission
+		if err := marshalCapField(caps, "permission", permission); err != nil {
+			return nil, err
+		}
 	}
 	if len(stale) > 0 {
-		caps["stale"] = stale
+		if err := marshalCapField(caps, "stale", stale); err != nil {
+			return nil, err
+		}
 	}
 	if len(gaps) > 0 {
-		caps["gaps"] = gaps
+		if err := marshalCapField(caps, "gaps", gaps); err != nil {
+			return nil, err
+		}
 	}
 	return caps, nil
 }
 
+// machineDeclarationCaps is the persisted capabilities JSON blob for a machine.
+// Optional sections are omitted when unset.
 type machineDeclarationCaps struct {
-	DeclaredAt   string                     `json:"declared_at"`
-	Contract     any                        `json:"contract,omitempty"`
 	Connector    map[string]json.RawMessage `json:"connector,omitempty"`
+	Contract     json.RawMessage            `json:"contract,omitempty"`
+	DeclaredAt   string                     `json:"declared_at"`
+	Inventory    map[string]json.RawMessage `json:"inventory,omitempty"`
 	Machine      map[string]json.RawMessage `json:"machine,omitempty"`
-	Present      json.RawMessage            `json:"present,omitempty"`
 	Missing      json.RawMessage            `json:"missing,omitempty"`
 	MissingKinds map[string]string          `json:"missing_kinds,omitempty"`
-	Roots        []any                      `json:"roots,omitempty"`
-	Inventory    map[string]json.RawMessage `json:"inventory,omitempty"`
+	Present      json.RawMessage            `json:"present,omitempty"`
+	Roots        []json.RawMessage          `json:"roots,omitempty"`
 }
 
 func mergeMachineDeclarationCaps(caps *machineDeclarationCaps, machine map[string]json.RawMessage) {
