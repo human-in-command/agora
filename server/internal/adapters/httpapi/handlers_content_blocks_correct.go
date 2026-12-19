@@ -68,10 +68,10 @@ func (rt *Router) handleUICorrectBlock(
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"proposal": propJSON,
-		"block":    blkJSON,
-		"woken": rt.warnBlockAuthor(r.Context(), actor, threadID, blockID, func(who string, bid int64, subject string) string {
+	WriteJSON(w, http.StatusCreated, blockCorrectedResponse{
+		Proposal: propJSON,
+		Block:    blkJSON,
+		Woken: rt.warnBlockAuthor(r.Context(), actor, threadID, blockID, func(who string, bid int64, subject string) string {
 			return domain.LineBlockCorrection(who, bid, threadID, subject)
 		}),
 	})

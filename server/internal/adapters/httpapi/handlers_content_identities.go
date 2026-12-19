@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 
@@ -91,15 +92,23 @@ func actorIdentityToJSON(a domain.ActorIdentity) actorIdentityResponse {
 	}
 }
 
-// parseRawJSONOrNil decodes a stored JSON value, or returns nil when it is empty
-// or not valid JSON.
-func parseRawJSONOrNil(raw []byte) any {
+// storedJSON returns a stored JSON value as it goes on the wire, or nil (null)
+// when it is empty, null or not valid JSON. The value is decoded and encoded
+// again, so object keys come out sorted and compact, as the former decoded-value
+// field wrote them; HTML stays unescaped, like WriteJSON.
+func storedJSON(raw []byte) json.RawMessage {
 	if len(raw) == 0 {
 		return nil
 	}
-	var out any
-	if err := json.Unmarshal(raw, &out); err != nil {
+	var decoded any
+	if json.Unmarshal(raw, &decoded) != nil || decoded == nil {
 		return nil
 	}
-	return out
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(decoded) != nil {
+		return nil
+	}
+	return bytes.TrimRight(buf.Bytes(), "\n")
 }

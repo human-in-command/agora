@@ -30,15 +30,6 @@ func (rt *Router) handleListBlockVersions(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if rt.deps.DB == nil {
-		WriteJSON(w, http.StatusOK, map[string]any{
-			"block":    nil,
-			"versions": []any{},
-			"items":    []any{},
-			"total":    0,
-		})
-		return
-	}
 	blk, err := rt.loadBlockJSON(r.Context(), actor, threadID, blockID)
 	if err != nil {
 		if isNoRows(err) || errors.Is(err, domain.ErrNotFound) {
@@ -67,7 +58,7 @@ func (rt *Router) handleListBlockVersions(w http.ResponseWriter, r *http.Request
 	}
 	defer rows.Close()
 
-	items := make([]map[string]any, 0)
+	items := make([]blockVersionItem, 0)
 	for rows.Next() {
 		var (
 			version     int
@@ -99,31 +90,26 @@ func (rt *Router) handleListBlockVersions(w http.ResponseWriter, r *http.Request
 		if sessionRole != nil {
 			author.SessionRole = *sessionRole
 		}
-		items = append(items, map[string]any{
-			"version":    version,
-			"operation":  operation,
-			"content":    content,
-			"attachment": attID,
-			"piece_id":   attID,
-			"caption":    caption,
-			"position":   position,
-			"archived":   archived,
-			"status":     status,
-			"proposal":   proposalID,
-			"by":         actorIdentityToJSON(author),
-			"at":         at.UTC().Format(time.RFC3339Nano),
+		items = append(items, blockVersionItem{
+			Version:    version,
+			Operation:  domain.BlockVersionOperation(operation),
+			Content:    content,
+			Attachment: attID,
+			PieceID:    attID,
+			Caption:    caption,
+			Position:   position,
+			Archived:   archived,
+			Status:     status,
+			Proposal:   proposalID,
+			By:         actorIdentityToJSON(author),
+			At:         at.UTC().Format(time.RFC3339Nano),
 		})
 	}
 	if err := rows.Err(); err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate block versions: %w", err))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"block":    blk,
-		"versions": items,
-		"items":    items,
-		"total":    len(items),
-	})
+	WriteJSON(w, http.StatusOK, blockVersionsResponse{Block: blk, Versions: items, Items: items, Total: len(items)})
 }
 
 func (rt *Router) handleAddBlock(w http.ResponseWriter, r *http.Request) {
@@ -175,14 +161,14 @@ func (rt *Router) handleAddBlock(w http.ResponseWriter, r *http.Request) {
 	}
 	blocks := []blockResponse{blockToJSON(blk)}
 	rt.enrichBlocksWithPreviousVerdicts(r.Context(), blocks)
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"id":          blk.ID,
-		"document_id": blk.DeckID,
-		"type":        blk.Type,
-		"position":    blk.Position,
-		"round":       blk.Round,
-		"version":     blk.Version,
-		"block":       blocks[0],
+	WriteJSON(w, http.StatusCreated, blockCreatedResponse{
+		ID:         blk.ID,
+		DocumentID: blk.DeckID,
+		Type:       blk.Type,
+		Position:   blk.Position,
+		Round:      blk.Round,
+		Version:    blk.Version,
+		Block:      blocks[0],
 	})
 }
 
@@ -224,10 +210,7 @@ func (rt *Router) handleSetBlockStatus(w http.ResponseWriter, r *http.Request) {
 			return domain.LineBlockStatus(who, bid, statusLabel, threadID, subject)
 		})
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"block": blockToJSON(blk),
-		"woken": woken,
-	})
+	WriteJSON(w, http.StatusOK, blockChangedResponse{Block: blockToJSON(blk), Woken: woken})
 }
 
 func (rt *Router) loadBlockJSON(ctx context.Context, actor domain.Actor, threadID, blockID int64) (blockResponse, error) {
