@@ -35,6 +35,29 @@ func TestCapabilitiesOdeaPrefixMigration000064(t *testing.T) {
 	`, userID, `{"agora/host.fs.browse": {"yes": true}, "unrelated": {"agora/token": 1}}`).Scan(&machineID); err != nil {
 		t.Fatalf("seed machine: %v", err)
 	}
+	// Shapes that are not an object of capabilities: an empty object, a JSON
+	// null, a scalar and an array (objects nested in an array are walked, the
+	// strings, null and numbers beside them are values and stay as they are).
+	shapeIDs := map[string]int64{}
+	for name, doc := range map[string]string{
+		"empty": `{}`, "null": `null`, "scalar": `"agora/session.terminate"`,
+		"array": `[{"agora/host.fs.browse": {"yes": true}}, "agora/host.fs.browse", null, 3]`,
+	} {
+		var id int64
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO machines (owner_user_id, name, kind, capabilities)
+			VALUES ($1, $2, 'machine', $3::jsonb) RETURNING id
+		`, userID, "cap-shape-"+name, doc).Scan(&id); err != nil {
+			t.Fatalf("seed machine %s: %v", name, err)
+		}
+		shapeIDs[name] = id
+	}
+	var sqlNullID int64
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO machines (owner_user_id, name, kind) VALUES ($1, 'cap-shape-sql-null', 'machine') RETURNING id
+	`, userID).Scan(&sqlNullID); err != nil {
+		t.Fatalf("seed machine with SQL NULL capabilities: %v", err)
+	}
 	if err := pool.QueryRow(ctx, `INSERT INTO agents (machine_id, name, agent_type, repo) VALUES ($1, 'cap-agent', 'claude-code', 'example/repo') RETURNING id`, machineID).Scan(&agentID); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
@@ -48,7 +71,7 @@ func TestCapabilitiesOdeaPrefixMigration000064(t *testing.T) {
 		"present": {"agora/account.quota.read": {"yes": true}},
 		"missing": {"agora/account.models.list": "not supported"},
 		"missing_codes": {"agora/account.price.read": "unsupported"},
-		"machines": {"cap-box": {"missing": {"agora/account.quota.read": "no key"}, "list": ["agora/host.models.list", "x"]}}
+		"machines": {"cap-box": {"missing": {"agora/account.quota.read": "no key"}, "gaps": ["agora/host.models.list", "x"]}}
 	}`).Scan(&accountID); err != nil {
 		t.Fatalf("seed tool account: %v", err)
 	}
@@ -118,9 +141,17 @@ func TestCapabilitiesOdeaPrefixMigration000064(t *testing.T) {
 			"present": {"odea/account.quota.read": {"yes": true}},
 			"missing": {"odea/account.models.list": "not supported"},
 			"missing_codes": {"odea/account.price.read": "unsupported"},
-			"machines": {"cap-box": {"missing": {"odea/account.quota.read": "no key"}, "list": ["agora/host.models.list", "x"]}}
+			"machines": {"cap-box": {"missing": {"odea/account.quota.read": "no key"}, "gaps": ["agora/host.models.list", "x"]}}
 		}`)
 		jsonIs("installations", installationID, `{"odea/host.session.spawn": {"yes": true, "modes": ["a"]}, "odea/session.terminate": {"yes": false}, "launch": {"yes": true}}`)
+		jsonIs("machines", shapeIDs["empty"], `{}`)
+		jsonIs("machines", shapeIDs["null"], `null`)
+		jsonIs("machines", shapeIDs["scalar"], `"agora/session.terminate"`)
+		jsonIs("machines", shapeIDs["array"], `[{"odea/host.fs.browse": {"yes": true}}, "agora/host.fs.browse", null, 3]`)
+		var sqlNull bool
+		if err := pool.QueryRow(ctx, `SELECT capabilities IS NULL FROM machines WHERE id = $1`, sqlNullID).Scan(&sqlNull); err != nil || !sqlNull {
+			t.Fatalf("SQL NULL capabilities after the migration = (%v, %v), want NULL", sqlNull, err)
+		}
 		jsonIs("sessions", sessionID, `{"odea/session.wake.push": {"yes": true}, "odea/session.context.read": {"yes": true}}`)
 		jsonIs("sessions", untouchedSessionID, `{"odea/session.model.read": {"yes": true}}`)
 

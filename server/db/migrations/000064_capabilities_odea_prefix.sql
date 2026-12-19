@@ -6,6 +6,9 @@
 -- `agora/account.*`); the unprefixed historical names ('launch', 'spawn', ...)
 -- are untouched. No row is deleted: a key or a value is renamed in place, the
 -- history stays readable under the new name.
+-- Only object KEYS are renamed: `present`, `missing`, `missing_codes` and
+-- `missing_kinds` are objects keyed by capability name, and the strings found as
+-- values (reasons, `gaps`, `stale`) are texts that no code compares to a name.
 -- Additive migration: single-transaction safe, idempotent (a row is rewritten
 -- only while an old key is still there), no CONCURRENTLY.
 --
