@@ -9,21 +9,21 @@ import (
 // documentResponse is the single-document wire shape: content is only present
 // when the reader asked for it (detail reads, not list reads).
 type documentResponse struct {
-	ID         int64          `json:"id"`
-	ThreadID   int64          `json:"thread_id"`
-	DeckID     *int64         `json:"deck_id"`
-	Title      string         `json:"title"`
-	Version    int            `json:"version"`
-	Author     map[string]any `json:"author"`
-	Audience   string         `json:"audience"`
-	Pinned     bool           `json:"pinned"`
-	PinnedAt   *string        `json:"pinned_at"`
-	PinnedBy   *string        `json:"pinned_by"`
-	CreatedAt  string         `json:"created_at"`
-	ArchivedAt *string        `json:"archived_at"`
-	ArchivedBy *string        `json:"archived_by"`
-	SecretLike []any          `json:"secret_like"`
-	Content    *string        `json:"content,omitempty"`
+	ID         int64                 `json:"id"`
+	ThreadID   int64                 `json:"thread_id"`
+	DeckID     *int64                `json:"deck_id"`
+	Title      string                `json:"title"`
+	Version    int                   `json:"version"`
+	Author     actorIdentityResponse `json:"author"`
+	Audience   string                `json:"audience"`
+	Pinned     bool                  `json:"pinned"`
+	PinnedAt   *string               `json:"pinned_at"`
+	PinnedBy   *string               `json:"pinned_by"`
+	CreatedAt  string                `json:"created_at"`
+	ArchivedAt *string               `json:"archived_at"`
+	ArchivedBy *string               `json:"archived_by"`
+	SecretLike []any                 `json:"secret_like"`
+	Content    *string               `json:"content,omitempty"`
 }
 
 // documentHumanState is the human read state of a document: a document carries no

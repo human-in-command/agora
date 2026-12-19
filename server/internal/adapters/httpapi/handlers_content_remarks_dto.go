@@ -10,22 +10,22 @@ import (
 // follow the sorted JSON names, the order the former map encoder used.
 // anchor stays untyped: it is the remark's own JSON, returned as stored.
 type remarkResponse struct {
-	Anchor        any            `json:"anchor"`
-	AnchorState   *string        `json:"anchor_state"`
-	AnchorVersion *int           `json:"anchor_version"`
-	At            string         `json:"at"`
-	Author        map[string]any `json:"author"`
-	Block         *int64         `json:"block"`
-	BlockID       *int64         `json:"block_id"`
-	Body          string         `json:"body"`
-	By            map[string]any `json:"by"`
-	CreatedAt     string         `json:"created_at"`
-	ID            int64          `json:"id"`
-	ReplyTo       *int64         `json:"reply_to"`
-	ResolvedAt    *string        `json:"resolved_at"`
-	ResolvedBy    *string        `json:"resolved_by"`
-	Round         int            `json:"round"`
-	SecretLike    []any          `json:"secret_like"`
+	Anchor        any                   `json:"anchor"`
+	AnchorState   *string               `json:"anchor_state"`
+	AnchorVersion *int                  `json:"anchor_version"`
+	At            string                `json:"at"`
+	Author        actorIdentityResponse `json:"author"`
+	Block         *int64                `json:"block"`
+	BlockID       *int64                `json:"block_id"`
+	Body          string                `json:"body"`
+	By            actorIdentityResponse `json:"by"`
+	CreatedAt     string                `json:"created_at"`
+	ID            int64                 `json:"id"`
+	ReplyTo       *int64                `json:"reply_to"`
+	ResolvedAt    *string               `json:"resolved_at"`
+	ResolvedBy    *string               `json:"resolved_by"`
+	Round         int                   `json:"round"`
+	SecretLike    []any                 `json:"secret_like"`
 }
 
 func remarkToJSON(rm domain.BlockRemark) remarkResponse {
