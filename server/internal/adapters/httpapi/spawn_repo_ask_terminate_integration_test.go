@@ -355,7 +355,7 @@ func TestNestedRepoSpawnHumanRecipientAndTerminateJobIntegration(t *testing.T) {
 		t.Fatalf("expected terminate action parameter job=702d24eb, got %v (full params: %v)", got, termResp.Action.Parameters)
 	}
 
-	// Complete the terminate action with state="done" -> verify session ended_at & end_reason="detached".
+	// Complete the terminate action with state="done" -> verify session ended_at & end_reason="stop_requested".
 	resp, raw = rtJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v3/connector/actions/%d/result", termResp.Action.ID), map[string]any{
 		"state":  "done",
 		"detail": "stopped job 702d24eb",
@@ -373,7 +373,7 @@ func TestNestedRepoSpawnHumanRecipientAndTerminateJobIntegration(t *testing.T) {
 	if endedAt == nil {
 		t.Fatal("expected sessions.ended_at to be set after terminate action completed with done")
 	}
-	if endReason == nil || *endReason != "detached" {
-		t.Fatalf("expected sessions.end_reason=detached, got %v", endReason)
+	if endReason == nil || *endReason != "stop_requested" {
+		t.Fatalf("expected sessions.end_reason=stop_requested, got %v", endReason)
 	}
 }

@@ -10,6 +10,7 @@ import (
 
 	"odea/server/internal/domain"
 	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 type stubTxManager struct{}
@@ -302,7 +303,7 @@ func TestBuildTerminateActionParams_SpawnedAndOutsideLaunch(t *testing.T) {
 			ID:     77,
 			Result: json.RawMessage(`{"job":"bg-abc123","session_key":"sk-from-spawn"}`),
 		}
-		got := buildTerminateActionParams(terminatePayloadInput{
+		got, err := buildTerminateActionParams(terminatePayloadInput{
 			MachineID: 3,
 			SessionID: 10,
 			Tool:      "claude-code",
@@ -310,10 +311,17 @@ func TestBuildTerminateActionParams_SpawnedAndOutsideLaunch(t *testing.T) {
 			PID:       &pid,
 			CWD:       "/srv/repo",
 			Reason:    "done",
+			EndReason: apiv3.SessionEndStopRequested,
 			SpawnAct:  &spawn,
 		})
+		if err != nil {
+			t.Fatalf("buildTerminateActionParams: %v", err)
+		}
 		if got["mode"] != "launch" {
 			t.Fatalf("expected mode=launch, got %v", got["mode"])
+		}
+		if got["end_reason"] != string(apiv3.SessionEndStopRequested) {
+			t.Fatalf("expected end_reason=stop_requested, got %v", got["end_reason"])
 		}
 		if got["launch"] != int64(77) {
 			t.Fatalf("expected launch=77, got %v", got["launch"])
@@ -334,20 +342,24 @@ func TestBuildTerminateActionParams_SpawnedAndOutsideLaunch(t *testing.T) {
 			ID:     88,
 			Result: json.RawMessage(`{"status":"done","data":{"job":"job-nested-9"}}`),
 		}
-		got := buildTerminateActionParams(terminatePayloadInput{
+		got, err := buildTerminateActionParams(terminatePayloadInput{
 			MachineID:  3,
 			SessionID:  11,
 			Tool:       "claude-code",
 			SessionKey: "sk-11",
+			EndReason:  apiv3.SessionEndHandoff,
 			SpawnAct:   &spawn,
 		})
+		if err != nil {
+			t.Fatalf("buildTerminateActionParams: %v", err)
+		}
 		if got["mode"] != "launch" || got["job"] != "job-nested-9" || got["launch"] != int64(88) {
 			t.Fatalf("unexpected launch params for nested data.job: %v", got)
 		}
 	})
 
 	t.Run("outside launch via session key", func(t *testing.T) {
-		got := buildTerminateActionParams(terminatePayloadInput{
+		got, err := buildTerminateActionParams(terminatePayloadInput{
 			MachineID:  3,
 			SessionID:  12,
 			Tool:       "claude-code",
@@ -356,7 +368,11 @@ func TestBuildTerminateActionParams_SpawnedAndOutsideLaunch(t *testing.T) {
 			PID:        &pid,
 			CWD:        "/home/dev/project",
 			Reason:     "operator stop",
+			EndReason:  apiv3.SessionEndStopRequested,
 		})
+		if err != nil {
+			t.Fatalf("buildTerminateActionParams: %v", err)
+		}
 		if got["mode"] != "outside_launch" {
 			t.Fatalf("expected mode=outside_launch, got %v", got["mode"])
 		}
@@ -369,16 +385,33 @@ func TestBuildTerminateActionParams_SpawnedAndOutsideLaunch(t *testing.T) {
 	})
 
 	t.Run("outside launch via pid when session key empty", func(t *testing.T) {
-		got := buildTerminateActionParams(terminatePayloadInput{
+		got, err := buildTerminateActionParams(terminatePayloadInput{
 			MachineID: 3,
 			SessionID: 13,
 			Tool:      "claude-code",
 			Code:      "m13",
 			PID:       &pid,
 			CWD:       "/home/dev/project",
+			EndReason: apiv3.SessionEndStopRequested,
 		})
+		if err != nil {
+			t.Fatalf("buildTerminateActionParams: %v", err)
+		}
 		if got["mode"] != "outside_launch" || got["via"] != "pid" || got["pid"] != pid {
 			t.Fatalf("expected outside_launch via pid, got %v", got)
+		}
+	})
+
+	t.Run("rejects missing or legacy end_reason", func(t *testing.T) {
+		for _, bad := range []apiv3.SessionEndReason{"", apiv3.SessionEndDetached, apiv3.SessionEndRestarted, "banana"} {
+			if _, err := buildTerminateActionParams(terminatePayloadInput{
+				MachineID: 3,
+				SessionID: 14,
+				Tool:      "claude-code",
+				EndReason: bad,
+			}); err == nil {
+				t.Fatalf("buildTerminateActionParams(%q) succeeded, expected error", bad)
+			}
 		}
 	})
 }

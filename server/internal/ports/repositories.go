@@ -47,7 +47,7 @@ type MachineTokenOverlapChecker interface {
 type EnrollmentApprovalRepository interface {
 	ApproveEnrollmentWithOptions(ctx context.Context, id, ownerUserID int64, machineName string, replaceActive bool, decidedBy string, now time.Time) (domain.Enrollment, error)
 	HasActiveMachineToken(ctx context.Context, machineID int64) (bool, error)
-	EndMachineSessions(ctx context.Context, machineID int64, reason string, now time.Time) (int64, error)
+	EndMachineSessions(ctx context.Context, machineID int64, reason domain.SessionEndReason, now time.Time) (int64, error)
 	LockMachineReturn(ctx context.Context, machineID int64) (domain.MachineReturn, error)
 	BringMachineBack(ctx context.Context, machineID int64, now time.Time) error
 }
@@ -56,7 +56,7 @@ type EnrollmentApprovalRepository interface {
 // open-session termination for revocation, withdrawal, and merge operations.
 type MachineLifecycleRepository interface {
 	GetMachineByID(ctx context.Context, id int64) (domain.Machine, error)
-	EndMachineSessions(ctx context.Context, machineID int64, reason string, now time.Time) (int64, error)
+	EndMachineSessions(ctx context.Context, machineID int64, reason domain.SessionEndReason, now time.Time) (int64, error)
 }
 
 // MachineRepository manages machines, device-flow enrollments, and machine tokens.
@@ -107,7 +107,9 @@ type SessionRepository interface {
 	ResolveAndLinkRepository(ctx context.Context, ownerUserID, sessionID int64, machineName, repoRemote, repoRoot, cwd string) (*int64, error)
 	TouchSession(ctx context.Context, id int64, now time.Time) error
 	ListActiveSessions(ctx context.Context, filter domain.SessionFilter) ([]domain.SessionDetail, error)
-	CloseSession(ctx context.Context, sessionID int64, reason string, now time.Time) (domain.SessionDetail, error)
+	CloseSession(ctx context.Context, sessionID int64, reason domain.SessionEndReason, now time.Time) (domain.SessionDetail, error)
+	FindOpenTerminateAction(ctx context.Context, sessionID int64) (*domain.Action, error)
+	ReplaceHibernatedEndReason(ctx context.Context, sessionID int64, reason domain.SessionEndReason) error
 	PatchSession(ctx context.Context, sessionID int64, role *string, clearRole bool, now time.Time) (domain.SessionDetail, error)
 	UpdateSessionReasoning(ctx context.Context, sessionID int64, reasoning string, now time.Time) error
 	SetSessionTaskContract(ctx context.Context, sessionID int64, contractJSON []byte) error

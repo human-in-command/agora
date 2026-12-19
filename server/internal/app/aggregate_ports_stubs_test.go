@@ -7,6 +7,7 @@ import (
 
 	"odea/server/internal/domain"
 	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // Compile-time checks for newly embedded aggregate sub-ports on test stubs.
@@ -423,7 +424,7 @@ func (r *lot1aMachineRepo) ApproveEnrollmentWithOptions(context.Context, int64, 
 	return domain.Enrollment{}, domain.ErrNotFound
 }
 
-func (r *lot1aMachineRepo) EndMachineSessions(context.Context, int64, string, time.Time) (int64, error) {
+func (r *lot1aMachineRepo) EndMachineSessions(context.Context, int64, apiv3.SessionEndReason, time.Time) (int64, error) {
 	return 0, nil
 }
 
@@ -449,7 +450,7 @@ func (r *spawnCatalogTestMachineRepo) ApproveEnrollmentWithOptions(context.Conte
 	return domain.Enrollment{}, domain.ErrNotFound
 }
 
-func (r *spawnCatalogTestMachineRepo) EndMachineSessions(context.Context, int64, string, time.Time) (int64, error) {
+func (r *spawnCatalogTestMachineRepo) EndMachineSessions(context.Context, int64, apiv3.SessionEndReason, time.Time) (int64, error) {
 	return 0, nil
 }
 

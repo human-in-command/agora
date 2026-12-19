@@ -264,16 +264,21 @@ func (r *SessionRepo) ResumeClosedSessionByKey(
 		prevInstID, prevAccID               *int64
 		prevModel, prevReasoning            *string
 	)
+	resumable := domain.ResumableClosedEndReasons()
+	resumableStrs := make([]string, len(resumable))
+	for i, r := range resumable {
+		resumableStrs[i] = string(r)
+	}
 	err := q.QueryRow(ctx, `
 		SELECT id, inbox_msg_cursor, inbox_bc_cursor, installation_id, tool_account_id, model, reasoning
 		FROM sessions
 		WHERE agent_id = $1
 		  AND session_key = $2
-		  AND end_reason IN ('detached', 'expired', 'token_revoked')
+		  AND end_reason = ANY($4::text[])
 		  AND id <> $3
 		ORDER BY id DESC
 		LIMIT 1
-	`, agentID, sessionKey, newSessionID).Scan(&prevID, &prevMsgCursor, &prevBCCursor, &prevInstID, &prevAccID, &prevModel, &prevReasoning)
+	`, agentID, sessionKey, newSessionID, resumableStrs).Scan(&prevID, &prevMsgCursor, &prevBCCursor, &prevInstID, &prevAccID, &prevModel, &prevReasoning)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -434,7 +439,7 @@ func fillSessionOptionals(out *domain.Session, role, sessKey, endRsn, cwd, remot
 		out.SessionKey = *sessKey
 	}
 	if endRsn != nil {
-		out.EndReason = *endRsn
+		out.EndReason = apiv3.SessionEndReason(*endRsn)
 	}
 	if cwd != nil {
 		out.CWD = *cwd

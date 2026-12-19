@@ -12,6 +12,7 @@ import (
 	"odea/server/internal/adapters/machinereturn"
 	"odea/server/internal/domain"
 	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // MachineRepo implements ports.MachineRepository backed by PostgreSQL.
@@ -334,17 +335,17 @@ func (r *MachineRepo) IsMachineTokenActive(ctx context.Context, machineID, token
 	return active, nil
 }
 
-func (r *MachineRepo) EndMachineSessions(ctx context.Context, machineID int64, reason string, now time.Time) (int64, error) {
-	q := QuerierFromContext(ctx, r.pool)
-	if reason == "" {
-		reason = "token_revoked"
+func (r *MachineRepo) EndMachineSessions(ctx context.Context, machineID int64, reason apiv3.SessionEndReason, now time.Time) (int64, error) {
+	if !reason.IsWritten() {
+		return 0, fmt.Errorf("end machine sessions %d: invalid end reason %q", machineID, reason)
 	}
+	q := QuerierFromContext(ctx, r.pool)
 	tag, err := q.Exec(ctx, `
 		UPDATE sessions
 		SET ended_at = $1, end_reason = $2
 		WHERE ended_at IS NULL
 		  AND agent_id IN (SELECT id FROM agents WHERE machine_id = $3)
-	`, now, reason, machineID)
+	`, now, string(reason), machineID)
 	if err != nil {
 		return 0, fmt.Errorf("end sessions machine=%d: %w", machineID, err)
 	}

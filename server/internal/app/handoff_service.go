@@ -5,13 +5,13 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // RequestHandoffInput holds parameters for initiating a session handoff.
@@ -361,7 +361,7 @@ func (s *OrchestrationService) finishOldSession(
 			return
 		}
 		tool := inferSessionTool(oldSess.Adapter, oldSess.AgentType)
-		termParams := buildTerminateActionParams(terminatePayloadInput{
+		paramsJSON, paramsErr := marshalTerminateActionParams(terminatePayloadInput{
 			MachineID:  oldSess.MachineID,
 			SessionID:  oldSess.ID,
 			Tool:       tool,
@@ -370,49 +370,51 @@ func (s *OrchestrationService) finishOldSession(
 			PID:        oldSess.PID,
 			CWD:        oldSess.CWD,
 			Reason:     fmt.Sprintf("handed off to %s", succLabel),
+			EndReason:  apiv3.SessionEndHandoff,
 			HandoffID:  handoff.ID,
 			SpawnAct:   prevSpawn,
 		})
-		paramsJSON, _ := json.Marshal(termParams)
-		var targetInstID *int64
-		if _, _, instID, mErr := s.repo.GetSessionHandoffMetadata(ctx, oldSess.ID); mErr == nil && instID != nil && *instID > 0 {
-			iid := *instID
-			targetInstID = &iid
-		}
-		var (
-			termAct domain.Action
-			actErr  error
-		)
-		actErr = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-			sid := oldSess.ID
-			var txErr error
-			termAct, txErr = s.repo.CreateAction(txCtx, domain.Action{
-				Type:                 domain.ActionTypeSessionTerminate,
-				TargetSessionID:      &sid,
-				TargetInstallationID: targetInstID,
-				RequesterKind:        handoff.RequesterKind,
-				RequesterAgentID:     handoff.RequesterAgentID,
-				RequesterSessionID:   handoff.RequesterSessionID,
-				RequesterHandle:      handoff.RequesterHandle,
-				Depth:                1,
-				State:                domain.ActionStateRequested,
-				Parameters:           paramsJSON,
-				RequestedAt:          now,
-			})
-			if txErr != nil {
-				return txErr
+		if paramsErr == nil {
+			var targetInstID *int64
+			if _, _, instID, mErr := s.repo.GetSessionHandoffMetadata(ctx, oldSess.ID); mErr == nil && instID != nil && *instID > 0 {
+				iid := *instID
+				targetInstID = &iid
 			}
-			aid := termAct.ID
-			return s.repo.SetHandoffEnd(txCtx, handoff.ID, domain.HandoffEndTerminated, &aid)
-		})
-		if actErr == nil {
-			s.publishMachineWake(ctx, oldSess.MachineID, "action.requested", map[string]any{
-				"action_id":  termAct.ID,
-				"type":       termAct.Type,
-				"session_id": oldSess.ID,
-				"handoff_id": handoff.ID,
+			var (
+				termAct domain.Action
+				actErr  error
+			)
+			actErr = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+				sid := oldSess.ID
+				var txErr error
+				termAct, txErr = s.repo.CreateAction(txCtx, domain.Action{
+					Type:                 domain.ActionTypeSessionTerminate,
+					TargetSessionID:      &sid,
+					TargetInstallationID: targetInstID,
+					RequesterKind:        handoff.RequesterKind,
+					RequesterAgentID:     handoff.RequesterAgentID,
+					RequesterSessionID:   handoff.RequesterSessionID,
+					RequesterHandle:      handoff.RequesterHandle,
+					Depth:                1,
+					State:                domain.ActionStateRequested,
+					Parameters:           paramsJSON,
+					RequestedAt:          now,
+				})
+				if txErr != nil {
+					return txErr
+				}
+				aid := termAct.ID
+				return s.repo.SetHandoffEnd(txCtx, handoff.ID, domain.HandoffEndTerminated, &aid)
 			})
-			return
+			if actErr == nil {
+				s.publishMachineWake(ctx, oldSess.MachineID, "action.requested", map[string]any{
+					"action_id":  termAct.ID,
+					"type":       termAct.Type,
+					"session_id": oldSess.ID,
+					"handoff_id": handoff.ID,
+				})
+				return
+			}
 		}
 	}
 

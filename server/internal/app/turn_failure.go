@@ -160,21 +160,15 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 					return txErr
 				}
 				if retry != nil && known {
-					// The connector is told to end the failed session (it would
-					// otherwise keep a conversation that can wake up); the
-					// server-side close takes the only reason CloseSession knows,
-					// the real one is in the terminate action.
-					termParams, _ := json.Marshal(buildTerminateActionParams(terminatePayloadInput{
-						MachineID:  sess.MachineID,
-						SessionID:  sess.ID,
-						Tool:       sess.Adapter,
-						SessionKey: sess.SessionKey,
-						Code:       sess.Code,
-						PID:        sess.PID,
-						CWD:        sess.CWD,
-						Reason:     "retried on another subscription (launch chain)",
-						SpawnAct:   &act,
-					}))
+					// End the failed session on the connector and in Odea with reason failed.
+					termParams, txErr := marshalTerminateActionParams(terminatePayloadInput{
+						MachineID: sess.MachineID, SessionID: sess.ID, Tool: sess.Adapter,
+						SessionKey: sess.SessionKey, Code: sess.Code, PID: sess.PID, CWD: sess.CWD,
+						Reason: "retried on another subscription (launch chain)", EndReason: apiv3.SessionEndFailed, SpawnAct: &act,
+					})
+					if txErr != nil {
+						return txErr
+					}
 					termAct, txErr := s.repo.CreateAction(txCtx, domain.Action{
 						Type:            domain.ActionTypeSessionTerminate,
 						TargetSessionID: &sess.ID,
@@ -191,7 +185,7 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 						return txErr
 					}
 					retryTermAct = &termAct
-					if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, "detached", now); txErr != nil {
+					if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, apiv3.SessionEndFailed, now); txErr != nil {
 						return txErr
 					}
 					if txErr = s.repo.RemoveSessionFromOpenThreads(txCtx, sess.ID); txErr != nil {
