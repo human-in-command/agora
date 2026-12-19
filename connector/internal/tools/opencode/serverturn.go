@@ -29,13 +29,10 @@ import (
 	"os/exec"
 	"os/signal"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
-
-	"agora/connector/internal/tools/turnspine"
 )
 
 // Placeholders of the helper's command, filled from the turn's error file when the
@@ -190,16 +187,23 @@ func ServerTurnMain(argv []string) int {
 		run = attachArgs(run, url)
 	}
 	cmd := exec.Command(o.bin, run...)
-	cmd.Stdout, cmd.Stderr, cmd.Env = os.Stdout, os.Stderr, os.Environ()
+	// The run's environment holds the password (its own tools inherit it): what it
+	// prints, relayed to Odea, has the password replaced.
+	stdout, stderr := maskedWriter(os.Stdout, pw), maskedWriter(os.Stderr, pw)
+	cmd.Stdout, cmd.Stderr, cmd.Env = stdout, stderr, os.Environ()
 	if err := cmd.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, "opencode relay: run did not start:", err)
 		stopServer(srv, o)
 		return 1
 	}
 	runCmd.set(cmd)
+	// A signal received between the `stop` test above and this point is not passed to the
+	// run: the group kill of a terminate covers it.
 	waitErr := cmd.Wait()
+	_ = stdout.Close()
+	_ = stderr.Close()
 	if srv != nil {
-		finishServer(o, url, pw, stop)
+		finishServer(o, url, pw, waitErr != nil, stop)
 	}
 	stopServer(srv, o)
 	if waitErr == nil {
@@ -229,12 +233,14 @@ var listenLine = regexp.MustCompile(`listening on (http://127\.0\.0\.1:[0-9]+)`)
 // turn's password and 200 with it. nil when it does not come up.
 func startServer(o helperOptions, pw string, stop <-chan struct{}) (*exec.Cmd, string) {
 	cmd := exec.Command(o.bin, serveArgs()...)
-	cmd.Stderr, cmd.Env = os.Stderr, append(os.Environ(), userEnv+"="+serverUser)
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, ""
-	}
+	logs := maskedWriter(os.Stderr, pw) // the server's own log never shows the password
+	cmd.Stderr, cmd.Env = logs, append(os.Environ(), userEnv+"="+serverUser)
+	// Its output goes through a pipe the command itself copies into: Wait returns only
+	// once every line has been written (a StdoutPipe read in a goroutine could lose the last).
+	out, outW := io.Pipe()
+	cmd.Stdout = outW
 	if err := cmd.Start(); err != nil {
+		_ = outW.Close()
 		fmt.Fprintln(os.Stderr, "opencode relay: server did not start:", err)
 		return nil, ""
 	}
@@ -243,7 +249,7 @@ func startServer(o helperOptions, pw string, stop <-chan struct{}) (*exec.Cmd, s
 		sc := bufio.NewScanner(out)
 		for sc.Scan() {
 			line := sc.Text()
-			fmt.Fprintln(os.Stderr, line)
+			_, _ = io.WriteString(logs, line+"\n")
 			if m := listenLine.FindStringSubmatch(line); m != nil {
 				select {
 				case found <- m[1]:
@@ -280,7 +286,7 @@ func startServer(o helperOptions, pw string, stop <-chan struct{}) (*exec.Cmd, s
 // refuses a request without it. Nothing else is sent to a server before this holds.
 func ownServer(hc *http.Client, url, pw string) bool {
 	probe := func(auth bool) int {
-		req, err := http.NewRequest(http.MethodGet, url+"/api/health", nil)
+		req, err := http.NewRequest(http.MethodGet, url+"/session", nil)
 		if err != nil {
 			return 0
 		}
@@ -301,7 +307,9 @@ func ownServer(hc *http.Client, url, pw string) bool {
 // it: the connector refuses from then on), then what the server still has to answer is
 // waited for — a message posted in the last instant is answered, not killed with the
 // server — and the messages answered are written down.
-func finishServer(o helperOptions, url, pw string, stop <-chan struct{}) {
+// A run that failed (a refused quota, an error) leaves nothing to wait for: the
+// record is read once.
+func finishServer(o helperOptions, url, pw string, runFailed bool, stop <-chan struct{}) {
 	if o.serverFile != "" {
 		_ = os.WriteFile(turnClosedPath(o.serverFile), []byte("closed"), 0o600)
 	}
@@ -316,12 +324,12 @@ func finishServer(o helperOptions, url, pw string, stop <-chan struct{}) {
 	var msgs []sessionMessage
 	var err error
 	end := time.Now().Add(drainMax)
-	time.Sleep(drainQuiet) // posts in flight at the closing land before we look
+	waitSendsLanded(o.serverFile, stop) // posts in flight at the closing land before we look
 	for {
-		if msgs, err = fetchMessages(hc, url, pw, sid, 0); err == nil && settled(msgs) {
+		if msgs, err = fetchMessages(hc, url, pw, sid, 0); err == nil && (runFailed || settled(msgs)) {
 			break
 		}
-		if time.Now().After(end) {
+		if runFailed || time.Now().After(end) {
 			break
 		}
 		select {
@@ -386,133 +394,6 @@ func stopServer(srv *exec.Cmd, o helperOptions) {
 	if o.passwordFile != "" {
 		_ = os.Remove(o.passwordFile)
 	}
-}
-
-// sessionMessage: a message of a session as the server lists it.
-type sessionMessage struct {
-	ID       string
-	Role     string
-	ParentID string
-	Text     string
-	// Done: an assistant message whose answer is complete.
-	Done bool
-}
-
-// fetchMessages: `GET /session/{id}/message` — the last `limit` messages (0: all of them).
-func fetchMessages(hc *http.Client, url, pw, sid string, limit int) ([]sessionMessage, error) {
-	target := url + "/session/" + sid + "/message"
-	if limit > 0 {
-		target += "?limit=" + strconv.Itoa(limit)
-	}
-	req, err := http.NewRequest(http.MethodGet, target, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.SetBasicAuth(serverUser, pw)
-	resp, err := hc.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("messages: %s", resp.Status)
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-	if err != nil {
-		return nil, err
-	}
-	return parseMessages(raw)
-}
-
-// parseMessages (pure): the server's listing of a session.
-func parseMessages(raw []byte) ([]sessionMessage, error) {
-	var list []struct {
-		Info struct {
-			ID       string `json:"id"`
-			Role     string `json:"role"`
-			ParentID string `json:"parentID"`
-			Time     struct {
-				Completed *float64 `json:"completed"`
-			} `json:"time"`
-		} `json:"info"`
-		Parts []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"parts"`
-	}
-	if err := json.Unmarshal(raw, &list); err != nil {
-		return nil, err
-	}
-	out := make([]sessionMessage, 0, len(list))
-	for _, m := range list {
-		var text []string
-		for _, p := range m.Parts {
-			if p.Type == "text" && p.Text != "" {
-				text = append(text, p.Text)
-			}
-		}
-		out = append(out, sessionMessage{ID: m.Info.ID, Role: m.Info.Role, ParentID: m.Info.ParentID, Text: strings.Join(text, "\n"),
-			Done: m.Info.Time.Completed != nil})
-	}
-	return out, nil
-}
-
-// answeredUsers (pure): the user messages a step of the model started after — an assistant
-// message created after them (ids ascend with time). A message only recorded is not one of
-// them. (The assistant's `parentID` is the LAST user message: two messages posted in one
-// step have one answer between them.)
-func answeredUsers(msgs []sessionMessage) []sessionMessage {
-	var lastAssistant string
-	for _, m := range msgs {
-		if m.Role == "assistant" && m.ID > lastAssistant {
-			lastAssistant = m.ID
-		}
-	}
-	var out []sessionMessage
-	for _, m := range msgs {
-		if m.Role == "user" && lastAssistant > m.ID {
-			out = append(out, m)
-		}
-	}
-	return out
-}
-
-// settled (pure): nothing is left for the server to do — every user message has a step
-// after it and every answer is complete.
-func settled(msgs []sessionMessage) bool {
-	if len(answeredUsers(msgs)) != countRole(msgs, "user") {
-		return false
-	}
-	for _, m := range msgs {
-		if m.Role == "assistant" && !m.Done {
-			return false
-		}
-	}
-	return true
-}
-
-func countRole(msgs []sessionMessage, role string) int {
-	n := 0
-	for _, m := range msgs {
-		if m.Role == role {
-			n++
-		}
-	}
-	return n
-}
-
-// enteredLines (pure): the `odea_entered` lines written for the answered user messages
-// that carry a hand marker.
-func enteredLines(sid string, msgs []sessionMessage) []string {
-	var lines []string
-	for _, m := range answeredUsers(msgs) {
-		if len(turnspine.MarkersIn(m.Text)) == 0 {
-			continue
-		}
-		b, _ := json.Marshal(map[string]any{"type": "odea_entered", "sessionID": sid, "part": map[string]string{"text": m.Text}})
-		lines = append(lines, string(b))
-	}
-	return lines
 }
 
 // removeServerFiles: the server file and the password of a turn, once the turn is over.

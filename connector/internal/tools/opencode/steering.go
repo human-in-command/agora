@@ -63,6 +63,7 @@ func (a *Agent) launchTurnFile(argv []string, folder string, env []string, outpu
 	}
 	serverPath, passwordPath := turnFiles(errs)
 	_ = os.Remove(serverPath)
+	_ = os.Remove(turnClosedPath(serverPath)) // a closing marker left by a dead turn
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
 		return nil, err
@@ -152,9 +153,11 @@ func promptBody(messageID, text, model, variant string) []byte {
 // Send: `POST /session/{id}/prompt_async` — 204, the turn sees the message after the
 // tool in flight. The message id is derived from the hand: the same hand is never a new message.
 func (p *serverPort) Send(hand, text string) bool {
-	if turnIsClosed(p.errs) {
+	end, ok := beginSend(p.errs, p.messageID(hand))
+	if !ok {
 		return false // the run is over: the message waits for the next turn
 	}
+	defer end()
 	b := promptBody(p.messageID(hand), text, p.model, p.variant)
 	req, err := http.NewRequest(http.MethodPost, p.url+"/session/"+p.sid+"/prompt_async", bytes.NewReader(b))
 	if err != nil {

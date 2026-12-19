@@ -96,7 +96,7 @@ func TestEnteredNeedsAStepAfterIt(t *testing.T) {
 	if settled(msgs) {
 		t.Fatal("a message without a step after it is not settled")
 	}
-	msgs = append(msgs, sessionMessage{ID: "msg_06", Role: "assistant", Done: true})
+	msgs = append(msgs, sessionMessage{ID: "msg_06", Role: "assistant", ParentID: "msg_05", Done: true})
 	if !settled(msgs) {
 		t.Fatalf("everything answered and complete: %+v", msgs)
 	}
