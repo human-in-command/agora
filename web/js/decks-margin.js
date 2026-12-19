@@ -1,4 +1,3 @@
-// typecheck-ceiling: 6
 /*
  * Odea v2 — the user's interface, decks-margin.js: in a document to read, the commented
  * passages highlighted in the text and the remark cards of the margin, moved out of
@@ -34,10 +33,10 @@ export function mountMargin({ etat: state, tid, docId, hote: hostName, centre: c
       acceptNode: (n) => (n.parentElement && n.parentElement.closest(OUTSIDE_TEXT) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
     });
     for (let n = w.nextNode(); n; n = w.nextNode()) {
-      const b = n.parentElement.closest(TEXT_BLOCKS);
-      segs.push({ t: n.data, saut: b !== parent });
+      const tn = /** @type {Text} */ (n), b = tn.parentElement.closest(TEXT_BLOCKS);
+      segs.push({ t: tn.data, saut: b !== parent });
       parent = b;
-      nodeList.push(n);
+      nodeList.push(tn);
     }
     return { ...segmentsText(segs), noeuds: nodeList };
   }
@@ -121,7 +120,7 @@ export function mountMargin({ etat: state, tid, docId, hote: hostName, centre: c
       if (!threads.length && !freshOne && !aCompare(b)) continue;
       const m = textModel(body);
       const tight = squeeze(m.texte);
-      const ops = [];
+      const ops = /** @type {Array<{ k: number, el?: Element, cle?: string, debut?: number, fin?: number, passage?: boolean, mod?: boolean }>} */ ([]);
       // what the current version changed (null while history is not read)
       const mod = blockChanges(b, m);
       for (const f of threads) {
@@ -307,10 +306,10 @@ export function mountMargin({ etat: state, tid, docId, hote: hostName, centre: c
   /** The desktop margin: its header, its cards (placed by placer). */
   function drawMargin() {
     const n = (state.remarques || []).length;
-    const a = document.activeElement;
-    const guard = a && a.tagName === 'TEXTAREA' && cardsMargin.contains(a) ? a.closest('[data-p]').dataset.p : null;
+    const a = document.activeElement, taEl = a && a.tagName === 'TEXTAREA' && cardsMargin.contains(a) ? /** @type {HTMLTextAreaElement} */ (a) : null;
+    const pEl = taEl ? /** @type {HTMLElement|null} */ (taEl.closest('[data-p]')) : null, guard = pEl ? pEl.dataset.p : null;
     // the reply in progress, recreated, keeps its cursor and selection
-    const cursor = guard ? [a.selectionStart, a.selectionEnd, a.selectionDirection, a.scrollTop] : null;
+    const cursor = guard && taEl ? /** @type {[number, number, 'forward'|'backward'|'none', number]} */ ([taEl.selectionStart, taEl.selectionEnd, taEl.selectionDirection, taEl.scrollTop]) : null;
     clear(headMargin).append(h('span', { class: 'trv-kicker' }, tp('docs.remarks_title'), h('span', { class: 'trv-mg-n', text: ` · ${n}` })),
       h('span', { class: 'faint', text: tp('tm.beside_passage') }));
     const cards = order(state.fils).map((f) => threadCard(f, false));
@@ -323,11 +322,11 @@ export function mountMargin({ etat: state, tid, docId, hote: hostName, centre: c
         : tp('tm.empty_ro', { ce: words().ce }) }));
     }
     if (guard) {
-      const c = [...cardsMargin.querySelectorAll('[data-p]')].find((x) => x.dataset.p === guard);
+      const c = [...cardsMargin.querySelectorAll('[data-p]')].find((x) => /** @type {HTMLElement} */ (x).dataset.p === guard);
       const ta = c && c.querySelector('textarea');
       if (ta) {
         ta.focus({ preventScroll: true });
-        if (ta !== a) { ta.setSelectionRange(cursor[0], cursor[1], cursor[2]); ta.scrollTop = cursor[3]; }
+        if (ta !== taEl && cursor) { ta.setSelectionRange(cursor[0], cursor[1], cursor[2]); ta.scrollTop = cursor[3]; }
       }
     }
   }

@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — the user's interface, decks-screen-block-modal.js:
  * the block opened over the deck screen on a phone or from a card: the view switch, the selection bar over a passage, and the block modal with its remarks, decision and sources.
@@ -146,7 +145,7 @@ export function createDeckBlockModal({
           replyBox)));
     bModal.hidden = false;
     clear(bModal).append(panel);
-    renderMermaid(panel);
+    renderMermaid();
   }
 
   function openBlockModal(id) {
