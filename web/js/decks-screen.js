@@ -174,19 +174,20 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     modeForce: null, colsPlanche: null, imgSize: (() => { try { const s = localStorage()?.getItem('odea.deck.imgSize'); return (s === 's' || s === 'm' || s === 'l') ? s : 'm'; } catch (e) { return 'm'; } })(), masquerDiff: true, passeChoix: 0, passeNotes: 0, feedbackSent: false, remarqueIdInitial: null, saisieCarte: new Set(), modalBloc: null,
     // multi-round review tabs: null = latest round, integer < latestRound = read-only historical round
     selectedRound: null, latestRound: 1, allRounds: [] };
-  let threadState = thread && thread.state ? thread.state : null;
-  const openThread = () => threadState === 'open';
+  // the mutable locals shared by the functions below
+  const local = { threadState: thread && thread.state ? thread.state : null, reviewGenInput: null, reviewMore: false, actionsSig: '' };
+  const openThread = () => local.threadState === 'open';
   const isPastRound = () => state.selectedRound !== null && state.latestRound > 1 && state.selectedRound < state.latestRound;
   // A wholly archived document or a historical round no longer receives writes.
   const canWrite = () => openThread() && !(state.doc && state.doc.archived_at) && !isPastRound();
   const readOnlyCauseFor = (b = null) => readOnlyCause({
-    threadState: threadState || 'closed',
+    threadState: local.threadState || 'closed',
     doc: state.doc,
     isPastRound: isPastRound(),
     block: b,
   });
   const readOnlyReasonFor = (b = null) => readOnlyReason({
-    threadState: threadState || 'closed',
+    threadState: local.threadState || 'closed',
     doc: state.doc,
     isPastRound: isPastRound(),
     block: b,
@@ -247,7 +248,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   };
   document.addEventListener('click', onClickMenuBlock);
   const onClickReviewMore = (ev) => {
-    if (!reviewMore) return;
+    if (!local.reviewMore) return;
     if (ev.target && ev.target.closest && ev.target.closest('.trv-review-bar')) return;
     setReviewMore(false);
   };
@@ -409,7 +410,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   window.addEventListener('popstate', onBackGesture, true);
   function syncBack() {
     if (state.demonte || backPending) return;
-    const open = state.mode === 'mobile' && (state.feuille || reviewMore);
+    const open = state.mode === 'mobile' && (state.feuille || local.reviewMore);
     if (open && !backMark) {
       backMark = `${Date.now()}-${Math.random()}`;
       history.pushState({ ...(history.state || {}), deckOver: backMark }, '', location.href);
@@ -423,7 +424,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   function back() { afterBack(leaveScreen); }
   function afterBack(then) {
     state.feuille = false;
-    reviewMore = false;
+    local.reviewMore = false;
     syncBack();
     if (backPending) backPending = then; else then();
   }
@@ -622,10 +623,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     if (state.mode === 'mobile' && shownTab) roundTabsEl.scrollLeft = Math.max(0, shownTab.offsetLeft - 12);
   }
 
-  let reviewGenInput = null;
-  let reviewMore = false; // secondary end-of-review menu (and general remark on phones), unfolded
+  // secondary end-of-review menu (and general remark on phones), unfolded
   function setReviewMore(open) {
-    reviewMore = open;
+    local.reviewMore = open;
     reviewBarEl.classList.toggle('is-open', open);
     const b = reviewBarEl.querySelector('.trv-review-more');
     if (b) b.setAttribute('aria-expanded', String(open));
@@ -634,26 +634,26 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     syncBack();
   }
   function pendingFeedbackCount() {
-    const genDraft = (reviewGenInput ? reviewGenInput.value : brs.lireDocument(docId)).trim() ? 1 : 0;
+    const genDraft = (local.reviewGenInput ? local.reviewGenInput.value : brs.lireDocument(docId)).trim() ? 1 : 0;
     return (state.passeChoix || 0) + (state.passeNotes || 0) + genDraft;
   }
 
   let reopeningThread = false;
   async function reopenThread(triggerBtn = null) {
-    if (reopeningThread || threadState !== 'closed') return;
+    if (reopeningThread || local.threadState !== 'closed') return;
     reopeningThread = true;
     if (triggerBtn) triggerBtn.disabled = true;
     try {
       const updated = await api('POST', threadReopenPath(tid), { reason: tp('te.reopen_from_doc_reason') });
       if (state.demonte) return;
-      threadState = (updated && updated.state) || 'open';
-      if (thread) thread.state = threadState;
+      local.threadState = (updated && updated.state) || 'open';
+      if (thread) thread.state = local.threadState;
       if (onThread) {
-        onThread(updated && updated.id ? updated : (thread ? { ...thread, state: threadState } : { id: tid, state: threadState }));
+        onThread(updated && updated.id ? updated : (thread ? { ...thread, state: local.threadState } : { id: tid, state: local.threadState }));
       }
       lineState.hidden = true;
       state.sig = '';
-      actionsSig = '';
+      local.actionsSig = '';
       state.sigCompo = '';
       setBanner();
       drawActions();
@@ -670,23 +670,23 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   function drawReviewBar() {
     const d = state.doc;
     if (!d) {
-      reviewMore = false;
+      local.reviewMore = false;
       reviewBarEl.hidden = true;
       reviewBarEl.classList.remove('is-readonly', 'is-open');
       clear(reviewBarEl);
-      reviewGenInput = null;
+      local.reviewGenInput = null;
       return;
     }
     if (!canWrite()) {
-      reviewMore = false;
+      local.reviewMore = false;
       reviewBarEl.hidden = false;
       reviewBarEl.classList.add('is-readonly');
       reviewBarEl.classList.remove('is-open');
-      reviewGenInput = null;
+      local.reviewGenInput = null;
       const reason = readOnlyReasonFor(null);
       const filed = !!(state.humain && state.humain.state === 'filed');
       const roActions = [];
-      if (threadState === 'closed') {
+      if (local.threadState === 'closed') {
         const reopenBtn = h('button', {
           class: 'btn primary trv-review-reopen',
           type: 'button',
@@ -746,8 +746,8 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       : `${b.tranches} / ${b.total}`;
     const progBar = isReadOnlyKindDoc ? null : h('div', { class: 'trv-review-prog', role: 'img', 'aria-label': tp('te.decided_of', { n: b.tranches, m: b.total }) },
       b.parts.map((p) => h('i', { class: p.classe, style: `width:${p.pct}%` })));
-    const prevVal = reviewGenInput ? reviewGenInput.value : brs.lireDocument(docId);
-    const prevFocused = reviewGenInput && document.activeElement === reviewGenInput;
+    const prevVal = local.reviewGenInput ? local.reviewGenInput.value : brs.lireDocument(docId);
+    const prevFocused = local.reviewGenInput && document.activeElement === local.reviewGenInput;
     const genInput = h('input', {
       class: 'trv-review-gen',
       type: 'text',
@@ -755,7 +755,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       placeholder: barLabels.placeholder,
       'aria-label': barLabels.ariaLabel,
     });
-    reviewGenInput = genInput;
+    local.reviewGenInput = genInput;
     const pendingN = pendingFeedbackCount();
     const endBar = reviewBarEndActions(d, { pendingCount: pendingN, layout: state.mode });
     const finishBtn = h('button', {
@@ -797,7 +797,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     const secondaryMenuEl = h('div', {
       class: 'trv-review-menu',
       role: 'menu',
-      hidden: !reviewMore,
+      hidden: !local.reviewMore,
     }, ...secondaryBtns);
 
     // wide and phone: the line keeps the secondary menu trigger and the main "Send and file away" button
@@ -807,14 +807,14 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       text: endBar.secondaryMenu.label,
       title: endBar.secondaryMenu.title,
       'aria-haspopup': 'menu',
-      'aria-expanded': String(reviewMore),
+      'aria-expanded': String(local.reviewMore),
     });
     moreBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      setReviewMore(!reviewMore);
+      setReviewMore(!local.reviewMore);
     });
 
-    reviewBarEl.classList.toggle('is-open', reviewMore);
+    reviewBarEl.classList.toggle('is-open', local.reviewMore);
     clear(reviewBarEl).append(
       h('div', { class: 'trv-review-meta' },
         h('span', { class: 'trv-review-count', text: countText }),
@@ -897,7 +897,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     clear(docBanner);
     const d = state.doc;
     const filed = state.humain && state.humain.state === 'filed';
-    const tb = threadBannerState(threadState ? { state: threadState } : null);
+    const tb = threadBannerState(local.threadState ? { state: local.threadState } : null);
     const banners = [];
     if (tb) {
       const reopenBtn = tb.canReopen
@@ -1084,11 +1084,11 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     if (state.geste) return;
     state.geste = true;
     try {
-      const genText = (reviewGenInput ? reviewGenInput.value : brs.lireDocument(docId)).trim();
+      const genText = (local.reviewGenInput ? local.reviewGenInput.value : brs.lireDocument(docId)).trim();
       if (genText) {
         await sendRemark(null, null, genText);
         brs.garderDocument(docId, '');
-        if (reviewGenInput) reviewGenInput.value = '';
+        if (local.reviewGenInput) local.reviewGenInput.value = '';
       }
       const apiAction = action === 'discuss' ? 'send' : action;
       const hasPending = (state.passeChoix || 0) + (state.passeNotes || 0) > 0;
@@ -1207,7 +1207,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
    * The action bar. On phones, the main action alone; the others go into the ⋯ menu. Redrawn
    * only if what it shows changes.
    */
-  let actionsSig = '';
   function drawActions() {
     const d = state.doc;
     const cat = pageCategory(d);
@@ -1220,8 +1219,8 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       || (state.blocs || []).some((b) => !b.archived && (b.status === 'to_redo' || ((b.remarks || []).some((r) => !r.resolved_at && r.by && r.by.agent_type === IDENTITY_HUMAN))));
     const sig = [d ? 1 : 0, d && d.archived_at ? 1 : 0, d && d.pinned_at ? 1 : 0, cat, filed ? 1 : 0, tel ? 1 : 0, f ? `${f.forme}${f.reste}` : '',
       s ? `${s.thread_id}:${s.id}` : '', canWrite() ? 1 : 0, past, aFeedback ? 1 : 0].join('|');
-    if (sig === actionsSig) return;
-    actionsSig = sig;
+    if (sig === local.actionsSig) return;
+    local.actionsSig = sig;
     const out = [];
     const button = (text, cssClass, help, run, icon) => {
       const b = h('button', { class: `btn${cssClass ? ` ${cssClass}` : ''}`, type: 'button', title: help },
@@ -1250,7 +1249,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   }
 
   function fingerprint() {
-    return [threadState || '', isPastRound() ? 1 : 0, state.filtre, state.depuisRetour ? 1 : 0, modeDoc(), boardCols(), laidOut() ? 1 : 0, state.masquerDiff ? 1 : 0, [...state.saisieCarte].join('.'), choice().map((c) => c.cle).join(','), state.archives, state.doc && state.doc.archived_at ? 1 : 0, state.courant, state.garde, state.entete, state.cible, state.mode, state.fin, state.plusTard.size, state.menuBloc, [...state.remOuvertes].join('.'),
+    return [local.threadState || '', isPastRound() ? 1 : 0, state.filtre, state.depuisRetour ? 1 : 0, modeDoc(), boardCols(), laidOut() ? 1 : 0, state.masquerDiff ? 1 : 0, [...state.saisieCarte].join('.'), choice().map((c) => c.cle).join(','), state.archives, state.doc && state.doc.archived_at ? 1 : 0, state.courant, state.garde, state.entete, state.cible, state.mode, state.fin, state.plusTard.size, state.menuBloc, [...state.remOuvertes].join('.'),
       (state.remarques || []).map((r) => `${r.id}${r.resolved_at ? 'r' : ''}`).join(','), state.remErreur ? 1 : 0, ...state.blocs.map((b) =>
       `${b.id}:${b.version}:${b.beside ? 1 : 0}:${b.status}:${b.previous_verdict ? b.previous_verdict.version : ''}:${b.archived ? 1 : 0}:${(b.remarks || []).length}:${state.notes.get(b.id) || ''}:${state.envoi.has(b.id) ? 1 : 0}:${brs.a(b.id) ? 1 : 0}:${openOnesOf(b).join('.')}`)].join('|');
   }
@@ -3286,7 +3285,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     // Escape in an input leaves it, without closing the document
     if (ev.key === 'Escape' && input && hostName.contains(input)) { ev.preventDefault(); input.blur(); return true; }
     if (state.menu && ev.key === 'Escape') { ev.preventDefault(); state.menu = false; drawMenu(); return true; }
-    if (reviewMore && ev.key === 'Escape') { ev.preventDefault(); setReviewMore(false); return true; }
+    if (local.reviewMore && ev.key === 'Escape') { ev.preventDefault(); setReviewMore(false); return true; }
     if (state.feuille && ev.key === 'Escape') { ev.preventDefault(); openSheet(false); return true; }
     // Escape removes "Comment", then the empty input of a passage, then the choice of a card
     if (ev.key === 'Escape' && !flow.hidden) {
