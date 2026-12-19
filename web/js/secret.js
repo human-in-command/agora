@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, secret.js:
  * entrusting a secret to the agents of a thread: the "Secret" button (padlock) of the
@@ -183,7 +182,7 @@ export function openSecretRevealModal({ label, value, onClose }) {
   let visible = false;
   let copyTimer = null;
   let closed = false;
-  const beforeFocus = document.activeElement;
+  const beforeFocus = /** @type {HTMLElement|null} */ (document.activeElement);
 
   const titleEl = h('h2', { id: 'secret-modal-title', class: 'secret-modal-title' },
     icon('cadenas'),

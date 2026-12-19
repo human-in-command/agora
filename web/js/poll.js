@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — the user's interface, poll.js:
  * browser singleton wrapping poll-pure.js for all periodic network polls.
@@ -13,7 +12,7 @@ import { createPollRegistry } from './poll-pure.js';
 
 const registry = createPollRegistry({
   setInterval: (fn, ms) => setInterval(fn, ms),
-  clearInterval: (id) => clearInterval(id),
+  clearInterval: (id) => clearInterval(/** @type {number} */ (id)),
   isHidden: () => typeof document !== 'undefined' && !!document.hidden,
   isResuming: () => inResumption(),
 });

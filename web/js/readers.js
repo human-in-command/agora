@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, readers.js:
  * 100% pure front-end universal viewer entry point for rich attachments (`inlineReaderCard`,
@@ -168,7 +167,7 @@ export async function openReaderAttachment(tid, attachment, opts = {}) {
   const fileSize = attachment.size ?? attachment.size_bytes ?? attachment.taille ?? 0;
   const fileAuthor = attachment.author || attachment.auteur;
 
-  const focusBefore = document.activeElement;
+  const focusBefore = /** @type {HTMLElement|null} */ (document.activeElement);
   let alive = true;
   let cleanMode = null;
 

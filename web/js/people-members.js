@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — interface, people-members.js:
  * Level 2 drawers (+ New team, + Invite) and Tab 2 Members & Access (member directory with
@@ -40,7 +39,8 @@ export function ensureMenuDismissListeners() {
   if (menuDismissBound) return;
   menuDismissBound = true;
   document.addEventListener('click', (ev) => {
-    if (!ev.target || !ev.target.closest || !ev.target.closest('.pp-more-wrap')) {
+    const target = /** @type {Element|null} */ (ev.target);
+    if (!target || !target.closest || !target.closest('.pp-more-wrap')) {
       closeAllRowMenus();
     }
   });
