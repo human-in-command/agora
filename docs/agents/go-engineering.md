@@ -1,6 +1,6 @@
 # Odea Go Server Engineering Guide
 
-> **Scope**: Operational conventions for the Go server (`server/`). Every package, handler, query, and test added to `server/` follows these rules so independent contributors and sub-sessions produce uniform, race-free, maintainable code.
+> **Scope**: Operational conventions for the Go server (`server/`), applying the [axioms](axioms.md). Every package, handler, query, and test added to `server/` follows these rules so independent contributors and sub-sessions produce uniform, race-free, maintainable code.
 
 ---
 

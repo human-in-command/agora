@@ -1,6 +1,6 @@
 # Engineering: Architecture, Layers and Tests
 
-How code is organized in Odea, where each kind of logic belongs, and what to run before committing. The full system description is in [docs/architecture.md](../reference/architecture.md) and the Go server conventions in [go-engineering.md](go-engineering.md); this guide does not repeat them, it tells you which part to read and which rule to apply.
+How code is organized in Odea, where each kind of logic belongs, and what to run before committing. The principles are in [axioms.md](axioms.md). The full system description is in [docs/architecture.md](../reference/architecture.md) and the Go server conventions in [go-engineering.md](go-engineering.md); this guide does not repeat them, it tells you which part to read and which rule to apply.
 
 ## Repository Layout
 
@@ -52,7 +52,7 @@ Do not run test suites locally; CI runs them on the pull request ([development-w
 | a Go response type of `/api/v3` | `cd server && go run ./cmd/odea-webcontract`, then commit `tests/front/types/api.generated.d.ts` (CI checks it; see [web-engineering](web-engineering.md#generated-api-types)) |
 | anything, before a push | `python3 tools/leak_gate.py check` |
 
-Testing rules: a pure function gets a unit test in milliseconds; inject clocks and fixtures instead of sleeping; a bug fix comes with the test that would have caught it. More in [go-engineering §8](go-engineering.md).
+Testing rules: a pure function gets a unit test in milliseconds; inject clocks and fixtures instead of sleeping; a bug fix comes with a fast unit test that fails before the fix ([axiom 14](axioms.md#trust)). More in [go-engineering §8](go-engineering.md).
 
 ## Change Discipline
 
