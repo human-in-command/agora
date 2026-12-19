@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — the user's interface, network-update.js:
  * the rebuild of the Network scene at each view read: which filtered period and context apply,
@@ -57,7 +56,7 @@ export function updateGraph(rawOv) {
     if (!webglOk() || bundle3d === 'echec') graph.ok = false;
     else if (bundle3d !== 'pret') {
       whenBundle3d(() => {
-        if (graph.ok === null) graph.ok = !!window.AgoraVendor3D;
+        if (graph.ok === null) graph.ok = !!/** @type {any} */ (window).AgoraVendor3D;
         if (!graph.ok) { noWebglMessage(); return; }
         if (current === 'reseau' && dataClean) renderNetwork();
       });

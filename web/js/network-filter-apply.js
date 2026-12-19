@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, network-filter-apply.js:
  * the quick filter applied to the drawn Network scene at each frame: who is shown, the
@@ -46,9 +45,9 @@ export function applySieve(t) {
       (keptForState(list, chosen) ? matching : waiting).add(n.id);
       decks.set(repoG5(n), (decks.get(repoG5(n)) || 0) + 1);
     }
-    const armed = chosen.has('scheduled') ? scheduled.map((x) => 't:' + x.id) : [];
+    const armed = chosen.has('scheduled') ? scheduled.map((/** @type {any} */ x) => 't:' + x.id) : [];
     const [held, heldSeated, heldArmed] = [[sieve.memory, matching], [sieve.seated, waiting], [sieve.armed, armed]]
-      .map(([memory, ids]) => heldSessions(memory, ids, Date.now(), graph.hoverNode ? graph.hoverNode.id : null));
+      .map(([memory, ids]) => heldSessions(/** @type {any} */ (memory), /** @type {any} */ (ids), Date.now(), graph.hoverNode ? graph.hoverNode.id : null));
     const links = [], anchors = [];
     for (const l of graph.links.values()) links.push({ from: l.source.id, to: l.target.id, session: !!l.source.sess });
     for (const n of graph.nodes.values()) if (n.humain && !n.invite && !n.teammate) anchors.push(n.id);

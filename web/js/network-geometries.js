@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, network-geometries.js:
  * the shared three.js geometries of the Network scene (spheres, rings, column shaft, base,
@@ -26,7 +25,7 @@ export function buildGeometries(V) {
     colonne: new V.THREE.CylinderGeometry(G5.rayonColonne, G5.rayonColonne, 1, 6).translate(0, -0.5, 0),
     anneauFil: new V.THREE.TorusGeometry(1, 0.05, 6, 48),
     // the base of a column, a flat square (its texture draws the ring)
-    socle: new V.THREE.PlaneGeometry(G5.rayonColonne * 2 * DA.socle, G5.rayonColonne * 2 * DA.socle).rotateX(-Math.PI / 2),
+    socle: new V.THREE.PlaneGeometry(G5.rayonColonne * 2 * /** @type {any} */ (DA).socle, G5.rayonColonne * 2 * /** @type {any} */ (DA).socle).rotateX(-Math.PI / 2),
     // The orbit of a listening session (Aura rendering).
     orbite: new V.THREE.TorusGeometry(1, 0.018, 6, 96),
     // Hologram rendering: structure of a session, mesh of a human.

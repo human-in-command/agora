@@ -1,4 +1,3 @@
-// typecheck-ceiling: 3
 /*
  * Odea v2 — the user's interface, network-init.js:
  * the start of the Network scene once the 3D bundle is there: the force graph, its composer
@@ -34,7 +33,7 @@ import { updateCaption } from './network-caption.js';
 
 /** Start the scene; `replay` redoes a rebuild deferred during a gesture, once it ends. */
 export function initGraph(replay) {
-  const V = window.AgoraVendor3D;
+  const V = /** @type {any} */ (window).AgoraVendor3D;
   if (!V) { graph.ok = false; noWebglMessage(); return; }
   graph.V = V;
   buildGeometries(V);
@@ -169,7 +168,7 @@ export function initGraph(replay) {
     delete graph.geoCol;
     if (graph.geo && graph.geo.socle && graph.V) {
       graph.geo.socle.dispose();
-      graph.geo.socle = new graph.V.THREE.PlaneGeometry(G5.rayonColonne * 2 * DA.socle, G5.rayonColonne * 2 * DA.socle).rotateX(-Math.PI / 2);
+      graph.geo.socle = new graph.V.THREE.PlaneGeometry(G5.rayonColonne * 2 * /** @type {any} */ (DA).socle, G5.rayonColonne * 2 * /** @type {any} */ (DA).socle).rotateX(-Math.PI / 2);
     }
     if (graph.auras) { for (const o of graph.auras.values()) discardGlow(o); graph.auras.clear(); }
     if (graph.linkMats) { for (const m of graph.linkMats.values()) m.dispose(); graph.linkMats.clear(); }

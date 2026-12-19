@@ -1,4 +1,3 @@
-// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, network-style.js:
  * Art direction for the Network view: active 3D style proxy (`DA`), 2D canvas painters for
@@ -342,7 +341,7 @@ export function drawRingHuman(g, m) {
 // -- the base of a column -----------------------------------------------------------------
 
 export function drawFut(g, W, H) {
-  const [top, bottom] = DA.fut;
+  const [top, bottom] = /** @type {any} */ (DA).fut;
   const d = g.createLinearGradient(0, 0, 0, H);
   d.addColorStop(0, `rgba(255,255,255,${top})`);
   d.addColorStop(0.35, `rgba(255,255,255,${bottom + (top - bottom) * 0.5})`);
@@ -435,7 +434,7 @@ export function drawSky(g, W, H, tint) {
   let s = 20261;
   const random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   g.fillStyle = tint;
-  for (let i = 0; i < DA.etoiles; i++) {
+  for (let i = 0; i < /** @type {any} */ (DA).etoiles; i++) {
     const x = random() * W, y = random() * H, f = random();
     g.globalAlpha = 0.12 + 0.5 * f ** 3;
     g.beginPath(); g.arc(x, y, 0.35 + 0.75 * f ** 4, 0, TAU); g.fill();
@@ -460,16 +459,16 @@ export function drawSky(g, W, H, tint) {
     g.fillStyle = n; g.fillRect(0, 0, W, H);
   }
   const v = g.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.hypot(W, H) * 0.62);
-  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${DA.vignette})`);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${/** @type {any} */ (DA).vignette})`);
   g.fillStyle = v; g.fillRect(0, 0, W, H);
 }
 
 // -- 3D geometry delegation & gradients ---------------------------------------------------
 
-export function vault() { return DA.voute || 0; }
+export function vault() { return /** @type {any} */ (DA).voute || 0; }
 
 export function makeUnite(T, r, col, tex, additive = true) {
-  return buildUnite(T, r, col, tex, DA.unite, additive);
+  return buildUnite(T, r, col, tex, /** @type {any} */ (DA).unite, additive);
 }
 
 export function makeIsland(T, island, col, tex, additive = true) {

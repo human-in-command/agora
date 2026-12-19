@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, network-column.js:
  * the painting of a session's column in the Network view, G5 rendering (split out of
@@ -32,7 +31,7 @@ export function paintColumn(v, state) {
   const t = !!v.travaille;
   // The style unit paints itself; without `gardeFut` (I, J), the invisible shaft serves for
   // hover
-  if (v.unite && !DA.gardeFut) {
+  if (v.unite && !/** @type {any} */ (DA).gardeFut) {
     v.colonne.material.opacity = 0;
     v.unite.peindre(col, t, !!v.dim, off);
     if (v.socle) v.socle.material.opacity = v.dim ? 0.06 : hib ? 0.15 : off ? 0.2 : t ? 0.95 : 0.5;
@@ -41,7 +40,7 @@ export function paintColumn(v, state) {
   }
   // `gardeFut` (G): the slot is added to the shaft, which paints as usual
   if (v.unite) v.unite.peindre(col, t, !!v.dim, off);
-  v.colonne.material.opacity = v.dim ? 0.06 : hib ? 0.22 : ended ? 0.04 : t ? 0.95 : off ? 0.1 : DA.futRepos;
+  v.colonne.material.opacity = v.dim ? 0.06 : hib ? 0.22 : ended ? 0.04 : t ? 0.95 : off ? 0.1 : /** @type {any} */ (DA).futRepos;
   v.aretes.material.opacity = v.dim ? 0.08 : hib ? 0.65 : ended ? 0.4 : off ? 0.8 : t ? 1 : 0.95;
   if (v.socle) v.socle.material.opacity = v.dim ? 0.06 : hib ? 0.15 : off ? 0.2 : t ? 0.95 : 0.5;
   if (gleam) { gleam.visible = t && !v.dim && !hib; gleam.material.opacity = paletteScene().additif ? 0.55 : 0.35; }
