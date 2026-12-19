@@ -47,7 +47,9 @@ func TestLaunchLevelKept(t *testing.T) {
 		{"effort read and the same", "claude-opus-5-5", "Medium", `{"model":"claude-opus-5-5","reasoning":"medium","level":"advanced"}`, "advanced"},
 		{"effort read and changed", "claude-opus-5-5", "high", `{"model":"claude-opus-5-5","reasoning":"medium","level":"advanced"}`, ""},
 		{"effort not read", "claude-opus-5-5", "", `{"model":"claude-opus-5-5","reasoning":"medium","level":"advanced"}`, "advanced"},
-		{"max is kept as written", "claude-fable-5-2", "", `{"model":"claude-fable-5-2","level":"max"}`, "max"},
+		{"max is never kept", "claude-fable-5-2", "", `{"model":"claude-fable-5-2","level":"max"}`, ""},
+		{"launch without a model", "gemini-4-neon-high", "", `{"level":"advanced"}`, ""},
+		{"launch on the tool's own pick", "gemini-4-neon-high", "", `{"model":"auto","level":"advanced"}`, ""},
 	}
 	for _, tc := range cases {
 		if got := LaunchLevelKept("gemini", tc.model, tc.effort, []byte(tc.raw)); got != tc.want {

@@ -23,6 +23,8 @@ func TestCreditFailoverKeepsTheLaunchLevel(t *testing.T) {
 	}{
 		{"launched at expert, still on that model", `{"model":"claude-opus-5-5","level":"expert"}`, "expert", domain.ExpertRank},
 		{"model changed since the launch", `{"model":"claude-sonnet-5-5","level":"expert"}`, "", domain.AdvancedRank},
+		{"launched at max, never taken back", `{"model":"claude-opus-5-5","level":"max"}`, "", domain.AdvancedRank},
+		{"launched without a model", `{"level":"expert"}`, "", domain.AdvancedRank},
 		{"launched without a level", `{"model":"claude-opus-5-5"}`, "", domain.AdvancedRank},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

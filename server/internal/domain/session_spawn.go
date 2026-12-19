@@ -31,10 +31,12 @@ func ParseActionLaunchLevel(paramsRaw []byte) string {
 // effort of that launch (as DetectLaunchConfigDrift reads them: "gemini-4-neon-high"
 // and "gemini-4-neon" at high are the same); "" when the launch named no level, or when
 // the model or the effort has changed since (the level then follows the model,
-// ContinuationRank). model and effort are those the session runs now.
+// ContinuationRank). A launch that recorded no model of its own (none, or the tool's own
+// pick) cannot be told from a changed one, so it keeps nothing; and max is never kept:
+// it is never taken back on its own. model and effort are those the session runs now.
 func LaunchLevelKept(tool, model, effort string, launchParams []byte) string {
 	level := ParseActionLaunchLevel(launchParams)
-	if level == "" {
+	if RankOfLaunchLevel(level) == 0 {
 		return ""
 	}
 	var launched struct {
@@ -42,6 +44,9 @@ func LaunchLevelKept(tool, model, effort string, launchParams []byte) string {
 		Reasoning string `json:"reasoning"`
 	}
 	if json.Unmarshal(launchParams, &launched) != nil {
+		return ""
+	}
+	if IsToolOwnPick(launched.Model) {
 		return ""
 	}
 	if DetectLaunchConfigDrift(tool, launched.Model, launched.Reasoning, model, effort) != nil {

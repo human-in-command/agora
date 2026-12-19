@@ -108,7 +108,31 @@ func TestHandoffKeepsTheLevelOfTheLaunch(t *testing.T) {
 		t.Fatalf("named level: level %q, model %q (rank %d), want basic", named.Level, named.Model, rankOf(named))
 	}
 	repo.spawn = launchedAs(t, map[string]any{"tool": "gemini", "model": "gemini-4-hydrogen-medium", "level": "max"})
-	if capped := prepare(RequestHandoffInput{}); rankOf(capped) != domain.StandardRank {
-		t.Fatalf("a max launch level was taken back: model %q (rank %d)", capped.Model, rankOf(capped))
+	capped := prepare(RequestHandoffInput{})
+	if rankOf(capped) != domain.StandardRank || capped.Level != "" {
+		t.Fatalf("a max launch level was taken back: model %q (rank %d), level %q recorded", capped.Model, rankOf(capped), capped.Level)
+	}
+	// Nor is it recorded for the wake-up of a sleeping session.
+	if kept := svc.keptSetupHandoff(ctx, sess); kept.Level != "" {
+		t.Fatalf("a max launch level was kept for the wake-up: %q", kept.Level)
+	}
+
+	// A launch that recorded no model cannot be told from a changed one: nothing is kept.
+	repo.spawn = launchedAs(t, map[string]any{"tool": "gemini", "level": "expert"})
+	if blind := prepare(RequestHandoffInput{}); blind.Level != "" || rankOf(blind) != domain.StandardRank {
+		t.Fatalf("launch without a model: level %q, model %q (rank %d), want none and standard", blind.Level, blind.Model, rankOf(blind))
+	}
+
+	// The level kept is picked for a tool or an effort named alone, but recorded only when
+	// no effort was asked: the model that effort gives may be of another level.
+	repo.spawn = launchedAs(t, map[string]any{"tool": "gemini", "model": "gemini-4-hydrogen-medium", "level": "expert"})
+	if byTool := prepare(RequestHandoffInput{Tool: "gemini"}); byTool.Level != "expert" || rankOf(byTool) != domain.ExpertRank {
+		t.Fatalf("tool named: level %q, model %q (rank %d), want expert", byTool.Level, byTool.Model, rankOf(byTool))
+	}
+	if byEffort := prepare(RequestHandoffInput{Reasoning: "high"}); byEffort.Level != "" {
+		t.Fatalf("effort named: level %q recorded, want none", byEffort.Level)
+	}
+	if kept := svc.keptSetupHandoff(ctx, sess); kept.Level != "expert" {
+		t.Fatalf("wake-up keeps level %q, want expert", kept.Level)
 	}
 }

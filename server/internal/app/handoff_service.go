@@ -311,8 +311,10 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 
 	fallbackCredit := strings.TrimSpace(in.HandoffNote) != "" && strings.EqualFold(strings.TrimSpace(in.TriggerKind), "auto")
 
+	// The level kept is recorded on the successor, unless an effort was asked for it: the
+	// model it gets may then be of another level, which its own model tells.
 	effectiveLevel := reqLevel
-	if effectiveLevel == "" && reqModel == "" {
+	if effectiveLevel == "" && reqModel == "" && reqReasoning == "" {
 		effectiveLevel = inheritedLevel
 	}
 
