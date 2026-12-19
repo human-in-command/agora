@@ -66,6 +66,12 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
   otherwise the generator fails.
 - The `Untyped` count has a descending ceiling in `tests/front/types/api-untyped-ceiling.json`: type the
   Go response, regenerate, and lower the ceiling in the same change.
+- `server/api/openapi.v3.yaml` stays written by hand (descriptions, parameters). CI runs
+  `go run ./cmd/odea-webcontract -openapi api/openapi.v3.yaml`: it compares the routes in both directions, then the
+  fields, requiredness and nullability of the single type each route writes. Today's differences are frozen in
+  `server/api/openapi-differences.txt`, and the routes the program cannot type (they answer a file, a stream or a
+  redirect) in `server/api/untypable-routes.txt`. A new difference or a new untypable route fails; so does a listed
+  line that no longer exists (delete it). The lists only shrink.
 - The hand-written types of `tests/front/types/api.d.ts` give way to the generated ones, screen by screen.
 
 ## SSOT Shared Helpers

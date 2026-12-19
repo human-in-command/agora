@@ -6161,7 +6161,7 @@ export interface UiPeopleResponse {
 export interface UiPeopleTeam {
   id: number;
   name: string;
-  is_default: Untyped;
+  is_default: boolean;
   thread_count: number;
   context_tags: string[] | null;
   members: string[] | null;

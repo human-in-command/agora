@@ -322,6 +322,10 @@ jobs:
         working-directory: server
         run: go run ./cmd/odea-webcontract -check
 
+      - name: Check the OpenAPI file against the Go routes and response types
+        working-directory: server
+        run: go run ./cmd/odea-webcontract -openapi api/openapi.v3.yaml
+
       - name: Determine lint base revision
         id: base
         env:
