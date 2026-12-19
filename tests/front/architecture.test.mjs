@@ -446,7 +446,7 @@ const FROZEN_AGORA_CSS_LINES = 2452;
 // refactoring the file at or below the cap, in the same change. Keys sorted.
 const FROZEN_JS_OVER_CAP = {
   'decks-pure.js': 2433,
-  'decks-screen.js': 1908,
+  'decks-screen.js': 1117,
   'documents-pure.js': 927,
   'events-pure.js': 956,
   'machines-pure.js': 1406,
