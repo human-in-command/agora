@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/v3fake"
 )
 
 func accepted(t *testing.T, method, path string, body any) any {

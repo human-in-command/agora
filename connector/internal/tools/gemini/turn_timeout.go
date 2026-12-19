@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"agora/connector/internal/incidents"
+	"odea/connector/internal/incidents"
 )
 
 // defaultACPTurnIdleTimeout: an in-flight `session/prompt` that shows no ACP

@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"agora/server/internal/app"
+	"odea/server/internal/app"
 )
 
 type orgCreatedJSON struct {

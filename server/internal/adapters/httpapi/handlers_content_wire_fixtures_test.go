@@ -3,8 +3,8 @@ package httpapi
 import (
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 // Fixtures for the wire-shape tests of the identity, gateway and guest objects.

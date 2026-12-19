@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // A level only steers Odea's arbitration: with an explicit tool or model it

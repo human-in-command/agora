@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // A session lost to an exhausted subscription is moved at the level of its launch while

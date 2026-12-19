@@ -4,12 +4,12 @@ package postgres
 // and live session checks.
 
 import (
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 	"time"
 )
 

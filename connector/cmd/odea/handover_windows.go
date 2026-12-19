@@ -22,12 +22,12 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/shim"
-	"agora/connector/internal/state"
-	"agora/connector/internal/update"
-	"agora/connector/internal/version"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/shim"
+	"odea/connector/internal/state"
+	"odea/connector/internal/update"
+	"odea/connector/internal/version"
 )
 
 // shutdownDoneWait: after TerminateProcess, the wait for its end.

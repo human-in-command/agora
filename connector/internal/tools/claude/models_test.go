@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 func claudeBench(t *testing.T, conf *pyjson.Object) *Claude {

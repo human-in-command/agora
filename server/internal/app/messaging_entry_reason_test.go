@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 func TestEntryReasonIsRequiredFromAnAgentAndNeverFromAPerson(t *testing.T) {

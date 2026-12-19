@@ -4,13 +4,13 @@ package postgres
 // session delivery states, heartbeats and compactions.
 
 import (
-	"agora/server/internal/domain"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"odea/server/internal/domain"
 	"slices"
 	"strings"
 	"time"

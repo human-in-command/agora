@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // queryInsertAfter reads the `after` query parameter of a file deposit: the block the new

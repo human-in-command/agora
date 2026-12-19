@@ -1,16 +1,16 @@
-module agora/connector
+module odea/connector
 
 go 1.27.0
 
 toolchain go1.27.1
 
 require (
-	agora/shared v0.0.0
+	odea/shared v0.0.0
 	golang.org/x/sys v0.48.0
 	modernc.org/sqlite v1.60.1
 )
 
-replace agora/shared => ../shared
+replace odea/shared => ../shared
 
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect

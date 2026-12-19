@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/state"
+	"odea/connector/internal/state"
 )
 
 // -- real start (detached relay on Linux, otherwise direct pipes) -------------------------

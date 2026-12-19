@@ -3,7 +3,7 @@ package domain
 import (
 	"fmt"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // A panel is the block that opens it, followed by the blocks filed in it (PanelID).

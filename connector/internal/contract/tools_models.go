@@ -3,7 +3,7 @@ package contract
 import (
 	"strings"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // SubCapabilities: optional, the sub-capabilities (`modes`) an adapter holds

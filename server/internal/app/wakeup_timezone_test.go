@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // A Monday 23:00 wake-up in Los Angeles is a Tuesday in UTC: the weekday must be

@@ -3,7 +3,7 @@ package httpapi
 import (
 	"context"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // forYouSpaces is the derived work/personal context of a For You card: the

@@ -3,7 +3,7 @@ package httpapi
 import (
 	"context"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // The user's project of a session, resolved in bulk: one load of the user's repositories,

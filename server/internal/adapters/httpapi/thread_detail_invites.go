@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // loadPendingInvites loads the invitations of a thread that await an answer:

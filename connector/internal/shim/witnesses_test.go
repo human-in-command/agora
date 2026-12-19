@@ -4,9 +4,9 @@ import (
 	"os"
 	"testing"
 
-	"agora/connector"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
+	"odea/connector"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
 )
 
 // The witnesses produced once by `agora-hook` (Python): the analysis of the

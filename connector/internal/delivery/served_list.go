@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
 )
 
 // -- the served sessions ---------------------------------------------------

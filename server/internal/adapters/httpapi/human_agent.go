@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (rt *Router) ensureHumanAgent(ctx context.Context, actor domain.Actor) (int64, string, error) {

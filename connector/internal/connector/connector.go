@@ -31,16 +31,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/config"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/mcpconf"
-	"agora/connector/internal/providers"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/stale"
-	"agora/connector/internal/tools"
-	"agora/shared/apiv3"
+	"odea/connector/internal/api"
+	"odea/connector/internal/config"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/mcpconf"
+	"odea/connector/internal/providers"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/stale"
+	"odea/connector/internal/tools"
+	"odea/shared/apiv3"
 )
 
 // Settings taken from the Python.

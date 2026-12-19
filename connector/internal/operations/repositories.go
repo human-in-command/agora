@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func (g *Operations) projects(a A, text *string) (Output, error) {

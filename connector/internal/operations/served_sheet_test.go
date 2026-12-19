@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // `agora fiche --servie` — the welcome sheet as the tool received it, as is,

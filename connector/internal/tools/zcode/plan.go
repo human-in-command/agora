@@ -26,8 +26,8 @@ import (
 	"time"
 	_ "time/tzdata" // Paris time everywhere, Windows included
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/state"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/state"
 )
 
 // The business codes of the exhausted plan: 5 hours, week or month.

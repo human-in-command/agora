@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // TestDeckFileJSONWireShape pins the answer of a file deposit: without a thread

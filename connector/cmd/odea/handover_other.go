@@ -11,9 +11,9 @@ import (
 	"os"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/state"
-	"agora/connector/internal/update"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/state"
+	"odea/connector/internal/update"
 )
 
 func takeOver(m contract.Machine, path string, _ state.Paths, _ bool, log func(string)) contract.Lock {

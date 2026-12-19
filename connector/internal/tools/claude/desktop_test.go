@@ -3,7 +3,7 @@ package claude
 import (
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 func TestDesktopCandidates(t *testing.T) {

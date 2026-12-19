@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // The owner's decision: a repository under a root confirmed by the human

@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // Router holds the HTTP handlers and exposes the fully wrapped http.Handler.

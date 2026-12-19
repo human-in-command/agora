@@ -28,7 +28,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // Turn: what a turn asks of the `vibe` CLI.

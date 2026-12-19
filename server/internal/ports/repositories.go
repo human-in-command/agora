@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // AuthRepository manages durable user accounts, organizations, authentication

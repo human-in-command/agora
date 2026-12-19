@@ -15,7 +15,7 @@ import (
 	"strings"
 	"syscall"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 type linux struct {

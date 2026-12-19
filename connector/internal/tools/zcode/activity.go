@@ -8,7 +8,7 @@ package zcode
 import (
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // turnFrozenAfter: a turn without writes for longer than this is no longer asserted —

@@ -15,13 +15,13 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/config"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/journal"
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
+	"odea/connector/internal/config"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/journal"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
 )
 
 // RestartWait: how long the socket is awaited after a start of the

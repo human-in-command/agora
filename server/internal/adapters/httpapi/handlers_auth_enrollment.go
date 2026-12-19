@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 func (rt *Router) checkIPRateLimit(ctx context.Context, prefix string, r *http.Request, maxReq int, window time.Duration, why, whatToDo string) error {

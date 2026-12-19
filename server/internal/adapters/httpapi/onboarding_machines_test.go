@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
 )
 
 // A version published for some machines first: each of them reads its own name in the

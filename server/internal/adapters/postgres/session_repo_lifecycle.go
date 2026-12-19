@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (r *SessionRepo) AcceptPendingInvitations(ctx context.Context, agentID, sessionID int64, now time.Time) (int, error) {

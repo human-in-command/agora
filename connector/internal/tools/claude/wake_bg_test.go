@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // cliCall: a command the connector asked of the simulated CLI.

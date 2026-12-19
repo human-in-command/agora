@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 // -- the others --

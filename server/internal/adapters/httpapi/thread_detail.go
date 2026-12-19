@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // threadDetailIDs are the agents and sessions a thread refers to: its creator,

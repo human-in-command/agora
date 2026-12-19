@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 type availabilityItemJSON struct {

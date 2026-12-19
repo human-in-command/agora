@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // validatePostAnnouncement validates an announcement post and its liaison.

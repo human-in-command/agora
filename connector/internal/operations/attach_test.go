@@ -1,17 +1,17 @@
 package operations
 
 import (
-	"agora/connector/internal/v3fake"
 	"errors"
+	"odea/connector/internal/v3fake"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
 )
 
 // `odea joindre <fil> <chemin> [--nom <nom>] [+ message]`. Neither server

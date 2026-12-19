@@ -37,13 +37,13 @@ var (
 		"net/http",
 		"database/sql",
 		"github.com/jackc/pgx",
-		"agora/server/internal/ports",
-		"agora/server/internal/adapters",
+		"odea/server/internal/ports",
+		"odea/server/internal/adapters",
 	}
 	appForbiddenImports = []string{
 		"net/http",
 		"github.com/jackc/pgx",
-		"agora/server/internal/adapters",
+		"odea/server/internal/adapters",
 	}
 	httpapiForbiddenImports = []string{
 		"github.com/jackc/pgx",
@@ -246,10 +246,10 @@ func forbiddenImportsFor(relative string) []string {
 
 // portsImportViolation reports whether an import in server/internal/ports/
 // breaks the rule that ports may only import the Go standard library and
-// agora/server/internal/domain.
+// odea/server/internal/domain.
 func portsImportViolation(importPath string) bool {
-	if importPath == "agora/server/internal/domain" ||
-		strings.HasPrefix(importPath, "agora/server/internal/domain/") {
+	if importPath == "odea/server/internal/domain" ||
+		strings.HasPrefix(importPath, "odea/server/internal/domain/") {
 		return false
 	}
 	if strings.HasPrefix(importPath, "agora/") {
@@ -289,7 +289,7 @@ func countTimeNowCalls(file *ast.File) []token.Pos {
 }
 
 func countPortsTypeAssertions(file *ast.File) []token.Pos {
-	portsNames := localNamesFor(file, "agora/server/internal/ports")
+	portsNames := localNamesFor(file, "odea/server/internal/ports")
 	var positions []token.Pos
 	ast.Inspect(file, func(node ast.Node) bool {
 		assertion, ok := node.(*ast.TypeAssertExpr)
@@ -457,7 +457,7 @@ func checkArchitecture(root string, base baseline) []string {
 			for _, imported := range importPaths(file) {
 				if portsImportViolation(imported) {
 					failures = append(failures, fmt.Sprintf(
-						"%s: import %q is forbidden in ports (only the standard library and agora/server/internal/domain are allowed)",
+						"%s: import %q is forbidden in ports (only the standard library and odea/server/internal/domain are allowed)",
 						relative, imported))
 				}
 			}

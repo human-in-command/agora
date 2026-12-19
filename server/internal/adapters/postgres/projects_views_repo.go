@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 var _ ports.ProjectsViewRepository = (*ProjectsRepo)(nil)

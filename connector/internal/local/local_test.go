@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"testing"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // The framing of multiprocessing.connection, as `send_bytes(b'{"a": 1}')`

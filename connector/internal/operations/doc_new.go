@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // -- choice parsing --

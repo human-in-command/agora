@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // threadReadOutsideSQL is true when someone else than the owner may read the

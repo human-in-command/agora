@@ -9,9 +9,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // entry: one queued message, in the cursor prompt batching's terms.

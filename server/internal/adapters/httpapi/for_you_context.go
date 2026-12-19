@@ -1,6 +1,6 @@
 package httpapi
 
-import "agora/server/internal/domain"
+import "odea/server/internal/domain"
 
 // forYouContextBuckets are the "For you" lists whose items carry derived `context_tags`
 // (from their thread or session), and whether each counts in the badge. Account-wide alerts

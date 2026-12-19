@@ -20,8 +20,8 @@ import (
 
 	_ "modernc.org/sqlite" // the "sqlite" driver, pure Go
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // baseURI: the `file:` URI of the database, independent of the OS running it —

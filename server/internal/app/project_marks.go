@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // The owner's data marks (domain/data_marks.go) applied to launches and handoffs. A read

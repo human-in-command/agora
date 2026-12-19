@@ -1,7 +1,7 @@
 package grok
 
 import (
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // currentTurn: a started turn (replaceable by tests). It is the spine's own

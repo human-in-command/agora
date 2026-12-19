@@ -4,7 +4,7 @@ import (
 	"context"
 	"reflect"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // The Work / Personal filter on the Network view (agora#111). Under a filter, the payloads of

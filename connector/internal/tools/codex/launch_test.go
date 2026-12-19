@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // movedClock: the clock of readyDaemon in tests. It runs like the real one; the

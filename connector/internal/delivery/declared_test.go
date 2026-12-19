@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 func TestDeclareLaunched(t *testing.T) {

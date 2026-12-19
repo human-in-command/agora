@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // The bytes put onto the messaging socket, reference values produced once by the

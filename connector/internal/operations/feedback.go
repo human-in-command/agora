@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // feedback submits structured agent or operator feedback to POST /api/v3/feedback.

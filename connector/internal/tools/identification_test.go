@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
 )
 
 // The `odea` command hands the service only the identification variables the

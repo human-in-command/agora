@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"syscall"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // Outside Linux: no detached resume turn (the failure is judged in piloter).

@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 func newP2BTestEnv(t *testing.T) (*httptest.Server, *ports.FakeClock, func(string, string, any, map[string]string) (*http.Response, map[string]any), *postgres.AuthRepo, *app.AuthService, *postgres.EphemeralStore, *httpapi.Dependencies) {

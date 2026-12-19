@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // CreateThread opens a new conversation thread with its initial participants.

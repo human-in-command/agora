@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // stubACPEngine: an acpEngine whose only live behavior is LastProgress.

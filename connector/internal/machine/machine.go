@@ -18,7 +18,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // LocalePath: the machine the binary runs on.

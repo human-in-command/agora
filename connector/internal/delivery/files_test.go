@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // A message that holds nothing but files says which, and how to read them.

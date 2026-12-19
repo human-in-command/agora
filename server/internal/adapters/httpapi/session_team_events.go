@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 // sessionAncestorTeamsSQL returns the teams of the open team threads where the given

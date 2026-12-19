@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // detailParticipantsBuilder renders the participants of a thread from what was

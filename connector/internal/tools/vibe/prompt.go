@@ -7,7 +7,7 @@ package vibe
 import (
 	"strings"
 
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // WireWelcomeSheet: contract.WelcomeSheetByConnector.

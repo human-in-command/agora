@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func TestPersonalCodeHashing(t *testing.T) {

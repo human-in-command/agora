@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 const (

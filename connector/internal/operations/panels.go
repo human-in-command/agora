@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // panelSummaryMax bounds the summary printed after a write.

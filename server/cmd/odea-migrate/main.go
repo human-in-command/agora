@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"text/tabwriter"
 
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 func main() {

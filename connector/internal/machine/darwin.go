@@ -5,7 +5,7 @@ package machine
 import (
 	"os/exec"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // darwin: skeleton. To be ported when a Mac arrives: LOCAL_PEERPID and

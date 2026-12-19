@@ -18,10 +18,10 @@ import (
 	"strconv"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 // ReconnectionWaitS: the long wait (a variable: trials).

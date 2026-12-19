@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // browseDisk: the fake disk, with Stat drawn from what Read lists.

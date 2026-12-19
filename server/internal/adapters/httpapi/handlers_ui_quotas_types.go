@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // Typed JSON contracts of GET /api/v3/ui/quotas, GET /api/v3/ui/quotas/forecast

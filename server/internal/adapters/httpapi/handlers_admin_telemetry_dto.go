@@ -3,7 +3,7 @@ package httpapi
 import (
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 type adminFeedbackListJSON struct {

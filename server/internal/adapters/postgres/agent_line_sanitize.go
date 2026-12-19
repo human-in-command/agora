@@ -9,7 +9,7 @@ import (
 	"context"
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 type systemMessageToSanitize struct {

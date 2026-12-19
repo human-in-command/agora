@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/pyjson"
 )
 
 //go:embed contract.json

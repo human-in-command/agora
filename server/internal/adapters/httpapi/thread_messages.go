@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 // messageExtra is what a message carries beyond the page read: evidence,

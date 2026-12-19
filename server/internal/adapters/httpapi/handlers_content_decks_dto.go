@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (rt *Router) maskDeckForViewer(ctx context.Context, viewerUserID int64, d *domain.Deck) {

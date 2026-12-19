@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/incidents"
+	"odea/connector/internal/incidents"
 )
 
 type incidentRoundTripFunc func(*http.Request) (*http.Response, error)

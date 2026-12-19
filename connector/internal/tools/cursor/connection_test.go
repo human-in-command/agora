@@ -3,7 +3,7 @@ package cursor
 import (
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // Invented outputs, shaped like those of cursor-agent.

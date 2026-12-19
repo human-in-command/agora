@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func overviewFixture() *uiOverviewResponse {

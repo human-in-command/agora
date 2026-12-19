@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/version"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/version"
 )
 
 // Witnesses recorded in Python: bytes.decode("utf-8", "replace").

@@ -1,19 +1,19 @@
 package operations
 
 import (
-	"agora/connector/internal/v3fake"
 	"bytes"
 	"encoding/json"
 	"net"
+	"odea/connector/internal/v3fake"
 	"os"
 	"sort"
 	"testing"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
 )
 
 // The witnesses: the Python's `ServeurLocal.traiter`, produced once, with a

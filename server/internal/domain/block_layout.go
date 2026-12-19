@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // MaxPanelsPerRow bounds how many panels stand side by side.

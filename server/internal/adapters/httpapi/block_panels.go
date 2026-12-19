@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // askPanelAgain asks the decision of a panel again once one of its contents changed, when

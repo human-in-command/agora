@@ -13,12 +13,12 @@ import (
 	"sort"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
-	"agora/connector/internal/version"
-	"agora/connector/internal/words"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
+	"odea/connector/internal/version"
+	"odea/connector/internal/words"
 )
 
 // Fingerprint: the short fingerprint of the binary (12 characters of its

@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 // humanMessage is one of the operator's messages whose delivery is followed.

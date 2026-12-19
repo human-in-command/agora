@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (r *OrchestrationRepo) SetAbandonedHandoffSuccessor(ctx context.Context, handoffID, successorSessionID int64) error {

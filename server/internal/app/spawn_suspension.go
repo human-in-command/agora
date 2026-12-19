@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // claimMachineActions claims the machine's pending actions, then rejects any queued

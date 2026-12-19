@@ -3,7 +3,7 @@ package httpapi
 import (
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func TestAnnouncementToJSONSteps(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // serviceJournal: an unavailable contract.ShimService, which keeps its log.

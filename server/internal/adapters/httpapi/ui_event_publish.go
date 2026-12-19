@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 func (rt *Router) publishUIEvent(ctx context.Context, eventType string, threadID int64, payload any) {

@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"agora/connector/internal/grammar"
+	"odea/connector/internal/grammar"
 )
 
 // Wait for the text: 10 s if it is mandatory, 0.5 s if it is optional (a

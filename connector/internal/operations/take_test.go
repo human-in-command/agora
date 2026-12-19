@@ -6,7 +6,7 @@ package operations
 import (
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func takenResponse(t *testing.T, thread string) *pyjson.Object {

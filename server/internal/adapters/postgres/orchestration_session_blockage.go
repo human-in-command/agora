@@ -5,9 +5,9 @@ package postgres
 // a successful turn clears only turn).
 
 import (
-	"agora/server/internal/domain"
 	"context"
 	"fmt"
+	"odea/server/internal/domain"
 	"strings"
 	"time"
 )

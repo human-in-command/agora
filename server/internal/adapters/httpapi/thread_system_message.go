@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (rt *Router) insertThreadParitySystemMessage(ctx context.Context, th domain.ThreadSummary, content, event string, data map[string]any) int64 {

@@ -19,11 +19,11 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/shim"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/shim"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // turnKeyVar: in a turn's environment, the key of its Odea session.

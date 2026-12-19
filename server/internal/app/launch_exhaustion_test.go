@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // #912: an explicit launch or handoff on an exhausted subscription is refused

@@ -1,7 +1,7 @@
 package cursor
 
 import (
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 	"testing"
 )
 

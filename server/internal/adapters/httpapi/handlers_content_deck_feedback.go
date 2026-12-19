@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // decodeDeckFeedbackRequest reads the feedback body: the action ("send" or

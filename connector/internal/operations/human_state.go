@@ -5,7 +5,7 @@ package operations
 import (
 	"strings"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // when: "on 30/10 14:12", or "at 14:12" today (HM).

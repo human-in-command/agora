@@ -14,9 +14,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 const (

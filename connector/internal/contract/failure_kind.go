@@ -3,7 +3,7 @@ package contract
 import (
 	"regexp"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // modelGoneRes: anchored on the word "model", then ONE optional id (no space),

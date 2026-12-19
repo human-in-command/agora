@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // Additional non-message conduct rule slugs recorded in conduct_events.

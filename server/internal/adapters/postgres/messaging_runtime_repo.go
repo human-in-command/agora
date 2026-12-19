@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (r *MessagingRepo) RemoveParticipant(ctx context.Context, threadID, agentID int64, sessionID *int64) (int64, error) {

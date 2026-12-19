@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // StarterMode is the sub-capability a connector lists on its launch capability when it can

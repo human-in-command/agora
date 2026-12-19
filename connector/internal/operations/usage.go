@@ -5,11 +5,11 @@ import (
 	"net/http"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/cmdusage"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/cmdusage"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
 )
 
 // use is what Handle learns of a command while serving it, for the usage

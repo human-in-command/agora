@@ -4,7 +4,7 @@ import (
 	"context"
 	"log/slog"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // wakeHibernatedForOpenThread wakes any warm-hibernated handoffs attached to

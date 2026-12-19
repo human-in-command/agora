@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/shared/apiv3"
+	"odea/connector/internal/contract"
+	"odea/shared/apiv3"
 )
 
 func openAIJWT(payload string) string {

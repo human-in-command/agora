@@ -3,8 +3,8 @@ package shim
 import (
 	"testing"
 
-	"agora/connector"
-	"agora/connector/internal/grammar"
+	"odea/connector"
+	"odea/connector/internal/grammar"
 )
 
 // `odea travail` and `odea bloc` write, but their reading operations

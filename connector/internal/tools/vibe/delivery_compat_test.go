@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // Across a connector restart, the persisted acknowledgements of a vibe.json

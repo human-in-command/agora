@@ -27,7 +27,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 type machineWindows struct{ skeleton }

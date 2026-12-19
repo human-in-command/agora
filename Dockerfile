@@ -23,7 +23,7 @@ RUN set -eu; \
       os="${target%/*}"; arch="${target#*/}"; ext=""; \
       [ "$os" = "windows" ] && ext=".exe"; \
       CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
-        -ldflags "-s -w -X agora/connector/internal/version.Version=${ODEA_VERSION}" \
+        -ldflags "-s -w -X odea/connector/internal/version.Version=${ODEA_VERSION}" \
         -o "/out/odea-${os}-${arch}${ext}" ./cmd/odea; \
     done
 

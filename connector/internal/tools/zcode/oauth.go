@@ -8,7 +8,7 @@ package zcode
 import (
 	"strings"
 
-	"agora/connector/internal/zcodevault"
+	"odea/connector/internal/zcodevault"
 )
 
 type zcodeFamily string

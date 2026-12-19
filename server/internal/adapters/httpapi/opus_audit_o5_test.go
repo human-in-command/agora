@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/server/internal/testpg"
 )
 
 func TestDeriveSessionLiveStateUsesBusy(t *testing.T) {

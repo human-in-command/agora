@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/zcodevault"
+	"odea/connector/internal/zcodevault"
 )
 
 func TestRealEngineFullChain(t *testing.T) {

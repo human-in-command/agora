@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // The test doubles: a machine (ancestry, live processes), the machine service as

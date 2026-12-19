@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (r *SessionRepo) ListAndMarkWelcomeRequests(ctx context.Context, agentID, sessionID int64, limit int, effectiveMode string, now time.Time) ([]domain.WelcomeRequestItem, int, error) {

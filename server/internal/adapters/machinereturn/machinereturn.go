@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // Tx is the part of a transaction used here.

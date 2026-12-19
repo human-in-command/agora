@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // sessionIDsOf extracts the session ID of every batch item.

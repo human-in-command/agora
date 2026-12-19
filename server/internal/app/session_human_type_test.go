@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // A connector cannot declare a session as a human: human-authored messages

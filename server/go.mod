@@ -1,11 +1,11 @@
-module agora/server
+module odea/server
 
 go 1.27.0
 
 toolchain go1.27.1
 
 require (
-	agora/shared v0.0.0
+	odea/shared v0.0.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/valkey-io/valkey-go v1.0.80
@@ -45,4 +45,4 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-replace agora/shared => ../shared
+replace odea/shared => ../shared

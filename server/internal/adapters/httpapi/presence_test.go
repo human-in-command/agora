@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/httpapi"
 )
 
 // presenceJSON pins the exact wire shape of a user presence object: all four

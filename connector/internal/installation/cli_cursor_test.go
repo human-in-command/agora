@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 const fakeSecret = "jeton-factice-593"

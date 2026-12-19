@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
-	"agora/shared/apiv3"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
+	"odea/shared/apiv3"
 )
 
 // AccountKey: the stable identifier of the account at its provider; "" if it

@@ -3,12 +3,12 @@ package operations
 // `odea contexte` also says the effort, the tokens and the quota.
 
 import (
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/v3fake"
 	"strings"
 	"testing"
 	"time"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func object(t *testing.T, j string) *pyjson.Object {

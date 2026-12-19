@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // The isolation regime of the spawn is kept in the table of spawned

@@ -15,15 +15,15 @@ package zcode
 // not ZCode's.
 
 import (
-	"agora/connector/internal/v3fake"
 	"fmt"
+	"odea/connector/internal/v3fake"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // CommandLine: a plausible ZCode process line, so that the

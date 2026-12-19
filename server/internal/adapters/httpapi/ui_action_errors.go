@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // --- Helpers ---

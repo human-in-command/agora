@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // Outputs measured on OpenCode 1.19.6 (`opencode run --format json`), shortened.

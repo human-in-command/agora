@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/ports"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/ports"
 )
 
 // TestQuestionRemindersMigration000060 upgrades a populated database from

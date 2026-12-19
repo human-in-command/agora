@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // Provider: the account a Codex session is served by.

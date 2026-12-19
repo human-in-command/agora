@@ -3,7 +3,7 @@ package domain
 import (
 	"strings"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // The three steps of the newcomer guide shown on For You, in order.

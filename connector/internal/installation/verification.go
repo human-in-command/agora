@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"agora/connector/internal/words"
+	"odea/connector/internal/words"
 )
 
 // The states of a checked name.

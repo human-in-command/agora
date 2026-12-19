@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/shim"
-	"agora/connector/internal/update"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/shim"
+	"odea/connector/internal/update"
 )
 
 // serviceRemedy: the command that restarts the service, and where to read

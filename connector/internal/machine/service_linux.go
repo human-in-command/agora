@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // SystemdUnit: the name of the service's user unit.

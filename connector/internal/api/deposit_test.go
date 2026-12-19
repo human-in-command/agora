@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // Uploading an attachment (`odea joindre`), without a server (fake

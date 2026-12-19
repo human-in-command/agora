@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/claude"
-	"agora/connector/internal/tools/zcode"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/claude"
+	"odea/connector/internal/tools/zcode"
 )
 
 func writeStale(t *testing.T, path, contents string) {

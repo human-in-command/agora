@@ -1,11 +1,11 @@
 package app
 
 import (
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
 	"context"
 	"errors"
 	"fmt"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 	"strings"
 	"time"
 )

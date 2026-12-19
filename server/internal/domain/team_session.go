@@ -3,7 +3,7 @@ package domain
 import (
 	"encoding/json"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // ActionParamTeamThread marks a spawn action whose session was launched into a team thread.

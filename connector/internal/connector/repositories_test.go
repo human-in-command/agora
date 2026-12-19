@@ -3,7 +3,7 @@ package connector
 import (
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // The checkboxes of repositories arrive in the served configuration

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // A project that declares MCP servers starts, and its first turn says which

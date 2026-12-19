@@ -20,8 +20,8 @@ import (
 	"sort"
 	"time"
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/state"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/state"
 )
 
 // Persisted: a started turn, found again after a connector restart.

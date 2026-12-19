@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (rt *Router) loadForYouJoinRequests(ctx context.Context, userID int64, now time.Time) []map[string]any {

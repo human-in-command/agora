@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/app"
+	"odea/server/db/migrations"
+	"odea/server/internal/app"
 )
 
 // No machine token administers the platform: an administration entry gives no right, its

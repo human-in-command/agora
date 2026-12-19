@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // TurnFailureInput is a connector's report of a turn it could not run for one

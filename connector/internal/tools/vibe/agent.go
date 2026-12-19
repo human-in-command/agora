@@ -14,12 +14,12 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/deliveries"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/deliveries"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
+	"odea/shared/toolcompat"
 )
 
 // conversation: a Vibe conversation spawned by the connector (persisted).

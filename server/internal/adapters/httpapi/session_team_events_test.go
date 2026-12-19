@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/testpg"
+	"odea/server/internal/testpg"
 )
 
 // legacyAncestorTeamsSQL is the query publishSessionTeamUIEvent used before agora#79

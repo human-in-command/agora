@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/grammar"
+	"odea/connector/internal/grammar"
 )
 
 // Invalid --output-schema (malformed JSON or missing @file) is rejected locally

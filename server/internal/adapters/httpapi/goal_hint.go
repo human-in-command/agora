@@ -1,6 +1,6 @@
 package httpapi
 
-import "agora/server/internal/domain"
+import "odea/server/internal/domain"
 
 // DetectVolatileGoalHint inspects a thread goal and returns a non-blocking hint
 // when the text looks like a volatile status log, ticket list, or commit list

@@ -8,9 +8,9 @@ package connector
 import (
 	"math"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 // ModeOutsideLaunch: the mode of a termination outside spawn, as written in

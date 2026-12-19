@@ -1,6 +1,6 @@
 package zcode
 
-import "agora/connector/internal/contract"
+import "odea/connector/internal/contract"
 
 // Gaps: contract.ToolGaps — what ZCode says differently from Odea: it marks
 // each message of its box "For reference only", dates its envelopes in UTC and

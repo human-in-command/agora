@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // resolvePublicAgentNames delegates batch public-name resolution to the single

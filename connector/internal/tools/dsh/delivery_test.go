@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // The hole read on #951: RunBatch launched with a freshly built turnEnv, not

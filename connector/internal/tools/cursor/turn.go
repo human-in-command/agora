@@ -29,7 +29,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // Turn: what a turn asks of the CLI.

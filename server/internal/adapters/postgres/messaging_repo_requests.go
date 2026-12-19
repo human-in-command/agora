@@ -4,12 +4,12 @@ package postgres
 // statuses and open human questions.
 
 import (
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 	"strings"
 	"time"
 )

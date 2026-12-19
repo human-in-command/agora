@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // IdentificationVariables: contract.IdentificationHints.

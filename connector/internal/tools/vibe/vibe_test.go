@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 const streamOK = `{"role":"system","content":"You are Vibe","message_id":"msg-sys-1"}

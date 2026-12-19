@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 // MachineOverviewDetail holds the per-machine projections for GET /api/v3/machines.

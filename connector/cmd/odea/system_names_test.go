@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/grammar"
+	"odea/connector/internal/grammar"
 )
 
 // Every system subcommand answers under both names, and no English name takes

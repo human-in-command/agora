@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/api"
+	"odea/connector/internal/api"
 )
 
 // Outcomes of a command. A refusal is Odea doing its work (a guardrail, a

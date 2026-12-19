@@ -4,13 +4,13 @@ package postgres
 // activity, and session repo context.
 
 import (
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 	"strings"
 	"time"
 )

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func strPtr(s string) *string        { return &s }

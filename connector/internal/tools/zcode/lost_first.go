@@ -15,9 +15,9 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/state"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/state"
 )
 
 // scopePrefix: the name of the systemd scopes of the ZCode engine relays.

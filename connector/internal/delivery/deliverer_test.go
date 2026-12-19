@@ -1,16 +1,16 @@
 package delivery
 
 import (
-	"agora/connector/internal/v3fake"
 	"errors"
 	"fmt"
+	"odea/connector/internal/v3fake"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 type fakeDelivery struct {

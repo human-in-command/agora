@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // "Resolved": `odea bloc resoudre|rouvrir <fil> <remarque>`, without a body

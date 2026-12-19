@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/hooks"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/hooks"
+	"odea/connector/internal/pyjson"
 )
 
 // The real inputs of the hooks, measured on a Windows machine (specification

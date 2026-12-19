@@ -1,8 +1,8 @@
 package main
 
 import (
-	"agora/server/internal/app"
-	"agora/server/internal/ports"
+	"odea/server/internal/app"
+	"odea/server/internal/ports"
 )
 
 func wireEphemeralStores(ephemeral ports.EphemeralStore, authSvc *app.AuthService, messagingSvc *app.MessagingService, orchestrationSvc *app.OrchestrationService) {

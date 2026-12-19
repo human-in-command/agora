@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (r *MessagingRepo) UpsertThreadReceipt(ctx context.Context, rec domain.ThreadReceipt) error {

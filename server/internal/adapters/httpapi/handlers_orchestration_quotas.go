@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 type connectorQuotasResponseJSON struct {

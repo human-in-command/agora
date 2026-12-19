@@ -16,11 +16,11 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/journal"
-	"agora/connector/internal/state"
-	"agora/connector/internal/update"
-	"agora/connector/internal/version"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/journal"
+	"odea/connector/internal/state"
+	"odea/connector/internal/update"
+	"odea/connector/internal/version"
 )
 
 // restartWait: the time left to a restarted process to answer on the

@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // Review deck blocks: detail, addition, status, remarks and proposals.

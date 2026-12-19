@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // cutLastEvent: the recorded turn output without its last line — what a

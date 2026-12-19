@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // A launch aimed at another machine leaves nothing behind, and its refusal does not say

@@ -7,13 +7,13 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/cmdusage"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
+	"odea/connector/internal/api"
+	"odea/connector/internal/cmdusage"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
 )
 
 // Version: the version of the local socket (`agora_local.VERSION`).

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // forYouSections are the lists of the For You payload. The decks, documents,

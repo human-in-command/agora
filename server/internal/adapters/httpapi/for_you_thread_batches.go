@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // lastVisibleMessage is the latest message of a thread a reader would see.

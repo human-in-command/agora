@@ -1,17 +1,17 @@
 package cursor
 
 import (
-	"agora/connector/internal/tools/turnspine"
 	"encoding/json"
 	"errors"
+	"odea/connector/internal/tools/turnspine"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/mcpconf"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/mcpconf"
+	"odea/connector/internal/pyjson"
 )
 
 // fakeKey: a test header value. It must never end up in `.cursor/mcp.json`,

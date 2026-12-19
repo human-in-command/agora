@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/zcodevault"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/zcodevault"
 )
 
 // The quota API response as measured: one limit per window (unit 3 / number

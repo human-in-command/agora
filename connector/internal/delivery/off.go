@@ -11,10 +11,10 @@ import (
 	"fmt"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/api"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 // Unsubscription: what `off` needs.

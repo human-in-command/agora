@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/deliveries"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/deliveries"
 )
 
 // fakeConv: a conversation record for the queue tests.

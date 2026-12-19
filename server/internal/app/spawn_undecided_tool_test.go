@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // A tool the owner has not accepted yet is never picked for a launch.

@@ -12,8 +12,8 @@ import (
 	"regexp"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/local"
+	"odea/connector/internal/api"
+	"odea/connector/internal/local"
 )
 
 // Settings taken from the Python (agora_livraison.py).

@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // fakeEngine: answers everything, emits the end of turn on send, counts everything.

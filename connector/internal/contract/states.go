@@ -5,7 +5,7 @@ package contract
 import (
 	"strings"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // State is Yes or No.

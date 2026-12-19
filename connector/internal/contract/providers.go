@@ -1,7 +1,7 @@
 // The providers (Anthropic, Z.ai…): local accounts and quotas.
 package contract
 
-import "agora/shared/apiv3"
+import "odea/shared/apiv3"
 
 // Provider: mandatory to be registered. `Name` is the provider's key
 // (`anthropic`), `Label` its displayed name.

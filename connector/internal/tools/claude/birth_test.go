@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 const (

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // fakeRepo: test directories (t.TempDir) count as repositories.

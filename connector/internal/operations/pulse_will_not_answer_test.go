@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
 )
 
 // TestPulseWillNotAnswer: one state, its reason beside it (#895) — the pulse

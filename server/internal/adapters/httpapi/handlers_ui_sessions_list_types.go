@@ -4,8 +4,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // Typed JSON contract of GET /api/v3/ui/sessions. Every struct mirrors the exact

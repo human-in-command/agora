@@ -3,8 +3,8 @@ package httpapi
 import (
 	"net/http"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // handleUISetMachineLaunchesElsewhere says whether the agents of a machine may launch

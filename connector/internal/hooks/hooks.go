@@ -15,8 +15,8 @@ import (
 	"regexp"
 	"strings"
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 // Hook: a wanted entry.

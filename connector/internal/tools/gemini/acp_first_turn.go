@@ -1,7 +1,7 @@
 package gemini
 
 import (
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // firstACPTurnFailed: reports a failed first ACP turn — gave up when the

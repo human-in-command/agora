@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // Low-level wake-up parsing: clocks, timestamps, weekdays and flexible durations.

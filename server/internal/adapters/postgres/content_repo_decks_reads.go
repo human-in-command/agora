@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 // ContentRepo decks: the human reading state and the aggregates a deck row shows.

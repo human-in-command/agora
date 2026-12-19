@@ -227,12 +227,12 @@ func TestCountPortsTypeAssertions(t *testing.T) {
 	}{
 		{
 			name: "plain ports assertion",
-			src:  "package app\nimport \"agora/server/internal/ports\"\nfunc f(v any) { _, _ = v.(ports.Repository) }\n",
+			src:  "package app\nimport \"odea/server/internal/ports\"\nfunc f(v any) { _, _ = v.(ports.Repository) }\n",
 			want: 1,
 		},
 		{
 			name: "aliased ports assertion",
-			src:  "package app\nimport p \"agora/server/internal/ports\"\nfunc f(v any) { _, _ = v.(p.Repository) }\n",
+			src:  "package app\nimport p \"odea/server/internal/ports\"\nfunc f(v any) { _, _ = v.(p.Repository) }\n",
 			want: 1,
 		},
 		{
@@ -242,18 +242,18 @@ func TestCountPortsTypeAssertions(t *testing.T) {
 		},
 		{
 			name: "comment and string ignored, real assertion counted",
-			src: "package app\nimport \"agora/server/internal/ports\"\n// v.(ports.Repository)\n" +
+			src: "package app\nimport \"odea/server/internal/ports\"\n// v.(ports.Repository)\n" +
 				"func f(v any) { _ = \"v.(ports.Repository)\"; _, _ = v.(ports.Other) }\n",
 			want: 1,
 		},
 		{
 			name: "assertion to local type ignored",
-			src:  "package app\nimport \"agora/server/internal/ports\"\nfunc f(v any) { _, _ = v.(Repository) }\n",
+			src:  "package app\nimport \"odea/server/internal/ports\"\nfunc f(v any) { _, _ = v.(Repository) }\n",
 			want: 0,
 		},
 		{
 			name: "two assertions",
-			src: "package app\nimport \"agora/server/internal/ports\"\n" +
+			src: "package app\nimport \"odea/server/internal/ports\"\n" +
 				"func f(v any) { _, _ = v.(ports.A); _, _ = v.(ports.B) }\n",
 			want: 2,
 		},
@@ -316,13 +316,13 @@ func TestPortsImportViolation(t *testing.T) {
 		{importPath: "context", want: false},
 		{importPath: "time", want: false},
 		{importPath: "net/http", want: false},
-		{importPath: "agora/server/internal/domain", want: false},
-		{importPath: "agora/server/internal/domain/sub", want: false},
+		{importPath: "odea/server/internal/domain", want: false},
+		{importPath: "odea/server/internal/domain/sub", want: false},
 		{importPath: "github.com/jackc/pgx/v5", want: true},
 		{importPath: "golang.org/x/crypto", want: true},
-		{importPath: "agora/server/internal/app", want: true},
-		{importPath: "agora/server/internal/ports", want: true},
-		{importPath: "agora/shared", want: true},
+		{importPath: "odea/server/internal/app", want: true},
+		{importPath: "odea/server/internal/ports", want: true},
+		{importPath: "odea/shared", want: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.importPath, func(t *testing.T) {
@@ -386,7 +386,7 @@ func TestGatePortsLayerRules(t *testing.T) {
 		t.Parallel()
 		root, base := seedTree(t)
 		writeSource(t, root, "server/internal/ports/repo.go",
-			"package ports\nimport (\n\"context\"\n\"agora/server/internal/domain\"\n)\nvar _ domain.Thread\nvar _ context.Context\n")
+			"package ports\nimport (\n\"context\"\n\"odea/server/internal/domain\"\n)\nvar _ domain.Thread\nvar _ context.Context\n")
 		expectPass(t, checkArchitecture(root, base))
 	})
 	t.Run("ports importing third party fails", func(t *testing.T) {
@@ -400,7 +400,7 @@ func TestGatePortsLayerRules(t *testing.T) {
 		t.Parallel()
 		root, base := seedTree(t)
 		writeSource(t, root, "server/internal/ports/bad.go",
-			"package ports\nimport \"agora/server/internal/app\"\nvar _ app.Service\n")
+			"package ports\nimport \"odea/server/internal/app\"\nvar _ app.Service\n")
 		expectFailure(t, checkArchitecture(root, base), "forbidden in ports")
 	})
 }
@@ -481,24 +481,24 @@ func TestGateAppPortsAssertionsRatchet(t *testing.T) {
 		t.Parallel()
 		root, base := seedTree(t)
 		writeSource(t, root, "server/internal/app/new.go",
-			"package app\nimport \"agora/server/internal/ports\"\nfunc f(v any) { _, _ = v.(ports.Repository) }\n")
+			"package app\nimport \"odea/server/internal/ports\"\nfunc f(v any) { _, _ = v.(ports.Repository) }\n")
 		expectFailure(t, checkArchitecture(root, base), "new app file contains 1 ports type assertions")
 	})
 	t.Run("new app file without assertions passes", func(t *testing.T) {
 		t.Parallel()
 		root, base := seedTree(t)
 		writeSource(t, root, "server/internal/app/new.go",
-			"package app\nimport \"agora/server/internal/ports\"\nfunc f(repo ports.Repository) ports.Repository { return repo }\n")
+			"package app\nimport \"odea/server/internal/ports\"\nfunc f(repo ports.Repository) ports.Repository { return repo }\n")
 		expectPass(t, checkArchitecture(root, base))
 	})
 	t.Run("existing app file cannot grow assertions", func(t *testing.T) {
 		t.Parallel()
 		root := t.TempDir()
 		writeSource(t, root, "server/internal/app/service.go",
-			"package app\nimport \"agora/server/internal/ports\"\nfunc f(v any) { _, _ = v.(ports.A) }\n")
+			"package app\nimport \"odea/server/internal/ports\"\nfunc f(v any) { _, _ = v.(ports.A) }\n")
 		base := snapshotBaseline(t, root)
 		writeSource(t, root, "server/internal/app/service.go",
-			"package app\nimport \"agora/server/internal/ports\"\nfunc f(v any) { _, _ = v.(ports.A); _, _ = v.(ports.B) }\n")
+			"package app\nimport \"odea/server/internal/ports\"\nfunc f(v any) { _, _ = v.(ports.A); _, _ = v.(ports.B) }\n")
 		expectFailure(t, checkArchitecture(root, base), "exceeds baseline 1")
 	})
 }

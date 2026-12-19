@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 type memoryObject struct {

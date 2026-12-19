@@ -1,8 +1,8 @@
 package delivery
 
 import (
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/v3fake"
 )
 
 // wireItem: a mailbox item written in the old dialect, as the server serves it.

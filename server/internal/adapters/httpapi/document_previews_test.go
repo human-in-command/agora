@@ -18,10 +18,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/testpg"
 )
 
 func TestBuildDeckExcerpt(t *testing.T) {

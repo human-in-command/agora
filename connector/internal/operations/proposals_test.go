@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/local"
+	"odea/connector/internal/local"
 )
 
 func TestBlockProposeRetired(t *testing.T) {

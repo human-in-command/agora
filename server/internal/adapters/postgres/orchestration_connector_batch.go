@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 var _ ports.ConnectorBatchRepository = (*OrchestrationRepo)(nil)

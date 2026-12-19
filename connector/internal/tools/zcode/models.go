@@ -18,7 +18,7 @@ import (
 	"regexp"
 	"sort"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // CatalogModels: contract.ModelCatalog.

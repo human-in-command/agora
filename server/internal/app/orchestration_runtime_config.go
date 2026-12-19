@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // ConnectorConfigView holds the durable configuration returned by GET /api/v3/connector/config.

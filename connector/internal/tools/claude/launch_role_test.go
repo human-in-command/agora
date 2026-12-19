@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // The environment of a `claude --bg` carries no role: neither that of the

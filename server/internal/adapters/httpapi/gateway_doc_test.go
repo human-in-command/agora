@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/httpapi"
 )
 
 func TestGatewayDocRoutesPublic(t *testing.T) {

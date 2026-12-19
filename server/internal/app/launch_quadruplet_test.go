@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 func TestLaunchAndHandoffResolveSecondaryAccountFromInstallationModels(t *testing.T) {

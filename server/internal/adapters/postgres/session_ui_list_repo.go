@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 var _ ports.SessionUIListRepository = (*SessionRepo)(nil)

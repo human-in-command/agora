@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 // processMachine: the simulated machine, which states the identities it is

@@ -7,7 +7,7 @@ package cursor
 // turn killed through its process group.
 
 import (
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 	"strings"
 	"testing"
 )

@@ -5,9 +5,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/cursor"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/cursor"
 )
 
 // cursorCacheTTL: `MachineAccounts` is called at each reading of the

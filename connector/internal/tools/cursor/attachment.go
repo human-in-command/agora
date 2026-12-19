@@ -21,8 +21,8 @@ import (
 	"regexp"
 	"strings"
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/state"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/state"
 )
 
 // jobRe: a cursor-agent spawn job.

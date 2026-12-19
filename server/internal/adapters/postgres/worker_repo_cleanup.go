@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 // Cleanup repository: expired invitations and availabilities, old records

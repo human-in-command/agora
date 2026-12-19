@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // CreateWakeup schedules a durable reminder on a thread.

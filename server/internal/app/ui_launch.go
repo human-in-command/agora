@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // LaunchOfferEntry represents a single installation offer enriched with

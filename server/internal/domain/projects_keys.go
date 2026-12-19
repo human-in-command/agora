@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // Canonical keys, forge hosts, slugs and display names of project repositories.

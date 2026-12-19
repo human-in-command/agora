@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // Refusal codes specific to team announcements.

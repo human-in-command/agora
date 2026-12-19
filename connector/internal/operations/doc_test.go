@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
 )
 
 type rtFunc func(*http.Request) (*http.Response, error)

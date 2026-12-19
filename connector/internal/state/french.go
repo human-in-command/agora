@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // FrenchUse is the count of the French command words typed on this machine

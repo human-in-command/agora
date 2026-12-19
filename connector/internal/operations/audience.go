@@ -5,7 +5,7 @@
 package operations
 
 import (
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // askedAudience: the value sent to the server for --note (agents) or

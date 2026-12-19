@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // The agreement with the server: shared/capabilities.yaml (a flat file, read by

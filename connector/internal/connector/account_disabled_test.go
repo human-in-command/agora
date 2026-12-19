@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/api"
+	"odea/connector/internal/api"
 )
 
 // Disabled account, a single try every AccountBackoffS; lifted at the first

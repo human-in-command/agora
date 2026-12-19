@@ -1,6 +1,6 @@
 package cursor
 
-import "agora/connector/internal/contract"
+import "odea/connector/internal/contract"
 
 // Gaps: contract.ToolGaps — what cursor-agent says differently from Odea,
 // for a session it spawns: welcome sheet, rules and brief reach it as a user's

@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 type entry struct {

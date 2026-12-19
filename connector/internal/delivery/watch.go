@@ -13,8 +13,8 @@ import (
 	"net"
 	"sync"
 
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
 )
 
 // Watches: the watches that are up, by session (tool, key).

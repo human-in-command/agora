@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 var _ contract.WelcomeContext = (*Welcome)(nil)
