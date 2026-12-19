@@ -34,7 +34,7 @@ type detailSessionFields struct {
 	capabilities   *sessionCapabilitiesSummaryJSON
 	metrics        sessionMetricsView
 	model, effort  *string
-	level          any
+	level          *string
 	requestedLevel *string
 	warningCode    *string
 	state          any
@@ -289,7 +289,7 @@ func (b *detailParticipantsBuilder) sessionFields(p domain.ThreadParticipant, id
 	if partOID == 0 {
 		partOID = p.OwnerUserID
 	}
-	f.level = resolvedSessionLevelVal(p.AgentType, si.model, effortStringFromVal(si.reasoning), b.levelChoicesByOwner[partOID], b.levelOverridesByOwner[partOID])
+	f.level = resolvedSessionLevelPtr(p.AgentType, si.model, effortStringFromVal(si.reasoning), b.levelChoicesByOwner[partOID], b.levelOverridesByOwner[partOID])
 	f.requestedLevel = nullableStrPtr(b.requestedLevels[*p.SessionID])
 	var inTurn *bool
 	if si.presence != nil {

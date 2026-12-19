@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -34,11 +35,11 @@ func sanitizeGuestJSONHandle(authorKind, handle, author string) string {
 // guestAccessResponse is the access step carried by a guest message that records
 // a gateway event. in and up_to are always null.
 type guestAccessResponse struct {
-	By        string `json:"by"`
-	ExpiresOn any    `json:"expires_on"`
-	In        any    `json:"in"`
-	Step      string `json:"step"`
-	UpTo      any    `json:"up_to"`
+	By        string          `json:"by"`
+	ExpiresOn json.RawMessage `json:"expires_on"`
+	In        any             `json:"in"`
+	Step      string          `json:"step"`
+	UpTo      any             `json:"up_to"`
 }
 
 // guestMessageResponse is one message of the guest view. attachment, document

@@ -88,8 +88,30 @@ func TestUISessionsListJSONContract(t *testing.T) {
 	if item.Effort == nil || item.Effort.Level != "high" || item.Effort.Source != "requested" {
 		t.Fatalf("expected structured effort, got %#v", item.Effort)
 	}
-	if item.Level != "expert" {
+	if item.Level == nil || *item.Level != "expert" {
 		t.Fatalf("expected the high effort of claude-opus-5-5 to resolve to expert, got %#v", item.Level)
+	}
+	rawResolved, err := json.Marshal(item)
+	if err != nil {
+		t.Fatalf("marshal resolved level item: %v", err)
+	}
+	if !strings.Contains(string(rawResolved), `"level":"expert"`) {
+		t.Fatalf("expected \"level\":\"expert\" in %s", rawResolved)
+	}
+	// An unresolved session carries a nil level that serializes as "level":null.
+	unresolved := buildUISessionItem(bCtx, ports.UISessionListRow{
+		ID: 22, AgentID: 1, MachineID: 10, Code: "s4", Agent: "alice", AgentType: "claude-code",
+		StartedAt: at, LastSeenAt: at,
+	})
+	if unresolved.Level != nil {
+		t.Fatalf("expected nil level for unresolved session, got %#v", unresolved.Level)
+	}
+	rawNull, err := json.Marshal(unresolved)
+	if err != nil {
+		t.Fatalf("marshal unresolved level item: %v", err)
+	}
+	if !strings.Contains(string(rawNull), `"level":null`) {
+		t.Fatalf("expected \"level\":null in %s", rawNull)
 	}
 
 	// End policy without the spawned variant must omit "via".

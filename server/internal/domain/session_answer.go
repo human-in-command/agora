@@ -81,3 +81,71 @@ func DecideSessionAnswer(in SessionAnswerInput) SessionAnswer {
 	}
 	return SessionAnswer{State: in.State}
 }
+
+// ConnectorPulseWindow is the maximum age of a connector heartbeat or pulse
+// before a session is no longer considered actively listening.
+const ConnectorPulseWindow = 90 * time.Second
+
+// StructuralLiveStateInput holds the pure runtime facts used by
+// StructuralSessionLiveState to determine a session's structural state.
+type StructuralLiveStateInput struct {
+	EndedAt          *time.Time
+	Deliverer        *string
+	HeartbeatAt      *time.Time
+	LastSeenAt       *time.Time
+	HasPresence      bool
+	InTurn           *bool
+	ActivityState    string
+	PulseState       string
+	WaitingUntil     *time.Time
+	LastPulseAt      *time.Time
+	HasDisconnection bool
+	DeliveryBlocked  string
+	InactiveAfterMin int
+	Hibernated       bool
+}
+
+// StructuralSessionLiveState returns what the runtime alone says — a deliverer,
+// a heartbeat, a presence, a disconnection — before the answer rule looks at
+// the subscription and the measured progress.
+func StructuralSessionLiveState(now time.Time, in StructuralLiveStateInput) string {
+	if in.Hibernated {
+		// A sleeping session has ended its process on purpose: that is the
+		// hibernation, not a termination. Its host out of reach stays the fact
+		// to show, as everywhere else.
+		if in.HasDisconnection || strings.TrimSpace(in.DeliveryBlocked) != "" {
+			return "unreachable"
+		}
+		return "hibernated"
+	}
+	if in.EndedAt != nil {
+		return "ended"
+	}
+	if in.HasDisconnection {
+		return "unreachable"
+	}
+	if strings.TrimSpace(in.DeliveryBlocked) != "" {
+		return "unreachable"
+	}
+	if in.HasPresence {
+		if (in.InTurn != nil && *in.InTurn) ||
+			strings.EqualFold(in.ActivityState, "working") ||
+			in.PulseState == "alive_busy" {
+			return "busy"
+		}
+		if (in.WaitingUntil != nil && in.WaitingUntil.After(now)) ||
+			(in.LastPulseAt != nil && now.Sub(*in.LastPulseAt) <= ConnectorPulseWindow) {
+			return "listening"
+		}
+	}
+	if in.Deliverer != nil && *in.Deliverer == "connector" && in.HeartbeatAt != nil && now.Sub(*in.HeartbeatAt) <= ConnectorPulseWindow {
+		return "listening"
+	}
+	if in.InactiveAfterMin > 0 {
+		threshold := time.Duration(in.InactiveAfterMin) * time.Minute
+		if in.LastSeenAt == nil || now.Sub(*in.LastSeenAt) > threshold {
+			return "inactive"
+		}
+	}
+	return "unreachable"
+}

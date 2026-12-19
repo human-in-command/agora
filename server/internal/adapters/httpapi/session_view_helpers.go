@@ -74,7 +74,7 @@ func engineFromAgentType(agentType string) string {
 const (
 	activityStaleWindow  = domain.ActivityStaleWindow
 	inTurnBusyWindow     = domain.InTurnBusyWindow
-	connectorPulseWindow = 90 * time.Second
+	connectorPulseWindow = domain.ConnectorPulseWindow
 )
 
 // connectorAlive reports whether a host connector has been seen recently enough
@@ -131,9 +131,10 @@ func sessionAnswer(now time.Time, in sessionLiveStateInput) domain.SessionAnswer
 
 // sessionAnswerView is why a session will not answer for now (#895): one state,
 // one reason, and the end of it or its start when the readings carry one.
+// until is null when no pause end time was recorded.
 type sessionAnswerView struct {
-	Reason string `json:"reason"`
-	Until  any    `json:"until"`
+	Reason string  `json:"reason"`
+	Until  *string `json:"until"`
 }
 
 // sessionAnswerJSON: the reason to show, or nil when the session will answer. The
@@ -142,7 +143,7 @@ func sessionAnswerJSON(a domain.SessionAnswer) *sessionAnswerView {
 	if a.WillAnswer() || strings.TrimSpace(a.Reason) == "" {
 		return nil
 	}
-	return &sessionAnswerView{Reason: a.Reason, Until: nullableTime(a.Until)}
+	return &sessionAnswerView{Reason: a.Reason, Until: nullableTimeStr(a.Until)}
 }
 
 // answerInputFor fills the answer rule's inputs from the grouped readings of a
@@ -176,45 +177,25 @@ func deriveSessionLiveStateFull(now time.Time, in sessionLiveStateInput) string 
 // heartbeat, a presence, a disconnection — before the answer rule looks at the
 // subscription and the measured progress.
 func structuralSessionLiveState(now time.Time, in sessionLiveStateInput) string {
-	if in.Hibernated {
-		// A sleeping session has ended its process on purpose: that is the
-		// hibernation, not a termination. Its host out of reach stays the fact
-		// to show, as everywhere else.
-		if in.HasDisconnection || strings.TrimSpace(in.DeliveryBlocked) != "" {
-			return "unreachable"
-		}
-		return "hibernated"
-	}
-	if in.EndedAt != nil {
-		return "ended"
-	}
-	if in.HasDisconnection {
-		return "unreachable"
-	}
-	if strings.TrimSpace(in.DeliveryBlocked) != "" {
-		return "unreachable"
+	d := domain.StructuralLiveStateInput{
+		EndedAt:          in.EndedAt,
+		Deliverer:        in.Deliverer,
+		HeartbeatAt:      in.HeartbeatAt,
+		LastSeenAt:       in.LastSeenAt,
+		HasDisconnection: in.HasDisconnection,
+		DeliveryBlocked:  in.DeliveryBlocked,
+		InactiveAfterMin: in.InactiveAfterMin,
+		Hibernated:       in.Hibernated,
 	}
 	if in.Presence != nil {
-		if (in.Presence.InTurn != nil && *in.Presence.InTurn) ||
-			strings.EqualFold(in.Presence.ActivityState, "working") ||
-			in.Presence.PulseState == "alive_busy" {
-			return "busy"
-		}
-		if (in.Presence.WaitingUntil != nil && in.Presence.WaitingUntil.After(now)) ||
-			(in.Presence.LastPulseAt != nil && now.Sub(*in.Presence.LastPulseAt) <= connectorPulseWindow) {
-			return "listening"
-		}
+		d.HasPresence = true
+		d.InTurn = in.Presence.InTurn
+		d.ActivityState = in.Presence.ActivityState
+		d.PulseState = in.Presence.PulseState
+		d.WaitingUntil = in.Presence.WaitingUntil
+		d.LastPulseAt = in.Presence.LastPulseAt
 	}
-	if in.Deliverer != nil && *in.Deliverer == "connector" && in.HeartbeatAt != nil && now.Sub(*in.HeartbeatAt) <= connectorPulseWindow {
-		return "listening"
-	}
-	if in.InactiveAfterMin > 0 {
-		threshold := time.Duration(in.InactiveAfterMin) * time.Minute
-		if in.LastSeenAt == nil || now.Sub(*in.LastSeenAt) > threshold {
-			return "inactive"
-		}
-	}
-	return "unreachable"
+	return domain.StructuralSessionLiveState(now, d)
 }
 
 func deriveSessionLiveState(now time.Time, endedAt *time.Time, deliverer *string, heartbeatAt *time.Time, pres *ports.SessionPresence) string {
@@ -245,29 +226,32 @@ func sessionHasActivePushDeliverer(now time.Time, endedAt *time.Time, deliverer 
 	return false
 }
 
-func parseSessionCapabilitiesRaw(raw []byte) (present map[string]any, missing map[string]string) {
-	present = make(map[string]any)
+func parseSessionCapabilitiesRaw(raw []byte) (present map[string]json.RawMessage, missing map[string]string) {
+	present = make(map[string]json.RawMessage)
 	missing = make(map[string]string)
 	if len(raw) == 0 {
 		return present, missing
 	}
-	var root map[string]any
+	var root map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &root); err != nil || root == nil {
 		return present, missing
 	}
 	// Support both canonical {present, missing} and nested host {poste: {presentes, absentes}}.
-	mergeAnyEntriesIfAbsent(present, root["present"])
+	mergeRawEntriesIfAbsent(present, root["present"])
 	mergeStringEntriesIfAbsent(missing, root["missing"])
-	if host, ok := root["poste"].(map[string]any); ok {
-		mergeAnyEntriesIfAbsent(present, host["presentes"])
+	if host := rawSubMap(root, "poste"); host != nil {
+		mergeRawEntriesIfAbsent(present, host["presentes"])
 		mergeStringEntriesIfAbsent(missing, host["absentes"])
 	}
 	return present, missing
 }
 
-func mergeAnyEntriesIfAbsent(dst map[string]any, rawSrc any) {
-	src, ok := rawSrc.(map[string]any)
-	if !ok {
+func mergeRawEntriesIfAbsent(dst map[string]json.RawMessage, rawSrc json.RawMessage) {
+	if len(rawSrc) == 0 {
+		return
+	}
+	var src map[string]json.RawMessage
+	if json.Unmarshal(rawSrc, &src) != nil {
 		return
 	}
 	for k, v := range src {
@@ -277,14 +261,17 @@ func mergeAnyEntriesIfAbsent(dst map[string]any, rawSrc any) {
 	}
 }
 
-func mergeStringEntriesIfAbsent(dst map[string]string, rawSrc any) {
-	src, ok := rawSrc.(map[string]any)
-	if !ok {
+func mergeStringEntriesIfAbsent(dst map[string]string, rawSrc json.RawMessage) {
+	if len(rawSrc) == 0 {
+		return
+	}
+	var src map[string]json.RawMessage
+	if json.Unmarshal(rawSrc, &src) != nil {
 		return
 	}
 	for k, v := range src {
-		s, ok := v.(string)
-		if !ok {
+		var s string
+		if json.Unmarshal(v, &s) != nil {
 			continue
 		}
 		if _, exists := dst[k]; !exists {
@@ -319,18 +306,16 @@ func parseSessionCapabilitiesSummary(raw []byte, hasActiveDeliverer bool) sessio
 	return sessionCapabilitiesSummaryJSON{No: no, Yes: yes}
 }
 
-func extractCapabilityReliability(raw []byte, key string) any {
+func extractCapabilityReliability(raw []byte, key string) *string {
 	present, _ := parseSessionCapabilitiesRaw(raw)
 	entry, ok := present[key]
-	if !ok || entry == nil {
+	if !ok || len(entry) == 0 || string(entry) == "null" {
 		return nil
 	}
-	if m, ok := entry.(map[string]any); ok {
-		if r, ok := m["reliability"].(string); ok && r != "" {
-			return r
-		}
-		if r, ok := m["fiabilite"].(string); ok && r != "" {
-			return r
+	var m map[string]json.RawMessage
+	if json.Unmarshal(entry, &m) == nil && m != nil {
+		if r := stringFromRawMap(m, "reliability", "fiabilite"); r != "" {
+			return &r
 		}
 	}
 	return nil
@@ -359,23 +344,34 @@ func computeActivityAgeAndStale(now time.Time, endedAt *time.Time, pres *ports.S
 	return ageSec, stale
 }
 
-func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.SessionPresence, rawCaps []byte) (any, bool) {
-	var actObj any
+// sessionActivityView is the measured activity state of a session.
+// age_s, detail, reliability and since are null when unset.
+type sessionActivityView struct {
+	AgeS        *int    `json:"age_s"`
+	Detail      *string `json:"detail"`
+	Reliability *string `json:"reliability"`
+	Since       *string `json:"since"`
+	Stale       bool    `json:"stale"`
+	State       string  `json:"state"`
+}
+
+func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.SessionPresence, rawCaps []byte) (*sessionActivityView, bool) {
+	var actObj *sessionActivityView
 	if pres != nil && pres.ActivityState != "" {
 		outState := domain.NormalizeActivityState(pres.ActivityState)
 		ageSec, stale := computeActivityAgeAndStale(now, endedAt, pres)
-		detail := nullableString(pres.ActivityDetail)
+		detail := nullableStrPtr(pres.ActivityDetail)
 		if stale {
 			outState = "unknown"
 			detail = nil
 		}
-		actObj = map[string]any{
-			"state":       outState,
-			"detail":      detail,
-			"since":       nullableTime(pres.ActivitySince),
-			"age_s":       ageSec,
-			"stale":       stale,
-			"reliability": extractCapabilityReliability(rawCaps, "odea/session.activity.read"),
+		actObj = &sessionActivityView{
+			AgeS:        ageSec,
+			Detail:      detail,
+			Reliability: extractCapabilityReliability(rawCaps, "odea/session.activity.read"),
+			Since:       nullableTimeStr(pres.ActivitySince),
+			Stale:       stale,
+			State:       outState,
 		}
 	}
 	// Occupancy is the screen's rule, decided by domain.SessionBusy.
@@ -414,18 +410,9 @@ func (rt *Router) loadUserLevelModelChoicesByOwners(ctx context.Context, ownerUs
 	return out
 }
 
-func effortStringFromVal(v any) string {
-	switch x := v.(type) {
-	case string:
-		return strings.TrimSpace(x)
-	case *string:
-		if x != nil {
-			return strings.TrimSpace(*x)
-		}
-	case map[string]any:
-		if lvl, ok := x["level"].(string); ok {
-			return strings.TrimSpace(lvl)
-		}
+func effortStringFromVal(v *string) string {
+	if v != nil {
+		return strings.TrimSpace(*v)
 	}
 	return ""
 }
@@ -442,13 +429,6 @@ func resolvedSessionLevelPtr(tool string, model *string, effort string, choices 
 	}
 	if lvl := domain.ResolveSessionLevel(tool, *model, effort, choices, legacy); lvl != "" {
 		return &lvl
-	}
-	return nil
-}
-
-func resolvedSessionLevelVal(tool string, model *string, effort string, choices []domain.LevelModelChoice, legacy []domain.UserLevelOverride) any {
-	if lvl := resolvedSessionLevelPtr(tool, model, effort, choices, legacy); lvl != nil {
-		return *lvl
 	}
 	return nil
 }
@@ -546,15 +526,4 @@ func localMachineFromAccountKey(key string) *string {
 		return nil
 	}
 	return &rest
-}
-
-func stringFromAnyMap(m map[string]any, keys ...string) string {
-	for _, k := range keys {
-		if v, ok := m[k]; ok {
-			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
-				return strings.TrimSpace(s)
-			}
-		}
-	}
-	return ""
 }

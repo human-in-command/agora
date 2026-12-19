@@ -21,12 +21,12 @@ type launchOfferJSON struct {
 	Capabilities   map[string]json.RawMessage `json:"capabilities"`
 	Models         []launchModelJSON          `json:"models"`
 	// RequiresModel: the tool cannot be launched while Models is empty.
-	RequiresModel     bool             `json:"requires_model,omitempty"`
-	Repositories      []launchRepoJSON `json:"repositories"`
-	RepositoryDetails []launchRepoJSON `json:"repository_details"`
-	Provider          string           `json:"provider,omitempty"`
-	AccountLabel      string           `json:"account_label,omitempty"`
-	Accounts          any              `json:"accounts,omitempty"`
+	RequiresModel     bool                     `json:"requires_model,omitempty"`
+	Repositories      []launchRepoJSON         `json:"repositories"`
+	RepositoryDetails []launchRepoJSON         `json:"repository_details"`
+	Provider          string                   `json:"provider,omitempty"`
+	AccountLabel      string                   `json:"account_label,omitempty"`
+	Accounts          []launchOfferAccountJSON `json:"accounts,omitempty"`
 }
 
 type launchRepoJSON struct {

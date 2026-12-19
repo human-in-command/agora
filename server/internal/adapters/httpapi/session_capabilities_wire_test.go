@@ -18,6 +18,16 @@ import (
 // capabilityEntryJSON.Modes, buildInstallationCapsMap fields (present, missing,
 // models, repositories, stale, gaps), and machineDeclarationCaps fields
 // (contract, connector, machine, present, missing, roots, inventory).
+func stringFromAnyMap(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if v, ok := m[k]; ok {
+			if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+				return strings.TrimSpace(s)
+			}
+		}
+	}
+	return ""
+}
 
 func formerDefaultSessionCapabilitiesMap() map[string]any {
 	out := make(map[string]any, len(defaultSessionCapabilityKeys))

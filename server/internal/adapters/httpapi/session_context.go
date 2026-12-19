@@ -42,9 +42,3 @@ func (rt *Router) loadSessionSpaces(ctx context.Context, userID int64, sessionID
 	}
 	return out
 }
-
-// setItemSpaces attaches `spaces` and `all_spaces` fields to a JSON object.
-func setItemSpaces(item map[string]any, set domain.SpaceSet) {
-	item["spaces"] = nonNilStrings(set.Keys)
-	item["all_spaces"] = set.AllSpaces
-}
