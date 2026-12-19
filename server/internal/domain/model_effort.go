@@ -143,9 +143,21 @@ var unavailableReasonWords = map[string]string{
 }
 
 // LevelUnavailableReason says why none of the candidates of a level was taken.
+// When the machine offers no model of the level at all, it gives one short
+// sentence; any other reason keeps the full list of candidates.
 func LevelUnavailableReason(candidates []LevelCandidate) string {
 	if len(candidates) == 0 {
 		return "no model is ranked at this level"
+	}
+	allOffCatalog := true
+	for _, c := range candidates {
+		if c.Reason != "out_of_catalog" {
+			allOffCatalog = false
+			break
+		}
+	}
+	if allOffCatalog {
+		return "no model of this level on this machine"
 	}
 	parts := make([]string, 0, len(candidates))
 	for _, c := range candidates {
