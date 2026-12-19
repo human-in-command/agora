@@ -168,50 +168,16 @@ func (m *Migrator) verifyAllTables(ctx context.Context, sqTables map[string]bool
 			tr.CopiedRows = copied[spec.pgTable]
 		}
 
-		sqTable, exists := resolveSQLiteTable(spec, sqTables)
-		if exists {
-			var countQ string
-			if spec.countQuery != nil {
-				countQ = spec.countQuery(sqTable)
-			} else {
-				countQ = fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, sqTable)
+		if sqTable, exists := resolveSQLiteTable(spec, sqTables); exists {
+			if err := m.readSQLiteTableStats(ctx, spec, sqTable, &tr); err != nil {
+				return rep, err
 			}
-			if err := m.sqDB.QueryRowContext(ctx, countQ).Scan(&tr.SQLiteRows); err != nil {
-				return rep, fmt.Errorf("verify sqlite count %s: %w", spec.pgTable, err)
-			}
-			if spec.hasIdentityID {
-				var maxQ string
-				if spec.maxIDQuery != nil {
-					maxQ = spec.maxIDQuery(sqTable)
-				} else {
-					idExpr := spec.sqIDExpr
-					if idExpr == "" {
-						idExpr = "id"
-					}
-					maxQ = fmt.Sprintf(`SELECT COALESCE(MAX("%s"), 0) FROM "%s"`, idExpr, sqTable)
-				}
-				if err := m.sqDB.QueryRowContext(ctx, maxQ).Scan(&tr.SQLiteMaxID); err != nil {
-					return rep, fmt.Errorf("verify sqlite max(id) %s: %w", spec.pgTable, err)
-				}
-			}
+		}
+		if err := m.readPostgresTableStats(ctx, spec, &tr); err != nil {
+			return rep, err
 		}
 
-		if err := m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, spec.pgTable)).Scan(&tr.PGRows); err != nil {
-			return rep, fmt.Errorf("verify postgres count %s: %w", spec.pgTable, err)
-		}
-		if spec.hasIdentityID {
-			if err := m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(MAX(id), 0) FROM "%s"`, spec.pgTable)).Scan(&tr.PGMaxID); err != nil {
-				return rep, fmt.Errorf("verify postgres max(id) %s: %w", spec.pgTable, err)
-			}
-		}
-
-		if tr.SQLiteRows != tr.PGRows {
-			tr.OK = false
-			tr.Error = fmt.Sprintf("row count mismatch: sqlite=%d pg=%d", tr.SQLiteRows, tr.PGRows)
-			rep.Mismatches++
-		} else if spec.hasIdentityID && tr.SQLiteMaxID != tr.PGMaxID {
-			tr.OK = false
-			tr.Error = fmt.Sprintf("max(id) mismatch: sqlite=%d pg=%d", tr.SQLiteMaxID, tr.PGMaxID)
+		if markTableMismatch(spec, &tr) {
 			rep.Mismatches++
 		}
 
@@ -227,4 +193,62 @@ func (m *Migrator) verifyAllTables(ctx context.Context, sqTables map[string]bool
 		return rep, fmt.Errorf("integrity verification failed: %d table(s) mismatched", rep.Mismatches)
 	}
 	return rep, nil
+}
+
+// readSQLiteTableStats fills the legacy row count and max id of one table.
+func (m *Migrator) readSQLiteTableStats(ctx context.Context, spec tableSpec, sqTable string, tr *TableReport) error {
+	var countQ string
+	if spec.countQuery != nil {
+		countQ = spec.countQuery(sqTable)
+	} else {
+		countQ = fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, sqTable)
+	}
+	if err := m.sqDB.QueryRowContext(ctx, countQ).Scan(&tr.SQLiteRows); err != nil {
+		return fmt.Errorf("verify sqlite count %s: %w", spec.pgTable, err)
+	}
+	if !spec.hasIdentityID {
+		return nil
+	}
+	var maxQ string
+	if spec.maxIDQuery != nil {
+		maxQ = spec.maxIDQuery(sqTable)
+	} else {
+		idExpr := spec.sqIDExpr
+		if idExpr == "" {
+			idExpr = "id"
+		}
+		maxQ = fmt.Sprintf(`SELECT COALESCE(MAX("%s"), 0) FROM "%s"`, idExpr, sqTable)
+	}
+	if err := m.sqDB.QueryRowContext(ctx, maxQ).Scan(&tr.SQLiteMaxID); err != nil {
+		return fmt.Errorf("verify sqlite max(id) %s: %w", spec.pgTable, err)
+	}
+	return nil
+}
+
+// readPostgresTableStats fills the migrated row count and max id of one table.
+func (m *Migrator) readPostgresTableStats(ctx context.Context, spec tableSpec, tr *TableReport) error {
+	if err := m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, spec.pgTable)).Scan(&tr.PGRows); err != nil {
+		return fmt.Errorf("verify postgres count %s: %w", spec.pgTable, err)
+	}
+	if spec.hasIdentityID {
+		if err := m.pool.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(MAX(id), 0) FROM "%s"`, spec.pgTable)).Scan(&tr.PGMaxID); err != nil {
+			return fmt.Errorf("verify postgres max(id) %s: %w", spec.pgTable, err)
+		}
+	}
+	return nil
+}
+
+// markTableMismatch flags tr when the two sides disagree and reports it.
+func markTableMismatch(spec tableSpec, tr *TableReport) bool {
+	if tr.SQLiteRows != tr.PGRows {
+		tr.OK = false
+		tr.Error = fmt.Sprintf("row count mismatch: sqlite=%d pg=%d", tr.SQLiteRows, tr.PGRows)
+		return true
+	}
+	if spec.hasIdentityID && tr.SQLiteMaxID != tr.PGMaxID {
+		tr.OK = false
+		tr.Error = fmt.Sprintf("max(id) mismatch: sqlite=%d pg=%d", tr.SQLiteMaxID, tr.PGMaxID)
+		return true
+	}
+	return false
 }
