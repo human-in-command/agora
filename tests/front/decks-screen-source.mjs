@@ -11,6 +11,7 @@ export const DECK_SCREEN_MODULES = [
   'decks-screen-nav.js',
   'decks-screen-read.js',
   'decks-screen-review.js',
+  'decks-screen-actions.js',
 ];
 
 export const moduleSource = (name) => readFileSync(JS + name, 'utf8');
