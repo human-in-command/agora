@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -121,6 +122,36 @@ func extractInterfaceCookie(r *http.Request) string {
 	return readInterfaceCookie(r)
 }
 
+type uiDocumentAuthor struct {
+	Handle    *string `json:"handle"`
+	Name      string  `json:"name"`
+	Machine   *string `json:"machine"`
+	AgentType string  `json:"agent_type"`
+	External  bool    `json:"external,omitempty"`
+	Externe   bool    `json:"externe,omitempty"`
+}
+
+type uiDocumentDetailResponse struct {
+	ID            int64             `json:"id"`
+	ThreadID      int64             `json:"thread_id"`
+	ThreadSubject string            `json:"thread_subject"`
+	DeckID        *int64            `json:"deck_id"`
+	Title         string            `json:"title"`
+	Content       string            `json:"content"`
+	Version       int               `json:"version"`
+	Audience      string            `json:"audience"`
+	Pinned        bool              `json:"pinned"`
+	PinnedAt      *string           `json:"pinned_at"`
+	PinnedBy      string            `json:"pinned_by"`
+	Author        uiDocumentAuthor  `json:"author"`
+	CreatedAt     string            `json:"created_at"`
+	ArchivedAt    *string           `json:"archived_at"`
+	ArchivedBy    string            `json:"archived_by"`
+	SecretLike    []json.RawMessage `json:"secret_like"`
+	Blocks        *[]blockResponse  `json:"blocks,omitempty"`
+	Refs          *textRefsResponse `json:"refs,omitempty"`
+}
+
 func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
@@ -130,10 +161,6 @@ func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 	docID, err := parsePositiveID(r.PathValue("document_id"), "document_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Document not found.", "Verify the document ID."))
 		return
 	}
 
@@ -189,37 +216,37 @@ func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 	if version != nil && *version > 0 {
 		ver = *version
 	}
-	authorMap := map[string]any{
-		"handle":     handle,
-		"name":       agentName,
-		"machine":    machineName,
-		"agent_type": agentType,
+	author := uiDocumentAuthor{
+		Handle:    &handle,
+		Name:      agentName,
+		Machine:   &machineName,
+		AgentType: agentType,
 	}
 	if isForeignOwner(actor.UserID, ownerUserID) {
 		if !isHumanAgentType(agentType) {
-			authorMap["handle"] = nil
+			author.Handle = nil
 		}
-		authorMap["machine"] = nil
-		authorMap["external"] = true
-		authorMap["externe"] = true
+		author.Machine = nil
+		author.External = true
+		author.Externe = true
 	}
-	out := map[string]any{
-		"id":             id,
-		"thread_id":      threadID,
-		"thread_subject": subject,
-		"deck_id":        deckID,
-		"title":          title,
-		"content":        content,
-		"version":        ver,
-		"audience":       aud,
-		"pinned":         pinnedAt != nil,
-		"pinned_at":      formatTimePtr(pinnedAt),
-		"pinned_by":      derefStrPtr(pinnedBy),
-		"author":         authorMap,
-		"created_at":     createdAt.UTC().Format(time.RFC3339Nano),
-		"archived_at":    formatTimePtr(archivedAt),
-		"archived_by":    derefStrPtr(archivedBy),
-		"secret_like":    []any{},
+	out := uiDocumentDetailResponse{
+		ID:            id,
+		ThreadID:      threadID,
+		ThreadSubject: subject,
+		DeckID:        deckID,
+		Title:         title,
+		Content:       content,
+		Version:       ver,
+		Audience:      aud,
+		Pinned:        pinnedAt != nil,
+		PinnedAt:      nullableTimeStr(pinnedAt),
+		PinnedBy:      derefStrPtr(pinnedBy),
+		Author:        author,
+		CreatedAt:     createdAt.UTC().Format(time.RFC3339Nano),
+		ArchivedAt:    nullableTimeStr(archivedAt),
+		ArchivedBy:    derefStrPtr(archivedBy),
+		SecretLike:    make([]json.RawMessage, 0),
 	}
 	if deckID != nil && rt.deps.Content != nil {
 		if deck, dErr := rt.deps.Content.GetDeck(r.Context(), actor, threadID, *deckID, queryBool(r, "archived")); dErr == nil {
@@ -228,11 +255,11 @@ func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {
 				blocks = append(blocks, blockToJSON(b))
 			}
 			rt.enrichBlocksWithPreviousVerdicts(r.Context(), blocks)
-			out["blocks"] = blocks
+			out.Blocks = &blocks
 		}
 	}
 	if refs := rt.resolveTextRefs(r.Context(), actor, content); refs != nil {
-		out["refs"] = refs
+		out.Refs = refs
 	}
 	WriteJSON(w, http.StatusOK, out)
 }

@@ -48,7 +48,7 @@ func (rt *Router) resolveDecisionSpeaker(ctx context.Context, actor domain.Actor
 				apiv3.CodeNotMandateHolder,
 				fmt.Sprintf("Only the mandate holder of thread %d records what the human said.", threadID),
 				"Record the decision without said_by_human, or take the mandate first.",
-			).WithDetails(map[string]any{"thread_id": threadID})
+			).WithDetail("thread_id", threadID)
 		}
 	}
 	participants, err := rt.listParticipantsForDecision(ctx, threadID)
@@ -128,7 +128,7 @@ func namedDecisionSpeaker(p threadParticipantsForDecision, rawSaidBy string, thr
 		apiv3.CodeHumanNotParticipant,
 		fmt.Sprintf("`%s` is not a human participant of thread %d.", rawSaidBy, threadID),
 		"Name a human participant of the thread, or invite them first.",
-	).WithDetails(map[string]any{"thread_id": threadID, "humans": p.humanHandles()})
+	).WithDetail("thread_id", threadID).WithDetail("humans", p.humanHandles())
 }
 
 // impliedDecisionSpeaker picks the only human of the thread, or else the only
@@ -145,7 +145,7 @@ func (rt *Router) impliedDecisionSpeaker(ctx context.Context, p threadParticipan
 			apiv3.CodeHumanRequired,
 			fmt.Sprintf("Thread %d has several humans (%s): which one said this decision cannot be guessed.", threadID, strings.Join(handles, ", ")),
 			"Name them explicitly via `said_by` (`name@agora`).",
-		).WithDetails(map[string]any{"thread_id": threadID, "humans": handles})
+		).WithDetail("thread_id", threadID).WithDetail("humans", handles)
 	}
 	if ownerUserID != nil && *ownerUserID > 0 {
 		if owners := rt.listOwnerHumans(ctx, *ownerUserID); len(owners) == 1 {
@@ -157,7 +157,7 @@ func (rt *Router) impliedDecisionSpeaker(ctx context.Context, p threadParticipan
 		apiv3.CodeHumanRequired,
 		fmt.Sprintf("Cannot identify which human said this decision in thread %d.", threadID),
 		"Invite a human participant or specify `said_by` (`name@agora`).",
-	).WithDetails(map[string]any{"thread_id": threadID, "humans": []string{}})
+	).WithDetail("thread_id", threadID).WithDetail("humans", []string{})
 }
 
 // listOwnerHumans lists the human agents of a user; a failed query reads as

@@ -1,0 +1,3 @@
+# Frozen differences between server/api/openapi.v3.yaml and the version routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/version $: spec lists no required keys, the code requires some

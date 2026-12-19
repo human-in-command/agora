@@ -12,17 +12,46 @@ import (
 	"odea/shared/apiv3"
 )
 
+type uiSessionUser struct {
+	Login         string `json:"login"`
+	DisplayName   string `json:"display_name"`
+	Email         string `json:"email"`
+	PlatformAdmin bool   `json:"platform_admin"`
+	ShortCode     bool   `json:"short_code"`
+}
+
+type uiSessionResponse struct {
+	Authenticated bool           `json:"authenticated"`
+	SetupRequired bool           `json:"setup_required"`
+	Lang          string         `json:"lang"`
+	CodeDefined   bool           `json:"code_defined"`
+	LoginRequired bool           `json:"login_required"`
+	LockedForS    int            `json:"locked_for_s"`
+	Passkeys      bool           `json:"passkeys"`
+	User          *uiSessionUser `json:"user"`
+}
+
+type uiDisplayResponse struct {
+	Display string `json:"display"`
+}
+
+type uiVersionResponse struct {
+	Version     string   `json:"version"`
+	Stylesheets []string `json:"stylesheets"`
+	Modules     []string `json:"modules"`
+}
+
 func (rt *Router) handleUISession(w http.ResponseWriter, r *http.Request) {
 	if rt.deps.Auth == nil {
-		WriteJSON(w, http.StatusOK, map[string]any{
-			"authenticated":  false,
-			"setup_required": true,
-			"lang":           detectRequestLang(r),
-			"code_defined":   false,
-			"login_required": false,
-			"locked_for_s":   0,
-			"passkeys":       false,
-			"user":           nil,
+		WriteJSON(w, http.StatusOK, uiSessionResponse{
+			Authenticated: false,
+			SetupRequired: true,
+			Lang:          detectRequestLang(r),
+			CodeDefined:   false,
+			LoginRequired: false,
+			LockedForS:    0,
+			Passkeys:      false,
+			User:          nil,
 		})
 		return
 	}
@@ -33,32 +62,32 @@ func (rt *Router) handleUISession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lockedForS := rt.deps.Auth.CheckLoginLock(r.Context(), clientIP(r), "")
-	var userPayload any
+	var userPayload *uiSessionUser
 	if st.User != nil {
-		userPayload = map[string]any{
-			"login":          st.User.Login,
-			"display_name":   st.User.DisplayName,
-			"email":          st.User.Email,
-			"platform_admin": st.User.PlatformAdmin,
-			"short_code":     st.ShortCode,
+		userPayload = &uiSessionUser{
+			Login:         st.User.Login,
+			DisplayName:   st.User.DisplayName,
+			Email:         st.User.Email,
+			PlatformAdmin: st.User.PlatformAdmin,
+			ShortCode:     st.ShortCode,
 		}
 	}
 	hasPasskeys := rt.passkeysAvailable(r)
-	if hasPasskeys && rt.deps.DB != nil {
+	if hasPasskeys {
 		var count int64
 		if err := rt.deps.DB.QueryRow(r.Context(), `SELECT COUNT(*) FROM auth_factors WHERE kind = 'passkey'`).Scan(&count); err == nil {
 			hasPasskeys = count > 0
 		}
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"authenticated":  st.Authenticated,
-		"setup_required": st.SetupRequired,
-		"lang":           detectRequestLang(r),
-		"code_defined":   st.CodeDefined,
-		"login_required": st.LoginRequired,
-		"locked_for_s":   lockedForS,
-		"passkeys":       hasPasskeys,
-		"user":           userPayload,
+	WriteJSON(w, http.StatusOK, uiSessionResponse{
+		Authenticated: st.Authenticated,
+		SetupRequired: st.SetupRequired,
+		Lang:          detectRequestLang(r),
+		CodeDefined:   st.CodeDefined,
+		LoginRequired: st.LoginRequired,
+		LockedForS:    lockedForS,
+		Passkeys:      hasPasskeys,
+		User:          userPayload,
 	})
 }
 
@@ -73,28 +102,22 @@ func (rt *Router) handleGetDisplay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	val := "inline"
-	if rt.deps.DB != nil {
-		var raw *string
-		var err error
-		if !strings.HasPrefix(r.URL.Path, "/api/v3/ui/") && actor.AgentID > 0 {
-			err = rt.deps.DB.QueryRow(r.Context(), `SELECT display FROM agents WHERE id = $1`, actor.AgentID).Scan(&raw)
-		} else if actor.UserID > 0 {
-			err = rt.deps.DB.QueryRow(r.Context(), `SELECT display FROM users WHERE id = $1`, actor.UserID).Scan(&raw)
-		}
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("read display preference: %w", err))
-			return
-		}
-		if raw != nil && (*raw == "inline" || *raw == "large") {
-			val = *raw
-		}
-	} else if rt.deps.UI != nil && actor.UserID > 0 {
-		if profile, err := rt.deps.UI.GetMe(r.Context(), actor); err == nil && (profile.Display == "inline" || profile.Display == "large") {
-			val = profile.Display
-		}
+	var raw *string
+	var err error
+	if !strings.HasPrefix(r.URL.Path, "/api/v3/ui/") && actor.AgentID > 0 {
+		err = rt.deps.DB.QueryRow(r.Context(), `SELECT display FROM agents WHERE id = $1`, actor.AgentID).Scan(&raw)
+	} else if actor.UserID > 0 {
+		err = rt.deps.DB.QueryRow(r.Context(), `SELECT display FROM users WHERE id = $1`, actor.UserID).Scan(&raw)
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"display": val,
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("read display preference: %w", err))
+		return
+	}
+	if raw != nil && (*raw == "inline" || *raw == "large") {
+		val = *raw
+	}
+	WriteJSON(w, http.StatusOK, uiDisplayResponse{
+		Display: val,
 	})
 }
 
@@ -135,20 +158,18 @@ func (rt *Router) handleSetDisplay(w http.ResponseWriter, r *http.Request) {
 		))
 		return
 	}
-	if rt.deps.DB != nil {
-		var err error
-		if !strings.HasPrefix(r.URL.Path, "/api/v3/ui/") && actor.AgentID > 0 {
-			_, err = rt.deps.DB.Exec(r.Context(), `UPDATE agents SET display = $1 WHERE id = $2`, val, actor.AgentID)
-		} else if actor.UserID > 0 {
-			_, err = rt.deps.DB.Exec(r.Context(), `UPDATE users SET display = $1 WHERE id = $2`, val, actor.UserID)
-		}
-		if err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("persist display preference: %w", err))
-			return
-		}
+	var dbErr error
+	if !strings.HasPrefix(r.URL.Path, "/api/v3/ui/") && actor.AgentID > 0 {
+		_, dbErr = rt.deps.DB.Exec(r.Context(), `UPDATE agents SET display = $1 WHERE id = $2`, val, actor.AgentID)
+	} else if actor.UserID > 0 {
+		_, dbErr = rt.deps.DB.Exec(r.Context(), `UPDATE users SET display = $1 WHERE id = $2`, val, actor.UserID)
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"display": val,
+	if dbErr != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("persist display preference: %w", dbErr))
+		return
+	}
+	WriteJSON(w, http.StatusOK, uiDisplayResponse{
+		Display: val,
 	})
 }
 
@@ -161,9 +182,9 @@ func (rt *Router) handleUIVersion(w http.ResponseWriter, _ *http.Request) {
 		ver = "dev"
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"version":     ver,
-		"stylesheets": rt.listStaticStylesheets(),
-		"modules":     rt.listStaticModules(),
+	WriteJSON(w, http.StatusOK, uiVersionResponse{
+		Version:     ver,
+		Stylesheets: rt.listStaticStylesheets(),
+		Modules:     rt.listStaticModules(),
 	})
 }
