@@ -9,7 +9,7 @@ import { h } from './core.js';
 import { choiceShortcut } from './decks-pure.js';
 import { tp } from './i18n-pure.js';
 import { keepBoardColumns } from './decks-pure.js';
-import { ic } from './decks-screen-shared.js';
+import { ic, localStorage } from './decks-screen-shared.js';
 
 /** the top of the deck screen: the back button, the title, the menu and its blocks, the help and its shortcuts, the view and diff toggles, the column and size bars. */
 export function createDeckTop({
