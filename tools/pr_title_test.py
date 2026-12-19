@@ -103,6 +103,53 @@ class ValidatePrTests(unittest.TestCase):
         )
         self.assertEqual(pr_title.extract_breaking_section(body), "Drop `/api/v2/*`.")
 
+    def test_fix_requires_unit_test_or_no_unit_test_section(self) -> None:
+        title = "fix: guard empty thread list (#123)"
+        errs = pr_title.validate_pr(title, "", changed_files=["server/internal/domain/threads.go"])
+        self.assertTrue(errs)
+        self.assertIn("## No unit test", errs[0])
+
+    def test_fix_accepts_unit_test_change(self) -> None:
+        title = "fix: guard empty thread list (#123)"
+        for test_path in (
+            "server/internal/domain/threads_test.go",
+            "tests/front/threads.test.mjs",
+            "tools/pr_title_test.py",
+        ):
+            errs = pr_title.validate_pr(
+                title,
+                "",
+                changed_files=["server/internal/domain/threads.go", test_path],
+            )
+            self.assertEqual(errs, [], f"expected no error when {test_path} is changed")
+
+    def test_fix_rejects_contract_test_only_without_no_unit_test_section(self) -> None:
+        title = "fix: guard empty thread list (#123)"
+        errs = pr_title.validate_pr(
+            title,
+            "",
+            changed_files=["server/internal/adapters/postgres/threads.go", "tests/contract/b2_messaging_test.go"],
+        )
+        self.assertTrue(errs)
+
+    def test_fix_accepts_non_empty_no_unit_test_section(self) -> None:
+        title = "fix: repair SQL query order (#123)"
+        body = "## No unit test\n\nFault is in the SQL ORDER BY clause; covered by postgres integration test.\n"
+        errs = pr_title.validate_pr(
+            title,
+            body,
+            changed_files=["server/internal/adapters/postgres/threads.go"],
+        )
+        self.assertEqual(errs, [])
+
+    def test_non_fix_pr_does_not_require_unit_test(self) -> None:
+        errs = pr_title.validate_pr(
+            "docs: update architecture guide (#123)",
+            "",
+            changed_files=["docs/reference/architecture.md"],
+        )
+        self.assertEqual(errs, [])
+
 
 if __name__ == "__main__":
     unittest.main()

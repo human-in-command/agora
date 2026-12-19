@@ -1,0 +1,12 @@
+{
+  "server/internal/adapters/httpapi/metrics_catalog.go": 7,
+  "server/internal/adapters/httpapi/quota_labels.go": 6,
+  "server/internal/adapters/httpapi/session_view_helpers.go": 15,
+  "server/internal/app/orchestration_runtime_service.go": 2,
+  "server/internal/domain/conduct.go": 1,
+  "server/internal/domain/connector_runtime.go": 8,
+  "server/internal/domain/handoffs_instruction.go": 5,
+  "server/internal/domain/orchestration_models.go": 10,
+  "server/internal/domain/usage_quota_share.go": 16,
+  "web/js/subscription-models-pure.js": 1
+}

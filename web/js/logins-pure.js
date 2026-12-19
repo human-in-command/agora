@@ -102,3 +102,24 @@ export function alertText(l) {
   const nav = String(a.browser || '').trim() ? `, ${x.navigateur}` : '';
   return tp('connex.alert_new_ip', { ip: x.ip || tp('connex.unknown_address'), ou, nav });
 }
+
+/**
+ * Derives a short identifier from an e-mail address.
+ * @param {string} email
+ * @returns {string}
+ */
+export function suggestShortLogin(email) {
+  if (!email || !email.includes('@')) return '';
+  return email.split('@')[0].toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 63);
+}
+
+/**
+ * Reports whether the short identifier still holds the e-mail suggestion.
+ * @param {string} value
+ * @param {string} email
+ * @returns {boolean}
+ */
+export function isPrefilled(value, email) {
+  const suggested = suggestShortLogin(email);
+  return Boolean(suggested) && value === suggested;
+}

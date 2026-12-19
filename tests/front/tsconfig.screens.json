@@ -150,6 +150,7 @@
     "../../web/js/newcomer-guide.js",
     "../../web/js/outils.js",
     "../../web/js/participant-picker-catalog.js",
+    "../../web/js/participant-picker-folder.js",
     "../../web/js/participant-picker-launch.js",
     "../../web/js/participant-picker-models.js",
     "../../web/js/participant-picker-submit.js",
