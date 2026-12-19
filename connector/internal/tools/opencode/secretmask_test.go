@@ -2,6 +2,8 @@ package opencode
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -91,5 +93,46 @@ func TestSendGuard(t *testing.T) {
 	}
 	if _, ok := beginSend(errs, "msg_c"); ok {
 		t.Fatal("a closed turn takes no send")
+	}
+}
+
+// What the helper relays lands in three places Odea reads — the output file, the error
+// file and the server's log (itself written to the error file): none holds the password.
+func TestRelayedFilesHoldNoPassword(t *testing.T) {
+	t.Parallel()
+	const pw = "feedfacefeedfacefeedfacefeedface"
+	dir := t.TempDir()
+	open := func(name string) *os.File {
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	outF, errF := open("t.out"), open("t.err")
+	stdout, stderr := maskedWriter(outF, pw), maskedWriter(errF, pw)
+	serverLog := maskedWriter(errF, pw)
+	_, _ = stdout.Write([]byte(`{"type":"tool_use","output":"OPENCODE_SERVER_PASSWORD=` + pw + `"}` + "\n"))
+	_, _ = stderr.Write([]byte("env: " + pw + "\n"))
+	_, _ = serverLog.Write([]byte("ERROR quota " + pw + "\n"))
+	for _, c := range []interface{ Close() error }{stdout, stderr, serverLog, outF, errF} {
+		_ = c.Close()
+	}
+	for _, name := range []string{"t.out", "t.err"} {
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || strings.Contains(string(b), pw) || !strings.Contains(string(b), maskedSecret) {
+			t.Fatalf("%s: %q %v", name, b, err)
+		}
+	}
+}
+
+func TestRemoveSendMarkers(t *testing.T) {
+	t.Parallel()
+	errs := t.TempDir() + "/t.err"
+	serverPath, _ := turnFiles(errs)
+	_, _ = beginSend(errs, "msg_a")
+	removeSendMarkers(serverPath)
+	if sendsInFlight(serverPath, time.Now()) {
+		t.Fatal("markers of a finished turn are removed")
 	}
 }

@@ -33,6 +33,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"agora/connector/internal/tools/turnspine"
 )
 
 // Placeholders of the helper's command, filled from the turn's error file when the
@@ -48,7 +50,8 @@ const (
 	serverReady    = 20 * time.Second
 	serverStopWait = 3 * time.Second
 	drainQuiet     = 1500 * time.Millisecond
-	drainMax       = 10 * time.Minute
+	drainMax       = 45 * time.Second // what the server still has to do once the run is out
+	drainErrors    = 5                // consecutive failed readings before giving up
 )
 
 // serverFile: what the helper tells of its server.
@@ -160,13 +163,20 @@ func ServerTurnMain(argv []string) int {
 	done := make(chan struct{})
 	defer close(done) // the relay of signals ends with the helper
 	go func() {
-		select {
-		case s := <-sig:
-			close(stop)
-			if c := runCmd.get(); c != nil {
-				_ = c.Process.Signal(s)
+		first := true
+		for {
+			select {
+			case s := <-sig:
+				if first {
+					close(stop)
+					first = false
+				}
+				if c := runCmd.get(); c != nil {
+					_ = c.Process.Signal(s) // every signal is passed on, not only the first
+				}
+			case <-done:
+				return
 			}
-		case <-done:
 		}
 	}()
 	defer signal.Stop(sig)
@@ -191,6 +201,7 @@ func ServerTurnMain(argv []string) int {
 	// prints, relayed to Odea, has the password replaced.
 	stdout, stderr := maskedWriter(os.Stdout, pw), maskedWriter(os.Stderr, pw)
 	cmd.Stdout, cmd.Stderr, cmd.Env = stdout, stderr, os.Environ()
+	cmd.WaitDelay = turnspine.OutputsWait // a grandchild holding the pipes does not hold the helper
 	if err := cmd.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, "opencode relay: run did not start:", err)
 		stopServer(srv, o)
@@ -239,6 +250,7 @@ func startServer(o helperOptions, pw string, stop <-chan struct{}) (*exec.Cmd, s
 	// once every line has been written (a StdoutPipe read in a goroutine could lose the last).
 	out, outW := io.Pipe()
 	cmd.Stdout = outW
+	cmd.WaitDelay = turnspine.OutputsWait
 	if err := cmd.Start(); err != nil {
 		_ = outW.Close()
 		fmt.Fprintln(os.Stderr, "opencode relay: server did not start:", err)
@@ -325,11 +337,18 @@ func finishServer(o helperOptions, url, pw string, runFailed bool, stop <-chan s
 	var err error
 	end := time.Now().Add(drainMax)
 	waitSendsLanded(o.serverFile, stop) // posts in flight at the closing land before we look
+	failures := 0
 	for {
-		if msgs, err = fetchMessages(hc, url, pw, sid, 0); err == nil && (runFailed || settled(msgs)) {
+		msgs, err = fetchMessages(hc, url, pw, sid, 0)
+		if err == nil && (runFailed || settled(msgs)) {
 			break
 		}
-		if runFailed || time.Now().After(end) {
+		if err != nil {
+			failures++
+		} else {
+			failures = 0
+		}
+		if runFailed || failures >= drainErrors || time.Now().After(end) {
 			break
 		}
 		select {
@@ -390,6 +409,7 @@ func stopServer(srv *exec.Cmd, o helperOptions) {
 	if o.serverFile != "" {
 		_ = os.Remove(o.serverFile)
 		_ = os.Remove(turnClosedPath(o.serverFile))
+		removeSendMarkers(o.serverFile)
 	}
 	if o.passwordFile != "" {
 		_ = os.Remove(o.passwordFile)
@@ -405,6 +425,7 @@ func removeServerFiles(errs string) {
 	_ = os.Remove(serverPath)
 	_ = os.Remove(passwordPath)
 	_ = os.Remove(turnClosedPath(serverPath))
+	removeSendMarkers(serverPath)
 }
 
 // turnClosedPath: the marker the helper writes when the run is over — a closed turn takes

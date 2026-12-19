@@ -6,11 +6,8 @@ import (
 	"sync"
 )
 
-// The password of a turn's server: OpenCode reads it only from the environment, and the
-// tools of that server (its bash) inherit the environment, so an `env` run by the model
-// can print it. The password belongs to the turn alone, is local (127.0.0.1) and is void
-// once the turn ends. What the helper relays (the output stream and the errors of the
-// run and of the server, which Odea reads and may show) has it replaced by maskedSecret.
+// The server reads its password only from the environment and its tools inherit it, so the model may
+// print it by its tools under a form not masked here: what the helper relays has the password replaced.
 const maskedSecret = "[hidden]"
 
 const maskHold = 64 << 10 // a line longer than this is flushed, keeping a tail the size of the secret

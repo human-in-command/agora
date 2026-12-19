@@ -77,3 +77,12 @@ func waitSendsLanded(serverPath string, stop <-chan struct{}) {
 		}
 	}
 }
+
+// removeSendMarkers: the markers of the sends of a turn, once it is over (a connector that
+// died mid-send leaves one).
+func removeSendMarkers(serverPath string) {
+	files, _ := filepath.Glob(strings.TrimSuffix(serverPath, ".server") + ".sending.*")
+	for _, f := range files {
+		_ = os.Remove(f)
+	}
+}
