@@ -1,6 +1,7 @@
 package operations
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -11,6 +12,42 @@ import (
 )
 
 func strptr(value string) *string { return &value }
+
+// sheetWriteSampleBody builds a valid sheet body from the accepted field list:
+// every field needs a sample and no sample may name a non-sheet field, so the
+// test follows the list instead of a hardcoded copy.
+func sheetWriteSampleBody(t *testing.T) map[string]any {
+	t.Helper()
+	samples := map[string]any{
+		"base_version":     int64(2),
+		"title":            "Alpha",
+		"mission":          "Serve users.",
+		"purpose":          "Why it exists.",
+		"what_to_ask":      []string{"one"},
+		"responsibilities": "Responsible.",
+		"out_of_scope":     []string{"firewall"},
+		"status":           "active",
+		"references":       []any{map[string]any{"topic": "t", "target_display_name": "other"}},
+		"project_key":      "ALPHA",
+		"reason":           "because",
+		"remote":           "https://example.test/a.git",
+		"display_name":     "personal/alpha",
+	}
+	body := make(map[string]any, len(apiv3.SheetWriteFields))
+	for _, field := range apiv3.SheetWriteFields {
+		value, ok := samples[field]
+		if !ok {
+			t.Fatalf("no sample value for accepted sheet field %q", field)
+		}
+		body[field] = value
+	}
+	for field := range samples {
+		if _, ok := body[field]; !ok {
+			t.Fatalf("sample value for non-sheet field %q", field)
+		}
+	}
+	return body
+}
 
 func sheetOps(t *testing.T, project any, writeResponse any, writes *int) *Operations {
 	t.Helper()
@@ -114,6 +151,58 @@ func TestProjectsDescribeRefusesUnknownFieldBeforeCreating(t *testing.T) {
 	}
 }
 
+func TestProjectsDescribeCreatesThenWritesValidSheet(t *testing.T) {
+	var creates, puts int
+	var createBody, putBody *pyjson.Object
+	ops := testOps(t, func(method, path string, body any) (any, error) {
+		switch {
+		case method == "GET" && strings.HasPrefix(path, "/api/v3/projects/by-name"):
+			return nil, errors.New("not found")
+		case method == "POST" && path == "/api/v3/projects":
+			creates++
+			createBody = pyjson.Obj(body)
+			return pyjson.O("id", int64(9), "display_name", "missing/project"), nil
+		case method == "PUT" && strings.HasPrefix(path, "/api/v3/projects/") && strings.HasSuffix(path, "/sheet"):
+			puts++
+			putBody = pyjson.Obj(body)
+			return pyjson.O("id", int64(9), "display_name", "missing/project", "current_version", int64(1)), nil
+		default:
+			t.Fatalf("unexpected call: %s %s", method, path)
+			return nil, nil
+		}
+	})
+	text := `{"title":"New project","mission":"Serve users."}`
+	out, err := ops.projects(A{
+		"operation": "describe",
+		"target":    "missing/project",
+		"remote":    "https://example.test/new.git",
+	}, &text)
+	if err != nil {
+		t.Fatalf("valid describe failed: %v", err)
+	}
+	if creates != 1 || puts != 1 {
+		t.Fatalf("creates=%d puts=%d, want 1 and 1", creates, puts)
+	}
+	if createBody == nil || putBody == nil {
+		t.Fatal("missing creation or sheet write")
+	}
+	if got := optStr(createBody.Get("display_name")); got != "missing/project" {
+		t.Errorf("create display_name = %q, want %q", got, "missing/project")
+	}
+	if got := optStr(putBody.Get("remote")); got != "https://example.test/new.git" {
+		t.Errorf("PUT remote = %q, want %q", got, "https://example.test/new.git")
+	}
+	if got := putBody.Get("base_version"); got != int64(0) {
+		t.Errorf("PUT base_version = %#v, want 0", got)
+	}
+	if got := optStr(putBody.Get("display_name")); got != "missing/project" {
+		t.Errorf("PUT display_name = %q, want %q", got, "missing/project")
+	}
+	if want := "ok project #9 missing/project · v1"; out.Text != want {
+		t.Errorf("output = %q, want %q", out.Text, want)
+	}
+}
+
 func TestProjectsSheetCheckAcceptsEveryKnownField(t *testing.T) {
 	project := pyjson.O(
 		"id", int64(7),
@@ -136,7 +225,11 @@ func TestProjectsSheetCheckAcceptsEveryKnownField(t *testing.T) {
 			return nil, nil
 		}
 	})
-	text := `{"base_version":2,"title":"Alpha","mission":"Serve users.","purpose":"Why it exists.","what_to_ask":["one"],"responsibilities":"Responsible.","out_of_scope":["firewall"],"status":"active","references":[{"topic":"t","target_display_name":"other"}],"project_key":"ALPHA","reason":"because","remote":"https://example.test/a.git","display_name":"personal/alpha"}`
+	payload, err := json.Marshal(sheetWriteSampleBody(t))
+	if err != nil {
+		t.Fatalf("marshal valid sheet: %v", err)
+	}
+	text := string(payload)
 	out, err := ops.projects(A{"operation": "check", "target": "personal/alpha"}, &text)
 	if err != nil {
 		t.Fatalf("a valid sheet was refused: %v", err)

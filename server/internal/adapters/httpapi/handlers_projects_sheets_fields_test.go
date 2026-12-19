@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -144,5 +145,45 @@ func TestDecodeSheetWriteBodyAcceptsEveryKnownField(t *testing.T) {
 	}
 	if got.BaseVersion == nil || *got.BaseVersion != 3 {
 		t.Errorf("base_version = %v", got.BaseVersion)
+	}
+}
+
+func TestSheetWriteBodyTagsMatchAcceptedFields(t *testing.T) {
+	typ := reflect.TypeOf(sheetWriteBody{})
+	var got []string
+	for i := 0; i < typ.NumField(); i++ {
+		field := typ.Field(i)
+		tag := field.Tag.Get("json")
+		if tag == "-" {
+			continue
+		}
+		name := strings.Split(tag, ",")[0]
+		if name == "" {
+			name = field.Name
+		}
+		got = append(got, name)
+	}
+	want := apiv3.SheetWriteFields
+	if len(got) != len(want) {
+		t.Fatalf("sheetWriteBody JSON fields = %v, want exactly %v", got, want)
+	}
+	wantSet := make(map[string]struct{}, len(want))
+	for _, field := range want {
+		wantSet[field] = struct{}{}
+	}
+	gotSet := make(map[string]struct{}, len(got))
+	for _, field := range got {
+		if _, ok := gotSet[field]; ok {
+			t.Errorf("duplicate JSON field %q", field)
+		}
+		gotSet[field] = struct{}{}
+		if _, ok := wantSet[field]; !ok {
+			t.Errorf("sheetWriteBody field %q is not in apiv3.SheetWriteFields", field)
+		}
+	}
+	for _, field := range want {
+		if _, ok := gotSet[field]; !ok {
+			t.Errorf("accepted sheet field %q is missing from sheetWriteBody", field)
+		}
 	}
 }
