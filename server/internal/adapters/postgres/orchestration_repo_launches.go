@@ -195,7 +195,7 @@ func (r *OrchestrationRepo) PostLaunchBriefMessage(
 		SELECT (a.parameters->>'brief_message_id')::bigint
 		FROM actions a
 		JOIN messages m ON m.id = (a.parameters->>'brief_message_id')::bigint
-		WHERE a.type IN ('agora/host.session.spawn', 'launch')
+		WHERE a.type IN ('odea/host.session.spawn', 'launch')
 		  AND a.origin_thread_id = $1
 		  AND a.parameters ? 'brief_message_id'
 		  AND m.author_agent = $2
@@ -511,7 +511,7 @@ func (r *OrchestrationRepo) FailSpawnAction(ctx context.Context, actionID int64,
 		    result = COALESCE(result, '{}'::jsonb) || $2::jsonb,
 		    finished_at = $3
 		WHERE id = $1
-		  AND type IN ('agora/host.session.spawn', 'launch')
+		  AND type IN ('odea/host.session.spawn', 'launch')
 		  AND state IN ('requested', 'in_progress', 'done')
 	`, actionID, result, now)
 	if err != nil {

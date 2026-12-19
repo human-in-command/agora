@@ -259,19 +259,19 @@ func (*Agent) ReplyFooter() bool { return true }
 // AllMeans: contract.AllMeans.
 func (*Agent) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/host.session.spawn": {Via: "vibe --prompt --output streaming --auto-approve --trust --workdir <repo> " +
+		"odea/host.session.spawn": {Via: "vibe --prompt --output streaming --auto-approve --trust --workdir <repo> " +
 			"[--output-dir <dir>], declared by the connector before its first turn (key: the spawn job)", Reliability: contract.Observed},
-		"agora/session.wake.push": {Via: "one vibe --prompt --resume <uuid> turn per batch of messages",
+		"odea/session.wake.push": {Via: "one vibe --prompt --resume <uuid> turn per batch of messages",
 			Reliability: contract.Observed},
-		"agora/session.terminate":  {Via: "current turn process tree killed, no more resumes", Reliability: contract.Assumed},
-		"agora/session.model.read": {Via: "the spawn model (--model / VIBE_ACTIVE_MODEL) and export config", Reliability: contract.Observed},
-		"agora/session.busy.read": {Via: "the vibe turn started by the connector is still running (tracked process)",
+		"odea/session.terminate":  {Via: "current turn process tree killed, no more resumes", Reliability: contract.Assumed},
+		"odea/session.model.read": {Via: "the spawn model (--model / VIBE_ACTIVE_MODEL) and export config", Reliability: contract.Observed},
+		"odea/session.busy.read": {Via: "the vibe turn started by the connector is still running (tracked process)",
 			Reliability: contract.Observed},
-		"agora/session.activity.read": {Via: "working during a turn started by the connector, idle between turns; " +
+		"odea/session.activity.read": {Via: "working during a turn started by the connector, idle between turns; " +
 			"tool approvals granted by --auto-approve", Reliability: contract.Observed},
-		"agora/session.tokens.read": {Via: "per-run token usage from export.json / session meta.json, summed over turns",
+		"odea/session.tokens.read": {Via: "per-run token usage from export.json / session meta.json, summed over turns",
 			Reliability: contract.Observed},
-		"agora/session.context.read": {Via: "stats.context_tokens from session meta.json: fill level after the last LLM call",
+		"odea/session.context.read": {Via: "stats.context_tokens from session meta.json: fill level after the last LLM call",
 			Reliability: contract.Observed},
 	}
 }
@@ -279,8 +279,8 @@ func (*Agent) AllMeans() map[string]contract.Means {
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger": "no on-demand compaction in headless vibe",
-		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
+		"odea/session.compact.trigger": "no on-demand compaction in headless vibe",
+		"odea/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}
 }
 

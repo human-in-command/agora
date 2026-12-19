@@ -71,7 +71,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 	setupBody := `{"login":"admin","email":"admin@example.test","display_name":"Admin","organization_name":"Org","personal_code":"strong-admin-pass"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v3/ui/setup", strings.NewReader(setupBody))
 	req.RemoteAddr = "127.0.0.1:40001"
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
@@ -110,7 +110,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 	// Login second user from LAN with legacy short code to get cookie.
 	loginReq := httptest.NewRequest(http.MethodPost, "/api/v3/ui/login", strings.NewReader(`{"login":"member","code":"123456"}`))
 	loginReq.RemoteAddr = "127.0.0.1:40002"
-	loginReq.Header.Set("X-Agora-Interface", "1")
+	loginReq.Header.Set("X-Odea-Interface", "1")
 	loginRec := httptest.NewRecorder()
 	router.ServeHTTP(loginRec, loginReq)
 	if loginRec.Code != http.StatusOK {
@@ -137,7 +137,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 	t.Run("capabilities returns structured catalog", func(t *testing.T) {
 		r := httptest.NewRequest(http.MethodGet, "/api/v3/capabilities", nil)
 		r.RemoteAddr = "127.0.0.1:40003"
-		r.Header.Set("X-Agora-Interface", "1")
+		r.Header.Set("X-Odea-Interface", "1")
 		r.AddCookie(adminCookie)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
@@ -216,7 +216,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		// Non-admin ?deep=true is rejected with 403.
 		rDeepMember := httptest.NewRequest(http.MethodGet, "/api/v3/health?deep=true", nil)
 		rDeepMember.RemoteAddr = "127.0.0.1:40004"
-		rDeepMember.Header.Set("X-Agora-Interface", "1")
+		rDeepMember.Header.Set("X-Odea-Interface", "1")
 		rDeepMember.AddCookie(memberCookie)
 		wDeepMember := httptest.NewRecorder()
 		router.ServeHTTP(wDeepMember, rDeepMember)
@@ -227,7 +227,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		// Admin ?deep=true succeeds and refreshes write_checked_at immediately.
 		rDeepAdmin := httptest.NewRequest(http.MethodGet, "/api/v3/health?deep=true", nil)
 		rDeepAdmin.RemoteAddr = "127.0.0.1:40004"
-		rDeepAdmin.Header.Set("X-Agora-Interface", "1")
+		rDeepAdmin.Header.Set("X-Odea-Interface", "1")
 		rDeepAdmin.AddCookie(adminCookie)
 		wDeepAdmin := httptest.NewRecorder()
 		router.ServeHTTP(wDeepAdmin, rDeepAdmin)
@@ -273,7 +273,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		for i := 0; i < 6; i++ {
 			lr := httptest.NewRequest(http.MethodPost, "/api/v3/ui/login", strings.NewReader(`{"login":"admin","code":"wrong-pass-123"}`))
 			lr.RemoteAddr = lockIP
-			lr.Header.Set("X-Agora-Interface", "1")
+			lr.Header.Set("X-Odea-Interface", "1")
 			lw := httptest.NewRecorder()
 			router.ServeHTTP(lw, lr)
 		}
@@ -363,7 +363,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		for i := 0; i < setupIPRateLimitMax+2; i++ {
 			sr := httptest.NewRequest(http.MethodPost, "/api/v3/ui/setup", bytes.NewBufferString(setupBody))
 			sr.RemoteAddr = setupIP
-			sr.Header.Set("X-Agora-Interface", "1")
+			sr.Header.Set("X-Odea-Interface", "1")
 			sw := httptest.NewRecorder()
 			router.ServeHTTP(sw, sr)
 			if sw.Code == http.StatusTooManyRequests {
@@ -395,7 +395,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		// Non-admin gets 403.
 		rNonAdmin := httptest.NewRequest(http.MethodGet, "/api/v3/admin/refusals", nil)
 		rNonAdmin.RemoteAddr = "127.0.0.1:40006"
-		rNonAdmin.Header.Set("X-Agora-Interface", "1")
+		rNonAdmin.Header.Set("X-Odea-Interface", "1")
 		rNonAdmin.AddCookie(memberCookie)
 		wNonAdmin := httptest.NewRecorder()
 		router.ServeHTTP(wNonAdmin, rNonAdmin)
@@ -406,7 +406,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		// Admin gets seeded auth_refusals.
 		rAdmin := httptest.NewRequest(http.MethodGet, "/api/v3/admin/refusals?limit=10", nil)
 		rAdmin.RemoteAddr = "127.0.0.1:40006"
-		rAdmin.Header.Set("X-Agora-Interface", "1")
+		rAdmin.Header.Set("X-Odea-Interface", "1")
 		rAdmin.AddCookie(adminCookie)
 		wAdmin := httptest.NewRecorder()
 		router.ServeHTTP(wAdmin, rAdmin)
@@ -417,7 +417,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		// Admin write-refusals with code filter.
 		rWR := httptest.NewRequest(http.MethodGet, "/api/v3/admin/write-refusals?code=unread_messages", nil)
 		rWR.RemoteAddr = "127.0.0.1:40006"
-		rWR.Header.Set("X-Agora-Interface", "1")
+		rWR.Header.Set("X-Odea-Interface", "1")
 		rWR.AddCookie(adminCookie)
 		wWR := httptest.NewRecorder()
 		router.ServeHTTP(wWR, rWR)
@@ -428,7 +428,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		// Invalid since parameter returns 422.
 		rBadSince := httptest.NewRequest(http.MethodGet, "/api/v3/admin/write-refusals?since=not-a-date", nil)
 		rBadSince.RemoteAddr = "127.0.0.1:40006"
-		rBadSince.Header.Set("X-Agora-Interface", "1")
+		rBadSince.Header.Set("X-Odea-Interface", "1")
 		rBadSince.AddCookie(adminCookie)
 		wBadSince := httptest.NewRecorder()
 		router.ServeHTTP(wBadSince, rBadSince)
@@ -462,7 +462,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		// Platform admin querying member's private session capabilities must get 404.
 		rCap := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v3/sessions/%d/capabilities", s2ID), nil)
 		rCap.RemoteAddr = "127.0.0.1:40007"
-		rCap.Header.Set("X-Agora-Interface", "1")
+		rCap.Header.Set("X-Odea-Interface", "1")
 		rCap.AddCookie(adminCookie)
 		wCap := httptest.NewRecorder()
 		router.ServeHTTP(wCap, rCap)
@@ -576,7 +576,7 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 
 		rSilent := httptest.NewRequest(http.MethodGet, "/api/v3/ui/silent-sessions?threshold_min=30", nil)
 		rSilent.RemoteAddr = "127.0.0.1:40008"
-		rSilent.Header.Set("X-Agora-Interface", "1")
+		rSilent.Header.Set("X-Odea-Interface", "1")
 		rSilent.AddCookie(adminCookie)
 		wSilent := httptest.NewRecorder()
 		router.ServeHTTP(wSilent, rSilent)
@@ -613,14 +613,14 @@ func TestAuthHealthSupervisionParityPostgres(t *testing.T) {
 		// Test /api/v3/ui/usage scoped spawn action attribution.
 		_, err = pool.Exec(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, origin_thread_id, depth, state, result)
-			VALUES ('agora/host.session.spawn', $1, 'agent', 'coord@admin-box', $2, 1, 'done', $3::jsonb)
+			VALUES ('odea/host.session.spawn', $1, 'agent', 'coord@admin-box', $2, 1, 'done', $3::jsonb)
 		`, sSilentOld, tOldID, fmt.Sprintf(`{"session_id":%d}`, sSilentOld))
 		if err != nil {
 			t.Fatalf("seed spawn action: %v", err)
 		}
 		rUsage := httptest.NewRequest(http.MethodGet, "/api/v3/ui/usage?days=7", nil)
 		rUsage.RemoteAddr = "127.0.0.1:40008"
-		rUsage.Header.Set("X-Agora-Interface", "1")
+		rUsage.Header.Set("X-Odea-Interface", "1")
 		rUsage.AddCookie(adminCookie)
 		wUsage := httptest.NewRecorder()
 		router.ServeHTTP(wUsage, rUsage)

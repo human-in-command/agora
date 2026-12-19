@@ -34,7 +34,7 @@ func (s *OrchestrationService) GetConnectorConfig(ctx context.Context, actor dom
 		return ConnectorConfigView{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may read connector configuration.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	choices, err := s.repo.ListInventoryChoicesByMachine(ctx, actor.MachineID)
@@ -105,7 +105,7 @@ func (s *OrchestrationService) GetConnectorFolders(ctx context.Context, actor do
 		return nil, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may list machine folders.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	folders, err := s.repo.ListMachineFolders(ctx, actor.MachineID, 100)
@@ -165,7 +165,7 @@ func (s *OrchestrationService) PutConnectorChoices(ctx context.Context, actor do
 		return ConnectorConfigView{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may update machine choices.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	now := s.clock.Now().UTC()

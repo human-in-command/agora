@@ -249,8 +249,8 @@ func TestWave1Lot1CContentSecurityIntegration(t *testing.T) {
 			t.Fatalf("seed ui_session: %v", err)
 		}
 	}
-	opAHeaders := map[string]string{"Cookie": "odea_interface=" + tokA, "X-Agora-Interface": "1"}
-	opBHeaders := map[string]string{"Cookie": "odea_interface=" + tokB, "X-Agora-Interface": "1"}
+	opAHeaders := map[string]string{"Cookie": "odea_interface=" + tokA, "X-Odea-Interface": "1"}
+	opBHeaders := map[string]string{"Cookie": "odea_interface=" + tokB, "X-Odea-Interface": "1"}
 
 	var machAID, machBID int64
 	machATok := "wave1-lot1c-machine-token-alpha"
@@ -327,12 +327,12 @@ func TestWave1Lot1CContentSecurityIntegration(t *testing.T) {
 		t.Fatalf("seed sessB: %v", err)
 	}
 	sessAHeaders := map[string]string{
-		"X-Agora-Token":   machATok,
-		"X-Agora-Session": fmt.Sprintf("%d", sessAID),
+		"X-Odea-Token":   machATok,
+		"X-Odea-Session": fmt.Sprintf("%d", sessAID),
 	}
 	sessBHeaders := map[string]string{
-		"X-Agora-Token":   machBTok,
-		"X-Agora-Session": fmt.Sprintf("%d", sessBID),
+		"X-Odea-Token":   machBTok,
+		"X-Odea-Session": fmt.Sprintf("%d", sessBID),
 	}
 
 	var threadAID, threadBID int64
@@ -776,9 +776,9 @@ func TestWave1Lot1CContentSecurityIntegration(t *testing.T) {
 
 		// Conditional 304 must also carry private, no-cache.
 		condHeaders := map[string]string{
-			"Cookie":            opAHeaders["Cookie"],
-			"X-Agora-Interface": "1",
-			"If-None-Match":     etag,
+			"Cookie":           opAHeaders["Cookie"],
+			"X-Odea-Interface": "1",
+			"If-None-Match":    etag,
 		}
 		condResp, _ := doRaw(http.MethodGet, fmt.Sprintf("/api/v3/ui/threads/%d/attachments/%d/thumbnail?size=s", threadAID, attID), nil, "", condHeaders)
 		if condResp.StatusCode != http.StatusNotModified {

@@ -154,7 +154,7 @@ func (s *MessagingService) LeaveThread(ctx context.Context, actor domain.Actor, 
 		return LeaveThreadResult{}, domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active agent session or operator account is required to leave a thread.",
-			"Provide X-Agora-Session or an interface session cookie.",
+			"Provide X-Odea-Session or an interface session cookie.",
 		)
 	}
 	reason = strings.TrimSpace(reason)

@@ -148,7 +148,7 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 			t.Fatalf("missing targets map: %+v", out)
 		}
 		linuxTarget := targets["linux-amd64"].(map[string]any)
-		wantURL := "https://odea.example.com/api/v3/onboarding/agora/1.4.2/linux-amd64"
+		wantURL := "https://odea.example.com/api/v3/onboarding/odea/1.4.2/linux-amd64"
 		if linuxTarget["url"] != wantURL {
 			t.Fatalf("linux url = %v, want %s", linuxTarget["url"], wantURL)
 		}
@@ -156,10 +156,10 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 			t.Fatalf("linux sha256 = %v, want %s", linuxTarget["sha256"], linuxHex)
 		}
 
-		// 2. Also succeeds when an X-Agora-Token header is attached (as `odea machines` does).
+		// 2. Also succeeds when an X-Odea-Token header is attached (as `odea machines` does).
 		reqAuth := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/versions", nil)
-		reqAuth.Header.Set("X-Agora-Token", "some-machine-token")
-		reqAuth.Header.Set("X-Agora-Session", "sess-code")
+		reqAuth.Header.Set("X-Odea-Token", "some-machine-token")
+		reqAuth.Header.Set("X-Odea-Session", "sess-code")
 		recAuth := httptest.NewRecorder()
 		handler.ServeHTTP(recAuth, reqAuth)
 		if recAuth.Code != http.StatusOK {
@@ -167,32 +167,32 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		}
 
 		// 3. Binary download by {version}/{target}.
-		binReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/1.4.2/linux-amd64", nil)
+		binReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/odea/1.4.2/linux-amd64", nil)
 		binRec := httptest.NewRecorder()
 		handler.ServeHTTP(binRec, binReq)
 		if binRec.Code != http.StatusOK {
 			t.Fatalf("GET binary status = %d, want 200 (%s)", binRec.Code, binRec.Body.String())
 		}
-		if binRec.Header().Get("X-Agora-Sha256") != linuxHex {
-			t.Fatalf("X-Agora-Sha256 = %q, want %q", binRec.Header().Get("X-Agora-Sha256"), linuxHex)
+		if binRec.Header().Get("X-Odea-Sha256") != linuxHex {
+			t.Fatalf("X-Odea-Sha256 = %q, want %q", binRec.Header().Get("X-Odea-Sha256"), linuxHex)
 		}
 		if binRec.Body.String() != string(linuxBin) {
 			t.Fatalf("binary body mismatch: got %q", binRec.Body.String())
 		}
 
 		// 4. Binary download via /downloads/{filename}.
-		dlReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/downloads/odea-windows-amd64.exe", nil)
+		dlReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/odea/downloads/odea-windows-amd64.exe", nil)
 		dlRec := httptest.NewRecorder()
 		handler.ServeHTTP(dlRec, dlReq)
 		if dlRec.Code != http.StatusOK {
 			t.Fatalf("GET downloads/{filename} status = %d, want 200 (%s)", dlRec.Code, dlRec.Body.String())
 		}
-		if dlRec.Header().Get("X-Agora-Sha256") != winHex || dlRec.Body.String() != string(winBin) {
+		if dlRec.Header().Get("X-Odea-Sha256") != winHex || dlRec.Body.String() != string(winBin) {
 			t.Fatalf("downloads/{filename} payload mismatch")
 		}
 
 		// 5. Unknown target returns 404 unknown_binary.
-		badReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/1.4.2/freebsd-amd64", nil)
+		badReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/odea/1.4.2/freebsd-amd64", nil)
 		badRec := httptest.NewRecorder()
 		handler.ServeHTTP(badRec, badReq)
 		if badRec.Code != http.StatusNotFound {
@@ -203,7 +203,7 @@ func TestOnboardingVersionsAndDownloads(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(versionDir, "odea-linux-amd64"), []byte("truncated"), 0o755); err != nil {
 			t.Fatalf("corrupt binary: %v", err)
 		}
-		corruptReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/agora/1.4.2/linux-amd64", nil)
+		corruptReq := httptest.NewRequest(http.MethodGet, "https://odea.example.com/api/v3/onboarding/odea/1.4.2/linux-amd64", nil)
 		corruptRec := httptest.NewRecorder()
 		handler.ServeHTTP(corruptRec, corruptReq)
 		if corruptRec.Code != http.StatusServiceUnavailable {

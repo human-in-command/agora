@@ -15,7 +15,7 @@ import (
 
 var turnNumber atomic.Int64
 
-// Launch: contract.Launches (agora/host.session.spawn). The conversation is born held:
+// Launch: contract.Launches (odea/host.session.spawn). The conversation is born held:
 // its first turn goes through the live engine. An engine that does not start: the
 // action fails with its cause (nothing falls back to another mode), the conversation
 // is forgotten — Odea knows it and can spawn again.
@@ -87,7 +87,7 @@ func (z *ZCode) TerminateCondition(i *contract.Installation) string {
 	return scopeCondition(z.machine, i)
 }
 
-// Terminate: contract.Terminates (agora/session.terminate). `lancee`: `job`,
+// Terminate: contract.Terminates (odea/session.terminate). `lancee`: `job`,
 // `session_key`. The session is closed in its engine if it is still alive, the engine
 // cut if it no longer serves ("zero orphan" criterion).
 func (z *ZCode) Terminate(launched map[string]any) (string, error) {

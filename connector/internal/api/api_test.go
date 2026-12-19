@@ -46,12 +46,12 @@ func TestHeadersWithoutServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := f.seen.Header
-	if f.seen.URL.String() != "http://odea.invalid:7820/v2/x" || h.Get("X-Agora-Token") != "jeton-de-test" ||
-		h.Get("X-Agora-Session") != "62" || h.Get("Content-Type") != "application/json" || h.Get("User-Agent") != DefaultAgent {
+	if f.seen.URL.String() != "http://odea.invalid:7820/v2/x" || h.Get("X-Odea-Token") != "jeton-de-test" ||
+		h.Get("X-Odea-Session") != "62" || h.Get("Content-Type") != "application/json" || h.Get("User-Agent") != DefaultAgent {
 		t.Errorf("%s %v", f.seen.URL, h)
 	}
 	f.seen = nil
-	if _, err := c.Do("GET", "/v2/y", nil, ""); err != nil || f.seen.Header.Get("X-Agora-Session") != "" || f.seen.Header.Get("Content-Type") != "" {
+	if _, err := c.Do("GET", "/v2/y", nil, ""); err != nil || f.seen.Header.Get("X-Odea-Session") != "" || f.seen.Header.Get("Content-Type") != "" {
 		t.Errorf("%v %v", err, f.seen.Header)
 	}
 }

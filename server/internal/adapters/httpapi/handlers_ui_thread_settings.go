@@ -377,7 +377,7 @@ func (rt *Router) handleAgentOpenThreadToTeam(w http.ResponseWriter, r *http.Req
 		WriteError(w, r, rt.deps.Logger, domain.Unauthorized(
 			apiv3.CodeSessionRequired,
 			"An authenticated agent session or UI operator is required.",
-			"Provide X-Agora-Session alongside X-Agora-Token.",
+			"Provide X-Odea-Session alongside X-Odea-Token.",
 		))
 		return
 	}

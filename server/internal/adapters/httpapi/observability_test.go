@@ -264,7 +264,7 @@ func TestUITelemetryJSErrorIngestionAndMetrics(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/v3/ui/telemetry", bytes.NewReader(raw)).
 		WithContext(context.WithValue(context.Background(), actorContextKey{}, actor))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	rec := httptest.NewRecorder()
 
 	rt.handleUITelemetry(rec, req)

@@ -205,7 +205,7 @@ st, setup_res, setup_hdrs = call(
         "organization_name": "Recette Org",
         "personal_code": admin_pass,
     },
-    headers={"X-Agora-Interface": "1"},
+    headers={"X-Odea-Interface": "1"},
 )
 if st != 201:
     raise SystemExit(f"setup failed: {st} {setup_res}")
@@ -237,7 +237,7 @@ st, approve_res, _ = call(
     body={},
     headers={
         "Cookie": f"odea_interface={op_cookie}",
-        "X-Agora-Interface": "1",
+        "X-Odea-Interface": "1",
     },
 )
 if st != 200:

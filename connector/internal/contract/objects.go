@@ -298,7 +298,7 @@ type Delivery interface {
 	Deliver(text string, msg map[string]any) error
 	// Pulse: is the session still alive? (alive, why, endDecided).
 	// endDecided: the end comes from a decision taken BEFORE this pulse (for
-	// example agora/session.terminate already set) — not from a death
+	// example odea/session.terminate already set) — not from a death
 	// observed on its side. Ignored when alive; reporting the action that
 	// decided the end already detaches the session on the server side, so
 	// the pulse must not detach it a second time (a race on the order of

@@ -148,8 +148,8 @@ func TestDocAttachOpenThreadResolutionAndAgentsGuardIntegration(t *testing.T) {
 		t.Fatalf("seed ui session: %v", err)
 	}
 	ownerUIHdr := map[string]string{
-		"Cookie":            "odea_interface=" + ownerUITok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + ownerUITok,
+		"X-Odea-Interface": "1",
 	}
 
 	ownerMachineTok := "tok-guard-owner-machine"
@@ -195,8 +195,8 @@ func TestDocAttachOpenThreadResolutionAndAgentsGuardIntegration(t *testing.T) {
 		t.Fatalf("seed session: %v", err)
 	}
 	leadHdr := map[string]string{
-		"X-Agora-Token":   ownerMachineTok,
-		"X-Agora-Session": "grd01",
+		"X-Odea-Token":   ownerMachineTok,
+		"X-Odea-Session": "grd01",
 	}
 
 	// 1. Create a private invitation-only origin thread without a human, add two

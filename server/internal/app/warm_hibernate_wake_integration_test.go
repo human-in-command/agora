@@ -147,7 +147,7 @@ func TestWarmHibernateWakeKeepsSetupAndFallsBackPG17(t *testing.T) {
 		var tool *string
 		if err := pool.QueryRow(ctx, `
 			SELECT parameters->>'tool' FROM actions
-			WHERE type = 'agora/host.session.spawn' AND parameters->>'handoff_id' = $1
+			WHERE type = 'odea/host.session.spawn' AND parameters->>'handoff_id' = $1
 			ORDER BY id DESC LIMIT 1
 		`, fmt.Sprint(handoffID)).Scan(&tool); err != nil {
 			return ""

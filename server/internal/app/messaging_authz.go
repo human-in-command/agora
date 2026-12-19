@@ -210,7 +210,7 @@ func (s *MessagingService) authorizeOperatorThread(ctx context.Context, actor do
 		return domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active session header is required to write in a thread.",
-			"Provide X-Agora-Session alongside X-Agora-Token.",
+			"Provide X-Odea-Session alongside X-Odea-Token.",
 		)
 	}
 	return nil
@@ -262,7 +262,7 @@ func (s *MessagingService) resolveActorIdentity(ctx context.Context, actor domai
 			return resolvedActorIdentity{}, domain.Forbidden(
 				apiv3.CodeSessionRequired,
 				"A valid session is required for this operation.",
-				"Declare a session and pass X-Agora-Session.",
+				"Declare a session and pass X-Odea-Session.",
 			)
 		}
 		sid := actor.SessionID
@@ -293,7 +293,7 @@ func (s *MessagingService) resolveActorIdentity(ctx context.Context, actor domai
 		return resolvedActorIdentity{}, domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active session or operator account is required for this operation.",
-			"Provide X-Agora-Session or an interface session cookie.",
+			"Provide X-Odea-Session or an interface session cookie.",
 		)
 	}
 }

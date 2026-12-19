@@ -52,7 +52,7 @@ func (s *OrchestrationService) PutConnectorSessionMetrics(
 		return nil, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may push session metrics.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	now := s.clock.Now().UTC()

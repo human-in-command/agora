@@ -146,12 +146,12 @@ func TestAuditGatewayIsolationIntegration(t *testing.T) {
 		t.Fatalf("seed ui sessions: %v", err)
 	}
 	adminUIHdr := map[string]string{
-		"Cookie":            "odea_interface=" + adminUITok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + adminUITok,
+		"X-Odea-Interface": "1",
 	}
 	memberUIHdr := map[string]string{
-		"Cookie":            "odea_interface=" + memberUITok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + memberUITok,
+		"X-Odea-Interface": "1",
 	}
 
 	// Seed machine + token + agent + active session for memberUser.
@@ -196,8 +196,8 @@ func TestAuditGatewayIsolationIntegration(t *testing.T) {
 	}
 
 	memberAgentHdr := map[string]string{
-		"X-Agora-Token":   memberMachineTok,
-		"X-Agora-Session": "wrk01",
+		"X-Odea-Token":   memberMachineTok,
+		"X-Odea-Session": "wrk01",
 	}
 
 	// Create a team thread owned by memberUser's team.
@@ -252,7 +252,7 @@ func TestAuditGatewayIsolationIntegration(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("activate gateway: status=%d body=%s", code, raw)
 	}
-	gwHdr := map[string]string{"X-Agora-Passerelle": actBody["token"].(string)}
+	gwHdr := map[string]string{"X-Odea-Passerelle": actBody["token"].(string)}
 
 	// Advance clock for post-gateway messages and documents.
 	clk.Advance(1 * time.Minute)

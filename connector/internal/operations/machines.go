@@ -145,7 +145,7 @@ func Late(served *pyjson.Object, target, machine string) string {
 // in the catalogue), otherwise the `default` entry of the declared catalogue
 // (the tool's default). "": the installation does not spawn.
 func ModelLine(i *pyjson.Object) string {
-	launch := pyjson.Obj(pyjson.Obj(orElse(i.Get("capabilities"))).Get("agora/host.session.spawn"))
+	launch := pyjson.Obj(pyjson.Obj(orElse(i.Get("capabilities"))).Get("odea/host.session.spawn"))
 	if launch == nil || !pyjson.Equal(launch.Get("state"), "yes") {
 		return ""
 	}

@@ -131,7 +131,7 @@ func (rt *Router) loadCompactionRows(ctx context.Context, userID int64) []compac
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN session_metrics sm ON sm.session_id = s.id
-		WHERE act.type IN ('agora/session.compact', 'compact', 'compacter')
+		WHERE act.type IN ('odea/session.compact', 'compact', 'compacter')
 		  AND act.finished_at IS NULL
 		  AND s.ended_at IS NULL
 		  AND m.owner_user_id = $1

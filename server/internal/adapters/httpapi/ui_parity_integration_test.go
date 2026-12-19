@@ -117,7 +117,7 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 		}
 		if cookie != "" {
 			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		for k, v := range extraHeaders {
 			req.Header.Set(k, v)
@@ -143,7 +143,7 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 		"display_name":      "Platform Operator",
 		"organization_name": "Parity Org",
 		"personal_code":     adminCode,
-	}, "", map[string]string{"X-Agora-Interface": "1"})
+	}, "", map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status = %d, want 201", setupResp.StatusCode)
 	}
@@ -514,7 +514,7 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 		`, workerMachineID, tokHash); err != nil {
 			t.Fatalf("seed machine token: %v", err)
 		}
-		machHdr := map[string]string{"X-Agora-Token": rawMachTok}
+		machHdr := map[string]string{"X-Odea-Token": rawMachTok}
 
 		// Declare a live session on worker-host.
 		resp, decl := doReq("POST", "/api/v3/sessions", map[string]any{
@@ -558,11 +558,11 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 				"tool":       "codex",
 				"version":    "1.0",
 				"present": map[string]any{
-					"agora/session.wake.push":     map[string]any{"reliability": "exact"},
-					"agora/session.activity.read": map[string]any{"reliability": "exact"},
+					"odea/session.wake.push":     map[string]any{"reliability": "exact"},
+					"odea/session.activity.read": map[string]any{"reliability": "exact"},
 				},
 				"missing": map[string]any{
-					"agora/session.compact.trigger": "not supported",
+					"odea/session.compact.trigger": "not supported",
 				},
 				"metrics": map[string]any{
 					"model":        "codex-5",

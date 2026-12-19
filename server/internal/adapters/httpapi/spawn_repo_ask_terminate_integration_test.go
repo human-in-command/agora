@@ -69,7 +69,7 @@ func TestNestedRepoSpawnHumanRecipientAndTerminateJobIntegration(t *testing.T) {
 		"display_name":      "Alice",
 		"organization_name": "Test Org",
 		"personal_code":     "alice-secret-code-1234",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -83,8 +83,8 @@ func TestNestedRepoSpawnHumanRecipientAndTerminateJobIntegration(t *testing.T) {
 		t.Fatal("missing interface cookie")
 	}
 	opHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	var ownerUserID int64
@@ -118,7 +118,7 @@ func TestNestedRepoSpawnHumanRecipientAndTerminateJobIntegration(t *testing.T) {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	var machineID int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM machines WHERE owner_user_id = $1 AND name = 'workstation'`, ownerUserID).Scan(&machineID); err != nil {
@@ -308,8 +308,8 @@ func TestNestedRepoSpawnHumanRecipientAndTerminateJobIntegration(t *testing.T) {
 
 	// Agent catches up on the thread (blind-write guard), then asks alice@agora -> must succeed (201).
 	sessHeaders := map[string]string{
-		"X-Agora-Token":   tokOut.Token,
-		"X-Agora-Session": fmt.Sprintf("%d", sessResp.SessionID),
+		"X-Odea-Token":   tokOut.Token,
+		"X-Odea-Session": fmt.Sprintf("%d", sessResp.SessionID),
 	}
 	rtJSON(t, srv, http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/messages?after=0", launchResp.ThreadID), nil, sessHeaders)
 	resp, raw = rtJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/requests", launchResp.ThreadID), map[string]any{

@@ -67,7 +67,7 @@ func (*OpenRouter) Label() string             { return "OpenRouter" }
 func (*OpenRouter) WhyNot() map[string]string { return nil }
 
 func (*OpenRouter) AllMeans() map[string]contract.Means {
-	return map[string]contract.Means{"agora/account.quota.read": {
+	return map[string]contract.Means{"odea/account.quota.read": {
 		Via: "GET openrouter.ai/api/v1/key with the key: daily free-request allowance", Reliability: contract.Observed,
 	}}
 }

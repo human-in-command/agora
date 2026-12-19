@@ -29,7 +29,7 @@ func (rt *Router) handleConnectorRotation(w http.ResponseWriter, r *http.Request
 		}
 	}
 	callerTokenHash := ""
-	if rawTok := strings.TrimSpace(r.Header.Get("X-Agora-Token")); rawTok != "" {
+	if rawTok := strings.TrimSpace(r.Header.Get("X-Odea-Token")); rawTok != "" {
 		callerTokenHash = app.SHA256Hex(rawTok)
 	}
 	res, err := rt.deps.Orchestration.RotateMachineToken(r.Context(), actor, callerTokenHash, body.Force)

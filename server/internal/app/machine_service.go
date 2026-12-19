@@ -53,7 +53,7 @@ func ValidateSelfRevoke(actor domain.Actor, kind string, isInterface bool) error
 		return domain.Forbidden(
 			apiv3.CodeAccessDenied,
 			"Only a machine token can revoke itself.",
-			"Authenticate with a machine X-Agora-Token or revoke from the web interface.",
+			"Authenticate with a machine X-Odea-Token or revoke from the web interface.",
 		)
 	}
 	if actor.MachineIsInterface || isInterface {

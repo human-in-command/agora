@@ -41,7 +41,7 @@ func TestPutConnectorSessionMetricsConfigDriftPostgres(t *testing.T) {
 				type, target_session_id, requester_kind, requester_handle,
 				depth, state, parameters, result, requested_at
 			)
-			VALUES ('agora/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2::jsonb, $3::jsonb, $4)
+			VALUES ('odea/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2::jsonb, $3::jsonb, $4)
 			RETURNING id
 		`, sessID, string(rawParams), fmt.Sprintf(`{"session_id": %d}`, sessID), now).Scan(&actionID); err != nil {
 			t.Fatalf("insert spawn action %s: %v", tag, err)

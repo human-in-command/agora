@@ -71,7 +71,7 @@ func TestConnectorActionsSignalConfigChange(t *testing.T) {
 		"display_name":      "Owner",
 		"organization_name": "Org One",
 		"personal_code":     "owner-secret-code-1234",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -82,8 +82,8 @@ func TestConnectorActionsSignalConfigChange(t *testing.T) {
 		}
 	}
 	opHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	enroll := func(machine string) map[string]string {
@@ -108,7 +108,7 @@ func TestConnectorActionsSignalConfigChange(t *testing.T) {
 		if json.Unmarshal(raw, &tok) != nil || tok.Token == "" {
 			t.Fatalf("token %s body=%s", machine, raw)
 		}
-		return map[string]string{"X-Agora-Token": tok.Token}
+		return map[string]string{"X-Odea-Token": tok.Token}
 	}
 	machA, machB := enroll("machine-a"), enroll("machine-b")
 

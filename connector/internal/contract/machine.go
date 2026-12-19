@@ -122,7 +122,7 @@ type DirEntry struct {
 	WithToApprove bool
 }
 
-// Tree: the result of Browse (agora/host.fs.browse), named rather than
+// Tree: the result of Browse (odea/host.fs.browse), named rather than
 // set by hand in a `*pyjson.Object`; the edge (`connector`) serializes it.
 // Path "": the roots (no current folder); Parent "": none (already at a
 // root, or at the roots). ToApprove only makes sense if WithToApprove (an
@@ -138,7 +138,7 @@ type Tree struct {
 	WithToApprove bool
 }
 
-// Browses: agora/host.fs.browse (machine level). `approuve`: nil if the
+// Browses: odea/host.fs.browse (machine level). `approuve`: nil if the
 // tool has no notion of approving a folder.
 type Browses interface {
 	Browse(path string, rules *Rules, approved func(string) bool) (*Tree, error)

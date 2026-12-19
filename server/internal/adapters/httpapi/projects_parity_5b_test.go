@@ -105,7 +105,7 @@ func TestProjectsParity5BPG17(t *testing.T) {
 		}
 		if cookie != "" {
 			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		for k, v := range headers {
 			req.Header.Set(k, v)
@@ -219,8 +219,8 @@ func TestProjectsParity5BPG17(t *testing.T) {
 
 		// Owner agent session -> 200 with owner's aliases ordered by canonical_host, alias_host.
 		code, body := doReq(http.MethodGet, "/api/v3/forge-aliases", nil, "", map[string]string{
-			"X-Agora-Token":   ownerTok,
-			"X-Agora-Session": "own5b",
+			"X-Odea-Token":   ownerTok,
+			"X-Odea-Session": "own5b",
 		})
 		if code != http.StatusOK {
 			t.Fatalf("agent session status = %d, want 200 (%v)", code, body)
@@ -237,7 +237,7 @@ func TestProjectsParity5BPG17(t *testing.T) {
 
 		// Owner machine token without session -> 200 with owner's aliases.
 		code, body = doReq(http.MethodGet, "/api/v3/forge-aliases", nil, "", map[string]string{
-			"X-Agora-Token": ownerTok,
+			"X-Odea-Token": ownerTok,
 		})
 		if code != http.StatusOK {
 			t.Fatalf("machine token status = %d, want 200 (%v)", code, body)
@@ -248,8 +248,8 @@ func TestProjectsParity5BPG17(t *testing.T) {
 
 		// Liaison session -> 200 with empty list.
 		code, body = doReq(http.MethodGet, "/api/v3/forge-aliases", nil, "", map[string]string{
-			"X-Agora-Token":   ownerTok,
-			"X-Agora-Session": "lia5b",
+			"X-Odea-Token":   ownerTok,
+			"X-Odea-Session": "lia5b",
 		})
 		if code != http.StatusOK {
 			t.Fatalf("liaison session status = %d, want 200 (%v)", code, body)

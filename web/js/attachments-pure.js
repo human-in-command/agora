@@ -209,7 +209,7 @@ export function attachmentPath(tid, id) {
 
 /**
  * The read token of a media attachment (the interface requests it, the `<video>` or
- * `<audio>` tag carries it in its URL, since it cannot carry the `X-Agora-Interface`
+ * `<audio>` tag carries it in its URL, since it cannot carry the `X-Odea-Interface`
  * header).
  */
 export function tokenPath(tid, id) {

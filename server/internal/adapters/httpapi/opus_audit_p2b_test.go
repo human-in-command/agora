@@ -125,7 +125,7 @@ func TestPublicLoginLockoutDoesNotBlockLAN(t *testing.T) {
 		"display_name":  "Owner LAN",
 		"personal_code": "secret-pass-2026",
 	}, map[string]string{
-		"X-Agora-Interface": "1",
+		"X-Odea-Interface": "1",
 	})
 	if setupResp.StatusCode != http.StatusCreated && setupResp.StatusCode != http.StatusOK {
 		t.Fatalf("setup failed: status=%d body=%v", setupResp.StatusCode, setupBody)
@@ -133,8 +133,8 @@ func TestPublicLoginLockoutDoesNotBlockLAN(t *testing.T) {
 
 	// Send 5 failed login attempts from a public IP.
 	publicHeaders := map[string]string{
-		"X-Agora-Interface": "1",
-		"X-Forwarded-For":   "203.0.113.42",
+		"X-Odea-Interface": "1",
+		"X-Forwarded-For":  "203.0.113.42",
 	}
 	for i := 1; i <= 4; i++ {
 		resp, body := doJSON(http.MethodPost, "/api/v3/ui/login", map[string]any{
@@ -177,8 +177,8 @@ func TestPublicLoginLockoutDoesNotBlockLAN(t *testing.T) {
 		"login": "owner-lan",
 		"code":  "secret-pass-2026",
 	}, map[string]string{
-		"X-Agora-Interface": "1",
-		"X-Forwarded-For":   "192.168.1.10",
+		"X-Odea-Interface": "1",
+		"X-Forwarded-For":  "192.168.1.10",
 	})
 	if lanResp1.StatusCode != http.StatusOK {
 		t.Fatalf("LAN (192.168.1.10) login should succeed despite public IP lockout: status=%d body=%v", lanResp1.StatusCode, lanBody1)
@@ -189,7 +189,7 @@ func TestPublicLoginLockoutDoesNotBlockLAN(t *testing.T) {
 		"login": "owner-lan",
 		"code":  "secret-pass-2026",
 	}, map[string]string{
-		"X-Agora-Interface": "1",
+		"X-Odea-Interface": "1",
 	})
 	if lanResp2.StatusCode != http.StatusOK {
 		t.Fatalf("LAN (127.0.0.1) login should succeed despite public IP lockout: status=%d body=%v", lanResp2.StatusCode, lanBody2)
@@ -201,8 +201,8 @@ func TestPublicLoginLockoutDoesNotBlockLAN(t *testing.T) {
 		"login": "owner-lan",
 		"code":  "secret-pass-2026",
 	}, map[string]string{
-		"X-Agora-Interface": "1",
-		"X-Forwarded-For":   "198.51.100.7",
+		"X-Odea-Interface": "1",
+		"X-Forwarded-For":  "198.51.100.7",
 	})
 	if otherPubResp.StatusCode != http.StatusOK {
 		t.Fatalf("second public IP should not be locked out after 5 failures from first IP: status=%d body=%v", otherPubResp.StatusCode, otherPubBody)
@@ -341,8 +341,8 @@ func TestUIGuestTeamMemberIsolation(t *testing.T) {
 			t.Fatalf("insert ui_session: %v", err)
 		}
 		return map[string]string{
-			"X-Agora-Interface": "1",
-			"Cookie":            "odea_interface=" + rawToken,
+			"X-Odea-Interface": "1",
+			"Cookie":           "odea_interface=" + rawToken,
 		}
 	}
 	ownerHeaders := insertSession(ownerID, "owner-ui-session-token")

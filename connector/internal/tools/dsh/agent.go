@@ -173,25 +173,25 @@ func (*Agent) ReplyFooter() bool { return true }
 // AllMeans: contract.AllMeans.
 func (*Agent) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/host.session.spawn": {Via: "dsh headless --patch <model.patch> --json --permission-mode workspace-write " +
+		"odea/host.session.spawn": {Via: "dsh headless --patch <model.patch> --json --permission-mode workspace-write " +
 			"\"<prompt>\" (first turn without --session-id), declared by the connector before its first turn", Reliability: contract.Observed},
-		"agora/session.wake.push": {Via: "one dsh headless --json turn per batch of messages; " +
+		"odea/session.wake.push": {Via: "one dsh headless --json turn per batch of messages; " +
 			"the session id of the first `session` event resumes the session (--session-id)", Reliability: contract.Observed},
-		"agora/session.terminate":  {Via: "current turn process tree killed, no more turns (the dsh session stays on disk)", Reliability: contract.Assumed},
-		"agora/session.model.read": {Via: "modelSelection.lastUsed of the projection file (provider/model)", Reliability: contract.Observed},
-		"agora/session.busy.read":  {Via: "the dsh turn started by the connector is still running (tracked process)", Reliability: contract.Observed},
-		"agora/session.activity.read": {Via: "working during a turn (detail: last status phase / tool), idle between turns; " +
+		"odea/session.terminate":  {Via: "current turn process tree killed, no more turns (the dsh session stays on disk)", Reliability: contract.Assumed},
+		"odea/session.model.read": {Via: "modelSelection.lastUsed of the projection file (provider/model)", Reliability: contract.Observed},
+		"odea/session.busy.read":  {Via: "the dsh turn started by the connector is still running (tracked process)", Reliability: contract.Observed},
+		"odea/session.activity.read": {Via: "working during a turn (detail: last status phase / tool), idle between turns; " +
 			"headless approvals fail closed, workspace-write fences writes only", Reliability: contract.Observed},
-		"agora/session.tokens.read":  {Via: "tokenUsage.totals of the projection file (no request counter: declared missing)", Reliability: contract.Observed},
-		"agora/session.context.read": {Via: "contextPressure of the projection file (pressureTokens / contextWindow)", Reliability: contract.Observed},
+		"odea/session.tokens.read":  {Via: "tokenUsage.totals of the projection file (no request counter: declared missing)", Reliability: contract.Observed},
+		"odea/session.context.read": {Via: "contextPressure of the projection file (pressureTokens / contextWindow)", Reliability: contract.Observed},
 	}
 }
 
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger": "no compact trigger held by the connector; dsh compacts at its own threshold",
-		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
+		"odea/session.compact.trigger": "no compact trigger held by the connector; dsh compacts at its own threshold",
+		"odea/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}
 }
 

@@ -151,8 +151,8 @@ func TestUIOverviewLiaisonsAndSharingParityPG(t *testing.T) {
 			t.Fatalf("seed ui_session: %v", err)
 		}
 		return map[string]string{
-			"Cookie":            "odea_interface=" + tok,
-			"X-Agora-Interface": "1",
+			"Cookie":           "odea_interface=" + tok,
+			"X-Odea-Interface": "1",
 		}
 	}
 	ownerHeaders := makeHeaders(ownerID, "tok-owner")

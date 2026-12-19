@@ -183,7 +183,7 @@ func (s *AuthService) ResolveActor(ctx context.Context, creds AuthCredentials) (
 // resolveGatewayActor resolves the external guest gateway token, which takes
 // precedence over ambient browser interface cookies so an authenticated
 // operator opening a guest gateway link is not rejected for missing
-// X-Agora-Interface.
+// X-Odea-Interface.
 func (s *AuthService) resolveGatewayActor(ctx context.Context, creds AuthCredentials, now time.Time) (domain.Actor, bool, error) {
 	if creds.rawGatewayToken == "" {
 		return domain.Actor{}, false, nil
@@ -195,7 +195,7 @@ func (s *AuthService) resolveGatewayActor(ctx context.Context, creds AuthCredent
 			return domain.Actor{}, true, domain.Unauthorized(
 				apiv3.CodeUnknownToken,
 				"The provided gateway token is not recognized.",
-				"Verify X-Agora-Passerelle or request a new gateway access.",
+				"Verify X-Odea-Passerelle or request a new gateway access.",
 			)
 		}
 		return domain.Actor{}, true, fmt.Errorf("resolve gateway token: %w", err)
@@ -229,8 +229,8 @@ func (s *AuthService) resolveInterfaceActor(ctx context.Context, creds AuthCrede
 	if !creds.HasInterfaceHdr {
 		return domain.Actor{}, true, domain.Forbidden(
 			apiv3.CodeInterfaceHeaderMiss,
-			"The X-Agora-Interface header is required for interface cookie requests.",
-			"Include X-Agora-Interface: 1 with the interface session cookie.",
+			"The X-Odea-Interface header is required for interface cookie requests.",
+			"Include X-Odea-Interface: 1 with the interface session cookie.",
 		)
 	}
 	tokenHash := SHA256Hex(creds.rawInterfaceToken)
@@ -275,7 +275,7 @@ func (s *AuthService) resolveMachineActor(ctx context.Context, creds AuthCredent
 			return domain.Actor{}, domain.Unauthorized(
 				apiv3.CodeUnknownToken,
 				"The provided machine token is not recognized.",
-				"Verify X-Agora-Token or enroll this machine again.",
+				"Verify X-Odea-Token or enroll this machine again.",
 			)
 		}
 		return domain.Actor{}, fmt.Errorf("resolve machine token: %w", err)
@@ -420,7 +420,7 @@ func (s *AuthService) resolveSessionRef(ctx context.Context, ref string) (domain
 				return domain.SessionDetail{}, domain.Unauthorized(
 					apiv3.CodeUnknownSession,
 					"The specified session was not found.",
-					"Verify X-Agora-Session or declare a new session.",
+					"Verify X-Odea-Session or declare a new session.",
 				)
 			}
 			return domain.SessionDetail{}, fmt.Errorf("resolve session %d: %w", id, err)
@@ -430,7 +430,7 @@ func (s *AuthService) resolveSessionRef(ctx context.Context, ref string) (domain
 	return domain.SessionDetail{}, domain.Unauthorized(
 		apiv3.CodeUnknownSession,
 		"The specified session code was not found.",
-		"Verify X-Agora-Session or declare a new session.",
+		"Verify X-Odea-Session or declare a new session.",
 	)
 }
 

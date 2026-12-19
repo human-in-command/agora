@@ -29,7 +29,7 @@ func TestB1AuthAndSessions(t *testing.T) {
 
 		// 401 with unknown token
 		rBadToken := c.do(t, http.MethodGet, "/api/v3/threads",
-			withHeader("X-Agora-Token", "agora2-invalid-contract-token-000000"),
+			withHeader("X-Odea-Token", "agora2-invalid-contract-token-000000"),
 		)
 		rBadToken.RequireErrorEnvelope(t, http.StatusUnauthorized, "")
 

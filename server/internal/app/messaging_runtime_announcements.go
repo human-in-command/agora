@@ -141,7 +141,7 @@ func (s *MessagingService) TakeAnnouncement(ctx context.Context, actor domain.Ac
 		return domain.AnnouncementTake{}, domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active agent session or UI operator is required to take an announcement.",
-			"Provide X-Agora-Session alongside X-Agora-Token, or authenticate via the web interface.",
+			"Provide X-Odea-Session alongside X-Odea-Token, or authenticate via the web interface.",
 		)
 	}
 	now := s.clock.Now().UTC()
@@ -382,7 +382,7 @@ func (s *MessagingService) ReleaseAnnouncement(ctx context.Context, actor domain
 		return domain.AnnouncementTake{}, domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active agent session or UI operator is required to release an announcement.",
-			"Provide X-Agora-Session alongside X-Agora-Token, or authenticate via the web interface.",
+			"Provide X-Odea-Session alongside X-Odea-Token, or authenticate via the web interface.",
 		)
 	}
 	now := s.clock.Now().UTC()

@@ -91,7 +91,7 @@ func (rt *Router) requireConnectorMachine(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, domain.Forbidden(
 			apiv3.CodeAccessDenied,
 			"A machine token is required for connector endpoints.",
-			"Authenticate with X-Agora-Token.",
+			"Authenticate with X-Odea-Token.",
 		))
 		return domain.Actor{}, false
 	}

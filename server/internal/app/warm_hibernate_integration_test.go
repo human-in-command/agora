@@ -121,7 +121,7 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 			INSERT INTO actions (
 				type, target_installation_id, target_tool_account_id,
 				requester_kind, requester_handle, depth, state, parameters, result, requested_at, finished_at
-			) VALUES ('agora/host.session.spawn', $1, $2, 'operator', 'hib_op@agora', 1, 'done', $3, $4, $5, $5)
+			) VALUES ('odea/host.session.spawn', $1, $2, 'operator', 'hib_op@agora', 1, 'done', $3, $4, $5, $5)
 		`, instID, toolAccountID, paramsJSON, resJSON, startedAt); err != nil {
 			t.Fatalf("seed spawn action for %s: %v", code, err)
 		}
@@ -203,7 +203,7 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 		SELECT COUNT(*)
 		FROM actions
-		WHERE type = 'agora/host.session.spawn'
+		WHERE type = 'odea/host.session.spawn'
 		  AND parameters->>'handoff_id' = $1
 	`, fmt.Sprint(h1ID)).Scan(&spawnCountAfterDeposit); err != nil {
 		t.Fatalf("count spawn actions after deposit: %v", err)
@@ -265,7 +265,7 @@ func TestWarmHibernateLifecycleAndAtomicWakePG17(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 		SELECT COUNT(*)
 		FROM actions
-		WHERE type = 'agora/host.session.spawn'
+		WHERE type = 'odea/host.session.spawn'
 		  AND parameters->>'handoff_id' = $1
 	`, fmt.Sprint(h1ID)).Scan(&spawnCountAfterBurst); err != nil {
 		t.Fatalf("count spawn actions after burst: %v", err)
@@ -602,7 +602,7 @@ func TestWarmHibernateCloseAndExpiryPreserveParticipationAndPreventSelfWakePG17(
 			INSERT INTO actions (
 				type, target_installation_id, target_tool_account_id,
 				requester_kind, requester_handle, depth, state, parameters, result, requested_at, finished_at
-			) VALUES ('agora/host.session.spawn', $1, $2, 'operator', 'hib_guard@agora', 1, 'done', $3, $4, $5, $5)
+			) VALUES ('odea/host.session.spawn', $1, $2, 'operator', 'hib_guard@agora', 1, 'done', $3, $4, $5, $5)
 		`, instID, toolAccountID, paramsJSON, resJSON, startedAt); err != nil {
 			t.Fatalf("seed spawn action for %s: %v", code, err)
 		}
@@ -678,7 +678,7 @@ func TestWarmHibernateCloseAndExpiryPreserveParticipationAndPreventSelfWakePG17(
 	if err := pool.QueryRow(ctx, `
 		SELECT COUNT(*)
 		FROM actions
-		WHERE type = 'agora/host.session.spawn'
+		WHERE type = 'odea/host.session.spawn'
 		  AND parameters->>'handoff_id' = $1
 	`, fmt.Sprint(depHandoff.ID)).Scan(&spawnCountAfterSelfMsg); err != nil {
 		t.Fatalf("count spawns after self message: %v", err)
@@ -765,7 +765,7 @@ func TestWarmHibernateCloseAndExpiryPreserveParticipationAndPreventSelfWakePG17(
 	if err := pool.QueryRow(ctx, `
 		SELECT COUNT(*)
 		FROM actions
-		WHERE type = 'agora/host.session.spawn'
+		WHERE type = 'odea/host.session.spawn'
 		  AND parameters->>'handoff_id' = $1
 	`, fmt.Sprint(depHandoff.ID)).Scan(&spawnCountAfterThirdParty); err != nil {
 		t.Fatalf("count spawns after third-party message: %v", err)
@@ -938,7 +938,7 @@ func TestWarmHibernateAttachSpawnBatchCapAndStageLinesPG17(t *testing.T) {
 			INSERT INTO actions (
 				type, target_installation_id, target_tool_account_id,
 				requester_kind, requester_handle, depth, state, parameters, requested_at, finished_at
-			) VALUES ('agora/host.session.spawn', $1, $2, 'operator', 'hib_batch@agora', 1, 'done', $3, $4, $4)
+			) VALUES ('odea/host.session.spawn', $1, $2, 'operator', 'hib_batch@agora', 1, 'done', $3, $4, $4)
 			RETURNING id
 		`, instID, toolAccountID, paramsJSON, startedAt).Scan(&spawnActID); err != nil {
 			t.Fatalf("seed spawn action for %s: %v", code, err)
@@ -1192,7 +1192,7 @@ func TestWarmHibernateSkipsDeliveryUnavailableSessionsPG17(t *testing.T) {
 			INSERT INTO actions (
 				type, target_installation_id, target_tool_account_id,
 				requester_kind, requester_handle, depth, state, parameters, result, requested_at, finished_at
-			) VALUES ('agora/host.session.spawn', $1, $2, 'operator', 'hib_del@agora', 1, 'done', $3, $4, $5, $5)
+			) VALUES ('odea/host.session.spawn', $1, $2, 'operator', 'hib_del@agora', 1, 'done', $3, $4, $5, $5)
 		`, instID, toolAccountID, paramsJSON, resJSON, baseNow.Add(-50*time.Minute)); err != nil {
 			t.Fatalf("seed spawn action for %s: %v", code, err)
 		}

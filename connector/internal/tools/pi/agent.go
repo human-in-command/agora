@@ -184,26 +184,26 @@ func (*Agent) ReplyFooter() bool { return true }
 // AllMeans: contract.AllMeans.
 func (*Agent) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/host.session.spawn": {Via: "pi --mode json --no-approve --session-dir <state>/pi-sessions " +
+		"odea/host.session.spawn": {Via: "pi --mode json --no-approve --session-dir <state>/pi-sessions " +
 			"--session-id <job> [--model <provider/id>] -- <prompt>, declared by the connector before its first turn", Reliability: contract.Observed},
-		"agora/session.wake.push": {Via: "one pi --session-id <job> turn per batch of messages (--mode rpc behind a detached relay " +
+		"odea/session.wake.push": {Via: "one pi --session-id <job> turn per batch of messages (--mode rpc behind a detached relay " +
 			"outside Windows: a message arriving during a turn is steered into it and counts as received once the turn's events show it; " +
 			"--mode json on Windows: it waits for the next turn)", Reliability: contract.Observed},
-		"agora/session.terminate":  {Via: "current turn process tree killed, no more turns (the session file stays)", Reliability: contract.Assumed},
-		"agora/session.model.read": {Via: "model_change entry / assistant message of the session file (provider/modelId)", Reliability: contract.Observed},
-		"agora/session.busy.read":  {Via: "the pi turn started by the connector is still running (tracked process)", Reliability: contract.Observed},
-		"agora/session.activity.read": {Via: "working during a turn (detail: last tool_execution_start toolName), idle between turns; " +
+		"odea/session.terminate":  {Via: "current turn process tree killed, no more turns (the session file stays)", Reliability: contract.Assumed},
+		"odea/session.model.read": {Via: "model_change entry / assistant message of the session file (provider/modelId)", Reliability: contract.Observed},
+		"odea/session.busy.read":  {Via: "the pi turn started by the connector is still running (tracked process)", Reliability: contract.Observed},
+		"odea/session.activity.read": {Via: "working during a turn (detail: last tool_execution_start toolName), idle between turns; " +
 			"Pi asks no tool approval, --no-approve keeps project resources out", Reliability: contract.Observed},
-		"agora/session.tokens.read":  {Via: "cumulative usage of the session file (assistant messages + usage entries)", Reliability: contract.Observed},
-		"agora/session.context.read": {Via: "last valid assistant usage totalTokens of the session file (Pi's calculateContextTokens)", Reliability: contract.Observed},
+		"odea/session.tokens.read":  {Via: "cumulative usage of the session file (assistant messages + usage entries)", Reliability: contract.Observed},
+		"odea/session.context.read": {Via: "last valid assistant usage totalTokens of the session file (Pi's calculateContextTokens)", Reliability: contract.Observed},
 	}
 }
 
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger": "no compact trigger held by the connector; Pi compacts at its threshold, and a \"/compact\" message runs a manual compaction",
-		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
+		"odea/session.compact.trigger": "no compact trigger held by the connector; Pi compacts at its threshold, and a \"/compact\" message runs a manual compaction",
+		"odea/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}
 }
 

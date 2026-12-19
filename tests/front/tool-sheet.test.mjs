@@ -30,11 +30,11 @@ test('toolsTarget, toolPath: the address of a sheet and of the comparison', () =
 });
 
 test('knowHow: yes, unsupported, unseen, and the machine that differs', () => {
-  const a = host(1, 'a', { sessions: [session('codex', { 'agora/session.wake.push': yes, 'agora/session.busy.read': silent('not declared'),
-    'agora/session.activity.read': yes, 'agora/session.effort.set': unsupported(), 'agora/session.tokens.read': yes })] });
-  const b = host(2, 'b', { sessions: [session('codex', { 'agora/session.wake.push': yes, 'agora/session.effort.set': unsupported(), 'agora/session.tokens.read': legacyNo }),
-    session('codex', { 'agora/session.model.read': yes }, 'unreachable')],
-  installations: [installed('codex', { 'agora/host.session.spawn': yes })] });
+  const a = host(1, 'a', { sessions: [session('codex', { 'odea/session.wake.push': yes, 'odea/session.busy.read': silent('not declared'),
+    'odea/session.activity.read': yes, 'odea/session.effort.set': unsupported(), 'odea/session.tokens.read': yes })] });
+  const b = host(2, 'b', { sessions: [session('codex', { 'odea/session.wake.push': yes, 'odea/session.effort.set': unsupported(), 'odea/session.tokens.read': legacyNo }),
+    session('codex', { 'odea/session.model.read': yes }, 'unreachable')],
+  installations: [installed('codex', { 'odea/host.session.spawn': yes })] });
   const know = T.knowHow('codex', [a, b, host(3, 'c')]);
   const of = (id) => know.find((k) => k.id === id);
   assert.equal(know.length, T.KNOW_HOW.length - 1, 'compact is hidden while 0 adapters declare it yes');
@@ -53,7 +53,7 @@ test('knowHow: yes, unsupported, unseen, and the machine that differs', () => {
 test('knowHow: legacy fallback never mistakes silent reasons for unsupported', () => {
   for (const reason of ['not declared', 'not declared: no active connector', 'session has ended', 'no account attached to this session',
     "tool detected on this machine, to be confirmed by the owner in Odea's Machines view", "tool excluded by the owner in Odea's Machines view"]) {
-    const p = host(1, 'a', { installations: [installed('codex', { 'agora/session.terminate': silent(reason) })] });
+    const p = host(1, 'a', { installations: [installed('codex', { 'odea/session.terminate': silent(reason) })] });
     assert.equal(T.knowHow('codex', [p]).find((k) => k.id === 'close').answer, 'unseen', reason);
   }
   assert.ok(T.knowHow('nothing', []).every((k) => k.answer === 'unseen'));
@@ -63,15 +63,15 @@ test('knowHow: distinguishes structured yes, unsupported, unavailable, and not_a
   const p = host(1, 'alpha', {
     installations: [
       installed('gemini', {
-        'agora/host.models.list': yes,
-        'agora/session.permission.answer': notApplicable('runs in autonomous bypass mode'),
-        'agora/host.sessions.list': notApplicable('only spawned conversations are tracked'),
-        'agora/account.quota.read': unavailable('no recent rate limit reported'),
-        'agora/session.effort.set': unsupported('not declared'),
-        'agora/session.wake.push': unavailable('CLI login required on alpha'),
+        'odea/host.models.list': yes,
+        'odea/session.permission.answer': notApplicable('runs in autonomous bypass mode'),
+        'odea/host.sessions.list': notApplicable('only spawned conversations are tracked'),
+        'odea/account.quota.read': unavailable('no recent rate limit reported'),
+        'odea/session.effort.set': unsupported('not declared'),
+        'odea/session.wake.push': unavailable('CLI login required on alpha'),
       }),
       installed('claude-code', {
-        'agora/session.compact.trigger': yes,
+        'odea/session.compact.trigger': yes,
       }),
     ],
   });
@@ -91,8 +91,8 @@ test('knowHow: distinguishes structured yes, unsupported, unavailable, and not_a
 });
 
 test('knowHow: machine-local unavailable does not degrade another machine yes, yet preserves local detail', () => {
-  const a = host(1, 'alpha', { installations: [installed('codex', { 'agora/host.models.list': yes })] });
-  const b = host(2, 'beta', { installations: [installed('codex', { 'agora/host.models.list': unavailable('not logged in') })] });
+  const a = host(1, 'alpha', { installations: [installed('codex', { 'odea/host.models.list': yes })] });
+  const b = host(2, 'beta', { installations: [installed('codex', { 'odea/host.models.list': unavailable('not logged in') })] });
   const models = T.knowHow('codex', [a, b]).find((k) => k.id === 'models');
   assert.equal(models.answer, 'yes');
   assert.deepEqual(models.except, []);
@@ -100,15 +100,15 @@ test('knowHow: machine-local unavailable does not degrade another machine yes, y
 });
 
 test('abilities: unknown connector capabilities show up by subject while machine and quota caps stay excluded', () => {
-  const p = host(1, 'a', { installations: [installed('codex', { 'agora/session.plan.read': yes, 'agora/session.image_paste': unsupported(),
-    'agora/host.session.resume': yes, 'agora/account.price.read': yes, 'mcp/calendar': yes,
-    'agora/host.fs.browse': yes, 'agora/account.quota.read': yes })] });
+  const p = host(1, 'a', { installations: [installed('codex', { 'odea/session.plan.read': yes, 'odea/session.image_paste': unsupported(),
+    'odea/host.session.resume': yes, 'odea/account.price.read': yes, 'mcp/calendar': yes,
+    'odea/host.fs.browse': yes, 'odea/account.quota.read': yes })] });
   const extra = T.abilities([p]).filter((a) => a.name).map((a) => [a.id, a.subject, a.name]);
-  assert.deepEqual(extra, [['agora/host.session.resume', 'launch', 'Host session resume'], ['agora/session.image_paste', 'talk', 'Session image paste'],
-    ['agora/session.plan.read', 'follow', 'Session plan read'], ['agora/account.price.read', 'plan', 'Account price read'], ['mcp/calendar', 'more', 'Calendar']]);
+  assert.deepEqual(extra, [['odea/host.session.resume', 'launch', 'Host session resume'], ['odea/session.image_paste', 'talk', 'Session image paste'],
+    ['odea/session.plan.read', 'follow', 'Session plan read'], ['odea/account.price.read', 'plan', 'Account price read'], ['mcp/calendar', 'more', 'Calendar']]);
   const know = T.knowHow('codex', [p]);
-  assert.equal(know.find((k) => k.id === 'agora/session.plan.read').answer, 'yes');
-  assert.equal(know.find((k) => k.id === 'agora/session.image_paste').answer, 'unsupported');
+  assert.equal(know.find((k) => k.id === 'odea/session.plan.read').answer, 'yes');
+  assert.equal(know.find((k) => k.id === 'odea/session.image_paste').answer, 'unsupported');
   assert.equal(T.knowHow('other', [p]).find((k) => k.id === 'mcp/calendar').answer, 'unseen', 'the other tools have not said');
 });
 
@@ -143,9 +143,9 @@ test('bySubject, shortVersion', () => {
 
 test('compareRows: every tool against every visible ability, differs, hasMissing, and details', () => {
   const p = host(1, 'a', { installations: [
-    installed('codex', { 'agora/host.session.spawn': yes, 'agora/session.terminate': yes }),
-    installed('gemini', { 'agora/host.session.spawn': unsupported(), 'agora/session.terminate': yes,
-      'agora/session.permission.answer': notApplicable('headless') })] });
+    installed('codex', { 'odea/host.session.spawn': yes, 'odea/session.terminate': yes }),
+    installed('gemini', { 'odea/host.session.spawn': unsupported(), 'odea/session.terminate': yes,
+      'odea/session.permission.answer': notApplicable('headless') })] });
   const rows = T.compareRows(['codex', 'gemini', 'vibe'], [p]);
   const of = (id) => rows.find((r) => r.id === id);
   assert.equal(rows.length, T.KNOW_HOW.length - 1, 'compact omitted when 0 tools declare yes');

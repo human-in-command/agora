@@ -33,7 +33,7 @@ func TestDeposit(t *testing.T) {
 		t.Errorf("%s %s %q %d", v.Method, v.URL, body, v.ContentLength)
 	}
 	h := v.Header
-	if h.Get("X-Agora-Token") != "jeton-de-test" || h.Get("X-Agora-Session") != "61" ||
+	if h.Get("X-Odea-Token") != "jeton-de-test" || h.Get("X-Odea-Session") != "61" ||
 		h.Get("Content-Type") != "application/octet-stream" {
 		t.Errorf("%v", h)
 	}

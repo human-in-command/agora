@@ -142,7 +142,7 @@ func TestQuotasCadenceDedupAndSessionCapabilitiesParity(t *testing.T) {
 		}
 		if cookie != "" {
 			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -163,7 +163,7 @@ func TestQuotasCadenceDedupAndSessionCapabilitiesParity(t *testing.T) {
 				"identifier": "zai:org1:acc1", "deferred": true, "request": true,
 			},
 		},
-	}, map[string]string{"X-Agora-Token": tok1}, "")
+	}, map[string]string{"X-Odea-Token": tok1}, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("probe PUT tool-accounts status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -184,7 +184,7 @@ func TestQuotasCadenceDedupAndSessionCapabilitiesParity(t *testing.T) {
 				"identifier": "anthropic:org1:acc1", "deferred": true, "request": true,
 			},
 		},
-	}, map[string]string{"X-Agora-Token": tok2}, "")
+	}, map[string]string{"X-Odea-Token": tok2}, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("host-b probe status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -213,7 +213,7 @@ func TestQuotasCadenceDedupAndSessionCapabilitiesParity(t *testing.T) {
 				},
 			},
 		},
-	}, map[string]string{"X-Agora-Token": tok1}, "")
+	}, map[string]string{"X-Odea-Token": tok1}, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("real PUT tool-accounts status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -234,7 +234,7 @@ func TestQuotasCadenceDedupAndSessionCapabilitiesParity(t *testing.T) {
 				"identifier": "anthropic:org1:acc1", "deferred": true, "request": false,
 			},
 		},
-	}, map[string]string{"X-Agora-Token": tok1}, "")
+	}, map[string]string{"X-Odea-Token": tok1}, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("deferred PUT tool-accounts status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -318,8 +318,8 @@ func TestQuotasCadenceDedupAndSessionCapabilitiesParity(t *testing.T) {
 
 	// Session actor reads its own capabilities -> 200 with full sheet shape.
 	rec, capBody := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/sessions/%d/capabilities", s1.ID), nil, map[string]string{
-		"X-Agora-Token":   tok1,
-		"X-Agora-Session": fmt.Sprintf("%d", s1.ID),
+		"X-Odea-Token":   tok1,
+		"X-Odea-Session": fmt.Sprintf("%d", s1.ID),
 	}, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v3/sessions/%d/capabilities status=%d body=%s", s1.ID, rec.Code, rec.Body.String())
@@ -342,8 +342,8 @@ func TestQuotasCadenceDedupAndSessionCapabilitiesParity(t *testing.T) {
 
 	// Another user's session returns 404 (no enumeration).
 	rec, _ = doJSON(http.MethodGet, fmt.Sprintf("/api/v3/sessions/%d/capabilities", s3.ID), nil, map[string]string{
-		"X-Agora-Token":   tok1,
-		"X-Agora-Session": fmt.Sprintf("%d", s1.ID),
+		"X-Odea-Token":   tok1,
+		"X-Odea-Session": fmt.Sprintf("%d", s1.ID),
 	}, "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("foreign session capabilities status=%d, want 404", rec.Code)
@@ -351,8 +351,8 @@ func TestQuotasCadenceDedupAndSessionCapabilitiesParity(t *testing.T) {
 
 	// Unknown session returns 404.
 	rec, _ = doJSON(http.MethodGet, "/api/v3/sessions/999999/capabilities", nil, map[string]string{
-		"X-Agora-Token":   tok1,
-		"X-Agora-Session": fmt.Sprintf("%d", s1.ID),
+		"X-Odea-Token":   tok1,
+		"X-Odea-Session": fmt.Sprintf("%d", s1.ID),
 	}, "")
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown session capabilities status=%d, want 404", rec.Code)
@@ -459,7 +459,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 		}
 		if cookie != "" {
 			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -500,7 +500,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 				"state":          "confirmed",
 				"contract":       "agora/capabilities/v1",
 				"present":        map[string]any{},
-				"missing":        map[string]any{"agora/account.quota.read": "not supported"},
+				"missing":        map[string]any{"odea/account.quota.read": "not supported"},
 				"error":          "not supported",
 			},
 			{
@@ -516,7 +516,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 				"missing":        map[string]any{},
 			},
 		},
-	}, map[string]string{"X-Agora-Token": tok1}, "")
+	}, map[string]string{"X-Odea-Token": tok1}, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("host-a PUT tool-accounts status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -626,7 +626,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 				"missing":        map[string]any{},
 			},
 		},
-	}, map[string]string{"X-Agora-Token": tok1}, "")
+	}, map[string]string{"X-Odea-Token": tok1}, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("legacy re-push status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -694,7 +694,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 				"error":          "too many requests (429)",
 			},
 		},
-	}, map[string]string{"X-Agora-Token": tok2}, "")
+	}, map[string]string{"X-Odea-Token": tok2}, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("host-b PUT tool-accounts status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -713,7 +713,7 @@ func TestPutConnectorToolAccountsPersistsDeclaration(t *testing.T) {
 				"deferred":   true,
 			},
 		},
-	}, map[string]string{"X-Agora-Token": tok1}, "")
+	}, map[string]string{"X-Odea-Token": tok1}, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("host-a deferred PUT status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -817,7 +817,7 @@ func TestQuotaReadableStructuredCodesParity(t *testing.T) {
 		}
 		if cookie != "" {
 			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -832,21 +832,21 @@ func TestQuotaReadableStructuredCodesParity(t *testing.T) {
 			{
 				"provider": "xai", "label": "xAI", "type": "subscription", "identifier": "xai:user:qr1",
 				"state": "confirmed", "present": map[string]any{},
-				"missing":       map[string]any{"agora/account.quota.read": "adapter xai does not implement lire_quotas()"},
-				"missing_codes": map[string]string{"agora/account.quota.read": "unmeasured"},
+				"missing":       map[string]any{"odea/account.quota.read": "adapter xai does not implement lire_quotas()"},
+				"missing_codes": map[string]string{"odea/account.quota.read": "unmeasured"},
 				"error":         "adapter xai does not implement lire_quotas()",
 				"error_code":    "unmeasured",
 			},
 			{
 				"provider": "openai", "label": "Codex", "type": "subscription", "identifier": "openai:user:qr1",
 				"state": "confirmed", "present": map[string]any{},
-				"missing":       map[string]any{"agora/account.quota.read": "no recent Codex session rate limit reported"},
-				"missing_codes": map[string]string{"agora/account.quota.read": "no_recent_rate_limit"},
+				"missing":       map[string]any{"odea/account.quota.read": "no recent Codex session rate limit reported"},
+				"missing_codes": map[string]string{"odea/account.quota.read": "no_recent_rate_limit"},
 				"error":         "no recent Codex session rate limit reported",
 				"error_code":    "no_recent_rate_limit",
 			},
 		},
-	}, map[string]string{"X-Agora-Token": machTok}, "")
+	}, map[string]string{"X-Odea-Token": machTok}, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT tool-accounts status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -995,7 +995,7 @@ func TestUIQuotasOmitsElapsedResetWindows(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v3/ui/quotas", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.AddCookie(&http.Cookie{Name: "odea_interface", Value: uiTok})
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

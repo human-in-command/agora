@@ -87,7 +87,7 @@ func (*OpenCodeZen) WhyNot() map[string]string { return nil }
 
 func (*OpenCodeZen) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/account.quota.read": {
+		"odea/account.quota.read": {
 			Via:         "optional GET quota_url when configured for OpenCode Zen",
 			Reliability: contract.Observed,
 		},

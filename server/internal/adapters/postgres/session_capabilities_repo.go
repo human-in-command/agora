@@ -159,7 +159,7 @@ func (r *SessionRepo) ListSessionLaunchedActions(ctx context.Context, sessionID 
 		LEFT JOIN sessions ls ON ls.id = act.target_session_id
 		LEFT JOIN threads t ON t.id = act.origin_thread_id
 		WHERE act.requester_session_id = $1
-		  AND act.type IN ('agora/host.session.spawn', 'launch', 'spawn')
+		  AND act.type IN ('odea/host.session.spawn', 'launch', 'spawn')
 		  AND act.state IN ('requested', 'pending', 'in_progress', 'done')
 		  AND (ls.id IS NULL OR ls.ended_at IS NULL)
 		ORDER BY act.requested_at ASC

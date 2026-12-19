@@ -184,7 +184,7 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 		"personal_code": "super-secret-code-1234"
 	}`)))
 	setupReq.Header.Set("Content-Type", "application/json")
-	setupReq.Header.Set("X-Agora-Interface", "1")
+	setupReq.Header.Set("X-Odea-Interface", "1")
 	setupResp, err := client.http.Do(setupReq)
 	if err != nil {
 		t.Fatalf("setup request: %v", err)
@@ -200,8 +200,8 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 	}
 	setupResp.Body.Close()
 	opAHeaders := map[string]string{
-		"Cookie":            cookieA,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieA,
+		"X-Odea-Interface": "1",
 	}
 
 	// Create secondary user (owner_b, non-admin) and UI session.
@@ -225,8 +225,8 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 		t.Fatalf("create owner_b ui session: %v", err)
 	}
 	opBHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + rawCookieB,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + rawCookieB,
+		"X-Odea-Interface": "1",
 	}
 
 	// Enroll machine host-a for owner_a and machine host-b for owner_b.
@@ -269,8 +269,8 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("create host-b token: %v", err)
 	}
-	machAHeaders := map[string]string{"X-Agora-Token": tokA}
-	machBHeaders := map[string]string{"X-Agora-Token": tokB}
+	machAHeaders := map[string]string{"X-Odea-Token": tokA}
+	machBHeaders := map[string]string{"X-Odea-Token": tokB}
 
 	// Declare sessions on host-a (sA1, sA2) and host-b (sB1).
 	declareSession := func(headers map[string]string, name, repo string) (int64, string) {
@@ -729,7 +729,7 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 
 		// Both T1 (in overlap) and T2 (active) authenticate.
 		client.mustJSON(http.MethodGet, "/api/v3/connector/config", machAHeaders, nil, http.StatusOK)
-		client.mustJSON(http.MethodGet, "/api/v3/connector/config", map[string]string{"X-Agora-Token": tok2}, nil, http.StatusOK)
+		client.mustJSON(http.MethodGet, "/api/v3/connector/config", map[string]string{"X-Odea-Token": tok2}, nil, http.StatusOK)
 
 		// Step 2: Interrupted-rotation catch-up! Caller calls /connector/rotation AGAIN with T1 (even without force: true).
 		rot2 := client.mustJSON(http.MethodPost, "/api/v3/connector/rotation", machAHeaders, map[string]any{}, http.StatusOK)
@@ -761,13 +761,13 @@ func TestWave1Lot2A_RuntimeSecurity_PG17(t *testing.T) {
 		}
 
 		// T2 is immediately rejected (401, never in overlap).
-		t2Code, _ := client.doJSON(http.MethodGet, "/api/v3/connector/config", map[string]string{"X-Agora-Token": tok2}, nil)
+		t2Code, _ := client.doJSON(http.MethodGet, "/api/v3/connector/config", map[string]string{"X-Odea-Token": tok2}, nil)
 		if t2Code != http.StatusUnauthorized {
 			t.Fatalf("abandoned successor T2 status = %d, want 401", t2Code)
 		}
 
 		// T3 (fresh active) and T1 (still in overlap pointing to T3) both succeed.
-		client.mustJSON(http.MethodGet, "/api/v3/connector/config", map[string]string{"X-Agora-Token": tok3}, nil, http.StatusOK)
+		client.mustJSON(http.MethodGet, "/api/v3/connector/config", map[string]string{"X-Odea-Token": tok3}, nil, http.StatusOK)
 		client.mustJSON(http.MethodGet, "/api/v3/connector/config", machAHeaders, nil, http.StatusOK)
 	})
 }

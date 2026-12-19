@@ -35,7 +35,7 @@ func (s *OrchestrationService) DeliverTask(ctx context.Context, actor domain.Act
 		return DeliverTaskResult{}, domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active agent session is required for /api/v3/sessions/me/deliver.",
-			"Provide X-Agora-Session alongside X-Agora-Token.",
+			"Provide X-Odea-Session alongside X-Odea-Token.",
 		)
 	}
 	if s.sessions == nil || s.messaging == nil || s.messaging.repo == nil {
@@ -48,7 +48,7 @@ func (s *OrchestrationService) DeliverTask(ctx context.Context, actor domain.Act
 			return DeliverTaskResult{}, domain.NotFound(
 				apiv3.CodeUnknownSession,
 				fmt.Sprintf("Session %d was not found.", actor.SessionID),
-				"Verify your X-Agora-Session header.",
+				"Verify your X-Odea-Session header.",
 			)
 		}
 		return DeliverTaskResult{}, err

@@ -83,7 +83,7 @@ func setupLot1APGHarness(t *testing.T) *lot1aPGHarness {
 		"display_name":      "Owner",
 		"organization_name": "Sec Org",
 		"personal_code":     "owner-secret-code-1234",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -94,8 +94,8 @@ func setupLot1APGHarness(t *testing.T) *lot1aPGHarness {
 		}
 	}
 	opHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	var ownerUserID int64
@@ -129,7 +129,7 @@ func setupLot1APGHarness(t *testing.T) *lot1aPGHarness {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	var machineID int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM machines WHERE owner_user_id = $1 AND name = 'workstation'`, ownerUserID).Scan(&machineID); err != nil {
@@ -188,8 +188,8 @@ func (h *lot1aPGHarness) declareSession(t *testing.T, agentType, name, repo, cwd
 
 func (h *lot1aPGHarness) sessionHeaders(code string) map[string]string {
 	return map[string]string{
-		"X-Agora-Token":   h.machHeaders["X-Agora-Token"],
-		"X-Agora-Session": code,
+		"X-Odea-Token":   h.machHeaders["X-Odea-Token"],
+		"X-Odea-Session": code,
 	}
 }
 
@@ -339,7 +339,7 @@ func TestWave1Lot1A_ZDRLaunchHandoffDepositMetrics(t *testing.T) {
 	}
 	if _, err := h.pool.Exec(ctx, `
 		INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, requested_at)
-		VALUES ('agora/host.session.spawn', $1, 'human', 'owner@agora', 1, 'done', $2)
+		VALUES ('odea/host.session.spawn', $1, 'human', 'owner@agora', 1, 'done', $2)
 	`, privSID, h.clk.now); err != nil {
 		t.Fatalf("seed spawn action for privSID: %v", err)
 	}
@@ -596,7 +596,7 @@ func TestWave1Lot1A_TerminateAuthZAndAgoraSeul(t *testing.T) {
 			type, target_session_id, requester_kind, requester_session_id, requester_handle,
 			depth, state, requested_at
 		) VALUES (
-			'agora/host.session.spawn', $1, 'agent', $2, 'coord@workstation',
+			'odea/host.session.spawn', $1, 'agent', $2, 'coord@workstation',
 			1, 'done', $3
 		)
 	`, workerSID, coordSID, h.clk.now); err != nil {

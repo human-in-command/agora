@@ -77,7 +77,7 @@ func TestAdminConsoleOverviewSealingPG17(t *testing.T) {
 			t.Fatalf("new request %s: %v", path, err)
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Agora-Interface", "1")
+		req.Header.Set("X-Odea-Interface", "1")
 		if cookie != nil {
 			req.AddCookie(cookie)
 		}
@@ -185,7 +185,7 @@ func TestAdminConsoleOverviewSealingPG17(t *testing.T) {
 		if err != nil {
 			t.Fatalf("new overview request: %v", err)
 		}
-		req.Header.Set("X-Agora-Interface", "1")
+		req.Header.Set("X-Odea-Interface", "1")
 		if cookie != nil {
 			req.AddCookie(cookie)
 		}

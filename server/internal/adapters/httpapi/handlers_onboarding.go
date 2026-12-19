@@ -63,8 +63,8 @@ func (rt *Router) registerOnboardingRoutes() {
 	// A connector's self-update never breaks (ADR 0001): the address and the
 	// field names of connectors older than /api/v3. Nothing else of /v2 is served.
 	rt.mux.HandleFunc("GET /v2/onboarding/agora/versions", rt.handleFormerOnboardingVersions)
-	rt.mux.HandleFunc("GET /api/v3/onboarding/agora/downloads/{filename}", rt.handleOnboardingDownloadByFilename)
-	rt.mux.HandleFunc("GET /api/v3/onboarding/agora/{version}/{target}", rt.handleOnboardingBinary)
+	rt.mux.HandleFunc("GET /api/v3/onboarding/odea/downloads/{filename}", rt.handleOnboardingDownloadByFilename)
+	rt.mux.HandleFunc("GET /api/v3/onboarding/odea/{version}/{target}", rt.handleOnboardingBinary)
 	rt.mux.HandleFunc("GET /api/v3/installer", rt.handleInstallerScript)
 }
 
@@ -340,7 +340,7 @@ func (rt *Router) publishedManifest(w http.ResponseWriter, r *http.Request) (*on
 }
 
 func onboardingBinaryURL(base, version, target string) string {
-	return fmt.Sprintf("%s/api/v3/onboarding/agora/%s/%s", base, version, target)
+	return fmt.Sprintf("%s/api/v3/onboarding/odea/%s/%s", base, version, target)
 }
 
 // otherMachines stands for the machines a version is published for first, in the

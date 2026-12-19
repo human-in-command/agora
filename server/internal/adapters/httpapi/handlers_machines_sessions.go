@@ -139,7 +139,7 @@ func buildMachineOpenSessionItem(
 
 func buildMachineCapabilitiesJSON(machDecl map[string]json.RawMessage) any {
 	defaultCaps := map[string]capabilityEntryJSON{
-		"agora/host.fs.browse": {
+		"odea/host.fs.browse": {
 			State:  "no",
 			Kind:   string(apiv3.CapabilityUnavailable),
 			Reason: json.RawMessage(`"no connector on this host"`),

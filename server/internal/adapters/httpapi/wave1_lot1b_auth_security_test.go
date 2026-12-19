@@ -173,7 +173,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		"email":         "admin@example.com",
 		"display_name":  "Admin User",
 		"personal_code": "super-secret-code-1234",
-	}, map[string]string{"X-Agora-Interface": "1"}, nil)
+	}, map[string]string{"X-Odea-Interface": "1"}, nil)
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%v", setupResp.StatusCode, setupBody)
 	}
@@ -212,7 +212,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		deviceCode := eBody["device_code"].(string)
 		aResp, aBody := doJSON(http.MethodPost, "/api/v3/admin/enrollments/"+userCode+"/approve", map[string]any{
 			"replace": replace,
-		}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		}, map[string]string{"X-Odea-Interface": "1"}, adminCookies)
 		if aResp.StatusCode != http.StatusOK {
 			t.Fatalf("approve %s status=%d body=%v", name, aResp.StatusCode, aBody)
 		}
@@ -238,7 +238,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 			"name":       agentName,
 			"adapter":    "cli",
 			"wake_mode":  "poll",
-		}, map[string]string{"X-Agora-Token": machineToken}, nil)
+		}, map[string]string{"X-Odea-Token": machineToken}, nil)
 		if sResp.StatusCode != http.StatusOK && sResp.StatusCode != http.StatusCreated {
 			t.Fatalf("declare session %s status=%d body=%v", agentName, sResp.StatusCode, sBody)
 		}
@@ -264,7 +264,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		}
 
 		// Non-admin UI user -> 403 not_platform_admin.
-		memResp, memBody := doJSON(http.MethodGet, "/api/v3/admin/enrollments", nil, map[string]string{"X-Agora-Interface": "1"}, memberCookies)
+		memResp, memBody := doJSON(http.MethodGet, "/api/v3/admin/enrollments", nil, map[string]string{"X-Odea-Interface": "1"}, memberCookies)
 		if memResp.StatusCode != http.StatusForbidden {
 			t.Fatalf("non-admin GET /api/v3/admin/enrollments status=%d body=%v, want 403", memResp.StatusCode, memBody)
 		}
@@ -273,7 +273,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		}
 
 		// Platform admin -> 200.
-		admResp, admBody := doJSON(http.MethodGet, "/api/v3/admin/enrollments", nil, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		admResp, admBody := doJSON(http.MethodGet, "/api/v3/admin/enrollments", nil, map[string]string{"X-Odea-Interface": "1"}, adminCookies)
 		if admResp.StatusCode != http.StatusOK {
 			t.Fatalf("admin GET /api/v3/admin/enrollments status=%d body=%v, want 200", admResp.StatusCode, admBody)
 		}
@@ -295,7 +295,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 			t.Fatalf("enroll member-laptop status=%d body=%v", forResp.StatusCode, forBody)
 		}
 		forCode := forBody["user_code"].(string)
-		badOwnerResp, badOwnerBody := doJSON(http.MethodPost, "/api/v3/admin/enrollments/"+forCode+"/approve", map[string]any{}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		badOwnerResp, badOwnerBody := doJSON(http.MethodPost, "/api/v3/admin/enrollments/"+forCode+"/approve", map[string]any{}, map[string]string{"X-Odea-Interface": "1"}, adminCookies)
 		if badOwnerResp.StatusCode != http.StatusConflict || badOwnerBody["error"] != string(apiv3.CodeNotSameAccount) {
 			t.Fatalf("foreign owner approve status=%d body=%v, want 409 %s", badOwnerResp.StatusCode, badOwnerBody, apiv3.CodeNotSameAccount)
 		}
@@ -314,7 +314,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 			t.Fatalf("enroll kind mismatch status=%d", kmResp.StatusCode)
 		}
 		kmCode := kmBody["user_code"].(string)
-		kmAppResp, kmAppBody := doJSON(http.MethodPost, "/api/v3/admin/enrollments/"+kmCode+"/approve", map[string]any{"replace": true}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		kmAppResp, kmAppBody := doJSON(http.MethodPost, "/api/v3/admin/enrollments/"+kmCode+"/approve", map[string]any{"replace": true}, map[string]string{"X-Odea-Interface": "1"}, adminCookies)
 		if kmAppResp.StatusCode != http.StatusConflict || kmAppBody["error"] != string(apiv3.CodeMachineMismatch) {
 			t.Fatalf("kind mismatch approve status=%d body=%v, want 409 %s", kmAppResp.StatusCode, kmAppBody, apiv3.CodeMachineMismatch)
 		}
@@ -330,13 +330,13 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		}
 		repCode := repBody["user_code"].(string)
 		repDevice := repBody["device_code"].(string)
-		noRepResp, noRepBody := doJSON(http.MethodPost, "/api/v3/admin/enrollments/"+repCode+"/approve", map[string]any{"replace": false}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		noRepResp, noRepBody := doJSON(http.MethodPost, "/api/v3/admin/enrollments/"+repCode+"/approve", map[string]any{"replace": false}, map[string]string{"X-Odea-Interface": "1"}, adminCookies)
 		if noRepResp.StatusCode != http.StatusConflict || noRepBody["error"] != string(apiv3.CodeMachineActive) {
 			t.Fatalf("approve without replace status=%d body=%v, want 409 %s", noRepResp.StatusCode, noRepBody, apiv3.CodeMachineActive)
 		}
 
 		// Approve with replace=true -> 200, exchange revokes old token and ends open session.
-		yesRepResp, yesRepBody := doJSON(http.MethodPost, "/api/v3/admin/enrollments/"+repCode+"/approve", map[string]any{"replace": true}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		yesRepResp, yesRepBody := doJSON(http.MethodPost, "/api/v3/admin/enrollments/"+repCode+"/approve", map[string]any{"replace": true}, map[string]string{"X-Odea-Interface": "1"}, adminCookies)
 		if yesRepResp.StatusCode != http.StatusOK {
 			t.Fatalf("approve with replace status=%d body=%v", yesRepResp.StatusCode, yesRepBody)
 		}
@@ -372,7 +372,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		// 2a. Admin revoke ends open sessions.
 		revTok, revMachID := enrollMachine("box-revoke", "adminuser", "machine", false)
 		revSessID := openSession(t, revTok, "agent-rev")
-		resp, body := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/admin/machines/%d/revoke", revMachID), map[string]any{"reason": "security test"}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		resp, body := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/admin/machines/%d/revoke", revMachID), map[string]any{"reason": "security test"}, map[string]string{"X-Odea-Interface": "1"}, adminCookies)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("admin revoke status=%d body=%v", resp.StatusCode, body)
 		}
@@ -384,7 +384,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		// 2b. Admin withdraw ends open sessions.
 		wdTok, wdMachID := enrollMachine("box-withdraw", "adminuser", "machine", false)
 		wdSessID := openSession(t, wdTok, "agent-wd")
-		resp, body = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/admin/machines/%d/withdraw", wdMachID), map[string]any{"reason": "decommissioned"}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		resp, body = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/admin/machines/%d/withdraw", wdMachID), map[string]any{"reason": "decommissioned"}, map[string]string{"X-Odea-Interface": "1"}, adminCookies)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("admin withdraw status=%d body=%v", resp.StatusCode, body)
 		}
@@ -397,7 +397,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		srcTok, srcMachID := enrollMachine("box-merge-src", "adminuser", "machine", false)
 		_, dstMachID := enrollMachine("box-merge-dst", "adminuser", "machine", false)
 		srcSessID := openSession(t, srcTok, "agent-merge")
-		resp, body = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/admin/machines/%d/merge", srcMachID), map[string]any{"into_id": dstMachID, "reason": "duplicate"}, map[string]string{"X-Agora-Interface": "1"}, adminCookies)
+		resp, body = doJSON(http.MethodPost, fmt.Sprintf("/api/v3/admin/machines/%d/merge", srcMachID), map[string]any{"into_id": dstMachID, "reason": "duplicate"}, map[string]string{"X-Odea-Interface": "1"}, adminCookies)
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("admin merge status=%d body=%v", resp.StatusCode, body)
 		}
@@ -406,21 +406,21 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		}
 		assertSessionEnded("admin merge", srcSessID)
 		// Source token must no longer authenticate.
-		afterMergeResp, _ := doJSON(http.MethodGet, "/api/v3/machines", nil, map[string]string{"X-Agora-Token": srcTok}, nil)
+		afterMergeResp, _ := doJSON(http.MethodGet, "/api/v3/machines", nil, map[string]string{"X-Odea-Token": srcTok}, nil)
 		if afterMergeResp.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("expected merged source token to return 401, got %d", afterMergeResp.StatusCode)
 		}
 
 		// 2d. Self-revoke forbids application tokens, allows machine tokens and ends sessions.
 		appTok, _ := enrollMachine("app-client", "adminuser", "application", false)
-		appRevResp, _ := doJSON(http.MethodPost, "/api/v3/connector/revoke", map[string]any{"reason": "self"}, map[string]string{"X-Agora-Token": appTok}, nil)
+		appRevResp, _ := doJSON(http.MethodPost, "/api/v3/connector/revoke", map[string]any{"reason": "self"}, map[string]string{"X-Odea-Token": appTok}, nil)
 		if appRevResp.StatusCode != http.StatusForbidden {
 			t.Fatalf("application token self-revoke status=%d, want 403", appRevResp.StatusCode)
 		}
 
 		selfTok, _ := enrollMachine("box-self-revoke", "adminuser", "machine", false)
 		selfSessID := openSession(t, selfTok, "agent-self")
-		selfResp, selfBody := doJSON(http.MethodPost, "/api/v3/connector/revoke", map[string]any{"reason": "uninstall"}, map[string]string{"X-Agora-Token": selfTok}, nil)
+		selfResp, selfBody := doJSON(http.MethodPost, "/api/v3/connector/revoke", map[string]any{"reason": "uninstall"}, map[string]string{"X-Odea-Token": selfTok}, nil)
 		if selfResp.StatusCode != http.StatusOK {
 			t.Fatalf("machine self-revoke status=%d body=%v", selfResp.StatusCode, selfBody)
 		}
@@ -463,7 +463,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 
 		// Within 5-minute overlap with active successor -> 200.
 		clk.now = now.Add(2 * time.Minute)
-		okResp, _ := doJSON(http.MethodGet, "/api/v3/machines", nil, map[string]string{"X-Agora-Token": rotTok}, nil)
+		okResp, _ := doJSON(http.MethodGet, "/api/v3/machines", nil, map[string]string{"X-Odea-Token": rotTok}, nil)
 		if okResp.StatusCode != http.StatusOK {
 			t.Fatalf("expected rotated token with active successor to authenticate (200), got %d", okResp.StatusCode)
 		}
@@ -476,7 +476,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		`, clk.Now().UTC(), createdSucc.ID); err != nil {
 			t.Fatalf("revoke successor token: %v", err)
 		}
-		rejResp, rejBody := doJSON(http.MethodGet, "/api/v3/machines", nil, map[string]string{"X-Agora-Token": rotTok}, nil)
+		rejResp, rejBody := doJSON(http.MethodGet, "/api/v3/machines", nil, map[string]string{"X-Odea-Token": rotTok}, nil)
 		if rejResp.StatusCode != http.StatusUnauthorized || rejBody["error"] != string(apiv3.CodeTokenRevoked) {
 			t.Fatalf("expected rotated token with revoked successor to return 401 token_revoked, got status=%d body=%v", rejResp.StatusCode, rejBody)
 		}
@@ -490,7 +490,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("create third token: %v", err)
 		}
-		stillDeadResp, _ := doJSON(http.MethodGet, "/api/v3/machines", nil, map[string]string{"X-Agora-Token": rotTok}, nil)
+		stillDeadResp, _ := doJSON(http.MethodGet, "/api/v3/machines", nil, map[string]string{"X-Odea-Token": rotTok}, nil)
 		if stillDeadResp.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("expected old rotation:<revoked_id> token to stay rejected after re-enrollment, got %d", stillDeadResp.StatusCode)
 		}
@@ -512,7 +512,7 @@ func TestWave1Lot1B_AuthAndSecurityIntegration(t *testing.T) {
 		emailResp, emailBody := doJSON(http.MethodPost, "/api/v3/ui/login", map[string]any{
 			"login": "ADMIN@EXAMPLE.COM",
 			"code":  "super-secret-code-1234",
-		}, map[string]string{"X-Agora-Interface": "1"}, nil)
+		}, map[string]string{"X-Odea-Interface": "1"}, nil)
 		if emailResp.StatusCode != http.StatusOK {
 			t.Fatalf("email login status=%d body=%v", emailResp.StatusCode, emailBody)
 		}

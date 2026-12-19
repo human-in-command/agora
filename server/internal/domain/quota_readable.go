@@ -7,7 +7,7 @@ import (
 	"agora/shared/apiv3"
 )
 
-const quotaReadCapKey = "agora/account.quota.read"
+const quotaReadCapKey = "odea/account.quota.read"
 
 // QuotaReadable describes whether a tool account's quotas can be read by at
 // least one machine, and the structured code/reason when they cannot.
@@ -20,7 +20,7 @@ type QuotaReadable struct {
 // EvaluateQuotaReadable computes the quota_readable state from an account's
 // merged capabilities JSON and its latest measured quota timestamp.
 //
-// When missing/missing_codes declares agora/account.quota.read absent and
+// When missing/missing_codes declares odea/account.quota.read absent and
 // present does not declare it, the account is always reported as unmeasured
 // ("no") even if an observed (turn-refusal) window was recently recorded.
 func EvaluateQuotaReadable(caps map[string]any, latestMeasured *time.Time, _ time.Time) QuotaReadable {

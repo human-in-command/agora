@@ -1,7 +1,7 @@
 package codex
 
 // The state of a session read from the daemon: the turn in progress
-// (agora/session.busy.read) and the activity (agora/session.activity.read) —
+// (odea/session.busy.read) and the activity (odea/session.activity.read) —
 // `active` is working, or waiting for the human when the daemon sets
 // waitingOnApproval (the requested command comes from the PermissionRequest hook)
 // or waitingOnUserInput; `idle` is doing nothing. Without a joined daemon:

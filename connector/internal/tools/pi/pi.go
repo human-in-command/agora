@@ -30,7 +30,7 @@
 // `.pi` resources (extensions are executable code) never load in an unattended
 // run. Pi asks no per-tool approval: its enabled built-in tools (read, bash,
 // edit, write, …) run directly with the process permissions — that is why
-// `agora/session.permission.answer` is declared absent.
+// `odea/session.permission.answer` is declared absent.
 package pi
 
 import (

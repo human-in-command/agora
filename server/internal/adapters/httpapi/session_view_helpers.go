@@ -13,21 +13,21 @@ import (
 )
 
 var defaultSessionCapabilityKeys = []string{
-	"agora/session.wake.push",
-	"agora/session.context.read",
-	"agora/session.model.read",
-	"agora/session.busy.read",
-	"agora/session.activity.read",
-	"agora/session.tokens.read",
-	"agora/session.permission.answer",
-	"agora/session.compact.trigger",
-	"agora/host.session.spawn",
-	"agora/session.terminate",
-	"agora/session.effort.set",
-	"agora/host.sessions.list",
-	"agora/host.models.list",
-	"agora/host.fs.browse",
-	"agora/account.quota.read",
+	"odea/session.wake.push",
+	"odea/session.context.read",
+	"odea/session.model.read",
+	"odea/session.busy.read",
+	"odea/session.activity.read",
+	"odea/session.tokens.read",
+	"odea/session.permission.answer",
+	"odea/session.compact.trigger",
+	"odea/host.session.spawn",
+	"odea/session.terminate",
+	"odea/session.effort.set",
+	"odea/host.sessions.list",
+	"odea/host.models.list",
+	"odea/host.fs.browse",
+	"odea/account.quota.read",
 }
 
 func defaultSessionCapabilitiesMap() map[string]any {
@@ -35,11 +35,11 @@ func defaultSessionCapabilitiesMap() map[string]any {
 	for _, k := range defaultSessionCapabilityKeys {
 		lvl := "session"
 		switch k {
-		case "agora/host.session.spawn", "agora/session.terminate", "agora/session.effort.set", "agora/host.sessions.list", "agora/host.models.list":
+		case "odea/host.session.spawn", "odea/session.terminate", "odea/session.effort.set", "odea/host.sessions.list", "odea/host.models.list":
 			lvl = "installation"
-		case "agora/host.fs.browse":
+		case "odea/host.fs.browse":
 			lvl = "machine"
-		case "agora/account.quota.read":
+		case "odea/account.quota.read":
 			lvl = "tool_account"
 		}
 		out[k] = map[string]any{
@@ -390,7 +390,7 @@ func buildSessionActivityView(now time.Time, endedAt *time.Time, pres *ports.Ses
 			"since":       nullableTime(pres.ActivitySince),
 			"age_s":       ageSec,
 			"stale":       stale,
-			"reliability": extractCapabilityReliability(rawCaps, "agora/session.activity.read"),
+			"reliability": extractCapabilityReliability(rawCaps, "odea/session.activity.read"),
 		}
 	}
 	// Occupancy is the screen's rule, decided by domain.SessionBusy.

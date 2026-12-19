@@ -168,7 +168,7 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 		"email":         "usera@example.test",
 		"display_name":  "User A",
 		"personal_code": "correct-horse-99",
-	}, map[string]string{"X-Agora-Interface": "1"}, nil)
+	}, map[string]string{"X-Odea-Interface": "1"}, nil)
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%v", setupResp.StatusCode, setupBody)
 	}
@@ -188,8 +188,8 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 		}
 
 		pubHdr := map[string]string{
-			"X-Agora-Interface": "1",
-			"X-Forwarded-For":   "198.51.100.42",
+			"X-Odea-Interface": "1",
+			"X-Forwarded-For":  "198.51.100.42",
 		}
 
 		// Legacy short code (< 8 chars) from public origin must be refused with 403 code_too_short.
@@ -347,7 +347,7 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 	})
 
 	// =========================================================================
-	// 3. Multi-user & Guest isolation + X-Agora-Passerelle header precedence
+	// 3. Multi-user & Guest isolation + X-Odea-Passerelle header precedence
 	// =========================================================================
 	// Helper to create a UI session cookie for any user ID.
 	makeUICookie := func(userID int64, raw string) []*http.Cookie {
@@ -423,14 +423,14 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 			"name": agentName,
 			"type": "codex",
 			"repo": "demo",
-		}, map[string]string{"X-Agora-Token": rawTok}, nil)
+		}, map[string]string{"X-Odea-Token": rawTok}, nil)
 		if declResp.StatusCode != http.StatusOK && declResp.StatusCode != http.StatusCreated {
 			t.Fatalf("declare session %s status=%d body=%v", agentName, declResp.StatusCode, declBody)
 		}
 		sessCode := declBody["code"].(string)
 		return map[string]string{
-			"X-Agora-Token":   rawTok,
-			"X-Agora-Session": sessCode,
+			"X-Odea-Token":   rawTok,
+			"X-Odea-Session": sessCode,
 		}, int64(declBody["session_id"].(float64))
 	}
 
@@ -483,7 +483,7 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 	teamThreadID := int64(teamThBody["id"].(float64))
 
 	t.Run("MultiUserGuestIsolationAndGatewayPrecedence", func(t *testing.T) {
-		uiHdr := map[string]string{"X-Agora-Interface": "1"}
+		uiHdr := map[string]string{"X-Odea-Interface": "1"}
 
 		// 1. Operator userb must NOT read usera's private thread documents, attachments, or gateways.
 		for _, ep := range []string{
@@ -530,7 +530,7 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 			t.Fatalf("guest GET team thread status=%d body=%v, want 404", guestGetTeamResp.StatusCode, guestGetTeamBody)
 		}
 
-		// 5. X-Agora-Passerelle header must take precedence over ambient browser odea_interface cookie.
+		// 5. X-Odea-Passerelle header must take precedence over ambient browser odea_interface cookie.
 		gwCreateResp, gwCreateBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/gateways", threadAID), map[string]any{
 			"name": "external-reviewer",
 		}, uiHdr, userACookies)
@@ -552,9 +552,9 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 			t.Fatalf("missing gateway token in %v", actBody)
 		}
 
-		// Send BOTH usera's interface session cookie (WITHOUT X-Agora-Interface) AND X-Agora-Passerelle.
+		// Send BOTH usera's interface session cookie (WITHOUT X-Odea-Interface) AND X-Odea-Passerelle.
 		gwThreadResp, gwThreadBody := doJSON(http.MethodGet, "/api/v3/gateway/thread", nil, map[string]string{
-			"X-Agora-Passerelle": gwToken,
+			"X-Odea-Passerelle": gwToken,
 		}, userACookies)
 		if gwThreadResp.StatusCode != http.StatusOK {
 			t.Fatalf("gateway request with operator cookie status=%d body=%v, want 200", gwThreadResp.StatusCode, gwThreadBody)
@@ -565,7 +565,7 @@ func TestSecurityIsolationAndPermissionsIntegration(t *testing.T) {
 	// 4. Ownership & authorization checks on blocks and threads
 	// =========================================================================
 	t.Run("BlockAndThreadOwnershipPermissions", func(t *testing.T) {
-		uiHdr := map[string]string{"X-Agora-Interface": "1"}
+		uiHdr := map[string]string{"X-Odea-Interface": "1"}
 
 		// agent1 creates a deck + text block in threadA.
 		dkResp, dkBody := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/decks", threadAID), map[string]any{

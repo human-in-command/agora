@@ -343,7 +343,7 @@ func TestAvailabilityLiaisonAttachedOnDeclareSessionPostgres(t *testing.T) {
 			type, requester_kind, requester_handle,
 			depth, state, parameters, requested_at
 		)
-		VALUES ('agora/host.session.spawn', 'human', 'owner', 1, 'in_progress', $1::jsonb, $2)
+		VALUES ('odea/host.session.spawn', 'human', 'owner', 1, 'in_progress', $1::jsonb, $2)
 		RETURNING id
 	`, fmt.Sprintf(`{"machine_id": %d, "session_key": %q, "availability_id": %d}`, machineID, sessionKey, availabilityID), now).Scan(&actionID); err != nil {
 		t.Fatalf("insert spawn action: %v", err)
@@ -392,7 +392,7 @@ func TestAvailabilityLiaisonAttachedOnDeclareSessionPostgres(t *testing.T) {
 			type, requester_kind, requester_handle,
 			depth, state, parameters, requested_at
 		)
-		VALUES ('agora/host.session.spawn', 'human', 'owner', 1, 'in_progress', $1::jsonb, $2)
+		VALUES ('odea/host.session.spawn', 'human', 'owner', 1, 'in_progress', $1::jsonb, $2)
 		RETURNING id
 	`, fmt.Sprintf(`{"machine_id": %d, "session_key": %q, "availability_id": %d}`, machineID, sessionKey2, availabilityID), now).Scan(&action2ID); err != nil {
 		t.Fatalf("insert spawn action 2: %v", err)
@@ -425,7 +425,7 @@ func TestAvailabilityLiaisonAttachedOnDeclareSessionPostgres(t *testing.T) {
 			type, requester_kind, requester_handle,
 			depth, state, parameters, requested_at
 		)
-		VALUES ('agora/host.session.spawn', 'human', 'owner', 1, 'in_progress', $1::jsonb, $2)
+		VALUES ('odea/host.session.spawn', 'human', 'owner', 1, 'in_progress', $1::jsonb, $2)
 		RETURNING id
 	`, fmt.Sprintf(`{"machine_id": %d, "session_key": %q, "availability_id": %d}`, machineID, sessionKey3, availabilityID), now).Scan(&action3ID); err != nil {
 		t.Fatalf("insert spawn action 3: %v", err)
@@ -467,7 +467,7 @@ func TestAutoHandoffAbandonedCountManualVsAutoPostgres(t *testing.T) {
 				type, target_session_id, requester_kind, requester_handle,
 				depth, state, parameters, result, requested_at
 			)
-			VALUES ('agora/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2::jsonb, $3::jsonb, $4)
+			VALUES ('odea/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2::jsonb, $3::jsonb, $4)
 		`, sid, fmt.Sprintf(`{"machine_id": %d}`, machineID), fmt.Sprintf(`{"session_id": %d}`, sid), now); err != nil {
 			t.Fatalf("insert spawn action for session %d: %v", sid, err)
 		}
@@ -631,7 +631,7 @@ func TestSweepAbandonsDoneLaunchWithoutSessionPostgres(t *testing.T) {
 				type, target_session_id, requester_kind, requester_handle,
 				depth, state, parameters, result, requested_at
 			)
-			VALUES ('agora/host.session.spawn', $3, 'operator', 'Odea', 1, 'done', '{}'::jsonb, $1::jsonb, $2)
+			VALUES ('odea/host.session.spawn', $3, 'operator', 'Odea', 1, 'done', '{}'::jsonb, $1::jsonb, $2)
 			RETURNING id
 		`, `{"detail": "workspace ready"}`, clk.Now(), sessAID).Scan(&actionID); err != nil {
 			t.Fatalf("insert launch action #%d: %v", i, err)

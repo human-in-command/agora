@@ -47,7 +47,7 @@ func TestE2EFullRecette(t *testing.T) {
 	t.Run("1_AuthAndSecurity", func(t *testing.T) {
 		// 1a. Single-account login WITHOUT the login field (code only).
 		rSoloLogin := c.do(t, http.MethodPost, "/api/v3/ui/login",
-			withHeader("X-Agora-Interface", "1"),
+			withHeader("X-Odea-Interface", "1"),
 			withJSON(t, map[string]any{
 				"code": adminPass,
 			}),
@@ -60,7 +60,7 @@ func TestE2EFullRecette(t *testing.T) {
 
 		// 1b. Standard login WITH login + code.
 		rFullLogin := c.do(t, http.MethodPost, "/api/v3/ui/login",
-			withHeader("X-Agora-Interface", "1"),
+			withHeader("X-Odea-Interface", "1"),
 			withJSON(t, map[string]any{
 				"login": c.adminLogin,
 				"code":  adminPass,
@@ -75,7 +75,7 @@ func TestE2EFullRecette(t *testing.T) {
 		// 1c. GET /api/v3/ui/session with fresh cookie.
 		rSess := c.do(t, http.MethodGet, "/api/v3/ui/session",
 			withHeader("Cookie", "odea_interface="+soloCookie),
-			withHeader("X-Agora-Interface", "1"),
+			withHeader("X-Odea-Interface", "1"),
 		)
 		rSess.RequireStatus(t, http.StatusOK)
 		sessMap := rSess.JSONMap(t)
@@ -86,13 +86,13 @@ func TestE2EFullRecette(t *testing.T) {
 		// 1d. POST /api/v3/ui/logout and verify old cookie returns 401 afterwards.
 		rLogout := c.do(t, http.MethodPost, "/api/v3/ui/logout",
 			withHeader("Cookie", "odea_interface="+soloCookie),
-			withHeader("X-Agora-Interface", "1"),
+			withHeader("X-Odea-Interface", "1"),
 		)
 		rLogout.RequireStatus(t, http.StatusOK)
 
 		rAfterLogout := c.do(t, http.MethodGet, "/api/v3/ui/me",
 			withHeader("Cookie", "odea_interface="+soloCookie),
-			withHeader("X-Agora-Interface", "1"),
+			withHeader("X-Odea-Interface", "1"),
 		)
 		if rAfterLogout.Status != http.StatusUnauthorized {
 			t.Fatalf("revoked cookie on GET /api/v3/ui/me: status = %d, want 401; body = %s", rAfterLogout.Status, string(rAfterLogout.Body))
@@ -200,7 +200,7 @@ func TestE2EFullRecette(t *testing.T) {
 		factorID := mustInt64(t, rPKReg.JSONMap(t), "id")
 
 		rLoginOpts := c.do(t, http.MethodPost, "/api/v3/ui/login/passkey/options",
-			withHeader("X-Agora-Interface", "1"),
+			withHeader("X-Odea-Interface", "1"),
 			withHeader("X-Forwarded-Proto", "https"),
 			withHeader("Origin", origin),
 		)
@@ -227,7 +227,7 @@ func TestE2EFullRecette(t *testing.T) {
 		}
 
 		rLoginVerify := c.do(t, http.MethodPost, "/api/v3/ui/login/passkey/verify",
-			withHeader("X-Agora-Interface", "1"),
+			withHeader("X-Odea-Interface", "1"),
 			withHeader("X-Forwarded-Proto", "https"),
 			withHeader("Origin", origin),
 			withJSON(t, map[string]any{
@@ -1175,12 +1175,12 @@ func TestE2EFullRecette(t *testing.T) {
 		// 7c. Declare a session, claim delivery, connect SSE /api/v3/ui/events,
 		// post UI message -> verify delivery via connector/wait + ack + SSE odea.change.
 		authConn := func() reqOpt {
-			return withHeader("X-Agora-Token", connToken)
+			return withHeader("X-Odea-Token", connToken)
 		}
 		authConnSess := func(sid string) reqOpt {
 			return func(rc *reqConfig) {
-				rc.headers["X-Agora-Token"] = connToken
-				rc.headers["X-Agora-Session"] = sid
+				rc.headers["X-Odea-Token"] = connToken
+				rc.headers["X-Odea-Session"] = sid
 			}
 		}
 
@@ -1232,7 +1232,7 @@ func TestE2EFullRecette(t *testing.T) {
 				return
 			}
 			req.Header.Set("Cookie", "odea_interface="+c.operatorCookie)
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 			req.Header.Set("Accept", "text/event-stream")
 			resp, err := (&http.Client{}).Do(req)
 			if err != nil {
@@ -1489,7 +1489,7 @@ func TestE2EFullRecette(t *testing.T) {
 		rotOldToken := mustString(t, rRotTok.JSONMap(t), "token")
 
 		rRotate := c.do(t, http.MethodPost, "/api/v3/connector/rotation",
-			withHeader("X-Agora-Token", rotOldToken),
+			withHeader("X-Odea-Token", rotOldToken),
 			withJSON(t, map[string]any{"force": true}),
 		)
 		rRotate.RequireStatus(t, http.StatusOK)
@@ -1499,7 +1499,7 @@ func TestE2EFullRecette(t *testing.T) {
 		}
 		// Verify the rotated token authenticates cleanly.
 		c.do(t, http.MethodGet, "/api/v3/connector/config",
-			withHeader("X-Agora-Token", rotNewToken),
+			withHeader("X-Odea-Token", rotNewToken),
 		).RequireStatus(t, http.StatusOK)
 
 		// 7h. max level pre-flight for an agent without approval (409 human_approval_required).

@@ -135,10 +135,10 @@ func TestProjectsDirectoryEndToEndPostgresAndHTTP(t *testing.T) {
 		return resp.StatusCode, decoded, string(raw)
 	}
 
-	authMachineA := map[string]string{"X-Agora-Token": rawTokA}
+	authMachineA := map[string]string{"X-Odea-Token": rawTokA}
 	authOperatorA := map[string]string{
-		"Cookie":            "odea_interface=" + setupRes.CookieToken,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + setupRes.CookieToken,
+		"X-Odea-Interface": "1",
 	}
 
 	// Declare sessions on host-a: alice (repo agora), bob (repo agora), p1owner (repo billing-core), ext (repo agora).
@@ -163,11 +163,11 @@ func TestProjectsDirectoryEndToEndPostgresAndHTTP(t *testing.T) {
 
 	authSess := func(id int64) map[string]string {
 		return map[string]string{
-			"X-Agora-Token":   rawTokA,
-			"X-Agora-Session": fmt.Sprintf("%d", id),
+			"X-Odea-Token":   rawTokA,
+			"X-Odea-Session": fmt.Sprintf("%d", id),
 		}
 	}
-	authMachineB := map[string]string{"X-Agora-Token": rawTokB}
+	authMachineB := map[string]string{"X-Odea-Token": rawTokB}
 
 	// 1. Create project 1 & verify tenant B gets 404.
 	st, p1Map, raw := doJSON(http.MethodPost, "/api/v3/projects", authSess(aliceID), map[string]any{
@@ -343,7 +343,7 @@ func TestProjectsDirectoryEndToEndPostgresAndHTTP(t *testing.T) {
 
 	// Guest querying /api/v3/threads/{id}/sheets MUST receive 0 sheets.
 	st, gsMap, raw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/sheets", extThreadID), map[string]string{
-		"X-Agora-Passerelle": rawGWTok,
+		"X-Odea-Passerelle": rawGWTok,
 	}, nil)
 	if st != http.StatusOK {
 		t.Fatalf("guest GET sheets: status=%d raw=%s", st, raw)

@@ -211,19 +211,19 @@ func (*Agent) ReplyFooter() bool { return true }
 // AllMeans: contract.AllMeans.
 func (*Agent) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/host.session.spawn": {Via: "opencode run --format json --dir <repo> --auto, declared by the connector " +
+		"odea/host.session.spawn": {Via: "opencode run --format json --dir <repo> --auto, declared by the connector " +
 			"before its first turn (key: the spawn job)", Reliability: contract.Observed},
-		"agora/session.wake.push": {Via: "one opencode run --session <ses_…> turn per batch of messages",
+		"odea/session.wake.push": {Via: "one opencode run --session <ses_…> turn per batch of messages",
 			Reliability: contract.Observed},
-		"agora/session.terminate":  {Via: "current turn process tree killed, no more resumes", Reliability: contract.Assumed},
-		"agora/session.model.read": {Via: "the spawn model, passed on each turn (--model)", Reliability: contract.Observed},
-		"agora/session.busy.read": {Via: "the opencode turn started by the connector is still running (tracked process)",
+		"odea/session.terminate":  {Via: "current turn process tree killed, no more resumes", Reliability: contract.Assumed},
+		"odea/session.model.read": {Via: "the spawn model, passed on each turn (--model)", Reliability: contract.Observed},
+		"odea/session.busy.read": {Via: "the opencode turn started by the connector is still running (tracked process)",
 			Reliability: contract.Observed},
-		"agora/session.activity.read": {Via: "working during a turn started by the connector, idle between turns; " +
+		"odea/session.activity.read": {Via: "working during a turn started by the connector, idle between turns; " +
 			"permissions approved by --auto", Reliability: contract.Observed},
-		"agora/session.tokens.read": {Via: "step_finish tokens of each turn, summed over the conversation",
+		"odea/session.tokens.read": {Via: "step_finish tokens of each turn, summed over the conversation",
 			Reliability: contract.Observed},
-		"agora/session.context.read": {Via: "total tokens of the last step_finish: the fill level of the last model call",
+		"odea/session.context.read": {Via: "total tokens of the last step_finish: the fill level of the last model call",
 			Reliability: contract.Observed},
 	}
 }
@@ -231,8 +231,8 @@ func (*Agent) AllMeans() map[string]contract.Means {
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger": "no on-demand compaction in opencode run",
-		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
+		"odea/session.compact.trigger": "no on-demand compaction in opencode run",
+		"odea/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}
 }
 

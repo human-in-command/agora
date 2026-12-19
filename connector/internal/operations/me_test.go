@@ -246,7 +246,7 @@ func TestMeLocalMetricOnFirstTurnAndFirstPollWait(t *testing.T) {
 
 	// 3. Even without a local tool, if the Odea server already declares the capability as "oui" but `mesures` is still null, the message also says "pas encore mesuré".
 	gCap := NewOnes(v3fake.Call(t, func(meth, path string, body any) (any, error) {
-		return object(t, `{"mesures": null, "capacites": {"agora/session.context.read": {"etat": "oui"}}}`), nil
+		return object(t, `{"mesures": null, "capacites": {"odea/session.context.read": {"etat": "oui"}}}`), nil
 	}), &local.Identification{SessionID: 61, Code: "ralab", AgentType: "zcode", Source: "variable", Detail: "ODEA_SESSION_ID"}, nil)
 	sCap, err := gCap.self(A{}, nil)
 	if err != nil {

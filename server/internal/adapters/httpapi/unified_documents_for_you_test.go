@@ -130,7 +130,7 @@ func TestUIForYouIncludesCustomChoicesReadyDecksOnly(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v3/ui/for-you", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Cookie", "odea_interface="+rawTok)
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -257,7 +257,7 @@ func TestRedeliveredReadyDeckReappearsAfterPriorFiling(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.RemoteAddr = "127.0.0.1:1234"
 		req.Header.Set("Cookie", "odea_interface="+rawTok)
-		req.Header.Set("X-Agora-Interface", "1")
+		req.Header.Set("X-Odea-Interface", "1")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {

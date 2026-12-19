@@ -8,7 +8,7 @@ var _ contract.NotApplicable = (*Agent)(nil)
 // headless execution mode.
 func (*Agent) NotApplicable() map[string]string {
 	return map[string]string{
-		"agora/session.permission.answer": "pi runs its enabled built-in tools (read, bash, edit, write, …) without per-call approval; the run is launched --no-approve and the repository is approved in Odea",
-		"agora/host.sessions.list":        "only conversations spawned by the connector are tracked",
+		"odea/session.permission.answer": "pi runs its enabled built-in tools (read, bash, edit, write, …) without per-call approval; the run is launched --no-approve and the repository is approved in Odea",
+		"odea/host.sessions.list":        "only conversations spawned by the connector are tracked",
 	}
 }

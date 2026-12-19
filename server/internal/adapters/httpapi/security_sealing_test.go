@@ -195,7 +195,7 @@ func TestSecuritySealing_PG17(t *testing.T) {
 		"display_name":      "Owner A",
 		"organization_name": "Sec Org",
 		"personal_code":     "SecSealA!2026",
-	}, map[string]string{"X-Agora-Interface": "1"}, nil)
+	}, map[string]string{"X-Odea-Interface": "1"}, nil)
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup owner-a: status=%d body=%s", setupResp.StatusCode, setupRaw)
 	}
@@ -272,13 +272,13 @@ func TestSecuritySealing_PG17(t *testing.T) {
 		}
 
 		// Non-admin user MUST receive 403.
-		nonAdminResp, _, nonAdminRaw := doJSON(http.MethodGet, "/api/v3/enroll/"+userCode, nil, map[string]string{"X-Agora-Interface": "1"}, []*http.Cookie{cookieB})
+		nonAdminResp, _, nonAdminRaw := doJSON(http.MethodGet, "/api/v3/enroll/"+userCode, nil, map[string]string{"X-Odea-Interface": "1"}, []*http.Cookie{cookieB})
 		if nonAdminResp.StatusCode != http.StatusForbidden {
 			t.Fatalf("non-admin GET /api/v3/enroll/%s status=%d, want 403: %s", userCode, nonAdminResp.StatusCode, nonAdminRaw)
 		}
 
 		// Platform admin MUST receive 200.
-		adminResp, adminBody, adminRaw := doJSON(http.MethodGet, "/api/v3/enroll/"+userCode, nil, map[string]string{"X-Agora-Interface": "1"}, []*http.Cookie{cookieA})
+		adminResp, adminBody, adminRaw := doJSON(http.MethodGet, "/api/v3/enroll/"+userCode, nil, map[string]string{"X-Odea-Interface": "1"}, []*http.Cookie{cookieA})
 		if adminResp.StatusCode != http.StatusOK || adminBody["machine"] != "secret-workstation" {
 			t.Fatalf("admin GET /api/v3/enroll/%s status=%d body=%s", userCode, adminResp.StatusCode, adminRaw)
 		}
@@ -287,15 +287,15 @@ func TestSecuritySealing_PG17(t *testing.T) {
 	// --- 2. P1-02: Public IP rejects non-Secure odea_interface cookie on UI endpoints ---
 	t.Run("P1-02_PublicIPRejectsLANCookie", func(t *testing.T) {
 		// Direct LAN request with odea_interface works.
-		lanResp, lanBody, _ := doJSON(http.MethodGet, "/api/v3/ui/session", nil, map[string]string{"X-Agora-Interface": "1"}, []*http.Cookie{cookieB})
+		lanResp, lanBody, _ := doJSON(http.MethodGet, "/api/v3/ui/session", nil, map[string]string{"X-Odea-Interface": "1"}, []*http.Cookie{cookieB})
 		if lanResp.StatusCode != http.StatusOK || lanBody["authenticated"] != true {
 			t.Fatalf("LAN /ui/session with odea_interface failed: status=%d body=%v", lanResp.StatusCode, lanBody)
 		}
 
 		// Public IP (via X-Forwarded-For from loopback test server) with odea_interface MUST be unauthenticated.
 		pubResp, pubBody, _ := doJSON(http.MethodGet, "/api/v3/ui/session", nil, map[string]string{
-			"X-Agora-Interface": "1",
-			"X-Forwarded-For":   "203.0.113.99",
+			"X-Odea-Interface": "1",
+			"X-Forwarded-For":  "203.0.113.99",
 		}, []*http.Cookie{cookieB})
 		if pubResp.StatusCode != http.StatusOK || pubBody["authenticated"] != false {
 			t.Fatalf("public IP /ui/session accepted odea_interface cookie: status=%d body=%v", pubResp.StatusCode, pubBody)
@@ -303,8 +303,8 @@ func TestSecuritySealing_PG17(t *testing.T) {
 
 		// Public IP with odea_interface hitting protected /ui/for-you MUST get 401.
 		forYouPub, _, _ := doJSON(http.MethodGet, "/api/v3/ui/for-you", nil, map[string]string{
-			"X-Agora-Interface": "1",
-			"X-Forwarded-For":   "203.0.113.99",
+			"X-Odea-Interface": "1",
+			"X-Forwarded-For":  "203.0.113.99",
 		}, []*http.Cookie{cookieB})
 		if forYouPub.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("public IP /ui/for-you with odea_interface status=%d, want 401", forYouPub.StatusCode)
@@ -313,8 +313,8 @@ func TestSecuritySealing_PG17(t *testing.T) {
 		// Public IP with __Host-odea_interface IS accepted.
 		hostCookieB := &http.Cookie{Name: "__Host-odea_interface", Value: rawCookieB}
 		pubHostResp, pubHostBody, _ := doJSON(http.MethodGet, "/api/v3/ui/session", nil, map[string]string{
-			"X-Agora-Interface": "1",
-			"X-Forwarded-For":   "203.0.113.99",
+			"X-Odea-Interface": "1",
+			"X-Forwarded-For":  "203.0.113.99",
 		}, []*http.Cookie{hostCookieB})
 		if pubHostResp.StatusCode != http.StatusOK || pubHostBody["authenticated"] != true {
 			t.Fatalf("public IP /ui/session with __Host-odea_interface failed: status=%d body=%v", pubHostResp.StatusCode, pubHostBody)
@@ -452,10 +452,10 @@ func TestSecuritySealing_PG17(t *testing.T) {
 	// --- 3. P0-03: 6 cross-owner masking surfaces + external anti-injection marker ---
 	t.Run("P0-03_CrossOwnerMaskingAllSurfaces", func(t *testing.T) {
 		forbidden := []string{"alpha-vault-box", "alpha-vault-repo", "av001", "av000"}
-		uiHdrsB := map[string]string{"X-Agora-Interface": "1"}
+		uiHdrsB := map[string]string{"X-Odea-Interface": "1"}
 		agentHdrsB := map[string]string{
-			"X-Agora-Token":   rawTokB,
-			"X-Agora-Session": "bw001",
+			"X-Odea-Token":   rawTokB,
+			"X-Odea-Session": "bw001",
 		}
 
 		// (1) GET /api/v3/ui/for-you as User B

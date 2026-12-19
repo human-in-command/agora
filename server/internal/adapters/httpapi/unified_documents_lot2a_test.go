@@ -149,8 +149,8 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 			t.Fatalf("seed session %s: %v", agentName, err)
 		}
 		return aID, sID, map[string]string{
-			"X-Agora-Token":   rawTok,
-			"X-Agora-Session": sessCode,
+			"X-Odea-Token":   rawTok,
+			"X-Odea-Session": sessCode,
 		}
 	}
 
@@ -183,8 +183,8 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 	}
 
 	uiHdr := map[string]string{
-		"Cookie":            "odea_interface=" + rawUITok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + rawUITok,
+		"X-Odea-Interface": "1",
 	}
 
 	doJSON := func(method, path string, payload any, headers map[string]string) (int, map[string]any) {
@@ -676,13 +676,13 @@ func TestUnifiedDocumentsLot2AIntegration(t *testing.T) {
 		}
 	})
 
-	// 6. Alias telemetry header X-Agora-Alias and unattached attachment sweeper.
+	// 6. Alias telemetry header X-Odea-Alias and unattached attachment sweeper.
 	t.Run("AliasTelemetryAndAttachmentSweeper", func(t *testing.T) {
 		logBuf.Reset()
 		hdrWithAlias := map[string]string{
-			"X-Agora-Token":   hdrA1["X-Agora-Token"],
-			"X-Agora-Session": hdrA1["X-Agora-Session"],
-			"X-Agora-Alias":   "deposer",
+			"X-Odea-Token":   hdrA1["X-Odea-Token"],
+			"X-Odea-Session": hdrA1["X-Odea-Session"],
+			"X-Odea-Alias":   "deposer",
 		}
 		code, _ := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/decks", threadID), nil, hdrWithAlias)
 		if code != http.StatusOK {

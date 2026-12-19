@@ -534,7 +534,7 @@ const nomadSkill = `---
 name: agora
 ---
 Les hooks agora-hook déclarent la session au démarrage.
-curl -s -H "X-Agora-Token: $(cat ~/.config/agora/token)" "$AGORA_URL/v2/threads?palier=frais"
+curl -s -H "X-Odea-Token: $(cat ~/.config/agora/token)" "$AGORA_URL/v2/threads?palier=frais"
 `
 
 func TestNomadSkillProposed(t *testing.T) {

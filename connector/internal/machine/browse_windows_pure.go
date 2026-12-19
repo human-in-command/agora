@@ -1,6 +1,6 @@
 package machine
 
-// The folder browser on Windows (`agora/host.fs.browse`): ListDir on
+// The folder browser on Windows (`odea/host.fs.browse`): ListDir on
 // Windows paths, the disk injected (WindowsDisk) — compiled everywhere,
 // and tested on Linux. windows.go plugs it into the real disk.
 //

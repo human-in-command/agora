@@ -165,7 +165,7 @@ func observabilityMiddleware(logger *slog.Logger, metrics *Metrics, telemetry *u
 
 			next.ServeHTTP(tracker, r)
 
-			if alias := strings.TrimSpace(r.Header.Get("X-Agora-Alias")); alias != "" {
+			if alias := strings.TrimSpace(r.Header.Get("X-Odea-Alias")); alias != "" {
 				if logger != nil {
 					logger.Info("alias used", slog.String("alias", alias), slog.String("path", r.URL.Path))
 				} else {
@@ -225,7 +225,7 @@ func authMiddleware(authSvc *app.AuthService, logger *slog.Logger) func(http.Han
 			}
 
 			// Signed ?token=... attachment downloads (used by <img>, <video>, <audio>
-			// tags that cannot attach X-Agora-Interface) are verified directly by the
+			// tags that cannot attach X-Odea-Interface) are verified directly by the
 			// attachment handler via HMAC signature and expiry, even when the browser
 			// also sends the interface session cookie.
 			if isSignedAttachmentDownloadRequest(r) {
@@ -236,13 +236,13 @@ func authMiddleware(authSvc *app.AuthService, logger *slog.Logger) func(http.Han
 			creds := extractCredentials(r)
 			// Signed attachment download/preview/thumbnail requests carrying ?token=...
 			// are used by browser subresources (<img>, <a>, <video>) that send the
-			// session cookie automatically without X-Agora-Interface: 1. When no explicit
+			// session cookie automatically without X-Odea-Interface: 1. When no explicit
 			// auth header is present, bypass cookie resolution so the handler verifies
 			// the HMAC token directly instead of rejecting with 403.
 			if isSignedAttachmentDownloadRequest(r) &&
 				!creds.HasInterfaceHdr &&
-				strings.TrimSpace(r.Header.Get("X-Agora-Token")) == "" &&
-				strings.TrimSpace(r.Header.Get("X-Agora-Passerelle")) == "" {
+				strings.TrimSpace(r.Header.Get("X-Odea-Token")) == "" &&
+				strings.TrimSpace(r.Header.Get("X-Odea-Passerelle")) == "" {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -255,7 +255,7 @@ func authMiddleware(authSvc *app.AuthService, logger *slog.Logger) func(http.Han
 				WriteError(w, r, logger, domain.Unauthorized(
 					apiv3.CodeMissingToken,
 					"Authentication is required for this endpoint.",
-					"Provide X-Agora-Token, an interface session cookie, or X-Agora-Passerelle.",
+					"Provide X-Odea-Token, an interface session cookie, or X-Odea-Passerelle.",
 				))
 				return
 			}
@@ -263,7 +263,7 @@ func authMiddleware(authSvc *app.AuthService, logger *slog.Logger) func(http.Han
 				WriteError(w, r, logger, domain.Unauthorized(
 					apiv3.CodeAccessDenied,
 					"Gateway tokens are restricted to /api/v3/gateway/* routes.",
-					"Use the /api/v3/gateway/thread endpoint with X-Agora-Passerelle.",
+					"Use the /api/v3/gateway/thread endpoint with X-Odea-Passerelle.",
 				))
 				return
 			}
@@ -291,10 +291,10 @@ func readInterfaceCookie(r *http.Request) string {
 }
 
 func extractCredentials(r *http.Request) app.AuthCredentials {
-	machineToken := r.Header.Get("X-Agora-Token")
-	sessionRef := r.Header.Get("X-Agora-Session")
-	gatewayToken := r.Header.Get("X-Agora-Passerelle")
-	hasInterfaceHdr := strings.TrimSpace(r.Header.Get("X-Agora-Interface")) == "1"
+	machineToken := r.Header.Get("X-Odea-Token")
+	sessionRef := r.Header.Get("X-Odea-Session")
+	gatewayToken := r.Header.Get("X-Odea-Passerelle")
+	hasInterfaceHdr := strings.TrimSpace(r.Header.Get("X-Odea-Interface")) == "1"
 	// Browser EventSource cannot attach custom headers; allow cookie-only auth on
 	// the read-only SSE stream endpoint.
 	if !hasInterfaceHdr && r.Method == http.MethodGet && r.URL.Path == "/api/v3/ui/events" {
@@ -357,7 +357,7 @@ func isPublicRoute(method, path string) bool {
 		return method == http.MethodPost
 	}
 	if (method == http.MethodGet || method == http.MethodHead) &&
-		strings.HasPrefix(path, "/api/v3/onboarding/agora/") &&
+		strings.HasPrefix(path, "/api/v3/onboarding/odea/") &&
 		strings.Count(path, "/") == 6 {
 		return true
 	}

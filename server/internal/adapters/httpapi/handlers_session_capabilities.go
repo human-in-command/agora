@@ -112,7 +112,7 @@ func (rt *Router) handleGetSessionCapabilitiesFallback(w http.ResponseWriter, r 
 	wakeReason := "no active push deliverer"
 	if wakeYes {
 		wakeReason = "delivered by connector"
-		caps["agora/session.wake.push"] = map[string]any{
+		caps["odea/session.wake.push"] = map[string]any{
 			"state":  "yes",
 			"kind":   "yes",
 			"reason": nil,
@@ -172,7 +172,7 @@ func buildSessionWakeupSummary(wakeMode string, endedAt *time.Time, deliverer *s
 		wakeSource = "ended"
 		wakeReason = "session has ended"
 		wakeYes = false
-	} else if wc, ok := caps["agora/session.wake.push"].(map[string]any); ok {
+	} else if wc, ok := caps["odea/session.wake.push"].(map[string]any); ok {
 		if st, _ := wc["state"].(string); st == "yes" {
 			wakeYes = true
 			wakeSource = "connector"
@@ -473,10 +473,10 @@ func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[s
 	sessionDeclared := applyCapabilityScopeDeclaration(caps, "session", in.SessionCaps, true)
 
 	// Only fall back to connector-inferred push wake when the connector's session
-	// declaration did not already settle agora/session.wake.push (preserving
+	// declaration did not already settle odea/session.wake.push (preserving
 	// explicit wake refusals such as IDE_TURN "receives on the next IDE turn").
-	if !sessionDeclared["agora/session.wake.push"] && in.Deliverer != nil && *in.Deliverer == "connector" {
-		caps["agora/session.wake.push"] = map[string]any{
+	if !sessionDeclared["odea/session.wake.push"] && in.Deliverer != nil && *in.Deliverer == "connector" {
+		caps["odea/session.wake.push"] = map[string]any{
 			"state":  "yes",
 			"kind":   "yes",
 			"reason": nil,
@@ -488,11 +488,11 @@ func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[s
 
 func capabilityLevel(key string) string {
 	switch key {
-	case "agora/host.session.spawn", "agora/session.terminate", "agora/session.effort.set", "agora/host.sessions.list", "agora/host.models.list":
+	case "odea/host.session.spawn", "odea/session.terminate", "odea/session.effort.set", "odea/host.sessions.list", "odea/host.models.list":
 		return "installation"
-	case "agora/host.fs.browse":
+	case "odea/host.fs.browse":
 		return "machine"
-	case "agora/account.quota.read":
+	case "odea/account.quota.read":
 		return "tool_account"
 	default:
 		return "session"

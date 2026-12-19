@@ -71,7 +71,7 @@ func TestForYouRepoApprovals(t *testing.T) {
 		"display_name":      "Owner",
 		"organization_name": "Org Repo",
 		"personal_code":     "owner-secret-code-1234",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -82,8 +82,8 @@ func TestForYouRepoApprovals(t *testing.T) {
 		}
 	}
 	opHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	var ownerUserID int64
@@ -115,7 +115,7 @@ func TestForYouRepoApprovals(t *testing.T) {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	var machineID int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM machines WHERE name = 'workstation-1'`).Scan(&machineID); err != nil {
@@ -138,8 +138,8 @@ func TestForYouRepoApprovals(t *testing.T) {
 	}
 	_ = json.Unmarshal(sessBody, &sessOut)
 	agentHeaders := map[string]string{
-		"X-Agora-Token":   tokOut.Token,
-		"X-Agora-Session": fmt.Sprintf("%d", sessOut.SessionID),
+		"X-Odea-Token":   tokOut.Token,
+		"X-Odea-Session": fmt.Sprintf("%d", sessOut.SessionID),
 	}
 
 	fetchForYou := func() (int, []map[string]any) {

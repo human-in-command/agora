@@ -22,7 +22,7 @@ func (s *MessagingService) CreateThread(ctx context.Context, actor domain.Actor,
 		return domain.ThreadDetail{}, domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active session or operator account is required to open a thread.",
-			"Provide X-Agora-Session or an interface session cookie.",
+			"Provide X-Odea-Session or an interface session cookie.",
 		)
 	}
 	subject, goal, access, err := validateCreateThreadInput(in)

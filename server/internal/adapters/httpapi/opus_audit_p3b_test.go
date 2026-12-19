@@ -146,12 +146,12 @@ func TestOpusAuditP3BFixesIntegration(t *testing.T) {
 		}
 	}
 	user1Headers := map[string]string{
-		"Cookie":            "odea_interface=" + user1UITok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + user1UITok,
+		"X-Odea-Interface": "1",
 	}
 	user2Headers := map[string]string{
-		"Cookie":            "odea_interface=" + user2UITok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + user2UITok,
+		"X-Odea-Interface": "1",
 	}
 
 	// Seed organization and shared team for User 1 and User 2.

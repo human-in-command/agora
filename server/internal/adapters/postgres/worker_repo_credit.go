@@ -164,7 +164,7 @@ func (r *WorkerRepo) ListRecentProviderLaunchOutcomes(
 		LEFT JOIN installations i ON i.id = a.target_installation_id
 		LEFT JOIN machines m ON m.id = i.machine_id
 		LEFT JOIN tool_accounts ta ON ta.id = COALESCE(a.target_tool_account_id, i.tool_account_id)
-		WHERE a.type IN ('agora/host.session.spawn', 'launch')
+		WHERE a.type IN ('odea/host.session.spawn', 'launch')
 		  AND a.state IN ('done', 'failed')
 		  AND COALESCE(a.finished_at, a.requested_at) >= $2
 		  AND COALESCE(a.parameters->>'credit_switch', '') <> 'true'

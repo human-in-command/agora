@@ -828,7 +828,7 @@ func TestMigrateSQLiteToPostgresAndServe(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v3/health?deep=true", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	req.AddCookie(&http.Cookie{Name: "odea_interface", Value: rawUIToken})
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -853,7 +853,7 @@ func TestMigrateSQLiteToPostgresAndServe(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/api/v3/threads", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.AddCookie(&http.Cookie{Name: "odea_interface", Value: rawUIToken})
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v3/threads = %d: %s", rec.Code, rec.Body.String())
@@ -867,7 +867,7 @@ func TestMigrateSQLiteToPostgresAndServe(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/api/v3/threads/42/messages", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.AddCookie(&http.Cookie{Name: "odea_interface", Value: rawUIToken})
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v3/threads/42/messages = %d: %s", rec.Code, rec.Body.String())
@@ -881,7 +881,7 @@ func TestMigrateSQLiteToPostgresAndServe(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/api/v3/projects", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.AddCookie(&http.Cookie{Name: "odea_interface", Value: rawUIToken})
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/v3/projects = %d: %s", rec.Code, rec.Body.String())

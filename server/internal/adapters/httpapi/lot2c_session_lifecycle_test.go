@@ -65,7 +65,7 @@ func TestSessionLifecycleDeclarationResumeAndClose(t *testing.T) {
 		"organization_name": "Test Org", "personal_code": "super-secret-code-1234"
 	}`)))
 	setupReq.Header.Set("Content-Type", "application/json")
-	setupReq.Header.Set("X-Agora-Interface", "1")
+	setupReq.Header.Set("X-Odea-Interface", "1")
 	setupResp, err := client.http.Do(setupReq)
 	if err != nil {
 		t.Fatalf("setup request: %v", err)
@@ -77,7 +77,7 @@ func TestSessionLifecycleDeclarationResumeAndClose(t *testing.T) {
 			opCookie = ck.Name + "=" + ck.Value
 		}
 	}
-	opHeaders := map[string]string{"Cookie": opCookie, "X-Agora-Interface": "1"}
+	opHeaders := map[string]string{"Cookie": opCookie, "X-Odea-Interface": "1"}
 
 	enr := client.mustJSON(http.MethodPost, "/api/v3/enroll", nil, map[string]any{
 		"machine": "workstation", "account": "owner", "kind": "machine",
@@ -86,7 +86,7 @@ func TestSessionLifecycleDeclarationResumeAndClose(t *testing.T) {
 	tok := client.mustJSON(http.MethodPost, "/api/v3/enroll/token", nil, map[string]any{
 		"device_code": enr["device_code"].(string),
 	}, http.StatusOK)
-	machHeaders := map[string]string{"X-Agora-Token": tok["token"].(string)}
+	machHeaders := map[string]string{"X-Odea-Token": tok["token"].(string)}
 
 	var ownerUserID int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE login = 'owner'`).Scan(&ownerUserID); err != nil {
@@ -218,7 +218,7 @@ func TestSessionLifecycleDeclarationResumeAndClose(t *testing.T) {
 		starter := client.mustJSON(http.MethodPost, "/api/v3/sessions", machHeaders, map[string]any{
 			"name": "starter", "agent_type": "claude-code", "repo": "demo",
 		}, http.StatusOK)
-		starterHeaders := map[string]string{"X-Agora-Token": tok["token"].(string), "X-Agora-Session": starter["code"].(string)}
+		starterHeaders := map[string]string{"X-Odea-Token": tok["token"].(string), "X-Odea-Session": starter["code"].(string)}
 		th := client.mustJSON(http.MethodPost, "/api/v3/threads", opHeaders, map[string]any{
 			"subject":      "Pending invitation thread",
 			"participants": []string{"starter@workstation#" + starter["code"].(string)},
@@ -278,7 +278,7 @@ func TestSessionLifecycleDeclarationResumeAndClose(t *testing.T) {
 		}, http.StatusOK)
 		creatorSID := int64(creator["session_id"].(float64))
 		peerSID := int64(peer["session_id"].(float64))
-		creatorHeaders := map[string]string{"X-Agora-Token": tok["token"].(string), "X-Agora-Session": creator["code"].(string)}
+		creatorHeaders := map[string]string{"X-Odea-Token": tok["token"].(string), "X-Odea-Session": creator["code"].(string)}
 
 		var creatorAgentID, peerAgentID int64
 		_ = pool.QueryRow(ctx, `SELECT agent_id FROM sessions WHERE id = $1`, creatorSID).Scan(&creatorAgentID)

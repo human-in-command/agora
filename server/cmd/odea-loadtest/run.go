@@ -53,8 +53,8 @@ func runLoadTest(ctx context.Context, cfg config) (report, error) {
 		runID:  runID,
 		sem:    make(chan struct{}, cfg.Concurrency),
 		opHeaders: map[string]string{
-			"Cookie":            "odea_interface=" + opCookie,
-			"X-Agora-Interface": "1",
+			"Cookie":           "odea_interface=" + opCookie,
+			"X-Odea-Interface": "1",
 		},
 	}
 
@@ -177,7 +177,7 @@ func (l *loadRun) declareSessions(ctx context.Context, validMachines []enrolledM
 func (l *loadRun) declareSession(ctx context.Context, mi, si int, m enrolledMachine) (declaredSession, bool) {
 	sName := fmt.Sprintf("lt-%d-m%d-s%d", l.runID, mi, si)
 	st, res, _, dur, err := l.client.doJSON(ctx, l.client.httpClient, http.MethodPost, "/api/v3/sessions",
-		map[string]string{"X-Agora-Token": m.Token},
+		map[string]string{"X-Odea-Token": m.Token},
 		map[string]any{
 			"agent_type":  "gemini",
 			"adapter":     "gemini",
@@ -243,7 +243,7 @@ func (l *loadRun) pollLoop(pollCtx context.Context, m enrolledMachine, pollPath 
 			return
 		}
 		st, _, _, _, err := l.client.doJSON(pollCtx, l.client.pollClient, http.MethodGet, pollPath,
-			map[string]string{"X-Agora-Token": m.Token}, nil)
+			map[string]string{"X-Odea-Token": m.Token}, nil)
 		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) && pollCtx.Err() != nil {
 				return
@@ -301,8 +301,8 @@ func (l *loadRun) openThreads(ctx context.Context, sessions []declaredSession) [
 func (l *loadRun) openThread(ctx context.Context, ti int, creator, peer declaredSession) (threadTarget, bool) {
 	st, res, _, dur, err := l.client.doJSON(ctx, l.client.httpClient, http.MethodPost, "/api/v3/threads",
 		map[string]string{
-			"X-Agora-Token":   creator.MachineToken,
-			"X-Agora-Session": creator.IDStr,
+			"X-Odea-Token":   creator.MachineToken,
+			"X-Odea-Session": creator.IDStr,
 		},
 		map[string]any{
 			"subject":      fmt.Sprintf("Loadtest thread %d-%d", l.runID, ti),
@@ -357,8 +357,8 @@ func (l *loadRun) postMessage(ctx context.Context, idx int, target threadTarget)
 	path := fmt.Sprintf("/api/v3/threads/%d/messages", target.ID)
 	st, _, _, dur, err := l.client.doJSON(ctx, l.client.httpClient, http.MethodPost, path,
 		map[string]string{
-			"X-Agora-Token":   target.Creator.MachineToken,
-			"X-Agora-Session": target.Creator.IDStr,
+			"X-Odea-Token":   target.Creator.MachineToken,
+			"X-Odea-Session": target.Creator.IDStr,
 		},
 		map[string]any{
 			"content": fmt.Sprintf("Loadtest message #%d (run %d)", idx+1, l.runID),

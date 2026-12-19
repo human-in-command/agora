@@ -187,36 +187,36 @@ const (
 // WhyNot: what ZCode cannot do, and why.
 func (*ZCode) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger": "session/compact only exists in app-server, for sessions of its " +
+		"odea/session.compact.trigger": "session/compact only exists in app-server, for sessions of its " +
 			"own process",
-		"agora/host.sessions.list": "ZCode has no registry of live sessions",
+		"odea/host.sessions.list": "ZCode has no registry of live sessions",
 	}
 }
 
 // AllMeans: the `@implementation` of each capability.
 func (*ZCode) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/session.wake.push":    {Via: "ZCode mailbox (~/.zcode/mailbox/<session>/unread)", Reliability: contract.Observed},
-		"agora/session.context.read": {Via: "local ZCode database: input_tokens of the last main_turn request", Reliability: contract.Observed},
-		"agora/session.model.read":   {Via: "local ZCode database: model_id of the last main_turn request", Reliability: contract.Observed},
-		"agora/session.busy.read": {Via: "local ZCode database: last message of the session (user, or unfinished " +
+		"odea/session.wake.push":    {Via: "ZCode mailbox (~/.zcode/mailbox/<session>/unread)", Reliability: contract.Observed},
+		"odea/session.context.read": {Via: "local ZCode database: input_tokens of the last main_turn request", Reliability: contract.Observed},
+		"odea/session.model.read":   {Via: "local ZCode database: model_id of the last main_turn request", Reliability: contract.Observed},
+		"odea/session.busy.read": {Via: "local ZCode database: last message of the session (user, or unfinished " +
 			"assistant or tool call), closed by turn_usage", Reliability: contract.Observed},
-		"agora/session.activity.read": {Via: "local ZCode database: same as turn state (working or idle); permission " +
+		"odea/session.activity.read": {Via: "local ZCode database: same as turn state (working or idle); permission " +
 			"waits are not visible there", Reliability: contract.Observed},
-		"agora/session.tokens.read": {Via: "local ZCode database: sum of session model_usage (uncached input), " +
+		"odea/session.tokens.read": {Via: "local ZCode database: sum of session model_usage (uncached input), " +
 			"excluding subagents", Reliability: contract.Observed},
-		"agora/host.session.spawn": {Via: "held zcode app-server engine session, wake-up via session/send",
+		"odea/host.session.spawn": {Via: "held zcode app-server engine session, wake-up via session/send",
 			Reliability: contract.Observed},
-		"agora/session.terminate": {Via: "session closed in the engine, conversation removed from restarts",
+		"odea/session.terminate": {Via: "session closed in the engine, conversation removed from restarts",
 			Reliability: contract.Observed},
-		"agora/session.effort.set": {Via: "session/setThoughtLevel on the held zcode app-server engine", Reliability: contract.Observed},
+		"odea/session.effort.set": {Via: "session/setThoughtLevel on the held zcode app-server engine", Reliability: contract.Observed},
 	}
 }
 
 // Detail: `precision_livrer` (an open delivery only).
 func (z *ZCode) Detail(id string, ctx any) string {
 	s, _ := ctx.(*contract.LocalSession)
-	if id != "agora/session.wake.push" || s == nil {
+	if id != "odea/session.wake.push" || s == nil {
 		return ""
 	}
 	if liv := z.deliveries.De(s); liv != nil {

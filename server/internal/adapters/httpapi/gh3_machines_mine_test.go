@@ -84,7 +84,7 @@ func TestMachinesMineAndOwnerPG17(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		if method != http.MethodGet && strings.HasPrefix(path, "/api/v3/ui/") {
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		for k, v := range headers {
 			req.Header.Set(k, v)
@@ -103,7 +103,7 @@ func TestMachinesMineAndOwnerPG17(t *testing.T) {
 		t.Helper()
 		for _, c := range resp.Cookies() {
 			if c.Name == "odea_interface" {
-				return map[string]string{"Cookie": c.String(), "X-Agora-Interface": "1"}
+				return map[string]string{"Cookie": c.String(), "X-Odea-Interface": "1"}
 			}
 		}
 		t.Fatalf("expected a session cookie")

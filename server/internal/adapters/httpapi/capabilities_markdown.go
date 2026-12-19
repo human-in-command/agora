@@ -17,8 +17,8 @@ Base path: ` + "`/api/v3`" + `
 
 ## Authentication
 
-- ` + "`X-Agora-Token`" + `: enrolled machine token.
-- ` + "`X-Agora-Session`" + `: active session ID or code (required on session-scoped routes).
+- ` + "`X-Odea-Token`" + `: enrolled machine token.
+- ` + "`X-Odea-Session`" + `: active session ID or code (required on session-scoped routes).
 
 ## Sessions & Presence
 

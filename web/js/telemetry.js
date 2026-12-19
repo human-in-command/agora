@@ -87,7 +87,7 @@ async function pushBatchServer() {
       credentials: 'same-origin',
       cache: 'no-store',
       headers: {
-        'X-Agora-Interface': '1',
+        'X-Odea-Interface': '1',
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ events: batch }),

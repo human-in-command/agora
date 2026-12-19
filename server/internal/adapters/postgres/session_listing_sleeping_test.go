@@ -63,7 +63,7 @@ func TestSleepingSessionListingPG18(t *testing.T) {
 		}
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state)
-			VALUES ('agora/host.session.spawn', $1, 'operator', 'slp@agora', 1, 'done')
+			VALUES ('odea/host.session.spawn', $1, 'operator', 'slp@agora', 1, 'done')
 		`, sessID); err != nil {
 			t.Fatalf("seed spawn action %s: %v", code, err)
 		}

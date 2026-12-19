@@ -181,7 +181,7 @@ func (r *SessionRepo) ListSpawnedSessionIDs(ctx context.Context, sessionIDs []in
 	rows, err := q.Query(ctx, `
 		SELECT DISTINCT (result->>'session_id')::bigint
 		FROM actions
-		WHERE type IN ('agora/host.session.spawn', 'launch', 'spawn')
+		WHERE type IN ('odea/host.session.spawn', 'launch', 'spawn')
 		  AND result IS NOT NULL
 		  AND (result->>'session_id') ~ '^[0-9]+$'
 		  AND (result->>'session_id')::bigint = ANY($1::bigint[])

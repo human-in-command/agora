@@ -100,7 +100,7 @@ func TestRetiredMachineComesBack(t *testing.T) {
 	if status, _ := e.client.doJSON(http.MethodPost, "/api/v3/sessions", e.machHeaders, declare); status != http.StatusUnauthorized {
 		t.Errorf("former token: status=%d, want 401", status)
 	}
-	if status, _ := e.client.doJSON(http.MethodPost, "/api/v3/sessions", map[string]string{"X-Agora-Token": out["token"].(string)}, declare); status != http.StatusOK {
+	if status, _ := e.client.doJSON(http.MethodPost, "/api/v3/sessions", map[string]string{"X-Odea-Token": out["token"].(string)}, declare); status != http.StatusOK {
 		t.Errorf("new token: status=%d, want 200", status)
 	}
 	if status, _ := e.enroll(code, ""); status != http.StatusConflict {
@@ -264,7 +264,7 @@ func TestReturnLeavesPendingOrders(t *testing.T) {
 			           ON CONFLICT DO NOTHING RETURNING id),
 			     j AS (SELECT id FROM i UNION ALL SELECT id FROM installations WHERE machine_id = $1 LIMIT 1)
 			INSERT INTO actions (type, target_installation_id, requester_kind, requester_handle, depth, state)
-			SELECT 'agora/host.session.spawn', id, 'human', 'owner', 1, $2 FROM j RETURNING id
+			SELECT 'odea/host.session.spawn', id, 'human', 'owner', 1, $2 FROM j RETURNING id
 		`, id, state)
 		return out
 	}

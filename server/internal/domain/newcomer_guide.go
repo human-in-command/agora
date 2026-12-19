@@ -66,7 +66,7 @@ type NewcomerMachine struct {
 
 // SpawnCapabilityKey is the key an installation lists under `missing` in its capabilities
 // when its adapter cannot start a session.
-const SpawnCapabilityKey = "agora/host.session.spawn"
+const SpawnCapabilityKey = "odea/host.session.spawn"
 
 // NewcomerFacts is what the store knows about the person; the guide is decided from it.
 type NewcomerFacts struct {

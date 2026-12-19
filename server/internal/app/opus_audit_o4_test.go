@@ -505,7 +505,7 @@ func TestUpdateHandoffRescueLaunchAtomicConflictGuard(t *testing.T) {
 
 	workerRepo := postgres.NewWorkerRepo(pool)
 	act1, err := workerRepo.CreateWorkerAction(ctx, domain.Action{
-		Type:            "agora/host.session.spawn",
+		Type:            "odea/host.session.spawn",
 		TargetSessionID: &sessAID,
 		RequesterKind:   "operator",
 		RequesterHandle: "Odea",
@@ -516,7 +516,7 @@ func TestUpdateHandoffRescueLaunchAtomicConflictGuard(t *testing.T) {
 		t.Fatalf("create action 1: %v", err)
 	}
 	act2, err := workerRepo.CreateWorkerAction(ctx, domain.Action{
-		Type:            "agora/host.session.spawn",
+		Type:            "odea/host.session.spawn",
 		TargetSessionID: &sessAID,
 		RequesterKind:   "operator",
 		RequesterHandle: "Odea",

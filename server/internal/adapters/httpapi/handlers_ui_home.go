@@ -15,11 +15,11 @@ import (
 )
 
 func (rt *Router) handleUILogout(w http.ResponseWriter, r *http.Request) {
-	if strings.TrimSpace(r.Header.Get("X-Agora-Interface")) != "1" {
+	if strings.TrimSpace(r.Header.Get("X-Odea-Interface")) != "1" {
 		WriteError(w, r, rt.deps.Logger, domain.Forbidden(
 			apiv3.CodeInterfaceHeaderMiss,
-			"The X-Agora-Interface: 1 header is required for logout.",
-			"Send X-Agora-Interface: 1 when calling POST /api/v3/ui/logout.",
+			"The X-Odea-Interface: 1 header is required for logout.",
+			"Send X-Odea-Interface: 1 when calling POST /api/v3/ui/logout.",
 		))
 		return
 	}

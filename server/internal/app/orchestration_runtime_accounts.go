@@ -154,7 +154,7 @@ func (s *OrchestrationService) PutConnectorToolAccounts(
 		return nil, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may push tool accounts.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	now := s.clock.Now().UTC()
@@ -375,7 +375,7 @@ func (s *OrchestrationService) PutConnectorToolConnections(
 		return nil, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may push tool connections.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	now := s.clock.Now().UTC()
@@ -429,7 +429,7 @@ func (s *OrchestrationService) RotateMachineToken(ctx context.Context, actor dom
 		return TokenRotationResult{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may rotate machine tokens.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	if actor.MachineIsInterface {

@@ -97,7 +97,7 @@ func TestContractParityP0Batch2(t *testing.T) {
 		}
 		if cookie != nil {
 			req.AddCookie(cookie)
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		for k, v := range headers {
 			req.Header.Set(k, v)
@@ -120,7 +120,7 @@ func TestContractParityP0Batch2(t *testing.T) {
 		"display_name":      "Platform Operator",
 		"organization_name": "Parity Org",
 		"personal_code":     "parity-secret-code-2026",
-	}, nil, map[string]string{"X-Agora-Interface": "1"})
+	}, nil, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%v", setupResp.StatusCode, setupOut)
 	}
@@ -565,14 +565,14 @@ func TestContractParityP0Batch2(t *testing.T) {
 		}
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO sessions (agent_id, adapter, code, role, wake_mode, started_at, last_seen_at, capabilities)
-			VALUES ($1, 'cli', 'cx001', 'codex worker', 'push', $2, $2, '{"present":{"agora/session.effort.set":{"via":"daemon"}}}'::jsonb)
+			VALUES ($1, 'cli', 'cx001', 'codex worker', 'push', $2, $2, '{"present":{"odea/session.effort.set":{"via":"daemon"}}}'::jsonb)
 		`, codexAgentID, now); err != nil {
 			t.Fatalf("insert codex session: %v", err)
 		}
 
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO installations (machine_id, tool, capabilities)
-			SELECT a.machine_id, a.agent_type, '{"present":{"agora/session.effort.set":{"via":"engine"}}}'::jsonb
+			SELECT a.machine_id, a.agent_type, '{"present":{"odea/session.effort.set":{"via":"engine"}}}'::jsonb
 			FROM agents a WHERE a.id = $1
 			ON CONFLICT (machine_id, tool) DO UPDATE SET capabilities = EXCLUDED.capabilities
 		`, zcodeAgentID); err != nil {
