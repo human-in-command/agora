@@ -87,12 +87,12 @@ func TestBuildUIForYouJSONPendingRequestParity(t *testing.T) {
 
 	out := rt.buildUIForYouJSON(context.Background(), domain.Actor{UserID: 1, Kind: "interface"}, data)
 
-	if got := out["badge"]; got != 4 {
-		t.Fatalf("badge = %v, want 4", got)
+	if out.Badge != 4 {
+		t.Fatalf("badge = %v, want 4", out.Badge)
 	}
 
-	qs, ok := out["questions"].([]forYouQuestionJSON)
-	if !ok || len(qs) != 2 {
+	qs := out.Questions
+	if len(qs) != 2 {
 		t.Fatalf("questions len = %d, want 2", len(qs))
 	}
 
@@ -119,13 +119,13 @@ func TestBuildUIForYouJSONPendingRequestParity(t *testing.T) {
 	}
 
 	// Enrollment carries requested_ip for the alert banner.
-	enrs := out["enrollments"].([]enrollmentJSON)
+	enrs := out.Enrollments
 	if len(enrs) != 1 || enrs[0].RequestedIP != "192.168.1.40" {
 		t.Fatalf("enrollment requested_ip = %v, want 192.168.1.40", enrs[0].RequestedIP)
 	}
 
 	// Project alert carries display_name for the UI card header.
-	alerts := out["project_alerts"].([]forYouProjectAlertJSON)
+	alerts := out.ProjectAlerts
 	if len(alerts) != 1 || alerts[0].DisplayName != "Core Service" {
 		t.Fatalf("project alert display_name = %v, want Core Service", alerts[0].DisplayName)
 	}

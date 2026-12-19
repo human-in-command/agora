@@ -157,27 +157,42 @@ func (rt *Router) loadCompactionRows(ctx context.Context, userID int64) []compac
 	return list
 }
 
+// compactionParams is the subset of action parameters read by compactionNotes.
+type compactionParams struct {
+	Why       json.RawMessage `json:"why"`
+	Reason    json.RawMessage `json:"reason"`
+	HumanLine json.RawMessage `json:"human_line"`
+}
+
+func decodeNonEmptyJSONString(raw json.RawMessage) *string {
+	if len(raw) == 0 {
+		return nil
+	}
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return nil
+	}
+	v := strings.TrimSpace(s)
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
 // compactionNotes reads why a compaction was asked and its human line from the
 // action parameters.
 func compactionNotes(paramsRaw []byte) (why, humanLine *string) {
 	if len(paramsRaw) == 0 {
 		return nil, nil
 	}
-	var p map[string]any
+	var p compactionParams
 	if json.Unmarshal(paramsRaw, &p) != nil {
 		return nil, nil
 	}
-	for _, k := range []string{"why", "reason"} {
-		if s, ok := p[k].(string); ok && strings.TrimSpace(s) != "" {
-			v := strings.TrimSpace(s)
-			why = &v
-			break
-		}
+	if why = decodeNonEmptyJSONString(p.Why); why == nil {
+		why = decodeNonEmptyJSONString(p.Reason)
 	}
-	if s, ok := p["human_line"].(string); ok && strings.TrimSpace(s) != "" {
-		v := strings.TrimSpace(s)
-		humanLine = &v
-	}
+	humanLine = decodeNonEmptyJSONString(p.HumanLine)
 	return why, humanLine
 }
 

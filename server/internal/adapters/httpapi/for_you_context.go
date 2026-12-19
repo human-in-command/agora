@@ -1,39 +1,13 @@
 package httpapi
 
-import "odea/server/internal/domain"
+import (
+	"encoding/json"
 
-// forYouContextBuckets are the "For you" lists whose items carry derived `context_tags`
-// (from their thread or session), and whether each counts in the badge. Account-wide alerts
-// (new logins, short code, factor changes, enrollments, disconnections) carry none and are
-// never filtered.
-var forYouContextBuckets = []struct {
-	key   string
-	badge bool
-}{
-	{"questions", true},
-	{"permissions", true},
-	{"join_requests", true},
-	{"pending_agent_invites", true},
-	{"gateway_proposals", true},
-	{"unapproved_repositories", true},
-	{"decks", true},
-	{"compactions", true},
-	{"abandoned_handoffs", true},
-	{"project_alerts", true},
-	{"documents", false},
-	{"context_sessions", false},
-	{"threads", false},
-}
-
-// spaceSetOf reads an item's derived `spaces` and `all_spaces`.
-func spaceSetOf(item map[string]any) domain.SpaceSet {
-	keys, _ := item["spaces"].([]string)
-	allSpaces, _ := item["all_spaces"].(bool)
-	return domain.SpaceSet{Keys: keys, AllSpaces: allSpaces}
-}
+	"odea/server/internal/domain"
+)
 
 // projectAlertSpaceSet reads a typed project alert's derived `spaces` and
-// `all_spaces`. Both nil means untagged, which `domain.SpaceVisible` keeps
+// `all_spaces`. Both nil means untagged, which `domain.SpaceSetVisible` keeps
 // visible, exactly like a map item without those keys.
 func projectAlertSpaceSet(a forYouProjectAlertJSON) domain.SpaceSet {
 	var set domain.SpaceSet
@@ -48,71 +22,76 @@ func projectAlertSpaceSet(a forYouProjectAlertJSON) domain.SpaceSet {
 
 // filterForYouByContext drops from a "For you" payload the items outside the
 // selected space (`domain.SpaceSetVisible`) and takes the dropped badge items
-// off the badge. No-op without a filter.
-func filterForYouByContext(payload map[string]any, mode string) {
-	if mode == "" || mode == domain.SpaceKeyAll {
+// off the badge. Account-wide alerts (new logins, short code, factor changes,
+// enrollments, disconnections) carry no space tags and are never filtered.
+// No-op without a filter.
+func filterForYouByContext(payload *forYouPayloadJSON, mode string) {
+	if payload == nil || mode == "" || mode == domain.SpaceKeyAll {
 		return
 	}
 	removed := 0
-	for _, b := range forYouContextBuckets {
-		kept, dropped := filterForYouBucket(payload[b.key], mode)
-		if kept == nil {
-			continue
-		}
-		payload[b.key] = kept
-		if b.badge {
-			removed += dropped
-		}
-	}
-	if badge, ok := payload["badge"].(int); ok {
-		badge -= removed
-		if badge < 0 {
-			badge = 0
-		}
-		payload["badge"] = badge
+	var dropped int
+
+	payload.Questions, dropped = keepVisibleCards(payload.Questions, mode)
+	removed += dropped
+
+	payload.Permissions, dropped = keepVisibleCards(payload.Permissions, mode)
+	removed += dropped
+
+	payload.JoinRequests, dropped = keepVisibleCards(payload.JoinRequests, mode)
+	removed += dropped
+
+	payload.PendingAgentInvites, dropped = keepVisibleCards(payload.PendingAgentInvites, mode)
+	removed += dropped
+
+	payload.GatewayProposals, dropped = keepVisibleCards(payload.GatewayProposals, mode)
+	removed += dropped
+
+	payload.UnapprovedRepositories, dropped = keepVisibleRawSpaces(payload.UnapprovedRepositories, mode)
+	removed += dropped
+
+	payload.Decks, dropped = keepVisibleCards(payload.Decks, mode)
+	removed += dropped
+
+	payload.Compactions, dropped = keepVisibleCards(payload.Compactions, mode)
+	removed += dropped
+
+	payload.AbandonedHandoffs, dropped = keepVisibleCards(payload.AbandonedHandoffs, mode)
+	removed += dropped
+
+	payload.ProjectAlerts, dropped = filterProjectAlertsBySpace(payload.ProjectAlerts, mode)
+	removed += dropped
+
+	payload.Documents, _ = keepVisibleCards(payload.Documents, mode)
+	payload.ContextSessions, _ = keepVisibleCards(payload.ContextSessions, mode)
+	payload.Threads, _ = keepVisibleCards(payload.Threads, mode)
+
+	payload.Badge -= removed
+	if payload.Badge < 0 {
+		payload.Badge = 0
 	}
 }
 
-// filterForYouBucket keeps the items of one list visible under the space
-// filter, and counts the dropped ones. A list of another type returns nil.
-func filterForYouBucket(items any, mode string) (any, int) {
-	switch items := items.(type) {
-	case []map[string]any:
-		kept := make([]map[string]any, 0, len(items))
-		for _, it := range items {
-			if domain.SpaceSetVisible(spaceSetOf(it), mode) {
-				kept = append(kept, it)
-			}
+func keepVisibleRawSpaces(items []json.RawMessage, mode string) ([]json.RawMessage, int) {
+	kept := make([]json.RawMessage, 0, len(items))
+	for _, raw := range items {
+		var sp forYouSpaces
+		_ = json.Unmarshal(raw, &sp)
+		if domain.SpaceSetVisible(sp.spaceSet(), mode) {
+			kept = append(kept, raw)
 		}
-		return kept, len(items) - len(kept)
-	case []forYouProjectAlertJSON:
-		kept := make([]forYouProjectAlertJSON, 0, len(items))
-		for _, a := range items {
-			if domain.SpaceSetVisible(projectAlertSpaceSet(a), mode) {
-				kept = append(kept, a)
-			}
-		}
-		return kept, len(items) - len(kept)
-	case []forYouQuestionJSON:
-		return keepVisibleCards(items, mode)
-	case []forYouThreadJSON:
-		return keepVisibleCards(items, mode)
-	case []forYouCompactionJSON:
-		return keepVisibleCards(items, mode)
-	case []forYouContextSessionJSON:
-		return keepVisibleCards(items, mode)
-	case []deckInboxItemJSON:
-		return keepVisibleCards(items, mode)
-	case []permissionCard:
-		return keepVisibleCards(items, mode)
-	case []forYouHandoffJSON:
-		return keepVisibleCards(items, mode)
-	case []forYouAgentInviteJSON:
-		return keepVisibleCards(items, mode)
-	case []forYouGatewayProposalJSON:
-		return keepVisibleCards(items, mode)
 	}
-	return nil, 0
+	return kept, len(items) - len(kept)
+}
+
+func filterProjectAlertsBySpace(items []forYouProjectAlertJSON, mode string) ([]forYouProjectAlertJSON, int) {
+	kept := make([]forYouProjectAlertJSON, 0, len(items))
+	for _, a := range items {
+		if domain.SpaceSetVisible(projectAlertSpaceSet(a), mode) {
+			kept = append(kept, a)
+		}
+	}
+	return kept, len(items) - len(kept)
 }
 
 // filterSilentThreadsByContext keeps the silent-session groups of a thread visible under the
