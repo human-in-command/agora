@@ -30,7 +30,7 @@ How changes are recorded, how a version is cut, and how connector binaries reach
 
 ## PR Titles and Release Notes
 
-Release notes are generated automatically from merged pull requests when a version tag is pushed; there is no hand-written changelog file.
+The GitHub release notes are generated automatically from merged pull requests when a version tag is pushed. [`CHANGELOG.md`](../../CHANGELOG.md) is separate and hand-written: a short summary of each stable version, linking to its release notes, added in a pull request just before the tag.
 
 - **PR title convention** (enforced by CI): `<type>[!]: <summary> (#<issue>)`
   - Allowed `<type>`: `feat`, `fix`, `perf`, `refactor`, `docs`, `ci`, `chore`, `test`.
