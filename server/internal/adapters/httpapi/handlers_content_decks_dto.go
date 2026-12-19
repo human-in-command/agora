@@ -246,13 +246,13 @@ type deckListResponse struct {
 // asks for. Feedback and refs stay absent when there is nothing to report.
 type deckDetailResponse struct {
 	deckResponse
-	ModifiedAt    string           `json:"modified_at"`
-	GlobalRemarks []remarkResponse `json:"global_remarks"`
-	OpenProposals int              `json:"open_proposals"`
-	ToReview      int              `json:"to_review"`
-	HumanState    deckHumanState   `json:"human_state"`
-	Feedback      map[string]any   `json:"feedback,omitempty"`
-	Refs          map[string]any   `json:"refs,omitempty"`
+	ModifiedAt    string              `json:"modified_at"`
+	GlobalRemarks []remarkResponse    `json:"global_remarks"`
+	OpenProposals int                 `json:"open_proposals"`
+	ToReview      int                 `json:"to_review"`
+	HumanState    deckHumanState      `json:"human_state"`
+	Feedback      *deckFeedbackLookup `json:"feedback,omitempty"`
+	Refs          map[string]any      `json:"refs,omitempty"`
 }
 
 type deckReadyResponse struct {
