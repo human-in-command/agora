@@ -68,6 +68,8 @@ func compareRoute(spec *Spec, route Route, op *specOp, found map[string]bool) {
 	case len(route.Types) > 0 && op.schema == nil:
 		found["response missing from spec: "+route.Pattern] = true
 	case len(route.Types) == 1:
+		// A route writing several types has no single schema to compare field by
+		// field: only its route and its response presence are checked.
 		c := &comparison{spec: spec, route: route.Pattern, found: found, seen: map[string]bool{}}
 		c.value(route.Types[0], op.schema, "$", false)
 	}

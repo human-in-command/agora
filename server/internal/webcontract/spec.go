@@ -149,6 +149,17 @@ func (s *Spec) merge(node any, out *specShape, depth int) {
 			s.merge(part, out, depth+1)
 		}
 	}
+	s.mergeBranches(m, out, depth)
+	if n, _ := m["nullable"].(bool); n {
+		out.nullable = true
+	}
+	s.mergeType(m, out)
+	mergeMembers(m, out)
+}
+
+// mergeBranches reads anyOf and oneOf: a null branch makes the value nullable,
+// and a single remaining branch is the schema.
+func (s *Spec) mergeBranches(m map[string]any, out *specShape, depth int) {
 	for _, key := range []string{"anyOf", "oneOf"} {
 		branches, _ := m[key].([]any)
 		var live []any
@@ -163,10 +174,11 @@ func (s *Spec) merge(node any, out *specShape, depth int) {
 			s.merge(live[0], out, depth+1)
 		}
 	}
-	if n, _ := m["nullable"].(bool); n {
-		out.nullable = true
-	}
-	s.mergeType(m, out)
+}
+
+// mergeMembers reads the keys of an object, its required list, and the element
+// schemas of an array or a map.
+func mergeMembers(m map[string]any, out *specShape) {
 	if props, ok := m["properties"].(map[string]any); ok {
 		for name, p := range props {
 			out.props[name] = p
