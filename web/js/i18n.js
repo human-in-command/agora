@@ -6,6 +6,7 @@
 
 import { $, $$, h } from './core.js';
 import { KEY, writeLanguage, LANGUAGES, effectiveLanguage, LABELS, readLanguage, normalizeLanguage, setAppLanguage, translate } from './i18n-pure.js';
+import { SCREENS } from './screens-pure.js';
 
 function storage() {
   try { return window.localStorage; } catch (e) { return null; }
@@ -33,6 +34,43 @@ function setFirstText(el, text) {
     el.prepend(document.createTextNode(text));
   } else {
     el.textContent = text;
+  }
+}
+
+function applyNavLanguage() {
+  const nav = $('header.top .nav');
+  if (nav) nav.setAttribute('aria-label', t('nav.aria'));
+  for (const screen of SCREENS) {
+    if (screen.shortTitleKey && screen.titleKey) {
+      const longEl = $(`.nav .tab[data-view="${screen.id}"] .long`);
+      if (longEl) longEl.textContent = t(screen.titleKey);
+      const shortEl = $(`.nav .tab[data-view="${screen.id}"] .short`);
+      if (shortEl) shortEl.textContent = t(screen.shortTitleKey);
+      const moreEl = $(`#plus-pop .more-item[data-view="${screen.id}"]`);
+      if (moreEl) setFirstText(moreEl, t(screen.titleKey));
+    } else if (screen.titleKey) {
+      if (screen.nav) {
+        const btn = $(`.nav .tab[data-view="${screen.id}"]`);
+        if (btn) setFirstText(btn, t(screen.titleKey));
+      }
+      if (screen.more) {
+        const pItem = $(`#plus-pop .more-item[data-view="${screen.id}"]`);
+        if (pItem) setFirstText(pItem, t(screen.titleKey));
+      }
+    }
+    if (screen.ariaKey) {
+      const viewEl = $(`#view-${screen.id}`);
+      if (viewEl) viewEl.setAttribute('aria-label', t(screen.ariaKey));
+    }
+  }
+  const moreBtn = $('#plus-btn');
+  if (moreBtn) setFirstText(moreBtn, t('nav.plus'));
+  const popMore = $('#plus-pop');
+  if (popMore) popMore.setAttribute('aria-label', t('nav.plus_aria'));
+  const menuBtnBottom = $('#menu-btn-bottom');
+  if (menuBtnBottom) {
+    setFirstText(menuBtnBottom, t('nav.menu'));
+    menuBtnBottom.title = t('nav.options_title');
   }
 }
 
@@ -75,35 +113,8 @@ export function applyLanguageDom() {
   const setupGo = $('#setup-go');
   if (setupGo) setupGo.textContent = t('setup.submit');
 
-  // Main navigation + More
-  const nav = $('header.top .nav');
-  if (nav) nav.setAttribute('aria-label', t('nav.aria'));
-  const tabs = {
-    pourtoi: 'nav.pourtoi', threads: 'nav.threads', documents: 'nav.documents',
-    reseau: 'nav.reseau', personnes: 'nav.personnes', sessions: 'nav.sessions', depots: 'nav.depots', abonnements: 'nav.abonnements',
-    postes: 'nav.postes',
-  };
-  for (const [v, key] of Object.entries(tabs)) {
-    const btn = $(`.nav .tab[data-view="${v}"]`);
-    if (btn) setFirstText(btn, t(key));
-    const pItem = $(`#plus-pop .more-item[data-view="${v}"]`);
-    if (pItem) setFirstText(pItem, t(key));
-  }
-  const longUsage = $('.nav .tab[data-view="consommation"] .long');
-  if (longUsage) longUsage.textContent = t('nav.consommation');
-  const shortUsage = $('.nav .tab[data-view="consommation"] .short');
-  if (shortUsage) shortUsage.textContent = t('nav.consommation_short');
-  const usageMore = $('#plus-pop .more-item[data-view="consommation"]');
-  if (usageMore) setFirstText(usageMore, t('nav.consommation'));
-  const moreBtn = $('#plus-btn');
-  if (moreBtn) setFirstText(moreBtn, t('nav.plus'));
-  const popMore = $('#plus-pop');
-  if (popMore) popMore.setAttribute('aria-label', t('nav.plus_aria'));
-  const menuBtnBottom = $('#menu-btn-bottom');
-  if (menuBtnBottom) {
-    setFirstText(menuBtnBottom, t('nav.menu'));
-    menuBtnBottom.title = t('nav.options_title');
-  }
+  // Main navigation + More (derived from the screen registry)
+  applyNavLanguage();
 
   // Options ⋯ menu
   const menuBtn = $('#menu-btn');
@@ -112,7 +123,7 @@ export function applyLanguageDom() {
   if (nameBtnMenu) nameBtnMenu.textContent = t('nav.options');
   const entryList = [
     ['.menu-item[data-view="personnes"]', 'menu.personnes', 'menu.personnes_aide'],
-    ['.menu-item[data-view="connexions"]', 'menu.connexions', 'menu.connexions_aide'],
+    ...SCREENS.filter((s) => s.menu && s.titleKey && s.helpKey).map((s) => [`.menu-item[data-view="${s.id}"]`, s.titleKey, s.helpKey]),
     ['.menu-item[data-view="telemetrie"]', 'menu.telemetrie', 'menu.telemetrie_aide'],
     ['#lock-btn', 'menu.lock', 'menu.lock_aide'],
   ];
@@ -167,11 +178,7 @@ export function applyLanguageDom() {
   // aria-label and static texts of the index.html shell.
   const arias = [
     ['#activite-pop', 'shell.activity_now'], ['#releve-auto-pop', 'shell.auto_handoff'],
-    ['#view-pourtoi', 'nav.pourtoi'], ['#view-documents', 'nav.documents'],
-    ['#view-reseau', 'shell.overview'], ['#ov-periods', 'shell.period_shown'],
-    ['#view-threads', 'nav.threads'], ['#forfaits-conso', 'shell.quotas'],
-    ['#view-consommation', 'nav.consommation'], ['#view-sessions', 'nav.sessions'],
-    ['#view-abonnements', 'nav.abonnements'], ['#view-postes', 'nav.postes'],
+    ['#ov-periods', 'shell.period_shown'], ['#forfaits-conso', 'shell.quotas'],
   ];
   for (const [sel, key] of arias) {
     const el = $(sel);

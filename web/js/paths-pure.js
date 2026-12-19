@@ -8,6 +8,8 @@
 
 // @ts-check
 
+import { formerScreenHeads } from './screens-pure.js';
+
 const RESERVED = ['/api', '/v2', '/static', '/docs', '/redoc', '/openapi.json', '/sw.js',
   '/favicon.ico', '/guest', '/passerelle', '/gateway', '/healthz', '/readyz', '/metrics'];
 
@@ -41,11 +43,7 @@ export function pathFromHash(hash) {
 // redirects the same list (static_files.py); this copy covers what never reaches it: a
 // navigation answered by the service worker, a link written in an old message.
 /** @type {Record<string, string>} */
-const FORMER_HEADS = { pourtoi: '', 'pour-toi': '', 'for-you': '', reseau: 'network',
-  consommation: 'usage', fils: 'threads', postes: 'machines', enrolements: 'machines',
-  enrollments: 'machines', 'machine-tokens': 'machines',
-  depots: 'projects', repositories: 'projects', personnes: 'people', teams: 'people',
-  equipes: 'people', connexions: 'logins' };
+const FORMER_HEADS = formerScreenHeads();
 
 /**
  * The current form of a former screen path, or null if there is nothing to rewrite.
