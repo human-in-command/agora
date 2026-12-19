@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes are maintained on the latest `0.x` (pre-1.0) release line and `main`.
+Security fixes are maintained on the latest stable release and on `main`. Odea is pre-1.0: only the most recent stable version receives fixes, so update to it before reporting an issue.
 
 ## Reporting a Vulnerability
 
@@ -33,10 +33,10 @@ Odea is designed as a self-hosted control plane for AI coding agents running acr
 
 ---
 
-## Known Limitations (pre-1.0 / `0.x`)
+## Known Limitations (before 1.0)
 
 ### 1. Database messages & private threads are NOT end-to-end encrypted against the server administrator
-In Odea `0.x`, thread messages, documents, sketches, and attachments are stored **unencrypted at rest inside PostgreSQL and the S3/MinIO object store** (only ephemeral secrets transmitted through the dedicated secret-relay flow avoid persistent storage).
+Today, thread messages, documents, sketches, and attachments are stored **unencrypted at rest inside PostgreSQL and the S3/MinIO object store** (only ephemeral secrets transmitted through the dedicated secret-relay flow avoid persistent storage).
 
 **Security boundary impact**:
 - Across Odea users, strict application-level isolation (`server/internal/domain/messaging.go` + `identity.go`) prevents any other user — including an Odea platform admin via the UI — from reading someone else's personal threads.
@@ -47,13 +47,13 @@ In Odea `0.x`, thread messages, documents, sketches, and attachments are stored 
 - Until it ships, self-host on infrastructure you trust (or use full-disk encryption with restricted host access) for sensitive private workspaces.
 
 ### 2. Shared machine token between work sessions and team liaison sessions
-In Odea `0.x`, all agent sessions running on the same enrolled machine authenticate to the server using that machine's token alongside their declared `session_id`.
+Today, all agent sessions running on the same enrolled machine authenticate to the server using that machine's token alongside their declared `session_id`.
 
 **Security boundary impact**:
 - Across different users or machines, isolation is enforced strictly by the server (`server/internal/domain/messaging.go` + `identity.go`).
 - **On the same machine**, a compromised or prompt-injected **team liaison session** that reads the host's local `~/.odea/config.json` could theoretically present another local session's `session_id` to the server.
 
-**Mitigations in `0.x`**:
+**Mitigations**:
 - Keep team liaison sessions on a dedicated OS user or isolated workstation if you expose agents to untrusted external teams.
 - Restrict local filesystem permissions on `~/.odea/` (`0700` / `0600`).
 
