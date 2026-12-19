@@ -163,7 +163,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     // multi-round review tabs: null = latest round, integer < latestRound = read-only historical round
     selectedRound: null, latestRound: 1, allRounds: [] };
   // the mutable locals shared by the functions below
-  const local = { threadState: thread && thread.state ? thread.state : null, reviewGenInput: null, reviewMore: false, actionsSig: '' };
+  const local = { threadState: thread && thread.state ? thread.state : null, reviewGenInput: null, reviewMore: false, actionsSig: '', tracking: 0, upToTargeted: 0 };
   const openThread = () => local.threadState === 'open';
   const isPastRound = () => state.selectedRound !== null && state.latestRound > 1 && state.selectedRound < state.latestRound;
   // A wholly archived document or a historical round no longer receives writes.
@@ -954,11 +954,9 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   // The block being read lights up in the contents, without redrawing. After a contents
   // choice, smooth scrolling goes through other blocks: the targeted block stays lit until
   // it stops.
-  let tracking = 0;
-  let upToTargeted = 0;
   const readingZone = () => (state.mode === 'mobile' ? stack : center);
   function followReading() {
-    if (state.demonte || !reading() || Date.now() < upToTargeted) return;
+    if (state.demonte || !reading() || Date.now() < local.upToTargeted) return;
     const zone = readingZone();
     const top = zone.getBoundingClientRect().top;
     const boxes = [...zone.querySelectorAll('.trv-bl')].map((el) => ({ id: Number(el.dataset.bloc), haut: el.getBoundingClientRect().top - top }));
@@ -986,11 +984,11 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     }
   }
   function onScroll() {
-    if (!tracking) tracking = requestAnimationFrame(() => { tracking = 0; followReading(); });
+    if (!local.tracking) local.tracking = requestAnimationFrame(() => { local.tracking = 0; followReading(); });
   }
   for (const z of [center, stack]) {
     z.addEventListener('scroll', onScroll, { passive: true });
-    z.addEventListener('scrollend', () => { upToTargeted = 0; });
+    z.addEventListener('scrollend', () => { local.upToTargeted = 0; });
   }
 
   // the highlighted passages and the margin cards: decks-margin.js
@@ -1102,7 +1100,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   function goTitle(k) {
     const x = state.titres[k];
     if (!x) return;
-    upToTargeted = Date.now() + 1200;
+    local.upToTargeted = Date.now() + 1200;
     lightTitle(k);
     x.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
@@ -2294,7 +2292,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     // goes up to the top of the page and stays lit during smooth scrolling
     if (reading()) light(id);
     if (scroll && reading()) {
-      upToTargeted = Date.now() + 1200;
+      local.upToTargeted = Date.now() + 1200;
       draw();
       const el = readingZone().querySelector(`.trv-bl[data-bloc="${id}"]`);
       if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -2603,7 +2601,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       window.removeEventListener('popstate', onBackGesture, true);
       stopPoll();
       stopUpload();
-      cancelAnimationFrame(tracking);
+      cancelAnimationFrame(local.tracking);
       removeEventListener('resize', resize);
       document.removeEventListener('click', onClickHelp);
       document.removeEventListener('click', onClickMenuBlock);
