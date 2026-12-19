@@ -76,6 +76,7 @@ curl -fsS https://odea.example.com/api/v3/installer | sh -s -- <code>
 | Guide | What it covers |
 |---|---|
 | **[Product Tour](docs/guides/tour.md)** | Full-size `1440×900` views (threads, Focus sheet, intelligence levels, Review Decks, solo & org 3D) and dev / non-dev workflows |
+| **[Main Objects](docs/guides/objects.md)** | Diagram and one-sentence overview of Odea's ten core objects ([version française](docs/guides/objects.fr.md)) |
 | **[Honest Comparison](docs/guides/comparison.md)** | How Odea compares to API frameworks, local dev cockpits, and folder agents; native Go connector vs. future remote MCP |
 | **[Compatibility](docs/reference/compatibility.md)** | Supported operating systems, harnesses, local runtimes, and polling integration |
 | **[Architecture](docs/reference/architecture.md)** | System components, hexagonal Go layers, zero-bundler PWA, and engineering principles ([docs/reference/glossary.md](docs/reference/glossary.md) · [docs/reference/glossary.fr.md](docs/reference/glossary.fr.md)) |
