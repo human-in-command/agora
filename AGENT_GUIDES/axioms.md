@@ -6,7 +6,7 @@ Each axiom says who checks it: **CI** refuses the change, **review** means the r
 
 ## The Model
 
-1. **Name the objects before writing code.** Say which object owns each property and which values it can take. No clear answer: the feature is not ready. → [engineering: model the objects first](engineering.md#model-the-objects-first) · *review*
+1. **Name the objects before writing code.** Say which object owns each property and which values it can take. No clear answer: the feature is not ready. → [objects](objects.md) · *review*
 2. **One rule, one place.** One function decides; everything else reads its answer. Never copy a rule into a screen, a query or the connector. · *review*
 3. **No special case for a tool, a provider or a model.** It declares what it can do, and the code reads the declaration. · *review*
 4. **Never guess a meaning from a text.** A state has a code from a closed list. No regular expression on a sentence, an error message or a model name. · *CI in part: regular expressions in the server have a descending ceiling*
@@ -14,14 +14,14 @@ Each axiom says who checks it: **CI** refuses the change, **review** means the r
 ## The Architecture
 
 5. **Business rules are pure**: no database, no network, no screen, no clock read. `server/internal/domain/` on the server, `web/js/*-pure.js` on the screens. · *CI*
-6. **The server decides, the screen displays.** Their contract is generated from the server's types. → [web-engineering](web-engineering.md) · *CI for the screens that use the generated types*
+6. **The server decides, the screen displays.** Their contract is generated from the server's types. → [api-contract](api-contract.md) · *CI for the screens that use the generated types*
 7. **Show only what really happened, never lose data.** No optimistic state, no history destroyed or rewritten. · *review*
 
 ## The Code
 
 8. **One function, one responsibility**, with explicit inputs and outputs: no catch-all context object, at most 120 lines. · *CI for the length*
 9. **The simplest thing first.** No layer "just in case", few dependencies, no framework and no build step for the screens. · *CI for the screens' imports, review for the rest*
-10. **Replace, do not pile up.** The old path goes away in the change that brings the new one. → [ADR 0001](../adr/0001-pre-1-0-no-compat-aliases.md) · *review*
+10. **Replace, do not pile up.** The old path goes away in the change that brings the new one. → [ADR 0001](../docs/adr/0001-pre-1-0-no-compat-aliases.md) · *review*
 11. **Everything is typed**, server and screens. `any`, `map[string]any` and `@ts-nocheck` are forbidden, except for a named and justified exception, such as JSON that is free by nature. · *CI: zero errors, or a descending ceiling on older code*
 
 ## Trust

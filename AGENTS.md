@@ -1,23 +1,23 @@
 # AGENTS.md — Entry Point for AI Coding Agents
 
-Entry point for any AI coding agent (Claude Code, Codex, Gemini CLI, Cursor, or any CLI-capable agent) contributing to **Odea**, on any machine. It holds the rules that always apply and routes each task to a topic guide in [`docs/agents/`](docs/agents/). Humans start with [README.md](README.md) and [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md); system design lives in [docs/reference/architecture.md](docs/reference/architecture.md).
+Entry point for any AI coding agent (Claude Code, Codex, Gemini CLI, Cursor, or any CLI-capable agent) contributing to **Odea**, on any machine. It holds the rules that always apply and routes each task to a topic guide in [`AGENT_GUIDES/`](AGENT_GUIDES/). Humans start with [README.md](README.md) and [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md); system design lives in [docs/reference/architecture.md](docs/reference/architecture.md).
 
-**Local rules**: if an `AGENT.local.md` exists at the root of the main checkout (gitignored), read it too: it holds what is specific to one machine or operator (deployment target, publication hours, local paths). It complements this file and never weakens a rule below. From a worktree: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/AGENT.local.md"`. Template: [docs/agents/AGENT.local.example.md](docs/agents/AGENT.local.example.md).
+**Local rules**: if an `AGENT.local.md` exists at the root of the main checkout (gitignored), read it too: it holds what is specific to one machine or operator (deployment target, publication hours, local paths). It complements this file and never weakens a rule below. From a worktree: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/AGENT.local.md"`. Template: [AGENT_GUIDES/AGENT.local.example.md](AGENT_GUIDES/AGENT.local.example.md).
 
 ## Non-Negotiable Rules
 
-The principles behind the code are the 14 [axioms](docs/agents/axioms.md): read them before writing any. The rules below always apply.
+The principles behind the code are the 14 [axioms](AGENT_GUIDES/axioms.md): read them before writing any. The rules below always apply.
 
-1. **English-only public code and docs**: identifiers, comments, error slugs, commit messages and docs are in English; French is limited to `*.fr.md` docs and UI i18n catalogs. → [engineering](docs/agents/engineering.md)
-2. **Pre-1.0, no compatibility aliases**: a renamed or removed CLI/API interface is replaced everywhere in the same change (callers, docs, tests), flagged with `!` in the PR title and documented in a `## Breaking` section of the PR description ([ADR 0001](docs/adr/0001-pre-1-0-no-compat-aliases.md)). → [release](docs/agents/release.md)
-3. **Pure domain and pure UI logic**: server business rules in `server/internal/domain/` (zero SQL, zero HTTP); non-trivial UI calculations in DOM-free `web/js/*-pure.js` tested with `node --test`. Every feature starts by naming its objects, who owns each property and its closed list of values; never a special case by tool, provider or model name. → [engineering](docs/agents/engineering.md)
-4. **Deterministic `409` pre-flight guardrails**: protect human attention and high-impact actions with a `409 Conflict` (`why` + `what_to_do` + explicit confirmation flag), never with prompt reminders or regex heuristics. → [engineering](docs/agents/engineering.md)
-5. **Strict ground truth**: no optimistic UI state; a session is active only when the host connector confirms real execution; historical records are never silently destroyed. → [engineering](docs/agents/engineering.md)
-6. **Zero-bundler `web/`**: no bundler, `node_modules` or build step; every new ES module registered in `web/pwa/sw.js`; every color a CSS token passing `tests/front/theme.test.mjs` (WCAG `>= 4.5:1`, light and dark). → [engineering](docs/agents/engineering.md)
-7. **Immutable, additive migrations**: never edit a released file under `server/db/migrations/`; add a new numbered, additive, idempotent, single-transaction migration with a PostgreSQL upgrade test. → [engineering](docs/agents/engineering.md)
-8. **Nothing private in Git or in public text**: no credentials, personal names, LAN IPs, internal hostnames or private tracker IDs; `python3 tools/leak_gate.py check` passes before every push. → [development-workflow](docs/agents/development-workflow.md)
-9. **No unfixed weakness in public**: a vulnerability is reported and discussed through a private GitHub security advisory, never in an issue, PR, commit message or discussion before the fix ships. → [security](docs/agents/security.md)
-10. **Host-specific state stays out of Git**: machine paths, hosts, deployment notes and operator preferences go in `AGENT.local.md`. → [docs/agents/AGENT.local.example.md](docs/agents/AGENT.local.example.md)
+1. **English-only public code and docs**: identifiers, comments, error slugs, commit messages and docs are in English; French is limited to `*.fr.md` docs and UI i18n catalogs. → [interface-texts](AGENT_GUIDES/interface-texts.md)
+2. **Pre-1.0, no compatibility aliases**: a renamed or removed CLI/API interface is replaced everywhere in the same change (callers, docs, tests), flagged with `!` in the PR title and documented in a `## Breaking` section of the PR description ([ADR 0001](docs/adr/0001-pre-1-0-no-compat-aliases.md)). → [release](AGENT_GUIDES/release.md)
+3. **Pure domain and pure UI logic**: server business rules in `server/internal/domain/` (zero SQL, zero HTTP); non-trivial UI calculations in DOM-free `web/js/*-pure.js` tested with `node --test`. Every feature starts by naming its objects, who owns each property and its closed list of values; never a special case by tool, provider or model name. → [code-map](AGENT_GUIDES/code-map.md)
+4. **Deterministic `409` pre-flight guardrails**: protect human attention and high-impact actions with a `409 Conflict` (`why` + `what_to_do` + explicit confirmation flag), never with prompt reminders or regex heuristics. → [agent-texts](AGENT_GUIDES/agent-texts.md)
+5. **Strict ground truth**: no optimistic UI state; a session is active only when the host connector confirms real execution; historical records are never silently destroyed. → [axioms](AGENT_GUIDES/axioms.md)
+6. **Zero-bundler `web/`**: no bundler, `node_modules` or build step; every new ES module registered in `web/pwa/sw.js`; every color a CSS token passing `tests/front/theme.test.mjs` (WCAG `>= 4.5:1`, light and dark). → [screens](AGENT_GUIDES/screens.md)
+7. **Immutable, additive migrations**: never edit a released file under `server/db/migrations/`; add a new numbered, additive, idempotent, single-transaction migration with a PostgreSQL upgrade test. → [database](AGENT_GUIDES/database.md)
+8. **Nothing private in Git or in public text**: no credentials, personal names, LAN IPs, internal hostnames or private tracker IDs; `python3 tools/leak_gate.py check` passes before every push. → [development-workflow](AGENT_GUIDES/development-workflow.md)
+9. **No unfixed weakness in public**: a vulnerability is reported and discussed through a private GitHub security advisory, never in an issue, PR, commit message or discussion before the fix ships. → [security](AGENT_GUIDES/security.md)
+10. **Host-specific state stays out of Git**: machine paths, hosts, deployment notes and operator preferences go in `AGENT.local.md`. → [AGENT_GUIDES/AGENT.local.example.md](AGENT_GUIDES/AGENT.local.example.md)
 
 ## Autonomy & Maintenance
 
@@ -31,22 +31,33 @@ The principles behind the code are the 14 [axioms](docs/agents/axioms.md): read 
 
 - GitHub CI is the gate: `server/`, `connector/` (Linux/macOS/Windows), `tests/front/*.test.mjs`, `tools/leak_gate.py`.
 - Before every push: `python3 tools/leak_gate.py check`.
-- Per-area test commands live in [CONTRIBUTING.md](.github/CONTRIBUTING.md#running-the-test-suites) and [docs/agents/engineering.md](docs/agents/engineering.md#tests-to-run-by-area-touched); follow `AGENT.local.md` when a host defers test runs to CI.
+- Per-area test commands live in [CONTRIBUTING.md](.github/CONTRIBUTING.md#running-the-test-suites) and [AGENT_GUIDES/testing.md](AGENT_GUIDES/testing.md#what-ci-runs-by-area-touched); follow `AGENT.local.md` when a host defers test runs to CI.
 
 ## Guides: Read Before Working
 
 Before a task, pick the guides that apply and read them first.
 
-| Guide (`docs/agents/`) | Read when… |
+| Guide (`AGENT_GUIDES/`) | Read when… |
 |---|---|
-| [axioms.md](docs/agents/axioms.md) | always before writing or reviewing code: the 14 principles every change follows |
-| [engineering.md](docs/agents/engineering.md) | always before writing code: layers, where logic goes, tests to run per area |
-| [go-engineering.md](docs/agents/go-engineering.md) | Go server conventions: hexagonal layers, errors, concurrency, observability, Definition of Done |
-| [development-workflow.md](docs/agents/development-workflow.md) | you create a branch or worktree, commit, merge, push, or open an issue or PR |
-| [deployment.md](docs/agents/deployment.md) | you run, upgrade or troubleshoot an Odea instance (Docker Compose or binaries) |
-| [release.md](docs/agents/release.md) | you title a PR, flag a breaking change, cut a version, or publish connector binaries |
-| [security.md](docs/agents/security.md) | you touch auth, scope, tokens, signing or attachments, or you find a vulnerability |
-| [web-engineering.md](docs/agents/web-engineering.md) | you touch `web/` (zero-bundler, `sw.js`, `index.html`, `*-pure.js` boundary, CSS tokens, refresh) — rules #3, #6 |
+| [axioms.md](AGENT_GUIDES/axioms.md) | always before writing or reviewing code: the 14 principles every change follows |
+| [code-map.md](AGENT_GUIDES/code-map.md) | always before writing code: what each directory holds, where logic goes |
+| [objects.md](AGENT_GUIDES/objects.md) | you design a feature, add a property, a state or a closed list |
+| [server.md](AGENT_GUIDES/server.md) | you write Go in `server/`: layers, handlers, errors, goroutines, Definition of Done |
+| [database.md](AGENT_GUIDES/database.md) | you write SQL or a migration |
+| [api-contract.md](AGENT_GUIDES/api-contract.md) | you add or change a route, a response or a type the screens read |
+| [observability.md](AGENT_GUIDES/observability.md) | you add a log, a metric or a health check |
+| [screens.md](AGENT_GUIDES/screens.md) | you touch `web/js/`: modules, `sw.js`, `index.html`, `*-pure.js`, typecheck, refresh |
+| [styles.md](AGENT_GUIDES/styles.md) | you touch a color, a token or a style sheet |
+| [interface-texts.md](AGENT_GUIDES/interface-texts.md) | you add or change a label, a translation, a date or a number on screen |
+| [connector.md](AGENT_GUIDES/connector.md) | you touch `connector/`: the `odea` command or the service on machines |
+| [tool-adapters.md](AGENT_GUIDES/tool-adapters.md) | you add or change the support of a coding tool |
+| [agent-texts.md](AGENT_GUIDES/agent-texts.md) | you write a text read by a model: welcome sheet, launch brief, refusal, command help, news |
+| [testing.md](AGENT_GUIDES/testing.md) | you write a test, or want to know what CI runs |
+| [issues.md](AGENT_GUIDES/issues.md) | you write, split, label or take an issue |
+| [development-workflow.md](AGENT_GUIDES/development-workflow.md) | you create a branch or worktree, commit, push, or open a pull request |
+| [release.md](AGENT_GUIDES/release.md) | you title a PR, flag a breaking change, cut a version, or publish connector binaries |
+| [deployment.md](AGENT_GUIDES/deployment.md) | you run, upgrade or troubleshoot an Odea instance (Docker Compose or binaries) |
+| [security.md](AGENT_GUIDES/security.md) | you touch auth, scope, tokens, signing or attachments, or you find a vulnerability |
 
 ## Reference Documents
 

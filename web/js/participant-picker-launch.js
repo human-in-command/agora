@@ -1,4 +1,3 @@
-// typecheck-ceiling: 4
 /*
  * Odea v2 — participant-picker-launch.js: the configurator of one launch in the
  * participant picker modal (see participant-picker.js). Owns the "Spawn an agent" tab:
@@ -7,6 +6,8 @@
  * Native ES module, no build tool; wired through the shared context object.
  */
 
+/** @template {keyof import('../../tests/front/types/api.generated.js').Routes} R @typedef {import('../../tests/front/types/api.generated.js').Reply<R>} Reply */
+/** @typedef {ReturnType<typeof modelSelectionRoleCards>[number] & { effort?: string, explication?: string }} LevelCard */
 import { tp } from './i18n-pure.js';
 import { api, appendAll, clear, h } from './core.js';
 import { lengthWarning } from './composer.js';
@@ -134,7 +135,7 @@ export function createLaunch(ctx) {
     }
   }
 
-  function levelCardOf(slug) {
+  /** @param {string} slug @returns {LevelCard | null} */ function levelCardOf(slug) {
     if (!slug || !ctx.arbitrationView) return null;
     return modelSelectionRoleCards(ctx.arbitrationView, ctx.offers, draft.machine)
       .find((c) => c.slug === slug) || null;
@@ -427,7 +428,7 @@ export function createLaunch(ctx) {
       return;
     }
     arbitrationBlock.hidden = false;
-    const cards = modelSelectionRoleCards(ctx.arbitrationView, ctx.offers, draft.machine);
+    const cards = /** @type {LevelCard[]} */ (modelSelectionRoleCards(ctx.arbitrationView, ctx.offers, draft.machine));
     const rolesGrid = h('div', { class: 'fp-arb-roles', role: 'group', 'aria-label': tp('cp.recommended_level') });
     for (const c of cards) {
       if (!c.entree) continue;
@@ -532,7 +533,7 @@ export function createLaunch(ctx) {
     h('div', { class: 'ppl-add-act' }, rereadNav, h('span', { class: 'pt-fill' }), closeNav, chooseNav),
     statusNav);
   ctx.nav = nav;
-  let navView = null;
+  /** @type {Reply<'POST /api/v3/ui/machines/browse'> | null} */ let navView = null;
 
   function openNav() {
     if (!draft.machine) draft.machine = machineForRepo(ctx.offers, '');
@@ -549,9 +550,9 @@ export function createLaunch(ctx) {
     clear(listNav).appendChild(h('div', { class: 'lc-nav-empty', text: tp('cp.reading_machine') }));
     chooseNav.disabled = true;
     try {
-      navView = await api('POST', '/api/v3/ui/machines/browse', {
+      navView = /** @type {Reply<'POST /api/v3/ui/machines/browse'>} */ (await api('POST', '/api/v3/ui/machines/browse', {
         machine: o.machine, tool: o.tool, path: filePath || null, reread: !!reread,
-      });
+      }));
     } catch (e) {
       clear(listNav);
       if (e.status !== 401) statusNav.textContent = (e.body && e.body.why) || tp('cp.no_answer');

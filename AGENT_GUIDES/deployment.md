@@ -2,7 +2,22 @@
 
 Generic ways to run Odea on any host. The server is the only stateful component; connectors on workstations update themselves from it. Where *your* instance runs (host, paths, compose project, reverse proxy) belongs in `AGENT.local.md`, never here.
 
-User-facing quickstart: [README › Quickstart](../../README.md#quickstart-docker-compose). Profiles (solo vs cluster): [go-engineering §4](go-engineering.md).
+User-facing quickstart: [README › Quickstart](../README.md#quickstart-docker-compose).
+
+## Profiles: Solo and Cluster
+
+Odea runs cleanly in two profiles using the exact same `app/` and `domain/` code, selected at startup via configuration:
+
+| Port | Solo Profile (single node, PostgreSQL only) | Cluster Profile (multi-node, horizontal scale) |
+|---|---|---|
+| **Database** | PostgreSQL 16/17 (`000001_baseline.sql`) | PostgreSQL 16/17 (`000001_baseline.sql`) |
+| **`EventBus`** | PostgreSQL `LISTEN / NOTIFY` (dedicated connection) | Valkey Pub/Sub |
+| **`EphemeralStore`** | PostgreSQL `UNLOGGED` tables (`000002_ephemeral_solo.sql`) + periodic TTL sweep | Valkey (Hashes, Keys with `EX`, `SET NX PX` locks) |
+| **`ObjectStore`** | S3-compatible object storage (MinIO) | S3-compatible object storage (MinIO, AWS S3, Garage, R2) |
+
+An `EventBus` event is a hint, never the state itself: a waiter subscribes first, then reads durable state, and does so again when `Events()` closes (the bus closes its subscriptions when it loses its connection, since events may have been missed).
+
+High-churn ephemeral state (sub-second session heartbeats, live activity indicators, UI login rate-limit counters, short-lived distributed locks) **never** writes to WAL-logged PostgreSQL tables. See [`server/docs/architecture-ports.md`](../server/docs/architecture-ports.md) for exact Go signatures and key schemas.
 
 ## Option A — Docker Compose (recommended)
 
@@ -19,7 +34,7 @@ docker compose -f deploy/docker-compose.prod.yml up -d --build     # from source
 curl -fsS http://127.0.0.1:7820/healthz                     # health (port depends on the file)
 ```
 
-- Expose it only over HTTPS through a reverse proxy forwarding `X-Forwarded-Proto: https`, and set `ODEA_PUBLIC_URL` and `ODEA_PASSKEY_RP_ID` (see [SECURITY.md](../../.github/SECURITY.md#security-architecture)).
+- Expose it only over HTTPS through a reverse proxy forwarding `X-Forwarded-Proto: https`, and set `ODEA_PUBLIC_URL` and `ODEA_PASSKEY_RP_ID` (see [SECURITY.md](../.github/SECURITY.md#security-architecture)).
 - Set `ODEA_TIMEZONE` to the IANA name of your time zone (such as `America/Montreal`; default `UTC`): the server reads wake-up times and weekdays, and writes local times, in that zone. Every server of a cluster must share it. An unknown name stops the startup.
 - Keep `ODEA_SECRET_KEY` stable (64 hex chars) across restarts: it encrypts stored secrets and signs download tokens. Losing it invalidates them.
 - Volumes hold everything that matters: PostgreSQL data, MinIO objects, secrets, the instance signing key and the published connector binaries. Back them up before any upgrade, outside the repository.

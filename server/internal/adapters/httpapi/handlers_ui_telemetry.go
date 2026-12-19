@@ -1,10 +1,17 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"odea/server/internal/domain"
 )
+
+// uiTelemetryAcceptedResponse is POST /api/v3/ui/telemetry. All fields are
+// always present.
+type uiTelemetryAcceptedResponse struct {
+	Accepted int `json:"accepted"`
+}
 
 func (rt *Router) handleUITelemetry(w http.ResponseWriter, r *http.Request) {
 	if _, err := rt.requireUIOperator(r); err != nil {
@@ -12,7 +19,7 @@ func (rt *Router) handleUITelemetry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		Events []map[string]any `json:"events"`
+		Events []map[string]json.RawMessage `json:"events"`
 	}
 	if err := DecodeJSON(w, r, &payload, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -39,23 +46,23 @@ func (rt *Router) handleUITelemetry(w http.ResponseWriter, r *http.Request) {
 					"kind", kind,
 					"view", firstStringField(ev, "view", "vue"),
 					"path", firstStringField(ev, "path", "chemin", "route", "cible"),
-					"duration_ms", firstAnyField(ev, "duration_ms", "duree_ms", "dureeMs", "ms"),
+					firstRawSlogAttr("duration_ms", ev, "duration_ms", "duree_ms", "dureeMs", "ms"),
 					"details", details,
-					"status", firstAnyField(ev, "status", "statut"),
+					firstRawSlogAttr("status", ev, "status", "statut"),
 					"batch_size", accepted,
 				}
 				if isJSError {
 					attrs = append(attrs,
 						"filename", firstStringField(ev, "filename"),
-						"lineno", firstAnyField(ev, "lineno"),
-						"colno", firstAnyField(ev, "colno"),
+						firstRawSlogAttr("lineno", ev, "lineno"),
+						firstRawSlogAttr("colno", ev, "colno"),
 					)
 				}
 				rt.deps.Logger.Info("ui telemetry", attrs...)
 			}
 		}
 	}
-	WriteJSON(w, http.StatusAccepted, map[string]any{"accepted": accepted})
+	WriteJSON(w, http.StatusAccepted, uiTelemetryAcceptedResponse{Accepted: accepted})
 }
 
 func (rt *Router) handleUIResetTelemetry(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"encoding/json"
+	"log/slog"
 	"math"
 	"sort"
 	"strings"
@@ -67,6 +69,65 @@ type frontKindViewKey struct {
 	view string
 }
 
+type frontTelemetryEntry struct {
+	receivedAt time.Time
+	fields     map[string]json.RawMessage
+}
+
+// uiTelemetryEmptyObject encodes as {}.
+type uiTelemetryEmptyObject struct{}
+
+// uiTelemetryRouteStat is one route's latency summary in GET /api/v3/ui/telemetry.
+// All fields are always present.
+type uiTelemetryRouteStat struct {
+	AvgMs  float64 `json:"avg_ms"`
+	Count  int64   `json:"count"`
+	Errors int64   `json:"errors"`
+	MaxMs  float64 `json:"max_ms"`
+	P50Ms  float64 `json:"p50_ms"`
+	P95Ms  float64 `json:"p95_ms"`
+	Route  string  `json:"route"`
+}
+
+// uiTelemetryBack is the server-side latency section of GET /api/v3/ui/telemetry.
+// routes is always [] (never null); total_errors and total_requests are absent
+// when the collector is nil.
+type uiTelemetryBack struct {
+	Routes        []uiTelemetryRouteStat `json:"routes"`
+	TotalErrors   *int64                 `json:"total_errors,omitempty"`
+	TotalRequests *int64                 `json:"total_requests,omitempty"`
+}
+
+// uiTelemetryKindViewCount is one (kind, view) counter in GET /api/v3/ui/telemetry.
+// All fields are always present.
+type uiTelemetryKindViewCount struct {
+	Count int64  `json:"count"`
+	Kind  string `json:"kind"`
+	View  string `json:"view"`
+}
+
+// uiTelemetryFrontServer is the front-end beacon section of GET /api/v3/ui/telemetry.
+// par_genre_vue and recents are always [] (never null); each entry in recents is
+// free-form JSON by nature.
+type uiTelemetryFrontServer struct {
+	ByKindView  []uiTelemetryKindViewCount   `json:"par_genre_vue"`
+	Recents     []map[string]json.RawMessage `json:"recents"`
+	TotalEvents int64                        `json:"total_evenements"`
+}
+
+// uiTelemetrySnapshot is GET /api/v3/ui/telemetry and POST /api/v3/ui/telemetry/reset.
+// journal, seuils and systeme are absent when the collector is nil, and empty
+// string / {} otherwise.
+type uiTelemetrySnapshot struct {
+	Back        uiTelemetryBack         `json:"back"`
+	FrontServer uiTelemetryFrontServer  `json:"front_serveur"`
+	Journal     *string                 `json:"journal,omitempty"`
+	ServerTime  string                  `json:"server_time"`
+	Thresholds  *uiTelemetryEmptyObject `json:"seuils,omitempty"`
+	System      *uiTelemetryEmptyObject `json:"systeme,omitempty"`
+	UptimeS     float64                 `json:"uptime_s"`
+}
+
 // uiTelemetryCollector keeps a lightweight bounded in-memory snapshot of
 // per-route server latencies and front-end anomaly beacons.
 type uiTelemetryCollector struct {
@@ -75,7 +136,7 @@ type uiTelemetryCollector struct {
 	routes          map[string]*routeLatencyStats
 	frontTotal      int64
 	frontByKindView map[frontKindViewKey]int64
-	frontRecent     []map[string]any
+	frontRecent     []frontTelemetryEntry
 }
 
 func newUITelemetryCollector(now time.Time) *uiTelemetryCollector {
@@ -83,7 +144,7 @@ func newUITelemetryCollector(now time.Time) *uiTelemetryCollector {
 		startedAt:       now.UTC(),
 		routes:          make(map[string]*routeLatencyStats),
 		frontByKindView: make(map[frontKindViewKey]int64),
-		frontRecent:     make([]map[string]any, 0, telemetryMaxFrontRecent),
+		frontRecent:     make([]frontTelemetryEntry, 0, telemetryMaxFrontRecent),
 	}
 }
 
@@ -113,14 +174,15 @@ func (c *uiTelemetryCollector) RecordHTTP(method, route, path string, status int
 }
 
 // RecordFront ingests a bounded batch of front-end anomaly events.
-func (c *uiTelemetryCollector) RecordFront(events []map[string]any, now time.Time) int {
+func (c *uiTelemetryCollector) RecordFront(events []map[string]json.RawMessage, now time.Time) int {
 	if c == nil || len(events) == 0 {
 		return 0
 	}
 	if len(events) > telemetryMaxFrontBatch {
 		events = events[:telemetryMaxFrontBatch]
 	}
-	ts := now.UTC().Format(time.RFC3339Nano)
+	nowUTC := now.UTC()
+	ts := nowUTC.Format(time.RFC3339Nano)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -138,17 +200,15 @@ func (c *uiTelemetryCollector) RecordFront(events []map[string]any, now time.Tim
 		if view == "" {
 			view = "unknown"
 		}
-		entry := make(map[string]any, len(ev)+1)
+		rawEntry := make(map[string]json.RawMessage, len(ev)+1)
 		for k, v := range ev {
-			if (kind == "js_error" || kind == "js_unhandled_rejection") && (k == "detail" || k == "details" || k == "message") {
-				if s, ok := v.(string); ok {
-					entry[k] = truncateRunes(strings.TrimSpace(s), telemetryMaxJSErrorLen)
-					continue
-				}
-			}
-			entry[k] = v
+			rawEntry[k] = truncateFrontEventField(kind, k, v)
 		}
-		entry["received_at"] = ts
+		rawEntry["received_at"] = unescapedJSON(ts)
+		entry := frontTelemetryEntry{
+			receivedAt: nowUTC,
+			fields:     canonicalRawMap(rawEntry),
+		}
 
 		c.frontTotal++
 		c.frontByKindView[frontKindViewKey{kind: kind, view: view}]++
@@ -163,18 +223,32 @@ func (c *uiTelemetryCollector) RecordFront(events []map[string]any, now time.Tim
 	return kept
 }
 
+func truncateFrontEventField(kind, key string, raw json.RawMessage) json.RawMessage {
+	if (kind != "js_error" && kind != "js_unhandled_rejection") ||
+		(key != "detail" && key != "details" && key != "message") {
+		return raw
+	}
+	var s *string
+	if json.Unmarshal(raw, &s) == nil && s != nil {
+		return unescapedJSON(truncateRunes(strings.TrimSpace(*s), telemetryMaxJSErrorLen))
+	}
+	return raw
+}
+
 // Snapshot returns the current in-memory telemetry view.
-func (c *uiTelemetryCollector) Snapshot(now time.Time) map[string]any {
+func (c *uiTelemetryCollector) Snapshot(now time.Time) uiTelemetrySnapshot {
 	nowUTC := now.UTC()
 	if c == nil {
-		return map[string]any{
-			"server_time": nowUTC.Format(time.RFC3339Nano),
-			"uptime_s":    0.0,
-			"back":        map[string]any{"routes": []any{}},
-			"front_serveur": map[string]any{
-				"total_evenements": 0,
-				"par_genre_vue":    []any{},
-				"recents":          []any{},
+		return uiTelemetrySnapshot{
+			ServerTime: nowUTC.Format(time.RFC3339Nano),
+			UptimeS:    0.0,
+			Back: uiTelemetryBack{
+				Routes: make([]uiTelemetryRouteStat, 0),
+			},
+			FrontServer: uiTelemetryFrontServer{
+				TotalEvents: 0,
+				ByKindView:  make([]uiTelemetryKindViewCount, 0),
+				Recents:     make([]map[string]json.RawMessage, 0),
 			},
 		}
 	}
@@ -187,7 +261,7 @@ func (c *uiTelemetryCollector) Snapshot(now time.Time) map[string]any {
 		uptime = 0
 	}
 
-	routeList := make([]map[string]any, 0, len(c.routes))
+	routeList := make([]uiTelemetryRouteStat, 0, len(c.routes))
 	var totalReqs, totalErrs int64
 	for key, st := range c.routes {
 		totalReqs += st.count
@@ -196,66 +270,68 @@ func (c *uiTelemetryCollector) Snapshot(now time.Time) map[string]any {
 		if st.count > 0 {
 			avg = round2(st.sumMs / float64(st.count))
 		}
-		routeList = append(routeList, map[string]any{
-			"route":  key,
-			"count":  st.count,
-			"errors": st.errors,
-			"avg_ms": avg,
-			"p50_ms": percentileMs(st.samples, 0.50),
-			"p95_ms": percentileMs(st.samples, 0.95),
-			"max_ms": round2(st.maxMs),
+		routeList = append(routeList, uiTelemetryRouteStat{
+			Route:  key,
+			Count:  st.count,
+			Errors: st.errors,
+			AvgMs:  avg,
+			P50Ms:  percentileMs(st.samples, 0.50),
+			P95Ms:  percentileMs(st.samples, 0.95),
+			MaxMs:  round2(st.maxMs),
 		})
 	}
 	sort.Slice(routeList, func(i, j int) bool {
-		pi := routeList[i]["p95_ms"].(float64)
-		pj := routeList[j]["p95_ms"].(float64)
-		if pi != pj {
-			return pi > pj
+		if routeList[i].P95Ms != routeList[j].P95Ms {
+			return routeList[i].P95Ms > routeList[j].P95Ms
 		}
-		return routeList[i]["route"].(string) < routeList[j]["route"].(string)
+		return routeList[i].Route < routeList[j].Route
 	})
 
-	byKindView := make([]map[string]any, 0, len(c.frontByKindView))
+	byKindView := make([]uiTelemetryKindViewCount, 0, len(c.frontByKindView))
 	for k, n := range c.frontByKindView {
-		byKindView = append(byKindView, map[string]any{
-			"kind":  k.kind,
-			"view":  k.view,
-			"count": n,
+		byKindView = append(byKindView, uiTelemetryKindViewCount{
+			Kind:  k.kind,
+			View:  k.view,
+			Count: n,
 		})
 	}
 	sort.Slice(byKindView, func(i, j int) bool {
-		ci := byKindView[i]["count"].(int64)
-		cj := byKindView[j]["count"].(int64)
-		if ci != cj {
-			return ci > cj
+		if byKindView[i].Count != byKindView[j].Count {
+			return byKindView[i].Count > byKindView[j].Count
 		}
-		return byKindView[i]["kind"].(string) < byKindView[j]["kind"].(string)
+		if byKindView[i].Kind != byKindView[j].Kind {
+			return byKindView[i].Kind < byKindView[j].Kind
+		}
+		return byKindView[i].View < byKindView[j].View
 	})
 
-	recents := make([]map[string]any, len(c.frontRecent))
-	copy(recents, c.frontRecent)
+	recents := make([]map[string]json.RawMessage, 0, len(c.frontRecent))
+	for _, ev := range c.frontRecent {
+		recents = append(recents, ev.fields)
+	}
 
-	return map[string]any{
-		"server_time": nowUTC.Format(time.RFC3339Nano),
-		"uptime_s":    round2(uptime),
-		"journal":     "",
-		"seuils":      map[string]any{},
-		"systeme":     map[string]any{},
-		"back": map[string]any{
-			"total_requests": totalReqs,
-			"total_errors":   totalErrs,
-			"routes":         routeList,
+	emptyJournal := ""
+	return uiTelemetrySnapshot{
+		ServerTime: nowUTC.Format(time.RFC3339Nano),
+		UptimeS:    round2(uptime),
+		Journal:    &emptyJournal,
+		Thresholds: &uiTelemetryEmptyObject{},
+		System:     &uiTelemetryEmptyObject{},
+		Back: uiTelemetryBack{
+			TotalRequests: &totalReqs,
+			TotalErrors:   &totalErrs,
+			Routes:        routeList,
 		},
-		"front_serveur": map[string]any{
-			"total_evenements": c.frontTotal,
-			"par_genre_vue":    byKindView,
-			"recents":          recents,
+		FrontServer: uiTelemetryFrontServer{
+			TotalEvents: c.frontTotal,
+			ByKindView:  byKindView,
+			Recents:     recents,
 		},
 	}
 }
 
 // Reset clears all in-memory telemetry counters and returns the fresh snapshot.
-func (c *uiTelemetryCollector) Reset(now time.Time) map[string]any {
+func (c *uiTelemetryCollector) Reset(now time.Time) uiTelemetrySnapshot {
 	if c != nil {
 		c.mu.Lock()
 		c.startedAt = now.UTC()
@@ -268,27 +344,52 @@ func (c *uiTelemetryCollector) Reset(now time.Time) map[string]any {
 	return c.Snapshot(now)
 }
 
-func firstStringField(m map[string]any, keys ...string) string {
+func firstStringField(m map[string]json.RawMessage, keys ...string) string {
 	for _, k := range keys {
-		if v, ok := m[k]; ok {
-			if s, ok := v.(string); ok {
-				s = strings.TrimSpace(s)
-				if s != "" {
-					return s
-				}
+		raw, ok := m[k]
+		if !ok {
+			continue
+		}
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			s = strings.TrimSpace(s)
+			if s != "" {
+				return s
 			}
 		}
 	}
 	return ""
 }
 
-func firstAnyField(m map[string]any, keys ...string) any {
+func firstRawSlogAttr(slogKey string, m map[string]json.RawMessage, keys ...string) slog.Attr {
 	for _, k := range keys {
-		if v, ok := m[k]; ok && v != nil {
-			return v
+		raw, ok := m[k]
+		if !ok {
+			continue
 		}
+		trimmed := strings.TrimSpace(string(raw))
+		if trimmed == "" || trimmed == "null" {
+			continue
+		}
+		var n int64
+		if json.Unmarshal(raw, &n) == nil {
+			return slog.Int64(slogKey, n)
+		}
+		var f float64
+		if json.Unmarshal(raw, &f) == nil {
+			return slog.Float64(slogKey, f)
+		}
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			return slog.String(slogKey, s)
+		}
+		var b bool
+		if json.Unmarshal(raw, &b) == nil {
+			return slog.Bool(slogKey, b)
+		}
+		return slog.String(slogKey, trimmed)
 	}
-	return nil
+	return slog.Any(slogKey, nil)
 }
 
 func truncateRunes(s string, maxRunes int) string {

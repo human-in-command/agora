@@ -438,12 +438,7 @@ func (c *uiTelemetryCollector) CountFrontSince(since time.Time) int64 {
 	}
 	var count int64
 	for _, ev := range c.frontRecent {
-		raw, _ := ev["received_at"].(string)
-		if raw == "" {
-			continue
-		}
-		ts, err := time.Parse(time.RFC3339Nano, raw)
-		if err == nil && !ts.Before(since) {
+		if !ev.receivedAt.Before(since) {
 			count++
 		}
 	}

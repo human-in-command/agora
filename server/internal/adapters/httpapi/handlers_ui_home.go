@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -124,14 +125,26 @@ func (rt *Router) handleUIForYou(w http.ResponseWriter, r *http.Request) {
 	timer.mark("build_json")
 	unapprovedRepos := rt.loadForYouUnapprovedRepositories(r.Context(), actor.UserID)
 	timer.mark("unapproved_repos")
-	payload["unapproved_repositories"] = unapprovedRepos
-	if badge, ok := payload["badge"].(int); ok {
-		payload["badge"] = badge + len(unapprovedRepos)
-	}
+	payload.UnapprovedRepositories = marshalRawItems(unapprovedRepos)
+	payload.Badge += len(payload.UnapprovedRepositories)
 	// The work/personal context filter: the other context's items leave the lists and the badge.
-	filterForYouByContext(payload, contextMode)
+	filterForYouByContext(&payload, contextMode)
 	WriteJSON(w, http.StatusOK, payload)
 	timer.mark("write_json")
+}
+
+func marshalRawItems[T any](items []T) []json.RawMessage {
+	out := make([]json.RawMessage, 0, len(items))
+	for _, it := range items {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(it); err != nil {
+			continue
+		}
+		out = append(out, bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
+	}
+	return out
 }
 
 func (rt *Router) handleUIOverview(w http.ResponseWriter, r *http.Request) {
