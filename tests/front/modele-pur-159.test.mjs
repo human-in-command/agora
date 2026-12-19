@@ -113,7 +113,8 @@ test('all session pill surfaces pass the resolved Odea level to modelBadge / mod
   assert.match(sessionsSrc, /modelPill\(s\.model, s\.effort, s\)/);
   const networkSrc = [read('network.js'), read('network-panels.js')].join('\n');
   assert.match(networkSrc, /requested_level: s\.requested_level/);
-  assert.match(read('network-scene.js'), /modelPill\(s\.model \|\| \(m && m\.model\), s\.effort, s\)/);
+  // the session card (and its model pill) lives in network-tags.js, cut out of network-scene.js
+  assert.match(read('network-tags.js'), /modelPill\(s\.model \|\| \(m && m\.model\), s\.effort, s\)/);
   // Consumption table intentionally shows model · reasoning instead of masking behind s.level (#437).
   assert.match(read('usage.js'), /modelBadge\(baseModel\(s\.model\),\s*sessionReasoningSummary\(s\)\s*\?/);
   assert.match(read('participants.js'), /tier \|\| modelBadge\(p\.model, p\.effort, p\)/);
