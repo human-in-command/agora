@@ -395,12 +395,27 @@ func countRegexpCompiles(file *ast.File) int {
 	return count
 }
 
-func checkRatchetCount(relative string, current, allowed int, known bool, newLabel, label string) []string {
+func formatArchFailure(location, rule, whatToDo, guide string) string {
+	return fmt.Sprintf("%s\n  Rule: %s\n  What to do: %s\n  Guide: %s", location, rule, whatToDo, guide)
+}
+
+func importLine(fileSet *token.FileSet, file *ast.File, target string) int {
+	for _, imp := range file.Imports {
+		if strings.Trim(imp.Path.Value, `"`) == target {
+			return fileSet.Position(imp.Pos()).Line
+		}
+	}
+	return 1
+}
+
+func checkRatchetCount(relative string, current, allowed int, known bool, newLabel, label, rule, whatToDo, guide string) []string {
 	switch {
 	case !known && current > 0:
-		return []string{fmt.Sprintf("%s: %s contains %d %s", relative, newLabel, current, label)}
+		loc := fmt.Sprintf("%s:1: %s contains %d %s", relative, newLabel, current, label)
+		return []string{formatArchFailure(loc, rule, whatToDo, guide)}
 	case known && current > allowed:
-		return []string{fmt.Sprintf("%s: %d %s exceeds baseline %d", relative, current, label, allowed)}
+		loc := fmt.Sprintf("%s:1: %d %s exceeds baseline %d", relative, current, label, allowed)
+		return []string{formatArchFailure(loc, rule, whatToDo, guide)}
 	default:
 		return nil
 	}
@@ -430,34 +445,55 @@ func checkArchitecture(root string, base baseline) []string {
 		lines := countLines(src)
 		if limit, ok := base.LargeFiles[relative]; ok {
 			if lines > limit {
-				failures = append(failures, fmt.Sprintf(
-					"%s: %d lines exceeds frozen baseline %d", relative, lines, limit))
+				failures = append(failures, formatArchFailure(
+					fmt.Sprintf("%s:1: %d lines exceeds frozen baseline %d", relative, lines, limit),
+					"production Go files must not grow past their frozen line baseline",
+					"split this file into smaller single-responsibility files instead of raising the baseline",
+					"AGENT_GUIDES/server.md",
+				))
 			}
 		} else if lines > maxNewFileLines {
-			failures = append(failures, fmt.Sprintf(
-				"%s: production file has %d lines (maximum %d)", relative, lines, maxNewFileLines))
+			failures = append(failures, formatArchFailure(
+				fmt.Sprintf("%s:1: production file has %d lines (maximum %d)", relative, lines, maxNewFileLines),
+				"new production Go files must stay at most 600 lines",
+				"split this file into smaller single-responsibility files",
+				"AGENT_GUIDES/server.md",
+			))
 		}
 		if fnName, fnStart, fnLines := longestFunction(fileSet, file); fnLines > 0 {
 			if limit, ok := base.MaxFunctionLines[relative]; ok {
 				if fnLines > limit {
-					failures = append(failures, fmt.Sprintf(
-						"%s:%d: function %s has %d lines, exceeds frozen baseline %d",
-						relative, fnStart, fnName, fnLines, limit))
+					failures = append(failures, formatArchFailure(
+						fmt.Sprintf("%s:%d: function %s has %d lines, exceeds frozen baseline %d", relative, fnStart, fnName, fnLines, limit),
+						"functions must not grow past their frozen line baseline",
+						"extract smaller helpers with shallow nesting instead of raising the baseline",
+						"AGENT_GUIDES/axioms.md#the-code",
+					))
 				}
 			} else if fnLines > maxFunctionLines {
-				failures = append(failures, fmt.Sprintf(
-					"%s:%d: function %s has %d lines (maximum %d)",
-					relative, fnStart, fnName, fnLines, maxFunctionLines))
+				failures = append(failures, formatArchFailure(
+					fmt.Sprintf("%s:%d: function %s has %d lines (maximum %d)", relative, fnStart, fnName, fnLines, maxFunctionLines),
+					"functions must stay at most 120 lines",
+					"extract smaller helpers with shallow nesting",
+					"AGENT_GUIDES/axioms.md#the-code",
+				))
 			}
 		}
 		frenchCount := countFrenchIdentifiers(file)
 		frenchTotal += frenchCount
 		frenchAllowed, frenchKnown := base.FrenchIdentifiers[relative]
 		failures = append(failures, checkRatchetCount(relative, frenchCount, frenchAllowed, frenchKnown,
-			"production file", "French identifier(s)")...)
+			"production file", "French identifier(s)",
+			"all public Go identifiers must be in English",
+			"rename the French identifier(s) to English",
+			"AGENT_GUIDES/interface-texts.md")...)
 		if !legacy[relative] && legacyParityName.MatchString(path.Base(relative)) {
-			failures = append(failures, fmt.Sprintf(
-				"%s: new production filename matches a legacy parity pattern", relative))
+			failures = append(failures, formatArchFailure(
+				fmt.Sprintf("%s:1: new production filename matches a legacy parity pattern", relative),
+				"new production files must not use legacy parity names",
+				"rename the file after the domain object or responsibility it owns",
+				"AGENT_GUIDES/code-map.md",
+			))
 		}
 		if forbidden := forbiddenImportsFor(relative); forbidden != nil {
 			counts := make(map[string]int)
@@ -469,26 +505,36 @@ func checkArchitecture(root string, base baseline) []string {
 			for imported, count := range counts {
 				allowed := base.ForbiddenImports[relative][imported]
 				if count > allowed {
-					failures = append(failures, fmt.Sprintf(
-						"%s: forbidden import %q appears %d time(s), baseline allows %d",
-						relative, imported, count, allowed))
+					failures = append(failures, formatArchFailure(
+						fmt.Sprintf("%s:%d: forbidden import %q appears %d time(s), baseline allows %d",
+							relative, importLine(fileSet, file, imported), imported, count, allowed),
+						"package layer boundaries forbid importing this dependency",
+						"inject a port interface from internal/ports/ or move the caller to the appropriate layer",
+						"AGENT_GUIDES/server.md",
+					))
 				}
 			}
 		}
 		if strings.HasPrefix(relative, "server/internal/ports/") {
 			for _, imported := range importPaths(file) {
 				if portsImportViolation(imported) {
-					failures = append(failures, fmt.Sprintf(
-						"%s: import %q is forbidden in ports (only the standard library and odea/server/internal/domain are allowed)",
-						relative, imported))
+					failures = append(failures, formatArchFailure(
+						fmt.Sprintf("%s:%d: import %q is forbidden in ports", relative, importLine(fileSet, file, imported), imported),
+						"internal/ports/ may only import the standard library and odea/server/internal/domain",
+						"remove the infrastructure import from ports/ and keep the port interface domain-typed",
+						"AGENT_GUIDES/server.md",
+					))
 				}
 			}
 		}
 		if strings.HasPrefix(relative, "server/internal/domain/") {
 			for _, position := range countTimeNowCalls(file) {
-				failures = append(failures, fmt.Sprintf(
-					"%s:%d: time.Now() is forbidden in domain code; pass time.Time in instead",
-					relative, fileSet.Position(position).Line))
+				failures = append(failures, formatArchFailure(
+					fmt.Sprintf("%s:%d: time.Now() is forbidden in domain code", relative, fileSet.Position(position).Line),
+					"domain business rules must be pure and never read the system clock",
+					"pass time.Time as an argument or inject ports.Clock",
+					"AGENT_GUIDES/axioms.md#the-architecture",
+				))
 			}
 		}
 		if strings.HasPrefix(relative, "server/internal/app/") {
@@ -496,50 +542,79 @@ func checkArchitecture(root string, base baseline) []string {
 			appTotal += current
 			allowed, known := base.AppPortsAssertions[relative]
 			failures = append(failures, checkRatchetCount(relative, current, allowed, known,
-				"new app file", "ports type assertions")...)
+				"new app file", "ports type assertions",
+				"app/ must not type-assert port interfaces",
+				"add the needed method to the port interface in internal/ports/",
+				"AGENT_GUIDES/server.md")...)
 		}
 		if strings.HasPrefix(relative, "server/internal/adapters/httpapi/") {
 			current := countDirectSQLCalls(file)
 			httpapiTotal += current
 			allowed, known := base.HTTPAPISQLCalls[relative]
 			failures = append(failures, checkRatchetCount(relative, current, allowed, known,
-				"new httpapi file", "direct SQL/Tx calls")...)
+				"new httpapi file", "direct SQL/Tx calls",
+				"adapters/httpapi/ must not execute SQL or transactions directly",
+				"move the query into adapters/postgres/ and call it through an app/ service",
+				"AGENT_GUIDES/server.md")...)
 			untypedMaps := countUntypedMaps(file)
 			httpapiUntypedMapsTotal += untypedMaps
 			mapAllowed, mapKnown := base.HTTPAPIUntypedMaps[relative]
 			failures = append(failures, checkRatchetCount(relative, untypedMaps, mapAllowed, mapKnown,
-				"new httpapi file", "untyped map[string]any")...)
+				"new httpapi file", "untyped map[string]any",
+				"adapters/httpapi/ must use typed structs instead of map[string]any",
+				"define a typed Go struct for the JSON payload or response",
+				"AGENT_GUIDES/axioms.md#the-code and AGENT_GUIDES/api-contract.md")...)
 		}
 		if strings.HasPrefix(relative, "server/internal/") {
 			current := countRegexpCompiles(file)
 			serverRegexpTotal += current
 			allowed, known := base.ServerRegexpCalls[relative]
 			failures = append(failures, checkRatchetCount(relative, current, allowed, known,
-				"new server/internal file", "regexp compilation call")...)
+				"new server/internal file", "regexp compilation call",
+				"server/internal/ must not compile new regular expressions",
+				"replace regexp matching with structured parsing or a closed enum",
+				"AGENT_GUIDES/axioms.md#the-model")...)
 		}
 	}
 	if appTotal > base.AppPortsAssertionsTotal {
-		failures = append(failures, fmt.Sprintf(
-			"app ports type assertions: %d exceeds baseline total %d", appTotal, base.AppPortsAssertionsTotal))
+		failures = append(failures, formatArchFailure(
+			fmt.Sprintf("server/internal/app/: %d ports type assertions exceeds baseline total %d", appTotal, base.AppPortsAssertionsTotal),
+			"app/ ports type assertions must not exceed the frozen total",
+			"add the needed method to internal/ports/ instead of type-asserting",
+			"AGENT_GUIDES/server.md",
+		))
 	}
 	if httpapiTotal > base.HTTPAPISQLTotal {
-		failures = append(failures, fmt.Sprintf(
-			"httpapi direct SQL/Tx calls: %d exceeds baseline total %d", httpapiTotal, base.HTTPAPISQLTotal))
+		failures = append(failures, formatArchFailure(
+			fmt.Sprintf("server/internal/adapters/httpapi/: %d direct SQL/Tx calls exceeds baseline total %d", httpapiTotal, base.HTTPAPISQLTotal),
+			"adapters/httpapi/ direct SQL/Tx calls must not exceed the frozen total",
+			"move queries into adapters/postgres/ and call them through app/",
+			"AGENT_GUIDES/server.md",
+		))
 	}
 	if httpapiUntypedMapsTotal > base.HTTPAPIUntypedMapsTotal {
-		failures = append(failures, fmt.Sprintf(
-			"httpapi untyped map[string]any: %d exceeds baseline total %d",
-			httpapiUntypedMapsTotal, base.HTTPAPIUntypedMapsTotal))
+		failures = append(failures, formatArchFailure(
+			fmt.Sprintf("server/internal/adapters/httpapi/: %d untyped map[string]any exceeds baseline total %d", httpapiUntypedMapsTotal, base.HTTPAPIUntypedMapsTotal),
+			"adapters/httpapi/ untyped maps must not exceed the frozen total",
+			"replace map[string]any with typed Go structs",
+			"AGENT_GUIDES/axioms.md#the-code",
+		))
 	}
 	if serverRegexpTotal > base.ServerRegexpTotal {
-		failures = append(failures, fmt.Sprintf(
-			"server/internal regexp compilation calls: %d exceeds baseline total %d",
-			serverRegexpTotal, base.ServerRegexpTotal))
+		failures = append(failures, formatArchFailure(
+			fmt.Sprintf("server/internal/: %d regexp compilation calls exceeds baseline total %d", serverRegexpTotal, base.ServerRegexpTotal),
+			"server/internal/ regexp compilation calls must not exceed the frozen total",
+			"replace regexp matching with structured parsing or a closed enum",
+			"AGENT_GUIDES/axioms.md#the-model",
+		))
 	}
 	if frenchTotal > base.FrenchIdentifiersTotal {
-		failures = append(failures, fmt.Sprintf(
-			"French identifiers: %d exceeds baseline total %d",
-			frenchTotal, base.FrenchIdentifiersTotal))
+		failures = append(failures, formatArchFailure(
+			fmt.Sprintf("server/: %d French identifiers exceeds baseline total %d", frenchTotal, base.FrenchIdentifiersTotal),
+			"all public Go identifiers must be in English",
+			"rename the French identifier(s) to English",
+			"AGENT_GUIDES/interface-texts.md",
+		))
 	}
 	sort.Strings(failures)
 	return failures
@@ -600,7 +675,10 @@ func TestUntypedMapsRatchet(t *testing.T) {
 			current := countUntypedMaps(parseSnippet(t, test.src))
 			allowed, known := test.base.HTTPAPIUntypedMaps[relative]
 			failures := checkRatchetCount(relative, current, allowed, known,
-				"new httpapi file", "untyped map[string]any")
+				"new httpapi file", "untyped map[string]any",
+				"adapters/httpapi/ must use typed structs instead of map[string]any",
+				"define a typed Go struct for the JSON payload or response",
+				"AGENT_GUIDES/axioms.md#the-code")
 			if test.wantFail && len(failures) == 0 {
 				t.Fatalf("checkRatchetCount() passed, want failure")
 			}
@@ -662,7 +740,10 @@ func TestServerRegexpRatchet(t *testing.T) {
 			current := countRegexpCompiles(parseSnippet(t, test.src))
 			allowed, known := test.base.ServerRegexpCalls[relative]
 			failures := checkRatchetCount(relative, current, allowed, known,
-				"new server/internal file", "regexp compilation call")
+				"new server/internal file", "regexp compilation call",
+				"server/internal/ must not compile new regular expressions",
+				"replace regexp matching with structured parsing or a closed enum",
+				"AGENT_GUIDES/axioms.md#the-model")
 			if test.wantFail && len(failures) == 0 {
 				t.Fatalf("checkRatchetCount() passed, want failure")
 			}
@@ -686,5 +767,26 @@ func TestArchitectureGate(t *testing.T) {
 	failures := checkArchitecture(root, base)
 	if len(failures) > 0 {
 		t.Fatalf("Go architecture gate failed:\n%s", strings.Join(failures, "\n"))
+	}
+}
+
+func TestFormatArchFailureIncludesRuleLocationActionAndGuide(t *testing.T) {
+	t.Parallel()
+	if got := checkRatchetCount("server/internal/domain/ok.go", 0, 0, false,
+		"new domain file", "item", "rule", "what to do", "AGENT_GUIDES/server.md"); got != nil {
+		t.Fatalf("expected nil for zero count, got %v", got)
+	}
+	failures := checkRatchetCount("server/internal/domain/bad.go", 1, 0, false,
+		"new domain file", "regexp compilation call",
+		"server/internal/ must not compile new regular expressions",
+		"replace regexp matching with structured parsing or a closed enum",
+		"AGENT_GUIDES/axioms.md#the-model")
+	if len(failures) != 1 {
+		t.Fatalf("expected 1 failure, got %d", len(failures))
+	}
+	for _, want := range []string{"server/internal/domain/bad.go:1", "Rule:", "What to do:", "Guide:", "AGENT_GUIDES/"} {
+		if !strings.Contains(failures[0], want) {
+			t.Fatalf("failure %q missing %q", failures[0], want)
+		}
 	}
 }

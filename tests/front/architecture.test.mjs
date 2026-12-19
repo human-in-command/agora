@@ -244,6 +244,10 @@ const JS_FILES = listWithExt(JS_DIR, '.js');
 const CSS_FILES = listWithExt(CSS_DIR, '.css');
 const INDEX_HTML = readText(INDEX_PATH);
 
+function formatArchFailure(location, rule, whatToDo, guide) {
+  return `${location}\n  Rule: ${rule}\n  What to do: ${whatToDo}\n  Guide: ${guide}`;
+}
+
 // ---- Unit mini-tests on the guardrail logic itself ----
 
 test('unit: lineCount follows splitlines semantics (no off-by-one on the final newline)', () => {
@@ -315,6 +319,9 @@ test('unit: withinFrozenCap is one-directional (shrinking passes, growing fails)
   assert.equal(withinFrozenCap(991, 990), false, 'a file grown past its frozen count fails');
   assert.equal(withinFrozenCap(600, 600), true, 'a new file at the cap passes');
   assert.equal(withinFrozenCap(601, 600), false, 'a new file over the cap fails');
+
+  const msg = formatArchFailure('web/js/example.js:12', 'sample rule', 'split helper', 'AGENT_GUIDES/screens.md');
+  assert.ok(msg.includes('web/js/example.js:12') && msg.includes('Rule:') && msg.includes('What to do:') && msg.includes('Guide:'));
 });
 
 // ---- Guardrail 1: Service Worker parity ----
@@ -322,16 +329,16 @@ test('unit: withinFrozenCap is one-directional (shrinking passes, growing fails)
 test('guardrail 1: sw.js MODULES is exactly web/js/*.js (no missing, ghost or duplicate)', () => {
   const swText = readText(SW_PATH);
   const m = swText.match(/const MODULES\s*=\s*\[(.*?)\];/s);
-  assert.ok(m, 'web/pwa/sw.js must declare const MODULES = [...]');
+  assert.ok(m, formatArchFailure('web/pwa/sw.js:1', 'sw.js must declare const MODULES = [...]', 'restore const MODULES = [...] in web/pwa/sw.js', 'AGENT_GUIDES/screens.md'));
   const modules = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
   const dups = modules.filter((x, idx) => modules.indexOf(x) !== idx);
-  assert.deepEqual(dups, [], `sw.js MODULES has duplicates: ${dups.join(', ')}`);
+  assert.deepEqual(dups, [], formatArchFailure(`web/pwa/sw.js (${dups.join(', ')})`, 'sw.js MODULES must have no duplicate entries', 'remove duplicate entries from MODULES in web/pwa/sw.js', 'AGENT_GUIDES/screens.md'));
   const modSet = new Set(modules);
   const diskSet = new Set(JS_FILES);
   const missing = JS_FILES.filter((f) => !modSet.has(f));
   const ghost = modules.filter((f) => !diskSet.has(f));
-  assert.deepEqual(missing, [], `web/js files missing from sw.js MODULES (add them there): ${missing.join(', ')}`);
-  assert.deepEqual(ghost, [], `sw.js MODULES entries absent from web/js (remove them there): ${ghost.join(', ')}`);
+  assert.deepEqual(missing, [], formatArchFailure(`web/pwa/sw.js (${missing.join(', ')})`, 'every web/js/*.js module must be registered in sw.js MODULES', 'add the missing module path(s) to MODULES in web/pwa/sw.js', 'AGENT_GUIDES/screens.md'));
+  assert.deepEqual(ghost, [], formatArchFailure(`web/pwa/sw.js (${ghost.join(', ')})`, 'sw.js MODULES must not reference deleted files', 'remove the ghost entry(ies) from MODULES in web/pwa/sw.js', 'AGENT_GUIDES/screens.md'));
 });
 
 // ---- Guardrail 2: CSS link parity ----
@@ -339,13 +346,13 @@ test('guardrail 1: sw.js MODULES is exactly web/js/*.js (no missing, ghost or du
 test('guardrail 2: index.html /static/css links are exactly web/css/*.css', () => {
   const links = [...INDEX_HTML.matchAll(/href="\/static\/css\/([^"]+\.css)"/g)].map((x) => x[1]);
   const dups = links.filter((x, idx) => links.indexOf(x) !== idx);
-  assert.deepEqual(dups, [], `index.html duplicates css links: ${dups.join(', ')}`);
+  assert.deepEqual(dups, [], formatArchFailure(`web/index.html (${dups.join(', ')})`, 'index.html must not duplicate CSS links', 'remove duplicate stylesheet <link> tags from web/index.html', 'AGENT_GUIDES/screens.md'));
   const linkSet = new Set(links);
   const diskSet = new Set(CSS_FILES);
   const broken = links.filter((f) => !diskSet.has(f));
   const orphan = CSS_FILES.filter((f) => !linkSet.has(f));
-  assert.deepEqual(broken, [], `index.html links stylesheets absent from web/css: ${broken.join(', ')}`);
-  assert.deepEqual(orphan, [], `web/css stylesheets never linked from index.html: ${orphan.join(', ')}`);
+  assert.deepEqual(broken, [], formatArchFailure(`web/index.html (${broken.join(', ')})`, 'index.html must only link stylesheets present in web/css/', 'remove broken <link> tags or restore the missing CSS file(s)', 'AGENT_GUIDES/screens.md'));
+  assert.deepEqual(orphan, [], formatArchFailure(`web/css/ (${orphan.join(', ')})`, 'every web/css/*.css stylesheet must be linked from index.html', 'add <link rel="stylesheet" href="/static/css/..."> in web/index.html', 'AGENT_GUIDES/screens.md'));
 });
 
 // ---- Guardrail 3: zero bundler, no bare or unresolved import, no dead module ----
@@ -364,8 +371,8 @@ test('guardrail 3a: every import in web/js/*.js is relative and resolves to an e
       }
     }
   }
-  assert.deepEqual(bare, [], `bare (non-relative) imports are forbidden, zero-bundler: ${bare.join('; ')}`);
-  assert.deepEqual(unresolved, [], `imports that resolve to no existing file: ${unresolved.join('; ')}`);
+  assert.deepEqual(bare, [], formatArchFailure(bare.join('; '), 'bare (non-relative) imports are forbidden in zero-bundler web/', 'use a relative path (./ or ../) for the import specifier', 'AGENT_GUIDES/screens.md'));
+  assert.deepEqual(unresolved, [], formatArchFailure(unresolved.join('; '), 'every ES module import must resolve to an existing file', 'fix the import path or restore the target file', 'AGENT_GUIDES/screens.md'));
 });
 
 test('guardrail 3b: every web/js/*.js is referenced by index.html or another web/js/*.js', () => {
@@ -382,7 +389,7 @@ test('guardrail 3b: every web/js/*.js is referenced by index.html or another web
     }
   }
   const dead = JS_FILES.filter((f) => !referenced.has(f));
-  assert.deepEqual(dead, [], `dead modules (referenced by neither index.html nor any web/js/*.js): ${dead.join(', ')}`);
+  assert.deepEqual(dead, [], formatArchFailure(dead.join(', '), 'every web/js/*.js module must be reachable from index.html', 'import the module where it is used or delete the dead file', 'AGENT_GUIDES/screens.md'));
 });
 
 // ---- Guardrail 4: *-pure.js boundary ----
@@ -395,7 +402,7 @@ test('guardrail 4a: *-pure.js files access no browser global after stripping com
       violations.push(`${f}: ${name} x${count}`);
     }
   }
-  assert.deepEqual(violations, [], `*-pure.js must stay DOM-free, browser globals found after strip: ${violations.join('; ')}`);
+  assert.deepEqual(violations, [], formatArchFailure(violations.join('; '), '*-pure.js modules must stay DOM-free (no browser globals)', 'move DOM/browser access to the display module and pass plain values into *-pure.js', 'AGENT_GUIDES/screens.md'));
 });
 
 test('guardrail 4b: *-pure.js files only import *-pure.js or the frozen allow-list', () => {
@@ -410,7 +417,7 @@ test('guardrail 4b: *-pure.js files only import *-pure.js or the frozen allow-li
       }
     }
   }
-  assert.deepEqual(bad, [], `from *-pure.js only *-pure.js or ./outils.js, ./plan-metering.js, ./api-prices.js may be imported: ${bad.join('; ')}`);
+  assert.deepEqual(bad, [], formatArchFailure(bad.join('; '), '*-pure.js may only import *-pure.js or the frozen allow-list', 'extract pure helpers into a *-pure.js module instead of importing a DOM module', 'AGENT_GUIDES/screens.md'));
 });
 
 // ---- Guardrail 5: HTML hygiene and frozen innerHTML counts ----
@@ -420,8 +427,8 @@ test('guardrail 5a: index.html has no inline on*= handler and no inline style=',
   const tags = withoutComments.match(/<[^>]+>/g) || [];
   const onHits = tags.filter((t) => /\son[a-zA-Z]+\s*=/.test(t));
   const styleHits = tags.filter((t) => /\sstyle\s*=/.test(t));
-  assert.deepEqual(onHits, [], `inline event handlers are forbidden in index.html: ${onHits.join(' ')}`);
-  assert.deepEqual(styleHits, [], `inline style attributes are forbidden in index.html: ${styleHits.join(' ')}`);
+  assert.deepEqual(onHits, [], formatArchFailure(`web/index.html (${onHits.join(' ')})`, 'inline on*= event handlers are forbidden in index.html', 'attach event listeners with addEventListener in JS instead of inline attributes', 'AGENT_GUIDES/screens.md'));
+  assert.deepEqual(styleHits, [], formatArchFailure(`web/index.html (${styleHits.join(' ')})`, 'inline style= attributes are forbidden in index.html', 'move styles to web/css/*.css using design tokens', 'AGENT_GUIDES/styles.md'));
 });
 
 const FROZEN_INNERHTML = {
@@ -442,7 +449,12 @@ test('guardrail 5b: .innerHTML/.outerHTML/.insertAdjacentHTML never exceed the f
   assert.deepEqual(
     violations,
     [],
-    `innerHTML-family occurrences must never exceed the frozen counts ${JSON.stringify(FROZEN_INNERHTML)} (shrinking needs no table update): ${violations.join('; ')} (use textContent or DOM nodes instead)`,
+    formatArchFailure(
+      violations.join('; '),
+      'innerHTML/outerHTML/insertAdjacentHTML occurrences must never exceed the frozen counts',
+      'build DOM nodes or set textContent instead of raw HTML injection',
+      'AGENT_GUIDES/screens.md',
+    ),
   );
 });
 
@@ -481,7 +493,12 @@ test('guardrail 6: size caps for new files, frozen tables for pre-existing over-
   const agoraLines = lineCount(readText(AGORA_CSS_PATH));
   assert.ok(
     withinFrozenCap(agoraLines, FROZEN_AGORA_CSS_LINES),
-    `web/odea.css may count at most ${FROZEN_AGORA_CSS_LINES} lines (got ${agoraLines}); move new styles to web/css/<screen>.css`,
+    formatArchFailure(
+      `web/odea.css:1 (${agoraLines} lines > ${FROZEN_AGORA_CSS_LINES})`,
+      'web/odea.css must not grow past its frozen line cap',
+      'move new styles to web/css/<screen>.css',
+      'AGENT_GUIDES/screens.md',
+    ),
   );
 
   const jsViolations = [];
@@ -490,13 +507,18 @@ test('guardrail 6: size caps for new files, frozen tables for pre-existing over-
     const n = lineCount(readText(path.join(JS_DIR, f)));
     const limit = FROZEN_JS_OVER_CAP[f] ?? JS_CAP;
     if (!withinFrozenCap(n, limit)) {
-      jsViolations.push(`${f}: ${n} lines > ${limit} allowed`);
+      jsViolations.push(`web/js/${f}:1 (${n} lines > ${limit} allowed)`);
     }
   }
   assert.deepEqual(
     jsViolations,
     [],
-    `web/js files may count at most ${JS_CAP} lines, or their frozen count if pre-existing over-cap (shrinking passes, growing fails): ${jsViolations.join('; ')} - split the file instead of raising a frozen entry`,
+    formatArchFailure(
+      jsViolations.join('; '),
+      `web/js files must stay at most ${JS_CAP} lines (or their frozen cap)`,
+      'split the file into smaller single-responsibility modules instead of raising the frozen cap',
+      'AGENT_GUIDES/screens.md',
+    ),
   );
 
   const cssViolations = [];
@@ -504,13 +526,18 @@ test('guardrail 6: size caps for new files, frozen tables for pre-existing over-
     const n = lineCount(readText(path.join(CSS_DIR, f)));
     const limit = FROZEN_CSS_OVER_CAP[f] ?? CSS_CAP;
     if (!withinFrozenCap(n, limit)) {
-      cssViolations.push(`${f}: ${n} lines > ${limit} allowed`);
+      cssViolations.push(`web/css/${f}:1 (${n} lines > ${limit} allowed)`);
     }
   }
   assert.deepEqual(
     cssViolations,
     [],
-    `web/css sheets may count at most ${CSS_CAP} lines, or their frozen count if pre-existing over-cap (shrinking passes, growing fails): ${cssViolations.join('; ')} - split the sheet instead of raising a frozen entry`,
+    formatArchFailure(
+      cssViolations.join('; '),
+      `web/css sheets must stay at most ${CSS_CAP} lines (or their frozen cap)`,
+      'split the stylesheet by screen/panel instead of raising the frozen cap',
+      'AGENT_GUIDES/screens.md',
+    ),
   );
 });
 
@@ -566,7 +593,12 @@ test('guardrail 7: :free/-free suffix parsing never exceeds the frozen counts', 
   assert.deepEqual(
     violations,
     [],
-    `:free/-free suffix parsing must never exceed the frozen counts ${JSON.stringify(FROZEN_FREE_SUFFIX_PARSING)}; tier display belongs to model-pure.js only (use explicit plan metadata instead): ${violations.join('; ')}`,
+    formatArchFailure(
+      violations.join('; '),
+      ':free/-free suffix parsing must never exceed the frozen counts',
+      'read explicit plan metadata from model-pure.js instead of parsing :free/-free suffixes',
+      'AGENT_GUIDES/axioms.md#the-model',
+    ),
   );
 });
 
@@ -622,7 +654,12 @@ test('guardrail 9: no import cycle between *-pure.js modules', () => {
   assert.deepEqual(
     cycles,
     [],
-    `import cycles between pure modules: ${[...new Set(cycles)].join(' ; ')} — move what both sides need into the lower module, or a small third one`,
+    formatArchFailure(
+      [...new Set(cycles)].join(' ; '),
+      '*-pure.js modules must have no import cycles',
+      'move shared helpers into the lower module or extract a small shared *-pure.js module',
+      'AGENT_GUIDES/screens.md',
+    ),
   );
 });
 
@@ -995,7 +1032,12 @@ test('guardrail 10: JS function length never exceeds 120 lines or the per-file f
   assert.deepEqual(
     violations,
     [],
-    `JS functions may span at most ${JS_FUNCTION_CAP} lines, or the file's frozen ceiling (shrinking passes, growing fails): ${violations.join('; ')}`,
+    formatArchFailure(
+      violations.join('; '),
+      `JS functions must stay at most ${JS_FUNCTION_CAP} lines (or the file's frozen ceiling)`,
+      'extract smaller single-purpose functions instead of raising the frozen ceiling',
+      'AGENT_GUIDES/axioms.md#the-code',
+    ),
   );
 });
 
@@ -1032,7 +1074,12 @@ test('guardrail 11: JS import cycles never exceed the per-file frozen intra-cycl
   assert.deepEqual(
     violations,
     [],
-    `JS import cycles must never grow past the frozen per-file ceilings (new files must have 0 cycle edges): ${violations.join('; ')}`,
+    formatArchFailure(
+      violations.join('; '),
+      'JS import cycles must not exceed the frozen per-file ceilings (new files must have 0)',
+      'break the cycle by extracting shared functions into a lower module',
+      'AGENT_GUIDES/screens.md',
+    ),
   );
 });
 
@@ -1054,6 +1101,11 @@ test('guardrail 12: JS French identifier declarations never exceed the per-file 
   assert.deepEqual(
     violations,
     [],
-    `JS French identifier declarations must never exceed the frozen per-file ceilings (new files must have 0): ${violations.join('; ')}`,
+    formatArchFailure(
+      violations.join('; '),
+      'all JS identifiers must be in English (new files must have 0 French identifiers)',
+      'rename the French identifier(s) to English',
+      'AGENT_GUIDES/interface-texts.md',
+    ),
   );
 });
