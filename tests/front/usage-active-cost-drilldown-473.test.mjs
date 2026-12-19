@@ -268,10 +268,10 @@ test('usage.js and usage.css wire active cost split, cache-rewrite badge, and th
 });
 
 test('requests KPI pill names the non-cache cost share and explains it on hover', () => {
-  assert.equal(translate('fr', 'usage.kpi_req_active_badge', { pct: '50 %' }), 'coût hors cache 50 %');
-  assert.match(translate('fr', 'usage.kpi_req_active_tip'), /jetons actifs.*relectures de cache/);
-  assert.equal(translate('en', 'usage.kpi_req_active_badge', { pct: '50%' }), 'non-cache cost 50%');
-  assert.match(translate('en', 'usage.kpi_req_active_tip'), /active tokens.*cache reads/);
+  assert.equal(translate('fr', 'usage.kpi_req_active_badge', { pct: '50 %' }), 'hors cache 50 %');
+  assert.match(translate('fr', 'usage.kpi_req_active_tip'), /hors cache.*relectures de cache/);
+  assert.equal(translate('en', 'usage.kpi_req_active_badge', { pct: '50%' }), 'non-cache 50%');
+  assert.match(translate('en', 'usage.kpi_req_active_tip'), /tokens outside cache.*cache reads/);
   const src = readFileSync(new URL('../../web/js/usage-panels.js', import.meta.url), 'utf8');
   assert.match(src, /title: tr\('usage\.kpi_req_active_tip'\),\s*text: tp\('usage\.kpi_req_active_badge'/);
 });

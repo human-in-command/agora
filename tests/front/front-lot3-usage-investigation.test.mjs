@@ -1,6 +1,6 @@
 // Unit and regression tests for the /usage investigation mode redesign (#657):
 // - Extended presets (24h/7d/30d/90d/quota/all) + custom [from, to] queries
-// - Explicit metric modes (quota, active, sessions, requests, raw) & metric-aware bars
+// - Explicit metric modes (quota, requests, active, sessions, raw) & metric-aware bars
 // - Structured anomaly detection (0 msg, high context, cache rewrite) with zero prose regex
 // - Filtered 5-card KPIs, tier comparison & unit-cost insight, 3-segment breakdown bars
 // - Compact top provider ribbon with Google primary-pool isolation & live unmetered free usage
@@ -58,7 +58,7 @@ const NOW = Date.parse('2026-12-14T10:00:00Z');
 
 test('buildUsageApiQuery and computeQuotaWindowRange handle presets, quota window, and custom ranges', () => {
   assert.deepEqual(USAGE_PRESETS, ['15m', '1h', '5h', '24h', '7d', '30d', '90d', 'quota', 'all']);
-  assert.deepEqual(USAGE_METRICS, ['quota', 'active', 'sessions', 'requests', 'raw']);
+  assert.deepEqual(USAGE_METRICS, ['quota', 'requests', 'active', 'sessions', 'raw']);
   assert.equal(buildUsageApiQuery({ preset: '30d' }), '/api/v3/ui/usage?window=30d');
   assert.equal(buildUsageApiQuery({ preset: '90d' }), '/api/v3/ui/usage?window=90d');
   assert.equal(buildUsageApiQuery({ preset: 'all' }), '/api/v3/ui/usage?window=all');
