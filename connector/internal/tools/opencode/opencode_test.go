@@ -362,9 +362,9 @@ func TestCatalogModelsFollowsWiredProvider(t *testing.T) {
 }
 
 func TestAddResultAndMidnight(t *testing.T) {
-	tk := addResult(nil, ParseOutput(outputOK), "t1")
-	tk = addResult(tk, ParseOutput(output429), "t2") // no step: unchanged
-	if tk.Turns != 1 || tk.Context != 11205 || tk.ContextAt != "t1" {
+	tk := addSteps(nil, ParseOutput(outputOK), "t1")
+	tk = addSteps(tk, ParseOutput(output429), "t2") // no step: unchanged
+	if tk.Requests != 1 || tk.Context != 11205 || tk.ContextAt != "t1" {
 		t.Fatalf("%+v", tk)
 	}
 	got := NextUTCMidnight(time.Date(2026, 11, 30, 23, 59, 0, 0, time.UTC))

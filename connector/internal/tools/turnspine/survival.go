@@ -274,6 +274,10 @@ func WaitQuietOutput(path string) {
 	}
 }
 
+// TurnSettling: optional, the adapter told which persisted turn is folded in next
+// (its record is already cleared when the fold runs).
+type TurnSettling[C Conv] interface{ SpineSettling(c C, ev *Persisted) }
+
 // ConcludeTurn: a persisted turn is over — read its output files, fold the
 // result in through the adapter's hooks, delete the files.
 func ConcludeTurn[C Conv](s Spine[C], c C) {
@@ -292,6 +296,9 @@ func ConcludeTurn[C Conv](s Spine[C], c C) {
 	s.SpinePersist()
 	defer DeleteOutputs(ev)
 	if !finished {
+		if k, ok := any(s).(TurnSettling[C]); ok {
+			k.SpineSettling(c, ev) // the turn about to be folded in, for the adapter's own bookkeeping
+		}
 		WaitQuietOutput(ev.Output)
 		output := ReadQueue(ev.Output, 1<<20)
 		errs := ReadQueue(ev.Errors, 64<<10)

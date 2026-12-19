@@ -68,6 +68,7 @@ type Core[C BaseConv] struct {
 	// turn (a cold endpoint warming up), a custom quota window for the
 	// report, and the clock's wait (tests replace it).
 	Watch       func(c C, ev *Persisted)
+	Settling    func(c C, ev *Persisted) // told which persisted turn a readopted fold is about to count (no lock held)
 	FirstRetry  func(c C, output, errs string, attempt int, startedAt time.Time) time.Duration
 	QuotaReport func(c C, f Facts) (provider, window string, resumed time.Time, detail string, ok bool)
 	Sleep       func(time.Duration)
@@ -167,6 +168,17 @@ func (c *Core[C]) SpineAfterFirst(cv C) {
 func (c *Core[C]) SpineAfterTurn(cv C) {
 	if c.AfterTurn != nil {
 		c.AfterTurn(cv)
+	}
+}
+
+// SpineSettling: the adapter's bookkeeping before a persisted turn is folded in,
+// when it declared one.
+func (c *Core[C]) SpineSettling(cv C, ev *Persisted) {
+	c.Mu.Lock()
+	f := c.Settling
+	c.Mu.Unlock()
+	if f != nil {
+		f(cv, ev)
 	}
 }
 
