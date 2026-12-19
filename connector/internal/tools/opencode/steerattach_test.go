@@ -68,6 +68,17 @@ func TestWatchAttachWithoutATurnWatchesNothing(t *testing.T) {
 	}
 }
 
+// The launch prompt of the run counts as landed once the session shows a user message.
+func TestHasUserMessage(t *testing.T) {
+	t.Parallel()
+	if hasUserMessage(nil) || hasUserMessage([]sessionMessage{{Role: "assistant"}}) {
+		t.Fatal("no user message: the launch prompt has not landed")
+	}
+	if !hasUserMessage([]sessionMessage{{Role: "user"}}) {
+		t.Fatal("a user message: the launch prompt has landed")
+	}
+}
+
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {

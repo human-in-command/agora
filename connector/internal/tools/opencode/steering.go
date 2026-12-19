@@ -371,6 +371,25 @@ func (a *Agent) watchAttach(key string) {
 	})
 }
 
+// launchPromptLanded: the session shows a user message, so the run's own launch prompt
+// is in. A session id exists as soon as the run creates the session, before that prompt
+// is posted: a message handed in between races the launch prompt on the same session.
+// A read that fails is "not yet": the watch looks again at the next step.
+func launchPromptLanded(p *serverPort) bool {
+	msgs, err := fetchMessages(p.hc, p.url, p.pw, p.sid, pollLimit)
+	return err == nil && hasUserMessage(msgs)
+}
+
+// hasUserMessage (pure): at least one message of the user.
+func hasUserMessage(msgs []sessionMessage) bool {
+	for _, m := range msgs {
+		if m.Role == "user" {
+			return true
+		}
+	}
+	return false
+}
+
 // startPolling: while hands wait to be seen, the server is asked now and then.
 func (a *Agent) startPolling(tk, key string, book *turnspine.HandBook) {
 	a.smu.Lock()
