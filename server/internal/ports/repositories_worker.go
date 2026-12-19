@@ -126,6 +126,9 @@ type WorkerCreditSession struct {
 	// WorkThreadIDs: the open threads the session takes part in, latest first —
 	// where a line or a wake-up reaches it, whatever the launch origin.
 	WorkThreadIDs []int64
+	// LaunchParams are the parameters of the session's last launch action (model,
+	// effort, level), nil when it has none.
+	LaunchParams []byte
 }
 
 // WorkerThreadlessSession holds a spawned session with no open threads, either

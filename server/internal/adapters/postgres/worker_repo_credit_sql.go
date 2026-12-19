@@ -101,7 +101,11 @@ const listOpenCreditSessionsSQL = `
 		             AND wt.state = 'open'
 		           ORDER BY wt.last_activity_at DESC, wt.id DESC
 		           LIMIT 3
-		       )
+		       ),
+		       (SELECT la.parameters FROM actions la
+		        WHERE la.target_session_id = s.id
+		          AND la.type IN ('agora/host.session.spawn', 'launch')
+		        ORDER BY la.id DESC LIMIT 1)
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id

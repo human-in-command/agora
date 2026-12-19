@@ -542,6 +542,9 @@ func (s *WorkerService) buildCreditSwitchParams(ctx context.Context, c creditBlo
 	if acceptedReasoning != "" {
 		paramsMap["reasoning"] = acceptedReasoning
 	}
+	if level := creditSwitchLevel(c); level != "" {
+		paramsMap["level"] = level
+	}
 	if c.sess.LaunchOriginThreadID != nil {
 		paramsMap["thread_id"] = *c.sess.LaunchOriginThreadID
 	}

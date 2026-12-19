@@ -63,6 +63,19 @@ func ContinuationRank(tool, modelID, effort string, choices []LevelModelChoice, 
 	return base
 }
 
+// SuccessorRank is the level a successor is picked at: the one named for it, else the
+// level of the launch while the session still runs its model (launchLevel, see
+// LaunchLevelKept; never max), else the level of the model the session runs now.
+func SuccessorRank(named int, launchLevel, tool, modelID, effort string, choices []LevelModelChoice, legacy []UserLevelOverride) int {
+	if named > 0 {
+		return named
+	}
+	if rank := RankOfLaunchLevel(launchLevel); rank > 0 {
+		return rank
+	}
+	return ContinuationRank(tool, modelID, effort, choices, legacy)
+}
+
 // LevelFallback states that a launch did not get the level it asked for.
 // Obtained is "" when the model that will run has no level.
 type LevelFallback struct {

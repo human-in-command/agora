@@ -352,6 +352,12 @@ func (s *WorkerService) countLaterThreadLaunches(ctx context.Context, ownerID in
 	return n
 }
 
+// creditSwitchLevel is the level of the session's launch, while it still runs the model of
+// that launch: the successor is picked at it and carries it on.
+func creditSwitchLevel(c creditBlockedSession) string {
+	return domain.LaunchLevelKept(c.tool, c.sess.Model, c.sess.Reasoning, c.sess.LaunchParams)
+}
+
 // selectCreditFailoverTarget finds the best failover target for a blocked
 // session when its switch history allows a switch.
 func (s *WorkerService) selectCreditFailoverTarget(ctx context.Context, c creditBlockedSession, inputs *creditFailoverInputs, arbiterCtx creditFailoverArbiterContext, switchHistory domain.CreditSwitchHistory, now time.Time) (*domain.Installation, domain.AvailableModel) {
@@ -379,7 +385,7 @@ func (s *WorkerService) selectCreditFailoverTarget(ctx context.Context, c credit
 			}
 		}
 	}
-	rank := domain.ContinuationRank(c.tool, c.sess.Model, c.sess.Reasoning, inputs.choices, inputs.overrides)
+	rank := domain.SuccessorRank(0, creditSwitchLevel(c), c.tool, c.sess.Model, c.sess.Reasoning, inputs.choices, inputs.overrides)
 	sessInstallations := domain.FilterInstallationsForTried(
 		domain.InstallationsForProject(arbiterCtx.targetInstallations, inputs.accounts, c.project), c.tried)
 	var onMachine []domain.Installation

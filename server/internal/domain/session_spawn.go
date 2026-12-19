@@ -25,3 +25,37 @@ func ParseActionLaunchLevel(paramsRaw []byte) string {
 	}
 	return ""
 }
+
+// LaunchLevelKept is the level a session's successor takes back from the launch of the
+// session: the one its launch asked for, while the session still runs the model and the
+// effort of that launch (as DetectLaunchConfigDrift reads them: "gemini-4-neon-high"
+// and "gemini-4-neon" at high are the same); "" when the launch named no level, or when
+// the model or the effort has changed since (the level then follows the model,
+// ContinuationRank). model and effort are those the session runs now.
+func LaunchLevelKept(tool, model, effort string, launchParams []byte) string {
+	level := ParseActionLaunchLevel(launchParams)
+	if level == "" {
+		return ""
+	}
+	var launched struct {
+		Model     string `json:"model"`
+		Reasoning string `json:"reasoning"`
+	}
+	if json.Unmarshal(launchParams, &launched) != nil {
+		return ""
+	}
+	if DetectLaunchConfigDrift(tool, launched.Model, launched.Reasoning, model, effort) != nil {
+		return ""
+	}
+	return level
+}
+
+// RankOfLaunchLevel is the rank a successor is picked at for a kept launch level: 0 for
+// none, and for max, which is never taken back on its own.
+func RankOfLaunchLevel(level string) int {
+	rank, ref := ParseLevel(level)
+	if ref != nil || rank <= 0 || rank >= MaxRank {
+		return 0
+	}
+	return rank
+}
