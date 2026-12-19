@@ -20,7 +20,7 @@ type forYouSections struct {
 	contextSessions  []forYouContextSessionJSON
 	joinRequests     []map[string]any
 	handoffs         []forYouHandoffJSON
-	permissions      []map[string]any
+	permissions      []permissionCard
 	disconnections   []forYouDisconnectionJSON
 	alerts           []forYouProjectAlertJSON
 	newLogins        []forYouLoginJSON
@@ -42,7 +42,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		compactions:      make([]forYouCompactionJSON, 0),
 		contextSessions:  make([]forYouContextSessionJSON, 0),
 		joinRequests:     make([]map[string]any, 0),
-		permissions:      make([]map[string]any, 0),
+		permissions:      make([]permissionCard, 0),
 		disconnections:   make([]forYouDisconnectionJSON, 0),
 		newLogins:        make([]forYouLoginJSON, 0),
 		factorChanges:    make([]forYouFactorChangeJSON, 0),

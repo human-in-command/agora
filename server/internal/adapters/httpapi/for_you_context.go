@@ -101,6 +101,8 @@ func filterForYouBucket(items any, mode string) (any, int) {
 		return keepVisibleCards(items, mode)
 	case []forYouContextSessionJSON:
 		return keepVisibleCards(items, mode)
+	case []permissionCard:
+		return keepVisibleCards(items, mode)
 	case []forYouHandoffJSON:
 		return keepVisibleCards(items, mode)
 	case []forYouAgentInviteJSON:

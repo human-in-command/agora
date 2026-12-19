@@ -158,9 +158,7 @@ func (rt *Router) applyForYouSessionSpaces(ctx context.Context, userID int64, s 
 		add(c.session)
 	}
 	for _, p := range s.permissions {
-		if sid, ok := p["session_id"].(int64); ok {
-			add(sid)
-		}
+		add(p.sessionID())
 	}
 	spaces := map[int64]domain.SpaceSet{}
 	if len(ids) > 0 {
@@ -169,9 +167,8 @@ func (rt *Router) applyForYouSessionSpaces(ctx context.Context, userID int64, s 
 	applySessionSpaces(s.handoffs, spaces)
 	applySessionSpaces(s.contextSessions, spaces)
 	applySessionSpaces(s.compactions, spaces)
-	for _, p := range s.permissions {
-		sid, _ := p["session_id"].(int64)
-		setItemSpaces(p, spaces[sid])
+	for i := range s.permissions {
+		s.permissions[i].setSpaces(spaces[s.permissions[i].sessionID()])
 	}
 }
 
