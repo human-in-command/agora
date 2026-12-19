@@ -23,52 +23,113 @@ def js(data: object) -> str:
     return json.dumps(data)
 
 
+TC = "// typecheck-ceiling: "
+
+
+def ch(**kw: object) -> nb.Change:
+    return nb.Change(**kw)  # type: ignore[arg-type]
+
+
 class CeilingTests(unittest.TestCase):
     def test_lowered_ceiling_accepted(self) -> None:
         self.assertEqual(nb.check_json_ceiling(CEIL, js({"a": {"x.js": 3}}), js({"a": {"x.js": 2}})), [])
 
-    def test_raised_ceiling_refused(self) -> None:
+    def test_raised_existing_ceiling_refused(self) -> None:
         self.assertEqual(len(nb.check_json_ceiling(CEIL, js({"a": {"x.js": 3}}), js({"a": {"x.js": 4}}))), 1)
 
-    def test_new_zero_entry_accepted_new_positive_refused(self) -> None:
-        self.assertEqual(nb.check_json_ceiling(BASELINE, js({"a": {}}), js({"a": {"y.go": 0}})), [])
-        self.assertEqual(len(nb.check_json_ceiling(BASELINE, js({"a": {}}), js({"a": {"y.go": 1}}))), 1)
+    def test_split_file_new_entries_within_category_total_accepted(self) -> None:
+        base, head = js({"a": {"big.js": 10}}), js({"a": {"big.js": 6, "part.js": 4}})
+        self.assertEqual(nb.check_json_ceiling(CEIL, base, head), [])
 
-    def test_exception_list_shrinks_accepted_grows_refused(self) -> None:
+    def test_new_entry_raising_category_total_refused(self) -> None:
+        base, head = js({"a": {"big.js": 10}}), js({"a": {"big.js": 6, "part.js": 5}})
+        self.assertEqual(len(nb.check_json_ceiling(CEIL, base, head)), 1)
+
+    def test_new_zero_entry_accepted_new_category_positive_refused(self) -> None:
+        self.assertEqual(nb.check_json_ceiling(BASELINE, js({"a": {}}), js({"a": {"y.go": 0}})), [])
+        self.assertEqual(len(nb.check_json_ceiling(BASELINE, js({"a": {}}), js({"b": {"y.go": 1}}))), 1)
+
+    def test_exception_list_shrinks_or_swaps_accepted_grows_refused(self) -> None:
         self.assertEqual(nb.check_json_ceiling(BASELINE, js({"l": ["a", "b"]}), js({"l": ["a"]})), [])
+        self.assertEqual(nb.check_json_ceiling(BASELINE, js({"l": ["a"]}), js({"l": ["b"]})), [])
         self.assertEqual(len(nb.check_json_ceiling(BASELINE, js({"l": ["a"]}), js({"l": ["a", "b"]}))), 1)
 
-    def test_typecheck_line_lowered_or_removed_accepted(self) -> None:
-        self.assertEqual(nb.check_typecheck_ceiling("web/js/a.js", "// typecheck-ceiling: 3\nx", "// typecheck-ceiling: 2\nx"), [])
-        self.assertEqual(nb.check_typecheck_ceiling("web/js/a.js", "// typecheck-ceiling: 3\nx", "x"), [])
+    def test_frozen_constants_of_the_architecture_test(self) -> None:
+        base = "const JS_CAP = 600;\nconst FROZEN_JS_OVER_CAP = {\n  'a.js': 900,\n  'b.js': 700,\n};\n"
+        lowered = base.replace("900", "800")
+        self.assertEqual(nb.check_js_constants(nb.ARCH_TEST, base, lowered), [])
+        self.assertEqual(nb.check_js_constants(nb.ARCH_TEST, base, base.replace("600", "700")), ["%s: ceiling or exception JS_CAP goes from 600 to 700" % nb.ARCH_TEST])
+        self.assertEqual(len(nb.check_js_constants(nb.ARCH_TEST, base, base.replace("900", "901"))), 1)
+        split = base.replace("  'a.js': 900,", "  'a.js': 500,\n  'c.js': 400,")
+        self.assertEqual(nb.check_js_constants(nb.ARCH_TEST, base, split), [])
+        self.assertEqual(len(nb.check_js_constants(nb.ARCH_TEST, base, split.replace("400", "401"))), 1)
 
-    def test_typecheck_line_raised_or_added_refused(self) -> None:
-        self.assertEqual(len(nb.check_typecheck_ceiling("web/js/a.js", "// typecheck-ceiling: 2\nx", "// typecheck-ceiling: 3\nx")), 1)
-        self.assertEqual(len(nb.check_typecheck_ceiling("web/js/a.js", "x", "// typecheck-ceiling: 1\nx")), 1)
+    def test_typecheck_lowered_or_removed_or_split_accepted(self) -> None:
+        lowered = ch(statuses={"web/js/a.js": "M"}, base={"web/js/a.js": TC + "3\nx"}, head={"web/js/a.js": TC + "2\nx"})
+        removed = ch(statuses={"web/js/a.js": "M"}, base={"web/js/a.js": TC + "3\nx"}, head={"web/js/a.js": "x"})
+        split = ch(statuses={"web/js/a.js": "M", "web/js/b.js": "A"}, base={"web/js/a.js": TC + "4\nx"},
+                   head={"web/js/a.js": TC + "2\nx", "web/js/b.js": TC + "2\nx"})
+        for change in (lowered, removed, split):
+            self.assertEqual(nb.check_typecheck_ceiling(change), [])
+
+    def test_typecheck_raised_or_new_over_total_refused(self) -> None:
+        raised = ch(statuses={"web/js/a.js": "M"}, base={"web/js/a.js": TC + "2\nx"}, head={"web/js/a.js": TC + "3\nx"})
+        added = ch(statuses={"web/js/b.js": "A"}, head={"web/js/b.js": TC + "1\nx"})
+        self.assertEqual(len(nb.check_typecheck_ceiling(raised)), 2)
+        self.assertEqual(len(nb.check_typecheck_ceiling(added)), 1)
 
     def test_allow_list_comment_accepted_entry_refused(self) -> None:
         self.assertEqual(nb.check_exception_list("tools/leak-gate-allow.txt", ["# why it is safe", ""]), [])
         self.assertEqual(len(nb.check_exception_list("tools/leak-gate-allow.txt", ["a/*.go\ttext"])), 1)
 
+    def test_deleted_ceiling_file_refused_other_deletion_accepted(self) -> None:
+        self.assertEqual(len(nb.check_deleted_ceilings({CEIL: "D"}, {})), 1)
+        self.assertEqual(nb.check_deleted_ceilings({"docs/a.md": "D"}, {}), [])
+
+    def test_malformed_json_refused_valid_accepted(self) -> None:
+        self.assertEqual(len(nb.check_json_ceiling(CEIL, js({"a": 1}), "{not json")), 1)
+        self.assertEqual(nb.check_json_ceiling(CEIL, js({"a": 1}), js({"a": 1})), [])
+
+
+def added(path: str, *lines: str, removed: tuple[str, ...] = ()) -> nb.Change:
+    return ch(statuses={path: "M"}, added={path: list(lines)}, removed={path: list(removed)})
+
 
 class SilencerTests(unittest.TestCase):
     def test_plain_lines_accepted(self) -> None:
-        self.assertEqual(nb.check_silencers("a_test.go", ["if err != nil { t.Fatal(err) }"]), [])
-        self.assertEqual(nb.check_silencers("README.md", ["use nolint never"]), [])
+        self.assertEqual(nb.check_silencers(added("a_test.go", "if err != nil { t.Fatal(err) }"), ""), [])
+        self.assertEqual(nb.check_silencers(added("README.md", "use nolint never"), ""), [])
 
-    def test_each_silencer_refused(self) -> None:
+    def test_each_form_refused(self) -> None:
         cases = {
-            "a_test.go": "t.Skip(\"later\")",
-            "b_test.go": "b.Skipf(\"%s\", x)",
-            "a.test.mjs": "test.skip('x', () => {})",
-            "b.test.mjs": "describe.skip('x', () => {})",
-            "a.go": "x := f() //nolint:errcheck",
-            "a.js": "// @ts-ignore",
-            "b.js": "// @ts-nocheck",
+            "a_test.go": ["t.Skip(\"x\")", "b.Skipf(\"%s\", x)", "tt.Skip(\"x\")", "t.Skip (\"x\")",
+                          "x := f() //nolint:errcheck", "//lint:ignore SA1019 reason"],
+            "a.test.mjs": ["test.skip('x', f)", "describe.skip('x', f)", "xit('x', f)", "xdescribe('x', f)",
+                           "xtest('x', f)", "it.todo('x')", "test.fixme('x')", "test('x', { skip: true }, f)",
+                           "test.only('x', f)", "// @ts-ignore", "// @ts-nocheck", "// @ts-expect-error",
+                           "/* eslint-disable no-undef */"],
+            "a_test.py": ["@unittest.skip('x')", "@pytest.mark.skip", "self.skipTest('x')"],
         }
-        for path, line in cases.items():
-            with self.subTest(path=path):
-                self.assertEqual(len(nb.check_silencers(path, [line])), 1)
+        for path, lines in cases.items():
+            for line in lines:
+                with self.subTest(path=path, line=line):
+                    self.assertEqual(len(nb.check_silencers(added(path, line), "")), 1)
+
+    def test_skip_false_and_plain_code_accepted(self) -> None:
+        self.assertEqual(nb.check_silencers(added("a.test.mjs", "test('x', { skip: false }, f)", "const skipped = 1"), ""), [])
+
+    def test_skip_replaced_by_skip_accepted_net_added_refused(self) -> None:
+        self.assertEqual(nb.check_silencers(added("a_test.go", "t.Skip(\"b\")", removed=("t.Skip(\"a\")",)), ""), [])
+        self.assertEqual(len(nb.check_silencers(added("a_test.go", "t.Skip(\"b\")", "t.Skip(\"c\")",
+                                                      removed=("t.Skip(\"a\")",)), "")), 1)
+
+    def test_written_section_accepts_a_windows_only_skip(self) -> None:
+        change = added("a_test.go", 't.Skip("windows only")')
+        self.assertEqual(nb.check_silencers(change, "## Test changes\n\nWindows-only skip: no symlinks there.\n"), [])
+        self.assertEqual(len(nb.check_silencers(change, "## Test changes\n\n<!-- empty -->\n")), 1)
+
+    def test_silencers_in_a_protected_file_left_to_the_protected_rule(self) -> None:
+        self.assertEqual(nb.check_silencers(added("tools/no_bypass.py", "x = 'nolint'"), ""), [])
 
 
 class MigrationTests(unittest.TestCase):
@@ -80,51 +141,70 @@ class MigrationTests(unittest.TestCase):
             with self.subTest(status=status):
                 self.assertEqual(len(nb.check_migrations({"server/db/migrations/000001_x.sql": status})), 1)
 
+    def test_moved_migration_refused(self) -> None:
+        self.assertEqual(len(nb.check_migrations({"server/x.sql": "R"}, {"server/x.sql": "server/db/migrations/000001_a.sql"})), 1)
+
+
+class ProtectedTests(unittest.TestCase):
+    def test_touching_the_check_refused_other_tool_accepted(self) -> None:
+        for path in ("tools/no_bypass.py", "tools/no_bypass_test.py", "tools/pr_title.py",
+                     ".github/workflows/no-bypass.yml", ".github/workflows/ci.yml", ".golangci.yml"):
+            with self.subTest(path=path):
+                self.assertEqual(len(nb.check_protected(ch(statuses={path: "M"}))), 1)
+        self.assertEqual(nb.check_protected(ch(statuses={"tools/leak_gate.py": "M"})), [])
+
+    def test_protected_file_renamed_away_refused(self) -> None:
+        self.assertEqual(len(nb.check_protected(ch(statuses={"tools/x.py": "R"}, renamed={"tools/x.py": "tools/no_bypass.py"}))), 1)
+
 
 class RemovedTestTests(unittest.TestCase):
     def test_go_test_removed_with_its_source_accepted(self) -> None:
-        change = nb.Change(
-            statuses={"server/internal/domain/foo_test.go": "D", "server/internal/domain/foo.go": "D"},
-            base={"server/internal/domain/foo_test.go": "func TestFoo(t *testing.T) {}"},
-            removed={"server/internal/domain/foo_test.go": ["func TestFoo(t *testing.T) {"]},
-        )
-        self.assertEqual(nb.check_removed_tests(change), [])
+        change = ch(statuses={"d/foo_test.go": "D", "d/foo.go": "D"}, base={"d/foo_test.go": "func TestFoo(t *testing.T) {}"},
+                    removed={"d/foo_test.go": ["func TestFoo(t *testing.T) {"]})
+        self.assertEqual(nb.check_removed_tests(change, ""), [])
 
     def test_go_test_removed_alone_refused(self) -> None:
-        change = nb.Change(
-            statuses={"server/internal/domain/foo_test.go": "D"},
-            base={"server/internal/domain/foo_test.go": "func TestFoo(t *testing.T) {}"},
-            removed={"server/internal/domain/foo_test.go": ["func TestFoo(t *testing.T) {"]},
-        )
-        self.assertEqual(len(nb.check_removed_tests(change)), 1)
+        change = ch(statuses={"d/foo_test.go": "D"}, base={"d/foo_test.go": "func TestFoo(t *testing.T) {}"},
+                    removed={"d/foo_test.go": ["func TestFoo(t *testing.T) {"]})
+        self.assertEqual(len(nb.check_removed_tests(change, "")), 1)
 
-    def test_moved_test_function_accepted(self) -> None:
-        change = nb.Change(
-            statuses={"a_test.go": "M", "b_test.go": "M"},
-            removed={"a_test.go": ["func TestMoved(t *testing.T) {"]},
-            added={"b_test.go": ["func TestMoved(t *testing.T) {"]},
-        )
-        self.assertEqual(nb.check_removed_tests(change), [])
+    def test_written_section_accepts_a_test_removed_with_its_function(self) -> None:
+        change = ch(statuses={"a_test.go": "M"}, removed={"a_test.go": ["func TestFoo(t *testing.T) {"]})
+        self.assertEqual(nb.check_removed_tests(change, "## Test changes\n\nTestFoo covered Foo, removed here.\n"), [])
 
-    def test_js_test_removed_with_imported_module_accepted(self) -> None:
-        change = nb.Change(
-            statuses={"tests/front/old.test.mjs": "D", "web/js/old-pure.js": "D"},
-            base={"tests/front/old.test.mjs": "import { f } from '../../web/js/old-pure.js';\ntest('f', () => {});"},
-            removed={"tests/front/old.test.mjs": ["test('f', () => {});"]},
-        )
-        self.assertEqual(nb.check_removed_tests(change), [])
+    def test_renamed_or_moved_test_counts_as_neither_removed_nor_added(self) -> None:
+        in_place = ch(statuses={"a_test.go": "M"}, removed={"a_test.go": ["func TestOld(t *testing.T) {"]},
+                      added={"a_test.go": ["func TestNew(t *testing.T) {"]})
+        moved = ch(statuses={"a_test.go": "M", "b_test.go": "M"}, removed={"a_test.go": ["func TestM(t *testing.T) {"]},
+                   added={"b_test.go": ["func TestM(t *testing.T) {"]})
+        retitled = ch(statuses={"a.test.mjs": "M"}, removed={"a.test.mjs": ["test('old title', () => {"]},
+                      added={"a.test.mjs": ["test('new title', () => {"]})
+        for change in (in_place, moved, retitled):
+            self.assertEqual(nb.check_removed_tests(change, ""), [])
 
-    def test_js_test_removed_while_module_stays_refused(self) -> None:
-        change = nb.Change(
-            statuses={"tests/front/old.test.mjs": "D"},
-            base={"tests/front/old.test.mjs": "import { f } from '../../web/js/old-pure.js';"},
-            removed={"tests/front/old.test.mjs": ["test('f', () => {});"]},
-        )
-        self.assertEqual(len(nb.check_removed_tests(change)), 1)
+    def test_two_removed_one_added_refused(self) -> None:
+        change = ch(statuses={"a_test.go": "M"},
+                    removed={"a_test.go": ["func TestA(t *testing.T) {", "func TestB(t *testing.T) {"]},
+                    added={"a_test.go": ["func TestC(t *testing.T) {"]})
+        self.assertEqual(len(nb.check_removed_tests(change, "")), 1)
+
+    def test_js_test_removed_with_imported_module_accepted_else_refused(self) -> None:
+        base = {"tests/front/old.test.mjs": "import { f } from '../../web/js/old-pure.js';\ntest('f', () => {});"}
+        removed = {"tests/front/old.test.mjs": ["test('f', () => {});"]}
+        with_module = ch(statuses={"tests/front/old.test.mjs": "D", "web/js/old-pure.js": "D"}, base=base, removed=removed)
+        alone = ch(statuses={"tests/front/old.test.mjs": "D"}, base=base, removed=removed)
+        self.assertEqual(nb.check_removed_tests(with_module, ""), [])
+        self.assertEqual(len(nb.check_removed_tests(alone, "")), 1)
+
+    def test_generic_stem_is_not_covered_code(self) -> None:
+        change = ch(statuses={"tests/front/a.test.mjs": "D", "web/js/index.js": "D"},
+                    base={"tests/front/a.test.mjs": "import x from './index.js';"},
+                    removed={"tests/front/a.test.mjs": ["test('x', () => {});"]})
+        self.assertEqual(len(nb.check_removed_tests(change, "")), 1)
 
     def test_added_test_accepted(self) -> None:
-        change = nb.Change(statuses={"new_test.go": "A"}, added={"new_test.go": ["func TestNew(t *testing.T) {"]})
-        self.assertEqual(nb.check_removed_tests(change), [])
+        change = ch(statuses={"new_test.go": "A"}, added={"new_test.go": ["func TestNew(t *testing.T) {"]})
+        self.assertEqual(nb.check_removed_tests(change, ""), [])
 
 
 GO_MOD_BASE = "module x\n\nrequire (\n\tgithub.com/a/b v1.0.0\n)\n"
@@ -155,100 +235,6 @@ class DependencyTests(unittest.TestCase):
         self.assertEqual(len(nb.check_dependencies(change, "")), 1)
         self.assertEqual(nb.check_dependencies(change, "## Dependency\nacme/tool pinned by SHA\n"), [])
 
-
-class RunAndLabelTests(unittest.TestCase):
-    def test_clean_change_passes_and_label_not_needed(self) -> None:
-        change = nb.Change(statuses={"a.go": "M"}, added={"a.go": ["x := 1"]})
-        errors = nb.run_checks(change, "")
-        self.assertEqual(errors, [])
-        self.assertEqual(nb.decide(errors, []), 0)
-
-    def test_weakening_refused_without_label(self) -> None:
-        change = nb.Change(statuses={"a_test.go": "M"}, added={"a_test.go": ["t.Skip(\"x\")"]})
-        self.assertEqual(nb.decide(nb.run_checks(change, ""), ["bug"]), 1)
-
-    def test_weakening_accepted_with_maintainer_label(self) -> None:
-        change = nb.Change(statuses={"a_test.go": "M"}, added={"a_test.go": ["t.Skip(\"x\")"]})
-        self.assertEqual(nb.decide(nb.run_checks(change, ""), [nb.EXCEPTION_LABEL]), 0)
-
-
-class ParseDiffTests(unittest.TestCase):
-    def test_added_and_removed_lines_per_file(self) -> None:
-        diff = (
-            "diff --git a/a.go b/a.go\nindex 1..2 100644\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-old\n+new\n"
-            "diff --git a/b.txt b/b.txt\ndeleted file mode 100644\n--- a/b.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-++ gone\n"
-        )
-        added, removed = nb.parse_diff(diff)
-        self.assertEqual(added, {"a.go": ["new"]})
-        self.assertEqual(removed, {"a.go": ["old"], "b.txt": ["++ gone"]})
-
-
-class ReviewFixesTests(unittest.TestCase):
-    def test_renamed_file_keeps_its_ceiling_key(self) -> None:
-        base = js({"large_files": {"server/old.go": 5}})
-        self.assertEqual(nb.check_json_ceiling(BASELINE, base, js({"large_files": {"server/new.go": 5}}),
-                                               {"server/new.go": "server/old.go"}), [])
-        self.assertEqual(len(nb.check_json_ceiling(BASELINE, base, js({"large_files": {"server/new.go": 6}}),
-                                                   {"server/new.go": "server/old.go"})), 1)
-
-    def test_deleted_ceiling_file_refused_other_deletion_accepted(self) -> None:
-        self.assertEqual(len(nb.check_deleted_ceilings({CEIL: "D"}, {})), 1)
-        self.assertEqual(nb.check_deleted_ceilings({"docs/a.md": "D"}, {}), [])
-
-    def test_malformed_json_refused_valid_accepted(self) -> None:
-        self.assertEqual(len(nb.check_json_ceiling(CEIL, js({"a": 1}), "{not json")), 1)
-        self.assertEqual(nb.check_json_ceiling(CEIL, js({"a": 1}), js({"a": 1})), [])
-
-    def test_touching_the_check_refused_other_tool_accepted(self) -> None:
-        for path in ("tools/no_bypass.py", "tools/no_bypass_test.py", "tools/pr_title.py",
-                     ".github/workflows/ci.yml", ".golangci.yml"):
-            with self.subTest(path=path):
-                self.assertEqual(len(nb.check_protected(nb.Change(statuses={path: "M"}))), 1)
-        self.assertEqual(nb.check_protected(nb.Change(statuses={"tools/leak_gate.py": "M"})), [])
-
-    def test_protected_file_renamed_away_refused(self) -> None:
-        change = nb.Change(statuses={"tools/x.py": "R"}, renamed={"tools/x.py": "tools/no_bypass.py"})
-        self.assertEqual(len(nb.check_protected(change)), 1)
-
-    def test_moved_migration_refused(self) -> None:
-        self.assertEqual(len(nb.check_migrations({"server/x.sql": "R"}, {"server/x.sql": "server/db/migrations/000001_a.sql"})), 1)
-
-    def test_wider_skip_forms_refused(self) -> None:
-        cases = {
-            "a_test.go": ["tt.Skip(\"x\")", "t.Skip (\"x\")", "//lint:ignore SA1019 reason"],
-            "a.test.mjs": ["xit('x', () => {})", "xdescribe('x', f)", "xtest('x', f)", "it.todo('x')",
-                           "test.fixme('x')", "test('x', { skip: true }, f)", "test.only('x', f)",
-                           "// @ts-expect-error", "/* eslint-disable no-undef */"],
-            "a_test.py": ["@unittest.skip('x')", "@pytest.mark.skip", "self.skipTest('x')"],
-        }
-        for path, lines in cases.items():
-            for line in lines:
-                with self.subTest(path=path, line=line):
-                    self.assertEqual(len(nb.check_silencers(path, [line])), 1)
-
-    def test_skip_false_and_plain_code_accepted(self) -> None:
-        self.assertEqual(nb.check_silencers("a.test.mjs", ["test('x', { skip: false }, f)", "const skipped = 1"]), [])
-        self.assertEqual(nb.check_silencers("a_test.py", ["self.assertEqual(1, 1)"]), [])
-
-    def test_silencers_in_a_protected_file_left_to_the_protected_rule(self) -> None:
-        self.assertEqual(nb.check_silencers("tools/no_bypass.py", ["x = 'nolint'"]), [])
-
-    def test_renamed_test_in_place_accepted_dropped_test_refused(self) -> None:
-        renamed = nb.Change(statuses={"a_test.go": "M"}, base={"a_test.go": ""},
-                            removed={"a_test.go": ["func TestOld(t *testing.T) {"]},
-                            added={"a_test.go": ["func TestNew(t *testing.T) {"]})
-        self.assertEqual(nb.check_removed_tests(renamed), [])
-        dropped = nb.Change(statuses={"a_test.go": "M"}, base={"a_test.go": ""},
-                            removed={"a_test.go": ["func TestOld(t *testing.T) {"]})
-        self.assertEqual(len(nb.check_removed_tests(dropped)), 1)
-
-    def test_generic_stem_is_not_covered_code(self) -> None:
-        change = nb.Change(
-            statuses={"tests/front/a.test.mjs": "D", "web/js/index.js": "D"},
-            base={"tests/front/a.test.mjs": "import x from './index.js';"},
-            removed={"tests/front/a.test.mjs": ["test('x', () => {});"]})
-        self.assertEqual(len(nb.check_removed_tests(change)), 1)
-
     def test_indirect_requirement_needs_no_section_direct_does(self) -> None:
         indirect = GO_MOD_BASE.replace(")\n", "\tgithub.com/c/d v0.2.0 // indirect\n)\n")
         change = nb.Change(statuses={"server/go.mod": "M"}, base={"server/go.mod": GO_MOD_BASE},
@@ -272,6 +258,39 @@ class ReviewFixesTests(unittest.TestCase):
                 self.assertEqual(len(nb.check_dependencies(change, "")), 1)
         local = nb.Change(statuses={"w.yml": "M"}, head={".github/workflows/w.yml": "- uses: ./.github/actions/x\n"})
         self.assertEqual(nb.check_dependencies(local, ""), [])
+
+
+class RunAndLabelTests(unittest.TestCase):
+    def test_new_ceiling_file_accepted_edited_one_refused(self) -> None:
+        created = ch(statuses={CEIL: "A"}, head={CEIL: js({"a": {"x.js": 4}})})
+        self.assertEqual(nb.run_checks(created, ""), [])
+        edited = ch(statuses={CEIL: "M"}, base={CEIL: js({"a": {"x.js": 3}})}, head={CEIL: js({"a": {"x.js": 4}})})
+        self.assertEqual(len(nb.run_checks(edited, "")), 1)
+
+    def test_clean_change_passes_and_label_not_needed(self) -> None:
+        change = ch(statuses={"a.go": "M"}, added={"a.go": ["x := 1"]})
+        errors = nb.run_checks(change, "")
+        self.assertEqual(errors, [])
+        self.assertEqual(nb.decide(errors, []), 0)
+
+    def test_weakening_refused_without_label(self) -> None:
+        change = added("a_test.go", "t.Skip(\"x\")")
+        self.assertEqual(nb.decide(nb.run_checks(change, ""), ["bug"]), 1)
+
+    def test_weakening_accepted_with_maintainer_label(self) -> None:
+        change = added("a_test.go", "t.Skip(\"x\")")
+        self.assertEqual(nb.decide(nb.run_checks(change, ""), [nb.EXCEPTION_LABEL]), 0)
+
+
+class ParseDiffTests(unittest.TestCase):
+    def test_added_and_removed_lines_per_file(self) -> None:
+        diff = (
+            "diff --git a/a.go b/a.go\nindex 1..2 100644\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-old\n+new\n"
+            "diff --git a/b.txt b/b.txt\ndeleted file mode 100644\n--- a/b.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-++ gone\n"
+        )
+        added, removed = nb.parse_diff(diff)
+        self.assertEqual(added, {"a.go": ["new"]})
+        self.assertEqual(removed, {"a.go": ["old"], "b.txt": ["++ gone"]})
 
 
 class ParsingTests(unittest.TestCase):
@@ -333,7 +352,7 @@ class GitLayerTests(unittest.TestCase):
         self.write("x_test.go", "package x\nfunc TestX(t *testing.T) { t.Skip(\"no\") }\n")
         self.commit()
         errors = nb.run_checks(nb.collect("main~1", cwd=self.dir), "")
-        self.assertEqual(len(errors), 3, errors)
+        self.assertEqual(len(errors), 4, errors)
 
     def test_main_reads_labels_and_body_from_env(self) -> None:
         self.write("x_test.go", "package x\nfunc TestX(t *testing.T) { t.Skip(\"no\") }\n")

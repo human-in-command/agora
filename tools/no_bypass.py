@@ -2,17 +2,20 @@
 """Refuse a pull request that weakens a check instead of satisfying it (issue #1204).
 
 The branch is compared with its base. The check fails when the change:
-- raises a ceiling or adds an entry to an exception list (JSON ceilings, the line-1
-  `// typecheck-ceiling: N` of `web/js` modules, `tools/leak-gate-allow.txt`), or deletes a
-  ceiling file;
-- adds a test skip or a linter/type silencer (`t.Skip`, `test.skip`, `nolint`, `@ts-ignore`, ...);
-- removes a test without removing the code it covers;
+- raises a ceiling or adds an entry to an exception list (JSON ceilings, the frozen constants of
+  `tests/front/architecture.test.mjs`, the line-1 `// typecheck-ceiling: N` of `web/js` modules,
+  `tools/leak-gate-allow.txt`), or deletes a ceiling file. An existing entry never goes up; a new
+  entry (a split file, a renamed file) is accepted while its category total does not go up;
+- adds more test skips or linter/type silencers than it removes;
+- removes more tests than it adds, unless it removes the code they cover;
 - modifies or deletes a migration already present on the base;
 - adds a dependency (Go module, `replace`, `tool`, GitHub Action) without a `## Dependency`
   section in the PR description;
 - touches this check or the files that run or configure it.
 
-A maintainer accepts an exception with the `guard-exception` label. Agents never set it; the
+A `## Test changes` section in the PR description accepts the two test-related cases (fewer
+tests, more skips); the `guard-exception` label of a maintainer accepts anything, and is meant for
+a ceiling or a migration. Agents never set it; the
 label is a convention, not an access control. CI runs this script taken from the base commit, so
 a pull request cannot switch it off; touching the check is itself refused without the label.
 The decision functions are pure; only `collect` and `main` touch git.
@@ -41,10 +44,13 @@ CEILING_JSONS = (
     "tests/front/types/api-untyped-ceiling.json",
 )
 EXCEPTION_LIST_FILES = ("tools/leak-gate-allow.txt",)
-PROTECTED = ("tools/no_bypass*.py", "tools/pr_title.py", ".github/workflows/ci.yml", ".golangci.yml")
+PROTECTED = ("tools/no_bypass*.py", "tools/pr_title.py", ".github/workflows/no-bypass.yml",
+             ".github/workflows/ci.yml", ".golangci.yml")
+ARCH_TEST = "tests/front/architecture.test.mjs"
 MIGRATIONS_DIR = "server/db/migrations/"
 DEP_FILES = ("go.mod", "go.work")
 ACTION_DIRS = (".github/workflows/", ".github/actions/")
+TEST_SECTION = "Test changes"
 GENERIC_STEMS = frozenset({"index", "main", "mod", "utils", "util", "helpers", "common", "types", "app", "init"})
 
 _CEILING_LINE = re.compile(r"^// typecheck-ceiling: (\d+)")
@@ -113,22 +119,27 @@ def _flatten(node: object, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...]
     return {}
 
 
-def _base_value(key: tuple[str, ...], base: dict[tuple[str, ...], int], renamed: dict[str, str]) -> int:
-    """Base value of a ceiling key; a key naming a renamed file reads the old file's value."""
-    if key in base:
-        return base[key]
-    for new, old in renamed.items():
-        for was, now in ((new, old), (_basename(new), _basename(old))):
-            if was in key:
-                alt = tuple(now if part == was else part for part in key)
-                if alt in base:
-                    return base[alt]
-    return 0
+def compare_ceilings(path: str, base: dict[tuple[str, ...], int], head: dict[tuple[str, ...], int]) -> list[str]:
+    """An existing entry never goes up; a new entry is accepted while its category total does not."""
+    errors = []
+    new_by_category: dict[str, list[tuple[str, ...]]] = {}
+    for key, value in sorted(head.items()):
+        if key in base:
+            if value > base[key]:
+                errors.append(f"{path}: ceiling or exception {'/'.join(key)} goes from {base[key]} to {value}")
+        else:
+            new_by_category.setdefault(key[0], []).append(key)
+    for category, keys in sorted(new_by_category.items()):
+        before = sum(v for k, v in base.items() if k[0] == category)
+        after = sum(v for k, v in head.items() if k[0] == category)
+        if after > before:
+            errors.append(f"{path}: {category} total goes from {before} to {after} "
+                          f"(new: {', '.join('/'.join(k[1:]) or category for k in keys[:3])})")
+    return errors
 
 
-def check_json_ceiling(path: str, base_text: str | None, head_text: str | None,
-                       renamed: dict[str, str] | None = None) -> list[str]:
-    """A number may go down, never up; a new key counts from zero; a list may not grow."""
+def check_json_ceiling(path: str, base_text: str | None, head_text: str | None) -> list[str]:
+    """Ceilings of a JSON file; lists count one per item."""
     if head_text is None:
         return []
     try:
@@ -136,12 +147,27 @@ def check_json_ceiling(path: str, base_text: str | None, head_text: str | None,
         head = _flatten(json.loads(head_text))
     except ValueError:
         return [f"{path}: not valid JSON, the ceilings cannot be compared"]
-    errors = []
-    for key, value in sorted(head.items()):
-        before = _base_value(key, base, renamed or {})
-        if value > before:
-            errors.append(f"{path}: ceiling or exception {'/'.join(key)} goes from {before} to {value}")
-    return errors
+    return compare_ceilings(path, base, head)
+
+
+_JS_SCALAR = re.compile(r"^const ([A-Z][A-Z_]*) = (\d+);", re.M)
+_JS_TABLE = re.compile(r"^const ([A-Z][A-Z_]*) = \{(.*?)^\};", re.M | re.S)
+_JS_ENTRY = re.compile(r"""^\s*['"]?([^'":\s]+)['"]?\s*:\s*(\d+)\s*,?\s*$""", re.M)
+
+
+def _js_constants(text: str | None) -> dict[tuple[str, ...], int]:
+    """Numeric constants and tables of numbers (`const NAME = 5;`, `const FROZEN_X = { 'f': 3 };`)."""
+    found: dict[tuple[str, ...], int] = {(m.group(1),): int(m.group(2)) for m in _JS_SCALAR.finditer(text or "")}
+    for table in _JS_TABLE.finditer(text or ""):
+        for entry in _JS_ENTRY.finditer(table.group(2)):
+            found[(table.group(1), entry.group(1))] = int(entry.group(2))
+    return found
+
+
+def check_js_constants(path: str, base_text: str | None, head_text: str | None) -> list[str]:
+    if head_text is None:
+        return []
+    return compare_ceilings(path, _js_constants(base_text), _js_constants(head_text))
 
 
 def _line_ceiling(text: str | None) -> int:
@@ -149,11 +175,21 @@ def _line_ceiling(text: str | None) -> int:
     return int(match.group(1)) if match else 0
 
 
-def check_typecheck_ceiling(path: str, base_text: str | None, head_text: str | None) -> list[str]:
-    before, after = _line_ceiling(base_text), _line_ceiling(head_text)
+def check_typecheck_ceiling(change: Change) -> list[str]:
+    """A module's own ceiling never goes up; new modules are accepted while the total does not."""
+    errors = []
+    before = after = 0
+    for path, status in sorted(change.statuses.items()):
+        if not (path.startswith("web/js/") and path.endswith(".js")):
+            continue
+        old = _line_ceiling(change.base.get(path)) if status != "A" else 0
+        new = _line_ceiling(change.head.get(path)) if status != "D" else 0
+        before, after = before + old, after + new
+        if status in ("M", "R") and new > old:
+            errors.append(f"{path}: typecheck ceiling goes from {old} to {new}")
     if after > before:
-        return [f"{path}: typecheck ceiling goes from {before} to {after}"]
-    return []
+        errors.append(f"web/js: typecheck ceilings total goes from {before} to {after}")
+    return errors
 
 
 def check_exception_list(path: str, added: list[str]) -> list[str]:
@@ -169,14 +205,30 @@ def check_deleted_ceilings(statuses: dict[str, str], renamed: dict[str, str]) ->
 # --- silencers, protected files, migrations ------------------------------------------------
 
 
-def check_silencers(path: str, added: list[str]) -> list[str]:
+def _silencer_regex(path: str) -> re.Pattern[str] | None:
     if is_protected(path):
-        return []
+        return None
     for exts, regex in _SILENCERS.items():
         if path.endswith(exts):
-            return [f"{path}: adds {m.group(0).strip('( ')!r} ({line.strip()[:60]})"
-                    for line in added if (m := regex.search(line))]
-    return []
+            return regex
+    return None
+
+
+def _silencer_lines(lines_by_path: dict[str, list[str]]) -> list[str]:
+    found = []
+    for path, lines in sorted(lines_by_path.items()):
+        regex = _silencer_regex(path)
+        found += [f"{path}: {line.strip()[:60]}" for line in lines if regex and regex.search(line)]
+    return found
+
+
+def check_silencers(change: Change, body: str) -> list[str]:
+    """More skips or silencers than the change removes, unless the PR explains them."""
+    added, removed = _silencer_lines(change.added), _silencer_lines(change.removed)
+    if len(added) <= len(removed) or pr_title.extract_section(body, TEST_SECTION):
+        return []
+    return [f"adds {len(added) - len(removed)} more test skip(s) or linter silencer(s) than it removes "
+            f"(describe them in a '## {TEST_SECTION}' section): {', '.join(added[:3])}"]
 
 
 def check_protected(change: Change) -> list[str]:
@@ -195,14 +247,8 @@ def check_migrations(statuses: dict[str, str], renamed: dict[str, str] | None = 
 # --- removed tests ----------------------------------------------------------------------------
 
 
-def _test_names(lines: list[str]) -> set[str]:
-    names = set()
-    for line in lines:
-        for regex, group in ((_GO_TEST, 1), (_JS_TEST, 2), (_PY_TEST, 1)):
-            match = regex.match(line)
-            if match:
-                names.add(match.group(group))
-    return names
+def _test_count(lines: list[str]) -> int:
+    return sum(1 for line in lines if _GO_TEST.match(line) or _JS_TEST.match(line) or _PY_TEST.match(line))
 
 
 def _covered_by_deletion(test_path: str, base_text: str, deleted: list[str]) -> bool:
@@ -221,23 +267,24 @@ def _covered_by_deletion(test_path: str, base_text: str, deleted: list[str]) -> 
     return False
 
 
-def check_removed_tests(change: Change) -> list[str]:
+def check_removed_tests(change: Change, body: str) -> list[str]:
+    """Tests are counted, not named: a renamed or moved test is neither removed nor added."""
     deleted = [p for p, st in change.statuses.items() if st == "D" and not is_test_path(p)]
-    readded = set().union(*(_test_names(ls) for ls in change.added.values())) if change.added else set()
-    errors = []
+    added = sum(_test_count(ls) for p, ls in change.added.items() if is_test_path(p))
+    removed, lost = 0, []
     for path, status in sorted(change.statuses.items()):
-        if not is_test_path(path) or (path not in change.removed and status != "D"):
+        if not is_test_path(path):
             continue
-        removed = _test_names(change.removed.get(path, []))
-        lost = removed - readded
-        if status == "D" and not removed:
-            lost = {"(whole file)"}
-        # Tests renamed in place: as many new names in the same file as lost ones.
-        if status != "D" and len(_test_names(change.added.get(path, [])) - removed) >= len(lost):
-            continue
-        if lost and not _covered_by_deletion(path, change.base.get(path, ""), deleted):
-            errors.append(f"{path}: removes test(s) {', '.join(sorted(lost))} without removing the code they cover")
-    return errors
+        count = _test_count(change.removed.get(path, []))
+        if status == "D" and count == 0:
+            count = 1
+        if count and not _covered_by_deletion(path, change.base.get(path, ""), deleted):
+            removed += count
+            lost.append(path)
+    if removed <= added or pr_title.extract_section(body, TEST_SECTION):
+        return []
+    return [f"removes {removed - added} more test(s) than it adds without removing the code they cover "
+            f"(in {', '.join(lost[:3])}); describe it in a '## {TEST_SECTION}' section"]
 
 
 # --- dependencies -----------------------------------------------------------------------------
@@ -295,18 +342,20 @@ def check_dependencies(change: Change, body: str) -> list[str]:
 
 def run_checks(change: Change, body: str) -> list[str]:
     errors = check_migrations(change.statuses, change.renamed) + check_protected(change)
-    errors += check_deleted_ceilings(change.statuses, change.renamed)
+    errors += check_deleted_ceilings(change.statuses, change.renamed) + check_typecheck_ceiling(change)
     for path, status in sorted(change.statuses.items()):
         if status == "D":
             continue
+        if status == "A" and path in CEILING_JSONS:
+            continue  # a ceiling file created from scratch freezes the current state
         if path in CEILING_JSONS:
-            errors += check_json_ceiling(path, change.base.get(path), change.head.get(path), change.renamed)
-        if path.startswith("web/js/") and path.endswith(".js"):
-            errors += check_typecheck_ceiling(path, change.base.get(path), change.head.get(path))
+            errors += check_json_ceiling(path, change.base.get(path), change.head.get(path))
+        if path == ARCH_TEST:
+            errors += check_js_constants(path, change.base.get(path), change.head.get(path))
         if path in EXCEPTION_LIST_FILES:
             errors += check_exception_list(path, change.added.get(path, []))
-        errors += check_silencers(path, change.added.get(path, []))
-    return errors + check_removed_tests(change) + check_dependencies(change, body)
+    errors += check_silencers(change, body)
+    return errors + check_removed_tests(change, body) + check_dependencies(change, body)
 
 
 def decide(errors: list[str], labels: list[str]) -> int:
@@ -375,7 +424,7 @@ def parse_name_status(raw: str) -> tuple[dict[str, str], dict[str, str]]:
 
 
 def _wants_text(path: str) -> bool:
-    return (is_test_path(path) or path in CEILING_JSONS or _basename(path) in DEP_FILES
+    return (is_test_path(path) or path in CEILING_JSONS or path == ARCH_TEST or _basename(path) in DEP_FILES
             or path.startswith(ACTION_DIRS + ("web/js/",)))
 
 
@@ -389,12 +438,12 @@ def _show(cwd: str | None, rev: str, path: str) -> str | None:
     return run.stdout if run.returncode == 0 else None
 
 
-def collect(base_rev: str, cwd: str | None = None) -> Change:
-    mb = _git(cwd, "merge-base", base_rev, "HEAD").strip()
+def collect(base_rev: str, cwd: str | None = None, head: str = "HEAD") -> Change:
+    mb = _git(cwd, "merge-base", base_rev, head).strip()
     change = Change()
     change.statuses, change.renamed = parse_name_status(
-        _git(cwd, "diff", "--name-status", "-z", "-M", mb, "HEAD"))
-    change.added, change.removed = parse_diff(_git(cwd, "diff", "-U0", "-M", "--no-color", mb, "HEAD"))
+        _git(cwd, "diff", "--name-status", "-z", "-M", mb, head))
+    change.added, change.removed = parse_diff(_git(cwd, "diff", "-U0", "-M", "--no-color", mb, head))
     for path, status in change.statuses.items():
         if not _wants_text(path):
             continue
@@ -403,7 +452,7 @@ def collect(base_rev: str, cwd: str | None = None) -> Change:
             if text is not None:
                 change.base[path] = text
         if status != "D":
-            text = _show(cwd, "HEAD", path)
+            text = _show(cwd, head, path)
             if text is not None:
                 change.head[path] = text
     return change

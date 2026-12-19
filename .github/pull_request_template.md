@@ -14,6 +14,10 @@
 
 <!-- Required when the diff adds a Go module or a GitHub Action: name it, say why it is needed and its license. Omit otherwise. -->
 
+## Test changes
+
+<!-- Required when the diff removes more tests than it adds (without removing the code they cover) or adds a test skip or linter silencer, for example a Windows-only `t.Skip`: say which and why. Omit otherwise. -->
+
 ## Checklist
 
 - [ ] PR title follows `<type>[!]: <summary> (#<issue>)` (`type` in `feat`, `fix`, `perf`, `refactor`, `docs`, `ci`, `chore`, `test`; issue required for `feat`, `fix`, `perf`)

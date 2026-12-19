@@ -36,7 +36,15 @@ If `main` moved while the PR is open, rebase or merge `main` into the branch and
 
 ## Checks Are Not Bypassed
 
-The fast `PR Title & Breaking Check` job runs `tools/no_bypass.py` against the PR base and fails when the change raises a ceiling or adds an exception-list entry (`architecture_baseline.json`, `architecture-ceilings.json`, `// typecheck-ceiling:` lines, `tools/leak-gate-allow.txt`), adds `t.Skip`, `test.skip`, `nolint`, `@ts-ignore` or `@ts-nocheck`, removes a test without removing the code it covers, modifies or deletes a released migration, or adds a Go module or GitHub Action without a `## Dependency` section in the PR description. Fix the cause. Only the maintainer may accept an exception, with the `guard-exception` label; an agent never sets, requests or removes it.
+The `No Bypass` workflow runs `tools/no_bypass.py`, taken from the PR base, and fails when the change:
+
+- raises a ceiling or adds an exception entry (`architecture_baseline.json`, `architecture-ceilings.json`, the frozen constants of `architecture.test.mjs`, `// typecheck-ceiling:` lines, `tools/leak-gate-allow.txt`). An existing entry never goes up; a new one (a split or renamed file) is accepted while its category total does not go up;
+- removes more tests than it adds, or adds more test skips or silencers (`t.Skip`, `test.skip`, `nolint`, `@ts-ignore`, ...) than it removes. A renamed test counts as neither. Explain a legitimate case (a test removed with its function, a Windows-only `t.Skip`) in a `## Test changes` section of the PR description;
+- modifies or deletes a released migration;
+- adds a Go module, `replace`, `tool` or GitHub Action without a `## Dependency` section;
+- touches the check itself (`tools/no_bypass*.py`, `tools/pr_title.py`, its workflow, `ci.yml`, `.golangci.yml`).
+
+Fix the cause. The maintainer alone accepts a ceiling, a migration or a change to the check itself, with the `guard-exception` label; an agent never sets, requests or removes it. The label is a convention (all agents share one GitHub account), not an access control.
 
 ## Publication Gate
 
