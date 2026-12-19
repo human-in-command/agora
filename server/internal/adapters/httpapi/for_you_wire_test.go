@@ -323,6 +323,7 @@ func TestCompactionNotesEdgeCases(t *testing.T) {
 		`{"why": "context < 80% & full", "human_line": "Compact <now>"}`,
 		`{"reason": "fallback reason"}`,
 		`{"why": 123, "human_line": "still read"}`,
+		`{"Why": "case mismatch", "Reason": "case mismatch", "Human_Line": "case mismatch"}`,
 	}
 	for _, raw := range inputs {
 		bw, bh := former([]byte(raw))
